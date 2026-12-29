@@ -15,10 +15,21 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof EntriesPanel>({
         component: "EntriesPanel",
         scenes: (() => {
-            const props = {kinds: [{kind: "人物", count: 6}, {kind: "组织", count: 3}, {kind: "地点", count: 2}, {kind: "", count: 1}], volumes: [{title: "第一卷 伪装日常"}, {title: "第二卷 穹顶之下"}], hits: null as number | null, total: 12, linkable: true, creatable: true, gallery: {active: false}};
+            const props = {kinds: [{kind: "人物", count: 6, iconClass: "i-lucide-user-round"}, {kind: "组织", count: 3, iconClass: "i-lucide-building-2"}, {kind: "地点", count: 2, iconClass: "i-lucide-map-pin"}, {kind: "", count: 1, iconClass: "i-lucide-inbox"}], volumes: [{title: "第一卷 伪装日常"}, {title: "第二卷 穹顶之下"}], hits: null as number | null, total: 12, linkable: true, creatable: true, gallery: {active: false}};
+            const manyKinds = [
+                {kind: "人物", count: 18, iconClass: "i-lucide-user-round"},
+                {kind: "势力", count: 9, iconClass: "i-lucide-shield"},
+                {kind: "地点", count: 7, iconClass: "i-lucide-map-pin"},
+                {kind: "物品", count: 5, iconClass: "i-lucide-package"},
+                {kind: "法则", count: 3, iconClass: "i-lucide-scale"},
+                {kind: "境界", count: 4, iconClass: "i-lucide-sparkles"},
+                {kind: "物种", count: 3, iconClass: "i-lucide-paw-print"},
+                {kind: "", count: 1, iconClass: "i-lucide-inbox"},
+            ];
             const model = {mode: "tree" as const, finding: false, query: "", filter: NO_FILTER};
             return [
                 {id: "sample", label: "目录树：没有搜索与条件", input: {props, model}},
+                {id: "many-kinds", label: "多分类与多分卷（筛选浮层验更多收纳与卷次下拉）", input: {props: {...props, kinds: manyKinds, volumes: [{title: "第一卷 · 沉星"}, {title: "第二卷 · 旧账"}, {title: "第三卷 · 听风"}], total: 50}, model}},
                 {id: "finding", label: "搜索展开着，命中 3 份", input: {props: {...props, hits: 3}, model: {...model, mode: "kind" as const, finding: true, query: "星"}}},
                 {id: "none", label: "筛得一份不剩", input: {props: {...props, hits: 0}, model: {...model, filter: {...NO_FILTER, kind: "地点", foreshadowed: true}}}},
                 {id: "blocked", label: "写不了：新建不可用；图鉴墙在前台", input: {props: {...props, blockedReason: "世界只读：日志损坏", gallery: {active: true}}, model}},
@@ -39,9 +50,33 @@ export const fixtures: LabFixture[] = [
                 item("e5", "旧钟楼", "地点", "", [0, 0], {appeared: false}),
             ];
             const props = {status: "ready" as "loading" | "failed" | "ready", items, kinds: [{kind: "人物", count: 3, iconClass: "i-lucide-user-round"}, {kind: "组织", count: 1, iconClass: "i-lucide-building-2"}, {kind: "地点", count: 1, iconClass: "i-lucide-map-pin"}], volumes: ["第一卷", "第二卷"], chapters: [{id: "c1", index: 1, title: "早餐"}, {id: "c2", index: 2, title: "钟楼"}], counted: true, foreshadows: null, creatable: true};
+            const richItems = [
+                ...items,
+                item("e6", "星盘残片", "物品", "遇星蚀之夜微微发烫的暗铜扇片", [3, 4], {first: "c1"}),
+                item("e7", "听风鸦", "物种", "只在双月大潮前夜盘旋鸣叫的灰羽寒鸦", [1, 2], {first: "c2"}),
+                item("e8", "星蚀回潮", "法则", "每隔七年出现一次的天象窗口", [2, 2], {first: "c1"}),
+                item("e9", "听星境", "境界", "观星秘术初阶，可辨暗星偏移", [1, 1], {first: "c2"}),
+                item("e10", "钟楼失火案", "事件", "七年前老钟停摆的起点", [4, 2], {first: "c1"}),
+                item("e11", "守钟人", "称谓", "世代照看城西古钟的职衔", [1, 0], {first: "c1"}),
+                item("e12", "无名石碑拓片", "", "尚未确定归属哪一类设定", [0, 1], {first: "c2"}),
+            ];
+            const richKinds = [
+                {kind: "人物", count: 3, iconClass: "i-lucide-user-round"},
+                {kind: "组织", count: 1, iconClass: "i-lucide-building-2"},
+                {kind: "地点", count: 1, iconClass: "i-lucide-map-pin"},
+                {kind: "物品", count: 1, iconClass: "i-lucide-package"},
+                {kind: "物种", count: 1, iconClass: "i-lucide-paw-print"},
+                {kind: "法则", count: 1, iconClass: "i-lucide-scale"},
+                {kind: "境界", count: 1, iconClass: "i-lucide-sparkles"},
+                {kind: "事件", count: 1, iconClass: "i-lucide-flame"},
+                {kind: "称谓", count: 1, iconClass: "i-lucide-tag"},
+                {kind: "", count: 1, iconClass: "i-lucide-inbox"},
+                {kind: "民俗", count: 0, iconClass: "i-lucide-landmark"},
+            ];
             const model = {look: GALLERY_LOOK};
             return [
                 {id: "sample", label: "两枚展签加各类一段", input: {props, model}},
+                {id: "many-kinds", label: "多类单行筛选（10 类 + 0 条类，超出收进更多）", input: {props: {...props, items: richItems, kinds: richKinds}, model}},
                 {id: "kind", label: "只看人物：没有展签", input: {props, model: {look: {...GALLERY_LOOK, kind: "人物"}}}},
                 {id: "none", label: "筛得一份不剩", input: {props, model: {look: {...GALLERY_LOOK, kind: "地点", foreshadowed: true}}}},
                 {id: "empty", label: "还没有条目", input: {props: {...props, items: [], kinds: []}, model}},

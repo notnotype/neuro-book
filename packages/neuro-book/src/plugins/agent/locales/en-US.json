@@ -10,7 +10,7 @@
         },
         "profileSettings": {
             "title": "Profile settings",
-            "description": "The model or model role per profile"
+            "description": "Model or default model slot per profile"
         },
         "modelRetries": {
             "title": "Resend a failed request",
@@ -228,7 +228,7 @@
             "none": "No model is available yet.",
             "noCredentials": "The model's key isn't set.",
             "unknown": "The model this session uses doesn't exist or can't be used.",
-            "roleUnbound": "The model role this Profile wants has no model.",
+            "roleUnbound": "The default model this assistant needs is not chosen yet.",
             "unavailable": "Unavailable"
         },
         "notice": {
@@ -238,19 +238,19 @@
                 "action": "Connect a model"
             },
             "roleUnbound": {
-                "title": "The “{{role}}” role has no model",
-                "body": "{{profile}} talks through the “{{role}}” role's model.",
-                "action": "Bind a model"
+                "title": "No model chosen for “{{role}}”",
+                "body": "{{profile}} uses the “{{role}}” default model to chat.",
+                "action": "Choose a model"
             },
             "noCredentials": {
                 "title": "{{provider}} has no key yet",
-                "bodyRole": "The model bound to the “{{role}}” role needs a {{provider}} key.",
+                "bodyRole": "The model chosen for “{{role}}” needs a {{provider}} key.",
                 "bodyModel": "{{model}} needs a {{provider}} key.",
                 "action": "Set key"
             },
             "signIn": {
                 "title": "{{provider}} isn't signed in",
-                "bodyRole": "The model bound to the “{{role}}” role needs you to sign in to {{provider}}.",
+                "bodyRole": "The model chosen for “{{role}}” needs you to sign in to {{provider}}.",
                 "bodyModel": "{{model}} needs you to sign in to {{provider}}.",
                 "action": "Sign in"
             }
@@ -347,7 +347,7 @@
         },
         "compact": {
             "nothingToCompact": "There is nothing to compact.",
-            "noModel": "No model is set for compaction. Bind one to the Compaction role in settings.",
+            "noModel": "No model is chosen for compaction. Pick one for Compaction under Default Models in settings.",
             "noSession": "There is no conversation yet, so there is nothing to compact.",
             "queued": "Will compact when this step finishes.",
             "unknown": "The result of the compact command is unknown. Check whether a compaction divider appeared; if not, send it again."
@@ -488,7 +488,7 @@
                 "no-model": "no model is available",
                 "no-credentials": "the model provider has no key",
                 "unknown-model": "the model wasn't found",
-                "role-unbound": "the model role isn't bound to a model",
+                "role-unbound": "no default model is chosen",
                 "profile-invalid": "the profile has errors",
                 "read-only": "the session is read-only",
                 "session-closing": "the session is closing",
@@ -939,14 +939,14 @@
         "model": {
             "label": "Model",
             "follow": "Use default",
-            "followHint": "The default uses the \"{{role}}\" role",
-            "unbound": "Not bound",
+            "followHint": "Default uses “{{role}}”",
+            "unbound": "No model chosen",
             "unavailable": "Unavailable",
             "serviceUnavailable": "The model service is unavailable",
             "modelGone": "This model can't be used right now",
-            "roleGone": "This role no longer exists",
-            "roleUnbound": "The \"{{role}}\" role has no model",
-            "roleBroken": "The model bound to the \"{{role}}\" role can't be used right now"
+            "roleGone": "This task no longer exists",
+            "roleUnbound": "No model chosen for “{{role}}”",
+            "roleBroken": "The model chosen for “{{role}}” can't be used right now"
         },
         "tools": {
             "section": {

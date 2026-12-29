@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>停用分段切换条第 2 批（设定系统清零）· 整体真机 Lab 直嵌验收</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1460px;margin:0 auto;display:grid;gap:24px}
+h2{font-size:18px;margin:0}
+h3{font-size:15px;margin:0 0 6px}
+p{margin:0}
+.desc{opacity:.78;margin-top:4px;max-width:1020px}
+.card{display:grid;gap:8px}
+.hint{font-size:13px;opacity:.74}
+</style>
+</head>
+<body>
+<main>
+<section data-nbdev-question="t15-live-b2" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="merge:通过，合入本地主分支并继续下一批|revise:还有要调的，我来写" data-nbdev-recommend="merge" data-nbdev-label="停用分段切换条第 2 批（设定系统 9 文件清零）整体真机效果可以合入吗？">
+  <h2>停用分段切换条 · 第 2 批（设定系统 9 文件 / 11 处彻底清零）</h2>
+  <p class="desc" data-nbdev-desc>按整体大组件优先原则，直接嵌 3 块完整页面/弹窗画布（涵盖世界线视角下拉 Select、条目轻轨与正文/历法 ViewSwitch、属性页与数值上限进到里面一层、就地编辑与删除确认 ChoiceGroup）。整个设定插件生产代码 SegmentedControl 已为 0；497 单测、55 DOM 测试与 60/60 跨宽明暗直嵌测试全过。</p>
+</section>
+
+<section class="card">
+  <h3>1. 设定条目整页（EntryPage · 含世界线视角下拉 + 轻轨看法 + 正文编辑 + 就地编辑）</h3>
+  <p class="hint">可点右上角场景下拉切换不同条目态，并试切世界线视角、轻轨看法（整理 / 给 Agent 看 / 原文）与正文编辑模式。</p>
+  <div data-nbdev-lab="EntryPage" data-scene="looks" data-checkout="w76-t15-batch2-canon" data-min-height="720" data-height="740"></div>
+</section>
+
+<section class="card">
+  <h3>2. 历法编辑整页（CalendarEditor · 表单 / 源文字无底槽切换）</h3>
+  <div data-nbdev-lab="CalendarEditor" data-scene="own" data-checkout="w76-t15-batch2-canon" data-min-height="580" data-height="600"></div>
+</section>
+
+<section class="card">
+  <h3>3. 条目属性对话框（EntryPropertiesDialog · 去掉分段条改为进到里面一层）</h3>
+  <div data-nbdev-lab="EntryPropertiesDialog" data-scene="changed" data-checkout="w76-t15-batch2-canon" data-min-height="560" data-height="580"></div>
+</section>
+</main>
+</body>
+</html>

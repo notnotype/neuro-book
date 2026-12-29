@@ -15,6 +15,17 @@ w00066 的 t18、t19 派单时给了 HTML 原稿路径，写了“以此为唯�
 
 评审稿是自由设计：开发者审过的是外观与交互，没有审过怎么接进 NeuroBook。分区、层级、间距、颜色、控件外观、状态与动效以定稿为准；数据、权限、术语与已有功能以本体为准。两边对不上时（本体有、稿子没画；稿子画了、本体没有），写进还原清单请开发者定，不自己删功能，也不自己简化画面。
 
+## 零、Vue 草稿定稿直迁路径（Fast-Track）
+
+当定稿本身已经是 Lab 草稿区（`packages/neuro-book/src/plugins/lab/web/drafts/<work>-<task>/`）中的 Vue 真机原型时，**无需再画 HTML `gap-board` 还原稿或手工拼静态并排图**，直接按以下四步迁入真实应用：
+
+1. **视图直迁（`git mv`）**：将定稿的纯受控视图 `*View.vue` 直接 `git mv` 至目标业务插件 `packages/neuro-book/src/plugins/<domain>/web/components/`，补齐正式组件同名 `.md` 文档与能力标签。若草稿中抽出了比现行 `nb-ui` 更好的通用小控件（如 `Proposed*.vue`），按归属先沉淀进 `nb-ui` 再引用。
+2. **接线替换**：保持 `*View.vue` 纯受控，把草稿里的 `mock.ts` 替换为插件真实 store / service / contract 接线（外层薄容器负责 IO 与权限）；将保留的确定性场景迁入插件的 `web/lab/fixtures.ts`，由 `defineDraftFixture` 升级为强类型的 `defineLabFixture` 或 `defineSubjectFixture`。
+3. **实装分支真机复核**：在实装 worktree 上发布 `nbdev` 评审板，直接用 `<div data-nbdev-lab="<正式组件名>" data-scene="<场景>" data-checkout="<实装 checkout>">` 真机直嵌复核（需要对比旧版时，左放 `data-checkout="main"`、右放实装分支并排真机点查；涉及真实 RPC/落盘的业务路径另配正式界面验收与 e2e）。
+4. **合入前清退草稿**：开发者点头确认后、合入 `master` 前执行 `git rm -rf` 删除原 `drafts/<work>-<task>/` 目录，保持主干零历史草稿滞留。
+
+> 下文第一至六节的“还原稿（`gap-board`）→ 融合清单 → 还原清单 → 同内容并排”保留用于**历史遗留纯 HTML 定稿**（如 `w00066` 存量稿）或**非 Vue 外部原型**的收尾还原。
+
 ## 一、自由设计选定之后：还原稿
 
 自由设计 → 还原稿 → 融合清单 → 分批实装，一步不跳。融合清单由总管自己想清楚，不请开发者确认。还原稿是一页标在图上的清单，告诉开发者这份设计有哪些地方现在的应用做不到、打算怎么办。开发者没点头，不开工。

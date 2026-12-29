@@ -12,12 +12,13 @@
  */
 import {inject, onBeforeUnmount, onMounted, provide, watch, type InjectionKey, type Ref} from "vue";
 
+import {readLayoutVar} from "./layout-vars";
 import {useDevicePixelRatio} from "./useDevicePixelRatio";
 
 export interface SashSnapHost {
     /**
-     * 登记一条分隔线的对齐函数，返回注销。参数是当前的设备像素比。对齐函数只读布局与样式、不写，
-     * 把要写的东西包成函数交回（没有要写的交回 null）；写在这一帧所有分隔线都量完之后执行。
+     * 登记一条分隔线的对齐函数，返回注销。参数是当前的设备像素比与同一根上读好的线芯宽度（避免每条线重复调 `getComputedStyle`）。
+     * 对齐函数只读布局与样式、不写，把要写的东西包成函数交回（没有要写的交回 null）；写在这一帧所有分隔线都量完之后执行。
      */
     register(snap: SashSnapMeasure): () => void;
     /** 合并到一帧，重新对齐所有分隔线。 */
@@ -25,7 +26,7 @@ export interface SashSnapHost {
 }
 
 /** 量一条分隔线：只读，交回这一帧量完之后要做的写入。 */
-type SashSnapMeasure = (dpr: number) => (() => void) | null;
+type SashSnapMeasure = (dpr: number, lineSize: number) => (() => void) | null;
 
 const SASH_SNAP_KEY: InjectionKey<SashSnapHost> = Symbol("nb-layout.sash-snap");
 
@@ -53,9 +54,12 @@ export function useSashSnap(root: Readonly<Ref<HTMLElement | null>>): SashSnapHo
         }
         frame = requestAnimationFrame(() => {
             frame = 0;
+            // 同一个根下的分隔线共享主题线芯变量，整帧只读一次样式，再先读完所有几何最后统一写。
+            const hostEl = root.value;
+            const lineSize = hostEl !== null ? Number.parseFloat(readLayoutVar(hostEl, "--nb-layout-sash-line-size")) : Number.NaN;
             const writes: Array<() => void> = [];
             for (const snap of snaps) {
-                const write = snap(dpr.value);
+                const write = snap(dpr.value, lineSize);
                 if (write !== null) {
                     writes.push(write);
                 }

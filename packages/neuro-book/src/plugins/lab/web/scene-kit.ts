@@ -4,7 +4,14 @@
  * 插件场景对 Lab 其它模块的引用，Lab 内部怎么拆就不牵连插件。只导出插件场景与草稿真用到的，加上场景说明
  * （`./fixtures/README.md`）教的写法；要别的再加。
  */
-export {defineLabFixture, type LabFixture} from "./fixtures/define";
+export {
+    defineDraftFixture,
+    defineLabFixture,
+    type DefineDraftFixtureOptions,
+    type DraftSceneSpec,
+    type LabDraftDisplayMode,
+    type LabFixture,
+} from "./fixtures/define";
 export {createSubjectFixture, defineSubjectFixture} from "./fixtures/subject-fixture";
 export {useLabSubject, type LabFixtureProps, type LabSceneInput} from "./lab-subject";
 export {LAB_EVENT_SINK, useLabDataSink, useLabEventSink} from "./lab-event-sink";

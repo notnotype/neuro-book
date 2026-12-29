@@ -30,7 +30,8 @@ import {MarkdownFrontmatter} from "./frontmatter";
 
 export interface MarkdownEditorExtensionOptions {
     readonly language: MarkdownLanguage;
-    readonly placeholder: string;
+    /** 空文档首行的占位文字；传函数时随外部状态（切语言、换文档类型）动态求值。 */
+    readonly placeholder: string | (() => string);
     readonly host: MarkdownViewHost;
     /** 批注末尾小符号的可访问名称（输出 38），宿主按显示语言给；null 是不画符号（没有批注层接点击的宿主）。 */
     readonly commentMarkerLabel: string | null;
@@ -60,6 +61,7 @@ export function createMarkdownEditorExtensions(options: MarkdownEditorExtensionO
         if (extension.name === "image" && !imageInput) return extension.extend({addInputRules: () => []});
         return extension;
     });
+    const resolvePlaceholder = options.placeholder;
     return [
         ...syntax,
         MarkdownSlashTrigger,
@@ -70,7 +72,7 @@ export function createMarkdownEditorExtensions(options: MarkdownEditorExtensionO
         ...(stickers ? [MarkdownStickerViews.configure({host})] : []),
         MarkdownLinkOpener.configure({host}),
         ...(imagePaste ? [MarkdownImagePaste.configure({host})] : []),
-        Placeholder.configure({placeholder: options.placeholder, emptyEditorClass: "is-editor-empty"}),
+        Placeholder.configure({placeholder: typeof resolvePlaceholder === "function" ? () => resolvePlaceholder() : resolvePlaceholder, emptyEditorClass: "is-editor-empty"}),
         MarkdownInlineCodeShortcut,
         MarkdownHeldSelection,
         MarkdownFind,

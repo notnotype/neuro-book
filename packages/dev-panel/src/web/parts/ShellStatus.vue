@@ -5,6 +5,7 @@
  */
 import {Button, IconButton, Popover, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
+import type {LabPoolMeta} from "../host/types.js";
 
 export type StatusLine = {label: string; text: string; ok: boolean};
 export type ShellNotice = {key: string; tone: "info" | "warning" | "danger"; icon: string; text: string; dismiss?: () => void; action?: {label: string; run: () => void}};
@@ -15,9 +16,11 @@ const props = withDefaults(defineProps<{
     compact?: boolean;
     attention?: number;
     suppressTooltip?: boolean;
-}>(), {compact: false, attention: 0, suppressTooltip: false});
+    labPool?: LabPoolMeta | null;
+    labSleeping?: boolean;
+}>(), {compact: false, attention: 0, suppressTooltip: false, labPool: null, labSleeping: false});
 
-const emit = defineEmits<{navigate: [href: string]}>();
+const emit = defineEmits<{navigate: [href: string]; "sleep-lab": []}>();
 
 const open = ref(false);
 const RANK: Record<ShellNotice["tone"], number> = {danger: 0, warning: 1, info: 2};
@@ -49,6 +52,32 @@ const label = computed(() => {
     }
     return `状态：${headline.value || "正常"}${sorted.value.length > 1 ? `（共 ${sorted.value.length} 条提示）` : ""}`;
 });
+function formatPort(url: string | null): string {
+    if (!url) return "";
+    try {
+        const port = new URL(url).port;
+        return port ? ` :${port}` : "";
+    } catch {
+        return "";
+    }
+}
+
+const labPoolSummary = computed(() => {
+    const pool = props.labPool;
+    if (!pool) return null;
+    const managedText = pool.managed.length === 0
+        ? "已休眠"
+        : pool.managed
+            .map((run) => `${run.checkoutKey}${formatPort(run.url)}${run.lightMode ? " 轻模式" : ""}${run.state === "starting" ? " 启动中" : ""}`)
+            .join("、");
+    const memText = pool.availableMiB === null ? null : `内存余量 ${(pool.availableMiB / 1024).toFixed(1)} GiB`;
+    return {
+        activeCount: pool.managed.length,
+        managedText,
+        memText,
+    };
+});
+
 function goNotify(): void {
     open.value = false;
     emit("navigate", "/live/sessions?view=notify");
@@ -89,6 +118,23 @@ function goNotify(): void {
                     </div>
                 </li>
             </ul>
+            <div v-if="labPoolSummary" class="mb-2 flex items-center justify-between gap-2 border-b border-[var(--divider)] pb-2 nbdev-small" data-shell-lab-pool="true">
+                <div class="min-w-0 flex-1">
+                    <p class="truncate font-medium">真机画布：{{ labPoolSummary.managedText }}</p>
+                    <p v-if="labPoolSummary.memText" class="nbdev-secondary tabular-nums">{{ labPoolSummary.memText }}</p>
+                </div>
+                <Button
+                    v-if="labPoolSummary.activeCount > 0"
+                    size="sm"
+                    variant="secondary"
+                    icon-class="i-lucide-moon"
+                    :loading="labSleeping"
+                    data-shell-action="lab-sleep"
+                    @click="emit('sleep-lab')"
+                >
+                    立即休眠
+                </Button>
+            </div>
             <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 nbdev-small">
                 <template v-for="line in lines" :key="line.label">
                     <dt class="nbdev-secondary">{{ line.label }}</dt>

@@ -39,7 +39,7 @@ import type {PaneFocusMover} from "./commands/pane-focus-commands";
 import {PART_COMMAND_DECLARATIONS, partCommands} from "./commands/part-commands";
 import {SCENE_COMMAND_DECLARATIONS, sceneCommands} from "./commands/scene-commands";
 import {VIEW_COMMAND_DECLARATIONS, viewCommands} from "./commands/view-commands";
-import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, notificationsKey, quickPickKey, THEME_CHOICES_PROVIDER, THEME_SETTINGS_PAGE, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey} from "../shared/contracts";
+import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, notificationsKey, quickPickKey, sceneTransitionSetting, THEME_CHOICES_PROVIDER, THEME_SETTINGS_PAGE, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey} from "../shared/contracts";
 import type {EditorPanelsService, EditorSaveGate, EditorTabInfo, NotificationInput, SceneDeclaration} from "../shared/contracts";
 import {createEditorPanels} from "../shared/editor-panels";
 import {scenesPoint} from "../shared/scenes";
@@ -390,7 +390,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                     return (await import("./components/WorkbenchShell.vue")).default;
                 }, props: () => ({layout: layout.acquire(), scenes, sceneTabs, commands, views, editorArea, companions, companionHost: CompanionHost, marginSheets, reportCompanionCorner: (reserve: number) => {
                     companionCorner.value = reserve;
-                }, chrome, appearance: resolvedAppearance(), project: projectTitle, dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, localService: localServiceStatus.state.value, onAdoptLocalService: () => void localServiceStatus.adopt(), onOpenLocalServiceSettings: openLocalServiceSettings, attachPaneFocus: (move: PaneFocusMover) => {
+                }, chrome, appearance: resolvedAppearance(), project: projectTitle, sceneTransition: settings.get(sceneTransitionSetting), dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, localService: localServiceStatus.state.value, onAdoptLocalService: () => void localServiceStatus.adopt(), onOpenLocalServiceSettings: openLocalServiceSettings, attachPaneFocus: (move: PaneFocusMover) => {
                     movePaneFocus = move;
                     return () => {
                         // 只清自己：外壳重挂的先后可能反过来，不把新外壳交的清掉。

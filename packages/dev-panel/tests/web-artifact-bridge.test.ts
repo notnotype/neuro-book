@@ -1118,7 +1118,221 @@ describe("产物页和页面的对话", () => {
             excerpt: "Lab: SettingsFieldRow (modified)",
             box: {x: 10, y: 10, w: 20, h: 20},
         });
+
+        // 5. Phase 2 标注态子组件精确拾取：悬停转发 nb-lab:probe，收到 nb-lab:probe-result 后单击生成高可读子组件标注锚点。
+        mockRect(iframe, {left: 40, top: 80, width: 480, height: 300});
+        page.document.elementsFromPoint = () => [shield, host, page.document.body];
+        const moveEv = new page.MouseEvent("pointermove", {bubbles: true, clientX: 120, clientY: 160});
+        page.document.dispatchEvent(moveEv);
+        await until(() => childMessages.some((m) => (m as {type?: string})?.type === "nb-lab:probe"), Boolean, 1_000, "发送 nb-lab:probe");
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:probe", embedId, x: 80, y: 80});
+
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {
+                type: "nb-lab:probe-result",
+                embedId,
+                node: {
+                    componentName: "NbButton",
+                    selector: "[data-lab-subject] > button",
+                    tag: "button",
+                    text: "连接服务",
+                    rect: {left: 48, top: 60, width: 96, height: 30},
+                },
+            },
+            source: fakeLabWin as unknown as Window,
+        }));
+
+        page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        const overlayHost = page.document.querySelector("[data-nbdev-overlay-host]")!;
+        const popExcerpt = overlayHost.shadowRoot!.querySelector<HTMLElement>(".pop-excerpt")!;
+        expect(popExcerpt.textContent).toBe('Lab: SettingsFieldRow#modified › NbButton ("连接服务")');
+        const textarea = overlayHost.shadowRoot!.querySelector<HTMLTextAreaElement>(".pop-textarea")!;
+        textarea.value = "这个按钮对齐偏右 2px";
+        textarea.dispatchEvent(new page.Event("input", {bubbles: true}));
+        overlayHost.shadowRoot!.querySelector<HTMLFormElement>("form.popover")!.dispatchEvent(new page.Event("submit", {bubbles: true, cancelable: true}));
+        const addedAnn = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:annotation-add"}> => m.type === "nbdev:annotation-add").at(-1)!;
+        expect(addedAnn.annotation).toEqual({
+            note: "这个按钮对齐偏右 2px",
+            target: {
+                selector: "#lab-host",
+                tag: "button",
+                excerpt: 'Lab: SettingsFieldRow#modified › NbButton ("连接服务")',
+                box: {x: 10, y: 20, w: 20, h: 10},
+                page: null,
+            },
+        });
+
+        // 6. P1-1 回归：越界矩形、NaN/负宽高、非字符串字段与退出/清探针后的迟到回包。
+        const probeAndClick = async (node: unknown) => {
+            const beforeCount = childMessages.filter((m) => (m as {type?: string})?.type === "nb-lab:probe").length;
+            page.document.dispatchEvent(new page.MouseEvent("pointermove", {bubbles: true, clientX: 120, clientY: 160}));
+            await until(
+                () => childMessages.filter((m) => (m as {type?: string})?.type === "nb-lab:probe").length > beforeCount,
+                Boolean,
+                1_000,
+                "等待下一次 nb-lab:probe",
+            );
+            page.dispatchEvent(new page.MessageEvent("message", {
+                data: {type: "nb-lab:probe-result", embedId, node},
+                source: fakeLabWin as unknown as Window,
+            }));
+            page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+            page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+            const excerpt = popExcerpt.textContent;
+            // 按 Esc 关闭输入框，准备下一项断言
+            page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", cancelable: true}));
+            return excerpt;
+        };
+
+        // 6a. 右下越界与左上负越界矩形均回退整画布标注，不绘 4x4 幽灵框。
+        expect(await probeAndClick({componentName: "OffscreenRight", tag: "button", text: "越界", rect: {left: 800, top: 800, width: 100, height: 50}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+        expect(await probeAndClick({componentName: "OffscreenLeft", tag: "button", text: "负越界", rect: {left: -200, top: -100, width: 50, height: 40}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+
+        // 6b. NaN / 负宽高被拒并回退整画布。
+        expect(await probeAndClick({componentName: "BadRectNaN", tag: "button", rect: {left: Number.NaN, top: 10, width: 40, height: 20}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+        expect(await probeAndClick({componentName: "BadRectNeg", tag: "button", rect: {left: 10, top: 10, width: -20, height: 20}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+
+        // 6c. 异常非字符串 text / componentName 不抛 TypeError。
+        expect(await probeAndClick({componentName: 42, hostComponentName: "SafeHost", tag: "button", text: {bad: true}, rect: {left: 48, top: 60, width: 96, height: 30}}))
+            .toBe("Lab: SettingsFieldRow#modified › SafeHost");
+
+        // 6d. 退出标注后迟到的 nb-lab:probe-result 被丢弃；重新进入标注直接单击不命中过期子组件。
         send({type: "nbdev:annotate-mode", active: false});
         expect(shield.getAttribute("data-active")).toBe("false");
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {
+                type: "nb-lab:probe-result",
+                embedId,
+                node: {componentName: "StaleBtn", selector: "button", tag: "button", text: "过期按钮", rect: {left: 20, top: 20, width: 80, height: 28}},
+            },
+            source: fakeLabWin as unknown as Window,
+        }));
+        send({type: "nbdev:annotate-mode", active: true});
+        page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        expect(popExcerpt.textContent).toBe("Lab: SettingsFieldRow (modified)");
+        page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", cancelable: true}));
+        send({type: "nbdev:annotate-mode", active: false});
+
+        // 7. P2-5 回归：只读态（canAnnotate: false）下收到 nbdev:annotate-mode 不激活护罩，不误拦截组件交互。
+        send({
+            type: "nbdev:state",
+            questions: [question("card-pick", "single", {options: [{value: "a", label: "方案 A"}, {value: "b", label: "方案 B"}]})],
+            disabledReason: "历史版本只读",
+            canAnnotate: false,
+        });
+        send({type: "nbdev:annotate-mode", active: true});
+        expect(shield.getAttribute("data-active")).toBe("false");
+    });
+
+    test("t30 Phase 3：可调尺寸画布（预设档位 + 拖拽调宽调高 + 双击复原）与归档海报兜底（missing_checkout + 唤醒 main）", async () => {
+        const html = `
+            <div id="live-canvas" data-nbdev-lab="SettingsFieldRow" data-scene="modified" data-checkout="wt-live"></div>
+            <div id="archived-formal" data-nbdev-lab="SettingsFieldRow" data-scene="modified" data-checkout="wt-merged" data-poster="_posters/formal.webp"></div>
+            <div id="archived-draft" data-nbdev-lab="Draft_W76_T14_Picker" data-scene="r1-a" data-checkout="wt-draft-gone" data-poster="_posters/draft.webp"></div>
+        `;
+        const {send, sent, page} = mount({html});
+
+        const liveHost = page.document.querySelector<HTMLElement>("#live-canvas")!;
+        const formalHost = page.document.querySelector<HTMLElement>("#archived-formal")!;
+        const draftHost = page.document.querySelector<HTMLElement>("#archived-draft")!;
+        await until(() => sent.some((m) => m.type === "nbdev:lab-ensure"), Boolean, 1_000, "等待首个 lab-ensure");
+
+        const firstEnsure = sent.find((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure")!;
+        send({type: "nbdev:lab-status", requestId: firstEnsure.requestId, checkout: "wt-live", checkoutKey: "wt-live", status: "ready", baseUrl: "http://127.0.0.1:4217"});
+
+        const iframe = liveHost.querySelector<HTMLIFrameElement>("iframe.nbdev-lab-iframe")!;
+        const embedId = new URL(iframe.src).searchParams.get("embedId")!;
+        const childMessages: unknown[] = [];
+        const fakeLabWin = {postMessage: (msg: unknown) => void childMessages.push(msg)};
+        Object.defineProperty(iframe, "contentWindow", {configurable: true, get: () => fakeLabWin});
+
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId, component: "SettingsFieldRow", scene: "modified", scenes: [{id: "modified", label: "已修改"}], displayMode: "tight", height: 320},
+            source: fakeLabWin as unknown as Window,
+        }));
+
+        // 1. 宽度预设：点击 700 档位居中限宽、更新 aria-pressed、显示复原按钮并同步 nb-lab:set-state
+        const stageWrap = liveHost.querySelector<HTMLElement>(".nbdev-lab-stage-wrap")!;
+        const canvasShell = liveHost.querySelector<HTMLElement>(".nbdev-lab-canvas-shell")!;
+        const btn700 = liveHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="700"]')!;
+        const btn390 = liveHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="390"]')!;
+        const resetBtn = liveHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-reset="true"]')!;
+        expect(resetBtn.hidden).toBe(true);
+
+        btn700.click();
+        expect(stageWrap.getAttribute("data-constrained")).toBe("true");
+        expect(canvasShell.style.width).toBe("700px");
+        expect(btn700.getAttribute("aria-pressed")).toBe("true");
+        expect(resetBtn.hidden).toBe(false);
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, vp: "700x0"});
+
+        btn390.click();
+        expect(canvasShell.style.width).toBe("390px");
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, vp: "390x0"});
+
+        // 2. 自由拖拽右下角把手（se）：拖动中对 iframe 置 pointer-events: none 并显示实时像素气泡，松手同步 vp
+        mockRect(stageWrap, {left: 0, top: 0, width: 1200, height: 600});
+        mockRect(canvasShell, {left: 405, top: 40, width: 390, height: 320});
+        mockRect(iframe, {left: 405, top: 40, width: 390, height: 320});
+        const handleSE = liveHost.querySelector<HTMLElement>('[data-nbdev-lab-resize="se"]')!;
+        const bubble = liveHost.querySelector<HTMLElement>('[data-nbdev-lab-size-bubble="true"]')!;
+        expect(handleSE.hidden).toBe(false);
+
+        handleSE.dispatchEvent(new page.MouseEvent("mousedown", {bubbles: true, button: 0, clientX: 795, clientY: 360}));
+        expect(canvasShell.getAttribute("data-resizing")).toBe("true");
+        expect(iframe.style.pointerEvents).toBe("none");
+        expect(bubble.hidden).toBe(false);
+
+        page.dispatchEvent(new page.MouseEvent("mousemove", {bubbles: true, clientX: 900, clientY: 460}));
+        // 宽：390 + (900 - 795) * 2 = 600；高：320 + (460 - 360) = 420
+        expect(canvasShell.style.width).toBe("600px");
+        expect(iframe.style.height).toBe("420px");
+        expect(bubble.textContent).toBe("600 × 420 px");
+
+        page.dispatchEvent(new page.MouseEvent("mouseup", {bubbles: true}));
+        expect(canvasShell.hasAttribute("data-resizing")).toBe(false);
+        expect(iframe.style.pointerEvents).toBe("");
+        expect(bubble.hidden).toBe(true);
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, vp: "600x420"});
+
+        // 双击把手复原至自适应尺寸
+        handleSE.dispatchEvent(new page.MouseEvent("dblclick", {bubbles: true}));
+        expect(stageWrap.getAttribute("data-constrained")).toBe("false");
+        expect(canvasShell.style.width).toBe("100%");
+        expect(iframe.style.height).toBe("320px");
+        expect(resetBtn.hidden).toBe(true);
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, vp: "free"});
+
+        // 3. 归档海报回退：热身后后两个节点发出 lab-ensure，返回 missing_checkout 后展示归档海报
+        await until(() => sent.filter((m) => m.type === "nbdev:lab-ensure").length >= 3, Boolean, 1_000, "等待其余两个 lab-ensure");
+        const ensures = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure");
+        const formalReq = ensures.find((m) => m.checkout === "wt-merged")!;
+        const draftReq = ensures.find((m) => m.checkout === "wt-draft-gone")!;
+
+        send({type: "nbdev:lab-status", requestId: formalReq.requestId, checkout: "wt-merged", checkoutKey: "wt-merged", status: "missing_checkout", baseUrl: null});
+        send({type: "nbdev:lab-status", requestId: draftReq.requestId, checkout: "wt-draft-gone", checkoutKey: "wt-draft-gone", status: "missing_checkout", baseUrl: null});
+
+        // 正式组件归档海报：展示图片、温和角标与“在 main 唤醒现行真机组件”按钮
+        const formalImg = formalHost.querySelector<HTMLImageElement>("img.nbdev-lab-poster-img")!;
+        expect(formalImg).not.toBeNull();
+        expect(formalImg.src).toContain("_posters/formal.webp");
+        expect(formalHost.textContent).toContain("已归档快照 · 原分支已清理");
+        const wakeBtn = formalHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-wake-main="true"]')!;
+        expect(wakeBtn).not.toBeNull();
+        wakeBtn.click();
+        const wakeMsg = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure").at(-1)!;
+        expect(wakeMsg.checkout).toBe("main");
+
+        // 一次性草稿组件归档海报：展示海报与角标，不提供“在 main 唤醒现行真机组件”
+        const draftImg = draftHost.querySelector<HTMLImageElement>("img.nbdev-lab-poster-img")!;
+        expect(draftImg).not.toBeNull();
+        expect(draftImg.src).toContain("_posters/draft.webp");
+        expect(draftHost.querySelector('[data-nbdev-lab-wake-main="true"]')).toBeNull();
     });
 });

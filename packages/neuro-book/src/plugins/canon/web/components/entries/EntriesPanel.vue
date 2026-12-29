@@ -2,14 +2,15 @@
 /** 侧栏“设定”的外框（同名 .md）：看法切换、搜索、筛选、新建与图鉴墙入口；条目树由宿主放进默认插槽，命中也由宿主算。 */
 import {computed, nextTick, shallowRef, useTemplateRef, watch} from "vue";
 
-import {Button, IconButton, Input, Popover, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {Button, FilterBar, IconButton, Input, Popover, Select, Switch, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {FilterBarOption, SelectOption, ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 
 import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 
 import {filterCount, NO_FILTER} from "../../entry-catalog";
 import type {EntriesMode, EntryFilter} from "../../entry-catalog";
+import {ENTRIES_MODE_ICONS, FILTER_ALL_ICON, PRESENCE_FILTER_ICONS, resolveKindIcon} from "../../kind-icons";
 import {useCanonText} from "../../text";
 
 const props = withDefaults(defineProps<{
@@ -17,7 +18,7 @@ const props = withDefaults(defineProps<{
     finding: boolean;
     query: string;
     filter: EntryFilter;
-    kinds: readonly {readonly kind: string; readonly count: number}[];
+    kinds: readonly {readonly kind: string; readonly count: number; readonly iconClass?: string}[];
     volumes: readonly {readonly title: string}[];
     hits: number | null;
     /** 条目总数；还没读全时为 null。 */
@@ -45,7 +46,10 @@ defineSlots<{default?(): unknown}>();
 
 const text = useCanonText();
 
-const modes = computed<SegmentedControlOption[]>(() => [{value: "tree", label: text("entriesPanel.tree")}, {value: "kind", label: text("entriesPanel.byKind")}]);
+const modes = computed<ViewSwitchOption[]>(() => [
+    {value: "tree", label: text("entriesPanel.tree"), iconClass: ENTRIES_MODE_ICONS.tree},
+    {value: "kind", label: text("entriesPanel.byKind"), iconClass: ENTRIES_MODE_ICONS.kind},
+]);
 
 /* ---------- 换看法：内容从切换的方向进来，首次显示不播 ---------- */
 
@@ -74,15 +78,24 @@ const filtering = shallowRef(false);
 watch(filtering, (open) => emit("filtering", open));
 const used = computed(() => filterCount(props.filter));
 const change = (part: Partial<EntryFilter>): void => emit("update:filter", {...props.filter, ...part});
-const kindOptions = computed<SegmentedControlOption[]>(() => [
-    {value: null, label: text("entriesPanel.any")},
-    ...props.kinds.map(({kind, count}) => ({value: kind, label: kind === "" ? text("entriesPanel.unsorted") : kind, count})),
+const kindOptions = computed<FilterBarOption[]>(() => [
+    {value: null, label: text("entriesPanel.any"), iconClass: FILTER_ALL_ICON, ...(props.total === null ? {} : {count: props.total})},
+    ...props.kinds.map(({kind, count, iconClass}) => ({
+        value: kind,
+        label: kind === "" ? text("entriesPanel.unsorted") : kind,
+        iconClass: resolveKindIcon(kind, iconClass),
+        count,
+    })),
 ]);
-const volumeOptions = computed<SegmentedControlOption[]>(() => [{value: null, label: text("entriesPanel.any")}, ...props.volumes.map((volume, index) => ({value: index, label: volume.title}))]);
-const appearedOptions = computed<SegmentedControlOption[]>(() => [
-    {value: null, label: text("entriesPanel.any")},
-    {value: true, label: text("entriesPanel.appeared")},
-    {value: false, label: text("entries.unappeared")},
+const volumeOptions = computed<SelectOption[]>(() => [
+    {value: "", label: text("entriesPanel.any")},
+    ...props.volumes.map((volume, index) => ({value: String(index), label: volume.title})),
+]);
+const selectedVolume = computed(() => (props.filter.volume === null ? "" : String(props.filter.volume)));
+const appearedOptions = computed<FilterBarOption[]>(() => [
+    {value: null, label: text("entriesPanel.any"), iconClass: PRESENCE_FILTER_ICONS.all},
+    {value: true, label: text("entriesPanel.appeared"), iconClass: PRESENCE_FILTER_ICONS.appeared},
+    {value: false, label: text("entries.unappeared"), iconClass: PRESENCE_FILTER_ICONS.unappeared},
 ]);
 const filterTitle = computed(() => (used.value === 0 ? text("entriesPanel.filter") : text("entriesPanel.filterUsed", {count: used.value})));
 
@@ -98,7 +111,7 @@ const headAt = computed(() => {
         <!-- 面板头给了位置就送进去，没有时画在自己顶上；同一份内容，两处不会同时在。 -->
         <header v-show="headAt === null" class="entries-panel__head">
             <Teleport :to="headAt?.start ?? 'body'" :disabled="headAt === null">
-                <SegmentedControl class="entries-panel__modes" size="xs" :aria-label="text('entriesPanel.modes')" :options="modes" :model-value="props.mode" data-entries-modes @update:model-value="(value) => emit('update:mode', value as EntriesMode)" />
+                <ViewSwitch class="entries-panel__modes" size="xs" focus-ring="inset" :aria-label="text('entriesPanel.modes')" :options="modes" :model-value="props.mode" data-entries-modes @update:model-value="(value) => emit('update:mode', value as EntriesMode)" />
             </Teleport>
             <Teleport :to="headAt?.title ?? 'body'" :disabled="headAt === null">
                 <span class="sr-only">{{ text("views.entries.title") }}</span>
@@ -106,7 +119,7 @@ const headAt = computed(() => {
             <span class="flex-1"></span>
             <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
                 <IconButton ref="findButton" size="xs" icon-class="i-lucide-search" :aria-pressed="props.finding" :aria-label="text('entriesPanel.find')" :title="text('entriesPanel.find')" class="nbook-toggle" data-entries-find @click="toggleFind" />
-                <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[22rem]">
+                <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[min(22rem,calc(100vw-24px))]">
                     <template #trigger>
                         <IconButton size="xs" icon-class="i-lucide-list-filter" :aria-pressed="used > 0" :aria-label="filterTitle" :title="filterTitle" class="nbook-toggle" data-entries-filter />
                     </template>
@@ -116,15 +129,15 @@ const headAt = computed(() => {
                     <div class="entries-panel__filters" data-entries-filters>
                         <div class="entries-panel__group">
                             <span class="entries-panel__label">{{ text("entriesPanel.kind") }}</span>
-                            <SegmentedControl wrap class="entries-panel__kinds" :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.filter.kind" data-filter="kind" @update:model-value="(value) => change({kind: value as string | null})" />
+                            <FilterBar size="sm" hide-empty :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.filter.kind" data-filter="kind" @update:model-value="(value) => change({kind: value as string | null})" />
                         </div>
                         <div v-if="props.volumes.length > 1" class="entries-panel__group">
                             <span class="entries-panel__label">{{ text("entriesPanel.volume") }}</span>
-                            <SegmentedControl wrap :aria-label="text('entriesPanel.volume')" :options="volumeOptions" :model-value="props.filter.volume" data-filter="volume" @update:model-value="(value) => change({volume: value as number | null})" />
+                            <Select size="sm" :aria-label="text('entriesPanel.volume')" :options="volumeOptions" :model-value="selectedVolume" data-filter="volume" @update:model-value="(value: string) => change({volume: value === '' ? null : Number(value)})" />
                         </div>
                         <div class="entries-panel__group">
                             <span class="entries-panel__label">{{ text("entriesPanel.presence") }}</span>
-                            <SegmentedControl :aria-label="text('entriesPanel.presence')" :options="appearedOptions" :model-value="props.filter.appeared" data-filter="appeared" @update:model-value="(value) => change({appeared: value as boolean | null})" />
+                            <FilterBar size="sm" :aria-label="text('entriesPanel.presence')" :options="appearedOptions" :model-value="props.filter.appeared" data-filter="appeared" @update:model-value="(value) => change({appeared: value as boolean | null})" />
                         </div>
                         <Switch v-if="props.linkable" class="w-full justify-between" size="sm" label-position="start" :label="text('entriesPanel.foreshadowed')" :model-value="props.filter.foreshadowed" data-filter="foreshadowed" @update:model-value="(value: boolean) => change({foreshadowed: value})" />
                     </div>
@@ -226,21 +239,16 @@ const headAt = computed(() => {
 
 .entries-panel__group {
     display: flex;
+    width: 100%;
+    min-width: 0;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
     gap: var(--space-2);
 }
 
 .entries-panel__label {
     color: var(--text-muted);
     font-size: var(--text-xs);
-}
-
-/* 种类有十来个、要折行：`wrap` 的各段按自己的字宽排，折下来参差不齐，这里排成等宽的格子。 */
-.entries-panel__kinds.entries-panel__kinds {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
 }
 
 .entries-panel__foot {

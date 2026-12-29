@@ -128,6 +128,11 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
             post({type: "nbdev:annotate-exit"});
         },
         onComposerChange: () => pageLayers.refresh(),
+        labProbe: {
+            onPointerMove: (el, x, y) => labEmbed.probeAt(el, x, y),
+            resolveSubTarget: (el) => labEmbed.resolveSubTarget(el),
+            clear: () => labEmbed.clearProbes(),
+        },
     });
 
     const labEmbed = createLabEmbedController({
@@ -135,6 +140,7 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         getTheme: () => currentContext.theme,
         isInFrame: () => inFrame,
         getDevUrls: () => currentContext.devUrls,
+        onProbeChange: (el) => annotate.refreshHoverFor(el),
     });
 
     const agentMarks = createAgentMarksController({
@@ -2317,9 +2323,10 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                 annotate.refresh();
             } else if (data.type === "nbdev:annotate-mode") {
                 annotate.setMode(data.active === true, data.focus === true, data.silent === true);
-                labEmbed.setAnnotateMode(data.active === true);
+                const nextAnnotateActive = annotate.isModeActive();
+                labEmbed.setAnnotateMode(nextAnnotateActive);
                 for (const [iframe] of embeddedIframes) {
-                    iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: data.active === true, silent: true} satisfies ShellMessage, "*");
+                    iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: nextAnnotateActive, silent: true} satisfies ShellMessage, "*");
                 }
             } else if (data.type === "nbdev:lab-status") {
                 labEmbed.handleLabStatus(data);

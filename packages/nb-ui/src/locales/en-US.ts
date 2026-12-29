@@ -65,6 +65,10 @@ export default {
     emptyState: {
         title: "No data",
     },
+    filterBar: {
+        more: "More",
+        moreMenu: "More filters",
+    },
     floatingShell: {
         expand: "Expand panel",
     },

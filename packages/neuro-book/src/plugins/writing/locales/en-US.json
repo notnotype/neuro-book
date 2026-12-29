@@ -71,7 +71,7 @@
         "done": "{{label}} is now in the chapter"
     },
     "errors": {
-        "role-unbound": "The model role used for review isn't set up",
+        "role-unbound": "No default model is chosen for review",
         "no-model": "No model is set up yet",
         "no-credentials": "The model's key isn't filled in",
         "context-insufficient": "This chapter doesn't fit in the model's context",

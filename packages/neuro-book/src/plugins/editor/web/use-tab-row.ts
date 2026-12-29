@@ -16,15 +16,36 @@ const ICON_PX = 24;
 const HINT_GAP_PX = 8;
 
 /** 看着几个元素的大小，开始时与每次变化都回调一次；返回停止。 */
-export type WatchSize = (elements: ReadonlyArray<Element>, changed: () => void) => () => void;
+export type WatchSize = (elements: ReadonlyArray<Element>, changed: (entries?: ReadonlyArray<ResizeObserverEntry>) => void) => () => void;
 /** 没有排版的环境（组件测试）从这里给尺寸变化，不给就用 `ResizeObserver`。 */
 export const watchSizeKey: InjectionKey<WatchSize> = Symbol("nbook.editor/tab-row-watch-size");
 
 export const watchSize: WatchSize = (elements, changed) => {
     if (typeof ResizeObserver !== "function") return () => undefined;
-    const observer = new ResizeObserver(changed);
+    let frame = 0;
+    let latest: ReadonlyArray<ResizeObserverEntry> = [];
+    const flush = (): void => {
+        frame = 0;
+        const batch = latest;
+        latest = [];
+        changed(batch);
+    };
+    const observer = new ResizeObserver((entries) => {
+        latest = entries;
+        if (typeof requestAnimationFrame !== "function") {
+            flush();
+            return;
+        }
+        if (!frame) frame = requestAnimationFrame(flush);
+    });
     for (const element of elements) observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+        observer.disconnect();
+        if (frame) {
+            cancelAnimationFrame(frame);
+            frame = 0;
+        }
+    };
 };
 
 export interface TabRowSource {
@@ -102,13 +123,27 @@ export function useTabRow(options: {
         refont();
         void document.fonts?.ready.then(refont);
         let probed = 0;
-        stop = watching([options.root(), options.probe()].filter((element) => element !== null), () => {
-            const seen = options.root()?.clientWidth ?? 0;
-            if (seen > 0) width.value = seen;
+        stop = watching([options.root(), options.probe()].filter((element) => element !== null), (entries) => {
+            const rootEl = options.root();
+            const probeEl = options.probe();
+            let seen: number | undefined;
+            let sample: number | undefined;
+            if (entries !== undefined && entries.length > 0) {
+                for (const entry of entries) {
+                    if (entry.target === rootEl) seen = entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+                    else if (entry.target === probeEl) sample = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+                }
+            } else {
+                // 测试替身（watchSizeKey）不传 entries 时退回直接读取。
+                seen = rootEl?.clientWidth ?? 0;
+                sample = probeEl?.getBoundingClientRect().width ?? 0;
+            }
+            if (seen !== undefined && seen > 0) width.value = seen;
             // 换主题、换界面字体时没有事件：量尺里那几个加粗的字变宽了，就是字体变了。
-            const sample = options.probe()?.getBoundingClientRect().width ?? 0;
-            if (probed !== 0 && sample !== probed) refont();
-            probed = sample;
+            if (sample !== undefined) {
+                if (probed !== 0 && sample !== probed) refont();
+                probed = sample;
+            }
         });
     });
     onBeforeUnmount(() => stop());

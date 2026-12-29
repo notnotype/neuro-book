@@ -16,8 +16,9 @@ import {nbWorkflowUiComponentDocs, nbWorkflowUiComponentModules} from "@notnotyp
 
 import {buildLabIndex} from "./component-index-model";
 import type {LabComponentEntry} from "./component-index-model";
+import {draftIndexEntries} from "./drafts";
 
-export type {LabComponentEntry, LabComponentKind, LabDisplayMode} from "./component-index-model";
+export type {LabComponentEntry, LabComponentKind, LabDisplayMode, LabDraftIndexEntry} from "./component-index-model";
 export {labComponentLabel, matchesLabQuery} from "./component-index-model";
 
 const sharedDocs = import.meta.glob<string>("../../../ui/**/*.md", {query: "?raw", import: "default", eager: true});
@@ -56,6 +57,7 @@ export const labComponents: LabComponentEntry[] = buildLabIndex(
     {
         docs: {...rekey(sharedDocs), ...rekey(pluginDocs), ...rekey(draftDocs), ...nbUi(nbUiComponentDocs), ...nbForm(nbFormComponentDocs), ...nbLayout(nbLayoutComponentDocs), ...nbWorkbenchLayout(nbWorkbenchLayoutComponentDocs), ...nbAgentUi(nbAgentUiComponentDocs), ...nbMarkdown(nbMarkdownComponentDocs), ...nbReader(nbReaderComponentDocs), ...nbWorkflowUi(nbWorkflowUiComponentDocs)},
         modules: new Set(Object.keys({...rekey(sharedModules), ...rekey(pluginModules), ...rekey(draftModules), ...nbUi(nbUiComponentModules), ...nbForm(nbFormComponentModules), ...nbLayout(nbLayoutComponentModules), ...nbWorkbenchLayout(nbWorkbenchLayoutComponentModules), ...nbAgentUi(nbAgentUiComponentModules), ...nbMarkdown(nbMarkdownComponentModules), ...nbReader(nbReaderComponentModules), ...nbWorkflowUi(nbWorkflowUiComponentModules)})),
+        draftEntries: draftIndexEntries,
     },
     (message) => console.warn(`[component-lab] ${message}`),
 );

@@ -10,6 +10,7 @@ import {describe, expect, it} from "vitest";
 import Switch from "../controls/Switch.vue";
 import {Field, NB_FIELD_CONTEXT_KEY, useFieldContext} from "../index";
 import CheckboxGroup from "./CheckboxGroup.vue";
+import ChoiceGroup from "./ChoiceGroup.vue";
 import RadioGroup from "./RadioGroup.vue";
 import SegmentedControl from "../controls/SegmentedControl.vue";
 
@@ -95,6 +96,20 @@ describe("字段的名字", () => {
             attachTo: document.body,
             props: {label: "明暗", description: "界面的明暗", error: "选一项", group: true},
             slots: {default: () => h(SegmentedControl, {options: OPTIONS, modelValue: "a"})},
+        });
+        const group = wrapper.get("[role='radiogroup']");
+        expect(labelledName(wrapper.element, group.element)).toBe("明暗");
+        const described = (group.attributes("aria-describedby") ?? "").split(/\s+/u);
+        expect(described.map((id) => wrapper.element.querySelector(`[id="${id}"]`)?.textContent ?? "").join(" ")).toContain("界面的明暗");
+        expect(group.attributes("aria-invalid")).toBe("true");
+        wrapper.unmount();
+    });
+
+    it("组形态：表单定值组（ChoiceGroup）的名字是字段标签，说明与出错接在组上", () => {
+        const wrapper = mount(Field, {
+            attachTo: document.body,
+            props: {label: "明暗", description: "界面的明暗", error: "选一项", group: true},
+            slots: {default: () => h(ChoiceGroup, {options: OPTIONS, modelValue: "a"})},
         });
         const group = wrapper.get("[role='radiogroup']");
         expect(labelledName(wrapper.element, group.element)).toBe("明暗");

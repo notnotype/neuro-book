@@ -51,12 +51,14 @@ const props = withDefaults(defineProps<{
     gesturing?: boolean;
     /** 画出来的浮动窗：矩形已夹取，拖动中是预览。 */
     floats?: ReadonlyArray<GridFloatInput>;
+    /** 不画标签条的主画布编辑组 id（如因果/编排景）：切换瞬间同步按 0 头高排版，不等 ResizeObserver 晚一帧回调导致主区竖跳 40px。 */
+    stagePanel?: string | null;
     /**
      * 切换容器时卡片不动、里面的内容滚过去（输出 42，网格的交换）：和那次提交在同一个同步段里给，`token` 变了才算新的。缝宽与裁切窗由这里按主题补上：
      * 内容裁在这一列的卡片里，滑走的与换上来的之间隔一条缝。
      */
     swap?: Omit<GridSwap, "gap" | "window"> | null;
-}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, lifted: null, dragging: false, gesturing: false, floats: () => [], swap: null});
+}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, swap: null});
 
 const emit = defineEmits<{
     (event: "extent", extent: GridExtent | null): void;
@@ -209,11 +211,26 @@ const vEditorHead: Directive<HTMLElement> = {
     },
 };
 
+/**
+ * 解析编辑组此刻的头高：
+ * 场景在有标签条（写作/设定，40px）与无标签条（因果/编排，0px）之间切换时，不等 ResizeObserver 下一帧回报，
+ * 按同步已知的 `stagePanel` 立即给出精确初值，彻底消除主区切换后 36–125ms 的 40px 竖跳。
+ */
+function resolveEditorHeadHeight(panel: string): number {
+    const measured = editorHeadHeights.value[panel];
+    if (panel === props.stagePanel) {
+        if (measured === undefined || measured === EDITOR_HEAD_ONE_ROW) return 0;
+        return measured;
+    }
+    if (measured === undefined || measured === 0) return EDITOR_HEAD_ONE_ROW;
+    return measured;
+}
+
 const contents = computed(() => {
     // 垫底的分节（投影的 `fillers`，一列全部收起时最后一节，输出 11）外框拉到了底，内容层会按外框摆出它的内容：它仍是收起的，内容不显示、不可交互。
     // 只给垫底的：别的收起的分节外框只有标题行高，被拉开时内容在拖动中就出现（输出 12）。
     const fillers = props.projection.fillers;
-    const laid = layoutContents(props.doc, (panel) => editorHeadHeights.value[panel] ?? EDITOR_HEAD_ONE_ROW, headless.value);
+    const laid = layoutContents(props.doc, resolveEditorHeadHeight, headless.value);
     // 编辑器标签切得勤、正文大：没选中时也留着排版，选中那一下不现排（`ui/nested-grid` 的停放）。
     return laid.map((item) => {
         const keepLaidOut = props.doc.panels[item.leaf]?.role === "editor" ? {keepLaidOut: true} : {};
@@ -250,6 +267,17 @@ function joinedBarOf(id: string, edges: CardEdges | undefined): CardBar | undefi
 
 /** 叶是什么角色：入口条叶（只在呈现里）算工具面板，它和区域的分节拼成一张卡片、有卡片的底色与悬停范围。 */
 const roleOf = (id: string): "tool" | "editor" | null => (regionOfStripLeaf(id) !== null ? "tool" : props.doc.panels[id]?.role ?? null);
+
+/** 供切景合成层动画定位当前可见的侧栏与主区（不动活动栏、状态栏与浮动窗）。 */
+function surfaceRegionOf(id: string): "sidebar" | "main" | "aux" | undefined {
+    if (id === ACTIVITY_BAR || id === STATUS_BAR || regionOfRailLeaf(id) !== null) return undefined;
+    if (props.floats.some((float) => float.id === id)) return undefined;
+    const region = regionOf(props.doc, id) ?? regionOfStripLeaf(id);
+    if (region === "sidebar") return "sidebar";
+    if (props.doc.panels[id]?.role === "editor") return "main";
+    if (region === "auxiliarybar") return props.projection.rails.some((rail) => rail.region === "auxiliarybar" && rail.side === "start") ? "main" : "aux";
+    return region === "panel" ? "aux" : undefined;
+}
 /** 编辑区这座岛：停靠着的编辑组都在里面（输出 52）。不是区域，名字不和区域撞就行。 */
 const EDITOR_ISLAND = "editors";
 /** 卡片组（输出 19、52）：工具面板按区域，编辑组都在编辑区，一组里相邻的几块拼成一张卡片；实时布局的空位自成一块，四周照旧留缝。 */
@@ -657,7 +685,9 @@ function onFocusOut(event: FocusEvent): void {
 const actionsShownOn = (panel: string | null): boolean => panel !== null && (pointerPanel.value === panel || focusedPanel.value === panel);
 
 defineExpose({
-    /** 进行中的过渡直接到终点（拖动拿起后要量矩形）。 */
+    /** 表面根元素（供切景合成层动画定位可见区域）。 */
+    rootElement: (): HTMLElement | null => rootEl.value,
+    /** 进行中的过渡直接到终点（拖动拿起后要量矩形，或切景前立即收口残留过渡）。 */
     settleMotion: (): void => gridEl.value?.settleMotion(),
     /** 写拿起的内容项的矩形：跟手，不走渲染。 */
     placeLifted: (rect: GridRect): void => gridEl.value?.placeLifted(rect),
@@ -704,7 +734,7 @@ defineExpose({
             @float-raise="(id: string) => emit('raise-float', id)"
         >
             <template #leaf="{node}">
-                <div class="workbench-surface__slot" :style="insetOf(node.id)">
+                <div class="workbench-surface__slot" :data-surface-region="surfaceRegionOf(node.id)" :style="insetOf(node.id)">
                     <slot v-if="node.id === STATUS_BAR" name="statusbar"></slot>
                     <div
                         v-else
@@ -740,7 +770,7 @@ defineExpose({
                 </div>
             </template>
             <template #content="{contentKey, leaf, active}">
-                <div class="workbench-surface__content" :style="contentInsetOf(leaf)">
+                <div class="workbench-surface__content" :data-surface-content-region="surfaceRegionOf(leaf)" :style="contentInsetOf(leaf)">
                     <div
                         :id="roleOf(leaf) === 'tool' ? panelTabpanelDomId(idPrefix, contentKey) : undefined"
                         class="workbench-surface__content-clip"

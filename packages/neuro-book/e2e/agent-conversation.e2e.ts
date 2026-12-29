@@ -719,7 +719,7 @@ test("模型选择器：面板与输入框同宽；选没绑定的角色出提�
     await expect(panel).toBeVisible();
     // 提示卡写出角色（conversation.md 输出 42），占位也是它。
     const card = page.locator("[data-notice-card]");
-    await expect(card).toContainText("“深度”角色还没绑定模型");
+    await expect(card).toContainText("“深度”还没选模型");
     await page.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);
     await expect(picker).toBeEnabled();

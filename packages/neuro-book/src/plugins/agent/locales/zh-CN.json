@@ -10,7 +10,7 @@
         },
         "profileSettings": {
             "title": "Profile 设置",
-            "description": "按 Profile 设的模型或模型角色"
+            "description": "按 Profile 设的模型或默认模型"
         },
         "modelRetries": {
             "title": "失败了再发几次",
@@ -228,7 +228,7 @@
             "none": "暂无可用模型。",
             "noCredentials": "未设置模型密钥。",
             "unknown": "当前会话选择的模型不存在或不可用。",
-            "roleUnbound": "此 Profile 需要的模型角色未绑定模型。",
+            "roleUnbound": "这个助手需要的默认模型还没选。",
             "unavailable": "不可用"
         },
         "notice": {
@@ -238,19 +238,19 @@
                 "action": "接上模型"
             },
             "roleUnbound": {
-                "title": "“{{role}}”角色还没绑定模型",
-                "body": "{{profile}}用“{{role}}”角色的模型对话。",
-                "action": "去绑定"
+                "title": "“{{role}}”还没选模型",
+                "body": "{{profile}}默认用“{{role}}”的模型对话。",
+                "action": "去选模型"
             },
             "noCredentials": {
                 "title": "{{provider}} 还没有设置密钥",
-                "bodyRole": "“{{role}}”角色绑定的模型要用 {{provider}} 的密钥。",
+                "bodyRole": "“{{role}}”选的模型要用 {{provider}} 的密钥。",
                 "bodyModel": "{{model}} 要用 {{provider}} 的密钥。",
                 "action": "设置密钥"
             },
             "signIn": {
                 "title": "{{provider}} 还没有登录",
-                "bodyRole": "“{{role}}”角色绑定的模型要先登录 {{provider}}。",
+                "bodyRole": "“{{role}}”选的模型要先登录 {{provider}}。",
                 "bodyModel": "{{model}} 要先登录 {{provider}}。",
                 "action": "去登录"
             }
@@ -347,7 +347,7 @@
         },
         "compact": {
             "nothingToCompact": "没有可压缩的内容。",
-            "noModel": "压缩用的模型没有设置。到设置里给“压缩”角色绑定一个模型。",
+            "noModel": "压缩用的模型还没选。请到设置里的“默认模型”给“压缩”选一个模型。",
             "noSession": "还没有对话，没有可压缩的内容。",
             "queued": "将在这一步结束后压缩。",
             "unknown": "压缩命令的结果未知。看一下对话里有没有出现压缩的分隔线，没有的话再发一次。"
@@ -488,7 +488,7 @@
                 "no-model": "没有可用的模型",
                 "no-credentials": "模型服务商没有密钥",
                 "unknown-model": "找不到这个模型",
-                "role-unbound": "模型角色还没绑定模型",
+                "role-unbound": "默认模型还没选",
                 "profile-invalid": "Profile 有错误",
                 "read-only": "会话是只读的",
                 "session-closing": "会话正在关闭",
@@ -939,14 +939,14 @@
         "model": {
             "label": "模型",
             "follow": "跟随默认",
-            "followHint": "跟随默认时用“{{role}}”角色",
-            "unbound": "未绑定",
+            "followHint": "跟随默认时用“{{role}}”",
+            "unbound": "没选模型",
             "unavailable": "不可用",
             "serviceUnavailable": "模型服务不可用",
             "modelGone": "这个模型现在用不了",
-            "roleGone": "这个角色已经不在了",
-            "roleUnbound": "“{{role}}”角色没有绑定模型",
-            "roleBroken": "“{{role}}”角色绑定的模型现在用不了"
+            "roleGone": "这项用途已经不在了",
+            "roleUnbound": "“{{role}}”还没选模型",
+            "roleBroken": "“{{role}}”选的模型现在用不了"
         },
         "tools": {
             "section": {

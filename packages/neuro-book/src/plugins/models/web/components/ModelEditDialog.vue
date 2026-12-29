@@ -17,11 +17,13 @@ const props = withDefaults(defineProps<{
     model: ModelRow | null;
     /** 这家已有的模型 id，手动添加时查重。 */
     takenIds?: readonly string[];
+    /** 所属服务商是登录型订阅账号（`key.kind === "login"`）：单价节显示“订阅包含”，不编辑美元单价。 */
+    includedInPlan?: boolean;
     /** 保存进行中（父组件在写）。 */
     busy?: boolean;
     /** 保存失败的原因，显示在页脚。 */
     error?: string;
-}>(), {takenIds: () => [], busy: false, error: ""});
+}>(), {takenIds: () => [], includedInPlan: false, busy: false, error: ""});
 
 const emit = defineEmits<{
     (e: "update:open", value: boolean): void;
@@ -118,7 +120,7 @@ const problems = computed(() => {
     if (form.contextWindow.trim() === "") found.contextWindow = text("edit.required");
     else if (!positive(form.contextWindow)) found.contextWindow = text("edit.positive");
     if (form.maxOutput.trim() !== "" && !positive(form.maxOutput)) found.maxOutput = text("edit.positive");
-    if (form.price.some((value) => value.trim() !== "" && !PRICE.test(value.trim()))) found.price = text("edit.nonNegative");
+    if (!props.includedInPlan && form.price.some((value) => value.trim() !== "" && !PRICE.test(value.trim()))) found.price = text("edit.nonNegative");
     // 预留量的基数可以留空（按窗口）；百分比与固定值要填，百分比不超过 100。
     const value = form.compactValue.trim();
     if (form.compactMode === "percent" && (!positive(value) || Number(value) > 100)) found.compactValue = text("edit.percent");
@@ -154,8 +156,10 @@ function save(): void {
         reasoning: form.reasoning,
         // 推理档对话框里不编辑，原样带回（整条替换写入，漏了就丢了）。
         ...optional("efforts", props.model === null || props.model.efforts.length === 0 || props.model.origin === "source" ? undefined : [...props.model.efforts]),
-        // 全部留空是“未知”；填了一部分时没填的按 0。
-        price: prices.every((value) => value === "") ? null : prices.map((value) => (value === "" ? 0 : Number(value))) as [number, number, number, number],
+        // 订阅模型运行时不按美元计价，保存时原样保留已有单价字段；其余模型全部留空是“未知”、填一部分时没填的按 0。
+        price: props.includedInPlan
+            ? (props.model?.price ?? null)
+            : prices.every((value) => value === "") ? null : prices.map((value) => (value === "" ? 0 : Number(value))) as [number, number, number, number],
     });
 }
 
@@ -223,14 +227,17 @@ const title = computed(() => (props.model === null ? text("edit.addTitle") : tex
             </section>
             <section class="model-edit__section">
                 <h4>{{ text("edit.price") }}</h4>
-                <p class="model-edit__hint">{{ text("edit.priceHint") }}<button v-if="canRestore('price')" type="button" class="model-edit__restore" data-restore="price" @click.prevent="restore('price')">{{ text("models.restoreSource") }}</button></p>
-                <div class="model-edit__grid model-edit__grid--four">
-                    <label v-for="(label, index) in PRICE_LABELS" :key="label" class="model-edit__field">
-                        <span>{{ text(label) }}</span>
-                        <NumberInput v-model="form.price[index]" :invalid="shown('price') !== undefined" />
-                    </label>
-                </div>
-                <small v-if="shown('price')" class="model-edit__problem">{{ shown("price") }}</small>
+                <p v-if="includedInPlan" class="model-edit__hint" data-price-included>{{ text("models.priceIncluded") }}</p>
+                <template v-else>
+                    <p class="model-edit__hint">{{ text("edit.priceHint") }}<button v-if="canRestore('price')" type="button" class="model-edit__restore" data-restore="price" @click.prevent="restore('price')">{{ text("models.restoreSource") }}</button></p>
+                    <div class="model-edit__grid model-edit__grid--four">
+                        <label v-for="(label, index) in PRICE_LABELS" :key="label" class="model-edit__field" data-price-field>
+                            <span>{{ text(label) }}</span>
+                            <NumberInput v-model="form.price[index]" :invalid="shown('price') !== undefined" />
+                        </label>
+                    </div>
+                    <small v-if="shown('price')" class="model-edit__problem">{{ shown("price") }}</small>
+                </template>
             </section>
             <section class="model-edit__section">
                 <h4>{{ text("edit.compaction") }}</h4>

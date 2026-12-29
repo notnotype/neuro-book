@@ -689,7 +689,7 @@ onBeforeUnmount(() => {
 }
 
 .acv-role-picker__pages {
-    width: 124px;
+    width: auto;
     flex: none;
 }
 

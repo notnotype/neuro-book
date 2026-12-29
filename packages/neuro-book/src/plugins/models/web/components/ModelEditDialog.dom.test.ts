@@ -119,6 +119,17 @@ describe("来源模型的覆盖", () => {
         expect(wrapper.emitted("save")!.at(-1)![0]).toMatchObject({id: "deepseek-pro", name: "DeepSeek Pro", maxOutput: 16_384, vision: false, price: [0.55, 2.19, 0.14, 0]});
     });
 
+    it("S-03：订阅登录模型编辑窗口不显示美元单价输入框，改写“订阅包含”且保存照常", async () => {
+        const subModel = model({id: "gpt-5", name: "GPT-5", origin: "source", contextWindow: 400_000, price: [2.5, 10, 0, 0]});
+        const wrapper = mount(ModelEditDialog, {global, props: {open: true, model: subModel, includedInPlan: true}, attachTo: document.body});
+        mounted.push(wrapper);
+        await flushPromises();
+        expect(document.body.querySelector("[data-price-included]")?.textContent).toContain("订阅包含");
+        expect(document.body.querySelectorAll("[data-price-field]")).toHaveLength(0);
+        await save(wrapper);
+        expect(wrapper.emitted("save")).toHaveLength(1);
+    });
+
     it("没有改过的字段、手加的模型都没有“恢复来源值”", async () => {
         await open(model({origin: "manual"}));
         expect(document.body.querySelectorAll("[data-restore]").length).toBe(0);

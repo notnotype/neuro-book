@@ -23,7 +23,8 @@
 | `nbdev registry import` | 无 | `nbdev.registry-import/v1` |
 | `nbdev status` | `--work <workRef>`、`--task <taskRef>`（要求同时有 `--work`） | `nbdev.status/v1` |
 | `nbdev artifact publish <workRef> <taskRef> <artifactId>` | `--kind`（第一次必填：`design`、`report`、`review`）、`--title`、`--entry`（缺省 `index.html`）、`--include <路径>`（可重复，相对产物目录）、`--keep <题号>`（可重复）、`--force-version`、`--as` | `nbdev.artifact-publish/v1` |
-| `nbdev artifact close <workRef> <taskRef> <artifactId>` | `--as` | `nbdev.artifact-close/v1` |
+| `nbdev artifact freeze <workRef> <taskRef> [<artifactId>]` | `--as` | `nbdev.artifact-freeze/v1` |
+| `nbdev artifact close <workRef> <taskRef> <artifactId>` | `--freeze`（关闭前先冻结全部 `[data-nbdev-lab]` 归档海报）、`--as` | `nbdev.artifact-close/v1` |
 | `nbdev ask <workRef> <taskRef>` | `--id`、`--type`、`--label`，`--option <值>[=<名称>]`（可重复，或 `@review`）、`--required`（题缺省是选答；`--optional` 还收，不起作用）、`--recommend <值>`（可重复）、`--artifact <artifactId>`、`--about <路径>`；或 `--from <JSON 文件>`（不与单题参数混用）；`--as` | `nbdev.ask/v1` |
 | `nbdev ask withdraw <workRef> <taskRef> <提问>` | `--as` | `nbdev.ask-withdraw/v1` |
 | `nbdev ask supersede <workRef> <taskRef> <提问>` | `--by <提问>` 必填、`--as` | `nbdev.ask-supersede/v1` |
@@ -51,7 +52,8 @@
 - `registry import`：按扫描结果补登 `imported` 条目，只写 `.local/agent/registry.json`，可以重复运行。
 - `status`：只读，不取锁，不写任何文件，不加载页面解析器；herdr 只调只读方法，总时限 2.5 秒。
 - `artifact publish`：页面文件由会话直接写在主工作区的产物目录里；在写事务的锁内读上一版、从入口等种子出发按引用算出文件集、解析文件集里页面的提问标记、算 `contentHash`、生成新的题表，写 `versions/v<N>.json`，与文件集里 Git 有变化的文件（不含删除项与 `answers/`）一起提交。没被引用、也没被跟踪的文件不提交，给 `unreferenced_files_not_committed`；页面要用的就在页面里引用，或用 `--include` 列出（列过的记进发布记录的 `files`，以后不用再列）。`--include` 的文件不存在、被 Git 忽略或在 `versions/`、`answers/` 里时报 `usage`，不写任何东西。文件集的规则见 [文件格式](file-formats.md#发布记录-versionsvnjson)。内容与题都没变时不出新版本（`unchanged: true`），`--force-version` 照样出。格式与题表规则见 [文件格式](file-formats.md#产物)。
-- `artifact close`、`ask`、`ask withdraw`、`ask supersede`：各写一版新的发布记录，沿用上一版的内容字段，页面不重新解析。`ask` 不给 `--artifact` 时记进 Task 的提问集（`artifacts/questions/`，第一次登记时建它）；指向已关闭的产物报 `artifact_closed`。Task 的提问集不能 `artifact close`（`usage`）：它不能发布，关了就没法重新打开，不要的题逐题 `ask withdraw`。`--about` 只校验路径格式，主工作区与调用者的 checkout 里都找不到时给 `about_not_found` 警告。
+- `artifact freeze`：扫描产物文件集中的全部 `[data-nbdev-lab]`（省略 `<artifactId>` 时扫描该 Task 下全部非提问集产物），按目标 checkout 分组复用已有服务或临时拉起纯前端轻模式 `dev:lab-embed`，经无头浏览器截取清晰 WebP 归档海报存入 `_posters/<sha12>.webp` 并纳入产物提交文件集；目标 checkout 已不存在时记警告跳过。
+- `artifact close`、`ask`、`ask withdraw`、`ask supersede`：各写一版新的发布记录，沿用上一版的内容字段，页面不重新解析（`artifact close --freeze` 在关闭前先执行 `artifact freeze`）。`ask` 不给 `--artifact` 时记进 Task 的提问集（`artifacts/questions/`，第一次登记时建它）；指向已关闭的产物报 `artifact_closed`。Task 的提问集不能 `artifact close`（`usage`）：它不能发布，关了就没法重新打开，不要的题逐题 `ask withdraw`。`--about` 只校验路径格式，主工作区与调用者的 checkout 里都找不到时给 `about_not_found` 警告。
 - `panel serve`、`panel open`：见 [面板](panel.md)。`panel serve` 在前台运行，收到 SIGINT、SIGTERM、SIGHUP 时收口退出（退出码 0）。
 - `answers record`：写一份代录的答复（`submittedBy.kind: "agent-transcribed"`）；`--set`、`--comment` 的题号不合格式、或同一道题给了两次时报 `usage`。`answers --since` 不是答复 id 的写法时报 `usage`。`answers ack`：写一份确认，并把 `--include` 列出的记录（相对主工作区根，只收 `.agents/works/` 下的普通文件；目录与被 `.gitignore` 忽略的文件在写任何东西之前报 `usage`）放进同一个提交。`--through` 填读答复时输出里的 `cursor`：只确认 id 不大于它的未确认答复（同一个 `answers/` 目录里 id 在锁内单调生成，不大于游标就是会话读之前已落位），比它新的留着、给 `newer_answers_unacked`。不给 `--through` 时确认锁内看到的全部未确认答复，其中可能有会话没读过的，给 `ack_without_through`。要确认的答复为空时不写，给 `already_acked`，`--include` 的文件也不提交；但有上次提交失败的残留时照样把残留与 `--include` 的文件一起补交（见下文“提交失败后的补救”）。
 - 这些写入都要求：Work README 与 Task README 已提交到 `master`（否则 `work_not_committed`、`task_not_committed`）；Task 的来源是 `master`（判定同 `task status`：来自分支的 Work 里，只在 `master` 上的 Task 或经 nbdev 领号的 Task 可以写，否则 `branch_maintained_record`）。发布、答复、确认都不改 Task README 的 `updated`。
@@ -67,7 +69,7 @@
 - **日志**：带 `--work --task` 时是主工作区 `.local/agent/works/<W>/tasks/<T>/logs/<runId>.log`，否则是 `.local/agent/logs/dev/<checkout key>-<runId>.log`，独占创建；不自动清理。
 - **就绪**：
   - 读日志的新增部分，`\r` 与 `\n` 都算行尾，去掉 ANSI 的 CSI 与 OSC；
-  - 内置两种就绪行：w00017 一系的 `[dev] page-ready <url>`（就绪以随后的 `[dev] backend-ready` 为准），以及 listhen 的 `➜ Local: <url>`（master、nb-ui 与 Lab 的 Nuxt）；`--ready-pattern` 给了就只认它，第一个捕获组是地址；
+  - 内置三种就绪行：w00017 一系的 `[dev] page-ready <url>`（就绪以随后的 `[dev] backend-ready` 为准）、纯前端 Lab 轻模式的 `[dev] page-ready <url> web-only`（认出即行级就绪，不等后端），以及 listhen 的 `➜ Local: <url>`（master、nb-ui 与 Lab 的 Nuxt）；`--ready-pattern` 给了就只认它，第一个捕获组是地址；
   - 认出地址之后 HTTP 探测，2xx、3xx、4xx 算就绪，5xx（nuxi 构建失败时对每个请求回 500）继续探测。
 - **输出**：长命令，不套一次性的外壳。stdout 是按行的事件，`--json` 时每行一个 JSON 对象（`event` 字段）：
   - `READY <url> run=<runId> [reused] [owner=<会话键>]`（`ready`）；
@@ -259,6 +261,8 @@ stdout 只有一个对象，诊断走 stderr：
 | `proc_snapshot_failed`、`ready_watch_failed`、`sample_watch_failed` | 监管进程记后代快照、读日志认就绪、读日志等样例结果时出错（诊断用） |
 | `stop_incomplete` | 监管进程收尾时还有进程没收掉（`details.leftoverPids`）；`dev stop` 遇到同样情形报同名错误 |
 | `home_not_written` | `worktree new` 建好了 worktree，但没能在登记表写 `home` |
+| `poster_checkout_missing` | `artifact freeze`：目标 checkout 不存在或已清理，跳过对应 Lab 画布的归档海报截取 |
+| `poster_capture_failed` | `artifact freeze`：拉起开发服务或无头浏览器截取某张归档海报失败，跳过该张 |
 
 ## `answers --wait`
 

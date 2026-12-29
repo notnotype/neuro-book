@@ -11,6 +11,7 @@ import SegmentedControl from "../controls/SegmentedControl.vue";
 import Switch from "../controls/Switch.vue";
 import Checkbox from "./Checkbox.vue";
 import CheckboxGroup from "./CheckboxGroup.vue";
+import ChoiceGroup from "./ChoiceGroup.vue";
 import Input from "./Input.vue";
 import NumberInput from "./NumberInput.vue";
 import RadioGroup from "./RadioGroup.vue";
@@ -108,6 +109,32 @@ describe("只读与停用（输出 28）", () => {
         expect(wrapper.findAll("[role='radio']").map((item) => item.attributes("tabindex"))).toEqual(["-1", "-1", "0", "-1"]);
     });
 
+    it("表单定值组（ChoiceGroup）：只读时点击与方向键都不改选中，方向键只移动焦点；停用时各项停用", async () => {
+        const wrapper = mount(ChoiceGroup, {props: {modelValue: "a", readonly: true, options: OPTIONS}, attachTo: document.body});
+        expect(wrapper.get("[role='radiogroup']").attributes("aria-readonly")).toBe("true");
+        const radios = wrapper.findAll("[role='radio']");
+        expect(radios.every((item) => item.attributes("disabled") === undefined)).toBe(true);
+        await radios[1]!.trigger("click");
+        (radios[0]!.element as HTMLElement).focus();
+        await radios[0]!.trigger("keydown", {key: "ArrowRight"});
+        await nextTick();
+        expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+        expect(radios.map((item) => item.attributes("aria-checked"))).toEqual(["true", "false", "false"]);
+        expect(document.activeElement).toBe(radios[1]!.element);
+        const disabled = mount(ChoiceGroup, {props: {modelValue: "a", disabled: true, options: OPTIONS}});
+        expect(disabled.findAll("[role='radio']").every((item) => item.attributes("disabled") !== undefined && item.attributes("tabindex") === "-1")).toBe(true);
+        await disabled.findAll("[role='radio']")[1]!.trigger("click");
+        expect(disabled.emitted("update:modelValue")).toBeUndefined();
+    });
+
+    it("表单定值组（ChoiceGroup）：当前值对应停用项时 Tab 停在第一个启用项", async () => {
+        const options = [{value: "gone", label: "已不存在", disabled: true}, ...OPTIONS];
+        const wrapper = mount(ChoiceGroup, {props: {modelValue: "gone", options}, attachTo: document.body});
+        expect(wrapper.findAll("[role='radio']").map((item) => item.attributes("tabindex"))).toEqual(["-1", "0", "-1", "-1"]);
+        await wrapper.setProps({disabled: true});
+        expect(wrapper.findAll("[role='radio']").every((item) => item.attributes("tabindex") === "-1")).toBe(true);
+    });
+
     // 浮层一直关着，选项不挂载，也就没有逐字查找；Lab 的真实浏览器用例另验（neuro-book 的 e2e/lab-nb-ui.e2e.ts）。
     it("下拉：只读时触发器可聚焦、回车不打开浮层；停用时触发器停用", async () => {
         const wrapper = mount(Select, {props: {modelValue: "a", readonly: true, options: OPTIONS}, attachTo: document.body});
@@ -203,6 +230,7 @@ describe("统一的属性（输出 26）", () => {
         expect(mount(Checkbox, {props: {modelValue: false, invalid: true}}).get("input").attributes("aria-invalid")).toBe("true");
         expect(mount(Switch, {props: {modelValue: false, invalid: true, ariaLabel: "x"}}).get("button").attributes("aria-invalid")).toBe("true");
         expect(mount(RadioGroup, {props: {options: OPTIONS, invalid: true}}).get("[role='radiogroup']").attributes("aria-invalid")).toBe("true");
+        expect(mount(ChoiceGroup, {props: {options: OPTIONS, invalid: true}}).get("[role='radiogroup']").attributes("aria-invalid")).toBe("true");
         expect(mount(SegmentedControl, {props: {modelValue: "a", options: OPTIONS, invalid: true}}).get("[role='radiogroup']").attributes("aria-invalid")).toBe("true");
         expect(mount(CheckboxGroup, {props: {options: OPTIONS, invalid: true}}).get("[role='group']").attributes("aria-invalid")).toBe("true");
         expect(mount(Select, {props: {options: OPTIONS, invalid: true}, attachTo: document.body}).get("[role='combobox']").attributes("aria-invalid")).toBe("true");
@@ -219,6 +247,8 @@ describe("统一的属性（输出 26）", () => {
         expect(danger(mount(Switch, {props: {invalid: true, ariaLabel: "x"}}).get("button").classes().join(" "))).toBe(true);
         expect(danger(mount(SegmentedControl, {props: {modelValue: "a", options: OPTIONS, invalid: true}}).get("[role='radiogroup']").classes().join(" "))).toBe(true);
         expect(danger(mount(SegmentedControl, {props: {modelValue: "a", options: OPTIONS}}).get("[role='radiogroup']").classes().join(" "))).toBe(false);
+        expect(mount(ChoiceGroup, {props: {modelValue: "a", options: OPTIONS, invalid: true}}).findAll("[role='radio']").every((item) => danger(item.classes().join(" ")))).toBe(true);
+        expect(mount(ChoiceGroup, {props: {modelValue: "a", options: OPTIONS}}).findAll("[role='radio']").every((item) => !danger(item.classes().join(" ")))).toBe(true);
         const group = mount(CheckboxGroup, {props: {options: OPTIONS, invalid: true}});
         const marks = group.findAll("input[type='checkbox'] + span");
         expect(marks).toHaveLength(3);
@@ -231,6 +261,7 @@ describe("统一的属性（输出 26）", () => {
 
     it("modelValue 不给时有安全的显示：没有选中、没有勾选、空文字", () => {
         expect(mount(RadioGroup, {props: {options: OPTIONS}}).findAll("[role='radio']").map((item) => item.attributes("aria-checked"))).toEqual(["false", "false", "false"]);
+        expect(mount(ChoiceGroup, {props: {options: OPTIONS}}).findAll("[role='radio']").map((item) => item.attributes("aria-checked"))).toEqual(["false", "false", "false"]);
         expect(mount(CheckboxGroup, {props: {options: OPTIONS}}).findAll("input").map((item) => (item.element as HTMLInputElement).checked)).toEqual([false, false, false]);
         expect(mount(Switch, {props: {ariaLabel: "x"}}).get("button").attributes("aria-checked")).toBe("false");
         expect((mount(Input, {props: {}}).get("input").element as HTMLInputElement).value).toBe("");

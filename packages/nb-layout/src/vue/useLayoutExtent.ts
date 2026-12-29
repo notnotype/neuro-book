@@ -36,6 +36,19 @@ export function useLayoutExtent(element: Readonly<Ref<HTMLElement | null>>): Rea
         return {width: Math.max(0, target.clientWidth), height: Math.max(0, target.clientHeight)};
     }
 
+    /** 优先从 `ResizeObserverEntry` 读布局盒尺寸，避免在回调里再访问 `clientWidth`/`clientHeight` 触发同步重排。 */
+    function measureEntry(entry: ResizeObserverEntry | undefined, target: HTMLElement): GridExtent {
+        const box = entry?.contentBoxSize?.[0];
+        if (box !== undefined && Number.isFinite(box.inlineSize) && Number.isFinite(box.blockSize)) {
+            return {width: Math.max(0, Math.round(box.inlineSize)), height: Math.max(0, Math.round(box.blockSize))};
+        }
+        const rect = entry?.contentRect;
+        if (rect !== undefined && Number.isFinite(rect.width) && Number.isFinite(rect.height)) {
+            return {width: Math.max(0, Math.round(rect.width)), height: Math.max(0, Math.round(rect.height))};
+        }
+        return measure(target);
+    }
+
     function disconnect(): void {
         observer?.disconnect();
         observer = null;
@@ -49,11 +62,20 @@ export function useLayoutExtent(element: Readonly<Ref<HTMLElement | null>>): Rea
         if (target === null) {
             return;
         }
-        publish(measure(target));
         if (typeof ResizeObserver !== "undefined") {
-            observer = new ResizeObserver(() => publish(measure(target)));
+            const nativeObserver = Function.prototype.toString.call(ResizeObserver).includes("[native code]");
+            observer = new ResizeObserver((entries) => {
+                publish(measureEntry(entries[entries.length - 1], target));
+            });
             observer.observe(target);
+            // 浏览器原生 ResizeObserver 会在首帧绘制前自动送达初始尺寸，无需同步读取 clientWidth 强制排版；
+            // 测试替身（happy-dom 等）不会自动首报，保留同步测量兜底。
+            if (!nativeObserver) {
+                publish(measure(target));
+            }
+            return;
         }
+        publish(measure(target));
     }, {immediate: true});
 
     onScopeDispose(disconnect);

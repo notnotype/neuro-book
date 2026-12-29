@@ -1,14 +1,38 @@
 import {describe, expect, test} from "bun:test";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
-import {ARTIFACT_VIEWPORTS, stageFrameStyle} from "../src/web/host/artifact-stage.js";
+import {ARTIFACT_VIEWPORTS, LAB_FULLSCREEN_VIEWPORTS, clampLabCanvasWidth, stageFrameStyle} from "../src/web/host/artifact-stage.js";
 
-describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27）", () => {
+describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27、t30）", () => {
     test("视口模拟档位覆盖自适应、1440px 与 390px，样式只设目标宽度且保留亮色兜底", () => {
         expect(ARTIFACT_VIEWPORTS.map((entry) => entry.id)).toEqual(["auto", "1440", "390"]);
         expect(stageFrameStyle("auto")).toEqual({"color-scheme": "light", background: "#fff", width: "100%"});
         expect(stageFrameStyle("1440")).toEqual({"color-scheme": "light", background: "#fff", width: "1440px", minWidth: "1440px"});
         expect(stageFrameStyle("390")).toEqual({"color-scheme": "light", background: "#fff", width: "390px", minWidth: "390px"});
+    });
+
+    test("Phase 3 全屏 Lab 宽度预设覆盖满宽/1024/700/390 与拖拽宽度夹取，组件与 ShellStatus 契约一致", () => {
+        expect(LAB_FULLSCREEN_VIEWPORTS.map((entry) => [entry.id, entry.width])).toEqual([
+            ["auto", null],
+            ["1024", 1024],
+            ["700", 700],
+            ["390", 390],
+        ]);
+        expect(clampLabCanvasWidth(120, 1200)).toBe(320);
+        expect(clampLabCanvasWidth(700, 1200)).toBe(700);
+        expect(clampLabCanvasWidth(1800, 1200)).toBe(1200);
+
+        const frameVue = readFileSync(join(import.meta.dir, "../src/web/parts/ArtifactFrame.vue"), "utf8");
+        expect(frameVue).toContain("data-stage-lab-preset");
+        expect(frameVue).toContain('data-stage-lab-resize="e"');
+        expect(frameVue).toContain('data-stage-lab-size-bubble="true"');
+        expect(frameVue).toContain("pointer-events-none");
+
+        const statusVue = readFileSync(join(import.meta.dir, "../src/web/parts/ShellStatus.vue"), "utf8");
+        const statusDoc = readFileSync(join(import.meta.dir, "../src/web/parts/ShellStatus.md"), "utf8");
+        expect(statusVue).toContain('data-shell-lab-pool="true"');
+        expect(statusVue).toContain('data-shell-action="lab-sleep"');
+        expect(statusDoc).toContain("sleep-lab");
     });
 
     test("ArtifactFrame.vue 按 t30 升级沙箱配合严格回环 CSP，移除旧图钉遮罩，保留全屏子页与 Lab 舞台入口且与同名 .md 一致", () => {

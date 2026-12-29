@@ -16,9 +16,26 @@ export type LabEmbedCommand =
     | {
         readonly type: "nb-lab:reload";
         readonly embedId: string;
+    }
+    | {
+        /** 标注模式下父页透传相对 iframe 视口的指针坐标，请求精确拾取内部子组件。 */
+        readonly type: "nb-lab:probe";
+        readonly embedId: string;
+        readonly x: number;
+        readonly y: number;
     };
 
 export type LabEmbedErrorKind = "not-found" | "blocked" | "no-fixture" | "load-failed" | "runtime-error";
+
+/** 标注模式下从 Lab 舞台内部拾取到的精确子元素描述（坐标相对 iframe 视口）。 */
+export type LabEmbedProbeNode = {
+    readonly componentName: string;
+    readonly hostComponentName?: string;
+    readonly selector: string;
+    readonly tag: string;
+    readonly text?: string;
+    readonly rect: {readonly left: number; readonly top: number; readonly width: number; readonly height: number};
+};
 
 /** Lab 子帧 → 父页。 */
 export type LabEmbedEvent =
@@ -51,4 +68,9 @@ export type LabEmbedEvent =
         /** 焦点在 Lab iframe 内按 Escape 且无打开的内部浮层时上抛给宿主。 */
         readonly type: "nb-lab:escape";
         readonly embedId: string;
+    }
+    | {
+        readonly type: "nb-lab:probe-result";
+        readonly embedId: string;
+        readonly node: LabEmbedProbeNode | null;
     };

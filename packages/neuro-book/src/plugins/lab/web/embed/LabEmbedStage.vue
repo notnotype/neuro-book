@@ -16,7 +16,9 @@ import {
 import {provideTeleportTarget} from "@notnotype/nb-ui/composables";
 
 import {deriveDisplayMode, type LabDisplayMode} from "../component-index-model";
+import {draftFixtures} from "../drafts";
 import {findLabFixture, labFixtures} from "../fixtures";
+import {describeNode} from "../inspect";
 import {installLabDebugApi} from "../lab-debug";
 import {LAB_CONTROLS_REGISTER, LAB_DATA_SINK, LAB_EVENT_SINK, LAB_INPUT_SINK} from "../lab-event-sink";
 import type {LabSceneInput} from "../lab-subject";
@@ -30,7 +32,7 @@ import {
 } from "../lab-theme";
 import {parseLabViewport} from "../lab-url";
 import {LAB_DEFAULT_BACKDROP, labBackdrops} from "../stage-backdrops";
-import type {LabEmbedCommand, LabEmbedErrorKind, LabEmbedEvent} from "./protocol";
+import type {LabEmbedCommand, LabEmbedErrorKind, LabEmbedEvent, LabEmbedProbeNode} from "./protocol";
 
 /**
  * Lab 裸舞台嵌入视图（`/lab?embed=1`）：
@@ -108,7 +110,9 @@ const sceneInput = ref<LabSceneInput | undefined>(undefined);
 const reloadNonce = ref(0);
 
 const fixture = computed(() => (componentName.value ? findLabFixture(componentName.value) : null));
-const displayMode = ref<LabDisplayMode>(componentName.value ? deriveDisplayMode(componentName.value) : "tight");
+const displayMode = ref<LabDisplayMode>(
+    fixture.value?.draft?.displayMode ?? (componentName.value ? deriveDisplayMode(componentName.value) : "tight"),
+);
 
 const activeSceneId = computed(() => {
     const scenes = fixture.value?.scenes ?? [];
@@ -228,7 +232,7 @@ async function loadFixtureComponent(): Promise<void> {
         return;
     }
 
-    displayMode.value = deriveDisplayMode(componentName.value);
+    displayMode.value = foundFixture.draft?.displayMode ?? deriveDisplayMode(componentName.value);
     resetGrowthBreaker();
 
     fixtureLoading.value = true;
@@ -408,6 +412,43 @@ function notifyReady(): void {
     });
 }
 
+function nearestHtmlElement(el: Element | null): HTMLElement | null {
+    let cur: Element | null = el;
+    while (cur !== null) {
+        if (cur instanceof HTMLElement) return cur;
+        cur = cur.parentElement;
+    }
+    return null;
+}
+
+function probeElementAt(x: number, y: number): LabEmbedProbeNode | null {
+    if (typeof document === "undefined" || typeof document.elementFromPoint !== "function") return null;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const hit = nearestHtmlElement(document.elementFromPoint(x, y));
+    if (hit === null) return null;
+    if (hit.closest("[data-lab-embed-error], [data-lab-embed-loading]")) return null;
+    const inStage = stageRef.value !== null && stageRef.value.contains(hit) && hit !== stageRef.value;
+    const inOverlay = overlayRootRef.value !== null && overlayRootRef.value.contains(hit) && hit !== overlayRootRef.value;
+    const inPopper = hit.closest(POPPER_SELECTOR) !== null;
+    if (!inStage && !inOverlay && !inPopper) return null;
+    const rect = hit.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const info = describeNode(hit);
+    return {
+        componentName: info.componentName,
+        ...(info.hostComponentName ? {hostComponentName: info.hostComponentName} : {}),
+        selector: info.selector,
+        tag: info.tag,
+        ...(info.text ? {text: info.text} : {}),
+        rect: {
+            left: Math.round(rect.left),
+            top: Math.round(rect.top),
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+        },
+    };
+}
+
 function onParentMessage(event: MessageEvent): void {
     if (typeof window !== "undefined" && window.parent !== window && event.source !== window.parent) return;
     const data = event.data as LabEmbedCommand | null;
@@ -432,6 +473,12 @@ function onParentMessage(event: MessageEvent): void {
         if (loadError.value !== null) {
             void loadFixtureComponent();
         }
+        return;
+    }
+
+    if (data.type === "nb-lab:probe") {
+        const node = probeElementAt(data.x, data.y);
+        postToParent({type: "nb-lab:probe-result", embedId: embedId.value, node});
     }
 }
 
@@ -464,7 +511,7 @@ onMounted(() => {
         }),
         components: () => labFixtures.map((f) => f.component),
         scenes: (comp) => (findLabFixture(comp ?? componentName.value)?.scenes ?? []).map(({id, label}) => ({id, label})),
-        drafts: () => [],
+        drafts: () => draftFixtures.map((f) => f.component),
     });
 
     if (typeof ResizeObserver !== "undefined") {

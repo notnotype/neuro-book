@@ -13,6 +13,7 @@ defineProps<{
     open: boolean;                           // 受控
     model: ModelRow | null;                  // 模型行（`providerModels` 读到的）；null 是手动添加：模型 id 可填、查重
     takenIds?: readonly string[];            // 手动添加时查重，缺省 []
+    includedInPlan?: boolean;                // 登录型订阅服务商模型时单价节写“订阅包含”不编辑美元单价，缺省 false
     busy?: boolean;                          // 父组件写入中，缺省 false
     error?: string;                          // 写入失败的原因，显示在页脚，缺省空
 }>();

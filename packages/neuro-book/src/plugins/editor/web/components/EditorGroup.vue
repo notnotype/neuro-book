@@ -22,6 +22,7 @@ import {useEditorText} from "../text";
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
 
 import {schemeTitle} from "nbook/plugins/files/shared/contracts";
+import {sceneSwitchingKey} from "nbook/plugins/workbench/web/contracts";
 import {CODE_EDITOR, editorEdgeTakenKey, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, MARKDOWN_EDITOR} from "../../shared/contracts";
 import type {EditorMarginSheet} from "../../shared/contracts";
 import {createWheelAccumulator} from "nbook/shared/wheel-steps";
@@ -250,8 +251,10 @@ const onContentDown = (event: MouseEvent): void => {
  * 看得到内容（控件有绑定、是页面、是空组）才算换上来，还在读取时不放，免得对着空白淡入一次、正文出来时又是一跳。
  */
 const contentShown = computed(() => current.value && (props.tabId === null || pageId.value !== null || binding.value !== null));
+const isSceneSwitching = inject(sceneSwitchingKey, null);
 watch(contentShown, (shown) => {
-    if (shown && content.value !== null) playContentEnter(content.value);
+    // 场景/模式切换期间由工作台统一的切景动画接管（含 none 直切档位），避免与 140ms 原地淡入叠加冲突。
+    if (shown && content.value !== null && isSceneSwitching?.() !== true) playContentEnter(content.value);
 }, {flush: "post"});
 
 /** 这个标签的记录丢了（docs/specs/ui/workbench-layout.md 输出 34）：说明原因，关掉就好。 */

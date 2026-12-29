@@ -27,6 +27,7 @@ export class LineSplitter {
     }
 }
 
+const NBOOK_PAGE_WEB_ONLY = /^\[dev\] page-ready (\S+)\s+web-only\b/u;
 const NBOOK_PAGE = /^\[dev\] page-ready (\S+)/u;
 const NBOOK_BACKEND = /^\[dev\] backend-ready\b/u;
 const LISTHEN = /➜\s+Local:\s+(https?:\/\/\S+)/u;
@@ -35,7 +36,7 @@ export type ReadyProgress = {url: string | null; ready: boolean};
 
 /**
  * 逐行喂入（已去 ANSI），返回目前认出的地址与是否“行级就绪”。w00017 式先给地址、等 `backend-ready` 才算就绪，
- * listhen 式与自定义的规则认出地址即就绪。
+ * 纯前端轻模式（`[dev] page-ready <url> web-only`）、listhen 式与自定义的规则认出地址即就绪。
  */
 export function createReadyMatcher(custom: RegExp | null): {feed(line: string): ReadyProgress; progress(): ReadyProgress} {
     let url: string | null = null;
@@ -52,6 +53,12 @@ export function createReadyMatcher(custom: RegExp | null): {feed(line: string): 
                     url = match[1] ?? match[0];
                     ready = true;
                 }
+                return progress();
+            }
+            const webOnly = NBOOK_PAGE_WEB_ONLY.exec(line);
+            if (webOnly && url === null) {
+                url = webOnly[1]!;
+                ready = true;
                 return progress();
             }
             const page = NBOOK_PAGE.exec(line);

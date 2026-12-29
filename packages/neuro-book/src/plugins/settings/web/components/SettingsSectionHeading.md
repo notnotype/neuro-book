@@ -69,7 +69,7 @@ type Emits = {
 };
 ```
 
-没有 slots、expose；attrs 落在根上。根带 `data-settings-heading`，书名那一枚带 `data-settings-only-book`，“改过几项”带 `data-settings-changed`、按钮带 `data-settings-reset-all`，返回按钮带 `data-settings-heading-back`。右侧有一个空的挂载点（`data-settings-heading-actions`），挂载后经窗口通道（`ui/settings/page-chrome.ts`）登记给页面级操作（`SettingsPageActions`）Teleport，卸载时注销。所有文字由窗口按显示语言算好传入。
+没有 slots 与 expose；attrs 落在根上。根带 `data-settings-heading`，书名那一枚带 `data-settings-only-book`，“改过几项”带 `data-settings-changed`、按钮带 `data-settings-reset-all`，返回按钮带 `data-settings-heading-back`。右侧有一个空的挂载点（`data-settings-heading-actions`），挂载后经窗口通道（`ui/settings/page-chrome.ts`）登记给页面级操作（`SettingsPageActions`）Teleport，卸载时注销。所有文字由窗口按显示语言算好传入。
 
 ## 隐藏通道理由
 

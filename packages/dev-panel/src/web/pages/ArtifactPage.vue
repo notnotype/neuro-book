@@ -86,7 +86,7 @@ const missingByPage = ref<Record<string, string[]>>({});
 const missingAnnotationIds = computed(() => new Set(Object.values(missingByPage.value).flat()));
 
 // ——— Lab 真机嵌入租约与按需唤醒（t30） ———
-const LAB_POLL_INTERVAL_MS = 800;
+const LAB_POLL_INTERVAL_MS = 250;
 const LAB_HEARTBEAT_INTERVAL_MS = 30_000;
 let labSessionSeq = 0;
 const newLabSessionId = () => `lab-${Date.now().toString(36)}-${++labSessionSeq}-${Math.random().toString(36).slice(2, 8)}`;
@@ -1061,8 +1061,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                     :lines="shell.statusLines.value"
                     :notices="shell.notices.value"
                     :attention="shell.attention.value"
+                    :lab-pool="shell.labPool.value"
+                    :lab-sleeping="shell.labSleeping.value"
                     :suppress-tooltip="topbarTooltips.suppressed.value"
                     @navigate="navigate"
+                    @sleep-lab="shell.sleepLabPool()"
                 />
 
                 <Tooltip :text="shell.appearanceLabel.value" :disabled="topbarTooltips.suppressed.value">

@@ -37,20 +37,62 @@ const systemClock = {
 
 export async function runDev(options: DevRunOptions): Promise<0 | 1> {
     const output = options.output ?? ((line: string) => process.stdout.write(`${line}\n`));
-    const {host, stateRoot} = options.config;
-    // 三个端口都取缺省时先在这里成组顺延，整个会话固定；显式给出的端口不试探，被占用时由页面服务或后端自己报失败。
+    const {host, stateRoot, webOnly} = options.config;
+    // 三个端口都取缺省时先在这里成组顺延，整个会话固定；webOnly 仅顺延页面端口；显式给出的端口不试探。
     let offset = 0;
     if (options.config.shiftPorts) {
+        const probePorts = webOnly ? [options.config.pagePort] : [options.config.pagePort, options.config.backendPort, options.config.rpcPort];
         try {
-            offset = await freeGroupOffset(host, [options.config.pagePort, options.config.backendPort, options.config.rpcPort]);
+            offset = await freeGroupOffset(host, probePorts);
         } catch (error) {
             output(`[dev] ports-busy 缺省端口顺延 ${String(PORT_SHIFT_ATTEMPTS)} 组仍被占用，未启动：${error instanceof Error ? error.message : String(error)}`);
             return 1;
         }
-        if (offset !== 0) output(`[dev] ports-shifted 缺省端口被占用，页面、后端与 RPC 端口一起顺延 ${String(offset)}`);
+        if (offset !== 0) output(`[dev] ports-shifted 缺省端口被占用，${webOnly ? "页面端口" : "页面、后端与 RPC 端口一起"}顺延 ${String(offset)}`);
     }
     const shifted = (port: number): number => (port === 0 ? 0 : port + offset);
     const pagePort = shifted(options.config.pagePort);
+
+    if (webOnly) {
+        let frontend: DevFrontend;
+        try {
+            frontend = await startDevFrontend({
+                host,
+                port: pagePort,
+                backendUrl: null,
+                configFile: options.configFile,
+                admit: async () => "unavailable",
+                webOnly: true,
+            });
+        } catch (error) {
+            output(`[dev] page-failed 页面服务启动失败：${error instanceof Error ? error.message : String(error)}`);
+            return 1;
+        }
+        output(`[dev] page-ready ${frontend.url} web-only`);
+        const finished = Promise.withResolvers<0 | 1>();
+        let signals = 0;
+        const onSignal = (): void => {
+            signals += 1;
+            if (signals > 1) {
+                finished.resolve(1);
+                return;
+            }
+            output("[dev] stopping 正在有序停止");
+            void (async () => {
+                await frontend.close();
+                output("[dev] page-closed");
+                finished.resolve(0);
+            })();
+        };
+        const signalNames = options.signals ?? ["SIGINT", "SIGTERM"];
+        for (const signal of signalNames) process.on(signal, onSignal);
+        try {
+            return await finished.promise;
+        } finally {
+            for (const signal of signalNames) process.off(signal, onSignal);
+        }
+    }
+
     const rpcPort = shifted(options.config.rpcPort);
     const backendPort = options.config.backendPort === 0 ? await freePort(host) : shifted(options.config.backendPort);
     let pageUrl: string | null = null;

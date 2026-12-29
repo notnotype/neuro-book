@@ -12,7 +12,7 @@
 
 几个分区叠在一页（`alone` 为假）时，给插件画的页面加一行分区标题，右边是这个页面自己的操作；通用列表的小标题由它自己画。页面自己画小标题（声明了 `ownHeadings`）又没有操作时这一行不占位。一页只有它时没有这一行，页面的操作画在窗口的标题区。
 
-看着一本书、而这个页面只有所有作品共用的一份时：照样画出来、写淡，整块 `inert` 拨不动；`quiet` 为假时标题行里写“所有作品共用”；页面自己画小标题时，这句由页面里带标题的 [`SettingsGroup`](../../../../ui/settings/SettingsGroup.md) 各自写在标题右边，标题不写淡，没有这样的组才单独占一行。通用列表逐行画成拨不动，不用这一层。
+看着一本书、而这个页面只有所有作品共用的一份时：照样画出来、写淡，默认整块 `inert` 拨不动（`allowBrowseWhenLocked` 为真时由页面自己按 `context.writable` 停用写控件，以保留内部滚动与切换只读查看）；`quiet` 为假时标题行里写“所有作品共用”；页面自己画小标题时，这句由页面里带标题的 [`SettingsGroup`](../../../../ui/settings/SettingsGroup.md) 各自写在标题右边，标题不写淡，没有这样的组才单独占一行。通用列表逐行画成拨不动，不用这一层。
 
 ## 交互
 
@@ -30,6 +30,8 @@ type Props = {
     alone: boolean;
     /** 整页都是共用的：页顶已经写了，这里不再写一遍。 */
     quiet: boolean;
+    /** 整块内部自行滚动的只读页：保留 `data-locked` 写淡但不套 `inert`，写控件由页面按 `context.writable` 停用。 */
+    allowBrowseWhenLocked?: boolean;
 };
 
 type Emits = {

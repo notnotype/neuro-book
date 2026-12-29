@@ -8,6 +8,7 @@ import type {VNodeChild} from "vue";
 
 import type {SortableMove} from "./useSortable";
 import {useSortable} from "./useSortable";
+import {useDragFlip} from "./useDragFlip";
 import {useLayoutText} from "./layout-text";
 
 const props = withDefaults(defineProps<{
@@ -32,6 +33,7 @@ defineSlots<{
 
 const t = useLayoutText();
 const root = ref<HTMLElement | null>(null);
+const flow = ref<HTMLElement | null>(null);
 const instance = useId();
 const titleOf = (id: string): string => props.sections.find((section) => section.id === id)?.title ?? id;
 const headId = (section: string): string => `${instance}-head-${section}`;
@@ -56,14 +58,23 @@ const entries = computed<Entry[]>(() => preview.value.flatMap((section): Entry[]
         ? [{kind: "placeholder", key: `empty:${section.id}`, section: section.id} as const]
         : section.keys.map((itemKey) => ({kind: "item", key: `item:${itemKey}`, section: section.id, itemKey} as const))),
 ]));
+
+useDragFlip({
+    container: flow,
+    keys: () => entries.value.map((entry) => entry.key),
+    active: () => held.value !== null,
+    excludeKey: () => (held.value === null ? null : `item:${held.value}`),
+    moveClass: "nb-sortable-list__moving",
+});
 </script>
 
 <template>
     <div ref="root" class="nb-sortable-list" :class="{'is-dragging': held !== null, 'is-disabled': props.disabled}" data-sortable-list>
-        <TransitionGroup tag="div" class="nb-sortable-list__flow" move-class="nb-sortable-list__moving">
+        <div ref="flow" class="nb-sortable-list__flow">
             <div
                 v-for="entry in entries"
                 :key="entry.key"
+                :data-flip-key="entry.key"
                 :class="{
                     'nb-sortable-list__head': entry.kind === 'head',
                     'nb-sortable-list__placeholder': entry.kind === 'placeholder',
@@ -105,7 +116,7 @@ const entries = computed<Entry[]>(() => preview.value.flatMap((section): Entry[]
                     </div>
                 </template>
             </div>
-        </TransitionGroup>
+        </div>
         <span class="nb-sortable-list__status" role="status">{{ announcement }}</span>
     </div>
 </template>

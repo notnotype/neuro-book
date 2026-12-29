@@ -34,10 +34,21 @@ describe("提问标记的解析", () => {
         ]);
     });
 
-    test("所看即所问声明式评审板模板（t29 第 2 批）：含单行题条、embed、crop、cards 标注与 /_nbdev/libs/，解析零错误", async () => {
+    test("所看即所问声明式评审板模板（t29 第 2 批 + t30 真机直嵌）：含单行题条、data-nbdev-lab、embed、crop、cards 标注与 /_nbdev/libs/，解析零错误", async () => {
         const parsed = await parseQuestionMarkup(await readFile(EXPRESSIVE_TEMPLATE, "utf8"), "index.html");
         expect(parsed.problems).toEqual([]);
         expect(parsed.questions.map(({page: _page, line: _line, ...question}) => question)).toEqual([
+            {
+                id: "model-picker-arm",
+                type: "single",
+                label: "模型选择交互用方案 A 紧凑浮层，还是方案 B 分组抽屉？",
+                required: false,
+                recommend: ["r1-a"],
+                options: [
+                    {value: "r1-a", label: "方案 A 紧凑浮层直选"},
+                    {value: "r1-b", label: "方案 B 分组抽屉对比"},
+                ],
+            },
             {
                 id: "header-layout",
                 type: "single",

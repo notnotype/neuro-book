@@ -1,0 +1,68 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "lab-batch1-verify",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "review",
+    "title": "Bot 面板第 1 批 · 整屏真机 Lab 直嵌验收（v2）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "c594c1b55d2bd81d7282315417bc6356dfaed0dbc7d6c27077d37072f0dc4814",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t07-live-b1",
+            "type": "single",
+            "label": "Bot 面板第 1 批（真机 Lab 直嵌）可以合入本地主分支吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支（放行右侧栏与顶栏改造）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t07-live-b1-v2",
+            "type": "single",
+            "label": "整屏 Bot 面板第 1 批（批准卡重构后）可以合入本地主分支吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支（放行右侧栏与顶栏改造）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T19:25:03.879Z"
+}

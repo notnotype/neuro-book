@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot 面板第 1 批 · 整屏真机 Lab 直嵌验收（v4）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1480px;margin:0 auto;display:grid;gap:18px}
+h2{font-size:18px;margin:0}
+p{margin:0}
+.desc{opacity:.78;margin-top:4px;max-width:1040px}
+.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.9;line-height:1.65}
+.scenes-hint{font-size:13px;opacity:.78}
+</style>
+</head>
+<body>
+<main>
+<section data-nbdev-question="t07-live-b1-v4" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok-wait-files:这 3 处精修通过，等选完「记忆与文件」一起落|merge-now:先合入本地主分支，「记忆与文件」选定后另补|revise:还有要调的，我来写" data-nbdev-recommend="ok-wait-files" data-nbdev-label="Bot 面板第 1 批（v4 三处精修后）整体效果可以吗？">
+  <h2>Bot 面板第 1 批 · 整屏真机 Lab 直嵌验收（v4，左栏齐右、去新聊天行、委托单精修）</h2>
+  <p class="desc" data-nbdev-desc>按你 v3 截图完成 3 处精修并已实机 2× 目检 + E2E 全绿：① 左栏副聊天悬停「…」与时间戳、折叠箭头严丝合缝齐右（实测 0.00px 偏差、悬停零抖动）；② 去掉树底「+ 新聊天」独占一行，改为 Bot 行右端轻「+」图标（带「新建聊天」Tooltip）；③ 委托单收紧为 47px 紧凑行，详情页顶部升级为可点返回的「‹ 委托单 / 标题」轻面包屑。「记忆与文件」未在本分支硬改，已另开三席 Vue 自由设计盲评板（files-blind-review）供你挑选。</p>
+  <p class="scenes-hint">直接点画布右上角场景下拉可零刷新切换全部 6 个完整场景：<strong>批准卡改稿（approval）</strong> / <strong>第三方高危审批（approval-third-party）</strong> / <strong>提问卡（question）</strong> / <strong>派活进行中（running）</strong> / <strong>记忆与文件（files，旧版待盲评定稿替换）</strong> / <strong>副聊天（subchat）</strong>。</p>
+  <div class="note">原样说明未做项与差异：① Bot 主页、交办单实体、逐段审校、右侧竖排图标栏与名单顶图标行另立任务或等后端，未摆假入口；② 副聊天标题放消息流顶 35px 轻条，固定面板头“聊天”页签 0px 零跳动；③「记忆与文件」待你在盲评板（files-blind-review）拍板后直接迁入。</div>
+</section>
+
+<div data-nbdev-lab="BotPanelShowcase" data-scene="approval" data-checkout="w76-t07-batch1" data-min-height="800" data-height="820"></div>
+</main>
+</body>
+</html>

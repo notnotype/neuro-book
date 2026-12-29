@@ -272,14 +272,29 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
         return envelope({activeCheckouts}, [], null);
     }
 
+    async function handleLabSleep(req: Request): Promise<Response> {
+        try {
+            await readFields(req, 1024, {});
+        } catch (error) {
+            if (!isNbdevError(error)) throw error;
+            return envelope(null, [], {code: error.code, message: error.message, details: error.details}, statusOf(error));
+        }
+        const {stopped} = await devPool.sleepAll();
+        const labPool = await devPool.statusSnapshot();
+        return envelope({stopped, labPool}, [], null);
+    }
+
     async function api(req: Request, segments: string[], url: URL, requestHost: string): Promise<Response> {
         const [, route, ...rest] = segments;
         try {
             if (route === "meta" && rest.length === 0) {
                 const herdr = state.herdr.current();
-                const mainWritable = await mainWritability();
+                const [mainWritable, auditStatus, labPool] = await Promise.all([
+                    mainWritability(),
+                    readAuditStatus(audit.paths),
+                    devPool.statusSnapshot(),
+                ]);
                 const parts = {records: state.records.part, activity: state.activity.part};
-                const auditStatus = await readAuditStatus(audit.paths);
                 return envelope({
                     instance: state.instanceId,
                     startedAt: state.startedAt,
@@ -292,6 +307,7 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
                     audit: auditStatus.enabled ? {enabled: true, initAt: auditStatus.initAt, path: auditStatus.paths.file} : {enabled: false, reason: auditStatus.reason, detail: auditStatus.detail, path: auditStatus.paths.file},
                     notify: {pending: notifier.pendingCount(), attention: notifier.jobs.filter((job) => job.state === "replaced" || job.state === "no_target").length},
                     terminal: terminals.status(),
+                    labPool,
                     parts: Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, {revision: part.revision, at: part.at, error: part.error}])),
                     artifactOrigin: artifactOrigin(requestHost),
                     // 前端渲染 Markdown 时把 `.agents/works/` 下的图片与证据链接改写到产物来源上；前缀只经登录后的接口交出。
@@ -501,6 +517,9 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
             }
             if (segments[0] === "api" && req.method === "POST" && segments.length === 3 && segments[1] === "lab" && segments[2] === "lease") {
                 return handleLabLease(req);
+            }
+            if (segments[0] === "api" && req.method === "POST" && segments.length === 3 && segments[1] === "lab" && segments[2] === "sleep") {
+                return handleLabSleep(req);
             }
             if (segments[0] === "api") return (await sessionIo(req, segments, url)) ?? writes(req, segments, url);
             return plain(405, "method_not_allowed：这里没有写接口");

@@ -16,6 +16,7 @@ import {MODELS_TEXT_NAMESPACE} from "../../shared/text";
 import {createModelsStore} from "../models-store";
 import {modelsCatalogs} from "../text";
 import RolesPage from "./RolesPage.vue";
+import rolesPageSource from "./RolesPage.vue?raw";
 
 const global = {provide: provideText(testTextPort("zh-CN", {[MODELS_TEXT_NAMESPACE]: modelsCatalogs}))};
 const mounted: Array<{unmount(): void}> = [];
@@ -50,7 +51,7 @@ describe("角色的思考档", () => {
         expect(triggerOf("tiny").disabled).toBe(true);
         expect(effortOf("tiny").textContent).toContain("先选模型");
         expect(triggerOf("fast").disabled).toBe(true);
-        expect(effortOf("fast").textContent).toContain("这个模型不会思考");
+        expect(effortOf("fast").textContent).toContain("不支持思考");
         expect(triggerOf("main").disabled).toBe(false);
         expect(effortOf("main").textContent).toContain("高");
         expect(effortOf("polish").textContent).toContain("先选模型");
@@ -91,26 +92,26 @@ function choose(item: HTMLElement): void {
     item.click();
 }
 /** 选项的名字：每项的第一段文字（说明紧跟在名字后面）。 */
-const labelsOf = (items: HTMLElement[]) => items.map((item) => ["跟着模型", "关闭", "极低", "极高", "低", "中", "高", "最大"].find((label) => item.textContent?.startsWith(label)) ?? item.textContent);
+const labelsOf = (items: HTMLElement[]) => items.map((item) => ["思考：按模型默认", "关闭", "极低", "极高", "低", "中", "高", "最大"].find((label) => item.textContent?.startsWith(label)) ?? item.textContent);
 const effortInStore = (store: {snapshot: {value: ModelsSnapshot | null}}, role: string) => store.snapshot.value?.roles.find((item) => item.id === role)?.effort;
 
 describe("选思考档", () => {
-    it("选项是“跟着模型”、能真关时的“关闭”和模型的档位；选一档写 effort，选“跟着模型”写 null", async () => {
+    it("选项是“思考：按模型默认”、能真关时的“关闭”和模型的档位；选一档写 effort，选“思考：按模型默认”写 null", async () => {
         const {store} = await render();
         const items = await openEffort("main");
-        expect(labelsOf(items)).toEqual(["跟着模型", "关闭", "低", "中", "高"]);
+        expect(labelsOf(items)).toEqual(["思考：按模型默认", "关闭", "低", "中", "高"]);
         choose(items.find((item) => item.textContent?.startsWith("低"))!);
         await waitUntil("选低写进去", () => effortInStore(store, "main") === "low", {timeoutMs: 10_000});
         const again = await openEffort("main");
-        choose(again.find((item) => item.textContent?.startsWith("跟着模型"))!);
-        await waitUntil("选跟着模型写 null", () => effortInStore(store, "main") === null, {timeoutMs: 10_000});
+        choose(again.find((item) => item.textContent?.startsWith("思考：按模型默认"))!);
+        await waitUntil("选按模型默认写 null", () => effortInStore(store, "main") === null, {timeoutMs: 10_000});
     });
 
     it("只能降到最低档的模型没有“关闭”；没写支持哪几档的梯级，选项旁有说明", async () => {
         await render(SAMPLE_SNAPSHOT, {...SAMPLE_ROWS, anthropic: [sampleRow("claude-sonnet-4-5", {name: "Claude Sonnet 4.5", reasoning: true, efforts: ["low", "medium"], thinking: {kind: "levels", levels: ["low", "medium"], off: "lowest", unset: null, verified: false}})]});
         const items = await openEffort("main");
         // main 已存的“高”不在这个模型的档里：补在最后一项（停用，说明实际用哪一档）。
-        expect(labelsOf(items)).toEqual(["跟着模型", "低", "中", "高"]);
+        expect(labelsOf(items)).toEqual(["思考：按模型默认", "低", "中", "高"]);
         expect(items.slice(1, 3).every((item) => item.textContent?.includes("没写支持哪几档"))).toBe(true);
     });
 });
@@ -139,7 +140,76 @@ describe("角色绑定的模型没有凭据", () => {
         const model = `chatgpt-work/${SAMPLE_ROWS.openai![0]!.id}`;
         const roles = SAMPLE_SNAPSHOT.roles.map((role) => (role.id === "main" ? {...role, model, status: "no-credentials" as const} : role.id === "fast" ? {...role, status: "no-credentials" as const} : role));
         await render({...SAMPLE_SNAPSHOT, providers: [...SAMPLE_LOGIN_PROVIDERS, ...SAMPLE_SNAPSHOT.providers], roles}, {...SAMPLE_ROWS, "chatgpt-work": SAMPLE_ROWS.openai!});
-        expect(document.querySelector("[data-role-row='main'] [data-role-problem]")?.textContent).toContain("要先登录服务商");
+        expect(document.querySelector("[data-role-row='main'] [data-role-problem]")?.textContent).toContain("还没登录");
         expect(document.querySelector("[data-role-row='fast'] [data-role-problem]")?.textContent).toContain("没有密钥");
+    });
+});
+
+describe("空服务商与规则说明", () => {
+    it("一家服务商都没有时照常画出 5 个内置项、顶部规则说明与按轻重分/专门用途分组", async () => {
+        const emptyRoles = SAMPLE_SNAPSHOT.roles.filter((role) => role.builtin).map((role) => ({...role, model: null, status: "unbound" as const}));
+        await render({...SAMPLE_SNAPSHOT, providers: [], roles: emptyRoles}, {});
+        const rule = document.querySelector("[data-roles-rule]")?.textContent ?? "";
+        expect(rule).toContain("不同用途默认用哪个模型");
+        expect(rule).toContain("不会自动换别的");
+        expect(rule).not.toContain("活");
+        expect(document.querySelectorAll("[data-role-row]")).toHaveLength(emptyRoles.length);
+        const headings = [...document.querySelectorAll(".settings-group__title")].map((el) => el.textContent?.trim());
+        expect(headings).toEqual(["按轻重分", "专门用途"]);
+        expect(document.querySelector("[data-role-add]")?.textContent?.trim()).toBe("加一种用途");
+    });
+
+    it("S6：未选模型时“没选模型”只出现一次（下拉显示占位“选一个模型”）；已选模型时下拉首项为“不选模型”可清空", async () => {
+        const {store} = await render();
+        const tinyRow = document.querySelector("[data-role-row='tiny']")!;
+        const tinyInput = tinyRow.querySelector<HTMLInputElement>("[data-role-model] input")!;
+        // 整行中“没选模型”只在状态胶囊出现 1 次，下拉框里不重复出现。
+        expect(tinyRow.textContent?.match(/没选模型/gu)).toHaveLength(1);
+        expect(tinyInput.value).toBe("");
+        expect(tinyInput.placeholder).toBe("选一个模型");
+
+        // 已选模型的行（main）：打开下拉首项为“不选模型”，点击后清空所选模型。
+        const mainInput = document.querySelector<HTMLInputElement>("[data-role-row='main'] [data-role-model] input")!;
+        mainInput.dispatchEvent(new FocusEvent("focus", {bubbles: true}));
+        mainInput.click();
+        await flushPromises();
+        const options = [...document.body.querySelectorAll<HTMLElement>("[role='option']")];
+        expect(options[0]?.textContent?.trim()).toBe("不选模型");
+        choose(options[0]!);
+        await waitUntil("清空主力模型", () => store.snapshot.value?.roles.find((role) => role.id === "main")?.model === null, {timeoutMs: 10_000});
+    });
+
+    it("S2/M4：1440px 单行断点收紧至 520px 以下，窄容器去掉 42px 左缩进并竖排控件避免模型下拉被压扁", () => {
+        expect(rolesPageSource).not.toMatch(/@container\s*\(max-width:\s*600px\)/u);
+        expect(rolesPageSource).toMatch(/@container\s*\(max-width:\s*520px\)/u);
+        expect(rolesPageSource).not.toContain("padding-left: calc(30px + var(--space-5))");
+        expect(rolesPageSource).toMatch(/flex-direction:\s*column/u);
+    });
+
+    it("S-02：只读态（writable 切为 false）时编辑中自建角色失焦也不发出 updateRole", async () => {
+        const writeCalls: string[] = [];
+        const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT, {rows: SAMPLE_ROWS});
+        const remote = {
+            ...fake.remote,
+            updateRole: async (input: Parameters<typeof fake.remote.updateRole>[0]) => {
+                writeCalls.push(`updateRole:${input.id}`);
+                return fake.remote.updateRole(input);
+            },
+        };
+        const store = createModelsStore(remote);
+        stores.push(store);
+        const wrapper = mount(RolesPage, {global, props: {store, writable: true, reportWriteFailure: () => undefined}, attachTo: document.body});
+        mounted.push(wrapper);
+        await waitUntil("角色行", () => document.querySelector("[data-role-row='polish']") !== null, {timeoutMs: 10_000});
+
+        const nameInput = document.querySelector<HTMLInputElement>("[data-role-row='polish'] input")!;
+        nameInput.dispatchEvent(new FocusEvent("focusin", {bubbles: true}));
+        nameInput.value = "新名字";
+        nameInput.dispatchEvent(new Event("input", {bubbles: true}));
+        // 模拟失焦瞬间已切到单作品只读态：写回调必须被 disabled 护栏拦下。
+        await wrapper.setProps({writable: false});
+        nameInput.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+        await flushPromises();
+        expect(writeCalls).toEqual([]);
     });
 });

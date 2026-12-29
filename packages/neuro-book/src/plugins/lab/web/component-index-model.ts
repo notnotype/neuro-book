@@ -296,16 +296,26 @@ function deriveMountability(tags: string[], verifyEntry: string | null): Pick<La
     };
 }
 
-/** 组件文档（逻辑路径 → 原文）与组件模块的逻辑路径；只有同目录下有同名 `.vue` 的 `.md` 才是组件文档。 */
+/** 草稿区 `fixtures.ts` 派生的索引条目：无同名 `.md` 时据此自动合成可挂载条目。 */
+export interface LabDraftIndexEntry {
+    readonly name: string;
+    readonly groupPath: readonly string[];
+    readonly title?: string;
+    readonly displayMode?: LabDisplayMode;
+}
+
+/** 组件文档（逻辑路径 → 原文）、组件模块的逻辑路径与可选草稿登记条目；正式组件只有同目录下有同名 `.vue` 的 `.md` 才是组件文档。 */
 export interface LabIndexSources {
     readonly docs: Readonly<Record<string, string>>;
     readonly modules: ReadonlySet<string>;
+    readonly draftEntries?: ReadonlyArray<LabDraftIndexEntry>;
 }
 
 /** `warn` 收到文档写坏的提示：写坏只影响检索与跳转，不让整个 Lab 打不开，但也不静默。 */
 export function buildLabIndex(sources: LabIndexSources, warn: (message: string) => void): LabComponentEntry[] {
     const entries: LabComponentEntry[] = [];
-    /** 组件名是导航 id、场景键与地址栏参数，几个来源（新应用、nb-ui）合起来必须唯一。 */
+    const entryByName = new Map<string, LabComponentEntry>();
+    /** 组件名是导航 id、场景键与地址栏参数，几个来源（新应用、nb-ui、草稿区）合起来必须唯一。 */
     const pathByName = new Map<string, string>();
     // 按路径排序再收：重名时留下哪一个不随来源合并的顺序变化。
     for (const [path, raw] of Object.entries(sources.docs).sort(([a], [b]) => a.localeCompare(b))) {
@@ -330,7 +340,7 @@ export function buildLabIndex(sources: LabIndexSources, warn: (message: string) 
         const doc = stripFrontmatter(raw);
         const verifyEntry = parseVerifyEntry(raw, name, warn);
         const kind = deriveKind(name);
-        entries.push({
+        const entry: LabComponentEntry = {
             name,
             displayName: parseDisplayName(raw, name),
             aliases: parseAliases(raw, name, warn),
@@ -344,7 +354,58 @@ export function buildLabIndex(sources: LabIndexSources, warn: (message: string) 
             // 指向关系要等所有条目收集完才知道，这里先给初值，下面统一覆盖。
             integrationEntry: false,
             ...deriveMountability(tags, verifyEntry),
-        });
+        };
+        entries.push(entry);
+        entryByName.set(name, entry);
+    }
+
+    // 草稿区（`drafts/<work>-<task>[/<arm>]/fixtures.ts`）：若作者未写同名 `.md`，自动合成可挂载条目；
+    // 若同目录已有 `.md`，仍优先保留 `.md` 的文档、标题与别名（显式指定 `displayMode` 时同步覆盖）。
+    const sortedDrafts = [...(sources.draftEntries ?? [])].sort((a, b) =>
+        `${a.groupPath.join("/")}/${a.name}`.localeCompare(`${b.groupPath.join("/")}/${b.name}`),
+    );
+    for (const draft of sortedDrafts) {
+        const groupPath = draft.groupPath.length > 0 ? [...draft.groupPath] : ["drafts"];
+        const groupPrefix = `${groupPath.join("/")}/`;
+        const draftPath = `${groupPrefix}${draft.name}`;
+        const taken = pathByName.get(draft.name);
+        if (taken !== undefined) {
+            const isSameDraftDoc = taken === `${draftPath}.md` || (taken.startsWith(groupPrefix) && taken.endsWith(`/${draft.name}.md`));
+            if (isSameDraftDoc) {
+                if (draft.displayMode !== undefined) {
+                    const existing = entryByName.get(draft.name);
+                    if (existing !== undefined) existing.displayMode = draft.displayMode;
+                }
+                continue;
+            }
+            warn(`${draft.name} 重名：只收 ${taken}，${draftPath} 不进索引；改掉其中一个的组件名`);
+            continue;
+        }
+        pathByName.set(draft.name, draftPath);
+        let groupIndex = groupPath.length - 1;
+        if (groupPath[groupIndex] === "components" && groupIndex > 0) {
+            groupIndex -= 1;
+        }
+        const kind = deriveKind(draft.name);
+        const title = draft.title?.trim() ?? "";
+        const entry: LabComponentEntry = {
+            name: draft.name,
+            displayName: title !== "" ? title : draft.name,
+            aliases: [],
+            group: groupPath[groupIndex] ?? "drafts",
+            groupPath,
+            tags: ["state:local"],
+            doc: "",
+            kind,
+            displayMode: draft.displayMode ?? deriveDisplayMode(draft.name, kind),
+            verifyEntry: null,
+            integrationEntry: false,
+            mountable: true,
+            blockedReason: "",
+            needsSnapshot: false,
+        };
+        entries.push(entry);
+        entryByName.set(draft.name, entry);
     }
     /**
      * 入口必须落在索引里，否则中栏那个跳转按钮点了没反应。

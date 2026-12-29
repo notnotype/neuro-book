@@ -22,6 +22,7 @@
 ### 修复
 
 - `OmpTransport.maxHttpAttempts` 在 `openai-responses` 与 `anthropic-messages` 协议上同样按上限截断内层 HTTP 重发，不再只对 `openai-completions` 生效。
+- `buildResolution` 对配置带 `login` 标记的登录型订阅服务商按 0 美元物化（`priceKnown: true`），不再沿用目录的按量美元单价导致 `usage.cost` 为正数并误触发 `costGuard`；令牌数与 API 密钥服务商计费不变。
 
 ## [0.5.0] - 2026-12-23
 

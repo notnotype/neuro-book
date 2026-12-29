@@ -1,0 +1,44 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "lab-batch1-verify",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "Bot 面板第 1 批 · 真机 Lab 直嵌验收",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "aebc2245e323b0056e072763956107fa6e2de96601e67255fb426b9a83a02b01",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t07-live-b1",
+            "type": "single",
+            "label": "Bot 面板第 1 批（真机 Lab 直嵌）可以合入本地主分支吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支（放行右侧栏与顶栏改造）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T18:01:27.542Z"
+}

@@ -145,6 +145,20 @@ describe("开发会话（真实子进程）", () => {
         expect(await dev.exit).toBe(0);
     }, 30_000);
 
+    it("NBOOK_DEV_WEB_ONLY=1 纯前端轻模式：仅起 Vite 页面服务，打印 web-only 就绪行，不启后端且 SIGTERM 有序退出", async () => {
+        const dev = await startDev({NBOOK_DEV_WEB_ONLY: "1"});
+        const match = await dev.waitFor(/page-ready (\S+) web-only/u);
+        const page = match[1] as string;
+        expect(await (await fetch(page)).text()).toContain("/@vite/client");
+        const apiRes = await fetch(`${page}api/runtime/health`);
+        expect(apiRes.status).toBe(503);
+        expect(dev.devLines().some((line) => line.startsWith("[dev] backend-starting"))).toBe(false);
+
+        dev.signal("SIGTERM");
+        expect(await dev.exit).toBe(0);
+        expect(dev.devLines().some((line) => line.startsWith("[dev] page-closed"))).toBe(true);
+    }, 30_000);
+
     it("页面端口被占用：以 1 退出，不启动后端", async () => {
         const occupant = Bun.serve({hostname: "127.0.0.1", port: 0, fetch: () => new Response()});
         try {

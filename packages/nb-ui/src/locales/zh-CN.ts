@@ -69,6 +69,10 @@ export default {
     emptyState: {
         title: "暂无数据",
     },
+    filterBar: {
+        more: "更多",
+        moreMenu: "更多筛选项",
+    },
     floatingShell: {
         expand: "展开浮窗",
     },

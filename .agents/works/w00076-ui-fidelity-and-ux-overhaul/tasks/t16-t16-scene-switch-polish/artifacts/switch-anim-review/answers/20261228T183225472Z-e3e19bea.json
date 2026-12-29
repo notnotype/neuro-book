@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t16-t16-scene-switch-polish",
+    "artifactId": "switch-anim-review",
+    "answerId": "20261228T183225472Z-e3e19bea",
+    "artifactVersion": 3,
+    "contentHash": "f8a11d166ad74ed57ac005e9b536fd74c114511734f6ba772689b4a50bc44bc2",
+    "submittedAt": "2026-12-28T18:32:25.220Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "scene-anim-v2": "a"
+    },
+    "comments": {
+        "scene-anim-v2": "ACD（我感觉和 A没区别）E 这几个可以保留"
+    },
+    "note": null
+}

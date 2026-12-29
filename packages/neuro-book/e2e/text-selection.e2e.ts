@@ -102,9 +102,10 @@ async function openNote(page: Page): Promise<void> {
 }
 
 async function openSettings(page: Page): Promise<Locator> {
-    // “服务商与模型”页里小组标题、行标题与说明都有。
+    // “服务商与模型”的“保护与压缩”分段里小组标题、行标题与说明都有。
     await openSettingsAt(page, "models");
     const window = settingsWindow(page);
+    await window.locator('[data-models-nav="protection"]').first().click();
     await expect(window.locator(".settings-row__description").first()).toBeVisible();
     return window;
 }

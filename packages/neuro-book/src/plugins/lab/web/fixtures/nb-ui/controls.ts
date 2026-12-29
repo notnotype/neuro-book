@@ -7,11 +7,13 @@ import type {
     Button,
     CopyButton,
     DropdownMenu,
+    FilterBar,
     IconButton,
     Menubar,
     SegmentedControl,
     Switch,
     Tabs,
+    ViewSwitch,
 } from "@notnotype/nb-ui/components";
 
 import type {LabFixture} from "../define";
@@ -110,6 +112,46 @@ const READER_THEMES = [{value: "light", label: "浅色"}, {value: "dark", label:
 const READER_THEMES_EN = [{value: "light", label: "Light"}, {value: "dark", label: "Dark"}, {value: "system", label: "System"}];
 /** 评分按键的样本：1 到 5（w00053 t04 的问卷评分）。 */
 const RATING_KEYS = [1, 2, 3, 4, 5].map((value) => ({value, label: String(value)}));
+
+/** 换看法（ViewSwitch）的样本：设定侧栏看法与图谱排布。 */
+const VIEW_MODES = [
+    {value: "tree", label: "目录树", iconClass: "i-lucide-folder-tree"},
+    {value: "kind", label: "按分类", iconClass: "i-lucide-layers"},
+];
+const VIEW_MODES_THREE = [
+    {value: "list", label: "列表", iconClass: "i-lucide-list", count: 12},
+    {value: "grid", label: "图鉴", iconClass: "i-lucide-layout-grid", count: 48},
+    {value: "timeline", label: "时间线", iconClass: "i-lucide-clock", disabled: true},
+];
+const VIEW_MODES_EN = [
+    {value: "tree", label: "Directory tree", iconClass: "i-lucide-folder-tree"},
+    {value: "kind", label: "By category", iconClass: "i-lucide-layers"},
+];
+
+/** 单行筛选（FilterBar）的样本：对标定稿原稿《星瑕》10 有值类 + 2 零值类，便于检验溢出收纳、选中回显与 0 条隐藏。 */
+const FILTER_KINDS = [
+    {value: null, label: "全部", iconClass: "i-lucide-layout-grid", count: 51},
+    {value: "人物", label: "人物", iconClass: "i-lucide-user-round", count: 18},
+    {value: "势力", label: "势力", iconClass: "i-lucide-shield", count: 9},
+    {value: "地点", label: "地点", iconClass: "i-lucide-map-pin", count: 7},
+    {value: "物品", label: "物品", iconClass: "i-lucide-package", count: 5},
+    {value: "法则", label: "法则", iconClass: "i-lucide-scale", count: 3},
+    {value: "境界", label: "境界", iconClass: "i-lucide-sparkles", count: 4},
+    {value: "物种", label: "物种", iconClass: "i-lucide-paw-print", count: 3},
+    {value: "事件", label: "事件", iconClass: "i-lucide-flame", count: 2},
+    {value: "称谓", label: "称谓", iconClass: "i-lucide-tag", count: 1},
+    {value: "未分类", label: "未分类", iconClass: "i-lucide-bookmark", count: 1},
+    {value: "民俗", label: "民俗", iconClass: "i-lucide-landmark", count: 0},
+    {value: "典籍", label: "典籍", iconClass: "i-lucide-book-open", count: 0},
+];
+const FILTER_KINDS_EN = [
+    {value: null, label: "All", iconClass: "i-lucide-layout-grid", count: 36},
+    {value: "character", label: "Characters", iconClass: "i-lucide-user-round", count: 14},
+    {value: "organization", label: "Organizations", iconClass: "i-lucide-building-2", count: 8},
+    {value: "place", label: "Locations", iconClass: "i-lucide-map-pin", count: 7},
+    {value: "item", label: "Artifacts", iconClass: "i-lucide-package", count: 5},
+    {value: "species", label: "Species", iconClass: "i-lucide-paw-print", count: 2},
+];
 
 /** Button 按钮上的字：英文场景（id 以 `-english` 结尾）换一句英文，看 390 宽下单行不折、不溢出。其余场景按 id 取各自的字。 */
 const BUTTON_LABELS: Record<string, string> = {
@@ -282,5 +324,36 @@ export const controlsFixtures: LabFixture[] = [
             ], ariaLabel: "条目的分页", size: "sm"}, model: {modelValue: "person"}}},
         ],
         subject: nbUiSubject("Tabs"),
+    }),
+    defineSubjectFixture<typeof ViewSwitch>({
+        component: "ViewSwitch",
+        scenes: [
+            {id: "default", label: "两项带图标（默认 sm）", input: {props: {options: VIEW_MODES, ariaLabel: "设定怎么排", size: "sm"}, model: {modelValue: "tree"}}},
+            {id: "xs", label: "最小号（24px，侧栏头用）", input: {props: {options: VIEW_MODES, ariaLabel: "设定怎么排", size: "xs"}, model: {modelValue: "kind"}}},
+            {id: "md", label: "中号、带计数与禁用项", input: {props: {options: VIEW_MODES_THREE, ariaLabel: "视图方式", size: "md"}, model: {modelValue: "grid"}}},
+            {id: "icon-only", label: "仅图标", input: {props: {options: [{value: "text", iconClass: "i-lucide-file-text", title: "文本"}, {value: "tree", iconClass: "i-lucide-folder-tree", title: "树形"}, {value: "table", iconClass: "i-lucide-table", title: "表格"}], ariaLabel: "查看方式", size: "sm"}, model: {modelValue: "tree"}}},
+            {id: "full-width", label: "撑满等分", input: {props: {options: VIEW_MODES, ariaLabel: "设定怎么排", size: "sm", fullWidth: true}, model: {modelValue: "tree"}}},
+            {id: "touch", label: "触控档（44px）", input: {props: {options: VIEW_MODES, ariaLabel: "设定怎么排", size: "touch"}, model: {modelValue: "kind"}}},
+            {id: "readonly", label: "只读（可聚焦、不改值）", input: {props: {options: VIEW_MODES, ariaLabel: "设定怎么排", size: "sm", readonly: true}, model: {modelValue: "tree"}}},
+            {id: "disabled", label: "整组停用", input: {props: {options: VIEW_MODES, ariaLabel: "设定怎么排", size: "sm", disabled: true}, model: {modelValue: "tree"}}},
+            {id: "english", label: "英文长标签", input: {props: {options: VIEW_MODES_EN, ariaLabel: "Arrange settings", size: "sm"}, model: {modelValue: "tree"}}},
+        ],
+        subject: nbUiSubject("ViewSwitch"),
+    }),
+    defineSubjectFixture<typeof FilterBar>({
+        component: "FilterBar",
+        class: "w-full",
+        scenes: [
+            {id: "default", label: "多类单行筛选（0 条隐藏、超出收进更多）", input: {props: {options: FILTER_KINDS, ariaLabel: "按种类筛选", size: "sm", hideEmpty: true}, model: {modelValue: null}}},
+            {id: "active-hidden", label: "选中被收进“更多”的项（原地显影、前排不挪位）", input: {props: {options: FILTER_KINDS, ariaLabel: "按种类筛选", size: "sm", hideEmpty: true}, model: {modelValue: "事件"}}},
+            {id: "md", label: "中号（34px）", input: {props: {options: FILTER_KINDS, ariaLabel: "按种类筛选", size: "md", hideEmpty: true}, model: {modelValue: "人物"}}},
+            {id: "compact", label: "三项状态筛选（全部放下、无更多）", input: {props: {options: [{value: null, label: "全部", iconClass: "i-lucide-layout-grid"}, {value: true, label: "已出场", iconClass: "i-lucide-eye"}, {value: false, label: "未出场", iconClass: "i-lucide-eye-off"}], ariaLabel: "出场状态", size: "sm"}, model: {modelValue: true}}},
+            {id: "show-empty", label: "不隐藏 0 条项", input: {props: {options: FILTER_KINDS.slice(0, 5).concat(FILTER_KINDS.slice(-2)), ariaLabel: "按种类筛选", size: "sm", hideEmpty: false}, model: {modelValue: null}}},
+            {id: "touch", label: "触控档（44px）", input: {props: {options: FILTER_KINDS, ariaLabel: "按种类筛选", size: "touch", hideEmpty: true}, model: {modelValue: null}}},
+            {id: "readonly", label: "只读", input: {props: {options: FILTER_KINDS, ariaLabel: "按种类筛选", size: "sm", hideEmpty: true, readonly: true}, model: {modelValue: "人物"}}},
+            {id: "disabled", label: "整组停用", input: {props: {options: FILTER_KINDS, ariaLabel: "按种类筛选", size: "sm", hideEmpty: true, disabled: true}, model: {modelValue: "人物"}}},
+            {id: "english", label: "英文筛选（窄屏测截断与更多）", input: {props: {options: FILTER_KINDS_EN, ariaLabel: "Filter by kind", size: "sm", hideEmpty: true}, model: {modelValue: "character"}}},
+        ],
+        subject: nbUiSubject("FilterBar"),
     }),
 ];
