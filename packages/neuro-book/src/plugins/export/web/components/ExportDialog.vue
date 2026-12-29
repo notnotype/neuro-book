@@ -1055,8 +1055,8 @@ function onUpdateOpen(nextOpen: boolean): void {
  * 成书台双栏壳（全部颜色派生自 nb-ui 语义令牌，遵循层级轴“往上更亮”）
  * ========================================================================= */
 .export-dialog__shell {
-    /* 本窗的输入、格式纸片与按钮统一用大一档圆角，与 14px 外框相称。 */
-    --radius-control: var(--radius-control-lg);
+    /* 窗内控件统一大一档圆角。不取 `--radius-control-lg`：macOS 主题把它设成胶囊，多行章节盒会变成椭圆。 */
+    --radius-control: var(--radius-button-lg);
     --radius-button-md: var(--radius-button-lg);
     --export-cover-top: color-mix(in srgb, var(--accent-main) 88%, var(--text-main));
     --export-cover-bottom: color-mix(in srgb, var(--accent-main) 70%, var(--text-main));
@@ -2010,6 +2010,7 @@ function onUpdateOpen(nextOpen: boolean): void {
 /* ---- 右栏底部动作条（仅在右栏内起止，状态槽常驻零跳动） ---- */
 .export-dialog__footer {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);

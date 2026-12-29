@@ -579,6 +579,34 @@ describe("SearchDialog 与 SearchPanel 核心交互", () => {
         controller.dispose();
     });
 
+    it("整章只剩只读别名命中且计划里也没有可替换处时停用章勾选，计划里还有未载入的替换处则保持可用", async () => {
+        const controller = createLabSearchController("replace-diff");
+        const wrapper = mount(SearchPanel, {
+            global: globalZh,
+            props: {controller, mode: "modal"},
+            attachTo: document.body,
+        });
+        mounted.push(wrapper);
+        await expect.poll(() => controller.replacePlan.value).not.toBeNull();
+        const disabled = (chapterId: string) =>
+            wrapper.get<HTMLInputElement>(`[data-search-chapter-check="${chapterId}"]`).element.disabled;
+        // 第 42 章只载入了一条别名命中，计划里仍有 2 处
+        expect(disabled("42")).toBe(false);
+
+        const plan = controller.replacePlan.value!;
+        controller.replacePlan.value = {...plan, chapters: plan.chapters.filter((ch) => ch.chapterId !== "42")};
+        await flushPromises();
+        expect(disabled("42")).toBe(true);
+        expect(disabled("2")).toBe(false);
+
+        controller.replacePlan.value = {...plan, chapters: []};
+        controller.distribution.value = null;
+        await flushPromises();
+        expect(wrapper.get<HTMLInputElement>('[data-search-vol-check="卷三 · 天阙补天"]').element.disabled).toBe(true);
+        expect(wrapper.get<HTMLInputElement>('[data-search-vol-check="卷一 · 寒渊拾烬"]').element.disabled).toBe(false);
+        controller.dispose();
+    });
+
     it("英文界面目录完整渲染且无缺失键，且伏笔危险样式按结构化字段判定（F6）", async () => {
         const controller = createLabSearchController("english");
         const wrapper = mount(SearchPanel, {

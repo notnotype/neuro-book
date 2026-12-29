@@ -326,6 +326,11 @@ function volumeHitTotal(vol: GroupedVolumeBucket): number {
     return Math.max(vol.totalHits, group?.hitCount ?? 0);
 }
 
+/** 已载入的命中全是只读时，计划里仍可能有本章尚未载入的可替换处，两边都没有才停用勾选。 */
+function hasPlannedEdits(chapterIds: ReadonlyArray<string>): boolean {
+    return c.value.replacePlan.value?.chapters.some((ch) => ch.editCount > 0 && chapterIds.includes(ch.chapterId)) ?? false;
+}
+
 function volumeCheck(vol: GroupedVolumeBucket) {
     const allHits = vol.chapters.flatMap((ch) => ch.hits);
     const loadedState = chapterReplaceCheckState(allHits, c.value.excludedChapterIds.value, c.value.excludedHitIds.value);
@@ -1053,6 +1058,7 @@ function onJumpChapter(chapterId: string): void {
                                         class="search-panel__checkbox"
                                         :checked="volumeCheck(vol).state === 'checked'"
                                         :indeterminate="volumeCheck(vol).state === 'indeterminate'"
+                                        :disabled="volumeCheck(vol).replaceable === 0 && !hasPlannedEdits(volumeChapterIds(vol))"
                                         :data-search-vol-check="vol.title ?? vol.key"
                                         @change="
                                             c.toggleVolumeExclusion(
@@ -1092,6 +1098,7 @@ function onJumpChapter(chapterId: string): void {
                                             class="search-panel__checkbox"
                                             :checked="chapterCheck(ch.hits).state === 'checked'"
                                             :indeterminate="chapterCheck(ch.hits).state === 'indeterminate'"
+                                            :disabled="chapterCheck(ch.hits).replaceable === 0 && !hasPlannedEdits([ch.chapterId])"
                                             :data-search-chapter-check="ch.chapterId"
                                             @change="c.toggleChapterExclusion(ch.chapterId, ch.hits)"
                                         />
@@ -1411,8 +1418,8 @@ function onJumpChapter(chapterId: string): void {
      * 暗色的警示色本身就是金黄，再混会发绿，直接用。
      */
     --search-gold: color-mix(in oklch, var(--status-warning-accent) 76%, var(--status-success));
-    /* 浮窗里的输入、按钮与筛选块统一用大一档的控件圆角。 */
-    --radius-control: var(--radius-control-lg);
+    /* 面板里的控件统一大一档圆角。不取 `--radius-control-lg`：macOS 主题把它设成胶囊，多行命中行会变成椭圆。 */
+    --radius-control: var(--radius-button-lg);
 
     container-name: search-panel;
     container-type: inline-size;
@@ -2093,6 +2100,10 @@ function onJumpChapter(chapterId: string): void {
     min-height: 24px;
     min-width: 0;
     cursor: pointer;
+}
+
+.search-panel__check-label:has(:disabled) {
+    cursor: default;
 }
 
 .search-panel__checkbox {

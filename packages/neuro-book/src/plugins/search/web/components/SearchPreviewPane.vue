@@ -603,8 +603,8 @@ const snippetSegments = computed(() =>
     gap: 6px;
     padding: 12px 16px 14px;
     border-radius: var(--radius-panel);
-    background: color-mix(in srgb, var(--search-gold) 7%, var(--bg-panel));
-    border: var(--border-w) solid color-mix(in srgb, var(--search-gold) 38%, var(--border-color));
+    background: color-mix(in srgb, var(--search-gold, var(--status-warning)) 7%, var(--bg-panel));
+    border: var(--border-w) solid color-mix(in srgb, var(--search-gold, var(--status-warning)) 38%, var(--border-color));
     transition:
         background-color var(--motion-fast) var(--ease-layout),
         border-color var(--motion-fast) var(--ease-layout),
@@ -664,8 +664,8 @@ const snippetSegments = computed(() =>
 .search-preview__mark {
     padding: 0 2px;
     border-radius: var(--radius-inline);
-    background: color-mix(in srgb, var(--search-gold) 42%, transparent);
-    box-shadow: inset 0 -1.5px 0 var(--search-gold);
+    background: color-mix(in srgb, var(--search-gold, var(--status-warning)) 42%, transparent);
+    box-shadow: inset 0 -1.5px 0 var(--search-gold, var(--status-warning));
     color: inherit;
 }
 
@@ -673,7 +673,7 @@ const snippetSegments = computed(() =>
 .search-preview__related {
     padding: 0 2px;
     border-radius: var(--radius-inline);
-    background: color-mix(in srgb, var(--search-gold) 20%, transparent);
+    background: color-mix(in srgb, var(--search-gold, var(--status-warning)) 20%, transparent);
     color: inherit;
 }
 
