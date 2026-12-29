@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "right-ia-abc",
+    "ackId": "20261229T100236495Z-a3ed7740",
+    "answers": [
+        "20261229T095929873Z-6ed0f14d"
+    ],
+    "through": "20261229T095929873Z-6ed0f14d",
+    "included": [],
+    "ackedAt": "2026-12-29T10:02:36.495Z"
+}
