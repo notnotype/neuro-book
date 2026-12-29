@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "workflow-panel-r1-review",
+    "answerId": "20261229T152342332Z-39a33e8a",
+    "artifactVersion": 1,
+    "contentHash": "f13232a7d2f558947ebcc2660687555bc66772b25faac7401a5bd156610da81f",
+    "submittedAt": "2026-12-29T15:23:26.616Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "wf-panel-r1-pick": "opt1"
+    },
+    "comments": {},
+    "note": null
+}
