@@ -423,7 +423,7 @@ function bare(message: UserMessageView): boolean {
     margin-bottom: 16px;
     /* 内容相对角色行的缩进；AgentTurnBlock 与 AgentChainBlock 读它，整轮展开的过程容器里改小。 */
     --nb-agent-block-indent: 33px;
-    --nb-agent-bubble-radius: var(--radius-panel);
+    --nb-agent-bubble-radius: var(--radius-button-lg);
 }
 
 /* 只有悬停用量行的轮末已自带约 16px 隐形高度，收紧底边距让相邻两条消息的视觉间隔贴近 18px 节奏，悬停显现用量时不抖动版面。 */
@@ -649,8 +649,8 @@ function bare(message: UserMessageView): boolean {
     max-width: 78%;
     padding: 10px 15px;
     border: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 48%, transparent);
-    border-radius: var(--radius-control);
-    /* 暖宣纸浅暖气泡：四角统一 12px，去尖角尾巴，亮暗统一消费 --surface-subtle-on-paper（P1-2 / P0-6）。 */
+    border-radius: var(--nb-agent-bubble-radius);
+    /* 暖宣纸浅暖气泡：四角统一 10px，去尖角尾巴，亮暗统一消费 --surface-subtle-on-paper（P1-2 / P0-6）。 */
     background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-main);
     font-size: var(--text-md);

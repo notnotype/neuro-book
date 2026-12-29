@@ -740,7 +740,7 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: 4px;
     padding: 0 8px;
-    border-radius: 8px;
+    border-radius: var(--radius-button-sm);
     background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
     color: var(--text-secondary);
     font-size: var(--text-xs);

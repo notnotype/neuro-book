@@ -1133,7 +1133,7 @@ defineExpose({
     align-items: center;
     gap: 5px;
     padding: 0 9px;
-    border-radius: 8px;
+    border-radius: var(--radius-button-sm);
     background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
     color: var(--text-secondary);
     font-size: var(--text-xs);

@@ -278,13 +278,13 @@ function isProseNode(step: ToolStep): boolean {
 }
 
 .acv-bubble[data-error] {
-    padding: 10px 14px;
+    padding: 8px 13px;
     border: var(--border-w, 1px) solid var(--status-danger-border);
-    border-radius: var(--nb-agent-bubble-radius, var(--radius-panel));
+    border-radius: var(--nb-agent-bubble-radius, var(--radius-button-lg));
     background: var(--status-danger-bg);
     color: var(--status-danger);
     font-size: var(--text-sm);
-    line-height: 1.6;
+    line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
