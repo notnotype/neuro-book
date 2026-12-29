@@ -1,8 +1,8 @@
 /**
- * Agent 报告的纯文本序列化与浏览器下载（`/admin/reports` 的详情复制与按筛选导出）。
+ * Agent 报告的纯文本序列化（`/admin/reports` 的详情复制与按筛选导出）。
  *
  * 报告里的 `issue` 与 `tool` 来自上报端，可能含任意标点、换行或反引号：Markdown 导出用动态长度的反引号围栏（始终长于原文中
- * 最长的连续反引号），行内代码段同理，保证原样保留用户报告文字而不破坏外层文档结构。
+ * 最长的连续反引号），标题与元信息中的不可信文本统一经 CommonMark 行内代码包裹，保证原样保留用户报告文字而不破坏外层文档结构。
  */
 
 import type {AdminReportItem} from "@notnotype/nb-site-feedback-contract/constants";
@@ -33,7 +33,8 @@ function maxBacktickRun(text: string): number {
 function inlineCode(value: string): string {
     const singleLine = value.replace(/[\r\n]+/gu, " ");
     const ticks = "`".repeat(maxBacktickRun(singleLine) + 1);
-    const needsPad = singleLine.startsWith("`") || singleLine.endsWith("`") || (singleLine.startsWith(" ") && singleLine.endsWith(" "));
+    // CommonMark 仅在非全空格且首尾均为单个空格时才会剥离首尾空格；全空格串不需要额外补空格。
+    const needsPad = singleLine.startsWith("`") || singleLine.endsWith("`") || (singleLine.startsWith(" ") && singleLine.endsWith(" ") && singleLine.trim() !== "");
     return needsPad ? `${ticks} ${singleLine} ${ticks}` : `${ticks}${singleLine}${ticks}`;
 }
 
@@ -57,11 +58,9 @@ function formatFilterSummary(filter: ReportSummaryQuery): string {
     return parts.length === 0 ? "无（全部）" : parts.join("、");
 }
 
-/** 单条报告的 Markdown 摘要：结构清晰，可直接粘贴给 Agent 排查。 */
-export function formatReportMarkdown(report: AdminReportItem): string {
+/** 单条报告的元信息与原文主体（单条摘要与批量 Markdown 导出共用，便于后续扩展新字段）。 */
+export function formatReportSectionLines(report: AdminReportItem): string[] {
     return [
-        `### Agent 报告：${report.tool}（${report.day}）`,
-        "",
         `- 报告编号：${inlineCode(report.reportId)}`,
         `- 服务端日（UTC）：${inlineCode(report.day)}`,
         `- 工具：${inlineCode(report.tool)}`,
@@ -69,7 +68,12 @@ export function formatReportMarkdown(report: AdminReportItem): string {
         `- 环境：${formatEnvironmentLine(report.environment)}`,
         "",
         fencedText(report.issue),
-    ].join("\n");
+    ];
+}
+
+/** 单条报告的 Markdown 摘要：结构清晰，可直接粘贴给 Agent 排查。 */
+export function formatReportMarkdown(report: AdminReportItem): string {
+    return [`### Agent 报告：${inlineCode(report.tool)}（${report.day}）`, "", ...formatReportSectionLines(report)].join("\n");
 }
 
 /** 单条报告的原始 JSON（2 空格缩进）。 */
@@ -88,17 +92,7 @@ export function formatReportsExportMarkdown(payload: ReportExportPayload): strin
         ...(payload.truncated ? [`- 截断说明：超过单次导出上限 ${payload.limit} 条，仅导出按服务端日倒序的前 ${payload.items.length} 条，请缩小筛选范围导出其余。`] : []),
     ];
 
-    const sections = payload.items.map((report, index) =>
-        [
-            `## ${index + 1}. [${report.day}] ${report.tool}`,
-            "",
-            `- 报告编号：${inlineCode(report.reportId)}`,
-            `- Profile：${inlineCode(report.profile)}`,
-            `- 环境：${formatEnvironmentLine(report.environment)}`,
-            "",
-            fencedText(report.issue),
-        ].join("\n"),
-    );
+    const sections = payload.items.map((report, index) => [`## ${index + 1}. [${report.day}] ${inlineCode(report.tool)}`, "", ...formatReportSectionLines(report)].join("\n"));
 
     return `${[...header, ...sections].join("\n\n")}\n`;
 }
@@ -124,21 +118,4 @@ export function formatReportsExportJson(payload: ReportExportPayload): string {
 export function exportFilename(format: ReportExportFormat, nowMs: number): string {
     const day = new Date(nowMs).toISOString().slice(0, 10);
     return `nb-agent-reports-${day}.${format === "json" ? "json" : "md"}`;
-}
-
-/** 触发浏览器下载文本文件。 */
-export function triggerFileDownload(filename: string, content: string, mimeType: string): void {
-    const blob = new Blob([content], {type: mimeType});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.style.display = "none";
-    document.body.append(link);
-    try {
-        link.click();
-    } finally {
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 0);
-    }
 }

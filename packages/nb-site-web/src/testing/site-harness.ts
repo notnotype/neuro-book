@@ -12,6 +12,7 @@ import {expect, vi} from "vitest";
 import {nextTick} from "vue";
 import {createMemoryHistory} from "vue-router";
 
+import type {DownloadFileRequest} from "../host/download";
 import {startSite} from "../site";
 import {EMPTY_ADMIN_LISTS} from "./admin-answers";
 import {dashboardBodies, EMPTY_DASHBOARD} from "./dashboard-answers";
@@ -87,6 +88,8 @@ export interface Harness {
     readonly requests: Request[];
     /** `leave` 收到的地址，与那一刻存储里社交注册草稿的原文（没有时是 `null`）：看得出跳走之前有没有写草稿。 */
     readonly left: {readonly url: string; readonly draft: string | null}[];
+    /** 页面经 `useSite().downloadFile` 触发的下载记录，按先后顺序。 */
+    readonly downloads: DownloadFileRequest[];
 }
 
 /** 社交注册草稿在 `sessionStorage` 里的键（计划 3.9）。测试按它读写原文，看存进去的到底是什么。 */
@@ -133,6 +136,7 @@ export function startAt(path: string, options: StartOptions = {}): Harness {
     };
     const requests: Request[] = [];
     const left: {url: string; draft: string | null}[] = [];
+    const downloads: DownloadFileRequest[] = [];
     const clock = manualClock(options.now ?? NOW);
     const site = startSite({
         target,
@@ -140,6 +144,7 @@ export function startAt(path: string, options: StartOptions = {}): Harness {
         history,
         clock,
         leave: (url) => left.push({url, draft: window.sessionStorage.getItem(DRAFT_KEY)}),
+        downloadFile: (file) => downloads.push(file),
         fetch: async (input, init) => {
             const method = String(init.method ?? "GET");
             // 只有读的 `GET` 由装置自己答：账号页还会对 `me` 发 `PATCH`，那是用例要准备、要看见的请求。
@@ -172,7 +177,7 @@ export function startAt(path: string, options: StartOptions = {}): Harness {
         },
     });
     started.push(site);
-    return {site, target, server, clock, requests, left};
+    return {site, target, server, clock, requests, left, downloads};
 }
 
 /**

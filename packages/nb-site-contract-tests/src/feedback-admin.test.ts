@@ -38,6 +38,8 @@ import {
     EmptyResponse,
     MAX_PUBLISHED,
     MessageListResponse,
+    REPORT_EXPORT_LIMIT,
+    ReportExportResponse,
     ReportListResponse,
     ReportSummary,
     ResponseListResponse,
@@ -911,6 +913,10 @@ async function summaryOf(admin: FeedbackAdmin, query = ""): Promise<ReportSummar
     return (await ok<ReportSummary>(await admin.reportSummary(query), (body) => Value.Check(ReportSummary, body))).tools;
 }
 
+async function exportOf(admin: FeedbackAdmin, query = ""): Promise<ReportExportResponse> {
+    return ok<ReportExportResponse>(await admin.reportExport(query), (body) => Value.Check(ReportExportResponse, body));
+}
+
 /** 交一份报告并确认被记入；返回交的那份。 */
 async function putReport(site: Site, overrides: Json = {}): Promise<Json> {
     const report = sampleReport(overrides);
@@ -964,6 +970,7 @@ describe("报告与反馈的权限与来源头（接口表，输出 1）", () =>
         return [
             ["GET reports", "GET", adminPath("reports"), undefined],
             ["GET reports/summary", "GET", adminPath("reportsSummary"), undefined],
+            ["GET reports/export", "GET", adminPath("reportsExport"), undefined],
             ["DELETE reports/:reportId", "DELETE", adminPath("report", {reportId}), undefined],
             ["POST reports/delete", "POST", adminPath("reportsDelete"), {tool: "no-such-tool"}],
             ["GET messages", "GET", adminPath("messages"), undefined],
@@ -1137,6 +1144,26 @@ describe("报告列表、筛选与按工具汇总（接口表，输出 19）", (
         ];
         for (const [query, field] of cases) expect({query, fields: validationFields(await site.admin.reports(query))}).toEqual({query, fields: [field]});
         expect({fields: validationFields(await site.admin.reportSummary("?from=yesterday"))}).toEqual({fields: [FROM_FIELD]});
+        expect({fields: validationFields(await site.admin.reportExport("?from=yesterday"))}).toEqual({fields: [FROM_FIELD]});
+        expect({fields: validationFields(await site.admin.reportExport("?page=1"))}).toEqual({fields: ["page"]});
+    });
+
+    it("导出：按筛选导出并符合 ReportExportResponse 合同，顺序与列表一致", async () => {
+        const all = await exportOf(site.admin);
+        expect({total: all.total, truncated: all.truncated, limit: all.limit, ids: idsOf(all.items)}).toEqual({
+            total: 10,
+            truncated: false,
+            limit: REPORT_EXPORT_LIMIT,
+            ids: expectedIds(() => true),
+        });
+        const filtered = await exportOf(site.admin, bare({tool: "read_file", appVersion: "0.19.0", from: day1}));
+        expect({total: filtered.total, truncated: filtered.truncated, ids: idsOf(filtered.items)}).toEqual({
+            total: 2,
+            truncated: false,
+            ids: expectedIds((seed) => seed.tool === "read_file" && seed.version === "0.19.0" && seed.day >= day1),
+        });
+        const empty = await exportOf(site.admin, bare({from: "2000-01-01", to: "2000-12-31"}));
+        expect(empty).toEqual({items: [], total: 0, truncated: false, limit: REPORT_EXPORT_LIMIT});
     });
 
     it("汇总：按工具的份数，按份数倒序；筛选同列表", async () => {

@@ -303,8 +303,10 @@ export function createInboxStore(db: Database, limits: {readonly issues: TableLi
                 .all({...params, $limit: exportLimit + 1});
             const truncated = rows.length > exportLimit;
             if (truncated) rows.pop();
-            const count = db.query<{count: number}, [Record<string, string | number>]>(`SELECT count(*) AS count FROM feedback_issue${where(clauses)}`).get(params)!.count;
-            return {rows, total: Math.max(count, rows.length), truncated, limit: exportLimit};
+            const total = truncated
+                ? Math.max(db.query<{count: number}, [Record<string, string | number>]>(`SELECT count(*) AS count FROM feedback_issue${where(clauses)}`).get(params)!.count, exportLimit + 1)
+                : rows.length;
+            return {rows, total, truncated, limit: exportLimit};
         },
 
         removeReport: (reportId: string): boolean =>

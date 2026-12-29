@@ -4,8 +4,9 @@
  * 完整展示报告元信息与 `issue` 原文（纯文本、保留换行与长词折行，不做任何 HTML/Markdown 渲染），并提供复制 Markdown 摘要、
  * 复制原始 JSON 与删除此报告操作。
  *
- * 复制反馈：按钮图标原地切换为勾选标记（同宽图标不改变按钮尺寸），同时经 `ModalDialog` 的 `#status` 播报结果，
- * 复制失败经 `:status` 属性以错误态显示；不抢焦点，不改变对话框版式。
+ * 复制反馈：按钮图标原地切换为勾选标记（同宽图标不改变按钮尺寸），“简述原文”标题行右端就地显示轻量状态字（宽屏与 390px
+ * 窄屏皆可见、不挤动布局），读屏由常驻挂载的 `sr-only` `role="status"` 播报一次；复制失败经 `ModalDialog` 的 `:status`
+ * 以错误态显示；不抢焦点。
  */
 
 import type {AdminReportItem} from "@notnotype/nb-site-feedback-contract/constants";
@@ -107,6 +108,8 @@ async function copy(kind: CopyKind): Promise<void> {
         data-site-admin-report-detail
         @update:open="emit('update:open', $event)"
     >
+        <!-- 常驻读屏播报区：宽屏与 390px 窄屏均只播报一次，先于结果出现挂载。 -->
+        <span class="sr-only" role="status">{{ copiedNotice }}</span>
         <dl class="reports-dl">
             <template v-for="entry in metaItems" :key="entry.label">
                 <dt class="reports-dl__key">{{ entry.label }}</dt>
@@ -114,34 +117,38 @@ async function copy(kind: CopyKind): Promise<void> {
             </template>
         </dl>
         <section class="reports-issue-section">
-            <h3 class="reports-issue-section__label">{{ t("admin.reports.detail.fields.issue") }}</h3>
+            <div class="reports-issue-section__head">
+                <h3 class="reports-issue-section__label">{{ t("admin.reports.detail.fields.issue") }}</h3>
+                <span v-if="copiedNotice !== ''" class="reports-issue-section__copied" aria-hidden="true">
+                    <span class="i-lucide-check" aria-hidden="true" />{{ copiedNotice }}
+                </span>
+            </div>
             <div class="reports-issue-section__body" data-site-admin-report-issue>{{ props.report?.issue }}</div>
         </section>
-        <template #status>{{ copiedNotice }}</template>
-        <template #footer-leading>
-            <Button variant="danger" size="md" icon-class="i-lucide-trash-2" data-site-admin-report-detail-delete @click="emit('delete')">
-                {{ t("admin.reports.detail.delete") }}
-            </Button>
-        </template>
         <template #footer="{cancel}">
-            <div class="reports-detail-actions">
-                <Button
-                    variant="secondary"
-                    size="md"
-                    :icon-class="copiedKind === 'markdown' ? 'i-lucide-check' : 'i-lucide-copy'"
-                    data-site-admin-report-copy-markdown
-                    @click="copy('markdown')"
-                >{{ t("admin.reports.detail.copyMarkdown") }}</Button>
-                <Button
-                    variant="secondary"
-                    size="md"
-                    :icon-class="copiedKind === 'json' ? 'i-lucide-check' : 'i-lucide-braces'"
-                    data-site-admin-report-copy-json
-                    @click="copy('json')"
-                >{{ t("admin.reports.detail.copyJson") }}</Button>
-                <Button variant="primary" size="md" data-site-admin-report-detail-close @click="cancel">
-                    {{ t("admin.reports.detail.close") }}
+            <div class="reports-detail-footer">
+                <Button variant="danger" size="md" icon-class="i-lucide-trash-2" data-site-admin-report-detail-delete @click="emit('delete')">
+                    {{ t("admin.reports.detail.delete") }}
                 </Button>
+                <div class="reports-detail-actions">
+                    <Button
+                        variant="secondary"
+                        size="md"
+                        :icon-class="copiedKind === 'markdown' ? 'i-lucide-check' : 'i-lucide-copy'"
+                        data-site-admin-report-copy-markdown
+                        @click="copy('markdown')"
+                    >{{ t("admin.reports.detail.copyMarkdown") }}</Button>
+                    <Button
+                        variant="secondary"
+                        size="md"
+                        :icon-class="copiedKind === 'json' ? 'i-lucide-check' : 'i-lucide-braces'"
+                        data-site-admin-report-copy-json
+                        @click="copy('json')"
+                    >{{ t("admin.reports.detail.copyJson") }}</Button>
+                    <Button variant="primary" size="md" data-site-admin-report-detail-close @click="cancel">
+                        {{ t("admin.reports.detail.close") }}
+                    </Button>
+                </div>
             </div>
         </template>
     </ModalDialog>
@@ -184,11 +191,29 @@ async function copy(kind: CopyKind): Promise<void> {
     border-top: var(--border-w) solid var(--divider);
 }
 
+.reports-issue-section__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 1lh;
+    margin-bottom: var(--space-2);
+}
+
 .reports-issue-section__label {
-    margin: 0 0 var(--space-2);
+    margin: 0;
     color: var(--text-muted);
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
+    user-select: none;
+}
+
+.reports-issue-section__copied {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--status-success);
+    font-size: var(--text-xs);
     user-select: none;
 }
 
@@ -200,6 +225,15 @@ async function copy(kind: CopyKind): Promise<void> {
     word-break: break-word;
     user-select: text;
     white-space: pre-wrap;
+}
+
+.reports-detail-footer {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
 }
 
 .reports-detail-actions {

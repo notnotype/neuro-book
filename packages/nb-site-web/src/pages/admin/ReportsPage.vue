@@ -37,7 +37,7 @@ import {goneIsDone} from "./gone-is-done";
 import {matching, searchText, withField} from "./list-query";
 import type {ListSchema} from "./list-query";
 import ReportDetailDialog from "./reports/ReportDetailDialog.vue";
-import {exportFilename, formatReportsExportJson, formatReportsExportMarkdown, triggerFileDownload} from "./reports/report-export";
+import {exportFilename, formatReportsExportJson, formatReportsExportMarkdown} from "./reports/report-export";
 import type {ReportExportFormat} from "./reports/report-export";
 import {ADMIN_PAGE_SIZE, useAdminList, useListRoute, useTextFilter} from "./use-admin-list";
 import {useLatestResult} from "./use-latest-result";
@@ -62,7 +62,7 @@ const SCHEMA: ListSchema<Field> = {
 /** 表格的一行：报告那一项加上最后一列的键（不对应字段）。 */
 type ReportRow = AdminReportItem & {readonly actions?: undefined};
 
-const {api, clock} = useSite();
+const {api, clock, downloadFile} = useSite();
 const feedbackApi = createFeedbackAdminApi(api);
 const t = useAdminText();
 const port = useText();
@@ -244,7 +244,7 @@ async function runExport(format: ReportExportFormat): Promise<void> {
         const payload = {exportedAt: new Date(nowMs).toISOString(), filter, items, total, truncated, limit};
         const content = format === "json" ? formatReportsExportJson(payload) : formatReportsExportMarkdown(payload);
         const mime = format === "json" ? "application/json;charset=utf-8" : "text/markdown;charset=utf-8";
-        triggerFileDownload(exportFilename(format, nowMs), content, mime);
+        downloadFile({filename: exportFilename(format, nowMs), content, mimeType: mime});
         if (filterKey.value === startedFilterKey) {
             exportNotice.value = truncated
                 ? {kind: "truncated", text: t("admin.reports.export.truncated", {count: numbers.value.format(items.length), total: numbers.value.format(total)})}
@@ -350,11 +350,12 @@ async function bulkRun(): Promise<Result<unknown>> {
                             v-if="exportNotice !== undefined"
                             class="reports-export-status__text admin-num"
                             :class="{'is-warning': exportNotice.kind === 'truncated', 'is-muted': exportNotice.kind === 'empty'}"
+                            :title="exportNotice.text"
                         >
                             <span
                                 :class="exportNotice.kind === 'truncated' ? 'i-lucide-triangle-alert' : exportNotice.kind === 'empty' ? 'i-lucide-info' : 'i-lucide-circle-check'"
                                 aria-hidden="true"
-                            />{{ exportNotice.text }}
+                            /><span class="reports-export-status__label">{{ exportNotice.text }}</span>
                         </span>
                     </Transition>
                 </span>
@@ -522,9 +523,8 @@ async function bulkRun(): Promise<Result<unknown>> {
 <style scoped>
 .reports-head-status {
     display: inline-flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3);
+    min-width: 0;
     min-height: 1lh;
 }
 
@@ -533,6 +533,7 @@ async function bulkRun(): Promise<Result<unknown>> {
 .reports-export-error {
     display: inline-flex;
     align-items: center;
+    min-width: 0;
 }
 
 .reports-deleted__text,
@@ -541,7 +542,15 @@ async function bulkRun(): Promise<Result<unknown>> {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    max-width: min(520px, 65vw);
     font-size: var(--text-xs);
+}
+
+.reports-export-status__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .reports-deleted__text,

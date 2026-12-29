@@ -55,8 +55,10 @@ import {
     PatchMessageRequest,
     PatchSurveyRequest,
     PublishSurveyRequest,
+    REPORT_EXPORT_LIMIT,
     ReplaceSurveyRequest,
     ReplaceSurveyResponse,
+    ReportExportResponse,
     ReportListResponse,
     ReportQuery,
     ReportSummary,
@@ -613,6 +615,13 @@ function inboxRoute(
             const tools = [...counts].map(([tool, count]) => ({tool, count})).sort((a, b) => b.count - a.count || a.tool.localeCompare(b.tool));
             return ok(ReportSummary, {tools});
         }
+        if (rest === "export" && method === "GET") {
+            const invalid = badQuery(ReportSummaryQuery);
+            if (invalid !== undefined) return invalid;
+            const matching = reportsMatching(fake, reportFilterOf(query));
+            const items = matching.slice(0, REPORT_EXPORT_LIMIT);
+            return ok(ReportExportResponse, {items, total: matching.length, truncated: matching.length > REPORT_EXPORT_LIMIT, limit: REPORT_EXPORT_LIMIT});
+        }
         if (rest === "delete" && method === "POST") {
             // 没有筛选项不删（Spec 输出 22）：回 `validation_failed`。
             const filter = (typeof body === "object" && body !== null ? body : {}) as ReportFilter;
@@ -621,7 +630,7 @@ function inboxRoute(
             fake.reports = fake.reports.filter((item) => !doomed.has(item));
             return ok(DeleteReportsResponse, {deleted: doomed.size}, DeleteReportsRequest);
         }
-        if (rest !== undefined && rest !== "summary" && rest !== "delete" && method === "DELETE") {
+        if (rest !== undefined && rest !== "summary" && rest !== "export" && rest !== "delete" && method === "DELETE") {
             const index = fake.reports.findIndex((item) => item.reportId === rest);
             if (index < 0) return notFound();
             fake.reports.splice(index, 1);
