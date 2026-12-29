@@ -8,6 +8,7 @@
 
 import init from "../migrations/0001_init.sql" with {type: "text"};
 import issuesMessages from "../migrations/0002_issues_messages.sql" with {type: "text"};
+import issueFormatV2 from "../migrations/0003_issue_format_v2.sql" with {type: "text"};
 
 export interface FeedbackMigration {
     /** 去掉 `.sql` 的文件名；写进库里的迁移账本，发布后不能改。 */
@@ -18,4 +19,5 @@ export interface FeedbackMigration {
 export const feedbackMigrations: readonly FeedbackMigration[] = [
     {id: "0001_init", sql: init},
     {id: "0002_issues_messages", sql: issuesMessages},
+    {id: "0003_issue_format_v2", sql: issueFormatV2},
 ];

@@ -53,6 +53,16 @@ function environmentLine(report: IssueView): string {
     return [appVersion, text(`environment.channels.${channel}`), text(`environment.forms.${form}`), text(`environment.oses.${os}`), text(`environment.locales.${locale}`)].join(" · ");
 }
 
+function hasStructuredDetails(report: IssueView): boolean {
+    return report.expected !== undefined || report.steps !== undefined || (report.recentErrors !== undefined && report.recentErrors.length > 0);
+}
+
+function formatAge(ageSec: number): string {
+    if (ageSec < 60) return text("window.issues.age.seconds", {count: ageSec});
+    if (ageSec < 3600) return text("window.issues.age.minutes", {count: Math.floor(ageSec / 60)});
+    return text("window.issues.age.hours", {count: Math.floor(ageSec / 3600)});
+}
+
 const answer = (value: "auto" | "never"): void => void store.answer(value);
 const remove = (reportId: string): void => void store.remove(reportId);
 
@@ -121,18 +131,54 @@ const confirmClear = (): void => void store.clear();
                             <span class="fb-list-row__title">
                                 <span class="fb-issue-head">
                                     <code class="fb-issue-tool">{{ report.tool }}</code>
+                                    <span v-if="report.category !== undefined" class="fb-issue-category" data-feedback-issue-category>{{ text(`window.issues.categories.${report.category}`) }}</span>
+                                    <code v-if="report.errorCode !== undefined" class="fb-issue-error-code" data-feedback-issue-error-code>{{ report.errorCode }}</code>
                                     <Badge :tone="STATUS_TONE[report.status]" variant="soft" size="sm">{{ text(`window.issues.statuses.${report.status}`) }}</Badge>
                                 </span>
                             </span>
                             <span class="fb-list-row__subtitle">
                                 <span class="fb-issue-detail">
                                     <span v-if="report.redactionFailed" class="fb-issue-message fb-issue-message--empty" data-feedback-issue-redact-failed>{{ text("window.issues.redactFailed") }}</span>
-                                    <span v-else class="fb-issue-message">
-                                        <template v-for="(part, index) in segmentsOf(report.issue)" :key="index">
-                                            <code v-if="part.code" class="fb-inline-code">{{ part.text }}</code>
-                                            <template v-else>{{ part.text }}</template>
-                                        </template>
-                                    </span>
+                                    <template v-else>
+                                        <span class="fb-issue-message">
+                                            <template v-for="(part, index) in segmentsOf(report.issue)" :key="index">
+                                                <code v-if="part.code" class="fb-inline-code">{{ part.text }}</code>
+                                                <template v-else>{{ part.text }}</template>
+                                            </template>
+                                        </span>
+                                        <dl v-if="hasStructuredDetails(report)" class="fb-issue-fields" data-feedback-issue-fields>
+                                            <div v-if="report.expected !== undefined" class="fb-issue-field">
+                                                <dt class="fb-issue-field__label">{{ text("window.issues.fields.expected") }}</dt>
+                                                <dd class="fb-issue-field__value" data-feedback-issue-expected>
+                                                    <template v-for="(part, index) in segmentsOf(report.expected)" :key="index">
+                                                        <code v-if="part.code" class="fb-inline-code">{{ part.text }}</code>
+                                                        <template v-else>{{ part.text }}</template>
+                                                    </template>
+                                                </dd>
+                                            </div>
+                                            <div v-if="report.steps !== undefined" class="fb-issue-field">
+                                                <dt class="fb-issue-field__label">{{ text("window.issues.fields.steps") }}</dt>
+                                                <dd class="fb-issue-field__value" data-feedback-issue-steps>
+                                                    <template v-for="(part, index) in segmentsOf(report.steps)" :key="index">
+                                                        <code v-if="part.code" class="fb-inline-code">{{ part.text }}</code>
+                                                        <template v-else>{{ part.text }}</template>
+                                                    </template>
+                                                </dd>
+                                            </div>
+                                            <div v-if="report.recentErrors !== undefined && report.recentErrors.length > 0" class="fb-issue-field">
+                                                <dt class="fb-issue-field__label">{{ text("window.issues.fields.recentErrors") }}</dt>
+                                                <dd class="fb-issue-field__value" data-feedback-issue-recent-errors>
+                                                    <ul class="fb-issue-recent-list">
+                                                        <li v-for="(item, index) in report.recentErrors" :key="index" class="fb-issue-recent-item">
+                                                            <code class="fb-inline-code">{{ item.tool }}</code>
+                                                            <code class="fb-inline-code">{{ item.code }}</code>
+                                                            <span class="fb-issue-recent-age">{{ formatAge(item.ageSec) }}</span>
+                                                        </li>
+                                                    </ul>
+                                                </dd>
+                                            </div>
+                                        </dl>
+                                    </template>
                                     <span class="fb-issue-env">{{ environmentLine(report) }}</span>
                                 </span>
                             </span>
@@ -347,6 +393,24 @@ const confirmClear = (): void => void store.clear();
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
     overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.fb-issue-category {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
+}
+
+.fb-issue-error-code {
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-inline);
+    background: var(--strip-surface);
+    color: var(--status-danger);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+    user-select: text;
 }
 
 .fb-issue-detail {
@@ -361,16 +425,76 @@ const confirmClear = (): void => void store.clear();
     color: var(--text-main);
     font-size: var(--text-sm);
     line-height: var(--leading-ui);
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
+    user-select: text;
 }
 
 .fb-issue-message--empty {
     color: var(--text-muted);
+    user-select: none;
+}
+
+.fb-issue-fields {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: var(--space-1) 0 0;
+    padding-top: var(--space-2);
+    border-top: var(--border-w, 1px) solid var(--divider);
+    min-width: 0;
+}
+
+.fb-issue-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.fb-issue-field__label {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-ui);
+}
+
+.fb-issue-field__value {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.fb-issue-recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fb-issue-recent-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.fb-issue-recent-age {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
 }
 
 .fb-inline-code {
     padding: 0 var(--space-2);
-    border-radius: var(--space-2);
+    border-radius: var(--radius-inline);
     background: var(--strip-surface);
     color: var(--text-secondary);
     font-family: var(--font-mono);

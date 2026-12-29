@@ -18,16 +18,26 @@ const props = withDefaults(defineProps<{
 const text = useFeedbackText();
 
 /** 一个 JSON 对象里的字符串字段；不是对象或字段不是字符串时为空串。 */
-function field(source: unknown, key: "tool" | "issue"): string {
+function field(source: unknown, key: "tool" | "category" | "errorCode" | "issue" | "expected" | "steps"): string {
     if (source === null || typeof source !== "object" || Array.isArray(source)) return "";
     const value = (source as Record<string, unknown>)[key];
     return typeof value === "string" ? value : "";
 }
 
-/** 记下的工具与简述：先取服务端记下的那一份（工具结果的 `details`），没有结果时取调用参数。 */
+const KNOWN_CATEGORIES = new Set(["tool", "ui", "cli", "provider", "canon", "plot", "agent", "doc", "other"]);
+
+/** 记下的工具、分类与脱敏后的结构化字段：先取服务端记下的那一份（工具结果的 `details`），没有结果时取调用参数。 */
 const recorded = computed(() => {
     const details = props.call.result?.details;
-    return {tool: field(details, "tool") || field(props.call.args, "tool"), issue: field(details, "issue") || field(props.call.args, "issue")};
+    const category = field(details, "category") || field(props.call.args, "category");
+    return {
+        tool: field(details, "tool") || field(props.call.args, "tool"),
+        category: KNOWN_CATEGORIES.has(category) ? text(`window.issues.categories.${category}`) : category,
+        errorCode: field(details, "errorCode") || field(props.call.args, "errorCode"),
+        issue: field(details, "issue") || field(props.call.args, "issue"),
+        expected: field(details, "expected") || field(props.call.args, "expected"),
+        steps: field(details, "steps") || field(props.call.args, "steps"),
+    };
 });
 
 const failed = computed(() => props.call.status === "error" || props.call.status === "invalid" || props.call.status === "unknown");
@@ -39,9 +49,25 @@ const failed = computed(() => props.call.status === "error" || props.call.status
             <dt>{{ text("tools.issueLine.tool") }}</dt>
             <dd><code>{{ recorded.tool }}</code></dd>
         </div>
+        <div v-if="recorded.category !== ''" class="fb-issue-detail__row">
+            <dt>{{ text("tools.issueLine.category") }}</dt>
+            <dd>{{ recorded.category }}</dd>
+        </div>
+        <div v-if="recorded.errorCode !== ''" class="fb-issue-detail__row">
+            <dt>{{ text("tools.issueLine.errorCode") }}</dt>
+            <dd><code>{{ recorded.errorCode }}</code></dd>
+        </div>
         <div class="fb-issue-detail__row">
             <dt>{{ text("tools.issueLine.issue") }}</dt>
             <dd>{{ recorded.issue }}</dd>
+        </div>
+        <div v-if="recorded.expected !== ''" class="fb-issue-detail__row">
+            <dt>{{ text("tools.issueLine.expected") }}</dt>
+            <dd>{{ recorded.expected }}</dd>
+        </div>
+        <div v-if="recorded.steps !== ''" class="fb-issue-detail__row">
+            <dt>{{ text("tools.issueLine.steps") }}</dt>
+            <dd>{{ recorded.steps }}</dd>
         </div>
     </dl>
 </template>

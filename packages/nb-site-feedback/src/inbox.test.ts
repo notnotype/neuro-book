@@ -6,7 +6,7 @@
 import type {Database} from "bun:sqlite";
 import {afterEach, beforeEach, describe, expect, it} from "bun:test";
 
-import type {MessageSchema, ReportSchema} from "@notnotype/nb-site-feedback-contract";
+import type {MessageSchema, ReportSchema, ReportV2Schema} from "@notnotype/nb-site-feedback-contract";
 import {createRateLimiter} from "@notnotype/nb-site-rate-limit";
 
 import {createInboxStore, escapeLike, REPORT_SUMMARY_MAX_TOOLS, serverDayNumber, type InboxStore, type ReportInput} from "./inbox";
@@ -41,6 +41,22 @@ const newId = (prefix: string): string => `${prefix}${String(++counter).padStart
 
 function report(overrides: Partial<ReportSchema> = {}): ReportSchema {
     return {reportId: newId("r"), tool: "canon_read", issue: "返回的版本与说明对不上", profile: "nbook.main", environment: ENVIRONMENT, ...overrides};
+}
+
+function reportV2(overrides: Partial<ReportV2Schema> = {}): ReportV2Schema {
+    return {
+        reportId: newId("v"),
+        tool: "canon.chapters",
+        issue: "章节列表返回顺序不稳定",
+        category: "canon",
+        errorCode: "order-mismatch",
+        expected: "按章节顺序返回",
+        steps: "1. 调 canon.chapters\n2. 对比章节顺序",
+        recentErrors: [{tool: "canon.chapters", code: "not-found", ageSec: 15}],
+        profile: "nbook.agent.main",
+        environment: ENVIRONMENT,
+        ...overrides,
+    };
 }
 
 function message(overrides: Partial<MessageSchema> = {}): MessageSchema {
@@ -84,7 +100,58 @@ describe("记入一批报告（protocol 输出 13、15）", () => {
         inbox.recordIssues([report()], NOW + 12 * 3_600_000, unlimited);
         expect(inbox.reportsPage({}, day(NOW), 1, 20).rows[0]!.day).toBe(day(NOW));
         const columns = db.query<{name: string}, []>("PRAGMA table_info(feedback_issue)").all().map((column) => column.name);
-        expect(columns).toEqual(["report_id", "day", "tool", "issue", "profile", "app_version", "environment_json", "bytes"]);
+        expect(columns).toEqual(["report_id", "day", "tool", "issue", "profile", "app_version", "environment_json", "bytes", "format", "category", "error_code", "details_json"]);
+    });
+
+    it("format 2 报告落库、计字节、按 category 筛选与相邻版本旧 SQL 读写兼容", () => {
+        const v1 = report();
+        const v2 = reportV2();
+        inbox.recordIssues([v1], NOW, unlimited, 1);
+        const bytesAfterV1 = usageOf().issueBytes;
+        inbox.recordIssues([v2], NOW, unlimited, 2);
+        const bytesAfterV2 = usageOf().issueBytes;
+        expect(bytesAfterV2 - bytesAfterV1).toBeGreaterThan(Buffer.byteLength(v2.issue + v2.steps! + v2.expected!, "utf8"));
+
+        // 按 category 筛选只命中 v2
+        const canonOnly = inbox.reportsPage({category: "canon"}, day(NOW), 1, 20);
+        expect(canonOnly.total).toBe(1);
+        expect(canonOnly.rows[0]).toMatchObject({
+            report_id: v2.reportId,
+            format: 2,
+            category: "canon",
+            error_code: "order-mismatch",
+        });
+        expect(JSON.parse(canonOnly.rows[0]!.details_json!)).toEqual({
+            expected: v2.expected,
+            steps: v2.steps,
+            recentErrors: v2.recentErrors,
+        });
+
+        // 模拟上一个版本程序（不知道新列）在迁移后的库上写入、查询、删除
+        const legacyId = newId("l");
+        db.query(
+            "INSERT INTO feedback_issue (report_id, day, tool, issue, profile, app_version, environment_json, bytes) VALUES ($id, $day, $tool, $issue, $profile, $version, $environment, $bytes)",
+        ).run({
+            $id: legacyId,
+            $day: day(NOW),
+            $tool: "read",
+            $issue: "旧版本写入",
+            $profile: "nbook.main",
+            $version: "0.18.0",
+            $environment: JSON.stringify(ENVIRONMENT),
+            $bytes: 300,
+        });
+        const legacyRow = db
+            .query<{report_id: string; format: number; category: string | null; error_code: string | null; details_json: string | null}, [{$id: string}]>(
+                "SELECT report_id, format, category, error_code, details_json FROM feedback_issue WHERE report_id = $id",
+            )
+            .get({$id: legacyId});
+        expect(legacyRow).toEqual({report_id: legacyId, format: 1, category: null, error_code: null, details_json: null});
+        db.query("DELETE FROM feedback_issue WHERE report_id = $id").run({$id: legacyId});
+
+        // 删除 v2 后字节计数精确归回 v1 的水平
+        expect(inbox.removeReport(v2.reportId)).toBe(true);
+        expect(usageOf().issueBytes).toBe(bytesAfterV1);
     });
 
     it("每小时额度逐份判与计：额度为 5 时一批 16 份得到 5 份 recorded、11 份 deferred；再来一批仍是 deferred", () => {

@@ -54,10 +54,10 @@ owners:
 | `GET surveys/:id/results` | 汇总 |
 | `GET surveys/:id/responses` | 分页列出逐份答卷：答卷编号、服务端日、每题的答案、附上的环境；参数 `page`、`pageSize`（1 到 100）、`anchor` |
 | `DELETE surveys/:id/responses/:responseId` | 删除一份答卷 |
-| `GET reports` | 分页列出报告：报告编号、服务端日、工具、简述、Profile、环境；参数 `tool`（精确匹配）、`appVersion`（精确匹配）、`from`、`to`（服务端日，含两端）、`page`、`pageSize`（1 到 100）、`anchor`；按服务端日倒序、同一天按报告编号排 |
+| `GET reports` | 分页列出报告：报告编号、服务端日、工具、简述、Profile、环境，以及 `format`（`1` 或 `2`）与 `format: 2` 诊断字段（`category`、`errorCode`、`expected`、`steps`、`recentErrors`；老记录或未填项为 `null`）；参数 `tool`（精确匹配）、`category`（精确匹配，9 项枚举之一）、`appVersion`（精确匹配）、`from`、`to`（服务端日，含两端）、`page`、`pageSize`（1 到 100）、`anchor`；按服务端日倒序、同一天按报告编号排 |
 | `GET reports/summary` | 参数同上（不分页）：按工具汇总的份数，按份数倒序，至多 200 个工具（超出的截断；工具名由上报方任选，不设上限会让响应与管理页没有界） |
 | `DELETE reports/:reportId` | 删除一份报告 |
-| `POST reports/delete` | 按请求体里的筛选（同 `GET reports` 的 `tool`、`appVersion`、`from`、`to`，至少给一项）删除，回删掉的份数 |
+| `POST reports/delete` | 按请求体里的筛选（同 `GET reports` 的 `tool`、`category`、`appVersion`、`from`、`to`，至少给一项）删除，回删掉的份数 |
 | `GET messages` | 分页列出反馈：反馈编号、服务端日、类别、标题、正文、联系方式、环境、已读；参数 `category`、`from`、`to`、`contact`（包含这段文字，不分大小写）、`unread`（只列未读）、分页同上 |
 | `PATCH messages/:messageId` | 改已读，请求体 `{"read": 布尔}` |
 | `DELETE messages/:messageId` | 删除一份反馈 |

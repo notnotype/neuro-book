@@ -8,11 +8,18 @@
  * 会话限额、去重与修剪在 `update` 的回调里，所以几个进程共用这条记录时也按写入时的最新状态算。
  */
 
-import {issueDraftIssue} from "@notnotype/nb-site-feedback-contract/constants";
+import {
+    ISSUE_ERROR_CODE,
+    ISSUE_EXPECTED,
+    ISSUE_RECENT_ERROR_CODE,
+    ISSUE_STEPS,
+    ISSUE_TEXT_V2,
+    issueDraftIssue,
+} from "@notnotype/nb-site-feedback-contract/constants";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {ISSUE_EXPIRY_MS, ISSUE_FORMAT_VERSION, MAX_ISSUES, MAX_ISSUES_PER_SESSION} from "../shared/issues";
-import type {IssueEnvironment, IssueList, IssueReport, IssuesState, IssueView} from "../shared/issues";
+import {ISSUE_EXPIRY_MS, ISSUE_FORMAT_VERSION, MAX_ISSUES, MAX_ISSUES_BYTES, MAX_ISSUES_PER_SESSION} from "../shared/issues";
+import type {IssueCategory, IssueEnvironment, IssueList, IssueRecentError, IssueReport, IssuesState, IssueView} from "../shared/issues";
 import type {RecordCell} from "./cell";
 import type {RedactResult} from "./redact";
 import {newResponseId} from "./sender";
@@ -20,6 +27,15 @@ import {UNCLASSIFIED_TOOL} from "./tool-kind";
 
 /** `report_issue` 的失败码（issue-reports.md “失败与恢复”）。 */
 export type IssueFailure = "invalid-report" | "session-limit" | "storage-failed";
+
+export interface IssueRecordInput {
+    readonly tool: string;
+    readonly category: string;
+    readonly issue: string;
+    readonly errorCode?: string;
+    readonly expected?: string;
+    readonly steps?: string;
+}
 
 export interface IssueServiceOptions {
     readonly cell: RecordCell<IssuesState>;
@@ -29,9 +45,11 @@ export interface IssueServiceOptions {
     /** 此刻的环境五项（输出 4）。 */
     readonly environment: () => IssueEnvironment;
     /** 脱敏（输出 5）：由插件用 `redact` 与收集的已知值组装；`ok` 为假表示核对不过。 */
-    readonly redactor: (text: string) => Promise<RedactResult>;
+    readonly redactor: (text: string, maxCodePoints?: number) => Promise<RedactResult>;
     /** 工具字段归类（输出 3）。 */
     readonly toolKind: (tool: string) => string;
+    /** 采集本会话近期至多 5 条失败工具记录（零参数、零正文）。不给时为空。 */
+    readonly recentErrors?: (sessionId: string, now: number) => readonly IssueRecentError[];
     /** 发送设置；没问过为 null。 */
     readonly sendSetting: () => "auto" | "never" | null;
     readonly warn: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
@@ -50,10 +68,14 @@ export function pruneExpired(state: IssuesState, now: number): IssuesState {
     return live.length === state.reports.length ? state : {...state, reports: live};
 }
 
-/** 给新的一份腾地方（输出 6）：满了时先删最旧的已发送、不发送或被拒的，全是待发时删最旧的待发。 */
-function makeRoom(reports: readonly IssueReport[]): IssueReport[] {
+/**
+ * 给新的一份腾地方（输出 6）：条数达到 `MAX_ISSUES` 或总编码体积超过 `MAX_ISSUES_BYTES` 时，
+ * 先删最旧的已发送、不发送或被拒的那份，全是待发时删最旧的待发，保证整条记录始终远小于 1 MiB 存储与 RPC 上限。
+ */
+function makeRoom(reports: readonly IssueReport[], incoming: IssueReport): IssueReport[] {
     const kept = [...reports];
-    while (kept.length >= MAX_ISSUES) {
+    const fits = (): boolean => kept.length < MAX_ISSUES && Buffer.byteLength(JSON.stringify([...kept, incoming]), "utf8") <= MAX_ISSUES_BYTES;
+    while (kept.length > 0 && !fits()) {
         const settled = kept.findIndex((report) => report.status !== "pending");
         kept.splice(settled < 0 ? 0 : settled, 1);
     }
@@ -61,18 +83,44 @@ function makeRoom(reports: readonly IssueReport[]): IssueReport[] {
 }
 
 export function viewOf(report: IssueReport): IssueView {
-    return {reportId: report.reportId, at: report.at, tool: report.tool, issue: report.issue, environment: report.environment, profile: report.profile, status: report.status, redactionFailed: report.redactionFailed};
+    return {
+        reportId: report.reportId,
+        at: report.at,
+        ...(report.format === undefined ? {} : {format: report.format}),
+        tool: report.tool,
+        ...(report.category === undefined ? {} : {category: report.category}),
+        issue: report.issue,
+        ...(report.errorCode === undefined ? {} : {errorCode: report.errorCode}),
+        ...(report.expected === undefined ? {} : {expected: report.expected}),
+        ...(report.steps === undefined ? {} : {steps: report.steps}),
+        ...(report.recentErrors === undefined ? {} : {recentErrors: report.recentErrors}),
+        environment: report.environment,
+        profile: report.profile,
+        status: report.status,
+        redactionFailed: report.redactionFailed,
+    };
 }
 
 type Recorded = "recorded" | "duplicate" | "session-limit";
 
 /**
- * 记下的那一份里调用方看得到的两样（输出 17 的卡片展开内容）：已归类的工具字段与脱敏后的简述；脱敏失败时简述是空串。
+ * 记下的那一份里调用方看得到的字段（输出 17 的卡片展开内容）：已归类的工具字段、分类与脱敏后的文本字段；脱敏失败时简述是空串且不含可选原文。
  * 去重时是已有那一份的，不是这次的。
  */
 export interface RecordedIssue {
     readonly tool: string;
+    readonly category?: IssueCategory;
     readonly issue: string;
+    readonly errorCode?: string;
+    readonly expected?: string;
+    readonly steps?: string;
+    readonly recentErrors?: readonly IssueRecentError[];
+}
+
+function trimOptional(value: string | undefined): string | undefined {
+    if (value === undefined) return undefined;
+    const trimmed = value.trim();
+    return trimmed === "" ? undefined : trimmed;
 }
 
 export class IssueService {
@@ -83,26 +131,66 @@ export class IssueService {
     }
 
     /**
-     * 记下一份（输出 1、2、5、6）。返回前这份已经写进存储。同一会话里脱敏后的简述与已有的一份相同时不另记、照样回成功；
-     * 检查在会话限额之前，所以已满 10 份的会话重复报同一件事不算超限。脱敏失败的不存简述原文，也就没有可比的东西：
-     * 它们不去重，各占一份限额。
+     * 记下一份 `format: 2` 报告（输出 1、2、5、6）。返回前这份已经写进存储。
+     * 脱敏覆盖 `issue`、`errorCode`、`expected`、`steps` 与每条 `recentErrors[].code`；任一字段脱敏失败整份标 `never`、不存原文、不发送。
+     * 同一会话里脱敏后的简述与已有的一份相同时不另记、照样回成功；检查在会话限额之前，所以已满 10 份的会话重复报同一件事不算超限。
      */
-    async record(sessionId: string, profile: string, input: {readonly tool: string; readonly issue: string}): Promise<{ok: true; readonly recorded: RecordedIssue} | {ok: false; code: IssueFailure}> {
+    async record(sessionId: string, profile: string, input: IssueRecordInput): Promise<{ok: true; readonly recorded: RecordedIssue} | {ok: false; code: IssueFailure}> {
         const {cell, clock, random, warn} = this.#options;
         const tool = input.tool.trim();
+        const category = input.category;
         const issue = input.issue.trim();
-        if (issueDraftIssue({tool, issue}) !== null) return {ok: false, code: "invalid-report"};
-        const redacted = await this.#redact(issue);
-        const redactionFailed = !redacted.ok;
-        const reportId = newResponseId(random);
+        const errorCode = trimOptional(input.errorCode);
+        const expected = trimOptional(input.expected);
+        const steps = trimOptional(input.steps);
+        if (issueDraftIssue({tool, category, issue, errorCode: input.errorCode, expected: input.expected, steps: input.steps}) !== null) {
+            return {ok: false, code: "invalid-report"};
+        }
         const now = clock.now();
+        const rawRecent = this.#options.recentErrors?.(sessionId, now) ?? [];
+
+        // 全量走单一脱敏出口：任一字段失败整份标 `never`、不保存任何自由原文。
+        const redactedIssue = await this.#redact(issue, ISSUE_TEXT_V2.maxLength);
+        const redactedErrorCode = errorCode === undefined ? null : await this.#redact(errorCode, ISSUE_ERROR_CODE.maxLength);
+        const redactedExpected = expected === undefined ? null : await this.#redact(expected, ISSUE_EXPECTED.maxLength);
+        const redactedSteps = steps === undefined ? null : await this.#redact(steps, ISSUE_STEPS.maxLength);
+        const redactedRecent: IssueRecentError[] = [];
+        let recentFailed = false;
+        for (const item of rawRecent) {
+            const codeResult = await this.#redact(item.code, ISSUE_RECENT_ERROR_CODE.maxLength);
+            if (!codeResult.ok) {
+                recentFailed = true;
+                break;
+            }
+            const cleanCode = codeResult.text.trim();
+            if (cleanCode !== "") redactedRecent.push({tool: item.tool, code: cleanCode, ageSec: item.ageSec});
+        }
+        const redactionFailed =
+            !redactedIssue.ok
+            || (redactedErrorCode !== null && !redactedErrorCode.ok)
+            || (redactedExpected !== null && !redactedExpected.ok)
+            || (redactedSteps !== null && !redactedSteps.ok)
+            || recentFailed;
+
+        const reportId = newResponseId(random);
+        const cleanErrorCode = redactionFailed ? undefined : trimOptional(redactedErrorCode?.text);
+        const cleanExpected = redactionFailed ? undefined : trimOptional(redactedExpected?.text);
+        const cleanSteps = redactionFailed ? undefined : trimOptional(redactedSteps?.text);
+        const cleanRecent = redactionFailed || redactedRecent.length === 0 ? undefined : redactedRecent;
+
         const report: IssueReport = {
             reportId,
             at: now,
             sessionId,
+            format: ISSUE_FORMAT_VERSION,
             tool: this.#kind(tool),
+            category: category as IssueCategory,
             // 脱敏失败时不存原文，连脱敏后的文字也不存：它可能仍带着没认出的已知值。
-            issue: redactionFailed ? "" : redacted.text,
+            issue: redactionFailed ? "" : redactedIssue.text,
+            ...(cleanErrorCode === undefined ? {} : {errorCode: cleanErrorCode}),
+            ...(cleanExpected === undefined ? {} : {expected: cleanExpected}),
+            ...(cleanSteps === undefined ? {} : {steps: cleanSteps}),
+            ...(cleanRecent === undefined ? {} : {recentErrors: cleanRecent}),
             environment: this.#options.environment(),
             profile,
             status: redactionFailed || this.#options.sendSetting() === "never" ? "never" : "pending",
@@ -117,7 +205,7 @@ export class IssueService {
             const same = redactionFailed ? undefined : mine.find((existing) => !existing.redactionFailed && existing.issue === report.issue);
             if (same !== undefined) return {state: live, result: {outcome: "duplicate", dropped, kept: same}};
             if (mine.length >= MAX_ISSUES_PER_SESSION) return {state: live, result: {outcome: "session-limit", dropped, kept: report}};
-            return {state: {...live, reports: [...makeRoom(live.reports), report]}, result: {outcome: "recorded", dropped, kept: report}};
+            return {state: {...live, reports: [...makeRoom(live.reports, report), report]}, result: {outcome: "recorded", dropped, kept: report}};
         });
         if (!written.ok) {
             warn("feedback.issues-unwritable", "an issue report could not be stored", {step: "record", code: written.code, detail: written.detail});
@@ -126,7 +214,19 @@ export class IssueService {
         if (written.result.outcome === "recorded" || written.result.dropped) this.#options.changed();
         if (written.result.outcome === "recorded") this.#options.recorded();
         if (written.result.outcome === "session-limit") return {ok: false, code: "session-limit"};
-        return {ok: true, recorded: {tool: written.result.kept.tool, issue: written.result.kept.issue}};
+        const kept = written.result.kept;
+        return {
+            ok: true,
+            recorded: {
+                tool: kept.tool,
+                ...(kept.category === undefined ? {} : {category: kept.category}),
+                issue: kept.issue,
+                ...(kept.errorCode === undefined ? {} : {errorCode: kept.errorCode}),
+                ...(kept.expected === undefined ? {} : {expected: kept.expected}),
+                ...(kept.steps === undefined ? {} : {steps: kept.steps}),
+                ...(kept.recentErrors === undefined ? {} : {recentErrors: kept.recentErrors}),
+            },
+        };
     }
 
     /** 全部报告，按记下的先后从新到旧（输出 7）。记录读不出时是空列表。 */
@@ -223,9 +323,9 @@ export class IssueService {
     }
 
     /** 脱敏本身不应抛（纯函数加读登记表）；抛了就按没脱敏成功算，不让一次异常丢掉整个调用。 */
-    async #redact(text: string): Promise<RedactResult> {
+    async #redact(text: string, maxCodePoints?: number): Promise<RedactResult> {
         try {
-            return await this.#options.redactor(text);
+            return await this.#options.redactor(text, maxCodePoints);
         } catch (error) {
             this.#options.warn("feedback.redaction-failed", "redaction threw; the report is kept as not sent", {error: error instanceof Error ? error.message : String(error)});
             return {text: "", ok: false};

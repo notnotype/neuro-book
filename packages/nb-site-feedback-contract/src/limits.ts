@@ -3,8 +3,11 @@
  * 不导入 TypeBox：经 `./constants` 进浏览器的入口块（`constants.test.ts` 检查）。数字照 Spec 的表手写，Spec 改了先改这里。
  */
 
-/** 答卷请求体的上限（protocol 输入一节、输出 10）。 */
+/** 答卷与用户反馈请求体的上限（protocol 输入一节、输出 10）。 */
 export const RESPONSE_MAX_BYTES = 64 * 1024;
+
+/** 报告请求体的上限（protocol 输入一节、输出 23：装得下 6 份写满上限的 `format: 2` 报告）。 */
+export const ISSUE_MAX_BYTES = 128 * 1024;
 
 /** 一份问卷按紧凑的 UTF-8 JSON 写出（带 `id`）的上限（protocol 问卷格式表之后一段）。 */
 export const SURVEY_MAX_BYTES = 64 * 1024;
@@ -47,15 +50,29 @@ export const CHANNELS = ["canary", "preview", "stable"] as const;
 export const ENVIRONMENT_OS = ["windows", "macos", "linux", "other"] as const;
 export const ENVIRONMENT_FORMS = ["desktop", "cli"] as const;
 
-/** 报告与反馈的格式版本（protocol 输出 13 起：现在只有 1）。 */
+/** 反馈与旧版报告的格式版本（protocol 反馈表与输出 13 起）。 */
 export const FORMAT_VERSION = 1;
+/** 收件端认识的报告格式版本（protocol 报告请求体表）。 */
+export const ISSUE_FORMAT_VERSIONS = [1, 2] as const;
+/** 当前最新的报告格式版本。 */
+export const ISSUE_LATEST_FORMAT = 2;
 
-/** 一批报告的份数（protocol 报告请求体表，输出 14）。 */
+/** 一批报告的份数（protocol 报告请求体表，输出 14、23）：`format: 1` 至多 16 份，`format: 2` 至多 6 份。 */
 export const ISSUE_BATCH = {min: 1, max: 16} as const;
+export const ISSUE_BATCH_V2 = {min: 1, max: 6} as const;
 /** 报告的字段（protocol 报告表）。长度按码点。 */
 export const ISSUE_TOOL = {minLength: 1, maxLength: 64} as const;
 export const ISSUE_TEXT = {minLength: 1, maxLength: 500} as const;
+export const ISSUE_TEXT_V2 = {minLength: 1, maxLength: 2000} as const;
 export const ISSUE_PROFILE = {minLength: 1, maxLength: 64, pattern: "^[a-z0-9._-]{1,64}$"} as const;
+/** `format: 2` 报告的分类与结构化字段上限（protocol 报告表）。 */
+export const ISSUE_CATEGORIES = ["tool", "ui", "cli", "provider", "canon", "plot", "agent", "doc", "other"] as const;
+export const ISSUE_ERROR_CODE = {minLength: 1, maxLength: 64} as const;
+export const ISSUE_EXPECTED = {minLength: 1, maxLength: 500} as const;
+export const ISSUE_STEPS = {minLength: 1, maxLength: 800} as const;
+export const ISSUE_RECENT_ERRORS = {min: 0, max: 5} as const;
+export const ISSUE_RECENT_ERROR_CODE = {minLength: 1, maxLength: 64} as const;
+export const ISSUE_RECENT_ERROR_AGE = {min: 0, max: 86400} as const;
 
 /** 反馈的字段（protocol 反馈表）。长度按码点，应用发出前已去掉首尾空白。 */
 export const MESSAGE_CATEGORIES = ["problem", "suggestion", "other"] as const;

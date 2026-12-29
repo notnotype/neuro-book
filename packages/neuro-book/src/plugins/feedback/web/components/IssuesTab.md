@@ -17,8 +17,8 @@
   - 其余：一行设置现状（“已选择自动发送”“已选择不发送”；设置没回答而没有待发的报告时不写这一句）、前提不成立时同行写原因；右端“全部清空”（有报告时）。一句也没有、也没有按钮时整块不画。
   - 询问页与现状行互换时淡变。
 - **报告列表**：一个 `ListGroup`，标题“问题记录”。每份一行（行间分隔线）：
-  - 主行：工具名（等宽）与状态徽标（待发送 警告色、已发送 成功色、不发送 中性、被拒 危险色）。
-  - 副行：简述（里面的 `<path>`、`<url>` 这类占位画成等宽小块；脱敏失败的那份写淡色“脱敏失败，未保存原文”）；下面一行环境：应用版本 · 渠道 · 形态 · 系统 · 语言。
+  - 主行：工具名（等宽）、`format: 2` 分类（有值时）、错误码（等宽、危险色，有值时）与状态徽标（待发送 警告色、已发送 成功色、不发送 中性、被拒 危险色）。
+  - 副行：简述原文（至多 2000 字，保留换行与折行，可选中，里面的 `<path>`、`<url>` 这类占位画成等宽小块；脱敏失败的那份写淡色“脱敏失败，未保存原文”）；`format: 2` 若有预期行为、复现步骤或近期失败工具记录，在分隔线下逐项列出全部将要发送的纯文本字段（预期行为、复现步骤同样保留换行并标亮占位，近期失败工具逐行显示工具名、错误码与相对时间）；兼容无结构化字段的 `format: 1` 老记录；下面一行环境：应用版本 · 渠道 · 形态 · 系统 · 语言。
   - 右端：记下的时间（月日时分，本机时区）与“删除”（幽灵小按钮，危险色；读屏读“删除这份报告”）。
 - 第一份列表读到之前（`store.loaded` 与 `store.disconnected` 都为假）：整页居中一个 `EmptyState`（转圈、“正在读取问题报告”，`role="status"`）；第一次读不到（`disconnected` 且没读到过）：`EmptyState`（断开图标、“没能读取问题报告”，`role="alert"`）加次要按钮“重试”（`store.retry`）。这两种状态不写“还没有问题报告”。读到之后断线仍画旧的列表。
 - 读到了而没有报告：整页居中一个 `EmptyState`（旗标图标、“还没有问题报告”）。
@@ -46,6 +46,7 @@
 | `data-feedback-issue-block="dev|env|basic-off|no-notice"` | 前提不成立的原因那一行 |
 | `data-feedback-issue-delete`、`data-feedback-issue-clear` | 一行里的“删除”，顶部块里的“全部清空” |
 | `data-feedback-issue-redact-failed` | 脱敏失败那份的副行 |
+| `data-feedback-issue-category`、`data-feedback-issue-error-code`、`data-feedback-issue-fields`、`data-feedback-issue-expected`、`data-feedback-issue-steps`、`data-feedback-issue-recent-errors` | `format: 2` 报告的分类、错误码与结构化诊断详情区 |
 | `data-feedback-load-state="loading|failed"`、`data-feedback-retry` | 读取中或读不到时的整页占位，与失败时的“重试”按钮 |
 
 ## 状态

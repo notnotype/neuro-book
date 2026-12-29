@@ -19,6 +19,7 @@ import {
     ANCHOR_PATTERN,
     APP_VERSION_MAX_LENGTH,
     FEEDBACK_ADMIN_PATHS,
+    ISSUE_CATEGORIES,
     ISSUE_TOOL,
     MAX_RESPONSES,
     MESSAGE_CATEGORIES,
@@ -33,6 +34,7 @@ import {
     type AdminReportItem,
     type AdminResponseItem,
     type AdminSurveyItem,
+    type RecentErrorSchema,
     type SurveyContent,
     type SurveyDetail,
     type SurveyResults,
@@ -189,13 +191,17 @@ export function createAdminApp(options: AdminOptions): Hono {
         return length >= min && length <= max;
     };
 
-    /** 报告的筛选四项；取值不合的字段名都报出来。 */
+    /** 报告的筛选五项；取值不合的字段名都报出来。 */
     const reportFilter = (values: Readonly<Record<string, unknown>>): ReportFilter => {
         const fields: string[] = [];
-        const filter: {tool?: string; appVersion?: string; fromDay?: number; toDay?: number} = {};
+        const filter: {tool?: string; category?: string; appVersion?: string; fromDay?: number; toDay?: number} = {};
         if (values.tool !== undefined) {
             if (typeof values.tool === "string" && textLength(values.tool, ISSUE_TOOL.minLength, ISSUE_TOOL.maxLength)) filter.tool = values.tool;
             else fields.push("tool");
+        }
+        if (values.category !== undefined) {
+            if (typeof values.category === "string" && (ISSUE_CATEGORIES as readonly string[]).includes(values.category)) filter.category = values.category;
+            else fields.push("category");
         }
         if (values.appVersion !== undefined) {
             if (typeof values.appVersion === "string" && textLength(values.appVersion, 1, APP_VERSION_MAX_LENGTH)) filter.appVersion = values.appVersion;
@@ -413,26 +419,35 @@ export function createAdminApp(options: AdminOptions): Hono {
     // ---- Agent 的报告与用户的反馈（接口表 `reports`、`messages`、`usage`） ----
 
     app.get(FEEDBACK_ADMIN_PATHS.reports, (c) => {
-        const query = pageQuery(c, ["tool", "appVersion", "from", "to"]);
+        const query = pageQuery(c, ["tool", "category", "appVersion", "from", "to"]);
         const filter = reportFilter(query.extra);
         const anchor = anchorValue(query.anchor, "d", serverDayAt(clock.now()));
         const {rows, total} = inbox.reportsPage(filter, anchor, query.page, query.pageSize);
-        const items: AdminReportItem[] = rows.map((row) => ({
-            reportId: row.report_id,
-            day: formatServerDay(row.day),
-            tool: row.tool,
-            issue: row.issue,
-            profile: row.profile,
-            environment: JSON.parse(row.environment_json) as AdminReportItem["environment"],
-        }));
+        const items: AdminReportItem[] = rows.map((row) => {
+            const details = row.details_json === null ? null : (JSON.parse(row.details_json) as {expected?: string; steps?: string; recentErrors?: RecentErrorSchema[]});
+            return {
+                reportId: row.report_id,
+                day: formatServerDay(row.day),
+                tool: row.tool,
+                issue: row.issue,
+                profile: row.profile,
+                environment: JSON.parse(row.environment_json) as AdminReportItem["environment"],
+                format: row.format === 2 ? 2 : 1,
+                category: (row.category as AdminReportItem["category"]) ?? null,
+                errorCode: row.error_code ?? null,
+                expected: details?.expected ?? null,
+                steps: details?.steps ?? null,
+                recentErrors: details?.recentErrors ?? null,
+            };
+        });
         return c.json({items, total, page: query.page, pageSize: query.pageSize, anchor: `d${anchor}`});
     });
 
-    app.get(FEEDBACK_ADMIN_PATHS.reportsSummary, (c) => c.json({tools: inbox.reportSummary(reportFilter(plainQuery(c, ["tool", "appVersion", "from", "to"])))}));
+    app.get(FEEDBACK_ADMIN_PATHS.reportsSummary, (c) => c.json({tools: inbox.reportSummary(reportFilter(plainQuery(c, ["tool", "category", "appVersion", "from", "to"])))}));
 
     app.post(FEEDBACK_ADMIN_PATHS.reportsDelete, async (c) => {
         const body = await readBody(c, false);
-        const unknown = Object.keys(body).filter((key) => !["tool", "appVersion", "from", "to"].includes(key));
+        const unknown = Object.keys(body).filter((key) => !["tool", "category", "appVersion", "from", "to"].includes(key));
         if (unknown.length > 0) throw new AdminFailure("validation_failed", unknown);
         // 没有筛选项不删（输出 22）：误点不能清空整张表。
         if (Object.keys(body).length === 0) throw new AdminFailure("validation_failed");

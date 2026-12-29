@@ -38,8 +38,8 @@ export interface RedactResult {
     readonly ok: boolean;
 }
 
-/** 换完之后的上限，含末尾的省略号。 */
-const MAX_CODE_POINTS = 500;
+/** 换完之后的缺省上限（`format: 2` 简述 2000 码点），含末尾的省略号；各可选字段可传入更短上限。 */
+const DEFAULT_MAX_CODE_POINTS = 2000;
 const ELLIPSIS = "…";
 
 type Placeholder = "home" | "state" | "tmp" | "project" | "user" | "email" | "path" | "url" | "secret" | "quote";
@@ -85,8 +85,9 @@ const AFTER_WORD = String.raw`[\s\p{P}\p{S}]`;
 
 /**
  * 先按已知的值换，再按形状换，次序与 Spec 的表一致，每步一个函数。
+ * `maxCodePoints` 为换完后的截断上限（缺省 2000，供 `issue` 用；`expected` 传 500、`steps` 传 800、`errorCode` 传 64）。
  */
-export function redact(text: string, known: KnownValues): RedactResult {
+export function redact(text: string, known: KnownValues, maxCodePoints: number = DEFAULT_MAX_CODE_POINTS): RedactResult {
     let work = text.replace(MARK_PATTERN, "\ufffd");
     work = replaceKnownRoots(work, known);
     work = replaceProjectNames(work, known);
@@ -97,7 +98,7 @@ export function redact(text: string, known: KnownValues): RedactResult {
     work = replaceAbsolutePaths(work);
     work = replaceSecrets(work);
     work = replaceQuotes(work);
-    const result = truncate(expand(work));
+    const result = truncate(expand(work), maxCodePoints);
     return {text: result, ok: known.complete && !stillContainsKnownValue(result, known)};
 }
 
@@ -363,16 +364,16 @@ function expand(text: string): string {
     return text.replace(MARK_PATTERN, (mark) => TEXT_BY_MARK.get(mark) ?? mark);
 }
 
-/** 超过上限时截到 500 个码点（含末尾省略号），按码点算，不会切开代理对。 */
-function truncate(text: string): string {
+/** 超过上限时截到 `maxCodePoints` 个码点（含末尾省略号），按码点算，不会切开代理对。 */
+function truncate(text: string, maxCodePoints: number): string {
     let offset = 0;
     let cutAt = 0;
     let count = 0;
     for (const char of text) {
-        if (count === MAX_CODE_POINTS - ELLIPSIS.length) {
+        if (count === maxCodePoints - ELLIPSIS.length) {
             cutAt = offset;
         }
-        if (count === MAX_CODE_POINTS) {
+        if (count === maxCodePoints) {
             return text.slice(0, cutAt) + ELLIPSIS;
         }
         offset += char.length;

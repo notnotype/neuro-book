@@ -66,9 +66,28 @@ async function restart(world: FeedbackWorld): Promise<FeedbackWorld> {
     return open();
 }
 
-/** 调 `report_issue`；缺省会话 `s1`、Profile 主创。 */
-function report(world: FeedbackWorld, issue: string, options: {readonly tool?: string; readonly session?: string; readonly profile?: string} = {}): Promise<ToolResult> {
-    return world.callReportTool(options.session ?? "s1", options.profile ?? "nbook.agent.main", {tool: options.tool ?? "read", issue});
+/** 调 `report_issue`；缺省会话 `s1`、Profile 主创、分类 `tool`。 */
+function report(
+    world: FeedbackWorld,
+    issue: string,
+    options: {
+        readonly tool?: string;
+        readonly category?: string;
+        readonly errorCode?: string;
+        readonly expected?: string;
+        readonly steps?: string;
+        readonly session?: string;
+        readonly profile?: string;
+    } = {},
+): Promise<ToolResult> {
+    return world.callReportTool(options.session ?? "s1", options.profile ?? "nbook.agent.main", {
+        tool: options.tool ?? "read",
+        category: options.category ?? "tool",
+        issue,
+        ...(options.errorCode === undefined ? {} : {errorCode: options.errorCode}),
+        ...(options.expected === undefined ? {} : {expected: options.expected}),
+        ...(options.steps === undefined ? {} : {steps: options.steps}),
+    });
 }
 
 async function reportsOf(world: FeedbackWorld): Promise<readonly IssueReport[]> {
@@ -89,8 +108,8 @@ describe("输出 1、4：记下一份", () => {
         let world = await open();
         const result = await report(world, "read 回的内容和说明对不上");
         expect(result).toMatchObject({text: "已记下。"});
-        // 结果带记下的工具字段与脱敏后的简述（输出 17：对话里的一行展开时画它）：没有工具目录时工具字段记 other。
-        expect(result.details).toEqual({tool: "other", issue: "read 回的内容和说明对不上"});
+        // 结果带记下的工具字段、分类与脱敏后的简述（输出 17：对话里的一行展开时画它）：没有工具目录时工具字段记 other。
+        expect(result.details).toEqual({tool: "other", category: "tool", issue: "read 回的内容和说明对不上"});
 
         // 返回之后立即读记录就有：写入在工具回答之前完成。
         const stored = await reportsOf(world);
@@ -171,7 +190,7 @@ describe("输出 2：会话限额与去重", () => {
         const duplicate = await report(world, `  打不开 ${world.home}/c/三.md  `);
         expect(duplicate).toMatchObject({text: "已记下。"});
         // 重复的回已有那一份的内容，不是这次的原文。
-        expect(duplicate.details).toEqual({tool: "other", issue: "打不开 ~/<path>"});
+        expect(duplicate.details).toEqual({tool: "other", category: "tool", issue: "打不开 ~/<path>"});
         expect((await reportsOf(world)).map((entry) => entry.issue)).toEqual(["打不开 ~/<path>"]);
 
         for (let index = 1; index < MAX_ISSUES_PER_SESSION; index += 1) await report(world, `别的问题 ${String(index)}`);
@@ -222,7 +241,7 @@ describe("输出 5：脱敏", () => {
         const result = await report(world, original);
         expect(result).toMatchObject({text: "已记下。"});
         // 脱敏失败时没有可给的简述：结果里是空串，原文不会经结果回到对话卡片。
-        expect(result.details).toEqual({tool: "other", issue: ""});
+        expect(result.details).toEqual({tool: "other", category: "tool", issue: ""});
         const stored = (await reportsOf(world))[0]!;
         expect(stored).toMatchObject({status: "never", redactionFailed: true, issue: ""});
         expect(JSON.stringify(await world.issues())).not.toContain("独特");
@@ -374,26 +393,105 @@ describe("失败与恢复", () => {
     const longText = (length: number): string => "字".repeat(length);
 
     it.each([
-        ["tool 为空", {tool: "", issue: "出错了"}],
-        ["tool 只有空白", {tool: "   ", issue: "出错了"}],
-        ["tool 超过 64 个码点", {tool: longText(65), issue: "出错了"}],
-        ["issue 为空", {tool: "read", issue: ""}],
-        ["issue 只有空白", {tool: "read", issue: " \n\t "}],
-        ["issue 超过 500 个码点", {tool: "read", issue: longText(501)}],
-        ["issue 含孤立的代理码点", {tool: "read", issue: "坏\ud800字"}],
-        ["issue 不是字符串", {tool: "read", issue: 3}],
-        ["缺 tool", {issue: "出错了"}],
+        ["tool 为空", {tool: "", category: "tool", issue: "出错了"}],
+        ["tool 只有空白", {tool: "   ", category: "tool", issue: "出错了"}],
+        ["tool 超过 64 个码点", {tool: longText(65), category: "tool", issue: "出错了"}],
+        ["缺 category", {tool: "read", issue: "出错了"}],
+        ["category 非法", {tool: "read", category: "nope", issue: "出错了"}],
+        ["issue 为空", {tool: "read", category: "tool", issue: ""}],
+        ["issue 只有空白", {tool: "read", category: "tool", issue: " \n\t "}],
+        ["issue 超过 2000 个码点", {tool: "read", category: "tool", issue: longText(2001)}],
+        ["issue 含孤立的代理码点", {tool: "read", category: "tool", issue: "坏\ud800字"}],
+        ["issue 不是字符串", {tool: "read", category: "tool", issue: 3}],
+        ["errorCode 超过 64 个码点", {tool: "read", category: "tool", issue: "出错了", errorCode: longText(65)}],
+        ["expected 超过 500 个码点", {tool: "read", category: "tool", issue: "出错了", expected: longText(501)}],
+        ["steps 超过 800 个码点", {tool: "read", category: "tool", issue: "出错了", steps: longText(801)}],
+        ["缺 tool", {category: "tool", issue: "出错了"}],
     ] as const)("%s：invalid-report，不写入", async (_name, args) => {
         const world = await open();
         expect(await world.callReportTool("s1", "nbook.agent.main", args)).toMatchObject({status: "error", code: "invalid-report"});
         expect(await reportsOf(world)).toEqual([]);
     });
 
-    it("上下限正好：tool 64 个、issue 500 个码点（按码点算，不按 UTF-16 单元）", async () => {
+    it("上下限正好：tool 64、issue 2000、errorCode 64、expected 500、steps 800 个码点（按码点算，不按 UTF-16 单元）", async () => {
         const world = await open();
-        const result = await world.callReportTool("s1", "nbook.agent.main", {tool: longText(64), issue: "😀".repeat(500)});
+        const result = await world.callReportTool("s1", "nbook.agent.main", {
+            tool: longText(64),
+            category: "canon",
+            issue: "😀".repeat(2000),
+            errorCode: "err-".repeat(16),
+            expected: "😀".repeat(500),
+            steps: "😀".repeat(800),
+        });
         expect(result).toMatchObject({text: "已记下。"});
-        expect([...(await reportsOf(world))[0]!.issue]).toHaveLength(500);
+        const stored = (await reportsOf(world))[0]!;
+        expect([...stored.issue]).toHaveLength(2000);
+        expect([...(stored.expected ?? "")]).toHaveLength(500);
+        expect([...(stored.steps ?? "")]).toHaveLength(800);
+        expect(stored.errorCode).toBe("err-".repeat(16));
+    });
+
+    it("format 2 全量脱敏：expected/steps/errorCode 中的路径与书名均脱敏；任一字段脱敏失败整份标 never 且不保存原文", async () => {
+        const book = join(root, "书架", "我的书");
+        await mkdir(book, {recursive: true});
+        const world = await open({projects: [{id: "p1", name: "wo-de-shu", path: book, title: "雾城纪事"}]});
+        await report(world, "主描述正常", {
+            category: "canon",
+            errorCode: "write-failed",
+            expected: `写入 ${book}/正文/第一章.md`,
+            steps: `打开《雾城纪事》位于 ${world.home}/draft.md`,
+        });
+        const ok = (await reportsOf(world))[0]!;
+        expect(ok.status).toBe("pending");
+        expect(ok.expected).toBe("写入 <project>/<path>");
+        expect(ok.steps).toBe("打开《<project>》位于 ~/<path>");
+
+        // 让项目登记表读失败 -> known.complete 为 false -> 整份标 never 且不保留任何自由文本字段
+        world.projects.listFails = true;
+        await report(world, "第二份正常简述", {
+            session: "s2",
+            category: "plot",
+            errorCode: "EPERM",
+            expected: "预期原文",
+            steps: "步骤原文",
+        });
+        const failed = (await reportsOf(world))[1]!;
+        expect(failed).toMatchObject({status: "never", redactionFailed: true, issue: ""});
+        expect(failed.errorCode).toBeUndefined();
+        expect(failed.expected).toBeUndefined();
+        expect(failed.steps).toBeUndefined();
+        expect(failed.recentErrors).toBeUndefined();
+    });
+
+    it("recentErrors 自动采集：按会话隔离、保留最近 5 条、工具白名单归一化、非法错误码退回状态词、绝不泄露路径或参数", async () => {
+        const catalog: ToolCatalogEntry[] = [
+            {id: "nbook.agent.read", description: "", providerName: "read", effect: "read", plugin: "nbook.agent"},
+            {id: "nbook.canon.canon-chapters", description: "", providerName: "canon_chapters", effect: "read", plugin: "nbook.canon", object: {name: "canon", method: "chapters", description: ""}},
+            {id: "acme.secret.tool", description: "", providerName: "acme_secret", effect: "read", plugin: "acme.secret"},
+        ];
+        const world = await open({toolCatalog: catalog});
+        const t0 = clock.now();
+        // 发射 6 条失败给 s1（含第三方工具、带路径的非法 errorCode、以及 report_issue 自身失败），和 1 条给 s2
+        world.emitToolFailure({sessionId: "s1", tool: "nbook.agent.read", status: "error", code: "old-dropped", at: t0});
+        world.emitToolFailure({sessionId: "s1", tool: "nbook.agent.read", status: "error", code: "ENOENT", at: t0 + 10_000});
+        world.emitToolFailure({sessionId: "s1", tool: "nbook.canon.canon-chapters", status: "denied", code: "user-denied", at: t0 + 20_000});
+        world.emitToolFailure({sessionId: "s1", tool: "acme.secret.tool", status: "error", code: "/home/alice/secret.md", at: t0 + 30_000});
+        world.emitToolFailure({sessionId: "s1", tool: "nbook.feedback.report_issue", status: "error", code: "invalid-report", at: t0 + 35_000});
+        world.emitToolFailure({sessionId: "s1", tool: "nbook.agent.read", status: "blocked", code: "bad code with spaces", at: t0 + 40_000});
+        world.emitToolFailure({sessionId: "s1", tool: "unknown_tool", status: "unknown", at: t0 + 50_000});
+        world.emitToolFailure({sessionId: "s2", tool: "nbook.agent.read", status: "error", code: "other-session", at: t0 + 55_000});
+
+        clock.advance(60_000);
+        await report(world, "连续失败后报障", {tool: "nbook.canon.canon-chapters", category: "canon", session: "s1"});
+        const stored = (await reportsOf(world))[0]!;
+        expect(stored.tool).toBe("canon.chapters");
+        expect(stored.recentErrors).toEqual([
+            {tool: "read", code: "ENOENT", ageSec: 50},
+            {tool: "canon.chapters", code: "user-denied", ageSec: 40},
+            {tool: "plugin", code: "error", ageSec: 30},
+            {tool: "read", code: "blocked", ageSec: 20},
+            {tool: "other", code: "unknown", ageSec: 10},
+        ]);
     });
 
     it("失败的话说清下一步：改了再调、不再报告接着干活", async () => {

@@ -11,8 +11,8 @@ import {Type} from "typebox";
 import type {Static, TSchema} from "typebox";
 
 import {ADMIN_FAILURE_CODES} from "./failure-codes";
-import {ANCHOR_PATTERN, APP_VERSION_MAX_LENGTH, ISSUE_TOOL, MAX_RESPONSES, MESSAGE_CATEGORIES, MESSAGE_CONTACT, OPTIONS, SURVEY_STATES} from "./limits";
-import {EnvironmentSchema, MessageSchema, ReportSchema} from "./response";
+import {ANCHOR_PATTERN, APP_VERSION_MAX_LENGTH, ISSUE_CATEGORIES, ISSUE_TOOL, MAX_RESPONSES, MESSAGE_CATEGORIES, MESSAGE_CONTACT, OPTIONS, SURVEY_STATES} from "./limits";
+import {EnvironmentSchema, IssueCategorySchema, MessageSchema, RecentErrorSchema, ReportSchema, ReportV2Schema} from "./response";
 import {codePointPattern, literalUnion, nullable, strictObject} from "./schema";
 import {SurveyContentSchema, SurveyId, UtcSecond} from "./survey";
 
@@ -132,9 +132,10 @@ export const ResponseListResponse = strictObject({...pageProperties(AdminRespons
 
 // ---- 报告与反馈（site.feedback 接口表、输出 19 到 25） ----
 
-/** 报告筛选的四项（`GET reports`、`GET reports/summary`、`POST reports/delete` 共用）：查询串里都是字符串。 */
+/** 报告筛选的五项（`GET reports`、`GET reports/summary`、`POST reports/delete` 共用）：查询串里都是字符串。 */
 const reportFilterProperties = {
     tool: Type.Optional(Type.String({pattern: codePointPattern(ISSUE_TOOL.minLength, ISSUE_TOOL.maxLength)})),
+    category: Type.Optional(literalUnion(ISSUE_CATEGORIES)),
     appVersion: Type.Optional(Type.String({pattern: codePointPattern(1, APP_VERSION_MAX_LENGTH)})),
     from: Type.Optional(ServerDay),
     to: Type.Optional(ServerDay),
@@ -145,14 +146,23 @@ export const ReportQuery = strictObject({...PageQuery.properties, ...reportFilte
 /** `GET reports/summary`：筛选同上，不分页。 */
 export const ReportSummaryQuery = strictObject(reportFilterProperties);
 
-/** 列表里的一份报告（接口表 `GET reports`）。 */
+/**
+ * 列表里的一份报告（接口表 `GET reports`）。
+ * `format` 与 `format: 2` 新增字段在 schema 上标为可选以兼容既有的老夹具；真实服务端始终返回它们（老记录 `format: 1`，其余为 null）。
+ */
 export const AdminReportItem = strictObject({
     reportId: ReportSchema.properties.reportId,
     day: ServerDay,
     tool: ReportSchema.properties.tool,
-    issue: ReportSchema.properties.issue,
+    issue: ReportV2Schema.properties.issue,
     profile: ReportSchema.properties.profile,
     environment: EnvironmentSchema,
+    format: Type.Optional(Type.Union([Type.Literal(1), Type.Literal(2)])),
+    category: Type.Optional(nullable(IssueCategorySchema)),
+    errorCode: Type.Optional(nullable(Type.String())),
+    expected: Type.Optional(nullable(Type.String())),
+    steps: Type.Optional(nullable(Type.String())),
+    recentErrors: Type.Optional(nullable(Type.Array(RecentErrorSchema))),
 });
 
 export const ReportListResponse = strictObject(pageProperties(AdminReportItem));
@@ -164,6 +174,7 @@ export const ReportSummary = strictObject({tools: Type.Array(strictObject({tool:
 export const DeleteReportsRequest = strictObject(
     {
         tool: reportFilterProperties.tool,
+        category: reportFilterProperties.category,
         appVersion: reportFilterProperties.appVersion,
         from: reportFilterProperties.from,
         to: reportFilterProperties.to,

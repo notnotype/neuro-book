@@ -27,6 +27,7 @@ import {
     IngestErrorBody,
     IssueBatchResult,
     ReportListResponse,
+    ISSUE_MAX_BYTES,
     RESPONSE_MAX_BYTES,
     UsageResponse,
 } from "@notnotype/nb-site-feedback-contract";
@@ -337,7 +338,7 @@ describe("整批的外壳与内容类型（协议输出 14、21，输入一节�
         ["请求体是 JSON 字符串", '"reports"', null],
         ["请求体是 JSON null", "null", null],
         ["没有 format", sampleIssueBatch([sampleReport()], {format: undefined}), "format"],
-        ["format 是 2", sampleIssueBatch([sampleReport()], {format: 2}), "format"],
+        ["format 是 3", sampleIssueBatch([sampleReport()], {format: 3}), "format"],
         ["format 是字符串 1", sampleIssueBatch([sampleReport()], {format: "1"}), "format"],
         ["format 是 null", sampleIssueBatch([sampleReport()], {format: null}), "format"],
         ["没有 reports", {format: 1}, "reports"],
@@ -371,13 +372,13 @@ describe("整批的外壳与内容类型（协议输出 14、21，输入一节�
         for (const headers of fine) expect({headers, status: (await send(batch(), {headers})).status}).toEqual({headers, status: 200});
     });
 
-    it("输入一节：请求体恰好 64 KiB 不是 413（读得出，之后因多出的字段被外壳拒收），多 1 字节与分块传输的大请求体得 413 payload_too_large；过大且内容类型不对时先报内容类型", async () => {
-        const exact = paddedBatch(RESPONSE_MAX_BYTES);
-        const over = paddedBatch(RESPONSE_MAX_BYTES + 1);
-        expect([Buffer.byteLength(exact), Buffer.byteLength(over)]).toEqual([RESPONSE_MAX_BYTES, RESPONSE_MAX_BYTES + 1]);
+    it("输入一节：请求体恰好 128 KiB 不是 413（读得出，之后因多出的字段被外壳拒收），多 1 字节与分块传输的大请求体得 413 payload_too_large；过大且内容类型不对时先报内容类型", async () => {
+        const exact = paddedBatch(ISSUE_MAX_BYTES);
+        const over = paddedBatch(ISSUE_MAX_BYTES + 1);
+        expect([Buffer.byteLength(exact), Buffer.byteLength(over)]).toEqual([ISSUE_MAX_BYTES, ISSUE_MAX_BYTES + 1]);
         expect(failure(await send(exact))).toEqual(invalidBatch("pad"));
         expect(failure(await send(over))).toEqual(rejected(413, "payload_too_large"));
-        expect(failure(await send(chunked(paddedBatch(100_000))))).toEqual(rejected(413, "payload_too_large"));
+        expect(failure(await send(chunked(paddedBatch(ISSUE_MAX_BYTES + 20_000))))).toEqual(rejected(413, "payload_too_large"));
         expect(failure(await send(chunked(exact)))).toEqual(invalidBatch("pad"));
         expect((await send(over, {headers: {"Content-Type": "text/plain"}})).status).toBe(400);
     });
@@ -531,7 +532,7 @@ describe("校验的先后：收件端已满与请求额度用完时（协议输�
         readonly expected: {readonly status: number; readonly body?: unknown};
     }
 
-    const big = "x".repeat(RESPONSE_MAX_BYTES + 1);
+    const big = "x".repeat(ISSUE_MAX_BYTES + 1);
     const post = (body: unknown, init: {readonly from?: string | null; readonly headers?: Record<string, string | null>} = {}) => submitIssues(site.process.url, body, {from: fresh(), ...init});
     const validBatch = () => sampleIssueBatch([sampleReport()]);
 
@@ -713,7 +714,7 @@ describe("凭据、跨域与来源地址（协议输出 20；site.feedback 输�
             recorded: await submitIssues(site.process.url, sampleIssueBatch(), from(SOURCE)),
             invalidReport: await submitIssues(site.process.url, sampleIssueBatch([sampleReport({issue: ""})]), from(MAPPED)),
             invalidBatch: await submitIssues(site.process.url, sampleIssueBatch([sampleReport()], {extra: 1}), from(MAPPED)),
-            tooLarge: await submitIssues(site.process.url, "x".repeat(RESPONSE_MAX_BYTES + 1), from(MAPPED_HEX)),
+            tooLarge: await submitIssues(site.process.url, "x".repeat(ISSUE_MAX_BYTES + 1), from(MAPPED_HEX)),
             // 前四个是同一个来源的几种写法，再加一个带凭据的合格请求，额度 5 用完。
             credentials: await submitIssues(site.process.url, sampleIssueBatch(), {from: SOURCE, headers: {Cookie: `session=${COOKIE}`, Authorization: `Bearer ${CREDENTIAL}`}}),
             limited: await submitIssues(site.process.url, sampleIssueBatch(), from(MAPPED)),
