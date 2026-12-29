@@ -12,6 +12,7 @@
 - `ComposerRoleView` 加 `description` 与 `isDefault`，`ComposerGroupView` 加 `unavailable`（整家用不了的原因）。
 - `AgentConversationView` 新增 `viewSwitch`：头的右列放“分轮 / 原始”两个图标，一按就换；不给时照旧只在“⋯”里换。
 - 输入框上方独立悬停模型故障轻浮纸签与模型触发器状态联动：导出 `ComposerModelAlternativeView`、`ComposerModelFaultView`，`AvailabilityView` 增加 `tone` 与可选 `alternatives`，`ComposerView` 增加 `fault`（承接发话后的密钥被拒、额度用完等模型故障），`AgentRoleModelPicker` 与 `AgentModelPicker` 增加 `faultTone`，`KernelTranscript` 增加 `turnError()`。
+- 选模型浮层能同时放接进来的服务商与本机的外部 Agent：`ComposerGroupView.origin` 为 `external` 的组单列一块，`notice` 让还不能用的一家留在原位、写原因并带一个动作（发出 `model.groupAct`）；`ComposerModelView.locked`、`ComposerRoleView.locked` 表示这场对话换不过去，`priceText` 代替单价。`interaction.canManageExternal` 为真时“管理”分两处，另一处发出 `model.manageExternal`。常用与最近的每一行写出来自哪一家。
 
 ### 改动
 

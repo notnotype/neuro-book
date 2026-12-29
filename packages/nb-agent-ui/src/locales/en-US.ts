@@ -261,6 +261,12 @@ export default {
             effortUnverified: "This model does not list its levels; generic levels are sent",
             effortProviderDefault: "The provider's default",
             unusedGroup: "Other",
+            manageExternal: "Manage external agents…",
+            realmProvider: "Your providers",
+            realmProviderNote: "API key or account",
+            realmExternal: "External agents · on this computer",
+            realmExternalNote: "Official sign-in and usage",
+            needsNewChat: "Start a new chat",
         },
         context: "Context {{used}} / {{limit}} ({{percent}})",
         thinking: {

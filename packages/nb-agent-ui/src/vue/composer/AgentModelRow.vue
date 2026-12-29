@@ -10,6 +10,8 @@ const props = defineProps<{
     facts: string;
     /** 用不了的原因；有它时不能选。 */
     reason: string | null;
+    /** `reason` 说的是这场对话换不过去，不是模型出了问题。 */
+    locked?: boolean;
     group: ComposerGroupView | null;
     active: boolean;
     starred: boolean;
@@ -43,9 +45,10 @@ const {t} = useAgentText();
                 <span v-if="props.model.reasoning === true" class="i-lucide-brain acv-model-row__cap" role="img" :title="t('composer.model.reasoning')" :aria-label="t('composer.model.reasoning')" />
                 <span v-if="props.showImageSupport && !props.model.supportsImages" class="i-lucide-image-off acv-model-row__cap" role="img" :title="t('composer.model.noImages')" :aria-label="t('composer.model.noImages')" />
             </span>
+            <span v-if="props.card && props.group !== null" class="acv-model-row__origin" :title="props.group.name">{{ props.group.name }}</span>
             <span class="acv-model-row__facts">
                 <!-- 整组的原因写在组头上，行里只写自己的；最前面那几个没有组头，两种都写。 -->
-                <span v-if="props.reason !== null && (props.card || props.reason !== props.group?.unavailable)" class="acv-model-row__reason" :title="props.reason ?? undefined">{{ props.reason }}</span>
+                <span v-if="props.reason !== null && (props.card || props.reason !== props.group?.unavailable)" class="acv-model-row__reason" :class="{'is-locked': props.locked}" :title="props.reason ?? undefined">{{ props.reason }}</span>
                 <span v-else>{{ props.facts }}</span>
             </span>
             <span class="acv-model-row__check" :class="{'i-lucide-check': props.active}" aria-hidden="true" />
@@ -158,6 +161,21 @@ const {t} = useAgentText();
 
 .acv-model-row__reason {
     color: var(--status-warning);
+}
+
+.acv-model-row__reason.is-locked {
+    color: var(--text-muted);
+}
+
+/* 来自哪一家：放不下时先收它，名字与单价留着。 */
+.acv-model-row__origin {
+    min-width: 0;
+    max-width: 7em;
+    flex: 0 4 auto;
+    overflow: hidden;
+    color: var(--text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .acv-model-row__check {
