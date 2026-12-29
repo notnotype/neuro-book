@@ -1,6 +1,7 @@
 import type {ComputedRef, InjectionKey, Ref} from "vue";
 import type {InboxArtifact} from "./inbox.js";
 import type {Appearance} from "./prefs.js";
+import type {LabPoolMeta} from "./types.js";
 import type {ShellNotice, StatusLine} from "../parts/ShellStatus.vue";
 
 /**
@@ -19,6 +20,9 @@ export type ShellHeaderContext = {
     attention: ComputedRef<number>;
     statusLines: ComputedRef<StatusLine[]>;
     notices: ComputedRef<ShellNotice[]>;
+    labPool: ComputedRef<LabPoolMeta | null>;
+    labSleeping: Ref<boolean>;
+    sleepLabPool: () => void;
     appearance: Ref<Appearance>;
     appearanceLabel: ComputedRef<string>;
     cycleAppearance: () => void;

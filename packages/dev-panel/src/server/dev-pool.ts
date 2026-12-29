@@ -42,21 +42,23 @@ import {SAMPLE_ENV} from "../dev/sample.js";
 
 export const PANEL_DEV_POOL_OWNER_KEY = "panel:dev-pool";
 export const DEFAULT_DEV_PACKAGE = "packages/neuro-book";
+export const DEFAULT_LIGHT_DEV_SCRIPT = "dev:lab-embed";
 export const DEFAULT_DEV_SCRIPT = "dev";
 export const MAX_PANEL_MANAGED_DEVS = 1;
 export const MAX_SAME_PAGE_DUAL_DEVS = 2;
 export const DEFAULT_LEASE_TTL_MS = 75_000;
 export const DEFAULT_IDLE_MS = 600_000;
 export const DEFAULT_READY_TIMEOUT_MS = 180_000;
+export const MEM_WARM_DUAL_THRESHOLD_MIB = 4608; // 4.5 GiB：轻模式内存充裕时默认热留 2 个实例，减少切板冷启
 export const MEM_CLEANUP_THRESHOLD_MIB = 2253; // 2.2 GiB
 export const MEM_BLOCK_THRESHOLD_MIB = 1536; // 1.5 GiB
 
 const DEFAULT_GRACE_MS = 5_000;
 const STOP_ALL_WAIT_TIMEOUT_MS = 3_000;
-const TAIL_INTERVAL_MS = 200;
+const TAIL_INTERVAL_MS = 80;
 const SNAPSHOT_INTERVAL_MS = 2_000;
 const PROBE_TIMEOUT_MS = 2_000;
-const PROBE_INTERVAL_MS = 500;
+const PROBE_INTERVAL_MS = 150;
 const FAILURE_LATCH_MS = 5_000;
 
 export type LabEnsureStatus = "ready" | "starting" | "missing_checkout" | "mem_low" | "failed";
@@ -68,6 +70,22 @@ export type LabEnsureResult = {
     runId?: string | null;
     availableMiB?: number;
     message?: string;
+};
+
+export type LabPoolManagedRun = {
+    runId: string;
+    checkoutKey: string;
+    script: string;
+    state: "starting" | "running" | "orphaned";
+    url: string | null;
+    startedAt: string;
+    lightMode: boolean;
+};
+
+export type LabPoolStatus = {
+    managed: LabPoolManagedRun[];
+    availableMiB: number | null;
+    warmLimit: number;
 };
 
 export type PanelDevPoolOptions = {
@@ -155,7 +173,7 @@ export class PanelDevPool {
     private readonly env: NodeJS.ProcessEnv;
     private readonly log: (message: string) => void;
     private readonly packageDir: string;
-    private readonly script: string;
+    private readonly scriptOverride: string | null;
     private readonly readyPattern: string | null;
     private readonly idleMs: number;
     private readonly leaseTtlMs: number;
@@ -177,7 +195,7 @@ export class PanelDevPool {
         this.env = options.env;
         this.log = options.log;
         this.packageDir = options.packageDir ?? DEFAULT_DEV_PACKAGE;
-        this.script = options.script ?? DEFAULT_DEV_SCRIPT;
+        this.scriptOverride = options.script ?? null;
         this.readyPattern = options.readyPattern ?? null;
         this.idleMs = options.idleMs ?? parseIdleMs(options.env, DEFAULT_IDLE_MS);
         this.leaseTtlMs = options.leaseTtlMs ?? DEFAULT_LEASE_TTL_MS;
@@ -232,20 +250,52 @@ export class PanelDevPool {
     }
 
     /**
-     * 同一个浏览器评审板页面同时声明了 2 个不同 checkout（Before/After 真机对比）时，
-     * 允许临时上限扩至 2；其余场景严守单活 1。
+     * 同一个浏览器评审板页面同时声明了 2 个不同 checkout（Before/After 真机对比）时允许上限 2；
+     * 轻模式（`dev:lab-embed`，无后端进程、内存减半）在宿主机可用内存 > 4.5 GiB 时也允许热留 2 个实例，减少切板冷启；
+     * 其余场景严守单活 1。
      */
-    private maxManagedFor(pageSessionId: string, targetCheckoutKey: string): number {
+    private maxManagedFor(pageSessionId: string, targetCheckoutKey: string, availableMiB: number | null, usingLightMode: boolean): number {
         this.pruneExpiredLeases();
         const own = this.leases.get(pageSessionId);
-        if (!own) return MAX_PANEL_MANAGED_DEVS;
-        const distinct = new Set(own.checkouts);
-        distinct.add(targetCheckoutKey);
-        return distinct.size >= 2 ? MAX_SAME_PAGE_DUAL_DEVS : MAX_PANEL_MANAGED_DEVS;
+        if (own) {
+            const distinct = new Set(own.checkouts);
+            distinct.add(targetCheckoutKey);
+            if (distinct.size >= 2) return MAX_SAME_PAGE_DUAL_DEVS;
+        }
+        if (usingLightMode && availableMiB !== null && availableMiB > MEM_WARM_DUAL_THRESHOLD_MIB) {
+            return MAX_SAME_PAGE_DUAL_DEVS;
+        }
+        return MAX_PANEL_MANAGED_DEVS;
     }
 
     private matchesKey(run: Pick<ProcRecord, "checkout" | "package" | "script">, checkoutRoot: string): boolean {
-        return run.checkout === checkoutRoot && run.package === this.packageDir && run.script === this.script;
+        if (run.checkout !== checkoutRoot || run.package !== this.packageDir) return false;
+        if (this.scriptOverride !== null) return run.script === this.scriptOverride;
+        return run.script === DEFAULT_LIGHT_DEV_SCRIPT || run.script === DEFAULT_DEV_SCRIPT;
+    }
+
+    /** 决定本次拉起使用的脚本：默认优先纯前端轻模式 `dev:lab-embed`，旧分支回退 `dev`。 */
+    private async resolveLaunchScript(checkoutRoot: string): Promise<{script: string; lightMode: boolean} | {error: string}> {
+        const packageRoot = join(checkoutRoot, this.packageDir);
+        let scripts: Record<string, unknown>;
+        try {
+            scripts = await readPackageScripts(packageRoot);
+        } catch (error) {
+            return {error: error instanceof Error ? error.message : String(error)};
+        }
+        if (this.scriptOverride !== null) {
+            if (typeof scripts[this.scriptOverride] !== "string") {
+                return {error: `${packageRoot}/package.json 里没有脚本 ${this.scriptOverride}`};
+            }
+            return {script: this.scriptOverride, lightMode: this.scriptOverride === DEFAULT_LIGHT_DEV_SCRIPT};
+        }
+        if (typeof scripts[DEFAULT_LIGHT_DEV_SCRIPT] === "string") {
+            return {script: DEFAULT_LIGHT_DEV_SCRIPT, lightMode: true};
+        }
+        if (typeof scripts[DEFAULT_DEV_SCRIPT] === "string") {
+            return {script: DEFAULT_DEV_SCRIPT, lightMode: false};
+        }
+        return {error: `${packageRoot}/package.json 里没有脚本 ${DEFAULT_LIGHT_DEV_SCRIPT} 或 ${DEFAULT_DEV_SCRIPT}`};
     }
 
     private isPanelOwned(run: Pick<ProcRecord, "startedBy">): boolean {
@@ -338,12 +388,19 @@ export class PanelDevPool {
                 };
             }
 
+            // 先决定本次拉起脚本（默认优先轻模式 dev:lab-embed），以便准确计算热留容量上限。
+            const resolvedScript = await this.resolveLaunchScript(checkout.root);
+            if ("error" in resolvedScript) {
+                this.failedRuns.set(checkoutKey, {runId: "", message: resolvedScript.error, at: this.now()});
+                return {status: "failed", checkoutKey, baseUrl: null, message: resolvedScript.error};
+            }
+
             // 容量护栏：先同步停掉超出上限的旧 panel:dev-pool 受管实例，再拉起新实例（串行换班）。
-            const limit = this.maxManagedFor(pageSessionId, checkoutKey);
+            const limit = this.maxManagedFor(pageSessionId, checkoutKey, availableMiB, resolvedScript.lightMode);
             await this.evictToCapacity(limit, checkoutKey);
 
             // 启动新受管实例。
-            return this.spawnManaged(checkout, checkoutKey);
+            return this.spawnManaged(checkout, checkoutKey, resolvedScript.script);
         });
     }
 
@@ -430,21 +487,8 @@ export class PanelDevPool {
         }
     }
 
-    private async spawnManaged(checkout: CheckoutInfo, checkoutKey: string): Promise<LabEnsureResult> {
+    private async spawnManaged(checkout: CheckoutInfo, checkoutKey: string, launchScript: string): Promise<LabEnsureResult> {
         const packageRoot = join(checkout.root, this.packageDir);
-        let scripts: Record<string, unknown>;
-        try {
-            scripts = await readPackageScripts(packageRoot);
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            this.failedRuns.set(checkoutKey, {runId: "", message, at: this.now()});
-            return {status: "failed", checkoutKey, baseUrl: null, message};
-        }
-        if (typeof scripts[this.script] !== "string") {
-            const message = `${packageRoot}/package.json 里没有脚本 ${this.script}`;
-            this.failedRuns.set(checkoutKey, {runId: "", message, at: this.now()});
-            return {status: "failed", checkoutKey, baseUrl: null, message};
-        }
 
         const childEnv: NodeJS.ProcessEnv = {
             ...this.env,
@@ -511,7 +555,7 @@ export class PanelDevPool {
                 const logPath = resolve(this.mainRoot, AGENT_LOCAL_ROOT, "logs", "dev", `${checkoutKey}-${runId}.log`);
                 await mkdir(resolve(logPath, ".."), {recursive: true});
                 const fd = openSync(logPath, "wx", 0o600);
-                const argv = [setpriv, "--pdeathsig", "TERM", "--", setsid, process.execPath, "run", this.script];
+                const argv = [setpriv, "--pdeathsig", "TERM", "--", setsid, process.execPath, "run", launchScript];
                 try {
                     child = spawn(argv[0]!, argv.slice(1), {cwd: packageRoot, env: childEnv, stdio: ["pipe", fd, fd]});
                 } finally {
@@ -545,8 +589,8 @@ export class PanelDevPool {
                     checkout: checkout.root,
                     checkoutKey,
                     package: this.packageDir,
-                    script: this.script,
-                    argv: ["bun", "run", this.script],
+                    script: launchScript,
+                    argv: ["bun", "run", launchScript],
                     readyPattern: this.readyPattern,
                     sample: false,
                     workId: null,
@@ -793,6 +837,56 @@ export class PanelDevPool {
                 stopped.push(run.runId);
             }
             return stopped;
+        });
+    }
+
+    /** 查询当前活跃的 `panel:dev-pool` 受管服务与宿主机可用内存余量（供 `/api/meta` 状态槽展示）。 */
+    async statusSnapshot(): Promise<LabPoolStatus> {
+        const [{runs}, availableMiB] = await Promise.all([
+            listProcRuns(this.mainRoot),
+            this.readMemMiB(),
+        ]);
+        const managed: LabPoolManagedRun[] = runs
+            .filter((run) => run.state !== "ended" && this.isPanelOwned(run))
+            .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+            .map((run) => ({
+                runId: run.runId,
+                checkoutKey: run.checkoutKey,
+                script: run.script,
+                state: run.state as "starting" | "running" | "orphaned",
+                url: run.url,
+                startedAt: run.startedAt,
+                lightMode: run.script === DEFAULT_LIGHT_DEV_SCRIPT,
+            }));
+        const warmLimit = availableMiB !== null && availableMiB > MEM_WARM_DUAL_THRESHOLD_MIB
+            ? MAX_SAME_PAGE_DUAL_DEVS
+            : MAX_PANEL_MANAGED_DEVS;
+        return {managed, availableMiB, warmLimit};
+    }
+
+    /** 立即休眠全部 `panel:dev-pool` 受管服务（绝不触碰外部 Agent CLI 服务）；之后仍可按需重新唤醒。 */
+    async sleepAll(): Promise<{stopped: string[]; availableMiB: number | null}> {
+        if (this.stopped) return {stopped: [], availableMiB: await this.readMemMiB()};
+        return this.enqueue(async () => {
+            this.leases.clear();
+            const stopped: string[] = [];
+            const seen = new Set<string>();
+            const entries = [...this.managed.values()];
+            for (const entry of entries) {
+                seen.add(entry.runId);
+                this.log(`PanelDevPool 立即休眠受管开发服务 ${entry.checkoutKey}（${entry.runId}）`);
+                await this.stopRunRecord(entry.record, `${PANEL_DEV_POOL_OWNER_KEY}（手动立即休眠）`);
+                stopped.push(entry.runId);
+            }
+            const {runs} = await listProcRuns(this.mainRoot);
+            for (const run of runs) {
+                if (run.state === "ended" || !this.isPanelOwned(run) || seen.has(run.runId)) continue;
+                this.log(`PanelDevPool 立即休眠受管开发服务 ${run.checkoutKey}（${run.runId}）`);
+                await this.stopRunRecord(run, `${PANEL_DEV_POOL_OWNER_KEY}（手动立即休眠）`);
+                stopped.push(run.runId);
+            }
+            const availableMiB = await this.readMemMiB();
+            return {stopped, availableMiB};
         });
     }
 

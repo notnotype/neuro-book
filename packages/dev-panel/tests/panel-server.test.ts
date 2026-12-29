@@ -627,6 +627,26 @@ describe("面板服务的安全", () => {
             body: JSON.stringify({pageSessionId: "ps-sec", checkouts: [], action: "release"}),
         });
         expect([rel.status, (await rel.json() as {data: {activeCheckouts: string[]}}).data.activeCheckouts]).toEqual([200, []]);
+
+        // t30 Phase 3：/api/meta 暴露 labPool 状态；/api/lab/sleep 严守四重同源写鉴权。
+        const metaRes = await panel.json<{labPool: {managed: unknown[]; availableMiB: number | null; warmLimit: number}}>("/api/meta");
+        expect(Array.isArray(metaRes.body.data.labPool.managed)).toBe(true);
+        expect([1, 2]).toContain(metaRes.body.data.labPool.warmLimit);
+
+        const postSleep = (headers: Record<string, string>) => fetch(`${panel.server.url}/api/lab/sleep`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json", ...headers},
+            body: JSON.stringify({}),
+        });
+        expect((await postSleep({Origin: panel.server.url, "X-Nbdev-Csrf": csrf})).status).toBe(401);
+        expect((await postSleep({Cookie: panel.cookie, Origin: panel.server.url})).status).toBe(403);
+        expect((await postSleep({Cookie: panel.cookie, Origin: panel.server.artifactUrl, "X-Nbdev-Csrf": csrf})).status).toBe(403);
+        expect((await postSleep({Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": csrf, "Sec-Fetch-Site": "same-site"})).status).toBe(403);
+
+        const okSleep = await postSleep({Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": csrf, "Sec-Fetch-Site": "same-origin"});
+        expect(okSleep.status).toBe(200);
+        const okSleepBody = await okSleep.json() as {ok: boolean; data: {stopped: string[]; labPool: {managed: unknown[]}}};
+        expect([okSleepBody.ok, okSleepBody.data.stopped, okSleepBody.data.labPool.managed]).toEqual([true, [], []]);
     }, 30_000);
 
     test("场景 5：URL 解析器先折叠 .. 与 %2e%2e，剩下的段再检查：折叠后指向 .git 的回 404，..%2f、%00、不合法的百分号编码回 400，都不回 500；/../../etc/passwd 回 index.html 而不是文件；符号链接与 .env、node_modules 拿不到", async () => {

@@ -59,6 +59,21 @@ export type Overview = {
     sessionTitles: Record<string, SessionTitle>;
 };
 
+export type LabPoolManagedRun = {
+    runId: string;
+    checkoutKey: string;
+    script: string;
+    state: "starting" | "running" | "orphaned";
+    url: string | null;
+    startedAt: string;
+    lightMode: boolean;
+};
+export type LabPoolMeta = {
+    managed: LabPoolManagedRun[];
+    availableMiB: number | null;
+    warmLimit: number;
+};
+
 export type AuditState = {enabled: true; initAt: string; path: string} | {enabled: false; reason: string; detail: string; path: string};
 export type Meta = {
     instance: string; startedAt: string; ready: boolean; codeChanged: boolean; build: {failed: boolean; message: string | null};
@@ -69,6 +84,8 @@ export type Meta = {
     notify: {pending: number; attention: number};
     /** 网页终端（t12）能不能用：找不到 herdr、setpriv、setsid 或没连 herdr 时为 false，`reason` 写原因。 */
     terminal: {available: boolean; reason: string | null};
+    /** 面板内置 Lab 开发服务受管进程池状态（t30 Phase 3）。 */
+    labPool?: LabPoolMeta;
     parts: Record<string, {revision: number; at: string | null; error: string | null}>;
     artifactOrigin: string; artifactBase: string;
     /** 主工作区现在能不能写（不在 master、正在合并或变基时不能）；不能写时写入口隐藏。 */

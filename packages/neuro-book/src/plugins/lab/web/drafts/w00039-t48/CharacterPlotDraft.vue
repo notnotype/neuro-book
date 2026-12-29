@@ -8,7 +8,7 @@ import {Badge, Button, Input, SegmentedControl} from "@notnotype/nb-ui/component
 
 import EntryPage from "nbook/plugins/canon/web/components/entry-page/EntryPage.vue";
 import CharacterCard from "nbook/plugins/canon/web/components/groups/CharacterCard.vue";
-import {CONDITION, FACTS} from "../w00039-t52/person";
+import {CONDITION, FACTS} from "./person";
 
 import {BEATS, XINGXIA_GOALS, XINGXIA_KNOWING, XINGXIA_RELATIONS} from "./samples";
 import type {KnowingSample} from "./samples";
