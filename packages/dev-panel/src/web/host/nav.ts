@@ -7,6 +7,20 @@ import type {OverviewTask, OverviewWork, SwarmLifecyclePhase, SwarmSummary} from
  * 零件 `IconRail` 与 `PanelNav` 按它画，桌面次浮岛与手机抽屉共用。本文件不用 DOM 类型（L1 测试在 Node 类型下导入它）。
  */
 
+/** 左侧导航浮岛可拖的宽度范围与缺省（CSS px）。 */
+export const NAV_WIDTH_MIN = 200;
+export const NAV_WIDTH_MAX = 440;
+export const NAV_WIDTH_DEFAULT = 260;
+
+/** 当前视口下能拖到的最大宽度：再宽就挤压主浮岛了。 */
+export function navWidthMax(viewportWidth: number): number {
+    return Math.max(NAV_WIDTH_MIN, Math.min(NAV_WIDTH_MAX, Math.floor(viewportWidth * 0.38)));
+}
+
+export function clampNavWidth(width: number, viewportWidth: number): number {
+    return Math.round(Math.min(navWidthMax(viewportWidth), Math.max(NAV_WIDTH_MIN, width)));
+}
+
 /** 左缘 52px 图标轨的六大上下文维度。 */
 export type RailContext = "home" | "swarms" | "works" | "artifacts" | "docs" | "live";
 

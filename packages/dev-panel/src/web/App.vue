@@ -9,8 +9,11 @@ import {relativeTime, taskLabel, workLabel} from "./host/format.js";
 import {groupInbox, type InboxArtifact} from "./host/inbox.js";
 import {
     byAttention,
+    clampNavWidth,
     describeSwarmPosture,
     formatSwarmPhase,
+    NAV_WIDTH_DEFAULT,
+    navWidthMax,
     pageTitle,
     railContextForRoute,
     type NavArrange,
@@ -24,6 +27,7 @@ import {
     readDismissedCode,
     readNavArrange,
     readNavOpen,
+    readNavWidth,
     readSidebarExpandMode,
     readSidebarMode,
     writeAppearance,
@@ -31,6 +35,7 @@ import {
     writeDismissedCode,
     writeNavArrange,
     writeNavOpen,
+    writeNavWidth,
     writeSidebarExpandMode,
     writeSidebarMode,
     type Appearance,
@@ -44,12 +49,13 @@ import type {Meta, NotifyData, Overview, SearchHit, SearchRecordMatch, SwarmSumm
 import IconRail from "./parts/IconRail.vue";
 import PanelNav from "./parts/PanelNav.vue";
 import ShellStatus, {type ShellNotice, type StatusLine} from "./parts/ShellStatus.vue";
+import SidebarResizer from "./parts/SidebarResizer.vue";
 
 /**
  * nbdev 外壳（S01 宣纸浮岛双层壳）：
  * - 最外层暖宣纸底盘 `--bg-main`（桌面四周呼吸留白）；
  * - 左缘 `52px` 常驻轻透图标轨（`IconRail`）；
- * - 第二座独立圆角次浮岛（`260px`，`PanelNav`，支持固定停靠 `docked` ↔ 浮层速览 `overlay` ↔ 收起 `collapsed`，`⌘\` 切换，`< 1024px` 转 `Drawer`）；
+ * - 第二座独立圆角次浮岛（缺省 `260px`、固定停靠时可拖宽，`PanelNav`，支持固定停靠 `docked` ↔ 浮层速览 `overlay` ↔ 收起 `collapsed`，`⌘\` 切换，`< 1024px` 转 `Drawer`）；
  * - 第三座 `12px` 圆角主纸面浮岛（`--bg-panel`）+ 顶部唯一 `44px` 一体化岛头（零双层顶栏，内置面包屑、多蜂群快切、`⌘K` 全局搜索、`ShellStatus` 与明暗三态同步）。
  */
 startPanelData();
@@ -166,6 +172,15 @@ const effectiveSidebarMode = computed<SidebarMode>(() => {
 });
 const navFolded = computed(() => effectiveSidebarMode.value === "collapsed");
 const sidebarHidden = computed(() => narrow.value || effectiveSidebarMode.value === "collapsed");
+
+// 记下的是用户选的宽度，画出来的按当前视口收窄。
+const navWidthChosen = ref(readNavWidth());
+const navWidth = computed(() => clampNavWidth(navWidthChosen.value, viewportWidth.value));
+const navResizing = ref(false);
+function commitNavWidth(width: number): void {
+    navWidthChosen.value = width;
+    writeNavWidth(width);
+}
 
 const shellButton = (name: "collapse-nav" | "toggle-nav" | "open-nav") =>
     document.querySelector<HTMLElement>(`[data-shell="${name}"]`);
@@ -1061,7 +1076,13 @@ provide(SHELL_HEADER_KEY, {
     </a>
 
     <!-- S01 三层宣纸浮岛案台：暖宣纸底盘 -> 52px 左轨 + 260px 次浮岛 + 12px 圆角主浮岛 -->
-    <div class="nbdev-desk" :inert="panelState.unauthorized || undefined" data-shell-desk="true">
+    <div
+        class="nbdev-desk"
+        :style="{'--nbdev-nav-width': `${navWidth}px`}"
+        :data-resizing="navResizing || undefined"
+        :inert="panelState.unauthorized || undefined"
+        data-shell-desk="true"
+    >
         <!-- 1. 左缘 52px 常驻轻透图标轨 -->
         <IconRail
             :active-context="activeRailContext"
@@ -1102,7 +1123,7 @@ provide(SHELL_HEADER_KEY, {
             @click="setSidebarMode('collapsed', true)"
         />
 
-        <!-- 2. 第二座独立圆角次浮岛（260px，支持 docked / overlay / collapsed） -->
+        <!-- 2. 第二座独立圆角次浮岛（支持 docked / overlay / collapsed） -->
         <aside
             class="nbdev-context-slot hidden lg:block"
             :data-mode="effectiveSidebarMode"
@@ -1146,6 +1167,15 @@ provide(SHELL_HEADER_KEY, {
                     </template>
                 </PanelNav>
             </div>
+            <SidebarResizer
+                v-if="effectiveSidebarMode === 'docked'"
+                :width="navWidth"
+                :max="navWidthMax(viewportWidth)"
+                :default-width="NAV_WIDTH_DEFAULT"
+                @resize="navWidthChosen = $event"
+                @commit="commitNavWidth"
+                @dragging="navResizing = $event"
+            />
         </aside>
 
         <!-- 3. 第三座主内容圆角纸面浮岛 + 唯一 44px 一体化岛头 -->
@@ -1520,7 +1550,7 @@ provide(SHELL_HEADER_KEY, {
     }
 }
 
-/* 次浮岛槽位（260px 固定停靠 / 0px 浮层速览 / 0px 收起） */
+/* 次浮岛槽位（固定停靠按用户宽度 / 0px 浮层速览 / 0px 收起） */
 .nbdev-context-slot {
     flex: 0 0 0px;
     width: 0px;
@@ -1533,13 +1563,13 @@ provide(SHELL_HEADER_KEY, {
         margin-right var(--motion-layout) var(--ease-layout);
 }
 .nbdev-context-slot[data-mode="docked"] {
-    flex: 0 0 260px;
-    width: 260px;
+    flex: 0 0 var(--nbdev-nav-width);
+    width: var(--nbdev-nav-width);
     margin-right: 8px;
 }
 
 .nbdev-context-island {
-    width: 260px;
+    width: var(--nbdev-nav-width);
     height: 100%;
     background: var(--bg-sidebar);
     border: var(--border-w, 1px) solid var(--nbdev-island-border);
@@ -1572,6 +1602,16 @@ provide(SHELL_HEADER_KEY, {
     pointer-events: auto;
     transform: translateX(0);
     z-index: 45;
+}
+
+/* 拖宽时宽度要跟手，过渡会让浮岛落后指针。 */
+.nbdev-desk[data-resizing] {
+    cursor: col-resize;
+    user-select: none;
+}
+.nbdev-desk[data-resizing] .nbdev-context-slot,
+.nbdev-desk[data-resizing] .nbdev-context-island {
+    transition: none;
 }
 
 .nbdev-overlay-scrim {

@@ -2,11 +2,13 @@ import {describe, expect, test} from "bun:test";
 import {
     arrangeNavWorks,
     byAttention,
+    clampNavWidth,
     describeSwarmPosture,
     entryActive,
     foldNavTasks,
     formatSwarmPhase,
     NAV_GROUPS,
+    navWidthMax,
     pageTitle,
     railContextForRoute,
     splitNavWorks,
@@ -172,5 +174,16 @@ describe("左栏 Work 列表的排列与筛选（t15 阶段 4 第 2 批）", () 
             updatedAt: "2026-12-29T12:00:00Z",
         };
         expect(describeSwarmPosture(summary)).toBe("共 12 节点（3 个外部交接） · 已交稿 2/12 节点 · 4 项原语待审计查重");
+    });
+});
+
+describe("左侧导航浮岛宽度", () => {
+    test("上限取 440 与视口 38% 中较小的一个，下限 200", () => {
+        expect(navWidthMax(1440)).toBe(440);
+        expect(navWidthMax(1024)).toBe(389);
+        expect(clampNavWidth(120, 1440)).toBe(200);
+        expect(clampNavWidth(360, 1440)).toBe(360);
+        expect(clampNavWidth(900, 1440)).toBe(440);
+        expect(clampNavWidth(440, 1024)).toBe(389);
     });
 });
