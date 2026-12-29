@@ -11,7 +11,6 @@ import type {ModelsSnapshot, SelectionRow, SnapshotProvider} from "nbook/plugins
 import {roleIconClass} from "nbook/ui/role-icons";
 
 import {agentText} from "../shared/text";
-import {modelNote} from "./model-notes";
 import type {RoleOption} from "./session-host";
 
 /**
@@ -51,10 +50,9 @@ export function modelOptions(snapshot: ModelsSnapshot, rows: readonly SelectionR
     const problems = new Map(snapshot.providers.map((provider) => [provider.id, providerProblem(provider)] as const));
     /** 整家的原因在前：同一家的每一行都一样，选择器据此只在组头写一次。 */
     const problemOf = (row: SelectionRow): TextRef | undefined => (row.usable ? undefined : problems.get(row.provider) ?? agentText(ROW_PROBLEMS[row.status]));
-    const extras = (row: SelectionRow): Pick<ComposerModelView, "note" | "unavailable"> => {
-        const note = modelNote(row.id);
+    const extras = (row: SelectionRow): Pick<ComposerModelView, "unavailable"> => {
         const problem = problemOf(row);
-        return {...(note === undefined ? {} : {note: t(note)}), ...(problem === undefined ? {} : {unavailable: t(problem)})};
+        return problem === undefined ? {} : {unavailable: t(problem)};
     };
     return rows.map((row) => ({
         key: `${row.provider}/${row.id}`,

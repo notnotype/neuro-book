@@ -8,7 +8,6 @@ import {describe, expect, test} from "bun:test";
 import {SAMPLE_CATALOG, SAMPLE_PROVIDERS, SAMPLE_ROWS} from "nbook/plugins/models/web/lab/sample";
 import type {ModelsSnapshot, SelectionRow} from "nbook/plugins/models/shared/contracts";
 
-import {modelNote} from "./model-notes";
 import {modelGroups, modelOptions, providerIconRef, roleOptions} from "./model-options";
 
 /** 只看用了哪个键。 */
@@ -69,12 +68,6 @@ describe("模型选择器的选项", () => {
             {...row, provider: "no-key", usable: false, status: "ok"},
         ];
         expect(modelOptions(all, rows, t).map((option) => option.unavailable)).toEqual([undefined, "conversation.model.rowMissing", "conversation.model.groupNoKey"]);
-    });
-
-    test("评语只给写过的模型：各家的写法、日期后缀都认得，同系列的别的型号不算", () => {
-        for (const id of ["claude-sonnet-4-5", "anthropic/claude-sonnet-4.5", "claude-sonnet-4-5-20250929", "anthropic/claude-sonnet-4.5:beta"]) expect(modelNote(id)?.key).toBe("conversation.modelNotes.sonnet45");
-        expect(modelNote("google/gemini-3.1-pro-preview")?.key).toBe("conversation.modelNotes.gemini31Pro");
-        for (const id of ["gpt-5-mini", "gpt-5.4", "claude-sonnet-5-5", "deepseek-v3.2-exp", "sonnet"]) expect(modelNote(id)).toBeUndefined();
     });
 
     test("角色的说明：用户写过的优先，内置的有现成的，自己加的没写就没有", () => {

@@ -764,17 +764,6 @@
                 "quoted": "“{{word}}”",
                 "quotedMore": "“{{word}}” and {{more}} more"
             }
-        },
-        "modelNotes": {
-            "opus45": "Steady with long foreshadowing and inner lives",
-            "sonnet45": "Delicate prose, well-judged dialogue",
-            "haiku45": "Fast; handy for polishing and catching slips",
-            "deepseekV32": "Natural voice, good value for long scenes",
-            "deepseekR2": "Solid at working out plot logic and hidden threads",
-            "gpt5": "Follows instructions closely; good for outlines",
-            "gpt53Codex": "Rigorous structure; precise on holes and big edits",
-            "gemini25Pro": "1M context; keeps earlier volumes in detail",
-            "gemini31Pro": "Reliable long memory; reads whole volumes"
         }
     },
     "views": {

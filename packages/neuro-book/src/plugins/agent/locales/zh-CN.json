@@ -764,17 +764,6 @@
                 "quoted": "“{{word}}”",
                 "quotedMore": "“{{word}}”等 {{more}} 条"
             }
-        },
-        "modelNotes": {
-            "opus45": "长线伏笔与人物心理拿捏稳",
-            "sonnet45": "文风细腻，对话有分寸",
-            "haiku45": "响应快，顺句和查漏顺手",
-            "deepseekV32": "语感顺，长戏性价比高",
-            "deepseekR2": "推演剧情逻辑和暗线很扎实",
-            "gpt5": "指令跟随准，适合大纲梳理",
-            "gpt53Codex": "结构严谨，查漏洞与改大段很准",
-            "gemini25Pro": "1M 窗口，通读前卷不丢细节",
-            "gemini31Pro": "长记忆稳，通读整卷不漏伏笔"
         }
     },
     "views": {

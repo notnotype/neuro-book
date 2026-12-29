@@ -119,7 +119,7 @@ const base = {roles: PICKER_ROLES, models: PICKER_MODELS, groups: PICKER_GROUPS,
 
 /**
  * 整块画布的验收场景（w00074/t03 第 1 批）：真实的对话视图，浮层从底栏的触发按钮打开。数据照一个接了四家服务商的作者：
- * 一家没填密钥、几个模型有评语、星标过的与最近用过的各有几个。
+ * 一家没填密钥，星标过的与最近用过的各有几个。
  */
 const SHELL_ROLES = [
     {key: "role:tiny", name: "轻量", axis: "gradient" as const, description: "起标题、打标签这类小事", modelLabel: "Claude Haiku 4.5", icon: roleIcon("i-lucide-feather"), modelIcon: icon("anthropic", "Anthropic"), effort: "off"},
@@ -137,13 +137,13 @@ const SHELL_GROUPS = [
 ];
 const SHELL_MODELS = [
     {key: "", label: "跟随默认", supportsImages: false},
-    {key: "anthropic/claude-opus-4-5", label: "Claude Opus 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 200_000, reasoning: true, price: {input: 5, output: 25}, note: "长线伏笔与人物心理拿捏稳"},
-    {key: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 1_000_000, reasoning: true, price: {input: 3, output: 15}, note: "文风细腻，对话有分寸"},
-    {key: "anthropic/claude-haiku-4-5", label: "Claude Haiku 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 200_000, reasoning: true, price: {input: 1, output: 5}, note: "响应快，顺句和查漏顺手"},
-    {key: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", supportsImages: false, group: "DeepSeek", groupId: "deepseek", contextWindow: 128_000, reasoning: false, price: {input: 0.28, output: 0.42}, note: "语感顺，长戏性价比高"},
+    {key: "anthropic/claude-opus-4-5", label: "Claude Opus 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 200_000, reasoning: true, price: {input: 5, output: 25}},
+    {key: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 1_000_000, reasoning: true, price: {input: 3, output: 15}},
+    {key: "anthropic/claude-haiku-4-5", label: "Claude Haiku 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 200_000, reasoning: true, price: {input: 1, output: 5}},
+    {key: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", supportsImages: false, group: "DeepSeek", groupId: "deepseek", contextWindow: 128_000, reasoning: false, price: {input: 0.28, output: 0.42}},
     {key: "deepseek/deepseek-chat", label: "DeepSeek Chat", supportsImages: false, group: "DeepSeek", groupId: "deepseek", contextWindow: 128_000, reasoning: false, price: {input: 0.27, output: 1.1}},
-    {key: "google/gemini-3.1-pro", label: "Gemini 3.1 Pro", supportsImages: true, group: "Google", groupId: "google", contextWindow: 1_000_000, reasoning: true, price: {input: 2, output: 12}, unavailable: "没填密钥", note: "长记忆稳，通读整卷不漏伏笔"},
-    {key: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", supportsImages: true, group: "Google", groupId: "google", contextWindow: 1_000_000, reasoning: true, price: {input: 1.25, output: 10}, unavailable: "没填密钥", note: "1M 窗口，通读前卷不丢细节"},
+    {key: "google/gemini-3.1-pro", label: "Gemini 3.1 Pro", supportsImages: true, group: "Google", groupId: "google", contextWindow: 1_000_000, reasoning: true, price: {input: 2, output: 12}, unavailable: "没填密钥"},
+    {key: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", supportsImages: true, group: "Google", groupId: "google", contextWindow: 1_000_000, reasoning: true, price: {input: 1.25, output: 10}, unavailable: "没填密钥"},
     {key: "custom/qwen3-8b", label: "qwen3:8b", supportsImages: false, group: "我的本地服务", groupId: "custom", contextWindow: 32_768, reasoning: true},
     {key: "custom/old", label: "glm-4-9b-chat", supportsImages: false, group: "我的本地服务", groupId: "custom", contextWindow: 8_192, reasoning: false, unavailable: "服务商已下线这个模型"},
 ];
@@ -157,7 +157,7 @@ const shell = (patch: Partial<ComposerView> = {}, lab: {labOpen?: "models"; labW
 
 export const agentRoleModelPickerScenes: RolePickerScene[] = [
     {id: "roles-f2", label: "整画布：按角色，思考是星渊天仪（缺省样式），六档", input: shell()},
-    {id: "all-models", label: "整画布：全部模型，常用、评语、没填密钥与下线的留在原位", input: shell({modelKey: "anthropic/claude-opus-4-5", effectiveModel: "Claude Opus 4.5", effort: shellEffort({value: "high", source: "session", follow: {source: "model", value: "medium"}})}, {labOpen: "models"})},
+    {id: "all-models", label: "整画布：全部模型，常用、没填密钥与下线的留在原位", input: shell({modelKey: "anthropic/claude-opus-4-5", effectiveModel: "Claude Opus 4.5", effort: shellEffort({value: "high", source: "session", follow: {source: "model", value: "medium"}})}, {labOpen: "models"})},
     {id: "theme-f1", label: "整画布：思考样式是星轨聚能", input: shell({thinkingStyle: "star-river", effort: shellEffort({value: "xhigh", source: "session"})})},
     {id: "theme-f3", label: "整画布：思考样式是日冕望渊", input: shell({thinkingStyle: "eclipse", effort: shellEffort({value: "xhigh", source: "session"})})},
     {id: "no-thinking", label: "整画布：模型不支持思考，整块收起、外框不变", input: shell({modelKey: "role:fast", effectiveModel: "DeepSeek V3.2", effort: {kind: "none", levels: [], canOff: false, verified: true, value: null, source: null, follow: null}})},
@@ -186,9 +186,9 @@ const rowOf = (key: string) => {
     return {model, group: SHELL_GROUPS.find((group) => group.id === model.groupId) ?? null, facts: "200K · $5 / $25", reason: model.unavailable ?? null, active: false, starred: false, canStar: true, showImageSupport: true};
 };
 export const agentModelRowScenes: LabFixtureDefinition<typeof AgentModelRow>["scenes"] = [
-    {id: "noted", label: "有评语，标了星，正在用", input: {props: {...rowOf("anthropic/claude-opus-4-5"), active: true, starred: true}}},
-    {id: "plain", label: "没写评语：只有一行", input: {props: rowOf("deepseek/deepseek-chat")}},
-    {id: "card", label: "常用与最近里的一个：自己带服务商图标", input: {props: {...rowOf("anthropic/claude-sonnet-4-5"), card: true}}},
+    {id: "active", label: "标了星，正在用", input: {props: {...rowOf("anthropic/claude-opus-4-5"), active: true, starred: true}}},
+    {id: "plain", label: "平常的一行", input: {props: rowOf("deepseek/deepseek-chat")}},
+    {id: "card", label: "常用与最近里的一个", input: {props: {...rowOf("anthropic/claude-sonnet-4-5"), card: true}}},
     {id: "unavailable", label: "服务商下线了它：不能点，右边写原因", input: {props: rowOf("custom/old")}},
 ];
 
