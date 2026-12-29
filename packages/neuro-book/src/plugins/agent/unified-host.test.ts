@@ -8,39 +8,24 @@ import {EventEmitter} from "node:events";
 import {mkdir, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
-import type {ComposerModelView} from "@notnotype/nb-agent-ui";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
-import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
-import {computed, shallowRef} from "vue";
 
 import {PROJECT_LIMIT_DEFAULTS} from "nbook/server/config";
 import {manifestServerPlugins} from "nbook/server/plugins";
 import type {RunningServer} from "nbook/server/start";
 import {startClaimedServer} from "nbook/server/testing/claimed-server";
-import {openTestWindow} from "nbook/server/testing/window-client";
 
-import {externalApprovalsContract} from "./shared/external-approvals";
-import {externalChatsContract, externalRuntimes} from "./shared/external-chats";
-import type {ExternalRuntime} from "./shared/external-chats";
-import {agentSessionsContract} from "./shared/remote";
 import {installFakeAgy} from "./testing/fake-agy/install";
 import type {FakeAgy} from "./testing/fake-agy/install";
 import {installFakeCodex} from "./testing/fake-codex/install";
 import type {FakeCodex} from "./testing/fake-codex/install";
-import {createCodexStatus} from "./web/codex-status";
-import {createExternalApprovals} from "./web/external-approvals";
-import {createExternalChats, EXTERNAL_RUNTIME_META} from "./web/external-chats";
-import type {ExternalEngine} from "./web/external-models";
-import type {ModelPicks} from "./web/model-picks";
-import {createSessionHost} from "./web/session-host";
-import {createUnifiedHost} from "./web/unified-host";
-import type {UnifiedHost} from "./web/unified-host";
+import {answered, choose, ctx, firstOf, model, openPosition, say, until} from "./testing/unified-position";
+import type {Position} from "./testing/unified-position";
 
 let tmp = "";
 let server: RunningServer;
 let codex: FakeCodex;
 let agy: FakeAgy;
-const origin = (): string => new URL(server.url!).origin;
 
 beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-external-chats", "unified");
@@ -71,146 +56,18 @@ beforeEach(async () => {
 
 /** 假 Codex 缺省把 5 小时窗口用满；这里多数用例要有余量。 */
 const SPARE = {primary: {usedPercent: 10, windowDurationMins: 300, resetsAt: 4_000_000_000}, secondary: null};
-const BUILTIN: ComposerModelView = {key: "local/m", label: "M", supportsImages: true, groupId: "local"};
 const live: (() => void)[] = [];
 afterEach(() => {
     for (const close of live.splice(0)) close();
 });
 
-interface Position {
-    readonly host: UnifiedHost;
-    readonly picks: {starred: string[]; recent: string[]};
-    readonly notices: string[];
-    readonly setups: string[];
-    /** 引擎问到能不能用、有哪些模型；产品里启动时读本机缓存。 */
-    detect(runtime: ExternalRuntime): Promise<void>;
-    login(runtime: ExternalRuntime): Promise<unknown>;
-    archive(chat: string): Promise<unknown>;
-    unhealthy(runtime: ExternalRuntime, code: "not-logged-in" | null): void;
-}
-let windows = 0;
-/** 一个对话位置。`drafts` 传同一份就是重新打开页面。 */
-async function position({builtin = true, drafts = new Map<string, string>(), imagesReady = Promise.resolve(), builtinUploads = () => true}: {readonly builtin?: boolean; readonly drafts?: Map<string, string>; readonly imagesReady?: Promise<void>; readonly builtinUploads?: () => boolean} = {}): Promise<Position> {
-    windows += 1;
-    const page = await openTestWindow(`${origin()}/`, `unified-${String(windows)}`);
-    const stop = new AbortController();
-    const notices: string[] = [];
-    const setups: string[] = [];
-    const fail = (code: string, message: string): never => {
-        throw new Error(`${code}: ${message}`);
-    };
-    const text = {t: (value: unknown) => (typeof value === "string" ? value : (value as {key: string}).key), variants: () => []} as never;
-    const draftStore = {read: async (id: string) => drafts.get(id) ?? null, write: (id: string, value: string) => void drafts.set(id, value)};
-    const upload = async (path: string, file: File) => {
-        const response = await fetch(`${origin()}/api/nbook.agent/${path}`, {method: "POST", body: file, headers: {"Content-Type": file.type, "X-Attachment-Name": encodeURIComponent(file.name)}});
-        return response.ok ? {ok: true as const, value: await response.json() as never} : {ok: false as const, code: `http-${String(response.status)}`};
-    };
-    const chatsRemote = page.remote.use(externalChatsContract);
-    const sessions = page.remote.use(agentSessionsContract);
-    const statuses = {codex: createCodexStatus(chatsRemote, fail, "codex"), antigravity: createCodexStatus(chatsRemote, fail, "antigravity")};
-    const broken = shallowRef<Partial<Record<ExternalRuntime, "not-logged-in">>>({});
-    const engines = computed((): readonly ExternalEngine[] => externalRuntimes.map((runtime) => ({
-        runtime,
-        name: EXTERNAL_RUNTIME_META[runtime].name,
-        enabled: true,
-        failure: broken.value[runtime] === undefined ? statuses[runtime].failure.value : {code: broken.value[runtime]},
-        catalog: statuses[runtime].catalog.value,
-        overview: statuses[runtime].overview.value,
-        loading: statuses[runtime].loading.value,
-        loggingIn: false,
-        installing: false,
-        overrides: {},
-    })));
-    const record = shallowRef<{starred: string[]; recent: string[]}>({starred: [], recent: []});
-    const picks: ModelPicks = {
-        current: () => record.value,
-        star: () => undefined,
-        used: (key) => {
-            record.value = {...record.value, recent: [key, ...record.value.recent.filter((item) => item !== key)]};
-        },
-    };
-    const approvals = createExternalApprovals({
-        remote: page.remote.use(externalApprovalsContract), sessions, card: () => undefined, translate: (ref) => ref.key,
-        notify: (message) => void notices.push(message.key), report: (message) => fail("approvals", message),
-        isShown: (chat) => host.external.shownChat.value === chat,
-    });
-    const schedule = (): (() => void) => () => undefined;
-    const native = createSessionHost({
-        remote: sessions, project: null, projectName: null, now: () => Date.now(), schedule, text, newId: () => crypto.randomUUID(),
-        recent: {read: async () => null, write: () => undefined},
-        warnCost: () => 0, resumeMode: () => "merge", rememberRules: async () => ({ok: true}),
-        models: () => (builtin ? [BUILTIN] : []), roles: () => null, groups: () => [{id: "local", name: "本机"}], providers: () => null,
-        drafts: draftStore,
-        attachments: {upload: async (session, file) => (builtinUploads() ? await upload(`sessions/${encodeURIComponent(session)}/attachments`, file) : {ok: false, code: "http-500"})},
-        profiles: () => [], copy: () => undefined, openSettings: () => undefined, openRequests: () => undefined, openAddress: () => undefined, openLink: () => undefined,
-        skills: {selected: () => undefined, address: () => null}, ownerRoots: new Map(), picks,
-        report: fail,
-    });
-    const host = createUnifiedHost({
-        native,
-        createLane: (lane) => createExternalChats({
-            remote: chatsRemote, approvals, project: null, now: () => Date.now(), schedule, text, formatTime: String, drafts: draftStore, lane, runtimes: statuses,
-            attachments: {upload: (scope, file) => upload(`external-chats/attachments/${encodeURIComponent(scope)}`, file)},
-            recent: {read: async () => null, write: () => undefined}, pick: {read: async () => null, write: () => undefined},
-            copy: () => undefined, openLink: () => undefined, openAddress: () => undefined, openManager: () => undefined,
-            defaults: () => ({model: null, effort: null}), executable: () => "", notify: (message) => void notices.push(message.key), report: fail,
-        }),
-        draftKey: "external-new-test",
-        engines: () => engines.value,
-        builtinModel: () => builtin,
-        picks, text, formatTime: String, now: () => Date.now(), newId: () => crypto.randomUUID(),
-        readImage: async (uri) => {
-            await imagesReady;
-            const inside = /^sessions:\/\/([^/]+)\/home\/attachments\/(.+)$/u.exec(uri);
-            const outside = /^extchat-media:\/\/([^/]+)\/(.+)$/u.exec(uri);
-            const path = inside !== null ? `sessions/${inside[1]!}/attachments/${inside[2]!}` : `external-chats/media/${outside![1]!}/${outside![2]!}`;
-            const response = await fetch(`${origin()}/api/nbook.agent/${path}`);
-            return response.ok ? new File([await response.blob()], "image.png", {type: "image/png"}) : null;
-        },
-        setup: (runtime, action) => void setups.push(`${runtime}:${action}`),
-        openExternalSettings: () => void setups.push("settings"),
-        notify: (message) => void notices.push(message.key),
-        report: fail,
-        pageVisible: shallowRef(true),
-    });
-    await Promise.all([approvals.start(stop.signal), host.start(stop.signal)]);
-    const giveBack = host.borrow();
-    live.push(() => {
-        giveBack();
-        host.dispose();
-        stop.abort();
-        page.close();
-    });
-    return {
-        host, notices, setups,
-        get picks() {
-            return record.value;
-        },
-        detect: (runtime) => statuses[runtime].load(),
-        login: (runtime) => statuses[runtime].login(),
-        archive: (chat) => chatsRemote.archive({chat, archived: true}),
-        unhealthy: (runtime, code) => {
-            broken.value = code === null ? {} : {[runtime]: code};
-        },
-    };
+async function position(options: Parameters<typeof openPosition>[1] = {}): Promise<Position> {
+    const place = await openPosition(server.url!, options);
+    live.push(() => place.close());
+    return place;
 }
 
-const until = <T>(what: string, check: () => T): Promise<T> => waitUntil(what, check, {timeoutMs: 20_000}) as Promise<T>;
-const ctx = ({host}: Position) => host.ctx.value;
-const model = (place: Position, key: string) => ctx(place).composer.models.find((item) => item.key === key);
-const choose = async (place: Position, modelKey: string): Promise<void> => {
-    place.host.act({type: "model.set", modelKey});
-    await until(`换到 ${modelKey}`, () => ctx(place).composer.modelKey === modelKey);
-};
-const say = (place: Position, text: string): void => {
-    place.host.act({type: "composer.draftChanged", text});
-    place.host.act({type: "composer.submit", text, delivery: "prompt"});
-};
-const answered = (place: Position, count: number) => until(`答完 ${String(count)} 句`, () => ctx(place).run.status === "idle" && ctx(place).messages.filter((item) => item.kind === "assistant" && item.text !== "").length === count);
-/** 清单里第一个外部模型。 */
-const firstOf = (place: Position, runtime: ExternalRuntime): string => ctx(place).composer.models.find((item) => item.groupId === `external:${runtime}`)!.key;
-
-test("新对话里选外部模型：就地开聊，消息、思考档、来源都是外部的；另一边的模型看得见、写着要新开一场；重开那个会话接回来", async () => {
+test("新对话里选外部模型：就地开聊，消息、思考档、来源都是外部的；重开那个会话接回来", async () => {
     const drafts = new Map<string, string>();
     const place = await position({drafts});
     await place.detect("codex");
@@ -233,11 +90,7 @@ test("新对话里选外部模型：就地开聊，消息、思考档、来源�
     expect(place.host.sessionId.value).toBe(session);
     expect(ctx(place).session).toMatchObject({id: session, profileName: "Codex"});
     expect(ctx(place).composer.draft.text).toBe("");
-    expect(model(place, "local/m")!.locked).toBe("externalChats.picker.needsNewChat");
-    expect(model(place, key)!.locked).toBeUndefined();
     await until("会话跟着第一句叫", () => ctx(place).session?.title === "你好呀");
-    // 换不过去的选了也不动。
-    place.host.act({type: "model.set", modelKey: "local/m"});
     say(place, "再来");
     await answered(place, 2);
 
@@ -264,22 +117,6 @@ test("还没有会话时选外部模型：发出第一句才建会话，选择�
     await answered(place, 1);
     expect(place.host.sessionId.value).not.toBeNull();
     expect(ctx(place).composer.modelKey).toBe(key);
-}, 60_000);
-
-test("内置对话说过话：外部模型看得见、选不了，选了也不换", async () => {
-    const place = await position();
-    await place.detect("codex");
-    await place.host.create();
-    say(place, "先跟内置的说");
-    await until("内置会话里有这句话", () => ctx(place).messages.some((item) => item.kind === "user") && ctx(place).run.status === "idle");
-    const key = firstOf(place, "codex");
-    expect(model(place, key)!.locked).toBe("externalChats.picker.needsNewChat");
-    place.host.act({type: "model.set", modelKey: key});
-    expect(place.host.external.runtime.value).toBeNull();
-    // “新开一场”走得通。
-    await place.host.chooseOrStart(key);
-    expect(place.host.external.runtime.value).toBe("codex");
-    expect(ctx(place).messages).toHaveLength(0);
 }, 60_000);
 
 test("没有内置模型：新对话直接落到外部模型上", async () => {

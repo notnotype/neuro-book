@@ -16,7 +16,7 @@ import type {ComputedRef, ShallowRef} from "vue";
 import {createAgentContext, createKernelTranscript, startsTurnGroup} from "@notnotype/nb-agent-ui";
 import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
-import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, BranchView, ComposerRoleView, ComposerThinkingStyle, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, BranchView, ComposerRoleView, ComposerThinkingStyle, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, ModelSwitchView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {Text} from "@notnotype/nb-ui/text";
 import {isText, isTextRef} from "@notnotype/nb-ui/text";
@@ -44,6 +44,9 @@ import {modelNeedsText} from "./profile-view";
 import {CONNECT_MODEL_ACTION, DISMISS_FAULT_ACTION, ENABLE_MODEL_ACTION, MODEL_KEYS, modelNotice, runtimeModelFault} from "./model-notice";
 import type {ModelFailure, ModelNotice, ModelNoticeInput} from "./model-notice";
 import type {ModelPicks} from "./model-picks";
+import {parseModelSwitchMark} from "../shared/model-switch";
+import {switchView} from "./external-legs";
+import {originIcon} from "./external-models";
 import type {agentSessionsContract, LogItem, RemoteFrame} from "../shared/remote";
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
 import {agentText} from "../shared/text";
@@ -1408,7 +1411,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, firstVisible: undefined, historyLoading: false, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set(), faultedRun: null};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, switchOf: switchOfMark, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, firstVisible: undefined, historyLoading: false, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set(), faultedRun: null};
         current = target;
         // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
         pendingPlugin = null;
@@ -1571,6 +1574,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     const failedToOpen = (id: string): boolean => current?.id === id && current.failed !== null;
     /** 经函数读：`await` 之后 TypeScript 仍按之前的判断把 `current` 收窄成 null。 */
     const headerUnreadable = (): boolean => current?.headerUnreadable === true;
+
+    /** 日志里的换模型记号；图标按此刻的模型表取，取不到就不画。 */
+    function switchOfMark(data: unknown): ModelSwitchView | null {
+        const mark = parseModelSwitchMark(data);
+        return mark === null ? null : switchView(mark.from, mark.to, mark.digest, originIcon(mark.to.key, deps.models() ?? [], deps.groups?.() ?? []));
+    }
 
     async function restore(): Promise<void> {
         // 恢复期间用户又打开了别的会话（`open` 记了号，还在读会话头）：让给它，不恢复。

@@ -20,6 +20,7 @@ import {startClaimedServer} from "nbook/server/testing/claimed-server";
 import {openTestWindow} from "nbook/server/testing/window-client";
 import type {TestWindowClient} from "nbook/server/testing/window-client";
 
+import {botsContract} from "../bots/shared/contracts";
 import {MAIN_PROFILE} from "./shared/contracts";
 import {activeChain, externalChatsContract} from "./shared/external-chats";
 import type {ChatItem} from "./shared/external-chats";
@@ -220,6 +221,23 @@ describe("内置换到外部", () => {
         expect(read).toEqual(["第一句", "第二句"]);
         await agy.behave({delayMs: 1});
         ok(await chats().overview({reconnect: true, runtime: "antigravity"}));
+    }, 60_000);
+
+    test("Bot 的对话：人设、常驻记忆与前情一起进系统说明，不开 Codex 自己的记忆；换回来还是它那场", async () => {
+        const home = join(stateRoot, "bots", "lyra");
+        await waitUntil("缺省 Bot 建好", async () => await readFile(join(home, "persona.md"), "utf8").catch(() => null), {timeoutMs: 20_000});
+        await writeFile(join(home, "persona.md"), "你叫星璃，说话像海风。\n");
+        await mkdir(join(home, "memory"), {recursive: true});
+        await writeFile(join(home, "memory", "habit.md"), "---\nalwaysLoad: true\n---\n作者每晚九点动笔。\n");
+        const {sessionId: session} = ok(await page.remote.use(botsContract).ensureMain({botId: "lyra"}));
+        await tell(session, "今天想写灯塔", "那就写灯塔。");
+        const chat = await moved(session, LOCAL, CODEX);
+        await say(chat, "接着聊");
+        const instructions = await threadInstructions();
+        for (const part of ["你叫星璃，说话像海风。", "作者每晚九点动笔。", "用户：今天想写灯塔", "你：那就写灯塔。"]) expect(instructions).toContain(part);
+        expect((await codex.requests("thread/memoryMode/set")).at(-1)!.params).toMatchObject({mode: "disabled"});
+        expect(await change(session, CODEX, LOCAL)).toEqual({ok: true, chat: null});
+        expect(said(await path(session))).toEqual(["用户：今天想写灯塔", "模型：那就写灯塔。", "用户：接着聊", expect.stringContaining("模型：")]);
     }, 60_000);
 });
 

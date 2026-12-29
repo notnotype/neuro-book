@@ -174,11 +174,20 @@ export interface ExternalChats {
     readonly chosenEffort: ComputedRef<string | null>;
     /** 此刻拦着这场对话的原因：已知用不了，或上一轮因此失败；换过模型、重试成功后撤下。 */
     readonly problem: ComputedRef<ChatFailure | null>;
-    failureTitle(failure: ChatFailure): string;
-    failureMessage(failure: ChatFailure): string;
+    /** 不写引擎就是眼前这个。 */
+    failureTitle(failure: ChatFailure, runtime?: ExternalRuntime): string;
+    failureMessage(failure: ChatFailure, runtime?: ExternalRuntime): string;
     /** 新对话，或发过话但引擎一个字都没回就失败了：这时还换得到别处的模型。 */
     readonly fresh: ComputedRef<boolean>;
     choose(patch: Partial<RuntimePick>): Promise<void>;
+    /** 重取一次列表；取到之后才交回。 */
+    refresh(): Promise<void>;
+    /** 换模型带过来的图片：存进一个新的草稿名下，和眼前的草稿无关；有一张没成就整批清掉、交回 null。 */
+    stash(files: readonly File[]): Promise<{readonly uris: readonly string[]; readonly drop: () => void} | null>;
+    /** 换到这一场，输入框里放上这些字。 */
+    adopt(chat: string, text: string): void;
+    readDraft(key: string): Promise<string | null>;
+    writeDraft(key: string, text: string): void;
     /** 开始一段还没发出去的新对话。 */
     begin(runtime: ExternalRuntime, pick: RuntimePick, text: string): void;
     /** 离开眼前这一场（没发的字先存下）。 */
@@ -628,7 +637,10 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     });
     const fresh = computed(() => {
         if (open.value === null) return true;
-        return open.value.state.value === "ready" && running.value === null && open.value.version.value > 0 && !open.value.transcript.answered();
+        if (open.value.state.value !== "ready" || running.value !== null || open.value.version.value === 0) return false;
+        // 说了一句就被停下的不算新对话：那句话没有放回输入框，只在这一场里。
+        const {transcript} = open.value;
+        return !transcript.answered() && (transcript.failure() !== null || !transcript.messages().some((message) => message.kind === "user"));
     });
 
     // ─── 图片附件与发图门禁 ─────────────────────────────────────────────
@@ -1112,10 +1124,37 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         picked: resolvedPick,
         chosenEffort: computed(() => pick.value.effort),
         problem,
-        failureTitle: (failure) => failureTitle(failure, activeRuntime.value),
-        failureMessage: (failure) => failureMessage(failure, activeRuntime.value),
+        failureTitle: (failure, engine = activeRuntime.value) => failureTitle(failure, engine),
+        failureMessage: (failure, engine = activeRuntime.value) => failureMessage(failure, engine),
         fresh,
         choose,
+        refresh,
+        async stash(files) {
+            if (files.length === 0) return {uris: [], drop: () => undefined};
+            const upload = deps.attachments?.upload;
+            if (upload === undefined) return null;
+            const place = makeDraftScope();
+            const saved = await Promise.all(files.map((file) => upload(place, file)));
+            const uris = saved.flatMap((entry) => (entry.ok ? [entry.value.uri] : []));
+            const drop = (): void => {
+                for (const target of new Set(uris).values()) {
+                    const found = draftTargetOfUri(target);
+                    if (found !== null) void deps.attachments?.removeDraft?.(found.scope, found.name);
+                }
+            };
+            if (uris.length === files.length) return {uris, drop};
+            drop();
+            return null;
+        },
+        adopt(chat, value) {
+            touched = true;
+            select(chat);
+            uploads.value = new Map();
+            setDraft(value);
+            noteDraft(value);
+        },
+        readDraft: (key) => deps.drafts.read(key),
+        writeDraft: (key, value) => deps.drafts.write(key, value),
         begin(runtime, next, value) {
             touched = true;
             if (selected.value !== null) select(null);

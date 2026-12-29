@@ -85,8 +85,8 @@ export class ModelSwitcher {
         const chain = chats.chain(caller);
         const release = chats.hold(chain.map(({id}) => id));
         const tail = chain.at(-1);
-        // 换过来之后引擎还没答过话的那一场不算数。只有末尾会是这样：换走时它已经被丢掉。
-        const dropped = tail !== undefined && !tail.answered ? tail : null;
+        // 换过来之后没说过话，或那句失败了（话已经放回输入框）的那一场不算数。说了被停下的要留着：那句话只在它里面。
+        const dropped = tail !== undefined && !tail.answered && (tail.outcome == null || tail.outcome === "failed") ? tail : null;
         const base = dropped === null ? chain : chain.slice(0, -1);
         try {
             if (release === null) return {ok: false, code: "running"};

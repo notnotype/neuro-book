@@ -1623,7 +1623,6 @@
         },
         "noSession": "没有建成新对话，请再发一次",
         "picker": {
-            "needsNewChat": "要新开一场",
             "included": "订阅含",
             "ownConfig": "照 {{agent}} 自己的配置",
             "loggingIn": "在打开的浏览器页面里登录，完成后这里会自己更新",
@@ -1636,7 +1635,6 @@
             "allOff": "模型都关着",
             "noCatalog": "还没取到模型清单",
             "loginHint": "登录后就能接着发，写好的话都还在。",
-            "elsewhere": "要换别处的模型，请新开一场。",
             "orSwitch": "也可以在下方换一个模型接着发。",
             "filesStay": "外部 Agent 只收图片，拿掉草稿里的其它文件再换",
             "imageStays": "草稿里的图片没有搬过去，所以没有换模型，请再试一次",
@@ -1648,6 +1646,47 @@
                 "login": "去登录",
                 "usage": "看额度",
                 "manage": "去设置"
+            }
+        },
+        "handoff": {
+            "originBuiltin": "自己接的服务商",
+            "originExternal": "外部 Agent",
+            "tagBuiltin": "换用已接服务商",
+            "tagExternal": "换用外部 Agent",
+            "stillBot": "还是{{name}}",
+            "stillChat": "还是这场对话",
+            "staysBot": "{{name}}的人设、记忆和前面的记录都在，随时能换回来。",
+            "staysChat": "前面的记录都在，随时能换回来。",
+            "carriesBuiltin": "前面的原话、回复和图片都完整带过去。",
+            "carriesExternal": "前情摘要和原记录的位置；对话长的话要等几秒。",
+            "running": "{{name}}还在说这一条。",
+            "approval": "对话里还有一处等你点头。",
+            "settling": {
+                "running": "正在停下这一条…",
+                "approval": "正在撤下，文件不会改动…"
+            },
+            "stage": {
+                "draft": "正在带上写了一半的话…",
+                "checking": "正在核对 {{model}}…",
+                "digest": "正在整理前情…",
+                "importing": "正在把前面的对话搬过去…",
+                "creating": "正在为 {{model}} 开好新会话…"
+            },
+            "checkConnection": "检查工具连接",
+            "noImages": "这个模型看不了图。换一个能看图的，或者拿掉草稿里的图片再发",
+            "traceNote": "已带前情摘要，人设与记忆留在原地",
+            "failed": {
+                "title": "没有换成",
+                "unreachable": "没等到 NeuroBook 的回应。",
+                "busy": "这场对话正在另一处换模型，等它换完再试。",
+                "running": "对话又说起来了，等这一条说完再换。",
+                "queued": "还有待发的话没发出去，先发出去或拿掉。",
+                "changed": "整理的时候对话里又多了新内容。",
+                "session-gone": "这场对话已经打不开了。",
+                "builtin-model": "这个模型现在用不了，核对一下它的服务商和密钥。",
+                "import-failed": "前面的对话没能搬过去。",
+                "write-failed": "没能写进磁盘，看看剩余空间和文件夹权限。",
+                "agent-stopping": "NeuroBook 正在关闭。"
             }
         }
     },
@@ -1699,7 +1738,7 @@
             "meta": "来自已接通的服务商或另一家空闲外部程序",
             "builtinOrigin": "{{provider}} · 自己接的服务商",
             "externalOrigin": "本机外部程序 · 余量充足",
-            "newChat": "新开一场"
+            "useNow": "现在换用"
         }
     },
     "externalQuota": {

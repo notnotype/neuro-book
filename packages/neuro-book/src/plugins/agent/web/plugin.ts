@@ -89,10 +89,12 @@ import type {SubchatBar} from "./subchat-bar";
 import {createWorkViews} from "./work-detail";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
+import {modelSwitchContract} from "../shared/model-switch";
 import {externalChatsContract, externalRuntimes, ExternalRuntimeSchema, RuntimePickSchema} from "../shared/external-chats";
 import type {ChatImageAttachment, ExternalRuntime} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
 import {ANTIGRAVITY_GUIDE_URL, CODEX_ICON, createExternalChats, EXTERNAL_RUNTIME_META, GUIDE_URL} from "./external-chats";
+import {createLegReader} from "./external-legs";
 import type {ExternalChatsDeps} from "./external-chats";
 import {createExternalQuotaBrowserState, maxUsedPercentOf} from "./external-quota-status";
 import {createExternalRuntimeCache, EXTERNAL_RUNTIME_CACHE_RECORD} from "./external-runtime-cache";
@@ -1088,6 +1090,11 @@ export const agentBrowserPlugin: PluginDefinition = {
                 report: (code, message) => report(code, message),
             };
             const externalChats = createExternalChats(externalDeps);
+            const externalLegs = createLegReader({
+                remote: externalChatsRemote,
+                failureText: (failure, chat) => `${externalChats.failureTitle(failure, chat.runtime)}。${externalChats.failureMessage(failure, chat.runtime)}`,
+                report: (code, message) => report(code, message),
+            });
             /** 换边时把草稿里的图片读回来重新上传。 */
             const readImage = async (uri: string): Promise<File | null> => {
                 const url = attachmentUrl(uri);
@@ -1252,6 +1259,10 @@ export const agentBrowserPlugin: PluginDefinition = {
                 host = createUnifiedHost({
                     native: createSessionHost({...deps, owners}),
                     createLane: (lane) => createExternalChats({...externalDeps, lane, recent: {read: async () => null, write: () => undefined}}),
+                    switches: context.remote.use(modelSwitchContract),
+                    legs: externalLegs,
+                    schedule: externalDeps.schedule,
+                    copy: externalDeps.copy,
                     draftKey: `external-new-${position}`,
                     engines: () => externalEngines.value,
                     builtinModel: () => hasBuiltinModel.value,
@@ -2198,15 +2209,18 @@ export const agentBrowserPlugin: PluginDefinition = {
             if (quotaSlot !== null) {
                 context.onStop(quotaSlot.attach(externalQuotaState));
             }
-            /** 用量页“能换谁”：关掉设置，在消息视图里新开一场，用选的那个模型。 */
-            const startWithModel = (key: string): void => {
+            /** 用量页“能换谁”：关掉设置，回到消息视图，开着的对话就地换用选的那个模型。 */
+            const useModelNow = (key: string): void => {
                 void (async () => {
                     const closed = await commands.execute(TOGGLE_SETTINGS_COMMAND, {});
                     if (!closed.ok) return;
                     ensureStarted();
                     await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
-                    await hostAt("view").startWith(key);
-                })().catch((error: unknown) => report("start-with-model-failed", String(error)));
+                    const host = hostAt("view");
+                    // 还没恢复上次的会话就换，会当成新对话换掉、随后又被恢复的那一场盖过去。
+                    if (host.sessionId.value === null) await host.restore();
+                    await host.chooseOrStart(key);
+                })().catch((error: unknown) => report("use-model-now-failed", String(error)));
             };
             const buildStandbyCandidates = (): readonly StandbyCandidate[] => {
                 const items: StandbyCandidate[] = [];
@@ -2228,8 +2242,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                             iconId,
                             name: row.name,
                             originText: text.t(agentText("externalUsage.standby.builtinOrigin", {provider: provider?.name ?? row.provider})),
-                            actionLabel: text.t(agentText("externalUsage.standby.newChat")),
-                            onPick: () => startWithModel(`${row.provider}/${row.id}`),
+                            actionLabel: text.t(agentText("externalUsage.standby.useNow")),
+                            onPick: () => useModelNow(`${row.provider}/${row.id}`),
                         });
                     }
                 }
@@ -2244,8 +2258,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                         iconId: engine === "antigravity" ? "google-antigravity" : "openai-codex",
                         name: EXTERNAL_RUNTIME_META[engine].name,
                         originText: text.t(agentText("externalUsage.standby.externalOrigin")),
-                        actionLabel: text.t(agentText("externalUsage.standby.newChat")),
-                        onPick: () => startWithModel(externalModelKey(engine, null)),
+                        actionLabel: text.t(agentText("externalUsage.standby.useNow")),
+                        onPick: () => useModelNow(externalModelKey(engine, null)),
                     });
                 }
                 return items.slice(0, 4);

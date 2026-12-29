@@ -3,7 +3,7 @@
  * 不起外部进程。纯函数。
  */
 
-import type {ComposerEffortView, ComposerGroupView, ComposerModelView} from "@notnotype/nb-agent-ui";
+import type {ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView} from "@notnotype/nb-agent-ui";
 
 import type {ExternalAgentRow} from "nbook/plugins/models/shared/contracts";
 import type {TextResolver} from "nbook/shared/localized-text";
@@ -81,6 +81,14 @@ function modelsOf(engine: ExternalEngine, say: Say): readonly CodexModel[] {
         return [{id: "", name: catalog.configured.model ?? say("externalChats.picker.ownConfig", {agent: engine.name}), efforts: [], defaultEffort: null, isDefault: true}];
     }
     return applyExternalModelSettings(catalog, engine.overrides).models;
+}
+
+/** 一个模型键的来路图标：外部的是那个引擎，内置的取它所在的组。 */
+export function originIcon(key: string, models: readonly ComposerModelView[], groups: readonly ComposerGroupView[]): ComposerIcon | undefined {
+    const runtime = parseExternalModelKey(key)?.runtime;
+    if (runtime !== undefined) return {kind: "key", set: "provider", key: PROVIDER_ICONS[runtime]};
+    const groupId = models.find((model) => model.key === key)?.groupId;
+    return groupId === undefined ? undefined : groups.find((group) => group.id === groupId)?.icon;
 }
 
 type Notice = NonNullable<ComposerGroupView["notice"]>;
