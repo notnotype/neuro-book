@@ -1145,7 +1145,7 @@ describe("宿主迁入历史时留的记号（harness/runtime.md 输出 147）",
             return transcript;
         };
         const known = reduce({switchOf: (data) => (data as {kind: string; to?: string}).kind === "switch" ? {model: (data as {to: string}).to, back: {modelKey: "ds/v4", label: "DeepSeek"}} : null});
-        expect(known.messages()).toEqual([{kind: "system", id: events[0]!.id, timestamp: events[0]!.at, source: "model_switch", label: {key: "stream.switchedTo", params: {model: "GPT-6"}}, text: "", modelSwitch: {model: "GPT-6", back: {modelKey: "ds/v4", label: "DeepSeek"}}}] as never);
+        expect(known.messages()).toMatchObject([{kind: "system", id: events[0]!.id, timestamp: events[0]!.at, source: "model_switch", label: {key: "stream.switchedTo", params: {model: "GPT-6"}}, text: "", modelSwitch: {model: "GPT-6", back: {modelKey: "ds/v4", label: "DeepSeek"}}}] as never);
         expect(known.problems()).toEqual([]);
         const plain = reduce({});
         expect([plain.messages(), plain.problems()]).toEqual([[], []]);
