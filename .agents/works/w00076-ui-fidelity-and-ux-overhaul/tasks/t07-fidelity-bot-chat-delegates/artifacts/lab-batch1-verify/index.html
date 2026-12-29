@@ -3,28 +3,122 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bot 面板第 1 批 · 整屏真机 Lab 直嵌验收（v4）</title>
+<title>Bot 面板第 1 批（v5 视觉大修后）· 原定案设计稿 vs 真机实装同页对照</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
 <style>
+*{box-sizing:border-box}
 body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
-main{max-width:1480px;margin:0 auto;display:grid;gap:18px}
+main{max-width:1600px;margin:0 auto;display:grid;gap:18px}
 h2{font-size:18px;margin:0}
+h3{font-size:14.5px;margin:0;font-weight:600}
 p{margin:0}
-.desc{opacity:.78;margin-top:4px;max-width:1040px}
-.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.9;line-height:1.65}
-.scenes-hint{font-size:13px;opacity:.78}
+.desc{opacity:.8;margin-top:4px;max-width:1160px}
+.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 74%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.92;line-height:1.65}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.switch{display:inline-flex;gap:4px;align-items:center}
+.switch button{font:inherit;font-size:12.5px;padding:4px 11px;border:0;border-radius:8px;background:transparent;color:inherit;opacity:.72;cursor:pointer}
+.switch button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+.compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.compare.is-stack{grid-template-columns:1fr}
+.pane{display:grid;gap:8px;min-width:0}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.sub{font-size:12.5px;opacity:.72}
+.ref-box{border-radius:14px;overflow:hidden;background:var(--nb-bg-3,#fffdf8);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
+.ref-img-wrap{padding:10px;display:grid;gap:10px}
+.ref-img-wrap img{display:block;width:100%;height:auto;border-radius:10px;cursor:zoom-in;box-shadow:0 1px 4px rgba(40,30,15,.12)}
+.ref-proto-wrap{height:820px;width:100%}
+.btn-full{font:inherit;font-size:12px;padding:3px 10px;border:0;border-radius:7px;background:var(--nb-bg-3,#fffdf8);color:inherit;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 15%,transparent);cursor:pointer}
+@media(max-width:1180px){.compare{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <main>
-<section data-nbdev-question="t07-live-b1-v4" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok-wait-files:这 3 处精修通过，等选完「记忆与文件」一起落|merge-now:先合入本地主分支，「记忆与文件」选定后另补|revise:还有要调的，我来写" data-nbdev-recommend="ok-wait-files" data-nbdev-label="Bot 面板第 1 批（v4 三处精修后）整体效果可以吗？">
-  <h2>Bot 面板第 1 批 · 整屏真机 Lab 直嵌验收（v4，左栏齐右、去新聊天行、委托单精修）</h2>
-  <p class="desc" data-nbdev-desc>按你 v3 截图完成 3 处精修并已实机 2× 目检 + E2E 全绿：① 左栏副聊天悬停「…」与时间戳、折叠箭头严丝合缝齐右（实测 0.00px 偏差、悬停零抖动）；② 去掉树底「+ 新聊天」独占一行，改为 Bot 行右端轻「+」图标（带「新建聊天」Tooltip）；③ 委托单收紧为 47px 紧凑行，详情页顶部升级为可点返回的「‹ 委托单 / 标题」轻面包屑。「记忆与文件」未在本分支硬改，已另开三席 Vue 自由设计盲评板（files-blind-review）供你挑选。</p>
-  <p class="scenes-hint">直接点画布右上角场景下拉可零刷新切换全部 6 个完整场景：<strong>批准卡改稿（approval）</strong> / <strong>第三方高危审批（approval-third-party）</strong> / <strong>提问卡（question）</strong> / <strong>派活进行中（running）</strong> / <strong>记忆与文件（files，旧版待盲评定稿替换）</strong> / <strong>副聊天（subchat）</strong>。</p>
-  <div class="note">原样说明未做项与差异：① Bot 主页、交办单实体、逐段审校、右侧竖排图标栏与名单顶图标行另立任务或等后端，未摆假入口；② 副聊天标题放消息流顶 35px 轻条，固定面板头“聊天”页签 0px 零跳动；③「记忆与文件」待你在盲评板（files-blind-review）拍板后直接迁入。</div>
+<section data-nbdev-question="t07-live-b1-v5" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="merge-now:通过，合入本地主分支并放行右侧栏/顶栏（记忆页 R3 选定后迁入）|wait-files:这版过关，但等我选完「记忆与文件 R3」迁进来再一起合|revise:还有要调的，我来写" data-nbdev-recommend="merge-now" data-nbdev-label="Bot 面板第 1 批（根治 8 P0 + 8 P1 + 4 P2 并对照定案稿）验收可以过关吗？">
+  <h2>Bot 面板第 1 批（v5 视觉审美大修后）· 原定案设计稿 vs 真机实装同页对照</h2>
+  <p class="desc" data-nbdev-desc>按独立视觉审查报告从 nb-ui 令牌与原语、nb-agent-ui 共用组件到 neuro-book 全链路根治 8 P0 + 8 P1 + 4 P2（白纸浮起输入框与轻暖芯片、390px 委托单角标 0% 压盖、提问卡去 7 层套框与防窄屏截断、批准卡去套娃与胖胶囊按钮、委托单开放宣纸行与 18px 主标题去复读、暗色四阶暖炭浮起、暖橙状态点与统一细旋环、去状态栏外溢、左栏无框暖凹槽搜索与双浮岛），并附全家族 nb-ui 控件 2× 回归通过。</p>
+  <div class="note"><strong>原样说明未做项与边界：</strong>①「记忆与文件」未在本分支硬改，R3 三种丝滑交互已独立上架 <a href="../files-blind-review" target="_blank">files-blind-review</a> 等你挑；② Bot 主页、交办单实体、逐段审校、右侧竖排图标栏另立任务或等后端，不摆假入口；③ 按宿主机重启降频规则，补入写作搭子停放修复（3903c70641）后单包 typecheck、nb-ui 783/783、nb-agent-ui 389/389、docs/governance 与 40 张 2× 实拍全绿，重型全量 build 与 Chrome E2E 留待总装前补跑。</div>
 </section>
 
-<div data-nbdev-lab="BotPanelShowcase" data-scene="approval" data-checkout="w76-t07-batch1" data-min-height="800" data-height="820"></div>
+<div class="toolbar">
+  <div class="switch" role="group" aria-label="布局模式">
+    <button type="button" class="on" data-layout="side">左右并排对照（左定案 · 右真机）</button>
+    <button type="button" data-layout="stack">上下全宽展开（大屏细看真机）</button>
+  </div>
+  <div class="switch" role="group" aria-label="定案设计稿切换">
+    <button type="button" class="on" data-ref="proto">定案活原型 (r6-final HTML)</button>
+    <button type="button" data-ref="diff">清样审批图</button>
+    <button type="button" data-ref="choice">提问卡图</button>
+    <button type="button" data-ref="home">委托单清单图</button>
+    <button type="button" data-ref="detail">委托单详情图</button>
+    <button type="button" data-ref="chat">聊天全貌图</button>
+    <button type="button" data-ref="side">左侧栏图</button>
+  </div>
+</div>
+
+<section class="compare" id="compareGrid">
+  <div class="pane">
+    <div class="pane-head">
+      <h3>左 · 原定案 UI 设计稿（w00066/t19 r6-final）</h3>
+      <button type="button" class="btn-full" id="btnRefFull">全屏看原定案活原型</button>
+    </div>
+    <div class="ref-box">
+      <div class="ref-proto-wrap" id="refProtoHost" data-nbdev-embed="ref/design-proto.html" data-height="820" data-title="Bot 面板原定案活原型 (r6-final)"></div>
+      <div class="ref-img-wrap" id="refImgWrap" hidden>
+        <img id="refImg" src="ref/diff.webp" alt="定案设计稿" />
+      </div>
+    </div>
+  </div>
+
+  <div class="pane">
+    <div class="pane-head">
+      <h3>右 · 真机实装大画布（BotPanelShowcase · w76-t07-batch1）</h3>
+      <span class="sub">右上可切 6 场景（approval / 3p / question / running / subchat）与拖拽调宽窄</span>
+    </div>
+    <div data-nbdev-lab="BotPanelShowcase" data-scene="approval" data-checkout="w76-t07-batch1" data-min-height="820" data-height="820"></div>
+  </div>
+</section>
 </main>
+<script>
+const grid = document.getElementById("compareGrid");
+const protoHost = document.getElementById("refProtoHost");
+const imgWrap = document.getElementById("refImgWrap");
+const imgEl = document.getElementById("refImg");
+const IMG_MAP = {
+  diff: ["ref/diff.webp", "定案设计稿 · 清样审批"],
+  choice: ["ref/choice.webp", "定案设计稿 · 提问卡"],
+  home: ["ref/home.webp", "定案设计稿 · 委托单清单"],
+  detail: ["ref/detail.webp", "定案设计稿 · 委托单详情"],
+  chat: ["ref/chat.webp", "定案设计稿 · 聊天全貌"],
+  side: ["ref/side.webp", "定案设计稿 · 左侧栏"]
+};
+document.querySelectorAll("[data-layout]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-layout]").forEach(b => b.classList.toggle("on", b === btn));
+    grid.classList.toggle("is-stack", btn.dataset.layout === "stack");
+  });
+});
+document.querySelectorAll("[data-ref]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-ref]").forEach(b => b.classList.toggle("on", b === btn));
+    const key = btn.dataset.ref;
+    if (key === "proto") {
+      protoHost.hidden = false;
+      imgWrap.hidden = true;
+    } else {
+      protoHost.hidden = true;
+      imgWrap.hidden = false;
+      imgEl.src = IMG_MAP[key][0];
+      imgEl.alt = IMG_MAP[key][1];
+    }
+  });
+});
+document.getElementById("btnRefFull").addEventListener("click", () => {
+  if (window.nbdev?.stage?.openFullscreen) {
+    window.nbdev.stage.openFullscreen("ref/design-proto.html", "Bot 面板原定案活原型 (r6-final)");
+  } else {
+    window.open("ref/design-proto.html", "_blank");
+  }
+});
+</script>
 </body>
 </html>
