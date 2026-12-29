@@ -12,7 +12,10 @@ import {computed, effectScope, shallowRef, watch} from "vue";
 import type {ComputedRef} from "vue";
 
 import type {modelSwitchContract, SwitchFailure, SwitchModel, SwitchStage} from "../shared/model-switch";
+import {parseExternalModelKey} from "../shared/external-chats";
+import type {ChatFailure, ExternalRuntime} from "../shared/external-chats";
 import {agentText} from "../shared/text";
+import {EXTERNAL_RUNTIME_META} from "./external-chats";
 
 /** 搬到新一边的草稿。 */
 export interface CarriedDraft {
@@ -249,5 +252,50 @@ export function createModelHandoff(deps: ModelHandoffDeps): ModelHandoff {
             this.leave();
             scope.stop();
         },
+    };
+}
+
+/** 这一页上除了步骤以外的内容；`identity` 是 Bot 的名字与头像，普通对话为 null。 */
+export function handoffPage(from: HandoffTarget, to: HandoffTarget, identity: {readonly name: string; readonly avatar?: string} | null): Omit<ComposerHandoffView, "step"> {
+    const outside = parseExternalModelKey(to.key) !== null;
+    const end = ({key, name, icon}: HandoffTarget): ComposerHandoffView["from"] => ({
+        name, origin: agentText(parseExternalModelKey(key) === null ? "externalChats.handoff.originBuiltin" : "externalChats.handoff.originExternal"), ...(icon === undefined ? {} : {icon}),
+    });
+    return {
+        from: end(from),
+        to: end(to),
+        tag: agentText(outside ? "externalChats.handoff.tagExternal" : "externalChats.handoff.tagBuiltin"),
+        companion: identity === null
+            ? {still: agentText("externalChats.handoff.stillChat"), icon: "i-lucide-message-circle"}
+            : {still: agentText("externalChats.handoff.stillBot", {name: identity.name}), ...(identity.avatar === undefined ? {} : {avatar: identity.avatar})},
+        stays: identity === null ? agentText("externalChats.handoff.staysChat") : agentText("externalChats.handoff.staysBot", {name: identity.name}),
+        carries: agentText(outside ? "externalChats.handoff.carriesExternal" : "externalChats.handoff.carriesBuiltin"),
+    };
+}
+
+/** 一次没换成写成人话，加上一步能修好它的动作。 */
+export function explainSwitch(failure: SwitchFailure, target: SwitchModel, deps: {
+    readonly engineMessage: (failure: ChatFailure, engine: ExternalRuntime) => string;
+    readonly setup: (engine: ExternalRuntime, action: "install" | "login" | "usage" | "manage") => void;
+    readonly manageModels: () => void;
+}): HandoffFailure {
+    const engine = parseExternalModelKey(target.key)?.runtime;
+    if (failure.code === "engine" && failure.failure !== undefined && engine !== undefined) {
+        const reason = failure.failure;
+        const {code} = reason;
+        const action = code === "not-installed" ? "install" : code === "not-logged-in" ? "login" : code === "usage-limit" ? "usage" : "manage";
+        // 人设读不出与账号用不了这个模型，去设置里都改不了：换一个或回来再试。
+        const fixable = code !== "persona-unavailable" && code !== "model-unavailable";
+        return {
+            title: agentText(`externalChats.failure.${code}.title`, {agent: EXTERNAL_RUNTIME_META[engine].name}),
+            reason: code === "failed" && reason.detail !== undefined ? reason.detail : deps.engineMessage(reason, engine),
+            ...(fixable ? {fix: {label: action === "manage" ? agentText("externalChats.handoff.checkConnection") : agentText(`externalChats.picker.action.${action}`), run: () => deps.setup(engine, action)}} : {}),
+        };
+    }
+    const {code} = failure;
+    return {
+        title: agentText("externalChats.handoff.failed.title"),
+        reason: agentText(`externalChats.handoff.failed.${code === "engine" || code === "cancelled" ? "unreachable" : code}`),
+        ...(code === "builtin-model" ? {fix: {label: agentText("externalChats.picker.action.manage"), run: deps.manageModels}} : {}),
     };
 }

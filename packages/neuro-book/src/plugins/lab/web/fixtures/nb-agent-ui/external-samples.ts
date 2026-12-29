@@ -36,10 +36,6 @@ export function sampleEngine(runtime: ExternalEngine["runtime"], sample: CodexSa
 
 export const READY_ENGINES: readonly ExternalEngine[] = [sampleEngine("codex", "ready"), sampleEngine("antigravity", "antigravity-ready")];
 
-/** 已经说过话的对话里，另一边的行标“要新开一场”。 */
-export const lockModels = (models: readonly ComposerModelView[], locale: SampleLocale, side: "builtin" | "external"): ComposerModelView[] => (
-    models.map((model) => (model.key.startsWith("external:") === (side === "external") ? {...model, locked: externalTexts(locale).say("externalChats.picker.needsNewChat")} : model))
-);
 export const externalParts = (engines: readonly ExternalEngine[], locale: SampleLocale = "zh-CN"): {readonly groups: ComposerGroupView[]; readonly models: ComposerModelView[]} => ({
     groups: externalGroups(engines, externalTexts(locale)),
     models: externalModels(engines, externalTexts(locale)),

@@ -374,8 +374,11 @@ function toggle(): void {
     if (props.disabled) return;
     show();
 }
-function show(): void {
+function measure(): void {
     width.value = Math.max(MIN_WIDTH, Math.min(PANEL_WIDTH, props.anchor?.getBoundingClientRect().width ?? PANEL_WIDTH));
+}
+function show(): void {
+    measure();
     query.value = "";
     finding.value = false;
     // 角色一个都换不过去时，开在有得选的那一页。
@@ -387,7 +390,11 @@ function show(): void {
     collectHandy();
     open.value = true;
     // 面板传送到 body，焦点进去之后 Tab 才在面板里走。
-    void nextTick(() => panelRef.value?.focus());
+    void nextTick(() => {
+        // 有等批准的事时输入框原本让位，和这张浮层同一拍才露出来：上面那次量到的是 0。
+        measure();
+        panelRef.value?.focus();
+    });
 }
 
 /** Tab 走出面板就关：面板传送在 body 上，焦点走出去之后再也回不来。 */

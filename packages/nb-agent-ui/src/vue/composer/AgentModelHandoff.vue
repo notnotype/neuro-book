@@ -236,6 +236,7 @@ defineExpose({
 }
 
 .acv-handoff__fact {
+    text-wrap: pretty;
     display: flex;
     align-items: flex-start;
     gap: 8px;
@@ -275,6 +276,7 @@ defineExpose({
 }
 
 .acv-handoff__alert strong {
+    display: block;
     font-weight: 600;
 }
 

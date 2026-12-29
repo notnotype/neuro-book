@@ -271,7 +271,7 @@ export default {
             realmExternalNote: "Official sign-in and usage",
         },
         handoff: {
-            title: "Continue with another model",
+            title: "Switch models",
             back: "Back to models",
             stays: "Stays here: ",
             carries: "Goes to the new model: ",

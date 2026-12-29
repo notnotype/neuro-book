@@ -28,6 +28,7 @@ import type {BranchPoint, EffortSource, ModelReasoning, PreviewResult, RewindTar
 import {roleOfReference, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
 import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import {agentGlobalAddress} from "../shared/addresses";
+import {BOT_OWNER_PLUGIN} from "../shared/external-chats";
 import type {ExternalRuntime} from "../shared/external-chats";
 import {ownerRootAddress} from "../shared/owner-roots";
 import type {OwnerRoots} from "../shared/owner-roots";
@@ -1578,7 +1579,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     /** 日志里的换模型记号；图标按此刻的模型表取，取不到就不画。 */
     function switchOfMark(data: unknown): ModelSwitchView | null {
         const mark = parseModelSwitchMark(data);
-        return mark === null ? null : switchView(mark.from, mark.to, mark.digest, originIcon(mark.to.key, deps.models() ?? [], deps.groups?.() ?? []));
+        return mark === null ? null : switchView(mark.from, mark.to, !mark.digest ? null : current?.owner?.plugin === BOT_OWNER_PLUGIN ? "bot" : "chat", originIcon(mark.to.key, deps.models() ?? [], deps.groups?.() ?? []));
     }
 
     async function restore(): Promise<void> {

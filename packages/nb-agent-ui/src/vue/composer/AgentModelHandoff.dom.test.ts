@@ -86,6 +86,20 @@ describe("选模型浮层翻到换模型那一页", () => {
         host.unmount();
     });
 
+    it("输入框和浮层同一拍才露出来：按露出来之后的宽度开，不停在最窄", async () => {
+        const frame = document.createElement("div");
+        let shown = 0;
+        frame.getBoundingClientRect = () => new DOMRect(0, 0, shown, 100);
+        const picker = await mounted(null, {anchor: frame});
+        const opened = picker.setProps({handoff: at({kind: "approval", text: "对话里还有一处等你点头。"})});
+        // 接着这一拍里，输入框才露出来。
+        queueMicrotask(() => { shown = 350; });
+        await opened;
+        await flushPromises();
+        expect(panel()!.style.width).toBe("350px");
+        picker.unmount();
+    });
+
     it("返回选单：回到原来那一页、浮层留着；换好了（宿主收走 handoff）浮层关掉、焦点回到触发器", async () => {
         const picker = await mounted(at({kind: "confirm"}));
         choice("back").click();

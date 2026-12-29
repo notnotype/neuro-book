@@ -3,7 +3,8 @@ import type {AgentContextInspector, AgentMessageEditor, AgentModelPicker, AgentM
 import type {AgentQueuedMessages} from "@notnotype/nb-agent-ui/lab";
 import type {AgentConversationContext, ComposerView} from "@notnotype/nb-agent-ui";
 import {conversationContext} from "./data";
-import {codexEffort, externalParts, lockModels, READY_ENGINES, sampleEngine} from "./external-samples";
+import type {LabHandoff} from "./lab-handoff";
+import {codexEffort, externalParts, READY_ENGINES, sampleEngine} from "./external-samples";
 import type {SampleLocale} from "./external-samples";
 import type {LabFixtureDefinition} from "../define";
 
@@ -269,7 +270,7 @@ const effort = (patch: Partial<NonNullable<ComposerView["effort"]>> = {}): NonNu
 const ENGLISH_ROLE_NAMES: Record<string, string> = {"role:tiny": "Tiny", "role:fast": "Fast", "role:main": "Main", "role:deep": "Deep", "role:compaction": "Compaction", "role:lore": "Lore research"};
 const base = {roles: PICKER_ROLES, models: PICKER_MODELS, groups: PICKER_GROUPS, modelKey: "role:main", effectiveModel: "DeepSeek V4", thinkingLevels: [] as string[], thinking: null, canManage: true};
 const shellEffort = (patch: Partial<NonNullable<ComposerView["effort"]>> = {}): NonNullable<ComposerView["effort"]> => effort({levels: ["low", "medium", "high", "xhigh", "max"], value: "medium", source: "role", follow: {source: "role", name: "主力", value: "medium"}, ...patch});
-const shell = (patch: Partial<ComposerView> = {}, lab: {labOpen?: "models"; labWidth?: number; labFresh?: boolean; labLocale?: SampleLocale} = {}): RolePickerScene["input"] => ({props: {
+const shell = (patch: Partial<ComposerView> = {}, lab: {labOpen?: "models"; labWidth?: number; labFresh?: boolean; labLocale?: SampleLocale; labHandoff?: LabHandoff} = {}): RolePickerScene["input"] => ({props: {
     ...({labShell: true, ...lab} as object),
     roles: SHELL_ROLES, models: SHELL_MODELS, groups: SHELL_GROUPS, handy: SHELL_HANDY, modelKey: "", effectiveModel: "Claude Sonnet 4.5",
     thinkingLevels: [], thinking: null, thinkingStyle: "armillary", effort: shellEffort(), ...patch,
@@ -286,10 +287,12 @@ const both = (engines: Parameters<typeof externalParts>[0], patch: Partial<Compo
     }, {labOpen: "models", labFresh: true, ...lab});
 };
 const CODEX_CHOSEN: Partial<ComposerView> = {modelKey: "external:codex/gpt-6-luna", effectiveModel: null, effort: codexEffort("high")};
-const lockedIn = (side: "builtin" | "external"): Partial<ComposerView> => {
-    const {models} = (both(READY_ENGINES).props as unknown as ComposerView);
-    return {models: lockModels(models, "zh-CN", side), ...(side === "builtin" ? {roles: SHELL_ROLES.map((role) => ({...role, locked: "要新开一场"})), ...CODEX_CHOSEN} : {modelKey: "anthropic/claude-opus-4-5", effectiveModel: "Claude Opus 4.5"})};
-};
+const OPUS_CHOSEN: Partial<ComposerView> = {modelKey: "anthropic/claude-opus-4-5", effectiveModel: "Claude Opus 4.5"};
+const DRAFTED: Partial<ComposerView> = {draft: {text: "接着写钟声响了之后，陈砚推门出去那一段。", version: 1}};
+/** 聊到一半换到另一边：状态机是产品的（`model-handoff.ts`），只有服务端是假的。 */
+const handoffScene = (id: string, label: string, side: "builtin" | "external", labHandoff: Partial<LabHandoff> = {}, lab: Parameters<typeof shell>[1] = {}): RolePickerScene => (
+    {id: `handoff-${id}`, label: `整画布：换模型接着聊，${label}`, input: both(READY_ENGINES, {...(side === "builtin" ? OPUS_CHOSEN : CODEX_CHOSEN), ...DRAFTED}, {labFresh: false, labHandoff: {to: side === "builtin" ? "external:codex/gpt-6-luna" : "anthropic/claude-opus-4-5", ...labHandoff}, ...lab})}
+);
 
 export const agentRoleModelPickerScenes: RolePickerScene[] = [
     {id: "external-ready", label: "整画布：自己接的与外部 Agent 两块，都能选", input: both(READY_ENGINES)},
@@ -303,8 +306,21 @@ export const agentRoleModelPickerScenes: RolePickerScene[] = [
     {id: "external-setup", label: "整画布：一家没装、一家没登录，组头留在原位给一步", input: both([sampleEngine("codex", "not-installed"), sampleEngine("antigravity", "antigravity-logged-out")])},
     {id: "external-used-up", label: "整画布：一家额度用完、一家清单没取到", input: both([sampleEngine("codex", "full"), sampleEngine("antigravity", null)])},
     {id: "external-loading", label: "整画布：一家正在取、一家正在登录", input: both([sampleEngine("codex", null, {loading: true}), sampleEngine("antigravity", null, {loggingIn: true})])},
-    {id: "external-locked", label: "整画布：聊到一半的内置对话，外部的要新开一场", input: both(READY_ENGINES, lockedIn("external"), {labFresh: false})},
-    {id: "external-locked-builtin", label: "整画布：聊到一半的 Codex 对话，自己接的要新开一场", input: both(READY_ENGINES, lockedIn("builtin"), {labFresh: false})},
+    handoffScene("to-external", "自己接的 → Codex，确认", "builtin"),
+    handoffScene("to-builtin", "Codex → 自己接的，确认", "external"),
+    handoffScene("bot", "Bot 的对话，守在原地的是它", "builtin", {bot: true}),
+    handoffScene("running", "正在回复，三选一（选停下会真的等它收口）", "builtin", {bot: true, talk: "running"}),
+    handoffScene("approval", "有等批准的，三选一（先去处理会带到审批那里）", "builtin", {bot: true, talk: "approval"}),
+    handoffScene("queued", "定了等说完再换，输入框上方一条能取消", "builtin", {bot: true, talk: "running", choose: "wait"}),
+    handoffScene("moving", "交接中，停在整理前情", "builtin", {bot: true, outcome: "hold", choose: "confirm"}),
+    handoffScene("failed-login", "没换成：没登录，给一步修复", "builtin", {outcome: "login", choose: "confirm"}),
+    handoffScene("failed-write", "没换成：写不进磁盘", "external", {outcome: "write", choose: "confirm"}),
+    handoffScene("trace", "已经换过去，消息流里一道轻痕，能换回", "builtin", {bot: true, landed: true}),
+    handoffScene("trace-builtin", "已经换回自己接的，前面几道轻痕没有“换回”", "external", {landed: true}),
+    handoffScene("narrow", "380 宽，确认", "builtin", {bot: true}, {labWidth: 380}),
+    handoffScene("narrow-running", "380 宽，正在回复", "builtin", {bot: true, talk: "running"}, {labWidth: 380}),
+    handoffScene("narrow-failed", "380 宽，没登录", "builtin", {outcome: "login", choose: "confirm"}, {labWidth: 380}),
+    handoffScene("english", "英文，380 宽，有等批准的", "builtin", {bot: true, talk: "approval"}, {labWidth: 380, labLocale: "en-US"}),
     {id: "external-narrow", label: "整画布：380 宽，两块", input: both(READY_ENGINES, {}, {labWidth: 380})},
     {id: "external-setup-narrow", label: "整画布：380 宽，没装与没登录", input: both([sampleEngine("codex", "not-installed"), sampleEngine("antigravity", "antigravity-logged-out")], {}, {labWidth: 380})},
     {id: "roles-f2", label: "整画布：按角色，思考是星渊天仪（缺省样式），六档", input: shell()},

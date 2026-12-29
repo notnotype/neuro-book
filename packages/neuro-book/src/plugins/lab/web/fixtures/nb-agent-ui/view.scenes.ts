@@ -8,6 +8,7 @@ import {codexEffort, externalParts, READY_ENGINES} from "./external-samples";
 import {harnessReplayEvents} from "./harness-replay";
 import {
     answerMessages,
+    BOT_AVATAR,
     longConversationMessages,
     unverifiedReplyMessages,
     conversationContext,
@@ -119,7 +120,6 @@ const resumeScenes = (locale: "zh-CN" | "en-US"): Scene[] => {
 };
 
 /** Lab 不连服务端，bot 的头像用一张内联的图代替（产品里是 `nbook.bots` 的头像地址）。 */
-const BOT_AVATAR = `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><circle cx='10' cy='10' r='10' fill='#c9a7e8'/><circle cx='7' cy='9' r='1.5' fill='#5b3a7a'/><circle cx='13' cy='9' r='1.5' fill='#5b3a7a'/></svg>")}`;
 
 /**
  * bot 档（ui/agent-conversation-view.md 的“用法档”）：顶栏是 bot 的名字与头像，没有新建与会话列表；审批在停靠区、输入框照常可用；

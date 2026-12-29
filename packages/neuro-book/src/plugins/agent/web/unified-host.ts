@@ -20,7 +20,7 @@ import type {TextResolver} from "nbook/shared/localized-text";
 
 import {activeChain, BOT_OWNER_PLUGIN, EXTERNAL_MEDIA_SCHEME} from "../shared/external-chats";
 import type {ChatFailure, ChatItem, ExternalRuntime, RuntimePick} from "../shared/external-chats";
-import type {modelSwitchContract, SwitchFailure, SwitchModel} from "../shared/model-switch";
+import type {modelSwitchContract, SwitchModel} from "../shared/model-switch";
 import {agentText} from "../shared/text";
 import {EXTERNAL_RUNTIME_META} from "./external-chats";
 import type {ExternalChats, ExternalLane} from "./external-chats";
@@ -28,8 +28,8 @@ import {joinTimeline, switchTrace, tidyTraces} from "./external-legs";
 import type {LegReader} from "./external-legs";
 import {engineConnected, engineNotice, externalEffort, externalGroupId, externalGroups, externalModelKey, externalModels, levelToEffort, originIcon, parseExternalModelKey, runtimeOfGroup} from "./external-models";
 import type {ExternalEngine, ExternalTexts} from "./external-models";
-import {createModelHandoff} from "./model-handoff";
-import type {CarriedDraft, HandoffFailure, HandoffTarget} from "./model-handoff";
+import {createModelHandoff, explainSwitch, handoffPage} from "./model-handoff";
+import type {CarriedDraft, HandoffTarget} from "./model-handoff";
 import type {ModelPicks} from "./model-picks";
 import type {SessionHost} from "./session-host";
 
@@ -553,25 +553,6 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         if (modelsOf.value.some((model) => model.key === used)) deps.picks.used(used);
     };
 
-    const explain = (failure: SwitchFailure, target: SwitchModel): HandoffFailure => {
-        const engine = parseExternalModelKey(target.key)?.runtime;
-        if (failure.code === "engine" && failure.failure !== undefined && engine !== undefined) {
-            const {code} = failure.failure;
-            const action: ExternalSetupAction = code === "not-installed" ? "install" : code === "not-logged-in" ? "login" : code === "usage-limit" ? "usage" : "manage";
-            const fixable = code !== "persona-unavailable" && code !== "model-unavailable";
-            return {
-                title: agentText(`externalChats.failure.${code}.title`, {agent: EXTERNAL_RUNTIME_META[engine].name}),
-                reason: code === "failed" && failure.failure.detail !== undefined ? failure.failure.detail : code === "not-logged-in" ? agentText("externalChats.picker.loginHint") : lane.failureMessage(failure.failure, engine),
-                ...(fixable ? {fix: {label: agentText(action === "manage" ? "externalChats.handoff.checkConnection" : `externalChats.picker.action.${action}`), run: () => deps.setup(engine, action)}} : {}),
-            };
-        }
-        return {
-            title: agentText("externalChats.handoff.failed.title"),
-            reason: agentText(`externalChats.handoff.failed.${failure.code === "engine" || failure.code === "cancelled" ? "unreachable" : failure.code}`),
-            ...(failure.code === "builtin-model" ? {fix: {label: agentText("externalChats.picker.action.manage"), run: () => native.act({type: "model.manage"})}} : {}),
-        };
-    };
-
     const handoff = createModelHandoff({
         remote: deps.switches,
         caller: () => native.sessionId.value,
@@ -590,22 +571,14 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         carry: carryDraft,
         describe: (target) => {
             const from = here();
-            const outside = parseExternalModelKey(target.key) !== null;
-            const origin = (key: string): TextRef => agentText(parseExternalModelKey(key) === null ? "externalChats.handoff.originBuiltin" : "externalChats.handoff.originExternal");
             const icon = iconOf(from.key);
-            const identity = native.ctx.value.session?.identity;
-            return {
-                from: {name: from.name, origin: origin(from.key), ...(icon === undefined ? {} : {icon})},
-                to: {name: target.name, origin: origin(target.key), ...(target.icon === undefined ? {} : {icon: target.icon})},
-                tag: agentText(outside ? "externalChats.handoff.tagExternal" : "externalChats.handoff.tagBuiltin"),
-                companion: identity === undefined
-                    ? {still: agentText("externalChats.handoff.stillChat"), icon: "i-lucide-message-circle"}
-                    : {still: agentText("externalChats.handoff.stillBot", {name: identity.name}), ...(identity.avatar === undefined ? {} : {avatar: identity.avatar})},
-                stays: identity === undefined ? agentText("externalChats.handoff.staysChat") : agentText("externalChats.handoff.staysBot", {name: identity.name}),
-                carries: agentText(outside ? "externalChats.handoff.carriesExternal" : "externalChats.handoff.carriesBuiltin"),
-            };
+            return handoffPage({...from, ...(icon === undefined ? {} : {icon})}, target, native.ctx.value.session?.identity ?? null);
         },
-        explain,
+        explain: (failure, target) => explainSwitch(failure, target, {
+            engineMessage: (reason, engine) => (reason.code === "not-logged-in" ? say("externalChats.picker.loginHint") : lane.failureMessage(reason, engine)),
+            setup: deps.setup,
+            manageModels: () => native.act({type: "model.manage"}),
+        }),
         occupiedText: (kind) => {
             const name = native.ctx.value.session?.identity?.name ?? (external.value ? EXTERNAL_RUNTIME_META[lane.activeRuntime.value].name : native.ctx.value.session?.profileName ?? "");
             return agentText(kind === "approval" ? "externalChats.handoff.approval" : "externalChats.handoff.running", {name});

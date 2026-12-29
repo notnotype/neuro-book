@@ -461,7 +461,9 @@ function reviewPending(): void {
         target.focus({preventScroll: true});
         if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true || typeof target.animate !== "function") return;
         const glow = "0 0 0 3px color-mix(in srgb, var(--accent-main) 45%, transparent)";
-        target.animate([{boxShadow: "0 0 0 0 transparent"}, {boxShadow: glow, offset: 0.25}, {boxShadow: glow, offset: 0.6}, {boxShadow: "0 0 0 0 transparent"}], {duration: 1400, easing: "ease-out"});
+        // 亮的是外层容器，它自己没有圆角：借里面那张卡片的。
+        const borderRadius = getComputedStyle(target.querySelector(".acv-wizard-frame") ?? target).borderRadius;
+        target.animate([{boxShadow: "0 0 0 0 transparent", borderRadius}, {boxShadow: glow, borderRadius, offset: 0.25}, {boxShadow: glow, borderRadius, offset: 0.6}, {boxShadow: "0 0 0 0 transparent", borderRadius}], {duration: 1400, easing: "ease-out"});
     });
 }
 

@@ -1655,10 +1655,10 @@
             "tagExternal": "换用外部 Agent",
             "stillBot": "还是{{name}}",
             "stillChat": "还是这场对话",
-            "staysBot": "{{name}}的人设、记忆和前面的记录都在，随时能换回来。",
-            "staysChat": "前面的记录都在，随时能换回来。",
+            "staysBot": "{{name}}的人设、记忆和记录都在，随时能换回。",
+            "staysChat": "前面的记录都在，随时能换回。",
             "carriesBuiltin": "前面的原话、回复和图片都完整带过去。",
-            "carriesExternal": "前情摘要和原记录的位置；对话长的话要等几秒。",
+            "carriesExternal": "前情摘要和原记录的位置，长对话要等几秒。",
             "running": "{{name}}还在说这一条。",
             "approval": "对话里还有一处等你点头。",
             "settling": {
@@ -1674,7 +1674,8 @@
             },
             "checkConnection": "检查工具连接",
             "noImages": "这个模型看不了图。换一个能看图的，或者拿掉草稿里的图片再发",
-            "traceNote": "已带前情摘要，人设与记忆留在原地",
+            "traceNote": "已带前情摘要，前面的记录留在原地",
+            "traceNoteBot": "已带前情摘要，人设与记忆留在原地",
             "failed": {
                 "title": "没有换成",
                 "unreachable": "没等到 NeuroBook 的回应。",

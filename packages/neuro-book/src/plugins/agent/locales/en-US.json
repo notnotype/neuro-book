@@ -1652,7 +1652,7 @@
             "originBuiltin": "Your provider",
             "originExternal": "External agent",
             "tagBuiltin": "To your provider",
-            "tagExternal": "To an external agent",
+            "tagExternal": "To external agent",
             "stillBot": "Still {{name}}",
             "stillChat": "Same conversation",
             "staysBot": "{{name}}'s persona, memory and everything said so far. Switch back any time.",
@@ -1674,7 +1674,8 @@
             },
             "checkConnection": "Check connection",
             "noImages": "This model can't see images. Pick one that can, or remove the images from your draft",
-            "traceNote": "Summary carried over; persona and memory stay in place",
+            "traceNote": "Summary carried over; the earlier record stays in place",
+            "traceNoteBot": "Summary carried over; persona and memory stay in place",
             "failed": {
                 "title": "Couldn't switch",
                 "unreachable": "NeuroBook didn't respond.",

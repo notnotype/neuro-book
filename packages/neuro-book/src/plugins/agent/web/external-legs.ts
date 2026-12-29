@@ -73,16 +73,16 @@ export function switchTrace(chat: ChatItem, icon: ComposerIcon | undefined): Sys
     return switched === undefined ? null : {
         kind: "system", id: `switch:${chat.id}`, timestamp: switched.at, source: "model_switch", text: "",
         label: agentRef("stream.switchedTo", {model: switched.to.name}),
-        modelSwitch: switchView(switched.from, switched.to, true, icon),
+        modelSwitch: switchView(switched.from, switched.to, chat.botId === undefined ? "chat" : "bot", icon),
     };
 }
 
-/** 轻痕要画的内容；`digest`：带过去的是前情摘要，不是原话。 */
-export function switchView(from: SwitchModel, to: SwitchModel, digest: boolean, icon: ComposerIcon | undefined): NonNullable<SystemMessageView["modelSwitch"]> {
+/** 轻痕要画的内容；`digest`：带过去的是前情摘要时给，写明留在原地的是什么，带的是原话时为 null。 */
+export function switchView(from: SwitchModel, to: SwitchModel, digest: "chat" | "bot" | null, icon: ComposerIcon | undefined): NonNullable<SystemMessageView["modelSwitch"]> {
     return {
         model: to.name,
         ...(icon === undefined ? {} : {icon}),
-        ...(digest ? {note: agentText("externalChats.handoff.traceNote")} : {}),
+        ...(digest === null ? {} : {note: agentText(digest === "bot" ? "externalChats.handoff.traceNoteBot" : "externalChats.handoff.traceNote")}),
         back: {modelKey: from.key, label: from.name},
     };
 }
