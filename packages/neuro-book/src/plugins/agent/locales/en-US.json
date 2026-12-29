@@ -123,6 +123,10 @@
             "title": "Record request headers",
             "description": "Keys are masked, except those a gateway of your own puts in other headers"
         },
+        "codexEnabled": {
+            "title": "Enable Codex",
+            "description": "Hides Codex from model pickers and status bar quota without removing history or settings"
+        },
         "codexPath": {
             "title": "Codex program location",
             "description": "Used when you chat with Codex; leave it empty to use the one installed on this computer"
@@ -133,6 +137,14 @@
         "codexEffort": {
             "title": "Thinking level"
         },
+        "codexModels": {
+            "title": "Codex model preferences",
+            "description": "Per-model enabled state and default thinking level"
+        },
+        "antigravityEnabled": {
+            "title": "Enable Antigravity",
+            "description": "Hides Antigravity from model pickers and status bar quota without removing history or settings"
+        },
         "antigravityPath": {
             "title": "Antigravity program location",
             "description": "Used when you chat with Antigravity; leave it empty to use agy installed on this computer"
@@ -142,6 +154,10 @@
         },
         "antigravityEffort": {
             "title": "Thinking level"
+        },
+        "antigravityModels": {
+            "title": "Antigravity model preferences",
+            "description": "Per-model enabled state and default thinking level"
         },
         "thinkingStyle": {
             "title": "Thinking animation",
@@ -828,6 +844,9 @@
         },
         "open-antigravity": {
             "title": "Chat with Antigravity"
+        },
+        "enable-external-calls": {
+            "title": "Allow external Agents to read and write works"
         }
     },
     "state": {
@@ -848,30 +867,50 @@
         }
     },
     "settingsPages": {
-        "external": {
-            "title": "External agents",
-            "description": "Background tray mode, terminal command and book access for programs such as Codex, Antigravity and Claude Code",
-            "access": "Background running and external access",
-            "off": "This has no effect while Codex, Antigravity and Claude Code are not allowed to use your projects",
+        "external-usage": {
+            "title": "Usage",
+            "description": "Live plan usage, reset times and fallback models for Codex and Antigravity",
             "keywords": {
-                "calls": "allow external Agent calls, writes by external agents, approval mode, ask every time, command line, subscription, system tray, background running, nbook command"
+                "usage": "usage, quota, limits, reset, remaining, plan",
+                "standby": "fallback models, switch model"
+            }
+        },
+        "external": {
+            "title": "Book Access",
+            "description": "Background tray mode, terminal command and book access for programs such as Codex, Antigravity and Claude Code",
+            "access": "Book access and background service",
+            "off": "This has no effect while Codex, Antigravity and Claude Code are not allowed to use your projects",
+            "closeOptions": {
+                "tray": "Stay in system tray",
+                "quit": "Quit NeuroBook"
+            },
+            "rules": {
+                "toggle": "Remembered rules ({{count}})",
+                "expand": "Show",
+                "collapse": "Hide",
+                "scopeNote": "Applies only to calls through NeuroBook's book tools, not to commands an external program runs itself.",
+                "empty": "No remembered rules yet; choices saved with “Always allow” appear here.",
+                "revoke": "Revoke"
+            },
+            "keywords": {
+                "calls": "allow external Agent calls, writes by external agents, book access, approval mode, ask every time, remembered rules, command line, subscription, system tray, background running, nbook command"
             }
         },
         "antigravity": {
             "title": "Antigravity",
-            "description": "Whether it works, the signed-in account, defaults for new chats and what's left of your usage",
+            "description": "Whether it works, the signed-in account, available model catalog and default thinking levels",
             "keywords": {
                 "usage": "usage, quota, limits, reset, agy",
-                "model": "default model, thinking level, Gemini, Claude",
+                "model": "model catalog, default model, thinking level, Gemini, Claude",
                 "account": "sign in, Google account, plan, version, ACP"
             }
         },
         "codex": {
             "title": "Codex",
-            "description": "Whether it works, the signed-in account, defaults for new chats and what's left of your usage",
+            "description": "Whether it works, the signed-in account, available model catalog and default thinking levels",
             "keywords": {
                 "usage": "usage, quota, limits, reset",
-                "model": "default model, thinking level",
+                "model": "model catalog, default model, thinking level",
                 "account": "sign in, account, plan, version"
             },
             "checking": "Checking",
@@ -895,7 +934,83 @@
             "noEffort": "{{name}} has no thinking levels",
             "needsCodex": "Available once {{agent}} is ready",
             "program": "Program",
-            "unavailable": "Unknown"
+            "unavailable": "Unknown",
+            "status": {
+                "ready": "Ready",
+                "disabled": "Disabled",
+                "checking": "Checking",
+                "notInstalled": "Not installed",
+                "notLoggedIn": "Not signed in",
+                "expired": "Sign-in expired",
+                "invalidPath": "The custom {{agent}} path is not valid",
+                "catalogFailed": "Catalog unavailable",
+                "quotaExhausted": "Limit reached",
+                "startFailed": "Failed to start"
+            },
+            "viewUsage": "View usage",
+            "enabledLabel": "Enabled",
+            "disabledLabel": "Disabled",
+            "toggleAgent": "Enable or disable {{agent}}",
+            "install": {
+                "missingTitle": "{{agent}} was not found on this computer",
+                "missingHint": "Install the official CLI and check again, or enter an existing binary path",
+                "detect": "Check again",
+                "manualPath": "Enter path",
+                "copy": "Copy",
+                "copied": "Copied"
+            },
+            "auth": {
+                "notLoggedInTitle": "Not signed in",
+                "notLoggedInHint": "Sign in with the official CLI on the right, or run {{command}} in a terminal",
+                "loginAction": "Sign in",
+                "loggingIn": "Signing in…",
+                "copyCommand": "Copy command",
+                "localLoginMeta": "{{plan}} · Official local CLI sign-in",
+                "localLoginOnly": "Signed in via official local CLI"
+            },
+            "location": {
+                "auto": "Location · Found automatically",
+                "custom": "Location · Custom path",
+                "autoWithVersion": "Location · Automatic (Version {{version}})",
+                "customWithVersion": "Location · Custom (Version {{version}})",
+                "autoPlaceholder": "Resolved automatically from system PATH",
+                "edit": "Change path",
+                "collapse": "Hide",
+                "inputPlaceholder": "Enter full executable path",
+                "resetAuto": "Use automatic",
+                "save": "Save"
+            },
+            "catalog": {
+                "title": "Models",
+                "count": "{{enabled}}/{{total}} active",
+                "fetchedAt": "Fetched {{time}}",
+                "refresh": "Refresh model list",
+                "searchPlaceholder": "Search models…",
+                "filters": {
+                    "all": "All",
+                    "reasoning": "Reasoning",
+                    "vision": "Vision",
+                    "enabled": "Active",
+                    "starred": "Starred",
+                    "noVision": "No image input",
+                    "ariaLabel": "Filter models"
+                },
+                "star": "Star model",
+                "unstar": "Unstar model",
+                "capReasoning": "Supports reasoning",
+                "capVision": "Supports image input",
+                "capNoVision": "No image input",
+                "effortPrefix": "Thinking: {{level}}",
+                "noEffortShort": "No levels",
+                "enableModel": "Enable {{name}}",
+                "loading": "Loading available models…",
+                "failed": "Couldn't load the model list.",
+                "retry": "Try again",
+                "notReady": "Available models appear here once installed and signed in.",
+                "customProvider": "Using a custom provider in the CLI config; models follow its own config.",
+                "filteredEmpty": "No models match the current filter",
+                "clearFilter": "Clear filter"
+            }
         },
         "status-line": {
             "title": "The line under the composer",
@@ -1467,5 +1582,66 @@
             "noneApiKey": "API keys are billed by usage; there are no plan limits",
             "noneGcp": "Google Cloud is billed by usage; there are no plan limits"
         }
+    },
+    "externalUsage": {
+        "rail": {
+            "ariaLabel": "External Agent sections",
+            "narrowSelect": "Switch external Agent section",
+            "groupShared": "Shared",
+            "groupPrograms": "Local Programs",
+            "usage": "Usage",
+            "access": "Book Access",
+            "mcp": "Connection Config",
+            "offBadge": "Off",
+            "disabledBadge": "Off",
+            "usingCount": "{{count}} active"
+        },
+        "verdict": {
+            "exhausted": "{{agent}} has reached its limit; switch to another model below to keep writing",
+            "exhaustedReset": "{{agent}} has reached its limit ({{reset}})",
+            "tight": "{{agent}} is at {{percent}}% used",
+            "tightGroup": "{{agent}} · {{group}} is at {{percent}}% ({{reset}})",
+            "bothReady": "Both external agents are ready to use",
+            "oneReady": "{{agent}} is ready to use",
+            "noneReady": "Enable and sign in to an external agent to view live usage here",
+            "refresh": "Refresh"
+        },
+        "card": {
+            "canWrite": "Available",
+            "tight": "Running low",
+            "exhausted": "Limit reached",
+            "payg": "Pay-as-you-go",
+            "disabled": "Disabled",
+            "notInstalled": "Not installed",
+            "notLoggedIn": "Not signed in",
+            "invalidPath": "Invalid path",
+            "checking": "Checking",
+            "failedBadge": "Unavailable",
+            "primaryGroup": "Primary limit",
+            "disabledHint": "Disabled; re-enable to view usage",
+            "notInstalledHint": "Official CLI is not installed on this computer",
+            "invalidPathHint": "Custom program path is invalid",
+            "notLoggedInHint": "Sign in to load plan usage",
+            "goFix": "Configure",
+            "localAuth": "Uses local CLI sign-in",
+            "manageModels": "Account & Models"
+        },
+        "standby": {
+            "title": "Available alternatives when limits run out",
+            "meta": "From connected providers or another ready external agent",
+            "builtinOrigin": "{{provider}} · Connected provider",
+            "externalOrigin": "Local external agent · Available",
+            "openRoles": "Set in Default Models",
+            "openExternalChat": "Open chat"
+        }
+    },
+    "externalQuota": {
+        "disabled": "Disabled",
+        "notInstalled": "Official CLI not installed",
+        "invalidPath": "Invalid binary path",
+        "notLoggedIn": "Not signed in",
+        "shortFailed": "Retry",
+        "shortPayg": "PAYG",
+        "capsuleTitle": "{{agent}} · {{percent}}% used"
     }
 }

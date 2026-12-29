@@ -36,6 +36,7 @@ const props = withDefaults(defineProps<{
     loadError?: string | null;
     now: number;
     desktop: LocalServiceDesktopBridge;
+    defaultExpanded?: boolean;
     onRefresh?: () => Promise<void>;
     onRestartCurrent?: (options: {readonly force: boolean}) => Promise<RestartCurrentResult>;
     onStopCurrent?: (options: {readonly force: boolean}) => Promise<StopCurrentResult>;
@@ -44,6 +45,7 @@ const props = withDefaults(defineProps<{
     context?: unknown;
 }>(), {
     loadError: null,
+    defaultExpanded: false,
     onRefresh: undefined,
     onRestartCurrent: undefined,
     onStopCurrent: undefined,
@@ -74,6 +76,7 @@ const actionLocked = computed(() => busy.value !== null || confirmOpen.value);
 
 const current = computed(() => props.overview?.current ?? null);
 const others = computed(() => props.overview?.others ?? []);
+const detailsOpen = ref(props.defaultExpanded);
 
 const resolvedOwnershipMode = computed((): ServerOwnershipMode | null => {
     if (!props.desktop.inDesktop) return null;
@@ -427,6 +430,16 @@ async function runConfirmed(): Promise<string | null> {
         <SettingsGroup :title="text('localService.title')">
             <template #actions>
                 <Button
+                    v-if="current !== null"
+                    size="sm"
+                    variant="ghost"
+                    :aria-expanded="detailsOpen ? 'true' : 'false'"
+                    data-local-service-toggle-details
+                    @click="detailsOpen = !detailsOpen"
+                >
+                    {{ detailsOpen ? text("localService.hideDetails") : text("localService.details") }}
+                </Button>
+                <Button
                     v-if="onRefresh !== undefined"
                     size="sm"
                     variant="ghost"
@@ -460,86 +473,108 @@ async function runConfirmed(): Promise<string | null> {
             </div>
 
             <template v-else>
-                <div class="local-service-page__row" data-local-service-current>
-                    <div class="local-service-page__main">
-                        <div class="local-service-page__info">
-                            <div class="local-service-page__heading">
-                                <span
-                                    class="local-service-page__dot"
-                                    :class="`local-service-page__dot--${currentDotTone}`"
-                                    aria-hidden="true"
-                                ></span>
-                                <span class="local-service-page__name">{{ currentTitle }}</span>
-                            </div>
-                            <div class="local-service-page__meta">
-                                <span class="local-service-page__mono">{{ endpointLabel(current.httpPort, current.url) }}</span>
-                                <span aria-hidden="true">·</span>
-                                <span class="local-service-page__tabular">{{ text("localService.meta.pid", {pid: current.pid}) }}</span>
-                                <span aria-hidden="true">·</span>
-                                <span class="local-service-page__tabular">{{ formatUptime(current.startedAt) }}</span>
-                                <span aria-hidden="true">·</span>
-                                <span>{{ text("localService.meta.stateRoot", {label: current.stateRootLabel}) }}</span>
-                                <template v-if="current.portShifted">
+                <div class="local-service-page__current-wrap">
+                    <div v-if="!detailsOpen" class="local-service-page__row local-service-page__summary" data-local-service-summary>
+                        <div class="local-service-page__summary-line">
+                            <span
+                                class="local-service-page__dot"
+                                :class="`local-service-page__dot--${currentDotTone}`"
+                                aria-hidden="true"
+                            ></span>
+                            <span class="local-service-page__name">{{ currentTitle }}</span>
+                            <span class="local-service-page__summary-meta local-service-page__tabular">{{ formatUptime(current.startedAt) }}</span>
+                            <span v-if="others.length > 0" class="local-service-page__summary-tag local-service-page__tabular">
+                                {{ text("localService.meta.othersShort", {count: others.length}) }}
+                            </span>
+                            <span v-else-if="current.portShifted" class="local-service-page__shifted local-service-page__summary-meta">
+                                {{ text("localService.meta.portShifted") }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <Collapsible :open="detailsOpen">
+                    <div class="local-service-page__row" data-local-service-current>
+                        <div class="local-service-page__main">
+                            <div class="local-service-page__info">
+                                <div class="local-service-page__heading">
+                                    <span
+                                        class="local-service-page__dot"
+                                        :class="`local-service-page__dot--${currentDotTone}`"
+                                        aria-hidden="true"
+                                    ></span>
+                                    <span class="local-service-page__name">{{ currentTitle }}</span>
+                                </div>
+                                <div class="local-service-page__meta">
+                                    <span class="local-service-page__mono">{{ endpointLabel(current.httpPort, current.url) }}</span>
                                     <span aria-hidden="true">·</span>
-                                    <span class="local-service-page__shifted">{{ text("localService.meta.portShifted") }}</span>
-                                </template>
+                                    <span class="local-service-page__tabular">{{ text("localService.meta.pid", {pid: current.pid}) }}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span class="local-service-page__tabular">{{ formatUptime(current.startedAt) }}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{{ text("localService.meta.stateRoot", {label: current.stateRootLabel}) }}</span>
+                                    <template v-if="current.portShifted">
+                                        <span aria-hidden="true">·</span>
+                                        <span class="local-service-page__shifted">{{ text("localService.meta.portShifted") }}</span>
+                                    </template>
+                                </div>
+                                <p v-if="isExternalInDesktop" class="local-service-page__note">
+                                    {{ text("localService.meta.externalNote") }}
+                                </p>
+                                <p v-if="restartDisabledReason !== null" :id="disabledReasonId" class="local-service-page__note">
+                                    {{ restartDisabledReason }}
+                                </p>
                             </div>
-                            <p v-if="isExternalInDesktop" class="local-service-page__note">
-                                {{ text("localService.meta.externalNote") }}
-                            </p>
-                            <p v-if="restartDisabledReason !== null" :id="disabledReasonId" class="local-service-page__note">
-                                {{ restartDisabledReason }}
-                            </p>
+
+                            <div class="local-service-page__controls">
+                                <Button
+                                    v-if="isExternalInDesktop && desktop.adoptServer !== undefined"
+                                    size="sm"
+                                    variant="primary"
+                                    :disabled="actionLocked && busy !== 'adopt'"
+                                    :loading="busy === 'adopt'"
+                                    data-local-service-adopt
+                                    @click="handleAdopt"
+                                >
+                                    {{ text("localService.actions.adopt") }}
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    :disabled="!current.restartAvailable || (actionLocked && busy !== 'restart')"
+                                    :aria-describedby="restartDisabledReason !== null ? disabledReasonId : undefined"
+                                    :loading="busy === 'restart'"
+                                    data-local-service-restart
+                                    @click="handleRestart"
+                                >
+                                    {{ text("localService.actions.restart") }}
+                                </Button>
+                                <Button
+                                    v-if="isExternalInDesktop || !desktop.inDesktop"
+                                    size="sm"
+                                    variant="secondary"
+                                    :disabled="actionLocked && busy !== 'stop-current'"
+                                    :loading="busy === 'stop-current'"
+                                    data-local-service-stop
+                                    @click="askStopCurrent"
+                                >
+                                    {{ text("localService.actions.stop") }}
+                                </Button>
+                            </div>
                         </div>
 
-                        <div class="local-service-page__controls">
-                            <Button
-                                v-if="isExternalInDesktop && desktop.adoptServer !== undefined"
-                                size="sm"
-                                variant="primary"
-                                :disabled="actionLocked && busy !== 'adopt'"
-                                :loading="busy === 'adopt'"
-                                data-local-service-adopt
-                                @click="handleAdopt"
+                        <div class="local-service-page__feedback-wrap" :data-open="feedback === null ? undefined : ''">
+                            <p
+                                class="local-service-page__feedback"
+                                :class="feedback === null ? null : `local-service-page__feedback--${feedback.tone}`"
+                                role="status"
+                                aria-live="polite"
+                                data-local-service-status
                             >
-                                {{ text("localService.actions.adopt") }}
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                :disabled="!current.restartAvailable || (actionLocked && busy !== 'restart')"
-                                :aria-describedby="restartDisabledReason !== null ? disabledReasonId : undefined"
-                                :loading="busy === 'restart'"
-                                data-local-service-restart
-                                @click="handleRestart"
-                            >
-                                {{ text("localService.actions.restart") }}
-                            </Button>
-                            <Button
-                                v-if="isExternalInDesktop || !desktop.inDesktop"
-                                size="sm"
-                                variant="secondary"
-                                :disabled="actionLocked && busy !== 'stop-current'"
-                                :loading="busy === 'stop-current'"
-                                data-local-service-stop
-                                @click="askStopCurrent"
-                            >
-                                {{ text("localService.actions.stop") }}
-                            </Button>
+                                {{ feedback?.message ?? "" }}
+                            </p>
                         </div>
                     </div>
-
-                    <div class="local-service-page__feedback-wrap" :data-open="feedback === null ? undefined : ''">
-                        <p
-                            class="local-service-page__feedback"
-                            :class="feedback === null ? null : `local-service-page__feedback--${feedback.tone}`"
-                            role="status"
-                            aria-live="polite"
-                            data-local-service-status
-                        >
-                            {{ feedback?.message ?? "" }}
-                        </p>
-                    </div>
+                    </Collapsible>
                 </div>
 
                 <SettingsActionRow
@@ -561,7 +596,7 @@ async function runConfirmed(): Promise<string | null> {
             </template>
         </SettingsGroup>
 
-        <Collapsible :open="others.length > 0">
+        <Collapsible :open="detailsOpen && others.length > 0">
             <div class="local-service-page__others-space" data-local-service-others>
                 <SettingsGroup :title="text('localService.others.title')">
                     <div
@@ -656,10 +691,32 @@ async function runConfirmed(): Promise<string | null> {
 
 .local-service-page__row {
     display: flex;
-    min-height: 52px;
+    min-height: 48px;
     flex-direction: column;
     justify-content: center;
-    padding-block: var(--space-4);
+    padding-block: var(--space-3);
+}
+
+.local-service-page__summary-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+}
+
+.local-service-page__summary-meta {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: 18px;
+}
+
+.local-service-page__summary-tag {
+    padding: 0 7px;
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    line-height: 18px;
 }
 
 .local-service-page__loading {

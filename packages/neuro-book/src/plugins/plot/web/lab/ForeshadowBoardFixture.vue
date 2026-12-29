@@ -37,9 +37,13 @@ const board = shallowRef<InstanceType<typeof ForeshadowBoard> | null>(null);
 watch(board, async (instance) => {
     if (instance === null) return;
     await nextTick();
-    if (props.scene.startsWith("drawer-node")) instance.select("fs-bell", "fs-bell:38");
+    if (props.scene.startsWith("drawer-add-node")) {
+        instance.select("fs-bell", "fs-bell:38");
+        await nextTick();
+        document.querySelector<HTMLElement>("[data-fs-node-add]")?.click();
+    } else if (props.scene.startsWith("drawer-node")) instance.select("fs-bell", "fs-bell:38");
     else if (props.scene.startsWith("drawer")) instance.select("fs-bell", null);
-    else if (props.scene === "create") instance.openCreate(false);
+    else if (props.scene.startsWith("create")) instance.openCreate(false);
     else if (props.scene === "unplaced") document.querySelector<HTMLElement>("[data-fs-unplaced-fab]")?.click();
 });
 </script>

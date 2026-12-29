@@ -8,10 +8,10 @@
  * - 绝不改写决策的 `source` 字段（由内核在验签后写入）；遇到版本漂移或 `version-conflict` / `author-source-required`
  *   时重置勾选并提示重新核对。
  */
-import {computed, shallowRef, watch} from "vue";
+import {computed, nextTick, shallowRef, useTemplateRef, watch} from "vue";
 
 import type {ChapterItem, Decision} from "@notnotype/nb-canon/schema";
-import {Button, Checkbox, Field, Input, Popover, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, Field, Input, Popover, Select} from "@notnotype/nb-ui/components";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
@@ -50,6 +50,21 @@ const text = usePlotText();
 const NONE = "__none__";
 
 const action = shallowRef<DecisionAction>("decide");
+const homeAction = shallowRef<DecisionAction>("decide");
+const popoverBody = useTemplateRef<HTMLElement>("popoverBody");
+const enterAction = (next: DecisionAction): void => {
+    action.value = next;
+    void nextTick(() => {
+        popoverBody.value?.querySelector<HTMLElement>("[data-decision-back]")?.focus({preventScroll: true});
+    });
+};
+const backHome = (): void => {
+    const prev = action.value;
+    action.value = homeAction.value;
+    void nextTick(() => {
+        popoverBody.value?.querySelector<HTMLElement>(`[data-decision-enter="${prev}"]`)?.focus({preventScroll: true});
+    });
+};
 const saving = shallowRef(false);
 const error = shallowRef("");
 const confirmed = shallowRef(false);
@@ -71,27 +86,39 @@ const setSaving = (value: boolean): void => {
     emit("saving", value);
 };
 
-const availableActions = computed<{value: DecisionAction; label: string}[]>(() => {
+const ACTION_ICONS: Readonly<Record<DecisionAction, string>> = {
+    decide: "i-lucide-circle-check",
+    "edit-pending": "i-lucide-pencil",
+    drop: "i-lucide-archive",
+    "edit-decided": "i-lucide-pencil",
+    supersede: "i-lucide-replace",
+    reopen: "i-lucide-rotate-ccw",
+};
+
+const availableActions = computed<{value: DecisionAction; label: string; iconClass: string}[]>(() => {
     const status = props.target?.item.status;
     if (status === "pending") {
         return [
-            {value: "decide", label: text("decisions.actionDecide")},
-            {value: "edit-pending", label: text("decisions.actionEdit")},
-            {value: "drop", label: text("decisions.actionDrop")},
+            {value: "decide", label: text("decisions.actionDecide"), iconClass: ACTION_ICONS.decide},
+            {value: "edit-pending", label: text("decisions.actionEdit"), iconClass: ACTION_ICONS["edit-pending"]},
+            {value: "drop", label: text("decisions.actionDrop"), iconClass: ACTION_ICONS.drop},
         ];
     }
     if (status === "decided") {
         return [
-            {value: "edit-decided", label: text("decisions.actionEdit")},
-            {value: "supersede", label: text("decisions.actionSupersede")},
-            {value: "reopen", label: text("decisions.actionReopen")},
+            {value: "edit-decided", label: text("decisions.actionEdit"), iconClass: ACTION_ICONS["edit-decided"]},
+            {value: "supersede", label: text("decisions.actionSupersede"), iconClass: ACTION_ICONS.supersede},
+            {value: "reopen", label: text("decisions.actionReopen"), iconClass: ACTION_ICONS.reopen},
         ];
     }
     if (status === "dropped") {
-        return [{value: "reopen", label: text("decisions.actionReopen")}];
+        return [{value: "reopen", label: text("decisions.actionReopen"), iconClass: ACTION_ICONS.reopen}];
     }
     return [];
 });
+const otherActions = computed(() => availableActions.value.filter((opt) => opt.value !== homeAction.value));
+const homeLabel = computed(() => availableActions.value.find((opt) => opt.value === homeAction.value)?.label ?? "");
+const currentLabel = computed(() => availableActions.value.find((opt) => opt.value === action.value)?.label ?? "");
 
 const needsAuthorConfirm = computed(() => action.value !== "edit-pending");
 /** 勾选框写的是这一次要做的事，不是一句通用的“我确认”。 */
@@ -125,9 +152,11 @@ const syncFromTarget = (): void => {
     if (target === null) return;
     const item = target.item;
     const allowed = availableActions.value.map((opt) => opt.value);
-    action.value = target.initialAction !== undefined && allowed.includes(target.initialAction)
+    const resolved = target.initialAction !== undefined && allowed.includes(target.initialAction)
         ? target.initialAction
         : (allowed[0] ?? "edit-pending");
+    homeAction.value = resolved;
+    action.value = resolved;
     editText.value = item.text;
     editDue.value = item.due ?? NONE;
     editCandidates.value = item.candidates.join("\n");
@@ -305,16 +334,22 @@ const submit = async (): Promise<void> => {
         content-class="w-96 select-text"
         @update:open="(v: boolean) => { if (!saving) emit('update:open', v); }"
     >
-        <div v-if="props.target !== null" class="flex flex-col gap-3 text-[length:var(--text-xs)]" data-decision-popover>
+        <div v-if="props.target !== null" ref="popoverBody" class="flex flex-col gap-3 text-[length:var(--text-xs)]" data-decision-popover>
             <p class="text-[length:var(--text-sm)] font-medium text-[var(--text-main)]">{{ props.target.item.text }}</p>
 
-            <SegmentedControl
-                v-if="availableActions.length > 1"
-                size="sm"
-                :options="availableActions"
-                :model-value="action"
-                @update:model-value="(v) => (action = v as DecisionAction)"
-            />
+            <div v-if="action !== homeAction && availableActions.length > 1" class="decision-subhead" data-decision-subhead>
+                <button
+                    type="button"
+                    class="decision-back nb-ui-focus-ring"
+                    data-decision-back
+                    @click="backHome"
+                >
+                    <span class="i-lucide-arrow-left size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{{ homeLabel }}</span>
+                </button>
+                <span class="text-[var(--text-muted)]" aria-hidden="true">/</span>
+                <span class="min-w-0 truncate font-[var(--weight-strong)] text-[var(--text-main)]">{{ currentLabel }}</span>
+            </div>
 
             <div v-if="isStale" role="status" class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--status-warning)]" data-decision-confirm-stale>
                 <span>{{ text(needsAuthorConfirm ? "decisions.authorConfirmStale" : "decisions.staleNotice") }}</span>
@@ -423,6 +458,84 @@ const submit = async (): Promise<void> => {
                     @click="submit"
                 >{{ text(needsAuthorConfirm ? "decisions.confirm" : "decisions.save") }}</Button>
             </div>
+
+            <div v-if="action === homeAction && otherActions.length > 0" class="decision-drills border-t border-[var(--divider)] pt-2.5" data-decision-other-actions>
+                <button
+                    v-for="opt in otherActions"
+                    :key="opt.value"
+                    type="button"
+                    class="decision-drill nb-ui-focus-ring"
+                    :data-decision-enter="opt.value"
+                    @click="enterAction(opt.value)"
+                >
+                    <span :class="[opt.iconClass, 'size-3.5 shrink-0 text-[var(--text-muted)]']" aria-hidden="true" />
+                    <span class="min-w-0 flex-1 truncate text-left">{{ opt.label }}</span>
+                    <span class="i-lucide-chevron-right size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                </button>
+            </div>
         </div>
     </Popover>
 </template>
+
+<style scoped>
+.decision-subhead {
+    display: flex;
+    min-height: 26px;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 6px;
+    border-bottom: var(--border-w) solid var(--divider);
+}
+.decision-back {
+    display: inline-flex;
+    min-height: 24px;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    margin-left: -4px;
+    padding: 2px 6px;
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+.decision-back:hover,
+.decision-back:focus-visible {
+    background: var(--overlay-item-active);
+    color: var(--text-main);
+}
+.decision-drills {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 6px;
+}
+.decision-drill {
+    display: flex;
+    min-width: 0;
+    min-height: 30px;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: var(--border-w) solid var(--divider);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+.decision-drill:hover,
+.decision-drill:focus-visible {
+    border-color: var(--border-color);
+    background: var(--overlay-item-active);
+    color: var(--text-main);
+}
+</style>

@@ -174,6 +174,10 @@ describe("时间轴", () => {
         const cells = [...document.querySelectorAll<HTMLElement>("[data-tl-cell]")].map((cell) => cell.textContent!.trim());
         expect(cells).toEqual(["1", "25"]);
         for (const id of ["knock", "letter", "duel", "rumour"] as const) expect(page.one(`[data-tl-beat="${page.ids[id]}"]`)).toBeNull();
+        // 右栏首屏默认聚焦“这一拍”，点顶栏“没落格”入口钻入子层
+        expect(page.one('[data-tl-side-enter="loose"]')).not.toBeNull();
+        await page.click('[data-tl-side-enter="loose"]');
+        await page.shown("[data-tl-side-back]");
         const group = (reason: string) => page.one(`[data-tl-loose="${reason}"]`)?.textContent ?? "";
         expect(group("quote")).toContain("雪化的时候");
         expect(group("conflict")).toContain("决斗");
@@ -182,7 +186,7 @@ describe("时间轴", () => {
 
         feast.click();
         expect((await page.shown("[data-tl-beat-panel]")).textContent).toContain("王历 612 年霜月 1 日 夜里");
-        page.state.naming = "n";
+        await page.click('[data-tl-naming] [role="switch"], button[data-tl-naming]');
         await page.until(() => expect(page.one("[data-tl-beat-panel]")!.textContent).toContain("第 1 天 夜里"));
     });
 

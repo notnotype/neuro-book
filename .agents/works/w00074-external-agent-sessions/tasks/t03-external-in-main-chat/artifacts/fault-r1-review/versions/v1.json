@@ -1,0 +1,64 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "fault-r1-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "模型故障恢复体验 · 4 席自由设计 R1 盲评（完整 nb-agent-ui Composer）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "23cd93104d5510d835b38a2d208d03f6742956b28011501c29321a1dc22f5e37",
+    "files": [
+        "a.html",
+        "b.html",
+        "c.html",
+        "d.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t03-fault-r1-pick",
+            "type": "single",
+            "label": "四套跳出「框顶贴眉区」的新范式（全部配完整 nb-agent-ui Composer，支持 4 故障/宽窄/亮暗/实点换模）点完后定哪一版或怎么融合？",
+            "options": [
+                {
+                    "value": "seat-a",
+                    "label": "选方案一（出错轮次一体化全宽恢复卡 + 纯净输入框）"
+                },
+                {
+                    "value": "seat-b",
+                    "label": "选方案二（独立呼吸轻浮纸签 + 流内极简单行交代）"
+                },
+                {
+                    "value": "seat-c",
+                    "label": "选方案三（右下角模型触发位原生下拉生长恢复卡）"
+                },
+                {
+                    "value": "seat-d",
+                    "label": "选方案四（流尾窄幅书房校勘笺 + 模型键原位琥珀联动）"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合某几份的优点（我来写怎么合）"
+                },
+                {
+                    "value": "redo",
+                    "label": "都不够好，再画一轮"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "seat-d"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T12:50:09.647Z"
+}

@@ -13,27 +13,30 @@ const props = withDefaults(defineProps<{
     bare?: boolean;
 }>(), {title: null, bare: false});
 
-defineSlots<{
+const slots = defineSlots<{
     /** 卡片里的内容：每个直接子元素是一行。 */
     default(): unknown;
+    /** 自定义组标题（例如带品牌图标的标题）；不给时显示 `title` 文字。 */
+    title?(): unknown;
     /** 标题右边的操作；没有标题时也可以给。 */
     actions?(): unknown;
 }>();
 
+const hasTitle = computed(() => props.title !== null || slots.title !== undefined);
 const note = inject(SETTINGS_SHARED_NOTE, null);
 let release: (() => void) | null = null;
-watch(() => props.title !== null, (titled) => {
+watch(hasTitle, (titled) => {
     release?.();
     release = titled ? (note?.take() ?? null) : null;
 }, {immediate: true});
 onBeforeUnmount(() => release?.());
-const shared = computed(() => (props.title === null ? null : note?.text.value ?? null));
+const shared = computed(() => (hasTitle.value ? (note?.text.value ?? null) : null));
 </script>
 
 <template>
     <section class="settings-group" data-settings-card>
-        <header v-if="title !== null || $slots.actions !== undefined" class="settings-group__head">
-            <h3 v-if="title !== null" class="settings-group__title">{{ title }}</h3>
+        <header v-if="hasTitle || $slots.actions !== undefined" class="settings-group__head">
+            <h3 v-if="hasTitle" class="settings-group__title"><slot name="title">{{ title }}</slot></h3>
             <span v-if="shared !== null" class="settings-group__shared" data-settings-shared-note>{{ shared }}</span>
             <div v-if="$slots.actions !== undefined" class="settings-group__actions"><slot name="actions" /></div>
         </header>

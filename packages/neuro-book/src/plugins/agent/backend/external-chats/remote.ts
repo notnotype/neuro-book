@@ -16,6 +16,7 @@ export function externalChatsRemote({chats, findProject}: ExternalChatsRemoteOpt
         methods: {
             prepare: async ({runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.prepare(runtime))),
             overview: async ({reconnect, runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.overview(reconnect, runtime))),
+            login: async ({runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.login(runtime))),
             list: async (_input, context) => context.ok({items: await chats.list()}),
             create: async ({project, runtime, pick}, context) => {
                 if (chats.stopping) return context.fail("agent-stopping");
