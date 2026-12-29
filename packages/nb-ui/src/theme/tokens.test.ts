@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {describe, expect, it} from "vitest";
-import {nbDesignTokens, nbElevationTokens, nbMotionTokens, nbRadiusTokens, nbReservedTokens, nbThemeDiffTokens, nbThemeSurfaceTokens, nbThemeTokens} from "./tokens";
+import {nbDesignTokens, nbElevationTokens, nbMotionTokens, nbRadiusTokens, nbReservedTokens, nbThemeDiffTokens, nbThemeSkyTokens, nbThemeSurfaceTokens, nbThemeTokens} from "./tokens";
 import {nbColorwayVarKeys} from "../colorway/colorway-contract";
 
 /**
@@ -112,6 +112,18 @@ describe("nb-ui design tokens", () => {
             // 特异性天然更低；主题又来自第三方、选择器还能再往上加，靠特异性或顺序都没有稳赢的写法。
             expect(reducedBlock, `${token} 未在 reduced-motion 下归零并压过主题`).toContain(`${token}: 0ms !important`);
         }
+    });
+
+    it("思考星空的颜色亮暗各一套：写了的都登记，亮色那一套只有暗亮相同的几个不重写", () => {
+        const css = readTokensCss().replaceAll(/\/\*[\s\S]*?\*\//gu, "");
+        const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map(([, selector = "", body = ""]) => ({selector, names: [...body.matchAll(/(--sky-[a-z0-9-]+):/gu)].map(([, name = ""]) => name)})).filter((block) => block.names.length > 0);
+        const light = blocks.filter((block) => block.selector.includes("light"));
+        const base = blocks.filter((block) => !block.selector.includes("light"));
+
+        expect(base.flatMap((block) => block.names).sort()).toEqual([...nbThemeSkyTokens].sort());
+        const inLight = new Set(light.flatMap((block) => block.names));
+        expect([...inLight].filter((name) => !(nbThemeSkyTokens as readonly string[]).includes(name))).toEqual([]);
+        expect(nbThemeSkyTokens.filter((name) => !inLight.has(name)).sort()).toEqual(["--sky-eclipse-flash-core", "--sky-paper"]);
     });
 
     it("时长的大小顺序：基线和每个主题都是 fast < base < move < enter < layout（design-language.md 第七节）", () => {
