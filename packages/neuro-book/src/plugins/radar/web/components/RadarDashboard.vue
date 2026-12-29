@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, watch, type Ref} from "vue";
 
 import type {SplitterGestureState} from "@notnotype/nb-layout";
 import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
@@ -8,6 +8,7 @@ import {useOpenOverlay} from "@notnotype/nb-ui/composables";
 
 import type {RadarDashboardController} from "../dashboard-controller";
 import {useRadarText} from "../text";
+import RadarBoardBar from "./RadarBoardBar.vue";
 import RadarBookDossier from "./RadarBookDossier.vue";
 import RadarDialogs from "./RadarDialogs.vue";
 import RadarMacroDeck from "./RadarMacroDeck.vue";
@@ -145,6 +146,7 @@ const splitterPanels = computed<SplitterPanelConfig[]>(() => [
         id: "main",
         sizing: "weight",
         minSizePx: 540,
+        overflow: "visible",
         label: t("masthead.brandTitle"),
     },
     {
@@ -153,6 +155,7 @@ const splitterPanels = computed<SplitterPanelConfig[]>(() => [
         defaultSizePx: controller.value.dossierWidthPx.value,
         minSizePx: 360,
         maxSizePx: 560,
+        overflow: "visible",
         label: t("dossier.expandDossier"),
         collapse: {
             collapsed: isDossierCollapsedInWide.value,
@@ -402,66 +405,68 @@ function handleKeydown(ev: KeyboardEvent): void {
         </div>
 
         <!-- 6. 正式数据浏览态（基于看板容器自身宽度的三档自适应布局） -->
-        <div v-else class="relative flex min-h-0 flex-1 overflow-hidden">
+        <div
+            v-else
+            class="relative flex min-h-0 flex-1 overflow-hidden"
+            :class="layoutTier === 'narrow' ? '' : 'px-[var(--shell-gap)] pb-[var(--shell-gap)] pt-px'"
+        >
             <!-- 档位 A：容器宽 >= 1040px → 可折叠 Splitter 左右双栏 -->
             <template v-if="layoutTier === 'wide'">
                 <Splitter
                     direction="horizontal"
                     :panels="splitterPanels"
+                    :sash-sizes="[8]"
                     class="h-full w-full"
                     @gesture-end="handleSplitterGestureEnd"
                 >
                     <template #panel-main>
-                        <div class="relative flex h-full min-w-0 flex-col overflow-hidden">
+                        <div class="radar-island flex h-full min-w-0 flex-col overflow-hidden">
+                            <RadarBoardBar :controller="controller">
+                                <template #trailing>
+                                    <IconButton
+                                        v-if="controller.selectedWorkUid.value !== null && controller.dossierCollapsed.value"
+                                        size="sm"
+                                        icon-class="i-lucide-panel-right-open"
+                                        :aria-label="t('dossier.expandDossier')"
+                                        :title="t('dossier.expandDossier')"
+                                        data-testid="radar-expand-dossier-btn"
+                                        @click="controller.setDossierCollapsed(false)"
+                                    />
+                                </template>
+                            </RadarBoardBar>
                             <RadarMacroDeck :controller="controller" />
                             <RadarWorksTable ref="worksTableRef" :controller="controller" />
-
-                            <!-- 伴读岛收起时的右缘展开把手 -->
-                            <div
-                                v-if="controller.selectedWorkUid.value !== null && controller.dossierCollapsed.value"
-                                class="absolute top-3 right-3 z-20"
-                            >
-                                <IconButton
-                                    size="sm"
-                                    variant="secondary"
-                                    icon-class="i-lucide-panel-right-open"
-                                    :aria-label="t('dossier.expandDossier')"
-                                    :title="t('dossier.expandDossier')"
-                                    data-testid="radar-expand-dossier-btn"
-                                    @click="controller.setDossierCollapsed(false)"
-                                />
-                            </div>
                         </div>
                     </template>
                     <template #panel-dossier>
-                        <RadarBookDossier
-                            :controller="controller"
-                            @close="controller.setDossierCollapsed(true)"
-                        />
+                        <div class="radar-island h-full overflow-hidden">
+                            <RadarBookDossier
+                                :controller="controller"
+                                @close="controller.setDossierCollapsed(true)"
+                            />
+                        </div>
                     </template>
                 </Splitter>
             </template>
 
             <!-- 档位 B：容器宽 640..1039px → 主岛全宽 + 容器内右侧叠层滑出抽屉（防四栏挤压） -->
             <template v-else-if="layoutTier === 'medium'">
-                <div class="flex h-full w-full min-w-0 flex-col overflow-hidden">
+                <div class="radar-island flex h-full w-full min-w-0 flex-col overflow-hidden">
+                    <RadarBoardBar :controller="controller">
+                        <template #trailing>
+                            <IconButton
+                                v-if="controller.selectedWorkUid.value !== null && !controller.drawerDossierOpen.value"
+                                size="sm"
+                                icon-class="i-lucide-panel-right-open"
+                                :aria-label="t('dossier.expandDossier')"
+                                :title="t('dossier.expandDossier')"
+                                data-testid="radar-open-medium-drawer-btn"
+                                @click="controller.drawerDossierOpen.value = true"
+                            />
+                        </template>
+                    </RadarBoardBar>
                     <RadarMacroDeck :controller="controller" />
                     <RadarWorksTable ref="worksTableRef" :controller="controller" />
-                </div>
-
-                <div
-                    v-if="controller.selectedWorkUid.value !== null && !controller.drawerDossierOpen.value"
-                    class="absolute top-3 right-3 z-20"
-                >
-                    <IconButton
-                        size="sm"
-                        variant="secondary"
-                        icon-class="i-lucide-panel-right-open"
-                        :aria-label="t('dossier.expandDossier')"
-                        :title="t('dossier.expandDossier')"
-                        data-testid="radar-open-medium-drawer-btn"
-                        @click="controller.drawerDossierOpen.value = true"
-                    />
                 </div>
 
                 <Transition name="radar-drawer">
@@ -476,7 +481,7 @@ function handleKeydown(ev: KeyboardEvent): void {
                         />
                         <div
                             data-testid="radar-medium-drawer-sheet"
-                            class="radar-medium-drawer-sheet h-full w-[min(436px,90%)] border-l border-[var(--border-color)] bg-[var(--bg-panel)] shadow-[var(--elevation-dialog)]"
+                            class="radar-medium-drawer-sheet my-px mr-[var(--shell-gap)] mb-[var(--shell-gap)] w-[min(436px,90%)] overflow-hidden rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--bg-panel)] shadow-[var(--elevation-dialog)]"
                         >
                             <RadarBookDossier
                                 :controller="controller"
@@ -493,8 +498,9 @@ function handleKeydown(ev: KeyboardEvent): void {
                 <div
                     v-show="controller.narrowPage.value === 'list' || controller.selectedWorkUid.value === null"
                     data-testid="radar-narrow-list-page"
-                    class="flex h-full w-full flex-col overflow-hidden"
+                    class="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-panel)]"
                 >
+                    <RadarBoardBar :controller="controller" />
                     <RadarMacroDeck :controller="controller" />
                     <RadarWorksTable
                         ref="worksTableRef"
@@ -524,6 +530,13 @@ function handleKeydown(ev: KeyboardEvent): void {
 </template>
 
 <style scoped>
+/* 案台上的一座纸岛：榜单与单书各一座，软边与投影取工作台外壳同一组令牌。 */
+.radar-island {
+    border-radius: var(--radius-panel);
+    background-color: var(--bg-panel);
+    box-shadow: var(--shell-island-shadow);
+}
+
 .radar-collect {
     display: grid;
     grid-template-rows: 1fr;

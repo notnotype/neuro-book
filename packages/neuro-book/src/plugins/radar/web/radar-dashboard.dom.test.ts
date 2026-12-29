@@ -20,6 +20,7 @@ import {createOpening} from "nbook/plugins/book-opening/web/opening";
 import RadarDashboard from "./components/RadarDashboard.vue";
 import {createRadarDashboardController, type RadarHostActions, type RadarRemoteAdapter} from "./dashboard-controller";
 import {escapeFormulaSafeCsvCell, formatMetricValue, selectDefaultVisibleMetricKeys} from "./formatters";
+import {createDesignSampleRemote} from "./lab/design-samples";
 import {createMockRadarRemote, type CreateMockRadarRemoteOptions} from "./lab/mock-remote";
 import {radarCatalogs} from "./text";
 
@@ -1206,5 +1207,49 @@ describe("radar.dashboard-ui：加固后的行为", () => {
         releases[2]!();
         await saving;
         expect(savedSliceIds).toEqual([opened]);
+    });
+
+    it("点高频标签按标签筛书，点书名用词按它搜书名，再点一次都取消", async () => {
+        const {wrapper, controller} = mountDashboard({}, {}, "zh-CN", createDesignSampleRemote(createMockRadarRemote()));
+        await controller.bootstrap("fanqie");
+        await waitUntil("chips", () => wrapper.find('[data-testid="radar-keyword-chips"]').exists());
+        const report = controller.overviewData.value!.overview!;
+        const chip = (word: string) => wrapper.findAll('[data-testid="radar-keyword-chips"] button').find((b) => b.text().includes(word))!;
+
+        const tag = report.topTags[0]!.tag;
+        await chip(tag).trigger("click");
+        expect(controller.filter.tagsAll).toEqual([tag]);
+        await waitUntil("tag-pressed", () => chip(tag).attributes("aria-pressed") === "true");
+        await chip(tag).trigger("click");
+        expect(controller.filter.tagsAll).toEqual([]);
+
+        const gram = report.titleGrams[0]!.gram;
+        await chip(gram).trigger("click");
+        expect(controller.filter.keyword).toBe(gram);
+        await waitUntil("gram-pressed", () => chip(gram).attributes("aria-pressed") === "true");
+        await chip(gram).trigger("click");
+        expect(controller.filter.keyword).toBe("");
+    });
+
+    it("单书只有一天快照时写出那天的名次，不画折线", async () => {
+        const base = createMockRadarRemote();
+        const remote: RadarRemoteAdapter = {
+            ...base,
+            async queryWorkDossier(query) {
+                const res = await base.queryWorkDossier(query);
+                if (!res.ok) return res;
+                const {timeline} = res.value;
+                const point = {...timeline.points[0]!, snapshotDate: "2026-12-26", rankPos: 7};
+                return {ok: true, value: {...res.value, timeline: {...timeline, points: [point], compareWorks: []}}};
+            },
+        };
+        const {wrapper, controller} = mountDashboard({}, {}, "zh-CN", remote);
+        await controller.bootstrap("fanqie");
+        await controller.selectWork("fanqie:101");
+        await waitUntil("single-day", () => wrapper.find('[data-testid="radar-trajectory-single-day"]').exists());
+        const text = wrapper.find('[data-testid="radar-trajectory-single-day"]').text();
+        expect(text).toContain("12-26");
+        expect(text).toContain("第 7 名");
+        expect(text).toContain("积累次日快照");
     });
 });
