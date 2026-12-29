@@ -90,7 +90,7 @@ interface Position {
 }
 let windows = 0;
 /** 一个对话位置。`drafts` 传同一份就是重新打开页面。 */
-async function position({builtin = true, drafts = new Map<string, string>(), imagesReady = Promise.resolve()}: {readonly builtin?: boolean; readonly drafts?: Map<string, string>; readonly imagesReady?: Promise<void>} = {}): Promise<Position> {
+async function position({builtin = true, drafts = new Map<string, string>(), imagesReady = Promise.resolve(), builtinUploads = () => true}: {readonly builtin?: boolean; readonly drafts?: Map<string, string>; readonly imagesReady?: Promise<void>; readonly builtinUploads?: () => boolean} = {}): Promise<Position> {
     windows += 1;
     const page = await openTestWindow(`${origin()}/`, `unified-${String(windows)}`);
     const stop = new AbortController();
@@ -141,7 +141,7 @@ async function position({builtin = true, drafts = new Map<string, string>(), ima
         warnCost: () => 0, resumeMode: () => "merge", rememberRules: async () => ({ok: true}),
         models: () => (builtin ? [BUILTIN] : []), roles: () => null, groups: () => [{id: "local", name: "本机"}], providers: () => null,
         drafts: draftStore,
-        attachments: {upload: (session, file) => upload(`sessions/${encodeURIComponent(session)}/attachments`, file)},
+        attachments: {upload: async (session, file) => (builtinUploads() ? await upload(`sessions/${encodeURIComponent(session)}/attachments`, file) : {ok: false, code: "http-500"})},
         profiles: () => [], copy: () => undefined, openSettings: () => undefined, openRequests: () => undefined, openAddress: () => undefined, openLink: () => undefined,
         skills: {selected: () => undefined, address: () => null}, ownerRoots: new Map(), picks,
         report: fail,
@@ -428,6 +428,69 @@ test("换回内置模型：共用的草稿名下始终留着字；会话还没�
     await choose(place, "local/m");
     expect(ctx(place).composer.draft.text).toBe("写了一半");
     expect(drafts.get(session)).toBe("写了一半");
+}, 60_000);
+
+test("还没有会话、草稿带图：换回内置模型时图和字都跟过去，选的模型生效，旧草稿清掉；读不回图时不建会话、草稿不动", async () => {
+    const drafts = new Map<string, string>();
+    const place = await position({drafts});
+    await place.detect("codex");
+    const key = firstOf(place, "codex");
+    await choose(place, key);
+    const broken = "![image #1](extchat-media://draft-nowhere/gone.png)";
+    place.host.act({type: "composer.fill", text: broken});
+    place.host.act({type: "model.set", modelKey: "local/m"});
+    await until("说明没有换", () => place.notices.includes("externalChats.picker.imageStays"));
+    expect(place.host.sessionId.value).toBeNull();
+    expect(place.host.external.runtime.value).toBe("codex");
+    expect(ctx(place).composer.draft.text).toBe(broken);
+
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    place.host.act({type: "composer.attachmentAdded", localId: "a", kind: "image", file: new File([png], "图.png", {type: "image/png"})});
+    const uploaded = await until("外部那边传完", () => {
+        const entry = ctx(place).composer.attachments.find((item) => item.localId === "a");
+        return entry?.state === "ready" ? entry.target : null;
+    });
+    place.host.act({type: "composer.fill", text: `看这张 ![image #1](${uploaded})`});
+    expect(uploaded).toStartWith("extchat-media://");
+    expect(place.host.sessionId.value).toBeNull();
+
+    place.host.act({type: "model.set", modelKey: "local/m"});
+    await until("换回内置", () => place.host.external.runtime.value === null);
+    const session = place.host.sessionId.value!;
+    expect(ctx(place).composer.draft.text).toStartWith(`看这张 ![image #1](sessions://${session}/`);
+    await until("模型换成选的那个", () => ctx(place).composer.modelKey === "local/m");
+    expect(drafts.get("external-new-test") ?? "").toBe("");
+}, 60_000);
+
+test("还没有会话、图片传不进内置那边：字留在外部，只剩一份草稿；再换一次就成", async () => {
+    const drafts = new Map<string, string>();
+    let works = false;
+    const place = await position({drafts, builtinUploads: () => works});
+    await place.detect("codex");
+    await choose(place, firstOf(place, "codex"));
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    place.host.act({type: "composer.attachmentAdded", localId: "a", kind: "image", file: new File([png], "图.png", {type: "image/png"})});
+    const uploaded = await until("外部那边传完", () => {
+        const entry = ctx(place).composer.attachments.find((item) => item.localId === "a");
+        return entry?.state === "ready" ? entry.target : null;
+    });
+    const text = `看这张 ![image #1](${uploaded})`;
+    place.host.act({type: "composer.fill", text});
+    // 等同于停笔后已经存过一次。
+    drafts.set("external-new-test", text);
+
+    place.host.act({type: "model.set", modelKey: "local/m"});
+    await until("说明没有换", () => place.notices.includes("externalChats.picker.imageStays"));
+    expect(place.host.external.runtime.value).toBe("codex");
+    expect(ctx(place).composer.draft.text).toBe(text);
+    await until("旧名字下的草稿清掉", () => drafts.get("external-new-test") === "");
+    const session = place.host.sessionId.value!;
+
+    works = true;
+    place.host.act({type: "model.set", modelKey: "local/m"});
+    await until("换回内置", () => place.host.external.runtime.value === null);
+    expect(place.host.sessionId.value).toBe(session);
+    expect(ctx(place).composer.draft.text).toStartWith(`看这张 ![image #1](sessions://${session}/`);
 }, 60_000);
 
 test("图片还在两边之间搬：发送和再换模型都不起作用，搬完照常", async () => {

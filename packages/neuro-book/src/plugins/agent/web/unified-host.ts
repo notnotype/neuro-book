@@ -258,20 +258,27 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
 
     // ─── 换边 ───────────────────────────────────────────────────────────
 
-    /** 把草稿里的图片换到另一边：读回来、在那边重新上传、改写地址。有一张没成就整个不换，两边的草稿都不动。 */
-    const carry = async (value: string, to: {readonly act: (action: AgentViewAction) => void; readonly ctx: Readonly<Ref<AgentConversationContext>>}): Promise<string | null> => {
+    /**
+     * 把草稿里的图片换到另一边：读回来、在那边重新上传、改写地址。有一张没成就整个不换，两边的草稿都不动。
+     * `ready` 在全部读回之后、上传之前调用，交回 false 就不换。
+     */
+    const carry = async (value: string, to: {readonly act: (action: AgentViewAction) => void; readonly ctx: Readonly<Ref<AgentConversationContext>>}, ready: () => Promise<boolean> = async () => true): Promise<string | null> => {
         const links = findPromptLinks(value).filter((link) => link.destination.startsWith(`${EXTERNAL_MEDIA_SCHEME}://`) || BUILTIN_ATTACHMENT.test(link.destination));
         if (links.some((link) => !link.image)) {
             deps.notify(agentText("externalChats.picker.filesStay"));
             return null;
         }
+        const files = await Promise.all([...new Set(links.map((link) => link.destination))].map(async (uri) => ({uri, file: await deps.readImage(uri)})));
+        if (files.some(({file}) => file === null)) {
+            deps.notify(agentText("externalChats.picker.imageStays"));
+            return null;
+        }
+        if (!await ready()) return null;
         const added = new Map<string, string>();
-        const moved = await Promise.all([...new Set(links.map((link) => link.destination))].map(async (uri): Promise<readonly [string, string] | null> => {
-            const file = await deps.readImage(uri);
-            if (file === null) return null;
+        const moved = await Promise.all(files.map(async ({uri, file}): Promise<readonly [string, string] | null> => {
             const localId = `moved-${deps.newId()}`;
             added.set(uri, localId);
-            to.act({type: "composer.attachmentAdded", localId, kind: "image", file});
+            to.act({type: "composer.attachmentAdded", localId, kind: "image", file: file!});
             const target = await new Promise<string | null>((resolve) => {
                 // 立即的那次回调里 `stop` 还没有赋值：已经有结果时由后面那一句停。
                 let done = false;
@@ -348,18 +355,30 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         await whileMoving(async () => {
             const abandoned = lane.selected.value;
             const moved = await freeze(async () => {
-                const place = native.sessionId.value;
-                const value = await carry(lane.draftText(), {act: native.act, ctx: native.ctx});
+                let place = native.sessionId.value;
+                // 还没有会话时，外部那边的字存在“还没有会话”的名字下。
+                const unplaced = place === null;
+                const value = await carry(lane.draftText(), {act: native.act, ctx: native.ctx}, async () => {
+                    if (native.sessionId.value !== place) return false;
+                    // 在这里建好并记下是哪个：留给加附件去建的话，分不清会话是它建的还是用户切过去的。
+                    if (place === null) place = await native.create();
+                    return place !== null && native.sessionId.value === place;
+                });
                 // 图片还在搬时用户去了别的会话。
                 if (native.sessionId.value !== place) {
                     drafting.value = false;
                     lane.leave();
                     return false;
                 }
-                if (value === null) return false;
-                // 会话要在这里才建时，外部那边的字还存在“还没有会话”的名字下。
-                const stale = abandoned ?? (native.sessionId.value === null ? deps.draftKey : null);
-                if (native.sessionId.value === null && await native.create() === null) return false;
+                if (value === null) {
+                    // 会话建好了、图片却没传上去：字还在外部这边，改存到这个会话名下，重开时才找得到。
+                    if (unplaced && place !== null) {
+                        lane.act({type: "composer.fill", text: lane.draftText()});
+                        lane.forgetDraft(deps.draftKey);
+                    }
+                    return false;
+                }
+                const stale = abandoned ?? (unplaced ? deps.draftKey : null);
                 lane.leave();
                 // 两边共用会话 id 这个草稿名时不清：内置那边隔一会儿才写盘，先写空串的话这期间刷新就丢了。
                 if (stale !== null) lane.forgetDraft(stale);
