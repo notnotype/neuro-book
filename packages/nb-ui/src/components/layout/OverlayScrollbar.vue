@@ -11,6 +11,9 @@ const props = defineProps<{
 
 /** 最后一次滚动之后多久算“不在滚动”；之后的停留与淡出由样式的过渡负责。 */
 const SCROLL_SETTLE_MS = 100;
+/** 最近一次用户滚动意图（滚轮、触控、滚动键）的有效窗口；挂载初次的程序性滚底不点亮滑块。 */
+const USER_SCROLL_INTENT_MS = 800;
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 /** 滚动元素上的标记，样式见 `styles.css` 的 `[data-nb-overlay-scroller]`。 */
 const SCROLLER_ATTRIBUTE = "data-nb-overlay-scroller";
 
@@ -31,9 +34,20 @@ function measure(): void {
 }
 
 let settle: ReturnType<typeof setTimeout> | null = null;
+let lastUserIntentAt = 0;
+
+function markUserIntent(): void {
+    lastUserIntentAt = Date.now();
+}
+
+function onKeydown(event: KeyboardEvent): void {
+    if (SCROLL_KEYS.has(event.key)) markUserIntent();
+}
 
 function onScroll(): void {
     measure();
+    const hasUserIntent = hovered.value || dragging.value || (lastUserIntentAt > 0 && Date.now() - lastUserIntentAt < USER_SCROLL_INTENT_MS);
+    if (!hasUserIntent) return;
     scrolling.value = true;
     if (settle !== null) clearTimeout(settle);
     settle = setTimeout(() => {
@@ -88,6 +102,9 @@ function attach(el: HTMLElement): () => void {
     // 用属性不用类名：调用方常给滚动元素绑 `:class`，类名一变 Vue 就整串重写 class，加上的类会被冲掉、原生滚动条又出来。
     el.setAttribute(SCROLLER_ATTRIBUTE, "");
     el.addEventListener("scroll", onScroll, {passive: true});
+    el.addEventListener("wheel", markUserIntent, {passive: true});
+    el.addEventListener("touchstart", markUserIntent, {passive: true});
+    el.addEventListener("keydown", onKeydown);
     host?.addEventListener("pointerenter", onEnter);
     host?.addEventListener("pointerleave", onLeave);
     if (typeof ResizeObserver !== "undefined") {
@@ -102,6 +119,9 @@ function attach(el: HTMLElement): () => void {
     return () => {
         el.removeAttribute(SCROLLER_ATTRIBUTE);
         el.removeEventListener("scroll", onScroll);
+        el.removeEventListener("wheel", markUserIntent);
+        el.removeEventListener("touchstart", markUserIntent);
+        el.removeEventListener("keydown", onKeydown);
         host?.removeEventListener("pointerenter", onEnter);
         host?.removeEventListener("pointerleave", onLeave);
         resize?.disconnect();
@@ -111,6 +131,7 @@ function attach(el: HTMLElement): () => void {
         cancelScheduledMeasure();
         if (settle !== null) clearTimeout(settle);
         settle = null;
+        lastUserIntentAt = 0;
         hovered.value = false;
         scrolling.value = false;
         dragging.value = false;

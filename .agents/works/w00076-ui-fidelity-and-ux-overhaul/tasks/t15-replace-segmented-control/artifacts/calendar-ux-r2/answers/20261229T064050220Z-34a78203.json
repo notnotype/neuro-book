@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "calendar-ux-r2",
+    "answerId": "20261229T064050220Z-34a78203",
+    "artifactVersion": 1,
+    "contentHash": "ead46459bc173fec9aeb0c68fe4eb392f4a87dcb5112644076774a38aaa4edeb",
+    "submittedAt": "2026-12-29T06:40:46.881Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {},
+    "comments": {
+        "t15-cal-ux-r2-pick": "我这里切换这个方案，加载速度可能有点慢吧？这里不能秒切或者预加载吗？\nB D F比较好。这几个长得比较好看，但好不好用我不知道。接下来你就把它们融合成一个吧，然后派一个总代理去审查一下。审查重点是交互，看看好不好用，模拟用户的实际操作。"
+    },
+    "note": null
+}

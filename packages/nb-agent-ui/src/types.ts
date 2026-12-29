@@ -183,6 +183,8 @@ export type SystemMessageView = {
      * （ui/agent-conversation-view.md 的“分轮视图”）。其它来源不读它。
      */
     modelVisible?: boolean;
+    /** 为真时分轮视图不单独画这一条（例如 bot 聊天里已并入“派出去的活”折叠条的后台回执），原始视图照常显示。 */
+    hiddenInTurns?: boolean;
     /** `source` 是 `compaction` 时的详情；没有时分隔线只有摘要。 */
     compaction?: CompactionView;
 };
@@ -375,8 +377,8 @@ export type PendingInputSource = {sessionId: string; name: string; icon: string;
 export type PendingInputCommon = {
     source?: PendingInputSource;
     async?: true;
-    /** 嵌套调用的事项（例如 eval 的代码里调的写工具）：`tool` 是外层工具显示给用户的名字，向导标题写明是它里面的调用。 */
-    within?: {tool: string};
+    /** 嵌套调用的事项（例如 eval 的代码里调的写工具）：`tool` 是外层工具显示名，`toolId` 是外层完整工具 id，避免第三方外层工具按短名冒充内置工具。 */
+    within?: {tool: string; toolId?: string};
 };
 
 /**
@@ -1116,9 +1118,9 @@ export type AgentDelegatesView = {
     readonly detail: (AgentWorkDetailView & {readonly asks: readonly PendingInputView[]}) | null;
 };
 
-/** 委托单发出的动作：看一件、停掉、再试、追问同 `work.*`；`input.submit` 是确认卡的答复。 */
+/** 委托单发出的动作：看一件、停掉、再试、在会话里看、追问同 `work.*`；`input.submit` 是确认卡的答复。 */
 export type AgentDelegatesAction =
-    | Extract<BuiltinAgentViewAction, {type: "work.show" | "work.stop" | "work.again" | "work.openSession" | "work.followUp" | "input.submit"}>
+    | Extract<BuiltinAgentViewAction, {type: "work.show" | "work.stop" | "work.again" | "work.openSession" | "work.viewInSessions" | "work.followUp" | "input.submit"}>
     | {readonly type: "delegates.openChat"; readonly sessionId: string}
     | {readonly type: "delegates.retry"};
 

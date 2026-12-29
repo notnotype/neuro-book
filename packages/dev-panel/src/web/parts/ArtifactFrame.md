@@ -10,7 +10,7 @@
 
 - **内置工具条**（`toolbar` 为真时显示，默认开启；产物页单顶栏模式下传 `false`，改由产物页顶栏控制）：单行条，左端显示可选说明（`note`），右端依次是视口模拟（自适应 / `1440px` / `390px`）与全屏画布开关。
 - **画布区**：占满剩余高度（`flex-1 min-h-0`）。`framed` 为 `false` 且视口为“自适应”时贴边铺满、去掉圆角框与外边线；选 `1440px` 或 `390px` 时外层带 `relative overflow-x-auto` 居中托盘，iframe 固定为目标宽度以便真实验证桌面与窄屏版式。开启全屏画布时，外层 `section` 切为 `fixed inset-0 z-40` 覆盖视口，同一个 iframe 保持挂载不重载。
-- **同产物子页 / Lab 全屏预览层**：当 `fullscreenSubpage` 有值时覆盖视口（`fixed inset-0 z-40`，`role="dialog"`、`aria-modal="true"`），顶栏高 44px 含标题、标注按钮（`canAnnotate` 为真且非 Lab 时显示）、视口预设与关闭按钮，下方渲染独立的沙箱 iframe 载入目标页面，主评审板 iframe 在底层保持原状不卸载。当 `kind === "lab"` 时，顶栏提供扁平的 `满宽 / 1024 / 700 / 390` 宽度预设、实时 `宽 × 高` 像素读数与「复原」按钮，画布右缘支持自由拖拽调宽（拖动时对 iframe 置 `pointer-events: none` 并显示读数气泡，双击把手复原，同步经 `nb-lab:set-state` 通知 `LabEmbedStage`）。
+- **同产物子页 / Lab 全屏预览层**：当 `fullscreenSubpage` 有值时覆盖视口（`fixed inset-0 z-40`，`role="dialog"`、`aria-modal="true"`），顶栏高 44px 含标题、标注按钮（`canAnnotate` 为真且非 Lab 时显示）、视口预设与关闭按钮，下方渲染独立的沙箱 iframe 载入目标页面，主评审板 iframe 在底层保持原状不卸载。当 `kind === "lab"` 时，顶栏提供扁平的 `满宽 / 1440 / 1280 / 1024 / 700 / 390` 宽度预设、实时 `宽 × 高`（缩小时附缩放百分比）像素读数与「复原」按钮；若目标宽度大于当前窗口可用宽度则平滑等比缩放适配，足够宽时 1:1 居中展示；画布右缘支持自由拖拽调宽（拖动时对 iframe 置 `pointer-events: none` 并显示读数气泡，双击把手复原，同步经 `nb-lab:set-state` 通知 `LabEmbedStage`）。
 
 ## 交互
 

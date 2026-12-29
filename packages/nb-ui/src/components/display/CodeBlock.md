@@ -21,6 +21,8 @@ type CodeBlockProps = {
     lines: CodeBlockLine[];
     /** 标题行，例如文件路径；默认空串不显示。 */
     label?: string;
+    /** 标题行悬停显示的完整文字（例如原始资源地址）；默认同 `label`。 */
+    labelTitle?: string;
     /** 第一行的行号；null 时不显示行号。默认 null。 */
     startLine?: number | null;
     /** 内容只是预览；默认 false。 */

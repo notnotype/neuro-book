@@ -10,6 +10,7 @@
 ## 布局
 
 - 铺满聊天区（绝对定位，`inset: 0`），不给面（背景透明，透出工作台工具岛、下角场景图或搭子与侧面板的毛玻璃），内容在中间竖排：
+  - 传入 `windowDrag`（自绘头的浮动窗）时，顶端留一条高 `--acv-head-height`（缺省 40px）的透明拖动区（`data-window-drag`），其余内容在其下方居中铺满：没有配置模型或正在打开时，浮窗顶端仍可拖动与右键“移动到”，且接上模型面板不会与拖动区重叠；
   - 没有模型：插头图标、标题“先添加一个模型服务商”、一句说明、主按钮“去添加”；
   - 正在打开：转圈与“正在打开对话…”；
   - 打不开：“打不开和 {名字} 的对话（{码}）。”与“重试”；
@@ -34,6 +35,8 @@ type ContactCoverProps = {
     closable?: boolean;
     /** 接上模型面板的组件（`model-gate.ts` 的 `panelAt`）：给了就在没有模型的那一步里画它，盖住第一屏。 */
     connectPanel?: Component | null;
+    /** 处于自绘头的浮动窗时为 true：在盖层顶端留一条 `data-window-drag` 拖动带，使无模型等盖层态仍可拖动浮窗。 */
+    windowDrag?: boolean;
 };
 
 type ContactCoverEmits = {

@@ -654,8 +654,9 @@ onBeforeUnmount(() => {
     height: 26px;
     align-items: center;
     gap: 4px;
-    padding: 0 6px;
-    border-radius: var(--radius-control);
+    padding: 0 8px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
@@ -663,7 +664,7 @@ onBeforeUnmount(() => {
 
 .acv-role-picker__trigger:hover:not(:disabled),
 .acv-role-picker__trigger[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--text-main) 10%, transparent);
+    background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
     color: var(--text-main);
 }
 
@@ -700,6 +701,12 @@ onBeforeUnmount(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* 角色名短、又是用户选的那个：窄时先省略实际用的模型。 */
+.acv-role-picker__trigger .acv-role-picker__name {
+    flex-shrink: 0;
+    max-width: 8em;
 }
 
 .acv-role-picker__trigger .acv-role-picker__level {

@@ -27,9 +27,11 @@ export {AgentViewRegistryConflictError, createAgentViewRegistry, GENERIC_TOOL_RE
 export type {
     AgentViewContribution, AgentViewRegistry, ComposerCommandEntry, ComposerTriggerEntry, EntryComponentProps, EntryRendererEntry, ExtensionPoint,
     ExtensionPointEntries, FileChangeView, HeaderActionEntry, RegistryConflict, MessageActionEntry, MessageActionTarget, PanelEntry, RegistryEntryBase, RoleEntry,
-    StatusItemEntry, ToolbarButtonEntry, ToolbarPopoverProps, ToolCategory, ToolComponentProps, ToolEffects, ToolRendererEntry, HostComponentContext, HostComponentEmits, TrayItemEntry,
+    StatusItemEntry, ToolbarButtonEntry, ToolbarPopoverProps, ToolCategory, ToolComponentProps, ToolEffects, ToolGroupComponentProps, ToolRendererEntry, HostComponentContext, HostComponentEmits, TrayItemEntry,
 } from "./registry";
 export {argArray, argBoolean, argNumber, argString, countLines, objectString} from "./tool-args";
+export {ALL_KNOWN_TOOL_MAPPINGS, describeToolIdentity, formatApprovalSummary, formatDisplayAddress, formatObjectTitle, formatSummaryAddresses, formatWithinTool, humanizeToolAction, isTrustedBuiltinTool} from "./tool-humanize";
+export type {ToolIdentity, ToolMappingEntry} from "./tool-humanize";
 export type {CodeLine} from "./tool-detail-lines";
 // 文字值的类型在 nb-ui 的纯数据层；视图合同的文字字段都是 `Text`，转出来给宿主写类型时用。
 export type {LocaleMap, Text, TextRef} from "@notnotype/nb-ui/text";

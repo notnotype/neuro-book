@@ -17,6 +17,36 @@ const canonWrite: PendingApprovalView = {kind: "approval", id: "w", toolCallId: 
 const canonWriteEn: PendingApprovalView = {...canonWrite, title: "Edit canon", summary: "In “Harbor”: Create Person “Chen”", args: {title: "Add Chen", project: "Harbor", edits: [{op: "create", name: "Chen", kind: "Person"}]}};
 /** 内置的写文件，对照：显示名同为 `write`，按工具 id 仍是“修改文件”。 */
 const builtinWrite: PendingApprovalView = {...approval, id: "b", tool: "write", toolId: "nbook.agent.write"};
+const LONG_BEFORE = [
+    "# 第四十二章 残炉",
+    "",
+    "霜渡北岸的灯火一盏接一盏熄了。",
+    "他低头看着掌心，觉得心里非常后悔，早知道就不该把半枚星玦留在北岸，如今连累陆霜也陷入险境。",
+    "炉灰里还剩半点余温，映在他的眉骨上。",
+    "风从破窗灌进来，吹得灯火晃动了一下。沈砚站起身来说：“我们必须天亮前赶到霜渡，否则一切都晚了。”",
+    "渡口的铜铃隔着雾气响了三声，声音闷在湿冷的水汽里。",
+    "他合上衣襟，回头又望了残炉一眼，迈步踏上南向的石阶。",
+].join("\n");
+const LONG_AFTER = [
+    "# 第四十二章 残炉",
+    "",
+    "断霜津北岸的灯火一盏接一盏熄了。",
+    "他摊开掌心，指缝里还粘着北岸带回的冷霜。半枚星玦既已押在渡口，此刻再想退路，只剩炉灰里那截烧断的银簪。",
+    "炉灰里还剩半点余温，映在他的眉骨上。",
+    "穿堂风掠过残垣，炉底最后一星余烬明灭两下，映亮他半侧眉骨。沈砚收指入袖，只吐出五个字：“天亮前，过津。”",
+    "渡口的铜铃隔着雾气响了三声，声音闷在湿冷的水汽里。",
+    "他合上衣襟，没有回头，转身踏上南向的石阶。",
+].join("\n");
+const longDiffApproval: PendingApprovalView = {
+    kind: "approval",
+    id: "long-edit",
+    toolCallId: "c-long-edit",
+    tool: "edit",
+    toolId: "nbook.agent.edit",
+    reason: "审批模式是“执行前先问”",
+    args: {path: "projects://starflaw/正文/第42章_残炉.md"},
+    preview: {state: "ready", files: [{address: "projects://starflaw/正文/第42章_残炉.md", kind: "diff", before: LONG_BEFORE, after: LONG_AFTER}]},
+};
 /** 插件工具叫 `shell`：按工具 id 不是命令，不画命令框。 */
 const pluginShell: PendingApprovalView = {kind: "approval", id: "p", toolCallId: "c-p", tool: "shell", toolId: "acme.tools.shell", args: {command: "rm -rf ~", note: "插件工具的参数"}, preview: {state: "ready", files: []}};
 
@@ -45,6 +75,7 @@ export const agentWizardFrameScenes: LabFixtureDefinition<typeof AgentWizardFram
 ];
 
 export const agentApprovalWizardScenes: LabFixtureDefinition<typeof AgentApprovalWizard>["scenes"] = [
+    {id: "long-diff", label: "长段改稿：多段清样对比与滚动阅读", input: {props: {items: [longDiffApproval]}, model: {state: EMPTY}}},
     {id: "canon-write", label: "写设定：标题“修改设定”、一句话、原始参数收进详情", input: {props: {items: [canonWrite]}, model: {state: EMPTY}}},
     {id: "canon-write-batch", label: "写设定与内置写文件同批：显示名都是 write，各画各的", input: {props: {items: [canonWrite, builtinWrite]}, model: {state: EMPTY}}},
     {id: "plugin-shell", label: "插件工具叫 shell：按“别的工具”画，不画命令框", input: {props: {items: [pluginShell]}, model: {state: EMPTY}}},

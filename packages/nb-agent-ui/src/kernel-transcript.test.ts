@@ -1818,3 +1818,28 @@ describe("续跑的运行间空档（runSpans 与轮用时）", () => {
         await expectConsistent(session, transcript);
     });
 });
+
+describe("F1 乐观消息与快照队列收敛", () => {
+    test("queued: true 的在途乐观消息在快照已含同 commandId 时自动撤掉并由排队区展示；markOptimisticPending 可把 unknown 复位为 pending", () => {
+        const transcript = createKernelTranscript();
+        transcript.addOptimistic({id: "opt-q", commandId: "cmd-q", text: "排队话", timestamp: 1, queued: true});
+        transcript.addOptimistic({id: "opt-m", commandId: "cmd-m", text: "合并话", timestamp: 2});
+        expect(transcript.hasOptimistic("opt-q")).toBe(true);
+        transcript.markOptimisticUnknown("opt-q");
+        expect((transcript.messages()[0] as {delivery?: string}).delivery).toBe("unknown");
+        transcript.markOptimisticPending("opt-q");
+        expect((transcript.messages()[0] as {delivery?: string}).delivery).toBe("pending");
+
+        transcript.applySnapshot({
+            head: 1,
+            buffer: [
+                {id: "b-host", commandId: "cmd-host", mode: "followup", state: "ready", input: {text: "宿主话"}, by: {kind: "host", source: {plugin: "p", label: "系统"}}},
+                {id: "b-q", commandId: "cmd-q", mode: "followup", state: "ready", input: {text: "排队话"}},
+                {id: "b-m", commandId: "cmd-m", mode: "followup", state: "ready", input: {text: "合并话"}},
+            ],
+        });
+        expect(transcript.hasOptimistic("opt-q")).toBe(false);
+        expect(transcript.hasOptimistic("opt-m")).toBe(true);
+        expect(transcript.queue().map((item) => item.text)).toEqual(["宿主话", "排队话"]);
+    });
+});

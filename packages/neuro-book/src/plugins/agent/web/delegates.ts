@@ -40,6 +40,8 @@ export interface DelegatesDeps {
     readonly newId: () => string;
     /** 换到这位 bot 的另一场聊天。 */
     readonly openChat: (sessionId: string) => void;
+    /** “在会话里看”（conversation.md 输出 82）：委托单详情里可跳转到“会话”视图并标出这一件；书房里没有，不给。 */
+    readonly viewInSessions?: (root: string, workId: string) => void;
     readonly report: (code: string, message: string) => void;
 }
 
@@ -123,7 +125,7 @@ export function createDelegates(deps: DelegatesDeps): Delegates {
             t,
             now: deps.now,
             newId: deps.newId,
-            viewInSessions: false,
+            viewInSessions: deps.viewInSessions !== undefined,
             stopWaiting: true,
             report: deps.report,
         });
@@ -181,7 +183,9 @@ export function createDelegates(deps: DelegatesDeps): Delegates {
                 },
             };
         });
+        let returnToChat = false;
         const hide = (): void => {
+            returnToChat = false;
             wanted.value = false;
             item.show(null);
         };
@@ -191,16 +195,25 @@ export function createDelegates(deps: DelegatesDeps): Delegates {
             shown: computed(() => wanted.value && list.value !== null),
             waiting: computed(() => entries.value.filter((entry) => entry.work.state === "wait").length),
             show: () => {
+                returnToChat = false;
                 wanted.value = true;
             },
             hide,
             showWork: (id) => {
+                if (!wanted.value) returnToChat = true;
                 wanted.value = true;
                 item.show(id);
             },
             handle: (action) => {
                 switch (action.type) {
                     case "work.show":
+                        if (action.id === null) {
+                            if (returnToChat) {
+                                hide();
+                                return;
+                            }
+                            returnToChat = false;
+                        }
                         item.show(action.id);
                         return;
                     case "work.stop":
@@ -215,6 +228,12 @@ export function createDelegates(deps: DelegatesDeps): Delegates {
                     case "work.openSession":
                         deps.host.act({type: "session.select", sessionId: action.id});
                         return;
+                    case "work.viewInSessions": {
+                        const entry = entries.value.find((candidate) => candidate.work.id === action.id);
+                        const root = entry?.chat.sessionId ?? deps.host.sessionId.value;
+                        if (root !== null) deps.viewInSessions?.(root, action.id);
+                        return;
+                    }
                     case "input.submit":
                         void answer(action.batchKey, action.resolutions as PendingResolution);
                         return;

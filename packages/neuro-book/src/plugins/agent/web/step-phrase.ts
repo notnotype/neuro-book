@@ -3,6 +3,8 @@
  * 按完整工具 id 认；文字从调用方给的目录取（`say`），这里只定用哪一句、对象怎么取。表里没有的工具写“动作名 + 对象”，动作名由调用方按对话视图的注册表给。
  */
 
+import {humanizeToolAction, isTrustedBuiltinTool, type AgentLocale} from "@notnotype/nb-agent-ui";
+
 import {BUILTIN_WRITE_TOOLS} from "../shared/contracts";
 
 /** 一次工具调用：完整工具 id 与参数（参数只读几个已知的键）。 */
@@ -26,18 +28,24 @@ export type StepSay = (key: StepPhraseKey, mode: StepMode, vars: Readonly<Record
 
 const ROW: Readonly<Record<string, StepPhraseKey>> = {
     "nbook.agent.read": "read",
+    "nbook.agent.view-image": "read",
+    "nbook.agent.view_image": "read",
     [BUILTIN_WRITE_TOOLS.write]: "write",
     [BUILTIN_WRITE_TOOLS.edits[0]]: "edit",
     [BUILTIN_WRITE_TOOLS.edits[1]]: "edit",
+    "nbook.agent.apply-patch": "edit",
+    "nbook.agent.apply_patch": "edit",
     "nbook.agent.grep": "grep",
     "nbook.agent.glob": "glob",
     "nbook.web.search": "search",
     "nbook.web.fetch": "fetch",
     "nbook.agent.shell": "shell",
+    "nbook.agent.bash": "shell",
     "nbook.agent.spawn": "spawn",
     "nbook.agent.send": "send",
     "nbook.agent.answer": "send",
     "nbook.agent.ask": "ask",
+    "nbook.agent.ask-form": "ask",
 };
 
 /** 词至多 40 字。 */
@@ -85,11 +93,14 @@ function hostOf(call: StepCall): string | null {
     }
 }
 
+/** 判断是否已是面向用户的本地化标签（而非带分隔符或纯 ASCII 英文内部名）。 */
+const looksInternalId = (value: string): boolean => /[./:_]/u.test(value) || /^[a-z0-9-]+$/iu.test(value);
+
 /**
  * 一次调用的说法。`count` 是连着几次同一个工具（合成一条时，“读了《第一章》等 5 篇”）；`action` 是表里没有的工具的动作名。
  * 对象取不到时 `vars` 里给空串，目录的句子要能写成没有对象的样子（例如“在读”）。
  */
-export function phraseOf(call: StepCall, mode: StepMode, say: StepSay, options: {readonly count?: number; readonly action?: string} = {}): string {
+export function phraseOf(call: StepCall, mode: StepMode, say: StepSay, options: {readonly count?: number; readonly action?: string; readonly locale?: AgentLocale} = {}): string {
     const key = ROW[call.tool] ?? "other";
     const count = options.count ?? 1;
     switch (key) {
@@ -109,7 +120,15 @@ export function phraseOf(call: StepCall, mode: StepMode, say: StepSay, options: 
             return say(key, mode, {host: hostOf(call) ?? "", count});
         case "other": {
             const target = pathOf(call) ?? wordOf(call)?.word ?? "";
-            return say(key, mode, {action: options.action ?? call.tool, file: target === "" ? "" : fileOf(target), count});
+            const loc = options.locale ?? "zh-CN";
+            const customAction = options.action?.trim() ?? "";
+            // 优先走安全内置白名单（如 nbook.canon.*、nbook.agent.eval、nbook.workflow.*）；仅保留已本地化的自定义标签，绝不把内部英文 ID 裸露成“nbook.xxx文件”。
+            const action = isTrustedBuiltinTool(call.tool, undefined)
+                ? humanizeToolAction(call.tool, undefined, loc)
+                : customAction !== "" && !looksInternalId(customAction)
+                    ? customAction
+                    : humanizeToolAction(call.tool, customAction || undefined, loc);
+            return say(key, mode, {action, file: target === "" ? "" : fileOf(target), count});
         }
         default:
             return say(key, mode, {count});

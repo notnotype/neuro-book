@@ -92,6 +92,14 @@ type ToolRendererBase = RegistryEntryBase & {
     presentationOf?: (call: ToolCallView) => "line" | "card" | "node";
     /** `node` 呈现时的专用组件，接收 `ToolComponentProps`、发 `HostComponentEmits`；缺省时用通用卡片。 */
     node?: Component;
+    /**
+     * 可选：同一轮里连续出现的同组 `node` 调用合为一条（例如 bot 聊天里派出去的活合成一条可展开进展，
+     * docs/specs/agent/conversation.md 输出 83）。返回非空分组键时相邻同组调用合并进 `nodeGroup` 块并由 `groupNode` 渲染；
+     * 返回 null 或未提供时各自画 `node`。
+     */
+    groupOf?: (call: ToolCallView, options: {readonly placement: "wizard" | "dock"}) => string | null;
+    /** `nodeGroup` 呈现时的专用组件，接收 `ToolGroupComponentProps`、发 `HostComponentEmits`。 */
+    groupNode?: Component;
     /** `node` 呈现时改用宿主注入的渲染组件（`renderers` 里这个名字的）；宿主没注入时同 `node` 缺省，画通用卡片。 */
     hostNode?: "backgroundCommand";
     /**
@@ -141,6 +149,9 @@ export type HostComponentContext = {
 
 /** 工具的 `detail` 与 `node` 组件接收的 props。 */
 export type ToolComponentProps = HostComponentContext & {call: ToolCallView};
+
+/** 工具的 `groupNode`（一批同类 `node` 调用合为一条）组件接收的 props。 */
+export type ToolGroupComponentProps = HostComponentContext & {calls: readonly ToolCallView[]};
 
 /** 宿主组件只发一种事件，视图原样交给宿主。 */
 export type HostComponentEmits = {action: [action: AgentViewAction]};
@@ -508,6 +519,23 @@ export function presentationOf(renderer: Pick<ToolRendererEntry, "presentation" 
             console.error("nb-agent-ui: 工具渲染器的 presentationOf 出错，按登记的层级显示", error);
         }
         return renderer.presentation;
+    }
+}
+
+const failedGroups = new WeakSet<object>();
+
+/** 这次 `node` 调用归入的分组键（见 `ToolRendererBase.groupOf`）；抛错或没给时为 null。 */
+export function groupKeyOf(renderer: Pick<ToolRendererEntry, "groupOf">, call: ToolCallView, placement: "wizard" | "dock"): string | null {
+    if (renderer.groupOf === undefined) return null;
+    try {
+        const key = renderer.groupOf(call, {placement});
+        return typeof key === "string" && key !== "" ? key : null;
+    } catch (error) {
+        if (!failedGroups.has(renderer.groupOf)) {
+            failedGroups.add(renderer.groupOf);
+            console.error("nb-agent-ui: 工具渲染器的 groupOf 出错，按单张卡片显示", error);
+        }
+        return null;
     }
 }
 

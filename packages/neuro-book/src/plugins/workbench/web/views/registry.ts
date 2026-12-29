@@ -24,8 +24,8 @@ import {TextSchema} from "nbook/shared/text";
 import {entryBlockedText, entryFailureDetail} from "nbook/web/entry-failure";
 
 import type {ViewContainerDeclaration, ViewDeclaration} from "../../shared/views";
-import {VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL} from "../../shared/contracts";
-import type {ViewHeadAlign, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailBounds, ViewRailOptIn} from "../../shared/contracts";
+import {VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE} from "../../shared/contracts";
+import type {ViewHeadAlign, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailBounds, ViewRailOptIn, ViewSurface, ViewSurfaceOptIn} from "../../shared/contracts";
 import type {ViewImplementation} from "../contracts";
 
 /** 视图声明目录：视图 id 到声明。布局模型靠它决定视图的默认位置、尺寸约束与顺序。 */
@@ -60,6 +60,8 @@ export interface ViewSource {
     titleSuffix?(viewId: string): Text | null;
     /** 实现声明的视图段（views.md 输出 21），响应式，不加载视图；没声明、没交付时是 null。Lab 的局部实现可以不给。 */
     railOf?(viewId: string): ViewRailBounds | null;
+    /** 实现声明的卡片底色（`"paper"` 时整张卡片用白纸底 `--panel-surface`），响应式，不加载视图；没声明时是 null。 */
+    surfaceOf?(viewId: string): ViewSurface | null;
 }
 
 /** 实现上的 `VIEW_RAIL`：形状合格才算声明了（都是有限正数，下限不高于上限，缺省在范围里）。 */
@@ -172,6 +174,19 @@ export class ViewRegistry implements ViewSource {
             return railBoundsOf(handle.implementation());
         } catch {
             // 撤回后 `implementation()` 抛 PluginStateError：句柄正在失去 published，按没交付处理；撤回到了会再 bump 一次。
+            return null;
+        }
+    }
+
+    /** 实现声明的卡片底色（`VIEW_SURFACE`）：同步从句柄读，不加载视图。 */
+    surfaceOf(viewId: string): ViewSurface | null {
+        void this.#version.value;
+        const handle = this.#handles.get(viewId);
+        if (handle === undefined || !handle.published || this.#stopped) return null;
+        try {
+            const surface = (handle.implementation() as Partial<ViewSurfaceOptIn>)[VIEW_SURFACE];
+            return surface === "paper" || surface === "tool" ? surface : null;
+        } catch {
             return null;
         }
     }

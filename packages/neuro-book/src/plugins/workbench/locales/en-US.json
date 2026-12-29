@@ -128,6 +128,7 @@
         },
         "noSidebar": "This scene has no sidebar",
         "settings": "Settings",
+        "botWaiting": "Another bot is waiting for you",
         "appearance": {
             "toLight": "Switch to light",
             "toDark": "Switch to dark"

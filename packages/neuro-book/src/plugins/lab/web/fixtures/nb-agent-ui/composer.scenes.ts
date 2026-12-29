@@ -1,5 +1,5 @@
 import type {AgentConversationComposer} from "@notnotype/nb-agent-ui/lab";
-import type {AgentContextInspector, AgentMessageEditor, AgentModelPicker, AgentRoleModelPicker, AgentSessionTree} from "@notnotype/nb-agent-ui/lab";
+import type {AgentContextInspector, AgentMessageEditor, AgentModelPicker, AgentModelRow, AgentRoleModelPicker, AgentSessionTree, AgentThinkingSky} from "@notnotype/nb-agent-ui/lab";
 import type {AgentQueuedMessages} from "@notnotype/nb-agent-ui/lab";
 import type {AgentConversationContext, ComposerView} from "@notnotype/nb-agent-ui";
 import {conversationContext} from "./data";
@@ -178,6 +178,27 @@ export const agentRoleModelPickerScenes: RolePickerScene[] = [
     {id: "english", label: "英文界面（420px）", input: {props: {...({labWidth: 420, labLocale: "en-US", labOpen: "roles"} as object), ...base, roles: PICKER_ROLES.map((role) => ({...role, name: ENGLISH_ROLE_NAMES[role.key] ?? role.name})), effort: effort({value: "high", source: "session", follow: {source: "role", name: "Main"}})}}},
     {id: "english-narrow-seven", label: "英文界面、七档、340px", input: {props: {...({labWidth: 340, labLocale: "en-US"} as object), ...base, roles: PICKER_ROLES.map((role) => ({...role, name: ENGLISH_ROLE_NAMES[role.key] ?? role.name})), effort: effort({levels: ["minimal", "low", "medium", "high", "xhigh", "max"], value: "xhigh", source: "session", follow: {source: "role", name: "Main"}})}}},
     {id: "legacy", label: "旧宿主：只给档位列表（兼容）", input: {props: {roles: PICKER_ROLES, models: PICKER_MODELS, modelKey: "role:main", effectiveModel: "DeepSeek V4", thinkingLevels: ["off", "low", "medium", "high"], thinking: "high", canManage: true}}},
+];
+
+/** 浮层里的两个零件单独看：一行模型、一条思考滑杆。整块的样子看上面的 `AgentRoleModelPicker`。 */
+const rowOf = (key: string) => {
+    const model = SHELL_MODELS.find((item) => item.key === key)!;
+    return {model, group: SHELL_GROUPS.find((group) => group.id === model.groupId) ?? null, facts: "200K · $5 / $25", reason: model.unavailable ?? null, active: false, starred: false, canStar: true, showImageSupport: true};
+};
+export const agentModelRowScenes: LabFixtureDefinition<typeof AgentModelRow>["scenes"] = [
+    {id: "noted", label: "有评语，标了星，正在用", input: {props: {...rowOf("anthropic/claude-opus-4-5"), active: true, starred: true}}},
+    {id: "plain", label: "没写评语：只有一行", input: {props: rowOf("deepseek/deepseek-chat")}},
+    {id: "card", label: "常用与最近里的一个：自己带服务商图标", input: {props: {...rowOf("anthropic/claude-sonnet-4-5"), card: true}}},
+    {id: "unavailable", label: "服务商下线了它：不能点，右边写原因", input: {props: rowOf("custom/old")}},
+];
+
+const SKY_LEVELS = ["off", "low", "medium", "high", "xhigh", "max"];
+export const agentThinkingSkyScenes: LabFixtureDefinition<typeof AgentThinkingSky>["scenes"] = [
+    {id: "inherited", label: "星渊天仪：跟随默认", input: {props: {levels: SKY_LEVELS, value: "medium", home: "medium", inherited: true}}},
+    {id: "own", label: "星渊天仪：自己改过，默认那一档留空心星", input: {props: {levels: SKY_LEVELS, value: "xhigh", home: "medium"}}},
+    {id: "star-river", label: "星轨聚能", input: {props: {levels: SKY_LEVELS, value: "xhigh", home: "medium", skyStyle: "star-river"}}},
+    {id: "eclipse", label: "日冕望渊：最高档", input: {props: {levels: SKY_LEVELS, value: "max", home: "medium", skyStyle: "eclipse"}}},
+    {id: "provider", label: "交给服务商：哪一档都不标成选中", input: {props: {levels: SKY_LEVELS, value: null}}},
 ];
 
 type InspectorScene = LabFixtureDefinition<typeof AgentContextInspector>["scenes"][number];

@@ -1,8 +1,11 @@
 /**
  * 名单里联系人下面那一层的宿主一半（docs/specs/bots/delegates.md“名单的三层”）：哪几层展开着、几场聊天、它们派出去的活、人设与记忆，
- * 以及新开、改名、删除。随插件一份，视图段收起、视图重挂时展开着的照旧；刷新页面后回到全部收起。
+ * 以及新开、改名、删除。随插件一份，展开状态按本地存储持久化（默认全部收起，刷新后记住展开状态）；搜索框非空时临时跟踪全部有聊天的联系人，
+ * 让未手动展开的 Bot 也能按聊天标题搜到。
  */
 
+import {Type} from "typebox";
+import type {Static} from "typebox";
 import {computed, effectScope, ref, watch} from "vue";
 import type {EffectScope} from "vue";
 
@@ -21,6 +24,15 @@ import type {OwnerProvider, ShownContact} from "./owner-providers";
 import type {WorkViews} from "./work-detail";
 import type {AgentT} from "./work-text";
 
+export const ChatTreeExpandedSchema = Type.Object({
+    bots: Type.Array(Type.String()),
+    chats: Type.Array(Type.String()),
+    files: Type.Array(Type.String()),
+    memories: Type.Array(Type.String()),
+}, {additionalProperties: false});
+export type ChatTreeExpanded = Static<typeof ChatTreeExpandedSchema>;
+export const NO_CHAT_TREE_EXPANDED: ChatTreeExpanded = {bots: [], chats: [], files: [], memories: []};
+
 /** 没起名的聊天写什么：主对话是“主聊天”，别的是“新聊天”。委托单里写“哪一场派的”也用它。 */
 export const chatTitle = (chat: Pick<OwnerChat, "main" | "title">, t: AgentT): string => chat.title?.trim() || t(chat.main ? "conversation.chats.main" : "conversation.chats.untitled");
 
@@ -33,6 +45,11 @@ export interface ChatTreesDeps {
     readonly files: Pick<FilesService, "list" | "watch">;
     readonly t: AgentT;
     readonly newId: () => string;
+    /** 可选的本地展开态持久化（`nbook.storage`）；不给时仅保留在内存。 */
+    readonly storage?: {
+        read(): Promise<ChatTreeExpanded | null>;
+        write(value: ChatTreeExpanded): void;
+    };
 }
 
 /** 要视图配合的几样：打开对话、看一件活、停一件、打开文件。 */
@@ -50,6 +67,8 @@ export interface ChatTrees {
     /** 归属插件没有几场聊天时为 null（名单里没有展开的箭头）。响应式。 */
     treeOf(plugin: string, provider: OwnerProvider, contact: ShownContact): MessagesChatTree | null;
     handle(contact: string, action: MessagesTreeAction, host: ChatTreesHost): void;
+    /** 名单搜索框有字时临时跟踪全部有聊天的 Bot，清空后回到持久化展开态。 */
+    setSearchQuery(query: string): void;
     dispose(): void;
 }
 
@@ -61,14 +80,48 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
         const openChats = ref<ReadonlySet<string>>(new Set());
         const openFiles = ref<ReadonlySet<string>>(new Set());
         const openMemories = ref<ReadonlySet<string>>(new Set());
+        const searchNeedle = ref("");
+        /** 搜索期间用户手动切换某 Bot 展开/收起的临时覆盖，换词或清空搜索后自动复原，不污染持久化展开态（B3）。 */
+        const searchOpenOverride = ref<ReadonlyMap<string, boolean>>(new Map());
         const creating = ref<ReadonlySet<string>>(new Set());
         const problems = ref<ReadonlyMap<string, string>>(new Map());
+        let disposed = false;
+
+        /** 在异步读回持久化状态之前，用户已经手动改过的项不让旧快照盖掉。 */
+        const touchedBots = new Set<string>();
+        const touchedChats = new Set<string>();
+        const touchedFiles = new Set<string>();
+        const touchedMemories = new Set<string>();
+
         const put = (set: ReadonlySet<string>, key: string, present: boolean): ReadonlySet<string> => {
             const next = new Set(set);
             if (present) next.add(key);
             else next.delete(key);
             return next;
         };
+        const persist = (): void => {
+            deps.storage?.write({
+                bots: [...open.value],
+                chats: [...openChats.value],
+                files: [...openFiles.value],
+                memories: [...openMemories.value],
+            });
+        };
+        const mergeRestored = (current: ReadonlySet<string>, restored: readonly string[], touched: ReadonlySet<string>): ReadonlySet<string> => {
+            const next = new Set(current);
+            for (const item of restored) if (!touched.has(item)) next.add(item);
+            return next;
+        };
+        if (deps.storage !== undefined) {
+            void deps.storage.read().then((saved) => {
+                if (disposed || saved === null) return;
+                if (saved.bots.length > 0) open.value = mergeRestored(open.value, saved.bots, touchedBots);
+                if (saved.chats.length > 0) openChats.value = mergeRestored(openChats.value, saved.chats, touchedChats);
+                if (saved.files.length > 0) openFiles.value = mergeRestored(openFiles.value, saved.files, touchedFiles);
+                if (saved.memories.length > 0) openMemories.value = mergeRestored(openMemories.value, saved.memories, touchedMemories);
+            }).catch(() => undefined);
+        }
+
         const setProblem = (key: string, text: string | null): void => {
             const next = new Map(problems.value);
             if (text === null) next.delete(key);
@@ -84,9 +137,16 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
             return null;
         };
 
-        // 展开着的联系人：跟着它的聊天，借每一场的树。同一批根按内容比，聊天的未读变了不重借。
+        const allChattyKeys = (): string[] => deps.providers().flatMap(({plugin, provider}) => (provider.chatty ? provider.contacts.value.map((contact) => contactKey({plugin, id: contact.id})) : []));
+
+        // 展开着的联系人（或正在搜索聊天时全部有聊天的联系人）：跟着它的聊天，借展开着的那几场的树。同一批根按内容比，聊天的未读变了不重借。
         const following = new Map<string, () => void>();
-        watch(() => [...open.value].filter((key) => find(key)?.provider.chatty === true).join("\n"), (joined) => {
+        watch(() => {
+            const keys = new Set<string>();
+            for (const key of open.value) if (find(key)?.provider.chatty === true) keys.add(key);
+            if (searchNeedle.value !== "") for (const key of allChattyKeys()) keys.add(key);
+            return [...keys].sort().join("\n");
+        }, (joined) => {
             const wanted = new Set(joined === "" ? [] : joined.split("\n"));
             for (const [key, stop] of [...following]) {
                 if (wanted.has(key)) continue;
@@ -118,13 +178,8 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
             return items == null ? [] : worksOf(root, items);
         }), (works) => views.load(works));
 
-        // 看得见的那几份记忆清单（联系人、“人设与记忆”、“记忆”三层都展开着）才读、才跟着变。
-        const memoriesOf = (key: string): string | null => {
-            const found = find(key);
-            return found?.provider.files(found.id)?.memories ?? null;
-        };
+        // 人设与记忆已统一迁入面板头“记忆与文件”页签（C1），名单树不再在底部重复订阅与展示“人设与记忆”行。
         const memories = createMemoryLists({files: deps.files, failedText: (code) => t("conversation.chats.memoryFailed", {code})});
-        watch(() => [...openMemories.value].filter((key) => open.value.has(key) && openFiles.value.has(key)).flatMap((key) => memoriesOf(key) ?? []).join("\n"), (joined) => memories.follow(joined === "" ? [] : joined.split("\n")), {immediate: true});
 
         const chatView = (chat: OwnerChat): MessagesChat => {
             const items = deps.trees.trees.value.get(chat.sessionId)?.items ?? null;
@@ -148,8 +203,17 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
             setProblem(key, null);
             const created = await found.provider.chats.create(found.id);
             creating.value = put(creating.value, key, false);
-            if (created.ok) host.openChat(created.sessionId);
-            else setProblem(key, created.message);
+            if (created.ok) {
+                // 新开聊天后把该 Bot 展开，用户能立刻在树里看到新聊天。
+                if (!open.value.has(key)) {
+                    touchedBots.add(key);
+                    open.value = put(open.value, key, true);
+                    persist();
+                }
+                host.openChat(created.sessionId);
+            } else {
+                setProblem(key, created.message);
+            }
         }
         async function rename(key: string, sessionId: string, title: string): Promise<void> {
             setProblem(key, null);
@@ -169,7 +233,11 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                 settled(removed.message);
                 return;
             }
-            openChats.value = put(openChats.value, sessionId, false);
+            if (openChats.value.has(sessionId)) {
+                touchedChats.add(sessionId);
+                openChats.value = put(openChats.value, sessionId, false);
+                persist();
+            }
             settled(null);
             host.chatRemoved(key, sessionId);
         }
@@ -179,29 +247,54 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                 if (!provider.chatty) return null;
                 const key = contactKey({plugin, id: contact.id});
                 const isOpen = open.value.has(key);
-                // 收着时不读聊天：名单每次重画不必把每个联系人的树都算一遍。
-                if (!isOpen) return {open: false, state: {kind: "loading"}, chats: [], creating: false, problem: null, files: null};
+                const needle = searchNeedle.value;
+                // 收着且不在搜索时不读聊天：名单每次重画不必把每个联系人的树都算一遍。
+                if (!isOpen && needle === "") return {open: false, state: {kind: "loading"}, chats: [], creating: false, problem: null, files: null};
                 const {state, items} = provider.chats.of(contact.id);
-                const files = provider.files(contact.id);
-                const attention = contact.sessionId === null ? [] : provider.reminders({ownerId: contact.id, sessionId: contact.sessionId});
+                const allChats = items.map(chatView);
+                // 搜索期间：命中 Bot 名本身时保留全量聊天与原展开态（可手动切换）；仅靠聊天标题命中时默认自动展开，且点箭头可临时收起（B3）。
+                if (needle !== "") {
+                    const botNameMatches = contact.name.toLocaleLowerCase().includes(needle);
+                    const override = searchOpenOverride.value.get(key);
+                    const resolvedChats = botNameMatches
+                        ? allChats
+                        : allChats.filter((chat) => chat.title.toLocaleLowerCase().includes(needle));
+                    const resolvedOpen = botNameMatches
+                        ? (override ?? isOpen)
+                        : (resolvedChats.length > 0 ? (override ?? true) : false);
+                    return {
+                        open: resolvedOpen,
+                        state: state.kind === "failed" ? {kind: "failed", message: t("conversation.chats.failed", {code: state.code})} : state,
+                        chats: resolvedChats,
+                        creating: creating.value.has(key),
+                        problem: problems.value.get(key) ?? null,
+                        files: null,
+                    };
+                }
                 return {
                     open: true,
                     state: state.kind === "failed" ? {kind: "failed", message: t("conversation.chats.failed", {code: state.code})} : state,
-                    chats: items.map(chatView),
+                    chats: allChats,
                     creating: creating.value.has(key),
                     problem: problems.value.get(key) ?? null,
-                    files: files === null ? null : {
-                        open: openFiles.value.has(key),
-                        attention: attention.length === 0 ? null : attention.map((item) => item.text).join(" · "),
-                        memory: {open: openMemories.value.has(key), state: memories.of(files.memories)},
-                    },
+                    // C1：人设与记忆统一由面板头“记忆与文件”页签承接，名单树底部不再重复显示。
+                    files: null,
                 };
             },
             handle: (key, action, host) => {
                 switch (action.type) {
                     case "tree.toggle":
+                        if (searchNeedle.value !== "") {
+                            const next = new Map(searchOpenOverride.value);
+                            next.set(key, action.open);
+                            searchOpenOverride.value = next;
+                            if (!action.open) setProblem(key, null);
+                            return;
+                        }
+                        touchedBots.add(key);
                         open.value = put(open.value, key, action.open);
                         if (!action.open) setProblem(key, null);
+                        persist();
                         return;
                     case "tree.retry": {
                         const found = find(key);
@@ -212,7 +305,9 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                         host.openChat(action.sessionId);
                         return;
                     case "chat.toggle":
+                        touchedChats.add(action.sessionId);
                         openChats.value = put(openChats.value, action.sessionId, action.open);
+                        persist();
                         return;
                     case "chat.create":
                         void create(key, host);
@@ -230,7 +325,9 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                         host.stopWork(action.sessionId, action.id);
                         return;
                     case "files.toggle":
+                        touchedFiles.add(key);
                         openFiles.value = put(openFiles.value, key, action.open);
+                        persist();
                         return;
                     case "files.open": {
                         const found = find(key);
@@ -239,21 +336,33 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                         return;
                     }
                     case "memory.toggle":
+                        touchedMemories.add(key);
                         openMemories.value = put(openMemories.value, key, action.open);
+                        persist();
                         return;
                     case "memory.retry": {
-                        const address = memoriesOf(key);
+                        const found = find(key);
+                        const address = found?.provider.files(found.id)?.memories ?? null;
                         if (address !== null) memories.reload(address);
                         return;
                     }
                     case "memory.open": {
-                        const address = memoriesOf(key);
+                        const found = find(key);
+                        const address = found?.provider.files(found.id)?.memories ?? null;
                         if (address !== null) host.openFile("memory-file", `${address}/${action.path}`);
                         return;
                     }
                 }
             },
+            setSearchQuery: (query) => {
+                const next = query.trim().toLocaleLowerCase();
+                if (next !== searchNeedle.value) {
+                    searchNeedle.value = next;
+                    if (searchOpenOverride.value.size > 0) searchOpenOverride.value = new Map();
+                }
+            },
             dispose: () => {
+                disposed = true;
                 for (const stop of [...following.values(), ...borrowed.values()]) stop();
                 following.clear();
                 borrowed.clear();

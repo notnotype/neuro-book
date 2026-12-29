@@ -420,6 +420,7 @@ test("验收 2：Agent 改文件：向导显示 diff，收起再展开，批准�
 
     await script({tool: "edit", args: {path: "project://正文/第三章.md", old_string: "巷口的灯灭了。", new_string: "灯还亮着。"}}, "那就不改");
     await send(page, "再改一处");
+    await wizard.locator("[data-approval-note-toggle]").click();
     await wizard.locator("[data-approval-note] textarea, textarea[data-approval-note]").fill("这句不要动");
     await expect(wizard.locator("[data-approval-decision='allow']")).toBeDisabled();
     await wizard.locator("[data-approval-decision='deny']").click();
@@ -1045,8 +1046,9 @@ test("会话文件在工作台里（resources 切片 3）：改动标签按全�
     // 只写会话自己的目录不问（permissions.md 输出 26）：不弹向导，三个调用的详情都写“会话自己的目录”（conversation.md 输出 64）。
     await expect(page.getByText("三个文件都写好了")).toBeVisible();
     await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
-    for (const path of ["session://plan.md", "session://img.svg", "session://note.md"]) {
-        await expect(await approvedByOf(page, path)).toHaveText("放行：会话自己的目录");
+    for (const [display, raw] of [["plan.md", "session://plan.md"], ["img.svg", "session://img.svg"], ["note.md", "session://note.md"]] as const) {
+        await expect(await approvedByOf(page, display)).toHaveText("放行：会话自己的目录");
+        await expect(page.locator(".nb-collapsible-row__detail").filter({hasText: display}).last()).toHaveAttribute("title", raw);
     }
     await expect.poll(async () => (await sessionIds()).filter((id) => !before.includes(id)).length).toBe(1);
     const sessionId = (await sessionIds()).find((id) => !before.includes(id)) as string;
@@ -1175,7 +1177,10 @@ test("方案认得、挂载点不存在的地址（resources 切片 3）：点�
     await link.click();
     await expect(openTabs(page)).toHaveCount(opened + 1);
     await expect(activeTab(page)).toHaveAttribute("title", "profiles://不存在的/x.md");
-    await expect(page.locator("[data-editor-group-active] [role='alert']")).toContainText("不存在");
+    // EditorGroup 另带常驻无障碍提醒 live region（role="alert"），定位故障提示页用 data-editor-failure 避免撞上空容器。
+    const failure = page.locator("[data-editor-group-active] [data-editor-failure]");
+    await expect(failure).toHaveAttribute("role", "alert");
+    await expect(failure).toContainText("不存在");
     // 编辑区没有卡死：这个标签能关掉。
     await page.locator("[data-editor-tab][title='profiles://不存在的/x.md']").locator("xpath=..").locator("[data-editor-tab-close]").click();
     await expect(openTabs(page)).toHaveCount(opened);
@@ -1314,18 +1319,18 @@ test("eval（eval.md 验收 2；agent-conversation-view“有子调用的调用�
     const wizard = page.locator("[data-agent-wizard]");
     const title = wizard.locator(".acv-wizard-frame__title");
     // eval 自己是执行档：先批准它，再处理代码里调的两次 edit（读是放行的）。
-    await expect(title).toHaveText("调用工具 eval");
+    await expect(title).toHaveText("运行脚本");
     await wizard.locator("[data-approval-decision='allow']").click();
-    await expect(title).toHaveText("eval 里的调用：修改文件");
+    await expect(title).toHaveText("运行脚本里的调用：修改文件");
     await expect(wizard.locator("ins").first()).toContainText("还亮着");
 
     await expand(page.locator("[data-chain-summary]").last());
     const card = page.locator(".nb-collapsible-card").filter({hasText: "运行代码"});
-    await expect(card).toContainText("已做 2 次操作 · 编辑 project://正文/第三章.md");
+    await expect(card).toContainText("已做 2 次操作 · 修改 正文 / 第三章.md");
     await wizard.locator("[data-approval-decision='allow']").click();
     // diff 逐字高亮：“雨越下越大”改成“雨停了”，标成新增的只有“停了”。
     await expect(wizard.locator("ins").first()).toContainText("停了");
-    await expect(title).toHaveText("eval 里的调用：修改文件");
+    await expect(title).toHaveText("运行脚本里的调用：修改文件");
     await wizard.locator("[data-approval-decision='deny']").click();
     await expect(page.getByText("代码跑完了")).toBeVisible();
     const chapter = await readFile(join(projectDir, "正文/第三章.md"), "utf8");
@@ -1355,7 +1360,7 @@ test("验收 15（审批来源）：审批模式“执行前先问”下写 sess
     await send(page, "写会话文件");
     await expect(page.getByText("会话里写好了")).toBeVisible();
     await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
-    await expect(await approvedByOf(page, "session://plan.md")).toHaveText("放行：会话自己的目录");
+    await expect(await approvedByOf(page, "plan.md")).toHaveText("放行：会话自己的目录");
 
     await script({tool: "write", args: {path: "project://正文/新稿一.md", content: "新稿。\n"}}, "作品里写好了");
     await send(page, "写进作品");
@@ -1365,7 +1370,8 @@ test("验收 15（审批来源）：审批模式“执行前先问”下写 sess
     await page.locator("[data-agent-wizard] [data-approval-decision='allow']").click();
     await expect(page.getByText("作品里写好了")).toBeVisible();
     expect(await readFile(join(projectDir, "正文/新稿一.md"), "utf8")).toBe("新稿。\n");
-    await expect(await approvedByOf(page, "project://正文/新稿一.md")).toHaveText("放行：你批准的");
+    await expect(await approvedByOf(page, "正文 / 新稿一.md")).toHaveText("放行：你批准的");
+    await expect(page.locator(".nb-collapsible-row__detail").filter({hasText: "正文 / 新稿一.md"}).last()).toHaveAttribute("title", "project://正文/新稿一.md");
 });
 
 test("验收 15（本会话都批准）：写作品时点“本会话都批准”，再写一次作品不问，详情写本会话批准过", async ({page}) => {
@@ -1383,7 +1389,7 @@ test("验收 15（本会话都批准）：写作品时点“本会话都批准�
     await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
     expect(await readFile(join(projectDir, "正文/新稿三.md"), "utf8")).toBe("三。\n");
     // 写入工具记整个工具，没有 label：文字里没有“ · ”。
-    await expect(await approvedByOf(page, "project://正文/新稿三.md")).toHaveText("放行：本会话批准过");
+    await expect(await approvedByOf(page, "正文 / 新稿三.md")).toHaveText("放行：本会话批准过");
 });
 
 test("审批模式两档（输出 8）：控件只列“都放手”“执行前先问”；换成都放手后写作品与用户文件都不弹向导，详情写放行来源；换回先问又弹", async ({page}) => {

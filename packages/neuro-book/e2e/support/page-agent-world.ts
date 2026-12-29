@@ -151,7 +151,7 @@ export async function startEval(page: Page, lab: AgentLab, label: string, code: 
     await send(page, label);
     if (options.approve === true) {
         const wizard = page.locator("[data-agent-wizard]");
-        await expect(wizard.locator(".acv-wizard-frame__title")).toHaveText("调用工具 eval");
+        await expect(wizard.locator(".acv-wizard-frame__title")).toHaveText("运行脚本");
         await wizard.locator("[data-approval-decision='allow']").click();
     }
     return {

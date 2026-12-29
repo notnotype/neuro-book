@@ -48,6 +48,8 @@ export interface Step {
     /** 完整的工具 id：显示名撞名时（插件的 `write` 与内置的 `write`）靠它认出是哪个工具，没有时按显示名认。 */
     readonly toolId?: string;
     readonly target?: string;
+    /** 未截短前的原始目标（例如完整 `project://...` 地址），留给悬停提示核对重名文件。 */
+    readonly rawTarget?: string;
 }
 
 /** `approval` 的 `tool`、`toolId` 同 `Step`。 */
@@ -142,7 +144,7 @@ export function cardModel(call: ToolCallView, tree: ReadonlyMap<string, TreeItem
             return {...base, state, line: state === "done" ? (run.line ?? "") : "", background};
         }
         if (item !== undefined && item.runId === runId && item.state !== "idle") {
-            const step = item.step === undefined ? undefined : {tool: displayToolName(item.step.tool), toolId: item.step.tool, ...(item.step.target === undefined ? {} : {target: shortTarget(item.step.target)})};
+            const step = item.step === undefined ? undefined : {tool: displayToolName(item.step.tool), toolId: item.step.tool, ...(item.step.target === undefined ? {} : {target: shortTarget(item.step.target), rawTarget: item.step.target})};
             return {
                 ...base,
                 state: item.state === "question" ? "question" : item.state === "waiting" ? "waiting" : "running",

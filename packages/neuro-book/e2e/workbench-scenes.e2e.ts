@@ -12,6 +12,8 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
+
 import {startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 import {NOTICE_TITLE, TELEMETRY_ON} from "./support/telemetry";
@@ -168,18 +170,26 @@ test("Agent 景：右栏的几个入口各自切得动，点当前那个不收�
     await expect(page.locator("[data-external-chats]")).toBeHidden();
 });
 
-test("Agent 景：“记忆”就地展开；“在资源管理器里看”把 Bot 的目录显示出来，不报资源管理器没打开", async ({page}) => {
-    await open(page);
-    await selectScene(page, "agent");
-    const toggle = page.locator("[data-messages-tree-toggle]").first();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await toggle.click();
-    await page.locator("[data-tree-files-toggle]").click();
-    await page.locator("[data-tree-file=memory]").click();
-    await expect(page.locator("[data-tree-memory-empty]")).toBeVisible();
-    await page.locator("[data-tree-memory-reveal]").click();
-    await expect(page.locator('[data-explorer-row="bots://lyra"]')).toBeVisible();
-    await expect(page.getByText("资源管理器尚未打开")).toHaveCount(0);
+test("Agent 景：名单树不再重复列“人设与记忆”，面板头“记忆与文件”页可查看空记忆并定位 Bot 目录，不报资源管理器没打开", async ({page}) => {
+    const settings = join(tmp, "state", "settings.json");
+    await writeFile(settings, JSON.stringify(localModelSettings("http://127.0.0.1:1/v1")));
+    try {
+        await open(page);
+        await selectScene(page, "agent");
+        const toggle = page.locator("[data-messages-tree-toggle]").first();
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await toggle.click();
+        await expect(page.locator("[data-tree-files-toggle]")).toHaveCount(0);
+        const filesTab = page.locator('[data-delegates-switch] [data-value="files"]');
+        await expect(filesTab).toBeVisible();
+        await filesTab.click();
+        await expect(page.locator("[data-bot-files-empty]")).toBeVisible();
+        await page.locator("[data-bot-files-reveal]").click();
+        await expect(page.locator('[data-explorer-row="bots://lyra"]')).toBeVisible();
+        await expect(page.getByText("资源管理器尚未打开")).toHaveCount(0);
+    } finally {
+        await rm(settings, {force: true});
+    }
 });
 
 test("写作景里用命令打开文件视图：场景画不出它，换到 IDE 模式后可见（输出 48）", async ({page}) => {

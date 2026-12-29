@@ -62,6 +62,8 @@ describe("外部 Agent 的审批卡", () => {
     it("写了附言就是拒绝，附言一起交出", async () => {
         const wrapper = setup([item("a")]);
         await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-approval-note-toggle]")!.click();
+        await nextTick();
         const note = document.querySelector<HTMLTextAreaElement>("[data-approval-note] textarea, textarea[data-approval-note]")!;
         note.value = "第三段别动";
         note.dispatchEvent(new Event("input", {bubbles: true}));

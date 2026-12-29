@@ -95,9 +95,10 @@ export type NbDesignToken = typeof nbDesignTokens[number];
  * 加载器用后者判断一个主题的 declares 是不是在重复声明已有变量。
  */
 
-/** 展示字体、字距、控件与容器的尺寸刻度：主题最直观的「密度」维度 */
+/** 展示字体、正文字体、字距、控件与容器的尺寸刻度：主题最直观的「密度」维度 */
 export const nbThemeMetricTokens = [
     "--font-display",
+    "--font-prose",
     "--tracking-ui",
     "--control-h-sm",
     "--control-h-md",
@@ -155,6 +156,7 @@ export const nbThemeRoleTokens = [
     "--overlay-item-active",
     "--strip-surface",
     "--divider",
+    "--status-warning-accent",
 ] as const;
 
 /** 交互反馈：拖动边界的悬停线、拖放的落点高亮。主题决定线是实线还是发光、两端缩不缩、高亮多深。 */
@@ -209,6 +211,8 @@ export const nbThemeSurfaceTokens = [
     "--glass-sheen",
     "--paper-surface",
     "--paper-shadow",
+    "--surface-elevated",
+    "--surface-subtle-on-paper",
 ] as const;
 
 /** 写作与 Diff 语义：柔和玫瑰/青瓷语义底色与高亮标记，亮暗自适应。 */

@@ -97,8 +97,9 @@ export function deriveDisplayMode(name: string, kind: LabComponentKind = deriveK
         name === "DesktopTitleBarChrome" ||
         name === "RadarDashboard" ||
         name === "RadarSidebarView" ||
-        // 全站组件展示台是一整页可滚动的样张，撑满画布才有地方滚。
-        name === "UiKitShowcase"
+        // 全站组件展示台与完整 Bot 面板展示台是一整页画布，撑满画布才有空间展示与滚动。
+        name === "UiKitShowcase" ||
+        name === "BotPanelShowcase"
     ) {
         return "fill";
     }

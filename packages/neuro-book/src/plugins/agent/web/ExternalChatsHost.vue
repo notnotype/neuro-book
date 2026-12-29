@@ -45,8 +45,10 @@ const head = viewHeadOf(props.context);
 const headTargets = computed(() => {
     const slots = head?.slots.value ?? null;
     if (slots === null) return null;
-    const {start, title, end, handle} = slots;
-    return start instanceof HTMLElement && title instanceof HTMLElement && end instanceof HTMLElement && handle instanceof HTMLElement ? {start, title, end, anchor: handle} : null;
+    const {start, title, afterTitle, end, handle} = slots;
+    return start instanceof HTMLElement && title instanceof HTMLElement && end instanceof HTMLElement && handle instanceof HTMLElement
+        ? {start, title, ...(afterTitle instanceof HTMLElement ? {afterTitle} : {}), end, anchor: handle}
+        : null;
 });
 const listOpen = ref(false);
 watch(listOpen, (open) => {
@@ -97,6 +99,7 @@ function onSelectRuntime(value: SegmentedControlValue): void {
         :renderers="props.renderers"
         :welcome="props.chats.welcome.value"
         :draft-profile="draftProfile"
+        head-align="start"
         :head-targets="headTargets"
         :sessions-open="listOpen"
         new-session

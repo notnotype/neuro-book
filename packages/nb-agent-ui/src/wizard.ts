@@ -122,6 +122,17 @@ export function questionResolution(questions: readonly PendingQuestionView[], an
  */
 export const isDocked = (item: PendingInputView): boolean => item.source !== undefined || item.async === true;
 
+/**
+ * 这条待处理事项是跳进委托单详情里答（派出去的改稿与设定入库），还是在聊天里就地展开停靠区答
+ * （选择题、模式切换、单次非改稿审批，以及没有对应委托单的主对话自身审批）。
+ */
+export function prefersDelegateDetail(item: PendingInputView): boolean {
+    if (item.source === undefined || item.source.kind === "external") return false;
+    if (item.kind !== "approval") return false;
+    if (approvalDrawing(item) === "edit") return true;
+    return item.toolId?.startsWith("nbook.canon.") === true;
+}
+
 /** 停靠区的界面状态：用户的展开与否、看到第几个、各事项填了一半的答案（与同步向导的分开存）。 */
 export type DockState = {
     collapsed: boolean;
@@ -131,11 +142,11 @@ export type DockState = {
 
 export const EMPTY_DOCK: DockState = {collapsed: false, index: 0, wizard: EMPTY_WIZARD};
 
-export function readDockState(value: JsonValue | undefined): DockState {
-    if (value === null || value === undefined || typeof value !== "object" || Array.isArray(value)) return EMPTY_DOCK;
+export function readDockState(value: JsonValue | undefined, defaultCollapsed = false): DockState {
+    if (value === null || value === undefined || typeof value !== "object" || Array.isArray(value)) return {...EMPTY_DOCK, collapsed: defaultCollapsed};
     const given = value as unknown as Partial<DockState>;
     return {
-        collapsed: given.collapsed === true,
+        collapsed: typeof given.collapsed === "boolean" ? given.collapsed : defaultCollapsed,
         index: typeof given.index === "number" && Number.isInteger(given.index) && given.index >= 0 ? given.index : 0,
         wizard: readWizardState(given.wizard as JsonValue | undefined),
     };

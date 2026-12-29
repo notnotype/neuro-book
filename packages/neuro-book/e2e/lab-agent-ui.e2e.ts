@@ -42,7 +42,8 @@ const labState = (page: Page) => page.evaluate(() => (window as unknown as {__nb
 async function openScene(page: Page, component: string, scene: string, viewport = "phone"): Promise<void> {
     await page.setViewportSize({width: 1440, height: 1100});
     await page.goto(`${dev.pageUrl}lab?c=${component}&s=${scene}&vp=${viewport}&tab=events`);
-    await expect.poll(async () => (await labState(page))?.ready).toBe(true);
+    // Lab 走 Vite 开发服务、首次加载约两千余个 ESM 模块，高负载下可能超过缺省 15s。
+    await expect.poll(async () => (await labState(page))?.ready, {timeout: 45_000}).toBe(true);
     await frames(page);
 }
 
@@ -187,7 +188,7 @@ test.describe("对话视图的消息流", () => {
     });
 
     test("正在读过程时运行结束：最终回复停在原处，焦点从过程移到整轮摘要行", async ({page}) => {
-        await openScene(page, "AgentConversationView", "running", "390x560");
+        await openScene(page, "AgentConversationView", "running", "390x520");
         await labAction(page, "stream");
         const collapsed = page.locator(".acv-process [data-chain-summary][aria-expanded='false']");
         for (let round = 0; round < 8 && await collapsed.count() > 0; round += 1) await collapsed.first().click();
@@ -598,14 +599,14 @@ test.describe("重取开场与清空上下文的线（ui/agent-conversation-view
             // 前提：有轮次的场景里，助手气泡、头像与整轮摘要这些选择器确实选得到，下面“没有”才有意义。
             await openScene(page, "AgentConversationView", texts.scene, "390x700");
             await expect(page.locator("[data-agent-stream] [data-role='assistant']").first()).toBeVisible();
-            await expect(page.locator("[data-agent-stream] .acv-avatar").first()).toBeVisible();
+            await expect(page.locator("[data-agent-stream] .acv-avatar, [data-agent-stream] [data-turn-avatar]").first()).toBeVisible();
             await expect(page.locator("[data-agent-stream] [data-turn-summary]")).toHaveCount(1);
             await expectNoHorizontalOverflow(page);
 
             await openScene(page, "AgentConversationView", texts.empty, "390x700");
             await expect(streamLines(page)).toHaveText([texts.cleared, texts.reloaded]);
             await expect(page.locator("[data-agent-stream] [data-role]")).toHaveCount(0);
-            await expect(page.locator("[data-agent-stream] .acv-avatar")).toHaveCount(0);
+            await expect(page.locator("[data-agent-stream] .acv-avatar, [data-agent-stream] [data-turn-avatar]")).toHaveCount(0);
             await expect(page.locator("[data-agent-stream] [data-turn-summary]")).toHaveCount(0);
             // 线本身：不在助手或用户一侧的消息里，也不在气泡里（没有轮次时它们挂在一个只装线的外层里，外层不画头像与角色名）。
             expect(await streamLines(page).evaluateAll((items) => items.map((item) => item.closest("[data-role], .acv-bubble") !== null))).toEqual([false, false]);
@@ -1456,30 +1457,28 @@ test.describe("消息视图的侧轨版式", () => {
         expect(await eventNames(page)).toContain("show-list");
     });
 
-    // 覆盖 conversation.md 输出 57“展开，一个 bot 一行”：没有页签与底部导航，顶行右端是加号、不到 9 个 bot 没有搜索按钮；没有入口列、名单占满轨宽，
-    // 收起按钮还在底段。
-    test("展开：名单一个 bot 一行，没有页签与底部导航；顶行只有加号，名单占满轨宽，收起按钮在底段", async ({page}) => {
+    // 覆盖 conversation.md 输出 57“展开，一个 bot 一行”：没有页签与底部导航，名单顶部常驻搜索框与 Bots 分组加号；名单占满轨宽，收起按钮还在底段。
+    test("展开：名单一个 bot 一行，没有页签与底部导航；顶部有搜索与加号，名单占满轨宽，收起按钮在底段", async ({page}) => {
         await openScene(page, "AgentMessages", "docked-expanded", "900x560");
         await expect(listPanel(page)).toBeVisible();
         await expect(listPanel(page).locator("[data-messages-contact]")).toHaveCount(3);
         await expect(stage(page).locator("[data-messages-nav], [data-messages-switch]")).toHaveCount(0);
         await expect(stage(page).getByRole("tab")).toHaveCount(0);
-        await expect(head(page).locator("[data-messages-add-bot]")).toBeVisible();
-        await expect(head(page).locator("[data-messages-search-open]")).toHaveCount(0);
+        await expect(listPanel(page).locator("[data-messages-add-bot]")).toBeVisible();
+        await expect(search(page)).toBeVisible();
         await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
         expect((await toggle(page).boundingBox())!.y).toBeGreaterThan((await listPanel(page).locator("[data-messages-contact]").last().boundingBox())!.y);
         await expect.poll(async () => (await widthOf(page, rail(page))) - (await widthOf(page, listPanel(page)))).toBeLessThanOrEqual(RAIL_BORDER);
         expect(await widthOf(page, rail(page))).toBe(300);
     });
 
-    // 覆盖 conversation.md 输出 57“展开，一个 bot 一行”（多于 8 个才有搜索；点了整行换成搜索框，只查名字；Esc 先清空，已空时换回按钮、交回聊天输入框）。
-    test("12 个 bot：顶行有搜索按钮，点了整行换成搜索框；按名字筛；Esc 先清空，已空时换回按钮并发 escape-search，不收起", async ({page}) => {
+    // 覆盖 conversation.md 输出 57“展开，一个 bot 一行”（常驻搜索框按名字与聊天标题筛；Esc 先清空，已空时发 escape-search，不收起）。
+    test("12 个 bot：常驻搜索框按名字筛；Esc 先清空，已空时发 escape-search，不收起", async ({page}) => {
         await openScene(page, "AgentMessages", "docked-expanded-twelve", "900x560");
         const rows = listPanel(page).locator("[data-messages-contact]");
         await expect(rows).toHaveCount(12);
-        await head(page).locator("[data-messages-search-open]").click();
+        await search(page).click();
         await expect(search(page)).toBeFocused();
-        await expect(head(page)).toHaveAttribute("data-rail-head-wide", /.*/u);
         await page.keyboard.type("天");
         await expect(rows).toHaveCount(4);
         await page.keyboard.press("Escape");
@@ -1489,8 +1488,7 @@ test.describe("消息视图的侧轨版式", () => {
         expect(await eventNames(page)).not.toContain("escape-search");
         await page.keyboard.press("Escape");
         await expect.poll(async () => (await eventNames(page)).filter((event) => event === "escape-search").length).toBe(1);
-        await expect(search(page)).toHaveCount(0);
-        await expect(head(page).locator("[data-messages-search-open]")).toBeVisible();
+        await expect(search(page)).toBeVisible();
         await expect(segment(page)).toHaveAttribute("data-messages-segment-state", "expanded");
     });
 
@@ -1500,7 +1498,7 @@ test.describe("消息视图的侧轨版式", () => {
             await openScene(page, "AgentMessages", scene, "900x560");
             await expect.poll(() => widthOf(page, rail(page))).toBe(width);
             await expect.poll(async () => width - (await widthOf(page, listPanel(page)))).toBeLessThanOrEqual(RAIL_BORDER);
-            const [railBox, add] = [(await rail(page).boundingBox())!, (await head(page).locator("[data-messages-add-bot]").boundingBox())!];
+            const [railBox, add] = [(await rail(page).boundingBox())!, (await listPanel(page).locator("[data-messages-add-bot]").boundingBox())!];
             expect(add.x).toBeGreaterThanOrEqual(railBox.x - TOLERANCE_PX);
             expect(add.x + add.width).toBeLessThanOrEqual(railBox.x + railBox.width + TOLERANCE_PX);
         });
