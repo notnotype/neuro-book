@@ -207,20 +207,22 @@ export function compileWindowProc<Lib extends WindowProcLibrary>(what: string, s
  * 共用同一个编译缓存与同一个 `GWLP_WNDPROC` 子类化，保证同一窗口只子类化一次，不会嵌套递归。
  *
  * `hook.lib` 是 cc 交回的对象，管着编译出的代码：**永不调用 `lib.close()`、也不丢掉这个引用**，窗口过程的地址装在窗口上，
- * 代码一释放，下一条窗口消息就在 UI 线程里崩。编译失败也缓存成原因，后面的窗口不再重编；原因只交回一次（第一个窗口），
- * 之后的窗口交回空列表，壳日志里不重复同一行。
+ * 代码一释放，下一条窗口消息就在 UI 线程里崩。编译失败也缓存成原因，后面的窗口不再重编；外框（`frame`）与最小尺寸（`minsize`）
+ * 各自首次失败时交回一次原因（分别写入 `desktop.frame.adopt-failed` 与 `desktop.window.min-size-unavailable`），同通道之后的窗口交回空列表。
  */
 export function createWindowHookController(deps: WindowHookDeps) {
-    let windowProcHook: {readonly lib: {close(): void}; readonly proc: bigint} | {readonly failed: string; reported: boolean} | null = null;
+    let windowProcHook: {readonly lib: {close(): void}; readonly proc: bigint} | {readonly failed: string; frameReported: boolean; minsizeReported: boolean} | null = null;
 
-    const ensureHook = (source: string): {readonly ok: true; readonly proc: bigint} | {readonly ok: false; readonly problems: string[]} => {
+    const ensureHook = (source: string, channel: "frame" | "minsize"): {readonly ok: true; readonly proc: bigint} | {readonly ok: false; readonly problems: string[]} => {
         if (windowProcHook === null) {
             const compiled = deps.compile(source);
-            windowProcHook = typeof compiled === "string" ? {failed: compiled, reported: false} : compiled;
+            windowProcHook = typeof compiled === "string" ? {failed: compiled, frameReported: false, minsizeReported: false} : compiled;
         }
         if ("failed" in windowProcHook) {
-            if (windowProcHook.reported) return {ok: false, problems: []};
-            windowProcHook.reported = true;
+            const alreadyReported = channel === "frame" ? windowProcHook.frameReported : windowProcHook.minsizeReported;
+            if (alreadyReported) return {ok: false, problems: []};
+            if (channel === "frame") windowProcHook.frameReported = true;
+            else windowProcHook.minsizeReported = true;
             return {ok: false, problems: [windowProcHook.failed]};
         }
         return {ok: true, proc: windowProcHook.proc};
@@ -232,8 +234,8 @@ export function createWindowHookController(deps: WindowHookDeps) {
      * “已经装好”看窗口此刻的过程是不是我们的、或 `nbook.wndproc` 是否仍在（装好之后别人又在我们之上子类化时，链顶不是我们；
      * 这时再装一次会把它的过程当成原过程存进属性，我们的过程调它、它又调回我们，无限递归）。失败的安装会删掉属性，不会被误认为装过。
      */
-    const attachProp = (lib: WindowHookUser32, hwnd: Pointer, source: string, propName: string, propValue: bigint): {readonly installed: boolean; readonly problems: string[]} => {
-        const hook = ensureHook(source);
+    const attachProp = (lib: WindowHookUser32, hwnd: Pointer, source: string, channel: "frame" | "minsize", propName: string, propValue: bigint): {readonly installed: boolean; readonly problems: string[]} => {
+        const hook = ensureHook(source, channel);
         if (!hook.ok) return {installed: false, problems: hook.problems};
         if (!lib.IsWindow(hwnd)) return {installed: false, problems: []};
         const current = BigInt.asUintN(64, BigInt(lib.GetWindowLongPtrW(hwnd, GWLP_WNDPROC)));
@@ -284,7 +286,7 @@ export function createWindowHookController(deps: WindowHookDeps) {
                 needsFrameChanged = true;
             }
         }
-        const attached = attachProp(lib, hwnd, source, PROP_FRAME, 1n);
+        const attached = attachProp(lib, hwnd, source, "frame", PROP_FRAME, 1n);
         problems.push(...attached.problems);
         if (attached.installed) needsFrameChanged = true;
         // 样式变了或外框钩子刚挂上，发 SWP_FRAMECHANGED 让系统立即按新 WM_NCCALCSIZE 重算非客户区。
@@ -303,7 +305,7 @@ export function createWindowHookController(deps: WindowHookDeps) {
             return [`invalid minimum size ${String(size.width)}x${String(size.height)}`];
         }
         const packed = BigInt(size.width) << 16n | BigInt(size.height);
-        return attachProp(lib, hwnd, source, PROP_MINSIZE, packed).problems;
+        return attachProp(lib, hwnd, source, "minsize", PROP_MINSIZE, packed).problems;
     };
 
     return {adoptCustomFrame: adoptCustomFrameImpl, setMinimumSize: setMinimumSizeImpl};

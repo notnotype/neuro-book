@@ -53,6 +53,11 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         const modes = wrapper.get("[data-entries-modes]");
         expect(modes.attributes("role")).toBe("radiogroup");
         expect(modes.classes()).not.toContain("nb-ui-trough");
+        // 未接管面板头（回退到独立头）时，右端三枚操作按钮成组包裹，不拆散换行。
+        const actions = wrapper.get("[data-entries-actions]");
+        expect(actions.find("[data-entries-find]").exists()).toBe(true);
+        expect(actions.find("[data-entries-filter]").exists()).toBe(true);
+        expect(actions.find("[data-entries-create]").exists()).toBe(true);
         const modeButtons = modes.findAll("[role='radio']");
         expect(modeButtons).toHaveLength(2);
         expect(modeButtons[0]!.find(".i-lucide-folder-tree").exists()).toBe(true);

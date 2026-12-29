@@ -104,7 +104,10 @@ static nb_i64 fix_nccalcsize(NB_WNDPROC prev, void* hwnd, nb_u64 wparam, nb_i64 
                 original.right >= mi.work.right && original.bottom >= mi.work.bottom) {
                 params->rgrc[0] = mi.work;
             } else {
-                params->rgrc[0].top = mi.work.top;
+                /* 窗口未完整包住工作区（如第三方分屏把窗口置于工作区下方）时，客户区顶边不越出 original.top，也不大于底边。 */
+                int top = original.top > mi.work.top ? original.top : mi.work.top;
+                if (top > params->rgrc[0].bottom) top = params->rgrc[0].bottom;
+                params->rgrc[0].top = top;
             }
         }
     } else {

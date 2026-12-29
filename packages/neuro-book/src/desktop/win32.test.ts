@@ -185,7 +185,7 @@ describe("createWindowHookController 共享子类化行为", () => {
         expect(fake.props.has("nbook.frame")).toBe(false);
     });
 
-    it("编译失败缓存只报一次；SetWindowLongPtrW 竞态被改写时恢复原过程并清理属性", () => {
+    it("编译失败缓存按 frame 与 minsize 分别报一次诊断；SetWindowLongPtrW 竞态被改写时恢复原过程并清理属性", () => {
         const fake = createFakeUser32(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
         let compiles = 0;
         const failing = createWindowHookController({
@@ -196,7 +196,10 @@ describe("createWindowHookController 共享子类化行为", () => {
                 return "tcc failed";
             },
         });
+        // 启动窗 adoptCustomFrame 先消费 frame 通道后，产品窗 setMinimumSize 仍必须报一次 minsize 通道诊断（desktop-shell.md 输出 10）。
         expect(failing.adoptCustomFrame(HWND, "min-size.c")).toEqual(["tcc failed"]);
+        expect(failing.adoptCustomFrame(HWND, "min-size.c")).toEqual([]);
+        expect(failing.setMinimumSize(HWND, {width: 800, height: 560}, "min-size.c")).toEqual(["tcc failed"]);
         expect(failing.setMinimumSize(HWND, {width: 800, height: 560}, "min-size.c")).toEqual([]);
         expect(compiles).toBe(1);
         expect(fake.setPosCalls).toEqual([]);

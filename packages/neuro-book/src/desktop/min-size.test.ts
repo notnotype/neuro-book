@@ -177,18 +177,30 @@ describe("窗口过程（整份源码，user32 换成替身）", () => {
         state.prevNcCalc = null;
     });
 
-    it("WM_NCCALCSIZE 最大化时建议矩形未完整包住工作区则仅纠正 top；非最大化时还原 original.top", () => {
+    it("WM_NCCALCSIZE 最大化时建议矩形未完整包住工作区则取 max(original.top, mi.work.top) 且夹紧不大于 bottom；非最大化时还原 original.top", () => {
         full.symbols.nb_init(ptr(table), callbacks.length);
         state.props.clear();
         state.props.set(PREV, 0x3000);
         state.props.set(FRAME, 1);
 
-        // 最大化但 original 未包住整个工作区：保留原过程算好的左右底，仅把 top 纠偏为目标屏工作区 top。
+        // 最大化但 original 未包住整个工作区且 original.top < mi.work.top：保留原过程算好的左右底，仅把 top 纠偏为目标屏工作区 top。
         state.zoomed = 1;
         state.prevNcCalc = (rect) => rect.set([10, 0, 2000, 1736]);
         const partial = nccalc([0, -351, 2010, 1747]);
         send(WM_NCCALCSIZE, partial, 1n);
         expect([...partial.slice(0, 4)]).toEqual([10, -340, 2000, 1736]);
+
+        // 第三方分屏工具把窗口置于工作区下方（original.top > mi.work.top）：top 保持 original.top，不越出窗口外框。
+        state.prevNcCalc = (rect) => rect.set([10, 0, 2000, 600]);
+        const belowWorkTop = nccalc([0, 200, 2010, 610]);
+        send(WM_NCCALCSIZE, belowWorkTop, 1n);
+        expect([...belowWorkTop.slice(0, 4)]).toEqual([10, 200, 2000, 600]);
+
+        // 极端退化矩形（original.top > params->rgrc[0].bottom）：top 夹紧到 bottom，不倒置客户区。
+        state.prevNcCalc = (rect) => rect.set([10, 0, 2000, 150]);
+        const clamped = nccalc([0, 200, 2010, 150]);
+        send(WM_NCCALCSIZE, clamped, 1n);
+        expect([...clamped.slice(0, 4)]).toEqual([10, 150, 2000, 150]);
 
         // 非最大化：保留原过程算好的左右底边框，把 top 还原为 original.top（去掉原生标题栏）。
         state.zoomed = 0;

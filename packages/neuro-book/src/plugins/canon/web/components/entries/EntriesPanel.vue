@@ -116,37 +116,39 @@ const headAt = computed(() => {
             <Teleport :to="headAt?.title ?? 'body'" :disabled="headAt === null">
                 <span class="sr-only">{{ text("views.entries.title") }}</span>
             </Teleport>
-            <span class="flex-1"></span>
-            <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
-                <IconButton ref="findButton" size="xs" icon-class="i-lucide-search" :aria-pressed="props.finding" :aria-label="text('entriesPanel.find')" :title="text('entriesPanel.find')" class="nbook-toggle" data-entries-find @click="toggleFind" />
-                <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[min(22rem,calc(100vw-24px))]">
-                    <template #trigger>
-                        <IconButton size="xs" icon-class="i-lucide-list-filter" :aria-pressed="used > 0" :aria-label="filterTitle" :title="filterTitle" class="nbook-toggle" data-entries-filter />
-                    </template>
-                    <template #header-extra>
-                        <span v-if="props.total !== null" data-entries-hits>{{ text("entriesPanel.hits", {count: props.hits ?? props.total, total: props.total}) }}</span>
-                    </template>
-                    <div class="entries-panel__filters" data-entries-filters>
-                        <div class="entries-panel__group">
-                            <span class="entries-panel__label">{{ text("entriesPanel.kind") }}</span>
-                            <FilterBar size="sm" hide-empty :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.filter.kind" data-filter="kind" @update:model-value="(value) => change({kind: value as string | null})" />
+            <span class="min-w-0 flex-1"></span>
+            <div class="entries-panel__actions" data-entries-actions>
+                <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
+                    <IconButton ref="findButton" size="xs" icon-class="i-lucide-search" :aria-pressed="props.finding" :aria-label="text('entriesPanel.find')" :title="text('entriesPanel.find')" class="nbook-toggle" data-entries-find @click="toggleFind" />
+                    <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[min(22rem,calc(100vw-24px))]">
+                        <template #trigger>
+                            <IconButton size="xs" icon-class="i-lucide-list-filter" :aria-pressed="used > 0" :aria-label="filterTitle" :title="filterTitle" class="nbook-toggle" data-entries-filter />
+                        </template>
+                        <template #header-extra>
+                            <span v-if="props.total !== null" data-entries-hits>{{ text("entriesPanel.hits", {count: props.hits ?? props.total, total: props.total}) }}</span>
+                        </template>
+                        <div class="entries-panel__filters" data-entries-filters>
+                            <div class="entries-panel__group">
+                                <span class="entries-panel__label">{{ text("entriesPanel.kind") }}</span>
+                                <FilterBar size="sm" hide-empty :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.filter.kind" data-filter="kind" @update:model-value="(value) => change({kind: value as string | null})" />
+                            </div>
+                            <div v-if="props.volumes.length > 1" class="entries-panel__group">
+                                <span class="entries-panel__label">{{ text("entriesPanel.volume") }}</span>
+                                <Select size="sm" :aria-label="text('entriesPanel.volume')" :options="volumeOptions" :model-value="selectedVolume" data-filter="volume" @update:model-value="(value: string) => change({volume: value === '' ? null : Number(value)})" />
+                            </div>
+                            <div class="entries-panel__group">
+                                <span class="entries-panel__label">{{ text("entriesPanel.presence") }}</span>
+                                <FilterBar size="sm" :aria-label="text('entriesPanel.presence')" :options="appearedOptions" :model-value="props.filter.appeared" data-filter="appeared" @update:model-value="(value) => change({appeared: value as boolean | null})" />
+                            </div>
+                            <Switch v-if="props.linkable" class="w-full justify-between" size="sm" label-position="start" :label="text('entriesPanel.foreshadowed')" :model-value="props.filter.foreshadowed" data-filter="foreshadowed" @update:model-value="(value: boolean) => change({foreshadowed: value})" />
                         </div>
-                        <div v-if="props.volumes.length > 1" class="entries-panel__group">
-                            <span class="entries-panel__label">{{ text("entriesPanel.volume") }}</span>
-                            <Select size="sm" :aria-label="text('entriesPanel.volume')" :options="volumeOptions" :model-value="selectedVolume" data-filter="volume" @update:model-value="(value: string) => change({volume: value === '' ? null : Number(value)})" />
-                        </div>
-                        <div class="entries-panel__group">
-                            <span class="entries-panel__label">{{ text("entriesPanel.presence") }}</span>
-                            <FilterBar size="sm" :aria-label="text('entriesPanel.presence')" :options="appearedOptions" :model-value="props.filter.appeared" data-filter="appeared" @update:model-value="(value) => change({appeared: value as boolean | null})" />
-                        </div>
-                        <Switch v-if="props.linkable" class="w-full justify-between" size="sm" label-position="start" :label="text('entriesPanel.foreshadowed')" :model-value="props.filter.foreshadowed" data-filter="foreshadowed" @update:model-value="(value: boolean) => change({foreshadowed: value})" />
-                    </div>
-                    <template #footer-leading>
-                        <Button size="sm" variant="ghost" :disabled="used === 0" data-filter-clear @click="emit('update:filter', NO_FILTER)">{{ text("entriesPanel.clear") }}</Button>
-                    </template>
-                </Popover>
-                <IconButton v-if="props.creatable" size="xs" icon-class="i-lucide-plus" :disabled="props.blockedReason !== ''" :aria-label="text('entries.createEntry')" :title="props.blockedReason || text('entries.createEntry')" data-entries-create @click="emit('create')" />
-            </Teleport>
+                        <template #footer-leading>
+                            <Button size="sm" variant="ghost" :disabled="used === 0" data-filter-clear @click="emit('update:filter', NO_FILTER)">{{ text("entriesPanel.clear") }}</Button>
+                        </template>
+                    </Popover>
+                    <IconButton v-if="props.creatable" size="xs" icon-class="i-lucide-plus" :disabled="props.blockedReason !== ''" :aria-label="text('entries.createEntry')" :title="props.blockedReason || text('entries.createEntry')" data-entries-create @click="emit('create')" />
+                </Teleport>
+            </div>
         </header>
         <Transition name="nb-ui-expand">
             <div v-if="props.finding" class="nb-ui-expand flex-none">
@@ -197,12 +199,20 @@ const headAt = computed(() => {
 .entries-panel__head {
     container-type: inline-size;
     display: flex;
-    /* 栏很窄（390 宽的屏上约 156 像素）时按钮换到第二行，两种看法的字不截断。 */
-    flex-wrap: wrap;
+    /* 与接管面板头保持一致：单行排版，窄栏时左端切换条收敛与截断，右端三枚操作按钮成组不折行。 */
+    flex-wrap: nowrap;
     flex-shrink: 0;
     align-items: center;
+    min-width: 0;
     gap: var(--space-1);
     padding: var(--space-2) var(--space-2) var(--space-1);
+}
+
+.entries-panel__actions {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1);
 }
 
 /* 送进面板头时它前面没有别的东西：与下面条目树的行首留一样的边；窄栏里允许收缩，绝不把右端按钮顶出裁切。 */
@@ -222,14 +232,19 @@ const headAt = computed(() => {
     grid-template-columns: minmax(0, 1fr);
 }
 
-/* 窄侧栏（160–268px）：优先隐藏选项图标并收紧间距，200–268px 下仍完整保留文字且右端三枚按钮完整可见；宽侧栏（>= 270px）保持原貌。 */
-@container (max-width: 268px) {
+/*
+ * 容器查询量的是面板头/独立头的 content-box 宽度（270px 宽侧栏下约 248.5px）：
+ * - > 240px（>= 270px 宽侧栏与默认 275px 侧栏）：保持图标、文案与间距原貌；
+ * - <= 240px（约 260px 及以下窄侧栏）：优先隐藏选项图标并收紧间距，仍完整保留文字且右端三枚按钮完整可见；
+ * - <= 188px（约 160–208px 极窄侧栏）：进一步收紧内边距，放不下时安全截断文字，保证右端按钮始终不被顶出。
+ */
+@container (max-width: 240px) {
     .entries-panel__modes {
         margin-inline-start: 0;
     }
 
     .entries-panel__modes :deep([role="radio"]) {
-        padding-inline: 6px;
+        padding-inline: var(--space-3);
     }
 
     .entries-panel__modes :deep([role="radio"] > [aria-hidden="true"]) {
@@ -237,8 +252,7 @@ const headAt = computed(() => {
     }
 }
 
-/* 极窄侧栏（160–200px）：进一步收紧内边距，放不下时由上方规则安全截断文字，保证右端按钮始终不被顶出。 */
-@container (max-width: 200px) {
+@container (max-width: 188px) {
     .entries-panel__modes :deep([role="radio"]) {
         padding-inline: var(--space-2);
     }
