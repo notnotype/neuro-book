@@ -6,7 +6,7 @@
 import {computed, nextTick, onBeforeUnmount, shallowRef, watch} from "vue";
 import type {Component} from "vue";
 
-import {AlertDialog, Button, DropdownMenu, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, DropdownMenu, Switch, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
 import {entryTextProblem, richProblem} from "../../entry-check";
@@ -94,7 +94,10 @@ const mode = computed((): "rich" | "source" => (props.rich === null || forced.va
 /** 从源文字切回富文本被拦下的原因；作者再改字或切换成功就收起。 */
 const switchProblem = shallowRef("");
 const modeProblem = computed(() => (switchProblem.value !== "" ? switchProblem.value : forced.value === "unreadable" ? text("textEdit.modeUnreadable") : ""));
-const modeOptions = computed(() => [{value: "rich", label: text("textEdit.modeRich")}, {value: "source", label: text("textEdit.modeSource")}]);
+const modeOptions = computed(() => [
+    {value: "rich", label: text("textEdit.modeRich"), iconClass: "i-lucide-file-text"},
+    {value: "source", label: text("textEdit.modeSource"), iconClass: "i-lucide-code"},
+]);
 
 interface SourceInput {
     focus(caret?: "start" | "end" | number): void;
@@ -314,7 +317,7 @@ defineExpose({focus});
                     <Button size="sm" variant="ghost" :disabled="locked" data-text-insert><span class="i-lucide-plus size-3.5" aria-hidden="true" />{{ text("textEdit.insert") }}</Button>
                 </DropdownMenu>
                 <span v-if="props.rich !== null" class="contents" :data-text-mode="mode">
-                    <SegmentedControl size="sm" :model-value="mode" :options="modeOptions" :aria-label="text('textEdit.modeLabel')" @update:model-value="(value) => switchMode(value as 'rich' | 'source')" />
+                    <ViewSwitch size="sm" :model-value="mode" :options="modeOptions" :aria-label="text('textEdit.modeLabel')" @update:model-value="(value) => switchMode(value as 'rich' | 'source')" />
                 </span>
                 <Transition name="text-editor-fade">
                     <label v-if="hasConditions" class="text-editor__toggle" data-text-branches>
