@@ -47,7 +47,7 @@ export const fixtures: LabFixture[] = [
             },
             {
                 id: "extended-formats",
-                label: "插件扩展 6 种格式两行浅槽",
+                label: "插件扩展 6 种格式两行独立纸片",
                 input: {
                     props: {
                         open: true,
