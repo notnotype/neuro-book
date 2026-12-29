@@ -3,8 +3,8 @@
  * 统计视图（同名 .md；docs/specs/stats/local.md 输出 13）：受控页面。读数、分页、范围与模型图的画法由宿主（`web/plugin.ts` 的编辑页）
  * 传入，这里只按 `web/dashboard.ts` 算好的结果排版。“写作”“模型用量”两个分页共用顶上的时间范围；热力图总是近一年，读近一年那份。
  */
-import {Button, SegmentedControl, Table, Tabs, Tooltip} from "@notnotype/nb-ui/components";
-import type {TableColumn} from "@notnotype/nb-ui/components";
+import {Button, Select, Table, Tabs, Tooltip, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {SelectOption, TableColumn, ViewSwitchOption, ViewSwitchValue} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed} from "vue";
 
@@ -52,24 +52,27 @@ const locale = computed(() => port.locale.value);
 
 const RANGE_KEYS = {"7d": "range.7d", "30d": "range.30d", "1y": "range.1y", all: "range.all"} as const;
 const TOTAL_KEYS = {"7d": "range.total.7d", "30d": "range.total.30d", "1y": "range.total.1y", all: "range.total.all"} as const;
-const rangeOptions = computed(() => STATS_RANGES.map((value) => ({value, label: text(RANGE_KEYS[value])})));
+const rangeOptions = computed<SelectOption[]>(() => STATS_RANGES.map((value) => ({value, label: text(RANGE_KEYS[value])})));
 const tabs = computed(() => [
     {value: "writing", label: text("page.tabs.writing"), iconClass: "i-lucide-pen-line", attrs: {"data-stats-tab": "writing"}},
     {value: "models", label: text("page.tabs.models"), iconClass: "i-lucide-cpu", attrs: {"data-stats-tab": "models"}},
 ]);
-const metricOptions = computed(() => (["tokens", "cost", "requests"] as const).map((value) => ({value, label: text(`models.metric.${value}`)})));
-const kindOptions = computed(() => (["line", "bar"] as const).map((value) => ({value, label: text(`models.kind.${value}`)})));
+const metricOptions = computed<ViewSwitchOption[]>(() => (["tokens", "cost", "requests"] as const).map((value) => ({value, label: text(`models.metric.${value}`)})));
+const kindOptions = computed<ViewSwitchOption[]>(() => [
+    {value: "line", label: text("models.kind.line"), iconClass: "i-lucide-activity"},
+    {value: "bar", label: text("models.kind.bar"), iconClass: "i-lucide-chart-column"},
+]);
 
-function pickRange(value: unknown): void {
+function pickRange(value: string): void {
     if (STATS_RANGES.includes(value as StatsRange)) emit("update:range", value as StatsRange);
 }
 function pickTab(value: string): void {
     if (value === "writing" || value === "models") emit("update:tab", value);
 }
-function pickMetric(value: unknown): void {
+function pickMetric(value: ViewSwitchValue): void {
     if (value === "tokens" || value === "cost" || value === "requests") emit("update:metric", value);
 }
-function pickChart(value: unknown): void {
+function pickChart(value: ViewSwitchValue): void {
     if (value === "line" || value === "bar") emit("update:chart", value);
 }
 
@@ -341,7 +344,9 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
     <div class="stats-page" data-stats-page :data-stats-state="state" :data-stats-tab-current="props.tab">
         <header class="stats-page__bar">
             <Tabs class="stats-page__tabs" :model-value="props.tab" :items="tabs" :aria-label="text('page.label')" :baseline="false" data-stats-tabs @update:model-value="pickTab" />
-            <SegmentedControl :model-value="props.range" :options="rangeOptions" size="sm" :aria-label="text('range.label')" data-stats-range @update:model-value="pickRange" />
+            <div class="stats-page__range">
+                <Select :model-value="props.range" :options="rangeOptions" size="sm" :aria-label="text('range.label')" data-stats-range @update:model-value="pickRange" />
+            </div>
         </header>
 
         <Transition name="nb-ui-switch" mode="out-in">
@@ -420,8 +425,9 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
                     <div class="stats-page__block-head">
                         <h3 class="stats-page__title">{{ text(CHART_TITLES[series!.unit]) }}</h3>
                         <div class="stats-page__controls">
-                            <SegmentedControl :model-value="props.metric" :options="metricOptions" size="xs" :aria-label="text('models.chart.metric')" data-stats-metric @update:model-value="pickMetric" />
-                            <SegmentedControl :model-value="props.chart" :options="kindOptions" size="xs" :aria-label="text('models.chart.kind')" data-stats-chart-kind @update:model-value="pickChart" />
+                            <ViewSwitch :model-value="props.metric" :options="metricOptions" size="xs" :aria-label="text('models.chart.metric')" data-stats-metric @update:model-value="pickMetric" />
+                            <span class="stats-page__controls-sep" aria-hidden="true"></span>
+                            <ViewSwitch :model-value="props.chart" :options="kindOptions" size="xs" :aria-label="text('models.chart.kind')" data-stats-chart-kind @update:model-value="pickChart" />
                         </div>
                     </div>
                     <template v-if="modelChart !== null">
@@ -520,6 +526,12 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
     flex: none;
 }
 
+.stats-page__range {
+    flex: none;
+    width: max-content;
+    min-width: 112px;
+}
+
 .stats-page__body {
     display: flex;
     flex-direction: column;
@@ -613,7 +625,15 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
 .stats-page__controls {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-3);
+}
+
+.stats-page__controls-sep {
+    flex: none;
+    width: var(--border-w);
+    height: 14px;
+    background: var(--divider);
 }
 
 .stats-page__title {

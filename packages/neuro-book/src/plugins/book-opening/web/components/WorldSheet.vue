@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 初筑世界（同名 .md）：地貌、规矩与代价、故事的舞台。每一条都是能直接改的字；指到一条规矩，星球外面它那道轨道就亮。 */
-import {Button, IconButton, SegmentedControl, Textarea, Tooltip} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, IconButton, Textarea, Tooltip} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption, ChoiceGroupValue} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref} from "vue";
 
 import {addPlace, addRule, editPlace, editRule, MAX_PLACES, MAX_RULES, releaseItem, removeItem, settleItemOffer} from "../draft";
@@ -16,12 +17,15 @@ const emit = defineEmits<{light: [rule: string | null]}>();
 const text = useBookOpeningText();
 const root = ref<HTMLElement | null>(null);
 const draft = computed(() => props.opening.draft);
-const biome = computed({
-    get: () => draft.value.biome,
-    set: (value: string) => {
+const biome = computed(() => draft.value.biome);
+const biomeOptions = computed<ChoiceGroupOption[]>(() =>
+    BIOMES.map((id) => ({value: id, label: text(`world.biomes.${id}`)})),
+);
+function onBiome(value: ChoiceGroupValue): void {
+    if (typeof value === "string" && BIOMES.includes(value as Biome)) {
         props.opening.draft.biome = value as Biome;
-    },
-});
+    }
+}
 
 async function add(kind: "rule" | "place"): Promise<void> {
     const added = kind === "rule" ? addRule(props.opening.draft, {name: "", text: "", cost: ""}, "human") : addPlace(props.opening.draft, {name: "", text: ""}, "human");
@@ -34,7 +38,7 @@ const single = (value: string): string => value.replaceAll("\n", "");
 
 <template>
     <div ref="root" class="world">
-        <SegmentedControl v-model="biome" class="biomes" variant="pill" size="sm" wrap :aria-label="text('world.biome')" :options="BIOMES.map((id) => ({value: id, label: text(`world.biomes.${id}`)}))" data-world-biome />
+        <ChoiceGroup :model-value="biome" class="biomes" size="sm" :aria-label="text('world.biome')" :options="biomeOptions" data-world-biome @update:model-value="onBiome" />
 
         <section class="group" data-world-rules>
             <h3 class="group-name">{{ text("world.rules") }}</h3>
