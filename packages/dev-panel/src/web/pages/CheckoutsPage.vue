@@ -128,8 +128,9 @@ const STATUS_LABEL: Record<string, string> = {M: "改", A: "新增", D: "删", T
     <PageShell :crumbs="[{label: '首页', href: '/'}, {label: 'checkout'}]" title="checkout" @navigate="navigate">
         <template v-if="pending > 0 || computedAgo" #meta><span v-if="pending > 0">还有 {{ pending }} 个在算未提交与领先落后</span><span v-else>未提交与领先落后是 {{ computedAgo }}算的</span></template>
         <LoadState v-bind="loadStateOf(checkouts)" label="正在读取 checkout" @retry="checkouts.reload()" />
-        <!-- 列多：中等宽度时整张表横向滚动，不把每列挤成一字一行；路径截断（悬停看全文、点一下复制），宽屏不必横向滚动。手机上换成下面的卡片。 -->
-        <div v-if="checkouts.data.value" class="relative hidden overflow-x-auto md:block" @click="onTableClick">
+        <!-- 按纸面的实际宽度选：放得下整张表（56rem）才用表格，放不下换成卡片，不出横向滚动。路径截断（悬停看全文、点一下复制）。 -->
+        <div v-if="checkouts.data.value" class="@container">
+        <div class="relative hidden overflow-x-auto @4xl:block" @click="onTableClick">
             <div class="min-w-[56rem]">
             <Table class="nbdev-table nbdev-checkout-table" :columns="columns" :rows="rows" row-key="key" density="compact" hoverable>
                 <template #cell-key="{row}">
@@ -171,8 +172,8 @@ const STATUS_LABEL: Record<string, string> = {M: "改", A: "新增", D: "删", T
             </Table>
             </div>
         </div>
-        <!-- 手机上一项一张卡片（t22，开发者定）：名称、分支、未提交、领先落后、跑着的服务、Task；路径不放（表格里有，这里点名称去 Task）。 -->
-        <ul v-if="checkouts.data.value" class="flex flex-col gap-2 md:hidden">
+        <!-- 窄处一项一张卡片（t22，开发者定）：名称、分支、未提交、领先落后、跑着的服务、Task；路径不放（表格里有，这里点名称去 Task）。 -->
+        <ul class="grid grid-cols-1 gap-2 @2xl:grid-cols-2 @4xl:hidden">
             <li v-for="row in rows" :id="`checkout-card-${row.checkout.key}`" :key="row.checkout.key" class="nbdev-surface nbdev-stack-tight p-3" :class="{'nbdev-checkout-focus': focusKey === row.checkout.key}">
                 <div class="flex min-w-0 items-center gap-1.5">
                     <span class="nbdev-attention-dot" :class="{'nbdev-attention-on': attention(row.checkout).length > 0}" aria-hidden="true" />
@@ -196,6 +197,7 @@ const STATUS_LABEL: Record<string, string> = {M: "改", A: "新增", D: "删", T
                 </span>
             </li>
         </ul>
+        </div>
         <section v-if="filesKey" ref="filesSection" class="nbdev-surface nbdev-stack relative p-4" :aria-label="`${filesKey} 的未提交文件`">
             <div class="flex items-center gap-2">
                 <h2 class="nbdev-card-title flex-1">{{ filesKey }} 的未提交文件</h2>

@@ -72,7 +72,9 @@ function makeShell(otherBoards: ShellHeaderContext["inboxArtifacts"]["value"] = 
         submitSearch: () => {},
         appearance: ref("light"),
         appearanceLabel: computed(() => "浅色"),
-        cycleAppearance: () => {},
+        toggleAppearance: () => {},
+        crumbsInHeader: computed(() => false),
+        registerCrumbs: () => {},
         statusLines: computed(() => []),
         notices: computed(() => []),
         labPool: computed(() => null),
@@ -394,7 +396,7 @@ describe("ReviewSheet 交互（M7、S1–S5、S7、N3、S11）", () => {
 });
 
 describe("RecentSubmittedList 交互（S9、S11）", () => {
-    test("按精简后的字段渲染最近交过列表，超过 6 条折叠展开并正确触发 navigate", async () => {
+    test("按精简后的字段渲染最近交过列表，超过 5 条折叠展开并正确触发 navigate", async () => {
         const RecentSubmittedList = (await import("../src/web/parts/RecentSubmittedList.vue")).default;
         const items: RecentSubmittedItem[] = Array.from({length: 8}, (_, idx) => ({
             workId: "w00022-dev-panel",
@@ -419,7 +421,7 @@ describe("RecentSubmittedList 交互（S9、S11）", () => {
         const host = mountApp(defineComponent({
             render: () => h(RecentSubmittedList, {items, onNavigate: (href: string) => void navigated.push(href)}),
         }));
-        expect(host.querySelectorAll("[data-recent-submitted]").length).toBe(6);
+        expect(host.querySelectorAll("[data-recent-submitted]").length).toBe(5);
         host.querySelector<HTMLButtonElement>("button")!.click();
         await nextTick();
         expect(host.querySelectorAll("[data-recent-submitted]").length).toBe(8);

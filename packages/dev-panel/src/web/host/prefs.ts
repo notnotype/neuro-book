@@ -97,12 +97,14 @@ export function writeNavCollapsed(value: boolean): void {
     write("nav-collapsed", String(value));
 }
 
-/** S01 上下文次浮岛三态模式：固定停靠（docked）/ 浮层速览（overlay）/ 收起（collapsed），向后兼容旧 nav-collapsed。 */
-export type SidebarMode = "docked" | "overlay" | "collapsed";
+/** 次浮岛只有展开与收起两态。 */
+export type SidebarMode = "docked" | "collapsed";
 
+/** 旧版还存过 `overlay`（浮层速览，已删）：它当时也是看得见的，按展开读。 */
 export function readSidebarMode(): SidebarMode {
     const value = read("sidebar-mode");
-    if (value === "docked" || value === "overlay" || value === "collapsed") return value;
+    if (value === "docked" || value === "overlay") return "docked";
+    if (value === "collapsed") return "collapsed";
     return readNavCollapsed() ? "collapsed" : "docked";
 }
 
@@ -111,19 +113,10 @@ export function writeSidebarMode(value: SidebarMode): void {
     writeNavCollapsed(value === "collapsed");
 }
 
-/** 次浮岛展开时的偏好停靠方式（固定停靠 vs 浮层速览）。 */
-export function readSidebarExpandMode(): "docked" | "overlay" {
-    return read("sidebar-expand-mode") === "overlay" ? "overlay" : "docked";
-}
-
-export function writeSidebarExpandMode(value: "docked" | "overlay"): void {
-    write("sidebar-expand-mode", value);
-}
-
-/** 左栏 Work 列表的排列方式（t15 阶段 4 第 2 批；w00076 t17 缺省升级为“含蜂群置顶”）。 */
+/** 左栏 Work 列表的排列方式，缺省“有事等我在前”。 */
 export function readNavArrange(): NavArrange {
     const value = read("nav-arrange");
-    return NAV_ARRANGES.some((entry) => entry.value === value) ? (value as NavArrange) : "swarm";
+    return NAV_ARRANGES.some((entry) => entry.value === value) ? (value as NavArrange) : "attention";
 }
 
 export function writeNavArrange(value: NavArrange): void {

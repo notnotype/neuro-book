@@ -68,8 +68,9 @@ describe("此刻", () => {
         expect(data.sources).toMatchObject({orca: {available: true, error: null}, git: {available: true}});
         expect(JSON.stringify(data)).not.toMatch(/LEAK|foreign/u);
 
-        const overview = await panel.get<{nowCounts: NowCounts}>("/api/overview");
+        const overview = await panel.get<{nowCounts: NowCounts; works: Array<{workId: string; liveAgents: unknown}>}>("/api/overview");
         expect(overview.data.nowCounts).toEqual({workingCount: 1, waitingTotal: 1, orcaAvailable: true});
+        expect(overview.data.works.find((work) => work.workId === "w00076-ui")?.liveAgents).toEqual({inSwarm: 0, outside: 1});
 
         expect((await panel.get<{entries: unknown[]}>("/api/now/agents/busy/tail")).data.entries).toEqual([{kind: "message", text: "快好了"}]);
         const before = (await panel.calls()).length;

@@ -14,7 +14,7 @@ import type {CheckoutInfo} from "../core/repo.js";
 import {withActivity, type ProjectStatus, type TaskView, type WorkView} from "../core/status.js";
 import {matchRecords, topRecordMatches, type RankableRecord} from "../core/search.js";
 import {readTaskDetail} from "../core/task-detail.js";
-import {nowCounts} from "./now-view.js";
+import {liveAgentTallies, nowCounts} from "./now-view.js";
 import type {PanelState} from "./state.js";
 import {hasSwarmConfig, listSwarmSummaries, summarizeSwarm} from "./swarm-api.js";
 
@@ -53,6 +53,7 @@ export function overviewView(state: PanelState, env: NodeJS.ProcessEnv = process
     const validKeys = new Set(activity.leases.filter((lease) => lease.state === "valid").map((lease) => lease.session.key));
     const unowned = splitResidualRuns(activity.unownedRuns, Date.now()).active;
     const swarms = listSwarmSummaries(state, env);
+    const live = liveAgentTallies(state);
     const herdr = state.herdr.current();
     const statusCounts: Record<string, number> = {};
     for (const session of activity.sessions) {
@@ -110,6 +111,7 @@ export function overviewView(state: PanelState, env: NodeJS.ProcessEnv = process
                 waiting: waitingOf(work),
                 hasSwarm: hasSwarmConfig(state, work.workId, work.checkout),
                 activeLeases: work.activeLeases,
+                liveAgents: live === null ? null : live.get(work.workId) ?? {inSwarm: 0, outside: 0},
                 tasks: work.tasks.map((task) => ({
                     taskId: task.taskId,
                     title: task.title,
@@ -161,6 +163,7 @@ export async function workView(state: PanelState, workId: string, env: NodeJS.Pr
     const activity = state.activity.part.value?.activity ?? EMPTY_ACTIVITY;
     const sessions = activity.sessions.filter((session) => session.leases.some((lease) => lease.workId === workId));
     const hasSwarm = hasSwarmConfig(state, work.workId, work.checkout);
+    const live = liveAgentTallies(state);
     return {
         data: {
             ...work,
@@ -168,6 +171,7 @@ export async function workView(state: PanelState, workId: string, env: NodeJS.Pr
             readmeHash: await readmeHashOf(work.checkout, workReadmePath(work.workId)),
             waiting: waitingOf(work),
             hasSwarm,
+            liveAgents: live === null ? null : live.get(work.workId) ?? {inSwarm: 0, outside: 0},
             swarm: hasSwarm ? summarizeSwarm(state, env, work.workId, work.checkout) : null,
             tasks: work.tasks.map((task) => ({...task, checkoutKey: state.keyOf(task.checkout), waiting: taskWaiting(task)})),
             sessions: sessions.map((session) => ({key: session.key, agent: session.agent, label: session.label, alive: session.alive, herdr: session.herdr, leases: session.leases.filter((lease) => lease.workId === workId), runs: session.runs.length})),

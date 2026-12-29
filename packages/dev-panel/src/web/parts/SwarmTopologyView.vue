@@ -11,9 +11,7 @@ import {
     findPendingFinalMerge,
     groupNodesIntoSwimlanes,
     pickLeadRealCaptureIndex,
-    SWARM_BTN_APPROVE_SM,
     SWARM_BTN_PAPER_SM,
-    type ChangeDecisionReceipt,
     type SwarmApiStateData,
     type SwarmMainViewMode,
     type SwarmVisualTone,
@@ -33,17 +31,12 @@ const props = defineProps<{
     selectedNodeId: string | null;
     drawerOpen: boolean;
     hoveredNodeId: string | null;
-    canWrite: boolean;
-    writeDisabledReason: string | null;
-    busyIntent: string | null;
-    finalMergeReceipt?: ChangeDecisionReceipt | null;
 }>();
 
 const emit = defineEmits<{
     "hover-node": [nodeId: string | null];
     "inspect-node": [nodeId: string];
     "switch-view": [view: SwarmMainViewMode];
-    "approve-final-merge": [];
 }>();
 
 const snap = computed(() => props.data.snapshot);
@@ -241,7 +234,7 @@ const trainHeaderSummary = computed(() => {
 
 const awaitingOwnerMerge = computed(() => snap.value.lifecyclePhase === "awaiting_owner_merge");
 const pendingFinalMerge = computed(() =>
-    findPendingFinalMerge(snap.value.ownerCommands, props.finalMergeReceipt),
+    findPendingFinalMerge(snap.value.ownerCommands, null),
 );
 
 const gateCardSummary = computed(() => {
@@ -252,20 +245,11 @@ const gateCardSummary = computed(() => {
             note: pendingFinalMerge.value,
         };
     }
-    if (props.finalMergeReceipt && props.finalMergeReceipt.status !== "ok") {
-        return {
-            pillCls: "pill-paused",
-            pillText: "需复核",
-            note: props.finalMergeReceipt.message,
-        };
-    }
     if (awaitingOwnerMerge.value) {
         return {
             pillCls: "pill-review",
             pillText: "终审就绪",
-            note: !props.canWrite && props.writeDisabledReason
-                ? props.writeDisabledReason
-                : `单通道校验已通过（${mergeBranch.value.name}），可批准合入基准分支`,
+            note: `${mergeBranch.value.name} 的校验已通过，等你终审`,
         };
     }
     const productNodes = snap.value.nodes.filter((n) => n.deliverableKind === "product");
@@ -722,48 +706,11 @@ const galleryNodes = computed(() =>
                                         id="swarm-train-gate-reason"
                                         role="status"
                                         class="mt-1 line-clamp-2 text-[11.5px]"
-                                        :class="props.finalMergeReceipt && props.finalMergeReceipt.status !== 'ok' ? 'text-[var(--status-danger)]' : pendingFinalMerge ? 'text-[var(--status-success)]' : 'text-[var(--text-secondary)]'"
+                                        :class="pendingFinalMerge ? 'text-[var(--status-success)]' : 'text-[var(--text-secondary)]'"
                                     >
                                         {{ gateCardSummary.note }}
                                     </div>
                                 </div>
-
-                                <span
-                                    v-if="awaitingOwnerMerge"
-                                    class="block w-full"
-                                    :title="!canWrite ? (writeDisabledReason ?? '当前不可终审合入') : pendingFinalMerge ?? undefined"
-                                >
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        block
-                                        icon-class="i-lucide-git-merge"
-                                        :class="SWARM_BTN_APPROVE_SM"
-                                        :disabled="!canWrite || busyIntent === 'approve_final_merge' || Boolean(pendingFinalMerge)"
-                                        aria-describedby="swarm-train-gate-reason"
-                                        data-testid="swarm-approve-final-merge-btn"
-                                        @click="emit('approve-final-merge')"
-                                    >
-                                        {{
-                                            busyIntent === "approve_final_merge"
-                                                ? "正在提交…"
-                                                : pendingFinalMerge
-                                                    ? "已收件待合入"
-                                                    : "批准终审合入"
-                                        }}
-                                    </Button>
-                                </span>
-                                <Button
-                                    v-else
-                                    variant="ghost"
-                                    size="sm"
-                                    block
-                                    :class="SWARM_BTN_PAPER_SM"
-                                    disabled
-                                    aria-describedby="swarm-train-gate-reason"
-                                >
-                                    暂无待放行项
-                                </Button>
                             </div>
                         </div>
                     </div>
@@ -966,11 +913,11 @@ const galleryNodes = computed(() =>
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 8px 18px 84px 18px;
+    padding: 8px 18px 18px 18px;
 }
 @container nbdev-main (max-width: 1120px) {
     .workspace-scroll {
-        padding: 8px 14px 84px 14px;
+        padding: 8px 14px 18px 14px;
     }
 }
 

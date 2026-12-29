@@ -1024,7 +1024,6 @@ export function buildPlainPostureText(options: {
     focusNodeId: string | null;
     connectionHealth: "live" | "paused_hidden" | "stale" | "error";
     pollError: string | null;
-    writeDisabledReason: string | null;
 }): string {
     const {data, focusNodeId, pollError} = options;
     const snap = data.snapshot;
@@ -1061,14 +1060,14 @@ export function buildPlainPostureText(options: {
     }
 
     if (pollError) {
-        return `轮询连接异常（已锁定控制并保留最后画面）：${pollError}`;
+        return `轮询连接异常，显示的是上次的内容：${pollError}`;
     }
 
     if (snap.lifecyclePhase === "paused") {
         return "全局调度已暂停：各节点停在暂停前的状态，已交的稿照常可看。";
     }
     if (snap.lifecyclePhase === "awaiting_owner_merge") {
-        return "全部前置校验已就绪：总装站台终审合入闸门已开放，等你看过实拍后终审放行。";
+        return "全部前置校验已就绪，等你看过实拍后终审。";
     }
 
     const detailById = new Map(data.changeRequestDetails.map((d) => [d.requestId, d]));
@@ -1084,13 +1083,12 @@ export function buildPlainPostureText(options: {
         // 不用配置里手填的待命数：它与节点的实际状态对不上。
         const wait = snap.nodes.filter((n) => n.executionStatus === "standby").length;
         const parts = [
-            `就绪待命：共 ${snap.nodes.length} 个节点已登记（${wait} 项待命${ext > 0 ? `、${ext} 项外部交接` : ""}）`,
+            `配置里共 ${snap.nodes.length} 个节点已登记（${wait} 项待命${ext > 0 ? `、${ext} 项外部交接` : ""}）`,
         ];
         if (visualNodeCount > 0) parts.push(`${visualNodeCount} 项已有 2× 实拍可审阅`);
         const waiting = snap.nodes.filter((n) => isSwarmNodeWaitingForOwner(n, snap.handoffSlices)).length;
         if (waiting > 0) parts.push(`${waiting} 个节点等你拍板`);
         if (readyCrs > 0) parts.push(`${readyCrs} 项提案待拍板`);
-        if (!data.isolatedWritable) parts.push("当前未接入隔离工作区（只读浏览）");
         return `${parts.join("，")}。`;
     }
 

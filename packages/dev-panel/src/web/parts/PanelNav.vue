@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import {Badge, Input, Select, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue";
-import {statusDisplay, taskLabel, workLabel, type Tone} from "../host/format.js";
+import {statusDisplay, taskLabel, workLabel} from "../host/format.js";
 import {
     arrangeNavWorks,
     describeSwarmPosture,
     entryActive,
     foldNavTasks,
+    isMoving,
     formatSwarmPhase,
     LIVE_ENTRIES,
     NAV_ARRANGES,
@@ -16,7 +17,7 @@ import {
     type NavCount,
     type RailContext,
 } from "../host/nav.js";
-import {isPlainClick, swarmHref, swarmsHubHref, taskHref, workHref} from "../host/routes.js";
+import {isPlainClick, swarmHref, taskHref, workHref} from "../host/routes.js";
 import type {OverviewWork, SwarmSummary} from "../host/types.js";
 
 /** 面板上下文次浮岛与手机抽屉共用的导航零件。契约见同名 .md。 */
@@ -36,7 +37,7 @@ const props = withDefaults(defineProps<{
     counts: () => ({}),
     now: undefined,
     inset: true,
-    arrange: "swarm",
+    arrange: "attention",
     context: "works",
     swarms: () => [],
     inDrawer: false,
@@ -60,8 +61,8 @@ type Row = {
     current: boolean;
     ancestor: boolean;
     open: boolean;
-    tone: Tone | null;
-    marked: boolean;
+    /** 状态写坏了，行首画红点；正常的状态只写给读屏，不画点。 */
+    broken: boolean;
     statusText: string;
     waiting: number;
     moving: boolean;
@@ -79,34 +80,21 @@ const swarmByWorkId = computed(() => {
 });
 
 const showWorkTree = computed(() =>
-    props.inDrawer || (props.context !== "swarms" && props.context !== "live"),
+    props.inDrawer || (props.context !== "now" && props.context !== "live"),
 );
 
 const contextHeader = computed<{title: string; subtitle: string}>(() => {
     const totalWorks = props.works ? String(props.works.length) : "…";
     switch (props.context) {
-    case "swarms":
-        return {title: "蜂群导航", subtitle: `${props.swarms.length} 群`};
+    case "now":
+        return {title: "蜂群", subtitle: String(props.swarms.length)};
     case "live": {
         const liveSum = (props.counts.sessions ?? 0) + (props.counts.runs ?? 0);
-        return {title: "实时现场", subtitle: liveSum > 0 ? `${liveSum} 活跃` : "4 入口"};
+        return {title: "现场", subtitle: liveSum > 0 ? `${liveSum} 活跃` : ""};
     }
-    case "home":
-        return {title: "工作区导航", subtitle: totalWorks};
-    case "artifacts":
-        return {title: "产物与工作树", subtitle: totalWorks};
-    case "docs":
-        return {title: "文档与工作树", subtitle: totalWorks};
     default:
         return {title: "工作树", subtitle: totalWorks};
     }
-});
-
-const activeSwarmSummary = computed(() => {
-    if (props.current.workId && swarmByWorkId.value.has(props.current.workId)) {
-        return swarmByWorkId.value.get(props.current.workId) ?? null;
-    }
-    return props.swarms[0] ?? null;
 });
 
 const query = ref("");
@@ -126,8 +114,7 @@ const IDLE_ROW = {
     current: false,
     ancestor: false,
     open: false,
-    tone: null,
-    marked: false,
+    broken: false,
     statusText: "",
     waiting: 0,
     moving: false,
@@ -147,7 +134,7 @@ function branchesOf(works: readonly OverviewWork[]): Branch[] {
         const phaseBadge = swarmSummary
             ? formatSwarmPhase(swarmSummary.lifecyclePhase, swarmSummary.needsOwnerCount)
             : null;
-        // 待命、暂停、已结束不挂状态标：行首圆点与直达钮已经够了，260px 的行要把宽度留给标题。
+        // 待命、暂停、已结束不挂状态标，把宽度留给标题。
         const running = swarmSummary?.lifecyclePhase === "running" || swarmSummary?.lifecyclePhase === "draining";
         const swarmTag = !work.hasSwarm || !swarmSummary
             ? null
@@ -209,11 +196,10 @@ function branchesOf(works: readonly OverviewWork[]): Branch[] {
                 current: props.current.path === href,
                 ancestor: props.current.path !== href && props.current.workId === work.workId,
                 open,
-                tone: status.tone,
-                marked: status.marked,
+                broken: work.status.origin === "invalid",
                 statusText: status.label,
                 waiting: work.waiting,
-                moving: work.activeLeases.length > 0,
+                moving: isMoving(work),
                 hasSwarm: work.hasSwarm === true,
                 swarmTag,
                 swarmTone: phaseBadge?.tone ?? (work.hasSwarm ? "info" : null),
@@ -244,14 +230,6 @@ const allRows = computed(() =>
         ]),
     ),
 );
-
-const TONE_CLASS: Record<Tone, string> = {
-    neutral: "nbdev-empty",
-    accent: "nbdev-accent",
-    success: "nbdev-ok",
-    warning: "nbdev-warn",
-    danger: "nbdev-danger",
-};
 
 function swarmDotClass(swarm: SwarmSummary): string {
     const phase = formatSwarmPhase(swarm.lifecyclePhase, swarm.needsOwnerCount);
@@ -364,7 +342,7 @@ onBeforeUnmount(() => observer?.disconnect());
 
 <template>
     <nav class="flex h-full min-h-0 flex-col select-none" aria-label="面板导航">
-        <!-- 桌面 260px 次浮岛 44px 标题头 -->
+        <!-- 桌面次浮岛 44px 标题头 -->
         <div
             v-if="!inDrawer"
             class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--divider)] pl-3.5 pr-2"
@@ -405,13 +383,13 @@ onBeforeUnmount(() => observer?.disconnect());
                         <span class="min-w-0 truncate">{{ entry.label }}</span>
                         <template v-if="entry.count && counts[entry.count] !== undefined">
                             <Badge
-                                v-if="(entry.count === 'inbox' || entry.count === 'swarms') && (counts[entry.count] ?? 0) > 0"
-                                :tone="entry.count === 'inbox' ? 'warning' : 'info'"
+                                v-if="entry.count === 'inbox' && (counts.inbox ?? 0) > 0"
+                                tone="warning"
                                 variant="soft"
                                 size="sm"
                                 class="ml-auto"
                             >{{ counts[entry.count] }}</Badge>
-                            <span v-else-if="entry.count !== 'inbox' && entry.count !== 'swarms'" class="ml-auto nbdev-note tabular-nums">
+                            <span v-else-if="entry.count !== 'inbox'" class="ml-auto nbdev-note tabular-nums">
                                 {{ counts[entry.count] }}
                             </span>
                         </template>
@@ -420,25 +398,15 @@ onBeforeUnmount(() => observer?.disconnect());
             </section>
         </div>
 
-        <!-- 桌面次浮岛上下文 1：蜂群导航 -->
+        <!-- 桌面次浮岛上下文 1：此刻（各蜂群） -->
         <div
-            v-if="!inDrawer && context === 'swarms'"
+            v-if="!inDrawer && context === 'now'"
             class="nbdev-scroll-y flex min-h-0 flex-1 flex-col gap-3 py-2.5"
             :class="inset ? 'px-2.5' : ''"
         >
             <div>
-                <div class="flex items-center justify-between px-1.5 pb-1.5">
-                    <span class="text-[11.5px] font-medium text-[var(--text-muted)]">全部蜂群</span>
-                    <a
-                        :href="swarmsHubHref()"
-                        class="rounded-[var(--radius-inline)] px-1.5 py-0.5 text-[11.5px] font-medium text-[var(--accent-main)] no-underline hover:bg-[var(--bg-hover)]"
-                        :aria-current="current.path === '/swarms' ? 'page' : undefined"
-                        @click="follow($event, swarmsHubHref())"
-                    >全景大厅</a>
-                </div>
-
                 <p v-if="swarms.length === 0" class="px-2 py-3 text-[12px] text-[var(--text-secondary)]">
-                    当前仓库尚未登记蜂群编排
+                    还没有蜂群
                 </p>
 
                 <div v-else class="flex flex-col gap-1">
@@ -472,32 +440,6 @@ onBeforeUnmount(() => observer?.disconnect());
                 </div>
             </div>
 
-            <template v-if="activeSwarmSummary">
-                <div class="mx-1.5 h-px bg-[var(--divider)]" aria-hidden="true" />
-                <div class="flex flex-col gap-1">
-                    <span class="px-1.5 pb-0.5 text-[11.5px] font-medium text-[var(--text-muted)]">
-                        {{ activeSwarmSummary.workNumber }} 快捷跳转
-                    </span>
-                    <a
-                        :href="swarmHref(activeSwarmSummary.workId)"
-                        class="nbdev-nav-item"
-                        :class="{'nbdev-nav-current': current.path === swarmHref(activeSwarmSummary.workId)}"
-                        @click="follow($event, swarmHref(activeSwarmSummary.workId))"
-                    >
-                        <span class="i-lucide-network size-4 shrink-0 text-[var(--accent-main)]" aria-hidden="true" />
-                        <span class="min-w-0 flex-1 truncate">进入蜂群总控台</span>
-                    </a>
-                    <a
-                        :href="workHref(activeSwarmSummary.workId)"
-                        class="nbdev-nav-item"
-                        :class="{'nbdev-nav-current': current.path === workHref(activeSwarmSummary.workId)}"
-                        @click="follow($event, workHref(activeSwarmSummary.workId))"
-                    >
-                        <span class="i-lucide-folder-git-2 size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                        <span class="min-w-0 flex-1 truncate">查看 {{ activeSwarmSummary.workNumber }} Work 详情</span>
-                    </a>
-                </div>
-            </template>
         </div>
 
         <!-- 桌面次浮岛上下文 2：实时现场 -->
@@ -507,7 +449,6 @@ onBeforeUnmount(() => observer?.disconnect());
             :class="inset ? 'px-2.5' : ''"
         >
             <div class="flex flex-col gap-0.5">
-                <span class="px-2 pb-1 text-[11.5px] font-medium text-[var(--text-muted)]">运行与协作现场</span>
                 <a
                     v-for="entry in LIVE_ENTRIES"
                     :key="entry.key"
@@ -526,99 +467,15 @@ onBeforeUnmount(() => observer?.disconnect());
                 </a>
             </div>
 
-            <div class="mx-1.5 h-px bg-[var(--divider)]" aria-hidden="true" />
-
-            <div class="flex flex-col gap-0.5">
-                <template v-if="writable?.ok === true">
-                    <a
-                        href="/new"
-                        class="nbdev-nav-item"
-                        :class="{'nbdev-nav-current': current.path === '/new'}"
-                        @click="follow($event, '/new')"
-                    >
-                        <span class="i-lucide-plus size-4 shrink-0" aria-hidden="true" />
-                        <span class="min-w-0 truncate">新建 Work 或 Task</span>
-                    </a>
-                </template>
-                <p v-else-if="writable" class="px-2 nbdev-empty nbdev-small">
-                    主工作区现在不能写（{{ writable.code }}），写入口已隐藏
-                </p>
-            </div>
         </div>
 
         <!-- Work 树（桌面 home / works / artifacts / docs 上下文，以及窄屏 Drawer） -->
         <template v-if="showWorkTree">
             <div class="flex shrink-0 flex-col gap-2 pt-2.5 pb-2" :class="inset ? 'px-2.5' : ''">
-                <!-- 桌面 home / artifacts / docs 顶部附紧凑快捷入口 -->
-                <div v-if="!inDrawer && context === 'home'" class="flex flex-col gap-0.5">
-                    <a
-                        href="/"
-                        class="nbdev-nav-item"
-                        :class="{'nbdev-nav-current': current.path === '/'}"
-                        :aria-current="current.path === '/' ? 'page' : undefined"
-                        @click="follow($event, '/')"
-                    >
-                        <span class="i-lucide-inbox size-4 shrink-0 text-[var(--accent-main)]" aria-hidden="true" />
-                        <span class="min-w-0 flex-1 truncate">首页与收件箱</span>
-                        <Badge v-if="(counts.inbox ?? 0) > 0" tone="warning" variant="soft" size="sm">{{ counts.inbox }}</Badge>
-                    </a>
-                    <a
-                        :href="swarmsHubHref()"
-                        class="nbdev-nav-item"
-                        :class="{'nbdev-nav-current': current.path === '/swarms' || current.path.startsWith('/swarm/')}"
-                        @click="follow($event, swarmsHubHref())"
-                    >
-                        <span class="i-lucide-network size-4 shrink-0 text-[var(--status-success)]" aria-hidden="true" />
-                        <span class="min-w-0 flex-1 truncate">蜂群中枢</span>
-                        <span v-if="swarms.length > 0" class="nbdev-note tabular-nums">{{ swarms.length }}</span>
-                    </a>
-                    <a
-                        v-if="writable?.ok === true"
-                        href="/new"
-                        class="nbdev-nav-item"
-                        :class="{'nbdev-nav-current': current.path === '/new'}"
-                        @click="follow($event, '/new')"
-                    >
-                        <span class="i-lucide-plus size-4 shrink-0" aria-hidden="true" />
-                        <span class="min-w-0 flex-1 truncate">新建 Work 或 Task</span>
-                    </a>
-                    <p v-else-if="writable" class="px-2 nbdev-empty nbdev-small">
-                        主工作区只读（{{ writable.code }}）
-                    </p>
-                    <div class="my-1 h-px bg-[var(--divider)]" aria-hidden="true" />
-                </div>
-
-                <div v-else-if="!inDrawer && context === 'artifacts'" class="flex flex-col gap-0.5">
-                    <a
-                        href="/artifacts"
-                        class="nbdev-nav-item"
-                        :class="{'nbdev-nav-current': current.path === '/artifacts'}"
-                        :aria-current="current.path === '/artifacts' ? 'page' : undefined"
-                        @click="follow($event, '/artifacts')"
-                    >
-                        <span class="i-lucide-layers size-4 shrink-0 text-[var(--accent-main)]" aria-hidden="true" />
-                        <span class="min-w-0 flex-1 truncate">全部产物与评审板</span>
-                    </a>
-                    <div class="my-1 h-px bg-[var(--divider)]" aria-hidden="true" />
-                </div>
-
-                <div v-else-if="!inDrawer && context === 'docs'" class="flex flex-col gap-0.5">
-                    <a
-                        href="/docs"
-                        class="nbdev-nav-item"
-                        :class="{'nbdev-nav-current': current.path === '/docs'}"
-                        :aria-current="current.path === '/docs' ? 'page' : undefined"
-                        @click="follow($event, '/docs')"
-                    >
-                        <span class="i-lucide-book-open size-4 shrink-0 text-[var(--accent-main)]" aria-hidden="true" />
-                        <span class="min-w-0 flex-1 truncate">规范与架构文档浏览</span>
-                    </a>
-                    <div class="my-1 h-px bg-[var(--divider)]" aria-hidden="true" />
-                </div>
-
                 <div class="flex items-center gap-1.5">
-                    <h2 :id="worksHeadingId" class="nbdev-nav-heading flex-1 pb-0">工作树</h2>
-                    <div class="w-34">
+                    <!-- 桌面的标题已经写在次浮岛头上，这里只留给读屏。 -->
+                    <h2 :id="worksHeadingId" :class="inDrawer ? 'nbdev-nav-heading flex-1 pb-0' : 'sr-only'">工作树</h2>
+                    <div :class="inDrawer ? 'w-34' : 'flex-1'">
                         <Select
                             :model-value="arrange"
                             :options="arrangeOptions"
@@ -661,10 +518,10 @@ onBeforeUnmount(() => observer?.disconnect());
                             v-if="section.label"
                             aria-hidden="true"
                             class="nbdev-nav-heading mt-1.5"
-                            :class="section.key === 'swarm' ? '!text-[var(--accent-main)] font-semibold' : ''"
+                            :class="section.key === 'waiting' ? 'nbdev-warn font-semibold' : ''"
                         >{{ section.label }}</p>
                         <div v-for="branch in section.branches" :key="branch.work.key" role="none" class="flex flex-col">
-                            <div role="none" class="flex items-center gap-0.5">
+                            <div role="none" class="nbdev-nav-row flex items-center gap-0.5">
                                 <button
                                     type="button"
                                     tabindex="-1"
@@ -701,9 +558,11 @@ onBeforeUnmount(() => observer?.disconnect());
                                         @focus="focusKey = branch.work.key"
                                         @click="follow($event, branch.work.href)"
                                     >
+                                        <!-- 圆点只留给要看一眼的：在动画绿色呼吸点，状态写坏画红点；正常的不画。 -->
                                         <span
+                                            v-if="branch.work.moving || branch.work.broken"
                                             class="nbdev-nav-dot shrink-0"
-                                            :class="[TONE_CLASS[branch.work.tone ?? 'neutral'], branch.work.marked ? 'bg-current' : 'border border-current']"
+                                            :data-kind="branch.work.broken ? 'broken' : 'moving'"
                                             aria-hidden="true"
                                         />
                                         <span class="min-w-0 flex-1 truncate" :data-label-key="branch.work.key">
@@ -713,7 +572,7 @@ onBeforeUnmount(() => observer?.disconnect());
                                         <span class="sr-only">
                                             ，{{ branch.work.statusText }}
                                             <template v-if="branch.work.hasSwarm">，含蜂群编排</template>
-                                            <template v-if="branch.work.moving">，有会话在动</template>
+                                            <template v-if="branch.work.moving">，有代理在动</template>
                                             <template v-if="branch.work.waiting > 0">，待答 {{ branch.work.waiting }}</template>
                                         </span>
                                         <span
@@ -722,12 +581,6 @@ onBeforeUnmount(() => observer?.disconnect());
                                             :data-tone="branch.work.swarmTone ?? 'info'"
                                             aria-hidden="true"
                                         >{{ branch.work.swarmTag }}</span>
-                                        <span
-                                            v-if="branch.work.moving"
-                                            class="i-lucide-activity nbdev-accent size-3.5 shrink-0"
-                                            title="有会话在动"
-                                            aria-hidden="true"
-                                        />
                                         <Badge
                                             v-if="branch.work.waiting > 0"
                                             class="shrink-0"
@@ -744,8 +597,8 @@ onBeforeUnmount(() => observer?.disconnect());
                                     tabindex="-1"
                                     class="nbdev-swarm-jump nbdev-hit"
                                     :class="current.path === swarmHref(branch.work.workId) ? 'is-active' : ''"
-                                    :title="`直达 ${branch.work.number} 蜂群总控台`"
-                                    :aria-label="`直达 ${branch.work.number} 蜂群总控台`"
+                                    :title="`直达 ${branch.work.number} 蜂群`"
+                                    :aria-label="`直达 ${branch.work.number} 蜂群`"
                                     data-swarm-jump="true"
                                     @click="follow($event, swarmHref(branch.work.workId))"
                                 >
@@ -882,6 +735,21 @@ onBeforeUnmount(() => observer?.disconnect());
     width: 0.425rem;
     height: 0.425rem;
     border-radius: var(--radius-pill);
+    background: var(--status-danger);
+}
+.nbdev-nav-dot[data-kind="moving"] {
+    background: var(--status-success);
+    animation: nbdev-nav-breathe 2.6s var(--ease-loop, ease-in-out) infinite;
+}
+@keyframes nbdev-nav-breathe {
+    50% {
+        opacity: 0.4;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .nbdev-nav-dot[data-kind="moving"] {
+        animation: none;
+    }
 }
 .nbdev-nav-toggle {
     --nbdev-hit-x: 0px;
@@ -956,9 +824,22 @@ onBeforeUnmount(() => observer?.disconnect());
     border-radius: var(--radius-control);
     color: var(--accent-main);
     text-decoration: none;
+    /* 平时藏着，占位不变，免得悬停时标题重新截断。 */
+    opacity: 0;
     transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout);
+        opacity var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout);
+}
+.nbdev-nav-row:hover .nbdev-swarm-jump,
+.nbdev-nav-row:focus-within .nbdev-swarm-jump,
+.nbdev-swarm-jump.is-active {
+    opacity: 1;
+}
+/* 触屏没有悬停。 */
+@media (hover: none) {
+    .nbdev-swarm-jump {
+        opacity: 1;
+    }
 }
 .nbdev-swarm-jump:hover {
     background: var(--accent-bg);

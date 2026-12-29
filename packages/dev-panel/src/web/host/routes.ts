@@ -5,7 +5,7 @@
 import type {SearchRecordMatch} from "./types.js";
 
 export const workHref = (workId: string) => `/work/${workId}`;
-export const swarmsHubHref = () => "/swarms";
+export const nowHref = () => "/now";
 export const swarmHref = (workId: string) => `/swarm/${encodeURIComponent(workId)}`;
 export const taskHref = (workId: string, taskId: string) => `/work/${workId}/task/${taskId}`;
 /** Work 级产物的 Task 段写 `-`，与读接口一致。 */

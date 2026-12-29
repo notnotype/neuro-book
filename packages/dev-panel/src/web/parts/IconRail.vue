@@ -1,263 +1,128 @@
 <script setup lang="ts">
-import {Tooltip} from "@notnotype/nb-ui/components";
-import {computed} from "vue";
+import {ContextMenu, Tooltip, type ContextMenuCloseReason, type ContextMenuItem} from "@notnotype/nb-ui/components";
+import {computed, ref} from "vue";
 import type {RailContext} from "../host/nav.js";
 import type {Appearance} from "../host/prefs.js";
-import {isPlainClick} from "../host/routes.js";
+import {isPlainClick, nowHref} from "../host/routes.js";
 
-/**
- * S01 宣纸浮岛双层壳左缘 52px 常驻轻透图标轨（纯零件，耦合度 0）。契约见同名 .md。
- */
+/** 左缘 52px 图标轨：上段是去处，下段只有系统状态与明暗。契约见同名 .md。 */
 const props = withDefaults(defineProps<{
     activeContext: RailContext;
-    inboxCount?: number;
-    runningSwarmCount?: number;
-    swarmPendingCount?: number;
-    swarmTotalCount?: number;
+    /** null 是还没读到，不画角标。 */
+    pending?: number | null;
+    /** 在干活的代理数；null 是读不到 Orca，不画绿点也不写 0。 */
+    working?: number | null;
     workCount?: number;
     liveCount?: number;
-    writable: {ok: boolean; code: string | null; message?: string | null} | null;
     appearance: Appearance;
-    appearanceLabel: string;
+    /** 跟随系统时换算出来的实际明暗。 */
+    resolvedAppearance: "light" | "dark";
 }>(), {
-    inboxCount: 0,
-    runningSwarmCount: 0,
-    swarmPendingCount: 0,
-    swarmTotalCount: 0,
+    pending: null,
+    working: null,
     workCount: 0,
     liveCount: 0,
 });
 
 const emit = defineEmits<{
     "select-context": [context: RailContext, href: string | null];
-    navigate: [href: string];
-    "open-search": [];
-    "cycle-appearance": [];
+    "toggle-appearance": [];
+    "set-appearance": [value: Appearance];
 }>();
 
-const canCreate = computed(() => props.writable?.ok === true);
-const createTip = computed(() => {
-    if (canCreate.value) return "新建 Work 或 Task";
-    if (!props.writable) return "正在检查主工作区可写状态";
-    return `主工作区当前只读（${props.writable.code ?? "不可写"}）`;
+type RailLink = {context: RailContext; href: string; icon: string; label: string; tip: string; badge: number; tone: "amber" | "soft"; pulse: boolean};
+
+const homeLinks = computed<RailLink[]>(() => {
+    const pending = props.pending ?? 0;
+    const working = props.working ?? 0;
+    return [
+        {context: "home", href: "/", icon: "i-lucide-inbox", label: "首页与收件箱", tip: pending > 0 ? `首页与收件箱 · ${pending} 件等你` : "首页与收件箱", badge: pending, tone: "amber", pulse: false},
+        {context: "now", href: nowHref(), icon: "i-lucide-radio", label: "此刻", tip: props.working === null ? "此刻 · 读不到 Orca" : working > 0 ? `此刻 · ${working} 个在动` : "此刻", badge: working, tone: "soft", pulse: working > 0},
+    ];
 });
+const resourceLinks = computed<RailLink[]>(() => [
+    {context: "artifacts", href: "/artifacts", icon: "i-lucide-layers", label: "产物与评审板", tip: "产物与评审板", badge: 0, tone: "soft", pulse: false},
+    {context: "docs", href: "/docs", icon: "i-lucide-book-open", label: "文档", tip: "文档", badge: 0, tone: "soft", pulse: false},
+    {context: "live", href: "/live/sessions", icon: "i-lucide-activity", label: "现场", tip: props.liveCount > 0 ? `现场 · ${props.liveCount} 项活跃` : "现场", badge: props.liveCount, tone: "soft", pulse: false},
+]);
 
-const swarmTip = computed(() => {
-    const parts = ["蜂群中枢"];
-    if (props.runningSwarmCount > 0) parts.push(`${props.runningSwarmCount} 个运行中`);
-    if (props.swarmPendingCount > 0) parts.push(`${props.swarmPendingCount} 项待拍板`);
-    else if (props.swarmTotalCount > 0) parts.push(`共 ${props.swarmTotalCount} 个蜂群`);
-    return parts.join(" · ");
-});
-
-const homeTip = computed(() =>
-    props.inboxCount > 0 ? `首页与收件箱 · ${props.inboxCount} 项待拍板` : "首页与收件箱",
-);
-
-const worksTip = computed(() =>
-    props.workCount > 0 ? `工作树 (${props.workCount}) · 含蜂群置顶` : "工作树 · 含蜂群置顶",
-);
-
-const liveTip = computed(() =>
-    props.liveCount > 0 ? `实时现场 · ${props.liveCount} 项活跃` : "实时现场（会话 / 在跑 / checkout / GitHub）",
-);
-
-const appearanceIcon = computed(() =>
-    props.appearance === "dark"
-        ? "i-lucide-moon"
-        : props.appearance === "light"
-            ? "i-lucide-sun"
-            : "i-lucide-sun-moon",
-);
-
-function onBrandClick(event: MouseEvent): void {
+function follow(event: MouseEvent, link: RailLink): void {
     if (!isPlainClick(event)) return;
     event.preventDefault();
-    emit("navigate", "/");
+    emit("select-context", link.context, link.href);
 }
 
-function onContextLinkClick(event: MouseEvent, context: RailContext, href: string): void {
-    if (!isPlainClick(event)) return;
-    event.preventDefault();
-    emit("select-context", context, href);
+// ---- 明暗：点击在亮暗间切，跟随系统收在右键菜单里（键盘用菜单键或 Shift+F10） ----
+const nextAppearance = computed(() => (props.resolvedAppearance === "dark" ? "亮色" : "暗色"));
+const themeButton = ref<HTMLButtonElement | null>(null);
+const themeMenu = ref({open: false, x: 0, y: 0});
+const themeItems = computed<ContextMenuItem[]>(() => ([["light", "亮色"], ["dark", "暗色"], ["system", "跟随系统"]] as const).map(([value, label]) => ({
+    label,
+    type: "radio",
+    checked: props.appearance === value,
+    action: () => emit("set-appearance", value),
+})));
+function openThemeMenu(): void {
+    const box = themeButton.value?.getBoundingClientRect();
+    if (box) themeMenu.value = {open: true, x: box.right + 6, y: box.top};
 }
-
-function onNewClick(event: MouseEvent): void {
-    if (!canCreate.value) {
-        event.preventDefault();
-        return;
-    }
-    if (!isPlainClick(event)) return;
-    event.preventDefault();
-    emit("navigate", "/new");
+function onThemeMenuClose(reason: ContextMenuCloseReason): void {
+    if (reason !== "outside") themeButton.value?.focus();
 }
 </script>
 
 <template>
     <nav class="nbdev-icon-rail hidden lg:flex" aria-label="主导航轨">
         <div class="nbdev-rail-group">
-            <Tooltip side="right" text="nbdev 开发者工作台 · 回首页">
-                <a
-                    href="/"
-                    class="nbdev-rail-brand"
-                    aria-label="回到首页"
-                    data-rail-brand="true"
-                    @click="onBrandClick"
-                >
-                    <span class="i-lucide-book-open-check size-[18px]" aria-hidden="true" />
-                </a>
-            </Tooltip>
-
-            <Tooltip side="right" :text="homeTip">
-                <a
-                    href="/"
-                    class="nbdev-rail-btn"
-                    :data-active="activeContext === 'home'"
-                    data-rail="home"
-                    aria-label="首页与收件箱"
-                    :aria-current="activeContext === 'home' ? 'page' : undefined"
-                    @click="onContextLinkClick($event, 'home', '/')"
-                >
-                    <span class="i-lucide-inbox size-[18px]" aria-hidden="true" />
-                    <span
-                        v-if="inboxCount > 0"
-                        class="nbdev-rail-badge"
-                        :class="inboxCount > 0 ? 'nbdev-rail-badge--amber' : 'nbdev-rail-badge--soft'"
-                        aria-hidden="true"
-                    >{{ inboxCount }}</span>
-                </a>
-            </Tooltip>
-
-            <Tooltip side="right" :text="swarmTip">
-                <a
-                    href="/swarms"
-                    class="nbdev-rail-btn"
-                    :data-active="activeContext === 'swarms'"
-                    data-rail="swarms"
-                    aria-label="蜂群中枢"
-                    :aria-current="activeContext === 'swarms' ? 'page' : undefined"
-                    @click="onContextLinkClick($event, 'swarms', '/swarms')"
-                >
-                    <span v-if="runningSwarmCount > 0" class="nbdev-rail-live-dot" aria-hidden="true" />
-                    <span class="i-lucide-network size-[18px]" aria-hidden="true" />
-                    <span
-                        v-if="swarmPendingCount > 0"
-                        class="nbdev-rail-badge nbdev-rail-badge--amber"
-                        aria-hidden="true"
-                    >{{ swarmPendingCount }}</span>
-                    <span
-                        v-else-if="swarmTotalCount > 0"
-                        class="nbdev-rail-badge nbdev-rail-badge--soft"
-                        aria-hidden="true"
-                    >{{ swarmTotalCount }}</span>
-                </a>
-            </Tooltip>
-
-            <Tooltip side="right" :text="worksTip">
-                <button
-                    type="button"
-                    class="nbdev-rail-btn"
-                    :data-active="activeContext === 'works'"
-                    data-rail="works"
-                    aria-label="工作树"
-                    @click="emit('select-context', 'works', null)"
-                >
-                    <span class="i-lucide-folder-git-2 size-[18px]" aria-hidden="true" />
-                </button>
-            </Tooltip>
-
-            <Tooltip side="right" text="产物与评审板">
-                <a
-                    href="/artifacts"
-                    class="nbdev-rail-btn"
-                    :data-active="activeContext === 'artifacts'"
-                    data-rail="artifacts"
-                    aria-label="产物与评审板"
-                    :aria-current="activeContext === 'artifacts' ? 'page' : undefined"
-                    @click="onContextLinkClick($event, 'artifacts', '/artifacts')"
-                >
-                    <span class="i-lucide-layers size-[18px]" aria-hidden="true" />
-                </a>
-            </Tooltip>
-
-            <Tooltip side="right" text="规范与架构文档">
-                <a
-                    href="/docs"
-                    class="nbdev-rail-btn"
-                    :data-active="activeContext === 'docs'"
-                    data-rail="docs"
-                    aria-label="文档"
-                    :aria-current="activeContext === 'docs' ? 'page' : undefined"
-                    @click="onContextLinkClick($event, 'docs', '/docs')"
-                >
-                    <span class="i-lucide-book-open size-[18px]" aria-hidden="true" />
-                </a>
-            </Tooltip>
-
-            <Tooltip side="right" :text="liveTip">
-                <a
-                    href="/live/sessions"
-                    class="nbdev-rail-btn"
-                    :data-active="activeContext === 'live'"
-                    data-rail="live"
-                    aria-label="现场"
-                    :aria-current="activeContext === 'live' ? 'page' : undefined"
-                    @click="onContextLinkClick($event, 'live', '/live/sessions')"
-                >
-                    <span class="i-lucide-activity size-[18px]" aria-hidden="true" />
-                    <span
-                        v-if="liveCount > 0"
-                        class="nbdev-rail-badge nbdev-rail-badge--soft"
-                        aria-hidden="true"
-                    >{{ liveCount }}</span>
-                </a>
-            </Tooltip>
+            <template v-for="(links, index) in [homeLinks, resourceLinks]" :key="index">
+                <Tooltip v-if="index === 1" side="right" :text="workCount > 0 ? `工作树 · ${workCount}` : '工作树'">
+                    <button
+                        type="button"
+                        class="nbdev-rail-btn"
+                        :data-active="activeContext === 'works'"
+                        data-rail="works"
+                        aria-label="工作树"
+                        @click="emit('select-context', 'works', null)"
+                    >
+                        <span class="i-lucide-folder-git-2 size-[18px]" aria-hidden="true" />
+                    </button>
+                </Tooltip>
+                <Tooltip v-for="link in links" :key="link.context" side="right" :text="link.tip">
+                    <a
+                        :href="link.href"
+                        class="nbdev-rail-btn"
+                        :data-active="activeContext === link.context"
+                        :data-rail="link.context"
+                        :aria-label="link.tip"
+                        :aria-current="activeContext === link.context ? 'page' : undefined"
+                        @click="follow($event, link)"
+                    >
+                        <span v-if="link.pulse" class="nbdev-rail-live-dot" aria-hidden="true" />
+                        <span :class="link.icon" class="size-[18px]" aria-hidden="true" />
+                        <span v-if="link.badge > 0" class="nbdev-rail-badge" :class="`nbdev-rail-badge--${link.tone}`" aria-hidden="true">{{ link.badge }}</span>
+                    </a>
+                </Tooltip>
+            </template>
         </div>
 
         <div class="nbdev-rail-group">
-            <div class="nbdev-rail-divider" aria-hidden="true" />
-
-            <Tooltip side="right" :text="createTip">
-                <a
-                    :href="canCreate ? '/new' : undefined"
-                    role="link"
-                    :aria-disabled="!canCreate || undefined"
-                    :tabindex="canCreate ? 0 : -1"
-                    class="nbdev-rail-btn"
-                    :class="!canCreate ? 'opacity-45 cursor-not-allowed' : ''"
-                    data-rail="new"
-                    :aria-label="createTip"
-                    @click="onNewClick"
-                >
-                    <span class="i-lucide-plus size-[18px]" aria-hidden="true" />
-                </a>
-            </Tooltip>
-
-            <Tooltip side="right" text="全局搜索与直达 (⌘K / /)">
-                <button
-                    type="button"
-                    class="nbdev-rail-btn"
-                    data-rail="search"
-                    aria-label="全局搜索"
-                    @click="emit('open-search')"
-                >
-                    <span class="i-lucide-search size-[17px]" aria-hidden="true" />
-                </button>
-            </Tooltip>
-
             <slot name="status" />
 
-            <Tooltip side="right" :text="appearanceLabel">
+            <Tooltip side="right" :text="`切到${nextAppearance}（右键选跟随系统）`" :disabled="themeMenu.open">
                 <button
+                    ref="themeButton"
                     type="button"
                     class="nbdev-rail-btn"
                     data-rail="theme"
-                    :aria-label="appearanceLabel"
-                    @click="emit('cycle-appearance')"
+                    aria-haspopup="menu"
+                    :aria-label="`切到${nextAppearance}`"
+                    @click="emit('toggle-appearance')"
+                    @contextmenu.prevent="openThemeMenu"
                 >
-                    <span :class="appearanceIcon" class="size-[17px]" aria-hidden="true" />
+                    <span :class="resolvedAppearance === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun'" class="size-[17px]" aria-hidden="true" />
                 </button>
             </Tooltip>
+            <ContextMenu v-model:open="themeMenu.open" :x="themeMenu.x" :y="themeMenu.y" :items="themeItems" :anchor="themeButton" @request-close="onThemeMenuClose" />
         </div>
     </nav>
 </template>
@@ -280,26 +145,6 @@ function onNewClick(event: MouseEvent): void {
     align-items: center;
     gap: 4px;
     width: 100%;
-}
-
-.nbdev-rail-brand {
-    width: 34px;
-    height: 34px;
-    border-radius: calc(var(--radius-button-md) + 1px);
-    display: grid;
-    place-items: center;
-    margin-bottom: 8px;
-    background: var(--bg-panel);
-    color: var(--accent-main);
-    border: var(--border-w, 1px) solid var(--nbdev-island-border);
-    box-shadow: var(--nbdev-rail-active-shadow);
-    text-decoration: none;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout);
-}
-.nbdev-rail-brand:hover {
-    background: var(--bg-subtle);
 }
 
 .nbdev-rail-btn {
@@ -329,17 +174,10 @@ function onNewClick(event: MouseEvent): void {
     box-shadow: var(--nbdev-rail-active-shadow);
 }
 
-.nbdev-rail-divider {
-    width: 20px;
-    height: 1px;
-    background: var(--divider);
-    margin: 4px 0;
-}
-
 .nbdev-rail-live-dot {
     position: absolute;
-    top: 5px;
-    left: 5px;
+    top: 2px;
+    left: 2px;
     width: 7px;
     height: 7px;
     border-radius: var(--radius-pill);

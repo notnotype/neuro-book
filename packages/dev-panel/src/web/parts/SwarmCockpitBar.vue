@@ -8,6 +8,7 @@ import {
     type ViewSwitchValue,
 } from "@notnotype/nb-ui/components";
 import {computed} from "vue";
+import {relativeTime} from "../host/format.js";
 import {
     buildPlainPostureText,
     formatQuotaShortLabel,
@@ -29,15 +30,13 @@ const props = withDefaults(defineProps<{
     visualNodesCount: number;
     readyCrCount: number;
     auditCrCount: number;
-    openPopover: "pulse" | "cr" | "receipts" | "cmdTarget" | null;
+    openPopover: "pulse" | "cr" | null;
     appearance: "light" | "dark";
     hasShellHeader?: boolean;
     connectionHealth: "live" | "paused_hidden" | "stale" | "error";
     manualRefreshing: boolean;
     lastSyncedAt: string | null;
     pollError: string | null;
-    canWrite: boolean;
-    writeDisabledReason: string | null;
 }>(), {
     hasShellHeader: true,
 });
@@ -47,13 +46,14 @@ const emit = defineEmits<{
     "toggle-popover": [name: "pulse" | "cr"];
     "toggle-appearance": [];
     refresh: [];
-    "open-inject": [];
 }>();
 
 const snap = computed(() => props.data.snapshot);
 const budget = computed(() => snap.value.cockpit.budget);
 const agents = computed(() => snap.value.cockpit.agents);
 const telemetry = computed(() => snap.value.cockpit.hostTelemetry);
+/** 过期的采样不画水位条：那是写配置那天的数。 */
+const freshQuotas = computed(() => snap.value.cockpit.quotas.filter((quota) => !quota.stale));
 const permits = computed(() => snap.value.cockpit.permits);
 const quotas = computed(() => snap.value.cockpit.quotas);
 
@@ -69,7 +69,8 @@ const pulseDotClass = computed(() => {
 
 const primaryQuotaSummary = computed(() => {
     const first = quotas.value[0];
-    if (!first || first.fiveHourUsedPct === null) {
+    // 配置里带的配额是写配置那天的数，不当成现在的水位。
+    if (!first || first.stale || first.fiveHourUsedPct === null) {
         return `可用 ${telemetry.value.availableMemoryGiB}G`;
     }
     return `${formatQuotaShortLabel(first.bucket, first.provider)} ${first.fiveHourUsedPct}%`;
@@ -96,7 +97,6 @@ const postureText = computed(() =>
         focusNodeId: props.focusNodeId,
         connectionHealth: props.connectionHealth,
         pollError: props.pollError,
-        writeDisabledReason: props.writeDisabledReason,
     }),
 );
 
@@ -177,10 +177,13 @@ function formatRoutingModeLabel(mode: string): string {
 
 const pulseStatusBanner = computed(() => {
     if (props.connectionHealth === "error" || props.connectionHealth === "stale") {
-        return {dot: "dot-paused", toneCls: "text-[var(--status-danger)]", label: "轮询异常 · 已锁写保护"};
+        return {dot: "dot-paused", toneCls: "text-[var(--status-danger)]", label: "读取失败，显示的是上次的内容"};
     }
     if (isPaused.value) {
-        return {dot: "dot-paused", toneCls: "text-[var(--status-warning)]", label: "全局调度已手动暂停"};
+        return {dot: "dot-paused", toneCls: "text-[var(--status-warning)]", label: "调度已暂停"};
+    }
+    if (props.data.source !== "live-ledger") {
+        return {dot: "dot-standby", toneCls: "text-[var(--text-secondary)]", label: "没有调度在跑"};
     }
     const gateNote = formatLimitingGateLabel(telemetry.value.limitingGate);
     if (snap.value.lifecyclePhase === "standby" && agents.value.active === 0) {
@@ -243,8 +246,10 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
                     @click.stop="emit('toggle-popover', 'pulse')"
                 >
                     <span class="status-dot" :class="pulseDotClass" aria-hidden="true" />
-                    <span>席位 {{ agents.active }}/{{ agents.effectiveCap }}</span>
-                    <span class="h-3 w-px bg-[var(--divider)]" aria-hidden="true" />
+                    <template v-if="data.source === 'live-ledger'">
+                        <span>席位 {{ agents.active }}/{{ agents.effectiveCap }}</span>
+                        <span class="h-3 w-px bg-[var(--divider)]" aria-hidden="true" />
+                    </template>
                     <span>预算 {{ budget.availableCalls }}/{{ budget.totalCalls }}</span>
                     <span class="cq-hide-1240 inline-block h-3 w-px bg-[var(--divider)]" aria-hidden="true" />
                     <span class="cq-hide-1240">{{ primaryQuotaSummary }}</span>
@@ -275,7 +280,7 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
                     :class="data.source === 'live-ledger' ? 'pill-merged' : 'pill-standby'"
                     data-testid="swarm-source-badge"
                 >
-                    {{ data.source === "live-ledger" ? "隔离账本" : "待命配置" }}
+                    {{ data.source === "live-ledger" ? "账本" : "配置" }} · {{ relativeTime(snap.updatedAt) }}
                 </span>
 
                 <Button
@@ -303,22 +308,11 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
                         data-testid="swarm-theme-toggle"
                         @click="emit('toggle-appearance')"
                     />
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        icon-class="i-lucide-plus"
-                        :disabled="!canWrite"
-                        :aria-describedby="!canWrite ? 'swarm-write-lock-reason' : undefined"
-                        data-testid="swarm-open-inject-btn"
-                        @click="emit('open-inject')"
-                    >
-                        新增需求
-                    </Button>
                 </template>
             </div>
         </div>
 
-        <!-- 2. 态势眉栏：态势摘要只在这里出现一份，同时承担常驻 role="status" 播报；只读原因靠右 -->
+        <!-- 2. 态势眉栏：态势摘要只在这里出现一份，同时承担常驻 role="status" 播报 -->
         <div class="posture-substrip" data-testid="swarm-posture-bar">
             <div id="swarm-posture-status" class="posture-summary" role="status">
                 <span class="status-dot" :class="postureDotClass" aria-hidden="true" />
@@ -327,14 +321,6 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
                 </span>
             </div>
 
-            <span
-                v-if="!canWrite && writeDisabledReason"
-                id="swarm-write-lock-reason"
-                class="shrink-0 truncate text-[11.5px] text-[var(--status-warning)]"
-                data-testid="swarm-write-lock-reason"
-            >
-                {{ writeDisabledReason }}
-            </span>
         </div>
 
         <!-- 3. 锚定轻浮层 A：运行脉搏完整遥测（相对本控制条底边 absolute 展开，任何视口均零顶栏遮挡） -->
@@ -437,14 +423,14 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
             <!-- 模型配额水位 -->
             <div class="pt-3">
                 <div class="mb-2 flex items-center justify-between text-[12px]">
-                    <span class="font-medium text-[var(--text-secondary)]">模型通道配额水位（{{ quotas.length }} 桶）</span>
+                    <span class="font-medium text-[var(--text-secondary)]">模型通道配额水位</span>
                     <span class="text-[11px] text-[var(--text-muted)]">5h 已用 / 7d 已用</span>
                 </div>
-                <div v-if="quotas.length === 0" class="py-2 text-[12px] text-[var(--text-secondary)]">
+                <div v-if="freshQuotas.length === 0" class="py-2 text-[12px] text-[var(--text-secondary)]">
                     暂无实时模型配额采样
                 </div>
                 <div v-else class="space-y-2">
-                    <div v-for="(q, idx) in quotas" :key="q.bucket">
+                    <div v-for="(q, idx) in freshQuotas" :key="q.bucket">
                         <div class="mb-1 flex items-center justify-between gap-2 text-[12px]">
                             <span class="min-w-0 truncate font-medium text-[var(--text-main)]" :title="q.activeModeNote ?? q.bucket">
                                 {{ formatQuotaShortLabel(q.bucket, q.provider) }}

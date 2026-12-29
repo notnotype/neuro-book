@@ -12,6 +12,8 @@ export type TaskStatus = "planned" | "active" | "done" | "shelved";
 export type WorkStatus = "active" | "done" | "shelved";
 export type ActiveLease = {sessionKey: string; agent: string; label: string | null; taskId: string; lastActivityAt: string; stale: boolean};
 
+export type LiveAgentTally = {inSwarm: number; outside: number};
+
 export type OverviewTask = {
     taskId: string; title: string | null; status: RecordedValue<TaskStatus>; updated: RecordedValue; currentState: string | null;
     source: "master" | "branch"; uncommitted: boolean; waiting: number; artifactCount: number; leaseCount: number;
@@ -20,6 +22,8 @@ export type OverviewWork = {
     workId: string; title: string | null; status: RecordedValue<WorkStatus>; goal: RecordedValue; updated: RecordedValue; source: "master" | "branch";
     branch: string | null; checkoutKey: string | null; executionRule: string | null; uncommitted: boolean;
     taskCounts: Record<TaskStatus | "unset" | "invalid", number>; waiting: number; hasSwarm?: boolean; activeLeases: ActiveLease[]; tasks: OverviewTask[];
+    /** Orca 里此刻在干活、归到这个 Work 的代理；null 是读不到 Orca，不等于没有。 */
+    liveAgents?: LiveAgentTally | null;
 };
 export type InboxQuestion = {kind: "question"; workId: string; taskId: string; artifactId: string; artifactTitle: string | null; questionId: string; label: string; type: string; required?: boolean; version: number; since: number; askedBy: string | null; askerActive: boolean | null};
 export type ConflictLocation = {source: "main" | "worktree" | "ref"; checkout?: string; ref?: string; head?: string};
@@ -273,7 +277,7 @@ export type NowDeliveredItem =
     | {kind: "board"; workId: string; taskId: string | null; artifactId: string; title: string | null; at: string; waiting: number};
 export type NowSource = {available: boolean; error: string | null; fetchedAt: string | null};
 export type NowData = {
-    waitingForOwner: NowWaitingItem[]; workingNow: LiveAgent[]; recentDelivered: NowDeliveredItem[]; swarms: Array<SwarmSummary & {liveAgentCount: number}>;
+    waitingForOwner: NowWaitingItem[]; workingNow: LiveAgent[]; recentDelivered: NowDeliveredItem[]; deliveredTotal: number; swarms: Array<SwarmSummary & {liveAgentCount: number}>;
     sources: {orca: NowSource; git: NowSource; records: {fetchedAt: string | null}};
 };
 export type AgentTailData = {available: boolean; error: string | null; fetchedAt: string | null; entries: Array<{kind: "message"; text: string} | {kind: "tool"; name: string; state: string | null}>};

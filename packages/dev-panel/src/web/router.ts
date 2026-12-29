@@ -7,7 +7,7 @@ declare module "vue-router" {
          * 一页只有一个竖向滚动者，见 docs/panel.md 的“前端”。
          */
         layout?: "flow" | "fill";
-        /** 专注页（t23，评审板）：进来时外壳把左栏收起、离开时恢复，不写进偏好，把宽度让给正文。 */
+        /** 专注页（评审板、蜂群总控、自带文档树的文档页）：进来时外壳把左栏收起、离开时恢复，不写进偏好，把宽度让给正文。 */
         focus?: boolean;
         /** 画布单顶栏页（t27，产物页）：外壳隐藏默认顶栏，由页面合并外壳图标到同一条 ≤48px 顶栏。 */
         canvasHeader?: boolean;
@@ -21,14 +21,15 @@ export const router = createRouter({
     history: createWebHistory(),
     routes: [
         {path: "/", name: "home", component: () => import("./pages/HomePage.vue"), meta: {title: "首页"}},
-        {path: "/swarms", name: "swarms", component: () => import("./pages/SwarmsPage.vue"), meta: {title: "蜂群中枢"}},
+        {path: "/now", name: "now", component: () => import("./pages/NowPage.vue"), meta: {title: "此刻"}},
+        {path: "/swarms", redirect: "/now"},
         {path: "/work/:workId", name: "work", component: () => import("./pages/WorkPage.vue"), props: true, meta: {title: "Work"}},
         {path: "/work/:workId/task/:taskId", name: "task", component: () => import("./pages/TaskPage.vue"), props: true, meta: {title: "Task"}},
         {path: "/swarm/:workId", name: "swarm", component: () => import("./pages/SwarmCommandCenterPage.vue"), props: true, meta: {layout: "fill", focus: true, title: "蜂群总控"}},
         {path: "/artifacts", name: "artifacts", component: () => import("./pages/ArtifactsPage.vue"), meta: {title: "产物"}},
         {path: "/artifact/w00076-ui-fidelity-and-ux-overhaul/t17-swarm-command-center/live-board", redirect: "/swarm/w00076-ui-fidelity-and-ux-overhaul"},
         {path: "/artifact/:workId/:taskId/:artifactId", name: "artifact", component: () => import("./pages/ArtifactPage.vue"), props: true, meta: {layout: "fill", focus: true, canvasHeader: true, title: "产物"}},
-        {path: "/docs", name: "docs", component: () => import("./pages/DocsPage.vue"), meta: {layout: "fill", title: "文档"}},
+        {path: "/docs", name: "docs", component: () => import("./pages/DocsPage.vue"), meta: {layout: "fill", focus: true, title: "文档"}},
         {path: "/live/sessions", name: "sessions", component: () => import("./pages/SessionsPage.vue"), meta: {layout: "fill", title: "会话"}},
         {path: "/live/checkouts", name: "checkouts", component: () => import("./pages/CheckoutsPage.vue"), meta: {title: "checkout"}},
         {path: "/live/runs", name: "runs", component: () => import("./pages/RunsPage.vue"), meta: {title: "在跑"}},

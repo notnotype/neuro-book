@@ -33,7 +33,9 @@ export type DeliveredItem =
 export type NowData = {
     waitingForOwner: WaitingItem[];
     workingNow: WorkingItem[];
+    /** 24 小时内最新的几条；总数看 `deliveredTotal`。 */
     recentDelivered: DeliveredItem[];
+    deliveredTotal: number;
     swarms: Array<SwarmSummary & {liveAgentCount: number}>;
     sources: {
         orca: {available: boolean; error: string | null; fetchedAt: string | null};
@@ -82,6 +84,29 @@ export function nowCounts(state: PanelState, inbox: readonly InboxItem[], swarms
         waitingTotal: recordItems(inbox).length + swarmItems(swarms).length + agents.filter((agent) => agent.state === "waiting").length,
         orcaAvailable: state.now.part.value?.available ?? false,
     };
+}
+
+/** 在干活的代理按 Work 数：`inSwarm` 对上了这个 Work 的蜂群登记的切片，`outside` 归到这个 Work 但不在蜂群里。 */
+export type LiveAgentTally = {inSwarm: number; outside: number};
+
+/** 只看缓存，不等 Orca。读不到 Orca 时返回 null：调用方要写“读不到”，不能当成没有代理在动。 */
+export function liveAgentTallies(state: PanelState): ReadonlyMap<string, LiveAgentTally> | null {
+    if (state.now.part.value?.available !== true) return null;
+    const works = state.records.part.value?.records.works ?? [];
+    const slices = listSwarmAttributionSlices(state);
+    const tallies = new Map<string, LiveAgentTally>();
+    const tallyOf = (workId: string) => {
+        const tally = tallies.get(workId) ?? {inSwarm: 0, outside: 0};
+        tallies.set(workId, tally);
+        return tally;
+    };
+    for (const agent of currentAgents(state)) {
+        if (agent.state !== "working") continue;
+        const placed = attributeLive({root: agent.checkoutRoot === state.context.mainRoot ? null : agent.checkoutRoot, branch: agent.branch}, works, slices);
+        if (placed.swarmWorkId !== null) tallyOf(placed.swarmWorkId).inSwarm += 1;
+        if (placed.workId !== null && placed.workId !== placed.swarmWorkId) tallyOf(placed.workId).outside += 1;
+    }
+    return tallies;
 }
 
 type BranchTip = {branch: string; sha: string; subject: string; at: string; merged: boolean};
@@ -133,6 +158,7 @@ export class NowView {
             ],
             workingNow,
             recentDelivered: [...branches, ...boards].sort((left, right) => right.at.localeCompare(left.at)).slice(0, DELIVERED_LIMIT),
+            deliveredTotal: branches.length + boards.length,
             swarms: summaries.map((summary) => ({...summary, liveAgentCount: workingNow.filter((agent) => agent.workId === summary.workId || agent.swarmWorkId === summary.workId).length})),
             sources: {
                 orca: {available: live.available, error: live.error, fetchedAt: live.fetchedAt},

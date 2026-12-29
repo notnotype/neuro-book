@@ -133,6 +133,12 @@ onBeforeUnmount(() => {
     window.removeEventListener("resize", measureMain);
 });
 const peekMode = computed<"side" | "overlay" | "full">(() => (viewport.value < 768 ? "full" : box.value.width >= SIDE_MIN ? "side" : "overlay"));
+/**
+ * 两栏要纸面实宽放得下 22rem 的侧栏与能读的正文。不用容器查询：容器会困住速览面板的 fixed 定位。
+ * 并排开着速览时正文只剩约 680px，也收成一栏，侧栏接在 README 下面。
+ */
+const TWO_COLUMN_MIN = 860;
+const twoColumns = computed(() => box.value.width >= TWO_COLUMN_MIN && !(peek.value && peekMode.value === "side"));
 const peekWidth = computed(() => (peekMode.value === "side" ? Math.round(Math.min(560, Math.max(420, box.value.width * 0.4))) : Math.min(560, box.value.width - 48)));
 
 /** 打开它的那个链接：关闭后焦点回到这里。是不是这一页自己 push 的：是就后退（后退就是关），不是（分享来的网址）就替换。 */
@@ -204,12 +210,11 @@ const peekEvidence = computed(() => {
             </template>
             <LoadState v-if="page.data.value" v-bind="loadStateOf(page)" :subject="`${taskId} 这个 Task`" :up-href="workHref(workId)" up-label="回到 Work" @navigate="navigate" @retry="page.reload()" />
             <p v-if="page.data.value" :class="currentHtml ? 'nbdev-secondary' : 'nbdev-empty'">当前情况：<MarkdownView v-if="currentHtml" inline :html="currentHtml" @navigate="navigate" /><template v-else>未标</template></p>
-            <p v-if="artifactSummary" :class="{'lg:hidden': !(peek && peekMode === 'side')}">
+            <p v-if="artifactSummary && !twoColumns">
                 <a href="#task-artifacts" class="inline-flex items-center gap-1.5" @click.prevent="jumpToArtifacts"><span class="i-lucide-arrow-down size-3.5" aria-hidden="true" />产物与文档 {{ artifactSummary.count }}<Badge v-if="artifactSummary.waiting > 0" tone="warning" variant="soft" size="sm">待答 {{ artifactSummary.waiting }}</Badge></a>
             </p>
             <UncommittedDialog :open="status.pending.value !== null" :path="status.pending.value?.path ?? ''" :changes="status.pending.value?.changes ?? null" :run="status.confirmUncommitted" @cancel="status.pending.value = null" />
-            <!-- 速览面板并排时正文只剩约 680px，放不下阅读宽度的卡片加 22rem 的侧栏：改成一栏，侧栏接在 README 下面。 -->
-            <div class="grid grid-cols-1 gap-5" :class="{'lg:grid-cols-[minmax(0,max-content)_22rem]': !(peek && peekMode === 'side')}">
+            <div class="grid gap-5" :class="twoColumns ? 'grid-cols-[minmax(0,max-content)_22rem]' : 'grid-cols-1'">
                 <article class="nbdev-surface nbdev-reading-card min-w-0">
                     <LoadState v-if="!page.data.value" v-bind="loadStateOf(page)" label="正在读取 Task" :subject="`${taskId} 这个 Task`" :up-href="workHref(workId)" up-label="回到 Work" @navigate="navigate" @retry="page.reload()" />
                     <MarkdownView v-else-if="readmeHtml" :html="readmeHtml" @navigate="navigate" />

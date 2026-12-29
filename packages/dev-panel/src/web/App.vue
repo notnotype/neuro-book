@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import {Badge, Button, Drawer, IconButton, Input, ModalDialog, Popover, Tooltip} from "@notnotype/nb-ui/components";
+import { Button, Drawer, IconButton, Input, ModalDialog, Popover, Tooltip} from "@notnotype/nb-ui/components";
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, watchEffect} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
 import {sendJson, streamLines} from "./host/api.js";
 import {navigateFromLayers, useBackLayer} from "./host/back-layers.js";
 import {relativeTime, taskLabel, workLabel} from "./host/format.js";
-import {groupInbox, type InboxArtifact} from "./host/inbox.js";
+import {groupInbox, pendingCount, type InboxArtifact} from "./host/inbox.js";
 import {
     byAttention,
     clampNavWidth,
     describeSwarmPosture,
     formatSwarmPhase,
+    entryActive,
+    LIVE_ENTRIES,
     NAV_WIDTH_DEFAULT,
     navWidthMax,
     pageTitle,
@@ -28,7 +30,6 @@ import {
     readNavArrange,
     readNavOpen,
     readNavWidth,
-    readSidebarExpandMode,
     readSidebarMode,
     writeAppearance,
     writeDismissedAudit,
@@ -36,15 +37,14 @@ import {
     writeNavArrange,
     writeNavOpen,
     writeNavWidth,
-    writeSidebarExpandMode,
     writeSidebarMode,
     type Appearance,
     type SidebarMode,
 } from "./host/prefs.js";
-import {docHref, isPlainClick, pageKey, searchRecordHref, swarmHref, swarmsHubHref, workHref} from "./host/routes.js";
-import {SHELL_HEADER_KEY, type SwarmIslandBridge} from "./host/shell-header.js";
-import {isEditableTarget, wantsOverlayDismiss, wantsSearchFocus, wantsSidebarToggle} from "./host/shortcuts.js";
-import {applyAppearance, followSystem} from "./host/theme.js";
+import {docHref, isPlainClick, newHref, nowHref, pageKey, searchRecordHref, swarmHref, workHref} from "./host/routes.js";
+import {SHELL_HEADER_KEY, type ShellCrumb, type SwarmIslandBridge} from "./host/shell-header.js";
+import {isEditableTarget, shortcutLabel, wantsSearchFocus, wantsSidebarToggle} from "./host/shortcuts.js";
+import {applyAppearance, currentTheme, followSystem} from "./host/theme.js";
 import type {Meta, NotifyData, Overview, SearchHit, SearchRecordMatch, SwarmSummary} from "./host/types.js";
 import IconRail from "./parts/IconRail.vue";
 import PanelNav from "./parts/PanelNav.vue";
@@ -52,18 +52,15 @@ import ShellStatus, {type ShellNotice, type StatusLine} from "./parts/ShellStatu
 import SidebarResizer from "./parts/SidebarResizer.vue";
 
 /**
- * nbdev 外壳（S01 宣纸浮岛双层壳）：
- * - 最外层暖宣纸底盘 `--bg-main`（桌面四周呼吸留白）；
- * - 左缘 `52px` 常驻轻透图标轨（`IconRail`）；
- * - 第二座独立圆角次浮岛（缺省 `260px`、固定停靠时可拖宽，`PanelNav`，支持固定停靠 `docked` ↔ 浮层速览 `overlay` ↔ 收起 `collapsed`，`⌘\` 切换，`< 1024px` 转 `Drawer`）；
- * - 第三座 `12px` 圆角主纸面浮岛（`--bg-panel`）+ 顶部唯一 `44px` 一体化岛头（零双层顶栏，内置面包屑、多蜂群快切、`⌘K` 全局搜索、`ShellStatus` 与明暗三态同步）。
+ * nbdev 外壳：暖宣纸底盘上从左到右是 52px 图标轨、可拖宽的次浮岛（展开或收起两态，窄于 1024px 时改成抽屉）、主浮岛。
+ * 主浮岛顶上 44px 岛头是全站唯一的面包屑与搜索入口；系统状态与明暗只在左轨（窄屏没有左轨，移到岛头）。
  */
 startPanelData();
 onBeforeUnmount(stopPanelData);
 
 const route = useRoute();
 const router = useRouter();
-const overview = useResource<Overview>(() => "/api/overview", ["records", "activity"]);
+const overview = useResource<Overview>(() => "/api/overview", ["records", "activity", "now"]);
 const meta = useResource<Meta>(() => "/api/meta", ["records", "activity", "sessions", "notify"]);
 const notify = useResource<NotifyData>(() => "/api/notify", ["notify"]);
 const attention = computed(() => attentionCount(notify.data.value));
@@ -93,16 +90,16 @@ async function relogin(): Promise<void> {
 
 // ---- 明暗三态（system / light / dark） ----
 const appearance = ref<Appearance>(readAppearance());
-const appearanceLabel = computed(() => ({
-    system: "明暗：跟随系统",
-    light: "明暗：宣纸白（亮）",
-    dark: "明暗：纸墨夜（暗）",
-})[appearance.value]);
+const appearanceLabel = computed(() => ({system: "跟随系统", light: "亮色", dark: "暗色"})[appearance.value]);
 
-function cycleAppearance(): void {
-    appearance.value = appearance.value === "system" ? "light" : appearance.value === "light" ? "dark" : "system";
-    writeAppearance(appearance.value);
-    applyAppearance(appearance.value);
+function setAppearance(value: Appearance): void {
+    appearance.value = value;
+    writeAppearance(value);
+    applyAppearance(value);
+}
+/** 按现在看到的明暗反过来切：跟随系统时也一次就变，不用先经过一个看起来没变化的状态。 */
+function toggleAppearance(): void {
+    setAppearance(currentTheme.value === "dark" ? "light" : "dark");
 }
 
 let unfollow: () => void = () => undefined;
@@ -133,7 +130,7 @@ watch(() => navCurrent.value.workId, (workId) => {
     if (workId && navOpen.value[workId] === false) toggleWork(workId, true);
 }, {immediate: true});
 
-// ---- 窄屏抽屉与桌面 260px 次浮岛三态（docked / overlay / collapsed） ----
+// ---- 窄屏抽屉与桌面次浮岛（展开 / 收起） ----
 const drawerOpen = ref(false);
 useBackLayer(() => drawerOpen.value, () => (drawerOpen.value = false));
 
@@ -150,24 +147,16 @@ watch(narrow, (value) => {
 });
 
 const sidebarMode = ref<SidebarMode>(readSidebarMode());
-const sidebarExpandMode = ref<"docked" | "overlay">(readSidebarExpandMode());
-const focusCollapsed = ref(false);
-const pinnedInFocus = ref(false);
+/** 专注页（评审板、蜂群总控、文档）缺省收起；在专注页里展开只记在这里，不改别的页的偏好，离开就忘。 */
+const focusOpen = ref(false);
 
-watch(() => route.meta.focus === true, (focus) => {
-    if (focus) {
-        if (sidebarMode.value === "overlay") {
-            setSidebarMode("collapsed", false);
-        } else if (!pinnedInFocus.value && sidebarMode.value !== "collapsed") {
-            focusCollapsed.value = true;
-        }
-    } else {
-        focusCollapsed.value = false;
-    }
-}, {immediate: true});
+watch(() => route.meta.focus === true, () => {
+    focusOpen.value = false;
+});
 
 const effectiveSidebarMode = computed<SidebarMode>(() => {
-    if (narrow.value || focusCollapsed.value) return "collapsed";
+    if (narrow.value) return "collapsed";
+    if (route.meta.focus === true) return focusOpen.value ? "docked" : "collapsed";
     return sidebarMode.value;
 });
 const navFolded = computed(() => effectiveSidebarMode.value === "collapsed");
@@ -182,53 +171,33 @@ function commitNavWidth(width: number): void {
     writeNavWidth(width);
 }
 
-const shellButton = (name: "collapse-nav" | "toggle-nav" | "open-nav") =>
-    document.querySelector<HTMLElement>(`[data-shell="${name}"]`);
+/** 评审板用自己的顶栏，展开按钮叫 `expand-nav`；焦点归还时两个都认。 */
+const shellButton = (name: "toggle-nav" | "collapse-nav" | "open-nav") =>
+    document.querySelector<HTMLElement>(name === "toggle-nav" ? "[data-shell=\"toggle-nav\"], [data-shell=\"expand-nav\"]" : `[data-shell="${name}"]`);
 
-function setSidebarMode(next: SidebarMode, fromUser = true): void {
-    sidebarMode.value = next;
-    if (next !== "collapsed") {
-        focusCollapsed.value = false;
-        sidebarExpandMode.value = next;
-        writeSidebarExpandMode(next);
-        if (route.meta.focus === true && next === "docked") {
-            pinnedInFocus.value = true;
-        }
-    } else if (route.meta.focus === true) {
-        pinnedInFocus.value = false;
+function setSidebarMode(next: SidebarMode): void {
+    if (route.meta.focus === true) {
+        focusOpen.value = next === "docked";
+    } else {
+        sidebarMode.value = next;
+        writeSidebarMode(next);
     }
-    writeSidebarMode(next);
-    if (!fromUser) return;
-    // 要在主浮岛变成 inert 之前读：之后焦点已经掉到 body 上。
-    const fromMain = document.activeElement?.closest("[data-main-island]") != null;
     void nextTick(() => {
         const active = document.activeElement;
-        if (next === "collapsed" && active && active.closest("[data-context-island]") !== null) {
-            shellButton("toggle-nav")?.focus();
-        }
-        if (next === "overlay" && fromMain) shellButton("collapse-nav")?.focus();
+        const lost = !active || active === document.body;
+        // 评审板的展开按钮展开后就不在了，焦点交给侧栏里的收起按钮；收起时反过来。
+        if (next === "docked") {
+            if (lost) shellButton("collapse-nav")?.focus();
+        } else if (lost || active.closest("[data-context-island]") !== null) shellButton("toggle-nav")?.focus();
     });
 }
 
-function toggleSidebar(fromUser = true): void {
+function toggleSidebar(): void {
     if (narrow.value) {
         drawerOpen.value = !drawerOpen.value;
         return;
     }
-    if (effectiveSidebarMode.value === "collapsed") {
-        setSidebarMode(sidebarExpandMode.value, fromUser);
-    } else {
-        setSidebarMode("collapsed", fromUser);
-    }
-}
-
-function toggleSidebarPin(): void {
-    if (effectiveSidebarMode.value === "docked") {
-        pinnedInFocus.value = false;
-        setSidebarMode("overlay", true);
-    } else {
-        setSidebarMode("docked", true);
-    }
+    setSidebarMode(effectiveSidebarMode.value === "collapsed" ? "docked" : "collapsed");
 }
 
 // ---- 左轨上下文选择 ----
@@ -236,45 +205,23 @@ const manualRailContext = ref<RailContext | null>(null);
 watch(() => route.path, () => {
     manualRailContext.value = null;
     drawerOpen.value = false;
-    if (sidebarMode.value === "overlay") {
-        setSidebarMode("collapsed", false);
-    }
 });
 
 const activeRailContext = computed<RailContext>(() =>
     manualRailContext.value ?? railContextForRoute(route.path),
 );
 
+/** 左轨的去处：不在那一页就去那一页，已经在了才开合次浮岛。 */
 function onSelectRailContext(context: RailContext, href: string | null): void {
-    const sameContext = activeRailContext.value === context;
+    if (href !== null) {
+        if (router.resolve(href).path === route.path) toggleSidebar();
+        else navigateFromLayers(router, href);
+        return;
+    }
+    // 「工作树」没有自己的页面，只把次浮岛切到工作树。
+    const showing = activeRailContext.value === context && !navFolded.value;
     manualRailContext.value = context;
-
-    if (href === null) {
-        // 「工作树」轨钮不改当前页面，只展开/切换次浮岛到工作树
-        if (sameContext && effectiveSidebarMode.value !== "collapsed") {
-            setSidebarMode("collapsed", true);
-        } else if (effectiveSidebarMode.value === "collapsed") {
-            setSidebarMode(sidebarExpandMode.value, true);
-        }
-        return;
-    }
-
-    const onSwarmFamily = context === "swarms" && (route.path === "/swarms" || route.path.startsWith("/swarm/"));
-    if (onSwarmFamily) {
-        if (sameContext && effectiveSidebarMode.value !== "collapsed") {
-            setSidebarMode("collapsed", true);
-        } else {
-            setSidebarMode(route.meta.focus === true && !pinnedInFocus.value ? "overlay" : sidebarExpandMode.value, true);
-        }
-        return;
-    }
-
-    const resolved = router.resolve(href);
-    if (resolved.fullPath === route.fullPath) {
-        toggleSidebar(true);
-        return;
-    }
-    navigateFromLayers(router, href);
+    setSidebarMode(showing ? "collapsed" : "docked");
 }
 
 // ---- 窄屏抽屉关闭后归还焦点 ----
@@ -304,23 +251,22 @@ onBeforeUnmount(() => {
 // ---- 聚合蜂群摘要与收件箱计数 ----
 const mainWritable = computed(() => meta.data.value?.mainWritable ?? null);
 const swarms = computed<SwarmSummary[]>(() => overview.data.value?.swarms ?? []);
-const runningSwarmCount = computed(() =>
-    swarms.value.filter((sw) => sw.lifecyclePhase === "running" || sw.lifecyclePhase === "draining").length,
-);
-const swarmPendingCount = computed(() =>
-    swarms.value.reduce((sum, sw) => sum + sw.needsOwnerCount, 0),
-);
 const inboxRows = computed(() => groupInbox(overview.data.value?.inbox ?? []));
 const inboxArtifacts = computed<InboxArtifact[]>(() =>
     inboxRows.value.filter((row): row is InboxArtifact => row.kind === "artifact"),
 );
-const totalInboxPending = computed(() => inboxRows.value.length + swarmPendingCount.value);
+const pending = computed(() => pendingCount(overview.data.value));
+/** 读不到 Orca 时是 null：界面上不写 0，免得被看成没有代理在动。 */
+const working = computed(() => {
+    const counts = overview.data.value?.nowCounts;
+    return counts?.orcaAvailable ? counts.workingCount : null;
+});
 const liveCount = computed(() =>
     (overview.data.value?.sessions.total ?? 0) + (overview.data.value?.runs ?? 0),
 );
 const navCounts = computed(() => ({
-    inbox: totalInboxPending.value,
-    swarms: swarmPendingCount.value > 0 ? swarmPendingCount.value : swarms.value.length || undefined,
+    inbox: pending.value ?? undefined,
+    working: working.value ?? undefined,
     sessions: overview.data.value?.sessions.total,
     runs: overview.data.value?.runs,
 }));
@@ -328,7 +274,14 @@ const navWritable = computed(() =>
     mainWritable.value ? {ok: mainWritable.value.ok, code: mainWritable.value.code} : null,
 );
 
-// ---- 总控台 44px 岛头桥接与多蜂群快速切换下拉 ----
+// ---- 岛头面包屑：由当前页面登记，外壳不按路由名各写一份 ----
+const headerCrumbs = shallowRef<{owner: symbol; items: readonly ShellCrumb[]} | null>(null);
+function registerCrumbs(owner: symbol, items: readonly ShellCrumb[] | null): void {
+    if (items) headerCrumbs.value = {owner, items};
+    else if (headerCrumbs.value?.owner === owner) headerCrumbs.value = null;
+}
+
+// ---- 总控台岛头桥接与多蜂群快速切换下拉 ----
 const swarmBridge = ref<SwarmIslandBridge | null>(null);
 function registerSwarmBridge(bridge: SwarmIslandBridge | null): void {
     swarmBridge.value = bridge;
@@ -475,10 +428,23 @@ async function runModalSearch(raw: string): Promise<void> {
     modalSearching.value = true;
     const recBuf: SearchRecordMatch[] = [];
     const hitBuf: SearchHit[] = [];
+    let painted = false;
+    const flush = () => {
+        if (modalSearchController !== local) return;
+        painted = true;
+        modalRecords.value = [...recBuf];
+        modalHits.value = [...hitBuf];
+    };
+    // 边到边显示：全文检索要扫每个 checkout，等流结束才显示会空等几秒。攒 60 毫秒一批，免得逐条重排；
+    // 头一批到之前留着上一次的结果，列表不闪空。
+    const frame = setInterval(() => {
+        if (recBuf.length + hitBuf.length > 0) flush();
+    }, 60);
     try {
         await streamLines(`/api/search?q=${encodeURIComponent(q)}`, (line) => {
             if (line.type === "record" && recBuf.length < 24) {
                 recBuf.push(line as SearchRecordMatch);
+                if (!painted) flush();
             } else if (line.type === "hit" && hitBuf.length < 12) {
                 const hit = line as SearchHit;
                 if (hit.path.endsWith(".md") && !hit.path.startsWith(".agents/tasks/")) {
@@ -488,12 +454,11 @@ async function runModalSearch(raw: string): Promise<void> {
         }, local.signal);
     } catch (caught) {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
+        console.warn("全局搜索没有完成，显示已经到的结果", caught);
     } finally {
-        if (modalSearchController === local) {
-            modalRecords.value = recBuf;
-            modalHits.value = hitBuf;
-            modalSearching.value = false;
-        }
+        clearInterval(frame);
+        flush();
+        if (modalSearchController === local) modalSearching.value = false;
     }
 }
 
@@ -523,32 +488,25 @@ onBeforeUnmount(() => {
 });
 
 const quickCommandEntries = computed<CommandEntry[]>(() => {
+    const page = (key: string, icon: string, label: string, sub: string, href: string): CommandEntry =>
+        ({key: `nav:${key}`, group: "页面", icon, label, sub, href, run: () => navigateFromNav(href)});
     const entries: CommandEntry[] = [
-        {
-            key: "nav:home",
-            group: "页面跳转",
-            icon: "i-lucide-inbox",
-            label: "首页与收件箱",
-            sub: totalInboxPending.value > 0 ? `${totalInboxPending.value} 项待拍板` : "待拍板与此刻蜂群态势",
-            href: "/",
-            run: () => navigateFromNav("/"),
-        },
-        {
-            key: "nav:swarms",
-            group: "页面跳转",
-            icon: "i-lucide-network",
-            label: "蜂群中枢 (/swarms)",
-            sub: swarms.value.length > 0 ? `共 ${swarms.value.length} 个蜂群全景巡检` : "查看全部蜂群编排",
-            href: swarmsHubHref(),
-            run: () => navigateFromNav(swarmsHubHref()),
-        },
+        page("home", "i-lucide-inbox", "首页与收件箱", pending.value ? `${pending.value} 件等你` : "", "/"),
+        page("now", "i-lucide-radio", "此刻", working.value === null ? "" : `${working.value} 个在动`, nowHref()),
+        page("artifacts", "i-lucide-layers", "产物与评审板", "", "/artifacts"),
+        page("docs", "i-lucide-book-open", "文档", "", "/docs"),
+        page("sessions", "i-lucide-terminal", "会话与通知", `${overview.data.value?.sessions.total ?? 0} 个会话`, "/live/sessions"),
+        page("runs", "i-lucide-activity", "在跑", `${overview.data.value?.runs ?? 0} 个`, "/live/runs"),
+        page("checkouts", "i-lucide-git-fork", "checkout", "", "/live/checkouts"),
+        page("github", "i-lucide-git-pull-request", "GitHub", "", "/live/github"),
+        ...(mainWritable.value?.ok ? [page("new", "i-lucide-plus", "新建 Work 或 Task", "", newHref())] : []),
     ];
 
     for (const sw of swarms.value) {
         const phase = formatSwarmPhase(sw.lifecyclePhase, sw.needsOwnerCount);
         entries.push({
             key: `swarm:${sw.workId}`,
-            group: "蜂群总控台",
+            group: "蜂群",
             icon: "i-lucide-network",
             label: `${sw.workNumber} · ${sw.title}`,
             sub: `${phase.label} · ${describeSwarmPosture(sw)}`,
@@ -561,7 +519,7 @@ const quickCommandEntries = computed<CommandEntry[]>(() => {
     for (const w of topWorks) {
         entries.push({
             key: `work:${w.workId}`,
-            group: "近期工作树",
+            group: "Work",
             icon: "i-lucide-folder-git-2",
             label: `${workLabel(w.workId)} · ${w.title ?? w.workId}`,
             sub: `${w.tasks.length} 个 Task${w.hasSwarm ? " · 含蜂群" : ""}`,
@@ -572,47 +530,28 @@ const quickCommandEntries = computed<CommandEntry[]>(() => {
 
     entries.push(
         {
-            key: "nav:artifacts",
-            group: "页面跳转",
-            icon: "i-lucide-layers",
-            label: "产物与评审板",
-            sub: "浏览全部设计稿、报告与问答板",
-            href: "/artifacts",
-            run: () => navigateFromNav("/artifacts"),
-        },
-        {
-            key: "nav:docs",
-            group: "页面跳转",
-            icon: "i-lucide-book-open",
-            label: "规范与架构文档",
-            sub: "按 checkout 查阅仓库文档与差异",
-            href: "/docs",
-            run: () => navigateFromNav("/docs"),
-        },
-        {
-            key: "nav:sessions",
-            group: "实时现场",
-            icon: "i-lucide-terminal",
-            label: "活跃会话与通知",
-            sub: `${overview.data.value?.sessions.total ?? 0} 个会话`,
-            href: "/live/sessions",
-            run: () => navigateFromNav("/live/sessions"),
-        },
-        {
             key: "act:sidebar",
-            group: "外壳控制",
+            group: "外壳",
             icon: "i-lucide-panel-left",
-            label: "展开 / 收起上下文侧栏",
-            sub: "快捷键 ⌘\\",
-            run: () => toggleSidebar(true),
+            label: navFolded.value ? "展开侧栏" : "收起侧栏",
+            sub: shortcutLabel("\\"),
+            run: () => toggleSidebar(),
         },
         {
             key: "act:theme",
-            group: "外壳控制",
+            group: "外壳",
             icon: "i-lucide-sun-moon",
-            label: `切换明暗外观（当前 ${appearanceLabel.value.replace(/^明暗：/u, "")}）`,
-            sub: "宣纸白 / 纸墨夜 / 跟随系统",
-            run: () => cycleAppearance(),
+            label: currentTheme.value === "dark" ? "切到亮色" : "切到暗色",
+            sub: `现在是${appearanceLabel.value}`,
+            run: () => toggleAppearance(),
+        },
+        {
+            key: "act:theme-system",
+            group: "外壳",
+            icon: "i-lucide-monitor",
+            label: "明暗跟随系统",
+            sub: "",
+            run: () => setAppearance("system"),
         },
     );
     return entries;
@@ -705,6 +644,20 @@ const modalEntries = computed<CommandEntry[]>(() => {
     return list;
 });
 
+/** 同组的排在一起，组头只画一次；组的先后取第一次出现的位置，`index` 是方向键走的顺序。 */
+const modalGroups = computed(() => {
+    const groups = new Map<string, CommandEntry[]>();
+    for (const entry of modalEntries.value) groups.set(entry.group, [...(groups.get(entry.group) ?? []), entry]);
+    let index = 0;
+    return [...groups].map(([name, entries]) => ({name, entries: entries.map((entry) => ({entry, index: index++}))}));
+});
+const modalOrdered = computed(() => modalGroups.value.flatMap((group) => group.entries.map(({entry}) => entry)));
+const modalList = ref<HTMLElement | null>(null);
+function selectModalIndex(index: number): void {
+    modalSelectedIndex.value = index;
+    void nextTick(() => modalList.value?.querySelector(`[data-cmd-index="${index}"]`)?.scrollIntoView({block: "nearest"}));
+}
+
 function executeModalEntry(entry: CommandEntry | undefined): void {
     if (!entry) return;
     searchModalOpen.value = false;
@@ -713,17 +666,17 @@ function executeModalEntry(entry: CommandEntry | undefined): void {
 
 function onModalInputKeydown(event: KeyboardEvent): void {
     if (event.isComposing) return;
-    const total = modalEntries.value.length;
+    const total = modalOrdered.value.length;
     if (event.key === "ArrowDown") {
         event.preventDefault();
-        if (total > 0) modalSelectedIndex.value = (modalSelectedIndex.value + 1) % total;
+        if (total > 0) selectModalIndex((modalSelectedIndex.value + 1) % total);
     } else if (event.key === "ArrowUp") {
         event.preventDefault();
-        if (total > 0) modalSelectedIndex.value = (modalSelectedIndex.value - 1 + total) % total;
+        if (total > 0) selectModalIndex((modalSelectedIndex.value - 1 + total) % total);
     } else if (event.key === "Enter") {
         event.preventDefault();
-        if (total > 0 && modalEntries.value[modalSelectedIndex.value]) {
-            executeModalEntry(modalEntries.value[modalSelectedIndex.value]);
+        if (modalOrdered.value[modalSelectedIndex.value]) {
+            executeModalEntry(modalOrdered.value[modalSelectedIndex.value]);
         } else if (modalQuery.value.trim().length >= 2) {
             query.value = modalQuery.value.trim();
             submitSearch();
@@ -732,10 +685,11 @@ function onModalInputKeydown(event: KeyboardEvent): void {
 }
 
 const canvasHeader = computed(() => route.meta.canvasHeader === true);
+const crumbsInHeader = computed(() => !narrow.value && !canvasHeader.value);
 /**
  * 产物全屏（`fixed inset-0`）与 Task 页速览面板（`PeekPanel` `position: fixed`）依赖视口坐标系；
  * `container-type: inline-size` 会建立包含块困住 `fixed` 后代，因此在 `artifact` 与 `task` 路由仅对岛头启用容器查询，
- * 其余页面（首页、蜂群中枢、Work 页、蜂群总控台）在整座主浮岛开启 `@container nbdev-main`。
+ * 其余页面（首页、此刻、Work 页、蜂群总控台）在整座主浮岛开启 `@container nbdev-main`。
  */
 const enableMainIslandContainer = computed(
     () => route.name !== "artifact" && route.name !== "task",
@@ -767,17 +721,9 @@ function onShortcut(event: KeyboardEvent): void {
         }
     }
 
-    if (effectiveSidebarMode.value === "overlay" && !searchModalOpen.value && !drawerOpen.value && wantsOverlayDismiss(event, target)) {
-        event.preventDefault();
-        setSidebarMode("collapsed", false);
-        // 主浮岛要先解除 inert，开关才能拿到焦点。
-        void nextTick(() => shellButton("toggle-nav")?.focus());
-        return;
-    }
-
     if (wantsSidebarToggle(event, target)) {
         event.preventDefault();
-        toggleSidebar(true);
+        toggleSidebar();
         return;
     }
 
@@ -1031,8 +977,8 @@ provide(SHELL_HEADER_KEY, {
     openDrawer: () => {
         drawerOpen.value = true;
     },
-    expandNav: () => setSidebarMode(sidebarExpandMode.value, true),
-    toggleSidebar: () => toggleSidebar(true),
+    expandNav: () => setSidebarMode("docked"),
+    toggleSidebar: () => toggleSidebar(),
     openGlobalSearch,
     query,
     submitSearch,
@@ -1044,7 +990,9 @@ provide(SHELL_HEADER_KEY, {
     sleepLabPool: () => void sleepLabPool(),
     appearance,
     appearanceLabel,
-    cycleAppearance,
+    toggleAppearance,
+    crumbsInHeader,
+    registerCrumbs,
     inboxArtifacts,
     swarms,
     registerSwarmBridge,
@@ -1075,35 +1023,32 @@ provide(SHELL_HEADER_KEY, {
         跳到主内容
     </a>
 
-    <!-- S01 三层宣纸浮岛案台：暖宣纸底盘 -> 52px 左轨 + 260px 次浮岛 + 12px 圆角主浮岛 -->
+    <!-- 暖宣纸底盘：52px 左轨、次浮岛、主浮岛 -->
     <div
         class="nbdev-desk"
         :style="{'--nbdev-nav-width': `${navWidth}px`}"
         :data-resizing="navResizing || undefined"
+        :data-canvas="canvasHeader || undefined"
         :inert="panelState.unauthorized || undefined"
         data-shell-desk="true"
     >
         <!-- 1. 左缘 52px 常驻轻透图标轨 -->
         <IconRail
             :active-context="activeRailContext"
-            :inbox-count="totalInboxPending"
-            :running-swarm-count="runningSwarmCount"
-            :swarm-pending-count="swarmPendingCount"
-            :swarm-total-count="swarms.length"
+            :pending="pending"
+            :working="working"
             :work-count="overview.data.value?.works.length ?? 0"
             :live-count="liveCount"
-            :writable="mainWritable"
             :appearance="appearance"
-            :appearance-label="appearanceLabel"
+            :resolved-appearance="currentTheme"
             @select-context="onSelectRailContext"
-            @navigate="navigateFromNav"
-            @open-search="openGlobalSearch()"
-            @cycle-appearance="cycleAppearance"
+            @toggle-appearance="toggleAppearance"
+            @set-appearance="setAppearance"
         >
-            <template #status>
+            <template v-if="!narrow" #status>
                 <ShellStatus
                     compact
-                    :announce="false"
+                    side="right"
                     :lines="statusLines"
                     :notices="notices"
                     :attention="attention"
@@ -1115,15 +1060,7 @@ provide(SHELL_HEADER_KEY, {
             </template>
         </IconRail>
 
-        <!-- 浮层速览遮罩（仅桌面 overlay 态启用） -->
-        <div
-            class="nbdev-overlay-scrim hidden lg:block"
-            :class="effectiveSidebarMode === 'overlay' ? 'is-open' : ''"
-            aria-hidden="true"
-            @click="setSidebarMode('collapsed', true)"
-        />
-
-        <!-- 2. 第二座独立圆角次浮岛（支持 docked / overlay / collapsed） -->
+        <!-- 2. 第二座独立圆角次浮岛（展开 / 收起） -->
         <aside
             class="nbdev-context-slot hidden lg:block"
             :data-mode="effectiveSidebarMode"
@@ -1145,23 +1082,13 @@ provide(SHELL_HEADER_KEY, {
                     @arrange="setNavArrange"
                 >
                     <template #actions>
-                        <Tooltip :text="effectiveSidebarMode === 'docked' ? '当前固定停靠，点击切换为浮层速览' : '固定停靠在左侧（不遮挡主画布）'">
-                            <IconButton
-                                size="xs"
-                                :variant="effectiveSidebarMode === 'docked' ? 'accent' : 'default'"
-                                :icon-class="effectiveSidebarMode === 'docked' ? 'i-lucide-pin' : 'i-lucide-pin-off'"
-                                :aria-label="effectiveSidebarMode === 'docked' ? '切换为浮层速览' : '固定停靠侧栏'"
-                                data-shell="pin-nav"
-                                @click="toggleSidebarPin"
-                            />
-                        </Tooltip>
-                        <Tooltip text="收起侧栏 (⌘\)">
+                        <Tooltip :text="`收起侧栏（${shortcutLabel('\\')}）`">
                             <IconButton
                                 size="xs"
                                 icon-class="i-lucide-panel-left-close"
                                 aria-label="收起侧栏"
                                 data-shell="collapse-nav"
-                                @click="setSidebarMode('collapsed', true)"
+                                @click="setSidebarMode('collapsed')"
                             />
                         </Tooltip>
                     </template>
@@ -1175,6 +1102,7 @@ provide(SHELL_HEADER_KEY, {
                 @resize="navWidthChosen = $event"
                 @commit="commitNavWidth"
                 @dragging="navResizing = $event"
+                @collapse="setSidebarMode('collapsed')"
             />
         </aside>
 
@@ -1183,7 +1111,6 @@ provide(SHELL_HEADER_KEY, {
             class="nbdev-main-island"
             :class="{'nbdev-main-container': enableMainIslandContainer}"
             data-main-island="true"
-            :inert="effectiveSidebarMode === 'overlay' || undefined"
         >
             <!-- 零双层顶栏：44px 一体化岛头 -->
             <header
@@ -1200,15 +1127,14 @@ provide(SHELL_HEADER_KEY, {
                         data-shell="open-nav"
                         @click="drawerOpen = true"
                     />
-                    <Tooltip v-else :text="navFolded ? '展开侧栏 (⌘\\)' : '收起侧栏 (⌘\\)'">
+                    <Tooltip v-else :text="`${navFolded ? '展开侧栏' : '收起侧栏'}（${shortcutLabel('\\')}）`">
                         <IconButton
                             size="sm"
-                            :variant="!navFolded ? 'accent' : 'default'"
                             icon-class="i-lucide-panel-left"
                             :aria-label="navFolded ? '展开侧栏' : '收起侧栏'"
                             :aria-expanded="!navFolded"
                             data-shell="toggle-nav"
-                            @click="toggleSidebar(true)"
+                            @click="toggleSidebar()"
                         />
                     </Tooltip>
 
@@ -1216,10 +1142,10 @@ provide(SHELL_HEADER_KEY, {
                     <div class="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
                         <template v-if="activeSwarmHeader">
                             <a
-                                :href="swarmsHubHref()"
+                                :href="nowHref()"
                                 class="shrink-0 rounded-[var(--radius-inline)] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] no-underline hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
-                                @click="followHeaderLink($event, swarmsHubHref())"
-                            >蜂群</a>
+                                @click="followHeaderLink($event, nowHref())"
+                            >此刻</a>
                             <span class="shrink-0 text-[12px] text-[var(--text-muted)]" aria-hidden="true">/</span>
 
                             <Popover
@@ -1290,12 +1216,12 @@ provide(SHELL_HEADER_KEY, {
                                 </div>
                                 <div class="mt-1 border-t border-[var(--divider)] pt-1">
                                     <a
-                                        :href="swarmsHubHref()"
+                                        :href="nowHref()"
                                         class="nbdev-switcher-item items-center text-[12px] font-medium text-[var(--accent-main)] no-underline"
-                                        @click="swarmSwitcherOpen = false; followHeaderLink($event, swarmsHubHref())"
+                                        @click="swarmSwitcherOpen = false; followHeaderLink($event, nowHref())"
                                     >
                                         <span class="i-lucide-layout-grid size-3.5 shrink-0" aria-hidden="true" />
-                                        打开蜂群中枢全景大厅
+                                        看全部蜂群
                                     </a>
                                 </div>
                             </Popover>
@@ -1309,68 +1235,32 @@ provide(SHELL_HEADER_KEY, {
                             </span>
                         </template>
 
-                        <template v-else-if="route.name === 'home'">
-                            <span class="font-semibold text-[var(--text-main)]">首页与收件箱</span>
-                            <span class="hidden text-[12px] text-[var(--text-muted)] sm:inline" aria-hidden="true">/</span>
-                            <span class="hidden truncate text-[12.5px] text-[var(--text-muted)] sm:inline">nbdev 工作区总览</span>
-                        </template>
-
-                        <template v-else-if="route.name === 'swarms'">
-                            <a
-                                href="/"
-                                class="shrink-0 rounded-[var(--radius-inline)] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] no-underline hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
-                                @click="followHeaderLink($event, '/')"
-                            >首页</a>
-                            <span class="text-[12px] text-[var(--text-muted)]" aria-hidden="true">/</span>
-                            <span class="font-semibold text-[var(--text-main)]">蜂群中枢</span>
-                            <span v-if="runningSwarmCount > 0" class="nbdev-status-chip nbdev-chip-running ml-1">
-                                <span class="nbdev-status-dot" aria-hidden="true" />
-                                {{ runningSwarmCount }} 运行中
-                            </span>
-                        </template>
-
-                        <template v-else-if="route.name === 'work' && navCurrent.workId">
-                            <a
-                                href="/"
-                                class="shrink-0 rounded-[var(--radius-inline)] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] no-underline hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
-                                @click="followHeaderLink($event, '/')"
-                            >工作树</a>
-                            <span class="text-[12px] text-[var(--text-muted)]" aria-hidden="true">/</span>
-                            <span class="shrink-0 font-mono text-[12.5px] font-semibold tabular-nums text-[var(--accent-main)]">
-                                {{ workLabel(navCurrent.workId) }}
-                            </span>
-                            <span v-if="currentWork?.title" class="nbdev-island-crumb-title truncate font-semibold text-[var(--text-main)]">
-                                {{ currentWork.title }}
-                            </span>
-                        </template>
-
-                        <template v-else-if="route.name === 'task' && navCurrent.workId">
-                            <a
-                                :href="workHref(navCurrent.workId)"
-                                class="shrink-0 font-mono text-[12.5px] font-medium text-[var(--text-muted)] no-underline hover:text-[var(--text-main)]"
-                                @click="followHeaderLink($event, workHref(navCurrent.workId))"
-                            >{{ workLabel(navCurrent.workId) }}</a>
-                            <span class="text-[12px] text-[var(--text-muted)]" aria-hidden="true">/</span>
-                            <span class="truncate font-semibold text-[var(--text-main)]">
-                                {{ navCurrent.taskId ? taskLabel(navCurrent.taskId) : "Task" }}
-                            </span>
-                        </template>
-
-                        <template v-else>
-                            <a
-                                href="/"
-                                class="shrink-0 rounded-[var(--radius-inline)] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] no-underline hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
-                                @click="followHeaderLink($event, '/')"
-                            >首页</a>
-                            <span class="text-[12px] text-[var(--text-muted)]" aria-hidden="true">/</span>
-                            <span class="truncate font-semibold text-[var(--text-main)]">
-                                {{ route.meta.title ?? "nbdev" }}
-                            </span>
-                        </template>
+                        <nav v-else-if="crumbsInHeader && headerCrumbs" aria-label="面包屑导航" class="flex min-w-0 items-center" data-shell="crumbs">
+                            <ol class="m-0 flex min-w-0 list-none items-center gap-1.5 p-0">
+                                <template v-for="(item, index) in headerCrumbs.items" :key="index">
+                                    <li v-if="index > 0" class="shrink-0 text-[12px] text-[var(--text-muted)]" aria-hidden="true">/</li>
+                                    <li class="flex" :class="index === headerCrumbs.items.length - 1 ? 'min-w-0' : 'shrink-0'">
+                                        <a
+                                            v-if="item.href && index < headerCrumbs.items.length - 1"
+                                            :href="item.href"
+                                            class="nb-ui-focus-ring rounded-[var(--radius-inline)] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] no-underline hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
+                                            @click="followHeaderLink($event, item.href)"
+                                        >{{ item.label }}</a>
+                                        <span
+                                            v-else
+                                            class="nbdev-island-crumb-title truncate px-1.5"
+                                            :class="index === headerCrumbs.items.length - 1 ? 'font-semibold text-[var(--text-main)]' : 'text-[12.5px] text-[var(--text-muted)]'"
+                                            :aria-current="index === headerCrumbs.items.length - 1 ? 'page' : undefined"
+                                        >{{ item.label }}</span>
+                                    </li>
+                                </template>
+                            </ol>
+                        </nav>
+                        <a v-else-if="narrow" href="/" class="px-1.5 font-semibold text-[var(--text-main)] no-underline" @click="followHeaderLink($event, '/')">nbdev</a>
                     </div>
                 </div>
 
-                <!-- 岛头右侧：上下文动作 + ⌘K 搜索触发器 + ShellStatus + 明暗三态切换 -->
+                <!-- 右侧：这一页的动作、告警（正常时没有）、搜索 -->
                 <div class="flex shrink-0 items-center gap-1.5">
                     <template v-if="activeSwarmHeader">
                         <Button
@@ -1384,41 +1274,36 @@ provide(SHELL_HEADER_KEY, {
                         >
                             Work 页
                         </Button>
-                        <Tooltip
-                            v-if="activeSwarmHeader.bridge"
-                            :text="activeSwarmHeader.bridge.writeDisabledReason ?? '向当前蜂群新增需求切片'"
-                            :disabled="activeSwarmHeader.bridge.canWrite"
-                        >
-                            <span class="inline-flex">
-                                <Button
-                                    variant="primary"
-                                    size="sm"
-                                    icon-class="i-lucide-plus"
-                                    :disabled="!activeSwarmHeader.bridge.canWrite"
-                                    data-swarm-header-inject="true"
-                                    @click="activeSwarmHeader.bridge.onOpenInject()"
-                                >
-                                    新增需求
-                                </Button>
-                            </span>
-                        </Tooltip>
                     </template>
-
-                    <button
-                        type="button"
-                        class="nbdev-search-trigger"
-                        aria-label="全局搜索与直达（⌘K 或 /）"
-                        aria-keyshortcuts="/ Control+K Meta+K"
-                        data-shell="search-trigger"
-                        @click="openGlobalSearch()"
+                    <nav v-else-if="!narrow && activeRailContext === 'live'" aria-label="现场" class="flex items-center gap-0.5" data-shell="live-links">
+                        <a
+                            v-for="entry in LIVE_ENTRIES"
+                            :key="entry.key"
+                            :href="entry.href"
+                            class="nbdev-header-link nb-ui-focus-ring"
+                            :aria-current="entryActive(entry, route.path) ? 'page' : undefined"
+                            @click="followHeaderLink($event, entry.href)"
+                        >
+                            {{ entry.label }}
+                            <span v-if="entry.count && navCounts[entry.count]" class="tabular-nums text-[var(--text-muted)]">{{ navCounts[entry.count] }}</span>
+                        </a>
+                    </nav>
+                    <Button
+                        v-else-if="!narrow && mainWritable?.ok && route.name !== 'new'"
+                        :as="RouterLink"
+                        :to="newHref(route.name === 'work' || route.name === 'task' ? navCurrent.workId : null)"
+                        variant="ghost"
+                        size="sm"
+                        icon-class="i-lucide-plus"
+                        data-shell="new"
                     >
-                        <span class="i-lucide-search size-3.5 shrink-0" aria-hidden="true" />
-                        <span class="nbdev-header-search-text hidden sm:inline">搜 Work、蜂群、产物</span>
-                        <kbd class="nbdev-kbd-hint hidden sm:inline">⌘K</kbd>
-                    </button>
+                        新建
+                    </Button>
 
                     <ShellStatus
-                        labeled
+                        v-if="!narrow"
+                        alert
+                        :announce="false"
                         :lines="statusLines"
                         :notices="notices"
                         :attention="attention"
@@ -1428,15 +1313,39 @@ provide(SHELL_HEADER_KEY, {
                         @sleep-lab="sleepLabPool"
                     />
 
-                    <Tooltip :text="appearanceLabel">
+                    <button
+                        type="button"
+                        class="nbdev-search-trigger"
+                        :aria-label="`全局搜索（${shortcutLabel('K')} 或 /）`"
+                        aria-keyshortcuts="/ Control+K Meta+K"
+                        data-shell="search-trigger"
+                        @click="openGlobalSearch(route.name === 'search' ? query : undefined)"
+                    >
+                        <span class="i-lucide-search size-3.5 shrink-0" aria-hidden="true" />
+                        <span class="nbdev-header-search-text hidden sm:inline">搜 Work、蜂群、产物</span>
+                        <kbd class="nbdev-kbd-hint hidden sm:inline">{{ shortcutLabel("K") }}</kbd>
+                    </button>
+
+                    <!-- 窄屏没有左轨，状态与明暗放在这里。 -->
+                    <template v-if="narrow">
+                        <ShellStatus
+                            compact
+                            :lines="statusLines"
+                            :notices="notices"
+                            :attention="attention"
+                            :lab-pool="labPool"
+                            :lab-sleeping="labSleeping"
+                            @navigate="navigateFromNav"
+                            @sleep-lab="sleepLabPool"
+                        />
                         <IconButton
                             size="sm"
-                            :icon-class="appearance === 'dark' ? 'i-lucide-moon' : appearance === 'light' ? 'i-lucide-sun' : 'i-lucide-sun-moon'"
-                            :aria-label="appearanceLabel"
+                            :icon-class="currentTheme === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun'"
+                            :aria-label="currentTheme === 'dark' ? '切到亮色' : '切到暗色'"
                             data-shell="appearance-toggle"
-                            @click="cycleAppearance"
+                            @click="toggleAppearance"
                         />
-                    </Tooltip>
+                    </template>
                 </div>
             </header>
 
@@ -1496,36 +1405,36 @@ provide(SHELL_HEADER_KEY, {
                 <kbd class="nbdev-kbd-hint">ESC</kbd>
             </div>
 
-            <div class="nbdev-scroll-y max-h-[360px] p-2">
+            <div ref="modalList" class="nbdev-scroll-y max-h-[360px] p-2">
                 <p v-if="modalEntries.length === 0" class="px-3 py-6 text-center text-[13px] text-[var(--text-secondary)]">
                     没有匹配的 Work、蜂群或动作
                 </p>
-                <div v-else class="flex flex-col gap-0.5" role="listbox" aria-label="搜索与直达结果">
-                    <button
-                        v-for="(entry, idx) in modalEntries"
-                        :key="entry.key"
-                        type="button"
-                        role="option"
-                        :aria-selected="idx === modalSelectedIndex"
-                        class="nbdev-cmd-item"
-                        :data-active="idx === modalSelectedIndex"
-                        :data-cmd-href="entry.href ?? undefined"
-                        @mouseenter="modalSelectedIndex = idx"
-                        @click="executeModalEntry(entry)"
-                    >
-                        <span :class="entry.icon" class="size-4 shrink-0 text-[var(--accent-main)]" aria-hidden="true" />
-                        <span class="min-w-0 flex-1 text-left">
-                            <span class="block truncate text-[13px] font-medium text-[var(--text-main)]">{{ entry.label }}</span>
-                            <span v-if="entry.sub" class="block truncate text-[11.5px] text-[var(--text-muted)]">{{ entry.sub }}</span>
-                        </span>
-                        <span class="shrink-0 text-[11px] text-[var(--text-muted)]">{{ entry.group }}</span>
-                    </button>
+                <div v-else class="flex flex-col gap-2" role="listbox" aria-label="搜索与直达结果">
+                    <div v-for="group in modalGroups" :key="group.name" role="group" :aria-label="group.name" class="flex flex-col gap-0.5">
+                        <p class="m-0 px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-[var(--text-muted)]" aria-hidden="true">{{ group.name }}</p>
+                        <button
+                            v-for="{entry, index} in group.entries"
+                            :key="entry.key"
+                            type="button"
+                            role="option"
+                            :aria-selected="index === modalSelectedIndex"
+                            class="nbdev-cmd-item"
+                            :data-active="index === modalSelectedIndex"
+                            :data-cmd-index="index"
+                            :data-cmd-href="entry.href ?? undefined"
+                            @mousemove="modalSelectedIndex = index"
+                            @click="executeModalEntry(entry)"
+                        >
+                            <span :class="entry.icon" class="size-4 shrink-0 text-[var(--accent-main)]" aria-hidden="true" />
+                            <span class="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[var(--text-main)]">{{ entry.label }}</span>
+                            <span v-if="entry.sub" class="max-w-[45%] shrink-0 truncate text-[11.5px] text-[var(--text-muted)]">{{ entry.sub }}</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--divider)] bg-[var(--bg-subtle)] px-3.5 py-2 text-[11.5px] text-[var(--text-muted)]">
-                <span>↑↓ 选择 · ⏎ 直达</span>
-                <span>⌘\ 收放侧栏 · ⌘. 聚焦蜂群指挥条</span>
+                <span>↑↓ 选择 · Enter 打开</span>
             </div>
         </div>
     </ModalDialog>
@@ -1548,9 +1457,12 @@ provide(SHELL_HEADER_KEY, {
     .nbdev-desk {
         padding: 8px 8px 8px 0;
     }
+    .nbdev-desk[data-canvas] {
+        padding: 0;
+    }
 }
 
-/* 次浮岛槽位（固定停靠按用户宽度 / 0px 浮层速览 / 0px 收起） */
+/* 次浮岛槽位：展开按用户宽度，收起为 0。 */
 .nbdev-context-slot {
     flex: 0 0 0px;
     width: 0px;
@@ -1591,19 +1503,6 @@ provide(SHELL_HEADER_KEY, {
     pointer-events: auto;
     transform: translateX(0);
 }
-.nbdev-context-slot[data-mode="overlay"] .nbdev-context-island {
-    position: absolute;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    background: var(--bg-panel);
-    box-shadow: var(--elevation-dialog);
-    opacity: 1;
-    pointer-events: auto;
-    transform: translateX(0);
-    z-index: 45;
-}
-
 /* 拖宽时宽度要跟手，过渡会让浮岛落后指针。 */
 .nbdev-desk[data-resizing] {
     cursor: col-resize;
@@ -1612,21 +1511,6 @@ provide(SHELL_HEADER_KEY, {
 .nbdev-desk[data-resizing] .nbdev-context-slot,
 .nbdev-desk[data-resizing] .nbdev-context-island {
     transition: none;
-}
-
-.nbdev-overlay-scrim {
-    position: fixed;
-    inset: 0;
-    left: 52px;
-    background: var(--overlay-bg);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--motion-fast) var(--ease-layout);
-    z-index: 20;
-}
-.nbdev-overlay-scrim.is-open {
-    opacity: 1;
-    pointer-events: auto;
 }
 
 /* 主纸面浮岛 */
@@ -1646,6 +1530,15 @@ provide(SHELL_HEADER_KEY, {
         border-radius: var(--radius-panel);
         box-shadow: var(--nbdev-island-shadow);
     }
+    /* 画布页（评审板）：纸面铺到窗口边，只留与左轨之间的一条线；次浮岛展开时它自己仍是浮岛，四周要留缝。 */
+    .nbdev-desk[data-canvas] .nbdev-main-island {
+        border-width: 0 0 0 var(--border-w, 1px);
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .nbdev-desk[data-canvas] .nbdev-context-slot[data-mode="docked"] {
+        margin-block: 8px;
+    }
 }
 
 /* 44px 一体化岛头 */
@@ -1660,6 +1553,31 @@ provide(SHELL_HEADER_KEY, {
     border-bottom: var(--border-w, 1px) solid var(--divider);
     background: var(--bg-panel);
     z-index: 15;
+}
+
+.nbdev-header-link {
+    display: inline-flex;
+    height: 28px;
+    align-items: center;
+    gap: 5px;
+    padding: 0 8px;
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+.nbdev-header-link:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+.nbdev-header-link[aria-current="page"] {
+    background: var(--bg-hover);
+    color: var(--text-main);
+    font-weight: 600;
 }
 
 .nbdev-island-crumb-title {

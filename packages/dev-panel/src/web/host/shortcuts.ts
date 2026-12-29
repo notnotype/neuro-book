@@ -4,8 +4,7 @@
  * - `/`：打开全局搜索；焦点在可编辑处或对话框里时不处理，那里的 `/` 是要打进去的字。
  * - Ctrl+K / ⌘K：开合全局搜索，输入框与 `textarea` 里也接管（判定在 `App.vue`）；
  *   代价是 macOS 文本框里的 Ctrl+K“删到行尾”不可用。别的对话框里不打开。
- * - Ctrl+\ / ⌘\：收放侧栏。Ctrl+. 或 Ctrl+J（macOS 用 ⌘）：聚焦蜂群指挥条。
- * - Esc：收起浮层速览的侧栏。
+ * - Ctrl+\ / ⌘\：收放侧栏。
  * 接管时退出键盘的 Ctrl+]（决定点 11）不在这里处理。
  * 判定只看按键与焦点所在的元素，不用 DOM 类型（L1 测试在 Node 类型下导入它，用结构相同的对象代替）。
  */
@@ -43,22 +42,17 @@ export function wantsSidebarToggle(event: ShortcutKey, target: ShortcutTarget): 
     return !(target?.closest("[role='dialog'], [role='alertdialog']"));
 }
 
-/**
- * `Esc` 收起浮层速览的侧栏。焦点在对话框、弹出层、菜单、下拉列表、可编辑处或 xterm 里时不处理：
- * 那里的 `Esc` 有自己的含义。
- */
-export function wantsOverlayDismiss(event: ShortcutKey, target: ShortcutTarget): boolean {
-    if (event.isComposing || event.defaultPrevented || event.key !== "Escape") return false;
-    if (isEditableTarget(target)) return false;
-    return !(target?.closest("[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']"));
+/** 苹果系统用 ⌘，其余用 Ctrl。只看平台名，不用 DOM 类型。 */
+export function isApplePlatform(platform: string = platformName()): boolean {
+    return /Mac|iPhone|iPad/u.test(platform);
 }
 
-/** `Ctrl+. / ⌘.` 或 `Ctrl+J / ⌘J` 聚焦蜂群总控台底部指挥条（与全局搜索 `Ctrl+K / ⌘K` 完全解耦零死锁）。 */
-export function wantsSwarmCommandFocus(event: ShortcutKey, target: ShortcutTarget): boolean {
-    if (event.isComposing || event.defaultPrevented) return false;
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false;
-    const lower = event.key.toLowerCase();
-    if (event.key !== "." && lower !== "j") return false;
-    if (target?.closest(".xterm")) return false;
-    return !(target?.closest("[role='dialog'], [role='alertdialog']"));
+/** 界面上写的快捷键：苹果系统写 `⌘K`，其余写 `Ctrl K`。 */
+export function shortcutLabel(key: string, platform?: string): string {
+    return isApplePlatform(platform) ? `⌘${key}` : `Ctrl ${key}`;
+}
+
+function platformName(): string {
+    const navigator = Reflect.get(globalThis, "navigator") as {platform?: string} | undefined;
+    return navigator?.platform ?? "";
 }

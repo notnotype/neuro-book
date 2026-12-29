@@ -431,9 +431,8 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
             focusNodeId: null,
             connectionHealth: "live",
             pollError: null,
-            writeDisabledReason: null,
         });
-        expect(idleText).toContain("就绪待命");
+        expect(idleText).toContain("配置里共");
         expect(idleText).toContain("3 个节点已登记");
 
         const causalText = buildPlainPostureText({
@@ -441,7 +440,6 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
             focusNodeId: "N1",
             connectionHealth: "live",
             pollError: null,
-            writeDisabledReason: null,
         });
         expect(causalText).toContain("因果解读 · N1（章节编排画布）");
         expect(causalText).toContain("前置 N0");
@@ -452,7 +450,6 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
             focusNodeId: "N0",
             connectionHealth: "live",
             pollError: null,
-            writeDisabledReason: null,
         });
         expect(tier0Causal).toContain("位于上游公共底座（无前置依赖）");
         expect(tier0Causal).toContain("下游牵动 N1");
@@ -462,7 +459,6 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
             focusNodeId: "N2-Solo",
             connectionHealth: "live",
             pollError: null,
-            writeDisabledReason: null,
         });
         expect(tier1SoloCausal).toContain("无前置依赖");
         expect(tier1SoloCausal).not.toContain("位于上游公共底座");
@@ -472,7 +468,6 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
             focusNodeId: null,
             connectionHealth: "error",
             pollError: "socket closed",
-            writeDisabledReason: "轮询连接异常",
         });
         expect(errText).toContain("轮询连接异常");
     });

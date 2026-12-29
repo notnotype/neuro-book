@@ -16,18 +16,14 @@ import {
     findPairedEvidenceIndex,
     findPendingChangeDecision,
     findPendingFinalMerge,
-    getChangeApprovalGate,
     isCurrentEvidencePairExact,
     isNodeEligibleForFinalMerge,
-    isTerminalChangeStatus,
     pickLeadRealCaptureIndex,
     pickRelatedNodeChangeRequest,
     resolveNodeVisualTone,
-    SWARM_BTN_APPROVE_SM,
     SWARM_BTN_PAPER_SM,
     SWARM_BTN_QUIET_SM,
     teamForNode,
-    type ChangeDecisionReceipt,
     type SwarmApiStateData,
     type SwarmVisualTone,
     type VisualEvidenceItem,
@@ -41,28 +37,12 @@ const props = defineProps<{
     data: SwarmApiStateData;
     open: boolean;
     nodeId: string | null;
-    canControl: boolean;
-    disabledReason?: string | null;
-    busyIntent: string | null;
-    busyRequestId: string | null;
-    receipts?: Readonly<Record<string, ChangeDecisionReceipt>>;
-    finalMergeReceipt?: ChangeDecisionReceipt | null;
 }>();
 
 const emit = defineEmits<{
     close: [];
     "select-node": [nodeId: string];
-    "node-pause": [nodeId: string];
-    "node-resume": [nodeId: string];
-    "approve-cr": [payload: {
-        requestId: string;
-        action: "approve";
-        baseTopologyRevision: number;
-        payloadDigest: string;
-        title: string;
-    }];
     "open-all-crs": [];
-    "approve-final-merge": [];
 }>();
 
 const drawerAsideRef = ref<HTMLElement | null>(null);
@@ -325,73 +305,23 @@ const relatedReadyCr = computed(() => {
         snap.value.changeRequests,
         props.data.changeRequestDetails,
         snap.value.ownerCommands,
-        props.receipts,
+        {},
     );
 });
 
-const relatedCrReceipt = computed(() =>
-    relatedReadyCr.value ? props.receipts?.[relatedReadyCr.value.requestId] ?? null : null,
-);
-
 const relatedCrPendingLock = computed(() =>
     relatedReadyCr.value
-        ? findPendingChangeDecision(relatedReadyCr.value.requestId, snap.value.ownerCommands, props.receipts)
+        ? findPendingChangeDecision(relatedReadyCr.value.requestId, snap.value.ownerCommands, {})
         : null,
 );
-
-const relatedCrBusy = computed(() =>
-    Boolean(relatedReadyCr.value && props.busyRequestId?.startsWith(`${relatedReadyCr.value.requestId}:`)),
-);
-
-const relatedCrApproveDisabled = computed(() => {
-    if (!relatedReadyCr.value) return true;
-    if (!props.canControl || relatedCrBusy.value || Boolean(relatedCrPendingLock.value)) return true;
-    if (isTerminalChangeStatus(relatedReadyCr.value.status)) return true;
-    const detail = props.data.changeRequestDetails.find((d) => d.requestId === relatedReadyCr.value!.requestId);
-    return !getChangeApprovalGate(relatedReadyCr.value, detail).canApprove;
-});
 
 const showFinalMergeRow = computed(() =>
     Boolean(node.value && isNodeEligibleForFinalMerge(node.value, snap.value)),
 );
 
 const pendingFinalMerge = computed(() =>
-    findPendingFinalMerge(snap.value.ownerCommands, props.finalMergeReceipt),
+    findPendingFinalMerge(snap.value.ownerCommands, null),
 );
-
-const pauseDisabledReason = computed(() => {
-    if (!props.canControl) return props.disabledReason ?? "当前只读或连接异常，已锁定控制";
-    if (isNodeMerged.value) return "该节点已合入或已完成，无需暂停";
-    return null;
-});
-
-/** 预挂载在抽屉进展卡底部的可见状态与停用说明（闭合 M2 与 S5 / Checklist #5）。 */
-const drawerActionStatus = computed<{tone: string; text: string}>(() => {
-    if (relatedCrReceipt.value) {
-        const tone = relatedCrReceipt.value.status === "ok"
-            ? "text-[var(--status-success)]"
-            : relatedCrReceipt.value.status === "conflict"
-                ? "text-[var(--status-warning)]"
-                : "text-[var(--status-danger)]";
-        return {tone, text: relatedCrReceipt.value.message};
-    }
-    if (relatedCrPendingLock.value) {
-        return {tone: "text-[var(--status-success)]", text: relatedCrPendingLock.value};
-    }
-    if (showFinalMergeRow.value && props.finalMergeReceipt) {
-        const tone = props.finalMergeReceipt.status === "ok"
-            ? "text-[var(--status-success)]"
-            : "text-[var(--status-danger)]";
-        return {tone, text: props.finalMergeReceipt.message};
-    }
-    if (showFinalMergeRow.value && pendingFinalMerge.value) {
-        return {tone: "text-[var(--status-success)]", text: pendingFinalMerge.value};
-    }
-    if (pauseDisabledReason.value) {
-        return {tone: "text-[var(--text-muted)]", text: pauseDisabledReason.value};
-    }
-    return {tone: "text-[var(--text-muted)]", text: ""};
-});
 
 const upstreamNodes = computed(() => {
     if (!node.value) return [];
@@ -404,10 +334,6 @@ const downstreamNodes = computed(() => {
     return nodes.value.filter((n) => n.canonicalDependsOn.includes(node.value!.nodeId));
 });
 
-const isNodePaused = computed(() => node.value?.executionStatus === "paused");
-const isNodeMerged = computed(() =>
-    Boolean(node.value && (node.value.integrationStatus === "merged" || node.value.executionStatus === "completed")),
-);
 
 const trainStatusText = computed(() => {
     if (!node.value) return "尚未进入总装队列";
@@ -604,29 +530,6 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                             {{ drawerWide ? "标准宽度" : "扩宽审片" }}
                         </Button>
 
-                        <span class="inline-flex" :title="pauseDisabledReason ?? undefined">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                :icon-class="isNodeMerged ? 'i-lucide-check' : isNodePaused ? 'i-lucide-play' : 'i-lucide-pause'"
-                                :class="SWARM_BTN_PAPER_SM"
-                                :disabled="!canControl || Boolean(busyIntent) || isNodeMerged"
-                                :aria-describedby="pauseDisabledReason ? 'swarm-drawer-action-status' : undefined"
-                                data-testid="swarm-node-pause-btn"
-                                @click="isNodePaused ? emit('node-resume', node.nodeId) : emit('node-pause', node.nodeId)"
-                            >
-                                {{
-                                    isNodeMerged
-                                        ? "已合入"
-                                        : (busyIntent === `node-pause:${node.nodeId}` || busyIntent === `node-resume:${node.nodeId}`)
-                                            ? "提交中…"
-                                            : isNodePaused
-                                                ? "恢复代理"
-                                                : "暂停代理"
-                                }}
-                            </Button>
-                        </span>
-
                         <IconButton
                             size="sm"
                             icon-class="i-lucide-x"
@@ -652,29 +555,6 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                                 关联原语申购 <strong class="font-mono">{{ relatedReadyCr.requestId }}</strong>（{{ relatedReadyCr.title }}）{{ relatedCrPendingLock ? "已提交收件" : "已过查重待拍板" }}
                             </span>
                             <div class="flex shrink-0 items-center gap-1.5">
-                                <span
-                                    class="inline-flex"
-                                    :title="!canControl ? (disabledReason ?? undefined) : relatedCrPendingLock ?? undefined"
-                                >
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        icon-class="i-lucide-check"
-                                        :class="SWARM_BTN_APPROVE_SM"
-                                        :disabled="relatedCrApproveDisabled"
-                                        aria-describedby="swarm-drawer-action-status"
-                                        data-testid="swarm-drawer-approve-cr"
-                                        @click="emit('approve-cr', {requestId: relatedReadyCr.requestId, action: 'approve', baseTopologyRevision: relatedReadyCr.baseTopologyRevision, payloadDigest: relatedReadyCr.payloadDigest, title: relatedReadyCr.title})"
-                                    >
-                                        {{
-                                            relatedCrBusy
-                                                ? "提交中…"
-                                                : relatedCrPendingLock
-                                                    ? "已收件"
-                                                    : "批准申购"
-                                        }}
-                                    </Button>
-                                </span>
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -690,44 +570,9 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                             v-if="showFinalMergeRow"
                             class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--divider)] pt-2"
                         >
-                            <span class="text-[12px] text-[var(--text-main)]">
-                                总装分支终审门禁校验已全部通过，等待最终合入放行
-                            </span>
-                            <span
-                                class="inline-flex shrink-0"
-                                :title="!canControl ? (disabledReason ?? undefined) : pendingFinalMerge ?? undefined"
-                            >
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    icon-class="i-lucide-git-merge"
-                                    :class="SWARM_BTN_APPROVE_SM"
-                                    :disabled="!canControl || busyIntent === 'approve_final_merge' || Boolean(pendingFinalMerge)"
-                                    aria-describedby="swarm-drawer-action-status"
-                                    data-testid="swarm-drawer-approve-final-merge"
-                                    @click="emit('approve-final-merge')"
-                                >
-                                    {{
-                                        busyIntent === "approve_final_merge"
-                                            ? "提交中…"
-                                            : pendingFinalMerge
-                                                ? "已收件待合入"
-                                                : "批准终审合入"
-                                    }}
-                                </Button>
-                            </span>
+                            <span class="text-[12px] text-[var(--text-main)]">{{ pendingFinalMerge ?? "总装分支校验已通过，等你终审" }}</span>
                         </div>
 
-                        <!-- 预挂载状态与停用原因行：读屏不丢事件、停用原因可见（闭合 M2 与 S5） -->
-                        <div
-                            id="swarm-drawer-action-status"
-                            role="status"
-                            class="tabular text-[11.5px]"
-                            :class="[drawerActionStatus.tone, drawerActionStatus.text ? '' : 'sr-only']"
-                            data-testid="swarm-drawer-action-status"
-                        >
-                            {{ drawerActionStatus.text }}
-                        </div>
                     </div>
 
                     <!-- 2A. S04 16:10 宽幅审片级 0ms 瞬切视觉舞台（有视觉证据时显示） -->
@@ -1235,7 +1080,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
     position: absolute;
     top: 10px;
     right: 12px;
-    bottom: 68px;
+    bottom: 10px;
     width: min(690px, calc(100% - 24px));
     z-index: 44;
     background-color: var(--bg-panel);
@@ -1245,12 +1090,16 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
     display: flex;
     flex-direction: column;
     transform: translateX(calc(100% + 24px));
+    /* 收起时移到画布外，投影仍会漏进右缘：退场动画放完再隐藏。 */
+    visibility: hidden;
     transition:
+        visibility 0s linear var(--motion-dialog-leave),
         transform var(--motion-dialog-leave) var(--ease-dialog-leave),
         width var(--motion-move) var(--ease-layout);
 }
 .inspector-drawer[data-open="true"] {
     transform: translateX(0);
+    visibility: visible;
     transition:
         transform var(--motion-move) var(--ease-layout),
         width var(--motion-move) var(--ease-layout);

@@ -5,10 +5,10 @@ import {RouterLink, useRouter} from "vue-router";
 import {readSection} from "../../core/sections.js";
 import {HERDR_STATUS_LABEL, relativeDay, relativeTime, sessionName, taskLabel, workLabel} from "../host/format.js";
 import {renderInlineMarkdown, renderMarkdown} from "../host/markdown.js";
-import {describeSwarmPosture, formatSwarmPhase} from "../host/nav.js";
+import {formatSwarmPhase} from "../host/nav.js";
 import {loadStateOf, useResource} from "../host/panel-data.js";
 import {taskPeekHref} from "../host/peek.js";
-import {docHref, editHref, newHref, sessionHref, swarmHref, swarmsHubHref} from "../host/routes.js";
+import {docHref, editHref, newHref, sessionHref, swarmHref} from "../host/routes.js";
 import {useStatusChange} from "../host/status-change.js";
 import {emptyExpansion, MAX_EXPANDED, toggleExpansion, type TaskTableDetail} from "../host/task-expand.js";
 import type {Meta, SwarmSummary, TaskPageData, WorkView} from "../host/types.js";
@@ -26,7 +26,7 @@ import TaskTable from "../parts/TaskTable.vue";
 import UncommittedDialog from "../parts/UncommittedDialog.vue";
 import WriteResult from "../parts/WriteResult.vue";
 
-/** Work 页：目标、纸面关联蜂群编排横幅卡（S01）、Task 表、现在谁在动、Work 级文档与产物。 */
+/** Work 页：目标、蜂群横幅、Task 表、现在谁在动、Work 级文档与产物。 */
 const props = defineProps<{workId: string}>();
 const router = useRouter();
 const work = useResource<WorkView>(() => `/api/work/${encodeURIComponent(props.workId)}`, ["records", "activity"]);
@@ -60,10 +60,19 @@ const swarmChipClass = computed(() => {
     if (tone === "info") return "nbdev-chip-info";
     return "nbdev-chip-neutral";
 });
-const swarmBudgetPercent = computed(() => {
+/** 一行实话：只写数得出来的数，不画进度条、不算百分比。 */
+const swarmFacts = computed<string[]>(() => {
     const sw = swarmSummary.value;
-    if (!sw || sw.budgetTotal <= 0) return 0;
-    return Math.min(100, Math.round((sw.budgetAvailable / sw.budgetTotal) * 100));
+    if (!sw) return [];
+    const live = work.data.value?.liveAgents;
+    return [
+        `已交稿 ${sw.deliveredNodes}/${sw.totalNodes}`,
+        `已合入 ${sw.mergedNodes}/${sw.trainTotal}`,
+        ...(live && live.inSwarm > 0 ? [`${live.inSwarm} 个代理在动`] : []),
+        ...(live && live.outside > 0 ? [`蜂群外有 ${live.outside} 个实时代理在动`] : []),
+        ...(live === null ? ["读不到 Orca"] : []),
+        ...(sw.source === "standby-config" ? [`配置快照${sw.updatedAt ? `，${relativeTime(sw.updatedAt)}` : ""}`] : []),
+    ];
 });
 
 // ---- 就地展开 Task：3 个固定的资源槽，展开时才取 Task 接口 ----
@@ -158,6 +167,7 @@ const currentHtml = computed<Record<string, string>>(() =>
         <template v-if="work.data.value" #status><StatusChip :status="work.data.value.status" size="md" /></template>
         <template v-if="work.data.value" #actions>
             <StatusSwitch
+                v-if="work.data.value.source !== 'branch'"
                 :status="work.data.value.status.value"
                 :options="WORK_STATUSES"
                 :subject="workLabel(work.data.value.workId)"
@@ -180,7 +190,7 @@ const currentHtml = computed<Record<string, string>>(() =>
         <template v-if="work.data.value" #meta>
             <span class="font-mono">{{ work.data.value.workId }}</span>
             <span>{{ work.data.value.updated.value ? `最近更新 ${relativeDay(work.data.value.updated.value)}` : "最近更新：未标" }}</span>
-            <span>记录：{{ work.data.value.source === "branch" ? `分支 ${work.data.value.branch ?? ""}` : "master" }}</span>
+            <span v-if="work.data.value.source !== 'branch'">记录：master</span>
         </template>
         <template v-if="status.notice.value" #feedback>
             <WriteResult :notice="status.notice.value" @dismiss="status.notice.value = null" @retry="status.retry" />
@@ -206,67 +216,18 @@ const currentHtml = computed<Record<string, string>>(() =>
                 <div class="max-w-md"><StatusBar :counts="work.data.value.taskCounts" /></div>
             </section>
 
-            <!-- S01 纸面关联蜂群编排状态横幅卡（替代原先淹没在灰字里的弱链接，且承载唯一实心主按钮） -->
             <section
                 v-if="swarmSummary && swarmPhase"
-                class="nbdev-paper-card nbdev-paper-card--tinted p-4 md:px-5"
-                aria-label="关联蜂群编排"
+                class="nbdev-paper-card nbdev-paper-card--tinted flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5"
+                aria-label="蜂群"
                 data-work-swarm-banner="true"
             >
-                <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-                    <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="i-lucide-network size-4 shrink-0 text-[var(--accent-main)]" aria-hidden="true" />
-                            <span class="text-[13.5px] font-semibold text-[var(--text-main)]">关联蜂群编排</span>
-                            <span class="nbdev-status-chip" :class="swarmChipClass">
-                                <span class="nbdev-status-dot" aria-hidden="true" />
-                                {{ swarmPhase.label }}
-                            </span>
-                            <span v-if="swarmSummary.needsOwnerCount > 0" class="nbdev-status-chip nbdev-chip-warning">
-                                {{ swarmSummary.needsOwnerCount }} 项待拍板
-                            </span>
-                            <span v-if="swarmSummary.auditCrCount > 0" class="nbdev-status-chip nbdev-chip-info">
-                                {{ swarmSummary.auditCrCount }} 原语待查重
-                            </span>
-                        </div>
-
-                        <p class="m-0 text-[13px] text-[var(--text-secondary)]">
-                            {{ describeSwarmPosture(swarmSummary) }}
-                        </p>
-
-                        <div class="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] tabular-nums text-[var(--text-muted)]">
-                            <span>活跃 {{ swarmSummary.activeAgents }} 席 · 策略上限 {{ swarmSummary.hardCap }}</span>
-                            <span>已交稿 {{ swarmSummary.deliveredNodes }}/{{ swarmSummary.totalNodes }} 节点 · 总装 {{ swarmSummary.mergedNodes }}/{{ swarmSummary.trainTotal }}</span>
-                            <span class="inline-flex items-center gap-2">
-                                <span>预算余量 {{ swarmSummary.budgetAvailable }}/{{ swarmSummary.budgetTotal }}</span>
-                                <span class="nbdev-budget-track inline-block w-20">
-                                    <span class="nbdev-budget-fill block" :style="{width: `${swarmBudgetPercent}%`}" />
-                                </span>
-                            </span>
-                            <span v-if="swarmSummary.updatedAt">同步于 {{ relativeTime(swarmSummary.updatedAt) }}</span>
-                        </div>
-                    </div>
-
-                    <div class="flex shrink-0 flex-wrap items-center gap-2">
-                        <Button
-                            :as="RouterLink"
-                            :to="swarmsHubHref()"
-                            variant="secondary"
-                            size="sm"
-                        >
-                            蜂群中枢
-                        </Button>
-                        <Button
-                            :as="RouterLink"
-                            :to="swarmHref(work.data.value.workId)"
-                            variant="primary"
-                            size="sm"
-                            icon-class="i-lucide-network"
-                        >
-                            进入蜂群总控台
-                        </Button>
-                    </div>
-                </div>
+                <span class="nbdev-status-chip" :class="swarmChipClass">
+                    <span class="nbdev-status-dot" aria-hidden="true" />
+                    {{ swarmSummary.needsOwnerCount > 0 ? `${swarmSummary.needsOwnerCount} 件等你` : swarmPhase.label }}
+                </span>
+                <span class="min-w-0 flex-1 text-[13px] tabular-nums text-[var(--text-secondary)]">{{ swarmFacts.join(" · ") }}</span>
+                <Button :as="RouterLink" :to="swarmHref(work.data.value.workId)" variant="primary" size="sm" icon-class="i-lucide-network">打开蜂群</Button>
             </section>
 
             <section class="nbdev-stack" aria-labelledby="tasks-title">

@@ -6,15 +6,16 @@
 
 蜂群总控台（`/swarm/:workId`）在 `S01` 主浮岛 `44px` 一体化岛头下方的紧凑视角切换与态势控制细带，以及右锚定「运行脉搏与配额水位」光学毛玻璃轻浮层。
 
-> 路由面包屑、多蜂群一步快速切换器、`+ 新增需求` 唯一实心主按钮、`⌘K` 全局搜索、`ShellStatus` 与明暗三态切换已统一合入主浮岛 `44px` 岛头（`App.vue`），彻底消除双层顶栏。独立脱离外壳挂载时（`hasShellHeader = false`），本零件保留 `+ 新增需求` 与主题切换兜底入口。
+> 蜂群快切、全局搜索、系统状态与明暗在外壳（`App.vue`）里。脱离外壳单独挂载时（`hasShellHeader = false`）这里给一个明暗切换。
 
 ## 布局
 
 - **第一行：视角与运行脉搏控制条（桌面 `40px` 紧凑细带，`--bg-subtle` 底色，`1px` `--divider` 底线，全部响应式规则基于 `@container nbdev-main` 主浮岛实际宽度）**：
   - 左侧：无灰底槽三视角切换器（`nb-ui` `ViewSwitch`：`并行泳道`、`视觉展板 N`、`四级架构`，相邻项切换 `0px` 位移）。
-  - 右侧：单行运行脉搏微胶囊（席位 / 预算 / 首桶配额 / 总装进度（只数产品交付节点，与蜂群摘要同一口径），随 `@container nbdev-main` 阶梯收敛）、原语申购胶囊（`N 待批` / `N 查重` / `已清`）、数据源标识（`隔离账本` / `待命配置`）与 `同步 HH:MM:SS` 手动同步按钮。
+  - 右侧：单行运行脉搏微胶囊（有账本时才写席位；预算 / 首桶配额 / 总装进度（只数产品交付节点，与蜂群摘要同一口径），随 `@container nbdev-main` 阶梯收敛）、原语申购胶囊（`N 待批` / `N 查重` / `已清`）、数据源标识（“账本”或“配置”，后面是那份数据自己的更新时间）与 `同步 HH:MM:SS` 手动同步按钮。
 - **第二行：态势眉栏（任何宽度都显示，态势摘要只在这里出现一份）**：
-  - 完整呈现直白人话态势/因果解读与 `#swarm-write-lock-reason` 只读锁定原因。
+  - 完整呈现直白人话态势/因果解读。
+- 过期的配额采样不画水位条；没有账本时浮层写“没有调度在跑”，不写“自动扩缩正常”。
 - **运行脉搏轻浮层**：相对本控制条容器 `position: absolute; top: calc(100% + 6px); right: 14px` 展开（无论窄屏控制条折成几行均绝不遮挡控制条或岛头；关闭态绑定 `:inert="openPopover !== 'pulse' || undefined"`）。
 
 ## 交互
@@ -35,15 +36,13 @@ interface SwarmCockpitBarProps {
     visualNodesCount: number;
     readyCrCount: number;
     auditCrCount: number;
-    openPopover: "pulse" | "cr" | "receipts" | "cmdTarget" | null;
+    openPopover: "pulse" | "cr" | null;
     appearance: "light" | "dark";
     hasShellHeader?: boolean;
     connectionHealth: "live" | "paused_hidden" | "stale" | "error";
     manualRefreshing: boolean;
     lastSyncedAt: string | null;
     pollError: string | null;
-    canWrite: boolean;
-    writeDisabledReason: string | null;
 }
 
 interface SwarmCockpitBarEmits {
@@ -51,7 +50,6 @@ interface SwarmCockpitBarEmits {
     (event: "toggle-popover", name: "pulse" | "cr"): void;
     (event: "toggle-appearance"): void;
     (event: "refresh"): void;
-    (event: "open-inject"): void;
 }
 ```
 
@@ -66,7 +64,7 @@ interface SwarmCockpitBarEmits {
 | 后台 5s 轮询刷新 | `rev N → rev N+1` | 定时器数据到达 | `0ms` | 无过渡，文本/水位数值原地更新，不触发图标旋转 | `0ms` |
 | 手动点击同步 | `idle ↔ manualRefreshing` | 用户点击「同步 HH:MM:SS」 | 仅手动在途旋转 | 刷新图标 `animate-spin` | `motion-reduce:animate-none` 静止 |
 | 主视角切换（`ViewSwitch`） | `swimlane ↔ gallery ↔ org` | 用户点击视角胶囊 | 内容 `0ms`；激活衬板 `--motion-fast` | `nb-ui` `ViewSwitch` 标准令牌，相邻项 `0px` 位移 | `0ms` 瞬切 |
-| `@container` 展开侧浮岛重排 | `主岛变宽 ↔ 变窄` | 展开/收起 260px 次浮岛或缩放窗口 | `0ms` | 胶囊按阶梯收敛，态势眉栏单行省略 | `0ms` |
+| `@container` 展开侧浮岛重排 | `主岛变宽 ↔ 变窄` | 展开/收起 次浮岛或缩放窗口 | `0ms` | 胶囊按阶梯收敛，态势眉栏单行省略 | `0ms` |
 | 运行脉搏轻浮层 | `closed ↔ open` | 点击脉搏胶囊 / `Esc` / 外部点击 | `--motion-fast` + `--ease-layout` | `opacity, transform`（`transform-origin: top right`），关闭态置 `inert` | `transform: none`，仅保留 `opacity` |
 
 ## 不支持

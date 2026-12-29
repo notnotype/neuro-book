@@ -307,30 +307,10 @@
 .nbdev-chip-neutral .nbdev-status-dot { background: var(--text-muted); }
 
 /* 预算与进度细轨 */
-.nbdev-budget-track {
-    height: 4px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    overflow: hidden;
-}
-.nbdev-budget-fill {
-    height: 100%;
-    border-radius: var(--radius-pill);
-    background: var(--accent-main);
-    transition: width var(--motion-move) var(--ease-layout);
-}
-
-/* 跨主浮岛宽度的 @container 响应式规则（展开 260px 次浮岛时自动优雅收敛） */
 .nbdev-home-swarm-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
-}
-.nbdev-hub-card-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.85fr);
-    gap: 18px;
-    align-items: center;
 }
 @container nbdev-main (max-width: 1120px) {
     .nbdev-header-search-text {
@@ -344,14 +324,15 @@
     .nbdev-home-swarm-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .nbdev-hub-card-grid {
-        grid-template-columns: 1fr;
-    }
 }
 @container nbdev-main (max-width: 740px) {
     .nbdev-home-swarm-grid {
         grid-template-columns: 1fr;
     }
+}
+/* 只有一个蜂群时占满一行，不留两格空位；放在断点之后才压得过它们。 */
+.nbdev-home-swarm-grid[data-single] {
+    grid-template-columns: 1fr;
 }
 /* 要开发者先处理的面层（新建页“结果未知”锁住表单、编辑页的冲突差异）：边框用警告色。 */
 .nbdev-surface.nbdev-surface-warn {

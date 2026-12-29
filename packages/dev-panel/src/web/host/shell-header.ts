@@ -4,16 +4,15 @@ import type {Appearance, SidebarMode} from "./prefs.js";
 import type {LabPoolMeta, SwarmLifecyclePhase, SwarmSummary} from "./types.js";
 import type {ShellNotice, StatusLine} from "../parts/ShellStatus.vue";
 
-/** 总控台向主浮岛 44px 岛头同步的当前蜂群状态与顶栏动作（零双层顶栏）。 */
+/** 总控台向主浮岛 44px 岛头同步的当前蜂群状态。 */
 export type SwarmIslandBridge = {
     workId: string;
     title: string;
     lifecyclePhase: SwarmLifecyclePhase;
     needsOwnerCount: number;
-    canWrite: boolean;
-    writeDisabledReason: string | null;
-    onOpenInject: () => void;
 };
+
+export type ShellCrumb = {label: string; href?: string};
 
 /**
  * 面板外壳向各页面（含产物画布页与蜂群总控台）开放的统一顶栏与搜索能力。
@@ -24,6 +23,13 @@ export type ShellHeaderContext = {
     sidebarMode: ComputedRef<SidebarMode>;
     openDrawer: () => void;
     expandNav: () => void;
+    /** 岛头在不在、画不画面包屑：窄屏与画布页没有，页面自己画。 */
+    crumbsInHeader: ComputedRef<boolean>;
+    /**
+     * 把这一页的面包屑交给岛头。`owner` 是页面实例自己的标记：换页时新页面先登记、旧页面后卸载，
+     * 按标记清除才不会把新页面的面包屑一起清掉。
+     */
+    registerCrumbs: (owner: symbol, crumbs: readonly ShellCrumb[] | null) => void;
     toggleSidebar: () => void;
     openGlobalSearch: (initialQuery?: string) => void;
     query: Ref<string>;
@@ -36,7 +42,8 @@ export type ShellHeaderContext = {
     sleepLabPool: () => void;
     appearance: Ref<Appearance>;
     appearanceLabel: ComputedRef<string>;
-    cycleAppearance: () => void;
+    /** 在亮与暗之间切换。 */
+    toggleAppearance: () => void;
     /** 当前等待拍板的产物列表（与首页收件箱共用一份 `/api/overview` 数据）。 */
     inboxArtifacts: ComputedRef<InboxArtifact[]>;
     /** 当前全仓全部蜂群摘要列表（供多蜂群快速切换器消费）。 */

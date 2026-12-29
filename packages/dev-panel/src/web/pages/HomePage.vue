@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import {Button, ViewSwitch, type ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, onMounted, ref} from "vue";
-import {RouterLink, useRouter} from "vue-router";
+import {useRouter} from "vue-router";
 import {daysSince, HERDR_STATUS_LABEL, relativeTime} from "../host/format.js";
-import {groupInbox} from "../host/inbox.js";
-import {byAttention, describeSwarmPosture, formatSwarmPhase} from "../host/nav.js";
+import {groupInbox, pendingCount} from "../host/inbox.js";
+import {byAttention, formatSwarmPhase} from "../host/nav.js";
 import {attentionCount, useNotifyActions} from "../host/notify-actions.js";
 import {loadStateOf, useResource} from "../host/panel-data.js";
 import {readAnswerDraftSummary, type AnswerDraftSummary} from "../host/prefs.js";
-import {isPlainClick, swarmHref, swarmsHubHref, workHref} from "../host/routes.js";
-import type {NotifyData, Overview, OverviewWork, SwarmSummary} from "../host/types.js";
+import {isPlainClick, nowHref, swarmHref} from "../host/routes.js";
+import type {LiveAgent, NotifyData, NowData, Overview, OverviewWork, SwarmSummary} from "../host/types.js";
 import ActionLink from "../parts/ActionLink.vue";
 import DeveloperMessageDialog from "../parts/DeveloperMessageDialog.vue";
 import InboxList from "../parts/InboxList.vue";
@@ -21,15 +21,14 @@ import WorkCard from "../parts/WorkCard.vue";
 import WriteResult from "../parts/WriteResult.vue";
 
 /**
- * 首页与收件箱（融合 S01 宣纸浮岛双层壳）：
- * - 「等你拍板」支持无底槽胶囊筛选（全部 / 评审稿 / 蜂群待批），把有待批原语或待终审放行的蜂群自然汇入收件箱；
- * - 「此刻蜂群态势」横向卡片带（当仓库存在已配置蜂群时显示，含阶段、态势、预算条与一键进入总控台）；
- * - 完整保留「最近交过」与「Work 卡片网格」。
+ * 首页与收件箱：顶上一行“此刻”直连 `/now`，下面依次是等你拍板、蜂群、最近交过、Work。
+ * 等你拍板的总数与左轨、此刻页同一个口径（`pendingCount`）；筛选只分来源，各项相加等于总数。
  */
-type InboxFilter = "all" | "review" | "swarm";
+type InboxFilter = "all" | "review" | "swarm" | "agent";
 
 const router = useRouter();
-const overview = useResource<Overview>(() => "/api/overview", ["records", "activity"]);
+const overview = useResource<Overview>(() => "/api/overview", ["records", "activity", "now"]);
+const now = useResource<NowData>(() => "/api/now", ["now", "records"]);
 const STALE_DAYS = 30;
 const showRest = ref(false);
 const inboxFilter = ref<InboxFilter>("all");
@@ -41,22 +40,33 @@ const attention = computed(() => attentionCount(notify.data.value));
 
 const inboxRows = computed(() => groupInbox(overview.data.value?.inbox ?? []));
 const swarms = computed<SwarmSummary[]>(() => overview.data.value?.swarms ?? []);
-const pendingSwarms = computed<SwarmSummary[]>(() =>
-    swarms.value.filter((sw) => sw.needsOwnerCount > 0 || sw.awaitingFinalMerge),
-);
-const runningSwarmCount = computed(() =>
-    swarms.value.filter((sw) => sw.lifecyclePhase === "running" || sw.lifecyclePhase === "draining").length,
-);
-const totalSwarmNeedsOwner = computed(() =>
-    swarms.value.reduce((sum, sw) => sum + sw.needsOwnerCount, 0),
-);
-const totalPendingCount = computed(() => inboxRows.value.length + pendingSwarms.value.length);
+const pendingSwarms = computed<SwarmSummary[]>(() => swarms.value.filter((sw) => sw.needsOwnerCount > 0));
+const swarmItemCount = computed(() => pendingSwarms.value.reduce((sum, sw) => sum + sw.needsOwnerCount, 0));
+const waitingAgents = computed<LiveAgent[]>(() => (now.data.value?.waitingForOwner ?? []).flatMap((item) => (item.kind === "agent" ? [item.agent] : [])));
+const totalPending = computed(() => pendingCount(overview.data.value) ?? 0);
 
 const inboxFilterOptions = computed<ViewSwitchOption[]>(() => [
-    {value: "all", label: "全部", iconClass: "i-lucide-inbox", count: totalPendingCount.value},
+    {value: "all", label: "全部", iconClass: "i-lucide-inbox", count: totalPending.value},
     {value: "review", label: "评审稿", iconClass: "i-lucide-layers", count: inboxRows.value.length},
-    {value: "swarm", label: "蜂群待批", iconClass: "i-lucide-network", count: pendingSwarms.value.length},
+    {value: "swarm", label: "蜂群", iconClass: "i-lucide-network", count: swarmItemCount.value},
+    ...(waitingAgents.value.length > 0 ? [{value: "agent", label: "代理", iconClass: "i-lucide-terminal", count: waitingAgents.value.length}] : []),
 ]);
+const shows = (kind: Exclude<InboxFilter, "all">) => inboxFilter.value === "all" || inboxFilter.value === kind;
+const shownSwarms = computed(() => (shows("swarm") ? pendingSwarms.value : []));
+const shownAgents = computed(() => (shows("agent") ? waitingAgents.value : []));
+const shownInbox = computed(() => (shows("review") ? overview.data.value?.inbox ?? [] : []));
+const nothingShown = computed(() => shownSwarms.value.length + shownAgents.value.length + shownInbox.value.length === 0);
+
+/** “此刻”一行：读不到 Orca 时不写“在动 0”。 */
+const nowLine = computed(() => {
+    const counts = overview.data.value?.nowCounts;
+    const working = counts?.orcaAvailable ? counts.workingCount : null;
+    const delivered = now.data.value?.deliveredTotal ?? null;
+    return {
+        working,
+        text: [working === null ? "读不到 Orca" : `在动 ${working}`, `等你 ${totalPending.value}`, ...(delivered === null ? [] : [`刚交付 ${delivered}`])],
+    };
+});
 
 const recentSubmitted = computed(() => overview.data.value?.recentSubmitted ?? []);
 
@@ -94,19 +104,12 @@ const sessionLine = computed(() => {
     return `${sessions.total} 个会话${parts.length > 0 ? `（${parts.join("、")}）` : ""}${sessions.unownedRuns > 0 ? `，${sessions.unownedRuns} 个无主的运行` : ""}`;
 });
 
-const primarySwarm = computed(() => swarms.value[0] ?? null);
-
 function swarmPhaseChipClass(sw: SwarmSummary): string {
     const tone = formatSwarmPhase(sw.lifecyclePhase, sw.needsOwnerCount).tone;
     if (tone === "running") return "nbdev-chip-running";
     if (tone === "warning") return "nbdev-chip-warning";
     if (tone === "info") return "nbdev-chip-info";
     return "nbdev-chip-neutral";
-}
-
-function budgetFillPercent(sw: SwarmSummary): number {
-    if (sw.budgetTotal <= 0) return 0;
-    return Math.min(100, Math.round((sw.budgetAvailable / sw.budgetTotal) * 100));
 }
 
 function follow(event: MouseEvent, href: string): void {
@@ -124,38 +127,24 @@ const navigate = (href: string) => void router.push(href);
 </script>
 
 <template>
-    <PageShell :crumbs="[{label: '首页'}]" title="首页与收件箱">
-        <template v-if="primarySwarm" #actions>
-            <Button
-                :as="RouterLink"
-                :to="workHref(primarySwarm.workId)"
-                variant="secondary"
-                size="sm"
-                icon-class="i-lucide-folder-git-2"
-            >
-                打开 {{ primarySwarm.workNumber }}
-            </Button>
-            <Button
-                :as="RouterLink"
-                :to="swarmsHubHref()"
-                variant="primary"
-                size="sm"
-                icon-class="i-lucide-network"
-            >
-                进入蜂群中枢
-            </Button>
-        </template>
-
+    <PageShell :crumbs="[{label: '首页与收件箱'}]" title="首页与收件箱">
         <LoadState v-bind="loadStateOf(overview)" label="正在读取 Work 与待审列表" @retry="overview.reload()" />
 
         <template v-if="overview.data.value">
-            <!-- 区块 1：等你拍板（支持无底槽胶囊筛选 全部 / 评审稿 / 蜂群待批） -->
+            <a :href="nowHref()" class="nbdev-now-strip nb-ui-focus-ring" data-home-now="true" @click="follow($event, nowHref())">
+                <span class="size-2 shrink-0 rounded-full" :class="nowLine.working ? 'nbdev-now-dot' : 'bg-[var(--text-muted)]'" aria-hidden="true" />
+                <span class="font-semibold">此刻</span>
+                <span class="min-w-0 flex-1 truncate tabular-nums text-[var(--text-secondary)]">{{ nowLine.text.join(" · ") }}</span>
+                <span class="i-lucide-chevron-right size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            </a>
+
+            <!-- 等你拍板 -->
             <section class="nbdev-stack" aria-labelledby="inbox-title">
                 <div class="flex flex-wrap items-center justify-between gap-2.5">
                     <h2 id="inbox-title" class="nbdev-heading flex items-center gap-2">
                         等你拍板
-                        <span class="nbdev-num text-[13px] font-semibold" :class="totalPendingCount > 0 ? 'nbdev-warn' : 'nbdev-secondary font-normal'">
-                            {{ totalPendingCount }}
+                        <span class="nbdev-num text-[13px] font-semibold" :class="totalPending > 0 ? 'nbdev-warn' : 'nbdev-secondary font-normal'">
+                            {{ totalPending }}
                         </span>
                     </h2>
                     <ViewSwitch
@@ -174,14 +163,13 @@ const navigate = (href: string) => void router.push(href);
                 </p>
 
                 <div class="nbdev-paper-card overflow-hidden">
-                    <!-- 蜂群待拍板行（在“全部”或“蜂群待批”筛选下展示） -->
                     <ul
-                        v-if="inboxFilter !== 'review' && pendingSwarms.length > 0"
+                        v-if="shownSwarms.length > 0"
                         class="flex flex-col"
-                        :class="inboxFilter === 'all' && overview.data.value.inbox.length > 0 ? 'border-b border-[var(--divider)]' : ''"
+                        :class="shownAgents.length + shownInbox.length > 0 ? 'border-b border-[var(--divider)]' : ''"
                     >
                         <li
-                            v-for="sw in pendingSwarms"
+                            v-for="(sw, index) in shownSwarms"
                             :key="sw.workId"
                             class="border-b border-[var(--divider)] last:border-b-0"
                         >
@@ -199,55 +187,55 @@ const navigate = (href: string) => void router.push(href);
                                         </span>
                                         <span class="nbdev-status-chip nbdev-chip-warning">
                                             <span class="nbdev-status-dot" aria-hidden="true" />
-                                            {{ sw.awaitingFinalMerge ? "待终审放行" : `${sw.needsOwnerCount} 项待拍板` }}
+                                            {{ sw.needsOwnerCount }} 件等你
                                         </span>
                                     </span>
                                     <span class="min-w-0 truncate text-[length:var(--text-xs)] text-[var(--text-secondary)]">
-                                        {{ describeSwarmPosture(sw) }}
+                                        {{ sw.ownerItems.slice(0, 3).map((item) => item.title).join("；") }}<template v-if="sw.ownerItems.length > 3">；等 {{ sw.ownerItems.length }} 件</template>
                                     </span>
                                     <span class="text-[length:var(--text-xs)] tabular-nums text-[var(--text-muted)]">
                                         {{ sw.workId }}<template v-if="sw.updatedAt"> · 更新于 {{ relativeTime(sw.updatedAt) }}</template>
                                     </span>
                                 </span>
-                                <span class="inline-flex h-7 shrink-0 items-center justify-center self-end rounded-[var(--radius-button-sm)] border border-[var(--control-outline)] bg-[var(--bg-panel)] px-2.5 text-[length:var(--text-xs)] font-medium text-[var(--text-main)] sm:self-center">
-                                    {{ sw.awaitingFinalMerge ? "进入终审" : "进总控拍板" }}
+                                <span
+                                    class="inline-flex h-7 shrink-0 items-center justify-center self-end rounded-[var(--radius-button-sm)] px-2.5 text-[length:var(--text-xs)] font-medium sm:self-center"
+                                    :class="index === 0 ? 'bg-[var(--accent-main)] text-[var(--text-inverse)]' : 'border border-[var(--control-outline)] bg-[var(--bg-panel)] text-[var(--text-main)]'"
+                                    aria-hidden="true"
+                                >
+                                    去看
                                 </span>
                             </a>
                         </li>
                     </ul>
 
-                    <p
-                        v-if="inboxFilter === 'swarm' && pendingSwarms.length === 0"
-                        class="nbdev-empty px-4 py-6 text-center text-[length:var(--text-sm)]"
-                    >
-                        当前没有等待拍板的蜂群原语申购或终审合入
-                    </p>
-
+                    <ul v-if="shownAgents.length > 0" class="flex flex-col" :class="shownInbox.length > 0 ? 'border-b border-[var(--divider)]' : ''">
+                        <li v-for="agent in shownAgents" :key="agent.sessionId" class="border-b border-[var(--divider)] last:border-b-0">
+                            <a :href="nowHref()" class="flex min-w-0 items-center gap-2 px-4 py-3 no-underline transition-colors [transition-duration:var(--motion-fast)] hover:bg-[var(--overlay-item-active)]" :data-inbox-agent="agent.sessionId" @click="follow($event, nowHref())">
+                                <span class="size-2 shrink-0 rounded-full bg-[var(--status-warning)]" aria-hidden="true" />
+                                <span class="min-w-0 flex-1 truncate font-semibold text-[var(--text-main)]">{{ agent.title ?? agent.branch ?? agent.agentType }}</span>
+                                <span class="shrink-0 text-[length:var(--text-xs)] tabular-nums text-[var(--text-muted)]">{{ agent.agentType }}<template v-if="agent.quietMinutes !== null"> · 停了 {{ agent.quietMinutes }} 分钟</template></span>
+                            </a>
+                        </li>
+                    </ul>
+                    <p v-if="nothingShown" class="nbdev-empty px-4 py-6 text-center text-[length:var(--text-sm)]">没有等你拍板的事</p>
                     <InboxList
-                        v-if="inboxFilter !== 'swarm' && !(inboxFilter === 'all' && overview.data.value.inbox.length === 0 && pendingSwarms.length > 0)"
-                        :items="overview.data.value.inbox"
+                        v-if="shownInbox.length > 0"
+                        :items="shownInbox"
                         :session-titles="overview.data.value.sessionTitles"
                         :drafts="draftSummaries"
+                        :lead="shownSwarms.length === 0"
                         @navigate="navigate"
                     />
                 </div>
             </section>
 
-            <!-- 区块 2：此刻蜂群态势（S01 横向态势卡片带） -->
+            <!-- 蜂群 -->
             <section v-if="swarms.length > 0" class="nbdev-stack" aria-labelledby="home-swarms-title" data-home-swarms="true">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-baseline gap-2.5">
-                        <h2 id="home-swarms-title" class="nbdev-heading">此刻蜂群态势</h2>
-                        <span class="text-[12px] tabular-nums text-[var(--text-muted)]">
-                            {{ swarms.length }} 个蜂群<template v-if="runningSwarmCount > 0"> · {{ runningSwarmCount }} 个运行中</template><template v-if="totalSwarmNeedsOwner > 0"> · {{ totalSwarmNeedsOwner }} 项待拍板</template>
-                        </span>
-                    </div>
-                    <ActionLink :href="swarmsHubHref()" icon="i-lucide-chevron-right" @navigate="navigate">
-                        查看全景大厅
-                    </ActionLink>
-                </div>
+                <h2 id="home-swarms-title" class="nbdev-heading flex items-center gap-2">
+                    蜂群<span class="nbdev-secondary nbdev-num font-normal">{{ swarms.length }}</span>
+                </h2>
 
-                <div class="nbdev-home-swarm-grid">
+                <div class="nbdev-home-swarm-grid" :data-single="swarms.length === 1 || undefined">
                     <a
                         v-for="sw in swarms"
                         :key="sw.workId"
@@ -270,47 +258,18 @@ const navigate = (href: string) => void router.push(href);
                                 <div class="line-clamp-2 text-[14px] font-semibold leading-[1.35] text-[var(--text-main)]">
                                     {{ sw.title }}
                                 </div>
-                                <div class="mt-1 truncate text-[12px] tabular-nums text-[var(--text-muted)]">
-                                    {{ describeSwarmPosture(sw) }}
-                                </div>
                             </div>
                         </div>
 
-                        <div>
-                            <div class="mb-1.5 flex items-center justify-between text-[11.5px] tabular-nums">
-                                <span class="text-[var(--text-muted)]">
-                                    预算余量 {{ sw.budgetAvailable }}/{{ sw.budgetTotal }}
-                                </span>
-                                <span
-                                    v-if="sw.needsOwnerCount > 0"
-                                    class="font-semibold nbdev-warn"
-                                >{{ sw.needsOwnerCount }} 项待拍板</span>
-                                <span
-                                    v-else-if="sw.auditCrCount > 0"
-                                    class="font-medium text-[var(--accent-main)]"
-                                >{{ sw.auditCrCount }} 原语待查重</span>
-                                <span v-else class="text-[var(--text-muted)]">进入总控台 →</span>
-                            </div>
-                            <div class="nbdev-budget-track">
-                                <div
-                                    class="nbdev-budget-fill"
-                                    :style="{
-                                        width: `${budgetFillPercent(sw)}%`,
-                                        background:
-                                            sw.lifecyclePhase === 'running'
-                                                ? 'var(--status-success)'
-                                                : sw.needsOwnerCount > 0
-                                                    ? 'var(--status-warning)'
-                                                    : 'var(--accent-main)',
-                                    }"
-                                />
-                            </div>
+                        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] tabular-nums">
+                            <span class="font-medium text-[var(--text-main)]">已交稿 {{ sw.deliveredNodes }}/{{ sw.totalNodes }} · 已合入 {{ sw.mergedNodes }}/{{ sw.trainTotal }}</span>
+                            <span class="text-[11.5px] text-[var(--text-muted)]">调用已用 {{ Math.max(0, sw.budgetTotal - sw.budgetAvailable) }}/{{ sw.budgetTotal }}</span>
                         </div>
                     </a>
                 </div>
             </section>
 
-            <!-- 区块 3：最近交过 -->
+            <!-- 最近交过 -->
             <section class="nbdev-stack" aria-labelledby="recent-submitted-title">
                 <h2 id="recent-submitted-title" class="nbdev-heading flex items-center gap-2">
                     最近交过<span class="nbdev-secondary nbdev-num font-normal">{{ recentSubmitted.length }}</span>
@@ -328,7 +287,7 @@ const navigate = (href: string) => void router.push(href);
                 </div>
             </section>
 
-            <!-- 区块 4：Work 卡片网格 -->
+            <!-- Work 卡片 -->
             <section class="nbdev-stack" aria-labelledby="works-title">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 id="works-title" class="nbdev-heading">Work</h2>
@@ -375,3 +334,26 @@ const navigate = (href: string) => void router.push(href);
         />
     </PageShell>
 </template>
+
+<style scoped>
+.nbdev-now-strip {
+    display: flex;
+    min-height: 40px;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    border: var(--border-w, 1px) solid var(--nbdev-island-border);
+    border-radius: var(--radius-button-lg);
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    font-size: 13px;
+    text-decoration: none;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.nbdev-now-strip:hover {
+    background: var(--bg-hover);
+}
+.nbdev-now-dot {
+    background: var(--status-success);
+}
+</style>
