@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch2-canon",
+    "answerId": "20261229T082333695Z-9aa5db16",
+    "artifactVersion": 6,
+    "contentHash": "d4da3c0ab8eb146b4d9f2b19383ce09ce747bf8925c95ff1fc1a74a4f9b845b8",
+    "submittedAt": "2026-12-29T08:23:33.497Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-b2-v3-final": "revise"
+    },
+    "comments": {
+        "t15-b2-v3-final": "把文案改一下。你现在的文案有些幽默了，不是，有些模糊了。比如一天与模糊的词。这些词，我一眼看出来并不是什么好的，不知道这是什么东西。这个设计，我觉得交互设计可以参考Apple这些优秀设计。我要的是简约而不简单，并不是让你消减功能，功能不能少，但界面要简洁直白。\n\n主要有两点：\n1. 功能不能少。\n2. 界面要好用。\n\n这个可以写到后续的UI规范里，以后都这样。"
+    },
+    "note": null
+}
