@@ -236,6 +236,26 @@ export type SessionView = {
     identity?: {name: string; avatar?: string};
 };
 
+/** 模型用不了或发话出错时，眉区里供一键切换后继续发话的可用模型推荐项。 */
+export type ComposerModelAlternativeView = {
+    modelKey: string;
+    label: string;
+    icon?: ComposerIcon;
+};
+
+/**
+ * 输入框顶部的内嵌模型故障与快速切换眉区：既承接配置解析失败（`availability.status === "profile-unavailable"`），
+ * 也承接发话后遇到的密钥被拒、额度用完等模型故障（`composer.fault`）。输入框保持可编辑、草稿与附件原样保留，仅停用发送。
+ */
+export type ComposerModelFaultView = {
+    tone?: "warning" | "danger";
+    title?: string;
+    message: string;
+    icon?: string;
+    actions: Array<{id: string; label: string}>;
+    alternatives?: ComposerModelAlternativeView[];
+};
+
 export type AvailabilityStatus = "ready" | "loading" | "empty" | "unselected" | "archived" | "profile-unavailable" | "load-error";
 
 export type AvailabilityView = {
@@ -244,9 +264,11 @@ export type AvailabilityView = {
     message: string;
     /** 可执行的恢复动作；点击发出 `availability.act`。 */
     actions: Array<{id: string; label: string}>;
-    /** 提示卡的标题与图标（`profile-unavailable` 画成提示卡，见 AgentNoticeCard.md）；标题也是输入框的占位。 */
+    /** 故障眉区的标题、图标、语调与推荐可用模型（`profile-unavailable` 画成输入框顶部内嵌眉区，见 AgentNoticeCard.md）。 */
     title?: string;
     icon?: string;
+    tone?: "warning" | "danger";
+    alternatives?: ComposerModelAlternativeView[];
 };
 
 export type InteractionView = {
@@ -601,6 +623,8 @@ export type ComposerView = {
     notice?: Text;
     /** 宿主当前禁止发送的原因（例如草稿含图片但所选引擎或模型不支持看图）：保持输入框可编辑、模型可切换，仅停用发送。 */
     sendBlockedReason?: Text;
+    /** 发话后遇到密钥被拒、额度用完等模型故障时的内嵌眉区；与 `profile-unavailable` 共用同一块眉区，不锁输入框、仅停用发送。 */
+    fault?: ComposerModelFaultView | null;
     /**
      * 排队的话（ui/agent-conversation-view.md 的排队区）。没有 `author` 的是用户自己的；`editable` 缺省为真；`held` 表示留着，
      * 原因文案由宿主写好。

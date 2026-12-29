@@ -11,9 +11,12 @@
 - 思考档换成带星空动画的滑杆，三套样式用 `composer.thinkingStyle` 选（`armillary` 缺省、`star-river`、`eclipse`）。到“高”以上，星辰会从滑杆漫到整张浮层的底子上。颜色取自 nb-ui 新增的 `--sky-*` 变量。
 - `ComposerRoleView` 加 `description` 与 `isDefault`，`ComposerGroupView` 加 `unavailable`（整家用不了的原因）。
 - `AgentConversationView` 新增 `viewSwitch`：头的右列放“分轮 / 原始”两个图标，一按就换；不给时照旧只在“⋯”里换。
+- 输入框顶部内嵌模型故障与快速换用眉区：导出 `ComposerModelAlternativeView`、`ComposerModelFaultView`，`AvailabilityView` 增加 `tone` 与 `alternatives`，`ComposerView` 增加 `fault`（承接发话后的密钥被拒、额度用完等模型故障），`KernelTranscript` 增加 `turnError()`。
 
 ### 改动
 
+- 选模型浮层在“按角色”与“全部模型”之间切换时，顶栏浮纸页签平滑滑移、主体内容带轻柔方向淡入，浮层外框保持 0px 零跳变，减弱动效偏好下零位移直接切换。
+- 模型不可用（`profile-unavailable`）或发话后遇到模型故障（`composer.fault`）时，不再把输入框锁成只读，保留草稿与附件可编辑，仅停用发送并在输入框外框顶部内嵌故障提示与一键换模型眉区。
 - 命令类工具的详情：参数带 `cwd` 时，在“命令”标签后写出从哪个目录执行。
 - 选模型的浮层重排：先按用途选角色，默认的角色标“默认”，不再单列“跟随默认”，换走后有“用回默认”；宽固定 380、与输入框右缘对齐，切页、搜索、换档都不改变外框大小；模型一行一个，“管理”在顶栏“搜索”旁边。
 - 思考的最高档中文由“最大”改成“Max”。

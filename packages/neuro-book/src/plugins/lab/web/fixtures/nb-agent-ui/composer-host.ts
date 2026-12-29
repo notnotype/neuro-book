@@ -155,10 +155,36 @@ export function useLabComposerHost(options: HostOptions) {
     function handle(action: AgentViewAction): boolean {
         const applied = applyComposerAction(composer(), action);
         if (applied !== null) {
+            if (action.type === "model.set") {
+                const targetModel = applied.models.find((item) => item.key === action.modelKey);
+                const targetRole = applied.roles?.find((item) => item.key === action.modelKey);
+                const usable = targetRole !== undefined ? targetRole.unavailable === undefined : targetModel?.unavailable === undefined;
+                const nextComposer: ComposerView = {
+                    ...applied,
+                    ...(usable ? {fault: null} : {}),
+                    ...(targetModel !== undefined && action.modelKey !== "" ? {effectiveModel: targetModel.label} : targetRole !== undefined ? {effectiveModel: targetRole.modelLabel} : {}),
+                };
+                options.write({
+                    composer: nextComposer,
+                    ...(usable && options.ctx().availability.status === "profile-unavailable"
+                        ? {availability: {status: "ready", message: "", actions: []}}
+                        : {}),
+                });
+                return true;
+            }
             options.write({composer: applied});
             return true;
         }
         switch (action.type) {
+            case "availability.act":
+                if (action.action === "enable-model") {
+                    options.write({
+                        availability: {status: "ready", message: "", actions: []},
+                        composer: {...composer(), fault: null},
+                    });
+                    return true;
+                }
+                return false;
             case "composer.submit":
                 submit(action.text, action.delivery);
                 return true;

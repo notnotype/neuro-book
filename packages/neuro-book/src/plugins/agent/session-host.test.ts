@@ -3111,6 +3111,107 @@ describe("中断、设置与模型（输出 7–9）", () => {
         await until("写模型", () => h.ctx().availability.message === "keyed/k 要用 KeyCo 的密钥。");
     });
 
+    test("故障眉区动态推荐与一步重启用：按标星 → 最近 → 角色绑定推荐至多 2 个可用模型；停用模型点“重新启用”就地恢复；发话后 401/402 出现眉区，换模型或换密钥即消", async () => {
+        const local = localModelSettings(endpoint.baseUrl, {compactionRole: true});
+        const w = await world({
+            "nbook.models/providers": [
+                ...(local["nbook.models/providers"] as unknown[]),
+                {id: "backup", kind: "custom", name: "BackupAI", baseUrl: endpoint.baseUrl, api: "openai-completions", auth: "none", models: [
+                    {id: "star-m", name: "Star Model", enabled: true, contextWindow: 64_000},
+                    {id: "recent-m", name: "Recent Model", enabled: true, contextWindow: 64_000},
+                ]},
+            ],
+        });
+        const connection = shallowRef("conn-v1");
+        const modelEnabled = shallowRef(false);
+        const enabledCalls: string[] = [];
+        const catalogModels = (): readonly ComposerModelView[] => [
+            {key: "local/m", label: "Local Main", supportsImages: false, groupId: "local"},
+            {key: "backup/star-m", label: "Star Model", supportsImages: true, groupId: "backup"},
+            {key: "backup/recent-m", label: "Recent Model", supportsImages: false, groupId: "backup"},
+            {key: "local/ broken", label: "Broken", supportsImages: false, groupId: "local", unavailable: "还没设置密钥"},
+        ];
+        const h = await harness(w, {
+            text: zh(),
+            models: catalogModels,
+            groups: () => [
+                {id: "local", name: "本机", icon: {kind: "initial", text: "L"}},
+                {id: "backup", name: "BackupAI", icon: {kind: "key", set: "provider", key: "openai", fallback: "B"}},
+            ],
+            providers: () => [
+                {id: "local", name: "本机", connection: connection.value},
+                {id: "backup", name: "BackupAI", connection: "conn-b"},
+            ],
+            picks: {
+                current: () => ({starred: ["backup/star-m"], recent: ["backup/recent-m"]}),
+                star: () => undefined,
+                used: () => undefined,
+            },
+            roleModel: (roleId) => (roleId === "main" ? "local/m" : null),
+            lookupModel: (ref) => (ref === "local/off-m" ? {name: "Off Model", enabled: modelEnabled.value, status: "ok"} : undefined),
+            enableModel: async (ref) => {
+                enabledCalls.push(ref);
+                modelEnabled.value = true;
+                // 切回可用模型模拟重启用生效后模型解析恢复。
+                h.host.act({type: "model.set", modelKey: "local/m"});
+                return true;
+            },
+        });
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+
+        // 1. 已停用模型：给出“重新启用”与按标星 → 最近排序的 2 个可用推荐模型。
+        h.host.act({type: "composer.draftChanged", text: "打到一半的第三章提纲"});
+        h.host.act({type: "model.set", modelKey: "local/off-m"});
+        await until("停用眉区出现", () => h.ctx().availability.status === "profile-unavailable");
+        expect(h.ctx().composer.draft.text).toBe("打到一半的第三章提纲");
+        expect(h.ctx().availability).toMatchObject({
+            title: "当前模型 Off Model 已停用",
+            actions: [{id: "enable-model", label: "重新启用"}],
+            alternatives: [
+                {modelKey: "backup/star-m", label: "Star Model"},
+                {modelKey: "backup/recent-m", label: "Recent Model"},
+            ],
+        });
+        h.host.act({type: "availability.act", action: "enable-model"});
+        await until("一步重新启用后恢复可发", () => h.ctx().availability.status === "ready");
+        expect(enabledCalls).toEqual(["local/off-m"]);
+        expect(h.ctx().composer.draft.text).toBe("打到一半的第三章提纲");
+
+        // 2. 发话后遇到 401（密钥被拒）：composer.fault 出现、排除故障服务商 local 的模型，推荐 backup 的 2 个模型；更新凭据连接版本或切换模型即消。
+        endpoint.script({status: 401});
+        h.host.act({type: "composer.submit", text: "试试这句", delivery: "prompt"});
+        await idle(h);
+        await until("401 运行时眉区出现", () => h.ctx().composer.fault != null);
+        expect(h.ctx().composer.fault).toMatchObject({
+            tone: "danger",
+            title: "本机 密钥被拒（401）",
+            actions: [{id: "set-key", label: "去换密钥"}],
+            alternatives: [
+                {modelKey: "backup/star-m", label: "Star Model"},
+                {modelKey: "backup/recent-m", label: "Recent Model"},
+            ],
+        });
+        h.host.act({type: "availability.act", action: "set-key"});
+        expect(h.settingsOpened.at(-1)).toEqual({section: PROVIDERS_SECTION, focus: "local", layer: "user"});
+
+        // 用户一键换用推荐模型：composer.fault 立刻收起，并可马上继续刚才那一轮！
+        h.host.act({type: "model.set", modelKey: "backup/star-m"});
+        await until("换用可用模型后眉区即刻收起", () => (h.ctx().composer.fault ?? null) === null && h.ctx().composer.modelKey === "backup/star-m");
+
+        // 再试一次 402（额度用完）：这次模拟用户在设置里更新了该服务商凭据/连接版本，眉区同样自动收起。
+        endpoint.script({status: 402});
+        h.host.act({type: "composer.submit", text: "再试一句", delivery: "prompt"});
+        await idle(h);
+        await until("402 额度眉区出现", () => h.ctx().composer.fault?.title === "BackupAI 额度或余额已用完");
+        // 额度用完时优先把另一家可用服务商（local/m）排在同服务商（backup/recent-m）前面。
+        expect(h.ctx().composer.fault?.alternatives?.map((item) => item.modelKey)).toEqual(["local/m", "backup/recent-m"]);
+        h.host.act({type: "model.set", modelKey: "local/m"});
+        await until("切到另一家后额度眉区收起", () => (h.ctx().composer.fault ?? null) === null);
+        endpoint.script("换模型后顺利回复");
+        h.host.act({type: "run.continue"});
+        await until("继续成功拿到回复", () => assistants(h.ctx().messages).some((item) => item.text.includes("换模型后顺利回复")));
+    });
+
     test("归档：显示原因，能恢复", async () => {
         const w = await world();
         const h = await started(w);

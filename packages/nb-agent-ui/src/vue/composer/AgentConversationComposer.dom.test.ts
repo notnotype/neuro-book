@@ -570,6 +570,24 @@ describe("AgentRoleModelPicker", () => {
         });
     });
 
+    it("按角色 ↔ 全部模型切页：data-model-picker-view 随页签切换，不打断搜索展开与收起", async () => {
+        const picker = await open();
+        expect(inside("[data-model-picker-view]").dataset.modelPickerView).toBe("roles");
+        inside("[data-model-picker-pages] button:last-child").click();
+        await nextTick();
+        expect(inside("[data-model-picker-view]").dataset.modelPickerView).toBe("models");
+        const input = await search("DeepSeek");
+        expect(inside("[data-model-picker-view]").dataset.modelPickerView).toBe("search");
+        expect(document.activeElement).toBe(input);
+        inside("[data-model-picker-search-close]").click();
+        await nextTick();
+        expect(inside("[data-model-picker-view]").dataset.modelPickerView).toBe("models");
+        inside("[data-model-picker-pages] button:first-child").click();
+        await nextTick();
+        expect(inside("[data-model-picker-view]").dataset.modelPickerView).toBe("roles");
+        picker.unmount();
+    });
+
     it("图标只是视图里的键：表晚到时首字母块换成图标，不用重建视图", async () => {
         const table = shallowRef<Record<string, string>>({});
         const Host = defineComponent({
@@ -630,19 +648,76 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
     }
     const placeholder = (wrapper: ReturnType<typeof mount>) => wrapper.get("textarea").attributes("placeholder");
 
-    it("模型用不了时是提示卡：标题、说明、第一个动作是主按钮，点了发 availability.act；占位写标题，原因优先于中断后继续", async () => {
+    it("模型配置解析失败时内嵌故障眉区：不锁输入框、保留草稿可编辑，发送与继续停用并写明原因；点修复发 availability.act，点推荐模型发 model.set", async () => {
         const {wrapper, actions} = mountWith(ctx({
-            availability: {status: "profile-unavailable", title: "“深度”角色还没绑定模型", message: "主创用“深度”角色的模型对话。", icon: "i-lucide-link-2-off", actions: [{id: "bind-role", label: "去绑定"}]},
-            composer: {resume: "interrupted"},
+            availability: {
+                status: "profile-unavailable",
+                title: "“深度”还没选模型",
+                message: "主创默认用“深度”的模型对话。",
+                icon: "i-lucide-link-2-off",
+                actions: [{id: "bind-role", label: "去选模型"}],
+                alternatives: [
+                    {modelKey: "deepseek/v3.2", label: "DeepSeek V3.2"},
+                    {modelKey: "anthropic/sonnet", label: "Claude Sonnet 4.5"},
+                ],
+            },
+            composer: {
+                resume: "interrupted",
+                draft: {text: "先保留这段打好的草稿", version: 1},
+            },
         }));
-        const card = wrapper.get("[data-notice-card]");
-        expect(card.get(".acv-notice-card__title").text()).toBe("“深度”角色还没绑定模型");
-        expect(card.get(".acv-notice-card__message").text()).toBe("主创用“深度”角色的模型对话。");
+        const card = wrapper.get(".acv-composer__frame [data-fault-brow] [data-notice-card]");
+        expect(card.attributes("data-fault-tone")).toBe("warning");
+        expect(card.get(".acv-notice-card__title").text()).toBe("“深度”还没选模型");
+        expect(card.get(".acv-notice-card__message").text()).toBe("主创默认用“深度”的模型对话。");
         expect(card.find(".i-lucide-link-2-off").exists()).toBe(true);
-        expect(placeholder(wrapper)).toBe("“深度”角色还没绑定模型");
+        // 输入框绝不锁死成只读，草稿原样留着且可继续编辑。
+        expect(wrapper.get("[data-agent-composer]").attributes("data-readonly")).toBeUndefined();
+        const textarea = wrapper.get("textarea");
+        expect(textarea.attributes("readonly")).toBeUndefined();
+        expect(textarea.attributes("disabled")).toBeUndefined();
+        expect((textarea.element as HTMLTextAreaElement).value).toBe("先保留这段打好的草稿");
+        expect(placeholder(wrapper)).toBe("上次运行已中断。按回车继续，或输入内容后继续");
+        // 发送键被拦住且悬停写明故障原因，回车不提交、不清空草稿。
+        const sendBtn = wrapper.get(".acv-composer__primary");
+        expect(sendBtn.attributes("disabled")).toBeDefined();
+        expect(sendBtn.attributes("title")).toBe("“深度”还没选模型");
+        await textarea.trigger("keydown", {key: "Enter"});
+        expect(actions).toEqual([]);
+        expect((textarea.element as HTMLTextAreaElement).value).toBe("先保留这段打好的草稿");
+
         await card.get("[data-availability-action='bind-role']").trigger("click");
-        expect(actions).toEqual([{type: "availability.act", action: "bind-role"}]);
-        expect(wrapper.find("textarea").attributes("readonly") ?? wrapper.find("textarea").attributes("disabled")).toBeDefined();
+        await card.get("[data-fault-alternative='deepseek/v3.2']").trigger("click");
+        expect(actions).toEqual([
+            {type: "availability.act", action: "bind-role"},
+            {type: "model.set", modelKey: "deepseek/v3.2"},
+        ]);
+        wrapper.unmount();
+    });
+
+    it("发话后遇到运行时模型故障（composer.fault）：错误语调内嵌框顶，保留草稿与图片附件，只拦发送并支持一键换用备选模型", async () => {
+        const {wrapper, actions} = mountWith(ctx({
+            composer: {
+                resume: "error-fix",
+                draft: {text: "对照 ![image #1](sessions://s1/home/attachments/a.png) 再核对一次", version: 1},
+                fault: {
+                    tone: "danger",
+                    title: "OpenRouter 密钥被拒（401）",
+                    message: "检查或更新密钥后即可继续发话。",
+                    icon: "i-lucide-key-round",
+                    actions: [{id: "set-key", label: "去换密钥"}],
+                    alternatives: [{modelKey: "deepseek/chat", label: "DeepSeek Chat"}],
+                },
+            },
+        }));
+        const card = wrapper.get(".acv-composer__frame [data-notice-card]");
+        expect(card.attributes("data-fault-tone")).toBe("danger");
+        expect(card.get(".acv-notice-card__title").text()).toBe("OpenRouter 密钥被拒（401）");
+        expect(wrapper.get("textarea").attributes("readonly")).toBeUndefined();
+        expect(wrapper.get(".acv-composer__primary").attributes("disabled")).toBeDefined();
+        expect(wrapper.get(".acv-composer__primary").attributes("title")).toBe("OpenRouter 密钥被拒（401）");
+        await card.get("[data-fault-alternative='deepseek/chat']").trigger("click");
+        expect(actions).toEqual([{type: "model.set", modelKey: "deepseek/chat"}]);
         wrapper.unmount();
     });
 

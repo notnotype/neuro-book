@@ -646,10 +646,26 @@ export const agentConversationViewScenes: Scene[] = [
     ...roleRowScenes(),
     {
         id: "model-notice-role",
-        label: "模型用不了：角色没绑定，提示卡写出角色，按钮去绑定",
+        label: "模型故障眉区（角色未选模型）：内嵌框顶、保留草稿可改，点可用模型即刻切换",
         input: {
             props: {
-                ctx: conversationContext({availability: {status: "profile-unavailable", title: "“写作”角色还没绑定模型", message: "主创用“写作”角色的模型对话。", icon: "i-lucide-link-2-off", actions: [{id: "bind-role", label: "去绑定"}]}}),
+                ctx: conversationContext({
+                    availability: {
+                        status: "profile-unavailable",
+                        title: "“深度”还没选模型",
+                        message: "主创默认用“深度”的模型对话。",
+                        icon: "i-lucide-link-2-off",
+                        actions: [{id: "bind-role", label: "去选模型"}],
+                        alternatives: [
+                            {modelKey: "deepseek-chat", label: "DeepSeek Chat", icon: {kind: "key", set: "provider", key: "deepseek", fallback: "DeepSeek"}},
+                            {modelKey: "claude-sonnet", label: "Claude Sonnet", icon: {kind: "key", set: "provider", key: "anthropic", fallback: "Anthropic"}},
+                        ],
+                    },
+                    composer: {
+                        ...conversationContext().composer,
+                        draft: {text: "帮我检查 [第三章 雨夜](chapter://c3) 的铺垫节奏，把冗余的回忆压紧。", version: 1},
+                    },
+                }),
                 newSession: true,
                 teleportTarget: false, locale: "zh-CN",
             },
@@ -657,14 +673,156 @@ export const agentConversationViewScenes: Scene[] = [
         },
     },
     {
-        id: "model-notice-provider",
-        label: "模型用不了：一家服务商都没有，第一屏上压着“添加服务商”",
+        id: "model-fault-key-rejected",
+        label: "模型故障眉区（发话后密钥被拒 401）：消息历史、草稿与图片附件完好，支持一键换用",
         input: {
             props: {
                 ctx: conversationContext({
-                    session: null,
+                    messages: [
+                        ...answerMessages,
+                        {kind: "user", id: "fk-u", timestamp: FAILURE_NOW - 20_000, intent: "normal", blocks: [{kind: "text", text: "顺着刚才的节奏，把算盘珠子那句改得更冷一些。"}], contentOmitted: false},
+                        {kind: "error", id: "fk-e", timestamp: FAILURE_NOW - 18_000, message: agentRef("harness.causeLine.auth"), retryable: false},
+                    ],
+                    composer: {
+                        ...conversationContext().composer,
+                        models: [
+                            ...conversationContext().composer.models,
+                            {key: "openrouter/gpt-5.4", label: "GPT-5.4", supportsImages: true},
+                        ],
+                        modelKey: "openrouter/gpt-5.4",
+                        resume: "error-fix",
+                        draft: {text: "另外对照这张草图 ![image #1](session://attachments/人物关系草图.png) 核对方位。", version: 1},
+                        fault: {
+                            tone: "danger",
+                            title: "OpenRouter 密钥被拒（401）",
+                            message: "检查或更新密钥后即可继续发话。",
+                            icon: "i-lucide-key-round",
+                            actions: [{id: "set-key", label: "去换密钥"}],
+                            alternatives: [
+                                {modelKey: "deepseek-chat", label: "DeepSeek Chat", icon: {kind: "key", set: "provider", key: "deepseek", fallback: "DeepSeek"}},
+                                {modelKey: "claude-sonnet", label: "Claude Sonnet", icon: {kind: "key", set: "provider", key: "anthropic", fallback: "Anthropic"}},
+                            ],
+                        },
+                    },
+                }),
+                statusBar: true,
+                newSession: true,
+                teleportTarget: false, locale: "zh-CN",
+            },
+            model: {viewMode: "turns"},
+        },
+    },
+    {
+        id: "model-fault-quota",
+        label: "模型故障眉区（发话后额度用完）：提醒语调 + 推荐可用模型",
+        input: {
+            props: {
+                ctx: conversationContext({
+                    messages: [
+                        ...answerMessages,
+                        {kind: "user", id: "fq-u", timestamp: FAILURE_NOW - 20_000, intent: "normal", blocks: [{kind: "text", text: "把结尾最后三句重写一版。"}], contentOmitted: false},
+                        {kind: "error", id: "fq-e", timestamp: FAILURE_NOW - 18_000, message: agentRef("harness.causeLine.quota"), retryable: false},
+                    ],
+                    composer: {
+                        ...conversationContext().composer,
+                        modelKey: "deepseek-chat",
+                        resume: "error-fix",
+                        draft: {text: "不用加环境描写，只留动作。", version: 1},
+                        fault: {
+                            title: "DeepSeek 额度或余额已用完",
+                            message: "充值或恢复额度后即可继续发话。",
+                            icon: "i-lucide-gauge",
+                            actions: [{id: "check-provider", label: "去查看服务商"}],
+                            alternatives: [
+                                {modelKey: "claude-sonnet", label: "Claude Sonnet", icon: {kind: "key", set: "provider", key: "anthropic", fallback: "Anthropic"}},
+                            ],
+                        },
+                    },
+                }),
+                statusBar: true,
+                newSession: true,
+                teleportTarget: false, locale: "zh-CN",
+            },
+            model: {viewMode: "turns"},
+        },
+    },
+    {
+        id: "model-fault-disabled",
+        label: "模型故障眉区（模型已停用）：一步重新启用或换用备选模型",
+        input: {
+            props: {
+                ctx: conversationContext({
+                    availability: {
+                        status: "profile-unavailable",
+                        title: "当前模型 Claude Opus 4.5 已停用",
+                        message: "重新启用该模型后即可继续发话。",
+                        icon: "i-lucide-ban",
+                        actions: [{id: "enable-model", label: "重新启用"}],
+                        alternatives: [
+                            {modelKey: "claude-sonnet", label: "Claude Sonnet", icon: {kind: "key", set: "provider", key: "anthropic", fallback: "Anthropic"}},
+                            {modelKey: "deepseek-chat", label: "DeepSeek Chat", icon: {kind: "key", set: "provider", key: "deepseek", fallback: "DeepSeek"}},
+                        ],
+                    },
+                    composer: {
+                        ...conversationContext().composer,
+                        models: [
+                            ...conversationContext().composer.models,
+                            {key: "claude-opus-4-5", label: "Claude Opus 4.5", supportsImages: true},
+                        ],
+                        modelKey: "claude-opus-4-5",
+                        draft: {text: "继续看第五章的伏笔清单。", version: 1},
+                    },
+                }),
+                statusBar: true,
+                newSession: true,
+                teleportTarget: false, locale: "zh-CN",
+            },
+            model: {viewMode: "turns"},
+        },
+    },
+    {
+        id: "model-fault-en",
+        label: "模型故障眉区（英文界面，按 390px 宽看折行）",
+        input: {
+            props: {
+                ctx: conversationContext({
+                    composer: {
+                        ...conversationContext().composer,
+                        models: [
+                            ...conversationContext().composer.models,
+                            {key: "openrouter/gpt-5.4", label: "GPT-5.4", supportsImages: true},
+                        ],
+                        modelKey: "openrouter/gpt-5.4",
+                        resume: "error-fix",
+                        draft: {text: "Tighten the rainy-night dialogue in chapter three.", version: 1},
+                        fault: {
+                            tone: "danger",
+                            title: "OpenRouter rejected the API key (401)",
+                            message: "Check or update the API key to continue.",
+                            icon: "i-lucide-key-round",
+                            actions: [{id: "set-key", label: "Update key"}],
+                            alternatives: [
+                                {modelKey: "deepseek-chat", label: "DeepSeek Chat", icon: {kind: "key", set: "provider", key: "deepseek", fallback: "DeepSeek"}},
+                                {modelKey: "claude-sonnet", label: "Claude Sonnet", icon: {kind: "key", set: "provider", key: "anthropic", fallback: "Anthropic"}},
+                            ],
+                        },
+                    },
+                }),
+                statusBar: true,
+                newSession: true,
+                teleportTarget: false, locale: "en-US",
+            },
+            model: {viewMode: "turns"},
+        },
+    },
+    {
+        id: "model-notice-provider",
+        label: "已开空会话且一家服务商都没有：框顶内嵌“接上模型”眉区",
+        input: {
+            props: {
+                ctx: conversationContext({
                     messages: [],
-                    availability: {status: "profile-unavailable", title: "还没有可用的模型", message: "先添加一个服务商（DeepSeek、OpenAI、本机的 Ollama 都行），再回来对话。", icon: "i-lucide-plug-zap", actions: [{id: "add-provider", label: "添加服务商"}]},
+                    availability: {status: "profile-unavailable", title: "还没有可用的模型", message: "先添加一个服务商（DeepSeek、OpenAI、本机的 Ollama 都行），再回来对话。", icon: "i-lucide-plug-zap", actions: [{id: "connect-model", label: "接上模型"}]},
                 }),
                 newSession: true, draftProfile: {name: "主创", icon: "i-lucide-feather"},
                 welcome: {title: "NeuroBook 创作工作区", recent: [], total: 0, starters: WELCOME_STARTERS},

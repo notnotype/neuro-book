@@ -16,7 +16,7 @@ import type {ComputedRef, ShallowRef} from "vue";
 import {createAgentContext, createKernelTranscript, startsTurnGroup} from "@notnotype/nb-agent-ui";
 import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
-import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ComposerThinkingStyle, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, BranchView, ComposerRoleView, ComposerThinkingStyle, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {Text} from "@notnotype/nb-ui/text";
 import {isText, isTextRef} from "@notnotype/nb-ui/text";
@@ -25,7 +25,7 @@ import type {TextResolver} from "nbook/shared/localized-text";
 import type {TextRef} from "@notnotype/nb-ui/text";
 import type {BranchPoint, EffortSource, ModelReasoning, PreviewResult, RewindTarget, SessionOwner, SlashCommandInfo} from "@notnotype/nb-harness/kernel/contracts";
 
-import {roleOfReference, roleReference} from "nbook/plugins/models/shared/contracts";
+import {roleOfReference, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
 import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import {agentGlobalAddress} from "../shared/addresses";
 import {ownerRootAddress} from "../shared/owner-roots";
@@ -40,8 +40,8 @@ import type {PendingResolution, PendingViewDeps} from "./pending-view";
 import type {SettingWriteResult} from "nbook/shared/settings";
 import type {OwnerReminder, ProfileEntry} from "../shared/contracts";
 import {modelNeedsText} from "./profile-view";
-import {CONNECT_MODEL_ACTION, MODEL_KEYS, modelNotice} from "./model-notice";
-import type {ModelFailure, ModelNoticeInput} from "./model-notice";
+import {CONNECT_MODEL_ACTION, ENABLE_MODEL_ACTION, MODEL_KEYS, modelNotice, runtimeModelFault} from "./model-notice";
+import type {ModelFailure, ModelNotice, ModelNoticeInput} from "./model-notice";
 import type {ModelPicks} from "./model-picks";
 import type {agentSessionsContract, LogItem, RemoteFrame} from "../shared/remote";
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
@@ -267,6 +267,14 @@ export interface SessionHostDeps {
     readonly thinkingStyle?: () => ComposerThinkingStyle;
     /** 模型服务快照里的服务商（提示卡查名字、判断一家都没有）；还没读到、模型服务不在时为 null。 */
     readonly providers: () => ModelNoticeInput["providers"];
+    /** 角色当前绑定的模型引用（`<服务商>/<模型>`）；未绑定或未知时为 null。 */
+    readonly roleModel?: (roleId: string) => string | null;
+    /** 按引用查模型行（含已停用的行）；未读到时为 undefined，不存在时为 null。 */
+    readonly lookupModel?: ModelNoticeInput["lookupModel"];
+    /** 登记当前会话直接选中的模型引用，供选用数据按引用补齐模型行（含已停用的行）。 */
+    readonly wantModelReference?: (reference: string | null) => void;
+    /** 将已停用的模型一步重新启用；成功交回 true，失败交回 false（回退到打开设置）。 */
+    readonly enableModel?: (reference: string) => Promise<boolean>;
     readonly profiles: () => readonly ProfileEntry[];
     readonly copy: (text: string) => void;
     /** 打开设置；给了 `target` 时到那个分区、交给那一页 `focus`（settings-window.md 输出 15）。 */
@@ -459,6 +467,8 @@ type Current = {
      * 重连不换 `Current`（`onResync` 只刷新）：刷新时会话已空闲就整张清掉（`refreshAfterResync`），兜住重连期间丢了的受理帧。
      */
     clearing: Set<string>;
+    /** 最近一次以模型凭据/额度错误收口的对话运行及其当时的模型与凭据指纹；换模型或更新密钥后指纹变化，眉区即刻收起。 */
+    faultedRun: {readonly runId: unknown; readonly fingerprint: string} | null;
 };
 
 /** 子代理卡片与后台命令卡片读的数据：按会话一份，宿主经 `provide` 交给卡片，不进 ctx（推送只替换变了的项）。 */
@@ -885,6 +895,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     function afterChange(target: Current): void {
         if (current !== target || disposed) return;
         reportProblems(target);
+        const turnErr = target.loading ? null : target.transcript.turnError();
+        if (turnErr === null) {
+            target.faultedRun = null;
+        } else if (target.faultedRun?.runId !== turnErr.runId) {
+            target.faultedRun = {runId: turnErr.runId, fingerprint: faultFingerprintOf(target)};
+        }
         // 一次运行写了新的路径：可能多出分叉（重试、编辑重发），结束时取一次。
         const status = target.transcript.run().status;
         if (status === "idle" && lastRunStatus !== "idle") void loadBranchPoints(target);
@@ -1370,7 +1386,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, firstVisible: undefined, historyLoading: false, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set()};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, firstVisible: undefined, historyLoading: false, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set(), faultedRun: null};
         current = target;
         // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
         pendingPlugin = null;
@@ -2613,10 +2629,16 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 await actOnReminder(action.id);
                 return;
             case "availability.act": {
-                const modelCard = modelNotice(noticeInput());
-                if (modelCard !== null && action.action === modelCard.action.id) {
-                    if (modelCard.action.id === CONNECT_MODEL_ACTION && deps.connectModel !== undefined) deps.connectModel();
-                    else deps.openSettings(modelCard.target);
+                const activeCard = modelNotice(noticeInput()) ?? activeRuntimeFault(target);
+                if (activeCard !== null && action.action === activeCard.action.id) {
+                    if (activeCard.action.id === CONNECT_MODEL_ACTION && deps.connectModel !== undefined) {
+                        deps.connectModel();
+                    } else if (activeCard.action.id === ENABLE_MODEL_ACTION && activeCard.enableReference !== undefined && deps.enableModel !== undefined) {
+                        const enabled = await deps.enableModel(activeCard.enableReference);
+                        if (!enabled) deps.openSettings(activeCard.target);
+                    } else {
+                        deps.openSettings(activeCard.target);
+                    }
                 }
                 else if (action.action === "restore" && target !== null) await remote.archive({sessionId: target.id, commandId: commandId(), archived: false});
                 else if (action.action === "retry" && target !== null) await open(target.id);
@@ -2639,22 +2661,115 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return [...own, ...descendants];
     }
 
+    function faultFingerprintOf(target: Current): string {
+        const meta = target.transcript.meta();
+        const settings = (meta?.settings ?? {}) as {readonly model?: string | null};
+        const model = (meta?.model ?? null) as {readonly ok?: boolean; readonly id?: string} | null;
+        const modelId = model?.ok === true && typeof model.id === "string" ? model.id : "";
+        const split = modelId === "" ? null : splitReference(modelId);
+        const provider = split === null ? undefined : deps.providers()?.find((item) => item.id === split.provider);
+        return `${settings.model ?? ""}\u0000${modelId}\u0000${provider?.connection ?? ""}\u0000${provider?.loginState ?? ""}`;
+    }
+
+    function targetReferenceOf(meta: ReturnType<KernelTranscript["meta"]> | undefined, failure: ModelFailure | null): string | null {
+        const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
+        if (chosen !== null && chosen !== "") {
+            const role = roleOfReference(chosen);
+            return role === null ? chosen : deps.roleModel?.(role) ?? null;
+        }
+        const role = failure?.role ?? deps.profiles().find((item) => item.key === meta?.profile)?.role ?? "main";
+        return deps.roleModel?.(role) ?? null;
+    }
+
+    /** 按常用（标星）→ 最近用过 → 已绑定角色（主力/快速/深度）→ 其余可用内置模型，动态挑至多 2 个当前可直接发话的模型。 */
+    function recommendAlternatives(options: {
+        readonly excludeModels: ReadonlySet<string>;
+        readonly excludeProvider?: string | null;
+        readonly deprioritizeProvider?: string | null;
+    }): ComposerModelAlternativeView[] {
+        const providers = deps.providers();
+        if (providers !== null && providers.length === 0) return [];
+        const allModels = deps.models();
+        if (allModels === null || allModels.length === 0) return [];
+        const usable = allModels.filter((item) => (
+            item.key !== ""
+            && item.unavailable === undefined
+            && !options.excludeModels.has(item.key)
+            && (options.excludeProvider == null || item.groupId !== options.excludeProvider)
+        ));
+        if (usable.length === 0) return [];
+        const byKey = new Map(usable.map((item) => [item.key, item] as const));
+        const picks = deps.picks?.current();
+        const roleBound = ["main", "fast", "deep"]
+            .map((roleId) => deps.roleModel?.(roleId) ?? null)
+            .filter((key): key is string => key !== null);
+        const candidates: ComposerModelView[] = [];
+        const seen = new Set<string>();
+        const push = (key: string): void => {
+            if (seen.has(key)) return;
+            const found = byKey.get(key);
+            if (found === undefined) return;
+            seen.add(key);
+            candidates.push(found);
+        };
+        for (const key of picks?.starred ?? []) push(key);
+        for (const key of picks?.recent ?? []) push(key);
+        for (const key of roleBound) push(key);
+        for (const item of usable) push(item.key);
+        const ordered = options.deprioritizeProvider == null
+            ? candidates
+            : [
+                ...candidates.filter((item) => item.groupId !== options.deprioritizeProvider),
+                ...candidates.filter((item) => item.groupId === options.deprioritizeProvider),
+            ];
+        const groups = deps.groups();
+        return ordered.slice(0, 2).map((item) => {
+            const icon = item.groupId === undefined ? undefined : groups.find((group) => group.id === item.groupId)?.icon;
+            return {
+                modelKey: item.key,
+                label: item.label,
+                ...(icon === undefined ? {} : {icon}),
+            };
+        });
+    }
+
+    /** 发话后遇到的运行时密钥被拒或额度用完：只要用户尚未换模型也尚未更新该服务商凭据，就返回眉区数据。 */
+    function activeRuntimeFault(target: Current | null): ModelNotice | null {
+        if (target === null || target.loading) return null;
+        const turnErr = target.transcript.turnError();
+        if (turnErr === null || target.faultedRun === null || target.faultedRun.runId !== turnErr.runId) return null;
+        if (target.faultedRun.fingerprint !== faultFingerprintOf(target)) return null;
+        const meta = target.transcript.meta();
+        const resolved = (meta?.model ?? null) as {readonly ok?: boolean; readonly id?: string} | null;
+        const modelId = resolved?.ok === true && typeof resolved.id === "string" ? resolved.id : null;
+        return runtimeModelFault({
+            cause: turnErr.cause,
+            modelId,
+            providers: deps.providers(),
+            text: deps.text,
+        });
+    }
+
     /** 提示卡的输入（model-notice.ts）：组上下文与处理按钮按同一份算。 */
     const noticeInput = (): ModelNoticeInput => {
         const meta = current?.transcript.meta();
         const model = (meta?.model ?? null) as ({readonly ok: boolean} & Partial<ModelFailure>) | null;
         const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
+        const failure = model === null || model.ok ? null : {code: model.code ?? "no-model", ...(model.role === undefined ? {} : {role: model.role}), ...(model.provider === undefined ? {} : {provider: model.provider})};
+        const targetReference = targetReferenceOf(meta, failure);
         const roles = deps.roles() ?? [];
         return {
             session: current !== null && meta !== undefined,
-            failure: model === null || model.ok ? null : {code: model.code ?? "no-model", ...(model.role === undefined ? {} : {role: model.role}), ...(model.provider === undefined ? {} : {provider: model.provider})},
+            failure,
             providers: deps.providers(),
             roleName: (role) => {
                 const found = roles.find((item) => item.key === roleReference(role));
                 return found === undefined ? null : deps.text.t(found.name);
             },
             profileName: deps.profiles().find((item) => item.key === meta?.profile)?.name ?? meta?.profile ?? "",
-            modelName: chosen === null || roleOfReference(chosen) !== null ? null : deps.models()?.find((item) => item.key === chosen)?.label ?? chosen,
+            modelName: chosen === null || roleOfReference(chosen) !== null ? null : deps.models()?.find((item) => item.key === chosen)?.label ?? deps.lookupModel?.(chosen)?.name ?? chosen,
+            targetReference,
+            ...(deps.lookupModel === undefined ? {} : {lookupModel: deps.lookupModel}),
             text: deps.text,
         };
     };
@@ -2710,7 +2825,15 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             if (found === undefined) return "";
             return modelNeedsText(profile.modelNeeds, {vision: found.supportsImages, reasoning: found.reasoning ?? false, contextWindow: found.contextWindow ?? null}, deps.text);
         };
-        const modelCard = modelNotice(noticeInput());
+        const currentNoticeInput = noticeInput();
+        const modelCard = modelNotice(currentNoticeInput);
+        const configAlternatives = modelCard === null ? [] : recommendAlternatives({
+            excludeModels: new Set([
+                ...(settings.model != null && settings.model !== "" ? [settings.model] : []),
+                ...(currentNoticeInput.targetReference != null ? [currentNoticeInput.targetReference] : []),
+            ]),
+            excludeProvider: currentNoticeInput.failure?.code === "no-credentials" ? currentNoticeInput.failure.provider ?? null : null,
+        });
         // 快照或归属还没到：加载中（归属没读到时档位按最严的一档，这时画不出可操作的东西）。
         const availability = target !== null && (target.loading || target.owner === undefined) && target.failed === null
             ? {status: "loading" as const, message: "", actions: []}
@@ -2719,8 +2842,35 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             : meta?.archived === true
                 ? {status: "archived" as const, message: deps.text.t(agentText("conversation.archived")), actions: [{id: "restore", label: deps.text.t(agentText("conversation.restore"))}]}
                 : modelCard !== null
-                    ? {status: "profile-unavailable" as const, title: modelCard.title, message: modelCard.message, icon: modelCard.icon, actions: [modelCard.action]}
+                    ? {
+                        status: "profile-unavailable" as const,
+                        ...(modelCard.tone === undefined ? {} : {tone: modelCard.tone}),
+                        title: modelCard.title,
+                        message: modelCard.message,
+                        icon: modelCard.icon,
+                        actions: [modelCard.action],
+                        ...(configAlternatives.length === 0 ? {} : {alternatives: configAlternatives}),
+                    }
                     : {status: "ready" as const, message: modelGapMessage(), actions: []};
+        const runtimeCard = availability.status === "ready" ? activeRuntimeFault(target ?? null) : null;
+        const runtimeCause = target === null || target.loading ? null : target.transcript.turnError()?.cause ?? null;
+        const runtimeSplit = model?.ok === true ? splitReference(model.id) : null;
+        const runtimeAlternatives = runtimeCard === null ? [] : recommendAlternatives({
+            excludeModels: new Set([
+                ...(model?.ok === true ? [model.id] : []),
+                ...(settings.model != null && settings.model !== "" ? [settings.model] : []),
+            ]),
+            excludeProvider: runtimeCause?.kind === "auth" ? runtimeSplit?.provider ?? null : null,
+            deprioritizeProvider: runtimeCause?.kind === "quota" ? runtimeSplit?.provider ?? null : null,
+        });
+        const composerFault: ComposerModelFaultView | null = runtimeCard === null ? null : {
+            ...(runtimeCard.tone === undefined ? {} : {tone: runtimeCard.tone}),
+            title: runtimeCard.title,
+            message: runtimeCard.message,
+            icon: runtimeCard.icon,
+            actions: [runtimeCard.action],
+            ...(runtimeAlternatives.length === 0 ? {} : {alternatives: runtimeAlternatives}),
+        };
         return createAgentContext({
             session: target === null || meta === undefined ? null : {
                 id: target.id,
@@ -2786,6 +2936,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 attachments: [...uploads].map(([localId, entry]) => (entry.state === "ready"
                     ? {localId, state: "ready" as const, target: entry.uploaded!.uri}
                     : entry.state === "failed" ? {localId, state: "failed" as const, error: entry.error ?? ""} : {localId, state: "uploading" as const})),
+                ...(composerFault === null ? {} : {fault: composerFault}),
                 ...(notice !== null ? {notice} : {}),
             },
             usage: usage === undefined ? {} : {
@@ -2814,6 +2965,15 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (current !== null && !current.loading) void refreshModel(current);
         else modelEpoch += 1;
     }, {flush: "sync"});
+
+    // 当前会话直接选了某个模型引用时，登记给选用数据，以便该模型被停用后仍能查到名字并支持一步重新启用。
+    const stopWatchingDirectModel = watch(() => {
+        void revision.value;
+        const chosen = (current?.transcript.meta()?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
+        return chosen !== null && chosen !== "" && roleOfReference(chosen) === null ? chosen : null;
+    }, (directRef) => {
+        deps.wantModelReference?.(directRef);
+    }, {immediate: true});
 
     let borrowers = 0;
     let cancelRelease: (() => void) | null = null;
@@ -2928,6 +3088,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             flushDraft();
             disposed = true;
             stopWatchingModels();
+            stopWatchingDirectModel();
             stopWatchingSeen();
             stopWatchingReminders();
             for (const entry of reminderBusy.values()) entry.cancel?.();

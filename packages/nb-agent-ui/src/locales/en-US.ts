@@ -286,6 +286,10 @@ export default {
             file: "This session cannot take files; ignored {{count}}",
             dismiss: "Dismiss",
         },
+        fault: {
+            switchPrefix: "or use",
+            switchTo: "Switch to {{model}}",
+        },
         queued: {
             edit: "Take out and edit",
             remove: "Remove",

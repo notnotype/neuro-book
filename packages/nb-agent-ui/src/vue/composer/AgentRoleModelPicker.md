@@ -24,7 +24,11 @@
   - 右侧一格：跟随着时写“跟随主力”，自己改过后换成“还原”，点了发 `reset-thinking`。档位是未验证的梯级时后面有问号。
 - 底部没有分隔线：列表的下沿化进思考的星空里。高、极高、Max 时星辰漫到整张浮层的字底下，外框与选中行跟着染一点星辉（`data-sky-mood`）；更低的档浮层是素的。
 - 键盘：搜索框、组头、行在同一条上下键序列里，Home、End 到首末；左右键在一行与它的星之间来回。当前行带 `aria-current`。Esc 先收起搜索，再关浮层、焦点回到触发器。点外面、焦点离开、`disabled` 变真时关闭。
-- 钩子：`data-model-picker`（触发器）、`-panel`、`-pages`、`-search-open`、`-search`、`-search-close`、`-search-clear`、`-role`、`-default`（用回默认）、`-handy`（常用一段）、`-model`、`-star`、`-show-all`、`-effort`（底部那一块，值是思考能力的种类）、`-thinking`、`-effort-note`、`-reset`、`-manage`；组带 `data-group`，组头带 `data-group-head`。
+- 钩子：`data-model-picker`（触发器）、`-panel`、`-pages`、`-page-plate`、`-view`、`-search-open`、`-search`、`-search-close`、`-search-clear`、`-role`、`-default`（用回默认）、`-handy`（常用一段）、`-model`、`-star`、`-show-all`、`-effort`（底部那一块，值是思考能力的种类）、`-thinking`、`-effort-note`、`-reset`、`-manage`；组带 `data-group`，组头带 `data-group-head`。
+
+## 状态
+
+- **页签与主体切换动效**：在浮层已打开的状态下切换“按角色 ↔ 全部模型”时，顶栏浮纸选中片以 `transform` 与 `width` 沿未缩放布局盒平滑滑移（消费 `--motion-move` 与 `--ease-layout`，页签按钮自身位置与字重零挪位），列表主体以轻柔淡入配 6px 方向微移衔接（`playContentEnter`，消费 `--motion-base` 与 `--ease-layout`）；浮层外框宽高保持 0px 零跳变，首次打开不播切页滑移，系统开启 `prefers-reduced-motion: reduce` 时关闭位移直接切换。
 
 ## 数据
 

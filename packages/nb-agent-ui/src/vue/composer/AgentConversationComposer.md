@@ -11,14 +11,14 @@
 
 ## 布局
 
-自上而下：待发消息、可用性的说明、拒收提示、输入框外框。
+自上而下：待发消息、非模型类可用性说明、拒收提示、输入框外框（顶部按需内嵌模型故障眉区）。
 
-- **待发消息列表**：`ctx.composer.queued` 不为空时由 [`AgentQueuedMessages`](AgentQueuedMessages.md) 显示在外框上方。它的“取出来改”“删除”“继续”依次发出 `queued.edit`、`queued.remove`、`run.continue`，点“继续”后焦点回编辑器；“继续”在停止中、宿主正在继续（`interaction.continuing`）、`availability` 不是 `ready` 或不允许发送时不可用，悬停写原因。
-- **可用性的说明**：`availability` 为 `profile-unavailable`（模型用不了）时是提示卡 [`AgentNoticeCard`](AgentNoticeCard.md)，写明卡在哪里、按钮直达设置；别的状态有 `message` 时是一行淡色说明加恢复动作的按钮（`ready` 时的模型能力提示也是这一行）。点按钮发 `availability.act`。
+- **待发消息列表**：`ctx.composer.queued` 不为空时由 [`AgentQueuedMessages`](AgentQueuedMessages.md) 显示在外框上方。它的“取出来改”“删除”“继续”依次发出 `queued.edit`、`queued.remove`、`run.continue`，点“继续”后焦点回编辑器；“继续”在停止中、宿主正在继续（`interaction.continuing`）、存在未解除的模型故障（`profile-unavailable` 或 `composer.fault`）、`availability` 不是 `ready` 或不允许发送时不可用，悬停写原因。
+- **非模型类可用性说明**：`availability` 不是 `profile-unavailable` 且有 `message` 时（已归档、打开失败，以及 `ready` 时的模型能力提示）在外框上方画一行淡色说明加恢复动作按钮，点按钮发 `availability.act`。
 - **拒收提示**：添加的附件被拒收时，外框上方一行淡色说明，右端可关闭；发送或宿主换了草稿时也会消失。
-- **外框**：圆角、描边、输入底色，焦点在框内时描边换成焦点色；只读时用只读底色。框里是编辑器（不带自己的外框，附件条在正文上方）和工具栏。
+- **外框与内嵌模型故障眉区**：圆角、描边、输入底色，焦点在框内时描边换成焦点色；只读时用只读底色。`availability` 为 `profile-unavailable`（模型解析失败）或宿主给出 `composer.fault`（发话后遇到密钥被拒、额度用完等模型故障）时，在外框顶部内嵌 [`AgentNoticeCard`](AgentNoticeCard.md) 眉区：直白写明原因、一步去处理的按钮与推荐的 1 到 2 个可用模型选片（点击直接发出 `model.set` 切换），随 `nb-ui-expand` 展开或收起。眉区下方是编辑器（不带自己的外框，附件条在正文上方）和工具栏。
 - **工具栏**：左边是“这一轮能做什么”：前置的登记按钮（`placement: "leading"`）、`+` 菜单（添加附件与 `@`、`$`、`/` 触发符，按实际可用的列；单行版式没有）、放在 `+` 后面的登记按钮（`placement: "after-add"`，例如表情；单行版式里并入前置按钮）、Agent 模式按钮（图标加名称；不是第一种模式时用强调色）、审批模式下拉（模式不是第一种时变淡，全部放行保留红色）、其余登记按钮。右边是“谁来答、发出去”：模型与思考档位（有模型角色时是带面板的 [`AgentRoleModelPicker`](AgentRoleModelPicker.md)，没有时是下拉 [`AgentModelPicker`](AgentModelPicker.md)）、发送或停止。展开按钮在外框右上角，发送上方。窄于 420px 时两个模式只留图标，把宽度让给模型名；左边的按钮不收缩，放不下时截断的是模型名。
-- **单行版式**（`layout: "inline"`）：外框里只有一行，依次是前置的登记按钮、编辑器、控件（模式、其余登记按钮、模型与思考档位、上下文大小 [`AgentContextMeter`](AgentContextMeter.md)、展开、发送）。正文长高时只有编辑器长高，控件留在右下。输入框宽度小于 520px 时控件整排折到正文下面、靠右，前置按钮留在正文前。展开后编辑器撑满外框，控件仍在右下。上下文大小只在这个版式里画，`ctx.usage.contextLimit` 为空或 `contextTokens` 为 0 时不画。允许登记附件时（单行没有附件条的位置）退回两层版式。
+- **单行版式**（`layout: "inline"`）：外框里只有一行，依次是前置的登记按钮、编辑器、控件（模式、其余登记按钮、模型与思考档位、上下文大小 [`AgentContextMeter`](AgentContextMeter.md)、展开、发送）。正文长高时只有编辑器长高，控件留在右下。输入框宽度小于 520px 时控件整排折到正文下面、靠右，前置按钮留在正文前。展开后编辑器撑满外框，控件仍在右下。上下文大小只在这个版式里画，`ctx.usage.contextLimit` 为空或 `contextTokens` 为 0 时不画。允许登记附件或出现模型故障眉区时（单行没有附件条与框顶眉区的位置）退回两层版式。
 - **高度**：平时编辑器随内容长高，最多约 200px，超出后内部滚动。展开后输入框占父元素高度的 55%（最多 560px），编辑器撑满外框，消息流让出高度。
 - **`390×844`**：结构不变，模式按钮只留图标；单行版式的控件折到正文下面。
 
@@ -83,9 +83,10 @@ type AgentConversationComposerExpose = {
 
 - **正在继续**（`interaction.continuing`）：宿主执行一次继续的几步之间，发送键与待发消息列表的“继续”不可用，编辑器照常可写、不失焦。
 - **可以继续**：空闲，且 `composer.resume` 不为 null（`"interrupted"` 上次运行被中断，`"error"`、`"error-fix"`、`"error-wait"` 上一轮出错，后两种是要先处理、要稍等的出错；缺字段按 null）或待发消息列表里有暂停的条目。这时正文为空的回车与发送按钮都发出 `run.continue`，写了字照常发送（宿主据此一起放行）。运行中有暂停的条目时按运行中的规则，只有待发消息列表头行的“继续”。
-- **占位文字**按顺序取第一个：`availability` 不是 `ready` 且有说明时写原因（有 `title` 写 `title`，否则写 `message`）；可以继续时按中断、出错的三档（普通、“处理后”、“稍等片刻”）与暂停的待发消息各写一句，暂停的话与出错同时时三档出错共用合起来的一句；运行中按下一条；其余是“输入消息，回车发送”。
+- **模型故障态**（`availability` 为 `profile-unavailable` 或 `composer.fault` 不为空）：输入框**不进只读**，已打好的草稿文字与附件照常可编辑、可增删，模型选择器与 `/model` 命令照常可用；仅停用发送键与继续键并在悬停提示中写明故障标题（没有标题时写说明）。内嵌眉区随 `nb-ui-expand` 过渡展开或收起（高度消费 `--motion-move`、透明度消费 `--motion-fast`、缓动消费 `--ease-layout`）。
+- **占位文字**按顺序取第一个：`availability` 为非可编辑的不可用状态（如 `archived`、`load-error`）且有说明时写原因（有 `title` 写 `title`，否则写 `message`）；可以继续时按中断、出错的三档（普通、“处理后”、“稍等片刻”）与暂停的待发消息各写一句，暂停的话与出错同时时三档出错共用合起来的一句；运行中按下一条；其余是“输入消息，回车发送”。
 - **运行中**（含等待回答与停止中）：投递按 `interaction.canSteer`、`canQueue`：回车在允许补充说明时为 steer，否则在允许稍后发送时为 followup；Ctrl/⌘+回车只在允许稍后发送时为 followup。两者都不允许时能写不能发，发送键禁用、标题“运行结束后发送”；登记的 `/` 命令照常执行，这时标题是“发送”。占位文字按允许的组合四选一。正文为空时发送按钮变为停止。
-- **只读**（`availability` 不是 `ready`，或不允许发送）：编辑器只读，添加附件、发送不可用；运行中允许停止时停止按钮仍可用。原因写在外框上方（见布局）与占位文字里。
+- **只读**（`availability` 既不是 `ready` 也不是 `profile-unavailable`，或不允许发送）：编辑器只读，添加附件、发送不可用；运行中允许停止时停止按钮仍可用。原因写在外框上方（见布局）与占位文字里。
 - **展开**：见布局。
 - **追问一件活**（`followUp` 不为 null）：外框上方一行“追问‘标题’”（`data-composer-follow-up`），右端 ✕（`data-composer-follow-up-end`）发 `work.followUpEnd`。这时只发文字：不按主对话的运行状态换停止、继续与排队，没有 `/` 等触发菜单，不接附件；回车与发送按钮把去掉首尾空白的正文以 `work.followUp {text}` 发出，空的不发；占位文字换成“想让它改查什么，直接说”。发出后同样不自行清空，由宿主换草稿。
 - 没有自己的加载中与出错状态：附件的上传状态由编辑器显示。

@@ -29,9 +29,52 @@ export const agentWelcomeScenes: LabFixtureDefinition<typeof AgentWelcome>["scen
     {id: "bare", label: "什么都没有：只写开始一段对话", input: {props: {welcome: {recent: [], total: 0, starters: []}, now: Date.UTC(2026, 10, 16, 10, 0), canOpenSessions: false}}},
 ];
 
+const browIcon = (key: string, fallback: string) => ({kind: "key" as const, set: "provider" as const, key, fallback});
+
 export const agentNoticeCardScenes: LabFixtureDefinition<typeof AgentNoticeCard>["scenes"] = [
-    {id: "role", label: "角色没绑定：去绑定", input: {props: {notice: {status: "profile-unavailable", title: "“写作”角色还没绑定模型", message: "主创用“写作”角色的模型对话。", icon: "i-lucide-link-2-off", actions: [{id: "bind-role", label: "去绑定"}]}}}},
-    {id: "key", label: "没有密钥：设置密钥", input: {props: {notice: {status: "profile-unavailable", title: "DeepSeek 还没有设置密钥", message: "“写作”角色绑定的模型要用 DeepSeek 的密钥。", icon: "i-lucide-key-round", actions: [{id: "set-key", label: "设置密钥"}]}}}},
-    {id: "provider", label: "一家服务商都没有：添加服务商", input: {props: {notice: {status: "profile-unavailable", title: "还没有可用的模型", message: "先添加一个服务商（DeepSeek、OpenAI、本机的 Ollama 都行），再回来对话。", icon: "i-lucide-plug-zap", actions: [{id: "add-provider", label: "添加服务商"}]}}}},
-    {id: "plain", label: "别的原因：只有标题与打开设置", input: {props: {notice: {status: "profile-unavailable", title: "当前会话选择的模型不存在或不可用。", message: "", actions: [{id: "open-settings", label: "打开设置"}]}}}},
+    {
+        id: "role",
+        label: "角色没选模型：一步去选模型 + 推荐可用模型直接换用",
+        input: {props: {notice: {
+            title: "“深度”还没选模型",
+            message: "主创默认用“深度”的模型对话。",
+            icon: "i-lucide-link-2-off",
+            actions: [{id: "bind-role", label: "去选模型"}],
+            alternatives: [
+                {modelKey: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", icon: browIcon("deepseek", "DeepSeek")},
+                {modelKey: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", icon: browIcon("anthropic", "Anthropic")},
+            ],
+        }}},
+    },
+    {
+        id: "key-rejected",
+        label: "发话后密钥被拒（401，错误语调）：去换密钥 + 一键切换可用模型",
+        input: {props: {notice: {
+            tone: "danger",
+            title: "OpenRouter 密钥被拒（401）",
+            message: "检查或更新密钥后即可继续发话。",
+            icon: "i-lucide-key-round",
+            actions: [{id: "set-key", label: "去换密钥"}],
+            alternatives: [
+                {modelKey: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", icon: browIcon("deepseek", "DeepSeek")},
+                {modelKey: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", icon: browIcon("anthropic", "Anthropic")},
+            ],
+        }}},
+    },
+    {
+        id: "disabled",
+        label: "模型已停用：一步重新启用 + 备选模型",
+        input: {props: {notice: {
+            title: "当前模型 Claude Opus 4.5 已停用",
+            message: "重新启用该模型后即可继续发话。",
+            icon: "i-lucide-ban",
+            actions: [{id: "enable-model", label: "重新启用"}],
+            alternatives: [
+                {modelKey: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", icon: browIcon("anthropic", "Anthropic")},
+            ],
+        }}},
+    },
+    {id: "key", label: "没有密钥：设置密钥", input: {props: {notice: {title: "DeepSeek 还没有设置密钥", message: "“深度”选的模型要用 DeepSeek 的密钥。", icon: "i-lucide-key-round", actions: [{id: "set-key", label: "设置密钥"}], alternatives: [{modelKey: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", icon: browIcon("anthropic", "Anthropic")}]}}}},
+    {id: "provider", label: "一家服务商都没有：接上模型", input: {props: {notice: {title: "还没有可用的模型", message: "先添加一个服务商（DeepSeek、OpenAI、本机的 Ollama 都行），再回来对话。", icon: "i-lucide-plug-zap", actions: [{id: "connect-model", label: "接上模型"}]}}}},
+    {id: "plain", label: "别的原因：只有标题与打开设置", input: {props: {notice: {title: "当前会话选择的模型不存在或不可用。", message: "", actions: [{id: "open-settings", label: "打开设置"}]}}}},
 ];

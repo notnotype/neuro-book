@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 import {AnchoredPopover, IconButton, Input, ViewSwitch} from "@notnotype/nb-ui/components";
+import {playContentEnter} from "@notnotype/nb-ui/composables";
 import {effortViewOf} from "../../composer-effort";
 import {THINKING_LEVEL_KEYS} from "../../composer-actions";
 import type {ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, ComposerRoleView, ComposerThinkingStyle} from "../../types";
@@ -71,13 +72,20 @@ const finding = ref(false);
 const query = ref("");
 const triggerRef = ref<HTMLElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
+const pagesWrapRef = ref<HTMLElement | null>(null);
 const bodyRef = ref<HTMLElement | null>(null);
+const pageBodyRef = ref<HTMLElement | null>(null);
 const popoverRef = ref<{contains(node: Node): boolean} | null>(null);
 /** 垫在整张浮层下面的画布，交给思考控件画。 */
 const auraRef = ref<HTMLCanvasElement | null>(null);
 const skyRef = ref<InstanceType<typeof AgentThinkingSky> | null>(null);
 const width = ref(PANEL_WIDTH);
 const noteId = useId();
+const plateLeft = ref(0);
+const plateWidth = ref(0);
+const plateAnimated = ref(false);
+let switchingReady = false;
+let pagesObserver: ResizeObserver | null = null;
 
 const models = computed(() => props.models.filter((model) => model.key !== FOLLOW_KEY));
 const pages = computed(() => [
@@ -424,16 +432,63 @@ watch(query, () => {
 function revealCurrentModel(): void {
     (bodyRef.value?.querySelector("[data-model-picker-model][aria-current='true']") as HTMLElement | null)?.scrollIntoView?.({block: "nearest"});
 }
-watch(page, async (value) => {
-    if (value !== "models") return;
-    await nextTick();
-    revealCurrentModel();
-});
-// 浮层第一次打开时面板晚于打开那一拍才挂上（nb-ui 的 AnchoredPopover.md），上面两处扑空，挂上时补做。
+
+function prefersReducedMotion(): boolean {
+    return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+
+/**
+ * 量顶栏选中页签的未缩放布局盒（`offsetLeft` / `offsetWidth`），避免浮层入场 `scale(0.96)` 或按下缩放时 `getBoundingClientRect` 读偏；
+ * 无布局引擎的测试环境下宽度为 0，自动回退到 `ViewSwitch` 自身的静态选中片。
+ */
+function syncPagePlate(animate: boolean): void {
+    const wrap = pagesWrapRef.value;
+    const active = wrap?.querySelector<HTMLElement>("[role='radio'][aria-checked='true']") ?? null;
+    if (wrap === null || active === null || active.offsetWidth <= 0) {
+        plateWidth.value = 0;
+        plateAnimated.value = false;
+        return;
+    }
+    const parentOffset = active.offsetParent === wrap ? 0 : (active.offsetParent as HTMLElement | null)?.offsetLeft ?? 0;
+    plateAnimated.value = animate && !prefersReducedMotion();
+    plateLeft.value = parentOffset + active.offsetLeft;
+    plateWidth.value = active.offsetWidth;
+}
+
+watch(pagesWrapRef, (wrap, prev) => {
+    if (prev !== null) pagesObserver?.unobserve(prev);
+    if (wrap !== null && typeof ResizeObserver === "function") {
+        pagesObserver ??= new ResizeObserver(() => syncPagePlate(false));
+        pagesObserver.observe(wrap);
+    }
+    syncPagePlate(false);
+}, {flush: "post"});
+
+watch(finding, (isFinding) => {
+    if (!isFinding) syncPagePlate(false);
+}, {flush: "post"});
+
+watch(page, (value, previous) => {
+    if (!open.value || panelRef.value === null) return;
+    syncPagePlate(switchingReady && !finding.value);
+    if (!searching.value && bodyRef.value !== null) bodyRef.value.scrollTop = 0;
+    if (value === "models") revealCurrentModel();
+    if (!switchingReady || searching.value || value === previous || prefersReducedMotion()) return;
+    if (pageBodyRef.value !== null) {
+        playContentEnter(pageBodyRef.value, {x: value === "models" ? 1 : -1, distance: 6});
+    }
+}, {flush: "post"});
+
+// 浮层第一次打开时面板晚于打开那一拍才挂上（nb-ui 的 AnchoredPopover.md），挂上时完成初始定位再放开切页动效（首次显示不播入场）。
 watch(panelRef, (panel) => {
-    if (panel === null || !open.value) return;
+    if (panel === null || !open.value) {
+        switchingReady = false;
+        return;
+    }
     (searchInput() ?? panel).focus();
     if (page.value === "models") revealCurrentModel();
+    syncPagePlate(false);
+    switchingReady = true;
 }, {flush: "post"});
 
 function onDocumentPointerDown(event: PointerEvent): void {
@@ -444,12 +499,18 @@ function onDocumentPointerDown(event: PointerEvent): void {
 
 watch(open, (value) => {
     if (value) document.addEventListener("pointerdown", onDocumentPointerDown, true);
-    else document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+    else {
+        switchingReady = false;
+        plateAnimated.value = false;
+        document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+    }
 });
 watch(() => props.disabled, (disabled) => {
     if (disabled) open.value = false;
 });
 onBeforeUnmount(() => {
+    pagesObserver?.disconnect();
+    pagesObserver = null;
     document.removeEventListener("pointerdown", onDocumentPointerDown, true);
     // 窗口内选的档不丢：输入框随会话卸载时也照样写出去。
     flushPending();
@@ -503,7 +564,24 @@ onBeforeUnmount(() => {
                     <IconButton size="sm" icon-class="i-lucide-x" :title="t('composer.model.searchClose')" :aria-label="t('composer.model.searchClose')" data-model-picker-search-close @click="leaveSearch" />
                 </template>
                 <template v-else>
-                    <ViewSwitch v-model="page" :options="pages" size="sm" :aria-label="t('composer.model.title')" data-model-picker-pages />
+                    <div ref="pagesWrapRef" class="acv-role-picker__pages" :class="{'has-plate': plateWidth > 0}">
+                        <span
+                            v-show="plateWidth > 0"
+                            class="acv-role-picker__page-plate nb-ui-plate"
+                            :class="{'is-animated': plateAnimated}"
+                            :style="{width: `${String(plateWidth)}px`, transform: `translate3d(${String(plateLeft)}px, 0, 0)`}"
+                            data-model-picker-page-plate
+                            aria-hidden="true"
+                        />
+                        <ViewSwitch
+                            v-model="page"
+                            :options="pages"
+                            size="sm"
+                            :aria-label="t('composer.model.title')"
+                            active-item-class="acv-role-picker__page-active"
+                            data-model-picker-pages
+                        />
+                    </div>
                     <button type="button" class="acv-role-picker__find" :title="t('composer.model.search')" :aria-label="t('composer.model.search')" data-model-picker-search-open @click="startSearch()">
                         <span class="i-lucide-search acv-role-picker__icon" aria-hidden="true" /><span class="acv-role-picker__word">{{ t("composer.model.searchOpen") }}</span>
                     </button>
@@ -513,6 +591,7 @@ onBeforeUnmount(() => {
                 </template>
             </div>
             <div ref="bodyRef" class="acv-role-picker__body" @focusin="onBodyFocusin">
+                <div ref="pageBodyRef" class="acv-role-picker__page" :data-model-picker-view="searching ? 'search' : page">
                 <template v-if="showRoles">
                     <section v-for="(section, at) in roleSections" :key="section.id" class="acv-role-picker__section">
                         <div class="acv-role-picker__caption">
@@ -621,6 +700,7 @@ onBeforeUnmount(() => {
                         >{{ t("composer.model.showAll", {count: section.models.length}) }}</button>
                     </section>
                 </template>
+                </div>
             </div>
             <div v-if="effortView.kind !== 'none'" class="acv-role-picker__foot" :data-model-picker-effort="effortView.kind">
                 <AgentThinkingSky
@@ -818,6 +898,54 @@ onBeforeUnmount(() => {
     flex: 1;
 }
 
+.acv-role-picker__pages {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+}
+
+.acv-role-picker__pages > :deep([role="radiogroup"]) {
+    position: relative;
+    z-index: 1;
+}
+
+.acv-role-picker__page-plate {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 0;
+    box-sizing: border-box;
+    border: var(--border-w) solid transparent;
+    border-radius: var(--radius-control);
+    pointer-events: none;
+}
+
+.acv-role-picker__page-plate.is-animated {
+    transition:
+        transform var(--motion-move) var(--ease-layout),
+        width var(--motion-move) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.acv-role-picker__pages.has-plate :deep(.acv-role-picker__page-active) {
+    border-color: transparent;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.acv-role-picker__pages.has-plate:has([role="radio"][aria-checked="true"]:hover:not(:disabled)) .acv-role-picker__page-plate {
+    border-color: color-mix(in srgb, var(--text-main) 22%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .acv-role-picker__page-plate.is-animated {
+        transition: none;
+    }
+}
+
 .acv-role-picker__find {
     display: inline-flex;
     height: 28px;
@@ -847,14 +975,23 @@ onBeforeUnmount(() => {
     min-height: 0;
     flex: 1;
     flex-direction: column;
-    gap: 6px;
+    overflow-x: hidden;
     overflow-y: auto;
     /* 右边是滚动条的槽，一直留着：两页有没有滚动条，行都一样宽。 */
-    padding: 5px 0 16px 8px;
+    padding: 5px 0 0 8px;
     /* 下沿没有线：行滚到底部时化进星空里。 */
     mask-image: linear-gradient(to bottom, var(--text-main) calc(100% - 16px), transparent);
     scrollbar-gutter: stable;
     scrollbar-width: thin;
+}
+
+.acv-role-picker__page {
+    display: flex;
+    min-width: 0;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 16px;
 }
 
 .acv-role-picker__section {
