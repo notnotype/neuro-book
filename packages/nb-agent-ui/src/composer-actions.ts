@@ -117,6 +117,10 @@ export function applyComposerAction(composer: ComposerView, action: AgentViewAct
         case "composer.fill": return {...composer, draft: {text: action.text, version: composer.draft.version + 1}};
         case "mode.set": return {...composer, mode: action.mode};
         case "model.set": return {...composer, modelKey: action.modelKey};
+        case "model.star": {
+            const others = (composer.handy?.starred ?? []).filter((key) => key !== action.modelKey);
+            return {...composer, handy: {recent: composer.handy?.recent ?? [], starred: action.starred ? [action.modelKey, ...others] : others}};
+        }
         case "thinking.set": return {...composer, thinking: action.level, ...(composer.effort === undefined ? {} : {effort: {...composer.effort, value: action.level, source: "session" as const}})};
         case "thinking.reset": return {...composer, thinking: null, ...(composer.effort?.follow == null ? {} : {effort: {...composer.effort, value: composer.effort.follow.value ?? composer.effort.value, source: composer.effort.follow.source}})};
         default: return null;

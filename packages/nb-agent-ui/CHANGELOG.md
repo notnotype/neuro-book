@@ -7,10 +7,15 @@
 ### 新增
 
 - 导出 `startsTurnGroup(message)`：这条消息是不是一轮的开头。宿主只把最近一段历史交给视图时按它选起点，不把一轮切成两半。
+- 选模型的浮层（宿主给了模型角色时）：标星与最近用过的模型排在“全部模型”最前面。宿主给 `composer.handy`，处理新动作 `model.star`；不给就没有星。
+- 思考档换成带星空动画的滑杆，三套样式用 `composer.thinkingStyle` 选（`armillary` 缺省、`star-river`、`eclipse`）。颜色取自 nb-ui 新增的 `--sky-*` 变量。
+- `ComposerRoleView` 加 `description` 与 `isDefault`，`ComposerModelView` 加 `note`（一句话评语），`ComposerGroupView` 加 `unavailable`（整家用不了的原因）。
 
 ### 改动
 
 - 命令类工具的详情：参数带 `cwd` 时，在“命令”标签后写出从哪个目录执行。
+- 选模型的浮层重排：先按用途选角色，默认的角色标“默认”，不再单列“跟随默认”，换走后有“用回默认”；宽固定 380、与输入框右缘对齐，切页、搜索、换档都不改变外框大小。
+- 思考的最高档中文由“最大”改成“Max”。
 
 ## [0.6.0] - 2026-12-23
 

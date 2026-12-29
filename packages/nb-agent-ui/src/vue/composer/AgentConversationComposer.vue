@@ -750,6 +750,8 @@ defineExpose({
                         :thinking="composer.thinking"
                         :effort="composer.effort ?? null"
                         :groups="composer.groups ?? []"
+                        :handy="composer.handy ?? null"
+                        :thinking-style="composer.thinkingStyle ?? 'armillary'"
                         :anchor="frameRef"
                         :disabled="runtimeDisabled"
                         :show-image-support="acceptFiles || acceptImages"
@@ -757,6 +759,7 @@ defineExpose({
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
                         @select-thinking="emit('action', {type: 'thinking.set', level: $event})"
                         @reset-thinking="emit('action', {type: 'thinking.reset'})"
+                        @star-model="(modelKey, starred) => emit('action', {type: 'model.star', modelKey, starred})"
                         @manage="emit('action', {type: 'model.manage'})"
                     />
                     <AgentModelPicker

@@ -14,7 +14,6 @@ import {provideAgentView} from "../host";
 import AgentConversationComposer from "./AgentConversationComposer.vue";
 import AgentModelPicker from "./AgentModelPicker.vue";
 import AgentRoleModelPicker from "./AgentRoleModelPicker.vue";
-import agentRoleModelPickerSource from "./AgentRoleModelPicker.vue?raw";
 import PlainPromptEditor from "../fallback/PlainPromptEditor.vue";
 import {defineComponent, h, nextTick, shallowRef} from "vue";
 import type {PropType} from "vue";
@@ -94,7 +93,7 @@ describe("AgentConversationComposer 单行版式", () => {
 
 describe("AgentRoleModelPicker", () => {
     const roles = [
-        {key: "role:main", name: "主力", axis: "gradient" as const, modelLabel: "DeepSeek V4"},
+        {key: "role:main", name: "主力", axis: "gradient" as const, modelLabel: "DeepSeek V4", isDefault: true, description: "写正文与日常对话"},
         {key: "role:deep", name: "深度", axis: "gradient" as const, modelLabel: null, unavailable: "还没有绑定"},
         {key: "role:lore", name: "设定考据", axis: "specialist" as const, modelLabel: "GPT"},
     ];
@@ -126,13 +125,44 @@ describe("AgentRoleModelPicker", () => {
         byModel.unmount();
     });
 
-    it("M1/S6：页签文案为“按角色 / 全部模型”、专门组写“专门用途”，且页签容器不写死 124px 防截断", async () => {
+    /** 搜索框：先点“搜索”换出来。 */
+    const search = async (text: string): Promise<HTMLInputElement> => {
+        panel().querySelector<HTMLElement>("[data-model-picker-search-open]")?.click();
+        await nextTick();
+        const input = inside("[data-model-picker-search] input, input[data-model-picker-search]") as HTMLInputElement;
+        input.value = text;
+        input.dispatchEvent(new Event("input"));
+        await nextTick();
+        return input;
+    };
+    const press = (target: Element, key: string) => target.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}));
+
+    it("两页：按角色、全部模型（带个数）；角色行写名字、“默认”、用途与绑定的模型，没有单独的“跟随默认”行", async () => {
         const picker = await open();
-        const tabLabels = [...panel().querySelectorAll<HTMLElement>("[data-model-picker-pages] button[role='radio']")].map((button) => button.textContent?.trim());
-        expect(tabLabels).toEqual(["按角色", "全部模型"]);
+        expect([...panel().querySelectorAll<HTMLElement>("[data-model-picker-pages] button[role='radio']")].map((button) => button.textContent?.replace(/\s+/gu, ""))).toEqual(["按角色", "全部模型3"]);
+        expect([...panel().querySelectorAll("[data-model-picker-role]")].map((row) => row.getAttribute("data-model-picker-role"))).toEqual(["role:main", "role:deep", "role:lore"]);
+        const main = inside("[data-model-picker-role='role:main']").textContent!;
+        for (const part of ["主力", "默认", "写正文与日常对话", "DeepSeek V4"]) expect(main).toContain(part);
+        expect(inside("[data-model-picker-role='role:lore']").textContent).not.toContain("默认");
         expect(panel().textContent).toContain("专门用途");
-        expect(panel().textContent).not.toContain("专门的活");
-        expect(agentRoleModelPickerSource).not.toMatch(/\.acv-role-picker__pages\s*\{[^}]*width:\s*124px/u);
+        expect(panel().textContent).not.toContain("跟随默认");
+        picker.unmount();
+    });
+
+    it("跟随默认时默认角色算选中；换走后两页都有“用回默认”，点了回到跟随；选默认角色也是回到跟随", async () => {
+        const picker = await open({modelKey: ""});
+        expect(picker.get("[data-model-picker]").attributes("title")).toBe("主力 · DeepSeek V4 · 高");
+        expect(inside("[data-model-picker-role='role:main']").getAttribute("aria-current")).toBe("true");
+        expect(inside("[data-model-picker-default]")).toBeNull();
+
+        await picker.setProps({modelKey: "role:lore"});
+        inside("[data-model-picker-default]").click();
+        inside("[data-model-picker-role='role:main']").click();
+        await picker.setProps({modelKey: "o/g"});
+        inside("[data-model-picker-pages] button:last-child").click();
+        await nextTick();
+        inside("[data-model-picker-default]").click();
+        expect(picker.emitted("select-model")).toEqual([[""], [""], [""]]);
         picker.unmount();
     });
 
@@ -141,32 +171,90 @@ describe("AgentRoleModelPicker", () => {
         inside("[data-model-picker-role='role:deep']").click();
         expect(picker.emitted("select-model")).toEqual([["role:deep"]]);
         expect(panel()).not.toBeNull();
-        expect(inside("[data-model-picker-role='role:deep']").textContent).toContain("没选模型");
+        expect(inside("[data-model-picker-role='role:deep']").textContent).toContain("还没选模型");
 
         inside("[data-model-picker-pages] button:last-child").click();
         await nextTick();
         expect(inside("[data-model-picker-model='o/x']").hasAttribute("disabled")).toBe(true);
+        // 原因直接写在行里，不靠悬停。
+        expect(inside("[data-model-picker-model='o/x']").textContent).toContain("没有密钥");
         inside("[data-model-picker-model='d/v4']").click();
         expect(picker.emitted("select-model")).toEqual([["role:deep"], ["d/v4"]]);
         await closed();
         picker.unmount();
     });
 
-    it("模型库能搜索：跟随默认不在里面；没有匹配时说明", async () => {
+    it("模型行写窗口、单价与写过的评语；整组用不了时原因在组头，组里的模型仍在原位", async () => {
+        const noted = [{...models[1]!, note: "语感顺，长戏性价比高", groupId: "ds"}, {...models[2]!, groupId: "oa"}];
+        const picker = await open({models: noted, groups: [{id: "ds", name: "DeepSeek"}, {id: "oa", name: "OpenAI", unavailable: "没有设置密钥"}]});
+        inside("[data-model-picker-pages] button:last-child").click();
+        await nextTick();
+        const row = inside("[data-model-picker-model='d/v4']").textContent!;
+        for (const part of ["1M", "$0.3 / $1.2", "语感顺，长戏性价比高"]) expect(row).toContain(part);
+        expect(inside("[data-group-head='oa']").textContent).toContain("没有设置密钥");
+        expect(inside("[data-model-picker-model='o/g']").hasAttribute("disabled")).toBe(true);
+        picker.unmount();
+    });
+
+    it("常用：标星的在前、最近的在后，最多 4 个；开着时标星只发事件、行不增减，下次打开才重排", async () => {
+        const many = Array.from({length: 6}, (_, index) => ({key: `p/${String(index)}`, label: `M${String(index)}`, supportsImages: true, group: "P"}));
+        const picker = await open({models: many, modelKey: "p/0", handy: {starred: ["p/3", "不在了"], recent: ["p/1", "p/3", "p/2", "p/4", "p/5"]}});
+        inside("[data-model-picker-pages] button:last-child").click();
+        await nextTick();
+        const handy = () => [...panel().querySelectorAll("[data-model-picker-handy] [data-model-picker-model]")].map((row) => row.getAttribute("data-model-picker-model"));
+        expect(handy()).toEqual(["p/3", "p/1", "p/2", "p/4"]);
+        const starOf = (key: string) => inside(`[data-model-picker-star='${key}']`);
+        expect(starOf("p/3").getAttribute("aria-pressed")).toBe("true");
+        starOf("p/3").click();
+        inside("[data-group='P'] [data-model-picker-star='p/5']").click();
+        expect(picker.emitted("star-model")).toEqual([["p/3", false], ["p/5", true]]);
+        await picker.setProps({handy: {starred: ["p/5"], recent: ["p/1"]}});
+        expect(handy()).toEqual(["p/3", "p/1", "p/2", "p/4"]);
+        expect(picker.emitted("select-model")).toBeUndefined();
+        await picker.get("[data-model-picker]").trigger("click");
+        await closed();
+        await picker.get("[data-model-picker]").trigger("click");
+        await flushPromises();
+        inside("[data-model-picker-pages] button:last-child").click();
+        await nextTick();
+        expect(handy()).toEqual(["p/5", "p/1"]);
+        picker.unmount();
+    });
+
+    it("宿主没给常用记录时没有星", async () => {
         const picker = await open();
         inside("[data-model-picker-pages] button:last-child").click();
         await nextTick();
-        expect(panel().querySelectorAll("[data-model-picker-model]")).toHaveLength(3);
-        const input = inside("[data-model-picker-search] input, input[data-model-picker-search]") as HTMLInputElement;
-        input.value = "openai";
-        input.dispatchEvent(new Event("input"));
-        await nextTick();
+        expect(panel().querySelector("[data-model-picker-star]")).toBeNull();
+        picker.unmount();
+    });
+
+    it("搜索在两页都找全部模型；没有匹配时能清空；Esc 先收起搜索，再按才关面板", async () => {
+        const picker = await open();
+        const input = await search("openai");
         expect([...panel().querySelectorAll("[data-model-picker-model]")].map((item) => item.getAttribute("data-model-picker-model"))).toEqual(["o/g", "o/x"]);
-        input.value = "没有这个";
-        input.dispatchEvent(new Event("input"));
-        await nextTick();
+        await search("没有这个");
         expect(panel().querySelectorAll("[data-model-picker-model]")).toHaveLength(0);
         expect(panel().textContent).toContain("没有匹配的模型");
+        inside("[data-model-picker-search-clear]").click();
+        await nextTick();
+        expect(document.activeElement).toBe(input);
+        press(input, "Escape");
+        await nextTick();
+        expect(panel().querySelector("[data-model-picker-search]")).toBeNull();
+        expect(document.activeElement).toBe(panel());
+        press(panel(), "Escape");
+        await closed();
+        picker.unmount();
+    });
+
+    it("打开面板直接打字就是搜索", async () => {
+        const picker = await open();
+        press(panel(), "g");
+        await flushPromises();
+        const input = inside("[data-model-picker-search] input, input[data-model-picker-search]") as HTMLInputElement;
+        expect(input.value).toBe("g");
+        expect(document.activeElement).toBe(input);
         picker.unmount();
     });
 
@@ -190,20 +278,29 @@ describe("AgentRoleModelPicker", () => {
     });
 
     const levels = (patch: Partial<NonNullable<InstanceType<typeof AgentRoleModelPicker>["$props"]["effort"]>> = {}) => ({kind: "levels" as const, levels: ["low", "medium", "high"], canOff: true, verified: true, value: "low", source: "session" as const, follow: {source: "role" as const, name: "主力"}, ...patch});
-    const radios = () => [...panel().querySelectorAll<HTMLElement>("[data-model-picker-thinking] button[role='radio']")];
+    const slider = () => inside("[data-model-picker-thinking]");
+    /** 拨到第几档：测试环境没有布局，用键盘拨。 */
+    const dial = async (at: number): Promise<void> => {
+        while (Number(slider().getAttribute("aria-valuenow")) !== at) {
+            const before = Number(slider().getAttribute("aria-valuenow"));
+            press(slider(), before < at ? "ArrowRight" : "ArrowLeft");
+            await nextTick();
+            if (Number(slider().getAttribute("aria-valuenow")) === before) throw new Error(`拨不动：停在第 ${String(before)} 档`);
+        }
+    };
+    const level = () => slider().getAttribute("aria-valuetext");
+    const waves = () => Number(panel().querySelector<HTMLElement>("canvas")!.dataset.skyWaves);
 
     it("思考档：选了立刻显示、停下才发一次；连选只发最后一档（方向键即选中，宿主不会收到每一档）", async () => {
         const picker = await open({effort: levels()});
-        // 面板窄于 400px 时分段里写缩写，全名在悬停与可访问名称里。
-        expect(radios().map((item) => item.textContent?.trim())).toEqual(["关", "低", "中", "高"]);
-        expect(radios()[0]!.getAttribute("title")).toBe("关闭");
+        expect([...slider().querySelectorAll("[data-thinking-level]")].map((item) => item.textContent?.trim())).toEqual(["关", "低", "中", "高"]);
+        expect(slider().getAttribute("aria-valuemax")).toBe("3");
         // 合并窗口是 200 毫秒的真实计时器：只有拨假时钟才能断言“窗口内不发、窗口一到只发最后一档”。
         vi.useFakeTimers(); // test-lint-allow fake-timer: 见上
         try {
-            radios()[2]!.click();
-            radios()[3]!.click();
-            await nextTick();
-            expect(radios().map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "false", "false", "true"]);
+            await dial(2);
+            await dial(3);
+            expect(level()).toBe("高");
             vi.advanceTimersByTime(199); // test-lint-allow fake-timer: 见上
             expect(picker.emitted("select-thinking")).toBeUndefined();
             vi.advanceTimersByTime(1); // test-lint-allow fake-timer: 见上
@@ -219,25 +316,24 @@ describe("AgentRoleModelPicker", () => {
         vi.useFakeTimers(); // test-lint-allow fake-timer: 见上一条
         try {
             const picker = await open({effort: levels({value: "low", source: "session"})});
-            const checked = () => radios().map((item) => item.getAttribute("aria-checked"));
-            radios()[2]!.click();
+            await dial(2);
             vi.advanceTimersByTime(200); // test-lint-allow fake-timer: 见上
             expect(picker.emitted("select-thinking")).toEqual([["medium"]]);
             // 宿主还没回写：仍停在选的“中”，没有跳回“低”。
             await nextTick();
-            expect(checked()).toEqual(["false", "false", "true", "false"]);
+            expect(level()).toBe("中");
             // 1.3 秒后再选一档：上一次的放手计时（到点会清掉待写的档）不能影响这一次。
             vi.advanceTimersByTime(1_300); // test-lint-allow fake-timer: 见上
-            radios()[3]!.click();
+            await dial(3);
             vi.advanceTimersByTime(200); // test-lint-allow fake-timer: 见上
             expect(picker.emitted("select-thinking")).toEqual([["medium"], ["high"]]);
             vi.advanceTimersByTime(1_000); // test-lint-allow fake-timer: 见上
             await nextTick();
-            expect(checked()).toEqual(["false", "false", "false", "true"]);
+            expect(level()).toBe("高");
             // 一直没有回写（写失败）：写出去 1.5 秒后放手，回到宿主的值。
             vi.advanceTimersByTime(600); // test-lint-allow fake-timer: 见上
             await nextTick();
-            expect(checked()).toEqual(["false", "true", "false", "false"]);
+            expect(level()).toBe("低");
             picker.unmount();
         } finally {
             vi.useRealTimers();
@@ -248,16 +344,16 @@ describe("AgentRoleModelPicker", () => {
         vi.useFakeTimers(); // test-lint-allow fake-timer: 见上
         try {
             const written = await open({effort: levels({value: "low", source: "session"})});
-            radios()[2]!.click();
+            await dial(2);
             vi.advanceTimersByTime(200); // test-lint-allow fake-timer: 见上
             // 宿主写回了这一档、随后又被别处改成“高”：回写之后不能再被 pending 压着。
             await written.setProps({effort: levels({value: "medium", source: "session"})});
             await written.setProps({effort: levels({value: "high", source: "session"})});
-            expect(radios().map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "false", "false", "true"]);
+            expect(level()).toBe("高");
             written.unmount();
 
             const reset = await open({effort: levels({value: "low", source: "session"})});
-            radios()[3]!.click();
+            await dial(3);
             inside("[data-model-picker-reset]").click();
             vi.advanceTimersByTime(2_000); // test-lint-allow fake-timer: 见上
             expect(reset.emitted("select-thinking")).toBeUndefined();
@@ -265,7 +361,7 @@ describe("AgentRoleModelPicker", () => {
             reset.unmount();
 
             const leaving = await open({effort: levels({value: "low", source: "session"})});
-            radios()[2]!.click();
+            await dial(2);
             leaving.unmount();
             expect(leaving.emitted("select-thinking")).toEqual([["medium"]]);
         } finally {
@@ -273,45 +369,85 @@ describe("AgentRoleModelPicker", () => {
         }
     });
 
-    it("分段的可访问说明指向右边的“跟随谁”；面板宽于 400 且不多于五档时写全名", async () => {
-        const wide = await open({effort: levels({value: "high", source: "role"}), anchor: {getBoundingClientRect: () => ({width: 480})} as unknown as HTMLElement});
-        const group = inside("[data-model-picker-thinking]");
-        const note = inside("[data-model-picker-effort-note]");
-        expect(group.getAttribute("aria-describedby") ?? group.querySelector("[aria-describedby]")?.getAttribute("aria-describedby")).toBe(note.id);
-        expect(radios().map((item) => item.textContent?.trim())).toEqual(["关闭", "低", "中", "高"]);
-        wide.unmount();
-    });
-
-    it("跟随来的档：写跟随谁，再选它就钉成明确选择；明确选了档时有“用默认”回到跟随", async () => {
-        const following = await open({effort: levels({value: "high", source: "role"})});
-        expect(inside("[data-model-picker-effort-note]").textContent).toContain("跟随主力的默认");
+    it("跟随来的档写跟随谁，说明挂在滑杆上；自己拨过之后才有“还原”，点了回到跟随、焦点留在滑杆", async () => {
+        const picker = await open({effort: levels({value: "medium", source: "role"})});
+        expect(slider().getAttribute("aria-describedby")).toBe(inside("[data-model-picker-effort-note]").id);
+        expect(inside("[data-model-picker-effort-note]").textContent).toContain("跟随主力");
         expect(inside("[data-model-picker-reset]")).toBeNull();
-        expect(radios()[3]!.getAttribute("aria-checked")).toBe("true");
-        radios()[3]!.click();
-        await vi.waitFor(() => expect(following.emitted("select-thinking")).toEqual([["high"]]));
-        following.unmount();
-
-        const pinned = await open({effort: levels({value: "low", source: "session"})});
+        await dial(3);
+        const reset = inside("[data-model-picker-reset]");
+        expect(reset).toBeNull();
+        await picker.setProps({effort: levels({value: "high", source: "session"})});
         expect(inside("[data-model-picker-effort-note]").textContent).not.toContain("跟随");
+        expect(inside("[data-model-picker-reset]").textContent).toContain("还原");
         inside("[data-model-picker-reset]").click();
-        expect(pinned.emitted("reset-thinking")).toHaveLength(1);
-        expect(inside("[data-model-picker-reset]").textContent).toContain("用主力的默认");
-        pinned.unmount();
+        expect(picker.emitted("reset-thinking")).toHaveLength(1);
+        expect(document.activeElement).toBe(slider());
+        picker.unmount();
     });
 
-    it("模型不推理或不能调档时没有控件，写原因；没验证的档位加问号说明；只能降档的模型没有“关闭”", async () => {
+    it("Home、End 到两头，到头再按不发", async () => {
+        const picker = await open({effort: levels({value: "low", source: "session"})});
+        press(slider(), "End");
+        await nextTick();
+        expect(level()).toBe("高");
+        press(slider(), "ArrowRight");
+        press(slider(), "Home");
+        await nextTick();
+        expect(level()).toBe("关闭");
+        picker.unmount();
+        expect(picker.emitted("select-thinking")).toEqual([["off"]]);
+    });
+
+    it("只有自己拨到最高档时发一次光波；宿主改到最高档、保存失败退回去都不发", async () => {
+        const picker = await open({effort: levels({value: "low", source: "session"})});
+        await dial(2);
+        await vi.waitFor(() => expect(picker.emitted("select-thinking")).toEqual([["medium"]]));
+        expect(waves()).toBe(0);
+        await dial(3);
+        await vi.waitFor(() => expect(waves()).toBe(1));
+        // 一直没有回写：1.5 秒后退回宿主的“低”，不再发。
+        await vi.waitFor(() => expect(level()).toBe("低"), {timeout: 4_000});
+        await picker.setProps({effort: levels({value: "high", source: "session"})});
+        expect(level()).toBe("高");
+        await vi.waitFor(() => expect(panel().querySelector<HTMLElement>("canvas")!.dataset.skyRunning).toBe("true"));
+        await picker.setProps({effort: levels({value: "off", source: "session"})});
+        await vi.waitFor(() => expect(panel().querySelector<HTMLElement>("canvas")!.dataset.skyRunning).toBe("false"));
+        expect(waves()).toBe(1);
+        picker.unmount();
+    });
+
+    it("三套动画样式能换，换了不动当前档；缺省是星渊天仪；面板关上动画就停", async () => {
+        const picker = await open({effort: levels({value: "high", source: "session"})});
+        const canvas = () => panel().querySelector<HTMLElement>("canvas")!;
+        expect(canvas().dataset.skyStyle).toBe("armillary");
+        for (const thinkingStyle of ["star-river", "eclipse"] as const) {
+            await picker.setProps({thinkingStyle});
+            expect(canvas().dataset.skyStyle).toBe(thinkingStyle);
+            expect(level()).toBe("高");
+            expect(waves()).toBe(0);
+        }
+        const last = canvas();
+        expect(last.dataset.skyRunning).toBe("true");
+        await picker.get("[data-model-picker]").trigger("click");
+        expect(last.dataset.skyRunning).toBe("false");
+        picker.unmount();
+    });
+
+    it("不能思考的模型整块收走；固定思考的写一句；没验证的档位加问号；只能降档的模型没有“关闭”", async () => {
         const none = await open({effort: {kind: "none", levels: [], canOff: false, verified: true, value: null, source: null}});
-        expect(panel().querySelector("[data-model-picker-thinking]")).toBeNull();
-        expect(inside("[data-model-picker-effort-note]").textContent).toContain("不支持思考");
+        expect(slider()).toBeNull();
+        expect(panel().textContent).not.toContain("思考");
+        expect(inside("[data-model-picker-manage]")).not.toBeNull();
         none.unmount();
 
         const fixed = await open({effort: {kind: "fixed", levels: [], canOff: false, verified: true, value: null, source: null}});
-        expect(panel().querySelector("[data-model-picker-thinking]")).toBeNull();
-        expect(inside("[data-model-picker-effort-note]").textContent).toContain("会思考，但不能调档");
+        expect(slider()).toBeNull();
+        expect(inside("[data-model-picker-effort-note]").textContent).toContain("固定开启深度思考");
         fixed.unmount();
 
         const unverified = await open({effort: levels({verified: false, canOff: false})});
-        expect(radios().map((item) => item.textContent?.trim())).toEqual(["低", "中", "高"]);
+        expect([...slider().querySelectorAll("[data-thinking-level]")].map((item) => item.textContent?.trim())).toEqual(["低", "中", "高"]);
         expect(inside("[data-model-picker-effort-note] [role='img']").getAttribute("aria-label")).toContain("没写支持哪几档");
         unverified.unmount();
     });
@@ -321,7 +457,7 @@ describe("AgentRoleModelPicker", () => {
         expect(panel().querySelector("[data-model-picker-thinking]")).toBeNull();
         single.unmount();
         const several = await open({thinkingLevels: ["off", "low", "high"], thinking: "low"});
-        expect(radios().map((item) => item.getAttribute("title"))).toEqual(["关闭", "低", "高"]);
+        expect([...slider().querySelectorAll("[data-thinking-level]")].map((item) => item.getAttribute("title"))).toEqual(["关闭", "低", "高"]);
         several.unmount();
     });
 
@@ -335,17 +471,20 @@ describe("AgentRoleModelPicker", () => {
             await nextTick();
         };
 
-        it("超过 30 个的组默认收起；当前模型在里面时只展开它前后各 10 行，“显示全部”才展开整组", async () => {
+        it("多于 8 个的组先出 6 个；当前模型不在前面时出它附近的 6 个，“展开全部”才出整组", async () => {
             const away = await open({models: bigModels, groups, modelKey: "d/v4", roles: []});
             await toModels();
+            expect(rows()).toBe(6 + 1);
+            expect(inside("[data-group-head='or']").getAttribute("aria-label")).toBe("OpenRouter，587 个模型");
+            inside("[data-group-head='or']").click();
+            await nextTick();
             expect(rows()).toBe(1);
             expect(inside("[data-group-head='or']").getAttribute("aria-expanded")).toBe("false");
-            expect(inside("[data-group-head='or']").getAttribute("aria-label")).toBe("OpenRouter，587 个模型");
             away.unmount();
 
             const here = await open({models: bigModels, groups, modelKey: "or/m-300", roles: []});
             await toModels();
-            expect(rows()).toBe(21 + 1);
+            expect(rows()).toBe(6 + 1);
             expect(inside("[data-model-picker-model='or/m-300']").getAttribute("aria-current")).toBe("true");
             inside("[data-model-picker-show-all]").click();
             await nextTick();
@@ -354,34 +493,32 @@ describe("AgentRoleModelPicker", () => {
             here.unmount();
         });
 
-        it("搜索时只渲染命中项，清空后回到默认的收起；焦点所在的行被收起时落到那一组的组头", async () => {
+        it("搜索时只渲染命中项，清空后回到先出 6 个；焦点所在的行没了时落到那一组的组头", async () => {
             const picker = await open({models: bigModels, groups, modelKey: "d/v4", roles: []});
             await toModels();
-            const input = inside("input[data-model-picker-search], [data-model-picker-search] input") as HTMLInputElement;
-            input.value = "模型 58";
-            input.dispatchEvent(new Event("input"));
-            await nextTick();
+            const input = await search("模型 58");
             expect(rows()).toBe(8);
-            (inside("[data-model-picker-model='or/m-58']") as HTMLElement).focus();
+            inside("[data-model-picker-model='or/m-58']").focus();
             input.value = "";
             input.dispatchEvent(new Event("input"));
             await nextTick();
             await vi.waitFor(() => expect(document.activeElement).toBe(inside("[data-group-head='or']")));
-            expect(rows()).toBe(1);
+            expect(rows()).toBe(6 + 1);
             picker.unmount();
         });
 
-        it("键盘：搜索框、组头、行在同一条方向键序列里；Home、End 到首末", async () => {
-            const picker = await open({models: bigModels, groups, modelKey: "or/m-300", roles: []});
+        it("键盘：搜索框、组头、行在同一条方向键序列里；Home、End 到首末；左右键在行与它的星之间来回", async () => {
+            const picker = await open({models: bigModels, groups, modelKey: "or/m-300", roles: [], handy: {starred: [], recent: []}});
             await toModels();
-            const input = inside("input[data-model-picker-search], [data-model-picker-search] input") as HTMLInputElement;
+            const input = await search("");
             input.focus();
-            const press = (target: Element, key: string) => target.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true}));
             press(input, "ArrowDown");
             expect(document.activeElement).toBe(inside("[data-group-head='or']"));
             press(document.activeElement!, "ArrowDown");
-            expect((document.activeElement as HTMLElement).dataset.modelPickerModel).toBe("or/m-290");
-            press(document.activeElement!, "ArrowUp");
+            expect((document.activeElement as HTMLElement).dataset.modelPickerModel).toBe("or/m-297");
+            press(document.activeElement!, "ArrowLeft");
+            expect((document.activeElement as HTMLElement).dataset.modelPickerStar).toBe("or/m-297");
+            press(document.activeElement!, "ArrowRight");
             press(document.activeElement!, "ArrowUp");
             press(document.activeElement!, "ArrowUp");
             expect(document.activeElement).toBe(input);
