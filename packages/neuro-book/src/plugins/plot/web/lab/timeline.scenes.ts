@@ -27,9 +27,14 @@ const whenOf = (desk: TimelineDesk, beat: string, index = 0) => desk.whenOf(beat
 export const timelineFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof TimelinePage, "reads" | "client" | "beatsStore" | "state" | "jumps" | "activeDocument" | "ask" | "lead" | "calendar">>({
         component: "TimelinePage",
+        defaultHeight: 740,
         noInput: "读取、共享 store 与页面状态由夹具给",
         scenes: [
             {id: "ready", label: "按日：画布、没落格的拍、世界线"},
+            {id: "fork-rollback", label: "在完整时间轴上建回溯分叉（ForkWindow）"},
+            {id: "fork-if", label: "在完整时间轴上建 IF 分叉（ForkWindow）"},
+            {id: "fork-dream", label: "在完整时间轴上建梦境分叉（ForkWindow）"},
+            {id: "fork-branch-edit", label: "在完整时间轴上改分支分叉（ForkWindow）"},
             {id: "month", label: "按月"},
             {id: "ages", label: "标出两个人几岁，有一个没写出生"},
             {id: "rewind", label: "看回溯出来的线：抹掉的拍划掉留在原位"},
@@ -40,6 +45,7 @@ export const timelineFixtures: LabFixture[] = [
             {id: "offline", label: "断线：只读"},
             {id: "no-project", label: "窗口没打开作品"},
             {id: "ready-english", label: "英文界面"},
+            {id: "fork-rollback-english", label: "英文界面：在时间轴上建回溯分叉"},
         ],
         load: async () => (await kit()).timelinePage((await import("../components/timeline/TimelinePage.vue")).default),
     }),
@@ -144,20 +150,28 @@ export const timelineFixtures: LabFixture[] = [
     }),
     defineLabFixture<BeatPartOf<typeof ForkWindow, "desk">>({
         component: "ForkWindow",
+        defaultHeight: 640,
         noInput: NO_INPUT,
         scenes: [
-            {id: "branch", label: "建分支：分叉类型 ChoiceGroup"},
-            {id: "rollback", label: "建回溯：倒回多久、带着什么"},
+            {id: "rollback", label: "建回溯：双栏轨迹预览、倒回多久与带着什么"},
+            {id: "branch", label: "建分支：并行轨迹预览与未讲拍"},
+            {id: "dream", label: "建梦境：幻景轨迹与边界说明"},
+            {id: "if", label: "建 IF：假想分支与未讲拍"},
             {id: "edit", label: "改已有的回溯：含分叉去向 ChoiceGroup"},
+            {id: "edit-branch", label: "改已有的分支：收束回到母线"},
             {id: "rollback-english", label: "英文界面：建回溯"},
             {id: "edit-english", label: "英文界面：改回溯与怎么收场"},
         ],
         load: async () => {
             const component = (await import("../components/timeline/ForkWindow.vue")).default;
-            return (await kit()).timelinePart((desk) => h(component, {...subject, desk}), {
-                branch: {ready: (desk) => (desk.fork.value = {kind: "create", cut: "b-chart", trigger: null})},
-                rollback: {ready: (desk) => (desk.fork.value = {kind: "create", cut: "b-chart", trigger: "b-pass"})},
-                edit: {ready: (desk) => (desk.fork.value = {kind: "edit", line: REWIND_LINE})},
+            const {FORK_PRESETS, timelinePart} = await kit();
+            return timelinePart((desk) => h(component, {...subject, desk}), {
+                rollback: {ready: (desk) => (desk.fork.value = FORK_PRESETS.rollback!)},
+                branch: {ready: (desk) => (desk.fork.value = FORK_PRESETS.branch!)},
+                dream: {ready: (desk) => (desk.fork.value = FORK_PRESETS.dream!)},
+                if: {ready: (desk) => (desk.fork.value = FORK_PRESETS.if!)},
+                edit: {ready: (desk) => (desk.fork.value = FORK_PRESETS.edit!)},
+                "edit-branch": {ready: (desk) => (desk.fork.value = FORK_PRESETS["edit-branch"]!)},
             });
         },
     }),
