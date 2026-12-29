@@ -47,18 +47,20 @@ const previews = computed(() => {
 
 /* ---------- 批处理子项 ---------- */
 
-const filter = ref<"all" | "flagged">("all");
+const picked = ref<"all" | "flagged" | null>(null);
 const items = computed(() => current.value?.batchItems ?? []);
 /** 待核的是作了标记的与失败的：两种都要人去看一眼。 */
 const needsLook = (item: WorkflowGraphBatchItem): boolean => item.flagged === true || item.status === "failed";
 const flagged = computed(() => items.value.filter(needsLook));
+/** 有待核的先只看待核的：几十项里要人处理的往往就一两项。用户点过就听用户的。 */
+const filter = computed(() => picked.value ?? (flagged.value.length > 0 ? "flagged" : "all"));
 const shownItems = computed(() => (filter.value === "all" ? items.value : flagged.value));
 const filters = computed(() => [
     {value: "all", label: t("inspector.all"), count: items.value.length},
     {value: "flagged", label: t("inspector.flagged"), count: flagged.value.length},
 ]);
 watch(() => props.node.nodeId, () => {
-    filter.value = "all";
+    picked.value = null;
 });
 
 // 从底边升起时把焦点接过来，Escape 才有人收；右侧列/浮岛不抢焦点，用户可能正用键盘在图上走。
@@ -112,13 +114,16 @@ onMounted(() => {
             </div>
 
             <section v-if="items.length > 0" class="inspector__section" data-workflow-batch>
-                <ViewSwitch v-model="filter" class="inspector__filter" size="xs" :options="filters" :aria-label="t('inspector.items')" data-workflow-batch-filter />
+                <div class="inspector__section-head">
+                    <h4>{{ t("inspector.items", {count: items.length}) }}</h4>
+                    <ViewSwitch size="xs" :model-value="filter" :options="filters" :aria-label="t('inspector.items', {count: items.length})" data-workflow-batch-filter @update:model-value="(value) => (picked = value as 'all' | 'flagged')" />
+                </div>
                 <p v-if="shownItems.length === 0" class="inspector__note">{{ t("inspector.noFlagged") }}</p>
                 <ul v-else class="inspector__items">
                     <li v-for="item in shownItems" :key="item.key" class="inspector__item" :data-tone="item.status" :data-flagged="needsLook(item) ? '' : undefined" :data-workflow-batch-item="item.key">
                         <span class="inspector__dot" aria-hidden="true"></span>
                         <span class="inspector__item-name" :title="item.label">{{ item.label }}</span>
-                        <span class="inspector__item-time">{{ item.status !== "completed" ? t(TONE_TEXT[item.status]) : item.durationMs === undefined ? "" : formatDuration(item.durationMs) }}</span>
+                        <span class="inspector__item-time">{{ item.status !== "completed" ? t(TONE_TEXT[item.status]) : item.flagged === true ? t("inspector.conflict") : item.durationMs === undefined ? "" : formatDuration(item.durationMs) }}</span>
                         <span v-if="needsLook(item) && (item.error ?? item.ioPreview)" class="inspector__item-note">{{ item.error ?? item.ioPreview }}</span>
                     </li>
                 </ul>
@@ -319,16 +324,27 @@ onMounted(() => {
     line-height: 1.45;
 }
 
+/* 分节的细线两头不顶边，和内容同宽。 */
 .inspector__section {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+    padding-top: 10px;
+    border-block-start: var(--border-w) solid color-mix(in srgb, var(--divider) 72%, transparent);
+}
+
+.inspector__section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
 }
 
 .inspector__section h4 {
     margin: 0;
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
+    color: var(--text-main);
+    font-size: var(--text-xs);
     font-weight: var(--weight-strong);
 }
 
@@ -402,6 +418,14 @@ onMounted(() => {
     color: var(--text-muted);
     font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
+}
+
+.inspector__item[data-flagged] .inspector__item-name {
+    font-weight: var(--weight-strong);
+}
+
+.inspector__item[data-flagged] .inspector__item-time {
+    color: var(--status-danger);
 }
 
 .inspector__item-note {
