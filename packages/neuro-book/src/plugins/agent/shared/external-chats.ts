@@ -187,6 +187,14 @@ export interface ChatRecordItem {
     readonly event: ChatEvent;
 }
 
+/** 一场外部对话是从别的模型换过来接着聊的：从谁换到谁、什么时候，前一段若也是外部对话则是它的 id。 */
+const SwitchedSchema = Type.Object({
+    from: Type.Object({key: Type.String(), name: Type.String()}, {additionalProperties: false}),
+    to: Type.Object({key: Type.String(), name: Type.String()}, {additionalProperties: false}),
+    at: Type.Number(),
+    previous: Type.Optional(Type.String()),
+}, {additionalProperties: false});
+
 const ChatItemSchema = Type.Object({
     id: Type.String(),
     runtime: ExternalRuntimeSchema,
@@ -205,11 +213,43 @@ const ChatItemSchema = Type.Object({
     answered: Type.Boolean(),
     unread: Type.Boolean(),
     archived: Type.Boolean(),
+    createdAt: Type.Number(),
     updatedAt: Type.Number(),
     /** 这场对话选的模型与思考等级；还没有定下时为 null。 */
     pick: RuntimePickSchema,
+    switched: Type.Optional(SwitchedSchema),
+    /** 内容已经迁回承载它的内置会话：那个会话不再接着它。 */
+    returned: Type.Optional(Type.Literal(true)),
 }, {additionalProperties: false});
 export type ChatItem = Static<typeof ChatItemSchema>;
+
+type ChainLink = {readonly id: string; readonly caller?: string; readonly returned?: boolean; readonly archived: boolean; readonly answered: boolean; readonly createdAt: number; readonly switched?: {readonly previous?: string}};
+
+/**
+ * 一个内置会话此刻接着哪几场外部对话，从早到晚。最新的一场是末尾，再沿 `switched.previous` 往前；迁回去的（`returned`）不算，归了档又没答过话的
+ * 是换模型时丢下的空场，也不算。服务端交接与窗口画时间线用同一份算法。
+ */
+export function activeChain<T extends ChainLink>(chats: readonly T[], caller: string): T[] {
+    const mine = chats.filter((chat) => chat.caller === caller && chat.returned !== true && (!chat.archived || chat.answered));
+    const chain: T[] = [];
+    let next: T | undefined = mine.toSorted((a, b) => b.createdAt - a.createdAt)[0];
+    while (next !== undefined && !chain.includes(next)) {
+        chain.unshift(next);
+        const earlier: string | undefined = next.switched?.previous;
+        next = mine.find((chat) => chat.id === earlier);
+    }
+    return chain;
+}
+
+const KEY_PREFIX = "external:";
+
+/** 选模型时外部模型的键：`external:<引擎>/<模型 id>`。模型 id 为空是“照引擎自己的配置”。 */
+export const externalModelKey = (runtime: ExternalRuntime, model: string | null): string => `${KEY_PREFIX}${runtime}/${model ?? ""}`;
+
+export function parseExternalModelKey(key: string): {readonly runtime: ExternalRuntime; readonly model: string | null} | null {
+    const found = /^external:(codex|antigravity)\/(.*)$/su.exec(key);
+    return found === null ? null : {runtime: found[1] as ExternalRuntime, model: found[2] === "" ? null : found[2]!};
+}
 
 const NoDetail = Type.Undefined();
 const None = Type.Object({}, {additionalProperties: false});
@@ -288,4 +328,4 @@ const events = {
     log: {filter: ById, payload: RecordItem},
 } as const;
 
-export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 3, provider: "server", callers: ["browser"], methods, events});
+export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 4, provider: "server", callers: ["browser"], methods, events});

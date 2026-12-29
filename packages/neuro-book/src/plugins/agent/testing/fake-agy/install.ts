@@ -42,6 +42,8 @@ export interface FakeAgyBehavior {
     readonly sessionClose?: boolean;
     /** 覆盖 `sessionCapabilities.load` 与 `loadSession`，缺省 `true`。 */
     readonly sessionLoad?: boolean;
+    /** 覆盖 `_meta.antigravity.systemPrompt.append`，缺省 `true`；`false` 是没有地方收系统说明的旧版本。连上时读一次。 */
+    readonly systemPrompt?: boolean;
     /** 覆盖 `promptCapabilities.image`，缺省 `true`。 */
     readonly promptImage?: boolean;
     /** 覆盖正常回答结束时的 `stopReason`（如 `"max_tokens"`、`"refusal"`）。 */

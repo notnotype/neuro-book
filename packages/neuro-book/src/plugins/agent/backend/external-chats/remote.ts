@@ -3,7 +3,9 @@
 import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
 import type {externalChatsContract} from "../../shared/external-chats";
+import type {modelSwitchContract} from "../../shared/model-switch";
 import type {ExternalChats} from "./chats";
+import type {ModelSwitcher} from "./switch";
 
 export interface ExternalChatsRemoteOptions {
     readonly chats: ExternalChats;
@@ -71,6 +73,23 @@ export function externalChatsRemote({chats, findProject, hasBot}: ExternalChatsR
                 subscribe({chat}, sink, context) {
                     if (context.signal.aborted) return;
                     context.signal.addEventListener("abort", chats.onLog(chat, (item) => sink.next(item)), {once: true});
+                },
+            },
+        },
+    };
+}
+
+export function modelSwitchRemote(switcher: ModelSwitcher): RemoteImplementation<typeof modelSwitchContract> {
+    return {
+        methods: {
+            // 窗口撤销这次调用、关掉页面都中止 `signal`：没换成的照取消收场。
+            run: async (request, context) => context.ok(await switcher.run(request, context.signal)),
+        },
+        events: {
+            stage: {
+                subscribe({caller}, sink, context) {
+                    if (context.signal.aborted) return;
+                    context.signal.addEventListener("abort", switcher.onStage(caller, (stage) => sink.next({stage})), {once: true});
                 },
             },
         },

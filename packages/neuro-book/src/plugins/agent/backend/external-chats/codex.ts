@@ -35,17 +35,18 @@ export interface ThreadOptions {
     readonly credential: string;
     readonly toolTimeoutSeconds: number;
     readonly persona?: string;
+    readonly history?: string;
 }
 
 /** `thread/start` 与 `thread/resume` 共用的参数。凭据在这里而不在命令行上：命令行本机谁都看得到。 */
-export function threadParams({cwd, cwdKind = "project", model, endpoint, credential, toolTimeoutSeconds, persona}: ThreadOptions): JsonObject {
+export function threadParams({cwd, cwdKind = "project", model, endpoint, credential, toolTimeoutSeconds, persona, history}: ThreadOptions): JsonObject {
     return {
         cwd,
         ...(model === null ? {} : {model}),
         // 不设沙箱、从不询问：它自带的命令与补丁工具直接作用在这台电脑上，也不会停在一个没人接的询问上。
         sandbox: "danger-full-access",
         approvalPolicy: "never",
-        developerInstructions: externalInstructions(cwdKind, persona),
+        developerInstructions: externalInstructions(cwdKind, persona, history),
         config: {
             "memories.use_memories": false,
             "memories.generate_memories": false,
@@ -540,6 +541,7 @@ export class CodexRuntimeDriver implements ExternalRuntimeDriver {
             credential: mcp.credential,
             toolTimeoutSeconds: input.toolTimeoutSeconds,
             persona: input.persona,
+            history: input.history,
         });
         const start = (): Promise<JsonObject> => rpc.request("thread/start", params, THREAD_MS);
         let opened: JsonObject;

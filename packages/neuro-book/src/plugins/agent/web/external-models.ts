@@ -8,7 +8,7 @@ import type {ComposerEffortView, ComposerGroupView, ComposerModelView} from "@no
 import type {ExternalAgentRow} from "nbook/plugins/models/shared/contracts";
 import type {TextResolver} from "nbook/shared/localized-text";
 
-import {applyExternalModelSettings} from "../shared/external-chats";
+import {applyExternalModelSettings, externalModelKey, parseExternalModelKey} from "../shared/external-chats";
 import type {ChatFailure, ChatFailureCode, CodexCatalog, CodexModel, CodexOverview, ExternalRuntime, RuntimePick} from "../shared/external-chats";
 import type {ExternalModelsMap} from "../shared/settings";
 import {agentText} from "../shared/text";
@@ -27,16 +27,9 @@ export const faultCodes: ReadonlySet<ChatFailureCode> = new Set<ChatFailureCode>
     "not-installed", "invalid-path", "not-logged-in", "usage-limit", "model-unavailable", "tools-unavailable", "memory-not-isolated", "network", "start-failed",
 ]);
 
-const KEY_PREFIX = "external:";
+export {externalModelKey, parseExternalModelKey};
+export const externalGroupId = (runtime: ExternalRuntime): string => `external:${runtime}`;
 
-/** 模型的键：`external:<引擎>/<模型 id>`。模型 id 为空是“照引擎自己的配置”。 */
-export const externalModelKey = (runtime: ExternalRuntime, model: string | null): string => `${KEY_PREFIX}${runtime}/${model ?? ""}`;
-export const externalGroupId = (runtime: ExternalRuntime): string => `${KEY_PREFIX}${runtime}`;
-
-export function parseExternalModelKey(key: string): {readonly runtime: ExternalRuntime; readonly model: string | null} | null {
-    const found = /^external:(codex|antigravity)\/(.*)$/su.exec(key);
-    return found === null ? null : {runtime: found[1] as ExternalRuntime, model: found[2] === "" ? null : found[2]!};
-}
 export function runtimeOfGroup(groupId: string): ExternalRuntime | null {
     return groupId === "external:codex" ? "codex" : groupId === "external:antigravity" ? "antigravity" : null;
 }
