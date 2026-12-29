@@ -147,11 +147,13 @@ function branchesOf(works: readonly OverviewWork[]): Branch[] {
         const phaseBadge = swarmSummary
             ? formatSwarmPhase(swarmSummary.lifecyclePhase, swarmSummary.needsOwnerCount)
             : null;
-        const swarmTag = work.hasSwarm
-            ? swarmSummary && swarmSummary.needsOwnerCount > 0
+        // 待命、暂停、已结束不挂状态标：行首圆点与直达钮已经够了，260px 的行要把宽度留给标题。
+        const running = swarmSummary?.lifecyclePhase === "running" || swarmSummary?.lifecyclePhase === "draining";
+        const swarmTag = !work.hasSwarm || !swarmSummary
+            ? null
+            : swarmSummary.needsOwnerCount > 0
                 ? `${swarmSummary.needsOwnerCount} 待批`
-                : phaseBadge?.label ?? "蜂群"
-            : null;
+                : running ? phaseBadge!.label : null;
 
         const swarmRow: Row[] = open && work.hasSwarm
             ? [{
@@ -688,6 +690,7 @@ onBeforeUnmount(() => observer?.disconnect());
                                         :href="branch.work.href"
                                         class="nbdev-nav-item min-w-0 flex-1"
                                         :class="{
+                                            'nbdev-nav-with-jump': branch.work.hasSwarm,
                                             'nbdev-nav-current': branch.work.current,
                                             'nbdev-nav-ancestor': branch.work.ancestor,
                                         }"
@@ -846,6 +849,11 @@ onBeforeUnmount(() => observer?.disconnect());
         background-color var(--motion-fast) var(--ease-layout),
         color var(--motion-fast) var(--ease-layout),
         box-shadow var(--motion-fast) var(--ease-layout);
+}
+/* 行外还有蜂群直达钮，行内间距收紧，把宽度让给标题。 */
+.nbdev-nav-with-jump {
+    gap: 0.3rem;
+    padding-inline-end: 0.125rem;
 }
 .nbdev-nav-item:hover,
 .nbdev-nav-item:focus-visible {

@@ -189,13 +189,12 @@ const activeStageItem = computed<VisualEvidenceItem | null>(() => {
     return activeDesign.value;
 });
 
-/** R2-1：无论处于 real 还是 design 面，统一正向用 activeReal 配对 designCandidates 核验，消除暗色实拍切到仅亮色原稿时的反查误报。 */
-const currentPairMatch = computed(() => {
-    if (realCandidates.value.length === 0 || designCandidates.value.length === 0) {
-        return {hasBothSides: false, exactScene: true};
-    }
-    return isCurrentEvidencePairExact(activeReal.value, designCandidates.value, selectedDesignIndex.value);
-});
+const currentPairMatch = computed(() => isCurrentEvidencePairExact(
+    realCandidates.value,
+    selectedRealIndex.value,
+    designCandidates.value,
+    selectedDesignIndex.value,
+));
 
 function selectRealAt(idx: number): void {
     if (idx < 0 || idx >= realCandidates.value.length) return;
@@ -1032,7 +1031,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
 
                             <div class="space-y-1.5 rounded-[var(--radius-button-md)] bg-[var(--bg-subtle)] p-2.5">
                                 <div class="tabular text-[11.5px] font-medium text-[var(--text-muted)]">
-                                    下游解锁席位（{{ downstreamNodes.length }}）
+                                    下游解锁节点（{{ downstreamNodes.length }}）
                                 </div>
                                 <div class="flex flex-wrap gap-1.5">
                                     <template v-if="downstreamNodes.length > 0">
@@ -1048,7 +1047,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                                             <span>{{ dn.nodeId }}</span>
                                         </Button>
                                         <span v-if="downstreamNodes.length > 6" class="tabular self-center text-[11.5px] text-[var(--text-muted)]">
-                                            等 {{ downstreamNodes.length }} 席
+                                            等 {{ downstreamNodes.length }} 个节点
                                         </span>
                                     </template>
                                     <span v-else class="text-[12px] text-[var(--text-secondary)]">终验出口门禁</span>

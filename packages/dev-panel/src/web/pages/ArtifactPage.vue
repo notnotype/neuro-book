@@ -280,11 +280,6 @@ watch(() => route.query.sheet, (value) => {
     }
 }, {immediate: true});
 
-// 外壳收到 `/` 或 `Ctrl+K` 时展开搜索浮层并聚焦输入框。
-watch(() => shell?.searchShortcutTick.value ?? 0, (tick, prev) => {
-    if (tick === prev || tick === 0) return;
-    searchOpen.value = true;
-});
 watch(searchInputWrap, (el) => {
     if (el) el.querySelector("input")?.focus();
 });

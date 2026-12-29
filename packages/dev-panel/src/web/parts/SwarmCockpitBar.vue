@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {trainProgress} from "../../swarm/train.js";
 import {
     Button,
     IconButton,
@@ -74,13 +75,10 @@ const primaryQuotaSummary = computed(() => {
     return `${formatQuotaShortLabel(first.bucket, first.provider)} ${first.fiveHourUsedPct}%`;
 });
 
-const trainCounts = computed(() => {
-    const merged = snap.value.integrationBranch.mergedNodeIds.length;
-    const queued = snap.value.integrationBranch.mergeQueue.length;
-    const productTotal = snap.value.nodes.filter((n) => n.deliverableKind === "product").length;
-    const denom = merged + queued > 0 ? merged + queued : Math.max(1, productTotal);
-    return {merged, queued, denom};
-});
+const trainCounts = computed(() => trainProgress(
+    snap.value.nodes.filter((n) => n.deliverableKind === "product").map((n) => n.nodeId),
+    snap.value.integrationBranch.mergedNodeIds,
+));
 
 const crBadge = computed(() => {
     if (props.readyCrCount > 0) {
@@ -260,7 +258,7 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
                     <span class="cq-hide-1240">{{ primaryQuotaSummary }}</span>
                     <span class="cq-hide-760 h-3 w-px bg-[var(--divider)]" aria-hidden="true" />
                     <span class="cq-hide-760" :class="trainCounts.merged > 0 ? 'text-[var(--status-success)]' : 'text-[var(--text-secondary)]'">
-                        总装 {{ trainCounts.merged }}/{{ trainCounts.denom }}
+                        总装 {{ trainCounts.merged }}/{{ trainCounts.total }}
                     </span>
                     <span class="i-lucide-chevron-down size-3 text-[var(--text-muted)]" aria-hidden="true" />
                 </Button>

@@ -52,17 +52,17 @@ export function formatSwarmPhase(
 export function describeSwarmPosture(swarm: SwarmSummary): string {
     const parts: string[] = [];
     if (swarm.lifecyclePhase === "running" || swarm.lifecyclePhase === "draining") {
-        parts.push(`${swarm.activeAgents}/${swarm.maxAgents} 席活跃运行`);
+        parts.push(`活跃 ${swarm.activeAgents} 席`);
     } else if (swarm.externalObserved > 0) {
-        parts.push(`共 ${swarm.totalNodes} 席（${swarm.externalObserved} 席外部交接）`);
+        parts.push(`共 ${swarm.totalNodes} 节点（${swarm.externalObserved} 个外部交接）`);
     } else {
-        parts.push(`共 ${swarm.totalNodes} 席已登记`);
+        parts.push(`共 ${swarm.totalNodes} 节点已登记`);
     }
     if (swarm.deliveredNodes > 0) {
-        parts.push(`已交稿 ${swarm.deliveredNodes}/${swarm.totalNodes} 席`);
+        parts.push(`已交稿 ${swarm.deliveredNodes}/${swarm.totalNodes} 节点`);
     }
     if (swarm.mergedNodes > 0) {
-        parts.push(`已总装 ${swarm.mergedNodes}/${swarm.totalNodes} 席`);
+        parts.push(`总装 ${swarm.mergedNodes}/${swarm.trainTotal}`);
     }
     if (swarm.awaitingFinalMerge) {
         parts.push("总装门禁等待终审合入");

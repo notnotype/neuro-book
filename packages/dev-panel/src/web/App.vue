@@ -38,7 +38,7 @@ import {
 } from "./host/prefs.js";
 import {docHref, isPlainClick, pageKey, searchRecordHref, swarmHref, swarmsHubHref, workHref} from "./host/routes.js";
 import {SHELL_HEADER_KEY, type SwarmIslandBridge} from "./host/shell-header.js";
-import {isEditableTarget, wantsSearchFocus, wantsSidebarToggle} from "./host/shortcuts.js";
+import {isEditableTarget, wantsOverlayDismiss, wantsSearchFocus, wantsSidebarToggle} from "./host/shortcuts.js";
 import {applyAppearance, followSystem} from "./host/theme.js";
 import type {Meta, NotifyData, Overview, SearchHit, SearchRecordMatch, SwarmSummary} from "./host/types.js";
 import IconRail from "./parts/IconRail.vue";
@@ -184,11 +184,14 @@ function setSidebarMode(next: SidebarMode, fromUser = true): void {
     }
     writeSidebarMode(next);
     if (!fromUser) return;
+    // 要在主浮岛变成 inert 之前读：之后焦点已经掉到 body 上。
+    const fromMain = document.activeElement?.closest("[data-main-island]") != null;
     void nextTick(() => {
         const active = document.activeElement;
         if (next === "collapsed" && active && active.closest("[data-context-island]") !== null) {
             shellButton("toggle-nav")?.focus();
         }
+        if (next === "overlay" && fromMain) shellButton("collapse-nav")?.focus();
     });
 }
 
@@ -722,7 +725,6 @@ const canvasHeader = computed(() => route.meta.canvasHeader === true);
 const enableMainIslandContainer = computed(
     () => route.name !== "artifact" && route.name !== "task",
 );
-const searchShortcutTick = ref(0);
 
 function onShortcut(event: KeyboardEvent): void {
     if (panelState.unauthorized) return;
@@ -748,6 +750,14 @@ function onShortcut(event: KeyboardEvent): void {
             openGlobalSearch();
             return;
         }
+    }
+
+    if (effectiveSidebarMode.value === "overlay" && !searchModalOpen.value && !drawerOpen.value && wantsOverlayDismiss(event, target)) {
+        event.preventDefault();
+        setSidebarMode("collapsed", false);
+        // 主浮岛要先解除 inert，开关才能拿到焦点。
+        void nextTick(() => shellButton("toggle-nav")?.focus());
+        return;
     }
 
     if (wantsSidebarToggle(event, target)) {
@@ -853,6 +863,7 @@ const statusLines = computed<StatusLine[]>(() => {
             label: "推送",
             text: connection === "open" ? "已连接" : connection === "connecting" ? "正在连接" : "断开了，正在重连",
             ok: connection === "open",
+            short: connection === "connecting" ? "WS 连接中" : "WS 重连中",
         },
     ];
     if (herdr) {
@@ -864,6 +875,7 @@ const statusLines = computed<StatusLine[]>(() => {
                     ? `已订阅${herdr.version ? `（${herdr.version}）` : ""}`
                     : "轮询中",
             ok: herdr.available,
+            short: "herdr 不可用",
         });
     }
     const failed = shellResources.find((entry) => entry.resource.error.value !== null);
@@ -873,6 +885,7 @@ const statusLines = computed<StatusLine[]>(() => {
             label: "数据",
             text: `（${failed.label}）重取失败：${error.value!.message}${receivedAt.value ? `，显示的是${relativeTime(receivedAt.value)}读到的` : "，还没有读到过"}`,
             ok: false,
+            short: "数据重取失败",
         });
     } else {
         lines.push({label: "数据", text: freshness.value, ok: true});
@@ -888,6 +901,7 @@ const statusLines = computed<StatusLine[]>(() => {
                 ? "未开启（运行 bun run --cwd packages/dev-panel audit-init 开启）"
                 : `不可用：${audit.detail}`,
             ok: audit.reason === "not_initialized",
+            short: "审计不可用",
         });
     }
     return lines;
@@ -940,6 +954,7 @@ const notices = computed<ShellNotice[]>(() => {
         list.push({
             key: "build",
             tone: "danger",
+            short: "构建失败",
             icon: "i-lucide-triangle-alert",
             text: `前端构建失败，用的是旧版${data.build.message ? `：${data.build.message}` : ""}`,
         });
@@ -949,6 +964,7 @@ const notices = computed<ShellNotice[]>(() => {
             list.push({
                 key: "audit",
                 tone: "danger",
+                short: "审计不可用",
                 icon: "i-lucide-shield-alert",
                 text: `审计不可用：不发通知，也不能替你打字或按键。${data.audit.detail}`,
             });
@@ -956,6 +972,7 @@ const notices = computed<ShellNotice[]>(() => {
             list.push({
                 key: "audit",
                 tone: "warning",
+                short: "审计未开启",
                 icon: "i-lucide-shield-off",
                 text: "审计未开启：不发通知，也不能替你打字或按键。运行 bun run --cwd packages/dev-panel audit-init 开启",
                 dismiss: dismissAudit,
@@ -967,6 +984,7 @@ const notices = computed<ShellNotice[]>(() => {
             list.push({
                 key: `part-${name}`,
                 tone: "warning",
+                short: "后台重算失败",
                 icon: "i-lucide-history",
                 text: `后台重算${PART_LABEL[name] ?? name}失败，显示的是上一份：${part.error}`,
             });
@@ -1014,7 +1032,6 @@ provide(SHELL_HEADER_KEY, {
     cycleAppearance,
     inboxArtifacts,
     swarms,
-    searchShortcutTick,
     registerSwarmBridge,
 });
 </script>
@@ -1065,6 +1082,7 @@ provide(SHELL_HEADER_KEY, {
             <template #status>
                 <ShellStatus
                     compact
+                    :announce="false"
                     :lines="statusLines"
                     :notices="notices"
                     :attention="attention"
@@ -1135,6 +1153,7 @@ provide(SHELL_HEADER_KEY, {
             class="nbdev-main-island"
             :class="{'nbdev-main-container': enableMainIslandContainer}"
             data-main-island="true"
+            :inert="effectiveSidebarMode === 'overlay' || undefined"
         >
             <!-- 零双层顶栏：44px 一体化岛头 -->
             <header
@@ -1368,20 +1387,8 @@ provide(SHELL_HEADER_KEY, {
                         <kbd class="nbdev-kbd-hint hidden sm:inline">⌘K</kbd>
                     </button>
 
-                    <RouterLink
-                        v-if="attention > 0"
-                        to="/live/sessions?view=notify"
-                        aria-label="有要处理的通知，去会话页"
-                        class="no-underline"
-                    >
-                        <span class="nbdev-status-chip nbdev-chip-warning">
-                            <span class="i-lucide-bell size-3" aria-hidden="true" />
-                            {{ attention }}
-                        </span>
-                    </RouterLink>
-
                     <ShellStatus
-                        compact
+                        labeled
                         :lines="statusLines"
                         :notices="notices"
                         :attention="attention"

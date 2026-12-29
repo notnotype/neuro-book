@@ -24,6 +24,7 @@ import {
     type VisualCapture,
     type VisualEvidence,
 } from "../swarm/index.js";
+import {trainProgress} from "../swarm/train.js";
 import {contentType} from "./guard.js";
 import type {PanelState} from "./state.js";
 import {readFields, statusOf, type Envelope, type Schema} from "./writes.js";
@@ -111,9 +112,12 @@ export type SwarmSummary = {
     isolatedWritable: boolean;
     activeAgents: number;
     externalObserved: number;
-    maxAgents: number;
+    /** 预算策略里的并发硬上限。动态上限要实时采样才算得出，摘要里不给。 */
+    hardCap: number;
     totalNodes: number;
+    /** 总装进度，口径见 `trainProgress`：分子、分母都只数产品交付节点。 */
     mergedNodes: number;
+    trainTotal: number;
     deliveredNodes: number;
     budgetAvailable: number;
     budgetTotal: number;
@@ -946,10 +950,17 @@ function summarizeChangeRequests(changeRequests: readonly SwarmChangeRequest[]):
     return {readyCrCount, auditCrCount};
 }
 
+function summaryText(value: unknown, fallback: string): string {
+    return typeof value === "string" && value.trim() !== "" ? value : fallback;
+}
+
 /**
  * 极快只读读取单个 Work 的蜂群聚合摘要（单 Work < 5ms）：
  * 仅读配置包 JSON（带 mtime 内存缓存）及存在时的只读 SQLite 账本摘要；
  * 绝不调用 `orca account list` 外部进程、绝不扫描磁盘截图目录或读图片头。
+ *
+ * 不抛异常：配置是各 checkout 里手写或正在写的文件，JSON 合法但形状不对时返回 `null` 并记一条告警。
+ * 首页、蜂群页、Work 页和搜索都直接调用它，抛出去会让整页出错。
  */
 export function summarizeSwarm(
     state: PanelState,
@@ -958,12 +969,21 @@ export function summarizeSwarm(
     preferredRoot?: string | null,
 ): SwarmSummary | null {
     if (!WORK_ID_RE.test(workId)) return null;
-    let bundle: LoadedConfigBundle | null;
     try {
-        bundle = loadConfigBundle(state, workId, preferredRoot);
-    } catch {
+        return computeSwarmSummary(state, env, workId, preferredRoot);
+    } catch (error) {
+        console.warn(`蜂群摘要读取失败，跳过 ${workId}：${error instanceof Error ? error.message : String(error)}`);
         return null;
     }
+}
+
+function computeSwarmSummary(
+    state: PanelState,
+    env: NodeJS.ProcessEnv,
+    workId: string,
+    preferredRoot?: string | null,
+): SwarmSummary | null {
+    const bundle = loadConfigBundle(state, workId, preferredRoot);
     if (!bundle) return null;
 
     const workNumber = extractWorkNumber(workId);
@@ -1016,18 +1036,24 @@ export function summarizeSwarm(
                     const awaitingFinalMerge = live.lifecyclePhase === "awaiting_owner_merge";
                     const needsOwnerCount = isTerminalRun ? 0 : needsOwnerNodes + readyCrCount + (awaitingFinalMerge ? 1 : 0);
 
+                    const train = trainProgress(
+                        live.topology.nodes.filter((n) => n.deliverableKind === "product").map((n) => n.id),
+                        mergedSet,
+                    );
+
                     return {
                         workId,
                         workNumber,
-                        title: live.topology.title,
+                        title: summaryText(live.topology.title, workId),
                         lifecyclePhase: live.lifecyclePhase,
                         source: "live-ledger",
                         isolatedWritable,
                         activeAgents,
                         externalObserved,
-                        maxAgents: live.hysteresisCap,
+                        hardCap: live.policy.concurrency.maxParallelAgents,
                         totalNodes: live.topology.nodes.length,
-                        mergedNodes: mergedSet.size,
+                        mergedNodes: train.merged,
+                        trainTotal: train.total,
                         deliveredNodes,
                         budgetAvailable: live.budgetAvailable,
                         budgetTotal: live.budgetTotal,
@@ -1041,8 +1067,9 @@ export function summarizeSwarm(
             } finally {
                 store.close();
             }
-        } catch {
-            // SQLite 不可读时安全回退只读待命配置摘要
+        } catch (error) {
+            // 回退出来的是待命配置，运行中的蜂群会显示成待命，所以要留下原因。
+            console.warn(`蜂群账本读取失败，${workId} 回退为待命配置摘要：${error instanceof Error ? error.message : String(error)}`);
         }
     }
 
@@ -1092,18 +1119,24 @@ export function summarizeSwarm(
         : (seedState?.cockpit.agents.externalObserved
             ?? topology.nodes.filter((n) => n.initialStatus === "external_running").length);
 
+    const train = trainProgress(
+        topology.nodes.filter((n) => n.deliverableKind === "product").map((n) => n.id),
+        mergedSet,
+    );
+
     return {
         workId,
         workNumber,
-        title: topology.title,
+        title: summaryText(topology.title, workId),
         lifecyclePhase,
         source: "standby-config",
         isolatedWritable,
         activeAgents,
         externalObserved,
-        maxAgents: seedState?.cockpit.agents.effectiveCap ?? policy.concurrency.maxParallelAgents,
+        hardCap: policy.concurrency.maxParallelAgents,
         totalNodes: seedState?.nodes.length ?? topology.nodes.length,
-        mergedNodes: mergedSet.size,
+        mergedNodes: train.merged,
+        trainTotal: train.total,
         deliveredNodes,
         budgetAvailable: seedState?.cockpit.budget.availableCalls ?? policy.callBudget.totalCallBudget,
         budgetTotal: seedState?.cockpit.budget.totalCalls ?? policy.callBudget.totalCallBudget,
@@ -1111,7 +1144,7 @@ export function summarizeSwarm(
         auditCrCount,
         needsOwnerCount,
         awaitingFinalMerge,
-        updatedAt: seedState?.updatedAt ?? bundle.updatedAtIso,
+        updatedAt: summaryText(seedState?.updatedAt, bundle.updatedAtIso),
     };
 }
 

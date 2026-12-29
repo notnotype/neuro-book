@@ -41,8 +41,6 @@ export type ShellHeaderContext = {
     inboxArtifacts: ComputedRef<InboxArtifact[]>;
     /** 当前全仓全部蜂群摘要列表（供多蜂群快速切换器消费）。 */
     swarms: ComputedRef<SwarmSummary[]>;
-    /** 专注画布页激活时，外壳收到 `/` 或 `Ctrl+K` 递增此计数。 */
-    searchShortcutTick: Ref<number>;
     /** 蜂群总控台挂载期间注册到主岛 44px 岛头的实时桥接状态。 */
     registerSwarmBridge: (bridge: SwarmIslandBridge | null) => void;
 };

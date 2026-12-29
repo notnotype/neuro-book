@@ -192,8 +192,8 @@ function deliveryPercent(sw: SwarmSummary): number {
                             </div>
 
                             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] tabular-nums text-[var(--text-muted)]">
-                                <span>活跃席位 {{ sw.activeAgents }}/{{ sw.maxAgents }}</span>
-                                <span>节点总装 {{ sw.mergedNodes }}/{{ sw.totalNodes }}</span>
+                                <span>活跃 {{ sw.activeAgents }} 席 · 策略上限 {{ sw.hardCap }}</span>
+                                <span>总装 {{ sw.mergedNodes }}/{{ sw.trainTotal }}</span>
                                 <span v-if="sw.updatedAt">更新于 {{ relativeTime(sw.updatedAt) }}</span>
                             </div>
 
@@ -225,7 +225,7 @@ function deliveryPercent(sw: SwarmSummary): number {
                                 <div class="mb-1.5 flex items-center justify-between text-[12px] tabular-nums">
                                     <span class="text-[var(--text-secondary)]">节点交稿与总装</span>
                                     <span class="font-medium text-[var(--text-main)]">
-                                        已交稿 {{ sw.deliveredNodes }} · 已合入 {{ sw.mergedNodes }} / {{ sw.totalNodes }} 席
+                                        已交稿 {{ sw.deliveredNodes }}/{{ sw.totalNodes }} 节点 · 总装 {{ sw.mergedNodes }}/{{ sw.trainTotal }}
                                     </span>
                                 </div>
                                 <div class="nbdev-budget-track">

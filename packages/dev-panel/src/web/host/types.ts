@@ -56,9 +56,10 @@ export type SwarmSummary = {
     isolatedWritable: boolean;
     activeAgents: number;
     externalObserved: number;
-    maxAgents: number;
+    hardCap: number;
     totalNodes: number;
     mergedNodes: number;
+    trainTotal: number;
     deliveredNodes: number;
     budgetAvailable: number;
     budgetTotal: number;

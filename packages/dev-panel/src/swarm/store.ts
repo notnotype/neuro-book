@@ -494,7 +494,6 @@ export class SwarmStore {
         runId: string;
         lifecyclePhase: SwarmStateSnapshot["lifecyclePhase"];
         updatedAt: string;
-        hysteresisCap: number;
         topology: SwarmTopology;
         policy: SwarmBudgetPolicy;
         runtimeRows: Array<{
@@ -532,9 +531,6 @@ export class SwarmStore {
             runId,
             lifecyclePhase: run.lifecycle_phase as SwarmStateSnapshot["lifecyclePhase"],
             updatedAt: run.updated_at,
-            hysteresisCap: Number.isFinite(run.hysteresis_cap)
-                ? run.hysteresis_cap
-                : policy.concurrency.maxParallelAgents,
             topology,
             policy,
             runtimeRows: rawRuntime.map((row) => ({

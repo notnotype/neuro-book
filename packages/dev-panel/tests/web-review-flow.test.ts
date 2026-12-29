@@ -70,7 +70,6 @@ function makeShell(otherBoards: ShellHeaderContext["inboxArtifacts"]["value"] = 
         openGlobalSearch: () => {},
         query: ref(""),
         submitSearch: () => {},
-        searchShortcutTick: ref(0),
         appearance: ref("light"),
         appearanceLabel: computed(() => "浅色"),
         cycleAppearance: () => {},

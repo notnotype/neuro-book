@@ -1,5 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {
+    wantsOverlayDismiss,
     wantsSearchFocus,
     wantsSidebarToggle,
     wantsSwarmCommandFocus,
@@ -44,5 +45,15 @@ describe("搜索快捷键", () => {
         expect(wantsSwarmCommandFocus(key("k", {ctrlKey: true}), element("BODY"))).toBe(false);
         expect(wantsSwarmCommandFocus(key(".", {ctrlKey: true}), element("BUTTON", {inside: ["alertdialog"]}))).toBe(false);
         expect(wantsSwarmCommandFocus(key(".", {ctrlKey: true}), element("TEXTAREA", {inside: [".xterm"]}))).toBe(false);
+    });
+
+    test("Esc 收起浮层侧栏；焦点在对话框、弹出层、菜单、下拉、可编辑处或 xterm 里时归它们", () => {
+        expect(wantsOverlayDismiss(key("Escape"), element("BODY"))).toBe(true);
+        expect(wantsOverlayDismiss(key("Escape"), element("BUTTON"))).toBe(true);
+        for (const target of [element("INPUT"), element("TEXTAREA", {inside: [".xterm"]}), element("DIV", {inside: [".xterm"]}), element("BUTTON", {inside: ["='dialog'"]}), element("DIV", {inside: ["menu"]}), element("DIV", {inside: ["listbox"]})]) {
+            expect(wantsOverlayDismiss(key("Escape"), target)).toBe(false);
+        }
+        expect(wantsOverlayDismiss(key("Escape", {defaultPrevented: true}), element("BODY"))).toBe(false);
+        expect(wantsOverlayDismiss(key("Enter"), element("BODY"))).toBe(false);
     });
 });

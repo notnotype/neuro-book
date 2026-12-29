@@ -355,7 +355,7 @@ async function pollOnce(options: {forceFresh?: boolean} = {}): Promise<void> {
             if (shouldAcceptSnapshot(currentSnap, incomingSnap)) {
                 const prevSnap = data.value?.snapshot ?? null;
                 const nextSnap = res.data.snapshot;
-                // R2-2：runId / topologyRevision / lifecyclePhase 变化时清空旧回执；stateRevision 推进时剔除已终态失效回执
+                // R2-2：runId / topologyRevision / lifecyclePhase 变化时清空旧回执；其余快照剔除已失效的回执
                 if (
                     prevSnap
                     && (
@@ -366,7 +366,7 @@ async function pollOnce(options: {forceFresh?: boolean} = {}): Promise<void> {
                 ) {
                     crReceipts.value = {};
                     finalMergeReceipt.value = null;
-                } else if (!prevSnap || prevSnap.stateRevision !== nextSnap.stateRevision) {
+                } else {
                     const pruned = pruneStaleDecisionReceipts(nextSnap, crReceipts.value, finalMergeReceipt.value);
                     crReceipts.value = pruned.crReceipts;
                     finalMergeReceipt.value = pruned.finalMergeReceipt;
@@ -672,6 +672,7 @@ async function runApproveFinalMerge(): Promise<string | null> {
         if (res.ok) {
             pendingCommandIds.delete(fullKey);
             finalMergeReceipt.value = {
+                commandId,
                 status: "ok",
                 httpStatus: 202,
                 message: "已收件（批准终审合入），等待总装执行",
@@ -732,7 +733,7 @@ async function handleChangeDecision(payload: {
         crReceipts.value = {
             ...crReceipts.value,
             [payload.requestId]: res.ok
-                ? {status: "ok", httpStatus: 202, message: `已收件（${actionLabel}），等待处理`}
+                ? {commandId, status: "ok", httpStatus: 202, message: `已收件（${actionLabel}），等待处理`}
                 : {status: res.httpStatus === 409 ? "conflict" : "error", httpStatus: res.httpStatus, message: res.message},
         };
     } finally {

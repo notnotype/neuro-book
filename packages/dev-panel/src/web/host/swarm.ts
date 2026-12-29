@@ -110,6 +110,8 @@ export type SwarmCommandResponse = {
 };
 
 export type ChangeDecisionReceipt = {
+    /** 收件成功时记下指令号；收件箱里这条指令有了结果，回执就过期。 */
+    commandId?: string;
     status: "ok" | "conflict" | "error";
     httpStatus: number;
     message: string;
@@ -330,9 +332,10 @@ export function pickRelatedNodeChangeRequest(
 }
 
 /**
- * R2-2：当快照推进（`stateRevision` 更新）时清理已失效的本机决策回执：
- * - 提案已进入终态或不再存在于快照中时，清除对应 `crReceipts[id]`；
- * - 生命周期已离开 `awaiting_owner_merge` 时，清除 `finalMergeReceipt`。
+ * R2-2：每接受一份快照就清理已失效的本机决策回执。`ok` 回执会锁住按钮，下面任一情况要放开：
+ * - 回执对应的指令已是 `applied`、`rejected` 或 `stale`（指令有结果时 `stateRevision` 不一定推进）；
+ * - 提案已进入终态或不再存在于快照中（`crReceipts`）；
+ * - 生命周期已离开 `awaiting_owner_merge`（`finalMergeReceipt`）。
  */
 export function pruneStaleDecisionReceipts(
     snap: SwarmStateSnapshot,
@@ -342,16 +345,20 @@ export function pruneStaleDecisionReceipts(
     crReceipts: Record<string, ChangeDecisionReceipt>;
     finalMergeReceipt: ChangeDecisionReceipt | null;
 } {
+    const settled = new Set(snap.ownerCommands
+        .filter((cmd) => cmd.status === "applied" || cmd.status === "rejected" || cmd.status === "stale")
+        .map((cmd) => cmd.commandId));
+    const isSettled = (receipt: ChangeDecisionReceipt) => receipt.commandId !== undefined && settled.has(receipt.commandId);
     const crMap = new Map(snap.changeRequests.map((cr) => [cr.requestId, cr]));
     const nextCrReceipts: Record<string, ChangeDecisionReceipt> = {};
     for (const [reqId, receipt] of Object.entries(crReceipts)) {
         const cr = crMap.get(reqId);
-        if (!cr || isTerminalChangeStatus(cr.status)) continue;
+        if (!cr || isTerminalChangeStatus(cr.status) || isSettled(receipt)) continue;
         nextCrReceipts[reqId] = receipt;
     }
 
     let nextFinalMerge = finalMergeReceipt;
-    if (nextFinalMerge && snap.lifecyclePhase !== "awaiting_owner_merge") {
+    if (nextFinalMerge && (snap.lifecyclePhase !== "awaiting_owner_merge" || isSettled(nextFinalMerge))) {
         nextFinalMerge = null;
     }
     return {
@@ -645,21 +652,26 @@ export function findPairedEvidenceIndex(
 }
 
 /**
- * R2-1：统一正向判定当前选中的真机图与定案原稿是否同场景匹配（无论当前展示 `real` 面还是 `design` 面，
- * 均以 `findPairedEvidenceIndex(activeReal, designCandidates)` 正向配对为准，消除暗色实拍切到仅亮色原稿时的反查误报）。
+ * R2-1：当前选中的真机图与定案原稿是否同场景。两个方向任一配上就算：配对优先同主题，
+ * 只查一个方向时，一边只有单一主题、另一边亮暗两张，点选另一主题那张会被误判为不同场景。
  */
 export function isCurrentEvidencePairExact(
-    activeReal: VisualEvidenceItem | null,
+    realCandidates: readonly VisualEvidenceItem[],
+    selectedRealIndex: number,
     designCandidates: readonly VisualEvidenceItem[],
     selectedDesignIndex: number,
 ): {hasBothSides: boolean; exactScene: boolean} {
-    if (!activeReal || designCandidates.length === 0) {
+    if (realCandidates.length === 0 || designCandidates.length === 0) {
         return {hasBothSides: false, exactScene: true};
     }
-    const match = findPairedEvidenceIndex(activeReal, designCandidates);
+    const pairsWith = (source: VisualEvidenceItem | undefined, candidates: readonly VisualEvidenceItem[], index: number) => {
+        const match = findPairedEvidenceIndex(source ?? null, candidates);
+        return match.exactScene && match.index === index;
+    };
     return {
         hasBothSides: true,
-        exactScene: match.exactScene && match.index === selectedDesignIndex,
+        exactScene: pairsWith(realCandidates[selectedRealIndex], designCandidates, selectedDesignIndex)
+            || pairsWith(designCandidates[selectedDesignIndex], realCandidates, selectedRealIndex),
     };
 }
 
@@ -1100,7 +1112,7 @@ export function buildPlainPostureText(options: {
         const ext = snap.cockpit.agents.externalObserved;
         const wait = snap.cockpit.agents.standby;
         const parts = [
-            `就绪待命：共 ${snap.nodes.length} 个席位已登记（${wait} 项待命${ext > 0 ? `、${ext} 项外部交接` : ""}）`,
+            `就绪待命：共 ${snap.nodes.length} 个节点已登记（${wait} 项待命${ext > 0 ? `、${ext} 项外部交接` : ""}）`,
         ];
         if (visualNodeCount > 0) parts.push(`${visualNodeCount} 项已有 2× 实拍可审阅`);
         if (readyCrs > 0) parts.push(`${readyCrs} 项提案待拍板`);

@@ -411,7 +411,7 @@ export function recordMatches(state: PanelState, q: string, env: NodeJS.ProcessE
     const has = (text: string | null | undefined) => typeof text === "string" && text.toLowerCase().includes(lower);
     const works = state.records.part.value?.records.works ?? [];
     const matches: RankableRecord[] = [...matchRecords({works}, q)];
-    const keywordHitsSwarm = "swarm".includes(lower) || "蜂群".includes(lower);
+    const keywordHitsSwarm = lower.includes("swarm") || lower.includes("蜂群");
     for (const work of works) {
         if (!hasSwarmConfig(state, work.workId, work.checkout)) continue;
         const summary = summarizeSwarm(state, env, work.workId, work.checkout);

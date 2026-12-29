@@ -157,10 +157,11 @@ describe("左栏 Work 列表的排列与筛选（t15 阶段 4 第 2 批）", () 
             source: "standby-config",
             isolatedWritable: true,
             activeAgents: 0,
-            maxAgents: 12,
+            hardCap: 32,
             externalObserved: 3,
             totalNodes: 12,
             mergedNodes: 0,
+            trainTotal: 10,
             deliveredNodes: 2,
             budgetAvailable: 242,
             budgetTotal: 256,
@@ -170,6 +171,6 @@ describe("左栏 Work 列表的排列与筛选（t15 阶段 4 第 2 批）", () 
             awaitingFinalMerge: false,
             updatedAt: "2026-12-29T12:00:00Z",
         };
-        expect(describeSwarmPosture(summary)).toBe("共 12 席（3 席外部交接） · 已交稿 2/12 席 · 4 项原语待审计查重");
+        expect(describeSwarmPosture(summary)).toBe("共 12 节点（3 个外部交接） · 已交稿 2/12 节点 · 4 项原语待审计查重");
     });
 });

@@ -521,6 +521,46 @@ describe("Swarm 4400 HTTP API", () => {
         expect(caps.get("s4-workflow--corrupt-header")).toMatchObject({width: 1440, height: 900, viewport: "desktop"});
     });
 
+    test("蜂群配置 JSON 合法但形状不对时跳过那一个蜂群，列表、首页、搜索照常返回 200", async () => {
+        const panel = await createSwarmPanel("swarm-api-bad-shape");
+        const topology = JSON.parse(await readFile(resolve(W76_SWARM_DIR, "topology.json"), "utf8")) as Record<string, unknown>;
+        const policy = await readFile(resolve(W76_SWARM_DIR, "budget-policy.json"), "utf8");
+        const seed = async (workId: string, files: Record<string, string>) => {
+            await panel.fixture.write(`.agents/works/${workId}/README.md`, workReadme(workId, "status: active\n"));
+            for (const [name, text] of Object.entries(files)) await panel.fixture.write(`.agents/works/${workId}/swarm/${name}`, text);
+        };
+        const topologyFor = (workId: string, title?: string) => JSON.stringify({
+            ...topology,
+            swarmId: `${workId}-swarm`,
+            title,
+            workRef: {...(topology.workRef as Record<string, unknown>), workId},
+        });
+        await seed("w00081-empty-objects", {"topology.json": "{}", "budget-policy.json": "{}"});
+        await seed("w00082-partial-state", {
+            "topology.json": topologyFor("w00082-partial-state", "半成品状态"),
+            "budget-policy.json": policy,
+            "state.json": JSON.stringify({lifecyclePhase: "standby"}),
+        });
+        await seed("w00083-no-title", {"topology.json": topologyFor("w00083-no-title"), "budget-policy.json": policy});
+        await panel.fixture.commit("seed malformed swarms");
+        await panel.server.state.records.run();
+
+        const listRes = await panel.get("/api/swarms");
+        expect(listRes.status).toBe(200);
+        const swarms = (await listRes.json() as {data: {swarms: SwarmSummary[]}}).data.swarms;
+        expect(swarms.map((s) => s.workId).sort()).toEqual([WORK_ID, "w00083-no-title"]);
+        expect(swarms.find((s) => s.workId === "w00083-no-title")!.title).toBe("w00083-no-title");
+
+        const overview = await panel.get("/api/overview");
+        expect(overview.status).toBe(200);
+        expect((await overview.json() as {data: {swarms: SwarmSummary[]}}).data.swarms).toHaveLength(2);
+        expect((await panel.get("/api/work/w00081-empty-objects")).status).toBe(200);
+        expect((await panel.get("/api/work/w00082-partial-state")).status).toBe(200);
+        const search = await panel.get(`/api/search?q=${encodeURIComponent("蜂群")}&checkout=main`);
+        expect(search.status).toBe(200);
+        expect(await search.text()).toContain(WORK_ID);
+    });
+
     test("GET /api/swarms、overview.swarms、work.swarm 轻量只读聚合、优先级排序与 GET /api/search kind=swarm 命中", async () => {
         const panel = await createSwarmPanel("swarm-api-summaries");
 
@@ -573,6 +613,9 @@ describe("Swarm 4400 HTTP API", () => {
             source: "standby-config",
             isolatedWritable: true,
             totalNodes: 12,
+            hardCap: 32,
+            mergedNodes: 0,
+            trainTotal: 10,
             budgetAvailable: 242,
             budgetTotal: 256,
             readyCrCount: 0,
@@ -646,6 +689,13 @@ describe("Swarm 4400 HTTP API", () => {
                 .map((line) => JSON.parse(line) as {type: string; kind?: string; workId?: string; title?: string});
             const swarmRecords = lines.filter((line) => line.type === "record" && line.kind === "swarm");
             expect(swarmRecords.some((item) => item.workId === WORK_ID)).toBe(true);
+        }
+
+        // 只是“swarm”里一段字母的查询词不算蜂群关键词
+        for (const query of ["ar", "wa"]) {
+            const text = await (await panel.get(`/api/search?q=${query}&checkout=main`)).text();
+            const hits = text.trim().split("\n").map((line) => JSON.parse(line) as {type: string; kind?: string; workId?: string});
+            expect(hits.filter((hit) => hit.kind === "swarm" && hit.workId === "w00072-paused")).toEqual([]);
         }
     });
 });

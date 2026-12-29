@@ -435,7 +435,7 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
             writeDisabledReason: null,
         });
         expect(idleText).toContain("就绪待命");
-        expect(idleText).toContain("3 个席位已登记");
+        expect(idleText).toContain("3 个节点已登记");
 
         const causalText = buildPlainPostureText({
             data,
@@ -686,15 +686,17 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
         const unmatchedShot = items.realCaptures[2]!;
         const pairedForDark = findPairedEvidenceIndex(darkShot, designPool);
         expect(pairedForDark).toEqual({index: 0, exactScene: true});
-        expect(isCurrentEvidencePairExact(darkShot, designPool, pairedForDark.index)).toEqual({
-            hasBothSides: true,
-            exactScene: true,
-        });
-        // world-light 无同场景原稿，保留上一张参照索引 0 时 exactScene 必须为 false
-        expect(isCurrentEvidencePairExact(unmatchedShot, designPool, 0)).toEqual({
-            hasBothSides: true,
-            exactScene: false,
-        });
+        const exact = {hasBothSides: true, exactScene: true};
+        const other = {hasBothSides: true, exactScene: false};
+        // 暗色实拍配仅亮色原稿
+        expect(isCurrentEvidencePairExact(items.realCaptures, 0, designPool, pairedForDark.index)).toEqual(exact);
+        // 仅亮色实拍配同场景的暗色原稿（原稿亮暗两张，配对优先同主题，只查正向会误报）
+        const lightShot = {...darkShot, id: "agents-light-only", theme: "light" as const, capture: {...darkShot.capture!, scene: "agents-light"}};
+        const lightDesign = {...designPool[0]!, id: "d-light", theme: "light" as const, capture: {...darkShot.capture!, scene: "agents-light"}};
+        const darkDesign = {...lightDesign, id: "d-dark", theme: "dark" as const, capture: {...darkShot.capture!, scene: "agents-dark"}};
+        expect(isCurrentEvidencePairExact([lightShot], 0, [lightDesign, darkDesign], 1)).toEqual(exact);
+        // world-light 无同场景原稿，保留上一张参照
+        expect(isCurrentEvidencePairExact([unmatchedShot], 0, designPool, 0)).toEqual(other);
 
         // R2-3：同一节点有 cr-1 与 cr-2 两条就绪申购，cr-1 已有 ok 回执时，抽屉优先返回还未拍板的 cr-2
         const crBase = (requestId: string) => ({
@@ -752,5 +754,20 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
         expect(pruned.crReceipts["cr-1"]).toBeUndefined();
         expect(pruned.crReceipts["cr-2"]).toBeDefined();
         expect(pruned.finalMergeReceipt).toBeNull();
+
+        // 指令被拒绝（提案与阶段都没变）时回执过期，按钮解锁
+        const rejectedSnap = {
+            ...mock.snapshot,
+            lifecyclePhase: "awaiting_owner_merge" as const,
+            changeRequests: [crBase("cr-1"), crBase("cr-2")],
+            ownerCommands: ["cmd-cr", "cmd-merge"].map((commandId) => ({commandId, status: "rejected"}) as OwnerCommandRecord),
+        };
+        const afterReject = pruneStaleDecisionReceipts(
+            rejectedSnap,
+            {"cr-1": {...receiptsBoth["cr-1"], commandId: "cmd-cr"}, "cr-2": {...receiptsBoth["cr-2"], commandId: "cmd-pending"}},
+            {commandId: "cmd-merge", status: "ok", httpStatus: 202, message: "已收件（终审）"},
+        );
+        expect(Object.keys(afterReject.crReceipts)).toEqual(["cr-2"]);
+        expect(afterReject.finalMergeReceipt).toBeNull();
     });
 });

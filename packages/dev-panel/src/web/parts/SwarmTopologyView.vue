@@ -274,13 +274,13 @@ const gateCardSummary = computed(() => {
         return {
             pillCls: "pill-merged",
             pillText: "全部已合入",
-            note: "全部产品交付席位均已合入总装主线",
+            note: "全部产品交付节点均已合入总装主线",
         };
     }
     return {
         pillCls: "pill-standby",
         pillText: "守候合龙",
-        note: `待各席位交稿并通过 ${org.value.mergeTrain.gate1.name} / ${org.value.mergeTrain.gate2.name} 后开放终审`,
+        note: `待各节点交稿并通过 ${org.value.mergeTrain.gate1.name} / ${org.value.mergeTrain.gate2.name} 后开放终审`,
     };
 });
 
@@ -509,7 +509,7 @@ const galleryNodes = computed(() =>
                 <div class="swimlane-header">
                     <div class="sh-rail">
                         <span>{{ swimlaneRows.length }} 大战队泳道</span>
-                        <span class="tabular text-[11px] font-normal text-[var(--text-muted)]">{{ snap.nodes.length }} 席</span>
+                        <span class="tabular text-[11px] font-normal text-[var(--text-muted)]">{{ snap.nodes.length }} 节点</span>
                     </div>
                     <div class="sh-stages">
                         <div class="sh-stage-cell">
@@ -526,11 +526,11 @@ const galleryNodes = computed(() =>
                         </div>
                     </div>
                     <div class="sh-train" data-testid="swarm-merge-train-header">
-                        <span class="inline-flex items-center gap-1.5">
+                        <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
                             <span class="i-lucide-git-merge size-3.5 text-[var(--text-secondary)]" aria-hidden="true" />
                             <span>总装站台</span>
                         </span>
-                        <span class="tabular text-[11px] font-normal text-[var(--text-muted)]">{{ trainHeaderSummary }}</span>
+                        <span class="tabular whitespace-nowrap text-[11px] font-normal text-[var(--text-muted)]">{{ trainHeaderSummary }}</span>
                     </div>
                 </div>
 
@@ -1014,7 +1014,9 @@ const galleryNodes = computed(() =>
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    white-space: nowrap;
     font-size: 12px;
     font-weight: 600;
     color: var(--text-secondary);
@@ -1052,7 +1054,8 @@ const galleryNodes = computed(() =>
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 2px 6px;
     border-left: 1px solid var(--divider);
     background-color: color-mix(in srgb, var(--bg-sidebar) 84%, var(--bg-panel));
     border-radius: 0 var(--radius-panel) 0 0;

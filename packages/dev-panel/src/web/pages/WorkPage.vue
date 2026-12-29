@@ -235,8 +235,8 @@ const currentHtml = computed<Record<string, string>>(() =>
                         </p>
 
                         <div class="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] tabular-nums text-[var(--text-muted)]">
-                            <span>席位 {{ swarmSummary.activeAgents }}/{{ swarmSummary.maxAgents }}</span>
-                            <span>已交稿 {{ swarmSummary.deliveredNodes }}/{{ swarmSummary.totalNodes }} 席</span>
+                            <span>活跃 {{ swarmSummary.activeAgents }} 席 · 策略上限 {{ swarmSummary.hardCap }}</span>
+                            <span>已交稿 {{ swarmSummary.deliveredNodes }}/{{ swarmSummary.totalNodes }} 节点 · 总装 {{ swarmSummary.mergedNodes }}/{{ swarmSummary.trainTotal }}</span>
                             <span class="inline-flex items-center gap-2">
                                 <span>预算余量 {{ swarmSummary.budgetAvailable }}/{{ swarmSummary.budgetTotal }}</span>
                                 <span class="nbdev-budget-track inline-block w-20">
