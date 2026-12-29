@@ -6839,7 +6839,9 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    background: var(--bg-main);
+    /* 画布比拍卡的纸面深，拍卡才浮得出来：亮色只深一点点，暗色取最暗的一档。点阵压在它上面。 */
+    --bn-canvas-bg: light-dark(color-mix(in srgb, var(--bg-main) 28%, var(--bg-panel)), var(--bg-main));
+    background: var(--bg-panel);
     color: var(--text-main);
     font-family: var(--font-ui);
 }
@@ -7113,7 +7115,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     cursor: grab;
     touch-action: none;
     user-select: none;
-    background-color: var(--bg-main);
+    background-color: var(--bn-canvas-bg);
     background-image: radial-gradient(circle, color-mix(in srgb, var(--text-muted) 16%, transparent) 1px, transparent 1px);
     background-size: 20px 20px;
 }
