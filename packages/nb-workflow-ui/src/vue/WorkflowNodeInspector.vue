@@ -2,7 +2,7 @@
 /** 节点检视器（同名 .md）：一个节点的元信息、用量、输入输出与批处理子项。放在哪由宿主定，`placement` 只换外形与关闭手势。 */
 import {computed, onMounted, ref, useTemplateRef, watch} from "vue";
 
-import {Button, IconButton, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {WorkflowGraphBatchItem, WorkflowGraphNode, WorkflowGraphNodeDetail} from "@notnotype/nb-workflow/protocol";
 
 import {formatCost, formatDuration, formatTokens} from "../format";
@@ -47,18 +47,20 @@ const previews = computed(() => {
 
 /* ---------- 批处理子项 ---------- */
 
-const filter = ref<"all" | "flagged">("all");
+const picked = ref<"all" | "flagged" | null>(null);
 const items = computed(() => current.value?.batchItems ?? []);
 /** 待核的是作了标记的与失败的：两种都要人去看一眼。 */
 const needsLook = (item: WorkflowGraphBatchItem): boolean => item.flagged === true || item.status === "failed";
 const flagged = computed(() => items.value.filter(needsLook));
+/** 有待核的先只看待核的：几十项里要人处理的往往就一两项。用户点过就听用户的。 */
+const filter = computed(() => picked.value ?? (flagged.value.length > 0 ? "flagged" : "all"));
 const shownItems = computed(() => (filter.value === "all" ? items.value : flagged.value));
 const filters = computed(() => [
     {value: "all", label: t("inspector.all"), count: items.value.length},
     {value: "flagged", label: t("inspector.flagged"), count: flagged.value.length},
 ]);
 watch(() => props.node.nodeId, () => {
-    filter.value = "all";
+    picked.value = null;
 });
 
 // 从底边升起时把焦点接过来，Escape 才有人收；浮岛不抢焦点，用户可能正用键盘在图上走。
@@ -89,12 +91,12 @@ onMounted(() => {
                     <span v-if="node.cacheHit" class="inspector__status"><svg class="inspector__bolt" viewBox="0 0 16 16" aria-hidden="true"><path :d="BOLT_PATH" /></svg>{{ t("node.cacheHit") }}</span>
                 </p>
             </div>
-            <IconButton size="sm" icon-class="i-lucide-x" :title="t('inspector.close')" data-workflow-inspector-close @click="emit('close')" />
+            <Button class="inspector__close" size="xs" variant="ghost" data-workflow-inspector-close @click="emit('close')">{{ t("inspector.collapse") }}</Button>
         </header>
 
         <div class="inspector__body">
             <dl class="inspector__grid">
-                <div v-if="node.resolvedModel !== undefined"><dt>{{ t("inspector.model") }}</dt><dd class="inspector__mono">{{ node.resolvedModel }}</dd></div>
+                <div v-if="node.resolvedModel !== undefined"><dt>{{ t("inspector.model") }}</dt><dd>{{ node.resolvedModel }}</dd></div>
                 <div><dt>{{ t("inspector.duration") }}</dt><dd>{{ elapsed === null ? t("inspector.none") : formatDuration(elapsed) }}</dd></div>
                 <div v-if="usage !== null">
                     <dt>{{ t("inspector.usage") }}</dt>
@@ -110,13 +112,15 @@ onMounted(() => {
             </div>
 
             <section v-if="items.length > 0" class="inspector__section" data-workflow-batch>
-                <SegmentedControl v-model="filter" class="inspector__filter" size="xs" :options="filters" :aria-label="t('inspector.items')" data-workflow-batch-filter />
+                <div class="inspector__section-head">
+                    <h4>{{ t("inspector.items", {count: items.length}) }}</h4>
+                    <ViewSwitch size="xs" :model-value="filter" :options="filters" :aria-label="t('inspector.items', {count: items.length})" data-workflow-batch-filter @update:model-value="(value) => (picked = value as 'all' | 'flagged')" />
+                </div>
                 <p v-if="shownItems.length === 0" class="inspector__note">{{ t("inspector.noFlagged") }}</p>
                 <ul v-else class="inspector__items">
                     <li v-for="item in shownItems" :key="item.key" class="inspector__item" :data-tone="item.status" :data-flagged="needsLook(item) ? '' : undefined" :data-workflow-batch-item="item.key">
-                        <span class="inspector__dot" aria-hidden="true"></span>
                         <span class="inspector__item-name" :title="item.label">{{ item.label }}</span>
-                        <span class="inspector__item-time">{{ item.status !== "completed" ? t(TONE_TEXT[item.status]) : item.durationMs === undefined ? "" : formatDuration(item.durationMs) }}</span>
+                        <span class="inspector__item-time">{{ item.status !== "completed" ? t(TONE_TEXT[item.status]) : item.flagged === true ? t("inspector.conflict") : item.durationMs === undefined ? "" : formatDuration(item.durationMs) }}</span>
                         <span v-if="needsLook(item) && (item.error ?? item.ioPreview)" class="inspector__item-note">{{ item.error ?? item.ioPreview }}</span>
                     </li>
                 </ul>
@@ -159,8 +163,7 @@ onMounted(() => {
     border-radius: var(--radius-window) var(--radius-window) 0 0;
 }
 
-.inspector[data-tone="running"],
-.inspector__item[data-tone="running"] {
+.inspector[data-tone="running"] {
     --tone: var(--accent-main);
 }
 
@@ -168,8 +171,7 @@ onMounted(() => {
     --tone: var(--status-warning);
 }
 
-.inspector[data-tone="failed"],
-.inspector__item[data-flagged] {
+.inspector[data-tone="failed"] {
     --tone: var(--status-danger);
 }
 
@@ -193,7 +195,6 @@ onMounted(() => {
     align-items: flex-start;
     gap: var(--space-4);
     padding: var(--space-5) var(--space-5) var(--space-5) var(--space-6);
-    border-bottom: 1px solid var(--border-color);
 }
 
 .inspector__heading {
@@ -204,9 +205,9 @@ onMounted(() => {
 .inspector__title {
     margin: 0;
     overflow-wrap: anywhere;
-    font-size: var(--text-md);
+    font-size: var(--text-lg);
     font-weight: var(--weight-strong);
-    line-height: 1.45;
+    line-height: 1.4;
 }
 
 .inspector__facts {
@@ -250,8 +251,15 @@ onMounted(() => {
     overflow: hidden auto;
     flex: 1;
     min-height: 0;
-    padding: var(--space-5) var(--space-6) var(--space-6);
+    padding: 0 var(--space-6) var(--space-6);
     overscroll-behavior: contain;
+}
+
+/* 分节的细线两头不顶边，和内容同宽。 */
+.inspector__grid,
+.inspector__section {
+    padding-top: var(--space-5);
+    border-block-start: 1px solid var(--border-color);
 }
 
 .inspector__grid {
@@ -261,40 +269,52 @@ onMounted(() => {
     margin: 0;
 }
 
-.inspector__grid dt,
-.inspector__section h4 {
-    margin: 0;
+.inspector__grid dt {
     color: var(--text-muted);
     font-size: var(--text-xs);
-    font-weight: var(--weight-normal);
+}
+
+.inspector__section h4 {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+}
+
+.inspector__section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
 }
 
 .inspector__grid dd {
     margin: var(--space-1) 0 0;
     overflow-wrap: anywhere;
-    font-variant-numeric: tabular-nums;
-}
-
-.inspector__grid small {
-    display: block;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-}
-
-.inspector__mono {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: 1.6;
 }
 
+.inspector__grid small {
+    display: block;
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+}
+
 .inspector__section {
-    margin-top: var(--space-6);
+    margin-top: var(--space-5);
 }
 
 .inspector__preview {
     max-height: 13em;
-    margin: var(--space-3) 0 0;
+    margin: var(--space-4) 0 0;
+    padding: var(--space-4) var(--space-5);
     overflow: auto;
+    border: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+    border-radius: var(--radius-button-md);
+    background: var(--bg-subtle);
+    font-size: var(--text-xs);
     line-height: 1.65;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
@@ -315,16 +335,15 @@ onMounted(() => {
 
 .inspector__items,
 .inspector__findings {
-    margin: var(--space-4) 0 0;
+    margin: var(--space-3) 0 0;
     padding: 0;
     list-style: none;
 }
 
 .inspector__item {
-    --tone: var(--status-success);
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
     gap: var(--space-1) var(--space-4);
     padding-block: var(--space-3);
     border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
@@ -346,9 +365,17 @@ onMounted(() => {
     font-variant-numeric: tabular-nums;
 }
 
-.inspector__item-note {
-    grid-column: 2 / -1;
+.inspector__item[data-flagged] .inspector__item-name {
+    font-weight: var(--weight-strong);
+}
+
+.inspector__item[data-flagged] .inspector__item-time {
     color: var(--status-danger);
+}
+
+.inspector__item-note {
+    grid-column: 1 / -1;
+    color: var(--text-secondary);
     font-size: var(--text-xs);
     line-height: 1.5;
     overflow-wrap: anywhere;

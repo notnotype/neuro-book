@@ -110,7 +110,7 @@ describe("WorkflowRunShell", () => {
 describe("WorkflowTimeline", () => {
     it("按循环的轮次分组，点一行发出选中，再点取消", async () => {
         const wrapper = mount(WorkflowTimeline, {props: {graph: twoRoundLoop()}});
-        expect(wrapper.findAll("h4").map((item) => item.text())).toEqual(["步骤", "审修循环 · 第 1 轮", "审修循环 · 第 2 轮", "步骤"]);
+        expect(wrapper.findAll("h4").map((item) => item.text())).toEqual(["准备阶段", "审修循环 · 第 1 轮", "审修循环 · 第 2 轮", "收尾与去向"]);
         const row = wrapper.get('[data-workflow-timeline-row="prepare"]');
         await row.trigger("click");
         await wrapper.setProps({selected: "prepare"});
@@ -136,8 +136,8 @@ describe("WorkflowRunCapsule 与 WorkflowCompactCard", () => {
         const graph = snapshot([node("a", {cacheHit: true}), node("b", {cacheHit: true})], [edge("a", "b")]);
         const wrapper = mount(WorkflowRunCapsule, {props: {title: "演示", tone: "waiting", graph, durationMs: 4680}});
         expect(wrapper.get('[role="status"]').text()).toBe("等你处理");
-        expect(wrapper.text()).toContain("4.7s");
-        expect(wrapper.find('[aria-label="2 次缓存命中"]').exists()).toBe(true);
+        expect(wrapper.text()).toContain("4.68s");
+        expect(wrapper.text()).toContain("2 缓存");
         expect(wrapper.find("[data-workflow-stop], [data-workflow-toggle]").exists()).toBe(false);
     });
 

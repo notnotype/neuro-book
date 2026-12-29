@@ -1,5 +1,4 @@
 ---
-验证入口: WorkflowRunsView
 标签: [state:local, state:inject, env:timer]
 别名: ["运行面板"]
 ---
@@ -17,6 +16,8 @@ type Props = {
     /** 流程主人放进来的几块；没有为 null。 */
     parts: WorkflowRunParts | null;
     selected: string | null;
+    /** 打开时先看哪种视图，缺省是图；之后由用户切换 */
+    initialView?: WorkflowRunView;
 };
 
 type Emits = {

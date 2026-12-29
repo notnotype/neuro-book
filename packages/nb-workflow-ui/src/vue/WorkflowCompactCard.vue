@@ -30,9 +30,8 @@ const {t} = useWorkflowText();
 <template>
     <div class="compact-card" :data-tone="tone" data-workflow-card>
         <div class="compact-card__line">
-            <span class="compact-card__dot" aria-hidden="true"></span>
             <span class="compact-card__title" :title="title">{{ title }}</span>
-            <span class="compact-card__status" role="status">{{ statusText ?? t(`run.${tone}`) }}</span>
+            <span class="compact-card__status" role="status"><span class="compact-card__dot" aria-hidden="true"></span>{{ statusText ?? t(`run.${tone}`) }}</span>
             <span v-if="durationMs !== null" class="compact-card__time">{{ formatDuration(durationMs) }}</span>
         </div>
         <div class="compact-card__line">
@@ -51,10 +50,11 @@ const {t} = useWorkflowText();
     box-sizing: border-box;
     width: 100%;
     max-width: 320px;
-    padding: var(--space-4) var(--space-4) var(--space-3) var(--space-5);
+    padding: var(--space-4) var(--space-5);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-panel);
     background: var(--bg-panel);
+    box-shadow: var(--paper-shadow);
     color: var(--text-main);
     font-size: var(--text-sm);
 }
@@ -95,7 +95,7 @@ const {t} = useWorkflowText();
 .compact-card__title {
     overflow: hidden;
     min-width: 0;
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-strong);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -108,9 +108,14 @@ const {t} = useWorkflowText();
     white-space: nowrap;
 }
 
-.compact-card__time {
+.compact-card__status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     margin-inline-start: auto;
-    padding-inline-end: var(--space-2);
+}
+
+.compact-card__time {
     font-variant-numeric: tabular-nums;
 }
 
@@ -125,6 +130,6 @@ const {t} = useWorkflowText();
 
 .compact-card__open {
     flex: none;
-    margin-inline-start: auto;
+    margin-inline: auto calc(var(--space-4) * -1);
 }
 </style>

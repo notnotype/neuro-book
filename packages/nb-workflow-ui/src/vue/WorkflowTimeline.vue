@@ -6,6 +6,7 @@ import type {WorkflowGraphNode, WorkflowGraphSnapshot} from "@notnotype/nb-workf
 
 import {formatDuration} from "../format";
 import {buildTimeline} from "../timeline";
+import type {TimelineGroup} from "../timeline";
 import {useWorkflowText} from "./text";
 import {BOLT_PATH, KIND_TEXT, nodeTone, TONE_TEXT} from "./types";
 
@@ -22,7 +23,10 @@ const model = computed(() => buildTimeline(props.graph, {now: props.now ?? props
 
 const percent = (value: number): string => `${Math.round(value * 10_000) / 100}%`;
 const toneOf = (node: WorkflowGraphNode) => nodeTone(node, node.status);
-const groupLabel = (label: string | null, round: number | null): string => (label === null ? t("timeline.steps") : round === null ? label : t("timeline.round", {label, round}));
+function groupLabel({label, round, phase}: TimelineGroup): string {
+    if (label === null) return t(phase === null ? "timeline.steps" : `timeline.${phase}`);
+    return round === null ? label : t("timeline.round", {label, round});
+}
 const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEXT[node.kind]), ...(node.status === "completed" ? [] : [t(TONE_TEXT[toneOf(node)])])].join(" · ");
 </script>
 
@@ -38,7 +42,7 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
                 <span class="timeline__time">{{ t("timeline.duration") }}</span>
             </div>
             <section v-for="group in model.groups" :key="group.key" class="timeline__group" :data-workflow-timeline-group="group.key">
-                <h4 class="timeline__stage">{{ groupLabel(group.label, group.round) }}</h4>
+                <h4 class="timeline__stage">{{ groupLabel(group) }}</h4>
                 <button
                     v-for="row in group.rows"
                     :key="row.node.nodeId"
@@ -54,13 +58,14 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
                         <span class="timeline__label">
                             <span class="timeline__dot" aria-hidden="true"></span>
                             <span class="timeline__text" :title="row.node.label">{{ row.node.label }}</span>
+                            <span v-if="row.node.kind === 'human_gate'" class="timeline__seal" aria-hidden="true" data-workflow-seal>{{ t("gate.seal") }}</span>
                             <svg v-if="row.node.cacheHit" class="timeline__bolt" viewBox="0 0 16 16" role="img" :aria-label="t('node.cacheHit')"><path :d="BOLT_PATH" /></svg>
                         </span>
                         <span class="timeline__meta">{{ metaOf(row.node) }}</span>
                     </span>
                     <span class="timeline__track">
                         <span v-for="gap in model.breaks" :key="gap.at" class="timeline__break" :style="{left: percent(gap.at)}" aria-hidden="true"></span>
-                        <span v-if="row.bar !== null" class="timeline__bar" :style="{left: percent(row.bar.start), width: percent(row.bar.length)}"></span>
+                        <span v-if="row.bar !== null" class="timeline__bar" :style="{left: percent(row.bar.start), width: percent(row.bar.length)}"><span v-if="row.node.resolvedModel !== undefined" class="timeline__model">{{ row.node.resolvedModel }}</span></span>
                     </span>
                     <span class="timeline__time">{{ row.durationMs === null ? "–" : formatDuration(row.durationMs) }}</span>
                 </button>
@@ -73,7 +78,7 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
 <style scoped>
 .timeline {
     container-type: inline-size;
-    padding: var(--space-4) var(--space-5) var(--space-5);
+    padding: 0 var(--space-4) var(--space-5);
 }
 
 .timeline__empty {
@@ -89,12 +94,16 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
     grid-template-columns: minmax(120px, 188px) minmax(0, 1fr) 64px;
     align-items: center;
     column-gap: var(--space-6);
+    box-sizing: border-box;
     width: 100%;
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-4);
+    line-height: 1.4;
 }
 
 .timeline__axis {
-    padding-block: var(--space-2) var(--space-4);
+    width: auto;
+    margin-inline: var(--space-4);
+    padding: var(--space-4) 0;
     border-bottom: 1px solid var(--border-color);
     color: var(--text-muted);
     font-size: var(--text-xs);
@@ -103,7 +112,9 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
 .timeline__ticks {
     position: relative;
     height: 1.4em;
-    font-variant-numeric: tabular-nums;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    line-height: 1.5;
 }
 
 .timeline__tick {
@@ -116,31 +127,51 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
     transform: none;
 }
 
+.timeline__tick:last-child {
+    transform: translateX(-100%);
+}
+
 .timeline__time {
     color: var(--text-secondary);
+    font-family: var(--font-mono);
     font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
 }
 
+.timeline__axis .timeline__time {
+    color: inherit;
+    font-family: inherit;
+}
+
+/* 阶段名后面接一条细线：分组靠它与上面的留白，不另画框。 */
 .timeline__stage {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
     margin: 0;
-    padding: var(--space-5) var(--space-4) var(--space-2);
-    color: var(--text-secondary);
+    padding: var(--space-4) var(--space-4) var(--space-1);
+    color: var(--text-muted);
     font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-normal);
+}
+
+.timeline__stage::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: color-mix(in srgb, var(--border-color) 70%, transparent);
 }
 
 .timeline__item {
     --tone: var(--status-success);
-    border: 0;
-    border-radius: var(--radius-control);
+    border: 1px solid transparent;
+    border-radius: var(--radius-button-md);
     background: transparent;
     color: var(--text-main);
     text-align: left;
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
 }
 
 .timeline__item:hover {
@@ -148,7 +179,8 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
 }
 
 .timeline__item[aria-pressed="true"] {
-    background: var(--accent-bg);
+    border-color: var(--accent-main);
+    background: color-mix(in srgb, var(--bg-panel) 70%, transparent);
 }
 
 .timeline__item[data-tone="running"] {
@@ -212,6 +244,21 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
     fill: var(--status-success);
 }
 
+.timeline__seal {
+    display: grid;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--status-danger) 42%, transparent);
+    border-radius: var(--radius-inline);
+    background: color-mix(in srgb, var(--status-danger) 10%, transparent);
+    color: var(--status-danger);
+    font-family: var(--font-emphasis, KaiTi, STKaiti, "Kaiti SC", serif);
+    font-size: var(--text-2xs);
+    line-height: 1;
+}
+
 .timeline__meta {
     display: block;
     padding-left: calc(7px + var(--space-3));
@@ -221,18 +268,41 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
 
 .timeline__track {
     position: relative;
-    height: 16px;
-    border-radius: var(--radius-inline);
+    height: 20px;
+    border-radius: var(--radius-tag);
     background: color-mix(in srgb, var(--text-main) 4%, transparent);
 }
 
+/* 起点贴着右端的短条往左让，不伸出轨道。 */
 .timeline__bar {
     position: absolute;
     inset-block: 2px;
-    min-width: 3px;
-    border-radius: var(--radius-inline);
-    background: color-mix(in srgb, var(--tone) 78%, var(--bg-panel));
+    display: flex;
+    overflow: hidden;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 12px;
+    border-radius: calc(var(--radius-tag) - 2px);
+    background: var(--tone);
+    color: var(--bg-panel);
+    container-type: inline-size;
     transition: width var(--motion-move) var(--ease-layout), left var(--motion-move) var(--ease-layout);
+}
+
+.timeline__model {
+    overflow: hidden;
+    padding-inline: var(--space-3);
+    font-size: var(--text-2xs);
+    line-height: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 条太短，名字只露得出一两个字母：不写，检视器里有。 */
+@container (max-width: 72px) {
+    .timeline__model {
+        display: none;
+    }
 }
 
 /* 缩掉的等待：一道缺口，下面写等了多久。 */
@@ -267,7 +337,7 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
     }
 
     .timeline__track {
-        height: 10px;
+        height: 14px;
     }
 }
 </style>

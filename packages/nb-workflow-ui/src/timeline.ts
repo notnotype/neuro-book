@@ -18,6 +18,8 @@ export interface TimelineGroup {
     readonly key: string;
     /** 循环的名字或宿主给的工序名；没有名字的步骤归在一起，为 null。 */
     readonly label: string | null;
+    /** 没有名字的一组在流程的哪一段：循环之前是准备，循环之后是收尾；没有循环的流程不分段。 */
+    readonly phase: "prepare" | "finish" | null;
     /** 循环的第几轮；不在循环里为 null。 */
     readonly round: number | null;
     readonly rows: readonly TimelineRow[];
@@ -49,12 +51,8 @@ function spanOf(node: WorkflowGraphNode, now: number): Span | null {
     return {start: node.startedAt, end: Math.max(node.startedAt, end)};
 }
 
-/** 1、2、5 乘十的幂里，让刻度在 3 到 6 格之间的一个。 */
-function tickStep(total: number): number {
-    const rough = total / 5;
-    const power = 10 ** Math.floor(Math.log10(rough));
-    return [1, 2, 5, 10].map((factor) => factor * power).find((step) => step >= rough)!;
-}
+/** 刻度把轴四等分：头尾都有读数，最右一格就是总共跑了多久。 */
+const TICKS = 4;
 
 export function buildTimeline(snapshot: WorkflowGraphSnapshot, options: TimelineOptions): TimelineModel {
     const spans = new Map(snapshot.nodes.flatMap((node) => {
@@ -112,13 +110,14 @@ export function buildTimeline(snapshot: WorkflowGraphSnapshot, options: Timeline
         else groups.push({key, label, round, rows: [row]});
     }
 
-    const ticks: Array<{at: number; ms: number}> = [];
-    if (total > 0) {
-        const step = tickStep(total);
-        for (let ms = 0; ms <= total; ms += step) ticks.push({at: ms / total, ms});
-    }
+    const ticks = total === 0 ? [] : Array.from({length: TICKS + 1}, (_, index) => ({at: index / TICKS, ms: (total * index) / TICKS}));
+    const loopsAt = groups.flatMap((group, index) => (group.round === null ? [] : [index]));
+    const phaseOf = (index: number): TimelineGroup["phase"] => {
+        if (groups[index]!.label !== null || loopsAt.length === 0) return null;
+        return index < loopsAt[0]! ? "prepare" : index > loopsAt.at(-1)! ? "finish" : null;
+    };
     return {
-        groups: groups.map((group, index) => ({...group, key: `${index}:${group.key}`})),
+        groups: groups.map((group, index) => ({...group, key: `${index}:${group.key}`, phase: phaseOf(index)})),
         ticks,
         breaks: gaps.map((gap) => ({at: (compress(gap.start) + compress(gap.end)) / 2 / total, ms: gap.end - gap.start})),
         elapsedMs: spans.size === 0 ? 0 : finish - origin,

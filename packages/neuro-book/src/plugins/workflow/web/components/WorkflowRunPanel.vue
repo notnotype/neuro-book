@@ -5,7 +5,7 @@ import {computed, ref, shallowRef, watch} from "vue";
 import {Button, EmptyState, Spinner} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {WorkflowRunShell} from "@notnotype/nb-workflow-ui/vue";
-import type {WorkflowDetailState} from "@notnotype/nb-workflow-ui/vue";
+import type {WorkflowDetailState, WorkflowRunView} from "@notnotype/nb-workflow-ui/vue";
 
 import {useSecondClock} from "nbook/ui/second-clock";
 
@@ -17,8 +17,11 @@ const props = defineProps<{
     handle: WorkflowRunHandle;
     parts: WorkflowRunParts | null;
     selected: string | null;
+    /** 打开时先看哪种视图；之后跟着用户点的走。 */
+    initialView?: WorkflowRunView;
 }>();
 const emit = defineEmits<{(event: "update:selected", nodeId: string | null): void}>();
+const view = ref<WorkflowRunView>(props.initialView ?? "graph");
 
 const text = useWorkflowRunText();
 const port = useText();
@@ -86,11 +89,13 @@ const resumable = computed(() => summary.value !== null && canResume(summary.val
             :tokens="summary.spend.input + summary.spend.output"
             :cost-usd="summary.spend.cost > 0 ? summary.spend.cost : null"
             :selected="selected"
+            :view="view"
             :detail="shownDetail"
             :detail-state="detailState"
             :stoppable="summary.state === 'running'"
             :stopping="handle.stopping.value"
             @update:selected="(id: string | null) => emit('update:selected', id)"
+            @update:view="(next: WorkflowRunView) => (view = next)"
             @stop="handle.stop()"
             @retry-detail="selected !== null && readDetail(selected)"
         >

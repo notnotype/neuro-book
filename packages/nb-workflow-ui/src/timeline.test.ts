@@ -16,14 +16,15 @@ describe("耗时时间线", () => {
         expect(b!.bar!.start).toBeCloseTo(0.4);
         expect(b!.bar!.length).toBeCloseTo(0.6);
         expect(model.elapsedMs).toBe(10_000);
-        expect(model.ticks.map((tick) => tick.ms)).toEqual([0, 2000, 4000, 6000, 8000, 10_000]);
+        expect(model.ticks).toEqual([{at: 0, ms: 0}, {at: 0.25, ms: 2500}, {at: 0.5, ms: 5000}, {at: 0.75, ms: 7500}, {at: 1, ms: 10_000}]);
     });
 
     it("循环每一轮各成一组，写循环的名字与轮次；宿主给了名字的工序用它的名字", () => {
         const model = buildTimeline(twoRoundLoop(), {now: T0});
         expect(model.groups.map((group) => [group.label, group.round, group.rows.length])).toEqual([[null, null, 1], ["审修循环", 1, 3], ["审修循环", 2, 3], [null, null, 1]]);
+        expect(model.groups.map((group) => group.phase)).toEqual(["prepare", null, null, "finish"]);
         const named = buildTimeline(snapshot([node("a", {stageId: "raw-id"}), node("b", {stageId: "other"})], []), {now: T0, stageLabels: {"raw-id": "准备"}});
-        expect(named.groups.map((group) => group.label)).toEqual(["准备", null]);
+        expect(named.groups.map((group) => [group.label, group.phase])).toEqual([["准备", null], [null, null]]);
     });
 
     it("等人的长空档缩短，并在轴上标出缩掉多久；干活的条仍看得见", () => {
@@ -48,9 +49,9 @@ describe("耗时时间线", () => {
 
 describe("数字与文字", () => {
     it("耗时、token、金额按大小换单位", () => {
-        expect([0, 420, 1000, 12_340, 59_960, 125_000, 3_720_000].map(formatDuration)).toEqual(["0.00s", "0.42s", "1.0s", "12.3s", "1m 00s", "2m 05s", "1h 02m"]);
-        expect([999, 12_400, 999_960, 2_500_000].map(formatTokens)).toEqual(["999", "12.4k", "1.00M", "2.50M"]);
-        expect([0, 0.0042, 0.128].map(formatCost)).toEqual(["$0.00", "$0.0042", "$0.13"]);
+        expect([-5, 0, 420, 999.6, 1580, 9996, 12_340, 59_960, 125_000, 3_720_000].map(formatDuration)).toEqual(["0ms", "0ms", "420ms", "1.00s", "1.58s", "10.0s", "12.3s", "1m 00s", "2m 05s", "1h 02m"]);
+        expect([999, 9140, 99_999, 173_400, 999_960, 2_500_000].map(formatTokens)).toEqual(["999", "9,140", "99,999", "173.4k", "1.00M", "2.50M"]);
+        expect([0, 0.0042, 0.043, 1.284].map(formatCost)).toEqual(["$0.00", "$0.0042", "$0.043", "$1.28"]);
     });
 
     it("截断不劈开代理对，放得下的原样返回", () => {

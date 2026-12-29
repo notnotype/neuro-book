@@ -63,7 +63,7 @@ const loopText = (loop: {round: number; maxRounds: number}): string => `${loop.r
 .mini-chain__link {
     width: 8px;
     height: 1.5px;
-    background: var(--border-strong);
+    background: var(--border-color);
 }
 
 .mini-chain__step {

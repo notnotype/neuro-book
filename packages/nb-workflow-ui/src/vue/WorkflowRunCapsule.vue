@@ -32,6 +32,7 @@ const emit = defineEmits<{
 }>();
 
 const {t} = useWorkflowText();
+const hasChain = computed(() => props.graph !== null && props.graph.nodes.length > 0);
 const cached = computed(() => props.graph?.nodes.filter((node) => node.cacheHit === true).length ?? 0);
 </script>
 
@@ -40,9 +41,11 @@ const cached = computed(() => props.graph?.nodes.filter((node) => node.cacheHit 
         <span class="run-capsule__dot" aria-hidden="true"></span>
         <span class="run-capsule__title" :title="title">{{ title }}</span>
         <span class="run-capsule__status" role="status">{{ statusText ?? t(`run.${tone}`) }}</span>
-        <WorkflowMiniChain v-if="graph !== null && graph.nodes.length > 0" class="run-capsule__chain" :graph="graph" :selected="selected" @select="(id) => emit('select', id)" />
-        <span v-if="cached > 0" class="run-capsule__meta" :title="t('run.cached', {count: cached})">
-            <svg class="run-capsule__bolt" viewBox="0 0 16 16" role="img" :aria-label="t('run.cached', {count: cached})"><path :d="BOLT_PATH" /></svg>{{ cached }}
+        <span v-if="hasChain" class="run-capsule__rule" aria-hidden="true"></span>
+        <WorkflowMiniChain v-if="hasChain" class="run-capsule__chain" :graph="graph!" :selected="selected" @select="(id) => emit('select', id)" />
+        <span v-if="cached > 0 || durationMs !== null" class="run-capsule__rule" aria-hidden="true"></span>
+        <span v-if="cached > 0" class="run-capsule__meta run-capsule__cached">
+            <svg class="run-capsule__bolt" viewBox="0 0 16 16" aria-hidden="true"><path :d="BOLT_PATH" /></svg>{{ t("run.cachedShort", {count: cached}) }}
         </span>
         <span v-if="durationMs !== null" class="run-capsule__meta run-capsule__time">{{ formatDuration(durationMs) }}</span>
         <span v-if="$slots.default || stoppable || expanded !== null" class="run-capsule__actions">
@@ -100,7 +103,7 @@ const cached = computed(() => props.graph?.nodes.filter((node) => node.cacheHit 
 .run-capsule__title {
     overflow: hidden;
     min-width: 3em;
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-strong);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -111,9 +114,15 @@ const cached = computed(() => props.graph?.nodes.filter((node) => node.cacheHit 
     white-space: nowrap;
 }
 
+.run-capsule__rule {
+    flex: none;
+    width: 1px;
+    height: 14px;
+    background: var(--border-color);
+}
+
 .run-capsule__chain {
     flex: none;
-    margin-inline: var(--space-2);
 }
 
 .run-capsule__meta {
@@ -143,5 +152,12 @@ const cached = computed(() => props.graph?.nodes.filter((node) => node.cacheHit 
     flex: none;
     align-items: center;
     gap: var(--space-1);
+}
+
+/* 手机宽度放不下全部：缓存命中在画布标题行还有一份，先让它走，耗时与展开按钮留住。 */
+@container (max-width: 420px) {
+    .run-capsule__cached {
+        display: none;
+    }
 }
 </style>
