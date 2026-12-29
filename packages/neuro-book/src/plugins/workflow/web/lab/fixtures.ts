@@ -7,7 +7,7 @@ import type WorkflowRunsView from "nbook/plugins/workflow/web/components/Workflo
 /** 运行与对话由包装组件在内存里建（`sample-session.ts`）；场景的输入只是占位，不读。 */
 const view = {props: {context: {id: "nbook.workflow.runs", generation: 1, visible: {value: true}, location: {value: "panel" as const}}, session: {runs: {value: []}, bound: true, opened: {value: null}}}};
 const page = {props: {context: {recent: [] as readonly string[], arg: "run-waiting", state: {selected: "t/gate"}}, session: {runs: {value: []}, bound: true, opened: {value: null}}}};
-const panel = {props: {handle: {project: "p-xingxia", run: "", state: {value: "ready" as const}, summary: {value: null}, graph: {value: null}, live: {value: {}}, stopping: {value: false}}, parts: null, selected: null}};
+const panel = {props: {handle: {project: "p-xingxia", run: "", state: {value: "ready" as const}, summary: {value: null}, graph: {value: null}, live: {value: {}}, stopping: {value: false}}, parts: null}, model: {selected: null}};
 const card = {props: {call: {status: "success", args: {}}, sessionId: null}};
 
 export const fixtures: LabFixture[] = [

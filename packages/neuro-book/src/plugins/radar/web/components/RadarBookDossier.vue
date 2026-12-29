@@ -315,7 +315,7 @@ watch(
 
             <div class="flex shrink-0 items-center gap-1">
                 <span v-if="boardRow && boardRow.rankPos !== null" class="pr-1 text-[length:var(--text-xs)] tabular-nums text-[var(--text-secondary)]">
-                    {{ t("dossier.currentRank", {rank: boardRow.rankPos}) }}<template v-if="work && work.honorBadges.length > 0"> · {{ work.honorBadges[0] }}</template>
+                    {{ t("dossier.currentRank", {rank: boardRow.rankPos}) }}<template v-if="work?.honorBadges?.[0]"> · {{ work.honorBadges[0] }}</template>
                 </span>
                 <button
                     v-if="work"
