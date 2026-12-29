@@ -142,10 +142,12 @@ function onKey(event: KeyboardEvent): void {
             <ul v-if="node.rolls.length > 0" class="rp-turn__rolls" :aria-label="text('turn.rolls')">
                 <RollLine v-for="(roll, index) in node.rolls" :key="roll.id ?? index" tag="li" :roll="roll" />
             </ul>
-            <button v-if="here && node.kind === 'host' && node.lore.length > 0" type="button" class="rp-turn__whisper nb-ui-focus-ring" data-rp-lore-whisper @click="emit('lore')">
-                <span class="rp-turn__whisper-dot" aria-hidden="true" />
-                <span>{{ text("stage.lore", {names: node.lore.join("、")}) }}</span>
-            </button>
+            <div v-if="here && node.kind === 'host' && node.lore.length > 0" class="rp-turn__whisper-wrap">
+                <button type="button" class="rp-turn__whisper nb-ui-focus-ring" data-rp-lore-whisper @click="emit('lore')">
+                    <span class="rp-turn__whisper-dot" aria-hidden="true" />
+                    <span>{{ text("stage.lore", {names: node.lore.join("、")}) }}</span>
+                </button>
+            </div>
         </div>
     </article>
 </template>
@@ -266,9 +268,9 @@ function onKey(event: KeyboardEvent): void {
 }
 
 .rp-turn:hover .rp-turn__action,
-.rp-turn__action.is-open,
 .rp-turn:focus-within .rp-turn__action,
-.rp-turn__action.is-on {
+.rp-turn .rp-turn__action.is-open,
+.rp-turn .rp-turn__action.is-on {
     opacity: 1;
 }
 
@@ -360,24 +362,29 @@ function onKey(event: KeyboardEvent): void {
     list-style: none;
 }
 
+.rp-turn__whisper-wrap {
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: var(--border-w) dashed var(--divider);
+}
+
 .rp-turn__whisper {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    width: 100%;
-    min-height: 28px;
-    margin-top: 4px;
-    padding-top: 8px;
-    border-top: var(--border-w) dashed var(--divider);
+    min-height: 24px;
+    margin-left: -4px;
+    padding: 0 4px;
     border-radius: var(--radius-inline);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     color: var(--text-muted);
     text-align: left;
-    transition: color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .rp-turn__whisper:hover {
+    background: var(--bg-hover);
     color: var(--text-main);
 }
 
@@ -449,7 +456,8 @@ function onKey(event: KeyboardEvent): void {
 }
 
 @media (hover: none) {
-    .rp-turn__action {
+    .rp-turn .rp-turn__action,
+    .rp-turn.is-here .rp-turn__action {
         opacity: 1;
     }
 }
@@ -474,7 +482,8 @@ function onKey(event: KeyboardEvent): void {
         display: none;
     }
 
-    .rp-turn__action {
+    .rp-turn .rp-turn__action,
+    .rp-turn.is-here .rp-turn__action {
         justify-content: center;
         width: 28px;
         padding: 0;

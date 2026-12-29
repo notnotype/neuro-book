@@ -151,7 +151,7 @@ onBeforeUnmount(() => observer?.disconnect());
                         <span>{{ game.name }}</span>
                         <span v-if="game.card.removed > 0"><CleanedMark :count="game.card.removed" :load="cleaned" /></span>
                         <span data-rp-experimental>{{ text("common.experimental") }}</span>
-                        <button type="button" class="rp-title__change nb-ui-focus-ring" data-rp-change-card @click="emit('shelf')">{{ text("stage.changeCard") }}</button>
+                        <span><button type="button" class="rp-title__change nb-ui-focus-ring" data-rp-change-card @click="emit('shelf')">{{ text("stage.changeCard") }}</button></span>
                     </div>
                     <span class="rp-title__rule" aria-hidden="true" />
                 </header>
