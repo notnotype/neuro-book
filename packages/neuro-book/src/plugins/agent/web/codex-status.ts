@@ -38,6 +38,8 @@ export interface CodexStatus {
     prepare(): Promise<void>;
     /** 同上，已经实时核对过能用时不再问。 */
     ensure(): void;
+    /** 本机缓存读完了（读不出来也算）。 */
+    readonly hydrated: Readonly<ShallowRef<boolean>>;
     /** 这个窗口是否已经向后端进程问过（仅水合本机缓存不算问过）。 */
     asked(): boolean;
     load(options?: {readonly reconnect?: boolean}): Promise<void>;
@@ -60,6 +62,7 @@ export function createCodexStatus(
     const runtimeParam = runtime === "codex" ? {} : {runtime};
     const cache = options.cache ?? null;
     const now = options.now ?? (() => Date.now());
+    const hydrated = shallowRef(cache === null);
     let usable: "no" | "asking" | "yes" = "no";
     // `asked` / `adopted` 单调追踪实时请求对 `failure` 与 `catalog` 的结论；`loadAsked` 与 `activeLoads` 独立管理 `overview` 与 `loading`，
     // 防止交错的 `prepare()` 抢走序号后让 `loading` 永远停在 true。
@@ -83,7 +86,9 @@ export function createCodexStatus(
     };
 
     if (cache !== null) {
-        void cache.read(runtime).then(hydrate).catch(() => undefined);
+        void cache.read(runtime).then(hydrate).catch(() => undefined).finally(() => {
+            hydrated.value = true;
+        });
     }
 
     const prepare = async (): Promise<void> => {
@@ -183,6 +188,7 @@ export function createCodexStatus(
         ensure: () => {
             if (usable === "no") void prepare();
         },
+        hydrated,
         asked: () => asked > 0,
         load,
         login,

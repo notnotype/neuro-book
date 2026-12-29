@@ -9,6 +9,7 @@ import type {FilterBarOption, SelectOption} from "@notnotype/nb-ui/components";
 
 import type {ChatFailure, CodexModel, CodexOverview, ExternalRuntime} from "../../shared/external-chats";
 import type {ExternalModelsMap, ExternalModelSetting} from "../../shared/settings";
+import {externalModelKey} from "../external-models";
 import type {useAgentPageText} from "../text";
 
 export type AgentPageTranslate = ReturnType<typeof useAgentPageText>;
@@ -123,7 +124,7 @@ export function installCommandForRuntime(runtime: ExternalRuntime): string | nul
 }
 
 export function starKeyOfExternalModel(runtime: ExternalRuntime, modelId: string): string {
-    return `external:${runtime}/${modelId}`;
+    return externalModelKey(runtime, modelId);
 }
 
 export function effectiveModelEffort(model: CodexModel, overrides: ExternalModelsMap): string {

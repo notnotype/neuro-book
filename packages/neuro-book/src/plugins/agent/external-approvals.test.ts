@@ -320,7 +320,7 @@ describe("窗口里的卡", () => {
         const stop = new AbortController();
         stops.push(stop);
         const view = createExternalApprovals({
-            shownChat: () => null,
+            isShown: () => false,
             remote: s.approvals,
             sessions: s.remote.use(agentSessionsContract),
             card: () => undefined,

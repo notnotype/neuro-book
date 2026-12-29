@@ -257,7 +257,6 @@ export default {
             realmProviderNote: "API 密钥或账号直连",
             realmExternal: "外部 Agent · 本机程序",
             realmExternalNote: "用官方登录与额度",
-            needsNewChat: "要新开一场",
         },
         context: "上下文 {{used}} / {{limit}}（{{percent}}）",
         thinking: {

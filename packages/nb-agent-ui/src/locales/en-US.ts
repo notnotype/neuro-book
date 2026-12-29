@@ -266,7 +266,6 @@ export default {
             realmProviderNote: "API key or account",
             realmExternal: "External agents · on this computer",
             realmExternalNote: "Official sign-in and usage",
-            needsNewChat: "Start a new chat",
         },
         context: "Context {{used}} / {{limit}} ({{percent}})",
         thinking: {
