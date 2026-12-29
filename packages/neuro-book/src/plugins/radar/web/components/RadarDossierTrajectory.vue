@@ -102,9 +102,13 @@ const dailyWordsText = computed(() => {
                         {{ formatShortMonthDay(tick.date) }}
                     </text>
                 </svg>
-                <p v-else class="py-3 text-center text-[length:var(--text-xs)] text-[var(--text-muted)]">
-                    {{ t("macro.day1TrendLockedTitle") }}
-                </p>
+                <div v-else data-testid="radar-trajectory-single-day" class="py-3 text-center text-[length:var(--text-xs)] text-[var(--text-muted)]">
+                    <p v-if="chart.singleDate && chart.singleRank != null" class="mb-1 tabular-nums text-[var(--text-secondary)]">
+                        {{ formatShortMonthDay(chart.singleDate) }} ·
+                        <span class="font-semibold text-[var(--text-main)]">{{ t("dossier.rankNth", {rank: chart.singleRank}) }}</span>
+                    </p>
+                    <p>{{ t("macro.day1TrendLockedTitle") }}</p>
+                </div>
             </div>
 
             <div v-if="chart.ready" class="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 text-[length:var(--text-xs)] tabular-nums text-[var(--text-secondary)]">

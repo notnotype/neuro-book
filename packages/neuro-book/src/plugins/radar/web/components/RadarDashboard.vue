@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, watch, type Ref} from "vue";
 
 import type {SplitterGestureState} from "@notnotype/nb-layout";
 import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";

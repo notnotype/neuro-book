@@ -580,7 +580,7 @@ const keywordChips = computed<KeywordChip[]>(() => {
 .radar-keyword-row {
     padding-right: 20px;
     scrollbar-width: none;
-    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to right, black calc(100% - 20px), transparent);
 }
 
 .radar-boxplot-box {

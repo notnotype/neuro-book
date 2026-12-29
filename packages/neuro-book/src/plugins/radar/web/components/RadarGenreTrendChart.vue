@@ -4,7 +4,7 @@ import {computed, ref} from "vue";
 import type {RadarDashboardController} from "../dashboard-controller";
 import {formatMetricValue, formatShortMonthDay} from "../formatters";
 import {useRadarText} from "../text";
-import {buildTrendChart, TREND_PAD, type TrendSeriesModel} from "./RadarGenreTrendChart";
+import {buildTrendChart, fitSeriesLabel, TREND_PAD, trendStopRect, type TrendSeriesModel} from "./RadarGenreTrendChart";
 import {useMeasuredWidth} from "./useMeasuredWidth";
 
 defineOptions({name: "RadarGenreTrendChart"});
@@ -81,10 +81,6 @@ function activeDot(s: TrendSeriesModel): TrendSeriesModel["dots"][number] | unde
     return s.dots.find((dot) => dot.dateIdx === activeIdx.value);
 }
 
-function stopWidth(dates: readonly string[]): number {
-    return Math.max(24, (width.value - TREND_PAD.left - TREND_PAD.right) / Math.max(1, dates.length - 1));
-}
-
 function handleKeydown(ev: KeyboardEvent, idx: number): void {
     const model = chart.value;
     if (model === null) return;
@@ -150,7 +146,8 @@ function handleKeydown(ev: KeyboardEvent, idx: number): void {
                         :fill="s.stroke"
                         font-weight="600"
                     >
-                        {{ s.genre }}
+                        <title>{{ s.genre }}</title>
+                        {{ fitSeriesLabel(s.genre) }}
                     </text>
                 </g>
                 <rect
@@ -161,9 +158,9 @@ function handleKeydown(ev: KeyboardEvent, idx: number): void {
                     :data-trend-date-stop="date"
                     :data-testid="`radar-trend-date-stop-${date}`"
                     :aria-label="stopLabel(date)"
-                    :x="chart.xOf(idx) - stopWidth(chart.dates) / 2"
+                    :x="trendStopRect(chart, idx).x"
                     y="0"
-                    :width="stopWidth(chart.dates)"
+                    :width="trendStopRect(chart, idx).width"
                     :height="chart.height"
                     fill="transparent"
                     class="nb-ui-focus-ring-inset"

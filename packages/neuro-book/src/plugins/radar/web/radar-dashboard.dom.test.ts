@@ -1230,4 +1230,26 @@ describe("radar.dashboard-ui：加固后的行为", () => {
         await chip(gram).trigger("click");
         expect(controller.filter.keyword).toBe("");
     });
+
+    it("单书只有一天快照时写出那天的名次，不画折线", async () => {
+        const base = createMockRadarRemote();
+        const remote: RadarRemoteAdapter = {
+            ...base,
+            async queryWorkDossier(query) {
+                const res = await base.queryWorkDossier(query);
+                if (!res.ok) return res;
+                const {timeline} = res.value;
+                const point = {...timeline.points[0]!, snapshotDate: "2026-12-26", rankPos: 7};
+                return {ok: true, value: {...res.value, timeline: {...timeline, points: [point], compareWorks: []}}};
+            },
+        };
+        const {wrapper, controller} = mountDashboard({}, {}, "zh-CN", remote);
+        await controller.bootstrap("fanqie");
+        await controller.selectWork("fanqie:101");
+        await waitUntil("single-day", () => wrapper.find('[data-testid="radar-trajectory-single-day"]').exists());
+        const text = wrapper.find('[data-testid="radar-trajectory-single-day"]').text();
+        expect(text).toContain("12-26");
+        expect(text).toContain("第 7 名");
+        expect(text).toContain("积累次日快照");
+    });
 });

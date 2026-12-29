@@ -60,5 +60,5 @@ interface RadarBookDossierEmits {
 
 ## 隐藏通道理由
 
-- `state:local`：持有盯盘备注输入草稿、简介展开状态及自定义章节区间输入。
+- `state:local`：持有盯盘备注输入草稿、补采面板与简介的展开状态，以及滚动容器 DOM 引用。
 - `state:inject`：通过 `useRadarText()` 读取当前语言文案。

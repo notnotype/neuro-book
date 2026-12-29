@@ -76,7 +76,7 @@ export function buildDossierTrajectoryChart(
         const ratio = useTimeAxis && !Number.isNaN(ms)
             ? (ms - firstMs) / (lastMs - firstMs)
             : idx / (allDates.length - 1);
-        return left + Math.min(1, Math.max(0, ratio)) * (W - left - right);
+        return left + Math.min(1, Math.max(0, ratio)) * Math.max(1, W - left - right);
     };
 
     const rankVals = [...points, ...cmpPoints]

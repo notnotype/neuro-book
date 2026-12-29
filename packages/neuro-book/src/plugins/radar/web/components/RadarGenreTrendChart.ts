@@ -48,7 +48,39 @@ const STROKES = [
 ] as const;
 
 export function daysBetween(a: string, b: string): number {
-    return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+    const msA = Date.parse(`${a}T00:00:00Z`);
+    const msB = Date.parse(`${b}T00:00:00Z`);
+    if (Number.isNaN(msA) || Number.isNaN(msB)) return 1;
+    return Math.round((msB - msA) / 86_400_000);
+}
+
+/** 线尾留给赛道名的宽度约合六个汉字；西文字母按六成宽算。放不下就截断，全名由读数行与悬停给出。 */
+const LABEL_MAX_UNITS = 6;
+
+export function fitSeriesLabel(name: string): string {
+    const unitsOf = (ch: string): number => (ch.codePointAt(0)! > 0x2e7f ? 1 : 0.6);
+    const chars = [...name];
+    if (chars.reduce((sum, ch) => sum + unitsOf(ch), 0) <= LABEL_MAX_UNITS) return name;
+    let used = 1;
+    let out = "";
+    for (const ch of chars) {
+        used += unitsOf(ch);
+        if (used > LABEL_MAX_UNITS) break;
+        out += ch;
+    }
+    return `${out.trimEnd()}…`;
+}
+
+/**
+ * 某一天的指向与聚焦区。首尾两天只向绘图区外多伸一点：日期少时每格很宽，
+ * 不收住的话聚焦环会伸出画布被裁，右边还会盖住线尾赛道名的悬停。
+ */
+export function trendStopRect(chart: TrendChartModel, dateIdx: number): {readonly x: number; readonly width: number} {
+    const plotRight = chart.width - TREND_PAD.right;
+    const half = Math.max(24, (plotRight - TREND_PAD.left) / Math.max(1, chart.dates.length - 1)) / 2;
+    const center = chart.xOf(dateIdx);
+    const x = Math.max(TREND_PAD.left - 12, center - half);
+    return {x, width: Math.max(1, Math.min(plotRight + 8, center + half) - x)};
 }
 
 export function buildTrendChart(rawSeries: readonly GenreDailyTrendSeries[], width: number, height: number): TrendChartModel | null {
@@ -66,7 +98,10 @@ export function buildTrendChart(rawSeries: readonly GenreDailyTrendSeries[], wid
     const plotH = Math.max(1, height - TREND_PAD.top - TREND_PAD.bottom);
     const firstDate = dates[0]!;
     const totalDays = Math.max(1, daysBetween(firstDate, dates[dates.length - 1]!));
-    const xOf = (idx: number): number => TREND_PAD.left + (daysBetween(firstDate, dates[idx] ?? firstDate) / totalDays) * plotW;
+    // 混进认不出的日期时按次序等距排，否则后面的点会按天数算到画布外
+    const useTimeAxis = dates.every((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)));
+    const xOf = (idx: number): number => TREND_PAD.left
+        + (useTimeAxis ? daysBetween(firstDate, dates[idx] ?? firstDate) / totalDays : idx / (dates.length - 1)) * plotW;
     const yOf = (v: number): number => TREND_PAD.top + (1 - (v - min) / (max - min)) * plotH;
 
     const drawn = rawSeries.map((source, sIdx) => {
@@ -82,7 +117,8 @@ export function buildTrendChart(rawSeries: readonly GenreDailyTrendSeries[], wid
             }
             const x = Number(xOf(dateIdx).toFixed(1));
             const y = Number(yOf(val).toFixed(1));
-            path += `${prevDate === null || daysBetween(prevDate, date) > 1 ? "M" : "L"} ${x} ${y} `;
+            // 起笔处补一段零长线：前后都缺采的孤立点靠圆头线帽画成一个点，否则整点不可见
+            path += prevDate === null || daysBetween(prevDate, date) > 1 ? `M ${x} ${y} L ${x} ${y} ` : `L ${x} ${y} `;
             prevDate = date;
             dots.push({dateIdx, x, y, val});
         });
