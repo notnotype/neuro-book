@@ -1,5 +1,6 @@
-/** 设置里的 Codex 一段与额度弹层（同名 .md）：各种状态写什么、默认模型与思考等级写进设置、额度的降级说法。 */
+/** 设置里的外部程序子页（Codex / Antigravity，同名 .md）与额度弹层：7 态头部、启用总开关、受控官方登录、折叠程序位置、零横线模型清单（搜索/筛选/标星/思考档/单模型开关）。 */
 
+import {NB_AGENT_UI_CATALOGS} from "@notnotype/nb-agent-ui/locales";
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
@@ -7,18 +8,33 @@ import {createSettingsPageScene} from "nbook/plugins/settings/web/lab/page-scene
 import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import type {SettingDefinition} from "nbook/shared/settings";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
-import {NB_AGENT_UI_CATALOGS} from "@notnotype/nb-agent-ui/locales";
 
 import type {CodexOverview, ExternalRuntime} from "../../shared/external-chats";
 import {agentSettings} from "../../shared/settings";
 import {createCodexStatus} from "../codex-status";
 import {codexOverviewSample} from "../lab/codex-samples";
+import {createModelPicks} from "../model-picks";
 import {agentCatalogs} from "../text";
 import CodexPage from "./CodexPage.vue";
 import CodexUsagePopover from "./CodexUsagePopover.vue";
 
-const port = testTextPort("zh-CN", {"nbook.agent": agentCatalogs, "nbook.settings": settingsCatalogs, "nb-agent-ui": {source: "zh-CN", catalogs: NB_AGENT_UI_CATALOGS}});
-const {codexPath, codexModel, codexEffort, antigravityPath, antigravityModel, antigravityEffort} = agentSettings.settings;
+const port = testTextPort("zh-CN", {
+    "nbook.agent": agentCatalogs,
+    "nbook.settings": settingsCatalogs,
+    "nb-agent-ui": {source: "zh-CN", catalogs: NB_AGENT_UI_CATALOGS},
+});
+const {
+    codexPath,
+    codexEnabled,
+    codexModels,
+    codexModel,
+    codexEffort,
+    antigravityPath,
+    antigravityEnabled,
+    antigravityModels,
+    antigravityModel,
+    antigravityEffort,
+} = agentSettings.settings;
 const formatTime = (at: number): string => `@${String(at)}`;
 
 const cleanup: Array<() => void> = [];
@@ -27,20 +43,43 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-async function open(first: CodexOverview | string, values: Record<string, unknown> = {}, runtime: ExternalRuntime = "codex") {
+async function open(
+    first: CodexOverview | string,
+    values: Record<string, unknown> = {},
+    runtime: ExternalRuntime = "codex",
+    onLogin?: () => CodexOverview | null,
+) {
     let next = first;
     const asked: boolean[] = [];
-    // 服务端是边界：这里按合同交回全貌，真实的一侧见 `external-chats-view.test.ts`。
+    let loginCalls = 0;
+    const picks = createModelPicks(async () => null, () => undefined);
     const codex = createCodexStatus({
         prepare: async () => ({ok: false, code: "agent-stopping"}) as never,
+        login: async () => {
+            loginCalls += 1;
+            const after = onLogin?.() ?? null;
+            if (after !== null) next = after;
+            return {ok: true, value: {ok: true}} as never;
+        },
         overview: async ({reconnect}) => {
             asked.push(reconnect);
             return (typeof next === "string" ? {ok: false, code: next} : {ok: true, value: next}) as never;
         },
     }, () => undefined, runtime);
-    const defs = runtime === "antigravity" ? [antigravityPath, antigravityModel, antigravityEffort] : [codexPath, codexModel, codexEffort];
-    const scene = createSettingsPageScene({plugin: "nbook.agent", settings: defs as unknown as ReadonlyArray<SettingDefinition<unknown>>, strict: true, user: {values}});
-    const wrapper = mount(CodexPage, {props: {context: scene.context, settings: scene.settings, codex, runtime, formatTime}, global: {provide: provideText(port)}, attachTo: document.body});
+    const defs = runtime === "antigravity"
+        ? [antigravityPath, antigravityEnabled, antigravityModels, antigravityModel, antigravityEffort]
+        : [codexPath, codexEnabled, codexModels, codexModel, codexEffort];
+    const scene = createSettingsPageScene({
+        plugin: "nbook.agent",
+        settings: defs as unknown as ReadonlyArray<SettingDefinition<unknown>>,
+        strict: true,
+        user: {values},
+    });
+    const wrapper = mount(CodexPage, {
+        props: {context: scene.context, settings: scene.settings, codex, picks, runtime, formatTime},
+        global: {provide: provideText(port)},
+        attachTo: document.body,
+    });
     cleanup.push(() => {
         wrapper.unmount();
         scene.host.dispose();
@@ -57,73 +96,120 @@ async function open(first: CodexOverview | string, values: Record<string, unknow
         option.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
         await flushPromises();
     };
-    return {wrapper, asked, choose, values: () => scene.host.user.values(), answer: (value: CodexOverview | string) => void (next = value)};
+    return {
+        wrapper,
+        asked,
+        picks,
+        loginCalls: () => loginCalls,
+        choose,
+        values: () => scene.host.user.values(),
+        answer: (value: CodexOverview | string) => void (next = value),
+    };
 }
 
 describe("CodexPage", () => {
-    it("能用：版本、账号与套餐、额度窗口；重新检查要重启 Codex，刷新额度不要", async () => {
-        const {wrapper, asked} = await open(codexOverviewSample());
-        expect(wrapper.get("[data-codex-state]").text()).toBe("可以使用");
-        expect(wrapper.get("[data-codex-program]").text()).toContain("版本 0.166.0");
+    it("能用：显示正常可用、账号套餐、自动找到的版本与路径；重新检查重连进程，刷新清单不重连，且不重复放审批档位", async () => {
+        const {wrapper, asked, values} = await open(codexOverviewSample());
+        expect(wrapper.get("[data-codex-state]").text()).toContain("正常可用");
+        expect(wrapper.get("[data-codex-account]").text()).toContain("writer@example.com");
         expect(wrapper.get("[data-codex-account]").text()).toContain("ChatGPT Plus");
-        expect(wrapper.findAll("[data-codex-usage-window]").map((item) => item.text())).toEqual([expect.stringMatching(/5 小时.*已用 42%/su), expect.stringMatching(/每周.*已用 86%/su)]);
+        expect(wrapper.get("[data-codex-location]").text()).toContain("版本 0.166.0");
+        expect(wrapper.get("[data-codex-location]").text()).toContain("/usr/local/bin/codex");
+        // 全站只在「读写作品」留一处审批，程序页不放重复的四档/两档审批
+        expect(wrapper.text()).not.toContain("执行前先问");
+
         await wrapper.get("[data-codex-recheck]").trigger("click");
         await flushPromises();
-        await wrapper.get("[data-codex-usage-refresh]").trigger("click");
+        await wrapper.get("[data-codex-refresh-models]").trigger("click");
         await flushPromises();
         expect(asked).toEqual([false, true, false]);
-    });
 
-    it("默认模型与思考等级写进设置；选了没有思考等级的模型，等级停用、存着的不动", async () => {
-        const {wrapper, choose, values} = await open(codexOverviewSample());
-        expect(wrapper.get("[data-codex-model]").text()).toContain("跟随 Codex（GPT-6 Luna）");
-        expect(wrapper.get("[data-codex-effort]").text()).toContain("跟随 Codex（中）");
-        await choose("[data-codex-effort]", "高");
-        await choose("[data-codex-model]", "GPT-6 Mini");
-        expect(values()).toEqual({[codexEffort.key]: "high", [codexModel.key]: "gpt-6-mini"});
-        expect(wrapper.get("[data-codex-effort]").attributes("disabled")).toBeDefined();
-        expect(wrapper.get("[data-codex-model]").attributes("disabled")).toBeUndefined();
-    });
-
-    it("存着的模型用不了了：仍写着它，说明新对话实际用哪个", async () => {
-        const {wrapper} = await open(codexOverviewSample(), {[codexModel.key]: "gpt-4-old"});
-        expect(wrapper.get("[data-codex-model]").text()).toContain("gpt-4-old");
-        expect(wrapper.get("[data-codex-page]").text()).toContain("新对话会用 GPT-6 Luna");
-    });
-
-    it("没登录：写怎么办，不画账号与额度，默认值停用；登录后重新检查就有了", async () => {
-        const {wrapper, answer} = await open(codexOverviewSample("logged-out"));
-        expect(wrapper.get("[data-codex-program]").text()).toContain("codex login");
-        expect(wrapper.find("[data-codex-account]").exists()).toBe(false);
-        expect(wrapper.find("[data-codex-usage]").exists()).toBe(false);
-        expect(wrapper.get("[data-codex-model]").attributes("disabled")).toBeDefined();
-        answer(codexOverviewSample());
-        await wrapper.get("[data-codex-recheck]").trigger("click");
+        // 停用总开关：持久化 codexEnabled=false，头部状态变为已停用
+        await wrapper.get("[data-codex-enable-switch]").trigger("click");
         await flushPromises();
-        expect(wrapper.find("[data-codex-usage]").exists()).toBe(true);
-        expect(wrapper.get("[data-codex-model]").attributes("disabled")).toBeUndefined();
+        expect(values()[codexEnabled.key]).toBe(false);
+        expect(wrapper.get("[data-codex-state]").text()).toContain("已停用");
     });
 
-    it("自己填的位置无效：点明是这条路径的问题、怎么改，不叫用户去安装；默认模型停用", async () => {
-        const {wrapper} = await open(codexOverviewSample("invalid-path"));
-        expect(wrapper.get("[data-codex-state]").text()).toBe("自定义 Codex 路径无效");
-        expect(wrapper.get("[data-codex-program]").text()).toContain("检查路径，或还原成自动查找");
+    it("模型清单卡：支持搜索、无底槽筛选、标星常用、单模型思考档与单模型启用开关，不编造未上报的上下文窗口", async () => {
+        const {wrapper, choose, picks, values} = await open(codexOverviewSample());
+        expect(wrapper.findAll("[data-codex-model-row]")).toHaveLength(3);
+        expect(wrapper.get("[data-codex-catalog]").text()).toContain("3/3 在用");
+        // 协议未报上下文窗口时留空，绝不编造 400K / 1M
+        expect(wrapper.get("[data-codex-catalog]").text()).not.toMatch(/\b(?:400K|1M|200K)\b/u);
+
+        // 标星常用写入 ModelPicks
+        await wrapper.get('[data-codex-star="gpt-6-luna"]').trigger("click");
+        expect(picks.current().starred).toEqual(["external:codex/gpt-6-luna"]);
+
+        // 单模型思考档写进 codexModels，无思考档模型显示“无思考档”
+        expect(wrapper.find('[data-codex-model-effort="gpt-6-mini"]').exists()).toBe(false);
+        expect(wrapper.get('[data-codex-model-row="gpt-6-mini"]').text()).toContain("无思考档");
+        await choose('[data-codex-model-effort="gpt-6-luna"]', "思考 高");
+        expect(values()[codexModels.key]).toEqual({"gpt-6-luna": {defaultEffort: "high"}});
+
+        // 单模型启用开关写进 codexModels 并更新在用计数
+        await wrapper.get('[data-codex-model-switch="gpt-6-sol"]').trigger("click");
+        await flushPromises();
+        expect(values()[codexModels.key]).toEqual({
+            "gpt-6-luna": {defaultEffort: "high"},
+            "gpt-6-sol": {enabled: false},
+        });
+        expect(wrapper.get("[data-codex-catalog]").text()).toContain("2/3 在用");
+
+        // 搜索过滤与空结果一键清除筛选
+        await wrapper.get("[data-codex-model-search]").setValue("non-existent-model");
+        expect(wrapper.find("[data-codex-catalog-filtered-empty]").exists()).toBe(true);
+        await wrapper.get("[data-codex-clear-filter]").trigger("click");
+        expect(wrapper.findAll("[data-codex-model-row]")).toHaveLength(3);
+    });
+
+    it("未登录：提供官方受控登录按钮与命令参考；点击登录完成后自动重检并加载模型清单", async () => {
+        const {wrapper, loginCalls} = await open(codexOverviewSample("logged-out"), {}, "codex", () => codexOverviewSample("ready"));
+        expect(wrapper.get("[data-codex-state]").text()).toContain("未登录");
+        expect(wrapper.get("[data-codex-login-row]").text()).toContain("codex login");
+        expect(wrapper.find("[data-codex-catalog-unready]").exists()).toBe(true);
+
+        await wrapper.get("[data-codex-login]").trigger("click");
+        await flushPromises();
+        expect(loginCalls()).toBe(1);
+        expect(wrapper.get("[data-codex-state]").text()).toContain("正常可用");
+        expect(wrapper.findAll("[data-codex-model-row]")).toHaveLength(3);
+    });
+
+    it("程序位置折叠编辑与无效路径：常态收起、点修改路径展开保存，无效路径自动展开并通过框内恢复自动重连", async () => {
+        const normal = await open(codexOverviewSample("ready"));
+        expect(normal.wrapper.find("[data-codex-path-editor]").exists()).toBe(false);
+        await normal.wrapper.get("[data-codex-toggle-path]").trigger("click");
+        await flushPromises();
+        await normal.wrapper.get("[data-codex-path-input]").setValue("/bad/codex");
+        normal.answer(codexOverviewSample("invalid-path"));
+        await normal.wrapper.get("[data-codex-path-editor]").trigger("submit");
+        await flushPromises();
+        expect(normal.values()[codexPath.key]).toBe("/bad/codex");
+        expect(normal.wrapper.get("[data-codex-state]").text()).toContain("自定义 Codex 路径无效");
+
+        const {wrapper, values, answer} = await open(codexOverviewSample("invalid-path"), {[codexPath.key]: "/bad/codex"});
+        expect(wrapper.get("[data-codex-state]").text()).toContain("自定义 Codex 路径无效");
+        expect(wrapper.get("[data-codex-problem]").text()).toContain("检查路径，或还原成自动查找");
         expect(wrapper.find("[data-codex-guide]").exists()).toBe(false);
-        expect(wrapper.get("[data-codex-model]").attributes("disabled")).toBeDefined();
+
+        // 无效路径自动展开编辑框，直接点框内「恢复自动」清空路径并重连
+        answer(codexOverviewSample("ready"));
+        await wrapper.get("[data-codex-reset-path]").trigger("click");
+        await flushPromises();
+        expect(values()[codexPath.key]).toBe("");
+        expect(wrapper.get("[data-codex-state]").text()).toContain("正常可用");
     });
 
-    it("没装有安装说明；连状态都没查到时照实说", async () => {
+    it("未安装显示官方安装引导与命令；状态未查到时如实报告错误码", async () => {
         const missing = await open(codexOverviewSample("not-installed"));
+        expect(missing.wrapper.find("[data-codex-not-installed]").exists()).toBe(true);
         await missing.wrapper.get("[data-codex-guide]").trigger("click");
         expect(missing.wrapper.emitted("guide")).toHaveLength(1);
-        const {wrapper} = await open("connection-lost");
-        expect(wrapper.get("[data-codex-program]").text()).toContain("没有查到状态（connection-lost）");
-    });
 
-    it.each([["usage-failed", "这次没有取到额度"], ["api-key", "API 密钥按用量计费"], ["no-limits", "没有给出这个账号的额度"]] as const)("额度 %s：写一句话，不画条", async (scene, note) => {
-        const {wrapper} = await open(codexOverviewSample(scene));
-        expect(wrapper.get("[data-codex-usage-note]").text()).toContain(note);
-        expect(wrapper.findAll("[data-codex-usage-window]")).toHaveLength(0);
+        const {wrapper} = await open("connection-lost");
+        expect(wrapper.get("[data-codex-problem]").text()).toContain("没有查到状态（connection-lost）");
     });
 });
 
@@ -198,22 +284,22 @@ describe("CodexUsagePopover", () => {
 });
 
 describe("CodexPage (Antigravity 分区)", () => {
-    it("展示 agy 版本、Google AI Ultra 套餐、双组额度；选 Orchestrator 停用思考等级并写入 antigravity* 设置；未登录提示 agy login", async () => {
-        const {wrapper, choose, values, answer} = await open(codexOverviewSample("antigravity-ready"), {}, "antigravity");
+    it("展示 agy 版本、Google AI Ultra 套餐与 4 个模型清单；Orchestrator 无思考档，切换模型开关写入 antigravityModels；未登录展示 agy login", async () => {
+        const {wrapper, values, answer} = await open(codexOverviewSample("antigravity-ready"), {}, "antigravity");
         expect(wrapper.attributes("data-codex-page")).toBe("antigravity");
-        expect(wrapper.get("[data-codex-program]").text()).toContain("版本 1.6.4");
+        expect(wrapper.get("[data-codex-location]").text()).toContain("版本 1.6.4");
         expect(wrapper.get("[data-codex-account]").text()).toContain("Google AI Ultra");
-        expect(wrapper.findAll("[data-codex-usage-window]")).toHaveLength(4);
-        expect(wrapper.get("[data-codex-model]").text()).toContain("跟随 Antigravity（Gemini Neon）");
+        expect(wrapper.findAll("[data-codex-model-row]")).toHaveLength(4);
+        expect(wrapper.get('[data-codex-model-row="gemini-pro-orchestrator-neon"]').text()).toContain("无思考档");
 
-        await choose("[data-codex-model]", "Orchestrator (Neon)");
-        expect(values()).toEqual({[antigravityModel.key]: "gemini-pro-orchestrator-neon"});
-        expect(wrapper.get("[data-codex-effort]").attributes("disabled")).toBeDefined();
+        await wrapper.get('[data-codex-model-switch="claude-opus-5-5"]').trigger("click");
+        await flushPromises();
+        expect(values()[antigravityModels.key]).toEqual({"claude-opus-5-5": {enabled: false}});
 
         answer(codexOverviewSample("antigravity-logged-out"));
         await wrapper.get("[data-codex-recheck]").trigger("click");
         await flushPromises();
-        expect(wrapper.get("[data-codex-state]").text()).toBe("Antigravity 还没有登录");
-        expect(wrapper.get("[data-codex-program]").text()).toContain("agy login");
+        expect(wrapper.get("[data-codex-state]").text()).toContain("未登录");
+        expect(wrapper.get("[data-codex-login-row]").text()).toContain("agy login");
     });
 });

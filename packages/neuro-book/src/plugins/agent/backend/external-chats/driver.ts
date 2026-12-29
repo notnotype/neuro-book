@@ -83,6 +83,8 @@ export interface ExternalRuntimeDriver {
     readonly clientName: string;
     prepare(): Promise<{readonly ok: true; readonly catalog: CodexCatalog} | {readonly ok: false; readonly failure: ChatFailure}>;
     overview(reconnect: boolean): Promise<CodexOverview>;
+    /** 受控拉起官方命令行登录（不读写凭据、不反代）；退出后回收空闲旧进程以便重检。 */
+    login(): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}>;
     /** 检查这场对话在当前引擎进程上是否已打开且工作目录未变、也没有遗留未确认收口的停止轮次。 */
     hasOpenSession(chatId: string, sessionId: string, cwd: string): boolean;
     openSession(input: OpenSessionInput): Promise<OpenSessionResult>;

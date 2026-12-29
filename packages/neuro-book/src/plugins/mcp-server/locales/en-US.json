@@ -2,7 +2,7 @@
     "settingsPages": {
         "nbook": {
             "mcp-server": {
-                "title": "External agents",
+                "title": "Connection Config",
                 "description": "Let Codex, Antigravity and Claude Code read and write your projects with NeuroBook's tools"
             }
         }
@@ -24,6 +24,8 @@
         "staleError": "Latest refresh failed; showing the last loaded status",
         "retry": "Retry",
         "refresh": "Refresh",
+        "details": "Details",
+        "hideDetails": "Hide details",
         "forms": {
             "desktop": "Desktop-managed service",
             "cli": "Command-line service",
@@ -41,7 +43,8 @@
             "noHttp": "Internal connection only",
             "stateRoot": "Data {{label}}",
             "portShifted": "Default ports (4217/4218) busy; shifted",
-            "externalNote": "Closing desktop windows leaves this service running"
+            "externalNote": "Closing desktop windows leaves this service running",
+            "othersShort": "{{count}} other running"
         },
         "actions": {
             "adopt": "Switch to desktop-managed",
@@ -88,6 +91,8 @@
     },
     "page": {
         "title": "Connect them",
+        "disabledNotice": "External book access is currently off, so external programs cannot call NeuroBook's tools.",
+        "enableAction": "Enable Book Access",
         "project": {
             "title": "Which book",
             "none": "No project",
@@ -95,7 +100,7 @@
         },
         "connection": {
             "title": "Connect through",
-            "address": "Address",
+            "address": "Local address",
             "command": "nbook command",
             "target": "Current address targets: {{service}}",
             "portShifted": "Default ports (4217/4218) are busy, so this service shifted to {{origin}}; “nbook command” follows port changes automatically",

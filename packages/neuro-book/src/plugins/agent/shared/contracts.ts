@@ -12,6 +12,14 @@ import type {SessionHold} from "@notnotype/nb-harness/kit/sessions";
 import type {Text} from "@notnotype/nb-ui/text";
 import type {Component} from "vue";
 
+import type {
+    ExternalQuotaBrowserState,
+    ExternalQuotaGroupSummary,
+    ExternalQuotaProviderSummary,
+    ExternalQuotaWindowSummary,
+    StatusBarExternalQuota,
+} from "nbook/plugins/workbench/shared/contracts";
+
 import type {AgentProfileDeclaration, AgentToolDeclaration} from "./points";
 
 /** 别的内置插件贡献 Profile 用（跨插件的运行时导入只能指向合同，contributions.md 输出 7）：声明的助手与贡献点 id。 */
@@ -46,7 +54,7 @@ export type {AgentOwnerRootDeclaration} from "./owner-roots";
  * `TASK_ID` 定义在 remote.ts：它是 `startTask` 的线上格式，放在这里会让 remote.ts 与本文件互相在运行时导入。
  */
 export {agentSessionsContract, TASK_ID} from "./remote";
-export {PROFILES_SECTION} from "./settings";
+export {ANTIGRAVITY_SECTION, CODEX_SECTION, EXTERNAL_SECTION, EXTERNAL_USAGE_SECTION, PROFILES_SECTION} from "./settings";
 
 export type ProfileStatus = "ok" | "unavailable" | "error";
 
@@ -567,3 +575,14 @@ export interface ApprovalModeControl {
     load(): Promise<Component>;
 }
 export const approvalModeControlKey: ServiceKey<ApprovalModeControl> = defineServiceKey<ApprovalModeControl>("nbook.agent/approvalModeControl");
+
+/** 供“接入配置”页在外部读写总开关关闭时一键开启 `nbook.agent/externalCalls` 的内部命令 id。 */
+export const ENABLE_EXTERNAL_CALLS_COMMAND = "nbook.agent.enable-external-calls";
+
+export type {
+    ExternalQuotaBrowserState,
+    ExternalQuotaGroupSummary,
+    ExternalQuotaProviderSummary,
+    ExternalQuotaWindowSummary,
+    StatusBarExternalQuota,
+};

@@ -358,6 +358,11 @@ export class ExternalChats {
         return this.#driver(runtime).overview(reconnect);
     }
 
+    /** 受控拉起所选引擎的官方命令行登录，不读写凭据、不反代。 */
+    login(runtime: ExternalRuntime = "codex"): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> {
+        return this.#driver(runtime).login();
+    }
+
     async send(
         chat: string,
         text: string,

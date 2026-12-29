@@ -5,6 +5,7 @@ import {onBeforeUnmount} from "vue";
 import type {ExternalRuntime} from "nbook/plugins/agent/shared/external-chats";
 import CodexPage from "nbook/plugins/agent/web/components/CodexPage.vue";
 import {createCodexStatus} from "nbook/plugins/agent/web/codex-status";
+import {createModelPicks} from "nbook/plugins/agent/web/model-picks";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {SettingsService} from "nbook/shared/settings";
 
@@ -21,11 +22,15 @@ const props = withDefaults(defineProps<{
 });
 const emit = defineEmits<{guide: []}>();
 
+const picks = createModelPicks(async () => null, () => undefined);
+picks.star(props.runtime === "antigravity" ? "external:antigravity/gemini-4-neon" : "external:codex/gpt-6-luna", true);
+
 const LATENCY_MS = 600;
 let answers = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const codex = createCodexStatus({
     prepare: () => new Promise(() => undefined),
+    login: async () => ({ok: true, value: {ok: true}}) as never,
     // 头一次马上交回，画面直接是场景说的样子；“正在检查”那一格一直不回。
     overview: () => new Promise((resolve) => {
         const {sample} = props;
@@ -38,5 +43,5 @@ onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>
-    <CodexPage :context="context" :settings="settings" :codex="codex" :runtime="runtime" :format-time="sampleMoment" @guide="emit('guide')" />
+    <CodexPage :context="context" :settings="settings" :codex="codex" :picks="picks" :runtime="runtime" :format-time="sampleMoment" @guide="emit('guide')" />
 </template>

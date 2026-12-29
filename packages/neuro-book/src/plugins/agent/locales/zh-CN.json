@@ -123,6 +123,10 @@
             "title": "记下请求头",
             "description": "密钥会遮掉；自己的网关把密钥放在别的头里时遮不住"
         },
+        "codexEnabled": {
+            "title": "启用 Codex",
+            "description": "停用后从选模型与状态栏额度入口收起，不删历史对话与配置"
+        },
         "codexPath": {
             "title": "Codex 程序的位置",
             "description": "和 Codex 说话时用；空着就用电脑上装好的那个"
@@ -133,6 +137,14 @@
         "codexEffort": {
             "title": "思考等级"
         },
+        "codexModels": {
+            "title": "Codex 模型清单偏好",
+            "description": "逐模型的启用状态与默认思考档位"
+        },
+        "antigravityEnabled": {
+            "title": "启用 Antigravity",
+            "description": "停用后从选模型与状态栏额度入口收起，不删历史对话与配置"
+        },
         "antigravityPath": {
             "title": "Antigravity 程序的位置",
             "description": "和 Antigravity 说话时用；空着就用电脑上装好的 agy"
@@ -142,6 +154,10 @@
         },
         "antigravityEffort": {
             "title": "思考等级"
+        },
+        "antigravityModels": {
+            "title": "Antigravity 模型清单偏好",
+            "description": "逐模型的启用状态与默认思考档位"
         },
         "thinkingStyle": {
             "title": "思考动效样式",
@@ -828,6 +844,9 @@
         },
         "open-antigravity": {
             "title": "和 Antigravity 说话"
+        },
+        "enable-external-calls": {
+            "title": "允许外部 Agent 读写作品"
         }
     },
     "state": {
@@ -848,30 +867,46 @@
         }
     },
     "settingsPages": {
-        "external": {
-            "title": "外部 Agent",
-            "description": "后台常驻、终端命令与 Codex、Antigravity、Claude Code 这类程序的作品读写权限",
-            "access": "后台运行与外部接入",
-            "off": "“让 Codex、Antigravity、Claude Code 读写作品”关着，这一项不起作用",
+        "external-usage": {
+            "title": "用量",
+            "description": "Codex 与 Antigravity 的实时套餐额度、重置时间与备用换用模型",
             "keywords": {
-                "calls": "允许外部 Agent 调用、外部 Agent 的写入、审批模式、每次询问、命令行、订阅、系统托盘、后台运行、nbook 命令"
+                "usage": "用量、额度、限额、重置、剩余、套餐、quota",
+                "standby": "用完了能换谁、备用模型、换用"
+            }
+        },
+        "external": {
+            "title": "读写作品",
+            "description": "后台常驻、终端命令与 Codex、Antigravity、Claude Code 这类程序的作品读写权限",
+            "access": "外部读写权限与后台常驻",
+            "off": "“让 Codex、Antigravity、Claude Code 读写作品”关着，这一项不起作用",
+            "rules": {
+                "toggle": "已记住的规则（{{count}} 条）",
+                "expand": "展开",
+                "collapse": "收起",
+                "scopeNote": "只管经 NeuroBook 工具读写作品的调用，不管外部程序自带的命令工具。",
+                "empty": "还没有长期记住的规则；在审批卡上点“以后都允许”后会列在这里。",
+                "revoke": "撤回"
+            },
+            "keywords": {
+                "calls": "允许外部 Agent 调用、外部 Agent 的写入、读写作品、审批模式、每次询问、已放行规则、命令行、订阅、系统托盘、后台运行、nbook 命令"
             }
         },
         "antigravity": {
             "title": "Antigravity",
-            "description": "能不能用、登录的账号、新对话默认的模型、还剩多少额度",
+            "description": "能不能用、登录的账号、可用模型清单、默认思考档位",
             "keywords": {
                 "usage": "额度、用量、限额、重置、agy",
-                "model": "默认模型、思考等级、Gemini、Claude",
+                "model": "模型清单、默认模型、思考等级、Gemini、Claude",
                 "account": "登录、Google 账号、套餐、版本、ACP"
             }
         },
         "codex": {
             "title": "Codex",
-            "description": "能不能用、登录的账号、新对话默认的模型、还剩多少额度",
+            "description": "能不能用、登录的账号、可用模型清单、默认思考档位",
             "keywords": {
                 "usage": "额度、用量、限额、重置",
-                "model": "默认模型、思考等级",
+                "model": "模型清单、默认模型、思考等级",
                 "account": "登录、账号、套餐、版本"
             },
             "checking": "正在检查",
@@ -895,7 +930,83 @@
             "noEffort": "{{name}} 不能调思考等级",
             "needsCodex": "{{agent}} 能用之后才能选",
             "program": "程序",
-            "unavailable": "没有查到"
+            "unavailable": "没有查到",
+            "status": {
+                "ready": "正常可用",
+                "disabled": "已停用",
+                "checking": "正在检查",
+                "notInstalled": "未安装",
+                "notLoggedIn": "未登录",
+                "expired": "登录已过期",
+                "invalidPath": "自定义 {{agent}} 路径无效",
+                "catalogFailed": "清单未取到",
+                "quotaExhausted": "额度已用完",
+                "startFailed": "启动失败"
+            },
+            "viewUsage": "查看用量",
+            "enabledLabel": "已启用",
+            "disabledLabel": "已停用",
+            "toggleAgent": "启用或停用 {{agent}}",
+            "install": {
+                "missingTitle": "尚未在这台电脑上找到 {{agent}}",
+                "missingHint": "装好官方程序后点重新检测，或手动填写已有程序路径",
+                "detect": "重新检测",
+                "manualPath": "手动填路径",
+                "copy": "复制",
+                "copied": "已复制"
+            },
+            "auth": {
+                "notLoggedInTitle": "未登录",
+                "notLoggedInHint": "点右侧唤起官方登录，或在终端运行 {{command}}",
+                "loginAction": "登录账号",
+                "loggingIn": "等待登录…",
+                "copyCommand": "复制命令",
+                "localLoginMeta": "{{plan}} · 本机官方程序登录",
+                "localLoginOnly": "已由本机官方程序登录"
+            },
+            "location": {
+                "auto": "程序位置 · 自动找到",
+                "custom": "程序位置 · 已手动指定",
+                "autoWithVersion": "程序位置 · 自动找到（版本 {{version}}）",
+                "customWithVersion": "程序位置 · 已手动指定（版本 {{version}}）",
+                "autoPlaceholder": "按系统 PATH 自动查找",
+                "edit": "修改路径",
+                "collapse": "收起",
+                "inputPlaceholder": "输入可执行文件完整路径",
+                "resetAuto": "恢复自动",
+                "save": "保存"
+            },
+            "catalog": {
+                "title": "模型清单",
+                "count": "{{enabled}}/{{total}} 在用",
+                "fetchedAt": "上次获取 {{time}}",
+                "refresh": "刷新模型清单",
+                "searchPlaceholder": "搜索模型…",
+                "filters": {
+                    "all": "全部",
+                    "reasoning": "推理",
+                    "vision": "看图",
+                    "enabled": "在用",
+                    "starred": "已标星常用",
+                    "noVision": "不支持看图",
+                    "ariaLabel": "筛选模型"
+                },
+                "star": "标为常用",
+                "unstar": "移出常用",
+                "capReasoning": "支持思考推理",
+                "capVision": "支持看图",
+                "capNoVision": "不支持看图",
+                "effortPrefix": "思考 {{level}}",
+                "noEffortShort": "无思考档",
+                "enableModel": "启用 {{name}}",
+                "loading": "正在读取可用模型清单…",
+                "failed": "上次没取到模型清单。",
+                "retry": "重试获取",
+                "notReady": "安装并登录后，可用模型会自动列在这里。",
+                "customProvider": "当前使用自定义服务商配置，模型由外部程序自身配置决定。",
+                "filteredEmpty": "当前筛选条件下没有模型",
+                "clearFilter": "清除筛选"
+            }
         },
         "status-line": {
             "title": "输入框下面那一行",
@@ -1467,5 +1578,66 @@
             "noneApiKey": "API 密钥按用量计费，没有套餐额度",
             "noneGcp": "Google Cloud 按用量计费，没有套餐额度"
         }
+    },
+    "externalUsage": {
+        "rail": {
+            "ariaLabel": "外部 Agent 目录",
+            "narrowSelect": "切换外部 Agent 分区",
+            "groupShared": "共用",
+            "groupPrograms": "本机程序",
+            "usage": "用量",
+            "access": "读写作品",
+            "mcp": "接入配置",
+            "offBadge": "已关",
+            "disabledBadge": "已停",
+            "usingCount": "{{count}} 个在用"
+        },
+        "verdict": {
+            "exhausted": "{{agent}} 当前额度已用完，可先换用其他模型接着写",
+            "exhaustedReset": "{{agent}} 当前额度已用完（{{reset}}）",
+            "tight": "{{agent}} 当前已用 {{percent}}%，注意余量",
+            "tightGroup": "{{agent}} · {{group}} 已用 {{percent}}%（{{reset}}）",
+            "bothReady": "两家外部程序当前都可正常使用",
+            "oneReady": "{{agent}} 当前可正常使用",
+            "noneReady": "启用并登录外部程序后，可在这里查看实时额度",
+            "refresh": "刷新"
+        },
+        "card": {
+            "canWrite": "还能写",
+            "tight": "余量偏紧",
+            "exhausted": "已用完",
+            "payg": "按量计费",
+            "disabled": "已停用",
+            "notInstalled": "未安装",
+            "notLoggedIn": "未登录",
+            "invalidPath": "路径无效",
+            "checking": "检查中",
+            "failedBadge": "未取到",
+            "primaryGroup": "主限额",
+            "disabledHint": "已停用，重新启用后可查看额度",
+            "notInstalledHint": "本机尚未安装官方程序",
+            "invalidPathHint": "自定义程序路径无效，请先修正路径",
+            "notLoggedInHint": "登录后自动读取套餐额度",
+            "goFix": "去处理",
+            "localAuth": "使用本机程序自带登录",
+            "manageModels": "账号与模型"
+        },
+        "standby": {
+            "title": "额度用完时可先换用",
+            "meta": "来自已接通的服务商或另一家空闲外部程序",
+            "builtinOrigin": "{{provider}} · 自己接的服务商",
+            "externalOrigin": "本机外部程序 · 余量充足",
+            "openRoles": "去设为默认",
+            "openExternalChat": "去开启对话"
+        }
+    },
+    "externalQuota": {
+        "disabled": "已停用",
+        "notInstalled": "未安装官方程序",
+        "invalidPath": "程序路径无效",
+        "notLoggedIn": "尚未登录",
+        "shortFailed": "未取到",
+        "shortPayg": "按量",
+        "capsuleTitle": "{{agent}} · 已用 {{percent}}%"
     }
 }

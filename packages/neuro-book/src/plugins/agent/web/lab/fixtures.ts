@@ -1,5 +1,7 @@
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type ExternalAccessPage from "nbook/plugins/agent/web/components/ExternalAccessPage.vue";
+import type ExternalAgentRail from "nbook/plugins/agent/web/components/ExternalAgentRail.vue";
+import type ExternalUsagePage from "nbook/plugins/agent/web/components/ExternalUsagePage.vue";
 import type RequestTracePage from "nbook/plugins/agent/web/components/RequestTracePage.vue";
 import type StatusLinePage from "nbook/plugins/agent/web/components/StatusLinePage.vue";
 import {agentSettings} from "nbook/plugins/agent/shared/settings";
@@ -56,11 +58,83 @@ const SKILL_PAGE_ENTRIES: readonly SkillEntry[] = [
 
 
 export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof ExternalUsagePage>({
+        component: "ExternalUsagePage",
+        noInput: "挂载完整 SettingsWindow 驱动「外部 Agent」5 个常驻左栏子页与「服务商与模型」对称互跳",
+        defaultHeight: 780,
+        scenes: [
+            {id: "usage-ready", label: "共用 · 用量：Codex 双环仪盘（86% 偏紧告警）+ Antigravity 双模型组 + 底部备用可换模型"},
+            {id: "usage-exhausted", label: "共用 · 用量：Codex 100% 满额红 + 一眼结论满额提示"},
+            {id: "usage-payg-failed", label: "共用 · 用量：API 密钥按量计费 + 另一家拉取失败可重试"},
+            {id: "access-desktop", label: "共用 · 读写作品：两档审批 + 已记住规则 + 桌面常驻 + 下半卡单行安静本地服务"},
+            {id: "access-service-expanded", label: "共用 · 读写作品：下半卡展开本地服务详情（端口顺延与多实例排障）"},
+            {id: "mcp-enabled", label: "共用 · 接入配置：无底槽连接方式切换 + 选作品 + 三张品牌配置卡"},
+            {id: "mcp-disabled", label: "共用 · 接入配置：外部总开关关闭提示与一键开启读写权限"},
+            {id: "codex-ready", label: "本机程序 · Codex：正常可用 + 启用开关 + 折叠程序位置 + 零横线模型清单"},
+            {id: "codex-not-installed", label: "本机程序 · Codex：未安装官方引导、复制命令与手动填路径"},
+            {id: "antigravity-ready", label: "本机程序 · Antigravity：Google AI Ultra + Gemini/Claude/Orchestrator 清单"},
+            {id: "antigravity-logged-out", label: "本机程序 · Antigravity：未登录唤起官方登录与终端命令参考"},
+            {id: "english", label: "英文界面（en-US，740px/390px 窄窗自动折成顶栏下拉）"},
+        ],
+        load: async () => (await import("./ExternalUsagePageFixture.vue")).default,
+    }),
+    defineLabFixture<typeof ExternalAgentRail>({
+        component: "ExternalAgentRail",
+        scenes: [
+            {
+                id: "default",
+                label: "左栏常驻目录：共用（用量 / 读写作品 / 接入配置）+ 本机程序（在用模型数）",
+                input: {
+                    props: {
+                        selected: "usage",
+                        usageTone: "ok",
+                        accessEnabled: true,
+                        programs: [
+                            {id: "codex", iconId: "openai-codex", name: "Codex", enabled: true, enabledModelCount: 3, statusTone: "ok", statusText: "正常可用", troubled: false},
+                            {id: "antigravity", iconId: "google-antigravity", name: "Antigravity", enabled: true, enabledModelCount: 4, statusTone: "warning", statusText: "余量偏紧", troubled: false},
+                        ],
+                    },
+                },
+            },
+            {
+                id: "troubled-and-off",
+                label: "读写已关 + Codex 未登录告警点 + Antigravity 已停用",
+                input: {
+                    props: {
+                        selected: "codex",
+                        usageTone: "warning",
+                        accessEnabled: false,
+                        programs: [
+                            {id: "codex", iconId: "openai-codex", name: "Codex", enabled: true, enabledModelCount: null, statusTone: "warning", statusText: "未登录", troubled: true},
+                            {id: "antigravity", iconId: "google-antigravity", name: "Antigravity", enabled: false, enabledModelCount: null, statusTone: "muted", statusText: "已停用", troubled: false},
+                        ],
+                    },
+                },
+            },
+            {
+                id: "english",
+                label: "英文界面（容器 ≤740px 时折成顶栏下拉）",
+                input: {
+                    props: {
+                        selected: "usage",
+                        usageTone: "ok",
+                        accessEnabled: true,
+                        programs: [
+                            {id: "codex", iconId: "openai-codex", name: "Codex", enabled: true, enabledModelCount: 3, statusTone: "ok", statusText: "Ready", troubled: false},
+                            {id: "antigravity", iconId: "google-antigravity", name: "Antigravity", enabled: true, enabledModelCount: 4, statusTone: "ok", statusText: "Ready", troubled: false},
+                        ],
+                    },
+                },
+            },
+        ],
+        load: async () => withAgentPageText(createSubjectFixture<typeof ExternalAgentRail>((await import("nbook/plugins/agent/web/components/ExternalAgentRail.vue")).default, {events: ["select"], writeBack: {select: {layer: "props", key: "selected"}}, class: "w-full p-3"})),
+    }),
     defineLabFixture<SettingsPageSubject<typeof ExternalAccessPage>>({
         component: "ExternalAccessPage",
         scenes: [
             {id: "default", label: "缺省（浏览器）：能读写，写入都放手", input: {props: {showTerminalCommand: false}}},
-            {id: "desktop", label: "桌面版：含关窗留系统托盘与终端 nbook 命令", input: {props: {showTerminalCommand: true}}},
+            {id: "with-rules", label: "带 3 条已记住规则：展开查看人话翻译与逐条撤回", input: {props: {showTerminalCommand: false}}},
+            {id: "desktop", label: "桌面版：含关窗留系统托盘、终端 nbook 命令与已记住规则", input: {props: {showTerminalCommand: true}}},
             {id: "off", label: "总开关关着：写入的审批方式停用", input: {props: {showTerminalCommand: false}}},
             {id: "off-english", label: "英文界面：总开关关着", input: {props: {showTerminalCommand: false}}},
         ],

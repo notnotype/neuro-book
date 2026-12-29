@@ -17,11 +17,13 @@ import type {TextRef} from "@notnotype/nb-ui/text";
 import type {TextResolver} from "nbook/shared/localized-text";
 
 import {ATTACHMENT_LIMIT_BYTES} from "../shared/attachments";
-import {CHAT_IMAGE_LIMIT, CHAT_TEXT_LIMIT, EXTERNAL_MEDIA_SCHEME, externalRuntimes, resolveRuntime} from "../shared/external-chats";
+import {applyExternalModelSettings, CHAT_IMAGE_LIMIT, CHAT_TEXT_LIMIT, EXTERNAL_MEDIA_SCHEME, externalRuntimes, resolveRuntime} from "../shared/external-chats";
 import type {ChatFailure, ChatFailureCode, ChatImageAttachment, ChatItem, ChatRecordItem, externalChatsContract, ExternalRuntime, RuntimePick} from "../shared/external-chats";
+import type {ExternalModelsMap} from "../shared/settings";
 import {agentText} from "../shared/text";
 import {createCodexStatus} from "./codex-status";
 import type {CodexStatus} from "./codex-status";
+import type {ExternalRuntimeCache} from "./external-runtime-cache";
 import type {ExternalAnswer, ExternalApprovals} from "./external-approvals";
 import {createChatTranscript} from "./external-chat-messages";
 import type {ChatTranscript} from "./external-chat-messages";
@@ -101,6 +103,10 @@ export interface ExternalChatsDeps {
     /** 设置里填的 Codex 程序位置；响应式。 */
     readonly executable: () => string;
     readonly executableFor?: (runtime: ExternalRuntime) => string;
+    /** 逐模型开关与默认思考档覆盖；响应式。 */
+    readonly modelOverridesFor?: (runtime: ExternalRuntime) => ExternalModelsMap;
+    /** 本机脱敏缓存：用于启动零冷启额度与设置页首屏清单水合。 */
+    readonly runtimeCache?: ExternalRuntimeCache | null;
     readonly notify: (message: TextRef) => void;
     readonly report: (code: string, message: string) => void;
 }
@@ -132,6 +138,8 @@ export interface ExternalChats {
     readonly runtimes: Readonly<Record<ExternalRuntime, CodexStatus>>;
     /** 有几场有没看过的回复：视图入口的角标。 */
     readonly unread: ComputedRef<number>;
+    /** 视图此刻是否正在绘制。 */
+    readonly drawn: Readonly<ShallowRef<boolean>>;
     /** 视图正画着哪一场；没画着时为 null。底部的审批卡据此让开。 */
     readonly shown: ComputedRef<string | null>;
     /** 视图此刻看不看得见（页面切到后台不算看得见）。 */
@@ -200,6 +208,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     let stopped = false;
     let asked = 0;
     let adopted = 0;
+    const runningChats = new Map<string, ExternalRuntime>();
     const refresh = async (): Promise<void> => {
         asked += 1;
         const mine = asked;
@@ -209,7 +218,22 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         loading.value = false;
         listError.value = result.ok ? null : say("externalChats.listFailed", {code: result.code});
         if (!result.ok) return;
+        const finishedRuntimes = new Set<ExternalRuntime>();
+        const nextRunning = new Map<string, ExternalRuntime>();
+        for (const entry of result.value.items) {
+            if (entry.running) {
+                nextRunning.set(entry.id, entry.runtime);
+            } else if (runningChats.has(entry.id)) {
+                finishedRuntimes.add(entry.runtime);
+            }
+        }
+        runningChats.clear();
+        for (const [id, engine] of nextRunning) runningChats.set(id, engine);
         chats.value = result.value.items;
+        // 某个外部程序刚说完一轮：此时引擎进程正温热在线，静默刷一次额度与本机缓存。
+        for (const engine of finishedRuntimes) {
+            void runtimes[engine].load();
+        }
         // 别的窗口删掉了眼前这一场：回到新对话。
         if (open.value !== null && !result.value.items.some((chat) => chat.id === open.value?.id)) select(null);
     };
@@ -238,8 +262,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
 
     // ─── 各引擎能不能用 ─────────────────────────────────────────────────
 
-    const codex = createCodexStatus(remote, deps.report, "codex");
-    const antigravity = createCodexStatus(remote, deps.report, "antigravity");
+    const statusOpts = {cache: deps.runtimeCache ?? null, now: deps.now};
+    const codex = createCodexStatus(remote, deps.report, "codex", statusOpts);
+    const antigravity = createCodexStatus(remote, deps.report, "antigravity", statusOpts);
     const runtimes: Readonly<Record<ExternalRuntime, CodexStatus>> = {codex, antigravity};
 
     const failureTitle = (failure: ChatFailure, engine: ExternalRuntime): string => say(`externalChats.failure.${failure.code}.title`, {agent: EXTERNAL_RUNTIME_META[engine].name});
@@ -512,12 +537,18 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         if (selected.value === null) return draftPicks.value[draftRuntime.value];
         return changing.value?.chat === selected.value ? changing.value.pick : item.value?.pick ?? NO_PICK;
     });
-    /** 下一轮实际用的，和服务端同一份算法。 */
+    /** 下一轮实际用的，和服务端同一份算法（尊重逐模型启用开关与默认思考档覆盖）。 */
+    const effectiveCatalog = computed(() => {
+        const raw = currentStatus.value.catalog.value;
+        if (raw === null) return null;
+        const overrides = deps.modelOverridesFor?.(activeRuntime.value);
+        return overrides === undefined ? raw : applyExternalModelSettings(raw, overrides);
+    });
     const resolvedPick = computed(() => {
-        const catalog = currentStatus.value.catalog.value;
+        const catalog = effectiveCatalog.value;
         return catalog === null ? NO_PICK : resolveRuntime(catalog, [pick.value, defaultsOf(activeRuntime.value)]);
     });
-    const models = computed(() => currentStatus.value.catalog.value?.models ?? []);
+    const models = computed(() => effectiveCatalog.value?.models ?? []);
     const choose = async (patch: Partial<RuntimePick>): Promise<void> => {
         touched = true;
         const next = {...pick.value, ...patch};
@@ -957,6 +988,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         antigravity,
         runtimes,
         unread: computed(() => inScope.value.filter((chat) => chat.unread && !chat.archived && chat.id !== shown.value).length),
+        drawn,
         shown,
         setVisible(state) {
             const entering = state.drawn && !drawn.value;

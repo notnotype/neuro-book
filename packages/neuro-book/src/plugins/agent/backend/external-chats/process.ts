@@ -12,8 +12,10 @@ import {PRODUCT_VERSION} from "nbook/shared/product";
 
 import {CodexRpc} from "./rpc";
 import type {CodexRpcOptions} from "./rpc";
+import type {ChatFailure} from "../../shared/external-chats";
 
 export const HANDSHAKE_MS = 30_000;
+export const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const CLI_STDOUT_LIMIT = 256 * 1024;
 
 export interface CodexProcess {
@@ -96,6 +98,63 @@ export async function runCliCommand(executable: string, subargs: readonly string
     } finally {
         cancelTimer();
     }
+}
+
+export interface OfficialLoginRun {
+    readonly result: Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}>;
+    terminate(): Promise<void>;
+}
+
+/**
+ * 受控唤起本机官方程序的浏览器登录子命令（如 `codex login`、`agy login`）：
+ * 三路标准流全部设为 `ignore`，应用既不读取也不落盘任何凭据、令牌或授权码，仅等待官方程序退出码并支持超时与停机收口。
+ */
+export function spawnOfficialLogin(
+    executable: string,
+    subargs: readonly string[],
+    options: {readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly clock: RuntimeClock; readonly timeoutMs?: number},
+): OfficialLoginRun {
+    let lease: ReturnType<typeof spawnOwnedProcess>;
+    try {
+        lease = spawnOwnedProcess({
+            ...commandOf(executable, subargs),
+            cwd: options.cwd,
+            env: cleanEnv(options.env),
+            stdin: "ignore",
+            stdout: "ignore",
+            stderr: "ignore",
+            windowsHide: true,
+        });
+    } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        return {
+            result: Promise.resolve({ok: false, failure: {code: "start-failed", detail}}),
+            terminate: () => Promise.resolve(),
+        };
+    }
+    let timedOut = false;
+    const cancelTimer = options.clock.schedule(() => {
+        timedOut = true;
+        void lease.terminate("shutdown").catch(() => undefined);
+    }, options.timeoutMs ?? LOGIN_TIMEOUT_MS);
+    const result = lease.completion
+        .then(
+            (outcome): {readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure} => (
+                !timedOut && outcome.exitCode === 0
+                    ? {ok: true}
+                    : {ok: false, failure: {code: "not-logged-in"}}
+            ),
+            (): {readonly ok: false; readonly failure: ChatFailure} => ({ok: false, failure: {code: "not-logged-in"}}),
+        )
+        .finally(cancelTimer);
+    return {
+        result,
+        terminate: async () => {
+            cancelTimer();
+            await lease.terminate("shutdown").catch(() => undefined);
+            await result.catch(() => undefined);
+        },
+    };
 }
 
 /** 起进程并握手；任何一步不成都先收掉进程再抛错。 */

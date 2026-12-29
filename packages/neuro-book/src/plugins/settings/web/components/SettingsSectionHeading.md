@@ -10,7 +10,7 @@
 
 ## 布局
 
-高 72px（窄窗口 52px），右端留出关闭按钮的位置。标题用界面字体加粗，放不下时以省略号结尾（被替换的标题是用户给的名字，可能很长）。看着一本书、而这一页有单本书的设置时，标题后跟一枚“只改《书名》”。右边从左往右是层的警告、“改过几项 · 全部还原”、页面级操作的挂载点，它们不缩；没有页面级操作时挂载点不占位。
+高 72px（窄窗口 52px），右端留出关闭按钮的位置。标题用界面字体加粗，放不下时以省略号结尾（被替换的标题是用户给的名字，可能很长）；没有进到下一级且传入 `subtitle` 时，标题下方紧跟一行简短的浅色副标题（600px 窄窗口下收起）。看着一本书、而这一页有单本书的设置时，标题后跟一枚“只改《书名》”。右边从左往右是层的警告、“改过几项 · 全部还原”、可选的关联设置页互跳按钮（`jump`，带右上箭头，600px 窄窗口下收起）、页面级操作的挂载点，它们不缩；没有页面级操作时挂载点不占位。
 
 `scrolled` 为真时标题区后面垫一层窗口底色，往下淡出，没有分隔线。整块标了 `data-dialog-drag`：按住空白处或文字拖动窗口，按钮上不拖。
 
@@ -25,7 +25,7 @@
 ## 交互
 
 - 点 `invalid` 的按钮发 `open-file`，由窗口切到“设置文件”并定位。
-- 点“‹ …”发 `back`；点“全部还原”发 `reset-all`，确认框由窗口弹。
+- 点“‹ …”发 `back`；点“全部还原”发 `reset-all`，确认框由窗口弹；点关联页互跳按钮（`jump`）发 `jump`，由窗口切到目标设置页。
 - “改过几项”出现与消失时淡入淡出（`--motion-fast`）。
 - `unavailable`、`fixing` 是 `role="status"` 的文字。
 
@@ -51,13 +51,21 @@ interface SettingsSectionChanged {
     disabled: boolean;
 }
 
+interface SettingsSectionJump {
+    label: string;
+}
+
 type Props = {
     title: string;
+    /** 页头简短副标题；进到下一级（`replacement !== null`）或未提供时不显示。 */
+    subtitle?: string | null;
     /** “只改《书名》”；看着所有作品、或这一页没有单本书的设置时为 null。 */
     badge: string | null;
     changed: SettingsSectionChanged | null;
     notice: SettingsSectionNotice | null;
     replacement: SettingsSectionReplacement | null;
+    /** 页头右侧关联设置页快捷互跳按钮（如“服务商与模型 ↗”↔“外部 Agent ↗”）。 */
+    jump?: SettingsSectionJump | null;
     /** 内容滚过了标题区下沿。 */
     scrolled: boolean;
 };
@@ -66,6 +74,7 @@ type Emits = {
     (event: "open-file"): void;
     (event: "back"): void;
     (event: "reset-all"): void;
+    (event: "jump"): void;
 };
 ```
 

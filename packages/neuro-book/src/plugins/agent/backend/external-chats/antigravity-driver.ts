@@ -34,8 +34,8 @@ import type {AcpCapabilities, AcpSessionConfigState, UnwrappedAcpTool} from "./a
 import type {ExternalRuntimeDriver, OpenSessionInput, OpenSessionResult, StartTurnInput, TurnSink} from "./driver";
 import {readPreparedPromptImage} from "./media";
 import type {TurnInputPart} from "./media";
-import {cleanEnv, commandOf, HANDSHAKE_MS, locateExecutable, runCliCommand} from "./process";
-import type {CodexProcess} from "./process";
+import {cleanEnv, commandOf, HANDSHAKE_MS, locateExecutable, runCliCommand, spawnOfficialLogin} from "./process";
+import type {CodexProcess, OfficialLoginRun} from "./process";
 import {asObject, CodexRpc, CodexRpcError} from "./rpc";
 import type {JsonObject} from "./rpc";
 
@@ -184,12 +184,29 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
 
     #connecting: Promise<PreparedAcp> | null = null;
     #connection: AcpConnection | null = null;
+    #loginRun: OfficialLoginRun | null = null;
     #version: {readonly executable: string; readonly version: string | null} | null = null;
     #cancelIdle: () => void = () => undefined;
     #stopping = false;
     #turnCounter = 0;
 
     constructor(private readonly options: AntigravityDriverOptions) {}
+
+    async login(): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> {
+        if (this.#stopping) return {ok: false, failure: {code: "start-failed"}};
+        if (this.#loginRun !== null) return this.#loginRun.result;
+        const located = await locateExecutable(this.options.executable(), "agy", this.options.env);
+        if (located.executable === null) return {ok: false, failure: {code: located.failure}};
+        const run = spawnOfficialLogin(located.executable, ["login"], {cwd: homedir(), env: this.options.env, clock: this.options.clock});
+        this.#loginRun = run;
+        try {
+            const outcome = await run.result;
+            if (outcome.ok) this.closeWhenIdle();
+            return outcome;
+        } finally {
+            if (this.#loginRun === run) this.#loginRun = null;
+        }
+    }
 
     async prepare(): Promise<{readonly ok: true; readonly catalog: CodexCatalog} | {readonly ok: false; readonly failure: ChatFailure}> {
         const prepared = await this.#ready();
@@ -551,11 +568,14 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
         this.#stopping = true;
         const connection = this.#connection;
         const connecting = this.#connecting;
+        const loginRun = this.#loginRun;
         this.#connection = null;
+        this.#loginRun = null;
         this.#cancelIdle();
-        if (connection !== null) {
-            await connection.process.terminate();
-        }
+        await Promise.all([
+            connection?.process.terminate(),
+            loginRun?.terminate(),
+        ]);
         await connecting;
     }
 

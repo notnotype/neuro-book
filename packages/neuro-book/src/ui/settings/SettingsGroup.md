@@ -33,6 +33,8 @@ type Props = {
 type Slots = {
     /** 卡片里的内容，每个直接子元素是一行。 */
     default(): unknown;
+    /** 自定义组标题（例如带品牌图标的标题）；不给时显示 `title` 文字。 */
+    title?(): unknown;
     /** 标题右边的操作。 */
     actions?(): unknown;
 };

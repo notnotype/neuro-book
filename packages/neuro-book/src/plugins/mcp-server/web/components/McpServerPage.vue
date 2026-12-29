@@ -1,8 +1,10 @@
 <script setup lang="ts">
-/** 设置窗口“外部 Agent”页里怎么接进来的那一段（同名 .md；docs/specs/agent/mcp-server.md 输出 12）。 */
-import {Button, Collapsible, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+/** 设置窗口“外部 Agent → 接入配置”独立子页（同名 .md；docs/specs/agent/mcp-server.md 输出 12）。 */
+import {Button, ChoiceGroup, Collapsible, Select} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption} from "@notnotype/nb-ui/components";
 import {computed, onMounted, ref, watch} from "vue";
 
+import ProviderLogo from "nbook/ui/provider-icons/ProviderLogo.vue";
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
@@ -26,6 +28,8 @@ const props = withDefaults(defineProps<{
     /** 已解析出的非缺省状态根路径（测试与夹具可直接传入）；未传时在切换到命令方式时经 `loadCommandTarget` 按需读取。 */
     commandStateRoot?: string | null;
     loadCommandTarget?: () => Promise<string | null>;
+    /** 外部总开关关闭时的一键开启入口。 */
+    onEnable?: () => Promise<void> | void;
     /** 设置窗口给每页的上下文：这一页用不到，声明它免得落成根元素上的属性。 */
     context?: unknown;
 }>(), {
@@ -35,10 +39,22 @@ const props = withDefaults(defineProps<{
     defaultStateRoot: true,
     commandStateRoot: null,
     loadCommandTarget: undefined,
+    onEnable: undefined,
     context: undefined,
 });
 
 const text = useMcpServerText();
+const enabling = ref(false);
+
+async function handleEnable(): Promise<void> {
+    if (props.onEnable === undefined || enabling.value) return;
+    enabling.value = true;
+    try {
+        await props.onEnable();
+    } finally {
+        enabling.value = false;
+    }
+}
 
 /** 空串是“不指定作品”。 */
 const project = ref(props.current?.id ?? "");
@@ -111,9 +127,9 @@ async function selectConnection(next: Connection): Promise<void> {
     connection.value = "command";
 }
 
-const connectionOptions = computed(() => [
-    {value: "address", label: text("page.connection.address")},
-    {value: "command", label: text("page.connection.command")},
+const connectionOptions = computed<ChoiceGroupOption[]>(() => [
+    {value: "address", label: text("page.connection.address"), iconClass: "i-lucide-link-2"},
+    {value: "command", label: text("page.connection.command"), iconClass: "i-lucide-terminal"},
 ]);
 
 const connectionStatus = computed((): {readonly text: string | null; readonly tone: "info" | "muted" | "danger"} => {
@@ -138,8 +154,15 @@ const connectionStatus = computed((): {readonly text: string | null; readonly to
     return {text: null, tone: "muted"};
 });
 
+const CLIENT_ICONS: Readonly<Record<ClientId, string>> = {
+    "codex": "openai-codex",
+    "antigravity": "google-antigravity",
+    "claude-code": "anthropic",
+};
+
 const clients = computed(() => ([["codex", "codex"], ["antigravity", "antigravity"], ["claude-code", "claudeCode"]] as const).map(([client, key]) => ({
     client,
+    iconId: CLIENT_ICONS[client],
     title: text(`page.${key}.title`),
     where: text(`page.${key}.where`),
     config: clientConfig({
@@ -165,34 +188,95 @@ const outcome = (client: ClientId, config: string): "copied" | "failed" | null =
 
 <template>
     <div class="mcp-server-page" data-mcp-server-page>
+        <div v-if="!enabled" class="mcp-server-page__disabled" role="status" data-mcp-disabled-notice>
+            <span class="mcp-server-page__disabled-text">{{ text("page.disabledNotice") }}</span>
+            <Button
+                v-if="onEnable !== undefined"
+                size="sm"
+                variant="primary"
+                :loading="enabling"
+                data-mcp-enable
+                @click="handleEnable"
+            >
+                {{ text("page.enableAction") }}
+            </Button>
+        </div>
+
         <Collapsible :open="enabled">
             <SettingsGroup :title="text('page.title')">
                 <SettingsActionRow v-slot="action" :title="text('page.project.title')" :status="projectsFailed ? text('page.project.failed') : null" tone="danger">
                     <Select v-model="project" :options="projectOptions" :width="240" :aria-label="text('page.project.title')" :aria-describedby="action.describedby" data-mcp-project />
                 </SettingsActionRow>
                 <SettingsActionRow v-slot="action" :title="text('page.connection.title')" :status="connectionStatus.text" :tone="connectionStatus.tone">
-                    <SegmentedControl :model-value="activeConnection" :options="connectionOptions" size="sm" :aria-label="text('page.connection.title')" :describedby="action.describedby" data-mcp-connection @update:model-value="(value) => void selectConnection(value as Connection)" />
+                    <ChoiceGroup
+                        :model-value="activeConnection"
+                        :options="connectionOptions"
+                        size="sm"
+                        :aria-label="text('page.connection.title')"
+                        :describedby="action.describedby"
+                        data-mcp-connection
+                        @update:model-value="(value) => void selectConnection(value as Connection)"
+                    />
                 </SettingsActionRow>
             </SettingsGroup>
 
-            <SettingsGroup v-for="item in clients" :key="item.client" bare :title="item.title" :data-mcp-config="item.client">
-                <template #actions>
-                    <span class="mcp-server-page__where">{{ item.where }}</span>
-                    <Button size="sm" variant="secondary" data-mcp-copy @click="copyConfig(item.client, item.config)">
-                        <span class="mcp-server-page__swap">
-                            <span :class="{'is-hidden': outcome(item.client, item.config) === 'copied'}">{{ text("page.copy") }}</span>
-                            <span :class="{'is-hidden': outcome(item.client, item.config) !== 'copied'}" :aria-hidden="outcome(item.client, item.config) !== 'copied'">{{ text("page.copied") }}</span>
+            <div class="mcp-server-page__clients">
+                <SettingsGroup v-for="item in clients" :key="item.client" bare :data-mcp-config="item.client">
+                    <template #title>
+                        <span class="mcp-server-page__client-head">
+                            <ProviderLogo :id="item.iconId" :name="item.title" :size="16" />
+                            <span>{{ item.title }}</span>
                         </span>
-                    </Button>
-                </template>
-                <pre class="mcp-server-page__code"><code>{{ item.config }}</code></pre>
-                <p class="mcp-server-page__failure" role="status">{{ outcome(item.client, item.config) === "failed" ? text("page.copyFailed") : "" }}</p>
-            </SettingsGroup>
+                    </template>
+                    <template #actions>
+                        <span class="mcp-server-page__where">{{ item.where }}</span>
+                        <Button size="sm" variant="secondary" data-mcp-copy @click="copyConfig(item.client, item.config)">
+                            <span class="mcp-server-page__swap">
+                                <span :class="{'is-hidden': outcome(item.client, item.config) === 'copied'}">{{ text("page.copy") }}</span>
+                                <span :class="{'is-hidden': outcome(item.client, item.config) !== 'copied'}" :aria-hidden="outcome(item.client, item.config) !== 'copied'">{{ text("page.copied") }}</span>
+                            </span>
+                        </Button>
+                    </template>
+                    <pre class="mcp-server-page__code"><code>{{ item.config }}</code></pre>
+                    <p class="mcp-server-page__failure" role="status">{{ outcome(item.client, item.config) === "failed" ? text("page.copyFailed") : "" }}</p>
+                </SettingsGroup>
+            </div>
         </Collapsible>
     </div>
 </template>
 
 <style scoped>
+.mcp-server-page__disabled {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-5);
+    padding: 14px 16px;
+    border-radius: var(--radius-panel);
+    background: var(--panel-surface);
+    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+}
+
+.mcp-server-page__disabled-text {
+    font-size: var(--text-sm);
+    line-height: 20px;
+    color: var(--text-secondary);
+}
+
+.mcp-server-page__clients {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin-top: 24px;
+}
+
+.mcp-server-page__client-head {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
 .mcp-server-page__where {
     color: var(--text-muted);
     font-size: var(--text-xs);

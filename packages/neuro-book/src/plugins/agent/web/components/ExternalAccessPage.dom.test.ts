@@ -99,4 +99,50 @@ describe("ExternalAccessPage", () => {
         await flushPromises();
         expect(host.user.values()[desktopSettings.terminalCommand.key]).toBe(true);
     });
+
+    it("已记住的规则列表：展开后把 permissionRules 翻译成人话、注明只管 NeuroBook 工具，并支持逐条撤回", async () => {
+        const {permissionRules} = agentSettings.settings;
+        const scene = createSettingsPageScene({
+            plugin: "nbook.agent",
+            settings: [externalCalls, externalApprovalMode, permissionRules] as unknown as ReadonlyArray<SettingDefinition<unknown>>,
+            strict: true,
+            user: {
+                values: {
+                    [permissionRules.key]: [
+                        {action: "allow", tool: "nbook.agent.edit-replace", when: {type: "path", access: "write", glob: "chapters/**"}},
+                        {action: "deny", tool: "nbook.agent.shell", when: {type: "command", pattern: "rm -rf *"}},
+                    ],
+                },
+            },
+        });
+        const wrapper = mount(ExternalAccessPage, {
+            props: {context: scene.context, settings: scene.settings},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanup.push(() => {
+            wrapper.unmount();
+            scene.host.dispose();
+        });
+        await flushPromises();
+
+        const toggleBtn = wrapper.get("[data-external-rules-toggle]");
+        expect(toggleBtn.text()).toContain("已记住的规则（2 条）");
+        await toggleBtn.trigger("click");
+        await flushPromises();
+
+        const panel = wrapper.get("[data-external-rules-panel]");
+        expect(panel.text()).toContain("只管经 NeuroBook 工具读写作品的调用");
+        const items = wrapper.findAll("[data-external-rule-item]");
+        expect(items).toHaveLength(2);
+        expect(items[0]!.text()).toContain("允许编辑文件（edit） · 修改路径：chapters/**");
+        expect(items[1]!.text()).toContain("拒绝运行命令：rm -rf *");
+
+        await items[0]!.get("[data-external-rule-revoke]").trigger("click");
+        await flushPromises();
+        expect(scene.host.user.values()[permissionRules.key]).toEqual([
+            {action: "deny", tool: "nbook.agent.shell", when: {type: "command", pattern: "rm -rf *"}},
+        ]);
+        expect(wrapper.findAll("[data-external-rule-item]")).toHaveLength(1);
+    });
 });

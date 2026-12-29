@@ -14,8 +14,8 @@ import {headOf} from "../external/text";
 import {EMBEDDED_MCP_SERVER, externalInstructions, isNeurobookMcpServer} from "./driver";
 import type {ExternalRuntimeDriver, OpenSessionInput, OpenSessionResult, StartTurnInput, TurnSink} from "./driver";
 import type {TurnInputPart} from "./media";
-import {locateCodex, startCodex} from "./process";
-import type {CodexProcess} from "./process";
+import {locateCodex, spawnOfficialLogin, startCodex} from "./process";
+import type {CodexProcess, OfficialLoginRun} from "./process";
 import {asObject, CodexRpcError} from "./rpc";
 import type {JsonObject} from "./rpc";
 
@@ -418,12 +418,29 @@ export class CodexRuntimeDriver implements ExternalRuntimeDriver {
 
     #connecting: Promise<PreparedCodex> | null = null;
     #connection: CodexConnection | null = null;
+    #loginRun: OfficialLoginRun | null = null;
     /** 最近一次起来的那个程序是什么版本：没登录时进程已经关了，设置页照样写得出。 */
     #version: {readonly executable: string; readonly version: string | null} | null = null;
     #cancelIdle: () => void = () => undefined;
     #stopping = false;
 
     constructor(private readonly options: CodexDriverOptions) {}
+
+    async login(): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> {
+        if (this.#stopping) return {ok: false, failure: {code: "start-failed"}};
+        if (this.#loginRun !== null) return this.#loginRun.result;
+        const located = await locateCodex(this.options.executable(), this.options.env);
+        if (located.executable === null) return {ok: false, failure: {code: located.failure}};
+        const run = spawnOfficialLogin(located.executable, ["login"], {cwd: homedir(), env: this.options.env, clock: this.options.clock});
+        this.#loginRun = run;
+        try {
+            const outcome = await run.result;
+            if (outcome.ok) this.closeWhenIdle();
+            return outcome;
+        } finally {
+            if (this.#loginRun === run) this.#loginRun = null;
+        }
+    }
 
     async prepare(): Promise<{readonly ok: true; readonly catalog: CodexCatalog} | {readonly ok: false; readonly failure: ChatFailure}> {
         const prepared = await this.#ready();
@@ -663,9 +680,14 @@ export class CodexRuntimeDriver implements ExternalRuntimeDriver {
         this.#stopping = true;
         const connection = this.#connection;
         const connecting = this.#connecting;
+        const loginRun = this.#loginRun;
         this.#connection = null;
+        this.#loginRun = null;
         this.#cancelIdle();
-        await connection?.process.terminate();
+        await Promise.all([
+            connection?.process.terminate(),
+            loginRun?.terminate(),
+        ]);
         await connecting;
     }
 

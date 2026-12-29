@@ -10,7 +10,8 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineComponent, h, onMounted, ref, shallowRef} from "vue";
 import type {Component} from "vue";
 
-import {agentSettings} from "nbook/plugins/agent/shared/contracts";
+import {agentSettings, ENABLE_EXTERNAL_CALLS_COMMAND} from "nbook/plugins/agent/shared/contracts";
+import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {desktopSettings} from "nbook/plugins/desktop/shared/contracts";
 import {projectsRemoteContract} from "nbook/plugins/projects/shared/contracts";
 import {displayLocale, SETTINGS_PAGES_POINT, settingsKey, settingsPageEvent} from "nbook/plugins/settings/shared/contracts";
@@ -36,7 +37,7 @@ const LOCAL_SERVICE_PAGE: WrittenSettingsPageDeclaration = {
     icon: "i-lucide-server",
     category: "ai",
     place: "external",
-    order: 0,
+    order: 2,
     layout: "column",
     layers: ["user"],
     ownHeadings: true,
@@ -78,6 +79,7 @@ export const mcpServerBrowserPlugin: PluginDefinition = {
             {key: windowDesktopKey, required: false},
             {key: windowConnectionKey, required: false},
             {key: windowTextKey, required: false},
+            {key: commandServiceKey, required: false},
         ],
         activationEvents: [settingsPageEvent(LOCAL_SERVICE_SECTION), settingsPageEvent(MCP_SERVER_SECTION)],
         provides: [localServiceStateKey],
@@ -90,13 +92,15 @@ export const mcpServerBrowserPlugin: PluginDefinition = {
             const navigation = context.services.require(windowNavigationKey);
             const clock = context.services.require(clockKey);
             const {project} = context.services.require(windowProjectKey);
-            const [desktopResolved, connectionResolved, textPort] = await Promise.all([
+            const [desktopResolved, connectionResolved, commandsResolved, textPort] = await Promise.all([
                 context.services.resolve(windowDesktopKey),
                 context.services.resolve(windowConnectionKey),
+                context.services.resolve(commandServiceKey),
                 windowTextPort(context.services, () => displayLocale(settings)),
             ]);
             const desktop = desktopResolved.status === "resolved" && desktopResolved.instance.available ? desktopResolved.instance : null;
             const connection = connectionResolved.status === "resolved" ? connectionResolved.instance : null;
+            const commands = commandsResolved.status === "resolved" ? commandsResolved.instance : null;
 
             const projects = context.remote.use(projectsRemoteContract);
             const now = ref(clock.now());
@@ -235,6 +239,11 @@ export const mcpServerBrowserPlugin: PluginDefinition = {
                                 return result.ok ? result.value.map(({id, name, title}) => ({id, title: title ?? name})) : null;
                             },
                             copy: copyText,
+                            ...(commands === null ? {} : {
+                                onEnable: async () => {
+                                    await commands.execute(ENABLE_EXTERNAL_CALLS_COMMAND, {}, {source: "user"});
+                                },
+                            }),
                         })),
                     },
                 },
