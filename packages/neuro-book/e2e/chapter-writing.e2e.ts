@@ -144,7 +144,8 @@ test("命令面板里搜“查找”“替换”：都搜得到，执行后查�
     const bar = page.locator("[data-markdown-find]");
     const field = (name: string): Locator => bar.locator(`[data-markdown-find-field="${name}"] input, input[data-markdown-find-field="${name}"]`);
     const palette = page.locator("[data-workbench-palette]");
-    const option = (name: string): Locator => palette.locator("[role=\"option\"]").filter({has: page.getByText(name, {exact: true})});
+    // 按读屏名开头认：标题里命中的几个字单独标亮，“在全书中查找”里也有一段正好是“查找”。
+    const option = (name: string): Locator => palette.getByRole("option", {name: new RegExp(`^${name}(\\s|$)`, "u")});
     const search = async (name: string): Promise<void> => {
         await page.keyboard.press("Control+Shift+P");
         await expect(palette.locator("[role=\"option\"]").first()).toBeVisible();

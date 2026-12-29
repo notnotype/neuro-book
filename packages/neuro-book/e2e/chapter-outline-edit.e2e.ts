@@ -202,7 +202,7 @@ test("拖动：同卷里排、挪到别的卷的两章之间、放进空卷、�
     await expect(activeTab(page)).toHaveText("归途");
     expect(await listed()).toEqual(order);
 
-    // 刷新后不变；切到 IDE 模式，章节编排的列也是这个次序。
+    // 刷新后不变；切到 IDE 模式，章节编排也是这个次序（编辑区窄时自动纵排，一章一段；宽时一章一列）。
     await page.reload();
     await expectOrder(page, order);
     await enterIdeMode(page);
@@ -210,7 +210,7 @@ test("拖动：同卷里排、挪到别的卷的两章之间、放进空卷、�
     if (!(await nav.isVisible())) await page.locator("[data-tool-view=\"nbook.canon.entries\"]").click();
     await nav.getByRole("button", {name: "章节编排", exact: true}).click();
     await expect(page.locator("[data-story-beat-arrange]")).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
-    await expect.poll(() => page.locator("[data-ba-chapter-col]").evaluateAll((columns) => columns.map((column) => column.getAttribute("data-ba-chapter-col")))).toEqual(order.filter((id) => /^\d+$/u.test(id)));
+    await expect.poll(() => page.locator("[data-ba-chapter-col], [data-ba-v-chapter]").evaluateAll((columns) => columns.map((column) => column.getAttribute("data-ba-chapter-col") ?? column.getAttribute("data-ba-v-chapter")))).toEqual(order.filter((id) => /^\d+$/u.test(id)));
 });
 
 test("删除：有正文的章不删并写原因；删掉开着的空章，标签关掉、打开相邻的一章；空卷能删", async ({page}) => {

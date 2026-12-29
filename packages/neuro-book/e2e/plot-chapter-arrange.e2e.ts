@@ -271,6 +271,11 @@ test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对�
     // 写到的是最后一章，1440 宽时看得全；收窄后它在视野外（高也收矮，不让画布自动改成纵排）：朱砂章签停在边上，点了滚过去。
     await expect(page.locator("[data-ba-strands-now]")).toBeVisible();
     await page.setViewportSize({width: 1000, height: 640});
+    // 画布矮于 620 时跨章伏笔自动收起（输出 28）：先点标题展开，之后一直是作者展开的样子。
+    const strandsToggle = page.locator("[data-ba-strands-toggle]");
+    await expect(strandsToggle).toHaveAttribute("aria-expanded", "false");
+    await strandsToggle.click();
+    await expect(strandsToggle).toHaveAttribute("aria-expanded", "true");
     await page.locator("[data-ba-strands-now-edge]").click();
     await expect(page.locator("[data-ba-strands-now-edge]")).toHaveCount(0);
     await expect.poll(() => page.locator("[data-ba-scroll]").evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
@@ -292,6 +297,8 @@ test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对�
     await page.keyboard.press("Escape");
     await expect(page.locator("[data-fs-drawer]")).toHaveCount(0);
 
+    // 右岛占掉一截宽度，1440 时画布会高过宽、自动改成纵排（输出 1）；放宽以后仍是横排，往章列里拖。
+    await page.setViewportSize({width: 1920, height: 900});
     await page.getByRole("button", {name: "剧情与拍池", exact: true}).click();
     const island = page.locator("[data-ba-island]");
     await expect(island).toBeVisible();
@@ -309,6 +316,9 @@ test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对�
     await expect(island.locator(`[data-ba-pool-row="${beat}"]`)).toHaveCount(0, {timeout: 10_000});
     await expect(target.locator("[data-ba-row]")).toHaveCount(rows + 1);
 
+    // 窗口窄于 1520 时右岛才让位（输出 29）。
+    await page.setViewportSize({width: 1440, height: 900});
+    await expect(island).toBeVisible();
     await page.getByRole("button", {name: "全书剧情双视图", exact: true}).click();
     await expect(page.locator("[data-beat-net]")).toBeVisible();
     await expect(root).toBeVisible();
