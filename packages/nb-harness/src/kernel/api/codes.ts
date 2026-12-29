@@ -31,6 +31,7 @@ export const commandErrors = {
     setTitle: ["empty-title", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
     archive: ["command-id-conflict", "session-retired", "session-closed", "log-broken"],
     setGeneratedMeta: ["empty-meta", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    importHistory: ["running", "not-allowed", "read-only", "unknown-extension", "unknown-key", "invalid-value", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
     retire: ["not-allowed", "command-id-conflict", "session-closed", "log-broken"],
 } as const;
 
@@ -48,8 +49,9 @@ export const slashCommandErrors = [
  * 只给宿主的指令（docs/specs/harness/runtime.md 输出 72）：把 `SessionApi` 逐个方法暴露成远程服务的层要排除它们。`setGeneratedMeta`
  * 是自动生成的标题与说明，只由宿主写；`notice` 只给会话与宿主，用户的话本来就是新话（输出 112）。
  * `retire` 不能撤销，由拥有会话的宿主在删除时调（输出 145）。
+ * `importHistory` 写进来的是别处已经发生过的对话，来源只有宿主能担保（输出 147）。
  */
-export const hostOnlyCommands = ["setGeneratedMeta", "notice", "retire"] as const;
+export const hostOnlyCommands = ["setGeneratedMeta", "notice", "importHistory", "retire"] as const;
 export type HostOnlyCommand = (typeof hostOnlyCommands)[number];
 
 /** 存储与打开会话的失败码（`createSession`、`openSession`、`LogStore`）。 */

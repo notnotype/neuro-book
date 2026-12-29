@@ -500,7 +500,7 @@ export class SessionCore {
             const base: LogEvent = {
                 id: this.newId(),
                 seq,
-                at,
+                at: draft.at ?? at,
                 parent: draft.scope === "path" ? leaf : null,
                 scope: draft.scope,
                 kind: draft.kind,

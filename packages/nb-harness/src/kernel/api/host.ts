@@ -16,7 +16,7 @@ import type {AnyProfile} from "./profile.js";
 import type {Contract, ExportsOfContract} from "./contract.js";
 import type {HostSlashCommands, SlashCommandInfo, SlashCommandResult} from "./slash.js";
 import type {LogStore, StorageResult} from "./storage.js";
-import type {ApprovalVerdict, ToolCall, ToolDeclaration, ToolEffect, ToolImplementation, ToolInfo, ToolStatus} from "./tool.js";
+import type {ApprovalVerdict, ToolCall, ToolDeclaration, ToolEffect, ToolImage, ToolImplementation, ToolInfo, ToolStatus} from "./tool.js";
 
 // ====================================================================
 // 指令
@@ -84,6 +84,25 @@ export interface CommandMap {
      * 宿主删除会话时用：会话文件还在，但不能让后台的回执再把它叫醒。
      */
     retire: {args: {}; value: {}};
+    /**
+     * 把别处已经发生过的对话接在当前叶子后面（runtime.md 输出 147）：不开运行、不调模型，扩展也不对这些事件反应。会话要空闲。
+     * `patch` 与历史在同一个写入批里生效，要么都写下、要么都没有。
+     */
+    importHistory: {args: {entries: readonly ImportedEntry[]; patch?: Readonly<Record<string, Readonly<Record<string, JsonValue>>>>}; value: {}};
+}
+
+/** 一次迁入的一段：一轮说完了的话，或一个只有宿主认得的记号。`at` 是原来发生的时刻（毫秒）。 */
+export type ImportedEntry =
+    | {readonly kind: "mark"; readonly at: number; readonly data: JsonValue}
+    | {readonly kind: "turn"; readonly at: number; readonly endedAt: number; readonly input: UserInput; readonly steps: readonly ImportedStep[]};
+/** 一次回复与它调的工具。`model` 写进回复，界面与日志据此看得出是谁答的；用量按没有记录算。 */
+export interface ImportedStep {
+    readonly at: number;
+    readonly model: string;
+    readonly effort?: string;
+    readonly text: string;
+    readonly thinking?: string;
+    readonly calls?: readonly {readonly call: ToolCall; readonly result: {readonly text: string; readonly status: ToolStatus; readonly images?: readonly ToolImage[]; readonly details?: JsonValue; readonly code?: string; readonly by?: string}}[];
 }
 export type CommandName = keyof CommandMap;
 
