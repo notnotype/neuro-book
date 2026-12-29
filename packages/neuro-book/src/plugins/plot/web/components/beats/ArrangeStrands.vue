@@ -14,7 +14,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch} from "vue";
 
-import {Button, IconButton, OverlayScrollbar, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, IconButton, OverlayScrollbar, ViewSwitch} from "@notnotype/nb-ui/components";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 
 import {bookAxis, chaptersInView, coaxialAxis, strandNeighbors, strandOrder, strandRow} from "../../beats/arrange-axis";
@@ -213,12 +213,12 @@ const onBeadFocus = (item: StrandBead): void => {
                 <span class="ast-title">{{ text("arrange.strands.title") }}</span>
                 <span class="ast-count" data-ba-strands-count>{{ rows.length }}</span>
             </button>
-            <span class="ast-legend" aria-hidden="true">
+            <span v-if="axis.viewW >= 560" class="ast-legend" aria-hidden="true">
                 <span v-for="role in LEGEND" :key="role"><ForeshadowBead :role="role" written />{{ text(ROLE[role]).trim() }}</span>
                 <span><i class="ast-stale" />{{ text("arrange.strands.stale") }}</span>
             </span>
             <span class="ast-tools">
-                <SegmentedControl v-if="open && axis.horizontal" size="sm" variant="raised" :options="scaleOptions" :model-value="scale" :aria-label="text('arrange.strands.scale')" data-ba-strands-scale-choice @update:model-value="(value) => emit('update:scale', value as StrandScale)" />
+                <ViewSwitch v-if="open && axis.horizontal" size="xs" focus-ring="inset" :options="scaleOptions" :model-value="scale" :aria-label="text('arrange.strands.scale')" data-ba-strands-scale-choice @update:model-value="(value) => emit('update:scale', value as StrandScale)" />
                 <IconButton size="xs" icon-class="i-lucide-plus" :aria-label="text('ledger.create')" :title="blockedReason || text('ledger.create')" :disabled="blockedReason !== ''" data-ba-strands-create @click="emit('create')" />
             </span>
         </header>
@@ -323,7 +323,8 @@ const onBeadFocus = (item: StrandBead): void => {
     display: flex;
     height: 34px;
     align-items: center;
-    gap: 14px;
+    justify-content: space-between;
+    gap: 8px;
     padding: 0 10px 0 6px;
     transition: padding-right var(--motion-layout) var(--ease-layout);
 }
@@ -333,8 +334,9 @@ const onBeadFocus = (item: StrandBead): void => {
 }
 .ast-toggle {
     display: inline-flex;
+    min-width: 0;
     height: 26px;
-    flex-shrink: 0;
+    flex: 0 1 auto;
     align-items: center;
     gap: 6px;
     padding: 0 8px 0 6px;
@@ -348,6 +350,7 @@ const onBeadFocus = (item: StrandBead): void => {
 .ast-caret {
     width: 14px;
     height: 14px;
+    flex-shrink: 0;
     color: var(--text-muted);
     transform: rotate(-90deg);
     transition: transform var(--motion-layout) var(--ease-layout);
@@ -356,11 +359,16 @@ const onBeadFocus = (item: StrandBead): void => {
     transform: rotate(0deg);
 }
 .ast-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--text-main);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
 }
 .ast-count {
+    flex-shrink: 0;
     color: var(--text-muted);
     font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
@@ -371,12 +379,18 @@ const onBeadFocus = (item: StrandBead): void => {
     flex: 1 1 auto;
     flex-wrap: wrap;
     height: 16px;
+    margin-left: 6px;
     align-items: center;
     gap: 16px 12px;
     overflow: hidden;
     color: var(--text-muted);
     font-size: var(--text-2xs);
     line-height: 16px;
+}
+@media (max-width: 560px) {
+    .ast-legend {
+        display: none;
+    }
 }
 .ast-legend > span {
     display: inline-flex;
