@@ -1,23 +1,21 @@
 /**
  * 桌面窗口在 Windows 上要补的三件事（docs/specs/runtime/desktop-shell.md 输出 10），Electrobun 2.0.8 没有窗口图标与最小尺寸的接口、
- * 补样式的部分也只是自己补了一半（见下），经 `bun:ffi` 直接调 user32。`win.ptr` 就是窗口的 HWND。
+ * 无标题栏窗口的 `WM_NCCALCSIZE` 跨屏最大化有上游缺陷（blackboardsh/electrobun#726），经 `bun:ffi` 直接调 user32。`win.ptr` 就是窗口的 HWND。
  *
- * - **补样式**（只对没有系统标题栏的窗口）：`titleBarStyle: "hiddenInset"` 的窗口是 `WS_CAPTION | WS_THICKFRAME`，没有 `WS_SYSMENU`、`WS_MINIMIZEBOX`、
- *   `WS_MAXIMIZEBOX`。缺了它们，最大化铺满整个显示器、底部被任务栏盖住（Electrobun 的 `WM_GETMINMAXINFO` 只给 `WS_POPUP`
- *   限在工作区），也没有 Alt+Space 系统菜单、任务栏点击最小化。补上以后最大化落在工作区里，`WM_NCCALCSIZE` 照旧去掉标题区
- *   （w00046 t03 的探针证据 frame-probe-r1）。Electrobun 2.0.8 自己给 `hiddenInset` 窗口加了这三个样式（`nativeWrapper.cpp`，更新日志 #558），
- *   所以 `adoptCustomFrame` 读到样式已含就什么都不做（不再发 `SWP_FRAMECHANGED`），在 2.0.8 上是幂等的保险；Windows 上复测
- *   最大化落在工作区后，这一项与 `WS_*` 常量可删。
+ * - **无标题栏外框**（只对没有系统标题栏的窗口）：补齐 `WS_SYSMENU`、`WS_MINIMIZEBOX`、`WS_MAXIMIZEBOX`（2.0.8 已自带，作幂等保险），
+ *   并挂载共享窗口过程 `min-size.c`、置 `nbook.frame` 属性接管 `WM_NCCALCSIZE`（最大化分支按建议矩形 `MonitorFromRect(&original)` 取目标屏工作区，
+ *   避免跨屏最大化到 `rcWork.top != 0` 的 4K 副屏时露出原生白标题栏加纯黑非客户区空带），随后发 `SWP_FRAMECHANGED` 立即重算非客户区。
  * - **窗口图标**（所有窗口）：Electrobun 不给窗口设图标（`WM_GETICON` 与窗口类图标都是 0），Alt+Tab 会显示通用图标。从包里的 ICO 按窗口
  *   所在显示器的 DPI 取大小两个尺寸；ICO 里 16–256 各档都从同一份 SVG 渲染，系统取最接近的一档。
- * - **最小尺寸**（产品窗口）：子类化窗口过程，过程本身在 `min-size.c`（为什么、怎么编译写在那份源码的开头）。
+ * - **最小尺寸**（产品窗口）：复用同一份 `min-size.c` 共享窗口过程，仅写 `nbook.minsize` 属性（退回系统标题栏的旧 WebView2 窗口只装最小尺寸、
+ *   不置 `nbook.frame`）。
  *
  * 线程：窗口归 Electrobun 的原生 UI 线程，这里跑在 Bun 的主线程。跨线程的 `SetWindowPos`、`SendMessage` 会同步等那个线程处理，
  * 那个线程又可能在等 Bun 主线程（Electrobun 的同步调度），所以能不等待的都用不等待的写法：`SWP_ASYNCWINDOWPOS` 与 `PostMessageW`。
  * 例外是改样式：`SetWindowLongPtrW(GWL_STYLE)` 会同步给窗口发 `WM_STYLECHANGING`、`WM_STYLECHANGED`；现在只在窗口刚创建时调，
  * 那时 UI 线程不会在等我们，接受。换窗口过程（`GWLP_WNDPROC`）与读写窗口属性不发消息。
  *
- * 失败只交回原因，由调用方写壳日志：窗口照样能用，只是最大化可能压住任务栏、图标是通用的、窗口能缩到很小。
+ * 失败只交回原因，由调用方写壳日志：窗口照样能用，只是最大化可能异常、图标是通用的、窗口能缩到很小。
  */
 
 import {cc, dlopen, FFIType, ptr, read, toArrayBuffer} from "bun:ffi";
@@ -90,22 +88,12 @@ function library(): User32 | string {
 }
 
 /**
- * 给一个没有系统标题栏的窗口补样式。不是 Windows 时什么都不做，交回 `[]`；交回的是没做成的项与原因。写完再读一次样式核对：
- * `SetWindowLongPtrW` 的返回值是旧样式，0 既可能是失败也可能是旧值本来为 0，读回来比更直接。
+ * 给一个没有系统标题栏的窗口补样式并挂载共享窗口过程（置 `nbook.frame` 接管 `WM_NCCALCSIZE`）。不是 Windows 时什么都不做，交回 `[]`；
+ * 交回的是没做成的项与原因。即便样式已含 `WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX`（Electrobun 2.0.8 自带），
+ * 也必须挂载窗口过程并发 `SWP_FRAMECHANGED`，确保跨屏最大化立即按新过程重算非客户区（blackboardsh/electrobun#726）。
  */
-export function adoptCustomFrame(hwnd: Pointer | null): string[] {
-    if (process.platform !== "win32") return [];
-    if (hwnd === null) return ["window handle is null"];
-    const lib = library();
-    if (typeof lib === "string") return [lib];
-    const style = BigInt(lib.GetWindowLongPtrW(hwnd, GWL_STYLE));
-    const wanted = style | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
-    if (wanted === style) return [];
-    lib.SetWindowLongPtrW(hwnd, GWL_STYLE, wanted);
-    if (BigInt(lib.GetWindowLongPtrW(hwnd, GWL_STYLE)) !== wanted) return [`window style not changed (still 0x${style.toString(16)})`];
-    // 样式里的边框位变了，要 SWP_FRAMECHANGED 让系统重新算非客户区（Electrobun 的 WM_NCCALCSIZE 在这时去掉标题区）。
-    if (!lib.SetWindowPos(hwnd, null, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS)) return ["SetWindowPos(SWP_FRAMECHANGED) failed"];
-    return [];
+export function adoptCustomFrame(hwnd: Pointer | null, source: string): string[] {
+    return defaultWindowHook.adoptCustomFrame(hwnd, source);
 }
 
 /**
@@ -130,18 +118,25 @@ export function setWindowIcon(hwnd: Pointer | null, iconFile: string): string[] 
 }
 
 const GWLP_WNDPROC = -4;
-/** 窗口属性的名字，与 `min-size.c` 的 PROP_WNDPROC、PROP_MINSIZE 一致。 */
+/** 窗口属性的名字，与 `min-size.c` 的 PROP_WNDPROC、PROP_MINSIZE、PROP_FRAME 一致。 */
 const PROP_WNDPROC = "nbook.wndproc";
 const PROP_MINSIZE = "nbook.minsize";
+const PROP_FRAME = "nbook.frame";
 /** `min-size.c` 里 user32 函数表的顺序。 */
-const MIN_SIZE_IMPORTS = ["CallWindowProcW", "DefWindowProcW", "GetPropW", "RemovePropW", "GetDpiForWindow", "GetWindowRect", "GetClientRect", "IsZoomed", "IsIconic", "MonitorFromWindow", "GetMonitorInfoW"] as const;
-
-/**
- * 编译好的窗口过程。`lib` 是 cc 交回的对象，管着编译出的代码：**永不调用 `lib.close()`、也不丢掉这个引用**，窗口过程的地址装在
- * 窗口上，代码一释放，下一条窗口消息就在 UI 线程里崩。编译失败也缓存成原因，后面的窗口不再重编；原因只交回一次（第一个窗口），
- * 之后的窗口交回空列表，壳日志里不重复同一行。
- */
-let minSizeHook: {readonly lib: {close(): void}; readonly proc: bigint} | {readonly failed: string; reported: boolean} | null = null;
+export const MIN_SIZE_IMPORTS = [
+    "CallWindowProcW",
+    "DefWindowProcW",
+    "GetPropW",
+    "RemovePropW",
+    "GetDpiForWindow",
+    "GetWindowRect",
+    "GetClientRect",
+    "IsZoomed",
+    "IsIconic",
+    "MonitorFromWindow",
+    "MonitorFromRect",
+    "GetMonitorInfoW",
+] as const;
 
 /** 以 NUL 结尾的 UTF-16 文字（Win32 的 LPCWSTR）。 */
 export const wide = (text: string): Buffer => Buffer.from(`${text}\0`, "utf16le");
@@ -154,6 +149,23 @@ export const WINDOW_PROC_SYMBOLS = {
 
 interface WindowProcLibrary {
     readonly symbols: {nb_init(table: Pointer, count: number): number; nb_window_proc_address(): Pointer | null};
+}
+
+/** `adoptCustomFrame` 与 `setMinimumSize` 依赖的最小 user32 子集（测试可替换为替身）。 */
+export interface WindowHookUser32 {
+    GetWindowLongPtrW(hwnd: Pointer, index: number): bigint | number;
+    SetWindowLongPtrW(hwnd: Pointer, index: number, value: bigint): bigint | number;
+    SetWindowPos(hwnd: Pointer, after: Pointer | null, x: number, y: number, cx: number, cy: number, flags: number): boolean;
+    IsWindow(hwnd: Pointer): boolean;
+    SetPropW(hwnd: Pointer, name: Pointer, value: bigint): boolean;
+    RemovePropW(hwnd: Pointer, name: Pointer): Pointer | null;
+    GetPropW(hwnd: Pointer, name: Pointer): Pointer | null;
+}
+
+export interface WindowHookDeps {
+    readonly platform: string;
+    readonly library: () => WindowHookUser32 | string;
+    readonly compile: (source: string) => {readonly lib: {close(): void}; readonly proc: bigint} | string;
 }
 
 /**
@@ -191,54 +203,125 @@ export function compileWindowProc<Lib extends WindowProcLibrary>(what: string, s
 }
 
 /**
- * 给产品窗口设客户区的最小尺寸（逻辑像素）。`source` 是包里的 `min-size.c`。同一个窗口再调只更新数值。交回没做成的项与原因；
- * 窗口已经关了不算问题。安装顺序：先存原过程与最小值两个属性，再换过程；换的时候发现过程已被别人换过（或失败）就换回、删属性。
- * “已经装好”看窗口此刻的过程是不是我们的，不看属性在不在：失败留下的属性不会让下一次误以为装好了。
+ * 共享窗口过程（`min-size.c`）的挂载控制器：`adoptCustomFrame`（写 `nbook.frame`）与 `setMinimumSize`（写 `nbook.minsize`）
+ * 共用同一个编译缓存与同一个 `GWLP_WNDPROC` 子类化，保证同一窗口只子类化一次，不会嵌套递归。
+ *
+ * `hook.lib` 是 cc 交回的对象，管着编译出的代码：**永不调用 `lib.close()`、也不丢掉这个引用**，窗口过程的地址装在窗口上，
+ * 代码一释放，下一条窗口消息就在 UI 线程里崩。编译失败也缓存成原因，后面的窗口不再重编；原因只交回一次（第一个窗口），
+ * 之后的窗口交回空列表，壳日志里不重复同一行。
+ */
+export function createWindowHookController(deps: WindowHookDeps) {
+    let windowProcHook: {readonly lib: {close(): void}; readonly proc: bigint} | {readonly failed: string; reported: boolean} | null = null;
+
+    const ensureHook = (source: string): {readonly ok: true; readonly proc: bigint} | {readonly ok: false; readonly problems: string[]} => {
+        if (windowProcHook === null) {
+            const compiled = deps.compile(source);
+            windowProcHook = typeof compiled === "string" ? {failed: compiled, reported: false} : compiled;
+        }
+        if ("failed" in windowProcHook) {
+            if (windowProcHook.reported) return {ok: false, problems: []};
+            windowProcHook.reported = true;
+            return {ok: false, problems: [windowProcHook.failed]};
+        }
+        return {ok: true, proc: windowProcHook.proc};
+    };
+
+    /**
+     * 确保窗口已挂载共享窗口过程并写入指定属性（`nbook.frame` 或 `nbook.minsize`）。
+     * 安装顺序：先存原过程与目标属性，再换过程；换的时候发现过程已被别人换过（或失败）就换回、删本次写入的属性。
+     * “已经装好”看窗口此刻的过程是不是我们的、或 `nbook.wndproc` 是否仍在（装好之后别人又在我们之上子类化时，链顶不是我们；
+     * 这时再装一次会把它的过程当成原过程存进属性，我们的过程调它、它又调回我们，无限递归）。失败的安装会删掉属性，不会被误认为装过。
+     */
+    const attachProp = (lib: WindowHookUser32, hwnd: Pointer, source: string, propName: string, propValue: bigint): {readonly installed: boolean; readonly problems: string[]} => {
+        const hook = ensureHook(source);
+        if (!hook.ok) return {installed: false, problems: hook.problems};
+        if (!lib.IsWindow(hwnd)) return {installed: false, problems: []};
+        const current = BigInt.asUintN(64, BigInt(lib.GetWindowLongPtrW(hwnd, GWLP_WNDPROC)));
+        if (current === hook.proc || lib.GetPropW(hwnd, ptr(wide(PROP_WNDPROC))) !== null) {
+            return lib.SetPropW(hwnd, ptr(wide(propName)), propValue)
+                ? {installed: true, problems: []}
+                : {installed: false, problems: [`SetPropW(${propName}) failed`]};
+        }
+        const removeProps = (): void => {
+            lib.RemovePropW(hwnd, ptr(wide(propName)));
+            lib.RemovePropW(hwnd, ptr(wide(PROP_WNDPROC)));
+        };
+        if (current === 0n) return {installed: false, problems: ["GetWindowLongPtrW(GWLP_WNDPROC) returned 0"]};
+        if (!lib.SetPropW(hwnd, ptr(wide(PROP_WNDPROC)), current)) return {installed: false, problems: ["SetPropW(wndproc) failed"]};
+        if (!lib.SetPropW(hwnd, ptr(wide(propName)), propValue)) {
+            removeProps();
+            return {installed: false, problems: [`SetPropW(${propName}) failed`]};
+        }
+        // 窗口过程的地址按位模式当有符号 64 位整数传（LONG_PTR）。
+        const old = BigInt.asUintN(64, BigInt(lib.SetWindowLongPtrW(hwnd, GWLP_WNDPROC, BigInt.asIntN(64, hook.proc))));
+        if (old === current) return {installed: true, problems: []};
+        if (old === 0n) {
+            if (BigInt.asUintN(64, BigInt(lib.GetWindowLongPtrW(hwnd, GWLP_WNDPROC))) === hook.proc) return {installed: true, problems: []};
+            removeProps();
+            return {installed: false, problems: ["SetWindowLongPtrW(GWLP_WNDPROC) failed"]};
+        }
+        // 读与换之间过程被别人换过：把它的换回去，不叠在一个我们没存的过程上。
+        lib.SetWindowLongPtrW(hwnd, GWLP_WNDPROC, BigInt.asIntN(64, old));
+        removeProps();
+        return {installed: false, problems: ["window procedure changed while installing the window hook"]};
+    };
+
+    const adoptCustomFrameImpl = (hwnd: Pointer | null, source: string): string[] => {
+        if (deps.platform !== "win32") return [];
+        if (hwnd === null) return ["window handle is null"];
+        const lib = deps.library();
+        if (typeof lib === "string") return [lib];
+        const problems: string[] = [];
+        let needsFrameChanged = false;
+        const style = BigInt(lib.GetWindowLongPtrW(hwnd, GWL_STYLE));
+        const wanted = style | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+        if (wanted !== style) {
+            lib.SetWindowLongPtrW(hwnd, GWL_STYLE, wanted);
+            // 写完再读一次样式核对：`SetWindowLongPtrW` 的返回值是旧样式，0 既可能是失败也可能是旧值本来为 0。
+            if (BigInt(lib.GetWindowLongPtrW(hwnd, GWL_STYLE)) !== wanted) {
+                problems.push(`window style not changed (still 0x${style.toString(16)})`);
+            } else {
+                needsFrameChanged = true;
+            }
+        }
+        const attached = attachProp(lib, hwnd, source, PROP_FRAME, 1n);
+        problems.push(...attached.problems);
+        if (attached.installed) needsFrameChanged = true;
+        // 样式变了或外框钩子刚挂上，发 SWP_FRAMECHANGED 让系统立即按新 WM_NCCALCSIZE 重算非客户区。
+        if (needsFrameChanged && !lib.SetWindowPos(hwnd, null, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS)) {
+            problems.push("SetWindowPos(SWP_FRAMECHANGED) failed");
+        }
+        return problems;
+    };
+
+    const setMinimumSizeImpl = (hwnd: Pointer | null, size: {readonly width: number; readonly height: number}, source: string): string[] => {
+        if (deps.platform !== "win32") return [];
+        if (hwnd === null) return ["window handle is null"];
+        const lib = deps.library();
+        if (typeof lib === "string") return [lib];
+        if (!Number.isInteger(size.width) || !Number.isInteger(size.height) || size.width <= 0 || size.height <= 0 || size.width > 0xffff || size.height > 0xffff) {
+            return [`invalid minimum size ${String(size.width)}x${String(size.height)}`];
+        }
+        const packed = BigInt(size.width) << 16n | BigInt(size.height);
+        return attachProp(lib, hwnd, source, PROP_MINSIZE, packed).problems;
+    };
+
+    return {adoptCustomFrame: adoptCustomFrameImpl, setMinimumSize: setMinimumSizeImpl};
+}
+
+const defaultWindowHook = createWindowHookController({
+    platform: process.platform,
+    library,
+    compile: (source) => compileWindowProc("min-size", source, MIN_SIZE_IMPORTS, (path) => cc({source: path, symbols: WINDOW_PROC_SYMBOLS})),
+});
+
+/**
+ * 给产品窗口设客户区的最小尺寸（逻辑像素）。`source` 是包里的 `min-size.c`。同一个窗口再调只更新数值；若 `adoptCustomFrame`
+ * 已装过共享窗口过程则直接复用，退回系统标题栏的旧 WebView2 窗口只写 `nbook.minsize`、不置 `nbook.frame`。交回没做成的项与原因；
+ * 窗口已经关了不算问题。
  */
 export function setMinimumSize(hwnd: Pointer | null, size: {readonly width: number; readonly height: number}, source: string): string[] {
-    if (process.platform !== "win32") return [];
-    if (hwnd === null) return ["window handle is null"];
-    const lib = library();
-    if (typeof lib === "string") return [lib];
-    if (minSizeHook === null) {
-        const compiled = compileWindowProc("min-size", source, MIN_SIZE_IMPORTS, (path) => cc({source: path, symbols: WINDOW_PROC_SYMBOLS}));
-        minSizeHook = typeof compiled === "string" ? {failed: compiled, reported: false} : compiled;
-    }
-    const hook = minSizeHook;
-    if ("failed" in hook) {
-        if (hook.reported) return [];
-        hook.reported = true;
-        return [hook.failed];
-    }
-    if (!Number.isInteger(size.width) || !Number.isInteger(size.height) || size.width <= 0 || size.height <= 0 || size.width > 0xffff || size.height > 0xffff) return [`invalid minimum size ${String(size.width)}x${String(size.height)}`];
-    if (!lib.IsWindow(hwnd)) return [];
-    const packed = BigInt(size.width) << 16n | BigInt(size.height);
-    const current = BigInt.asUintN(64, BigInt(lib.GetWindowLongPtrW(hwnd, GWLP_WNDPROC)));
-    // 已经装过：过程是我们的，或者原过程的属性还在（装好之后别人又在我们之上子类化时，链顶不是我们；这时再装一次会把它的过程
-    // 当成原过程存进属性，我们的过程调它、它又调回我们，无限递归）。失败的安装会删掉属性，不会被误认为装过。
-    if (current === hook.proc || lib.GetPropW(hwnd, ptr(wide(PROP_WNDPROC))) !== null) return lib.SetPropW(hwnd, ptr(wide(PROP_MINSIZE)), packed) ? [] : ["SetPropW(minsize) failed"];
-    const removeProps = (): void => {
-        lib.RemovePropW(hwnd, ptr(wide(PROP_MINSIZE)));
-        lib.RemovePropW(hwnd, ptr(wide(PROP_WNDPROC)));
-    };
-    if (current === 0n) return ["GetWindowLongPtrW(GWLP_WNDPROC) returned 0"];
-    if (!lib.SetPropW(hwnd, ptr(wide(PROP_WNDPROC)), current)) return ["SetPropW(wndproc) failed"];
-    if (!lib.SetPropW(hwnd, ptr(wide(PROP_MINSIZE)), packed)) {
-        removeProps();
-        return ["SetPropW(minsize) failed"];
-    }
-    // 窗口过程的地址按位模式当有符号 64 位整数传（LONG_PTR）。
-    const old = BigInt.asUintN(64, BigInt(lib.SetWindowLongPtrW(hwnd, GWLP_WNDPROC, BigInt.asIntN(64, hook.proc))));
-    if (old === current) return [];
-    if (old === 0n) {
-        if (BigInt.asUintN(64, BigInt(lib.GetWindowLongPtrW(hwnd, GWLP_WNDPROC))) === hook.proc) return [];
-        removeProps();
-        return ["SetWindowLongPtrW(GWLP_WNDPROC) failed"];
-    }
-    // 读与换之间过程被别人换过：把它的换回去，不叠在一个我们没存的过程上。
-    lib.SetWindowLongPtrW(hwnd, GWLP_WNDPROC, BigInt.asIntN(64, old));
-    removeProps();
-    return ["window procedure changed while installing the minimum size"];
+    return defaultWindowHook.setMinimumSize(hwnd, size, source);
 }
 
 /**

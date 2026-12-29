@@ -195,6 +195,7 @@ const headAt = computed(() => {
 }
 
 .entries-panel__head {
+    container-type: inline-size;
     display: flex;
     /* 栏很窄（390 宽的屏上约 156 像素）时按钮换到第二行，两种看法的字不截断。 */
     flex-wrap: wrap;
@@ -204,10 +205,43 @@ const headAt = computed(() => {
     padding: var(--space-2) var(--space-2) var(--space-1);
 }
 
-/* 送进面板头时它前面没有别的东西：与下面条目树的行首留一样的边。 */
+/* 送进面板头时它前面没有别的东西：与下面条目树的行首留一样的边；窄栏里允许收缩，绝不把右端按钮顶出裁切。 */
 .entries-panel__modes {
-    flex-shrink: 0;
+    flex: 0 1 auto;
+    min-width: 0;
     margin-inline-start: var(--space-2);
+}
+
+.entries-panel__modes :deep([role="radio"]) {
+    overflow: hidden;
+}
+
+/* 零跳动占位（inline-grid）默认轨道按 max-content 撑开：极窄侧栏下改用 minmax(0, 1fr) 让文字安全截断而不溢出。 */
+.entries-panel__modes :deep(.nb-ui-bold-stable) {
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+/* 窄侧栏（160–268px）：优先隐藏选项图标并收紧间距，200–268px 下仍完整保留文字且右端三枚按钮完整可见；宽侧栏（>= 270px）保持原貌。 */
+@container (max-width: 268px) {
+    .entries-panel__modes {
+        margin-inline-start: 0;
+    }
+
+    .entries-panel__modes :deep([role="radio"]) {
+        padding-inline: 6px;
+    }
+
+    .entries-panel__modes :deep([role="radio"] > [aria-hidden="true"]) {
+        display: none;
+    }
+}
+
+/* 极窄侧栏（160–200px）：进一步收紧内边距，放不下时由上方规则安全截断文字，保证右端按钮始终不被顶出。 */
+@container (max-width: 200px) {
+    .entries-panel__modes :deep([role="radio"]) {
+        padding-inline: var(--space-2);
+    }
 }
 
 .entries-panel__find {
