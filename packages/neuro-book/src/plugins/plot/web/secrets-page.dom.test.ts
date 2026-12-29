@@ -103,11 +103,13 @@ describe("谁知道什么", () => {
         expect(prisoned.text()).toContain("没有打算");
         expect(context.state.people).toBeNull();
 
-        // 分段筛选在页头里，页头是异步加载的。
-        await waitUntil("分段筛选出来", () => wrapper.findAll('[role="radio"]').length === 4);
-        const noPlan = wrapper.findAll('[role="radio"]').find((radio) => radio.text().startsWith("没打算怎么揭"))!;
+        // 单行筛选在页头里（FilterBar，hide-empty 下 0 条的“只有读者知道”自动隐藏）。
+        await waitUntil("分段筛选出来", () => wrapper.findAll("[data-secrets-filter] button[data-filter-value]").length > 0);
+        expect(wrapper.findAll("[data-secrets-filter] button[data-filter-value]").map((btn) => btn.attributes("data-filter-value"))).toEqual(["all", "readerUnaware", "noPlan"]);
+        const noPlan = wrapper.find('[data-secrets-filter] button[data-filter-value="noPlan"]');
         expect(noPlan.text()).toBe("没打算怎么揭2");
         await noPlan.trigger("click");
+        expect(noPlan.attributes("aria-pressed")).toBe("true");
         expect(context.state.segment).toBe("noPlan");
         // 换分段时读取层先接着显示上一份结果，等行数变了再看留下的是哪几行。
         await waitUntil("筛过", () => wrapper.findAll("[data-secret-row]").length === 2);

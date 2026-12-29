@@ -108,10 +108,15 @@ describe("待定与约束可写页", () => {
         document.querySelector<HTMLButtonElement>("[data-decisions-create-submit]")!.click();
         await waitUntil("新建待定入表", () => wrapper.text().includes("第 2 章是否直接揭露魔偶"), {timeoutMs: 10_000});
 
-        // 2. 打开拍板浮层并模拟别处写入导致版本漂移
+        // 2. 打开拍板浮层：首屏直出主动作“定案”，底部可钻入次级子层“放弃”并退回，再模拟别处写入导致版本漂移
         const decideBtn = wrapper.find("[data-decision-decide]");
         await decideBtn.trigger("click");
         await waitUntil("拍板浮层打开", () => document.querySelector("[data-decision-popover]") !== null);
+
+        document.querySelector<HTMLButtonElement>('[data-decision-enter="drop"]')!.click();
+        await waitUntil("钻入放弃子层", () => document.querySelector("[data-decision-subhead]") !== null);
+        document.querySelector<HTMLButtonElement>("[data-decision-back]")!.click();
+        await waitUntil("退回主动作层", () => document.querySelector("[data-decision-subhead]") === null && document.querySelector("[data-decision-conclusion]") !== null);
 
         const conclusionInput = document.querySelector<HTMLInputElement>("[data-decision-conclusion] input, input[data-decision-conclusion]")!;
         setInputValue(conclusionInput, "先埋暗示，第 3 章再明说");
@@ -138,13 +143,15 @@ describe("待定与约束可写页", () => {
         await waitUntil("提交按钮可用", () => !submit().disabled);
         submit().click();
 
-        // 3. 切到已定分段核对结论与来源
+        // 3. 点单行筛选栏切到已定分段核对结论与来源
         await waitUntil("浮层关闭", () => {
             const alert = document.querySelector("[data-decision-popover] [role='alert']")?.textContent?.trim();
             if (alert) throw new Error(`拍板失败：${alert}`);
             return document.querySelector("[data-decision-popover]") === null;
         }, {timeoutMs: 10_000});
-        state.segment = "decided";
+        await waitUntil("已定筛选项出现", () => wrapper.find('[data-decisions-filter] button[data-filter-value="decided"]').exists(), {timeoutMs: 10_000});
+        await wrapper.find('[data-decisions-filter] button[data-filter-value="decided"]').trigger("click");
+        expect(state.segment).toBe("decided");
         await waitUntil("进入已定列表", () => wrapper.text().includes("先埋暗示，第 3 章再明说"), {timeoutMs: 10_000});
         const rowId = wrapper.find("[data-decision-row]").attributes("data-decision-row")!;
         const stored = await other.canon.call("object", {ref: {kind: "decision", id: rowId}});
@@ -215,10 +222,15 @@ describe("伏笔账本与秘密矩阵写入", () => {
         await waitUntil("旧怀表上轴并在第 2 章有一颗打算写的珠子", () => lane().exists() && lane().text().includes("旧怀表") && lane().findAll("[data-fs-bead]").length === 1, {timeoutMs: 10_000});
         expect(lane().find("[data-fs-bead]").attributes("aria-label")).toBe("第 2 章埋下，打算写");
 
-        // 抽屉：改名、改成支线，保存后收起。
+        // 抽屉：首屏展示属性，可钻入节点编排子层再退回；改名、改成支线，保存后收起。
         await lane().find("[data-fs-lane-name]").trigger("click");
         await waitUntil("抽屉打开", () => drawer() !== null);
         expect(document.querySelector("[data-fs-veil]")).not.toBeNull();
+        expect(document.querySelector('[data-fs-field="intent"] [role="switch"]')?.getAttribute("aria-checked")).toBe("true");
+        click("[data-fs-enter-nodes]");
+        await waitUntil("钻入节点编排子层", () => (document.querySelector('[data-fs-pane="nodes"]')?.getAttribute("style") ?? "").includes("display: none") === false);
+        click("[data-fs-back-props]");
+        await waitUntil("退回属性主层", () => (document.querySelector('[data-fs-pane="props"]')?.getAttribute("style") ?? "").includes("display: none") === false);
         setInputValue(document.querySelector<HTMLInputElement>('[data-fs-field="name"] input, input[data-fs-field="name"]')!, "旧怀表（停在三点）");
         radio(document.querySelector('[data-fs-field="importance"]')!, "支线").click();
         await waitUntil("能保存", () => document.querySelector<HTMLButtonElement>("[data-fs-save]")?.disabled === false);
@@ -289,6 +301,14 @@ describe("伏笔账本与秘密矩阵写入", () => {
         save()!.click();
         // “不知道”里也有“知道”两个字，连着章一起认。
         await waitUntil("知情保存并刷新为知道", () => wrapper.find(`[data-secret-cell="${sec}:${alice}"]`).text().includes("知道第 1 章"), {timeoutMs: 10_000});
+
+        // 计划格浮层：首屏展示“计划揭示”，可钻入“关联待定”子层并退回
+        await wrapper.find(`[data-secret-plan="${sec}"]`).trigger("click");
+        await waitUntil("计划浮层打开", () => document.querySelector("[data-knowing-enter-decision]") !== null);
+        document.querySelector<HTMLButtonElement>("[data-knowing-enter-decision]")!.click();
+        await waitUntil("钻入关联待定子层", () => document.querySelector("[data-knowing-decision-head]") !== null);
+        document.querySelector<HTMLButtonElement>("[data-knowing-back-reveal]")!.click();
+        await waitUntil("退回计划揭示主层", () => document.querySelector("[data-knowing-decision-head]") === null && document.querySelector("[data-reveal-chapter]") !== null);
     });
 
     const know = (extra: object, rows: readonly object[] = []) => ({know: {type: "nbook.plot.knowing", version: 1, enabled: true, fields: {知情: rows, 听过的说法: null}, ...extra}});

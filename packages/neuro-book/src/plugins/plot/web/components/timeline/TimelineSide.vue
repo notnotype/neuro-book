@@ -1,11 +1,10 @@
 <script setup lang="ts">
-/** 时间轴的右栏（同名 .md）：这一拍、没落格的拍、对不上的地方，三段换着看。 */
-import {computed} from "vue";
+/** 时间轴的右栏（同名 .md）：主层聚焦“这一拍”，页头轻数字入口钻入“没落格（N）”或“问题（N）”子层并可一键退回。 */
+import {computed, nextTick, useTemplateRef} from "vue";
 
 import type {TimePendingItem} from "@notnotype/nb-canon/schema";
-import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button} from "@notnotype/nb-ui/components";
 
-import type {TimelineSide} from "../../pages";
 import type {TimelineDesk} from "../../timeline/desk";
 import type {TimelineJumps} from "../../timeline/jumps";
 import {problemKey} from "../../timeline/read";
@@ -16,16 +15,21 @@ import TimelineBeatPanel from "./TimelineBeatPanel.vue";
 const props = defineProps<{desk: TimelineDesk; jumps: TimelineJumps}>();
 const {desk} = props;
 const t = desk.text;
+const root = useTemplateRef<HTMLElement>("root");
+const goSide = (next: "beat" | "loose" | "problems"): void => {
+    const prev = desk.state.side;
+    if (prev === next) return;
+    desk.state.side = next;
+    void nextTick(() => {
+        const selector = next === "beat" ? `[data-tl-side-enter="${prev}"]` : "[data-tl-side-back]";
+        root.value?.querySelector<HTMLElement>(selector)?.focus({preventScroll: true});
+    });
+};
 const words = computed(() => desk.frame.value!.words);
 
 const ORDER: readonly LooseReason[] = ["conflict", "invalid", "relative", "quote", "none", "unplaced", "idea"];
 const loose = computed(() => desk.frame.value?.model.loose ?? []);
 const groups = computed(() => ORDER.map((reason) => ({reason, beats: loose.value.filter((beat) => beat.reason === reason)})).filter((group) => group.beats.length > 0));
-const options = computed(() => [
-    {value: "beat", label: t("time.side.beat"), testId: "tl-side-beat"},
-    {value: "loose", label: t("time.side.loose"), count: loose.value.length, testId: "tl-side-loose"},
-    {value: "problems", label: t("time.side.problems"), count: desk.problems.value.length, testId: "tl-side-problems"},
-]);
 const noteOf = (beat: LooseBeat): string | null => {
     switch (beat.reason) {
         case "relative": return words.value.bound(beat.row?.start, desk.naming.value, beat.id);
@@ -53,8 +57,80 @@ const problemText = (item: TimePendingItem): string => {
 </script>
 
 <template>
-    <aside class="tls" :aria-label="t('time.side.label')" data-tl-side>
-        <div class="tls-tabs"><SegmentedControl :model-value="desk.state.side" :options="options" :aria-label="t('time.side.label')" full-width @update:model-value="(value) => (desk.state.side = value as TimelineSide)" /></div>
+    <aside ref="root" class="tls" :aria-label="t('time.side.label')" data-tl-side>
+        <header v-if="desk.state.side === 'beat'" class="tls-head" data-tl-side-head>
+            <span class="tls-title">{{ t("time.side.beat") }}</span>
+            <div class="tls-entries">
+                <button
+                    type="button"
+                    class="tls-entry nb-ui-focus-ring-offset"
+                    data-testid="tl-side-loose"
+                    data-tl-side-enter="loose"
+                    @click="goSide('loose')"
+                >
+                    <span>{{ t("time.side.loose") }}</span>
+                    <span class="tls-count tabular-nums">{{ loose.length }}</span>
+                    <span class="i-lucide-chevron-right size-3 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                </button>
+                <button
+                    type="button"
+                    class="tls-entry nb-ui-focus-ring-offset"
+                    :class="{'is-warn': desk.problems.value.length > 0}"
+                    data-testid="tl-side-problems"
+                    data-tl-side-enter="problems"
+                    @click="goSide('problems')"
+                >
+                    <span>{{ t("time.side.problems") }}</span>
+                    <span class="tls-count tabular-nums">{{ desk.problems.value.length }}</span>
+                    <span class="i-lucide-chevron-right size-3 shrink-0 opacity-70" aria-hidden="true" />
+                </button>
+            </div>
+        </header>
+        <header v-else class="tls-head is-sub" data-tl-side-head>
+            <div class="tls-nav">
+                <button
+                    type="button"
+                    class="tls-back nb-ui-focus-ring-offset"
+                    data-testid="tl-side-beat"
+                    data-tl-side-back
+                    @click="goSide('beat')"
+                >
+                    <span class="i-lucide-arrow-left size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{{ t("time.side.beat") }}</span>
+                </button>
+                <span class="tls-sep" aria-hidden="true">/</span>
+                <span class="tls-sub-title">{{ desk.state.side === "loose" ? t("time.side.loose") : t("time.side.problems") }}</span>
+                <span
+                    class="tls-count tabular-nums"
+                    :class="{'is-warn': desk.state.side === 'problems' && desk.problems.value.length > 0}"
+                >{{ desk.state.side === "loose" ? loose.length : desk.problems.value.length }}</span>
+            </div>
+            <button
+                v-if="desk.state.side === 'loose'"
+                type="button"
+                class="tls-entry nb-ui-focus-ring-offset"
+                :class="{'is-warn': desk.problems.value.length > 0}"
+                data-testid="tl-side-problems"
+                data-tl-side-enter="problems"
+                @click="goSide('problems')"
+            >
+                <span>{{ t("time.side.problems") }}</span>
+                <span class="tls-count tabular-nums">{{ desk.problems.value.length }}</span>
+                <span class="i-lucide-chevron-right size-3 shrink-0 opacity-70" aria-hidden="true" />
+            </button>
+            <button
+                v-else
+                type="button"
+                class="tls-entry nb-ui-focus-ring-offset"
+                data-testid="tl-side-loose"
+                data-tl-side-enter="loose"
+                @click="goSide('loose')"
+            >
+                <span>{{ t("time.side.loose") }}</span>
+                <span class="tls-count tabular-nums">{{ loose.length }}</span>
+                <span class="i-lucide-chevron-right size-3 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            </button>
+        </header>
         <div class="tls-body">
             <TimelineBeatPanel v-if="desk.state.side === 'beat'" :desk="desk" :jumps="jumps" />
 
@@ -99,9 +175,125 @@ const problemText = (item: TimePendingItem): string => {
     background: var(--bg-subtle);
 }
 
-.tls-tabs {
+.tls-head {
+    display: flex;
     flex: none;
-    padding: 10px 12px 0;
+    flex-wrap: wrap;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 8px;
+    padding: 8px 14px;
+    border-bottom: var(--border-w) solid var(--divider);
+}
+
+.tls-title,
+.tls-sub-title {
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+}
+
+.tls-nav {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 5px;
+}
+
+.tls-back {
+    display: inline-flex;
+    min-height: 26px;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    margin-left: -6px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout),
+        outline-color var(--motion-fast) var(--ease-layout);
+}
+
+.tls-back:hover,
+.tls-back:focus-visible {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.tls-sep {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.tls-entries {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.tls-entry {
+    display: inline-flex;
+    height: 26px;
+    align-items: center;
+    gap: 4px;
+    padding: 0 7px 0 8px;
+    border: var(--border-w) solid var(--divider);
+    border-radius: var(--radius-control);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout),
+        outline-color var(--motion-fast) var(--ease-layout);
+}
+
+.tls-entry:hover,
+.tls-entry:focus-visible {
+    border-color: var(--border-color);
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.tls-entry.is-warn {
+    border-color: var(--status-warning-border);
+    background: var(--status-warning-bg);
+    color: var(--status-warning);
+}
+
+.tls-count {
+    display: inline-flex;
+    min-width: 16px;
+    height: 16px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-strong);
+}
+
+.tls-entry.is-warn .tls-count,
+.tls-count.is-warn {
+    background: var(--status-warning-bg);
+    color: var(--status-warning);
 }
 
 .tls-body {
@@ -169,7 +361,9 @@ const problemText = (item: TimePendingItem): string => {
     text-align: start;
     overflow-wrap: anywhere;
     cursor: pointer;
-    transition: background-color var(--motion-fast);
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        outline-color var(--motion-fast) var(--ease-layout);
 }
 
 .tls-beat small {
