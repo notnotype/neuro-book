@@ -67,6 +67,12 @@ function onMode(value: ChoiceGroupValue): void {
     if (value === "cocreate" || value === "manual") props.opening.setMode(value);
 }
 const started = computed(() => isStarted(draft.value));
+/** 这一幕里作者亲手写过几处：这些字星璃不会改写。空格子不算。 */
+const mine = computed(() => {
+    const {fields, rules, places} = draft.value;
+    if (act.value === 1) return Object.values(fields).filter((field) => field.by === "human" && field.text.trim() !== "").length;
+    return [...rules, ...places].filter((item) => item.by === "human" && `${item.name}${item.text}`.trim() !== "").length;
+});
 const sky = computed(() => props.opening.stars(props.templates));
 /** 选了口吻：合拍的题材亮着，别的退下去。示例书、插件的模板没有口吻，跟着退半步。 */
 const stars = computed(() => sky.value.map((star) => {
@@ -167,9 +173,9 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
             <div class="top-start">
                 <IconButton size="md" icon-class="i-lucide-arrow-left" :title="text('shell.back')" data-opening-back @click="emit('close')" />
                 <span class="brand">{{ text("shell.title") }}</span>
-                <span v-if="draft.fields.title.text.trim() !== ''" class="book" data-opening-title>{{ draft.fields.title.text }}</span>
+                <span v-if="draft.fields.title.text.trim() !== ''" class="book" :title="draft.fields.title.text" data-opening-title>{{ draft.fields.title.text }}</span>
             </div>
-            <nav v-if="!manual" class="acts" :aria-label="text('shell.acts')">
+            <nav v-if="!manual" class="acts nb-surface-glass-elevated" :aria-label="text('shell.acts')">
                 <button v-for="index in ACTS" :key="index" type="button" class="act nb-ui-focus-ring-offset" :aria-current="act === index ? 'step' : undefined" :aria-label="text(`shell.act${index}`)" :disabled="index > 0 && !started" :data-opening-act="index" @click="opening.goTo(index)">
                     <span class="dot" aria-hidden="true"></span><span class="act-name">{{ text(`shell.act${index}`) }}</span>
                 </button>
@@ -192,13 +198,16 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
             </template>
 
             <section v-else-if="act < 3" class="sheet" :aria-label="act === 1 ? text('pact.heading') : text('world.heading')" :data-sheet="act">
-                <h2 ref="heading" class="heading" tabindex="-1">{{ act === 1 ? text("pact.heading") : text("world.heading") }}</h2>
+                <div class="sheet-head">
+                    <h2 ref="heading" class="heading" tabindex="-1">{{ act === 1 ? text("pact.heading") : text("world.heading") }}</h2>
+                    <span v-if="mine > 0" class="mine" data-sheet-mine><span class="i-lucide-feather" aria-hidden="true"></span>{{ text("field.mine") }} {{ mine }}</span>
+                </div>
                 <div class="scroll" tabindex="-1">
                     <PactSheet v-if="act === 1" :opening="opening" :templates="templates" />
                     <WorldSheet v-else :opening="opening" @light="litRule = $event" />
                 </div>
                 <footer class="sheet-foot">
-                    <Button size="lg" variant="ghost" data-opening-previous @click="opening.goTo(act - 1)">{{ act === 1 ? text("pact.back") : text("world.back") }}</Button>
+                    <Button size="lg" variant="secondary" data-opening-previous @click="opening.goTo(act - 1)">{{ act === 1 ? text("pact.back") : text("world.back") }}</Button>
                     <Button size="lg" variant="primary" data-opening-next @click="opening.goTo(act + 1)">{{ act === 1 ? text("pact.next") : text("world.next") }}</Button>
                 </footer>
             </section>
@@ -221,8 +230,11 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
             </div>
             <div class="starts nb-surface-glass-elevated">
                 <Button size="md" variant="ghost" data-start-manual @click="opening.setMode('manual')"><span class="long">{{ text("sky.manual") }}</span><span class="short">{{ text("sky.manualShort") }}</span></Button>
+                <span class="sep" aria-hidden="true"></span>
                 <Button size="md" variant="ghost" data-start-blank @click="blank">{{ text("sky.blank") }}</Button>
-                <Button v-if="sample !== null" size="md" variant="ghost" data-start-sample @click="askSample = true"><span class="long">{{ text("sky.samplePick") }}</span><span class="short">{{ text("sky.sampleShort") }}</span></Button>
+                <span v-if="sample !== null" class="sep" aria-hidden="true"></span>
+                <Button v-if="sample !== null" size="md" variant="accent" data-start-sample @click="askSample = true"><span class="long"><span class="i-lucide-sparkle spark" aria-hidden="true"></span>{{ text("sky.samplePick") }}</span><span class="short">{{ text("sky.sampleShort") }}</span></Button>
+                <span class="sep" aria-hidden="true"></span>
                 <Button size="md" variant="ghost" data-start-atlas @click="atlas = true"><span class="long">{{ text("sky.atlas", {count: genres}) }}</span><span class="short">{{ text("sky.atlasShort") }}</span></Button>
             </div>
         </div>
@@ -232,7 +244,7 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
                 {{ opening.refusal.value.message }}
                 <Button v-if="needsTitle" size="sm" variant="ghost" data-opening-fix-title @click="opening.goTo(1)">{{ text("pact.heading") }}</Button>
             </p>
-            <div class="finish-row">
+            <div class="finish-row nb-surface-glass-elevated">
                 <Button size="lg" variant="ghost" data-opening-previous @click="opening.goTo(2)">{{ text("cast.back") }}</Button>
                 <Tooltip v-if="!narrow" :text="text('cast.add')">
                     <Button size="lg" variant="secondary" icon-class="i-lucide-user-plus" :aria-label="text('cast.add')" :disabled="draft.people.length >= MAX_PEOPLE" data-add-person @click="cast?.add()" />
@@ -277,6 +289,8 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     align-items: center;
     height: 60px;
     padding: 0 20px;
+    /* 顶栏没有底：星尘流到顶上时，靠这层渐隐把字托出来。 */
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--bg-main) 82%, transparent), transparent);
 }
 
 .top-start,
@@ -296,12 +310,14 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     flex: none;
     font-family: var(--font-display);
     font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
 }
 
 .book {
     min-width: 0;
     overflow: hidden;
-    margin-left: var(--space-4);
+    padding-left: var(--space-5);
+    border-left: 1px solid var(--divider);
     color: var(--text-secondary);
     font-family: var(--font-display);
     font-size: var(--text-md);
@@ -309,24 +325,40 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     white-space: nowrap;
 }
 
+/* 四幕的浮岛：一层玻璃把它从星尘里托出来，幕与幕之间一小段线，读作先后而不是几个并列的选项。 */
 .acts {
     display: flex;
-    gap: var(--space-2);
+    gap: 14px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    box-shadow: var(--glass-rim), 0 6px 18px -6px color-mix(in srgb, var(--shadow-color) 12%, transparent);
 }
 
 .act {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: var(--space-4);
-    height: 32px;
-    padding: 0 14px;
+    gap: 6px;
+    height: 28px;
+    padding: 0 13px;
     border: 1px solid transparent;
     border-radius: var(--radius-pill);
     background: transparent;
     color: var(--text-muted);
     font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-spring), color var(--motion-fast) var(--ease-spring);
+}
+
+.act + .act::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 3px);
+    width: 10px;
+    height: 1px;
+    background: var(--border-color);
 }
 
 .act:hover:not(:disabled) {
@@ -342,7 +374,6 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     border-color: var(--border-accent);
     background: var(--accent-bg);
     color: var(--accent-text);
-    font-weight: var(--weight-strong);
 }
 
 .dot {
@@ -350,6 +381,13 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     height: 5px;
     border-radius: 50%;
     background: currentcolor;
+    opacity: 0.45;
+    transition: opacity var(--motion-fast) var(--ease-spring), transform var(--motion-base) var(--ease-spring);
+}
+
+.act[aria-current="step"] .dot {
+    opacity: 1;
+    transform: scale(1.25);
 }
 
 .content {
@@ -386,7 +424,7 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     height: 6px;
     border-radius: 50%;
     background: var(--accent-main);
-    animation: glint 1.4s ease-in-out infinite;
+    animation: glint calc(var(--motion-layout) * 3) var(--ease-loop) infinite;
 }
 
 /* 面板没有框：靠一层往右渐实的底色把字从星尘里托出来。 */
@@ -416,11 +454,32 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
 }
 
 .heading {
-    margin: 0 0 var(--space-6);
+    margin: 0;
     font-family: var(--font-display);
     font-size: var(--text-xl);
-    font-weight: var(--weight-normal);
+    font-weight: var(--weight-strong);
     outline: none;
+}
+
+.sheet-head {
+    display: flex;
+    flex: none;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-5);
+    margin-bottom: var(--space-6);
+    padding-bottom: var(--space-5);
+    border-bottom: 1px solid var(--divider);
+}
+
+.mine {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    color: var(--accent-text);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
 }
 
 .scroll {
@@ -433,9 +492,9 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
 }
 
 .sheet-foot {
-    display: flex;
+    display: grid;
     flex: none;
-    justify-content: space-between;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-4);
     padding-top: var(--space-6);
     border-top: 1px solid var(--divider);
@@ -453,7 +512,6 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     top: 8px;
     left: 32px;
     z-index: 1;
-    margin: 0;
 }
 
 .corner {
@@ -487,9 +545,27 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
 
 .starts {
     display: flex;
+    align-items: center;
     gap: var(--space-2);
     padding: 6px;
     border-radius: var(--radius-dialog);
+}
+
+.sep {
+    flex: none;
+    width: 1px;
+    height: 14px;
+    background: var(--border-color);
+}
+
+.long {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.spark {
+    font-size: 12px;
 }
 
 .short {
@@ -506,9 +582,12 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     gap: var(--space-4);
 }
 
+/* 底下是亮暗交错的星球，按钮要有自己的一层底才看得清。 */
 .finish-row {
     display: flex;
     gap: var(--space-4);
+    padding: 6px;
+    border-radius: var(--radius-dialog);
 }
 
 .refusal {
@@ -528,6 +607,17 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     }
 }
 
+/* 英文的四个起点最长：再窄就会盖住左下的星璃，改用短写法。 */
+@container opening (max-width: 1099px) {
+    .long {
+        display: none;
+    }
+
+    .short {
+        display: inline;
+    }
+}
+
 @container opening (max-width: 899px) {
     .top {
         grid-template-columns: auto minmax(0, 1fr) auto;
@@ -542,12 +632,17 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     }
 
     .acts {
-        justify-content: center;
+        justify-self: center;
         gap: 0;
     }
 
     .act {
         padding: 0 9px;
+    }
+
+    .act + .act::before,
+    .sep {
+        display: none;
     }
 
     .act:not([aria-current="step"]) .act-name {
@@ -591,14 +686,6 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
         padding: 4px;
     }
 
-    .long {
-        display: none;
-    }
-
-    .short {
-        display: inline;
-    }
-
     .veil {
         inset: 26% 0 0;
         width: auto;
@@ -630,7 +717,7 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
         overflow: hidden auto;
     }
 
-    .sheet .heading {
+    .sheet-head {
         margin-bottom: var(--space-5);
     }
 
@@ -679,7 +766,8 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
     }
 
     .veil,
-    .act {
+    .act,
+    .dot {
         transition: none;
     }
 }

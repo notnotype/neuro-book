@@ -55,7 +55,14 @@ watch([history, () => talk.value.length], () => void nextTick(() => {
 <template>
     <section v-if="!collapsed" class="desk nb-surface-glass-elevated" :aria-label="text('lyra.name')" data-lyra>
         <div class="who">
-            <span class="ring"><img :src="portrait" alt="" class="portrait" draggable="false" /></span>
+            <span class="medallion">
+                <svg class="orbit" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                    <ellipse cx="32" cy="32" rx="29" ry="24" transform="rotate(-22 32 32)" stroke="var(--border-accent)" stroke-width="0.9" />
+                    <ellipse cx="32" cy="32" rx="26" ry="28" transform="rotate(34 32 32)" stroke="var(--border-accent)" stroke-width="0.7" stroke-dasharray="2 3" />
+                    <circle cx="57" cy="24" r="1.8" fill="var(--accent-main)" />
+                </svg>
+                <img :src="portrait" alt="" class="portrait" draggable="false" />
+            </span>
             <span class="name">{{ text("lyra.name") }}</span>
         </div>
         <div class="body">
@@ -115,16 +122,28 @@ watch([history, () => talk.value.length], () => void nextTick(() => {
     padding-top: var(--space-2);
 }
 
-.ring {
-    padding: 3px;
-    border: 1px solid var(--border-accent);
-    border-radius: 50%;
+.medallion {
+    position: relative;
+    display: grid;
+    width: 54px;
+    height: 54px;
+    place-items: center;
+}
+
+/* 两道星轨斜着绕过头像，比头像大一圈，不占位置。 */
+.orbit {
+    position: absolute;
+    inset: -5px;
+    width: 64px;
+    height: 64px;
+    pointer-events: none;
 }
 
 .portrait {
+    position: relative;
     display: block;
-    width: 50px;
-    height: 50px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     object-fit: cover;
 }
@@ -135,9 +154,13 @@ watch([history, () => talk.value.length], () => void nextTick(() => {
 }
 
 .name {
+    padding: 1px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-bg);
     color: var(--accent-text);
     font-family: var(--font-display);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
 }
 
 .body {
@@ -220,14 +243,15 @@ watch([history, () => talk.value.length], () => void nextTick(() => {
     height: 6px;
     border-radius: 50%;
     background: var(--accent-main);
-    animation: glint 1.4s ease-in-out infinite;
+    animation: glint calc(var(--motion-layout) * 3) var(--ease-loop) infinite;
 }
 
 .question {
     color: var(--text-main);
     font-family: var(--font-display);
     font-size: var(--text-lg);
-    line-height: 1.5;
+    font-weight: var(--weight-strong);
+    line-height: 1.45;
 }
 
 .echo.unheard {
