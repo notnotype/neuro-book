@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch5-misc",
+    "ackId": "20261229T130646351Z-b983acc4",
+    "answers": [
+        "20261229T130353705Z-cba8991d"
+    ],
+    "through": "20261229T130353705Z-cba8991d",
+    "included": [],
+    "ackedAt": "2026-12-29T13:06:46.351Z"
+}
