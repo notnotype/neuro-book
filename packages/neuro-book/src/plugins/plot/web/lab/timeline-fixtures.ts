@@ -12,19 +12,29 @@ import type {CanonReads, WorldConnection} from "nbook/plugins/canon/shared/reads
 import {newTimelineState} from "../pages";
 import type {TimelinePageState} from "../pages";
 import {useTimelineDesk} from "../timeline/desk";
-import type {TimelineDesk} from "../timeline/desk";
+import type {ForkTarget, TimelineDesk} from "../timeline/desk";
+import type {TimelineAsk} from "../timeline/jumps";
 import {REWIND_LINE, SAMPLE_CALENDAR_ANSWER, sampleBeatsStore, sampleReads} from "./beat-sample";
 import type {BeatSampleKind} from "./beat-sample";
 import {providePlotText} from "./plot-text";
-import {timelineClient} from "./timeline-sample";
+import {BRANCH_LINE, timelineClient} from "./timeline-sample";
 
-/** 沈砚身上回溯时可以带走的两样，回溯窗口里列出来。 */
-const FIELDS = {declarations: {"nbook.plot": [{id: "memory", label: "记得的事", carry: true}, {id: "wound", label: "身上的伤", carry: false}]}};
+/** 角色在回溯时可带走的状态项声明，回溯窗口里列出来。 */
+const FIELDS = {
+    declarations: {
+        "nbook.plot": [
+            {id: "memory", label: "记得的事", carry: true},
+            {id: "ledger", label: "知情账本", carry: true},
+            {id: "watch", label: "旧怀表", carry: false},
+            {id: "wound", label: "身上的伤", carry: false},
+        ],
+    },
+};
 
 function sampleWorld(kind: BeatSampleKind, connection: WorldConnection, blocked: CanonReads["writeBlocked"]["value"], noDayOne = false) {
     const timeAnswer = noDayOne ? {...SAMPLE_CALENDAR_ANSWER, dayOne: undefined} : SAMPLE_CALENDAR_ANSWER;
     const {reads} = sampleReads(connection, blocked, {
-        lineOptions: computed(() => [{id: MAIN_LINE, name: "", depth: 0}, {id: REWIND_LINE, name: "", depth: 1}]) as unknown as CanonReads["lineOptions"],
+        lineOptions: computed(() => [{id: MAIN_LINE, name: "", depth: 0}, {id: REWIND_LINE, name: "", depth: 1}, {id: BRANCH_LINE, name: "", depth: 1}]) as unknown as CanonReads["lineOptions"],
         useRead: ((method: string, input: () => unknown) => {
             if (method === "time") {
                 return computed(() =>
@@ -109,6 +119,59 @@ export const openProblem = (kind: string) => (desk: TimelineDesk): void => {
     if (item !== undefined) desk.showProblem(item);
 };
 
+export const FORK_PRESETS: Readonly<Record<string, ForkTarget>> = {
+    rollback: {
+        kind: "create",
+        cut: "b-chart",
+        trigger: "b-name",
+        seed: {
+            name: "重来的那一晚",
+            type: "rollback",
+            who: "shen",
+            back: {min: 2, max: 2, unit: "day"},
+            copied: ["b-date"],
+        },
+    },
+    branch: {
+        kind: "create",
+        cut: "b-chart",
+        trigger: null,
+        seed: {
+            name: "码头另择他途",
+            type: "branch",
+            copied: ["b-date"],
+        },
+    },
+    dream: {
+        kind: "create",
+        cut: "b-clock",
+        trigger: null,
+        seed: {
+            name: "三点零七分的雾梦",
+            type: "dream",
+        },
+    },
+    if: {
+        kind: "create",
+        cut: "b-warn",
+        trigger: null,
+        seed: {
+            name: "如果沈砚听劝停手",
+            type: "if",
+            copied: ["b-date", "b-tide"],
+        },
+    },
+    edit: {kind: "edit", line: REWIND_LINE},
+    "edit-branch": {kind: "edit", line: BRANCH_LINE},
+};
+
+const PAGE_FORK_SCENES: Readonly<Record<string, {readonly line?: string; readonly ask: TimelineAsk}>> = {
+    "fork-rollback": {ask: {beat: "b-chart", rail: true, fork: FORK_PRESETS.rollback!}},
+    "fork-if": {ask: {beat: "b-warn", rail: true, fork: FORK_PRESETS.if!}},
+    "fork-dream": {ask: {beat: "b-clock", rail: true, fork: FORK_PRESETS.dream!}},
+    "fork-branch-edit": {line: BRANCH_LINE, ask: {beat: "b-branch-1", rail: true, fork: FORK_PRESETS["edit-branch"]!}},
+};
+
 /** 整页。 */
 export function timelinePage(page: Component): Component {
     return defineComponent({
@@ -119,9 +182,11 @@ export function timelinePage(page: Component): Component {
             const scene = props.scene.replace(/-english$/u, "");
             const kind: BeatSampleKind = scene === "empty" || scene === "failed" ? scene : scene === "loading" ? "pending" : "sample";
             const {reads, client, store} = sampleWorld(kind, scene === "no-project" ? "no-project" : scene === "offline" ? "ended" : "online", null);
+            const forkScene = PAGE_FORK_SCENES[scene];
             if (scene === "rewind" || scene === "hours") reads.setLine(REWIND_LINE);
+            else if (forkScene?.line !== undefined) reads.setLine(forkScene.line);
             const state = reactive({...newTimelineState(), ...(scene === "month" ? {scale: "month" as const} : scene === "ages" ? {people: ["wu", "shen"]} : scene === "hours" ? {scale: "hour" as const} : {})});
-            const given = {reads, client, beatsStore: store, state, jumps: {}, activeDocument: ref(""), ask: shallowRef(null)};
+            const given = {reads, client, beatsStore: store, state, jumps: {}, activeDocument: ref(""), ask: shallowRef<TimelineAsk | null>(forkScene?.ask ?? null)};
             return () => h(page, {...given, "data-lab-subject": "", class: "h-full w-full"});
         },
     });

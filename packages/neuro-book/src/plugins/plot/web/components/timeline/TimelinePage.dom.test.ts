@@ -377,6 +377,86 @@ describe("时间轴", () => {
         expect(document.activeElement!.closest("[data-tl-fork-back]")).not.toBeNull();
     });
 
+    it("建分叉与改分叉：四态卡片键盘漫游、结构摘要联动、全选抄入未讲拍并编辑收束回母线", async () => {
+        const page = await open();
+        // 加一拍排在后面但还没讲进章节的拍，验证切口之后的未讲拍预览与全选抄入
+        const extra = await publish(page.other, [{
+            ref: {kind: "change", id: "tmp:untold"},
+            after: drafts.change("tmp:untold", {kind: "chapter", chapter: "1", key: 7}, {text: "远行", booked: false, told: []}),
+        }]);
+        await page.until(() => expect(page.store.snapshot.value!.changes.some((c) => c.id === extra["tmp:untold"])).toBe(true));
+
+        await page.click("button[data-tl-fork]");
+        await page.shown("[data-tl-fork]");
+        // 普通打开时初始焦点落在名字输入框上，不在左侧类型选卡上
+        await page.until(() => expect(document.activeElement?.closest("[data-tl-fork-name]") ?? document.activeElement?.getAttribute("data-tl-fork-name")).not.toBeNull());
+
+        // 四种分叉类型切换与 radiogroup 键盘方向键漫游
+        const tile = (kind: "rollback" | "branch" | "dream" | "if") =>
+            page.one<HTMLButtonElement>(`[data-testid="tl-fork-${kind}"]`)!;
+        expect(tile("branch").getAttribute("aria-checked")).toBe("true");
+        tile("branch").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}));
+        await page.until(() => expect(tile("dream").getAttribute("aria-checked")).toBe("true"));
+        expect(page.one("[data-tl-fork-summary]")!.textContent).toContain("梦境线");
+
+        tile("dream").dispatchEvent(new KeyboardEvent("keydown", {key: "End", bubbles: true}));
+        await page.until(() => expect(tile("if").getAttribute("aria-checked")).toBe("true"));
+        expect(page.one("[data-tl-fork-summary]")!.textContent).toContain("IF 线");
+
+        tile("if").dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true}));
+        await page.until(() => expect(tile("rollback").getAttribute("aria-checked")).toBe("true"));
+        expect(page.one("[data-tl-fork-trigger]")).not.toBeNull();
+
+        // 切回分支新建：选切口拍、全选未讲拍并建出新线
+        await page.click('[data-testid="tl-fork-branch"]');
+        expect(page.one("[data-tl-fork-trigger]")).toBeNull();
+        await page.type("[data-tl-fork-name]", "雪夜另行");
+        await page.click("[data-tl-fork-cut] input, input[data-tl-fork-cut], [data-tl-fork-cut]");
+        await page.until(() => expect(document.querySelectorAll('[role="option"]').length).toBeGreaterThan(1));
+        [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent!.includes("晚宴"))!.click();
+
+        const untoldSet = await page.shown("[data-tl-fork-untold]");
+        const selectAllBtn = [...untoldSet.querySelectorAll("button")].find((btn) => btn.textContent!.trim() === "全选")!;
+        selectAllBtn.click();
+        await page.until(() => expect(page.one("[data-tl-fork-summary]")!.textContent).toContain("未讲设想"));
+
+        await page.click("[data-tl-fork-save]");
+        await page.until(() => expect(page.one("[data-tl-fork]")).toBeNull());
+        const created = page.store.snapshot.value!.lines.find((item) => item.name === "雪夜另行")!;
+        expect(created).toMatchObject({name: "雪夜另行", type: "branch", cut: page.ids.feast});
+
+        // 在这条分支线上记一拍已排先后的本线节拍，再打开“改分叉”将收尾方式设为“回到原来的线”
+        const childMade = await publish(page.other, [{
+            ref: {kind: "change", id: "tmp:rejoin"},
+            after: drafts.change("tmp:rejoin", {kind: "chapter", chapter: "1", key: 8, line: created.id}, {text: "雪停归来", line: created.id}),
+        }]);
+        const childBeatId = childMade["tmp:rejoin"]!;
+        await page.until(() => expect(page.store.snapshot.value!.changes.some((c) => c.id === childBeatId)).toBe(true));
+
+        await page.shown("[data-tl-rail-edit]");
+        await page.click("[data-tl-rail-edit]");
+        await page.shown("[data-tl-fork-end]");
+        expect(page.one("[data-tl-fork-cut]")).toBeNull();
+
+        const returnRadio = [...document.querySelectorAll<HTMLElement>('[data-tl-fork-end] [role="radio"]')].find((el) =>
+            el.textContent!.includes("回到原来的线"),
+        )!;
+        returnRadio.click();
+        await page.shown("[data-tl-fork-end-at]");
+        await page.click("[data-tl-fork-end-at] input, input[data-tl-fork-end-at], [data-tl-fork-end-at]");
+        // 收束拍只列出本线自己的已排节拍，不混入母线切口之前的共同过去拍
+        await page.until(() => expect(document.querySelectorAll('[role="option"]').length).toBe(1));
+        expect(document.querySelector<HTMLElement>('[role="option"]')!.textContent).toContain("雪停归来");
+        document.querySelector<HTMLElement>('[role="option"]')!.click();
+        await page.until(() => expect(page.one("[data-tl-fork-summary]")!.textContent).toContain("回到原来的线"));
+
+        await page.click("[data-tl-fork-save]");
+        await page.until(() => expect(page.one("[data-tl-fork]")).toBeNull());
+        const updated = page.store.snapshot.value!.lines.find((item) => item.id === created.id)!;
+        expect(updated.end).toBe("return");
+        expect(updated.endAt).toBe(childBeatId);
+    });
+
     it("没存的历法草稿：切走标签再回来仍开着历法；要离开时翻出来；没有草稿就回时间轴", async () => {
         // 编辑器自己怎样留、怎样问在 CalendarEditor 的测试里；这里只看页面把同一份交给它、照它开关
         const Editor = defineComponent({name: "FakeCalendarEditor", props: ["keep"], setup: (props: {keep: CalendarDraftSlot}) => () => h("button", {"data-test-calendar": "", onClick: () => (props.keep.draft = {})}, props.keep.draft === null ? "没改" : "改了")}) as unknown as Component<CalendarEditorProps>;

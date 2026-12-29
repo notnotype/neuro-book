@@ -3,7 +3,7 @@
  * 打架、改法与预览是照世界服务的形状写死的一份，真实的计算在 nb-canon 的测试里。
  */
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
-import type {PreviewWhen, StoryChange, TimelineBound, TimelineRow, TimePendingItem, TimeProblems, TimeRepairRow} from "@notnotype/nb-canon/schema";
+import type {PreviewWhen, StoryChange, TimelineBound, TimelineRow, TimePendingItem, TimeProblems, TimeRepairRow, WriteRequest} from "@notnotype/nb-canon/schema";
 import {compileCalendar, dateRange, DEFAULT_FUZZY, formatRange, GREGORIAN} from "@notnotype/nb-time";
 import type {Statement} from "@notnotype/nb-time";
 
@@ -11,11 +11,75 @@ import type {PlotAuthorClient} from "../author";
 import {REWIND_LINE, sampleClient} from "./beat-sample";
 import type {BeatSampleKind} from "./beat-sample";
 
+/** 并行分支世界线（供编辑分支场景实测“怎么收尾”与收束回母线）。 */
+export const BRANCH_LINE = "line-branch";
+
 const compiled = compileCalendar(GREGORIAN);
 const BY = {kind: "author"} as const;
 const JUST = {refs: [], total: 0} as const;
 /** 阿芜生在 1916 年 3 月；别的人没写出生，问年龄时答不知道。 */
 const WU_BORN = 1916;
+
+const EXTRA_CHANGES: readonly StoryChange[] = [
+    {
+        id: "b-tide",
+        at: "aF",
+        text: "旧钟楼午夜大潮倒灌",
+        told: [],
+        involves: [],
+        patches: [],
+        status: "active",
+        by: BY,
+        marks: [],
+        cast: [{who: "shen", role: "present"}],
+        when: [{kind: "date", year: 1934, month: "m11", day: 18, basis: BY}],
+        causedBy: [{change: "b-date"}],
+    },
+    {
+        id: "b-vault",
+        at: "aG",
+        text: "阁楼暗格露出十二年前的潮汐底册",
+        told: [],
+        involves: [],
+        patches: [],
+        status: "active",
+        by: BY,
+        marks: [],
+        cast: [{who: "shen", role: "present"}, {who: "wu", role: "present"}],
+        when: [{kind: "date", year: 1934, month: "m11", day: 20, basis: BY}],
+        causedBy: [{change: "b-tide"}],
+    },
+    {
+        id: "b-branch-1",
+        line: BRANCH_LINE,
+        at: "a8B",
+        text: "陆停在渡口截下那只湿皮箱",
+        told: [{id: "b-branch-1-t1", source: "outline", chapter: "c3", order: 6, marks: []}],
+        involves: [],
+        patches: [],
+        status: "active",
+        by: BY,
+        marks: [],
+        cast: [{who: "lu", role: "present"}],
+        when: [{kind: "date", year: 1934, month: "m11", day: 5, basis: BY}],
+        causedBy: [{change: "b-chart"}],
+    },
+    {
+        id: "b-branch-merge",
+        line: BRANCH_LINE,
+        at: "a9B",
+        text: "雾散时两人在旧钟楼重逢",
+        told: [{id: "b-branch-merge-t1", source: "outline", chapter: "c4", order: 4, marks: []}],
+        involves: [],
+        patches: [],
+        status: "active",
+        by: BY,
+        marks: [],
+        cast: [{who: "shen", role: "present"}, {who: "lu", role: "present"}],
+        when: [{kind: "date", year: 1934, month: "m11", day: 7, basis: BY}],
+        causedBy: [{change: "b-branch-1"}],
+    },
+];
 
 /** 时间轴比别的场景多要几种写法：持续、只有原话、相对、打架、历法里没有的日子。 */
 const WHEN: Readonly<Record<string, readonly Statement[]>> = {
@@ -40,7 +104,8 @@ function boundOf(statements: readonly Statement[], id: string): TimelineBound {
 }
 
 function timelineOf(changes: readonly StoryChange[], line: string, who: readonly string[]): {readonly rows: readonly TimelineRow[]; readonly problems: TimeProblems} {
-    const seen = changes.filter((change) => change.certainty !== "idea" && ((change.line ?? MAIN_LINE) === line || (line === REWIND_LINE && change.at !== undefined && change.at <= "a7")));
+    const sharedFromMain = line === REWIND_LINE || line === BRANCH_LINE;
+    const seen = changes.filter((change) => change.certainty !== "idea" && ((change.line ?? MAIN_LINE) === line || (sharedFromMain && (change.line ?? MAIN_LINE) === MAIN_LINE && change.at !== undefined && change.at <= "a7")));
     const text = (id: string): string => changes.find((change) => change.id === id)?.text ?? id;
     const info = (key: string, change: string, index: number) => [key, {change, title: text(change), statement: WHEN[change]![index]!}] as const;
     const items: readonly TimePendingItem[] = line !== MAIN_LINE || seen.length === 0 ? [] : [
@@ -72,16 +137,80 @@ const REPAIRS = (changes: readonly StoryChange[]): readonly TimeRepairRow[] => {
 };
 
 export function timelineClient(kind: BeatSampleKind): PlotAuthorClient {
-    return sampleClient(kind, (changes, stamp) => ({
-        changes: () => ({...stamp, items: changes.map((change) => ({change: {...change, ...(WHEN[change.id] === undefined ? {} : {when: WHEN[change.id]})}, written: change.told.some((telling) => telling.source === "chapter")}))}),
-        timeline: (input) => {
-            const {rows, problems} = timelineOf(changes, String(input.line), (input.who ?? []) as readonly string[]);
-            return {...stamp, line: input.line, items: rows, total: rows.length, problems};
-        },
-        timeRepairs: () => ({...stamp, items: REPAIRS(changes)}),
-        previewWhen: (input): PreviewWhen & typeof stamp => {
-            const none: TimeProblems = {items: [], statements: {}};
-            return {...stamp, ok: true, start: boundOf(input.when as readonly Statement[], "preview"), added: none, removed: none, remaining: none};
-        },
-    }));
+    return sampleClient(kind, (baseChanges, stamp) => {
+        const changes = kind === "empty" ? [] : [...baseChanges, ...EXTRA_CHANGES];
+        return {
+            lines: () => ({
+                ...stamp,
+                lines: kind === "empty" ? [] : [
+                    {
+                        id: REWIND_LINE,
+                        name: "重来的那一晚",
+                        parent: MAIN_LINE,
+                        fork: "fork-rewind",
+                        type: "rollback",
+                        cut: "b-chart",
+                        trigger: "b-name",
+                        who: "shen",
+                        back: {min: 2, max: 2, unit: "day"},
+                        carry: [{entry: "shen", path: "nbook.plot.memory"}, {entry: "shen", path: "nbook.plot.ledger"}],
+                        exists: true,
+                        unbuildable: null,
+                        built: true,
+                        resident: false,
+                    },
+                    {
+                        id: BRANCH_LINE,
+                        name: "码头另择他途",
+                        parent: MAIN_LINE,
+                        fork: "fork-branch",
+                        type: "branch",
+                        cut: "b-chart",
+                        end: "return",
+                        endAt: "b-branch-merge",
+                        exists: true,
+                        unbuildable: null,
+                        built: true,
+                        resident: false,
+                    },
+                ],
+            }),
+            changes: () => ({...stamp, items: changes.map((change) => ({change: {...change, ...(WHEN[change.id] === undefined ? {} : {when: WHEN[change.id]})}, written: change.told.some((telling) => telling.source === "chapter")}))}),
+            timeline: (input) => {
+                const {rows, problems} = timelineOf(changes, String(input.line), (input.who ?? []) as readonly string[]);
+                return {...stamp, line: input.line, items: rows, total: rows.length, problems};
+            },
+            timeRepairs: () => ({...stamp, items: REPAIRS(changes)}),
+            previewWhen: (input): PreviewWhen & typeof stamp => {
+                const none: TimeProblems = {items: [], statements: {}};
+                return {...stamp, ok: true, start: boundOf(input.when as readonly Statement[], "preview"), added: none, removed: none, remaining: none};
+            },
+            preview: (input) => {
+                const request = input.request as WriteRequest | undefined;
+                const forkPut = (request?.puts ?? []).find((put) => put.ref.kind === "change" && put.after !== null && (put.after as {nature?: string}).nature === "fork");
+                const fork = (forkPut?.after as {fork?: {line?: string; parent?: string; cut?: string; trigger?: string; type?: string}} | undefined)?.fork;
+                const parent = fork?.parent ?? MAIN_LINE;
+                const cut = changes.find((item) => item.id === fork?.cut && (item.line ?? MAIN_LINE) === parent && item.at !== undefined);
+                const tmpLine = fork?.line ?? "tmp:line";
+                const untold = cut === undefined
+                    ? []
+                    : changes
+                        .filter((item) => (item.line ?? MAIN_LINE) === parent && item.at !== undefined && item.at > cut.at! && item.nature !== "fork" && item.certainty !== "idea" && !item.told.some((telling) => telling.chapter !== undefined))
+                        .sort((a, b) => (a.at! < b.at! ? -1 : 1))
+                        .map((item) => item.id);
+                return {
+                    ...stamp,
+                    revision: {id: "rev-lab-preview", version: stamp.version + 1, by: BY, what: "edit", title: request?.title ?? "预览分叉", at: 0, ops: []},
+                    ids: {[tmpLine]: "line-preview"},
+                    blast: {
+                        outOfBounds: [],
+                        sharedPast: [],
+                        unreachable: [],
+                        untold: [{line: "line-preview", changes: untold}],
+                        chapters: [],
+                    },
+                };
+            },
+        };
+    });
 }
