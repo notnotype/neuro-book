@@ -4,10 +4,9 @@ import {AnchoredPopover, IconButton, Input, ViewSwitch} from "@notnotype/nb-ui/c
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 import {effortViewOf} from "../../composer-effort";
 import {THINKING_LEVEL_KEYS} from "../../composer-actions";
-import type {ComposerEffortView, ComposerGroupView, ComposerHandoffChoice, ComposerHandoffView, ComposerIcon, ComposerModelView, ComposerRoleView, ComposerThinkingStyle} from "../../types";
+import type {ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, ComposerRoleView, ComposerThinkingStyle} from "../../types";
 import {useAgentText} from "../host";
 import AgentIcon from "./AgentIcon.vue";
-import AgentModelHandoff from "./AgentModelHandoff.vue";
 import AgentModelRow from "./AgentModelRow.vue";
 import AgentThinkingSky from "./AgentThinkingSky.vue";
 
@@ -37,8 +36,6 @@ const props = withDefaults(defineProps<{
     canManageExternal?: boolean;
     /** 当前会话存在模型故障时透传语调，在触发器左侧点亮克制语义小圆点与淡描边，引导就地切换可用模型。 */
     faultTone?: "warning" | "danger" | null;
-    /** 正在换到另一条来路的模型：浮层自己打开，翻到换模型的那一页；选单留在下面，返回时原样。 */
-    handoff?: ComposerHandoffView | null;
 }>(), {
     effectiveModel: null,
     effort: null,
@@ -52,7 +49,6 @@ const props = withDefaults(defineProps<{
     canManage: false,
     canManageExternal: false,
     faultTone: null,
-    handoff: null,
 });
 
 const emit = defineEmits<{
@@ -64,7 +60,8 @@ const emit = defineEmits<{
     (e: "manage"): void;
     (e: "manage-external"): void;
     (e: "group-act", groupId: string, action: string): void;
-    (e: "handoff", choice: ComposerHandoffChoice): void;
+    /** 浮层打开了。 */
+    (e: "open"): void;
 }>();
 
 defineOptions({inheritAttrs: false});
@@ -353,10 +350,7 @@ function selectModel(model: ComposerModelView): void {
     if (reasonOf(model) !== null) return;
     flushPending();
     emit("select-model", model.key);
-    // 宿主可能把这次选择变成“换模型接着聊”：等它的数据到了再决定关不关，免得浮层先收起又弹出来。
-    void nextTick(() => {
-        if (props.handoff === null) close();
-    });
+    close();
 }
 
 function close(): void {
@@ -366,19 +360,12 @@ function close(): void {
 }
 
 function toggle(): void {
+    if (props.disabled) return;
     if (open.value) {
-        if (props.handoff !== null) dismissHandoff();
-        else close();
+        close();
         return;
     }
-    if (props.disabled) return;
-    show();
-}
-function measure(): void {
     width.value = Math.max(MIN_WIDTH, Math.min(PANEL_WIDTH, props.anchor?.getBoundingClientRect().width ?? PANEL_WIDTH));
-}
-function show(): void {
-    measure();
     query.value = "";
     finding.value = false;
     // 角色一个都换不过去时，开在有得选的那一页。
@@ -389,20 +376,15 @@ function show(): void {
     foldedRealms.value = new Set();
     collectHandy();
     open.value = true;
+    emit("open");
     // 面板传送到 body，焦点进去之后 Tab 才在面板里走。
-    void nextTick(() => {
-        // 有等批准的事时输入框原本让位，和这张浮层同一拍才露出来：上面那次量到的是 0。
-        measure();
-        panelRef.value?.focus();
-    });
+    void nextTick(() => panelRef.value?.focus());
 }
 
 /** Tab 走出面板就关：面板传送在 body 上，焦点走出去之后再也回不来。 */
 function onFocusOut(event: FocusEvent): void {
     const next = event.relatedTarget as Node | null;
-    if (next === null || panelRef.value?.contains(next) || triggerRef.value?.contains(next)) return;
-    if (props.handoff !== null) dismissHandoff(false);
-    else open.value = false;
+    if (next !== null && !panelRef.value?.contains(next) && !triggerRef.value?.contains(next)) open.value = false;
 }
 
 /** `/model 参数`：参数填进搜索；没有参数时打开角色页，或指定的那一页。 */
@@ -412,6 +394,10 @@ function openPicker(search = "", at: "roles" | "models" | null = search === "" ?
     if (at !== null) page.value = at;
     if (search === "") closeSearch();
     else startSearch(search);
+}
+/** 关上之后又要接着选：回到关上时的那一页。 */
+function reopen(): void {
+    openPicker("", page.value);
 }
 
 // ─── 搜索：顶栏原地换成输入框 ──────────────────────────────────────────
@@ -440,8 +426,7 @@ function clearSearch(): void {
     searchInput()?.focus();
 }
 function onEscape(): void {
-    if (props.handoff !== null) dismissHandoff();
-    else if (managing.value) closeManage();
+    if (managing.value) closeManage();
     else if (finding.value) leaveSearch();
     else close();
 }
@@ -484,38 +469,7 @@ function onManageFocusout(event: FocusEvent): void {
     if (next !== null && !manageRef.value?.contains(next) && next !== manageButton()) managing.value = false;
 }
 
-defineExpose({openPicker});
-
-// ─── 换模型接着聊：同一张浮层翻一页 ───────────────────────────────────────
-
-const handoffRef = ref<InstanceType<typeof AgentModelHandoff> | null>(null);
-const handoffBusy = computed(() => props.handoff?.step.kind === "moving" || props.handoff?.step.kind === "settling");
-/** 点了“返回选单”：这一页收走之后浮层留着。别的收法（换好了、排上队、去处理）浮层一起关。 */
-let returning = false;
-function onHandoffChoice(choice: ComposerHandoffChoice): void {
-    returning = choice === "back";
-    emit("handoff", choice);
-}
-/** Esc、点外面、再点触发器：等于不换。交接途中不理，免得以为关掉就取消了；要停只有“取消”那一个按钮。 */
-function dismissHandoff(refocus = true): void {
-    if (handoffBusy.value) return;
-    returning = false;
-    if (refocus) close();
-    else open.value = false;
-    emit("handoff", "back");
-}
-watch(() => props.handoff, (now, before) => {
-    if (now === null) {
-        if (before === undefined || before === null) return;
-        if (returning) void nextTick(() => panelRef.value?.focus());
-        else close();
-        returning = false;
-        return;
-    }
-    if (!open.value) show();
-    // 换了一步，原来的按钮随之卸载：焦点放到新一步最稳妥的那个上，不掉到页面上。
-    if (now.step.kind !== before?.step.kind) void nextTick(() => handoffRef.value?.focusMain());
-}, {immediate: true});
+defineExpose({openPicker, reopen, focusTrigger: () => triggerRef.value?.focus()});
 
 // ─── 键盘：行与组头、搜索框在同一条方向键序列里 ────────────────────────────
 
@@ -526,7 +480,7 @@ function navigables(): HTMLElement[] {
 }
 function onPanelKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null;
-    if (props.handoff !== null || target === null || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (target === null || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     const typing = target.matches("input");
     // 打开面板直接打字就是搜索；空格留给按钮。
     if (!typing && event.key.length === 1 && event.key !== " ") {
@@ -632,8 +586,7 @@ watch(panelRef, (panel) => {
         switchingReady = false;
         return;
     }
-    if (props.handoff !== null) handoffRef.value?.focusMain();
-    else (searchInput() ?? panel).focus();
+    (searchInput() ?? panel).focus();
     if (page.value === "models") revealCurrentModel();
     syncPagePlate(false);
     switchingReady = true;
@@ -643,8 +596,7 @@ function onDocumentPointerDown(event: PointerEvent): void {
     const target = event.target as Node | null;
     if (managing.value && target !== null && !manageRef.value?.contains(target) && !manageButton()?.contains(target)) managing.value = false;
     if (target === null || popoverRef.value?.contains(target) === true || triggerRef.value?.contains(target) === true) return;
-    if (props.handoff !== null) dismissHandoff(false);
-    else open.value = false;
+    open.value = false;
 }
 
 watch(open, (value) => {
@@ -656,8 +608,7 @@ watch(open, (value) => {
     }
 });
 watch(() => props.disabled, (disabled) => {
-    // 交接时宿主会停用换模型，这一页还要留着。
-    if (disabled && props.handoff === null) open.value = false;
+    if (disabled) open.value = false;
 });
 onBeforeUnmount(() => {
     pagesObserver?.disconnect();
@@ -702,19 +653,15 @@ onBeforeUnmount(() => {
             class="acv-role-picker"
             :style="{width: `${String(width)}px`}"
             role="dialog"
-            :aria-label="props.handoff === null ? t('composer.model.title') : t('composer.handoff.title')"
+            :aria-label="t('composer.model.title')"
             tabindex="-1"
-            :class="{'is-handoff': props.handoff !== null}"
-            :data-sky-mood="props.handoff === null ? mood : undefined"
+            :data-sky-mood="mood"
             :data-sky-lush="props.thinkingLush ? '' : undefined"
             data-model-picker-panel
             @keydown.esc.stop.prevent="onEscape"
             @keydown="onPanelKeydown"
             @focusout="onFocusOut"
         >
-            <AgentModelHandoff v-if="props.handoff !== null" ref="handoffRef" :handoff="props.handoff" @choose="onHandoffChoice" />
-            <!-- 选单藏起来、不卸载：返回时还在原来那一页、那个滚动位置，没写出去的思考档也不丢。 -->
-            <div v-show="props.handoff === null" class="acv-role-picker__menu-page">
             <canvas ref="auraRef" class="acv-role-picker__aura" aria-hidden="true" />
             <div class="acv-role-picker__top">
                 <template v-if="finding">
@@ -926,7 +873,7 @@ onBeforeUnmount(() => {
                     :inherited="inherited"
                     :sky-style="props.thinkingStyle"
                     :lush="props.thinkingLush"
-                    :active="open && props.handoff === null"
+                    :active="open"
                     :aura="auraRef"
                     :describedby="noteId"
                     @select="onEffort"
@@ -942,7 +889,6 @@ onBeforeUnmount(() => {
                 <div v-else-if="effortView.kind === 'fixed'" class="acv-role-picker__plain" data-model-picker-effort-note>
                     <span class="i-lucide-brain acv-role-picker__icon" aria-hidden="true" />{{ t("composer.model.effortFixed") }}
                 </div>
-            </div>
             </div>
         </div>
     </AnchoredPopover>
@@ -1105,19 +1051,6 @@ onBeforeUnmount(() => {
     /* 外框透出的一圈微光，画在浮层外面，不占位置。 */
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--sky-mark) calc(var(--mood) * 0.8), transparent), 0 2px 30px -3px color-mix(in srgb, var(--sky-mark) var(--mood), transparent);
     transition: box-shadow var(--motion-enter) var(--ease-layout);
-}
-
-.acv-role-picker__menu-page {
-    display: flex;
-    min-height: 0;
-    flex: 1;
-    flex-direction: column;
-}
-
-/* 换模型的一页贴着内容高：底边由浮层的定位贴住输入框，矮下去的是上沿。 */
-.acv-role-picker.is-handoff {
-    height: auto;
-    max-height: min(504px, var(--reka-popover-content-available-height, 504px));
 }
 
 .acv-role-picker[data-sky-mood="high"] {

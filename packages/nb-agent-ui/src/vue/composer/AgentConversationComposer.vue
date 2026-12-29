@@ -3,6 +3,7 @@ import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import type {Component} from "vue";
 import {AnchoredPopover, Button, DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
+import {layoutEase, motionMs, playContentEnter} from "@notnotype/nb-ui/composables";
 import type {
     PromptAttachmentKind,
     PromptEditorPortExpose,
@@ -10,7 +11,7 @@ import type {
     PromptMenuContext,
     PromptToken,
 } from "../../ports";
-import type {AgentConversationContext, AgentConversationServices} from "../../types";
+import type {AgentConversationContext, AgentConversationServices, ComposerHandoffChoice} from "../../types";
 import {visibleEntries, type AgentViewRegistry, type ToolbarButtonEntry, type ToolbarPopoverProps} from "../../registry";
 import {commandMenu, nextMode, resolveSubmission, sendBlockedReason} from "../../composer-actions";
 import AgentIcon from "./AgentIcon.vue";
@@ -18,6 +19,7 @@ import AgentContextMeter from "./AgentContextMeter.vue";
 import AgentModelPicker from "./AgentModelPicker.vue";
 import AgentRoleModelPicker from "./AgentRoleModelPicker.vue";
 import AgentQueuedMessages from "./AgentQueuedMessages.vue";
+import AgentModelHandoff from "./AgentModelHandoff.vue";
 import AgentNoticeCard from "./AgentNoticeCard.vue";
 import {useAgentRenderers, useAgentText} from "../host";
 import {useEditorHandle} from "./use-editor-handle";
@@ -62,8 +64,57 @@ const faultBlockedReason = computed(() => {
     const reason = faultView.value.title ?? faultView.value.message;
     return reason !== "" ? reason : t("composer.model.unavailable");
 });
+// ─── 输入框上方的浮签 ───────────────────────────────────────────────────
+
+const handoff = computed(() => composer.value.handoff ?? null);
+const handoffBusy = computed(() => handoff.value?.step.kind === "moving" || handoff.value?.step.kind === "settling");
+const queuedSwitch = computed(() => composer.value.handoffQueued ?? null);
+/** 此刻画着什么；变了就把高度从旧的接到新的。 */
+const slip = computed(() => (handoff.value !== null ? `handoff:${handoff.value.step.kind}` : queuedSwitch.value !== null ? "queued" : faultView.value !== null ? "fault" : null));
+const slipRef = ref<HTMLElement | null>(null);
+const handoffRef = ref<InstanceType<typeof AgentModelHandoff> | null>(null);
 const frameRef = ref<HTMLElement | null>(null);
 const rolePickerRef = ref<InstanceType<typeof AgentRoleModelPicker> | null>(null);
+
+function chooseHandoff(choice: ComposerHandoffChoice): void {
+    emit("action", {type: "model.handoff", choice});
+}
+/** “重选”“返回选单”回到选模型；回复中、等批准时的“先不换”只收起。“先去处理”的焦点由对话视图带到审批上。 */
+function onHandoffChoice(choice: ComposerHandoffChoice): void {
+    const reselect = choice === "back" && (handoff.value?.step.kind === "confirm" || handoff.value?.step.kind === "failed");
+    if (reselect || choice === "review") focusTaken = true;
+    chooseHandoff(choice);
+    void nextTick(() => {
+        focusTaken = false;
+        if (reselect && handoff.value === null) rolePickerRef.value?.reopen();
+    });
+}
+/** 另去选模型：这次还没定的就作罢。 */
+function onPickerOpen(): void {
+    if (handoff.value !== null && !handoffBusy.value) chooseHandoff("back");
+}
+let focusTaken = false;
+watch(() => handoff.value?.step.kind ?? null, (now, before) => {
+    // 刚出现时用户才点过模型，焦点跟过来；之后换步骤只在焦点还在签上时跟，用户可能已经在接着打字。
+    const held = before === null || handoffRef.value?.hasFocus() === true;
+    if (!held) return;
+    const taken = focusTaken;
+    void nextTick(() => {
+        if (now !== null) handoffRef.value?.focusMain();
+        else if (!taken) rolePickerRef.value?.focusTrigger();
+    });
+});
+watch(slip, (now, before) => {
+    const element = slipRef.value;
+    if (now === null || before === null || element === null || typeof element.animate !== "function") return;
+    const from = element.offsetHeight;
+    void nextTick(() => {
+        const duration = motionMs(element, "--motion-move");
+        if (duration > 0 && element.offsetHeight !== from) element.animate([{height: `${String(from)}px`, overflow: "hidden"}, {height: `${String(element.offsetHeight)}px`, overflow: "hidden"}], {duration, easing: layoutEase(element)});
+        // 换的是另一张签时整张淡入；同一张里换步骤由它自己淡入里面的字。
+        if (now.split(":")[0] !== before.split(":")[0]) playContentEnter(element);
+    });
+});
 /** 模型解析不了（`profile-unavailable`）时还得能在这里改模型，否则走不出来；别的不可用都不能改。 */
 const runtimeDisabled = computed(() => !props.ctx.interaction.canChangeRuntime || !props.ctx.interaction.canSend || !editableAvailability.value);
 const modeDisabled = computed(() => !(props.ctx.interaction.canChangeMode ?? props.ctx.interaction.canChangeRuntime) || !props.ctx.interaction.canSend || !editableAvailability.value);
@@ -606,24 +657,23 @@ defineExpose({
             <span class="acv-composer__follow-text">{{ t("work.followUp", {title: props.followUp.title}) }}</span>
             <IconButton size="xs" icon-class="i-lucide-x" :title="t('work.followUpEnd')" :aria-label="t('work.followUpEnd')" data-composer-follow-up-end @click="emit('action', {type: 'work.followUpEnd'})" />
         </div>
+        <!-- 换模型的确认、说完后自动换用与模型故障共用这一处；换模型时只画它一张。 -->
         <Transition name="nb-ui-expand">
-            <div v-if="(composer.handoffQueued ?? null) !== null" class="nb-ui-expand" data-model-handoff-queued>
-                <div class="acv-composer__switch-inner">
-                    <p class="acv-composer__switch" role="status">
-                        <AgentIcon :icon="composer.handoffQueued!.icon ?? null" :size="13" />
-                        <span class="acv-composer__switch-text">{{ t("composer.handoff.queued", {model: composer.handoffQueued!.model}) }}</span>
-                        <button type="button" class="acv-composer__switch-cancel nb-ui-focus-ring" data-model-handoff-unqueue @click="emit('action', {type: 'model.handoff', choice: 'unqueue'})">{{ t("composer.handoff.cancel") }}</button>
-                    </p>
-                </div>
-            </div>
-        </Transition>
-        <Transition v-if="!inline" name="nb-ui-expand">
-            <div v-if="faultView !== null" class="nb-ui-expand acv-composer__slip-wrap" data-fault-brow>
-                <div class="acv-composer__slip-inner">
-                    <AgentNoticeCard
-                        :notice="faultView"
-                        @act="emit('action', {type: 'availability.act', action: $event})"
-                    />
+            <div v-if="slip !== null" class="nb-ui-expand acv-composer__slip-wrap" :data-fault-brow="handoff === null && faultView !== null ? '' : undefined">
+                <div ref="slipRef" class="acv-composer__slip-inner">
+                    <AgentModelHandoff v-if="handoff !== null" ref="handoffRef" :handoff="handoff" @choose="onHandoffChoice" @dismiss="chooseHandoff('back')" />
+                    <template v-else>
+                        <p v-if="queuedSwitch !== null" class="acv-composer__switch" role="status" data-model-handoff-queued>
+                            <AgentIcon :icon="queuedSwitch.icon ?? null" :size="14" />
+                            <span class="acv-composer__switch-text">{{ t("composer.handoff.queued", {model: queuedSwitch.model}) }}</span>
+                            <button type="button" class="acv-composer__switch-cancel nb-ui-focus-ring" data-model-handoff-unqueue @click="chooseHandoff('unqueue')">{{ t("composer.handoff.cancel") }}</button>
+                        </p>
+                        <AgentNoticeCard
+                            v-if="faultView !== null"
+                            :notice="faultView"
+                            @act="emit('action', {type: 'availability.act', action: $event})"
+                        />
+                    </template>
                 </div>
             </div>
         </Transition>
@@ -805,13 +855,12 @@ defineExpose({
                         :thinking-style="composer.thinkingStyle ?? 'armillary'"
                         :thinking-lush="composer.thinkingLush ?? false"
                         :anchor="frameRef"
-                        :disabled="runtimeDisabled"
+                        :disabled="runtimeDisabled || handoffBusy"
                         :show-image-support="acceptFiles || acceptImages"
                         :can-manage="props.ctx.interaction.canManageModels"
                         :can-manage-external="props.ctx.interaction.canManageExternal ?? false"
                         :fault-tone="faultTone"
-                        :handoff="composer.handoff ?? null"
-                        @handoff="emit('action', {type: 'model.handoff', choice: $event})"
+                        @open="onPickerOpen"
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
                         @select-thinking="emit('action', {type: 'thinking.set', level: $event})"
                         @reset-thinking="emit('action', {type: 'thinking.reset'})"
@@ -1013,7 +1062,10 @@ defineExpose({
 }
 
 .acv-composer__slip-inner {
+    display: flex;
     min-width: 0;
+    flex-direction: column;
+    gap: 8px;
     padding: 2px 6px 10px;
 }
 
@@ -1023,24 +1075,31 @@ defineExpose({
     }
 }
 
-.acv-composer__switch-inner {
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-}
-
+/* 说完后自动换用：与上面的浮签同一张纸，收成一行。 */
 .acv-composer__switch {
     display: flex;
+    min-width: 0;
     align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 2px 6px 8px;
+    gap: 8px;
+    margin: 0;
+    padding: 4px 5px 4px 13px;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-panel);
+    background-color: var(--surface-elevated, var(--bg-panel));
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 7%, transparent);
     color: var(--text-secondary);
     font-size: var(--text-xs);
 }
 
+:root[data-nb-appearance="dark"] .acv-composer__switch {
+    border-color: color-mix(in srgb, var(--text-main) 12%, var(--border-color));
+    background-color: color-mix(in srgb, var(--text-main) 3%, var(--surface-elevated, var(--bg-input)));
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 28%, transparent);
+}
+
 .acv-composer__switch-text {
     min-width: 0;
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1048,13 +1107,18 @@ defineExpose({
 
 .acv-composer__switch-cancel {
     flex: none;
-    padding: 1px 6px;
-    border-radius: 6px;
-    color: var(--accent-text);
+    height: 26px;
+    padding: 0 9px;
+    border-radius: var(--radius-button-sm);
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .acv-composer__switch-cancel:hover {
-    background: var(--accent-bg);
+    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
 }
 
 .acv-composer__editor {

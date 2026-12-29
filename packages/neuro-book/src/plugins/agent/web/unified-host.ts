@@ -4,7 +4,7 @@
  * 名字与头像、在列表里的位置）仍是内置会话的：外部对话记着承载它的会话（`caller`），再打开那个会话就接回来。
  *
  * 聊到一半换到另一边：内置会话后面接着一段或几段外部对话（`activeChain`），两边的日志仍各存各的，这里只在画的时候接成一条时间线
- * （`external-legs.ts`）。还没说过话时换边只搬草稿；说过话的走 `model-handoff.ts` 那一页。
+ * （`external-legs.ts`）。还没说过话时换边只搬草稿；说过话的走 `model-handoff.ts`。
  */
 
 import {computed, effectScope, shallowRef, watch} from "vue";
@@ -81,7 +81,7 @@ export interface UnifiedHost extends SessionHost {
     };
     /** 新开一场并选好模型（内置或外部的键）。 */
     startWith(modelKey: string): Promise<void>;
-    /** 就地换用这个模型：新对话直接换，说过话的翻到“换模型接着聊”那一页。 */
+    /** 就地换用这个模型：新对话直接换，说过话的先在输入框上方问“换用它接着聊”。 */
     chooseOrStart(modelKey: string): Promise<void>;
     start(signal: AbortSignal): Promise<void>;
 }
@@ -585,11 +585,7 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
             ? !lane.fresh.value && lane.ctx.value.messages.findLast((message) => message.kind === "assistant")?.status === "done"
             : native.turnCompleted()),
         carry: carryDraft,
-        describe: (target) => {
-            const from = here();
-            const icon = iconOf(from.key);
-            return handoffPage({...from, ...(icon === undefined ? {} : {icon})}, target, native.ctx.value.session?.identity ?? null);
-        },
+        describe: (target) => handoffPage(target, native.ctx.value.session?.identity ?? null),
         explain: (failure, target) => explainSwitch(failure, target, {
             engineMessage: (reason, engine) => (reason.code === "not-logged-in" ? say("externalChats.picker.loginHint") : lane.failureMessage(reason, engine)),
             setup: deps.setup,
@@ -604,7 +600,7 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         report: deps.report,
     });
 
-    /** 换用一个模型。要翻到“换模型接着聊”那一页时同步翻好：选模型浮层据此留着不收。 */
+    /** 换用一个模型。要先问一句时同步给出 `handoff`：选模型浮层收起、焦点交给浮签，都在同一拍。 */
     const setModel = async (modelKey: string): Promise<void> => {
         const target = parseExternalModelKey(modelKey);
         const sameSide = external.value ? target?.runtime === lane.activeRuntime.value : target === null;

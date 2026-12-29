@@ -1649,18 +1649,14 @@
             }
         },
         "handoff": {
-            "originBuiltin": "Your provider",
-            "originExternal": "External agent",
-            "tagBuiltin": "To your provider",
-            "tagExternal": "To external agent",
-            "stillBot": "Still {{name}}",
-            "stillChat": "Same conversation",
-            "staysBot": "{{name}}'s persona, memory and everything said so far. Switch back any time.",
-            "staysChat": "Everything said so far. Switch back any time.",
-            "carriesBuiltin": "Every earlier message, reply and image, in full.",
-            "carriesExternal": "A summary so far and where the original record is. Long chats take a few seconds.",
-            "running": "{{name}} is still replying.",
-            "approval": "Something here is still waiting for your approval.",
+            "tagBuiltin": "your provider",
+            "tagExternal": "external agent",
+            "tagBot": "still {{name}}",
+            "noteBuiltin": "Every earlier message, reply and image comes along. Switch back any time.",
+            "noteExternal": "The record stays here and a summary goes along. Switch back any time.",
+            "noteExternalBot": "{{name}}'s persona, memory and record stay here; a summary goes along. Switch back any time.",
+            "running": "{{name}} is still replying",
+            "approval": "Something is waiting for your approval",
             "settling": {
                 "running": "Stopping this reply…",
                 "approval": "Withdrawing the request; no files change…"

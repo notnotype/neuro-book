@@ -1,6 +1,6 @@
 /**
  * 聊到一半换模型的窗口一侧（docs/specs/agent/external-sessions.md“换模型接着聊”）：真实服务端、本机的模型端点、假的 `codex app-server` 与
- * `agy`，断言对话位置拿到的 ctx：折页走到哪一步、时间线、草稿。服务端怎么交接在 `model-switch.test.ts`。
+ * `agy`，断言对话位置拿到的 ctx：浮签走到哪一步、时间线、草稿。服务端怎么交接在 `model-switch.test.ts`。
  */
 
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, test} from "bun:test";
@@ -116,15 +116,15 @@ async function attach(place: Position): Promise<string> {
 }
 
 describe("换过去接着聊", () => {
-    test("选了另一边先翻到折页、什么都不动；确认之后一条时间线接着走，再换一家、再换回来都在；重开还是这样", async () => {
+    test("选了另一边先问一句、什么都不动；确认之后一条时间线接着走，再换一家、再换回来都在；重开还是这样", async () => {
         const place = await talked();
         const session = place.host.sessionId.value!;
         const [codexKey, agyKey] = [firstOf(place, "codex"), firstOf(place, "antigravity")];
         type(place, "写了一半");
 
         place.host.act({type: "model.set", modelKey: codexKey});
-        // 同一刻就翻好：浮层据此留着不收。
-        expect(ctx(place).composer.handoff).toMatchObject({from: {name: "M"}, step: {kind: "confirm"}, carries: {key: "externalChats.handoff.carriesExternal"}});
+        // 同一刻就给出：选模型浮层收起时浮签已经在。
+        expect(ctx(place).composer.handoff).toMatchObject({to: {name: ctx(place).composer.models.find(({key}) => key === codexKey)!.label}, step: {kind: "confirm"}, note: {key: "externalChats.handoff.noteExternal"}});
         expect(ctx(place).composer.modelKey).toBe(LOCAL);
         pick(place, "back");
         expect(ctx(place).composer.handoff).toBeNull();
@@ -149,7 +149,7 @@ describe("换过去接着聊", () => {
         await answered(place, 3);
 
         place.host.act({type: "model.set", modelKey: LOCAL});
-        expect(ctx(place).composer.handoff!.carries).toMatchObject({key: "externalChats.handoff.carriesBuiltin"});
+        expect(ctx(place).composer.handoff!.note).toMatchObject({key: "externalChats.handoff.noteBuiltin"});
         pick(place, "confirm");
         await settled(place, LOCAL);
         expect(place.host.external.runtime.value).toBeNull();
@@ -417,7 +417,7 @@ describe("还没说完", () => {
         expect(lines(ctx(place).messages)).toContain("用户：你也慢慢说");
     }, 60_000);
 
-    test("有等批准的：先去处理就收起折页、审批还在；撤下并换先撤掉审批再换", async () => {
+    test("有等批准的：先去处理就收起浮签、审批还在；撤下并换先撤掉审批再换", async () => {
         const place = await talked();
         const codexKey = firstOf(place, "codex");
         endpoint.scriptFor("主角叫林小满", {tool: "shell", args: {command: "touch made.txt"}});

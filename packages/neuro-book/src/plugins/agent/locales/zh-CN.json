@@ -1649,18 +1649,14 @@
             }
         },
         "handoff": {
-            "originBuiltin": "自己接的服务商",
-            "originExternal": "外部 Agent",
-            "tagBuiltin": "换用已接服务商",
-            "tagExternal": "换用外部 Agent",
-            "stillBot": "还是{{name}}",
-            "stillChat": "还是这场对话",
-            "staysBot": "{{name}}的人设、记忆和记录都在，随时能换回。",
-            "staysChat": "前面的记录都在，随时能换回。",
-            "carriesBuiltin": "前面的原话、回复和图片都完整带过去。",
-            "carriesExternal": "前情摘要和原记录的位置，长对话要等几秒。",
-            "running": "{{name}}还在说这一条。",
-            "approval": "对话里还有一处等你点头。",
+            "tagBuiltin": "自己接的服务商",
+            "tagExternal": "外部 Agent",
+            "tagBot": "还是{{name}}",
+            "noteBuiltin": "前面的原话、回复和图片完整带过去，随时能换回",
+            "noteExternal": "前面的记录留在原地，带前情摘要接着聊（随时能换回）",
+            "noteExternalBot": "{{name}}的人设、记忆和原记录留在原地，带前情摘要接着聊（随时能换回）",
+            "running": "{{name}}还在说这一条",
+            "approval": "对话里还有一处等你点头",
             "settling": {
                 "running": "正在停下这一条…",
                 "approval": "正在撤下，文件不会改动…"

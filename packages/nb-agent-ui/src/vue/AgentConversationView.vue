@@ -443,7 +443,7 @@ function pendingPreviewText(item: PendingInputView): string {
     return item.source === undefined ? what : sourceLine(t, item.source, what);
 }
 
-/** 等批准的向导在时输入框让位；换模型的那一页长在输入框上，换的途中两样都在。 */
+/** 等批准的向导在时输入框让位；换模型的浮签长在输入框上，它在时两样都画。 */
 const composerShown = computed(() => !waitingForUser.value || (props.ctx.composer.handoff ?? null) !== null);
 
 /**

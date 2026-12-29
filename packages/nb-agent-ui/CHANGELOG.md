@@ -13,7 +13,7 @@
 - `AgentConversationView` 新增 `viewSwitch`：头的右列放“分轮 / 原始”两个图标，一按就换；不给时照旧只在“⋯”里换。
 - 输入框上方独立悬停模型故障轻浮纸签与模型触发器状态联动：导出 `ComposerModelAlternativeView`、`ComposerModelFaultView`，`AvailabilityView` 增加 `tone` 与可选 `alternatives`，`ComposerView` 增加 `fault`（承接发话后的密钥被拒、额度用完等模型故障），`AgentRoleModelPicker` 与 `AgentModelPicker` 增加 `faultTone`，`KernelTranscript` 增加 `turnError()`。
 - 选模型浮层能同时放接进来的服务商与本机的外部 Agent：`ComposerGroupView.origin` 为 `external` 的组单列一块，`notice` 让还不能用的一家留在原位、写原因并带一个动作（发出 `model.groupAct`）；`ComposerModelView.locked`、`ComposerRoleView.locked` 表示这场对话换不过去，`priceText` 代替单价。`interaction.canManageExternal` 为真时“管理”分两处，另一处发出 `model.manageExternal`。常用与最近的每一行写出来自哪一家。
-- 聊到一半换模型接着聊：宿主给 `composer.handoff`，选模型浮层就原地翻到“换模型接着聊”那一页（确认、正在回复、等批准、交接中、失败各一步），每个按钮发 `model.handoff`；`composer.handoffQueued` 在输入框上方画“说完这一条后自动换用”。不给时选模型与以前一样。
+- 聊到一半换模型接着聊：宿主给 `composer.handoff`，输入框上方就出一张与模型故障纸签同款的浮签（确认、正在回复、等批准、交接中、失败各一步），每个按钮发 `model.handoff`；`composer.handoffQueued` 在同一位置画一行“说完这一条后自动换用”。不给时选模型与以前一样。
 - 消息流里的换模型轻痕：系统消息 `source: "model_switch"` 带 `modelSwitch`，画成“改用 某模型”与“换回”，点“换回”发 `model.set`。`createKernelTranscript` 加 `switchOf`，把内核日志里宿主的记号认成一次换模型。
 - `KernelTranscript` 增加 `turnCompleted()`：最后一次对话运行说完了没有，停下、出错、中断都不算。没有用量记录的回复不再把上下文读数清零，也不计进单价未知的次数。
 

@@ -1,5 +1,5 @@
 /**
- * Lab 里聊到一半换模型（docs/specs/agent/external-sessions.md“换模型接着聊”）：折页走哪一步、写什么，由产品的 `model-handoff.ts` 算，
+ * Lab 里聊到一半换模型（docs/specs/agent/external-sessions.md“换模型接着聊”）：浮签走哪一步、写什么，由产品的 `model-handoff.ts` 算，
  * 这里只假装服务端，并把换成的结果写回场景的 ctx。
  */
 
@@ -25,7 +25,7 @@ export interface LabHandoff {
     readonly talk?: "running" | "approval";
     /** 假的服务端怎么收场；缺省走完各阶段、换成。`hold` 停在整理前情。 */
     readonly outcome?: "ok" | "hold" | "login" | "write";
-    /** 翻到那一页之后自动点哪个。 */
+    /** 浮签出来之后自动点哪个。 */
     readonly choose?: ComposerHandoffChoice;
     /** 已经换过去了。 */
     readonly landed?: boolean;
@@ -120,7 +120,7 @@ export function useLabHandoff({handoff: scene, locale, ctx, write}: {
         },
         canRunQueued: () => true,
         carry: async ({key}) => ({ok: true, draft: {land: async () => land(from(), target(key)), undo: () => undefined}}),
-        describe: (to) => handoffPage(from(), to, scene.bot === true ? {name: talk.bot, avatar: BOT_AVATAR} : null),
+        describe: (to) => handoffPage(to, scene.bot === true ? {name: talk.bot} : null),
         explain: (failure, to) => explainSwitch(failure, to, {
             engineMessage: (reason) => say(reason.code === "not-logged-in" ? "externalChats.picker.loginHint" : `externalChats.failure.${reason.code}.message`),
             setup: () => undefined,
@@ -154,7 +154,7 @@ export function useLabHandoff({handoff: scene, locale, ctx, write}: {
     if (scene.landed === true) land(now, other);
 
     return {
-        /** 要翻到那一页的翻过去；交回 true 时不再走一般的处理。 */
+        /** 换到另一边的先问一句；交回 true 时不再走一般的处理。 */
         handle(action: AgentViewAction): boolean {
             if (action.type === "model.handoff") engine.choose(action.choice);
             else if (action.type === "model.set" && isOutside(action.modelKey) !== isOutside(ctx().composer.modelKey ?? "")) engine.open(target(action.modelKey));
@@ -181,12 +181,8 @@ function written(view: ComposerHandoffView, plain: (value: Text) => string): Com
     const {step} = view;
     return {
         ...view,
-        from: {...view.from, origin: plain(view.from.origin)},
-        to: {...view.to, origin: plain(view.to.origin)},
         tag: plain(view.tag),
-        companion: {...view.companion, still: plain(view.companion.still)},
-        stays: plain(view.stays),
-        carries: plain(view.carries),
+        note: plain(view.note),
         step: step.kind === "confirm" ? step
             : step.kind === "failed" ? {...step, title: plain(step.title), reason: plain(step.reason), ...(step.fix === undefined ? {} : {fix: plain(step.fix)})}
                 : {...step, text: plain(step.text)},

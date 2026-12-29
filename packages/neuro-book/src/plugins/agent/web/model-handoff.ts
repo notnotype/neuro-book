@@ -1,5 +1,5 @@
 /**
- * 聊到一半换模型在窗口里走到了哪一步（docs/specs/agent/external-sessions.md“换模型接着聊”）：画在选模型浮层里的那一页、“等说完再换”的
+ * 聊到一半换模型在窗口里走到了哪一步（docs/specs/agent/external-sessions.md“换模型接着聊”）：画在输入框上方的那张浮签、“等说完再换”的
  * 排队，以及叫服务端去换。换成之前什么都不动，所以哪一步停下，原对话与草稿都还是原来的样子。
  *
  * 一次交接的先后：（等说完、停下或撤下）→ 草稿的图片搬到新的一边 → 服务端 `run` → 眼前换过去。前三步都能取消。
@@ -48,7 +48,7 @@ export interface ModelHandoffDeps {
     /** 占着的那一轮真的说完了：停下、出错、中断都不算。`occupied` 归零之后读。 */
     readonly canRunQueued: () => boolean;
     readonly carry: (target: SwitchModel, signal: AbortSignal) => Promise<{readonly ok: true; readonly draft: CarriedDraft} | {readonly ok: false; readonly reason: TextRef}>;
-    /** 这一页除了步骤以外的内容。 */
+    /** 浮签上除了步骤以外的内容。 */
     readonly describe: (target: HandoffTarget) => Omit<ComposerHandoffView, "step">;
     readonly explain: (failure: SwitchFailure, target: SwitchModel) => HandoffFailure;
     /** 正在回复、等批准时的那一句。 */
@@ -78,7 +78,7 @@ type Phase =
     | {readonly kind: "failed"; readonly failure: HandoffFailure};
 interface Current {
     readonly target: HandoffTarget;
-    /** 打开时就定下：换成的那一刻“现在的模型”已经变了，这一页还没收起。 */
+    /** 打开时就定下：换成的那一刻“现在的模型”已经变了，浮签还没收起。 */
     readonly page: Omit<ComposerHandoffView, "step">;
     readonly phase: Phase;
 }
@@ -275,21 +275,14 @@ export function createModelHandoff(deps: ModelHandoffDeps): ModelHandoff {
     };
 }
 
-/** 这一页上除了步骤以外的内容；`identity` 是 Bot 的名字与头像，普通对话为 null。 */
-export function handoffPage(from: HandoffTarget, to: HandoffTarget, identity: {readonly name: string; readonly avatar?: string} | null): Omit<ComposerHandoffView, "step"> {
+/** 浮签上除了步骤以外的内容；`identity` 是 Bot 的名字，普通对话为 null。 */
+export function handoffPage(to: HandoffTarget, identity: {readonly name: string} | null): Omit<ComposerHandoffView, "step"> {
     const outside = parseExternalModelKey(to.key) !== null;
-    const end = ({key, name, icon}: HandoffTarget): ComposerHandoffView["from"] => ({
-        name, origin: agentText(parseExternalModelKey(key) === null ? "externalChats.handoff.originBuiltin" : "externalChats.handoff.originExternal"), ...(icon === undefined ? {} : {icon}),
-    });
     return {
-        from: end(from),
-        to: end(to),
-        tag: agentText(outside ? "externalChats.handoff.tagExternal" : "externalChats.handoff.tagBuiltin"),
-        companion: identity === null
-            ? {still: agentText("externalChats.handoff.stillChat"), icon: "i-lucide-message-circle"}
-            : {still: agentText("externalChats.handoff.stillBot", {name: identity.name}), ...(identity.avatar === undefined ? {} : {avatar: identity.avatar})},
-        stays: identity === null ? agentText("externalChats.handoff.staysChat") : agentText("externalChats.handoff.staysBot", {name: identity.name}),
-        carries: agentText(outside ? "externalChats.handoff.carriesExternal" : "externalChats.handoff.carriesBuiltin"),
+        to: {name: to.name, ...(to.icon === undefined ? {} : {icon: to.icon})},
+        tag: identity === null ? agentText(outside ? "externalChats.handoff.tagExternal" : "externalChats.handoff.tagBuiltin") : agentText("externalChats.handoff.tagBot", {name: identity.name}),
+        note: !outside ? agentText("externalChats.handoff.noteBuiltin")
+            : identity === null ? agentText("externalChats.handoff.noteExternal") : agentText("externalChats.handoff.noteExternalBot", {name: identity.name}),
     };
 }
 

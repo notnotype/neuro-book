@@ -622,10 +622,7 @@ export type ComposerApprovalOption = {
     danger?: boolean;
 };
 
-/** 换模型接着聊的一端。 */
-export type ComposerHandoffEnd = {name: string; origin: Text; icon?: ComposerIcon};
-
-/** 换模型走到了哪一步。`text` 都是宿主写好的一句，阶段是真实发生的事，不带百分比。 */
+/** 换模型走到了哪一步。`text` 都是宿主写好的一句（`running` 与 `approval` 当标题用，句末不加标点），阶段是真实发生的事，不带百分比。 */
 export type ComposerHandoffStep =
     | {kind: "confirm"}
     /** 正在回复：等说完再换，或停下马上换。 */
@@ -638,21 +635,18 @@ export type ComposerHandoffStep =
     /** `fix` 是一步修复动作的字（去登录、看额度……）；不给就没有这个按钮。 */
     | {kind: "failed"; title: Text; reason: Text; fix?: Text};
 
-/** 聊到一半换到另一条来路的模型：选模型浮层翻到这一页（AgentModelHandoff.md）。 */
+/** 聊到一半换到另一条来路的模型：画成输入框上方的一张浮签（AgentModelHandoff.md）。 */
 export type ComposerHandoffView = {
-    from: ComposerHandoffEnd;
-    to: ComposerHandoffEnd;
-    /** 右上角一句：换去的是哪条来路。 */
+    /** 要换到的模型。 */
+    to: {name: string; icon?: ComposerIcon};
+    /** 确认时跟在标题后面的一句：还是谁，或换去的是哪条来路。 */
     tag: Text;
-    /** 换模型时守在原地的搭档；没有头像时画图标。 */
-    companion: {still: Text; avatar?: string; icon?: string};
-    /** 接在“留在原地”“带给新模型”后面的两句。 */
-    stays: Text;
-    carries: Text;
+    /** 什么留在原地、什么带过去，合成一句。 */
+    note: Text;
     step: ComposerHandoffStep;
 };
 
-/** 折页上点了什么；`unqueue` 是输入框上方“说完后自动换用”的取消。 */
+/** 浮签上点了什么；`unqueue` 是输入框上方“说完后自动换用”的取消。 */
 export type ComposerHandoffChoice = "back" | "confirm" | "wait" | "stop" | "review" | "withdraw" | "cancel" | "retry" | "fix" | "unqueue";
 
 export type ComposerView = {
@@ -934,7 +928,7 @@ export type BuiltinAgentViewAction =
     | {type: "thinking.reset"}
     | {type: "model.manage"}
     | {type: "model.manageExternal"}
-    /** 换模型那一页（`ComposerView.handoff`）与“说完后自动换用”的按钮。`review` 另由视图带到等批准的地方。 */
+    /** 换模型的浮签（`ComposerView.handoff`）与“说完后自动换用”的按钮。`review` 另由视图带到等批准的地方。 */
     | {type: "model.handoff"; choice: ComposerHandoffChoice}
     /** 点了一组里的动作（`ComposerGroupView.notice.action`）。 */
     | {type: "model.groupAct"; groupId: string; action: string}

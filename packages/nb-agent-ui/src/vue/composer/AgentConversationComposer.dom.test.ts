@@ -843,8 +843,8 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
         const card = wrapper.get("[data-fault-brow] [data-notice-card]");
         expect(wrapper.find(".acv-composer__frame [data-notice-card]").exists()).toBe(false);
         expect(card.attributes("data-fault-tone")).toBe("warning");
-        expect(card.get(".acv-notice-card__title").text()).toBe("“深度”还没选模型");
-        expect(card.get(".acv-notice-card__message").text()).toBe("主创默认用“深度”的模型对话。");
+        expect(card.get("[data-slip-title]").text()).toBe("“深度”还没选模型");
+        expect(card.get("[data-slip-message]").text()).toBe("主创默认用“深度”的模型对话。");
         expect(card.find(".i-lucide-link-2-off").exists()).toBe(true);
         // 极简单层轻浮纸签不再堆冗余换模芯片排，改由下方模型选择触发器点亮原位状态圆点与语调描边。
         expect(card.find("[data-fault-alternative]").exists()).toBe(false);
@@ -894,7 +894,7 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
         const card = wrapper.get("[data-fault-brow] [data-notice-card]");
         expect(wrapper.find(".acv-composer__frame [data-notice-card]").exists()).toBe(false);
         expect(card.attributes("data-fault-tone")).toBe("danger");
-        expect(card.get(".acv-notice-card__title").text()).toBe("OpenRouter 密钥被拒（401）");
+        expect(card.get("[data-slip-title]").text()).toBe("OpenRouter 密钥被拒（401）");
         expect(card.find("[data-fault-alternative]").exists()).toBe(false);
         const roleTrigger = wrapper.get("[data-model-picker]");
         expect(roleTrigger.attributes("data-fault-tone")).toBe("danger");

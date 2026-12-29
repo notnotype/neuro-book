@@ -1,315 +1,125 @@
 <script setup lang="ts">
-/** 换模型接着聊：选模型浮层里的一页（同名 .md）。 */
-import {computed, ref} from "vue";
-import {Button, IconButton} from "@notnotype/nb-ui/components";
+/** 换模型接着聊：输入框上方的一张浮签（同名 .md）。 */
+import {computed, ref, watch} from "vue";
+import {playContentEnter} from "@notnotype/nb-ui/composables";
 
 import type {ComposerHandoffChoice, ComposerHandoffView} from "../../types";
-import {useBrokenAvatar} from "../broken-avatar";
 import {useAgentText} from "../host";
 import AgentIcon from "./AgentIcon.vue";
+import AgentSlipCard from "./AgentSlipCard.vue";
+import type {SlipAction} from "./slip";
 
 defineOptions({name: "AgentModelHandoff"});
 
 const props = defineProps<{handoff: ComposerHandoffView}>();
-const emit = defineEmits<{(e: "choose", choice: ComposerHandoffChoice): void}>();
+const emit = defineEmits<{
+    (e: "choose", choice: ComposerHandoffChoice): void;
+    /** 按了 Esc：不换，也不回选单。 */
+    (e: "dismiss"): void;
+}>();
 
 const {t, text} = useAgentText();
-const {src: avatar, onError: onAvatarError} = useBrokenAvatar(() => props.handoff.companion.avatar ?? null);
 const step = computed(() => props.handoff.step);
 const busy = computed(() => step.value.kind === "moving" || step.value.kind === "settling");
 
-const rootRef = ref<HTMLElement | null>(null);
+const face = computed((): {readonly tone: "accent" | "warning" | "danger"; readonly icon: string | null; readonly title: string; readonly tag?: string; readonly message: string} => {
+    const now = step.value;
+    const model = props.handoff.to.name;
+    switch (now.kind) {
+        case "confirm": return {tone: "accent", icon: null, title: t("composer.handoff.title", {model}), tag: text(props.handoff.tag), message: text(props.handoff.note)};
+        case "running":
+        case "approval": return {
+            tone: "warning", icon: now.kind === "running" ? "i-lucide-message-circle-more" : "i-lucide-file-clock",
+            title: text(now.text), tag: t("composer.handoff.switchTo", {model}), message: text(props.handoff.note),
+        };
+        case "settling":
+        case "moving": return {tone: "accent", icon: null, title: t("composer.handoff.switching", {model}), message: now.kind === "moving" && now.cancelling === true ? t("composer.handoff.cancelling") : text(now.text)};
+        case "failed": return {tone: "danger", icon: "i-lucide-circle-alert", title: text(now.title), message: t("composer.handoff.failed", {reason: text(now.reason)}).trim()};
+    }
+});
+
+/** `main` 是换到这一步时焦点落的按钮：会打断回复或撤下审批的那几步，落在“先不换”上。 */
+const actions = computed((): SlipAction[] => {
+    const button = (id: ComposerHandoffChoice, look: SlipAction["look"], label: string, more: {readonly main?: boolean; readonly disabled?: boolean} = {}): SlipAction => ({
+        id, look, label, disabled: more.disabled === true, attrs: {"data-handoff-choice": id, ...(more.main === true ? {"data-handoff-main": ""} : {})},
+    });
+    const now = step.value;
+    switch (now.kind) {
+        case "confirm": return [button("back", "ghost", t("composer.handoff.again")), button("confirm", "primary", t("composer.handoff.confirm"), {main: true})];
+        case "running": return [button("back", "ghost", t("composer.handoff.notNow"), {main: true}), button("stop", "secondary", t("composer.handoff.stop")), button("wait", "primary", t("composer.handoff.wait"))];
+        case "approval": return [button("back", "ghost", t("composer.handoff.notNow"), {main: true}), button("withdraw", "secondary", t("composer.handoff.withdraw")), button("review", "primary", t("composer.handoff.review"))];
+        case "failed": return [
+            button("back", "ghost", t("composer.handoff.back")),
+            ...(now.fix === undefined ? [] : [button("fix", "secondary", text(now.fix))]),
+            button("retry", "primary", t("composer.handoff.retry"), {main: true}),
+        ];
+        case "settling":
+        case "moving": return [button("cancel", "secondary", t("composer.handoff.cancel"), {main: true, disabled: now.kind === "moving" && now.cancelling === true})];
+    }
+});
+
+function onEscape(event: KeyboardEvent): void {
+    event.stopPropagation();
+    event.preventDefault();
+    if (!busy.value) emit("dismiss");
+}
+
+const cardRef = ref<InstanceType<typeof AgentSlipCard> | null>(null);
+const root = (): HTMLElement | null => (cardRef.value?.$el as HTMLElement | undefined) ?? null;
+
+// 换了一步：纸签留在原处，里面的字与按钮淡入。
+watch(() => step.value.kind, () => {
+    const body = root()?.firstElementChild;
+    if (body instanceof HTMLElement) playContentEnter(body);
+}, {flush: "post"});
+
 defineExpose({
-    focusMain: () => rootRef.value?.querySelector<HTMLElement>("[data-handoff-main]")?.focus(),
+    focusMain: () => root()?.querySelector<HTMLElement>("[data-handoff-main]")?.focus({preventScroll: true}),
+    hasFocus: () => root()?.contains(document.activeElement) === true,
 });
 </script>
 
 <template>
-    <div ref="rootRef" class="acv-handoff" data-model-handoff :data-handoff-step="step.kind">
-        <div class="acv-handoff__head">
-            <IconButton size="sm" icon-class="i-lucide-chevron-left" :title="t('composer.handoff.back')" :aria-label="t('composer.handoff.back')" :disabled="busy" data-handoff-choice="back" @click="emit('choose', 'back')" />
-            <strong class="acv-handoff__title">{{ t("composer.handoff.title") }}</strong>
-            <span class="acv-handoff__tag">{{ text(props.handoff.tag) }}</span>
-        </div>
-        <div class="acv-handoff__body">
-            <div class="acv-handoff__bridge" :class="{'is-moving': step.kind === 'moving'}">
-                <div class="acv-handoff__end">
-                    <AgentIcon :icon="props.handoff.from.icon ?? null" :size="20" />
-                    <span class="acv-handoff__name" :title="props.handoff.from.name">{{ props.handoff.from.name }}</span>
-                    <span class="acv-handoff__source">{{ text(props.handoff.from.origin) }}</span>
-                </div>
-                <div class="acv-handoff__middle">
-                    <span class="acv-handoff__relay">
-                        <img v-if="avatar !== null" :src="avatar" alt="" class="acv-handoff__avatar" draggable="false" @error="onAvatarError">
-                        <span v-else class="acv-handoff__avatar acv-handoff__avatar--icon" aria-hidden="true"><span :class="props.handoff.companion.icon ?? 'i-lucide-message-circle'" /></span>
-                    </span>
-                    <span class="acv-handoff__still">{{ text(props.handoff.companion.still) }}</span>
-                </div>
-                <div class="acv-handoff__end">
-                    <AgentIcon :icon="props.handoff.to.icon ?? null" :size="20" />
-                    <span class="acv-handoff__name" :title="props.handoff.to.name">{{ props.handoff.to.name }}</span>
-                    <span class="acv-handoff__source">{{ text(props.handoff.to.origin) }}</span>
-                </div>
-            </div>
-
-            <ul class="acv-handoff__facts">
-                <li class="acv-handoff__fact">
-                    <span class="i-lucide-check acv-handoff__fact-icon" aria-hidden="true" />
-                    <span><strong>{{ t("composer.handoff.stays") }}</strong>{{ text(props.handoff.stays) }}</span>
-                </li>
-                <li class="acv-handoff__fact">
-                    <span class="i-lucide-arrow-right acv-handoff__fact-icon" aria-hidden="true" />
-                    <span><strong>{{ t("composer.handoff.carries") }}</strong>{{ text(props.handoff.carries) }}</span>
-                </li>
-            </ul>
-
-            <!-- 状态区一直在：换步骤时读屏念的是里面的字，不是新冒出来的一块。 -->
-            <div class="acv-handoff__state" role="status">
-                <div v-if="step.kind === 'running' || step.kind === 'approval'" class="acv-handoff__alert">
-                    <span class="i-lucide-triangle-alert acv-handoff__alert-icon" aria-hidden="true" />
-                    <span>{{ text(step.text) }}</span>
-                </div>
-                <div v-else-if="step.kind === 'moving' || step.kind === 'settling'" class="acv-handoff__progress">
-                    <span class="acv-handoff__stage" data-handoff-stage>{{ step.kind === "moving" && step.cancelling === true ? t("composer.handoff.cancelling") : text(step.text) }}</span>
-                    <span class="acv-handoff__track" role="progressbar" :aria-label="text(step.text)"><span class="acv-handoff__flow" /></span>
-                </div>
-                <div v-else-if="step.kind === 'failed'" class="acv-handoff__alert is-failed" data-handoff-failure>
-                    <span class="i-lucide-circle-alert acv-handoff__alert-icon" aria-hidden="true" />
-                    <span><strong>{{ text(step.title) }}</strong>{{ text(step.reason) }}<span class="acv-handoff__safe">{{ t("composer.handoff.untouched") }}</span></span>
-                </div>
-            </div>
-        </div>
-        <div class="acv-handoff__foot">
-            <template v-if="step.kind === 'confirm'">
-                <Button size="sm" variant="ghost" data-handoff-choice="back" @click="emit('choose', 'back')">{{ t("composer.handoff.back") }}</Button>
-                <Button size="sm" variant="primary" data-handoff-choice="confirm" data-handoff-main @click="emit('choose', 'confirm')">{{ t("composer.handoff.confirm") }}</Button>
-            </template>
-            <template v-else-if="step.kind === 'running'">
-                <Button size="sm" variant="ghost" class="acv-handoff__aside" data-handoff-choice="back" data-handoff-main @click="emit('choose', 'back')">{{ t("composer.handoff.notNow") }}</Button>
-                <Button size="sm" variant="secondary" data-handoff-choice="stop" @click="emit('choose', 'stop')">{{ t("composer.handoff.stop") }}</Button>
-                <Button size="sm" variant="primary" data-handoff-choice="wait" @click="emit('choose', 'wait')">{{ t("composer.handoff.wait") }}</Button>
-            </template>
-            <template v-else-if="step.kind === 'approval'">
-                <Button size="sm" variant="ghost" class="acv-handoff__aside" data-handoff-choice="back" data-handoff-main @click="emit('choose', 'back')">{{ t("composer.handoff.notNow") }}</Button>
-                <Button size="sm" variant="secondary" data-handoff-choice="withdraw" @click="emit('choose', 'withdraw')">{{ t("composer.handoff.withdraw") }}</Button>
-                <Button size="sm" variant="primary" data-handoff-choice="review" @click="emit('choose', 'review')">{{ t("composer.handoff.review") }}</Button>
-            </template>
-            <template v-else-if="step.kind === 'failed'">
-                <Button size="sm" variant="ghost" class="acv-handoff__aside" data-handoff-choice="back" @click="emit('choose', 'back')">{{ t("composer.handoff.back") }}</Button>
-                <Button v-if="step.fix !== undefined" size="sm" variant="secondary" data-handoff-choice="fix" @click="emit('choose', 'fix')">{{ text(step.fix) }}</Button>
-                <Button size="sm" variant="primary" data-handoff-choice="retry" data-handoff-main @click="emit('choose', 'retry')">{{ t("composer.handoff.retry") }}</Button>
-            </template>
-            <Button v-else size="sm" variant="secondary" :disabled="step.kind === 'moving' && step.cancelling === true" data-handoff-choice="cancel" data-handoff-main @click="emit('choose', 'cancel')">{{ t("composer.handoff.cancel") }}</Button>
-        </div>
-    </div>
+    <!-- 整张签是一块实时播报区：换了步骤或阶段，读屏念新的标题与说明。 -->
+    <AgentSlipCard
+        ref="cardRef"
+        class="acv-handoff"
+        :tone="face.tone"
+        :title="face.title"
+        :tag="face.tag"
+        :message="face.message"
+        :actions="actions"
+        role="status"
+        data-model-handoff
+        :data-handoff-step="step.kind"
+        @act="emit('choose', $event as ComposerHandoffChoice)"
+        @escape="onEscape"
+    >
+        <template #icon>
+            <span v-if="face.icon !== null" :class="[face.icon, 'acv-handoff__icon']" />
+            <AgentIcon v-else-if="props.handoff.to.icon !== undefined" :icon="props.handoff.to.icon" :size="17" />
+            <span v-else class="i-lucide-arrow-left-right acv-handoff__icon" />
+        </template>
+        <template v-if="busy" #below>
+            <span class="acv-handoff__track" role="progressbar" :aria-label="face.message"><span class="acv-handoff__flow" /></span>
+        </template>
+    </AgentSlipCard>
 </template>
 
 <style scoped>
-.acv-handoff {
-    display: flex;
-    min-height: 0;
-    flex-direction: column;
-    animation: acv-handoff-in var(--motion-base) var(--ease-layout);
-}
-
-@keyframes acv-handoff-in {
-    from {
-        opacity: 0;
-        transform: translateX(6px);
-    }
-}
-
-.acv-handoff__head {
-    display: flex;
-    height: 40px;
-    flex: none;
-    align-items: center;
-    gap: 4px;
-    padding: 0 14px 0 8px;
-}
-
-.acv-handoff__title {
-    flex: none;
-    font-size: var(--text-sm);
-    font-weight: 600;
-}
-
-.acv-handoff__tag {
-    min-width: 0;
-    margin-left: auto;
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.acv-handoff__body {
-    display: flex;
-    min-height: 0;
-    flex-direction: column;
-    gap: 12px;
-    overflow-y: auto;
-    padding: 4px 14px 2px;
-}
-
-.acv-handoff__bridge {
-    display: grid;
-    flex: none;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-    padding: 12px;
-    border-radius: var(--radius-panel);
-    background: color-mix(in srgb, var(--bg-sidebar) 68%, var(--bg-panel));
-}
-
-.acv-handoff__end,
-.acv-handoff__middle {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    text-align: center;
-}
-
-.acv-handoff__name {
-    max-width: 100%;
-    overflow: hidden;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.acv-handoff__source,
-.acv-handoff__still {
-    max-width: 100%;
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-}
-
-.acv-handoff__still {
-    max-width: 8em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.acv-handoff__relay {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.acv-handoff__relay::before,
-.acv-handoff__relay::after {
-    width: 14px;
-    height: 1px;
-    background: var(--border-strong, var(--border-color));
-    content: "";
-}
-
-.acv-handoff__avatar {
-    width: 30px;
-    height: 30px;
-    flex: none;
-    border-radius: 50%;
-    object-fit: cover;
-}
-
-.acv-handoff__avatar--icon {
-    display: grid;
-    place-items: center;
-    background: var(--accent-bg);
-    color: var(--accent-text);
-}
-
-.acv-handoff__facts {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    padding: 0 2px;
-    margin: 0;
-    list-style: none;
-}
-
-.acv-handoff__fact {
-    text-wrap: pretty;
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
-    line-height: 1.6;
-}
-
-.acv-handoff__fact strong {
-    color: var(--text-main);
-    font-weight: 600;
-}
-
-.acv-handoff__fact-icon {
-    width: 14px;
-    height: 14px;
-    flex: none;
-    margin-top: 3px;
-    color: var(--accent-text);
-}
-
-.acv-handoff__alert {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: var(--radius-control);
-    background: var(--status-warning-bg);
-    color: var(--status-warning);
-    font-size: var(--text-xs);
-    line-height: 1.6;
-}
-
-.acv-handoff__alert.is-failed {
-    background: var(--status-danger-bg);
-    color: var(--status-danger);
-}
-
-.acv-handoff__alert strong {
-    display: block;
-    font-weight: 600;
-}
-
-.acv-handoff__alert-icon {
-    width: 14px;
-    height: 14px;
-    flex: none;
-    margin-top: 3px;
-}
-
-.acv-handoff__safe {
-    display: block;
-    color: var(--text-secondary);
-}
-
-.acv-handoff__progress {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    padding: 0 2px 4px;
-}
-
-.acv-handoff__stage {
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
+.acv-handoff__icon {
+    width: 15px;
+    height: 15px;
 }
 
 .acv-handoff__track {
     position: relative;
     display: block;
-    height: 4px;
+    max-width: 260px;
+    height: 2px;
+    margin-top: 4px;
     overflow: hidden;
-    border-radius: 2px;
+    border-radius: 1px;
     background: color-mix(in srgb, var(--text-main) 9%, transparent);
 }
 
@@ -332,29 +142,11 @@ defineExpose({
     }
 }
 
-.acv-handoff__foot {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
-    padding: 12px 14px;
-}
-
-.acv-handoff__aside {
-    margin-right: auto;
-}
-
 @media (prefers-reduced-motion: reduce) {
-    .acv-handoff,
-    .acv-handoff__flow {
-        animation: none;
-    }
-
     .acv-handoff__flow {
         width: 100%;
         opacity: 0.45;
+        animation: none;
     }
 }
 </style>
