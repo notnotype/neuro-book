@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bot 面板「记忆与文件」· Vue 自由设计三席真机盲评（R2）</title>
+<title>Bot 面板「记忆与文件」R3 · 以 R2-A 为底座的三种丝滑交互对比</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
 <style>
 body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
@@ -11,7 +11,8 @@ main{max-width:1480px;margin:0 auto;display:grid;gap:24px}
 h2{font-size:18px;margin:0}
 h3{font-size:15px;margin:0}
 p{margin:0}
-.desc{opacity:.78;margin-top:4px;max-width:1040px}
+.desc{opacity:.78;margin-top:4px;max-width:1060px}
+.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.9;line-height:1.65}
 .seat{display:grid;gap:8px}
 .seat-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .hint{font-size:13px;opacity:.72}
@@ -19,33 +20,34 @@ p{margin:0}
 </head>
 <body>
 <main>
-<section data-nbdev-question="t07-files-r2-pick" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:选 R2 方案 A|b:选 R2 方案 B|c:选 R2 方案 C|mix:融合两家（我在附言里写取舍）|redo:还要再来一轮，我来写方向" data-nbdev-label="Bot 面板「记忆与文件」R2 三席 Vue 真机盲评（三席均经三轮 2× 打磨），选哪一版？">
-  <h2>Bot 面板「记忆与文件」· Vue 自由设计三席真机盲评（R2）</h2>
-  <p class="desc" data-nbdev-desc>按你 R1 反馈（吸取 R1 三家优点、以 R1-C 清爽单栏骨架为底，去掉臃肿边框与简陋列表感），由三位独立 gemini-4-neon 设计师各经三轮 2× 打磨重做。均共享真实 Bot 记忆数据与现有后端能力、支持画布栏直接拖拽调宽高/预设宽、右上切「完整记忆 / 空记忆态」、明暗同步与直接批注。</p>
+<section data-nbdev-question="t07-files-r3-pick" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="drawer:选 1 侧滑宣纸抽页（类 B 丝滑切入）|expand:选 2 原地手风琴书卷（不丢列表上下文）|peek:选 3 动态轻分栏精读（单栏↔分栏）|drawer-inline-edit:选 1 并补后端接口支持抽页内原地轻编辑|peek-inline-edit:选 3 并补后端接口支持右侧原地轻编辑|revise:还有要调的，我来写" data-nbdev-label="以 R2-A 视觉为底座的「点击记忆 → 精读 → 进入编辑」3 种丝滑交互，选哪一种直接迁入实装？">
+  <h2>Bot 面板「记忆与文件」R3 · 三种丝滑切入与编辑衔接交互</h2>
+  <p class="desc" data-nbdev-desc>完全保留你选定的 R2 方案 A 温润宣纸美学，重点补强切换动效与「查看 → 进入编辑」的顺滑度：三种交互全部支持目录悬停直达编辑、精读顶栏编辑、以及双击正文 / 按 E 进入编辑。可拖拽画布宽度试窄屏退化，或在右上场景下拉切空记忆态（empty）。</p>
+  <div class="note"><strong>如实说明后端编辑能力边界：</strong>目前后端已有「在主编辑器中打开该记忆文件（open-in-editor）」与「在资源管理器中查看（reveal）」，因此三版均诚实承接跳主编辑器、零假保存按钮。若你希望<strong>不用跳去主编辑器、直接在宣纸精读面里就地轻改保存</strong>，上面直接选带「补后端接口」的选项即可，我把接口一起补进本批。</div>
 </section>
 
 <section class="seat">
   <div class="seat-head">
-    <h3>R2 · 方案 A</h3>
-    <span class="hint">可点搜索、切文档、点操作按钮、拖画布宽度或全屏试玩</span>
+    <h3>1 · 侧滑宣纸抽页（drawer · 借鉴 R2-B 丝滑切入 + ↑/↓ 方向感切篇 + Esc/柔幕退回）</h3>
+    <span class="hint">点任意一条记忆体验右侧 240ms 丝滑滑入、背景轻退微暗与双击正文/按 E 编辑</span>
   </div>
-  <div data-nbdev-lab="DraftW76T07FilesR2A" data-scene="rich" data-checkout="w76-t07-files-drafts" data-min-height="800" data-height="820"></div>
+  <div data-nbdev-lab="DraftW76T07FilesR3" data-scene="drawer" data-checkout="w76-t07-files-drafts" data-min-height="800" data-height="820"></div>
 </section>
 
 <section class="seat">
   <div class="seat-head">
-    <h3>R2 · 方案 B</h3>
-    <span class="hint">可点搜索、切文档、点操作按钮、拖画布宽度或全屏试玩</span>
+    <h3>2 · 原地手风琴书卷（expand · 原地丝滑展开全文，邻项轻退聚焦、不丢目录上下文）</h3>
+    <span class="hint">点任意记忆原地平滑展开，点另一条无缝接力切换</span>
   </div>
-  <div data-nbdev-lab="DraftW76T07FilesR2B" data-scene="rich" data-checkout="w76-t07-files-drafts" data-min-height="800" data-height="820"></div>
+  <div data-nbdev-lab="DraftW76T07FilesR3" data-scene="expand" data-checkout="w76-t07-files-drafts" data-min-height="800" data-height="820"></div>
 </section>
 
 <section class="seat">
   <div class="seat-head">
-    <h3>R2 · 方案 C</h3>
-    <span class="hint">可点搜索、切文档、点操作按钮、拖画布宽度或全屏试玩</span>
+    <h3>3 · 动态轻分栏精读（peek · 点击记忆目录平滑收窄至 264px，右侧滑出独立宣纸精读面）</h3>
+    <span class="hint">宽屏可边看目录秒切多篇，拖窄画布（≤680px）自动退化为侧滑抽页</span>
   </div>
-  <div data-nbdev-lab="DraftW76T07FilesR2C" data-scene="rich" data-checkout="w76-t07-files-drafts" data-min-height="800" data-height="820"></div>
+  <div data-nbdev-lab="DraftW76T07FilesR3" data-scene="peek" data-checkout="w76-t07-files-drafts" data-min-height="800" data-height="820"></div>
 </section>
 </main>
 </body>
