@@ -15,6 +15,7 @@ import {withActivity, type ProjectStatus, type TaskView, type WorkView} from "..
 import {matchRecords, topRecordMatches, type RankableRecord} from "../core/search.js";
 import {readTaskDetail} from "../core/task-detail.js";
 import type {PanelState} from "./state.js";
+import {hasSwarmConfig} from "./swarm-api.js";
 
 /**
  * 各接口的数据：只读缓存（记录、活动、herdr），少数按需读文件（Task 详情、产物、文档）。
@@ -104,6 +105,7 @@ export function overviewView(state: PanelState): {data: unknown; warnings: Warni
                 uncommitted: work.uncommitted,
                 taskCounts: work.taskCounts,
                 waiting: waitingOf(work),
+                hasSwarm: hasSwarmConfig(state, work.workId, work.checkout),
                 activeLeases: work.activeLeases,
                 tasks: work.tasks.map((task) => ({
                     taskId: task.taskId,
@@ -159,6 +161,7 @@ export async function workView(state: PanelState, workId: string): Promise<{data
             checkoutKey: state.keyOf(work.checkout),
             readmeHash: await readmeHashOf(work.checkout, workReadmePath(work.workId)),
             waiting: waitingOf(work),
+            hasSwarm: hasSwarmConfig(state, work.workId, work.checkout),
             tasks: work.tasks.map((task) => ({...task, checkoutKey: state.keyOf(task.checkout), waiting: taskWaiting(task)})),
             sessions: sessions.map((session) => ({key: session.key, agent: session.agent, label: session.label, alive: session.alive, herdr: session.herdr, leases: session.leases.filter((lease) => lease.workId === workId), runs: session.runs.length})),
             sessionTitles: state.titlesFor([...work.activeLeases.map((lease) => lease.sessionKey), ...sessions.map((session) => session.key)]),

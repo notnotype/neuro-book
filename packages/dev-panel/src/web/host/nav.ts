@@ -143,6 +143,7 @@ export function pageTitle(route: {name: string | null; title: string | null; par
     const base = (path: string | undefined) => path?.split("/").filter(Boolean).at(-1);
     let name: string;
     if (route.name === "work" && workId) name = work?.title ?? workId;
+    else if (route.name === "swarm" && workId) name = `${work?.title ?? workId} · 蜂群总控`;
     else if (route.name === "task" && workId && taskId) name = work?.tasks.find((task) => task.taskId === taskId)?.title ?? `${workId}/${taskId}`;
     else if (route.name === "artifact" && artifactId) name = artifactId;
     else if ((route.name === "docs" || route.name === "edit") && base(route.query.path)) name = `${route.name === "edit" ? "编辑 " : ""}${base(route.query.path)}`;

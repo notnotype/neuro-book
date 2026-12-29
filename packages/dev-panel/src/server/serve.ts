@@ -26,6 +26,7 @@ import {resolveTaskExecution} from "../core/checkouts.js";
 import {CheckoutStatusCache, checkoutsView, githubView, runsView} from "./live-views.js";
 import {PanelDevPool, type PanelDevPoolOptions} from "./dev-pool.js";
 import {createSessionTitles} from "./session-titles.js";
+import {createSwarmApiHandler} from "./swarm-api.js";
 
 /**
  * 面板服务：两个来源（`Bun.serve` 各一个）。
@@ -146,6 +147,13 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
     const github = new GithubCache({cwd: context.mainRoot, env: options.env, hasClients: () => state.hasClients(), onChanged: () => state.githubChanged(), log});
     const checkoutStatuses = new CheckoutStatusCache();
     const devPool = new PanelDevPool({mainRoot: context.mainRoot, env: options.env, log, ...options.devPool});
+    const swarmApi = createSwarmApiHandler({
+        state,
+        env: options.env,
+        envelope,
+        artifactBaseOf: (requestHost) => `${artifactOrigin(requestHost)}/a/${artifactPrefix}`,
+        log,
+    });
     const terminals = new TerminalHub({state, client: options.herdr, tools: terminalTools, audit, notifier, locks, controls, log, timings: options.terminalTimings});
     // 记录、活动、会话变了就重算通知（通知自己的变化不再触发，免得打转；GitHub 的数据与通知无关）。
     const stopNotifyTrigger = state.onChange((part) => {
@@ -395,6 +403,12 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
                 const {data, warnings} = githubView(state, github.current());
                 return envelope(data, warnings, null);
             }
+            if (route === "swarm" && rest.length === 2 && rest[1] === "state") {
+                return await swarmApi.handleState(rest[0]!, requestHost);
+            }
+            if (route === "swarm" && rest.length === 3 && rest[1] === "capture") {
+                return await swarmApi.handleCapture(rest[0]!, rest[2]!);
+            }
             const handled = await sessionIo(req, segments, url);
             if (handled) return handled;
             return notFound();
@@ -520,6 +534,10 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
             }
             if (segments[0] === "api" && req.method === "POST" && segments.length === 3 && segments[1] === "lab" && segments[2] === "sleep") {
                 return handleLabSleep(req);
+            }
+            if (segments[0] === "api" && req.method === "POST" && segments.length === 4 && segments[1] === "swarm" && segments[3] === "command") {
+                if (!ready) return envelope(null, [], {code: "warming_up", message: "面板正在启动"}, 503);
+                return swarmApi.handleCommand(req, segments[2]!);
             }
             if (segments[0] === "api") return (await sessionIo(req, segments, url)) ?? writes(req, segments, url);
             return plain(405, "method_not_allowed：这里没有写接口");

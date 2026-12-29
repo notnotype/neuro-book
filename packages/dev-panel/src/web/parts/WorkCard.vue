@@ -2,7 +2,7 @@
 import {Badge} from "@notnotype/nb-ui/components";
 import {relativeDay, sessionName, taskLabel, workLabel} from "../host/format.js";
 import {inlineMarkdownText} from "../host/markdown.js";
-import {isPlainClick, sessionHref, workHref} from "../host/routes.js";
+import {isPlainClick, sessionHref, swarmHref, workHref} from "../host/routes.js";
 import type {OverviewWork, SessionTitle} from "../host/types.js";
 import BranchNote from "./BranchNote.vue";
 import EphemeralFrame from "./EphemeralFrame.vue";
@@ -39,6 +39,7 @@ function follow(event: MouseEvent, href: string): void {
         <StatusBar :counts="work.taskCounts" />
         <div class="flex flex-wrap items-center gap-2 nbdev-note">
             <Badge v-if="work.waiting > 0" tone="warning" variant="soft" size="sm" icon-class="i-lucide-message-circle-question">待答 {{ work.waiting }}</Badge>
+            <a v-if="work.hasSwarm" :href="swarmHref(work.workId)" class="inline-flex items-center gap-1 nbdev-accent hover:underline focus-visible:underline" @click="follow($event, swarmHref(work.workId))"><span class="i-lucide-network size-3.5" aria-hidden="true" />蜂群总控面板</a>
             <span v-if="work.updated.value">最近更新 {{ relativeDay(work.updated.value) }}</span>
             <span class="nbdev-empty" v-else>最近更新：未标</span>
             <span v-if="work.uncommitted">· 有未提交的改动</span>

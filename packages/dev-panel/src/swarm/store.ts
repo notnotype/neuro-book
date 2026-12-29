@@ -82,6 +82,8 @@ export type InitRunOptions = {
     runId?: string;
     integrationHeadSha?: string | null;
     historicalImport?: {spentCalls: number; sourceNote: string; importedAt: string} | null;
+    /** 可选只读待命种子快照：首次从待命配置导入账本时一并带入已登记的变更请求、审计意见与差异清单。 */
+    seedState?: SwarmStateSnapshot | null;
     telemetry?: HostTelemetrySnapshot;
     quotas?: QuotaSnapshot[];
     nowIso?: string;
@@ -309,53 +311,82 @@ export class SwarmStore {
                 ],
             );
 
+            const seedNodeById = new Map((options.seedState?.nodes ?? []).map((n) => [n.nodeId, n]));
             for (const node of options.topology.nodes) {
+                const seedNode = seedNodeById.get(node.id);
                 const slices = options.topology.handoffSlices.filter((s) => s.nodeId === node.id);
                 const readyAudit = slices.some((s) => s.disposition === "ready_for_audit" && s.state === "delivered");
-                const execStatus: NodeExecutionStatus = node.initialStatus ?? "standby";
-                const integrationStatus: NodeIntegrationStatus = node.deliverableKind === "tooling"
+                const execStatus: NodeExecutionStatus = seedNode?.executionStatus ?? node.initialStatus ?? "standby";
+                const integrationStatus: NodeIntegrationStatus = seedNode?.integrationStatus ?? (node.deliverableKind === "tooling"
                     ? "tooling_only"
                     : readyAudit
                         ? "ready_for_audit"
                         : node.dependsOn.length > 0
                             ? "blocked_by_deps"
-                            : "not_queued";
+                            : "not_queued");
                 const primarySlice = slices.find((s) => s.state !== "integrated" && s.state !== "released") ?? null;
-                const visual: VisualEvidence | null = node.acceptance.visualCompareRequired || node.readOnlyRefs.length > 0
+                const visual: VisualEvidence | null = seedNode?.visualEvidence
                     ? {
+                        ...seedNode.visualEvidence,
                         references: node.readOnlyRefs,
-                        latestCaptures: [],
-                        labEmbed: null,
-                        auditVerdict: {
-                            status: "pending",
-                            vetoActive: false,
-                            auditorRef: null,
-                            candidateSha: primarySlice?.knownHeadSha ?? null,
-                            reviewedAt: null,
-                            comment: null,
-                            defectCount: 0,
-                        },
-                        gapList: [],
                     }
-                    : null;
+                    : (node.acceptance.visualCompareRequired || node.readOnlyRefs.length > 0
+                        ? {
+                            references: node.readOnlyRefs,
+                            latestCaptures: [],
+                            labEmbed: null,
+                            auditVerdict: {
+                                status: "pending",
+                                vetoActive: false,
+                                auditorRef: null,
+                                candidateSha: primarySlice?.knownHeadSha ?? null,
+                                reviewedAt: null,
+                                comment: null,
+                                defectCount: 0,
+                            },
+                            gapList: [],
+                        }
+                        : null);
 
                 this.db.run(
                     `INSERT INTO node_runtime (
                         run_id, node_id, execution_status, integration_status, active_seats, reflection_round,
                         runtime_kind, branch, workspace, ref_id, attempt, last_heartbeat_at, stalled_since, visual_json
-                    ) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+                    ) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
                     [
                         runId,
                         node.id,
                         execStatus,
                         integrationStatus,
-                        primarySlice ? "external" : "none",
-                        primarySlice?.branch ?? null,
-                        primarySlice?.worktreeName ?? null,
-                        primarySlice?.dispatchId ?? null,
-                        primarySlice?.attempt ?? null,
-                        primarySlice?.lastEvidenceAt ?? null,
+                        seedNode?.reflectionRound ?? 0,
+                        seedNode?.executionRef.runtime ?? (primarySlice ? "external" : "none"),
+                        seedNode?.executionRef.branch ?? primarySlice?.branch ?? null,
+                        seedNode?.executionRef.workspace ?? primarySlice?.worktreeName ?? null,
+                        seedNode?.executionRef.refId ?? primarySlice?.dispatchId ?? null,
+                        seedNode?.executionRef.attempt ?? primarySlice?.attempt ?? null,
+                        seedNode?.lastHeartbeatAt ?? primarySlice?.lastEvidenceAt ?? null,
                         visual ? JSON.stringify(visual) : null,
+                    ],
+                );
+            }
+
+            // 同步导入待命种子中的已登记变更请求（保留原 requestId / baseTopologyRevision / payloadDigest 以便审批验签）
+            for (const cr of options.seedState?.changeRequests ?? []) {
+                const seededRequest = buildSeededChangeRequest(options.topology, cr);
+                this.db.run(
+                    `INSERT OR IGNORE INTO change_requests (
+                        request_id, run_id, kind, status, base_topology_revision, payload_digest, request_json, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        cr.requestId,
+                        runId,
+                        cr.kind,
+                        cr.status,
+                        cr.baseTopologyRevision,
+                        cr.payloadDigest,
+                        JSON.stringify(seededRequest),
+                        cr.submittedAt,
+                        cr.submittedAt,
                     ],
                 );
             }
@@ -377,6 +408,34 @@ export class SwarmStore {
             ? this.db.query<{run_id: string}, [string]>("SELECT run_id FROM runs WHERE swarm_id = ? ORDER BY created_at DESC LIMIT 1").get(swarmId)
             : this.db.query<{run_id: string}, []>("SELECT run_id FROM runs ORDER BY created_at DESC LIMIT 1").get();
         return row?.run_id ?? null;
+    }
+
+    /** 只读取出当前 Run 的拓扑、预算策略与完整变更请求详情（供 4400 状态端点与 UI 展示）。 */
+    getRunContext(runId: string): {
+        topology: SwarmTopology;
+        policy: SwarmBudgetPolicy;
+        changeRequests: SwarmChangeRequest[];
+    } {
+        const run = this.loadRunRow(runId);
+        return {
+            topology: JSON.parse(run.topology_json) as SwarmTopology,
+            policy: JSON.parse(run.policy_json) as SwarmBudgetPolicy,
+            changeRequests: this.listChangeRequests(runId),
+        };
+    }
+
+    /** 纯只读列出各节点在账本中登记的 `latestCaptures`（不递增 state_revision，不落盘）。 */
+    listNodeVisualCaptures(runId: string): Map<string, VisualCapture[]> {
+        const rows = this.db
+            .query<{node_id: string; visual_json: string | null}, [string]>("SELECT node_id, visual_json FROM node_runtime WHERE run_id = ?")
+            .all(runId);
+        const out = new Map<string, VisualCapture[]>();
+        for (const row of rows) {
+            if (!row.visual_json) continue;
+            const visual = JSON.parse(row.visual_json) as VisualEvidence;
+            if (visual.latestCaptures.length > 0) out.set(row.node_id, visual.latestCaptures);
+        }
+        return out;
     }
 
     /** 256 席次账务：按 `(runId, nodeId, sliceId, attempt)` 幂等预留一笔有成本尝试，防止重复启动双扣。 */
@@ -1157,6 +1216,114 @@ function rowToAttempt(row: Record<string, unknown>): BudgetAttemptRecord {
         createdAt: String(row.created_at),
         updatedAt: String(row.updated_at),
         reason: (row.reason as string | undefined) ?? undefined,
+    };
+}
+
+function buildSeededChangeRequest(
+    topology: SwarmTopology,
+    summary: SwarmStateSnapshot["changeRequests"][number],
+): SwarmChangeRequest {
+    const common = {
+        schemaVersion: SWARM_SCHEMA_VERSIONS.changeRequest,
+        requestId: summary.requestId,
+        swarmId: topology.swarmId,
+        baseTopologyRevision: summary.baseTopologyRevision,
+        payloadDigest: summary.payloadDigest,
+        submittedAt: summary.submittedAt,
+        submittedBy: {
+            actorType: summary.kind === "owner_feature" || summary.kind === "owner_core" ? "owner" as const : "l1" as const,
+            actorId: summary.submittedBy,
+            authenticatedChannel: summary.kind === "owner_feature" || summary.kind === "owner_core"
+                ? "nbdev-swarm-inbox" as const
+                : "orca-run-mailbox" as const,
+        },
+        title: summary.title,
+        description: summary.title,
+        approval: {
+            requiredApprover: summary.kind === "agent_primitive_request"
+                ? "audit-and-l0" as const
+                : summary.kind === "agent_scope_rfc"
+                    ? "owner" as const
+                    : "owner-channel" as const,
+            decision: "pending" as const,
+            decidedBy: null,
+            decidedAt: null,
+            boundTopologyRevision: null,
+            boundPayloadDigest: null,
+            note: null,
+        },
+        validationReport: null,
+        auditLog: [{
+            at: summary.submittedAt,
+            actor: summary.submittedBy,
+            action: "seed_import",
+            fromStatus: null,
+            toStatus: summary.status,
+            detail: "自待命配置快照导入既有变更请求",
+        }],
+    };
+    if (summary.kind === "agent_scope_rfc") {
+        return {
+            ...common,
+            kind: "agent_scope_rfc",
+            status: (summary.status as Extract<SwarmChangeRequest, {kind: "agent_scope_rfc"}>["status"]) ?? "pending_owner",
+            topologyPatch: null,
+            scopeRfcDetail: {
+                hardGateBlocked: true,
+                budgetBurnForbidden: true,
+                ownerDecisionCard: summary.ownerDecisionCard ?? {
+                    problem: summary.title,
+                    proposedScope: summary.title,
+                    estimatedCalls: 0,
+                    riskSummary: "待 Owner 审阅决定",
+                    recommendedOption: "approve",
+                    options: [
+                        {id: "approve", label: "批准转化"},
+                        {id: "defer", label: "暂缓入候选池"},
+                        {id: "reject", label: "拒绝"},
+                    ],
+                },
+            },
+        };
+    }
+    if (summary.kind === "owner_core") {
+        return {
+            ...common,
+            kind: "owner_core",
+            status: (summary.status as Extract<SwarmChangeRequest, {kind: "owner_core"}>["status"]) ?? "submitted",
+            ownerCoreDetail: {
+                targetTier: 0,
+                backwardCompatible: true,
+                mergeTrainPriority: "urgent",
+                broadcastToActiveTeams: true,
+            },
+            topologyPatch: null,
+        };
+    }
+    if (summary.kind === "owner_feature") {
+        return {
+            ...common,
+            kind: "owner_feature",
+            status: (summary.status as Extract<SwarmChangeRequest, {kind: "owner_feature"}>["status"]) ?? "submitted",
+            topologyPatch: null,
+        };
+    }
+    return {
+        ...common,
+        kind: "agent_primitive_request",
+        status: (summary.status as Extract<SwarmChangeRequest, {kind: "agent_primitive_request"}>["status"]) ?? "submitted",
+        primitiveRequestDetail: {
+            requestingNodeId: summary.submittedBy,
+            targetPackage: "packages/nb-ui",
+            requestedPrimitive: summary.title,
+            localFallbackStrategy: "沿用局部样式兜底，等待 Tier 0 补件广播",
+            nonBlockingConfirmed: true,
+            deduplication: {
+                auditDecision: "pending",
+                affectedTeamIds: [summary.submittedBy],
+            },
+        },
+        topologyPatch: null,
     };
 }
 

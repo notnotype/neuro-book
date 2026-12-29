@@ -1,0 +1,292 @@
+<script setup lang="ts">
+import {Button, IconButton, Tooltip} from "@notnotype/nb-ui/components";
+import {computed} from "vue";
+import {formatShortTime, LIFECYCLE_LABELS, type SwarmApiStateData} from "../host/swarm.js";
+import {isPlainClick, workHref} from "../host/routes.js";
+
+/** 全局驾驶舱顶栏与核心指标条。契约见同名 .md。 */
+const props = defineProps<{
+    data: SwarmApiStateData;
+    pollStatus: "live" | "polling" | "paused_hidden" | "stale" | "error";
+    lastSyncedAt: string | null;
+    pollError: string | null;
+    busyIntent: string | null;
+}>();
+
+const emit = defineEmits<{
+    navigate: [href: string];
+    refresh: [];
+    "toggle-pause": [];
+    "open-inject": [];
+}>();
+
+const snap = computed(() => props.data.snapshot);
+const lifecycle = computed(() => LIFECYCLE_LABELS[snap.value.lifecyclePhase]);
+const isPaused = computed(() => snap.value.lifecyclePhase === "paused");
+const controlsDisabled = computed(() => !props.data.isolatedWritable || props.pollStatus === "error" || props.pollStatus === "stale");
+const disabledReason = computed(() => {
+    if (props.pollStatus === "error" || props.pollStatus === "stale") return "轮询连接异常，已锁定控制操作";
+    if (!props.data.isolatedWritable) return "未配置非主区隔离工作区，只读待命";
+    return null;
+});
+
+const budget = computed(() => snap.value.cockpit.budget);
+const mainlinePct = computed(() => (budget.value.totalCalls > 0 ? (budget.value.pools.mainline.allocated / budget.value.totalCalls) * 100 : 0));
+const reworkPct = computed(() => (budget.value.totalCalls > 0 ? (budget.value.pools.rework.allocated / budget.value.totalCalls) * 100 : 0));
+const reservePct = computed(() => (budget.value.totalCalls > 0 ? (budget.value.pools.dynamicReserve.allocated / budget.value.totalCalls) * 100 : 0));
+
+const pollLamp = computed(() => {
+    switch (props.pollStatus) {
+    case "live": return {dot: "swarm-dot-ok", text: `5s 轮询正常 · ${formatShortTime(props.lastSyncedAt)}`};
+    case "polling": return {dot: "swarm-dot-info", text: `正在同步 · ${formatShortTime(props.lastSyncedAt)}`};
+    case "paused_hidden": return {dot: "swarm-dot-muted", text: `标签页后台已暂停轮询 · ${formatShortTime(props.lastSyncedAt)}`};
+    case "stale": return {dot: "swarm-dot-warn", text: `数据陈旧 · 最后成功 ${formatShortTime(props.lastSyncedAt)}`};
+    case "error": return {dot: "swarm-dot-danger", text: `轮询断开 · 最后成功 ${formatShortTime(props.lastSyncedAt)}`};
+    }
+});
+
+const activeModeInfo = computed(() => props.data.policy.modes[props.data.policy.activeMode] ?? null);
+
+function follow(event: MouseEvent, href: string): void {
+    if (!isPlainClick(event)) return;
+    event.preventDefault();
+    emit("navigate", href);
+}
+
+function tonePillClass(tone: "neutral" | "info" | "warning" | "success" | "danger"): string {
+    return `swarm-pill swarm-pill-${tone}`;
+}
+
+function quotaBarPct(used: number | null): number {
+    if (used === null || Number.isNaN(used)) return 0;
+    return Math.max(0, Math.min(100, used));
+}
+</script>
+
+<template>
+    <header class="flex min-w-0 flex-col gap-3">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="flex min-w-0 flex-col gap-1.5">
+                <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <a :href="workHref(data.workId)" class="inline-flex items-center gap-1 hover:text-[var(--text-main)] hover:underline" @click="follow($event, workHref(data.workId))">
+                        <span class="i-lucide-arrow-left size-3.5" aria-hidden="true" />
+                        <span>{{ data.workId }}</span>
+                    </a>
+                    <span aria-hidden="true">/</span>
+                    <span class="font-mono text-[var(--text-secondary)]">{{ snap.integrationBranch.name }}</span>
+                    <span v-if="snap.integrationBranch.headSha" class="font-mono text-[var(--text-muted)]">@ {{ snap.integrationBranch.headSha.slice(0, 10) }}</span>
+                    <span class="swarm-pill swarm-pill-neutral">rev {{ snap.topologyRevision }} · state #{{ snap.stateRevision }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <h1 class="swarm-title m-0">{{ data.topology.title }}</h1>
+                    <span :class="tonePillClass(lifecycle.tone)" data-testid="swarm-lifecycle-badge">{{ lifecycle.label }}</span>
+                    <span
+                        :class="data.source === 'live-ledger' ? 'swarm-pill swarm-pill-success' : 'swarm-pill swarm-pill-neutral'"
+                        data-testid="swarm-source-badge"
+                    >
+                        <span :class="data.source === 'live-ledger' ? 'i-lucide-database' : 'i-lucide-file-json'" class="size-3" aria-hidden="true" />
+                        {{ data.source === "live-ledger" ? "隔离账本" : "只读待命配置" }}
+                    </span>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--panel-surface)] px-2.5 py-1 text-xs text-[var(--text-secondary)] nbdev-num" role="status" data-testid="swarm-poll-status">
+                    <span class="swarm-dot" :class="pollLamp.dot" aria-hidden="true" />
+                    <span>{{ pollLamp.text }}</span>
+                </div>
+                <Tooltip text="立即同步最新快照">
+                    <IconButton
+                        icon-class="i-lucide-refresh-cw"
+                        aria-label="立即同步最新快照"
+                        :class="pollStatus === 'polling' ? 'animate-spin' : ''"
+                        @click="emit('refresh')"
+                    />
+                </Tooltip>
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    :disabled="controlsDisabled"
+                    :loading="busyIntent === 'pause' || busyIntent === 'resume'"
+                    :title="disabledReason ?? undefined"
+                    data-testid="swarm-global-pause-btn"
+                    @click="emit('toggle-pause')"
+                >
+                    <span :class="isPaused ? 'i-lucide-play' : 'i-lucide-pause'" class="size-3.5" aria-hidden="true" />
+                    {{ isPaused ? "恢复调度" : "暂停调度" }}
+                </Button>
+                <Button
+                    size="sm"
+                    variant="primary"
+                    :disabled="controlsDisabled"
+                    :title="disabledReason ?? undefined"
+                    data-testid="swarm-open-inject-btn"
+                    @click="emit('open-inject')"
+                >
+                    <span class="i-lucide-plus size-3.5" aria-hidden="true" />
+                    新增需求
+                </Button>
+            </div>
+        </div>
+
+        <!-- 固定高度状态占位行：断线或只读时交代原因，不插拔推挤布局 -->
+        <div
+            class="flex min-h-7 items-center justify-between gap-2 rounded-[var(--radius-control)] px-3 py-1 text-xs transition-[background-color,border-color,color] duration-[var(--motion-fast)] ease-[var(--ease-layout)]"
+            :class="pollError ? 'border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] nbdev-danger' : disabledReason ? 'border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] nbdev-warn' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'"
+            role="status"
+        >
+            <span v-if="pollError" class="truncate">轮询异常（画面已保留最后快照，危险控制已禁用）：{{ pollError }}</span>
+            <span v-else-if="disabledReason" class="truncate">{{ disabledReason }}</span>
+            <span v-else class="truncate">
+                模型策略：<strong class="font-medium text-[var(--text-main)]">{{ data.policy.activeMode }}</strong>
+                <template v-if="activeModeInfo"> · {{ activeModeInfo.description }}</template>
+            </span>
+            <span class="shrink-0 font-mono text-[var(--text-muted)] nbdev-num">Run {{ snap.runId }}</span>
+        </div>
+
+        <!-- 四列核心驾驶舱指标带（单表面发丝线分隔，零套娃卡片墙） -->
+        <section class="nbdev-surface grid grid-cols-1 divide-y divide-[var(--divider)] md:grid-cols-2 md:divide-y-0 lg:grid-cols-4 lg:divide-x" aria-label="核心态势指标">
+            <!-- 1. 并行席位 -->
+            <div class="flex min-w-0 flex-col gap-2 p-3.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-[var(--text-secondary)]">并行席位（Gate A）</span>
+                    <span class="swarm-pill swarm-pill-neutral font-mono">{{ snap.cockpit.hostTelemetry.limitingGate }}</span>
+                </div>
+                <div class="flex items-baseline gap-1.5 nbdev-num">
+                    <span class="text-xl font-semibold text-[var(--text-main)]">{{ snap.cockpit.agents.active }}</span>
+                    <span class="text-xs text-[var(--text-muted)]">/ 有效上限 {{ snap.cockpit.agents.effectiveCap }} / 硬顶 {{ snap.cockpit.agents.hardCap }}</span>
+                </div>
+                <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)] nbdev-num">
+                    <span>可新派 {{ snap.cockpit.agents.availableForNewDispatch }}</span>
+                    <span>外部观测 {{ snap.cockpit.agents.externalObserved }}</span>
+                    <span>待命 {{ snap.cockpit.agents.standby }}</span>
+                    <span v-if="snap.cockpit.agents.needsOwner > 0" class="nbdev-warn">待决 {{ snap.cockpit.agents.needsOwner }}</span>
+                </div>
+            </div>
+
+            <!-- 2. 256 预算三池 -->
+            <div class="flex min-w-0 flex-col gap-2 p-3.5 md:border-l md:border-[var(--divider)] lg:border-l-0">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-[var(--text-secondary)]">256 预算三池</span>
+                    <span class="text-xs text-[var(--text-main)] nbdev-num">剩余 <strong>{{ budget.availableCalls }}</strong> / {{ budget.totalCalls }}</span>
+                </div>
+                <div class="flex h-2 w-full overflow-hidden rounded-[var(--radius-pill)] bg-[var(--bg-subtle)]" role="progressbar" :aria-valuenow="budget.spentCalls" :aria-valuemax="budget.totalCalls" aria-label="256 预算三池配比">
+                    <span class="swarm-pool-mainline h-full" :style="{width: `${mainlinePct}%`}" :title="`主线池 ${budget.pools.mainline.allocated}`" />
+                    <span class="swarm-pool-rework h-full" :style="{width: `${reworkPct}%`}" :title="`返工池 ${budget.pools.rework.allocated}`" />
+                    <span class="swarm-pool-reserve h-full" :style="{width: `${reservePct}%`}" :title="`动态预留 ${budget.pools.dynamicReserve.allocated}`" />
+                </div>
+                <div class="flex flex-wrap gap-x-2.5 gap-y-1 text-xs text-[var(--text-secondary)] nbdev-num">
+                    <span>主线 {{ budget.pools.mainline.available }}/{{ budget.pools.mainline.allocated }}</span>
+                    <span>返工 {{ budget.pools.rework.available }}/{{ budget.pools.rework.allocated }}</span>
+                    <span>预留 {{ budget.pools.dynamicReserve.available }}/{{ budget.pools.dynamicReserve.allocated }}</span>
+                </div>
+                <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-[var(--text-2xs)] text-[var(--text-muted)] nbdev-num">
+                    <span v-if="budget.historicalImport">历史借记 {{ budget.historicalImport.spentCalls }}</span>
+                    <span>独立审计 {{ budget.auditBudget.available }}/{{ budget.auditBudget.allocated }}</span>
+                    <span>已耗 {{ budget.spentCalls }}</span>
+                </div>
+            </div>
+
+            <!-- 3. 宿主机实时遥测 + Gate B 租约 -->
+            <div class="flex min-w-0 flex-col gap-2 p-3.5 md:border-t md:border-[var(--divider)] lg:border-t-0">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-[var(--text-secondary)]">宿主机 &amp; Gate B 租约</span>
+                    <span class="text-[var(--text-2xs)] text-[var(--text-muted)] nbdev-num">{{ snap.cockpit.hostTelemetry.cpuCores }} 核</span>
+                </div>
+                <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-xs nbdev-num">
+                    <span class="text-[var(--text-secondary)]">可用内存 <strong class="text-[var(--text-main)]">{{ snap.cockpit.hostTelemetry.availableMemoryGiB }}</strong>/{{ snap.cockpit.hostTelemetry.totalMemoryGiB }}G</span>
+                    <span class="text-[var(--text-secondary)]">负载 <strong class="text-[var(--text-main)]">{{ snap.cockpit.hostTelemetry.load1m.toFixed(1) }}</strong> / {{ snap.cockpit.hostTelemetry.load5m.toFixed(1) }}</span>
+                    <span class="text-[var(--text-secondary)]">Swap <strong class="text-[var(--text-main)]">{{ snap.cockpit.hostTelemetry.swapUsedGiB }}</strong>/{{ snap.cockpit.hostTelemetry.swapTotalGiB }}G</span>
+                    <span class="text-[var(--text-secondary)]">增速 <strong class="text-[var(--text-main)]">{{ snap.cockpit.hostTelemetry.swapGrowthMiBPerMin }}</strong>M/m</span>
+                </div>
+                <div class="flex flex-wrap gap-2 text-xs nbdev-num">
+                    <span class="swarm-pill swarm-pill-neutral">build {{ snap.cockpit.permits.buildTypecheck.inUse }}/{{ snap.cockpit.permits.buildTypecheck.limit }}</span>
+                    <span class="swarm-pill swarm-pill-neutral">browser {{ snap.cockpit.permits.browserPreview.inUse }}/{{ snap.cockpit.permits.browserPreview.limit }}</span>
+                </div>
+            </div>
+
+            <!-- 4. 渠道 5h/7d 额度水位 -->
+            <div class="flex min-w-0 flex-col gap-1.5 p-3.5 md:border-l md:border-t md:border-[var(--divider)] lg:border-t-0">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-[var(--text-secondary)]">渠道额度水位（5h / 7d）</span>
+                    <span class="text-[var(--text-2xs)] text-[var(--text-muted)] nbdev-num">{{ snap.cockpit.quotas.length }} 桶</span>
+                </div>
+                <div v-if="snap.cockpit.quotas.length === 0" class="text-xs text-[var(--text-secondary)]">暂无配额采样</div>
+                <ul v-else class="flex flex-col gap-1">
+                    <li v-for="q in snap.cockpit.quotas" :key="q.bucket" class="flex items-center gap-2 text-xs nbdev-num">
+                        <span class="min-w-0 flex-1 truncate text-[var(--text-secondary)]" :title="q.activeModeNote ?? q.bucket">{{ q.bucket.replace(/^antigravity:/u, "agy:") }}</span>
+                        <span class="h-1.5 w-12 shrink-0 overflow-hidden rounded-[var(--radius-pill)] bg-[var(--bg-subtle)]" aria-hidden="true">
+                            <span
+                                class="block h-full"
+                                :class="q.status === 'exhausted' || q.status === 'sleep_protect' ? 'bg-[var(--status-danger)]' : q.status === 'drain_priority' ? 'bg-[var(--accent-main)]' : 'bg-[var(--status-success)]'"
+                                :style="{width: `${quotaBarPct(q.fiveHourUsedPct)}%`}"
+                            />
+                        </span>
+                        <span class="w-16 shrink-0 text-right font-mono text-[var(--text-2xs)] text-[var(--text-main)]">
+                            {{ q.fiveHourUsedPct !== null ? `${q.fiveHourUsedPct}%` : "—" }}/{{ q.sevenDayUsedPct !== null ? `${q.sevenDayUsedPct}%` : "—" }}
+                        </span>
+                    </li>
+                </ul>
+            </div>
+        </section>
+    </header>
+</template>
+
+<style scoped>
+.swarm-title {
+    font-size: var(--text-lg);
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text-main);
+}
+.swarm-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: var(--radius-tag);
+    border: var(--border-w, 1px) solid var(--divider);
+    padding: 0.125rem 0.45rem;
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+.swarm-pill-neutral {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+}
+.swarm-pill-info {
+    border-color: var(--status-info-border, var(--divider));
+    background: var(--status-info-bg, var(--bg-subtle));
+    color: color-mix(in srgb, var(--status-info) 82%, var(--text-main));
+}
+.swarm-pill-success {
+    border-color: var(--status-success-border, var(--divider));
+    background: var(--status-success-bg, var(--bg-subtle));
+    color: color-mix(in srgb, var(--status-success) 82%, var(--text-main));
+}
+.swarm-pill-warning {
+    border-color: var(--status-warning-border, var(--divider));
+    background: var(--status-warning-bg, var(--bg-subtle));
+    color: color-mix(in srgb, var(--status-warning) 82%, var(--text-main));
+}
+.swarm-pill-danger {
+    border-color: var(--status-danger-border, var(--divider));
+    background: var(--status-danger-bg, var(--bg-subtle));
+    color: color-mix(in srgb, var(--status-danger) 82%, var(--text-main));
+}
+.swarm-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    flex-shrink: 0;
+    border-radius: 9999px;
+}
+.swarm-dot-ok { background: var(--status-success); }
+.swarm-dot-info { background: var(--status-info); }
+.swarm-dot-warn { background: var(--status-warning); }
+.swarm-dot-danger { background: var(--status-danger); }
+.swarm-dot-muted { background: var(--text-muted); }
+.swarm-pool-mainline { background: var(--accent-main); }
+.swarm-pool-rework { background: var(--status-warning); }
+.swarm-pool-reserve { background: var(--status-info); }
+</style>
