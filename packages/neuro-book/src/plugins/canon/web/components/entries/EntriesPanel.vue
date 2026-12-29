@@ -167,7 +167,7 @@ const headAt = computed(() => {
                                 </div>
                                 <div class="entries-panel__group">
                                     <span class="entries-panel__label">{{ text("entriesPanel.presence") }}</span>
-                                    <FilterBar size="sm" :aria-label="text('entriesPanel.presence')" :options="appearedOptions" :model-value="props.filter.appeared" data-filter="appeared" @update:model-value="(value: boolean | null) => change({appeared: value})" />
+                                    <FilterBar size="sm" :aria-label="text('entriesPanel.presence')" :options="appearedOptions" :model-value="props.filter.appeared" data-filter="appeared" @update:model-value="(value) => change({appeared: value as boolean | null})" />
                                 </div>
                                 <Switch v-if="props.linkable" class="w-full justify-between" size="sm" label-position="start" :label="text('entriesPanel.foreshadowed')" :model-value="props.filter.foreshadowed" data-filter="foreshadowed" @update:model-value="(value: boolean) => change({foreshadowed: value})" />
                             </div>
