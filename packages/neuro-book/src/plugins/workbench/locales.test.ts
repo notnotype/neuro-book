@@ -476,6 +476,8 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "titlebar.modes.switchToIde": {"zh-CN": "切换到 IDE 全功能模式", "en-US": "Switch to full IDE mode"},
     "titlebar.modes.switchToScene": {"zh-CN": "切换回场景模式", "en-US": "Switch to Scene mode"},
     "titlebar.noSidebar": {"zh-CN": "这个场景没有侧栏", "en-US": "This scene has no sidebar"},
+    "titlebar.collapseSidebar": {"zh-CN": "收起侧栏", "en-US": "Collapse Sidebar"},
+    "titlebar.expandSidebar": {"zh-CN": "展开侧栏", "en-US": "Expand Sidebar"},
     "titlebar.settings": {"zh-CN": "设置", "en-US": "Settings"},
     "titlebar.botWaiting": {"zh-CN": "有别的 Bot 在等你处理", "en-US": "Another bot is waiting for you"},
     "titlebar.appearance.toLight": {"zh-CN": "切换到亮色", "en-US": "Switch to light"},

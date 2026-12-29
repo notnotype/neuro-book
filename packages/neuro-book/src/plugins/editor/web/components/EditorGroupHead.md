@@ -24,6 +24,8 @@ type Props = {
     wrapTabs?: boolean;
     /** 正被实时布局拖着、还在标签条里的标签（标签键）。 */
     draggingTab?: string | null;
+    /** 场景模式左栏收起时，画在标签条最左端的轻盈展开按钮；无左栏或左栏展开着时为 null。 */
+    leadingAction?: PanelFrameControl | null;
     /** 外壳的框架按钮（浮动窗的“回到停靠”），画在标题动作之后。 */
     frameActions?: ReadonlyArray<PanelFrameControl>;
     /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，复用 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null；编辑组很窄（不到约 214px）时隐藏，让位给标签条。 */
