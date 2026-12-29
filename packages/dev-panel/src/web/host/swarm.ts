@@ -288,6 +288,78 @@ export function isNodeEligibleForFinalMerge(node: NodeLiveState, snap: SwarmStat
     return merged.length > 0 && merged[merged.length - 1] === node.nodeId;
 }
 
+/**
+ * R2-3：为检视抽屉挑选当前节点关联的原语申购或范围变更提案：
+ * 1) 第一遍优先返回尚未拍板（无 `ok` 回执且无在途 `accepted/routed` 审批指令）且已过查重可立即批准的提案，避免拍完第 1 条挡住同节点第 2 条；
+ * 2) 第二遍回退返回带近期回执或在途指令的提案，确保刚拍完时原地回执依然可见。
+ */
+export function pickRelatedNodeChangeRequest(
+    nodeId: string,
+    changeRequests: SwarmStateSnapshot["changeRequests"],
+    changeRequestDetails: readonly SwarmChangeRequest[],
+    ownerCommands: readonly OwnerCommandRecord[],
+    receipts: Readonly<Record<string, ChangeDecisionReceipt>> = {},
+): SwarmStateSnapshot["changeRequests"][number] | null {
+    const detailMap = new Map(changeRequestDetails.map((d) => [d.requestId, d]));
+    const belongsToNode = (cr: SwarmStateSnapshot["changeRequests"][number]): boolean => {
+        const detail = detailMap.get(cr.requestId);
+        const fromNode = detail?.kind === "agent_primitive_request"
+            ? detail.primitiveRequestDetail.requestingNodeId
+            : cr.submittedBy;
+        return fromNode === nodeId;
+    };
+
+    for (const cr of changeRequests) {
+        if (!belongsToNode(cr)) continue;
+        if (isTerminalChangeStatus(cr.status)) continue;
+        const detail = detailMap.get(cr.requestId);
+        if (!getChangeApprovalGate(cr, detail).canApprove) continue;
+        if (findPendingChangeDecision(cr.requestId, ownerCommands, receipts)) continue;
+        return cr;
+    }
+
+    for (const cr of changeRequests) {
+        if (!belongsToNode(cr)) continue;
+        if (receipts[cr.requestId]) return cr;
+        if (!isTerminalChangeStatus(cr.status) && findPendingChangeDecision(cr.requestId, ownerCommands, receipts)) {
+            return cr;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * R2-2：当快照推进（`stateRevision` 更新）时清理已失效的本机决策回执：
+ * - 提案已进入终态或不再存在于快照中时，清除对应 `crReceipts[id]`；
+ * - 生命周期已离开 `awaiting_owner_merge` 时，清除 `finalMergeReceipt`。
+ */
+export function pruneStaleDecisionReceipts(
+    snap: SwarmStateSnapshot,
+    crReceipts: Readonly<Record<string, ChangeDecisionReceipt>>,
+    finalMergeReceipt: ChangeDecisionReceipt | null,
+): {
+    crReceipts: Record<string, ChangeDecisionReceipt>;
+    finalMergeReceipt: ChangeDecisionReceipt | null;
+} {
+    const crMap = new Map(snap.changeRequests.map((cr) => [cr.requestId, cr]));
+    const nextCrReceipts: Record<string, ChangeDecisionReceipt> = {};
+    for (const [reqId, receipt] of Object.entries(crReceipts)) {
+        const cr = crMap.get(reqId);
+        if (!cr || isTerminalChangeStatus(cr.status)) continue;
+        nextCrReceipts[reqId] = receipt;
+    }
+
+    let nextFinalMerge = finalMergeReceipt;
+    if (nextFinalMerge && snap.lifecyclePhase !== "awaiting_owner_merge") {
+        nextFinalMerge = null;
+    }
+    return {
+        crReceipts: nextCrReceipts,
+        finalMergeReceipt: nextFinalMerge,
+    };
+}
+
 /** S5：将 HTTP 状态码与接口报错转换为说人话的下一步指引，不裸露 HTTP 0/202/409。 */
 export function formatCommandError(httpStatus: number, rawMessage: string): string {
     if (httpStatus === 0) {
@@ -570,6 +642,25 @@ export function findPairedEvidenceIndex(
     }
 
     return {index: -1, exactScene: false};
+}
+
+/**
+ * R2-1：统一正向判定当前选中的真机图与定案原稿是否同场景匹配（无论当前展示 `real` 面还是 `design` 面，
+ * 均以 `findPairedEvidenceIndex(activeReal, designCandidates)` 正向配对为准，消除暗色实拍切到仅亮色原稿时的反查误报）。
+ */
+export function isCurrentEvidencePairExact(
+    activeReal: VisualEvidenceItem | null,
+    designCandidates: readonly VisualEvidenceItem[],
+    selectedDesignIndex: number,
+): {hasBothSides: boolean; exactScene: boolean} {
+    if (!activeReal || designCandidates.length === 0) {
+        return {hasBothSides: false, exactScene: true};
+    }
+    const match = findPairedEvidenceIndex(activeReal, designCandidates);
+    return {
+        hasBothSides: true,
+        exactScene: match.exactScene && match.index === selectedDesignIndex,
+    };
 }
 
 export function formatShortTime(iso: string | null | undefined): string {

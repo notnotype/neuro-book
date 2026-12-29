@@ -12,11 +12,14 @@ import {
     formatQuotaShortLabel,
     getChangeApprovalGate,
     groupNodesIntoSwimlanes,
+    isCurrentEvidencePairExact,
     isNodeEligibleForFinalMerge,
     isTerminalChangeStatus,
     normalizeCaptureSceneKey,
     pickDefaultNodeId,
     pickLeadRealCaptureIndex,
+    pickRelatedNodeChangeRequest,
+    pruneStaleDecisionReceipts,
     resolveNodeBadgeLabel,
     resolveNodeVisualTone,
     shouldAcceptSnapshot,
@@ -611,5 +614,143 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
         // M4：agents-light 精准配对到第 2 张 Agent 编排定案图；world-light 无同场景定案图时返回 exactScene: false
         expect(findPairedEvidenceIndex(items.realCaptures[0]!, designPool)).toEqual({index: 1, exactScene: true});
         expect(findPairedEvidenceIndex(items.realCaptures[1]!, designPool)).toEqual({index: -1, exactScene: false});
+    });
+
+    test("R2-1 + R2-2 + R2-3：暗色截图翻原稿面正向精确判定、过期回执随快照自动清理、同节点多条原语申购优先展示未拍板项", () => {
+        // R2-1：agents-dark 与 agents-light 同时存在、而定案原稿只有 1 张亮色图时，选中 dark 实拍（索引 0）翻到原稿面不会误报无同场景原稿
+        const nDark = makeNode("S4-DarkPair", {
+            visualEvidence: {
+                references: [
+                    {kind: "gallery-image", path: "docs/wf-c-02.webp", label: "工作流 R2 · Agent 编排与气泡卡"},
+                ],
+                latestCaptures: [
+                    {
+                        captureId: "cap-agents-dark",
+                        label: "agents（暗色）",
+                        theme: "dark",
+                        viewport: "desktop",
+                        dpr: 2,
+                        width: 2880,
+                        height: 1800,
+                        scene: "agents-dark",
+                        round: 1,
+                        capturedAt: "2026-12-29T07:00:00Z",
+                        commitSha: "1234567890abcdef",
+                    },
+                    {
+                        captureId: "cap-agents-light",
+                        label: "agents（亮色）",
+                        theme: "light",
+                        viewport: "desktop",
+                        dpr: 2,
+                        width: 2880,
+                        height: 1800,
+                        scene: "agents-light",
+                        round: 1,
+                        capturedAt: "2026-12-29T07:00:00Z",
+                        commitSha: "1234567890abcdef",
+                    },
+                    {
+                        captureId: "cap-world-light",
+                        label: "world（亮色）",
+                        theme: "light",
+                        viewport: "desktop",
+                        dpr: 2,
+                        width: 2880,
+                        height: 1800,
+                        scene: "world-light",
+                        round: 1,
+                        capturedAt: "2026-12-29T07:00:00Z",
+                        commitSha: "1234567890abcdef",
+                    },
+                ],
+                labEmbed: null,
+                auditVerdict: {status: "pending", vetoActive: false, defectCount: 0},
+                gapList: [],
+            },
+        });
+        const mock = makeMockData([nDark], {
+            "cap-agents-dark": "real",
+            "cap-agents-light": "real",
+            "cap-world-light": "real",
+        });
+        mock.evidenceUrls.references["docs/wf-c-02.webp"] = {
+            url: "http://127.0.0.1:4401/wf-c-02.webp",
+            kind: "gallery-image",
+            openableInIframe: false,
+            isImage: true,
+        };
+        const items = buildNodeEvidenceItems(nDark, mock);
+        const designPool = items.references.filter((r) => r.isImage);
+        const darkShot = items.realCaptures[0]!;
+        const unmatchedShot = items.realCaptures[2]!;
+        const pairedForDark = findPairedEvidenceIndex(darkShot, designPool);
+        expect(pairedForDark).toEqual({index: 0, exactScene: true});
+        expect(isCurrentEvidencePairExact(darkShot, designPool, pairedForDark.index)).toEqual({
+            hasBothSides: true,
+            exactScene: true,
+        });
+        // world-light 无同场景原稿，保留上一张参照索引 0 时 exactScene 必须为 false
+        expect(isCurrentEvidencePairExact(unmatchedShot, designPool, 0)).toEqual({
+            hasBothSides: true,
+            exactScene: false,
+        });
+
+        // R2-3：同一节点有 cr-1 与 cr-2 两条就绪申购，cr-1 已有 ok 回执时，抽屉优先返回还未拍板的 cr-2
+        const crBase = (requestId: string) => ({
+            requestId,
+            kind: "agent_primitive_request" as const,
+            title: `原语 ${requestId}`,
+            status: "validating" as const,
+            baseTopologyRevision: 2,
+            payloadDigest: `sha256:${requestId.padEnd(64, "0")}`,
+            submittedAt: "2026-12-29T08:00:00Z",
+            submittedBy: "T1",
+            requiresOwnerAction: true,
+            ownerDecisionCard: null,
+        });
+        const crDetails = ["cr-1", "cr-2"].map((requestId) => ({
+            requestId,
+            kind: "agent_primitive_request",
+            primitiveRequestDetail: {
+                requestingNodeId: "S1-Writing",
+                targetPackage: "nb-ui",
+                localFallbackStrategy: "local",
+                deduplication: {auditDecision: "approved_new"},
+            },
+        })) as unknown as SwarmChangeRequest[];
+        const crs = [crBase("cr-1"), crBase("cr-2")];
+        const receiptsAfterCr1 = {
+            "cr-1": {status: "ok" as const, httpStatus: 202, message: "已收件（批准）"},
+        };
+        expect(
+            pickRelatedNodeChangeRequest("S1-Writing", crs, crDetails, [], receiptsAfterCr1)?.requestId,
+        ).toBe("cr-2");
+        // cr-2 也拍完后，回退展示带回执的申购以保留原地状态反馈
+        const receiptsBoth = {
+            ...receiptsAfterCr1,
+            "cr-2": {status: "ok" as const, httpStatus: 202, message: "已收件（批准）"},
+        };
+        expect(
+            pickRelatedNodeChangeRequest("S1-Writing", crs, crDetails, [], receiptsBoth)?.requestId,
+        ).toBe("cr-1");
+
+        // R2-2：当 cr-1 进入终态 approved 且 lifecyclePhase 从 awaiting_owner_merge 变为 completed 时，清理过期回执
+        const nextSnap = {
+            ...mock.snapshot,
+            lifecyclePhase: "completed" as const,
+            changeRequests: [
+                {...crBase("cr-1"), status: "approved" as const},
+                crBase("cr-2"),
+            ],
+        };
+        const pruned = pruneStaleDecisionReceipts(
+            nextSnap,
+            receiptsBoth,
+            {status: "ok", httpStatus: 202, message: "已收件（终审）"},
+        );
+        expect(pruned.crReceipts["cr-1"]).toBeUndefined();
+        expect(pruned.crReceipts["cr-2"]).toBeDefined();
+        expect(pruned.finalMergeReceipt).toBeNull();
     });
 });

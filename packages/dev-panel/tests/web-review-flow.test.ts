@@ -63,8 +63,11 @@ function makeShell(otherBoards: ShellHeaderContext["inboxArtifacts"]["value"] = 
     return {
         narrow: computed(() => false),
         navFolded: computed(() => false),
+        sidebarMode: computed(() => "docked" as const),
         openDrawer: () => {},
         expandNav: () => {},
+        toggleSidebar: () => {},
+        openGlobalSearch: () => {},
         query: ref(""),
         submitSearch: () => {},
         searchShortcutTick: ref(0),
@@ -78,6 +81,8 @@ function makeShell(otherBoards: ShellHeaderContext["inboxArtifacts"]["value"] = 
         sleepLabPool: () => {},
         attention: computed(() => 0),
         inboxArtifacts: computed(() => otherBoards),
+        swarms: computed(() => []),
+        registerSwarmBridge: () => {},
     };
 }
 

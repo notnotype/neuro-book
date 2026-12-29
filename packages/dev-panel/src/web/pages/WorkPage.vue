@@ -155,11 +155,6 @@ const currentHtml = computed<Record<string, string>>(() =>
 
 <template>
     <PageShell :crumbs="[{label: '首页', href: '/'}, {label: workLabel(props.workId)}]" :title="work.data.value?.title ?? props.workId" @navigate="navigate">
-        <template #title>
-            <span class="font-[family-name:var(--font-display)] text-[23px] font-semibold leading-[1.28]">
-                {{ work.data.value?.title ?? props.workId }}
-            </span>
-        </template>
         <template v-if="work.data.value" #status><StatusChip :status="work.data.value.status" size="md" /></template>
         <template v-if="work.data.value" #actions>
             <StatusSwitch

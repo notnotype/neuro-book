@@ -132,9 +132,11 @@
  * 改一处就是改全部。与上面的原子类一样不分层；类名都带 nbdev- 前缀，免得与 nb-ui 或 Tailwind 撞名。
  */
 .nbdev-title {
-    font-size: var(--text-xl);
+    font-family: var(--font-display);
+    font-size: calc(var(--text-xl) + 4px);
     font-weight: 600;
-    line-height: 1.3;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
 }
 /* 页面分节的区标题用 --text-lg：nbook 主题里 --text-md 与正文的 --text-sm 同为 13px，用它区标题就和正文一样大。 */
 .nbdev-heading {

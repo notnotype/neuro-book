@@ -970,11 +970,11 @@ const galleryNodes = computed(() =>
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 4px 20px 84px 20px;
+    padding: 8px 18px 84px 18px;
 }
-@media (max-width: 1120px) {
+@container nbdev-main (max-width: 1120px) {
     .workspace-scroll {
-        padding: 4px 14px 84px 14px;
+        padding: 8px 14px 84px 14px;
     }
 }
 
@@ -983,19 +983,20 @@ const galleryNodes = computed(() =>
     --train-w: 228px;
     background-color: var(--bg-panel);
     border-radius: var(--radius-panel);
-    box-shadow: var(--shell-island-shadow), var(--paper-shadow);
+    border: 1px solid var(--nbdev-island-border);
+    box-shadow: var(--nbdev-subisland-shadow);
     position: relative;
 }
-@media (max-width: 1320px) {
+@container nbdev-main (max-width: 1320px) {
     .swimlane-sheet {
         --rail-w: 152px;
         --train-w: 212px;
     }
 }
-@media (max-width: 1120px) {
+@container nbdev-main (max-width: 1120px) {
     .swimlane-sheet {
-        --rail-w: 136px;
-        --train-w: 194px;
+        --rail-w: 138px;
+        --train-w: 192px;
     }
 }
 
@@ -1040,7 +1041,7 @@ const galleryNodes = computed(() =>
     font-weight: 400;
     color: var(--text-muted);
 }
-@media (max-width: 1180px) {
+@container nbdev-main (max-width: 1180px) {
     .sh-stage-sub {
         display: none;
     }
@@ -1421,7 +1422,7 @@ const galleryNodes = computed(() =>
     max-width: 1360px;
     margin: 0 auto;
 }
-@media (max-width: 1080px) {
+@container nbdev-main (max-width: 1040px) {
     .gallery-grid {
         grid-template-columns: 1fr;
     }
@@ -1482,12 +1483,12 @@ const galleryNodes = computed(() =>
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
 }
-@media (max-width: 1120px) {
+@container nbdev-main (max-width: 1120px) {
     .org-teams-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
-@media (max-width: 720px) {
+@container nbdev-main (max-width: 720px) {
     .org-teams-grid {
         grid-template-columns: 1fr;
     }
@@ -1497,8 +1498,8 @@ const galleryNodes = computed(() =>
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
-/* S7：窄屏（<= 860px，含 390×844 手机端）将三列泳道重排为单列纵向战队卡，保持零横向溢出与全部节点可点可读 */
-@media (max-width: 860px) {
+/* S7：主浮岛窄于 860px（含 390×844 手机端）将三列泳道重排为单列纵向战队卡，保持零横向溢出与全部节点可点可读 */
+@container nbdev-main (max-width: 860px) {
     .workspace-scroll {
         padding: 4px 10px 92px 10px;
     }

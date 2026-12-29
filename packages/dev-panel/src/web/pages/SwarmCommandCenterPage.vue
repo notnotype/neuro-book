@@ -10,12 +10,12 @@ import {
     Select,
     Textarea,
 } from "@notnotype/nb-ui/components";
-import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect} from "vue";
 import {useRouter} from "vue-router";
 import {ApiError, getJson, sendJson} from "../host/api.js";
 import {writeAppearance} from "../host/prefs.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
-import {isEditableTarget} from "../host/shortcuts.js";
+import {isEditableTarget, wantsSwarmCommandFocus} from "../host/shortcuts.js";
 import {
     findPendingFinalMerge,
     formatCommandError,
@@ -23,6 +23,7 @@ import {
     getChangeApprovalGate,
     isTerminalChangeStatus,
     pickDefaultNodeId,
+    pruneStaleDecisionReceipts,
     shouldAcceptSnapshot,
     type ChangeDecisionReceipt,
     type SwarmApiStateData,
@@ -181,21 +182,42 @@ const focusNodeId = computed(() =>
     hoveredNodeId.value ?? (drawerOpen.value ? selectedNodeId.value : null),
 );
 
-const canExpandNav = computed(() =>
-    Boolean(shellHeader && (shellHeader.narrow.value || shellHeader.navFolded.value)),
-);
-
-function handleExpandNav(): void {
-    if (!shellHeader) return;
-    if (shellHeader.narrow.value) shellHeader.openDrawer();
-    else shellHeader.expandNav();
-}
+const needsOwnerCount = computed(() => {
+    const snap = data.value?.snapshot;
+    if (!snap) return 0;
+    if (snap.lifecyclePhase === "completed" || snap.lifecyclePhase === "aborted") return 0;
+    return snap.cockpit.agents.needsOwner
+        + crCounts.value.ready
+        + (snap.lifecyclePhase === "awaiting_owner_merge" ? 1 : 0);
+});
 
 function toggleAppearanceMode(): void {
+    if (shellHeader) {
+        shellHeader.cycleAppearance();
+        return;
+    }
     const next = currentTheme.value === "dark" ? "light" : "dark";
     writeAppearance(next);
     applyAppearance(next);
 }
+
+// 将当前蜂群状态与 +新增需求 入口注册进主浮岛 44px 一体化岛头（零双层顶栏）
+watchEffect(() => {
+    if (!shellHeader) return;
+    if (!data.value) {
+        shellHeader.registerSwarmBridge(null);
+        return;
+    }
+    shellHeader.registerSwarmBridge({
+        workId: props.workId,
+        title: data.value.topology.title || data.value.snapshot.title,
+        lifecyclePhase: data.value.snapshot.lifecyclePhase,
+        needsOwnerCount: needsOwnerCount.value,
+        canWrite: canWrite.value,
+        writeDisabledReason: writeDisabledReason.value,
+        onOpenInject: openInjectDialog,
+    });
+});
 
 function togglePopover(name: "pulse" | "cr" | "receipts" | "cmdTarget"): void {
     if (openPopover.value === name) {
@@ -216,7 +238,8 @@ function closePopover(restoreFocus = false): void {
 }
 
 function openInspector(nodeId: string): void {
-    if (!drawerOpen.value) {
+    const wasOpen = drawerOpen.value;
+    if (!wasOpen) {
         drawerReturnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
     selectedNodeId.value = nodeId;
@@ -225,9 +248,12 @@ function openInspector(nodeId: string): void {
     if (!cmdPinnedManual.value) {
         cmdTargetId.value = nodeId;
     }
-    void nextTick(() => {
-        visualCompareRef.value?.focusDrawer();
-    });
+    // R2-4：仅在抽屉从关闭变为打开时移焦至抽屉根，键盘在“上一席/下一席”连按 Enter 时不夺走焦点
+    if (!wasOpen) {
+        void nextTick(() => {
+            visualCompareRef.value?.focusDrawer();
+        });
+    }
 }
 
 function closeInspector(restoreFocus = false): void {
@@ -327,6 +353,25 @@ async function pollOnce(options: {forceFresh?: boolean} = {}): Promise<void> {
                 source: res.data.source,
             };
             if (shouldAcceptSnapshot(currentSnap, incomingSnap)) {
+                const prevSnap = data.value?.snapshot ?? null;
+                const nextSnap = res.data.snapshot;
+                // R2-2：runId / topologyRevision / lifecyclePhase 变化时清空旧回执；stateRevision 推进时剔除已终态失效回执
+                if (
+                    prevSnap
+                    && (
+                        prevSnap.runId !== nextSnap.runId
+                        || prevSnap.topologyRevision !== nextSnap.topologyRevision
+                        || prevSnap.lifecyclePhase !== nextSnap.lifecyclePhase
+                    )
+                ) {
+                    crReceipts.value = {};
+                    finalMergeReceipt.value = null;
+                } else if (!prevSnap || prevSnap.stateRevision !== nextSnap.stateRevision) {
+                    const pruned = pruneStaleDecisionReceipts(nextSnap, crReceipts.value, finalMergeReceipt.value);
+                    crReceipts.value = pruned.crReceipts;
+                    finalMergeReceipt.value = pruned.finalMergeReceipt;
+                }
+
                 data.value = res.data;
                 if (!selectedNodeId.value || !res.data.snapshot.nodes.some((n) => n.nodeId === selectedNodeId.value)) {
                     selectedNodeId.value = pickDefaultNodeId(res.data);
@@ -408,8 +453,9 @@ function onKeydown(event: KeyboardEvent): void {
         return;
     }
 
-    // 唯一允许的修饰键快捷：⌘K / Ctrl+K 聚焦底部悬浮指挥条
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+    // ⌘. / Ctrl+. 或 ⌘J / Ctrl+J 聚焦底部悬浮指挥条（与 App.vue 全局搜索 ⌘K / Ctrl+K 完全零冲突）
+    const keyTarget = event.target instanceof HTMLElement ? event.target : null;
+    if (wantsSwarmCommandFocus(event, keyTarget)) {
         event.preventDefault();
         commandDockRef.value?.focusInput();
         return;
@@ -485,6 +531,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     unmounted = true;
+    shellHeader?.registerSwarmBridge(null);
     clearPollTimer();
     inFlightController?.abort();
     document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -602,6 +649,9 @@ function requestApproveFinalMerge(): void {
 async function runApproveFinalMerge(): Promise<string | null> {
     if (!data.value || !canWrite.value) {
         return writeDisabledReason.value ?? "当前为只读或连接异常态，无法提交终审合入";
+    }
+    if (busyIntent.value) {
+        return "当前有其它指令正在提交，请稍候重试";
     }
     const existing = findPendingFinalMerge(data.value.snapshot.ownerCommands, finalMergeReceipt.value);
     if (existing) return null;
@@ -781,7 +831,9 @@ const navigate = (href: string) => void router.push(href);
         </div>
 
         <template v-else>
-            <!-- 1. 单条器械顶栏 + 运行脉搏轻浮层 + 36px 态势与因果解读眉栏 -->
+            <h1 tabindex="-1" class="sr-only">{{ data.topology.title || data.snapshot.title }}</h1>
+
+            <!-- 1. S01 紧凑视角切换与运行脉搏细带（顶栏身份与主按钮已合入主浮岛 44px 岛头） -->
             <SwarmCockpitBar
                 v-model:active-view="activeView"
                 :data="data"
@@ -791,7 +843,7 @@ const navigate = (href: string) => void router.push(href);
                 :audit-cr-count="crCounts.audit"
                 :open-popover="openPopover"
                 :appearance="currentTheme"
-                :can-expand-nav="canExpandNav"
+                :has-shell-header="Boolean(shellHeader)"
                 :connection-health="connectionHealth"
                 :manual-refreshing="manualRefreshing"
                 :last-synced-at="lastSyncedAt"
@@ -800,81 +852,82 @@ const navigate = (href: string) => void router.push(href);
                 :write-disabled-reason="writeDisabledReason"
                 @toggle-popover="togglePopover"
                 @toggle-appearance="toggleAppearanceMode"
-                @expand-nav="handleExpandNav"
-                @navigate="navigate"
                 @refresh="void handleManualRefresh()"
                 @open-inject="openInjectDialog"
             />
 
-            <!-- 2. 顶栏右锚定浮层 B：S06 原语申购与变更审批双分组浮层 -->
-            <SwarmChangeRequests
-                :data="data"
-                :open="openPopover === 'cr'"
-                :can-decide="canWrite"
-                :disabled-reason="writeDisabledReason"
-                :busy-request-id="busyRequestId"
-                :receipts="crReceipts"
-                @decide="(payload) => void handleChangeDecision(payload)"
-                @inspect-node="openInspector"
-            />
+            <!-- R2-5：主舞台相对容器（抽屉、遮罩、原语浮层与底部指挥条全部承载在控制条下方，零顶栏/眉栏遮挡） -->
+            <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="swarm-stage-body">
+                <!-- 2. 原语申购与变更审批双分组浮层 -->
+                <SwarmChangeRequests
+                    :data="data"
+                    :open="openPopover === 'cr'"
+                    :can-decide="canWrite"
+                    :disabled-reason="writeDisabledReason"
+                    :busy-request-id="busyRequestId"
+                    :receipts="crReceipts"
+                    @decide="(payload) => void handleChangeDecision(payload)"
+                    @inspect-node="openInspector"
+                />
 
-            <!-- 3. 主画布区域（并行泳道 + 走廊贝塞尔连线 + 1:1 总装站台 / 视觉展板 / 四级架构） -->
-            <SwarmTopologyView
-                :data="data"
-                :active-view="activeView"
-                :selected-node-id="selectedNodeId"
-                :drawer-open="drawerOpen"
-                :hovered-node-id="hoveredNodeId"
-                :can-write="canWrite"
-                :write-disabled-reason="writeDisabledReason"
-                :busy-intent="busyIntent"
-                :final-merge-receipt="finalMergeReceipt"
-                @hover-node="(id) => (hoveredNodeId = id)"
-                @inspect-node="openInspector"
-                @switch-view="(v) => (activeView = v)"
-                @approve-final-merge="requestApproveFinalMerge"
-            />
+                <!-- 3. 主画布区域（并行泳道 + 走廊贝塞尔连线 + 1:1 总装站台 / 视觉展板 / 四级架构） -->
+                <SwarmTopologyView
+                    :data="data"
+                    :active-view="activeView"
+                    :selected-node-id="selectedNodeId"
+                    :drawer-open="drawerOpen"
+                    :hovered-node-id="hoveredNodeId"
+                    :can-write="canWrite"
+                    :write-disabled-reason="writeDisabledReason"
+                    :busy-intent="busyIntent"
+                    :final-merge-receipt="finalMergeReceipt"
+                    @hover-node="(id) => (hoveredNodeId = id)"
+                    @inspect-node="openInspector"
+                    @switch-view="(v) => (activeView = v)"
+                    @approve-final-merge="requestApproveFinalMerge"
+                />
 
-            <!-- 4. 右侧滑出宽幅实景检视抽屉（690px ⇄ 1060px 扩宽审片 + ↑/↓ 连翻 + 16:10 0ms 瞬切舞台 + L2 标签） -->
-            <SwarmVisualCompare
-                ref="visualCompareRef"
-                :data="data"
-                :open="drawerOpen"
-                :node-id="selectedNodeId"
-                :can-control="canWrite"
-                :disabled-reason="writeDisabledReason"
-                :busy-intent="busyIntent"
-                :busy-request-id="busyRequestId"
-                :receipts="crReceipts"
-                :final-merge-receipt="finalMergeReceipt"
-                @close="closeInspector(true)"
-                @select-node="openInspector"
-                @node-pause="(id) => void sendNodePauseResume(id, 'pause')"
-                @node-resume="(id) => void sendNodePauseResume(id, 'resume')"
-                @approve-cr="(payload) => void handleChangeDecision(payload)"
-                @open-all-crs="openPopover = 'cr'"
-                @approve-final-merge="requestApproveFinalMerge"
-            />
+                <!-- 4. 右侧滑出宽幅实景检视抽屉（690px ⇄ 1060px 扩宽审片 + ↑/↓ 连翻 + 16:10 0ms 瞬切舞台 + L2 标签） -->
+                <SwarmVisualCompare
+                    ref="visualCompareRef"
+                    :data="data"
+                    :open="drawerOpen"
+                    :node-id="selectedNodeId"
+                    :can-control="canWrite"
+                    :disabled-reason="writeDisabledReason"
+                    :busy-intent="busyIntent"
+                    :busy-request-id="busyRequestId"
+                    :receipts="crReceipts"
+                    :final-merge-receipt="finalMergeReceipt"
+                    @close="closeInspector(true)"
+                    @select-node="openInspector"
+                    @node-pause="(id) => void sendNodePauseResume(id, 'pause')"
+                    @node-resume="(id) => void sendNodePauseResume(id, 'resume')"
+                    @approve-cr="(payload) => void handleChangeDecision(payload)"
+                    @open-all-crs="openPopover = 'cr'"
+                    @approve-final-merge="requestApproveFinalMerge"
+                />
 
-            <!-- 5. S09 贴底居中唯一纸墨毛玻璃指挥条（⌘K 聚焦） -->
-            <SwarmCommandInbox
-                ref="commandDockRef"
-                :data="data"
-                :target-id="cmdTargetId"
-                :open-popover="openPopover"
-                :can-write="canWrite"
-                :disabled-reason="writeDisabledReason"
-                :submitting="inboxSubmitting"
-                :busy-intent="busyIntent"
-                :draft-reset-tick="inboxDraftResetTick"
-                :last-receipt="lastInboxReceipt"
-                @toggle-popover="togglePopover"
-                @pick-target="handlePickCommandTarget"
-                @send-feedback="(payload) => void handleSendFeedback(payload)"
-                @toggle-global-pause="void toggleGlobalPause()"
-                @node-pause="(id) => void sendNodePauseResume(id, 'pause')"
-                @node-resume="(id) => void sendNodePauseResume(id, 'resume')"
-            />
+                <!-- 5. S09 贴底居中唯一纸墨毛玻璃指挥条（⌘. / Ctrl+. 聚焦） -->
+                <SwarmCommandInbox
+                    ref="commandDockRef"
+                    :data="data"
+                    :target-id="cmdTargetId"
+                    :open-popover="openPopover"
+                    :can-write="canWrite"
+                    :disabled-reason="writeDisabledReason"
+                    :submitting="inboxSubmitting"
+                    :busy-intent="busyIntent"
+                    :draft-reset-tick="inboxDraftResetTick"
+                    :last-receipt="lastInboxReceipt"
+                    @toggle-popover="togglePopover"
+                    @pick-target="handlePickCommandTarget"
+                    @send-feedback="(payload) => void handleSendFeedback(payload)"
+                    @toggle-global-pause="void toggleGlobalPause()"
+                    @node-pause="(id) => void sendNodePauseResume(id, 'pause')"
+                    @node-resume="(id) => void sendNodePauseResume(id, 'resume')"
+                />
+            </div>
         </template>
 
         <!-- 6. L2 归一化派发新需求对话框（不覆写 ModalDialog 圆角/遮罩/投影/动效/焦点环/按钮顺序） -->
@@ -988,14 +1041,13 @@ const navigate = (href: string) => void router.push(href);
             </template>
         </ModalDialog>
 
-        <!-- 7. S4：批准总装终审合入归一化二次确认框（nb-ui AlertDialog，动词确认按钮 + 失败原因框内播报） -->
+        <!-- 7. 批准总装终审合入不可逆二次确认框（缺省 danger 危险确认态，直白说明后果，零内部机制术语） -->
         <AlertDialog
             v-model:open="finalMergeConfirmOpen"
             title="批准总装分支终审合入？"
-            :description="`将向隔离收件箱下达终审放行指令，允许总装分支（${data?.snapshot.integrationBranch.name ?? '总装主线'}）在门禁校验通过后合入目标主线；合入后不可自动撤销。`"
-            confirm-label="确认批准终审合入"
+            :description="`批准后，总装分支（${data?.snapshot.integrationBranch.name ?? '总装主线'}）将在门禁校验通过后合入目标主线；合入后无法自动撤销。`"
+            confirm-label="批准终审合入"
             cancel-label="取消"
-            tone="neutral"
             :run="runApproveFinalMerge"
         />
     </div>
@@ -1008,7 +1060,7 @@ const navigate = (href: string) => void router.push(href);
     height: 100%;
     width: 100%;
     overflow: hidden;
-    background-color: var(--bg-main);
+    background-color: var(--bg-panel);
     color: var(--text-main);
 }
 </style>

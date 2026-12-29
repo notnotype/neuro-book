@@ -90,8 +90,8 @@ const inputPlaceholder = computed(() => {
         return props.disabledReason ?? "当前为只读或连接异常态，暂不可发送指令";
     }
     return targetNode.value
-        ? `给 ${targetNode.value.nodeId} 留指令（Enter 发送 · ⌘K）`
-        : "给全局总调度留指令（Enter 发送 · ⌘K）";
+        ? `向 ${targetNode.value.nodeId} 发话或下达指令…（Enter 发送 · ⌘. 快速聚焦）`
+        : "向当前蜂群发话或下达调度指令…（Enter 发送 · ⌘. 快速聚焦）";
 });
 
 const isTargetPaused = computed(() =>
@@ -232,7 +232,7 @@ defineExpose({focusInput, blurInput, isInputFocused});
         <!-- 向上展开 B：发送对象切换菜单（关闭态 inert 禁键盘/读屏误触） -->
         <div
             id="swarm-popover-cmd-target"
-            class="upward-popover upward-popover-left glass-popover left-0 w-[min(304px,calc(100vw-28px))] p-1.5"
+            class="upward-popover upward-popover-left glass-popover left-0 w-[min(304px,calc(100%-16px))] p-1.5"
             :data-open="openPopover === 'cmdTarget'"
             :inert="openPopover !== 'cmdTarget' || undefined"
             role="menu"
@@ -311,10 +311,12 @@ defineExpose({focusInput, blurInput, isInputFocused});
                     v-model="draft"
                     type="text"
                     autocomplete="off"
-                    :disabled="!canWrite"
+                    :readonly="!canWrite"
+                    :aria-disabled="!canWrite || undefined"
                     :placeholder="inputPlaceholder"
                     aria-label="输入蜂群指令"
-                    class="w-full min-w-0 bg-transparent px-2 py-1 text-[13px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    class="w-full min-w-0 bg-transparent px-2 py-1 text-[13px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                    :class="!canWrite ? 'cursor-not-allowed opacity-70' : ''"
                     data-testid="swarm-feedback-input"
                     @keydown="onInputKeydown"
                 />
@@ -395,12 +397,12 @@ defineExpose({focusInput, blurInput, isInputFocused});
 }
 
 .command-dock {
-    position: fixed;
+    position: absolute;
     left: 50%;
-    bottom: 14px;
+    bottom: 12px;
     transform: translateX(-50%);
     z-index: 46;
-    width: min(820px, calc(100vw - 28px));
+    width: min(760px, calc(100% - 24px));
 }
 
 .command-bar {
@@ -479,12 +481,12 @@ defineExpose({focusInput, blurInput, isInputFocused});
 .show-below-520 {
     display: none;
 }
-@media (max-width: 720px) {
+@container nbdev-main (max-width: 720px) {
     .hide-below-720 {
         display: none !important;
     }
 }
-@media (max-width: 520px) {
+@container nbdev-main (max-width: 520px) {
     .hide-below-520 {
         display: none !important;
     }

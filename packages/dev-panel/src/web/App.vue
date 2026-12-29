@@ -186,9 +186,8 @@ function setSidebarMode(next: SidebarMode, fromUser = true): void {
     if (!fromUser) return;
     void nextTick(() => {
         const active = document.activeElement;
-        const lost = !active || active === document.body || (next === "collapsed" && active.closest("[data-context-island]") !== null);
-        if (lost) {
-            shellButton(next === "collapsed" ? "toggle-nav" : "collapse-nav")?.focus();
+        if (next === "collapsed" && active && active.closest("[data-context-island]") !== null) {
+            shellButton("toggle-nav")?.focus();
         }
     });
 }
@@ -1617,16 +1616,21 @@ provide(SHELL_HEADER_KEY, {
 }
 
 .nbdev-island-crumb-title {
-    max-width: 34ch;
+    max-width: 42em;
 }
 @container nbdev-main (max-width: 1120px) {
     .nbdev-island-crumb-title {
-        max-width: 28ch;
+        max-width: 32em;
     }
 }
 @container nbdev-main (max-width: 920px) {
     .nbdev-island-crumb-title {
-        max-width: 22ch;
+        max-width: 22em;
+    }
+}
+@container nbdev-main (max-width: 640px) {
+    .nbdev-island-crumb-title {
+        max-width: 12em;
     }
 }
 

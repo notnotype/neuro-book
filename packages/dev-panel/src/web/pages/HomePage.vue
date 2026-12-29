@@ -125,11 +125,6 @@ const navigate = (href: string) => void router.push(href);
 
 <template>
     <PageShell :crumbs="[{label: '首页'}]" title="首页与收件箱">
-        <template #title>
-            <span class="font-[family-name:var(--font-display)] text-[24px] font-semibold leading-[1.25] tracking-[-0.01em]">
-                首页与收件箱
-            </span>
-        </template>
         <template v-if="primarySwarm" #actions>
             <Button
                 :as="RouterLink"
