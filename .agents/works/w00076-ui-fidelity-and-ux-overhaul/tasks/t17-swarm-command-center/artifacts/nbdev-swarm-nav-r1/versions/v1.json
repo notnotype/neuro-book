@@ -1,0 +1,83 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t17-swarm-command-center",
+    "artifactId": "nbdev-swarm-nav-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "nbdev 外壳 × 蜂群总控台入口与交互重塑 R1（9 席盲评）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "ee8988f7e19e935bb4c124297898c810b6d595bc899d718410424aedf88f2b9f",
+    "files": [
+        "assets/s1-real-scene-light.webp",
+        "assets/s4-real-agents-light.webp",
+        "index.html",
+        "s01/index.html",
+        "s02/index.html",
+        "s03/index.html",
+        "s04/index.html",
+        "s05/index.html",
+        "s06/index.html",
+        "s07/index.html",
+        "s08/index.html",
+        "s09/index.html"
+    ],
+    "questions": [
+        {
+            "id": "nbdev-swarm-nav-r1-pick",
+            "type": "single",
+            "label": "nbdev 外壳 × 蜂群总控台入口与交互重塑 R1（9 席盲评）：选哪一席或哪些部件进入 R2 融合定稿？",
+            "options": [
+                {
+                    "value": "s01",
+                    "label": "S01 左侧一级入口大厅"
+                },
+                {
+                    "value": "s02",
+                    "label": "S02 双模式工作台"
+                },
+                {
+                    "value": "s03",
+                    "label": "S03 48px 图标轨侧栏"
+                },
+                {
+                    "value": "s04",
+                    "label": "S04 跨页渐进融合"
+                },
+                {
+                    "value": "s05",
+                    "label": "S05 顶部全局导航壳"
+                },
+                {
+                    "value": "s06",
+                    "label": "S06 全站脉搏胶囊与⌘K"
+                },
+                {
+                    "value": "s07",
+                    "label": "S07 置顶蜂群迷你卡"
+                },
+                {
+                    "value": "s08",
+                    "label": "S08 同源纸墨容器壳层"
+                },
+                {
+                    "value": "s09",
+                    "label": "S09 画廊主页与微导航条"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "s08"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T12:22:25.205Z"
+}

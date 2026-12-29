@@ -5,7 +5,7 @@
 
 # TimelineWhen
 
-写一条时间说法（[`plot/timeline-worldlines-ui.md`](../../../../../../../../docs/specs/plot/timeline-worldlines-ui.md) 输出 12 到 16）：打一句中文选读法，或切到表单逐格填。
+写一条时间说法（[`plot/timeline-worldlines-ui.md`](../../../../../../../../docs/specs/plot/timeline-worldlines-ui.md) 输出 12 到 16）：顶栏用无底槽 `ViewSwitch` 在“一句话”（打一句中文选读法）与“逐项填”（表单逐格填）之间切换。
 
 - 读法不止一种时逐条列出，上下键换、Enter 写上。读不出来时说一声，可以只存原话。
 - 切到表单时已经读出来的内容带过去。

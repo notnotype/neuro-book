@@ -9,7 +9,8 @@
 import {computed, onScopeDispose, shallowRef, watch} from "vue";
 
 import type {Decision} from "@notnotype/nb-canon/schema";
-import {Badge, Button, FloatingWindow, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, FilterBar, FloatingWindow, Field, Input, Select} from "@notnotype/nb-ui/components";
+import type {FilterBarOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -101,15 +102,16 @@ const copyId = async (id: string): Promise<void> => {
 };
 onScopeDispose(() => clearTimeout(copiedTimer));
 
-const SEGMENTS = {
-    pending: "decisions.segments.pending",
-    decided: "decisions.segments.decided",
-    closed: "decisions.segments.closed",
-    all: "decisions.segments.all",
-} as const;
-const segments = computed(() => (["pending", "decided", "closed", "all"] as const).map((value) => ({
+const SEGMENT_META: Readonly<Record<AuthorDecisionSegment, {readonly label: "decisions.segments.pending" | "decisions.segments.decided" | "decisions.segments.closed" | "decisions.segments.all"; readonly iconClass: string}>> = {
+    pending: {label: "decisions.segments.pending", iconClass: "i-lucide-clock"},
+    decided: {label: "decisions.segments.decided", iconClass: "i-lucide-circle-check"},
+    closed: {label: "decisions.segments.closed", iconClass: "i-lucide-archive"},
+    all: {label: "decisions.segments.all", iconClass: "i-lucide-layout-grid"},
+};
+const segments = computed<FilterBarOption[]>(() => (["pending", "decided", "closed", "all"] as const).map((value) => ({
     value,
-    label: text(SEGMENTS[value]),
+    label: text(SEGMENT_META[value].label),
+    iconClass: SEGMENT_META[value].iconClass,
     count: data.value?.counts[value] ?? 0,
 })));
 
@@ -265,12 +267,21 @@ const submitCreate = async (): Promise<void> => {
                 <template v-else>
                     <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.loading") }}</p>
                     <template v-else-if="list.state.value.data !== undefined">
-                        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                            <SegmentedControl size="sm" wrap :aria-label="text('decisions.segments.label')" :options="segments" :model-value="state.segment" @update:model-value="(value) => (state.segment = value as AuthorDecisionSegment)" />
-                            <div class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+                        <div class="mb-4 flex items-center justify-between gap-3 @max-[580px]:flex-col @max-[580px]:items-stretch">
+                            <FilterBar
+                                class="min-w-0 flex-1 @max-[580px]:w-full @max-[580px]:flex-none"
+                                size="sm"
+                                hide-empty
+                                :aria-label="text('decisions.segments.label')"
+                                :options="segments"
+                                :model-value="state.segment"
+                                data-decisions-filter
+                                @update:model-value="(value) => (state.segment = value as AuthorDecisionSegment)"
+                            />
+                            <div class="flex shrink-0 flex-wrap items-center justify-end gap-2 @max-[580px]:justify-between">
                                 <span v-if="searching" class="tabular-nums text-[length:var(--text-xs)] text-[var(--text-muted)]" role="status" data-decisions-hits>{{ text("decisions.searchHits", {hits: shown.length, total: segmentItems.length}) }}</span>
                                 <Input
-                                    class="w-56 max-w-full"
+                                    class="w-56 max-w-full @max-[580px]:min-w-0 @max-[580px]:flex-1"
                                     size="sm"
                                     icon-class="i-lucide-search"
                                     clearable

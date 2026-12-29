@@ -1,0 +1,3650 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-nb-appearance="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NeuroBook · 模型故障恢复与完整 Composer 原型（席位 D · 书房活页校勘台）</title>
+<style>
+/* ==========================================================================
+ * NeuroBook nbook 主题语义令牌（宣纸白 / 纸墨夜 双色板，100% 源自真机 colorways.ts & vars.css）
+ * 硬红线落实：
+ * - 暖纸墨色板（亮色 #f8f6f1 / #fffdf9 ~ #fdfbf7 宣纸体系，暗色深暖炭 #181614 / #24211d）
+ * - 建筑感克制圆角（面板 12px，校勘笺/菜单 10px，按钮/芯片/发送键 7px–8px，行内标记 5px–6px；0 胶囊 Pill）
+ * - 0 border-left 装饰色条、0 灰底槽 SegmentedControl、0 中文斜体、0 卡片套卡片、每区至多一个实心主按钮
+ * ========================================================================== */
+:root[data-nb-theme="nbook"] {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --font-emphasis: "Kaiti SC", STKaiti, KaiTi, "楷体", "Noto Serif CJK SC", serif;
+
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13.5px;
+  --text-md: 14.5px;
+  --text-lg: 16px;
+
+  --radius-inline: 5px;
+  --radius-tag: 6px;
+  --radius-control: 7px;
+  --radius-button-sm: 7px;
+  --radius-button-md: 8px;
+  --radius-menu: 10px;
+  --radius-slip: 10px;
+  --radius-panel: 12px;
+  --radius-dialog: 12px;
+  --border-w: 1px;
+
+  --motion-fast: 110ms;
+  --motion-base: 160ms;
+  --ease-layout: cubic-bezier(0.2, 0, 0, 1);
+
+  /* 昼（宣纸白）默认色板 */
+  --color-scheme: light;
+  --bg-desk: #efeae0;
+  --bg-main: #f8f6f1;
+  --bg-panel: #fffdf9;
+  --bg-sidebar: #f4f0e8;
+  --bg-subtle: #f1ece2;
+  --bg-input: #ffffff;
+  --bg-hover: #e8e2d6;
+  --bg-active-plate: #ffffff;
+
+  /* 活页校勘笺专有表面：比宣纸略沉半档的古籍夹页色，不泛粉红、不发死灰 */
+  --slip-surface: #f7f3ea;
+  --slip-border: #ddd5c5;
+  --slip-keycap: #ffffff;
+  --slip-keycap-hover: #fcfaf5;
+
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4840;
+  --text-muted: #6e685e;
+  --text-inverse: #fffdf9;
+
+  --border-color: #ded8cc;
+  --border-strong: #c6bfb1;
+  --divider: rgba(31, 29, 26, 0.09);
+
+  /* 青黛主色（唯一主操作色与激活色） */
+  --accent-main: #2b5f7e;
+  --accent-hover: #234f6a;
+  --accent-bg: rgba(43, 95, 126, 0.10);
+  --accent-border: rgba(43, 95, 126, 0.28);
+  --accent-text: #22516d;
+
+  /* 状态色（克制点染，不铺大面积刺眼色块） */
+  --status-warning: #a34d12;
+  --status-warning-bg: rgba(163, 77, 18, 0.09);
+  --status-warning-border: rgba(163, 77, 18, 0.25);
+  --status-success: #256d3d;
+  --status-success-bg: rgba(37, 109, 61, 0.10);
+  --status-danger: #b4372d;
+  --status-info: #1d637d;
+
+  --shadow-color: 53, 47, 39;
+  --island-shadow:
+    0 0 0 1px rgba(var(--shadow-color), 0.11),
+    0 2px 6px rgba(var(--shadow-color), 0.05),
+    0 16px 40px -12px rgba(var(--shadow-color), 0.10);
+  --composer-shadow:
+    0 4px 18px -4px rgba(var(--shadow-color), 0.07),
+    0 1px 2px rgba(var(--shadow-color), 0.04);
+  --slip-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 2px 8px -2px rgba(var(--shadow-color), 0.06),
+    0 1px 2px rgba(var(--shadow-color), 0.04);
+  --plate-shadow:
+    0 1px 2px rgba(var(--shadow-color), 0.10),
+    0 0 0 0.5px rgba(var(--shadow-color), 0.10);
+  --popover-surface: rgba(255, 253, 249, 0.88);
+  --popover-shadow:
+    0 0 0 1px rgba(var(--shadow-color), 0.13),
+    0 4px 12px rgba(var(--shadow-color), 0.08),
+    0 16px 36px -8px rgba(var(--shadow-color), 0.18);
+  --focus-outline: #2b5f7e;
+}
+
+:root[data-nb-theme="nbook"][data-nb-appearance="dark"] {
+  --color-scheme: dark;
+  --bg-desk: #141210;
+  --bg-main: #181614;
+  --bg-panel: #221f1c;
+  --bg-sidebar: #1c1917;
+  --bg-subtle: #2a2622;
+  /* 不变量 ②：输入框亮于面板，从纸面抬起而非黑洞 */
+  --bg-input: #2e2a25;
+  --bg-hover: #35302a;
+  --bg-active-plate: #332e28;
+
+  --slip-surface: #292520;
+  --slip-border: #3e3831;
+  --slip-keycap: #332e28;
+  --slip-keycap-hover: #3b352e;
+
+  --text-main: #ede7dc;
+  --text-secondary: #c2bab0;
+  --text-muted: #968e83;
+  --text-inverse: #181614;
+
+  --border-color: #3a352f;
+  --border-strong: #4d463e;
+  --divider: rgba(237, 231, 220, 0.09);
+
+  --accent-main: #6da4c4;
+  --accent-hover: #7fb4d3;
+  --accent-bg: rgba(109, 164, 196, 0.16);
+  --accent-border: rgba(109, 164, 196, 0.34);
+  --accent-text: #88bee0;
+
+  --status-warning: #e3a247;
+  --status-warning-bg: rgba(227, 162, 71, 0.14);
+  --status-warning-border: rgba(227, 162, 71, 0.32);
+  --status-success: #52bd77;
+  --status-success-bg: rgba(82, 189, 119, 0.15);
+  --status-danger: #ed877c;
+  --status-info: #6bc4d8;
+
+  --shadow-color: 0, 0, 0;
+  --island-shadow:
+    0 0 0 1px rgba(237, 231, 220, 0.08),
+    0 4px 16px rgba(0, 0, 0, 0.42),
+    0 24px 56px -12px rgba(0, 0, 0, 0.62);
+  --composer-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 6px 22px -4px rgba(0, 0, 0, 0.38),
+    0 1px 3px rgba(0, 0, 0, 0.25);
+  --slip-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 4px 14px -2px rgba(0, 0, 0, 0.34);
+  --plate-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.42);
+  --popover-surface: rgba(38, 34, 30, 0.88);
+  --popover-shadow:
+    0 0 0 1px rgba(237, 231, 220, 0.11),
+    0 8px 24px rgba(0, 0, 0, 0.48),
+    0 24px 56px -8px rgba(0, 0, 0, 0.64);
+  --focus-outline: #6da4c4;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  color-scheme: var(--color-scheme);
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+button:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: 1px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* 零中文斜体铁律 */
+em, i, cite {
+  font-style: normal;
+  font-family: var(--font-emphasis);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 预留粗体宽度：切换激活态时 0px 横向跳动 */
+.bold-stable {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+}
+.bold-stable::after {
+  content: attr(data-text);
+  grid-area: 1 / 1;
+  font-weight: 600;
+  visibility: hidden;
+  pointer-events: none;
+  height: 0;
+  overflow: hidden;
+}
+.bold-stable > span {
+  grid-area: 1 / 1;
+}
+
+/* ==========================================================================
+ * 舞台骨架与顶角极轻演示微条（不喧宾夺主，无底槽 ViewSwitch）
+ * ========================================================================== */
+.stage-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100vh;
+  min-height: 640px;
+  padding: 8px 16px 12px;
+  background:
+    radial-gradient(52% 40% at 14% 0%, rgba(43, 95, 126, 0.05) 0%, transparent 72%),
+    radial-gradient(46% 38% at 86% 100%, rgba(163, 77, 18, 0.04) 0%, transparent 70%),
+    var(--bg-desk);
+  overflow: hidden;
+}
+
+.demo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  width: 100%;
+  max-width: 920px;
+  min-height: 30px;
+  margin-bottom: 12px;
+  padding: 0 2px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.demo-bar__group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.demo-bar__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 6px;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.01em;
+}
+
+/* 无底槽 ViewSwitch（严禁灰底槽 SegmentedControl！选中项单独浮起亮纸片） */
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.view-switch__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.view-switch__item:hover:not([aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+  color: var(--text-main);
+}
+
+.view-switch__item[aria-pressed="true"] {
+  background: var(--bg-active-plate);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: var(--plate-shadow);
+}
+
+.view-switch__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-warning);
+  opacity: 0.75;
+}
+
+.view-switch__item[aria-pressed="true"] .view-switch__dot {
+  opacity: 1;
+}
+
+.demo-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.demo-reset-btn:hover {
+  background: color-mix(in srgb, var(--text-main) 7%, transparent);
+  color: var(--text-main);
+}
+
+.demo-reset-btn.is-needed {
+  color: var(--accent-text);
+  background: var(--accent-bg);
+  font-weight: 500;
+}
+
+.demo-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--divider);
+  margin: 0 3px;
+}
+
+/* ==========================================================================
+ * 对话主岛（Conversation Workbench Island）
+ * 支持桌面宽栏 920px 与侧栏窄宽 380px 一键切换，开启 container-type
+ * ========================================================================== */
+.workbench-island {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 920px;
+  background: var(--bg-panel);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--island-shadow);
+  container-type: inline-size;
+  container-name: conversation;
+  transition: max-width 200ms var(--ease-layout);
+  overflow: hidden;
+}
+
+.workbench-island[data-viewport="narrow"] {
+  max-width: 380px;
+}
+
+/* ==========================================================================
+ * 1. 顶头（AgentConversationHead：新建 + / 章节对话标题 / 视图切换 & 更多 ⋯）
+ * ========================================================================== */
+.acv-head {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.acv-head__start,
+.acv-head__end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.acv-head__end {
+  justify-content: flex-end;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-button-sm);
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.icon-btn:hover:not(:disabled),
+.icon-btn[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.acv-head__title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--text-main);
+  transition: background-color var(--motion-fast) var(--ease-layout);
+  min-width: 0;
+}
+
+.acv-head__title-btn:hover,
+.acv-head__title-btn[aria-expanded="true"] {
+  background: var(--bg-hover);
+}
+
+.acv-head__seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.acv-head__seal svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+
+.acv-head__name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acv-head__chev {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+ * 2. 消息流（AgentConversationStream）
+ * ========================================================================== */
+.acv-stream {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.acv-stream.is-scrolled {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 18px);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 18px);
+}
+
+.acv-stream__content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 10px 16px 14px;
+}
+
+@container conversation (max-width: 440px) {
+  .acv-stream__content {
+    padding: 8px 12px 10px;
+    gap: 14px;
+  }
+}
+
+/* 用户轮次气泡 */
+.turn-user {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.turn-user__bubble {
+  max-width: min(84%, 540px);
+  padding: 9px 13px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+  color: var(--text-main);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+/* 行内引用与图片小块（InlineChip，5px–6px 建筑圆角） */
+.nb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  margin: 0 2px;
+  border-radius: var(--radius-inline);
+  background: var(--accent-bg);
+  border: 1px solid color-mix(in srgb, var(--accent-main) 20%, transparent);
+  color: var(--accent-text);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: -2px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.nb-chip svg {
+  width: 11.5px;
+  height: 11.5px;
+  flex-shrink: 0;
+}
+
+.nb-chip:hover,
+.nb-chip.is-highlighted {
+  background: color-mix(in srgb, var(--accent-main) 18%, transparent);
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 1px var(--accent-main);
+}
+
+.nb-chip--image {
+  background: color-mix(in srgb, var(--text-main) 7%, var(--bg-panel));
+  border-color: var(--border-color);
+  color: var(--text-main);
+}
+
+.nb-chip--image:hover,
+.nb-chip--image.is-highlighted {
+  border-color: var(--accent-main);
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+/* 写作助手轮次 */
+.turn-assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.turn-assistant__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.turn-assistant__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.turn-assistant__avatar svg {
+  width: 13px;
+  height: 13px;
+}
+
+.turn-assistant__author {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.turn-assistant__time {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.turn-assistant__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-inline);
+  background: var(--status-warning-bg);
+  border: 1px solid var(--status-warning-border);
+  color: var(--status-warning);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}
+
+.turn-assistant__body {
+  margin-left: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@container conversation (max-width: 440px) {
+  .turn-assistant__body {
+    margin-left: 0;
+    padding-left: 4px;
+  }
+}
+
+/* 工具过程摘要（AgentChainSummary） */
+.chain-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  height: 24px;
+  padding: 0 7px 0 5px;
+  margin-left: -5px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.chain-summary:hover,
+.chain-summary[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
+.chain-summary svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.chain-summary__chev {
+  width: 12px !important;
+  height: 12px !important;
+  transition: transform var(--motion-base) var(--ease-layout);
+}
+
+.chain-summary[aria-expanded="true"] .chain-summary__chev {
+  transform: rotate(90deg);
+}
+
+.chain-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.chain-step-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chain-step-row svg {
+  width: 12.5px;
+  height: 12.5px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.chain-step-row code {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-main);
+}
+
+/* 助手小说正文排版（宋体稿面感） */
+.assistant-prose {
+  color: var(--text-main);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.assistant-prose p {
+  margin: 0 0 6px;
+}
+
+.assistant-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.novel-excerpt {
+  margin-top: 4px;
+  padding: 2px 6px 2px 10px;
+  font-family: var(--font-prose);
+  font-size: var(--text-md);
+  line-height: 1.82;
+  color: var(--text-main);
+}
+
+/* 上下文压缩线（AgentTurnBlock divider） */
+.compaction-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.acv-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  margin: 0;
+}
+
+.acv-divider::before,
+.acv-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--divider);
+}
+
+.acv-divider__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-divider__btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
+.acv-divider__btn svg {
+  width: 11px;
+  height: 11px;
+  transition: transform var(--motion-base) var(--ease-layout);
+}
+
+.acv-divider__btn[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.compaction-detail {
+  margin: 0 auto;
+  max-width: 92%;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+/* 原始视图模式下的系统元信息行 */
+.raw-meta-pill {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+.workbench-island[data-view-mode="raw"] .raw-meta-pill {
+  display: block;
+}
+
+/* ==========================================================================
+ * 3. 席位 D 核心创意范式：「书房活页校勘换模笺（Editorial Dispatch Slip）」
+ *
+ * 彻底抛弃“框顶硬切长方形眉区”与“消息流全宽粉红报错大框”：
+ * - 合二为一：将出错轮次交代 / 配置就绪检查 与 0.5 秒换模恢复凝练为一张窄幅精装校勘活页笺
+ * - 左对齐于对话正文轴（max-width: 516px），右侧留出宣纸呼吸空白，绝不撑满 780px 沦为网页横幅
+ * - 上下双层器物秩序：上层「直白病因 + 原模型恢复动作」，两头留白细线分隔，下层「象牙模型键帽一键速切」
+ * ========================================================================== */
+.editorial-slip-host {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.editorial-slip-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.editorial-slip-caption__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--status-warning-bg);
+  border: 1px solid var(--status-warning-border);
+  color: var(--status-warning);
+}
+
+.editorial-slip-caption__mark svg {
+  width: 13px;
+  height: 13px;
+}
+
+.editorial-slip-caption__title {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.editorial-slip-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 30px;
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.editorial-slip-kicker__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--status-warning);
+}
+
+@container conversation (max-width: 440px) {
+  .editorial-slip-kicker {
+    margin-left: 2px;
+  }
+}
+
+.editorial-slip {
+  margin-left: 30px;
+  width: calc(100% - 30px);
+  max-width: 504px;
+  background: var(--slip-surface);
+  border: 1px solid var(--slip-border);
+  border-radius: var(--radius-slip);
+  box-shadow: var(--slip-shadow);
+  padding: 12px 14px 11px;
+  transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+}
+
+@container conversation (max-width: 440px) {
+  .editorial-slip {
+    margin-left: 0;
+    width: 100%;
+    padding: 12px 12px 11px;
+  }
+}
+
+.editorial-slip__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.editorial-slip__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--status-warning-bg);
+  color: var(--status-warning);
+}
+
+.editorial-slip__glyph svg {
+  width: 14.5px;
+  height: 14.5px;
+}
+
+.editorial-slip__info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.editorial-slip__heading {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--text-main);
+}
+
+.editorial-slip__desc {
+  margin: 3px 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.editorial-slip__feedback {
+  margin: 6px 0 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: var(--text-2xs);
+  line-height: 1.45;
+}
+
+.editorial-slip__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+/* 按钮体系（全区至多一个实心主按钮，7px–8px 建筑圆角，严禁胶囊） */
+.nb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-button-sm);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.nb-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.nb-btn--primary {
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  box-shadow: 0 1px 2px rgba(var(--shadow-color), 0.14);
+}
+
+.nb-btn--primary:hover {
+  background: var(--accent-hover);
+}
+
+.nb-btn--secondary {
+  background: var(--slip-keycap);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.nb-btn--secondary:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.nb-btn--secondary.is-pulsing {
+  border-color: var(--accent-main);
+  color: var(--accent-text);
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+
+/* 同组行间横线：两头缩进不碰卡片边（house-style 铁律） */
+.editorial-slip__rule {
+  height: 1px;
+  margin: 11px 4px 10px 34px;
+  background: var(--divider);
+}
+
+@container conversation (max-width: 440px) {
+  .editorial-slip__rule {
+    margin-left: 4px;
+  }
+}
+
+/* 下层：0.5 秒一键换模轨（象牙器物键帽组） */
+.editorial-slip__rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px 10px;
+  padding-left: 34px;
+}
+
+@container conversation (max-width: 440px) {
+  .editorial-slip__rail {
+    padding-left: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+}
+
+.editorial-slip__rail-label {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.editorial-slip__keycaps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.model-keycap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  background: var(--slip-keycap);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 1px 2px rgba(var(--shadow-color), 0.06);
+  color: var(--text-main);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+@container conversation (max-width: 440px) {
+  .model-keycap {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    padding: 0 8px;
+  }
+}
+
+.model-keycap:hover {
+  background: var(--slip-keycap-hover);
+  border-color: var(--accent-main);
+  color: var(--accent-text);
+  box-shadow: 0 2px 5px rgba(var(--shadow-color), 0.10);
+}
+
+.model-keycap:active {
+  transform: translateY(0.5px);
+}
+
+.model-keycap__icon {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.model-keycap__icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.model-keycap__tag {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+/* 恢复后的安静单行清样回执（不弹 Toast 噪音，原地化为一行淡墨记录） */
+.recovered-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 30px;
+  padding: 5px 10px;
+  border-radius: var(--radius-control);
+  background: var(--status-success-bg);
+  color: var(--status-success);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  align-self: flex-start;
+}
+
+@container conversation (max-width: 440px) {
+  .recovered-note {
+    margin-left: 0;
+  }
+}
+
+.recovered-note svg {
+  width: 13.5px;
+  height: 13.5px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+ * 4. 完整 nb-agent-ui Composer 写字板（零顶部眉区！永不锁死！12px 建筑感圆角！）
+ * ========================================================================== */
+.acv-composer-wrap {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 4px 16px 8px;
+}
+
+@container conversation (max-width: 440px) {
+  .acv-composer-wrap {
+    padding: 4px 10px 8px;
+  }
+}
+
+.acv-composer-wrap.is-expanded {
+  height: 52%;
+}
+
+.acv-composer__frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--composer-shadow);
+  transition: border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.acv-composer-wrap.is-expanded .acv-composer__frame {
+  flex: 1 1 auto;
+}
+
+.acv-composer__frame:focus-within {
+  border-color: color-mix(in srgb, var(--accent-main) 44%, var(--border-color));
+  box-shadow:
+    0 2px 6px rgba(var(--shadow-color), 0.05),
+    0 0 0 3px color-mix(in srgb, var(--accent-main) 11%, transparent);
+}
+
+/* 附件缩略图条（PromptAttachmentStrip：48x48, 8px 圆角，内嵌描边，#1 角标，与正文 #1 双向高亮联动） */
+.prompt-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 36px 2px 10px;
+  overflow-x: auto;
+}
+
+.prompt-strip:empty {
+  display: none;
+}
+
+.prompt-strip__card {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.prompt-strip__card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border-color);
+  pointer-events: none;
+  transition: box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.prompt-strip__card:hover::after,
+.prompt-strip__card.is-highlighted::after {
+  box-shadow: inset 0 0 0 2px var(--accent-main);
+}
+
+.prompt-strip__thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.prompt-strip__num {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+  color: var(--text-main);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.prompt-strip__remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  box-shadow: 0 0 0 1px var(--border-color);
+  color: var(--text-secondary);
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.prompt-strip__card:hover .prompt-strip__remove,
+.prompt-strip__remove:focus-visible {
+  opacity: 1;
+}
+
+.prompt-strip__remove:hover {
+  color: var(--status-danger);
+}
+
+.prompt-strip__remove svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* 右上角全屏展开按钮（↗） */
+.acv-composer__expand {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-composer__expand:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.acv-composer__expand svg {
+  width: 13.5px;
+  height: 13.5px;
+}
+
+/* 正文输入区（可随时继续打字、含内联 #1 与 @引用芯片） */
+.acv-composer__editor {
+  min-height: 54px;
+  max-height: 176px;
+  padding: 11px 38px 8px 13px;
+  overflow-y: auto;
+  font-size: var(--text-sm);
+  line-height: 1.62;
+  color: var(--text-main);
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.acv-composer-wrap.is-expanded .acv-composer__editor {
+  flex: 1 1 auto;
+  max-height: none;
+}
+
+.acv-composer__editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+/* Composer 完整工具栏（左区：+ / 模式 / 审批 / @引用；右区：AgentRoleModelPicker + 发送方键 ↑） */
+.acv-composer__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 7px 7px 7px;
+  min-width: 0;
+}
+
+.acv-composer__tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.toolbar-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.toolbar-icon-btn:hover,
+.toolbar-icon-btn[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.toolbar-icon-btn svg {
+  width: 14.5px;
+  height: 14.5px;
+}
+
+.composer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--bg-subtle) 86%, transparent);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.composer-chip:hover,
+.composer-chip[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.composer-chip.is-accent {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.composer-chip svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+/* 窄栏（<= 420px）下模式与审批芯片自动只保留图标，给模型名让位（与真机 AgentConversationComposer.vue 完全一致） */
+@container conversation (max-width: 430px) {
+  .composer-chip__label {
+    display: none;
+  }
+  .composer-chip {
+    padding: 0 6px;
+  }
+}
+
+.acv-composer__send {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+/* 角色优先模型选择器触发器（AgentRoleModelPicker） */
+.role-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--bg-subtle) 86%, transparent);
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.role-picker-trigger:hover,
+.role-picker-trigger[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+/* 故障态下模型选择器保持 100% 可点击切换模型，并以温润琥珀细框与圆点标明状态 */
+.role-picker-trigger.is-fault {
+  background: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
+  color: var(--text-main);
+}
+
+.role-picker-trigger.is-fault:hover,
+.role-picker-trigger.is-fault[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--status-warning) 15%, var(--bg-panel));
+}
+
+.role-picker-trigger.just-switched {
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 3px var(--accent-bg);
+}
+
+.role-picker-trigger__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-warning);
+  flex-shrink: 0;
+}
+
+.role-picker-trigger__icon {
+  display: inline-flex;
+  width: 12.5px;
+  height: 12.5px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.role-picker-trigger__icon svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+
+.role-picker-trigger__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.role-picker-trigger__role {
+  color: var(--text-main);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.role-picker-trigger__sep {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.role-picker-trigger__model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.role-picker-trigger__effort {
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+
+.role-picker-trigger__fault-tag {
+  flex-shrink: 0;
+  color: var(--status-warning);
+  font-weight: 500;
+}
+
+.role-picker-trigger__chev {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+/* 发送方键（28x28，8px 建筑感圆角，彻底告别圆滚滚胶囊球！） */
+.send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: var(--radius-button-md);
+  background: var(--accent-main);
+  border: 1px solid transparent;
+  color: var(--text-inverse);
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+
+.send-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.send-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.send-btn:disabled {
+  background: color-mix(in srgb, var(--text-main) 7%, transparent);
+  border-color: color-mix(in srgb, var(--text-main) 13%, transparent);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.send-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ==========================================================================
+ * 5. 输入框下方完整状态行（AgentStatusBar：上下文圆环 13% + 宿主提醒 + Token/缓存/费用读数）
+ * ========================================================================== */
+.acv-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 22px;
+  margin-top: 5px;
+  padding: 0 6px;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.acv-status__left,
+.acv-status__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.context-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.context-meter:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.context-meter__track {
+  fill: none;
+  stroke: var(--divider);
+  stroke-width: 2.3;
+}
+
+.context-meter__fill {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+}
+
+.status-reminder-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: var(--status-warning);
+  font-size: var(--text-2xs);
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.status-reminder-btn:hover {
+  background: var(--status-warning-bg);
+}
+
+.status-reminder-btn__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-reminder-btn__link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  flex-shrink: 0;
+}
+
+.status-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-metric svg {
+  width: 11.5px;
+  height: 11.5px;
+  opacity: 0.82;
+}
+
+@container conversation (max-width: 440px) {
+  .status-metric--collapsible {
+    display: none;
+  }
+}
+
+.status-more {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--text-muted);
+}
+
+@container conversation (max-width: 440px) {
+  .status-more {
+    display: inline-flex;
+  }
+}
+
+/* ==========================================================================
+ * 6. 弹出浮层（玻璃材质 .nb-popover：菜单 10px 圆角，同心内项 6px 圆角）
+ *    包含：AgentRoleModelPicker 完整面板、+ 菜单、审批菜单、会话切换菜单、设置快捷框
+ * ========================================================================== */
+.nb-popover {
+  position: absolute;
+  z-index: 40;
+  background: var(--popover-surface);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  border-radius: var(--radius-menu);
+  box-shadow: var(--popover-shadow);
+  padding: 4px;
+  color: var(--text-main);
+  transition: opacity 110ms var(--ease-layout), transform 110ms var(--ease-layout);
+}
+
+.nb-popover[data-open="false"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(4px);
+}
+
+.nb-popover[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: var(--text-xs);
+  color: var(--text-main);
+  transition: background-color 90ms var(--ease-layout);
+}
+
+.menu-item:hover {
+  background: color-mix(in srgb, var(--text-main) 9%, transparent);
+}
+
+.menu-item svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.menu-item__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.menu-item__sub {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.menu-item__shortcut {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.menu-item__check {
+  width: 13px;
+  height: 13px;
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+/* 完整 AgentRoleModelPicker 面板（固定高度防止切页跳变，house-style 铁律 3） */
+.role-picker-popover {
+  right: 16px;
+  bottom: 84px;
+  width: min(364px, calc(100% - 20px));
+  height: 392px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@container conversation (max-width: 440px) {
+  .role-picker-popover {
+    right: 10px;
+    width: calc(100% - 20px);
+  }
+}
+
+.rp-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 8px;
+  flex-shrink: 0;
+}
+
+.rp-top::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 1px;
+  background: var(--divider);
+}
+
+.rp-search-input {
+  flex: 1;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  font-size: var(--text-xs);
+  outline: none;
+}
+
+.rp-search-input:focus {
+  border-color: var(--accent-main);
+}
+
+.rp-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.rp-top-btn:hover {
+  background: color-mix(in srgb, var(--text-main) 9%, transparent);
+  color: var(--text-main);
+}
+
+.rp-top-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.rp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scrollbar-width: thin;
+}
+
+.rp-section-title {
+  padding: 2px 6px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.rp-role-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 46px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  text-align: left;
+  transition: background-color 90ms var(--ease-layout);
+}
+
+.rp-role-row:hover {
+  background: color-mix(in srgb, var(--text-main) 8%, transparent);
+}
+
+.rp-role-row.is-active {
+  background: var(--accent-bg);
+}
+
+.rp-role-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+  color: var(--text-secondary);
+}
+
+.rp-role-row.is-active .rp-role-badge {
+  background: color-mix(in srgb, var(--accent-main) 16%, transparent);
+  color: var(--accent-text);
+}
+
+.rp-role-badge svg {
+  width: 14.5px;
+  height: 14.5px;
+}
+
+.rp-role-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.rp-role-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.rp-role-name {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.rp-role-row.is-active .rp-role-name {
+  color: var(--accent-text);
+}
+
+.rp-role-tag {
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text-main) 8%, transparent);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  line-height: 16px;
+}
+
+.rp-role-bound {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.rp-role-bound span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-role-sub {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-problem {
+  color: var(--status-warning) !important;
+}
+
+.rp-model-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 7px;
+  text-align: left;
+  transition: background-color 90ms var(--ease-layout);
+}
+
+.rp-model-row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-main) 8%, transparent);
+}
+
+.rp-model-row.is-active {
+  background: var(--accent-bg);
+}
+
+.rp-model-row:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rp-model-facts {
+  margin-left: auto;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 底部思考档：一条带刻度的线（house-style 铁律：高低档位用一条带刻度的线） */
+.rp-foot {
+  position: relative;
+  flex-shrink: 0;
+  padding: 9px 14px 11px;
+  background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+}
+
+.rp-foot::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 0;
+  height: 1px;
+  background: var(--divider);
+}
+
+.thinking-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.thinking-scale__label {
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.thinking-scale__track {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 2px 2px 0;
+}
+
+.thinking-scale__line {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 6px;
+  height: 1.5px;
+  background: var(--border-strong);
+  pointer-events: none;
+}
+
+.thinking-tick {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--text-muted);
+}
+
+.thinking-tick__node {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bg-panel);
+  border: 1.5px solid var(--border-strong);
+  transition: transform 110ms var(--ease-layout), background-color 110ms var(--ease-layout), border-color 110ms var(--ease-layout);
+}
+
+.thinking-tick:hover .thinking-tick__node {
+  border-color: var(--accent-main);
+}
+
+.thinking-tick[aria-checked="true"] {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.thinking-tick[aria-checked="true"] .thinking-tick__node {
+  background: var(--accent-main);
+  border-color: var(--accent-main);
+  transform: scale(1.22);
+}
+
+/* 对话框不是三段式盒子（design-language 铁律：无头尾横线、无右上角 ×、标题与正文同阶差字重、按钮右对齐/窄框平分） */
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  background: rgba(var(--shadow-color), 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  transition: opacity 120ms var(--ease-layout);
+}
+
+.modal-backdrop[data-open="false"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.nb-dialog {
+  width: 100%;
+  max-width: 340px;
+  padding: 18px;
+  border-radius: var(--radius-dialog);
+  background: var(--bg-panel);
+  box-shadow: var(--popover-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nb-dialog__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.nb-dialog__desc {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.nb-dialog__input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.nb-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.preview-img-box {
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+
+.preview-img-box img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="stage-shell">
+  <!-- 顶角极轻演示控制微条（不喧宾夺主，采用无底槽 ViewSwitch，0px 切换抖动） -->
+  <nav class="demo-bar" aria-label="原型演示控制条">
+    <div class="demo-bar__group">
+      <span class="demo-bar__tag">故障场景</span>
+      <div class="view-switch" role="group" aria-label="切换模型故障场景">
+        <button type="button" class="view-switch__item" data-scene-btn="quota" aria-pressed="true">
+          <span class="view-switch__dot" aria-hidden="true"></span>
+          <span class="bold-stable" data-text="额度用完"><span>额度用完</span></span>
+        </button>
+        <button type="button" class="view-switch__item" data-scene-btn="auth" aria-pressed="false">
+          <span class="view-switch__dot" aria-hidden="true"></span>
+          <span class="bold-stable" data-text="密钥 401 · 带图"><span>密钥 401 · 带图</span></span>
+        </button>
+        <button type="button" class="view-switch__item" data-scene-btn="disabled" aria-pressed="false">
+          <span class="view-switch__dot" aria-hidden="true"></span>
+          <span class="bold-stable" data-text="模型已停用"><span>模型已停用</span></span>
+        </button>
+        <button type="button" class="view-switch__item" data-scene-btn="role-unbound" aria-pressed="false">
+          <span class="view-switch__dot" aria-hidden="true"></span>
+          <span class="bold-stable" data-text="角色未绑模型"><span>角色未绑模型</span></span>
+        </button>
+      </div>
+      <button type="button" class="demo-reset-btn" id="btnResetFault" title="重置当前场景的故障状态与默认草稿">
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        <span>重置故障</span>
+      </button>
+    </div>
+
+    <div class="demo-bar__group">
+      <div class="view-switch" role="group" aria-label="画布宽度">
+        <button type="button" class="view-switch__item" data-vp-btn="wide" aria-pressed="true">
+          <span class="bold-stable" data-text="宽栏 920"><span>宽栏 920</span></span>
+        </button>
+        <button type="button" class="view-switch__item" data-vp-btn="narrow" aria-pressed="false">
+          <span class="bold-stable" data-text="侧栏 380"><span>侧栏 380</span></span>
+        </button>
+      </div>
+      <span class="demo-sep" aria-hidden="true"></span>
+      <div class="view-switch" role="group" aria-label="亮暗色板">
+        <button type="button" class="view-switch__item" data-theme-btn="light" aria-pressed="true">
+          <span class="bold-stable" data-text="宣纸亮"><span>宣纸亮</span></span>
+        </button>
+        <button type="button" class="view-switch__item" data-theme-btn="dark" aria-pressed="false">
+          <span class="bold-stable" data-text="纸墨暗"><span>纸墨暗</span></span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- NeuroBook 对话主岛 -->
+  <main class="workbench-island" id="workbenchIsland" data-viewport="wide" data-view-mode="turns">
+
+    <!-- 1. 对话顶头（AgentConversationHead） -->
+    <header class="acv-head">
+      <div class="acv-head__start">
+        <button type="button" class="icon-btn" id="btnNewSession" title="新建对话" aria-label="新建对话">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        </button>
+      </div>
+
+      <button type="button" class="acv-head__title-btn" id="btnSessionMenu" aria-haspopup="dialog" aria-expanded="false" title="切换章节对话">
+        <span class="acv-head__seal" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>
+        </span>
+        <span class="acv-head__name" id="sessionTitleText">第三章节奏调整</span>
+        <svg class="acv-head__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+
+      <div class="acv-head__end">
+        <div class="view-switch" role="group" aria-label="消息视图模式">
+          <button type="button" class="icon-btn view-switch__item" style="width:26px;height:26px;padding:0;justify-content:center" data-mode-view="turns" aria-pressed="true" title="分轮视图" aria-label="分轮视图">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 2.5-2.5L3 5"/><path d="m3 19 2.5-2.5L3 14"/><path d="M10 6h11"/><path d="M10 12h11"/><path d="M10 18h11"/></svg>
+          </button>
+          <button type="button" class="icon-btn view-switch__item" style="width:26px;height:26px;padding:0;justify-content:center" data-mode-view="raw" aria-pressed="false" title="原始消息流" aria-label="原始消息流">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          </button>
+        </div>
+        <button type="button" class="icon-btn" id="btnMoreMenu" aria-haspopup="menu" aria-expanded="false" title="更多对话操作" aria-label="更多对话操作">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. 对话消息流（含用户气泡、带工具过程摘要的助手回复、上下文压缩线、席位 D 活页校勘换模笺） -->
+    <section class="acv-stream" id="messageStream" aria-label="对话消息流">
+      <div class="acv-stream__content" id="streamContent">
+
+        <!-- 历史轮次 1：用户 -->
+        <article class="turn-user">
+          <div class="turn-user__bubble">
+            <div class="raw-meta-pill">turn #7 · role=user · tokens=42</div>
+            把渡口夜战那一段改紧凑些，参考
+            <span class="nb-chip" data-doc-chip="第三章·夜渡" title="点击定位章节：第三章·夜渡.md">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <span>第三章·夜渡</span>
+            </span>
+            ，先别暴露沈砚的底牌。
+          </div>
+        </article>
+
+        <!-- 历史轮次 1：写作助手（含可展开工具链摘要 + 宋体改稿示范） -->
+        <article class="turn-assistant">
+          <div class="turn-assistant__head">
+            <span class="turn-assistant__avatar" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg>
+            </span>
+            <span class="turn-assistant__author">写作助手</span>
+            <span class="turn-assistant__time tabular-nums">14:18</span>
+          </div>
+          <div class="turn-assistant__body">
+            <div class="raw-meta-pill">turn #7 · role=assistant · model=claude-sonnet-4 · tools=2</div>
+            <button type="button" class="chain-summary" id="btnChainToggle" aria-expanded="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12H9"/><path d="M21 6H9"/><path d="M21 18H9"/><path d="M5 6v12"/></svg>
+              <span class="tabular-nums">已查阅章节原稿与人物设定（2 步 · 1.1s）</span>
+              <svg class="chain-summary__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <div class="chain-steps" id="chainStepsBox" hidden>
+              <div class="chain-step-row">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/></svg>
+                <span>读取章节 <code>chapters/03-night-ferry.md</code>（第 84–118 行）</span>
+              </div>
+              <div class="chain-step-row">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <span>核对人物卡 <code>沈砚</code> · 佩刀构造与左手旧伤伏笔</span>
+              </div>
+            </div>
+            <div class="assistant-prose">
+              <p>已把渡口对峙的铺垫收进三句以内，删去拔刀前的说明，改用铜镡触感暗藏底牌：</p>
+              <div class="novel-excerpt">
+                「夜雾漫过跳板，竹篙在青石上轻轻一点。沈砚没有抬头，左手拇指只抵住冰冷的刀镡，任由对岸的火把映亮半截乌鞘。」
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 上下文压缩分隔线（可点开查看详情） -->
+        <div class="compaction-block">
+          <p class="acv-divider">
+            <button type="button" class="acv-divider__btn" id="btnCompactionToggle" aria-expanded="false">
+              <span>已压缩较早的 6 轮对话摘要</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </p>
+          <div class="compaction-detail" id="compactionDetailBox" hidden>
+            节省 48.2k 上下文窗口 · 已归档第一至二章叙事视角约定、渡口地形草图与沈砚「左腕旧伤未愈」连续性约束。
+          </div>
+        </div>
+
+        <!-- 动态故障轮次 / 席位 D「活页校勘换模笺」挂载点（0 双重横幅堆叠！） -->
+        <div id="faultTurnMount"></div>
+
+        <!-- 用户恢复后真实发话追加的新对话挂载点 -->
+        <div id="liveTurnsMount" style="display:flex;flex-direction:column;gap:16px"></div>
+
+      </div>
+    </section>
+
+    <!-- 3. 完整的 nb-agent-ui Composer（纯净象牙写字板，0 顶部眉区，永不锁死！） -->
+    <footer class="acv-composer-wrap" id="composerWrap" data-agent-composer>
+      <div class="acv-composer__frame" id="composerFrame">
+        <!-- 附件缩略图条（PromptAttachmentStrip） -->
+        <div class="prompt-strip" id="attachmentStrip" role="list" aria-label="已添加的参考附件"></div>
+
+        <!-- 右上角展开全屏输入按钮（↗） -->
+        <button type="button" class="acv-composer__expand" id="btnExpandComposer" aria-pressed="false" title="展开输入区" aria-label="展开输入区">
+          <svg id="iconExpand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+
+        <!-- 正文输入区（随时可编辑，保留草稿、图片 #1 标记与 @引用） -->
+        <div
+          class="acv-composer__editor"
+          id="composerEditor"
+          contenteditable="true"
+          role="textbox"
+          aria-multiline="true"
+          aria-label="输入对话消息"
+          data-placeholder="输入改稿要求，用 @ 引用章节或设定，回车发送…"
+          spellcheck="false"
+        ></div>
+
+        <!-- 完整工具栏（左区：+ / 模式 / 审批 / @引用；右区：角色优先模型选择器 + 发送键 ↑） -->
+        <div class="acv-composer__toolbar">
+          <div class="acv-composer__tools">
+            <button type="button" class="toolbar-icon-btn" id="btnPlusMenu" aria-haspopup="menu" aria-expanded="false" title="插入图片、引用或命令（+）" aria-label="插入附件或命令">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            </button>
+
+            <button type="button" class="composer-chip" id="btnModeCycle" title="工作模式（点击或 Shift+Tab 切换）">
+              <svg id="modeIconSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+              <span class="composer-chip__label" id="modeLabelText">普通</span>
+            </button>
+
+            <button type="button" class="composer-chip" id="btnApprovalMenu" aria-haspopup="menu" aria-expanded="false" title="改稿与工具审批方式">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span class="composer-chip__label" id="approvalLabelText">按需询问</span>
+            </button>
+
+            <button type="button" class="toolbar-icon-btn" id="btnQuickRef" title="引用章节或人物设定（@）" aria-label="插入引用">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>
+            </button>
+          </div>
+
+          <div class="acv-composer__send">
+            <!-- 角色优先模型选择器（AgentRoleModelPicker，故障态下依然可点开自由选模！） -->
+            <button type="button" class="role-picker-trigger" id="btnRoleModelPicker" aria-haspopup="dialog" aria-expanded="false">
+              <span class="role-picker-trigger__dot" id="pickerFaultDot" hidden aria-hidden="true"></span>
+              <span class="role-picker-trigger__icon" id="pickerRoleIcon" aria-hidden="true"></span>
+              <span class="role-picker-trigger__text">
+                <span class="role-picker-trigger__role" id="pickerRoleName">主力</span>
+                <span class="role-picker-trigger__sep" id="pickerSep1">·</span>
+                <span class="role-picker-trigger__model" id="pickerModelName">DeepSeek Chat</span>
+              </span>
+              <span class="role-picker-trigger__effort" id="pickerEffortText">· 低</span>
+              <span class="role-picker-trigger__fault-tag" id="pickerFaultTag" hidden></span>
+              <svg class="role-picker-trigger__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+
+            <!-- 发送方键（28x28, 8px 圆角） -->
+            <button type="button" class="send-btn" id="btnSend" title="发送（Enter）" aria-label="发送消息">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 输入框下方完整状态行（AgentStatusBar：13% 圆环 + 宿主提醒 + 162.4k ↓0 ↑0 62% $0.07） -->
+      <div class="acv-status" role="status" aria-label="会话上下文与用量状态">
+        <div class="acv-status__left">
+          <button type="button" class="context-meter" id="btnContextInspect" title="上下文窗口已用 26,000 / 200,000 tokens（13%）">
+            <svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true">
+              <circle class="context-meter__track" cx="9" cy="9" r="6.8"></circle>
+              <circle class="context-meter__fill" cx="9" cy="9" r="6.8" stroke-dasharray="5.6 42.7" transform="rotate(-90 9 9)"></circle>
+            </svg>
+            <span class="tabular-nums">13%</span>
+          </button>
+
+          <button type="button" class="status-reminder-btn" id="statusReminderBtn" title="定位到模型故障恢复笺">
+            <span class="status-reminder-btn__text" id="statusReminderText">DeepSeek 额度已用完</span>
+            <span class="status-reminder-btn__link">处理</span>
+          </button>
+        </div>
+
+        <div class="acv-status__right">
+          <span class="status-more" title="累计 162.4k · 输入 0 · 输出 0 · 缓存命中 62% · 费用 $0.07">⋯</span>
+          <span class="status-metric status-metric--collapsible" title="累计会话总用量 162.4k tokens">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span id="statTotalTokens">162.4k</span>
+          </span>
+          <span class="status-metric status-metric--collapsible" title="本轮输入 tokens">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+            <span id="statInTokens">0</span>
+          </span>
+          <span class="status-metric status-metric--collapsible" title="本轮输出 tokens">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+            <span id="statOutTokens">0</span>
+          </span>
+          <span class="status-metric status-metric--collapsible" title="提示词缓存命中率 62%">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
+            <span>62%</span>
+          </span>
+          <span class="status-metric" title="累计估算费用 $0.07">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
+            <span id="statCost">$0.07</span>
+          </span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- ====================================================================
+         弹出菜单与浮层集合（全部锚定在工作台岛内，0 跳变）
+         ==================================================================== -->
+
+    <!-- A. 完整角色优先选模浮层（AgentRoleModelPicker） -->
+    <div class="nb-popover role-picker-popover" id="popoverRolePicker" data-open="false" role="dialog" aria-label="选择角色与模型">
+      <div class="rp-top" id="rpTopNormal">
+        <div class="view-switch" role="group" aria-label="按角色或全部模型">
+          <button type="button" class="view-switch__item" data-rp-tab="roles" aria-pressed="true">
+            <span class="bold-stable" data-text="按角色"><span>按角色</span></span>
+          </button>
+          <button type="button" class="view-switch__item" data-rp-tab="models" aria-pressed="false">
+            <span class="bold-stable" data-text="全部模型 5"><span>全部模型 5</span></span>
+          </button>
+        </div>
+        <button type="button" class="rp-top-btn" id="btnRpOpenSearch" style="margin-left:auto" title="搜索模型">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>搜索</span>
+        </button>
+        <button type="button" class="rp-top-btn" id="btnRpManage" title="管理模型与服务商">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>
+          <span>管理</span>
+        </button>
+      </div>
+      <div class="rp-top" id="rpTopSearch" hidden>
+        <input type="text" class="rp-search-input" id="rpSearchInput" placeholder="搜索模型或服务商…" aria-label="搜索模型">
+        <button type="button" class="icon-btn" id="btnRpCloseSearch" style="width:26px;height:26px" title="关闭搜索" aria-label="关闭搜索">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="rp-body" id="rpBody"></div>
+
+      <!-- 思考档刻度线 -->
+      <div class="rp-foot">
+        <div class="thinking-scale" role="radiogroup" aria-label="思考深度档位">
+          <span class="thinking-scale__label">思考深度</span>
+          <div class="thinking-scale__track">
+            <span class="thinking-scale__line" aria-hidden="true"></span>
+            <button type="button" class="thinking-tick" role="radio" data-effort="关" aria-checked="false">
+              <span class="thinking-tick__node"></span><span>关</span>
+            </button>
+            <button type="button" class="thinking-tick" role="radio" data-effort="低" aria-checked="true">
+              <span class="thinking-tick__node"></span><span>低</span>
+            </button>
+            <button type="button" class="thinking-tick" role="radio" data-effort="中" aria-checked="false">
+              <span class="thinking-tick__node"></span><span>中</span>
+            </button>
+            <button type="button" class="thinking-tick" role="radio" data-effort="高" aria-checked="false">
+              <span class="thinking-tick__node"></span><span>高</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- B. `+` 插入菜单 -->
+    <div class="nb-popover" id="popoverPlus" data-open="false" style="left:18px;bottom:84px;width:214px" role="menu">
+      <button type="button" class="menu-item" data-plus-act="image">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+        <span class="menu-item__main"><span>添加参考图片</span></span>
+      </button>
+      <button type="button" class="menu-item" data-plus-act="ref">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>
+        <span class="menu-item__main"><span>引用章节或设定</span></span>
+        <span class="menu-item__shortcut">@</span>
+      </button>
+      <button type="button" class="menu-item" data-plus-act="skill">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+        <span class="menu-item__main"><span>调用节奏审校技能</span></span>
+        <span class="menu-item__shortcut">$</span>
+      </button>
+      <button type="button" class="menu-item" data-plus-act="cmd">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="19" x2="5" y1="5" y2="19"/></svg>
+        <span class="menu-item__main"><span>插入斜杠命令</span></span>
+        <span class="menu-item__shortcut">/</span>
+      </button>
+    </div>
+
+    <!-- C. 审批方式菜单 -->
+    <div class="nb-popover" id="popoverApproval" data-open="false" style="left:86px;bottom:84px;width:248px" role="menu">
+      <button type="button" class="menu-item" data-approval-opt="按需询问">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span class="menu-item__main">
+          <span>按需询问</span>
+          <span class="menu-item__sub">写入章节或调用外部操作前确认</span>
+        </span>
+        <span class="menu-item__check" data-check-for="按需询问">✓</span>
+      </button>
+      <button type="button" class="menu-item" data-approval-opt="自动改稿">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span class="menu-item__main">
+          <span>自动改稿</span>
+          <span class="menu-item__sub">允许直接生成修订清样，可随时撤销</span>
+        </span>
+        <span class="menu-item__check" data-check-for="自动改稿"></span>
+      </button>
+      <button type="button" class="menu-item" data-approval-opt="仅只读建议">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span class="menu-item__main">
+          <span>仅只读建议</span>
+          <span class="menu-item__sub">只讨论剧情与给出示例，不改原稿</span>
+        </span>
+        <span class="menu-item__check" data-check-for="仅只读建议"></span>
+      </button>
+    </div>
+
+    <!-- D. 顶头章节会话切换浮层 -->
+    <div class="nb-popover" id="popoverSessions" data-open="false" style="left:50%;top:44px;transform:translateX(-50%);width:288px" role="menu">
+      <button type="button" class="menu-item" data-session-pick="第三章节奏调整">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/></svg>
+        <span class="menu-item__main">
+          <span>第三章节奏调整</span>
+          <span class="menu-item__sub">刚刚 · 渡口夜战动作精简</span>
+        </span>
+        <span class="menu-item__check">✓</span>
+      </button>
+      <button type="button" class="menu-item" data-session-pick="人物设定 · 沈砚的旧伤">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+        <span class="menu-item__main">
+          <span>人物设定 · 沈砚的旧伤</span>
+          <span class="menu-item__sub">昨天 · 核对第一卷伏笔</span>
+        </span>
+      </button>
+      <button type="button" class="menu-item" data-session-pick="第一卷朔望历法时间线">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span class="menu-item__main">
+          <span>第一卷朔望历法时间线</span>
+          <span class="menu-item__sub">3 天前 · 全部校验通过</span>
+        </span>
+      </button>
+    </div>
+
+    <!-- E. 顶头右侧更多菜单 ⋯ -->
+    <div class="nb-popover" id="popoverMore" data-open="false" style="right:12px;top:44px;width:196px" role="menu">
+      <button type="button" class="menu-item" data-more-act="context">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+        <span>查看上下文构成（13%）</span>
+      </button>
+      <button type="button" class="menu-item" data-more-act="compact">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
+        <span>整理压缩早期对话</span>
+      </button>
+    </div>
+
+    <!-- F. 极简居中对话框（更换密钥 / 预览原图 / 上下文详情 —— 非三段式盒子，无 ×，无头尾线） -->
+    <div class="modal-backdrop" id="modalBackdrop" data-open="false">
+      <div class="nb-dialog" id="modalDialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <h3 class="nb-dialog__title" id="modalTitle">更新 OpenRouter 密钥</h3>
+        <p class="nb-dialog__desc" id="modalDesc">密钥仅保存在本机钥匙串中，保存后可直接发送保留的草稿与参考图。</p>
+        <div id="modalExtra"></div>
+        <div class="nb-dialog__actions" id="modalActions"></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+/* ==========================================================================
+ * 席位 D 原型状态机与真实可点交互闭环（100% 离线零外部依赖）
+ * ========================================================================== */
+(() => {
+  // 精致手绘矢量水墨《夜渡分镜草图》（作为 auth 场景 #1 参考图，离线瞬时高清渲染）
+  const FERRY_SKETCH_SVG = `data:image/svg+xml;utf8,` + encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220">
+      <defs>
+        <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f3ede1"/>
+          <stop offset="100%" stop-color="#e5dccb"/>
+        </linearGradient>
+        <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#2b5f7e" stop-opacity="0.18"/>
+          <stop offset="100%" stop-color="#1f1d1a" stop-opacity="0.05"/>
+        </linearGradient>
+      </defs>
+      <rect width="320" height="220" fill="url(#paper)"/>
+      <circle cx="248" cy="54" r="22" fill="#d88b3a" opacity="0.26"/>
+      <path d="M0 135 Q90 112 190 132 T320 124 L320 220 L0 220 Z" fill="url(#mist)"/>
+      <path d="M18 176 Q118 158 238 174" stroke="#4d4840" stroke-width="2" fill="none" opacity="0.45"/>
+      <path d="M62 162 L214 148 L194 170 L84 178 Z" fill="#2c2823"/>
+      <line x1="128" y1="106" x2="162" y2="188" stroke="#1f1d1a" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="126" cy="112" r="8.5" fill="#1f1d1a"/>
+      <path d="M116 122 L138 124 L144 156 L114 156 Z" fill="#1f1d1a"/>
+      <line x1="105" y1="142" x2="148" y2="134" stroke="#a34d12" stroke-width="2.6" stroke-linecap="round"/>
+      <text x="16" y="28" font-family="serif" font-size="13" fill="#4d4840">第三章 · 渡口跳板分镜草图</text>
+    </svg>
+  `);
+
+  const SECOND_SKETCH_SVG = `data:image/svg+xml;utf8,` + encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220">
+      <rect width="320" height="220" fill="#efe9dc"/>
+      <rect x="36" y="42" width="248" height="136" rx="8" fill="none" stroke="#2b5f7e" stroke-width="2" opacity="0.45"/>
+      <line x1="70" y1="110" x2="250" y2="110" stroke="#1f1d1a" stroke-width="4" stroke-linecap="round"/>
+      <rect x="112" y="96" width="14" height="28" rx="3" fill="#a34d12"/>
+      <text x="20" y="28" font-family="serif" font-size="13" fill="#4d4840">乌鞘铜镡细部参考</text>
+    </svg>
+  `);
+
+  // 真实品牌与角色几何矢量图标（拒绝首字母方块凑数）
+  const ICONS = {
+    roleMain: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+    roleWrite: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg>`,
+    roleReview: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    roleFast: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+
+    claude: `<svg viewBox="0 0 24 24" fill="none" stroke="#c46638" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M7.5 4.2l9 15.6M16.5 4.2l-9 15.6"/></svg>`,
+    deepseek: `<svg viewBox="0 0 24 24" fill="none" stroke="#2d6da3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13c2.5-5 7.5-7 13-5 2.5.9 4.2 2.8 5 5-2 3.8-6.5 6-11.5 5.5C6 18.1 3.8 15.8 3 13Z"/><circle cx="15.5" cy="11.5" r="1" fill="#2d6da3"/><path d="M3 13l-1.5-2.5"/></svg>`,
+    openrouter: `<svg viewBox="0 0 24 24" fill="none" stroke="#5b63b7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M8.3 11 15.7 8M8.3 13l7.4 3"/></svg>`,
+    qwen: `<svg viewBox="0 0 24 24" fill="none" stroke="#2b7a6b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2.5 20.5 7.5 20.5 16.5 12 21.5 3.5 16.5 3.5 7.5"/><circle cx="12" cy="12" r="3.2"/></svg>`,
+
+    quotaGlyph: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>`,
+    authGlyph: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>`,
+    disabledGlyph: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 12h6"/></svg>`,
+    unboundGlyph: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
+    extArrow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>`,
+    check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`
+  };
+
+  const MODELS = {
+    "deepseek-chat": { key: "deepseek-chat", label: "DeepSeek Chat", provider: "DeepSeek", icon: "deepseek", facts: "128K · $0.27 / $1.10" },
+    "claude-sonnet": { key: "claude-sonnet", label: "Claude Sonnet", provider: "Anthropic", icon: "claude", facts: "200K · $3 / $15" },
+    "qwen3-8b":      { key: "qwen3-8b",      label: "qwen3:8b",      provider: "本地 Ollama", icon: "qwen", facts: "32K · 本地免费", tag: "本地" },
+    "openrouter-auto":{ key: "openrouter-auto", label: "OpenRouter Sonnet", provider: "OpenRouter", icon: "openrouter", facts: "200K · 路由" },
+    "claude-opus":   { key: "claude-opus",   label: "Claude Opus 4.5", provider: "Anthropic", icon: "claude", facts: "200K · $15 / $75" }
+  };
+
+  // 4 种真实模型故障场景定义
+  const SCENES = {
+    quota: {
+      id: "quota",
+      isTurnError: true,
+      turnCaption: "写作助手",
+      turnBadge: "未能发出",
+      glyph: "quotaGlyph",
+      heading: "DeepSeek 额度或余额已用完",
+      desc: "充值或恢复额度后，可继续使用原模型发送下方草稿。",
+      primaryAction: { id: "open-provider", label: "去查看服务商", external: true },
+      secondaryAction: { id: "resume-same", label: "已恢复，继续" },
+      railLabel: "或一键换用可用模型",
+      recommendations: ["claude-sonnet", "qwen3-8b"],
+      roleKey: "main",
+      roleName: "主力",
+      roleIcon: "roleMain",
+      modelKey: "deepseek-chat",
+      faultShort: "额度已尽",
+      statusReminder: "DeepSeek 额度已用完",
+      draftHtml: `不用加环境描写，只留动作。`,
+      attachments: [],
+      unavailableMap: { "deepseek-chat": "额度已用完" }
+    },
+    auth: {
+      id: "auth",
+      isTurnError: true,
+      turnCaption: "写作助手",
+      turnBadge: "认证受阻 · 401",
+      glyph: "authGlyph",
+      heading: "OpenRouter 密钥被拒（401）",
+      desc: "当前密钥已失效或无权限；下方草稿与参考图 #1 已完整保留。",
+      primaryAction: { id: "replace-key", label: "去换密钥", external: false },
+      secondaryAction: { id: "resume-same", label: "已恢复，继续" },
+      railLabel: "或一键换用可用模型",
+      recommendations: ["deepseek-chat", "claude-sonnet"],
+      roleKey: "main",
+      roleName: "主力",
+      roleIcon: "roleMain",
+      modelKey: "openrouter-auto",
+      faultShort: "密钥 401",
+      statusReminder: "OpenRouter 密钥被拒（401）",
+      draftHtml: `对照 <span class="nb-chip nb-chip--image" contenteditable="false" data-inline-img="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg><span>#1</span></span> 的渡口跳板站位改写 <span class="nb-chip" contenteditable="false" data-doc-chip="第三章·夜渡"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/></svg><span>第三章·夜渡</span></span> 末尾：不用加环境描写，只留动作。`,
+      attachments: [
+        { number: 1, name: "渡口跳板分镜草图.png", src: FERRY_SKETCH_SVG }
+      ],
+      unavailableMap: { "openrouter-auto": "密钥被拒 (401)" }
+    },
+    disabled: {
+      id: "disabled",
+      isTurnError: false,
+      turnCaption: "当前模型配置",
+      turnBadge: "已停用",
+      glyph: "disabledGlyph",
+      heading: "当前模型 Claude Opus 4.5 已停用",
+      desc: "该模型已在模型设置中关闭，重新启用或换用其他模型即可发送。",
+      primaryAction: { id: "reenable-model", label: "重新启用", external: false },
+      secondaryAction: null,
+      railLabel: "或一键换用可用模型",
+      recommendations: ["claude-sonnet", "deepseek-chat"],
+      roleKey: "main",
+      roleName: "主力",
+      roleIcon: "roleMain",
+      modelKey: "claude-opus",
+      faultShort: "已停用",
+      statusReminder: "Claude Opus 4.5 已停用",
+      draftHtml: `把刚才那段动作戏再压短两句，拔刀前不要有心理独白。`,
+      attachments: [],
+      unavailableMap: { "claude-opus": "已停用" }
+    },
+    "role-unbound": {
+      id: "role-unbound",
+      isTurnError: false,
+      turnCaption: "写作角色配置",
+      turnBadge: "未绑模型",
+      glyph: "unboundGlyph",
+      heading: "「写作」角色还没绑定模型",
+      desc: "为「写作」角色绑定默认模型，或本轮先直接选一个可用模型。",
+      primaryAction: { id: "bind-role", label: "去绑定模型", external: false },
+      secondaryAction: null,
+      railLabel: "或直接选用可用模型",
+      recommendations: ["claude-sonnet", "deepseek-chat"],
+      roleKey: "write",
+      roleName: "写作",
+      roleIcon: "roleWrite",
+      modelKey: null,
+      faultShort: "未绑模型",
+      statusReminder: "「写作」角色未绑模型",
+      draftHtml: `顺着沈砚按住铜镡的动作往下接三句，对岸梢公先开口盘问。`,
+      attachments: [],
+      unavailableMap: {}
+    }
+  };
+
+  // 运行时状态
+  const state = {
+    sceneId: "quota",
+    theme: "light",
+    viewport: "wide",
+    recovered: false,
+    recoveredNote: "",
+    providerOpenedHint: "",
+    roleKey: "main",
+    roleName: "主力",
+    roleIcon: "roleMain",
+    modelKey: "deepseek-chat",
+    effort: "低",
+    mode: "普通", // 普通 | 计划
+    approval: "按需询问",
+    attachments: [],
+    rpTab: "roles",
+    rpSearch: "",
+    unavailableMap: {},
+    slipOutOfView: false
+  };
+
+  // DOM 引用
+  const rootHtml = document.documentElement;
+  const island = document.getElementById("workbenchIsland");
+  const faultMount = document.getElementById("faultTurnMount");
+  const liveTurnsMount = document.getElementById("liveTurnsMount");
+  const attachmentStrip = document.getElementById("attachmentStrip");
+  const editor = document.getElementById("composerEditor");
+  const btnSend = document.getElementById("btnSend");
+  const btnResetFault = document.getElementById("btnResetFault");
+
+  const btnRoleModelPicker = document.getElementById("btnRoleModelPicker");
+  const pickerFaultDot = document.getElementById("pickerFaultDot");
+  const pickerRoleIcon = document.getElementById("pickerRoleIcon");
+  const pickerRoleName = document.getElementById("pickerRoleName");
+  const pickerSep1 = document.getElementById("pickerSep1");
+  const pickerModelName = document.getElementById("pickerModelName");
+  const pickerEffortText = document.getElementById("pickerEffortText");
+  const pickerFaultTag = document.getElementById("pickerFaultTag");
+
+  const statusReminderBtn = document.getElementById("statusReminderBtn");
+  const statusReminderText = document.getElementById("statusReminderText");
+
+  // 切换场景（保留加载指定草稿与附件，或重置故障态）
+  function applyScene(sceneId, options = { keepDraft: false }) {
+    const def = SCENES[sceneId] || SCENES.quota;
+    state.sceneId = def.id;
+    state.recovered = false;
+    state.recoveredNote = "";
+    state.providerOpenedHint = "";
+    state.roleKey = def.roleKey;
+    state.roleName = def.roleName;
+    state.roleIcon = def.roleIcon;
+    state.modelKey = def.modelKey;
+    state.unavailableMap = { ...def.unavailableMap };
+
+    if (!options.keepDraft) {
+      state.attachments = def.attachments.map(a => ({ ...a }));
+      editor.innerHTML = def.draftHtml;
+      liveTurnsMount.innerHTML = "";
+    }
+
+    document.querySelectorAll("[data-scene-btn]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.sceneBtn === def.id));
+    });
+
+    closeAllPopovers();
+    renderAll();
+    scrollStreamToLatest();
+  }
+
+  function scrollStreamToLatest() {
+    requestAnimationFrame(() => {
+      const stream = document.getElementById("messageStream");
+      if (stream) {
+        stream.scrollTop = stream.scrollHeight;
+        syncStreamScrollEffects();
+      }
+    });
+  }
+
+  function syncStreamScrollEffects() {
+    const stream = document.getElementById("messageStream");
+    if (!stream) return;
+    stream.classList.toggle("is-scrolled", stream.scrollTop > 10);
+    if (!state.recovered) {
+      const slip = faultMount.querySelector(".editorial-slip");
+      if (slip) {
+        const sRect = stream.getBoundingClientRect();
+        const cRect = slip.getBoundingClientRect();
+        const outOfView = cRect.bottom < sRect.top + 24 || cRect.top > sRect.bottom - 24;
+        if (outOfView !== state.slipOutOfView) {
+          state.slipOutOfView = outOfView;
+          statusReminderBtn.hidden = !outOfView;
+        }
+      }
+    }
+  }
+
+  function setTheme(theme) {
+    state.theme = theme === "dark" ? "dark" : "light";
+    rootHtml.setAttribute("data-nb-appearance", state.theme);
+    document.querySelectorAll("[data-theme-btn]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.themeBtn === state.theme));
+    });
+  }
+
+  function setViewport(vp) {
+    state.viewport = vp === "narrow" ? "narrow" : "wide";
+    island.setAttribute("data-viewport", state.viewport);
+    document.querySelectorAll("[data-vp-btn]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.vpBtn === state.viewport));
+    });
+    scrollStreamToLatest();
+  }
+
+  // 一键换模或原模型恢复（0ms 丢草稿，优雅收起，解锁发送！）
+  function recoverWithModel(newModelKey, noteText) {
+    const m = MODELS[newModelKey];
+    if (!m) return;
+    delete state.unavailableMap[newModelKey];
+    state.modelKey = newModelKey;
+    state.recovered = true;
+    state.providerOpenedHint = "";
+    state.recoveredNote = noteText || `已切换至 ${m.label}，保留的草稿可随时发送`;
+    closeAllPopovers();
+    renderAll();
+
+    // 模型选择器微光脉冲反馈 + 焦点回归编辑器末尾
+    btnRoleModelPicker.classList.remove("just-switched");
+    void btnRoleModelPicker.offsetWidth;
+    btnRoleModelPicker.classList.add("just-switched");
+    setTimeout(() => btnRoleModelPicker.classList.remove("just-switched"), 700);
+    focusEditorEnd();
+  }
+
+  function recoverSameModel(noteText) {
+    const def = SCENES[state.sceneId];
+    const targetKey = state.modelKey || def.recommendations[0];
+    delete state.unavailableMap[targetKey];
+    state.modelKey = targetKey;
+    state.recovered = true;
+    state.providerOpenedHint = "";
+    const m = MODELS[targetKey];
+    state.recoveredNote = noteText || `${m ? m.label : "当前模型"} 已恢复就绪，草稿可继续发送`;
+    closeAllPopovers();
+    renderAll();
+
+    btnRoleModelPicker.classList.remove("just-switched");
+    void btnRoleModelPicker.offsetWidth;
+    btnRoleModelPicker.classList.add("just-switched");
+    setTimeout(() => btnRoleModelPicker.classList.remove("just-switched"), 700);
+    focusEditorEnd();
+  }
+
+  function focusEditorEnd() {
+    editor.focus();
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  // 渲染席位 D 活页校勘换模笺
+  function renderFaultSlip() {
+    const def = SCENES[state.sceneId];
+
+    if (state.recovered) {
+      faultMount.innerHTML = `
+        <div class="recovered-note" data-recovered-banner>
+          ${ICONS.check}
+          <span>${escapeHtml(state.recoveredNote)}</span>
+        </div>
+      `;
+      return;
+    }
+
+    const recButtons = def.recommendations.map(key => {
+      const m = MODELS[key];
+      return `
+        <button type="button" class="model-keycap" data-quick-model="${m.key}" title="切换至 ${m.label} 并立即解锁发送">
+          <span class="model-keycap__icon" aria-hidden="true">${ICONS[m.icon]}</span>
+          <span>${escapeHtml(m.label)}</span>
+          ${m.tag ? `<span class="model-keycap__tag">· ${escapeHtml(m.tag)}</span>` : ""}
+        </button>
+      `;
+    }).join("");
+
+    const headerHtml = def.isTurnError
+      ? `
+        <div class="turn-assistant__head">
+          <span class="turn-assistant__avatar" aria-hidden="true">${ICONS.roleWrite}</span>
+          <span class="turn-assistant__author">${escapeHtml(def.turnCaption)}</span>
+          <span class="turn-assistant__badge">${escapeHtml(def.turnBadge)}</span>
+          <span class="turn-assistant__time tabular-nums">14:22</span>
+        </div>
+      `
+      : `
+        <div class="editorial-slip-kicker">
+          <span class="editorial-slip-kicker__dot" aria-hidden="true"></span>
+          <span>${escapeHtml(def.turnCaption)} · ${escapeHtml(def.turnBadge)}</span>
+        </div>
+      `;
+
+    faultMount.innerHTML = `
+      <article class="editorial-slip-host" data-fault-slip="${def.id}">
+        ${headerHtml}
+
+        <div class="editorial-slip" role="region" aria-label="模型故障恢复">
+          <div class="editorial-slip__top">
+            <span class="editorial-slip__glyph" aria-hidden="true">${ICONS[def.glyph]}</span>
+            <div class="editorial-slip__info">
+              <h4 class="editorial-slip__heading">${escapeHtml(def.heading)}</h4>
+              <p class="editorial-slip__desc">${escapeHtml(def.desc)}</p>
+              ${state.providerOpenedHint ? `<p class="editorial-slip__feedback">${escapeHtml(state.providerOpenedHint)}</p>` : ""}
+              <div class="editorial-slip__actions">
+                <button type="button" class="nb-btn nb-btn--primary" data-fault-act="${def.primaryAction.id}">
+                  <span>${escapeHtml(def.primaryAction.label)}</span>
+                  ${def.primaryAction.external ? ICONS.extArrow : ""}
+                </button>
+                ${def.secondaryAction ? `
+                  <button type="button" class="nb-btn nb-btn--secondary ${state.providerOpenedHint ? "is-pulsing" : ""}" data-fault-act="${def.secondaryAction.id}">
+                    <span>${escapeHtml(def.secondaryAction.label)}</span>
+                  </button>
+                ` : ""}
+              </div>
+            </div>
+          </div>
+
+          <div class="editorial-slip__rule" aria-hidden="true"></div>
+
+          <div class="editorial-slip__rail">
+            <span class="editorial-slip__rail-label">${escapeHtml(def.railLabel)}</span>
+            <div class="editorial-slip__keycaps">
+              ${recButtons}
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
+
+    // 绑定校勘笺内部点击动作
+    faultMount.querySelectorAll("[data-quick-model]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.quickModel;
+        const m = MODELS[key];
+        const prefix = state.sceneId === "role-unbound"
+          ? `已为本轮选用 ${m.label}，草稿可立即发送`
+          : `已改用 ${m.label}，保留的草稿与附件可立即发送`;
+        recoverWithModel(key, prefix);
+      });
+    });
+
+    faultMount.querySelectorAll("[data-fault-act]").forEach(btn => {
+      btn.addEventListener("click", () => handleFaultAction(btn.dataset.faultAct));
+    });
+  }
+
+  function handleFaultAction(actId) {
+    if (actId === "resume-same") {
+      recoverSameModel();
+    } else if (actId === "reenable-model") {
+      recoverSameModel("已重新启用 Claude Opus 4.5，草稿可继续发送");
+    } else if (actId === "open-provider") {
+      state.providerOpenedHint = "已在新标签页打开 DeepSeek 服务商用量页；充值完成后点击「已恢复，继续」即可发送。";
+      renderFaultSlip();
+    } else if (actId === "replace-key") {
+      openKeyReplaceModal();
+    } else if (actId === "bind-role") {
+      state.rpTab = "models";
+      openPopover("popoverRolePicker", btnRoleModelPicker);
+      renderRolePickerBody();
+    }
+  }
+
+  // 渲染附件缩略图条 & 双向高亮联动
+  function renderAttachments() {
+    attachmentStrip.innerHTML = state.attachments.map(att => `
+      <div class="prompt-strip__card" role="listitem" data-strip-num="${att.number}" title="点击预览参考图 #${att.number}（${escapeHtml(att.name)}）">
+        <img class="prompt-strip__thumb" src="${att.src}" alt="参考图 #${att.number}">
+        <span class="prompt-strip__num">#${att.number}</span>
+        <button type="button" class="prompt-strip__remove" data-remove-att="${att.number}" title="移除图片 #${att.number}" aria-label="移除图片 #${att.number}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    `).join("");
+
+    attachmentStrip.querySelectorAll("[data-strip-num]").forEach(card => {
+      const num = card.dataset.stripNum;
+      card.addEventListener("mouseenter", () => toggleImageHighlight(num, true));
+      card.addEventListener("mouseleave", () => toggleImageHighlight(num, false));
+      card.addEventListener("click", (e) => {
+        if (e.target.closest("[data-remove-att]")) return;
+        const att = state.attachments.find(a => String(a.number) === String(num));
+        if (att) openImagePreviewModal(att);
+      });
+    });
+
+    attachmentStrip.querySelectorAll("[data-remove-att]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const num = Number(btn.dataset.removeAtt);
+        state.attachments = state.attachments.filter(a => a.number !== num);
+        const inlineChip = editor.querySelector(`[data-inline-img="${num}"]`);
+        if (inlineChip) inlineChip.remove();
+        renderAttachments();
+        syncSendState();
+      });
+    });
+
+    bindEditorChipInteractions();
+  }
+
+  function bindEditorChipInteractions() {
+    editor.querySelectorAll("[data-inline-img]").forEach(chip => {
+      const num = chip.dataset.inlineImg;
+      chip.onmouseenter = () => toggleImageHighlight(num, true);
+      chip.onmouseleave = () => toggleImageHighlight(num, false);
+      chip.onclick = () => {
+        const att = state.attachments.find(a => String(a.number) === String(num));
+        if (att) openImagePreviewModal(att);
+      };
+    });
+  }
+
+  function toggleImageHighlight(num, active) {
+    attachmentStrip.querySelectorAll(`[data-strip-num="${num}"]`).forEach(el => el.classList.toggle("is-highlighted", active));
+    editor.querySelectorAll(`[data-inline-img="${num}"]`).forEach(el => el.classList.toggle("is-highlighted", active));
+  }
+
+  // 渲染右下角模型选择器触发器 + 发送键 + 底部状态行
+  function renderComposerControls() {
+    const def = SCENES[state.sceneId];
+    const m = state.modelKey ? MODELS[state.modelKey] : null;
+
+    pickerRoleIcon.innerHTML = ICONS[state.roleIcon] || ICONS.roleMain;
+    pickerRoleName.textContent = state.roleName;
+
+    if (m) {
+      pickerSep1.hidden = false;
+      pickerModelName.textContent = m.label;
+      pickerEffortText.hidden = !state.recovered;
+      pickerEffortText.textContent = `· ${state.effort}`;
+    } else {
+      pickerSep1.hidden = true;
+      pickerModelName.textContent = "";
+      pickerEffortText.hidden = true;
+    }
+
+    if (!state.recovered) {
+      btnRoleModelPicker.classList.add("is-fault");
+      pickerFaultDot.hidden = false;
+      pickerFaultTag.hidden = false;
+      pickerFaultTag.textContent = `· ${def.faultShort}`;
+
+      // 仅当校勘笺滚出可视区时，底栏才浮现定位轻提醒，避免一屏重复两遍相同故障文字
+      statusReminderBtn.hidden = !state.slipOutOfView;
+      statusReminderText.textContent = def.statusReminder;
+    } else {
+      btnRoleModelPicker.classList.remove("is-fault");
+      pickerFaultDot.hidden = true;
+      pickerFaultTag.hidden = true;
+      pickerFaultTag.textContent = "";
+      statusReminderBtn.hidden = true;
+      statusReminderText.textContent = "";
+    }
+
+    btnResetFault.classList.toggle("is-needed", state.recovered);
+    syncSendState();
+  }
+
+  function syncSendState() {
+    const hasDraft = editor.textContent.trim().length > 0 || state.attachments.length > 0;
+    const def = SCENES[state.sceneId];
+    if (!state.recovered) {
+      btnSend.disabled = true;
+      btnSend.title = `暂时无法发送：${def.heading}（草稿已保留，切换模型或恢复后即可发送）`;
+    } else if (!hasDraft) {
+      btnSend.disabled = true;
+      btnSend.title = "输入改稿内容后发送";
+    } else {
+      btnSend.disabled = false;
+      btnSend.title = `使用 ${MODELS[state.modelKey]?.label || "当前模型"} 发送（Enter）`;
+    }
+  }
+
+  function renderAll() {
+    renderFaultSlip();
+    renderAttachments();
+    renderComposerControls();
+  }
+
+  // 渲染完整 AgentRoleModelPicker 弹出面板
+  function renderRolePickerBody() {
+    const body = document.getElementById("rpBody");
+    const q = state.rpSearch.trim().toLowerCase();
+
+    document.querySelectorAll("[data-rp-tab]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.rpTab === state.rpTab));
+    });
+
+    document.querySelectorAll("[data-effort]").forEach(tick => {
+      tick.setAttribute("aria-checked", String(tick.dataset.effort === state.effort));
+    });
+
+    const roles = [
+      { key: "main", name: "主力", defaultTag: "默认", icon: "roleMain", boundKey: state.roleKey === "main" ? state.modelKey : "claude-sonnet", desc: "日常推敲剧情、扩写与结构调整" },
+      { key: "fast", name: "速记", defaultTag: "", icon: "roleFast", boundKey: "qwen3-8b", desc: "快速润色短句与检查错别字" },
+      { key: "write", name: "写作", defaultTag: "", icon: "roleWrite", boundKey: state.roleKey === "write" ? state.modelKey : "claude-sonnet", desc: "贴合原稿文风生成正文清样" },
+      { key: "review", name: "审校", defaultTag: "", icon: "roleReview", boundKey: "deepseek-chat", desc: "核查人物设定与时间线前后矛盾" }
+    ];
+
+    if (state.rpTab === "roles" && !q) {
+      body.innerHTML = `
+        <div class="rp-section-title">按创作职责选择角色（点击即可切换）</div>
+        ${roles.map(r => {
+          const boundModel = r.boundKey ? MODELS[r.boundKey] : null;
+          const problem = r.boundKey ? state.unavailableMap[r.boundKey] : "未绑定模型";
+          const isActive = state.roleKey === r.key;
+          return `
+            <button type="button" class="rp-role-row ${isActive ? "is-active" : ""}" data-pick-role="${r.key}" data-role-bound="${r.boundKey || ""}">
+              <span class="rp-role-badge">${ICONS[r.icon]}</span>
+              <span class="rp-role-main">
+                <span class="rp-role-line">
+                  <span class="rp-role-name">${escapeHtml(r.name)}</span>
+                  ${r.defaultTag ? `<span class="rp-role-tag">${escapeHtml(r.defaultTag)}</span>` : ""}
+                  <span class="rp-role-bound ${problem ? "rp-problem" : ""}">
+                    ${boundModel ? `<span>${escapeHtml(boundModel.label)}</span>` : `<span>未绑定 · 点此选模型</span>`}
+                  </span>
+                </span>
+                <span class="rp-role-sub ${problem && boundModel ? "rp-problem" : ""}">${escapeHtml(problem && boundModel ? `${boundModel.label} ${problem}` : r.desc)}</span>
+              </span>
+            </button>
+          `;
+        }).join("")}
+      `;
+
+      body.querySelectorAll("[data-pick-role]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const rKey = btn.dataset.pickRole;
+          const bKey = btn.dataset.roleBound;
+          const picked = roles.find(x => x.key === rKey);
+          if (!bKey) {
+            state.rpTab = "models";
+            renderRolePickerBody();
+            return;
+          }
+          if (state.unavailableMap[bKey]) {
+            state.rpTab = "models";
+            renderRolePickerBody();
+            return;
+          }
+          state.roleKey = picked.key;
+          state.roleName = picked.name;
+          state.roleIcon = picked.icon;
+          recoverWithModel(bKey, `已切换至「${picked.name} · ${MODELS[bKey].label}」，草稿可立即发送`);
+        });
+      });
+      return;
+    }
+
+    // 全部模型列表（含搜索过滤）
+    const list = Object.values(MODELS).filter(m =>
+      !q || m.label.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q)
+    );
+
+    if (list.length === 0) {
+      body.innerHTML = `<div style="padding:28px 12px;text-align:center;color:var(--text-muted);font-size:var(--text-xs)">没有匹配的模型</div>`;
+      return;
+    }
+
+    body.innerHTML = `
+      <div class="rp-section-title">${state.sceneId === "role-unbound" && !state.recovered ? "点击任意可用模型完成「写作」角色绑定" : "可用与已接入模型"}</div>
+      ${list.map(m => {
+        const problem = state.unavailableMap[m.key];
+        const isActive = state.modelKey === m.key && state.recovered;
+        return `
+          <button type="button" class="rp-model-row ${isActive ? "is-active" : ""}" data-pick-model="${m.key}" ${problem ? "disabled" : ""}>
+            <span class="model-keycap__icon">${ICONS[m.icon]}</span>
+            <span style="font-weight:500">${escapeHtml(m.label)}</span>
+            ${problem
+              ? `<span class="rp-model-facts rp-problem">${escapeHtml(problem)}</span>`
+              : `<span class="rp-model-facts">${escapeHtml(m.facts)}</span>`
+            }
+          </button>
+        `;
+      }).join("")}
+    `;
+
+    body.querySelectorAll("[data-pick-model]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const mKey = btn.dataset.pickModel;
+        const m = MODELS[mKey];
+        const note = state.sceneId === "role-unbound" && !state.recovered
+          ? `已将「${state.roleName}」角色绑定至 ${m.label}，草稿可立即发送`
+          : `已切换至 ${m.label}，保留的草稿可立即发送`;
+        recoverWithModel(mKey, note);
+      });
+    });
+  }
+
+  // 真实发送草稿闭环：发送保留的草稿与图片，追加助手新回复！
+  function submitDraft() {
+    if (btnSend.disabled) return;
+    const htmlSnapshot = editor.innerHTML.trim();
+    if (!htmlSnapshot && state.attachments.length === 0) return;
+
+    const m = MODELS[state.modelKey] || MODELS["claude-sonnet"];
+    const attBadges = state.attachments.map(a =>
+      `<span class="nb-chip nb-chip--image">#${a.number} ${escapeHtml(a.name)}</span>`
+    ).join(" ");
+
+    const turnEl = document.createElement("div");
+    turnEl.style.display = "flex";
+    turnEl.style.flexDirection = "column";
+    turnEl.style.gap = "14px";
+    turnEl.innerHTML = `
+      <article class="turn-user">
+        <div class="turn-user__bubble">
+          ${attBadges ? `<div style="margin-bottom:5px">${attBadges}</div>` : ""}
+          <div>${htmlSnapshot}</div>
+        </div>
+      </article>
+      <article class="turn-assistant">
+        <div class="turn-assistant__head">
+          <span class="turn-assistant__avatar" aria-hidden="true">${ICONS.roleWrite}</span>
+          <span class="turn-assistant__author">写作助手</span>
+          <span class="turn-assistant__time">${escapeHtml(m.label)} · 刚刚</span>
+        </div>
+        <div class="turn-assistant__body">
+          <div class="assistant-prose">
+            <div class="novel-excerpt">
+              跳板吃水一沉。沈砚左拇指顶开半寸铜镡，刀锋未出，铁鞘已横在梢公咽喉三寸前。
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
+    liveTurnsMount.appendChild(turnEl);
+
+    editor.innerHTML = "";
+    state.attachments = [];
+    renderAttachments();
+    syncSendState();
+
+    document.getElementById("statInTokens").textContent = "684";
+    document.getElementById("statOutTokens").textContent = "96";
+    document.getElementById("statTotalTokens").textContent = "163.2k";
+
+    const stream = document.getElementById("messageStream");
+    stream.scrollTop = stream.scrollHeight;
+  }
+
+  // 浮层开关管理
+  const POPOVER_IDS = ["popoverRolePicker", "popoverPlus", "popoverApproval", "popoverSessions", "popoverMore"];
+  function closeAllPopovers() {
+    POPOVER_IDS.forEach(id => {
+      document.getElementById(id)?.setAttribute("data-open", "false");
+    });
+    [btnRoleModelPicker, document.getElementById("btnPlusMenu"), document.getElementById("btnApprovalMenu"), document.getElementById("btnSessionMenu"), document.getElementById("btnMoreMenu")].forEach(b => {
+      b?.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function openPopover(id, triggerBtn) {
+    const el = document.getElementById(id);
+    const isOpen = el.getAttribute("data-open") === "true";
+    closeAllPopovers();
+    if (!isOpen) {
+      el.setAttribute("data-open", "true");
+      triggerBtn?.setAttribute("aria-expanded", "true");
+    }
+  }
+
+  // 模态框（换密钥 / 原图预览 / 上下文检查）
+  const modalBackdrop = document.getElementById("modalBackdrop");
+  const modalTitle = document.getElementById("modalTitle");
+  const modalDesc = document.getElementById("modalDesc");
+  const modalExtra = document.getElementById("modalExtra");
+  const modalActions = document.getElementById("modalActions");
+
+  function closeModal() {
+    modalBackdrop.setAttribute("data-open", "false");
+  }
+
+  function openKeyReplaceModal() {
+    modalTitle.textContent = "更换 OpenRouter 密钥";
+    modalDesc.textContent = "新密钥仅保存在本机，保存后直接恢复当前会话发送。";
+    modalExtra.innerHTML = `<input type="password" class="nb-dialog__input" id="keyInputField" value="sk-or-v1-9f8a7c6e5d4b3a21" aria-label="OpenRouter API 密钥">`;
+    modalActions.innerHTML = `
+      <button type="button" class="nb-btn nb-btn--secondary" id="btnModalCancel">取消</button>
+      <button type="button" class="nb-btn nb-btn--primary" id="btnModalSaveKey">保存并恢复发送</button>
+    `;
+    modalBackdrop.setAttribute("data-open", "true");
+    document.getElementById("btnModalCancel").onclick = closeModal;
+    document.getElementById("btnModalSaveKey").onclick = () => {
+      closeModal();
+      recoverSameModel("已更新 OpenRouter 密钥，草稿与参考图 #1 可继续发送");
+    };
+  }
+
+  function openImagePreviewModal(att) {
+    modalTitle.textContent = `参考图 #${att.number} · ${att.name}`;
+    modalDesc.textContent = "已附加在当前草稿中，切换任意模型都不会丢失此附件。";
+    modalExtra.innerHTML = `<div class="preview-img-box"><img src="${att.src}" alt="${escapeHtml(att.name)}"></div>`;
+    modalActions.innerHTML = `<button type="button" class="nb-btn nb-btn--primary" id="btnModalClosePreview">完成</button>`;
+    modalBackdrop.setAttribute("data-open", "true");
+    document.getElementById("btnModalClosePreview").onclick = closeModal;
+  }
+
+  function openContextModal() {
+    modalTitle.textContent = "上下文窗口占用（13%）";
+    modalDesc.textContent = "当前会话已用 26,000 / 200,000 tokens · 提示词缓存命中率 62%。";
+    modalExtra.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:7px;background:var(--bg-subtle);font-size:var(--text-xs)">
+        <div style="display:flex;justify-content:space-between"><span>作品设定与人物卡</span><span class="tabular-nums">9.4k</span></div>
+        <div style="display:flex;justify-content:space-between"><span>第三章·夜渡 原稿片段</span><span class="tabular-nums">8.2k</span></div>
+        <div style="display:flex;justify-content:space-between"><span>近期对话与压缩摘要</span><span class="tabular-nums">8.4k</span></div>
+      </div>
+    `;
+    modalActions.innerHTML = `<button type="button" class="nb-btn nb-btn--primary" id="btnModalCloseCtx">知道了</button>`;
+    modalBackdrop.setAttribute("data-open", "true");
+    document.getElementById("btnModalCloseCtx").onclick = closeModal;
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
+  function insertChipAtEnd(html) {
+    editor.focus();
+    editor.insertAdjacentHTML("beforeend", " " + html + " ");
+    bindEditorChipInteractions();
+    syncSendState();
+    focusEditorEnd();
+  }
+
+  // 事件绑定
+  document.querySelectorAll("[data-scene-btn]").forEach(btn => {
+    btn.addEventListener("click", () => applyScene(btn.dataset.sceneBtn));
+  });
+  document.querySelectorAll("[data-vp-btn]").forEach(btn => {
+    btn.addEventListener("click", () => setViewport(btn.dataset.vpBtn));
+  });
+  document.querySelectorAll("[data-theme-btn]").forEach(btn => {
+    btn.addEventListener("click", () => setTheme(btn.dataset.themeBtn));
+  });
+  btnResetFault.addEventListener("click", () => applyScene(state.sceneId));
+
+  // 工具链摘要与压缩摘要折叠展开
+  const btnChainToggle = document.getElementById("btnChainToggle");
+  const chainStepsBox = document.getElementById("chainStepsBox");
+  btnChainToggle.addEventListener("click", () => {
+    const next = btnChainToggle.getAttribute("aria-expanded") !== "true";
+    btnChainToggle.setAttribute("aria-expanded", String(next));
+    chainStepsBox.hidden = !next;
+  });
+
+  const btnCompactionToggle = document.getElementById("btnCompactionToggle");
+  const compactionDetailBox = document.getElementById("compactionDetailBox");
+  btnCompactionToggle.addEventListener("click", () => {
+    const next = btnCompactionToggle.getAttribute("aria-expanded") !== "true";
+    btnCompactionToggle.setAttribute("aria-expanded", String(next));
+    compactionDetailBox.hidden = !next;
+  });
+
+  // 顶头视图模式切换（分轮 / 原始）
+  document.querySelectorAll("[data-mode-view]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const m = btn.dataset.modeView;
+      island.setAttribute("data-view-mode", m);
+      document.querySelectorAll("[data-mode-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.modeView === m)));
+    });
+  });
+
+  // Composer 展开全屏输入
+  const composerWrap = document.getElementById("composerWrap");
+  const btnExpandComposer = document.getElementById("btnExpandComposer");
+  btnExpandComposer.addEventListener("click", () => {
+    const exp = composerWrap.classList.toggle("is-expanded");
+    btnExpandComposer.setAttribute("aria-pressed", String(exp));
+    btnExpandComposer.title = exp ? "收起输入区" : "展开输入区";
+    focusEditorEnd();
+  });
+
+  // 模式循环切换（普通 / 计划）
+  const btnModeCycle = document.getElementById("btnModeCycle");
+  const modeLabelText = document.getElementById("modeLabelText");
+  function cycleMode() {
+    state.mode = state.mode === "普通" ? "计划" : "普通";
+    modeLabelText.textContent = state.mode;
+    btnModeCycle.classList.toggle("is-accent", state.mode === "计划");
+  }
+  btnModeCycle.addEventListener("click", cycleMode);
+
+  // 工具栏浮层触发
+  btnRoleModelPicker.addEventListener("click", (e) => {
+    e.stopPropagation();
+    renderRolePickerBody();
+    openPopover("popoverRolePicker", btnRoleModelPicker);
+  });
+
+  document.querySelectorAll("[data-rp-tab]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.rpTab = btn.dataset.rpTab;
+      renderRolePickerBody();
+    });
+  });
+
+  document.getElementById("btnRpOpenSearch").addEventListener("click", () => {
+    document.getElementById("rpTopNormal").hidden = true;
+    document.getElementById("rpTopSearch").hidden = false;
+    document.getElementById("rpSearchInput").focus();
+  });
+
+  document.getElementById("btnRpCloseSearch").addEventListener("click", () => {
+    state.rpSearch = "";
+    document.getElementById("rpSearchInput").value = "";
+    document.getElementById("rpTopSearch").hidden = true;
+    document.getElementById("rpTopNormal").hidden = false;
+    renderRolePickerBody();
+  });
+
+  document.getElementById("rpSearchInput").addEventListener("input", (e) => {
+    state.rpSearch = e.target.value;
+    renderRolePickerBody();
+  });
+
+  document.querySelectorAll("[data-effort]").forEach(tick => {
+    tick.addEventListener("click", () => {
+      state.effort = tick.dataset.effort;
+      renderRolePickerBody();
+      renderComposerControls();
+    });
+  });
+
+  const btnPlusMenu = document.getElementById("btnPlusMenu");
+  btnPlusMenu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openPopover("popoverPlus", btnPlusMenu);
+  });
+
+  document.querySelectorAll("[data-plus-act]").forEach(item => {
+    item.addEventListener("click", () => {
+      const act = item.dataset.plusAct;
+      closeAllPopovers();
+      if (act === "image") {
+        const nextNum = (state.attachments.at(-1)?.number || 0) + 1;
+        state.attachments.push({
+          number: nextNum,
+          name: nextNum === 1 ? "渡口跳板分镜草图.png" : "乌鞘铜镡细部参考.png",
+          src: nextNum === 1 ? FERRY_SKETCH_SVG : SECOND_SKETCH_SVG
+        });
+        renderAttachments();
+        insertChipAtEnd(`<span class="nb-chip nb-chip--image" contenteditable="false" data-inline-img="${nextNum}"><span>#${nextNum}</span></span>`);
+      } else if (act === "ref") {
+        insertChipAtEnd(`<span class="nb-chip" contenteditable="false" data-doc-chip="人物卡·沈砚"><span>@人物卡·沈砚</span></span>`);
+      } else if (act === "skill") {
+        insertChipAtEnd(`<span class="nb-chip" contenteditable="false"><span>$动作节奏审校</span></span>`);
+      } else if (act === "cmd") {
+        editor.focus();
+        if (!editor.textContent.trim().startsWith("/")) {
+          editor.insertAdjacentText("afterbegin", "/plan ");
+        }
+        syncSendState();
+      }
+    });
+  });
+
+  document.getElementById("btnQuickRef").addEventListener("click", () => {
+    insertChipAtEnd(`<span class="nb-chip" contenteditable="false" data-doc-chip="人物卡·沈砚"><span>@人物卡·沈砚</span></span>`);
+  });
+
+  const btnApprovalMenu = document.getElementById("btnApprovalMenu");
+  btnApprovalMenu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openPopover("popoverApproval", btnApprovalMenu);
+  });
+
+  document.querySelectorAll("[data-approval-opt]").forEach(item => {
+    item.addEventListener("click", () => {
+      state.approval = item.dataset.approvalOpt;
+      document.getElementById("approvalLabelText").textContent = state.approval;
+      document.querySelectorAll("[data-check-for]").forEach(chk => {
+        chk.textContent = chk.dataset.checkFor === state.approval ? "✓" : "";
+      });
+      closeAllPopovers();
+    });
+  });
+
+  const btnSessionMenu = document.getElementById("btnSessionMenu");
+  btnSessionMenu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openPopover("popoverSessions", btnSessionMenu);
+  });
+
+  document.querySelectorAll("[data-session-pick]").forEach(item => {
+    item.addEventListener("click", () => {
+      document.getElementById("sessionTitleText").textContent = item.dataset.sessionPick;
+      closeAllPopovers();
+    });
+  });
+
+  const btnMoreMenu = document.getElementById("btnMoreMenu");
+  btnMoreMenu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openPopover("popoverMore", btnMoreMenu);
+  });
+
+  document.querySelectorAll("[data-more-act]").forEach(item => {
+    item.addEventListener("click", () => {
+      const act = item.dataset.moreAct;
+      closeAllPopovers();
+      if (act === "context") openContextModal();
+      if (act === "compact") {
+        btnCompactionToggle.setAttribute("aria-expanded", "true");
+        compactionDetailBox.hidden = false;
+      }
+    });
+  });
+
+  document.getElementById("btnContextInspect").addEventListener("click", openContextModal);
+  document.getElementById("btnNewSession").addEventListener("click", () => {
+    document.getElementById("sessionTitleText").textContent = "新章节推敲对话";
+    focusEditorEnd();
+  });
+
+  statusReminderBtn.addEventListener("click", () => {
+    faultMount.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+
+  document.getElementById("messageStream").addEventListener("scroll", syncStreamScrollEffects, { passive: true });
+
+  document.getElementById("btnRpManage").addEventListener("click", () => {
+    closeAllPopovers();
+    modalTitle.textContent = "模型与服务商管理";
+    modalDesc.textContent = "在真机中将打开「设置 → 模型与角色」，集中管理服务商密钥、启停状态与角色默认绑定。";
+    modalExtra.innerHTML = "";
+    modalActions.innerHTML = `<button type="button" class="nb-btn nb-btn--primary" id="btnModalCloseManage">知道了</button>`;
+    modalBackdrop.setAttribute("data-open", "true");
+    document.getElementById("btnModalCloseManage").onclick = closeModal;
+  });
+
+  // 编辑器键盘交互（随时可打字，Enter 发送，Shift+Tab 切模式）
+  editor.addEventListener("input", syncSendState);
+  editor.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" && e.shiftKey) {
+      e.preventDefault();
+      cycleMode();
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey && !composerWrap.classList.contains("is-expanded")) {
+      if (!btnSend.disabled) {
+        e.preventDefault();
+        submitDraft();
+      }
+    }
+  });
+
+  btnSend.addEventListener("click", submitDraft);
+
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest(".nb-popover") && !e.target.closest("[aria-haspopup]")) {
+      closeAllPopovers();
+    }
+    if (e.target === modalBackdrop) {
+      closeModal();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeAllPopovers();
+      closeModal();
+    }
+  });
+
+  // 支持 URL 参数直达（方便实拍验收截图与联调：?scene=quota|auth|disabled|role-unbound&theme=light|dark&vp=wide|narrow&recovered=1）
+  const params = new URLSearchParams(window.location.search);
+  const initScene = params.get("scene") || "quota";
+  const initTheme = params.get("theme") || "light";
+  const initVp = params.get("vp") || "wide";
+  const initRecovered = params.get("recovered") === "1";
+
+  setTheme(initTheme);
+  setViewport(initVp);
+  applyScene(initScene);
+  if (initRecovered) {
+    recoverWithModel("claude-sonnet");
+  }
+})();
+</script>
+</body>
+</html>

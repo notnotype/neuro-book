@@ -16,7 +16,9 @@ import type {CausalHubTab, CausalNetPageState} from "../pages";
 import {SAMPLE_CALENDAR_ANSWER, sampleBeatsStore, sampleReads} from "./beat-sample";
 import {longSample} from "./foreshadow-sample";
 import {providePlotText} from "./plot-text";
+import {countSecretSegments, matchSecretSegment} from "./tables-host";
 import {attitudes, candidates, goals, names, people, rows} from "./tables-sample";
+import type {SecretSegment} from "../../core/author/secrets";
 
 const props = defineProps<LabFixtureProps>();
 providePlotText(props.scene);
@@ -26,10 +28,11 @@ const tab: CausalHubTab = CAUSAL_HUB_TABS.find((item) => item === base) ?? "net"
 const foreshadows = longSample();
 const chapters = tab === "ledger" ? foreshadows.chapters : Array.from({length: 40}, (_, index) => ({id: String(index + 1), index: index + 1, title: null, lines: []}));
 const stamp = {version: 1, inputDigest: "lab", line: "main"};
+const secretCounts = countSecretSegments(rows);
 /** 各张表的那一次读取：方法名到结果。 */
 const pages: Readonly<Record<string, unknown>> = {
     ledger: {...stamp, names: foreshadows.names, items: foreshadows.rows, counts: {}},
-    secrets: {...stamp, names, items: rows, counts: {all: rows.length, readerOnly: 1, readerUnaware: 1, noPlan: 1}, candidates: candidates.map((item) => item.id), main: people, people},
+    secrets: {...stamp, names, items: rows, counts: secretCounts, candidates: candidates.map((item) => item.id), main: people, people},
     goals: {...stamp, names, items: [{holder: "xia", goals, attitudes}]},
 };
 const settled = (data: unknown) => ({data, error: null, loading: false, stale: false});
@@ -41,7 +44,18 @@ const extra = {
             if (method === "time") return settled({...stamp, answer: SAMPLE_CALENDAR_ANSWER});
             return settled({...stamp, items: chapters, binder: foreshadows.binder});
         }),
-    useExternalList: (method: string) => ({state: computed(() => ({...settled(pages[method]), items: (pages[method] as {items: unknown[]}).items, more: false, pages: [pages[method]]})), more: () => undefined}),
+    useExternalList: (method: string, input: () => unknown) => ({
+        state: computed(() => {
+            if (method === "secrets") {
+                const seg = ((input() as {readonly segment?: SecretSegment} | null)?.segment ?? "all");
+                const items = rows.filter((row) => matchSecretSegment(row, seg));
+                const page = {...stamp, names, items, counts: secretCounts, candidates: candidates.map((item) => item.id), main: people, people};
+                return {...settled(page), items, more: false, pages: [page]};
+            }
+            return {...settled(pages[method]), items: (pages[method] as {items: unknown[]}).items, more: false, pages: [pages[method]]};
+        }),
+        more: () => undefined,
+    }),
     PageHead: () => h("span", {class: "text-[length:var(--text-xs)] text-[var(--text-muted)]"}, props.scene.endsWith("-english") ? "Viewing: end of the latest chapter" : "在看：最新一章末尾"),
 } as unknown as Partial<CanonReads>;
 const {reads} = sampleReads("online", null, extra);
