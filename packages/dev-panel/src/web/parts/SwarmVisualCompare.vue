@@ -33,11 +33,14 @@ import {
  * R2 右侧滑出宽幅实景检视抽屉（690px ⇄ 1060px 扩宽审片 + ↑/↓ 免关抽屉连翻 + 16:10 0ms 瞬切舞台 + 底部 L2 工程详情标签）。
  * 契约见同名 .md（受控零件 state:local，耦合度 0）。
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     data: SwarmApiStateData;
     open: boolean;
     nodeId: string | null;
-}>();
+    embedded?: boolean;
+}>(), {
+    embedded: false,
+});
 
 const emit = defineEmits<{
     close: [];
@@ -449,33 +452,35 @@ function focusDrawer(): void {
     drawerAsideRef.value?.focus({preventScroll: true});
 }
 
-defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
+defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage});
 </script>
 
 <template>
-    <div>
-        <!-- 半透明轻遮罩（让出顶栏与眉栏 88px） -->
+    <div :class="embedded ? 'embedded-compare-root' : ''">
+        <!-- 半透明轻遮罩（独立抽屉模式下启用；嵌入无遮罩 L2 监视窗时不渲染） -->
         <div
+            v-if="!embedded"
             class="drawer-scrim"
             :data-open="open"
             aria-hidden="true"
             @click="emit('close')"
         />
 
-        <!-- 右侧滑出宽幅实景检视抽屉（tabindex="-1" 承接打开时焦点，确保 Space 与方向键直接生效） -->
-        <aside
+        <!-- 检视容器：独立抽屉模式或嵌入无遮罩 L2 监视窗的舞台内容体 -->
+        <component
+            :is="embedded ? 'div' : 'aside'"
             ref="drawerAsideRef"
-            tabindex="-1"
-            class="inspector-drawer focus:outline-none"
+            :tabindex="embedded ? undefined : '-1'"
+            :class="embedded ? 'embedded-compare-stack' : 'inspector-drawer focus:outline-none'"
             :data-open="open"
-            :data-wide="drawerWide"
+            :data-wide="embedded ? undefined : drawerWide"
             :inert="!open || undefined"
-            aria-label="代理工作实景检视台"
+            :aria-label="embedded ? undefined : '代理工作实景检视台'"
             data-testid="swarm-visual-compare"
         >
             <template v-if="node && topoNode && nodeLayout">
-                <!-- 抽屉顶栏 -->
-                <header class="drawer-header">
+                <!-- 抽屉顶栏（嵌入 L2 监视窗时由外层统一承载头部） -->
+                <header v-if="!embedded" class="drawer-header">
                     <div class="flex min-w-0 items-center gap-2.5">
                         <span class="status-dot" :class="dotOfTone(nodeLayout.tone)" aria-hidden="true" />
                         <div class="min-w-0">
@@ -541,8 +546,8 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                     </div>
                 </header>
 
-                <!-- 抽屉单层滚动主体（带 relative） -->
-                <div class="drawer-body nb-scroll relative">
+                <!-- 抽屉或内嵌舞台主体（独立模式自带 relative 滚动，内嵌模式交给外层 L2 单层滚动） -->
+                <div :class="embedded ? 'embedded-compare-body' : 'drawer-body nb-scroll relative'">
                     <!-- 1. 当前进展摘要与上下文快捷拍板条 -->
                     <div class="flex flex-col gap-2 rounded-[var(--radius-button-lg)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
                         <p class="text-[12.5px] text-[var(--text-main)]">{{ nodeLayout.actionText }}</p>
@@ -1045,11 +1050,19 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                     </div>
                 </div>
             </template>
-        </aside>
+        </component>
     </div>
 </template>
 
 <style scoped>
+.embedded-compare-root,
+.embedded-compare-stack,
+.embedded-compare-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
 .font-serif-title {
     font-family: var(--font-display);
 }

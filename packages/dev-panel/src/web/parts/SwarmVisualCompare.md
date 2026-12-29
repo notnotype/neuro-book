@@ -32,6 +32,8 @@ interface SwarmVisualCompareProps {
     data: SwarmApiStateData;
     open: boolean;
     nodeId: string | null;
+    /** 嵌入无遮罩右侧 L2 实况监视窗内部时设为 true：省略外层遮罩、绝对抽屉壳与重复头部，仅渲染 16:10 0ms 瞬切舞台与底部 L2 工程明细。默认 false */
+    embedded?: boolean;
 }
 
 interface SwarmVisualCompareEmits {
@@ -41,7 +43,7 @@ interface SwarmVisualCompareEmits {
 }
 ```
 
-无插槽；`defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer})` 供宿主在抽屉从关闭变为打开时将焦点移入抽屉根（`tabindex="-1"`，`preventScroll: true`）。
+无插槽；`defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage})` 供宿主或外层 `SwarmLiveInspector` 驱动 `Space` 0ms 翻转与多图切换。
 
 ## 状态
 

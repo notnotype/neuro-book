@@ -4,25 +4,25 @@
 
 # SwarmCockpitBar
 
-蜂群总控台（`/swarm/:workId`）在 `S01` 主浮岛 `44px` 一体化岛头下方的紧凑视角切换与态势控制细带，以及右锚定「运行脉搏与配额水位」光学毛玻璃轻浮层。
-
-> 蜂群快切、全局搜索、系统状态与明暗在外壳（`App.vue`）里。脱离外壳单独挂载时（`hasShellHeader = false`）这里给一个明暗切换。
+蜂群总控台（`/swarm/:workId`）的单行视图控制簇与右锚定「运行脉搏与配额水位」光学毛玻璃轻浮层。桌面宽屏下由宿主直接挂载进 `App.vue` 唯一的 `44px` 一体化岛头槽位（彻底消除多重叠层顶栏），窄屏（`< 1024px`）或脱离外壳独立挂载时作为单行无原生滚动条的水平滑动轻工具条呈现。
 
 ## 布局
 
-- **第一行：视角与运行脉搏控制条（桌面 `40px` 紧凑细带，`--bg-subtle` 底色，`1px` `--divider` 底线，全部响应式规则基于 `@container nbdev-main` 主浮岛实际宽度）**：
-  - 左侧：无灰底槽三视角切换器（`nb-ui` `ViewSwitch`：`并行泳道`、`视觉展板 N`、`四级架构`，相邻项切换 `0px` 位移）。
-  - 右侧：单行运行脉搏微胶囊（有账本时才写席位；预算 / 首桶配额 / 总装进度（只数产品交付节点，与蜂群摘要同一口径），随 `@container nbdev-main` 阶梯收敛）、原语申购胶囊（`N 待批` / `N 查重` / `已清`）、数据源标识（“账本”或“配置”，后面是那份数据自己的更新时间）与 `同步 HH:MM:SS` 手动同步按钮。
-- **第二行：态势眉栏（任何宽度都显示，态势摘要只在这里出现一份）**：
-  - 完整呈现直白人话态势/因果解读。
-- 过期的配额采样不画水位条；没有账本时浮层写“没有调度在跑”，不写“自动扩缩正常”。
-- **运行脉搏轻浮层**：相对本控制条容器 `position: absolute; top: calc(100% + 6px); right: 14px` 展开（无论窄屏控制条折成几行均绝不遮挡控制条或岛头；关闭态绑定 `:inert="openPopover !== 'pulse' || undefined"`）。
+- **`part="bar"`（单行控制簇）**：
+  - 无灰底槽四视图切换器（`nb-ui` `ViewSwitch`：`活态图谱`、`视觉展板 N`、`四级架构`、`清单`，切换相邻项 `0px` 位移）；
+  - 活态图谱模式下按需显示「`+N 待命` / `收起 N 待命`」一键展开计划胶囊；
+  - 有待主人拍板事项时显示暖琥珀「`等你拍板 (N)`」聚光定位胶囊；
+  - 右侧依次为紧凑「脉搏」胶囊（预算余量与健康点）、按需显示的「申购」胶囊、立即同步刷新按钮，以及脱离外壳独立挂载时的明暗切换按钮。
+  - `390×844` 窄屏下置于宿主 `overflow-x: auto; scrollbar-width: none` 的 `relative` 单行条内，所有选项均可横向滑动触达，整页零横向溢出。
+- **`part="popover"`（运行脉搏轻浮层）**：
+  - 锚定在主舞台右上角（`position: absolute; top: 8px; right: 14px`，宽 `min(476px, calc(100% - 24px))`），关闭态绑定 `:inert="openPopover !== 'pulse' || undefined"`；
+  - 展示双闸滞回与宿主机负载、四池预算余量及新鲜模型配额水位（过期采样不画水位条，无账本时如实写「没有调度在跑」）。
 
 ## 交互
 
-- 点击主视角切换项发出 `update:activeView`。
-- 点击「运行脉搏」或「原语申购」胶囊发出 `toggle-popover("pulse" | "cr")`。
-- 点击同步时间发出 `refresh`。
+- 点击主视图切换项发出 `update:activeView`。
+- 点击待命胶囊发出 `toggle-all-standby`；点击「等你拍板」胶囊发出 `toggle-gate-spotlight`。
+- 点击「脉搏」或「申购」胶囊发出 `toggle-popover("pulse" | "cr")`；点击刷新按钮发出 `refresh`。
 
 ## 数据
 
@@ -32,39 +32,44 @@ import type {SwarmApiStateData, SwarmMainViewMode} from "../host/swarm.js";
 interface SwarmCockpitBarProps {
     data: SwarmApiStateData;
     activeView: SwarmMainViewMode;
-    focusNodeId: string | null;
     visualNodesCount: number;
     readyCrCount: number;
     auditCrCount: number;
+    standbyCount: number;
+    allStandbyExpanded: boolean;
+    waitingGateCount: number;
+    gateSpotlight: boolean;
     openPopover: "pulse" | "cr" | null;
     appearance: "light" | "dark";
     hasShellHeader?: boolean;
     connectionHealth: "live" | "paused_hidden" | "stale" | "error";
     manualRefreshing: boolean;
     lastSyncedAt: string | null;
-    pollError: string | null;
+    /** 渲染哪一部分："bar" 为单行控制簇，"popover" 为舞台内锚定脉搏浮层；必填 */
+    part: "bar" | "popover";
 }
 
 interface SwarmCockpitBarEmits {
     (event: "update:activeView", value: SwarmMainViewMode): void;
+    (event: "toggle-all-standby"): void;
+    (event: "toggle-gate-spotlight"): void;
     (event: "toggle-popover", name: "pulse" | "cr"): void;
     (event: "toggle-appearance"): void;
     (event: "refresh"): void;
 }
 ```
 
-无插槽与 expose；未声明 attrs 落到根容器。
+- **插槽（slots）**：没有插槽。
+- **暴露方法（expose）**：没有暴露方法。
+- **属性透传（attrs）**：未声明属性落到对应根元素。
 
 ## 状态
 
-状态转移与动效合同（对接 `packages/nb-ui/docs/design-language.md`「状态切换总表」）：
-
 | 状态轴 | From → To | 触发 | 动或 0ms | 属性与令牌 | 减弱动效时 |
 |---|---|---|---|---|---|
-| 后台 5s 轮询刷新 | `rev N → rev N+1` | 定时器数据到达 | `0ms` | 无过渡，文本/水位数值原地更新，不触发图标旋转 | `0ms` |
-| 手动点击同步 | `idle ↔ manualRefreshing` | 用户点击「同步 HH:MM:SS」 | 仅手动在途旋转 | 刷新图标 `animate-spin` | `motion-reduce:animate-none` 静止 |
-| 主视角切换（`ViewSwitch`） | `swimlane ↔ gallery ↔ org` | 用户点击视角胶囊 | 内容 `0ms`；激活衬板 `--motion-fast` | `nb-ui` `ViewSwitch` 标准令牌，相邻项 `0px` 位移 | `0ms` 瞬切 |
-| `@container` 展开侧浮岛重排 | `主岛变宽 ↔ 变窄` | 展开/收起 次浮岛或缩放窗口 | `0ms` | 胶囊按阶梯收敛，态势眉栏单行省略 | `0ms` |
+| 后台 5s 轮询刷新 | `rev N → rev N+1` | 定时器数据到达 | `0ms` | 文本与水位数值原地更新，不触发图标旋转 | `0ms` |
+| 手动点击同步 | `idle ↔ manualRefreshing` | 用户点击刷新按钮 | 仅手动在途旋转 | 刷新图标 `animate-spin` | `motion-reduce:animate-none` 静止 |
+| 主视图切换（`ViewSwitch`） | `graph ↔ gallery ↔ org ↔ list` | 用户点击视图项 | 内容 `0ms`；激活纸片 `--motion-fast` | `nb-ui` `ViewSwitch` 标准令牌，相邻项 `0px` 位移 | `0ms` |
 | 运行脉搏轻浮层 | `closed ↔ open` | 点击脉搏胶囊 / `Esc` / 外部点击 | `--motion-fast` + `--ease-layout` | `opacity, transform`（`transform-origin: top right`），关闭态置 `inert` | `transform: none`，仅保留 `opacity` |
 
 ## 不支持

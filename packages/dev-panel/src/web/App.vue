@@ -282,7 +282,12 @@ function registerCrumbs(owner: symbol, items: readonly ShellCrumb[] | null): voi
     else if (headerCrumbs.value?.owner === owner) headerCrumbs.value = null;
 }
 
-// ---- 总控台岛头桥接与多蜂群快速切换下拉 ----
+// ---- 总控台与此刻页 44px 单层岛头桥接与多蜂群快速切换下拉 ----
+const headerSlotEl = ref<HTMLElement | null>(null);
+const overviewWorks = computed(() => overview.data.value?.works ?? null);
+const headerPortalTarget = computed<HTMLElement | null>(() =>
+    !narrow.value && !canvasHeader.value ? headerSlotEl.value : null,
+);
 const swarmBridge = ref<SwarmIslandBridge | null>(null);
 function registerSwarmBridge(bridge: SwarmIslandBridge | null): void {
     swarmBridge.value = bridge;
@@ -997,6 +1002,8 @@ provide(SHELL_HEADER_KEY, {
     registerCrumbs,
     inboxArtifacts,
     swarms,
+    overviewWorks,
+    headerPortalTarget,
     registerSwarmBridge,
 });
 </script>
@@ -1167,7 +1174,7 @@ provide(SHELL_HEADER_KEY, {
                                         <span class="shrink-0 font-mono text-[12px] font-semibold tabular-nums text-[var(--accent-main)]">
                                             {{ activeSwarmHeader.workNumber }}
                                         </span>
-                                        <span class="nbdev-island-crumb-title truncate font-semibold text-[var(--text-main)]">
+                                        <span class="nbdev-island-crumb-title nbdev-swarm-crumb-title truncate font-semibold text-[var(--text-main)]">
                                             {{ activeSwarmHeader.title }}
                                         </span>
                                         <span class="i-lucide-chevron-down size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
@@ -1262,6 +1269,15 @@ provide(SHELL_HEADER_KEY, {
                     </div>
                 </div>
 
+                <!-- 页面单层工具槽：供 /now 与 /swarm/:workId 直接在唯一 44px 岛头内挂载 ViewSwitch 与快捷芯片（零叠层顶栏） -->
+                <div
+                    v-show="!narrow"
+                    id="nbdev-island-header-slot"
+                    ref="headerSlotEl"
+                    class="nbdev-header-portal-slot"
+                    data-shell="page-controls"
+                />
+
                 <!-- 右侧：这一页的动作、告警（正常时没有）、搜索 -->
                 <div class="flex shrink-0 items-center gap-1.5">
                     <template v-if="activeSwarmHeader">
@@ -1291,7 +1307,7 @@ provide(SHELL_HEADER_KEY, {
                         </a>
                     </nav>
                     <Button
-                        v-else-if="!narrow && mainWritable?.ok && route.name !== 'new'"
+                        v-else-if="!narrow && mainWritable?.ok && route.name !== 'new' && route.name !== 'now'"
                         :as="RouterLink"
                         :to="newHref(route.name === 'work' || route.name === 'task' ? navCurrent.workId : null)"
                         variant="ghost"
@@ -1582,8 +1598,27 @@ provide(SHELL_HEADER_KEY, {
     font-weight: 600;
 }
 
+.nbdev-header-portal-slot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 0 1 auto;
+}
+.nbdev-header-portal-slot:empty {
+    display: none;
+}
+
 .nbdev-island-crumb-title {
     max-width: 42em;
+}
+.nbdev-swarm-crumb-title {
+    max-width: 14em;
+}
+@container nbdev-main (max-width: 1520px) {
+    .nbdev-swarm-crumb-title {
+        display: none;
+    }
 }
 @container nbdev-main (max-width: 1120px) {
     .nbdev-island-crumb-title {
@@ -1603,6 +1638,7 @@ provide(SHELL_HEADER_KEY, {
 
 .nbdev-swarm-switcher-btn {
     display: inline-flex;
+    flex-shrink: 0;
     min-width: 0;
     max-width: 100%;
     height: 28px;

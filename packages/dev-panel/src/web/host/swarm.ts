@@ -690,7 +690,7 @@ export function teamForNode(nodeId: string, teams: readonly DomainTeam[], nodes:
     return teams.find((t) => t.teamId === meta.parentTeamId) ?? null;
 }
 
-export type SwarmMainViewMode = "swimlane" | "gallery" | "org";
+export type SwarmMainViewMode = "graph" | "gallery" | "org" | "list";
 export type SwarmVisualTone = "running" | "review" | "decision" | "merged" | "paused" | "standby" | "external";
 
 export type SwimlaneBarLayout = {

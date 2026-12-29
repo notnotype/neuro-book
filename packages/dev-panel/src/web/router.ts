@@ -21,7 +21,7 @@ export const router = createRouter({
     history: createWebHistory(),
     routes: [
         {path: "/", name: "home", component: () => import("./pages/HomePage.vue"), meta: {title: "首页"}},
-        {path: "/now", name: "now", component: () => import("./pages/NowPage.vue"), meta: {title: "此刻"}},
+        {path: "/now", name: "now", component: () => import("./pages/NowPage.vue"), meta: {layout: "fill", focus: true, title: "此刻"}},
         {path: "/swarms", redirect: "/now"},
         {path: "/work/:workId", name: "work", component: () => import("./pages/WorkPage.vue"), props: true, meta: {title: "Work"}},
         {path: "/work/:workId/task/:taskId", name: "task", component: () => import("./pages/TaskPage.vue"), props: true, meta: {title: "Task"}},

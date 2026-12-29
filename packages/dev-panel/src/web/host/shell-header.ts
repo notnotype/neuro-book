@@ -1,7 +1,7 @@
 import type {ComputedRef, InjectionKey, Ref} from "vue";
 import type {InboxArtifact} from "./inbox.js";
 import type {Appearance, SidebarMode} from "./prefs.js";
-import type {LabPoolMeta, SwarmLifecyclePhase, SwarmSummary} from "./types.js";
+import type {LabPoolMeta, OverviewWork, SwarmLifecyclePhase, SwarmSummary} from "./types.js";
 import type {ShellNotice, StatusLine} from "../parts/ShellStatus.vue";
 
 /** 总控台向主浮岛 44px 岛头同步的当前蜂群状态。 */
@@ -48,6 +48,10 @@ export type ShellHeaderContext = {
     inboxArtifacts: ComputedRef<InboxArtifact[]>;
     /** 当前全仓全部蜂群摘要列表（供多蜂群快速切换器消费）。 */
     swarms: ComputedRef<SwarmSummary[]>;
+    /** 当前全仓 Work 概览列表（供 `/now` 与 `/swarm/:workId` 解析标题而无需重复拉取 `/api/overview`）。 */
+    overviewWorks?: ComputedRef<readonly OverviewWork[] | null>;
+    /** 主浮岛唯一 44px 岛头中部页面级控制挂载槽（桌面宽屏非 null，窄屏为 null）。 */
+    headerPortalTarget?: ComputedRef<HTMLElement | null>;
     /** 蜂群总控台挂载期间注册到主岛 44px 岛头的实时桥接状态。 */
     registerSwarmBridge: (bridge: SwarmIslandBridge | null) => void;
 };

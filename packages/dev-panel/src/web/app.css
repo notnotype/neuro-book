@@ -312,12 +312,14 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
 }
+@container nbdev-main (max-width: 1480px) {
+    .nbdev-swarm-inline-only {
+        display: none !important;
+    }
+}
 @container nbdev-main (max-width: 1120px) {
     .nbdev-header-search-text {
         display: none;
-    }
-    .nbdev-swarm-inline-only {
-        display: none !important;
     }
 }
 @container nbdev-main (max-width: 920px) {

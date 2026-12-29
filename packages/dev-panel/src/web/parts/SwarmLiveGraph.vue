@@ -48,6 +48,7 @@ const hasFittedOnce = ref(false);
 
 let settleWillChangeTimer: ReturnType<typeof setTimeout> | null = null;
 let resizeObserver: ResizeObserver | null = null;
+let suppressHoverUntilPointerMove = false;
 
 function clampZoom(z: number): number {
     return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
@@ -154,17 +155,28 @@ function resetTo100(): void {
 // 仅在切换作用域（repo <-> work）时重置缩放居中；10s 轮询数据刷新绝不重置 zoom / panX / panY！
 watch(() => props.scopeKey, () => {
     hoveredId.value = null;
+    suppressHoverUntilPointerMove = true;
     void nextTick(() => fitAndCenter(true));
+});
+
+watch(() => props.selectedId, () => {
+    hoveredId.value = null;
+    suppressHoverUntilPointerMove = true;
 });
 
 onMounted(() => {
     fitAndCenter(true);
     if (typeof ResizeObserver !== "undefined" && viewportEl.value) {
         resizeObserver = new ResizeObserver(() => {
+            hoveredId.value = null;
+            suppressHoverUntilPointerMove = true;
             if (!hasFittedOnce.value) {
                 fitAndCenter(true);
             } else if (userZoom.value === null) {
                 fitAndCenter(false);
+            }
+            if (props.selectedId) {
+                revealTarget(props.selectedId);
             }
         });
         resizeObserver.observe(viewportEl.value);
@@ -208,6 +220,7 @@ function nodeFocusAttr(box: PlacedGraphNode): "self" | "near" | "far" | undefine
 }
 
 function setHover(id: string): void {
+    if (suppressHoverUntilPointerMove) return;
     hoveredId.value = id;
 }
 
@@ -261,6 +274,9 @@ function onViewportPointerDown(event: PointerEvent): void {
 }
 
 function onViewportPointerMove(event: PointerEvent): void {
+    if (suppressHoverUntilPointerMove) {
+        suppressHoverUntilPointerMove = false;
+    }
     if (!dragSession || event.pointerId !== dragSession.pointerId) return;
     const dx = event.clientX - dragSession.startX;
     const dy = event.clientY - dragSession.startY;
