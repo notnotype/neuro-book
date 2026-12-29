@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, hasExplicitOtherOption, includesOtherValue, otherOptionValue} from "../../core/questions.js";
-import {hasLeadingQuestionNumber, ownFlag, ownString, ownValue, type AnswerDraft} from "../host/answers.js";
+import {draftAttachmentKey, draftAttachmentUrl, hasLeadingQuestionNumber, ownFlag, ownString, ownValue, type AnswerDraft} from "../host/answers.js";
+import {extractImageFiles, imageBadgeLabel, insertImagePlaceholders, planAttachmentSeqs, resolveDraftAttachmentSeqs, sortByAttachmentSeq} from "../host/attachment-placeholders.js";
+import type {UploadJob} from "../host/answer-uploads.js";
 import type {QuestionState} from "../host/types.js";
 import type {LightboxMark} from "../bridge/protocol.js";
+import AttachmentStrip, {type AttachmentTile} from "./AttachmentStrip.vue";
 
 /**
  * 放大看图底部的悬浮快捷作答与标注步进条（t29 第 2–3 批）：
@@ -24,17 +27,22 @@ const props = withDefaults(defineProps<{
     disabledReason: string | null;
     problem?: string | null;
     canCancelEdit?: boolean;
+    uploads?: readonly UploadJob[];
     marks: readonly LightboxMark[];
     activeMarkIndex: number;
 }>(), {
     problem: null,
     canCancelEdit: false,
+    uploads: () => [],
 });
 
 const emit = defineEmits<{
     "pick-option": [questionId: string, value: unknown];
     "update-comment": [questionId: string, text: string];
     "cancel-edit": [questionId: string];
+    attach: [questionId: string, files: File[], plannedSeqs?: Array<number | null>];
+    "remove-attachment": [key: string];
+    "dismiss-upload": [key: string];
     "step-mark": [delta: -1 | 1];
     "open-mark": [mark: LightboxMark];
     "height-change": [reservedPx: number];
@@ -117,6 +125,56 @@ const otherSelected = computed(() => {
     if (!state) return false;
     return includesOtherValue(state.question, currentValue.value);
 });
+
+const questionTiles = computed<AttachmentTile[]>(() => {
+    const qid = props.question?.question.id;
+    if (!qid) return [];
+    const attachments = props.draft?.attachments ?? [];
+    const seqByAtt = resolveDraftAttachmentSeqs(attachments);
+    const ready = attachments
+        .filter((attachment) => attachment.questionId === qid)
+        .map((attachment) => {
+            const seq = seqByAtt.get(attachment) ?? 1;
+            const tile: AttachmentTile = {
+                key: draftAttachmentKey(attachment),
+                name: attachment.name,
+                src: draftAttachmentUrl(attachment.uploadId),
+                state: "ready",
+                error: null,
+                width: attachment.width,
+                height: attachment.height,
+                size: attachment.size,
+                badge: imageBadgeLabel(seq),
+            };
+            return {seq: seq as number | null, tile};
+        });
+    const jobs = props.uploads
+        .filter((job) => job.questionId === qid)
+        .map((job) => {
+            const tile: AttachmentTile = {
+                key: job.key,
+                name: job.name,
+                src: job.preview,
+                state: job.state,
+                error: job.error,
+                width: null,
+                height: null,
+                size: null,
+                badge: job.seq !== null ? imageBadgeLabel(job.seq) : null,
+            };
+            return {seq: job.seq, tile};
+        });
+    return sortByAttachmentSeq([...ready, ...jobs]).map((entry) => entry.tile);
+});
+
+function removeTile(key: string): void {
+    const attachments = props.draft?.attachments ?? [];
+    if (attachments.some((attachment) => draftAttachmentKey(attachment) === key)) {
+        emit("remove-attachment", key);
+    } else {
+        emit("dismiss-upload", key);
+    }
+}
 
 watch(() => props.question?.question.id ?? null, () => {
     otherEditorOpen.value = false;
@@ -446,7 +504,7 @@ watch(otherInputEl, (el, prev) => {
     }
 });
 watch(
-    [() => props.question?.question.id ?? null, currentValue, currentComment, otherEditorOpen, visible, hasMarks],
+    [() => props.question?.question.id ?? null, currentValue, currentComment, otherEditorOpen, visible, hasMarks, () => questionTiles.value.length],
     () => {
         syncAllTextareas();
     },
@@ -469,8 +527,31 @@ function onOtherInput(event: Event): void {
     syncOtherTextarea(el);
 }
 
-function onTextareaPaste(event: Event, kind: "other" | "text"): void {
+function onTextareaPaste(event: ClipboardEvent, kind: "other" | "text"): void {
     const el = event.target as HTMLTextAreaElement;
+    const state = props.question;
+    const files = extractImageFiles(event.clipboardData);
+    if (files.length > 0 && state && !disabled.value) {
+        event.preventDefault();
+        const plannedSeqs = planAttachmentSeqs(props.draft?.attachments ?? [], props.uploads, files);
+        const validSeqs = plannedSeqs.filter((seq): seq is number => seq !== null);
+        if (validSeqs.length > 0) {
+            const inserted = insertImagePlaceholders(el.value, validSeqs, el.selectionStart, el.selectionEnd);
+            el.value = inserted.text;
+            el.setSelectionRange(inserted.caret, inserted.caret);
+            if (kind === "other") emit("update-comment", state.question.id, inserted.text);
+            else emit("pick-option", state.question.id, inserted.text);
+            void nextTick(() => {
+                if (kind === "other") syncOtherTextarea(el);
+                else syncTextTextarea(el);
+                el.focus({preventScroll: true});
+                const clamped = Math.max(0, Math.min(el.value.length, inserted.caret));
+                el.setSelectionRange(clamped, clamped);
+            });
+        }
+        emit("attach", state.question.id, files, plannedSeqs);
+        return;
+    }
     void nextTick(() => (kind === "other" ? syncOtherTextarea(el) : syncTextTextarea(el)));
 }
 
@@ -562,6 +643,26 @@ function onTextKeydown(event: KeyboardEvent): void {
                     @pointerup="captureManualOtherHeight(otherInputEl)"
                 />
             </div>
+            <AttachmentStrip
+                v-if="questionTiles.length > 0"
+                :items="questionTiles"
+                :removable="!disabled"
+                :label="`${question.question.label}附的图片`"
+                @remove="removeTile"
+            />
+        </div>
+
+        <div
+            v-else-if="question && question.question.type === 'text' && questionTiles.length > 0"
+            class="nbdev-lb-other-pop"
+            data-lightbox-text-attachments="true"
+        >
+            <AttachmentStrip
+                :items="questionTiles"
+                :removable="!disabled"
+                :label="`${question.question.label}附的图片`"
+                @remove="removeTile"
+            />
         </div>
 
         <div

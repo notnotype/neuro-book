@@ -74,6 +74,7 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         ribbon: RibbonBinding | null;
         pendingText: {timer: ReturnType<typeof setTimeout>; value: string} | null;
         pendingComment: {timer: ReturnType<typeof setTimeout>; value: string} | null;
+        lastSelection: {field: "value" | "comment"; start: number; end: number} | null;
     };
     const blocks = new Map<string, Block>();
     const embeddedIframes = new Map<HTMLIFrameElement, {subpage: string}>();
@@ -322,13 +323,28 @@ details[data-nbdev-archive] > summary {
         return null;
     }
 
-    async function attachImage(id: string | null, file: Blob, name?: string): Promise<void> {
+    async function attachImage(
+        id: string | null,
+        file: Blob,
+        name?: string,
+        cursor?: {field?: "value" | "comment"; selectionStart?: number; selectionEnd?: number; followLast?: boolean},
+    ): Promise<void> {
         const problem = imageProblem(file);
         if (problem) throw new Error(problem);
         if (!inFrame) return;
         const data = await file.arrayBuffer();
         const fileName = name ?? (typeof (file as File).name === "string" ? (file as File).name : "");
-        post({type: "nbdev:attach", id, name: fileName, mime: file.type, data}, [data]);
+        post({
+            type: "nbdev:attach",
+            id,
+            name: fileName,
+            mime: file.type,
+            data,
+            ...(cursor?.field ? {field: cursor.field} : {}),
+            ...(cursor?.selectionStart !== undefined ? {selectionStart: cursor.selectionStart} : {}),
+            ...(cursor?.selectionEnd !== undefined ? {selectionEnd: cursor.selectionEnd} : {}),
+            ...(cursor?.followLast ? {followLast: true} : {}),
+        }, [data]);
     }
 
     function imageFiles(transfer: DataTransfer | null): File[] {
@@ -342,16 +358,101 @@ details[data-nbdev-archive] > summary {
         });
     }
 
-    function attachFromBlock(id: string, block: Block, files: readonly File[]): void {
-        for (const file of files) {
-            attachImage(id, file).catch((error: unknown) => {
-                const status = block.root.querySelector(".status");
-                if (status) {
-                    status.className = "status error";
-                    status.textContent = error instanceof Error ? error.message : String(error);
-                }
-            });
+    function trackBlockSelection(ta: HTMLTextAreaElement, block: Block, field: "value" | "comment"): void {
+        const update = () => {
+            const start = ta.selectionStart ?? ta.value.length;
+            const end = ta.selectionEnd ?? start;
+            block.lastSelection = {field, start, end};
+        };
+        ta.addEventListener("input", update);
+        ta.addEventListener("focus", update);
+        ta.addEventListener("select", update);
+        ta.addEventListener("keyup", update);
+        ta.addEventListener("mouseup", update);
+    }
+
+    function fieldOfBlockTextarea(ta: HTMLTextAreaElement): "value" | "comment" {
+        if (ta.classList.contains("other-input") || ta.classList.contains("rb-comment-input")) return "comment";
+        return "value";
+    }
+
+    function attachFromBlock(id: string, block: Block, files: readonly File[], sourceTarget?: EventTarget | null): void {
+        // 先把还没到防抖时间的文字刷给外壳，避免外壳往旧文本里插入 `[图 N]` 覆盖刚打的字。
+        flushText(id, block);
+        flushComment(id, block);
+        const question = currentQuestions.find((entry) => entry.id === id) ?? null;
+        let field: "value" | "comment" = question?.type === "text" ? "value" : "comment";
+        let selectionStart: number | undefined;
+        let selectionEnd: number | undefined;
+        if (sourceTarget instanceof HTMLTextAreaElement) {
+            field = fieldOfBlockTextarea(sourceTarget);
+            selectionStart = sourceTarget.selectionStart ?? sourceTarget.value.length;
+            selectionEnd = sourceTarget.selectionEnd ?? selectionStart;
+        } else if (block.lastSelection) {
+            if (block.lastSelection.field === "comment" || question?.type === "text") {
+                field = block.lastSelection.field;
+                selectionStart = block.lastSelection.start;
+                selectionEnd = block.lastSelection.end;
+            }
         }
+        // 按顺序发送同一批图片，确保多图一次粘贴/选择按原序插入 `[图 1][图 2]`。
+        void (async () => {
+            let sentValid = 0;
+            for (const file of files) {
+                try {
+                    await attachImage(id, file, undefined, {
+                        field,
+                        ...(sentValid === 0 && selectionStart !== undefined ? {selectionStart, selectionEnd} : {}),
+                        ...(sentValid > 0 ? {followLast: true} : {}),
+                    });
+                    sentValid += 1;
+                } catch (error: unknown) {
+                    const status = block.root.querySelector(".status");
+                    if (status) {
+                        status.className = "status error";
+                        status.textContent = error instanceof Error ? error.message : String(error);
+                    }
+                }
+            }
+        })();
+    }
+
+    function applyAttachInserted(message: Extract<ShellMessage, {type: "nbdev:attach-inserted"}>): void {
+        if (message.id === null || message.field === "note") return;
+        const block = blocks.get(message.id);
+        if (!block) return;
+        const {root} = block;
+        let ta: HTMLTextAreaElement | null = null;
+        if (message.field === "value") {
+            if (block.pendingText) {
+                clearTimeout(block.pendingText.timer);
+                block.pendingText = null;
+            }
+            ta = root.querySelector<HTMLTextAreaElement>("textarea.rb-text-input")
+                ?? root.querySelector<HTMLTextAreaElement>("textarea:not(.other-input):not(.rb-comment-input)");
+        } else {
+            if (block.pendingComment) {
+                clearTimeout(block.pendingComment.timer);
+                block.pendingComment = null;
+            }
+            block.commentOpen = true;
+            const container = root.querySelector<HTMLElement>(".rb-extra, .inline-comment, .other-wrap");
+            if (container) container.hidden = false;
+            root.querySelector<HTMLButtonElement>("button.comment-toggle")?.setAttribute("aria-expanded", "true");
+            ta = root.querySelector<HTMLTextAreaElement>("textarea.rb-comment-input, textarea.other-input");
+        }
+        if (!ta) return;
+        ta.value = message.value;
+        const caret = Math.max(0, Math.min(ta.value.length, message.caret));
+        block.lastSelection = {field: message.field, start: caret, end: caret};
+        if (message.field === "comment") block.syncCommentHeight?.();
+        const clearBtn = root.querySelector<HTMLButtonElement>("button.clear");
+        if (clearBtn) {
+            if (block.ribbonMode) clearBtn.setAttribute("data-empty", "false");
+            else clearBtn.hidden = false;
+        }
+        ta.focus();
+        ta.setSelectionRange(caret, caret);
     }
 
     function snapshotContext(): Readonly<BridgeContext> {
@@ -1115,6 +1216,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             ribbon: null,
             pendingText: null,
             pendingComment: null,
+            lastSelection: null,
         };
         blocks.set(id, block);
         return block;
@@ -1143,7 +1245,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             const files = imageFiles(event.clipboardData);
             if (files.length === 0) return;
             event.preventDefault();
-            attachFromBlock(id, block, files);
+            attachFromBlock(id, block, files, event.target);
         });
         zone.addEventListener("dragenter", (event) => {
             if (!carriesFiles(event)) return;
@@ -1164,7 +1266,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             zone.removeAttribute("data-dragging");
             if (!carriesFiles(event)) return;
             event.preventDefault();
-            attachFromBlock(id, block, imageFiles(event.dataTransfer));
+            attachFromBlock(id, block, imageFiles(event.dataTransfer), event.target);
         });
     }
 
@@ -1440,6 +1542,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         });
         if (disabledReason !== null) commentInput.disabled = true;
         bindResizableCommentTextarea(commentInput, block);
+        trackBlockSelection(commentInput, block, "comment");
         commentInput.addEventListener("input", () => {
             if (block.pendingComment) clearTimeout(block.pendingComment.timer);
             block.pendingComment = {value: commentInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1521,6 +1624,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         box.append(legend);
         if (question.type === "text") {
             const textarea = element("textarea", {"aria-label": question.label, rows: "3"});
+            trackBlockSelection(textarea, block, "value");
             textarea.addEventListener("input", () => {
                 if (block.pendingText) clearTimeout(block.pendingText.timer);
                 block.pendingText = {value: textarea.value, timer: setTimeout(() => flushText(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1569,6 +1673,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                     placeholder: "请填写其他想法或补充说明（可选，可拖右下角调高）",
                 });
                 bindResizableCommentTextarea(otherInput, block);
+                trackBlockSelection(otherInput, block, "comment");
                 otherInput.addEventListener("input", () => {
                     if (block.pendingComment) clearTimeout(block.pendingComment.timer);
                     block.pendingComment = {value: otherInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1774,6 +1879,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                 placeholder: "写在这里",
             });
             if (disabled) textInput.disabled = true;
+            trackBlockSelection(textInput, block, "value");
             textInput.addEventListener("input", () => {
                 if (block.pendingText) clearTimeout(block.pendingText.timer);
                 block.pendingText = {value: textInput.value, timer: setTimeout(() => flushText(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1836,6 +1942,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         });
         if (disabled) commentInput.disabled = true;
         bindResizableCommentTextarea(commentInput, block);
+        trackBlockSelection(commentInput, block, "comment");
         commentInput.addEventListener("input", () => {
             if (block.pendingComment) clearTimeout(block.pendingComment.timer);
             block.pendingComment = {value: commentInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -2342,6 +2449,8 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                 for (const [iframe] of embeddedIframes) {
                     iframe.contentWindow?.postMessage({type: "nbdev:lightbox-closed"} satisfies ShellMessage, "*");
                 }
+            } else if (data.type === "nbdev:attach-inserted") {
+                applyAttachInserted(data);
             }
             return;
         }
