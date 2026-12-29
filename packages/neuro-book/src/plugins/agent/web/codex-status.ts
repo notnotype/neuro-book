@@ -34,6 +34,11 @@ export interface CodexStatus {
     readonly loggingIn: Readonly<ShallowRef<boolean>>;
     /** 连 NeuroBook 自己都没问到时的码；取到就清掉。 */
     readonly unreachable: Readonly<ShallowRef<string | null>>;
+    /**
+     * 最近一次实时核对通过，每次通过换一个新对象；缓存水合不算，还没通过过为 null。`recovered` 是能说明“坏的已经修好”的那种：
+     * 用户要求重连着查（重新检测、登录之后），或上一个结论还是用不了。每轮说完的自动刷新不算：登录过期时它照样可能通过。
+     */
+    readonly verified: Readonly<ShallowRef<{readonly recovered: boolean} | null>>;
     /** 只核对能不能用：不取额度，比 `load` 轻。 */
     prepare(): Promise<void>;
     /** 同上，已经实时核对过能用时不再问。 */
@@ -59,6 +64,7 @@ export function createCodexStatus(
     const loading = shallowRef(false);
     const loggingIn = shallowRef(false);
     const unreachable = shallowRef<string | null>(null);
+    const verified = shallowRef<{readonly recovered: boolean} | null>(null);
     const runtimeParam = runtime === "codex" ? {} : {runtime};
     const cache = options.cache ?? null;
     const now = options.now ?? (() => Date.now());
@@ -70,11 +76,15 @@ export function createCodexStatus(
     let adopted = 0;
     let loadAsked = 0;
     let activeLoads = 0;
+    /** 要求过重连着查、结论还没到：这次重查可能被后发的一次普通刷新顶掉，结论由后到的那次给。 */
+    let rechecking = false;
 
-    const adopt = (problem: ChatFailure | null, next: CodexCatalog): void => {
+    const adopt = (problem: ChatFailure | null, next: CodexCatalog, rechecked = false): void => {
+        const recovered = rechecked || failure.value !== null;
         usable = problem === null ? "yes" : "no";
         failure.value = problem;
         catalog.value = problem === null ? next : null;
+        if (problem === null) verified.value = {recovered};
     };
 
     const hydrate = (cached: CachedExternalRuntime | null): void => {
@@ -137,18 +147,21 @@ export function createCodexStatus(
         loadAsked += 1;
         activeLoads += 1;
         loading.value = true;
+        if (reconnect) rechecking = true;
         const mine = asked;
         const myLoad = loadAsked;
         try {
             const result = await remote.overview({reconnect, ...runtimeParam});
             if (myLoad !== loadAsked) return;
+            const rechecked = rechecking;
+            rechecking = false;
             unreachable.value = result.ok ? null : result.code;
             if (!result.ok) return;
             overview.value = result.value;
             cache?.writeFromOverview(runtime, result.value);
             if (mine >= adopted) {
                 adopted = mine;
-                adopt(result.value.failure, result.value.catalog);
+                adopt(result.value.failure, result.value.catalog, rechecked);
             }
         } finally {
             activeLoads -= 1;
@@ -184,6 +197,7 @@ export function createCodexStatus(
         loading,
         loggingIn,
         unreachable,
+        verified,
         prepare,
         ensure: () => {
             if (usable === "no") void prepare();

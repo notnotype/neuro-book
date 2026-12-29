@@ -5,7 +5,7 @@
 
 import {afterAll, afterEach, beforeAll, beforeEach, expect, test} from "bun:test";
 import {EventEmitter} from "node:events";
-import {mkdir, rm, writeFile} from "node:fs/promises";
+import {mkdir, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import type {ComposerModelView} from "@notnotype/nb-agent-ui";
@@ -85,11 +85,12 @@ interface Position {
     /** 引擎问到能不能用、有哪些模型；产品里启动时读本机缓存。 */
     detect(runtime: ExternalRuntime): Promise<void>;
     login(runtime: ExternalRuntime): Promise<unknown>;
+    archive(chat: string): Promise<unknown>;
     unhealthy(runtime: ExternalRuntime, code: "not-logged-in" | null): void;
 }
 let windows = 0;
 /** 一个对话位置。`drafts` 传同一份就是重新打开页面。 */
-async function position({builtin = true, drafts = new Map<string, string>()}: {readonly builtin?: boolean; readonly drafts?: Map<string, string>} = {}): Promise<Position> {
+async function position({builtin = true, drafts = new Map<string, string>(), imagesReady = Promise.resolve()}: {readonly builtin?: boolean; readonly drafts?: Map<string, string>; readonly imagesReady?: Promise<void>} = {}): Promise<Position> {
     windows += 1;
     const page = await openTestWindow(`${origin()}/`, `unified-${String(windows)}`);
     const stop = new AbortController();
@@ -159,6 +160,7 @@ async function position({builtin = true, drafts = new Map<string, string>()}: {r
         builtinModel: () => builtin,
         picks, text, formatTime: String, now: () => Date.now(), newId: () => crypto.randomUUID(),
         readImage: async (uri) => {
+            await imagesReady;
             const inside = /^sessions:\/\/([^/]+)\/home\/attachments\/(.+)$/u.exec(uri);
             const outside = /^extchat-media:\/\/([^/]+)\/(.+)$/u.exec(uri);
             const path = inside !== null ? `sessions/${inside[1]!}/attachments/${inside[2]!}` : `external-chats/media/${outside![1]!}/${outside![2]!}`;
@@ -186,6 +188,7 @@ async function position({builtin = true, drafts = new Map<string, string>()}: {r
         },
         detect: (runtime) => statuses[runtime].load(),
         login: (runtime) => statuses[runtime].login(),
+        archive: (chat) => chatsRemote.archive({chat, archived: true}),
         unhealthy: (runtime, code) => {
             broken.value = code === null ? {} : {[runtime]: code};
         },
@@ -334,6 +337,126 @@ test("第一句就失败：话还在输入框里，纸签给一步动作；能�
     await answered(place, 1);
     expect(place.host.external.runtime.value).toBe("antigravity");
 }, 90_000);
+
+test("在外面弄好的：点“重新检测”就放开，接着发得出去；每轮说完的自动刷新不收走纸签，没弄好时说明白", async () => {
+    const place = await position();
+    await place.detect("codex");
+    await place.host.create();
+    await choose(place, firstOf(place, "codex"));
+    say(place, "你好");
+    await answered(place, 1);
+    const recheck = (): void => {
+        expect(ctx(place).composer.fault!.actions).toContainEqual({id: "retry", label: "externalChats.picker.action.recheck"});
+        place.host.act({type: "availability.act", action: "retry"});
+    };
+
+    say(place, "登录过期了吗");
+    await until("登录过期的纸签", () => ctx(place).composer.fault?.title === "externalChats.failure.not-logged-in.title");
+    // 登录过期时，刷新额度照样可能通过：不能算修好了。
+    await place.detect("codex");
+    expect(ctx(place).composer.fault?.title).toBe("externalChats.failure.not-logged-in.title");
+    recheck();
+    await until("终端里登录好了，放开", () => ctx(place).composer.fault == null);
+    say(place, "接着说");
+    await answered(place, 2);
+
+    const away = `${codex.executable}.away`;
+    await rename(codex.executable, away);
+    try {
+        process.kill((await codex.pids()).at(-1)!);
+        // 进程没了要等服务端看见；在那之前发的会按中断收口，再发一次。
+        await until("程序不在了", () => {
+            if (ctx(place).composer.fault != null) return true;
+            if (ctx(place).run.status === "idle") say(place, "还在吗");
+            return false;
+        });
+        expect(ctx(place).composer.fault!.title).toBe("externalChats.failure.invalid-path.title");
+        recheck();
+        await until("还没弄好，说一声", () => place.notices.includes("externalChats.failure.invalid-path.title"));
+        expect(ctx(place).composer.fault).not.toBeNull();
+    } finally {
+        await rename(away, codex.executable);
+    }
+    recheck();
+    await until("装回来了，放开", () => ctx(place).composer.fault == null);
+    say(place, "再说一句");
+    await answered(place, 3);
+}, 90_000);
+
+test("归了档的外部对话：引擎回过话的仍接回，哪怕最后一轮失败；换模型丢下的空场不接回", async () => {
+    const place = await position();
+    await place.detect("codex");
+    await place.host.create();
+    const kept = place.host.sessionId.value!;
+    await choose(place, firstOf(place, "codex"));
+    say(place, "你好");
+    await answered(place, 1);
+    say(place, "断网了怎么办");
+    await until("最后一轮失败", () => ctx(place).composer.fault != null && ctx(place).run.status === "idle");
+    await place.archive(place.host.external.shownChat.value!);
+
+    await place.host.create();
+    const dropped = place.host.sessionId.value!;
+    await choose(place, firstOf(place, "codex"));
+    say(place, "慢慢断网");
+    await until("一个字没回就失败", () => ctx(place).composer.fault != null && ctx(place).run.status === "idle");
+    await choose(place, "local/m");
+
+    const reopened = await position();
+    reopened.host.act({type: "session.select", sessionId: kept});
+    await answered(reopened, 1);
+    expect(reopened.host.external.runtime.value).toBe("codex");
+    reopened.host.act({type: "session.select", sessionId: dropped});
+    await until("空场的会话读完", () => reopened.host.sessionId.value === dropped && ctx(reopened).availability.status !== "loading");
+    expect(reopened.host.external.runtime.value).toBeNull();
+}, 60_000);
+
+test("换回内置模型：共用的草稿名下始终留着字；会话还没建时存的那一份清掉", async () => {
+    const drafts = new Map<string, string>();
+    const place = await position({drafts});
+    await place.detect("codex");
+    await choose(place, firstOf(place, "codex"));
+    place.host.act({type: "composer.draftChanged", text: "还没有会话"});
+    await choose(place, "local/m");
+    expect(ctx(place).composer.draft.text).toBe("还没有会话");
+    expect(drafts.get("external-new-test") ?? "").toBe("");
+
+    // 这个场地不走定时：内置那边的定时保存还没到，此刻刷新读到的就是 `drafts`。
+    const session = place.host.sessionId.value!;
+    await choose(place, firstOf(place, "codex"));
+    place.host.act({type: "composer.draftChanged", text: "写了一半"});
+    await choose(place, "local/m");
+    expect(ctx(place).composer.draft.text).toBe("写了一半");
+    expect(drafts.get(session)).toBe("写了一半");
+}, 60_000);
+
+test("图片还在两边之间搬：发送和再换模型都不起作用，搬完照常", async () => {
+    const images = Promise.withResolvers<void>();
+    const place = await position({imagesReady: images.promise});
+    await Promise.all([place.detect("codex"), place.detect("antigravity")]);
+    await place.host.create();
+    await until("会话读完", () => ctx(place).availability.status !== "loading");
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    place.host.act({type: "composer.attachmentAdded", localId: "a", kind: "image", file: new File([png], "图.png", {type: "image/png"})});
+    const uploaded = await until("传完", () => {
+        const entry = ctx(place).composer.attachments.find((item) => item.localId === "a");
+        return entry?.state === "ready" ? entry.target : null;
+    });
+    const draft = `看这张 ![image #1](${uploaded})`;
+    place.host.act({type: "composer.fill", text: draft});
+    const [first, second] = [firstOf(place, "codex"), firstOf(place, "antigravity")];
+    place.host.act({type: "model.set", modelKey: first});
+    expect(place.host.external.runtime.value).toBe("codex");
+    place.host.act({type: "composer.submit", text: draft, delivery: "prompt"});
+    place.host.act({type: "model.set", modelKey: second});
+    images.resolve();
+    await until("搬完", () => ctx(place).composer.draft.text.includes("extchat-media://"));
+    expect(ctx(place).composer.modelKey).toBe(first);
+    expect(place.host.external.shownChat.value).toBeNull();
+    say(place, ctx(place).composer.draft.text);
+    await answered(place, 1);
+    expect(ctx(place).messages.filter((item) => item.kind === "user")).toHaveLength(1);
+}, 60_000);
 
 test("草稿带图换边：图片在另一边重新上传、发得出去；图片读不回来就不换，草稿不动", async () => {
     const place = await position();

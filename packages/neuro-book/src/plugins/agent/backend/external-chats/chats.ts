@@ -61,6 +61,19 @@ const DELIVERED_TURN_EVENTS: ReadonlySet<ChatEvent["type"]> = new Set([
     "tool-result",
 ]);
 
+/** 引擎回过话、想过或动过工具：与对话视图的 `ChatTranscript.answered` 同一个意思。 */
+const hasAnswer = (events: readonly ChatRecordItem[]): boolean => events.some(({event}) => {
+    switch (event.type) {
+        case "text":
+        case "thinking": return event.delta !== "";
+        case "assistant":
+        case "thought": return event.text !== "";
+        case "tool-started":
+        case "tool-called": return true;
+        default: return false;
+    }
+});
+
 export type Report = (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 
 export type ProjectBindingResult =
@@ -204,7 +217,7 @@ export class ExternalChats {
             if (record.eventsUnreadable) continue;
             const last = events.at(-1);
             if (!record.wasTruncated && last?.event.type === "turn-finished") {
-                await record.saveHeader({running: false, outcome: last.event.outcome, finished: last.seq});
+                await record.saveHeader({running: false, outcome: last.event.outcome, answered: hasAnswer(events), finished: last.seq});
             } else {
                 await chats.#finish(live, "interrupted");
             }
@@ -260,6 +273,7 @@ export class ExternalChats {
             running: header.running,
             waiting: this.options.waiting(header.id),
             outcome: header.outcome,
+            answered: header.answered ?? header.outcome === "completed",
             unread: header.finished > header.seen,
             archived: header.archived,
             updatedAt: header.updatedAt,
@@ -583,7 +597,8 @@ export class ExternalChats {
         }
         const resetsAt = failure?.code === "usage-limit" ? await driver.limitResetsAt() : null;
         const {seq} = await this.#append(live, {type: "turn-finished", outcome, ...(failure === undefined ? {} : {failure: {...failure, ...(resetsAt === null ? {} : {resetsAt})}})});
-        live.record.update({running: false, outcome, finished: seq, updatedAt: this.options.clock.now()});
+        const answered = live.record.header.answered === true || hasAnswer(await live.record.events());
+        live.record.update({running: false, outcome, answered, finished: seq, updatedAt: this.options.clock.now()});
         live.closing = false;
         await live.record.flush();
         this.#notify();

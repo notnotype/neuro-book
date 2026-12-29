@@ -85,13 +85,29 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
     const drafting = shallowRef(false);
     /** 正在两边之间搬草稿：这期间内置会话因此被建出来，不当作用户换了会话。 */
     let moving = 0;
+    const settled: (() => void)[] = [];
     const whileMoving = async <T>(work: () => Promise<T>): Promise<T> => {
         moving += 1;
         try {
             return await work();
         } finally {
             moving -= 1;
+            if (moving === 0) for (const wake of settled.splice(0)) wake();
         }
+    };
+    /** 草稿还没搬完（图片在换地址、会话在建）：这时发出去的是没改写完的字，或发错一边。比 `moving` 短，不含搬完之后的归档。 */
+    let frozen = 0;
+    const freeze = async <T>(work: () => Promise<T>): Promise<T> => {
+        frozen += 1;
+        try {
+            return await work();
+        } finally {
+            frozen -= 1;
+        }
+    };
+    /** 程序发起的换模型（“新开一场”、开始聊）排在正在换的后面，不像点击那样丢掉。 */
+    const idle = async (): Promise<void> => {
+        while (moving > 0) await new Promise<void>((resolve) => settled.push(resolve));
     };
 
     const nativeReady = computed(() => native.ctx.value.availability.status !== "loading" && native.owner.value !== undefined);
@@ -151,17 +167,21 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         const wholeEngine = code !== "model-unavailable";
         const elsewhere = models.some((model) => model.key !== "" && model.groupId !== externalGroupId(target) && model.unavailable === undefined && model.locked === undefined);
         const next = !wholeEngine ? "" : !lane.fresh.value ? say("externalChats.picker.elsewhere") : elsewhere ? say("externalChats.picker.orSwitch") : "";
+        const primary = {id: action, label: say(`externalChats.picker.action.${action}`)};
+        // 在外面（终端、安装页、设置）弄好的，回来点它就能接着发。打开过安装页的，多半已经装好，放在前面。
+        const recheck = {id: "retry", label: say("externalChats.picker.action.recheck")};
+        const actions = code === "model-unavailable" ? []
+            // 官方不一定给恢复时刻，恢复了我们也不知道：由用户说一声，核对过程序能用就放开发送。
+            : code === "usage-limit" ? [primary, {id: "retry", label: say("conversation.notice.dismissFault")}]
+                : code === "not-installed" && engineOf(target)?.installing === true ? [recheck, primary]
+                    : action === "retry" ? [primary] : [primary, recheck];
         const message = code === "not-logged-in" ? say("externalChats.picker.loginHint") : lane.failureMessage(failure);
         return {
             tone: "warning",
             title: lane.failureTitle(failure),
             message: `${message}${next}`,
             icon: code === "usage-limit" ? "i-lucide-gauge" : code === "not-logged-in" ? "i-lucide-log-in" : "i-lucide-plug-zap",
-            actions: [
-                ...(code === "model-unavailable" ? [] : [{id: action, label: say(`externalChats.picker.action.${action}`)}]),
-                // 官方不一定给恢复时刻，恢复了我们也不知道：由用户说一声，核对过程序能用就放开发送。
-                ...(code === "usage-limit" ? [{id: "retry", label: say("conversation.notice.dismissFault")}] : []),
-            ],
+            actions,
         };
     };
 
@@ -297,7 +317,8 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
             const value = from ? lane.draftText() : native.ctx.value.composer.draft.text;
             drafting.value = true;
             lane.begin(target, pick, value);
-            const moved = await carry(value, {act: lane.act, ctx: lane.ctx});
+            // 没有图片时草稿已经整份在外部那边，不用拦。
+            const moved = findPromptLinks(value).length === 0 ? value : await freeze(() => carry(value, {act: lane.act, ctx: lane.ctx}));
             // 图片还在搬时用户去了别的会话。
             if (native.sessionId.value !== place) {
                 drafting.value = false;
@@ -325,18 +346,29 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
             return;
         }
         await whileMoving(async () => {
-            const value = lane.draftText();
             const abandoned = lane.selected.value;
-            const moved = await carry(value, {act: native.act, ctx: native.ctx});
-            if (moved === null) return;
-            if (native.sessionId.value === null && await native.create() === null) return;
-            const place = native.sessionId.value;
-            lane.act({type: "composer.fill", text: ""});
-            lane.leave();
-            drafting.value = false;
-            native.act({type: "composer.fill", text: moved});
-            if (abandoned !== null) await lane.archive(abandoned);
-            if (native.sessionId.value === place) native.act({type: "model.set", modelKey});
+            const moved = await freeze(async () => {
+                const place = native.sessionId.value;
+                const value = await carry(lane.draftText(), {act: native.act, ctx: native.ctx});
+                // 图片还在搬时用户去了别的会话。
+                if (native.sessionId.value !== place) {
+                    drafting.value = false;
+                    lane.leave();
+                    return false;
+                }
+                if (value === null) return false;
+                // 会话要在这里才建时，外部那边的字还存在“还没有会话”的名字下。
+                const stale = abandoned ?? (native.sessionId.value === null ? deps.draftKey : null);
+                if (native.sessionId.value === null && await native.create() === null) return false;
+                lane.leave();
+                // 两边共用会话 id 这个草稿名时不清：内置那边隔一会儿才写盘，先写空串的话这期间刷新就丢了。
+                if (stale !== null) lane.forgetDraft(stale);
+                drafting.value = false;
+                native.act({type: "composer.fill", text: value});
+                native.act({type: "model.set", modelKey});
+                return true;
+            });
+            if (moved && abandoned !== null) await lane.archive(abandoned);
         });
     };
 
@@ -360,11 +392,11 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
 
     // ─── 跟着内置会话走 ─────────────────────────────────────────────────
 
-    /** 承载在这个会话里的外部对话。归了档的不算，除非说过话：用户在别处归档的那场仍要看得到。 */
+    /** 承载在这个会话里的外部对话。归了档的不算，除非引擎回过话：用户在别处归档的那场仍要看得到，换模型时丢下的空场不要。 */
     const attached = computed((): ChatItem | null => {
         const id = native.sessionId.value;
         if (id === null || !nativeEmpty.value) return null;
-        const mine = lane.items.value.filter((chat) => chat.caller === id && (!chat.archived || chat.outcome === "completed"));
+        const mine = lane.items.value.filter((chat) => chat.caller === id && (!chat.archived || chat.answered));
         return mine.toSorted((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
     });
     /** 只有外部 Agent 能用时，新对话直接用它：上次用的那一家在前。 */
@@ -444,13 +476,23 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
     });
 
     const startWith = async (modelKey: string): Promise<void> => {
+        await idle();
         if (await native.create() === null) return;
+        // 没有内置模型时，新会话一建出来就会自己落到外部模型上：等它落好再换成要的这个。
+        await idle();
         await setModel(modelKey);
     };
 
     function act(action: AgentViewAction): void {
         switch (action.type) {
-            case "model.set": background(setModel(action.modelKey), action.type); return;
+            // 字还在输入框里，搬完再按。
+            case "composer.submit":
+                if (frozen > 0) return;
+                break;
+            // 还在换上一个：两次换会互相盖掉草稿。
+            case "model.set":
+                if (moving === 0) background(setModel(action.modelKey), action.type);
+                return;
             case "model.star": deps.picks.star(action.modelKey, action.starred); return;
             case "model.manage": native.act(action); return;
             case "model.manageExternal": deps.openExternalSettings(); return;
@@ -507,7 +549,10 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         },
         external: {runtime, shownChat: lane.shown},
         startWith,
-        chooseOrStart: (modelKey) => (lockedFor(modelKey) ? startWith(modelKey) : setModel(modelKey)),
+        async chooseOrStart(modelKey) {
+            await idle();
+            await (lockedFor(modelKey) ? startWith(modelKey) : setModel(modelKey));
+        },
         start: (signal) => lane.start(signal),
     };
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 
-import {Button, Spinner} from "@notnotype/nb-ui/components";
+import {Button} from "@notnotype/nb-ui/components";
 
 import type {ExternalAgentRow} from "../../../shared/contracts";
 import {useModelsText} from "../../text";
@@ -56,7 +56,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", recheck));
         <Transition name="nb-ui-switch" mode="out-in">
             <div :key="phase" class="external-setup__state">
                 <p class="external-setup__title">
-                    <Spinner v-if="phase === 'checking' || phase === 'signing-in'" size="sm" />
+                    <span v-if="phase === 'checking' || phase === 'signing-in'" class="external-setup__busy i-lucide-loader-circle animate-spin" aria-hidden="true" />
                     <span v-else-if="phase === 'ready'" class="external-setup__ok i-lucide-check" aria-hidden="true" />
                     <span>{{ title }}</span>
                 </p>
@@ -93,9 +93,13 @@ onBeforeUnmount(() => window.removeEventListener("focus", recheck));
     font-size: var(--text-md);
     font-weight: 500;
 }
-.external-setup__ok {
+.external-setup__ok,
+.external-setup__busy {
+    flex: none;
     width: 16px;
     height: 16px;
+}
+.external-setup__ok {
     color: var(--status-success);
 }
 .external-setup__help {

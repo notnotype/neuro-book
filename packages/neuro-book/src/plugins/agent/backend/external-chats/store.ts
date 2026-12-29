@@ -36,6 +36,8 @@ const HeaderSchema = Type.Object({
     /** 有一轮没完。启动时读到真，说明上次运行在一轮中间没了。 */
     running: Type.Boolean(),
     outcome: Type.Union([Type.Null(), Type.Literal("completed"), Type.Literal("stopped"), Type.Literal("failed"), Type.Literal("interrupted")]),
+    /** 引擎回过话、想过或动过工具。加这一项之前的没有：按最近一轮答完没有算。 */
+    answered: Type.Optional(Type.Boolean()),
     /** 最近一轮结束那条记录的 `seq`，与用户看到的 `seq`：前者大就是有没看过的。 */
     finished: Type.Integer({minimum: 0}),
     seen: Type.Integer({minimum: 0}),

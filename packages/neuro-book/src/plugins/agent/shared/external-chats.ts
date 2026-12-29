@@ -201,6 +201,8 @@ const ChatItemSchema = Type.Object({
     waiting: Type.Boolean(),
     /** 最近一轮的结局；还没有完过一轮时为 null。 */
     outcome: Type.Union([Type.Null(), Type.Literal("completed"), Type.Literal("stopped"), Type.Literal("failed"), Type.Literal("interrupted")]),
+    /** 引擎回过话、想过或动过工具；一个字没回就失败或停掉的是 false。 */
+    answered: Type.Boolean(),
     unread: Type.Boolean(),
     archived: Type.Boolean(),
     updatedAt: Type.Number(),

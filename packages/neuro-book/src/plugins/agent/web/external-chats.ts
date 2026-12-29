@@ -183,6 +183,8 @@ export interface ExternalChats {
     begin(runtime: ExternalRuntime, pick: RuntimePick, text: string): void;
     /** 离开眼前这一场（没发的字先存下）。 */
     leave(): void;
+    /** 清掉存在这个名字（对话 id 或新对话的草稿名）下的草稿。 */
+    forgetDraft(key: string): void;
     /** 输入框里此刻的字。 */
     draftText(): string;
     archive(chat: string): Promise<void>;
@@ -888,8 +890,18 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                     if (open.value?.state.value === "failed") void load(open.value);
                     else {
                         const failure = open.value?.transcript.failure() ?? null;
-                        void runtimes[engine].prepare().then(() => {
-                            if (runtimes[engine].failure.value === null) settledFailure.value = failure;
+                        const status = runtimes[engine];
+                        if (failure?.code === "usage-limit") {
+                            void status.prepare().then(() => {
+                                if (status.failure.value === null) settledFailure.value = failure;
+                            });
+                            return;
+                        }
+                        // 重连着查：装好、登录都发生在程序外面，温着的旧进程不知道。查过了由 `verified` 放开；没过就说一声，否则点了像没反应。
+                        void status.load({reconnect: true}).then(() => {
+                            if (stopped || lane === undefined) return;
+                            if (status.unreachable.value !== null) deps.notify(failed("externalChats.actionFailed", status.unreachable.value));
+                            else if (status.failure.value !== null) deps.notify(agentText(`externalChats.failure.${status.failure.value.code}.title`, {agent: EXTERNAL_RUNTIME_META[engine].name}));
                         });
                     }
                 } else if (action.action === "guide") deps.openLink(EXTERNAL_RUNTIME_META[engine].guideUrl);
@@ -1123,6 +1135,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             uploads.value = new Map();
             notice.value = null;
         },
+        forgetDraft: (key) => deps.drafts.write(key, ""),
         draftText: () => draftText,
         async archive(chat) {
             await run(remote.archive({chat, archived: true}));
@@ -1159,9 +1172,11 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                     });
                 }
                 // 登录好了、程序又能用了：上一轮因为它没成的不再拦着发送。额度不在此列，能登录不等于有额度。
-                watch(() => ({engine: activeRuntime.value, broken: currentStatus.value.loggingIn.value || blocked.value !== null}), (next, last) => {
+                // 没装、位置无效是核对本身就能断定的，通过一次就是好了；别的要看 `recovered`，否则每轮说完的自动刷新会把刚出的纸签收走。
+                watch(() => [activeRuntime.value, currentStatus.value.verified.value] as const, ([engine, passed], [lastEngine]) => {
                     const failure = open.value?.transcript.failure() ?? null;
-                    if (next.engine === last.engine && last.broken && !next.broken && failure !== null && failure.code !== "usage-limit") settledFailure.value = failure;
+                    if (engine !== lastEngine || passed === null || failure === null || failure.code === "usage-limit") return;
+                    if (passed.recovered || failure.code === "not-installed" || failure.code === "invalid-path") settledFailure.value = failure;
                 });
                 // 用时与列表的时间跟着走；没有画着、没有在跑时不走。
                 watch([drawn, running] as const, ([visible, since]) => {
