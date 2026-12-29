@@ -1,0 +1,140 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "t05-batch1-verify",
+    "version": 6,
+    "supersedes": 5,
+    "action": "supersede",
+    "kind": "review",
+    "title": "w00076/t05 第 1 批终验（v4）：按方案一实装 4 红框区 + 完整 5 区 IDE 实景",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e45cdcb3f1c172b69d40094fa47da2169d61f157e84ae6cfcb44819b7cb40c4d",
+    "files": [
+        "img/v4-opt1-ref.png",
+        "img/v4-real-ide-light.png",
+        "index.html",
+        "ref/draft.html",
+        "ref/real-pin.png",
+        "ref/real-rowmenu.png",
+        "ref/real-tool.png"
+    ],
+    "questions": [
+        {
+            "id": "t05-live-b1",
+            "type": "single",
+            "label": "右侧栏第 1 批（去竖排图标 + 单行顶头 + 更多菜单，已过 Carbon 审查 PASS）可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并立刻放行「顶栏方案 A」与「右侧栏第 2 批」"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 6,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t05-workbench-shell-slot-slimming",
+                    "artifactId": "t05-batch1-verify",
+                    "questionId": "t05-b1-v4-merge"
+                }
+            }
+        },
+        {
+            "id": "t05-b1-v2-merge",
+            "type": "single",
+            "label": "右侧栏与 IDE 壳层第 1 批终版（自适应两层右栏 + 工作流归底栏主画布 DAG + 本章剧情 IDE 向右对称分屏 + 默认右栏清场）验收满意，可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "满意，合入本地 master 并立刻解锁顶栏方案 A 与多 Bot 快切/QQ 独立浮窗第 2 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t05-b1-v3-merge",
+            "type": "single",
+            "label": "完整 IDE 工作台 5 区实景（Tab 1）与单组件细看（Tab 2–6）已全部补齐；右侧栏与 IDE 壳层第 1 批终版可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "满意，合入本地 master 并立刻解锁顶栏方案 A 与多 Bot 快切/QQ 独立浮窗第 2 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 3,
+            "outcome": {
+                "kind": "superseded",
+                "in": 5,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t05-workbench-shell-slot-slimming",
+                    "artifactId": "t05-batch1-verify",
+                    "questionId": "t05-b1-v4-merge"
+                }
+            }
+        },
+        {
+            "id": "t05-b1-v4-merge",
+            "type": "single",
+            "label": "w00076/t05 第 1 批已按你选定的方案一（极简书房精装秩序）实装全部 4 个红框区并清零 nb-workflow-ui 分段条，完整 5 区 IDE 实景验收满意可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并解锁顶栏重构（Plan A）与多 Bot 浮窗第 2 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 4,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T16:25:06.904Z"
+}
