@@ -1,0 +1,3359 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>席位 A · 出错轮次一体化恢复与纯净输入框 — NeuroBook</title>
+  <style>
+    /* =========================================================================
+       NeuroBook nbook 主题令牌基线（宣纸白 / 纸墨夜）
+       严格遵循建筑感克制圆角（面板 10px，控件 7px，无大胶囊，无左竖色条）
+       ========================================================================= */
+    :root,
+    :root[data-nb-appearance="light"] {
+      color-scheme: light;
+      --bg-main: #edeae2;
+      --bg-panel: #fdfbf7;
+      --bg-sidebar: #f5f2eb;
+      --bg-subtle: #f1ede4;
+      --bg-input: #ffffff;
+      --bg-hover: #e6e1d7;
+
+      --text-main: #1f1d1a;
+      --text-secondary: #4d4942;
+      --text-muted: #6e685e;
+      --text-inverse: #fdfbf7;
+
+      --border-color: #dcd6ca;
+      --border-strong: #c3bcb0;
+      --divider: rgba(53, 47, 39, 0.10);
+
+      --accent-main: #2b5f7e;
+      --accent-hover: #234f69;
+      --accent-bg: rgba(43, 95, 126, 0.10);
+      --accent-text: #235370;
+
+      --status-info: #1d637d;
+      --status-info-bg: rgba(29, 99, 125, 0.09);
+      --status-success: #256d3d;
+      --status-success-bg: rgba(37, 109, 61, 0.09);
+      --status-success-border: rgba(37, 109, 61, 0.24);
+      --status-warning: #a84e10;
+      --status-warning-dot: #cf631c;
+      --status-warning-bg: rgba(168, 78, 16, 0.065);
+      --status-warning-border: rgba(168, 78, 16, 0.24);
+      --status-danger: #b4372d;
+      --status-danger-dot: #c93b30;
+      --status-danger-bg: rgba(180, 55, 45, 0.06);
+      --status-danger-border: rgba(180, 55, 45, 0.24);
+
+      --shadow-color: 53, 47, 39;
+      --island-shadow:
+        0 1px 2px rgba(53, 47, 39, 0.07),
+        0 12px 32px -12px rgba(53, 47, 39, 0.12);
+      --composer-shadow:
+        0 1px 2px rgba(53, 47, 39, 0.05),
+        0 6px 20px -6px rgba(53, 47, 39, 0.08);
+      --popover-shadow:
+        0 0 0 1px rgba(53, 47, 39, 0.10),
+        0 8px 24px -4px rgba(53, 47, 39, 0.14),
+        0 20px 44px -10px rgba(53, 47, 39, 0.12);
+      --card-surface: #ffffff;
+      --card-surface-tint: #faf7f0;
+      --fault-surface-warn: #fcf9f3;
+      --fault-surface-danger: #fdf8f7;
+      --fault-surface-neutral: #faf8f3;
+      --chip-bg: rgba(241, 237, 228, 0.85);
+      --chip-hover: #e8e2d7;
+      --user-bubble-bg: #f3efe6;
+      --user-bubble-border: rgba(53, 47, 39, 0.07);
+      --popover-bg: rgba(253, 251, 247, 0.96);
+
+      --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      --font-serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+      --radius-island: 12px;
+      --radius-panel: 10px;
+      --radius-control: 7px;
+      --radius-chip: 6px;
+      --radius-inline: 4px;
+
+      --motion-fast: 120ms;
+      --motion-base: 180ms;
+      --motion-move: 240ms;
+      --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    :root[data-nb-appearance="dark"] {
+      color-scheme: dark;
+      --bg-main: #181614;
+      --bg-panel: #26231f;
+      --bg-sidebar: #201d1a;
+      --bg-subtle: #221f1c;
+      --bg-input: #302c27;
+      --bg-hover: #38332d;
+
+      --text-main: #ede7dc;
+      --text-secondary: #c2bab0;
+      --text-muted: #9b9388;
+      --text-inverse: #181614;
+
+      --border-color: #3a352f;
+      --border-strong: #4e473f;
+      --divider: rgba(237, 231, 220, 0.09);
+
+      --accent-main: #6da4c4;
+      --accent-hover: #82b5d3;
+      --accent-bg: rgba(109, 164, 196, 0.16);
+      --accent-text: #83b7d7;
+
+      --status-info: #6bc4d8;
+      --status-info-bg: rgba(107, 196, 216, 0.13);
+      --status-success: #52bd77;
+      --status-success-bg: rgba(82, 189, 119, 0.12);
+      --status-success-border: rgba(82, 189, 119, 0.28);
+      --status-warning: #e3a247;
+      --status-warning-dot: #e3a247;
+      --status-warning-bg: rgba(227, 162, 71, 0.09);
+      --status-warning-border: rgba(227, 162, 71, 0.28);
+      --status-danger: #ed877c;
+      --status-danger-dot: #ed877c;
+      --status-danger-bg: rgba(237, 135, 124, 0.09);
+      --status-danger-border: rgba(237, 135, 124, 0.28);
+
+      --shadow-color: 0, 0, 0;
+      --island-shadow:
+        inset 0 1px 0 rgba(237, 231, 220, 0.05),
+        0 1px 2px rgba(0, 0, 0, 0.45),
+        0 18px 44px -14px rgba(0, 0, 0, 0.55);
+      --composer-shadow:
+        inset 0 1px 0 rgba(237, 231, 220, 0.06),
+        0 6px 20px -4px rgba(0, 0, 0, 0.36);
+      --popover-shadow:
+        0 0 0 1px rgba(237, 231, 220, 0.10),
+        0 10px 28px -4px rgba(0, 0, 0, 0.52),
+        0 24px 52px -10px rgba(0, 0, 0, 0.56);
+      --card-surface: #2d2924;
+      --card-surface-tint: #2a2622;
+      --fault-surface-warn: #2c2720;
+      --fault-surface-danger: #2e2422;
+      --fault-surface-neutral: #2b2722;
+      --chip-bg: rgba(56, 51, 45, 0.78);
+      --chip-hover: #423c35;
+      --user-bubble-bg: #312c27;
+      --user-bubble-border: rgba(237, 231, 220, 0.07);
+      --popover-bg: rgba(38, 35, 31, 0.97);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    button:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 2px solid var(--accent-main);
+      outline-offset: 2px;
+    }
+
+    /* =========================================================================
+       外层舞台 + 极轻顶部演示控制条（不侵入对话画布）
+       ========================================================================= */
+    .stage-shell {
+      min-height: 100%;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 16px 14px;
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    .demo-bar {
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--bg-panel) 72%, var(--bg-main));
+      border: 1px solid var(--border-color);
+      font-size: 12px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .demo-bar__group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .demo-bar__label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+
+    .demo-bar__sep {
+      width: 1px;
+      height: 14px;
+      background: var(--border-color);
+      margin: 0 4px;
+    }
+
+    /* 无底槽 ViewSwitch 风格按钮（严禁灰底槽分段条） */
+    .demo-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: var(--radius-control);
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      font-size: 12px;
+      transition: background-color var(--motion-fast) var(--ease-layout),
+                  color var(--motion-fast) var(--ease-layout),
+                  border-color var(--motion-fast) var(--ease-layout);
+      white-space: nowrap;
+    }
+
+    .demo-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .demo-btn[aria-pressed="true"] {
+      background: var(--bg-input);
+      color: var(--text-main);
+      border-color: var(--border-color);
+      box-shadow: 0 1px 2px rgba(var(--shadow-color), 0.06);
+      font-weight: 500;
+    }
+
+    .demo-btn--action {
+      color: var(--accent-text);
+    }
+
+    .demo-btn--action:hover {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+    }
+
+    .demo-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .demo-dot--warn { background: var(--status-warning-dot); }
+    .demo-dot--danger { background: var(--status-danger-dot); }
+
+    /* =========================================================================
+       NeuroBook 对话工作区岛（支持 920px 宽栏与 380px 侧栏窄宽平滑切换）
+       ========================================================================= */
+    .chat-frame-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+    }
+
+    .chat-island {
+      width: 100%;
+      max-width: 920px;
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-island);
+      box-shadow: var(--island-shadow);
+      position: relative;
+      container-type: inline-size;
+      container-name: chat-panel;
+      transition: max-width 220ms var(--ease-layout);
+      overflow: hidden;
+    }
+
+    .chat-island[data-width="380"] {
+      max-width: 380px;
+    }
+
+    /* ─── 顶头（AgentConversationHead 风格：白纸第一行，无底色无硬线） ─── */
+    .acv-head {
+      height: 44px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 12px;
+      user-select: none;
+      position: relative;
+      z-index: 5;
+    }
+
+    .acv-icon-btn {
+      width: 28px;
+      height: 28px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-control);
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .acv-icon-btn:hover:not(:disabled) {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .acv-icon-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .acv-head__title-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      height: 30px;
+      padding: 0 8px 0 6px;
+      border-radius: var(--radius-control);
+      color: var(--text-main);
+      transition: background-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .acv-head__title-btn:hover {
+      background: var(--bg-hover);
+    }
+
+    .acv-head__avatar {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-text);
+      flex-shrink: 0;
+    }
+
+    .acv-head__name {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .acv-head__chev {
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .acv-head__end {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    /* ─── 消息流 ─── */
+    .acv-stream {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 10px 20px 18px;
+      position: relative;
+    }
+
+    @container chat-panel (max-width: 440px) {
+      .acv-stream {
+        padding: 8px 12px 14px;
+      }
+    }
+
+    /* 顶头与消息流之间的微弱纸面分隔线（两端内缩，防滚动文字半截硬贴顶栏） */
+    .acv-head::after {
+      content: "";
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 0;
+      height: 1px;
+      background: var(--divider);
+      pointer-events: none;
+    }
+
+    .acv-stream::-webkit-scrollbar {
+      width: 6px;
+    }
+    .acv-stream::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--text-main) 18%, transparent);
+      border-radius: 999px;
+    }
+    .acv-stream::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .acv-stream__col {
+      max-width: 740px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    /* 用户气泡 */
+    .turn-user {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .turn-user__bubble {
+      max-width: min(82%, 560px);
+      padding: 9px 13px;
+      border-radius: var(--radius-panel);
+      background: var(--user-bubble-bg);
+      border: 1px solid var(--user-bubble-border);
+      color: var(--text-main);
+      font-size: 13.5px;
+      line-height: 1.62;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .turn-user__time {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      padding-right: 2px;
+    }
+
+    /* 助手轮次 */
+    .turn-assistant {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .turn-assistant__head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 24px;
+    }
+
+    .turn-assistant__icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-text);
+      flex-shrink: 0;
+    }
+
+    .turn-assistant__name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-main);
+    }
+
+    .turn-assistant__meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .turn-assistant__state-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .turn-assistant__state-tag--warn {
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+      border: 1px solid var(--status-warning-border);
+    }
+
+    .turn-assistant__state-tag--danger {
+      background: var(--status-danger-bg);
+      color: var(--status-danger);
+      border: 1px solid var(--status-danger-border);
+    }
+
+    .turn-assistant__body {
+      margin-left: 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    @container chat-panel (max-width: 440px) {
+      .turn-assistant__body {
+        margin-left: 0;
+      }
+    }
+
+    /* 工具过程摘要行 */
+    .tool-summary-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      align-self: flex-start;
+      padding: 3px 8px 3px 6px;
+      margin-left: -6px;
+      border-radius: var(--radius-chip);
+      font-size: 12px;
+      color: var(--text-muted);
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .tool-summary-btn:hover {
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+    }
+
+    .tool-summary-btn svg.chev {
+      transition: transform 180ms var(--ease-layout);
+    }
+
+    .tool-summary-btn[aria-expanded="true"] svg.chev {
+      transform: rotate(90deg);
+    }
+
+    .tool-detail-box {
+      padding: 8px 11px;
+      border-radius: var(--radius-control);
+      background: var(--bg-subtle);
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+      display: none;
+    }
+
+    .tool-detail-box.is-open {
+      display: block;
+    }
+
+    .tool-detail-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tool-detail-row + .tool-detail-row {
+      margin-top: 4px;
+      padding-top: 4px;
+      border-top: 1px solid var(--divider);
+    }
+
+    /* 助手正文 */
+    .assistant-prose {
+      color: var(--text-main);
+      font-size: 14px;
+      line-height: 1.7;
+    }
+
+    .assistant-prose p {
+      margin: 0;
+    }
+
+    .assistant-prose p + p {
+      margin-top: 8px;
+    }
+
+    .prose-excerpt {
+      margin-top: 6px;
+      padding: 8px 12px;
+      border-radius: var(--radius-control);
+      background: var(--bg-subtle);
+      font-family: var(--font-serif);
+      font-size: 13.5px;
+      line-height: 1.72;
+      color: var(--text-main);
+    }
+
+    /* 上下文压缩线 */
+    .compaction-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 2px 0;
+    }
+
+    .compaction-line {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 11.5px;
+    }
+
+    .compaction-line::before,
+    .compaction-line::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--divider);
+    }
+
+    .compaction-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: var(--radius-chip);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .compaction-toggle:hover {
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+    }
+
+    .compaction-body {
+      display: none;
+      margin: 0 auto;
+      max-width: 560px;
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: var(--radius-control);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .compaction-body.is-open {
+      display: block;
+    }
+
+    /* =========================================================================
+       ★ 席位 A 核心作品：出错轮次一体化恢复卡 & 对话末配置恢复卡
+       设计要点：
+       - 绝无左竖色条！靠微暖纸面 + 1px 细腻语义描边稳稳嵌入对话流
+       - 彻底消除「红报错气泡 + 底部输入框大眉区」双倍冗余
+       - 建筑感圆角 10px（内控按钮与模型选块 7px），紧凑克制
+       ========================================================================= */
+    .recovery-card {
+      border-radius: var(--radius-panel);
+      border: 1px solid var(--border-color);
+      background: var(--fault-surface-neutral);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: opacity 200ms var(--ease-layout), transform 200ms var(--ease-layout);
+    }
+
+    .recovery-card--warn {
+      background: var(--fault-surface-warn);
+      border-color: var(--status-warning-border);
+    }
+
+    .recovery-card--danger {
+      background: var(--fault-surface-danger);
+      border-color: var(--status-danger-border);
+    }
+
+    .recovery-card--config {
+      background: var(--fault-surface-neutral);
+      border-color: var(--border-color);
+      box-shadow: 0 1px 2px rgba(var(--shadow-color), 0.04);
+    }
+
+    /* 配置态卡片标题前置微标，和对话流自然拉开距离 */
+    .config-turn-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .recovery-head-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .recovery-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+      flex: 1 1 260px;
+    }
+
+    .recovery-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: var(--radius-control);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .recovery-icon--warn {
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+    }
+
+    .recovery-icon--danger {
+      background: var(--status-danger-bg);
+      color: var(--status-danger);
+    }
+
+    .recovery-icon--neutral {
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+    }
+
+    .recovery-copy {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .recovery-title {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      line-height: 1.4;
+    }
+
+    .recovery-desc {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      max-width: 38em;
+    }
+
+    .recovery-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      flex-shrink: 0;
+      padding-top: 1px;
+    }
+
+    @container chat-panel (max-width: 560px) {
+      .recovery-head-row {
+        flex-direction: column;
+        gap: 9px;
+      }
+      .recovery-top {
+        flex: 0 0 auto;
+        width: 100%;
+      }
+      .recovery-actions {
+        padding-left: 36px;
+      }
+    }
+
+    @container chat-panel (max-width: 440px) {
+      .recovery-card {
+        padding: 11px 12px;
+        gap: 9px;
+      }
+      .recovery-actions {
+        padding-left: 0;
+      }
+    }
+
+    /* 建筑感按钮（至多一个深色实心主按钮，其余克制次按钮） */
+    .nb-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 29px;
+      padding: 0 11px;
+      border-radius: var(--radius-control);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1;
+      white-space: nowrap;
+      transition: background-color var(--motion-fast) var(--ease-layout),
+                  border-color var(--motion-fast) var(--ease-layout),
+                  color var(--motion-fast) var(--ease-layout),
+                  box-shadow var(--motion-fast) var(--ease-layout);
+    }
+
+    .nb-btn--primary {
+      background: var(--accent-main);
+      color: var(--text-inverse);
+      border: 1px solid transparent;
+      box-shadow: 0 1px 2px rgba(var(--shadow-color), 0.14);
+    }
+
+    .nb-btn--primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .nb-btn--secondary {
+      background: var(--card-surface);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+    }
+
+    .nb-btn--secondary:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+
+    /* 推荐可用模型区：内嵌于一体化恢复卡下半部分，一条微缩柔线隔开 */
+    .recovery-alt {
+      padding-top: 9px;
+      border-top: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding-left: 36px;
+    }
+
+    @container chat-panel (max-width: 440px) {
+      .recovery-alt {
+        padding-left: 0;
+      }
+    }
+
+    .recovery-alt__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .recovery-alt__more {
+      font-size: 11.5px;
+      color: var(--accent-text);
+      padding: 1px 5px;
+      border-radius: 5px;
+      transition: background-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .recovery-alt__more:hover {
+      background: var(--accent-bg);
+    }
+
+    .recovery-alt__list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .model-choice {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 34px;
+      padding: 4px 10px 4px 9px;
+      border-radius: var(--radius-control);
+      background: var(--card-surface);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      text-align: left;
+      transition: border-color var(--motion-fast) var(--ease-layout),
+                  background-color var(--motion-fast) var(--ease-layout),
+                  box-shadow var(--motion-fast) var(--ease-layout);
+    }
+
+    .model-choice:hover {
+      border-color: color-mix(in srgb, var(--accent-main) 52%, var(--border-color));
+      background: color-mix(in srgb, var(--accent-main) 4%, var(--card-surface));
+      box-shadow: 0 2px 6px -2px rgba(var(--shadow-color), 0.10);
+    }
+
+    .model-choice__logo {
+      width: 17px;
+      height: 17px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .model-choice__info {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .model-choice__name {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-main);
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+
+    .model-choice__meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+
+    .model-choice__go {
+      margin-left: 2px;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      transition: color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+    }
+
+    .model-choice:hover .model-choice__go {
+      color: var(--accent-text);
+      transform: translateX(1px);
+    }
+
+    @container chat-panel (max-width: 440px) {
+      .recovery-alt__list {
+        flex-direction: column;
+        gap: 6px;
+      }
+      .model-choice {
+        width: 100%;
+      }
+      .model-choice__go {
+        margin-left: auto;
+      }
+    }
+
+    /* 恢复后的安静确认注记（原位平滑蜕变，不铺刺眼大绿卡） */
+    .recovered-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      align-self: flex-start;
+      padding: 6px 11px;
+      border-radius: var(--radius-control);
+      background: var(--status-success-bg);
+      border: 1px solid var(--status-success-border);
+      color: var(--status-success);
+      font-size: 12.5px;
+      line-height: 1.4;
+      animation: fadeSettle 200ms var(--ease-layout);
+    }
+
+    .recovered-note__sub {
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+
+    @keyframes fadeSettle {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================================================
+       ★ 纯净无扰 Composer（完整 nb-agent-ui 能力，顶上零长方形眉区！）
+       ========================================================================= */
+    .acv-footer {
+      flex-shrink: 0;
+      padding: 6px 16px 8px;
+      background: var(--bg-panel);
+      position: relative;
+      z-index: 6;
+    }
+
+    @container chat-panel (max-width: 440px) {
+      .acv-footer {
+        padding: 4px 10px 7px;
+      }
+    }
+
+    .acv-composer-wrap {
+      position: relative;
+      max-width: 740px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      container-type: inline-size;
+      container-name: composer;
+    }
+
+    .acv-composer__frame {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-panel);
+      box-shadow: var(--composer-shadow);
+      transition: border-color var(--motion-fast) var(--ease-layout),
+                  box-shadow var(--motion-fast) var(--ease-layout),
+                  min-height var(--motion-move) var(--ease-layout);
+    }
+
+    .acv-composer__frame:focus-within {
+      border-color: color-mix(in srgb, var(--accent-main) 44%, var(--border-color));
+      box-shadow:
+        0 1px 2px rgba(var(--shadow-color), 0.05),
+        0 0 0 3px color-mix(in srgb, var(--accent-main) 11%, transparent);
+    }
+
+    .acv-composer__frame.is-expanded .acv-composer__editor-scroll {
+      min-height: 170px;
+      max-height: 260px;
+    }
+
+    /* 右上角展开全屏输入按钮 */
+    .acv-composer__expand {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-chip);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+      z-index: 2;
+    }
+
+    .acv-composer__expand:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    /* 已附加图片缩略图条（在输入框内部上方，建筑感 6px 圆角） */
+    .composer-attachments {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 34px 2px 12px;
+    }
+
+    .composer-attachments[hidden] {
+      display: none;
+    }
+
+    .att-thumb-card {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 8px 4px 4px;
+      border-radius: var(--radius-control);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      max-width: 230px;
+      transition: border-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .att-thumb-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .att-thumb-preview-btn {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: 5px;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 1px solid var(--border-color);
+      background: var(--bg-panel);
+      display: block;
+    }
+
+    .att-thumb-badge {
+      position: absolute;
+      left: 2px;
+      bottom: 2px;
+      padding: 0 4px;
+      height: 15px;
+      line-height: 15px;
+      border-radius: 3px;
+      background: rgba(31, 29, 26, 0.78);
+      color: #fdfbf7;
+      font-size: 10px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .att-thumb-meta {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .att-thumb-name {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .att-thumb-size {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .att-thumb-remove {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .att-thumb-remove:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    /* 可编辑正文区（保留内联 #1 图像标记和 @ 引用芯片，同时自由打字） */
+    .acv-composer__editor-scroll {
+      padding: 10px 36px 6px 13px;
+      min-height: 46px;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+
+    .composer-editor {
+      outline: none;
+      font-size: 14px;
+      line-height: 1.62;
+      color: var(--text-main);
+      min-height: 24px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .composer-editor:empty::before {
+      content: attr(data-placeholder);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .inline-token {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 0 5px;
+      margin: 0 2px;
+      height: 20px;
+      line-height: 20px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      vertical-align: baseline;
+      user-select: none;
+    }
+
+    .inline-token--img {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      border: 1px solid color-mix(in srgb, var(--accent-main) 24%, transparent);
+      cursor: pointer;
+    }
+
+    .inline-token--ref {
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+    }
+
+    /* Composer 底部完整工具栏 */
+    .acv-composer__toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 8px 8px;
+      min-width: 0;
+    }
+
+    .acv-composer__tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .acv-composer__send {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 0 1 auto;
+    }
+
+    .composer-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-control);
+      background: var(--chip-bg);
+      color: var(--text-secondary);
+      font-size: 12px;
+      white-space: nowrap;
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .composer-chip:hover {
+      background: var(--chip-hover);
+      color: var(--text-main);
+    }
+
+    .composer-chip.is-accent {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+    }
+
+    .composer-chip--icon {
+      width: 26px;
+      padding: 0;
+      background: transparent;
+    }
+
+    .composer-chip--icon:hover {
+      background: var(--chip-hover);
+    }
+
+    /* 窄栏自动收起模式/审批文字，对齐 AgentConversationComposer.vue @container (max-width: 420px) */
+    @container composer (max-width: 420px) {
+      .composer-chip__label {
+        display: none;
+      }
+      .composer-chip--collapsible {
+        width: 26px;
+        padding: 0;
+      }
+    }
+
+    /* ─── 角色优先选模型入口（AgentRoleModelPicker 风格 + 克制故障状态微点） ─── */
+    .role-picker-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      min-width: 0;
+      max-width: 270px;
+      padding: 0 8px;
+      border-radius: var(--radius-control);
+      background: var(--chip-bg);
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      transition: background-color var(--motion-fast) var(--ease-layout),
+                  border-color var(--motion-fast) var(--ease-layout),
+                  color var(--motion-fast) var(--ease-layout);
+    }
+
+    .role-picker-trigger:hover,
+    .role-picker-trigger[aria-expanded="true"] {
+      background: var(--chip-hover);
+      color: var(--text-main);
+    }
+
+    /* 故障态下的克制信号：只加一枚 6px 状态圆点与轻语义边线，不涂满刺眼红底 */
+    .role-picker-trigger[data-fault="warn"] {
+      border-color: var(--status-warning-border);
+      background: color-mix(in srgb, var(--status-warning-bg) 75%, var(--chip-bg));
+    }
+
+    .role-picker-trigger[data-fault="danger"] {
+      border-color: var(--status-danger-border);
+      background: color-mix(in srgb, var(--status-danger-bg) 75%, var(--chip-bg));
+    }
+
+    .role-picker__fault-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      display: none;
+    }
+
+    .role-picker-trigger[data-fault="warn"] .role-picker__fault-dot {
+      display: inline-block;
+      background: var(--status-warning-dot);
+    }
+
+    .role-picker-trigger[data-fault="danger"] .role-picker__fault-dot {
+      display: inline-block;
+      background: var(--status-danger-dot);
+    }
+
+    .role-picker__role-icon {
+      flex-shrink: 0;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .role-picker__text {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .role-picker__role {
+      color: var(--text-main);
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .role-picker__sep {
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .role-picker__model {
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .role-picker__model.is-problem {
+      color: var(--status-warning);
+    }
+
+    .role-picker-trigger[data-fault="danger"] .role-picker__model.is-problem {
+      color: var(--status-danger);
+    }
+
+    .role-picker__effort {
+      flex-shrink: 0;
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    .role-picker__chev {
+      flex-shrink: 0;
+      color: var(--text-muted);
+    }
+
+    @container composer (max-width: 420px) {
+      .role-picker-trigger {
+        max-width: 196px;
+        padding: 0 7px;
+      }
+      .role-picker__role,
+      .role-picker__sep-role {
+        display: none;
+      }
+    }
+
+    /* 发送键（对齐 nb-agent-ui 28×28 独立圆键） */
+    .send-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: var(--accent-main);
+      color: var(--text-inverse);
+      border: 1px solid transparent;
+      transition: background-color var(--motion-fast) var(--ease-layout),
+                  border-color var(--motion-fast) var(--ease-layout),
+                  color var(--motion-fast) var(--ease-layout),
+                  transform 90ms var(--ease-layout);
+    }
+
+    .send-btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .send-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .send-btn:disabled {
+      background: color-mix(in srgb, var(--text-main) 8%, transparent);
+      border-color: color-mix(in srgb, var(--text-main) 13%, transparent);
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    /* ─── 底部状态行（AgentStatusBar 完整呈现） ─── */
+    .acv-status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 4px;
+      min-height: 20px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+    }
+
+    .status-left,
+    .status-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .status-ctx {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-secondary);
+    }
+
+    .status-metric {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+    }
+
+    @container composer (max-width: 420px) {
+      .status-metric--secondary {
+        display: none;
+      }
+      .status-right {
+        gap: 8px;
+      }
+    }
+
+    /* =========================================================================
+       浮层菜单与 AgentRoleModelPicker 完整弹层
+       ========================================================================= */
+    .popover-panel {
+      position: absolute;
+      z-index: 40;
+      border-radius: var(--radius-panel);
+      background: var(--popover-bg);
+      backdrop-filter: blur(18px) saturate(1.2);
+      box-shadow: var(--popover-shadow);
+      color: var(--text-main);
+      display: none;
+    }
+
+    .popover-panel.is-open {
+      display: flex;
+      flex-direction: column;
+      animation: popIn 140ms var(--ease-layout);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 小下拉菜单（+ 菜单、审批菜单、会话列表） */
+    .menu-popover {
+      min-width: 210px;
+      padding: 5px;
+      gap: 2px;
+    }
+
+    .menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      text-align: left;
+      font-size: 12.5px;
+      color: var(--text-main);
+      transition: background-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .menu-item:hover {
+      background: color-mix(in srgb, var(--text-main) 8%, transparent);
+    }
+
+    .menu-item__sub {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    .menu-item__check {
+      margin-left: auto;
+      color: var(--accent-text);
+    }
+
+    /* 完整角色优先模型选择器浮层（固定尺寸不跳变，严格右缘对齐 Composer 外框） */
+    .model-picker-popover {
+      width: 368px;
+      max-width: 100%;
+      height: 432px;
+      bottom: calc(100% + 6px);
+      right: 0;
+      overflow: hidden;
+    }
+
+    @container chat-panel (max-width: 440px) {
+      .model-picker-popover {
+        right: 0;
+        width: 100%;
+        height: 410px;
+      }
+    }
+
+    .mp-top {
+      height: 42px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .mp-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .mp-switch-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+    }
+
+    .mp-switch-btn:hover {
+      background: color-mix(in srgb, var(--text-main) 6%, transparent);
+      color: var(--text-main);
+    }
+
+    .mp-switch-btn[aria-selected="true"] {
+      background: var(--bg-input);
+      color: var(--text-main);
+      border-color: var(--border-color);
+      font-weight: 500;
+      box-shadow: 0 1px 2px rgba(var(--shadow-color), 0.05);
+    }
+
+    .mp-count {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mp-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .mp-mini-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .mp-mini-btn:hover {
+      background: color-mix(in srgb, var(--text-main) 7%, transparent);
+      color: var(--text-main);
+    }
+
+    .mp-search-input {
+      width: 100%;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .mp-search-input:focus {
+      border-color: var(--accent-main);
+    }
+
+    /* 选模型浮层里的轻量状态提示条（仅故障时出现，方便从选择器直达恢复） */
+    .mp-fault-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      font-size: 11.5px;
+      border-bottom: 1px solid var(--divider);
+      flex-shrink: 0;
+    }
+
+    .mp-fault-strip--warn {
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+    }
+
+    .mp-fault-strip--danger {
+      background: var(--status-danger-bg);
+      color: var(--status-danger);
+    }
+
+    .mp-fault-strip__btn {
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--card-surface);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      flex-shrink: 0;
+    }
+
+    .mp-fault-strip__btn:hover {
+      background: var(--bg-hover);
+    }
+
+    .mp-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mp-section-title {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 0 6px 3px;
+    }
+
+    .mp-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 5px 8px;
+      border-radius: var(--radius-control);
+      text-align: left;
+      transition: background-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .mp-row:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    }
+
+    .mp-row[aria-current="true"] {
+      background: var(--accent-bg);
+    }
+
+    .mp-row:disabled {
+      opacity: 0.62;
+      cursor: not-allowed;
+    }
+
+    .mp-row__icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--text-secondary);
+    }
+
+    .mp-row__main {
+      min-width: 0;
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .mp-row__top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .mp-row__name {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+
+    .mp-row__tag {
+      font-size: 10.5px;
+      padding: 0 5px;
+      height: 16px;
+      line-height: 16px;
+      border-radius: 4px;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+    }
+
+    .mp-row__bound {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .mp-row__sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .mp-row__sub.is-problem {
+      color: var(--status-warning);
+    }
+
+    .mp-row__sub.is-danger {
+      color: var(--status-danger);
+    }
+
+    .mp-row__facts {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    /* 思考档位刻度底舱（带刻度的线，对齐 house-style） */
+    .mp-foot {
+      flex-shrink: 0;
+      padding: 9px 12px 10px;
+      border-top: 1px solid var(--divider);
+      background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .mp-effort-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .mp-effort-val {
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    .effort-track {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      align-items: center;
+      padding-top: 4px;
+    }
+
+    .effort-track::before {
+      content: "";
+      position: absolute;
+      left: 12%;
+      right: 12%;
+      top: 10px;
+      height: 2px;
+      background: var(--border-color);
+      border-radius: 999px;
+    }
+
+    .effort-step {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .effort-step__dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--bg-panel);
+      border: 2px solid var(--border-strong);
+      transition: border-color var(--motion-fast) var(--ease-layout),
+                  background-color var(--motion-fast) var(--ease-layout),
+                  transform var(--motion-fast) var(--ease-layout);
+    }
+
+    .effort-step:hover .effort-step__dot {
+      border-color: var(--accent-main);
+    }
+
+    .effort-step[aria-pressed="true"] {
+      color: var(--text-main);
+      font-weight: 500;
+    }
+
+    .effort-step[aria-pressed="true"] .effort-step__dot {
+      background: var(--accent-main);
+      border-color: var(--accent-main);
+      transform: scale(1.15);
+    }
+
+    /* =========================================================================
+       轻模态弹层：模拟去设置页处理 / 参考图预览（均在画布内居中）
+       ========================================================================= */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: rgba(var(--shadow-color), 0.24);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.is-open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 360px;
+      border-radius: var(--radius-island);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--popover-shadow);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .modal-sheet__title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .modal-sheet__desc {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .modal-sheet__actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    /* 仅用于无障碍读屏 */
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-shell">
+    <!-- 顶部极轻演示控制条（位于对话画布之外，不侵入界面） -->
+    <div class="demo-bar" role="toolbar" aria-label="原型场景控制">
+      <div class="demo-bar__group">
+        <span class="demo-bar__label">故障场景</span>
+        <button type="button" class="demo-btn" data-scene="quota" aria-pressed="true">
+          <span class="demo-dot demo-dot--warn"></span>额度用完
+        </button>
+        <button type="button" class="demo-btn" data-scene="auth" aria-pressed="false">
+          <span class="demo-dot demo-dot--danger"></span>密钥被拒 401
+        </button>
+        <button type="button" class="demo-btn" data-scene="disabled" aria-pressed="false">
+          <span class="demo-dot demo-dot--warn"></span>模型已停用
+        </button>
+        <button type="button" class="demo-btn" data-scene="role-unbound" aria-pressed="false">
+          <span class="demo-dot demo-dot--warn"></span>角色未绑定
+        </button>
+      </div>
+      <div class="demo-bar__group">
+        <button type="button" class="demo-btn" data-theme="light" aria-pressed="true">亮色</button>
+        <button type="button" class="demo-btn" data-theme="dark" aria-pressed="false">暗色</button>
+        <span class="demo-bar__sep" aria-hidden="true"></span>
+        <button type="button" class="demo-btn" data-width-btn="920" aria-pressed="true">920px</button>
+        <button type="button" class="demo-btn" data-width-btn="380" aria-pressed="false">380px</button>
+        <span class="demo-bar__sep" aria-hidden="true"></span>
+        <button type="button" class="demo-btn demo-btn--action" id="resetFaultBtn">重置故障态</button>
+      </div>
+    </div>
+
+    <!-- NeuroBook 真实对话工作区岛 -->
+    <div class="chat-frame-wrap">
+      <section class="chat-island" id="chatIsland" data-width="920" aria-label="写作助手对话">
+        <!-- 1. 顶头（AgentConversationHead） -->
+        <header class="acv-head">
+          <button type="button" class="acv-icon-btn" id="newSessionBtn" title="新建对话" aria-label="新建对话">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+
+          <button type="button" class="acv-head__title-btn" id="sessionTitleBtn" aria-expanded="false" aria-haspopup="menu">
+            <span class="acv-head__avatar" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>
+            </span>
+            <span class="acv-head__name">第三章节奏调整</span>
+            <svg class="acv-head__chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+
+          <div class="acv-head__end">
+            <button type="button" class="acv-icon-btn" id="moreMenuBtn" title="更多操作" aria-label="更多操作" aria-expanded="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>
+            </button>
+          </div>
+
+          <!-- 会话切换下拉菜单 -->
+          <div class="popover-panel menu-popover" id="sessionsPopover" style="top: 42px; left: 42px;" role="menu">
+            <button type="button" class="menu-item" role="menuitem">
+              <span>第三章节奏调整</span>
+              <span class="menu-item__check">✓</span>
+            </button>
+            <button type="button" class="menu-item" role="menuitem">
+              <span>沈言人物小传核对</span>
+            </button>
+            <button type="button" class="menu-item" role="menuitem">
+              <span>雪夜车站时间线检查</span>
+            </button>
+          </div>
+
+          <!-- 更多操作菜单 -->
+          <div class="popover-panel menu-popover" id="morePopover" style="top: 42px; right: 12px; min-width: 170px;" role="menu">
+            <button type="button" class="menu-item" role="menuitem" id="moreExportBtn">导出本轮对话记录</button>
+            <button type="button" class="menu-item" role="menuitem" id="moreResetBtn">恢复故障演示态</button>
+          </div>
+        </header>
+
+        <!-- 2. 消息流（含真实小说对话、工具过程摘要、上下文压缩线、出错轮次一体化恢复卡） -->
+        <main class="acv-stream" id="streamArea">
+          <div class="acv-stream__col" id="streamCol">
+            <!-- 第一轮：用户发话 -->
+            <div class="turn-user">
+              <div class="turn-user__bubble">把林舟推门见雪那段删掉环境描写，只保留动作和眼神停顿。</div>
+              <span class="turn-user__time">09:04</span>
+            </div>
+
+            <!-- 第一轮：写作助手回复 + 工具过程摘要 -->
+            <div class="turn-assistant">
+              <div class="turn-assistant__head">
+                <span class="turn-assistant__icon" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>
+                </span>
+                <span class="turn-assistant__name">写作助手</span>
+                <span class="turn-assistant__meta">09:04</span>
+              </div>
+              <div class="turn-assistant__body">
+                <button type="button" class="tool-summary-btn" id="toolSummaryBtn" aria-expanded="false">
+                  <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
+                  <span>已读取《第三章·雪夜来客》第 42–68 行 · 1.2s</span>
+                </button>
+                <div class="tool-detail-box" id="toolDetailBox">
+                  <div class="tool-detail-row">
+                    <span>读取章节：第三章·雪夜来客（第 42–68 行）</span>
+                    <span>0.7s</span>
+                  </div>
+                  <div class="tool-detail-row">
+                    <span>核对人物动作约束：林舟右肩旧伤未愈</span>
+                    <span>0.5s</span>
+                  </div>
+                </div>
+                <div class="assistant-prose">
+                  <p>已压掉窗外积雪和炉火的铺垫，把节奏收束到推门、卸伞、落眼在铜钥匙上的三个停顿：</p>
+                  <div class="prose-excerpt">门栓滑开半寸，林舟侧身挤进屋里，没先拂肩头的碎雪，反手把伞柄勾在门把上。他顿了半拍，目光绕过沈言递来的茶盏，径直落在桌角那枚沾着泥点的铜钥匙上。</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 上下文压缩线（可点击展开） -->
+            <div class="compaction-wrap">
+              <div class="compaction-line">
+                <button type="button" class="compaction-toggle" id="compactionBtn" aria-expanded="false">
+                  <span>上下文已压缩 · 省去 18.4k tokens</span>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+              </div>
+              <div class="compaction-body" id="compactionBody">
+                已整理前 4 轮关于第一章伏笔与第二章人物站位的讨论，保留了《第三章·雪夜来客》当前修订稿与沈言对话语气约定。
+              </div>
+            </div>
+
+            <!-- 动态故障承载槽（席位 A 核心：运行时故障融入出错轮次 / 配置态故障置于对话流末） -->
+            <div id="dynamicFaultSlot"></div>
+
+            <!-- 恢复后发出的新消息追加区 -->
+            <div id="appendedTurns"></div>
+          </div>
+        </main>
+
+        <!-- 3. 纯净无扰 Composer（完整 nb-agent-ui 能力，零顶眉横幅！） -->
+        <footer class="acv-footer">
+          <div class="acv-composer-wrap">
+            <div class="acv-composer__frame" id="composerFrame">
+              <!-- 右上角展开全屏输入按钮 -->
+              <button type="button" class="acv-composer__expand" id="expandBtn" title="展开输入框" aria-label="展开输入框" aria-pressed="false">
+                <svg id="expandIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              </button>
+
+              <!-- 已附加图片缩略图区 -->
+              <div class="composer-attachments" id="composerAttachments" hidden>
+                <div class="att-thumb-card" id="attCard1">
+                  <button type="button" class="att-thumb-preview-btn" id="attPreviewBtn" title="预览参考图 #1">
+                    <!-- 精致手绘风格场景动线草图 SVG -->
+                    <svg viewBox="0 0 80 80" width="40" height="40" aria-hidden="true">
+                      <rect width="80" height="80" fill="#f4efe4"/>
+                      <rect x="8" y="10" width="64" height="60" rx="3" fill="none" stroke="#9d927f" stroke-width="1.8"/>
+                      <line x1="8" y1="42" x2="22" y2="42" stroke="#2b5f7e" stroke-width="2.2"/>
+                      <rect x="34" y="28" width="22" height="16" rx="2" fill="#e8dfd0" stroke="#7a6f5d" stroke-width="1.5"/>
+                      <circle cx="24" cy="48" r="5" fill="#2b5f7e"/>
+                      <circle cx="56" cy="22" r="5" fill="#a84e10"/>
+                      <path d="M29 45 Q36 38 43 36" fill="none" stroke="#2b5f7e" stroke-width="1.5" stroke-dasharray="2.5 2"/>
+                      <circle cx="45" cy="36" r="2.2" fill="#a84e10"/>
+                    </svg>
+                    <span class="att-thumb-badge">#1</span>
+                  </button>
+                  <div class="att-thumb-meta">
+                    <span class="att-thumb-name">第三章客厅站位草图.png</span>
+                    <span class="att-thumb-size">参考图 · 284 KB</span>
+                  </div>
+                  <button type="button" class="att-thumb-remove" id="attRemoveBtn" title="移除附件 #1" aria-label="移除附件 #1">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 正文可编辑输入区（任何故障下 100% 可写不锁死！） -->
+              <div class="acv-composer__editor-scroll">
+                <div
+                  class="composer-editor"
+                  id="composerEditor"
+                  contenteditable="true"
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-label="输入消息"
+                  data-placeholder="输入你想改写的内容，输入 @ 引用章节，/ 执行命令…"
+                ></div>
+              </div>
+
+              <!-- 完整工具栏 -->
+              <div class="acv-composer__toolbar">
+                <!-- 左区：+、模式切换、审批/工作方式 -->
+                <div class="acv-composer__tools">
+                  <button type="button" class="composer-chip composer-chip--icon" id="plusBtn" title="添加附件、引用或命令" aria-label="添加附件、引用或命令" aria-expanded="false">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  </button>
+
+                  <button type="button" class="composer-chip composer-chip--collapsible" id="modeBtn" title="切换写作模式（普通 / 计划）">
+                    <svg id="modeIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                    <span class="composer-chip__label" id="modeLabel">普通</span>
+                  </button>
+
+                  <button type="button" class="composer-chip composer-chip--collapsible" id="approvalBtn" title="工具与改稿审批方式" aria-expanded="false">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    <span class="composer-chip__label" id="approvalLabel">询问确认</span>
+                    <svg class="composer-chip__label" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                </div>
+
+                <!-- 右区：角色优先选模型入口（带克制故障微点）+ 发送键 -->
+                <div class="acv-composer__send">
+                  <button type="button" class="role-picker-trigger" id="rolePickerBtn" aria-expanded="false" aria-haspopup="dialog" data-fault="warn">
+                    <span class="role-picker__fault-dot" aria-hidden="true"></span>
+                    <span class="role-picker__role-icon" id="pickerRoleIcon" aria-hidden="true">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                    </span>
+                    <span class="role-picker__text">
+                      <span class="role-picker__role" id="pickerRoleName">主力</span>
+                      <span class="role-picker__sep role-picker__sep-role">·</span>
+                      <span class="role-picker__model" id="pickerModelName">DeepSeek Chat</span>
+                    </span>
+                    <span class="role-picker__effort" id="pickerEffort">· 低</span>
+                    <svg class="role-picker__chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+
+                  <button type="button" class="send-btn" id="sendBtn" disabled title="当前模型暂不可用，可在上方恢复或切换模型" aria-label="发送">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. 输入框下方完整状态行（AgentStatusBar） -->
+            <div class="acv-status-bar" aria-label="会话用量状态">
+              <div class="status-left">
+                <span class="status-ctx" title="上下文占用：26.2k / 200k">
+                  <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="2"/>
+                    <circle cx="8" cy="8" r="6" fill="none" stroke="var(--accent-main)" stroke-width="2" stroke-dasharray="37.7" stroke-dashoffset="32.8" stroke-linecap="round" transform="rotate(-90 8 8)"/>
+                  </svg>
+                  <span id="statusPct">13%</span>
+                </span>
+              </div>
+              <div class="status-right">
+                <span class="status-metric" title="累计 Token">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  <span id="statusTokens">162.4k</span>
+                </span>
+                <span class="status-metric status-metric--secondary" title="输入 / 输出">
+                  <span>↓0</span>
+                  <span>↑0</span>
+                </span>
+                <span class="status-metric status-metric--secondary" title="缓存命中率">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+                  <span>62%</span>
+                </span>
+                <span class="status-metric" title="本会话估算费用">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.6 0-2.5.8-2.5 2 0 2.5 5 1.5 5 4 0 1.2-1 2-2.6 2-1.2 0-2.2-.5-2.7-1.5"/><path d="M12 6.5v11"/></svg>
+                  <span id="statusCost">$0.07</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- + 菜单弹层（锚定在 Composer 外框左下） -->
+            <div class="popover-panel menu-popover" id="plusPopover" style="bottom: calc(100% + 6px); left: 0;" role="menu">
+              <button type="button" class="menu-item" id="plusAttachImgBtn" role="menuitem">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                <span>附加参考图</span>
+              </button>
+              <button type="button" class="menu-item" id="plusRefBtn" role="menuitem">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>
+                <span>引用章节或设定（@）</span>
+              </button>
+              <button type="button" class="menu-item" id="plusCmdBtn" role="menuitem">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="2" y2="22"/></svg>
+                <span>插入斜杠命令（/）</span>
+              </button>
+            </div>
+
+            <!-- 审批模式弹层（锚定在 Composer 外框底部） -->
+            <div class="popover-panel menu-popover" id="approvalPopover" style="bottom: calc(100% + 6px); left: 84px; min-width: 236px;" role="menu">
+              <button type="button" class="menu-item" data-approval="ask" role="menuitemradio">
+                <div>
+                  <div>询问确认</div>
+                  <span class="menu-item__sub">改写正文前先给你看差异并确认</span>
+                </div>
+                <span class="menu-item__check" data-check="ask">✓</span>
+              </button>
+              <button type="button" class="menu-item" data-approval="auto" role="menuitemradio">
+                <div>
+                  <div>自动审批</div>
+                  <span class="menu-item__sub">允许直接改写当前草稿，随时可撤销</span>
+                </div>
+                <span class="menu-item__check" data-check="auto"></span>
+              </button>
+              <button type="button" class="menu-item" data-approval="readonly" role="menuitemradio">
+                <div>
+                  <div>只读审查</div>
+                  <span class="menu-item__sub">只读取章节给建议，不修改稿件</span>
+                </div>
+                <span class="menu-item__check" data-check="readonly"></span>
+              </button>
+            </div>
+
+            <!-- 完整 AgentRoleModelPicker 弹层（右缘严格对齐 Composer 外框） -->
+            <div class="popover-panel model-picker-popover" id="modelPickerPopover" role="dialog" aria-label="选择角色与模型">
+              <div class="mp-top" id="mpTopBar">
+                <div class="mp-switch" role="tablist">
+                  <button type="button" class="mp-switch-btn" data-mp-tab="roles" aria-selected="true">角色</button>
+                  <button type="button" class="mp-switch-btn" data-mp-tab="models" aria-selected="false">全部模型 <span class="mp-count">5</span></button>
+                </div>
+                <div class="mp-top-actions">
+                  <button type="button" class="mp-mini-btn" id="mpSearchToggle" title="搜索模型">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <span>搜索</span>
+                  </button>
+                  <button type="button" class="mp-mini-btn" id="mpManageBtn" title="管理模型与服务商">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><circle cx="12" cy="4" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="14" cy="20" r="2"/></svg>
+                    <span>管理</span>
+                  </button>
+                </div>
+              </div>
+              <div id="mpFaultStripSlot"></div>
+              <div class="mp-body" id="mpBody"></div>
+              <div class="mp-foot">
+                <div class="mp-effort-head">
+                  <span>思考深度</span>
+                  <span class="mp-effort-val" id="mpEffortLabel">低 · 跟随角色</span>
+                </div>
+                <div class="effort-track" role="group" aria-label="思考深度">
+                  <button type="button" class="effort-step" data-effort="off" aria-pressed="false">
+                    <span class="effort-step__dot"></span><span>关</span>
+                  </button>
+                  <button type="button" class="effort-step" data-effort="low" aria-pressed="true">
+                    <span class="effort-step__dot"></span><span>低</span>
+                  </button>
+                  <button type="button" class="effort-step" data-effort="medium" aria-pressed="false">
+                    <span class="effort-step__dot"></span><span>中</span>
+                  </button>
+                  <button type="button" class="effort-step" data-effort="high" aria-pressed="false">
+                    <span class="effort-step__dot"></span><span>高</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </footer>
+
+        <!-- 模拟服务商设置 / 图片预览轻对话框 -->
+        <div class="modal-backdrop" id="modalBackdrop">
+          <div class="modal-sheet" role="dialog" aria-modal="true" id="modalSheet">
+            <h3 class="modal-sheet__title" id="modalTitle"></h3>
+            <div id="modalCustomContent"></div>
+            <p class="modal-sheet__desc" id="modalDesc"></p>
+            <div class="modal-sheet__actions" id="modalActions"></div>
+          </div>
+        </div>
+
+        <span class="sr-only" aria-live="polite" id="liveAnnounce"></span>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 品牌图标 SVG 工厂（真实矢量标识，零外链依赖）
+    // =========================================================================
+    const BRAND_ICONS = {
+      claude: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3L5.3 18.7" stroke="#c86b45" stroke-width="2.1" stroke-linecap="round"/>
+      </svg>`,
+      deepseek: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" stroke="#3b6eb5" stroke-width="1.8"/>
+        <path d="M8.5 13.5c1.2 1.8 4.8 1.8 6.8-.5 1.2-1.4 1.3-3.5.1-4.8-1.5-1.5-4.3-1-5.8.6" stroke="#3b6eb5" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="10.2" cy="10.6" r="1.2" fill="#3b6eb5"/>
+      </svg>`,
+      openrouter: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 12h6l3-5h7M10 12l3 5h7" stroke="#6c5ce7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="20" cy="7" r="1.6" fill="#6c5ce7"/>
+        <circle cx="20" cy="17" r="1.6" fill="#6c5ce7"/>
+      </svg>`,
+      qwen: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <polygon points="12 3 20 7.5 20 16.5 12 21 4 16.5 4 7.5" stroke="#2d7a6e" stroke-width="1.8" stroke-linejoin="round"/>
+        <circle cx="12" cy="12" r="2.6" fill="#2d7a6e"/>
+      </svg>`,
+    };
+
+    const FAULT_ICONS = {
+      quota: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>`,
+      auth: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>`,
+      disabled: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 15V9"/><path d="M14 15V9"/></svg>`,
+      "role-unbound": `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
+    };
+
+    const EFFORT_NAMES = { off: "关", low: "低", medium: "中", high: "高" };
+
+    // =========================================================================
+    // 4 种真实模型故障场景数据
+    // =========================================================================
+    const SCENES = {
+      quota: {
+        kind: "runtime",
+        tone: "warn",
+        statusTag: "额度用完",
+        title: "DeepSeek 额度或余额已用完",
+        desc: "你正在写的草稿已保留；充值后可继续发话，或直接换用下方可用模型。",
+        primaryAction: { id: "open-provider", label: "去查看服务商", modalTitle: "前往 DeepSeek 服务商页面", modalDesc: "你可以在服务商设置里查看当前余额或完成充值。演示环境里，点击下方按钮模拟充值完成并返回对话。" },
+        secondaryAction: { id: "resume", label: "已恢复，继续" },
+        userTurnText: "顺手把下一段对白也收紧，别让沈言说太多解释的话。",
+        userTurnTime: "09:06",
+        roleName: "主力",
+        modelKey: "deepseek-chat",
+        modelLabel: "DeepSeek Chat",
+        effort: "low",
+        hasAttachment: false,
+        draftHtml: `不用加环境描写，只留动作。`,
+        alternatives: [
+          { key: "claude-sonnet", label: "Claude Sonnet", brand: "claude", meta: "Anthropic · 200K" },
+          { key: "qwen3-8b", label: "qwen3:8b", brand: "qwen", meta: "本地模型 · 免费" },
+        ],
+      },
+      auth: {
+        kind: "runtime",
+        tone: "danger",
+        statusTag: "密钥被拒",
+        title: "OpenRouter 密钥被拒（401）",
+        desc: "当前草稿与参考图 #1 已完整保留；更换有效密钥后可继续，或先换用下方可用模型。",
+        primaryAction: { id: "change-key", label: "去换密钥", modalTitle: "更新 OpenRouter API 密钥", modalDesc: "原密钥可能已过期或被撤销。在服务商设置里粘贴新密钥保存即可恢复；这里可一键模拟密钥已更新。" },
+        secondaryAction: { id: "resume", label: "已恢复，继续" },
+        userTurnText: "参照刚发你的站位草图，核对一下林舟绕过茶盏的走位有没有穿帮。",
+        userTurnTime: "09:08",
+        roleName: "主力",
+        modelKey: "openrouter-gpt",
+        modelLabel: "GPT-4.1",
+        effort: "low",
+        hasAttachment: true,
+        draftHtml: `按 <span class="inline-token inline-token--img" contenteditable="false" data-preview-att="1">#1 站位草图</span> 的动线改，别让沈言起身挡住门框。<span class="inline-token inline-token--ref" contenteditable="false">@第三章·雪夜来客</span>`,
+        alternatives: [
+          { key: "deepseek-chat", label: "DeepSeek Chat", brand: "deepseek", meta: "DeepSeek · 128K" },
+          { key: "claude-sonnet", label: "Claude Sonnet", brand: "claude", meta: "Anthropic · 200K" },
+        ],
+      },
+      disabled: {
+        kind: "config",
+        tone: "warn",
+        statusTag: "已停用",
+        title: "当前模型 Claude Opus 4.5 已停用",
+        desc: "该模型在设置中处于停用状态，草稿仍可随时编辑；重新启用即可发送，或换用下方可用模型。",
+        primaryAction: { id: "reenable", label: "重新启用" },
+        secondaryAction: null,
+        roleName: "主力",
+        modelKey: "claude-opus-4.5",
+        modelLabel: "Claude Opus 4.5",
+        effort: "medium",
+        hasAttachment: false,
+        draftHtml: `把结尾那句心理活动删掉，改成林舟把钥匙推回桌心。`,
+        alternatives: [
+          { key: "claude-sonnet", label: "Claude Sonnet", brand: "claude", meta: "Anthropic · 200K" },
+          { key: "deepseek-chat", label: "DeepSeek Chat", brand: "deepseek", meta: "DeepSeek · 128K" },
+        ],
+      },
+      "role-unbound": {
+        kind: "config",
+        tone: "warn",
+        statusTag: "未绑定",
+        title: "「写作」角色尚未绑定模型",
+        desc: "当前会话使用「写作」角色，但还没有指定默认模型。你可以去为它绑定模型，或先选一个模型直接发话。",
+        primaryAction: { id: "bind-role", label: "去绑定模型", modalTitle: "为「写作」角色绑定模型", modalDesc: "将「写作」角色默认绑定到 Claude Sonnet 后，以后切到该角色会直接使用它。点击下方按钮模拟绑定完成。" },
+        secondaryAction: null,
+        roleName: "写作",
+        modelKey: "role:writing",
+        modelLabel: "未绑定模型",
+        effort: "low",
+        hasAttachment: false,
+        draftHtml: `帮我顺一下第四章开头的雨声过渡，字数控制在 300 字以内。`,
+        alternatives: [
+          { key: "claude-sonnet", label: "Claude Sonnet", brand: "claude", meta: "Anthropic · 200K" },
+          { key: "deepseek-chat", label: "DeepSeek Chat", brand: "deepseek", meta: "DeepSeek · 128K" },
+        ],
+      },
+    };
+
+    const ALL_MODELS = [
+      { key: "claude-sonnet", label: "Claude Sonnet", provider: "Anthropic", brand: "claude", facts: "200K · $3/$15" },
+      { key: "deepseek-chat", label: "DeepSeek Chat", provider: "DeepSeek", brand: "deepseek", facts: "128K · $0.27/$1.1" },
+      { key: "qwen3-8b", label: "qwen3:8b", provider: "Ollama 本地", brand: "qwen", facts: "32K · 本地免费" },
+      { key: "openrouter-gpt", label: "GPT-4.1", provider: "OpenRouter", brand: "openrouter", facts: "1M · $2/$8" },
+      { key: "claude-opus-4.5", label: "Claude Opus 4.5", provider: "Anthropic", brand: "claude", facts: "200K · $15/$75" },
+    ];
+
+    // =========================================================================
+    // 应用状态
+    // =========================================================================
+    const state = {
+      scene: "quota",
+      theme: "light",
+      width: "920",
+      recovered: false,
+      recoverySummary: "",
+      activeRole: "主力",
+      activeModelKey: "deepseek-chat",
+      activeModelLabel: "DeepSeek Chat",
+      effort: "low",
+      mode: "normal", // normal | plan
+      approval: "ask", // ask | auto | readonly
+      expanded: false,
+      hasAttachment: false,
+      mpTab: "roles",
+      mpSearching: false,
+      mpQuery: "",
+      extraTurns: [],
+      tokensK: 162.4,
+      cost: 0.07,
+      ctxPct: 13,
+    };
+
+    // DOM 引用
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    const chatIsland = $("#chatIsland");
+    const dynamicFaultSlot = $("#dynamicFaultSlot");
+    const appendedTurns = $("#appendedTurns");
+    const composerFrame = $("#composerFrame");
+    const composerEditor = $("#composerEditor");
+    const composerAttachments = $("#composerAttachments");
+    const rolePickerBtn = $("#rolePickerBtn");
+    const pickerRoleName = $("#pickerRoleName");
+    const pickerModelName = $("#pickerModelName");
+    const pickerEffort = $("#pickerEffort");
+    const sendBtn = $("#sendBtn");
+    const streamArea = $("#streamArea");
+    const liveAnnounce = $("#liveAnnounce");
+
+    function announce(msg) {
+      liveAnnounce.textContent = "";
+      requestAnimationFrame(() => { liveAnnounce.textContent = msg; });
+    }
+
+    function closeAllPopovers() {
+      $$(".popover-panel.is-open").forEach((el) => el.classList.remove("is-open"));
+      $("#sessionTitleBtn").setAttribute("aria-expanded", "false");
+      $("#moreMenuBtn").setAttribute("aria-expanded", "false");
+      $("#plusBtn").setAttribute("aria-expanded", "false");
+      $("#approvalBtn").setAttribute("aria-expanded", "false");
+      rolePickerBtn.setAttribute("aria-expanded", "false");
+    }
+
+    function setTheme(theme) {
+      state.theme = theme;
+      document.documentElement.setAttribute("data-nb-appearance", theme);
+      $$("[data-theme]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.theme === theme)));
+    }
+
+    function setWidth(w) {
+      state.width = String(w);
+      chatIsland.setAttribute("data-width", state.width);
+      $$("[data-width-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.widthBtn === state.width)));
+      setTimeout(scrollStreamToBottom, 240);
+    }
+
+    function loadScene(sceneKey, opts = {}) {
+      const cfg = SCENES[sceneKey] || SCENES.quota;
+      state.scene = sceneKey;
+      state.recovered = Boolean(opts.recovered);
+      state.recoverySummary = opts.recoverySummary || "";
+      state.activeRole = cfg.roleName;
+      state.activeModelKey = cfg.modelKey;
+      state.activeModelLabel = cfg.modelLabel;
+      state.effort = cfg.effort;
+      state.hasAttachment = cfg.hasAttachment;
+      state.extraTurns = [];
+
+      if (state.recovered && !state.recoverySummary) {
+        const picked = cfg.alternatives[0];
+        state.activeModelKey = picked.key;
+        state.activeModelLabel = picked.label;
+        state.recoverySummary = state.hasAttachment
+          ? `已换用 ${picked.label} · 草稿与参考图 #1 已保留`
+          : `已换用 ${picked.label} · 草稿已保留，可直接发送`;
+      }
+
+      composerEditor.innerHTML = cfg.draftHtml;
+      composerAttachments.hidden = !state.hasAttachment;
+      bindInlineTokenPreviews();
+
+      $$("[data-scene]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.scene === sceneKey)));
+      closeAllPopovers();
+      renderAll();
+      scrollStreamToBottom();
+    }
+
+    function scrollStreamToBottom() {
+      streamArea.scrollTop = streamArea.scrollHeight;
+      requestAnimationFrame(() => {
+        streamArea.scrollTop = streamArea.scrollHeight;
+      });
+    }
+
+    function isModelUnavailable(modelKey) {
+      if (state.recovered) return null;
+      if (state.scene === "quota" && modelKey === "deepseek-chat") return "额度已用完";
+      if (state.scene === "auth" && modelKey === "openrouter-gpt") return "密钥被拒（401）";
+      if (state.scene === "disabled" && modelKey === "claude-opus-4.5") return "已停用";
+      return null;
+    }
+
+    function renderFaultSlot() {
+      const cfg = SCENES[state.scene];
+
+      // 恢复后：原位蜕变为一条安静克制的已恢复注记（不铺刺眼绿横幅，也不突兀塌陷）
+      if (state.recovered) {
+        if (cfg.kind === "runtime") {
+          dynamicFaultSlot.innerHTML = `
+            <div class="turn-user">
+              <div class="turn-user__bubble">${escapeHtml(cfg.userTurnText)}</div>
+              <span class="turn-user__time">${cfg.userTurnTime}</span>
+            </div>
+            <div class="turn-assistant" style="margin-top: 16px;">
+              <div class="turn-assistant__head">
+                <span class="turn-assistant__icon" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>
+                </span>
+                <span class="turn-assistant__name">写作助手</span>
+                <span class="turn-assistant__meta">${cfg.userTurnTime}</span>
+              </div>
+              <div class="turn-assistant__body">
+                <div class="recovered-note">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>${escapeHtml(state.recoverySummary)}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          dynamicFaultSlot.innerHTML = `
+            <div class="config-turn-wrap">
+              <div class="recovered-note">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>${escapeHtml(state.recoverySummary)}</span>
+              </div>
+            </div>
+          `;
+        }
+        return;
+      }
+
+      // 构建一体化恢复卡内容
+      const toneClass = cfg.kind === "config"
+        ? "recovery-card--config"
+        : (cfg.tone === "danger" ? "recovery-card--danger" : "recovery-card--warn");
+      const iconTone = cfg.tone === "danger" ? "recovery-icon--danger" : (cfg.kind === "config" ? "recovery-icon--neutral" : "recovery-icon--warn");
+      const tagClass = cfg.tone === "danger" ? "turn-assistant__state-tag--danger" : "turn-assistant__state-tag--warn";
+
+      const altHtml = cfg.alternatives.map((alt) => `
+        <button type="button" class="model-choice" data-switch-model="${alt.key}" title="切换到 ${escapeHtml(alt.label)}">
+          <span class="model-choice__logo">${BRAND_ICONS[alt.brand] || ""}</span>
+          <span class="model-choice__info">
+            <span class="model-choice__name">${escapeHtml(alt.label)}</span>
+            <span class="model-choice__meta">${escapeHtml(alt.meta)}</span>
+          </span>
+          <span class="model-choice__go" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+          </span>
+        </button>
+      `).join("");
+
+      const secondaryBtnHtml = cfg.secondaryAction
+        ? `<button type="button" class="nb-btn nb-btn--secondary" data-fault-action="${cfg.secondaryAction.id}">${escapeHtml(cfg.secondaryAction.label)}</button>`
+        : "";
+
+      const cardHtml = `
+        <div class="recovery-card ${toneClass}" role="status">
+          <div class="recovery-head-row">
+            <div class="recovery-top">
+              <span class="recovery-icon ${iconTone}" aria-hidden="true">${FAULT_ICONS[state.scene]}</span>
+              <div class="recovery-copy">
+                <h4 class="recovery-title">${escapeHtml(cfg.title)}</h4>
+                <p class="recovery-desc">${escapeHtml(cfg.desc)}</p>
+              </div>
+            </div>
+            <div class="recovery-actions">
+              <button type="button" class="nb-btn nb-btn--primary" data-fault-action="${cfg.primaryAction.id}">${escapeHtml(cfg.primaryAction.label)}</button>
+              ${secondaryBtnHtml}
+            </div>
+          </div>
+          <div class="recovery-alt">
+            <div class="recovery-alt__head">
+              <span>或直接换用可用模型</span>
+              <button type="button" class="recovery-alt__more" data-open-picker="models">查看全部模型</button>
+            </div>
+            <div class="recovery-alt__list">${altHtml}</div>
+          </div>
+        </div>
+      `;
+
+      if (cfg.kind === "runtime") {
+        // 运行时故障：直接融进出错的那一轮，绝不先画一条红泡泡再在下面贴大眉区！
+        dynamicFaultSlot.innerHTML = `
+          <div class="turn-user">
+            <div class="turn-user__bubble">${escapeHtml(cfg.userTurnText)}</div>
+            <span class="turn-user__time">${cfg.userTurnTime}</span>
+          </div>
+          <div class="turn-assistant" style="margin-top: 16px;">
+            <div class="turn-assistant__head">
+              <span class="turn-assistant__icon" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>
+              </span>
+              <span class="turn-assistant__name">写作助手</span>
+              <span class="turn-assistant__meta">${cfg.userTurnTime}</span>
+              <span class="turn-assistant__state-tag ${tagClass}">${escapeHtml(cfg.statusTag)}</span>
+            </div>
+            <div class="turn-assistant__body">
+              ${cardHtml}
+            </div>
+          </div>
+        `;
+      } else {
+        // 配置态故障（无出错轮次）：克制轻巧地落在对话流最末端，底部 Composer 照样 100% 纯净
+        dynamicFaultSlot.innerHTML = `
+          <div class="config-turn-wrap">
+            ${cardHtml}
+          </div>
+        `;
+      }
+
+      // 绑定卡片内动作
+      dynamicFaultSlot.querySelectorAll("[data-switch-model]").forEach((btn) => {
+        btn.addEventListener("click", () => switchToModel(btn.dataset.switchModel));
+      });
+      dynamicFaultSlot.querySelectorAll("[data-fault-action]").forEach((btn) => {
+        btn.addEventListener("click", () => handleFaultAction(btn.dataset.faultAction));
+      });
+      dynamicFaultSlot.querySelectorAll("[data-open-picker]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.mpTab = "models";
+          openModelPicker();
+        });
+      });
+    }
+
+    function renderComposerState() {
+      const cfg = SCENES[state.scene];
+      const hasFault = !state.recovered;
+
+      if (hasFault) {
+        rolePickerBtn.setAttribute("data-fault", cfg.tone === "danger" ? "danger" : "warn");
+      } else {
+        rolePickerBtn.removeAttribute("data-fault");
+      }
+
+      pickerRoleName.textContent = state.activeRole;
+      pickerModelName.textContent = state.activeModelLabel;
+      const isUnbound = hasFault && state.scene === "role-unbound";
+      pickerModelName.classList.toggle("is-problem", isUnbound);
+      pickerEffort.textContent = isUnbound ? "" : `· ${EFFORT_NAMES[state.effort] || "低"}`;
+      pickerEffort.hidden = isUnbound;
+
+      const draftText = composerEditor.textContent.trim();
+      const canSend = !hasFault && (draftText.length > 0 || state.hasAttachment);
+      sendBtn.disabled = !canSend;
+      sendBtn.title = hasFault
+        ? "当前模型不可用，可在上方恢复或点左侧选择器换用模型"
+        : (canSend ? "发送（Enter）" : "请输入内容");
+
+      $("#statusTokens").textContent = `${state.tokensK.toFixed(1)}k`;
+      $("#statusCost").textContent = `$${state.cost.toFixed(2)}`;
+      $("#statusPct").textContent = `${state.ctxPct}%`;
+    }
+
+    function renderExtraTurns() {
+      appendedTurns.innerHTML = state.extraTurns.map((t) => {
+        if (t.role === "user") {
+          return `
+            <div class="turn-user" style="margin-top: 16px;">
+              <div class="turn-user__bubble">${t.html}</div>
+              <span class="turn-user__time">${t.time}</span>
+            </div>
+          `;
+        }
+        return `
+          <div class="turn-assistant" style="margin-top: 16px;">
+            <div class="turn-assistant__head">
+              <span class="turn-assistant__icon" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>
+              </span>
+              <span class="turn-assistant__name">写作助手</span>
+              <span class="turn-assistant__meta">${t.time} · ${escapeHtml(t.model)}</span>
+            </div>
+            <div class="turn-assistant__body">
+              <div class="assistant-prose"><p>${escapeHtml(t.text)}</p></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderModelPickerBody() {
+      const cfg = SCENES[state.scene];
+      const stripSlot = $("#mpFaultStripSlot");
+      if (!state.recovered) {
+        const cls = cfg.tone === "danger" ? "mp-fault-strip--danger" : "mp-fault-strip--warn";
+        const btnText = cfg.primaryAction.label;
+        stripSlot.innerHTML = `
+          <div class="mp-fault-strip ${cls}">
+            <span>${escapeHtml(cfg.title)}</span>
+            <button type="button" class="mp-fault-strip__btn" id="mpQuickFixBtn">${escapeHtml(btnText)}</button>
+          </div>
+        `;
+        $("#mpQuickFixBtn").addEventListener("click", () => {
+          closeAllPopovers();
+          handleFaultAction(cfg.primaryAction.id);
+        });
+      } else {
+        stripSlot.innerHTML = "";
+      }
+
+      const body = $("#mpBody");
+      const q = state.mpQuery.trim().toLowerCase();
+
+      if (state.mpTab === "roles" && !q) {
+        const mainBound = state.scene === "auth" && !state.recovered
+          ? { label: "GPT-4.1", issue: "OpenRouter 密钥被拒（401）", danger: true }
+          : state.scene === "disabled" && !state.recovered
+            ? { label: "Claude Opus 4.5", issue: "模型已停用", danger: false }
+            : state.scene === "quota" && !state.recovered
+              ? { label: "DeepSeek Chat", issue: "额度已用完", danger: false }
+              : { label: state.activeModelLabel, issue: null, danger: false };
+
+        const writingBound = state.scene === "role-unbound" && !state.recovered
+          ? { label: "未绑定模型", issue: "需先绑定可用模型", danger: false }
+          : { label: "Claude Sonnet", issue: null, danger: false };
+
+        const roles = [
+          { key: "主力", tag: "默认", desc: "日常改稿与续写的主力对话角色", bound: mainBound.label, issue: mainBound.issue, danger: mainBound.danger },
+          { key: "写作", tag: "", desc: "专注长篇正文润色与段落节奏调整", bound: writingBound.label, issue: writingBound.issue, danger: writingBound.danger },
+          { key: "精校", tag: "", desc: "核对伏笔、时间线与人物口吻一致性", bound: "qwen3:8b", issue: null, danger: false },
+        ];
+
+        body.innerHTML = `
+          <div>
+            <div class="mp-section-title">按写作角色选用</div>
+            ${roles.map((r) => `
+              <button type="button" class="mp-row" data-pick-role="${r.key}" aria-current="${state.activeRole === r.key ? "true" : "false"}">
+                <span class="mp-row__icon">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                </span>
+                <span class="mp-row__main">
+                  <span class="mp-row__top">
+                    <span class="mp-row__name">${r.key}</span>
+                    ${r.tag ? `<span class="mp-row__tag">${r.tag}</span>` : ""}
+                    <span class="mp-row__bound">· ${escapeHtml(r.bound)}</span>
+                  </span>
+                  <span class="mp-row__sub ${r.issue ? (r.danger ? "is-danger" : "is-problem") : ""}">${escapeHtml(r.issue || r.desc)}</span>
+                </span>
+              </button>
+            `).join("")}
+          </div>
+          <div>
+            <div class="mp-section-title">快捷换用可用模型</div>
+            ${ALL_MODELS.filter((m) => !isModelUnavailable(m.key)).slice(0, 2).map((m) => `
+              <button type="button" class="mp-row" data-pick-model="${m.key}" aria-current="${state.activeModelKey === m.key ? "true" : "false"}">
+                <span class="mp-row__icon">${BRAND_ICONS[m.brand]}</span>
+                <span class="mp-row__main">
+                  <span class="mp-row__top">
+                    <span class="mp-row__name">${escapeHtml(m.label)}</span>
+                    <span class="mp-row__bound">${escapeHtml(m.provider)}</span>
+                  </span>
+                  <span class="mp-row__sub">可用 · 保留草稿并立即切换</span>
+                </span>
+                <span class="mp-row__facts">${escapeHtml(m.facts)}</span>
+              </button>
+            `).join("")}
+          </div>
+        `;
+      } else {
+        const filtered = ALL_MODELS.filter((m) => !q || m.label.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q));
+        body.innerHTML = filtered.length === 0
+          ? `<div style="padding:28px 12px;text-align:center;color:var(--text-muted);font-size:12px;">没有匹配的模型</div>`
+          : `<div>
+              <div class="mp-section-title">全部已接入模型</div>
+              ${filtered.map((m) => {
+                const reason = isModelUnavailable(m.key);
+                return `
+                  <button type="button" class="mp-row" data-pick-model="${m.key}" ${reason ? "disabled" : ""} aria-current="${state.activeModelKey === m.key ? "true" : "false"}">
+                    <span class="mp-row__icon">${BRAND_ICONS[m.brand]}</span>
+                    <span class="mp-row__main">
+                      <span class="mp-row__top">
+                        <span class="mp-row__name">${escapeHtml(m.label)}</span>
+                        <span class="mp-row__bound">${escapeHtml(m.provider)}</span>
+                      </span>
+                      <span class="mp-row__sub ${reason ? (state.scene === "auth" ? "is-danger" : "is-problem") : ""}">${escapeHtml(reason || "可用")}</span>
+                    </span>
+                    <span class="mp-row__facts">${escapeHtml(m.facts)}</span>
+                  </button>
+                `;
+              }).join("")}
+            </div>`;
+      }
+
+      body.querySelectorAll("[data-pick-model]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          switchToModel(btn.dataset.pickModel);
+          closeAllPopovers();
+        });
+      });
+
+      body.querySelectorAll("[data-pick-role]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const role = btn.dataset.pickRole;
+          state.activeRole = role;
+          if (role === "精校") {
+            switchToModel("qwen3-8b", "精校");
+          } else if (role === "写作" && state.scene !== "role-unbound") {
+            switchToModel("claude-sonnet", "写作");
+          } else {
+            renderComposerState();
+          }
+          closeAllPopovers();
+        });
+      });
+
+      $$("[data-mp-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mpTab === state.mpTab)));
+      $$("[data-effort]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.effort === state.effort)));
+      $("#mpEffortLabel").textContent = `${EFFORT_NAMES[state.effort]} · ${state.recovered ? "已选" : "跟随角色"}`;
+    }
+
+    function renderAll() {
+      renderFaultSlot();
+      renderExtraTurns();
+      renderComposerState();
+      if ($("#modelPickerPopover").classList.contains("is-open")) {
+        renderModelPickerBody();
+      }
+    }
+
+    // =========================================================================
+    // 核心交互闭环：换用模型 / 已恢复继续 / 重新启用 / 模拟设置 / 发送草稿
+    // =========================================================================
+    function switchToModel(modelKey, roleOverride) {
+      const target = ALL_MODELS.find((m) => m.key === modelKey);
+      if (!target) return;
+      state.activeModelKey = target.key;
+      state.activeModelLabel = target.label;
+      if (roleOverride) state.activeRole = roleOverride;
+      state.recovered = true;
+      state.recoverySummary = state.hasAttachment
+        ? `已换用 ${target.label} · 草稿与参考图 #1 已保留`
+        : `已换用 ${target.label} · 草稿已保留，可直接发送`;
+      renderAll();
+      focusEditorEnd();
+      announce(state.recoverySummary);
+    }
+
+    function handleFaultAction(actionId) {
+      const cfg = SCENES[state.scene];
+      if (actionId === "resume") {
+        state.recovered = true;
+        state.recoverySummary = state.hasAttachment
+          ? `${state.activeModelLabel} 已恢复可用 · 草稿与参考图 #1 已保留`
+          : `${state.activeModelLabel} 已恢复可用 · 可继续发话`;
+        renderAll();
+        focusEditorEnd();
+        announce(state.recoverySummary);
+        return;
+      }
+      if (actionId === "reenable") {
+        state.recovered = true;
+        state.recoverySummary = `已重新启用 ${state.activeModelLabel} · 草稿已保留，可直接发送`;
+        renderAll();
+        focusEditorEnd();
+        announce(state.recoverySummary);
+        return;
+      }
+      // 打开模拟设置轻对话（不跳死链，可一键模拟处理完成）
+      openActionModal(
+        cfg.primaryAction.modalTitle || cfg.primaryAction.label,
+        cfg.primaryAction.modalDesc || "处理完成后返回对话即可继续发送。",
+        () => {
+          if (state.scene === "role-unbound") {
+            state.activeModelKey = "claude-sonnet";
+            state.activeModelLabel = "Claude Sonnet";
+            state.recovered = true;
+            state.recoverySummary = "已为「写作」角色绑定 Claude Sonnet · 草稿已保留";
+          } else {
+            state.recovered = true;
+            state.recoverySummary = state.hasAttachment
+              ? `${state.activeModelLabel} 已完成更新并恢复可用 · 参考图 #1 已保留`
+              : `${state.activeModelLabel} 已恢复可用 · 可直接继续发话`;
+          }
+          closeModal();
+          renderAll();
+          focusEditorEnd();
+          announce(state.recoverySummary);
+        }
+      );
+    }
+
+    function openActionModal(title, desc, onSimulateDone) {
+      $("#modalTitle").textContent = title;
+      $("#modalDesc").textContent = desc;
+      $("#modalCustomContent").innerHTML = "";
+      const actions = $("#modalActions");
+      actions.innerHTML = `
+        <button type="button" class="nb-btn nb-btn--secondary" id="modalCancelBtn">返回对话</button>
+        <button type="button" class="nb-btn nb-btn--primary" id="modalDoneBtn">模拟已完成配置</button>
+      `;
+      $("#modalCancelBtn").addEventListener("click", closeModal);
+      $("#modalDoneBtn").addEventListener("click", onSimulateDone);
+      $("#modalBackdrop").classList.add("is-open");
+    }
+
+    function openImagePreviewModal() {
+      $("#modalTitle").textContent = "参考图 #1 · 第三章客厅站位草图.png";
+      $("#modalDesc").textContent = "草图已安全保留在草稿中，故障期间无需重新上传。";
+      $("#modalCustomContent").innerHTML = `
+        <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border-color);background:#f4efe4;padding:12px;display:flex;justify-content:center;">
+          <svg viewBox="0 0 240 160" width="240" height="160">
+            <rect width="240" height="160" fill="#f4efe4"/>
+            <rect x="16" y="16" width="208" height="128" rx="4" fill="none" stroke="#8e826f" stroke-width="2"/>
+            <line x1="16" y1="88" x2="54" y2="88" stroke="#2b5f7e" stroke-width="3"/>
+            <text x="22" y="80" font-size="10" fill="#2b5f7e">木门</text>
+            <rect x="98" y="56" width="60" height="36" rx="4" fill="#e8dfd0" stroke="#7a6f5d" stroke-width="1.8"/>
+            <text x="114" y="78" font-size="10" fill="#4d4942">方桌</text>
+            <circle cx="64" cy="108" r="9" fill="#2b5f7e"/>
+            <text x="53" y="130" font-size="10" fill="#1f1d1a">林舟</text>
+            <circle cx="176" cy="48" r="9" fill="#a84e10"/>
+            <text x="166" y="34" font-size="10" fill="#1f1d1a">沈言</text>
+            <path d="M74 102 Q96 86 122 80" fill="none" stroke="#2b5f7e" stroke-width="2" stroke-dasharray="4 3"/>
+            <circle cx="128" cy="79" r="3.5" fill="#a84e10"/>
+            <text x="134" y="83" font-size="9" fill="#a84e10">铜钥匙</text>
+          </svg>
+        </div>
+      `;
+      $("#modalActions").innerHTML = `<button type="button" class="nb-btn nb-btn--primary" id="modalClosePreview">关闭</button>`;
+      $("#modalClosePreview").addEventListener("click", closeModal);
+      $("#modalBackdrop").classList.add("is-open");
+    }
+
+    function closeModal() {
+      $("#modalBackdrop").classList.remove("is-open");
+    }
+
+    function submitDraft() {
+      if (!state.recovered) return;
+      const html = composerEditor.innerHTML.trim();
+      const plain = composerEditor.textContent.trim();
+      if (!plain && !state.hasAttachment) return;
+
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const time = `${hh}:${mm}`;
+
+      state.extraTurns.push({
+        role: "user",
+        html: html || "[参考图 #1]",
+        time,
+      });
+      state.extraTurns.push({
+        role: "assistant",
+        model: state.activeModelLabel,
+        time,
+        text: `已按你的要求处理。我保留了刚才的节奏基准，把动作衔接压得更利落——接下来可以直接核对改稿差异，或继续推进下一节。`,
+      });
+
+      composerEditor.innerHTML = "";
+      state.hasAttachment = false;
+      composerAttachments.hidden = true;
+      state.tokensK += 1.8;
+      state.cost += 0.01;
+      state.ctxPct = Math.min(99, state.ctxPct + 1);
+      renderAll();
+      requestAnimationFrame(() => {
+        streamArea.scrollTop = streamArea.scrollHeight;
+      });
+    }
+
+    function openModelPicker() {
+      closeAllPopovers();
+      state.mpSearching = false;
+      state.mpQuery = "";
+      restoreMpTopBar();
+      renderModelPickerBody();
+      $("#modelPickerPopover").classList.add("is-open");
+      rolePickerBtn.setAttribute("aria-expanded", "true");
+    }
+
+    function restoreMpTopBar() {
+      const top = $("#mpTopBar");
+      if (state.mpSearching) {
+        top.innerHTML = `
+          <input type="text" class="mp-search-input" id="mpSearchInput" placeholder="搜索模型或服务商…" value="${escapeHtml(state.mpQuery)}" />
+          <button type="button" class="acv-icon-btn" id="mpSearchClose" title="关闭搜索" aria-label="关闭搜索">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        `;
+        const input = $("#mpSearchInput");
+        input.focus();
+        input.addEventListener("input", () => {
+          state.mpQuery = input.value;
+          renderModelPickerBody();
+        });
+        $("#mpSearchClose").addEventListener("click", () => {
+          state.mpSearching = false;
+          state.mpQuery = "";
+          restoreMpTopBar();
+          renderModelPickerBody();
+        });
+      } else {
+        top.innerHTML = `
+          <div class="mp-switch" role="tablist">
+            <button type="button" class="mp-switch-btn" data-mp-tab="roles" aria-selected="${state.mpTab === "roles"}">角色</button>
+            <button type="button" class="mp-switch-btn" data-mp-tab="models" aria-selected="${state.mpTab === "models"}">全部模型 <span class="mp-count">5</span></button>
+          </div>
+          <div class="mp-top-actions">
+            <button type="button" class="mp-mini-btn" id="mpSearchToggle" title="搜索模型">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span>搜索</span>
+            </button>
+            <button type="button" class="mp-mini-btn" id="mpManageBtn" title="管理模型与服务商">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><circle cx="12" cy="4" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="14" cy="20" r="2"/></svg>
+              <span>管理</span>
+            </button>
+          </div>
+        `;
+        top.querySelectorAll("[data-mp-tab]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.mpTab = btn.dataset.mpTab;
+            renderModelPickerBody();
+          });
+        });
+        $("#mpSearchToggle").addEventListener("click", () => {
+          state.mpSearching = true;
+          state.mpTab = "models";
+          restoreMpTopBar();
+          renderModelPickerBody();
+        });
+        $("#mpManageBtn").addEventListener("click", () => {
+          closeAllPopovers();
+          openActionModal("模型与服务商管理", "可在设置里集中管理 API 密钥、启用状态与各写作角色的默认绑定。", () => {
+            state.recovered = true;
+            state.recoverySummary = `${state.activeModelLabel} 配置已同步并恢复可用`;
+            closeModal();
+            renderAll();
+          });
+        });
+      }
+    }
+
+    function bindInlineTokenPreviews() {
+      composerEditor.querySelectorAll("[data-preview-att]").forEach((el) => {
+        el.addEventListener("click", openImagePreviewModal);
+      });
+    }
+
+    function focusEditorEnd() {
+      composerEditor.focus();
+      const range = document.createRange();
+      range.selectNodeContents(composerEditor);
+      range.collapse(false);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // =========================================================================
+    // 事件绑定
+    // =========================================================================
+    $$("[data-scene]").forEach((btn) => {
+      btn.addEventListener("click", () => loadScene(btn.dataset.scene));
+    });
+    $$("[data-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => setTheme(btn.dataset.theme));
+    });
+    $$("[data-width-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => setWidth(btn.dataset.widthBtn));
+    });
+    $("#resetFaultBtn").addEventListener("click", () => loadScene(state.scene, { recovered: false }));
+
+    // 工具过程摘要 & 上下文压缩折叠
+    $("#toolSummaryBtn").addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      const open = btn.getAttribute("aria-expanded") !== "true";
+      btn.setAttribute("aria-expanded", String(open));
+      $("#toolDetailBox").classList.toggle("is-open", open);
+    });
+
+    $("#compactionBtn").addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      const open = btn.getAttribute("aria-expanded") !== "true";
+      btn.setAttribute("aria-expanded", String(open));
+      $("#compactionBody").classList.toggle("is-open", open);
+    });
+
+    // 顶头会话与更多菜单
+    $("#sessionTitleBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const pop = $("#sessionsPopover");
+      const willOpen = !pop.classList.contains("is-open");
+      closeAllPopovers();
+      if (willOpen) {
+        pop.classList.add("is-open");
+        e.currentTarget.setAttribute("aria-expanded", "true");
+      }
+    });
+
+    $("#moreMenuBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const pop = $("#morePopover");
+      const willOpen = !pop.classList.contains("is-open");
+      closeAllPopovers();
+      if (willOpen) {
+        pop.classList.add("is-open");
+        e.currentTarget.setAttribute("aria-expanded", "true");
+      }
+    });
+
+    $("#moreResetBtn").addEventListener("click", () => loadScene(state.scene, { recovered: false }));
+    $("#moreExportBtn").addEventListener("click", () => {
+      closeAllPopovers();
+      announce("已复制当前对话摘要");
+    });
+
+    // Composer 展开全屏输入
+    $("#expandBtn").addEventListener("click", () => {
+      state.expanded = !state.expanded;
+      composerFrame.classList.toggle("is-expanded", state.expanded);
+      $("#expandBtn").setAttribute("aria-pressed", String(state.expanded));
+      $("#expandBtn").title = state.expanded ? "收起输入框" : "展开输入框";
+      $("#expandIcon").innerHTML = state.expanded
+        ? `<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>`
+        : `<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>`;
+      composerEditor.focus();
+    });
+
+    // + 菜单
+    $("#plusBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const pop = $("#plusPopover");
+      const willOpen = !pop.classList.contains("is-open");
+      closeAllPopovers();
+      if (willOpen) {
+        pop.classList.add("is-open");
+        e.currentTarget.setAttribute("aria-expanded", "true");
+      }
+    });
+
+    $("#plusAttachImgBtn").addEventListener("click", () => {
+      closeAllPopovers();
+      state.hasAttachment = true;
+      composerAttachments.hidden = false;
+      if (!composerEditor.innerHTML.includes("data-preview-att")) {
+        composerEditor.insertAdjacentHTML("beforeend", ` <span class="inline-token inline-token--img" contenteditable="false" data-preview-att="1">#1 站位草图</span> `);
+        bindInlineTokenPreviews();
+      }
+      renderComposerState();
+      focusEditorEnd();
+    });
+
+    $("#plusRefBtn").addEventListener("click", () => {
+      closeAllPopovers();
+      composerEditor.insertAdjacentHTML("beforeend", ` <span class="inline-token inline-token--ref" contenteditable="false">@第三章·雪夜来客</span> `);
+      renderComposerState();
+      focusEditorEnd();
+    });
+
+    $("#plusCmdBtn").addEventListener("click", () => {
+      closeAllPopovers();
+      composerEditor.insertAdjacentText("beforeend", " /润色 ");
+      renderComposerState();
+      focusEditorEnd();
+    });
+
+    // 附件预览与移除
+    $("#attPreviewBtn").addEventListener("click", openImagePreviewModal);
+    $("#attRemoveBtn").addEventListener("click", () => {
+      state.hasAttachment = false;
+      composerAttachments.hidden = true;
+      composerEditor.querySelectorAll("[data-preview-att]").forEach((el) => el.remove());
+      renderComposerState();
+    });
+
+    // 模式切换（普通 / 计划）
+    $("#modeBtn").addEventListener("click", () => {
+      state.mode = state.mode === "normal" ? "plan" : "normal";
+      const isPlan = state.mode === "plan";
+      $("#modeBtn").classList.toggle("is-accent", isPlan);
+      $("#modeLabel").textContent = isPlan ? "计划" : "普通";
+      $("#modeIcon").innerHTML = isPlan
+        ? `<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/>`
+        : `<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>`;
+    });
+
+    // 审批模式下拉
+    $("#approvalBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const pop = $("#approvalPopover");
+      const willOpen = !pop.classList.contains("is-open");
+      closeAllPopovers();
+      if (willOpen) {
+        pop.classList.add("is-open");
+        e.currentTarget.setAttribute("aria-expanded", "true");
+      }
+    });
+
+    $$("[data-approval]").forEach((item) => {
+      item.addEventListener("click", () => {
+        const val = item.dataset.approval;
+        state.approval = val;
+        const labels = { ask: "询问确认", auto: "自动审批", readonly: "只读审查" };
+        $("#approvalLabel").textContent = labels[val];
+        $$("[data-check]").forEach((c) => { c.textContent = c.dataset.check === val ? "✓" : ""; });
+        closeAllPopovers();
+      });
+    });
+
+    // 角色优先选模型入口
+    rolePickerBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const pop = $("#modelPickerPopover");
+      if (pop.classList.contains("is-open")) {
+        closeAllPopovers();
+      } else {
+        openModelPicker();
+      }
+    });
+
+    // 思考深度刻度条
+    $$("[data-effort]").forEach((step) => {
+      step.addEventListener("click", () => {
+        state.effort = step.dataset.effort;
+        renderComposerState();
+        renderModelPickerBody();
+      });
+    });
+
+    // 编辑器输入与回车发送
+    composerEditor.addEventListener("input", renderComposerState);
+    composerEditor.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !state.expanded) {
+        e.preventDefault();
+        submitDraft();
+      }
+    });
+    sendBtn.addEventListener("click", submitDraft);
+
+    // 点击外部关闭浮层 / ESC 关闭
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".popover-panel") && !e.target.closest("#rolePickerBtn") && !e.target.closest("#plusBtn") && !e.target.closest("#approvalBtn") && !e.target.closest("#sessionTitleBtn") && !e.target.closest("#moreMenuBtn")) {
+        closeAllPopovers();
+      }
+    });
+    $("#modalBackdrop").addEventListener("click", (e) => {
+      if (e.target === $("#modalBackdrop")) closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeAllPopovers();
+        closeModal();
+      }
+    });
+
+    // 支持 URL Query 参数初始化，便于多视角验收实拍
+    (function initFromQuery() {
+      const params = new URLSearchParams(window.location.search);
+      const theme = params.get("theme") === "dark" ? "dark" : "light";
+      const width = params.get("width") === "380" ? "380" : "920";
+      const scene = SCENES[params.get("scene")] ? params.get("scene") : "quota";
+      const recovered = params.get("recovered") === "1";
+      const openPicker = params.get("picker") === "1";
+      const hideBar = params.get("demo") === "0";
+
+      if (hideBar) {
+        $(".demo-bar").style.display = "none";
+      }
+
+      setTheme(theme);
+      setWidth(width);
+      loadScene(scene, { recovered });
+      if (openPicker) {
+        openModelPicker();
+      }
+    })();
+  </script>
+</body>
+</html>

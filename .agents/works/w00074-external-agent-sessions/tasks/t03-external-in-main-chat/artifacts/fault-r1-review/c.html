@@ -1,0 +1,3251 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-nb-appearance="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroBook · 模型故障恢复原型（席位 C · 模型锚点原生生长）</title>
+  <style>
+    /* =========================================================================
+       1. NeuroBook nbook 真实色板与几何令牌（宣纸白 / 纸墨夜）
+       ========================================================================= */
+    :root {
+      --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+      --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+      --text-2xs: 11px;
+      --text-xs: 12px;
+      --text-sm: 13.5px;
+      --text-md: 14px;
+      --text-lg: 15.5px;
+
+      /* 克制建筑感圆角分层（面板 10–12px，控件/按钮/芯片 6–8px，严禁大圆胶囊 Pill 或 16px+） */
+      --radius-inline: 4px;
+      --radius-tag: 6px;
+      --radius-control: 7px;
+      --radius-button: 8px;
+      --radius-menu: 10px;
+      --radius-panel: 12px;
+
+      --motion-fast: 110ms;
+      --motion-base: 180ms;
+      --motion-enter: 240ms;
+      --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+
+      /* 宣纸白（默认亮色） */
+      --bg-main: #edeae2;
+      --bg-panel: #fdfbf7;
+      --bg-sidebar: #f5f2eb;
+      --bg-subtle: #f1ede4;
+      --bg-input: #ffffff;
+      --bg-hover: #e8e3d9;
+      --surface-elevated: #ffffff;
+      --surface-subtle-on-paper: #f3efe6;
+      --surface-pod: #f8f5ee;
+      --surface-pod-chip: #ffffff;
+
+      --text-main: #1f1d1a;
+      --text-secondary: #4d4942;
+      --text-muted: #6e685e;
+      --text-inverse: #fdfbf7;
+
+      --border-color: #dcd6ca;
+      --border-strong: #c6bfb2;
+      --divider: rgba(31, 29, 26, 0.09);
+
+      --accent-main: #2b5f7e;
+      --accent-hover: #224e68;
+      --accent-bg: rgba(43, 95, 126, 0.10);
+      --accent-border: rgba(43, 95, 126, 0.28);
+      --accent-text: #235370;
+
+      --status-warning: #a84e10;
+      --status-warning-accent: #cf631c;
+      --status-warning-bg: rgba(168, 78, 16, 0.085);
+      --status-warning-border: rgba(168, 78, 16, 0.30);
+
+      --status-danger: #b4372d;
+      --status-danger-bg: rgba(180, 55, 45, 0.085);
+      --status-danger-border: rgba(180, 55, 45, 0.30);
+
+      --status-success: #256d3d;
+      --status-success-bg: rgba(37, 109, 61, 0.10);
+      --status-success-border: rgba(37, 109, 61, 0.28);
+
+      --shadow-island:
+        0 0 0 1px var(--border-color),
+        0 2px 8px rgba(53, 47, 39, 0.06),
+        0 14px 36px -14px rgba(53, 47, 39, 0.10);
+      --shadow-composer:
+        0 1px 2px rgba(53, 47, 39, 0.05),
+        0 6px 18px -6px rgba(53, 47, 39, 0.07);
+      --shadow-pod:
+        0 1px 2px rgba(53, 47, 39, 0.06),
+        0 6px 16px -6px rgba(53, 47, 39, 0.09);
+      --shadow-popover:
+        0 0 0 1px rgba(53, 47, 39, 0.10),
+        0 4px 12px -2px rgba(53, 47, 39, 0.10),
+        0 16px 36px -8px rgba(53, 47, 39, 0.18);
+      --focus-outline: rgba(43, 95, 126, 0.72);
+    }
+
+    :root[data-nb-appearance="dark"] {
+      /* 纸墨夜（暗色） */
+      --bg-main: #181614;
+      --bg-panel: #26231f;
+      --bg-sidebar: #201d1a;
+      --bg-subtle: #221f1c;
+      --bg-input: #302c27;
+      --bg-hover: #36312b;
+      --surface-elevated: #302c27;
+      --surface-subtle-on-paper: #2b2723;
+      --surface-pod: #2b2722;
+      --surface-pod-chip: #35302a;
+
+      --text-main: #ede7dc;
+      --text-secondary: #c2bab0;
+      --text-muted: #9b9388;
+      --text-inverse: #181614;
+
+      --border-color: #3a352f;
+      --border-strong: #4f4840;
+      --divider: rgba(237, 231, 220, 0.09);
+
+      --accent-main: #6da4c4;
+      --accent-hover: #81b4d2;
+      --accent-bg: rgba(109, 164, 196, 0.16);
+      --accent-border: rgba(109, 164, 196, 0.34);
+      --accent-text: #86bad8;
+
+      --status-warning: #e3a247;
+      --status-warning-accent: #e3a247;
+      --status-warning-bg: rgba(227, 162, 71, 0.13);
+      --status-warning-border: rgba(227, 162, 71, 0.36);
+
+      --status-danger: #ed877c;
+      --status-danger-bg: rgba(237, 135, 124, 0.13);
+      --status-danger-border: rgba(237, 135, 124, 0.36);
+
+      --status-success: #52bd77;
+      --status-success-bg: rgba(82, 189, 119, 0.14);
+      --status-success-border: rgba(82, 189, 119, 0.32);
+
+      --shadow-island:
+        0 0 0 1px var(--border-color),
+        0 4px 16px rgba(0, 0, 0, 0.36),
+        0 20px 44px -14px rgba(0, 0, 0, 0.48);
+      --shadow-composer:
+        inset 0 1px 0 rgba(255, 255, 255, 0.05),
+        0 2px 6px rgba(0, 0, 0, 0.28),
+        0 8px 22px -6px rgba(0, 0, 0, 0.36);
+      --shadow-pod:
+        inset 0 1px 0 rgba(255, 255, 255, 0.04),
+        0 4px 16px -2px rgba(0, 0, 0, 0.40);
+      --shadow-popover:
+        0 0 0 1px rgba(237, 231, 220, 0.12),
+        0 8px 24px -4px rgba(0, 0, 0, 0.48),
+        0 24px 56px -10px rgba(0, 0, 0, 0.62);
+      --focus-outline: rgba(109, 164, 196, 0.8);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      font-size: var(--text-md);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button, input, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--focus-outline);
+      outline-offset: 1px;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =========================================================================
+       2. 外部舞台与极轻演示控制条（位于工作台岛之外，不喧宾夺主）
+       ========================================================================= */
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      height: 100vh;
+      padding: 12px 16px 16px;
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    .demo-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+      width: 100%;
+      max-width: 920px;
+      flex-shrink: 0;
+      padding: 2px 2px;
+      font-size: var(--text-xs);
+      color: var(--text-muted);
+    }
+
+    .demo-bar__group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .demo-bar__sep {
+      width: 1px;
+      height: 14px;
+      background: var(--border-color);
+      margin: 0 4px;
+    }
+
+    /* 无底槽 ViewSwitch 风格：严禁灰底槽 SegmentedControl */
+    .view-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .view-switch__btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: var(--radius-control);
+      font-size: var(--text-xs);
+      color: var(--text-muted);
+      transition: background-color var(--motion-fast) var(--ease-layout),
+                  color var(--motion-fast) var(--ease-layout),
+                  box-shadow var(--motion-fast) var(--ease-layout);
+      white-space: nowrap;
+    }
+
+    .view-switch__btn:hover {
+      color: var(--text-main);
+      background: rgba(128, 120, 108, 0.09);
+    }
+
+    .view-switch__btn[aria-pressed="true"] {
+      background: var(--surface-elevated);
+      color: var(--text-main);
+      font-weight: 500;
+      box-shadow: 0 0 0 1px var(--border-color), 0 1px 2px rgba(53, 47, 39, 0.06);
+    }
+
+    .view-switch__btn .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .dot--warn { background: var(--status-warning-accent); }
+    .dot--danger { background: var(--status-danger); }
+
+    .demo-reset {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: var(--radius-control);
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+      background: var(--bg-panel);
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .demo-reset:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .demo-reset.is-recovered {
+      color: var(--accent-text);
+      border-color: var(--accent-border);
+      background: var(--accent-bg);
+    }
+
+    /* =========================================================================
+       3. NeuroBook 对话面板岛（支持 920px 桌面宽栏 / 380px 右侧窄栏）
+       ========================================================================= */
+    .nb-island {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: 920px;
+      max-width: 100%;
+      flex: 1 1 auto;
+      min-height: 0;
+      border-radius: var(--radius-panel);
+      background: var(--bg-panel);
+      box-shadow: var(--shadow-island);
+      overflow: hidden;
+      container-type: inline-size;
+      container-name: conv-island;
+      transition: width var(--motion-enter) var(--ease-layout);
+    }
+
+    .nb-island[data-width="380"] {
+      width: 380px;
+    }
+
+    /* 顶栏 AgentConversationHead（白纸第一行，无底色无横线） */
+    .acv-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 44px;
+      padding: 0 12px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .acv-head__left {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .acv-head__right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-control);
+      color: var(--text-muted);
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+      flex-shrink: 0;
+    }
+
+    .icon-btn:hover:not(:disabled) {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .icon-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .icon-btn--sm {
+      width: 26px;
+      height: 26px;
+    }
+
+    .acv-head__title-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: var(--radius-control);
+      min-width: 0;
+      max-width: 100%;
+      transition: background-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .acv-head__title-btn:hover {
+      background: var(--bg-hover);
+    }
+
+    .acv-head__title-icon {
+      width: 15px;
+      height: 15px;
+      color: var(--accent-text);
+      flex-shrink: 0;
+    }
+
+    .acv-head__title-text {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .acv-head__chev {
+      width: 13px;
+      height: 13px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    /* =========================================================================
+       4. 消息流（真实小说写作上下文 + 无框克制的中断行，不叠丑盒）
+       ========================================================================= */
+    .acv-stream {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 8px 16px 14px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(128, 120, 108, 0.25) transparent;
+    }
+
+    .acv-stream.is-faded {
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 22px, black 100%);
+      mask-image: linear-gradient(to bottom, transparent 0, black 22px, black 100%);
+    }
+
+    .acv-stream__col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      width: 100%;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    .turn-user {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .turn-user__meta {
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      padding-right: 2px;
+    }
+
+    .turn-user__bubble {
+      max-width: 78%;
+      padding: 9px 14px;
+      border-radius: var(--radius-menu);
+      border: 1px solid rgba(128, 120, 108, 0.18);
+      background: var(--surface-subtle-on-paper);
+      color: var(--text-main);
+      font-size: var(--text-md);
+      line-height: 1.62;
+    }
+
+    @container conv-island (max-width: 440px) {
+      .turn-user__bubble {
+        max-width: 90%;
+      }
+    }
+
+    .turn-assistant {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .turn-assistant__head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .turn-avatar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-control);
+      background: var(--accent-bg);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-text);
+      flex-shrink: 0;
+    }
+
+    .turn-name {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .turn-time {
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+    }
+
+    .turn-state-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 19px;
+      padding: 0 6px;
+      border-radius: var(--radius-tag);
+      font-size: var(--text-2xs);
+      font-weight: 500;
+    }
+
+    .turn-state-tag--warn {
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+      border: 1px solid var(--status-warning-border);
+    }
+
+    .turn-state-tag--danger {
+      background: var(--status-danger-bg);
+      color: var(--status-danger);
+      border: 1px solid var(--status-danger-border);
+    }
+
+    .turn-state-tag--ok {
+      background: var(--status-success-bg);
+      color: var(--status-success);
+      border: 1px solid var(--status-success-border);
+    }
+
+    .turn-body {
+      padding-left: 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    @container conv-island (max-width: 440px) {
+      .turn-body {
+        padding-left: 0;
+      }
+    }
+
+    /* 工具过程折叠摘要 */
+    .process-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      align-self: flex-start;
+      padding: 3px 8px 3px 6px;
+      border-radius: var(--radius-tag);
+      font-size: var(--text-xs);
+      color: var(--text-muted);
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .process-toggle:hover {
+      background: var(--bg-hover);
+      color: var(--text-secondary);
+    }
+
+    .process-toggle svg {
+      transition: transform var(--motion-fast) var(--ease-layout);
+    }
+
+    .process-toggle[aria-expanded="true"] svg.chev {
+      transform: rotate(90deg);
+    }
+
+    .process-steps {
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px 10px;
+      border-radius: var(--radius-control);
+      background: var(--surface-subtle-on-paper);
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+    }
+
+    .process-steps.is-open {
+      display: flex;
+    }
+
+    .process-step {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .process-step__ok {
+      color: var(--status-success);
+      flex-shrink: 0;
+    }
+
+    .assistant-prose {
+      margin: 0;
+      color: var(--text-main);
+      font-size: var(--text-md);
+      line-height: 1.68;
+    }
+
+    .assistant-quote {
+      margin: 2px 0;
+      padding: 8px 12px;
+      border-radius: var(--radius-control);
+      background: var(--surface-subtle-on-paper);
+      font-family: var(--font-emphasis);
+      font-size: 14.5px;
+      line-height: 1.72;
+      color: var(--text-secondary);
+    }
+
+    /* 上下文压缩分隔线 AgentStreamDivider */
+    .stream-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 2px 0;
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    .stream-divider::before,
+    .stream-divider::after {
+      content: "";
+      flex: 1 1 auto;
+      height: 1px;
+      background: var(--divider);
+    }
+
+    /* 无框编辑态中断行：彻底避免流里一块红框 + 底部一块恢复框的双重堆砌 */
+    .turn-fault-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 2px 0;
+      font-size: var(--text-sm);
+      color: var(--text-secondary);
+    }
+
+    .turn-fault-line__icon {
+      display: inline-flex;
+      flex-shrink: 0;
+      margin-top: 3px;
+    }
+
+    .turn-fault-line[data-tone="warning"] .turn-fault-line__icon {
+      color: var(--status-warning-accent);
+    }
+
+    .turn-fault-line[data-tone="danger"] .turn-fault-line__icon {
+      color: var(--status-danger);
+    }
+
+    .turn-fault-line[data-tone="resolved"] .turn-fault-line__icon {
+      color: var(--status-success);
+    }
+
+    .turn-fault-line__text {
+      flex: 1 1 auto;
+      min-width: 0;
+      line-height: 1.55;
+    }
+
+    .turn-fault-line__action {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 6px;
+      margin-left: 4px;
+      border-radius: var(--radius-tag);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      color: var(--accent-text);
+      transition: background-color var(--motion-fast) var(--ease-layout);
+      white-space: nowrap;
+      vertical-align: baseline;
+    }
+
+    .turn-fault-line__action:hover {
+      background: var(--accent-bg);
+    }
+
+    /* =========================================================================
+       5. 完整 nb-agent-ui Composer + 席位 C 核心：右下角模型锚点原生生长
+       ========================================================================= */
+    .acv-composer-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      width: 100%;
+      max-width: 784px;
+      margin: 0 auto;
+      padding: 4px 12px 6px;
+      gap: 0;
+      container-type: inline-size;
+      container-name: composer;
+    }
+
+    /* 输入框主纸面：100% 纯净专注，顶部严禁任何丑眉区 */
+    .composer-frame {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-panel);
+      background: var(--surface-elevated);
+      box-shadow: var(--shadow-composer);
+      transition: border-color var(--motion-fast) var(--ease-layout),
+                  box-shadow var(--motion-fast) var(--ease-layout);
+    }
+
+    .composer-frame:focus-within {
+      border-color: var(--accent-border);
+      box-shadow:
+        0 1px 2px rgba(53, 47, 39, 0.05),
+        0 0 0 3px var(--accent-bg);
+    }
+
+    .composer-frame.is-expanded .composer-editable {
+      min-height: 168px;
+    }
+
+    /* 已附加图片缩略图条（紧凑单行器物感） */
+    .composer-attachments {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 38px 0 12px;
+    }
+
+    .composer-attachments:empty {
+      display: none;
+    }
+
+    .attach-thumb {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 3px 6px 3px 3px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-color);
+      background: var(--surface-subtle-on-paper);
+      max-width: 224px;
+    }
+
+    .attach-thumb__img {
+      width: 34px;
+      height: 34px;
+      border-radius: 5px;
+      object-fit: cover;
+      flex-shrink: 0;
+      border: 1px solid var(--divider);
+    }
+
+    .attach-thumb__info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: 0;
+    }
+
+    .attach-thumb__tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-main);
+      line-height: 1.3;
+    }
+
+    .attach-thumb__idx {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 4px;
+      height: 15px;
+      border-radius: var(--radius-inline);
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      font-size: 10.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .attach-thumb__name {
+      font-size: 11px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      line-height: 1.3;
+    }
+
+    .attach-thumb__rm {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: var(--radius-inline);
+      color: var(--text-muted);
+      margin-left: 2px;
+      flex-shrink: 0;
+    }
+
+    .attach-thumb__rm:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    /* 正文输入区（真实支持内联 #1 芯片 + 实时打字改稿，无内部丑蓝框） */
+    .composer-editor {
+      position: relative;
+      padding: 10px 38px 6px 13px;
+    }
+
+    .composer-editable {
+      min-height: 44px;
+      max-height: 220px;
+      overflow-y: auto;
+      outline: none;
+      color: var(--text-main);
+      font-size: var(--text-md);
+      line-height: 1.62;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .composer-editable:focus,
+    .composer-editable:focus-visible {
+      outline: none;
+    }
+
+    .composer-editable:empty::before {
+      content: attr(data-placeholder);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    /* 行内 #1 图片标记（真实 nb-markdown PromptEditor 风格） */
+    .inline-img-token {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      vertical-align: baseline;
+      padding: 0 5px;
+      margin: 0 2px;
+      height: 20px;
+      line-height: 20px;
+      border-radius: var(--radius-inline);
+      background: var(--accent-bg);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-text);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+    }
+
+    .composer-expand {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+    }
+
+    /* 完整工具栏 */
+    .composer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 3px 7px 7px;
+      min-width: 0;
+    }
+
+    .composer-tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .composer-send-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 0 1 auto;
+    }
+
+    .composer-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 27px;
+      padding: 0 8px;
+      border-radius: var(--radius-control);
+      background: var(--surface-subtle-on-paper);
+      color: var(--text-secondary);
+      font-size: var(--text-xs);
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .composer-chip:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .composer-chip.is-accent {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+    }
+
+    @container composer (max-width: 420px) {
+      .composer-chip__label {
+        display: none;
+      }
+      .composer-chip {
+        padding: 0 7px;
+      }
+    }
+
+    /* 右下角角色优先模型锚点触发器（AgentRoleModelPicker） */
+    .model-anchor-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .model-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      max-width: 310px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: var(--radius-control);
+      border: 1px solid transparent;
+      background: var(--surface-subtle-on-paper);
+      color: var(--text-secondary);
+      font-size: var(--text-xs);
+      transition: background-color var(--motion-fast) var(--ease-layout),
+                  border-color var(--motion-fast) var(--ease-layout),
+                  color var(--motion-fast) var(--ease-layout);
+    }
+
+    .model-trigger:hover,
+    .model-trigger[aria-expanded="true"] {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    /* 故障态的模型锚点触发器：问题归属一目了然，且随时可点开完整选模型浮层 */
+    .model-trigger[data-fault="warning"] {
+      background: var(--status-warning-bg);
+      border-color: var(--status-warning-border);
+      color: var(--text-main);
+    }
+
+    .model-trigger[data-fault="warning"]:hover {
+      border-color: var(--status-warning);
+    }
+
+    .model-trigger[data-fault="danger"] {
+      background: var(--status-danger-bg);
+      border-color: var(--status-danger-border);
+      color: var(--text-main);
+    }
+
+    .model-trigger[data-fault="danger"]:hover {
+      border-color: var(--status-danger);
+    }
+
+    .model-trigger[data-just-recovered="true"] {
+      background: var(--status-success-bg);
+      border-color: var(--status-success-border);
+      color: var(--text-main);
+    }
+
+    .model-trigger__text {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .model-trigger__role {
+      color: var(--text-main);
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .model-trigger__sep {
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .model-trigger__model {
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .model-trigger__effort {
+      color: var(--accent-text);
+      flex-shrink: 0;
+    }
+
+    .model-trigger__fault-tag {
+      font-size: 11px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .model-trigger[data-fault="warning"] .model-trigger__fault-tag {
+      color: var(--status-warning);
+    }
+
+    .model-trigger[data-fault="danger"] .model-trigger__fault-tag {
+      color: var(--status-danger);
+    }
+
+    .model-trigger__chev {
+      width: 12px;
+      height: 12px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    @container composer (max-width: 420px) {
+      .model-trigger {
+        max-width: 215px;
+      }
+      .model-trigger__role,
+      .model-trigger__sep--role,
+      .model-trigger__effort {
+        display: none;
+      }
+    }
+
+    /* 发送键：建筑感圆角方键（8px），严禁大圆胶囊 */
+    .send-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-button);
+      border: 1px solid transparent;
+      background: var(--accent-main);
+      color: var(--text-inverse);
+      flex-shrink: 0;
+      transition: background-color var(--motion-fast) var(--ease-layout),
+                  border-color var(--motion-fast) var(--ease-layout),
+                  color var(--motion-fast) var(--ease-layout);
+    }
+
+    .send-btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .send-btn:disabled {
+      background: var(--surface-subtle-on-paper);
+      border-color: var(--border-color);
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    /* =========================================================================
+       6. 席位 C 核心创意：从右下角模型锚点原生生长的紧凑恢复底座
+       - 顶边精微锚尖（--anchor-arrow-right）严格对准上方模型按钮中心，而非发送键
+       - 宽栏右对齐紧凑精致，左侧 100% 留白透气；窄栏 380px 自然铺满零换行孤儿
+       ========================================================================= */
+    .anchor-pod-shell {
+      display: grid;
+      grid-template-rows: 1fr;
+      margin-top: 8px;
+      transition: grid-template-rows var(--motion-base) var(--ease-layout),
+                  margin-top var(--motion-base) var(--ease-layout),
+                  opacity var(--motion-base) var(--ease-layout);
+    }
+
+    .anchor-pod-shell.is-hidden {
+      grid-template-rows: 0fr;
+      margin-top: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .anchor-pod-shell__inner {
+      overflow: hidden;
+      display: flex;
+      justify-content: flex-end;
+      padding: 5px 1px 1px; /* 顶留 5px 容纳精准对准模型按钮的微锚尖 */
+      margin-top: -4px;
+    }
+
+    .anchor-pod {
+      --anchor-arrow-right: 118px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: fit-content;
+      min-width: min(100%, 428px);
+      max-width: min(100%, 540px);
+      border-radius: var(--radius-menu);
+      border: 1px solid var(--border-color);
+      background: var(--surface-pod);
+      box-shadow: var(--shadow-pod);
+      transition: border-color var(--motion-fast) var(--ease-layout),
+                  box-shadow var(--motion-fast) var(--ease-layout);
+    }
+
+    /* 精准对准右下角模型按钮中心的建筑感微锚尖 */
+    .anchor-pod::before {
+      content: "";
+      position: absolute;
+      top: -5px;
+      right: var(--anchor-arrow-right);
+      width: 8px;
+      height: 8px;
+      background: var(--surface-pod);
+      border-top: 1px solid var(--border-color);
+      border-left: 1px solid var(--border-color);
+      transform: translateX(50%) rotate(45deg);
+      border-top-left-radius: 1.5px;
+    }
+
+    .anchor-pod[data-tone="warning"] {
+      border-color: var(--status-warning-border);
+    }
+
+    .anchor-pod[data-tone="warning"]::before {
+      border-top-color: var(--status-warning-border);
+      border-left-color: var(--status-warning-border);
+    }
+
+    .anchor-pod[data-tone="danger"] {
+      border-color: var(--status-danger-border);
+    }
+
+    .anchor-pod[data-tone="danger"]::before {
+      border-top-color: var(--status-danger-border);
+      border-left-color: var(--status-danger-border);
+    }
+
+    .anchor-pod.is-pulsing {
+      box-shadow: 0 0 0 2px var(--accent-border), var(--shadow-pod);
+    }
+
+    @container composer (max-width: 500px) {
+      .anchor-pod {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+      }
+    }
+
+    /* 上行：直白诊断 + 主动作 + 解除动作 */
+    .pod-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 8px 11px;
+    }
+
+    @container composer (max-width: 500px) {
+      .pod-head {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 9px 10px 8px;
+      }
+    }
+
+    .pod-diag {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .pod-diag__icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .anchor-pod[data-tone="warning"] .pod-diag__icon {
+      color: var(--status-warning-accent);
+    }
+
+    .anchor-pod[data-tone="danger"] .pod-diag__icon {
+      color: var(--status-danger);
+    }
+
+    .pod-diag__copy {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .pod-diag__title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      line-height: 1.38;
+    }
+
+    .pod-diag__desc {
+      font-size: var(--text-xs);
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .pod-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    /* 区域内至多一个实底主按钮，圆角严格 7px */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 27px;
+      padding: 0 10px;
+      border-radius: var(--radius-control);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background-color var(--motion-fast) var(--ease-layout),
+                  border-color var(--motion-fast) var(--ease-layout),
+                  color var(--motion-fast) var(--ease-layout);
+    }
+
+    .btn--primary {
+      background: var(--accent-main);
+      color: var(--text-inverse);
+    }
+
+    .btn--primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn--secondary {
+      background: var(--surface-pod-chip);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+    }
+
+    .btn--secondary:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+
+    /* 下行：紧贴模型的一键换用带（发丝线两头缩进不顶边） */
+    .pod-switch {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 11px 8px;
+    }
+
+    .pod-switch::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 11px;
+      right: 11px;
+      height: 1px;
+      background: var(--divider);
+    }
+
+    .pod-switch__lead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .pod-switch__chips {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .pod-switch__label {
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .pod-switch__more {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: var(--radius-tag);
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      margin-left: auto;
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .pod-switch__more:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    /* 窄栏 380px 下：自动将「直接换用 / 全部模型 ▾」收成精巧一行，下方整齐排两枚模型芯片，零孤儿换行 */
+    @container composer (max-width: 500px) {
+      .pod-switch {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        padding: 7px 10px 9px;
+      }
+      .pod-switch::before {
+        left: 10px;
+        right: 10px;
+      }
+      .pod-switch__more--wide {
+        display: none;
+      }
+    }
+
+    @container composer (min-width: 501px) {
+      .pod-switch__more--narrow {
+        display: none;
+      }
+    }
+
+    /* 推荐可用模型按钮：建筑感 7px 圆角 + 真实品牌 SVG 标志 */
+    .model-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 9px 0 7px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-color);
+      background: var(--surface-pod-chip);
+      color: var(--text-main);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      transition: background-color var(--motion-fast) var(--ease-layout),
+                  border-color var(--motion-fast) var(--ease-layout),
+                  color var(--motion-fast) var(--ease-layout);
+      white-space: nowrap;
+    }
+
+    .model-chip:hover {
+      border-color: var(--accent-border);
+      background: var(--accent-bg);
+      color: var(--accent-text);
+    }
+
+    .model-chip__meta {
+      font-size: 10.5px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    .model-chip:hover .model-chip__meta {
+      color: var(--accent-text);
+    }
+
+    /* =========================================================================
+       7. 底部完整状态行 AgentStatusBar（与输入框严格等宽齐缘）
+       ========================================================================= */
+    .acv-status {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: calc(100% - 24px);
+      max-width: 760px;
+      height: 26px;
+      margin: 0 auto 4px;
+      padding: 0 6px;
+      flex-shrink: 0;
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      white-space: nowrap;
+      container-type: inline-size;
+    }
+
+    .acv-status__left,
+    .acv-status__right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .context-meter {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 5px;
+      margin-left: -5px;
+      border-radius: var(--radius-inline);
+      color: var(--text-muted);
+      font-size: var(--text-2xs);
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .context-meter:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .status-metric {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .status-recovered-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--status-success);
+      font-size: var(--text-2xs);
+      opacity: 0;
+      transition: opacity var(--motion-base) var(--ease-layout);
+    }
+
+    .status-recovered-pill.is-visible {
+      opacity: 1;
+    }
+
+    @container (max-width: 420px) {
+      .status-metric--secondary {
+        display: none;
+      }
+    }
+
+    /* =========================================================================
+       8. 完整弹出菜单：+ 菜单 / 审批菜单 / 角色优先模型选择器 (AgentRoleModelPicker)
+       - 锚定于 .composer-frame 自身，绝不被下方的恢复底座顶飞！
+       ========================================================================= */
+    .popover {
+      position: absolute;
+      z-index: 40;
+      border-radius: var(--radius-menu);
+      border: 1px solid var(--border-color);
+      background: var(--bg-panel);
+      box-shadow: var(--shadow-popover);
+      color: var(--text-main);
+      display: none;
+    }
+
+    .popover.is-open {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .menu-popover {
+      padding: 4px;
+      min-width: 196px;
+    }
+
+    .menu-popover--plus {
+      bottom: calc(100% + 6px);
+      left: 0;
+    }
+
+    .menu-popover--approval {
+      bottom: calc(100% + 6px);
+      left: 96px;
+      min-width: 236px;
+    }
+
+    .menu-popover--head-more {
+      top: 40px;
+      right: 12px;
+      min-width: 176px;
+    }
+
+    .menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: var(--radius-tag);
+      text-align: left;
+      font-size: var(--text-xs);
+      color: var(--text-main);
+      transition: background-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .menu-item:hover {
+      background: var(--bg-hover);
+    }
+
+    .menu-item__col {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .menu-item__sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .menu-item__check {
+      width: 13px;
+      height: 13px;
+      color: var(--accent-text);
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+
+    /* 角色优先模型选择器浮层：紧贴 composer-frame 右上缘（6px 间距），定高不跳变 */
+    .picker-popover {
+      bottom: calc(100% + 6px);
+      right: 0;
+      width: min(376px, 100%);
+      height: 392px;
+      overflow: hidden;
+    }
+
+    .picker-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 42px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--divider);
+      flex-shrink: 0;
+    }
+
+    .picker-search-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1 1 auto;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-color);
+      background: var(--bg-input);
+    }
+
+    .picker-search-input {
+      border: 0;
+      outline: none;
+      background: transparent;
+      font-size: var(--text-xs);
+      width: 100%;
+      color: var(--text-main);
+    }
+
+    .picker-top-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 26px;
+      padding: 0 7px;
+      border-radius: var(--radius-tag);
+      font-size: var(--text-xs);
+      color: var(--text-muted);
+      transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .picker-top-action:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .picker-top-spacer {
+      margin-left: auto;
+    }
+
+    .picker-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scrollbar-width: thin;
+    }
+
+    .picker-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px 4px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .picker-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 8px;
+      border-radius: var(--radius-control);
+      text-align: left;
+      transition: background-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .picker-row:hover:not(:disabled) {
+      background: var(--bg-hover);
+    }
+
+    .picker-row.is-active {
+      background: var(--accent-bg);
+    }
+
+    .picker-row.is-faulted {
+      background: var(--status-warning-bg);
+    }
+
+    .picker-row.is-faulted-danger {
+      background: var(--status-danger-bg);
+    }
+
+    .picker-row:disabled:not(.is-faulted):not(.is-faulted-danger) {
+      opacity: 0.62;
+      cursor: not-allowed;
+    }
+
+    .picker-row:disabled {
+      cursor: not-allowed;
+    }
+
+    .picker-row__badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: var(--radius-tag);
+      background: var(--surface-subtle-on-paper);
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .picker-row__main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1 1 auto;
+      gap: 1px;
+    }
+
+    .picker-row__line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .picker-row__name {
+      font-size: var(--text-xs);
+      font-weight: 600;
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+
+    .picker-row__tag {
+      padding: 0 5px;
+      height: 16px;
+      line-height: 16px;
+      border-radius: var(--radius-inline);
+      background: var(--surface-subtle-on-paper);
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+
+    .picker-row__bound {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .picker-row__sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .picker-row__sub.is-problem,
+    .picker-row__bound.is-problem {
+      color: var(--status-warning);
+      font-weight: 500;
+    }
+
+    .picker-row__sub.is-danger,
+    .picker-row__bound.is-danger {
+      color: var(--status-danger);
+      font-weight: 500;
+    }
+
+    /* 底部思考档刻度线（house-style：一条带刻度的线） */
+    .picker-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 12px;
+      border-top: 1px solid var(--divider);
+      background: var(--surface-subtle-on-paper);
+      flex-shrink: 0;
+    }
+
+    .picker-foot__label {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .effort-rail {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex: 1 1 auto;
+      max-width: 210px;
+      padding: 0 4px;
+    }
+
+    .effort-rail::before {
+      content: "";
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      top: 9px;
+      height: 1.5px;
+      background: var(--border-strong);
+      z-index: 0;
+    }
+
+    .effort-stop {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      border-radius: var(--radius-inline);
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .effort-stop__tick {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border-strong);
+      background: var(--bg-panel);
+      transition: transform var(--motion-fast) var(--ease-layout),
+                  border-color var(--motion-fast) var(--ease-layout),
+                  background-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .effort-stop:hover .effort-stop__tick {
+      border-color: var(--accent-main);
+    }
+
+    .effort-stop[aria-pressed="true"] {
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+
+    .effort-stop[aria-pressed="true"] .effort-stop__tick {
+      border-color: var(--accent-main);
+      background: var(--accent-main);
+      transform: scale(1.15);
+    }
+
+    /* 轻量反馈轻提示（仅当点击去查看服务商 / 去换密钥 / 去绑定模型时展示模拟跳转） */
+    .action-toast {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-6px);
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-color);
+      background: var(--surface-elevated);
+      box-shadow: var(--shadow-popover);
+      font-size: var(--text-xs);
+      color: var(--text-main);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+      white-space: nowrap;
+      max-width: calc(100% - 24px);
+    }
+
+    .action-toast.is-open {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <!-- 外部极轻演示控制条 -->
+    <div class="demo-bar" role="region" aria-label="原型演示控制">
+      <div class="demo-bar__group">
+        <div class="view-switch" role="group" aria-label="故障场景">
+          <button type="button" class="view-switch__btn" data-scenario="quota" aria-pressed="true">
+            <span class="dot dot--warn" aria-hidden="true"></span>额度用完
+          </button>
+          <button type="button" class="view-switch__btn" data-scenario="auth" aria-pressed="false">
+            <span class="dot dot--danger" aria-hidden="true"></span>密钥被拒 401
+          </button>
+          <button type="button" class="view-switch__btn" data-scenario="disabled" aria-pressed="false">
+            <span class="dot dot--warn" aria-hidden="true"></span>模型已停用
+          </button>
+          <button type="button" class="view-switch__btn" data-scenario="role-unbound" aria-pressed="false">
+            <span class="dot dot--warn" aria-hidden="true"></span>角色未绑模型
+          </button>
+        </div>
+      </div>
+
+      <div class="demo-bar__group">
+        <div class="view-switch" role="group" aria-label="宽度切换">
+          <button type="button" class="view-switch__btn" data-width="920" aria-pressed="true">宽栏 920</button>
+          <button type="button" class="view-switch__btn" data-width="380" aria-pressed="false">侧栏 380</button>
+        </div>
+        <span class="demo-bar__sep" aria-hidden="true"></span>
+        <div class="view-switch" role="group" aria-label="明暗切换">
+          <button type="button" class="view-switch__btn" data-appearance="light" aria-pressed="true">亮色</button>
+          <button type="button" class="view-switch__btn" data-appearance="dark" aria-pressed="false">暗色</button>
+        </div>
+        <span class="demo-bar__sep" aria-hidden="true"></span>
+        <button type="button" class="demo-reset" id="btnReset">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span id="resetLabel">重置故障态</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- NeuroBook 对话视图岛 -->
+    <main class="nb-island" id="island" data-width="920">
+      <div class="action-toast" id="actionToast" role="status" aria-live="polite"></div>
+
+      <!-- 顶栏 AgentConversationHead -->
+      <header class="acv-head">
+        <div class="acv-head__left">
+          <button type="button" class="icon-btn" id="btnNewSession" title="新建对话" aria-label="新建对话">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          </button>
+          <button type="button" class="acv-head__title-btn" id="btnSessionTitle" title="切换章节对话">
+            <svg class="acv-head__title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
+            <span class="acv-head__title-text">第三章节奏调整</span>
+            <svg class="acv-head__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+        <div class="acv-head__right">
+          <button type="button" class="icon-btn" id="btnHeadMore" title="更多操作" aria-label="更多操作" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 顶栏更多菜单 -->
+      <div class="popover menu-popover menu-popover--head-more" id="headMorePopover" role="menu">
+        <button type="button" class="menu-item" data-toast="已打开上下文检查器（当前占用 13%）">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+          <span>查看上下文占用</span>
+        </button>
+        <button type="button" class="menu-item" data-toast="已打开本会话分支树">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9"/><path d="M12 12v3"/></svg>
+          <span>查看会话树</span>
+        </button>
+        <button type="button" class="menu-item" data-toast="已切换消息视图模式">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+          <span>原始消息视图</span>
+        </button>
+      </div>
+
+      <!-- 消息流 -->
+      <section class="acv-stream" id="stream" aria-label="对话消息流">
+        <div class="acv-stream__col" id="streamCol"></div>
+      </section>
+
+      <!-- 完整 nb-agent-ui Composer + 席位 C 模型锚点生长恢复带 -->
+      <footer class="acv-composer-wrap" id="composerWrap">
+        <!-- 100% 清爽纯净的 Composer 外框（所有弹层锚定于此框，不被下方恢复带顶偏！） -->
+        <div class="composer-frame" id="composerFrame">
+          <!-- + 菜单 -->
+          <div class="popover menu-popover menu-popover--plus" id="plusPopover" role="menu">
+            <button type="button" class="menu-item" id="plusAttachImg">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+              <span>添加参考图</span>
+            </button>
+            <button type="button" class="menu-item" data-insert="@第三章·雨巷 ">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>
+              <span>引用章节或设定（@）</span>
+            </button>
+            <button type="button" class="menu-item" data-insert="$节奏审校 ">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+              <span>调用写作技能（$）</span>
+            </button>
+            <button type="button" class="menu-item" data-insert="/compact ">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20 17 4"/></svg>
+              <span>输入斜杠命令（/）</span>
+            </button>
+          </div>
+
+          <!-- 审批模式菜单 -->
+          <div class="popover menu-popover menu-popover--approval" id="approvalPopover" role="menu">
+            <button type="button" class="menu-item" data-approval="ask">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+              <span class="menu-item__col">
+                <span>改稿前询问</span>
+                <span class="menu-item__sub">修改正文与设定前先请我确认</span>
+              </span>
+              <svg class="menu-item__check" data-check="ask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            </button>
+            <button type="button" class="menu-item" data-approval="auto">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+              <span class="menu-item__col">
+                <span>直接落稿</span>
+                <span class="menu-item__sub">自动写入草稿并保留版本记录</span>
+              </span>
+              <svg class="menu-item__check" data-check="auto" style="visibility:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            </button>
+            <button type="button" class="menu-item" data-approval="readonly">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+              <span class="menu-item__col">
+                <span>只给建议</span>
+                <span class="menu-item__sub">只读分析，不改动任何章节文件</span>
+              </span>
+              <svg class="menu-item__check" data-check="readonly" style="visibility:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            </button>
+          </div>
+
+          <!-- 真实风格 AgentRoleModelPicker 弹出层（紧贴输入框右上方 6px） -->
+          <div class="popover picker-popover" id="modelPickerPopover" role="dialog" aria-label="选择角色与模型">
+            <div class="picker-top" id="pickerTop"></div>
+            <div class="picker-body" id="pickerBody"></div>
+            <div class="picker-foot" id="pickerFoot">
+              <span class="picker-foot__label">思考强度</span>
+              <div class="effort-rail" role="group" aria-label="思考强度" id="effortRail">
+                <button type="button" class="effort-stop" data-effort="off" aria-pressed="false">
+                  <span class="effort-stop__tick"></span><span>关</span>
+                </button>
+                <button type="button" class="effort-stop" data-effort="low" aria-pressed="true">
+                  <span class="effort-stop__tick"></span><span>低</span>
+                </button>
+                <button type="button" class="effort-stop" data-effort="medium" aria-pressed="false">
+                  <span class="effort-stop__tick"></span><span>中</span>
+                </button>
+                <button type="button" class="effort-stop" data-effort="high" aria-pressed="false">
+                  <span class="effort-stop__tick"></span><span>高</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 图片附件缩略图条 -->
+          <div class="composer-attachments" id="composerAttachments"></div>
+
+          <!-- 正文草稿输入区（支持真实内联 #1 图片标记与自由打字） -->
+          <div class="composer-editor">
+            <div
+              class="composer-editable"
+              id="draftInput"
+              contenteditable="true"
+              role="textbox"
+              aria-multiline="true"
+              aria-label="给写作助手发消息"
+              data-placeholder="继续输入修改要求，输入 @ 引用章节或设定…"
+            ></div>
+            <button type="button" class="icon-btn icon-btn--sm composer-expand" id="btnExpand" title="展开输入框" aria-label="展开输入框" aria-pressed="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
+            </button>
+          </div>
+
+          <!-- 完整工具栏 -->
+          <div class="composer-toolbar">
+            <div class="composer-tools">
+              <button type="button" class="icon-btn icon-btn--sm" id="btnPlus" title="添加附件、引用或命令" aria-label="添加附件、引用或命令" aria-expanded="false">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              </button>
+              <button type="button" class="composer-chip" id="btnMode" title="切换模式（普通 / 计划）">
+                <svg id="modeIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                <span class="composer-chip__label" id="modeLabel">普通</span>
+              </button>
+              <button type="button" class="composer-chip" id="btnApproval" title="权限与改稿方式" aria-expanded="false">
+                <svg id="approvalIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+                <span class="composer-chip__label" id="approvalLabel">询问</span>
+              </button>
+            </div>
+
+            <div class="composer-send-group">
+              <!-- 右下角角色优先模型选择锚点（故障态依然可点开！） -->
+              <div class="model-anchor-wrap">
+                <button type="button" class="model-trigger" id="btnModelPicker" aria-haspopup="dialog" aria-expanded="false"></button>
+              </div>
+              <button type="button" class="send-btn" id="btnSend" title="发送" aria-label="发送">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================================================================
+             席位 C 核心创意：从右下角模型锚点原生生长的紧凑恢复底座
+             ================================================================ -->
+        <div class="anchor-pod-shell" id="anchorPodShell" role="region" aria-label="模型故障恢复">
+          <div class="anchor-pod-shell__inner">
+            <div class="anchor-pod" id="anchorPod" data-tone="warning"></div>
+          </div>
+        </div>
+      </footer>
+
+      <!-- 输入框下方完整状态行 AgentStatusBar -->
+      <div class="acv-status" aria-label="会话用量与上下文">
+        <div class="acv-status__left">
+          <button type="button" class="context-meter tabular" id="btnContextMeter" title="上下文占用：20.8k / 160k tokens（13%）">
+            <svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true">
+              <circle cx="9" cy="9" r="6.5" fill="none" stroke="var(--border-strong)" stroke-width="2.1" opacity="0.55" />
+              <circle cx="9" cy="9" r="6.5" fill="none" stroke="var(--text-secondary)" stroke-width="2.1" stroke-dasharray="40.84" stroke-dashoffset="35.5" stroke-linecap="round" transform="rotate(-90 9 9)" />
+            </svg>
+            <span>13%</span>
+          </button>
+          <span class="status-recovered-pill" id="statusRecoveredPill" role="status" aria-live="polite">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            <span id="statusRecoveredText">已恢复发送</span>
+          </span>
+        </div>
+        <div class="acv-status__right tabular">
+          <span class="status-metric status-metric--secondary" title="累计上下文 Token">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>162.4k
+          </span>
+          <span class="status-metric status-metric--secondary" title="输入 Token">↓0</span>
+          <span class="status-metric status-metric--secondary" title="输出 Token">↑0</span>
+          <span class="status-metric status-metric--secondary" title="提示缓存命中率">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>62%
+          </span>
+          <span class="status-metric" title="本会话估算费用">$0.07</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /* =========================================================================
+       品牌图标 SVG 与参考图（全内联零外链）
+       ========================================================================= */
+    const PROVIDER_ICONS = {
+      anthropic: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" stroke="#C96442" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+      deepseek: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5c4.7 0 8.5 3.6 8.5 8.1 0 4.6-3.8 8.4-8.5 8.4-3.7 0-6.9-2.3-8-5.6 1.8.8 3.6.5 4.8-.9 1.1-1.3 1.2-3.4.3-5.1 1-.3 1.9-.5 2.9-.5Z" fill="#4D6BFE" fill-opacity="0.2" stroke="#4D6BFE" stroke-width="1.8" stroke-linejoin="round"/></svg>`,
+      openrouter: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="6" cy="12" r="2.5" stroke="#6466F1" stroke-width="1.9"/><circle cx="18" cy="7" r="2.5" stroke="#6466F1" stroke-width="1.9"/><circle cx="18" cy="17" r="2.5" stroke="#6466F1" stroke-width="1.9"/><path d="M8.4 11.1 15.6 8M8.4 12.9 15.6 16" stroke="#6466F1" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+      ollama: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/><circle cx="9.5" cy="12" r="1.4" fill="currentColor"/><circle cx="14.5" cy="12" r="1.4" fill="currentColor"/></svg>`,
+    };
+
+    const FAULT_ICONS = {
+      quota: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>`,
+      auth: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>`,
+      disabled: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>`,
+      "role-unbound": `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" x2="8" y1="2" y2="5"/><line x1="2" x2="5" y1="8" y2="8"/><line x1="16" x2="16" y1="19" y2="22"/><line x1="19" x2="22" y1="16" y2="16"/></svg>`,
+    };
+
+    const ROLE_ICONS = {
+      star: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+      pen: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`,
+      zap: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>`,
+      search: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+    };
+
+    const REF_IMAGE_URI = "data:image/svg+xml;utf8," + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#19232d"/>
+            <stop offset="55%" stop-color="#283847"/>
+            <stop offset="100%" stop-color="#3c3a37"/>
+          </linearGradient>
+          <radialGradient id="lamp" cx="0.62" cy="0.34" r="0.34">
+            <stop offset="0%" stop-color="#f6d594" stop-opacity="0.95"/>
+            <stop offset="45%" stop-color="#d89f57" stop-opacity="0.32"/>
+            <stop offset="100%" stop-color="#d89f57" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="160" height="160" fill="url(#sky)"/>
+        <path d="M0 160V46l48 16v98z" fill="#171b20"/>
+        <path d="M160 160V34l-52 22v104z" fill="#1b2026"/>
+        <rect width="160" height="160" fill="url(#lamp)"/>
+        <circle cx="99" cy="54" r="5" fill="#fff2cc"/>
+        <path d="M48 160l28-56h18l14 56z" fill="#232930"/>
+        <ellipse cx="86" cy="134" rx="22" ry="6" fill="#d9a45c" fill-opacity="0.28"/>
+        <g stroke="#b8cbe0" stroke-opacity="0.28" stroke-width="1">
+          <line x1="22" y1="14" x2="14" y2="56"/><line x1="58" y1="22" x2="50" y2="68"/>
+          <line x1="126" y1="18" x2="118" y2="62"/><line x1="84" y1="74" x2="76" y2="116"/>
+          <line x1="138" y1="88" x2="130" y2="132"/><line x1="34" y1="92" x2="26" y2="136"/>
+        </g>
+      </svg>`
+    );
+
+    /* =========================================================================
+       模型库与 4 种真实故障场景
+       ========================================================================= */
+    const MODELS = {
+      "deepseek-chat": {
+        key: "deepseek-chat",
+        label: "DeepSeek Chat",
+        provider: "deepseek",
+        providerName: "DeepSeek",
+        facts: "128K · $0.27 / $1.1",
+        tag: "",
+      },
+      "claude-sonnet": {
+        key: "claude-sonnet",
+        label: "Claude Sonnet",
+        provider: "anthropic",
+        providerName: "Anthropic",
+        facts: "200K · $3 / $15",
+        tag: "",
+      },
+      "claude-opus-45": {
+        key: "claude-opus-45",
+        label: "Claude Opus 4.5",
+        provider: "anthropic",
+        providerName: "Anthropic",
+        facts: "200K · $15 / $75",
+        tag: "",
+      },
+      "openrouter-claude": {
+        key: "openrouter-claude",
+        label: "OpenRouter · Sonnet",
+        provider: "openrouter",
+        providerName: "OpenRouter",
+        facts: "200K · 路由",
+        tag: "",
+      },
+      "qwen3-8b": {
+        key: "qwen3-8b",
+        label: "qwen3:8b",
+        provider: "ollama",
+        providerName: "Ollama 本地",
+        facts: "32K · 本地免费",
+        tag: "本地",
+      },
+    };
+
+    const SCENARIOS = {
+      quota: {
+        id: "quota",
+        tone: "warning",
+        icon: FAULT_ICONS.quota,
+        roleKey: "primary",
+        roleName: "主力",
+        roleIcon: ROLE_ICONS.star,
+        modelKey: "deepseek-chat",
+        triggerFaultTag: "额度用完",
+        title: "DeepSeek 额度或余额已用完",
+        desc: "充值或恢复额度后可继续发送。",
+        primaryAction: { id: "provider", label: "去查看服务商", toast: "已打开「设置 → 模型服务商 → DeepSeek」" },
+        secondaryAction: { id: "resume", label: "已恢复，继续", recoverNote: "已确认 DeepSeek 额度恢复，可继续发送" },
+        recommended: ["claude-sonnet", "qwen3-8b"],
+        draftParts: [{ type: "text", value: "不用加环境描写，只留动作。" }],
+        attachments: [],
+        streamFault: {
+          userText: "把雨声删掉，直接切到脚步声停在门外那一拍。",
+          time: "09:06",
+          note: "DeepSeek 额度已用完，本次回复未发出。",
+        },
+        unavailableModels: { "deepseek-chat": "额度已用完" },
+      },
+      auth: {
+        id: "auth",
+        tone: "danger",
+        icon: FAULT_ICONS.auth,
+        roleKey: "primary",
+        roleName: "主力",
+        roleIcon: ROLE_ICONS.star,
+        modelKey: "openrouter-claude",
+        triggerFaultTag: "密钥被拒",
+        title: "OpenRouter 密钥被拒（401）",
+        desc: "更换有效密钥后可继续，草稿与参考图已保留。",
+        primaryAction: { id: "change-key", label: "去换密钥", toast: "已打开「设置 → OpenRouter → 更换 API 密钥」" },
+        secondaryAction: { id: "resume", label: "已恢复，继续", recoverNote: "已确认 OpenRouter 密钥有效，可继续发送" },
+        recommended: ["deepseek-chat", "claude-sonnet"],
+        draftParts: [
+          { type: "text", value: "按 " },
+          { type: "img", index: 1 },
+          { type: "text", value: " 这张雨夜街灯的冷暖反差，把第三章结尾的压迫感再收紧一点。" },
+        ],
+        attachments: [
+          { id: "img-1", index: 1, name: "雨夜青巷参考图.png", src: REF_IMAGE_URI },
+        ],
+        streamFault: {
+          userText: "参考这张构图，把巷口灯影落到他鞋尖这一句改得更短促。",
+          time: "09:14",
+          note: "OpenRouter 密钥验证未通过（401），本次回复未发出。",
+        },
+        unavailableModels: { "openrouter-claude": "密钥被拒（401）" },
+      },
+      disabled: {
+        id: "disabled",
+        tone: "warning",
+        icon: FAULT_ICONS.disabled,
+        roleKey: null,
+        roleName: null,
+        roleIcon: null,
+        modelKey: "claude-opus-45",
+        triggerFaultTag: "已停用",
+        title: "当前模型 Claude Opus 4.5 已停用",
+        desc: "重新启用即可继续使用。",
+        primaryAction: { id: "enable", label: "重新启用", recovers: true, recoverNote: "已重新启用 Claude Opus 4.5，可继续发送" },
+        secondaryAction: null,
+        recommended: ["claude-sonnet", "deepseek-chat"],
+        draftParts: [{ type: "text", value: "把林砚推门进巷子那一段拆成两句短句，节奏快一点。" }],
+        attachments: [],
+        streamFault: null,
+        unavailableModels: { "claude-opus-45": "已在设置中停用" },
+      },
+      "role-unbound": {
+        id: "role-unbound",
+        tone: "warning",
+        icon: FAULT_ICONS["role-unbound"],
+        roleKey: "writing",
+        roleName: "写作",
+        roleIcon: ROLE_ICONS.pen,
+        modelKey: null,
+        triggerFaultTag: "未绑模型",
+        title: "「写作」角色还未绑定模型",
+        desc: "绑定后自动按该角色发话，也可本次直接换用。",
+        primaryAction: { id: "bind-role", label: "去绑定模型", toast: "已打开「设置 → 模型角色 → 写作」" },
+        secondaryAction: null,
+        recommended: ["claude-sonnet", "deepseek-chat"],
+        draftParts: [{ type: "text", value: "帮我核对一下前两章里青铜怀表的出现时间有没有冲突。" }],
+        attachments: [],
+        streamFault: null,
+        unavailableModels: {},
+      },
+    };
+
+    const EFFORT_LABELS = { off: "关", low: "低", medium: "中", high: "高" };
+
+    /* =========================================================================
+       应用状态
+       ========================================================================= */
+    const state = {
+      scenarioId: "quota",
+      appearance: "light",
+      width: 920,
+      faultActive: true,
+      recoveredNote: "",
+      activeRoleKey: "primary",
+      activeModelKey: "deepseek-chat",
+      effort: "low",
+      mode: "normal",
+      approval: "ask",
+      expanded: false,
+      attachments: [],
+      processExpanded: false,
+      pickerTab: "roles",
+      pickerFinding: false,
+      pickerQuery: "",
+      sentMessages: [],
+      justRecovered: false,
+    };
+
+    let toastTimer = null;
+    let recoveredHighlightTimer = null;
+
+    const $ = (sel) => document.querySelector(sel);
+    const island = $("#island");
+    const streamCol = $("#streamCol");
+    const stream = $("#stream");
+    const draftInput = $("#draftInput");
+    const composerFrame = $("#composerFrame");
+    const composerAttachments = $("#composerAttachments");
+    const btnModelPicker = $("#btnModelPicker");
+    const btnSend = $("#btnSend");
+    const anchorPodShell = $("#anchorPodShell");
+    const anchorPod = $("#anchorPod");
+    const statusRecoveredPill = $("#statusRecoveredPill");
+    const statusRecoveredText = $("#statusRecoveredText");
+    const btnReset = $("#btnReset");
+    const resetLabel = $("#resetLabel");
+    const actionToast = $("#actionToast");
+
+    const popovers = {
+      plus: $("#plusPopover"),
+      approval: $("#approvalPopover"),
+      headMore: $("#headMorePopover"),
+      picker: $("#modelPickerPopover"),
+    };
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function setDraftParts(parts) {
+      draftInput.innerHTML = parts.map((p) => {
+        if (p.type === "img") {
+          return `<span class="inline-img-token" contenteditable="false" data-img-token="${p.index}">#${p.index}</span>`;
+        }
+        return escapeHtml(p.value);
+      }).join("");
+    }
+
+    function getDraftPlainText() {
+      return (draftInput.innerText || draftInput.textContent || "").trim();
+    }
+
+    function showToast(msg) {
+      actionToast.textContent = msg;
+      actionToast.classList.add("is-open");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        actionToast.classList.remove("is-open");
+      }, 2600);
+    }
+
+    function closeAllPopovers(except = null) {
+      Object.entries(popovers).forEach(([key, el]) => {
+        if (key !== except) el.classList.remove("is-open");
+      });
+      $("#btnPlus").setAttribute("aria-expanded", String(except === "plus" && popovers.plus.classList.contains("is-open")));
+      $("#btnApproval").setAttribute("aria-expanded", String(except === "approval" && popovers.approval.classList.contains("is-open")));
+      $("#btnHeadMore").setAttribute("aria-expanded", String(except === "headMore" && popovers.headMore.classList.contains("is-open")));
+      btnModelPicker.setAttribute("aria-expanded", String(except === "picker" && popovers.picker.classList.contains("is-open")));
+    }
+
+    /* 动态计算微锚尖位置，让它始终严丝合缝地对准右下角模型按钮的水平中心 */
+    function alignPodArrowToModelTrigger() {
+      if (!state.faultActive) return;
+      requestAnimationFrame(() => {
+        const podRect = anchorPod.getBoundingClientRect();
+        const trigRect = btnModelPicker.getBoundingClientRect();
+        if (podRect.width === 0 || trigRect.width === 0) return;
+        const trigCenterX = trigRect.left + trigRect.width / 2;
+        const rightOffset = Math.max(24, Math.min(podRect.width - 24, podRect.right - trigCenterX));
+        anchorPod.style.setProperty("--anchor-arrow-right", `${Math.round(rightOffset)}px`);
+      });
+    }
+
+    /* =========================================================================
+       场景切换与恢复闭环
+       ========================================================================= */
+    function loadScenario(id, { preserveDraft = false } = {}) {
+      const sc = SCENARIOS[id] || SCENARIOS.quota;
+      state.scenarioId = sc.id;
+      state.faultActive = true;
+      state.recoveredNote = "";
+      state.justRecovered = false;
+      state.activeRoleKey = sc.roleKey;
+      state.activeModelKey = sc.modelKey;
+      state.sentMessages = [];
+      if (!preserveDraft) {
+        setDraftParts(sc.draftParts);
+        state.attachments = sc.attachments.map((item) => ({ ...item }));
+      }
+      closeAllPopovers();
+      renderAll();
+    }
+
+    function recoverWithModel(modelKey, { focusEditor = true } = {}) {
+      const m = MODELS[modelKey];
+      if (!m) return;
+      state.faultActive = false;
+      state.activeRoleKey = null;
+      state.activeModelKey = modelKey;
+      state.recoveredNote = `已切换至 ${m.label}，可直接发送`;
+      triggerRecoveredPulse();
+      closeAllPopovers();
+      renderAll();
+      if (focusEditor) draftInput.focus();
+    }
+
+    function recoverInPlace(noteText, { focusEditor = true } = {}) {
+      state.faultActive = false;
+      const sc = SCENARIOS[state.scenarioId];
+      if (state.scenarioId === "role-unbound" && !state.activeModelKey) {
+        state.activeModelKey = "claude-sonnet";
+      } else if (sc.modelKey) {
+        state.activeModelKey = sc.modelKey;
+      }
+      state.recoveredNote = noteText || "已恢复可用，可直接发送";
+      triggerRecoveredPulse();
+      closeAllPopovers();
+      renderAll();
+      if (focusEditor) draftInput.focus();
+    }
+
+    function triggerRecoveredPulse() {
+      state.justRecovered = true;
+      clearTimeout(recoveredHighlightTimer);
+      recoveredHighlightTimer = setTimeout(() => {
+        state.justRecovered = false;
+        renderModelTrigger();
+      }, 1500);
+    }
+
+    function sendDraft() {
+      const text = getDraftPlainText();
+      if (state.faultActive || !text) return;
+      const model = MODELS[state.activeModelKey] || MODELS["claude-sonnet"];
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const attachCopy = state.attachments.map((a) => ({ ...a }));
+      state.sentMessages.push({
+        time: `${hh}:${mm}`,
+        text,
+        attachments: attachCopy,
+        modelLabel: model.label,
+        reply: attachCopy.length > 0
+          ? `已结合参考图 #1 调整该段明暗与动词节奏：删去多余铺陈，用雨后石板反光与短促脚步收尾，冷意集中在推门前一拍。`
+          : `已按你的要求去掉环境铺垫，只保留连续动作：他反手扣住门环，指节微顿，侧身滑进窄巷。`,
+      });
+      draftInput.innerHTML = "";
+      state.attachments = [];
+      state.recoveredNote = "";
+      renderAll();
+      requestAnimationFrame(() => {
+        stream.scrollTop = stream.scrollHeight;
+      });
+    }
+
+    /* =========================================================================
+       渲染函数组
+       ========================================================================= */
+    function renderStream() {
+      const sc = SCENARIOS[state.scenarioId];
+      let html = `
+        <div class="turn-user">
+          <span class="turn-user__meta tabular">08:58</span>
+          <div class="turn-user__bubble">第三章巷口相遇这一段铺垫太慢了，帮我收紧一下前半段的节奏。</div>
+        </div>
+
+        <article class="turn-assistant">
+          <div class="turn-assistant__head">
+            <span class="turn-avatar" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+            </span>
+            <span class="turn-name">写作助手</span>
+            <span class="turn-time tabular">08:59</span>
+          </div>
+          <div class="turn-body">
+            <button type="button" class="process-toggle" id="btnToggleProcess" aria-expanded="${state.processExpanded}">
+              <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              <span>已查阅 2 处 · 读取《第三章·雨巷》与人物设定</span>
+            </button>
+            <div class="process-steps ${state.processExpanded ? "is-open" : ""}" id="processSteps">
+              <div class="process-step">
+                <svg class="process-step__ok" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>读取章节正文：第三章·雨巷（第 14–28 段）</span>
+              </div>
+              <div class="process-step">
+                <svg class="process-step__ok" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>核对人物动线：林砚随身物件（青铜怀表）</span>
+              </div>
+            </div>
+            <p class="assistant-prose">原稿在进巷前用了三句交代天色，把悬念卸掉了。建议直接从脚步落地起笔，让对话压在转角处：</p>
+            <div class="assistant-quote">青石板积着薄水，林砚在巷口收住脚步，伞沿抬起半寸——门廊阴影里，那只青铜怀表的表盖正轻轻合上。</div>
+          </div>
+        </article>
+
+        <div class="stream-divider" role="separator"><span>已压缩更早的 6 轮对话</span></div>
+      `;
+
+      if (sc.streamFault) {
+        const tone = state.faultActive ? sc.tone : "resolved";
+        const tagClass = state.faultActive
+          ? (sc.tone === "danger" ? "turn-state-tag--danger" : "turn-state-tag--warn")
+          : "turn-state-tag--ok";
+        const tagText = state.faultActive ? "未发出" : "已就绪";
+        const currentModel = MODELS[state.activeModelKey];
+        const noteText = state.faultActive
+          ? sc.streamFault.note
+          : `已切换至 ${currentModel ? currentModel.label : "可用模型"}，可直接发送或重试。`;
+        const iconSvg = state.faultActive
+          ? sc.icon
+          : `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`;
+
+        html += `
+          <div class="turn-user">
+            <span class="turn-user__meta tabular">${sc.streamFault.time}</span>
+            <div class="turn-user__bubble">${escapeHtml(sc.streamFault.userText)}</div>
+          </div>
+
+          <article class="turn-assistant">
+            <div class="turn-assistant__head">
+              <span class="turn-avatar" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+              </span>
+              <span class="turn-name">写作助手</span>
+              <span class="turn-time tabular">${sc.streamFault.time}</span>
+              <span class="turn-state-tag ${tagClass}">${tagText}</span>
+            </div>
+            <div class="turn-body">
+              <div class="turn-fault-line" data-tone="${tone}">
+                <span class="turn-fault-line__icon" aria-hidden="true">${iconSvg}</span>
+                <span class="turn-fault-line__text">
+                  ${escapeHtml(noteText)}${state.faultActive
+                    ? `<button type="button" class="turn-fault-line__action" id="btnFocusPod">下方切换模型 ↓</button>`
+                    : `<button type="button" class="turn-fault-line__action" id="btnResendFailed">重新发送这一句</button>`}
+                </span>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
+      for (const item of state.sentMessages) {
+        html += `
+          <div class="turn-user">
+            <span class="turn-user__meta tabular">${item.time}</span>
+            <div class="turn-user__bubble">
+              ${item.attachments.length > 0 ? `<div style="margin-bottom:6px;display:flex;gap:6px;align-items:center;"><img src="${item.attachments[0].src}" alt="参考图" style="width:40px;height:40px;border-radius:6px;border:1px solid var(--divider);object-fit:cover;" /><span style="font-size:11.5px;color:var(--text-muted)">#1 ${escapeHtml(item.attachments[0].name)}</span></div>` : ""}
+              ${escapeHtml(item.text)}
+            </div>
+          </div>
+          <article class="turn-assistant">
+            <div class="turn-assistant__head">
+              <span class="turn-avatar" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+              </span>
+              <span class="turn-name">写作助手</span>
+              <span class="turn-time tabular">${item.time} · ${escapeHtml(item.modelLabel)}</span>
+            </div>
+            <div class="turn-body">
+              <p class="assistant-prose">${escapeHtml(item.reply)}</p>
+            </div>
+          </article>
+        `;
+      }
+
+      streamCol.innerHTML = html;
+
+      const btnProcess = $("#btnToggleProcess");
+      if (btnProcess) {
+        btnProcess.addEventListener("click", () => {
+          state.processExpanded = !state.processExpanded;
+          renderStream();
+        });
+      }
+
+      const btnFocusPod = $("#btnFocusPod");
+      if (btnFocusPod) {
+        btnFocusPod.addEventListener("click", () => {
+          anchorPod.classList.add("is-pulsing");
+          setTimeout(() => anchorPod.classList.remove("is-pulsing"), 900);
+          anchorPod.querySelector("button")?.focus();
+        });
+      }
+
+      const btnResend = $("#btnResendFailed");
+      if (btnResend && sc.streamFault) {
+        btnResend.addEventListener("click", () => {
+          setDraftParts([{ type: "text", value: sc.streamFault.userText }]);
+          sendDraft();
+        });
+      }
+    }
+
+    function renderAttachments() {
+      if (state.attachments.length === 0) {
+        composerAttachments.innerHTML = "";
+        return;
+      }
+
+      composerAttachments.innerHTML = state.attachments.map((att) => `
+        <div class="attach-thumb">
+          <img class="attach-thumb__img" src="${att.src}" alt="${escapeHtml(att.name)}" />
+          <div class="attach-thumb__info">
+            <span class="attach-thumb__tag">
+              <span class="attach-thumb__idx">#${att.index}</span>
+              <span>参考图</span>
+            </span>
+            <span class="attach-thumb__name">${escapeHtml(att.name)}</span>
+          </div>
+          <button type="button" class="attach-thumb__rm" data-rm-att="${att.id}" title="移除图片" aria-label="移除图片">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      `).join("");
+
+      composerAttachments.querySelectorAll("[data-rm-att]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-rm-att");
+          state.attachments = state.attachments.filter((a) => a.id !== id);
+          draftInput.querySelectorAll('[data-img-token="1"]').forEach((el) => el.remove());
+          renderAttachments();
+        });
+      });
+    }
+
+    function renderModelTrigger() {
+      const sc = SCENARIOS[state.scenarioId];
+      const model = state.activeModelKey ? MODELS[state.activeModelKey] : null;
+      const roleName = state.activeRoleKey === "primary" ? "主力" : state.activeRoleKey === "writing" ? "写作" : null;
+      const roleIcon = state.activeRoleKey === "primary" ? ROLE_ICONS.star : state.activeRoleKey === "writing" ? ROLE_ICONS.pen : null;
+
+      if (state.faultActive) {
+        btnModelPicker.setAttribute("data-fault", sc.tone);
+        btnModelPicker.removeAttribute("data-just-recovered");
+      } else {
+        btnModelPicker.removeAttribute("data-fault");
+        if (state.justRecovered) {
+          btnModelPicker.setAttribute("data-just-recovered", "true");
+        } else {
+          btnModelPicker.removeAttribute("data-just-recovered");
+        }
+      }
+
+      const statusIconHtml = state.faultActive
+        ? `<span style="display:inline-flex;color:${sc.tone === "danger" ? "var(--status-danger)" : "var(--status-warning-accent)"};flex-shrink:0;">${sc.icon}</span>`
+        : (roleIcon
+            ? `<span style="display:inline-flex;color:var(--text-muted);flex-shrink:0;">${roleIcon}</span>`
+            : (model ? `<span style="display:inline-flex;flex-shrink:0;">${PROVIDER_ICONS[model.provider]}</span>` : ""));
+
+      let labelParts = "";
+      if (state.faultActive) {
+        if (roleName && model) {
+          labelParts = `
+            <span class="model-trigger__role">${roleName}</span>
+            <span class="model-trigger__sep model-trigger__sep--role">·</span>
+            <span class="model-trigger__model">${escapeHtml(model.label)}</span>
+            <span class="model-trigger__sep">·</span>
+            <span class="model-trigger__fault-tag">${escapeHtml(sc.triggerFaultTag)}</span>
+          `;
+        } else if (roleName && !model) {
+          labelParts = `
+            <span class="model-trigger__role" style="display:inline">${roleName}</span>
+            <span class="model-trigger__sep">·</span>
+            <span class="model-trigger__fault-tag">${escapeHtml(sc.triggerFaultTag)}</span>
+          `;
+        } else if (model) {
+          labelParts = `
+            <span class="model-trigger__model">${escapeHtml(model.label)}</span>
+            <span class="model-trigger__sep">·</span>
+            <span class="model-trigger__fault-tag">${escapeHtml(sc.triggerFaultTag)}</span>
+          `;
+        }
+      } else {
+        if (roleName && model) {
+          labelParts = `
+            <span class="model-trigger__role">${roleName}</span>
+            <span class="model-trigger__sep model-trigger__sep--role">·</span>
+            <span style="display:inline-flex;flex-shrink:0;">${PROVIDER_ICONS[model.provider]}</span>
+            <span class="model-trigger__model">${escapeHtml(model.label)}</span>
+            <span class="model-trigger__effort">· ${EFFORT_LABELS[state.effort]}</span>
+          `;
+        } else if (model) {
+          labelParts = `
+            <span class="model-trigger__model" style="color:var(--text-main);font-weight:500;">${escapeHtml(model.label)}</span>
+            <span class="model-trigger__effort">· ${EFFORT_LABELS[state.effort]}</span>
+          `;
+        }
+      }
+
+      btnModelPicker.innerHTML = `
+        ${statusIconHtml}
+        <span class="model-trigger__text">${labelParts}</span>
+        <svg class="model-trigger__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      `;
+
+      const canSend = !state.faultActive && getDraftPlainText().length > 0;
+      btnSend.disabled = !canSend;
+      btnSend.title = state.faultActive ? `${sc.title}（先恢复或切换模型）` : "发送（Enter）";
+      alignPodArrowToModelTrigger();
+    }
+
+    function renderAnchorPod() {
+      const sc = SCENARIOS[state.scenarioId];
+      if (!state.faultActive) {
+        anchorPodShell.classList.add("is-hidden");
+        return;
+      }
+
+      anchorPodShell.classList.remove("is-hidden");
+      anchorPod.setAttribute("data-tone", sc.tone);
+
+      const recHtml = sc.recommended.map((key) => {
+        const m = MODELS[key];
+        return `
+          <button type="button" class="model-chip" data-quick-model="${m.key}">
+            ${PROVIDER_ICONS[m.provider]}
+            <span>${escapeHtml(m.label)}</span>
+            ${m.tag ? `<span class="model-chip__meta">${m.tag}</span>` : ""}
+          </button>
+        `;
+      }).join("");
+
+      const secondaryBtnHtml = sc.secondaryAction
+        ? `<button type="button" class="btn btn--secondary" id="podSecondaryBtn">${escapeHtml(sc.secondaryAction.label)}</button>`
+        : "";
+
+      const moreBtnSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+
+      anchorPod.innerHTML = `
+        <div class="pod-head">
+          <div class="pod-diag">
+            <span class="pod-diag__icon" aria-hidden="true">${sc.icon}</span>
+            <div class="pod-diag__copy">
+              <span class="pod-diag__title">${escapeHtml(sc.title)}</span>
+              <span class="pod-diag__desc">${escapeHtml(sc.desc)}</span>
+            </div>
+          </div>
+          <div class="pod-actions">
+            <button type="button" class="btn btn--primary" id="podPrimaryBtn">${escapeHtml(sc.primaryAction.label)}</button>
+            ${secondaryBtnHtml}
+          </div>
+        </div>
+        <div class="pod-switch">
+          <div class="pod-switch__lead">
+            <span class="pod-switch__label">直接换用</span>
+            <button type="button" class="pod-switch__more pod-switch__more--narrow" data-open-all-models>
+              <span>全部模型</span>${moreBtnSvg}
+            </button>
+          </div>
+          <div class="pod-switch__chips">
+            ${recHtml}
+          </div>
+          <button type="button" class="pod-switch__more pod-switch__more--wide" data-open-all-models>
+            <span>全部模型</span>${moreBtnSvg}
+          </button>
+        </div>
+      `;
+
+      $("#podPrimaryBtn").addEventListener("click", () => {
+        if (sc.primaryAction.recovers) {
+          recoverInPlace(sc.primaryAction.recoverNote);
+        } else {
+          showToast(sc.primaryAction.toast);
+        }
+      });
+
+      const secBtn = $("#podSecondaryBtn");
+      if (secBtn && sc.secondaryAction) {
+        secBtn.addEventListener("click", () => {
+          recoverInPlace(sc.secondaryAction.recoverNote);
+        });
+      }
+
+      anchorPod.querySelectorAll("[data-quick-model]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          recoverWithModel(btn.getAttribute("data-quick-model"));
+        });
+      });
+
+      anchorPod.querySelectorAll("[data-open-all-models]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          state.pickerTab = "models";
+          state.pickerFinding = false;
+          state.pickerQuery = "";
+          closeAllPopovers("picker");
+          popovers.picker.classList.add("is-open");
+          btnModelPicker.setAttribute("aria-expanded", "true");
+          renderModelPickerPopover();
+        });
+      });
+
+      alignPodArrowToModelTrigger();
+    }
+
+    function renderModelPickerPopover() {
+      const sc = SCENARIOS[state.scenarioId];
+      const unavailable = state.faultActive ? sc.unavailableModels : {};
+      const top = $("#pickerTop");
+
+      if (state.pickerFinding) {
+        top.innerHTML = `
+          <div class="picker-search-wrap">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="text" class="picker-search-input" id="pickerSearchInput" placeholder="搜索模型或服务商…" value="${escapeHtml(state.pickerQuery)}" />
+          </div>
+          <button type="button" class="icon-btn icon-btn--sm" id="btnCloseSearch" title="关闭搜索">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        `;
+        const input = $("#pickerSearchInput");
+        input.focus();
+        input.addEventListener("input", () => {
+          state.pickerQuery = input.value;
+          renderPickerBody(unavailable);
+        });
+        $("#btnCloseSearch").addEventListener("click", () => {
+          state.pickerFinding = false;
+          state.pickerQuery = "";
+          renderModelPickerPopover();
+        });
+      } else {
+        top.innerHTML = `
+          <div class="view-switch" role="group" aria-label="模型选择器视图">
+            <button type="button" class="view-switch__btn" data-ptab="roles" aria-pressed="${state.pickerTab === "roles"}">角色</button>
+            <button type="button" class="view-switch__btn" data-ptab="models" aria-pressed="${state.pickerTab === "models"}">全部模型</button>
+          </div>
+          <span class="picker-top-spacer"></span>
+          <button type="button" class="picker-top-action" id="btnStartSearch">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span>搜索</span>
+          </button>
+          <button type="button" class="picker-top-action" id="btnManageModels">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
+            <span>管理</span>
+          </button>
+        `;
+        top.querySelectorAll("[data-ptab]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.pickerTab = btn.getAttribute("data-ptab");
+            renderModelPickerPopover();
+          });
+        });
+        $("#btnStartSearch").addEventListener("click", () => {
+          state.pickerFinding = true;
+          renderModelPickerPopover();
+        });
+        $("#btnManageModels").addEventListener("click", () => {
+          closeAllPopovers();
+          showToast("已打开「设置 → 模型与角色」");
+        });
+      }
+
+      renderPickerBody(unavailable);
+
+      $("#effortRail").querySelectorAll("[data-effort]").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.getAttribute("data-effort") === state.effort));
+      });
+    }
+
+    function renderPickerBody(unavailable) {
+      const body = $("#pickerBody");
+      const q = state.pickerQuery.trim().toLowerCase();
+      const showRoles = state.pickerTab === "roles" && !q;
+      const sc = SCENARIOS[state.scenarioId];
+
+      if (showRoles) {
+        const primaryBoundKey = state.scenarioId === "auth" ? "openrouter-claude" : "deepseek-chat";
+        const primaryBound = MODELS[primaryBoundKey];
+        const primaryErr = unavailable[primaryBoundKey] || null;
+        const writingUnbound = state.scenarioId === "role-unbound" && state.faultActive;
+
+        const roles = [
+          { key: "primary", name: "主力", isDefault: true, icon: ROLE_ICONS.star, bound: primaryBound, err: primaryErr, desc: "日常长篇写作与章节讨论" },
+          { key: "light", name: "轻量", isDefault: false, icon: ROLE_ICONS.zap, bound: MODELS["qwen3-8b"], err: null, desc: "快速润色、检索与本地整理" },
+          { key: "writing", name: "写作", isDefault: false, icon: ROLE_ICONS.pen, bound: writingUnbound ? null : MODELS["claude-sonnet"], err: writingUnbound ? "还未绑定模型" : null, desc: "长段正文生成与节奏打磨" },
+          { key: "review", name: "审校", isDefault: false, icon: ROLE_ICONS.search, bound: MODELS["claude-sonnet"], err: null, desc: "设定一致性与时间线核对" },
+        ];
+
+        body.innerHTML = `
+          <div>
+            <div class="picker-caption"><span>按用途与专职角色</span></div>
+            ${roles.map((r) => {
+              const active = state.activeRoleKey === r.key;
+              const faultClass = r.err ? (sc.tone === "danger" ? "is-faulted-danger" : "is-faulted") : (active ? "is-active" : "");
+              const errTextClass = sc.tone === "danger" ? "is-danger" : "is-problem";
+              return `
+                <button type="button" class="picker-row ${faultClass}" data-pick-role="${r.key}" data-bound-model="${r.bound ? r.bound.key : ""}" ${r.err ? "disabled" : ""}>
+                  <span class="picker-row__badge">${r.icon}</span>
+                  <span class="picker-row__main">
+                    <span class="picker-row__line">
+                      <span class="picker-row__name">${r.name}</span>
+                      ${r.isDefault ? `<span class="picker-row__tag">默认</span>` : ""}
+                      <span class="picker-row__bound ${!r.bound || r.err ? errTextClass : ""}">
+                        ${r.bound ? `${PROVIDER_ICONS[r.bound.provider]}<span>${escapeHtml(r.bound.label)}</span>` : "未绑定"}
+                      </span>
+                    </span>
+                    <span class="picker-row__sub ${r.err ? errTextClass : ""}">${r.err ? escapeHtml(r.err) : escapeHtml(r.desc)}</span>
+                  </span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        `;
+
+        body.querySelectorAll("[data-pick-role]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const boundKey = btn.getAttribute("data-bound-model");
+            const rKey = btn.getAttribute("data-pick-role");
+            if (boundKey && !unavailable[boundKey]) {
+              state.activeRoleKey = rKey;
+              state.activeModelKey = boundKey;
+              state.faultActive = false;
+              state.recoveredNote = `已切至「${btn.querySelector(".picker-row__name").textContent}」角色（${MODELS[boundKey].label}）`;
+              triggerRecoveredPulse();
+              closeAllPopovers();
+              renderAll();
+            }
+          });
+        });
+      } else {
+        const list = Object.values(MODELS).filter((m) =>
+          !q || m.label.toLowerCase().includes(q) || m.providerName.toLowerCase().includes(q)
+        );
+        if (list.length === 0) {
+          body.innerHTML = `<div style="padding:28px 12px;text-align:center;color:var(--text-muted);font-size:12px;">没有匹配的模型</div>`;
+          return;
+        }
+        body.innerHTML = `
+          <div>
+            <div class="picker-caption"><span>可用与已配置模型</span><span>${list.length}</span></div>
+            ${list.map((m) => {
+              const err = unavailable[m.key] || null;
+              const active = state.activeModelKey === m.key;
+              const faultClass = err ? (sc.tone === "danger" ? "is-faulted-danger" : "is-faulted") : (active ? "is-active" : "");
+              return `
+                <button type="button" class="picker-row ${faultClass}" data-pick-model="${m.key}" ${err ? "disabled" : ""}>
+                  <span class="picker-row__badge">${PROVIDER_ICONS[m.provider]}</span>
+                  <span class="picker-row__main">
+                    <span class="picker-row__line">
+                      <span class="picker-row__name">${escapeHtml(m.label)}</span>
+                      <span class="picker-row__bound">${escapeHtml(m.providerName)}</span>
+                    </span>
+                    <span class="picker-row__sub ${err ? (sc.tone === "danger" ? "is-danger" : "is-problem") : ""}">
+                      ${err ? escapeHtml(err) : escapeHtml(m.facts)}
+                    </span>
+                  </span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        `;
+        body.querySelectorAll("[data-pick-model]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            recoverWithModel(btn.getAttribute("data-pick-model"));
+          });
+        });
+      }
+    }
+
+    function renderToolbarAndStatus() {
+      const btnMode = $("#btnMode");
+      const modeLabel = $("#modeLabel");
+      if (state.mode === "plan") {
+        btnMode.classList.add("is-accent");
+        modeLabel.textContent = "计划";
+      } else {
+        btnMode.classList.remove("is-accent");
+        modeLabel.textContent = "普通";
+      }
+
+      const approvalLabels = { ask: "询问", auto: "直接落稿", readonly: "只给建议" };
+      $("#approvalLabel").textContent = approvalLabels[state.approval];
+      popovers.approval.querySelectorAll("[data-check]").forEach((el) => {
+        el.style.visibility = el.getAttribute("data-check") === state.approval ? "visible" : "hidden";
+      });
+
+      if (!state.faultActive && state.recoveredNote) {
+        statusRecoveredText.textContent = state.recoveredNote;
+        statusRecoveredPill.classList.add("is-visible");
+      } else {
+        statusRecoveredPill.classList.remove("is-visible");
+      }
+
+      if (!state.faultActive) {
+        btnReset.classList.add("is-recovered");
+        resetLabel.textContent = "已恢复 · 重置";
+      } else {
+        btnReset.classList.remove("is-recovered");
+        resetLabel.textContent = "重置故障态";
+      }
+
+      document.querySelectorAll("[data-scenario]").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.getAttribute("data-scenario") === state.scenarioId));
+      });
+      document.querySelectorAll("[data-width]").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(Number(btn.getAttribute("data-width")) === state.width));
+      });
+      document.querySelectorAll("[data-appearance]").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.getAttribute("data-appearance") === state.appearance));
+      });
+
+      island.setAttribute("data-width", String(state.width));
+      document.documentElement.setAttribute("data-nb-appearance", state.appearance);
+      alignPodArrowToModelTrigger();
+    }
+
+    function renderAll() {
+      renderStream();
+      renderAttachments();
+      renderModelTrigger();
+      renderAnchorPod();
+      renderToolbarAndStatus();
+      if (popovers.picker.classList.contains("is-open")) {
+        renderModelPickerPopover();
+      }
+    }
+
+    /* =========================================================================
+       事件绑定
+       ========================================================================= */
+    document.querySelectorAll("[data-scenario]").forEach((btn) => {
+      btn.addEventListener("click", () => loadScenario(btn.getAttribute("data-scenario")));
+    });
+
+    document.querySelectorAll("[data-width]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.width = Number(btn.getAttribute("data-width"));
+        renderToolbarAndStatus();
+        setTimeout(alignPodArrowToModelTrigger, 260);
+      });
+    });
+
+    document.querySelectorAll("[data-appearance]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.appearance = btn.getAttribute("data-appearance");
+        renderToolbarAndStatus();
+      });
+    });
+
+    btnReset.addEventListener("click", () => loadScenario(state.scenarioId));
+
+    draftInput.addEventListener("input", () => renderModelTrigger());
+    draftInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !state.expanded) {
+        e.preventDefault();
+        sendDraft();
+      }
+    });
+
+    btnSend.addEventListener("click", sendDraft);
+
+    $("#btnExpand").addEventListener("click", () => {
+      state.expanded = !state.expanded;
+      composerFrame.classList.toggle("is-expanded", state.expanded);
+      $("#btnExpand").setAttribute("aria-pressed", String(state.expanded));
+      draftInput.focus();
+    });
+
+    $("#btnMode").addEventListener("click", () => {
+      state.mode = state.mode === "normal" ? "plan" : "normal";
+      renderToolbarAndStatus();
+    });
+
+    $("#btnPlus").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = !popovers.plus.classList.contains("is-open");
+      closeAllPopovers(willOpen ? "plus" : null);
+      if (willOpen) {
+        popovers.plus.classList.add("is-open");
+        $("#btnPlus").setAttribute("aria-expanded", "true");
+      }
+    });
+
+    $("#plusAttachImg").addEventListener("click", () => {
+      if (state.attachments.length === 0) {
+        state.attachments.push({ id: "img-1", index: 1, name: "雨夜青巷参考图.png", src: REF_IMAGE_URI });
+        const token = document.createElement("span");
+        token.className = "inline-img-token";
+        token.contentEditable = "false";
+        token.dataset.imgToken = "1";
+        token.textContent = "#1";
+        draftInput.appendChild(document.createTextNode(" "));
+        draftInput.appendChild(token);
+        draftInput.appendChild(document.createTextNode(" "));
+      }
+      closeAllPopovers();
+      renderAttachments();
+      renderModelTrigger();
+      showToast("已附加参考图 #1");
+    });
+
+    popovers.plus.querySelectorAll("[data-insert]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const snippet = btn.getAttribute("data-insert");
+        draftInput.appendChild(document.createTextNode(snippet));
+        closeAllPopovers();
+        renderModelTrigger();
+        draftInput.focus();
+      });
+    });
+
+    $("#btnApproval").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = !popovers.approval.classList.contains("is-open");
+      closeAllPopovers(willOpen ? "approval" : null);
+      if (willOpen) {
+        popovers.approval.classList.add("is-open");
+        $("#btnApproval").setAttribute("aria-expanded", "true");
+      }
+    });
+
+    popovers.approval.querySelectorAll("[data-approval]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.approval = btn.getAttribute("data-approval");
+        closeAllPopovers();
+        renderToolbarAndStatus();
+      });
+    });
+
+    $("#btnHeadMore").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = !popovers.headMore.classList.contains("is-open");
+      closeAllPopovers(willOpen ? "headMore" : null);
+      if (willOpen) {
+        popovers.headMore.classList.add("is-open");
+        $("#btnHeadMore").setAttribute("aria-expanded", "true");
+      }
+    });
+
+    popovers.headMore.querySelectorAll("[data-toast]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        closeAllPopovers();
+        showToast(btn.getAttribute("data-toast"));
+      });
+    });
+
+    $("#btnNewSession").addEventListener("click", () => showToast("已准备新建章节对话"));
+    $("#btnSessionTitle").addEventListener("click", () => showToast("当前章节对话：第三章节奏调整"));
+    $("#btnContextMeter").addEventListener("click", () => showToast("上下文窗口已用 20.8k / 160k tokens（13%）"));
+
+    btnModelPicker.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = !popovers.picker.classList.contains("is-open");
+      closeAllPopovers(willOpen ? "picker" : null);
+      if (willOpen) {
+        state.pickerFinding = false;
+        state.pickerQuery = "";
+        popovers.picker.classList.add("is-open");
+        btnModelPicker.setAttribute("aria-expanded", "true");
+        renderModelPickerPopover();
+      }
+    });
+
+    $("#effortRail").querySelectorAll("[data-effort]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.effort = btn.getAttribute("data-effort");
+        renderModelTrigger();
+        renderModelPickerPopover();
+      });
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".popover")) {
+        closeAllPopovers();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeAllPopovers();
+      }
+    });
+
+    window.addEventListener("resize", alignPodArrowToModelTrigger);
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(alignPodArrowToModelTrigger).observe(island);
+    }
+
+    function syncStreamFade() {
+      stream.classList.toggle("is-faded", stream.scrollTop > 16);
+    }
+    stream.addEventListener("scroll", syncStreamFade, { passive: true });
+
+    /* =========================================================================
+       URL 参数支持与初始化
+       ========================================================================= */
+    (function init() {
+      const params = new URLSearchParams(location.search);
+      const scParam = params.get("scenario");
+      const themeParam = params.get("theme");
+      const widthParam = params.get("width");
+      const recoveredParam = params.get("recovered");
+      const openPickerParam = params.get("picker");
+
+      if (themeParam === "dark" || themeParam === "light") state.appearance = themeParam;
+      if (widthParam === "380" || widthParam === "920") state.width = Number(widthParam);
+
+      loadScenario(SCENARIOS[scParam] ? scParam : "quota");
+
+      if (recoveredParam === "1") {
+        recoverWithModel("claude-sonnet", { focusEditor: false });
+      }
+      if (openPickerParam === "1") {
+        popovers.picker.classList.add("is-open");
+        btnModelPicker.setAttribute("aria-expanded", "true");
+        renderModelPickerPopover();
+      }
+    })();
+  </script>
+</body>
+</html>
