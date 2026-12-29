@@ -93,11 +93,30 @@ describe("ExternalAccessPage", () => {
         });
         await flushPromises();
 
-        expect(wrapper.find(`[data-settings-row="${desktopSettings.closeLastWindow.key}"]`).exists()).toBe(true);
+        const closeRow = wrapper.get(`[data-settings-row="${desktopSettings.closeLastWindow.key}"]`);
+        expect(closeRow.text()).toContain("留在系统托盘");
+        expect(closeRow.text()).toContain("退出 NeuroBook");
         const terminalRow = wrapper.get(`[data-settings-row="${desktopSettings.terminalCommand.key}"]`);
         await terminalRow.get("[role='switch']").trigger("click");
         await flushPromises();
         expect(host.user.values()[desktopSettings.terminalCommand.key]).toBe(true);
+
+        const enPort = testTextPort("en-US", {"nbook.agent": agentCatalogs, [DESKTOP_PLUGIN]: desktopCatalogs, "nbook.settings": settingsCatalogs});
+        const enWrapper = mount(ExternalAccessPage, {
+            props: {
+                context: baseScene.context,
+                settings: host.service("nbook.agent"),
+                desktopSettings: host.service(DESKTOP_PLUGIN),
+                showTerminalCommand: true,
+            },
+            global: {provide: provideText(enPort)},
+            attachTo: document.body,
+        });
+        cleanup.push(() => enWrapper.unmount());
+        await flushPromises();
+        const enCloseRow = enWrapper.get(`[data-settings-row="${desktopSettings.closeLastWindow.key}"]`);
+        expect(enCloseRow.text()).toContain("Stay in system tray");
+        expect(enCloseRow.text()).toContain("Quit NeuroBook");
     });
 
     it("已记住的规则列表：展开后把 permissionRules 翻译成人话、注明只管 NeuroBook 工具，并支持逐条撤回", async () => {

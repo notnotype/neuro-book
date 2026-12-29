@@ -5,7 +5,6 @@
  */
 import {agentRef} from "@notnotype/nb-agent-ui";
 import {Button, Collapsible, FilterBar, IconButton, Input, Select, Switch, Tooltip} from "@notnotype/nb-ui/components";
-import type {FilterBarOption, SelectOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, onMounted, ref, shallowRef, watch} from "vue";
 
@@ -23,6 +22,18 @@ import {EXTERNAL_RUNTIME_META} from "../external-chats";
 import {maxUsedPercentOf} from "../external-quota-status";
 import type {ModelPicks} from "../model-picks";
 import {useAgentPageText} from "../text";
+import {
+    buildCodexFilterOptions,
+    deriveCodexAccount,
+    deriveCodexProblemNotice,
+    deriveCodexStatusInfo,
+    enrichCodexModels,
+    filterCodexModels,
+    installCommandForRuntime,
+    mergeExternalModelSetting,
+    starKeyOfExternalModel,
+} from "./codex-page-model";
+import type {ModelFilter} from "./codex-page-model";
 
 defineOptions({name: "CodexPage"});
 
@@ -71,15 +82,22 @@ const settingDefs = computed(() => (props.runtime === "antigravity"
     ? {enabled: antigravityEnabled, path: antigravityPath, model: antigravityModel, effort: antigravityEffort, models: antigravityModels}
     : {enabled: codexEnabled, path: codexPath, model: codexModel, effort: codexEffort, models: codexModels}));
 
-onMounted(() => void props.codex.load());
-
 const writable = computed(() => props.context.writable.value);
 const hasEnabledSetting = computed(() => props.settings.declaration(settingDefs.value.enabled) !== null);
 const runtimeEnabled = computed(() => (hasEnabledSetting.value ? props.settings.get(settingDefs.value.enabled) : true));
 
+onMounted(() => {
+    if (runtimeEnabled.value) {
+        void props.codex.load();
+    }
+});
+
 async function toggleRuntimeEnabled(next: boolean): Promise<void> {
     if (!writable.value || !hasEnabledSetting.value) return;
-    await writer.value.write(settingDefs.value.enabled, next);
+    const saved = await writer.value.write(settingDefs.value.enabled, next);
+    if (saved && next) {
+        void props.codex.load();
+    }
 }
 
 function goUsage(): void {
@@ -101,78 +119,30 @@ const maxUsedPercent = computed(() => maxUsedPercentOf(overview.value));
 const catalog = computed(() => (usable.value ? overview.value!.catalog : props.codex.catalog.value));
 const rawModels = computed<readonly CodexModel[]>(() => (usable.value ? (catalog.value?.models ?? []) : []));
 
-const statusInfo = computed((): {readonly tone: "ok" | "warning" | "danger" | "muted"; readonly text: string} => {
-    if (!runtimeEnabled.value) {
-        return {tone: "muted", text: text("settingsPages.codex.status.disabled")};
-    }
-    if (props.codex.unreachable.value !== null) {
-        return {tone: "danger", text: text("settingsPages.codex.unavailable")};
-    }
-    if (overview.value === null) {
-        return loading.value
-            ? {tone: "muted", text: text("settingsPages.codex.status.checking")}
-            : {tone: "danger", text: text("settingsPages.codex.unavailable")};
-    }
-    if (failure.value !== null) {
-        switch (failure.value.code) {
-            case "not-installed":
-                return {tone: "danger", text: text("settingsPages.codex.status.notInstalled")};
-            case "invalid-path":
-                return {tone: "danger", text: text("settingsPages.codex.status.invalidPath", {agent: meta.value.name})};
-            case "not-logged-in": {
-                const detail = failure.value.detail ?? "";
-                const expired = /expir|invalid.*token|revok/iu.test(detail);
-                return expired
-                    ? {tone: "danger", text: text("settingsPages.codex.status.expired")}
-                    : {tone: "warning", text: text("settingsPages.codex.status.notLoggedIn")};
-            }
-            case "usage-limit":
-                return {tone: "danger", text: text("settingsPages.codex.status.quotaExhausted")};
-            case "start-failed":
-                return {tone: "danger", text: text("settingsPages.codex.status.startFailed")};
-            default:
-                return {tone: "danger", text: text(`externalChats.failure.${failure.value.code}.title`, {agent: meta.value.name})};
-        }
-    }
-    if (maxUsedPercent.value !== null && maxUsedPercent.value >= 100) {
-        return {tone: "danger", text: text("settingsPages.codex.status.quotaExhausted")};
-    }
-    if (rawModels.value.length === 0 && overview.value.account?.kind !== "other") {
-        return {tone: "warning", text: text("settingsPages.codex.status.catalogFailed")};
-    }
-    return {tone: "ok", text: text("settingsPages.codex.status.ready")};
-});
+const statusInfo = computed(() => deriveCodexStatusInfo({
+    runtimeEnabled: runtimeEnabled.value,
+    unreachable: props.codex.unreachable.value,
+    overview: overview.value,
+    loading: loading.value,
+    failure: failure.value,
+    maxUsedPercent: maxUsedPercent.value,
+    rawModelsCount: rawModels.value.length,
+    agentName: meta.value.name,
+    text,
+}));
 
-const problemNotice = computed((): string | null => {
-    if (props.codex.unreachable.value !== null) {
-        return text("settingsPages.codex.unreachable", {code: props.codex.unreachable.value});
-    }
-    const f = failure.value;
-    if (f === null || f.code === "not-installed" || f.code === "not-logged-in") return null;
-    return text(`externalChats.failure.${f.code}.message`, {agent: meta.value.name, loginCommand: meta.value.loginCommand});
-});
+const problemNotice = computed(() => deriveCodexProblemNotice({
+    unreachable: props.codex.unreachable.value,
+    failure: failure.value,
+    agentName: meta.value.name,
+    loginCommand: meta.value.loginCommand,
+    text,
+}));
 
 // ─── 账号、安装引导与程序位置 ───────────────────────────────────────────
 
-const account = computed(() => {
-    const value = overview.value?.account;
-    if (value == null) return null;
-    const plan = value.plan === null || value.plan === "unknown"
-        ? null
-        : value.plan.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
-    const kindText = text(`settingsPages.codex.accountKinds.${value.kind}`);
-    const planIncludesKind = plan !== null && plan.toLowerCase().includes(kindText.toLowerCase());
-    return {
-        email: value.email,
-        plan: planIncludesKind ? plan! : [kindText, plan].filter((part) => part !== null).join(" "),
-    };
-});
-
-const installCommand = computed((): string | null => {
-    if (props.runtime === "codex") return "npm i -g @openai/codex";
-    const isMac = typeof navigator !== "undefined" && /Mac/iu.test(navigator.userAgent || navigator.platform || "");
-    return isMac ? "brew install --cask antigravity" : null;
-});
+const account = computed(() => deriveCodexAccount(overview.value, text));
+const installCommand = computed(() => installCommandForRuntime(props.runtime));
 
 const copiedKind = ref<"install" | "login" | null>(null);
 async function copySnippet(kind: "install" | "login", snippet: string): Promise<void> {
@@ -285,17 +255,14 @@ const modelOverrides = computed<ExternalModelsMap>(() => (
 ));
 
 const localStars = shallowRef<ReadonlySet<string>>(new Set());
-function starKeyOf(modelId: string): string {
-    return `external:${props.runtime}/${modelId}`;
-}
 function isModelStarred(modelId: string): boolean {
-    const key = starKeyOf(modelId);
+    const key = starKeyOfExternalModel(props.runtime, modelId);
     if (props.picks !== null) return props.picks.current().starred.includes(key);
     return localStars.value.has(key);
 }
 function toggleModelStar(modelId: string): void {
     const next = !isModelStarred(modelId);
-    const key = starKeyOf(modelId);
+    const key = starKeyOfExternalModel(props.runtime, modelId);
     if (props.picks !== null) {
         props.picks.star(key, next);
         return;
@@ -306,35 +273,9 @@ function toggleModelStar(modelId: string): void {
     localStars.value = copy;
 }
 
-function isModelEnabled(modelId: string): boolean {
-    return modelOverrides.value[modelId]?.enabled !== false;
-}
-
-function effectiveModelEffort(model: CodexModel): string {
-    const preferred = modelOverrides.value[model.id]?.defaultEffort;
-    if (preferred !== undefined && preferred !== "" && model.efforts.includes(preferred)) return preferred;
-    if (model.defaultEffort !== null && model.efforts.includes(model.defaultEffort)) return model.defaultEffort;
-    return model.efforts[0] ?? "";
-}
-
 async function patchModelSetting(modelId: string, patch: Partial<ExternalModelSetting>): Promise<void> {
     if (!writable.value) return;
-    const currentMap = modelOverrides.value;
-    const existing = currentMap[modelId] ?? {};
-    const merged: ExternalModelSetting = {
-        ...(existing.enabled === undefined ? {} : {enabled: existing.enabled}),
-        ...(existing.defaultEffort === undefined ? {} : {defaultEffort: existing.defaultEffort}),
-        ...patch,
-    };
-    const nextMap: Record<string, ExternalModelSetting> = {...currentMap};
-    if (merged.enabled !== false && (merged.defaultEffort === undefined || merged.defaultEffort === "")) {
-        delete nextMap[modelId];
-    } else {
-        nextMap[modelId] = {
-            ...(merged.enabled === false ? {enabled: false} : {}),
-            ...(merged.defaultEffort !== undefined && merged.defaultEffort !== "" ? {defaultEffort: merged.defaultEffort} : {}),
-        };
-    }
+    const nextMap = mergeExternalModelSetting(modelOverrides.value, modelId, patch);
     if (!hasModelsSetting.value) {
         localModelOverrides.value = nextMap;
         return;
@@ -342,59 +283,20 @@ async function patchModelSetting(modelId: string, patch: Partial<ExternalModelSe
     await writer.value.write(settingDefs.value.models, nextMap);
 }
 
-type ModelFilter = "all" | "reasoning" | "vision" | "enabled" | "starred" | "no_vision";
 const modelFilter = ref<ModelFilter>("all");
 const modelQuery = ref("");
 
-const enrichedModels = computed(() => rawModels.value.map((model) => {
-    const enabled = isModelEnabled(model.id);
-    const starred = isModelStarred(model.id);
-    const reasoning = model.efforts.length > 0;
-    const vision = model.supportsImages !== false;
-    const effortOptions: SelectOption[] = model.efforts.map((lv) => ({
-        value: lv,
-        label: text("settingsPages.codex.catalog.effortPrefix", {level: levelName(lv)}),
-    }));
-    return {
-        model,
-        enabled,
-        starred,
-        reasoning,
-        vision,
-        explicitVision: model.supportsImages === true,
-        explicitNoVision: model.supportsImages === false,
-        effortValue: effectiveModelEffort(model),
-        effortOptions,
-    };
+const enrichedModels = computed(() => enrichCodexModels({
+    models: rawModels.value,
+    overrides: modelOverrides.value,
+    isStarred: isModelStarred,
+    levelName,
+    text,
 }));
 
 const enabledModelsCount = computed(() => enrichedModels.value.filter((row) => row.enabled).length);
-
-const filterOptions = computed<FilterBarOption[]>(() => {
-    const list = enrichedModels.value;
-    return [
-        {value: "all", label: text("settingsPages.codex.catalog.filters.all"), iconClass: "i-lucide-layout-grid", count: list.length},
-        {value: "reasoning", label: text("settingsPages.codex.catalog.filters.reasoning"), iconClass: "i-lucide-brain", count: list.filter((r) => r.reasoning).length},
-        {value: "vision", label: text("settingsPages.codex.catalog.filters.vision"), iconClass: "i-lucide-eye", count: list.filter((r) => r.vision).length},
-        {value: "enabled", label: text("settingsPages.codex.catalog.filters.enabled"), iconClass: "i-lucide-check", count: list.filter((r) => r.enabled).length},
-        {value: "starred", label: text("settingsPages.codex.catalog.filters.starred"), iconClass: "i-lucide-star", count: list.filter((r) => r.starred).length},
-        {value: "no_vision", label: text("settingsPages.codex.catalog.filters.noVision"), iconClass: "i-lucide-image-off", count: list.filter((r) => r.explicitNoVision).length},
-    ];
-});
-
-const filteredModels = computed(() => {
-    const q = modelQuery.value.trim().toLowerCase();
-    const flt = modelFilter.value;
-    return enrichedModels.value.filter((row) => {
-        if (q !== "" && !row.model.name.toLowerCase().includes(q) && !row.model.id.toLowerCase().includes(q)) return false;
-        if (flt === "reasoning") return row.reasoning;
-        if (flt === "vision") return row.vision;
-        if (flt === "enabled") return row.enabled;
-        if (flt === "starred") return row.starred;
-        if (flt === "no_vision") return row.explicitNoVision;
-        return true;
-    });
-});
+const filterOptions = computed(() => buildCodexFilterOptions(enrichedModels.value, text));
+const filteredModels = computed(() => filterCodexModels(enrichedModels.value, modelFilter.value, modelQuery.value));
 
 function clearFilters(): void {
     modelFilter.value = "all";

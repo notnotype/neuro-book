@@ -880,6 +880,10 @@
             "description": "Background tray mode, terminal command and book access for programs such as Codex, Antigravity and Claude Code",
             "access": "Book access and background service",
             "off": "This has no effect while Codex, Antigravity and Claude Code are not allowed to use your projects",
+            "closeOptions": {
+                "tray": "Stay in system tray",
+                "quit": "Quit NeuroBook"
+            },
             "rules": {
                 "toggle": "Remembered rules ({{count}})",
                 "expand": "Show",

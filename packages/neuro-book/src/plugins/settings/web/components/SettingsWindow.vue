@@ -909,7 +909,7 @@ function onLeaveOpen(open: boolean): void {
         flex-direction: column;
     }
 
-    .settings-window__main[data-settings-place="models"][data-fill] :deep(.settings-section-heading) {
+    .settings-window__main:is([data-settings-place="models"], [data-settings-place="external"])[data-fill] :deep(.settings-section-heading) {
         padding-right: var(--settings-inset);
     }
 

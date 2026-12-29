@@ -40,6 +40,8 @@ export interface OpenSessionInput {
     readonly forceReopen?: boolean;
     readonly chatPick: RuntimePick;
     readonly defaults: RuntimePick;
+    /** 用户在设置页对本引擎配置的逐模型启用开关与单模型默认思考档覆盖。 */
+    readonly modelOverrides?: Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>>;
     readonly toolTimeoutSeconds: number;
     /** 仅在驱动确认需要新建或重开远端会话时当场签发新的 MCP 地址与凭据；缓存命中时绝不调用。 */
     readonly acquireMcpAccess: () => {readonly endpoint: string; readonly credential: string} | null;

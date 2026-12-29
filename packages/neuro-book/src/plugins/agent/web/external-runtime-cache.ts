@@ -11,7 +11,7 @@ import {defineRecord} from "nbook/shared/storage";
 import type {RecordHandle} from "nbook/shared/storage";
 
 import {CodexCatalogSchema, CodexUsageSchema, ExternalAccountKindSchema, FailureSchema} from "../shared/external-chats";
-import type {CodexCatalog, CodexOverview, ExternalRuntime} from "../shared/external-chats";
+import type {ChatFailure, CodexCatalog, CodexOverview, ExternalRuntime} from "../shared/external-chats";
 
 const Nullable = Type.Union([Type.Null(), Type.String()]);
 
@@ -48,6 +48,7 @@ export interface ExternalRuntimeCache {
     read(runtime: ExternalRuntime): Promise<CachedExternalRuntime | null>;
     writeFromOverview(runtime: ExternalRuntime, overview: CodexOverview): void;
     writeCatalog(runtime: ExternalRuntime, catalog: CodexCatalog, now: number): void;
+    writeFailure?(runtime: ExternalRuntime, failure: ChatFailure, now: number): void;
 }
 
 const EMPTY_CACHE: ExternalRuntimeCacheData = {};
@@ -134,6 +135,24 @@ export function createExternalRuntimeCache(
                         usage: {state: "none"},
                         at: now,
                     };
+                return {...current, [runtime]: nextEntry};
+            });
+        },
+        writeFailure(runtime, failure, now) {
+            enqueue((current) => {
+                const prev = current[runtime];
+                const missingBinary = failure.code === "not-installed";
+                const nextEntry: CachedExternalRuntime = {
+                    executable: missingBinary ? null : (prev?.executable ?? null),
+                    version: missingBinary ? null : (prev?.version ?? null),
+                    failure,
+                    loggedIn: false,
+                    accountKind: null,
+                    plan: null,
+                    catalog: {models: [], configured: {model: null, effort: null}},
+                    usage: {state: "none"},
+                    at: now,
+                };
                 return {...current, [runtime]: nextEntry};
             });
         },

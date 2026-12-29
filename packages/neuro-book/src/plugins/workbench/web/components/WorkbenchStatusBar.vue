@@ -594,7 +594,7 @@ onBeforeUnmount(removeGlobalListeners);
     height: min(300px, calc(100vh - 56px));
     flex-direction: column;
     overflow: hidden;
-    border-radius: calc(var(--radius-popover) - var(--border-w));
+    border-radius: max(2px, calc(var(--radius-panel) - var(--border-w)));
     color: var(--text-main);
     font-family: var(--font-ui);
     user-select: none;

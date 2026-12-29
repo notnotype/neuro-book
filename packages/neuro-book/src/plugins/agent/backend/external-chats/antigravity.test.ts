@@ -185,6 +185,7 @@ describe("Antigravity ACP 子进程与双引擎协同", () => {
     let endpoint: string | null = null;
     let agyExecutable = "";
     let agyDefaults: RuntimePick = {model: null, effort: null};
+    let agyModelOverrides: Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>> = {};
     let mcp: ReturnType<typeof Bun.serve>;
 
     const open = (): Promise<ExternalChats> => ExternalChats.open({
@@ -195,6 +196,7 @@ describe("Antigravity ACP 子进程与双引擎协同", () => {
         defaults: () => ({model: null, effort: null}),
         antigravityExecutable: () => agyExecutable,
         antigravityDefaults: () => agyDefaults,
+        modelOverrides: (rt) => (rt === "antigravity" ? agyModelOverrides : {}),
         endpoint: () => endpoint,
         toolTimeoutSeconds: 360,
         projectNames: async () => new Map([["p1", "长夜"]]),
@@ -215,6 +217,7 @@ describe("Antigravity ACP 子进程与双引擎协同", () => {
         await Promise.all([codex.behave({delayMs: 1}), agy.behave({delayMs: 1})]);
         agyExecutable = agy.executable;
         agyDefaults = {model: null, effort: null};
+        agyModelOverrides = {};
         const handle = createMcpEndpoint({
             clock: systemClock,
             report: () => undefined,
@@ -374,6 +377,56 @@ describe("Antigravity ACP 子进程与双引擎协同", () => {
             ["gemini-pro-orchestrator-neon", undefined],
             ["claude-opus-5-5", "medium"],
         ]);
+
+        // antigravityModels 逐模型停用与默认思考档覆盖在后端真实生效；全部停用返回 model-unavailable
+        agyDefaults = {model: null, effort: null};
+        agyModelOverrides = {
+            "gemini-4-neon": {enabled: false},
+            "gemini-4-carbon": {defaultEffort: "medium"},
+        };
+        const overridden = await chats.create(null, undefined, "antigravity");
+        expect(await say(overridden, "按逐模型覆盖")).toEqual({type: "turn-finished", outcome: "completed"});
+        expect((await item(overridden)).pick).toEqual({model: "gemini-4-carbon", effort: "medium"});
+        expect((await agy.requests("turn:effective")).at(-1)?.params).toMatchObject({model: "gemini-4-carbon", effort: "medium"});
+
+        agyModelOverrides = {
+            "gemini-4-neon": {enabled: false},
+            "gemini-4-carbon": {enabled: false},
+            "gemini-pro-orchestrator-neon": {enabled: false},
+            "gemini-pro-orchestrator": {enabled: false},
+            "claude-opus-5-5": {enabled: false},
+        };
+        const allOff = await chats.create(null, undefined, "antigravity");
+        expect(await say(allOff, "全部停用")).toMatchObject({
+            outcome: "failed",
+            failure: {code: "model-unavailable"},
+        });
+    }, 30_000);
+
+    test("Antigravity login() 并发去重与停机零孤儿：跨 locateExecutable 合并并发请求，停机期间绝不拉起或残留孤儿进程", async () => {
+        await agy.behave({delayMs: 1, loginHoldMs: 40});
+        const [res1, res2] = await Promise.all([chats.login("antigravity"), chats.login("antigravity")]);
+        expect(res1).toEqual({ok: true});
+        expect(res2).toEqual({ok: true});
+        expect(await agy.requests("cli:login")).toHaveLength(1);
+
+        await agy.behave({delayMs: 1, loginHoldMs: 60_000});
+        const inFlight = chats.login("antigravity");
+        await waitUntil("agy login 子进程已拉起", async () => (await agy.requests("cli:login")).length === 2 || null);
+        const loginPid = (await agy.requests("cli:login"))[1]!.pid;
+        expect(alive(loginPid)).toBe(true);
+        await chats.stopAll();
+        expect(alive(loginPid)).toBe(false);
+        expect(await inFlight).toEqual({ok: false, failure: {code: "not-logged-in"}});
+
+        await agy.behave({delayMs: 1, loginHoldMs: 60_000});
+        chats = await open();
+        const racingLogin = chats.login("antigravity");
+        const stopDuringLocate = chats.stopAll();
+        const [raceOutcome] = await Promise.all([racingLogin, stopDuringLocate]);
+        expect(raceOutcome).toEqual({ok: false, failure: {code: "start-failed"}});
+        expect(await agy.requests("cli:login")).toHaveLength(2);
+        chats = await open();
     }, 30_000);
 
     test("overview 返回版本、Google AI Ultra 账号与双模型组额度；两个引擎的进程按各自空闲计时独立关闭", async () => {

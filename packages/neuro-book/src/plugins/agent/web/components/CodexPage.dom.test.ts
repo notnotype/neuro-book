@@ -211,6 +211,22 @@ describe("CodexPage", () => {
         const {wrapper} = await open("connection-lost");
         expect(wrapper.get("[data-codex-problem]").text()).toContain("没有查到状态（connection-lost）");
     });
+
+    it("引擎已停用时挂载不自动拉起外部进程；手动重新检查仍可查，把总开关重新拨开后自动补拉一次", async () => {
+        const {wrapper, asked, values} = await open(codexOverviewSample("ready"), {[codexEnabled.key]: false});
+        expect(asked).toEqual([]);
+        expect(wrapper.get("[data-codex-state]").text()).toContain("已停用");
+
+        await wrapper.get("[data-codex-recheck]").trigger("click");
+        await flushPromises();
+        expect(asked).toEqual([true]);
+
+        await wrapper.get("[data-codex-enable-switch]").trigger("click");
+        await flushPromises();
+        expect(values()[codexEnabled.key]).toBe(true);
+        expect(asked).toEqual([true, false]);
+        expect(wrapper.get("[data-codex-state]").text()).toContain("正常可用");
+    });
 });
 
 describe("CodexUsagePopover", () => {

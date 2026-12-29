@@ -9,7 +9,7 @@ import {homedir} from "node:os";
 import {spawnOwnedProcess} from "@notnotype/owned-process";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {resolveRuntime} from "../../shared/external-chats";
+import {applyExternalModelSettings, resolveRuntime} from "../../shared/external-chats";
 import type {ChatFailure, CodexCatalog, CodexOverview, CodexUsage, RuntimePick} from "../../shared/external-chats";
 import {
     acpAccountOf,
@@ -184,6 +184,7 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
 
     #connecting: Promise<PreparedAcp> | null = null;
     #connection: AcpConnection | null = null;
+    #loginPromise: Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> | null = null;
     #loginRun: OfficialLoginRun | null = null;
     #version: {readonly executable: string; readonly version: string | null} | null = null;
     #cancelIdle: () => void = () => undefined;
@@ -192,16 +193,22 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
 
     constructor(private readonly options: AntigravityDriverOptions) {}
 
-    async login(): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> {
-        if (this.#stopping) return {ok: false, failure: {code: "start-failed"}};
-        if (this.#loginRun !== null) return this.#loginRun.result;
+    login(): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> {
+        if (this.#stopping) return Promise.resolve({ok: false, failure: {code: "start-failed"}});
+        return (this.#loginPromise ??= this.#runLogin().finally(() => {
+            this.#loginPromise = null;
+        }));
+    }
+
+    async #runLogin(): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> {
         const located = await locateExecutable(this.options.executable(), "agy", this.options.env);
+        if (this.#stopping) return {ok: false, failure: {code: "start-failed"}};
         if (located.executable === null) return {ok: false, failure: {code: located.failure}};
         const run = spawnOfficialLogin(located.executable, ["login"], {cwd: homedir(), env: this.options.env, clock: this.options.clock});
         this.#loginRun = run;
         try {
             const outcome = await run.result;
-            if (outcome.ok) this.closeWhenIdle();
+            if (outcome.ok && !this.#stopping) this.closeWhenIdle();
             return outcome;
         } finally {
             if (this.#loginRun === run) this.#loginRun = null;
@@ -255,6 +262,11 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
         const prepared = await this.#connect();
         if (!prepared.ok) return prepared;
         const {connection} = prepared;
+        const overrides = input.modelOverrides ?? {};
+        const initialCatalog = applyExternalModelSettings(connection.catalog, overrides);
+        if (connection.catalog.models.length > 0 && initialCatalog.models.length === 0) {
+            return {ok: false, failure: {code: "model-unavailable"}};
+        }
         connection.openingCount += 1;
         try {
             const existingId = input.existingSessionId;
@@ -264,8 +276,8 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
                 || (existingEntry !== undefined && existingEntry.cwd !== input.cwd);
 
             if (existingId !== null && existingEntry?.chatId === input.chatId && !needsReopen) {
-                const pick = resolveRuntime(connection.catalog, [input.chatPick, input.defaults]);
-                return {ok: true, sessionId: existingId, catalog: connection.catalog, pick};
+                const pick = resolveRuntime(initialCatalog, [input.chatPick, input.defaults]);
+                return {ok: true, sessionId: existingId, catalog: initialCatalog, pick};
             }
 
             if (existingId !== null && needsReopen) {
@@ -389,12 +401,19 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
             if (nextCatalog.models.length > 0) connection.catalog = nextCatalog;
             const tier = acpTierOf(opened);
             if (tier !== null) connection.tier = tier;
+            const effectiveCatalog = applyExternalModelSettings(connection.catalog, overrides);
+            if (connection.catalog.models.length > 0 && effectiveCatalog.models.length === 0) {
+                if (connection.capabilities.sessionClose) {
+                    await connection.process.rpc.request("session/close", {sessionId}, REQUEST_MS).catch(() => undefined);
+                }
+                return {ok: false, failure: {code: "model-unavailable"}};
+            }
             connection.sessions.set(sessionId, {chatId: input.chatId, cwd: input.cwd});
             if (opened["configOptions"] !== undefined || opened["models"] !== undefined || !connection.sessionConfigs.has(sessionId)) {
                 connection.sessionConfigs.set(sessionId, acpSessionConfigState(opened));
             }
-            const pick = resolveRuntime(connection.catalog, [input.chatPick, input.defaults]);
-            return {ok: true, sessionId, catalog: connection.catalog, pick};
+            const pick = resolveRuntime(effectiveCatalog, [input.chatPick, input.defaults]);
+            return {ok: true, sessionId, catalog: effectiveCatalog, pick};
         } finally {
             connection.openingCount = Math.max(0, connection.openingCount - 1);
         }
@@ -569,6 +588,7 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
         const connection = this.#connection;
         const connecting = this.#connecting;
         const loginRun = this.#loginRun;
+        const loginPromise = this.#loginPromise;
         this.#connection = null;
         this.#loginRun = null;
         this.#cancelIdle();
@@ -576,7 +596,7 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
             connection?.process.terminate(),
             loginRun?.terminate(),
         ]);
-        await connecting;
+        await Promise.all([connecting, loginPromise]);
     }
 
     // ─── 内部 ───────────────────────────────────────────────────────────

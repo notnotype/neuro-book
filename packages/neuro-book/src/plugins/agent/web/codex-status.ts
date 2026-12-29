@@ -104,7 +104,23 @@ export function createCodexStatus(
                 adopt(null, result.value.catalog);
                 cache?.writeCatalog(runtime, result.value.catalog, now());
             } else {
-                adopt(result.value.failure, {models: [], configured: {model: null, effort: null}});
+                const problem = result.value.failure;
+                adopt(problem, {models: [], configured: {model: null, effort: null}});
+                if (problem.code === "not-logged-in" || problem.code === "not-installed") {
+                    const at = now();
+                    if (overview.value !== null) {
+                        overview.value = {
+                            ...overview.value,
+                            ...(problem.code === "not-installed" ? {executable: null, version: null} : {}),
+                            failure: problem,
+                            account: null,
+                            catalog: {models: [], configured: {model: null, effort: null}},
+                            usage: {state: "none"},
+                            at,
+                        };
+                    }
+                    cache?.writeFailure?.(runtime, problem, at);
+                }
             }
         } finally {
             if (usable === "asking") usable = "no";

@@ -66,6 +66,37 @@ describe("external-runtime-cache & CodexStatus 零冷启水合", () => {
         expect(status.overview.value?.account).toEqual({kind: "chatgpt", email: null, plan: "plus"});
         expect(status.overview.value?.usage.state).toBe("ready");
         expect(status.catalog.value?.models).toHaveLength(3);
+
+        // prepare() 检出已登出时，同步把失效状态与 loggedIn:false 回写本机缓存，下次冷启动不再闪现旧已登录胶囊
+        let nextPrepareFailure: {readonly code: "not-logged-in" | "not-installed"} = {code: "not-logged-in"};
+        const activeWindowStatus = createCodexStatus({
+            prepare: async () => ({ok: true, value: {ok: false, failure: nextPrepareFailure}}) as never,
+            overview: async () => ({ok: true, value: live}) as never,
+        }, () => undefined, "codex", {cache, now: () => 2_000});
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        await activeWindowStatus.prepare();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(stored.codex?.loggedIn).toBe(false);
+        expect(stored.codex?.failure).toEqual({code: "not-logged-in"});
+
+        const coldRestartStatus = createCodexStatus({
+            prepare: async () => ({ok: false, code: "agent-stopping"}) as never,
+            overview: async () => ({ok: true, value: live}) as never,
+        }, () => undefined, "codex", {cache});
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        expect(coldRestartStatus.overview.value?.account).toBeNull();
+        expect(coldRestartStatus.overview.value?.failure).toEqual({code: "not-logged-in"});
+
+        nextPrepareFailure = {code: "not-installed"};
+        await activeWindowStatus.prepare();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(stored.codex?.loggedIn).toBe(false);
+        expect(stored.codex?.failure).toEqual({code: "not-installed"});
+        expect(stored.codex?.executable).toBeNull();
     });
 });
 

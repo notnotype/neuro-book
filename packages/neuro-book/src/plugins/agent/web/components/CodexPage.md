@@ -24,10 +24,10 @@
 
 ## 交互
 
-- 页面挂载时按需拉取一次 `codex.load()`（已有本机脱敏缓存时首屏即时展示清单与套餐，后台静默刷新）。
+- 引擎启用时页面挂载（或页内总开关从停用拨回启用）按需拉取一次 `codex.load()`（已有本机脱敏缓存时首屏即时展示清单与套餐，后台静默刷新）；已停用时挂载不自动拉起外部进程。
 - “重新检查”带 `reconnect: true` 重启空闲外部进程并刷新版本、登录态与模型清单。
 - 点击“登录账号”调用 `codex.login()` 受控拉起官方命令行完成系统浏览器登录，返回后自动重检。
-- 标星常用写入窗口共享的 `ModelPicks`（键为 `<runtime>/<modelId>`）；单模型开关与默认思考档位持久化进 `codexModels` / `antigravityModels` 用户设置。
+- 标星常用写入窗口共享的 `ModelPicks`（键为 `external:<runtime>/<modelId>`）；单模型开关与默认思考档位持久化进 `codexModels` / `antigravityModels` 用户设置。
 
 ## 数据
 

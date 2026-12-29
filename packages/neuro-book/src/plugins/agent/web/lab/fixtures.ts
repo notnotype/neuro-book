@@ -1,6 +1,5 @@
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type ExternalAccessPage from "nbook/plugins/agent/web/components/ExternalAccessPage.vue";
-import type ExternalAgentRail from "nbook/plugins/agent/web/components/ExternalAgentRail.vue";
 import type ExternalUsagePage from "nbook/plugins/agent/web/components/ExternalUsagePage.vue";
 import type RequestTracePage from "nbook/plugins/agent/web/components/RequestTracePage.vue";
 import type StatusLinePage from "nbook/plugins/agent/web/components/StatusLinePage.vue";
@@ -77,57 +76,6 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面（en-US，740px/390px 窄窗自动折成顶栏下拉）"},
         ],
         load: async () => (await import("./ExternalUsagePageFixture.vue")).default,
-    }),
-    defineLabFixture<typeof ExternalAgentRail>({
-        component: "ExternalAgentRail",
-        scenes: [
-            {
-                id: "default",
-                label: "左栏常驻目录：共用（用量 / 读写作品 / 接入配置）+ 本机程序（在用模型数）",
-                input: {
-                    props: {
-                        selected: "usage",
-                        usageTone: "ok",
-                        accessEnabled: true,
-                        programs: [
-                            {id: "codex", iconId: "openai-codex", name: "Codex", enabled: true, enabledModelCount: 3, statusTone: "ok", statusText: "正常可用", troubled: false},
-                            {id: "antigravity", iconId: "google-antigravity", name: "Antigravity", enabled: true, enabledModelCount: 4, statusTone: "warning", statusText: "余量偏紧", troubled: false},
-                        ],
-                    },
-                },
-            },
-            {
-                id: "troubled-and-off",
-                label: "读写已关 + Codex 未登录告警点 + Antigravity 已停用",
-                input: {
-                    props: {
-                        selected: "codex",
-                        usageTone: "warning",
-                        accessEnabled: false,
-                        programs: [
-                            {id: "codex", iconId: "openai-codex", name: "Codex", enabled: true, enabledModelCount: null, statusTone: "warning", statusText: "未登录", troubled: true},
-                            {id: "antigravity", iconId: "google-antigravity", name: "Antigravity", enabled: false, enabledModelCount: null, statusTone: "muted", statusText: "已停用", troubled: false},
-                        ],
-                    },
-                },
-            },
-            {
-                id: "english",
-                label: "英文界面（容器 ≤740px 时折成顶栏下拉）",
-                input: {
-                    props: {
-                        selected: "usage",
-                        usageTone: "ok",
-                        accessEnabled: true,
-                        programs: [
-                            {id: "codex", iconId: "openai-codex", name: "Codex", enabled: true, enabledModelCount: 3, statusTone: "ok", statusText: "Ready", troubled: false},
-                            {id: "antigravity", iconId: "google-antigravity", name: "Antigravity", enabled: true, enabledModelCount: 4, statusTone: "ok", statusText: "Ready", troubled: false},
-                        ],
-                    },
-                },
-            },
-        ],
-        load: async () => withAgentPageText(createSubjectFixture<typeof ExternalAgentRail>((await import("nbook/plugins/agent/web/components/ExternalAgentRail.vue")).default, {events: ["select"], writeBack: {select: {layer: "props", key: "selected"}}, class: "w-full p-3"})),
     }),
     defineLabFixture<SettingsPageSubject<typeof ExternalAccessPage>>({
         component: "ExternalAccessPage",

@@ -52,6 +52,10 @@ export interface FakeAgyBehavior {
     readonly unownedPermission?: boolean;
     /** 收到 `session/cancel` 也不收口。 */
     readonly ignoreCancel?: boolean;
+    /** `agy login` 子命令停留的毫秒数（用于验证并发去重与停机收口）。 */
+    readonly loginHoldMs?: number;
+    /** `agy login` 子命令的退出码（缺省 `0`）。 */
+    readonly loginExitCode?: number;
     /** 每段回复之间隔多久（毫秒），缺省 20。 */
     readonly delayMs?: number;
 }

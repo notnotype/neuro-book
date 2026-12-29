@@ -880,6 +880,10 @@
             "description": "后台常驻、终端命令与 Codex、Antigravity、Claude Code 这类程序的作品读写权限",
             "access": "外部读写权限与后台常驻",
             "off": "“让 Codex、Antigravity、Claude Code 读写作品”关着，这一项不起作用",
+            "closeOptions": {
+                "tray": "留在系统托盘",
+                "quit": "退出 NeuroBook"
+            },
             "rules": {
                 "toggle": "已记住的规则（{{count}} 条）",
                 "expand": "展开",

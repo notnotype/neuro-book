@@ -65,6 +65,18 @@ if (subcommand === "login" && restArgs.includes("--status")) {
     process.exit(0);
 }
 
+if (subcommand === "login") {
+    recordRequest("cli:login");
+    const current = behavior();
+    const holdMs = current.loginHoldMs ?? 0;
+    const exitCode = current.loginExitCode ?? 0;
+    if (holdMs > 0) {
+        setTimeout(() => process.exit(exitCode), holdMs);
+        await new Promise<never>(() => undefined);
+    }
+    process.exit(exitCode);
+}
+
 if (subcommand === "usage" && restArgs.includes("--json")) {
     recordRequest("cli:usage");
     const current = behavior();

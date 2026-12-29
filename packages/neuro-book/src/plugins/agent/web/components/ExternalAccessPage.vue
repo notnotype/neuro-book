@@ -46,13 +46,10 @@ const approvalOptions = computed<ChoiceGroupOption[]>(() => [
     {value: "yolo", label: text("settings.externalApprovalMode.choices.yolo.title"), iconClass: "i-lucide-zap"},
 ]);
 
-const closeOptions = computed<ChoiceGroupOption[]>(() => {
-    const locale = port.locale.value === "en-US" ? "en-US" : "zh-CN";
-    return [
-        {value: "tray", label: locale === "en-US" ? "Stay in system tray" : "留在系统托盘", iconClass: "i-lucide-panel-bottom-dashed"},
-        {value: "quit", label: locale === "en-US" ? "Quit NeuroBook" : "退出 NeuroBook", iconClass: "i-lucide-power"},
-    ];
-});
+const closeOptions = computed<ChoiceGroupOption[]>(() => [
+    {value: "tray", label: text("settingsPages.external.closeOptions.tray"), iconClass: "i-lucide-panel-bottom-dashed"},
+    {value: "quit", label: text("settingsPages.external.closeOptions.quit"), iconClass: "i-lucide-power"},
+]);
 
 const hasRulesSetting = computed(() => props.settings.declaration(permissionRules) !== null);
 const rules = computed<readonly Rule[]>(() => (hasRulesSetting.value ? props.settings.get(permissionRules) : []));
