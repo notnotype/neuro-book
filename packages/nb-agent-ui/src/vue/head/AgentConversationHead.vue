@@ -7,10 +7,10 @@
  * 跟着卸载，状态就丢了。
  */
 import {computed, shallowRef} from "vue";
-import {DropdownMenu, IconButton, Popover} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
+import {DropdownMenu, IconButton, Popover, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData, ViewSwitchOption} from "@notnotype/nb-ui/components";
 
-import type {AgentConversationContext} from "../../types";
+import type {AgentConversationContext, AgentViewMode} from "../../types";
 import {useBrokenAvatar} from "../broken-avatar";
 import {useAgentText} from "../host";
 
@@ -26,6 +26,8 @@ const props = withDefaults(defineProps<{
     hasSessions: boolean;
     sessionsOpen: boolean;
     draftProfile: {readonly name: string; readonly icon: string} | null;
+    /** 给了就在右列最前面画“分轮 / 原始”切换，值是此刻的那种；`null` 不画。 */
+    viewMode?: AgentViewMode | null;
     pinned: ReadonlyArray<{readonly id: string; readonly icon: string; readonly label: string}>;
     overflowItems: ReadonlyArray<DropdownMenuItemData>;
     /** 右列最后画“关闭”（宿主把对话放在可关的面板里时）。 */
@@ -37,6 +39,7 @@ const props = withDefaults(defineProps<{
     windowDrag?: boolean;
 }>(), {
     align: "center",
+    viewMode: null,
 });
 
 const emit = defineEmits<{
@@ -45,6 +48,7 @@ const emit = defineEmits<{
     (e: "update:sessionsOpen", open: boolean): void;
     (e: "header-action", id: string): void;
     (e: "overflow", value: string): void;
+    (e: "update:viewMode", mode: AgentViewMode): void;
     (e: "close"): void;
 }>();
 
@@ -71,6 +75,12 @@ const ownTitle = shallowRef<HTMLElement | null>(null);
 const anchor = computed(() => props.targets?.anchor ?? ownTitle.value);
 const placed = computed(() => props.targets !== null);
 const hasStartControl = computed(() => parent.value !== null || (session.value !== null && props.newSession));
+
+const viewOptions = computed<readonly ViewSwitchOption[]>(() => [
+    {value: "turns", iconClass: "i-lucide-list-collapse", title: t("header.turnsView")},
+    {value: "raw", iconClass: "i-lucide-list", title: t("header.rawView")},
+]);
+
 const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.end ?? null);
 </script>
 
@@ -130,6 +140,16 @@ const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.e
         </div>
         <div class="acv-head__end">
             <Teleport :to="props.targets?.end ?? null" :disabled="!placed">
+                <ViewSwitch
+                    v-if="props.viewMode !== null && session !== null"
+                    class="acv-head__views"
+                    size="xs"
+                    :model-value="props.viewMode"
+                    :options="viewOptions"
+                    :aria-label="t('header.viewMode')"
+                    data-header-views
+                    @update:model-value="(value) => emit('update:viewMode', value === 'raw' ? 'raw' : 'turns')"
+                />
                 <slot name="trailing" />
                 <IconButton
                     v-for="entry in props.pinned"
@@ -223,6 +243,12 @@ const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.e
     justify-content: flex-end;
 }
 
+.acv-head__views {
+    --radius-control: 8px;
+    flex-shrink: 0;
+    margin-right: 2px;
+}
+
 .acv-head__title {
     display: flex;
     align-items: center;
@@ -304,6 +330,6 @@ const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.e
 
 :global(.acv-head__more) {
     position: relative;
-    display: inline-block;
+    display: inline-flex;
 }
 </style>

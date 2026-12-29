@@ -510,7 +510,7 @@ function bare(message: UserMessageView): boolean {
     height: 13px;
 }
 
-/* Profile 名是用户可改的，可能很长：先收缩模型标签（100），再省略长名字（1），不挤掉时间与操作条。 */
+/* Profile 名是用户可改的，可能很长：先收缩模型标签，再省略长名字，不挤掉时间与操作条。两者的收缩比要悬殊：名字只被分到零点几像素也会出省略号，两个字的名字就剩一个。 */
 .acv-role {
     flex-shrink: 1;
     min-width: 0;
@@ -542,7 +542,7 @@ function bare(message: UserMessageView): boolean {
 
 /* 模型名平时安静隐藏，悬停或键盘聚焦该条消息时以淡字显现（fusion.md 第 4 点）。 */
 .acv-badge--model {
-    flex-shrink: 100;
+    flex-shrink: 100000;
     min-width: 0;
     max-width: 160px;
     padding: 0 2px;
@@ -690,6 +690,10 @@ function bare(message: UserMessageView): boolean {
 .acv-process[data-foldable] {
     margin-left: var(--nb-agent-block-indent);
     padding: 2px 0 4px 10px;
+}
+
+/* 归零写在子元素上：写在本元素上时，上面那条 margin-left 读到的也是 0，展开的过程会跑到正文左边去。 */
+.acv-process[data-foldable] > * {
     --nb-agent-block-indent: 0px;
 }
 

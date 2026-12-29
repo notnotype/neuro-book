@@ -12,6 +12,7 @@ export default {
         close: "Close",
         rawView: "Raw view",
         turnsView: "Turn view",
+        viewMode: "How to view this conversation",
     },
     welcome: {
         title: "Start a conversation",

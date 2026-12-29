@@ -24,7 +24,7 @@ Agent 对话的纯视图：会话的头、消息流、待处理区、输入框�
 - 头的左边：子会话是返回，发 `session.select`，带父会话（`ctx.session.path` 的最后一项）；顶层会话且 `newSession` 为真是新建，发 `session.create`；没选会话时空着。
 - 有 `sessions` 插槽时点标题开会话列表（`sessionsOpen`）；送到视图之外时，按下由宿主经 `sessionsOpen` 转来。
 - `closable` 时头的右列最后是“关闭”，点了发 `close`。输入框里按 Esc 发 `escape`（补全菜单开着、输入法组字时不发）。
-- 头的溢出菜单（有会话时才有）在“分轮视图”和“原始视图”之间切换，发出 `update:viewMode`。
+- 头的溢出菜单（有会话时才有）在“分轮视图”和“原始视图”之间切换，发出 `update:viewMode`。`viewSwitch` 为真时头的右列最前面另有一组只有图标的浮起切换（`ViewSwitch`），一按就换；`covered` 时不画，因为盖着的那一页不跟着换。
 - 登记的顶栏动作（注册表的 `headerActions`）：`when` 为假的不显示；允许常驻（`pinnable`）的按 `order` 取前两个，以图标按钮放在溢出菜单按钮左边，其余收进溢出菜单，排在内置项之后、“原始视图”之前；角标数写在名字后（`名字 (N)`）。点了发出它的 `target.action`。
 - 第一屏：点最近对话的卡片发 `session.select`；点“查看全部”打开会话列表（同点标题）；点恢复动作（会话不能发言时）发 `availability.act`；点一条开场指令发 `composer.fill`（带指令全文，宿主换掉输入框里的字），随后聚焦输入框。
 - 分轮视图里轮与轮之间可以有两种线（`AgentStreamDivider`），按 `ctx.dividers` 给：`day` 为真时每一轮之前与上一轮不在同一个日历日时一条日子（今天、昨天、月日），`unreadFrom` 指向的消息所在那一轮之前一条“以下是新消息”（不在已加载的消息里时不画）；不给时两种都没有。原始视图不画。线不让视图滚动。
@@ -80,6 +80,8 @@ type AgentConversationViewProps = {
     statusLine?: StatusLineSetting;
     /** 顶层会话时头的左边放新建按钮。默认 false。 */
     newSession?: boolean;
+    /** 头的右列最前面放“分轮 / 原始”两个图标；默认 false，只在“⋯”里换。 */
+    viewSwitch?: boolean;
     /** 把头的各段送到这几个元素里；`anchor` 是会话列表锚着的按钮。默认 null，画在内容顶上。 */
     headTargets?: {start: HTMLElement; title: HTMLElement; afterTitle?: HTMLElement; end: HTMLElement; anchor: HTMLElement} | null;
     /** 顶栏对齐方式："center" 标题居中（默认），"start" 头像、名字与 head-after 靠左连成一组。 */

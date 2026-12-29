@@ -59,6 +59,8 @@ const props = withDefaults(defineProps<{
     composerLayout?: "stacked" | "inline";
     /** 输入框下面的状态栏；宿主有自己的用量显示时不要（nb-story）。 */
     statusBar?: boolean;
+    /** 头的右列最前面放“分轮 / 原始”两个图标，一按就换；缺省只在“⋯”里换。`covered` 时不画：盖着的那一页不跟着换。 */
+    viewSwitch?: boolean;
     /** 顶层会话时头的左边放新建按钮。 */
     newSession?: boolean;
     /** 把头的各段送到视图之外（工作台面板头的标题区，同名 .md 的“顶栏”）；不给时画在内容顶上。 */
@@ -97,6 +99,7 @@ const props = withDefaults(defineProps<{
     processDisclosure: "collapsed",
     composerLayout: "stacked",
     statusBar: false,
+    viewSwitch: false,
     newSession: false,
     headTargets: null,
     headAlign: "center",
@@ -613,6 +616,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             :has-sessions="slots.sessions !== undefined"
             :sessions-open="sessionsOpen"
             :draft-profile="props.draftProfile"
+            :view-mode="props.viewSwitch && props.covered !== true ? currentViewMode : null"
             :pinned="pinnedHead"
             :overflow-items="overflowItems"
             :closable="props.closable"
@@ -622,6 +626,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             @create="emit('action', {type: 'session.create'})"
             @update:sessions-open="setSessionsOpen"
             @header-action="onHeaderAction"
+            @update:view-mode="setViewMode"
             @overflow="onOverflowSelect"
         >
             <template v-if="slots.sessions" #sessions>

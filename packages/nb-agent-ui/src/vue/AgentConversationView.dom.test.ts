@@ -71,13 +71,14 @@ function controllableResolver() {
     return {requests, resolveMarkdownAsset};
 }
 
-function mountView(locale: AgentLocale, services: Partial<AgentConversationServices> = {}, options: {ctx?: AgentConversationContext; registry?: typeof registry; plain?: boolean; header?: boolean; processDisclosure?: "collapsed" | "live"; bareServices?: boolean; markdownPreview?: (text: string) => string; promptBareness?: (texts: readonly string[]) => boolean; port?: TextPort; viewMode?: "turns" | "raw"; attachTo?: HTMLElement} = {}) {
+function mountView(locale: AgentLocale, services: Partial<AgentConversationServices> = {}, options: {ctx?: AgentConversationContext; registry?: typeof registry; plain?: boolean; header?: boolean; processDisclosure?: "collapsed" | "live"; bareServices?: boolean; markdownPreview?: (text: string) => string; promptBareness?: (texts: readonly string[]) => boolean; port?: TextPort; viewMode?: "turns" | "raw"; viewSwitch?: boolean; attachTo?: HTMLElement} = {}) {
     return mount(AgentConversationView, {
         ...(options.port === undefined ? {} : {global: {provide: {[TEXT_PORT_KEY as symbol]: options.port}}}),
         props: {
             ...(options.header === undefined ? {} : {header: options.header}),
             ...(options.processDisclosure === undefined ? {} : {processDisclosure: options.processDisclosure}),
             ...(options.viewMode === undefined ? {} : {viewMode: options.viewMode}),
+            ...(options.viewSwitch === undefined ? {} : {viewSwitch: options.viewSwitch}),
             ctx: options.ctx ?? context(),
             registry: options.registry ?? registry,
             locale,
@@ -1459,6 +1460,31 @@ describe("登记的顶栏动作（验收 36）", () => {
         await view.get("[data-header-action='a']").trigger("click");
         menu.vm.$emit("select", "header:c");
         expect(view.emitted("action")).toEqual([[{type: "lab:a"}], [{type: "lab:c"}]]);
+        view.unmount();
+    });
+});
+
+describe("头上的视图切换（Spec“顶栏”）", () => {
+    it("viewSwitch 才画；一按就换并发出 update:viewMode；盖着一页时不画，“⋯”里的切换照旧在", async () => {
+        const plain = mountView("zh-CN");
+        expect(plain.find("[data-header-views]").exists()).toBe(false);
+        plain.unmount();
+
+        const view = mountView("zh-CN", {}, {viewSwitch: true});
+        const chosen = () => view.get("[data-header-views] [aria-checked='true']").attributes("data-value");
+        expect(chosen()).toBe("turns");
+        expect(view.find("[data-raw-view]").exists()).toBe(false);
+        await view.get("[data-header-views] [data-value='raw']").trigger("click");
+        expect(chosen()).toBe("raw");
+        expect(view.find("[data-raw-view]").exists()).toBe(true);
+        expect(view.emitted("update:viewMode")).toEqual([["raw"]]);
+        await view.setProps({covered: true});
+        expect(view.find("[data-header-views]").exists()).toBe(false);
+        const menu = view.findAllComponents({name: "DropdownMenu"}).find((item) => (item.props("items") as {id: string}[]).some((entry) => entry.id === "toggle-view-mode"))!;
+        await view.setProps({covered: false});
+        menu.vm.$emit("select", "toggle-view-mode");
+        await nextTick();
+        expect(chosen()).toBe("turns");
         view.unmount();
     });
 });

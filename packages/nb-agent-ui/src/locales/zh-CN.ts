@@ -18,6 +18,7 @@ export default {
         close: "关闭",
         rawView: "原始视图",
         turnsView: "分轮视图",
+        viewMode: "怎么看这段对话",
     },
     welcome: {
         title: "开始一段对话",

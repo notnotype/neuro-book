@@ -767,7 +767,7 @@ function onReplyKeydown(event: KeyboardEvent): void {
 .acv-delegates__input {
     flex: 1;
     min-width: 0;
-    padding-block: 4px;
+    padding: 4px 6px;
 }
 
 .acv-delegates__problem,

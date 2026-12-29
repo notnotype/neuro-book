@@ -76,6 +76,8 @@ type AgentConversationViewProps = {
     renderers?: {markdown?: Component; promptEditor?: Component; promptTextView?: Component; form?: Component};
     /** 输入框下面的状态栏；缺省 false。宿主有自己的用量显示时不要（见“状态栏”）。 */
     statusBar?: boolean;
+    /** 顶栏右列最前面的“分轮 / 原始”切换；缺省 false（见“顶栏”）。 */
+    viewSwitch?: boolean;
     /** 顶栏的新建会话按钮；缺省 false。 */
     newSession?: boolean;
     /** 是否显示顶栏；缺省 true。宿主页面自有标题时传 false（见“顶栏”）。 */
@@ -250,7 +252,7 @@ Markdown 扩展在本规范中只预留，不要求实现。
 - 缺省三列居中（`headAlign: "center"`），`headAlign: "start"` 时高 44px、无底色无底线，作为白纸第一行：圆角方头像（24px，7px 圆角）、名字与 `#head-after` 插槽（如“聊天 / 委托单”）紧挨着靠左连成一组，右端放常驻动作与更多菜单；两侧至少放得下自己的内容，放不下时标题先截断。
 - 左列：子会话（`session.path` 不空）是返回，只有图标，发出 `session.select`，带父会话（`path` 的最后一项）；顶层会话且 `newSession` 为真是新建，发出 `session.create`；没选会话时空着。不画祖先的路径。
 - 中列：Profile 图标（子会话是子代理的；`session.avatar` 给了时换成头像图片，图片读不出来时换回 Profile 图标）与会话标题，标题为空写“未命名会话”；没选会话时写“新对话”，图标是 `draftProfile` 的。悬停标题显示会话摘要。宿主给了 `sessions` 插槽时标题是按钮，点开会话列表（`sessionsOpen`）。
-- 右列：`head-trailing` 插槽、常驻的顶栏动作（不超过两个）、溢出菜单，`closable` 时最后是“关闭”。溢出菜单固定包含“原始视图”切换项；没选会话时没有溢出菜单。
+- 右列：`head-trailing` 插槽、常驻的顶栏动作（不超过两个）、溢出菜单，`closable` 时最后是“关闭”。溢出菜单固定包含“原始视图”切换项；没选会话时没有溢出菜单。`viewSwitch` 为真时右列最前面另有“分轮 / 原始”两个图标，一按就换、标出此刻的那种；没选会话，或 `cover` 插槽的一页盖着时没有。
 - 登记的顶栏动作：允许常驻（`pinnable`）的按 `order` 取前两个放在顶栏，其余与不允许常驻的收进溢出菜单，排在内置项之后、“原始视图”之前；`when` 为假的不显示；角标写在名字后。点了发出它的 action。目标是面板的顶栏动作在面板实现之前构造注册表即失败。
 - 送到视图之外：给了 `headTargets` 时把各段分别送进 `start`、`title`、可选的 `afterTitle` 与 `end`，内容顶上不画顶栏；`title` 在宿主的按钮里，只放头像/图标与文字，`afterTitle` 紧挨在标题之后，会话列表锚在 `anchor` 上，按下由宿主经 `sessionsOpen` 转来。`headTargets` 来了又走时顶栏不重建，开着的会话列表与菜单不丢。
 - `header` 为 false 时不显示顶栏；原始视图的切换入口随之没有，宿主要切换时用受控属性 `viewMode`。

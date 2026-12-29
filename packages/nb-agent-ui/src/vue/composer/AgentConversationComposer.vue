@@ -981,7 +981,7 @@ defineExpose({
     display: flex;
     flex: 1 0 auto;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
 }
 
 /* 展开按钮在外框右上角，正好在发送按钮上方：空输入静息时淡隐，悬停输入框或聚焦时平滑显现。 */
