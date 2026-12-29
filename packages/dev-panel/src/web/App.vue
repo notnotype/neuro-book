@@ -42,6 +42,7 @@ import {
     type SidebarMode,
 } from "./host/prefs.js";
 import {docHref, isPlainClick, newHref, nowHref, pageKey, searchRecordHref, swarmHref, workHref} from "./host/routes.js";
+import {selectedIndexOf} from "./host/search-selection.js";
 import {SHELL_HEADER_KEY, type ShellCrumb, type SwarmIslandBridge} from "./host/shell-header.js";
 import {isEditableTarget, shortcutLabel, wantsSearchFocus, wantsSidebarToggle} from "./host/shortcuts.js";
 import {applyAppearance, currentTheme, followSystem} from "./host/theme.js";
@@ -371,7 +372,7 @@ type CommandEntry = {
 
 const searchModalOpen = ref(false);
 const modalQuery = ref("");
-const modalSelectedIndex = ref(0);
+const modalSelectedKey = ref<string | null>(null);
 const modalRecords = shallowRef<SearchRecordMatch[]>([]);
 const modalHits = shallowRef<SearchHit[]>([]);
 const modalSearching = ref(false);
@@ -380,7 +381,7 @@ let modalSearchTimer: ReturnType<typeof setTimeout> | null = null;
 
 function openGlobalSearch(initialQuery?: string): void {
     modalQuery.value = initialQuery !== undefined ? initialQuery : "";
-    modalSelectedIndex.value = 0;
+    modalSelectedKey.value = null;
     searchModalOpen.value = true;
 }
 
@@ -435,8 +436,7 @@ async function runModalSearch(raw: string): Promise<void> {
         modalRecords.value = [...recBuf];
         modalHits.value = [...hitBuf];
     };
-    // 边到边显示：全文检索要扫每个 checkout，等流结束才显示会空等几秒。攒 60 毫秒一批，免得逐条重排；
-    // 头一批到之前留着上一次的结果，列表不闪空。
+    // 边到边显示：全文检索要扫每个 checkout，等流结束才显示会空等几秒。攒 60 毫秒一批，免得逐条重排。
     const frame = setInterval(() => {
         if (recBuf.length + hitBuf.length > 0) flush();
     }, 60);
@@ -463,15 +463,15 @@ async function runModalSearch(raw: string): Promise<void> {
 }
 
 watch(modalQuery, (val) => {
-    modalSelectedIndex.value = 0;
+    modalSelectedKey.value = null;
     if (modalSearchTimer) clearTimeout(modalSearchTimer);
-    if (val.trim().length < 2) {
-        modalSearchController?.abort();
-        modalRecords.value = [];
-        modalHits.value = [];
-        modalSearching.value = false;
-        return;
-    }
+    // 改词就清掉上一个词的命中，并让还在路上的旧搜索不能再写回来：留着的话，快速回车会打开上一个词的结果。
+    modalSearchController?.abort();
+    modalSearchController = null;
+    modalRecords.value = [];
+    modalHits.value = [];
+    modalSearching.value = val.trim().length >= 2;
+    if (!modalSearching.value) return;
     modalSearchTimer = setTimeout(() => void runModalSearch(val), 120);
 });
 
@@ -479,6 +479,7 @@ watch(searchModalOpen, (open) => {
     if (!open) {
         modalSearchController?.abort();
         if (modalSearchTimer) clearTimeout(modalSearchTimer);
+        modalSearching.value = false;
     }
 });
 
@@ -652,9 +653,10 @@ const modalGroups = computed(() => {
     return [...groups].map(([name, entries]) => ({name, entries: entries.map((entry) => ({entry, index: index++}))}));
 });
 const modalOrdered = computed(() => modalGroups.value.flatMap((group) => group.entries.map(({entry}) => entry)));
+const modalSelectedIndex = computed(() => selectedIndexOf(modalOrdered.value, modalSelectedKey.value));
 const modalList = ref<HTMLElement | null>(null);
 function selectModalIndex(index: number): void {
-    modalSelectedIndex.value = index;
+    modalSelectedKey.value = modalOrdered.value[index]?.key ?? null;
     void nextTick(() => modalList.value?.querySelector(`[data-cmd-index="${index}"]`)?.scrollIntoView({block: "nearest"}));
 }
 
@@ -1422,7 +1424,7 @@ provide(SHELL_HEADER_KEY, {
                             :data-active="index === modalSelectedIndex"
                             :data-cmd-index="index"
                             :data-cmd-href="entry.href ?? undefined"
-                            @mousemove="modalSelectedIndex = index"
+                            @mousemove="modalSelectedKey = entry.key"
                             @click="executeModalEntry(entry)"
                         >
                             <span :class="entry.icon" class="size-4 shrink-0 text-[var(--accent-main)]" aria-hidden="true" />

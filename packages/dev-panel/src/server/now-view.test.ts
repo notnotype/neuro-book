@@ -78,6 +78,22 @@ describe("此刻", () => {
         expect(await panel.calls()).toHaveLength(before);
     });
 
+    test("首屏的几个请求与浏览器连上同时到时，只问一次 Orca", async () => {
+        const fixture = await createFixture("now-single-flight");
+        const panel = await startPanel(fixture);
+        await panel.sessions([{path: fixture.main, id: "busy"}]);
+        const {state} = panel.server;
+        const first = state.freshNow();
+        state.clientConnected();
+        const [left, right] = await Promise.all([first, state.freshNow()]);
+        state.clientDisconnected();
+        expect(left.agents.map((agent) => agent.sessionId)).toEqual(["busy"]);
+        expect(right).toBe(left);
+        // 再明确要一轮并等它完成：前面要是多排了一轮，这里数到的会是三次。
+        await state.now.run();
+        expect(await panel.calls()).toHaveLength(2);
+    });
+
     test("没有浏览器连着就不问 Orca；连上后读一次并推送 now；读不到时留着上一份并说明", async () => {
         const fixture = await createFixture("now-polling");
         const panel = await startPanel(fixture);

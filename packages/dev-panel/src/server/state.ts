@@ -97,6 +97,11 @@ class Refresher<T> {
         return this.running;
     }
 
+    /** 有一轮正在算就等它，不再排一轮。只给不要求“包含自己刚写入的内容”的读取用。 */
+    current(): Promise<void> {
+        return this.running ?? this.run();
+    }
+
     private async once(): Promise<void> {
         try {
             const value = this.settle(await this.compute());
@@ -198,9 +203,9 @@ export class PanelState {
         return {records: this.records.part.revision, activity: this.activity.part.revision, sessions: this.sessionsRevision, notify: this.notifyRevision, github: this.githubRevision, now: this.now.part.revision};
     }
 
-    /** 值还没有或已经过期（没有浏览器连着时不轮询）就读一次再回。 */
+    /** 值还没有或已经过期（没有浏览器连着时不轮询）就读一次再回；首屏的几个请求与 `/ws` 同时到时共用一轮。 */
     async freshNow(): Promise<LiveAgents> {
-        if (this.nowStale()) await this.now.run();
+        if (this.nowStale()) await this.now.current();
         return this.now.part.value!;
     }
 
@@ -392,7 +397,7 @@ export class PanelState {
     clientConnected(): void {
         this.clients += 1;
         this.herdr.setActive(true);
-        if (!this.stopped && this.nowStale()) void this.now.run();
+        if (!this.stopped && this.nowStale()) void this.now.current();
     }
 
     clientDisconnected(): void {

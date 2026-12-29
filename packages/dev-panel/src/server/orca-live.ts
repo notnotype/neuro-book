@@ -68,8 +68,10 @@ const COMMAND_TOOLS = new Set(["bash", "runcommand", "run_command", "execute", "
 
 /** 工具目标里的文件名。不像单个路径的（换行、赋值、被 Orca 从尾部截断的）一律不给。 */
 function fileNameOf(input: string | null): string | null {
-    if (input === null || /[\n\r=;|&<>$`"']/u.test(input) || input.endsWith("…")) return null;
-    const name = input.trim().replace(/[\\/]+$/u, "").split(/[\\/]/u).at(-1) ?? "";
+    const path = input?.trim() ?? "";
+    // 含空白的一律不当路径：分不清是带空格的文件名还是 `sed -i s x` 这样的命令，宁可只说“在读文件”。
+    if (/[\s=;|&<>$`"']/u.test(path) || path.endsWith("…")) return null;
+    const name = path.replace(/[\\/]+$/u, "").split(/[\\/]/u).at(-1) ?? "";
     return name === "" || name === "…" || name.length > 80 ? null : publicText(name, 80);
 }
 
@@ -93,12 +95,16 @@ function stateOf(agent: Row): LiveAgentState {
     return agent.state === "working" ? "working" : "idle";
 }
 
+/** Orca 拿提示词当名字时会把换行与连续空格压成一个，比对前两边都压一遍。 */
+const squash = (value: string): string => value.replace(/\s+/gu, " ").trim();
+
 function titleOf(agent: Row): string | null {
-    const prompt = text(agent.prompt)?.trim() ?? null;
+    const rawPrompt = text(agent.prompt);
+    const prompt = rawPrompt === null ? null : squash(rawPrompt);
     for (const candidate of [agent.taskTitle, agent.conversationName, agent.displayName]) {
-        const title = text(candidate)?.trim();
+        const title = squash(text(candidate) ?? "");
         // 没起名的会话，Orca 会拿提示词开头当名字：那是提示词，不下发。
-        if (!title || (prompt !== null && prompt.startsWith(title.replace(/(?:…|\.{3})$/u, "")))) continue;
+        if (!title || (prompt !== null && prompt.startsWith(title.replace(/\s?(?:…|\.{3})$/u, "")))) continue;
         return publicText(title, TITLE_LIMIT);
     }
     return null;
@@ -130,7 +136,8 @@ export function parseLiveAgents(stdout: string, checkouts: readonly CheckoutInfo
         for (const agent of worktree.agents as unknown[]) {
             if (!isRow(agent)) continue;
             const sessionId = text(agent.orcaSessionId);
-            if (sessionId === null || !/^[A-Za-z0-9_-]{1,80}$/u.test(sessionId)) continue;
+            // 这个 id 会作为参数传给 `orca agent read`：`-` 开头的会被当成选项。
+            if (sessionId === null || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/u.test(sessionId)) continue;
             const state = stateOf(agent);
             const agentType = text(agent.agentType);
             items.set(sessionId, {

@@ -76,6 +76,16 @@ describe("Orca 实时会话", () => {
         expect(sample.agents.find((item) => item.sessionId === "b")).toMatchObject({title: null, action: "在改文件"});
     });
 
+    test("提示词里有换行与连续空格时，压成一行的名字照样认得出；`-` 开头的会话 id 不收", async () => {
+        const w = await world();
+        await w.reply(ps({hostId: "local", path: w.repo, agents: [
+            agent("a", {prompt: "修  面板\n\n的脱敏规则", taskTitle: null, conversationName: "修 面板 的脱敏…"}),
+            agent("--help"),
+        ]}));
+        const {agents} = await w.live.sample([checkout(w.repo)]);
+        expect(agents.map((item) => [item.sessionId, item.title])).toEqual([["a", null]]);
+    });
+
     test("等人的会话标成 waiting，做完的标成 idle 且没有当前动作", async () => {
         const w = await world();
         await w.reply(ps({hostId: "local", path: w.repo, agents: [agent("blocked", {state: "blocked"}), agent("asks", {activity: {status: "waiting"}}), agent("done", {state: "done"})]}));
@@ -140,6 +150,8 @@ describe("动作与脱敏", () => {
         ["execute", "export TOKEN=abc", "在跑命令"],
         ["Grep", "password", "在搜代码"],
         ["Edit", "/home/me/very-long-pa…", "在改文件"],
+        ["Read", "sed -i s x", "在读文件"],
+        ["Edit", "cat /etc/passwd", "在改文件"],
         ["mcp__x__send", "hello", "在用 mcp__x__send"],
         ["<img src=x>", "hello", "在用工具"],
         [null, "x", null],
