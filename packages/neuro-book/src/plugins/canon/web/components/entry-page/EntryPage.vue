@@ -486,7 +486,6 @@ const alignPanel = (): void => {
     border-radius: calc(var(--radius-panel) + 2px);
     background: var(--canon-folio-bg);
     box-shadow: var(--canon-folio-shadow);
-    padding: 18px 22px;
 }
 .entry-head__grid {
     display: grid;
@@ -498,6 +497,7 @@ const alignPanel = (): void => {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 6px 20px;
+    padding: 18px 22px;
 }
 .entry-head__grid--bare {
     grid-template-areas:
@@ -643,11 +643,8 @@ button.entry-head__stamp:hover:not(:disabled) {
         margin-top: 0;
     }
 }
-/* 手机宽：藏书票缩小、只陪着身份，时间、简介、仪带各占满一行；收紧左右内边距使 390px 窄屏时光胶囊章名与数值单位不折断。 */
+/* 手机宽：藏书票缩小、只陪着身份，时间、简介、仪带各占满一行；由子元素 .entry-head__grid 承接窄屏内边距收紧（查询容器不能查自身）。 */
 @container (max-width: 560px) {
-    .entry-head {
-        padding: 12px 10px;
-    }
     .entry-head__grid,
     .entry-head__grid--bare {
         grid-template-areas:
@@ -657,6 +654,7 @@ button.entry-head__stamp:hover:not(:disabled) {
             "telemetry telemetry";
         grid-template-rows: none;
         gap: 10px 12px;
+        padding: 12px 10px;
     }
     .entry-head__plate {
         width: 76px;

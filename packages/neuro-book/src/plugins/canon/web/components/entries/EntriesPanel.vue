@@ -148,35 +148,35 @@ const headAt = computed(() => {
             <div class="entries-panel__actions" data-entries-actions>
                 <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
                     <IconButton ref="findButton" size="xs" icon-class="i-lucide-search" :aria-pressed="props.finding" :aria-label="text('entriesPanel.find')" :title="text('entriesPanel.find')" class="nbook-toggle" data-entries-find @click="toggleFind" />
-                    <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[min(22rem,calc(100vw-24px))]">
-                        <template #trigger>
-                            <span class="entries-panel__filter-trigger">
+                    <span class="entries-panel__filter-trigger">
+                        <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[min(22rem,calc(100vw-24px))]">
+                            <template #trigger>
                                 <IconButton ref="filterButton" size="xs" icon-class="i-lucide-list-filter" :aria-pressed="used > 0" :aria-label="filterTitle" :title="filterTitle" class="nbook-toggle" data-entries-filter />
-                                <span class="entries-panel__filter-dot" :data-active="used > 0 ? '' : undefined" aria-hidden="true" />
-                            </span>
-                        </template>
-                        <template #header-extra>
-                            <span v-if="props.total !== null" class="tabular-nums" data-entries-hits>{{ text("entriesPanel.hits", {count: props.hits ?? props.total, total: props.total}) }}</span>
-                        </template>
-                        <div class="entries-panel__filters" data-entries-filters>
-                            <div class="entries-panel__group">
-                                <span class="entries-panel__label">{{ text("entriesPanel.kind") }}</span>
-                                <FilterBar size="sm" hide-empty :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.filter.kind" data-filter="kind" @update:model-value="(value) => change({kind: value as string | null})" />
+                            </template>
+                            <template #header-extra>
+                                <span v-if="props.total !== null" class="tabular-nums" data-entries-hits>{{ text("entriesPanel.hits", {count: props.hits ?? props.total, total: props.total}) }}</span>
+                            </template>
+                            <div class="entries-panel__filters" data-entries-filters>
+                                <div class="entries-panel__group">
+                                    <span class="entries-panel__label">{{ text("entriesPanel.kind") }}</span>
+                                    <FilterBar size="sm" hide-empty :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.filter.kind" data-filter="kind" @update:model-value="(value) => change({kind: value as string | null})" />
+                                </div>
+                                <div v-if="props.volumes.length > 1" class="entries-panel__group">
+                                    <span class="entries-panel__label">{{ text("entriesPanel.volume") }}</span>
+                                    <Select size="sm" :aria-label="text('entriesPanel.volume')" :options="volumeOptions" :model-value="selectedVolume" data-filter="volume" @update:model-value="(value: string) => change({volume: value === '' ? null : Number(value)})" />
+                                </div>
+                                <div class="entries-panel__group">
+                                    <span class="entries-panel__label">{{ text("entriesPanel.presence") }}</span>
+                                    <FilterBar size="sm" :aria-label="text('entriesPanel.presence')" :options="appearedOptions" :model-value="props.filter.appeared" data-filter="appeared" @update:model-value="(value: boolean | null) => change({appeared: value})" />
+                                </div>
+                                <Switch v-if="props.linkable" class="w-full justify-between" size="sm" label-position="start" :label="text('entriesPanel.foreshadowed')" :model-value="props.filter.foreshadowed" data-filter="foreshadowed" @update:model-value="(value: boolean) => change({foreshadowed: value})" />
                             </div>
-                            <div v-if="props.volumes.length > 1" class="entries-panel__group">
-                                <span class="entries-panel__label">{{ text("entriesPanel.volume") }}</span>
-                                <Select size="sm" :aria-label="text('entriesPanel.volume')" :options="volumeOptions" :model-value="selectedVolume" data-filter="volume" @update:model-value="(value: string) => change({volume: value === '' ? null : Number(value)})" />
-                            </div>
-                            <div class="entries-panel__group">
-                                <span class="entries-panel__label">{{ text("entriesPanel.presence") }}</span>
-                                <FilterBar size="sm" :aria-label="text('entriesPanel.presence')" :options="appearedOptions" :model-value="props.filter.appeared" data-filter="appeared" @update:model-value="(value) => change({appeared: value as boolean | null})" />
-                            </div>
-                            <Switch v-if="props.linkable" class="w-full justify-between" size="sm" label-position="start" :label="text('entriesPanel.foreshadowed')" :model-value="props.filter.foreshadowed" data-filter="foreshadowed" @update:model-value="(value: boolean) => change({foreshadowed: value})" />
-                        </div>
-                        <template #footer-leading>
-                            <Button size="sm" variant="ghost" :disabled="used === 0" data-filter-clear @click="emit('update:filter', NO_FILTER)">{{ text("entriesPanel.clear") }}</Button>
-                        </template>
-                    </Popover>
+                            <template #footer-leading>
+                                <Button size="sm" variant="ghost" :disabled="used === 0" data-filter-clear @click="emit('update:filter', NO_FILTER)">{{ text("entriesPanel.clear") }}</Button>
+                            </template>
+                        </Popover>
+                        <span class="entries-panel__filter-dot" :data-active="used > 0 ? '' : undefined" aria-hidden="true" />
+                    </span>
                     <IconButton v-if="props.creatable" size="xs" icon-class="i-lucide-plus" :disabled="props.blockedReason !== ''" :aria-label="text('entries.createEntry')" :title="props.blockedReason || text('entries.createEntry')" data-entries-create @click="emit('create')" />
                 </Teleport>
             </div>

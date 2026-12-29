@@ -65,9 +65,13 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         await modeButtons[1]!.trigger("click");
         expect(wrapper.emitted("update:mode")).toEqual([["kind"]]);
 
-        // 打开筛选浮层。
-        await wrapper.get("[data-entries-filter]").trigger("click");
+        // 打开筛选浮层：触发按钮自身作为 PopoverTrigger 顶层元素承载 aria-haspopup 与 aria-expanded。
+        const filterBtn = wrapper.get("[data-entries-filter]");
+        expect(filterBtn.attributes("aria-haspopup")).toBe("dialog");
+        expect(filterBtn.attributes("aria-expanded")).toBe("false");
+        await filterBtn.trigger("click");
         await waitUntil("筛选浮层打开", () => document.body.querySelector("[data-entries-filters]") !== null);
+        expect(filterBtn.attributes("aria-expanded")).toBe("true");
 
         const filters = document.body.querySelector("[data-entries-filters]");
         expect(filters).not.toBeNull();
@@ -94,6 +98,10 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         appearedButtons[2]!.click();
         await nextTick();
         expect(wrapper.emitted("update:filter")?.[1]).toEqual([{...NO_FILTER, appeared: false}]);
+
+        // 按 Escape 关闭浮层后，aria-expanded 回到 false 且焦点归还到筛选按钮自身。
+        filters!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await waitUntil("Escape 关闭筛选浮层并归还焦点", () => filterBtn.attributes("aria-expanded") === "false" && document.activeElement === filterBtn.element);
     });
 
     it("接管 align=start 面板头时：看法切换与三枚按钮落入左右槽位、不重复显示独立头，且切换选项保留完整名称提示", async () => {
