@@ -408,7 +408,7 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
         endedTargetNotice.value = {
             title: prevMeta?.title ?? "原选中节点已结束",
             workTag: prevMeta?.workTag ?? "状态已更新",
-            detail: "该会话已结束或分支已合入，画布已恢复全景。",
+            detail: "这张卡片已不在画布上（可能已收起、合入或结束），画布已恢复全景。",
         };
     }
 

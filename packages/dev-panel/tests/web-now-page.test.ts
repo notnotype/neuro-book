@@ -421,7 +421,7 @@ describe("此刻页（默认活态图谱 + 无遮罩 L2 监视窗 + 清单视图
         await nextTick();
         expect(host.querySelector('[data-testid="swarm-live-inspector"]')?.getAttribute("data-open")).toBe("true");
 
-        // 点击收起更多分支：必须静默关闭监视窗，绝不弹出“该会话已结束或分支已合入”
+        // 点击收起更多分支：必须静默关闭监视窗，绝不弹出“这张卡片已不在画布上”
         host.querySelector<HTMLButtonElement>("[data-toggle-squad-branches]")!.click();
         await nextTick();
         expect(host.querySelector('[data-testid="swarm-l2-ended-notice"]')).toBeNull();

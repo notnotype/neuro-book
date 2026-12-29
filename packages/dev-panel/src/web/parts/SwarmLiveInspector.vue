@@ -756,14 +756,14 @@ defineExpose({
                 </div>
             </template>
 
-            <!-- ==================== 模式 C：M2 原选中会话已结束或分支已合入温和提示 ==================== -->
+            <!-- ==================== 模式 C：M2 原选中卡片已不在画布上的温和提示 ==================== -->
             <template v-else-if="endedNotice">
                 <header class="l2-head">
                     <div class="l2-head-top">
                         <div class="min-w-0 flex-1">
                             <div class="mb-1 flex flex-wrap items-center gap-1.5">
                                 <span class="work-tag">{{ endedNotice.workTag }}</span>
-                                <span class="text-[11.5px] text-[var(--text-muted)]">会话或分支已收束</span>
+                                <span class="text-[11.5px] text-[var(--text-muted)]">卡片已不在画布上</span>
                             </div>
                             <h2 class="l2-title font-serif-title" data-testid="swarm-l2-title">{{ endedNotice.title }}</h2>
                         </div>
