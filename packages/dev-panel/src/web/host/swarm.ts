@@ -122,28 +122,58 @@ export type VisualEvidenceItem = {
     ref?: ReadOnlyRef;
 };
 
-/** 判定入站轮询快照是否比当前已渲染快照更新（按 `runId + stateRevision` 拒收乱序回包）。 */
+export type SnapshotAcceptInput = {
+    runId: string;
+    stateRevision: number;
+    updatedAt: string;
+    source?: "live-ledger" | "standby-config";
+};
+
+/**
+ * 判定入站轮询快照是否比当前已渲染快照更新（S4）：
+ * - 禁止从已切入的 `live-ledger` 退回旧 `standby-config`；
+ * - 跨 `runId` 时允许 `standby-config -> live-ledger` 升级，同源跨 Run 需 `updatedAt` 不早于当前；
+ * - 同 `runId` 按 `stateRevision`（相等时按 `updatedAt`）拒收乱序旧包。
+ */
 export function shouldAcceptSnapshot(
-    current: {runId: string; stateRevision: number; updatedAt: string} | null,
-    incoming: {runId: string; stateRevision: number; updatedAt: string},
+    current: SnapshotAcceptInput | null,
+    incoming: SnapshotAcceptInput,
 ): boolean {
     if (!current) return true;
-    if (incoming.runId !== current.runId) return true;
+    if (current.source === "live-ledger" && incoming.source === "standby-config") {
+        return false;
+    }
+    if (incoming.runId !== current.runId) {
+        if (current.source === "standby-config" && incoming.source === "live-ledger") {
+            return true;
+        }
+        return incoming.updatedAt >= current.updatedAt;
+    }
     if (incoming.stateRevision > current.stateRevision) return true;
     if (incoming.stateRevision === current.stateRevision && incoming.updatedAt >= current.updatedAt) return true;
     return false;
 }
 
-/** 默认预选节点：优先 `S4-Workflow`，否则首个拥有真实 2x 截图或待审计的节点，再退回首个节点。 */
+/**
+ * 通用默认预选节点启发式（M6，零业务节点硬编码）：
+ * 优先「有 2x 真机图且待首审」→「有 2x 真机图」→「待首审」→「有任意截图」→ 首个节点。
+ */
 export function pickDefaultNodeId(data: SwarmApiStateData): string | null {
     const nodes = data.snapshot.nodes;
     if (nodes.length === 0) return null;
-    const s4 = nodes.find((n) => n.nodeId === "S4-Workflow");
-    if (s4) return s4.nodeId;
-    const withRealShot = nodes.find((n) => (n.visualEvidence?.latestCaptures.length ?? 0) > 0);
+    const hasRealShot = (n: NodeLiveState): boolean =>
+        (n.visualEvidence?.latestCaptures ?? []).some(
+            (c) => (data.evidenceUrls.captureCategories[c.captureId] ?? "real") === "real",
+        );
+
+    const realAndReady = nodes.find((n) => hasRealShot(n) && n.integrationStatus === "ready_for_audit");
+    if (realAndReady) return realAndReady.nodeId;
+    const withRealShot = nodes.find((n) => hasRealShot(n));
     if (withRealShot) return withRealShot.nodeId;
     const readyAudit = nodes.find((n) => n.integrationStatus === "ready_for_audit");
     if (readyAudit) return readyAudit.nodeId;
+    const withAnyShot = nodes.find((n) => (n.visualEvidence?.latestCaptures.length ?? 0) > 0);
+    if (withAnyShot) return withAnyShot.nodeId;
     return nodes[0]!.nodeId;
 }
 
@@ -155,14 +185,75 @@ export function generateCommandId(prefix: string): string {
     return `cmd-${prefix}-${stamp}-${rand}`.slice(0, 64);
 }
 
+/** M4 / M2：判断变更请求是否已进入终态。 */
+export function isTerminalChangeStatus(status: string): boolean {
+    return status === "applied"
+        || status === "rejected"
+        || status === "approved_promoted"
+        || status === "approved"
+        || status === "deferred_to_backlog";
+}
+
+/** M4：按变更状态机精确判定提案是否允许点「批准」，未就绪时给出人话原因。 */
+export function getChangeApprovalGate(
+    cr: SwarmStateSnapshot["changeRequests"][number],
+    detail: SwarmChangeRequest | undefined,
+): {canApprove: boolean; reason: string | null} {
+    if (isTerminalChangeStatus(cr.status)) {
+        return {canApprove: false, reason: "该提案已完成决策"};
+    }
+    if (cr.kind === "agent_scope_rfc") {
+        if (cr.status !== "pending_owner") {
+            return {canApprove: false, reason: "待系统完成校验后进入定夺"};
+        }
+        return {canApprove: true, reason: null};
+    }
+    if (cr.kind === "agent_primitive_request") {
+        if (detail?.kind === "agent_primitive_request" && detail.primitiveRequestDetail.deduplication.auditDecision === "pending") {
+            return {canApprove: false, reason: "待 C-Audit 验重与系统试算"};
+        }
+        if (cr.status !== "validating") {
+            return {canApprove: false, reason: "待系统完成拓扑与预算试算"};
+        }
+        return {canApprove: true, reason: null};
+    }
+    if (cr.status !== "validating") {
+        return {canApprove: false, reason: "待系统完成拓扑与预算试算"};
+    }
+    return {canApprove: true, reason: null};
+}
+
+/** S5：将 HTTP 状态码与接口报错转换为说人话的下一步指引，不裸露 HTTP 0/202/409。 */
+export function formatCommandError(httpStatus: number, rawMessage: string): string {
+    if (httpStatus === 0) {
+        return "连接已中断，指令状态待确认，恢复连接后会自动同步";
+    }
+    if (httpStatus === 409) {
+        if (rawMessage.includes("验重") || rawMessage.includes("试算") || rawMessage.includes("not_ready_for_approval")) {
+            return "该提案尚未完成审计验重与试算，暂不可批准";
+        }
+        if (rawMessage.includes("不同内容") || rawMessage.includes("command_conflict")) {
+            return "指令内容与已提交记录冲突，请核对后重新提交";
+        }
+        return "提案内容或拓扑已更新，页面已同步最新状态，请重新核对后再操作";
+    }
+    if (httpStatus === 404) {
+        return "目标节点或提案已不存在，请刷新后重试";
+    }
+    if (httpStatus === 413) {
+        return "输入内容过长，请精简后再试";
+    }
+    return rawMessage || "操作未能提交，请稍后重试";
+}
+
 export const LIFECYCLE_LABELS: Record<SwarmStateSnapshot["lifecyclePhase"], {label: string; tone: "neutral" | "info" | "warning" | "success" | "danger"}> = {
-    standby: {label: "STANDBY 就绪待命", tone: "info"},
-    running: {label: "RUNNING 运行中", tone: "success"},
-    draining: {label: "DRAINING 收口排空", tone: "warning"},
-    paused: {label: "PAUSED 已暂停", tone: "warning"},
+    standby: {label: "就绪待命", tone: "info"},
+    running: {label: "运行中", tone: "success"},
+    draining: {label: "收口排空", tone: "warning"},
+    paused: {label: "已暂停", tone: "warning"},
     awaiting_owner_merge: {label: "待主人终审合入", tone: "warning"},
-    completed: {label: "COMPLETED 已完成", tone: "success"},
-    aborted: {label: "ABORTED 已中止", tone: "danger"},
+    completed: {label: "已完成", tone: "success"},
+    aborted: {label: "已中止", tone: "danger"},
 };
 
 export const NODE_EXEC_LABELS: Record<NodeExecutionStatus, {label: string; tone: "neutral" | "info" | "warning" | "success" | "danger"}> = {
@@ -196,8 +287,8 @@ export const DISPOSITION_LABELS: Record<HandoffSlice["disposition"], {label: str
 };
 
 export const COMMAND_STATUS_LABELS: Record<OwnerCommandRecord["status"], {label: string; tone: "neutral" | "info" | "warning" | "success" | "danger"}> = {
-    accepted: {label: "已收件 202", tone: "info"},
-    routed: {label: "已路由 L0", tone: "info"},
+    accepted: {label: "已收件", tone: "info"},
+    routed: {label: "处理中", tone: "info"},
     applied: {label: "已执行", tone: "success"},
     rejected: {label: "已拒绝", tone: "danger"},
     stale: {label: "已过期", tone: "warning"},
@@ -230,15 +321,18 @@ export function sliceHighlightForNode(nodeId: string, slices: readonly HandoffSl
     return `${DISPOSITION_LABELS[primary.disposition].label} ${sha}`.trim();
 }
 
+/** S3：将 `base-*` 改造前基线图独立拆出 `baseCaptures`，不再混入「原定案稿」。 */
 export function buildNodeEvidenceItems(node: NodeLiveState, data: SwarmApiStateData): {
     references: VisualEvidenceItem[];
     realCaptures: VisualEvidenceItem[];
     designCaptures: VisualEvidenceItem[];
+    baseCaptures: VisualEvidenceItem[];
     allItems: VisualEvidenceItem[];
 } {
     const references: VisualEvidenceItem[] = [];
     const realCaptures: VisualEvidenceItem[] = [];
     const designCaptures: VisualEvidenceItem[] = [];
+    const baseCaptures: VisualEvidenceItem[] = [];
 
     for (const ref of node.visualEvidence?.references ?? []) {
         const link = data.evidenceUrls.references[ref.path];
@@ -256,7 +350,7 @@ export function buildNodeEvidenceItems(node: NodeLiveState, data: SwarmApiStateD
             url: link?.url ?? null,
             openableInIframe: link?.openableInIframe ?? false,
             isImage: link?.isImage ?? false,
-            metaText: ref.kind === "prototype-html" ? "4401 活原型" : ref.kind === "gallery-image" ? "定案图集" : ref.kind,
+            metaText: ref.kind === "prototype-html" ? "活原型" : ref.kind === "gallery-image" ? "定案图集" : ref.kind,
             ref,
         });
     }
@@ -277,6 +371,7 @@ export function buildNodeEvidenceItems(node: NodeLiveState, data: SwarmApiStateD
             capture: cap,
         };
         if (category === "real") realCaptures.push(item);
+        else if (category === "base") baseCaptures.push(item);
         else designCaptures.push(item);
     }
 
@@ -284,7 +379,8 @@ export function buildNodeEvidenceItems(node: NodeLiveState, data: SwarmApiStateD
         references,
         realCaptures,
         designCaptures,
-        allItems: [...realCaptures, ...references, ...designCaptures],
+        baseCaptures,
+        allItems: [...realCaptures, ...references, ...designCaptures, ...baseCaptures],
     };
 }
 

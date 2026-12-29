@@ -2,7 +2,12 @@
 import {Button} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import type {SwarmChangeRequest} from "../../swarm/types.js";
-import {formatShortTime, type SwarmApiStateData} from "../host/swarm.js";
+import {
+    formatShortTime,
+    getChangeApprovalGate,
+    isTerminalChangeStatus,
+    type SwarmApiStateData,
+} from "../host/swarm.js";
 
 export type ChangeDecisionReceipt = {
     status: "ok" | "conflict" | "error";
@@ -14,6 +19,7 @@ export type ChangeDecisionReceipt = {
 const props = defineProps<{
     data: SwarmApiStateData;
     canDecide: boolean;
+    disabledReason?: string | null;
     busyRequestId: string | null;
     receipts: Readonly<Record<string, ChangeDecisionReceipt>>;
 }>();
@@ -34,6 +40,19 @@ const detailById = computed(() => new Map<string, SwarmChangeRequest>(
 
 const items = computed(() => props.data.snapshot.changeRequests);
 
+/** M2：检测命令收件箱里是否已有该提案尚未消费完毕的审批指令，防止刷新后重复连发。 */
+const pendingDecisionByRequest = computed(() => {
+    const map = new Map<string, string>();
+    for (const cmd of props.data.snapshot.ownerCommands) {
+        if (!cmd.targetEntityId) continue;
+        if (cmd.status !== "accepted" && cmd.status !== "routed") continue;
+        if (cmd.intent === "approve_change" || cmd.intent === "reject_change" || cmd.intent === "defer_change") {
+            map.set(cmd.targetEntityId, cmd.intent === "approve_change" ? "批准" : cmd.intent === "reject_change" ? "拒绝" : "暂缓");
+        }
+    }
+    return map;
+});
+
 const KIND_META: Record<string, {label: string; cls: string; feeNote: string}> = {
     agent_primitive_request: {label: "原语申购", cls: "cr-pill-info", feeNote: "主线池 · 合并去重后 0 费"},
     agent_scope_rfc: {label: "范围 RFC", cls: "cr-pill-warning", feeNote: "RFC 恒为 0 费 · 批准后转化"},
@@ -51,10 +70,6 @@ const STATUS_LABEL: Record<string, string> = {
     deferred_to_backlog: "已暂缓",
     rejected: "已拒绝",
 };
-
-function isTerminal(status: string): boolean {
-    return status === "applied" || status === "rejected" || status === "approved_promoted";
-}
 
 function impactSummary(requestId: string): string {
     const detail = detailById.value.get(requestId);
@@ -75,6 +90,62 @@ function estimatedCallsLabel(requestId: string, kind: string): string {
     if (detail?.kind === "agent_primitive_request") return "由审计验重后核定";
     return "待试算";
 }
+
+function rowBusy(requestId: string): boolean {
+    return Boolean(props.busyRequestId && props.busyRequestId.startsWith(`${requestId}:`));
+}
+
+function hasPendingDecision(requestId: string): string | null {
+    const receipt = props.receipts[requestId];
+    if (receipt?.status === "ok") return "已收件待处理";
+    const queuedLabel = pendingDecisionByRequest.value.get(requestId);
+    if (queuedLabel) return `已收件（${queuedLabel}），等待 L0 处理`;
+    return null;
+}
+
+function approveGate(cr: SwarmApiStateData["snapshot"]["changeRequests"][number]): {disabled: boolean; reason: string | null} {
+    if (!props.canDecide) {
+        return {disabled: true, reason: props.disabledReason ?? "当前为只读或连接异常态"};
+    }
+    const pending = hasPendingDecision(cr.requestId);
+    if (pending) return {disabled: true, reason: pending};
+    if (rowBusy(cr.requestId)) return {disabled: true, reason: "正在提交决策"};
+    const gate = getChangeApprovalGate(cr, detailById.value.get(cr.requestId));
+    return {disabled: !gate.canApprove, reason: gate.reason};
+}
+
+function secondaryGate(cr: SwarmApiStateData["snapshot"]["changeRequests"][number]): {disabled: boolean; reason: string | null} {
+    if (!props.canDecide) {
+        return {disabled: true, reason: props.disabledReason ?? "当前为只读或连接异常态"};
+    }
+    const pending = hasPendingDecision(cr.requestId);
+    if (pending) return {disabled: true, reason: pending};
+    if (rowBusy(cr.requestId)) return {disabled: true, reason: "正在提交决策"};
+    if (isTerminalChangeStatus(cr.status)) {
+        return {disabled: true, reason: "该提案已完成决策"};
+    }
+    return {disabled: false, reason: null};
+}
+
+function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][number]): {tone: string; text: string} {
+    const receipt = props.receipts[cr.requestId];
+    if (receipt) {
+        const tone = receipt.status === "ok" ? "nbdev-ok" : receipt.status === "conflict" ? "nbdev-warn" : "nbdev-danger";
+        return {tone, text: receipt.message};
+    }
+    const pending = hasPendingDecision(cr.requestId);
+    if (pending) {
+        return {tone: "nbdev-ok", text: pending};
+    }
+    const gate = getChangeApprovalGate(cr, detailById.value.get(cr.requestId));
+    if (!gate.canApprove && gate.reason && !isTerminalChangeStatus(cr.status)) {
+        return {tone: "text-[var(--text-secondary)]", text: gate.reason};
+    }
+    if (!props.canDecide && props.disabledReason) {
+        return {tone: "nbdev-warn", text: props.disabledReason};
+    }
+    return {tone: "text-[var(--text-muted)]", text: ""};
+}
 </script>
 
 <template>
@@ -84,7 +155,7 @@ function estimatedCallsLabel(requestId: string, kind: string): string {
                 <h2 class="nbdev-card-title m-0">变更提案 &amp; 原语申购审批</h2>
                 <span class="cr-pill cr-pill-neutral nbdev-num">{{ items.length }} 条</span>
             </div>
-            <span class="text-xs text-[var(--text-secondary)]">审批自动绑定当前拓扑版本与载荷摘要，过期变更回 409</span>
+            <span v-if="!canDecide && disabledReason" class="text-xs nbdev-warn">{{ disabledReason }}</span>
         </header>
 
         <div v-if="items.length === 0" class="px-4 py-6 text-center text-xs text-[var(--text-secondary)]">
@@ -115,18 +186,19 @@ function estimatedCallsLabel(requestId: string, kind: string): string {
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[var(--text-2xs)] text-[var(--text-muted)] nbdev-num">
                         <span>来源 {{ cr.submittedBy }}</span>
                         <span>预计 {{ estimatedCallsLabel(cr.requestId, cr.kind) }}</span>
-                        <span>rev {{ cr.baseTopologyRevision }}</span>
-                        <span :title="cr.payloadDigest">摘要 {{ cr.payloadDigest.slice(0, 18) }}…</span>
+                        <span :title="`绑定拓扑版本 rev ${cr.baseTopologyRevision} · 摘要 ${cr.payloadDigest}`">rev {{ cr.baseTopologyRevision }}</span>
                         <span>{{ formatShortTime(cr.submittedAt) }}</span>
                     </div>
                 </div>
 
+                <!-- M4：列表行使用 secondary/subtle 避免同屏堆叠多颗实心主色按钮；未就绪提案禁用批准并说明原因 -->
                 <div class="flex shrink-0 flex-col items-start gap-1.5 lg:items-end">
                     <div class="flex flex-wrap items-center gap-1.5">
                         <Button
                             size="sm"
-                            variant="primary"
-                            :disabled="!canDecide || isTerminal(cr.status)"
+                            variant="secondary"
+                            :disabled="approveGate(cr).disabled"
+                            :title="approveGate(cr).reason ?? undefined"
                             :loading="busyRequestId === `${cr.requestId}:approve`"
                             :data-testid="`swarm-cr-approve-${cr.requestId}`"
                             @click="emit('decide', {requestId: cr.requestId, action: 'approve', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
@@ -136,7 +208,8 @@ function estimatedCallsLabel(requestId: string, kind: string): string {
                         <Button
                             size="sm"
                             variant="secondary"
-                            :disabled="!canDecide || isTerminal(cr.status)"
+                            :disabled="secondaryGate(cr).disabled"
+                            :title="secondaryGate(cr).reason ?? undefined"
                             :loading="busyRequestId === `${cr.requestId}:defer`"
                             :data-testid="`swarm-cr-defer-${cr.requestId}`"
                             @click="emit('decide', {requestId: cr.requestId, action: 'defer', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
@@ -146,7 +219,8 @@ function estimatedCallsLabel(requestId: string, kind: string): string {
                         <Button
                             size="sm"
                             variant="subtle"
-                            :disabled="!canDecide || isTerminal(cr.status)"
+                            :disabled="secondaryGate(cr).disabled"
+                            :title="secondaryGate(cr).reason ?? undefined"
                             :loading="busyRequestId === `${cr.requestId}:reject`"
                             :data-testid="`swarm-cr-reject-${cr.requestId}`"
                             @click="emit('decide', {requestId: cr.requestId, action: 'reject', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
@@ -154,14 +228,14 @@ function estimatedCallsLabel(requestId: string, kind: string): string {
                             拒绝
                         </Button>
                     </div>
+                    <!-- S5：预挂载 role="status" 区域，状态变化实时播报且不抖动布局 -->
                     <p
-                        v-if="receipts[cr.requestId]"
-                        class="m-0 text-xs nbdev-num"
-                        :class="receipts[cr.requestId]!.status === 'ok' ? 'nbdev-ok' : receipts[cr.requestId]!.status === 'conflict' ? 'nbdev-warn' : 'nbdev-danger'"
+                        class="m-0 min-h-4 text-xs nbdev-num"
+                        :class="rowStatusNote(cr).tone"
                         role="status"
                         :data-testid="`swarm-cr-receipt-${cr.requestId}`"
                     >
-                        HTTP {{ receipts[cr.requestId]!.httpStatus }} · {{ receipts[cr.requestId]!.message }}
+                        {{ rowStatusNote(cr).text }}
                     </p>
                 </div>
             </li>

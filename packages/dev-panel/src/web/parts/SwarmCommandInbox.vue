@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {Button, Textarea, ViewSwitch, type ViewSwitchOption, type ViewSwitchValue} from "@notnotype/nb-ui/components";
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 import {
     COMMAND_INTENT_LABELS,
     COMMAND_STATUS_LABELS,
@@ -13,8 +13,11 @@ const props = defineProps<{
     data: SwarmApiStateData;
     selectedNodeId: string | null;
     canWrite: boolean;
+    disabledReason?: string | null;
     submitting: boolean;
-    lastReceipt: {ok: boolean; httpStatus: number; text: string} | null;
+    busyIntent?: string | null;
+    draftResetTick: number;
+    lastReceipt: {ok: boolean; text: string} | null;
 }>();
 
 const emit = defineEmits<{
@@ -27,10 +30,16 @@ const scope = ref<"node" | "global">("node");
 const draft = ref("");
 const showEvents = ref(false);
 
+// M2：仅在宿主确认后端返回 202 成功后才清空草稿，失败时完整保留草稿
+watch(() => props.draftResetTick, () => {
+    draft.value = "";
+});
+
+// S5：固定标签文案「当前节点」，切换节点时开关条宽度零跳变
 const scopeOptions = computed<ViewSwitchOption[]>(() => [
     {
         value: "node",
-        label: props.selectedNodeId ? `节点 ${props.selectedNodeId}` : "当前节点",
+        label: "当前节点",
         iconClass: "i-lucide-crosshair",
         disabled: !props.selectedNodeId,
     },
@@ -50,11 +59,23 @@ const selectedNode = computed(() => (props.selectedNodeId ? props.data.snapshot.
 const commands = computed(() => props.data.snapshot.ownerCommands);
 const events = computed(() => props.data.snapshot.recentEvents);
 
+const nodeActionLoading = computed(() =>
+    Boolean(selectedNode.value && (
+        props.busyIntent === `node-pause:${selectedNode.value.nodeId}`
+        || props.busyIntent === `node-resume:${selectedNode.value.nodeId}`
+    )),
+);
+
+const nodeActionDisabledReason = computed(() => {
+    if (!props.canWrite) return props.disabledReason ?? "连接异常或只读态，暂不可操作";
+    if (props.submitting || props.busyIntent) return "已有指令正在提交";
+    return null;
+});
+
 function submitFeedback(): void {
     const text = draft.value.trim();
     if (!text || !props.canWrite || props.submitting) return;
     emit("send-feedback", {targetNodeId: effectiveTarget.value, message: text});
-    draft.value = "";
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -70,7 +91,7 @@ function onKeydown(event: KeyboardEvent): void {
         <header class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--divider)] px-4 py-3">
             <div class="flex flex-wrap items-center gap-2">
                 <h2 class="nbdev-card-title m-0">主人随时插嘴 &amp; 命令收件箱</h2>
-                <span class="inbox-pill inbox-pill-neutral nbdev-num">{{ commands.length }} 条回执</span>
+                <span class="inbox-pill inbox-pill-neutral nbdev-num">{{ commands.length }} 条</span>
             </div>
             <ViewSwitch
                 :model-value="effectiveTarget ? 'node' : 'global'"
@@ -97,8 +118,9 @@ function onKeydown(event: KeyboardEvent): void {
                     <Button
                         size="sm"
                         variant="primary"
-                        :disabled="!canWrite || !draft.trim()"
+                        :disabled="!canWrite || !draft.trim() || submitting"
                         :loading="submitting"
+                        :title="!canWrite ? (disabledReason ?? '当前不可提交') : undefined"
                         data-testid="swarm-feedback-submit"
                         @click="submitFeedback"
                     >
@@ -109,7 +131,10 @@ function onKeydown(event: KeyboardEvent): void {
                         v-if="selectedNode"
                         size="sm"
                         variant="secondary"
-                        :disabled="!canWrite || submitting"
+                        :disabled="!canWrite || submitting || Boolean(busyIntent)"
+                        :loading="nodeActionLoading"
+                        :title="nodeActionDisabledReason ?? undefined"
+                        data-testid="swarm-inbox-node-pause-btn"
                         @click="selectedNode.executionStatus === 'paused' ? emit('node-resume', selectedNode.nodeId) : emit('node-pause', selectedNode.nodeId)"
                     >
                         {{ selectedNode.executionStatus === "paused" ? `恢复 ${selectedNode.nodeId}` : `暂停 ${selectedNode.nodeId}` }}
@@ -117,13 +142,12 @@ function onKeydown(event: KeyboardEvent): void {
                 </div>
                 <p
                     class="m-0 min-h-5 text-xs nbdev-num"
-                    :class="lastReceipt ? (lastReceipt.ok ? 'nbdev-ok' : 'nbdev-danger') : 'text-[var(--text-muted)]'"
+                    :class="lastReceipt ? (lastReceipt.ok ? 'nbdev-ok' : 'nbdev-danger') : !canWrite ? 'nbdev-warn' : 'text-[var(--text-muted)]'"
                     role="status"
                     data-testid="swarm-inbox-receipt"
                 >
-                    <template v-if="lastReceipt">HTTP {{ lastReceipt.httpStatus }} · {{ lastReceipt.text }}</template>
-                    <template v-else-if="!canWrite">只读或断线状态，暂不可写入收件箱</template>
-                    <template v-else>指令持久化至隔离区 SQLite 收件箱，刷新页面不丢</template>
+                    <template v-if="lastReceipt">{{ lastReceipt.text }}</template>
+                    <template v-else-if="!canWrite">{{ disabledReason ?? "只读或连接异常，暂不可写入" }}</template>
                 </p>
             </div>
         </div>
@@ -135,7 +159,8 @@ function onKeydown(event: KeyboardEvent): void {
                 <button
                     v-if="events.length > 0"
                     type="button"
-                    class="text-xs nbdev-accent hover:underline"
+                    class="nbdev-hit text-xs nbdev-accent hover:underline"
+                    :aria-expanded="showEvents"
                     @click="showEvents = !showEvents"
                 >
                     {{ showEvents ? "收起审计流水" : `查看审计流水（${events.length}）` }}
@@ -143,7 +168,7 @@ function onKeydown(event: KeyboardEvent): void {
             </div>
 
             <p v-if="commands.length === 0" class="m-0 py-3 text-xs text-[var(--text-secondary)]">
-                暂无已提交的主人命令。上方发出的任何留言、暂停/恢复或审批均会在此留痕。
+                暂无已提交的主人命令。
             </p>
 
             <ul v-else class="m-0 flex list-none flex-col divide-y divide-[var(--divider)] p-0" data-testid="swarm-command-list">
@@ -163,11 +188,10 @@ function onKeydown(event: KeyboardEvent): void {
                             <span v-if="cmd.targetEntityId" class="font-mono text-[var(--text-2xs)] text-[var(--text-muted)]">{{ cmd.targetEntityId }}</span>
                         </div>
                         <p class="m-0 text-[var(--text-main)]">{{ cmd.message }}</p>
-                        <p v-if="cmd.reason" class="m-0 text-[var(--text-2xs)] text-[var(--text-secondary)]">回执说明：{{ cmd.reason }}</p>
+                        <p v-if="cmd.reason" class="m-0 text-[var(--text-2xs)] text-[var(--text-secondary)]">说明：{{ cmd.reason }}</p>
                     </div>
                     <div class="flex shrink-0 flex-col items-start gap-0.5 font-mono text-[var(--text-2xs)] text-[var(--text-muted)] nbdev-num sm:items-end">
-                        <span>{{ formatShortTime(cmd.receivedAt) }}</span>
-                        <span>{{ cmd.commandId }}</span>
+                        <span :title="`指令编号：${cmd.commandId}`">{{ formatShortTime(cmd.receivedAt) }}</span>
                     </div>
                 </li>
             </ul>

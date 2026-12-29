@@ -15,6 +15,7 @@ const props = defineProps<{
     data: SwarmApiStateData;
     nodeId: string;
     canControl: boolean;
+    disabledReason?: string | null;
     busyIntent: string | null;
 }>();
 
@@ -33,41 +34,128 @@ const nodeFrozenGrants = computed(() =>
     ),
 );
 
-const evidence = computed(() => (node.value ? buildNodeEvidenceItems(node.value, props.data) : {references: [], realCaptures: [], designCaptures: [], allItems: []}));
+const evidence = computed(() => (
+    node.value
+        ? buildNodeEvidenceItems(node.value, props.data)
+        : {references: [], realCaptures: [], designCaptures: [], baseCaptures: [], allItems: []}
+));
 
-/** 原稿侧候选项：先取图集/原稿参考截图，再取 4401 活原型。 */
+/** S3：原定案稿侧仅包含定案图集、原稿参考图与 4401 活原型，不再混入改造前基线图。 */
 const designCandidates = computed<VisualEvidenceItem[]>(() => [
     ...evidence.value.references.filter((r) => r.isImage),
     ...evidence.value.designCaptures,
     ...evidence.value.references.filter((r) => r.openableInIframe),
 ]);
 const realCandidates = computed<VisualEvidenceItem[]>(() => evidence.value.realCaptures);
+const baseCandidates = computed<VisualEvidenceItem[]>(() => evidence.value.baseCaptures);
 const protoCandidates = computed<VisualEvidenceItem[]>(() => evidence.value.references.filter((r) => r.openableInIframe));
 const docCandidates = computed<VisualEvidenceItem[]>(() => evidence.value.references.filter((r) => !r.isImage && !r.openableInIframe));
 
 const compareMode = ref<"instant" | "side" | "live-proto">("instant");
-/** 0ms 瞬切当前可见面："real"（2x 真机图）或 "design"（原定案稿）。默认有真机图时直接亮 2x 真机图。 */
-const activeSide = ref<"real" | "design">("real");
+/** 0ms 瞬切当前可见面："real"（2x 真机图）、"design"（原定案稿）或 "base"（改造前基线）。 */
+const activeSide = ref<"real" | "design" | "base">("real");
 const selectedRealIndex = ref(0);
 const selectedDesignIndex = ref(0);
+const selectedBaseIndex = ref(0);
 const selectedProtoIndex = ref(0);
 const fitContain = ref(true);
 const showAllFrozen = ref(false);
 const showFullCatalog = ref(false);
 
+/** M3：记录加载失败（404 / 损坏）的图片 URL，避免破图与纯空白占位。 */
+const brokenUrls = ref<Record<string, boolean>>({});
+function onImgError(url: string | null | undefined): void {
+    if (!url) return;
+    brokenUrls.value = {...brokenUrls.value, [url]: true};
+}
+function isImgAvailable(item: VisualEvidenceItem | null): boolean {
+    return Boolean(item?.url && !brokenUrls.value[item.url]);
+}
+
+type CatalogJumpTarget = {
+    nodeId: string;
+    side: "real" | "design" | "base" | "live-proto";
+    evidenceId: string;
+};
+const pendingJump = ref<CatalogJumpTarget | null>(null);
+
+function applyJumpForCurrentNode(target: CatalogJumpTarget): void {
+    if (target.side === "live-proto") {
+        const idx = protoCandidates.value.findIndex((p) => p.id === target.evidenceId);
+        if (idx >= 0) {
+            selectedProtoIndex.value = idx;
+            compareMode.value = "live-proto";
+            return;
+        }
+    }
+    if (target.side === "real") {
+        const idx = realCandidates.value.findIndex((c) => c.id === target.evidenceId);
+        if (idx >= 0) {
+            selectedRealIndex.value = idx;
+            activeSide.value = "real";
+            compareMode.value = "instant";
+            return;
+        }
+    }
+    if (target.side === "base") {
+        const idx = baseCandidates.value.findIndex((c) => c.id === target.evidenceId);
+        if (idx >= 0) {
+            selectedBaseIndex.value = idx;
+            activeSide.value = "base";
+            compareMode.value = "instant";
+            return;
+        }
+    }
+    if (target.side === "design") {
+        const idx = designCandidates.value.findIndex((d) => d.id === target.evidenceId);
+        if (idx >= 0) {
+            selectedDesignIndex.value = idx;
+            activeSide.value = "design";
+            compareMode.value = "instant";
+            return;
+        }
+    }
+}
+
 watch(() => props.nodeId, () => {
     selectedRealIndex.value = 0;
     selectedDesignIndex.value = 0;
+    selectedBaseIndex.value = 0;
     selectedProtoIndex.value = 0;
     showAllFrozen.value = false;
+    brokenUrls.value = {};
     // 切换节点时立刻收起活原型 iframe，确保全局至多 1 个活 iframe
     compareMode.value = "instant";
-    activeSide.value = realCandidates.value.length > 0 ? "real" : "design";
+    activeSide.value = realCandidates.value.length > 0
+        ? "real"
+        : designCandidates.value.length > 0
+            ? "design"
+            : baseCandidates.value.length > 0
+                ? "base"
+                : "real";
+
+    if (pendingJump.value && pendingJump.value.nodeId === props.nodeId) {
+        const jump = pendingJump.value;
+        pendingJump.value = null;
+        applyJumpForCurrentNode(jump);
+    }
 }, {immediate: true});
 
 const activeReal = computed(() => realCandidates.value[selectedRealIndex.value] ?? null);
 const activeDesign = computed(() => designCandidates.value[selectedDesignIndex.value] ?? null);
+const activeBase = computed(() => baseCandidates.value[selectedBaseIndex.value] ?? null);
 const activeProto = computed(() => protoCandidates.value[selectedProtoIndex.value] ?? null);
+
+watch([() => activeReal.value?.url, () => activeDesign.value?.url, () => activeBase.value?.url], () => {
+    // 切图或 URL 更新时重置破图记录，确保重试与新图可重新渲染
+    const next: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(brokenUrls.value)) {
+        if (k === activeReal.value?.url || k === activeDesign.value?.url || k === activeBase.value?.url) {
+            next[k] = v;
+        }
+    }
+    brokenUrls.value = next;
+});
 
 const compareOptions = computed<ViewSwitchOption[]>(() => [
     {value: "instant", label: "0ms 瞬切", iconClass: "i-lucide-layers", testId: "compare-mode-instant"},
@@ -98,10 +186,13 @@ function flipInstant(): void {
         activeSide.value = "design";
     } else if (activeSide.value === "design" && activeReal.value) {
         activeSide.value = "real";
+    } else if (activeSide.value === "base") {
+        if (activeReal.value) activeSide.value = "real";
+        else if (activeDesign.value) activeSide.value = "design";
     }
 }
 
-/** 键盘 ← / → 切换当前面（2x 图或原稿）的上一张 / 下一张。 */
+/** 键盘 ← / → 切换当前面的上一张 / 下一张。 */
 function stepEvidence(delta: -1 | 1): void {
     if (compareMode.value === "live-proto" && protoCandidates.value.length > 1) {
         selectedProtoIndex.value = (selectedProtoIndex.value + delta + protoCandidates.value.length) % protoCandidates.value.length;
@@ -111,36 +202,77 @@ function stepEvidence(delta: -1 | 1): void {
         selectedRealIndex.value = (selectedRealIndex.value + delta + realCandidates.value.length) % realCandidates.value.length;
     } else if (activeSide.value === "design" && designCandidates.value.length > 1) {
         selectedDesignIndex.value = (selectedDesignIndex.value + delta + designCandidates.value.length) % designCandidates.value.length;
+    } else if (activeSide.value === "base" && baseCandidates.value.length > 1) {
+        selectedBaseIndex.value = (selectedBaseIndex.value + delta + baseCandidates.value.length) % baseCandidates.value.length;
     }
 }
 
 defineExpose({flipInstant, stepEvidence});
 
-/** 全蜂群 15+ 原型与 21 图集完整索引（供一键跳转任意交付物）。 */
-const fullCatalog = computed(() => {
-    const items: Array<{nodeId: string; kind: string; label: string; url: string | null}> = [];
+/** S3：全蜂群完整证据目录（含全部活原型 + 定案图集 + 全部已登记 2x 截图），点击直接定位到具体节点与具体条目。 */
+type FullCatalogItem = {
+    nodeId: string;
+    evidenceId: string;
+    side: "real" | "design" | "base" | "live-proto";
+    kind: "活原型" | "定案图集" | "2x 真机图" | "原稿参考" | "改造前基线";
+    label: string;
+};
+
+const fullCatalog = computed<FullCatalogItem[]>(() => {
+    const items: FullCatalogItem[] = [];
     for (const n of props.data.snapshot.nodes) {
         for (const r of n.visualEvidence?.references ?? []) {
-            if (r.kind === "prototype-html" || r.kind === "gallery-image") {
-                items.push({
-                    nodeId: n.nodeId,
-                    kind: r.kind === "prototype-html" ? "活原型" : "定案图集",
-                    label: r.label,
-                    url: props.data.evidenceUrls.references[r.path]?.url ?? null,
-                });
+            if (r.kind === "prototype-html") {
+                items.push({nodeId: n.nodeId, evidenceId: `ref:${r.path}`, side: "live-proto", kind: "活原型", label: r.label});
+            } else if (r.kind === "gallery-image") {
+                items.push({nodeId: n.nodeId, evidenceId: `ref:${r.path}`, side: "design", kind: "定案图集", label: r.label});
             }
+        }
+        for (const cap of n.visualEvidence?.latestCaptures ?? []) {
+            const cat = props.data.evidenceUrls.captureCategories[cap.captureId] ?? "real";
+            items.push({
+                nodeId: n.nodeId,
+                evidenceId: `cap:${cap.captureId}`,
+                side: cat === "real" ? "real" : cat === "base" ? "base" : "design",
+                kind: cat === "real" ? "2x 真机图" : cat === "base" ? "改造前基线" : "原稿参考",
+                label: cap.label,
+            });
         }
     }
     return items;
 });
 
+function jumpToCatalogItem(item: FullCatalogItem): void {
+    showFullCatalog.value = false;
+    const target: CatalogJumpTarget = {nodeId: item.nodeId, side: item.side, evidenceId: item.evidenceId};
+    if (item.nodeId === props.nodeId) {
+        applyJumpForCurrentNode(target);
+    } else {
+        pendingJump.value = target;
+        emit("select-node", item.nodeId);
+    }
+}
+
 const catalogStats = computed(() => ({
     protos: fullCatalog.value.filter((i) => i.kind === "活原型").length,
     galleries: fullCatalog.value.filter((i) => i.kind === "定案图集").length,
-    captures: Object.keys(props.data.evidenceUrls.captures).length,
+    captures: fullCatalog.value.filter((i) => i.kind === "2x 真机图" || i.kind === "原稿参考" || i.kind === "改造前基线").length,
 }));
 
 const isNodePaused = computed(() => node.value?.executionStatus === "paused");
+
+const activeStageItem = computed<VisualEvidenceItem | null>(() => {
+    if (activeSide.value === "real") return activeReal.value;
+    if (activeSide.value === "base") return activeBase.value;
+    return activeDesign.value;
+});
+
+const activeStageHeading = computed(() => {
+    if (activeSide.value === "real" && activeReal.value) return `2x 真机实装：${activeReal.value.label}`;
+    if (activeSide.value === "design" && activeDesign.value) return `原定案稿：${activeDesign.value.label}`;
+    if (activeSide.value === "base" && activeBase.value) return `改造前基线：${activeBase.value.label}`;
+    return "该节点暂无已登记视觉图像";
+});
 
 const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
     pending: {label: "待审计", cls: "vc-pill-neutral"},
@@ -168,15 +300,16 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                 <p v-if="topoNode.description" class="m-0 text-xs text-[var(--text-secondary)]">{{ topoNode.description }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="subtle" @click="showFullCatalog = !showFullCatalog">
+                <Button size="sm" variant="subtle" :aria-expanded="showFullCatalog" data-testid="swarm-catalog-toggle" @click="showFullCatalog = !showFullCatalog">
                     <span class="i-lucide-library size-3.5" aria-hidden="true" />
                     全蜂群资产（{{ catalogStats.protos }} 原型 · {{ catalogStats.galleries }} 图集 · {{ catalogStats.captures }} 截图）
                 </Button>
                 <Button
                     size="sm"
                     variant="secondary"
-                    :disabled="!canControl"
+                    :disabled="!canControl || Boolean(busyIntent)"
                     :loading="busyIntent === `node-pause:${node.nodeId}` || busyIntent === `node-resume:${node.nodeId}`"
+                    :title="!canControl ? (disabledReason ?? '连接异常或只读态，暂不可操作') : undefined"
                     data-testid="swarm-node-pause-btn"
                     @click="isNodePaused ? emit('node-resume', node.nodeId) : emit('node-pause', node.nodeId)"
                 >
@@ -186,19 +319,19 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
             </div>
         </header>
 
-        <!-- 可选展开：全蜂群 15+ 原型 & 21 图集快速索引 -->
-        <div v-if="showFullCatalog" class="border-b border-[var(--divider)] bg-[var(--bg-subtle)] px-4 py-3">
+        <!-- 可选展开：全蜂群全量资产快速目录（S3：含全部 52 截图且直达对应条目） -->
+        <div v-if="showFullCatalog" class="border-b border-[var(--divider)] bg-[var(--bg-subtle)] px-4 py-3" data-testid="swarm-full-catalog">
             <div class="mb-2 flex items-center justify-between gap-2 text-xs">
-                <strong class="font-medium text-[var(--text-main)]">全蜂群登记证据目录（点击跳转对应节点）</strong>
-                <button type="button" class="text-[var(--text-secondary)] hover:text-[var(--text-main)]" @click="showFullCatalog = false">收起</button>
+                <strong class="font-medium text-[var(--text-main)]">全蜂群登记证据目录（{{ fullCatalog.length }} 项 · 点击直达）</strong>
+                <button type="button" class="nbdev-hit text-[var(--text-secondary)] hover:text-[var(--text-main)]" @click="showFullCatalog = false">收起</button>
             </div>
-            <div class="relative grid max-h-52 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+            <div class="relative grid max-h-60 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
                 <button
                     v-for="(item, idx) in fullCatalog"
-                    :key="`${item.nodeId}-${idx}`"
+                    :key="`${item.nodeId}-${item.evidenceId}-${idx}`"
                     type="button"
                     class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--panel-surface)] px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)]"
-                    @click="emit('select-node', item.nodeId); showFullCatalog = false"
+                    @click="jumpToCatalogItem(item)"
                 >
                     <span class="min-w-0 truncate text-[var(--text-main)]">{{ item.label }}</span>
                     <span class="shrink-0 font-mono text-[var(--text-2xs)] text-[var(--text-muted)]">{{ item.nodeId }} · {{ item.kind }}</span>
@@ -221,6 +354,7 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                         type="button"
                         class="vc-flip-btn inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium"
                         :class="activeSide === 'design' ? 'vc-flip-active' : 'vc-flip-idle'"
+                        :aria-pressed="activeSide === 'design'"
                         :disabled="!activeDesign"
                         data-testid="swarm-flip-design"
                         @click="activeSide = 'design'"
@@ -232,6 +366,7 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                         type="button"
                         class="vc-flip-btn inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium"
                         :class="activeSide === 'real' ? 'vc-flip-active' : 'vc-flip-idle'"
+                        :aria-pressed="activeSide === 'real'"
                         :disabled="!activeReal"
                         data-testid="swarm-flip-real"
                         @click="activeSide = 'real'"
@@ -239,9 +374,22 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                         2x 真机图
                         <span v-if="realCandidates.length > 0" class="font-mono text-[var(--text-2xs)] nbdev-num">{{ selectedRealIndex + 1 }}/{{ realCandidates.length }}</span>
                     </button>
+                    <button
+                        v-if="baseCandidates.length > 0"
+                        type="button"
+                        class="vc-flip-btn inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium"
+                        :class="activeSide === 'base' ? 'vc-flip-active' : 'vc-flip-idle'"
+                        :aria-pressed="activeSide === 'base'"
+                        data-testid="swarm-flip-base"
+                        @click="activeSide = 'base'"
+                    >
+                        改造前基线
+                        <span class="font-mono text-[var(--text-2xs)] nbdev-num">{{ selectedBaseIndex + 1 }}/{{ baseCandidates.length }}</span>
+                    </button>
+                    <!-- S5：避免与左侧 ViewSwitch 的「0ms 瞬切」重名 -->
                     <Button size="sm" variant="subtle" :disabled="!activeDesign || !activeReal" data-testid="swarm-flip-toggle" @click="flipInstant">
                         <span class="i-lucide-arrow-left-right size-3.5" aria-hidden="true" />
-                        0ms 瞬切
+                        正反切换
                     </Button>
                 </template>
             </div>
@@ -267,42 +415,52 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
             </div>
         </div>
 
-        <!-- 全宽横屏视觉舞台（绝不挤压成窄竖栏） -->
+        <!-- 全宽横屏视觉舞台（绝不挤压成窄竖栏；M3 全部图片挂 @error 与缺图占位态） -->
         <div class="flex flex-col gap-3 p-4">
-            <!-- 1) 0ms 瞬切模式（双图同挂 hidden 瞬切，无渐隐延迟） -->
+            <!-- 1) 0ms 瞬切模式 -->
             <div v-if="compareMode === 'instant'" class="flex flex-col gap-2" data-testid="swarm-stage-instant">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
                     <span class="font-medium text-[var(--text-main)]" data-testid="swarm-active-evidence-label">
-                        <template v-if="activeSide === 'real' && activeReal">2x 真机实装：{{ activeReal.label }}</template>
-                        <template v-else-if="activeDesign">原定案稿：{{ activeDesign.label }}</template>
-                        <template v-else>该节点暂无已登记视觉图像</template>
+                        {{ activeStageHeading }}
                     </span>
                     <span class="font-mono text-[var(--text-2xs)] text-[var(--text-muted)]">
-                        <template v-if="activeSide === 'real' && activeReal">{{ activeReal.metaText }}</template>
-                        <template v-else-if="activeDesign">{{ activeDesign.metaText }}</template>
+                        {{ activeStageItem?.metaText ?? "" }}
                     </span>
                 </div>
 
                 <div class="relative flex min-h-72 w-full items-center justify-center overflow-auto rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-main)] p-3">
                     <!-- 2x 真机图 -->
                     <img
-                        v-if="activeReal?.url"
+                        v-if="isImgAvailable(activeReal)"
                         v-show="activeSide === 'real'"
-                        :src="activeReal.url"
-                        :alt="activeReal.label"
+                        :src="activeReal!.url!"
+                        :alt="activeReal!.label"
                         class="block rounded-[var(--radius-control)]"
-                        :class="fitContain ? 'max-h-[68vh] w-auto max-w-full object-contain' : 'h-auto max-w-none'"
+                        :class="fitContain ? 'max-h-[58vh] w-auto max-w-full object-contain' : 'h-auto max-w-none'"
                         data-testid="swarm-real-capture-img"
+                        @error="onImgError(activeReal?.url)"
                     />
                     <!-- 原定案稿（图片型） -->
                     <img
-                        v-if="activeDesign?.isImage && activeDesign.url"
+                        v-if="activeDesign?.isImage && isImgAvailable(activeDesign)"
                         v-show="activeSide === 'design'"
-                        :src="activeDesign.url"
-                        :alt="activeDesign.label"
+                        :src="activeDesign!.url!"
+                        :alt="activeDesign!.label"
                         class="block rounded-[var(--radius-control)]"
-                        :class="fitContain ? 'max-h-[68vh] w-auto max-w-full object-contain' : 'h-auto max-w-none'"
+                        :class="fitContain ? 'max-h-[58vh] w-auto max-w-full object-contain' : 'h-auto max-w-none'"
                         data-testid="swarm-design-ref-img"
+                        @error="onImgError(activeDesign?.url)"
+                    />
+                    <!-- 改造前基线图 -->
+                    <img
+                        v-if="isImgAvailable(activeBase)"
+                        v-show="activeSide === 'base'"
+                        :src="activeBase!.url!"
+                        :alt="activeBase!.label"
+                        class="block rounded-[var(--radius-control)]"
+                        :class="fitContain ? 'max-h-[58vh] w-auto max-w-full object-contain' : 'h-auto max-w-none'"
+                        data-testid="swarm-base-capture-img"
+                        @error="onImgError(activeBase?.url)"
                     />
                     <!-- 原定案稿是 HTML 活原型时，默认不自动挂 iframe，提供一键按需挂载 -->
                     <div
@@ -316,12 +474,23 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                             <a v-if="activeDesign.url" :href="activeDesign.url" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-[var(--radius-button-md)] border border-[var(--divider)] bg-[var(--panel-surface)] px-3 py-1.5 text-xs text-[var(--text-main)] hover:bg-[var(--bg-hover)]">新标签页打开</a>
                         </div>
                     </div>
-                    <!-- 空态 -->
-                    <div v-if="(activeSide === 'real' && !activeReal) || (activeSide === 'design' && !activeDesign)" class="flex flex-col items-center gap-2 py-12 text-center text-xs text-[var(--text-secondary)]">
+                    <!-- M3：无图、URL 缺失或图片加载失败（404）统一呈现体面占位卡 -->
+                    <div
+                        v-if="(activeSide === 'real' && !isImgAvailable(activeReal)) || (activeSide === 'design' && !activeDesign?.openableInIframe && !isImgAvailable(activeDesign)) || (activeSide === 'base' && !isImgAvailable(activeBase))"
+                        class="flex flex-col items-center gap-2 py-12 text-center text-xs text-[var(--text-secondary)]"
+                        data-testid="swarm-stage-fallback"
+                    >
                         <span class="i-lucide-image-off size-6 text-[var(--text-muted)]" aria-hidden="true" />
-                        <span>{{ activeSide === "real" ? "该节点尚未登记 2x 真机截图" : "该节点尚未登记定案图集" }}</span>
-                        <Button v-if="activeSide === 'real' && activeDesign" size="sm" variant="secondary" @click="activeSide = 'design'">查看原定案稿</Button>
-                        <Button v-if="activeSide === 'design' && activeReal" size="sm" variant="secondary" @click="activeSide = 'real'">查看 2x 真机图</Button>
+                        <span v-if="activeStageItem && (!activeStageItem.url || brokenUrls[activeStageItem.url])">
+                            图像文件缺失或尚未生成：{{ activeStageItem.label }}
+                        </span>
+                        <span v-else>
+                            {{ activeSide === "real" ? "该节点尚未登记 2x 真机截图" : activeSide === "base" ? "该节点无改造前基线图" : "该节点尚未登记定案图集" }}
+                        </span>
+                        <div class="flex flex-wrap justify-center gap-2">
+                            <Button v-if="activeSide !== 'design' && activeDesign" size="sm" variant="secondary" @click="activeSide = 'design'">查看原定案稿</Button>
+                            <Button v-if="activeSide !== 'real' && activeReal" size="sm" variant="secondary" @click="activeSide = 'real'">查看 2x 真机图</Button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -335,17 +504,21 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                     </figcaption>
                     <div class="relative flex min-h-64 items-center justify-center overflow-auto rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-main)] p-2">
                         <img
-                            v-if="activeDesign?.isImage && activeDesign.url"
-                            :src="activeDesign.url"
-                            :alt="activeDesign.label"
+                            v-if="activeDesign?.isImage && isImgAvailable(activeDesign)"
+                            :src="activeDesign!.url!"
+                            :alt="activeDesign!.label"
                             class="block rounded-[var(--radius-control)]"
-                            :class="fitContain ? 'max-h-[58vh] w-auto max-w-full object-contain' : 'h-auto max-w-none'"
+                            :class="fitContain ? 'max-h-[54vh] w-auto max-w-full object-contain' : 'h-auto max-w-none'"
+                            @error="onImgError(activeDesign?.url)"
                         />
                         <div v-else-if="activeDesign?.openableInIframe" class="flex flex-col items-center gap-2 py-10 text-xs text-[var(--text-secondary)]">
-                            <span>该项为 HTML 活原型，请切到“4401 活原型”按需查看</span>
+                            <span>该项为 HTML 活原型，请切到「4401 活原型」查看</span>
                             <Button size="sm" variant="secondary" @click="compareMode = 'live-proto'">打开 4401 活原型</Button>
                         </div>
-                        <span v-else class="text-xs text-[var(--text-secondary)]">暂无原稿图</span>
+                        <div v-else class="flex flex-col items-center gap-1.5 py-10 text-xs text-[var(--text-secondary)]">
+                            <span class="i-lucide-image-off size-5 text-[var(--text-muted)]" aria-hidden="true" />
+                            <span>{{ activeDesign ? `图像缺失：${activeDesign.label}` : "暂无原稿图" }}</span>
+                        </div>
                     </div>
                 </figure>
                 <figure class="m-0 flex min-w-0 flex-col gap-1.5">
@@ -355,13 +528,17 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                     </figcaption>
                     <div class="relative flex min-h-64 items-center justify-center overflow-auto rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-main)] p-2">
                         <img
-                            v-if="activeReal?.url"
-                            :src="activeReal.url"
-                            :alt="activeReal.label"
+                            v-if="isImgAvailable(activeReal)"
+                            :src="activeReal!.url!"
+                            :alt="activeReal!.label"
                             class="block rounded-[var(--radius-control)]"
-                            :class="fitContain ? 'max-h-[58vh] w-auto max-w-full object-contain' : 'h-auto max-w-none'"
+                            :class="fitContain ? 'max-h-[54vh] w-auto max-w-full object-contain' : 'h-auto max-w-none'"
+                            @error="onImgError(activeReal?.url)"
                         />
-                        <span v-else class="text-xs text-[var(--text-secondary)]">暂无 2x 真机截图</span>
+                        <div v-else class="flex flex-col items-center gap-1.5 py-10 text-xs text-[var(--text-secondary)]">
+                            <span class="i-lucide-image-off size-5 text-[var(--text-muted)]" aria-hidden="true" />
+                            <span>{{ activeReal ? `截图文件缺失：${activeReal.label}` : "暂无 2x 真机截图" }}</span>
+                        </div>
                     </div>
                 </figure>
             </div>
@@ -374,8 +551,9 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                             v-for="(proto, idx) in protoCandidates"
                             :key="proto.id"
                             type="button"
-                            class="rounded-[var(--radius-control)] border px-2 py-1 text-xs"
-                            :class="selectedProtoIndex === idx ? 'border-[var(--accent-main)] bg-[var(--accent-bg)] text-[var(--text-main)] font-medium' : 'border-[var(--divider)] bg-[var(--panel-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'"
+                            class="vc-chip"
+                            :class="selectedProtoIndex === idx ? 'vc-chip-active' : 'vc-chip-idle'"
+                            :aria-pressed="selectedProtoIndex === idx"
                             @click="selectedProtoIndex = idx"
                         >
                             {{ proto.label }}
@@ -387,12 +565,12 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                     v-if="activeProto?.url"
                     :src="activeProto.url"
                     :title="activeProto.label"
-                    class="h-[64vh] w-full rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-main)]"
+                    class="h-[60vh] w-full rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-main)]"
                     data-testid="swarm-live-proto-iframe"
                 />
             </div>
 
-            <!-- 节点证据条目选择条（全部真机图 + 全部图集/原型 + 关联文档，零遗漏） -->
+            <!-- 节点证据条目选择条（全部真机图 + 全部原定案稿 + 独立改造前基线 + 关联文档） -->
             <div class="flex flex-col gap-2 border-t border-[var(--divider)] pt-3">
                 <div v-if="realCandidates.length > 0" class="flex flex-col gap-1.5">
                     <span class="text-[var(--text-2xs)] font-medium text-[var(--text-secondary)] nbdev-num">已登记 2x 真机图（{{ realCandidates.length }}）</span>
@@ -403,6 +581,7 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                             type="button"
                             class="vc-chip shrink-0"
                             :class="selectedRealIndex === idx && activeSide === 'real' ? 'vc-chip-active' : 'vc-chip-idle'"
+                            :aria-pressed="selectedRealIndex === idx && activeSide === 'real'"
                             :data-testid="`swarm-capture-chip-${idx}`"
                             @click="selectedRealIndex = idx; activeSide = 'real'; if (compareMode === 'live-proto') compareMode = 'instant'"
                         >
@@ -420,10 +599,29 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                             type="button"
                             class="vc-chip shrink-0"
                             :class="selectedDesignIndex === idx && activeSide === 'design' ? 'vc-chip-active' : 'vc-chip-idle'"
+                            :aria-pressed="selectedDesignIndex === idx && activeSide === 'design'"
                             :data-testid="`swarm-ref-chip-${idx}`"
                             @click="selectedDesignIndex = idx; activeSide = 'design'; if (refItem.openableInIframe) { selectedProtoIndex = Math.max(0, protoCandidates.findIndex((p) => p.id === refItem.id)); } else if (compareMode === 'live-proto') { compareMode = 'instant'; }"
                         >
                             {{ refItem.label }}
+                        </button>
+                    </div>
+                </div>
+
+                <div v-if="baseCandidates.length > 0" class="flex flex-col gap-1.5">
+                    <span class="text-[var(--text-2xs)] font-medium text-[var(--text-secondary)] nbdev-num">改造前基线图（{{ baseCandidates.length }}）</span>
+                    <div class="relative flex gap-1.5 overflow-x-auto pb-1">
+                        <button
+                            v-for="(baseItem, idx) in baseCandidates"
+                            :key="baseItem.id"
+                            type="button"
+                            class="vc-chip shrink-0"
+                            :class="selectedBaseIndex === idx && activeSide === 'base' ? 'vc-chip-active' : 'vc-chip-idle'"
+                            :aria-pressed="selectedBaseIndex === idx && activeSide === 'base'"
+                            :data-testid="`swarm-base-chip-${idx}`"
+                            @click="selectedBaseIndex = idx; activeSide = 'base'; if (compareMode === 'live-proto') compareMode = 'instant'"
+                        >
+                            {{ baseItem.label }}
                         </button>
                     </div>
                 </div>
@@ -463,7 +661,7 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
                             <span class="font-medium nbdev-warn">
                                 {{ g.holderNodeId === nodeId ? `临时独占 ${g.paths.length} 个跨插件文件` : `已冻结扣除 ${g.paths.length} 个文件（归 ${g.holderNodeId}）` }}
                             </span>
-                            <button type="button" class="text-[var(--text-2xs)] nbdev-accent hover:underline" @click="showAllFrozen = !showAllFrozen">
+                            <button type="button" class="nbdev-hit text-[var(--text-2xs)] nbdev-accent hover:underline" :aria-expanded="showAllFrozen" @click="showAllFrozen = !showAllFrozen">
                                 {{ showAllFrozen ? "收起清单" : "展开路径" }}
                             </button>
                         </div>
@@ -566,11 +764,13 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
     background: var(--accent-bg);
     color: var(--text-main);
 }
+/* S5：固定 font-weight: 500 保证激活切换零宽度位移 */
 .vc-chip {
     border-radius: var(--radius-control);
     border: var(--border-w, 1px) solid var(--divider);
     padding: 0.25rem 0.6rem;
     font-size: var(--text-xs);
+    font-weight: 500;
     cursor: pointer;
     transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
@@ -586,7 +786,6 @@ const AUDIT_LABELS: Record<string, {label: string; cls: string}> = {
     border-color: var(--accent-main);
     background: var(--accent-bg);
     color: var(--text-main);
-    font-weight: 500;
 }
 .vc-kbd {
     display: inline-flex;

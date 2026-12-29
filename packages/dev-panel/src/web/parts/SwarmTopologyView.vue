@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ViewSwitch, type ViewSwitchOption, type ViewSwitchValue} from "@notnotype/nb-ui/components";
+import {Button, ViewSwitch, type ViewSwitchOption, type ViewSwitchValue} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import {
     NODE_EXEC_LABELS,
@@ -14,12 +14,14 @@ const props = defineProps<{
     selectedNodeId: string | null;
     mode: "dag" | "org";
     canInject: boolean;
+    busyIntent?: string | null;
 }>();
 
 const emit = defineEmits<{
     "update:mode": [value: "dag" | "org"];
     "select-node": [nodeId: string];
     "open-inject": [];
+    "approve-final-merge": [];
 }>();
 
 const modeOptions: ViewSwitchOption[] = [
@@ -55,13 +57,18 @@ const tierGroups = computed(() => [
     },
 ]);
 
-/** 按战队归集异步 primitive-request 条数，在对应节点卡片上给出轻角标。 */
-const primitiveRequestsByTeam = computed(() => {
+/**
+ * M6：严格从 `changeRequestDetails` 按 `requestingNodeId` 动态聚合每节点的原语申购条数
+ * （零硬编码节点名或魔法数字，跨任意 Work 通用；仅统计未终结的申购）。
+ */
+const primitiveRequestsByNode = computed(() => {
     const counts = new Map<string, number>();
-    for (const cr of snap.value.changeRequests) {
-        if (cr.kind === "agent_primitive_request") {
-            counts.set(cr.submittedBy, (counts.get(cr.submittedBy) ?? 0) + 1);
-        }
+    for (const detail of props.data.changeRequestDetails) {
+        if (detail.kind !== "agent_primitive_request") continue;
+        if (detail.status === "rejected" || detail.status === "applied") continue;
+        const reqNode = detail.primitiveRequestDetail.requestingNodeId;
+        if (!reqNode) continue;
+        counts.set(reqNode, (counts.get(reqNode) ?? 0) + 1);
     }
     return counts;
 });
@@ -76,6 +83,9 @@ const frozenCountByNode = computed(() => {
 
 const nodeById = computed(() => new Map(snap.value.nodes.map((n) => [n.nodeId, n])));
 const teamLiveById = computed(() => new Map(snap.value.teams.map((t) => [t.teamId, t])));
+const mergeBranch = computed(() => snap.value.integrationBranch);
+const staleTicketCount = computed(() => mergeBranch.value.mergeQueue.filter((t) => t.ticketState === "stale").length);
+const awaitingOwnerMerge = computed(() => snap.value.lifecyclePhase === "awaiting_owner_merge");
 
 function evidenceCounts(nodeId: string): {captures: number; protos: number; galleries: number} {
     const node = nodeById.value.get(nodeId);
@@ -102,6 +112,13 @@ function highlightText(nodeId: string): string | null {
 function pillClass(tone: "neutral" | "info" | "warning" | "success" | "danger"): string {
     return `topo-pill topo-pill-${tone}`;
 }
+
+const GATE1_LABELS: Record<string, {label: string; tone: "neutral" | "info" | "warning" | "success" | "danger"}> = {
+    pending: {label: "Gate 1 待检", tone: "neutral"},
+    running: {label: "Gate 1 校验中", tone: "info"},
+    passed: {label: "Gate 1 通过", tone: "success"},
+    failed: {label: "Gate 1 失败", tone: "danger"},
+};
 </script>
 
 <template>
@@ -110,7 +127,7 @@ function pillClass(tone: "neutral" | "info" | "warning" | "success" | "danger"):
             <div class="flex min-w-0 flex-wrap items-center gap-2.5">
                 <h2 class="nbdev-card-title m-0">{{ mode === "dag" ? "三层单向 DAG 拓扑网" : "四级组织架构" }}</h2>
                 <span class="nbdev-note nbdev-num">
-                    {{ org.l1DomainTeams.length }} 战队 + 1 独立审计 · {{ snap.nodes.length }} 节点 · {{ snap.handoffSlices.length }} 交接切片
+                    {{ org.l1DomainTeams.length }} 战队 + 1 独立审计 · {{ snap.nodes.length }} 节点 · {{ snap.handoffSlices.length }} 交接切片 · 总装已合入 {{ mergeBranch.mergedNodeIds.length }} / 排队 {{ mergeBranch.mergeQueue.length }}
                 </span>
             </div>
             <ViewSwitch
@@ -166,8 +183,12 @@ function pillClass(tone: "neutral" | "info" | "warning" | "success" | "danger"):
                                     <span v-if="evidenceCounts(node.nodeId).captures > 0" class="nbdev-ok font-medium">2x图 {{ evidenceCounts(node.nodeId).captures }}</span>
                                     <span v-if="evidenceCounts(node.nodeId).protos > 0">原型 {{ evidenceCounts(node.nodeId).protos }}</span>
                                     <span v-if="evidenceCounts(node.nodeId).galleries > 0">图集 {{ evidenceCounts(node.nodeId).galleries }}</span>
-                                    <span v-if="(primitiveRequestsByTeam.get(node.parentTeamId) ?? 0) > 0 && (node.nodeId === 'S1-Writing' || node.nodeId === 'S4-Workflow')" class="nbdev-accent">
-                                        原语申购 {{ node.nodeId === "S1-Writing" ? 3 : 1 }}
+                                    <span
+                                        v-if="(primitiveRequestsByNode.get(node.nodeId) ?? 0) > 0"
+                                        class="nbdev-accent"
+                                        :data-testid="`swarm-node-prim-${node.nodeId}`"
+                                    >
+                                        原语申购 {{ primitiveRequestsByNode.get(node.nodeId) }}
                                     </span>
                                 </div>
                                 <span v-if="node.canonicalDependsOn.length > 0" class="truncate font-mono" :title="`依赖：${node.canonicalDependsOn.join('、')}`">
@@ -182,7 +203,7 @@ function pillClass(tone: "neutral" | "info" | "warning" | "success" | "danger"):
                             type="button"
                             class="dag-slot flex min-h-24 flex-col items-center justify-center gap-1 rounded-[var(--radius-panel)] border border-dashed p-3 text-center"
                             :disabled="!canInject"
-                            :title="canInject ? '提交 owner_feature / owner_core 动态热插节点' : '只读态或断线时暂不可插单'"
+                            :title="canInject ? '提交新需求或 Tier 0 补件' : '只读态或连接异常时暂不可插单'"
                             data-testid="swarm-dyn-slot"
                             @click="emit('open-inject')"
                         >
@@ -223,7 +244,7 @@ function pillClass(tone: "neutral" | "info" | "warning" | "success" | "danger"):
                 </div>
             </div>
 
-            <!-- L1 六大领域战队 + 独立质量审计团 C-Audit -->
+            <!-- L1 领域战队 + 独立质量审计团 C-Audit -->
             <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                 <article
                     v-for="team in org.l1DomainTeams"
@@ -244,7 +265,7 @@ function pillClass(tone: "neutral" | "info" | "warning" | "success" | "danger"):
                         </div>
                     </header>
 
-                    <!-- L2 节点列表 -->
+                    <!-- L2 节点列表（S5：补齐 aria-pressed） -->
                     <div class="flex flex-col gap-1.5 border-t border-[var(--divider)] pt-2">
                         <button
                             v-for="nid in teamLiveById.get(team.teamId)?.nodeIds ?? []"
@@ -252,6 +273,7 @@ function pillClass(tone: "neutral" | "info" | "warning" | "success" | "danger"):
                             type="button"
                             class="dag-node flex min-w-0 flex-col gap-1 rounded-[var(--radius-control)] border px-2.5 py-2 text-left"
                             :class="selectedNodeId === nid ? 'dag-node-selected' : 'dag-node-idle'"
+                            :aria-pressed="selectedNodeId === nid"
                             @click="emit('select-node', nid)"
                         >
                             <div class="flex items-center justify-between gap-2">
@@ -291,21 +313,77 @@ function pillClass(tone: "neutral" | "info" | "warning" | "success" | "danger"):
             </div>
         </div>
 
-        <!-- 底部 Merge Train 单通道总装流水线 -->
-        <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--divider)] bg-[var(--bg-subtle)] px-4 py-2.5 text-xs">
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="i-lucide-git-merge size-4 text-[var(--accent-main)]" aria-hidden="true" />
-                <strong class="font-medium text-[var(--text-main)]">Merge Train 单通道总装</strong>
-                <span class="font-mono text-[var(--text-secondary)]">{{ snap.integrationBranch.name }}</span>
-                <span class="topo-pill topo-pill-neutral nbdev-num">core v{{ snap.integrationBranch.coreVersion }}</span>
-                <span class="topo-pill topo-pill-neutral nbdev-num">已合入 {{ snap.integrationBranch.mergedNodeIds.length }}</span>
-                <span class="topo-pill topo-pill-neutral nbdev-num">排队 {{ snap.integrationBranch.mergeQueue.length }}</span>
+        <!-- 底部 Merge Train 单通道总装流水线（S2：完整渲染已合入链、候选票明细与终审合入入口） -->
+        <footer class="flex flex-col gap-2.5 border-t border-[var(--divider)] bg-[var(--bg-subtle)] px-4 py-3 text-xs" data-testid="swarm-merge-train">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="i-lucide-git-merge size-4 text-[var(--accent-main)]" aria-hidden="true" />
+                    <strong class="font-medium text-[var(--text-main)]">Merge Train 单通道总装</strong>
+                    <span class="font-mono text-[var(--text-secondary)]">{{ mergeBranch.name }}</span>
+                    <span class="topo-pill topo-pill-neutral nbdev-num">core v{{ mergeBranch.coreVersion }}</span>
+                    <span class="topo-pill topo-pill-neutral nbdev-num">已合入 {{ mergeBranch.mergedNodeIds.length }}</span>
+                    <span :class="staleTicketCount > 0 ? 'topo-pill topo-pill-warning nbdev-num' : 'topo-pill topo-pill-neutral nbdev-num'">
+                        排队 {{ mergeBranch.mergeQueue.length }}<template v-if="staleTicketCount > 0">（{{ staleTicketCount }} 失效）</template>
+                    </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-[var(--text-2xs)] text-[var(--text-secondary)]">
+                    <span>{{ org.mergeTrain.gate1.name }}（{{ org.mergeTrain.gate1.steps.length }} 步）</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{{ org.mergeTrain.gate2.name }}（{{ org.mergeTrain.gate2.steps.length }} 步）</span>
+                    <Button
+                        v-if="awaitingOwnerMerge"
+                        size="sm"
+                        variant="primary"
+                        :disabled="!canInject"
+                        :loading="busyIntent === 'approve_final_merge'"
+                        :title="!canInject ? '连接异常或只读态，暂不可终审合入' : undefined"
+                        data-testid="swarm-approve-final-merge-btn"
+                        @click="emit('approve-final-merge')"
+                    >
+                        批准终审合入
+                    </Button>
+                </div>
             </div>
-            <div class="flex flex-wrap items-center gap-2 text-[var(--text-2xs)] text-[var(--text-secondary)]">
-                <span>{{ org.mergeTrain.gate1.name }}（{{ org.mergeTrain.gate1.steps.length }} 步）</span>
-                <span aria-hidden="true">·</span>
-                <span>{{ org.mergeTrain.gate2.name }}（{{ org.mergeTrain.gate2.steps.length }} 步）</span>
+
+            <!-- 已合入节点链 -->
+            <div v-if="mergeBranch.mergedNodeIds.length > 0" class="flex flex-wrap items-center gap-1.5 text-[var(--text-2xs)]">
+                <span class="text-[var(--text-secondary)]">已合入：</span>
+                <span
+                    v-for="mid in mergeBranch.mergedNodeIds"
+                    :key="mid"
+                    class="topo-pill topo-pill-success font-mono"
+                >
+                    {{ mid }}
+                </span>
             </div>
+
+            <!-- 排队候选票明细 -->
+            <ul
+                v-if="mergeBranch.mergeQueue.length > 0"
+                class="m-0 flex list-none flex-col gap-1.5 border-t border-[var(--divider)] pt-2 p-0"
+                data-testid="swarm-merge-queue-list"
+            >
+                <li
+                    v-for="ticket in mergeBranch.mergeQueue"
+                    :key="ticket.ticketId"
+                    class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--panel-surface)] px-2.5 py-1.5"
+                >
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-mono font-medium text-[var(--text-main)]">{{ ticket.nodeId }}</span>
+                        <span v-if="ticket.priority === 'urgent'" class="topo-pill topo-pill-danger">紧急优先</span>
+                        <span :class="pillClass(GATE1_LABELS[ticket.gate1Status]?.tone ?? 'neutral')">
+                            {{ GATE1_LABELS[ticket.gate1Status]?.label ?? ticket.gate1Status }}
+                        </span>
+                        <span :class="ticket.ticketState === 'stale' ? 'topo-pill topo-pill-warning' : 'topo-pill topo-pill-success'">
+                            {{ ticket.ticketState === "stale" ? "候选票已失效" : "有效候选" }}
+                        </span>
+                        <span v-if="ticket.invalidatedReason" class="nbdev-warn">{{ ticket.invalidatedReason }}</span>
+                    </div>
+                    <span class="font-mono text-[var(--text-2xs)] text-[var(--text-muted)] nbdev-num">
+                        core v{{ ticket.coreVersion }} · rev {{ ticket.topologyRevision }} · 尝试 {{ ticket.attempts }}
+                    </span>
+                </li>
+            </ul>
         </footer>
     </section>
 </template>
