@@ -23,7 +23,7 @@
 - 会话开始时焦点在原生输入框里（`input`、`textarea`；编辑器区里的除外）：菜单里的撤销、重做禁用并说明原因，根上带 `data-titlebar-native-editing`。
 - 菜单里的键盘由 nb-ui `Menubar`、`DropdownMenu` 负责（上下键、Home、End、Enter、Escape）。
 - 搜索按钮发 `search`；布局按钮发 `toggle-part`；项目切换在有项目时点开列出“打开项目…”与（给了 `shelf` 时）“回到书架”，没有项目时直接发 `open-project`。
-- 双维切换器发 `set-mode`。场景模式里换场景发 `select-scene`，场景动作发 `run-scene-action`，明暗按钮发 `set-appearance`（换成哪一态），折展左岛发 `toggle-part`，设置按钮与作品菜单里的“设置”发 `toggle-settings`；作品菜单里的“设置”与应用菜单项仍等菜单收完、焦点交还以后才发出。
+- 双维切换器发 `set-mode`（IDE 与场景模式均采用无底槽浮纸 `ViewSwitch`，`28px` 高、`8px` 圆角）。场景模式里换场景发 `select-scene`，场景动作发 `run-scene-action`，明暗按钮发 `set-appearance`（换成哪一态），作品菜单里的“设置”发 `toggle-settings`；作品菜单里的“设置”与应用菜单项仍等菜单收完、焦点交还以后才发出。场景模式左岛收起/展开下沉至左岛头与主区左上角，不再经顶栏。
 - 标志按钮发 `back-to-shelf`；按下后指针移动超过 4px 再松开不算点击（想拖窗口却按在了标志上），键盘触发的照常。
 
 ## 数据
@@ -43,18 +43,18 @@ type Props = {
     shelf?: string | null;
     /** 工作台维度（`"scene"` / `"ide"`）；未给时按传统 IDE 标题栏渲染，不显示双维开关。 */
     mode?: "scene" | "ide";
-    /** `workbench.scenes` 排序后的场景列表；放不下的进“更多场景”。 */
+    /** `workbench.scenes` 排序后的场景列表；宽够全部平铺，不够整收下拉。 */
     scenes?: ReadonlyArray<TitleBarSceneItem>;
     /** 当前激活的场景 id。 */
     activeSceneId?: string;
     /** 当前场景在右侧的动作（`titlebarActions`），外壳算好按下态、计数与可用性。 */
     sceneActions?: ReadonlyArray<ShownSceneAction>;
-    /** 当前场景有左岛时它开着没有；没有左岛的场景为 null。 */
-    sceneSidebar?: {open: boolean} | null;
     /** 此刻生效的明暗：场景模式的明暗按钮画相反的那一个。 */
     appearance?: "light" | "dark";
-    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，场景模式不画入口。 */
+    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，作品菜单不画“设置”项。 */
     settings?: {open: boolean} | null;
+    /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名，点它发 `focus-waiting-bot`。 */
+    botWaiting?: boolean;
 };
 type Emits = {
     run: [command: string, args: Readonly<Record<string, unknown>>];
@@ -68,6 +68,7 @@ type Emits = {
     "run-scene-action": [actionId: string];
     "set-appearance": [appearance: "light" | "dark"];
     "toggle-settings": [];
+    "focus-waiting-bot": [];
 };
 ```
 

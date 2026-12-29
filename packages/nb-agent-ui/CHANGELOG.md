@@ -7,10 +7,34 @@
 ### 新增
 
 - 导出 `startsTurnGroup(message)`：这条消息是不是一轮的开头。宿主只把最近一段历史交给视图时按它选起点，不把一轮切成两半。
+- 选模型的浮层（宿主给了模型角色时）：标星与最近用过的模型排在“全部模型”最前面。宿主给 `composer.handy`，处理新动作 `model.star`；不给就没有星。
+- 思考档换成带星空动画的滑杆，三套样式用 `composer.thinkingStyle` 选（`armillary` 缺省、`star-river`、`eclipse`）。到“高”以上，星辰会从滑杆漫到整张浮层的底子上。颜色取自 nb-ui 新增的 `--sky-*` 变量。
+- `ComposerRoleView` 加 `description` 与 `isDefault`，`ComposerGroupView` 加 `unavailable`（整家用不了的原因）。
+- `AgentConversationView` 新增 `viewSwitch`：头的右列放“分轮 / 原始”两个图标，一按就换；不给时照旧只在“⋯”里换。
+- 输入框上方独立悬停模型故障轻浮纸签与模型触发器状态联动：导出 `ComposerModelAlternativeView`、`ComposerModelFaultView`，`AvailabilityView` 增加 `tone` 与可选 `alternatives`，`ComposerView` 增加 `fault`（承接发话后的密钥被拒、额度用完等模型故障），`AgentRoleModelPicker` 与 `AgentModelPicker` 增加 `faultTone`，`KernelTranscript` 增加 `turnError()`。
+- 选模型浮层能同时放接进来的服务商与本机的外部 Agent：`ComposerGroupView.origin` 为 `external` 的组单列一块，`notice` 让还不能用的一家留在原位、写原因并带一个动作（发出 `model.groupAct`）；`ComposerModelView.locked`、`ComposerRoleView.locked` 表示这场对话换不过去，`priceText` 代替单价。`interaction.canManageExternal` 为真时“管理”分两处，另一处发出 `model.manageExternal`。常用与最近的每一行写出来自哪一家。
+- 聊到一半换模型接着聊：宿主给 `composer.handoff`，输入框上方就出一张与模型故障纸签同款的浮签（确认、正在回复、等批准、交接中、失败各一步），每个按钮发 `model.handoff`；`composer.handoffQueued` 在同一位置画一行“说完这一条后自动换用”。不给时选模型与以前一样。
+- 消息流里的换模型轻痕：系统消息 `source: "model_switch"` 带 `modelSwitch`，画成“改用 某模型”与“换回”，点“换回”发 `model.set`。`createKernelTranscript` 加 `switchOf`，把内核日志里宿主的记号认成一次换模型。
+- `KernelTranscript` 增加 `turnCompleted()`：最后一次对话运行说完了没有，停下、出错、中断都不算。没有用量记录的回复不再把上下文读数清零，也不计进单价未知的次数。
 
 ### 改动
 
+- 会话分支树（`AgentSessionTree`）的“列表 / 图”切换改为无底槽 `ViewSwitch`，节点筛选改为带图标单行浮纸 `FilterBar`；模式切换向导（`AgentModeSwitchWizard`）的审批模式改为独立浮纸选块 `ChoiceGroup`，本包内全部 `SegmentedControl` 清零。
+- 选模型浮层在“按角色”与“全部模型”之间切换时，顶栏浮纸页签平滑滑移、主体内容带轻柔方向淡入，浮层外框保持 0px 零跳变，减弱动效偏好下零位移直接切换。
+- 模型不可用（`profile-unavailable`）或发话后遇到模型故障（`composer.fault`）时，不再把输入框锁成只读，保留草稿与附件可编辑，仅停用普通发话并在输入框外框正上方悬停极简单层故障轻浮纸签（输入框外框保持完整、恢复时 `0px` 跳动），下方模型选择触发器点亮语义状态圆点引导就地切换模型；消息流内的错误块收敛为圆点加次要色文字的低噪提示，对话视图族统一收紧为 `12px / 10px / 8px / 6px` 克制器物圆角。
 - 命令类工具的详情：参数带 `cwd` 时，在“命令”标签后写出从哪个目录执行。
+- 选模型的浮层重排：先按用途选角色，默认的角色标“默认”，不再单列“跟随默认”，换走后有“用回默认”；宽固定 380、与输入框右缘对齐，切页、搜索、换档都不改变外框大小；模型一行一个，“管理”在顶栏“搜索”旁边。
+- 思考的最高档中文由“最大”改成“Max”。
+- 带角色的模型选择器的触发按钮有了浅底，放不下时先省略模型名、留住角色名。
+- 选模型浮层的“全部模型”页：“常用与最近”“自己接的服务商”“外部 Agent”三大段的段头能点，收起或展开整段，并写出段里有几个模型；搜索时命中的照样显示。
+- 思考到“高”以上时，星辉收在滑杆底座与浮层四缘，不再漫到列表的字底下。想要漫过整张浮层的那一版，给 `composer.thinkingLush: true`（缺省 `false`）。
+- 原始视图的行距、种类标签与工具行对齐重新收拾过。
+
+### 修复
+
+- 选模型浮层里点“管理”弹出的小菜单不再透出、也不再被下面的列表盖住。
+- 展开已结束一轮的过程时，过程行与正文对齐，不再偏到左边。
+- 窄面板里名字短的助手不再被省略成一个字。
 
 ## [0.6.0] - 2026-12-23
 

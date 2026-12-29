@@ -425,6 +425,12 @@ describe("预览", () => {
         expect(drawer.textContent).toContain("你常用哪些功能？");
         // 文案接口收到 NaN 时不填这个占位，留下原样的“{{max}}”；两种都不该出现。
         expect(drawer.textContent).not.toMatch(/NaN|\{\{/u);
+
+        // 抽屉顶上的无底槽 ViewSwitch 切到发送步并切回作答步。
+        drawer.querySelector<HTMLButtonElement>('[data-survey-preview-step] [role="radio"][data-value="send"]')!.click();
+        await vi.waitFor(() => expect(drawer.textContent).toContain(text.preview.dialog.summary));
+        drawer.querySelector<HTMLButtonElement>('[data-survey-preview-step] [role="radio"][data-value="answer"]')!.click();
+        await vi.waitFor(() => expect(drawer.textContent).toContain("你常用哪些功能？"));
     });
 });
 

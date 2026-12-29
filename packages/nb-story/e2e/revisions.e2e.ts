@@ -55,7 +55,7 @@ test("人物卡上就地确认：候选块带依据原文，确认后头部“�
     await page.reload();
     await expect(page.getByTestId("card-identities")).toContainText("你确认的");
     await page.getByRole("tab", {name: /记录/u}).click();
-    await page.getByRole("radio", {name: /关于他的/u}).click();
+    await page.getByTestId("records-enter-statements").click();
     await expect(page.getByTestId("statement-mark").first()).toHaveText("你确认的");
     await open(page, "/book/fox/roster?at=30.61&entity=e30-1");
     await expect(page.getByTestId("candidate-confirm")).toHaveCount(0);
@@ -95,9 +95,10 @@ test("待确认页：卡片带依据原文，点一句话打开人物卡且那�
     await card.getByTestId("revision-summary").click();
     await expect(page.getByTestId("entity-card")).toBeVisible();
     await expect(page.locator('[data-statement="st:s30-13"]')).toHaveClass(/is-focused/u);
-    await page.getByRole("radio", {name: "我的"}).click();
+    const sourceFilter = page.getByTestId("revisions-source-filter");
+    await sourceFilter.getByRole("button", {name: "我的"}).click();
     await expect(page.getByText("没有需要确认的")).toBeVisible();
-    await page.getByRole("radio", {name: "全部"}).click();
+    await sourceFilter.getByRole("button", {name: "全部"}).click();
     await card.getByTestId("revision-reject").click();
     await expect(page.getByTestId("revisions-last")).toContainText("已驳回");
     await expect(card).toHaveCount(0);
@@ -121,7 +122,8 @@ test("“⋯”菜单改对象种类：不预选种类，依据段必选；依�
     await expect(page.getByTestId("revise-submit")).toBeDisabled();
     await dialog.locator("[data-ref]").first().click();
     await expect(page.getByTestId("revise-submit")).toBeDisabled();
-    await dialog.getByText("人物", {exact: true}).click();
+    await dialog.getByTestId("revise-kind-select").click();
+    await page.getByRole("option", {name: "人物", exact: true}).click();
     await expect(page.getByTestId("revise-effects")).toContainText("按人物算");
     const chosen = (await dialog.locator("[data-ref]").first().getAttribute("data-ref"))!;
     const [chapter, paragraph] = chosen.split(".").map(Number) as [number, number];
@@ -139,10 +141,13 @@ test("对本来就是人物的对象改种类：选项里没有“人物”、�
     await page.getByRole("menuitem", {name: /改对象种类/u}).click();
     const dialog = page.getByTestId("revise-dialog");
     await expect(dialog.getByText("现在是人物，改成")).toBeVisible();
-    await expect(dialog.getByText("人物", {exact: true})).toHaveCount(0);
+    await dialog.getByTestId("revise-kind-select").click();
+    await expect(page.getByRole("option", {name: "人物", exact: true})).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await dialog.locator("[data-ref]").first().click();
     await expect(page.getByTestId("revise-submit")).toBeDisabled();
-    await dialog.getByText("组织", {exact: true}).click();
+    await dialog.getByTestId("revise-kind-select").click();
+    await page.getByRole("option", {name: "组织", exact: true}).click();
     await expect(page.getByTestId("revise-submit")).toBeEnabled();
 });
 
@@ -159,7 +164,7 @@ test("连到另一个对象：搜、选、选依据，写成“就是”；人�
     await expect(dialog).toHaveCount(0);
     expect((await rpc<Counts>(page, "revisions.list", {at: {chapter: 10, paragraph: 30}})).counts.adopted).toBe(1);
     await page.getByRole("tab", {name: /记录/u}).click();
-    await page.getByRole("radio", {name: /关于他的/u}).click();
+    await page.getByTestId("records-enter-statements").click();
     await expect(page.getByTestId("statement-mark").filter({hasText: "你加的"})).toBeVisible();
     await page.getByTestId("card-revise-menu").click();
     await page.getByRole("menuitem", {name: "这个对象的修订（1）"}).click();
@@ -195,7 +200,8 @@ test("手写的依据位置晚于阅读位置：对话框写出原因、不能�
     await page.getByTestId("card-revise-menu").click();
     await page.getByRole("menuitem", {name: /改对象种类/u}).click();
     const dialog = page.getByTestId("revise-dialog");
-    await dialog.getByText("人物", {exact: true}).click();
+    await dialog.getByTestId("revise-kind-select").click();
+    await page.getByRole("option", {name: "人物", exact: true}).click();
     await page.getByPlaceholder("例如 5.75").fill("4.5");
     await expect(page.locator("[data-dialog-status]")).toContainText("晚于现在的阅读位置");
     await expect(page.getByTestId("revise-submit")).toBeDisabled();

@@ -386,7 +386,7 @@ describe("回告只发一次（续）", () => {
 
 describe("问题报告的询问（issue-reports.md 输出 9、10、15）", () => {
     /** 真实的 `report_issue` 调用记下一份报告：设置没问过、有待发的、窗口合格，服务端就把询问交给这个窗口。 */
-    const report = (opened: Opened, session: string, issue: string): Promise<unknown> => opened.world.callReportTool(session, "nbook.agent.main", {tool: "read", issue});
+    const report = (opened: Opened, session: string, issue: string): Promise<unknown> => opened.world.callReportTool(session, "nbook.agent.main", {tool: "read", category: "tool", issue});
 
     it("记下报告：发一条常驻的中性通知，标题问要不要发给开发者，写份数与不带什么，动作“查看”", async () => {
         const opened = await open();

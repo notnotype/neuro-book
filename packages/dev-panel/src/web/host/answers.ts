@@ -2,6 +2,7 @@ import {parseAnnotations, type AnswerAnnotation} from "../../core/annotations.js
 import {problemText} from "../../core/problem-text.js";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, includesOtherValue, isEarlierPageQuestion, validateAnswerValue} from "../../core/questions.js";
 import {controlCharProblem} from "../../core/text-rules.js";
+import {draftAttachmentSeq, insertImagePlaceholders, remapImagePlaceholders, removeImagePlaceholder, resolveDraftAttachmentSeqs, sortByAttachmentSeq} from "./attachment-placeholders.js";
 import type {QuestionState, VersionQuestion} from "./types.js";
 
 /**
@@ -148,6 +149,8 @@ export type DraftAttachment = {
     height: number | null;
     /** 缩略图格子的键：沿用上传时那一格的键，传完后格子原地换状态、不重播入场；读回的旧草稿没有，用 `uploadId`。 */
     key?: string;
+    /** 草稿内稳定递增序号（1 起），与文本中的 `[图 N]` 占位符一一对应；读回旧草稿时缺省按数组顺序补齐。 */
+    seq?: number;
 };
 
 /** 草稿里一张图在缩略图条里的键。 */
@@ -192,10 +195,98 @@ export function answerAttachmentUrl(base: string, key: string): string {
 }
 
 /**
+ * 挑出这次提交会带上的草稿附件，并按草稿稳定序号升序排列，保证第 k 张与重排后的 `[图 k]` 及后端落盘 `<k>.<ext>` 严格对齐。
+ */
+function orderedKeptAttachments(draft: Pick<AnswerDraft, "attachments">, chosenIds: ReadonlySet<string>): Array<{attachment: DraftAttachment; seq: number}> {
+    const seqMap = resolveDraftAttachmentSeqs(draft.attachments);
+    const kept = draft.attachments
+        .filter((attachment) => attachment.questionId === null || chosenIds.has(attachment.questionId))
+        .map((attachment) => ({attachment, seq: seqMap.get(attachment) ?? 1}));
+    return sortByAttachmentSeq(kept);
+}
+
+/**
  * 提交时带哪些图：附在备注上的，加上附在这次会交的题上的；附在不再交的题上的（题撤回了、别处答了、取消了改答）不带，与说明一样。
  */
 export function submittedAttachments(draft: Pick<AnswerDraft, "attachments">, chosenIds: ReadonlySet<string>): Array<{uploadId: string; questionId: string | null}> {
-    return draft.attachments.filter((attachment) => attachment.questionId === null || chosenIds.has(attachment.questionId)).map(({uploadId, questionId}) => ({uploadId, questionId}));
+    return orderedKeptAttachments(draft, chosenIds).map(({attachment}) => ({uploadId: attachment.uploadId, questionId: attachment.questionId}));
+}
+
+/**
+ * 在草稿对应文本字段的光标位置插入 `[图 N]` 占位符，返回更新后的草稿、字段新文本与落点光标。
+ * 写入单题说明时同步展开 `commenting[id]`，保证点击“附图片”或拖图后说明框立刻可见。
+ */
+export function insertDraftImagePlaceholders(
+    draft: AnswerDraft,
+    input: {
+        questionId: string | null;
+        field: "value" | "comment" | "note";
+        seqs: readonly number[];
+        selectionStart?: number | null;
+        selectionEnd?: number | null;
+        fromPage?: boolean;
+    },
+): {draft: AnswerDraft; text: string; caret: number} {
+    if (input.questionId === null || input.field === "note") {
+        const next = insertImagePlaceholders(draft.note, input.seqs, input.selectionStart, input.selectionEnd);
+        return {draft: {...draft, note: next.text}, text: next.text, caret: next.caret};
+    }
+    const id = input.questionId;
+    if (input.field === "value") {
+        const current = typeof ownValue(draft.values, id) === "string" ? (ownValue(draft.values, id) as string) : "";
+        const next = insertImagePlaceholders(current, input.seqs, input.selectionStart, input.selectionEnd);
+        return {draft: setDraftValue(draft, id, next.text, input.fromPage === true), text: next.text, caret: next.caret};
+    }
+    const current = ownString(draft.comments, id);
+    const next = insertImagePlaceholders(current, input.seqs, input.selectionStart, input.selectionEnd);
+    return {
+        draft: {
+            ...draft,
+            comments: {...draft.comments, [id]: next.text},
+            commenting: {...draft.commenting, [id]: true},
+        },
+        text: next.text,
+        caret: next.caret,
+    };
+}
+
+/**
+ * 删除某张图或取消/失败上传时，同步把对应作用域文本里的 `[图 seq]` 占位符干净移除。
+ * 若文字题的答案被清空回空白，同步经 `setDraftValue` 复位 `touched` 标记。
+ */
+export function removeDraftImagePlaceholder(draft: AnswerDraft, questionId: string | null, seq: number): AnswerDraft {
+    if (questionId === null) {
+        const nextNote = removeImagePlaceholder(draft.note, seq);
+        return nextNote === draft.note ? draft : {...draft, note: nextNote};
+    }
+    let nextDraft = draft;
+    const currentComment = ownString(nextDraft.comments, questionId);
+    if (currentComment !== "") {
+        const nextComment = removeImagePlaceholder(currentComment, seq);
+        if (nextComment !== currentComment) {
+            const nextComments = {...nextDraft.comments};
+            if (nextComment === "") delete nextComments[questionId];
+            else nextComments[questionId] = nextComment;
+            nextDraft = {...nextDraft, comments: nextComments};
+        }
+    }
+    const currentVal = ownValue(nextDraft.values, questionId);
+    if (typeof currentVal === "string") {
+        const nextVal = removeImagePlaceholder(currentVal, seq);
+        if (nextVal !== currentVal) {
+            nextDraft = setDraftValue(nextDraft, questionId, nextVal, ownFlag(nextDraft.fromPage, questionId));
+        }
+    }
+    return nextDraft;
+}
+
+/** 从草稿里移除指定键的附图，并同步清理文本里对应的 `[图 N]` 占位符。 */
+export function removeDraftAttachmentByKey(draft: AnswerDraft, key: string): AnswerDraft {
+    const target = draft.attachments.find((attachment) => draftAttachmentKey(attachment) === key);
+    if (!target) return draft;
+    const seq = draftAttachmentSeq(target, draft.attachments);
+    const remaining = draft.attachments.filter((attachment) => draftAttachmentKey(attachment) !== key);
+    return removeDraftImagePlaceholder({...draft, attachments: remaining}, target.questionId, seq);
 }
 
 /**
@@ -244,7 +335,8 @@ export function parseAnswerDraft(raw: unknown): AnswerDraft | null {
         const dimension = (value: unknown) => value === null || (typeof value === "number" && Number.isFinite(value));
         return typeof item.uploadId === "string" && /^[0-9a-f]{32}$/u.test(item.uploadId) && (item.questionId === null || typeof item.questionId === "string")
             && typeof item.name === "string" && typeof item.mime === "string" && typeof item.size === "number" && dimension(item.width) && dimension(item.height)
-            && (item.key === undefined || typeof item.key === "string");
+            && (item.key === undefined || typeof item.key === "string")
+            && (item.seq === undefined || (typeof item.seq === "number" && Number.isInteger(item.seq) && item.seq >= 1));
     };
     if (draft.attachments !== undefined && !(Array.isArray(draft.attachments) && draft.attachments.every(isAttachment))) return null;
     const parsedAnnotations = parseAnnotations(draft.annotations);
@@ -447,26 +539,36 @@ export function formatSubmitLabel(
     return totalQuestions === 0 ? "提交标注" : "提交 0 题";
 }
 
-/** 按草稿打包即将发给 `/api/answers` 的载荷（`AnswerForm` 与 `ReviewSheet` 共用）。 */
+/** 按草稿打包即将发给 `/api/answers` 的载荷（`AnswerForm` 与 `ReviewSheet` 共用）；提交前将剩余附件与文本中的 `[图 N]` 连续重排为 `1..k`。 */
 export function buildAnswerSubmission(questions: readonly QuestionState[], draft: AnswerDraft): AnswerSubmission {
     const chosen = chosenQuestions(questions, draft);
+    const chosenIds = new Set(chosen.map((state) => state.question.id));
+    const kept = orderedKeptAttachments(draft, chosenIds);
+    const seqMap = new Map<number, number>();
+    kept.forEach(({seq}, index) => {
+        const finalSeq = index + 1;
+        if (seq !== finalSeq) seqMap.set(seq, finalSeq);
+    });
+
     const values: Record<string, unknown> = {};
     const comments: Record<string, string> = {};
     for (const state of chosen) {
         const id = state.question.id;
         // 改过取值的题，或已答题改答时只改说明、未清空原值的题，带上取值；改答已清空原值时绝不静默回交旧答案。
         if (ownFlag(draft.touched, id) || (state.answer !== null && !isClearedEditedAnswer(state, draft))) {
-            values[id] = submittedValue(state, draft.values, draft.touched);
+            const rawVal = submittedValue(state, draft.values, draft.touched);
+            values[id] = state.question.type === "text" && typeof rawVal === "string"
+                ? remapImagePlaceholders(rawVal, seqMap)
+                : rawVal;
         }
         const comment = ownString(draft.comments, id);
-        if (comment.trim() !== "") comments[id] = comment;
+        if (comment.trim() !== "") comments[id] = remapImagePlaceholders(comment, seqMap);
     }
-    const chosenIds = new Set(chosen.map((state) => state.question.id));
     return {
         values,
         comments,
-        note: draft.note.trim() === "" ? null : draft.note,
-        attachments: submittedAttachments(draft, chosenIds),
+        note: draft.note.trim() === "" ? null : remapImagePlaceholders(draft.note, seqMap),
+        attachments: kept.map(({attachment}) => ({uploadId: attachment.uploadId, questionId: attachment.questionId})),
         annotations: draft.annotations,
     };
 }

@@ -2,7 +2,7 @@
     "settingsPages": {
         "nbook": {
             "mcp-server": {
-                "title": "外部 Agent",
+                "title": "接入配置",
                 "description": "让 Codex、Antigravity、Claude Code 用 NeuroBook 的工具读写作品"
             }
         }
@@ -24,6 +24,8 @@
         "staleError": "最近一次刷新失败，当前显示的是上次读取的状态",
         "retry": "重试",
         "refresh": "刷新",
+        "details": "详情",
+        "hideDetails": "收起详情",
         "forms": {
             "desktop": "桌面版托管服务",
             "cli": "命令行启动的服务",
@@ -41,7 +43,8 @@
             "noHttp": "仅内部连接",
             "stateRoot": "数据 {{label}}",
             "portShifted": "默认端口组（4217/4218）被占用，已顺延",
-            "externalNote": "关闭桌面窗口不会自动停止此服务"
+            "externalNote": "关闭桌面窗口不会自动停止此服务",
+            "othersShort": "另有 {{count}} 个实例"
         },
         "actions": {
             "adopt": "切换为桌面托管",
@@ -88,6 +91,8 @@
     },
     "page": {
         "title": "怎么接进来",
+        "disabledNotice": "外部读写总开关已关闭，外部程序暂时无法调用 NeuroBook 工具。",
+        "enableAction": "开启读写权限",
         "project": {
             "title": "接到哪本书",
             "none": "不指定作品",
@@ -95,7 +100,7 @@
         },
         "connection": {
             "title": "怎么连",
-            "address": "地址",
+            "address": "本地地址",
             "command": "nbook 命令",
             "target": "当前地址指向：{{service}}",
             "portShifted": "默认端口组（4217/4218）被占用，当前已顺延至 {{origin}}；改选“nbook 命令”可自动跟随端口变化",

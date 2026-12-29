@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {AlertDialog, Button, DropdownMenu, IconButton, Input, Popover, SegmentedControl, Select, Tooltip, type DropdownMenuItemData, type SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {AlertDialog, DropdownMenu, IconButton, SegmentedControl, Select, Tooltip, type DropdownMenuItemData, type SegmentedControlOption} from "@notnotype/nb-ui/components";
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import type {AnswerAnnotation} from "../../core/annotations.js";
@@ -8,18 +8,19 @@ import {sendJson, sendJsonKeepalive} from "../host/api.js";
 import {loadStateOf, useResource} from "../host/panel-data.js";
 import {artifactHref, taskHref} from "../host/routes.js";
 import {useNotifyActions} from "../host/notify-actions.js";
-import type {ArtifactPageData, Meta, NotifyData, RunsData, WriteData} from "../host/types.js";
+import type {AnswerRecord, ArtifactPageData, Meta, NotifyData, RunsData, WriteData} from "../host/types.js";
 import type {BridgeAnnotationInput, BridgeContext, LabEnsureStatus, LabStatusMessage, LightboxImageItem} from "../bridge/protocol.js";
 import {useAnswerDraft} from "../host/answer-draft.js";
 import {useAnswerUploads} from "../host/answer-uploads.js";
-import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, syncLabFullscreenTheme, useArtifactBridge} from "../host/artifact-bridge.js";
+import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, syncLabFullscreenTheme, useArtifactBridge, type PageAttachmentCursor} from "../host/artifact-bridge.js";
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
 import {navigateFromLayers, openBackLayer, useBackLayer} from "../host/back-layers.js";
 import {currentTheme} from "../host/theme.js";
-import {answerText, cancelEditDraftQuestion, groupQuestions, hasDraftContent, isQuestionOnPage, nextUnansweredQuestion, ownFlag, ownString, safeAnswerString, setDraftValue, startEditDraftQuestion, type AnswerSubmission} from "../host/answers.js";
+import {answerText, cancelEditDraftQuestion, groupQuestions, hasDraftContent, insertDraftImagePlaceholders, isQuestionOnPage, nextUnansweredQuestion, ownFlag, ownString, removeDraftAttachmentByKey, safeAnswerString, setDraftValue, startEditDraftQuestion, type AnswerSubmission} from "../host/answers.js";
+import {planAttachmentSeqs} from "../host/attachment-placeholders.js";
 import {readAnswerDraftSummary} from "../host/prefs.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
-import {isEditableTarget} from "../host/shortcuts.js";
+import {isEditableTarget, shortcutLabel} from "../host/shortcuts.js";
 import {useTopbarTooltips} from "../host/topbar-tooltips.js";
 import {failureNotice, successNotice, useWrite, type Notice} from "../host/writes.js";
 import ArtifactFrame from "../parts/ArtifactFrame.vue";
@@ -50,8 +51,6 @@ const viewport = ref<ArtifactViewport>("auto");
 const fullscreen = ref(false);
 const annotateMode = ref(false);
 const annotateOpenedByKeyboard = ref(false);
-const searchOpen = ref(false);
-const searchInputWrap = ref<HTMLElement | null>(null);
 const topbarEl = ref<HTMLElement | null>(null);
 const topbarTooltips = useTopbarTooltips(topbarEl);
 
@@ -255,6 +254,7 @@ watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
     sheetInitialized.value = false;
     lastRevealedId.value = null;
     lastReceipt.value = null;
+    lastPageAttachInsert = null;
     layerOrder.value = [];
     knownSubpages.clear();
     missingByPage.value = {};
@@ -278,15 +278,6 @@ watch(() => route.query.sheet, (value) => {
     }
 }, {immediate: true});
 
-// 外壳收到 `/` 或 `Ctrl+K` 时展开搜索浮层并聚焦输入框。
-watch(() => shell?.searchShortcutTick.value ?? 0, (tick, prev) => {
-    if (tick === prev || tick === 0) return;
-    searchOpen.value = true;
-});
-watch(searchInputWrap, (el) => {
-    if (el) el.querySelector("input")?.focus();
-});
-
 const artifact = useResource<ArtifactPageData>(() => `/api/artifact/${encodeURIComponent(props.workId)}/${encodeURIComponent(props.taskId)}/${encodeURIComponent(props.artifactId)}${version.value === null ? "" : `?version=${version.value}`}`, ["records"]);
 const data = computed(() => artifact.data.value);
 const versionOptions = computed(() => [...(data.value?.versions ?? [])].reverse().map((entry) => ({value: String(entry), label: entry === data.value?.latestVersion ? `v${entry}（最新）` : `v${entry}`})));
@@ -301,7 +292,10 @@ const formErrors = ref<Record<string, string>>({});
 
 const {draft: answerDraft, clear: clearDraftOnly} = useAnswerDraft(draftTarget.value);
 const uploads = useAnswerUploads(answerDraft);
+/** 记住页内多图同批贴图时上一张图插入后的光标落点，保证连续插入 `[图 1][图 2]` 不错位。 */
+let lastPageAttachInsert: {questionId: string | null; field: "value" | "comment" | "note"; caret: number} | null = null;
 function clearAnswerDraft(): void {
+    lastPageAttachInsert = null;
     uploads.reset();
     clearDraftOnly();
 }
@@ -459,6 +453,44 @@ function onLightboxCancelEdit(questionId: string): void {
     if (bridgeDisabledReason.value !== null) return;
     answerDraft.value = cancelEditDraftQuestion(answerDraft.value, questionId);
 }
+function onLightboxRemoveAttachment(key: string): void {
+    if (bridgeDisabledReason.value !== null) return;
+    answerDraft.value = removeDraftAttachmentByKey(answerDraft.value, key);
+}
+function onPageAttach(questionId: string | null, file: File, cursor: PageAttachmentCursor): void {
+    const planned = planAttachmentSeqs(answerDraft.value.attachments, uploads.jobs.value, [file]);
+    const seq = planned[0] ?? null;
+    if (seq !== null) {
+        const question = questionId === null ? null : data.value?.questions.find((entry) => entry.question.id === questionId)?.question ?? null;
+        const field: "value" | "comment" | "note" = questionId === null
+            ? "note"
+            : cursor.field === "value" && question?.type === "text"
+                ? "value"
+                : cursor.field === "comment"
+                    ? "comment"
+                    : question?.type === "text"
+                        ? "value"
+                        : "comment";
+        const useFollow = cursor.followLast === true
+            && lastPageAttachInsert !== null
+            && lastPageAttachInsert.questionId === questionId
+            && lastPageAttachInsert.field === field;
+        const selectionStart = useFollow ? lastPageAttachInsert!.caret : cursor.selectionStart;
+        const selectionEnd = useFollow ? lastPageAttachInsert!.caret : cursor.selectionEnd;
+        const inserted = insertDraftImagePlaceholders(answerDraft.value, {
+            questionId,
+            field,
+            seqs: [seq],
+            selectionStart,
+            selectionEnd,
+            fromPage: true,
+        });
+        answerDraft.value = inserted.draft;
+        lastPageAttachInsert = {questionId, field, caret: inserted.caret};
+        bridge.notifyAttachInserted(questionId, field, inserted.text, inserted.caret);
+    }
+    void uploads.add(questionId, [file], planned);
+}
 
 const bridge = useArtifactBridge({
     frame: () => frame.value?.contentWindow() ?? null,
@@ -476,7 +508,7 @@ const bridge = useArtifactBridge({
     annotateMode,
     context: () => bridgeContext.value,
     onOpenFullscreen: openSubpageFullscreen,
-    onAttach: (questionId, file) => void uploads.add(questionId, [file]),
+    onAttach: onPageAttach,
     onMissingChange(page, missingIds) {
         const key = page ?? "__main__";
         missingByPage.value = {...missingByPage.value, [key]: missingIds};
@@ -698,7 +730,8 @@ async function submitAnswer(answer: AnswerSubmission): Promise<void> {
                         : answer.attachments.length > 0
                             ? "已提交图片"
                             : "已跳过并提交";
-        const answerId = (outcome.body.data as WriteData & {answer?: {answerId: string}}).answer?.answerId ?? null;
+        const submittedRecord = (outcome.body.data as WriteData & {answer?: AnswerRecord}).answer;
+        const answerId = submittedRecord?.answerId ?? null;
         const okNotice = successNotice(title, outcome.body);
         lastAnswerId.value = answerId;
         lastReceipt.value = {
@@ -710,6 +743,7 @@ async function submitAnswer(answer: AnswerSubmission): Promise<void> {
             annotations: [...answer.annotations],
             note: hasNote ? answer.note!.trim() : null,
             attachmentCount: answer.attachments.length,
+            ...(submittedRecord?.attachments && submittedRecord.attachments.length > 0 ? {attachments: submittedRecord.attachments} : {}),
         };
         revealSheetForOutcome("submitted");
         notify.reload();
@@ -767,7 +801,7 @@ const moreItems = computed<DropdownMenuItemData[]>(() => {
             if (items.length > 0) items.push({id: "sep-shell", label: "", separator: true});
             items.push({id: "shell-search", label: "全局搜索", iconClass: "i-lucide-search"});
             if (shell.attention.value > 0) items.push({id: "shell-notify", label: `待处理通知 (${shell.attention.value})`, iconClass: "i-lucide-bell"});
-            items.push({id: "shell-appearance", label: shell.appearanceLabel.value, iconClass: shell.appearance.value === "dark" ? "i-lucide-moon" : shell.appearance.value === "light" ? "i-lucide-sun" : "i-lucide-sun-moon"});
+            items.push({id: "shell-appearance", label: currentTheme.value === "dark" ? "切到亮色" : "切到暗色", iconClass: currentTheme.value === "dark" ? "i-lucide-moon" : "i-lucide-sun"});
         }
     }
     return items;
@@ -791,7 +825,7 @@ function onMoreSelect(id: string): void {
         return;
     }
     if (id === "shell-search") {
-        searchOpen.value = true;
+        shell?.openGlobalSearch();
         return;
     }
     if (id === "shell-notify") {
@@ -799,16 +833,8 @@ function onMoreSelect(id: string): void {
         return;
     }
     if (id === "shell-appearance") {
-        shell?.cycleAppearance();
+        shell?.toggleAppearance();
     }
-}
-
-function submitHeaderSearch(): void {
-    if (!shell) return;
-    const q = shell.query.value.trim();
-    if (q.length < 2) return;
-    searchOpen.value = false;
-    shell.submitSearch();
 }
 
 const isOldVersion = computed(() => data.value !== null && data.value !== undefined && data.value.version !== data.value.latestVersion);
@@ -870,11 +896,6 @@ function onKeydown(event: KeyboardEvent): void {
     }
     if (fullscreenSubpage.value) return;
     if (hasTopOverlayOpen()) return;
-    if (compactViewport.value && searchOpen.value) {
-        event.preventDefault();
-        searchOpen.value = false;
-        return;
-    }
     // 按打开倒序先关最上面一层（核对单与全屏谁后开先关谁），与返回键一致。
     const top = layerOrder.value.at(-1);
     if (top === "fullscreen" && fullscreen.value) {
@@ -1044,19 +1065,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             </div>
 
             <div v-if="shell && !compactViewport" class="nbdev-divider ml-0.5 flex shrink-0 items-center gap-0.5 border-l pl-1.5">
-                <Popover v-model:open="searchOpen" side="bottom" align="end" content-class="w-80 p-2">
-                    <template #trigger>
-                        <Tooltip text="全局搜索（/ 或 Ctrl+K）" :disabled="searchOpen || topbarTooltips.suppressed.value">
-                            <IconButton size="sm" icon-class="i-lucide-search" aria-label="全局搜索（/ 或 Ctrl+K）" data-canvas-action="search" />
-                        </Tooltip>
-                    </template>
-                    <form ref="searchInputWrap" role="search" class="flex items-center gap-1.5" @submit.prevent="submitHeaderSearch">
-                        <Input v-model="shell.query.value" size="sm" placeholder="搜索 Work、Task、产物与文件" aria-label="全局搜索" />
-                        <Button size="sm" variant="primary" type="submit" :disabled="shell.query.value.trim().length < 2">搜</Button>
-                    </form>
-                </Popover>
+                <Tooltip :text="`全局搜索（${shortcutLabel('K')} 或 /）`" :disabled="topbarTooltips.suppressed.value">
+                    <IconButton size="sm" icon-class="i-lucide-search" aria-label="全局搜索" data-canvas-action="search" @click="shell.openGlobalSearch()" />
+                </Tooltip>
 
+                <!-- 有左轨时状态与明暗在左轨，这里不重复。 -->
                 <ShellStatus
+                    v-if="shell.narrow.value"
                     compact
                     :lines="shell.statusLines.value"
                     :notices="shell.notices.value"
@@ -1068,26 +1083,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                     @sleep-lab="shell.sleepLabPool()"
                 />
 
-                <Tooltip :text="shell.appearanceLabel.value" :disabled="topbarTooltips.suppressed.value">
+                <Tooltip v-if="shell.narrow.value" :text="currentTheme === 'dark' ? '切到亮色' : '切到暗色'" :disabled="topbarTooltips.suppressed.value">
                     <IconButton
                         size="sm"
-                        :icon-class="shell.appearance.value === 'dark' ? 'i-lucide-moon' : shell.appearance.value === 'light' ? 'i-lucide-sun' : 'i-lucide-sun-moon'"
-                        :aria-label="shell.appearanceLabel.value"
+                        :icon-class="currentTheme === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun'"
+                        :aria-label="currentTheme === 'dark' ? '切到亮色' : '切到暗色'"
                         data-canvas-action="appearance"
-                        @click="shell.cycleAppearance()"
+                        @click="shell.toggleAppearance()"
                     />
                 </Tooltip>
             </div>
         </header>
-
-        <!-- 移动端搜索浮层（由“更多 → 全局搜索”或快捷键打开）。 -->
-        <div v-if="shell && compactViewport && searchOpen" class="nbdev-canvas-bar nbdev-divider flex shrink-0 items-center gap-1.5 border-b px-2 py-1.5">
-            <form ref="searchInputWrap" role="search" class="flex min-w-0 flex-1 items-center gap-1.5" @submit.prevent="submitHeaderSearch">
-                <Input v-model="shell.query.value" size="sm" placeholder="搜索 Work、Task、产物与文件" aria-label="全局搜索" />
-                <Button size="sm" variant="primary" type="submit" :disabled="shell.query.value.trim().length < 2">搜</Button>
-                <IconButton size="sm" icon-class="i-lucide-x" aria-label="关闭搜索" @click="searchOpen = false" />
-            </form>
-        </div>
 
         <LoadState v-if="!data" class="p-4" v-bind="loadStateOf(artifact)" label="正在读取产物" :subject="`${props.artifactId} 这个产物`" :up-href="upHref" up-label="回到上一级" @navigate="navigate" @retry="artifact.reload()" />
 
@@ -1172,7 +1178,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                 @reveal="revealQuestion"
                 @reveal-annotation="revealAnnotation"
                 @start-annotate="toggleAnnotateMode(false)"
-                @attach="(questionId, files) => uploads.add(questionId, files)"
+                @attach="(questionId, files, seqs) => uploads.add(questionId, files, seqs)"
                 @dismiss-upload="uploads.dismiss"
                 @notify-send="(job, target) => notifyActions.request(job, target)"
                 @notify-skip="(job) => notifyActions.skip(job)"
@@ -1218,7 +1224,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                 @dismiss-notice="notice = null"
                 @reveal="revealQuestion"
                 @reveal-annotation="revealAnnotation"
-                @attach="(questionId, files) => uploads.add(questionId, files)"
+                @attach="(questionId, files, seqs) => uploads.add(questionId, files, seqs)"
                 @dismiss-upload="uploads.dismiss"
                 @notify-send="(job, target) => notifyActions.request(job, target)"
                 @notify-skip="(job) => notifyActions.skip(job)"
@@ -1237,6 +1243,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             :can-annotate="canAnnotate"
             :questions="data?.questions ?? []"
             :draft="answerDraft"
+            :uploads="uploads.jobs.value"
             :answer-disabled-reason="bridgeDisabledReason"
             @update:active-index="(idx) => lightbox && (lightbox = {...lightbox, activeIndex: idx})"
             @close="closeLightbox"
@@ -1246,6 +1253,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             @pick-option="onLightboxPickOption"
             @update-comment="onLightboxUpdateComment"
             @cancel-edit="onLightboxCancelEdit"
+            @attach="(questionId, files, seqs) => uploads.add(questionId, files, seqs)"
+            @remove-attachment="onLightboxRemoveAttachment"
+            @dismiss-upload="uploads.dismiss"
         />
         <AlertDialog v-model:open="closeAsking" :title="`${closeLabel}？`" :description="closeMessage" :confirm-label="closeLabel" :run="closeReview" />
         <DeveloperMessageDialog :open="notifyActions.compose.value !== null" :compose="notifyActions.compose.value" :pending="notifyActions.pending.value" @send="(job, target, text) => notifyActions.deliver(job, target, text)" @skip="(job) => notifyActions.skip(job)" @cancel="notifyActions.compose.value = null" />
@@ -1255,10 +1265,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
 <style scoped>
 .nbdev-canvas-page {
-    background: var(--bg-main);
+    background: var(--bg-panel);
 }
 .nbdev-canvas-bar {
-    background: var(--toolbar-surface, var(--bg-main));
+    background: var(--bg-panel);
 }
 .nbdev-title-switch {
     border: 0;

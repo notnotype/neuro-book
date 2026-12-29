@@ -259,26 +259,37 @@ describe("出错", () => {
 });
 
 describe("时间范围", () => {
-    function rangeButton(harness: Harness, range: 7 | 28 | 90): HTMLButtonElement {
-        const button = harness.target.querySelector<HTMLButtonElement>(`[data-site-dashboard-range] [data-value="${range}"]`);
-        if (button === null) throw new Error(`没有 ${range} 天的按钮`);
-        return button;
+    function rangeTrigger(harness: Harness): HTMLElement {
+        const trigger = harness.target.querySelector<HTMLElement>("[data-site-dashboard-range]");
+        if (trigger === null) throw new Error("没有时间范围下拉");
+        return trigger;
+    }
+
+    async function chooseRange(harness: Harness, range: 7 | 28 | 90): Promise<void> {
+        const trigger = rangeTrigger(harness);
+        trigger.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await vi.waitFor(() => expect(document.body.querySelector("[role=option]")).not.toBeNull());
+        const label = text.ranges[`d${range}`];
+        const option = [...document.body.querySelectorAll<HTMLElement>("[role=option]")].find((node) => node.textContent?.trim() === label);
+        if (option === undefined) throw new Error(`下拉里没有“${label}”`);
+        option.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await vi.waitFor(() => expect(document.body.querySelector("[role=option]")).toBeNull());
     }
 
     it("换范围写进地址并只重取活跃图；回到近 28 天时地址里不写", async () => {
         const harness = await openDashboard();
         await vi.waitFor(() => expect(states(harness)).toEqual(allReady));
-        expect(rangeButton(harness, 28).getAttribute("aria-checked")).toBe("true");
+        expect(rangeTrigger(harness).textContent?.trim()).toBe(text.ranges.d28);
         const before = harness.requests.length;
 
-        rangeButton(harness, 7).click();
+        await chooseRange(harness, 7);
         await settledAt(harness, "/admin?range=7", "admin-dashboard");
         await vi.waitFor(() => expect(gets(harness, DASHBOARD_REQUESTS.active(7))).toBe(1));
-        expect(rangeButton(harness, 7).getAttribute("aria-checked")).toBe("true");
+        expect(rangeTrigger(harness).textContent?.trim()).toBe(text.ranges.d7);
         await vi.waitFor(() => expect(panel(harness, "active").querySelector("[data-site-chart]")?.getAttribute("aria-label")).toBe(fill(text.active.label, {days: 7})));
         expect(harness.requests.slice(before).map((request) => request.path)).toEqual([DASHBOARD_REQUESTS.active(7)]);
 
-        rangeButton(harness, 28).click();
+        await chooseRange(harness, 28);
         await settledAt(harness, "/admin", "admin-dashboard");
         await vi.waitFor(() => expect(gets(harness, DASHBOARD_REQUESTS.active(28))).toBe(2));
     });
@@ -289,7 +300,7 @@ describe("时间范围", () => {
         await vi.waitFor(() => expect(states(harness)).toEqual(allReady));
         const active = panel(harness, "active");
 
-        rangeButton(harness, 7).click();
+        await chooseRange(harness, 7);
         await vi.waitFor(() => expect(week.asked).toBe(true));
         const content = (): HTMLElement | null => active.querySelector<HTMLElement>("[data-site-panel-content]");
         expect(active.getAttribute("aria-busy")).toBe("true");
@@ -312,9 +323,9 @@ describe("时间范围", () => {
         await vi.waitFor(() => expect(states(harness)).toEqual(allReady));
         const label = (): string | null | undefined => panel(harness, "active").querySelector("[data-site-chart]")?.getAttribute("aria-label");
 
-        rangeButton(harness, 90).click();
+        await chooseRange(harness, 90);
         await vi.waitFor(() => expect(quarter.asked).toBe(true));
-        rangeButton(harness, 7).click();
+        await chooseRange(harness, 7);
         await vi.waitFor(() => expect(label()).toBe(fill(text.active.label, {days: 7})));
 
         // 90 天的回答这时才到：等页面把它读完，再让出一轮事件循环，它若被写回，图此时已换成 90 天。
@@ -322,7 +333,7 @@ describe("时间范围", () => {
         await vi.waitFor(() => expect(quarter.answered).toBe(true));
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(label()).toBe(fill(text.active.label, {days: 7}));
-        expect(rangeButton(harness, 7).getAttribute("aria-checked")).toBe("true");
+        expect(rangeTrigger(harness).textContent?.trim()).toBe(text.ranges.d7);
         expect(panel(harness, "active").getAttribute("aria-busy")).toBe("false");
     });
 
@@ -333,6 +344,6 @@ describe("时间范围", () => {
 
         const other = await openDashboard("/admin?range=30");
         await vi.waitFor(() => expect(gets(other, DASHBOARD_REQUESTS.active(28))).toBe(1));
-        expect(rangeButton(other, 28).getAttribute("aria-checked")).toBe("true");
+        expect(rangeTrigger(other).textContent?.trim()).toBe(text.ranges.d28);
     });
 });

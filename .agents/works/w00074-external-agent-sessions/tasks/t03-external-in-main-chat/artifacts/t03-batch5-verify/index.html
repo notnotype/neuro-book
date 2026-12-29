@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>w00074/t03 第 5 批终验 v2：输入框上方独立轻浮暖纸签换模型 + 华丽星辉设置开关</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1480px;margin:0 auto;padding:16px 20px 36px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:960px){.cmp{grid-template-columns:1fr}}
+.cmp-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px;align-content:start}
+.cmp-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
+.cmp-card header span.muted{font-weight:400;color:var(--muted)}
+.cmp-card img{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.stage{position:relative;display:grid;min-height:820px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="t03-b5-merge-v2"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="merge:通过，合入本地 master 并继续第 6 批（收口旧外部列表）|revise:还有要调的，我来写"
+  data-nbdev-recommend="merge"
+  data-nbdev-label="v2 已按意见将「换模型接着聊」改成与缺失 API Key 完全同族的输入框上方独立轻浮暖纸签（彻底不挡审批卡），可以合入本地 master 并继续第 6 批吗？">
+  <h2>w00074/t03 第 5 批终验 v2：输入框上方独立轻浮暖纸签换模型 + 华丽星辉开关</h2>
+  <p class="desc" data-nbdev-desc>
+    分支 <code>notnotype/w74-t03-batch5</code>（新提交 <code>84506a374b</code>，与最新本地 <code>master</code> 零冲突；已通过 Carbon 两轮审查的后端状态机零改动）：
+    按你上一轮意见，已抽出共用外壳 <code>AgentSlipCard</code>，让<strong>「换模型接着聊」与「缺失 API Key 浮动卡片」保持 100% 同族视觉</strong>——选中跨边模型后选模型浮层自然收起，输入框正上方 <code>10px</code>（窄屏 <code>8px</code>）浮出单条紧凑暖纸签：
+    ① <strong>完全不遮挡上方审批 Diff 卡</strong>（见下方第 3 张实拍）；
+    ② <strong>全 6 态同卡片无缝演进</strong>（待确认 / 回复中三选一 / 待审批三选一 / 真实阶段进度线 / 失败原样保底 / 说完再换一行排程），点「重选」直接回到选模型列表，窄屏 380px 自动成组折行零溢出；
+    ③ 默认关的「思考满档华丽星辉」开关保持不变（下方附关/开对比，Tab 1–7 直接可点完整对话画布，按 <span class="kbd">1</span>–<span class="kbd">7</span> 0ms 瞬切）。
+  </p>
+</section>
+
+<section class="cmp" aria-label="v2 独立轻浮暖纸签 2x 实拍速览">
+  <article class="cmp-card">
+    <header><span>待确认 · 输入框正上方独立轻浮暖纸签</span><span class="muted">与缺失 API Key 浮卡共用 AgentSlipCard 外壳</span></header>
+    <img src="img/handoff-to-external-920-light.png" alt="待确认独立轻浮暖纸签 2x 实拍" />
+  </article>
+  <article class="cmp-card">
+    <header><span>流式回复中三选一 · 紧凑单条不挡对话流</span><span class="muted">先不换 / 停下马上换 / 等说完再换</span></header>
+    <img src="img/handoff-running-920-light.png" alt="回复中三选一浮签 2x 实拍" />
+  </article>
+  <article class="cmp-card">
+    <header><span>待审批三选一 · 上方 Diff 审批卡 100% 完整露出</span><span class="muted">再也不会被右侧浮层挡住一半审批内容</span></header>
+    <img src="img/handoff-approval-920-light.png" alt="待审批三选一浮签与完整审批卡 2x 实拍" />
+  </article>
+  <article class="cmp-card">
+    <header><span>交接中真实阶段与纤细进度线</span><span class="muted">零假百分比 · 随时可取消</span></header>
+    <img src="img/handoff-moving-920-light.png" alt="交接中进度浮签 2x 实拍" />
+  </article>
+  <article class="cmp-card">
+    <header><span>交接失败原样保底 · 与缺失 API Key 浮卡同胞</span><span class="muted">原对话和草稿都没动 · 返回选单 / 去登录 / 再试一次</span></header>
+    <img src="img/handoff-failed-login-920-light.png" alt="交接失败浮签 2x 实拍" />
+  </article>
+  <article class="cmp-card">
+    <header><span>思考满档华丽星辉 · 关（默认）vs 开（设置可选）</span><span class="muted">下方 Tab 7 可直接滑动档位实测开启版</span></header>
+    <img src="img/lush-on-920-light.png" alt="华丽星辉开启 2x 实拍" />
+  </article>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换完整对话画布实景">
+    <button type="button" class="btn on" data-tab="bot">1 完整对话 · Bot 浮签换外部 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="to-builtin">2 外部 → 内置带回原话与图片 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="running">3 回复中三选一 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="approval">4 待审批三选一（不挡审批卡） <span class="kbd">4</span></button>
+    <button type="button" class="btn" data-tab="failed">5 交接失败保底与修复 <span class="kbd">5</span></button>
+    <button type="button" class="btn" data-tab="trace">6 流内轻痕与一键换回 <span class="kbd">6</span></button>
+    <button type="button" class="btn" data-tab="lush">7 华丽星辉开启实景 <span class="kbd">7</span></button>
+  </div>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="bot">
+    <div class="pane-head">
+      <h3>完整 Bot 对话画布 · 输入框上方独立浮签（AgentRoleModelPicker · handoff-bot）</h3>
+      <span class="sub">点「换过去接着聊」走完整交接与流内轻痕，点「重选」直接回到选模型浮层；右上可切暗色</span>
+    </div>
+    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="handoff-bot" data-checkout="w74-t03-batch5" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="to-builtin">
+    <div class="pane-head">
+      <h3>完整对话画布 · 外部 Codex → 内置 API（AgentRoleModelPicker · handoff-to-builtin）</h3>
+      <span class="sub">验证回内置时说明「前面的原话、回复和图片完整带过去，随时能换回」，点确认即导入内置继续聊</span>
+    </div>
+    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="handoff-to-builtin" data-checkout="w74-t03-batch5" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="running">
+    <div class="pane-head">
+      <h3>回复中三选一 · 停下马上换 / 等说完再换（AgentRoleModelPicker · handoff-running）</h3>
+      <span class="sub">点「等说完再换」看浮签收束成一行排程条（可点取消），或点「停下马上换」收口后自动交接</span>
+    </div>
+    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="handoff-running" data-checkout="w74-t03-batch5" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="approval">
+    <div class="pane-head">
+      <h3>待审批三选一 · 上方审批 Diff 卡完整露出（AgentRoleModelPicker · handoff-approval）</h3>
+      <span class="sub">验证审批卡 100% 无遮挡；点「先去处理」聚焦审批区，「撤下并换」安全撤销后切换</span>
+    </div>
+    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="handoff-approval" data-checkout="w74-t03-batch5" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="failed">
+    <div class="pane-head">
+      <h3>交接失败原样保底 + 一键修复（AgentRoleModelPicker · handoff-failed-login）</h3>
+      <span class="sub">与缺失 API Key 浮卡完全同族的红徽章暖纸签，草稿原样不动，支持「返回选单 / 去登录 / 再试一次」</span>
+    </div>
+    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="handoff-failed-login" data-checkout="w74-t03-batch5" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="trace">
+    <div class="pane-head">
+      <h3>换完后消息流轻痕与一键换回（AgentRoleModelPicker · handoff-trace）</h3>
+      <span class="sub">点流内「换回」链接即在输入框上方平滑浮出同款换模暖纸签</span>
+    </div>
+    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="handoff-trace" data-checkout="w74-t03-batch5" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="lush">
+    <div class="pane-head">
+      <h3>思考满档华丽星辉 · 开启实景（AgentRoleModelPicker · lush-on）</h3>
+      <span class="sub">拖动下方思考滑杆体验高/极高/Max 满档华丽星光漫溢（设置页缺省关闭）</span>
+    </div>
+    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="lush-on" data-checkout="w74-t03-batch5" data-height="800" data-min-height="720"></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = btns.map(b => b.dataset.tab);
+  function show(id) {
+    btns.forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+    panes.forEach(p => {
+      const front = p.dataset.pane === id;
+      p.classList.toggle('is-front', front);
+      p.classList.toggle('is-back', !front);
+    });
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) show(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

@@ -2833,20 +2833,20 @@ describe("数值的上限与添加数值（输出 14）", () => {
         await wrapper.get("[data-card='panel.体力']").trigger("click");
         const heading = (): string => wrapper.get("[data-panel-view] h3").text();
         await waitUntil("本体的流水", () => heading() === "体力的流水");
-        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        await wrapper.get("[data-ledger-enter-cap]").trigger("click");
         await waitUntil("上限的流水", () => heading() === "体力上限的流水");
         await wrapper.get("[data-card='panel.存款']").trigger("click");
         await waitUntil("存款的流水", () => heading() === "存款的流水");
         await wrapper.get("[data-card='panel.体力']").trigger("click");
         await waitUntil("回到本体", () => heading() === "体力的流水");
-        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        await wrapper.get("[data-ledger-enter-cap]").trigger("click");
         await waitUntil("上限的流水", () => heading() === "体力上限的流水");
         await wrapper.get("[data-card='panel.体力']").trigger("click");
         await waitUntil("点正选中的那张也回到本体", () => heading() === "体力的流水");
 
         // 看上限时记一笔：落在上限上，卡上的上限变了、本体不变（记一笔要落在某一章，先有一章）。
         await publish(other.canon, [change(id, "1", "领了工资", 200)]);
-        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        await wrapper.get("[data-ledger-enter-cap]").trigger("click");
         await waitUntil("上限的流水", () => heading() === "体力上限的流水");
         const form = wrapper.get("[data-record-form]");
         const [what, delta] = form.findAll("input");

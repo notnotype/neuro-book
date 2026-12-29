@@ -4,7 +4,12 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {
     ARTIFACT_VIEWPORTS,
     LAB_FULLSCREEN_VIEWPORTS,
+    LAB_MAX_CANVAS_WIDTH,
     clampLabCanvasWidth,
+    computeLabFullscreenScale,
+    formatLabFullscreenDims,
+    matchLabFullscreenPreset,
+    parseLabFullscreenInitialViewport,
     stageFrameStyle,
     type ArtifactViewport,
     type LabFullscreenPreset,
@@ -56,19 +61,30 @@ const frame = ref<HTMLIFrameElement | null>(null);
 const subpageFrame = ref<HTMLIFrameElement | null>(null);
 const subpageViewport = ref<ArtifactViewport>("auto");
 
-// 全屏 Lab 舞台可调宽度画布（t30 Phase 3：满宽 / 1024 / 700 / 390 + 自由拖宽）
+// 全屏 Lab 舞台可调宽度画布（t30 Phase 3：满宽 / 1440 / 1280 / 1024 / 700 / 390 + 窄窗等比适配 + 自由拖宽）
 const labStageArea = ref<HTMLElement | null>(null);
 const labCanvasEl = ref<HTMLElement | null>(null);
 const labPreset = ref<LabFullscreenPreset | "custom">("auto");
 const labCustomWidth = ref<number | null>(null);
 const labDragging = ref(false);
+const labAreaSize = ref<{width: number; height: number}>({width: 0, height: 0});
 const labMeasuredDims = ref<{width: number; height: number}>({width: 0, height: 0});
 let cleanupLabDrag: (() => void) | null = null;
+let labAreaObserver: ResizeObserver | null = null;
 
 const VIEWPORTS = ARTIFACT_VIEWPORTS;
 const LAB_VIEWPORTS = LAB_FULLSCREEN_VIEWPORTS;
 const showBar = computed(() => props.toolbar || Boolean(props.note));
 const isLabFullscreen = computed(() => props.fullscreenSubpage?.kind === "lab");
+const labScale = computed(() => computeLabFullscreenScale(labCustomWidth.value, labAreaSize.value.width));
+const labIsScaled = computed(() => labScale.value < 0.995);
+const labDimsText = computed(() => formatLabFullscreenDims(labMeasuredDims.value.width, labMeasuredDims.value.height, labScale.value));
+const labBubbleText = computed(() => {
+    const {width, height} = labMeasuredDims.value;
+    if (width <= 0 || height <= 0) return "";
+    if (labIsScaled.value) return `${width} × ${height} px (${Math.max(1, Math.round(labScale.value * 100))}%)`;
+    return `${width} × ${height} px`;
+});
 
 function parseLabEmbedId(url: string): string {
     try {
@@ -79,12 +95,19 @@ function parseLabEmbedId(url: string): string {
 }
 
 function syncLabStageDims(): void {
+    const areaEl = labStageArea.value;
+    if (areaEl) {
+        const areaRect = areaEl.getBoundingClientRect();
+        labAreaSize.value = {width: Math.round(areaRect.width), height: Math.round(areaRect.height)};
+    }
     const el = labCanvasEl.value;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    const scale = labScale.value;
+    const logicalHeight = scale < 0.995 && rect.height > 0 ? Math.round(rect.height / scale) : Math.round(rect.height);
     labMeasuredDims.value = {
         width: labCustomWidth.value ?? Math.round(rect.width),
-        height: Math.round(rect.height),
+        height: logicalHeight,
     };
 }
 
@@ -119,17 +142,22 @@ function startLabWidthDrag(event: MouseEvent): void {
     const areaRect = labStageArea.value?.getBoundingClientRect();
     const canvasRect = labCanvasEl.value?.getBoundingClientRect();
     const startX = event.clientX;
-    const maxWidth = Math.max(320, Math.round((areaRect?.width ?? window.innerWidth) - 32));
-    const startWidth = labCustomWidth.value ?? Math.round(canvasRect?.width ?? maxWidth);
+    const startScale = labScale.value > 0 ? labScale.value : 1;
+    const maxUnscaledWidth = Math.max(320, Math.round((areaRect?.width ?? window.innerWidth) - 32));
+    const maxWidth = startScale < 0.995 ? LAB_MAX_CANVAS_WIDTH : maxUnscaledWidth;
+    const startWidth = labCustomWidth.value ?? Math.round(canvasRect?.width ?? maxUnscaledWidth);
     labDragging.value = true;
     const prevSelect = document.body.style.userSelect;
     document.body.style.userSelect = "none";
 
     const onMove = (moveEvent: MouseEvent) => {
-        const nextWidth = clampLabCanvasWidth(startWidth + (moveEvent.clientX - startX) * 2, maxWidth);
+        const nextWidth = clampLabCanvasWidth(startWidth + ((moveEvent.clientX - startX) * 2) / startScale, maxWidth);
         labCustomWidth.value = nextWidth;
-        labPreset.value = nextWidth === 1024 ? "1024" : nextWidth === 700 ? "700" : nextWidth === 390 ? "390" : "custom";
-        labMeasuredDims.value = {width: nextWidth, height: Math.round(canvasRect?.height ?? labMeasuredDims.value.height)};
+        labPreset.value = matchLabFullscreenPreset(nextWidth);
+        const curScale = computeLabFullscreenScale(nextWidth, labAreaSize.value.width);
+        const rawHeight = canvasRect?.height ?? labMeasuredDims.value.height;
+        const logicalHeight = curScale < 0.995 && rawHeight > 0 ? Math.round(rawHeight / curScale) : Math.round(rawHeight);
+        labMeasuredDims.value = {width: nextWidth, height: logicalHeight};
     };
 
     const finish = () => {
@@ -150,16 +178,52 @@ function startLabWidthDrag(event: MouseEvent): void {
     window.addEventListener("blur", finish);
 }
 
-const labCanvasStyle = computed<Record<string, string>>((): Record<string, string> => (
-    labCustomWidth.value === null ? {width: "100%"} : {width: `${labCustomWidth.value}px`, maxWidth: "100%"}
-));
+const labCanvasStyle = computed<Record<string, string>>((): Record<string, string> => {
+    if (labCustomWidth.value === null) return {width: "100%"};
+    if (labIsScaled.value) {
+        const visualW = Math.floor(labCustomWidth.value * labScale.value);
+        return {width: `${visualW}px`, boxSizing: "content-box"};
+    }
+    return {width: `${labCustomWidth.value}px`, maxWidth: "100%", boxSizing: "content-box"};
+});
+
+const labIframeStyle = computed<Record<string, string> | undefined>(() => {
+    if (!labIsScaled.value || labCustomWidth.value === null) return undefined;
+    const scale = labScale.value;
+    const availH = Math.max(320, labAreaSize.value.height - 34);
+    const logicalH = Math.round(availH / scale);
+    return {
+        width: `${labCustomWidth.value}px`,
+        height: `${logicalH}px`,
+        maxWidth: "none",
+        flex: "none",
+        transform: `scale(${scale})`,
+        transformOrigin: "0 0",
+    };
+});
+
+watch(labStageArea, (el) => {
+    labAreaObserver?.disconnect();
+    labAreaObserver = null;
+    if (el && typeof ResizeObserver === "function") {
+        labAreaObserver = new ResizeObserver(syncLabStageDims);
+        labAreaObserver.observe(el);
+        syncLabStageDims();
+    }
+});
 
 watch(() => props.fullscreenSubpage, (subpage) => {
     cleanupLabDrag?.();
     if (subpage) {
         subpageViewport.value = "auto";
-        labPreset.value = "auto";
-        labCustomWidth.value = null;
+        if (subpage.kind === "lab") {
+            const initial = parseLabFullscreenInitialViewport(subpage.url);
+            labPreset.value = initial.preset;
+            labCustomWidth.value = initial.width;
+        } else {
+            labPreset.value = "auto";
+            labCustomWidth.value = null;
+        }
         requestAnimationFrame(syncLabStageDims);
     }
 });
@@ -197,6 +261,8 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
     cleanupLabDrag?.();
+    labAreaObserver?.disconnect();
+    labAreaObserver = null;
     window.removeEventListener("keydown", onWindowKeydown);
     window.removeEventListener("message", onWindowMessage);
 });
@@ -342,10 +408,10 @@ defineExpose({
                             <span>{{ item.label }}</span>
                         </button>
                         <span
-                            v-if="labMeasuredDims.width > 0 && labMeasuredDims.height > 0"
+                            v-if="labDimsText"
                             class="nbdev-stage-dims px-1.5 text-[var(--text-xs)] tabular-nums"
                             data-stage-lab-dims="true"
-                        >{{ labMeasuredDims.width }} × {{ labMeasuredDims.height }}</span>
+                        >{{ labDimsText }}</span>
                         <button
                             v-if="labCustomWidth !== null"
                             type="button"
@@ -386,19 +452,23 @@ defineExpose({
                         labCustomWidth === null ? 'flex-1' : 'shrink-0 rounded-[var(--radius-control)] border border-[var(--divider)] shadow-sm',
                         labDragging ? 'nbdev-fs-canvas--dragging' : undefined,
                     ]"
+                    :data-stage-lab-scaled="labIsScaled ? 'true' : 'false'"
                     :style="labCanvasStyle"
                 >
-                    <iframe
-                        :key="fullscreenSubpage.url"
-                        ref="subpageFrame"
-                        :src="fullscreenSubpage.url"
-                        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-                        referrerpolicy="no-referrer"
-                        class="min-h-0 w-full flex-1 border-0 bg-transparent"
-                        :class="labDragging ? 'pointer-events-none' : undefined"
-                        :title="fullscreenSubpage.title"
-                        @load="syncLabStageDims"
-                    />
+                    <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+                        <iframe
+                            :key="fullscreenSubpage.url"
+                            ref="subpageFrame"
+                            :src="fullscreenSubpage.url"
+                            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                            referrerpolicy="no-referrer"
+                            class="min-h-0 border-0 bg-transparent"
+                            :class="[labIsScaled ? undefined : 'w-full flex-1', labDragging ? 'pointer-events-none' : undefined]"
+                            :style="labIframeStyle"
+                            :title="fullscreenSubpage.title"
+                            @load="syncLabStageDims"
+                        />
+                    </div>
                     <div
                         class="nbdev-fs-handle-e"
                         role="separator"
@@ -409,7 +479,7 @@ defineExpose({
                         @dblclick.prevent="resetLabFullscreenWidth"
                     />
                     <div v-if="labDragging" class="nbdev-fs-size-bubble" data-stage-lab-size-bubble="true">
-                        {{ labMeasuredDims.width }} × {{ labMeasuredDims.height }} px
+                        {{ labBubbleText }}
                     </div>
                 </div>
             </div>

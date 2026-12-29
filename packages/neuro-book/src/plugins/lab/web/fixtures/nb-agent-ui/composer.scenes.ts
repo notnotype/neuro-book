@@ -1,8 +1,11 @@
 import type {AgentConversationComposer} from "@notnotype/nb-agent-ui/lab";
-import type {AgentContextInspector, AgentMessageEditor, AgentModelPicker, AgentRoleModelPicker, AgentSessionTree} from "@notnotype/nb-agent-ui/lab";
+import type {AgentContextInspector, AgentMessageEditor, AgentModelPicker, AgentModelRow, AgentRoleModelPicker, AgentSessionTree, AgentThinkingSky} from "@notnotype/nb-agent-ui/lab";
 import type {AgentQueuedMessages} from "@notnotype/nb-agent-ui/lab";
 import type {AgentConversationContext, ComposerView} from "@notnotype/nb-agent-ui";
 import {conversationContext} from "./data";
+import type {LabHandoff} from "./lab-handoff";
+import {codexEffort, externalParts, READY_ENGINES, sampleEngine} from "./external-samples";
+import type {SampleLocale} from "./external-samples";
 import type {LabFixtureDefinition} from "../define";
 
 type Scene = LabFixtureDefinition<typeof AgentConversationComposer>["scenes"][number];
@@ -37,6 +40,58 @@ const PLUGIN_COMMANDS: NonNullable<AgentConversationContext["interaction"]["slas
 
 const NO_FILES = {interaction: {...conversationContext().interaction, canRegisterAttachments: false}};
 
+const icon = (key: string, fallback: string) => ({kind: "key" as const, set: "provider" as const, key, fallback});
+const roleIcon = (name: string) => ({kind: "class" as const, name});
+
+/**
+ * 整块画布与输入框共用的角色与模型样例：真实的对话视图，接了四家服务商（一家没填密钥，星标过的与最近用过的各有几个）。
+ */
+export const SHELL_ROLES = [
+    {key: "role:tiny", name: "轻量", axis: "gradient" as const, description: "起标题、打标签这类小事", modelLabel: "Claude Haiku 4.5", icon: roleIcon("i-lucide-feather"), modelIcon: icon("anthropic", "Anthropic"), effort: "off"},
+    {key: "role:fast", name: "快速", axis: "gradient" as const, description: "判断要不要问你、要快的后台任务", modelLabel: "DeepSeek V3.2", icon: roleIcon("i-lucide-zap"), modelIcon: icon("deepseek", "DeepSeek"), effort: "low"},
+    {key: "role:main", name: "主力", axis: "gradient" as const, description: "聊天没指定模型时用它", isDefault: true, modelLabel: "Claude Sonnet 4.5", icon: roleIcon("i-lucide-star"), modelIcon: icon("anthropic", "Anthropic"), effort: "medium"},
+    {key: "role:deep", name: "深度", axis: "gradient" as const, description: "需要想得深的任务", modelLabel: "Claude Opus 4.5", icon: roleIcon("i-lucide-telescope"), modelIcon: icon("anthropic", "Anthropic"), effort: "max"},
+    {key: "role:compaction", name: "压缩", axis: "specialist" as const, description: "对话太长时写摘要", modelLabel: "DeepSeek V3.2", icon: roleIcon("i-lucide-fold-vertical"), modelIcon: icon("deepseek", "DeepSeek"), effort: "off"},
+    {key: "role:lore", name: "设定考据", axis: "specialist" as const, description: "查年代、器物与地理", modelLabel: null, unavailable: "这个角色还没有绑定模型", icon: roleIcon("i-lucide-library")},
+];
+export const SHELL_GROUPS = [
+    {id: "anthropic", name: "Anthropic", icon: icon("anthropic", "Anthropic")},
+    {id: "deepseek", name: "DeepSeek", icon: icon("deepseek", "DeepSeek")},
+    {id: "openrouter", name: "OpenRouter", icon: icon("openrouter", "OpenRouter")},
+    {id: "google", name: "Google", icon: icon("google", "Google"), unavailable: "没填密钥"},
+    {id: "custom", name: "我的本地服务", icon: icon("", "我的本地服务")},
+];
+export const SHELL_MODELS = [
+    {key: "", label: "跟随默认", supportsImages: false},
+    {key: "anthropic/claude-opus-4-5", label: "Claude Opus 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 200_000, reasoning: true, price: {input: 5, output: 25}},
+    {key: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 1_000_000, reasoning: true, price: {input: 3, output: 15}},
+    {key: "anthropic/claude-haiku-4-5", label: "Claude Haiku 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 200_000, reasoning: true, price: {input: 1, output: 5}},
+    {key: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", supportsImages: false, group: "DeepSeek", groupId: "deepseek", contextWindow: 128_000, reasoning: false, price: {input: 0.28, output: 0.42}},
+    {key: "deepseek/deepseek-chat", label: "DeepSeek Chat", supportsImages: false, group: "DeepSeek", groupId: "deepseek", contextWindow: 128_000, reasoning: false, price: {input: 0.27, output: 1.1}},
+    {key: "openrouter/gpt-5.4", label: "GPT-5.4", supportsImages: true, group: "OpenRouter", groupId: "openrouter", contextWindow: 400_000, reasoning: true, price: {input: 2.5, output: 10}},
+    {key: "google/gemini-3.1-pro", label: "Gemini 3.1 Pro", supportsImages: true, group: "Google", groupId: "google", contextWindow: 1_000_000, reasoning: true, price: {input: 2, output: 12}, unavailable: "没填密钥"},
+    {key: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", supportsImages: true, group: "Google", groupId: "google", contextWindow: 1_000_000, reasoning: true, price: {input: 1.25, output: 10}, unavailable: "没填密钥"},
+    {key: "custom/qwen3-8b", label: "qwen3:8b", supportsImages: false, group: "我的本地服务", groupId: "custom", contextWindow: 32_768, reasoning: true},
+    {key: "custom/old", label: "glm-4-9b-chat", supportsImages: false, group: "我的本地服务", groupId: "custom", contextWindow: 8_192, reasoning: false, unavailable: "服务商已下线这个模型"},
+];
+export const SHELL_HANDY = {starred: ["anthropic/claude-opus-4-5"], recent: ["anthropic/claude-sonnet-4-5", "deepseek/deepseek-v3.2", "google/gemini-3.1-pro"]};
+export const SHELL_APPROVAL: NonNullable<ComposerView["approval"]> = {
+    options: [
+        {key: "ask", label: "执行前先问", description: "改文件和运行命令之前等你批准", icon: "i-lucide-shield-question"},
+        {key: "yolo", label: "都放手", description: "读写文件、运行命令都直接做", icon: "i-lucide-zap"},
+    ],
+    value: "ask",
+};
+export const shellEffortOf = (value: "off" | "low" | "medium" | "high" | "xhigh" | "max" = "low", roleName = "主力"): NonNullable<ComposerView["effort"]> => ({
+    kind: "levels",
+    levels: ["low", "medium", "high", "xhigh", "max"],
+    canOff: true,
+    verified: true,
+    value,
+    source: "role",
+    follow: {source: "role", name: roleName, value},
+});
+
 export const agentConversationComposerScenes: Scene[] = [
     {id: "idle", label: "空闲", input: {props: {ctx: composerCtx()}}},
     {id: "draft", label: "带草稿", input: {props: {ctx: composerCtx({draft: {text: DRAFT, version: 1}})}}},
@@ -70,6 +125,106 @@ export const agentConversationComposerScenes: Scene[] = [
     {id: "inline-draft", label: "单行版式，正文多行", input: {props: {ctx: composerCtx({draft: {text: `${DRAFT_INLINE}\n第二行：再对照一下第五章。\n第三行。`, version: 1}}, {...NO_FILES, usage: {...conversationContext().usage, contextTokens: 150_000, contextLimit: 200_000}}), layout: "inline"}}},
     {id: "inline-full", label: "单行版式，上下文快满", input: {props: {ctx: composerCtx({draft: {text: "还剩多少？", version: 1}}, {...NO_FILES, usage: {...conversationContext().usage, contextTokens: 212_000, contextLimit: 200_000}}), layout: "inline"}}},
     {
+        id: "fault-role-draft",
+        label: "故障轻浮纸签（角色未选模型）：独立悬停框上、保留草稿，下方模型选择器原位状态点引导切换",
+        input: {props: {ctx: composerCtx(
+            {
+                roles: SHELL_ROLES,
+                models: SHELL_MODELS,
+                groups: SHELL_GROUPS,
+                handy: SHELL_HANDY,
+                approval: SHELL_APPROVAL,
+                modelKey: "role:lore",
+                effectiveModel: null,
+                draft: {text: "帮我查一下清末江南漕运的官职叫法，对照 [第三章 雨夜](chapter://c3)。", version: 1},
+            },
+            {
+                availability: {
+                    status: "profile-unavailable",
+                    title: "“设定考据”还没选模型",
+                    message: "主创默认用“设定考据”的模型对话。",
+                    icon: "i-lucide-link-2-off",
+                    actions: [{id: "bind-role", label: "去选模型"}],
+                },
+            },
+        )}},
+    },
+    {
+        id: "fault-key-rejected",
+        label: "故障轻浮纸签（发话后密钥被拒 401）：草稿与图片附件完好保留，模型触发器联动危险圆点",
+        input: {props: {ctx: composerCtx(
+            {
+                roles: SHELL_ROLES,
+                models: SHELL_MODELS,
+                groups: SHELL_GROUPS,
+                handy: SHELL_HANDY,
+                approval: SHELL_APPROVAL,
+                effort: shellEffortOf("medium"),
+                modelKey: "google/gemini-3.1-pro",
+                effectiveModel: "Gemini 3.1 Pro",
+                resume: "error-fix",
+                draft: {text: DRAFT, version: 1},
+                fault: {
+                    tone: "danger",
+                    title: "Google 密钥被拒（401）",
+                    message: "换好密钥后点“已恢复，继续”，或在下方换用其他模型。",
+                    icon: "i-lucide-key-round",
+                    actions: [{id: "set-key", label: "去换密钥"}, {id: "dismiss-fault", label: "已恢复，继续"}],
+                },
+            },
+        )}},
+    },
+    {
+        id: "fault-quota",
+        label: "故障轻浮纸签（额度用完）：提醒语调独立悬停 + 模型触发器琥珀圆点",
+        input: {props: {ctx: composerCtx(
+            {
+                roles: SHELL_ROLES.map((role) => (role.key === "role:main" ? {...role, modelLabel: "DeepSeek Chat", modelIcon: icon("deepseek", "DeepSeek"), effort: "low"} : role)),
+                models: SHELL_MODELS,
+                groups: SHELL_GROUPS,
+                handy: SHELL_HANDY,
+                approval: SHELL_APPROVAL,
+                effort: shellEffortOf("low"),
+                modelKey: "role:main",
+                effectiveModel: "DeepSeek Chat",
+                resume: "error-fix",
+                draft: {text: "把药铺掌柜的台词再压冷两分。", version: 1},
+                fault: {
+                    title: "DeepSeek 额度或余额已用完",
+                    message: "充值后点“已恢复，继续”，或在下方换用其他模型。",
+                    icon: "i-lucide-gauge",
+                    actions: [{id: "check-provider", label: "去查看服务商"}, {id: "dismiss-fault", label: "已恢复，继续"}],
+                },
+            },
+        )}},
+    },
+    {
+        id: "fault-disabled",
+        label: "故障轻浮纸签（模型已停用）：一步重新启用，无需进设置",
+        input: {props: {ctx: composerCtx(
+            {
+                roles: SHELL_ROLES,
+                models: SHELL_MODELS,
+                groups: SHELL_GROUPS,
+                handy: SHELL_HANDY,
+                approval: SHELL_APPROVAL,
+                effort: shellEffortOf("medium"),
+                modelKey: "anthropic/claude-opus-4-5",
+                effectiveModel: "Claude Opus 4.5",
+                draft: {text: "继续梳理第四章的时间线。", version: 1},
+            },
+            {
+                availability: {
+                    status: "profile-unavailable",
+                    title: "当前模型 Claude Opus 4.5 已停用",
+                    message: "重新启用该模型，或在下方换用其他可用模型。",
+                    icon: "i-lucide-ban",
+                    actions: [{id: "enable-model", label: "重新启用"}],
+                },
+            },
+        )}},
+    },
+    {
         id: "readonly",
         label: "只读（不能发送）",
         input: {props: {ctx: composerCtx({draft: {text: DRAFT, version: 1}}, {interaction: {...conversationContext().interaction, canSend: false, canChangeRuntime: false}})}},
@@ -86,8 +241,6 @@ const MODELS = [
 
 type RolePickerScene = LabFixtureDefinition<typeof AgentRoleModelPicker>["scenes"][number];
 
-const icon = (key: string, fallback: string) => ({kind: "key" as const, set: "provider" as const, key, fallback});
-const roleIcon = (name: string) => ({kind: "class" as const, name});
 const PICKER_ROLES = [
     {key: "role:tiny", name: "极轻量", axis: "gradient" as const, modelLabel: "DeepSeek Flash", icon: roleIcon("i-lucide-feather"), modelIcon: icon("deepseek", "DeepSeek")},
     {key: "role:fast", name: "快速", axis: "gradient" as const, modelLabel: "DeepSeek Flash", icon: roleIcon("i-lucide-zap"), modelIcon: icon("deepseek", "DeepSeek"), effort: "low"},
@@ -116,24 +269,104 @@ const BIG_MODELS = Array.from({length: 587}, (_, index) => ({key: `openrouter/m-
 const effort = (patch: Partial<NonNullable<ComposerView["effort"]>> = {}): NonNullable<ComposerView["effort"]> => ({kind: "levels", levels: ["low", "medium", "high", "xhigh"], canOff: true, verified: true, value: "high", source: "role", follow: {source: "role", name: "主力"}, ...patch});
 const ENGLISH_ROLE_NAMES: Record<string, string> = {"role:tiny": "Tiny", "role:fast": "Fast", "role:main": "Main", "role:deep": "Deep", "role:compaction": "Compaction", "role:lore": "Lore research"};
 const base = {roles: PICKER_ROLES, models: PICKER_MODELS, groups: PICKER_GROUPS, modelKey: "role:main", effectiveModel: "DeepSeek V4", thinkingLevels: [] as string[], thinking: null, canManage: true};
+const shellEffort = (patch: Partial<NonNullable<ComposerView["effort"]>> = {}): NonNullable<ComposerView["effort"]> => effort({levels: ["low", "medium", "high", "xhigh", "max"], value: "medium", source: "role", follow: {source: "role", name: "主力", value: "medium"}, ...patch});
+const shell = (patch: Partial<ComposerView> = {}, lab: {labOpen?: "models"; labWidth?: number; labFresh?: boolean; labLocale?: SampleLocale; labHandoff?: LabHandoff} = {}): RolePickerScene["input"] => ({props: {
+    ...({labShell: true, ...lab} as object),
+    roles: SHELL_ROLES, models: SHELL_MODELS, groups: SHELL_GROUPS, handy: SHELL_HANDY, modelKey: "", effectiveModel: "Claude Sonnet 4.5",
+    thinkingLevels: [], thinking: null, thinkingStyle: "armillary", effort: shellEffort(), ...patch,
+}});
+
+/** 自己接的服务商与外部 Agent 两块并排：引擎各处在什么样子由 `engines` 定。 */
+const both = (engines: Parameters<typeof externalParts>[0], patch: Partial<ComposerView> = {}, lab: Parameters<typeof shell>[1] = {}): RolePickerScene["input"] => {
+    const parts = externalParts(engines, lab?.labLocale);
+    return shell({
+        groups: [...SHELL_GROUPS.slice(0, 2), ...parts.groups],
+        models: [...SHELL_MODELS.filter((model) => model.groupId === undefined || model.groupId === "anthropic" || model.groupId === "deepseek"), ...parts.models],
+        handy: {starred: ["anthropic/claude-opus-4-5", "external:codex/gpt-6-luna"], recent: ["external:antigravity/gemini-4-neon", "deepseek/deepseek-v3.2"]},
+        ...patch,
+    }, {labOpen: "models", labFresh: true, ...lab});
+};
+const CODEX_CHOSEN: Partial<ComposerView> = {modelKey: "external:codex/gpt-6-luna", effectiveModel: null, effort: codexEffort("high")};
+const OPUS_CHOSEN: Partial<ComposerView> = {modelKey: "anthropic/claude-opus-4-5", effectiveModel: "Claude Opus 4.5"};
+const DRAFTED: Partial<ComposerView> = {draft: {text: "接着写钟声响了之后，陈砚推门出去那一段。", version: 1}};
+/** 聊到一半换到另一边：状态机是产品的（`model-handoff.ts`），只有服务端是假的。 */
+const handoffScene = (id: string, label: string, side: "builtin" | "external", labHandoff: Partial<LabHandoff> = {}, lab: Parameters<typeof shell>[1] = {}): RolePickerScene => (
+    {id: `handoff-${id}`, label: `整画布：换模型接着聊，${label}`, input: both(READY_ENGINES, {...(side === "builtin" ? OPUS_CHOSEN : CODEX_CHOSEN), ...DRAFTED}, {labFresh: false, labHandoff: {to: side === "builtin" ? "external:codex/gpt-6-luna" : "anthropic/claude-opus-4-5", ...labHandoff}, ...lab})}
+);
 
 export const agentRoleModelPickerScenes: RolePickerScene[] = [
-    {id: "role", label: "选了角色，思考档跟随主力的默认（只画细框）", input: {props: {...base, effort: effort()}}},
-    {id: "role-session", label: "会话里明确选了档：有“用主力的默认”", input: {props: {...base, effort: effort({value: "medium", source: "session"}), thinking: "medium"}}},
-    {id: "lowest", label: "只能降到最低档的模型：没有“关闭”这一项", input: {props: {...base, effort: effort({canOff: false, levels: ["low", "high", "max"], value: "low", source: "session"})}}},
+    {id: "external-ready", label: "整画布：自己接的与外部 Agent 两块，都能选", input: both(READY_ENGINES)},
+    {id: "external-chosen", label: "整画布：选着 Codex 的模型，思考档共用一条滑杆", input: both(READY_ENGINES, CODEX_CHOSEN)},
+    {id: "external-star-river", label: "整画布：两块，Max，星轨聚能", input: both(READY_ENGINES, {thinkingStyle: "star-river", effort: shellEffort({value: "max", source: "session"})})},
+    {id: "external-eclipse", label: "整画布：两块，Max，日冕望渊", input: both(READY_ENGINES, {thinkingStyle: "eclipse", effort: shellEffort({value: "max", source: "session"})})},
+    {id: "lush-off", label: "整画布：Max，华丽漫溢关（缺省）", input: both(READY_ENGINES, {effort: shellEffort({value: "max", source: "session"})})},
+    {id: "lush-on", label: "整画布：Max，华丽漫溢开，星渊天仪", input: both(READY_ENGINES, {thinkingLush: true, effort: shellEffort({value: "max", source: "session"})})},
+    {id: "lush-star-river", label: "整画布：Max，华丽漫溢开，星轨聚能", input: both(READY_ENGINES, {thinkingLush: true, thinkingStyle: "star-river", effort: shellEffort({value: "max", source: "session"})})},
+    {id: "lush-eclipse", label: "整画布：Max，华丽漫溢开，日冕望渊", input: both(READY_ENGINES, {thinkingLush: true, thinkingStyle: "eclipse", effort: shellEffort({value: "max", source: "session"})})},
+    {id: "external-setup", label: "整画布：一家没装、一家没登录，组头留在原位给一步", input: both([sampleEngine("codex", "not-installed"), sampleEngine("antigravity", "antigravity-logged-out")])},
+    {id: "external-used-up", label: "整画布：一家额度用完、一家清单没取到", input: both([sampleEngine("codex", "full"), sampleEngine("antigravity", null)])},
+    {id: "external-loading", label: "整画布：一家正在取、一家正在登录", input: both([sampleEngine("codex", null, {loading: true}), sampleEngine("antigravity", null, {loggingIn: true})])},
+    handoffScene("to-external", "自己接的 → Codex，确认", "builtin"),
+    handoffScene("to-builtin", "Codex → 自己接的，确认", "external"),
+    handoffScene("bot", "Bot 的对话，守在原地的是它", "builtin", {bot: true}),
+    handoffScene("running", "正在回复，三选一（选停下会真的等它收口）", "builtin", {bot: true, talk: "running"}),
+    handoffScene("approval", "有等批准的，三选一（先去处理会带到审批那里）", "builtin", {bot: true, talk: "approval"}),
+    handoffScene("queued", "定了等说完再换，输入框上方一条能取消", "builtin", {bot: true, talk: "running", choose: "wait"}),
+    handoffScene("moving", "交接中，停在整理前情", "builtin", {bot: true, outcome: "hold", choose: "confirm"}),
+    handoffScene("failed-login", "没换成：没登录，给一步修复", "builtin", {outcome: "login", choose: "confirm"}),
+    handoffScene("failed-write", "没换成：写不进磁盘", "external", {outcome: "write", choose: "confirm"}),
+    handoffScene("trace", "已经换过去，消息流里一道轻痕，能换回", "builtin", {bot: true, landed: true}),
+    handoffScene("trace-builtin", "已经换回自己接的，前面几道轻痕没有“换回”", "external", {landed: true}),
+    handoffScene("narrow", "380 宽，确认", "builtin", {bot: true}, {labWidth: 380}),
+    handoffScene("narrow-running", "380 宽，正在回复", "builtin", {bot: true, talk: "running"}, {labWidth: 380}),
+    handoffScene("narrow-failed", "380 宽，没登录", "builtin", {outcome: "login", choose: "confirm"}, {labWidth: 380}),
+    handoffScene("english", "英文，380 宽，有等批准的", "builtin", {bot: true, talk: "approval"}, {labWidth: 380, labLocale: "en-US"}),
+    {id: "external-narrow", label: "整画布：380 宽，两块", input: both(READY_ENGINES, {}, {labWidth: 380})},
+    {id: "external-setup-narrow", label: "整画布：380 宽，没装与没登录", input: both([sampleEngine("codex", "not-installed"), sampleEngine("antigravity", "antigravity-logged-out")], {}, {labWidth: 380})},
+    {id: "roles-f2", label: "整画布：按角色，思考是星渊天仪（缺省样式），六档", input: shell()},
+    {id: "all-models", label: "整画布：全部模型，常用、没填密钥与下线的留在原位", input: shell({modelKey: "anthropic/claude-opus-4-5", effectiveModel: "Claude Opus 4.5", effort: shellEffort({value: "high", source: "session", follow: {source: "model", value: "medium"}})}, {labOpen: "models"})},
+    {id: "tab-switch", label: "整画布：按角色 ↔ 全部模型丝滑切页（顶栏浮纸滑移，外框 0px 零跳变）", input: shell({modelKey: "role:main", effectiveModel: "Claude Sonnet 4.5"})},
+    {id: "theme-f1", label: "整画布：思考样式是星轨聚能", input: shell({thinkingStyle: "star-river", effort: shellEffort({value: "xhigh", source: "session"})})},
+    {id: "theme-f3", label: "整画布：思考样式是日冕望渊", input: shell({thinkingStyle: "eclipse", effort: shellEffort({value: "xhigh", source: "session"})})},
+    {id: "no-thinking", label: "整画布：模型不支持思考，整块收起、外框不变", input: shell({modelKey: "role:fast", effectiveModel: "DeepSeek V3.2", effort: {kind: "none", levels: [], canOff: false, verified: true, value: null, source: null, follow: null}})},
+    {id: "narrow-320", label: "整画布：对话只有 320 宽", input: shell({}, {labWidth: 320})},
+    {id: "role", label: "选了角色，思考档跟随主力的默认", input: {props: {...base, effort: effort()}}},
+    {id: "role-session", label: "会话里明确选了档：有“还原”", input: {props: {...base, effort: effort({value: "medium", source: "session"}), thinking: "medium"}}},
+    {id: "lowest", label: "只能降到最低档的模型：没有“关”这一格", input: {props: {...base, effort: effort({canOff: false, levels: ["low", "high", "max"], value: "low", source: "session"})}}},
     {id: "model-default", label: "选了模型，用模型自己的默认（协议默认就不思考）", input: {props: {...base, modelKey: "custom/qwen", effectiveModel: "qwen3:8b", effort: effort({value: "off", source: "model", follow: {source: "model"}})}}},
-    {id: "seven", label: "七档：窄面板里分段用缩写", input: {props: {...base, effort: effort({levels: ["minimal", "low", "medium", "high", "xhigh", "max"], value: "xhigh", source: "session"})}}},
+    {id: "seven", label: "七档", input: {props: {...base, effort: effort({levels: ["minimal", "low", "medium", "high", "xhigh", "max"], value: "xhigh", source: "session"})}}},
     {id: "unverified", label: "没写支持哪几档：通用档位，右边有问号", input: {props: {...base, effort: effort({verified: false, value: null, source: null, follow: null})}}},
-    {id: "fixed", label: "会思考但不能调档：没有分段，写原因", input: {props: {...base, effort: {kind: "fixed", levels: [], canOff: false, verified: true, value: null, source: null, follow: null}}}},
+    {id: "fixed", label: "会思考但不能调档：只写一行原因", input: {props: {...base, effort: {kind: "fixed", levels: [], canOff: false, verified: true, value: null, source: null, follow: null}}}},
     {id: "none", label: "选了模型，模型不支持思考", input: {props: {...base, modelKey: "deepseek/flash", effectiveModel: "DeepSeek Flash", effort: {kind: "none", levels: [], canOff: false, verified: true, value: null, source: null, follow: null}}}},
     {id: "unbound", label: "选的角色没绑定", input: {props: {...base, modelKey: "role:deep", effectiveModel: null, effort: {kind: "none", levels: [], canOff: false, verified: true, value: null, source: null, follow: null}}}},
-    {id: "big-group", label: "OpenRouter 587 个模型，当前模型在中间（模型库页：只展开前后各 10 行）", input: {props: {...({labOpen: "models"} as object), ...base, models: [...PICKER_MODELS, ...BIG_MODELS], modelKey: "openrouter/m-300", effectiveModel: "vendor/model-300", effort: effort({value: null, source: null, follow: null})}}},
-    {id: "narrow", label: "窄面板（340px）：五档写缩写，没有横向溢出", input: {props: {...({labWidth: 340} as object), ...base, effort: effort({levels: ["minimal", "low", "medium", "high"], value: "medium", source: "session"})}}},
+    {id: "big-group", label: "OpenRouter 587 个模型，当前模型在中间（全部模型页：只出它附近的 6 行）", input: {props: {...({labOpen: "models"} as object), ...base, models: [...PICKER_MODELS, ...BIG_MODELS], modelKey: "openrouter/m-300", effectiveModel: "vendor/model-300", effort: effort({value: null, source: null, follow: null})}}},
+    {id: "narrow", label: "窄面板（340px）：没有横向溢出", input: {props: {...({labWidth: 340} as object), ...base, effort: effort({levels: ["minimal", "low", "medium", "high"], value: "medium", source: "session"})}}},
     {id: "narrow-long-names", label: "窄面板（340px），角色名与模型名都很长：触发器省略前两段，档位留着", input: {props: {...({labWidth: 340} as object), ...base, roles: PICKER_ROLES.map((role) => (role.key === "role:main" ? {...role, name: "主力（写长篇正文时专用的那一个）", modelLabel: "vendor/an-extremely-long-model-name-q4_k_m"} : role)), effectiveModel: "vendor/an-extremely-long-model-name-q4_k_m", effort: effort({value: "high", source: "session"})}}},
-    {id: "wide", label: "宽面板（520px）：角色页两列，五档写全名", input: {props: {...({labWidth: 520, labOpen: "roles"} as object), ...base, effort: effort({levels: ["low", "medium", "high", "xhigh"], value: "medium", source: "session"})}}},
-    {id: "english", label: "英文界面（420px）：缩写与说明不截断", input: {props: {...({labWidth: 420, labLocale: "en-US", labOpen: "roles"} as object), ...base, roles: PICKER_ROLES.map((role) => ({...role, name: ENGLISH_ROLE_NAMES[role.key] ?? role.name})), effort: effort({value: "high", source: "session", follow: {source: "role", name: "Main"}})}}},
+    {id: "wide", label: "锚框比面板宽（520px）：面板右缘对齐", input: {props: {...({labWidth: 520, labOpen: "roles"} as object), ...base, effort: effort({levels: ["low", "medium", "high", "xhigh"], value: "medium", source: "session"})}}},
+    {id: "english", label: "英文界面（420px）", input: {props: {...({labWidth: 420, labLocale: "en-US", labOpen: "roles"} as object), ...base, roles: PICKER_ROLES.map((role) => ({...role, name: ENGLISH_ROLE_NAMES[role.key] ?? role.name})), effort: effort({value: "high", source: "session", follow: {source: "role", name: "Main"}})}}},
     {id: "english-narrow-seven", label: "英文界面、七档、340px", input: {props: {...({labWidth: 340, labLocale: "en-US"} as object), ...base, roles: PICKER_ROLES.map((role) => ({...role, name: ENGLISH_ROLE_NAMES[role.key] ?? role.name})), effort: effort({levels: ["minimal", "low", "medium", "high", "xhigh", "max"], value: "xhigh", source: "session", follow: {source: "role", name: "Main"}})}}},
     {id: "legacy", label: "旧宿主：只给档位列表（兼容）", input: {props: {roles: PICKER_ROLES, models: PICKER_MODELS, modelKey: "role:main", effectiveModel: "DeepSeek V4", thinkingLevels: ["off", "low", "medium", "high"], thinking: "high", canManage: true}}},
+];
+
+/** 浮层里的两个零件单独看：一行模型、一条思考滑杆。整块的样子看上面的 `AgentRoleModelPicker`。 */
+const rowOf = (key: string) => {
+    const model = SHELL_MODELS.find((item) => item.key === key)!;
+    return {model, group: SHELL_GROUPS.find((group) => group.id === model.groupId) ?? null, facts: "200K · $5 / $25", reason: model.unavailable ?? null, active: false, starred: false, canStar: true, showImageSupport: true};
+};
+export const agentModelRowScenes: LabFixtureDefinition<typeof AgentModelRow>["scenes"] = [
+    {id: "active", label: "标了星，正在用", input: {props: {...rowOf("anthropic/claude-opus-4-5"), active: true, starred: true}}},
+    {id: "plain", label: "平常的一行", input: {props: rowOf("deepseek/deepseek-chat")}},
+    {id: "card", label: "常用与最近里的一个", input: {props: {...rowOf("anthropic/claude-sonnet-4-5"), card: true}}},
+    {id: "unavailable", label: "服务商下线了它：不能点，右边写原因", input: {props: rowOf("custom/old")}},
+];
+
+const SKY_LEVELS = ["off", "low", "medium", "high", "xhigh", "max"];
+export const agentThinkingSkyScenes: LabFixtureDefinition<typeof AgentThinkingSky>["scenes"] = [
+    {id: "inherited", label: "星渊天仪：跟随默认", input: {props: {levels: SKY_LEVELS, value: "medium", home: "medium", inherited: true}}},
+    {id: "own", label: "星渊天仪：自己改过，默认那一档留空心星", input: {props: {levels: SKY_LEVELS, value: "xhigh", home: "medium"}}},
+    {id: "star-river", label: "星轨聚能", input: {props: {levels: SKY_LEVELS, value: "xhigh", home: "medium", skyStyle: "star-river"}}},
+    {id: "eclipse", label: "日冕望渊：最高档", input: {props: {levels: SKY_LEVELS, value: "max", home: "medium", skyStyle: "eclipse"}}},
+    {id: "provider", label: "交给服务商：哪一档都不标成选中", input: {props: {levels: SKY_LEVELS, value: null}}},
 ];
 
 type InspectorScene = LabFixtureDefinition<typeof AgentContextInspector>["scenes"][number];

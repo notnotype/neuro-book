@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>w00076/t05 第 2 批终验：高频 Bot 小头像快切 + QQ 式双栏独立沟通浮窗</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1480px;margin:0 auto;padding:16px 20px 36px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:960px){.cmp{grid-template-columns:1fr}}
+.cmp-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px;align-content:start}
+.cmp-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
+.cmp-card header span.muted{font-weight:400;color:var(--muted)}
+.cmp-card img{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.stage{position:relative;display:grid;min-height:820px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="t05-b2-merge"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="merge:通过，合入本地 master 并结项右侧栏专项|revise:还有要调的，我来写"
+  data-nbdev-recommend="merge"
+  data-nbdev-label="w00076/t05 第 2 批（高频 Bot 小头像快切 + QQ 式 840×620 双栏独立沟通浮窗 + BotStrip 分段条清零）验收满意，可以合入本地 master 吗？">
+  <h2>w00076/t05 第 2 批终验：高频 Bot 小头像快切 + QQ 式双栏独立沟通浮窗</h2>
+  <p class="desc" data-nbdev-desc>
+    分支 <code>notnotype/w76-t05-batch2-multibot</code>（<code>10d275b083</code>，相对最新本地 <code>master</code> 零冲突，81 项 DOM + 115 项单测 + <code>docs/governance</code> 全绿，<code>plugins/bots</code> 分段条清零为 0）：
+    ① <strong>高频 Bot 小头像一键快切</strong>：在对话内容头内紧跟当前名牌呈现 3–4 位高频搭子 24px 圆角方头像与等待提示点，点一下直接切主聊天不丢草稿，窄于 340px 自动收起零挤压；
+    ② <strong>QQ 式双栏独立沟通浮窗</strong>：840×620px 暖纸双栏（左 236px 常驻搭子与主/副聊天树 + 搜索 + 等待角标，右完整对话面板与一键「停靠回右栏」），拉窄 &lt;640px 自动切单栏抽屉；
+    ③ <strong>清零 <code>BotStrip.vue</code> 分段切换条</strong>。下方先看 2× 实拍速览，紧接着 Tab 1 直接是 <strong>1:1 完整工作台宿主可点实景</strong>（按 <span class="kbd">1</span>–<span class="kbd">5</span> 0ms 瞬切）。
+  </p>
+</section>
+
+<section class="cmp" aria-label="右栏小头像快切与 QQ 式双栏浮窗 2x 实拍">
+  <article class="cmp-card">
+    <header><span>右栏对话头 · 高频 Bot 小头像一键快切</span><span class="muted">当前名牌微抬 + 其余 3 搭子头像与等待点</span></header>
+    <img src="img/b2-quick-switch-light.png" alt="高频 Bot 小头像快切 2x 实拍" />
+  </article>
+  <article class="cmp-card">
+    <header><span>QQ 式双栏独立沟通浮窗（840×620 亮色）</span><span class="muted">左 236px 搭子与主副聊天树 + 右完整对话与停靠</span></header>
+    <img src="img/b2-qq-float-light.png" alt="QQ 式双栏独立沟通浮窗 2x 实拍" />
+  </article>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换完整宿主真机场景">
+    <button type="button" class="btn on" data-tab="quick">1 完整工作台 · 右栏高频小头像快切 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="qq-wide">2 完整工作台 · QQ 式双栏独立浮窗 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="qq-narrow">3 窄浮窗自动单栏抽屉（560px） <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="quick-320">4 窄右栏自动收起（320px） <span class="kbd">4</span></button>
+    <button type="button" class="btn" data-tab="quick-en">5 英文界面对照 <span class="kbd">5</span></button>
+  </div>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="quick">
+    <div class="pane-head">
+      <h3>完整工作台 · 右栏高频 Bot 小头像快切（BotMultibotShowcase · quick-switch）</h3>
+      <span class="sub">可直接点右栏顶头小头像快切星璃/阿砚/小满/新星（草稿各自保留），点左下按钮可切「多视图两层头」或「弹成 QQ 双栏浮窗」，右上可切暗色</span>
+    </div>
+    <div data-nbdev-lab="BotMultibotShowcase" data-scene="quick-switch" data-checkout="w76-t05-batch2-multibot" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="qq-wide">
+    <div class="pane-head">
+      <h3>完整工作台 · QQ 式双栏独立沟通浮窗（BotMultibotShowcase · qq-float-wide）</h3>
+      <span class="sub">体验左栏搜 Bot/聊天、展开主副聊天、切换搭子与点击停靠回右栏；右上可切暗色</span>
+    </div>
+    <div data-nbdev-lab="BotMultibotShowcase" data-scene="qq-float-wide" data-checkout="w76-t05-batch2-multibot" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="qq-narrow">
+    <div class="pane-head">
+      <h3>窄浮窗自动收敛单栏抽屉（BotMultibotShowcase · qq-float-narrow）</h3>
+      <span class="sub">点击浮窗左上角侧栏钮滑出完整名单抽屉，再点停靠回右栏</span>
+    </div>
+    <div data-nbdev-lab="BotMultibotShowcase" data-scene="qq-float-narrow" data-checkout="w76-t05-batch2-multibot" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="quick-320">
+    <div class="pane-head">
+      <h3>窄右栏 320px 自动收起快切头像（BotMultibotShowcase · quick-switch-320）</h3>
+      <span class="sub">仅留当前名牌与未读数字徽标，右侧操作图标零挤压</span>
+    </div>
+    <div data-nbdev-lab="BotMultibotShowcase" data-scene="quick-switch-320" data-checkout="w76-t05-batch2-multibot" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="quick-en">
+    <div class="pane-head">
+      <h3>英文界面对照（BotMultibotShowcase · quick-switch-english）</h3>
+      <span class="sub">核对英文长标签下小头像快切与两层头零截断零溢出</span>
+    </div>
+    <div data-nbdev-lab="BotMultibotShowcase" data-scene="quick-switch-english" data-checkout="w76-t05-batch2-multibot" data-height="800" data-min-height="720"></div>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = ['quick', 'qq-wide', 'qq-narrow', 'quick-320', 'quick-en'];
+  function activate(id) {
+    for (const b of btns) b.classList.toggle('on', b.dataset.tab === id);
+    for (const p of panes) {
+      const active = p.dataset.pane === id;
+      p.classList.toggle('is-front', active);
+      p.classList.toggle('is-back', !active);
+    }
+  }
+  for (const b of btns) b.addEventListener('click', () => activate(b.dataset.tab));
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) activate(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

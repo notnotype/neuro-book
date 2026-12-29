@@ -3,25 +3,30 @@
 import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
 import type {externalChatsContract} from "../../shared/external-chats";
+import type {modelSwitchContract} from "../../shared/model-switch";
 import type {ExternalChats} from "./chats";
+import type {ModelSwitcher} from "./switch";
 
 export interface ExternalChatsRemoteOptions {
     readonly chats: ExternalChats;
     /** 按 id、短名或目录找已登记的作品，交回 id。 */
     readonly findProject: (reference: string) => Promise<string | null>;
+    readonly hasBot: (botId: string) => Promise<boolean>;
 }
 
-export function externalChatsRemote({chats, findProject}: ExternalChatsRemoteOptions): RemoteImplementation<typeof externalChatsContract> {
+export function externalChatsRemote({chats, findProject, hasBot}: ExternalChatsRemoteOptions): RemoteImplementation<typeof externalChatsContract> {
     return {
         methods: {
             prepare: async ({runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.prepare(runtime))),
             overview: async ({reconnect, runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.overview(reconnect, runtime))),
+            login: async ({runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.login(runtime))),
             list: async (_input, context) => context.ok({items: await chats.list()}),
-            create: async ({project, runtime, pick}, context) => {
+            create: async ({project, runtime, pick, botId, caller}, context) => {
                 if (chats.stopping) return context.fail("agent-stopping");
                 const id = project === null ? null : await findProject(project);
                 if (project !== null && id === null) return context.fail("project-not-found");
-                const created = await chats.createChecked(id, pick, runtime);
+                if (botId !== undefined && !await hasBot(botId)) return context.fail("bot-not-found");
+                const created = await chats.createChecked(id, pick, runtime, {...(botId === undefined ? {} : {botId}), ...(caller === undefined ? {} : {caller})});
                 return created.ok ? context.ok({chat: created.chat}) : context.fail(created.code);
             },
             send: async ({chat, text, attachments}, context) => {
@@ -68,6 +73,23 @@ export function externalChatsRemote({chats, findProject}: ExternalChatsRemoteOpt
                 subscribe({chat}, sink, context) {
                     if (context.signal.aborted) return;
                     context.signal.addEventListener("abort", chats.onLog(chat, (item) => sink.next(item)), {once: true});
+                },
+            },
+        },
+    };
+}
+
+export function modelSwitchRemote(switcher: ModelSwitcher): RemoteImplementation<typeof modelSwitchContract> {
+    return {
+        methods: {
+            // 窗口撤销这次调用、关掉页面都中止 `signal`：没换成的照取消收场。
+            run: async (request, context) => context.ok(await switcher.run(request, context.signal)),
+        },
+        events: {
+            stage: {
+                subscribe({caller}, sink, context) {
+                    if (context.signal.aborted) return;
+                    context.signal.addEventListener("abort", switcher.onStage(caller, (stage) => sink.next({stage})), {once: true});
                 },
             },
         },

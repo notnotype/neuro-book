@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t05-workbench-shell-slot-slimming
 status: active
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Wave 2-A：工作台壳层信息架构瘦身与席位总账重整（左栏/右轨/两态收展/跨章伏笔）
@@ -11,7 +11,11 @@ updated: 2026-12-28
 
 主反馈 图#2（左栏「故事」混堆 6 个高频视图与设定目录树 → 拆分因果网/章节编排等一级入口与设定树）、图#6+#10（右轨从 6 视图+2 头像共 8 图标瘦身至核心席位；按主人已拍板砍掉多余 Bot 列表，底角按钮回归干净「展开/收起」两态）、用户反馈#4a（场景模式写作时右侧提供按需展开的「故事」对照侧栏）、图#13（重做章节编排跨章伏笔落位，杜绝 IDE 模式下双重底栏嵌套）。
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+合同：
+- [`docs/specs/ui/workbench-layout.md`](../../../../../docs/specs/ui/workbench-layout.md)（输出 50“右栏的顶头”自适应单层/两层合同、输出 52“岛顶行”、验收 40）
+- [`docs/specs/workbench/views.md`](../../../../../docs/specs/workbench/views.md)（`defaultPlaced` 按需初始落位、输出 14、26、27）
+- [`docs/specs/workflow/host.md`](../../../../../docs/specs/workflow/host.md)（输出 20、24：工作流运行列表迁入底部面板 `panel`，点击在主画布打开 `nbook.workflow.run` 宽屏活态 DAG 标签页）
+- [`docs/specs/plot/author-ui.md`](../../../../../docs/specs/plot/author-ui.md)（IDE 正文标题栏「本章剧情」带字开关按钮，向右编辑组分屏对称开合，写作景/编排景按需右岛/轻浮窗与硫酸纸保持不变）
 
 ## 当前状态
 
@@ -32,6 +36,31 @@ updated: 2026-12-28
 
 `rf-ok2`（v3，2026-12-28）：“行，写融合清单”。合成稿定了。
 
-## 下一步
+### `right-ia-abc` 终版拍板与第 1 批实装（2026-12-29）
 
-[融合清单](right-fusion.md) 开发者 2026-12-28 点头：三件事都照建议，开工。第 1 批等 Bot 面板第 1 批（t07）合入，两边改的是同一处顶头。定稿原稿是 [right-final/draft.html](artifacts/right-final/draft.html)，每一块取自哪份见 [right-merged-notes.md](right-merged-notes.md)。选模型的菜单以 w00074 t03 第 5 稿为准。
+开发者体验 `right-ia-abc`（[`plan-a.html`](artifacts/right-ia-abc/plan-a.html) 与 [`plan-b.html`](artifacts/right-ia-abc/plan-b.html)）后最终拍板壳层信息架构，消除第一层工具名与具体 Bot 人名（如「星璃 ▾」）混排串味问题。第 1 批（分支 `notnotype/w76-t05-batch1`）已完成以下 4 项架构实装：
+
+1. **右栏升级为 `nb-layout` 自适应两层顶头**：
+   - 底层保持 `nb-layout` 通用容器区域（任意视图可拖入、拖出、停靠、浮窗，保留六景隔离与老用户持久化布局无损兼容）；
+   - **单视图自动精简态**：右栏只有 1 个有成员容器（新默认布局仅「对话」`nbook.agent.conversation`）时自动隐藏第一层区域切换栏，顶行 46px 全交该视图单行顶头（`[ 头像 星璃 ▾ ]` + 分区浮片 + `+` + `⋯`），Bot 名单浮层直接锚定在对话视图面板头标题按钮上；支持将其他工具视图直接拖入单视图右栏唤醒两层态；
+   - **多视图两层分离态**：右栏有 ≥2 个有成员容器时，顶部浮现 36px 第一层区域切换栏（无底槽浮纸切换、粗体预留宽 0px 零挪位；2 个容器直排无 `⋯`，≥3 个容器带 `⋯` 更多菜单），**严格只显示容器/工具名，绝不混入具体 Bot 人名或头像**，下方第二层（34px）归活动视图自己的内容头；将「对话」拖出浮窗时 Bot 头自然随浮窗走。
+2. **工作流默认迁入底部面板（`panel`）+ 中间主画布大图**：
+   - `nbook.workflow.runs` 默认改为 `location: "panel", order: 5, revealRegion: false`（与「后台任务」「通知」组成统一运行中心；尊重老用户持久化位置）；
+   - 从对话流两行工作流卡、底部面板运行列表或 `nbook.workflow.open` 点击任意运行，统一在中间主画布新开/聚焦 `nbook.workflow.run` 标签页展示完整宽屏活态拓扑 DAG 与检视器。
+3. **「本章剧情」在 IDE 模式改为编辑区向右分屏**：
+   - 新默认布局不再把 `nbook.plot.chapter-cheat` 自动塞进右栏（`defaultPlaced: false`）；
+   - IDE 正文编辑器标题动作区提供带文字与 `aria-pressed` 按下态的「本章剧情」对称开关按钮（未打开活页夹章节正文且分屏未开时禁用并提示“先打开一章正文才能对照本章剧情”），点击向右分屏（`group: "side"`）打开/聚焦 `nbook.plot.chapter-cheat`，再次点击对称关闭该分屏并将焦点交回正文；
+   - 写作景、编排景的按需右岛 / 轻浮窗「本章剧情」与页边硫酸纸 100% 保持原样不变。
+4. **默认右栏清场**：
+   - 扮演专属「此刻与设定」（`nbook.roleplay.radar`）、会话组（`nbook.agent.session-groups`）与过渡期旧「外部 Agent」（`nbook.agent.external-chats`）设为 `defaultPlaced: false`，新默认布局中不自动占右栏，保住默认右栏仅「对话」1 个视图的极简单层形态；相关场景、命令面板与老用户既有持久化布局照常可用（旧外部 Agent 视图待 `w00074/t03` 第 6 批彻底摘除）。
+
+## 第 2 批已合入（2026-12-29，本地 `master` `dc67515434`）
+
+紧随第 1 批壳层骨架收口之后，第 2 批（分支 `notnotype/w76-t05-batch2-multibot`，`t05-batch2-verify`）已验收并合入本地 `master`：
+- **高频 Bot 小头像快切**（`BotQuickSwitch.vue`）：在对话视图第二层顶头内嵌 24px 圆角方形高频搭子小头像一键快切（≤340px 自动收折进名单触发器，0px 零挪位）；
+- **QQ 式双栏独立浮窗**（`BotFloatShell.vue`）：对话视图拖出为独立浮窗时升级为 840×620 左侧搭子/会话栏 + 右侧聊天主区的双栏独立沟通浮窗（<640px 自动切单栏抽屉，支持一键归位右栏）；
+- **BotStrip 分段条清零**：`packages/neuro-book/src/plugins/bots` 内 `<SegmentedControl>` 降至 0 处。
+
+## 后续范围（另开专项）
+
+右侧栏与多 Bot 壳层交互已全部合入本地 `master`；本任务剩余左栏「故事」拆分与章节编排跨章伏笔落位留待后续独立排期。

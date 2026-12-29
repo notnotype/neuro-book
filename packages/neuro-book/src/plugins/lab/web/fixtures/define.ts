@@ -50,6 +50,8 @@ export type LabFixture = {
     noInput?: string;
     /** fixture 为哪些插槽备了预设内容。 */
     slots?: readonly string[];
+    /** 可选默认嵌入高度（px，用于 `displayMode: "fill"` 的整屏大画布组件，不填时沿用 560px）。 */
+    defaultHeight?: number;
     /** 草稿登记附带的轻量元数据；正式组件不填。 */
     draft?: LabDraftMeta;
     load: () => Promise<Component>;
@@ -58,6 +60,7 @@ export type LabFixture = {
 
 export type LabFixtureDefinition<C> = {
     component: string;
+    defaultHeight?: number;
     load: () => Promise<Component>;
 } & (
     | {

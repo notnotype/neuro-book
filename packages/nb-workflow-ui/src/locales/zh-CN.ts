@@ -50,8 +50,15 @@ export default {
     },
     timeline: {label: "耗时时间线", node: "节点", duration: "耗时", steps: "步骤", prepare: "准备阶段", finish: "收尾与去向", round: "{{label}} · 第 {{round}} 轮", waited: "等待 {{duration}}", empty: "还没有开始的步骤"},
     chain: {label: "进度", more: "另有 {{count}} 路", hidden_other: "省略 {{count}} 步"},
+    card: {
+        stepAt: "第 {{current}}/{{total}} 步",
+        allDone_other: "全部 {{count}} 步已核验",
+        decide: "去裁定",
+        view: "查看",
+    },
     inspector: {
         label: "节点详情",
+        close: "关闭节点详情",
         round: "第 {{round}} 轮",
         model: "模型",
         duration: "耗时",

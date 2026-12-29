@@ -28,10 +28,11 @@ const emit = defineEmits<{(event: "select", nodeId: string | null): void}>();
 
 const {t} = useWorkflowText();
 
-const MIN_ZOOM = 0.5;
+const MIN_ZOOM = 0.35;
 const MAX_ZOOM = 1.6;
-/** 自动适合宽度时不缩到更小：再小字就看不清，改为横向滚动。 */
-const FIT_FLOOR = 0.78;
+/** 自动适合宽度时允许缩到 0.36：保证 1440 / 1280 宽工作台与右侧检视器并排时 4–5 列拓扑均能一屏完整居中、零左列裁切。 */
+const FIT_FLOOR = 0.36;
+const SCROLLER_PAD_X = 24;
 const ZOOM_STEP = 0.1;
 
 const rounds = ref<ShownRounds>({});
@@ -64,9 +65,10 @@ const lit = computed(() => {
 const nodeFocus = (id: string): string | undefined => (lit.value === null ? undefined : id === props.selected ? "self" : lit.value.nodes.has(id) ? "near" : "far");
 const edgeFocus = (id: string): string | undefined => (lit.value === null ? undefined : lit.value.edges.has(id) ? "near" : "far");
 
-function edgeState(edge: LayoutEdge): "live" | "idle" | "done" {
+function edgeState(edge: LayoutEdge): "gate" | "live" | "idle" | "done" {
     const target = tones.value.get(edge.to);
-    if (target === "running" || target === "waiting") return "live";
+    if (target === "waiting") return "gate";
+    if (target === "running") return "live";
     return target === "pending" || target === "skipped" ? "idle" : "done";
 }
 
@@ -76,7 +78,10 @@ const scroller = useTemplateRef<HTMLElement>("scroller");
 const available = ref(0);
 /** 用户自己定的缩放；为 null 时跟着宽度走。 */
 const chosen = ref<number | null>(null);
-const fitted = computed(() => (available.value === 0 || layout.value.width === 0 ? 1 : Math.min(1, Math.max(FIT_FLOOR, available.value / layout.value.width))));
+const fitted = computed(() => {
+    const inner = Math.max(0, available.value - SCROLLER_PAD_X);
+    return inner === 0 || layout.value.width === 0 ? 1 : Math.min(1, Math.max(FIT_FLOOR, inner / layout.value.width));
+});
 const zoom = computed(() => chosen.value ?? fitted.value);
 function zoomBy(delta: number): void {
     chosen.value = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round((zoom.value + delta) * 10) / 10));
@@ -249,7 +254,7 @@ function choose(id: string): void {
                             <text v-else class="slip__actor" :x="M.paddingX" y="55" :font-size="TYPE.meta">{{ item.actor ?? "" }}</text>
                             <text class="slip__time" :x="item.width - M.paddingX" y="55" text-anchor="end" :font-size="TYPE.meta">{{ footOf(item) }}</text>
 
-                            <path v-if="item.node.cacheHit" class="slip__bolt" :d="BOLT_PATH" :transform="`translate(${item.width - M.paddingX - 13} 10)`" data-workflow-bolt />
+                            <path v-if="item.node.cacheHit" class="slip__bolt" aria-hidden="true" :d="BOLT_PATH" :transform="`translate(${item.width - M.paddingX - 13} 10)`" data-workflow-bolt />
                             <template v-if="item.node.batchSummary !== undefined">
                                 <rect class="slip__count" :x="item.width - 8 - batchBadgeWidth(item.node.batchSummary.total)" y="9" :width="batchBadgeWidth(item.node.batchSummary.total)" height="17" rx="8.5" />
                                 <text class="slip__count-text" :x="item.width - 8 - batchBadgeWidth(item.node.batchSummary.total) / 2" y="21.5" text-anchor="middle" :font-size="TYPE.meta">{{ t("batch.count", {total: item.node.batchSummary.total}) }}</text>
@@ -282,15 +287,21 @@ function choose(id: string): void {
 <style scoped>
 .live-graph {
     position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     min-width: 0;
+    min-height: 0;
 }
 
 /* 点阵只铺在滚动容器上、跟着内容滚：它是坐标纸，不是装饰背景。 */
 .live-graph__scroller {
     display: flex;
-    overflow: auto hidden;
-    min-height: 240px;
-    padding-bottom: var(--space-8);
+    flex: 1 1 auto;
+    overflow: auto;
+    min-height: 220px;
+    padding: var(--space-4) var(--space-4) var(--space-8);
+    background-color: var(--paper-surface);
     background-image: radial-gradient(color-mix(in srgb, var(--text-main) 12%, transparent) 0.75px, transparent 1px);
     background-size: 18px 18px;
     background-attachment: local;
@@ -306,13 +317,14 @@ function choose(id: string): void {
 /* 停在右下角、下边留出的那一条里，不压卡片。 */
 .live-graph__controls {
     position: absolute;
+    z-index: 1;
     right: var(--space-5);
     bottom: var(--space-5);
     display: flex;
     align-items: center;
-    gap: var(--space-1);
-    padding: var(--space-1);
-    border-radius: calc(var(--radius-button-sm) + var(--space-1));
+    gap: 2px;
+    padding: 2px 4px;
+    border-radius: var(--radius-control);
 }
 
 .live-graph__zoom {
@@ -420,9 +432,13 @@ function choose(id: string): void {
     --edge-ink: color-mix(in srgb, var(--text-main) 20%, var(--bg-panel));
 }
 
+.edge[data-state="gate"] {
+    --edge-ink: var(--status-warning);
+}
+
 .edge[data-state="live"],
 .edge--back,
-.edge[data-focus="near"] {
+.edge[data-focus="near"]:not([data-state="gate"]) {
     --edge-ink: var(--accent-main);
 }
 
@@ -522,8 +538,18 @@ function choose(id: string): void {
     stroke-dasharray: 4 3;
 }
 
+.slip[data-tone="waiting"] .slip__paper {
+    fill: color-mix(in srgb, var(--status-warning) 6%, var(--bg-panel));
+    stroke: color-mix(in srgb, var(--status-warning) 68%, var(--border-color));
+}
+
 .slip[data-focus="self"] .slip__paper {
     stroke: var(--accent-main);
+    stroke-width: 2;
+}
+
+.slip[data-tone="waiting"][data-focus="self"] .slip__paper {
+    stroke: var(--status-warning);
     stroke-width: 2;
 }
 

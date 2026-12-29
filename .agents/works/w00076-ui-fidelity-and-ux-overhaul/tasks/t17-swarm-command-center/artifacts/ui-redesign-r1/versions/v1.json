@@ -1,0 +1,89 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t17-swarm-command-center",
+    "artifactId": "ui-redesign-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "蜂群总控台 UI 自由设计 R1（9 席盲评）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "2bc766c6774d62e85f80f14b4917b77c48cdfb0492c0751b324fffd4e1ae4526",
+    "files": [
+        "assets/s1-design-scene-light.webp",
+        "assets/s1-real-scene-light.webp",
+        "assets/s1-real-story-light.webp",
+        "assets/s4-design-agents-light.webp",
+        "assets/s4-design-timeline-dark.webp",
+        "assets/s4-real-agents-dark.webp",
+        "assets/s4-real-agents-light.webp",
+        "assets/s4-real-world-light.webp",
+        "index.html",
+        "s01/index.html",
+        "s02/index.html",
+        "s03/index.html",
+        "s04/index.html",
+        "s05/index.html",
+        "s06/index.html",
+        "s07/index.html",
+        "s08/index.html",
+        "s09/index.html"
+    ],
+    "questions": [
+        {
+            "id": "swarm-ui-r1-pick",
+            "type": "single",
+            "label": "蜂群总控台 UI 重构 R1（9 席盲评）：选哪一席作为基础骨架进入融合精修？",
+            "options": [
+                {
+                    "value": "s01",
+                    "label": "S01 编辑部画廊"
+                },
+                {
+                    "value": "s02",
+                    "label": "S02 真连线流水线"
+                },
+                {
+                    "value": "s03",
+                    "label": "S03 杂志双栏巡检"
+                },
+                {
+                    "value": "s04",
+                    "label": "S04 剧场舞台胶片轨"
+                },
+                {
+                    "value": "s05",
+                    "label": "S05 并行进度泳道"
+                },
+                {
+                    "value": "s06",
+                    "label": "S06 部门工作室卡板"
+                },
+                {
+                    "value": "s07",
+                    "label": "S07 日报态势巡检"
+                },
+                {
+                    "value": "s08",
+                    "label": "S08 分屏地图档案袋"
+                },
+                {
+                    "value": "s09",
+                    "label": "S09 瑞士网格指挥条"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "s08"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T08:31:50.993Z"
+}

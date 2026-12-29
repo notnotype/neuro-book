@@ -38,21 +38,32 @@ export interface SettingsSectionChanged {
     readonly disabled: boolean;
 }
 
-defineProps<{
+/** 标题区右侧跳往关联设置页的快捷入口（如“服务商与模型”与“外部 Agent”互跳）。 */
+export interface SettingsSectionJump {
+    readonly label: string;
+}
+
+withDefaults(defineProps<{
     title: string;
+    subtitle?: string | null;
     /** “只改《书名》”；看着所有作品、或这一页没有单本书的设置时为 null。 */
     badge: string | null;
     changed: SettingsSectionChanged | null;
     notice: SettingsSectionNotice | null;
     replacement: SettingsSectionReplacement | null;
+    jump?: SettingsSectionJump | null;
     /** 内容滚过了标题区下沿：标题区垫一层底。 */
     scrolled: boolean;
-}>();
+}>(), {
+    subtitle: null,
+    jump: null,
+});
 
 const emit = defineEmits<{
     (event: "open-file"): void;
     (event: "back"): void;
     (event: "reset-all"): void;
+    (event: "jump"): void;
 }>();
 
 defineOptions({name: "SettingsSectionHeading"});
@@ -75,8 +86,17 @@ onBeforeUnmount(() => detach?.());
             <span class="i-lucide-chevron-left settings-section-heading__back-icon" aria-hidden="true"></span>
             <span class="settings-section-heading__back-text">{{ replacement.backLabel }}</span>
         </button>
-        <h2 class="settings-section-heading__title">{{ replacement === null ? title : replacement.title }}</h2>
-        <span v-if="badge !== null" class="settings-section-heading__badge" data-settings-only-book>{{ badge }}</span>
+        <div class="settings-section-heading__lead">
+            <div class="settings-section-heading__title-row">
+                <h2 class="settings-section-heading__title">{{ replacement === null ? title : replacement.title }}</h2>
+                <span v-if="badge !== null" class="settings-section-heading__badge" data-settings-only-book>{{ badge }}</span>
+            </div>
+            <p
+                v-if="replacement === null && subtitle !== null && subtitle !== ''"
+                class="settings-section-heading__subtitle"
+                data-settings-heading-subtitle
+            >{{ subtitle }}</p>
+        </div>
         <div class="settings-section-heading__side">
             <Tooltip v-if="notice?.kind === 'invalid'" side="bottom">
                 <SettingsNotice as="button" class="settings-section-heading__warning" data-settings-layer-notice="invalid" data-settings-open-file @click="emit('open-file')">
@@ -99,6 +119,16 @@ onBeforeUnmount(() => detach?.());
                     <button type="button" class="settings-section-heading__reset nb-ui-focus-ring" :disabled="changed.disabled" data-settings-reset-all @click="emit('reset-all')">{{ changed.action }}</button>
                 </span>
             </Transition>
+            <button
+                v-if="replacement === null && jump !== null"
+                type="button"
+                class="settings-section-heading__jump nb-ui-focus-ring"
+                data-settings-heading-jump
+                @click="emit('jump')"
+            >
+                <span>{{ jump.label }}</span>
+                <span class="i-lucide-arrow-up-right settings-section-heading__jump-icon" aria-hidden="true"></span>
+            </button>
             <div ref="actions" class="settings-section-heading__actions" data-settings-heading-actions></div>
         </div>
     </header>
@@ -133,6 +163,21 @@ onBeforeUnmount(() => detach?.());
     opacity: 1;
 }
 
+.settings-section-heading__lead {
+    display: flex;
+    min-width: 0;
+    flex: 0 1 auto;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.settings-section-heading__title-row {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-3);
+}
+
 /* 标题以省略号结尾：被替换的标题是用户给的名字（例如服务商名），可能很长，不能压到右边的操作上。 */
 .settings-section-heading__title {
     min-width: 0;
@@ -142,9 +187,19 @@ onBeforeUnmount(() => detach?.());
     text-overflow: ellipsis;
     font-size: var(--text-xl);
     font-weight: var(--weight-strong);
-    line-height: 28px;
+    line-height: 26px;
     white-space: nowrap;
     color: var(--text-main);
+}
+
+.settings-section-heading__subtitle {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--text-xs);
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
 }
 
 .settings-section-heading__badge {
@@ -275,9 +330,53 @@ onBeforeUnmount(() => detach?.());
     overflow-wrap: anywhere;
 }
 
-@container (max-width: 600px) {
+.settings-section-heading__jump {
+    display: inline-flex;
+    height: 28px;
+    align-items: center;
+    gap: 4px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-button-sm);
+    background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.settings-section-heading__jump:hover {
+    background: color-mix(in srgb, var(--text-main) 8.5%, transparent);
+    color: var(--text-main);
+}
+
+.settings-section-heading__jump-icon {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    color: var(--text-muted);
+}
+
+@container (max-width: 760px) {
+    .settings-section-heading {
+        gap: var(--space-3);
+    }
+
+    .settings-section-heading__subtitle {
+        display: none;
+    }
+}
+
+@container (max-width: 560px) {
     .settings-section-heading {
         height: 52px;
+    }
+
+    .settings-section-heading__jump {
+        display: none;
     }
 }
 </style>

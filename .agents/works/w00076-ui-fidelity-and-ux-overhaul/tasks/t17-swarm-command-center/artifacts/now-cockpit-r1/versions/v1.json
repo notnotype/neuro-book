@@ -1,0 +1,57 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t17-swarm-command-center",
+    "artifactId": "now-cockpit-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "「此刻」全仓实况中枢 × 总控台状态看板 R1（3 席自由设计）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f3eab20a9c76b67d776adf1a0b60591c2785a987933d76322209ce2bfe04284c",
+    "files": [
+        "assets/s1-design-scene-light.webp",
+        "assets/s1-real-scene-light.webp",
+        "assets/s4-design-agents-light.webp",
+        "assets/s4-real-agents-dark.webp",
+        "assets/s4-real-agents-light.webp",
+        "assets/s4-real-world-light.webp",
+        "index.html",
+        "s01/index.html",
+        "s02/index.html",
+        "s03/index.html"
+    ],
+    "questions": [
+        {
+            "id": "now-cockpit-r1-pick",
+            "type": "single",
+            "label": "「此刻」全仓实况中枢 × 总控台状态看板 R1（3 席真实数据原型）：选哪套或如何融合接入实时接口？",
+            "options": [
+                {
+                    "value": "s01",
+                    "label": "S01 精装日报流与右推实况栏"
+                },
+                {
+                    "value": "s02",
+                    "label": "S02 主从分屏监工台（推荐）"
+                },
+                {
+                    "value": "s03",
+                    "label": "S03 活态工位墙与直切画廊"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "s02"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T15:09:50.805Z"
+}

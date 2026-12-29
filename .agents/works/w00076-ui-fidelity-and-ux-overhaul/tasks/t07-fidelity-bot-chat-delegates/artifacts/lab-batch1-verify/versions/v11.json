@@ -1,0 +1,224 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "lab-batch1-verify",
+    "version": 11,
+    "supersedes": 10,
+    "action": "supersede",
+    "kind": "review",
+    "title": "Bot 面板完整版（v6 · nb-agent-ui 对齐 + 记忆抽页原地编辑）· 横屏瞬切与并排对照",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "1f008ed2da4647054e255640bae39c7ea9a575d4636105c6d1d6c48740b60fe1",
+    "files": [
+        "index.html",
+        "ref/chat.webp",
+        "ref/choice.webp",
+        "ref/design-proto.html",
+        "ref/detail.webp",
+        "ref/diff.webp",
+        "ref/home.webp",
+        "ref/side.webp"
+    ],
+    "questions": [
+        {
+            "id": "t07-live-b1",
+            "type": "single",
+            "label": "Bot 面板第 1 批（真机 Lab 直嵌）可以合入本地主分支吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支（放行右侧栏与顶栏改造）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t07-fidelity-bot-chat-delegates",
+                    "artifactId": "lab-batch1-verify",
+                    "questionId": "t07-live-b1-v2"
+                }
+            }
+        },
+        {
+            "id": "t07-live-b1-v2",
+            "type": "single",
+            "label": "整屏 Bot 面板第 1 批（批准卡重构后）可以合入本地主分支吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支（放行右侧栏与顶栏改造）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "superseded",
+                "in": 5,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t07-fidelity-bot-chat-delegates",
+                    "artifactId": "lab-batch1-verify",
+                    "questionId": "t07-live-b1-v3"
+                }
+            }
+        },
+        {
+            "id": "t07-live-b1-v3",
+            "type": "single",
+            "label": "整屏 Bot 面板第 1 批（修完 4 项反馈后）可以合入本地主分支吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支（放行右侧栏与顶栏改造）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 4,
+            "outcome": {
+                "kind": "superseded",
+                "in": 7,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t07-fidelity-bot-chat-delegates",
+                    "artifactId": "lab-batch1-verify",
+                    "questionId": "t07-live-b1-v4"
+                }
+            }
+        },
+        {
+            "id": "t07-live-b1-v4",
+            "type": "single",
+            "label": "Bot 面板第 1 批（v4 三处精修后）整体效果可以吗？",
+            "options": [
+                {
+                    "value": "ok-wait-files",
+                    "label": "这 3 处精修通过，等选完「记忆与文件」一起落"
+                },
+                {
+                    "value": "merge-now",
+                    "label": "先合入本地主分支，「记忆与文件」选定后另补"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "ok-wait-files"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 6,
+            "outcome": {
+                "kind": "superseded",
+                "in": 9,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t07-fidelity-bot-chat-delegates",
+                    "artifactId": "lab-batch1-verify",
+                    "questionId": "t07-live-b1-v5"
+                }
+            }
+        },
+        {
+            "id": "t07-live-b1-v5",
+            "type": "single",
+            "label": "Bot 面板第 1 批（根治 8 P0 + 8 P1 + 4 P2 并对照定案稿）验收可以过关吗？",
+            "options": [
+                {
+                    "value": "merge-now",
+                    "label": "通过，合入本地主分支并放行右侧栏/顶栏（记忆页 R3 选定后迁入）"
+                },
+                {
+                    "value": "wait-files",
+                    "label": "这版过关，但等我选完「记忆与文件 R3」迁进来再一起合"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge-now"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 8,
+            "outcome": {
+                "kind": "superseded",
+                "in": 11,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t07-fidelity-bot-chat-delegates",
+                    "artifactId": "lab-batch1-verify",
+                    "questionId": "t07-live-b1-v6"
+                }
+            }
+        },
+        {
+            "id": "t07-live-b1-v6",
+            "type": "single",
+            "label": "Bot 面板完整版（nb-agent-ui 全量视图/Composer 对齐 + 记忆与文件抽页原地编辑）可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge-now",
+                    "label": "通过，合入本地主分支（放行右侧栏与顶栏改造）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge-now"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 10,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T06:22:21.462Z"
+}

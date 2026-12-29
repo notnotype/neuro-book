@@ -3,6 +3,14 @@ import {JSDOM} from "jsdom";
 import {effectScope, nextTick, ref, type EffectScope} from "vue";
 import type {AnswerAnnotation} from "../src/core/annotations.js";
 import {answerBridgeScript} from "../src/server/artifact-bridge.js";
+import {
+    CANVAS_WIDTH_PRESETS,
+    classifyToolbarDensity,
+    clientPointToIframeLogical,
+    computeCanvasFitLayout,
+    formatCanvasDimsLabel,
+    iframeLogicalRectToClientRect,
+} from "../src/web/bridge/lab-layout.js";
 import type {BridgeContext, BridgeQuestion, NbdevSdk, PageMessage, ShellMessage} from "../src/web/bridge/protocol.js";
 import {anchorFromDragRect, buildElementSelector, resolveAnnotationRect} from "../src/web/bridge/selector.js";
 import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, acceptPageComment, acceptPageDraft, bridgeQuestions, resolveArtifactSubpageUrl, sanitizeLabFullscreenUrl, syncLabFullscreenTheme, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
@@ -1334,5 +1342,509 @@ describe("产物页和页面的对话", () => {
         expect(draftImg).not.toBeNull();
         expect(draftImg.src).toContain("_posters/draft.webp");
         expect(draftHost.querySelector('[data-nbdev-lab-wake-main="true"]')).toBeNull();
+    });
+
+    test("Item 206：页面内文字框粘贴图片先刷未防抖文字并附带光标选区；收到 nbdev:attach-inserted 后就地更新文本并落位光标", async () => {
+        const {shell, page, send, block} = mount();
+        const raw: Array<{message: PageMessage; transfer: unknown[]}> = [];
+        shell.postMessage = ((message: PageMessage, _origin: string, transfer: unknown[] = []) => void raw.push({message, transfer})) as typeof shell.postMessage;
+        send(state());
+
+        const ta = block("note")!.querySelector<HTMLTextAreaElement>("textarea")!;
+        ta.value = "前后两段";
+        ta.dispatchEvent(new page.Event("input", {bubbles: true}));
+        ta.focus();
+        ta.setSelectionRange(2, 2);
+
+        const png = new page.File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "in-page.png", {type: "image/png"});
+        const paste = new page.Event("paste", {bubbles: true, cancelable: true});
+        Object.defineProperty(paste, "clipboardData", {value: {files: [png], items: []}});
+        ta.dispatchEvent(paste);
+
+        const attached = await until(() => raw.filter((entry) => entry.message.type === "nbdev:attach"), (entries) => entries.length === 1, 1_000, "页内贴图消息");
+        // 先刷出了还在防抖里的文字草稿，再发 attach 并附带 field 与 selectionStart/End。
+        expect(raw.some((entry) => entry.message.type === "nbdev:draft" && entry.message.id === "note" && entry.message.value === "前后两段")).toBe(true);
+        expect(attached[0]!.message).toMatchObject({
+            type: "nbdev:attach",
+            id: "note",
+            field: "value",
+            selectionStart: 2,
+            selectionEnd: 2,
+        });
+
+        // 外壳插入 [图 1] 后回推 nbdev:attach-inserted，页面内输入框即使仍聚焦也会更新并把光标落到 [图 1] 后。
+        send({type: "nbdev:attach-inserted", id: "note", field: "value", value: "前后 [图 1] 两段", caret: 8});
+        expect(ta.value).toBe("前后 [图 1] 两段");
+        expect(ta.selectionStart).toBe(8);
+        expect(ta.selectionEnd).toBe(8);
+    });
+
+    test("宽横屏预设（1440 / 1280）、半栏等比缩放、全宽 1:1 展示、缩放态标注坐标换算与全屏不退化", async () => {
+        // 1. 纯布局与坐标换算契约
+        expect(CANVAS_WIDTH_PRESETS.map((item) => item.id)).toEqual(["auto", "1440", "1280", "1024", "700", "390"]);
+        const fitHalf1280 = computeCanvasFitLayout({logicalWidth: 1280, logicalHeight: 760, containerInnerWidth: 730});
+        expect(fitHalf1280.scaled).toBe(true);
+        expect(fitHalf1280.scalePercent).toBe(57);
+        expect(fitHalf1280.visualWidth).toBe(730);
+        expect(fitHalf1280.visualHeight).toBe(433);
+        expect(formatCanvasDimsLabel(1280, 760, fitHalf1280.scale)).toBe("1280×760 (57%)");
+
+        const fitFull1440 = computeCanvasFitLayout({logicalWidth: 1440, logicalHeight: 820, containerInnerWidth: 1500});
+        expect(fitFull1440).toEqual({
+            scaled: false,
+            scale: 1,
+            scalePercent: 100,
+            logicalWidth: 1440,
+            logicalHeight: 820,
+            visualWidth: 1440,
+            visualHeight: 820,
+        });
+        expect(formatCanvasDimsLabel(1440, 820, 1)).toBe("1440×820");
+
+        expect([classifyToolbarDensity(760), classifyToolbarDensity(580), classifyToolbarDensity(420)]).toEqual(["full", "compact", "tight"]);
+
+        const scaledIframeRect = {left: 100, top: 50, width: 720, height: 410};
+        const logicalPt = clientPointToIframeLogical(460, 255, scaledIframeRect, 0.5);
+        expect(logicalPt).toEqual({x: 720, y: 410});
+        expect(clientPointToIframeLogical(50, 100, scaledIframeRect, 0.5)).toBeNull();
+        expect(iframeLogicalRectToClientRect({left: 200, top: 100, width: 160, height: 60}, scaledIframeRect, 0.5)).toEqual({
+            left: 200,
+            top: 100,
+            width: 80,
+            height: 30,
+        });
+
+        // 2. 真实打包桥接脚本端到端验证：半栏 760px 大画布（data-height="820"）与 data-width 兼容
+        const html = `
+            <div id="half-col" data-nbdev-lab="WorkbenchPage" data-scene="default" data-height="820"></div>
+            <div id="preset-width" data-nbdev-lab="SettingsFieldRow" data-scene="modified" data-width="1280"></div>
+        `;
+        const {send, sent, page} = mount({html});
+        const halfHost = page.document.querySelector<HTMLElement>("#half-col")!;
+        const presetWidthHost = page.document.querySelector<HTMLElement>("#preset-width")!;
+        await until(() => sent.some((m) => m.type === "nbdev:lab-ensure"), Boolean, 1_000, "等待首个 lab-ensure");
+
+        const firstEnsure = sent.find((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure")!;
+        send({type: "nbdev:lab-status", requestId: firstEnsure.requestId, checkout: null, checkoutKey: "main", status: "ready", baseUrl: "http://127.0.0.1:4217"});
+
+        const stageWrap = halfHost.querySelector<HTMLElement>(".nbdev-lab-stage-wrap")!;
+        const canvasShell = halfHost.querySelector<HTMLElement>(".nbdev-lab-canvas-shell")!;
+        const bodyWrap = halfHost.querySelector<HTMLElement>(".nbdev-lab-body")!;
+        const iframe = halfHost.querySelector<HTMLIFrameElement>("iframe.nbdev-lab-iframe")!;
+        const shield = halfHost.querySelector<HTMLElement>(".nbdev-lab-annotate-shield")!;
+        const dimsLabel = halfHost.querySelector<HTMLElement>('[data-nbdev-lab-dims="true"]')!;
+        const embedId = new URL(iframe.src).searchParams.get("embedId")!;
+
+        const childMessages: unknown[] = [];
+        const fakeLabWin = {postMessage: (msg: unknown) => void childMessages.push(msg)};
+        Object.defineProperty(iframe, "contentWindow", {configurable: true, get: () => fakeLabWin});
+
+        // 工具栏完整提供 6 档预设
+        const presetIds = [...halfHost.querySelectorAll<HTMLButtonElement>("[data-nbdev-lab-preset]")].map((b) => b.getAttribute("data-nbdev-lab-preset"));
+        expect(presetIds).toEqual(["auto", "1440", "1280", "1024", "700", "390"]);
+
+        // 模拟半栏 760px 宽（可用内宽 730px）
+        mockRect(stageWrap, {left: 0, top: 0, width: 760, height: 820});
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId, component: "WorkbenchPage", scene: "default", scenes: [{id: "default", label: "默认"}, {id: "wide", label: "宽栏"}], displayMode: "fill", height: 820},
+            source: fakeLabWin as unknown as Window,
+        }));
+
+        // 2a. 半栏点击 1280：按 1280×760 等比缩放适配进 730px 内宽，去掉底部多余 minHeight 留白
+        const btn1280 = halfHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="1280"]')!;
+        btn1280.click();
+        expect(stageWrap.getAttribute("data-constrained")).toBe("true");
+        expect(stageWrap.getAttribute("data-scaled")).toBe("true");
+        expect(stageWrap.style.minHeight).toBe("");
+        expect(canvasShell.style.width).toBe("730px");
+        expect(bodyWrap.style.width).toBe("730px");
+        expect(bodyWrap.style.height).toBe("433px");
+        expect(iframe.style.width).toBe("1280px");
+        expect(iframe.style.height).toBe("760px");
+        expect(iframe.style.transform).toContain("scale(");
+        expect(dimsLabel.textContent).toBe("1280×760 (57%)");
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, vp: "1280x760"});
+
+        // 2b. 半栏点击 1440：按 1440×820 等比缩放（51%）
+        const btn1440 = halfHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="1440"]')!;
+        btn1440.click();
+        expect(iframe.style.width).toBe("1440px");
+        expect(iframe.style.height).toBe("820px");
+        expect(bodyWrap.style.width).toBe("730px");
+        expect(bodyWrap.style.height).toBe("416px");
+        expect(dimsLabel.textContent).toBe("1440×820 (51%)");
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, vp: "1440x820"});
+
+        // 2c. 缩放态标注精确坐标换算（发送逻辑坐标给子帧，再把子帧逻辑框缩回视觉视口坐标）
+        send({type: "nbdev:state", questions: [], disabledReason: null, canAnnotate: true, annotations: []});
+        send({type: "nbdev:annotate-mode", active: true});
+        const scale1440 = 730 / 1440;
+        mockRect(halfHost, {left: 0, top: 0, width: 760, height: 480});
+        mockRect(shield, {left: 0, top: 0, width: 760, height: 480});
+        mockRect(iframe, {left: 15, top: 42, width: 730, height: 416});
+        page.document.elementsFromPoint = () => [shield, halfHost, page.document.body];
+
+        // 视觉点 (15 + 365, 42 + 208) 对应逻辑点 (720, ~410.3)
+        page.document.dispatchEvent(new page.MouseEvent("pointermove", {bubbles: true, clientX: 380, clientY: 250}));
+        await until(() => childMessages.some((m) => (m as {type?: string})?.type === "nb-lab:probe"), Boolean, 1_000, "等待缩放态 nb-lab:probe");
+        const probeMsg = childMessages.at(-1) as {type: string; embedId: string; x: number; y: number};
+        expect(probeMsg.type).toBe("nb-lab:probe");
+        expect(probeMsg.x).toBeCloseTo(365 / scale1440, 1);
+        expect(probeMsg.y).toBeCloseTo(208 / scale1440, 1);
+
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {
+                type: "nb-lab:probe-result",
+                embedId,
+                node: {
+                    componentName: "EditorHeader",
+                    selector: "header",
+                    tag: "header",
+                    text: "第一章",
+                    rect: {left: 144, top: 82, width: 288, height: 82},
+                },
+            },
+            source: fakeLabWin as unknown as Window,
+        }));
+        page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 380, clientY: 250}));
+        page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 380, clientY: 250}));
+        // 真实浏览器中 pointerup 后紧跟一次 click（由标注层消费），补发以匹配真实指针序列
+        page.document.dispatchEvent(new page.MouseEvent("click", {bubbles: true, button: 0, clientX: 380, clientY: 250}));
+        const overlayHost = page.document.querySelector("[data-nbdev-overlay-host]")!;
+        const ta = overlayHost.shadowRoot!.querySelector<HTMLTextAreaElement>(".pop-textarea")!;
+        ta.value = "缩放态标头命中准确";
+        ta.dispatchEvent(new page.Event("input", {bubbles: true}));
+        overlayHost.shadowRoot!.querySelector<HTMLFormElement>("form.popover")!.dispatchEvent(new page.Event("submit", {bubbles: true, cancelable: true}));
+        const scaledAnn = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:annotation-add"}> => m.type === "nbdev:annotation-add").at(-1)!;
+        // 逻辑 rect {144, 82, 288, 82} 经 scale1440 映射回视觉 rect：left=15+73=88, top=42+41.57=83.57, w=146, h=41.57
+        // 相对 halfHost (760×480)：x≈11.58%, y≈17.41%, w≈19.21%, h≈8.66%
+        expect(scaledAnn.annotation.target.excerpt).toBe('Lab: WorkbenchPage#default › EditorHeader ("第一章")');
+        expect(scaledAnn.annotation.target.box?.x).toBeCloseTo(11.58, 1);
+        expect(scaledAnn.annotation.target.box?.w).toBeCloseTo(19.21, 1);
+        send({type: "nbdev:annotate-mode", active: false});
+
+        // 2d. 宽横屏态点「全屏」带入 1440x0；切到 390 窄屏后再点「全屏」不带窄 vp（退回满宽 free）
+        const fsBtn = [...halfHost.querySelectorAll<HTMLButtonElement>(".nbdev-lab-ctrl-btn")].find((b) => b.textContent === "全屏")!;
+        fsBtn.click();
+        const fsWide = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-fullscreen"}> => m.type === "nbdev:lab-fullscreen").at(-1)!;
+        expect(new URL(fsWide.url).searchParams.get("vp")).toBe("1440x0");
+
+        halfHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="390"]')!.click();
+        fsBtn.click();
+        const fsNarrow = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-fullscreen"}> => m.type === "nbdev:lab-fullscreen").at(-1)!;
+        expect(new URL(fsNarrow.url).searchParams.get("vp")).toBeNull();
+
+        // 2e. 全宽容器（1600px）点 1440：1:1 无缩放展示
+        mockRect(stageWrap, {left: 0, top: 0, width: 1600, height: 900});
+        btn1440.click();
+        expect(stageWrap.getAttribute("data-scaled")).toBe("false");
+        expect(canvasShell.style.width).toBe("1440px");
+        expect(iframe.style.width).toBe("100%");
+        expect(iframe.style.transform).toBe("");
+        expect(dimsLabel.textContent).toBe("1440×820");
+
+        // 2f. 第二个元素验证 data-width="1280" 初始激活与小高度 tight 组件点 1440 不被强行拉高到 820px
+        await until(() => sent.filter((m) => m.type === "nbdev:lab-ensure").length >= 2, Boolean, 1_000, "等待第二个 lab-ensure");
+        const secondEnsure = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure").at(-1)!;
+        send({type: "nbdev:lab-status", requestId: secondEnsure.requestId, checkout: null, checkoutKey: "main", status: "ready", baseUrl: "http://127.0.0.1:4217"});
+        const tightIframe = presetWidthHost.querySelector<HTMLIFrameElement>("iframe.nbdev-lab-iframe")!;
+        const tightEmbedId = new URL(tightIframe.src).searchParams.get("embedId")!;
+        const tightChildMsgs: unknown[] = [];
+        const fakeTightWin = {postMessage: (msg: unknown) => void tightChildMsgs.push(msg)};
+        Object.defineProperty(tightIframe, "contentWindow", {configurable: true, get: () => fakeTightWin});
+        expect(presetWidthHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="1280"]')?.getAttribute("aria-pressed")).toBe("true");
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId: tightEmbedId, component: "SettingsFieldRow", scene: "modified", scenes: [{id: "modified", label: "已修改"}], displayMode: "tight", height: 240},
+            source: fakeTightWin as unknown as Window,
+        }));
+        presetWidthHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="1440"]')!.click();
+        expect(tightIframe.style.height).toBe("240px");
+        expect(tightChildMsgs.at(-1)).toEqual({type: "nb-lab:set-state", embedId: tightEmbedId, vp: "1440x0"});
+    });
+
+    test("组件引用小芯片（@[名称](ref:...) 与 data-nbdev-ref）：悬停/聚焦实时跨帧聚光、作用域与页签切换、锁定与 Escape 解锁、未就绪容错及 embed 脚手架", async () => {
+        const protoHtml = `<!doctype html><html><body>
+            <div id="proto-scroller" style="height:120px;overflow-y:auto;">
+                <div style="height:260px"></div>
+                <button id="proto-target" data-proto-btn="1">原型目标按钮</button>
+            </div>
+        </body></html>`;
+        const fakeFetch = (async () => ({
+            ok: true,
+            status: 200,
+            text: async () => protoHtml,
+        })) as unknown as typeof fetch;
+
+        const html = `
+            <section data-nbdev-question="q1" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok:通过|fix:返修">
+                <h2>整体工作台核验</h2>
+                <p data-nbdev-desc>
+                    题条内芯片：@[本章剧情分屏钮](ref:[data-title-action="nbook.plot.title.cheat"])
+                    以及不转换代码 <code>@[字面代码](ref:.literal)</code>。
+                </p>
+                <div class="prose-note">
+                    正文芯片：<button type="button" id="chip-aux" data-nbdev-ref="WorkbenchSurface::[data-workbench-aux-header]">自适应右栏第一层</button>
+                    跨签芯片：<span id="chip-wf" data-nbdev-ref="WorkflowRunsView::[data-workflow-runs]|tab=wf-panel">工作流列表</span>
+                    原型芯片：@[原型按钮](ref:r2/proto.html::[data-proto-btn="1"])
+                    非法芯片：<span id="chip-bad" data-nbdev-ref="[unclosed">坏选择器</span>
+                </div>
+            </section>
+            <div class="tabs">
+                <button type="button" class="btn on" data-tab="main">1 主工作台</button>
+                <button type="button" class="btn" data-tab="wf-panel">2 工作流底栏</button>
+            </div>
+            <div id="pane-main">
+                <div id="lab-wb" data-nbdev-lab="WorkbenchSurface" data-scene="default"></div>
+                <div id="embed-proto" data-nbdev-embed="r2/proto.html" data-height="240"></div>
+            </div>
+            <div id="pane-wf" style="visibility:hidden;opacity:0;pointer-events:none;">
+                <div id="lab-wf" data-nbdev-lab="WorkflowRunsView" data-scene="list"></div>
+            </div>
+            <dialog id="board-dialog">弹层详情</dialog>
+        `;
+
+        const {page, send, sent, block} = mount({html, fetch: fakeFetch});
+        send(state([question("q1", "single")]));
+
+        // Tab 切换逻辑（复刻真实评审板 .is-front / .is-back 切换）
+        const tabMain = page.document.querySelector<HTMLButtonElement>('.btn[data-tab="main"]')!;
+        const tabWf = page.document.querySelector<HTMLButtonElement>('.btn[data-tab="wf-panel"]')!;
+        const paneMain = page.document.querySelector<HTMLElement>("#pane-main")!;
+        const paneWf = page.document.querySelector<HTMLElement>("#pane-wf")!;
+        const switchTab = (id: string) => {
+            tabMain.classList.toggle("on", id === "main");
+            tabWf.classList.toggle("on", id === "wf-panel");
+            paneMain.style.visibility = id === "main" ? "visible" : "hidden";
+            paneMain.style.opacity = id === "main" ? "1" : "0";
+            paneMain.style.pointerEvents = id === "main" ? "auto" : "none";
+            paneWf.style.visibility = id === "wf-panel" ? "visible" : "hidden";
+            paneWf.style.opacity = id === "wf-panel" ? "1" : "0";
+            paneWf.style.pointerEvents = id === "wf-panel" ? "auto" : "none";
+        };
+        tabMain.addEventListener("click", () => switchTab("main"));
+        tabWf.addEventListener("click", () => switchTab("wf-panel"));
+
+        // 1. 验证四种位置的芯片增强：ribbon Shadow DOM 内 [data-nbdev-desc]、声明式 <button>、声明式 <span>（含 |tab=）、正文 @[...](ref:...)
+        const ribbonShadow = block("q1")!;
+        const ribbonChip = ribbonShadow.querySelector<HTMLElement>(".rb-desc.has-refs .nbdev-ref-chip")!;
+        expect(ribbonChip).not.toBeNull();
+        expect(ribbonChip.getAttribute("data-nbdev-ref")).toBe('[data-title-action="nbook.plot.title.cheat"]');
+        expect(ribbonChip.querySelector("svg.nbdev-ref-chip-icon")).not.toBeNull();
+        expect(ribbonShadow.querySelector(".rb-desc code")?.textContent).toBe("@[字面代码](ref:.literal)");
+
+        const chipAux = page.document.querySelector<HTMLButtonElement>("#chip-aux")!;
+        const chipWf = page.document.querySelector<HTMLElement>("#chip-wf")!;
+        const chipProto = [...page.document.querySelectorAll<HTMLElement>(".prose-note .nbdev-ref-chip")].find((el) => el.textContent?.includes("原型按钮"))!;
+        const chipBad = page.document.querySelector<HTMLElement>("#chip-bad")!;
+
+        expect(chipAux.classList.contains("nbdev-ref-chip")).toBe(true);
+        expect([chipWf.getAttribute("role"), chipWf.getAttribute("tabindex"), chipWf.getAttribute("data-nbdev-tab"), chipWf.getAttribute("data-nbdev-ref")]).toEqual([
+            "button",
+            "0",
+            "wf-panel",
+            "WorkflowRunsView::[data-workflow-runs]",
+        ]);
+        expect(chipBad.getAttribute("data-nbdev-ref-invalid")).toBe("true");
+
+        // 等待 data-nbdev-embed 挂载完成，并在独立子 JSDOM 窗口中真实运行 srcdoc 注入的高亮监听脚手架
+        const embedIframe = await until(
+            () => page.document.querySelector<HTMLIFrameElement>("#embed-proto iframe"),
+            (el) => el !== null,
+            2_000,
+            "data-nbdev-embed 挂载",
+        );
+        expect(embedIframe!.srcdoc).toContain("data-nbdev-embed-highlight");
+        const embedDom = new JSDOM(embedIframe!.srcdoc, {url: "http://127.0.0.1:4491/a/p/main/artifacts/review/r2/proto.html", runScripts: "outside-only"});
+        const embedWin = embedDom.window;
+        Object.defineProperty(embedWin, "parent", {configurable: true, get: () => page});
+        const scaffoldCode = embedWin.document.querySelector('script[data-nbdev-embed-highlight="true"]')!.textContent!;
+        embedWin.eval(scaffoldCode);
+        // 将父子窗口双向 postMessage 同步路由，复刻同源 iframe 消息链路
+        embedWin.postMessage = ((msg: unknown) => {
+            embedWin.dispatchEvent(new embedWin.MessageEvent("message", {data: msg, source: page as unknown as Window}));
+        }) as typeof embedWin.postMessage;
+        const origPagePost = page.postMessage.bind(page);
+        page.postMessage = ((msg: unknown) => {
+            page.dispatchEvent(new page.MessageEvent("message", {data: msg, source: embedWin as unknown as Window}));
+        }) as typeof page.postMessage;
+        Object.defineProperty(embedIframe!, "contentWindow", {configurable: true, get: () => embedWin});
+
+        const protoScroller = embedWin.document.querySelector<HTMLElement>("#proto-scroller")!;
+        const protoTarget = embedWin.document.querySelector<HTMLElement>("#proto-target")!;
+        Object.defineProperty(protoScroller, "clientHeight", {configurable: true, value: 120});
+        Object.defineProperty(protoScroller, "scrollHeight", {configurable: true, value: 360});
+        let innerScrolledBy = 0;
+        protoScroller.scrollBy = ((opts?: ScrollToOptions | number) => {
+            if (typeof opts === "object" && opts && typeof opts.top === "number") innerScrolledBy += opts.top;
+        }) as typeof protoScroller.scrollBy;
+        mockRect(protoScroller, {left: 0, top: 10, width: 320, height: 120});
+        mockRect(protoTarget, {left: 24, top: 240, width: 110, height: 32});
+
+        // 2. Lab 尚未就绪时 hover chipAux：0 报错，芯片呈 loading 轻提示；Lab 就绪后立即自动补发点亮！
+        await until(() => sent.some((m) => m.type === "nbdev:lab-ensure"), Boolean, 1_000, "首个 lab-ensure");
+        chipAux.dispatchEvent(new page.MouseEvent("pointerover", {bubbles: true}));
+        expect(chipAux.getAttribute("data-nbdev-ref-status")).toBe("loading");
+        expect(page.document.querySelector("[data-nbdev-ref-tooltip]")?.textContent).toContain("画布加载中");
+
+        // 唤醒 WorkbenchSurface 与 WorkflowRunsView 两个 Lab 实例
+        const firstEnsure = sent.find((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure")!;
+        send({type: "nbdev:lab-status", requestId: firstEnsure.requestId, checkout: null, checkoutKey: "main", status: "ready", baseUrl: "http://127.0.0.1:4217"});
+        const wbIframe = page.document.querySelector<HTMLIFrameElement>("#lab-wb iframe.nbdev-lab-iframe")!;
+        const wbEmbedId = new URL(wbIframe.src).searchParams.get("embedId")!;
+        const wbMsgs: Array<Record<string, unknown>> = [];
+        const fakeWbWin = {
+            postMessage: (msg: Record<string, unknown>) => {
+                wbMsgs.push(msg);
+                if (msg.type === "nb-lab:highlight") {
+                    const matchedCount = msg.selector === "[data-missing]" ? 0 : 1;
+                    page.dispatchEvent(new page.MessageEvent("message", {
+                        data: {type: "nb-lab:highlight-result", embedId: wbEmbedId, requestId: msg.requestId, matchedCount},
+                        source: fakeWbWin as unknown as Window,
+                    }));
+                }
+            },
+        };
+        Object.defineProperty(wbIframe, "contentWindow", {configurable: true, get: () => fakeWbWin});
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId: wbEmbedId, component: "WorkbenchSurface", scene: "default", scenes: [{id: "default", label: "默认"}], displayMode: "fill", height: 760},
+            source: fakeWbWin as unknown as Window,
+        }));
+
+        // 就绪瞬间，仍在 hover 的 chipAux 自动发出 nb-lab:highlight 并收到 matchedCount=1 清掉 loading 态！
+        expect(wbMsgs.at(-1)).toMatchObject({
+            type: "nb-lab:highlight",
+            embedId: wbEmbedId,
+            selector: "[data-workbench-aux-header]",
+            label: "自适应右栏第一层",
+            pinned: false,
+            scrollIntoView: false,
+            scale: 1,
+        });
+        expect(chipAux.hasAttribute("data-nbdev-ref-status")).toBe(false);
+
+        // 唤醒第二个 Lab（WorkflowRunsView）
+        await until(() => sent.filter((m) => m.type === "nbdev:lab-ensure").length >= 2, Boolean, 1_000, "第二个 lab-ensure");
+        const wfEnsure = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure").at(-1)!;
+        send({type: "nbdev:lab-status", requestId: wfEnsure.requestId, checkout: null, checkoutKey: "main", status: "ready", baseUrl: "http://127.0.0.1:4217"});
+        const wfIframe = page.document.querySelector<HTMLIFrameElement>("#lab-wf iframe.nbdev-lab-iframe")!;
+        const wfEmbedId = new URL(wfIframe.src).searchParams.get("embedId")!;
+        const wfMsgs: Array<Record<string, unknown>> = [];
+        const fakeWfWin = {
+            postMessage: (msg: Record<string, unknown>) => {
+                wfMsgs.push(msg);
+                if (msg.type === "nb-lab:highlight") {
+                    page.dispatchEvent(new page.MessageEvent("message", {
+                        data: {type: "nb-lab:highlight-result", embedId: wfEmbedId, requestId: msg.requestId, matchedCount: 2},
+                        source: fakeWfWin as unknown as Window,
+                    }));
+                }
+            },
+        };
+        Object.defineProperty(wfIframe, "contentWindow", {configurable: true, get: () => fakeWfWin});
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId: wfEmbedId, component: "WorkflowRunsView", scene: "list", scenes: [{id: "list", label: "列表"}], displayMode: "fill", height: 600},
+            source: fakeWfWin as unknown as Window,
+        }));
+
+        // 3. 鼠标移出 chipAux → 发送 nb-lab:clear-highlight
+        chipAux.dispatchEvent(new page.MouseEvent("pointerout", {bubbles: true}));
+        expect(wbMsgs.at(-1)).toEqual({type: "nb-lab:clear-highlight", embedId: wbEmbedId});
+
+        // 4. hover 同产物 HTML 原型芯片（r2/proto.html::[data-proto-btn="1"]）→ 真实触发 embed srcdoc 脚手架绘制聚光框 + 仅滚内部滚动区
+        let outerScrollCalled = false;
+        page.scrollBy = (() => {
+            outerScrollCalled = true;
+        }) as typeof page.scrollBy;
+        chipProto.dispatchEvent(new page.MouseEvent("pointerover", {bubbles: true}));
+        const embedHlHost = embedWin.document.querySelector("[data-nbdev-highlight-host]")!;
+        expect(embedHlHost).not.toBeNull();
+        const embedStage = embedHlHost.shadowRoot!.querySelector(".hl-stage")!;
+        const embedBox = embedHlHost.shadowRoot!.querySelector<HTMLElement>(".hl-box")!;
+        const embedBadge = embedHlHost.shadowRoot!.querySelector<HTMLElement>(".hl-badge")!;
+        expect(embedStage.getAttribute("data-visible")).toBe("true");
+        expect(embedBox.style.left).toBe("21px"); // 24 - 3px pad
+        expect(embedBox.style.width).toBe("116px"); // 110 + 6px pad
+        expect(embedBadge.textContent).toBe("原型按钮");
+        expect(innerScrolledBy).toBeGreaterThan(0);
+        expect(outerScrollCalled).toBe(false);
+        expect(chipProto.hasAttribute("data-nbdev-ref-status")).toBe(false);
+        chipProto.dispatchEvent(new page.MouseEvent("pointerout", {bubbles: true}));
+        expect(embedStage.getAttribute("data-visible")).toBe("false");
+
+        // 5. Ribbon Shadow DOM 内芯片 hover（无作用域，广播给当前可见的 WorkbenchSurface 与 embed，不发给隐藏页签的 WorkflowRunsView）
+        const wfCountBefore = wfMsgs.length;
+        ribbonChip.dispatchEvent(new page.MouseEvent("pointerover", {bubbles: true, composed: true}));
+        expect(wbMsgs.at(-1)).toMatchObject({
+            type: "nb-lab:highlight",
+            selector: '[data-title-action="nbook.plot.title.cheat"]',
+            label: "本章剧情分屏钮",
+        });
+        expect(wfMsgs.length).toBe(wfCountBefore);
+        ribbonChip.dispatchEvent(new page.MouseEvent("pointerout", {bubbles: true, composed: true}));
+
+        // 6. 跨签芯片：未切页签前 hover 提示“点击切换页签并定位该组件”；键盘按 Enter / 点击自动切到 wf-panel 页签、锁定高亮并派发 nbdev:ref-activate
+        chipWf.dispatchEvent(new page.MouseEvent("pointerover", {bubbles: true}));
+        expect(chipWf.getAttribute("data-nbdev-ref-status")).toBe("miss");
+        expect(page.document.querySelector("[data-nbdev-ref-tooltip]")?.textContent).toContain("切换页签");
+
+        const activatedEvents: Array<{ref: string; tab: string | null; pinned: boolean}> = [];
+        page.document.addEventListener("nbdev:ref-activate", ((ev: CustomEvent) => {
+            activatedEvents.push(ev.detail);
+        }) as EventListener);
+
+        chipWf.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        expect(tabWf.classList.contains("on")).toBe(true);
+        expect(chipWf.getAttribute("aria-pressed")).toBe("true");
+        expect(chipWf.getAttribute("data-nbdev-ref-pinned")).toBe("true");
+        expect(chipWf.hasAttribute("data-nbdev-ref-status")).toBe(false);
+        expect(activatedEvents.at(-1)).toEqual({
+            ref: "WorkflowRunsView::[data-workflow-runs]",
+            tab: "wf-panel",
+            pinned: true,
+        });
+        expect(wfMsgs.at(-1)).toMatchObject({
+            type: "nb-lab:highlight",
+            embedId: wfEmbedId,
+            selector: "[data-workflow-runs]",
+            label: "工作流列表",
+            pinned: true,
+            scrollIntoView: true,
+        });
+
+        // 7. 缩放态联动：在锁定高亮期间把画布切到半栏 1440 横屏缩放（730/1440），自动向子帧同步新 scale
+        const wfStageWrap = page.document.querySelector<HTMLElement>("#lab-wf .nbdev-lab-stage-wrap")!;
+        mockRect(wfStageWrap, {left: 0, top: 0, width: 760, height: 700});
+        page.document.querySelector<HTMLButtonElement>('#lab-wf [data-nbdev-lab-preset="1440"]')!.click();
+        expect(wfMsgs.at(-1)).toMatchObject({
+            type: "nb-lab:highlight",
+            embedId: wfEmbedId,
+            selector: "[data-workflow-runs]",
+            pinned: true,
+        });
+        expect((wfMsgs.at(-1)!.scale as number)).toBeCloseTo(730 / 1440, 3);
+
+        // 8. Escape 避让规则：有固定定位 <dialog open> 时按 Escape 不抢先解锁芯片；关闭 dialog 后按 Escape 正常解除锁定并清除高亮
+        const dialog = page.document.querySelector<HTMLDialogElement>("#board-dialog")!;
+        dialog.setAttribute("open", "");
+        dialog.style.position = "fixed";
+        page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        expect(chipWf.getAttribute("data-nbdev-ref-pinned")).toBe("true");
+
+        dialog.removeAttribute("open");
+        page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        expect(chipWf.hasAttribute("data-nbdev-ref-pinned")).toBe(false);
+        expect(chipWf.getAttribute("aria-pressed")).toBe("false");
+        expect(wfMsgs.at(-1)).toEqual({type: "nb-lab:clear-highlight", embedId: wfEmbedId});
+
+        // 9. 点击锁定后再点页面空白处解除锁定高亮
+        chipWf.dispatchEvent(new page.MouseEvent("pointerout", {bubbles: true}));
+        chipWf.dispatchEvent(new page.MouseEvent("click", {bubbles: true, cancelable: true}));
+        expect(chipWf.getAttribute("data-nbdev-ref-pinned")).toBe("true");
+        paneWf.dispatchEvent(new page.MouseEvent("click", {bubbles: true, cancelable: true}));
+        expect(chipWf.hasAttribute("data-nbdev-ref-pinned")).toBe(false);
+        expect(wfMsgs.at(-1)).toEqual({type: "nb-lab:clear-highlight", embedId: wfEmbedId});
+
+        page.postMessage = origPagePost;
+        embedWin.close();
     });
 });

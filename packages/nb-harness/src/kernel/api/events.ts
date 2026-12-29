@@ -305,6 +305,10 @@ export interface KernelEvents {
      */
     reloaded: K<"path", "ctrl", {by?: Issuer}>;
     contextCleared: K<"path", "ctrl", {by?: Issuer}>;
+    /**
+     * 宿主放在路径上的一个记号（`importHistory`，runtime.md 输出 147）：内核与模型都不读，界面与宿主按 `data` 自己解释。
+     */
+    hostMarked: K<"path", "ctrl", {data: JsonValue}>;
     /** 改变了结果的扩展失败（输出被丢弃、拦截被跳过、工具被缺省拒绝）：重放不跑处理函数，所以要记在日志里。 */
     extensionFailed: K<"path", "ctrl", {extension: string; entry: EntryPoint; code: FailureCode; dropped?: {events: number; sets: number}}>;
     reactionLimit: K<"path", "ctrl", {root: string; dropped: readonly string[]}>;

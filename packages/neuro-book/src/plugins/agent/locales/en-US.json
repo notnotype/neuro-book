@@ -123,6 +123,10 @@
             "title": "Record request headers",
             "description": "Keys are masked, except those a gateway of your own puts in other headers"
         },
+        "codexEnabled": {
+            "title": "Enable Codex",
+            "description": "Hides Codex from model pickers and status bar quota without removing history or settings"
+        },
         "codexPath": {
             "title": "Codex program location",
             "description": "Used when you chat with Codex; leave it empty to use the one installed on this computer"
@@ -133,6 +137,14 @@
         "codexEffort": {
             "title": "Thinking level"
         },
+        "codexModels": {
+            "title": "Codex model preferences",
+            "description": "Per-model enabled state and default thinking level"
+        },
+        "antigravityEnabled": {
+            "title": "Enable Antigravity",
+            "description": "Hides Antigravity from model pickers and status bar quota without removing history or settings"
+        },
         "antigravityPath": {
             "title": "Antigravity program location",
             "description": "Used when you chat with Antigravity; leave it empty to use agy installed on this computer"
@@ -142,6 +154,29 @@
         },
         "antigravityEffort": {
             "title": "Thinking level"
+        },
+        "antigravityModels": {
+            "title": "Antigravity model preferences",
+            "description": "Per-model enabled state and default thinking level"
+        },
+        "thinkingStyle": {
+            "title": "Thinking animation",
+            "description": "The animation behind the thinking slider when you choose a model",
+            "choices": {
+                "armillary": {
+                    "title": "Armillary sphere"
+                },
+                "star-river": {
+                    "title": "Star river"
+                },
+                "eclipse": {
+                    "title": "Eclipse"
+                }
+            }
+        },
+        "thinkingAuraLush": {
+            "title": "Lush starlight at high thinking levels",
+            "description": "At High, Extra high and Max, starlight spreads across the whole model picker. When off, the list area stays clear and easy to read"
         }
     },
     "settingsSections": {
@@ -177,7 +212,8 @@
                 "approval": "approval mode, permissions, ask before acting, always ask, allow everything",
                 "resume": "sending paused messages when you continue",
                 "subagents": "sub-agent depth, sub-agents per session, delegation",
-                "jobs": "running jobs, background jobs, move commands to the background"
+                "jobs": "running jobs, background jobs, move commands to the background",
+                "thinkingStyle": "thinking, starry sky, animation style, lush starlight"
             }
         }
     },
@@ -229,7 +265,14 @@
             "noCredentials": "The model's key isn't set.",
             "unknown": "The model this session uses doesn't exist or can't be used.",
             "roleUnbound": "The default model this assistant needs is not chosen yet.",
-            "unavailable": "Unavailable"
+            "unavailable": "Unavailable",
+            "groupNoKey": "No API key yet",
+            "groupSignedOut": "Not signed in",
+            "groupExpired": "Sign-in expired",
+            "rowUnusable": "Missing address or protocol",
+            "rowMissing": "No longer offered",
+            "rowIncomplete": "Unknown context size",
+            "rowUnsupported": "Not supported yet"
         },
         "notice": {
             "noProvider": {
@@ -253,7 +296,38 @@
                 "bodyRole": "The model chosen for “{{role}}” needs you to sign in to {{provider}}.",
                 "bodyModel": "{{model}} needs you to sign in to {{provider}}.",
                 "action": "Sign in"
-            }
+            },
+            "signInExpired": {
+                "title": "{{provider}} sign-in expired",
+                "bodyRole": "The model chosen for “{{role}}” needs you to sign in to {{provider}} again.",
+                "bodyModel": "{{model}} needs you to sign in to {{provider}} again.",
+                "runtimeBody": "Sign in again and click “Fixed, continue”, or switch models below.",
+                "action": "Sign in again"
+            },
+            "modelDisabled": {
+                "title": "Model {{model}} is turned off",
+                "body": "Turn this model back on, or switch to another model below.",
+                "action": "Turn back on"
+            },
+            "providerRemoved": {
+                "title": "Provider “{{provider}}” was removed",
+                "body": "Choose another available model, or manage providers in settings.",
+                "action": "Manage providers"
+            },
+            "keyRejected": {
+                "titleStatus": "{{provider}} rejected the API key ({{status}})",
+                "title": "{{provider}} API key is invalid or rejected",
+                "titleGeneric": "The current model service rejected the API key",
+                "body": "Update the key and click “Fixed, continue”, or switch models below.",
+                "action": "Update key"
+            },
+            "quotaExhausted": {
+                "title": "{{provider}} quota or balance is used up",
+                "titleGeneric": "The current model service quota or balance is used up",
+                "body": "Top up and click “Fixed, continue”, or switch models below.",
+                "action": "Check provider"
+            },
+            "dismissFault": "Fixed, continue"
         },
         "mode": {
             "unknown": "No such mode. Options: {{options}}",
@@ -297,7 +371,6 @@
                 "reviewer": "Allowed: the approval model approved it"
             }
         },
-        "settleNotice": "Declined when you send: {{count}} pending",
         "createFailed": "Couldn't create a session ({{code}}).",
         "openFailed": "This session can't be opened ({{code}}).",
         "retry": "Retry",
@@ -448,7 +521,19 @@
             "showOutput": "Show output",
             "hideOutput": "Hide output",
             "openOutput": "Open output file {{path}}",
-            "outputUnavailable": "Output is not readable"
+            "outputUnavailable": "Output is not readable",
+            "batchTitle": "Dispatched work · {{count}}",
+            "batchSingle": "Dispatched · {{name}}",
+            "batchWaiting": "{{count}} waiting",
+            "batchRunning": "{{count}} running",
+            "batchDone": "{{count}} done",
+            "batchFailed": "{{count}} failed",
+            "batchStopped": "{{count}} stopped",
+            "batchInterrupted": "{{count}} interrupted",
+            "batchUnknown": "{{count}} unknown",
+            "interruptedTag": "Interrupted",
+            "questionTag": "Asking parent",
+            "batchOpenDetail": "Open task details"
         },
         "eval": {
             "label": "Run code",
@@ -506,6 +591,12 @@
             "expand": "Expand {{name}}"
         },
         "messages": {
+            "newChat": "New chat",
+            "quickSwitch": "Quick switch bots",
+            "floatSidebarTitle": "Bots & Chats",
+            "openRoster": "Show bots list",
+            "closeRoster": "Hide bots list",
+            "dockToRight": "Dock to right sidebar",
             "noModel": {
                 "title": "Ready to write",
                 "body": "Connect an AI model and\n{{name}} can talk through the plot and read your pages.",
@@ -545,11 +636,71 @@
             "memoryFailed": "Could not load the memories ({{code}}).",
             "renameFailed": "Could not rename ({{code}})"
         },
+        "subchat": {
+            "label": "Side chat details",
+            "backToMain": "Back to {{name}}'s main chat",
+            "rename": "Rename",
+            "renameLabel": "New name for this side chat",
+            "renameFailed": "Could not rename ({{code}})"
+        },
         "delegates": {
             "chat": "Chat",
             "delegates": "Delegated",
+            "files": "Memory & Files",
             "switch": "Chat and delegated work",
             "failed": "Could not load the delegated work ({{code}})."
+        },
+        "botFiles": {
+            "label": "Memory and files",
+            "heading": "Persona and memory",
+            "stat": "{{total}} files · {{words}} words",
+            "words": "{{total}} words",
+            "personaFile": "Persona",
+            "personaKind": "Persona",
+            "personaMissing": "No persona yet. {{name}} speaks with the default voice of its role.",
+            "personaEmpty": "This persona is empty.",
+            "memoryGroup": "Shared memory",
+            "count": "{{total}} files",
+            "countMatched": "{{matched}} / {{total}} files",
+            "memoryEmpty": "{{name}} has no shared memory yet",
+            "memoryEmptyHint": "Glossaries, voices and plot threads noted in chats are collected here.",
+            "search": "Search persona and memory",
+            "searchPlaceholder": "Search…",
+            "clearSearch": "Clear search",
+            "noMatch": "Nothing found for “{{query}}”",
+            "noMemoryMatch": "No shared memory mentions “{{query}}”.",
+            "read": "Read {{title}}",
+            "unsaved": "Unsaved",
+            "reveal": "Reveal in explorer",
+            "openInEditor": "Open in main editor",
+            "more": "More",
+            "loading": "Loading…",
+            "retry": "Retry",
+            "readFailed": "Could not read this file ({{code}}).",
+            "emptyContent": "This file is empty.",
+            "back": "Files",
+            "switchFile": "Switch file",
+            "previous": "Previous",
+            "next": "Next",
+            "neighbors": "Previous and next file",
+            "edit": "Edit",
+            "write": "Write persona",
+            "editTip": "Edit (E)",
+            "editing": "Edit {{title}}",
+            "save": "Save",
+            "saving": "Saving…",
+            "saved": "Saved",
+            "cancel": "Cancel",
+            "overwrite": "Overwrite with mine",
+            "leaveTitle": "Unsaved changes",
+            "leaveSave": "Save",
+            "leaveDiscard": "Don't save",
+            "leaveStay": "Keep editing",
+            "saveConflict": "This file was changed elsewhere while you were editing.",
+            "saveGone": "This file no longer exists. Copy your text before leaving.",
+            "saveDenied": "This location is not writable.",
+            "saveTooLarge": "The text is too long to save.",
+            "saveFailed": "Not saved ({{code}}). Your text is still here."
         },
         "lesson": {
             "label": "Learn the basics, step {{index}} of {{total}}",
@@ -674,7 +825,7 @@
     },
     "views": {
         "conversation": {
-            "title": "Messages"
+            "title": "Chat"
         },
         "session-groups": {
             "title": "Sessions"
@@ -700,6 +851,9 @@
         },
         "focus-session": {
             "title": "Go to Agent session"
+        },
+        "focus-waiting-bot": {
+            "title": "Switch to waiting bot"
         },
         "search-sessions": {
             "title": "Search sessions"
@@ -731,6 +885,9 @@
         },
         "open-antigravity": {
             "title": "Chat with Antigravity"
+        },
+        "enable-external-calls": {
+            "title": "Allow external Agents to read and write works"
         }
     },
     "state": {
@@ -745,33 +902,56 @@
         },
         "canLearn": {
             "reason": "No project is open, or there is no model yet"
+        },
+        "otherBotWaiting": {
+            "reason": "No other bot is waiting for you"
         }
     },
     "settingsPages": {
-        "external": {
-            "title": "External agents",
-            "description": "Background tray mode, terminal command and book access for programs such as Codex, Antigravity and Claude Code",
-            "access": "Background running and external access",
-            "off": "This has no effect while Codex, Antigravity and Claude Code are not allowed to use your projects",
+        "external-usage": {
+            "title": "Usage",
+            "description": "Live plan usage, reset times and fallback models for Codex and Antigravity",
             "keywords": {
-                "calls": "allow external Agent calls, writes by external agents, approval mode, ask every time, command line, subscription, system tray, background running, nbook command"
+                "usage": "usage, quota, limits, reset, remaining, plan",
+                "standby": "fallback models, switch model"
+            }
+        },
+        "external": {
+            "title": "Book Access",
+            "description": "Background tray mode, terminal command and book access for programs such as Codex, Antigravity and Claude Code",
+            "access": "Book access and background service",
+            "off": "This has no effect while Codex, Antigravity and Claude Code are not allowed to use your projects",
+            "closeOptions": {
+                "tray": "Stay in system tray",
+                "quit": "Quit NeuroBook"
+            },
+            "rules": {
+                "toggle": "Remembered rules ({{count}})",
+                "expand": "Show",
+                "collapse": "Hide",
+                "scopeNote": "Applies only to calls through NeuroBook's book tools, not to commands an external program runs itself.",
+                "empty": "No remembered rules yet; choices saved with “Always allow” appear here.",
+                "revoke": "Revoke"
+            },
+            "keywords": {
+                "calls": "allow external Agent calls, writes by external agents, book access, approval mode, ask every time, remembered rules, command line, subscription, system tray, background running, nbook command"
             }
         },
         "antigravity": {
             "title": "Antigravity",
-            "description": "Whether it works, the signed-in account, defaults for new chats and what's left of your usage",
+            "description": "Whether it works, the signed-in account, available model catalog and default thinking levels",
             "keywords": {
                 "usage": "usage, quota, limits, reset, agy",
-                "model": "default model, thinking level, Gemini, Claude",
+                "model": "model catalog, default model, thinking level, Gemini, Claude",
                 "account": "sign in, Google account, plan, version, ACP"
             }
         },
         "codex": {
             "title": "Codex",
-            "description": "Whether it works, the signed-in account, defaults for new chats and what's left of your usage",
+            "description": "Whether it works, the signed-in account, available model catalog and default thinking levels",
             "keywords": {
                 "usage": "usage, quota, limits, reset",
-                "model": "default model, thinking level",
+                "model": "model catalog, default model, thinking level",
                 "account": "sign in, account, plan, version"
             },
             "checking": "Checking",
@@ -795,7 +975,83 @@
             "noEffort": "{{name}} has no thinking levels",
             "needsCodex": "Available once {{agent}} is ready",
             "program": "Program",
-            "unavailable": "Unknown"
+            "unavailable": "Unknown",
+            "status": {
+                "ready": "Ready",
+                "disabled": "Disabled",
+                "checking": "Checking",
+                "notInstalled": "Not installed",
+                "notLoggedIn": "Not signed in",
+                "expired": "Sign-in expired",
+                "invalidPath": "The custom {{agent}} path is not valid",
+                "catalogFailed": "Catalog unavailable",
+                "quotaExhausted": "Limit reached",
+                "startFailed": "Failed to start"
+            },
+            "viewUsage": "View usage",
+            "enabledLabel": "Enabled",
+            "disabledLabel": "Disabled",
+            "toggleAgent": "Enable or disable {{agent}}",
+            "install": {
+                "missingTitle": "{{agent}} was not found on this computer",
+                "missingHint": "Install the official CLI and check again, or enter an existing binary path",
+                "detect": "Check again",
+                "manualPath": "Enter path",
+                "copy": "Copy",
+                "copied": "Copied"
+            },
+            "auth": {
+                "notLoggedInTitle": "Not signed in",
+                "notLoggedInHint": "Sign in with the official CLI on the right, or run {{command}} in a terminal",
+                "loginAction": "Sign in",
+                "loggingIn": "Signing in…",
+                "copyCommand": "Copy command",
+                "localLoginMeta": "{{plan}} · Official local CLI sign-in",
+                "localLoginOnly": "Signed in via official local CLI"
+            },
+            "location": {
+                "auto": "Location · Found automatically",
+                "custom": "Location · Custom path",
+                "autoWithVersion": "Location · Automatic (Version {{version}})",
+                "customWithVersion": "Location · Custom (Version {{version}})",
+                "autoPlaceholder": "Resolved automatically from system PATH",
+                "edit": "Change path",
+                "collapse": "Hide",
+                "inputPlaceholder": "Enter full executable path",
+                "resetAuto": "Use automatic",
+                "save": "Save"
+            },
+            "catalog": {
+                "title": "Models",
+                "count": "{{enabled}}/{{total}} active",
+                "fetchedAt": "Fetched {{time}}",
+                "refresh": "Refresh model list",
+                "searchPlaceholder": "Search models…",
+                "filters": {
+                    "all": "All",
+                    "reasoning": "Reasoning",
+                    "vision": "Vision",
+                    "enabled": "Active",
+                    "starred": "Starred",
+                    "noVision": "No image input",
+                    "ariaLabel": "Filter models"
+                },
+                "star": "Star model",
+                "unstar": "Unstar model",
+                "capReasoning": "Supports reasoning",
+                "capVision": "Supports image input",
+                "capNoVision": "No image input",
+                "effortPrefix": "Thinking: {{level}}",
+                "noEffortShort": "No levels",
+                "enableModel": "Enable {{name}}",
+                "loading": "Loading available models…",
+                "failed": "Couldn't load the model list.",
+                "retry": "Try again",
+                "notReady": "Available models appear here once installed and signed in.",
+                "customProvider": "Using a custom provider in the CLI config; models follow its own config.",
+                "filteredEmpty": "No models match the current filter",
+                "clearFilter": "Clear filter"
+            }
         },
         "status-line": {
             "title": "The line under the composer",
@@ -1332,6 +1588,10 @@
                 "title": "This engine or model can't view images",
                 "message": "Pick a model that supports images, or remove the images before sending."
             },
+            "persona-unavailable": {
+                "title": "Couldn't bring along the bot's persona and memory",
+                "message": "This message was not sent to {{agent}}. Check that the bot still exists, update {{agent}}, then try again."
+            },
             "project-unavailable": {
                 "title": "The work folder for this conversation wasn't found",
                 "message": "The folder is no longer there. Update its location on the bookshelf and try again, or start a new conversation."
@@ -1366,6 +1626,136 @@
             },
             "noneApiKey": "API keys are billed by usage; there are no plan limits",
             "noneGcp": "Google Cloud is billed by usage; there are no plan limits"
+        },
+        "noSession": "The new chat was not created. Send it again.",
+        "picker": {
+            "included": "Included in plan",
+            "ownConfig": "Use {{agent}}'s own settings",
+            "loggingIn": "Sign in on the page that opened. This updates when you finish.",
+            "loading": "Getting models",
+            "installing": "Check again once it is installed",
+            "notInstalled": "{{agent}} was not found on this computer",
+            "notLoggedIn": "Signed out, or the sign-in expired",
+            "usedUp": "Out of usage",
+            "usedUpUntil": "Out of usage until {{time}}",
+            "allOff": "Every model is turned off",
+            "noCatalog": "No model list yet",
+            "loginHint": "Sign in to continue. What you wrote is still here.",
+            "orSwitch": " Or switch models below and send again.",
+            "filesStay": "External agents only take images. Remove the other files from your draft, then switch.",
+            "imageStays": "The images in your draft could not be moved, so the model was not switched. Try again.",
+            "stillUploading": "Images are still uploading. Switch when they finish.",
+            "action": {
+                "install": "Install",
+                "retry": "Try again",
+                "recheck": "Check again",
+                "login": "Sign in",
+                "usage": "See usage",
+                "manage": "Settings"
+            }
+        },
+        "handoff": {
+            "tagBuiltin": "your provider",
+            "tagExternal": "external agent",
+            "tagBot": "still {{name}}",
+            "noteBuiltin": "Every earlier message, reply and image comes along. Switch back any time.",
+            "noteExternal": "The record stays here and a summary goes along. Switch back any time.",
+            "noteExternalBot": "{{name}}'s persona, memory and record stay here; a summary goes along. Switch back any time.",
+            "running": "{{name}} is still replying",
+            "approval": "Something is waiting for your approval",
+            "settling": {
+                "running": "Stopping this reply…",
+                "approval": "Withdrawing the request; no files change…"
+            },
+            "stage": {
+                "draft": "Bringing your draft along…",
+                "checking": "Checking {{model}}…",
+                "digest": "Summarizing the conversation…",
+                "importing": "Moving the conversation over…",
+                "creating": "Opening a session for {{model}}…"
+            },
+            "checkConnection": "Check connection",
+            "disabled": {
+                "title": "{{agent}} is turned off",
+                "reason": "Turn it on in Settings, then switch.",
+                "enable": "Turn on in Settings"
+            },
+            "noImages": "This model can't see images. Pick one that can, or remove the images from your draft",
+            "traceNote": "Summary carried over; the earlier record stays in place",
+            "traceNoteBot": "Summary carried over; persona and memory stay in place",
+            "failed": {
+                "title": "Couldn't switch",
+                "unreachable": "NeuroBook didn't respond.",
+                "busy": "This conversation is being switched somewhere else. Try again when that finishes.",
+                "running": "The conversation started up again. Switch when this reply is done.",
+                "queued": "Some messages are still waiting to be sent. Send or remove them first.",
+                "changed": "New content arrived while the summary was being made.",
+                "session-gone": "This conversation can no longer be opened.",
+                "builtin-model": "This model isn't available right now. Check its provider and key.",
+                "import-failed": "The earlier conversation couldn't be moved over.",
+                "write-failed": "Couldn't write to disk. Check free space and folder permissions.",
+                "agent-stopping": "NeuroBook is shutting down."
+            }
         }
+    },
+    "externalUsage": {
+        "rail": {
+            "ariaLabel": "External Agent sections",
+            "narrowSelect": "Switch external Agent section",
+            "groupShared": "Shared",
+            "groupPrograms": "Local Programs",
+            "usage": "Usage",
+            "access": "Book Access",
+            "mcp": "Connection Config",
+            "offBadge": "Off",
+            "disabledBadge": "Off",
+            "usingCount": "{{count}} active"
+        },
+        "verdict": {
+            "exhausted": "{{agent}} has reached its limit; switch to another model below to keep writing",
+            "exhaustedReset": "{{agent}} has reached its limit ({{reset}})",
+            "tight": "{{agent}} is at {{percent}}% used",
+            "tightGroup": "{{agent}} · {{group}} is at {{percent}}% ({{reset}})",
+            "bothReady": "Both external agents are ready to use",
+            "oneReady": "{{agent}} is ready to use",
+            "noneReady": "Enable and sign in to an external agent to view live usage here",
+            "refresh": "Refresh"
+        },
+        "card": {
+            "canWrite": "Available",
+            "tight": "Running low",
+            "exhausted": "Limit reached",
+            "payg": "Pay-as-you-go",
+            "disabled": "Disabled",
+            "notInstalled": "Not installed",
+            "notLoggedIn": "Not signed in",
+            "invalidPath": "Invalid path",
+            "checking": "Checking",
+            "failedBadge": "Unavailable",
+            "primaryGroup": "Primary limit",
+            "disabledHint": "Disabled; re-enable to view usage",
+            "notInstalledHint": "Official CLI is not installed on this computer",
+            "invalidPathHint": "Custom program path is invalid",
+            "notLoggedInHint": "Sign in to load plan usage",
+            "goFix": "Configure",
+            "localAuth": "Uses local CLI sign-in",
+            "manageModels": "Account & Models"
+        },
+        "standby": {
+            "title": "Available alternatives when limits run out",
+            "meta": "From connected providers or another ready external agent",
+            "builtinOrigin": "{{provider}} · Connected provider",
+            "externalOrigin": "Local external agent · Available",
+            "useNow": "Use now"
+        }
+    },
+    "externalQuota": {
+        "disabled": "Disabled",
+        "notInstalled": "Official CLI not installed",
+        "invalidPath": "Invalid binary path",
+        "notLoggedIn": "Not signed in",
+        "shortFailed": "Retry",
+        "shortPayg": "PAYG",
+        "capsuleTitle": "{{agent}} · {{percent}}% used"
     }
 }

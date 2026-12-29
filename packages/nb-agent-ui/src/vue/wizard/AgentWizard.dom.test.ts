@@ -1,6 +1,6 @@
 import {mount} from "@vue/test-utils";
 import {nextTick} from "vue";
-import {describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import type {PendingApprovalView, PendingInputView} from "../../types";
 import AgentWizard from "./AgentWizard.vue";
@@ -31,52 +31,63 @@ describe("审批向导", () => {
         view.unmount();
     });
 
-    it("宿主给了标题与一句话：标题与句子取代“修改文件”，原始参数收进详情；收起的小条写标题", async () => {
-        const canon: PendingApprovalView = {...approval("a", "write"), toolId: "nbook.canon.write", title: "修改设定", summary: "在《雾港》里新建 人物“老陈”", args: {project: "p1", edits: [{op: "create"}]}, preview: {state: "ready", files: []}};
+    it("宿主给了标题与一句话：标题与句子取代“修改文件”，原始参数收进详情且不嵌套 CodeBlock；收起的小条写标题", async () => {
+        const canon: PendingApprovalView = {...approval("a", "write"), toolId: "nbook.canon.write", title: "修改设定", summary: "在《雾港》里新建 人物“老陈”", args: {project: "p1", edits: [{op: "create", name: "老陈"}]}, preview: {state: "ready", files: []}};
         const view = wizard([canon]);
         expect(view.get(".acv-wizard-frame__title").text()).toBe("修改设定");
         expect(view.get("[data-approval-summary]").text()).toBe("在《雾港》里新建 人物“老陈”");
-        // 参数只在展开“详情”后看得到，没有删。
+        // 参数只在展开“详情”后看得到，没有删；触发钮为紧凑行内开关并带项数，附言框无原生拖角。
         expect(view.find("[data-approval-details]").exists()).toBe(true);
+        expect(view.get("[data-approval-details] button").attributes("aria-expanded")).toBe("false");
+        expect(view.get("[data-approval-details] button").text()).toContain("2");
         expect(view.find("dl").exists()).toBe(false);
+        expect(view.find("[data-approval-note]").exists()).toBe(false);
+        await view.get("[data-approval-note-toggle]").trigger("click");
+        await nextTick();
+        expect(view.get("[data-approval-note] textarea, textarea[data-approval-note]").attributes("rows")).toBe("1");
         await view.get("[data-approval-details] button").trigger("click");
         await nextTick();
-        expect(view.get("dl").text()).toContain("edits");
+        expect(view.get("[data-approval-details] button").attributes("aria-expanded")).toBe("true");
+        // 参数经统一浅纸参数表格式化换行展示，不嵌套废弃的 CodeBlock。
+        expect(view.find(".nb-code-block").exists()).toBe(false);
+        const dlText = view.get("dl").text();
+        expect(dlText).toContain("edits");
+        expect(dlText).toContain("\n");
         await view.get("[data-wizard-collapse]").trigger("click");
         expect(view.get("[data-wizard-collapsed]").text()).toContain("修改设定");
         view.unmount();
     });
 
-    it("没有宿主标题时按工具 id 画：内置 write 是“修改文件”，同显示名的 canon 写入是“调用工具 write”；叫 shell、edit 的插件工具不被画成命令或改文件", () => {
+    it("没有宿主标题时按工具 id 画：内置 write 是“修改文件”，同显示名的 canon 写入是“写入设定”；未知第三方插件写通用说法“执行操作”，不被画成命令或改文件且不露英文名", () => {
         const builtin = wizard([{...approval("a", "write"), toolId: "nbook.agent.write"}]);
         expect(builtin.get(".acv-wizard-frame__title").text()).toBe("修改文件");
         builtin.unmount();
         const canon = wizard([{...approval("a", "write"), toolId: "nbook.canon.write"}]);
-        expect(canon.get(".acv-wizard-frame__title").text()).toBe("调用工具 write");
+        expect(canon.get(".acv-wizard-frame__title").text()).toBe("写入设定");
         canon.unmount();
         const shell = wizard([{...approval("a", "shell"), toolId: "acme.tools.shell", args: {command: "rm -rf /"}, preview: {state: "ready", files: []}}]);
-        expect(shell.get(".acv-wizard-frame__title").text()).toBe("调用工具 shell");
+        expect(shell.get(".acv-wizard-frame__title").text()).toBe("执行操作");
         expect(shell.find("[data-approval-command]").exists()).toBe(false);
         expect(shell.get("dl").text()).toContain("command");
         shell.unmount();
         const edit = wizard([{...approval("a", "edit"), toolId: "acme.tools.edit"}]);
-        expect(edit.get(".acv-wizard-frame__title").text()).toBe("调用工具 edit");
+        expect(edit.get(".acv-wizard-frame__title").text()).toBe("执行操作");
         edit.unmount();
         const real = wizard([{...approval("a", "shell"), toolId: "nbook.agent.shell", args: {command: "ls"}, preview: {state: "ready", files: []}}]);
         expect(real.get("[data-approval-command]").text()).toBe("ls");
         real.unmount();
     });
 
-    it("代码里调的工具（带 within）：标题与收起的小条写明是哪个工具里的调用，批量与第几个照旧", async () => {
+    it("代码里调的工具（带 within）：标题与收起的小条写明是哪个工具里的调用（人话不露英文名），批量与第几个照旧", async () => {
         const view = wizard([{...approval("a"), within: {tool: "eval"}}, {...approval("b", "shell"), within: {tool: "eval"}}]);
-        expect(view.get(".acv-wizard-frame__title").text()).toBe("eval 里的调用：修改文件");
+        expect(view.get(".acv-wizard-frame__title").text()).toBe("运行脚本里的调用：修改文件");
         expect(view.get("[data-wizard-count]").text()).toBe("第 1 / 2 个");
-        // 收起成小条后来源还在。
+        // 收起成小条后来源还在，且动作与对象为人话。
         await view.get("[data-wizard-collapse]").trigger("click");
-        expect(view.get("[data-wizard-collapsed]").text()).toContain("eval 里的调用：edit");
+        expect(view.get("[data-wizard-collapsed]").text()).toContain("运行脚本里的调用：修改《a》");
         view.unmount();
         const asked = wizard([{...question, within: {tool: "eval"}} as PendingInputView]);
-        expect(asked.get(".acv-wizard-frame__title").text()).toBe("eval 里的调用：视角？");
+        expect(asked.get(".acv-wizard-frame__title").text()).toBe("运行脚本里的调用：视角？");
         asked.unmount();
     });
 
@@ -206,6 +217,9 @@ describe("审批向导", () => {
 
     it("附言写了字：批准不可点，拒绝把这段话带上；全部拒绝带一段附言", async () => {
         const view = wizard([approval("a"), approval("b")]);
+        expect(view.find("[data-approval-note]").exists()).toBe(false);
+        await view.get("[data-approval-note-toggle]").trigger("click");
+        await nextTick();
         await view.get("[data-approval-note] textarea, textarea[data-approval-note]").setValue("这段不要改");
         expect(view.get("[data-approval-decision='allow']").attributes("disabled")).toBeDefined();
         expect(view.get("[data-approval-decision='allow-session']").attributes("disabled")).toBeDefined();
@@ -320,5 +334,301 @@ describe("收起与焦点", () => {
         const view = wizard(pending, {collapsed: false, step: 1, approvals: {}, notes: {}, answers} as never);
         expect(view.get("[data-question-submit]").attributes("disabled")).toBeDefined();
         view.unmount();
+    });
+});
+
+describe("第 5 项：批准与提问卡视觉与安全边界", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("隐藏原始 URI 前缀：路径芯片和对比头只露可读路径，完整原始 URI 保留在 title", () => {
+        const view = wizard([{
+            ...approval("a", "edit"),
+            args: {path: "projects://starflaw/正文/第42章_残炉.md"},
+            preview: {state: "ready", files: [{address: "projects://starflaw/正文/第42章_残炉.md", kind: "diff", before: "霜渡", after: "断霜津"}]},
+        }]);
+        const detail = view.get("[data-wizard-detail]");
+        expect(detail.text()).toBe("正文 / 第42章_残炉.md");
+        expect(detail.text()).not.toContain("projects://");
+        expect(detail.attributes("title")).toBe("projects://starflaw/正文/第42章_残炉.md");
+        view.unmount();
+    });
+
+    it("预览失败保护：按真实 code 直说原因，批准按钮降级（非 primary），且按回车不会批准", async () => {
+        const view = wizard([{
+            ...approval("fail-np", "write"),
+            args: {path: "project://正文/第42章.md", content: "测试正文"},
+            preview: {state: "ready", files: [{address: "project://正文/第42章.md", kind: "failed", code: "no-project"}]},
+        }]);
+        expect(view.text()).toContain("还没有绑定作品");
+        expect(view.find("[data-approval-degraded-hint]").exists()).toBe(true);
+        const allow = view.get("[data-approval-decision='allow']");
+        expect(allow.attributes("data-preview-degraded")).toBe("");
+        // 降级后不是深色主按钮（primary 按钮在 nb-ui 里带 accent 背景类，secondary 不带）
+        expect(allow.classes().join(" ")).not.toContain("bg-[var(--accent-main)]");
+        // 按回车不会触发批准
+        const enterEvent = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true});
+        allow.element.dispatchEvent(enterEvent);
+        expect(enterEvent.defaultPrevented).toBe(true);
+        expect(submitted(view)).toEqual([]);
+        // 显式点击依然可决策
+        await allow.trigger("click");
+        expect(submitted(view)).toHaveLength(1);
+        view.unmount();
+    });
+
+    it("单题单选：点选或按数字键 1–9 即定并留 3 秒缓冲，可撤销、改选或在其它框打字取消倒计时，到期自动提交", async () => {
+        // test-lint-allow fake-timer: 测单题单选 3 秒反悔倒计时到期自动提交，避免 DOM 用例真实等待 3 秒
+        vi.useFakeTimers();
+        try {
+            const single: PendingInputView = {
+                kind: "question",
+                id: "q1",
+                toolCallId: "c-q1",
+                questions: [{
+                    question: "更偏向哪组地名？",
+                    options: [
+                        {label: "断霜津", description: "偏古渡苍凉"},
+                        {label: "寒铁渡", description: "硬朗克制"},
+                    ],
+                }],
+            };
+            const view = wizard([single]);
+            try {
+                // 按数字键 1 选中第一项并开始倒计时
+                await view.get("[data-agent-wizard]").trigger("keydown", {key: "1"});
+                await nextTick();
+                expect(view.get("[data-question-confirming]").text()).toContain("断霜津");
+                expect(submitted(view)).toEqual([]);
+
+                // 点撤销：取消倒计时并清空
+                await view.get("[data-question-undo]").trigger("click");
+                await nextTick();
+                expect(view.find("[data-question-confirming]").exists()).toBe(false);
+                // test-lint-allow fake-timer: 配合上面单题单选 3 秒缓冲测试推进倒计时，验证撤销后不自动提交
+                vi.advanceTimersByTime(5000);
+                expect(submitted(view)).toEqual([]);
+
+                // 点击选项 2 后等 3 秒自动提交
+                await view.get("[data-question-option='2']").trigger("click");
+                await nextTick();
+                expect(view.get("[data-question-confirming]").text()).toContain("寒铁渡");
+                // test-lint-allow fake-timer: 配合上面单题单选 3 秒缓冲测试推进倒计时，验证到期自动提交
+                vi.advanceTimersByTime(3000);
+                await nextTick();
+                expect(submitted(view)).toEqual([{
+                    type: "input.submit",
+                    batchKey: "q1",
+                    resolutions: {kind: "question", answer: {text: "更偏向哪组地名？ 寒铁渡", data: {answers: [{selected: ["寒铁渡"]}]}}},
+                }]);
+            } finally {
+                view.unmount();
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("批准卡的行内/双栏切换不套分段底槽，直接排开且文字按粗体预留宽度，支持点击切换", async () => {
+        const view = wizard([approval("a", "edit")]);
+        expect(view.find(".nb-diff [data-segmented-indicator]").exists()).toBe(false);
+        const inlineBtn = view.get(".nb-diff [data-diff-mode='inline']");
+        const splitBtn = view.get(".nb-diff [data-diff-mode='split']");
+        expect(inlineBtn.attributes("aria-checked")).toBe("true");
+        expect(inlineBtn.get("[data-label]").attributes("data-label")).toBeTruthy();
+        expect(splitBtn.get("[data-label]").attributes("data-label")).toBeTruthy();
+        await splitBtn.trigger("click");
+        expect(view.get(".nb-diff").attributes("data-mode")).toBe("split");
+        expect(splitBtn.attributes("aria-checked")).toBe("true");
+        view.unmount();
+    });
+
+    it("卡片内容溢出滚动时底部露出渐隐提示，滚到底后消失", async () => {
+        const view = wizard([approval("a", "edit")]);
+        const body = view.get(".acv-wizard-frame__body").element as HTMLElement;
+        Object.defineProperty(body, "scrollHeight", {configurable: true, value: 600});
+        Object.defineProperty(body, "clientHeight", {configurable: true, value: 240});
+        Object.defineProperty(body, "scrollTop", {configurable: true, writable: true, value: 0});
+        body.dispatchEvent(new Event("scroll"));
+        await nextTick();
+        expect(view.find("[data-wizard-scroll-more='bottom']").exists()).toBe(true);
+
+        body.scrollTop = 360;
+        body.dispatchEvent(new Event("scroll"));
+        await nextTick();
+        expect(view.find("[data-wizard-scroll-more='bottom']").exists()).toBe(false);
+        view.unmount();
+    });
+
+    it("S1：无参第三方工具常显完整工具名与来源插件、不折叠参数、写明“没有参数”，“以后都允许”标明具体工具", () => {
+        const view = wizard([{
+            ...approval("tp-empty", "wipe_cache"),
+            toolId: "acme.plugin.wipe_cache",
+            summary: "清理外部缓存",
+            args: {},
+            preview: {state: "ready", files: []},
+        }]);
+        expect(view.get("[data-approval-tool-plugin]").text()).toContain("acme.plugin");
+        expect(view.get("[data-approval-tool-id]").text()).toBe("acme.plugin.wipe_cache");
+        // 不折叠到详情里
+        expect(view.find("[data-approval-details]").exists()).toBe(false);
+        expect(view.get("[data-approval-no-args]").text()).toContain("没有参数");
+        const allowAlways = view.get("[data-approval-decision='allow-always']");
+        expect(allowAlways.text()).toContain("acme.plugin.wipe_cache");
+        expect(allowAlways.attributes("title")).toContain("acme.plugin.wipe_cache");
+        view.unmount();
+    });
+
+    it("S1：带参数的第三方工具即使有 summary 也不折叠参数，完整工具 ID 与参数同时可见", () => {
+        const view = wizard([{
+            ...approval("tp-args", "find"),
+            toolId: "mcp__github__find",
+            summary: "在远端仓库检索",
+            args: {repo: "org/secret", force: true},
+            preview: {state: "ready", files: []},
+        }]);
+        expect(view.get(".acv-wizard-frame__title").text()).toBe("执行操作");
+        expect(view.get("[data-approval-tool-plugin]").text()).toContain("mcp / github");
+        expect(view.get("[data-approval-tool-id]").text()).toBe("mcp__github__find");
+        expect(view.find("[data-approval-details]").exists()).toBe(false);
+        expect(view.get("[data-approval-args]").text()).toContain("org/secret");
+        expect(view.get("[data-approval-args]").text()).toContain("force");
+        view.unmount();
+    });
+
+    it("S1：运行命令带环境变量等额外字段或缺 command 时，把全部内容摆出来", () => {
+        const withEnv = wizard([{
+            ...approval("sh-env", "shell"),
+            toolId: "nbook.agent.shell",
+            args: {command: "bun test", cwd: "/repo", env: {NODE_ENV: "production", API_TOKEN: "redacted"}},
+            preview: {state: "ready", files: []},
+        }]);
+        expect(withEnv.get("[data-approval-command]").text()).toBe("bun test");
+        const extra = withEnv.get("[data-approval-shell-args]").text();
+        expect(extra).toContain("env");
+        expect(extra).toContain("API_TOKEN");
+        withEnv.unmount();
+
+        const missingCmd = wizard([{
+            ...approval("sh-nocmd", "shell"),
+            toolId: "nbook.agent.shell",
+            args: {script: "rm -rf /tmp/x", env: {FORCE: "1"}},
+            preview: {state: "ready", files: []},
+        }]);
+        expect(missingCmd.find("[data-approval-command]").exists()).toBe(false);
+        const all = missingCmd.get("[data-approval-shell-args]").text();
+        expect(all).toContain("script");
+        expect(all).toContain("rm -rf /tmp/x");
+        expect(all).toContain("FORCE");
+        missingCmd.unmount();
+    });
+
+    it("S2/S3：第三方 within 外层工具不冒充内置，且 args.file_path 进入头部路径芯片并保留完整 URI title", () => {
+        const view = wizard([{
+            ...approval("fp", "edit"),
+            toolId: "nbook.agent.edit",
+            within: {tool: "find", toolId: "mcp__github__find"},
+            args: {file_path: "projects://starflaw/正文/第42章_残炉.md"},
+            preview: {state: "ready", files: [{address: "projects://starflaw/正文/第42章_残炉.md", kind: "diff", before: "旧", after: "新"}]},
+        }]);
+        expect(view.get(".acv-wizard-frame__title").text()).toContain("mcp__github__find");
+        expect(view.get(".acv-wizard-frame__title").text()).not.toContain("查找界面元素");
+        const detail = view.get("[data-wizard-detail]");
+        expect(detail.text()).toBe("正文 / 第42章_残炉.md");
+        expect(detail.attributes("title")).toBe("projects://starflaw/正文/第42章_残炉.md");
+        view.unmount();
+    });
+
+    it("B2 & P0-3：单题单选无卡内其它框与未选死灰提交、标题可折行，再点已选可取消；多题单选填“其他”清空预设项", async () => {
+        const single: PendingInputView = {
+            kind: "question",
+            id: "q-b2",
+            toolCallId: "c-q-b2",
+            questions: [{
+                question: "第 42 章《残炉》结尾怎么收，更贴第二卷整体基调？",
+                options: [{label: "直白点破"}, {label: "借物喻情"}],
+            }],
+        };
+        const view = wizard([single]);
+        // 标题开启折行，单题单选默认无卡内“其他”输入框和死灰“提交”按钮
+        expect(view.get(".acv-wizard-frame").classes()).toContain("is-wrap-title");
+        expect(view.find("[data-question-other]").exists()).toBe(false);
+        expect(view.find("[data-question-submit]").exists()).toBe(false);
+
+        // 按数字键 2 选中选项 2：出现倒计时与“立即提交”
+        await view.get("[data-agent-wizard]").trigger("keydown", {key: "2"});
+        await nextTick();
+        expect(view.get("[data-question-option='2']").attributes("aria-checked")).toBe("true");
+        expect(view.find("[data-question-submit]").exists()).toBe(true);
+
+        // 再次点击选项 2 取消勾选并终止倒计时
+        await view.get("[data-question-option='2']").trigger("click");
+        await nextTick();
+        expect(view.get("[data-question-option='2']").attributes("aria-checked")).toBe("false");
+        expect(view.find("[data-question-confirming]").exists()).toBe(false);
+        expect(view.find("[data-question-submit]").exists()).toBe(false);
+        view.unmount();
+
+        // 多题中的单选题保留“其他”输入框：选预设后再填自定义回答，必须清空预设项，不提交互斥双答案
+        const multiView = wizard([question]);
+        await multiView.get("[data-question-option='2']").trigger("click");
+        await nextTick();
+        expect(multiView.get("[data-question-option='2']").attributes("aria-checked")).toBe("true");
+        await multiView.get("[data-question-other] input, input[data-question-other]").setValue("用风雪声收尾，不点破");
+        await nextTick();
+        expect(multiView.get("[data-question-option='2']").attributes("aria-checked")).toBe("false");
+        await multiView.get("[data-question-step='next']").trigger("click");
+        await multiView.get("[data-question-option='1']").trigger("click");
+        await multiView.get("[data-question-submit]").trigger("click");
+        expect(submitted(multiView)).toEqual([{
+            type: "input.submit",
+            batchKey: "q",
+            resolutions: {
+                kind: "question",
+                answer: {
+                    text: "视角？ 其他：用风雪声收尾，不点破\n人物？ 甲",
+                    data: {answers: [{selected: [], other: "用风雪声收尾，不点破"}, {selected: ["甲"]}]},
+                },
+            },
+        }]);
+        multiView.unmount();
+    });
+
+    it("B4：内层内容容器高度异步撑高（外盒 clientHeight 不变）时，ResizeObserver 触发底部渐隐提示更新", async () => {
+        const callbacks: Array<{target: Element; cb: ResizeObserverCallback}> = [];
+        const OriginalRO = globalThis.ResizeObserver;
+        globalThis.ResizeObserver = class MockRO implements ResizeObserver {
+            private cb: ResizeObserverCallback;
+            constructor(cb: ResizeObserverCallback) {
+                this.cb = cb;
+            }
+            observe(target: Element): void {
+                callbacks.push({target, cb: this.cb});
+            }
+            unobserve(): void {}
+            disconnect(): void {}
+        };
+        try {
+            const view = wizard([approval("b4", "edit")]);
+            const body = view.get(".acv-wizard-frame__body").element as HTMLElement;
+            const content = view.get(".acv-wizard-frame__content").element as HTMLElement;
+            let scrollHeight = 200;
+            Object.defineProperty(body, "scrollHeight", {configurable: true, get: () => scrollHeight});
+            Object.defineProperty(body, "clientHeight", {configurable: true, value: 240});
+            Object.defineProperty(body, "scrollTop", {configurable: true, writable: true, value: 0});
+            expect(view.find("[data-wizard-scroll-more='bottom']").exists()).toBe(false);
+
+            // 确认内层 content 容器也被 ResizeObserver 监听
+            const contentEntry = callbacks.find((entry) => entry.target === content);
+            expect(contentEntry).toBeDefined();
+            scrollHeight = 640;
+            contentEntry!.cb([], {} as ResizeObserver);
+            await nextTick();
+            expect(view.find("[data-wizard-scroll-more='bottom']").exists()).toBe(true);
+            view.unmount();
+        } finally {
+            globalThis.ResizeObserver = OriginalRO;
+        }
     });
 });

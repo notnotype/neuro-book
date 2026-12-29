@@ -102,6 +102,15 @@ const click = (selector: string): void => {
     expect(element, selector).not.toBeNull();
     element!.click();
 };
+async function pickSort(value: "updated" | "words"): Promise<void> {
+    const trigger = one<HTMLElement>("[data-author-sort]");
+    expect(trigger, "[data-author-sort]").not.toBeNull();
+    trigger!.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+    await vi.waitFor(() => expect(one(`[role="option"][data-value="${value}"]`)).not.toBeNull());
+    const option = one<HTMLElement>(`[role="option"][data-value="${value}"]`)!;
+    option.focus();
+    option.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+}
 const ready = (): Promise<void> => vi.waitFor(() => expect(one("[data-author-works-grid]")).not.toBeNull(), {timeout: 5000});
 const cardIds = (): string[] => all("[data-work-card]").map((card) => card.getAttribute("data-work-card") ?? "");
 /** 路由页面是按需加载的：第一次进某个页面要等它的块载入，比默认的 1 秒久。 */
@@ -153,7 +162,7 @@ describe("页头与列表", () => {
             },
         });
         await ready();
-        click('[data-testid="author-sort-words"]');
+        await pickSort("words");
         await vi.waitFor(() => expect(worksCalls(world)).toContain("GET /works?author=linqing&sort=words"));
 
         await world.site.router.push("/authors/other");
@@ -260,9 +269,9 @@ describe("排序与加载更多", () => {
         await ready();
         expect(cardIds()).toEqual(["a", "b", "c"]);
 
-        click('[data-testid="author-sort-words"]');
+        await pickSort("words");
         await vi.waitFor(() => expect(cardIds()).toEqual(["c", "a", "b"]));
-        click('[data-testid="author-sort-updated"]');
+        await pickSort("updated");
         await vi.waitFor(() => expect(cardIds()).toEqual(["a", "b", "c"]));
         expect(worksCalls(world)).toEqual(["GET /works?author=linqing&sort=updated", "GET /works?author=linqing&sort=words", "GET /works?author=linqing&sort=updated"]);
     });

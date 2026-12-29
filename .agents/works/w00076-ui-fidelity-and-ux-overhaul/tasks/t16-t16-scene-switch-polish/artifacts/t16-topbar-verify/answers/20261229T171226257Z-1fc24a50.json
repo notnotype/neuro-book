@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t16-t16-scene-switch-polish",
+    "artifactId": "t16-topbar-verify",
+    "answerId": "20261229T171226257Z-1fc24a50",
+    "artifactVersion": 1,
+    "contentHash": "c03d16209877bd1506c8b968fab6b7c45a6e4f3ddbce278978d31732fb0bd5a1",
+    "submittedAt": "2026-12-29T17:12:25.331Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t16-topbar-merge": "merge"
+    },
+    "comments": {},
+    "note": null
+}

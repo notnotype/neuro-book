@@ -90,7 +90,7 @@ function onAction(action: ViewAction): void {
 
 /* 压在页面内容上，要浮层的阴影；里面的停靠面只有贴边的轻阴影。 */
 .external-approvals__card {
-    --acv-dock-max-height: 60cqh;
+    --acv-dock-max-height: min(640px, 65vh);
     --acv-dock-margin: 0;
     width: 480px;
     max-width: 100%;

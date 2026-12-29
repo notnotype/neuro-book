@@ -63,7 +63,7 @@ describe("useWrite 单飞重入守卫（M2）", () => {
             const write = scope.run(() => useWrite())!;
             const firstGate = gate();
             let sent = 0;
-            const body: Envelope<{changed: boolean}> = {schema: "x", ok: true, data: {changed: true}, warnings: [], errors: [], instance: "i", revisions: {records: 1, activity: 1, sessions: 1, notify: 1, github: 1}};
+            const body: Envelope<{changed: boolean}> = {schema: "x", ok: true, data: {changed: true}, warnings: [], errors: [], instance: "i", revisions: {records: 1, activity: 1, sessions: 1, notify: 1, github: 1, now: 0}};
 
             const p1 = write.run(async () => {
                 sent += 1;

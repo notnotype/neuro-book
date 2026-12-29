@@ -285,6 +285,27 @@
             "deleteOne": "Delete report",
             "redactFailed": "Redaction failed; text not stored",
             "emptyTitle": "No issue reports yet",
+            "categories": {
+                "tool": "Tool",
+                "ui": "UI",
+                "cli": "CLI",
+                "provider": "Provider",
+                "canon": "Canon",
+                "plot": "Plot",
+                "agent": "Agent",
+                "doc": "Docs",
+                "other": "Other"
+            },
+            "fields": {
+                "expected": "Expected",
+                "steps": "Steps",
+                "recentErrors": "Recent tool errors"
+            },
+            "age": {
+                "seconds": "{{count}}s ago",
+                "minutes": "{{count}}m ago",
+                "hours": "{{count}}h ago"
+            },
             "statuses": {
                 "pending": "Waiting",
                 "sent": "Sent",
@@ -310,7 +331,11 @@
         "issueLine": {
             "label": "Reported an issue to the developers",
             "tool": "Tool",
-            "issue": "Summary"
+            "category": "Category",
+            "errorCode": "Error code",
+            "issue": "Summary",
+            "expected": "Expected",
+            "steps": "Steps"
         }
     },
     "issues": {

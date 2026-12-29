@@ -3,12 +3,13 @@
  * `externalAgentKey`。远程合同的实现（`remote.ts`）取同一份清单与指引。
  */
 
-import type {ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
+import type {SessionOwner, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
 import {EXTERNAL_PROFILE} from "../../shared/contracts";
 import type {ExternalAgentService, ExternalCallResult, ExternalGuide, ExternalProject, ExternalToolItem} from "../../shared/contracts";
+import {BOT_OWNER_PLUGIN} from "../../shared/external-chats";
 import type {OwnerRoots} from "../../shared/owner-roots";
 import {WORK, WRITING} from "../builtin/profiles/main";
 import type {ProjectNames} from "../project-names";
@@ -31,7 +32,10 @@ export interface ExternalAgentOptions {
     readonly ownerRoots: OwnerRoots;
     readonly projectNames: ProjectNames;
     /** 外部对话：认凭据，并把它们的调用与审批结局记进各自的记录。 */
-    readonly chats: Pick<ExternalChats, "credential" | "called" | "answered" | "approvalEnded">;
+    readonly chats: Pick<ExternalChats, "credential" | "botOf" | "called" | "answered" | "approvalEnded">;
+    /** Bot 的外部对话写完文件后交给归属插件：它提醒别的聊天，交回要接在结果后面的提示。 */
+    readonly attach?: (owner: SessionOwner, session: string) => void;
+    readonly wrote?: (owner: SessionOwner, session: string, details: unknown) => Promise<string | null>;
 }
 
 /** 连接层的失败换成一次失败的结果：同进程的入口只有“结果”一种出口。 */
@@ -125,11 +129,16 @@ export class ExternalAgent implements ExternalAgentService {
 
     async #call(input: CallInput, options: Parameters<ExternalCalls["call"]>[1]): Promise<ExternalCallResult> {
         const refused = (code: string, text: string): ExternalCallResult => ({status: "error", code, text});
-        const opened = await this.options.sessions.open({client: {name: input.client}, cwd: null, project: input.project, session: null, ...(input.chat === undefined ? {} : {chat: input.chat.id})});
+        const botId = input.chat === undefined ? null : this.options.chats.botOf(input.chat.id);
+        const owner: SessionOwner | null = botId === null ? null : {plugin: BOT_OWNER_PLUGIN, id: botId};
+        const opened = await this.options.sessions.open({client: {name: input.client}, cwd: null, project: input.project, session: null, ...(input.chat === undefined ? {} : {chat: input.chat.id}), ...(owner === null ? {} : {owner})});
         if (!opened.ok) return refused(opened.code, OPEN_FAILED[opened.code]);
+        if (owner !== null) this.options.attach?.(owner, opened.session);
         const outcome = await this.options.calls.call({session: opened.session, callId: crypto.randomUUID(), tool: input.tool, args: input.args, ...(input.chat === undefined ? {} : {chat: input.chat})}, options);
         if (!outcome.ok) return refused(outcome.code, REFUSED[outcome.code]);
         const {effect: _effect, ...result} = outcome.value;
-        return result;
+        if (owner === null || result.status !== "ok" || this.options.wrote === undefined) return result;
+        const notice = await this.options.wrote(owner, opened.session, result.details);
+        return notice === null ? result : {...result, text: result.text + notice};
     }
 }

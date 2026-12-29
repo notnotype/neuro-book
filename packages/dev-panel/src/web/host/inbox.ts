@@ -1,4 +1,4 @@
-import type {InboxConflict, InboxItem, InboxQuestion} from "./types.js";
+import type {InboxConflict, InboxItem, InboxQuestion, Overview} from "./types.js";
 
 /**
  * 首页收件箱按产物合并提问（t15 阶段 4 第 1 批，开发者 10-13）：一个产物出几道待答题时合成一行，注意力按“去哪个产物答”分，
@@ -42,4 +42,14 @@ export function groupInbox(items: readonly InboxItem[]): InboxRow[] {
         else if (item.askerActive === true || (asker.active === null && item.askerActive === false)) asker.active = item.askerActive;
     }
     return rows;
+}
+
+/**
+ * 等你处理的总件数：左轨、首页、此刻页与命令面板都用它，几处不会各说各的数。还没读到概览时是 null，不当成 0。
+ * 优先用服务端的合计（评审板、撞号、蜂群待拍板与终审、停下来等你的代理）；回包里没有它时按收件箱与蜂群的事项自己加。
+ */
+export function pendingCount(overview: Pick<Overview, "inbox" | "swarms" | "nowCounts"> | null): number | null {
+    if (!overview) return null;
+    if (overview.nowCounts) return overview.nowCounts.waitingTotal;
+    return groupInbox(overview.inbox).length + (overview.swarms ?? []).reduce((sum, swarm) => sum + swarm.needsOwnerCount, 0);
 }

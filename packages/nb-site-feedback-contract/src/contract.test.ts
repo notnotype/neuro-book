@@ -16,6 +16,8 @@ import {
     IssueBatchSchema,
     MessageSchema,
     PatchSurveyRequest,
+    REPORT_EXPORT_LIMIT,
+    ReportExportResponse,
     ResponseSchema,
     SurveyContentSchema,
     SurveySchema,
@@ -39,6 +41,8 @@ describe("路径与码（照 Spec 手写）", () => {
 
     it("管理接口在 /api/feedback/v1/admin/ 下（site.feedback 输入一节）", () => {
         expect(FEEDBACK_API_PREFIX).toBe("/api/feedback/v1");
+        expect(FEEDBACK_ADMIN_PATHS.reportsExport).toBe("/admin/reports/export");
+        expect(REPORT_EXPORT_LIMIT).toBe(5000);
         expect(Object.values(FEEDBACK_ADMIN_PATHS).every((path) => /^\/admin\/(?:surveys|reports|messages|usage)/u.test(path))).toBe(true);
     });
 
@@ -140,27 +144,42 @@ describe("schema 与规则对齐", () => {
 
 const ENVIRONMENT = {appVersion: "0.19.0", channel: "stable", form: "desktop", os: "linux", locale: "zh-CN"};
 const REPORT = {reportId: "r".repeat(22), tool: "canon_read", issue: "返回的版本与说明对不上", profile: "nbook.main", environment: ENVIRONMENT};
+const REPORT_V2 = {
+    ...REPORT,
+    category: "canon",
+    errorCode: "version-mismatch",
+    expected: "返回最新版本",
+    steps: "1. 读取\n2. 对比",
+    recentErrors: [{tool: "canon.chapters", code: "not-found", ageSec: 5}],
+};
 const MESSAGE = {format: 1, messageId: "m".repeat(22), category: "problem", title: "标题", body: "正文", contact: "a@b.cc", environment: ENVIRONMENT};
 
 describe("报告与反馈：schema 与规则对齐", () => {
     it("一批报告：IssueBatchSchema 与外壳加逐份规则的结论一致", () => {
         const samples: [string, unknown][] = [
-            ["合格", {format: 1, reports: [REPORT]}],
-            ["16 份", {format: 1, reports: Array.from({length: 16}, () => REPORT)}],
-            ["17 份", {format: 1, reports: Array.from({length: 17}, () => REPORT)}],
+            ["format 1 合格", {format: 1, reports: [REPORT]}],
+            ["format 1 16 份", {format: 1, reports: Array.from({length: 16}, () => REPORT)}],
+            ["format 1 17 份", {format: 1, reports: Array.from({length: 17}, () => REPORT)}],
             ["0 份", {format: 1, reports: []}],
-            ["format 是 2", {format: 2, reports: [REPORT]}],
+            ["format 2 合格", {format: 2, reports: [REPORT_V2]}],
+            ["format 2 6 份", {format: 2, reports: Array.from({length: 6}, () => REPORT_V2)}],
+            ["format 2 7 份", {format: 2, reports: Array.from({length: 7}, () => REPORT_V2)}],
+            ["format 2 缺 category", {format: 2, reports: [REPORT]}],
+            ["format 2 简述 2000 个四字节码点", {format: 2, reports: [{...REPORT_V2, issue: "𝄞".repeat(2000)}]}],
+            ["format 2 简述 2001 个四字节码点", {format: 2, reports: [{...REPORT_V2, issue: "𝄞".repeat(2001)}]}],
+            ["format 是 3", {format: 3, reports: [REPORT]}],
             ["外壳多一个键", {format: 1, reports: [REPORT], extra: 1}],
-            ["简述 501 个四字节码点", {format: 1, reports: [{...REPORT, issue: "𝄞".repeat(501)}]}],
-            ["简述 500 个四字节码点", {format: 1, reports: [{...REPORT, issue: "𝄞".repeat(500)}]}],
+            ["format 1 简述 501 个四字节码点", {format: 1, reports: [{...REPORT, issue: "𝄞".repeat(501)}]}],
+            ["format 1 简述 500 个四字节码点", {format: 1, reports: [{...REPORT, issue: "𝄞".repeat(500)}]}],
             ["profile 含大写", {format: 1, reports: [{...REPORT, profile: "User.Main"}]}],
             ["缺环境", {format: 1, reports: [{...REPORT, environment: undefined}]}],
             ["报告多一个键", {format: 1, reports: [{...REPORT, extra: 1}]}],
         ];
         for (const [name, sample] of samples) {
             const shape = issueBatchShape(sample);
+            const format = (sample as {format?: number}).format === 2 ? 2 : 1;
             const reports = (sample as {reports?: unknown[]}).reports ?? [];
-            const reportProblems = shape === null ? reports.flatMap((report, index) => issueReportIssues(report, `reports.${index}`)) : [];
+            const reportProblems = shape === null ? reports.flatMap((report, index) => issueReportIssues(report, `reports.${index}`, format)) : [];
             expect({name, schema: Value.Check(IssueBatchSchema, sample)}).toEqual({name, schema: shape === null && reportProblems.length === 0});
         }
     });
@@ -181,5 +200,14 @@ describe("报告与反馈：schema 与规则对齐", () => {
         for (const [name, sample] of samples) {
             expect({name, schema: Value.Check(MessageSchema, sample)}).toEqual({name, schema: messageIssues(sample).length === 0});
         }
+    });
+
+    it("报告导出响应的形状（GET reports/export）", () => {
+        const item = {...REPORT, day: "2026-11-20"};
+        expect(Value.Check(ReportExportResponse, {items: [item], total: 1, truncated: false, limit: 5000})).toBe(true);
+        expect(Value.Check(ReportExportResponse, {items: [], total: 0, truncated: false, limit: 5000})).toBe(true);
+        expect(Value.Check(ReportExportResponse, {items: [item], total: 5001, truncated: true, limit: 5000})).toBe(true);
+        expect(Value.Check(ReportExportResponse, {items: [item], total: 1, truncated: false, limit: 0})).toBe(false);
+        expect(Value.Check(ReportExportResponse, {items: [item], total: 1, truncated: false, limit: 5000, extra: true})).toBe(false);
     });
 });

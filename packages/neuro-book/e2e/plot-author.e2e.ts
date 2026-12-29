@@ -119,10 +119,10 @@ test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧
     await expect(await personCell(page, "哥哥就是星瑕", "星瑾")).toHaveText("不知道");
     await expect(secretRow(page, "哥哥就是星瑕").locator("[data-cell=\"reader\"]")).toHaveText(/^知道\s*第 1 章第 8 段起$/u);
 
-    const noPlan = table.getByRole("radio").filter({hasText: /^没打算怎么揭/u});
+    const noPlan = table.locator('[data-secrets-filter] button[data-filter-value="noPlan"]');
     const count = Number((await noPlan.innerText()).replace(/\D/gu, ""));
     await noPlan.click();
-    await expect(noPlan).toHaveAttribute("aria-checked", "true");
+    await expect(noPlan).toHaveAttribute("aria-pressed", "true");
     await expect(table.locator("[data-secret-row]")).toHaveCount(count);
     await expect(table.locator("[data-secret-row]")).toHaveText([/软禁处留着的是魔偶/u]);
 });
@@ -266,12 +266,14 @@ test("验收 5 的页头：作品有两条线时，展开时光胶囊选一条�
     await expect(lineItem(page)).toHaveText("故事线：按章节自动");
 
     await openTime(page);
-    await expect(lineChoice(page).getByRole("radio", {name: "按章节自动"})).toBeChecked();
-    await lineChoice(page).getByRole("radio", {name: "重来的那个晚上"}).click();
+    await expect(lineChoice(page)).toContainText("按章节自动");
+    await lineChoice(page).click();
+    await page.getByRole("option", {name: "重来的那个晚上"}).click();
     await expect(capsule).toContainText("重来的那个晚上");
     await expect(lineItem(page)).toHaveText("故事线：重来的那个晚上");
 
-    await lineChoice(page).getByRole("radio", {name: "按章节自动"}).click();
+    await lineChoice(page).click();
+    await page.getByRole("option", {name: "按章节自动"}).click();
     await expect(capsule).toContainText("主线");
     await expect(lineItem(page)).toHaveText("故事线：按章节自动");
 });
@@ -309,10 +311,20 @@ async function horizontalScrolls(root: Locator): Promise<string[]> {
     });
 }
 
-/** 分段筛选的标签都完整显示（没被截断），选中的那一段有实底（换行的分段没有滑动指示块，选中项自己画底色）。 */
+/** 看法切换（ViewSwitch）或单行筛选（FilterBar）的可见项标签完整显示，且当前选中项具有浮起实底面色。 */
 async function segmentsReadable(root: Locator): Promise<void> {
+    const filterGroup = root.locator("[data-secrets-filter], [data-decisions-filter]").first();
+    if ((await filterGroup.count()) > 0) {
+        const result = await filterGroup.evaluate((group) => ({
+            truncated: [...group.querySelectorAll<HTMLElement>("button[data-filter-roving] .truncate")].filter((label) => label.scrollWidth > label.clientWidth + 1).map((label) => label.textContent),
+            checked: getComputedStyle(group.querySelector("button[data-filter-roving][aria-pressed='true'], button[data-filter-more][data-has-active='true']")!).backgroundColor,
+        }));
+        expect(result.truncated).toEqual([]);
+        expect(result.checked).not.toBe("rgba(0, 0, 0, 0)");
+        return;
+    }
     const result = await root.getByRole("radiogroup").first().evaluate((group) => ({
-        truncated: [...group.querySelectorAll("[role=\"radio\"] .truncate")].filter((label) => label.scrollWidth > label.clientWidth + 1).map((label) => label.textContent),
+        truncated: [...group.querySelectorAll<HTMLElement>("[role=\"radio\"] .truncate")].filter((label) => label.scrollWidth > label.clientWidth + 1).map((label) => label.textContent),
         checked: getComputedStyle(group.querySelector("[role=\"radio\"][aria-checked=\"true\"]")!).backgroundColor,
     }));
     expect(result.truncated).toEqual([]);

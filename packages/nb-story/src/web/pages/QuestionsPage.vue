@@ -4,7 +4,8 @@
  * 带条数）、按字或人物搜；每条带状态标签与“进展几次、最近一次”；展开看相关情节与从提出到每次进展的历程。琐碎的悬念
  * 收在“琐碎”一组里，默认折叠。从别的页点进来时（book.jump）展开并滚到那一条。
  */
-import {Badge, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Badge, FilterBar, Input, Select} from "@notnotype/nb-ui/components";
+import type {FilterBarOption, SelectOption} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {useBook} from "../host/book";
@@ -31,18 +32,24 @@ const openCount = useStoryQuery("questions.list", () => ({state: "open", limit: 
 const partialCount = useStoryQuery("questions.list", () => ({state: "partial", limit: 1}) as const);
 const answeredCount = useStoryQuery("questions.list", () => ({state: "answered", limit: 1}) as const);
 const allCount = useStoryQuery("questions.list", () => ({limit: 1}));
-const counted = (label: string, value: number | undefined) => (value === undefined ? label : `${label} ${value}`);
-const stateOptions = computed(() => {
+const stateOptions = computed<FilterBarOption[]>(() => {
     const open = openCount.data.value?.total;
     const partial = partialCount.data.value?.total;
+    const unsolved = open !== undefined && partial !== undefined ? open + partial : undefined;
+    const answered = answeredCount.data.value?.total;
+    const all = allCount.data.value?.total;
     return [
-        {value: "unsolved", label: counted("没解开", open !== undefined && partial !== undefined ? open + partial : undefined)},
-        {value: "open", label: counted("未解", open)},
-        {value: "partial", label: counted("有进展", partial)},
-        {value: "answered", label: counted("已解", answeredCount.data.value?.total)},
-        {value: "all", label: counted("全部", allCount.data.value?.total)},
+        {value: "unsolved", label: "没解开", iconClass: "i-lucide-circle-help", ...(unsolved !== undefined ? {count: unsolved} : {})},
+        {value: "open", label: "未解", iconClass: "i-lucide-circle-dashed", ...(open !== undefined ? {count: open} : {})},
+        {value: "partial", label: "有进展", iconClass: "i-lucide-clock", ...(partial !== undefined ? {count: partial} : {})},
+        {value: "answered", label: "已解", iconClass: "i-lucide-circle-check", ...(answered !== undefined ? {count: answered} : {})},
+        {value: "all", label: "全部", iconClass: "i-lucide-layers", ...(all !== undefined ? {count: all} : {})},
     ];
 });
+const SORT_OPTIONS: SelectOption[] = [
+    {value: "recent", label: "最近有进展", iconClass: "i-lucide-arrow-down-wide-narrow"},
+    {value: "raised", label: "按提出顺序", iconClass: "i-lucide-arrow-up-narrow-wide"},
+];
 const total = computed(() => (state.value === "unsolved" ? (openCount.data.value && partialCount.data.value ? openCount.data.value.total + partialCount.data.value.total : null) : list.total.value));
 const rows = computed(() => list.items.value.filter(item => state.value !== "unsolved" || item.state !== "answered"));
 const main = computed(() => rows.value.filter(item => !item.trivial));
@@ -85,9 +92,29 @@ function toggle(id: string): void {
         <div class="story-page-body">
             <h1 class="story-page-title">悬念 <span class="sub">截至{{ book.atLabel.value }}<template v-if="total !== null">，共 {{ total }} 条</template></span></h1>
             <div class="flex flex-wrap items-center gap-2">
-                <SegmentedControl v-model="state" size="xs" :options="stateOptions" aria-label="按状态筛" />
-                <SegmentedControl v-model="sort" size="xs" :options="[{value: 'recent', label: '最近有进展'}, {value: 'raised', label: '按提出顺序'}]" aria-label="排序" />
-                <div class="w-44"><Input v-model="text" size="sm" icon-class="i-lucide-search" placeholder="按字或人物搜" /></div>
+                <div class="min-w-0 flex-1 basis-64">
+                    <FilterBar
+                        size="sm"
+                        hide-empty
+                        :model-value="state"
+                        :options="stateOptions"
+                        aria-label="按状态筛"
+                        data-testid="questions-state-filter"
+                        @update:model-value="value => (state = value as 'unsolved' | 'open' | 'partial' | 'answered' | 'all')"
+                    />
+                </div>
+                <div class="flex shrink-0 flex-wrap items-center gap-2">
+                    <Select
+                        class="w-36 max-w-full"
+                        size="sm"
+                        :model-value="sort"
+                        :options="SORT_OPTIONS"
+                        aria-label="排序"
+                        data-testid="questions-sort-select"
+                        @update:model-value="value => (sort = value as 'recent' | 'raised')"
+                    />
+                    <div class="w-44 max-w-full"><Input v-model="text" size="sm" icon-class="i-lucide-search" placeholder="按字或人物搜" /></div>
+                </div>
             </div>
             <PagedList class="mt-2" :items="main" :total="list.total.value" :loading="list.loading.value" :has-more="list.hasMore.value" :error="list.error.value?.text ?? null" empty-text="没有悬念" @more="list.more()" @retry="list.reload()">
                 <template #item="{item}">

@@ -683,6 +683,15 @@ describe("压缩（runtime.md 输出 46–52，t11）", () => {
         expect(transcript.usage().context).toBe(820);
     });
 
+    test("迁入的回复没有用量：上下文读数不清零，不计进单价未知的次数，消息上也没有用量", () => {
+        const none = {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: null, complete: false};
+        const imported = turn(2, 2).map((event) => (event.type === "assistant" ? {...event, data: {...event.data, usage: none}} : event));
+        const transcript = createKernelTranscript();
+        transcript.applyPath([...turn(1, 1), ...imported]);
+        expect(transcript.usage()).toMatchObject({context: 900, unpriced: 0});
+        expect(transcript.messages().filter((message) => message.kind === "assistant").map((message) => message.usage !== undefined)).toEqual([true, false]);
+    });
+
     test("shake：没有调模型、没有摘要、没有放回；省略的条数写在详情里，原来的消息都还在", () => {
         const transcript = createKernelTranscript();
         transcript.applyPath([...turn(1, 1), ...turn(2, 10), {id: "c", type: "compaction", at: 20, data: {method: "nbook.agent.shake", firstKeptEntryId: "t1", replacement: null, omitted: [{entryId: "r1", placeholder: "…"}, {entryId: "r2", placeholder: "…"}], tokensBefore: 3_000, tokensAfter: 1_000, details: {require: []}}}]);
@@ -1136,6 +1145,22 @@ const pathOf = (events: readonly Ev[]): KernelTranscript => {
 };
 const lastError = (transcript: KernelTranscript) => transcript.messages().filter((message) => message.kind === "error").at(-1);
 
+describe("宿主迁入历史时留的记号（harness/runtime.md 输出 147）", () => {
+    test("宿主认得的画成换模型的轻痕，不认得的不画，都不算认不出的事件", () => {
+        const events = [ev("hostMarked", {data: {kind: "switch", to: "GPT-6"}}), ev("hostMarked", {data: {kind: "later"}})];
+        const reduce = (options: Parameters<typeof createKernelTranscript>[0]) => {
+            const transcript = createKernelTranscript(options);
+            transcript.applyPath(events);
+            return transcript;
+        };
+        const known = reduce({switchOf: (data) => (data as {kind: string; to?: string}).kind === "switch" ? {model: (data as {to: string}).to, back: {modelKey: "ds/v4", label: "DeepSeek"}} : null});
+        expect(known.messages()).toMatchObject([{kind: "system", id: events[0]!.id, timestamp: events[0]!.at, source: "model_switch", label: {key: "stream.switchedTo", params: {model: "GPT-6"}}, text: "", modelSwitch: {model: "GPT-6", back: {modelKey: "ds/v4", label: "DeepSeek"}}}] as never);
+        expect(known.problems()).toEqual([]);
+        const plain = reduce({});
+        expect([plain.messages(), plain.problems()]).toEqual([[], []]);
+    });
+});
+
 describe("继续：叶子上最后一次对话运行停在当中（conversation.md 输出 9）", () => {
     test("出错收口、会话空闲：给“继续”；出错只在会话空闲时给，状态帧还说在跑时先不给", () => {
         const transcript = pathOf(erroredRun("network", {status: 503}));
@@ -1223,9 +1248,15 @@ describe("原因按请求号对应，错误块写原因（输出 18）", () => {
         expect(lastError(compaction)).toMatchObject({message: {key: "harness.causeLine.disconnected"}});
     });
 
-    test("拦截层不调 next、没有 modelStarted 的失败按对话请求处理，状态码照用", () => {
+    test("拦截层不调 next、没有 modelStarted 的失败按对话请求处理，状态码照用；turnError 在空闲收口时给出 runId 与含状态码的原因", () => {
         const transcript = pathOf([runStarted(), turnStarted(), failed(1, "provider", {status: 500}), turnEnded("error"), runEnded("error", "r", {kind: "provider"})]);
         expect(lastError(transcript)).toMatchObject({message: {key: "harness.causeLine.providerStatus", params: {status: 500}}});
+        expect(transcript.turnError()).toEqual({runId: "r", cause: {kind: "provider", status: 500}});
+
+        const authFailed = pathOf([runStarted("r-auth"), turnStarted(), modelStarted(1), failed(1, "auth", {status: 401}), turnEnded("error"), runEnded("error", "r-auth", {kind: "auth"})]);
+        expect(authFailed.turnError()).toEqual({runId: "r-auth", cause: {kind: "auth", status: 401}});
+        authFailed.applyEvent(ev("contextCleared"));
+        expect(authFailed.turnError()).toBeNull();
     });
 
     test("内核与守卫写的码用自己的说法，比原因优先；首事件超时的错误块指向设置", () => {
@@ -1816,5 +1847,30 @@ describe("续跑的运行间空档（runSpans 与轮用时）", () => {
         // 关闭那一刻是第一次运行的结束：工具等的那 120 秒算它自己的时间，关闭之后的 10 秒是空档。
         expect(durations(transcript, session.clock.now())).toEqual([120_000]);
         await expectConsistent(session, transcript);
+    });
+});
+
+describe("F1 乐观消息与快照队列收敛", () => {
+    test("queued: true 的在途乐观消息在快照已含同 commandId 时自动撤掉并由排队区展示；markOptimisticPending 可把 unknown 复位为 pending", () => {
+        const transcript = createKernelTranscript();
+        transcript.addOptimistic({id: "opt-q", commandId: "cmd-q", text: "排队话", timestamp: 1, queued: true});
+        transcript.addOptimistic({id: "opt-m", commandId: "cmd-m", text: "合并话", timestamp: 2});
+        expect(transcript.hasOptimistic("opt-q")).toBe(true);
+        transcript.markOptimisticUnknown("opt-q");
+        expect((transcript.messages()[0] as {delivery?: string}).delivery).toBe("unknown");
+        transcript.markOptimisticPending("opt-q");
+        expect((transcript.messages()[0] as {delivery?: string}).delivery).toBe("pending");
+
+        transcript.applySnapshot({
+            head: 1,
+            buffer: [
+                {id: "b-host", commandId: "cmd-host", mode: "followup", state: "ready", input: {text: "宿主话"}, by: {kind: "host", source: {plugin: "p", label: "系统"}}},
+                {id: "b-q", commandId: "cmd-q", mode: "followup", state: "ready", input: {text: "排队话"}},
+                {id: "b-m", commandId: "cmd-m", mode: "followup", state: "ready", input: {text: "合并话"}},
+            ],
+        });
+        expect(transcript.hasOptimistic("opt-q")).toBe(false);
+        expect(transcript.hasOptimistic("opt-m")).toBe(true);
+        expect(transcript.queue().map((item) => item.text)).toEqual(["宿主话", "排队话"]);
     });
 });

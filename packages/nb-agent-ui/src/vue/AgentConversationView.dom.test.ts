@@ -71,13 +71,14 @@ function controllableResolver() {
     return {requests, resolveMarkdownAsset};
 }
 
-function mountView(locale: AgentLocale, services: Partial<AgentConversationServices> = {}, options: {ctx?: AgentConversationContext; registry?: typeof registry; plain?: boolean; header?: boolean; processDisclosure?: "collapsed" | "live"; bareServices?: boolean; markdownPreview?: (text: string) => string; promptBareness?: (texts: readonly string[]) => boolean; port?: TextPort; viewMode?: "turns" | "raw"; attachTo?: HTMLElement} = {}) {
+function mountView(locale: AgentLocale, services: Partial<AgentConversationServices> = {}, options: {ctx?: AgentConversationContext; registry?: typeof registry; plain?: boolean; header?: boolean; processDisclosure?: "collapsed" | "live"; bareServices?: boolean; markdownPreview?: (text: string) => string; promptBareness?: (texts: readonly string[]) => boolean; port?: TextPort; viewMode?: "turns" | "raw"; viewSwitch?: boolean; attachTo?: HTMLElement} = {}) {
     return mount(AgentConversationView, {
         ...(options.port === undefined ? {} : {global: {provide: {[TEXT_PORT_KEY as symbol]: options.port}}}),
         props: {
             ...(options.header === undefined ? {} : {header: options.header}),
             ...(options.processDisclosure === undefined ? {} : {processDisclosure: options.processDisclosure}),
             ...(options.viewMode === undefined ? {} : {viewMode: options.viewMode}),
+            ...(options.viewSwitch === undefined ? {} : {viewSwitch: options.viewSwitch}),
             ctx: options.ctx ?? context(),
             registry: options.registry ?? registry,
             locale,
@@ -163,18 +164,69 @@ describe("AgentConversationView", () => {
         };
         const roles = (view: ReturnType<typeof mountView>) => ({assistant: view.get('[data-role="assistant"] .acv-role').text(), user: view.get('[data-role="user"] .acv-role').text()});
 
-        it("会话档与 bot 档的助手一侧都写会话的 Profile 名，不写 bot 的名字、不画 bot 的头像；用户一侧写“我”", () => {
-            const plain = mountView("zh-CN", {}, {ctx: turnCtx({profileName: "星璃"})});
+        it("会话档与 bot 档的助手一侧写会话的 Profile 名、有头像时画圆角方头像；用户一侧仅留读屏“我”、时间显示时分悬停看完整时间；模型标签与轮末用量保留供悬停与键盘聚焦显现", () => {
+            const atUser = new Date(2026, 9, 20, 16, 40, 23).getTime();
+            const atBot = new Date(2026, 9, 20, 16, 41, 9).getTime();
+            const timed = (ctx: AgentConversationContext): AgentConversationContext => ({
+                ...ctx,
+                messages: [
+                    {...ctx.messages[0]!, timestamp: atUser},
+                    {...ctx.messages[1]!, timestamp: atBot},
+                ],
+            });
+            const plain = mountView("zh-CN", {}, {ctx: timed(turnCtx({profileName: "星璃"}))});
             expect(roles(plain)).toEqual({assistant: "星璃", user: "我"});
+            expect(plain.get('[data-role="user"] .acv-role').classes()).toContain("sr-only");
+            expect(plain.get('[data-role="user"] time.acv-meta').text()).toBe("16:40");
+            expect(plain.get('[data-role="user"] time.acv-meta').attributes("title")).toContain("16:40:23");
+            expect(plain.get('[data-role="assistant"] time.acv-meta').text()).toBe("16:41");
+            expect(plain.get('[data-role="assistant"] time.acv-meta').attributes("title")).toContain("16:41:09");
+            expect(plain.find('[data-role="assistant"] [data-turn-avatar]').exists()).toBe(false);
             plain.unmount();
-            const bot = mountView("zh-CN", {}, {ctx: turnCtx({profileName: "星璃", identity: {name: "小星", avatar: "/api/nbook.bots/avatar/xiaoxing"}, avatar: "/api/nbook.bots/avatar/xiaoxing"}, {placement: "dock", canCreate: false})});
+
+            const bot = mountView("zh-CN", {}, {ctx: timed(turnCtx({profileName: "星璃", identity: {name: "小星", avatar: "/api/nbook.bots/avatar/xiaoxing"}, avatar: "/api/nbook.bots/avatar/xiaoxing"}, {placement: "dock", canCreate: false}))});
             expect(roles(bot)).toEqual({assistant: "星璃", user: "我"});
+            expect(bot.get('[data-role="user"] .acv-role').classes()).toContain("sr-only");
             expect(bot.get('[data-role="assistant"]').text()).not.toContain("小星");
-            expect(bot.find('[data-role="assistant"] img').exists()).toBe(false);
-            // 模型标签与轮末用量行照旧（评审板 Q1、Q2 定为不改）。
+            expect(bot.get('[data-role="assistant"] [data-turn-avatar]').attributes("src")).toBe("/api/nbook.bots/avatar/xiaoxing");
             expect(bot.find('[data-role="assistant"] .acv-badge--model').text()).toBe("deepseek-chat");
-            expect(bot.find(".acv-usage").exists()).toBe(true);
+            expect(bot.get(".acv-usage").attributes("tabindex")).toBe("0");
             bot.unmount();
+
+            // 来自父 Agent 的消息（带 author）不是用户自己，角色名照常可见（不带 sr-only）。
+            const parentCtx = turnCtx({profileName: "核查员"});
+            parentCtx.messages = [
+                {kind: "user", id: "u-parent", timestamp: atUser, intent: "normal", blocks: [{kind: "text", text: "去查一下"}], contentOmitted: false, author: {label: "星璃", icon: "i-lucide-sparkles"}},
+                parentCtx.messages[1]!,
+            ];
+            const fromParent = mountView("zh-CN", {}, {ctx: parentCtx});
+            expect(fromParent.get('[data-role="user"] .acv-role').text()).toBe("星璃");
+            expect(fromParent.get('[data-role="user"] .acv-role').classes()).not.toContain("sr-only");
+            fromParent.unmount();
+        });
+
+        it("提问工具的常显节点带正常字体类（acv-node-card--prose），避免中文题目落进等宽字体", () => {
+            const ctx = context();
+            ctx.run = {status: "waiting", phase: ""};
+            ctx.messages = [
+                ctx.messages[0]!,
+                {
+                    kind: "assistant",
+                    id: "a-ask",
+                    timestamp: 2,
+                    status: "streaming",
+                    text: "",
+                    thinking: "",
+                    model: "m",
+                    toolCalls: [{id: "c-ask", name: "ask", status: "running", args: {questions: [{question: "第 42 章末尾收尾语气定哪一种？"}]}}],
+                    contentOmitted: false,
+                },
+            ];
+            const view = mountView("zh-CN", {}, {ctx});
+            const card = view.get("[data-node] .nb-collapsible-card");
+            expect(card.classes()).toContain("acv-node-card--prose");
+            expect(card.text()).toContain("第 42 章末尾收尾语气定哪一种？");
+            view.unmount();
         });
 
         it("Profile 名为空写“助手”；英文界面里写英文的缺省名", () => {
@@ -969,7 +1021,7 @@ describe("宿主每秒换 now", () => {
         expect(view.find("[data-agent-dock]").exists()).toBe(true);
         expect(view.find("[data-agent-wizard]").exists()).toBe(false);
         expect(view.get(".acv-composer").isVisible()).toBe(true);
-        expect(view.get("[role='status']").text()).toContain("子代理「核对员」：要你批准 write");
+        expect(view.get("[role='status']").text()).toContain("子代理「核对员」：写入《a》");
 
         await view.setProps({ctx: {...context(), pendingInputs: [docked, blocking]}});
         expect(view.get("[data-agent-wizard]").text()).toContain("视角？");
@@ -1024,6 +1076,8 @@ describe("宿主每秒换 now", () => {
         const approval = (id: string, tool: string, source?: {sessionId: string; name: string; icon: string}) => ({kind: "approval" as const, id, toolCallId: `c-${id}`, tool, args: {}, preview: {state: "ready" as const, files: []}, ...(source === undefined ? {} : {source})});
         const child = {sessionId: "child-1", name: "核对员", icon: "i-lucide-bot"};
         const view = mountView("zh-CN", {}, {ctx: dockCtx([approval("a1", "write"), approval("a2", "shell"), approval("a3", "write"), approval("a4", "write", child)])});
+        // bot 档停靠区默认收成安静的一行，点开后就地答（fusion.md 规则 3）。
+        await view.get("[data-dock-expand]").trigger("click");
         await view.get("[data-approval-decision='allow-session']").trigger("click");
         const submitted = (view.emitted("action") ?? []).map(([action]) => action as AgentViewAction).filter((action) => action.type === "input.submit");
         expect(submitted.map((action) => action.type === "input.submit" ? [action.batchKey, action.resolutions, action.sessionId ?? null] : null)).toEqual([
@@ -1036,7 +1090,8 @@ describe("宿主每秒换 now", () => {
     it("placement 为 dock：显示名都是 write 的 canon 写入与内置 write，“本会话都批准”不带过去；读屏播报写宿主给的标题", async () => {
         const approval = (id: string, toolId: string, title?: string) => ({kind: "approval" as const, id, toolCallId: `c-${id}`, tool: "write", toolId, ...(title === undefined ? {} : {title}), args: {}, preview: {state: "ready" as const, files: []}});
         const view = mountView("zh-CN", {}, {ctx: dockCtx([approval("a1", "nbook.canon.write", "修改设定"), approval("a2", "nbook.agent.write"), approval("a3", "nbook.canon.write", "修改设定")])});
-        expect(view.get("[role='status']").text()).toContain("要你批准 修改设定");
+        expect(view.get("[role='status']").text()).toContain("修改设定");
+        await view.get("[data-dock-expand]").trigger("click");
         await view.get("[data-approval-decision='allow-session']").trigger("click");
         const submitted = (view.emitted("action") ?? []).map(([action]) => action as AgentViewAction).filter((action) => action.type === "input.submit");
         expect(submitted.map((action) => action.type === "input.submit" ? action.batchKey : null)).toEqual(["a1", "a3"]);
@@ -1409,6 +1464,31 @@ describe("登记的顶栏动作（验收 36）", () => {
     });
 });
 
+describe("头上的视图切换（Spec“顶栏”）", () => {
+    it("viewSwitch 才画；一按就换并发出 update:viewMode；盖着一页时不画，“⋯”里的切换照旧在", async () => {
+        const plain = mountView("zh-CN");
+        expect(plain.find("[data-header-views]").exists()).toBe(false);
+        plain.unmount();
+
+        const view = mountView("zh-CN", {}, {viewSwitch: true});
+        const chosen = () => view.get("[data-header-views] [aria-checked='true']").attributes("data-value");
+        expect(chosen()).toBe("turns");
+        expect(view.find("[data-raw-view]").exists()).toBe(false);
+        await view.get("[data-header-views] [data-value='raw']").trigger("click");
+        expect(chosen()).toBe("raw");
+        expect(view.find("[data-raw-view]").exists()).toBe(true);
+        expect(view.emitted("update:viewMode")).toEqual([["raw"]]);
+        await view.setProps({covered: true});
+        expect(view.find("[data-header-views]").exists()).toBe(false);
+        const menu = view.findAllComponents({name: "DropdownMenu"}).find((item) => (item.props("items") as {id: string}[]).some((entry) => entry.id === "toggle-view-mode"))!;
+        await view.setProps({covered: false});
+        menu.vm.$emit("select", "toggle-view-mode");
+        await nextTick();
+        expect(chosen()).toBe("turns");
+        view.unmount();
+    });
+});
+
 describe("只有表情的用户消息不画气泡（Spec“消息”）", () => {
     // 宿主的判断：拼起来去掉空白后恰好是一个表情写法。
     const promptBareness = (texts: readonly string[]): boolean => texts.join("").trim() === ":lyra/开心:";
@@ -1756,5 +1836,186 @@ describe("插进来的消息（t49 切片 3）", () => {
         expect(usageText({...withMessages(...messages), runSpans: spans})).toContain("2:00");
         expect(usageText({...withMessages(...messages), runSpans: spans})).not.toContain("5:00");
         expect(usageText(withMessages(...messages))).toContain("5:00");
+    });
+
+    it("F5：轮次结束自动收起或手动切换过程时，批活条保持同一实例不重挂，展开状态与内部焦点不丢", async () => {
+        let mounts = 0;
+        const BatchStub = defineComponent({
+            props: {calls: {type: Array, required: true}, ctx: {type: Object, required: true}},
+            setup() {
+                mounts += 1;
+                const open = ref(false);
+                return () => h("div", {"data-batch-probe": ""}, [
+                    h("button", {type: "button", "data-batch-toggle": "", "aria-expanded": String(open.value), onClick: () => { open.value = !open.value; }}, "批活"),
+                    open.value ? h("button", {type: "button", "data-batch-item": ""}, "明细") : null,
+                ]);
+            },
+        });
+        const customRegistry = createAgentViewRegistry([
+            builtinRolesContribution,
+            builtinToolsContribution,
+            builtinMessageActionsContribution,
+            builtinComposerContribution,
+            {
+                source: "test.batch",
+                tools: [{
+                    id: "test.spawn",
+                    toolNames: ["agent_spawn"],
+                    label: "派活",
+                    icon: "i-lucide-bot",
+                    category: "other",
+                    presentation: "node",
+                    node: BatchStub,
+                    groupOf: (_call, {placement}) => (placement === "dock" ? "batch" : null),
+                    groupNode: BatchStub,
+                    summary: () => "",
+                }],
+            },
+        ]);
+        const runningCtx: AgentConversationContext = {
+            ...context(),
+            interaction: {...context().interaction, placement: "dock"},
+            run: {status: "running", phase: ""},
+            messages: [
+                user("u1", 1),
+                {
+                    kind: "assistant",
+                    id: "a1",
+                    timestamp: 2,
+                    status: "streaming",
+                    text: "",
+                    thinking: "",
+                    model: "m",
+                    contentOmitted: false,
+                    toolCalls: [
+                        {id: "t-read", name: "read", status: "success", args: {path: "a.md"}},
+                        {id: "t-sub", name: "agent_spawn", status: "success", args: {name: "查旧俗"}},
+                    ],
+                },
+            ],
+        };
+        const view = mountView("zh-CN", {}, {ctx: runningCtx, registry: customRegistry});
+        await view.get("[data-batch-toggle]").trigger("click");
+        const itemBtn = view.get("[data-batch-item]").element as HTMLButtonElement;
+        itemBtn.focus();
+        expect(document.activeElement).toBe(itemBtn);
+        expect(mounts).toBe(1);
+
+        // 轮次结束：过程收起成摘要，批活条不得卸载重挂，展开状态与焦点必须原样保留。
+        await view.setProps({
+            ctx: {
+                ...runningCtx,
+                run: {status: "idle", phase: ""},
+                messages: [
+                    user("u1", 1),
+                    {...runningCtx.messages[1] as Extract<AgentConversationContext["messages"][number], {kind: "assistant"}>, status: "done"},
+                    assistant("a2", 3, "派出去查了。"),
+                ],
+            },
+        });
+        await nextTick();
+        expect(view.get("[data-turn-summary]").attributes("aria-expanded")).toBe("false");
+        expect(mounts).toBe(1);
+        expect(view.get("[data-batch-toggle]").attributes("aria-expanded")).toBe("true");
+        expect(document.activeElement).toBe(itemBtn);
+
+        // 手动展开再收起过程摘要，同样不重挂批活条。
+        await view.get("[data-turn-summary]").trigger("click");
+        await nextTick();
+        await view.get("[data-turn-summary]").trigger("click");
+        await nextTick();
+        expect(mounts).toBe(1);
+        expect(view.get("[data-batch-toggle]").attributes("aria-expanded")).toBe("true");
+        view.unmount();
+    });
+
+    it("V1：助手消息头时间紧接状态徽章（等你处理/运行中），悬停模型名排在状态徽章之后，中间不留隐形空白断层", () => {
+        const waitingCtx: AgentConversationContext = {
+            ...context(),
+            run: {status: "waiting", phase: ""},
+            messages: [
+                user("u1", 1),
+                {kind: "assistant", id: "a1", timestamp: 2, status: "done", text: "准备修改。", thinking: "", model: "claude-sonnet-4-6", toolCalls: [], contentOmitted: false},
+            ],
+        };
+        const view = mountView("zh-CN", {}, {ctx: waitingCtx});
+        const head = view.get("[data-role='assistant'] .acv-message__head").element;
+        const timeEl = head.querySelector(".acv-meta--reply-time")!;
+        const stateEl = head.querySelector(".acv-badge--state")!;
+        const modelEl = head.querySelector(".acv-badge--model")!;
+        expect(timeEl).not.toBeNull();
+        expect(stateEl).not.toBeNull();
+        expect(modelEl).not.toBeNull();
+        // 时间在状态之前，模型名在状态之后（不夹在时间与状态之间）
+        expect(Boolean(timeEl.compareDocumentPosition(stateEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+        expect(Boolean(stateEl.compareDocumentPosition(modelEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+        view.unmount();
+    });
+
+    it("S3：工具详情 diff 代码块与运行中思维链摘要在 title 保留未剥离前缀的原始 URI", async () => {
+        const rawUri = "projects://starflaw/正文/第42章_残炉.md";
+        const ctx: AgentConversationContext = {
+            ...context(),
+            run: {status: "running", phase: ""},
+            messages: [
+                user("u1", 1),
+                {
+                    kind: "assistant",
+                    id: "a1",
+                    timestamp: 2,
+                    status: "streaming",
+                    text: "",
+                    thinking: "",
+                    model: "m",
+                    contentOmitted: false,
+                    toolCalls: [
+                        {id: "t-edit", name: "edit", toolId: "nbook.agent.edit", status: "running", args: {path: rawUri, old_string: "霜渡", new_string: "断霜津"}},
+                    ],
+                },
+            ],
+        };
+        const view = mountView("zh-CN", {}, {ctx});
+        // 思维链摘要显示可读路径，title 保留完整原始 URI
+        const summary = view.get("[data-chain-summary]");
+        expect(summary.text()).toContain("正文 / 第42章_残炉.md");
+        expect(summary.text()).not.toContain("projects://");
+        expect(summary.attributes("title")).toContain(rawUri);
+
+        // 展开思维链与步骤详情，代码块 label 显示可读路径，title 保留完整原始 URI
+        await summary.trigger("click");
+        await nextTick();
+        const stepBtn = view.find(".acv-steps button");
+        await stepBtn.trigger("click");
+        await nextTick();
+        const codeLabel = view.get(".nb-code-block__label");
+        expect(codeLabel.text()).toBe("正文 / 第42章_残炉.md");
+        expect(codeLabel.attributes("title")).toBe(rawUri);
+        view.unmount();
+    });
+
+    it("covered 为真时主聊天区保留 DOM 但加 is-covered 与 inert，避免内层 sticky 吸顶条穿透盖层", async () => {
+        const view = mount(AgentConversationView, {
+            props: {
+                ctx: context(),
+                registry,
+                locale: "zh-CN",
+                renderers: {markdown: FakeMarkdown},
+                services: {resolveAttachmentUrl: () => null, resolveTriggerMenu: () => ({items: []})},
+                covered: false,
+            },
+            attachTo: document.body,
+        });
+        expect(view.get(".acv-main").classes()).not.toContain("is-covered");
+        expect(view.get(".acv-main").attributes("inert")).toBeUndefined();
+
+        await view.setProps({covered: true});
+        await nextTick();
+        expect(view.get(".acv-main").classes()).toContain("is-covered");
+        expect(view.get(".acv-main").attributes("inert")).toBeDefined();
+
+        await view.setProps({covered: false});
+        await nextTick();
+        expect(view.get(".acv-main").classes()).not.toContain("is-covered");
+        view.unmount();
     });
 });

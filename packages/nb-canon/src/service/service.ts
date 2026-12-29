@@ -1643,6 +1643,7 @@ export class WorldService {
                 name: view.name,
                 kind: entry.type,
                 parent: entry.parent,
+                ...(entry.sameAs === undefined ? {} : {sameAs: entry.sameAs}),
                 aliases: view.aliases,
                 summary: view.summary,
                 appeared: view.appeared,

@@ -10,7 +10,7 @@
  */
 import {computed, ref} from "vue";
 
-import {Button, IconButton, SegmentedControl, Tabs, type SegmentedControlOption, type TabsItem} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, IconButton, Tabs, ViewSwitch, type ChoiceGroupOption, type TabsItem, type ViewSwitchOption} from "@notnotype/nb-ui/components";
 
 import StoryBeatNetList, {type ListHandle, type ListRowBase} from "./StoryBeatNetList.vue";
 import type {AuthorDegree} from "../../../core/author/knowing";
@@ -194,17 +194,17 @@ const tabItems = computed<TabsItem[]>(() => [
     {value: "beat", label: bt("thisBeat"), attrs: {"data-side-tab": "beat"}},
 ]);
 
-const modeOptions: SegmentedControlOption[] = [
+const modeOptions: ViewSwitchOption[] = [
     {value: "mark", get label() { return bt("highlight"); }},
     {value: "dim", get label() { return bt("dimTheRest"); }},
     {value: "only", get label() { return bt("onlyThese"); }},
 ];
-const layerOptions: SegmentedControlOption[] = [
+const layerOptions: ViewSwitchOption[] = [
     {value: "direct", get label() { return bt("direct"); }},
     {value: "up", get label() { return bt("upstream"); }},
     {value: "down", get label() { return bt("downstream"); }},
 ];
-const depthOptions: SegmentedControlOption[] = [1, 2, 3].map((n) => ({value: n, get label() { return bt("levels", {n}); }}));
+const depthOptions: ChoiceGroupOption[] = [1, 2, 3].map((n) => ({value: n, get label() { return bt("levels", {n}); }}));
 
 const quickGroups = computed(() => {
     const out = new Map<string, ResultsData["quick"][number][]>();
@@ -306,7 +306,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                         <div v-if="results.note" class="bnside-summary is-note" data-bn-results-note>{{ results.note }}</div>
                     </Transition>
                     <div v-if="results.total > 0" class="bnside-bar-row">
-                        <SegmentedControl :model-value="results.mode" :options="modeOptions" size="xs" :aria-label="bt('howToShowThemOnThe')" data-bn-find-mode @update:model-value="(v) => emit('mode', v as FindMode)" />
+                        <ViewSwitch :model-value="results.mode" :options="modeOptions" size="xs" focus-ring="inset" :aria-label="bt('howToShowThemOnThe')" data-bn-find-mode @update:model-value="(v) => emit('mode', v as FindMode)" />
                         <span class="bnside-pos">
                             <span class="bnside-pos-text" data-bn-results-pos>{{ results.position ?? "" }}</span>
                             <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-chevron-up" :aria-label="bt('previous')" :title="bt('previousShiftEnter')" :disabled="!results.rows.length" data-bn-results-prev @click="emit('step', 'results', -1)" />
@@ -554,10 +554,10 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                 </section>
 
                 <section class="bnside-sec" data-bn-beat-tree>
-                    <div class="bnside-sec-head">
-                        <SegmentedControl :model-value="beat.layerMode" :options="layerOptions" size="xs" :aria-label="bt('upAndDownstream')" @update:model-value="(v) => emit('layer', v as LayerMode, beat!.layerDepth)" />
+                    <div class="bnside-sec-head is-layer">
+                        <ViewSwitch :model-value="beat.layerMode" :options="layerOptions" size="xs" focus-ring="inset" class="shrink-0" item-class="shrink-0" :aria-label="bt('upAndDownstream')" @update:model-value="(v) => emit('layer', v as LayerMode, beat!.layerDepth)" />
                         <Transition name="bnside-fade">
-                            <SegmentedControl v-if="beat.layerMode !== 'direct'" :model-value="beat.layerDepth" :options="depthOptions" size="xs" :aria-label="bt('levels2')" @update:model-value="(v) => emit('layer', beat!.layerMode, Number(v))" />
+                            <ChoiceGroup v-if="beat.layerMode !== 'direct'" :model-value="beat.layerDepth" :options="depthOptions" size="sm" class="shrink-0 flex-nowrap gap-1" item-class="h-[24px] shrink-0 px-2" focus-ring="inset" :aria-label="bt('levels2')" @update:model-value="(v) => emit('layer', beat!.layerMode, Number(v))" />
                         </Transition>
                     </div>
                     <ul v-if="beat.layerMode !== 'direct'" class="bnside-tree" :data-tree-count="beat.tree.length">
@@ -1192,6 +1192,10 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
     justify-content: space-between;
     gap: 6px;
     padding: 0 0 4px 8px;
+}
+
+.bnside-sec-head.is-layer {
+    flex-wrap: wrap;
 }
 
 .bnside-sec.is-chain {

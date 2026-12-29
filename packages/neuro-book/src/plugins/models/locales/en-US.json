@@ -267,6 +267,7 @@
         "incompleteTip": "Fill in the context window to enable it",
         "missing": "No longer offered by the provider",
         "unlisted": "Not in latest list",
+        "siliconflowProHint": "Paid balance only (vouchers excluded)",
         "unsupported": "Not usable as a chat model",
         "priceUnknown": "Price unknown",
         "priceIncluded": "Included in plan",
@@ -660,7 +661,11 @@
                 "unsupported-auth": "Not supported yet",
                 "transport": "Not supported yet",
                 "needs-address": "Needs your own address, not supported yet"
-            }
+            },
+            "externalGroup": "External agents",
+            "builtinGroup": "Connect to NeuroBook",
+            "externalReady": "Ready",
+            "externalHint": "Uses your sign-in in the official app"
         },
         "key": {
             "region": "Where you signed up",
@@ -810,6 +815,21 @@
             "fen": "{{n}} fen",
             "mao": "{{n}} jiao",
             "yuan": "{{n}} yuan"
+        },
+        "external": {
+            "checking": "Checking whether it is installed",
+            "missing": "{{name}} was not found",
+            "missingHelp": "Install it with the official guide, then check again.",
+            "install": "Open the install guide",
+            "recheck": "Check again",
+            "signedOut": "{{name}} is installed but signed out",
+            "signedOutHelp": "You sign in with {{name}} itself, and it uses your plan.",
+            "signIn": "Sign in",
+            "signingIn": "Sign in on the page that opened",
+            "signingInHelp": "This updates when you finish.",
+            "ready": "{{name}} is ready",
+            "plan": "Plan: {{plan}}",
+            "start": "Start chatting"
         }
     }
 }

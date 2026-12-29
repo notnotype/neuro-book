@@ -894,6 +894,25 @@ describe("nb-ui new primitives", () => {
         wrapper.unmount();
     });
 
+    it("renders plate tabs without an underline indicator and keeps roving selection", async () => {
+        const items = [{value: "a", label: "人物"}, {value: "b", label: "文字"}, {value: "c", label: "数值"}];
+        const wrapper = mount(Tabs, {
+            props: {modelValue: "a", items, variant: "plate", baseline: false},
+            attachTo: document.body,
+        });
+        const tabs = () => wrapper.findAll("[role='tab']");
+        expect(tabs()[0]?.classes()).toContain("nb-ui-plate");
+        expect(tabs()[0]?.classes().filter((name) => name.startsWith("after:"))).toEqual([]);
+        expect(tabs()[1]?.classes()).not.toContain("nb-ui-plate");
+
+        await tabs()[0]!.trigger("keydown", {key: "ArrowRight"});
+        expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["b"]);
+        await wrapper.setProps({modelValue: "b"});
+        expect(tabs()[0]?.classes()).not.toContain("nb-ui-plate");
+        expect(tabs()[1]?.classes()).toContain("nb-ui-plate");
+        wrapper.unmount();
+    });
+
     it("renders badge tones and variants", () => {
         const wrapper = mount(Badge, {
             props: {tone: "success", variant: "outline", dot: true},

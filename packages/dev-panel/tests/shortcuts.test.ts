@@ -1,7 +1,13 @@
 import {describe, expect, test} from "bun:test";
-import {wantsSearchFocus, type ShortcutKey, type ShortcutTarget} from "../src/web/host/shortcuts.js";
+import {
+    shortcutLabel,
+    wantsSearchFocus,
+    wantsSidebarToggle,
+    type ShortcutKey,
+    type ShortcutTarget,
+} from "../src/web/host/shortcuts.js";
 
-/** 外壳的搜索快捷键（t15 阶段 2d）：焦点在可编辑的地方、对话框里时不抢。 */
+/** 外壳的全局快捷键：搜索（/ 与 Ctrl+K / ⌘K）与侧栏收放（Ctrl+\ / ⌘\）。 */
 const key = (value: string, mods: Partial<ShortcutKey> = {}): ShortcutKey => ({key: value, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, isComposing: false, defaultPrevented: false, ...mods});
 const element = (tagName: string, options: {type?: string; editable?: boolean; inside?: string[]} = {}): ShortcutTarget => ({
     tagName,
@@ -24,5 +30,16 @@ describe("搜索快捷键", () => {
             expect([wantsSearchFocus(key("/"), target), wantsSearchFocus(key("k", {ctrlKey: true}), target)]).toEqual([false, false]);
         }
         expect([wantsSearchFocus(key("/", {isComposing: true}), null), wantsSearchFocus(key("/", {defaultPrevented: true}), null)]).toEqual([false, false]);
+    });
+
+    test("Ctrl+\\ / ⌘\\ 收放侧栏，焦点在输入框里也行；模态框与 xterm 里不抢", () => {
+        expect(wantsSidebarToggle(key("\\", {ctrlKey: true}), element("BODY"))).toBe(true);
+        expect(wantsSidebarToggle(key("\\", {metaKey: true}), element("INPUT"))).toBe(true);
+        expect(wantsSidebarToggle(key("\\", {ctrlKey: true}), element("BUTTON", {inside: ["dialog"]}))).toBe(false);
+        expect(wantsSidebarToggle(key("\\", {ctrlKey: true}), element("DIV", {inside: [".xterm"]}))).toBe(false);
+    });
+
+    test("界面上写的快捷键跟着系统走：苹果系统写 ⌘K，其余写 Ctrl K", () => {
+        expect(["MacIntel", "iPhone", "Linux x86_64", "Win32", ""].map((platform) => shortcutLabel("K", platform))).toEqual(["⌘K", "⌘K", "Ctrl K", "Ctrl K", "Ctrl K"]);
     });
 });

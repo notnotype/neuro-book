@@ -55,6 +55,8 @@ const props = withDefaults(defineProps<{
     wrapTabs?: boolean;
     /** 正被实时布局拖着、还在标签条里的标签（标签键）。 */
     draggingTab?: string | null;
+    /** 场景模式左栏收起时，画在标签条最左端的轻盈展开按钮；无左栏或左栏展开着时为 null。 */
+    leadingAction?: PanelFrameControl | null;
     /** 外壳的框架按钮（浮动窗的“回到停靠”），画在标题动作之后。 */
     frameActions?: ReadonlyArray<PanelFrameControl>;
     /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，直连 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null。 */
@@ -63,7 +65,7 @@ const props = withDefaults(defineProps<{
     strip?: boolean;
     /** 这个标签列不列进标签条：场景只列属于它的。不给时全都列。 */
     tabShown?: ((tabId: string) => boolean) | undefined;
-}>(), {strip: true, tabShown: undefined, pages: null, titleActions: null, tabMenu: null, wrapTabs: false, draggingTab: null, frameActions: () => [], toolbarToggle: null});
+}>(), {strip: true, tabShown: undefined, pages: null, titleActions: null, tabMenu: null, wrapTabs: false, draggingTab: null, leadingAction: null, frameActions: () => [], toolbarToggle: null});
 
 const emit = defineEmits<{
     (event: "intent", intent: EditorIntent): void;
@@ -209,6 +211,17 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
             <Button size="sm" variant="ghost" @click="area.dismissNotice()">{{ t("area.dismiss") }}</Button>
         </p>
         <div v-if="strip" ref="stripRow" class="editor-group-head__strip" :class="{'editor-group-head__strip--rows': wrapTabs}" :data-panel-strip="groupId">
+            <div v-if="leadingAction !== null" class="editor-group-head__leading" data-no-drag>
+                <IconButton
+                    size="xs"
+                    :icon-class="leadingAction.icon"
+                    :aria-label="leadingAction.label"
+                    :title="leadingAction.label"
+                    :data-panel-action="leadingAction.id"
+                    data-scene-sidebar-expand
+                    @click="leadingAction.run()"
+                />
+            </div>
             <EditorTabBar
                 class="editor-group-head__tabs"
                 :tabs="tabs"
@@ -278,6 +291,16 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
     flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
+}
+
+.editor-group-head__leading {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: 24px;
+    margin-top: 11px;
+    padding-inline-start: var(--space-3);
+    padding-inline-end: var(--space-1);
 }
 
 .editor-group-head__frame {

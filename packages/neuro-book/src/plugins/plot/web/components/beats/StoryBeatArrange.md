@@ -8,7 +8,7 @@
 
 ## 布局与能力
 
-- **顶栏三组**：左组（返回键、`< 当前章 >`、`Ctrl+G` 挑章、章段计数）；中组（`variant="raised"` 方向与单轴/多视角分段器、全部展开/收起、纵向视角线、按标签穿线、`?` 图例；窄于 1080px 收进“视图”浮层）；右组（撤销/重做、新建章/卷、固定侧栏开关）。开关类按钮带 `aria-pressed`。
+- **顶栏三组**：左组（返回键、`< 当前章 >`、`Ctrl+G` 挑章、章段计数）；中组（无底槽 `ViewSwitch` 方向与单轴/多视角切换、全部展开/收起、纵向视角线、按标签穿线、`?` 图例；窄于 1080px 收进“视图”浮层，浮层内为 `ChoiceGroup`）；右组（撤销/重做、新建章/卷、固定侧栏开关）。开关类按钮带 `aria-pressed`。
 - **画布与子组件**：横向单轴（304px 整列面板，按水平可视区虚拟化）、横向多视角（`StoryBeatArrangeHLanes`）、纵向单流与视角线（`StoryBeatArrangeRailGutter`）、按标签穿线（`StoryBeatArrangeThreadOverlay`）、全书章号条（`StoryBeatArrangeRuler`）、底部因果浮条（`StoryBeatArrangeDock`）、右侧分区侧栏（`StoryBeatArrangeSide`）。
 - **第一次打开的样子**（`beats/arrange-defaults.ts`）：自动方向按顶栏以下的整块地方（画布加侧栏）判，侧栏开合不改变方向；侧栏缺省只在剩给画布的地方不窄于 760px、也不小于高时开着，挂载时量一次，不播收起的过渡。作者开合过以后以作者的为准：`initialSideOpen` 传回上次的选择（null 是没动过），每次开合发 `update:side-open`。
 - **编辑窗口**：画布右缘/底缘停靠槽 `.sba-edit-dock` 停靠「编辑一拍」共用窗口（`StoryBeatNetEdit`）；「编辑视角」窗口（`StoryBeatArrangePovEdit`）浮在页面上、不占画布。两个互斥。

@@ -12,22 +12,32 @@ import {argArray, argString} from "@notnotype/nb-agent-ui";
 
 import {agentText} from "../shared/text";
 
-const card = (id: string, toolName: string, label: "spawn" | "send" | "answer", node: Component, summary: (call: ToolCallView) => string): ToolRendererEntry => ({
-    id, toolNames: [toolName], category: "other", icon: "i-lucide-bot", label: agentText(`conversation.subagent.${label}`), summary, presentation: "node", node,
+const card = (id: string, toolName: string, label: "spawn" | "send" | "answer", node: Component, batch: Component | null, summary: (call: ToolCallView) => string): ToolRendererEntry => ({
+    id,
+    toolNames: [toolName],
+    category: "other",
+    icon: "i-lucide-bot",
+    label: agentText(`conversation.subagent.${label}`),
+    summary,
+    presentation: "node",
+    node,
+    groupOf: (_call, {placement}) => (placement === "dock" ? "nbook.agent.dispatch" : null),
+    ...(batch === null ? {} : {groupNode: batch}),
 });
 
 const line = (id: string, toolName: string, label: "wait" | "kill" | "jobs", icon: string, summary: (call: ToolCallView) => string): ToolRendererEntry => ({
     id, toolNames: [toolName], category: "other", icon, label: agentText(`conversation.subagent.${label}`), summary, presentation: "line",
 });
 
-export function subagentContribution(components: {readonly card: Component}): AgentViewContribution {
+export function subagentContribution(components: {readonly card: Component; readonly batch?: Component}): AgentViewContribution {
     const node = markRaw(components.card);
+    const batch = components.batch === undefined ? null : markRaw(components.batch);
     return {
         source: "nbook.agent:subagents",
         tools: [
-            card("nbook.agent.spawn", "agent_spawn", "spawn", node, (call) => argString(call, "name") || argString(call, "prompt")),
-            card("nbook.agent.send", "agent_send", "send", node, (call) => argString(call, "message")),
-            card("nbook.agent.answer", "agent_answer", "answer", node, (call) => argString(call, "question")),
+            card("nbook.agent.spawn", "agent_spawn", "spawn", node, batch, (call) => argString(call, "name") || argString(call, "prompt")),
+            card("nbook.agent.send", "agent_send", "send", node, batch, (call) => argString(call, "message")),
+            card("nbook.agent.answer", "agent_answer", "answer", node, batch, (call) => argString(call, "question")),
             line("nbook.agent.wait", "agent.wait", "wait", "i-lucide-hourglass", (call) => argArray(call, "jobs").filter((item): item is string => typeof item === "string").join("、")),
             line("nbook.agent.kill", "agent.kill", "kill", "i-lucide-circle-stop", (call) => argString(call, "job")),
             line("nbook.agent.jobs", "agent.jobs", "jobs", "i-lucide-list", () => ""),

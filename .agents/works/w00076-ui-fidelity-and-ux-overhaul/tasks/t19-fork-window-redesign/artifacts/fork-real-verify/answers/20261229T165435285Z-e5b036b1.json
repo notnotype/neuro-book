@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t19-fork-window-redesign",
+    "artifactId": "fork-real-verify",
+    "answerId": "20261229T165435285Z-e5b036b1",
+    "artifactVersion": 1,
+    "contentHash": "dc99d3ef217b86664494f9e431b1b5f7f89ffaa7d0b7bd95040348974e206d20",
+    "submittedAt": "2026-12-29T16:54:33.081Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "fork-real-merge": "merge"
+    },
+    "comments": {},
+    "note": null
+}

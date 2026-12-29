@@ -31,6 +31,8 @@ const props = defineProps<{
     closable?: boolean;
     /** 接上模型面板的组件：开着面板时由宿主给（没有模型的那一步里画它，盖住第一屏），否则 null。 */
     connectPanel?: Component | null;
+    /** 自绘头的浮动窗里由宿主传入 true：在盖层顶端留出与对话头同高的 `data-window-drag` 拖动带，避免引导层盖住浮窗标题导致无法拖动。 */
+    windowDrag?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -62,36 +64,39 @@ const contentKey = computed(() => {
 
 <template>
     <div class="contact-cover" :class="{'contact-cover--panel': panel !== null, 'contact-cover--door': noModel && panel === null}" data-messages-cover>
+        <div v-if="props.windowDrag" class="contact-cover__drag-band" data-window-drag aria-hidden="true" />
         <IconButton v-if="props.closable" size="xs" icon-class="i-lucide-x" class="contact-cover__close" :title="t('conversation.desk.close')" :aria-label="t('conversation.desk.close')" data-messages-cover-close @click="emit('close')" />
-        <Transition name="nb-ui-switch" mode="out-in">
-            <div v-if="panel !== null" key="connect" class="contact-cover__panel" data-messages-connect>
-                <component :is="panel" @leave="emit('leave-connect')" />
-            </div>
-            <ModelDoor v-else-if="noModel" key="no-model" :name="doorName" :avatar="props.cover.kind === 'no-model' ? props.cover.avatar ?? null : null" @connect="emit('connect')" />
-            <div v-else :key="contentKey" class="contact-cover__content">
-                <template v-if="props.cover.kind === 'pick-bot'">
-                    <p class="contact-cover__body" data-messages-pick-bot>{{ t("conversation.messages.pickBot") }}</p>
-                    <Button variant="primary" size="sm" data-messages-pick-bot-open @click="emit('show-bots')">{{ t("conversation.messages.allBots") }}</Button>
-                </template>
-                <!-- 同 `missing`，写在这里让后面几支收窄成在途的联系人。 -->
-                <template v-else-if="props.cover.kind === 'missing' || props.cover.kind === 'no-model' || props.cover.pending.step === 'missing'">
-                    <p class="contact-cover__body" data-messages-missing>{{ t("conversation.messages.missing") }}</p>
-                    <Button v-if="!props.closable" variant="primary" size="sm" data-messages-pick-bot-open @click="emit('show-bots')">{{ t("conversation.messages.allBots") }}</Button>
-                </template>
-                <template v-else-if="props.cover.pending.step === 'opening'">
-                    <Spinner />
-                    <p class="contact-cover__body" data-messages-opening>{{ t("conversation.messages.opening") }}</p>
-                </template>
-                <template v-else-if="props.cover.pending.step === 'unavailable'">
-                    <p class="contact-cover__body" role="alert" data-messages-unavailable>{{ props.cover.pending.reason }}</p>
-                    <Button variant="primary" size="sm" data-messages-open-retry @click="props.cover.kind === 'pending' && emit('retry', props.cover.pending.key)">{{ t("conversation.messages.retry") }}</Button>
-                </template>
-                <template v-else>
-                    <p class="contact-cover__body" data-messages-open-failed>{{ t("conversation.messages.openFailed", {name: props.cover.pending.name, code: props.cover.pending.code ?? ""}) }}</p>
-                    <Button variant="primary" size="sm" data-messages-open-retry @click="props.cover.kind === 'pending' && emit('retry', props.cover.pending.key)">{{ t("conversation.messages.retry") }}</Button>
-                </template>
-            </div>
-        </Transition>
+        <div class="contact-cover__stage">
+            <Transition name="nb-ui-switch" mode="out-in">
+                <div v-if="panel !== null" key="connect" class="contact-cover__panel" data-messages-connect>
+                    <component :is="panel" @leave="emit('leave-connect')" />
+                </div>
+                <ModelDoor v-else-if="noModel" key="no-model" :name="doorName" :avatar="props.cover.kind === 'no-model' ? props.cover.avatar ?? null : null" @connect="emit('connect')" />
+                <div v-else :key="contentKey" class="contact-cover__content">
+                    <template v-if="props.cover.kind === 'pick-bot'">
+                        <p class="contact-cover__body" data-messages-pick-bot>{{ t("conversation.messages.pickBot") }}</p>
+                        <Button variant="primary" size="sm" data-messages-pick-bot-open @click="emit('show-bots')">{{ t("conversation.messages.allBots") }}</Button>
+                    </template>
+                    <!-- 同 `missing`，写在这里让后面几支收窄成在途的联系人。 -->
+                    <template v-else-if="props.cover.kind === 'missing' || props.cover.kind === 'no-model' || props.cover.pending.step === 'missing'">
+                        <p class="contact-cover__body" data-messages-missing>{{ t("conversation.messages.missing") }}</p>
+                        <Button v-if="!props.closable" variant="primary" size="sm" data-messages-pick-bot-open @click="emit('show-bots')">{{ t("conversation.messages.allBots") }}</Button>
+                    </template>
+                    <template v-else-if="props.cover.pending.step === 'opening'">
+                        <Spinner />
+                        <p class="contact-cover__body" data-messages-opening>{{ t("conversation.messages.opening") }}</p>
+                    </template>
+                    <template v-else-if="props.cover.pending.step === 'unavailable'">
+                        <p class="contact-cover__body" role="alert" data-messages-unavailable>{{ props.cover.pending.reason }}</p>
+                        <Button variant="primary" size="sm" data-messages-open-retry @click="props.cover.kind === 'pending' && emit('retry', props.cover.pending.key)">{{ t("conversation.messages.retry") }}</Button>
+                    </template>
+                    <template v-else>
+                        <p class="contact-cover__body" data-messages-open-failed>{{ t("conversation.messages.openFailed", {name: props.cover.pending.name, code: props.cover.pending.code ?? ""}) }}</p>
+                        <Button variant="primary" size="sm" data-messages-open-retry @click="props.cover.kind === 'pending' && emit('retry', props.cover.pending.key)">{{ t("conversation.messages.retry") }}</Button>
+                    </template>
+                </div>
+            </Transition>
+        </div>
     </div>
 </template>
 
@@ -102,22 +107,28 @@ const contentKey = computed(() => {
     inset: 0;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    padding: var(--space-4);
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
     /* 不给面：透出宿主的面（工作台工具岛、下角场景图，或搭子与侧面板的毛玻璃）；底层 inert 的对话由宿主淡出。 */
     background: transparent;
     text-align: center;
 }
 
-.contact-cover--door,
-.contact-cover--panel {
-    padding: 0;
+.contact-cover__drag-band {
+    flex: none;
+    width: 100%;
+    height: var(--acv-head-height, 40px);
 }
+
+.contact-cover__stage {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
 .contact-cover--panel {
-    align-items: stretch;
-    justify-content: stretch;
     text-align: left;
 }
 .contact-cover__panel {
@@ -127,13 +138,18 @@ const contentKey = computed(() => {
 
 .contact-cover__content {
     display: flex;
+    flex: 1;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: var(--space-2);
+    min-height: 0;
+    padding: var(--space-4);
 }
 
 .contact-cover__close {
     position: absolute;
+    z-index: 2;
     top: var(--space-2);
     right: var(--space-2);
 }

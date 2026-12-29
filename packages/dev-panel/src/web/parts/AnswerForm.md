@@ -1,5 +1,5 @@
 ---
-标签: []
+标签: ["state:local"]
 ---
 
 # AnswerForm
@@ -17,7 +17,7 @@
 
 ## 图片
 
-每道题（待答的，与点了“改答”的已答题）整块是一个 `ImageDropArea`：焦点在这道题的任何控件上时粘贴截图、把图片拖到这道题上、或点这道题的“附图片”，图就附在这道题上；备注那一块同样，附在备注上的图属于整份答复。零件只发 `attach`（题号或 null 与文件），上传由宿主做（`host/answer-uploads.ts`）：还在传与传失败的经 `uploads` 传回来，传好的在草稿的 `attachments` 里。每块下面一条 `AttachmentStrip`：草稿里的在前、在传与失败的在后；去掉草稿里的图直接改草稿，去掉在传或失败的发 `dismissUpload`。
+每道题（待答的，与点了“改答”的已答题）整块是一个 `ImageDropArea`：焦点在这道题的任何控件上时粘贴截图、把图片拖到这道题上、或点这道题的“附图片”，图就附在这道题上，并立刻在输入框光标处插入 `[图 N]` 占位符且给缩略图叠上 `图 N` 徽标；备注那一块同样，附在备注上的图属于整份答复。零件发 `attach`（题号或 null、文件与预分配序号），上传由宿主做（`host/answer-uploads.ts`）：还在传与传失败的经 `uploads` 传回来，传好的在草稿的 `attachments` 里。每块下面一条 `AttachmentStrip`：按序号升序排列，去掉草稿里的图同步移除对应的 `[图 N]`，去掉在传或失败的发 `dismissUpload`。
 
 - 只附了图的待答题也算这次会交的题（`chosenQuestions`），图要挂在一道交了的题上；附在不交的题上的图（题撤回了、取消了改答、“清除 / 跳过”）不带，清除与取消改答时一起从草稿里去掉。
 - 有图还在传时提交按钮停用，按钮旁写“图片还在上传”；只有附在备注上的图时按钮写“仅提交图片”；状态行数着这次会带的图（“N 张图”）。
@@ -74,8 +74,8 @@ interface AnswerDraft {
 interface AnswerFormEmits {
     /** 按下提交；`values` 只含改过或新填的题；`attachments` 是这次带的图；`annotations` 是当前草稿里的标注列表 */
     (event: "submit", answer: {values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments: Array<{uploadId: string; questionId: string | null}>; annotations: AnswerAnnotation[]}): void;
-    /** 在一道题（题号）或备注（null）里粘贴、拖入或选了图片 */
-    (event: "attach", questionId: string | null, files: File[]): void;
+    /** 在一道题（题号）或备注（null）里粘贴、拖入或选了图片，附带预分配的草稿序号 */
+    (event: "attach", questionId: string | null, files: File[], plannedSeqs?: Array<number | null>): void;
     /** 去掉一张还在上传或上传失败的图 */
     (event: "dismissUpload", key: string): void;
     /** 每改一处（选、打字、加说明、改答、取消改答、清除选择、备注、标注）发一份新的整份草稿 */

@@ -85,17 +85,35 @@ export const CONVERSATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaratio
         agentText("settingsSections.conversations.keywords.resume"),
         agentText("settingsSections.conversations.keywords.subagents"),
         agentText("settingsSections.conversations.keywords.jobs"),
+        agentText("settingsSections.conversations.keywords.thinkingStyle"),
     ],
 };
 
-/** 后台运行、桌面托盘常驻、终端 `nbook` 命令与外部 Agent 读写权限：排在“外部 Agent”页本地服务总控台下方（`ExternalAccessPage.vue`）。 */
+/** 外部 Agent 的双家真实额度总览与空闲换用推荐：“外部 Agent”页常驻左栏第一项与右区工作台宿主（`ExternalUsagePage.vue`）。 */
+export const EXTERNAL_USAGE_SECTION = "nbook.agent.external-usage";
+export const EXTERNAL_USAGE_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: agentText("settingsPages.external-usage.description"),
+    icon: "i-lucide-gauge",
+    category: "ai",
+    place: "external",
+    order: 0,
+    layout: "column",
+    layers: ["user"],
+    ownHeadings: true,
+    keywords: [
+        agentText("settingsPages.external-usage.keywords.usage"),
+        agentText("settingsPages.external-usage.keywords.standby"),
+    ],
+};
+
+/** 后台运行、桌面托盘常驻、终端 `nbook` 命令、外部 Agent 读写权限与全站已放行规则：在“外部 Agent → 读写作品”上半段（`ExternalAccessPage.vue`）。 */
 export const EXTERNAL_SECTION = "nbook.agent.external";
 export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     description: agentText("settingsPages.external.description"),
     icon: "i-lucide-square-terminal",
     category: "ai",
     place: "external",
-    order: 2,
+    order: 1,
     layers: ["user"],
     ownHeadings: true,
     settingRows: true,
@@ -161,6 +179,15 @@ export const SKILLS_SECTION = "nbook.agent.skills";
 
 /** “状态栏”页（conversation.md 输出 46）：`statusLine` 由页面画，不进“其它”。 */
 export const STATUS_LINE_SECTION = "nbook.agent.status-line";
+
+/** 单个外部 Agent 模型的用户层偏好：是否启用，以及该模型自己的默认思考档位。 */
+export const ExternalModelSettingSchema = Type.Object({
+    enabled: Type.Optional(Type.Boolean()),
+    defaultEffort: Type.Optional(Type.String({maxLength: 200})),
+}, {additionalProperties: false});
+export const ExternalModelsMapSchema = Type.Record(Type.String({minLength: 1, maxLength: 200}), ExternalModelSettingSchema);
+export type ExternalModelSetting = Static<typeof ExternalModelSettingSchema>;
+export type ExternalModelsMap = Static<typeof ExternalModelsMapSchema>;
 
 /** 状态栏的设置（conversation.md 输出 45）：只记改过的次序、显隐与边；形状同 nb-agent-ui 的 `StatusLineSetting`。 */
 export const StatusLineSchema = Type.Object({
@@ -249,6 +276,29 @@ export const agentSettings = defineSettings("nbook.agent", {
         order: 10,
         choices: [{value: "merge"}, {value: "keep"}, {value: "followups"}],
     },
+    /** 选模型浮层里思考滑杆背后的动画；三套只是样子不同，档位与操作一样。 */
+    thinkingStyle: {
+        schema: Type.Union([Type.Literal("armillary"), Type.Literal("star-river"), Type.Literal("eclipse")]),
+        default: "armillary",
+        title: agentText("settings.thinkingStyle.title"),
+        description: agentText("settings.thinkingStyle.description"),
+        layers: ["user"],
+        section: CONVERSATIONS_SECTION,
+        group: "resume",
+        order: 20,
+        choices: [{value: "armillary"}, {value: "star-river"}, {value: "eclipse"}],
+    },
+    /** 高、极高与最高档的星辉漫过整个选模型浮层；关着时收在滑杆与四缘，列表文字更清楚。 */
+    thinkingAuraLush: {
+        schema: Type.Boolean(),
+        default: false,
+        title: agentText("settings.thinkingAuraLush.title"),
+        description: agentText("settings.thinkingAuraLush.description"),
+        layers: ["user"],
+        section: CONVERSATIONS_SECTION,
+        group: "resume",
+        order: 21,
+    },
     warnCost: {
         schema: Type.Number({minimum: 0}),
         default: 0,
@@ -281,6 +331,16 @@ export const agentSettings = defineSettings("nbook.agent", {
         section: REQUESTS_SECTION,
         order: 50,
     },
+    /** 是否启用本机的 Codex 外部 Agent：停用后从选模型与状态栏额度入口收起，不删除程序路径与历史会话。 */
+    codexEnabled: {
+        schema: Type.Boolean(),
+        default: true,
+        title: agentText("settings.codexEnabled.title"),
+        description: agentText("settings.codexEnabled.description"),
+        layers: ["user"],
+        section: CODEX_SECTION,
+        order: 5,
+    },
     /** 外部对话用的 Codex（external-sessions.md“输入与前置条件”）；空时在 `PATH` 里找。 */
     codexPath: {
         schema: Type.String({maxLength: 4096}),
@@ -291,7 +351,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         section: CODEX_SECTION,
         order: 10,
     },
-    /** 新对话默认用的模型与思考等级（external-sessions.md 输出 6）：值是 Codex 清单里的名字，空串是没有定。由“外部 Agent”页的 Codex 一段画。 */
+    /** 新对话默认用的模型与思考等级（external-sessions.md 输出 6）：值是 Codex 清单里的名字，空串是没有定。 */
     codexModel: {
         schema: Type.String({maxLength: 200}),
         default: "",
@@ -307,6 +367,26 @@ export const agentSettings = defineSettings("nbook.agent", {
         layers: ["user"],
         section: CODEX_SECTION,
         order: 30,
+    },
+    /** Codex 模型清单中逐模型的启用开关与默认思考档覆盖。 */
+    codexModels: {
+        schema: ExternalModelsMapSchema,
+        default: {},
+        title: agentText("settings.codexModels.title"),
+        description: agentText("settings.codexModels.description"),
+        layers: ["user"],
+        section: CODEX_SECTION,
+        order: 40,
+    },
+    /** 是否启用本机的 Antigravity 外部 Agent：停用后从选模型与状态栏额度入口收起。 */
+    antigravityEnabled: {
+        schema: Type.Boolean(),
+        default: true,
+        title: agentText("settings.antigravityEnabled.title"),
+        description: agentText("settings.antigravityEnabled.description"),
+        layers: ["user"],
+        section: ANTIGRAVITY_SECTION,
+        order: 5,
     },
     /** 外部对话用的 Antigravity CLI（`agy`）（external-sessions.md“输入与前置条件”）；空时在 `PATH` 里找。 */
     antigravityPath: {
@@ -334,6 +414,16 @@ export const agentSettings = defineSettings("nbook.agent", {
         layers: ["user"],
         section: ANTIGRAVITY_SECTION,
         order: 30,
+    },
+    /** Antigravity 模型清单中逐模型的启用开关与默认思考档覆盖。 */
+    antigravityModels: {
+        schema: ExternalModelsMapSchema,
+        default: {},
+        title: agentText("settings.antigravityModels.title"),
+        description: agentText("settings.antigravityModels.description"),
+        layers: ["user"],
+        section: ANTIGRAVITY_SECTION,
+        order: 40,
     },
     // 子代理与任务中心的上限（subagents.md、jobs.md）：缺省值与硬上限是 t14 第 27 条定的。
     subagentDepth: {

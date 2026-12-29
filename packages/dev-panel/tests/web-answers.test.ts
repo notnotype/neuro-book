@@ -11,14 +11,25 @@ import {
     formatSubmitLabel,
     groupQuestions,
     hasLeadingQuestionNumber,
+    insertDraftImagePlaceholders,
     isBlankAnswer,
     isNewQuestion,
     isQuestionFilledInDraft,
     nextUnansweredQuestion,
+    parseAnswerDraft,
+    removeDraftAttachmentByKey,
     setDraftValue,
     startEditDraftQuestion,
     submittedValue,
+    type AnswerDraft,
 } from "../src/web/host/answers.js";
+import {
+    attachmentKeySeq,
+    insertImagePlaceholders,
+    nextDraftAttachmentSeq,
+    remapImagePlaceholders,
+    removeImagePlaceholder,
+} from "../src/web/host/attachment-placeholders.js";
 import type {QuestionState, VersionQuestion} from "../src/web/host/types.js";
 
 /** 产物页侧栏的分组（t15 阶段 4 第 1 批）：待答、已答、之前几版的题、已取代与撤回。 */
@@ -261,5 +272,106 @@ describe("核对单与底条共享逻辑（t29 第 1 批）", () => {
         for (const plain of ["选模型", "1.5 倍行距好不好", "2 个方案怎么选", "100% 宽度铺满", "390px 手机端布局"]) {
             expect(hasLeadingQuestionNumber(plain)).toBe(false);
         }
+    });
+});
+
+describe("附图顺序编号与文本占位符（Item 206）", () => {
+    test("insertImagePlaceholders：在光标位插入占位符、连贴紧邻拼接、智能处理标点与空格、支持选区替换", () => {
+        expect(insertImagePlaceholders("", [1], 0, 0)).toEqual({text: "[图 1]", caret: 5});
+        expect(insertImagePlaceholders("[图 1]", [2], 5, 5)).toEqual({text: "[图 1][图 2]", caret: 10});
+        expect(insertImagePlaceholders("这里问题很大", [1], 2, 2)).toEqual({text: "这里 [图 1] 问题很大", caret: 8});
+        // 紧接着在光标 8 再贴第二张：紧邻 `[图 1]` 不多加空格。
+        expect(insertImagePlaceholders("这里 [图 1] 问题很大", [2], 8, 8)).toEqual({text: "这里 [图 1][图 2] 问题很大", caret: 13});
+        // 邻接中英文括号与标点时不补多余空格。
+        expect(insertImagePlaceholders("对比（）", [1], 3, 3)).toEqual({text: "对比（[图 1]）", caret: 8});
+        expect(insertImagePlaceholders("这里不对，请改", [1], 4, 4)).toEqual({text: "这里不对 [图 1]，请改", caret: 10});
+        // 选区替换。
+        expect(insertImagePlaceholders("旧图在这里", [1, 2], 0, 2)).toEqual({text: "[图 1][图 2] 在这里", caret: 10});
+    });
+
+    test("removeImagePlaceholder：删除占位符不留双空格与多余空行，也不误伤 [图 10]", () => {
+        expect(removeImagePlaceholder("[图 1]", 1)).toBe("");
+        expect(removeImagePlaceholder("[图 1][图 2]", 1)).toBe("[图 2]");
+        expect(removeImagePlaceholder("[图 1][图 2]", 2)).toBe("[图 1]");
+        expect(removeImagePlaceholder("请看 [图 1]", 1)).toBe("请看");
+        expect(removeImagePlaceholder("[图 1] 这里不对", 1)).toBe("这里不对");
+        expect(removeImagePlaceholder("这里 [图 1] 问题很大", 1)).toBe("这里 问题很大");
+        expect(removeImagePlaceholder("请看 [图 1]，这里不对", 1)).toBe("请看，这里不对");
+        expect(removeImagePlaceholder("请看 [图 1][图 2] 问题", 1)).toBe("请看 [图 2] 问题");
+        expect(removeImagePlaceholder("请看 [图 1][图 2] 问题", 2)).toBe("请看 [图 1] 问题");
+        expect(removeImagePlaceholder("第一行\n[图 1]\n第二行", 1)).toBe("第一行\n第二行");
+        expect(removeImagePlaceholder("第一行\n\n[图 1]\n\n第二行", 1)).toBe("第一行\n\n第二行");
+        expect(removeImagePlaceholder("第一行\n[图 1]", 1)).toBe("第一行");
+        expect(removeImagePlaceholder("[图 1]\n第二行", 1)).toBe("第二行");
+        expect(removeImagePlaceholder("看 [图 1] 和 [图 10]", 1)).toBe("看 和 [图 10]");
+    });
+
+    test("删中间图后保持未删图序号稳定，新贴单调递增；提交打包时一次性连续重排为 [图 1]..[图 k] 对齐后端 1..k 文件名", () => {
+        const q1 = state(question("q1", {type: "text", options: [], required: false}), "open");
+        const q2 = state(question("q2", {required: false}), "open");
+        const list = [q1, q2];
+        const att = (hex: string, questionId: string | null, seq: number) => ({
+            uploadId: hex.repeat(32),
+            questionId,
+            name: `img-${seq}.png`,
+            mime: "image/png",
+            size: 100,
+            width: 10,
+            height: 10,
+            key: `u-${seq}`,
+            seq,
+        });
+
+        let draft = emptyAnswerDraft();
+        // 贴图 1（q1）、图 2（q2）、图 3（备注）
+        draft = insertDraftImagePlaceholders(draft, {questionId: "q1", field: "value", seqs: [1]}).draft;
+        draft = {...draft, attachments: [...draft.attachments, att("a", "q1", 1)]};
+        draft = insertDraftImagePlaceholders(draft, {questionId: "q2", field: "comment", seqs: [2]}).draft;
+        draft = {...draft, attachments: [...draft.attachments, att("b", "q2", 2)]};
+        draft = insertDraftImagePlaceholders(draft, {questionId: null, field: "note", seqs: [3]}).draft;
+        draft = {...draft, attachments: [...draft.attachments, att("c", null, 3)]};
+
+        // 删掉图 1：q1 文本里的 [图 1] 同步清掉且回到未改动，图 2 与图 3 序号保持不变；再贴一张拿 seq 4。
+        draft = removeDraftAttachmentByKey(draft, "u-1");
+        expect(draft.values.q1).toBe("");
+        expect(draft.touched.q1).toBe(false);
+        expect(draft.attachments.map((a) => a.seq)).toEqual([2, 3]);
+        expect(nextDraftAttachmentSeq(draft.attachments, [])).toBe(4);
+
+        // 再在备注里贴图 4，然后提交：剩余图 2、3、4 重排为 [图 1]、[图 2]、[图 3]，对应提交附件数组 0、1、2（后端 1.png、2.png、3.png）。
+        draft = insertDraftImagePlaceholders(draft, {questionId: null, field: "note", seqs: [4]}).draft;
+        draft = {...draft, attachments: [...draft.attachments, att("d", null, 4)]};
+        expect(draft.comments.q2).toBe("[图 2]");
+        expect(draft.note).toBe("[图 3][图 4]");
+
+        const submission = buildAnswerSubmission(list, draft);
+        expect(submission.comments.q2).toBe("[图 1]");
+        expect(submission.note).toBe("[图 2][图 3]");
+        expect(submission.attachments).toEqual([
+            {uploadId: "b".repeat(32), questionId: "q2"},
+            {uploadId: "c".repeat(32), questionId: null},
+            {uploadId: "d".repeat(32), questionId: null},
+        ]);
+    });
+
+    test("手删文本里的 [图 N] 不丢附件；remapImagePlaceholders 单遍重排不串改；attachmentKeySeq 解析后端文件名序号；parseAnswerDraft 校验 seq", () => {
+        const q1 = state(question("q1", {required: false}), "open");
+        const draft: AnswerDraft = {
+            ...emptyAnswerDraft(),
+            comments: {q1: "手删了占位符只留文字"},
+            attachments: [{uploadId: "e".repeat(32), questionId: "q1", name: "keep.png", mime: "image/png", size: 20, width: 4, height: 3, seq: 2}],
+        };
+        const submission = buildAnswerSubmission([q1], draft);
+        expect(submission.attachments).toEqual([{uploadId: "e".repeat(32), questionId: "q1"}]);
+        expect(submission.comments.q1).toBe("手删了占位符只留文字");
+
+        expect(remapImagePlaceholders("看 [图 2] 和 [图 3] 与手写 [图 99]", new Map([[2, 1], [3, 2]]))).toBe("看 [图 1] 和 [图 2] 与手写 [图 99]");
+        expect(attachmentKeySeq("20261229T040000000Z-abcdef01/3.png")).toBe(3);
+        expect(attachmentKeySeq("ans-1/2.webp")).toBe(2);
+        expect(attachmentKeySeq("bad-key", 5)).toBe(5);
+
+        expect(parseAnswerDraft(draft)?.attachments[0]?.seq).toBe(2);
+        const badSeqDraft = {...draft, attachments: [{...draft.attachments[0]!, seq: 0}]};
+        expect(parseAnswerDraft(badSeqDraft)).toBeNull();
     });
 });

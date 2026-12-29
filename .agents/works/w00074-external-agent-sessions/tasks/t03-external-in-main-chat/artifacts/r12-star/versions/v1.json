@@ -1,0 +1,65 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "r12-star",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "思考控件 R12 终选收敛 · 三套旗舰版（6 档全开）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "59d5151b7d931eb5b61d7fc5a99a9b9d371cc111e27669edc4214e3e4cc782ff",
+    "files": [
+        "f1.html",
+        "f2.html",
+        "f3.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "r12-star-final",
+            "type": "single",
+            "label": "「思考」R12 三套终选旗舰（默认全开 6 档：关/低/中/高/极高/Max），怎么定稿？",
+            "options": [
+                {
+                    "value": "f1",
+                    "label": "定稿 F1（星轨聚能 × 星河）"
+                },
+                {
+                    "value": "f2",
+                    "label": "定稿 F2（星渊天仪）"
+                },
+                {
+                    "value": "f3",
+                    "label": "定稿 F3（日冕望渊 · 日全食钻石环）"
+                },
+                {
+                    "value": "keep-all-f3",
+                    "label": "三套全留进设置可选，默认用 F3"
+                },
+                {
+                    "value": "keep-all-f1",
+                    "label": "三套全留进设置可选，默认用 F1"
+                },
+                {
+                    "value": "keep-all-f2",
+                    "label": "三套全留进设置可选，默认用 F2"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有细节微调，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T05:34:49.865Z"
+}

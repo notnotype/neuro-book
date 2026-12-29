@@ -42,6 +42,8 @@ export interface FakeAgyBehavior {
     readonly sessionClose?: boolean;
     /** 覆盖 `sessionCapabilities.load` 与 `loadSession`，缺省 `true`。 */
     readonly sessionLoad?: boolean;
+    /** 覆盖 `_meta.antigravity.systemPrompt.append`，缺省 `true`；`false` 是没有地方收系统说明的旧版本。连上时读一次。 */
+    readonly systemPrompt?: boolean;
     /** 覆盖 `promptCapabilities.image`，缺省 `true`。 */
     readonly promptImage?: boolean;
     /** 覆盖正常回答结束时的 `stopReason`（如 `"max_tokens"`、`"refusal"`）。 */
@@ -52,6 +54,10 @@ export interface FakeAgyBehavior {
     readonly unownedPermission?: boolean;
     /** 收到 `session/cancel` 也不收口。 */
     readonly ignoreCancel?: boolean;
+    /** `agy login` 子命令停留的毫秒数（用于验证并发去重与停机收口）。 */
+    readonly loginHoldMs?: number;
+    /** `agy login` 子命令的退出码（缺省 `0`）。 */
+    readonly loginExitCode?: number;
     /** 每段回复之间隔多久（毫秒），缺省 20。 */
     readonly delayMs?: number;
 }

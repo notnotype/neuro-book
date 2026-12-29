@@ -32,6 +32,20 @@ export type Activity = {
     herdr: {available: boolean; socketPath: string | null; version: string | null};
 };
 
+/** 无主的运行超过这么久就不当作“在跑”：多半是会话结束后没人收的开发服务。 */
+const RESIDUAL_AGE_MS = 24 * 3_600_000;
+
+/** 残留的旧进程：派出它的会话已不在，或没有主人又跑了一天以上。只影响显示与计数，不会去结束它。 */
+export function isResidualRun(run: Pick<RunView, "startedAt" | "sessionAlive">, now: number): boolean {
+    return run.sessionAlive === false || now - Date.parse(run.startedAt) > RESIDUAL_AGE_MS;
+}
+
+/** 无主的运行分成还算在跑的与残留的，各按最近启动的在前。 */
+export function splitResidualRuns(runs: readonly RunView[], now: number): {active: RunView[]; residual: RunView[]} {
+    const sorted = [...runs].sort((left, right) => right.startedAt.localeCompare(left.startedAt) || left.pid - right.pid);
+    return {active: sorted.filter((run) => !isResidualRun(run, now)), residual: sorted.filter((run) => isResidualRun(run, now))};
+}
+
 /** 读一次 herdr：pane 列表（带 agent 与 agent_session，不必另调 agent.list）与各 pane 的进程信息（并发；单个 pane 失败就跳过）。 */
 export async function readHerdrSnapshot(herdr: HerdrClient | null, warnings: Warning[]): Promise<HerdrSnapshot> {
     if (!herdr) return {available: false, socketPath: null, version: null, panes: [], processes: null};

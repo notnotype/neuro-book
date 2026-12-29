@@ -73,8 +73,20 @@ export interface LedgerDraft extends WhenDraft {
     readonly at: number;
 }
 
+/** 分叉窗口预设草稿（供测试与 Lab 场景直接打开带初值的建分叉形态；正式入口不传）。 */
+export interface ForkCreateSeed {
+    readonly name?: string;
+    readonly type?: WorldLineSummary["type"];
+    readonly who?: string;
+    readonly back?: Statement extends never ? never : WorldLineSummary["back"];
+    readonly carry?: readonly string[];
+    readonly copied?: readonly string[];
+}
+
 /** 分叉窗口：建（从哪一拍）或改（哪条线）。 */
-export type ForkTarget = {readonly kind: "create"; readonly cut: string | null; readonly trigger: string | null} | {readonly kind: "edit"; readonly line: string; readonly focus?: "back"};
+export type ForkTarget =
+    | {readonly kind: "create"; readonly cut: string | null; readonly trigger: string | null; readonly seed?: ForkCreateSeed}
+    | {readonly kind: "edit"; readonly line: string; readonly focus?: "back"};
 
 export type TimelineDesk = ReturnType<typeof useTimelineDesk>;
 

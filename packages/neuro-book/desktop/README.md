@@ -6,8 +6,8 @@
 |---|---|
 | `src/bun/index.ts` | 主进程：窗口、对话框、导航、桥、退出的拦截，WebView2 检查，接 Electrobun 的更新器 |
 | `src/bun/preload.ts` | 产品窗口的预加载脚本：页面标题与新窗口请求经事件桥交给壳；无标题栏的窗口另定义能力标记 `__nbookDesktopFrame` |
-| `src/bun/win32.ts` | 无标题栏的窗口经 `bun:ffi` 补窗口样式（最大化限在工作区）、按 DPI 设窗口图标、给产品窗口装最小尺寸的窗口过程 |
-| `src/bun/min-size.c` | 产品窗口最小尺寸的窗口过程（子类化，`WM_GETMINMAXINFO` 抬高最小跟踪尺寸）；主进程运行时用 `bun:ffi` 的 `cc` 编译，写法上的约束在源码开头 |
+| `src/bun/win32.ts` | 无标题栏的窗口经 `bun:ffi` 补窗口样式、挂共享窗口过程纠偏跨屏最大化 `WM_NCCALCSIZE`（绕过 blackboardsh/electrobun#726）、按 DPI 设窗口图标、给产品窗口设最小尺寸 |
+| `src/bun/min-size.c` | 自定义外框与产品窗口共用的窗口过程（子类化：`WM_NCCALCSIZE` 按建议矩形所在显示器纠偏最大化客户区、`WM_GETMINMAXINFO` 抬高最小跟踪尺寸）；主进程运行时用 `bun:ffi` 的 `cc` 编译，写法上的约束在源码开头 |
 | `src/bun/tray-menu.ts`、`src/bun/tray-menu.c` | Windows 托盘图标的点击与菜单：同样在运行时编译窗口过程，装到 Electrobun 的托盘窗口上 |
 | `src/views/shell/index.html` | 启动页与壳的对话框（同一页，按壳交来的状态显示） |
 | `electrobun.config.ts`、`hutch.config.ts` | Electrobun 与 Hutch 的配置，版本固定 |
@@ -30,7 +30,7 @@
 
 `NBOOK_STATE_ROOT` 只收绝对路径：Electrobun 的启动器以安装里的 `app\bin` 为工作目录启动主进程，不传原来的工作目录。
 
-窗口外框（desktop-shell 输出 10）：WebView2 主版本不低于 123 时窗口用 `titleBarStyle: "hiddenInset"`，页面画按钮、用 CSS `app-region` 标拖动区域；更旧的 WebView2 退回系统标题栏。升级 Electrobun 时复测：`hiddenInset` 的窗口最大化是否落在工作区（`win32.ts` 补样式所依赖的行为；2.0.8 自己给这类窗口加了 `WS_SYSMENU`、`WS_MINIMIZEBOX`、`WS_MAXIMIZEBOX`，`win32.ts` 的补样式变成幂等的保险，实测最大化落在工作区后可删），以及沙箱页面里的 `app-region` 是否仍回 `HTCAPTION`（w00046 t03 的 `evidences/windows-frame-r1.txt` 与它的脚本）。最小尺寸（`min-size.c`）也要复测：Electrobun 有了 `minWidth`/`minHeight`（上游 PR blackboardsh/electrobun#478 那类接口）就改用它、删掉子类化；它若自己也换窗口过程，确认我们的过程仍在链上（w00046 t18 的 `evidences/min-size-probe-r1.txt`）。
+窗口外框（desktop-shell 输出 10）：WebView2 主版本不低于 123 时窗口用 `titleBarStyle: "hiddenInset"`，页面画按钮、用 CSS `app-region` 标拖动区域；更旧的 WebView2 退回系统标题栏。Electrobun 2.0.8 的 `WM_NCCALCSIZE` 在最大化分支误调 `MonitorFromWindow(hwnd)` 而非 `MonitorFromRect(&original)`（上游 blackboardsh/electrobun#726），跨多屏最大化到 `rcWork.top != 0` 的 4K 副屏会露出原生标题栏与顶部黑带（或反向把自绘标题栏顶出屏外）；`win32.ts` 的 `adoptCustomFrame` 对无标题栏窗口挂载与最小尺寸共用的窗口过程 `min-size.c`（置 `nbook.frame` 属性）并重算非客户区绕过，待上游修复后可移除这一段。升级 Electrobun 时复测：`hiddenInset` 的窗口跨屏最大化是否落在目标屏工作区（2.0.8 自己给这类窗口加了 `WS_SYSMENU`、`WS_MINIMIZEBOX`、`WS_MAXIMIZEBOX`，`win32.ts` 的补样式是幂等保险，实测通过后可删），以及沙箱页面里的 `app-region` 是否仍回 `HTCAPTION`（w00046 t03 的 `evidences/windows-frame-r1.txt` 与它的脚本）。最小尺寸（`min-size.c`）也要复测：Electrobun 有了 `minWidth`/`minHeight`（上游 PR blackboardsh/electrobun#478 那类接口）就改用它、在 #726 也修好后一并删掉子类化；它若自己也换窗口过程，确认我们的过程仍在链上（w00046 t18 的 `evidences/min-size-probe-r1.txt`）。
 
 托盘（desktop-shell 输出 30）：`tray-menu.c` 依赖 Electrobun 原生层的三处实现细节，升级时在 `nativeWrapper.cpp` 里核对：托盘窗口类名 `TrayWindowClass`、它挂在 `HWND_MESSAGE` 下、回调消息是 `WM_USER + 100`。之后用真实鼠标左键、右键各点一遍，看壳日志的 `desktop.tray.signal`；只向托盘窗口发消息不算验过。上游 blackboardsh/electrobun#649 修好并能分出左右键后，可以删掉它、换回 `Tray.setMenu`。
 

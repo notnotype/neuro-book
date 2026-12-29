@@ -123,6 +123,10 @@
             "title": "记下请求头",
             "description": "密钥会遮掉；自己的网关把密钥放在别的头里时遮不住"
         },
+        "codexEnabled": {
+            "title": "启用 Codex",
+            "description": "停用后从选模型与状态栏额度入口收起，不删历史对话与配置"
+        },
         "codexPath": {
             "title": "Codex 程序的位置",
             "description": "和 Codex 说话时用；空着就用电脑上装好的那个"
@@ -133,6 +137,14 @@
         "codexEffort": {
             "title": "思考等级"
         },
+        "codexModels": {
+            "title": "Codex 模型清单偏好",
+            "description": "逐模型的启用状态与默认思考档位"
+        },
+        "antigravityEnabled": {
+            "title": "启用 Antigravity",
+            "description": "停用后从选模型与状态栏额度入口收起，不删历史对话与配置"
+        },
         "antigravityPath": {
             "title": "Antigravity 程序的位置",
             "description": "和 Antigravity 说话时用；空着就用电脑上装好的 agy"
@@ -142,6 +154,29 @@
         },
         "antigravityEffort": {
             "title": "思考等级"
+        },
+        "antigravityModels": {
+            "title": "Antigravity 模型清单偏好",
+            "description": "逐模型的启用状态与默认思考档位"
+        },
+        "thinkingStyle": {
+            "title": "思考动效样式",
+            "description": "选模型时，思考深度滑杆背后的动画",
+            "choices": {
+                "armillary": {
+                    "title": "星渊天仪"
+                },
+                "star-river": {
+                    "title": "星轨聚能"
+                },
+                "eclipse": {
+                    "title": "日冕望渊"
+                }
+            }
+        },
+        "thinkingAuraLush": {
+            "title": "思考满档华丽星辉",
+            "description": "在高、极高与 Max 档让星辉漫过整个选模型浮层；关闭时保持列表文字区清爽高可读"
         }
     },
     "settingsSections": {
@@ -177,7 +212,8 @@
                 "approval": "审批模式、松紧、动手前先问、每次先问、全部放行",
                 "resume": "继续时怎么发暂停的待发消息、待发消息",
                 "subagents": "子代理最多几层、每个会话同时的子代理",
-                "jobs": "同时在跑的任务、后台任务、命令自动转后台"
+                "jobs": "同时在跑的任务、后台任务、命令自动转后台",
+                "thinkingStyle": "思考、星空、动画样式、华丽星辉"
             }
         }
     },
@@ -229,7 +265,14 @@
             "noCredentials": "未设置模型密钥。",
             "unknown": "当前会话选择的模型不存在或不可用。",
             "roleUnbound": "这个助手需要的默认模型还没选。",
-            "unavailable": "不可用"
+            "unavailable": "不可用",
+            "groupNoKey": "还没设置密钥",
+            "groupSignedOut": "还没登录",
+            "groupExpired": "登录已过期",
+            "rowUnusable": "缺地址或协议",
+            "rowMissing": "服务商已下架",
+            "rowIncomplete": "不知道窗口大小",
+            "rowUnsupported": "暂不支持"
         },
         "notice": {
             "noProvider": {
@@ -253,7 +296,38 @@
                 "bodyRole": "“{{role}}”选的模型要先登录 {{provider}}。",
                 "bodyModel": "{{model}} 要先登录 {{provider}}。",
                 "action": "去登录"
-            }
+            },
+            "signInExpired": {
+                "title": "{{provider}} 登录已过期",
+                "bodyRole": "“{{role}}”选的模型需要重新登录 {{provider}}。",
+                "bodyModel": "{{model}} 需要重新登录 {{provider}}。",
+                "runtimeBody": "重新登录后点“已恢复，继续”，或在下方换用其他模型。",
+                "action": "去重新登录"
+            },
+            "modelDisabled": {
+                "title": "当前模型 {{model}} 已停用",
+                "body": "重新启用该模型，或在下方换用其他可用模型。",
+                "action": "重新启用"
+            },
+            "providerRemoved": {
+                "title": "服务商“{{provider}}”已移除",
+                "body": "重新选一个可用模型，或打开设置管理服务商。",
+                "action": "管理服务商"
+            },
+            "keyRejected": {
+                "titleStatus": "{{provider}} 密钥被拒（{{status}}）",
+                "title": "{{provider}} 密钥无效或被拒",
+                "titleGeneric": "当前模型服务的密钥无效或被拒",
+                "body": "换好密钥后点“已恢复，继续”，或在下方换用其他模型。",
+                "action": "去换密钥"
+            },
+            "quotaExhausted": {
+                "title": "{{provider}} 额度或余额已用完",
+                "titleGeneric": "当前模型服务的额度或余额已用完",
+                "body": "充值后点“已恢复，继续”，或在下方换用其他模型。",
+                "action": "去查看服务商"
+            },
+            "dismissFault": "已恢复，继续"
         },
         "mode": {
             "unknown": "没有这个模式，可选：{{options}}",
@@ -297,7 +371,6 @@
                 "reviewer": "放行：审批模型批准"
             }
         },
-        "settleNotice": "发出会拒绝 {{count}} 项等你处理的事。",
         "createFailed": "新建会话失败（{{code}}）。",
         "openFailed": "无法打开此会话（{{code}}）。",
         "retry": "重试",
@@ -448,7 +521,19 @@
             "showOutput": "看输出",
             "hideOutput": "收起输出",
             "openOutput": "打开输出文件 {{path}}",
-            "outputUnavailable": "输出读不到"
+            "outputUnavailable": "输出读不到",
+            "batchTitle": "派出去的活 · {{count}} 路",
+            "batchSingle": "派出去的活 · {{name}}",
+            "batchWaiting": "{{count}} 件等你",
+            "batchRunning": "{{count}} 件在做",
+            "batchDone": "{{count}} 件已完成",
+            "batchFailed": "{{count}} 件出错",
+            "batchStopped": "{{count}} 件已停止",
+            "batchInterrupted": "{{count}} 件已中断",
+            "batchUnknown": "{{count}} 件状态未知",
+            "interruptedTag": "已中断",
+            "questionTag": "在问父 Agent",
+            "batchOpenDetail": "点击查看这件活的详情"
         },
         "eval": {
             "label": "运行代码",
@@ -506,6 +591,12 @@
             "expand": "展开{{name}}"
         },
         "messages": {
+            "newChat": "新开一场对话",
+            "quickSwitch": "高频搭子快切",
+            "floatSidebarTitle": "搭子与聊天",
+            "openRoster": "展开搭子名单",
+            "closeRoster": "收起搭子名单",
+            "dockToRight": "停靠回右栏",
             "noModel": {
                 "title": "现在就能写",
                 "body": "接上一个 AI 模型，\n{{name}}就能陪你聊剧情、看稿子。",
@@ -545,11 +636,71 @@
             "memoryFailed": "读不到记忆（{{code}}）。",
             "renameFailed": "没改成名字（{{code}}）"
         },
+        "subchat": {
+            "label": "副聊天信息",
+            "backToMain": "回到{{name}}的主聊天",
+            "rename": "改名",
+            "renameLabel": "副聊天的新名字",
+            "renameFailed": "没改成名字（{{code}}）"
+        },
         "delegates": {
             "chat": "聊天",
             "delegates": "委托单",
+            "files": "记忆与文件",
             "switch": "聊天与委托单",
             "failed": "读不到委托单（{{code}}）。"
+        },
+        "botFiles": {
+            "label": "记忆与文件",
+            "heading": "人设与记忆",
+            "stat": "{{total}} 篇 · {{words}} 字",
+            "words": "{{total}} 字",
+            "personaFile": "人设",
+            "personaKind": "人设",
+            "personaMissing": "还没写人设，{{name}}按岗位默认的样子说话。",
+            "personaEmpty": "这份人设还是空的。",
+            "memoryGroup": "共享记忆",
+            "count": "{{total}} 篇",
+            "countMatched": "{{matched}} / {{total}} 篇",
+            "memoryEmpty": "{{name}}还没有共享记忆",
+            "memoryEmptyHint": "聊天里记下的词表、口吻和伏笔，会一篇篇收在这里。",
+            "search": "搜索人设与记忆",
+            "searchPlaceholder": "搜索…",
+            "clearSearch": "清空搜索",
+            "noMatch": "没有找到“{{query}}”",
+            "noMemoryMatch": "共享记忆里没有“{{query}}”。",
+            "read": "阅读{{title}}",
+            "unsaved": "未保存",
+            "reveal": "在资源管理器中查看",
+            "openInEditor": "在主编辑器中打开",
+            "more": "更多",
+            "loading": "正在读取…",
+            "retry": "重试",
+            "readFailed": "读不到这份文件（{{code}}）。",
+            "emptyContent": "这份文件还是空的。",
+            "back": "目录",
+            "switchFile": "换一篇",
+            "previous": "上一篇",
+            "next": "下一篇",
+            "neighbors": "上一篇与下一篇",
+            "edit": "编辑",
+            "write": "写人设",
+            "editTip": "编辑（E）",
+            "editing": "编辑{{title}}",
+            "save": "保存",
+            "saving": "正在保存…",
+            "saved": "已保存",
+            "cancel": "取消",
+            "overwrite": "用我的覆盖",
+            "leaveTitle": "改动还没保存",
+            "leaveSave": "保存",
+            "leaveDiscard": "不保存",
+            "leaveStay": "继续编辑",
+            "saveConflict": "你编辑期间，这份文件在别处改过了。",
+            "saveGone": "这份文件已经不在了，先把写好的字复制走。",
+            "saveDenied": "这个位置不能写。",
+            "saveTooLarge": "内容太长，保存不了。",
+            "saveFailed": "没有保存成功（{{code}}），你写的字还在。"
         },
         "lesson": {
             "label": "学一遍，第 {{index}} 步，共 {{total}} 步",
@@ -674,7 +825,7 @@
     },
     "views": {
         "conversation": {
-            "title": "消息"
+            "title": "对话"
         },
         "session-groups": {
             "title": "会话"
@@ -700,6 +851,9 @@
         },
         "focus-session": {
             "title": "切到 Agent 会话"
+        },
+        "focus-waiting-bot": {
+            "title": "切到等你的 Bot"
         },
         "search-sessions": {
             "title": "搜索会话"
@@ -731,6 +885,9 @@
         },
         "open-antigravity": {
             "title": "和 Antigravity 说话"
+        },
+        "enable-external-calls": {
+            "title": "允许外部 Agent 读写作品"
         }
     },
     "state": {
@@ -745,33 +902,56 @@
         },
         "canLearn": {
             "reason": "没有打开作品，或者还没有模型"
+        },
+        "otherBotWaiting": {
+            "reason": "没有其它 Bot 在等你处理"
         }
     },
     "settingsPages": {
-        "external": {
-            "title": "外部 Agent",
-            "description": "后台常驻、终端命令与 Codex、Antigravity、Claude Code 这类程序的作品读写权限",
-            "access": "后台运行与外部接入",
-            "off": "“让 Codex、Antigravity、Claude Code 读写作品”关着，这一项不起作用",
+        "external-usage": {
+            "title": "用量",
+            "description": "Codex 与 Antigravity 的实时套餐额度、重置时间与备用换用模型",
             "keywords": {
-                "calls": "允许外部 Agent 调用、外部 Agent 的写入、审批模式、每次询问、命令行、订阅、系统托盘、后台运行、nbook 命令"
+                "usage": "用量、额度、限额、重置、剩余、套餐、quota",
+                "standby": "用完了能换谁、备用模型、换用"
+            }
+        },
+        "external": {
+            "title": "读写作品",
+            "description": "后台常驻、终端命令与 Codex、Antigravity、Claude Code 这类程序的作品读写权限",
+            "access": "外部读写权限与后台常驻",
+            "off": "“让 Codex、Antigravity、Claude Code 读写作品”关着，这一项不起作用",
+            "closeOptions": {
+                "tray": "留在系统托盘",
+                "quit": "退出 NeuroBook"
+            },
+            "rules": {
+                "toggle": "已记住的规则（{{count}} 条）",
+                "expand": "展开",
+                "collapse": "收起",
+                "scopeNote": "只管经 NeuroBook 工具读写作品的调用，不管外部程序自带的命令工具。",
+                "empty": "还没有长期记住的规则；在审批卡上点“以后都允许”后会列在这里。",
+                "revoke": "撤回"
+            },
+            "keywords": {
+                "calls": "允许外部 Agent 调用、外部 Agent 的写入、读写作品、审批模式、每次询问、已放行规则、命令行、订阅、系统托盘、后台运行、nbook 命令"
             }
         },
         "antigravity": {
             "title": "Antigravity",
-            "description": "能不能用、登录的账号、新对话默认的模型、还剩多少额度",
+            "description": "能不能用、登录的账号、可用模型清单、默认思考档位",
             "keywords": {
                 "usage": "额度、用量、限额、重置、agy",
-                "model": "默认模型、思考等级、Gemini、Claude",
+                "model": "模型清单、默认模型、思考等级、Gemini、Claude",
                 "account": "登录、Google 账号、套餐、版本、ACP"
             }
         },
         "codex": {
             "title": "Codex",
-            "description": "能不能用、登录的账号、新对话默认的模型、还剩多少额度",
+            "description": "能不能用、登录的账号、可用模型清单、默认思考档位",
             "keywords": {
                 "usage": "额度、用量、限额、重置",
-                "model": "默认模型、思考等级",
+                "model": "模型清单、默认模型、思考等级",
                 "account": "登录、账号、套餐、版本"
             },
             "checking": "正在检查",
@@ -795,7 +975,83 @@
             "noEffort": "{{name}} 不能调思考等级",
             "needsCodex": "{{agent}} 能用之后才能选",
             "program": "程序",
-            "unavailable": "没有查到"
+            "unavailable": "没有查到",
+            "status": {
+                "ready": "正常可用",
+                "disabled": "已停用",
+                "checking": "正在检查",
+                "notInstalled": "未安装",
+                "notLoggedIn": "未登录",
+                "expired": "登录已过期",
+                "invalidPath": "自定义 {{agent}} 路径无效",
+                "catalogFailed": "清单未取到",
+                "quotaExhausted": "额度已用完",
+                "startFailed": "启动失败"
+            },
+            "viewUsage": "查看用量",
+            "enabledLabel": "已启用",
+            "disabledLabel": "已停用",
+            "toggleAgent": "启用或停用 {{agent}}",
+            "install": {
+                "missingTitle": "尚未在这台电脑上找到 {{agent}}",
+                "missingHint": "装好官方程序后点重新检测，或手动填写已有程序路径",
+                "detect": "重新检测",
+                "manualPath": "手动填路径",
+                "copy": "复制",
+                "copied": "已复制"
+            },
+            "auth": {
+                "notLoggedInTitle": "未登录",
+                "notLoggedInHint": "点右侧唤起官方登录，或在终端运行 {{command}}",
+                "loginAction": "登录账号",
+                "loggingIn": "等待登录…",
+                "copyCommand": "复制命令",
+                "localLoginMeta": "{{plan}} · 本机官方程序登录",
+                "localLoginOnly": "已由本机官方程序登录"
+            },
+            "location": {
+                "auto": "程序位置 · 自动找到",
+                "custom": "程序位置 · 已手动指定",
+                "autoWithVersion": "程序位置 · 自动找到（版本 {{version}}）",
+                "customWithVersion": "程序位置 · 已手动指定（版本 {{version}}）",
+                "autoPlaceholder": "按系统 PATH 自动查找",
+                "edit": "修改路径",
+                "collapse": "收起",
+                "inputPlaceholder": "输入可执行文件完整路径",
+                "resetAuto": "恢复自动",
+                "save": "保存"
+            },
+            "catalog": {
+                "title": "模型清单",
+                "count": "{{enabled}}/{{total}} 在用",
+                "fetchedAt": "上次获取 {{time}}",
+                "refresh": "刷新模型清单",
+                "searchPlaceholder": "搜索模型…",
+                "filters": {
+                    "all": "全部",
+                    "reasoning": "推理",
+                    "vision": "看图",
+                    "enabled": "在用",
+                    "starred": "已标星常用",
+                    "noVision": "不支持看图",
+                    "ariaLabel": "筛选模型"
+                },
+                "star": "标为常用",
+                "unstar": "移出常用",
+                "capReasoning": "支持思考推理",
+                "capVision": "支持看图",
+                "capNoVision": "不支持看图",
+                "effortPrefix": "思考 {{level}}",
+                "noEffortShort": "无思考档",
+                "enableModel": "启用 {{name}}",
+                "loading": "正在读取可用模型清单…",
+                "failed": "上次没取到模型清单。",
+                "retry": "重试获取",
+                "notReady": "安装并登录后，可用模型会自动列在这里。",
+                "customProvider": "当前使用自定义服务商配置，模型由外部程序自身配置决定。",
+                "filteredEmpty": "当前筛选条件下没有模型",
+                "clearFilter": "清除筛选"
+            }
         },
         "status-line": {
             "title": "输入框下面那一行",
@@ -1332,6 +1588,10 @@
                 "title": "当前引擎或模型不支持看图",
                 "message": "换一个支持看图的模型，或移除图片后再发。"
             },
+            "persona-unavailable": {
+                "title": "这次没能带上 Bot 的人设与记忆",
+                "message": "这句话没有交给 {{agent}}。确认这个 Bot 还在，更新 {{agent}} 后再试。"
+            },
             "project-unavailable": {
                 "title": "找不到这场对话绑定的作品文件夹",
                 "message": "作品文件夹已不在原处。到书架更新作品位置后再试，或新开一场对话。"
@@ -1366,6 +1626,136 @@
             },
             "noneApiKey": "API 密钥按用量计费，没有套餐额度",
             "noneGcp": "Google Cloud 按用量计费，没有套餐额度"
+        },
+        "noSession": "没有建成新对话，请再发一次",
+        "picker": {
+            "included": "订阅含",
+            "ownConfig": "照 {{agent}} 自己的配置",
+            "loggingIn": "在打开的浏览器页面里登录，完成后这里会自己更新",
+            "loading": "正在获取模型",
+            "installing": "装好以后回来重新检测",
+            "notInstalled": "这台电脑上没找到 {{agent}}",
+            "notLoggedIn": "还没登录，或登录已过期",
+            "usedUp": "额度用完了",
+            "usedUpUntil": "额度用完了，{{time}} 恢复",
+            "allOff": "模型都关着",
+            "noCatalog": "还没取到模型清单",
+            "loginHint": "登录后就能接着发，写好的话都还在。",
+            "orSwitch": "也可以在下方换一个模型接着发。",
+            "filesStay": "外部 Agent 只收图片，拿掉草稿里的其它文件再换",
+            "imageStays": "草稿里的图片没有搬过去，所以没有换模型，请再试一次",
+            "stillUploading": "图片还在上传，传完再换",
+            "action": {
+                "install": "去安装",
+                "retry": "重试获取",
+                "recheck": "重新检测",
+                "login": "去登录",
+                "usage": "看额度",
+                "manage": "去设置"
+            }
+        },
+        "handoff": {
+            "tagBuiltin": "自己接的服务商",
+            "tagExternal": "外部 Agent",
+            "tagBot": "还是{{name}}",
+            "noteBuiltin": "前面的原话、回复和图片完整带过去，随时能换回",
+            "noteExternal": "前面的记录留在原地，带前情摘要接着聊（随时能换回）",
+            "noteExternalBot": "{{name}}的人设、记忆和原记录留在原地，带前情摘要接着聊（随时能换回）",
+            "running": "{{name}}还在说这一条",
+            "approval": "对话里还有一处等你点头",
+            "settling": {
+                "running": "正在停下这一条…",
+                "approval": "正在撤下，文件不会改动…"
+            },
+            "stage": {
+                "draft": "正在带上写了一半的话…",
+                "checking": "正在核对 {{model}}…",
+                "digest": "正在整理前情…",
+                "importing": "正在把前面的对话搬过去…",
+                "creating": "正在为 {{model}} 开好新会话…"
+            },
+            "checkConnection": "检查工具连接",
+            "disabled": {
+                "title": "{{agent}} 停用着",
+                "reason": "在设置里开启它，再回来换。",
+                "enable": "去设置开启"
+            },
+            "noImages": "这个模型看不了图。换一个能看图的，或者拿掉草稿里的图片再发",
+            "traceNote": "已带前情摘要，前面的记录留在原地",
+            "traceNoteBot": "已带前情摘要，人设与记忆留在原地",
+            "failed": {
+                "title": "没有换成",
+                "unreachable": "没等到 NeuroBook 的回应。",
+                "busy": "这场对话正在另一处换模型，等它换完再试。",
+                "running": "对话又说起来了，等这一条说完再换。",
+                "queued": "还有待发的话没发出去，先发出去或拿掉。",
+                "changed": "整理的时候对话里又多了新内容。",
+                "session-gone": "这场对话已经打不开了。",
+                "builtin-model": "这个模型现在用不了，核对一下它的服务商和密钥。",
+                "import-failed": "前面的对话没能搬过去。",
+                "write-failed": "没能写进磁盘，看看剩余空间和文件夹权限。",
+                "agent-stopping": "NeuroBook 正在关闭。"
+            }
         }
+    },
+    "externalUsage": {
+        "rail": {
+            "ariaLabel": "外部 Agent 目录",
+            "narrowSelect": "切换外部 Agent 分区",
+            "groupShared": "共用",
+            "groupPrograms": "本机程序",
+            "usage": "用量",
+            "access": "读写作品",
+            "mcp": "接入配置",
+            "offBadge": "已关",
+            "disabledBadge": "已停",
+            "usingCount": "{{count}} 个在用"
+        },
+        "verdict": {
+            "exhausted": "{{agent}} 当前额度已用完，可先换用其他模型接着写",
+            "exhaustedReset": "{{agent}} 当前额度已用完（{{reset}}）",
+            "tight": "{{agent}} 当前已用 {{percent}}%，注意余量",
+            "tightGroup": "{{agent}} · {{group}} 已用 {{percent}}%（{{reset}}）",
+            "bothReady": "两家外部程序当前都可正常使用",
+            "oneReady": "{{agent}} 当前可正常使用",
+            "noneReady": "启用并登录外部程序后，可在这里查看实时额度",
+            "refresh": "刷新"
+        },
+        "card": {
+            "canWrite": "还能写",
+            "tight": "余量偏紧",
+            "exhausted": "已用完",
+            "payg": "按量计费",
+            "disabled": "已停用",
+            "notInstalled": "未安装",
+            "notLoggedIn": "未登录",
+            "invalidPath": "路径无效",
+            "checking": "检查中",
+            "failedBadge": "未取到",
+            "primaryGroup": "主限额",
+            "disabledHint": "已停用，重新启用后可查看额度",
+            "notInstalledHint": "本机尚未安装官方程序",
+            "invalidPathHint": "自定义程序路径无效，请先修正路径",
+            "notLoggedInHint": "登录后自动读取套餐额度",
+            "goFix": "去处理",
+            "localAuth": "使用本机程序自带登录",
+            "manageModels": "账号与模型"
+        },
+        "standby": {
+            "title": "额度用完时可先换用",
+            "meta": "来自已接通的服务商或另一家空闲外部程序",
+            "builtinOrigin": "{{provider}} · 自己接的服务商",
+            "externalOrigin": "本机外部程序 · 余量充足",
+            "useNow": "现在换用"
+        }
+    },
+    "externalQuota": {
+        "disabled": "已停用",
+        "notInstalled": "未安装官方程序",
+        "invalidPath": "程序路径无效",
+        "notLoggedIn": "尚未登录",
+        "shortFailed": "未取到",
+        "shortPayg": "按量",
+        "capsuleTitle": "{{agent}} · 已用 {{percent}}%"
     }
 }

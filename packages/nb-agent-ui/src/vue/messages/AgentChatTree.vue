@@ -8,7 +8,7 @@ import {AlertDialog, Button, Collapsible, DropdownMenu, IconButton, Input, Toolt
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
 import {formatListTime} from "../../format";
-import type {AgentLocale, AgentWorkState, AgentWorkView, MessagesChat, MessagesChatTree, MessagesTreeAction} from "../../types";
+import type {AgentLocale, AgentWorkView, MessagesChat, MessagesChatTree, MessagesTreeAction} from "../../types";
 import {provideAgentText} from "../text";
 
 const props = withDefaults(defineProps<{
@@ -24,14 +24,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{action: [action: MessagesTreeAction]}>();
 
 const {t, locale} = provideAgentText(() => props.locale);
-
-const WORK_ICON: Readonly<Record<AgentWorkState, string>> = {
-    wait: "i-lucide-hand",
-    run: "i-lucide-loader-circle animate-spin",
-    fail: "i-lucide-circle-alert",
-    stop: "i-lucide-circle-pause",
-    done: "i-lucide-circle-check",
-};
 
 const timeOf = (chat: MessagesChat): string => (chat.at === null ? "" : formatListTime(chat.at, props.now, locale.value));
 const unreadCount = (chat: MessagesChat): number => chat.unread ?? 0;
@@ -113,7 +105,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
             <Button size="sm" variant="secondary" @click="emit('action', {type: 'tree.retry'})">{{ t("messages.retry") }}</Button>
         </div>
         <ul v-if="props.tree.chats.length > 0" class="acv-tree__list">
-            <li v-for="chat in props.tree.chats" :key="chat.sessionId">
+            <li v-for="chat in props.tree.chats" :key="chat.sessionId" class="acv-tree__chat-wrap">
                 <div class="acv-tree__line" :class="{'is-current': chat.sessionId === props.selectedSession, 'has-menu': !chat.main, 'has-works': (chat.works?.length ?? 0) > 0}">
                     <div v-if="renaming?.sessionId === chat.sessionId" class="acv-tree__rename" @keydown="onRenameKeydown" @focusout="endRename(true, false)">
                         <Input v-model="draft" size="sm" :maxlength="200" :aria-label="t('messages.tree.renameLabel')" data-chat-rename />
@@ -135,42 +127,55 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                             <span :class="chat.main ? 'i-lucide-house' : 'i-lucide-message-square'" class="acv-tree__icon" aria-hidden="true" />
                             <span class="acv-tree__title">{{ chat.title }}</span>
                             <span v-if="chat.unavailable !== null" class="i-lucide-circle-alert acv-tree__state acv-tree__state--fail" aria-hidden="true" />
-                            <span v-else-if="chat.activity === 'waiting'" class="i-lucide-hand acv-tree__state acv-tree__state--wait" aria-hidden="true" />
-                            <span v-else-if="chat.activity === 'running'" class="i-lucide-loader-circle animate-spin acv-tree__state acv-tree__state--run" aria-hidden="true" />
+                            <span v-else-if="chat.activity === 'waiting'" class="acv-tree__state-dot acv-tree__state-dot--wait" aria-hidden="true" />
+                            <span v-else-if="chat.activity === 'running'" class="acv-tree__spin" aria-hidden="true" />
                             <span v-if="chat.main && unreadCount(chat) > 0" class="acv-tree__count" aria-hidden="true">{{ unreadCount(chat) > 99 ? "99+" : unreadCount(chat) }}</span>
                             <span v-else-if="unreadCount(chat) > 0" class="acv-tree__dot" aria-hidden="true" />
                             <span class="acv-tree__time" aria-hidden="true">{{ timeOf(chat) }}</span>
                         </button>
                         <span v-if="!chat.main" class="acv-tree__menu">
                             <DropdownMenu :items="itemsOf(chat)" align="end" @select="(id: string) => onMenu(id, chat)">
-                                <IconButton icon-class="i-lucide-ellipsis" size="xs" :title="t('messages.more')" :aria-label="t('messages.tree.chatMore', {title: chat.title})" :data-chat-more="chat.sessionId" />
+                                <IconButton class="acv-tree__more-btn" icon-class="i-lucide-ellipsis" size="xs" :title="t('messages.more')" :aria-label="t('messages.tree.chatMore', {title: chat.title})" :data-chat-more="chat.sessionId" />
                             </DropdownMenu>
                         </span>
-                        <IconButton
+                        <button
                             v-if="(chat.works?.length ?? 0) > 0"
-                            class="acv-tree__chevron"
+                            type="button"
+                            class="acv-tree__chevron nb-ui-focus-ring-inset"
                             :class="{'is-open': chat.open}"
-                            icon-class="i-lucide-chevron-right"
-                            size="xs"
                             :aria-label="chat.open ? t('messages.tree.collapseWorks', {title: chat.title}) : t('messages.tree.expandWorks', {title: chat.title, count: chat.works!.length})"
                             :aria-expanded="chat.open"
                             :data-chat-toggle="chat.sessionId"
                             @click="emit('action', {type: 'chat.toggle', sessionId: chat.sessionId, open: !chat.open})"
-                        />
+                        >
+                            <span class="i-lucide-chevron-right acv-tree__chevron-ico" aria-hidden="true" />
+                        </button>
                     </template>
                 </div>
                 <Collapsible v-if="(chat.works?.length ?? 0) > 0" :open="chat.open">
-                    <ul class="acv-tree__list" :aria-label="t('messages.tree.works', {title: chat.title})" :data-chat-works="chat.sessionId">
+                    <ul class="acv-tree__works" :aria-label="t('messages.tree.works', {title: chat.title})" :data-chat-works="chat.sessionId">
                         <li v-for="work in chat.works" :key="work.id" class="acv-tree__line acv-tree__line--work" :class="{'can-stop': stoppable(work)}">
                             <button type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" :title="work.title" :data-tree-work="work.id" :data-work-state="work.state" @click="emit('action', {type: 'work.show', sessionId: chat.sessionId, id: work.id})">
-                                <span :class="WORK_ICON[work.state]" class="acv-tree__state" :data-tone="work.state" aria-hidden="true" />
+                                <span class="acv-tree__work-slot" aria-hidden="true">
+                                    <span v-if="work.state === 'run'" class="acv-tree__spin" />
+                                    <span v-else-if="work.state === 'wait'" class="acv-tree__work-dot" data-tone="wait" />
+                                    <span v-else class="acv-tree__work-dot" :data-tone="work.state" />
+                                </span>
                                 <span class="sr-only">{{ t(`work.states.${work.state}`) }}</span>
                                 <span class="acv-tree__title">{{ work.title }}</span>
                                 <span class="acv-tree__time">{{ work.time }}</span>
                             </button>
                             <span v-if="stoppable(work)" class="acv-tree__stop">
                                 <Tooltip :text="t('work.stop')" side="right">
-                                    <IconButton icon-class="i-lucide-square" size="xs" :aria-label="t('messages.tree.stop', {title: work.title})" :data-tree-stop="work.id" @click="emit('action', {type: 'work.stop', sessionId: chat.sessionId, id: work.id})" />
+                                    <button
+                                        type="button"
+                                        class="acv-tree__stop-btn nb-ui-focus-ring-inset"
+                                        :aria-label="t('messages.tree.stop', {title: work.title})"
+                                        :data-tree-stop="work.id"
+                                        @click="emit('action', {type: 'work.stop', sessionId: chat.sessionId, id: work.id})"
+                                    >
+                                        <span class="i-lucide-square" aria-hidden="true" />
+                                    </button>
                                 </Tooltip>
                             </span>
                         </li>
@@ -178,10 +183,6 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                 </Collapsible>
             </li>
         </ul>
-        <button v-if="props.tree.state.kind === 'ready'" type="button" class="acv-tree__row acv-tree__row--quiet nb-ui-focus-ring-inset" :aria-disabled="props.tree.creating" data-chat-new @click="props.tree.creating || emit('action', {type: 'chat.create'})">
-            <span :class="props.tree.creating ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-plus'" class="acv-tree__icon" aria-hidden="true" />
-            <span class="acv-tree__title">{{ props.tree.creating ? t("messages.tree.creating") : t("messages.tree.newChat") }}</span>
-        </button>
         <p v-if="props.tree.problem !== null" class="acv-tree__note acv-tree__note--failed" role="alert" data-chat-tree-problem>{{ props.tree.problem }}</p>
         <template v-if="props.tree.files !== null">
             <button type="button" class="acv-tree__row acv-tree__row--quiet nb-ui-focus-ring-inset" :aria-expanded="props.tree.files.open" :title="props.tree.files.attention ?? undefined" data-tree-files-toggle @click="emit('action', {type: 'files.toggle', open: !props.tree.files.open})">
@@ -192,33 +193,35 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                 <span class="i-lucide-chevron-right acv-tree__icon acv-tree__turn" :class="{'is-open': props.tree.files.open}" aria-hidden="true" />
             </button>
             <Collapsible :open="props.tree.files.open">
-                <button type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" data-tree-file="persona" @click="emit('action', {type: 'files.open', file: 'persona'})">
-                    <span class="i-lucide-file-text acv-tree__icon" aria-hidden="true" />
-                    <span class="acv-tree__title">{{ t("messages.tree.persona") }}</span>
-                </button>
-                <button type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" :aria-expanded="props.tree.files.memory.open" data-tree-file="memory" @click="emit('action', {type: 'memory.toggle', open: !props.tree.files.memory.open})">
-                    <span :class="props.tree.files.memory.open ? 'i-lucide-folder-open' : 'i-lucide-folder'" class="acv-tree__icon" aria-hidden="true" />
-                    <span class="acv-tree__title">{{ t("messages.tree.memory") }}</span>
-                    <span class="i-lucide-chevron-right acv-tree__icon acv-tree__turn" :class="{'is-open': props.tree.files.memory.open}" aria-hidden="true" />
-                </button>
-                <Collapsible :open="props.tree.files.memory.open">
-                    <p v-if="props.tree.files.memory.state.kind === 'loading'" class="acv-tree__note acv-tree__note--memory" data-tree-memory-loading>{{ t("messages.loading") }}</p>
-                    <p v-else-if="props.tree.files.memory.state.kind === 'failed'" class="acv-tree__note acv-tree__note--memory acv-tree__note--failed" role="alert" data-tree-memory-failed>
-                        <span>{{ props.tree.files.memory.state.message }}</span>
-                        <Button size="sm" variant="secondary" @click="emit('action', {type: 'memory.retry'})">{{ t("messages.retry") }}</Button>
-                    </p>
-                    <template v-else>
-                        <p v-if="props.tree.files.memory.state.files.length === 0" class="acv-tree__note acv-tree__note--memory" data-tree-memory-empty>{{ t("messages.tree.memoryEmpty") }}</p>
-                        <button v-for="path in props.tree.files.memory.state.files" :key="path" type="button" class="acv-tree__row acv-tree__row--memory nb-ui-focus-ring-inset" :title="path" :data-tree-memory="path" @click="emit('action', {type: 'memory.open', path})">
-                            <span class="i-lucide-file-text acv-tree__icon" aria-hidden="true" />
-                            <span class="acv-tree__title">{{ path }}</span>
-                        </button>
-                    </template>
-                    <button type="button" class="acv-tree__row acv-tree__row--memory acv-tree__row--quiet nb-ui-focus-ring-inset" data-tree-memory-reveal @click="emit('action', {type: 'files.open', file: 'memory'})">
-                        <span class="i-lucide-folder-tree acv-tree__icon" aria-hidden="true" />
-                        <span class="acv-tree__title">{{ t("messages.tree.memoryReveal") }}</span>
+                <div class="acv-tree__files-sub">
+                    <button type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" data-tree-file="persona" @click="emit('action', {type: 'files.open', file: 'persona'})">
+                        <span class="i-lucide-file-text acv-tree__icon" aria-hidden="true" />
+                        <span class="acv-tree__title">{{ t("messages.tree.persona") }}</span>
                     </button>
-                </Collapsible>
+                    <button type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" :aria-expanded="props.tree.files.memory.open" data-tree-file="memory" @click="emit('action', {type: 'memory.toggle', open: !props.tree.files.memory.open})">
+                        <span :class="props.tree.files.memory.open ? 'i-lucide-folder-open' : 'i-lucide-folder'" class="acv-tree__icon" aria-hidden="true" />
+                        <span class="acv-tree__title">{{ t("messages.tree.memory") }}</span>
+                        <span class="i-lucide-chevron-right acv-tree__icon acv-tree__turn" :class="{'is-open': props.tree.files.memory.open}" aria-hidden="true" />
+                    </button>
+                    <Collapsible :open="props.tree.files.memory.open">
+                        <p v-if="props.tree.files.memory.state.kind === 'loading'" class="acv-tree__note acv-tree__note--memory" data-tree-memory-loading>{{ t("messages.loading") }}</p>
+                        <p v-else-if="props.tree.files.memory.state.kind === 'failed'" class="acv-tree__note acv-tree__note--memory acv-tree__note--failed" role="alert" data-tree-memory-failed>
+                            <span>{{ props.tree.files.memory.state.message }}</span>
+                            <Button size="sm" variant="secondary" @click="emit('action', {type: 'memory.retry'})">{{ t("messages.retry") }}</Button>
+                        </p>
+                        <template v-else>
+                            <p v-if="props.tree.files.memory.state.files.length === 0" class="acv-tree__note acv-tree__note--memory" data-tree-memory-empty>{{ t("messages.tree.memoryEmpty") }}</p>
+                            <button v-for="path in props.tree.files.memory.state.files" :key="path" type="button" class="acv-tree__row acv-tree__row--memory nb-ui-focus-ring-inset" :title="path" :data-tree-memory="path" @click="emit('action', {type: 'memory.open', path})">
+                                <span class="i-lucide-file-text acv-tree__icon" aria-hidden="true" />
+                                <span class="acv-tree__title">{{ path }}</span>
+                            </button>
+                        </template>
+                        <button type="button" class="acv-tree__row acv-tree__row--memory acv-tree__row--quiet nb-ui-focus-ring-inset" data-tree-memory-reveal @click="emit('action', {type: 'files.open', file: 'memory'})">
+                            <span class="i-lucide-folder-tree acv-tree__icon" aria-hidden="true" />
+                            <span class="acv-tree__title">{{ t("messages.tree.memoryReveal") }}</span>
+                        </button>
+                    </Collapsible>
+                </div>
             </Collapsible>
         </template>
         <AlertDialog
@@ -242,7 +245,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 2px 0 var(--space-2);
+    padding: 2px 0 4px 14px;
     font-size: var(--text-xs);
 }
 
@@ -255,21 +258,65 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     list-style: none;
 }
 
-/* 一行：整行是按钮，右端的箭头、“更多”与停掉和它并列（按钮里不能套按钮）。 */
+.acv-tree__chat-wrap {
+    margin-bottom: 1px;
+}
+
+.acv-tree__works {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0;
+    padding: 2px 0 4px 16px;
+    list-style: none;
+}
+
+.acv-tree__files-sub {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-left: 16px;
+}
+
+/* 第 2 层聊天行与第 3 层活行：整行是按钮，右端的操作与它并列。 */
 .acv-tree__line {
     position: relative;
     display: flex;
     align-items: center;
-    border-radius: var(--radius-control);
+    border-radius: calc(var(--radius-control) - 3px);
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
+.acv-tree__line--work {
+    border-radius: calc(var(--radius-control) - 4px);
+}
+
 .acv-tree__line:hover {
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
+}
+
+.acv-tree__line:hover .acv-tree__row {
+    color: var(--text-main);
 }
 
 .acv-tree__line.is-current {
-    background: var(--accent-bg);
+    background: color-mix(in srgb, var(--bg-hover) 92%, var(--bg-sidebar));
+}
+
+.acv-tree__line.is-current:hover {
+    background: color-mix(in srgb, var(--bg-hover) 94%, var(--text-main));
+}
+
+:root[data-nb-appearance="dark"] .acv-tree__line:hover {
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
+}
+
+:root[data-nb-appearance="dark"] .acv-tree__line.is-current {
+    background: color-mix(in srgb, var(--bg-hover) 88%, var(--bg-sidebar));
+}
+
+:root[data-nb-appearance="dark"] .acv-tree__line.is-current:hover {
+    background: color-mix(in srgb, var(--bg-hover) 92%, var(--text-main));
 }
 
 .acv-tree__row {
@@ -279,10 +326,10 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     gap: 6px;
     width: 100%;
     min-width: 0;
-    height: 28px;
-    padding: 0 8px 0 20px;
+    height: 30px;
+    padding: 0 5px 0 8px;
     border: 0;
-    border-radius: var(--radius-control);
+    border-radius: calc(var(--radius-control) - 3px);
     background: none;
     color: var(--text-secondary);
     font: inherit;
@@ -291,9 +338,9 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-/* 聊天一行右端总留着箭头的位置：没有派出去的活的那几场，时间也对在同一条线上。 */
-.acv-tree__line:not(.acv-tree__line--work) > .acv-tree__row {
-    padding-inline-end: 32px;
+/* 只有带派出去的活的行才在右端留出折叠箭头位；没有箭头的副聊天让时间与悬停 `…` 按钮直接齐右到 R - 5px。 */
+.acv-tree__line.has-works > .acv-tree__row {
+    padding-inline-end: 31px;
 }
 
 .acv-tree__line.is-current .acv-tree__row {
@@ -301,24 +348,36 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     font-weight: var(--weight-medium);
 }
 
+.acv-tree__line.is-current .acv-tree__icon {
+    color: var(--accent-text);
+}
+
 .acv-tree__row--work {
-    padding-inline-start: 40px;
+    height: 28px;
+    padding: 0 5px 0 6px;
+    border-radius: calc(var(--radius-control) - 4px);
 }
 
 .acv-tree__row--memory {
-    padding-inline-start: 60px;
+    height: 26px;
+    padding: 0 6px 0 18px;
+    border-radius: calc(var(--radius-control) - 4px);
 }
 
-/* 直接排在竖着的一列里：不让 `flex: 1` 改掉高度。 */
 .acv-tree__row--quiet {
     flex: none;
     color: var(--text-muted);
 }
 
 .acv-tree__row--quiet:hover,
-.acv-tree > :deep([data-state]) .acv-tree__row:hover {
-    background: var(--bg-hover);
+.acv-tree__files-sub .acv-tree__row:hover {
+    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
     color: var(--text-main);
+}
+
+:root[data-nb-appearance="dark"] .acv-tree__row--quiet:hover,
+:root[data-nb-appearance="dark"] .acv-tree__files-sub .acv-tree__row:hover {
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
 }
 
 .acv-tree__row.is-unavailable {
@@ -333,19 +392,67 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     color: var(--text-muted);
 }
 
-.acv-tree__state--wait,
-.acv-tree__state[data-tone="wait"] {
-    color: var(--status-warning);
+.acv-tree__work-slot {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
 }
 
-.acv-tree__state--run,
-.acv-tree__state[data-tone="run"] {
-    color: var(--accent-text);
+.acv-tree__work-dot,
+.acv-tree__state-dot {
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-pill);
+    background: var(--text-muted);
 }
 
-.acv-tree__state--fail,
-.acv-tree__state[data-tone="fail"] {
+.acv-tree__state-dot--wait,
+.acv-tree__work-dot[data-tone="wait"] {
+    background: var(--status-warning-accent, var(--status-warning));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 18%, transparent);
+}
+
+.acv-tree__work-dot[data-tone="done"] {
+    background: var(--status-success);
+}
+
+.acv-tree__work-dot[data-tone="fail"] {
+    background: var(--status-danger);
+}
+
+.acv-tree__work-dot[data-tone="stop"] {
+    background: var(--text-muted);
+}
+
+/* 统一全站 13px 暖琥珀旋转环（P0-7）。 */
+.acv-tree__spin {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+    border: 1.5px solid color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 26%, transparent);
+    border-top-color: var(--status-warning-accent, var(--status-warning));
+    border-radius: 50%;
+    animation: acv-tree-spin calc(var(--motion-base) * 5) var(--ease-loop) infinite;
+}
+
+@keyframes acv-tree-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.acv-tree__state--fail {
     color: var(--status-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .acv-tree__spin {
+        animation: none;
+    }
 }
 
 .acv-tree__title {
@@ -366,17 +473,23 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
+.acv-tree__line.has-menu .acv-tree__time {
+    min-width: 24px;
+    text-align: end;
+}
+
 .acv-tree__count {
     flex-shrink: 0;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    border-radius: 8px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
     background: var(--accent-main);
     color: var(--text-inverse);
     font-size: var(--text-2xs);
+    font-weight: var(--weight-strong);
     font-variant-numeric: tabular-nums;
-    line-height: 16px;
+    line-height: 17px;
     text-align: center;
 }
 
@@ -384,25 +497,44 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     flex-shrink: 0;
     width: 6px;
     height: 6px;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--accent-main) 70%, transparent);
+    border-radius: var(--radius-pill);
+    background: var(--status-warning-accent, var(--status-warning));
 }
 
 .acv-tree__dot--warning {
-    background: var(--status-warning);
+    background: var(--status-warning-accent, var(--status-warning));
 }
 
 .acv-tree__chevron {
     position: absolute;
-    top: 2px;
-    right: 4px;
+    top: 3px;
+    right: 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-tag);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-.acv-tree__chevron :deep(span) {
+.acv-tree__chevron:hover {
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    color: var(--text-main);
+}
+
+.acv-tree__chevron-ico {
+    width: 12px;
+    height: 12px;
     transition: transform var(--motion-move) var(--ease-layout);
 }
 
-.acv-tree__chevron.is-open :deep(span),
+.acv-tree__chevron.is-open .acv-tree__chevron-ico,
 .acv-tree__turn.is-open {
     transform: rotate(90deg);
 }
@@ -415,16 +547,53 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 .acv-tree__stop {
     position: absolute;
     top: 50%;
-    right: 4px;
+    right: 5px;
     display: inline-flex;
     opacity: 0;
     pointer-events: none;
-    transform: translateY(-50%) scale(0.86);
+    transform: translateY(-50%) scale(0.92);
     transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
 }
 
-.acv-tree__menu {
-    right: 30px;
+/* 有派出去的活的副聊天把 `…` 放在折叠箭头左侧，不与箭头重叠；没有活的副聊天直接齐右到 R - 5px。 */
+.acv-tree__line.has-works .acv-tree__menu {
+    right: 31px;
+}
+
+.acv-tree__more-btn {
+    border-radius: var(--radius-tag);
+    color: var(--text-muted);
+}
+
+.acv-tree__more-btn:hover {
+    background: color-mix(in srgb, var(--text-main) 8%, transparent);
+    color: var(--text-main);
+}
+
+.acv-tree__stop-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 20px;
+    padding: 0;
+    border: var(--border-w) solid color-mix(in srgb, var(--status-danger) 30%, transparent);
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--status-danger) 12%, transparent);
+    color: var(--status-danger);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-tree__stop-btn:hover {
+    border-color: var(--status-danger);
+    background: var(--status-danger);
+    color: var(--text-inverse);
+}
+
+.acv-tree__stop-btn > span {
+    width: 10px;
+    height: 10px;
 }
 
 .acv-tree__line:hover .acv-tree__menu,
@@ -445,7 +614,6 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     opacity: 0;
 }
 
-/* 没有悬停的设备上入口一直露着，时间让位。 */
 @media (hover: none) {
     .acv-tree__menu,
     .acv-tree__stop {
@@ -463,7 +631,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 .acv-tree__rename {
     flex: 1;
     min-width: 0;
-    padding: 0 4px 0 16px;
+    padding: 0 4px;
 }
 
 .acv-tree__note {
@@ -472,12 +640,12 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     align-items: center;
     gap: var(--space-2);
     margin: 0;
-    padding: 4px 8px 4px 20px;
+    padding: 4px 8px;
     color: var(--text-muted);
 }
 
 .acv-tree__note--memory {
-    padding-inline-start: 60px;
+    padding-inline-start: 18px;
 }
 
 .acv-tree__note--failed {

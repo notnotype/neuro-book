@@ -285,6 +285,27 @@
             "deleteOne": "删除这份报告",
             "redactFailed": "脱敏失败，未保存原文",
             "emptyTitle": "还没有问题报告",
+            "categories": {
+                "tool": "工具",
+                "ui": "界面",
+                "cli": "命令行",
+                "provider": "模型服务",
+                "canon": "设定",
+                "plot": "剧情",
+                "agent": "Agent",
+                "doc": "文档",
+                "other": "其他"
+            },
+            "fields": {
+                "expected": "预期行为",
+                "steps": "复现步骤",
+                "recentErrors": "近期失败工具"
+            },
+            "age": {
+                "seconds": "{{count}} 秒前",
+                "minutes": "{{count}} 分钟前",
+                "hours": "{{count}} 小时前"
+            },
             "statuses": {
                 "pending": "待发送",
                 "sent": "已发送",
@@ -310,7 +331,11 @@
         "issueLine": {
             "label": "向开发者报告了一个问题",
             "tool": "工具",
-            "issue": "简述"
+            "category": "分类",
+            "errorCode": "错误码",
+            "issue": "简述",
+            "expected": "预期",
+            "steps": "步骤"
         }
     },
     "issues": {

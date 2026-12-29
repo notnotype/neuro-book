@@ -314,6 +314,8 @@ export const streamingNow = at(14);
  * nb-story 的问答：查书、交答案被退回一次、改了再交成功，之后上下文压缩。交成功的那次是这一轮的结果（宿主把 `answer`
  * 登记为结果节点），整轮收起后仍露出；参数形状见 docs/specs/story/qa.md 输出 7。
  */
+export const BOT_AVATAR = `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><circle cx='10' cy='10' r='10' fill='#c9a7e8'/><circle cx='7' cy='9' r='1.5' fill='#5b3a7a'/><circle cx='13' cy='9' r='1.5' fill='#5b3a7a'/></svg>")}`;
+
 export const answerMessages: MessageView[] = [
     user("w1", 0, "第三章里谁知道钟声的秘密？"),
     assistant("w2", 2, {thinking: "先读第三章。", toolCalls: [read("w3", "chapters/03.md")], usage: usage(5200, 40, 0, 0.0024)}),

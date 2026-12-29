@@ -90,11 +90,11 @@ owners:
 
    | 调用方 | 读、列出、取真实路径、复制的源 | 写、新建（浏览器另有删除、改名、移动） |
    |---|---|---|
-   | 这个 bot 在用的聊天（[`chats.md`](chats.md)）：主对话，会话 id 等于按 bot 记录里的 bot id 算出的 `bot-<bot id>`；与在用的副聊天，会话 id 以聊天记录为准 | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
+   | 这个 bot 在用的聊天（[`chats.md`](chats.md)）：主对话，会话 id 等于按 bot 记录里的 bot id 算出的 `bot-<bot id>`；与在用的副聊天，会话 id 以聊天记录为准；与它的外部对话（[`agent/external-sessions.md`](../agent/external-sessions.md) 输出 28），由 `nbook.agent` 按那场对话的记录告知 | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
    | 别的 Agent 会话（含这个 bot 派的子代理、fork 出的会话、别的 bot 的聊天，与这个 bot 正在新开的、删除了的、不能用的副聊天） | 可以 | `permission-denied` |
    | 浏览器（用户）、服务端插件（不代表会话） | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
 
-   - 判断只看会话 id、bot 记录与聊天记录，不读会话头的 `owner`。
+   - 判断只看会话 id、bot 记录、聊天记录与外部对话的归属，不读会话头的 `owner`。
    - “别的位置”包括头像文件、在 bot 目录根下新建的任何名字，以及改名或移动成这些名字：头像只经“Bot”页换（`nbook.bots` 自己写头像与建 bot 不经这个方案）。
    - `.created.json` 对所有调用方都是 `protected-path`，列出时不出现。挂载点内第一段按自有目录的段名规则比（[`agent/permissions.md`](../agent/permissions.md) 输出 26）：与 `.created.json` 大写、小写两个方向比相同的，以及在 Windows 上可能是别名的段（像短名的、以点或空格结尾的、含 `:` 的），都按它处理。
    - 能写的两项按名字照字面比：`Persona.md`、`MEMORY/a.md` 这类别的写法都是 `permission-denied`。

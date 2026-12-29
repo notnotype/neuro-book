@@ -20,7 +20,7 @@ const RECONNECT_MAX_MS = 10_000;
 
 export const panelState = reactive({
     instance: "",
-    revisions: {records: 0, activity: 0, sessions: 0, notify: 0, github: 0} as Revisions,
+    revisions: {records: 0, activity: 0, sessions: 0, notify: 0, github: 0, now: 0} as Revisions,
     connection: "connecting" as ConnectionState,
     /**
      * 登录失效（任何 `/api/*` 回 401）：停止推送、重连与取数，外壳盖一层提示、页面不卸载（草稿还在）。
@@ -151,7 +151,7 @@ export function stopPanelData(): void {
     attempts = 0;
     disconnect();
     panelState.instance = "";
-    panelState.revisions = {records: 0, activity: 0, sessions: 0, notify: 0, github: 0};
+    panelState.revisions = {records: 0, activity: 0, sessions: 0, notify: 0, github: 0, now: 0};
     panelState.connection = "connecting";
     panelState.unauthorized = false;
     panelState.authEpoch = 0;

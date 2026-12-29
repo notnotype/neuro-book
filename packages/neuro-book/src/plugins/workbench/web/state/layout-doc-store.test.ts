@@ -17,17 +17,20 @@ import type {LayoutDoc, LayoutResult, PanelName, TabRef} from "@notnotype/nb-wor
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import {PLOT_SCENES} from "nbook/plugins/plot/shared/scenes";
 import {storageWorld} from "nbook/plugins/storage/testing/world";
 import {createEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import type {StorageWorld} from "nbook/plugins/storage/testing/world";
 import {defineRecord} from "nbook/shared/storage";
 import type {RecordDefinition, StorageService} from "nbook/shared/storage";
 
-import {BUILTIN_SCENE_CONTRIBUTIONS, CANON_SCENE_ID, WRITING_SCENE_ID} from "../../shared/scenes";
+import {AGENT_SCENE_ID, BUILTIN_SCENE_CONTRIBUTIONS, CANON_SCENE_ID, WRITING_SCENE_ID} from "../../shared/scenes";
 import {BUSY_LAYOUT_CATALOG, openLayoutDoc} from "../testing/layout-doc";
 import {regionContainers, regionSections, viewSection} from "./containers";
 import type {ContainerCatalog} from "./containers";
 import {PANEL_HEAD_HEIGHT} from "./layout-constraints";
+import {layoutContents} from "./layout-present";
+import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
 import type {ViewCatalog} from "../views/registry";
 import {createLayoutPolicy} from "./layout-constraints";
 import type {LayoutDocStore} from "./layout-doc-store";
@@ -95,6 +98,18 @@ function sectionOf(store: LayoutDocStore, viewId: string): string {
 }
 /** 区域里出现的容器与各自的视图，按入口顺序。 */
 const containersIn = (doc: DeepReadonly<LayoutDoc>, region: PanelName): ReadonlyArray<readonly [string, ReadonlyArray<string>]> => regionContainers(doc as LayoutDoc, region).map((container) => [container.id, container.views] as const);
+
+/** 场景里什么都没有临时改过。 */
+const NO_EPHEMERAL: SceneEphemeralState = {sidebarView: {}, auxView: {}, auxFloating: {}, auxPosition: null, marginSheet: {}, stageEditorOpen: false, panelOpen: {}, sidebarHidden: {}, agentRailCollapsed: false, stageContainer: {}};
+/** 右栏停靠着、每个区域都在的场景：只有场景里的右栏画侧轨。 */
+const DOCKED_SCENE = buildSceneCatalog([{
+    capability: BUILTIN_SCENE_CONTRIBUTIONS[0]!.capability,
+    id: "test.scene.docked",
+    plugin: "test",
+    entry: null,
+    location: "browser",
+    declaration: {...BUILTIN_SCENE_CONTRIBUTIONS[0]!.declaration, primaryRegion: "editor", agentMode: "docked", showActivityBar: true, showStatusBar: true, panel: "visible"},
+}])[0]!;
 
 describe("默认与记录", () => {
     it("没有记录：默认树，有视图的区域显示，视图各在自己的容器里，不写盘；校验通过", async () => {
@@ -758,7 +773,7 @@ describe("呈现事实", () => {
             declaration: item.declaration,
         })));
         const [writing, canon] = [WRITING_SCENE_ID, CANON_SCENE_ID].map((id) => scenes.find((entry) => entry.id === id)!);
-        const ephemeral: SceneEphemeralState = {sidebarView: {}, auxView: {}, auxFloating: {}, auxPosition: null, marginSheet: {}, stageEditorOpen: false, panelOpen: {}, sidebarHidden: {[WRITING_SCENE_ID]: false, [CANON_SCENE_ID]: false}, agentRailCollapsed: false, stageContainer: {}};
+        const ephemeral: SceneEphemeralState = {...NO_EPHEMERAL, sidebarHidden: {[WRITING_SCENE_ID]: false, [CANON_SCENE_ID]: false}};
         store.actions.acceptExtent({width: 370, height: 800});
         store.actions.acceptSceneProjection({scene: writing!, ephemeral});
         expect(store.actions.partVisible("sidebar")).toBe(false);
@@ -1174,6 +1189,93 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
         expect(store.actions.document()).toBe(same);
     });
 
+    describe("右栏的顶头（ui/workbench-layout 输出 50）", () => {
+        const headerOf = (store: LayoutDocStore) => store.actions.projectionOptions().regionStrip?.("auxiliarybar") ?? null;
+        const railOf = (store: LayoutDocStore) => store.actions.projectionOptions().rail?.("auxiliarybar") ?? null;
+
+        it("IDE 布局自适应两层顶头：单容器隐藏第一层、多容器出 36px 不合并顶头且无侧轨；每个场景都没有顶头，Agent 景仍是侧轨", async () => {
+            const {store} = await open();
+            store.actions.acceptExtent({width: 1440, height: 900});
+            expect(headerOf(store)).toBeNull();
+            expect(railOf(store)).toBeNull();
+
+            expect(store.actions.moveContainer("view:test.s4", "auxiliarybar").ok).toBe(true);
+            expect(headerOf(store)).toEqual({height: 36, mergeSole: false});
+            expect(railOf(store)).toBeNull();
+
+            const scenes = buildSceneCatalog([
+                ...BUILTIN_SCENE_CONTRIBUTIONS.map((item) => ({capability: item.capability, id: item.id, plugin: "nbook.workbench", entry: null, location: "browser" as const, declaration: item.declaration})),
+                ...Object.entries(PLOT_SCENES).map(([id, declaration]) => ({capability: BUILTIN_SCENE_CONTRIBUTIONS[0]!.capability, id, plugin: "nbook.plot", entry: null, location: "browser" as const, declaration})),
+            ]);
+            expect(scenes.length).toBeGreaterThan(4);
+            for (const scene of scenes) {
+                store.actions.acceptSceneProjection({scene, ephemeral: NO_EPHEMERAL});
+                expect([scene.id, headerOf(store)]).toEqual([scene.id, null]);
+                expect([scene.id, railOf(store) !== null]).toEqual([scene.id, scene.id === AGENT_SCENE_ID]);
+            }
+            store.actions.acceptSceneProjection(null);
+            expect(headerOf(store)).toEqual({height: 36, mergeSole: false});
+        });
+
+        it("defaultPlaced: false 的视图默认不占右栏，经命令打开时按需落位并唤醒两层顶头", async () => {
+            const w = await world();
+            const catalog: ViewCatalog = new Map([
+                ...VIEWS,
+                ["test.on-demand", {title: {"zh-CN": "按需", "en-US": "OnDemand"}, icon: "i", location: "auxiliarybar", layout: "scroll", defaultPlaced: false}],
+            ]);
+            const {store} = await openLayoutDoc(w, "a", "c", false, catalog, GROUPS);
+            store.actions.acceptExtent({width: 1440, height: 900});
+            expect(containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id)).toEqual(["view:test.x1"]);
+            expect(headerOf(store)).toBeNull();
+
+            expect(store.actions.revealView("test.on-demand").ok).toBe(true);
+            expect(containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id)).toEqual(["view:test.x1", "view:test.on-demand"]);
+            expect(store.actions.document().panels.auxiliarybar?.activeContainer).toBe("view:test.on-demand");
+            expect(headerOf(store)).toEqual({height: 36, mergeSole: false});
+        });
+
+        it("以前存下的布局原样照用：从左边、底部搬到右栏的视图还在右栏，拖过的宽还是那个宽；只是打开不写盘", async () => {
+            const w = await world();
+            const first = await openLayoutDoc(w, "a", "c", false, new Map());
+            first.store.actions.acceptViewContainers(GROUPS);
+            first.store.actions.acceptViewCatalog(VIEWS);
+            first.store.actions.acceptExtent({width: 1440, height: 900});
+            expect(first.store.actions.moveContainer("view:test.s4", "auxiliarybar").ok).toBe(true);
+            expect(first.store.actions.moveContainer("view:test.p1", "auxiliarybar").ok).toBe(true);
+            const region = presentedRegion(first.store, "auxiliarybar");
+            first.store.actions.commitGesture(first.store.state.presented, {[region]: {width: 331, height: 872}}, {});
+            await settled(first.store);
+            const saved = await savedDoc(first.storage, USER);
+            expect(containersIn(saved, "auxiliarybar").map(([id]) => id).toSorted()).toEqual(["view:test.p1", "view:test.s4", "view:test.x1"]);
+
+            const second = await openLayoutDoc(w, "b", "c", false, new Map());
+            second.store.actions.acceptViewContainers(GROUPS);
+            second.store.actions.acceptViewCatalog(VIEWS);
+            second.store.actions.acceptExtent({width: 1440, height: 900});
+            expect(second.store.actions.document()).toEqual(saved);
+            const projection = second.store.actions.presentation();
+            const sizes = createGrid<string>(projection.input, {sashSize: projection.sashSize}).layout({width: 1440, height: 900}).sizes;
+            expect(sizes[presentedRegion(second.store, "auxiliarybar")]?.width).toBe(331);
+            await settled(second.store);
+            expect(await savedDoc(second.storage, USER)).toEqual(saved);
+        });
+
+        it("钉上时换序：挪到指定的入口前面，一次写入；不在同一个区域时不动", async () => {
+            const {store} = await open();
+            expect(store.actions.moveContainer("view:test.s4", "auxiliarybar").ok).toBe(true);
+            const order = () => containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id);
+            const [first, last] = order();
+            store.actions.moveEntryBefore("auxiliarybar", last!, first!);
+            expect(order()).toEqual([last!, first!]);
+            store.actions.moveEntryBefore("auxiliarybar", last!, null);
+            expect(order()).toEqual([first!, last!]);
+            const document = store.actions.document();
+            store.actions.moveEntryBefore("auxiliarybar", "view:test.p1", first!);
+            store.actions.moveEntryBefore("auxiliarybar", first!, first!);
+            expect(store.actions.document()).toBe(document);
+        });
+    });
+
     describe("侧轨意图（ui/workbench-layout 输出 50 的“展开”）", () => {
         const X1 = "view:test.x1";
         const expand = (store: LayoutDocStore, width: number) => {
@@ -1245,10 +1347,12 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
 
         /** 消息视图的范围（conversation 输出 57）：缺省 260，200–420，展开时聊天区至少 320。 */
         const BOUNDS = {width: 260, minimum: 200, maximum: 420, chatMinimum: 320};
-        const railed = async (width = 1440) => {
+        const railed = async (width = 1440, persistent = false) => {
             const opened = await open();
-            opened.store.actions.acceptRailBounds((viewId) => (viewId === "test.x1" ? BOUNDS : null));
+            opened.store.actions.acceptRailBounds((viewId) => (viewId === "test.x1" ? {...BOUNDS, ...(persistent ? {persistent} : {})} : null));
             opened.store.actions.acceptExtent({width, height: 900});
+            // 侧轨只在场景里画（IDE 的右栏是顶头，输出 50）：别的区域都照 IDE 的样子留着，宽度预算才和 IDE 的窗口一样。
+            opened.store.actions.acceptSceneProjection({scene: DOCKED_SCENE, ephemeral: {...NO_EPHEMERAL, sidebarHidden: {[DOCKED_SCENE.id]: false}}});
             return opened;
         };
         /** 呈现里右轨叶与右栏节点按这一刻的投影求出来的宽。 */
@@ -1308,30 +1412,28 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
             expect([store.actions.railWidthOf(X1), store.actions.railWidthOf(other!)]).toEqual([48, 48]);
         });
 
-        it("常驻的视图段（输出 50）：当前容器借不出视图段时借给声明常驻的那个，标 guest；它的展开请求一次写入里切过去并展开，太窄时照样切过去", async () => {
-            const opened = await open();
-            opened.store.actions.acceptRailBounds((viewId) => (viewId === "test.x1" ? {...BOUNDS, persistent: true} : null));
-            opened.store.actions.acceptExtent({width: 1440, height: 900});
-            const {store} = opened;
+        it("常驻的视图段（输出 50）：当前容器借不出视图段时借给声明常驻的那个，标 guest；切到它的容器之后就是它自己的，不再标 guest", async () => {
+            const {store} = await railed(1440, true);
             expect(store.actions.moveView("test.s4", {newContainerIn: "auxiliarybar"}).ok).toBe(true);
             const other = store.state.rail?.container;
             expect(other === undefined || other === X1).toBe(false);
             expect(store.state.rail).toMatchObject({container: other, viewId: "test.x1", guestContainer: X1, expanded: false, width: 48});
 
-            const before = store.state.field.queue;
-            expect(store.actions.requestGuestRailExpanded(X1)).toEqual({ok: true, result: "done"});
-            expect(store.state.field.queue).toBe(before + 1);
-            expect(store.state.rail).toMatchObject({container: X1, viewId: "test.x1", expanded: true, width: 260});
+            expect(store.actions.revealView("test.x1").ok).toBe(true);
+            expect(store.state.rail).toMatchObject({container: X1, viewId: "test.x1", expanded: false});
             expect(store.state.rail).not.toHaveProperty("guestContainer");
-            expect(anchorOf(store, "auxiliarybar")?.rail).toEqual({[X1]: {expanded: true}});
+        });
 
-            // 太窄：切过去、不展开，按钮上标窗口太窄。
-            expect(store.actions.requestRailExpanded(X1, false)).toEqual({ok: true, result: "done"});
-            expect(store.actions.revealView("test.s4").ok).toBe(true);
-            expect(store.state.rail).toMatchObject({container: other, guestContainer: X1});
-            store.actions.acceptExtent({width: 1000, height: 900});
-            expect(store.actions.requestGuestRailExpanded(X1)).toEqual({ok: true, result: "too-narrow"});
-            expect(store.state.rail).toMatchObject({container: X1, expanded: false, tooNarrow: true});
+        it("IDE 里右栏是顶头、没有侧轨：视图段展不开、整栏宽度都给内容；存下的展开意图原样留着，进了有侧轨的场景照样展开（输出 50）", async () => {
+            const {store} = await railed();
+            expect(store.actions.requestRailExpanded(X1, true)).toEqual({ok: true, result: "done"});
+            const document = store.actions.document();
+            store.actions.acceptSceneProjection(null);
+            expect(solved(store).rail).toBeUndefined();
+            expect(store.state.rail).toMatchObject({expanded: false, tooNarrow: false});
+            expect(store.actions.document()).toBe(document);
+            store.actions.acceptSceneProjection({scene: DOCKED_SCENE, ephemeral: {...NO_EPHEMERAL, sidebarHidden: {[DOCKED_SCENE.id]: false}}});
+            expect(store.state.rail).toMatchObject({expanded: true, width: 260});
         });
 
         it("没声明常驻的视图段不借给别的容器：当前容器借不出时侧轨没有视图段", async () => {
@@ -1561,6 +1663,50 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
             expect(containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id)).toEqual([X1]);
             expect(anchorOf(store, "auxiliarybar")?.rail).toBeUndefined();
             expect(anchorOf(store, "sidebar")?.rail).toBeUndefined();
+        });
+
+        it("IDE 右栏单容器顶节 insetTop 为 46px，迁入第二个容器出现第一层区域栏后退为 34px", async () => {
+            const w = await world();
+            const singleCatalog: ViewCatalog = new Map([
+                ["test.side", {title: {"zh-CN": "文件", "en-US": "Files"}, icon: "i-a", location: "sidebar", layout: "scroll"}],
+                ["test.chat", {title: {"zh-CN": "对话", "en-US": "Chat"}, icon: "i-b", location: "auxiliarybar", layout: "fill"}],
+                ["test.extra", {title: {"zh-CN": "此刻与设定", "en-US": "Radar"}, icon: "i-c", location: "auxiliarybar", layout: "fill", defaultPlaced: false}],
+            ]);
+            const {store} = await openLayoutDoc(w, "w", "c", false, singleCatalog);
+            const chatPanel = sectionOf(store, "test.chat");
+            const singleProj = store.actions.presentation();
+            expect(singleProj.strips.some((strip) => strip.region === "auxiliarybar")).toBe(false);
+            expect(layoutContents(store.actions.document(), () => 0, new Set(), {auxiliaryStrip: singleProj.strips.some((strip) => strip.region === "auxiliarybar")}).find((item) => item.leaf === chatPanel)?.insetTop).toBe(SHELL_ISLAND_HEAD_HEIGHT);
+
+            expect(store.actions.moveView("test.extra", {newContainerIn: "auxiliarybar"}).ok).toBe(true);
+            const multiProj = store.actions.presentation();
+            expect(multiProj.strips.some((strip) => strip.region === "auxiliarybar")).toBe(true);
+            const extraPanel = sectionOf(store, "test.extra");
+            expect(layoutContents(store.actions.document(), () => 0, new Set(), {auxiliaryStrip: multiProj.strips.some((strip) => strip.region === "auxiliarybar")}).find((item) => item.leaf === extraPanel)?.insetTop).toBe(SHELL_AUXILIARY_TIER2_HEAD_HEIGHT);
+        });
+
+        it("声明 floatSize 与 floatingEdge: false 的对话视图首次浮出使用 840×620 且不挂右缘视图段，调宽归位后再浮出记住新尺寸", async () => {
+            const w = await world();
+            const chatCatalog: ViewCatalog = new Map([
+                ["test.side", {title: {"zh-CN": "文件", "en-US": "Files"}, icon: "i-a", location: "sidebar", layout: "scroll"}],
+                ["test.chat", {title: {"zh-CN": "对话", "en-US": "Chat"}, icon: "i-b", location: "auxiliarybar", layout: "fill", floatSize: {width: 840, height: 620}}],
+            ]);
+            const {store} = await openLayoutDoc(w, "w", "c", false, chatCatalog);
+            store.actions.acceptExtent({width: 1440, height: 900});
+            store.actions.acceptRailBounds((viewId) => (viewId === "test.chat" ? {width: 300, minimum: 200, maximum: 420, chatMinimum: 320, persistent: true, floatingEdge: false} : null));
+
+            expect((await store.actions.floatTab("view:test.chat")).ok).toBe(true);
+            const floated = store.actions.floats()[0]!;
+            expect(floated.rect.width).toBe(840);
+            expect(floated.rect.height).toBe(620);
+            expect(store.state.floatRails.has(floated.id)).toBe(false);
+
+            const narrowed = {...floated.rect, width: 560, height: 600};
+            expect(store.actions.resizeFloat(floated.id, narrowed, {width: 1, height: 1}).ok).toBe(true);
+            expect((await store.actions.dockFloat(floated.id)).ok).toBe(true);
+            expect((await store.actions.floatTab("view:test.chat")).ok).toBe(true);
+            expect(store.actions.floats()[0]!.rect.width).toBe(560);
+            expect(store.actions.floats()[0]!.rect.height).toBe(600);
         });
     });
 });

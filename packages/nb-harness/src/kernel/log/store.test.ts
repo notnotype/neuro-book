@@ -159,6 +159,8 @@ describe.each(stores)("%s 存储", (_name, makeStore) => {
             {type: "assistant", kind: "conv", data: {request: 1, content: [], toolCalls: [], stopReason: "stop", usage: usage(0.02)}},
             {type: "modelEnded", data: {request: 2, usage: usage(null)}},
             {type: "modelFailed", data: {request: 3, usage: usage(0.01)}},
+            // 没有用量记录的不数。
+            {type: "modelFailed", data: {request: 4, usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: null, complete: false}}},
             {type: "runEnded", data: {runId: "r1", reason: "completed"}},
         ], parent);
         const created = await store.create({...header(id), caller, origin: {session: "source", entry: null}}, batch);
@@ -166,7 +168,7 @@ describe.each(stores)("%s 存储", (_name, makeStore) => {
         await store.close(created.value);
         const listed = await store.list();
         const entry = listed.ok ? listed.value.find((item) => item.id === id) : undefined;
-        expect(entry).toMatchObject({caller, origin: "source", runs: [{runId: "r1", reason: "completed", endedAt: 2_004}]});
+        expect(entry).toMatchObject({caller, origin: "source", runs: [{runId: "r1", reason: "completed", endedAt: 2_005}]});
         expect(entry?.spend?.unpriced).toBe(1);
         expect(entry?.spend?.cost).toBeCloseTo(0.03);
     });

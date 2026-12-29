@@ -79,22 +79,37 @@ owners:
 | `answers` | 对象，键是题目的 `id`，值按上表；没答的题不出现；必答的题必须出现 |
 | `environment` | 可省；`{"appVersion": 语义化版本号（至多 32 个字符）, "channel": 同上表, "form": desktop、cli 之一, "os": windows、macos、linux、other 之一, "locale": zh-CN、en-US、other 之一}`，五项都要有 |
 
-报告与反馈的两个地址同在 `/feedback/v1/` 下，内容类型、编码、请求体上限（64 KiB）与凭据的规则同上：
+报告与反馈的两个地址同在 `/feedback/v1/` 下，内容类型、编码与凭据的规则同上；请求体上限：`/feedback/v1/messages` 为 64 KiB，`/feedback/v1/issues` 为 **128 KiB**（装得下写满上限的 `format: 2` 整批）：
 
-`POST /feedback/v1/issues` 的请求体：
+`POST /feedback/v1/issues` 的请求体（同时兼容 `format: 1` 与 `format: 2`）：
 
 | 字段 | 取值 |
 |---|---|
-| `format` | 整数，现在只有 `1` |
-| `reports` | 数组，1 到 16 项，每项是一份报告 |
+| `format` | 整数，`1` 或 `2` |
+| `reports` | 数组：`format: 1` 为 1 到 16 项，`format: 2` 为 1 到 6 项，每项是一份对应版本的报告 |
 
-一份报告：
+一份 `format: 1` 报告（老版本应用，规则完全不变）：
 
 | 字段 | 取值 |
 |---|---|
 | `reportId` | 写法同 `responseId` |
 | `tool` | 1 到 64 个码点 |
 | `issue` | 1 到 500 个码点 |
+| `profile` | 1 到 64 个字符，只含小写字母、数字、`.`、`_`、`-` |
+| `environment` | 同答卷的 `environment`，必填 |
+
+一份 `format: 2` 报告：
+
+| 字段 | 取值 |
+|---|---|
+| `reportId` | 写法同 `responseId` |
+| `tool` | 1 到 64 个码点 |
+| `issue` | 1 到 2000 个码点 |
+| `category` | 必填枚举：`tool`、`ui`、`cli`、`provider`、`canon`、`plot`、`agent`、`doc`、`other` 之一 |
+| `errorCode` | 可省；1 到 64 个码点（如 `write-failed`、`EPERM`） |
+| `expected` | 可省；1 到 500 个码点（预期行为） |
+| `steps` | 可省；1 到 800 个码点（触发/复现步骤） |
+| `recentErrors` | 可省；0 到 5 项的数组，每项为 `{"tool": 1..64 码点, "code": 1..64 码点, "ageSec": 0..86400 的整数}`（严禁参数、路径或正文） |
 | `profile` | 1 到 64 个字符，只含小写字母、数字、`.`、`_`、`-` |
 | `environment` | 同答卷的 `environment`，必填 |
 
@@ -128,7 +143,7 @@ owners:
 12. **校验的先后。** 一份答卷有几处问题时按下面的顺序判，先遇到的决定回应：内容类型或编码不对（400）；取不到来源地址（503）；被限流（429）；请求体过大（413）；请求体不是 JSON 对象，或 `surveyId`、`responseId` 缺了或不合写法（400）；问卷不在（404）；同一个编号已记入过（200 重发）；问卷已结束（410）；问卷收满（409）；其余字段（400）。每个来源每小时新答卷的额度（[`site.feedback`](../site/feedback.md) 输出 12）在这些都判过、确定要记入时才判，超出回 429、不记入；所以重发已记入的编号与被拒收的答卷不占这个额度。
 
 13. **记入报告。** `POST /feedback/v1/issues` 整批的外壳合格时得到 200 与 `{"results": [{"reportId", "status", "field"?}…], "retryAfter"?: 秒}`，`results` 与 `reports` 一一对应、顺序相同。`status` 是 `recorded`（记入）、`duplicate`（这个编号已记入过，不重复记入；内容不同时仍按重发处理）、`invalid`（这一份不合上表，带 `field`：整批里的路径 `reports.<序号>.<字段>`，例如 `reports.0.tool`，其余写法同输出 7）、`deferred`（这一份合格但这次没记入：每个来源每小时的报告额度用完；`retryAfter` 给出再试前要等的秒数）。一批里有的不合格、有的额度用完时各自标出，其余照常记入。
-14. **整批不合格。** 请求体不是 JSON 对象、`format` 不是认识的版本、`reports` 不是 1 到 16 项的数组、或外壳有不认识的字段时，整批回 400 `invalid_batch` 与 `field`。
+14. **整批不合格。** 请求体不是 JSON 对象、`format` 不是认识的版本（`1` 或 `2`）、`reports` 不是合格长度的数组（`format: 1` 为 1 到 16 项，`format: 2` 为 1 到 6 项）、或外壳有不认识的字段时，整批回 400 `invalid_batch` 与 `field`。
 15. **报告的校验先后。** 内容类型或编码不对（400）；取不到来源地址（503）；请求次数被限流（429）；请求体过大（413）；外壳（输出 14）；收件端已满（输出 22）；然后逐份：字段不合（`invalid`）、编号已记入过（`duplicate`）、每小时额度（`deferred`）、记入。
 16. **记入反馈。** 合格的反馈得到 201 与 `{"duplicate": false}`；同一个 `messageId` 再次到达得到 200 与 `{"duplicate": true}`，记入的是第一次。
 17. **不合格的反馈。** 字段不合上表时回 400 `invalid_message` 与 `field`：请求体读不成 JSON 对象时 `field` 为 null；`format` 不认识时 `field` 为 `"format"`；其余写出问题的字段名。
@@ -138,7 +153,7 @@ owners:
 20. **凭据与来源地址。** 同输出 8；不保存来源地址（[`site.feedback`](../site/feedback.md)）。
 21. **失败的响应体。** 同输出 11；`invalid_batch`、`invalid_message` 另带 `field`。
 22. **收件端已满。** 报告或反馈那张表达到份数或字节上限时，`issues` 整批、`messages` 那一份回 503 `storage_full` 与 `Retry-After: 3600`，不记入。一批报告记入到一半越过上限时，这一批照常记完（上限可以被一批超出至多 16 份）。限流的 `Retry-After` 是到这个来源的时间窗结束还要等的秒数。
-23. **装得下。** 16 份按上表上限的报告（简述 500 个码点）按紧凑 UTF-8 JSON 写出在 64 KiB 之内；应用保证发出的简述不超过 500 个码点（[`feedback.issue-reports`](issue-reports.md) 输出 5）。
+23. **装得下。** `format: 1` 下 16 份按上表上限的报告（简述 500 个码点）按紧凑 UTF-8 JSON 写出在 64 KiB 之内；`format: 2` 下 6 份按上表上限的报告（简述 2000、预期 500、步骤 800、错误码 64 与 5 条近期失败记录）即使全部取最坏 3 字节汉字（约 76 KiB）或 4 字节码点（约 100 KiB），按紧凑 UTF-8 JSON 写出仍在 128 KiB 之内；应用保证发出的各字段不超过对应码点上限（[`feedback.issue-reports`](issue-reports.md) 输出 5）。
 
 ## 状态与转换
 

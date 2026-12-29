@@ -895,14 +895,30 @@ export interface WorkflowRunHandle {
     release(): void;
 }
 
+/** 运行列表单行的可选展示摘要（所属范围、步骤/待裁提示与进行中迷你进度）。 */
+export interface WorkflowRunRowMeta {
+    /** 标题后的轻灰所属范围（如“第十二章 · 潮声里的旧怀表”）。 */
+    readonly scope?: Text | null;
+    /** 中列的当前步骤或待裁摘要（如“待裁定 · 确认 11:40 暗线留白”）。 */
+    readonly step?: Text | null;
+    /** 进行中（0 到 1）的迷你进度条比例；不给时按已调用步数自动推导。 */
+    readonly progress?: number | null;
+}
+
 /** 流程的主人放进运行视图的几块，各是一个组件，属性是 `{handle: WorkflowRunHandle}`。 */
 export interface WorkflowRunParts {
-    /** 胶囊旁边的一小块，例如档位。 */
+    /** 40px 单层工作流页头右侧或胶囊旁的轻量动作（如“对照正文”、档位）。 */
     readonly dock?: Component;
     /** 图下面的产物。 */
     readonly artifact?: Component;
     /** 底边的动作。 */
     readonly actions?: Component;
+    /** 节点检视器底边的动作（如人工门裁定按钮），额外传入 `node` 与 `detail`。 */
+    readonly inspectorActions?: Component;
+    /** 时间线视图里的阶段标题映射。 */
+    readonly stageLabels?: Readonly<Record<string, Text>>;
+    /** 底部运行列表单行的所属范围与步骤摘要。 */
+    readonly describeRun?: (run: FlowRunSummary) => WorkflowRunRowMeta | null;
 }
 
 /** 浏览器里看运行的服务（docs/specs/workflow/host.md 的“窗口里的运行视图”）：别的插件用它跟踪自己的运行、打开运行图、往里放自己的产物与动作。 */

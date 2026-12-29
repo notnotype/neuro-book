@@ -5,8 +5,8 @@
  */
 import {MESSAGE_BODY, MESSAGE_CATEGORIES, MESSAGE_TITLE, codePointLength} from "@notnotype/nb-site-feedback-contract/constants";
 import type {DraftField} from "@notnotype/nb-site-feedback-contract/constants";
-import {Badge, Button, Checkbox, EmptyState, Field, InfoTip, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {Badge, Button, Checkbox, ChoiceGroup, EmptyState, Field, InfoTip, Input, Textarea} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption, ChoiceGroupValue} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed} from "vue";
 
@@ -30,7 +30,7 @@ const locked = computed(() => session.conflict.value);
 const frozen = computed(() => locked.value || submitting.value);
 const userDraftsFull = computed(() => session.draftsFull.value || session.drafts.value.filter((draft) => draft.owner === "user").length >= MAX_USER_DRAFTS);
 
-const categoryOptions = computed<SegmentedControlOption[]>(() => MESSAGE_CATEGORIES.map((value) => ({value, label: text(`window.categories.${value}`)})));
+const categoryOptions = computed<ChoiceGroupOption[]>(() => MESSAGE_CATEGORIES.map((value) => ({value, label: text(`window.categories.${value}`)})));
 
 // 联系方式的标签列宽：英文标签更长，同一行里输入框要与下面的勾选框左对齐。
 const labelWidth = computed(() => (port.locale.value.startsWith("en") ? "4.5rem" : "3.75rem"));
@@ -53,7 +53,7 @@ async function newDraft(): Promise<void> {
     requestFieldFocus(session, "body");
 }
 
-function onCategory(value: SegmentedControlValue): void {
+function onCategory(value: ChoiceGroupValue): void {
     if (value === "problem" || value === "suggestion" || value === "other") session.edit({category: value});
 }
 </script>
@@ -61,7 +61,7 @@ function onCategory(value: SegmentedControlValue): void {
 <template>
     <div v-if="buffer !== null" class="fb-compose" :style="{'--fb-label-w': labelWidth}" data-feedback-compose>
         <div class="fb-compose__top">
-            <SegmentedControl
+            <ChoiceGroup
                 :model-value="buffer.category"
                 :options="categoryOptions"
                 size="sm"

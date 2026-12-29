@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 书架页（同名 .md）：标题栏、案头、卡片与列表两种视图；只呈现数据、发出用户动作。 */
-import {Button, Select, IconButton, SegmentedControl, Skeleton} from "@notnotype/nb-ui/components";
+import {Button, Select, IconButton, Skeleton, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {useElementSize} from "@vueuse/core";
 import {computed, ref} from "vue";
@@ -85,7 +86,10 @@ const effectiveView = computed<ShelfView>(() => (narrow.value ? "list" : props.v
 
 const sorted = computed(() => sortShelf(props.items, props.sort, port.locale.value));
 
-const viewOptions = computed(() => [{value: "cards", label: text("bookshelfPage.cards")}, {value: "list", label: text("bookshelfPage.list")}]);
+const viewOptions = computed<ViewSwitchOption[]>(() => [
+    {value: "cards", label: text("bookshelfPage.cards"), iconClass: "i-lucide-layout-grid"},
+    {value: "list", label: text("bookshelfPage.list"), iconClass: "i-lucide-list"},
+]);
 const sortOptions = computed(() => [
     {value: "recent", label: text("bookshelfPage.recent")},
     {value: "title", label: text("bookshelfPage.title")},
@@ -174,7 +178,7 @@ defineExpose({focusShelf, focusOpening});
                             <span class="bookshelf-page__count">{{ text('bookshelfPage.count', {count: items.length}) }}</span>
                         </h2>
                         <div class="bookshelf-page__tools">
-                            <SegmentedControl v-if="!narrow" :model-value="view" :options="viewOptions" :aria-label="text('bookshelfPage.view')" @update:model-value="onView" />
+                            <ViewSwitch v-if="!narrow" :model-value="view" :options="viewOptions" size="sm" :aria-label="text('bookshelfPage.view')" @update:model-value="onView" />
                             <!-- Select 是多根组件，scoped 的宽度类落不到它的触发器上；触发器全宽，宽度由这个外框给。 -->
                             <div class="bookshelf-page__sort">
                                 <Select id="bookshelf-sort" :model-value="sort" :options="sortOptions" size="sm" :aria-label="text('bookshelfPage.sort')" @update:model-value="onSort" />

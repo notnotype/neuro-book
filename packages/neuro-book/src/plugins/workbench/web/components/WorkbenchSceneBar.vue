@@ -1,15 +1,19 @@
 <script setup lang="ts">
-/** 场景模式的顶栏三段（同名 .md）：折展、作品与故事线｜五景｜场景动作、明暗与“场景 | IDE”；画在 `WorkbenchTitleBar` 里，只发事件。 */
-import {Button, DropdownMenu, IconButton, SegmentedControl} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData, SegmentedControlOption} from "@notnotype/nb-ui/components";
+/**
+ * 场景模式的顶栏三段（同名 .md，w00076 t16 方案 A）：
+ * 作品与前置条目｜无底槽浮纸场景条（宽够全展含扮演，不够整收下拉）｜场景动作、明暗与无底槽「场景 / IDE」。
+ * 侧栏收起钮下沉到左岛头右端（收起后在主区左上角露出轻盈展开钮），设置齿轮移出顶栏右段（保留作品菜单、左栏底与快捷键）；
+ * 本组件画在 `WorkbenchTitleBar` 的三栏网格里，只发事件。
+ */
+import {DropdownMenu, IconButton, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData, ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import type {WorkbenchMode} from "../../shared/scenes";
 import {useWorkbenchText} from "../text";
 import type {StripEntry} from "../items/registry";
 import type {ShownSceneAction} from "../titlebar/titlebar-source";
-import {ITEM_PREFIX, SCENE_ACTION_PREFIX, sceneBarTier} from "../titlebar/scene-bar";
-import type {SceneBarTier} from "../titlebar/scene-bar";
+import {ITEM_PREFIX, SCENE_ACTION_PREFIX, sceneBarTier, scenesFitInline} from "../titlebar/scene-bar";
 
 export interface SceneBarScene {
     readonly id: string;
@@ -26,16 +30,14 @@ const props = defineProps<{
     project: string | null;
     scenes: ReadonlyArray<SceneBarScene>;
     activeSceneId: string | undefined;
-    /** 左岛的显隐；这个场景没有左岛时为 null，按钮留在原位、不可用，换场景时作品名不左右跳。 */
-    sidebar: {readonly open: boolean; readonly disabled: boolean} | null;
     /** 当前场景声明的动作，外壳已算好按下态、计数与可用性。 */
     actions: ReadonlyArray<ShownSceneAction>;
-    /** 作品名右边的条目（`workbench.titlebar-items` 里 `alignment: "left"` 的），画成胶囊。 */
+    /** 作品名右边的条目（`workbench.titlebar-items` 里 `alignment: "left"` 的），如故事线「按章节自动」。 */
     leading: ReadonlyArray<StripEntry>;
     appearance: "light" | "dark";
-    /** 设置窗口此刻开着没有；没有打开它的命令时为 null，不画。 */
-    settings: {readonly open: boolean} | null;
-    /** 作品菜单：打开项目、回到书架与四组应用菜单。 */
+    /** 是否有其它 Bot 正在等你处理：只在为真时于顶栏右端亮一枚安静的状态点（fusion.md 规则 5）。 */
+    botWaiting?: boolean;
+    /** 作品菜单：打开项目、回到书架、设置与四组应用菜单。 */
     menuItems: DropdownMenuItemData[];
 }>();
 
@@ -45,15 +47,11 @@ const emit = defineEmits<{
     (event: "menu-open", open: boolean): void;
     (event: "select-scene", sceneId: string): void;
     (event: "set-mode", mode: WorkbenchMode): void;
-    (event: "toggle-sidebar"): void;
     (event: "run-action", actionId: string): void;
     (event: "run-item", itemId: string): void;
     (event: "toggle-appearance"): void;
-    (event: "toggle-settings"): void;
+    (event: "focus-waiting-bot"): void;
 }>();
-
-/** 横向最多摆几个场景，多的进“更多场景”。 */
-const MAX_INLINE: Readonly<Record<SceneBarTier, number>> = {wide: 5, medium: 5, compact: 3, narrow: 0};
 
 const text = useWorkbenchText();
 const startEl = ref<HTMLElement | null>(null);
@@ -64,44 +62,39 @@ watch(() => [props.width, startEl.value, endEl.value] as const, ([, start, end])
     if (start === null || end === null) return;
     controls.value = Math.max(Number.parseFloat(getComputedStyle(start).paddingLeft) || 0, Number.parseFloat(getComputedStyle(end).paddingRight) || 0);
 }, {flush: "post"});
-const tier = computed(() => sceneBarTier(props.width === 0 ? 0 : props.width - 2 * controls.value));
+
+const effectiveWidth = computed(() => (props.width === 0 ? 0 : Math.max(0, props.width - 2 * controls.value)));
+const tier = computed(() => sceneBarTier(effectiveWidth.value));
+const inlineScenes = computed(() => scenesFitInline(effectiveWidth.value, props.scenes.length));
 
 const current = computed(() => props.scenes.find((scene) => scene.id === props.activeSceneId) ?? props.scenes[0] ?? null);
-const inline = computed(() => {
-    const limit = MAX_INLINE[tier.value];
-    if (props.scenes.length <= limit) return props.scenes;
-    const head = props.scenes.slice(0, limit);
-    const active = current.value;
-    return active === null || limit === 0 || head.some((scene) => scene.id === active.id) ? head : [...head.slice(0, limit - 1), active];
-});
-const sceneOptions = computed<SegmentedControlOption[]>(() => inline.value.map((scene) => ({
+const sceneOptions = computed<ViewSwitchOption[]>(() => props.scenes.map((scene) => ({
     value: scene.id,
     label: scene.title,
     iconClass: scene.icon,
     title: scene.title,
     testId: `scene-${scene.id}`,
 })));
-const sceneItem = (scene: SceneBarScene, choice: boolean): DropdownMenuItemData => ({
+const allScenes = computed<DropdownMenuItemData[]>(() => props.scenes.map((scene) => ({
     id: scene.id,
     label: scene.title,
     iconClass: scene.icon,
-    ...(choice ? {type: "checkbox" as const, checked: scene.id === current.value?.id} : {}),
+    type: "checkbox" as const,
+    checked: scene.id === current.value?.id,
     ...(scene.description === undefined ? {} : {title: scene.description}),
-});
-const overflow = computed(() => props.scenes.filter((scene) => !inline.value.includes(scene)).map((scene) => sceneItem(scene, false)));
-const allScenes = computed(() => props.scenes.map((scene) => sceneItem(scene, true)));
+})));
 
-const modeOptions = computed<SegmentedControlOption[]>(() => [
+const modeOptions = computed<ViewSwitchOption[]>(() => [
     {value: "scene", label: text("titlebar.modes.scene"), title: text("titlebar.modes.sceneTitle"), testId: "mode-scene"},
     {value: "ide", label: text("titlebar.modes.ide"), title: text("titlebar.modes.ideTitle"), testId: "mode-ide"},
 ]);
 
-/** 条目收进菜单的那几档：一行放不下作品名、胶囊与三段。 */
-const showLeading = computed(() => tier.value === "wide" || tier.value === "medium");
+/** 最窄一档（< 720px）才把作品名、前置条目与动作收进作品菜单；`compact`（720–1019px）因场景条已收为下拉，两侧空间充裕仍保留作品名与前置条目。 */
+const showLeading = computed(() => tier.value !== "narrow");
 const showName = showLeading;
 const showActions = computed(() => tier.value !== "narrow");
 
-/** 放不下的胶囊与动作排在作品菜单最前面：它们是这个场景里最常用的，应用菜单在后。 */
+/** 放不下的前置条目与动作排在作品菜单最前面：它们是这个场景里最常用的，应用菜单在后。 */
 const menuItems = computed<DropdownMenuItemData[]>(() => {
     const hidden: DropdownMenuItemData[] = [
         ...(showLeading.value ? [] : props.leading.map((item): DropdownMenuItemData => ({
@@ -135,18 +128,7 @@ function onMode(value: unknown): void {
 <template>
     <div ref="startEl" class="scene-bar__start" :data-scene-tier="tier">
         <div class="scene-bar__group" data-desktop-nodrag>
-            <IconButton
-                size="sm"
-                icon-class="i-lucide-panel-left"
-                :aria-label="text('titlebar.toggle.sidebar')"
-                :title="sidebar === null ? text('titlebar.noSidebar') : text('titlebar.toggle.sidebar')"
-                :aria-pressed="sidebar?.open ?? false"
-                :disabled="sidebar === null || sidebar.disabled"
-                class="scene-bar__icon nbook-toggle"
-                data-titlebar-scene-sidebar
-                @click="emit('toggle-sidebar')"
-            />
-            <!-- 作品菜单也是应用菜单的入口：F10、Alt 聚焦它（`data-titlebar-menu-entry`）。 -->
+            <!-- 作品菜单也是应用菜单的入口：F10、Alt 聚焦它（`data-titlebar-menu-entry`）。左上角干净留给作品名，不再被侧栏开关挤占。 -->
             <DropdownMenu :items="menuItems" align="start" @select="(id: string) => emit('select-menu', id)" @update:open="(open: boolean) => emit('menu-open', open)">
                 <button type="button" class="scene-bar__work nb-ui-focus-ring" :title="project ?? text('titlebar.menuButton')" :aria-label="project === null ? text('titlebar.menuButton') : text('titlebar.projectButton', {name: project})" data-titlebar-project data-titlebar-menu-entry>
                     <span class="scene-bar__emblem" aria-hidden="true"><span class="i-lucide-book-open"></span></span>
@@ -175,37 +157,44 @@ function onMode(value: unknown): void {
     </div>
 
     <div class="scene-bar__center" data-titlebar-scenes data-desktop-nodrag>
-        <DropdownMenu v-if="tier === 'narrow' && current !== null" :items="allScenes" align="center" @select="onScene">
-            <button type="button" class="scene-bar__scene nb-ui-focus-ring" :aria-label="`${text('titlebar.scenesLabel')}：${current.title}`" data-titlebar-scene-dropdown>
+        <ViewSwitch
+            v-if="inlineScenes && current !== null"
+            class="scene-bar__scenes"
+            size="sm"
+            focus-ring="inset"
+            :item-class="`h-[28px] gap-[5px] rounded-[var(--radius-button-md)] text-[length:13px] ${tier === 'wide' ? 'px-[10px]' : 'px-[8px]'}`"
+            :aria-label="text('titlebar.scenesLabel')"
+            :model-value="current.id"
+            :options="sceneOptions"
+            data-titlebar-scene-switch
+            @update:model-value="onScene"
+        >
+            <template #option-prefix="{option, selected}">
+                <span :class="[option.iconClass, selected ? 'scene-bar__scene-icon--active' : '']" class="scene-bar__scene-icon" aria-hidden="true"></span>
+            </template>
+        </ViewSwitch>
+        <DropdownMenu v-else-if="current !== null" :items="allScenes" align="center" @select="onScene">
+            <button type="button" class="scene-bar__scene nb-ui-plate nb-ui-focus-ring" :aria-label="`${text('titlebar.scenesLabel')}：${current.title}`" data-titlebar-scene-dropdown>
                 <span :class="current.icon" class="scene-bar__scene-icon" aria-hidden="true"></span>
-                <span>{{ current.title }}</span>
+                <span class="scene-bar__scene-label">{{ current.title }}</span>
                 <span class="scene-bar__chevron i-lucide-chevron-down" aria-hidden="true"></span>
             </button>
         </DropdownMenu>
-        <template v-else-if="current !== null">
-            <SegmentedControl
-                class="scene-bar__scenes"
-                size="sm"
-                :item-class="`h-[26px] gap-[5px] text-[length:13px] ${tier === 'wide' ? 'px-[11px]' : 'px-[8px]'}`"
-                active-item-class="[-webkit-text-stroke:0.35px_currentColor]"
-                :aria-label="text('titlebar.scenesLabel')"
-                :model-value="current.id"
-                :options="sceneOptions"
-                data-titlebar-scene-switch
-                @update:model-value="onScene"
-            >
-                <template #option-prefix="{option, selected}">
-                    <span :class="[option.iconClass, selected ? 'scene-bar__scene-icon--active' : '']" class="scene-bar__scene-icon" aria-hidden="true"></span>
-                </template>
-            </SegmentedControl>
-            <DropdownMenu v-if="overflow.length > 0" :items="overflow" align="end" @select="onScene">
-                <IconButton size="sm" icon-class="i-lucide-ellipsis" :aria-label="text('titlebar.moreScenes')" :title="text('titlebar.moreScenes')" class="scene-bar__icon" data-titlebar-scenes-more />
-            </DropdownMenu>
-        </template>
     </div>
 
     <div ref="endEl" class="scene-bar__end">
         <div class="scene-bar__group" data-desktop-nodrag>
+            <button
+                v-if="props.botWaiting"
+                type="button"
+                class="scene-bar__waiting-dot nb-ui-focus-ring"
+                :aria-label="text('titlebar.botWaiting')"
+                :title="text('titlebar.botWaiting')"
+                data-titlebar-bot-waiting
+                @click="emit('focus-waiting-bot')"
+            >
+                <span class="scene-bar__waiting-pip" aria-hidden="true"></span>
+            </button>
             <template v-if="showActions">
                 <button
                     v-for="action in actions"
@@ -227,16 +216,15 @@ function onMode(value: unknown): void {
                 </button>
             </template>
             <IconButton size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="scene-bar__icon" data-titlebar-appearance @click="emit('toggle-appearance')" />
-            <!-- 最窄一档放不下，进作品菜单（那里任何宽度都有）。 -->
-            <IconButton v-if="settings !== null && tier !== 'narrow'" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.settings')" :title="text('titlebar.settings')" :aria-pressed="settings.open" class="scene-bar__icon nbook-toggle" data-titlebar-settings @click="emit('toggle-settings')" />
             <button v-if="tier === 'narrow'" type="button" class="scene-bar__ide nb-ui-focus-ring" :aria-label="text('titlebar.modes.switchToIde')" :title="text('titlebar.modes.switchToIde')" data-titlebar-mode-switch @click="emit('set-mode', 'ide')">
                 {{ text("titlebar.modes.ide") }}
             </button>
-            <SegmentedControl
+            <ViewSwitch
                 v-else
                 class="scene-bar__modes"
-                size="xs"
-                item-class="h-[22px] px-[9px] text-[length:var(--text-xs)]"
+                size="sm"
+                focus-ring="inset"
+                item-class="h-[28px] px-[9px] rounded-[var(--radius-button-md)] text-[length:var(--text-xs)]"
                 :aria-label="text('titlebar.modes.label')"
                 model-value="scene"
                 :options="modeOptions"
@@ -285,18 +273,18 @@ function onMode(value: unknown): void {
     flex: none;
     width: 28px;
     height: 28px;
+    border-radius: var(--radius-button-md);
 }
 
 .scene-bar__work,
 .scene-bar__action,
-.scene-bar__scene,
 .scene-bar__ide,
 .scene-bar__capsule {
     display: inline-flex;
     align-items: center;
     height: 28px;
     border: 0;
-    border-radius: var(--radius-button-sm);
+    border-radius: var(--radius-button-md);
     background: transparent;
     color: var(--text-secondary);
     font-family: var(--font-ui);
@@ -308,12 +296,12 @@ function onMode(value: unknown): void {
         box-shadow var(--motion-fast) var(--ease-layout);
 }
 
-:is(.scene-bar__work, .scene-bar__action, .scene-bar__scene, .scene-bar__ide):hover:not(:disabled) {
+:is(.scene-bar__work, .scene-bar__action, .scene-bar__ide):hover:not(:disabled) {
     background: var(--workbench-wash-hover);
     color: var(--text-main);
 }
 
-:is(.scene-bar__work, .scene-bar__scene)[data-state="open"] {
+.scene-bar__work[data-state="open"] {
     background: var(--workbench-wash-selected);
     color: var(--text-main);
 }
@@ -323,7 +311,7 @@ function onMode(value: unknown): void {
     opacity: 0.45;
 }
 
-/* 作品名先让：胶囊与折展保住，名字截断、悬停看全文。 */
+/* 作品名先让：前置条目保住，名字截断、悬停看全文。 */
 .scene-bar__work {
     flex: 0 1 auto;
     gap: 6px;
@@ -369,14 +357,15 @@ function onMode(value: unknown): void {
     transform: rotate(180deg);
 }
 
+/* 前置条目（如故事线「按章节自动」）：与顶栏同排按钮统一 28px 高度与 8px 圆角（--radius-button-md），不再画 999px 过圆胶囊。 */
 .scene-bar__capsule {
     flex: 0 1 auto;
     gap: 6px;
     min-width: 44px;
     max-width: 160px;
-    height: 26px;
-    padding: 0 9px;
-    border-radius: var(--radius-pill);
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--radius-button-md);
     background: color-mix(in srgb, var(--panel-surface) 58%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-color) 70%, transparent);
     font-size: var(--text-xs);
@@ -407,6 +396,10 @@ function onMode(value: unknown): void {
     background: var(--status-warning);
 }
 
+.scene-bar__scenes {
+    flex: none;
+}
+
 .scene-bar__scene-icon {
     flex: none;
     width: 13px;
@@ -419,30 +412,48 @@ function onMode(value: unknown): void {
 
 .scene-bar__scene-icon--active,
 .scene-bar__scene > .scene-bar__scene-icon {
-    color: var(--accent-text);
+    color: var(--accent-main);
     opacity: 1;
 }
 
+/* 宽度不足以平铺全部场景时整体收敛为单个「当前场景 ▾」浮纸下拉选择器，固定最小宽防切换不同场景名时居中跳动；外观交由 `.nb-ui-plate` 统一管理。 */
 .scene-bar__scene {
-    gap: 5px;
-    height: 32px;
-    padding: 0 11px;
-    border-radius: var(--radius-control);
-    background: var(--workbench-wash-hover);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 96px;
+    height: 28px;
+    padding: 0 10px;
+    border-width: var(--border-w);
+    border-style: solid;
+    border-radius: var(--radius-button-md);
     color: var(--text-main);
+    font-family: var(--font-ui);
     font-size: 13px;
     font-weight: var(--weight-strong);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        border-color var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
 }
 
-/* 小一号的槽：圆角跟着收一档，里面的纸由 SegmentedControl 从槽推出。 */
+.scene-bar__scene-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .scene-bar__modes {
-    --radius-control: var(--radius-button-sm);
     flex: none;
 }
 
 .scene-bar__ide {
     flex: none;
-    padding: 0 9px;
+    padding: 0 10px;
     background: var(--workbench-wash-hover);
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
@@ -493,6 +504,33 @@ function onMode(value: unknown): void {
     background: var(--accent-main);
 }
 
+/* 顶栏唯一状态点：别的 Bot 等你处理时亮起，不写名字、不闪动（fusion.md 规则 5）。 */
+.scene-bar__waiting-dot {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-button-md);
+    background: transparent;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.scene-bar__waiting-dot:hover {
+    background: var(--workbench-wash-hover);
+}
+
+.scene-bar__waiting-pip {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--status-warning);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-warning) 18%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .scene-bar__work,
     .scene-bar__action,
@@ -505,5 +543,4 @@ function onMode(value: unknown): void {
         transition: none;
     }
 }
-
 </style>

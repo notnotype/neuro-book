@@ -1,0 +1,32 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "t03-batch2-3-verify",
+    "answerId": "20261229T115543015Z-8369f53e",
+    "artifactVersion": 1,
+    "contentHash": "7df713a18e0c2b9bd9e42904bf0641dbdbcc5d5e8a0053c7e5008eddfc9ffd62",
+    "submittedAt": "2026-12-29T11:55:41.839Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t03-b23-merge": "__other__"
+    },
+    "comments": {
+        "t03-b23-merge": "第 2 批 · 不锁输入框故障眉区 这个目前太丑了。 [图 1]而且这里的这个圆角，我觉得有点太圆了。其他地方没有问题了。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261229T115543015Z-8369f53e/1.png",
+            "questionId": "t03-b23-merge",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 51214,
+            "width": 1088,
+            "height": 419
+        }
+    ]
+}

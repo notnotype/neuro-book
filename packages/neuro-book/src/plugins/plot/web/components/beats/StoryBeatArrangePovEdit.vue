@@ -9,12 +9,12 @@ import {computed, ref, watch} from "vue";
 
 import {
     Button,
+    ChoiceGroup,
     Field,
     FloatingWindow,
     Input,
-    SegmentedControl,
     Select,
-    type SegmentedControlOption,
+    type ChoiceGroupOption,
     type SelectOption,
 } from "@notnotype/nb-ui/components";
 import ColorSwatches, {type ColorSwatchesColor} from "nbook/ui/color/ColorSwatches.vue";
@@ -31,7 +31,7 @@ import {bt} from "../../beats/beat-text";
 
 const NONE_CHAPTER = "__none__";
 
-const LINK_KIND_OPTIONS: SegmentedControlOption[] = [
+const LINK_KIND_OPTIONS: ChoiceGroupOption[] = [
     {value: "character", get label() { return bt("people"); }},
     {value: "location", get label() { return bt("place"); }},
     {value: "topic", get label() { return bt("theme"); }},
@@ -270,11 +270,10 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
         <div class="sbap-shell">
             <section class="sbap-band" data-pov-attr-band>
                 <Field :label="bt('linkType')" size="sm" layout="inline" label-width="4.5em" group>
-                    <SegmentedControl
+                    <ChoiceGroup
                         :model-value="linkKind"
                         :options="LINK_KIND_OPTIONS"
                         size="sm"
-                        variant="raised"
                         @update:model-value="(v) => { linkKind = v as PerspectiveLinkKind; }"
                     />
                 </Field>

@@ -3,28 +3,227 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bot 面板第 1 批 · 整屏真机 Lab 直嵌验收（v4）</title>
+<title>Bot 面板完整版（v6 · nb-agent-ui 多视图对齐 + 记忆抽页原地编辑）· 横屏瞬切与并排对照</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
 <style>
+*{box-sizing:border-box}
 body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
-main{max-width:1480px;margin:0 auto;display:grid;gap:18px}
+main{max-width:1520px;margin:0 auto;display:grid;gap:14px}
 h2{font-size:18px;margin:0}
+h3{font-size:14px;margin:0;font-weight:600}
 p{margin:0}
-.desc{opacity:.78;margin-top:4px;max-width:1040px}
-.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.9;line-height:1.65}
-.scenes-hint{font-size:13px;opacity:.78}
+.desc{opacity:.82;margin-top:4px;max-width:1240px}
+.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 76%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.94;line-height:1.65}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 64%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 9%,transparent)}
+.group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.group-label{font-size:12px;opacity:.62;margin-right:4px}
+.btn{font:inherit;font-size:12.5px;padding:5px 11px;border:0;border-radius:8px;background:transparent;color:inherit;opacity:.76;cursor:pointer;transition:background .12s,opacity .12s,box-shadow .12s}
+.btn:hover{opacity:1;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 55%,transparent)}
+.btn.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+.btn-accent{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 16%,transparent)}
+.kbd{display:inline-block;font:600 11px/1.2 ui-monospace,monospace;padding:1px 5px;border-radius:4px;margin-left:4px;background:color-mix(in srgb,currentColor 8%,transparent);opacity:.78}
+
+/* 阶段容器：支持三种对照布局 */
+.stage{position:relative}
+
+/* 模式 1：全宽横屏 0ms 瞬切（两层同时挂载，零重载零丢状态） */
+.stage[data-mode="flip"]{display:block;min-height:890px}
+.stage[data-mode="flip"] .pane{position:absolute;inset:0;width:100%;transition:opacity .08s ease}
+.stage[data-mode="flip"] .pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.stage[data-mode="flip"] .pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+
+/* 模式 2：左右横屏并排（两列均按 1280×800 横屏等比缩放适配） */
+.stage[data-mode="side"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.stage[data-mode="side"] .pane{position:relative;opacity:1;pointer-events:auto;visibility:visible}
+
+/* 模式 3：上下全宽展开（1:1 宽横屏上下平铺） */
+.stage[data-mode="stack"]{display:grid;grid-template-columns:1fr;gap:20px}
+.stage[data-mode="stack"] .pane{position:relative;opacity:1;pointer-events:auto;visibility:visible}
+
+.pane{display:grid;gap:8px;min-width:0}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.sub{font-size:12.5px;opacity:.72}
+.ref-box{border-radius:14px;overflow:hidden;background:var(--nb-bg-3,#fffdf8);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
+
+/* 左侧定案活原型：横屏等比缩放壳（在并排窄列里也保持 1280×800 横屏不变竖屏） */
+.proto-viewport{position:relative;width:100%;overflow:hidden;background:var(--nb-bg-2,#f6f3ec)}
+.proto-scaler{transform-origin:top left;width:1280px;height:800px}
+.proto-scaler > div{width:1280px;height:800px}
+.ref-img-wrap{padding:12px;display:grid;gap:10px;background:var(--nb-bg-3,#fffdf8)}
+.ref-img-wrap img{display:block;width:100%;height:auto;border-radius:10px;cursor:zoom-in;box-shadow:0 1px 4px rgba(40,30,15,.12)}
+.scale-tag{font:500 11.5px/1 ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:color-mix(in srgb,currentColor 7%,transparent);opacity:.78}
+@media(max-width:1100px){.stage[data-mode="side"]{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <main>
-<section data-nbdev-question="t07-live-b1-v4" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok-wait-files:这 3 处精修通过，等选完「记忆与文件」一起落|merge-now:先合入本地主分支，「记忆与文件」选定后另补|revise:还有要调的，我来写" data-nbdev-recommend="ok-wait-files" data-nbdev-label="Bot 面板第 1 批（v4 三处精修后）整体效果可以吗？">
-  <h2>Bot 面板第 1 批 · 整屏真机 Lab 直嵌验收（v4，左栏齐右、去新聊天行、委托单精修）</h2>
-  <p class="desc" data-nbdev-desc>按你 v3 截图完成 3 处精修并已实机 2× 目检 + E2E 全绿：① 左栏副聊天悬停「…」与时间戳、折叠箭头严丝合缝齐右（实测 0.00px 偏差、悬停零抖动）；② 去掉树底「+ 新聊天」独占一行，改为 Bot 行右端轻「+」图标（带「新建聊天」Tooltip）；③ 委托单收紧为 47px 紧凑行，详情页顶部升级为可点返回的「‹ 委托单 / 标题」轻面包屑。「记忆与文件」未在本分支硬改，已另开三席 Vue 自由设计盲评板（files-blind-review）供你挑选。</p>
-  <p class="scenes-hint">直接点画布右上角场景下拉可零刷新切换全部 6 个完整场景：<strong>批准卡改稿（approval）</strong> / <strong>第三方高危审批（approval-third-party）</strong> / <strong>提问卡（question）</strong> / <strong>派活进行中（running）</strong> / <strong>记忆与文件（files，旧版待盲评定稿替换）</strong> / <strong>副聊天（subchat）</strong>。</p>
-  <div class="note">原样说明未做项与差异：① Bot 主页、交办单实体、逐段审校、右侧竖排图标栏与名单顶图标行另立任务或等后端，未摆假入口；② 副聊天标题放消息流顶 35px 轻条，固定面板头“聊天”页签 0px 零跳动；③「记忆与文件」待你在盲评板（files-blind-review）拍板后直接迁入。</div>
+<section data-nbdev-question="t07-live-b1-v6" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="merge-now:通过，合入本地主分支（放行右侧栏与顶栏改造）|revise:还有要调的，我来写" data-nbdev-recommend="merge-now" data-nbdev-label="Bot 面板完整版（nb-agent-ui 全量视图/Composer 对齐 + 记忆与文件抽页原地编辑）可以合入本地 master 吗？">
+  <h2>Bot 面板完整版（v6）· 全宽横屏瞬切 &amp; 左右横屏并排对照</h2>
+  <p class="desc" data-nbdev-desc>本次由 Claude Opus 5.6 在同一分支补齐两块核心能力：① 核实并确认聊天流、输入框、委托单 100% 复用真实 <code>@notnotype/nb-agent-ui</code> 本体（零自造重复组件），把原藏在「⋯」里的「分轮 / 原始」多视图切换露到顶栏，补齐 Showcase 完整 Composer 能力（角色与模型、思考、模式、审批、附件、@ 与 / 菜单、排队、插话、停止），并清掉选择器里残余的 SegmentedControl；② 正式实装你选定的「记忆与文件（drawer-inline-edit）」——R2-A 宣纸底座 + 丝滑侧滑抽页 + 复用 <code>FilesService.write</code> 原子锁写入实现抽页内原地编辑与 <code>Ctrl+S</code> 保存、冲突检测与未保存防护。</p>
+  <div class="note"><strong>横屏对照升级 &amp; 如实说明边界：</strong>① 默认就是<strong>1:1 全宽横屏瞬切</strong>，按 <span class="kbd">Q</span> 或点下方「秒切」可在「真机实装 ↔ 原定案设计稿」之间 <strong>0ms 无重载来回闪切</strong>；点「左右横屏并排」时两边均自动按 <strong>1280×800 横屏等比缩放</strong>，不再挤成竖屏；② <code>nbdev</code> 工具栏已全局上线 <code>1440 / 1280</code> 横屏预设，你可以直接点真机右上按钮切换；③ 未测边界：已完成 406+390+41+195+97 单测/DOM、4 路 typecheck、docs/governance 与 100 张 2× 亮暗宽窄截图，<strong>尚未跑完整真机应用与 Playwright e2e</strong>（合入前或总装波可补跑）。</div>
 </section>
 
-<div data-nbdev-lab="BotPanelShowcase" data-scene="approval" data-checkout="w76-t07-batch1" data-min-height="800" data-height="820"></div>
+<div class="bar">
+  <div class="group" role="group" aria-label="对照模式">
+    <span class="group-label">对照模式</span>
+    <button type="button" class="btn on" data-mode="flip">全宽横屏瞬切</button>
+    <button type="button" class="btn" data-mode="side">左右横屏并排 (1280)</button>
+    <button type="button" class="btn" data-mode="stack">上下全宽展开</button>
+  </div>
+
+  <div class="group" id="flipControls" role="group" aria-label="瞬切目标">
+    <button type="button" class="btn on" data-layer="real">真机实装 (BotPanelShowcase) <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-layer="design">原定案设计稿 (r6-final) <span class="kbd">2</span></button>
+    <button type="button" class="btn btn-accent" id="btnQuickFlip">⇄ 秒切 <span class="kbd">Q</span></button>
+  </div>
+
+  <div class="group" role="group" aria-label="定案设计稿内容">
+    <span class="group-label">定案稿</span>
+    <button type="button" class="btn on" data-ref="proto">活原型</button>
+    <button type="button" class="btn" data-ref="diff">清样审批</button>
+    <button type="button" class="btn" data-ref="choice">提问卡</button>
+    <button type="button" class="btn" data-ref="home">委托单</button>
+    <button type="button" class="btn" data-ref="detail">委托详情</button>
+    <button type="button" class="btn" data-ref="chat">聊天全貌</button>
+    <button type="button" class="btn" data-ref="side">左侧栏</button>
+  </div>
+</div>
+
+<section class="stage" id="stage" data-mode="flip">
+  <div class="pane is-front" id="paneReal">
+    <div class="pane-head">
+      <h3>真机实装大画布（BotPanelShowcase · w76-t07-batch1 · 含顶栏分轮/原始视图 + 完整 Composer + 记忆抽页原地编辑）</h3>
+      <span class="sub">右上可切 6 场景（approval / 3p / question / running / files / subchat）及 1440 / 1280 / 390 预设</span>
+    </div>
+    <div data-nbdev-lab="BotPanelShowcase" data-scene="approval" data-checkout="w76-t07-batch1" data-width="1280" data-min-height="800" data-height="800"></div>
+  </div>
+
+  <div class="pane is-back" id="paneDesign">
+    <div class="pane-head">
+      <h3>原定案 UI 设计稿（w00066/t19 r6-final · 1280×800 横屏）</h3>
+      <div class="group">
+        <span class="scale-tag" id="protoScaleTag">1280 × 800 (100%)</span>
+        <button type="button" class="btn btn-accent" id="btnRefFull">全屏看原定案活原型</button>
+      </div>
+    </div>
+    <div class="ref-box">
+      <div class="proto-viewport" id="protoViewport">
+        <div class="proto-scaler" id="protoScaler">
+          <div id="refProtoHost" data-nbdev-embed="ref/design-proto.html" data-height="800" data-title="Bot 面板原定案活原型 (r6-final)"></div>
+        </div>
+      </div>
+      <div class="ref-img-wrap" id="refImgWrap" hidden>
+        <img id="refImg" src="ref/diff.webp" alt="定案设计稿" />
+      </div>
+    </div>
+  </div>
+</section>
 </main>
+<script>
+const stage = document.getElementById("stage");
+const paneReal = document.getElementById("paneReal");
+const paneDesign = document.getElementById("paneDesign");
+const flipControls = document.getElementById("flipControls");
+const protoViewport = document.getElementById("protoViewport");
+const protoScaler = document.getElementById("protoScaler");
+const protoScaleTag = document.getElementById("protoScaleTag");
+const refImgWrap = document.getElementById("refImgWrap");
+const refImg = document.getElementById("refImg");
+
+const PROTO_W = 1280;
+const PROTO_H = 800;
+let activeLayer = "real";
+
+const IMG_MAP = {
+  diff: ["ref/diff.webp", "定案设计稿 · 清样审批"],
+  choice: ["ref/choice.webp", "定案设计稿 · 提问卡"],
+  home: ["ref/home.webp", "定案设计稿 · 委托单清单"],
+  detail: ["ref/detail.webp", "定案设计稿 · 委托单详情"],
+  chat: ["ref/chat.webp", "定案设计稿 · 聊天全貌"],
+  side: ["ref/side.webp", "定案设计稿 · 左侧栏"]
+};
+
+function updateProtoScale() {
+  if (protoViewport.hidden) return;
+  const avail = protoViewport.clientWidth;
+  if (!avail) return;
+  const scale = Math.min(1, avail / PROTO_W);
+  protoScaler.style.transform = scale < 0.999 ? `scale(${scale})` : "none";
+  protoScaler.style.margin = scale >= 0.999 ? "0 auto" : "0";
+  protoViewport.style.height = `${Math.round(PROTO_H * scale)}px`;
+  protoScaleTag.textContent = `${PROTO_W} × ${PROTO_H} (${Math.round(scale * 100)}%)`;
+}
+
+function setLayer(layer) {
+  activeLayer = layer;
+  document.querySelectorAll("[data-layer]").forEach(b => b.classList.toggle("on", b.dataset.layer === layer));
+  const showReal = layer === "real";
+  paneReal.classList.toggle("is-front", showReal);
+  paneReal.classList.toggle("is-back", !showReal);
+  paneDesign.classList.toggle("is-front", !showReal);
+  paneDesign.classList.toggle("is-back", showReal);
+  requestAnimationFrame(updateProtoScale);
+}
+
+function setMode(mode) {
+  stage.dataset.mode = mode;
+  document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  flipControls.hidden = mode !== "flip";
+  requestAnimationFrame(() => {
+    updateProtoScale();
+    window.dispatchEvent(new Event("resize"));
+  });
+}
+
+document.querySelectorAll("[data-mode]").forEach(btn => {
+  btn.addEventListener("click", () => setMode(btn.dataset.mode));
+});
+document.querySelectorAll("[data-layer]").forEach(btn => {
+  btn.addEventListener("click", () => setLayer(btn.dataset.layer));
+});
+document.getElementById("btnQuickFlip").addEventListener("click", () => {
+  setLayer(activeLayer === "real" ? "design" : "real");
+});
+
+document.querySelectorAll("[data-ref]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-ref]").forEach(b => b.classList.toggle("on", b === btn));
+    const key = btn.dataset.ref;
+    if (key === "proto") {
+      protoViewport.hidden = false;
+      refImgWrap.hidden = true;
+      requestAnimationFrame(updateProtoScale);
+    } else {
+      protoViewport.hidden = true;
+      refImgWrap.hidden = false;
+      refImg.src = IMG_MAP[key][0];
+      refImg.alt = IMG_MAP[key][1];
+    }
+    if (stage.dataset.mode === "flip" && activeLayer === "real") setLayer("design");
+  });
+});
+
+document.getElementById("btnRefFull").addEventListener("click", () => {
+  if (window.nbdev?.stage?.openFullscreen) {
+    window.nbdev.stage.openFullscreen("ref/design-proto.html", "Bot 面板原定案活原型 (r6-final)");
+  } else {
+    window.open("ref/design-proto.html", "_blank");
+  }
+});
+
+document.addEventListener("keydown", e => {
+  if (stage.dataset.mode !== "flip") return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) return;
+  if (e.key === "1") { e.preventDefault(); setLayer("real"); }
+  else if (e.key === "2") { e.preventDefault(); setLayer("design"); }
+  else if (e.key === "q" || e.key === "Q") { e.preventDefault(); setLayer(activeLayer === "real" ? "design" : "real"); }
+});
+
+new ResizeObserver(updateProtoScale).observe(protoViewport);
+window.addEventListener("resize", updateProtoScale);
+requestAnimationFrame(updateProtoScale);
+</script>
 </body>
 </html>

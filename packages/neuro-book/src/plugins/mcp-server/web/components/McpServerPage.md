@@ -1,16 +1,17 @@
 ---
 标签: [state:local, state:inject]
-标题: 外部 Agent 的接法
-别名: ["MCP 设置", "外部 Agent 设置页", "External agents"]
+标题: 外部 Agent 接入配置
+别名: ["接入配置", "MCP 设置", "外部 Agent 设置页", "External agents"]
 ---
 
 # McpServerPage
 
-设置窗口“外部 Agent”页的下半段（[`agent/mcp-server.md`](../../../../../../../docs/specs/agent/mcp-server.md) 输出 12）：选好作品与连接方式，把 Codex、Antigravity CLI、Claude Code 各自的接入配置复制走。配置按此刻的选择现算，复制出来的与显示的是同一份文字。能不能读写、写入要不要先问，是 `nbook.agent` 的设置，由它的分区排在同一页的上半段；这里只看总开关开没开。
+设置窗口“外部 Agent → 接入配置”独立子页（[`agent/mcp-server.md`](../../../../../../../docs/specs/agent/mcp-server.md) 输出 12）：选好作品与连接方式（无底槽 `ChoiceGroup`：`本地地址` / `nbook 命令`），把 Codex、Antigravity CLI、Claude Code 各自的接入配置复制走。配置按此刻的选择现算，复制出来的与显示的是同一份文字。外部读写总开关关着时，顶部显示明确提示与“开启读写权限”快捷按钮，下方配置区保持收起。
 
 ## 布局
 
-四组，用 [`SettingsGroup`](../../../../ui/settings/SettingsGroup.md)：第一组是“接到哪本书”下拉与“怎么连”分段，各占一行；下面 Codex、Antigravity CLI 与 Claude Code 各一组，标题右边写放在哪里和“复制”，卡片里是等宽的配置。长地址任意处折行，不横向滚动。
+- 总开关关着（`enabled === false`）时：顶部展示状态提示卡（说明外部读写总开关当前已关闭，传入 `onEnable` 时附带“开启读写权限”主按钮），下方配置区收起。
+- 总开关开着时：四组 [`SettingsGroup`](../../../../ui/settings/SettingsGroup.md)：第一组是“接到哪本书”下拉与“怎么连”独立选块（`ChoiceGroup`），各占一行；下面 Codex、Antigravity CLI 与 Claude Code 各一组（带品牌标志），标题右边写放在哪里和定宽防跳宽“复制 / 已复制”按钮，卡片里是等宽配置。长地址任意处折行，不横向滚动。
 
 ## 交互
 
@@ -46,12 +47,14 @@ type Props = {
     portShifted?: boolean;
     /** 当前地址对应的服务身份摘要（如“桌面版托管服务 · 127.0.0.1:4217”）；缺省 null。 */
     serviceLabel?: string | null;
+    /** 外部总开关关闭时的一键开启回调；未提供时仅显示说明文字。 */
+    onEnable?: () => Promise<void> | void;
     /** 设置窗口给每页的上下文：这一页用不到。 */
     context?: unknown;
 };
 ```
 
-没有事件、插槽与 expose。元素钩子：`data-mcp-server-page`、`data-mcp-project`、`data-mcp-connection`、`data-mcp-config`（值是客户端）、`data-mcp-copy`。
+没有事件、插槽与 expose。元素钩子：`data-mcp-server-page`、`data-mcp-disabled-notice`、`data-mcp-enable`、`data-mcp-project`、`data-mcp-connection`、`data-mcp-config`（值是客户端）、`data-mcp-copy`。
 
 ## 状态
 

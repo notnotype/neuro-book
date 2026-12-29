@@ -5,15 +5,15 @@ import type {BoardWorkRowView, InlineSparklinePoint, MetricDescriptor, SerialSta
 import {
     Button,
     Checkbox,
+    FilterBar,
     IconButton,
     Input,
     Popover,
-    SegmentedControl,
     Select,
     Switch,
     TagInput,
     Tooltip,
-    type SegmentedControlOption,
+    type FilterBarOption,
     type SelectOption,
 } from "@notnotype/nb-ui/components";
 
@@ -68,11 +68,11 @@ defineExpose({
     focusWorkRow,
 });
 
-const wordOptions = computed<SegmentedControlOption[]>(() => [
-    {value: "all", label: t("table.wordsAll")},
-    {value: "seedling", label: t("table.wordsSeedling")},
-    {value: "growing", label: t("table.wordsGrowing")},
-    {value: "long", label: t("table.wordsLong")},
+const wordOptions = computed<FilterBarOption[]>(() => [
+    {value: "all", label: t("table.wordsAll"), iconClass: "i-lucide-layers"},
+    {value: "seedling", label: t("table.wordsSeedling"), iconClass: "i-lucide-sprout"},
+    {value: "growing", label: t("table.wordsGrowing"), iconClass: "i-lucide-book-open"},
+    {value: "long", label: t("table.wordsLong"), iconClass: "i-lucide-library"},
 ]);
 
 const statusOptions = computed<SelectOption[]>(() => [
@@ -440,15 +440,21 @@ async function handleSavePreset(): Promise<void> {
                     </div>
                 </Popover>
 
-                <!-- 字数分段胶囊 -->
-                <SegmentedControl
+                <!-- 字数单行浮纸筛选 -->
+                <div
                     v-if="!compact"
-                    size="sm"
-                    :model-value="controller.filter.wordSegment"
-                    :options="wordOptions"
-                    :aria-label="t('table.wordsAll')"
-                    @update:model-value="(val) => controller.updateFilter({wordSegment: val as WordSegmentKey})"
-                />
+                    class="min-w-0 max-w-full shrink-0"
+                    :class="controller.locale.value.startsWith('en') ? 'w-[444px]' : 'w-[412px]'"
+                >
+                    <FilterBar
+                        size="sm"
+                        :model-value="controller.filter.wordSegment"
+                        :options="wordOptions"
+                        :aria-label="t('table.wordsAll')"
+                        data-testid="radar-word-filter"
+                        @update:model-value="(val) => controller.updateFilter({wordSegment: val as WordSegmentKey})"
+                    />
+                </div>
 
                 <!-- 连载状态 -->
                 <div class="w-[112px] shrink-0">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {Badge, Tooltip} from "@notnotype/nb-ui/components";
-import {computed} from "vue";
+import {computed, ref} from "vue";
 import {useRouter} from "vue-router";
 import {loadStateOf, useResource} from "../host/panel-data.js";
 import type {RunsData} from "../host/types.js";
@@ -13,12 +13,15 @@ import {sessionName} from "../host/format.js";
 
 /**
  * “在跑”页（t14，Proposal 第九节“现场”）：经 nbdev 起的服务、会话派出的运行、无主的运行。只读：停服务用 `nbdev dev stop`。
+ * 派出它的会话已不在、或无主又跑了一天以上的，收进末尾折叠的「残留旧进程」，不计入角标。
  * 后两块已按登记的 pid 去重（经 nbdev 起的服务不再出现在会话的运行里）。随“活动”这一块刷新。
  */
 const runs = useResource<RunsData>(() => "/api/runs", ["activity"]);
 const data = computed(() => runs.data.value);
 const router = useRouter();
 const navigate = (href: string) => void router.push(href);
+const showResidual = ref(false);
+const residual = computed(() => data.value?.residualRuns ?? []);
 const STOP_NOTE = "面板这里只看不停：停服务在终端运行 nbdev dev stop（别人起的要加 --force）";
 </script>
 
@@ -47,6 +50,14 @@ const STOP_NOTE = "面板这里只看不停：停服务在终端运行 nbdev dev
                 <h2 id="unowned-title" class="nbdev-heading flex items-center gap-2">无主的运行<Badge tone="accent" variant="outline" size="sm">临时</Badge></h2>
                 <p v-if="data.unownedRuns.length === 0" class="nbdev-empty">没有</p>
                 <RunList v-else :runs="data.unownedRuns" show-pane @navigate="navigate" />
+            </section>
+            <section v-if="residual.length > 0" class="nbdev-stack" data-testid="residual-runs">
+                <h2 class="nbdev-heading">
+                    <button type="button" class="nbdev-hit flex items-center gap-2" :aria-expanded="showResidual" aria-controls="residual-list" @click="showResidual = !showResidual">
+                        <span class="size-4" :class="showResidual ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" aria-hidden="true" />残留旧进程 {{ residual.length }} 个
+                    </button>
+                </h2>
+                <div v-if="showResidual" id="residual-list"><RunList :runs="residual" show-pane @navigate="navigate" /></div>
             </section>
         </template>
     </PageShell>

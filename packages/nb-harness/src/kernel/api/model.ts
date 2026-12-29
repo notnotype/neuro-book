@@ -37,6 +37,13 @@ export interface Usage {
     readonly complete: boolean;
 }
 
+/** 回复的用量：服务商给了总数用总数，否则四项相加（runtime.md 输出 46）。 */
+export const usageTotal = ({totalTokens, input, output, cacheRead, cacheWrite}: Usage): number => (
+    typeof totalTokens === "number" && Number.isFinite(totalTokens) && totalTokens >= 0 ? totalTokens : input + cacheRead + cacheWrite + output
+);
+/** 有没有用量记录：不完整又全是 0 的是没有（迁入的历史、没等到用量就失败的请求），不能当成“用了 0”。 */
+export const hasUsage = (usage: Usage): boolean => usage.complete !== false || usageTotal(usage) > 0;
+
 /**
  * 回复的内容块。服务商要求带回的签名与元数据（`provider`，适配器原样保存、原样送回，内核不读）跟着块存；
  * 图片的 `data` 是 base64，目前只出现在工具消息里（docs/specs/harness/models.md 的“不承诺”）。

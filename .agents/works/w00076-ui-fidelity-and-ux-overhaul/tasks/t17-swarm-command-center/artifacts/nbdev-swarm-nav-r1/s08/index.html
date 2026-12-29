@@ -1,0 +1,3196 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-nb-appearance="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>nbdev 面板 × 蜂群总控台（S08 · 同源宣纸连续壳层与容器感知布局）</title>
+
+  <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+  <script src="/_nbdev/libs/tailwind.js"></script>
+  <script src="/_nbdev/libs/icons.js"></script>
+<script>
+window.lucide = window.lucide || {
+  createIcons(opts) {
+    const root = (opts && opts.root) || document;
+    const api = window.nbdevIcons;
+    if (!api) return;
+    root.querySelectorAll('[data-lucide]').forEach((el) => {
+      const name = el.getAttribute('data-lucide');
+      if (!name) return;
+      const cls = el.getAttribute('class') || '';
+      const style = el.getAttribute('style') || '';
+      const markup = api.svg(name, cls ? { class: cls } : undefined);
+      if (!markup) return;
+      const wrap = document.createElement('span');
+      wrap.innerHTML = markup;
+      const svg = wrap.firstElementChild;
+      if (!svg) return;
+      if (style) svg.setAttribute('style', (svg.getAttribute('style') || '') + ';' + style);
+      svg.setAttribute('data-lucide-rendered', name);
+      el.replaceWith(svg);
+    });
+  }
+};
+document.addEventListener('DOMContentLoaded', () => { window.lucide.createIcons(); });
+</script>
+
+  <style>
+    /* ==== 1. 真机 nbook 亮暗双态令牌校准（宣纸白 / 纸墨夜） ==== */
+    :root,
+    :root[data-theme="light"],
+    :root[data-nb-appearance="light"] {
+      color-scheme: light;
+      --bg-main: #edeae2;
+      --bg-panel: #fdfbf7;
+      --bg-sidebar: #f5f2eb;
+      --bg-subtle: #f1ede4;
+      --bg-input: #ffffff;
+      --bg-hover: #e6e1d7;
+      --sidebar-surface: color-mix(in srgb, #f5f2eb 26%, transparent);
+      --toolbar-surface: color-mix(in srgb, #f5f2eb 30%, transparent);
+      --text-main: #1f1d1a;
+      --text-secondary: #4d4942;
+      --text-muted: #605b52;
+      --text-inverse: #fdfbf7;
+      --accent-main: #2b5f7e;
+      --accent-bg: rgba(43, 95, 126, 0.11);
+      --accent-border: rgba(43, 95, 126, 0.28);
+      --divider: color-mix(in srgb, #1f1d1a 9%, transparent);
+      --border-strong: color-mix(in srgb, #1f1d1a 16%, transparent);
+      --status-info: #1d637d;
+      --status-info-bg: rgba(29, 99, 125, 0.11);
+      --status-success: #256d3d;
+      --status-success-bg: rgba(37, 109, 61, 0.11);
+      --status-warning: #a84e10;
+      --status-warning-bg: rgba(168, 78, 16, 0.12);
+      --status-danger: #b4372d;
+      --status-danger-bg: rgba(180, 55, 45, 0.11);
+      --shadow-color: #352f27;
+
+      --overlay-surface: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+      --dialog-surface: color-mix(in srgb, var(--bg-panel) 95%, transparent);
+      --glass-dock: color-mix(in srgb, var(--bg-panel) 86%, transparent);
+      --scrim-bg: rgba(31, 29, 26, 0.24);
+
+      --paper-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent),
+        0 12px 30px -16px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+      --pill-float-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent),
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+      --popover-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent),
+        0 8px 24px -4px color-mix(in srgb, var(--shadow-color) 18%, transparent),
+        0 20px 48px -12px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+      --dock-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 11%, transparent),
+        0 10px 28px -6px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+        0 24px 54px -14px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+    }
+
+    :root[data-theme="dark"],
+    :root[data-nb-appearance="dark"] {
+      color-scheme: dark;
+      --bg-main: #181614;
+      --bg-panel: #26231f;
+      --bg-sidebar: #201d1a;
+      --bg-subtle: #221f1c;
+      --bg-input: #302c27;
+      --bg-hover: #332f2a;
+      --sidebar-surface: color-mix(in srgb, #201d1a 52%, transparent);
+      --toolbar-surface: color-mix(in srgb, #201d1a 56%, transparent);
+      --text-main: #ede7dc;
+      --text-secondary: #c2bab0;
+      --text-muted: #a49c91;
+      --text-inverse: #181614;
+      --accent-main: #6da4c4;
+      --accent-bg: rgba(109, 164, 196, 0.16);
+      --accent-border: rgba(109, 164, 196, 0.34);
+      --divider: color-mix(in srgb, #ede7dc 9%, transparent);
+      --border-strong: color-mix(in srgb, #ede7dc 17%, transparent);
+      --status-info: #6bc4d8;
+      --status-info-bg: rgba(107, 196, 216, 0.14);
+      --status-success: #52bd77;
+      --status-success-bg: rgba(82, 189, 119, 0.15);
+      --status-warning: #e3a247;
+      --status-warning-bg: rgba(227, 162, 71, 0.16);
+      --status-danger: #ed877c;
+      --status-danger-bg: rgba(237, 135, 124, 0.15);
+      --shadow-color: #070605;
+
+      --overlay-surface: color-mix(in srgb, var(--bg-panel) 86%, transparent);
+      --dialog-surface: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+      --glass-dock: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+      --scrim-bg: rgba(8, 7, 6, 0.56);
+
+      --paper-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 6%, transparent),
+        0 12px 32px -14px rgba(0, 0, 0, 0.55);
+      --pill-float-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent),
+        0 2px 5px rgba(0, 0, 0, 0.38);
+      --popover-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 12%, transparent),
+        0 12px 32px -4px rgba(0, 0, 0, 0.58),
+        0 28px 64px -10px rgba(0, 0, 0, 0.62);
+      --dock-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent),
+        0 14px 36px -6px rgba(0, 0, 0, 0.62),
+        0 30px 68px -14px rgba(0, 0, 0, 0.68);
+    }
+
+    :root {
+      --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      --font-display: "Fraunces", "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK HK", "Songti SC", "STSong", serif;
+      --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+      --radius-control: 7px;
+      --radius-button-md: 8px;
+      --radius-button-lg: 10px;
+      --radius-menu: 10px;
+      --radius-panel: 12px;
+      --radius-dialog: 14px;
+      --radius-pill: 999px;
+
+      --motion-fast: 90ms;
+      --motion-base: 140ms;
+      --motion-move: 280ms;
+      --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :root {
+        --motion-fast: 0ms !important;
+        --motion-base: 0ms !important;
+        --motion-move: 0ms !important;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    /* 低特异性原子兜底：即便离线 file:// 未挂载 tailwind 运行时，全部栅格/弹性/间距/截断依然 100% 完好；Tailwind 加载后自然接管 */
+    :where(.flex) { display: flex; }
+    :where(.inline-flex) { display: inline-flex; }
+    :where(.inline-block) { display: inline-block; }
+    :where(.block) { display: block; }
+    :where(.grid) { display: grid; }
+    :where(.hidden) { display: none; }
+    :where(.flex-col) { flex-direction: column; }
+    :where(.flex-wrap) { flex-wrap: wrap; }
+    :where(.flex-1) { flex: 1 1 0%; }
+    :where(.shrink-0) { flex-shrink: 0; }
+    :where(.min-w-0) { min-width: 0; }
+    :where(.min-h-0) { min-height: 0; }
+    :where(.items-center) { align-items: center; }
+    :where(.items-start) { align-items: flex-start; }
+    :where(.items-end) { align-items: flex-end; }
+    :where(.justify-between) { justify-content: space-between; }
+    :where(.justify-center) { justify-content: center; }
+    :where(.justify-end) { justify-content: flex-end; }
+    :where(.gap-0\.5) { gap: 2px; }
+    :where(.gap-1) { gap: 4px; }
+    :where(.gap-1\.5) { gap: 6px; }
+    :where(.gap-2) { gap: 8px; }
+    :where(.gap-2\.5) { gap: 10px; }
+    :where(.gap-3) { gap: 12px; }
+    :where(.gap-3\.5) { gap: 14px; }
+    :where(.gap-4) { gap: 16px; }
+    :where(.gap-5) { gap: 20px; }
+    :where(.w-full) { width: 100%; }
+    :where(.h-full) { height: 100%; }
+    :where(.w-6) { width: 24px; }
+    :where(.h-6) { height: 24px; }
+    :where(.h-7) { height: 28px; }
+    :where(.h-8) { height: 32px; }
+    :where(.h-9) { height: 36px; }
+    :where(.h-11) { height: 44px; }
+    :where(.h-12) { height: 48px; }
+    :where(.w-20) { width: 80px; }
+    :where(.w-48) { width: 192px; }
+    :where(.h-1\.5) { height: 6px; }
+    :where(.m-0) { margin: 0; }
+    :where(.ml-auto) { margin-left: auto; }
+    :where(.mt-0\.5) { margin-top: 2px; }
+    :where(.mt-1) { margin-top: 4px; }
+    :where(.mt-1\.5) { margin-top: 6px; }
+    :where(.my-1) { margin-top: 4px; margin-bottom: 4px; }
+    :where(.p-1\.5) { padding: 6px; }
+    :where(.p-2) { padding: 8px; }
+    :where(.p-3) { padding: 12px; }
+    :where(.p-3\.5) { padding: 14px; }
+    :where(.p-4) { padding: 16px; }
+    :where(.p-5) { padding: 20px; }
+    :where(.px-1) { padding-left: 4px; padding-right: 4px; }
+    :where(.px-1\.5) { padding-left: 6px; padding-right: 6px; }
+    :where(.px-2) { padding-left: 8px; padding-right: 8px; }
+    :where(.px-2\.5) { padding-left: 10px; padding-right: 10px; }
+    :where(.px-3) { padding-left: 12px; padding-right: 12px; }
+    :where(.px-3\.5) { padding-left: 14px; padding-right: 14px; }
+    :where(.px-4) { padding-left: 16px; padding-right: 16px; }
+    :where(.px-11) { padding-left: 44px; padding-right: 44px; }
+    :where(.py-0\.5) { padding-top: 2px; padding-bottom: 2px; }
+    :where(.py-1) { padding-top: 4px; padding-bottom: 4px; }
+    :where(.py-1\.5) { padding-top: 6px; padding-bottom: 6px; }
+    :where(.py-2) { padding-top: 8px; padding-bottom: 8px; }
+    :where(.py-2\.5) { padding-top: 10px; padding-bottom: 10px; }
+    :where(.py-3) { padding-top: 12px; padding-bottom: 12px; }
+    :where(.pt-0\.5) { padding-top: 2px; }
+    :where(.pt-1) { padding-top: 4px; }
+    :where(.pt-2) { padding-top: 8px; }
+    :where(.pt-2\.5) { padding-top: 10px; }
+    :where(.pb-1\.5) { padding-bottom: 6px; }
+    :where(.pb-2) { padding-bottom: 8px; }
+    :where(.pb-3\.5) { padding-bottom: 14px; }
+    :where(.pl-5) { padding-left: 20px; }
+    :where(.pl-7) { padding-left: 28px; }
+    :where(.pr-1) { padding-right: 4px; }
+    :where(.pr-2) { padding-right: 8px; }
+    :where(.relative) { position: relative; }
+    :where(.absolute) { position: absolute; }
+    :where(.left-0) { left: 0; }
+    :where(.right-0) { right: 0; }
+    :where(.bottom-11) { bottom: 44px; }
+    :where(.left-2\.5) { left: 10px; }
+    :where(.top-1\.5) { top: 6px; }
+    :where(.overflow-hidden) { overflow: hidden; }
+    :where(.object-cover) { object-fit: cover; }
+    :where(.rounded-full) { border-radius: 9999px; }
+    :where(.bg-transparent) { background: transparent; }
+    :where(.border-0) { border: 0; }
+    :where(.text-left) { text-align: left; }
+    :where(.text-center) { text-align: center; }
+    :where(.font-normal) { font-weight: 400; }
+    :where(.font-medium) { font-weight: 500; }
+    :where(.font-semibold) { font-weight: 600; }
+    :where(.font-mono) { font-family: var(--font-mono); }
+    :where(.pointer-events-none) { pointer-events: none; }
+    :where(.cursor-pointer) { cursor: pointer; }
+    :where(.truncate) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    :where(.line-clamp-1) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+    :where(.line-clamp-2) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    :where(.grid-cols-1) { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    :where(.grid-cols-2) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (min-width: 640px) {
+      :where(.sm\:flex) { display: flex; }
+      :where(.sm\:inline-flex) { display: inline-flex; }
+    }
+    @media (min-width: 768px) {
+      :where(.md\:inline) { display: inline; }
+      :where(.md\:grid-cols-4) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (min-width: 1024px) {
+      :where(.lg\:grid-cols-2) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      :where(.lg\:flex-nowrap) { flex-wrap: nowrap; }
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      background: transparent;
+      border: 0;
+      padding: 0;
+    }
+
+    :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+      outline: 2px solid var(--accent-main);
+      outline-offset: 2px;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .font-serif-title {
+      font-family: var(--font-display);
+      letter-spacing: -0.01em;
+    }
+
+    .font-kaiti {
+      font-family: var(--font-emphasis);
+      font-style: normal;
+    }
+
+    /* 细滚动条 */
+    .thin-scroll {
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--text-main) 20%, transparent) transparent;
+    }
+    .thin-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--text-main) 20%, transparent);
+      border-radius: 999px;
+    }
+
+    /* ==== 2. 器物统一外壳：左栏与主舞台共享 48px 首行基线 ==== */
+    .app-shell {
+      display: flex;
+      width: 100%;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg-main);
+    }
+
+    .left-rail {
+      width: 300px;
+      flex: 0 0 auto;
+      height: 100%;
+      background: var(--sidebar-surface);
+      border-right: 1px solid var(--divider);
+      overflow: hidden;
+      transition: width var(--motion-move) var(--ease-layout), border-color var(--motion-fast) ease;
+    }
+
+    .left-rail.is-collapsed {
+      width: 0px;
+      border-right-color: transparent;
+    }
+
+    .left-rail-inner {
+      width: 300px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    /* 左栏首行与主区首行严格同高 48px、同底边线 */
+    .rail-header {
+      height: 48px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px 0 14px;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .rail-body {
+      flex: 1 1 0%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 8px 10px 10px;
+      gap: 10px;
+    }
+
+    .nav-group-label {
+      padding: 4px 8px 2px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .nav-row {
+      width: 100%;
+      min-height: 31px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 8px;
+      border-radius: var(--radius-control);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+    }
+
+    .nav-row:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .nav-row.is-active {
+      background: var(--accent-bg);
+      color: var(--text-main);
+    }
+
+    .nav-row.is-ancestor {
+      background: color-mix(in srgb, var(--accent-bg) 52%, transparent);
+      color: var(--text-main);
+    }
+
+    /* 嵌套蜂群快捷子列表（无左色条，仅靠留白与圆点表达层级） */
+    .swarm-subnav {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding: 2px 0 2px 20px;
+    }
+
+    .swarm-subrow {
+      width: 100%;
+      min-height: 27px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-align: left;
+      transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+    }
+
+    .swarm-subrow:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .swarm-subrow.is-active {
+      background: var(--accent-bg);
+      color: var(--text-main);
+    }
+
+    .work-tree-scroll {
+      flex: 1 1 0%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding-right: 2px;
+    }
+
+    .work-row {
+      width: 100%;
+      min-height: 29px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 6px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      text-align: left;
+      transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+    }
+
+    .work-row:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .work-row.is-active {
+      background: var(--accent-bg);
+      color: var(--text-main);
+      font-weight: 500;
+    }
+
+    /* ==== 3. 主舞台：真正的 CSS @container 容器查询宿主 ==== */
+    .main-stage {
+      flex: 1 1 0%;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      container-type: inline-size;
+      container-name: stage;
+      position: relative;
+      background: var(--bg-main);
+    }
+
+    /* 同源宣纸连续顶栏：48px 严格对齐左栏首行 */
+    .unified-topbar {
+      height: 48px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 14px;
+      background: var(--toolbar-surface);
+      border-bottom: 1px solid var(--divider);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      position: relative;
+      z-index: 35;
+    }
+
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-control);
+      color: var(--text-secondary);
+      transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .btn-paper {
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 10px;
+      border-radius: var(--radius-button-md);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+    }
+
+    .btn-paper:hover {
+      background: var(--bg-hover);
+      border-color: color-mix(in srgb, var(--text-main) 24%, transparent);
+    }
+
+    .btn-ghost {
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 9px;
+      border-radius: var(--radius-button-md);
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+    }
+
+    .btn-ghost:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .btn-primary {
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 13px;
+      border-radius: var(--radius-button-md);
+      background: var(--accent-main);
+      color: var(--text-inverse);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-main) 28%, transparent);
+      transition: filter var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.06);
+      box-shadow: 0 3px 8px color-mix(in srgb, var(--accent-main) 34%, transparent);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      filter: none;
+    }
+
+    /* 多蜂群切换器：硬性保底最小宽 220px，彻底杜绝挤成 Neu... */
+    .swarm-switcher-btn {
+      min-width: 220px;
+      max-width: 310px;
+      flex: 1 1 230px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 10px;
+      border-radius: var(--radius-button-md);
+      background: color-mix(in srgb, var(--bg-panel) 74%, transparent);
+      border: 1px solid var(--divider);
+      color: var(--text-main);
+      text-align: left;
+      transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+    }
+
+    .swarm-switcher-btn:hover {
+      background: var(--bg-panel);
+      border-color: var(--border-strong);
+    }
+
+    /* 无灰底槽 ViewSwitch：未选中直接落于宣纸顶栏，选中项单独浮起为纸片胶囊（0px 位移） */
+    .view-switch-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .view-switch-btn {
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 10px;
+      border-radius: var(--radius-button-md);
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      border: 1px solid transparent;
+      transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+    }
+
+    .view-switch-btn:hover {
+      color: var(--text-main);
+      background: color-mix(in srgb, var(--bg-hover) 65%, transparent);
+    }
+
+    .view-switch-btn.is-active {
+      background: var(--bg-panel);
+      color: var(--text-main);
+      box-shadow: var(--pill-float-shadow);
+    }
+
+    /* 单行带图标 FilterBar（无灰底槽，0px 跳动） */
+    .filter-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .filter-pill {
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 11px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+    }
+
+    .filter-pill:hover {
+      color: var(--text-main);
+      background: var(--bg-hover);
+    }
+
+    .filter-pill.is-active {
+      background: var(--bg-panel);
+      color: var(--text-main);
+      box-shadow: var(--pill-float-shadow);
+    }
+
+    /* 脉搏双态：宽容器展开详情，窄于 1180px 自动折叠为单枚胶囊 */
+    .pulse-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--radius-pill);
+      background: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+      border: 1px solid var(--divider);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+    }
+
+    .pulse-inline:hover,
+    .pulse-compact:hover {
+      background: var(--bg-panel);
+      border-color: var(--border-strong);
+      color: var(--text-main);
+    }
+
+    .pulse-compact {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--radius-pill);
+      background: color-mix(in srgb, var(--bg-panel) 78%, transparent);
+      border: 1px solid var(--divider);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-main);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* 状态徽标与圆点 */
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .dot-success { background: var(--status-success); }
+    .dot-warning { background: var(--status-warning); }
+    .dot-info { background: var(--status-info); }
+    .dot-accent { background: var(--accent-main); }
+    .dot-muted { background: var(--text-muted); }
+
+    @keyframes pulse-soft {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.48; transform: scale(0.88); }
+    }
+    .dot-live {
+      animation: pulse-soft 2.2s ease-in-out infinite;
+    }
+    html.is-pane-hidden .dot-live {
+      animation-play-state: paused;
+    }
+
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .tag-warn {
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+    }
+    .tag-ok {
+      background: var(--status-success-bg);
+      color: var(--status-success);
+    }
+    .tag-info {
+      background: var(--status-info-bg);
+      color: var(--status-info);
+    }
+    .tag-neutral {
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+    }
+
+    .kbd-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 19px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 4px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--divider);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      line-height: 1;
+    }
+
+    /* ==== 4. 总控台次级态势眉栏 + 零硬编码 top 的主画布/抽屉容器 ==== */
+    .cockpit-brow {
+      min-height: 35px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 16px;
+      background: color-mix(in srgb, var(--bg-subtle) 64%, var(--bg-main));
+      border-bottom: 1px solid var(--divider);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* 抽屉的定位包含块就是 flex-1 工作区，顶边天然贴合眉栏下沿，绝无硬编码 top: 94px */
+    .cockpit-workspace {
+      flex: 1 1 0%;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .cockpit-scroll {
+      flex: 1 1 0%;
+      min-width: 0;
+      min-height: 0;
+      padding: 14px 16px 88px;
+    }
+
+    /* 5 列泳道网格（随 @container 弹性呼吸） */
+    .swimlane-sheet {
+      background: var(--bg-panel);
+      border: 1px solid var(--divider);
+      border-radius: var(--radius-panel);
+      box-shadow: var(--paper-shadow);
+      overflow: hidden;
+    }
+
+    .swimlane-grid {
+      display: grid;
+      grid-template-columns: 186px minmax(160px, 0.95fr) minmax(256px, 1.55fr) minmax(156px, 0.92fr) minmax(188px, 1.05fr);
+      align-items: stretch;
+    }
+
+    .swimlane-head {
+      background: color-mix(in srgb, var(--bg-subtle) 58%, var(--bg-panel));
+      border-bottom: 1px solid var(--divider);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .swimlane-head > div {
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-right: 1px solid var(--divider);
+    }
+    .swimlane-head > div:last-child {
+      border-right: 0;
+    }
+
+    .swimlane-row {
+      border-bottom: 1px solid var(--divider);
+    }
+    .swimlane-row:last-child {
+      border-bottom: 0;
+    }
+
+    .swimlane-cell {
+      padding: 10px 11px;
+      border-right: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+    .swimlane-cell:last-child {
+      border-right: 0;
+    }
+
+    .lane-meta-cell {
+      background: color-mix(in srgb, var(--bg-subtle) 28%, var(--bg-panel));
+    }
+
+    /* 泳道内席位块：轻量暖底或极淡描边，绝不卡片套厚阴影卡片，绝不用左色条 */
+    .seat-node {
+      width: 100%;
+      text-align: left;
+      padding: 8px 9px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid transparent;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+    }
+
+    .seat-node:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+
+    .seat-node.is-selected {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+    }
+
+    .seat-node.is-causal-dim {
+      opacity: 0.44;
+    }
+
+    .seat-node.is-causal-link {
+      border-color: var(--accent-border);
+    }
+
+    /* 右侧检视抽屉：inset-block: 0 天然占满 cockpit-workspace 高度，永不盖住顶栏 */
+    .inspect-drawer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(410px, 44cqw);
+      min-width: 320px;
+      background: var(--dialog-surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: -1px 0 0 var(--divider), -12px 0 32px -12px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+      display: flex;
+      flex-direction: column;
+      z-index: 24;
+      transform: translateX(104%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform var(--motion-move) var(--ease-layout), opacity var(--motion-base) ease;
+    }
+
+    .inspect-drawer.is-open {
+      transform: translateX(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* 贴底轻浮指挥条 */
+    .command-dock-wrap {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 14px;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 22;
+    }
+
+    .command-dock {
+      pointer-events: auto;
+      width: min(860px, 100%);
+      min-height: 46px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 7px 5px 9px;
+      border-radius: 12px;
+      background: var(--glass-dock);
+      backdrop-filter: blur(12px) saturate(1.2);
+      -webkit-backdrop-filter: blur(12px) saturate(1.2);
+      box-shadow: var(--dock-shadow);
+      transition: box-shadow var(--motion-base) ease;
+    }
+
+    .command-dock:focus-within,
+    .command-dock.is-flashing {
+      box-shadow:
+        0 0 0 2px var(--accent-main),
+        0 12px 32px -6px color-mix(in srgb, var(--shadow-color) 22%, transparent);
+    }
+
+    /* ==== 5. 真正的 CSS @container 容器查询断点（随主舞台实际宽度实时呼吸） ==== */
+    @container stage (max-width: 1179px) {
+      .pulse-inline {
+        display: none;
+      }
+      .pulse-compact {
+        display: inline-flex;
+      }
+      .swimlane-grid {
+        grid-template-columns: 160px minmax(140px, 0.9fr) minmax(226px, 1.48fr) minmax(140px, 0.9fr) minmax(168px, 1fr);
+      }
+      .swimlane-cell {
+        padding: 8px 9px;
+      }
+      .brow-extra-hint {
+        display: none;
+      }
+    }
+
+    @container stage (max-width: 1039px) {
+      .unified-topbar {
+        gap: 6px;
+        padding: 0 10px;
+      }
+      .swarm-switcher-btn {
+        min-width: 220px;
+        max-width: 256px;
+      }
+      .view-switch-btn {
+        padding: 0 8px;
+        font-size: 12px;
+      }
+      .search-trigger-text,
+      .status-pill-text,
+      .new-req-full {
+        display: none;
+      }
+      .new-req-short {
+        display: inline !important;
+      }
+      .swimlane-grid {
+        grid-template-columns: 142px minmax(126px, 0.88fr) minmax(202px, 1.42fr) minmax(126px, 0.88fr) minmax(150px, 0.95fr);
+      }
+      .swimlane-head > div,
+      .swimlane-cell {
+        padding: 7px 7px;
+      }
+      .seat-thumb-pair {
+        grid-template-columns: 1fr !important;
+      }
+      .seat-thumb-second {
+        display: none !important;
+      }
+    }
+
+    @container stage (max-width: 860px) {
+      .swimlane-sheet {
+        overflow-x: auto;
+      }
+      .swimlane-grid {
+        min-width: 780px;
+      }
+    }
+
+    /* ==== 6. 纸面卡片与常驻视图（首页 / 蜂群总览 / Work 详情） ==== */
+    .stage-page {
+      display: none;
+      flex: 1 1 0%;
+      min-height: 0;
+      flex-direction: column;
+    }
+    .stage-page.is-active {
+      display: flex;
+    }
+
+    .page-container {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 22px 24px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .paper-sheet {
+      background: var(--bg-panel);
+      border: 1px solid var(--divider);
+      border-radius: var(--radius-panel);
+      box-shadow: var(--paper-shadow);
+    }
+
+    /* 同组行间横线：两头缩进 16px 不顶边 */
+    .inset-divider {
+      height: 1px;
+      margin: 0 16px;
+      background: var(--divider);
+    }
+
+    /* 浮层菜单与居中对话框 */
+    .floating-popover {
+      position: absolute;
+      top: 44px;
+      background: var(--overlay-surface);
+      backdrop-filter: blur(10px) saturate(1.25);
+      -webkit-backdrop-filter: blur(10px) saturate(1.25);
+      border-radius: var(--radius-menu);
+      box-shadow: var(--popover-shadow);
+      z-index: 50;
+      display: none;
+    }
+    .floating-popover.is-open {
+      display: block;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--scrim-bg);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 11vh;
+      z-index: 80;
+    }
+    .modal-backdrop.is-open {
+      display: flex;
+    }
+
+    /* 搜索浮层固定外框高 440px：切筛选或无结果时外框 0px 跳变 */
+    .search-dialog {
+      width: min(620px, calc(100vw - 32px));
+      height: 440px;
+      background: var(--dialog-surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-radius: var(--radius-dialog);
+      box-shadow: var(--popover-shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .choice-card {
+      flex: 1 1 0%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--divider);
+      background: var(--bg-subtle);
+      text-align: left;
+      transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+    }
+    .choice-card.is-selected {
+      background: var(--accent-bg);
+      border-color: var(--accent-main);
+    }
+
+    /* 0ms 叠层画布对比用（视觉展板亮暗对照） */
+    .capture-stack {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--divider);
+      background: var(--bg-subtle);
+    }
+    .capture-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .capture-layer.is-visible {
+      visibility: visible;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== 左侧导航栏（300px 半透明暖宣纸，可收起触发 @container 重排） ==================== -->
+    <aside id="left-rail" class="left-rail" aria-label="nbdev 主导航">
+      <div class="left-rail-inner">
+        <div class="rail-header">
+          <button type="button" class="flex items-center gap-2 text-left" onclick="switchRoute('home')" title="回到 nbdev 首页">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-[6px]" style="background: var(--accent-bg); color: var(--accent-main);" data-icon="layout-grid"></span>
+            <span class="font-semibold text-[14px] tracking-tight">nbdev 面板</span>
+          </button>
+          <button type="button" id="btn-collapse-rail" class="icon-btn" onclick="toggleSidebar()" aria-label="收起左栏" title="收起左栏（快捷键 [ · 体验 @container 实时重排）">
+            <span data-icon="panel-left-close"></span>
+          </button>
+        </div>
+
+        <div class="rail-body">
+          <!-- 固定顶层入口 -->
+          <div class="flex flex-col gap-0.5">
+            <button type="button" id="nav-home" class="nav-row" onclick="switchRoute('home')">
+              <span data-icon="inbox" class="shrink-0"></span>
+              <span class="flex-1 truncate">首页与收件箱</span>
+              <span class="tag-chip tag-warn tabular">1</span>
+            </button>
+            <button type="button" id="nav-new" class="nav-row" onclick="openNewWorkModal()">
+              <span data-icon="plus" class="shrink-0"></span>
+              <span class="flex-1 truncate">新建 Work 或 Task</span>
+            </button>
+          </div>
+
+          <!-- 资料分组 -->
+          <div class="flex flex-col gap-0.5">
+            <div class="nav-group-label"><span>资料</span></div>
+            <button type="button" id="nav-artifacts" class="nav-row" onclick="switchAuxPage('artifacts')">
+              <span data-icon="file-code" class="shrink-0"></span>
+              <span class="flex-1 truncate">产物</span>
+              <span class="text-[11.5px] tabular" style="color: var(--text-muted);">38</span>
+            </button>
+            <button type="button" id="nav-docs" class="nav-row" onclick="switchAuxPage('docs')">
+              <span data-icon="book-open" class="shrink-0"></span>
+              <span class="flex-1 truncate">文档</span>
+            </button>
+          </div>
+
+          <!-- 现场分组：S08 核心一级入口「蜂群」置顶，首屏 0 滚动直达 + 可展开嵌套热区 -->
+          <div class="flex flex-col gap-0.5">
+            <div class="nav-group-label">
+              <span>现场</span>
+              <span class="text-[10.5px] tabular" style="color: var(--text-muted);">实时编排</span>
+            </div>
+
+            <div class="flex items-center gap-0.5">
+              <button type="button" id="nav-swarms" class="nav-row flex-1" onclick="switchRoute('swarms')">
+                <span data-icon="network" class="shrink-0" style="color: var(--accent-main);"></span>
+                <span class="flex-1 truncate font-semibold">蜂群</span>
+                <span class="inline-flex items-center gap-1 text-[11px] tabular" style="color: var(--status-success);" title="1 个蜂群运行中">
+                  <span class="dot dot-success dot-live"></span>1
+                </span>
+                <span class="tag-chip tag-warn tabular" title="共 3 项待你拍板">待批 3</span>
+              </button>
+              <button type="button" id="btn-toggle-swarm-sub" class="icon-btn !w-6 !h-7" onclick="toggleSwarmSubnav(event)" aria-label="展开或收起活跃蜂群嵌套热区" title="展开/收起 3 个挂载蜂群">
+                <span id="swarm-sub-chevron" data-icon="chevron-down"></span>
+              </button>
+            </div>
+
+            <!-- 嵌套热区：一键切入任一蜂群总控台 -->
+            <div id="swarm-subnav" class="swarm-subnav">
+              <button type="button" class="swarm-subrow" data-sub-swarm="w00074" onclick="openSwarmCockpit('w00074')">
+                <span class="dot dot-success dot-live"></span>
+                <span class="truncate flex-1">w00074 外部 Agent 接入</span>
+                <span class="text-[11px] font-medium tabular" style="color: var(--status-warning);">2 待批</span>
+              </button>
+              <button type="button" class="swarm-subrow" data-sub-swarm="w00076" onclick="openSwarmCockpit('w00076')">
+                <span class="dot dot-info"></span>
+                <span class="truncate flex-1">w00076 全站 UI 1:1 还原</span>
+                <span class="text-[11px] tabular" style="color: var(--text-muted);">12 席</span>
+              </button>
+              <button type="button" class="swarm-subrow" data-sub-swarm="w00066" onclick="openSwarmCockpit('w00066')">
+                <span class="dot dot-warning"></span>
+                <span class="truncate flex-1">w00066 主工作台视觉大修</span>
+                <span class="text-[11px] font-medium tabular" style="color: var(--status-warning);">待合入</span>
+              </button>
+            </div>
+
+            <button type="button" id="nav-sessions" class="nav-row" onclick="switchAuxPage('sessions')">
+              <span data-icon="terminal" class="shrink-0"></span>
+              <span class="flex-1 truncate">会话</span>
+              <span class="text-[11.5px] tabular" style="color: var(--text-muted);">1</span>
+            </button>
+            <button type="button" id="nav-runs" class="nav-row" onclick="switchAuxPage('runs')">
+              <span data-icon="activity" class="shrink-0"></span>
+              <span class="flex-1 truncate">在跑</span>
+              <span class="text-[11.5px] tabular" style="color: var(--text-muted);">14</span>
+            </button>
+            <button type="button" id="nav-checkouts" class="nav-row" onclick="switchAuxPage('checkouts')">
+              <span data-icon="git-branch" class="shrink-0"></span>
+              <span class="flex-1 truncate">checkout</span>
+            </button>
+            <button type="button" id="nav-github" class="nav-row" onclick="switchAuxPage('github')">
+              <span data-icon="git-pull-request" class="shrink-0"></span>
+              <span class="flex-1 truncate">GitHub</span>
+            </button>
+          </div>
+
+          <!-- 工作分组：完整保留 75 个 Work 树 + 排序/筛选 + 蜂群脉冲标识 -->
+          <div class="flex-1 min-h-0 flex flex-col gap-1.5 pt-1" style="border-top: 1px solid var(--divider);">
+            <div class="flex items-center justify-between px-1">
+              <span class="text-[11px] font-medium tabular" style="color: var(--text-muted);">工作 (<span id="work-count-label">75</span>)</span>
+              <select id="work-sort-select" aria-label="排序与筛选 Work" onchange="renderWorkTree()" class="h-6 px-1.5 rounded-[6px] text-[11.5px]" style="background: var(--bg-panel); border: 1px solid var(--divider); color: var(--text-secondary);">
+                <option value="desc">按编号（最新在前）</option>
+                <option value="asc">按编号（最早在前）</option>
+                <option value="swarm">仅看挂载蜂群 (3)</option>
+              </select>
+            </div>
+            <div class="relative px-0.5">
+              <input id="work-filter-input" type="search" oninput="renderWorkTree()" placeholder="筛选 Work（编号或标题）" aria-label="筛选 Work" class="w-full h-7 pl-7 pr-2 rounded-[7px] text-[12px]" style="background: var(--bg-input); border: 1px solid var(--divider); color: var(--text-main);" />
+              <span data-icon="search" class="absolute left-2.5 top-1.5 pointer-events-none" style="color: var(--text-muted); transform: scale(0.85);"></span>
+            </div>
+            <div id="work-tree-container" class="work-tree-scroll thin-scroll" role="tree" aria-label="75 个 Work 列表"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== 右侧主舞台：声明 container-type: inline-size ==================== -->
+    <div id="main-stage" class="main-stage">
+
+      <!-- 48px 同源宣纸连续顶栏：在日常页与蜂群总控台之间无缝切换上下文，0px 高度跳变，全局能力永不丢失 -->
+      <header class="unified-topbar">
+        <!-- 侧栏收起时自动浮现展开按钮 -->
+        <button type="button" id="btn-expand-rail" class="icon-btn" style="display: none;" onclick="toggleSidebar()" aria-label="展开左栏" title="展开 300px 左栏（快捷键 [ · 观察 @container 自适应折叠）">
+          <span data-icon="panel-left-open"></span>
+        </button>
+
+        <!-- [A] 普通 nbdev 页面顶栏左侧：全局搜索框（支持 / 或 ⌘K） -->
+        <div id="topbar-regular-left" class="flex-1 min-w-0 flex items-center gap-2" style="display: none;">
+          <button type="button" onclick="openSearchModal()" class="w-full max-w-[460px] h-[32px] px-3 rounded-[8px] flex items-center gap-2 text-left transition-colors" style="background: var(--bg-input); border: 1px solid var(--border-strong); color: var(--text-muted);">
+            <span data-icon="search" class="shrink-0"></span>
+            <span id="regular-search-placeholder" class="flex-1 truncate text-[12.5px]">搜索 Work、Task、产物、蜂群与文件（按 / 或 ⌘K）</span>
+            <span class="kbd-pill">/</span>
+            <span class="kbd-pill">⌘K</span>
+          </button>
+        </div>
+
+        <!-- [B] 蜂群总控台顶栏左侧 + 中部：返回 Work + 保底 220px 多蜂群切换器 + 无底槽 ViewSwitch + 容器自适应脉搏 -->
+        <div id="topbar-cockpit-left" class="flex-1 min-w-0 flex items-center gap-2">
+          <button type="button" id="btn-back-to-work" class="icon-btn" onclick="backFromCockpit()" aria-label="返回所属 Work 详情页" title="返回该 Work 详情页">
+            <span data-icon="arrow-left"></span>
+          </button>
+
+          <!-- 多蜂群快速切换下拉（min-width: 220px，绝不缩成 Neu...） -->
+          <div class="relative min-w-[220px] max-w-[310px] flex-1">
+            <button type="button" id="btn-swarm-switcher" class="swarm-switcher-btn w-full" onclick="togglePopover('swarm-menu', event)" aria-haspopup="listbox" aria-expanded="false">
+              <span id="cockpit-status-dot" class="dot dot-info"></span>
+              <span id="cockpit-work-id" class="font-mono text-[12px] font-semibold shrink-0" style="color: var(--text-secondary);">w00076</span>
+              <span id="cockpit-work-title" class="truncate text-[13px] font-semibold flex-1">UI 评审稿 1:1 还原与全站交互体验专项整修</span>
+              <span data-icon="chevrons-up-down" class="shrink-0" style="color: var(--text-muted);"></span>
+            </button>
+
+            <!-- 多蜂群切换菜单 -->
+            <div id="popover-swarm-menu" class="floating-popover left-0 w-[372px] p-1.5" role="listbox" aria-label="快速切换蜂群">
+              <div class="px-2.5 py-1.5 flex items-center justify-between text-[11px]" style="color: var(--text-muted);">
+                <span>已挂载蜂群的 Work (3)</span>
+                <span>一键切入总控台</span>
+              </div>
+              <div id="swarm-switcher-list" class="flex flex-col gap-0.5"></div>
+              <div class="my-1" style="height: 1px; background: var(--divider);"></div>
+              <button type="button" onclick="closeAllPopovers(); switchRoute('swarms')" class="w-full h-8 px-2.5 rounded-[7px] flex items-center justify-between text-[12.5px] font-medium hover:bg-[var(--bg-hover)]" style="color: var(--accent-main);">
+                <span class="inline-flex items-center gap-1.5"><span data-icon="network"></span>查看全部蜂群总览台</span>
+                <span class="text-[11px] tabular" style="color: var(--text-muted);">3 个蜂群</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 无灰底槽 ViewSwitch：并行泳道 / 视觉展板 / 四级架构 -->
+          <nav class="view-switch-bar" aria-label="总控台主视图切换">
+            <button type="button" class="view-switch-btn is-active" data-cockpit-mode="swimlane" onclick="setCockpitMode('swimlane')">
+              <span data-icon="columns-3"></span>
+              <span>并行泳道</span>
+            </button>
+            <button type="button" class="view-switch-btn" data-cockpit-mode="visual" onclick="setCockpitMode('visual')">
+              <span data-icon="image"></span>
+              <span>视觉展板</span>
+              <span id="cockpit-visual-count" class="tabular text-[11.5px] px-1.5 rounded-full" style="background: var(--bg-subtle); color: var(--text-secondary);">2</span>
+            </button>
+            <button type="button" class="view-switch-btn" data-cockpit-mode="topology" onclick="setCockpitMode('topology')">
+              <span data-icon="git-fork"></span>
+              <span>四级架构</span>
+            </button>
+          </nav>
+
+          <!-- 容器查询驱动的脉搏区：>= 1180px 展开完整脉搏，< 1180px 自动收进单枚胶囊 -->
+          <div class="relative shrink-0">
+            <button type="button" id="btn-pulse-inline" class="pulse-inline tabular" onclick="togglePopover('pulse-menu', event)" title="查看预算分配与原语申购查重">
+              <span id="pulse-inline-text">席位 0/12 · 预算 242/256</span>
+              <span style="color: var(--divider);">|</span>
+              <span id="pulse-cr-inline" class="font-semibold" style="color: var(--status-warning);">原语 4 查重</span>
+              <span data-icon="chevron-down"></span>
+            </button>
+            <button type="button" id="btn-pulse-compact" class="pulse-compact tabular" onclick="togglePopover('pulse-menu', event)" title="容器窄于 1180px 已自动收纳脉搏指标，点击展开详情">
+              <span class="dot dot-warning"></span>
+              <span id="pulse-compact-text">0/12 · 4 查重</span>
+              <span data-icon="chevron-down"></span>
+            </button>
+
+            <!-- 脉搏与原语申购详情浮层 -->
+            <div id="popover-pulse-menu" class="floating-popover right-0 w-[356px] p-3">
+              <div class="flex items-center justify-between pb-2" style="border-bottom: 1px solid var(--divider);">
+                <span class="font-semibold text-[13px]">资源脉搏与原语申购</span>
+                <span id="pulse-pop-budget" class="text-[12px] tabular" style="color: var(--text-secondary);">预算 242 / 256</span>
+              </div>
+              <div id="pulse-pop-body" class="pt-2.5 flex flex-col gap-2.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- [C] 始终保留的外壳全局能力簇（全局搜索 / 新增需求 / herdr·WS·通知状态 / 昼夜切换） -->
+        <div class="ml-auto flex items-center gap-1.5 shrink-0">
+          <!-- 在总控台时显示精炼全局搜索触发器（标明快捷键 /，避免与底条 ⌘K 冲突） -->
+          <button type="button" id="cockpit-search-btn" class="btn-ghost !h-[30px] !px-2.5" style="border: 1px solid var(--divider); background: color-mix(in srgb, var(--bg-input) 70%, transparent);" onclick="openSearchModal()" title="全局搜索 Work、产物与蜂群（快捷键 /）">
+            <span data-icon="search"></span>
+            <span class="search-trigger-text text-[12px]" style="color: var(--text-muted);">全局搜索</span>
+            <span class="kbd-pill">/</span>
+          </button>
+
+          <!-- 总控台专属操作：新增需求（使用纸面次按钮，避免顶栏与主画布争抢唯一实心主按钮） -->
+          <button type="button" id="cockpit-new-req-btn" class="btn-paper" onclick="openNewReqModal()">
+            <span data-icon="plus"></span>
+            <span class="new-req-full">新增需求</span>
+            <span class="new-req-short" style="display: none;">需求</span>
+          </button>
+
+          <!-- nbdev 全局系统状态与通知（不再进总控台就被丢弃！） -->
+          <div class="relative">
+            <button type="button" id="btn-shell-status" class="btn-ghost !h-[30px] !px-2 tabular" onclick="togglePopover('status-menu', event)" title="nbdev 服务连接、herdr 与待处理通知">
+              <span class="dot dot-success"></span>
+              <span class="status-pill-text text-[12px]">herdr · WS</span>
+              <span class="tag-chip tag-warn !h-[18px] !px-1.5 tabular">1</span>
+            </button>
+
+            <div id="popover-status-menu" class="floating-popover right-0 w-[320px] p-3">
+              <div class="font-semibold text-[13px] pb-2 flex items-center justify-between" style="border-bottom: 1px solid var(--divider);">
+                <span>nbdev 壳层运行状态</span>
+                <span class="tag-chip tag-ok">实时在线</span>
+              </div>
+              <div class="py-2.5 flex flex-col gap-2 text-[12px]">
+                <div class="flex items-center justify-between">
+                  <span style="color: var(--text-secondary);">实时推送 (WebSocket)</span>
+                  <span class="inline-flex items-center gap-1.5 font-medium" style="color: var(--status-success);"><span class="dot dot-success"></span>已连接</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span style="color: var(--text-secondary);">会话守护 (herdr)</span>
+                  <span class="font-medium tabular" style="color: var(--status-success);">已订阅 (v0.9.4)</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span style="color: var(--text-secondary);">记录同步</span>
+                  <span class="tabular">刚刚读到 · 75 个 Work</span>
+                </div>
+                <div class="p-2 rounded-[7px] flex items-center justify-between gap-2" style="background: var(--bg-subtle);">
+                  <span class="text-[11.5px]" style="color: var(--text-secondary);">代码已更新：重启面板服务后生效</span>
+                  <button type="button" onclick="copyRestartCmd(this)" class="text-[11.5px] font-medium shrink-0" style="color: var(--accent-main);">复制命令</button>
+                </div>
+                <button type="button" onclick="closeAllPopovers(); switchRoute('home')" class="w-full h-8 px-2.5 rounded-[7px] flex items-center justify-between font-medium" style="background: var(--status-warning-bg); color: var(--status-warning);">
+                  <span>待你拍板收件箱：1 份总对照板</span>
+                  <span>去处理</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 明暗双态切换（宣纸白 / 纸墨夜，全外壳与总控台统一状态源） -->
+          <button type="button" id="btn-theme-toggle" class="icon-btn" onclick="toggleTheme()" aria-label="切换宣纸白亮色与纸墨夜暗色" title="切换宣纸白 / 纸墨夜">
+            <span id="theme-icon" data-icon="moon"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- ==================== 舞台页 1：蜂群总控台 (/swarm/:workId) ==================== -->
+      <section id="page-cockpit" class="stage-page is-active" aria-label="蜂群总控台">
+        <!-- 36px 态势与因果眉栏（含实时容器宽度读数，直观验证 @container 重排） -->
+        <div class="cockpit-brow">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span id="brow-dot" class="dot dot-info"></span>
+            <p id="brow-summary" class="m-0 truncate"></p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 tabular">
+            <span id="container-telemetry" class="px-2 py-0.5 rounded-full text-[11px]" style="background: var(--bg-panel); border: 1px solid var(--divider); color: var(--text-muted);" title="CSS @container 实时测量主画布宽度">
+              画布 <span id="live-stage-width">1140</span>px · 紧凑脉搏态
+            </span>
+            <button type="button" id="brow-rail-demo-btn" onclick="toggleSidebar()" class="brow-extra-hint px-2 py-0.5 rounded-[6px] text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-hover)]" style="color: var(--accent-main);">
+              收起左栏看重排
+            </button>
+            <span class="text-[11px]" style="color: var(--text-muted);">同步 12:03</span>
+          </div>
+        </div>
+
+        <!-- 主工作区：内部绝对定位抽屉天然贴合此容器顶边（top: 0），零硬编码 94px -->
+        <div class="cockpit-workspace">
+          <div id="cockpit-canvas-scroll" class="cockpit-scroll thin-scroll">
+            <!-- 子视图 1：并行泳道 -->
+            <div id="cockpit-mode-swimlane"></div>
+            <!-- 子视图 2：视觉展板（2× 实拍横图 + 0ms 亮暗实拍翻转） -->
+            <div id="cockpit-mode-visual" style="display: none;"></div>
+            <!-- 子视图 3：四级架构 -->
+            <div id="cockpit-mode-topology" style="display: none;"></div>
+          </div>
+
+          <!-- 右侧席位检视抽屉（零硬编码 top: 94px，永不遮挡顶栏） -->
+          <aside id="inspect-drawer" class="inspect-drawer" aria-label="席位详情与审批抽屉">
+            <div class="h-11 px-4 flex items-center justify-between shrink-0" style="border-bottom: 1px solid var(--divider);">
+              <div class="flex items-center gap-2 min-w-0">
+                <span id="drawer-dot" class="dot dot-info"></span>
+                <span id="drawer-seat-id" class="font-mono text-[12px] font-semibold" style="color: var(--text-secondary);">S1-Writing</span>
+              </div>
+              <button type="button" class="icon-btn !w-7 !h-7" onclick="closeInspectDrawer()" aria-label="关闭检视抽屉">
+                <span data-icon="x"></span>
+              </button>
+            </div>
+            <div id="drawer-body" class="flex-1 min-h-0 p-4 thin-scroll flex flex-col gap-3.5"></div>
+          </aside>
+
+          <!-- 贴底轻浮指挥条（在总控台时独占 ⌘K 聚焦，占位符明确标出上下文分工） -->
+          <div class="command-dock-wrap">
+            <form id="command-dock" class="command-dock" onsubmit="submitSwarmCommand(event)">
+              <div class="relative shrink-0">
+                <button type="button" id="btn-cmd-target" onclick="togglePopover('target-menu', event)" class="h-8 px-2.5 rounded-[8px] inline-flex items-center gap-1.5 text-[12px] font-medium" style="background: var(--bg-subtle); border: 1px solid var(--divider);">
+                  <span class="dot dot-accent"></span>
+                  <span id="cmd-target-label">全局总调度</span>
+                  <span data-icon="chevron-up"></span>
+                </button>
+                <div id="popover-target-menu" class="floating-popover !top-auto bottom-11 left-0 w-[230px] p-1.5"></div>
+              </div>
+
+              <input id="swarm-command-input" type="text" autocomplete="off"
+                placeholder="向 w00076 全局总调度发话…（⌘K 聚焦此处 · 按 / 全局搜索）"
+                aria-label="向蜂群发话"
+                class="flex-1 min-w-0 h-8 px-2 bg-transparent border-0 text-[13px] focus:outline-none" />
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="kbd-pill hidden sm:inline-flex" title="在总控台内按 ⌘K 或 Ctrl+K 直接聚焦指挥条">⌘K</span>
+                <div class="relative">
+                  <button type="button" id="btn-receipts" onclick="togglePopover('receipt-menu', event)" class="btn-ghost !h-8 !px-2.5 text-[12px] tabular">
+                    <span data-icon="check-check"></span>
+                    <span>回执 <span id="receipt-count">0</span></span>
+                  </button>
+                  <div id="popover-receipt-menu" class="floating-popover !top-auto bottom-11 right-0 w-[310px] p-3">
+                    <div class="font-semibold text-[12.5px] pb-1.5" style="border-bottom: 1px solid var(--divider);">指令下发回执记录</div>
+                    <div id="receipt-list" class="pt-2 flex flex-col gap-1.5 text-[12px]" style="color: var(--text-secondary);">
+                      <span>暂无本轮新回执，输入指令按回车即可体验幂等回执。</span>
+                    </div>
+                  </div>
+                </div>
+                <button type="submit" class="btn-primary !h-8 !px-3">
+                  <span data-icon="send"></span>
+                  <span>发送</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 舞台页 2：蜂群总览台 (/swarms) ==================== -->
+      <section id="page-swarms" class="stage-page thin-scroll" aria-label="蜂群总览台">
+        <div class="page-container">
+          <div class="flex flex-wrap items-end justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <h1 class="m-0 text-[22px] font-semibold font-serif-title">蜂群总览</h1>
+              <p class="m-0 text-[13px]" style="color: var(--text-secondary);">
+                共 3 个 Work 挂载多代理编排 · <span class="font-medium" style="color: var(--status-success);">1 个运行中</span> · <span class="font-medium" style="color: var(--status-warning);">3 项待你拍板</span>
+              </p>
+            </div>
+
+            <!-- 单行带图标 FilterBar（无灰底槽，0px 位移） -->
+            <div class="filter-bar" role="tablist" aria-label="筛选蜂群状态">
+              <button type="button" class="filter-pill is-active tabular" data-swarm-filter="all" onclick="setSwarmFilter('all')">
+                <span data-icon="layers"></span><span>全部</span><span class="text-[11.5px]" style="color: var(--text-muted);">3</span>
+              </button>
+              <button type="button" class="filter-pill tabular" data-swarm-filter="running" onclick="setSwarmFilter('running')">
+                <span data-icon="play"></span><span>运行中</span><span class="text-[11.5px]" style="color: var(--status-success);">1</span>
+              </button>
+              <button type="button" class="filter-pill tabular" data-swarm-filter="approval" onclick="setSwarmFilter('approval')">
+                <span data-icon="bell"></span><span>待你拍板</span><span class="text-[11.5px]" style="color: var(--status-warning);">2</span>
+              </button>
+              <button type="button" class="filter-pill tabular" data-swarm-filter="standby" onclick="setSwarmFilter('standby')">
+                <span data-icon="pause"></span><span>待命就绪</span><span class="text-[11.5px]" style="color: var(--text-muted);">1</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="swarms-overview-list" class="flex flex-col gap-4"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 舞台页 3：首页与收件箱 (/) ==================== -->
+      <section id="page-home" class="stage-page thin-scroll" aria-label="首页与收件箱">
+        <div class="page-container">
+          <div class="flex items-center justify-between">
+            <h1 class="m-0 text-[22px] font-semibold font-serif-title">首页</h1>
+            <span class="text-[12px] tabular" style="color: var(--text-muted);">主工作区 master · 75 个 Work</span>
+          </div>
+
+          <!-- 紧凑蜂群态势横带：一眼感知待拍板与运行态，绝不把「等你拍板」和「最近交过」挤出首屏 -->
+          <div class="paper-sheet px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+              <span class="inline-flex items-center gap-1.5 font-semibold text-[13px]">
+                <span data-icon="network" style="color: var(--accent-main);"></span>
+                <span>蜂群现场</span>
+              </span>
+              <span class="tag-chip tag-ok tabular"><span class="dot dot-success dot-live"></span>w00074 运行中 5/12</span>
+              <span class="tag-chip tag-warn tabular">3 项待拍板</span>
+              <span class="text-[12.5px] truncate" style="color: var(--text-secondary);">w00076 12 席待命（30 张 2× 实拍） · w00066 待终审合入</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" class="btn-ghost !h-7 !px-2.5 text-[12px]" onclick="openSwarmCockpit('w00074')">处理 w00074 待拍板 (2)</button>
+              <button type="button" class="btn-paper !h-7 !px-2.5 text-[12px]" onclick="switchRoute('swarms')">进入蜂群总览</button>
+            </div>
+          </div>
+
+          <!-- 既有核心区 1：等你拍板 (1) -->
+          <div class="flex flex-col gap-2.5">
+            <div class="flex items-center gap-2">
+              <h2 class="m-0 text-[15px] font-semibold">等你拍板</h2>
+              <span class="text-[13px] tabular" style="color: var(--text-muted);">1</span>
+            </div>
+            <div class="paper-sheet p-4 flex flex-wrap items-center justify-between gap-4">
+              <div class="flex flex-col gap-1 min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="dot dot-warning"></span>
+                  <span class="font-semibold text-[14px]">12-20 ~ 12-27 全部设计评审稿总对照板</span>
+                  <span class="tag-chip tag-warn">待答 1</span>
+                </div>
+                <p class="m-0 text-[12.5px]" style="color: var(--text-secondary);">对照后补充指出的未还原点（选填，可在右侧栏直接附截图提交）</p>
+                <div class="flex items-center gap-2 text-[11.5px] pt-0.5 tabular" style="color: var(--text-muted);">
+                  <span>w00066 / t21 · v2</span>
+                  <span>·</span>
+                  <span class="px-1.5 py-0.5 rounded-[5px]" style="background: var(--bg-subtle);">external neurobook</span>
+                </div>
+              </div>
+              <button type="button" class="btn-primary" onclick="openWorkDetail('w00066')">开始审阅</button>
+            </div>
+          </div>
+
+          <!-- 既有核心区 2：最近交过 (20) -->
+          <div class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <h2 class="m-0 text-[15px] font-semibold">最近交过</h2>
+                <span class="text-[13px] tabular" style="color: var(--text-muted);">20</span>
+              </div>
+              <span class="text-[12px]" style="color: var(--text-muted);">展示最新 4 条提交记录</span>
+            </div>
+            <div class="paper-sheet flex flex-col">
+              <div class="p-4 flex items-center justify-between gap-4">
+                <div class="flex flex-col gap-1 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-[13.5px]">外部 Agent 并入主对话第 2+3 批合并验收</span>
+                    <span class="text-[12px] tabular" style="color: var(--text-muted);">w00074 / t03 · v1</span>
+                  </div>
+                  <p class="m-0 text-[12.5px] truncate" style="color: var(--text-secondary);">选模型切页动画、第一屏统一与外部 Agent 设置页状态栏额度还原核验。</p>
+                  <span class="text-[11.5px]" style="color: var(--status-success);">2 分钟前 · 答了 1 题、1 张图 · 会话已采纳</span>
+                </div>
+                <button type="button" class="btn-paper shrink-0" onclick="openWorkDetail('w00074')">看答复</button>
+              </div>
+              <div class="inset-divider"></div>
+              <div class="p-4 flex items-center justify-between gap-4">
+                <div class="flex flex-col gap-1 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-[13.5px]">停用分段切换条第 3 批</span>
+                    <span class="text-[12px] tabular" style="color: var(--text-muted);">w00076 / t15 · v1</span>
+                  </div>
+                  <p class="m-0 text-[12.5px] truncate" style="color: var(--text-secondary);">剧情编排与因果网 9 文件 18 处灰底槽分段条清零，统一换用无底槽浮起胶囊。</p>
+                  <span class="text-[11.5px]" style="color: var(--status-warning);">54 分钟前 · 答了 1 题 · 等待会话采纳</span>
+                </div>
+                <button type="button" class="btn-paper shrink-0" onclick="openWorkDetail('w00076')">看答复</button>
+              </div>
+              <div class="inset-divider"></div>
+              <div class="p-4 flex items-center justify-between gap-4">
+                <div class="flex flex-col gap-1 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-[13.5px]">蜂群总控台 UI 融合定稿 R2</span>
+                    <span class="text-[12px] tabular" style="color: var(--text-muted);">w00076 / t17 · v1</span>
+                  </div>
+                  <p class="m-0 text-[12.5px] truncate" style="color: var(--text-secondary);">锁定 R2 融合定稿并进入真机还原实装，与 nbdev 外壳导航无缝合龙。</p>
+                  <span class="text-[11.5px]" style="color: var(--status-success);">2 小时前 · 答了 1 题 · 会话已采纳</span>
+                </div>
+                <button type="button" class="btn-paper shrink-0" onclick="openSwarmCockpit('w00076')">看总控台</button>
+              </div>
+              <div class="inset-divider"></div>
+              <div class="p-4 flex items-center justify-between gap-4">
+                <div class="flex flex-col gap-1 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-[13.5px]">设定系统第 2 批终审</span>
+                    <span class="text-[12px] tabular" style="color: var(--text-muted);">w00076 / t15 · v10</span>
+                  </div>
+                  <p class="m-0 text-[12.5px] truncate" style="color: var(--text-secondary);">纸墨重塑版视觉与交互核验通过，合入本地 master。</p>
+                  <span class="text-[11.5px]" style="color: var(--status-success);">2 小时前 · 答了 1 题 · 会话已采纳</span>
+                </div>
+                <button type="button" class="btn-paper shrink-0" onclick="openWorkDetail('w00076')">看答复</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 舞台页 4：Work 详情页（含 S08「StatusBar × 蜂群编排一体化卡片」） ==================== -->
+      <section id="page-work" class="stage-page thin-scroll" aria-label="Work 详情页">
+        <div id="work-detail-container" class="page-container"></div>
+      </section>
+
+      <!-- ==================== 舞台页 5：其余 nbdev 常驻能力页（产物/文档/会话/在跑/checkout/GitHub） ==================== -->
+      <section id="page-aux" class="stage-page thin-scroll" aria-label="nbdev 栏目视图">
+        <div id="aux-page-container" class="page-container"></div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- ==================== 全局搜索与跳转对话框（/ 随时触发；非总控台时 ⌘K 亦触发；固定高 440px 零跳变） ==================== -->
+  <div id="search-modal" class="modal-backdrop" onclick="if(event.target===this)closeSearchModal()">
+    <div class="search-dialog" role="dialog" aria-modal="true" aria-labelledby="search-modal-title">
+      <div class="h-12 px-4 flex items-center gap-2.5 shrink-0" style="border-bottom: 1px solid var(--divider);">
+        <span data-icon="search" style="color: var(--accent-main);"></span>
+        <input id="global-search-input" type="text" autocomplete="off" oninput="renderSearchResults()"
+          placeholder="搜索蜂群、Work 编号或标题、Task 与待审产物…"
+          aria-labelledby="search-modal-title"
+          class="flex-1 bg-transparent border-0 text-[14px] focus:outline-none" />
+        <span id="search-modal-title" class="text-[11px]" style="color: var(--text-muted);">全局检索</span>
+        <button type="button" class="kbd-pill" onclick="closeSearchModal()">Esc</button>
+      </div>
+      <div class="px-3 py-2 flex items-center gap-1.5 shrink-0" style="border-bottom: 1px solid var(--divider); background: color-mix(in srgb, var(--bg-subtle) 50%, transparent);">
+        <button type="button" class="filter-pill !h-6 !px-2.5 !text-[11.5px] is-active" data-search-scope="all" onclick="setSearchScope('all')">全部</button>
+        <button type="button" class="filter-pill !h-6 !px-2.5 !text-[11.5px]" data-search-scope="swarm" onclick="setSearchScope('swarm')">蜂群 (3)</button>
+        <button type="button" class="filter-pill !h-6 !px-2.5 !text-[11.5px]" data-search-scope="work" onclick="setSearchScope('work')">Work (75)</button>
+        <button type="button" class="filter-pill !h-6 !px-2.5 !text-[11.5px]" data-search-scope="artifact" onclick="setSearchScope('artifact')">待审产物</button>
+        <span class="ml-auto text-[11px]" style="color: var(--text-muted);">总控台内 ⌘K 聚焦底条 · / 恒开此框</span>
+      </div>
+      <div id="global-search-results" class="flex-1 min-h-0 p-2 thin-scroll flex flex-col gap-0.5"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 新增蜂群需求居中对话框（独立选块 ChoiceGroup，零灰底槽） ==================== -->
+  <div id="new-req-modal" class="modal-backdrop" onclick="if(event.target===this)closeNewReqModal()">
+    <div class="paper-sheet w-[min(480px,calc(100vw-32px))] p-5 flex flex-col gap-4" style="border-radius: var(--radius-dialog); box-shadow: var(--popover-shadow);" role="dialog" aria-modal="true" aria-labelledby="new-req-title">
+      <div class="flex items-center justify-between">
+        <h2 id="new-req-title" class="m-0 text-[16px] font-semibold">向当前蜂群新增需求</h2>
+        <button type="button" class="icon-btn !w-7 !h-7" onclick="closeNewReqModal()" aria-label="关闭"><span data-icon="x"></span></button>
+      </div>
+      <div class="flex gap-2.5" role="radiogroup" aria-label="需求类型">
+        <button type="button" id="req-kind-feature" class="choice-card is-selected" onclick="selectReqKind('feature')">
+          <div class="font-semibold text-[13px]">业务特性需求</div>
+          <div class="text-[11.5px] mt-0.5" style="color: var(--text-secondary);">分派至对应战队泳道排期实装</div>
+        </button>
+        <button type="button" id="req-kind-core" class="choice-card" onclick="selectReqKind('core')">
+          <div class="font-semibold text-[13px]">公共原语申购</div>
+          <div class="text-[11.5px] mt-0.5" style="color: var(--text-secondary);">先经 T0 查重批准再开放下游消费</div>
+        </button>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label for="new-req-input" class="text-[12px] font-medium" style="color: var(--text-secondary);">需求标题与验收落点</label>
+        <input id="new-req-input" type="text" placeholder="例如：补齐窄容器抽屉焦点回退与键盘导航验收" class="h-9 px-3 rounded-[8px] text-[13px]" style="background: var(--bg-input); border: 1px solid var(--border-strong);" />
+      </div>
+      <div class="flex items-center justify-between gap-3 pt-1">
+        <span id="new-req-hint" class="text-[11.5px]" style="color: var(--text-muted);">目标蜂群：w00076</span>
+        <div class="flex items-center gap-2">
+          <button type="button" class="btn-paper" onclick="closeNewReqModal()">取消</button>
+          <button type="button" class="btn-primary" onclick="confirmNewReq()">登记入列</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 新建 Work 或 Task 对话框 ==================== -->
+  <div id="new-work-modal" class="modal-backdrop" onclick="if(event.target===this)closeNewWorkModal()">
+    <div class="paper-sheet w-[min(440px,calc(100vw-32px))] p-5 flex flex-col gap-3.5" style="border-radius: var(--radius-dialog); box-shadow: var(--popover-shadow);" role="dialog" aria-modal="true" aria-labelledby="new-work-title">
+      <div class="flex items-center justify-between">
+        <h2 id="new-work-title" class="m-0 text-[16px] font-semibold">新建 Work 或 Task</h2>
+        <button type="button" class="icon-btn !w-7 !h-7" onclick="closeNewWorkModal()" aria-label="关闭"><span data-icon="x"></span></button>
+      </div>
+      <p class="m-0 text-[12.5px]" style="color: var(--text-secondary);">在主工作区 master 创建新的治理记录，并可选择挂载多代理蜂群编排。</p>
+      <input id="new-work-name" type="text" placeholder="输入 Work 或 Task 标题…" class="h-9 px-3 rounded-[8px] text-[13px]" style="background: var(--bg-input); border: 1px solid var(--border-strong);" />
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" class="btn-paper" onclick="closeNewWorkModal()">取消</button>
+        <button type="button" class="btn-primary" onclick="closeNewWorkModal()">创建记录</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ==== 1. 离线自包含矢量图标表（与 Lucide 1.75px 笔触完全一致，离线 100% 稳态渲染） ==== */
+    const ICON_PATHS = {
+      'layout-grid': '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+      'panel-left-close': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+      'panel-left-open': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+      'inbox': '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+      'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
+      'file-code': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/>',
+      'book-open': '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+      'network': '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
+      'terminal': '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+      'activity': '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+      'git-branch': '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+      'git-pull-request': '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/>',
+      'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+      'arrow-left': '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+      'chevrons-up-down': '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+      'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+      'chevron-up': '<path d="m18 15-6-6-6 6"/>',
+      'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+      'columns-3': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
+      'image': '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+      'git-fork': '<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9"/><path d="M12 12v3"/>',
+      'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+      'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+      'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+      'send': '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+      'check-check': '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>',
+      'check': '<path d="M20 6 9 17l-5-5"/>',
+      'layers': '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+      'play': '<polygon points="6 3 20 12 6 21 6 3"/>',
+      'bell': '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+      'pause': '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>'
+    };
+
+    function svgIcon(name, size = 15) {
+      const body = ICON_PATHS[name] || ICON_PATHS['layers'];
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.14em;flex-shrink:0">${body}</svg>`;
+    }
+
+    function hydrateIcons(root = document) {
+      root.querySelectorAll('[data-icon]').forEach((el) => {
+        const name = el.getAttribute('data-icon');
+        const size = Number(el.getAttribute('data-icon-size') || 15);
+        el.innerHTML = svgIcon(name, size);
+      });
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        try { window.lucide.createIcons(); } catch (_) {}
+      }
+    }
+
+    /* ==== 2. 真实感多蜂群样例数据（严格对齐 COMMON-BRIEF 第四节） ==== */
+    const SWARMS = {
+      w00076: {
+        workId: 'w00076',
+        title: 'UI 评审稿 1:1 还原与全站交互体验专项整修',
+        stage: 'standby',
+        stageLabel: '待命就绪',
+        dotClass: 'dot-info',
+        tagClass: 'tag-info',
+        activeSeats: 0,
+        totalSeats: 12,
+        seatSummary: '12 席已登记（9 待命 / 3 外部交接）',
+        budgetUsed: 242,
+        budgetMax: 256,
+        pendingApprovals: 0,
+        pendingCrAudit: 4,
+        crBadgeLabel: '原语 4 查重',
+        updatedAt: '刚刚同步',
+        writable: false,
+        branch: 'notnotype/w76-t05-batch1',
+        browText: '待命就绪：共 12 席已登记（9 席待命、3 席外部交接），2 席已交 30 张 2× 实拍可审阅 · 未配置隔离工作区（当前只读浏览）',
+        captures: [
+          { id: 'cap-s1', seatId: 'S1-Writing', title: '写作景：本章剧情、此刻与设定目录（20 张 2× 实拍）', lightSrc: '../assets/s1-real-scene-light.webp', darkSrc: '../assets/s1-real-scene-light.webp', count: 20, note: '纸面层级与无左色条目录已过自检' },
+          { id: 'cap-s4', seatId: 'S4-Workflow', title: '工作流运行视图 nb-workflow-ui R2 定案（10 张 2× 实拍，支持亮暗瞬切）', lightSrc: '../assets/s4-real-agents-light.webp', darkSrc: '../assets/s4-real-agents-dark.webp', count: 10, note: '因果高亮与节点状态色明暗双态实拍' }
+        ],
+        changeRequests: [
+          { id: 'CR-01', seat: 'S1-Writing', title: 'ViewSwitch 无灰底槽浮起胶囊通用尺寸变体', status: '查重核验中', canApprove: false },
+          { id: 'CR-02', seat: 'S1-Writing', title: 'FilterBar 超出自动折叠「更多」零位移测量钩子', status: '查重核验中', canApprove: false },
+          { id: 'CR-03', seat: 'S4-Workflow', title: '拓扑连线低对比度降噪令牌 --workflow-edge-muted', status: '查重核验中', canApprove: false },
+          { id: 'CR-04', seat: 'S5-Sessions', title: '外部会话租约状态圆点徽标统一配方', status: '查重核验中', canApprove: false }
+        ],
+        lanes: [
+          {
+            id: 'T0', name: '底座、总控面板与原语', budget: '28 / 32', count: '3 席',
+            base: [
+              { id: 'S0-Board', name: '4400 原生总控面板底座', sub: 'S0-Board · 独立状态与幂等命令', badge: '就绪待命', tone: 'neutral', deps: ['S1-Writing', 'S4-Workflow'] },
+              { id: 'S0-Core', name: 'Tier 0 公共原语查重门', sub: 'S0-Core · 守护 nb-ui 轻薄边界', badge: '4 项查重', tone: 'warn', deps: ['S1-Writing', 'S2-Canon'] },
+              { id: 'S0-Bot', name: 'Bot 面板与委托聊天核对', sub: 'S0-Bot · 外部交接会话观测', badge: '外部交接', tone: 'info', deps: [] }
+            ],
+            impl: [],
+            audit: [],
+            merge: [{ id: 'M-T0', name: '底座工具链站台', sub: '守护共享令牌与无灰底槽契约', badge: '通道待命', tone: 'neutral', deps: [] }]
+          },
+          {
+            id: 'T1', name: '写作、设定与世界引擎', budget: '54 / 56', count: '3 席 · 1 已交稿',
+            base: [],
+            impl: [
+              { id: 'S1-Writing', name: '写作景：本章剧情、此刻与设定目录', sub: 'S1-Writing · 20 张 2× 实拍已就绪 · 3 项原语待查重', badge: '已交稿等原语', tone: 'warn', thumb: '../assets/s1-real-scene-light.webp', thumb2: '../assets/swarm-gallery-light.webp', deps: ['S0-Core'] },
+              { id: 'S2-Canon', name: '设定景目录树与活页设定卡', sub: 'S2-Canon · 拆包 @ 8ce0ec7d', badge: '待命就绪', tone: 'neutral', deps: ['S0-Core'] },
+              { id: 'S3-Plot', name: '因果景（真因果网与伏笔时间轴）', sub: 'S3-Plot · 等待前置 S2-Canon', badge: '等待前置', tone: 'neutral', deps: ['S2-Canon'] }
+            ],
+            audit: [],
+            merge: [{ id: 'M-T1', name: 'T1 分批入列候审位', sub: 'S1 已交稿，待原语查重解锁后入列', badge: '候审待解锁', tone: 'neutral', deps: ['S1-Writing'] }]
+          },
+          {
+            id: 'T2', name: '工作流、会话与外接代理', budget: '48 / 52', count: '2 席 · 1 已交稿',
+            base: [],
+            impl: [
+              { id: 'S4-Workflow', name: '工作流运行视图 nb-workflow-ui R2 定案', sub: 'S4-Workflow · 10 张 2× 实拍已就绪 · 1 项原语待查重', badge: '已交稿待审', tone: 'info', thumb: '../assets/s4-real-agents-light.webp', deps: ['S0-Board', 'M-T2'] },
+              { id: 'S5-Sessions', name: 'IDE 会话列表与外部 Agent 委托面板', sub: 'S5-Sessions · 外部交接守候 @ 0f4a1c', badge: '外部交接', tone: 'info', deps: [] }
+            ],
+            audit: [{ id: 'A-T2', name: 'Gate 3 视觉还原度双审席', sub: '12 锚点计算样式比对已排队', badge: '待触发', tone: 'neutral', deps: ['S4-Workflow'] }],
+            merge: [{ id: 'M-T2', name: 'S4-Workflow 首审入列单', sub: '10 张 2× 实拍齐备，待独立审计签收', badge: '待首审入列', tone: 'info', deps: ['S4-Workflow'] }]
+          },
+          {
+            id: 'T3', name: '查找、扫榜与导出中心', budget: '36 / 38', count: '1 席',
+            base: [],
+            impl: [{ id: 'S6-Search', name: '全书智能查找替换与扫榜看板', sub: 'S6-Search · 等待前置 S0-Core', badge: '等待前置', tone: 'neutral', deps: ['S0-Core'] }],
+            audit: [],
+            merge: []
+          },
+          {
+            id: 'T4', name: 'RP 模式与行内 AI 伴写', budget: '38 / 40', count: '1 席',
+            base: [],
+            impl: [{ id: 'S7-Tracks', name: 'RP 酒馆卡导入与正文浮窗 track3-inline-ai', sub: 'S7-Tracks · 外部交接就绪', badge: '外部交接', tone: 'info', deps: [] }],
+            audit: [],
+            merge: []
+          },
+          {
+            id: 'T5', name: '壳层合龙与全站终审', budget: '38 / 38', count: '2 席',
+            base: [],
+            impl: [],
+            audit: [
+              { id: 'S8-Shell', name: 'Tier 2 壳层合龙与容器查询核验', sub: 'S8-Shell · 对齐 48px 同源宣纸顶栏', badge: '待命守候', tone: 'neutral', deps: ['S9-Sweep'] },
+              { id: 'S9-Sweep', name: '全站 19 页去 AI 味与零位移机检', sub: 'S9-Sweep · check-ui-layout 巡检', badge: '终验守候', tone: 'neutral', deps: ['S8-Shell'] }
+            ],
+            merge: [{ id: 'M-Final', name: '终审合入闸门', sub: '待各席过 Gate 3 后由主人一键放行合入 master', badge: '守候合龙', tone: 'neutral', deps: ['S9-Sweep'] }]
+          }
+        ]
+      },
+
+      w00074: {
+        workId: 'w00074',
+        title: '外部 Agent 接入与角色优先模型选择器',
+        stage: 'running',
+        stageLabel: '运行中',
+        dotClass: 'dot-success dot-live',
+        tagClass: 'tag-ok',
+        activeSeats: 5,
+        totalSeats: 12,
+        seatSummary: '活跃 5 / 12 席 · 已合入 4 席',
+        budgetUsed: 168,
+        budgetMax: 256,
+        pendingApprovals: 2,
+        pendingCrAudit: 1,
+        crBadgeLabel: '2 项待拍板',
+        updatedAt: '2 分钟前',
+        writable: true,
+        branch: 'master (隔离工作树活跃)',
+        browText: '运行中：5 席并行实装中 · 2 项待你拍板（1 项原语申购已通过查重待批准 + 1 席待终审合入），隔离工作区可实时下发指令',
+        captures: [
+          { id: 'cap-w74', seatId: 'S2-ModelPicker', title: '角色优先选模型浮层与思考星辰气场 v2（2× 实拍）', lightSrc: '../assets/s4-real-world-light.webp', darkSrc: '../assets/s4-real-agents-dark.webp', count: 8, note: '浮层固定高 444px 零跳变已验证' }
+        ],
+        changeRequests: [
+          { id: 'CR-74-1', seat: 'S2-ModelPicker', title: 'Popover 固定外框高度锁与键盘上下键循环钩子', status: '查重通过 · 等你拍板', canApprove: true }
+        ],
+        lanes: [
+          {
+            id: 'T0', name: '会话协议与桥接底座', budget: '42 / 64', count: '3 席 · 1 运行',
+            base: [{ id: 'W74-S0', name: 'ACP / Codex / Claude 会话归一化层', sub: '已合入底座 · 零协议泄漏', badge: '已合入', tone: 'ok', deps: ['W74-S2'] }],
+            impl: [{ id: 'W74-S1', name: '外部 Agent 状态栏额度与断线重连指示', sub: '正在跑 e2e 回归 · 耗时 1m20s', badge: '运行中', tone: 'ok', deps: ['W74-S0'] }],
+            audit: [],
+            merge: []
+          },
+          {
+            id: 'T1', name: '角色优先模型选择器', budget: '76 / 112', count: '5 席 · 2 待拍板',
+            base: [],
+            impl: [
+              { id: 'S2-ModelPicker', name: '角色优先选模型浮层（去横线羽化 + 固定框高）', sub: '1 项原语申购查重通过，等你批准后解锁下游', badge: '待你拍板', tone: 'warn', thumb: '../assets/s4-real-world-light.webp', actionableCr: 'CR-74-1', deps: ['W74-S0'] },
+              { id: 'W74-S3', name: '服务商密钥本地存储与一键连通性自检', sub: '2 席并行补齐错误提示直白文案', badge: '运行中', tone: 'ok', deps: [] }
+            ],
+            audit: [{ id: 'W74-A1', name: '选模型浮层 12 锚点视觉对标审查', sub: '独立审查全绿通过', badge: '审查通过', tone: 'ok', deps: ['S2-ModelPicker'] }],
+            merge: [{ id: 'W74-M1', name: '外部 Agent 并入主对话第 2+3 批合入门', sub: 'Gate 3 已全过，等你拍板放行合入本地 master', badge: '待终审合入', tone: 'warn', actionableMerge: true, deps: ['W74-A1'] }]
+          },
+          {
+            id: 'T2', name: '委托卡片与改稿对比流', budget: '50 / 80', count: '4 席 · 2 运行',
+            base: [],
+            impl: [{ id: 'W74-S4', name: '对话流内改稿批准卡（标题+改前改后+双按钮）', sub: '对齐 ide-bots 通过稿，零多余杂卡', badge: '运行中', tone: 'ok', deps: [] }],
+            audit: [],
+            merge: []
+          }
+        ]
+      },
+
+      w00066: {
+        workId: 'w00066',
+        title: '主工作台与设定页视觉大修',
+        stage: 'awaiting_merge',
+        stageLabel: '待终审放行',
+        dotClass: 'dot-warning',
+        tagClass: 'tag-warn',
+        activeSeats: 0,
+        totalSeats: 8,
+        seatSummary: '活跃 0 / 8 席 · 已合入 7 / 8 席',
+        budgetUsed: 94,
+        budgetMax: 128,
+        pendingApprovals: 1,
+        pendingCrAudit: 0,
+        crBadgeLabel: '1 项待终审合入',
+        updatedAt: '18 分钟前',
+        writable: true,
+        branch: 'master',
+        browText: '待终审放行：8 席中 7 席已合入 master，最后 1 席「全设计评审稿总对照板核验」已过独立双审，等你放行合龙',
+        captures: [
+          { id: 'cap-w66', seatId: 'W66-S8', title: '主工作台宣纸岛与编辑器标签页合龙实拍（2×）', lightSrc: '../assets/s1-real-scene-light.webp', darkSrc: '../assets/s4-real-agents-dark.webp', count: 14, note: '三层底色与圆角 7/12/14 全量对齐' }
+        ],
+        changeRequests: [],
+        lanes: [
+          {
+            id: 'T0', name: '工作台宣纸岛与导航壳层', budget: '52 / 64', count: '4 席 · 全合入',
+            base: [{ id: 'W66-S1', name: '三层纸墨底色与开放式缩进分割线', sub: '已合入 master @ 391b04e', badge: '已合入 4/4', tone: 'ok', deps: [] }],
+            impl: [],
+            audit: [],
+            merge: [{ id: 'W66-M0', name: 'T0 已归档合入记录', sub: '4 席零回退通过', badge: '已完成', tone: 'ok', deps: [] }]
+          },
+          {
+            id: 'T1', name: '设定页与总对照板收口', budget: '42 / 64', count: '4 席 · 1 待合入',
+            base: [],
+            impl: [],
+            audit: [{ id: 'W66-S8', name: '12-20 ~ 12-27 全部设计评审稿总对照板终验', sub: '15 份通过稿逐项核销完成', badge: '双审通过', tone: 'ok', thumb: '../assets/s1-real-scene-light.webp', deps: ['W66-M1'] }],
+            merge: [{ id: 'W66-M1', name: 'w00066 终审合入闸门（第 8/8 席）', sub: '放行后全 Work 8 席圆满收口', badge: '待终审合入', tone: 'warn', actionableMerge: true, deps: ['W66-S8'] }]
+          }
+        ]
+      }
+    };
+
+    /* ==== 3. 75 个真实感 Work 数据生成（含真实核心条目与蜂群标记） ==== */
+    const NAMED_WORKS = {
+      76: { title: 'UI 评审稿 1:1 还原与全站交互体验专项整修', status: 'active', swarm: 'w00076' },
+      75: { title: '服务商页用 ChatGPT 登录与凭据状态提示', status: 'active' },
+      74: { title: '外部 Agent 接入与角色优先模型选择器', status: 'active', swarm: 'w00074' },
+      73: { title: 'NeuroBook 官方文档站信息架构重排', status: 'active' },
+      72: { title: 'MCP 服务端：外部 Agent 上下文桥接', status: 'done' },
+      71: { title: 'RP 模式插件与酒馆角色卡纯函数解析', status: 'active' },
+      70: { title: '入口引导与写作闭环垂直打通', status: 'done' },
+      69: { title: 'AI 陪读与阅读景（小说预览联动）', status: 'active' },
+      68: { title: 'packages/cosmos 个人情报工作台独立应用', status: 'active' },
+      67: { title: 'Cosmos 多栏情报工作台布局实验', status: 'done' },
+      66: { title: '主工作台与设定页视觉大修', status: 'active', swarm: 'w00066' },
+      65: { title: '官方插件市场：服务端签名与分发格式', status: 'done' },
+      64: { title: '官方版光学毛玻璃材质与主题边界', status: 'done' },
+      63: { title: 'nb-ui 弹窗组件收敛与焦点环统一', status: 'done' },
+      62: { title: 'nb-reader 章节阅读器分页与手势内核', status: 'done' },
+      61: { title: 'nb-ui Banner 退役与零左色条治理', status: 'done' },
+      59: { title: 'nb-markdown-core 方言纯 TS 底座', status: 'done' },
+      43: { title: 'nb-host 两端宿主与 nb-models 模型服务', status: 'done' },
+      39: { title: 'nb-canon 作者视角世界引擎与 nb-time 历法', status: 'done' },
+      37: { title: 'nb-site 官方站进程入口与模块合同', status: 'done' },
+      33: { title: 'nb-page-agent 页面引导与高亮说明框', status: 'done' },
+      27: { title: 'nb-form 按 TypeBox Schema 渲染表单', status: 'done' },
+      26: { title: 'nb-layout 布局树求解与落点拆分包', status: 'done' },
+      25: { title: 'nb-markdown 编解码器与编辑器扩展', status: 'done' },
+      24: { title: 'nb-story 剧情图谱书库与查询命令行', status: 'done' },
+      22: { title: 'dev-panel 开发者项目面板与 nbdev 命令行', status: 'active' },
+      19: { title: 'nb-agent-ui Agent 对话视图重做', status: 'done' }
+    };
+
+    const TOPIC_FALLBACKS = [
+      'SQLite 迁移快照校验', '工作流确定性重放日志', '长篇章节大纲双向同步', '人物关系实体消歧规则',
+      '时间线冲突静态推导', '写作字数与排版标点统计', '本地快照内容寻址压缩', '插件权限沙箱与门禁',
+      '快捷键作用域隔离契约', '主题配色对比度自动巡检'
+    ];
+
+    const ALL_WORKS = Array.from({ length: 75 }, (_, idx) => {
+      const num = idx + 2; // w00002 .. w00076 共 75 个
+      const id = 'w' + String(num).padStart(5, '0');
+      const named = NAMED_WORKS[num];
+      return {
+        num,
+        id,
+        title: named ? named.title : `${TOPIC_FALLBACKS[num % TOPIC_FALLBACKS.length]}（阶段 ${((num % 4) + 1)}）`,
+        status: named ? named.status : (num % 7 === 0 ? 'shelved' : 'done'),
+        swarm: named?.swarm || null
+      };
+    });
+
+    const W76_TASKS = [
+      { id: 't01', title: '全量原始反馈档案（文字原文 + 14 张原图）与 12 步排期总账', status: '进行中', tone: 'info', note: '2026-12-27 经 nbdev 新建，产物 2 份', updated: '2 天前', detail: '归档全部 26 项体验痛点并建立 Wave 1 → Wave 3 逐项核销表。' },
+      { id: 't05', title: 'Wave 2-A：工作台壳层信息架构瘦身与席位总账重整', status: '进行中', tone: 'info', lease: '在动', note: '右侧栏精简图标密度，保留高频操作直达', updated: '今天', detail: '消除右侧栏多排零碎小图标，合并同类上下文抽屉。' },
+      { id: 't07', title: 'Wave 2-C：Bot 面板与聊天 / 委托切换 1:1 还原评审稿', status: '进行中', tone: 'info', lease: '在动', note: '融合清单 6 道题已全部照建议拍板开工', updated: '今天', detail: '输入框上方零杂卡，批准与改稿卡片统一两按钮干净结构。' },
+      { id: 't09', title: 'Wave 2-E：工作流运行视图 1:1 还原评审稿（对照 R2）', status: '进行中', tone: 'info', note: 'S4-Workflow 已交 10 张 2× 实拍待首审', updated: '今天', detail: '拓扑连线、因果路径高亮与时间线抽屉均已对齐 nbook 纸墨令牌。' },
+      { id: 't15', title: '全站停用灰底槽分段切换条与设置窗口对账（33 条清零）', status: '完成', tone: 'ok', note: '剧情编排与因果网 9 文件 18 处已清零合入', updated: '今天', detail: '全面替换为无灰底槽 ViewSwitch、单行带图标 FilterBar 与独立 ChoiceGroup。' },
+      { id: 't17', title: '通用原生蜂群实时视觉总控台 × nbdev 一级入口合龙', status: '进行中', tone: 'warn', lease: '蜂群编排', note: '同源宣纸 48px 连续顶栏 + CSS @container 容器查询防挤压', updated: '刚刚', detail: '根治左栏与总控台材质断裂、展开 300px 左栏标题挤成 Neu... 及 Ctrl+K 快捷键死锁。' }
+    ];
+
+    /* ==== 4. 全局界面状态（纯页内即时切换，零浏览器历史劫持） ==== */
+    const state = {
+      theme: 'light',
+      sidebarCollapsed: false,
+      swarmSubOpen: true,
+      route: 'cockpit',       // 'cockpit' | 'swarms' | 'home' | 'work' | 'aux'
+      currentSwarmId: 'w00076',
+      currentWorkId: 'w00076',
+      auxKey: 'artifacts',
+      cockpitMode: 'swimlane', // 'swimlane' | 'visual' | 'topology'
+      swarmFilter: 'all',
+      selectedSeatId: null,
+      hoveredSeatId: null,
+      cmdTarget: '全局总调度',
+      receipts: [],
+      expandedTasks: { t17: true },
+      expandedTreeWork: { w00076: true },
+      searchScope: 'all',
+      reqKind: 'feature',
+      visualDarkPreview: {}
+    };
+
+    /* ==== 5. 主题亮暗同步（支持右上角按钮 + postMessage 响应宿主 nbdev-theme） ==== */
+    function applyTheme(next) {
+      state.theme = next === 'dark' ? 'dark' : 'light';
+      const root = document.documentElement;
+      root.setAttribute('data-theme', state.theme);
+      root.setAttribute('data-nb-appearance', state.theme);
+      const iconEl = document.getElementById('theme-icon');
+      if (iconEl) {
+        iconEl.setAttribute('data-icon', state.theme === 'dark' ? 'sun' : 'moon');
+        hydrateIcons(document.getElementById('btn-theme-toggle'));
+      }
+    }
+
+    function toggleTheme() {
+      applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+    }
+
+    window.addEventListener('message', (event) => {
+      const d = event.data;
+      if (!d || typeof d !== 'object') return;
+      if (d.type === 'nbdev-theme' || d.type === 'nbdev:theme' || d.nbdevTheme || d.appearance || d.theme) {
+        const raw = d.theme || d.appearance || d.nbdevTheme;
+        if (raw === 'dark' || raw === 'light') applyTheme(raw);
+      }
+      if (d.type === 'nbdev:pane-active') {
+        document.documentElement.classList.toggle('is-pane-hidden', d.active === false);
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      document.documentElement.classList.toggle('is-pane-hidden', document.hidden);
+    });
+
+    /* ==== 6. 左栏展开/收起 + ResizeObserver 实时读出 @container 宽度 ==== */
+    function toggleSidebar() {
+      state.sidebarCollapsed = !state.sidebarCollapsed;
+      const rail = document.getElementById('left-rail');
+      const expandBtn = document.getElementById('btn-expand-rail');
+      const browBtn = document.getElementById('brow-rail-demo-btn');
+      rail.classList.toggle('is-collapsed', state.sidebarCollapsed);
+      expandBtn.style.display = state.sidebarCollapsed ? 'inline-flex' : 'none';
+      if (browBtn) browBtn.textContent = state.sidebarCollapsed ? '展开左栏看重排' : '收起左栏看重排';
+    }
+
+    function toggleSwarmSubnav(e) {
+      e.stopPropagation();
+      state.swarmSubOpen = !state.swarmSubOpen;
+      document.getElementById('swarm-subnav').style.display = state.swarmSubOpen ? 'flex' : 'none';
+      const chev = document.getElementById('swarm-sub-chevron');
+      chev.setAttribute('data-icon', state.swarmSubOpen ? 'chevron-down' : 'chevron-right');
+      hydrateIcons(document.getElementById('btn-toggle-swarm-sub'));
+    }
+
+    function initStageContainerObserver() {
+      const stage = document.getElementById('main-stage');
+      if (!stage || typeof ResizeObserver === 'undefined') return;
+      const updateReadout = (w) => {
+        const rounded = Math.round(w);
+        const mode = rounded < 1040 ? '窄屏精简态' : rounded < 1180 ? '紧凑脉搏态 (<1180px)' : '宽屏舒展态 (≥1180px)';
+        const tel = document.getElementById('container-telemetry');
+        if (tel) tel.innerHTML = `画布 <span id="live-stage-width">${rounded}</span>px · ${mode}`;
+      };
+      const ro = new ResizeObserver((entries) => {
+        for (const entry of entries) updateReadout(entry.contentRect.width);
+      });
+      ro.observe(stage);
+    }
+
+    /* ==== 7. 路由与顶栏形态无缝切换（0px 顶栏高度差，保留全部全局能力） ==== */
+    function switchRoute(route) {
+      closeAllPopovers();
+      state.route = route;
+      document.querySelectorAll('.stage-page').forEach((el) => el.classList.remove('is-active'));
+      const targetPage = document.getElementById('page-' + route);
+      if (targetPage) targetPage.classList.add('is-active');
+
+      const inCockpit = route === 'cockpit';
+      document.getElementById('topbar-cockpit-left').style.display = inCockpit ? 'flex' : 'none';
+      document.getElementById('topbar-regular-left').style.display = inCockpit ? 'none' : 'flex';
+      document.getElementById('cockpit-search-btn').style.display = inCockpit ? 'inline-flex' : 'none';
+      document.getElementById('cockpit-new-req-btn').style.display = inCockpit ? 'inline-flex' : 'none';
+
+      updateNavHighlights();
+      updateShortcutPlaceholders();
+
+      if (route === 'swarms') renderSwarmsOverview();
+      if (route === 'work') renderWorkDetail();
+      if (route === 'cockpit') renderCockpit();
+    }
+
+    function openSwarmCockpit(workId, initialMode) {
+      if (SWARMS[workId]) {
+        state.currentSwarmId = workId;
+        state.currentWorkId = workId;
+        state.selectedSeatId = null;
+        state.cmdTarget = '全局总调度';
+        if (initialMode) state.cockpitMode = initialMode;
+        closeInspectDrawer();
+      }
+      switchRoute('cockpit');
+    }
+
+    function openWorkDetail(workId) {
+      state.currentWorkId = workId;
+      state.expandedTreeWork[workId] = true;
+      renderWorkTree();
+      switchRoute('work');
+    }
+
+    function backFromCockpit() {
+      openWorkDetail(state.currentSwarmId);
+    }
+
+    function switchAuxPage(key) {
+      state.auxKey = key;
+      renderAuxPage();
+      switchRoute('aux');
+    }
+
+    function updateShortcutPlaceholders() {
+      const sw = SWARMS[state.currentSwarmId];
+      const cmdInput = document.getElementById('swarm-command-input');
+      if (cmdInput && sw) {
+        const prefix = state.writable === false ? '' : '';
+        cmdInput.placeholder = `向 ${sw.workId} · ${state.cmdTarget} 发话…（当前在总控台：⌘K 聚焦此处 · 按 / 全局搜索）`;
+      }
+      const regPlaceholder = document.getElementById('regular-search-placeholder');
+      if (regPlaceholder) {
+        regPlaceholder.textContent = '搜索 Work、Task、产物、蜂群与文件（当前页：按 / 或 ⌘K 均打开全局搜索）';
+      }
+    }
+
+    function updateNavHighlights() {
+      const navIds = ['home', 'artifacts', 'docs', 'swarms', 'sessions', 'runs', 'checkouts', 'github'];
+      navIds.forEach((k) => {
+        const btn = document.getElementById('nav-' + k);
+        if (!btn) return;
+        btn.classList.remove('is-active', 'is-ancestor');
+      });
+
+      if (state.route === 'home') document.getElementById('nav-home')?.classList.add('is-active');
+      else if (state.route === 'swarms') document.getElementById('nav-swarms')?.classList.add('is-active');
+      else if (state.route === 'cockpit') document.getElementById('nav-swarms')?.classList.add('is-ancestor');
+      else if (state.route === 'aux') document.getElementById('nav-' + state.auxKey)?.classList.add('is-active');
+
+      document.querySelectorAll('[data-sub-swarm]').forEach((el) => {
+        const id = el.getAttribute('data-sub-swarm');
+        el.classList.toggle('is-active', state.route === 'cockpit' && state.currentSwarmId === id);
+      });
+
+      renderWorkTree();
+    }
+
+    /* ==== 8. 渲染左栏 75 个 Work 列表 ==== */
+    function renderWorkTree() {
+      const container = document.getElementById('work-tree-container');
+      if (!container) return;
+      const sortMode = document.getElementById('work-sort-select')?.value || 'desc';
+      const q = (document.getElementById('work-filter-input')?.value || '').trim().toLowerCase();
+
+      let list = ALL_WORKS.slice();
+      if (sortMode === 'swarm') list = list.filter((w) => Boolean(w.swarm));
+      if (q) list = list.filter((w) => w.id.toLowerCase().includes(q) || w.title.toLowerCase().includes(q));
+      if (sortMode === 'desc' || sortMode === 'swarm') list.sort((a, b) => b.num - a.num);
+      else list.sort((a, b) => a.num - b.num);
+
+      const countEl = document.getElementById('work-count-label');
+      if (countEl) countEl.textContent = String(list.length);
+
+      container.innerHTML = list.map((w) => {
+        const isCurrentWork = (state.route === 'work' && state.currentWorkId === w.id) || (state.route === 'cockpit' && state.currentSwarmId === w.id);
+        const dotTone = w.status === 'active' ? 'dot-info' : w.status === 'shelved' ? 'dot-muted' : 'dot-success';
+        const sw = w.swarm ? SWARMS[w.swarm] : null;
+        let badgeHtml = '';
+        if (sw) {
+          if (sw.stage === 'running') {
+            badgeHtml = `<span class="inline-flex items-center gap-1 px-1.5 h-[18px] rounded-full text-[10.5px] font-medium tabular" style="background: var(--status-warning-bg); color: var(--status-warning);" title="运行中蜂群 · ${sw.pendingApprovals} 项待拍板"><span class="dot dot-success dot-live !w-1.5 !h-1.5"></span>${sw.pendingApprovals}</span>`;
+          } else if (sw.pendingApprovals > 0) {
+            badgeHtml = `<span class="px-1.5 h-[18px] inline-flex items-center rounded-full text-[10.5px] font-medium tabular" style="background: var(--status-warning-bg); color: var(--status-warning);">蜂 ${sw.pendingApprovals}</span>`;
+          } else {
+            badgeHtml = `<span class="px-1.5 h-[18px] inline-flex items-center rounded-full text-[10.5px] font-medium" style="background: var(--bg-subtle); color: var(--text-secondary);">蜂群</span>`;
+          }
+        }
+        const expanded = isCurrentWork && w.swarm;
+        const subRow = expanded ? `
+          <div class="pl-5 pr-1 py-0.5 flex flex-col gap-0.5">
+            <button type="button" onclick="openSwarmCockpit('${w.id}')" class="swarm-subrow ${state.route === 'cockpit' && state.currentSwarmId === w.id ? 'is-active' : ''}">
+              ${svgIcon('network', 13)}
+              <span class="truncate flex-1">蜂群总控台 (${sw.totalSeats} 席)</span>
+              <span class="text-[10.5px] tabular" style="color: var(--text-muted);">${sw.stageLabel}</span>
+            </button>
+          </div>` : '';
+
+        return `
+          <div>
+            <button type="button" class="work-row ${state.route === 'work' && state.currentWorkId === w.id ? 'is-active' : ''}" onclick="openWorkDetail('${w.id}')" role="treeitem">
+              <span class="dot ${dotTone}"></span>
+              <span class="font-mono text-[11.5px] shrink-0" style="color: var(--text-muted);">${w.id}</span>
+              <span class="truncate flex-1">${w.title}</span>
+              ${badgeHtml}
+            </button>
+            ${subRow}
+          </div>`;
+      }).join('');
+    }
+
+    /* ==== 9. 渲染蜂群总控台（顶栏状态、多蜂群菜单、脉搏浮层、三视图与检视抽屉） ==== */
+    function setCockpitMode(mode) {
+      state.cockpitMode = mode;
+      document.querySelectorAll('[data-cockpit-mode]').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-cockpit-mode') === mode);
+      });
+      document.getElementById('cockpit-mode-swimlane').style.display = mode === 'swimlane' ? 'block' : 'none';
+      document.getElementById('cockpit-mode-visual').style.display = mode === 'visual' ? 'block' : 'none';
+      document.getElementById('cockpit-mode-topology').style.display = mode === 'topology' ? 'block' : 'none';
+    }
+
+    function renderCockpit() {
+      const sw = SWARMS[state.currentSwarmId];
+      if (!sw) return;
+
+      // 顶栏当前蜂群标识
+      document.getElementById('cockpit-status-dot').className = 'dot ' + sw.dotClass;
+      document.getElementById('cockpit-work-id').textContent = sw.workId;
+      document.getElementById('cockpit-work-title').textContent = sw.title;
+      document.getElementById('cockpit-visual-count').textContent = String(sw.captures.length);
+
+      // 脉搏宽窄双态文案
+      document.getElementById('pulse-inline-text').textContent = `席位 ${sw.activeSeats}/${sw.totalSeats} · 预算 ${sw.budgetUsed}/${sw.budgetMax}`;
+      const crInline = document.getElementById('pulse-cr-inline');
+      crInline.textContent = sw.crBadgeLabel;
+      crInline.style.color = (sw.pendingApprovals > 0 || sw.pendingCrAudit > 0) ? 'var(--status-warning)' : 'var(--status-success)';
+      document.getElementById('pulse-compact-text').textContent = `${sw.activeSeats}/${sw.totalSeats} · ${sw.crBadgeLabel}`;
+
+      // 态势眉栏
+      document.getElementById('brow-dot').className = 'dot ' + sw.dotClass;
+      updateBrowText();
+
+      // 多蜂群下拉列表
+      const switcherList = document.getElementById('swarm-switcher-list');
+      switcherList.innerHTML = Object.values(SWARMS).map((item) => {
+        const active = item.workId === sw.workId;
+        const gateText = item.pendingApprovals > 0 ? `${item.pendingApprovals} 待拍板` : item.pendingCrAudit > 0 ? `${item.pendingCrAudit} 查重` : '全绿';
+        const gateColor = (item.pendingApprovals > 0 || item.pendingCrAudit > 0) ? 'var(--status-warning)' : 'var(--status-success)';
+        return `
+          <button type="button" onclick="closeAllPopovers(); openSwarmCockpit('${item.workId}')" class="w-full p-2 rounded-[8px] flex items-start gap-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]" style="${active ? 'background: var(--accent-bg);' : ''}">
+            <span class="dot ${item.dotClass} mt-1.5"></span>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-[12.5px] truncate">${item.workId} · ${item.title}</span>
+                ${active ? `<span class="text-[11px] font-semibold shrink-0" style="color: var(--accent-main);">当前</span>` : ''}
+              </div>
+              <div class="text-[11.5px] mt-0.5 flex items-center gap-2 tabular" style="color: var(--text-secondary);">
+                <span>${item.stageLabel}</span>
+                <span>·</span>
+                <span>席位 ${item.activeSeats}/${item.totalSeats}</span>
+                <span>·</span>
+                <span class="font-medium" style="color: ${gateColor};">${gateText}</span>
+              </div>
+            </div>
+          </button>`;
+      }).join('');
+
+      // 脉搏与原语申购浮层
+      document.getElementById('pulse-pop-budget').textContent = `预算 ${sw.budgetUsed} / ${sw.budgetMax}`;
+      const pct = Math.min(100, Math.round((sw.budgetUsed / sw.budgetMax) * 100));
+      const crRows = sw.changeRequests.length === 0
+        ? `<div class="text-[12px] py-1" style="color: var(--text-muted);">当前蜂群无待查重或待批准的原语申购。</div>`
+        : sw.changeRequests.map((cr) => `
+          <div class="p-2 rounded-[8px] flex items-center justify-between gap-2" style="background: var(--bg-subtle);">
+            <div class="min-w-0">
+              <div class="text-[12px] font-medium truncate">${cr.title}</div>
+              <div class="text-[11px]" style="color: var(--text-muted);">${cr.id} · ${cr.seat} · ${cr.status}</div>
+            </div>
+            ${cr.canApprove
+              ? `<button type="button" onclick="approveChangeRequest('${sw.workId}','${cr.id}')" class="btn-primary !h-7 !px-2.5 !text-[11.5px] shrink-0">批准</button>`
+              : `<span class="tag-chip tag-neutral shrink-0">查重中</span>`}
+          </div>`).join('');
+
+      document.getElementById('pulse-pop-body').innerHTML = `
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between text-[12px] tabular">
+            <span style="color: var(--text-secondary);">${sw.seatSummary}</span>
+            <span class="font-medium">${pct}% 已分配</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--bg-subtle);">
+            <div class="h-full rounded-full" style="width: ${pct}%; background: var(--accent-main);"></div>
+          </div>
+        </div>
+        <div class="pt-1 flex flex-col gap-1.5">
+          <div class="text-[11.5px] font-semibold" style="color: var(--text-secondary);">公共原语申购单 (${sw.changeRequests.length})</div>
+          ${crRows}
+        </div>`;
+
+      // 指挥条目标菜单
+      const allSeats = ['全局总调度'];
+      sw.lanes.forEach((l) => [...l.base, ...l.impl, ...l.audit, ...l.merge].forEach((s) => allSeats.push(s.id)));
+      document.getElementById('popover-target-menu').innerHTML = allSeats.slice(0, 9).map((t) => `
+        <button type="button" onclick="selectCmdTarget('${t}')" class="w-full h-7 px-2.5 rounded-[6px] flex items-center justify-between text-[12px] hover:bg-[var(--bg-hover)]" style="${state.cmdTarget === t ? 'background: var(--accent-bg); font-weight: 600;' : ''}">
+          <span class="truncate">${t}</span>
+          ${state.cmdTarget === t ? svgIcon('check', 13) : ''}
+        </button>`).join('');
+      document.getElementById('cmd-target-label').textContent = state.cmdTarget;
+      updateShortcutPlaceholders();
+
+      renderSwimlanes(sw);
+      renderVisualBoard(sw);
+      renderTopologyBoard(sw);
+      setCockpitMode(state.cockpitMode);
+    }
+
+    function updateBrowText() {
+      const sw = SWARMS[state.currentSwarmId];
+      const brow = document.getElementById('brow-summary');
+      if (!sw || !brow) return;
+      const focusId = state.hoveredSeatId || state.selectedSeatId;
+      if (focusId) {
+        const seat = findSeat(sw, focusId);
+        if (seat) {
+          const depStr = seat.deps && seat.deps.length ? `关联上下游：${seat.deps.join('、')}` : '独立执行节点，无阻塞依赖';
+          brow.textContent = `因果路径聚焦 [${seat.id}] ${seat.name} — ${seat.badge} · ${depStr}`;
+          return;
+        }
+      }
+      brow.textContent = sw.browText;
+    }
+
+    function findSeat(sw, seatId) {
+      for (const lane of sw.lanes) {
+        for (const col of [lane.base, lane.impl, lane.audit, lane.merge]) {
+          const found = col.find((s) => s.id === seatId);
+          if (found) return { ...found, laneName: lane.name, laneId: lane.id };
+        }
+      }
+      return null;
+    }
+
+    function renderSeatCard(sw, seat) {
+      const toneMap = { warn: 'tag-warn', ok: 'tag-ok', info: 'tag-info', neutral: 'tag-neutral' };
+      const tagCls = toneMap[seat.tone] || 'tag-neutral';
+      const isSelected = state.selectedSeatId === seat.id;
+      const thumbHtml = seat.thumb ? `
+        <div class="seat-thumb-pair grid ${seat.thumb2 ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5 pt-1">
+          <img src="${seat.thumb}" alt="${seat.name} 2x 实拍" class="w-full h-[54px] object-cover rounded-[5px]" style="border: 1px solid var(--divider);" />
+          ${seat.thumb2 ? `<img src="${seat.thumb2}" alt="${seat.name} 附加实拍" class="seat-thumb-second w-full h-[54px] object-cover rounded-[5px]" style="border: 1px solid var(--divider);" />` : ''}
+        </div>` : '';
+
+      return `
+        <button type="button"
+          data-seat-id="${seat.id}"
+          onmouseenter="setHoverSeat('${seat.id}')"
+          onmouseleave="setHoverSeat(null)"
+          onclick="openInspectDrawer('${seat.id}')"
+          class="seat-node ${isSelected ? 'is-selected' : ''}">
+          <div class="flex items-start justify-between gap-1.5 w-full">
+            <span class="font-semibold text-[12.5px] leading-snug line-clamp-1">${seat.name}</span>
+            <span class="tag-chip ${tagCls} !h-[19px] !px-1.5 !text-[10.5px] shrink-0">${seat.badge}</span>
+          </div>
+          <span class="text-[11.5px] leading-snug line-clamp-2" style="color: var(--text-secondary);">${seat.sub}</span>
+          ${thumbHtml}
+        </button>`;
+    }
+
+    function renderSwimlanes(sw) {
+      const totalSeatsCount = sw.lanes.reduce((acc, l) => acc + l.base.length + l.impl.length + l.audit.length + l.merge.length, 0);
+      const html = `
+        <div class="swimlane-sheet">
+          <div class="swimlane-grid swimlane-head">
+            <div><span>${sw.lanes.length} 大战队泳道</span><span class="tabular font-normal">${sw.totalSeats} 席</span></div>
+            <div><span>底座就绪</span><span class="font-normal" style="color: var(--text-muted);">公共原语</span></div>
+            <div><span>并行实装</span><span class="font-normal" style="color: var(--text-muted);">隔离工作树 + 2× 实拍</span></div>
+            <div><span>独立审计</span><span class="font-normal" style="color: var(--text-muted);">Gate 3 双审</span></div>
+            <div><span>总装站台</span><span class="font-normal tabular" style="color: var(--text-muted);">${sw.pendingApprovals > 0 ? sw.pendingApprovals + ' 待放行' : '守候合龙'}</span></div>
+          </div>
+          ${sw.lanes.map((lane) => `
+            <div class="swimlane-grid swimlane-row">
+              <div class="swimlane-cell lane-meta-cell justify-between">
+                <div>
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="font-semibold text-[13px]">${lane.name}</span>
+                    <span class="font-mono text-[11px] px-1.5 py-0.5 rounded-[5px]" style="background: var(--bg-subtle); color: var(--text-muted);">${lane.id}</span>
+                  </div>
+                  <div class="text-[11.5px] mt-1 tabular" style="color: var(--text-secondary);">预算 ${lane.budget}</div>
+                  <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">${lane.count}</div>
+                </div>
+              </div>
+              <div class="swimlane-cell">${lane.base.map((s) => renderSeatCard(sw, s)).join('') || '<span class="text-[11.5px]" style="color: var(--text-muted);">—</span>'}</div>
+              <div class="swimlane-cell">${lane.impl.map((s) => renderSeatCard(sw, s)).join('') || '<span class="text-[11.5px]" style="color: var(--text-muted);">—</span>'}</div>
+              <div class="swimlane-cell">${lane.audit.map((s) => renderSeatCard(sw, s)).join('') || '<span class="text-[11.5px]" style="color: var(--text-muted);">—</span>'}</div>
+              <div class="swimlane-cell">${lane.merge.map((s) => renderSeatCard(sw, s)).join('') || '<span class="text-[11.5px]" style="color: var(--text-muted);">等待前置合入</span>'}</div>
+            </div>
+          `).join('')}
+        </div>`;
+      document.getElementById('cockpit-mode-swimlane').innerHTML = html;
+    }
+
+    function setHoverSeat(seatId) {
+      state.hoveredSeatId = seatId;
+      updateBrowText();
+      const sw = SWARMS[state.currentSwarmId];
+      const focusId = seatId || state.selectedSeatId;
+      const focusSeat = focusId ? findSeat(sw, focusId) : null;
+      const related = new Set(focusSeat ? [focusSeat.id, ...(focusSeat.deps || [])] : []);
+
+      document.querySelectorAll('[data-seat-id]').forEach((el) => {
+        const id = el.getAttribute('data-seat-id');
+        if (!focusSeat) {
+          el.classList.remove('is-causal-dim', 'is-causal-link');
+        } else if (related.has(id)) {
+          el.classList.remove('is-causal-dim');
+          el.classList.add('is-causal-link');
+        } else {
+          el.classList.add('is-causal-dim');
+          el.classList.remove('is-causal-link');
+        }
+      });
+    }
+
+    /* 子视图 2：2× 视觉展板（含 0ms 亮暗实拍叠层切换） */
+    function renderVisualBoard(sw) {
+      const cards = sw.captures.map((cap) => {
+        const hasDual = cap.lightSrc !== cap.darkSrc;
+        const showDark = Boolean(state.visualDarkPreview[cap.id]);
+        return `
+          <div class="paper-sheet p-4 flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-[12px] font-semibold" style="color: var(--accent-main);">${cap.seatId}</span>
+                  <span class="font-semibold text-[14px]">${cap.title}</span>
+                </div>
+                <p class="m-0 text-[12px] mt-0.5" style="color: var(--text-secondary);">${cap.note}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                ${hasDual ? `
+                  <div class="view-switch-bar">
+                    <button type="button" class="view-switch-btn !h-7 !px-2.5 !text-[11.5px] ${!showDark ? 'is-active' : ''}" onclick="flipCaptureTheme('${cap.id}', false)">宣纸白实拍</button>
+                    <button type="button" class="view-switch-btn !h-7 !px-2.5 !text-[11.5px] ${showDark ? 'is-active' : ''}" onclick="flipCaptureTheme('${cap.id}', true)">纸墨夜实拍 (0ms)</button>
+                  </div>` : `<span class="tag-chip tag-ok tabular">${cap.count} 张 2× 实拍</span>`}
+                <button type="button" class="btn-paper !h-7 !px-2.5 !text-[12px]" onclick="openInspectDrawer('${cap.seatId}')">检视该席位</button>
+              </div>
+            </div>
+            <div class="capture-stack">
+              <img src="${cap.lightSrc}" alt="${cap.title} 亮色实拍" class="capture-layer ${!showDark ? 'is-visible' : ''}" />
+              <img src="${cap.darkSrc}" alt="${cap.title} 暗色实拍" class="capture-layer ${showDark ? 'is-visible' : ''}" />
+            </div>
+          </div>`;
+      }).join('');
+      document.getElementById('cockpit-mode-visual').innerHTML = `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${cards}</div>`;
+    }
+
+    function flipCaptureTheme(capId, toDark) {
+      state.visualDarkPreview[capId] = toDark;
+      renderVisualBoard(SWARMS[state.currentSwarmId]);
+    }
+
+    /* 子视图 3：四级架构视图 */
+    function renderTopologyBoard(sw) {
+      document.getElementById('cockpit-mode-topology').innerHTML = `
+        <div class="paper-sheet p-5 flex flex-col gap-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="m-0 text-[16px] font-semibold font-serif-title">四级编排拓扑 · ${sw.workId}</h3>
+              <p class="m-0 text-[12.5px] mt-0.5" style="color: var(--text-secondary);">L0 总调度 → L1 ${sw.lanes.length} 大领域战队 → L2 独立双审卡口 → L3 终审合入站台</p>
+            </div>
+            <span class="tag-chip ${sw.tagClass} tabular">预算 ${sw.budgetUsed} / ${sw.budgetMax}</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div class="p-3.5 rounded-[10px] flex flex-col gap-1.5" style="background: var(--bg-subtle);">
+              <span class="text-[11px] font-semibold" style="color: var(--text-muted);">L0 · 总调度与原语门</span>
+              <span class="font-semibold text-[13.5px]">主协调器 + T0 查重守护</span>
+              <span class="text-[12px]" style="color: var(--text-secondary);">统一分发幂等指令，拦截重复造轮子组件。</span>
+            </div>
+            <div class="p-3.5 rounded-[10px] flex flex-col gap-1.5" style="background: var(--bg-subtle);">
+              <span class="text-[11px] font-semibold" style="color: var(--text-muted);">L1 · 并行领域战队</span>
+              <span class="font-semibold text-[13.5px] tabular">${sw.lanes.length} 条隔离泳道 · ${sw.totalSeats} 席</span>
+              <span class="text-[12px]" style="color: var(--text-secondary);">${sw.seatSummary}，各自在独立 worktree 提交证据。</span>
+            </div>
+            <div class="p-3.5 rounded-[10px] flex flex-col gap-1.5" style="background: var(--bg-subtle);">
+              <span class="text-[11px] font-semibold" style="color: var(--text-muted);">L2 · 非实现者独立双审</span>
+              <span class="font-semibold text-[13.5px]">12 锚点样式 + 10 项工程表</span>
+              <span class="text-[12px]" style="color: var(--text-secondary);">0ms 同内容横屏切换核验，杜绝偷懒降级。</span>
+            </div>
+            <div class="p-3.5 rounded-[10px] flex flex-col gap-1.5" style="background: var(--bg-subtle);">
+              <span class="text-[11px] font-semibold" style="color: var(--text-muted);">L3 · 主人拍板终审站台</span>
+              <span class="font-semibold text-[13.5px] tabular">${sw.pendingApprovals > 0 ? sw.pendingApprovals + ' 项待你放行' : '守候全席合龙'}</span>
+              <span class="text-[12px]" style="color: var(--text-secondary);">仅不可逆合入与核心原语升格需要主人拍板。</span>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    /* ==== 10. 右侧席位检视抽屉与就地拍板交互 ==== */
+    function openInspectDrawer(seatId) {
+      const sw = SWARMS[state.currentSwarmId];
+      const seat = findSeat(sw, seatId);
+      if (!seat) return;
+      state.selectedSeatId = seatId;
+      renderSwimlanes(sw);
+      setHoverSeat(null);
+
+      document.getElementById('drawer-seat-id').textContent = `${seat.id} · ${seat.laneId}`;
+      const drawerBody = document.getElementById('drawer-body');
+      const imgPreview = seat.thumb || '../assets/swarm-cockpit-light.webp';
+
+      let actionBlock = '';
+      if (seat.actionableCr) {
+        actionBlock = `
+          <div class="p-3 rounded-[10px] flex flex-col gap-2" style="background: var(--status-warning-bg);">
+            <div class="font-semibold text-[12.5px]" style="color: var(--status-warning);">待你拍板：原语申购已通过 T0 查重</div>
+            <div class="text-[12px]" style="color: var(--text-main);">批准后该原语将写入共享 nb-ui，并立即解锁下游依赖席位。</div>
+            <button type="button" class="btn-primary w-full" onclick="approveChangeRequest('${sw.workId}','${seat.actionableCr}')">批准原语申购入列</button>
+          </div>`;
+      } else if (seat.actionableMerge) {
+        actionBlock = `
+          <div class="p-3 rounded-[10px] flex flex-col gap-2" style="background: var(--status-warning-bg);">
+            <div class="font-semibold text-[12.5px]" style="color: var(--status-warning);">待你拍板：Gate 3 独立双审已全绿</div>
+            <div class="text-[12px]" style="color: var(--text-main);">确认放行后将合入本地 master 并清理对应隔离 worktree。</div>
+            <button type="button" class="btn-primary w-full" onclick="approveFinalMerge('${sw.workId}','${seat.id}')">放行终审合入 master</button>
+          </div>`;
+      }
+
+      drawerBody.innerHTML = `
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="m-0 text-[15px] font-semibold">${seat.name}</h3>
+            <span class="tag-chip ${seat.tone === 'warn' ? 'tag-warn' : seat.tone === 'ok' ? 'tag-ok' : 'tag-info'}">${seat.badge}</span>
+          </div>
+          <p class="m-0 text-[12.5px] mt-1" style="color: var(--text-secondary);">${seat.sub}</p>
+        </div>
+
+        ${actionBlock}
+
+        <div class="flex flex-col gap-1.5">
+          <span class="text-[11.5px] font-semibold" style="color: var(--text-secondary);">最新 2× 实拍证据</span>
+          <img src="${imgPreview}" alt="${seat.name} 实拍预览" class="w-full aspect-[16/10] object-cover rounded-[9px]" style="border: 1px solid var(--divider);" />
+        </div>
+
+        <div class="p-3 rounded-[9px] flex flex-col gap-1.5 text-[12px]" style="background: var(--bg-subtle);">
+          <div class="flex justify-between"><span style="color: var(--text-muted);">所属泳道</span><span class="font-medium">${seat.laneId} · ${seat.laneName}</span></div>
+          <div class="flex justify-between"><span style="color: var(--text-muted);">关联节点</span><span class="font-mono">${seat.deps && seat.deps.length ? seat.deps.join(', ') : '无前置阻塞'}</span></div>
+          <div class="flex justify-between"><span style="color: var(--text-muted);">抽屉定位</span><span>Flex 工作区内贴顶（零 94px 硬编码）</span></div>
+        </div>
+
+        <div class="pt-1 flex items-center gap-2">
+          <button type="button" class="btn-paper flex-1 justify-center" onclick="focusCommandForSeat('${seat.id}')">
+            ${svgIcon('terminal', 14)}<span>向该席位发话 (⌘K)</span>
+          </button>
+        </div>`;
+
+      document.getElementById('inspect-drawer').classList.add('is-open');
+    }
+
+    function closeInspectDrawer() {
+      state.selectedSeatId = null;
+      document.getElementById('inspect-drawer')?.classList.remove('is-open');
+      if (state.route === 'cockpit') {
+        renderSwimlanes(SWARMS[state.currentSwarmId]);
+        updateBrowText();
+      }
+    }
+
+    function approveChangeRequest(workId, crId) {
+      const sw = SWARMS[workId];
+      if (!sw) return;
+      sw.changeRequests = sw.changeRequests.filter((c) => c.id !== crId);
+      if (sw.pendingApprovals > 0) sw.pendingApprovals -= 1;
+      sw.crBadgeLabel = sw.pendingApprovals > 0 ? `${sw.pendingApprovals} 项待拍板` : '全部畅通';
+      const seat = findSeat(sw, 'S2-ModelPicker');
+      if (seat) {
+        for (const l of sw.lanes) {
+          const target = l.impl.find((s) => s.id === 'S2-ModelPicker');
+          if (target) {
+            target.badge = '原语已批 · 实装中';
+            target.tone = 'ok';
+            delete target.actionableCr;
+          }
+        }
+      }
+      recordReceipt(`${workId} · 已批准原语申购 ${crId}`);
+      closeAllPopovers();
+      renderCockpit();
+      if (state.selectedSeatId) openInspectDrawer(state.selectedSeatId);
+    }
+
+    function approveFinalMerge(workId, seatId) {
+      const sw = SWARMS[workId];
+      if (!sw) return;
+      if (sw.pendingApprovals > 0) sw.pendingApprovals -= 1;
+      sw.crBadgeLabel = sw.pendingApprovals > 0 ? `${sw.pendingApprovals} 项待拍板` : '已放行合入';
+      for (const l of sw.lanes) {
+        const target = l.merge.find((s) => s.id === seatId);
+        if (target) {
+          target.badge = '已放行合入';
+          target.tone = 'ok';
+          target.sub = '刚刚由主人拍板放行合入本地 master';
+          delete target.actionableMerge;
+        }
+      }
+      recordReceipt(`${workId} · 已放行终审合入节点 ${seatId}`);
+      renderCockpit();
+      openInspectDrawer(seatId);
+    }
+
+    /* ==== 11. 底部指挥条发话与回执 ==== */
+    function selectCmdTarget(target) {
+      state.cmdTarget = target;
+      document.getElementById('cmd-target-label').textContent = target;
+      closeAllPopovers();
+      updateShortcutPlaceholders();
+      focusCockpitCommandBar();
+    }
+
+    function focusCommandForSeat(seatId) {
+      state.cmdTarget = seatId;
+      document.getElementById('cmd-target-label').textContent = seatId;
+      updateShortcutPlaceholders();
+      focusCockpitCommandBar();
+    }
+
+    function focusCockpitCommandBar() {
+      const input = document.getElementById('swarm-command-input');
+      const dock = document.getElementById('command-dock');
+      if (!input || !dock) return;
+      input.focus();
+      dock.classList.add('is-flashing');
+      setTimeout(() => dock.classList.remove('is-flashing'), 320);
+    }
+
+    function recordReceipt(text) {
+      const now = new Date().toTimeString().slice(0, 8);
+      state.receipts.unshift({ time: now, text });
+      document.getElementById('receipt-count').textContent = String(state.receipts.length);
+      document.getElementById('receipt-list').innerHTML = state.receipts.map((r) => `
+        <div class="p-2 rounded-[7px] flex items-start justify-between gap-2" style="background: var(--bg-subtle);">
+          <span class="text-[12px]" style="color: var(--text-main);">${r.text}</span>
+          <span class="font-mono text-[10.5px] shrink-0" style="color: var(--text-muted);">${r.time}</span>
+        </div>`).join('');
+    }
+
+    function submitSwarmCommand(e) {
+      e.preventDefault();
+      const input = document.getElementById('swarm-command-input');
+      const val = (input.value || '').trim();
+      if (!val) {
+        focusCockpitCommandBar();
+        return;
+      }
+      const sw = SWARMS[state.currentSwarmId];
+      const suffix = sw.writable ? '已实时下发至隔离工作树' : '已记入待命队列（接入工作区后自动执行）';
+      recordReceipt(`[${sw.workId} → ${state.cmdTarget}] ${val} — ${suffix}`);
+      input.value = '';
+    }
+
+    /* ==== 12. 渲染蜂群总览台 (/swarms) ==== */
+    function setSwarmFilter(filter) {
+      state.swarmFilter = filter;
+      document.querySelectorAll('[data-swarm-filter]').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-swarm-filter') === filter);
+      });
+      renderSwarmsOverview();
+    }
+
+    function renderSwarmsOverview() {
+      const box = document.getElementById('swarms-overview-list');
+      if (!box) return;
+      const items = Object.values(SWARMS).filter((sw) => {
+        if (state.swarmFilter === 'running') return sw.stage === 'running';
+        if (state.swarmFilter === 'approval') return sw.pendingApprovals > 0;
+        if (state.swarmFilter === 'standby') return sw.stage === 'standby';
+        return true;
+      });
+
+      // 严格遵循单区至多 1 颗实心主按钮：仅首张最紧急卡片的主动作使用 btn-primary，其余用 btn-paper
+      box.innerHTML = items.map((sw, index) => {
+        const pct = Math.round((sw.budgetUsed / sw.budgetMax) * 100);
+        const primaryCls = index === 0 ? 'btn-primary' : 'btn-paper';
+        const ctaLabel = sw.pendingApprovals > 0 ? `进入总控台处理待拍板 (${sw.pendingApprovals})` : '进入蜂群总控台';
+        const thumbs = sw.captures.slice(0, 2).map((c) => `
+          <img src="${c.lightSrc}" alt="${c.title}" onclick="openSwarmCockpit('${sw.workId}', 'visual')" class="w-[152px] h-[94px] object-cover rounded-[8px] cursor-pointer transition-transform hover:scale-[1.015]" style="border: 1px solid var(--divider);" title="点击直达 2× 视觉展板：${c.title}" />
+        `).join('');
+
+        return `
+          <article class="paper-sheet p-5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-5">
+            <div class="flex flex-col gap-2.5 min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-[12.5px] font-semibold" style="color: var(--text-muted);">${sw.workId}</span>
+                <span class="tag-chip ${sw.tagClass}"><span class="dot ${sw.dotClass}"></span>${sw.stageLabel}</span>
+                ${sw.pendingApprovals > 0 ? `<span class="tag-chip tag-warn tabular">${sw.pendingApprovals} 项待你拍板</span>` : ''}
+                ${sw.pendingCrAudit > 0 ? `<span class="tag-chip tag-neutral tabular">${sw.pendingCrAudit} 项原语申购待查重</span>` : ''}
+                <span class="text-[12px] tabular" style="color: var(--text-muted);">最近更新 ${sw.updatedAt}</span>
+              </div>
+
+              <h2 class="m-0 text-[17px] font-semibold font-serif-title">${sw.title}</h2>
+              <p class="m-0 text-[13px]" style="color: var(--text-secondary);">${sw.browText}</p>
+
+              <div class="flex flex-wrap items-center gap-4 pt-1 text-[12px] tabular" style="color: var(--text-secondary);">
+                <span>${sw.seatSummary}</span>
+                <span>·</span>
+                <span class="inline-flex items-center gap-2">
+                  <span>预算 ${sw.budgetUsed} / ${sw.budgetMax} (${pct}%)</span>
+                  <span class="inline-block w-20 h-1.5 rounded-full overflow-hidden" style="background: var(--bg-subtle);">
+                    <span class="block h-full rounded-full" style="width: ${pct}%; background: var(--accent-main);"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3.5 shrink-0">
+              <div class="hidden sm:flex items-center gap-2">${thumbs}</div>
+              <div class="flex flex-col gap-2">
+                <button type="button" class="${primaryCls}" onclick="openSwarmCockpit('${sw.workId}')">${ctaLabel}</button>
+                <button type="button" class="btn-ghost justify-center !h-7 !text-[12px]" onclick="openWorkDetail('${sw.workId}')">查看 Work 详情</button>
+              </div>
+            </div>
+          </article>`;
+      }).join('');
+    }
+
+    /* ==== 13. 渲染 Work 详情页（含 S08 签名设计：StatusBar × 蜂群编排无缝一体纸面卡） ==== */
+    function renderWorkDetail() {
+      const box = document.getElementById('work-detail-container');
+      if (!box) return;
+      const work = ALL_WORKS.find((w) => w.id === state.currentWorkId) || ALL_WORKS[ALL_WORKS.length - 1];
+      const sw = work.swarm ? SWARMS[work.swarm] : null;
+
+      const swarmIntegratedCard = sw ? `
+        <div class="paper-sheet overflow-hidden">
+          <!-- 上半：原本孤立的 StatusBar 进度条融入纸面顶带 -->
+          <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3 text-[12.5px] tabular">
+              <span class="font-semibold">Task 进度</span>
+              <span class="inline-flex items-center gap-1.5"><span class="dot dot-info"></span>进行中 5</span>
+              <span class="inline-flex items-center gap-1.5"><span class="dot dot-muted"></span>计划中 7</span>
+              <span class="inline-flex items-center gap-1.5"><span class="dot dot-success"></span>完成 5</span>
+            </div>
+            <div class="w-48 h-1.5 rounded-full overflow-hidden flex" style="background: var(--bg-subtle);">
+              <span style="width: 30%; background: var(--status-info);"></span>
+              <span style="width: 30%; background: var(--status-success);"></span>
+            </div>
+          </div>
+          <div class="inset-divider"></div>
+          <!-- 下半：无缝一体的蜂群编排态势与 2× 实拍预览（取代原先极弱的 12px 裸链） -->
+          <div class="p-4 flex flex-wrap lg:flex-nowrap items-center justify-between gap-4">
+            <div class="flex flex-col gap-1.5 min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 font-semibold text-[13.5px]">
+                  ${svgIcon('network', 15)}
+                  <span>蜂群编排 · ${sw.stageLabel}</span>
+                </span>
+                <span class="tag-chip ${sw.tagClass} tabular">${sw.seatSummary}</span>
+                ${sw.pendingApprovals > 0 ? `<span class="tag-chip tag-warn tabular">${sw.pendingApprovals} 项待你拍板</span>` : ''}
+                ${sw.pendingCrAudit > 0 ? `<span class="tag-chip tag-warn tabular">${sw.pendingCrAudit} 项原语申购待查重</span>` : ''}
+              </div>
+              <p class="m-0 text-[12.5px]" style="color: var(--text-secondary);">
+                预算余量充足（已分配 ${sw.budgetUsed} / ${sw.budgetMax}），最新产出 ${sw.captures.reduce((n, c) => n + c.count, 0)} 张 2× 真机实拍截图可直接审阅。
+              </p>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <div class="hidden sm:flex items-center gap-2">
+                ${sw.captures.slice(0, 2).map((c) => `
+                  <img src="${c.lightSrc}" alt="${c.title}" onclick="openSwarmCockpit('${sw.workId}', 'visual')" class="w-[112px] h-[70px] object-cover rounded-[7px] cursor-pointer" style="border: 1px solid var(--divider);" title="直达视觉展板：${c.title}" />
+                `).join('')}
+              </div>
+              <button type="button" class="btn-primary" onclick="openSwarmCockpit('${sw.workId}')">
+                ${svgIcon('network', 14)}<span>进入蜂群总控台</span>
+              </button>
+            </div>
+          </div>
+        </div>` : `
+        <div class="paper-sheet p-4 flex items-center justify-between">
+          <span class="text-[13px]" style="color: var(--text-secondary);">该 Work 已按常规单会话流程归档，未挂载多代理蜂群。</span>
+          <button type="button" class="btn-paper" onclick="switchRoute('swarms')">查看活跃蜂群 (3)</button>
+        </div>`;
+
+      const tasksHtml = W76_TASKS.map((t, i) => {
+        const open = Boolean(state.expandedTasks[t.id]);
+        const toneCls = t.tone === 'ok' ? 'tag-ok' : t.tone === 'warn' ? 'tag-warn' : 'tag-info';
+        return `
+          ${i > 0 ? '<div class="inset-divider"></div>' : ''}
+          <div>
+            <button type="button" onclick="toggleWorkTask('${t.id}')" class="w-full px-4 py-3 flex items-center gap-3 text-left transition-colors hover:bg-[var(--bg-hover)]">
+              <span style="color: var(--text-muted);">${svgIcon(open ? 'chevron-down' : 'chevron-right', 14)}</span>
+              <span class="font-mono text-[12px] shrink-0" style="color: var(--text-muted);">${t.id}</span>
+              <span class="font-medium text-[13px] flex-1 truncate">${t.title}</span>
+              ${t.lease ? `<span class="tag-chip tag-neutral">${t.lease}</span>` : ''}
+              <span class="tag-chip ${toneCls}">${t.status}</span>
+              <span class="text-[12px] w-48 truncate hidden md:inline" style="color: var(--text-secondary);">${t.note}</span>
+              <span class="text-[11.5px] tabular shrink-0" style="color: var(--text-muted);">${t.updated}</span>
+            </button>
+            ${open ? `
+              <div class="px-11 pb-3.5 pt-0.5 flex flex-wrap items-center justify-between gap-3 text-[12.5px]" style="color: var(--text-secondary);">
+                <span>${t.detail}</span>
+                ${t.id === 't17' && sw ? `<button type="button" class="btn-paper !h-7 !px-2.5 !text-[12px]" onclick="openSwarmCockpit('${sw.workId}')">打开 t17 蜂群总控台</button>` : ''}
+              </div>` : ''}
+          </div>`;
+      }).join('');
+
+      box.innerHTML = `
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center gap-1.5 text-[12px]" style="color: var(--text-muted);">
+            <button type="button" class="hover:underline" onclick="switchRoute('home')">首页</button>
+            <span>/</span>
+            <span class="font-mono">${work.id}</span>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <span class="tag-chip ${work.status === 'active' ? 'tag-info' : 'tag-ok'}">${work.status === 'active' ? '进行中' : '已完成'}</span>
+              <h1 class="m-0 text-[21px] font-semibold font-serif-title">${work.title}</h1>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" class="btn-paper" onclick="switchAuxPage('docs')">${svgIcon('book-open', 14)}<span>看 README</span></button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-[12px] tabular" style="color: var(--text-muted);">
+            <span class="font-mono">${work.id}</span>
+            <span>·</span>
+            <span>最近更新 今天</span>
+            <span>·</span>
+            <span>记录：${sw ? '分支 ' + sw.branch : 'master'}</span>
+          </div>
+        </div>
+
+        ${sw && sw.workId === 'w00076' ? `
+          <div class="px-3.5 py-2.5 rounded-[8px] text-[12.5px]" style="background: var(--status-warning-bg); color: var(--status-warning);">
+            来自分支：记录在 <span class="font-mono">notnotype/w76-t05-batch1</span> 上维护，这里读的是那份 worktree，nbdev 不直接覆盖主工作区。
+          </div>` : ''}
+
+        ${swarmIntegratedCard}
+
+        <div class="flex flex-col gap-2.5">
+          <h2 class="m-0 text-[15px] font-semibold">Task 明细</h2>
+          <div class="paper-sheet flex flex-col">${tasksHtml}</div>
+        </div>
+
+        <div class="p-4 rounded-[12px] flex flex-col gap-1.5" style="border: 1px dashed var(--border-strong);">
+          <span class="text-[12px] font-semibold" style="color: var(--text-secondary);">现在谁在动</span>
+          <span class="text-[12.5px]" style="color: var(--text-secondary);">
+            ${sw ? `协调会话持有 ${work.id} 编排视图 · ${sw.seatSummary} · 最近心跳 刚刚` : '当前没有活跃会话持有该 Work 的写租约'}
+          </span>
+        </div>`;
+    }
+
+    function toggleWorkTask(taskId) {
+      state.expandedTasks[taskId] = !state.expandedTasks[taskId];
+      renderWorkDetail();
+    }
+
+    /* ==== 14. 其余常驻导航页（确保左栏每一项均真实可点、不阉割能力） ==== */
+    function renderAuxPage() {
+      const meta = {
+        artifacts: { title: '产物库 (38)', desc: '集中审阅各 Work 发布的交互原型、对照评审板与验收截图。', cta: '打开 w00076 蜂群总控台审阅实拍', target: 'w00076' },
+        docs: { title: '仓库规范与 Spec 文档', desc: '只读浏览 docs/specs、ADR 与编码规范真相源。', cta: '返回 w00076 Work 详情', target: 'w00076' },
+        sessions: { title: '活跃会话 (1)', desc: '主协调器会话在线（herdr 已订阅），挂载 3 个多代理蜂群上下文。', cta: '前往蜂群总览台', target: 'swarms' },
+        runs: { title: '后台在跑进程 (14)', desc: '含 w00074 的 5 个活跃实装席位进程与受管开发检查任务。', cta: '进入 w00074 运行中总控台', target: 'w00074' },
+        checkouts: { title: '隔离工作树 checkout', desc: '管理主工作区 master 与各战队席位隔离分支 worktree。', cta: '查看 w00076 编排状态', target: 'w00076' },
+        github: { title: 'GitHub 远端只读同步', desc: '查看 Issue、PR 与 CI 状态，远端写入严格受主人显式授权门禁保护。', cta: '返回首页收件箱', target: 'home' }
+      }[state.auxKey];
+
+      document.getElementById('aux-page-container').innerHTML = `
+        <div class="flex flex-col gap-1">
+          <h1 class="m-0 text-[22px] font-semibold font-serif-title">${meta.title}</h1>
+          <p class="m-0 text-[13px]" style="color: var(--text-secondary);">${meta.desc}</p>
+        </div>
+        <div class="paper-sheet p-5 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-col gap-1">
+            <span class="font-semibold text-[14px]">同源宣纸外壳已保留全部 nbdev 常驻模块</span>
+            <span class="text-[12.5px]" style="color: var(--text-secondary);">左侧「现场 → 蜂群」与顶栏全局搜索（按 /）在任意模块均一步可达。</span>
+          </div>
+          <button type="button" class="btn-primary" onclick="${meta.target === 'swarms' || meta.target === 'home' ? `switchRoute('${meta.target}')` : `openSwarmCockpit('${meta.target}')`}">${meta.cta}</button>
+        </div>`;
+    }
+
+    /* ==== 15. 全局搜索（可直搜蜂群、Work、产物）与弹窗控制 ==== */
+    function openSearchModal() {
+      closeAllPopovers();
+      const modal = document.getElementById('search-modal');
+      modal.classList.add('is-open');
+      const input = document.getElementById('global-search-input');
+      input.value = '';
+      renderSearchResults();
+      setTimeout(() => input.focus(), 10);
+    }
+
+    function closeSearchModal() {
+      document.getElementById('search-modal').classList.remove('is-open');
+    }
+
+    function setSearchScope(scope) {
+      state.searchScope = scope;
+      document.querySelectorAll('[data-search-scope]').forEach((b) => {
+        b.classList.toggle('is-active', b.getAttribute('data-search-scope') === scope);
+      });
+      renderSearchResults();
+    }
+
+    function renderSearchResults() {
+      const q = (document.getElementById('global-search-input')?.value || '').trim().toLowerCase();
+      const resBox = document.getElementById('global-search-results');
+      if (!resBox) return;
+
+      const entries = [];
+      if (state.searchScope === 'all' || state.searchScope === 'swarm') {
+        Object.values(SWARMS).forEach((sw) => {
+          entries.push({
+            kind: '蜂群总控台',
+            title: `${sw.workId} · ${sw.title}`,
+            sub: `${sw.stageLabel} · ${sw.seatSummary} · ${sw.crBadgeLabel}`,
+            badge: sw.pendingApprovals > 0 ? `${sw.pendingApprovals} 待拍板` : sw.stageLabel,
+            warn: sw.pendingApprovals > 0,
+            action: () => { closeSearchModal(); openSwarmCockpit(sw.workId); }
+          });
+        });
+      }
+      if (state.searchScope === 'all' || state.searchScope === 'artifact') {
+        entries.push({
+          kind: '待拍板产物',
+          title: '12-20 ~ 12-27 全部设计评审稿总对照板 · w00066 / t21',
+          sub: '等你拍板 (1) · 可直达审阅',
+          badge: '待答 1',
+          warn: true,
+          action: () => { closeSearchModal(); switchRoute('home'); }
+        });
+      }
+      if (state.searchScope === 'all' || state.searchScope === 'work') {
+        ALL_WORKS.slice().reverse().slice(0, 20).forEach((w) => {
+          entries.push({
+            kind: 'Work',
+            title: `${w.id} · ${w.title}`,
+            sub: w.swarm ? '已挂载蜂群编排 · 点击进入 Work 详情页' : '治理记录详情',
+            badge: w.status === 'active' ? '进行中' : '已完成',
+            warn: false,
+            action: () => { closeSearchModal(); openWorkDetail(w.id); }
+          });
+        });
+      }
+
+      const filtered = q
+        ? entries.filter((e) => e.title.toLowerCase().includes(q) || e.sub.toLowerCase().includes(q) || e.kind.toLowerCase().includes(q))
+        : entries.slice(0, 10);
+
+      if (filtered.length === 0) {
+        resBox.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center gap-2 text-center">
+            <span class="text-[13px] font-medium">未找到匹配「${q.replace(/[<>&"]/g, '')}」的蜂群或 Work</span>
+            <button type="button" class="btn-paper !h-7 !px-3 !text-[12px]" onclick="document.getElementById('global-search-input').value=''; renderSearchResults();">清空检索词查看全部活跃蜂群</button>
+          </div>`;
+        return;
+      }
+
+      resBox.innerHTML = filtered.map((item, idx) => `
+        <button type="button" data-search-idx="${idx}" class="w-full px-3 py-2.5 rounded-[8px] flex items-center justify-between gap-3 text-left transition-colors hover:bg-[var(--bg-hover)]">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-medium px-1.5 py-0.5 rounded-[5px]" style="background: var(--bg-subtle); color: var(--text-secondary);">${item.kind}</span>
+              <span class="font-semibold text-[13px] truncate">${item.title}</span>
+            </div>
+            <div class="text-[11.5px] mt-0.5 truncate" style="color: var(--text-secondary);">${item.sub}</div>
+          </div>
+          <span class="tag-chip ${item.warn ? 'tag-warn' : 'tag-neutral'} shrink-0">${item.badge}</span>
+        </button>`).join('');
+
+      resBox.querySelectorAll('[data-search-idx]').forEach((btn) => {
+        const idx = Number(btn.getAttribute('data-search-idx'));
+        btn.onclick = filtered[idx].action;
+      });
+    }
+
+    function openNewReqModal() {
+      closeAllPopovers();
+      document.getElementById('new-req-hint').textContent = `目标蜂群：${state.currentSwarmId}`;
+      document.getElementById('new-req-modal').classList.add('is-open');
+      setTimeout(() => document.getElementById('new-req-input')?.focus(), 10);
+    }
+
+    function closeNewReqModal() {
+      document.getElementById('new-req-modal').classList.remove('is-open');
+    }
+
+    function selectReqKind(kind) {
+      state.reqKind = kind;
+      document.getElementById('req-kind-feature').classList.toggle('is-selected', kind === 'feature');
+      document.getElementById('req-kind-core').classList.toggle('is-selected', kind === 'core');
+    }
+
+    function confirmNewReq() {
+      const input = document.getElementById('new-req-input');
+      const title = (input.value || '').trim() || '新增席位协同验收项';
+      const label = state.reqKind === 'core' ? '公共原语申购' : '业务特性需求';
+      recordReceipt(`${state.currentSwarmId} · 已登记${label}「${title}」`);
+      input.value = '';
+      closeNewReqModal();
+    }
+
+    function openNewWorkModal() {
+      closeAllPopovers();
+      document.getElementById('new-work-modal').classList.add('is-open');
+      setTimeout(() => document.getElementById('new-work-name')?.focus(), 10);
+    }
+
+    function closeNewWorkModal() {
+      document.getElementById('new-work-modal').classList.remove('is-open');
+    }
+
+    function copyRestartCmd(btn) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText('systemctl --user restart nbdev').catch(() => {});
+      }
+      btn.textContent = '已复制';
+      setTimeout(() => { btn.textContent = '复制命令'; }, 1500);
+    }
+
+    function togglePopover(id, e) {
+      if (e) e.stopPropagation();
+      const el = document.getElementById('popover-' + id);
+      if (!el) return;
+      const wasOpen = el.classList.contains('is-open');
+      closeAllPopovers();
+      if (!wasOpen) el.classList.add('is-open');
+    }
+
+    function closeAllPopovers() {
+      document.querySelectorAll('.floating-popover.is-open').forEach((el) => el.classList.remove('is-open'));
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.floating-popover')) closeAllPopovers();
+    });
+
+    /* ==== 16. 零死锁上下文快捷键调度器（/ 全局搜索；⌘K 在总控台聚焦底条、其余页触发全局搜索；[ 收展左栏） ==== */
+    window.addEventListener('keydown', (e) => {
+      const target = e.target;
+      const isTyping = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (document.getElementById('search-modal').classList.contains('is-open')) {
+          e.preventDefault();
+          closeSearchModal();
+          return;
+        }
+        if (document.getElementById('new-req-modal').classList.contains('is-open')) {
+          e.preventDefault();
+          closeNewReqModal();
+          return;
+        }
+        if (document.getElementById('new-work-modal').classList.contains('is-open')) {
+          e.preventDefault();
+          closeNewWorkModal();
+          return;
+        }
+        if (document.querySelector('.floating-popover.is-open')) {
+          e.preventDefault();
+          closeAllPopovers();
+          return;
+        }
+        if (document.getElementById('inspect-drawer').classList.contains('is-open')) {
+          e.preventDefault();
+          closeInspectDrawer();
+          return;
+        }
+        if (isTyping) target.blur();
+        return;
+      }
+
+      // ⌘K / Ctrl+K：统一单一调度入口，绝不双方竞争 preventDefault 死锁
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (document.getElementById('search-modal').classList.contains('is-open')) {
+          closeSearchModal();
+          if (state.route === 'cockpit') focusCockpitCommandBar();
+          return;
+        }
+        if (state.route === 'cockpit') {
+          closeAllPopovers();
+          focusCockpitCommandBar();
+        } else {
+          openSearchModal();
+        }
+        return;
+      }
+
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      // `/`：在任何页面始终打开全局搜索
+      if (e.key === '/') {
+        e.preventDefault();
+        openSearchModal();
+        return;
+      }
+
+      // `[`：快速展开/收起 300px 左栏，方便随时测试 @container 丝滑重排
+      if (e.key === '[') {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    });
+
+    /* ==== 17. 初始化挂载 ==== */
+    hydrateIcons();
+    initStageContainerObserver();
+    switchRoute('cockpit');
+  </script>
+</body>
+</html>

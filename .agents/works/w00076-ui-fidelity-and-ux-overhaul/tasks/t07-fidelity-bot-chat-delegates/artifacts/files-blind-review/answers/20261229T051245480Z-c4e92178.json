@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "files-blind-review",
+    "answerId": "20261229T051245480Z-c4e92178",
+    "artifactVersion": 5,
+    "contentHash": "2ccdbfdfbf18598acec9eea3a775d330c4535592c38bc0ef314fe29366560e12",
+    "submittedAt": "2026-12-29T05:12:42.908Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t07-files-r3-pick": "drawer-inline-edit"
+    },
+    "comments": {},
+    "note": null
+}

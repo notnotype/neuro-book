@@ -12,5 +12,7 @@ export interface EventDraft {
     readonly cause?: string;
     readonly depth?: number;
     readonly key?: string;
+    /** 事情发生的时刻；不给就是写下的时刻。只有迁入的历史（`importHistory`）给。 */
+    readonly at?: number;
 }
 

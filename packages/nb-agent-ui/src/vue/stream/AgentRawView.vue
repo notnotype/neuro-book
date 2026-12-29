@@ -101,7 +101,7 @@ function usageLine(message: AssistantMessageView): string {
                 <span class="acv-raw__id" :title="message.id">{{ message.id }}</span>
                 <IconButton
                     class="acv-raw__json"
-                    size="sm"
+                    size="xs"
                     icon-class="i-lucide-braces"
                     :title="openSet.isOpen(`json:${message.id}`) ? t('raw.hideJson') : t('raw.showJson')"
                     :aria-label="openSet.isOpen(`json:${message.id}`) ? t('raw.hideJson') : t('raw.showJson')"
@@ -159,7 +159,7 @@ function usageLine(message: AssistantMessageView): string {
                 <p v-if="message.usage" class="acv-raw__usage">{{ usageLine(message) }}</p>
             </div>
 
-            <p v-else-if="message.kind === 'system'" class="acv-raw__text">{{ message.text }}</p>
+            <p v-else-if="message.kind === 'system'" class="acv-raw__text">{{ message.modelSwitch === undefined ? message.text : text(message.label) }}</p>
 
             <p v-else class="acv-raw__text acv-raw__text--danger">{{ text(message.message) }}</p>
         </article>
@@ -176,11 +176,12 @@ function usageLine(message: AssistantMessageView): string {
 .acv-raw__message {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
-    padding: 10px 0;
+    padding: 14px 0;
     border-top: var(--border-w, 1px) solid var(--divider);
     font-size: var(--text-sm);
+    line-height: 1.7;
 }
 
 .acv-raw__message:first-child {
@@ -191,17 +192,18 @@ function usageLine(message: AssistantMessageView): string {
 .acv-raw__head {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: 2px 8px;
     min-width: 0;
+    min-height: 24px;
     color: var(--text-muted);
     font-size: var(--text-2xs);
 }
 
 .acv-raw__kind {
-    padding: 0 6px;
-    border-radius: var(--radius-control);
-    background: var(--bg-subtle);
+    padding: 1px 7px;
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-secondary);
     font-family: var(--font-mono);
     line-height: 18px;
@@ -229,12 +231,14 @@ function usageLine(message: AssistantMessageView): string {
     min-width: 0;
     max-width: 160px;
     overflow: hidden;
+    color: color-mix(in srgb, var(--text-muted) 82%, transparent);
     font-family: var(--font-mono);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .acv-raw__json {
+    align-self: center;
     margin-left: auto;
 }
 
@@ -243,11 +247,13 @@ function usageLine(message: AssistantMessageView): string {
     flex-direction: column;
     gap: 4px;
     min-width: 0;
+    --nb-collapsible-row-px: 0px;
 }
 
 .acv-raw__text {
     margin: 0;
     color: var(--text-main);
+    line-height: 1.7;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }

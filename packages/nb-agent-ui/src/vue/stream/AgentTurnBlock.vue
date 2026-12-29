@@ -9,6 +9,7 @@ import type {Text} from "@notnotype/nb-ui/text";
 import type {AgentConversationContext, AgentConversationServices} from "../../types";
 import {rendererLabel, type AgentViewRegistry, type ToolRendererEntry} from "../../registry";
 import type {ToolStep, TurnBlock, TurnStatus} from "../../conversation-turns";
+import {formatSummaryAddresses, humanizeToolAction} from "../../tool-humanize";
 import {toolCallPhase} from "../../tool-status";
 import AgentMarkdown from "../parts/AgentMarkdown.vue";
 import RenderGuard from "../parts/RenderGuard.vue";
@@ -17,6 +18,7 @@ import AgentChainBlock from "./AgentChainBlock.vue";
 import AgentCompactionDetail from "./AgentCompactionDetail.vue";
 import AgentDeliveryNotice from "./AgentDeliveryNotice.vue";
 import AgentMessageAnnotations from "./AgentMessageAnnotations.vue";
+import AgentModelSwitchTrace from "./AgentModelSwitchTrace.vue";
 import AgentUserContent from "./AgentUserContent.vue";
 import {useAgentRenderers, useAgentText} from "../host";
 import {useOpenSet} from "../use-open-set";
@@ -55,6 +57,12 @@ function rendererOf(step: ToolStep): ToolRendererEntry {
     return props.registry.resolveTool(step.call.name, step.call.toolId);
 }
 
+/** 节点组的组件：由组内第一条调用的渲染器声明 `groupNode`。 */
+function groupNodeOf(steps: readonly ToolStep[]): Component | undefined {
+    const first = steps[0];
+    return first === undefined ? undefined : rendererOf(first).groupNode;
+}
+
 /** 节点的组件：渲染器自带的，或它指名的宿主注入组件（后台命令）；都没有时画通用卡片。 */
 function nodeOf(step: ToolStep): Component | undefined {
     const renderer = rendererOf(step);
@@ -68,9 +76,37 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
     return phase === "error" ? "error" : "success";
 }
 
-/** 通用控件卡片的副标题：Workflow 运行中时显示它正在做的事。 */
+function nodeTitle(step: ToolStep): string {
+    const renderer = rendererOf(step);
+    return renderer.id === "generic"
+        ? humanizeToolAction(step.call.toolId, step.call.name, locale.value)
+        : text(rendererLabel(renderer, step.call));
+}
+
+/** 通用控件卡片的副标题：Workflow 运行中时显示它正在做的事；剥离内部 URI 前缀。 */
 function nodeSubtitle(step: ToolStep): string {
-    return props.ctx.workflows[step.id]?.currentAction || rendererOf(step).summary(step.call);
+    const current = props.ctx.workflows[step.id]?.currentAction;
+    if (current) return formatSummaryAddresses(current);
+    const renderer = rendererOf(step);
+    const raw = renderer.summary(step.call);
+    if (renderer.id === "generic" && raw === step.call.name) return "";
+    return formatSummaryAddresses(raw);
+}
+
+function nodeRawSubtitle(step: ToolStep): string | undefined {
+    const current = props.ctx.workflows[step.id]?.currentAction;
+    if (current) {
+        return formatSummaryAddresses(current) !== current ? current : undefined;
+    }
+    const renderer = rendererOf(step);
+    const raw = renderer.summary(step.call);
+    if (renderer.id === "generic" && raw === step.call.name) return undefined;
+    return formatSummaryAddresses(raw) !== raw ? raw : undefined;
+}
+
+/** 人机交互类节点（提问、切换模式）的副标题是自然语言句子，用正常界面字体，不用等宽字体。 */
+function isProseNode(step: ToolStep): boolean {
+    return rendererOf(step).category === "interact";
 }
 </script>
 
@@ -87,10 +123,10 @@ function nodeSubtitle(step: ToolStep): string {
         @action="emit('action', $event)"
     />
 
-    <!-- Agent 说出的 content：最终回复用完整气泡，运行中的中间 content 用轻气泡 -->
+    <!-- Agent 说出的 content：直接排在白纸正文上，不套灰气泡盒（fusion.md 第 1 批） -->
     <div
         v-else-if="props.block.kind === 'content'"
-        class="acv-block acv-bubble"
+        class="acv-block acv-prose"
         :data-final-reply="props.block.final || undefined"
         :data-intermediate="!props.block.final || undefined"
     >
@@ -101,6 +137,37 @@ function nodeSubtitle(step: ToolStep): string {
     <!-- 没有文字的助手消息上的附注：单独一块 -->
     <div v-else-if="props.block.kind === 'annotations'" class="acv-block" data-annotations>
         <AgentMessageAnnotations :message="props.block.message" :ctx="props.ctx" :services="props.services" :registry="props.registry" @action="emit('action', $event)" />
+    </div>
+
+    <!-- 同组批活（如 bot 聊天里派出去的活一批合成一条可展开进展） -->
+    <div v-else-if="props.block.kind === 'nodeGroup'" class="acv-block" data-node-group :data-node-group-key="props.block.group">
+        <RenderGuard v-if="groupNodeOf(props.block.steps)" :source="`工具组 ${props.block.group} 的节点组件`">
+            <component
+                :is="groupNodeOf(props.block.steps)"
+                :calls="props.block.steps.map((step) => step.call)"
+                :ctx="props.ctx"
+                :services="props.services"
+                :locale="locale"
+                @action="emit('action', $event)"
+            />
+        </RenderGuard>
+        <template v-else>
+            <CollapsibleCard
+                v-for="step in props.block.steps"
+                :key="step.id"
+                :class="{'acv-node-card--prose': isProseNode(step)}"
+                :running-label="t('turn.running')"
+                :icon="rendererOf(step).icon"
+                :title="nodeTitle(step)"
+                :subtitle="nodeSubtitle(step)"
+                :subtitle-title="nodeRawSubtitle(step)"
+                :status="cardStatus(step)"
+                :expanded="openSet.isOpen(step.id)"
+                @update:expanded="openSet.set(step.id, $event)"
+            >
+                <AgentToolDetail :call="step.call" :ctx="props.ctx" :services="props.services" :registry="props.registry" @action="emit('action', $event)" />
+            </CollapsibleCard>
+        </template>
     </div>
 
     <!-- 人机交互控件 -->
@@ -117,10 +184,12 @@ function nodeSubtitle(step: ToolStep): string {
         </RenderGuard>
         <CollapsibleCard
             v-else
+            :class="{'acv-node-card--prose': isProseNode(props.block.step)}"
             :running-label="t('turn.running')"
             :icon="rendererOf(props.block.step).icon"
-            :title="text(rendererLabel(rendererOf(props.block.step), props.block.step.call))"
+            :title="nodeTitle(props.block.step)"
             :subtitle="nodeSubtitle(props.block.step)"
+            :subtitle-title="nodeRawSubtitle(props.block.step)"
             :status="cardStatus(props.block.step)"
             :expanded="openSet.isOpen(props.block.id)"
             @update:expanded="openSet.set(props.block.id, $event)"
@@ -146,6 +215,13 @@ function nodeSubtitle(step: ToolStep): string {
     </div>
 
     <!-- 分隔线：上下文压缩、分支摘要、重取开场、清空上下文；带摘要正文时标签可点开 -->
+    <AgentModelSwitchTrace
+        v-else-if="props.block.kind === 'divider' && props.block.message.modelSwitch !== undefined"
+        :trace="props.block.message.modelSwitch"
+        :enabled="(props.ctx.composer.handoff ?? null) === null && (props.ctx.composer.handoffQueued ?? null) === null && props.ctx.interaction.canChangeRuntime"
+        @back="emit('action', {type: 'model.set', modelKey: $event})"
+    />
+
     <div v-else-if="props.block.kind === 'divider'" class="acv-divider-block" data-divider>
         <p class="acv-divider">
             <button
@@ -180,7 +256,10 @@ function nodeSubtitle(step: ToolStep): string {
         />
     </div>
 
-    <p v-else class="acv-block acv-bubble" data-error>{{ text(props.block.message) }}</p>
+    <p v-else class="acv-block acv-bubble" data-error>
+        <span class="acv-bubble__dot" aria-hidden="true" />
+        <span class="acv-bubble__error-text">{{ text(props.block.message) }}</span>
+    </p>
 </template>
 
 <style scoped>
@@ -193,33 +272,51 @@ function nodeSubtitle(step: ToolStep): string {
     margin-left: var(--nb-agent-block-indent, 24px);
 }
 
-.acv-bubble {
-    padding: 12px 16px;
-    border: var(--border-w, 1px) solid var(--border-color);
-    border-radius: var(--nb-agent-bubble-radius, var(--radius-panel));
-    background: var(--bg-subtle);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+/* 提问等自然语言交互节点用正常界面字体，避免中文在等宽字体下字距发散。 */
+.acv-node-card--prose :deep(.nb-collapsible-card__subtitle) {
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+}
+
+.acv-prose {
     color: var(--text-main);
     font-size: var(--text-md);
-    line-height: 1.65;
+    line-height: 1.72;
 }
 
-/* 运行中的中间 content：比最终回复轻一级，结束后并入思维链。 */
-.acv-bubble[data-intermediate] {
-    padding: 8px 12px;
-    border-color: var(--divider);
-    border-radius: var(--nb-agent-bubble-radius, var(--radius-panel));
-    background: color-mix(in srgb, var(--text-main) 3%, transparent);
-    box-shadow: none;
+.acv-prose[data-intermediate] {
+    color: var(--text-secondary);
 }
 
+/* 消息流里的克制故障记号：圆点 + 次级色清晰交代，不与底部悬浮故障纸签叠成两块大横幅。 */
 .acv-bubble[data-error] {
-    border-color: var(--status-danger-border);
-    background: var(--status-danger-bg);
-    color: var(--status-danger);
-    font-size: var(--text-sm);
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: calc(var(--text-sm) - 1px);
+    line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+.acv-bubble__dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin-top: 7px;
+    border-radius: 50%;
+    background: var(--status-danger);
+}
+
+.acv-bubble__error-text {
+    min-width: 0;
+    flex: 1 1 auto;
 }
 
 .acv-notice__row {
@@ -255,12 +352,13 @@ function nodeSubtitle(step: ToolStep): string {
     transform: rotate(90deg);
 }
 
-/* 全文与思考同一档：淡色小字，挂在细竖线上，不抢回复气泡的注意力。 */
+/* 全文与思考同一档：淡色小字，浅底圆角块，不抢正文注意力（无左边框色条）。 */
 .acv-notice__body,
 .acv-divider__body {
-    margin: 2px 0 4px 5px;
-    padding: 2px 8px;
-    border-left: var(--border-w, 1px) solid var(--divider);
+    margin: 4px 0 6px;
+    padding: 8px 12px;
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
     --nb-agent-markdown-color: var(--text-muted);
     --nb-agent-markdown-size: var(--text-xs);
 }
@@ -307,15 +405,15 @@ function nodeSubtitle(step: ToolStep): string {
     white-space: nowrap;
 }
 
-/* 标签、正文与发送中指示排成一行；投递未知的提示占满下一行。 */
+/* 标签、正文与发送中指示排成一行；投递未知的提示占满下一行。浅色圆角块，无左边框色条。 */
 .acv-steer {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 4px 6px;
     padding: 6px 10px;
-    border-left: 2px solid var(--accent-main);
-    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--accent-main) 18%, var(--divider));
+    border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--accent-main) 5%, transparent);
     font-size: var(--text-sm);
 }

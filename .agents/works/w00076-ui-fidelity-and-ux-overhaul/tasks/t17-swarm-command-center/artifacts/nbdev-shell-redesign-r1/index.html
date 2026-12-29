@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nbdev 整套应用外壳重塑 R1（基于 S03 图标轨 · 5 席自由设计）</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-style: normal;
+  }
+  em, i { font-style: normal; }
+
+  .r1-shell {
+    width: 100%;
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 12px 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .r1-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+  }
+
+  .r1-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .r1-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--radius-button-md, 8px);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    white-space: nowrap;
+  }
+  .r1-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+  }
+  .r1-tab[aria-selected="true"] {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-weight: 600;
+    border-color: var(--border-color);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 8%, transparent);
+  }
+  .r1-tab-label {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .r1-tab-label::after {
+    content: attr(data-label);
+    font-weight: 600;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    user-select: none;
+  }
+  .r1-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    opacity: 0.72;
+  }
+  .r1-tab[aria-selected="true"] .r1-num {
+    color: var(--accent);
+    opacity: 1;
+  }
+
+  .r1-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .r1-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-button-md, 8px);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+  }
+  .r1-btn:hover {
+    background: var(--bg-hover);
+  }
+
+  .r1-meta-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 4px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    min-height: 22px;
+  }
+  .r1-meta-title {
+    color: var(--text-main);
+    font-weight: 600;
+  }
+
+  .r1-stage-wrap {
+    position: relative;
+    width: 100%;
+    height: max(780px, calc(100vh - 188px));
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+  }
+
+  /* 5 席后台预加载，严禁 display:none / hidden，仅 visibility 叠层 + inert 实现 0ms 秒切 */
+  .r1-pane {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+    background: var(--bg-main);
+  }
+  .r1-pane[data-active="true"] {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 2;
+  }
+  .r1-pane > [data-nbdev-embed] {
+    width: 100%;
+    height: 100%;
+  }
+  .r1-pane iframe {
+    width: 100% !important;
+    height: 100% !important;
+    border: 0 !important;
+    display: block;
+  }
+
+  .r1-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .r1-table th, .r1-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--divider);
+    vertical-align: top;
+  }
+  .r1-table th {
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body class="antialiased">
+<main class="r1-shell">
+  <section
+    data-nbdev-question="nbdev-shell-redesign-r1-pick"
+    data-nbdev-type="single"
+    data-nbdev-layout="ribbon"
+    data-nbdev-options="s01:S01 宣纸浮岛双层壳|s02:S02 瑞士精装无框画布|s03:S03 暖墨对比轻轨|s04:S04 原生窗口与两态轨|s05:S05 顶部轻标签工作台"
+    data-nbdev-recommend="s01"
+    class="flex flex-col gap-2.5"
+  >
+    <h2>nbdev 整套外壳重塑（基于 S03 图标轨 · 5 席自由设计）：选哪一套外壳为主骨架进入 R2 定稿与真机实装？</h2>
+    <p data-nbdev-desc>5 席全部基于你选定的 S03 图标轨 + 可抽拉侧栏，均可真实点击穿梭「首页 / 蜂群中枢 / Work / 总控台 / 评审板」并体验展开侧栏零挤压。推荐 S01 宣纸浮岛双层壳（与 NeuroBook 主应用圆角浮岛质感一脉相承）；偏爱极简无框书房看 S02，偏爱高对比暖墨轻轨看 S03，偏爱原生桌面居中搜索胶囊看 S04，偏爱顶部工作区多标签秒切看 S05；想跨席融合请选「其他，按我说的来」。</p>
+
+    <div class="r1-bar" data-nbdev-skip>
+      <div class="r1-tabs" role="tablist" aria-label="5 席 nbdev 整壳方案切换">
+        <button type="button" class="r1-tab" role="tab" data-seat="s01" aria-selected="true">
+          <span data-nb-icon="layers"></span><span class="r1-num">1</span><span class="r1-tab-label" data-label="宣纸浮岛双层壳">宣纸浮岛双层壳</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s02" aria-selected="false">
+          <span data-nb-icon="book-open"></span><span class="r1-num">2</span><span class="r1-tab-label" data-label="瑞士无框书房">瑞士无框书房</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s03" aria-selected="false">
+          <span data-nb-icon="panel-left"></span><span class="r1-num">3</span><span class="r1-tab-label" data-label="暖墨对比轻轨">暖墨对比轻轨</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s04" aria-selected="false">
+          <span data-nb-icon="app-window"></span><span class="r1-num">4</span><span class="r1-tab-label" data-label="原生窗口两态轨">原生窗口两态轨</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s05" aria-selected="false">
+          <span data-nb-icon="folders"></span><span class="r1-num">5</span><span class="r1-tab-label" data-label="顶部轻标签工作台">顶部轻标签工作台</span>
+        </button>
+      </div>
+
+      <div class="r1-actions">
+        <button type="button" class="r1-btn" id="btn-prev" title="切换到上一席">
+          <span data-nb-icon="chevron-left"></span>上一席
+        </button>
+        <button type="button" class="r1-btn" id="btn-next" title="切换到下一席">
+          下一席<span data-nb-icon="chevron-right"></span>
+        </button>
+        <button type="button" class="r1-btn" id="btn-fullscreen" title="全屏试玩当前方案">
+          <span data-nb-icon="expand"></span>全屏试玩
+        </button>
+      </div>
+    </div>
+
+    <div class="r1-meta-strip" data-nbdev-skip>
+      <div>
+        <span class="r1-meta-title" id="active-seat-title">S01 · 宣纸浮岛双层壳（与 NeuroBook 母体同源）</span>
+        <span class="mx-2 opacity-40">·</span>
+        <span id="active-seat-summary">暖宣纸底盘承托独立圆角侧浮岛与亮纸面主浮岛，52px 轻轨直落底盘，44px 零双层岛头 + @container 容器自适配</span>
+      </div>
+      <div class="text-xs opacity-75">5 席后台预加载 · 0ms 瞬切 · 数字键 1–5 快切</div>
+    </div>
+
+    <div class="r1-stage-wrap" id="r1-stage">
+      <div class="r1-pane" data-seat-pane="s01" data-active="true">
+        <div data-nbdev-embed="s01/index.html" data-height="880" data-title="S01 宣纸浮岛双层壳"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s02" data-active="false" inert>
+        <div data-nbdev-embed="s02/index.html" data-height="880" data-title="S02 瑞士精装书房无框画布"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s03" data-active="false" inert>
+        <div data-nbdev-embed="s03/index.html" data-height="880" data-title="S03 暖墨对比轻轨 × 亮宣纸主画布"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s04" data-active="false" inert>
+        <div data-nbdev-embed="s04/index.html" data-height="880" data-title="S04 原生桌面窗口感 · 悬浮胶囊顶栏 + 智能两态轨"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s05" data-active="false" inert>
+        <div data-nbdev-embed="s05/index.html" data-height="880" data-title="S05 高频多任务工作台 · 顶部无框轻标签条"></div>
+      </div>
+    </div>
+  </section>
+
+  <details data-nbdev-archive>
+    <summary>附：5 套整壳美学方向与交互特点速览（只作参考对照，不需要答）</summary>
+    <div class="px-4 pb-4 pt-2">
+      <table class="r1-table">
+        <thead>
+          <tr>
+            <th>席位</th>
+            <th>整壳美学方向</th>
+            <th>核心壳层亮点</th>
+            <th>适用偏好</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="r1-num font-semibold">S01</td>
+            <td>宣纸浮岛双层壳（推荐）</td>
+            <td>NeuroBook 主应用同源圆角浮岛（暖底盘 + 侧浮岛 + 主纸浮岛），零双层 44px 岛头，卡片内嵌 2× 实拍</td>
+            <td>最想要 `nbdev` 与 NeuroBook 桌面版长得像同一家出品的精致圆角浮岛</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S02</td>
+            <td>瑞士精装书房无框画布</td>
+            <td>极细 1px 开放发丝线、衬线大标题与高留白编辑部节奏；侧栏支持「固定停靠 / 毛玻璃轻抽屉」一键切换</td>
+            <td>最看重极致简约、少画框线、安静书房阅读与巡检气质</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S03</td>
+            <td>暖墨对比轻轨 × 亮宣纸画布</td>
+            <td>52px 略深松烟暖墨左轨一眼区分导航与画布，支持不离当前页的毛玻璃「蜂群速览浮卡」</td>
+            <td>希望导航轨与内容区主次极其分明、随时悬停/轻点偷看蜂群进度</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S04</td>
+            <td>原生窗口感 + 两态智能轨</td>
+            <td>48px 图标轨可一键展开为 164px 中文宽轨；顶栏正中设 Spotlight 式悬浮搜索胶囊</td>
+            <td>偏好 macOS 原生应用呼吸感、偶尔想展开图标文字防忘图标含义</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S05</td>
+            <td>高频多任务轻标签工作台</td>
+            <td>在 48px 图标轨之上加一条无灰底槽、无彩色上边框的纸质工作区标签条（首页 / w00076 / w00074 / 评审板 0ms 秒切）</td>
+            <td>经常在首页、多个蜂群总控台和评审板之间高频来回穿梭</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  const SEATS = [
+    { id: "s01", title: "S01 · 宣纸浮岛双层壳（与 NeuroBook 母体同源）", summary: "暖宣纸底盘承托独立圆角侧浮岛与亮纸面主浮岛，52px 轻轨直落底盘，44px 零双层岛头 + @container 容器自适配" },
+    { id: "s02", title: "S02 · 瑞士精装书房无框画布", summary: "极细 1px 开放发丝线、衬线展示标题与三档宣纸明度，侧栏支持固定停靠与毛玻璃轻抽屉平滑切换" },
+    { id: "s03", title: "S03 · 暖墨对比轻轨 × 亮宣纸主画布", summary: "微深松烟色 52px 图标轨一眼立住空间秩序，内置毛玻璃蜂群速览浮卡与 42px 极简居中搜索顶栏" },
+    { id: "s04", title: "S04 · 原生桌面窗口感（悬浮搜索胶囊 + 智能两态轨）", summary: "48px/164px 智能展开左轨 + 48px 原生居中 Spotlight 搜索胶囊顶栏，跨五视图零割裂" },
+    { id: "s05", title: "S05 · 高频多任务工作台（图标轨 + 顶部无框轻标签）", summary: "48px 左轨 + 顶部无底槽纸质工作区标签条（首页 / 多蜂群 / 评审板 1 步秒切，零上下文丢失）" }
+  ];
+
+  let currentIndex = 0; // 默认停在推荐席 S01
+  let activeTheme = "light";
+
+  const tabs = Array.from(document.querySelectorAll(".r1-tab"));
+  const panes = Array.from(document.querySelectorAll(".r1-pane"));
+  const titleEl = document.getElementById("active-seat-title");
+  const summaryEl = document.getElementById("active-seat-summary");
+
+  function selectSeatByIndex(idx) {
+    const safeIdx = ((idx % SEATS.length) + SEATS.length) % SEATS.length;
+    currentIndex = safeIdx;
+    const seat = SEATS[safeIdx];
+    for (const tab of tabs) {
+      tab.setAttribute("aria-selected", tab.dataset.seat === seat.id ? "true" : "false");
+    }
+    for (const pane of panes) {
+      const active = pane.dataset.seatPane === seat.id;
+      pane.dataset.active = active ? "true" : "false";
+      pane.inert = !active;
+    }
+    if (titleEl) titleEl.textContent = seat.title;
+    if (summaryEl) summaryEl.textContent = seat.summary;
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      const idx = SEATS.findIndex((s) => s.id === tab.dataset.seat);
+      if (idx >= 0) selectSeatByIndex(idx);
+    });
+  }
+
+  document.getElementById("btn-prev")?.addEventListener("click", () => selectSeatByIndex(currentIndex - 1));
+  document.getElementById("btn-next")?.addEventListener("click", () => selectSeatByIndex(currentIndex + 1));
+  document.getElementById("btn-fullscreen")?.addEventListener("click", () => {
+    const seat = SEATS[currentIndex];
+    if (window.nbdev && window.nbdev.stage && typeof window.nbdev.stage.openFullscreen === "function") {
+      window.nbdev.stage.openFullscreen(seat.id + "/index.html", seat.title);
+    } else {
+      window.open(seat.id + "/index.html", "_blank", "noopener");
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable)) return;
+    if (e.key >= "1" && e.key <= "5") {
+      selectSeatByIndex(Number(e.key) - 1);
+    }
+  });
+
+  function pushThemeToFrames(theme) {
+    for (const frame of document.querySelectorAll(".r1-pane iframe")) {
+      try {
+        frame.contentWindow?.postMessage({ type: "nbdev-theme", theme }, "*");
+      } catch {}
+    }
+  }
+
+  function syncTheme(theme) {
+    if (theme === "dark" || theme === "light") {
+      activeTheme = theme;
+      document.documentElement.dataset.nbAppearance = theme;
+      pushThemeToFrames(theme);
+    }
+  }
+  if (window.nbdev && window.nbdev.context && window.nbdev.context.theme) {
+    syncTheme(window.nbdev.context.theme);
+  }
+  if (window.nbdev && typeof window.nbdev.onContextChange === "function") {
+    window.nbdev.onContextChange((ctx) => {
+      if (ctx && ctx.theme) syncTheme(ctx.theme);
+    });
+  }
+  window.setTimeout(() => pushThemeToFrames(activeTheme), 1000);
+})();
+</script>
+</body>
+</html>

@@ -17,8 +17,8 @@ export interface TestWindowClient {
     close(): void;
 }
 
-/** `serverUrl` 是以斜杠结尾的页面地址，`id` 在同一个服务端上不重复。 */
-export async function openTestWindow(serverUrl: string, id: string): Promise<TestWindowClient> {
+/** `serverUrl` 是以斜杠结尾的页面地址，`id` 在同一个服务端上不重复。`plugin` 是服务端看到的调用方，只认某个插件的方法才要给。 */
+export async function openTestWindow(serverUrl: string, id: string, plugin = `test.${id}`): Promise<TestWindowClient> {
     const body: unknown = await (await fetch(new URL(BROWSER_BOOTSTRAP_PATH, serverUrl))).json();
     if (!Value.Check(BrowserBootstrapSchema, body)) throw new Error("浏览器引导的形状不对");
     const node = createRemoteNode({instance: {id, kind: "browser", role: "client", project: null, client: id}});
@@ -26,7 +26,7 @@ export async function openTestWindow(serverUrl: string, id: string): Promise<Tes
     const connected = await node.connect(link);
     if (!connected.ok) throw new Error(`连不上 RPC 端口：${connected.message}`);
     let captured: ActivationContext | null = null;
-    const page: PluginDefinition = {id: `test.${id}`, entries: [{id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+    const page: PluginDefinition = {id: plugin, entries: [{id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
         captured = context;
         return {};
     }}]};

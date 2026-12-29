@@ -2,6 +2,7 @@
     "views": {
         "list": {
             "title": "Background Tasks",
+            "stripRunning": "{{count}} running",
             "actions": {
                 "nbook": {
                     "tasks": {

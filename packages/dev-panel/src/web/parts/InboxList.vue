@@ -15,8 +15,11 @@ const props = withDefaults(defineProps<{
     sessionTitles: Readonly<Record<string, SessionTitle>>;
     /** 本机未交草稿摘要（键为 `workId/taskId/artifactId`，由宿主读取后传入，t29 第 1 批）。 */
     drafts?: Readonly<Record<string, AnswerDraftSummary>>;
+    /** 第一行给实心主按钮；一页只有一个主按钮，前面已经有别的待办时传 false。 */
+    lead?: boolean;
 }>(), {
     drafts: () => ({}),
+    lead: false,
 });
 const emit = defineEmits<{navigate: [href: string]}>();
 const rows = computed(() => groupInbox(props.items));
@@ -61,7 +64,7 @@ function follow(event: MouseEvent, href: string): void {
     </p>
     <ul v-else class="flex flex-col">
         <li
-            v-for="row in rows"
+            v-for="(row, index) in rows"
             :key="row.kind === 'artifact' ? row.key : `conflict:${row.label}`"
             class="nbdev-divider border-b last:border-b-0"
         >
@@ -115,7 +118,7 @@ function follow(event: MouseEvent, href: string): void {
                 </span>
                 <span
                     class="nbdev-inbox-cta self-end sm:self-center"
-                    :class="drafts[row.key] ? 'is-primary' : 'is-secondary'"
+                    :class="lead && index === 0 ? 'is-primary' : 'is-secondary'"
                     aria-hidden="true"
                 >
                     {{ drafts[row.key] ? "继续审阅" : "开始审阅" }}

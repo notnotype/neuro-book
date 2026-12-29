@@ -1,0 +1,578 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobook.dev/schemas/swarm/v1/swarm-budget-policy.schema.json",
+  "title": "Universal Swarm Dual-Gate Budget & Throttling Policy",
+  "description": "32 席上限 / 256 有成本工作尝试预算（基点 + 最大余数法精确闭合）+ 闸门 A（滞回防抖与多桶配额）+ 闸门 B（重算通行证租约）策略契约（Draft 2020-12）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "policyId",
+    "policyVersion",
+    "concurrency",
+    "callBudget",
+    "hostProfile",
+    "gateAEffectiveSlots",
+    "gateBHeavyPermits",
+    "modelRouting"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": "swarm.budget-policy/v1"
+    },
+    "policyId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "policyVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "modelsSource": {
+      "type": ["string", "null"],
+      "description": "可选的选模参考文档路径，通用项目可为 null。"
+    },
+    "concurrency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxParallelAgents", "minGuaranteedAgents", "reservedSystemSeats", "maxLaunchBatchSize"],
+      "properties": {
+        "maxParallelAgents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128,
+          "default": 32,
+          "description": "并发硬上限（绝非开局目标）。"
+        },
+        "minGuaranteedAgents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 2,
+          "description": "高压降频时仅保留控制能力的底线，不触发新业务派发。"
+        },
+        "reservedSystemSeats": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["l0Chief", "auditMin"],
+          "properties": {
+            "l0Chief": {
+              "type": "integer",
+              "const": 1
+            },
+            "auditMin": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            }
+          }
+        },
+        "maxLaunchBatchSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 4,
+          "description": "单波次最多同时发出多少个启动请求，逐个核对完整回执后再开下一批。"
+        }
+      }
+    },
+    "callBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "totalCallBudget",
+        "poolsBps",
+        "remainderTieBreakOrder",
+        "perTeamSoftCapRatio",
+        "forbidL0ReserveRaid",
+        "allowOwnerApprovedReallocation",
+        "exhaustionAction"
+      ],
+      "description": "以有成本工作尝试数计费；三池采用基点（合计严格等于 10000）+ 最大余数法分配整数额度。",
+      "properties": {
+        "totalCallBudget": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 4096,
+          "default": 256
+        },
+        "poolsBps": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mainlineBps", "reworkBps", "dynamicReserveBps"],
+          "properties": {
+            "mainlineBps": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 9000,
+              "default": 7000
+            },
+            "reworkBps": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 5000,
+              "default": 2000
+            },
+            "dynamicReserveBps": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 4000,
+              "default": 1000
+            }
+          }
+        },
+        "remainderTieBreakOrder": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["mainline", "rework", "dynamicReserve"]
+          },
+          "default": ["mainline", "rework", "dynamicReserve"]
+        },
+        "perTeamSoftCapRatio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.6,
+          "default": 0.25
+        },
+        "forbidL0ReserveRaid": {
+          "const": true,
+          "description": "禁止 L0 自行将 dynamicReserve 转作常规超支；任何跨池调剂均须 Owner 明确审批金额。"
+        },
+        "allowOwnerApprovedReallocation": {
+          "type": "boolean",
+          "default": true
+        },
+        "exhaustionAction": {
+          "type": "string",
+          "enum": ["pause-new-dispatches", "drain-running-only", "escalate-owner"],
+          "default": "drain-running-only"
+        }
+      }
+    },
+    "hostProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpuCores", "totalMemoryGiB", "totalSwapGiB"],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "cpuCores": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        },
+        "totalMemoryGiB": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "totalSwapGiB": {
+          "type": "number",
+          "minimum": 0
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "gateAEffectiveSlots": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "formula",
+        "samplingIntervalSeconds",
+        "staleTelemetryMaxAgeSeconds",
+        "hysteresis",
+        "ramTiers",
+        "swapGuard",
+        "loadTiers",
+        "tokenTiers"
+      ],
+      "properties": {
+        "formula": {
+          "const": "min(hardCap, ramTier, loadTier, tokenTier)"
+        },
+        "samplingIntervalSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 300,
+          "default": 15
+        },
+        "staleTelemetryMaxAgeSeconds": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 600,
+          "default": 60,
+          "description": "宿主或配额遥测超过此时长视为陈旧，新派发容量安全归 0。"
+        },
+        "hysteresis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scaleDownImmediate",
+            "scaleUpCooldownSeconds",
+            "scaleUpStepMax",
+            "ramRecoveryMarginGiB",
+            "loadRecoveryMarginPerCore",
+            "swapRecoveryMaxUsedRatio",
+            "swapRecoveryMaxGrowthMiBPerMin"
+          ],
+          "properties": {
+            "scaleDownImmediate": {
+              "const": true
+            },
+            "scaleUpCooldownSeconds": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 600,
+              "default": 60
+            },
+            "scaleUpStepMax": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16,
+              "default": 4
+            },
+            "ramRecoveryMarginGiB": {
+              "type": "number",
+              "minimum": 0.1,
+              "default": 0.5
+            },
+            "loadRecoveryMarginPerCore": {
+              "type": "number",
+              "minimum": 0.05,
+              "default": 0.2
+            },
+            "swapRecoveryMaxUsedRatio": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 0.95,
+              "default": 0.75
+            },
+            "swapRecoveryMaxGrowthMiBPerMin": {
+              "type": "number",
+              "minimum": 0,
+              "default": 128
+            }
+          }
+        },
+        "ramTiers": {
+          "type": "array",
+          "minItems": 2,
+          "description": "按 minAvailableGiB 严格降序排列，末项必须为 0 兜底，maxSlots 单调非递增。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["minAvailableGiB", "maxSlots"],
+            "properties": {
+              "minAvailableGiB": { "type": "number", "minimum": 0 },
+              "maxSlots": { "type": "integer", "minimum": 1, "maximum": 128 }
+            }
+          }
+        },
+        "swapGuard": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["windowSeconds", "maxGrowthMiBPerMin", "penaltyMultiplier", "nonCompounding", "freezeDispatchAboveSwapUsedRatio"],
+          "properties": {
+            "windowSeconds": {
+              "type": "integer",
+              "const": 60
+            },
+            "maxGrowthMiBPerMin": {
+              "type": "number",
+              "minimum": 16
+            },
+            "penaltyMultiplier": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1,
+              "default": 0.5
+            },
+            "nonCompounding": {
+              "const": true,
+              "description": "仅对当轮原始上限执行单次乘法并向下取整，绝不逐轮累乘。"
+            },
+            "freezeDispatchAboveSwapUsedRatio": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "default": 0.8
+            }
+          }
+        },
+        "loadTiers": {
+          "type": "array",
+          "minItems": 2,
+          "description": "按 maxLoadPerCore 严格升序排列，maxSlots 单调非递增。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["maxLoadPerCore", "maxSlots"],
+            "properties": {
+              "maxLoadPerCore": { "type": "number", "exclusiveMinimum": 0 },
+              "maxSlots": { "type": "integer", "minimum": 1, "maximum": 128 }
+            }
+          }
+        },
+        "tokenTiers": {
+          "type": "array",
+          "minItems": 2,
+          "description": "按 minRemainingPct 严格降序排列，末项必须为 0 兜底，仅约束对应模型消费的渠道桶。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["minRemainingPct", "maxSlots"],
+            "properties": {
+              "minRemainingPct": { "type": "number", "minimum": 0, "maximum": 100 },
+              "maxSlots": { "type": "integer", "minimum": 0, "maximum": 128 },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "gateBHeavyPermits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decoupledFromAgentSlots",
+        "buildTypecheckPermits",
+        "browserPreviewPermits",
+        "combinedMemoryFloorGiB",
+        "mutualExclusionBelowFloor",
+        "lease"
+      ],
+      "properties": {
+        "decoupledFromAgentSlots": {
+          "const": true
+        },
+        "buildTypecheckPermits": {
+          "$ref": "#/$defs/PermitPool"
+        },
+        "browserPreviewPermits": {
+          "$ref": "#/$defs/PermitPool"
+        },
+        "combinedMemoryFloorGiB": {
+          "type": "number",
+          "minimum": 0.5
+        },
+        "mutualExclusionBelowFloor": {
+          "type": "boolean",
+          "default": true
+        },
+        "lease": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "heartbeatIntervalSeconds",
+            "suspectTimeoutSeconds",
+            "freezeCapacityOnSuspect",
+            "rejectStaleEpoch"
+          ],
+          "properties": {
+            "heartbeatIntervalSeconds": { "type": "integer", "minimum": 5, "maximum": 120, "default": 15 },
+            "suspectTimeoutSeconds": { "type": "integer", "minimum": 15, "maximum": 600, "default": 60 },
+            "freezeCapacityOnSuspect": { "const": true },
+            "rejectStaleEpoch": { "const": true }
+          }
+        }
+      }
+    },
+    "modelRouting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quotaSource", "activeMode", "modes", "roleBindings", "windowProtection"],
+      "description": "严禁在配置中嵌入任意 shell 探测命令；quotaSource 只接受封闭适配器枚举。",
+      "properties": {
+        "quotaSource": {
+          "type": "string",
+          "enum": ["orca-account-api", "static-snapshot", "none"]
+        },
+        "quotaMaxAgeSeconds": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 3600,
+          "default": 300
+        },
+        "activeMode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modes": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["description", "preferredProviders", "expiresAt", "fallbackMode"],
+            "properties": {
+              "description": { "type": "string", "minLength": 1 },
+              "preferredProviders": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "expiresAt": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "动态消耗策略的明确到期时刻；到达后自动回退 fallbackMode。"
+              },
+              "exitOnBucketRemainingPctBelow": {
+                "type": ["number", "null"],
+                "minimum": 0,
+                "maximum": 100
+              },
+              "fallbackMode": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "roleBindings": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/ModelRoleBinding"
+          }
+        },
+        "windowProtection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "fiveHourLowRemainingPct",
+            "resetBufferMinutes",
+            "sleepWhenAboveBuffer",
+            "sprintWhenWithinBuffer",
+            "forbidSprintWhenResetUnknown",
+            "neverSwitchModelMidSession"
+          ],
+          "properties": {
+            "fiveHourLowRemainingPct": { "type": "number", "minimum": 1, "maximum": 50, "default": 15 },
+            "resetBufferMinutes": { "type": "integer", "minimum": 5, "maximum": 120, "default": 30 },
+            "sleepWhenAboveBuffer": { "const": true },
+            "sprintWhenWithinBuffer": { "const": true },
+            "forbidSprintWhenResetUnknown": { "const": true },
+            "neverSwitchModelMidSession": { "const": true }
+          }
+        }
+      }
+    },
+    "extensions": {
+      "$ref": "swarm-topology.schema.json#/$defs/ExtensionBag"
+    }
+  },
+  "$defs": {
+    "PermitPool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "defaultPermits",
+        "maxPermits",
+        "lowMemPermits",
+        "lowMemThresholdGiB",
+        "stepPeakMemoryGiB",
+        "acquireTimeoutSeconds",
+        "coveredCommands"
+      ],
+      "properties": {
+        "defaultPermits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 1,
+          "description": "首日保守并发数（推荐 1），资源连续充裕经滞回才升至 maxPermits。"
+        },
+        "maxPermits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "lowMemPermits": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "lowMemThresholdGiB": {
+          "type": "number",
+          "minimum": 0.5
+        },
+        "stepPeakMemoryGiB": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "单次执行预计峰值内存，发放租约前核对可用内存是否满足峰值+系统余量。"
+        },
+        "acquireTimeoutSeconds": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 3600
+        },
+        "coveredCommands": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "ModelTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "model", "quotaBucket"],
+      "properties": {
+        "agent": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 },
+        "quotaBucket": {
+          "type": "string",
+          "minLength": 1,
+          "description": "该模型实际消耗的配额桶键（同桶模型共享限额，互不污染其他渠道）。"
+        },
+        "effort": { "type": ["string", "null"] }
+      }
+    },
+    "ModelRoleBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "primary", "fallbacks"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1 },
+        "primary": { "$ref": "#/$defs/ModelTarget" },
+        "modeOverrides": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/ModelTarget" }
+        },
+        "fallbacks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["trigger", "target"],
+            "properties": {
+              "trigger": {
+                "type": "string",
+                "enum": [
+                  "bucket-exhausted",
+                  "five-hour-sleep-protect",
+                  "provider-rate-limited",
+                  "model-unavailable"
+                ]
+              },
+              "target": { "$ref": "#/$defs/ModelTarget" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

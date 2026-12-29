@@ -9,7 +9,7 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, shallowRef, watch} from "vue";
 import type {Ref, ShallowRef} from "vue";
 
-import {SegmentedControl} from "@notnotype/nb-ui/components";
+import {ViewSwitch, type ViewSwitchOption} from "@notnotype/nb-ui/components";
 
 import type {CalendarDraftSlot, CanonReads} from "nbook/plugins/canon/shared/reads";
 
@@ -53,7 +53,13 @@ watch(tab, (now) => {
 onBeforeUnmount(() => {
     props.hub.front.value = null;
 });
-const options = computed(() => CAUSAL_HUB_TABS.map((value) => ({value, label: text(`hub.tabs.${value}`)})));
+const options = computed<ViewSwitchOption[]>(() =>
+    CAUSAL_HUB_TABS.map((value) => ({
+        value,
+        label: text(`hub.tabs.${value}`),
+        ...(value === "net" ? {iconClass: "i-lucide-git-fork"} : {}),
+    })),
+);
 
 state.ledger ??= newLedgerState();
 state.secrets ??= newSecretsState();
@@ -274,7 +280,17 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
     <div ref="root" class="chp" :class="{'is-hosted': hosted, 'is-stacked': hosted && stacked}" :style="vars" :data-causal-hub="hosted ? tab : undefined">
         <div v-if="hosted" class="chp-bar">
             <div ref="tabs" class="chp-tabs">
-                <SegmentedControl size="sm" :aria-label="text('hub.label')" :options="options" :model-value="tab" data-causal-hub-tabs @update:model-value="(value) => go(value as CausalHubTab)" />
+                <ViewSwitch
+                    size="sm"
+                    focus-ring="inset"
+                    :class="stacked ? 'max-w-none shrink-0' : ''"
+                    :item-class="stacked ? 'shrink-0 px-2 gap-1' : ''"
+                    :aria-label="text('hub.label')"
+                    :options="options"
+                    :model-value="tab"
+                    data-causal-hub-tabs
+                    @update:model-value="(value) => go(value as CausalHubTab)"
+                />
             </div>
         </div>
         <div class="chp-panes">
@@ -369,6 +385,9 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
     align-items: center;
     padding-left: 12px;
 }
+.chp:not(.is-stacked) .chp-tabs :deep([data-value="net"]) {
+    margin-right: 4px;
+}
 .chp.is-stacked .chp-bar {
     position: relative;
     flex: none;
@@ -376,10 +395,12 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
     padding: 4px 12px 0;
 }
 .chp.is-stacked .chp-tabs {
-    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
 }
-.chp.is-stacked .chp-tabs :deep([role="radiogroup"]) {
-    width: 100%;
+.chp.is-stacked .chp-tabs::-webkit-scrollbar {
+    display: none;
 }
 .chp-panes {
     position: relative;

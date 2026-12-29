@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t16-t16-scene-switch-polish
-status: active
-updated: 2026-12-28
+status: done
+updated: 2026-12-29
 ---
 
 # 场景/IDE 切换卡顿排查、顶栏落位、空白章提示与切景动画

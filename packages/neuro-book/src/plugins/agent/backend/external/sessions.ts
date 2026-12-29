@@ -14,7 +14,7 @@ import {realpath} from "node:fs/promises";
 import {resolve as resolvePath} from "node:path";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
-import type {SessionHeader, ToolImplementation, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
+import type {SessionHeader, SessionOwner, ToolImplementation, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 
 import {findProject} from "nbook/server/projects/find";
 import type {ProjectsService} from "nbook/shared/projects";
@@ -47,6 +47,8 @@ export interface OpenInput {
     readonly session: string | null;
     /** 外部对话 id：每场有自己的外部会话，记住的批准因此只对这一场有效。 */
     readonly chat?: string;
+    /** 工具按谁的归属改写单数地址（Bot 的外部对话能用 `bot://`）。会话头的归属仍是 `nbook.agent`，核对句柄靠它。 */
+    readonly owner?: SessionOwner;
 }
 
 /** 一次调用持有的会话：会话头（只读缓存）、会话上下文与按工具缓存的包装。 */
@@ -104,6 +106,8 @@ export class ExternalSessions {
     readonly #opening = new Map<string, Promise<OpenResult>>();
     /** 会话 id 是哈希，查不回客户端名：审批卡要显示它，所以记下每个会话是谁开的。 */
     readonly #clients = new Map<string, string>();
+    /** `OpenInput.owner`，按会话 id。每次调用都先 `open`，所以重启后不用从盘上找回。 */
+    readonly #owners = new Map<string, SessionOwner>();
 
     constructor(private readonly options: ExternalSessionsOptions) {}
 
@@ -156,7 +160,8 @@ export class ExternalSessions {
             release();
             return header;
         }
-        const {project, owner} = header.header;
+        const {project} = header.header;
+        const owner = this.#owners.get(session) ?? header.header.owner;
         const context: ToolSessionContext = {sessionId: session, profile: EXTERNAL_PROFILE, ...(project === undefined ? {} : {project}), ...(owner === undefined ? {} : {owner})};
         const wrapper = (toolId: string): ToolImplementation => {
             let found = held.wrappers.get(toolId);
@@ -187,11 +192,17 @@ export class ExternalSessions {
         return this.#clients.get(session) ?? null;
     }
 
+    /** 这个会话里的工具按谁的归属改写地址；没有另给归属时为 null。 */
+    ownerOf(session: string): SessionOwner | null {
+        return this.#owners.get(session) ?? null;
+    }
+
     async open(input: OpenInput): Promise<OpenResult> {
         if (!CLIENT_NAME_PATTERN.test(input.client.name)) return {ok: false, code: "invalid-client"};
         const opened = await this.#open(input);
         // 拿着句柄来的只补空缺：会话是按别的名字建的时候，不让后来的改掉它。
         if (opened.ok && (input.session === null || !this.#clients.has(opened.session))) this.#clients.set(opened.session, input.client.name);
+        if (opened.ok && input.owner !== undefined) this.#owners.set(opened.session, input.owner);
         return opened;
     }
 

@@ -5,20 +5,20 @@
 
 # WorkbenchSceneBar
 
-场景模式的顶栏内容（[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 输出 46 的“顶栏”与“顶栏让位”）：三段并排的单行，直接放进 [`WorkbenchTitleBar`](WorkbenchTitleBar.md) 的三栏网格里，没有自己的根元素。只画收到的场景、动作与条目，只发事件；命令、场景 store 与菜单会话都在外面。
+场景模式的顶栏内容（[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 输出 46 的“顶栏”与“顶栏让位”，w00076 t16 方案 A）：三段并排的单行，直接放进 [`WorkbenchTitleBar`](WorkbenchTitleBar.md) 的三栏网格里，没有自己的根元素。只画收到的场景、动作与条目，只发事件；命令、场景 store 与菜单会话都在外面。
 
 ## 布局
 
-- 左段：28px 的折展按钮，作品按钮（18px 的浅强调色线框书标、作品名、小箭头），再是 `leading` 条目画成的胶囊（6px 圆点加文字，`state` 为 `warning` 时换成提醒色）。没有左岛的场景里折展按钮留在原位、不可用，作品名不左右跳。
-- 中段：nb-ui `SegmentedControl` 的浅槽加滑块，各段等宽、高 26px，图标 13px。选中的那一段用描边加重，不改字重：改字重会让段宽变化，换场景时整条左右抖。
-- 右段：场景动作（计数是数字徽标，提醒是 6px 圆点，两样都有时只画计数）、明暗按钮、设置按钮（给了 `settings` 时；设置窗口开着时画成按下）、小一号的“场景 | IDE”。最窄一档放不下设置按钮，由作品菜单里的“设置”代替，那一项任何宽度都有。
-- 分档写在 `titlebar/scene-bar.ts` 的 `sceneBarTier`，左段根上带 `data-scene-tier`。传给它的宽先扣掉桌面窗口按钮的宽：中段居中，一边被占，两边都少这么多。分档用固定界线，不像 IDE 标题栏那样按实测宽度让位：三段的内容由场景声明，每个场景至多两枚动作，最长的一组在每档的下限都放得下。
-- 过渡只列颜色、阴影与箭头的旋转，减弱动效时都不过渡。滑块的动效归 `SegmentedControl`。
+- 左段：左上角干净留给作品按钮（18px 的浅强调色线框书标、作品名、小箭头），再是 `leading` 条目（如故事线“按章节自动”，6px 圆点加文字，`state` 为 `warning` 时换成提醒色）。不再把侧栏开关摆在顶栏左上（已下沉到左岛头右端与收起后的主区左上角）。前置条目与同排按钮统一 `28px` 高度、`8px` 圆角（`--radius-button-md`），不再使用 `999px` 过圆胶囊。
+- 中段：使用无底槽浮纸 [`ViewSwitch`](../../../../../../../packages/nb-ui/src/components/controls/ViewSwitch.md)（`size="sm"`，单格高 `28px`、圆角 `--radius-button-md` 即 `8px`，图标 `13px`，粗体预留宽 `.nb-ui-bold-stable`，切换零挪位）。宽够（`≥ 1020px` 时 6 景含扮演及放得下的插件自定义场景）全部平铺展开，绝不再只藏 1 个场景进“更多”；宽度不足以全部放下时，整排场景收敛为单个「当前场景 ▾」下拉选择器（最小宽 `96px`，防切换场景名时居中跳动）。
+- 右段：其它 Bot 等你处理的状态点（`botWaiting` 为真时亮一枚 8px `--status-warning` 静态圆点，不写 Bot 名，点它发 `focus-waiting-bot`）、场景动作（计数是数字徽标，提醒是 6px 圆点，两样都有时只画计数）、明暗按钮，以及无底槽浮纸 `ViewSwitch`「场景 / IDE」（`28px` 高、`8px` 圆角）。设置齿轮已移出场景顶栏右段（保留在作品菜单、快捷键与左栏底部），为居中 6 景腾出 60–90px 呼吸空间。
+- 分档与平铺判定写在 `titlebar/scene-bar.ts` 的 `sceneBarTier` 与 `scenesFitInline`，左段根上带 `data-scene-tier`。传给它的宽先扣掉桌面窗口按钮的宽：中段居中，一边被占，两边都少这么多。`wide`（≥ 1180）动作带字、6 景全展；`medium`（1020–1179）动作收为纯图标、6 景全展；`compact`（720–1019）场景条整收为「当前场景 ▾」下拉、作品名与前置条目保留；`narrow`（< 720）作品名、前置条目与动作收进作品菜单、模式切换收为单枚 `IDE` 按钮。
+- 过渡只列颜色、阴影与箭头的旋转，减弱动效时都不过渡。浮纸切换的动效归 `ViewSwitch`。
 
 ## 交互
 
 - 选当前场景、选“场景”都不发事件。
-- 作品菜单由外面给（`menuItems`）；收进去的胶囊与动作排在最前，id 带 `ITEM_PREFIX`、`SCENE_ACTION_PREFIX`，外面按前缀分派。
+- 作品菜单由外面给（`menuItems`，含设置与应用菜单）；最窄档收进去的前置条目与动作排在最前，id 带 `ITEM_PREFIX`、`SCENE_ACTION_PREFIX`，外面按前缀分派。
 - 作品按钮带 `data-titlebar-menu-entry`：Alt、F10 聚焦它。
 
 ## 数据
@@ -30,14 +30,12 @@ type Props = {
     project: string | null;
     scenes: ReadonlyArray<{id: string; title: string; icon: string; description?: string}>;
     activeSceneId: string | undefined;
-    /** 左岛的显隐；这个场景没有左岛时为 null。 */
-    sidebar: {open: boolean; disabled: boolean} | null;
     actions: ReadonlyArray<ShownSceneAction>;
     /** `workbench.titlebar-items` 里 `alignment: "left"` 的。 */
     leading: ReadonlyArray<StripEntry>;
     appearance: "light" | "dark";
-    /** 设置窗口此刻开着没有；没有打开它的命令时为 null，不画。 */
-    settings: {open: boolean} | null;
+    /** 是否有其它 Bot 正在等你处理：为真时在右段最前亮一枚安静的状态点。 */
+    botWaiting?: boolean;
     menuItems: DropdownMenuItemData[];
 };
 type Emits = {
@@ -45,11 +43,10 @@ type Emits = {
     "menu-open": [open: boolean];
     "select-scene": [sceneId: string];
     "set-mode": [mode: "scene" | "ide"];
-    "toggle-sidebar": [];
     "run-action": [actionId: string];
     "run-item": [itemId: string];
     "toggle-appearance": [];
-    "toggle-settings": [];
+    "focus-waiting-bot": [];
 };
 ```
 

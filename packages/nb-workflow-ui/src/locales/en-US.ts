@@ -53,8 +53,16 @@ export default {
     },
     timeline: {label: "Timeline", node: "Node", duration: "Duration", steps: "Steps", prepare: "Preparation", finish: "Wrap-up", round: "{{label}} · round {{round}}", waited: "Waited {{duration}}", empty: "No steps have started"},
     chain: {label: "Progress", more: "{{count}} more", hidden_one: "{{count}} step hidden", hidden_other: "{{count}} steps hidden"},
+    card: {
+        stepAt: "Step {{current}}/{{total}}",
+        allDone_one: "All {{count}} step verified",
+        allDone_other: "All {{count}} steps verified",
+        decide: "Decide",
+        view: "View",
+    },
     inspector: {
         label: "Node details",
+        close: "Close node details",
         round: "Round {{round}}",
         model: "Model",
         duration: "Duration",

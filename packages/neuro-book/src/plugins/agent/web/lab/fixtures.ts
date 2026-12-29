@@ -1,5 +1,6 @@
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type ExternalAccessPage from "nbook/plugins/agent/web/components/ExternalAccessPage.vue";
+import type ExternalUsagePage from "nbook/plugins/agent/web/components/ExternalUsagePage.vue";
 import type RequestTracePage from "nbook/plugins/agent/web/components/RequestTracePage.vue";
 import type StatusLinePage from "nbook/plugins/agent/web/components/StatusLinePage.vue";
 import {agentSettings} from "nbook/plugins/agent/shared/settings";
@@ -32,6 +33,11 @@ import type CodexUsagePopover from "nbook/plugins/agent/web/components/CodexUsag
 import {codexOverviewSample, sampleMoment} from "./codex-samples";
 import {externalApprovalSamples} from "./external-approval-samples";
 import type ExternalApprovals from "nbook/plugins/agent/web/components/ExternalApprovals.vue";
+import type BotPanelShowcase from "nbook/plugins/agent/web/components/BotPanelShowcase.vue";
+import type BotMultibotShowcase from "nbook/plugins/agent/web/components/BotMultibotShowcase.vue";
+import type BotQuickSwitch from "nbook/plugins/agent/web/components/BotQuickSwitch.vue";
+import type BotFloatShell from "nbook/plugins/agent/web/components/BotFloatShell.vue";
+import {AVATAR_AYAN, AVATAR_LYRA, AVATAR_NOVA, AVATAR_XIAOMAN} from "nbook/plugins/agent/web/components/showcase-samples";
 
 /**
  * 场景登记。这不是第二份组件清单——组件清单由 component-index 扫文档得到，
@@ -55,11 +61,32 @@ const SKILL_PAGE_ENTRIES: readonly SkillEntry[] = [
 
 
 export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof ExternalUsagePage>({
+        component: "ExternalUsagePage",
+        noInput: "挂载完整 SettingsWindow 驱动「外部 Agent」5 个常驻左栏子页与「服务商与模型」对称互跳",
+        defaultHeight: 780,
+        scenes: [
+            {id: "usage-ready", label: "共用 · 用量：Codex 双环仪盘（86% 偏紧告警）+ Antigravity 双模型组 + 底部备用可换模型"},
+            {id: "usage-exhausted", label: "共用 · 用量：Codex 100% 满额红 + 一眼结论满额提示"},
+            {id: "usage-payg-failed", label: "共用 · 用量：API 密钥按量计费 + 另一家拉取失败可重试"},
+            {id: "access-desktop", label: "共用 · 读写作品：两档审批 + 已记住规则 + 桌面常驻 + 下半卡单行安静本地服务"},
+            {id: "access-service-expanded", label: "共用 · 读写作品：下半卡展开本地服务详情（端口顺延与多实例排障）"},
+            {id: "mcp-enabled", label: "共用 · 接入配置：无底槽连接方式切换 + 选作品 + 三张品牌配置卡"},
+            {id: "mcp-disabled", label: "共用 · 接入配置：外部总开关关闭提示与一键开启读写权限"},
+            {id: "codex-ready", label: "本机程序 · Codex：正常可用 + 启用开关 + 折叠程序位置 + 零横线模型清单"},
+            {id: "codex-not-installed", label: "本机程序 · Codex：未安装官方引导、复制命令与手动填路径"},
+            {id: "antigravity-ready", label: "本机程序 · Antigravity：Google AI Ultra + Gemini/Claude/Orchestrator 清单"},
+            {id: "antigravity-logged-out", label: "本机程序 · Antigravity：未登录唤起官方登录与终端命令参考"},
+            {id: "english", label: "英文界面（en-US，740px/390px 窄窗自动折成顶栏下拉）"},
+        ],
+        load: async () => (await import("./ExternalUsagePageFixture.vue")).default,
+    }),
     defineLabFixture<SettingsPageSubject<typeof ExternalAccessPage>>({
         component: "ExternalAccessPage",
         scenes: [
             {id: "default", label: "缺省（浏览器）：能读写，写入都放手", input: {props: {showTerminalCommand: false}}},
-            {id: "desktop", label: "桌面版：含关窗留系统托盘与终端 nbook 命令", input: {props: {showTerminalCommand: true}}},
+            {id: "with-rules", label: "带 3 条已记住规则：展开查看人话翻译与逐条撤回", input: {props: {showTerminalCommand: false}}},
+            {id: "desktop", label: "桌面版：含关窗留系统托盘、终端 nbook 命令与已记住规则", input: {props: {showTerminalCommand: true}}},
             {id: "off", label: "总开关关着：写入的审批方式停用", input: {props: {showTerminalCommand: false}}},
             {id: "off-english", label: "英文界面：总开关关着", input: {props: {showTerminalCommand: false}}},
         ],
@@ -208,6 +235,8 @@ export const fixtures: LabFixture[] = [
         component: "ModelDoor",
         scenes: [
             {id: "default", label: "还没有模型：插图、一句话与“接上模型”", input: {props: {name: "星璃"}}},
+            {id: "full-page", label: "编辑区整页对话：统一极简第一屏（单“接上模型”入口）", input: {props: {name: "星璃"}}},
+            {id: "other-bot", label: "非星璃 Bot：用该 Bot 自己的头像", input: {props: {name: "织女", avatar: `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='32' fill='#dce7f5'/><circle cx='32' cy='26' r='11' fill='#4b6b94'/><path d='M14 56c3-11 11-16 18-16s15 5 18 16' fill='#4b6b94'/></svg>")}`}}},
             {id: "english", label: "英文界面", input: {props: {name: "Lyra"}}},
             {id: "default-narrow", label: "390px 宽", input: {props: {name: "星璃"}}},
         ],
@@ -229,6 +258,7 @@ export const fixtures: LabFixture[] = [
         component: "ContactCover",
         scenes: [
             {id: "no-model", label: "还没有模型：第一屏", input: {props: {cover: {kind: "no-model", name: "星璃"}}}},
+            {id: "no-model-page", label: "编辑区整页对话：统一第一屏盖层（底层对话淡出、无双按钮）", input: {props: {cover: {kind: "no-model", name: "星璃"}}}},
             {id: "no-model-narrow", label: "还没有模型、390px 宽", input: {props: {cover: {kind: "no-model", name: "星璃"}}}},
             {id: "no-model-pending", label: "点了联系人才发现没有模型", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "no-model"}}}}},
             {id: "opening", label: "正在打开", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "opening"}}}}},
@@ -345,5 +375,82 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面（按 390 宽看按钮换行）", input: {props: {items: externalApprovalSamples("english")}}},
         ],
         load: async () => withAgentPageText((await import("./ExternalApprovalsFixture.vue")).default),
+    }),
+    defineLabFixture<typeof BotPanelShowcase>({
+        component: "BotPanelShowcase",
+        defaultHeight: 800,
+        scenes: [
+            {id: "approval", label: "批准卡（长段改稿）：完整三层名单 + 对话流 + 展开态多段清样对比", input: {props: {scene: "approval"}}},
+            {id: "approval-third-party", label: "批准卡（第三方插件）：常显完整工具 ID 与不折叠参数", input: {props: {scene: "approval-third-party"}}},
+            {id: "question", label: "提问卡：完整面板 + 展开态 4 选项大块与数字键", input: {props: {scene: "question"}}},
+            {id: "running", label: "进行中：3 路派活批活条 + 底部“2 件在做”汇总条", input: {props: {scene: "running"}}},
+            {id: "files", label: "记忆与文件：检索目录、抽页精读、就地编辑与保存", input: {props: {scene: "files"}}},
+            {id: "files-empty", label: "记忆与文件：还没有共享记忆", input: {props: {scene: "files-empty"}}},
+            {id: "subchat", label: "副聊天：35px 极轻标题流、就地改名与回主聊天", input: {props: {scene: "subchat"}}},
+        ],
+        load: async () => withAgentPageText((await import("./BotPanelShowcaseFixture.vue")).default),
+    }),
+    defineLabFixture<typeof BotMultibotShowcase>({
+        component: "BotMultibotShowcase",
+        defaultHeight: 780,
+        scenes: [
+            {id: "quick-switch", label: "右栏高频 Bot 小头像快切：当前名牌微抬 + 其余搭子 24px 头像与等待提示点 + 名单展开", input: {props: {scene: "quick-switch"}}},
+            {id: "quick-switch-320", label: "窄右栏 320px 自动收起：仅留当前名牌与未读点，+ / … 零挤压", input: {props: {scene: "quick-switch-320"}}},
+            {id: "qq-float-wide", label: "QQ 式双栏独立沟通浮窗（840×620 宽双栏：左 236px 常驻名单 + 右完整对话）", input: {props: {scene: "qq-float-wide"}}},
+            {id: "qq-float-narrow", label: "QQ 式独立沟通浮窗（560px 窄窗自动单栏 + 滑出名单抽屉 + 停靠回右栏）", input: {props: {scene: "qq-float-narrow"}}},
+            {id: "quick-switch-english", label: "英文界面：高频快切与右栏两层头验证", input: {props: {scene: "quick-switch-english"}}},
+        ],
+        load: async () => withAgentPageText((await import("./BotMultibotShowcaseFixture.vue")).default),
+    }),
+    defineLabFixture<typeof BotQuickSwitch>({
+        component: "BotQuickSwitch",
+        scenes: [
+            {
+                id: "four-bots",
+                label: "4 位高频搭子：当前 Bot 温润微抬高亮 + 等待橙点 + 未读淡点",
+                input: {
+                    props: {
+                        label: "高频搭子快切",
+                        currentKey: "nbook.bots/lyra",
+                        containerWidth: 460,
+                        contacts: [
+                            {key: "nbook.bots/lyra", name: "星璃", avatar: AVATAR_LYRA, activity: "idle", unread: 0},
+                            {key: "nbook.bots/ayan", name: "阿砚", avatar: AVATAR_AYAN, activity: "waiting", unread: 1, status: {kind: "waiting", text: "等你确认改稿"}},
+                            {key: "nbook.bots/xiaoman", name: "小满", avatar: AVATAR_XIAOMAN, activity: "idle", unread: 2},
+                            {key: "nbook.bots/nova", name: "新星", avatar: AVATAR_NOVA, activity: "running", unread: 0, status: {kind: "running", text: "在做 1 件事"}},
+                        ],
+                    },
+                },
+            },
+            {
+                id: "narrow-collapsed",
+                label: "窄栏 320px 自动收起（≤ 340px 不渲染快切头像）",
+                input: {
+                    props: {
+                        label: "高频搭子快切",
+                        currentKey: "nbook.bots/lyra",
+                        containerWidth: 320,
+                        contacts: [
+                            {key: "nbook.bots/lyra", name: "星璃", avatar: AVATAR_LYRA, activity: "idle", unread: 0},
+                            {key: "nbook.bots/ayan", name: "阿砚", avatar: AVATAR_AYAN, activity: "waiting", unread: 1},
+                        ],
+                    },
+                },
+            },
+        ],
+        load: async () => createSubjectFixture<typeof BotQuickSwitch>((await import("nbook/plugins/agent/web/components/BotQuickSwitch.vue")).default, {
+            events: ["select", "update:collapsed"],
+            writeBack: {select: {layer: "props", key: "currentKey"}},
+        }),
+    }),
+    defineLabFixture<typeof BotFloatShell>({
+        component: "BotFloatShell",
+        noInput: "外壳承载真实名单与对话插槽，整机实景见 BotMultibotShowcase 的 qq-float-wide 与 qq-float-narrow 场景",
+        defaultHeight: 640,
+        scenes: [
+            {id: "wide", label: "840px 宽双栏（整机见 BotMultibotShowcase）"},
+            {id: "narrow", label: "560px 窄单栏抽屉（整机见 BotMultibotShowcase）"},
+        ],
+        load: async () => withAgentPageText((await import("./BotMultibotShowcaseFixture.vue")).default),
     }),
 ];

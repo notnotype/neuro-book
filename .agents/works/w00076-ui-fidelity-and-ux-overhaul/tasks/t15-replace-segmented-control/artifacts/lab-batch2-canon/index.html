@@ -3,44 +3,169 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>停用分段切换条第 2 批（设定系统清零）· v2 返修真机直嵌</title>
+<title>设定系统第 2 批终审（历法文案直白化 + B+D+F 融合 UX 修复 + EntryPage + 属性弹窗）· 0ms 横屏瞬切</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
 <style>
+*{box-sizing:border-box}
 body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
-main{max-width:1460px;margin:0 auto;display:grid;gap:24px}
+main{max-width:1520px;margin:0 auto;display:grid;gap:14px}
 h2{font-size:18px;margin:0}
-h3{font-size:15px;margin:0 0 6px}
+h3{font-size:14px;margin:0;font-weight:600}
 p{margin:0}
-.desc{opacity:.78;margin-top:4px;max-width:1040px}
-.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.9;line-height:1.65}
-.card{display:grid;gap:8px}
-.hint{font-size:13px;opacity:.74}
+.desc{opacity:.82;margin-top:4px;max-width:1240px}
+.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 76%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.94;line-height:1.65}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 64%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 9%,transparent)}
+.group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.group-label{font-size:12px;opacity:.62;margin-right:4px}
+.btn{font:inherit;font-size:12.5px;padding:5px 11px;border:0;border-radius:8px;background:transparent;color:inherit;opacity:.76;cursor:pointer;transition:background .12s,opacity .12s,box-shadow .12s}
+.btn:hover{opacity:1;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 55%,transparent)}
+.btn.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+.btn-accent{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 16%,transparent)}
+.kbd{display:inline-block;font:600 11px/1.2 ui-monospace,monospace;padding:1px 5px;border-radius:4px;margin-left:4px;background:color-mix(in srgb,currentColor 8%,transparent);opacity:.72}
+
+/* 0ms 预加载叠层切换（全部保持挂载，零重载秒切） */
+.stage{position:relative;min-height:850px}
+.stage[data-mode="tab"] .pane{position:absolute;inset:0;width:100%;transition:opacity .08s ease}
+.stage[data-mode="tab"] .pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.stage[data-mode="tab"] .pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+
+.stage[data-mode="side"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.stage[data-mode="side"] .pane{position:relative;opacity:1;pointer-events:auto;visibility:visible}
+.stage[data-mode="side"] .pane[data-extra]{display:none}
+
+.pane{display:grid;gap:8px;min-width:0}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.sub{font-size:12.5px;opacity:.72}
+.ref-box{border-radius:14px;overflow:hidden;padding:12px;background:var(--nb-bg-3,#fffdf8);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 12%,transparent);display:grid;gap:10px}
+.ref-box img{display:block;width:100%;height:auto;border-radius:10px;cursor:zoom-in;box-shadow:0 1px 4px rgba(40,30,15,.12)}
+@media(max-width:1100px){.stage[data-mode="side"]{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <main>
-<section data-nbdev-question="t15-live-b2-v2" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="merge:通过，合入本地主分支并继续第 3 批|revise:还有要调的，我来写" data-nbdev-recommend="merge" data-nbdev-label="设定系统第 2 批返修版（对齐/去下划线/历法重整）可以合入本地主分支并继续第 3 批吗？">
-  <h2>停用分段切换条 · 第 2 批 v2（按两张红框截图返修完成）</h2>
-  <p class="desc" data-nbdev-desc>已按你两张红框截图全部返修并 2× 目检 0.0px 对齐偏差：① EntryPage 藏书票（88×110）与标题/简介严丝合缝顶齐，下方状态带全宽左右对齐；② nb-ui Tabs 原语新增无底槽浮起块 variant="plate"，彻底去掉「人物 / 文字 / 数值」丑下边框与突兀竖线，与右侧「用户 / AI / 原始」视觉统一；③ CalendarEditor 越界提示移出 2/3 月行间改收敛在列表下方（默认态干净无红框），右栏五节重做为 6 列严格网格，0 折行错位、0 右缘裁切。现已支持画布栏直接拖拽调宽高与预设宽。</p>
-  <div class="note"><strong>答复你关于「魔力 / 回溯次数 / 存款 / 处境」的疑问：</strong>这不是本次乱加的，它是设定系统原本就有的「页头仪带（TelemetryBand）」功能，只按该条目装的模块与已填字段自动展示 0–4 项关键状态；换一个没有数值/状态字段的普通条目（可直接点下方 EntryPage 右上角切到 sample 场景）时，整条状态带会自动隐藏、不占任何高度。</div>
+<section data-nbdev-question="t15-b2-v5-visual" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="merge:视觉与交互都过关，解完 CHANGELOG 小冲突并集中补跑校验后合入本地 master|revise:还有要调的，我来写" data-nbdev-recommend="merge" data-nbdev-label="设定系统第 2 批（Gemini Carbon 对标 R2-B/D/F 纸墨重塑 + 145 条直白文案 + UX/数据全修）可以合入本地 master 吗？">
+  <h2>设定系统第 2 批终审 · Gemini Carbon 纸墨视觉重塑版（v9 · 0ms 横屏秒切对照 R2-B/D/F）</h2>
+  <p class="desc" data-nbdev-desc>已改派 <strong>Antigravity Gemini Carbon</strong> 接手 <code>notnotype/w76-t15-batch2-canon</code>（提交 <code>521facbc61</code>），在 100% 保留此前 10 项 UX/数据修复与 145 条直白文案的前提下，对照 R2-B / R2-D / R2-F 彻底消灭「惨白贴白框、控件裸浮折行、刺眼红章与黑底线」：① 恢复温润米沙桌面底（<code>--bg-main</code>）与浮起白纸卡（<code>--bg-panel</code> + 柔影）四阶纸墨分层（暗色四阶暖炭同样清晰）；② 顶部月份带收进优雅浅浮纸条、去掉未选中月黑底线；③ 月历日格嵌入柔和暖纸底色、换克制墨蓝起日微标，右侧「故事起始日 / 纪年 / 闰年 / 一天时长与时间词」重排为 4 张对齐浮起纸卡；④ 年历视图直接对标 R2-B 四列雅致月卡（<code>01 霜月</code> 序号 + 柔和步进器 + 淡蓝起日 + <code>36/闰37</code> 轻徽标）；⑤ 起步模板四卡带微型月条视觉预览。两轮 2× 亮暗/900/390/英文实拍我已逐张目检通过，<code>check-ui-layout.mjs</code> 0 裁边 0 未对齐 0 挪位。</p>
+  <div class="note"><strong>试玩与验证边界：</strong>① 按 <span class="kbd">1</span>–<span class="kbd">4</span> / <span class="kbd">Q</span> 可与 R2-B / R2-D / R2-F 原稿 <strong>0ms 瞬切</strong>，也可切「左右横屏并排」直接对比（别忘了点月历/年历切换、右上切 <code>fresh / out-of-range</code> 与暗色）；② 本轮按降载规则跑通了 15 项历法单测 + 32 项 DOM 单测 + <code>check-ui-layout.mjs</code>（0 残留进程），未重跑重型 <code>typecheck / build / e2e</code>；刚合入的 <code>w74-t03-batch1</code> 仅在 <code>CHANGELOG.md</code> 有一处 3 行文本冲突，点头后一并解清并进集中校验再合入本地 <code>master</code>。</div>
 </section>
 
-<section class="card">
-  <h3>1. 设定条目整页（EntryPage · 藏书票齐平 + 全宽状态带 + 无下边框浮纸轻轨）</h3>
-  <p class="hint">可点画布右上角场景下拉切到 sample 查看无状态条的普通条目，并试切画布预设宽或拖拽边缘。</p>
-  <div data-nbdev-lab="EntryPage" data-scene="looks" data-checkout="w76-t15-batch2-canon" data-min-height="560" data-height="600"></div>
-</section>
+<div class="bar">
+  <div class="group" role="group" aria-label="布局模式">
+    <button type="button" class="btn on" data-mode="tab">全宽横屏 0ms 秒切</button>
+    <button type="button" class="btn" data-mode="side">左右横屏并排（真机 vs B/D/F 参考）</button>
+  </div>
+  <div class="group" id="tabBar" role="group" aria-label="切换画布">
+    <button type="button" class="btn on" data-tab="cal">1 真机历法 B+D+F <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="ref">2 R2 选定稿 B/D/F <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="entry">3 设定条目页 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="props">4 条目属性弹窗 <span class="kbd">4</span></button>
+    <button type="button" class="btn btn-accent" id="btnFlip">⇄ 秒切对照 <span class="kbd">Q</span></button>
+  </div>
+  <div class="group" role="group" aria-label="参考稿选择">
+    <span class="group-label">参考稿</span>
+    <button type="button" class="btn on" data-ref="b">R2-B 年历</button>
+    <button type="button" class="btn" data-ref="d">R2-D 活页本</button>
+    <button type="button" class="btn" data-ref="f">R2-F 挂历</button>
+  </div>
+</div>
 
-<section class="card">
-  <h3>2. 历法编辑整页（CalendarEditor · 无插队红行 + 右栏 6 列严格网格对齐）</h3>
-  <p class="hint">可试着把 2 月天数从 36 减到 35，观察越界提示收敛在 10 月下方区块而不打断月份条。</p>
-  <div data-nbdev-lab="CalendarEditor" data-scene="own" data-checkout="w76-t15-batch2-canon" data-min-height="680" data-height="740"></div>
-</section>
+<section class="stage" id="stage" data-mode="tab">
+  <div class="pane is-front" data-pane="cal">
+    <div class="pane-head">
+      <h3>真机历法编辑页（CalendarEditor · B+D+F 融合 + UX/数据缺陷全修净）</h3>
+      <span class="sub">右上可切场景（own / fresh / out-of-range / broken 等）与 1440 / 1280 / 900 / 390 及明暗模式</span>
+    </div>
+    <div data-nbdev-lab="CalendarEditor" data-scene="own" data-checkout="w76-t15-batch2-canon" data-width="1280" data-height="800" data-min-height="760"></div>
+  </div>
 
-<section class="card">
-  <h3>3. 条目属性对话框（EntryPropertiesDialog · 去掉分段条改为进到里面一层）</h3>
-  <div data-nbdev-lab="EntryPropertiesDialog" data-scene="changed" data-checkout="w76-t15-batch2-canon" data-min-height="560" data-height="580"></div>
+  <div class="pane is-back" data-pane="ref">
+    <div class="pane-head">
+      <h3 id="refTitle">R2 选定参考稿 · 方案 B（桌面年历十二宫格）</h3>
+      <span class="sub">点击图片可放大细看；按 Q 可与真机历法 0ms 来回秒切</span>
+    </div>
+    <div class="ref-box">
+      <img id="refImg" src="ref/r2-b.png" alt="R2 选定参考稿 B" />
+    </div>
+  </div>
+
+  <div class="pane is-back" data-pane="entry" data-extra="1">
+    <div class="pane-head">
+      <h3>设定条目整页（EntryPage · 已验收保留，零 SegmentedControl）</h3>
+      <span class="sub">右上可切 looks / sample 验证状态带自动显隐</span>
+    </div>
+    <div data-nbdev-lab="EntryPage" data-scene="looks" data-checkout="w76-t15-batch2-canon" data-width="1280" data-height="760" data-min-height="640"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="props" data-extra="1">
+    <div class="pane-head">
+      <h3>条目属性弹窗（EntryPropertiesDialog · 已验收保留，零 SegmentedControl）</h3>
+    </div>
+    <div data-nbdev-lab="EntryPropertiesDialog" data-scene="changed" data-checkout="w76-t15-batch2-canon" data-width="1024" data-height="680" data-min-height="580"></div>
+  </div>
 </section>
 </main>
+<script>
+const stage = document.getElementById("stage");
+const tabBar = document.getElementById("tabBar");
+const refImg = document.getElementById("refImg");
+const refTitle = document.getElementById("refTitle");
+const panes = [...document.querySelectorAll("[data-pane]")];
+const tabBtns = [...document.querySelectorAll("[data-tab]")];
+const modeBtns = [...document.querySelectorAll("[data-mode]")];
+const refBtns = [...document.querySelectorAll("[data-ref]")];
+
+const REFS = {
+  b: ["ref/r2-b.png", "R2 选定参考稿 · 方案 B（桌面年历十二宫格）"],
+  d: ["ref/r2-d.png", "R2 选定参考稿 · 方案 D（双联摊开活页日历本）"],
+  f: ["ref/r2-f.png", "R2 选定参考稿 · 方案 F（直接操纵活页挂历）"]
+};
+
+let activeTab = "cal";
+let activeMode = "tab";
+
+function setTab(tab) {
+  activeTab = tab;
+  tabBtns.forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  panes.forEach(p => {
+    const on = p.dataset.pane === tab;
+    p.classList.toggle("is-front", on);
+    p.classList.toggle("is-back", !on);
+  });
+}
+
+function setMode(mode) {
+  activeMode = mode;
+  stage.dataset.mode = mode;
+  modeBtns.forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  tabBar.hidden = mode !== "tab";
+  requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+}
+
+tabBtns.forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+modeBtns.forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+document.getElementById("btnFlip").addEventListener("click", () => {
+  setTab(activeTab === "cal" ? "ref" : "cal");
+});
+refBtns.forEach(b => b.addEventListener("click", () => {
+  refBtns.forEach(x => x.classList.toggle("on", x === b));
+  const [src, title] = REFS[b.dataset.ref];
+  refImg.src = src;
+  refImg.alt = title;
+  refTitle.textContent = title;
+  if (activeMode === "tab" && activeTab !== "ref") setTab("ref");
+}));
+
+document.addEventListener("keydown", e => {
+  if (activeMode !== "tab") return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) return;
+  if (e.key === "1") { e.preventDefault(); setTab("cal"); }
+  else if (e.key === "2") { e.preventDefault(); setTab("ref"); }
+  else if (e.key === "3") { e.preventDefault(); setTab("entry"); }
+  else if (e.key === "4") { e.preventDefault(); setTab("props"); }
+  else if (e.key === "q" || e.key === "Q") { e.preventDefault(); setTab(activeTab === "cal" ? "ref" : "cal"); }
+});
+</script>
 </body>
 </html>

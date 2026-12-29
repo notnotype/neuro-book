@@ -9,7 +9,7 @@ import type {Component, PropType} from "vue";
 
 import type {Entry, EntryOp, FieldDeclaration, FieldDraft, FieldState, Point, ReadPosition} from "@notnotype/nb-canon";
 import {displayText} from "@notnotype/nb-canon/schema";
-import {AlertDialog, Button, DropdownMenu, IconButton, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, ChoiceGroup, DropdownMenu, IconButton, Popover} from "@notnotype/nb-ui/components";
 import type {PopoverReference} from "@notnotype/nb-ui/components";
 import type {Text} from "@notnotype/nb-ui/text";
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -1797,7 +1797,8 @@ const extraView = computed<{readonly component: Component | null; readonly loadi
 
 type DataLook = "card" | "agent" | "raw";
 /** 三种看法（`dataLook` 在前面声明）：切换的入口在轻轨右端（`EntryRail`，输出 9）。 */
-const dataLooks = computed(() => (["card", "agent", "raw"] as const).map((value) => ({value, label: port.t(text(`entry.looks.${value}`))})));
+const LOOK_ICONS = {card: "i-lucide-layout-panel-top", agent: "i-lucide-bot", raw: "i-lucide-braces"} as const;
+const dataLooks = computed(() => (["card", "agent", "raw"] as const).map((value) => ({value, label: port.t(text(`entry.looks.${value}`)), iconClass: LOOK_ICONS[value]})));
 /**
  * “AI视图”：后端 `canon_read` 用的同一个函数写这个模块的那一节；条目视图是按“在看”的位置与模式读到的那份。节头的显示名与
  * “可以加字段”来自模块类型列表：还没读到或读失败时写读取中、失败，不拿空列表写出一段与模型所见不同的字。
@@ -2469,9 +2470,9 @@ const compareLatest = computed(() => {
             @closed="removeElementDraft = null"
         >
             <template v-if="intentsHere().length > 1" #description>
-                <div class="flex items-center gap-2 text-[length:var(--text-sm)]">
+                <div class="flex flex-wrap items-center gap-2 text-[length:var(--text-sm)]">
                     <span class="text-[var(--text-secondary)]">{{ text("edit.intent") }}</span>
-                    <SegmentedControl size="sm" :aria-label="text('edit.intent')" :model-value="removeElementDraft?.intent ?? 'creative'" :options="intentsHere().map((intent) => ({value: intent, label: text(intent === 'creative' ? 'edit.creative' : 'edit.story')}))" @update:model-value="(value) => (removeElementDraft = removeElementDraft === null ? null : {...removeElementDraft, intent: value as EditIntent})" />
+                    <ChoiceGroup size="sm" :aria-label="text('edit.intent')" :model-value="removeElementDraft?.intent ?? 'creative'" :options="intentsHere().map((intent) => ({value: intent, label: text(intent === 'creative' ? 'edit.creative' : 'edit.story')}))" @update:model-value="(value) => (removeElementDraft = removeElementDraft === null ? null : {...removeElementDraft, intent: value as EditIntent})" />
                 </div>
             </template>
         </AlertDialog>

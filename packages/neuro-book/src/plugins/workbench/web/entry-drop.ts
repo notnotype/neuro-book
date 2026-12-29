@@ -18,10 +18,17 @@ const BAR_STRIP = "activitybar";
 
 /**
  * 一个区域的入口条的 id：侧栏是活动栏，右栏是右轨的叶（docs/specs/ui/workbench-layout.md 输出 50），底部面板是它的入口条叶（都只在呈现里，不是面板，撞不上面板 id）。
+ * 右栏在 IDE 布局里画的是顶头，id 照旧用右轨的那一个：它只是“右栏的入口条”的名字；要它在呈现里的叶用 `entryLeavesOf`。
  */
 export function entryStripOf(region: PanelName): string {
     if (region === "sidebar") return BAR_STRIP;
     return region === "auxiliarybar" ? railLeafId(region) : regionStripLeafId(region);
+}
+
+/** 一个区域的入口条在呈现里可能是哪片叶：右栏是右轨（Agent 景）或顶头（IDE 布局），同一次呈现里只有一片。活动栏不是叶。 */
+export function entryLeavesOf(region: PanelName): ReadonlyArray<string> {
+    if (region === "sidebar") return [];
+    return region === "auxiliarybar" ? [railLeafId(region), regionStripLeafId(region)] : [regionStripLeafId(region)];
 }
 
 /** 入口条的 id → 区域；不是入口条是 null。 */

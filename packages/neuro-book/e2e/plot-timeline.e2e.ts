@@ -60,8 +60,15 @@ test.afterEach(() => {
 const timeline = (page: Page): Locator => page.locator('[data-plot-page="timeline"]');
 const beat = (page: Page, key: string): Locator => timeline(page).locator(`[data-tl-beat="${ids[key]!}"]`);
 const panel = (page: Page): Locator => page.locator("[data-tl-beat-panel]");
-const side = (page: Page, tab: "beat" | "loose" | "problems"): Promise<void> => page.getByTestId(`tl-side-${tab}`).click();
-const scale = (page: Page, value: string): Promise<void> => page.getByTestId(`tl-scale-${value}`).click();
+const SCALE_LABELS: Readonly<Record<string, string>> = {era: "纪", year: "年", month: "月", day: "日", hour: "时段"};
+const side = async (page: Page, tab: "beat" | "loose" | "problems"): Promise<void> => {
+    const btn = page.getByTestId(`tl-side-${tab}`);
+    if ((await btn.count()) > 0) await btn.click();
+};
+const scale = async (page: Page, value: string): Promise<void> => {
+    await timeline(page).locator("[data-tl-scale]").click();
+    await page.getByRole("option", {name: SCALE_LABELS[value] ?? value, exact: true}).click();
+};
 const activeTab = (page: Page): Locator => page.locator('[data-editor-tab][aria-selected="true"] [data-editor-tab-label]');
 /** 换一条线看：经工具条的下拉。 */
 const pickLine = async (page: Page, name: string): Promise<void> => {
@@ -126,10 +133,10 @@ test("按作品自己的历法落格，没落格的按原因分开，换刻度�
     await expect(page.locator('[data-tl-loose="quote"]')).toContainText("打仗的那两年");
     await expect(page.locator('[data-tl-loose="none"]')).toContainText("镜子里露出银白长发");
 
-    await timeline(page).getByRole("radio", {name: "第 N 天"}).click();
+    await timeline(page).getByRole("switch", {name: "按故事第 N 天"}).click();
     await side(page, "beat");
     await expect(panel(page)).toContainText("第 1 天 清晨");
-    await timeline(page).getByRole("radio", {name: "按历法"}).click();
+    await timeline(page).getByRole("switch", {name: "按故事第 N 天"}).click();
 
     for (const value of ["month", "year", "era"]) {
         await scale(page, value);
@@ -244,27 +251,29 @@ test("改短一个月：先看到掉出去的日子与影响，照样保存后�
     const editor = page.locator("[data-calendar-editor]");
     await expect(editor.locator("[data-cal-status]")).toBeVisible();
     const days = editor.locator('input[data-cal-days="ye"], [data-cal-days="ye"] input');
+    await editor.locator('[data-cal-tile="ye"]').click();
     await expect(days).toHaveValue("37");
     await days.fill("36");
     await expect(editor.locator("[data-cal-out-line]")).toContainText("彗录下证词");
     await editor.locator("[data-cal-hurt]").click();
     await expect(editor.locator("[data-cal-hurts]")).toContainText("旧历书上的最后一天");
     await editor.locator("[data-cal-save]").click();
-    await expect(page.locator("[data-tl-notice]")).toContainText("历法存好了");
+    await expect(page.locator("[data-tl-notice]")).toContainText("历法已保存");
     await expect(page.locator("[data-tl-problems]")).toBeVisible();
-    await page.locator("[data-tl-notice]").getByRole("button", {name: "改回上一份"}).click();
-    await expect(page.locator("[data-tl-notice]")).toContainText("改回去了");
+    await page.locator("[data-tl-notice]").getByRole("button", {name: "恢复上一版"}).click();
+    await expect(page.locator("[data-tl-notice]")).toContainText("已恢复");
 
     await page.locator("[data-tl-problems]").click();
     await expect(page.locator('[data-tl-problem="time-conflict"]')).toHaveCount(1);
     await expect(page.locator('[data-tl-problem="time-invalid"]')).toHaveCount(0);
     // 又存一次，这回不改回去，确认真的列成问题
     await page.locator("[data-tl-calendar]").click();
+    await editor.locator('[data-cal-tile="ye"]').click();
     await days.fill("36");
     await expect(editor.locator("[data-cal-hurt]")).toBeVisible();
     await editor.locator("[data-cal-save]").click();
     await expect(page.locator('[data-tl-problem="time-invalid"]')).toContainText("在这一年只有 36 天");
-    await page.locator("[data-tl-notice]").getByRole("button", {name: "改回上一份"}).click();
+    await page.locator("[data-tl-notice]").getByRole("button", {name: "恢复上一版"}).click();
     await expect(page.locator('[data-tl-problem="time-invalid"]')).toHaveCount(0);
 });
 
@@ -272,6 +281,7 @@ test("历法改到一半：去别的标签、关掉标签再回来都还在，�
     await openTimeline(page);
     await page.locator("[data-tl-calendar]").click();
     const days = page.locator('input[data-cal-days="ye"], [data-cal-days="ye"] input');
+    await page.locator('[data-cal-tile="ye"]').click();
     await days.fill("36");
     const tab = page.locator("[data-editor-tab]").filter({hasText: "时间轴"});
     await expect(tab).toHaveAttribute("data-editor-tab-dirty", "");

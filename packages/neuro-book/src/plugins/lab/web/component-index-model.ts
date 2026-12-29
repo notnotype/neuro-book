@@ -81,24 +81,32 @@ export function deriveDisplayMode(name: string, kind: LabComponentKind = deriveK
         // 对话框，名字不以 Dialog 结尾：撑满画布，对话框才有高度可用。
         name === "AgentModelCatalog" ||
         name === "OnboardingWizard" ||
+        name === "BookOpening" ||
         // 剧情的两张视图与它们的页面撑满画布；其余是产品里贴着画布边、停在画布里的零件，要有一块画布才有地方摆。
         name === "StoryBeatNet" ||
         name === "StoryBeatArrange" ||
         name === "CausalNetPage" ||
         name === "ChapterArrangePage" ||
+        name === "WorkflowRunPage" ||
+        name === "TimelinePage" ||
         name === "ForeshadowBoard" ||
         name === "ForeshadowTimeline" ||
         /^StoryBeat(?:Net(?:Edit|List|Rail|Side)|Arrange(?:Dock|HLanes|PovEdit|Ruler|Side|ThreadOverlay))$/u.test(name) ||
         name === "AgentChatFlow" ||
         name === "ProjectPickerView" ||
         name === "CodeEditorView" ||
+        // 历法编辑：顶栏与保存那一条固定，中间自己滚，要有画布的高度
+        name === "CalendarEditor" ||
         name === "WorkbenchStatusBar" ||
         name === "DesktopTitleBar" ||
         name === "DesktopTitleBarChrome" ||
         name === "RadarDashboard" ||
         name === "RadarSidebarView" ||
-        // 全站组件展示台是一整页可滚动的样张，撑满画布才有地方滚。
-        name === "UiKitShowcase"
+        // 全站组件展示台与完整 Bot 面板展示台是一整页画布，撑满画布才有空间展示与滚动。
+        name === "UiKitShowcase" ||
+        name === "BotPanelShowcase" ||
+        name === "BotMultibotShowcase" ||
+        name === "BotFloatShell"
     ) {
         return "fill";
     }

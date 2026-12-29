@@ -29,16 +29,18 @@ import {layoutMotionMs} from "@notnotype/nb-layout/vue";
 import {
     AnchoredPopover,
     Button,
+    ChoiceGroup,
     ContextMenu,
     DropdownMenu,
     IconButton,
     Input,
     Popover,
-    SegmentedControl,
+    ViewSwitch,
+    type ChoiceGroupOption,
     type ContextMenuItem,
     type DropdownMenuItemData,
-    type SegmentedControlOption,
     type SuggestionMenuGroup,
+    type ViewSwitchOption,
 } from "@notnotype/nb-ui/components";
 
 import type {ActorMarks, ActorSecret, BeatActorNote} from "../../beats/actor-lens";
@@ -462,12 +464,12 @@ const mounted = ref(false);
 const dirChoice = ref<DirectionChoice>(props.initialDirection);
 watch(dirChoice, (d) => emit("update:direction", d));
 const dir = computed<BeatDirection>(() => (dirChoice.value === "auto" ? (canvasW.value >= canvasH.value ? "horizontal" : "vertical") : dirChoice.value));
-const directionOptions: SegmentedControlOption[] = [
+const directionOptions: ViewSwitchOption[] = [
     {value: "auto", get label() { return bt("auto"); }},
     {value: "horizontal", get label() { return bt("horizontal"); }},
     {value: "vertical", get label() { return bt("vertical"); }},
 ];
-const hubDirectionOptions: SegmentedControlOption[] = directionOptions.slice(1);
+const hubDirectionOptions: ViewSwitchOption[] = directionOptions.slice(1);
 const narrow = computed(() => rootW.value < 760);
 /** 全书轨收成一条细线、不带缩放按钮：只在手机那样窄的时候。两张画布并排的半宽放得下它和缩放按钮。 */
 const railThin = computed(() => rootW.value < 520);
@@ -3249,12 +3251,12 @@ function onRailStep(step: RailStep) {
 // 选中栏：上游、下游、数目与屏外
 // ---------------------------------------------------------------------------
 
-const layerOptions: SegmentedControlOption[] = [
+const layerOptions: ViewSwitchOption[] = [
     {value: "direct", get label() { return bt("direct"); }},
     {value: "up", get label() { return bt("upstream"); }},
     {value: "down", get label() { return bt("downstream"); }},
 ];
-const depthOptions: SegmentedControlOption[] = [1, 2, 3].map((n) => ({value: n, get label() { return bt("levels", {n}); }}));
+const depthOptions: ChoiceGroupOption[] = [1, 2, 3].map((n) => ({value: n, get label() { return bt("levels", {n}); }}));
 
 /** 选中栏的数：“上游 3 层 · 10 拍 · 屏外 8”（直接时不写）。屏外按静止的视野算。 */
 const layerStats = computed(() => {
@@ -5994,11 +5996,12 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
             </div>
             <div class="bn-head-group is-end">
                 <slot name="hub-tools" :compact="rootW < 1120" />
-                <SegmentedControl
+                <ViewSwitch
                     v-if="rootW >= 1240"
                     :model-value="drawing?.layout.dir ?? dir"
                     :options="hubDirectionOptions"
                     size="sm"
+                    focus-ring="inset"
                     :aria-label="bt('layout3')"
                     data-bn-direction
                     @update:model-value="(v) => (dirChoice = v as DirectionChoice)"
@@ -6103,12 +6106,12 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
 
                 <span class="bn-sep" aria-hidden="true" />
                 <!-- 排法：窄的顶栏里收进“更多” -->
-                <SegmentedControl
+                <ViewSwitch
                     v-if="!narrow"
                     :model-value="dirChoice"
                     :options="directionOptions"
                     size="xs"
-                    variant="raised"
+                    focus-ring="inset"
                     :aria-label="bt('layout3')"
                     class="bn-direction"
                     data-bn-direction
@@ -6588,9 +6591,9 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                             <Button size="xs" variant="ghost" focus-ring="inset" :title="bt('stopLookingForACausalChain')" data-bn-chain-cancel @click="chainPicking = false">{{ bt("cancel") }}</Button>
                         </template>
                         <template v-else>
-                            <SegmentedControl :model-value="layerMode" :options="layerOptions" size="xs" variant="raised" :aria-label="bt('lit')" data-bn-layer-mode @update:model-value="(v) => (layerMode = v as LayerMode)" />
+                            <ViewSwitch :model-value="layerMode" :options="layerOptions" size="xs" focus-ring="inset" class="shrink-0" :item-class="narrow ? 'shrink-0 px-1.5' : 'shrink-0'" :aria-label="bt('lit')" data-bn-layer-mode @update:model-value="(v) => (layerMode = v as LayerMode)" />
                             <Transition name="bn-fade">
-                                <SegmentedControl v-if="layerMode !== 'direct'" :model-value="layerDepth" :options="depthOptions" size="xs" variant="raised" :aria-label="bt('levels2')" data-bn-layer-depth @update:model-value="(v) => (layerDepth = Number(v))" />
+                                <ChoiceGroup v-if="layerMode !== 'direct'" :model-value="layerDepth" :options="depthOptions" size="sm" class="shrink-0 flex-nowrap gap-1" :item-class="narrow ? 'h-[24px] shrink-0 px-1.5' : 'h-[24px] shrink-0 px-2'" focus-ring="inset" :aria-label="bt('levels2')" data-bn-layer-depth @update:model-value="(v) => (layerDepth = Number(v))" />
                             </Transition>
                             <Transition name="bn-fade">
                                 <span v-if="layerStats" class="bn-selbar-stat" data-bn-layer-stats>
@@ -6599,7 +6602,8 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                                 </span>
                             </Transition>
                             <span class="bn-selbar-sep" aria-hidden="true" />
-                            <Button size="xs" variant="ghost" icon-class="i-lucide-route" class="bn-selbar-chain" :title="bt('causalChainClickAnotherBeatTo')" data-bn-chain-pick @click="chainPicking = true">{{ bt("causalChain") }}</Button>
+                            <IconButton v-if="narrow" size="xs" focus-ring="inset" icon-class="i-lucide-route" class="bn-selbar-chain" :aria-label="bt('causalChain')" :title="bt('causalChainClickAnotherBeatTo')" data-bn-chain-pick @click="chainPicking = true" />
+                            <Button v-else size="xs" variant="ghost" icon-class="i-lucide-route" class="bn-selbar-chain" :title="bt('causalChainClickAnotherBeatTo')" data-bn-chain-pick @click="chainPicking = true">{{ bt("causalChain") }}</Button>
                         </template>
                         <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-focus" :aria-label="bt('fitTheSelectedBeats')" :title="bt('fitTheSelectedBeatsShift2')" data-bn-zoom-fit @click="fitSelection" />
                     </div>
@@ -7880,6 +7884,18 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     gap: 6px;
     min-width: 0;
     grid-area: tools;
+}
+
+.bn-selbar.is-narrow .bn-selbar-tools {
+    width: 0;
+    min-width: 100%;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.bn-selbar.is-narrow .bn-selbar-tools::-webkit-scrollbar {
+    display: none;
 }
 
 .bn-selbar-close {

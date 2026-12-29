@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>w00076/t16 终验：顶栏方案 A + 8px 圆角 + 宽够全展 RP + 清零顶栏分段条</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1480px;margin:0 auto;padding:16px 20px 36px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:960px){.cmp{grid-template-columns:1fr}}
+.cmp-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px;align-content:start}
+.cmp-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
+.cmp-card header span.muted{font-weight:400;color:var(--muted)}
+.cmp-card img{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.stage{position:relative;display:grid;min-height:820px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="t16-topbar-merge"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="merge:通过，合入本地 master 并结项顶栏与切景专项|revise:还有要调的，我来写"
+  data-nbdev-recommend="merge"
+  data-nbdev-label="w00076/t16 第 2 批（顶栏方案 A + 8px 圆角 + 6 景含扮演全展 + 清零顶栏全部 4 处分段切换条）验收满意，可以合入本地 master 吗？">
+  <h2>w00076/t16 终验：顶栏方案 A + 8px 圆角 + 宽够全展 RP + 清零顶栏分段条</h2>
+  <p class="desc" data-nbdev-desc>
+    分支 <code>notnotype/w76-t16-topbar-plan-a</code>（<code>569cb1cc64</code>，基于最新本地 <code>master</code> 零冲突，11 项单测 + 39 项 DOM + <code>docs/governance</code> 全绿，<code>plugins/workbench/web/components</code> 分段切换条清零为 0）：
+    ① <strong>顶栏方案 A 落位</strong>：侧栏开关下沉到左岛头右端（收起后编辑区标签栏左上角自然露出轻展开钮，无左岛场景彻底不出现），设置齿轮移出场景顶栏右段（改由作品菜单、<code>⌘,</code> 与左岛底栏进入；IDE 模式活动栏底设置保留）；
+    ② <strong>全排 8px 圆角与无底槽浮纸切换</strong>：顶栏场景条与 <code>场景 / IDE</code> 全部改为无底槽 <code>ViewSwitch</code>（粗体预留宽 0px 零跳变），<code>按章节自动</code> 从大胶囊收紧为 <code>8px</code> 圆角 / <code>28px</code> 高度；
+    ③ <strong>6 景含扮演自然显隐</strong>：宽屏与 <code>≥1020px</code> 完整平铺 6 景含扮演（不再只把扮演藏进 <code>...</code>），窄于 <code>1020px</code> 整排优雅收进「当前场景 ▾」下拉。
+    下方先看 2× 真机速览，紧接着 Tab 1 直接是 <strong>1:1 完整工作台可点实景</strong>（按 <span class="kbd">1</span>–<span class="kbd">5</span> 0ms 瞬切）。
+  </p>
+</section>
+
+<section class="cmp" aria-label="场景顶栏方案 A 与多宽度状态 2x 实拍">
+  <article class="cmp-card">
+    <header><span>场景模式 1440px 亮色 · 方案 A 全景</span><span class="muted">6 景含扮演全展 · 左岛头收起 + 底栏设置 · 8px 按章节自动</span></header>
+    <img src="img/scene-1440-light.png" alt="场景模式 1440px 亮色 2x 实拍" />
+  </article>
+  <article class="cmp-card">
+    <header><span>左栏收起态 · 编辑区左上角轻展开钮</span><span class="muted">顶栏左上角纯净留给《星瑕》，随时一键展开目录</span></header>
+    <img src="img/scene-sidebar-collapsed-light.png" alt="左栏收起态 2x 实拍" />
+  </article>
+  <article class="cmp-card">
+    <header><span>紧凑宽 920px · 整排场景收进单景下拉</span><span class="muted">不再单独把「扮演」孤零零塞进 ...</span></header>
+    <img src="img/scene-920-dropdown-light.png" alt="紧凑宽 920px 下拉 2x 实拍" />
+  </article>
+  <article class="cmp-card">
+    <header><span>IDE 模式 1440px · 无底槽模式切换 + 完整三岛</span><span class="muted">右上场景/IDE 同步换 ViewSwitch，活动栏底保留设置</span></header>
+    <img src="img/ide-1440-light.png" alt="IDE 模式 1440px 2x 实拍" />
+  </article>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换完整工作台真机实景">
+    <button type="button" class="btn on" data-tab="scene">1 完整工作台 · 场景顶栏方案 A <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="collapsed">2 完整工作台 · 左栏收起展开态 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="ide">3 完整工作台 · IDE 模式对照 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="compact">4 单条对照 · 920px 紧凑下拉 <span class="kbd">4</span></button>
+    <button type="button" class="btn" data-tab="en">5 英文界面对照 <span class="kbd">5</span></button>
+  </div>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="scene">
+    <div class="pane-head">
+      <h3>完整工作台 · 场景模式顶栏方案 A（WorkbenchSurface · scene-topbar-plan-a）</h3>
+      <span class="sub">可直接点击切换 6 个场景（含扮演）、点左岛头收起/主区展开、点作品菜单与明暗切换，切「场景 / IDE」验 0px 零跳变</span>
+    </div>
+    <div data-nbdev-lab="WorkbenchSurface" data-scene="scene-topbar-plan-a" data-checkout="w76-t16-topbar-plan-a" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="collapsed">
+    <div class="pane-head">
+      <h3>完整工作台 · 左栏收起态（WorkbenchSurface · scene-topbar-plan-a-collapsed）</h3>
+      <span class="sub">验证收起左栏后顶栏无孤立按钮、正文标签条最左侧自然出现轻展开按钮，点击即展开回左岛</span>
+    </div>
+    <div data-nbdev-lab="WorkbenchSurface" data-scene="scene-topbar-plan-a-collapsed" data-checkout="w76-t16-topbar-plan-a" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="ide">
+    <div class="pane-head">
+      <h3>完整工作台 · IDE 模式（WorkbenchSurface · scene-topbar-plan-a-ide）</h3>
+      <span class="sub">验证 IDE 顶栏右上「场景 / IDE」无底槽浮纸切换、完整三座岛与左下活动栏设置齿轮</span>
+    </div>
+    <div data-nbdev-lab="WorkbenchSurface" data-scene="scene-topbar-plan-a-ide" data-checkout="w76-t16-topbar-plan-a" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="compact">
+    <div class="pane-head">
+      <h3>单条细看 · 紧凑宽 920px 整排收进单景下拉（WorkbenchSceneBar · compact）</h3>
+      <span class="sub">窄于 1020px 时整排 6 景统一收成「写作 ▾」下拉，点击可切换 6 景含扮演</span>
+    </div>
+    <div data-nbdev-lab="WorkbenchSceneBar" data-scene="compact" data-checkout="w76-t16-topbar-plan-a" data-height="360" data-min-height="300"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="en">
+    <div class="pane-head">
+      <h3>英文界面 · 完整工作台顶栏方案 A（WorkbenchSurface · scene-topbar-plan-a-english）</h3>
+      <span class="sub">核验英文文案长度下 6 景、按章节自动与场景/IDE 均无裁边与跳变</span>
+    </div>
+    <div data-nbdev-lab="WorkbenchSurface" data-scene="scene-topbar-plan-a-english" data-checkout="w76-t16-topbar-plan-a" data-height="800" data-min-height="720"></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = btns.map(b => b.dataset.tab);
+  function show(id) {
+    btns.forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+    panes.forEach(p => {
+      const front = p.dataset.pane === id;
+      p.classList.toggle('is-front', front);
+      p.classList.toggle('is-back', !front);
+    });
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) show(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

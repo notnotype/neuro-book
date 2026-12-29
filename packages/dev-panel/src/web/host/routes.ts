@@ -5,6 +5,8 @@
 import type {SearchRecordMatch} from "./types.js";
 
 export const workHref = (workId: string) => `/work/${workId}`;
+export const nowHref = () => "/now";
+export const swarmHref = (workId: string) => `/swarm/${encodeURIComponent(workId)}`;
 export const taskHref = (workId: string, taskId: string) => `/work/${workId}/task/${taskId}`;
 /** Work 级产物的 Task 段写 `-`，与读接口一致。 */
 export const artifactHref = (workId: string, taskId: string | null, artifactId: string) => `/artifact/${workId}/${taskId ?? "-"}/${artifactId}`;
@@ -22,9 +24,10 @@ export function pageKey(route: {name?: string | symbol | null; params: Record<st
     return `${String(route.name ?? "")}:${JSON.stringify(params)}`;
 }
 
-/** 搜索里记录的匹配去哪一页；会话没有单独的页，去会话列表。 */
+/** 搜索里记录的匹配去哪一页；蜂群直达总控台，会话没有单独的页去会话列表。 */
 export function searchRecordHref(match: SearchRecordMatch): string {
     if (match.kind === "work" && match.workId) return workHref(match.workId);
+    if (match.kind === "swarm" && match.workId) return swarmHref(match.workId);
     if (match.kind === "task" && match.workId && match.taskId) return taskHref(match.workId, match.taskId);
     if (match.kind === "artifact" && match.workId && match.artifactId) return artifactHref(match.workId, match.taskId ?? null, match.artifactId);
     return "/live/sessions";
@@ -36,6 +39,13 @@ export function sessionHref(sessionKey: string): string {
 }
 
 /** 普通左键点击（不带修饰键）才在本页内跳转；中键与 Ctrl、⌘、Shift、Alt 加点击交给浏览器（新标签页、新窗口、下载）。 */
-export function isPlainClick(event: MouseEvent): boolean {
+export function isPlainClick(event: {
+    defaultPrevented: boolean;
+    button: number;
+    metaKey: boolean;
+    ctrlKey: boolean;
+    shiftKey: boolean;
+    altKey: boolean;
+}): boolean {
     return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }

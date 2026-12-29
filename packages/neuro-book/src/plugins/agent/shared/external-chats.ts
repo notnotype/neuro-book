@@ -11,6 +11,8 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 export const CHAT_ID_PATTERN = "^chat-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
 export const DRAFT_SCOPE_PATTERN = "^draft-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
 export const EXTERNAL_MEDIA_SCHEME = "extchat-media";
+/** 登记 `bot://` 的插件（docs/specs/bots/memory.md）：Bot 的外部对话里，工具按这个归属改写单数地址。 */
+export const BOT_OWNER_PLUGIN = "nbook.bots";
 export const CHAT_TEXT_LIMIT = 200_000;
 export const CHAT_TITLE_LIMIT = 200;
 export const CHAT_IMAGE_LIMIT = 8;
@@ -22,7 +24,7 @@ export const ExternalRuntimeSchema = Type.Unsafe<ExternalRuntime>(Type.Union(ext
 
 export const externalAccountKinds = ["chatgpt", "google", "gcp", "api-key", "other"] as const;
 export type ExternalAccountKind = (typeof externalAccountKinds)[number];
-const ExternalAccountKindSchema = Type.Unsafe<ExternalAccountKind>(Type.Union(externalAccountKinds.map((kind) => Type.Literal(kind))));
+export const ExternalAccountKindSchema = Type.Unsafe<ExternalAccountKind>(Type.Union(externalAccountKinds.map((kind) => Type.Literal(kind))));
 
 /** `prepare` 的失败与一轮出错的原因用同一组码（失败与恢复的表）。 */
 export const chatFailures = [
@@ -39,10 +41,12 @@ export const chatFailures = [
     "failed",
     "image-unsupported",
     "project-unavailable",
+    /** 这场对话归一个 Bot，但人设与常驻记忆读不出或交不给引擎：不带着空白人设继续说话。 */
+    "persona-unavailable",
 ] as const;
 export type ChatFailureCode = (typeof chatFailures)[number];
 
-const FailureSchema = Type.Object({
+export const FailureSchema = Type.Object({
     code: Type.Unsafe<ChatFailureCode>(Type.Union(chatFailures.map((code) => Type.Literal(code)))),
     /** Codex 的原话，只进“详情”。 */
     detail: Type.Optional(Type.String()),
@@ -69,8 +73,27 @@ export const RuntimePickSchema = Type.Object({model: Nullable, effort: Nullable}
 export type RuntimePick = Static<typeof RuntimePickSchema>;
 
 /** Codex 给的模型清单与用户在 Codex 自己的配置里写的那一份。用自己的服务商（不是 OpenAI 账号）时清单为空。 */
-const CodexCatalogSchema = Type.Object({models: Type.Array(CodexModelSchema), configured: RuntimePickSchema}, {additionalProperties: false});
+export const CodexCatalogSchema = Type.Object({models: Type.Array(CodexModelSchema), configured: RuntimePickSchema}, {additionalProperties: false});
 export type CodexCatalog = Static<typeof CodexCatalogSchema>;
+
+/** 按用户在设置页里的逐模型开关与默认思考档过滤并覆盖外部引擎清单；全部被关掉时交回空模型列表。 */
+export function applyExternalModelSettings(
+    catalog: CodexCatalog,
+    overrides: Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>>,
+): CodexCatalog {
+    const models = catalog.models
+        .filter((model) => overrides[model.id]?.enabled !== false)
+        .map((model) => {
+            const preferred = overrides[model.id]?.defaultEffort;
+            if (preferred === undefined || preferred === "") return model;
+            if (!model.efforts.includes(preferred)) return model;
+            return {...model, defaultEffort: preferred};
+        });
+    const configuredModel = catalog.configured.model !== null && overrides[catalog.configured.model]?.enabled === false
+        ? null
+        : catalog.configured.model;
+    return {models, configured: {...catalog.configured, model: configuredModel}};
+}
 
 /**
  * 实际用哪个模型与思考等级：`picks` 从最优先的来源排起（这场对话选的、设置里的默认），最后是 Codex 自己的配置与清单的缺省项。
@@ -88,7 +111,7 @@ export function resolveRuntime({models, configured}: CodexCatalog, picks: readon
  * 套餐额度：`limits` 一项是一组限额，第一项是 Codex 的主限额（没有名字），其余是个别模型另算的。窗口多长由 `minutes` 说（300 是 5 小时，
  * 10080 是一周），各套餐不一样，不能写死。`none`：这个账号没有套餐额度（按 API 用量计费等）；`failed`：这次没有取到。
  */
-const CodexUsageSchema = Type.Union([
+export const CodexUsageSchema = Type.Union([
     Type.Object({
         state: Type.Literal("ready"),
         limits: Type.Array(Type.Object({
@@ -164,24 +187,69 @@ export interface ChatRecordItem {
     readonly event: ChatEvent;
 }
 
+/** 一场外部对话是从别的模型换过来接着聊的：从谁换到谁、什么时候，前一段若也是外部对话则是它的 id。 */
+const SwitchedSchema = Type.Object({
+    from: Type.Object({key: Type.String(), name: Type.String()}, {additionalProperties: false}),
+    to: Type.Object({key: Type.String(), name: Type.String()}, {additionalProperties: false}),
+    at: Type.Number(),
+    previous: Type.Optional(Type.String()),
+}, {additionalProperties: false});
+
 const ChatItemSchema = Type.Object({
     id: Type.String(),
     runtime: ExternalRuntimeSchema,
     title: Type.String(),
     /** 绑定的作品：`name` 是短名，登记表里已没有时为 null。 */
     project: Type.Union([Type.Null(), Type.Object({id: Type.String(), name: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false})]),
+    /** 承载它的内置会话：在那个会话里选了外部模型开的，重开那个会话时据此接回。 */
     caller: Type.Optional(Type.String()),
+    /** 以哪个 Bot 的身份说话；没有时是普通对话。 */
+    botId: Type.Optional(Type.String()),
     running: Type.Boolean(),
     waiting: Type.Boolean(),
     /** 最近一轮的结局；还没有完过一轮时为 null。 */
     outcome: Type.Union([Type.Null(), Type.Literal("completed"), Type.Literal("stopped"), Type.Literal("failed"), Type.Literal("interrupted")]),
+    /** 引擎回过话、想过或动过工具；一个字没回就失败或停掉的是 false。 */
+    answered: Type.Boolean(),
     unread: Type.Boolean(),
     archived: Type.Boolean(),
+    createdAt: Type.Number(),
     updatedAt: Type.Number(),
     /** 这场对话选的模型与思考等级；还没有定下时为 null。 */
     pick: RuntimePickSchema,
+    switched: Type.Optional(SwitchedSchema),
+    /** 内容已经迁回承载它的内置会话：那个会话不再接着它。 */
+    returned: Type.Optional(Type.Literal(true)),
 }, {additionalProperties: false});
 export type ChatItem = Static<typeof ChatItemSchema>;
+
+type ChainLink = {readonly id: string; readonly caller?: string; readonly returned?: boolean; readonly archived: boolean; readonly answered: boolean; readonly createdAt: number; readonly switched?: {readonly previous?: string}};
+
+/**
+ * 一个内置会话此刻接着哪几场外部对话，从早到晚。最新的一场是末尾，再沿 `switched.previous` 往前；迁回去的（`returned`）不算，归了档又没答过话的
+ * 是换模型时丢下的空场，也不算。服务端交接与窗口画时间线用同一份算法。
+ */
+export function activeChain<T extends ChainLink>(chats: readonly T[], caller: string): T[] {
+    const mine = chats.filter((chat) => chat.caller === caller && chat.returned !== true && (!chat.archived || chat.answered));
+    const chain: T[] = [];
+    let next: T | undefined = mine.toSorted((a, b) => b.createdAt - a.createdAt)[0];
+    while (next !== undefined && !chain.includes(next)) {
+        chain.unshift(next);
+        const earlier: string | undefined = next.switched?.previous;
+        next = mine.find((chat) => chat.id === earlier);
+    }
+    return chain;
+}
+
+const KEY_PREFIX = "external:";
+
+/** 选模型时外部模型的键：`external:<引擎>/<模型 id>`。模型 id 为空是“照引擎自己的配置”。 */
+export const externalModelKey = (runtime: ExternalRuntime, model: string | null): string => `${KEY_PREFIX}${runtime}/${model ?? ""}`;
+
+export function parseExternalModelKey(key: string): {readonly runtime: ExternalRuntime; readonly model: string | null} | null {
+    const found = /^external:(codex|antigravity)\/(.*)$/su.exec(key);
+    return found === null ? null : {runtime: found[1] as ExternalRuntime, model: found[2] === "" ? null : found[2]!};
+}
 
 const NoDetail = Type.Undefined();
 const None = Type.Object({}, {additionalProperties: false});
@@ -192,6 +260,7 @@ const Stopping = {"agent-stopping": NoDetail} as const;
 const WriteFailed = {"write-failed": NoDetail} as const;
 /** 模型与等级的名字以后会有新的，只限长度；有没有、支不支持在用的时候按清单核对。 */
 const PickName = Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 200})]);
+const OwnerName = Type.String({minLength: 1, maxLength: 200});
 const PickInput = Type.Object({model: PickName, effort: PickName}, {additionalProperties: false});
 const RecordItem = Type.Unsafe<ChatRecordItem>(Type.Object({}, {additionalProperties: true}));
 
@@ -212,12 +281,19 @@ const methods = {
     },
     /** 设置页与额度弹层看的全貌。`reconnect`：该引擎没有对话在跑时先重启进程，刚装的版本、刚换的账号才认得到。 */
     overview: {input: Type.Object({reconnect: Type.Boolean(), runtime: Type.Optional(ExternalRuntimeSchema)}, {additionalProperties: false}), output: CodexOverviewSchema, effect: "write", errors: Stopping},
+    /** 受控拉起本机官方程序的登录命令（`codex login` / `agy login`），不反代、不读写凭据；结束后关闭空闲旧连接供重检。 */
+    login: {
+        input: RuntimeInput,
+        output: Type.Union([Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}), Type.Object({ok: Type.Literal(false), failure: FailureSchema}, {additionalProperties: false})]),
+        effect: "write",
+        errors: Stopping,
+    },
     list: {input: None, output: Type.Object({items: Type.Array(ChatItemSchema)}, {additionalProperties: false}), effect: "read"},
     create: {
-        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput)}, {additionalProperties: false}),
+        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput), botId: Type.Optional(OwnerName), caller: Type.Optional(OwnerName)}, {additionalProperties: false}),
         output: ById,
         effect: "write",
-        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail},
+        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail, "bot-not-found": NoDetail},
     },
     send: {
         input: SendInput,
@@ -252,4 +328,4 @@ const events = {
     log: {filter: ById, payload: RecordItem},
 } as const;
 
-export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 2, provider: "server", callers: ["browser"], methods, events});
+export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 4, provider: "server", callers: ["browser"], methods, events});

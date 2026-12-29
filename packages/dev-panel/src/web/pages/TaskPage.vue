@@ -21,7 +21,7 @@ import WriteResult from "../parts/WriteResult.vue";
 import EphemeralFrame from "../parts/EphemeralFrame.vue";
 import LeaseChip from "../parts/LeaseChip.vue";
 import LoadState from "../parts/LoadState.vue";
-import MarkdownView from "../parts/MarkdownView.vue";
+import MarkdownView, {type MarkdownRefHighlightPayload} from "../parts/MarkdownView.vue";
 import StatusChip from "../parts/StatusChip.vue";
 
 /**
@@ -86,6 +86,13 @@ function evidenceUrl(path: string): string | null {
 // ---- 速览面板（D1、决定点 10、17）：开着什么写在 ?peek= 里；查询参数变了页面不重建（决定点 14） ----
 const route = useRoute();
 const peek = computed(() => parsePeek(route.query.peek));
+const peekFrameRef = ref<InstanceType<typeof ArtifactFrame> | null>(null);
+const currentMarkdownRef = ref<InstanceType<typeof MarkdownView> | null>(null);
+const readmeMarkdownRef = ref<InstanceType<typeof MarkdownView> | null>(null);
+const peekDocMarkdownRef = ref<InstanceType<typeof MarkdownView> | null>(null);
+function forwardRefHighlight(payload: MarkdownRefHighlightPayload): void {
+    peekFrameRef.value?.contentWindow()?.postMessage({type: "nbdev:ref-highlight", ...payload}, "*");
+}
 const peekArtifact = useResource<ArtifactPageData>(() => (peek.value?.kind === "artifact" ? `/api/artifact/${encodeURIComponent(props.workId)}/${encodeURIComponent(props.taskId)}/${encodeURIComponent(peek.value.artifactId)}` : null), ["records"]);
 const peekDoc = useResource<DocFileData>(() => (peek.value?.kind === "doc" ? `/api/docs/file?checkout=${encodeURIComponent(peek.value.checkout)}&path=${encodeURIComponent(peek.value.path)}` : null), ["records"]);
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -133,6 +140,12 @@ onBeforeUnmount(() => {
     window.removeEventListener("resize", measureMain);
 });
 const peekMode = computed<"side" | "overlay" | "full">(() => (viewport.value < 768 ? "full" : box.value.width >= SIDE_MIN ? "side" : "overlay"));
+/**
+ * 两栏要纸面实宽放得下 22rem 的侧栏与能读的正文。不用容器查询：容器会困住速览面板的 fixed 定位。
+ * 并排开着速览时正文只剩约 680px，也收成一栏，侧栏接在 README 下面。
+ */
+const TWO_COLUMN_MIN = 860;
+const twoColumns = computed(() => box.value.width >= TWO_COLUMN_MIN && !(peek.value && peekMode.value === "side"));
 const peekWidth = computed(() => (peekMode.value === "side" ? Math.round(Math.min(560, Math.max(420, box.value.width * 0.4))) : Math.min(560, box.value.width - 48)));
 
 /** 打开它的那个链接：关闭后焦点回到这里。是不是这一页自己 push 的：是就后退（后退就是关），不是（分享来的网址）就替换。 */
@@ -162,6 +175,9 @@ function closePeek(): void {
 const contentStyle = computed(() => (peek.value && peekMode.value === "side" ? {paddingRight: `${peekWidth.value}px`} : undefined));
 // flush: post：正文在浮层、整屏时带 inert，要等 DOM 去掉它之后才能把焦点放回去。
 watch(peek, (current) => {
+    currentMarkdownRef.value?.clearPinned(false);
+    readmeMarkdownRef.value?.clearPinned(false);
+    peekDocMarkdownRef.value?.clearPinned(false);
     if (current) return;
     pushed = false;
     // 没有记下打开它的链接（从 Work 页的速览链接进来、刷新、分享来的网址）：退回页标题，与换页时外壳挪焦点的落点相同。
@@ -203,16 +219,15 @@ const peekEvidence = computed(() => {
                 <WriteResult :notice="status.notice.value" @dismiss="status.notice.value = null" @retry="status.retry" />
             </template>
             <LoadState v-if="page.data.value" v-bind="loadStateOf(page)" :subject="`${taskId} 这个 Task`" :up-href="workHref(workId)" up-label="回到 Work" @navigate="navigate" @retry="page.reload()" />
-            <p v-if="page.data.value" :class="currentHtml ? 'nbdev-secondary' : 'nbdev-empty'">当前情况：<MarkdownView v-if="currentHtml" inline :html="currentHtml" @navigate="navigate" /><template v-else>未标</template></p>
-            <p v-if="artifactSummary" :class="{'lg:hidden': !(peek && peekMode === 'side')}">
+            <p v-if="page.data.value" :class="currentHtml ? 'nbdev-secondary' : 'nbdev-empty'">当前情况：<MarkdownView v-if="currentHtml" ref="currentMarkdownRef" inline :html="currentHtml" @navigate="navigate" @ref-highlight="forwardRefHighlight" /><template v-else>未标</template></p>
+            <p v-if="artifactSummary && !twoColumns">
                 <a href="#task-artifacts" class="inline-flex items-center gap-1.5" @click.prevent="jumpToArtifacts"><span class="i-lucide-arrow-down size-3.5" aria-hidden="true" />产物与文档 {{ artifactSummary.count }}<Badge v-if="artifactSummary.waiting > 0" tone="warning" variant="soft" size="sm">待答 {{ artifactSummary.waiting }}</Badge></a>
             </p>
             <UncommittedDialog :open="status.pending.value !== null" :path="status.pending.value?.path ?? ''" :changes="status.pending.value?.changes ?? null" :run="status.confirmUncommitted" @cancel="status.pending.value = null" />
-            <!-- 速览面板并排时正文只剩约 680px，放不下阅读宽度的卡片加 22rem 的侧栏：改成一栏，侧栏接在 README 下面。 -->
-            <div class="grid grid-cols-1 gap-5" :class="{'lg:grid-cols-[minmax(0,max-content)_22rem]': !(peek && peekMode === 'side')}">
+            <div class="grid gap-5" :class="twoColumns ? 'grid-cols-[minmax(0,max-content)_22rem]' : 'grid-cols-1'">
                 <article class="nbdev-surface nbdev-reading-card min-w-0">
                     <LoadState v-if="!page.data.value" v-bind="loadStateOf(page)" label="正在读取 Task" :subject="`${taskId} 这个 Task`" :up-href="workHref(workId)" up-label="回到 Work" @navigate="navigate" @retry="page.reload()" />
-                    <MarkdownView v-else-if="readmeHtml" :html="readmeHtml" @navigate="navigate" />
+                    <MarkdownView v-else-if="readmeHtml" ref="readmeMarkdownRef" :html="readmeHtml" @navigate="navigate" @ref-highlight="forwardRefHighlight" />
                     <p v-else class="nbdev-empty">没有 README</p>
                 </article>
                 <aside class="nbdev-stack-page min-w-0" aria-label="产物、提交与证据">
@@ -298,12 +313,12 @@ const peekEvidence = computed(() => {
             </template>
             <template v-if="peek.kind === 'artifact'">
                 <LoadState v-bind="loadStateOf(peekArtifact)" label="正在读取产物" :subject="`${peek.artifactId} 这个产物`" @retry="peekArtifact.reload()" />
-                <ArtifactFrame v-if="peekArtifact.data.value?.pageUrl" :src="peekArtifact.data.value.pageUrl" :title="`${peekTitle} 的页面`" />
+                <ArtifactFrame v-if="peekArtifact.data.value?.pageUrl" ref="peekFrameRef" :src="peekArtifact.data.value.pageUrl" :title="`${peekTitle} 的页面`" />
                 <p v-else-if="peekArtifact.data.value" class="nbdev-empty">这个产物没有页面（Task 的提问集），去答复页看题</p>
             </template>
             <template v-else-if="peek.kind === 'doc'">
                 <LoadState v-bind="loadStateOf(peekDoc)" label="正在读取文档" :subject="`${peek.path} 这份文档`" @retry="peekDoc.reload()" />
-                <MarkdownView v-if="peekDoc.data.value" :html="peekDocHtml" @navigate="navigate" />
+                <MarkdownView v-if="peekDoc.data.value" ref="peekDocMarkdownRef" :html="peekDocHtml" @navigate="navigate" @ref-highlight="forwardRefHighlight" />
             </template>
             <template v-else>
                 <p v-if="peekEvidence === null" class="nbdev-empty">这个 Task 没有这份证据</p>

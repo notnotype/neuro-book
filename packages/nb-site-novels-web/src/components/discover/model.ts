@@ -13,7 +13,7 @@ export const SORT_TEXT_KEY = {
     words: "library.sortWords",
 } as const satisfies Record<DiscoverSort, NovelsTextKey>;
 
-/** `SegmentedControl` 的值不能是 null 之外的空缺，“全部”用这个占位值表达。 */
+/** `ChoiceGroup` 筛选项里的“全部”占位值，与空值（未筛选）在组件层区分。 */
 export const ALL_FILTER_VALUE = "__all__";
 
 export type DiscoverChipId = "tag" | "serial" | "ai" | "sort";
