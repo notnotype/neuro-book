@@ -36,7 +36,7 @@ const WORK = `- 你是另一个 Agent 派出来的子代理。用户消息里的
 export function adhocProfile(): AgentProfileImplementation {
     return defineProfile({
         id: ADHOC_PROFILE,
-        version: "5",
+        version: "6",
         name: NAME,
         description: DESCRIPTION,
         tools: TOOLS,

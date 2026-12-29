@@ -248,13 +248,15 @@ describe("共用状态、真修订撤销栈与编辑一拍窗口（plot.beat-edi
         expect(store.beatState(MAIN_LINE)?.beats.find((b) => b.id === b1)?.text).toBe("深夜敲门");
     });
 
-    it("修改在场人物时完整保留既有的 mentioned 成员与现存成员的马甲（as），且 participants 投影不把 mentioned 混进在场栏", async () => {
+    it("修改在场人物时保留既有 mentioned 与马甲（as），mentioned 加入在场栏晋升为单条 present，且选入马甲不重复", async () => {
         const {reads, client, other} = await setupWorld();
         const ids = await publish(other.canon, [
             {ref: {kind: "entry", id: "tmp:p1"}, after: drafts.person("tmp:p1", "星瑕")},
             {ref: {kind: "entry", id: "tmp:p2"}, after: drafts.person("tmp:p2", "幕后人")},
             {ref: {kind: "entry", id: "tmp:p3"}, after: drafts.person("tmp:p3", "星瑾")},
             {ref: {kind: "entry", id: "tmp:alias1"}, after: drafts.person("tmp:alias1", "夜行客", {sameAs: "tmp:p1"})},
+            {ref: {kind: "entry", id: "tmp:alias2"}, after: drafts.person("tmp:alias2", "灰袍客", {sameAs: "tmp:p2"})},
+            {ref: {kind: "entry", id: "tmp:alias3"}, after: drafts.person("tmp:alias3", "白衣人", {sameAs: "tmp:p3"})},
             {
                 ref: {kind: "change", id: "tmp:beat"},
                 after: drafts.change("tmp:beat", {kind: "chapter", chapter: "1", key: 1}, {
@@ -262,7 +264,7 @@ describe("共用状态、真修订撤销栈与编辑一拍窗口（plot.beat-edi
                     booked: false,
                     cast: [
                         {who: "tmp:p1", role: "present", as: "tmp:alias1"},
-                        {who: "tmp:p2", role: "mentioned"},
+                        {who: "tmp:p2", role: "mentioned", as: "tmp:alias2"},
                     ],
                 }),
             },
@@ -271,6 +273,8 @@ describe("共用状态、真修订撤销栈与编辑一拍窗口（plot.beat-edi
         const p2 = ids["tmp:p2"]!;
         const p3 = ids["tmp:p3"]!;
         const alias1 = ids["tmp:alias1"]!;
+        const alias2 = ids["tmp:alias2"]!;
+        const alias3 = ids["tmp:alias3"]!;
         const beat = ids["tmp:beat"]!;
 
         const store = createPlotBeatsSharedStore(reads, client);
@@ -305,19 +309,33 @@ describe("共用状态、真修订撤销栈与编辑一拍窗口（plot.beat-edi
             },
         });
 
-        // 在 UI 的在场人物栏保留星瑕并新增星瑾。
+        // 1. 保留星瑕并新增星瑾：星瑕保留马甲 alias1，幕后人保持 mentioned + alias2 不丢。
         host.handlers.participants(["星瑕", "星瑾"]);
         await waitUntil(
-            "在场人物更新完成",
+            "首次在场人物更新完成",
             () => (store.beatState(MAIN_LINE)?.beats.find((b) => b.id === beat)?.participants.length ?? 0) === 2,
             {timeoutMs: 8000},
         );
-
-        const rawChange = store.snapshot.value?.changes.find((c) => c.id === beat);
-        expect(rawChange?.cast).toEqual([
+        expect(store.snapshot.value?.changes.find((c) => c.id === beat)?.cast).toEqual([
             {who: p1, role: "present", as: alias1},
             {who: p3, role: "present"},
-            {who: p2, role: "mentioned"},
+            {who: p2, role: "mentioned", as: alias2},
+        ]);
+
+        // 2. 把原 mentioned（带马甲 alias2）的幕后人加入在场栏，同时混选星瑾本体与其马甲白衣人：
+        //    - 幕后人晋升为单条 present 且保留 as: alias2，不残留重复 mentioned；
+        //    - 星瑾与其马甲白衣人按本体归一去重，合并保留 as: alias3。
+        host.handlers.participants(["星瑕", "幕后人", "星瑾", "白衣人"]);
+        await waitUntil(
+            "晋升与马甲归一更新完成",
+            () => (store.snapshot.value?.changes.find((c) => c.id === beat)?.cast?.every((m) => m.role === "present") ?? false)
+                && (store.snapshot.value?.changes.find((c) => c.id === beat)?.cast?.length ?? 0) === 3,
+            {timeoutMs: 8000},
+        );
+        expect(store.snapshot.value?.changes.find((c) => c.id === beat)?.cast).toEqual([
+            {who: p1, role: "present", as: alias1},
+            {who: p2, role: "present", as: alias2},
+            {who: p3, role: "present", as: alias3},
         ]);
     });
 });

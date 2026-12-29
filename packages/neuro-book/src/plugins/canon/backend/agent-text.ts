@@ -154,9 +154,9 @@ export function failureText(failure: {readonly code: string} & Record<string, un
     }
 }
 
-/** 失败对象里的原因文字：远程路由层放 `detail`，世界服务落盘失败（`write-failed`）放 `message`。 */
+/** 失败对象里的原因文字：世界服务落盘失败（`write-failed`）放 `message`，远程路由层放 `detail`；统一先读 `message` 再读 `detail`。 */
 function failureReason(failure: Record<string, unknown>): string | null {
-    for (const key of ["detail", "message"] as const) {
+    for (const key of ["message", "detail"] as const) {
         const value = failure[key];
         if (typeof value === "string" && value.trim() !== "") return value.trim();
     }
@@ -200,6 +200,7 @@ const PROBLEM_HINTS: Readonly<Record<string, string>> = {
     "type-mismatch": "值的类型不对",
     "constraint-violated": "超出了字段的范围",
     "ref-invalid": "引用的条目不存在、已删除或种类不对",
+    "invalid-tree": "上级条目不存在、已删除，或上下级连成了环",
     "unknown-field": "没有这个字段",
     "fields-not-declarable": "这个模块不能在条目上加自己的字段",
     "label-taken": "这个模块里已经有一个叫这个名字的字段，换个名字；要恢复一个去掉过的同名字段，先给现在的那个改名",

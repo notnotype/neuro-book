@@ -391,26 +391,104 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
 
     /**
      * 把编辑窗里的在场人物名列表合成 `StoryChangeDraft["cast"]`：
-     * - 留在列表里的既有 `present` 成员原样保留（保住 `who` 与马甲 `as`）；
-     * - 原本的 `role: "mentioned"` 成员（不进在场列表）原样附回，避免 UI 编辑在场人物时静默丢失或改写为 `present`。
+     * - 留在列表里的既有 `present` 成员原样保留（同时认本体名与马甲 `as` 名，同名不同 id 条目全部保住）；
+     * - 既有 `mentioned` 成员被加入在场栏时，晋升为 `role: "present"` 并保留原 `who` 与 `as`，不再重复留在 `mentioned`；
+     * - 新增命中马甲条目（`sameAs`）时归一到本体 `who` 并把该马甲写入 `as`，再按本体 `who`/无 `who` 时的 `label` 去重合并 `as`；
+     * - 其余未晋升且本体未出现在在场栏的 `mentioned` 成员原样附回，避免 UI 编辑在场人物时静默丢失或产生同本体重复项。
      */
     function resolveCastInput(beatId: string, names: readonly string[]): NonNullable<StoryChangeDraft["cast"]> {
+        type CastMember = NonNullable<StoryChangeDraft["cast"]>[number];
         const snap = options.store.snapshot.value;
         const existing = snap?.changes.find((item) => item.id === beatId)?.cast ?? [];
-        const labelOf = (member: NonNullable<StoryChangeDraft["cast"]>[number]): string | null =>
-            member.who !== undefined ? (snap?.entryById.get(member.who)?.name ?? member.who) : (member.label ?? null);
-        const existingPresent = existing.filter((member) => member.role !== "mentioned");
-        const preservedMentioned = existing.filter((member) => member.role === "mentioned").map((member) => ({...member}));
-        const usedPresent = new Set<number>();
-        const nextPresent: NonNullable<StoryChangeDraft["cast"]>[number][] = names.map((name) => {
-            const matchIdx = existingPresent.findIndex((member, idx) => !usedPresent.has(idx) && labelOf(member) === name);
-            if (matchIdx >= 0) {
-                usedPresent.add(matchIdx);
-                return {...existingPresent[matchIdx]!};
+        const bodyOf = (id: string): string => snap?.entryById.get(id)?.sameAs ?? id;
+        const matchesName = (member: CastMember, name: string): boolean => {
+            if (member.who !== undefined) {
+                const whoName = snap?.entryById.get(member.who)?.name ?? member.who;
+                if (whoName === name) return true;
+                if (member.as !== undefined) {
+                    const aliasName = snap?.entryById.get(member.as)?.name ?? member.as;
+                    if (aliasName === name) return true;
+                }
+                return false;
             }
+            return member.label === name;
+        };
+        const normalizePresent = (member: CastMember): CastMember => {
+            if (member.who === undefined) return {...member, role: "present" as const};
+            const body = bodyOf(member.who);
+            if (body !== member.who) {
+                return {...member, who: body, as: member.as ?? member.who, role: "present" as const};
+            }
+            return {...member, role: "present" as const};
+        };
+        const keyOf = (member: CastMember): string =>
+            member.who !== undefined ? `who:${bodyOf(member.who)}` : `label:${member.label ?? ""}`;
+
+        const existingPresent = existing.filter((member) => member.role !== "mentioned");
+        const existingMentioned = existing.filter((member) => member.role === "mentioned");
+        const usedPresent = new Set<number>();
+        const usedMentioned = new Set<number>();
+        const rawPresent: CastMember[] = [];
+
+        for (const name of names) {
+            let matchedAny = false;
+            // 1. 先匹配所有未消费的既有 present（含同名不同 id 全部保留）
+            for (let idx = 0; idx < existingPresent.length; idx += 1) {
+                if (usedPresent.has(idx)) continue;
+                const member = existingPresent[idx]!;
+                if (matchesName(member, name)) {
+                    usedPresent.add(idx);
+                    rawPresent.push(normalizePresent(member));
+                    matchedAny = true;
+                }
+            }
+            if (matchedAny) continue;
+
+            // 2. 未命中 present 时匹配既有 mentioned，晋升为 present 并保留 who 与 as
+            for (let idx = 0; idx < existingMentioned.length; idx += 1) {
+                if (usedMentioned.has(idx)) continue;
+                const member = existingMentioned[idx]!;
+                if (matchesName(member, name)) {
+                    usedMentioned.add(idx);
+                    rawPresent.push(normalizePresent(member));
+                    matchedAny = true;
+                }
+            }
+            if (matchedAny) continue;
+
+            // 3. 新加入人物/组织：命中马甲条目时写本体 who + 马甲 as
             const matched = snap?.entries.find((e) => e.name === name && (e.kind === ENTRY_TYPES.person || e.kind === "人物" || e.kind === ENTRY_TYPES.organization));
-            return matched ? {who: matched.id, role: "present" as const} : {label: name, role: "present" as const};
-        });
+            if (matched) {
+                rawPresent.push(
+                    matched.sameAs !== undefined
+                        ? {who: matched.sameAs, role: "present" as const, as: matched.id}
+                        : {who: matched.id, role: "present" as const},
+                );
+            } else {
+                rawPresent.push({label: name, role: "present" as const});
+            }
+        }
+
+        // 按本体 who（无 who 时按 label）去重，并在冲突时保留已有的或补齐新的 as 马甲
+        const presentByKey = new Map<string, CastMember>();
+        for (const member of rawPresent) {
+            const key = keyOf(member);
+            const prev = presentByKey.get(key);
+            if (prev === undefined) {
+                presentByKey.set(key, member);
+            } else if (prev.as === undefined && member.as !== undefined) {
+                presentByKey.set(key, {...prev, as: member.as});
+            }
+        }
+
+        const nextPresent = [...presentByKey.values()];
+        const preservedMentioned: CastMember[] = [];
+        for (let idx = 0; idx < existingMentioned.length; idx += 1) {
+            if (usedMentioned.has(idx)) continue;
+            const member = existingMentioned[idx]!;
+            if (presentByKey.has(keyOf(member))) continue;
+            preservedMentioned.push({...member});
+        }
         return [...nextPresent, ...preservedMentioned];
     }
 

@@ -60,10 +60,11 @@ describe("write-failed 与兜底失败文案（保留底层 message）", () => {
         expect(withoutMsg).toContain("写入世界日志失败");
     });
 
-    it("其它未专列失败码：有 detail 或 message 时透出，都没有时回落“没有成功”", () => {
-        expect(failureText({code: "custom-err", message: "disk full"})).toBe("custom-err：disk full");
+    it("其它未专列失败码：优先取 message 再取 detail，都没有时回落“没有成功”；validation-failed 支持 invalid-tree 提示", () => {
+        expect(failureText({code: "custom-err", message: "disk full", detail: "route wrapper"})).toBe("custom-err：disk full");
         expect(failureText({code: "custom-err", detail: "route closed"})).toBe("custom-err：route closed");
         expect(failureText({code: "custom-err"})).toBe("custom-err：没有成功");
+        expect(failureText({code: "validation-failed", problems: [{code: "invalid-tree", message: "raw"}]})).toContain("上级条目不存在、已删除，或上下级连成了环");
     });
 });
 

@@ -581,5 +581,20 @@ describe("新建、来历与传输（后端审查的修正）", () => {
             "deepseek-ai/DeepSeek-R1",
             "Pro/deepseek-ai/DeepSeek-R1",
         ]);
+
+        // 基于 siliconflow 模板把地址改到国际站或第三方中转时，不再触发中国站 Pro/ 重排（按默认字母序）。
+        const intlId = await added(call, {template: "siliconflow", name: "硅基国际", baseUrl: "https://api.siliconflow.com/v1"});
+        expect(await call("setModels", {
+            provider: intlId,
+            add: [
+                {id: "Pro/deepseek-ai/DeepSeek-R1", enabled: true, contextWindow: 64_000, origin: "manual"},
+                {id: "deepseek-ai/DeepSeek-R1", enabled: true, contextWindow: 64_000, origin: "manual"},
+            ],
+            remove: [],
+        })).toEqual({ok: true, value: null});
+        expect((await allRows(intlId)).map((row) => row.id)).toEqual([
+            "Pro/deepseek-ai/DeepSeek-R1",
+            "deepseek-ai/DeepSeek-R1",
+        ]);
     });
 });

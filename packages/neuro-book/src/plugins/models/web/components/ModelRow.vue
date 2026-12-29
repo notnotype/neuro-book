@@ -149,7 +149,7 @@ function goToKey(): void {
                     <Transition name="model-row-fade">
                         <span v-if="model.unlisted" class="model-row__tag model-row__tag--info" data-model-unlisted>{{ text("models.unlisted") }}</span>
                     </Transition>
-                    <span v-if="billingHint !== ''" class="model-row__tag model-row__tag--warn" :title="billingHint" data-model-billing-hint>{{ billingHint }}</span>
+                    <span v-if="billingHint !== ''" class="model-row__tag model-row__tag--muted" :title="billingHint" data-model-billing-hint>{{ billingHint }}</span>
                 </span>
                 <span v-if="missing" class="model-row__warn" :title="text('models.missing')">{{ text("models.missing") }}</span>
                 <span v-else-if="unsupported" class="model-row__warn" :title="text('models.unsupported')" data-model-unsupported>{{ text("models.unsupported") }}</span>
@@ -374,11 +374,6 @@ function goToKey(): void {
 .model-row__tag--info {
     background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-secondary);
-}
-
-.model-row__tag--warn {
-    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
-    color: var(--status-warning);
 }
 
 .model-row-fade-enter-active,

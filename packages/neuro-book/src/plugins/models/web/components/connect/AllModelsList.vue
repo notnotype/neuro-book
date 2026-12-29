@@ -27,7 +27,10 @@ const siliconFlow = computed(() => {
     const view = props.panel.view.value;
     const target = view.target ?? "";
     const templateId = target === LOCAL_TARGET ? "blank-local" : target === RELAY_TARGET ? "blank-openai" : target;
-    return isSiliconFlowEndpoint(templateId, view.draft.url);
+    const draftUrl = view.draft.url.trim();
+    const tpl = view.templates.find((item) => item.id === templateId);
+    const effectiveUrl = draftUrl !== "" ? draftUrl : (tpl?.regions.find((region) => region.id === view.draft.region)?.baseUrl ?? tpl?.routes[0]?.baseUrl ?? "");
+    return isSiliconFlowEndpoint(templateId, effectiveUrl);
 });
 const proHint = (row: ModelRow): boolean => siliconFlow.value && isSiliconFlowProModel(row.id);
 const read = (row: ModelRow): string => priceText(text, modelCost(row.price).read) ?? "";
@@ -105,18 +108,23 @@ const read = (row: ModelRow): string => priceText(text, modelCost(row.price).rea
     flex: 1 1 0;
     min-width: 0;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
 }
 .allmodels__name {
-    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 .allmodels__hint {
+    flex: none;
     font-size: var(--text-2xs);
     line-height: 16px;
-    color: var(--status-warning);
+    color: var(--text-muted);
+    white-space: nowrap;
 }
 .allmodels__check {
     color: var(--accent-text);

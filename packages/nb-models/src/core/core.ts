@@ -984,14 +984,15 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
 
     // ---- 模型行的分页读 ----
     const isSiliconFlow = (provider: ProviderConfig): boolean => {
-        if (provider.template === SILICONFLOW_TEMPLATE) return true;
         const url = effectiveBaseUrl(provider);
-        if (url === null) return false;
-        try {
-            return new URL(url).hostname.toLowerCase() === "api.siliconflow.cn";
-        } catch {
-            return false;
+        if (url !== null && url.trim() !== "") {
+            try {
+                return new URL(url.trim()).hostname.toLowerCase().replace(/\.$/u, "") === "api.siliconflow.cn";
+            } catch {
+                return false;
+            }
         }
+        return provider.template === SILICONFLOW_TEMPLATE;
     };
     const isSiliconFlowPro = (id: string): boolean => /^pro\//iu.test(id);
     const sortKey = (row: MemberRow): [string, string, string] => [row.entry?.group ?? seriesOf(row.id), row.entry?.name ?? row.source?.name ?? row.id, row.id];

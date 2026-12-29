@@ -8,15 +8,16 @@
 const SILICONFLOW_TEMPLATE = "siliconflow";
 const SILICONFLOW_CN_HOST = "api.siliconflow.cn";
 
-/** 是否指向硅基流动中国站（内置模板或自定义中转填写了 `api.siliconflow.cn`）。 */
+/** 是否指向硅基流动中国站：有生效地址时优先按域名判定（避免基于模板改了国际站或第三方中转时误伤），无地址时回退模板判断。 */
 export function isSiliconFlowEndpoint(template: string | null | undefined, baseUrl: string | null | undefined): boolean {
-    if (template === SILICONFLOW_TEMPLATE) return true;
-    if (typeof baseUrl !== "string" || baseUrl.trim() === "") return false;
-    try {
-        return new URL(baseUrl.trim()).hostname.toLowerCase() === SILICONFLOW_CN_HOST;
-    } catch {
-        return false;
+    if (typeof baseUrl === "string" && baseUrl.trim() !== "") {
+        try {
+            return new URL(baseUrl.trim()).hostname.toLowerCase().replace(/\.$/u, "") === SILICONFLOW_CN_HOST;
+        } catch {
+            return false;
+        }
     }
+    return template === SILICONFLOW_TEMPLATE;
 }
 
 /** 是否为硅基流动 `Pro/` 前缀模型（仅扣充值余额，不可用赠送代金券）。 */

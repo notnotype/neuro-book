@@ -302,7 +302,7 @@ const checkSignature = computed(() => {
 });
 
 watch(
-    [() => props.provider.id, grouped, brandGroups, flatRows, () => props.roleUsage, checkSignature],
+    [() => props.provider.id, grouped, brandGroups, flatRows, () => props.roleUsage, checkSignature, siliconFlow],
     () => scheduleMeasure(),
     {flush: "post"},
 );

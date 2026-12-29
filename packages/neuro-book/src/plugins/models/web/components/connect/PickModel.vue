@@ -33,7 +33,13 @@ const templateId = computed(() => {
     const target = view.value.target ?? "";
     return target === LOCAL_TARGET ? "blank-local" : target === RELAY_TARGET ? "blank-openai" : target;
 });
-const siliconFlow = computed(() => isSiliconFlowEndpoint(templateId.value, view.value.draft.url));
+const effectiveUrl = computed(() => {
+    const draftUrl = view.value.draft.url.trim();
+    if (draftUrl !== "") return draftUrl;
+    const tpl = view.value.templates.find((item) => item.id === templateId.value);
+    return tpl?.regions.find((region) => region.id === view.value.draft.region)?.baseUrl ?? tpl?.routes[0]?.baseUrl ?? "";
+});
+const siliconFlow = computed(() => isSiliconFlowEndpoint(templateId.value, effectiveUrl.value));
 const proBillingHint = computed(() => chosen.value !== null && siliconFlow.value && isSiliconFlowProModel(chosen.value.id));
 function costLine(row: ModelRow): string | null {
     const cost = modelCost(row.price, place.value);
@@ -113,7 +119,7 @@ function select(id: string): void {
     font-variant-numeric: tabular-nums;
 }
 .pickmodel__card .pickmodel__billing-hint {
-    color: var(--status-warning);
+    color: var(--text-secondary);
 }
 .pickmodel__use {
     height: 38px;

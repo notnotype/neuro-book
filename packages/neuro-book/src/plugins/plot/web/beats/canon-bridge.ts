@@ -58,6 +58,7 @@ export interface WorldEntrySummary {
     readonly id: string;
     readonly name: string;
     readonly kind: string;
+    readonly sameAs?: string;
     readonly aliases: readonly string[];
 }
 
@@ -188,6 +189,7 @@ export async function fetchWorldBeatsSnapshot(
             id: item.id,
             name: item.name,
             kind: item.kind,
+            ...(item.sameAs === undefined ? {} : {sameAs: item.sameAs}),
             aliases: item.aliases,
         }));
         const entryById = new Map(entries.map((entry) => [entry.id, entry] as const));

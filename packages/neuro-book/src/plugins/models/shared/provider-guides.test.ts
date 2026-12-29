@@ -40,8 +40,14 @@ describe("拿密钥的资料（输出 14）", () => {
         }
     });
 
-    it("硅基流动识别与 Pro/ 排序辅助：按模板或 api.siliconflow.cn 识别，Pro/ 仅扣充值余额排在后面", () => {
+    it("硅基流动识别与 Pro/ 排序辅助：非空地址优先按 hostname 判定，空地址回退模板，Pro/ 仅扣充值余额排在后面", () => {
         expect(isSiliconFlowEndpoint("siliconflow", null)).toBe(true);
+        expect(isSiliconFlowEndpoint("siliconflow", "")).toBe(true);
+        expect(isSiliconFlowEndpoint("siliconflow", "https://api.siliconflow.cn/v1")).toBe(true);
+        expect(isSiliconFlowEndpoint("siliconflow", "https://api.siliconflow.cn./v1")).toBe(true);
+        // 基于硅基流动模板覆写成国际站或第三方中转地址时，不误判为中国站。
+        expect(isSiliconFlowEndpoint("siliconflow", "https://api.siliconflow.com/v1")).toBe(false);
+        expect(isSiliconFlowEndpoint("siliconflow", "https://relay.example.com/v1")).toBe(false);
         expect(isSiliconFlowEndpoint("blank-openai", "https://api.siliconflow.cn/v1")).toBe(true);
         expect(isSiliconFlowEndpoint("blank-openai", "https://api.openai.com/v1")).toBe(false);
         expect(isSiliconFlowProModel("Pro/deepseek-ai/DeepSeek-V3")).toBe(true);
