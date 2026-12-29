@@ -15,6 +15,7 @@
     --font-ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     --font-display: var(--font-ui);
+    --font-prose: var(--font-ui);
 
     /* --text-2xs 受限：只承载角标、序号、计数、时间戳，不得承载需要阅读的句子 */
     --text-2xs: 11px;
