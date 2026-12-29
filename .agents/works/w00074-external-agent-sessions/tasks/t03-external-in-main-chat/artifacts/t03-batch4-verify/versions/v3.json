@@ -1,0 +1,82 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "t03-batch4-verify",
+    "version": 3,
+    "supersedes": 2,
+    "action": "supersede",
+    "kind": "review",
+    "title": "w00074/t03 第 4 批复验（v2）：管理菜单实底 + Max 档高可读星辉 + 大来路区块折叠",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "b9e3470db055601d308acc09ffe4b24bf6e755126ac149b103ccb3f39e1de200",
+    "files": [
+        "img/picker-external-ready.png",
+        "img/real-ide-answered.png",
+        "img/v2-collapsed-light.png",
+        "img/v2-manage-light.png",
+        "img/v2-max-light.png",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t03-b4-merge",
+            "type": "single",
+            "label": "w00074/t03 第 4 批（Codex/Antigravity 并入统一选模型、新对话、Bot 聊天含人设记忆注入、零冷启门禁与接入流）已过独立安全静态审查与修复复核，验收满意可以合入本地 master 并开第 5 批吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并继续第 5 批（聊到一半跨边原地折页换模型）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00074-external-agent-sessions",
+                    "taskId": "t03-external-in-main-chat",
+                    "artifactId": "t03-batch4-verify",
+                    "questionId": "t03-b4-v2-merge"
+                }
+            }
+        },
+        {
+            "id": "t03-b4-v2-merge",
+            "type": "single",
+            "label": "第 4 批按你反馈修净全部 3 点（管理菜单实底去透字 + Max 档星辉收束提文字可读性 + 大来路区块可折叠），验收满意可以合入本地 master 并开第 5 批吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并继续第 5 批（聊到一半跨边原地折页换模型）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T15:56:40.992Z"
+}

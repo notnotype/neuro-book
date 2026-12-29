@@ -34,6 +34,10 @@ import {codexOverviewSample, sampleMoment} from "./codex-samples";
 import {externalApprovalSamples} from "./external-approval-samples";
 import type ExternalApprovals from "nbook/plugins/agent/web/components/ExternalApprovals.vue";
 import type BotPanelShowcase from "nbook/plugins/agent/web/components/BotPanelShowcase.vue";
+import type BotMultibotShowcase from "nbook/plugins/agent/web/components/BotMultibotShowcase.vue";
+import type BotQuickSwitch from "nbook/plugins/agent/web/components/BotQuickSwitch.vue";
+import type BotFloatShell from "nbook/plugins/agent/web/components/BotFloatShell.vue";
+import {AVATAR_AYAN, AVATAR_LYRA, AVATAR_NOVA, AVATAR_XIAOMAN} from "nbook/plugins/agent/web/components/showcase-samples";
 
 /**
  * 场景登记。这不是第二份组件清单——组件清单由 component-index 扫文档得到，
@@ -385,5 +389,68 @@ export const fixtures: LabFixture[] = [
             {id: "subchat", label: "副聊天：35px 极轻标题流、就地改名与回主聊天", input: {props: {scene: "subchat"}}},
         ],
         load: async () => withAgentPageText((await import("./BotPanelShowcaseFixture.vue")).default),
+    }),
+    defineLabFixture<typeof BotMultibotShowcase>({
+        component: "BotMultibotShowcase",
+        defaultHeight: 780,
+        scenes: [
+            {id: "quick-switch", label: "右栏高频 Bot 小头像快切：当前名牌微抬 + 其余搭子 24px 头像与等待提示点 + 名单展开", input: {props: {scene: "quick-switch"}}},
+            {id: "quick-switch-320", label: "窄右栏 320px 自动收起：仅留当前名牌与未读点，+ / … 零挤压", input: {props: {scene: "quick-switch-320"}}},
+            {id: "qq-float-wide", label: "QQ 式双栏独立沟通浮窗（840×620 宽双栏：左 236px 常驻名单 + 右完整对话）", input: {props: {scene: "qq-float-wide"}}},
+            {id: "qq-float-narrow", label: "QQ 式独立沟通浮窗（560px 窄窗自动单栏 + 滑出名单抽屉 + 停靠回右栏）", input: {props: {scene: "qq-float-narrow"}}},
+            {id: "quick-switch-english", label: "英文界面：高频快切与右栏两层头验证", input: {props: {scene: "quick-switch-english"}}},
+        ],
+        load: async () => withAgentPageText((await import("./BotMultibotShowcaseFixture.vue")).default),
+    }),
+    defineLabFixture<typeof BotQuickSwitch>({
+        component: "BotQuickSwitch",
+        scenes: [
+            {
+                id: "four-bots",
+                label: "4 位高频搭子：当前 Bot 温润微抬高亮 + 等待橙点 + 未读淡点",
+                input: {
+                    props: {
+                        label: "高频搭子快切",
+                        currentKey: "nbook.bots/lyra",
+                        containerWidth: 460,
+                        contacts: [
+                            {key: "nbook.bots/lyra", name: "星璃", avatar: AVATAR_LYRA, activity: "idle", unread: 0},
+                            {key: "nbook.bots/ayan", name: "阿砚", avatar: AVATAR_AYAN, activity: "waiting", unread: 1, status: {kind: "waiting", text: "等你确认改稿"}},
+                            {key: "nbook.bots/xiaoman", name: "小满", avatar: AVATAR_XIAOMAN, activity: "idle", unread: 2},
+                            {key: "nbook.bots/nova", name: "新星", avatar: AVATAR_NOVA, activity: "running", unread: 0, status: {kind: "running", text: "在做 1 件事"}},
+                        ],
+                    },
+                },
+            },
+            {
+                id: "narrow-collapsed",
+                label: "窄栏 320px 自动收起（≤ 340px 不渲染快切头像）",
+                input: {
+                    props: {
+                        label: "高频搭子快切",
+                        currentKey: "nbook.bots/lyra",
+                        containerWidth: 320,
+                        contacts: [
+                            {key: "nbook.bots/lyra", name: "星璃", avatar: AVATAR_LYRA, activity: "idle", unread: 0},
+                            {key: "nbook.bots/ayan", name: "阿砚", avatar: AVATAR_AYAN, activity: "waiting", unread: 1},
+                        ],
+                    },
+                },
+            },
+        ],
+        load: async () => createSubjectFixture<typeof BotQuickSwitch>((await import("nbook/plugins/agent/web/components/BotQuickSwitch.vue")).default, {
+            events: ["select", "update:collapsed"],
+            writeBack: {select: {layer: "props", key: "currentKey"}},
+        }),
+    }),
+    defineLabFixture<typeof BotFloatShell>({
+        component: "BotFloatShell",
+        noInput: "外壳承载真实名单与对话插槽，整机实景见 BotMultibotShowcase 的 qq-float-wide 与 qq-float-narrow 场景",
+        defaultHeight: 640,
+        scenes: [
+            {id: "wide", label: "840px 宽双栏（整机见 BotMultibotShowcase）"},
+            {id: "narrow", label: "560px 窄单栏抽屉（整机见 BotMultibotShowcase）"},
+        ],
+        load: async () => withAgentPageText((await import("./BotMultibotShowcaseFixture.vue")).default),
     }),
 ];

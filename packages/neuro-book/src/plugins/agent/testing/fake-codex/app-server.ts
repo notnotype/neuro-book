@@ -18,6 +18,9 @@ import {Client, StreamableHTTPClientTransport} from "@modelcontextprotocol/clien
 
 import type {FakeCodexBehavior} from "./install";
 
+/** 用户的话里写裸文件名时当作作品里的文件，写了方案的地址照原样。 */
+const addressOf = (path: string): string => (path.includes("://") ? path : `project://${path}`);
+
 type Json = Record<string, unknown>;
 
 const [, , directory = "", subcommand] = process.argv;
@@ -233,19 +236,19 @@ async function run(threadId: string, thread: Thread, text: string, localImages: 
     const concurrentRead = /并发读 (\S+) (\S+)/u.exec(text);
     if (concurrentRead !== null) {
         await Promise.all([
-            call("read", {path: `project://${concurrentRead[1]!}`}),
-            call("read", {path: `project://${concurrentRead[2]!}`}),
+            call("read", {path: addressOf(concurrentRead[1]!)}),
+            call("read", {path: addressOf(concurrentRead[2]!)}),
         ]);
     } else {
         const read = /读 (\S+)/u.exec(text);
-        if (read !== null) await call("read", {path: `project://${read[1]!}`});
+        if (read !== null) await call("read", {path: addressOf(read[1]!)});
     }
     const edit = /改 (\S+)：(.+)→(.+)/u.exec(text);
     const imageSummary = localImages.length === 0
         ? ""
         : ` [收到本地图片 ${String(localImages.length)} 张:${localImages.map((imgPath) => `${String(statSync(imgPath).size)}B`).join(",")}]`;
     let reply = `第 ${String(history.length)} 句：好的。${imageSummary}`;
-    if (edit !== null) reply = `第 ${String(history.length)} 句：${(await call("edit", {path: `project://${edit[1]!}`, old_string: edit[2]!, new_string: edit[3]!})).split("\n").join(" ")}${imageSummary}`;
+    if (edit !== null) reply = `第 ${String(history.length)} 句：${(await call("edit", {path: addressOf(edit[1]!), old_string: edit[2]!, new_string: edit[3]!})).split("\n").join(" ")}${imageSummary}`;
     await speak(reply, earlyMsgId);
     if (!signal.aborted) finish({status: "completed", error: null});
 }

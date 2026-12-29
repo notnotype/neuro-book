@@ -24,14 +24,14 @@ import {entryInside} from "nbook/plugin-platform/backend/plugin-files";
 import {clockKey, stateRootKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
-import {BOTS_PLUGIN, botsContract, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, mainSessionId, PRESETS_POINT, presetsPoint} from "../shared/contracts";
+import {BOTS_PLUGIN, botsContract, COMPANION_PROFILE, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, mainSessionId, PRESETS_POINT, presetsPoint} from "../shared/contracts";
 import {BotService} from "./bots";
 import {locateBuiltinBots} from "./builtin-root";
 import {BotChats} from "./chats";
 import {PinnedBots} from "./pinned";
 import {BotsStopping, MainConversations} from "./main";
 import {HealthTracker, PersonaFingerprints} from "./health";
-import {memoryExtension, memoryLimitExtension} from "./memory";
+import {collect, externalContext, limitNotice, memoryExtension, memoryLimitExtension, writtenIn} from "./memory";
 import {MemoryNews} from "./memory-news";
 import {PresetTable} from "./presets";
 import type {PresetLocator} from "./presets";
@@ -167,6 +167,30 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                     inform: (code, message, data) => record("info", code, message, data),
                 });
                 const bots = service;
+                /** 外部对话的会话 id → 它的 Bot：`bots://` 的写授权同步判，不能现读那边的记录。 */
+                const externalSessions = new Map<string, string>();
+                // 外部引擎的对话不装内核扩展：人设、常驻记忆、写入后的提醒由这里按同一套口径交。
+                agent.provideOwnerContext({
+                    attach: (botId, sessionId) => void externalSessions.set(sessionId, botId),
+                    has: async (botId) => {
+                        await bots.loaded();
+                        return bots.has(botId);
+                    },
+                    instructions: async (botId) => {
+                        await bots.loaded();
+                        const bot = bots.list().find((item) => item.id === botId);
+                        if (bot === undefined) return null;
+                        const collected = await collect(files, `${BOTS_SCHEME}://${botId}`, context.signal, report, "snapshot");
+                        return externalContext(collected, bot.profile === COMPANION_PROFILE ? lyraPersona : null);
+                    },
+                    wrote: async (botId, sessionId, details) => {
+                        const botRoot = `${BOTS_SCHEME}://${botId}`;
+                        const written = writtenIn(details, botRoot);
+                        if (written.length === 0) return null;
+                        news.wrote(sessionId, botRoot, written, "外部对话");
+                        return limitNotice(await collect(files, botRoot, context.signal, report, "sizes"));
+                    },
+                });
                 context.signal.addEventListener("abort", () => main.seal(), {once: true});
                 context.onStop(async () => {
                     main.seal();
@@ -201,7 +225,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                             container: root,
                             bots: () => bots.list(),
                             has: (botId) => bots.has(botId),
-                            sideChat: (botId, sessionId) => chats.isActive(botId, sessionId),
+                            sideChat: (botId, sessionId) => chats.isActive(botId, sessionId) || externalSessions.get(sessionId) === botId,
                             onRecordsChanged: (listener) => bots.onRecordsChanged(listener),
                         })},
                     },

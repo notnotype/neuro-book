@@ -4,12 +4,15 @@
  * 绝不改写底层布局记录，也绝不销毁/重建树上已有面板与编辑器标签。
  */
 
-import {isFloating, regionNodeOf, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
+import {findTab, isFloating, regionNodeOf, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
 
-import {regionAnchor, regionSections} from "./containers";
+import {implicitContainerOf, regionAnchor, regionSections} from "./containers";
+import {openNewViewSection} from "./default-tree";
+import {viewKey} from "./layout-present";
 import {sceneAuxFloat, sceneAuxView, sceneSidebarView} from "./scene-store";
 import type {SceneEntry, SceneEphemeralState} from "./scene-store";
+import type {ViewCatalog} from "../views/registry";
 
 export const AGENT_CONVERSATION_CONTAINER = "view:nbook.agent.conversation";
 const EMPTY_SET: ReadonlySet<string> = new Set();
@@ -41,10 +44,11 @@ export interface ProjectedScene {
 }
 
 /** 根据场景声明与临时覆写，把底层 `LayoutDoc` 投影为当前场景的呈现视图。纯函数，不修改原文档。 */
-export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, viewportWidth: number): ProjectedScene {
+export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, viewportWidth: number, catalog?: ViewCatalog): ProjectedScene {
     const {scene, ephemeral} = spec;
     const decl = scene.declaration;
     let next = doc;
+    const canPlaceEphemerally = (viewId: string): boolean => catalog === undefined || catalog.has(viewId);
 
     // 1. 活动栏与状态栏显隐
     const wantActivityBar = decl.showActivityBar === true;
@@ -54,6 +58,10 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
 
     // 2. 侧栏：按场景声明的容器；用户换看了 `sidebarTabs` 里别的视图时是那个视图的容器。窄屏 < 640px 默认收起以让正文占满视口。
     const sidebarView = sceneSidebarView(scene, ephemeral);
+    if (sidebarView !== null && canPlaceEphemerally(sidebarView) && findTab(next, viewKey(sidebarView)) === null) {
+        const placed = openNewViewSection(next, sidebarView, "sidebar", implicitContainerOf(sidebarView), catalog);
+        if (placed.ok) next = placed.doc;
+    }
     const switchedSidebar = sidebarView !== null && sidebarView !== decl.sidebarTabs?.[0];
     const switchedContainer = switchedSidebar ? (regionSections(next, "sidebar").find((section) => section.viewId === sidebarView)?.container ?? null) : null;
     const desiredSidebarContainer = switchedContainer ?? decl.sidebarContainer ?? null;
@@ -100,8 +108,14 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
 
     // 4. 右栏（Agent 呈现：floating / stage / docked）。floating 只把消息视图拿出右栏，右栏本身留给按需打开的视图：没有打开时整个收着。
     const agentMode = decl.agentMode ?? "floating";
+    const requestedAuxView = sceneAuxView(scene, ephemeral);
+    // 场景按需视图可能声明了 `defaultPlaced: false` 而不在 IDE 底层文档里：仅对目录里已登记的视图在场景投影副本里临时补上分节（未安装的插件不造坏占位，绝不写回 IDE 布局）。
+    if (requestedAuxView !== null && canPlaceEphemerally(requestedAuxView) && findTab(next, viewKey(requestedAuxView)) === null) {
+        const placed = openNewViewSection(next, requestedAuxView, "auxiliarybar", implicitContainerOf(requestedAuxView), catalog);
+        if (placed.ok) next = placed.doc;
+    }
     // 画成轻浮窗时视图由外壳另外画（`WorkbenchSceneFloat`），右栏照收着的画。
-    const auxView = sceneAuxFloat(scene, ephemeral, viewportWidth) === null ? sceneAuxView(scene, ephemeral) : null;
+    const auxView = sceneAuxFloat(scene, ephemeral, viewportWidth) === null ? requestedAuxView : null;
     const auxSection = auxView === null ? undefined : regionSections(next, "auxiliarybar").find((section) => section.viewId === auxView);
     const auxAnchor = regionAnchor(next, "auxiliarybar");
     if (auxAnchor !== null) {

@@ -2,10 +2,18 @@
  * 外部 Agent 本机脱敏缓存、零冷启状态水合、逐模型覆盖过滤、权限规则人话翻译与底部状态栏额度状态源的纯单元测试。
  */
 
+import {Database} from "bun:sqlite";
 import {describe, expect, it} from "bun:test";
+import {rm} from "node:fs/promises";
 
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
+import {storageKey} from "nbook/plugins/storage/shared/contracts";
+import {storageWorld} from "nbook/plugins/storage/testing/world";
 import {testTextPort} from "nbook/shared/testing/text-port";
 import {resolverFor} from "nbook/shared/localized-text";
+import type {StorageService} from "nbook/shared/storage";
 
 import {applyExternalModelSettings} from "./shared/external-chats";
 import type {CodexOverview} from "./shared/external-chats";
@@ -13,7 +21,7 @@ import {removeRule} from "./shared/permission-rules";
 import type {Rule} from "./shared/permissions";
 import {createCodexStatus} from "./web/codex-status";
 import {createExternalQuotaBrowserState} from "./web/external-quota-status";
-import {createExternalRuntimeCache, overviewFromCache, sanitizeOverviewForCache} from "./web/external-runtime-cache";
+import {createExternalRuntimeCache, EXTERNAL_RUNTIME_CACHE_RECORD, overviewFromCache, sanitizeOverviewForCache} from "./web/external-runtime-cache";
 import type {ExternalRuntimeCacheData} from "./web/external-runtime-cache";
 import {codexOverviewSample} from "./web/lab/codex-samples";
 import {formatPermissionRule} from "./web/permission-rule-text";
@@ -26,8 +34,9 @@ describe("external-runtime-cache & CodexStatus 零冷启水合", () => {
             read: async () => ({status: "ok" as const, value: stored}),
             update: async (fn: (prev: ExternalRuntimeCacheData | undefined) => ExternalRuntimeCacheData) => {
                 stored = fn(stored);
-                return {ok: true as const};
+                return {ok: true as const, value: stored, revision: "1" as never};
             },
+            reset: async () => ({ok: false as const, code: "io-error" as const, detail: "not used"}),
         };
         const cache = createExternalRuntimeCache(async () => handle, () => undefined);
         const live = codexOverviewSample("ready");
@@ -97,6 +106,46 @@ describe("external-runtime-cache & CodexStatus 零冷启水合", () => {
         expect(stored.codex?.loggedIn).toBe(false);
         expect(stored.codex?.failure).toEqual({code: "not-installed"});
         expect(stored.codex?.executable).toBeNull();
+    });
+
+    it("存着的是坏记录或别的版本写下的：读作没有，下一次写入换掉它，之后读写照常", async () => {
+        const root = await createTestTmpRoot("neuro-book-external-cache", "reset");
+        const world = await storageWorld(root, []);
+        try {
+            let storage: StorageService | null = null;
+            await world.window("window", "client", [{
+                id: "nbook.agent",
+                entries: [{id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: storageKey}], activate: (context) => {
+                    storage = context.services.require(storageKey);
+                    return {};
+                }}],
+            }]);
+            const problems: string[] = [];
+            const open = () => createExternalRuntimeCache(async () => {
+                const opened = await storage!.open(EXTERNAL_RUNTIME_CACHE_RECORD);
+                return opened.ok ? opened.handle : null;
+            }, (message) => problems.push(message));
+            const live = codexOverviewSample("ready");
+            open().writeFromOverview("codex", live);
+            await waitUntil("写进去", async () => await open().read("codex"));
+
+            for (const damaged of [{value: "{", version: 1}, {value: "{}", version: 99}]) {
+                const db = new Database(world.userPath);
+                db.query("UPDATE records SET value = ?1, version = ?2, revision = revision + 1 WHERE key = ?3").run(damaged.value, damaged.version, EXTERNAL_RUNTIME_CACHE_RECORD.key);
+                db.close();
+                const cache = open();
+                expect(await cache.read("codex")).toBeNull();
+                cache.writeFromOverview("codex", live);
+                await waitUntil("换掉了坏的那份", async () => await cache.read("codex"));
+                cache.writeFromOverview("antigravity", live);
+                await waitUntil("之后照常并进去", async () => await cache.read("antigravity"));
+                expect(await cache.read("codex")).toMatchObject({loggedIn: true, plan: "plus"});
+            }
+            expect(problems).toEqual([]);
+        } finally {
+            await world.close();
+            await rm(root, {recursive: true, force: true});
+        }
     });
 });
 

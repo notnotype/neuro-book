@@ -61,6 +61,19 @@ const DELIVERED_TURN_EVENTS: ReadonlySet<ChatEvent["type"]> = new Set([
     "tool-result",
 ]);
 
+/** 引擎回过话、想过或动过工具：与对话视图的 `ChatTranscript.answered` 同一个意思。 */
+const hasAnswer = (events: readonly ChatRecordItem[]): boolean => events.some(({event}) => {
+    switch (event.type) {
+        case "text":
+        case "thinking": return event.delta !== "";
+        case "assistant":
+        case "thought": return event.text !== "";
+        case "tool-started":
+        case "tool-called": return true;
+        default: return false;
+    }
+});
+
 export type Report = (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 
 export type ProjectBindingResult =
@@ -94,8 +107,16 @@ export interface ExternalChatsOptions {
     readonly resolveProject?: (project: string) => Promise<ProjectBindingResult>;
     /** 撤下这场对话在等的审批。 */
     readonly cancelApprovals: (chat: string) => void;
+    /** Bot 的人设与常驻记忆，读不出（Bot 删了、归属插件没启用）为 null。 */
+    readonly persona?: (botId: string) => Promise<string | null>;
     readonly waiting: (chat: string) => boolean;
     readonly report: Report;
+}
+
+/** 这场对话挂在哪：承载它的内置会话与它的 Bot。 */
+export interface ChatPlace {
+    readonly caller?: string;
+    readonly botId?: string;
 }
 
 interface PendingMcpCall {
@@ -196,7 +217,7 @@ export class ExternalChats {
             if (record.eventsUnreadable) continue;
             const last = events.at(-1);
             if (!record.wasTruncated && last?.event.type === "turn-finished") {
-                await record.saveHeader({running: false, outcome: last.event.outcome, finished: last.seq});
+                await record.saveHeader({running: false, outcome: last.event.outcome, answered: hasAnswer(events), finished: last.seq});
             } else {
                 await chats.#finish(live, "interrupted");
             }
@@ -248,9 +269,11 @@ export class ExternalChats {
             title: header.title,
             project: header.project === null ? null : {id: header.project, name: names.get(header.project) ?? null},
             ...(header.caller === undefined ? {} : {caller: header.caller}),
+            ...(header.botId === undefined ? {} : {botId: header.botId}),
             running: header.running,
             waiting: this.options.waiting(header.id),
             outcome: header.outcome,
+            answered: header.answered ?? header.outcome === "completed",
             unread: header.finished > header.seen,
             archived: header.archived,
             updatedAt: header.updatedAt,
@@ -259,16 +282,16 @@ export class ExternalChats {
     }
 
     /** `project` 是已登记作品的 id；落盘失败抛 `ChatWriteError`，不在内存里留幽灵会话。 */
-    async create(project: string | null, pick: RuntimePick = NO_PICK, runtime: ExternalRuntime = "codex"): Promise<string> {
-        const record = await createChat(this.options.root, {project, runtime, pick, now: this.options.clock.now()}, this.options.report);
+    async create(project: string | null, pick: RuntimePick = NO_PICK, runtime: ExternalRuntime = "codex", place: ChatPlace = {}): Promise<string> {
+        const record = await createChat(this.options.root, {project, runtime, pick, ...place, now: this.options.clock.now()}, this.options.report);
         this.#add(record);
         this.#notify();
         return record.header.id;
     }
 
-    async createChecked(project: string | null, pick: RuntimePick = NO_PICK, runtime: ExternalRuntime = "codex"): Promise<{readonly ok: true; readonly chat: string} | Refusal<"write-failed">> {
+    async createChecked(project: string | null, pick: RuntimePick = NO_PICK, runtime: ExternalRuntime = "codex", place: ChatPlace = {}): Promise<{readonly ok: true; readonly chat: string} | Refusal<"write-failed">> {
         try {
-            return {ok: true, chat: await this.create(project, pick, runtime)};
+            return {ok: true, chat: await this.create(project, pick, runtime, place)};
         } catch (error) {
             if (error instanceof ChatWriteError) return WRITE_FAILED;
             throw error;
@@ -466,6 +489,20 @@ export class ExternalChats {
         const hasDeliveredTurn = (await live.record.events()).some(({event}) => DELIVERED_TURN_EVENTS.has(event.type));
         if (gone()) return;
 
+        // 每一轮都现读：引擎会话还开着时用不上它，但 Bot 已经删掉的对话在这里就停下，不顶着旧人设接着说。
+        let persona: string | null = null;
+        if (header.botId !== undefined) {
+            persona = await (this.options.persona?.(header.botId) ?? Promise.resolve(null)).catch((error: unknown) => {
+                this.options.report("external-chat-persona-failed", "the persona of an external bot chat could not be read", {chat: header.id, bot: header.botId, message: error instanceof Error ? error.message : String(error)});
+                return null;
+            });
+            if (gone()) return;
+            if (persona === null) {
+                await this.#finish(live, "failed", {code: "persona-unavailable"});
+                return;
+            }
+        }
+
         const forceReopen = live.forceReopenNext;
         const opened = await driver.openSession({
             chatId: header.id,
@@ -478,6 +515,7 @@ export class ExternalChats {
             defaults: turn.frozenDefaults,
             modelOverrides: turn.frozenModelOverrides,
             toolTimeoutSeconds: this.options.toolTimeoutSeconds,
+            ...(persona === null ? {} : {persona}),
             acquireMcpAccess: () => {
                 const currentEndpoint = this.options.endpoint();
                 if (currentEndpoint === null) return null;
@@ -559,7 +597,8 @@ export class ExternalChats {
         }
         const resetsAt = failure?.code === "usage-limit" ? await driver.limitResetsAt() : null;
         const {seq} = await this.#append(live, {type: "turn-finished", outcome, ...(failure === undefined ? {} : {failure: {...failure, ...(resetsAt === null ? {} : {resetsAt})}})});
-        live.record.update({running: false, outcome, finished: seq, updatedAt: this.options.clock.now()});
+        const answered = live.record.header.answered === true || hasAnswer(await live.record.events());
+        live.record.update({running: false, outcome, answered, finished: seq, updatedAt: this.options.clock.now()});
         live.closing = false;
         await live.record.flush();
         this.#notify();
@@ -615,6 +654,11 @@ export class ExternalChats {
         const entry = this.#credentials.get(token);
         const live = entry === undefined ? undefined : this.#live.get(entry.chatId);
         return entry === undefined || live === undefined ? null : {id: live.record.header.id, project: live.record.header.project, client: entry.client};
+    }
+
+    /** 这场对话归哪个 Bot；普通对话与认不出的为 null。 */
+    botOf(chat: string): string | null {
+        return this.#live.get(chat)?.record.header.botId ?? null;
     }
 
     /** 记录一次 MCP 工具调用并返回关联后的条目 id（请求未带 `_meta.callId` 时按同轮同名且参数匹配配对在途 NeuroBook 条目）。 */

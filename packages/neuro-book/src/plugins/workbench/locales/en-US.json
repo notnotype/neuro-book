@@ -127,6 +127,8 @@
             "switchToScene": "Switch to Scene mode"
         },
         "noSidebar": "This scene has no sidebar",
+        "collapseSidebar": "Collapse Sidebar",
+        "expandSidebar": "Expand Sidebar",
         "settings": "Settings",
         "botWaiting": "Another bot is waiting for you",
         "appearance": {
@@ -354,6 +356,26 @@
         },
         "regionStrip": {
             "panel": "Panel containers"
+        },
+        "auxiliaryHeader": {
+            "label": "Secondary side bar views",
+            "more": "More",
+            "moreCurrent": "{{name}}, more views",
+            "waiting": "{{name}}, {{count}} waiting for you",
+            "moreWaiting": "More, something is waiting for you",
+            "roster": "Show all bots and chats",
+            "menu": "More views",
+            "search": "Filter tools and plugins…",
+            "clear": "Clear filter",
+            "builtin": "Built-in tools",
+            "plugins": "Plugins",
+            "empty": "No matching views",
+            "pin": "Pin to header",
+            "unpin": "Unpin",
+            "rowMenu": "More actions for {{name}}",
+            "short": {
+                "plot": "Plot"
+            }
         },
         "sceneFloat": {
             "float": "Float",

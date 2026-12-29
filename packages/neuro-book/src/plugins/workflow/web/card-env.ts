@@ -3,11 +3,15 @@
  * 组件按需读（同 `canon/web/write-line-env.ts` 的做法）。没登记时按“看不到这次运行”处理：只写状态，没有图，也不能打开。
  */
 
+import type {Ref} from "@vue/reactivity";
+
 import type {WorkflowRunHandle} from "../shared/contracts";
 
 export interface RunCardEnv {
     /** 窗口绑定的作品 id；没有绑定为 null。 */
     readonly project: string | null;
+    /** 当前主画布已打开激活的运行标识；对话书签笺据此同步微抬高亮。 */
+    readonly opened?: Readonly<Ref<{readonly run: string; readonly node: string | null} | null>>;
     track(run: string): WorkflowRunHandle;
     open(run: string, node: string | null): void;
 }

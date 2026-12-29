@@ -19,12 +19,12 @@ import {agentSettings} from "../../shared/settings";
 import type {ExternalModelsMap, ExternalModelSetting} from "../../shared/settings";
 import type {CodexStatus} from "../codex-status";
 import {EXTERNAL_RUNTIME_META} from "../external-chats";
+import {deriveCodexAccount} from "../external-models";
 import {maxUsedPercentOf} from "../external-quota-status";
 import type {ModelPicks} from "../model-picks";
 import {useAgentPageText} from "../text";
 import {
     buildCodexFilterOptions,
-    deriveCodexAccount,
     deriveCodexProblemNotice,
     deriveCodexStatusInfo,
     enrichCodexModels,

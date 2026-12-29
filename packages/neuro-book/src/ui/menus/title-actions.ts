@@ -19,6 +19,8 @@ export interface TitleActionEntry {
     readonly shortcut?: string;
     /** 图标后面的一小段数字（例如批注的条数，至多三个字符）；只在按钮上画，收进“⋯”时不画。 */
     readonly badge?: string;
+    /** 按钮同时画出短文字标签（例如编辑器右上角的“本章剧情”开关）；窄组放不下时照常收进“⋯”。 */
+    readonly showLabel?: boolean;
 }
 
 export interface TitleActionsModel {
@@ -41,6 +43,15 @@ const GAP_PX = 2;
 
 /** 带 `badge` 的按钮比 24px 宽出的部分：三个字符（“99+”）的宽度加图标与数字之间的间距。 */
 export const BADGE_EXTRA_PX = 26;
+/** 带 `showLabel` 的按钮比 24px 宽出的最小基准：四个汉字加左右内边距与图标间距。 */
+export const LABEL_EXTRA_PX = 56;
+
+/** 按标题字符估算带字按钮比 `24px` 图标按钮多占的像素：英文长词（如 "Chapter Plot"）留足余量，窄分屏及时收进“⋯”。 */
+export function labelExtraPx(title: string): number {
+    let text = 0;
+    for (const ch of title) text += (ch.codePointAt(0) ?? 0) > 0x7f ? 12 : 6.5;
+    return Math.max(LABEL_EXTRA_PX, Math.ceil(text) + 8);
+}
 
 /**
  * 宽度给定时放得下几个按钮：先给别的内容留出 `reserved`，再给“⋯”留一格，剩下的按每格按钮加间距（26px）算，至多 `max` 个。量不到
@@ -73,6 +84,6 @@ export function assembleTitleActions(own: ReadonlyArray<TitleActionCandidate>, c
  */
 export function titleModelFor(model: (maxButtons: number) => TitleActionsModel, width: number | null, reserved: number, max: number): TitleActionsModel {
     const first = model(buttonBudget(width, reserved, max));
-    const badged = first.buttons.filter((entry) => entry.badge !== undefined).length;
-    return badged === 0 ? first : model(buttonBudget(width, reserved + badged * BADGE_EXTRA_PX, max));
+    const extra = first.buttons.reduce((sum, entry) => sum + (entry.badge === undefined ? 0 : BADGE_EXTRA_PX) + (entry.showLabel === true ? labelExtraPx(entry.title) : 0), 0);
+    return extra === 0 ? first : model(buttonBudget(width, reserved + extra, max));
 }

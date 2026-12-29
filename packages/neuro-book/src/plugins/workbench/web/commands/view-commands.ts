@@ -109,11 +109,9 @@ function resultOf(result: LayoutResult): CommandResult<null> {
     return {ok: false, code: "invalid-args", reason: TEXT.rejected};
 }
 
-const isPlaced = (store: LayoutDocStore, viewId: string): boolean => findTab(store.actions.document(), viewKey(viewId)) !== null;
-
 /**
  * 这个视图此刻的“移动到”目标（输出 23），菜单（`WorkbenchShell.vue`）与命令面板第二步读同一份：目标表里此刻提交会被拒的（位置限制，views.md 输出 22）不列。
- * 视图不让移动、不在文档里时是 null。
+ * 视图不让移动、既不在文档里也不在视图目录里时是 null。
  */
 export function moveTargetsFor(store: LayoutDocStore, viewId: string): ReadonlyArray<MoveTarget> | null {
     return candidateTargets(store, viewId)?.filter((target) => store.actions.permitsMoveView(viewId, moveTargetItem(target).args)) ?? null;
@@ -127,7 +125,7 @@ const hasMoveTarget = (store: LayoutDocStore, viewId: string): boolean => candid
 
 async function pickAndMove(store: LayoutDocStore, quickPick: QuickPick): Promise<CommandResult<null>> {
     const {catalog} = store.state;
-    const movable = [...catalog.keys()].filter((viewId) => isPlaced(store, viewId) && hasMoveTarget(store, viewId));
+    const movable = [...catalog.keys()].filter((viewId) => hasMoveTarget(store, viewId));
     const pickedView = await quickPick.pick({
         title: TEXT.pickView,
         placeholder: TEXT.pickView,
@@ -163,8 +161,9 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
     if (scenes != null && scene !== null) {
         const doc = store.actions.document();
         const hit = findTab(doc, viewKey(viewId));
-        if (hit !== null && !isFloating(doc, hit.panel)) {
-            const region = regionOf(doc, hit.panel);
+        if (hit === null || !isFloating(doc, hit.panel)) {
+            const declaredLocation = store.state.catalog.get(viewId)?.location ?? null;
+            const region = hit === null ? declaredLocation : regionOf(doc, hit.panel);
             // 场景自己备着的视图：左岛换看、右岛按需打开，都只改场景的临时状态，不动 IDE 的布局。
             if (region === "sidebar" && (scene.declaration.sidebarTabs ?? []).includes(viewId)) {
                 scenes.actions.showSidebarView(scene.id, viewId);
@@ -176,7 +175,7 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
                 return DONE;
             }
             // 主舞台换看右栏里的这个视图：同容器的几节收成标题行的那一节还要展开，交给下面的 `revealView`。
-            if (region === "auxiliarybar" && scene.declaration.agentMode === "stage") {
+            if (hit !== null && region === "auxiliarybar" && scene.declaration.agentMode === "stage") {
                 const container = regionSections(doc, "auxiliarybar").find((section) => section.viewId === viewId)?.container ?? null;
                 scenes.actions.showStageContainer(scene.id, container === AGENT_CONVERSATION_CONTAINER ? null : container);
                 if (shownInScene(doc, {scene, ephemeral: scenes.state.ephemeral}, store.state.extent?.width ?? 0, viewId) && !isSectionCollapsed(doc, hit.panel)) return DONE;
@@ -263,7 +262,7 @@ async function pickAndOpen(store: LayoutDocStore, quickPick: QuickPick, scenes?:
         title: TEXT.pickOpen,
         placeholder: TEXT.pickOpen,
         empty: TEXT.noOpenable,
-        items: [...catalog.keys()].filter((viewId) => isPlaced(store, viewId)).map((viewId) => ({id: viewId, label: catalog.get(viewId)!.title})),
+        items: [...catalog.keys()].map((viewId) => ({id: viewId, label: catalog.get(viewId)!.title})),
     });
     if (picked.kind === "unavailable") return {ok: false, code: "unavailable", reason: picked.reason};
     if (picked.kind !== "item") return DONE;

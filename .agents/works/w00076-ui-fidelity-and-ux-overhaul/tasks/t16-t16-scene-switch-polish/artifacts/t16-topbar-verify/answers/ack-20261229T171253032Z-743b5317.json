@@ -1,0 +1,14 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t16-t16-scene-switch-polish",
+    "artifactId": "t16-topbar-verify",
+    "ackId": "20261229T171253032Z-743b5317",
+    "answers": [
+        "20261229T171226257Z-1fc24a50",
+        "20261229T171251249Z-4be6085b"
+    ],
+    "through": "20261229T171251249Z-4be6085b",
+    "included": [],
+    "ackedAt": "2026-12-29T17:12:53.032Z"
+}

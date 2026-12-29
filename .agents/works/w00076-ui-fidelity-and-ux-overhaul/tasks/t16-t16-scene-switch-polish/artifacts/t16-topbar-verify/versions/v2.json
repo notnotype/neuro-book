@@ -1,0 +1,48 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t16-t16-scene-switch-polish",
+    "artifactId": "t16-topbar-verify",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "review",
+    "title": "w00076/t16 终验：顶栏方案 A + 8px 圆角 + 宽够全展 RP + 清零顶栏分段条",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "c03d16209877bd1506c8b968fab6b7c45a6e4f3ddbce278978d31732fb0bd5a1",
+    "files": [
+        "img/ide-1440-light.png",
+        "img/scene-1440-light.png",
+        "img/scene-920-dropdown-light.png",
+        "img/scene-sidebar-collapsed-light.png",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t16-topbar-merge",
+            "type": "single",
+            "label": "w00076/t16 第 2 批（顶栏方案 A + 8px 圆角 + 6 景含扮演全展 + 清零顶栏全部 4 处分段切换条）验收满意，可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并结项顶栏与切景专项"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T17:12:53.720Z"
+}

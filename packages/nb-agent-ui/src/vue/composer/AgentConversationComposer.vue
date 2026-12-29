@@ -795,12 +795,15 @@ defineExpose({
                         :disabled="runtimeDisabled"
                         :show-image-support="acceptFiles || acceptImages"
                         :can-manage="props.ctx.interaction.canManageModels"
+                        :can-manage-external="props.ctx.interaction.canManageExternal ?? false"
                         :fault-tone="faultTone"
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
                         @select-thinking="emit('action', {type: 'thinking.set', level: $event})"
                         @reset-thinking="emit('action', {type: 'thinking.reset'})"
                         @star-model="(modelKey, starred) => emit('action', {type: 'model.star', modelKey, starred})"
                         @manage="emit('action', {type: 'model.manage'})"
+                        @manage-external="emit('action', {type: 'model.manageExternal'})"
+                        @group-act="(groupId, action) => emit('action', {type: 'model.groupAct', groupId, action})"
                     />
                     <AgentModelPicker
                         v-else-if="composer.models.length > 0 || composer.thinkingLevels.length > 0 || !props.ctx.interaction.canChangeRuntime"

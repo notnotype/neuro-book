@@ -116,7 +116,7 @@ function setup(options: {contacts?: OwnerContact[]; mode?: Mode; hasModel?: bool
                 opener,
                 providers: providers.value,
                 hasModel: hasModel.value,
-                modelConnect: {panelAt: () => null, open: () => void (modelSettings += 1), leave: () => undefined},
+                modelConnect: {panelAt: () => null, position: () => null, open: () => void (modelSettings += 1), finish: () => undefined, leave: () => undefined},
                 reveal: async () => {
                     reveals.push(1);
                     return true;

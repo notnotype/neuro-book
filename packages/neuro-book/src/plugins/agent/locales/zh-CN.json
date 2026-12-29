@@ -587,6 +587,12 @@
             "expand": "展开{{name}}"
         },
         "messages": {
+            "newChat": "新开一场对话",
+            "quickSwitch": "高频搭子快切",
+            "floatSidebarTitle": "搭子与聊天",
+            "openRoster": "展开搭子名单",
+            "closeRoster": "收起搭子名单",
+            "dockToRight": "停靠回右栏",
             "noModel": {
                 "title": "现在就能写",
                 "body": "接上一个 AI 模型，\n{{name}}就能陪你聊剧情、看稿子。",
@@ -815,7 +821,7 @@
     },
     "views": {
         "conversation": {
-            "title": "消息"
+            "title": "对话"
         },
         "session-groups": {
             "title": "会话"
@@ -1578,6 +1584,10 @@
                 "title": "当前引擎或模型不支持看图",
                 "message": "换一个支持看图的模型，或移除图片后再发。"
             },
+            "persona-unavailable": {
+                "title": "这次没能带上 Bot 的人设与记忆",
+                "message": "这句话没有交给 {{agent}}。确认这个 Bot 还在，更新 {{agent}} 后再试。"
+            },
             "project-unavailable": {
                 "title": "找不到这场对话绑定的作品文件夹",
                 "message": "作品文件夹已不在原处。到书架更新作品位置后再试，或新开一场对话。"
@@ -1612,6 +1622,35 @@
             },
             "noneApiKey": "API 密钥按用量计费，没有套餐额度",
             "noneGcp": "Google Cloud 按用量计费，没有套餐额度"
+        },
+        "noSession": "没有建成新对话，请再发一次",
+        "picker": {
+            "needsNewChat": "要新开一场",
+            "included": "订阅含",
+            "ownConfig": "照 {{agent}} 自己的配置",
+            "loggingIn": "在打开的浏览器页面里登录，完成后这里会自己更新",
+            "loading": "正在获取模型",
+            "installing": "装好以后回来重新检测",
+            "notInstalled": "这台电脑上没找到 {{agent}}",
+            "notLoggedIn": "还没登录，或登录已过期",
+            "usedUp": "额度用完了",
+            "usedUpUntil": "额度用完了，{{time}} 恢复",
+            "allOff": "模型都关着",
+            "noCatalog": "还没取到模型清单",
+            "loginHint": "登录后就能接着发，写好的话都还在。",
+            "elsewhere": "要换别处的模型，请新开一场。",
+            "orSwitch": "也可以在下方换一个模型接着发。",
+            "filesStay": "外部 Agent 只收图片，拿掉草稿里的其它文件再换",
+            "imageStays": "草稿里的图片没有搬过去，所以没有换模型，请再试一次",
+            "stillUploading": "图片还在上传，传完再换",
+            "action": {
+                "install": "去安装",
+                "retry": "重试获取",
+                "recheck": "重新检测",
+                "login": "去登录",
+                "usage": "看额度",
+                "manage": "去设置"
+            }
         }
     },
     "externalUsage": {
@@ -1662,8 +1701,7 @@
             "meta": "来自已接通的服务商或另一家空闲外部程序",
             "builtinOrigin": "{{provider}} · 自己接的服务商",
             "externalOrigin": "本机外部程序 · 余量充足",
-            "openRoles": "去设为默认",
-            "openExternalChat": "去开启对话"
+            "newChat": "新开一场"
         }
     },
     "externalQuota": {

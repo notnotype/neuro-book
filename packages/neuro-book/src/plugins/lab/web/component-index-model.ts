@@ -87,6 +87,8 @@ export function deriveDisplayMode(name: string, kind: LabComponentKind = deriveK
         name === "StoryBeatArrange" ||
         name === "CausalNetPage" ||
         name === "ChapterArrangePage" ||
+        name === "WorkflowRunPage" ||
+        name === "TimelinePage" ||
         name === "ForeshadowBoard" ||
         name === "ForeshadowTimeline" ||
         /^StoryBeat(?:Net(?:Edit|List|Rail|Side)|Arrange(?:Dock|HLanes|PovEdit|Ruler|Side|ThreadOverlay))$/u.test(name) ||
@@ -102,7 +104,9 @@ export function deriveDisplayMode(name: string, kind: LabComponentKind = deriveK
         name === "RadarSidebarView" ||
         // 全站组件展示台与完整 Bot 面板展示台是一整页画布，撑满画布才有空间展示与滚动。
         name === "UiKitShowcase" ||
-        name === "BotPanelShowcase"
+        name === "BotPanelShowcase" ||
+        name === "BotMultibotShowcase" ||
+        name === "BotFloatShell"
     ) {
         return "fill";
     }

@@ -884,6 +884,37 @@ test.describe("输入框", () => {
         expect(errors).toEqual([]);
     });
 
+    test("模型浮层：“管理”的小菜单是实底，盖得住下面的列表；大段收起时外框不动", async ({page}) => {
+        await openScene(page, "AgentRoleModelPicker", "external-ready");
+        const panel = page.locator("[data-model-picker-panel]");
+        await expect(panel.locator("[data-model-picker-realm='external']")).toBeAttached();
+        const manage = panel.locator("[data-model-picker-manage]");
+        await manage.click();
+        const menu = panel.locator("[data-model-picker-manage-menu]");
+        await expect(menu).toHaveCSS("opacity", "1");
+        // 底色没有透明度，也没有列表的行画在它上面。
+        await expect(menu).toHaveCSS("background-color", /^rgb\(/u);
+        expect(await menu.evaluate((element) => {
+            const {left, right, top, bottom} = element.getBoundingClientRect();
+            const covered: string[] = [];
+            for (let x = left + 8; x < right - 8; x += 12) {
+                for (let y = top + 6; y < bottom - 6; y += 6) if (!element.contains(document.elementFromPoint(x, y))) covered.push(`${String(x)},${String(y)}`);
+            }
+            return covered;
+        })).toEqual([]);
+        await page.keyboard.press("Escape");
+        await expect(menu).toHaveCount(0);
+
+        const box = await panel.boundingBox();
+        const head = panel.locator("[data-model-picker-realm-head='provider']");
+        await head.press("Enter");
+        await expect(head).toHaveAttribute("aria-expanded", "false");
+        await expect(panel.locator("[data-model-picker-realm='provider'] [data-group]")).toHaveCount(0);
+        expect(await panel.boundingBox()).toEqual(box);
+        await head.press("Space");
+        await expect(head).toHaveAttribute("aria-expanded", "true");
+    });
+
     test("只读：编辑器只读，添加附件、发送、模式与模型都不可用", async ({page}) => {
         await openScene(page, "AgentConversationComposer", "readonly");
         await expect(editor(page)).toHaveAttribute("aria-readonly", "true");

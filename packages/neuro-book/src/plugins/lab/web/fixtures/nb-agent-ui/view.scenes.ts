@@ -4,6 +4,7 @@ import {agentRef} from "@notnotype/nb-agent-ui";
 import type {AgentConversationContext, MessageView, PendingInputView, ToolCallView} from "@notnotype/nb-agent-ui";
 import type {LabFixtureDefinition} from "../define";
 import {SHELL_APPROVAL, SHELL_GROUPS, SHELL_HANDY, SHELL_MODELS, SHELL_ROLES, shellEffortOf} from "./composer.scenes";
+import {codexEffort, externalParts, READY_ENGINES} from "./external-samples";
 import {harnessReplayEvents} from "./harness-replay";
 import {
     answerMessages,
@@ -353,7 +354,52 @@ function evalScene(id: string, label: string, call: Pick<ToolCallView, "status">
     return {id, label, input: {props: {ctx: conversationContext({messages, run: {status: "running", phase: ""}, now, ...patch}), processDisclosure: "live", teleportTarget: false, locale: "zh-CN"}, model: {viewMode: "turns"}}};
 }
 
+/** 主对话里用外部模型（docs/specs/agent/external-sessions.md“在主对话里用外部模型”）：没有费用、上下文与回退，消息与审批画在原处。 */
+const EXTERNAL_MODELS = {models: [...SHELL_MODELS.slice(1, 6), ...externalParts(READY_ENGINES).models], groups: [...SHELL_GROUPS.slice(0, 2), ...externalParts(READY_ENGINES).groups], roles: SHELL_ROLES, handy: SHELL_HANDY};
+const EXTERNAL_INTERACTION = {...conversationContext().interaction, canMutateHistory: false, canSteer: false, canQueue: false, canManageModels: true, canManageExternal: true, commands: [] as string[]};
+function externalScene(id: string, label: string, patch: Parameters<typeof hostScene>[2]): Scene {
+    return hostScene(id, label, {
+        branches: {},
+        interaction: EXTERNAL_INTERACTION,
+        ...patch,
+        usage: {...conversationContext().usage, contextTokens: 0, contextLimit: null, totalTokens: 0, cost: null, ...patch.usage},
+        composer: {...EXTERNAL_MODELS, modelKey: "external:codex/gpt-6-luna", effectiveModel: null, effort: codexEffort("medium"), thinkingLevels: [], thinking: null, ...patch.composer},
+    });
+}
+const EXTERNAL_ASK: MessageView = {kind: "user", id: "ex-u", timestamp: FAILURE_NOW - 60_000, intent: "normal", blocks: [{kind: "text", text: "读一下第六章，把开头写得更有悬念。"}], contentOmitted: false};
+
 export const agentConversationViewScenes: Scene[] = [
+    externalScene("external-new", "外部模型：新对话，选着 Codex", {messages: [], session: {...conversationContext().session!, title: "", profileName: "Codex", profileIcon: "i-lucide-square-terminal"}}),
+    externalScene("external-running", "外部模型：Codex 在原处流式回复", {
+        session: {...conversationContext().session!, title: "第六章开头", profileName: "Codex", profileIcon: "i-lucide-square-terminal"},
+        messages: [EXTERNAL_ASK, {kind: "assistant", id: "ex-a", timestamp: FAILURE_NOW - 40_000, status: "streaming", text: "第六章现在从客栈的早晨起笔，悬念落得晚。可以把钟声提到第一句：门外的钟敲了十三下。", thinking: "先读第六章，看钟声在哪里出现。", model: "GPT-6 Luna", toolCalls: [{...failureRead, id: "ex-t"}], contentOmitted: false}],
+        run: {status: "running", phase: "生成中", startedAt: FAILURE_NOW - 40_000},
+        now: FAILURE_NOW,
+    }),
+    externalScene("external-approval", "外部模型：Codex 要改正文，在输入框位置批准", {
+        ...WAITING,
+        session: {...conversationContext().session!, title: "第六章开头", profileName: "Codex", profileIcon: "i-lucide-square-terminal"},
+        messages: [EXTERNAL_ASK],
+        pendingInputs: [editApproval("external")],
+        now: FAILURE_NOW,
+    }),
+    externalScene("external-bot", "外部模型：Bot 的空对话用 Antigravity", {
+        session: {...conversationContext().session!, title: "星璃", avatar: BOT_AVATAR},
+        interaction: {...EXTERNAL_INTERACTION, placement: "dock", canCreate: false},
+        messages: [],
+        composer: {modelKey: "external:antigravity/gemini-4-neon"},
+    }),
+    externalScene("external-used-up", "外部模型：第一句就额度用完，话留在输入框", {
+        messages: [],
+        session: {...conversationContext().session!, title: "", profileName: "Codex", profileIcon: "i-lucide-square-terminal"},
+        composer: {
+            draft: {text: "读一下第六章，把开头写得更有悬念。", version: 1},
+            fault: {
+                tone: "warning", icon: "i-lucide-gauge", title: "Codex 的额度用完了", message: "16:40 恢复。也可以在下方换一个模型接着发。",
+                actions: [{id: "usage", label: "看额度"}, {id: "retry", label: "已恢复，继续"}],
+            },
+        },
+    }),
     hostScene("idle-host", "宿主接好的样子：状态栏、审批模式", {}),
     {...hostScene("status-line", "状态栏可右键：勾选菜单与“状态栏设置…”（设置为空）", {}), input: {...hostScene("status-line", "", {}).input, props: {...hostScene("status-line", "", {}).input.props, statusLine: {}}}},
     hostScene("compaction-summary", "压缩分隔线：摘要、放回、要求（点开看详情）", {messages: [...compactionBase(), compactionDivider("c1", {text: SUMMARY_TEXT, compaction: SUMMARIZED})]}),

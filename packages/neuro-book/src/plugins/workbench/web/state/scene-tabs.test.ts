@@ -16,7 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID, PLOT_SCENES} from "nbook/plugins/plot/shared/scenes";
-import {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, LEDGER_PAGE} from "nbook/plugins/plot/shared/sidebar";
+import {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_PAGE, LEDGER_PAGE} from "nbook/plugins/plot/shared/sidebar";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {storageWorld} from "nbook/plugins/storage/testing/world";
 import type {StorageWorld} from "nbook/plugins/storage/testing/world";
@@ -349,4 +349,25 @@ it("设定景的首页总是开着、关不掉；补开它不抢走停着的条�
     const bare = await openWindow();
     bare.scenes.actions.selectScene(CANON_SCENE_ID);
     expect(bare.seen()).toEqual([GALLERY]);
+});
+
+it("IDE 向右分屏打开本章剧情后按模式切回写作景：不把 chapter-cheat 作为 guest 分屏带入写作景（避免与场景右岛叠出双份）", async () => {
+    const CHEAT = `page://${CHAPTER_CHEAT_PAGE}`;
+    const win = await openWindow();
+    const left = win.tree.current.value;
+    win.open(CHAPTER, left);
+    win.scenes.actions.setMode("ide");
+    const cheatTab = win.open(CHEAT, left);
+    const right = win.ops.moveToEdge(cheatTab, {kind: "split", panel: left, edge: "right"});
+    expect(right).not.toBeNull();
+    // 刚拆出的分屏页在右侧成为当前编辑组
+    win.tree.setCurrent(right!);
+    expect(win.active()).toBe(CHEAT);
+
+    // 通过“场景 | IDE”切回写作景：写作景的 onDemandAuxViews 已托管 nbook.plot.chapter-cheat，不应作为 guest 带入
+    win.scenes.actions.toggleMode();
+    expect(win.scenes.state.activeSceneId).toBe(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([CHAPTER]);
+    expect(win.listed()).toEqual([CHAPTER]);
+    expect(win.active()).toBe(CHAPTER);
 });

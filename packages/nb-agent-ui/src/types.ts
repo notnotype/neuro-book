@@ -304,6 +304,8 @@ export type InteractionView = {
     canOpenTree?: boolean;
     /** 宿主有管理模型的地方（例如设置页）：为真时模型下拉的末尾有“管理模型…”，发出 `model.manage`。 */
     canManageModels: boolean;
+    /** 宿主另有管理外部 Agent 的地方：为真时“管理”点开是两项，另一项发出 `model.manageExternal`。 */
+    canManageExternal?: boolean;
     /** 宿主支持的触发字符；不给时登记的都算。宿主没做的（例如还没有 Skill 时的 `$`）不打开空菜单。 */
     triggers?: readonly string[];
     /** 宿主支持的输入框命令名（不含 `/`）；不给时登记的命令都显示。宿主没做的命令不进菜单，免得发出去没有反应。 */
@@ -512,6 +514,16 @@ export type ComposerGroupView = {
     icon?: ComposerIcon;
     /** 整组都用不了的原因（例如没有密钥），写在组头上；组里的模型仍列在原位。 */
     unavailable?: string;
+    /**
+     * 模型从哪来：`provider` 是接进宿主的服务商（缺省），`external` 是本机的外部 Agent 程序。有一组是 `external` 时，
+     * 全部模型页按来路分成两块。
+     */
+    origin?: "provider" | "external";
+    /**
+     * 这一组此刻挑不了模型（没安装、没登录、清单没取到）：组里不列模型，改写这句话与一个动作。没有模型的组靠它留在原位。
+     * 点了动作发 `model.groupAct`，浮层不关；宿主要带用户去别处时自己处理。
+     */
+    notice?: {text: string; tone?: "warning" | "neutral"; action?: {id: string; label: string}};
 };
 
 /**
@@ -553,11 +565,15 @@ export type ComposerModelView = {
     groupId?: string;
     /** 用不了的原因（例如密钥没有设置）；有它时这一项灰掉、不能选，原因写在行里。 */
     unavailable?: string;
+    /** 模型本身是好的，只是这场对话换不过去（例如“要新开一场”）：同样灰掉、不能选，但不当作出错来画。 */
+    locked?: string;
     /** 下面三项只在给了 `roles` 的选择器里显示。 */
     contextWindow?: number | null;
     reasoning?: boolean;
     /** 每百万 token 的输入、输出单价。 */
     price?: {input: number; output: number} | null;
+    /** 不按 token 计价时写在单价的位置，例如“订阅含”；有它时不看 `price`。 */
+    priceText?: string;
 };
 
 /** 模型角色（`roles` 非空时输入框用带角色的选择器）。 */
@@ -574,6 +590,8 @@ export type ComposerRoleView = {
     modelLabel: string | null;
     /** 用不了的原因。仍然能选：选了之后输入框说明原因，绑定好了就能用。 */
     unavailable?: string;
+    /** 这场对话换不到角色上（例如“要新开一场”）：灰掉、不能选。 */
+    locked?: string;
     /** 角色自己的图标（内置角色有缺省图标，自建的可以挑）；缺省时选择器画通用图标。 */
     icon?: ComposerIcon;
     /** 绑定的模型的服务商图标。 */
@@ -863,6 +881,9 @@ export type BuiltinAgentViewAction =
     /** 回到“跟随”：不再明确选档，用角色或模型的默认档。 */
     | {type: "thinking.reset"}
     | {type: "model.manage"}
+    | {type: "model.manageExternal"}
+    /** 点了一组里的动作（`ComposerGroupView.notice.action`）。 */
+    | {type: "model.groupAct"; groupId: string; action: string}
     | {type: "runtime.reset"}
     // 提问
     | {

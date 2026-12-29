@@ -9,20 +9,22 @@ export interface ExternalChatsRemoteOptions {
     readonly chats: ExternalChats;
     /** 按 id、短名或目录找已登记的作品，交回 id。 */
     readonly findProject: (reference: string) => Promise<string | null>;
+    readonly hasBot: (botId: string) => Promise<boolean>;
 }
 
-export function externalChatsRemote({chats, findProject}: ExternalChatsRemoteOptions): RemoteImplementation<typeof externalChatsContract> {
+export function externalChatsRemote({chats, findProject, hasBot}: ExternalChatsRemoteOptions): RemoteImplementation<typeof externalChatsContract> {
     return {
         methods: {
             prepare: async ({runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.prepare(runtime))),
             overview: async ({reconnect, runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.overview(reconnect, runtime))),
             login: async ({runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.login(runtime))),
             list: async (_input, context) => context.ok({items: await chats.list()}),
-            create: async ({project, runtime, pick}, context) => {
+            create: async ({project, runtime, pick, botId, caller}, context) => {
                 if (chats.stopping) return context.fail("agent-stopping");
                 const id = project === null ? null : await findProject(project);
                 if (project !== null && id === null) return context.fail("project-not-found");
-                const created = await chats.createChecked(id, pick, runtime);
+                if (botId !== undefined && !await hasBot(botId)) return context.fail("bot-not-found");
+                const created = await chats.createChecked(id, pick, runtime, {...(botId === undefined ? {} : {botId}), ...(caller === undefined ? {} : {caller})});
                 return created.ok ? context.ok({chat: created.chat}) : context.fail(created.code);
             },
             send: async ({chat, text, attachments}, context) => {

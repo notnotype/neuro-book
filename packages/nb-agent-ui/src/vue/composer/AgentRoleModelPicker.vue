@@ -30,6 +30,8 @@ const props = withDefaults(defineProps<{
     disabled?: boolean;
     showImageSupport?: boolean;
     canManage?: boolean;
+    /** 另有管理外部 Agent 的地方：“管理”点开是两项。 */
+    canManageExternal?: boolean;
     /** 当前会话存在模型故障时透传语调，在触发器左侧点亮克制语义小圆点与淡描边，引导就地切换可用模型。 */
     faultTone?: "warning" | "danger" | null;
 }>(), {
@@ -42,6 +44,7 @@ const props = withDefaults(defineProps<{
     disabled: false,
     showImageSupport: true,
     canManage: false,
+    canManageExternal: false,
     faultTone: null,
 });
 
@@ -52,6 +55,8 @@ const emit = defineEmits<{
     (e: "reset-thinking"): void;
     (e: "star-model", modelKey: string, starred: boolean): void;
     (e: "manage"): void;
+    (e: "manage-external"): void;
+    (e: "group-act", groupId: string, action: string): void;
 }>();
 
 defineOptions({inheritAttrs: false});
@@ -104,7 +109,7 @@ const defaultRole = computed(() => props.roles.find((role) => role.isDefault ===
 /** 跟随默认时，算选中的就是默认那个角色。 */
 const currentRole = computed(() => (props.modelKey === FOLLOW_KEY ? defaultRole.value : props.roles.find((role) => role.key === props.modelKey) ?? null));
 /** 已经换走了：给一步回默认的按钮。 */
-const awayFromDefault = computed(() => follow.value !== null && props.modelKey !== FOLLOW_KEY && (currentRole.value === null || currentRole.value !== defaultRole.value));
+const awayFromDefault = computed(() => follow.value !== null && follow.value.locked === undefined && props.modelKey !== FOLLOW_KEY && (currentRole.value === null || currentRole.value !== defaultRole.value));
 const currentModel = computed(() => props.models.find((model) => model.key === props.modelKey) ?? null);
 
 function levelLabel(level: string): string {
@@ -235,7 +240,7 @@ const isStarred = (key: string): boolean => props.handy?.starred.includes(key) ?
 const star = (key: string): void => emit("star-model", key, !isStarred(key));
 
 const ungrouped = "";
-type Section = {id: string; name: string; icon: ComposerIcon | null; unavailable: string | null; models: ComposerModelView[]};
+type Section = {id: string; name: string; icon: ComposerIcon | null; unavailable: string | null; notice: NonNullable<ComposerGroupView["notice"]> | null; external: boolean; models: ComposerModelView[]};
 /** 同组的排在一起；搜索按显示名、组名与 key。 */
 const sections = computed<Section[]>(() => {
     const needle = query.value.trim().toLowerCase();
@@ -245,19 +250,53 @@ const sections = computed<Section[]>(() => {
         const id = model.groupId ?? model.group ?? ungrouped;
         const name = declared?.name ?? model.group ?? "";
         if (needle !== "" && ![model.label, name, model.key].some((text) => text.toLowerCase().includes(needle))) continue;
-        const section = byId.get(id) ?? {id, name, icon: declared?.icon ?? null, unavailable: declared?.unavailable ?? null, models: []};
+        const section = byId.get(id) ?? {id, name, icon: declared?.icon ?? null, unavailable: declared?.unavailable ?? null, notice: declared?.notice ?? null, external: declared?.origin === "external", models: []};
         section.models.push(model);
         byId.set(id, section);
     }
+    // 一个模型都没有、但有话要说的组也留在原位。
+    for (const group of props.groups) {
+        if (group.notice === undefined || byId.has(group.id)) continue;
+        if (needle !== "" && !group.name.toLowerCase().includes(needle)) continue;
+        byId.set(group.id, {id: group.id, name: group.name, icon: group.icon ?? null, unavailable: group.unavailable ?? null, notice: group.notice, external: group.origin === "external", models: []});
+    }
     return [...byId.values()];
 });
+/** 有外部 Agent 时按来路分两块，各有一个小标题；没有时只有一块、不写标题。 */
+const realms = computed(() => {
+    const rank = (section: Section): number => props.groups.findIndex((group) => group.id === section.id);
+    const external = sections.value.filter((section) => section.external).sort((left, right) => rank(left) - rank(right));
+    const own = sections.value.filter((section) => !section.external);
+    if (!props.groups.some((group) => group.origin === "external")) return [{id: "all", name: null, note: null, sections: own}];
+    return [
+        {id: "provider", name: t("composer.model.realmProvider"), note: t("composer.model.realmProviderNote"), sections: own},
+        {id: "external", name: t("composer.model.realmExternal"), note: t("composer.model.realmExternalNote"), sections: external},
+    ].filter((realm) => realm.sections.length > 0);
+});
+/** 组开着没有：有话要说的组没有模型行，也算开着。 */
+const isOpen = (section: Section): boolean => (section.notice === null ? rowsOf(section).rows.length > 0 : searching.value || !folded.value.has(section.id));
 const searching = computed(() => query.value.trim() !== "");
+
+/** 用户收起过的大段：常用与最近、两种来路。和组一样，下次打开又是全开着。 */
+const HANDY_REALM = "handy";
+const foldedRealms = ref<ReadonlySet<string>>(new Set());
+/** 搜索时命中的一律画出来，清空后回到原来的收起状态。 */
+const isRealmOpen = (id: string): boolean => searching.value || !foldedRealms.value.has(id);
+function toggleRealm(id: string): void {
+    // 搜索时点了看不出变化，也就不改，免得清空后莫名收起。
+    if (searching.value) return;
+    const next = new Set(foldedRealms.value);
+    if (!next.delete(id)) next.add(id);
+    foldedRealms.value = next;
+}
+const countOf = (list: readonly Section[]): number => list.reduce((sum, section) => sum + section.models.length, 0);
 const showRoles = computed(() => page.value === "roles" && !searching.value);
 
 /** 用户收起过的组，与点过“展开全部”的组。 */
 const folded = ref<ReadonlySet<string>>(new Set());
 const unfolded = ref<ReadonlySet<string>>(new Set());
 function rowsOf(section: Section): {rows: ComposerModelView[]; partial: boolean} {
+    if (section.notice !== null) return {rows: [], partial: false};
     if (searching.value) return {rows: section.models, partial: false};
     if (folded.value.has(section.id)) return {rows: [], partial: false};
     if (unfolded.value.has(section.id) || section.models.length <= BIG_GROUP) return {rows: section.models, partial: false};
@@ -267,6 +306,7 @@ function rowsOf(section: Section): {rows: ComposerModelView[]; partial: boolean}
     return {rows: section.models.slice(from, from + FIRST_ROWS), partial: true};
 }
 function toggleSection(section: Section): void {
+    if (searching.value) return;
     const next = new Set(folded.value);
     if (!next.delete(section.id)) next.add(section.id);
     folded.value = next;
@@ -280,11 +320,12 @@ const windowText = (tokens: number): string => (tokens >= 1_000_000 ? `${String(
 /** 行尾的窗口与单价；都不知道时没有。 */
 function factsOf(model: ComposerModelView): string {
     const window = model.contextWindow === undefined || model.contextWindow === null ? null : windowText(model.contextWindow);
-    const price = model.price === undefined || model.price === null ? null : `$${String(model.price.input)} / $${String(model.price.output)}`;
+    const price = model.priceText !== undefined ? model.priceText : model.price === undefined || model.price === null ? null : `$${String(model.price.input)} / $${String(model.price.output)}`;
     return [window, price].filter((part) => part !== null).join(" · ");
 }
 
 function selectRole(role: ComposerRoleView): void {
+    if (role.locked !== undefined) return;
     // 选了角色通常还要看绑定的是谁、调思考档，面板不关。
     flushPending();
     emit("select-model", role.isDefault === true && follow.value !== null ? FOLLOW_KEY : role.key);
@@ -297,7 +338,8 @@ function backToDefault(): void {
 }
 
 /** 用不了的原因：自己的，或整组的。 */
-const reasonOf = (model: ComposerModelView): string | null => model.unavailable ?? groupOf(model)?.unavailable ?? null;
+const reasonOf = (model: ComposerModelView): string | null => model.unavailable ?? groupOf(model)?.unavailable ?? model.locked ?? null;
+const isLocked = (model: ComposerModelView): boolean => model.locked !== undefined && reasonOf(model) === model.locked;
 
 function selectModel(model: ComposerModelView): void {
     if (reasonOf(model) !== null) return;
@@ -321,9 +363,12 @@ function toggle(): void {
     width.value = Math.max(MIN_WIDTH, Math.min(PANEL_WIDTH, props.anchor?.getBoundingClientRect().width ?? PANEL_WIDTH));
     query.value = "";
     finding.value = false;
-    page.value = "roles";
+    // 角色一个都换不过去时，开在有得选的那一页。
+    page.value = props.roles.length > 0 && props.roles.every((role) => role.locked !== undefined) ? "models" : "roles";
+    managing.value = false;
     folded.value = new Set();
     unfolded.value = new Set();
+    foldedRealms.value = new Set();
     collectHandy();
     open.value = true;
     // 面板传送到 body，焦点进去之后 Tab 才在面板里走。
@@ -337,10 +382,10 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 /** `/model 参数`：参数填进搜索；没有参数时打开角色页，或指定的那一页。 */
-function openPicker(search = "", at: "roles" | "models" = search === "" ? "roles" : "models"): void {
+function openPicker(search = "", at: "roles" | "models" | null = search === "" ? null : "models"): void {
     if (props.disabled) return;
     if (!open.value) toggle();
-    page.value = at;
+    if (at !== null) page.value = at;
     if (search === "") closeSearch();
     else startSearch(search);
 }
@@ -371,8 +416,47 @@ function clearSearch(): void {
     searchInput()?.focus();
 }
 function onEscape(): void {
-    if (finding.value) leaveSearch();
+    if (managing.value) closeManage();
+    else if (finding.value) leaveSearch();
     else close();
+}
+
+// ─── 管理：只有一处时直接去；另有外部 Agent 时先问去哪一处 ────────────────
+
+const managing = ref(false);
+const manageRef = ref<HTMLElement | null>(null);
+const manageButton = (): HTMLElement | null => panelRef.value?.querySelector<HTMLElement>("[data-model-picker-manage]") ?? null;
+function onManage(): void {
+    if (!props.canManageExternal) {
+        goManage("manage");
+        return;
+    }
+    managing.value = !managing.value;
+    if (managing.value) void nextTick(() => manageRef.value?.querySelector<HTMLElement>("button")?.focus());
+}
+function closeManage(): void {
+    managing.value = false;
+    manageButton()?.focus();
+}
+function goManage(to: "manage" | "manage-external"): void {
+    if (to === "manage") emit("manage");
+    else emit("manage-external");
+    managing.value = false;
+    close();
+}
+/** 小菜单里只认上下键；别的键不漏给列表，免得打字变成搜索。 */
+function onManageKeydown(event: KeyboardEvent): void {
+    if (event.key === "Escape" || event.key === "Tab" || event.key === "Enter" || event.key === " ") return;
+    event.stopPropagation();
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const items = [...(manageRef.value?.querySelectorAll<HTMLElement>("button") ?? [])];
+    const at = items.indexOf(event.target as HTMLElement);
+    items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+}
+function onManageFocusout(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    if (next !== null && !manageRef.value?.contains(next) && next !== manageButton()) managing.value = false;
 }
 
 defineExpose({openPicker});
@@ -416,17 +500,21 @@ function onPanelKeydown(event: KeyboardEvent): void {
     items[to]?.focus();
 }
 
-/** 焦点在行上、行被收起（搜索清空后回到默认的收起状态）时，焦点落到那一组的组头，不掉到页面上。 */
+/** 焦点在行上、行被收起（搜索清空后回到默认的收起状态）时，焦点落到那一组的组头；整段都收着就落到段头，不掉到页面上。 */
 let lastGroup: string | null = null;
+let lastRealm: string | null = null;
 function onBodyFocusin(event: FocusEvent): void {
-    const group = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-group]")?.dataset.group;
+    const target = event.target as HTMLElement | null;
+    const group = target?.closest<HTMLElement>("[data-group]")?.dataset.group;
     if (group !== undefined) lastGroup = group;
+    lastRealm = target?.closest<HTMLElement>("[data-model-picker-realm]")?.dataset.modelPickerRealm ?? lastRealm;
 }
 watch(query, () => {
     void nextTick(() => {
         const panel = panelRef.value;
         if (!open.value || panel === null || panel.contains(document.activeElement)) return;
-        const head = lastGroup === null ? null : [...(bodyRef.value?.querySelectorAll<HTMLElement>("[data-group-head]") ?? [])].find((item) => item.dataset.groupHead === lastGroup);
+        const heads = [...(bodyRef.value?.querySelectorAll<HTMLElement>("[data-group-head], [data-model-picker-realm-head]") ?? [])];
+        const head = heads.find((item) => item.dataset.groupHead !== undefined && item.dataset.groupHead === lastGroup) ?? heads.find((item) => item.dataset.modelPickerRealmHead !== undefined && item.dataset.modelPickerRealmHead === lastRealm);
         (head ?? panel).focus();
     });
 });
@@ -496,6 +584,7 @@ watch(panelRef, (panel) => {
 
 function onDocumentPointerDown(event: PointerEvent): void {
     const target = event.target as Node | null;
+    if (managing.value && target !== null && !manageRef.value?.contains(target) && !manageButton()?.contains(target)) managing.value = false;
     if (target === null || popoverRef.value?.contains(target) === true || triggerRef.value?.contains(target) === true) return;
     open.value = false;
 }
@@ -590,9 +679,19 @@ onBeforeUnmount(() => {
                     <button type="button" class="acv-role-picker__find" :title="t('composer.model.search')" :aria-label="t('composer.model.search')" data-model-picker-search-open @click="startSearch()">
                         <span class="i-lucide-search acv-role-picker__icon" aria-hidden="true" /><span class="acv-role-picker__word">{{ t("composer.model.searchOpen") }}</span>
                     </button>
-                    <button v-if="props.canManage" type="button" class="acv-role-picker__find" :title="t('composer.model.manage')" :aria-label="t('composer.model.manage')" data-model-picker-manage @click="emit('manage'); close()">
+                    <button v-if="props.canManage" type="button" class="acv-role-picker__find" :title="t('composer.model.manage')" :aria-label="t('composer.model.manage')" :aria-haspopup="props.canManageExternal ? 'menu' : undefined" :aria-expanded="props.canManageExternal ? managing : undefined" data-model-picker-manage @click="onManage">
                         <span class="i-lucide-settings-2 acv-role-picker__icon" aria-hidden="true" /><span class="acv-role-picker__word">{{ t("composer.model.manageShort") }}</span>
                     </button>
+                    <Transition name="acv-role-picker-menu">
+                        <div v-if="managing" ref="manageRef" class="acv-role-picker__menu nb-ui-popover-surface nb-ui-popover-surface--solid nb-ui-menu-surface" role="menu" :aria-label="t('composer.model.manage')" data-model-picker-manage-menu @keydown="onManageKeydown" @focusout="onManageFocusout">
+                            <button type="button" role="menuitem" class="acv-role-picker__menu-item nb-ui-menu-item" data-model-picker-manage-models @click="goManage('manage')">
+                                <span class="i-lucide-sliders-horizontal acv-role-picker__icon" aria-hidden="true" />{{ t("composer.model.manage") }}
+                            </button>
+                            <button type="button" role="menuitem" class="acv-role-picker__menu-item nb-ui-menu-item" data-model-picker-manage-external @click="goManage('manage-external')">
+                                <span class="i-lucide-plug acv-role-picker__icon" aria-hidden="true" />{{ t("composer.model.manageExternal") }}
+                            </button>
+                        </div>
+                    </Transition>
                 </template>
             </div>
             <div ref="bodyRef" class="acv-role-picker__body" @focusin="onBodyFocusin">
@@ -610,7 +709,8 @@ onBeforeUnmount(() => {
                             :key="role.key"
                             type="button"
                             class="acv-role-picker__row acv-role-picker__role"
-                            :class="{'is-active': role === currentRole}"
+                            :class="{'is-active': role === currentRole, 'is-locked': role.locked !== undefined}"
+                            :disabled="role.locked !== undefined"
                             :aria-current="role === currentRole ? 'true' : undefined"
                             :data-model-picker-role="role.key"
                             data-roving
@@ -630,7 +730,8 @@ onBeforeUnmount(() => {
                                         <span v-else class="is-problem">{{ t("composer.model.unbound") }}</span>
                                     </span>
                                 </span>
-                                <span v-if="role.unavailable !== undefined && role.modelLabel !== null" class="acv-role-picker__sub is-problem" :title="role.unavailable">{{ role.unavailable }}</span>
+                                <span v-if="role.locked !== undefined" class="acv-role-picker__sub">{{ role.locked }}</span>
+                                <span v-else-if="role.unavailable !== undefined && role.modelLabel !== null" class="acv-role-picker__sub is-problem" :title="role.unavailable">{{ role.unavailable }}</span>
                                 <span v-else-if="role.description !== undefined" class="acv-role-picker__sub" :title="role.description">{{ role.description }}</span>
                             </span>
                             <span class="acv-role-picker__check" :class="{'i-lucide-check': role === currentRole}" aria-hidden="true" />
@@ -643,18 +744,33 @@ onBeforeUnmount(() => {
                         <button type="button" class="acv-role-picker__link" data-model-picker-search-clear @click="clearSearch">{{ t("composer.model.searchClear") }}</button>
                     </div>
                     <section v-if="!searching && (handyModels.length > 0 || awayFromDefault)" class="acv-role-picker__section" data-model-picker-handy>
-                        <div class="acv-role-picker__caption">
-                            <span>{{ handyModels.length > 0 ? t("composer.model.handy") : t("composer.model.providers") }}</span>
+                        <div class="acv-role-picker__caption" :class="{'has-head': handyModels.length > 0}">
+                            <button
+                                v-if="handyModels.length > 0"
+                                type="button"
+                                class="acv-role-picker__realm-head"
+                                :aria-expanded="isRealmOpen(HANDY_REALM)"
+                                :aria-label="t('composer.model.groupLabel', {name: t('composer.model.handy'), count: handyModels.length})"
+                                :data-model-picker-realm-head="HANDY_REALM"
+                                data-roving
+                                @click="toggleRealm(HANDY_REALM)"
+                            >
+                                <span class="i-lucide-chevron-right acv-role-picker__chev" :class="{'is-open': isRealmOpen(HANDY_REALM)}" aria-hidden="true" />
+                                <span class="acv-role-picker__realm-name">{{ t("composer.model.handy") }}</span>
+                                <span class="acv-role-picker__count">{{ handyModels.length }}</span>
+                            </button>
+                            <span v-else>{{ t("composer.model.providers") }}</span>
                             <button v-if="awayFromDefault" type="button" class="acv-role-picker__link" data-model-picker-default @click="backToDefault">
                                 <span class="i-lucide-rotate-ccw acv-role-picker__icon" aria-hidden="true" />{{ t("composer.model.backToDefault") }}
                             </button>
                         </div>
                         <AgentModelRow
-                            v-for="model in handyModels"
+                            v-for="model in isRealmOpen(HANDY_REALM) ? handyModels : []"
                             :key="model.key"
                             :model="model"
                             :facts="factsOf(model)"
                             :reason="reasonOf(model)"
+                            :locked="isLocked(model)"
                             :group="groupOf(model)"
                             :active="model.key === props.modelKey"
                             :starred="isStarred(model.key)"
@@ -665,28 +781,56 @@ onBeforeUnmount(() => {
                             @star="star(model.key)"
                         />
                     </section>
-                    <section v-for="section in sections" :key="section.id" class="acv-role-picker__section" :data-group="section.id">
+                    <div v-for="realm in realms" :key="realm.id" class="acv-role-picker__realm" :data-model-picker-realm="realm.id">
+                    <button
+                        v-if="realm.name !== null"
+                        type="button"
+                        class="acv-role-picker__realm-head"
+                        :aria-expanded="isRealmOpen(realm.id)"
+                        :aria-label="countOf(realm.sections) === 0 ? realm.name : t('composer.model.groupLabel', {name: realm.name, count: countOf(realm.sections)})"
+                        :data-model-picker-realm-head="realm.id"
+                        data-roving
+                        @click="toggleRealm(realm.id)"
+                    >
+                        <span class="i-lucide-chevron-right acv-role-picker__chev" :class="{'is-open': isRealmOpen(realm.id)}" aria-hidden="true" />
+                        <span class="acv-role-picker__realm-name">{{ realm.name }}</span>
+                        <span v-if="countOf(realm.sections) > 0" class="acv-role-picker__count">{{ countOf(realm.sections) }}</span>
+                        <span class="acv-role-picker__realm-note">{{ realm.note }}</span>
+                    </button>
+                    <section v-for="section in isRealmOpen(realm.id) ? realm.sections : []" :key="section.id" class="acv-role-picker__section" :data-group="section.id">
                         <button
                             type="button"
                             class="acv-role-picker__group-head"
-                            :aria-expanded="rowsOf(section).rows.length > 0"
-                            :aria-label="t('composer.model.groupLabel', {name: section.name === '' ? t('composer.model.unusedGroup') : section.name, count: section.models.length})"
+                            :aria-expanded="isOpen(section)"
+                            :aria-label="section.models.length === 0 ? section.name : t('composer.model.groupLabel', {name: section.name === '' ? t('composer.model.unusedGroup') : section.name, count: section.models.length})"
                             :data-group-head="section.id"
                             data-roving
                             @click="toggleSection(section)"
                         >
-                            <span class="i-lucide-chevron-right acv-role-picker__chev" :class="{'is-open': rowsOf(section).rows.length > 0}" aria-hidden="true" />
+                            <span class="i-lucide-chevron-right acv-role-picker__chev" :class="{'is-open': isOpen(section)}" aria-hidden="true" />
                             <AgentIcon :icon="section.icon ?? (section.name === '' ? null : {kind: 'initial', text: Array.from(section.name)[0] ?? '?'})" :size="14" />
                             <span class="acv-role-picker__group-name">{{ section.name === "" ? t("composer.model.unusedGroup") : section.name }}</span>
-                            <span class="acv-role-picker__count">{{ section.models.length }}</span>
+                            <span v-if="section.models.length > 0" class="acv-role-picker__count">{{ section.models.length }}</span>
                             <span v-if="section.unavailable !== null" class="acv-role-picker__group-reason is-problem" :title="section.unavailable">{{ section.unavailable }}</span>
                         </button>
+                        <div v-if="section.notice !== null && isOpen(section)" class="acv-role-picker__notice" :data-model-picker-notice="section.id">
+                            <span class="acv-role-picker__notice-text" :class="{'is-problem': section.notice.tone === 'warning'}">{{ section.notice.text }}</span>
+                            <button
+                                v-if="section.notice.action !== undefined"
+                                type="button"
+                                class="acv-role-picker__link"
+                                :data-model-picker-group-act="section.notice.action.id"
+                                data-roving
+                                @click="emit('group-act', section.id, section.notice.action.id)"
+                            >{{ section.notice.action.label }}</button>
+                        </div>
                         <AgentModelRow
                             v-for="model in rowsOf(section).rows"
                             :key="model.key"
                             :model="model"
                             :facts="factsOf(model)"
                             :reason="reasonOf(model)"
+                            :locked="isLocked(model)"
                             :group="groupOf(model)"
                             :active="model.key === props.modelKey"
                             :starred="isStarred(model.key)"
@@ -704,6 +848,7 @@ onBeforeUnmount(() => {
                             @click="showAll(section)"
                         >{{ t("composer.model.showAll", {count: section.models.length}) }}</button>
                     </section>
+                    </div>
                 </template>
                 </div>
             </div>
@@ -897,15 +1042,15 @@ onBeforeUnmount(() => {
 }
 
 .acv-role-picker[data-sky-mood="high"] {
-    --mood: 16%;
+    --mood: 12%;
 }
 
 .acv-role-picker[data-sky-mood="xhigh"] {
-    --mood: 32%;
+    --mood: 20%;
 }
 
 .acv-role-picker[data-sky-mood="max"] {
-    --mood: 46%;
+    --mood: 28%;
 }
 
 /* 从下到上：气场、思考的仪器、列表与顶栏。光都在字下面，也都不接指针。 */
@@ -917,9 +1062,10 @@ onBeforeUnmount(() => {
     pointer-events: none;
 }
 
+/* 比列表高一层：“管理”的小菜单从这里垂到列表上，同一层时后画的列表会盖住它。 */
 .acv-role-picker__top {
     position: relative;
-    z-index: 1;
+    z-index: 2;
     display: flex;
     height: 44px;
     flex: none;
@@ -1014,6 +1160,44 @@ onBeforeUnmount(() => {
     color: var(--text-main);
 }
 
+.acv-role-picker__menu {
+    position: absolute;
+    top: 38px;
+    right: 6px;
+    z-index: 2;
+    display: flex;
+    min-width: 168px;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.acv-role-picker__menu-item > .acv-role-picker__icon {
+    color: var(--text-muted);
+}
+
+.acv-role-picker__menu-item:is(:hover, :focus-visible) {
+    background-color: var(--overlay-item-active);
+}
+
+.acv-role-picker-menu-enter-active,
+.acv-role-picker-menu-leave-active {
+    transform-origin: top right;
+    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+
+.acv-role-picker-menu-enter-from,
+.acv-role-picker-menu-leave-to {
+    opacity: 0;
+    transform: translateY(-3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .acv-role-picker-menu-enter-active,
+    .acv-role-picker-menu-leave-active {
+        transition: none;
+    }
+}
+
 .acv-role-picker__body {
     position: relative;
     z-index: 1;
@@ -1026,7 +1210,7 @@ onBeforeUnmount(() => {
     /* 右边是滚动条的槽，一直留着：两页有没有滚动条，行都一样宽。 */
     padding: 5px 0 0 8px;
     /* 下沿没有线：行滚到底部时化进星空里。 */
-    mask-image: linear-gradient(to bottom, var(--text-main) calc(100% - 16px), transparent);
+    mask-image: linear-gradient(to bottom, var(--text-main) calc(100% - 10px), transparent);
     scrollbar-gutter: stable;
     scrollbar-width: thin;
 }
@@ -1055,6 +1239,69 @@ onBeforeUnmount(() => {
     justify-content: space-between;
     padding: 0 0 0 8px;
     color: var(--text-muted);
+}
+
+.acv-role-picker__realm {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+}
+
+/* 段头整条能点；箭头与下面的组头同一条左边线，名字没有图标、字色更淡，看得出是上一级。 */
+.acv-role-picker__realm-head {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 7px;
+    padding: 0 8px 0 6px;
+    border-radius: var(--radius-control);
+    color: var(--text-muted);
+    text-align: left;
+    white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-role-picker__realm-head:hover {
+    background: var(--overlay-item-active, var(--bg-hover));
+    color: var(--text-main);
+}
+
+.acv-role-picker__caption.has-head {
+    height: 28px;
+    gap: 4px;
+    padding-left: 0;
+}
+
+.acv-role-picker__realm-name {
+    flex: none;
+    font-weight: var(--weight-strong);
+}
+
+.acv-role-picker__realm-note {
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 与模型行同一条左边线，看得出说的是这一组。 */
+.acv-role-picker__notice {
+    display: flex;
+    min-height: 30px;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 0 4px 0 26px;
+    color: var(--text-muted);
+}
+
+.acv-role-picker__notice-text {
+    min-width: 0;
+    flex: 1;
 }
 
 .acv-role-picker__link {
@@ -1093,6 +1340,18 @@ onBeforeUnmount(() => {
     background: color-mix(in srgb, var(--accent-main) 11%, transparent);
 }
 
+.acv-role-picker__row.is-locked {
+    cursor: not-allowed;
+}
+
+.acv-role-picker__row.is-locked:hover {
+    background: transparent;
+}
+
+.acv-role-picker__row.is-locked :is(.acv-role-picker__role-name, .acv-role-picker__badge, .acv-role-picker__bound) {
+    color: var(--text-muted);
+}
+
 /* 极高起选中行的一头染上星辉。 */
 .acv-role-picker[data-sky-mood="xhigh"] :is(.acv-role-picker__row, .acv-model-row).is-active,
 .acv-role-picker[data-sky-mood="max"] :is(.acv-role-picker__row, .acv-model-row).is-active {
@@ -1101,6 +1360,7 @@ onBeforeUnmount(() => {
 
 /* 贴着滚动区边缘的行，焦点环画在里面才不被裁掉。 */
 .acv-role-picker__row:focus-visible,
+.acv-role-picker__realm-head:focus-visible,
 .acv-role-picker__group-head:focus-visible {
     outline: 2px solid var(--focus-outline);
     outline-offset: -2px;

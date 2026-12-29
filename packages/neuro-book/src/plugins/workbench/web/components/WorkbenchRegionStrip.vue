@@ -11,9 +11,11 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {layoutStrip} from "../items/item-strip";
 import "./panel-metrics.css";
 import {nbTarget} from "@notnotype/nb-page-agent/attrs";
-import {entryTitle} from "../../shared/entry-count";
+import {entryCountText} from "../../shared/entry-count";
 import {useEntryIndicator} from "./use-entry-indicator";
 import {useEntryDragFlip} from "./use-drag-flip";
+
+export type RegionStripBadgeTone = "warn" | "info" | "neutral";
 
 /** 一个入口：区域里的一个容器（输出 41、47）。 */
 export interface RegionStripEntry {
@@ -33,6 +35,10 @@ export interface RegionStripEntry {
     readonly pressed: boolean;
     /** 计数（docs/specs/workbench/views.md 输出 17）：写在标题后（只含一个视图的容器，同那个视图的标签）。没有是 null 或不给。 */
     readonly count?: number | null;
+    /** 柔和语义计数角标文字（如“1 待裁”“1 运行中”）；不给时若有 `count` 则按数字（超过 99 写 99+）显示。 */
+    readonly badgeText?: string | null;
+    /** 语义角标色调：`warn`（待裁定/需注意）、`info`（运行中）、`neutral`（默认中性计数）。 */
+    readonly badgeTone?: RegionStripBadgeTone;
 }
 
 const PLACEHOLDER_ICON = "i-lucide-circle-help";
@@ -72,8 +78,18 @@ const emit = defineEmits<{
     (event: "context-menu", id: string, at: {readonly x: number; readonly y: number}): void;
 }>();
 
-/** 入口写的字：标题，有计数时后面接计数（“通知 2”），读屏名称同样带上。 */
-const titleOf = (entry: RegionStripEntry): string => entryTitle(entry.label, entry.count);
+/** 入口的柔和语义计数角标：显式 `badgeText` 优先，否则退回 `count`（超过 99 写 99+）。 */
+function badgeOf(entry: RegionStripEntry): {readonly text: string; readonly tone: RegionStripBadgeTone} | null {
+    if (entry.badgeText != null && entry.badgeText !== "") return {text: entry.badgeText, tone: entry.badgeTone ?? "neutral"};
+    if (entry.count != null && entry.count > 0) return {text: entryCountText(entry.count), tone: entry.badgeTone ?? "neutral"};
+    return null;
+}
+
+/** 入口写的完整字：标题，有角标时后面接角标（“通知 2”“工作流 1 待裁”），读屏名称与“更多”菜单同样带上。 */
+function titleOf(entry: RegionStripEntry): string {
+    const badge = badgeOf(entry);
+    return badge === null ? entry.label : `${entry.label} ${badge.text}`;
+}
 
 /** 菜单键打出来的 `contextmenu` 没有可靠的指针坐标：菜单开在入口下面。 */
 function onEntryContextMenu(id: string, event: MouseEvent): void {
@@ -193,7 +209,11 @@ const {element: indicatorEl, shown: indicatorShown, sliding, settled, style: ind
                             @click="emit('select', entry.id)"
                             @contextmenu="onEntryContextMenu(entry.id, $event)"
                         >
-                            <span class="workbench-region-strip__title">{{ titleOf(entry) }}</span>
+                            <span :class="[entry.icon ?? PLACEHOLDER_ICON, 'workbench-region-strip__icon']" aria-hidden="true"></span>
+                            <span class="workbench-region-strip__title nb-ui-bold-stable" :data-label="entry.label">
+                                <span>{{ entry.label }}</span>
+                            </span>
+                            <template v-if="badgeOf(entry) !== null">{{ " " }}<span class="workbench-region-strip__badge" :data-tone="badgeOf(entry)!.tone" data-region-badge>{{ badgeOf(entry)!.text }}</span></template>
                         </button>
                     </Tooltip>
                 </div>
@@ -208,7 +228,11 @@ const {element: indicatorEl, shown: indicatorShown, sliding, settled, style: ind
         <!-- 标题入口的量尺：一行看不见的全部入口，不占位置，不进可访问树。 -->
         <div ref="measureEl" class="workbench-region-strip__ruler" aria-hidden="true">
             <span v-for="entry in entries" :key="entry.id" class="workbench-region-strip__entry" :data-measure-entry="entry.id">
-                <span class="workbench-region-strip__title">{{ titleOf(entry) }}</span>
+                <span :class="[entry.icon ?? PLACEHOLDER_ICON, 'workbench-region-strip__icon']"></span>
+                <span class="workbench-region-strip__title nb-ui-bold-stable" :data-label="entry.label">
+                    <span>{{ entry.label }}</span>
+                </span>
+                <template v-if="badgeOf(entry) !== null">{{ " " }}<span class="workbench-region-strip__badge" :data-tone="badgeOf(entry)!.tone">{{ badgeOf(entry)!.text }}</span></template>
             </span>
         </div>
     </div>
@@ -219,13 +243,26 @@ const {element: indicatorEl, shown: indicatorShown, sliding, settled, style: ind
     position: relative;
     display: flex;
     align-items: center;
+    gap: var(--space-3);
     width: 100%;
     height: 100%;
     min-width: 0;
-    /* 左内边距同面板头，入口的对齐从卡片左缘算（下面两种入口各自补到目标线）。 */
-    padding-inline: var(--space-1) var(--space-2);
+    padding-inline: 10px var(--space-4);
     overflow: hidden;
+    background: var(--shell-tool-surface, var(--bg-sidebar));
     user-select: none;
+}
+
+/* 34px 暖纸轻头底部一条左右内缩 12px 的细分隔线，与下方清单面干净分层，不顶满外框。 */
+.workbench-region-strip::after {
+    position: absolute;
+    right: 12px;
+    bottom: 0;
+    left: 12px;
+    height: var(--border-w);
+    background: color-mix(in srgb, var(--divider) 72%, transparent);
+    content: "";
+    pointer-events: none;
 }
 
 .workbench-region-strip__entries {
@@ -235,21 +272,34 @@ const {element: indicatorEl, shown: indicatorShown, sliding, settled, style: ind
     display: flex;
     flex: 0 1 auto;
     align-items: center;
-    gap: var(--space-1);
+    gap: 3px;
     min-width: 0;
 }
 
 /*
- * 按下的块（`useEntryIndicator`）：这一组里的第一个子元素，大小和位置是按下的那个入口，画在按钮下面。位置在 `transform` 上，
- * 只有内容滚过去的那一次带过渡；显示、隐藏是透明度。
+ * 按下的无底槽浮纸块（`useEntryIndicator`）：这一组里的第一个子元素，大小和位置是按下的那个入口，画在按钮下面。
+ * 位置在 `transform` 上，只有内容滚过去的那一次带过渡；显示、隐藏是透明度。
  */
 .workbench-region-strip__indicator {
     position: absolute;
     top: 0;
     left: 0;
     z-index: -1;
+    border-radius: var(--radius-control);
+    background: var(--surface-elevated, var(--panel-surface));
+    box-shadow:
+        inset 0 0 0 var(--border-w) color-mix(in srgb, var(--text-main) 11%, transparent),
+        0 1px 2.5px color-mix(in srgb, var(--shadow-color) 7%, transparent);
     opacity: 0;
     pointer-events: none;
+}
+
+:root[data-nb-appearance="dark"] .workbench-region-strip__indicator {
+    background: color-mix(in srgb, var(--bg-panel) 88%, var(--text-main));
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.08),
+        inset 0 0 0 var(--border-w) color-mix(in srgb, var(--text-main) 14%, transparent),
+        0 2px 5px color-mix(in srgb, var(--shadow-color) 42%, transparent);
 }
 
 .workbench-region-strip__indicator[data-shown] {
@@ -310,34 +360,85 @@ const {element: indicatorEl, shown: indicatorShown, sliding, settled, style: ind
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    height: 24px;
-    color: var(--text-secondary);
+    gap: 5px;
+    height: 25px;
+    padding-inline: 9px;
+    border-radius: var(--radius-control);
+    color: var(--text-muted);
     font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     white-space: nowrap;
     /* 入口也是拖动源：触摸按住起拖。 */
     touch-action: none;
-    transition: color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+    transition:
+        color var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
 }
 
-.workbench-region-strip__entry:hover {
+.workbench-region-strip__entry:not([data-pressed]):hover {
+    background: var(--workbench-wash-hover);
     color: var(--text-main);
-}
-
-/*
- * 标题入口，水平内边距固定 4px（不随主题变），第一个入口的文字和分节头的标题文字在一条竖线上（头的左内边距加标题格的内边距）。
- * 按下是按钮宽度上的一条下划线，同面板头标签带的选中标记，画在按下的块的底边。
- */
-.workbench-region-strip__entry {
-    padding-inline: var(--space-2);
-    font-weight: var(--weight-medium);
 }
 
 .workbench-region-strip__entry[data-pressed] {
     color: var(--text-main);
+    font-weight: var(--weight-strong);
 }
 
-.workbench-region-strip__indicator {
-    box-shadow: inset 0 -2px 0 var(--accent-main);
+/* 滑动浮纸尚未就位（如无真实布局环境或首帧测量前）时，直接由按下按钮自身承接温润亮纸片外观。 */
+.workbench-region-strip__entries:not(:has(.workbench-region-strip__indicator[data-shown])) .workbench-region-strip__entry[data-pressed] {
+    background: var(--surface-elevated, var(--panel-surface));
+    box-shadow:
+        inset 0 0 0 var(--border-w) color-mix(in srgb, var(--text-main) 11%, transparent),
+        0 1px 2.5px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .workbench-region-strip__entries:not(:has(.workbench-region-strip__indicator[data-shown])) .workbench-region-strip__entry[data-pressed] {
+    background: color-mix(in srgb, var(--bg-panel) 88%, var(--text-main));
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.08),
+        inset 0 0 0 var(--border-w) color-mix(in srgb, var(--text-main) 14%, transparent),
+        0 2px 5px color-mix(in srgb, var(--shadow-color) 42%, transparent);
+}
+
+.workbench-region-strip__icon {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    color: currentColor;
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.workbench-region-strip__entry[data-pressed] .workbench-region-strip__icon {
+    color: var(--accent-main);
+}
+
+.workbench-region-strip__badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding-inline: 5px;
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+}
+
+.workbench-region-strip__badge[data-tone="warn"] {
+    background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+    color: var(--status-warning);
+}
+
+.workbench-region-strip__badge[data-tone="info"] {
+    background: color-mix(in srgb, var(--status-info) 12%, transparent);
+    color: var(--status-info);
 }
 
 /* 并入的高亮：和面板并入的盖层同一种填充与描边（`--layout-merge-*`），压在按下与悬停的样子上面：拖动中指针就停在这个入口上。 */

@@ -226,19 +226,23 @@ function resolveEditorHeadHeight(panel: string): number {
     return measured;
 }
 
+const hasAuxiliaryStrip = computed(() => props.projection.strips.some((strip) => strip.region === "auxiliarybar"));
+
 const contents = computed(() => {
     // 垫底的分节（投影的 `fillers`，一列全部收起时最后一节，输出 11）外框拉到了底，内容层会按外框摆出它的内容：它仍是收起的，内容不显示、不可交互。
     // 只给垫底的：别的收起的分节外框只有标题行高，被拉开时内容在拖动中就出现（输出 12）。
     const fillers = props.projection.fillers;
-    const laid = layoutContents(props.doc, resolveEditorHeadHeight, headless.value);
+    const laid = layoutContents(props.doc, resolveEditorHeadHeight, headless.value, {auxiliaryStrip: hasAuxiliaryStrip.value});
     // 编辑器标签切得勤、正文大：没选中时也留着排版，选中那一下不现排（`ui/nested-grid` 的停放）。
     return laid.map((item) => {
         const keepLaidOut = props.doc.panels[item.leaf]?.role === "editor" ? {keepLaidOut: true} : {};
         return {...item, ...keepLaidOut, ...(fillers.has(item.leaf) ? {active: false} : {})};
     });
 });
-/** 工具面板的头高（输出 52 的“岛顶行”）：头自己按 `--workbench-panel-head-height` 画。 */
-const headHeightOf = computed(() => panelHeadHeights(props.doc));
+/** 工具面板的头高（输出 52 的“岛顶行”）：右栏出现第一层区域切换栏时，右栏顶节退为第二层紧凑头高；头自己按 `--workbench-panel-head-height` 画。 */
+const headHeightOf = computed(() => panelHeadHeights(props.doc, {
+    auxiliaryStrip: hasAuxiliaryStrip.value,
+}));
 /** 岛顶行的标题没有展开标记时，从标记的那条竖线起，和下面的内容对齐；别的头照旧从左内边距起。 */
 const headStyleOf = (id: string): Record<string, string> => {
     const height = headHeightOf.value(id);
@@ -375,7 +379,8 @@ function swapBackdropStyle(inset: readonly number[]): Record<string, string> {
 const swapScene = computed(() => (props.swap?.entering ?? []).map((id) => sceneCorners.value.get(id)).find((scene) => scene !== undefined));
 const surfaceOf = (id: string): "paper" | undefined => {
     if (props.paperPanels.has(id)) return "paper";
-    if (regionOfStripLeaf(id) !== null) {
+    // 右栏的顶头一直是工具面的底色，下面的稿纸从分隔线开始。
+    if (regionOfStripLeaf(id) === "panel") {
         const merged = mergedIn(id);
         if (merged !== null && props.paperPanels.has(merged)) return "paper";
     }

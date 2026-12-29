@@ -26,15 +26,15 @@ import {filesKey, parseResource, schemeTitle} from "nbook/plugins/files/shared/c
 import {connectPanelKey, createSelectionData, modelsSettingsContract, PROVIDERS_SECTION, ROLES_SECTION, splitReference} from "nbook/plugins/models/shared/contracts";
 import {publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {EDITOR_ACTIVE_DOCUMENT_KEY} from "nbook/plugins/editor/shared/contracts";
-import type {ModelConfig, ModelRow, ModelsSnapshot, SelectionRemote, SelectionRow} from "nbook/plugins/models/shared/contracts";
+import type {ExternalAgentConnect, ModelConfig, ModelRow, ModelsSnapshot, SelectionRemote, SelectionRow} from "nbook/plugins/models/shared/contracts";
 import {pluginsRegistryContract} from "nbook/plugins/plugins/shared/contracts";
 import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {externalQuotaSlotKey, notificationsKey, quickPickKey, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {externalQuotaSlotKey, notificationsKey, quickPickKey, VIEW_ENTRY, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
-import type {TitlebarMenuItemDeclaration, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
+import type {TitlebarMenuItemDeclaration, ViewEntryOptIn, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewContext, ViewImplementation, WorkbenchCompanionImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -64,7 +64,7 @@ import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point"
 import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
 import type {SettingWriteResult} from "nbook/shared/settings";
-import {MESSAGES_HEAD_BAND, MESSAGES_RAIL_BOUNDS} from "./messages-head";
+import {MESSAGES_FLOAT_SIZE, MESSAGES_HEAD_BAND, MESSAGES_RAIL_BOUNDS} from "./messages-head";
 import {createStatusItems} from "./status-items";
 import {createToolCards, translatedApproval} from "./tool-cards";
 import {createStatusLineWriter} from "./status-line-writes";
@@ -74,6 +74,7 @@ import {AGENT_TEXT_NAMESPACE, agentText} from "../shared/text";
 import type zhCN from "../locales/zh-CN.json";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 import {createAgentActivity} from "./activity";
+import {conversationFace} from "./entry-face";
 import {contactStatusOf, createDispatchTrees, worksOf} from "./dispatch";
 import {contactStatusText} from "./work-text";
 import {createWorkTray} from "./work-tray";
@@ -89,10 +90,11 @@ import type {SubchatBar} from "./subchat-bar";
 import {createWorkViews} from "./work-detail";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
-import {externalChatsContract, ExternalRuntimeSchema, RuntimePickSchema} from "../shared/external-chats";
-import type {ChatImageAttachment} from "../shared/external-chats";
+import {externalChatsContract, externalRuntimes, ExternalRuntimeSchema, RuntimePickSchema} from "../shared/external-chats";
+import type {ChatImageAttachment, ExternalRuntime} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
 import {ANTIGRAVITY_GUIDE_URL, CODEX_ICON, createExternalChats, EXTERNAL_RUNTIME_META, GUIDE_URL} from "./external-chats";
+import type {ExternalChatsDeps} from "./external-chats";
 import {createExternalQuotaBrowserState, maxUsedPercentOf} from "./external-quota-status";
 import {createExternalRuntimeCache, EXTERNAL_RUNTIME_CACHE_RECORD} from "./external-runtime-cache";
 import type {StandbyCandidate} from "./components/ExternalUsagePage.vue";
@@ -118,7 +120,12 @@ import {explorerConversations} from "./explorer-conversations";
 import {createSessionHost} from "./session-host";
 import {modelGroups, modelOptions, roleOptions} from "./model-options";
 import {createModelPicks, MODEL_PICKS_RECORD} from "./model-picks";
-import {createModelConnect, hasModelOf} from "./model-gate";
+import {createModelConnect, hasAnyModel, hasModelOf} from "./model-gate";
+import {createCodexStatus} from "./codex-status";
+import {engineConnected, externalAgentRow, externalModelKey, externalModels} from "./external-models";
+import type {ExternalEngine} from "./external-models";
+import {createUnifiedHost} from "./unified-host";
+import type {ExternalSetupAction, UnifiedHost} from "./unified-host";
 import type {ConnectOrigin} from "./model-gate";
 import {createLesson} from "./lesson";
 import type {Lesson} from "./lesson";
@@ -182,17 +189,17 @@ const FILES_REVEAL_COMMAND = "nbook.files.reveal";
 const OPEN_VIEW_COMMAND = "nbook.view.open";
 
 /**
- * “消息”视图（conversation.md 输出 1–3）：沿用对话视图的 id 与位置，已有的布局记录里它就在右栏，不用迁移；取代以前左侧栏的会话面板
+ * “对话”视图（conversation.md 输出 1–3）：沿用对话视图的 id 与位置，已有的布局记录里它就在右栏，不用迁移；取代以前左侧栏的会话面板
  * （`replaces`，workbench/views.md 输出 20）。
  */
-// 消息视图只停右栏或单独浮动（workbench/views.md 输出 22 的“位置限制”，conversation.md 输出 57）。
-const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", replaces: ["nbook.agent.sessions"], confinedTo: "auxiliarybar"};
-/** “会话”视图（conversation.md 输出 82）：缺省在右栏、自己的容器，入口排在消息视图后面；能拖到别的区域。 */
+// 对话视图只停右栏或单独浮动（workbench/views.md 输出 22 的“位置限制”，conversation.md 输出 57）；首次浮出默认展开为 840×620 QQ 式双栏独立沟通浮窗。
+const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", replaces: ["nbook.agent.sessions"], confinedTo: "auxiliarybar", floatSize: MESSAGES_FLOAT_SIZE};
+/** “会话”视图（conversation.md 输出 82）：默认不占右栏席位，经搜索会话或打开视图命令按需唤出；已有布局记录原样保留。 */
 export const SESSION_GROUPS_VIEW = "nbook.agent.session-groups";
-const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1, layout: "fill"};
-/** “Codex”视图：和外部 Agent 的对话单独一个入口，不与内置的会话混放（external-sessions.md）。 */
+const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1, layout: "fill", defaultPlaced: false};
+/** “外部 Agent”视图（external-sessions.md）：新默认布局中不自动占右栏，保住右栏默认仅“对话”一个视图的极简形态；命令面板照常可打开，已有布局记录无损保留。 */
 export const EXTERNAL_CHATS_VIEW = "nbook.agent.external-chats";
-const EXTERNAL_CHATS_DECLARATION: WrittenViewDeclaration = {icon: CODEX_ICON, location: "auxiliarybar", order: 2, layout: "fill"};
+const EXTERNAL_CHATS_DECLARATION: WrittenViewDeclaration = {icon: CODEX_ICON, location: "auxiliarybar", order: 2, layout: "fill", defaultPlaced: false};
 const PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-message-square"};
 const REQUESTS_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-activity"};
 const ACTIVITY_DECLARATION: ItemDeclaration = {title: agentText("conversation.activity.title"), alignment: "right", order: 50, priority: 50, command: {id: FOCUS_SESSION_COMMAND}, when: {requires: ["nbook.agent/attention"]}};
@@ -418,20 +425,56 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 没过滤的快照：Profile 设置页要看已绑定但用不了的模型。 */
             const modelsSnapshot = shallowRef<ModelsSnapshot | null>(null);
             const modelsFailed = shallowRef(false);
-            /** 有没有模型（点 bot 联系人之前看，bots/view.md；“还没有模型”的判断见 `model-gate.ts`）：读不到当成有，还没读到为 null。 */
-            const hasModel = computed(() => hasModelOf({
+            /** 两个外部引擎的状态，整个窗口一份：选模型浮层、额度胶囊、设置页、有没有模型都看它。 */
+            const externalRuntimeCache = createExternalRuntimeCache(async () => {
+                const opened = await storage.open(EXTERNAL_RUNTIME_CACHE_RECORD);
+                return opened.ok ? opened.handle : null;
+            }, (message) => report("external-runtime-cache-failed", message));
+            const externalChatsRemote = context.remote.use(externalChatsContract);
+            const statusOf = (engine: ExternalRuntime) => createCodexStatus(externalChatsRemote, (code, message) => report(code, message), engine, {cache: externalRuntimeCache, now: () => clock.now()});
+            const externalStatuses = {codex: statusOf("codex"), antigravity: statusOf("antigravity")};
+            const installing = shallowRef<ReadonlySet<ExternalRuntime>>(new Set());
+            const externalEngines = computed((): readonly ExternalEngine[] => externalRuntimes.map((engine) => {
+                const status = externalStatuses[engine];
+                const agy = engine === "antigravity";
+                return {
+                    runtime: engine,
+                    name: EXTERNAL_RUNTIME_META[engine].name,
+                    enabled: settings.get(agy ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled),
+                    failure: status.failure.value,
+                    catalog: status.catalog.value,
+                    overview: status.overview.value,
+                    loading: status.loading.value,
+                    loggingIn: status.loggingIn.value,
+                    installing: installing.value.has(engine),
+                    overrides: settings.get(agy ? agentSettings.settings.antigravityModels : agentSettings.settings.codexModels),
+                };
+            }));
+            /** 内置那一边有没有模型（“还没有模型”的判断见 `model-gate.ts`）：读不到当成有，还没读到为 null。 */
+            const hasBuiltinModel = computed(() => hasModelOf({
                 snapshot: modelsSnapshot.value,
                 failed: modelsFailed.value,
                 profileModels: Object.values(settings.get(agentSettings.settings.profileSettings)).flatMap((entry) => (entry?.model === undefined ? [] : [entry.model])),
             }));
+            /** 有没有模型可以聊（点 bot 联系人之前、第一屏看它）：接了服务商，或外部 Agent 装好并登录着。 */
             const openModelSettings = (): void => {
                 void commands.execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, focus: "add", layer: "user"}).then((result) => {
                     if (!result.ok) report("open-settings-failed", `opening the model providers failed: ${result.code}`);
                 });
             };
             const modelConnect = createModelConnect({
-                hasModel,
-                service: connectPanel,
+                hasModel: hasBuiltinModel,
+                service: connectPanel === null ? null : {
+                    load: async () => {
+                        const panel = await connectPanel.load() as Component;
+                        return defineComponent({
+                            name: "AgentConnectPanel",
+                            inheritAttrs: false,
+                            setup: (_, {attrs}) => () => h(panel, {...attrs, external: externalConnect}),
+                        });
+                    },
+                    reset: () => connectPanel.reset(),
+                },
                 openSettings: openModelSettings,
                 report: (message) => report("connect-panel-failed", message),
                 // 由第一屏接好（conversation.md 输出 79）：消息视图里没开着会话、也没点过联系人时打开第一个联系人；打开了作品时接着学一遍。
@@ -439,11 +482,76 @@ export const agentBrowserPlugin: PluginDefinition = {
                 onConnected: (position: string, origin: ConnectOrigin) => {
                     if (origin !== "door" || position !== "view") return;
                     openFirstContact();
+                    // 教学要助手改一处稿子，走的是内置工具的批准卡：只接了外部 Agent 时不开始。
+                    if (hasBuiltinModel.value !== true) return;
                     // 是带着一段话来接模型的：把那段话放进输入框，不用教学的句子盖掉它。
                     if (project !== null && waitingForModel.value === null) void startLesson();
                 },
             });
             context.onStop(() => modelConnect.dispose());
+            /**
+             * 对话能不能开始。面板开着时外部 Agent 先不算：检测一就绪就算的话，对话会在面板底下打开、把“开始聊”那一步顶掉。
+             */
+            const hasModel = computed(() => hasAnyModel(hasBuiltinModel.value, {
+                connected: modelConnect.position() === null && externalEngines.value.some(engineConnected),
+                settled: externalEngines.value.every((engine) => !engine.enabled || externalStatuses[engine.runtime].hydrated.value),
+            }));
+            /** 外部 Agent 的一步动作（浮层的组头、故障纸签、接上模型面板共用）。都由用户点出来，这时才起外部进程。 */
+            const externalSetup = (engine: ExternalRuntime, action: ExternalSetupAction): void => {
+                const status = externalStatuses[engine];
+                const agy = engine === "antigravity";
+                switch (action) {
+                    case "install":
+                        installing.value = new Set([...installing.value, engine]);
+                        void browser.open?.(EXTERNAL_RUNTIME_META[engine].guideUrl, "_blank", "noopener");
+                        return;
+                    case "retry":
+                        installing.value = new Set([...installing.value].filter((item) => item !== engine));
+                        void status.load({reconnect: true}).then(() => {
+                            if (status.unreachable.value !== null) void notifications.notify({tone: "warning", message: agentText("externalChats.actionFailed", {code: status.unreachable.value})});
+                        });
+                        return;
+                    case "login":
+                        void status.login().then((result) => {
+                            if (result.ok || result.code === "busy") return;
+                            const agent = EXTERNAL_RUNTIME_META[engine].name;
+                            void notifications.notify({tone: "warning", message: result.failure === undefined ? agentText("externalChats.actionFailed", {code: result.code ?? ""}) : agentText(`externalChats.failure.${result.failure.code}.title`, {agent})});
+                        });
+                        return;
+                    case "usage": openSettings({section: EXTERNAL_USAGE_SECTION, layer: "user"}); return;
+                    case "manage": openSettings({section: agy ? ANTIGRAVITY_SECTION : CODEX_SECTION, layer: "user"}); return;
+                }
+            };
+            /** 接上模型面板“别的接法”里的外部 Agent 一组。 */
+            const externalConnect: ExternalAgentConnect = {
+                rows: () => externalEngines.value.map((engine) => externalAgentRow(engine, text)),
+                detect: (id) => externalSetup(id as ExternalRuntime, "retry"),
+                install: (id) => externalSetup(id as ExternalRuntime, "install"),
+                signIn: (id) => externalSetup(id as ExternalRuntime, "login"),
+                start: (id) => {
+                    const engine = id as ExternalRuntime;
+                    const position = modelConnect.position() ?? "view";
+                    const key = externalModelKey(engine, null);
+                    void (async () => {
+                        const enabled = engine === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled;
+                        if (!settings.get(enabled)) {
+                            const written = await settings.update(enabled, true);
+                            if (!written.ok) {
+                                void notifications.notify({tone: "warning", message: settingsFailureText(written.code, text)});
+                                return;
+                            }
+                        }
+                        // 由第一屏进来的会接着打开联系人的对话，那里没有内置模型时按最近用过的落到这一家。
+                        const usable = externalModels(externalEngines.value.filter((item) => item.runtime === engine), {say: (name, params) => text.t(agentText(name, params)), formatTime: formatMoment, now: () => clock.now()});
+                        const usual = externalStatuses[engine].catalog.value?.models.find((model) => model.isDefault)?.id ?? null;
+                        const used = (usable.find((model) => model.key === externalModelKey(engine, usual)) ?? usable[0])?.key;
+                        if (used !== undefined) modelPicks.used(used);
+                        modelConnect.finish();
+                        if (position === "view" && messagesOpener().pending.value !== null) return;
+                        await hostAt(position as ConversationPosition).chooseOrStart(key);
+                    })().catch((error: unknown) => report("external-start-failed", String(error)));
+                },
+            };
             /** 选用数据（接了的每一家里启用的模型，用不了的也在）：选择器列全部并写原因；Profile 页只给用得了的。 */
             const selection = shallowRef<ReturnType<typeof createSelectionData> | null>(null);
             /** Profile 设置页读的两份：能选的模型、按引用取到的行（角色绑着的与各 Profile 指名的）。 */
@@ -590,7 +698,7 @@ export const agentBrowserPlugin: PluginDefinition = {
              */
             const seenErrors = createSeenErrors(clock.now());
             const runResults = createRunResults((message) => report("run-result-failed", message));
-            const hosts = new Map<string, SessionHost>();
+            const hosts = new Map<string, UnifiedHost>();
             /** 最近用过的位置：命令优先用它。 */
             let lastPosition = "view";
             /** 当前对话的位置（`conversation-focus.ts`）。宿主是按位置懒建的，`hostsChanged` 让读它的 computed 在宿主建出来时重算。 */
@@ -684,7 +792,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     if (position === "view") insertPending(mine);
                 };
             };
-            const focusedHost = computed((): SessionHost | null => {
+            const focusedHost = computed((): UnifiedHost | null => {
                 void hostsChanged.value;
                 const position = conversationFocus.current.value;
                 return position === null ? null : (hosts.get(position) ?? null);
@@ -889,16 +997,16 @@ export const agentBrowserPlugin: PluginDefinition = {
                 translate: (ref) => text.t(ref),
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (message) => report("external-approvals-failed", message),
-                shownChat: () => externalChats.shown.value,
+                isShown: (chat) => {
+                    void hostsChanged.value;
+                    return externalChats.shown.value === chat || [...hosts.values()].some((host) => host.external.shownChat.value === chat);
+                },
             });
             const formatMoment = (at: number): string => new Intl.DateTimeFormat(displayLocale(settings), {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at);
             const openLink = (href: string): void => void browser.open?.(href, "_blank", "noopener");
-            const externalRuntimeCache = createExternalRuntimeCache(async () => {
-                const opened = await storage.open(EXTERNAL_RUNTIME_CACHE_RECORD);
-                return opened.ok ? opened.handle : null;
-            }, (message) => report("external-runtime-cache-failed", message));
-            const externalChats = createExternalChats({
-                remote: context.remote.use(externalChatsContract),
+            const externalDeps: ExternalChatsDeps = {
+                remote: externalChatsRemote,
+                runtimes: externalStatuses,
                 approvals: externalApprovals,
                 project,
                 now: () => clock.now(),
@@ -979,7 +1087,29 @@ export const agentBrowserPlugin: PluginDefinition = {
                 runtimeCache: externalRuntimeCache,
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (code, message) => report(code, message),
-            });
+            };
+            const externalChats = createExternalChats(externalDeps);
+            /** 换边时把草稿里的图片读回来重新上传。 */
+            const readImage = async (uri: string): Promise<File | null> => {
+                const url = attachmentUrl(uri);
+                if (url === null) return null;
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) return null;
+                    const blob = await response.blob();
+                    return new File([blob], uri.slice(uri.lastIndexOf("/") + 1), {type: blob.type});
+                } catch (error) {
+                    report("read-attachment-failed", String(error));
+                    return null;
+                }
+            };
+            const browserPage = globalThis as unknown as {readonly document?: {readonly visibilityState: string; addEventListener(type: string, listener: () => void): void; removeEventListener(type: string, listener: () => void): void}};
+            const pageVisible = shallowRef(browserPage.document?.visibilityState !== "hidden");
+            const onVisibility = (): void => {
+                pageVisible.value = browserPage.document?.visibilityState !== "hidden";
+            };
+            browserPage.document?.addEventListener("visibilitychange", onVisibility);
+            context.onStop(() => browserPage.document?.removeEventListener("visibilitychange", onVisibility));
             if (browser.location?.pathname.startsWith("/lab") !== true) {
                 void externalApprovals.start(context.signal);
                 void externalChats.start(context.signal);
@@ -1105,7 +1235,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }, {immediate: true});
                 context.signal.addEventListener("abort", stopSeen, {once: true});
             };
-            const hostAt = (position: ConversationPosition): SessionHost => {
+            const hostAt = (position: ConversationPosition): UnifiedHost => {
                 let host = hosts.get(position);
                 if (host !== undefined) return host;
                 // 编辑区页面不开有归属的会话：交给消息视图（页面没有联系人列表，也不记“看到”）。
@@ -1119,7 +1249,27 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const deps = position === "desk" ? {...hostDeps(position), recent: {read: async () => null, write: () => undefined}}
                     : position === "view" ? {...hostDeps(position), route: (id: string, wanted: () => boolean) => messagesOpener().openSession(id, wanted)}
                     : hostDeps(position);
-                host = createSessionHost({...deps, owners});
+                host = createUnifiedHost({
+                    native: createSessionHost({...deps, owners}),
+                    createLane: (lane) => createExternalChats({...externalDeps, lane, recent: {read: async () => null, write: () => undefined}}),
+                    draftKey: `external-new-${position}`,
+                    engines: () => externalEngines.value,
+                    builtinModel: () => hasBuiltinModel.value,
+                    picks: modelPicks,
+                    text,
+                    formatTime: formatMoment,
+                    now: () => clock.now(),
+                    newId: () => crypto.randomUUID(),
+                    readImage,
+                    setup: externalSetup,
+                    openExternalSettings: () => openSettings({section: EXTERNAL_SECTION, layer: "user"}),
+                    notify: (message) => void notifications.notify({tone: "warning", message}),
+                    report: (code, message) => report(code, message),
+                    pageVisible,
+                });
+                if (browser.location?.pathname.startsWith("/lab") !== true) {
+                    void host.start(context.signal).catch((error: unknown) => report("external-lane-failed", String(error)));
+                }
                 hosts.set(position, host);
                 hostsChanged.value += 1;
                 watchSeen(host);
@@ -1188,6 +1338,8 @@ export const agentBrowserPlugin: PluginDefinition = {
             });
             /** 没选会话时头上的图标：新会话会用的 Profile。 */
             const draftProfileOf = (host: SessionHost): {name: string; icon: string} | null => {
+                const engine = host.external?.runtime.value ?? null;
+                if (engine !== null) return {name: EXTERNAL_RUNTIME_META[engine].name, icon: EXTERNAL_RUNTIME_META[engine].icon};
                 const profile = profiles.value.find((entry) => entry.key === host.profileKey());
                 return profile === undefined ? null : {name: profile.name, icon: profile.icon ?? "i-lucide-bot"};
             };
@@ -1691,13 +1843,23 @@ export const agentBrowserPlugin: PluginDefinition = {
                 },
             };
 
+            /** 右栏顶头里这一格写谁。标题单独一层：正文流式输出时 `ctx` 每帧换，名字不变就不带着顶头重算。 */
+            const viewSessionTitle = computed((): string | null => {
+                void hostsChanged.value;
+                return hosts.get("view")?.ctx.value.session?.title ?? null;
+            });
+            const face = computed(() => {
+                void hostsChanged.value;
+                return conversationFace(providers.value, hosts.get("view")?.rootOwner.value ?? null, viewSessionTitle.value, activity.items.value);
+            });
             // 浮成只有它一个标签的窗时自绘整个头（workbench/views.md 输出 19 的“自绘头”）；把 bot、最近会话与完整列表借给右轨（输出 21，conversation.md 输出 57）。
-            const view: ViewImplementation & ViewHeadOptIn & ViewOwnHeadOptIn & ViewRailOptIn & ViewSurfaceOptIn = {
+            const view: ViewImplementation & ViewEntryOptIn & ViewHeadOptIn & ViewOwnHeadOptIn & ViewRailOptIn & ViewSurfaceOptIn = {
                 load: () => conversationComponent("view"),
                 [VIEW_HEAD]: "start",
                 [VIEW_SURFACE]: "paper",
                 [VIEW_OWN_HEAD]: {band: MESSAGES_HEAD_BAND},
                 [VIEW_RAIL]: MESSAGES_RAIL_BOUNDS,
+                [VIEW_ENTRY]: () => face.value ?? {},
                 badge: () => (unreadTotal.value > 0 ? unreadTotal.value : null),
             };
             const page: EditorPageImplementation = {load: () => conversationComponent("page")};
@@ -2032,7 +2194,10 @@ export const agentBrowserPlugin: PluginDefinition = {
             const externalQuotaState = createExternalQuotaBrowserState({
                 runtimes: externalChats.runtimes,
                 isEnabled: (engine) => settings.get(engine === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled),
-                preferredRuntime: () => (externalChats.drawn.value ? externalChats.activeRuntime.value : null),
+                preferredRuntime: () => {
+                    void hostsChanged.value;
+                    return focusedHost.value?.external.runtime.value ?? (externalChats.drawn.value ? externalChats.activeRuntime.value : null);
+                },
                 now: () => clock.now(),
                 formatTime: formatMoment,
                 text,
@@ -2043,6 +2208,16 @@ export const agentBrowserPlugin: PluginDefinition = {
             if (quotaSlot !== null) {
                 context.onStop(quotaSlot.attach(externalQuotaState));
             }
+            /** 用量页“能换谁”：关掉设置，在消息视图里新开一场，用选的那个模型。 */
+            const startWithModel = (key: string): void => {
+                void (async () => {
+                    const closed = await commands.execute(TOGGLE_SETTINGS_COMMAND, {});
+                    if (!closed.ok) return;
+                    ensureStarted();
+                    await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
+                    await hostAt("view").startWith(key);
+                })().catch((error: unknown) => report("start-with-model-failed", String(error)));
+            };
             const buildStandbyCandidates = (): readonly StandbyCandidate[] => {
                 const items: StandbyCandidate[] = [];
                 const snapshot = modelsSnapshot.value;
@@ -2063,8 +2238,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                             iconId,
                             name: row.name,
                             originText: text.t(agentText("externalUsage.standby.builtinOrigin", {provider: provider?.name ?? row.provider})),
-                            actionLabel: text.t(agentText("externalUsage.standby.openRoles")),
-                            onPick: () => openSettings({section: ROLES_SECTION, layer: "user"}),
+                            actionLabel: text.t(agentText("externalUsage.standby.newChat")),
+                            onPick: () => startWithModel(`${row.provider}/${row.id}`),
                         });
                     }
                 }
@@ -2079,11 +2254,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                         iconId: engine === "antigravity" ? "google-antigravity" : "openai-codex",
                         name: EXTERNAL_RUNTIME_META[engine].name,
                         originText: text.t(agentText("externalUsage.standby.externalOrigin")),
-                        actionLabel: text.t(agentText("externalUsage.standby.openExternalChat")),
-                        onPick: () => {
-                            const targetCmd = engine === "antigravity" ? OPEN_ANTIGRAVITY_COMMAND : OPEN_CODEX_COMMAND;
-                            void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(targetCmd, {}) : closed));
-                        },
+                        actionLabel: text.t(agentText("externalUsage.standby.newChat")),
+                        onPick: () => startWithModel(externalModelKey(engine, null)),
                     });
                 }
                 return items.slice(0, 4);
@@ -2095,7 +2267,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 focusedSession: computed(() => openSessions.value.find((session) => session.current)?.sessionId ?? ""),
                 focusedProfile: computed(() => (focusedHost.value?.sessionId.value == null ? "" : (focusedHost.value.sessionProfile() ?? ""))),
                 needsModel: computed(() => hasModel.value === false),
-                canLearn: computed(() => project !== null && hasModel.value === true),
+                canLearn: computed(() => project !== null && hasBuiltinModel.value === true),
                 otherBotWaiting: computed(() => waitingOtherBot.value !== null),
             });
             return {

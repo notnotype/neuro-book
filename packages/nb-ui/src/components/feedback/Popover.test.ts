@@ -59,6 +59,63 @@ describe("Popover 锚在外部元素上", () => {
         await vi.waitFor(() => expect(document.activeElement).toBe(anchor()));
     });
 
+    it("焦点被外面拿走、调用方没让它关，之后按 Escape 关掉，焦点仍回到锚点", async () => {
+        // 从浮层里开一个菜单：菜单拿走焦点算点外面，调用方在菜单开着时不关浮层。
+        const open = ref(true);
+        const keep = ref(true);
+        const anchor = shallowRef<HTMLElement | null>(null);
+        let refused = 0;
+        const Host = defineComponent({
+            setup: () => () => [
+                h("button", {"ref": anchor, "type": "button", "data-anchor": ""}, "更多"),
+                h("button", {"type": "button", "data-outside": ""}, "菜单项"),
+                h(Popover, {"open": open.value, "anchor": anchor.value, "label": "更多视图", "onUpdate:open": (value: boolean) => {
+                    if (!value && keep.value) refused += 1;
+                    else open.value = value;
+                }}, {default: () => h("input", {"data-inside": ""})}),
+            ],
+        });
+        mounted.push(mount(Host, {attachTo: document.body}));
+        await settle();
+        const inside = document.querySelector<HTMLInputElement>("[data-inside]")!;
+        inside.focus();
+        document.querySelector<HTMLElement>("[data-outside]")!.focus();
+        await vi.waitFor(() => expect(refused).toBeGreaterThan(0));
+        keep.value = false;
+        inside.focus();
+        inside.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-anchor]")));
+        expect(open.value).toBe(false);
+    });
+
+    it("焦点被外面拿走、调用方没让它关，之后点击浮层内行项由调用方改 open 关掉，焦点仍回到锚点", async () => {
+        const open = ref(true);
+        const keep = ref(true);
+        const anchor = shallowRef<HTMLElement | null>(null);
+        let refused = 0;
+        const Host = defineComponent({
+            setup: () => () => [
+                h("button", {"ref": anchor, "type": "button", "data-anchor": ""}, "更多"),
+                h("button", {"type": "button", "data-outside": ""}, "子菜单项"),
+                h(Popover, {"open": open.value, "anchor": anchor.value, "label": "更多视图", "onUpdate:open": (value: boolean) => {
+                    if (!value && keep.value) refused += 1;
+                    else open.value = value;
+                }}, {default: () => h("button", {"type": "button", "data-pick": "", "onClick": () => (open.value = false)}, "选这一项")}),
+            ],
+        });
+        mounted.push(mount(Host, {attachTo: document.body}));
+        await settle();
+        const pick = document.querySelector<HTMLButtonElement>("[data-pick]")!;
+        pick.focus();
+        document.querySelector<HTMLElement>("[data-outside]")!.focus();
+        await vi.waitFor(() => expect(refused).toBeGreaterThan(0));
+        keep.value = false;
+        pick.focus();
+        pick.click();
+        await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-anchor]")));
+        expect(open.value).toBe(false);
+    });
+
     it("调用方改 open 关掉（例如浮层里提交之后）焦点也回到锚点", async () => {
         const {open, anchor} = mountAnchored();
         open.value = true;

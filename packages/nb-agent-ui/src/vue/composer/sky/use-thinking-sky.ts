@@ -109,6 +109,7 @@ export function useThinkingSky(options: ThinkingSkyOptions): ThinkingSky {
             canvas.width = Math.round(bounds.width * layout.ratio);
             canvas.height = Math.round(bounds.height * layout.ratio);
             Object.assign(canvas.style, {left: `${String(bounds.left)}px`, top: `${String(bounds.top)}px`, width: `${String(bounds.width)}px`, height: `${String(bounds.height)}px`});
+            canvas.style.setProperty("--sky-rise", `${String(-bounds.top)}px`);
             const context = column > 0 ? canvas.getContext("2d") : null;
             const scene = context === null ? blankScene() : painter.create(context, root, layout);
             const aura = options.aura();

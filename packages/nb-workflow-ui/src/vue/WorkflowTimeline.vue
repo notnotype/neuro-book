@@ -73,7 +73,9 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
 <style scoped>
 .timeline {
     container-type: inline-size;
-    padding: var(--space-4) var(--space-5) var(--space-5);
+    flex: 1 1 auto;
+    padding: 10px 18px 14px;
+    background: var(--paper-surface);
 }
 
 .timeline__empty {
@@ -148,11 +150,12 @@ const metaOf = (node: WorkflowGraphNode): string => [node.actorTag ?? t(KIND_TEX
 }
 
 .timeline__item[aria-pressed="true"] {
-    background: var(--accent-bg);
+    background: var(--surface-subtle-on-paper);
+    box-shadow: inset 0 0 0 var(--border-w) color-mix(in srgb, var(--accent-main) 24%, transparent);
 }
 
 .timeline__item[data-tone="running"] {
-    --tone: var(--accent-main);
+    --tone: var(--status-info);
 }
 
 .timeline__item[data-tone="waiting"],

@@ -68,9 +68,14 @@ const title = computed(() => {
     return current.title === null ? current.flow : port.t(current.title);
 });
 /** 等人处理、而流程主人没给动作时写一句去哪里处理，不留一个没有出口的“等你处理”。 */
-const orphanGate = computed(() => summary.value?.state === "waiting" && props.parts?.actions === undefined);
+const orphanGate = computed(() => summary.value?.state === "waiting" && props.parts?.actions === undefined && props.parts?.inspectorActions === undefined);
 const failure = computed(() => (summary.value === null ? null : failureText(summary.value)));
 const resumable = computed(() => summary.value !== null && canResume(summary.value));
+const resolvedStageLabels = computed<Readonly<Record<string, string>> | undefined>(() => {
+    const map = props.parts?.stageLabels;
+    if (map === undefined) return undefined;
+    return Object.fromEntries(Object.entries(map).map(([id, label]) => [id, port.t(label)]));
+});
 </script>
 
 <template>
@@ -90,6 +95,7 @@ const resumable = computed(() => summary.value !== null && canResume(summary.val
             :detail-state="detailState"
             :stoppable="summary.state === 'running'"
             :stopping="handle.stopping.value"
+            :stage-labels="resolvedStageLabels"
             @update:selected="(id: string | null) => emit('update:selected', id)"
             @stop="handle.stop()"
             @retry-detail="selected !== null && readDetail(selected)"
@@ -97,6 +103,9 @@ const resumable = computed(() => summary.value !== null && canResume(summary.val
             <template #lead><slot name="lead" /></template>
             <template v-if="parts?.dock !== undefined" #inline-dock><component :is="parts.dock" :handle="handle" /></template>
             <template v-if="parts?.artifact !== undefined" #artifact><component :is="parts.artifact" :handle="handle" /></template>
+            <template v-if="parts?.inspectorActions !== undefined" #inspector-actions="{node: currentNode, detail: currentDetail}">
+                <component :is="parts.inspectorActions" :handle="handle" :node="currentNode" :detail="currentDetail" />
+            </template>
             <template v-if="parts?.actions !== undefined || resumable || orphanGate || failure !== null" #actions>
                 <p v-if="orphanGate" class="run-panel__gate">{{ text("run.gateElsewhere") }}</p>
                 <p v-if="failure !== null" class="run-panel__gate" data-workflow-failure>{{ port.t(failure) }}</p>

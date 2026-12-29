@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 运行胶囊（同名 .md）：一次运行收成一行，名字、进度链、耗时、停止与展开。运行视图的头一行与宿主浮在别处的都是它。 */
+/** 运行胶囊（同名 .md）：一次运行收成一行精装书签条，名字、进度链、耗时、停止与展开。单步收起态与宿主浮在界面上缘的都是它。 */
 import {computed} from "vue";
 
 import {Button, IconButton} from "@notnotype/nb-ui/components";
@@ -37,9 +37,11 @@ const cached = computed(() => props.graph?.nodes.filter((node) => node.cacheHit 
 
 <template>
     <div class="run-capsule nb-surface-glass-subtle" :data-tone="tone" data-workflow-capsule>
-        <span class="run-capsule__dot" aria-hidden="true"></span>
+        <span class="run-capsule__tag" role="status">
+            <span class="run-capsule__dot" aria-hidden="true"></span>
+            <span>{{ statusText ?? t(`run.${tone}`) }}</span>
+        </span>
         <span class="run-capsule__title" :title="title">{{ title }}</span>
-        <span class="run-capsule__status" role="status">{{ statusText ?? t(`run.${tone}`) }}</span>
         <WorkflowMiniChain v-if="graph !== null && graph.nodes.length > 0" class="run-capsule__chain" :graph="graph" :selected="selected" @select="(id) => emit('select', id)" />
         <span v-if="cached > 0" class="run-capsule__meta" :title="t('run.cached', {count: cached})">
             <svg class="run-capsule__bolt" viewBox="0 0 16 16" role="img" :aria-label="t('run.cached', {count: cached})"><path :d="BOLT_PATH" /></svg>{{ cached }}
@@ -55,21 +57,21 @@ const cached = computed(() => props.graph?.nodes.filter((node) => node.cacheHit 
 
 <style scoped>
 .run-capsule {
-    --tone: var(--accent-main);
+    --tone: var(--status-info);
     display: inline-flex;
     align-items: center;
-    gap: var(--space-4);
+    gap: var(--space-3);
     min-width: 0;
     max-width: 100%;
-    min-height: 34px;
-    padding: var(--space-2) var(--space-5);
-    border-radius: var(--radius-pill);
+    min-height: 32px;
+    padding: var(--space-1) var(--space-4);
+    border-radius: var(--radius-button-lg);
     color: var(--text-main);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
 }
 
 .run-capsule:has(.run-capsule__actions) {
-    padding-inline-end: var(--space-3);
+    padding-inline-end: var(--space-2);
 }
 
 .run-capsule[data-tone="waiting"] {
@@ -88,32 +90,52 @@ const cached = computed(() => props.graph?.nodes.filter((node) => node.cacheHit 
     --tone: var(--text-muted);
 }
 
+.run-capsule__tag {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--tone) 12%, transparent);
+    color: var(--tone);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+}
+
+.run-capsule[data-tone="stopped"] .run-capsule__tag {
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    color: var(--text-secondary);
+}
+
 .run-capsule__dot {
     flex: none;
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: var(--radius-pill);
-    background: var(--tone);
+    background: currentColor;
     transition: background-color var(--motion-base) var(--ease-layout);
+}
+
+.run-capsule[data-tone="waiting"] .run-capsule__dot {
+    border-radius: calc(var(--radius-inline) * 0.5);
+    transform: rotate(45deg);
 }
 
 .run-capsule__title {
     overflow: hidden;
     min-width: 3em;
-    font-weight: var(--weight-medium);
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
     text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.run-capsule__status {
-    flex: none;
-    color: var(--text-secondary);
     white-space: nowrap;
 }
 
 .run-capsule__chain {
     flex: none;
-    margin-inline: var(--space-2);
+    margin-inline: var(--space-1);
 }
 
 .run-capsule__meta {
@@ -121,7 +143,7 @@ const cached = computed(() => props.graph?.nodes.filter((node) => node.cacheHit 
     flex: none;
     align-items: center;
     gap: var(--space-1);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
 }

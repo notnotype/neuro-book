@@ -504,3 +504,35 @@ describe("缺省收起与权重（输出 1、4）", () => {
         expect((heights.get("t.files") as number) / (heights.get("t.agent") as number)).toBeCloseTo(3, 1);
     });
 });
+
+describe("按需落位的内置视图（defaultPlaced: false）", () => {
+    const catalog: ViewCatalog = new Map([
+        ["t.chat", {...VIEW("auxiliarybar", 0)}],
+        ["t.cheat", {...VIEW("auxiliarybar", 20), defaultPlaced: false}],
+        ["t.radar", {...VIEW("auxiliarybar", 30), defaultPlaced: false}],
+    ]);
+
+    it("新默认布局不把 defaultPlaced: false 的视图自动塞进区域，保住默认右栏仅对话单视图", () => {
+        const doc = defaultLayoutDoc(catalog);
+        expect(containersIn(doc, "auxiliarybar")).toEqual([["view:t.chat", ["t.chat"]]]);
+        expect(findTab(doc, "view:t.cheat")).toBeNull();
+        expect(findTab(doc, "view:t.radar")).toBeNull();
+    });
+
+    it("既有布局记录里还没有时 reconcileViews 不强塞；老用户已经摆进布局或浮窗里的无损保留", () => {
+        const fresh = defaultLayoutDoc(new Map([["t.chat", {...VIEW("auxiliarybar", 0)}]]));
+        expect(reconcileViews(fresh, catalog)).toBe(fresh);
+
+        const legacyCatalog: ViewCatalog = new Map([
+            ["t.chat", {...VIEW("auxiliarybar", 0)}],
+            ["t.cheat", {...VIEW("auxiliarybar", 20)}],
+            ["t.radar", {...VIEW("auxiliarybar", 30)}],
+        ]);
+        const legacyDoc = defaultLayoutDoc(legacyCatalog);
+        const floated = settleContainers(must(floatTab(legacyDoc, {tab: "view:t.radar", rect: {x: 20, y: 20, width: 320, height: 240}}, createLayoutPolicy())));
+        const reconciled = reconcileViews(floated, catalog);
+        expect(containersIn(reconciled, "auxiliarybar")).toEqual([["view:t.chat", ["t.chat"]], ["view:t.cheat", ["t.cheat"]]]);
+        expect(reconciled.floats).toHaveLength(1);
+        expect(findTab(reconciled, "view:t.radar")).not.toBeNull();
+    });
+});

@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t19-fork-window-redesign
-status: active
+status: done
 updated: 2026-12-29
 ---
 
