@@ -16,7 +16,7 @@ import type {ComputedRef, ShallowRef} from "vue";
 import {createAgentContext, createKernelTranscript, startsTurnGroup} from "@notnotype/nb-agent-ui";
 import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
-import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ComposerThinkingStyle, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {Text} from "@notnotype/nb-ui/text";
 import {isText, isTextRef} from "@notnotype/nb-ui/text";
@@ -42,6 +42,7 @@ import type {OwnerReminder, ProfileEntry} from "../shared/contracts";
 import {modelNeedsText} from "./profile-view";
 import {CONNECT_MODEL_ACTION, MODEL_KEYS, modelNotice} from "./model-notice";
 import type {ModelFailure, ModelNoticeInput} from "./model-notice";
+import type {ModelPicks} from "./model-picks";
 import type {agentSessionsContract, LogItem, RemoteFrame} from "../shared/remote";
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
 import {agentText} from "../shared/text";
@@ -260,6 +261,10 @@ export interface SessionHostDeps {
     readonly roles: () => readonly RoleOption[] | null;
     /** 模型库的分组（服务商的名字与图标引用）；模型行只带 `groupId`。 */
     readonly groups: () => readonly ComposerGroupView[];
+    /** 标过星的与最近用过的模型；不给时选择器里没有标星。 */
+    readonly picks?: ModelPicks;
+    /** 思考滑杆的动画样式；不给时用选择器的缺省。 */
+    readonly thinkingStyle?: () => ComposerThinkingStyle;
     /** 模型服务快照里的服务商（提示卡查名字、判断一家都没有）；还没读到、模型服务不在时为 null。 */
     readonly providers: () => ModelNoticeInput["providers"];
     readonly profiles: () => readonly ProfileEntry[];
@@ -341,6 +346,8 @@ export interface RoleOption {
     readonly modelIcon?: ComposerIcon;
     /** 角色的默认思考档（`off` 或档位）；没设为 null。 */
     readonly effort: string | null;
+    /** 干什么用，一句话。 */
+    readonly description?: string | TextRef;
 }
 
 export interface SessionHost {
@@ -2456,7 +2463,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 await changeSettings({approvalMode: action.mode});
                 return;
             case "model.set":
+                // 角色与跟随默认不算“用过的模型”。
+                if (action.modelKey !== "" && roleOfReference(action.modelKey) === null) deps.picks?.used(action.modelKey);
                 await changeSettings({model: action.modelKey === "" ? null : action.modelKey});
+                return;
+            case "model.star":
+                deps.picks?.star(action.modelKey, action.starred);
                 return;
             case "thinking.set":
                 await changeSettings({effort: action.level});
@@ -2635,6 +2647,13 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }));
         const warnCost = deps.warnCost();
         const models = deps.models();
+        const settings = (meta?.settings ?? {}) as {model?: string | null; effort?: string | null; approvalMode?: string};
+        /**
+         * “跟随默认”会用哪个角色。正跟随着时看内核这次解析走到的（Profile 设置里改过角色的也算进去了；直接指定了模型的没有角色），
+         * 会话自己选了模型时没有这次解析，取 Profile 声明的。
+         */
+        const followed = (settings.model ?? null) === null && model?.ok === true ? model.role : profile?.role ?? "main";
+        const defaultRole = followed === undefined ? null : roleReference(followed);
         const roles = (deps.roles() ?? []).map((role): ComposerRoleView => ({
             key: role.key,
             name: deps.text.t(role.name),
@@ -2644,8 +2663,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             ...(role.icon === undefined ? {} : {icon: role.icon}),
             ...(role.modelIcon === undefined ? {} : {modelIcon: role.modelIcon}),
             effort: role.effort,
+            ...(role.description === undefined ? {} : {description: deps.text.t(role.description)}),
+            ...(role.key === defaultRole ? {isDefault: true} : {}),
         }));
-        const settings = (meta?.settings ?? {}) as {model?: string | null; effort?: string | null; approvalMode?: string};
         /**
          * 模型能力提示（conversation.md 输出 32）：`ready` 时的 `message` 不拦发送。模型列表是懒取的、只有可用的模型，查不到时不说：
          * 用不了的情况上面已经按 `profile-unavailable` 说了。
@@ -2718,6 +2738,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 thinking: settings.effort ?? null,
                 ...(model?.ok === true && model.reasoning !== undefined ? {effort: effortViewFor(model.reasoning, model.effectiveEffort ?? null, model.effortSource ?? null, followOf(model, roles))} : {}),
                 groups: [...deps.groups()],
+                ...(deps.picks === undefined ? {} : {handy: deps.picks.current()}),
+                ...(deps.thinkingStyle === undefined ? {} : {thinkingStyle: deps.thinkingStyle()}),
                 approval: {options: [...APPROVAL_OPTIONS], value: shownApproval(settings.approvalMode)},
                 // 按目录判 Profile 有没有模式；还没有会话时隐式新建的是主创。
                 modes: !modesAvailable(target ?? null) ? [] : MODE_OPTIONS.map((option) => ({...option, label: modeLabel(option.key)})),

@@ -4,11 +4,14 @@
  */
 
 import type {ComposerGroupView, ComposerIcon, ComposerModelView} from "@notnotype/nb-agent-ui";
+import type {TextRef} from "@notnotype/nb-ui/text";
 
-import {builtinRoleNameKey, hasCredentials, modelsText, providerIconUrl, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
+import {builtinRoleDescriptionKey, builtinRoleNameKey, hasCredentials, modelsText, providerIconUrl, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
 import type {ModelsSnapshot, SelectionRow, SnapshotProvider} from "nbook/plugins/models/shared/contracts";
 import {roleIconClass} from "nbook/ui/role-icons";
 
+import {agentText} from "../shared/text";
+import {modelNote} from "./model-notes";
 import type {RoleOption} from "./session-host";
 
 /**
@@ -23,12 +26,36 @@ export function providerIconRef(provider: Pick<SnapshotProvider, "template" | "n
     return {kind: "initial", text: Array.from(provider.name.trim())[0]?.toUpperCase() ?? "?"};
 }
 
-export function modelGroups(snapshot: ModelsSnapshot): ComposerGroupView[] {
-    return snapshot.providers.filter(hasCredentials).map((provider) => ({id: provider.id, name: provider.name, icon: providerIconRef(provider)}));
+/** 这一家现在用不了的原因：没设置密钥，或要登录还没登录。用得了时没有。 */
+function providerProblem(provider: SnapshotProvider): TextRef | undefined {
+    if (provider.key.kind !== "login") return hasCredentials(provider) ? undefined : agentText("conversation.model.groupNoKey");
+    if (provider.key.state === "signed-in") return undefined;
+    return agentText(provider.key.state === "expired" ? "conversation.model.groupExpired" : "conversation.model.groupSignedOut");
 }
 
-export function modelOptions(snapshot: ModelsSnapshot, rows: readonly SelectionRow[]): ComposerModelView[] {
+/** 一个模型自己用不了的原因：服务商那边没有了、不知道窗口大小、发不了它要的请求。 */
+const ROW_PROBLEMS = {ok: "conversation.model.rowUnusable", missing: "conversation.model.rowMissing", incomplete: "conversation.model.rowIncomplete", unsupported: "conversation.model.rowUnsupported"} as const;
+
+type Resolve = (text: TextRef) => string;
+
+/** 用户接的每一家都在，用不了的写明原因，不藏起来。 */
+export function modelGroups(snapshot: ModelsSnapshot, t: Resolve): ComposerGroupView[] {
+    return snapshot.providers.map((provider) => {
+        const problem = providerProblem(provider);
+        return {id: provider.id, name: provider.name, icon: providerIconRef(provider), ...(problem === undefined ? {} : {unavailable: t(problem)})};
+    });
+}
+
+export function modelOptions(snapshot: ModelsSnapshot, rows: readonly SelectionRow[], t: Resolve): ComposerModelView[] {
     const names = new Map(snapshot.providers.map((provider) => [provider.id, provider.name] as const));
+    const problems = new Map(snapshot.providers.map((provider) => [provider.id, providerProblem(provider)] as const));
+    /** 整家的原因在前：同一家的每一行都一样，选择器据此只在组头写一次。 */
+    const problemOf = (row: SelectionRow): TextRef | undefined => (row.usable ? undefined : problems.get(row.provider) ?? agentText(ROW_PROBLEMS[row.status]));
+    const extras = (row: SelectionRow): Pick<ComposerModelView, "note" | "unavailable"> => {
+        const note = modelNote(row.id);
+        const problem = problemOf(row);
+        return {...(note === undefined ? {} : {note: t(note)}), ...(problem === undefined ? {} : {unavailable: t(problem)})};
+    };
     return rows.map((row) => ({
         key: `${row.provider}/${row.id}`,
         label: row.name,
@@ -38,6 +65,7 @@ export function modelOptions(snapshot: ModelsSnapshot, rows: readonly SelectionR
         contextWindow: row.contextWindow,
         reasoning: row.reasoning,
         price: row.price === null ? null : {input: row.price[0], output: row.price[1]},
+        ...extras(row),
     }));
 }
 
@@ -46,11 +74,18 @@ function roleNameOf(role: ModelsSnapshot["roles"][number]): RoleOption["name"] {
     return key === null ? (role.name === "" ? role.id : role.name) : modelsText(key);
 }
 
+/** 用户写过说明的按用户写的，内置的有一句现成的；自己加的用途没写就没有。 */
+function roleDescriptionOf(role: ModelsSnapshot["roles"][number]): RoleOption["description"] {
+    const key = builtinRoleDescriptionKey(role);
+    return key === null ? (role.description === "" ? undefined : role.description) : modelsText(key);
+}
+
 export function roleOptions(snapshot: ModelsSnapshot, lookup: ReadonlyMap<string, {readonly name: string} | null>): RoleOption[] {
     const providers = new Map(snapshot.providers.map((provider) => [provider.id, provider] as const));
     return snapshot.roles.map((role) => {
         const bound = role.model === null ? null : splitReference(role.model);
         const provider = bound === null ? undefined : providers.get(bound.provider);
+        const description = roleDescriptionOf(role);
         return {
             key: roleReference(role.id),
             id: role.id,
@@ -61,6 +96,7 @@ export function roleOptions(snapshot: ModelsSnapshot, lookup: ReadonlyMap<string
             icon: {kind: "class", name: roleIconClass(role.id, role.icon)},
             ...(provider === undefined ? {} : {modelIcon: providerIconRef(provider)}),
             effort: role.effort,
+            ...(description === undefined ? {} : {description}),
         };
     });
 }

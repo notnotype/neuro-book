@@ -2843,6 +2843,28 @@ describe("中断、设置与模型（输出 7–9）", () => {
         expect(h.ctx().composer.modelKey).toBe("");
     });
 
+    test("选模型记进“最近用过”，选角色与跟随默认不算；标星交给记录；动效样式照设置给；跟随到的角色标“默认”", async () => {
+        const w = await world({});
+        const seen: string[] = [];
+        const picks = {current: () => ({starred: ["local/m"], recent: []}), star: (key: string, on: boolean) => void seen.push(`star ${key} ${String(on)}`), used: (key: string) => void seen.push(`used ${key}`)};
+        const role = (id: string) => ({key: `role:${id}`, id, name: id, axis: "gradient" as const, modelLabel: "M", status: "ok" as const, effort: null, description: `${id} 的用途`});
+        const h = await started(w, {picks, thinkingStyle: () => "eclipse", roles: () => [role("main"), role("deep")]});
+        expect(h.ctx().composer.handy).toEqual({starred: ["local/m"], recent: []});
+        expect(h.ctx().composer.thinkingStyle).toBe("eclipse");
+        const marked = () => h.ctx().composer.roles?.map((item) => [item.key, item.isDefault === true, item.description]);
+        expect(marked()).toEqual([["role:main", true, "main 的用途"], ["role:deep", false, "deep 的用途"]]);
+        h.host.act({type: "model.set", modelKey: "role:deep"});
+        await until("选了角色", () => h.ctx().composer.modelKey === "role:deep");
+        expect(marked()?.map((item) => item[1])).toEqual([true, false]);
+        h.host.act({type: "model.set", modelKey: "local/m"});
+        await until("选了模型", () => h.ctx().composer.modelKey === "local/m");
+        h.host.act({type: "model.set", modelKey: ""});
+        await until("回到跟随", () => h.ctx().composer.modelKey === "");
+        h.host.act({type: "model.star", modelKey: "local/m", starred: false});
+        await until("标星", () => seen.length === 2);
+        expect(seen).toEqual(["used local/m", "star local/m false"]);
+    });
+
     test("推理档：选择器的档位状态来自内核的解析（角色的默认档、会话明确选的），选“跟随”回到角色的", async () => {
         const local = localModelSettings(endpoint.baseUrl, {compactionRole: true});
         const providers = (local["nbook.models/providers"] as {models: unknown[]}[]).map((provider) => ({...provider, models: [{id: "m", enabled: true, contextWindow: 32_000, reasoning: true}]}));

@@ -8,7 +8,11 @@ import {describe, expect, test} from "bun:test";
 import {SAMPLE_CATALOG, SAMPLE_PROVIDERS, SAMPLE_ROWS} from "nbook/plugins/models/web/lab/sample";
 import type {ModelsSnapshot, SelectionRow} from "nbook/plugins/models/shared/contracts";
 
+import {modelNote} from "./model-notes";
 import {modelGroups, modelOptions, providerIconRef, roleOptions} from "./model-options";
+
+/** 只看用了哪个键。 */
+const t = (text: {readonly key: string}): string => text.key;
 
 const base = SAMPLE_PROVIDERS[0]!;
 const ICON = `${"a".repeat(64)}.png`;
@@ -31,13 +35,53 @@ describe("模型选择器的选项", () => {
             {kind: "key", set: "provider", key: "openai", fallback: "第三份"},
             {kind: "initial", text: "首"},
         ]);
-        expect(modelGroups(snapshot).map((group) => group.icon?.kind)).toEqual(["key", "url", "key", "initial"]);
+        expect(modelGroups(snapshot, t).map((group) => group.icon?.kind)).toEqual(["key", "url", "key", "initial"]);
     });
 
     test("模型列表来自选用数据的行，组名是服务商的名称；角色名取按引用取到的行，还没取到时先显示引用", () => {
         const rows: SelectionRow[] = SAMPLE_ROWS.deepseek!.map((row) => ({...row, provider: "ds-2"}));
-        expect(modelOptions(snapshot, rows).map((option) => [option.key, option.group])).toEqual(rows.map((row) => [`ds-2/${row.id}`, "备用"]));
+        expect(modelOptions(snapshot, rows, t).map((option) => [option.key, option.group])).toEqual(rows.map((row) => [`ds-2/${row.id}`, "备用"]));
         expect(roleOptions(snapshot, new Map())[0]).toMatchObject({modelLabel: "ds-2/deepseek-flash", modelIcon: {kind: "url"}});
         expect(roleOptions(snapshot, new Map([["ds-2/deepseek-flash", {name: "DeepSeek Flash"}]]))[0]!.modelLabel).toBe("DeepSeek Flash");
+    });
+
+    test("用不了的留在原位并写明原因：没密钥、没登录写在整家上，单个模型的写自己的", () => {
+        const login = (state: "signed-out" | "expired" | "signed-in") => ({kind: "login" as const, state, account: null, error: null, limited: false});
+        const providers = [
+            {...base, id: "ok", key: {kind: "stored" as const}},
+            {...base, id: "no-key", key: {kind: "none" as const}},
+            {...base, id: "out", key: login("signed-out")},
+            {...base, id: "expired", key: login("expired")},
+            {...base, id: "in", key: login("signed-in")},
+        ];
+        const all = {...snapshot, providers};
+        expect(modelGroups(all, t).map((group) => [group.id, group.unavailable])).toEqual([
+            ["ok", undefined],
+            ["no-key", "conversation.model.groupNoKey"],
+            ["out", "conversation.model.groupSignedOut"],
+            ["expired", "conversation.model.groupExpired"],
+            ["in", undefined],
+        ]);
+        const row = SAMPLE_ROWS.deepseek![0]!;
+        const rows: SelectionRow[] = [
+            {...row, provider: "ok", usable: true},
+            {...row, provider: "ok", usable: false, status: "missing"},
+            {...row, provider: "no-key", usable: false, status: "ok"},
+        ];
+        expect(modelOptions(all, rows, t).map((option) => option.unavailable)).toEqual([undefined, "conversation.model.rowMissing", "conversation.model.groupNoKey"]);
+    });
+
+    test("评语只给写过的模型：各家的写法、日期后缀都认得，同系列的别的型号不算", () => {
+        for (const id of ["claude-sonnet-4-5", "anthropic/claude-sonnet-4.5", "claude-sonnet-4-5-20250929", "anthropic/claude-sonnet-4.5:beta"]) expect(modelNote(id)?.key).toBe("conversation.modelNotes.sonnet45");
+        expect(modelNote("google/gemini-3.1-pro-preview")?.key).toBe("conversation.modelNotes.gemini31Pro");
+        for (const id of ["gpt-5-mini", "gpt-5.4", "claude-sonnet-5-5", "deepseek-v3.2-exp", "sonnet"]) expect(modelNote(id)).toBeUndefined();
+    });
+
+    test("角色的说明：用户写过的优先，内置的有现成的，自己加的没写就没有", () => {
+        const main = snapshot.roles[0]!;
+        const roles = [main, {...main, description: "写番外"}, {...main, id: "mine", builtin: false, name: "我的"}];
+        const described = roleOptions({...snapshot, roles}, new Map()).map((role) => role.description);
+        expect(described[0]).toEqual({kind: "text", ns: "nbook.models", key: "roles.builtin.main.description"});
+        expect(described.slice(1)).toEqual(["写番外", undefined]);
     });
 });
