@@ -9,6 +9,7 @@ import type {CalendarDraft} from "../../calendar-draft";
 import {CALENDAR_TEMPLATES, TEMPLATE_CALENDARS} from "../../calendar-templates";
 import type {CalendarTemplate} from "../../calendar-templates";
 import {useCanonText} from "../../text";
+import "./calendar-paper.css";
 
 const props = defineProps<{
     /** 草稿和哪一份一样就标出哪一份；源文字读不成时为 null。 */
@@ -30,10 +31,13 @@ const current = computed(() => (props.draft === null ? null : (CALENDAR_TEMPLATE
 </script>
 
 <template>
-    <section class="cal-starter" :aria-label="text('storyTime.edit.starter')" data-cal-starter>
+    <section class="cal-starter cal-card" :aria-label="text('storyTime.edit.starter')" data-cal-starter>
         <header>
-            <h3>{{ text("storyTime.edit.starter") }}</h3>
-            <IconButton size="sm" icon-class="i-lucide-x" :title="text('storyTime.edit.closeStarter')" :aria-label="text('storyTime.edit.closeStarter')" data-cal-starter-close @click="emit('close')" />
+            <div class="cal-starter__head">
+                <span class="i-lucide-layout-template cal-starter__icon" aria-hidden="true" />
+                <h3>{{ text("storyTime.edit.starter") }}</h3>
+            </div>
+            <IconButton size="xs" icon-class="i-lucide-x" :title="text('storyTime.edit.closeStarter')" :aria-label="text('storyTime.edit.closeStarter')" data-cal-starter-close @click="emit('close')" />
         </header>
         <div class="cal-starter__cards">
             <button v-for="card in cards" :key="card.id" type="button" class="nb-ui-focus-ring-offset" :aria-pressed="card.id === current" :disabled="disabled" :data-cal-template="card.id" @click="emit('pick', card.id)">
@@ -47,20 +51,33 @@ const current = computed(() => (props.draft === null ? null : (CALENDAR_TEMPLATE
 
 <style scoped>
 .cal-starter {
-    padding-block-end: 20px;
+    margin-block-end: 12px;
+    padding: 11px 14px 13px;
 }
 
 .cal-starter header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-block-end: 8px;
+    margin-block-end: 9px;
+}
+
+.cal-starter__head {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cal-starter__icon {
+    width: 15px;
+    height: 15px;
+    color: var(--accent-main);
 }
 
 .cal-starter h3 {
     margin: 0;
     color: var(--text-main);
-    font: 600 var(--text-lg) / 28px var(--font-display, var(--font-ui));
+    font: 600 var(--text-sm) / 20px var(--font-ui);
 }
 
 .cal-starter__cards {
@@ -72,12 +89,12 @@ const current = computed(() => (props.draft === null ? null : (CALENDAR_TEMPLATE
 .cal-starter__cards button {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
-    padding: 11px 14px 12px;
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-panel);
-    background: var(--paper-surface);
+    padding: 10px 12px 11px;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 72%, transparent);
+    border-radius: calc(var(--radius-control) + 2px);
+    background-color: color-mix(in srgb, var(--bg-subtle) 58%, var(--paper-surface));
     color: var(--text-secondary);
     font-size: var(--text-xs);
     line-height: 18px;
@@ -86,8 +103,18 @@ const current = computed(() => (props.draft === null ? null : (CALENDAR_TEMPLATE
     transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
 }
 
+:root[data-nb-appearance="dark"] .cal-starter__cards button {
+    border-color: color-mix(in srgb, var(--border-strong) 48%, transparent);
+    background-color: color-mix(in srgb, var(--bg-input) 54%, var(--paper-surface));
+}
+
 .cal-starter__cards button:hover:not(:disabled) {
     border-color: var(--border-strong);
+    background-color: var(--paper-surface);
+}
+
+:root[data-nb-appearance="dark"] .cal-starter__cards button:hover:not(:disabled) {
+    background-color: var(--bg-hover);
 }
 
 .cal-starter__cards button:disabled {
@@ -97,7 +124,12 @@ const current = computed(() => (props.draft === null ? null : (CALENDAR_TEMPLATE
 
 .cal-starter__cards button[aria-pressed="true"] {
     border-color: var(--accent-main);
-    box-shadow: inset 0 0 0 1px var(--accent-main);
+    background-color: var(--paper-surface);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 24%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .cal-starter__cards button[aria-pressed="true"] {
+    background-color: color-mix(in srgb, var(--accent-bg) 42%, var(--bg-input));
 }
 
 .cal-starter__top {
@@ -105,24 +137,35 @@ const current = computed(() => (props.draft === null ? null : (CALENDAR_TEMPLATE
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 0 8px;
+    gap: 2px 8px;
 }
 
 .cal-starter__top strong {
     color: var(--text-main);
-    font: 600 15px / 22px var(--font-display, var(--font-ui));
+    font: 600 var(--text-sm) / 20px var(--font-display, var(--font-ui));
 }
 
 .cal-starter__sum {
+    padding: 0 6px;
+    border-radius: var(--radius-tag);
+    background-color: color-mix(in srgb, var(--text-main) 5.5%, transparent);
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
+    line-height: 17px;
     white-space: nowrap;
+}
+
+.cal-starter__cards button[aria-pressed="true"] .cal-starter__sum {
+    background-color: var(--accent-bg);
+    color: var(--accent-text);
 }
 
 .cal-starter__bars {
     display: flex;
     align-items: flex-end;
-    gap: 3px;
-    height: 20px;
+    gap: 2.5px;
+    height: 16px;
     margin-block-start: auto;
     padding-block-start: 6px;
 }
@@ -130,23 +173,23 @@ const current = computed(() => (props.draft === null ? null : (CALENDAR_TEMPLATE
 .cal-starter__bars i {
     flex: 1 1 0;
     border-radius: 1.5px;
-    background: color-mix(in srgb, var(--text-main) 18%, transparent);
+    background-color: color-mix(in srgb, var(--text-main) 14%, transparent);
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .cal-starter__cards button[aria-pressed="true"] i {
-    background: var(--accent-main);
+    background-color: color-mix(in srgb, var(--accent-main) 78%, transparent);
 }
 
-@container calendar (max-width: 860px) {
+@container calendar (max-width: 920px) {
     .cal-starter__cards {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
 @container calendar (max-width: 480px) {
-    .cal-starter__top {
-        flex-direction: column;
+    .cal-starter__cards {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 </style>

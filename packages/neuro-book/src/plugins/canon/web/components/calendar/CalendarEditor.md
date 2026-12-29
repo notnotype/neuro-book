@@ -11,11 +11,11 @@
 
 顶上是返回、月历／年历／原始 JSON 三种看法、撤销与重做、“历法模板”；底下一条写现在存了会怎样，右端按外壳的 `--workbench-corner-reserve` 让开收着的写作搭子。两条都不动，中间自己滚。
 
-- 月历：上面是这一年与各月（`CalendarYearBar`），左边一页月历（`CalendarMonthSheet`），右边是故事起始日与三张收着的规则卡（`CalendarRules`）。容器不到 1000 像素时右边挪到下面。
+- 月历：上面是这一年与各月（`CalendarYearBar`），左边一页月历（`CalendarMonthSheet`），右边是故事起始日与三张收着的规则纸卡（`CalendarRules`）。容器不到 1020 像素时右边挪到下面。
 - 年历：同一条年，下面一月一张小月历（`CalendarAlmanac`）。
-- 原始 JSON：三项合在一起的 JSON。
+- 原始 JSON：浮起纸卡里的三项合并 JSON。
 
-容器不到 560 像素时三种看法自己占第二行。模板那一架（`CalendarStarter`）在最上面展开，下面照样能改。
+整页铺在案台底色（`--bg-main`）上，各功能模块各自浮起为纸卡（`--paper-surface`）。容器不到 560 像素时三种看法自己占第二行。模板那一架（`CalendarStarter`）在最上面展开，下面照样能改；面板与抽屉展开收起消费 `nb-ui-expand` 过渡，按钮悬停与展开图标旋转消费 `--motion-fast` 与 `--ease-layout`。
 
 ## 状态与交互
 

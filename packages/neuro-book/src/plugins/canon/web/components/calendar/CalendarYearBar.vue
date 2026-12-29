@@ -125,7 +125,7 @@ const add = (): void => {
                 <Button size="sm" variant="ghost" icon-class="i-lucide-plus" :disabled="disabled" data-cal-add-month @click="add">{{ text("storyTime.edit.addMonth") }}</Button>
             </div>
         </header>
-        <div v-if="tiles && cards.length > 0" class="cal-year__months" :style="{'--wide': columns(13, 8), '--mid': columns(9, 6), '--narrow': columns(5, 4)}">
+        <div v-if="tiles && cards.length > 0" class="cal-year__months" :style="{'--wide': columns(12, 8), '--mid': columns(8, 5), '--narrow': columns(4, 3)}">
             <button v-for="card in cards" :key="card.id" type="button" class="cal-tile nb-ui-focus-ring-offset" :class="{'is-wrong': card.wrong, 'has-leap': card.leap > card.days}" :aria-pressed="card.id === view.month" :aria-label="text('storyTime.edit.openMonth', {name: card.name, days: card.days})" :title="card.name" :data-cal-tile="card.id" @click="emit('update:view', {...view, month: card.id})">
                 <span class="cal-tile__top">
                     <span class="cal-tile__name">{{ card.name }}</span>
@@ -134,7 +134,7 @@ const add = (): void => {
                     <i v-else-if="card.used" class="cal-ink" aria-hidden="true" />
                 </span>
                 <span class="cal-tile__days"><strong>{{ card.days > 0 ? card.days : "—" }}</strong><span class="cal-tile__unit">{{ text("storyTime.edit.days") }}</span><span v-if="card.leap > card.days" class="cal-tile__leap">{{ text("storyTime.edit.leapMark") }} {{ card.leap }}</span></span>
-                <span class="cal-tile__bar" aria-hidden="true"><i :style="{transform: `scaleX(${card.days / longest})`}" /></span>
+                <span class="cal-tile__bar" aria-hidden="true"><i :style="{transform: `scaleX(${Math.max(0.25, card.days / longest)})`}" /></span>
             </button>
         </div>
         <p v-if="why('/months') !== null && draft.months.length === 0" class="cal-problem" role="status">{{ why("/months") }}</p>
@@ -142,11 +142,29 @@ const add = (): void => {
 </template>
 
 <style scoped>
+.cal-year {
+    padding: 7px 14px;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 82%, transparent);
+    border-radius: calc(var(--radius-panel) + 2px);
+    background-color: color-mix(in srgb, var(--paper-surface) 74%, var(--bg-subtle));
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
+}
+
+.cal-year.has-tiles {
+    padding: 8px 12px 10px;
+}
+
+:root[data-nb-appearance="dark"] .cal-year {
+    border-color: color-mix(in srgb, var(--text-main) 8%, var(--border-color));
+    background-color: color-mix(in srgb, var(--paper-surface) 84%, var(--bg-sidebar));
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 34%, transparent);
+}
+
 .cal-year header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 14px;
+    gap: 6px 12px;
 }
 
 .cal-year__pager,
@@ -159,7 +177,15 @@ const add = (): void => {
 }
 
 .cal-year__pager {
-    margin-inline-start: -6px;
+    padding: 1px;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 70%, transparent);
+    border-radius: var(--radius-control);
+    background-color: var(--paper-surface);
+}
+
+:root[data-nb-appearance="dark"] .cal-year__pager {
+    border-color: color-mix(in srgb, var(--border-strong) 65%, transparent);
+    background-color: color-mix(in srgb, var(--bg-input) 72%, var(--paper-surface));
 }
 
 .cal-year__name {
@@ -167,12 +193,12 @@ const add = (): void => {
     align-items: center;
     gap: 4px;
     min-height: 28px;
-    padding: 0 6px;
+    padding: 0 8px;
     border: 0;
-    border-radius: var(--radius-control);
+    border-radius: max(2px, calc(var(--radius-control) - 2px));
     background: none;
     color: var(--text-main);
-    font: 600 var(--text-lg) / 28px var(--font-display, var(--font-ui));
+    font: 600 var(--text-md) / 28px var(--font-display, var(--font-ui));
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     cursor: pointer;
@@ -181,7 +207,7 @@ const add = (): void => {
 
 .cal-year__name:hover,
 .cal-year__name[data-state="open"] {
-    background: var(--bg-hover);
+    background-color: var(--bg-hover);
 }
 
 .cal-year__name > span {
@@ -205,30 +231,33 @@ const add = (): void => {
     display: flex;
     flex: 1 1 auto;
     flex-wrap: wrap;
-    gap: 0 14px;
+    align-items: center;
+    gap: 4px 10px;
     margin: 0;
     color: var(--text-secondary);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     line-height: 22px;
 }
 
 .cal-year__sum .is-now {
+    padding: 1px 8px;
+    border-radius: var(--radius-tag);
+    background-color: color-mix(in srgb, var(--text-main) 6.5%, transparent);
     color: var(--text-main);
-    text-decoration: underline;
-    text-decoration-color: var(--border-strong);
-    text-underline-offset: 4px;
+    font-weight: 500;
 }
 
 .cal-year__acts {
-    margin-inline: auto -8px;
+    gap: 4px;
+    margin-inline: auto -6px;
 }
 
 .cal-year__months {
     display: grid;
     grid-template-columns: repeat(var(--wide), minmax(0, 1fr));
     gap: 6px;
-    margin-block-start: 10px;
+    margin-block-start: 7px;
 }
 
 .cal-tile {
@@ -236,24 +265,50 @@ const add = (): void => {
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-    padding: 7px 9px 8px;
-    border: var(--border-w) solid transparent;
-    border-radius: var(--radius-control);
-    background: var(--bg-subtle);
+    padding: 6px 9px 6px;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 26%, transparent);
+    border-radius: calc(var(--radius-control) + 2px);
+    background-color: color-mix(in srgb, var(--paper-surface) 72%, transparent);
     color: var(--text-secondary);
     text-align: start;
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
 }
 
+:root[data-nb-appearance="dark"] .cal-tile {
+    border-color: color-mix(in srgb, var(--border-color) 62%, transparent);
+    background-color: color-mix(in srgb, var(--bg-input) 48%, transparent);
+}
+
 .cal-tile:hover {
-    background: var(--bg-hover);
+    border-color: var(--border-color);
+    background-color: var(--paper-surface);
+}
+
+:root[data-nb-appearance="dark"] .cal-tile:hover {
+    border-color: var(--border-strong);
+    background-color: var(--bg-input);
 }
 
 .cal-tile[aria-pressed="true"] {
-    border-color: var(--accent-main);
-    background: var(--paper-surface);
-    box-shadow: var(--paper-shadow);
+    border-color: color-mix(in srgb, var(--accent-main) 44%, var(--border-color));
+    background-color: var(--paper-surface);
+    box-shadow:
+        0 2px 7px -2px color-mix(in srgb, var(--shadow-color) 12%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--accent-main) 14%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .cal-tile[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--accent-main) 58%, var(--border-color));
+    background-color: color-mix(in srgb, var(--accent-bg) 38%, var(--bg-input));
+    box-shadow:
+        0 2px 8px -2px color-mix(in srgb, var(--shadow-color) 46%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--accent-main) 22%, transparent);
+}
+
+.cal-tile.is-wrong {
+    border-color: color-mix(in srgb, var(--status-danger) 48%, var(--border-color));
+    background-color: color-mix(in srgb, var(--status-danger-bg) 42%, var(--paper-surface));
 }
 
 .cal-tile__top {
@@ -267,9 +322,14 @@ const add = (): void => {
 .cal-tile__name {
     overflow: hidden;
     font-size: var(--text-xs);
+    font-weight: 500;
     line-height: 16px;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.cal-tile[aria-pressed="true"] .cal-tile__name {
+    color: var(--text-main);
 }
 
 .cal-tile__alert {
@@ -291,7 +351,15 @@ const add = (): void => {
 
 .cal-tile__days strong {
     color: var(--text-main);
-    font: 600 19px / 24px var(--font-display, var(--font-ui));
+    font: 600 18px / 22px var(--font-display, var(--font-ui));
+}
+
+.cal-tile[aria-pressed="true"] .cal-tile__days strong {
+    color: var(--accent-text);
+}
+
+.cal-tile.is-wrong .cal-tile__days strong {
+    color: var(--status-danger);
 }
 
 .cal-tile__leap {
@@ -300,7 +368,7 @@ const add = (): void => {
 }
 
 .cal-tile__bar {
-    height: 2px;
+    height: 2.5px;
     margin-block-start: 2px;
 }
 
@@ -308,29 +376,34 @@ const add = (): void => {
     display: block;
     height: 100%;
     border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--text-main) 22%, transparent);
+    background-color: transparent;
     transform-origin: 0 50%;
     transition: transform var(--motion-move) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
 }
 
 .cal-tile[aria-pressed="true"] .cal-tile__bar i {
-    background: var(--accent-main);
+    background-color: var(--accent-main);
 }
 
 .cal-tile.is-wrong .cal-tile__bar i {
-    background: var(--status-danger);
+    background-color: var(--status-danger);
 }
 
-@container calendar (max-width: 1000px) {
+@container calendar (max-width: 1020px) {
     .cal-year__months {
         grid-template-columns: repeat(var(--mid), minmax(0, 1fr));
     }
 }
 
 @container calendar (max-width: 620px) {
+    .cal-year,
+    .cal-year.has-tiles {
+        padding: 9px 10px 10px;
+    }
+
     .cal-year__acts {
         flex-wrap: wrap;
-        margin-inline: -8px 0;
+        margin-inline: -6px 0;
     }
 
     .cal-year__months {

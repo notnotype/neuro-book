@@ -5,7 +5,7 @@
 
 # CalendarRules
 
-历法编辑的右栏（[`plot/timeline-worldlines-ui.md`](../../../../../../../../docs/specs/plot/timeline-worldlines-ui.md) 输出 21 到 24）：上面一句话写故事从哪天开始，下面三张卡是纪年、闰年、一天时长与时间词。最后一张分两段：“一天时长与时段划分”与“正文时间词换算”。
+历法编辑的右栏（[`plot/timeline-worldlines-ui.md`](../../../../../../../../docs/specs/plot/timeline-worldlines-ui.md) 输出 21 到 24）：由风格统一、各自浮起的四张纸卡组成——最上面一张是“故事起始日”（控件双列对齐，单列宽屏自动展成一行），下面三张可折叠纸卡是纪年、闰年、一天时长与时间词。每张折叠卡第一行写标题与箭头、第二行写完整现状摘要；最后一张展开后分两段：“一天时长与时段划分”与“正文时间词换算”。卡片悬停与展开边框消费 `--motion-fast` 与 `--ease-layout`，箭头旋转消费 `--motion-move`。
 
 ## 状态与交互
 

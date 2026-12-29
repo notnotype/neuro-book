@@ -212,7 +212,7 @@ const jump = (n: number): void => {
 </script>
 
 <template>
-    <article class="cal-sheet nb-surface-paper" :aria-label="name" :data-cal-month="view.month">
+    <article class="cal-sheet cal-card" :aria-label="name" :data-cal-month="view.month">
         <header>
             <div class="cal-sheet__pager">
                 <IconButton size="sm" icon-class="i-lucide-chevron-left" :title="text('storyTime.edit.prevMonth')" :aria-label="text('storyTime.edit.prevMonth')" data-cal-month-prev @click="turn(-1)" />
@@ -229,7 +229,7 @@ const jump = (n: number): void => {
             </div>
         </header>
 
-        <div class="cal-sheet__note" role="status">
+        <div class="cal-sheet__note" :class="{'is-alert': problem !== null || outText !== ''}" role="status">
             <p v-if="problem !== null" class="cal-problem">{{ problem }}</p>
             <template v-else-if="outText !== ''">
                 <p class="cal-sheet__out" data-cal-out-line><span class="i-lucide-triangle-alert" aria-hidden="true" /><span class="cal-sheet__out-text">{{ outText }}<q v-if="outs[0]?.used.statement.quote !== undefined">{{ outs[0].used.statement.quote }}</q><template v-if="outs.length > 1">{{ text("storyTime.edit.outMore", {count: outs.length}) }}</template></span></p>
@@ -255,7 +255,7 @@ const jump = (n: number): void => {
                     <button
                         type="button"
                         class="cal-day nb-ui-focus-ring-offset"
-                        :class="`is-${cell.kind}`"
+                        :class="[`is-${cell.kind}`, {'is-origin': cell.dayOne}]"
                         :tabindex="cell.day === (selected?.day ?? 1) ? 0 : -1"
                         :aria-pressed="cell.day === view.day"
                         :aria-label="cellLabel(cell)"
@@ -309,9 +309,10 @@ const jump = (n: number): void => {
 
 <style scoped>
 .cal-sheet {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-    padding: 14px 18px 16px;
-    border-radius: var(--radius-panel);
+    padding: 12px 18px 14px;
 }
 
 .cal-sheet > header {
@@ -322,18 +323,25 @@ const jump = (n: number): void => {
 
 .cal-sheet__pager {
     display: flex;
-    margin-inline-start: -6px;
+    gap: 1px;
+    margin-inline-start: -4px;
 }
 
 .cal-sheet__name {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 4px;
-    flex: 0 1 148px;
+    gap: 6px;
+    flex: 0 1 auto;
     min-width: 0;
     padding-inline-start: 8px;
     color: var(--text-main);
-    font: 600 22px / 32px var(--font-display, var(--font-ui));
+    font: 600 21px / 28px var(--font-display, var(--font-ui));
+}
+
+.cal-sheet__name :deep(input) {
+    field-sizing: content;
+    min-width: 2em;
+    max-width: 176px;
 }
 
 /* 月名看着像标题：轻轻一支笔说明它能改，正在改时让开 */
@@ -355,9 +363,13 @@ const jump = (n: number): void => {
 }
 
 .cal-sheet__order {
+    padding: 1px 7px;
+    border-radius: var(--radius-tag);
+    background-color: color-mix(in srgb, var(--text-main) 5%, transparent);
     color: var(--text-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
+    line-height: 18px;
     white-space: nowrap;
 }
 
@@ -372,19 +384,28 @@ const jump = (n: number): void => {
 }
 
 .cal-sheet__num {
-    width: 104px;
+    width: 102px;
 }
 
-/* 错、掉出去的日子、平年闰年各几天都写在这一行：高度不变，下面的格子不动。 */
+/* 错、掉出去的日子、平年闰年各几天都写在这一行：最小高度稳定，下面的格子不动。 */
 .cal-sheet__note {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    height: 34px;
-    margin-block: 4px 6px;
+    gap: 10px;
+    min-height: 28px;
+    margin-block: 5px 7px;
+    padding-block: 2px;
+    border-block-start: var(--border-w) solid color-mix(in srgb, var(--divider) 72%, transparent);
     color: var(--text-secondary);
     font-size: var(--text-xs);
+}
+
+.cal-sheet__note.is-alert {
+    padding: 5px 10px;
+    border: var(--border-w) solid var(--status-danger-border);
+    border-radius: var(--radius-control);
+    background-color: color-mix(in srgb, var(--status-danger-bg) 72%, var(--paper-surface));
 }
 
 .cal-sheet__note p {
@@ -417,6 +438,7 @@ const jump = (n: number): void => {
 .cal-sheet q {
     margin-inline: 6px;
     font-family: var(--font-emphasis, KaiTi, STKaiti, "Kaiti SC", serif);
+    font-style: normal;
     quotes: "「" "」";
 }
 
@@ -431,6 +453,7 @@ const jump = (n: number): void => {
     gap: 14px;
     margin: 0 0 0 auto;
     padding: 0;
+    color: var(--text-muted);
     list-style: none;
 }
 
@@ -446,27 +469,30 @@ const jump = (n: number): void => {
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 16px;
+    min-width: 16px;
     height: 16px;
-    border: 1px dashed color-mix(in srgb, var(--status-warning) 60%, transparent);
+    padding: 0 3px;
+    border: 1px dashed color-mix(in srgb, var(--status-warning) 56%, transparent);
     border-radius: var(--radius-inline);
+    background-color: color-mix(in srgb, var(--status-warning-bg) 70%, transparent);
     color: var(--status-warning);
     font: 500 10px / 14px var(--font-ui);
 }
 
 .cal-grid {
-    --cell-h: 48px;
+    --cell-h: 47px;
+    --cell-gap: 5px;
 
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     grid-auto-rows: var(--cell-h);
-    gap: 5px;
+    gap: var(--cell-gap);
     align-content: start;
-    min-height: calc(var(--rows) * (var(--cell-h) + 5px) - 5px);
+    min-height: calc(var(--rows) * (var(--cell-h) + var(--cell-gap)) - var(--cell-gap));
 }
 
 .cal-grid.is-dense {
-    --cell-h: 36px;
+    --cell-h: 38px;
 }
 
 .cal-slot {
@@ -493,25 +519,35 @@ const jump = (n: number): void => {
     height: 100%;
     min-width: 0;
     padding: 5px 7px 4px;
-    border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-control);
-    background: none;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 64%, transparent);
+    border-radius: calc(var(--radius-control) + 1px);
+    background-color: color-mix(in srgb, var(--bg-subtle) 64%, var(--paper-surface));
     color: var(--text-main);
     text-align: start;
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
 }
 
+:root[data-nb-appearance="dark"] .cal-day {
+    border-color: color-mix(in srgb, var(--border-strong) 46%, transparent);
+    background-color: color-mix(in srgb, var(--bg-input) 58%, var(--paper-surface));
+}
+
 .cal-day:hover {
     border-color: var(--border-strong);
-    background: var(--bg-hover);
+    background-color: color-mix(in srgb, var(--bg-hover) 58%, var(--paper-surface));
+}
+
+:root[data-nb-appearance="dark"] .cal-day:hover {
+    border-color: var(--border-strong);
+    background-color: var(--bg-hover);
 }
 
 .cal-day.is-leap,
 .cal-day.is-leap-off {
     border-style: dashed;
     border-color: color-mix(in srgb, var(--status-warning) 50%, transparent);
-    background: color-mix(in srgb, var(--status-warning) 6%, transparent);
+    background-color: color-mix(in srgb, var(--status-warning-bg) 55%, var(--paper-surface));
 }
 
 .cal-day.is-leap-off,
@@ -521,19 +557,57 @@ const jump = (n: number): void => {
 
 .cal-day.is-gap {
     border-style: dashed;
+    background-color: transparent;
 }
 
 .cal-day.is-out {
     border-style: dashed;
-    border-color: color-mix(in srgb, var(--status-danger) 60%, transparent);
-    background: color-mix(in srgb, var(--status-danger) 7%, transparent);
+    border-color: color-mix(in srgb, var(--status-danger) 65%, transparent);
+    background-color: color-mix(in srgb, var(--status-danger-bg) 78%, var(--paper-surface));
     color: var(--status-danger);
+}
+
+.cal-day.is-origin {
+    border-color: color-mix(in srgb, var(--accent-main) 44%, var(--border-color));
+    background-color: color-mix(in srgb, var(--accent-bg) 74%, var(--paper-surface));
+}
+
+:root[data-nb-appearance="dark"] .cal-day.is-origin {
+    border-color: color-mix(in srgb, var(--accent-main) 52%, var(--border-color));
+    background-color: color-mix(in srgb, var(--accent-bg) 52%, var(--bg-input));
+}
+
+.cal-day.is-origin .cal-seal {
+    border-color: transparent;
+    background-color: var(--accent-main);
+    color: var(--text-inverse);
 }
 
 .cal-day[aria-pressed="true"] {
     border-color: var(--accent-main);
-    background: var(--accent-bg);
-    box-shadow: inset 0 0 0 1px var(--accent-main);
+    background-color: color-mix(in srgb, var(--accent-bg) 48%, var(--paper-surface));
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--accent-main) 26%, transparent),
+        0 2px 7px -2px color-mix(in srgb, var(--shadow-color) 14%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .cal-day[aria-pressed="true"] {
+    border-color: var(--accent-main);
+    background-color: color-mix(in srgb, var(--accent-bg) 68%, var(--bg-input));
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--accent-main) 34%, transparent),
+        0 2px 8px -2px color-mix(in srgb, var(--shadow-color) 46%, transparent);
+}
+
+.cal-day.is-origin .cal-day__num,
+.cal-day[aria-pressed="true"] .cal-day__num {
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
+.cal-day.is-out .cal-day__num {
+    color: var(--status-danger);
+    font-weight: 600;
 }
 
 .cal-day__top,
@@ -577,17 +651,20 @@ const jump = (n: number): void => {
     display: none;
 }
 
-.cal-day--grow {
+.cal-day--grow,
+:root[data-nb-appearance="dark"] .cal-day--grow {
     align-items: center;
     justify-content: center;
     border-style: dashed;
-    border-color: var(--border-strong);
+    border-color: color-mix(in srgb, var(--border-strong) 82%, transparent);
+    background-color: transparent;
     color: var(--text-secondary);
 }
 
-.cal-day--grow:hover {
+.cal-day--grow:hover,
+:root[data-nb-appearance="dark"] .cal-day--grow:hover {
     border-color: var(--accent-main);
-    background: var(--accent-bg);
+    background-color: var(--accent-bg);
     color: var(--accent-text);
 }
 
@@ -604,15 +681,30 @@ const jump = (n: number): void => {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 12px 16px;
-    margin-block-start: 14px;
+    gap: 9px 14px;
+    margin: 11px -18px -14px;
+    padding: 10px 18px 11px;
+    border-block-start: var(--border-w) solid color-mix(in srgb, var(--divider) 80%, transparent);
+    border-radius: 0 0 calc(var(--radius-panel) + 1px) calc(var(--radius-panel) + 1px);
+    background-color: color-mix(in srgb, var(--bg-subtle) 54%, var(--paper-surface));
+}
+
+:root[data-nb-appearance="dark"] .cal-sheet > footer {
+    background-color: color-mix(in srgb, var(--bg-sidebar) 62%, var(--paper-surface));
+}
+
+.cal-picked {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
 }
 
 .cal-picked p {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 22px;
+    min-height: 22px;
     margin: 0;
     color: var(--text-secondary);
     font-size: var(--text-sm);
@@ -627,12 +719,27 @@ const jump = (n: number): void => {
 }
 
 .cal-picked__date span {
+    padding: 1px 7px;
+    border-radius: var(--radius-tag);
+    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
+    line-height: 18px;
 }
 
-.cal-picked .is-origin,
+.cal-picked .is-origin {
+    background-color: var(--accent-bg);
+    color: var(--accent-text);
+    font-weight: 500;
+}
+
 .cal-picked .is-wrong {
     color: var(--status-danger);
+}
+
+.cal-picked__beat {
+    font-size: var(--text-xs) !important;
 }
 
 .cal-picked__text {
@@ -653,7 +760,7 @@ const jump = (n: number): void => {
 }
 
 .cal-picked__more:hover {
-    background: var(--bg-hover);
+    background-color: var(--bg-hover);
 }
 
 .cal-picked__list {
@@ -675,6 +782,7 @@ const jump = (n: number): void => {
 .cal-picked__list q {
     margin-inline-start: 6px;
     font-family: var(--font-emphasis, KaiTi, STKaiti, "Kaiti SC", serif);
+    font-style: normal;
     quotes: "「" "」";
 }
 
@@ -684,21 +792,22 @@ const jump = (n: number): void => {
     grid-column: 1 / -1;
     align-items: center;
     gap: 6px;
-    min-height: 40px;
-    padding-block-start: 10px;
-    border-block-start: var(--border-w) solid var(--divider);
+    min-height: 36px;
+    padding-block-start: 9px;
+    border-block-start: var(--border-w) solid color-mix(in srgb, var(--divider) 72%, transparent);
     color: var(--text-secondary);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     white-space: nowrap;
 }
 
 .cal-go__num {
-    width: 72px;
+    width: 68px;
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
 
 .cal-go__hint {
+    color: var(--text-muted);
     white-space: normal;
 }
 
@@ -726,11 +835,15 @@ const jump = (n: number): void => {
     }
 
     .cal-sheet__num {
-        width: 92px;
+        width: 90px;
     }
 
     .cal-go__num {
-        width: 60px;
+        width: 58px;
+    }
+
+    .cal-grid {
+        --cell-gap: 4px;
     }
 
     .cal-day {
@@ -743,8 +856,9 @@ const jump = (n: number): void => {
 
     /* 手机上一格不到 50 像素：两位数旁边的印和闰字小一号 */
     .cal-grid :is(.cal-seal, .cal-leap-tag) {
-        width: 14px;
+        min-width: 14px;
         height: 14px;
+        padding: 0 2px;
         font-size: 9px;
         line-height: 12px;
     }
@@ -753,13 +867,8 @@ const jump = (n: number): void => {
         flex-wrap: wrap;
         height: auto;
         min-height: 22px;
-        gap: 0 8px;
+        gap: 2px 8px;
         white-space: normal;
-    }
-
-    .cal-picked__beat {
-        min-height: 44px !important;
-        align-content: start;
     }
 
     .cal-day--grow .cal-day__foot {
@@ -768,6 +877,8 @@ const jump = (n: number): void => {
 
     .cal-sheet > footer {
         grid-template-columns: minmax(0, 1fr);
+        margin: 12px -12px -14px;
+        padding: 10px 12px 11px;
     }
 
     .cal-sheet > footer > :deep(button) {

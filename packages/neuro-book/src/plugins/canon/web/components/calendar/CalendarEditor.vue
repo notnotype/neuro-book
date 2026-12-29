@@ -32,6 +32,7 @@ import CalendarMonthSheet from "./CalendarMonthSheet.vue";
 import CalendarRules from "./CalendarRules.vue";
 import CalendarStarter from "./CalendarStarter.vue";
 import CalendarYearBar from "./CalendarYearBar.vue";
+import "./calendar-paper.css";
 
 const props = withDefaults(defineProps<{
     settings: SettingsService;
@@ -451,7 +452,7 @@ const discard = (): void => {
                     </div>
                 </Transition>
                 <template v-if="mode !== 'source' && draft !== null">
-                    <p v-for="problem in loose" :key="problem.path + problem.message" class="cal-problem" role="status" data-cal-loose>{{ problemText(problem) }}</p>
+                    <p v-for="problem in loose" :key="problem.path + problem.message" class="cal-problem cal-loose" role="status" data-cal-loose><span class="i-lucide-triangle-alert" aria-hidden="true" /><span>{{ problemText(problem) }}</span></p>
                     <CalendarYearBar :draft="draft" :compiled="compiled" :view="view" :marks="marks" :origin="origin" :why="why" :disabled="locked" :tiles="mode === 'month'" @update:view="look" />
                     <div v-if="mode === 'month'" class="cal-spread">
                         <CalendarMonthSheet v-if="draft.months.length > 0" :draft="draft" :compiled="compiled" :live="shape !== null" :view="view" :marks="marks" :origin="origin" :why="why" :uses="uses" :disabled="locked" @update:view="look" />
@@ -459,10 +460,15 @@ const discard = (): void => {
                     </div>
                     <CalendarAlmanac v-else class="cal-year-page" :draft="draft" :compiled="compiled" :live="shape !== null" :view="view" :marks="marks" :origin="origin" :why="why" :disabled="locked" @open="(value) => { look(value); mode = 'month'; }" />
                 </template>
-                <template v-else>
-                    <Textarea v-model="source" class="cal-source" :rows="22" spellcheck="false" :disabled="locked" :invalid="checked === null || !checked.ok" :aria-label="text('storyTime.edit.source')" data-story-time-source />
+                <div v-else class="cal-source-card cal-card">
+                    <header class="cal-source-card__head">
+                        <span class="i-lucide-braces cal-source-card__icon" aria-hidden="true" />
+                        <strong>{{ text("storyTime.edit.source") }}</strong>
+                        <code>calendar · dayOne · fuzzyWords</code>
+                    </header>
+                    <Textarea v-model="source" class="cal-source" :rows="20" spellcheck="false" :disabled="locked" :invalid="checked === null || !checked.ok" :aria-label="text('storyTime.edit.source')" data-story-time-source />
                     <ul v-if="problems.length > 0" class="cal-wrongs"><li v-for="problem in problems" :key="problem.path + problem.message">{{ problemText(problem) }}<code>{{ problem.path }}</code></li></ul>
-                </template>
+                </div>
             </div>
         </div>
 
@@ -517,6 +523,8 @@ const discard = (): void => {
     flex-direction: column;
     height: 100%;
     min-height: 0;
+    background-color: var(--bg-main);
+    color: var(--text-main);
     container: calendar / inline-size;
 }
 
@@ -524,42 +532,66 @@ const discard = (): void => {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 10px;
-    min-height: 48px;
-    padding: 8px 24px 8px 16px;
-    border-block-end: var(--border-w) solid var(--divider);
+    gap: 8px;
+    min-height: 46px;
+    padding: 6px 20px 6px 16px;
+    border-block-end: var(--border-w) solid color-mix(in srgb, var(--divider) 86%, transparent);
+    background-color: color-mix(in srgb, var(--bg-sidebar) 72%, var(--bg-main));
 }
 
 .cal-space {
     flex: 1 1 0;
 }
 
+.cal-pick[aria-expanded="true"] {
+    background-color: var(--accent-bg);
+    color: var(--accent-text);
+}
+
 .cal-scroll {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 16px 24px 28px;
+    padding: 12px 22px 14px;
     overflow: hidden auto;
 }
 
 .cal-form {
-    max-width: 1240px;
+    max-width: 1220px;
     margin-inline: auto;
+}
+
+.cal-loose {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-block-end: 10px;
+    padding: 8px 14px;
+    border: var(--border-w) solid var(--status-danger-border);
+    border-radius: var(--radius-panel);
+    background-color: color-mix(in srgb, var(--status-danger-bg) 56%, var(--paper-surface));
+}
+
+.cal-loose > .i-lucide-triangle-alert {
+    flex: none;
+    width: 14px;
+    height: 14px;
 }
 
 .cal-spread {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 408px;
+    grid-template-columns: minmax(0, 1fr) 396px;
     align-items: start;
-    gap: 28px;
-    margin-block-start: 14px;
+    gap: 14px;
+    margin-block-start: 10px;
 }
 
 .cal-year-page {
-    margin-block-start: 14px;
+    margin-block-start: 10px;
 }
 
 .cal-steps {
     display: flex;
+    gap: 2px;
 }
 
 /* 源文字用浏览器自己的撤销：这两颗收起来，位置留着，三种看法不左右挪 */
@@ -567,23 +599,72 @@ const discard = (): void => {
     visibility: hidden;
 }
 
+.cal-source-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 920px;
+    margin-inline: auto;
+    padding: 12px 16px 14px;
+}
+
+.cal-source-card__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-block-end: 8px;
+    border-block-end: var(--border-w) solid color-mix(in srgb, var(--divider) 72%, transparent);
+}
+
+.cal-source-card__icon {
+    width: 15px;
+    height: 15px;
+    color: var(--accent-main);
+}
+
+.cal-source-card__head strong {
+    color: var(--text-main);
+    font: 600 var(--text-sm) / 20px var(--font-ui);
+}
+
+.cal-source-card__head code {
+    margin-inline-start: auto;
+    color: var(--text-muted);
+    font: 400 var(--text-2xs) / 18px var(--font-mono);
+}
+
 .cal-source,
 .cal-source :deep(textarea) {
+    background-color: color-mix(in srgb, var(--bg-subtle) 45%, var(--paper-surface));
     font-family: var(--font-mono) !important;
+    font-size: var(--text-xs);
+    line-height: 1.6;
+}
+
+:root[data-nb-appearance="dark"] .cal-source :deep(textarea) {
+    background-color: color-mix(in srgb, var(--bg-sidebar) 65%, var(--paper-surface));
 }
 
 .cal-wrongs {
-    margin: 8px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 10px 0 0;
     padding: 0;
     color: var(--status-danger);
     font-size: var(--text-sm);
-    line-height: 22px;
+    line-height: 20px;
     list-style: none;
 }
 
 .cal-wrongs code {
     margin-inline-start: 8px;
+    padding: 1px 6px;
+    border-radius: var(--radius-inline);
+    background-color: var(--bg-subtle);
     color: var(--text-secondary);
+    font-family: var(--font-mono);
     font-size: var(--text-xs);
 }
 
@@ -592,8 +673,9 @@ const discard = (): void => {
     gap: 6px;
     max-height: 180px;
     margin: 0;
-    padding: 10px 24px;
+    padding: 10px 22px;
     border-block-start: var(--border-w) solid var(--divider);
+    background-color: var(--paper-surface);
     overflow-y: auto;
     list-style: none;
 }
@@ -614,6 +696,7 @@ const discard = (): void => {
 
 .cal-hurts q {
     font-family: var(--font-emphasis, KaiTi, STKaiti, "Kaiti SC", serif);
+    font-style: normal;
     quotes: "「" "」";
 }
 
@@ -622,11 +705,11 @@ const discard = (): void => {
     flex: none;
     align-items: center;
     gap: 8px;
-    min-height: 52px;
+    min-height: 48px;
     /* 场景里收着的写作搭子占着窗口右下角：保存按钮让开它 */
-    padding: 8px max(16px, var(--workbench-corner-reserve, 0px)) 8px 24px;
-    border-block-start: var(--border-w) solid var(--divider);
-    background: var(--bg-subtle);
+    padding: 7px max(18px, var(--workbench-corner-reserve, 0px)) 7px 22px;
+    border-block-start: var(--border-w) solid color-mix(in srgb, var(--divider) 86%, transparent);
+    background-color: color-mix(in srgb, var(--bg-sidebar) 76%, var(--bg-main));
 }
 
 .cal-status {
@@ -642,6 +725,7 @@ const discard = (): void => {
 
 .cal-status .is-wrong {
     color: var(--status-danger);
+    font-weight: 500;
 }
 
 .cal-hurt {
@@ -657,10 +741,11 @@ const discard = (): void => {
     color: var(--status-warning);
     font: 500 var(--text-sm) / 20px var(--font-ui);
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
 }
 
 .cal-hurt:hover {
-    background: var(--bg-hover);
+    background-color: var(--bg-hover);
 }
 
 .cal-hurt > span {
@@ -669,17 +754,17 @@ const discard = (): void => {
 }
 
 .cal-hurt > .i-lucide-chevron-up {
-    transition: rotate var(--motion-fast);
+    transition: rotate var(--motion-fast) var(--ease-layout);
 }
 
 .cal-hurt > .is-open {
     rotate: 180deg;
 }
 
-@container calendar (max-width: 1000px) {
+@container calendar (max-width: 1020px) {
     .cal-spread {
         grid-template-columns: minmax(0, 1fr);
-        gap: 24px;
+        gap: 14px;
     }
 }
 
@@ -687,7 +772,7 @@ const discard = (): void => {
     .cal-top {
         flex-wrap: wrap;
         gap: 6px 4px;
-        padding-inline: 10px;
+        padding-inline-end: 12px;
     }
 
     /* 一行放不下：三种看法自己占第二行 */
@@ -706,11 +791,15 @@ const discard = (): void => {
     }
 
     .cal-scroll {
-        padding: 16px 14px 28px;
+        padding: 12px 12px 24px;
+    }
+
+    .cal-source-card {
+        padding: 12px;
     }
 
     .cal-foot {
-        padding-inline-start: 14px;
+        padding-inline-start: 12px;
     }
 }
 </style>

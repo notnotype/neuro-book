@@ -133,21 +133,27 @@ const restoreWord = (item: DraftWord): void => {
 
 <template>
     <aside ref="root" class="cal-rules">
-        <section data-cal-section="day-one">
+        <section class="cal-origin cal-card" :class="{'is-wrong': goneEra !== null || why('/dayOne') !== null}" data-cal-section="day-one">
             <header>
-                <h3>{{ text("storyTime.edit.dayOne") }}</h3>
+                <div class="cal-origin__head">
+                    <span class="i-lucide-flag cal-origin__icon" aria-hidden="true" />
+                    <h3>{{ text("storyTime.edit.dayOne") }}</h3>
+                </div>
                 <IconButton v-if="draft.dayOne !== null" size="xs" icon-class="i-lucide-x" :disabled="disabled" :title="text('storyTime.edit.clearDayOne')" :aria-label="text('storyTime.edit.clearDayOne')" data-cal-clear-day-one @click="draft.dayOne = null" />
             </header>
             <div v-if="draft.dayOne !== null" class="cal-start" data-cal-start>
-                <span>{{ text("storyTime.edit.startFrom") }}</span>
-                <Select v-if="draft.eras.length > 0 || goneEra !== null" :placeholder="goneEra ?? ''" :invalid="goneEra !== null" :model-value="draft.dayOne.era === '' ? NONE : draft.dayOne.era" :options="eraOptions" size="sm" width="104px" :disabled="disabled" :aria-label="text('storyTime.edit.era')" data-cal-day-one-era @update:model-value="(value) => (draft.dayOne!.era = value === NONE ? '' : value)" />
-                <span class="cal-start__pair"><NumberInput v-model="draft.dayOne.year" size="sm" class="cal-num-wide" :disabled="disabled" :invalid="why('/dayOne') !== null" :aria-label="text('storyTime.edit.year')" data-cal-day-one-year /><span>{{ text("storyTime.edit.year") }}</span></span>
-                <Select v-model="draft.dayOne.month" :options="monthOptions" size="sm" width="96px" :disabled="disabled" :aria-label="text('storyTime.edit.month')" data-cal-day-one-month />
-                <Select v-model="draft.dayOne.day" :options="dayOptions" size="sm" width="84px" :disabled="disabled" :invalid="why('/dayOne') !== null" :aria-label="text('storyTime.edit.day')" data-cal-day-one-day />
-                <span v-if="text('storyTime.edit.startEnd').trim() !== ''">{{ text("storyTime.edit.startEnd") }}</span>
+                <span class="cal-start__lead">{{ text("storyTime.edit.startFrom") }}</span>
+                <div class="cal-start__fields" :class="{'no-era': !(draft.eras.length > 0 || goneEra !== null)}">
+                    <Select v-if="draft.eras.length > 0 || goneEra !== null" :placeholder="goneEra ?? ''" :invalid="goneEra !== null" :model-value="draft.dayOne.era === '' ? NONE : draft.dayOne.era" :options="eraOptions" size="sm" width="100%" :disabled="disabled" :aria-label="text('storyTime.edit.era')" data-cal-day-one-era @update:model-value="(value) => (draft.dayOne!.era = value === NONE ? '' : value)" />
+                    <NumberInput v-model="draft.dayOne.year" size="sm" class="cal-start__year" :disabled="disabled" :invalid="why('/dayOne') !== null" :aria-label="text('storyTime.edit.year')" data-cal-day-one-year />
+                    <span class="cal-start__unit">{{ text("storyTime.edit.year") }}</span>
+                    <Select v-model="draft.dayOne.month" :options="monthOptions" size="sm" width="100%" :disabled="disabled" :aria-label="text('storyTime.edit.month')" data-cal-day-one-month />
+                    <Select v-model="draft.dayOne.day" :options="dayOptions" size="sm" width="100%" class="cal-start__day" :disabled="disabled" :invalid="why('/dayOne') !== null" :aria-label="text('storyTime.edit.day')" data-cal-day-one-day />
+                    <span class="cal-start__unit">{{ text("storyTime.edit.startEnd").trim() }}</span>
+                </div>
             </div>
-            <div v-else class="cal-start">
-                <span>{{ text("storyTime.edit.startUnset") }}</span>
+            <div v-else class="cal-start is-unset">
+                <span class="cal-start__empty">{{ text("storyTime.edit.startUnset") }}</span>
                 <Button size="sm" variant="secondary" icon-class="i-lucide-flag" :disabled="disabled || compiled === null" data-cal-set-day-one @click="setDayOne">{{ text("storyTime.edit.startHere", {date: hereText}) }}</Button>
             </div>
             <p v-if="goneEra !== null" class="cal-problem" role="status" data-cal-gone-era>{{ goneEra === "" ? text("storyTime.edit.eraGone") : text("storyTime.edit.eraGoneWas", {name: goneEra}) }}</p>
@@ -155,14 +161,16 @@ const restoreWord = (item: DraftWord): void => {
         </section>
 
         <div class="cal-folds">
-            <Collapsible v-model:open="open.eras" class="cal-fold" :class="{'is-open': open.eras}" data-cal-section="eras">
+            <Collapsible v-model:open="open.eras" class="cal-fold cal-card" :class="{'is-open': open.eras, 'is-wrong': wrong.eras}" data-cal-section="eras">
                 <template #trigger>
-                    <button type="button" class="cal-fold__row nb-ui-focus-ring-offset" data-cal-fold="eras">
-                        <span class="i-lucide-scroll-text" aria-hidden="true" />
-                        <span class="cal-fold__name">{{ text("storyTime.edit.eras") }}</span>
-                        <span v-if="wrong.eras" class="cal-fold__wrong">{{ text("storyTime.edit.toFix") }}</span>
+                    <button type="button" class="cal-fold__row nb-ui-focus-ring-inset" data-cal-fold="eras">
+                        <span class="cal-fold__head">
+                            <span class="i-lucide-scroll-text cal-fold__icon" aria-hidden="true" />
+                            <span class="cal-fold__name">{{ text("storyTime.edit.eras") }}</span>
+                            <span v-if="wrong.eras" class="cal-fold__wrong">{{ text("storyTime.edit.toFix") }}</span>
+                            <span class="i-lucide-chevron-down cal-fold__turn" aria-hidden="true" />
+                        </span>
                         <span class="cal-fold__sum" :title="eraSum">{{ eraSum }}</span>
-                        <span class="i-lucide-chevron-down cal-fold__turn" aria-hidden="true" />
                     </button>
                 </template>
                 <div class="cal-fold__body">
@@ -171,7 +179,8 @@ const restoreWord = (item: DraftWord): void => {
                             <Input v-model="era.name" size="sm" class="min-w-0" :disabled="disabled" :invalid="why(`/eras/${index}/name`) !== null" :aria-label="text('storyTime.edit.eraName')" />
                             <span class="cal-muted">{{ text("storyTime.edit.eraFrom") }}</span>
                             <NumberInput v-model="era.start" size="sm" class="cal-num-wide" :disabled="disabled" :aria-label="text('storyTime.edit.eraStart', {name: era.name})" />
-                            <span class="cal-muted">{{ text("storyTime.edit.eraTo") }}</span>
+                            <span v-if="text('storyTime.edit.eraTo').trim() !== ''" class="cal-muted">{{ text("storyTime.edit.eraTo") }}</span>
+                            <span v-else aria-hidden="true" />
                             <IconButton size="xs" icon-class="i-lucide-x" :disabled="disabled" :title="removeText('era', era.id, era.name)" :aria-label="removeText('era', era.id, era.name)" @click="draft.eras.splice(index, 1)" />
                         </div>
                         <p v-if="why(`/eras/${index}`) !== null" class="cal-problem" role="status">{{ why(`/eras/${index}`) }}</p>
@@ -180,25 +189,26 @@ const restoreWord = (item: DraftWord): void => {
                     <Button size="xs" variant="ghost" icon-class="i-lucide-plus" class="cal-fold__add" :disabled="disabled" data-cal-add-era @click="newEra">{{ text("storyTime.edit.addEra") }}</Button>
                 </div>
             </Collapsible>
-            <Collapsible v-model:open="open.leap" class="cal-fold" :class="{'is-open': open.leap}" data-cal-section="leap">
+            <Collapsible v-model:open="open.leap" class="cal-fold cal-card" :class="{'is-open': open.leap, 'is-wrong': wrong.leap}" data-cal-section="leap">
                 <template #trigger>
-                    <button type="button" class="cal-fold__row nb-ui-focus-ring-offset" data-cal-fold="leap">
-                        <span class="i-lucide-calendar-plus" aria-hidden="true" />
-                        <span class="cal-fold__name">{{ text("storyTime.edit.leap") }}</span>
-                        <span v-if="wrong.leap" class="cal-fold__wrong">{{ text("storyTime.edit.toFix") }}</span>
+                    <button type="button" class="cal-fold__row nb-ui-focus-ring-inset" data-cal-fold="leap">
+                        <span class="cal-fold__head">
+                            <span class="i-lucide-calendar-plus cal-fold__icon" aria-hidden="true" />
+                            <span class="cal-fold__name">{{ text("storyTime.edit.leap") }}</span>
+                            <span v-if="wrong.leap" class="cal-fold__wrong">{{ text("storyTime.edit.toFix") }}</span>
+                            <span class="i-lucide-chevron-down cal-fold__turn" aria-hidden="true" />
+                        </span>
                         <span class="cal-fold__sum" :title="leapSum">{{ leapSum }}</span>
-                        <span class="i-lucide-chevron-down cal-fold__turn" aria-hidden="true" />
                     </button>
                 </template>
                 <div class="cal-fold__body">
-                    <template v-for="(rule, index) in draft.leap" :key="index">
-                        <div class="cal-leap-row">
-                            <span class="cal-muted">{{ text("storyTime.edit.leapEvery") }}</span>
-                            <NumberInput v-model="rule.every" size="sm" min="1" class="cal-num" :disabled="disabled" :aria-label="text('storyTime.edit.leapEveryLabel')" />
-                            <span class="cal-muted">{{ text("storyTime.edit.leapOffset") }}</span>
-                            <NumberInput v-model="rule.offset" size="sm" min="0" class="cal-num" :disabled="disabled" :aria-label="text('storyTime.edit.leapOffsetLabel')" />
-                            <span />
-                            <IconButton size="xs" icon-class="i-lucide-x" :disabled="disabled" :title="text('storyTime.edit.removeLeap')" :aria-label="text('storyTime.edit.removeLeap')" @click="draft.leap.splice(index, 1)" />
+                    <div v-for="(rule, index) in draft.leap" :key="index" class="cal-leap-group">
+                        <div class="cal-leap-head">
+                            <div class="cal-leap-row">
+                                <span class="cal-leap-pair"><span class="cal-muted">{{ text("storyTime.edit.leapEvery") }}</span><NumberInput v-model="rule.every" size="sm" min="1" class="cal-num" :disabled="disabled" :aria-label="text('storyTime.edit.leapEveryLabel')" /></span>
+                                <span class="cal-leap-pair"><span class="cal-muted">{{ text("storyTime.edit.leapOffset") }}</span><NumberInput v-model="rule.offset" size="sm" min="0" class="cal-num" :disabled="disabled" :aria-label="text('storyTime.edit.leapOffsetLabel')" /></span>
+                            </div>
+                            <IconButton size="xs" class="cal-leap-del" icon-class="i-lucide-x" :disabled="disabled" :title="text('storyTime.edit.removeLeap')" :aria-label="text('storyTime.edit.removeLeap')" @click="draft.leap.splice(index, 1)" />
                         </div>
                         <div v-for="(month, at) in rule.months" :key="at" class="cal-leap-month">
                             <Select v-model="month.id" :options="leapMonthOptions(index, month.id)" size="sm" width="100%" :disabled="disabled" :aria-label="text('storyTime.edit.month')" />
@@ -209,20 +219,22 @@ const restoreWord = (item: DraftWord): void => {
                         </div>
                         <Button v-if="rule.months.length < draft.months.length" size="xs" variant="ghost" icon-class="i-lucide-plus" class="cal-leap-more" :disabled="disabled" data-cal-leap-month @click="addLeapMonth(index)">{{ text("storyTime.edit.leapMonthAdd") }}</Button>
                         <p v-if="why(`/leap/${index}`) !== null" class="cal-problem" role="status">{{ why(`/leap/${index}`) }}</p>
-                    </template>
+                    </div>
                     <p v-if="why('/leap') !== null && draft.leap.every((_rule, index) => why(`/leap/${index}`) === null)" class="cal-problem" role="status">{{ why("/leap") }}</p>
                     <p v-if="leapYears.length > 0" class="cal-near"><span class="cal-muted">{{ text("storyTime.edit.nearLeap") }}</span><button v-for="item in leapYears" :key="item.year" type="button" class="nb-ui-focus-ring-offset" data-cal-leap-year @click="emit('update:view', {...view, year: item.year})">{{ item.text }}</button></p>
                     <Button size="xs" variant="ghost" icon-class="i-lucide-plus" class="cal-fold__add" :disabled="disabled || draft.months.length === 0" data-cal-add-leap @click="addLeap(draft)">{{ text("storyTime.edit.addLeap") }}</Button>
                 </div>
             </Collapsible>
-            <Collapsible v-model:open="open.clock" class="cal-fold" :class="{'is-open': open.clock}" data-cal-section="clock">
+            <Collapsible v-model:open="open.clock" class="cal-fold cal-card" :class="{'is-open': open.clock, 'is-wrong': wrong.clock}" data-cal-section="clock">
                 <template #trigger>
-                    <button type="button" class="cal-fold__row nb-ui-focus-ring-offset" data-cal-fold="clock">
-                        <span class="i-lucide-clock-3" aria-hidden="true" />
-                        <span class="cal-fold__name">{{ text("storyTime.edit.clock") }}</span>
-                        <span v-if="wrong.clock" class="cal-fold__wrong">{{ text("storyTime.edit.toFix") }}</span>
+                    <button type="button" class="cal-fold__row nb-ui-focus-ring-inset" data-cal-fold="clock">
+                        <span class="cal-fold__head">
+                            <span class="i-lucide-clock-3 cal-fold__icon" aria-hidden="true" />
+                            <span class="cal-fold__name">{{ text("storyTime.edit.clock") }}</span>
+                            <span v-if="wrong.clock" class="cal-fold__wrong">{{ text("storyTime.edit.toFix") }}</span>
+                            <span class="i-lucide-chevron-down cal-fold__turn" aria-hidden="true" />
+                        </span>
                         <span class="cal-fold__sum" :title="clockSum">{{ clockSum }}</span>
-                        <span class="i-lucide-chevron-down cal-fold__turn" aria-hidden="true" />
                     </button>
                 </template>
                 <div class="cal-fold__body">
@@ -294,33 +306,60 @@ const restoreWord = (item: DraftWord): void => {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 18px;
+    gap: 10px;
 }
 
-.cal-rules section > header {
+.cal-origin {
     display: flex;
-    min-height: 28px;
+    flex-direction: column;
+    gap: 8px;
+    padding: 11px 14px 13px;
+    transition: border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.cal-origin.is-wrong,
+.cal-fold.is-wrong {
+    border-color: color-mix(in srgb, var(--status-danger) 55%, var(--border-color));
+}
+
+.cal-origin > header {
+    display: flex;
+    min-height: 24px;
     align-items: center;
     justify-content: space-between;
-    margin-block-end: 6px;
+    gap: 8px;
+}
+
+.cal-origin__head {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.cal-origin__icon {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    color: var(--accent-main);
 }
 
 .cal-rules h3 {
     margin: 0;
     color: var(--text-main);
-    font: 600 var(--text-lg) / 28px var(--font-display, var(--font-ui));
+    font: 600 var(--text-sm) / 20px var(--font-ui);
 }
 
 .cal-rules h4 {
     margin: 0;
     color: var(--text-main);
-    font: 600 var(--text-sm) / 20px var(--font-ui);
+    font: 600 var(--text-xs) / 18px var(--font-ui);
 }
 
 .cal-rules h4.is-next {
-    margin-block-start: 8px;
-    padding-block-start: 14px;
-    border-block-start: var(--border-w) solid var(--divider);
+    margin-block-start: 6px;
+    padding-block-start: 12px;
+    border-block-start: var(--border-w) solid color-mix(in srgb, var(--divider) 76%, transparent);
 }
 
 /* 紧跟在小标题下面：说的是那一段 */
@@ -331,86 +370,150 @@ const restoreWord = (item: DraftWord): void => {
     line-height: 16px;
 }
 
-/* 一句话：控件嵌在句子里，放不下就像文字一样折行。 */
+/* 起始日字段：左右两端严格对齐的两行网格，宽栏自动展成一行，告别控件悬空乱折。 */
 .cal-start {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    min-height: 68px;
-    align-content: flex-start;
+    flex-direction: column;
+    gap: 6px;
     color: var(--text-secondary);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
 }
 
-.cal-start__pair {
-    display: inline-flex;
+.cal-start.is-unset {
+    flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    justify-content: space-between;
+    gap: 8px;
+    padding-block-start: 2px;
+}
+
+.cal-start__lead,
+.cal-start__empty {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: 18px;
+}
+
+.cal-start__fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) auto;
+    align-items: center;
+    gap: 7px 6px;
+}
+
+.cal-start__fields.no-era {
+    grid-template-columns: minmax(0, 1.1fr) auto minmax(0, 1fr) minmax(0, 0.9fr) auto;
+}
+
+.cal-start__year {
+    width: 100%;
+}
+
+.cal-start__unit {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    white-space: nowrap;
 }
 
 .cal-folds {
-    overflow: hidden;
-    border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-panel);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
 }
 
-.cal-fold + .cal-fold {
-    border-block-start: var(--border-w) solid var(--divider);
+.cal-fold {
+    transition: border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+
+.cal-fold:hover:not(.is-open) {
+    border-color: var(--border-strong);
+}
+
+.cal-fold.is-open {
+    border-color: color-mix(in srgb, var(--accent-main) 42%, var(--border-color));
 }
 
 .cal-fold__row {
     display: flex;
+    flex-direction: column;
     width: 100%;
-    min-height: 44px;
-    align-items: center;
-    gap: 9px;
-    padding: 0 12px;
+    gap: 3px;
+    padding: 10px 14px;
     border: 0;
-    outline-offset: -3px !important;
+    border-radius: calc(var(--radius-panel) + 1px);
     background: none;
     color: var(--text-secondary);
     font: 400 var(--text-sm) / 20px var(--font-ui);
     text-align: start;
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-base) var(--ease-layout);
+}
+
+.cal-fold.is-open .cal-fold__row {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
 }
 
 .cal-fold__row:hover {
-    background: var(--bg-hover);
+    background-color: color-mix(in srgb, var(--bg-hover) 52%, transparent);
 }
 
-.cal-fold__row > [class^="i-lucide-"] {
+.cal-fold__head {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.cal-fold__icon {
     flex: none;
     width: 15px;
     height: 15px;
+    color: var(--text-muted);
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.cal-fold.is-open .cal-fold__icon {
+    color: var(--accent-main);
 }
 
 .cal-fold__name {
-    flex: none;
+    flex: 1 1 0;
+    min-width: 0;
     color: var(--text-main);
-    font-weight: 500;
+    font-weight: 600;
 }
 
 .cal-fold__wrong {
     flex: none;
+    padding: 1px 6px;
+    border-radius: var(--radius-tag);
+    background-color: var(--status-danger-bg);
     color: var(--status-danger);
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    line-height: 16px;
 }
 
 .cal-fold__sum {
-    flex: 1 1 0;
+    display: block;
+    width: 100%;
     min-width: 0;
-    padding-block: 6px;
+    padding-inline-start: 23px;
+    color: var(--text-secondary);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
-    line-height: 16px;
+    line-height: 18px;
     overflow-wrap: anywhere;
-    text-align: end;
-    text-wrap: balance;
 }
 
 .cal-fold__turn {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    color: var(--text-muted);
     transition: rotate var(--motion-move) var(--ease-layout);
 }
 
@@ -422,7 +525,8 @@ const restoreWord = (item: DraftWord): void => {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 6px 12px 14px;
+    padding: 10px 14px 14px;
+    border-block-start: var(--border-w) solid color-mix(in srgb, var(--divider) 72%, transparent);
 }
 
 .cal-fold__add,
@@ -432,7 +536,7 @@ const restoreWord = (item: DraftWord): void => {
 }
 
 .cal-leap-more {
-    margin-inline-start: 10px;
+    margin-inline-start: 6px;
 }
 
 /* 紧跟在上一行下面：说的是那一行 */
@@ -465,7 +569,7 @@ const restoreWord = (item: DraftWord): void => {
 }
 
 .cal-near button:hover {
-    background: var(--bg-hover);
+    background-color: var(--bg-hover);
 }
 
 .cal-muted {
@@ -488,36 +592,67 @@ const restoreWord = (item: DraftWord): void => {
 }
 
 .cal-num {
-    width: 84px;
+    width: 78px;
 }
 
 .cal-num-wide {
-    width: 100px;
+    width: 92px;
 }
 
 /* 纪年：名称弹性铺开，起始年与移除键严格右对齐。 */
 .cal-era-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 100px auto 24px;
+    grid-template-columns: minmax(0, 1fr) auto 92px auto 24px;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 }
 
-/* 闰年：规则行与缩进月行各自对齐。 */
-.cal-leap-row {
-    display: grid;
-    grid-template-columns: auto 84px auto 84px minmax(0, 1fr) 24px;
-    align-items: center;
+/* 闰年：每条规则单独成组，英文与窄屏自动换行零溢出。 */
+.cal-leap-group {
+    display: flex;
+    flex-direction: column;
     gap: 8px;
+    padding: 8px 10px;
+    border: var(--border-w) solid color-mix(in srgb, var(--divider) 68%, transparent);
+    border-radius: var(--radius-control);
+    background-color: color-mix(in srgb, var(--bg-subtle) 48%, var(--paper-surface));
+}
+
+:root[data-nb-appearance="dark"] .cal-leap-group {
+    background-color: color-mix(in srgb, var(--bg-sidebar) 58%, var(--paper-surface));
+}
+
+.cal-leap-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24px;
+    align-items: start;
+    gap: 6px;
+}
+
+.cal-leap-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+}
+
+.cal-leap-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.cal-leap-del {
+    margin-block-start: 2px;
 }
 
 .cal-leap-month {
     display: grid;
-    grid-template-columns: 112px auto 84px auto 24px;
+    grid-template-columns: minmax(88px, 112px) auto 78px auto 24px;
     align-items: center;
     justify-content: start;
-    gap: 8px;
-    padding-inline-start: 16px;
+    gap: 6px;
+    padding-inline-start: 10px;
 }
 
 /* 一天：最细粒度与小时/分钟、时段各自对齐。 */
@@ -533,12 +668,12 @@ const restoreWord = (item: DraftWord): void => {
 
 .cal-period-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 84px 16px 84px 24px;
+    grid-template-columns: minmax(0, 1fr) 78px 16px 78px 24px;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 }
 
-/* 模糊的词：6 列固定网格（词名 / 最小 / 到 / 最大 / 单位 / 移除占位），所有行垂直严格齐平。 */
+/* 时间词：6 列固定网格（词名 / 最小 / 到 / 最大 / 单位 / 移除占位），所有行垂直严格齐平。 */
 .cal-word-list {
     display: flex;
     min-width: 0;
@@ -548,7 +683,7 @@ const restoreWord = (item: DraftWord): void => {
 
 .cal-word-row {
     display: grid;
-    grid-template-columns: minmax(64px, 1fr) 84px 14px 84px 87px 24px;
+    grid-template-columns: minmax(56px, 1fr) 78px 14px 78px 84px 24px;
     align-items: center;
     gap: 5px;
 }
@@ -577,7 +712,7 @@ const restoreWord = (item: DraftWord): void => {
     height: 24px;
 }
 
-/* “约”放宽：独立一行小标题 + 等宽自适应格子，不与词表混排。 */
+/* “约”的前后误差：独立一行小标题 + 等宽自适应格子，不与词表混排。 */
 .cal-approx {
     display: flex;
     flex-direction: column;
@@ -596,7 +731,7 @@ const restoreWord = (item: DraftWord): void => {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 16px;
+    gap: 8px 14px;
 }
 
 .cal-approx__item {
@@ -605,10 +740,22 @@ const restoreWord = (item: DraftWord): void => {
     gap: 6px;
 }
 
-@container calendar (min-width: 620px) and (max-width: 1000px) {
-    /* 这时一句话写得下一行，不用给第二行留位置 */
+@container calendar (min-width: 640px) and (max-width: 1020px) {
+    /* 单列宽屏（如 900px）：起始日四个控件优雅单行铺开 */
     .cal-start {
-        min-height: 28px;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .cal-start__fields {
+        flex: 1 1 auto;
+        grid-template-columns: minmax(110px, 144px) 118px auto minmax(100px, 132px) minmax(92px, 118px) auto;
+    }
+
+    .cal-start__fields.no-era {
+        grid-template-columns: 118px auto minmax(100px, 132px) minmax(92px, 118px) auto;
     }
 }
 
@@ -655,17 +802,13 @@ const restoreWord = (item: DraftWord): void => {
     }
 
     .cal-era-row {
-        grid-template-columns: minmax(0, 1fr) auto 100px auto 24px;
-        gap: 6px;
+        grid-template-columns: minmax(0, 1fr) auto 86px auto 24px;
+        gap: 5px;
     }
 
-    .cal-leap-row {
-        grid-template-columns: auto 84px minmax(0, auto) 84px minmax(0, 1fr) 24px;
-        gap: 6px;
-    }
-
-    .cal-leap-row .cal-muted {
-        white-space: normal;
+    .cal-leap-month {
+        grid-template-columns: minmax(0, 1fr) auto 76px auto 24px;
+        padding-inline-start: 4px;
     }
 }
 </style>

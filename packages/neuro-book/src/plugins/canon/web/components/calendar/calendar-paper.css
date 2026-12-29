@@ -1,23 +1,41 @@
-/* 历法编辑几个零件共用的记号与错误行：朱砂印、墨点、写在旁边的错。 */
+/* 历法编辑共用的纸卡基座、青黛微标、剧情墨点与行内校验错。全部消费 nb-ui 语义令牌，零字面色值。 */
+.cal-card {
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 84%, transparent);
+    border-radius: calc(var(--radius-panel) + 2px);
+    background-color: var(--paper-surface);
+    box-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 10px 24px -10px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .cal-card {
+    border-color: color-mix(in srgb, var(--text-main) 9%, var(--border-color));
+    box-shadow:
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 44%, transparent),
+        0 14px 32px -12px color-mix(in srgb, var(--shadow-color) 58%, transparent);
+}
+
 .cal-seal {
     display: inline-flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 16px;
+    min-width: 17px;
     height: 16px;
+    padding: 0 4px;
+    border: var(--border-w) solid color-mix(in srgb, var(--accent-main) 28%, transparent);
     border-radius: var(--radius-inline);
-    background: var(--status-danger);
-    color: var(--paper-surface);
-    font: 600 10px / 16px var(--font-display, var(--font-ui));
+    background-color: color-mix(in srgb, var(--accent-bg) 92%, var(--paper-surface));
+    color: var(--accent-text);
+    font: 600 10px / 14px var(--font-ui);
 }
 
 .cal-ink {
     flex: none;
     width: 5px;
     height: 5px;
-    border-radius: 50%;
-    background: var(--text-main);
+    border-radius: var(--radius-pill);
+    background-color: color-mix(in srgb, var(--text-main) 72%, transparent);
 }
 
 .cal-ink.is-hollow {
