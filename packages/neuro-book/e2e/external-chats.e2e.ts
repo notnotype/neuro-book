@@ -1,5 +1,5 @@
 /**
- * “Codex”视图在真实 Chrome 与生产构建上的验收（docs/specs/agent/external-sessions.md 验收 1、2、4、5、7、9、10、12 到 14）：服务端照常启动一个假的
+ * 外部对话在主对话里的验收（docs/specs/agent/external-sessions.md 验收 1、2、4、5、7、9、10、12 到 14、27 到 31），真实 Chrome 与生产构建：服务端照常启动一个假的
  * `codex app-server`，它带着对话凭据真的经 HTTP 调 MCP 入口，改的是盘上真的文件。
  */
 
@@ -18,6 +18,10 @@ import type {FakeCodex} from "nbook/plugins/agent/testing/fake-codex/install";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {externalChatsContract} from "nbook/plugins/agent/shared/external-chats";
+import type {ExternalRuntime} from "nbook/plugins/agent/shared/external-chats";
+import {openTestWindow} from "nbook/server/testing/window-client";
+
 import {openSettingsAt, settingsWindow} from "./support/settings";
 import {railEntryOfView} from "./support/side-rail";
 
@@ -71,17 +75,51 @@ test.afterEach(() => {
     expect(errors).toEqual([]);
 });
 
-const view = (page: Page) => page.locator("[data-external-chats]");
+const view = (page: Page) => page.locator("[data-messages-chat]");
 const composer = (page: Page) => view(page).locator("[data-agent-composer] [contenteditable='true']");
-const entry = (page: Page) => railEntryOfView(page, "nbook.agent.external-chats");
+/** 会话面板默认不在布局里，经命令打开；对话与它同在右栏，打开一个就盖住另一个。 */
+async function openSessions(page: Page): Promise<void> {
+    await page.keyboard.press("Control+Shift+P");
+    await page.keyboard.type("搜索会话");
+    await page.getByRole("option", {name: /搜索会话/u}).first().click();
+    await expect(page.locator("[data-session-groups]")).toBeVisible();
+}
 const chapter = (): Promise<string> => readFile(join(projectDir, "chapter.md"), "utf8");
+const stream = (page: Page) => view(page).locator("[data-agent-stream]");
+const AGENT_NAMES: Readonly<Record<ExternalRuntime, string>> = {codex: "Codex", antigravity: "Antigravity"};
 
-/** 用户的路：从右轨的入口打开 Codex。 */
+async function talkWith(page: Page, engine: ExternalRuntime): Promise<void> {
+    await page.keyboard.press("Control+Shift+P");
+    await page.keyboard.type(`和 ${AGENT_NAMES[engine]} 说话`);
+    await page.getByRole("option", {name: `和 ${AGENT_NAMES[engine]} 说话`}).first().click();
+    await expect(view(page)).toBeVisible();
+    await expect(composer(page)).toBeFocused();
+}
+/** 用户的路：命令面板里“和 Codex 说话”，主对话里开一场选好它的模型的新对话。 */
 async function openCodex(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await enterIdeMode(page);
-    if (!await view(page).isVisible()) await entry(page).click();
-    await expect(view(page)).toBeVisible();
+    await talkWith(page, "codex");
+}
+let windows = 0;
+/** 独立视图还在时建的那种外部对话：没有承载它的会话。现在的界面建不出来，经远程合同建。 */
+async function legacyChat(title: string, runtime: ExternalRuntime): Promise<string> {
+    windows += 1;
+    const other = await openTestWindow(`${new URL(server.url).origin}/`, `legacy-${String(windows)}`);
+    try {
+        const chats = other.remote.use(externalChatsContract);
+        const created = await chats.create({project: null, runtime});
+        if (!created.ok) throw new Error(created.code);
+        const {chat} = created.value;
+        for (const result of [await chats.rename({chat, title}), await chats.send({chat, text: `${title}的第一句`})]) if (!result.ok) throw new Error(result.code);
+        await expect.poll(async () => {
+            const listed = await chats.list({});
+            return listed.ok ? listed.value.items.find(({id}) => id === chat)?.running : null;
+        }).toBe(false);
+        return chat;
+    } finally {
+        other.close();
+    }
 }
 async function say(page: Page, text: string): Promise<void> {
     // 上一轮还在跑时不收新的话：等它答完。
@@ -89,15 +127,16 @@ async function say(page: Page, text: string): Promise<void> {
     await composer(page).click();
     await page.keyboard.insertText(text);
     await page.keyboard.press("Enter");
-    await expect(view(page).locator("[data-agent-stream]")).toContainText(text);
+    await expect(stream(page)).toContainText(text);
 }
 
-test("位置填错：设置页与对话里都写着路径无效，模型选择器停用、不留着上次的模型名；“填写程序位置”落到设置的“外部 Agent”页；填对再重试就找到了", async ({page}) => {
+test("位置填错：设置页与对话里都写着路径无效；“去设置”落到设置的“外部 Agent”页；填对再重新检测就找到了", async ({page}) => {
     await codex.behave({loggedOut: true});
-    const location = settingsWindow(page).locator("[data-settings-row='nbook.agent/codexPath']").getByRole("textbox");
+    const section = settingsWindow(page).locator("[data-codex-page='codex']");
     const fill = async (path: string): Promise<void> => {
-        await location.fill(path);
-        await location.press("Enter");
+        await section.locator("[data-codex-toggle-path]").click();
+        await section.locator("[data-codex-path-input] input, input[data-codex-path-input]").fill(path);
+        await section.locator("[data-codex-save-path]").click();
         await expect.poll(async () => JSON.parse(await readFile(join(stateRoot, "settings.json"), "utf8"))["nbook.agent/codexPath"]).toBe(path);
         await page.keyboard.press("Escape");
         await expect(settingsWindow(page)).toBeHidden();
@@ -105,50 +144,54 @@ test("位置填错：设置页与对话里都写着路径无效，模型选择�
     await page.goto(new URL("/?project=book", server.url).href);
     await enterIdeMode(page);
     await openSettingsAt(page, "external");
+    await settingsWindow(page).locator("[data-external-nav='codex']").click();
     await fill(join(tmp, "nowhere", "codex"));
 
-    await openCodex(page);
+    await talkWith(page, "codex");
     const card = view(page).locator("[data-notice-card]");
     await expect(card).toContainText("自定义 Codex 路径无效");
-    await expect(picker(page)).toBeDisabled();
-    await expect(picker(page)).not.toContainText("Fake");
-    await card.getByRole("button", {name: "填写程序位置"}).click();
+    await card.getByRole("button", {name: "去设置"}).click();
     await expect(page.locator("[data-settings-nav-current]")).toHaveText("外部 Agent");
-    await expect(settingsWindow(page).locator("[data-codex-page='codex'] [data-codex-state]")).toHaveText("自定义 Codex 路径无效");
+    await expect(section.locator("[data-codex-state]")).toContainText("自定义 Codex 路径无效");
     await fill(codex.executable);
-    await card.getByRole("button", {name: "重试"}).click();
+    await card.getByRole("button", {name: "重新检测"}).click();
     await expect(card).toContainText("Codex 还没有登录");
 });
 
-test("还没说过话就选好的模型与思考等级，刷新后还在；从模型菜单进设置，Esc 关得上", async ({page}) => {
-    await openCodex(page);
-    await pickModel(page, "Fake Quick");
-    await pickEffort(page, "低");
-    await page.reload();
-    await enterIdeMode(page);
-    await expect(picker(page)).toContainText("Fake Quick");
-    await expect(picker(page)).toContainText("低");
-
-    // 用鼠标点菜单里的一项打开设置：菜单收起时交还焦点，不能把焦点抢回设置窗口外面。
-    await picker(page).click();
-    await page.getByRole("menuitem", {name: "管理模型…"}).click();
-    await expect(page.locator("[data-settings-nav-current]")).toBeFocused();
-    await expect(page.getByRole("menu")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(settingsWindow(page)).toBeHidden();
-});
-
-test("没登录：写清楚怎么办；登录后点重试，提示收起、能说话", async ({page}) => {
+test("没登录：写清楚怎么办；登录后点重新检测，提示收起、能说话", async ({page}) => {
     await codex.behave({loggedOut: true});
     await openCodex(page);
     const card = view(page).locator("[data-notice-card]");
     await expect(card).toContainText("Codex 还没有登录");
-    await expect(card).toContainText("codex login");
+    await expect(card.getByRole("button", {name: "去登录"})).toBeVisible();
     await codex.behave({});
-    await card.getByRole("button", {name: "重试"}).click();
+    await card.getByRole("button", {name: "重新检测"}).click();
     await expect(card).toHaveCount(0);
     await say(page, "你好");
     await expect(view(page)).toContainText("第 1 句");
+});
+
+test("引擎在设置里关着：命令照样打开对话并写明已关，“去设置开启”落到它的那一段，不起它的进程", async ({page}) => {
+    const file = join(stateRoot, "settings.json");
+    const enabled = page.locator("[data-codex-page='antigravity'] [data-codex-enable-switch]");
+    await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
+    await openSettingsAt(page, "external");
+    await settingsWindow(page).locator("[data-external-nav='antigravity']").click();
+    await enabled.click();
+    await expect.poll(async () => JSON.parse(await readFile(file, "utf8"))["nbook.agent/antigravityEnabled"]).toBe(false);
+    await page.keyboard.press("Escape");
+    await expect(settingsWindow(page)).toBeHidden();
+
+    const started = (await agy.requests("initialize")).length;
+    await talkWith(page, "antigravity");
+    const toast = page.locator("[data-notification-stack] [role='status']").filter({hasText: "Antigravity"});
+    await expect(toast).toBeVisible();
+    expect(await agy.requests("initialize")).toHaveLength(started);
+    await toast.getByRole("button").first().click();
+    await expect(settingsWindow(page).locator("[data-codex-page='antigravity']")).toBeVisible();
+    await enabled.click();
+    await expect.poll(async () => JSON.parse(await readFile(file, "utf8"))["nbook.agent/antigravityEnabled"] !== false).toBe(true);
 });
 
 test("改正文：卡在对话里、写着改前改后；拒绝时文件不变，批准后改变；底部没有第二张卡", async ({page}) => {
@@ -180,9 +223,9 @@ test("说到一半停止：半截话留着；重新打开页面还是这一场�
     await codex.behave({});
     await page.reload();
     await enterIdeMode(page);
-    await expect(view(page).locator("[data-agent-stream]")).toContainText("慢慢说");
+    await expect(stream(page)).toContainText("慢慢说");
     await say(page, "还在吗");
-    await expect(view(page).locator("[data-agent-stream]")).toContainText("好的。");
+    await expect(stream(page)).toContainText("好的。");
 });
 
 test("场景模式里经命令面板打开；没看着时答完的有角标，回来就没了", async ({page}) => {
@@ -190,36 +233,47 @@ test("场景模式里经命令面板打开；没看着时答完的有角标，�
     await codex.behave({delayMs: 800});
     await page.goto(new URL("/?project=book", server.url).href);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
-    await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("和 Codex 说话");
-    await page.keyboard.press("Enter");
-    await expect(view(page)).toBeVisible();
-    // 角标的数字写在入口的名字里。前面的用例可能留下关页面之后才答完的对话，所以比的是多出来的这一场。
-    const named = (count: number): string => count === 0 ? "外部 Agent" : `外部 Agent ${String(count)}`;
-    const before = Number(/\d+/u.exec(await entry(page).getAttribute("aria-label") ?? "")?.[0] ?? "0");
+    await talkWith(page, "codex");
+    await enterIdeMode(page);
+    // 前面的用例可能留下关页面之后才答完的对话，所以比的是多出来的这一场。
+    const unread = async (): Promise<number> => Number(/(\d+) 条新消息/u.exec(await page.locator("[data-workbench-status-bar]").textContent() ?? "")?.[1] ?? "0");
+    const before = await unread();
     await say(page, "你好呀");
-    await railEntryOfView(page, "nbook.agent.session-groups").click();
+    await openSessions(page);
     await expect(view(page)).toBeHidden();
-    await expect(entry(page)).toHaveAccessibleName(named(before + 1));
-    await entry(page).click();
+    await expect.poll(unread).toBe(before + 1);
+    await railEntryOfView(page, "nbook.agent.conversation").click();
     await expect(view(page)).toContainText("好的。");
-    await expect(entry(page)).toHaveAccessibleName(named(before));
+    await expect.poll(unread).toBe(before);
 });
 
-test("列表：点标题打开；改名、归档、按需显示、删除要确认", async ({page}) => {
-    await openCodex(page);
-    await say(page, "钟声的伏笔");
-    await expect(view(page)).toContainText("好的。");
-    const list = page.locator("[data-external-chats-list]");
+test("旧的外部对话和会话排在一起：只有引擎图标，列出来不启动引擎；点开接着聊；改名、归档、按需显示、删除要确认", async ({page}) => {
+    await legacyChat("钟声的伏笔", "codex");
+    await legacyChat("雾港的航线", "antigravity");
+    const started = async (): Promise<number[]> => [(await codex.requests("thread/start")).length, (await codex.requests("thread/resume")).length, (await agy.requests("session/resume")).length];
+    const before = await started();
+    await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
+    await openSessions(page);
+    const list = page.locator("[data-session-groups]");
     const row = (title: string) => list.locator(".acv-panel__row").filter({hasText: title});
     const menu = async (title: string, item: string): Promise<void> => {
         await row(title).hover();
         await row(title).locator("[data-panel-more]").click();
         await page.getByRole("menuitem", {name: item, exact: true}).click();
     };
-    await page.getByRole("button", {name: /钟声的伏笔/u}).first().click();
-    await expect(row("钟声的伏笔")).toBeVisible();
+    await expect(row("钟声的伏笔")).toHaveCount(1);
+    await expect(row("雾港的航线")).toHaveCount(1);
+    // 没有旧的独立入口。
+    await expect(page.locator("[data-tool-view='nbook.agent.external-chats']")).toHaveCount(0);
 
+    await row("钟声的伏笔").locator("[data-panel-row]").click();
+    await expect(stream(page)).toContainText("钟声的伏笔的第一句");
+    expect(await started()).toEqual(before);
+    await say(page, "接着说");
+    await expect(stream(page)).toContainText("第 2 句");
+
+    await openSessions(page);
     await menu("钟声的伏笔", "改名");
     await page.locator("[data-session-rename-input] input, input[data-session-rename-input]").fill("第三章的钟声");
     await page.locator("[data-session-rename-confirm]").click();
@@ -238,17 +292,64 @@ test("列表：点标题打开；改名、归档、按需显示、删除要确�
     await expect(row("第三章的钟声")).toHaveCount(0);
 });
 
+test("旧的外部对话聊到一半换到另一家：先在输入框上方问，先不换什么都不变；确认后接在同一条时间线上", async ({page}) => {
+    await legacyChat("怀表停在几点", "codex");
+    await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
+    await openSessions(page);
+    await page.locator("[data-session-groups] .acv-panel__row").filter({hasText: "怀表停在几点"}).locator("[data-panel-row]").click();
+    await expect(stream(page)).toContainText("怀表停在几点的第一句");
+
+    const slip = view(page).locator("[data-model-handoff]");
+    const ask = async (): Promise<void> => {
+        await openModels(page);
+        await pickerPanel(page).locator("[data-model-picker-model='external:antigravity/claude-opus-5-5']").first().click();
+        await expect(slip).toBeVisible();
+        await expect(pickerPanel(page)).toHaveCount(0);
+    };
+    await ask();
+    await slip.locator("[data-handoff-choice='back']").click();
+    await expect(slip).toHaveCount(0);
+    await expect(picker(page)).toContainText("Fake");
+
+    await ask();
+    await slip.locator("[data-handoff-choice='confirm']").click();
+    await expect(slip).toHaveCount(0);
+    await expect(picker(page)).toContainText("Claude Opus 5.5");
+    await expect(stream(page)).toContainText("怀表停在几点的第一句");
+    await openSessions(page);
+    await expect(page.locator("[data-session-groups] .acv-panel__row").filter({hasText: "怀表停在几点"})).toHaveCount(1);
+});
+
 const picker = (page: Page) => view(page).locator("[data-model-picker]");
-async function pickModel(page: Page, name: string): Promise<void> {
+const pickerPanel = (page: Page) => page.locator("[data-model-picker-panel]");
+/** 打开选模型的浮层，停在“全部模型”那一页。 */
+async function openModels(page: Page): Promise<void> {
     await picker(page).click();
-    await page.getByRole("menuitemradio", {name}).click();
+    await pickerPanel(page).locator("[data-model-picker-pages] button").last().click();
+}
+async function closePicker(page: Page): Promise<void> {
+    await page.keyboard.press("Escape");
+    await expect(pickerPanel(page)).toHaveCount(0);
+}
+async function pickModel(page: Page, name: string): Promise<void> {
+    await openModels(page);
+    await pickerPanel(page).locator("[data-model-picker-model]").filter({hasText: name}).first().click();
+    await closePicker(page);
     await expect(picker(page)).toContainText(name);
 }
-async function pickEffort(page: Page, name: string): Promise<void> {
+async function pickEffort(page: Page, level: string, name: string): Promise<void> {
     await picker(page).click();
-    await page.getByRole("menuitem", {name: /思考/u}).press("ArrowRight");
-    await page.getByRole("menuitemradio", {name, exact: true}).click();
+    await pickerPanel(page).locator(`[data-thinking-level='${level}']`).click();
+    await closePicker(page);
     await expect(picker(page)).toContainText(name);
+}
+/** 选模型的浮层里“管理”：打开设置里外部 Agent 的那一段。 */
+async function manageExternal(page: Page): Promise<void> {
+    await picker(page).click();
+    await pickerPanel(page).locator("[data-model-picker-manage]").click();
+    await page.locator("[data-model-picker-manage-external]").click();
+    await expect(settingsWindow(page)).toBeVisible();
 }
 /** 最近一轮交给 Codex 的模型与思考等级。 */
 const handed = async (): Promise<unknown[]> => {
@@ -256,138 +357,120 @@ const handed = async (): Promise<unknown[]> => {
     return [params["model"], params["effort"]];
 };
 
-test("选模型与思考等级：新对话先选好就用它，中途换了下一句起用；没有思考等级的不列；重新打开还在", async ({page}) => {
-    // 每条用例是一个新浏览器，没有上次开着的那一场：这里就是新对话。
+test("选模型与思考等级：新对话先选好就用它，中途换了下一句起用；没有思考等级的不列；说过话的重新打开还在", async ({page}) => {
     await openCodex(page);
     await pickModel(page, "Fake Quick");
-    await pickEffort(page, "低");
+    await pickEffort(page, "low", "低");
     await say(page, "先选好的");
     await expect(view(page)).toContainText("第 1 句");
     expect(await handed()).toEqual(["fake-quick", "low"]);
 
     await pickModel(page, "Fake Small");
     await picker(page).click();
-    await expect(page.getByRole("menuitemradio", {name: "Fake Small"})).toBeVisible();
-    await expect(page.getByRole("menuitem", {name: /思考/u})).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await expect(pickerPanel(page)).toBeVisible();
+    await expect(pickerPanel(page).locator("[data-model-picker-thinking]")).toHaveCount(0);
+    await closePicker(page);
     await say(page, "换了模型");
     await expect(view(page)).toContainText("第 2 句");
     expect(await handed()).toEqual(["fake-small", undefined]);
 
     await pickModel(page, "Fake Large");
-    await pickEffort(page, "极高");
+    await pickEffort(page, "xhigh", "极高");
     await page.reload();
     await enterIdeMode(page);
     await expect(picker(page)).toContainText("Fake Large");
     await expect(picker(page)).toContainText("极高");
 });
 
-test("额度弹层：每个窗口用了多少、什么时候重置；刷新拿到新的数；取不到时照实说；Esc 关上、焦点回输入框", async ({page}) => {
+test("额度：状态栏的胶囊与设置的用量页都写每个窗口用了多少；刷新拿到新的数；取不到时照实说；Esc 关上、焦点回胶囊", async ({page}) => {
     const limits = (usedPercent: number) => ({limitId: "codex", primary: {usedPercent, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 7_260}, secondary: {usedPercent: 12, windowDurationMins: 43_200, resetsAt: Math.floor(Date.now() / 1000) + 900_000}});
     await codex.behave({limits: limits(42)});
     await openCodex(page);
-    await view(page).locator("[data-composer-toolbar='codex-usage']").click();
-    const popover = page.locator("[data-codex-usage-popover]");
-    const meters = popover.locator("[data-codex-usage-window]");
+    const pill = page.locator("[data-status-external-quota]");
+    await pill.click();
+    const popover = page.locator("[data-status-external-quota-popover]");
+    const codexQuota = popover.locator("[data-status-quota-provider='codex']");
+    const meters = codexQuota.locator("[data-status-quota-window]");
+    await popover.locator("[data-status-refresh-external-quota]").click();
     await expect(meters).toHaveCount(2);
     await expect(meters.first()).toContainText("5 小时");
-    await expect(meters.first()).toContainText("已用 42%");
-    await expect(meters.first()).toContainText(/2 小时 \d+ 分后重置/u);
+    await expect(meters.first()).toContainText("42%");
     await expect(meters.last()).toContainText("30 天");
+    // Antigravity 两个模型组、各两个窗口。
+    await expect(popover.locator("[data-status-quota-provider='antigravity'] [data-status-quota-window]")).toHaveCount(4);
     await codex.behave({limits: limits(91)});
-    await popover.locator("[data-codex-usage-refresh]").click();
-    await expect(meters.first()).toContainText("已用 91%");
-    await codex.behave({limitsFail: true});
-    await popover.locator("[data-codex-usage-refresh]").click();
-    await expect(popover).toContainText("这次没有取到额度");
+    await popover.locator("[data-status-refresh-external-quota]").click();
+    await expect(meters.first()).toContainText("91%");
     await page.keyboard.press("Escape");
     await expect(popover).toHaveCount(0);
-    await expect(composer(page)).toBeFocused();
+    await expect(pill).toBeFocused();
+
+    await openSettingsAt(page, "external");
+    await settingsWindow(page).locator("[data-external-nav='usage']").click();
+    const card = settingsWindow(page).locator("[data-external-usage-card='codex']");
+    await expect(card.locator("[data-external-usage-window]")).toHaveCount(2);
+    await codex.behave({limitsFail: true});
+    await settingsWindow(page).locator("[data-external-usage-refresh]").click();
+    await expect(card).toContainText("这次没有取到额度");
 });
 
-test("设置里的 Codex 一段：账号、版本与额度；默认模型写进设置、新对话用它；退出登录后写怎么办，登录后重新检查就好", async ({page}) => {
+test("设置里的 Codex 一段：账号与版本；一个模型的默认思考等级写进设置；退出登录后写怎么办，登录后重新检查就好", async ({page}) => {
     await openCodex(page);
-    await picker(page).click();
-    await page.getByRole("menuitem", {name: "管理模型…"}).click();
+    await manageExternal(page);
+    await settingsWindow(page).locator("[data-external-nav='codex']").click();
     const section = settingsWindow(page).locator("[data-codex-page='codex']");
-    await expect(section.locator("[data-codex-state]")).toHaveText("可以使用");
+    await expect(section.locator("[data-codex-state]")).toContainText("可以使用");
     await expect(section.locator("[data-codex-program]")).toContainText("0.166.0");
     await expect(section.locator("[data-codex-account]")).toContainText("ChatGPT Plus");
-    await expect(section.locator("[data-codex-usage-window]")).toHaveCount(2);
 
     const stored = async (): Promise<unknown> => JSON.parse(await readFile(join(stateRoot, "settings.json"), "utf8"));
-    await section.locator("[data-codex-model]").click();
-    await page.getByRole("option", {name: "Fake Quick", exact: true}).click();
-    await expect.poll(stored).toMatchObject({"nbook.agent/codexModel": "fake-quick"});
-    await expect(page.getByRole("listbox")).toHaveCount(0);
-    await section.locator("[data-codex-effort]").click();
-    await expect(page.getByRole("option")).toHaveCount(3);
+    await section.locator("[data-codex-model-effort='fake-quick']").click();
     await page.getByRole("option", {name: "低", exact: true}).click();
-    await expect.poll(stored).toMatchObject({"nbook.agent/codexEffort": "low"});
+    await expect.poll(stored).toMatchObject({"nbook.agent/codexModels": {"fake-quick": {defaultEffort: "low"}}});
+    await expect(page.getByRole("listbox")).toHaveCount(0);
 
     await codex.behave({loggedOut: true});
     await section.locator("[data-codex-recheck]").click();
-    await expect(section.locator("[data-codex-state]")).toHaveText("Codex 还没有登录");
+    await expect(section.locator("[data-codex-state]")).toContainText("未登录");
     await expect(section).toContainText("codex login");
-    await expect(section.locator("[data-codex-usage]")).toHaveCount(0);
     await codex.behave({});
     await section.locator("[data-codex-recheck]").click();
-    await expect(section.locator("[data-codex-state]")).toHaveText("可以使用");
-    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(section.locator("[data-codex-state]")).toContainText("可以使用");
     await page.keyboard.press("Escape");
     await expect(settingsWindow(page)).toBeHidden();
-
     await expect(view(page).locator("[data-notice-card]")).toHaveCount(0);
-    await say(page, "用默认的");
-    await expect.poll(handed).toEqual(["fake-quick", "low"]);
 });
 
-test("Antigravity ACP：切换外部引擎、Orchestrator 与思考等级选择、双模型组额度弹层、MCP 改稿审批与设置页 Antigravity 分区", async ({page}) => {
+test("Antigravity ACP：命令打开它的新对话、Orchestrator 没有思考等级、MCP 改稿审批与设置页 Antigravity 分区", async ({page}) => {
     await writeFile(join(projectDir, "chapter.md"), "林小满推开门。\n");
-    await openCodex(page);
-
-    // 新对话输入框上方分段切换到 Antigravity。
-    const runtimeSwitch = view(page).locator("[data-external-runtime-switch]");
-    await expect(runtimeSwitch).toBeVisible();
-    await runtimeSwitch.getByRole("radio", {name: "Antigravity"}).click();
-    await expect(view(page)).toContainText("和 Antigravity 说话");
+    await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
+    await talkWith(page, "antigravity");
     await expect(picker(page)).toContainText("Gemini Neon");
 
-    // 选无思考等级的 Orchestrator (Neon) 时菜单不列思考等级；再切回 Claude Opus 5.5 选“中”。
     await pickModel(page, "Orchestrator (Neon)");
     await picker(page).click();
-    await expect(page.getByRole("menuitem", {name: /思考/u})).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await expect(pickerPanel(page)).toBeVisible();
+    await expect(pickerPanel(page).locator("[data-model-picker-thinking]")).toHaveCount(0);
+    await closePicker(page);
     await pickModel(page, "Claude Opus 5.5");
-    await pickEffort(page, "中");
+    await pickEffort(page, "medium", "中");
 
-    // 输入框旁额度弹层展示 Antigravity 双模型组（4 个窗口）。
-    await view(page).locator("[data-composer-toolbar='codex-usage']").click();
-    const popover = page.locator("[data-codex-usage-popover]");
-    await expect(popover).toContainText("Antigravity 额度");
-    await expect(popover.locator("[data-codex-usage-window]")).toHaveCount(4);
-    await expect(popover).toContainText("Gemini Models · 5 小时");
-    await expect(popover).toContainText("Claude and GPT models · 每周");
-    await page.keyboard.press("Escape");
-    await expect(popover).toHaveCount(0);
-
-    // 发话经 ACP call_mcp_tool 触发对话内审批卡，批准后文件更新，且已有对话中引擎切换器收起。
+    // 发话经 ACP call_mcp_tool 触发对话内审批卡，批准后文件更新。
     await say(page, "改 chapter.md：推开门→望向星空");
-    await expect(runtimeSwitch).toHaveCount(0);
     await view(page).locator("[data-approval-decision='allow']").click();
     await expect.poll(chapter).toBe("林小满望向星空。\n");
     await expect(composer(page)).toBeVisible();
     const lastAgy = (await agy.requests("turn:effective")).at(-1)!.params;
     expect([lastAgy["model"], lastAgy["effort"]]).toEqual(["claude-opus-5-5", "medium"]);
 
-    // 从模型菜单打开设置：Antigravity 分区与三段 MCP 接入配置（含 agy mcp add）齐全。
-    await picker(page).click();
-    await page.getByRole("menuitem", {name: "管理模型…"}).click();
+    await manageExternal(page);
+    await settingsWindow(page).locator("[data-external-nav='antigravity']").click();
     const agySection = settingsWindow(page).locator("[data-codex-page='antigravity']");
-    await expect(agySection.locator("[data-codex-state]")).toHaveText("可以使用");
+    await expect(agySection.locator("[data-codex-state]")).toContainText("可以使用");
     await expect(agySection.locator("[data-codex-program]")).toContainText("1.6.4");
     await expect(agySection.locator("[data-codex-account]")).toContainText("Google AI Ultra");
-    await expect(agySection.locator("[data-codex-usage-window]")).toHaveCount(4);
+    await settingsWindow(page).locator("[data-external-nav='mcp']").click();
     await expect(settingsWindow(page).locator("[data-mcp-config='antigravity']")).toContainText("agy mcp add");
     await page.keyboard.press("Escape");
     await expect(settingsWindow(page)).toBeHidden();
@@ -409,18 +492,17 @@ test("双引擎发图与 MCP 读图回显：Codex 与 Antigravity 选择图片�
     await page.keyboard.insertText("读 map.png 并说明构图 ");
     await page.keyboard.press("Enter");
 
-    const stream = view(page).locator("[data-agent-stream]");
-    await expect(stream).toContainText(`[收到本地图片 1 张:${String(tinyPng.byteLength)}B]`);
-    await expect(stream.locator(".acv-user-content img").first()).toBeVisible();
+    await expect(stream(page)).toContainText(`[收到本地图片 1 张:${String(tinyPng.byteLength)}B]`);
+    await expect(stream(page).locator(".acv-user-content img").first()).toBeVisible();
 
     // 展开已结束轮次的整轮摘要、过程链与读取文件行，查看 MCP read 工具卡上的图片缩略图并点开大图预览对话框。
-    const turnSummary = stream.locator("[data-turn-summary]").first();
+    const turnSummary = stream(page).locator("[data-turn-summary]").first();
     if (await turnSummary.count() > 0) await turnSummary.click();
-    const chainSummary = stream.locator("[data-chain-summary]").first();
+    const chainSummary = stream(page).locator("[data-chain-summary]").first();
     await expect(chainSummary).toBeVisible();
     await chainSummary.click();
-    await stream.getByRole("button", {name: /map\.png/u}).first().click();
-    const toolThumb = stream.locator("[data-tool-image]").first();
+    await stream(page).getByRole("button", {name: /map\.png/u}).first().click();
+    const toolThumb = stream(page).locator("[data-tool-image]").first();
     await expect(toolThumb).toBeVisible();
     await toolThumb.click();
     const previewImg = page.locator("[role='dialog'] .acv-image-preview__image");
@@ -431,17 +513,16 @@ test("双引擎发图与 MCP 读图回显：Codex 与 Antigravity 选择图片�
 
     // 2. Antigravity ACP 新对话：先验证不支持看图时挡住发送并保留图文草稿，开启看图能力后正常带图发出。
     const recheckAntigravity = async (): Promise<void> => {
-        await picker(page).click();
-        await page.getByRole("menuitem", {name: "管理模型…"}).click();
-        await settingsWindow(page).locator("[data-codex-page='antigravity'] [data-codex-recheck]").click();
-        await expect(settingsWindow(page).locator("[data-codex-page='antigravity'] [data-codex-recheck]")).toBeEnabled();
+        await manageExternal(page);
+        await settingsWindow(page).locator("[data-external-nav='antigravity']").click();
+        const recheck = settingsWindow(page).locator("[data-codex-page='antigravity'] [data-codex-recheck]");
+        await recheck.click();
+        await expect(recheck).toBeEnabled();
         await page.keyboard.press("Escape");
         await expect(settingsWindow(page)).toBeHidden();
     };
     await agy.behave({promptImage: false});
-    await page.getByRole("button", {name: "新建会话", exact: true}).click();
-    const runtimeSwitch = view(page).locator("[data-external-runtime-switch]");
-    await runtimeSwitch.getByRole("radio", {name: "Antigravity"}).click();
+    await talkWith(page, "antigravity");
     await recheckAntigravity();
 
     await fileInput.setInputFiles(localImgPath);
@@ -455,5 +536,5 @@ test("双引擎发图与 MCP 读图回显：Codex 与 Antigravity 选择图片�
     await recheckAntigravity();
     await expect(view(page).locator(".acv-composer__primary")).toBeEnabled();
     await view(page).locator(".acv-composer__primary").click();
-    await expect(stream).toContainText(/\[收到 ACP 图片 1 张:image\/(?:png|webp)\/\d+B\]/u);
+    await expect(stream(page)).toContainText(/\[收到 ACP 图片 1 张:image\/(?:png|webp)\/\d+B\]/u);
 });

@@ -8,14 +8,17 @@ import {Button, Collapsible, ContextMenu, IconButton, Popover, Tooltip} from "@n
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 
 import {formatListTime} from "../../format";
-import type {AgentLocale, MessagesAddBot, MessagesContact, MessagesContactSection, MessagesTreeAction} from "../../types";
+import type {AgentLocale, AgentViewAction, MessagesAddBot, MessagesContact, MessagesContactSection, MessagesLooseChat, MessagesTreeAction} from "../../types";
 import {useBrokenAvatars} from "../broken-avatar";
 import {provideAgentText} from "../text";
 import AgentAddBot from "./AgentAddBot.vue";
 import AgentChatTree from "./AgentChatTree.vue";
+import AgentMessagesChatRow from "./AgentMessagesChatRow.vue";
 
 const props = withDefaults(defineProps<{
     sections: readonly MessagesContactSection[];
+    /** 不归任何联系人的对话：在第一段里与没置顶的联系人按最近活动混排。 */
+    chats?: readonly MessagesLooseChat[];
     selectedContact: string | null;
     /** 聊天区开着的会话：展开着的联系人标它下面的那一场。 */
     selectedSession?: string | null;
@@ -25,7 +28,7 @@ const props = withDefaults(defineProps<{
     headTarget?: HTMLElement | null;
     /** “添一位 Bot”；不给时没有加号。 */
     addBot?: MessagesAddBot | null;
-}>(), {selectedSession: null, locale: undefined, headTarget: null, addBot: null});
+}>(), {chats: () => [], selectedSession: null, locale: undefined, headTarget: null, addBot: null});
 
 const emit = defineEmits<{
     "open-contact": [key: string];
@@ -42,6 +45,8 @@ const emit = defineEmits<{
     "pin-contact": [key: string, pinned: boolean, settled: () => void];
     /** 联系人下面那一层的动作（AgentChatTree）。 */
     tree: [key: string, action: MessagesTreeAction];
+    /** 一场不归联系人的对话的动作（AgentMessagesChatRow）：选中、改名、归档、删除。 */
+    chat: [action: AgentViewAction];
 }>();
 
 /** bot 页的搜索词：宿主绑了就由宿主记（视图段收起时列表拿掉，搜索词不能跟着丢），不绑时这里记。 */
@@ -76,6 +81,27 @@ const shown = computed(() => {
     }));
 });
 
+const shownChats = computed(() => {
+    const needle = query.value.trim().toLocaleLowerCase();
+    return (needle === "" ? [...props.chats] : props.chats.filter((chat) => chat.title.toLocaleLowerCase().includes(needle))).sort((a, b) => b.at - a.at);
+});
+
+interface Row {
+    readonly key: string;
+    readonly contact: MessagesContact | null;
+    readonly chat: MessagesLooseChat | null;
+}
+/** 联系人的次序由宿主排好、不动它；对话插到第一个比它旧的、没置顶的联系人前面。只插在第一段里：别的段只有自己的联系人。 */
+const rows = computed(() => new Map(shown.value.map((section, index) => {
+    const waiting = index === 0 ? [...shownChats.value] : [];
+    const chatRow = (chat: MessagesLooseChat): Row => ({key: `chat:${chat.id}`, contact: null, chat});
+    const merged = section.contacts.flatMap((contact): Row[] => {
+        const before = isPinned(contact) ? [] : waiting.splice(0, contact.last === null ? waiting.length : waiting.filter((chat) => chat.at > contact.last!.at).length);
+        return [...before.map(chatRow), {key: contact.key, contact, chat: null}];
+    });
+    return [section.key, [...merged, ...waiting.map(chatRow)]] as const;
+})));
+
 function toggleTree(contact: MessagesContact): void {
     if (contact.tree == null) return;
     const nextOpen = !contact.tree.open;
@@ -87,8 +113,8 @@ function toggleTree(contact: MessagesContact): void {
     emit("tree", contact.key, {type: "tree.toggle", open: nextOpen});
 }
 const allReady = computed(() => props.sections.every((section) => section.state.kind === "ready"));
-const total = computed(() => props.sections.reduce((sum, section) => sum + section.contacts.length, 0));
-const matched = computed(() => shown.value.reduce((sum, section) => sum + section.contacts.length, 0));
+const total = computed(() => props.sections.reduce((sum, section) => sum + section.contacts.length, props.chats.length));
+const matched = computed(() => shown.value.reduce((sum, section) => sum + section.contacts.length, shownChats.value.length));
 
 const rootRef = ref<HTMLElement | null>(null);
 const searchInputRef = ref<HTMLInputElement | null>(null);
@@ -255,7 +281,7 @@ function revealRow(key: string): void {
     if (target !== null) scroller.scrollTo({top: target, behavior: motionMs("--motion-move") > 0 ? "smooth" : "auto"});
 }
 
-const shownKeys = (): string => shown.value.flatMap((section) => section.contacts.map((contact) => contact.key)).sort().join("\n");
+const shownKeys = (): string => [...rows.value.values()].flatMap((list) => list.map((row) => row.key)).sort().join("\n");
 const anyLast = (): boolean => shown.value.some((section) => section.contacts.some((contact) => contact.last !== null));
 let paintedKeys = shownKeys();
 let paintedAnyLast = anyLast();
@@ -311,7 +337,7 @@ onUpdated(() => {
                 </button>
             </div>
             <div class="acv-messages-list__section-head">
-                <span class="acv-messages-list__section-label">{{ t("messages.botsHeading") }}</span>
+                <span class="acv-messages-list__section-label">{{ t(props.chats.length === 0 ? "messages.botsHeading" : "messages.chatsHeading") }}</span>
                 <div class="acv-messages-list__section-actions">
                     <Popover v-if="props.addBot !== null" :open="addOpen" side="bottom" align="end" :label="t('messages.addBot')" content-class="acv-add-bot" @update:open="onAddOpen">
                         <template #trigger>
@@ -333,11 +359,13 @@ onUpdated(() => {
                     <!-- 只有联系人行在 TransitionGroup 里换位置；段的状态块不动。行只换位置，出现与消失不过渡（`css: false`）。 -->
                     <TransitionGroup tag="div" class="acv-messages-list__group" :css="false" :move-class="animateMoves ? 'acv-messages-list__item--moving' : 'acv-messages-list__item--still'">
                         <div
-                            v-for="contact in section.contacts"
-                            :key="contact.key"
+                            v-for="{key, contact, chat} in rows.get(section.key) ?? []"
+                            :key="key"
                             class="acv-messages-list__item"
-                            :class="{'is-menu': menuOpen && menu?.key === contact.key, 'has-ops': hasOps(contact), 'has-tree': contact.tree != null, 'is-expanded': contact.tree?.open === true}"
+                            :class="contact === null ? undefined : {'is-menu': menuOpen && menu?.key === contact.key, 'has-ops': hasOps(contact), 'has-tree': contact.tree != null, 'is-expanded': contact.tree?.open === true}"
                         >
+                            <AgentMessagesChatRow v-if="chat !== null" :chat="chat" :selected="props.selectedSession === chat.id" :now="props.now" :locale="props.locale" @action="emit('chat', $event)" />
+                            <template v-if="contact !== null">
                             <div class="acv-messages-list__own">
                                 <button
                                     type="button"
@@ -427,6 +455,7 @@ onUpdated(() => {
                             <Collapsible v-if="contact.tree != null" :open="contact.tree.open">
                                 <AgentChatTree :name="contact.name" :tree="contact.tree" :selected-session="props.selectedSession" :now="props.now" :locale="props.locale" @action="emit('tree', contact.key, $event)" />
                             </Collapsible>
+                            </template>
                         </div>
                     </TransitionGroup>
                 </template>

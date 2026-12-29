@@ -69,6 +69,14 @@ describe("AgentSessionPanel", () => {
         remove.click();
         await nextTick();
         expect(view.emitted("action")).toEqual([[{type: "session.delete", sessionId: "a"}]]);
+        view.unmount();
+
+        // 名单里混着能删与不能删的：只有自己标了 deletable 的那一行有删除。
+        const mixed = panel({items: items.map((item) => ({...item, deletable: item.id === "a"}))});
+        expect((await menuOf(mixed)).map((item) => item.textContent?.trim())).toContain("删除…");
+        mixed.unmount();
+        const others = panel({items: items.map((item) => ({...item, deletable: item.id !== "a"}))});
+        expect((await menuOf(others)).map((item) => item.textContent?.trim())).not.toContain("删除…");
     });
 
     it("选了的过滤条件是按钮上的条数，不多占一行", () => {

@@ -376,14 +376,15 @@ export interface RoleOption {
 
 export interface SessionHost {
     readonly ctx: ComputedRef<AgentConversationContext>;
-    readonly sessionId: ShallowRef<string | null>;
+    /** 开着的那一场；统一宿主开着没有承载会话的外部对话时是它的 id（`isChatId`）。 */
+    readonly sessionId: Readonly<ShallowRef<string | null>>;
     /** 当前会话已经应用到的日志 seq（快照的 `head` 与之后到的日志帧）：bot 视图据此报“看到”。没有会话时为 0。 */
     readonly shownSeq: ShallowRef<number>;
     /**
      * 每打开一次会话（不论从哪里：列表、命令、新建、恢复）加一：消息视图与书房的面板据此知道聊天区被别处换了，撤掉自己的盖层。
      * 借用时重新订阅同一个会话（借用数归零 30 秒后放开过）不算打开。
      */
-    readonly opened: ShallowRef<number>;
+    readonly opened: Readonly<ShallowRef<number>>;
     /** 当前会话的归属：没有会话、没有归属为 null；还没读到为 undefined。消息视图据此切标签、交“看到”。 */
     readonly owner: ComputedRef<SessionOwner | null | undefined>;
     /** 当前会话所在树的根归属：自己有归属取自己，子会话取祖先链根节点的归属；没有会话或树根无归属为 null。 */
@@ -3164,9 +3165,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             };
         },
         detach() {
+            routing += 1;
             const id = sessionId.value;
             if (id === null) return;
-            routing += 1;
             generation += 1;
             keepUiState(id);
             flushDraft();

@@ -154,7 +154,7 @@ function rowMenu(item: AgentSessionListItem): DropdownMenuItemData[] {
         item.archived === true
             ? {id: "restore", label: t("panel.restore"), iconClass: "i-lucide-archive-restore"}
             : {id: "archive", label: t("panel.archive"), iconClass: "i-lucide-archive"},
-        ...(props.deletable ? [{id: "separator-delete", label: "", separator: true}, {id: "delete", label: t("panel.delete"), iconClass: "i-lucide-trash-2", tone: "danger" as const}] : []),
+        ...(props.deletable || item.deletable === true ? [{id: "separator-delete", label: "", separator: true}, {id: "delete", label: t("panel.delete"), iconClass: "i-lucide-trash-2", tone: "danger" as const}] : []),
     ];
 }
 

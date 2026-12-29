@@ -472,3 +472,45 @@ describe("没换成", () => {
         expect((await readdir(join(stateRoot, "agent", "external-chats"))).filter((name) => name.endsWith(".tmp"))).toEqual([]);
     }, 60_000);
 });
+
+describe("旧的外部对话", () => {
+    const listedSessions = async (): Promise<number> => ok(await sessions().list({})).length;
+    const loose = async (title: string): Promise<string> => {
+        const {chat} = ok(await chats().create({project}));
+        ok(await chats().rename({chat, title}));
+        return chat;
+    };
+
+    test("要换到另一边时才建承载它的会话：标题、作品照旧，两个窗口同时来只建一个；接着照常换回内置，历史一句不少", async () => {
+        const chat = await loose("旧稿的伏笔");
+        await say(chat, "主角的怀表停在几点？");
+        const before = await listedSessions();
+        const adopted = await Promise.all([switches().adopt({chat}), switches().adopt({chat})]);
+        const won = adopted.map((result) => ok(result)).filter((result) => result.ok);
+        expect(won.length).toBeGreaterThan(0);
+        const again = ok(await switches().adopt({chat}));
+        if (!again.ok) throw new Error(again.code);
+        expect(new Set([...won.map((result) => (result.ok ? result.session : "")), again.session]).size).toBe(1);
+        expect(await listedSessions()).toBe(before + 1);
+        expect(ok(await sessions().snapshot({sessionId: again.session}))).toMatchObject({title: "旧稿的伏笔"});
+        expect(ok(await sessions().list({project})).map(({id}) => id)).toContain(again.session);
+        expect((await chain(again.session)).map(({id}) => id)).toEqual([chat]);
+
+        expect(await change(again.session, CODEX, LOCAL)).toEqual({ok: true, chat: null});
+        expect(said(await path(again.session))).toContain("用户：主角的怀表停在几点？");
+        expect(await chain(again.session)).toEqual([]);
+    }, 30_000);
+
+    test("正在答时不建，原来那场接着说；没有这一场时照实回", async () => {
+        const chat = await loose("还在说");
+        const before = await listedSessions();
+        ok(await chats().send({chat, text: "慢慢说"}));
+        await waitUntil("开始答", async () => (await items()).find(({id}) => id === chat)?.running === true || null);
+        expect(ok(await switches().adopt({chat}))).toEqual({ok: false, code: "running"});
+        expect(await listedSessions()).toBe(before);
+        expect((await items()).find(({id}) => id === chat)?.caller).toBeUndefined();
+        ok(await chats().stop({chat}));
+        await waitUntil("停下", async () => (await items()).find(({id}) => id === chat)?.running === false || null, {timeoutMs: 20_000});
+        expect(ok(await switches().adopt({chat: `chat-${crypto.randomUUID()}`}))).toEqual({ok: false, code: "session-gone"});
+    }, 30_000);
+});

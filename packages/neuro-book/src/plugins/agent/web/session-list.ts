@@ -1,5 +1,5 @@
 /**
- * 会话面板的数据（docs/specs/agent/conversation.md 输出 2、3）：下拉和左栏视图共用一份。列表来自服务端（归档的另取），搜索在这里过滤标题和说明，
+ * 会话面板的数据（docs/specs/agent/conversation.md 输出 2、3）：下拉和左栏视图共用一份。没有承载会话的旧外部对话和会话排在一起。列表来自服务端（归档的另取），搜索在这里过滤标题和说明，
  * 运行状态来自活动条目。没有打开作品时只有“全部”。
  */
 
@@ -12,7 +12,12 @@ import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {SessionIndexEntry} from "@notnotype/nb-harness/kernel/contracts";
 
 import type {ProfileEntry} from "../shared/contracts";
+import {externalRuntimes} from "../shared/external-chats";
+import type {ChatItem} from "../shared/external-chats";
 import type {ActivityItem, agentSessionsContract, ListedSession} from "../shared/remote";
+import {EXTERNAL_RUNTIME_META} from "./external-chats";
+import {externalStatus} from "./external-conversations";
+import type {ExternalConversations} from "./external-conversations";
 
 export interface SessionListStore {
     readonly items: ComputedRef<readonly AgentSessionListItem[]>;
@@ -35,6 +40,10 @@ export interface SessionListStore {
     refresh(): Promise<void>;
 }
 
+/** 过滤条里引擎的 id 前缀：和 Profile 的键同在一排，不能撞。 */
+const ENGINE_FILTER = "external:";
+const engineFilter = (chat: ChatItem | null | undefined): string[] => (chat == null ? [] : [ENGINE_FILTER + chat.runtime]);
+
 export function createSessionList(options: {
     readonly remote: RemoteClient<typeof agentSessionsContract>;
     readonly project: string | null;
@@ -42,6 +51,8 @@ export function createSessionList(options: {
     readonly activity: () => readonly ActivityItem[];
     readonly failed: (code: string) => string;
     readonly now: () => number;
+    /** 外部对话；不给时只有内置会话。 */
+    readonly external?: ExternalConversations;
 }): SessionListStore {
     const entries = shallowRef<readonly ListedSession[]>([]);
     const query = ref("");
@@ -96,7 +107,9 @@ export function createSessionList(options: {
         const hidden = new Set(all
             .filter((entry) => entry.parent !== undefined && !byId.has(entry.parent))
             .flatMap((entry) => [entry.id, ...descendants(entry.id)]));
-        const matches = (entry: SessionIndexEntry) => (selectedProfiles.value.size === 0 || selectedProfiles.value.has(entry.profile))
+        const {external} = options;
+        const kept = (...ids: readonly string[]) => selectedProfiles.value.size === 0 || ids.some((id) => selectedProfiles.value.has(id));
+        const matches = (entry: SessionIndexEntry) => kept(entry.profile, ...engineFilter(external?.tailOf(entry.id)))
             && (needle === "" || `${entry.title ?? ""}\n${entry.description ?? ""}`.toLowerCase().includes(needle));
         const matched = new Set(all.filter((entry) => !hidden.has(entry.id) && matches(entry)).map((entry) => entry.id));
         // 命中的会话的祖先也列出（弱化）：子会话不会脱离父会话单独出现。
@@ -108,21 +121,26 @@ export function createSessionList(options: {
                 listed.add(parent);
             }
         }
-        return all
+        const loose = (external?.standalone.value ?? []).filter((chat) => chat.archived === showArchived.value
+            && (scope.value === "all" || chat.project?.id === options.project) && kept(...engineFilter(chat)) && (needle === "" || chat.title.toLowerCase().includes(needle)));
+        return [...all
             .filter((entry) => listed.has(entry.id))
             .map((entry): AgentSessionListItem => {
                 const profile = profileById.value.get(entry.profile);
                 const below = descendants(entry.id);
-                const latest = Math.max(entry.lastActivityAt, ...below.map((id) => byId.get(id)?.lastActivityAt ?? 0));
+                const tail = external?.tailOf(entry.id) ?? null;
+                const meta = tail === null ? null : EXTERNAL_RUNTIME_META[tail.runtime];
+                const latest = Math.max(entry.lastActivityAt, tail?.updatedAt ?? 0, ...below.map((id) => byId.get(id)?.lastActivityAt ?? 0));
                 const kids = children.get(entry.id)?.length ?? 0;
                 return {
                     id: entry.id,
                     title: entry.title ?? "",
                     ...(entry.description === null ? {} : {description: entry.description}),
                     updatedAt: latest,
-                    status: listStatus(activity.get(entry.id)),
-                    ...(profile?.icon === undefined ? {} : {icon: profile.icon}),
-                    iconTitle: profile?.name ?? entry.profile,
+                    status: tail === null || activity.has(entry.id) ? listStatus(activity.get(entry.id)) : externalStatus(tail),
+                    ...(meta !== null ? {icon: meta.icon} : profile?.icon === undefined ? {} : {icon: profile.icon}),
+                    iconTitle: meta?.name ?? profile?.name ?? entry.profile,
+                    ...(external?.sessionUnread(entry.id) === true ? {unread: true} : {}),
                     ...(entry.archived ? {archived: true} : {}),
                     ...(entry.parent === undefined ? {} : {parentId: entry.parent}),
                     ...(kids === 0 ? {} : {childCount: kids}),
@@ -130,10 +148,27 @@ export function createSessionList(options: {
                     ...(below.some((id) => listStatus(activity.get(id)) === "waiting") ? {childWaiting: true} : {}),
                     ...(matched.has(entry.id) ? {} : {dimmed: true}),
                 };
-            })
-            .sort((a, b) => b.updatedAt - a.updatedAt);
+            }), ...loose.map((chat): AgentSessionListItem => ({
+                id: chat.id,
+                title: chat.title,
+                ...(scope.value === "all" && chat.project?.name != null ? {description: chat.project.name} : {}),
+                updatedAt: chat.updatedAt,
+                status: externalStatus(chat),
+                icon: EXTERNAL_RUNTIME_META[chat.runtime].icon,
+                iconTitle: EXTERNAL_RUNTIME_META[chat.runtime].name,
+                deletable: true,
+                ...(chat.archived ? {archived: true} : {}),
+                ...(external?.unread(chat) === true ? {unread: true} : {}),
+            }))].sort((a, b) => b.updatedAt - a.updatedAt);
     });
-    const profiles = computed<readonly SessionPanelFilter[]>(() => options.profileEntries().filter((profile) => profile.hidden !== true).map((profile) => ({id: profile.key, label: profile.name, ...(profile.icon === undefined ? {} : {icon: profile.icon}), active: selectedProfiles.value.has(profile.key)})));
+    /** 按引擎过滤：聊过哪家才有哪一枚。 */
+    const engines = computed((): readonly SessionPanelFilter[] => {
+        const used = new Set([...options.external?.standalone.value ?? [], ...entries.value.map((entry) => options.external?.tailOf(entry.id) ?? null)].flatMap((chat) => (chat === null ? [] : [chat.runtime])));
+        return externalRuntimes.filter((runtime) => used.has(runtime) || selectedProfiles.value.has(ENGINE_FILTER + runtime)).map((runtime) => ({
+            id: ENGINE_FILTER + runtime, label: EXTERNAL_RUNTIME_META[runtime].name, icon: EXTERNAL_RUNTIME_META[runtime].icon, active: selectedProfiles.value.has(ENGINE_FILTER + runtime),
+        }));
+    });
+    const profiles = computed<readonly SessionPanelFilter[]>(() => [...options.profileEntries().filter((profile) => profile.hidden !== true).map((profile) => ({id: profile.key, label: profile.name, ...(profile.icon === undefined ? {} : {icon: profile.icon}), active: selectedProfiles.value.has(profile.key)})), ...engines.value]);
 
     return {
         items,
@@ -171,6 +206,7 @@ export interface RecentSession {
     readonly title: string;
     /** 最近的活动时间，含它的子会话。 */
     readonly at: number;
+    readonly profile: string;
 }
 
 export interface RecentSessions {
@@ -211,7 +247,7 @@ export function createRecentSessions(options: {
         }
         return entries.value
             .filter((entry) => !entry.archived && entry.parent === undefined)
-            .map((entry): RecentSession => ({id: entry.id, title: entry.title ?? "", at: latestOf.get(entry.id) ?? entry.lastActivityAt}))
+            .map((entry): RecentSession => ({id: entry.id, title: entry.title ?? "", at: latestOf.get(entry.id) ?? entry.lastActivityAt, profile: entry.profile}))
             .sort((a, b) => b.at - a.at);
     });
     return {sessions, refresh};

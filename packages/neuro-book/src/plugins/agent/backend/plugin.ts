@@ -34,7 +34,7 @@ import {stickersServiceKey} from "nbook/plugins/stickers/shared/contracts";
 import type {StickerPackEntry} from "nbook/plugins/stickers/shared/contracts";
 
 import {descriptor} from "../plugin";
-import {agentKey, EXTERNAL_PROFILE, externalAgentKey, RULES_EXTENSION} from "../shared/contracts";
+import {agentKey, EXTERNAL_PROFILE, externalAgentKey, MAIN_PROFILE, RULES_EXTENSION} from "../shared/contracts";
 import {agentExternalContract} from "../shared/external";
 import {externalApprovalsContract} from "../shared/external-approvals";
 import {BOT_OWNER_PLUGIN, externalChatsContract} from "../shared/external-chats";
@@ -329,6 +329,14 @@ export const agentBackendPlugin: PluginDefinition = {
                     return events;
                 },
                 header: (id) => runtime.service.header(id),
+                createSession: async (project, title) => {
+                    const created = await runtime.service.create({profile: MAIN_PROFILE, ...(project === null ? {} : {project})});
+                    if (!created.ok) return {ok: false, code: created.code};
+                    // 标题没写上不影响接住它：窗口打开没有名字的会话时会照外部对话的标题补上。
+                    if (title !== "") await created.value.setTitle({commandId: crypto.randomUUID(), title});
+                    return {ok: true, id: created.value.id};
+                },
+                discardSession: async (id) => void await runtime.service.session(id).archive({commandId: crypto.randomUUID(), archived: true}),
                 models: runtime.models,
                 isRuntimeEnabled: (rt) => settings.get(rt === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled),
                 files: context.services.require(workspaceFilesKey),

@@ -3,6 +3,9 @@
  * 宿主加一条外部通道（`external-chats.ts` 的 `lane`）。选了外部模型时，消息、发话、停止、审批、草稿换成通道的，会话的身份（标题、Bot 的
  * 名字与头像、在列表里的位置）仍是内置会话的：外部对话记着承载它的会话（`caller`），再打开那个会话就接回来。
  *
+ * 没有承载会话的旧外部对话（`caller` 为空）也在这里打开：内置那边一个会话都不开，`sessionId` 就是外部对话的 id，直到换到另一边时才建一个
+ * 内置会话接住它。
+ *
  * 聊到一半换到另一边：内置会话后面接着一段或几段外部对话（`activeChain`），两边的日志仍各存各的，这里只在画的时候接成一条时间线
  * （`external-legs.ts`）。还没说过话时换边只搬草稿；说过话的走 `model-handoff.ts`。
  */
@@ -18,9 +21,9 @@ import type {TextRef} from "@notnotype/nb-ui/text";
 import {roleOfReference} from "nbook/plugins/models/shared/contracts";
 import type {TextResolver} from "nbook/shared/localized-text";
 
-import {activeChain, BOT_OWNER_PLUGIN, EXTERNAL_MEDIA_SCHEME} from "../shared/external-chats";
+import {activeChain, BOT_OWNER_PLUGIN, EXTERNAL_MEDIA_SCHEME, isChatId} from "../shared/external-chats";
 import type {ChatFailure, ChatItem, ExternalRuntime, RuntimePick} from "../shared/external-chats";
-import type {modelSwitchContract, SwitchModel} from "../shared/model-switch";
+import type {modelSwitchContract, SwitchFailure, SwitchModel} from "../shared/model-switch";
 import {agentText} from "../shared/text";
 import {EXTERNAL_RUNTIME_META} from "./external-chats";
 import type {ExternalChats, ExternalLane} from "./external-chats";
@@ -44,7 +47,9 @@ export type ExternalSetupAction = "install" | "retry" | "login" | "usage" | "man
 export interface UnifiedHostDeps {
     readonly native: SessionHost;
     readonly createLane: (lane: ExternalLane) => ExternalChats;
-    readonly switches: Pick<RemoteClient<typeof modelSwitchContract>, "run" | "events">;
+    readonly switches: Pick<RemoteClient<typeof modelSwitchContract>, "run" | "adopt" | "events">;
+    /** 这个位置最近开着的一场，和内置会话的宿主写同一条记录；这里只管记录是外部对话的时候。 */
+    readonly recent: {read(): Promise<string | null>; write(id: string | null): void};
     /** 读接着的前几段；几个位置共用一份。 */
     readonly legs: LegReader;
     readonly schedule: (run: () => void, delay: number) => () => void;
@@ -79,8 +84,8 @@ export interface UnifiedHost extends SessionHost {
         /** 正画着哪一场外部对话。 */
         readonly shownChat: Readonly<Ref<string | null>>;
     };
-    /** 新开一场并选好模型（内置或外部的键）。 */
-    startWith(modelKey: string): Promise<void>;
+    /** 新开一场并选好模型（内置或外部的键）；眼前就是一场没说过话的普通对话时用它。没开成为 false。 */
+    startWith(modelKey: string): Promise<boolean>;
     /** 就地换用这个模型：新对话直接换，说过话的先在输入框上方问“换用它接着聊”。 */
     chooseOrStart(modelKey: string): Promise<void>;
     start(signal: AbortSignal): Promise<void>;
@@ -139,6 +144,9 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
     });
     const external = computed(() => drafting.value || lane.selected.value !== null);
     const runtime = computed(() => (external.value ? lane.activeRuntime.value : null));
+    /** 正开着的、没有承载会话的外部对话。 */
+    const standalone = computed(() => (native.sessionId.value === null ? lane.selected.value : null));
+    const sessionId = computed(() => native.sessionId.value ?? standalone.value);
 
     // ─── 选模型浮层的数据 ───────────────────────────────────────────────
 
@@ -266,13 +274,13 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
             session: !carried
                 ? inner.session
                 : {...outer.session!, ...(outer.session!.identity === undefined ? {title: outer.session!.title === "" ? inner.session?.title ?? "" : outer.session!.title, profileName: meta.name, profileIcon: meta.icon} : {})},
-            availability: outer.availability.status === "archived" ? outer.availability : reading.value ? {...inner.availability, status: "loading"} : inner.availability,
+            availability: standalone.value === null && outer.availability.status === "archived" ? outer.availability : reading.value ? {...inner.availability, status: "loading"} : inner.availability,
             interaction: {
                 ...inner.interaction,
                 ...interaction,
                 canCreate: outer.interaction.canCreate ?? true,
-                canArchive: outer.interaction.canArchive,
-                canRestore: outer.interaction.canRestore,
+                canArchive: standalone.value !== null || outer.interaction.canArchive,
+                canRestore: standalone.value !== null || outer.interaction.canRestore,
                 ...(outer.interaction.placement === undefined ? {} : {placement: outer.interaction.placement}),
             },
             composer: {
@@ -564,9 +572,24 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         if (modelsOf.value.some((model) => model.key === used)) deps.picks.used(used);
     };
 
+    /** 没有承载会话的先请服务端建一个接住它，再在原处换到那个会话名下：眼前的消息、草稿都不动。 */
+    const adoptStandalone = async (): Promise<string | SwitchFailure | null> => {
+        const chat = standalone.value;
+        if (chat === null) return native.sessionId.value;
+        const adopted = await deps.switches.adopt({chat});
+        if (!adopted.ok) return {code: "write-failed", detail: adopted.code};
+        if (!adopted.value.ok) return adopted.value;
+        await lane.refresh();
+        // 建的时候用户去了别的对话：会话已经接住它，这次就不换了。
+        if (standalone.value !== chat) return null;
+        const {session} = adopted.value;
+        await whileMoving(() => native.open(session));
+        return native.sessionId.value === session ? session : {code: "session-gone"};
+    };
+
     const handoff = createModelHandoff({
         remote: deps.switches,
-        caller: () => native.sessionId.value,
+        caller: adoptStandalone,
         from: here,
         occupied: () => {
             const [outer, inner] = [native.ctx.value, lane.ctx.value];
@@ -604,7 +627,7 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
     const setModel = async (modelKey: string): Promise<void> => {
         const target = parseExternalModelKey(modelKey);
         const sameSide = external.value ? target?.runtime === lane.activeRuntime.value : target === null;
-        if (!sameSide && !unspoken.value && native.sessionId.value !== null) {
+        if (!sameSide && !unspoken.value && sessionId.value !== null) {
             const icon = iconOf(modelKey);
             handoff.open({key: modelKey, name: labelOf(modelKey), ...(icon === undefined ? {} : {icon})} satisfies HandoffTarget);
             return;
@@ -647,6 +670,40 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         drafting.value = false;
         lane.leave();
     };
+    /** 每次要打开、新建一场时加一：路上又要了别的，晚到的那一次就不再抢。 */
+    let visits = 0;
+    const ownOpens = shallowRef(0);
+    const gone = (code: string): false => {
+        deps.notify(agentText("externalChats.actionFailed", {code}));
+        return false;
+    };
+    /** 打开一场外部对话；有承载会话的打开那个会话。`quiet`：找不到时不说（恢复上次开着的）。 */
+    const openChat = async (id: string, {quiet = false}: {readonly quiet?: boolean} = {}): Promise<boolean> => {
+        const mine = visits += 1;
+        const find = (): ChatItem | undefined => lane.items.value.find((chat) => chat.id === id);
+        if (find() === undefined) await lane.refresh();
+        await idle();
+        if (mine !== visits) return true;
+        const chat = find();
+        if (chat === undefined) return quiet || lane.list.error.value !== null ? false : gone("not-found");
+        if (chat.caller !== undefined) {
+            await native.open(chat.caller);
+            return true;
+        }
+        if (standalone.value !== id) {
+            leaveSession();
+            native.detach();
+            lane.act({type: "session.select", sessionId: id});
+        }
+        deps.recent.write(id);
+        ownOpens.value += 1;
+        return true;
+    };
+    const removeChat = async (id: string): Promise<void> => {
+        await lane.remove(id);
+        if (!lane.items.value.some((chat) => chat.id === id)) lane.forgetDraft(id);
+    };
+
     /** 这场对话在别处换了模型：跟过去，写了一半的字留着。带图的字存在原来那一段名下，不拿一张发不出去的图过去。 */
     const followAway = (chat: string | null): void => {
         const value = lane.draftText();
@@ -686,6 +743,10 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
             if (lane.selected.value === null) lane.act({type: "session.select", sessionId: chat});
             else followAway(chat);
         }, {immediate: true});
+        // 别的窗口给眼前这场建了承载会话：跟着归到它名下，换模型、列表里的那一行都从它算。
+        watch(() => (moving > 0 || handoff.moving.value || standalone.value === null ? null : lane.items.value.find(({id}) => id === standalone.value)?.caller ?? null), (caller) => {
+            if (caller !== null) background(whileMoving(() => native.open(caller)), "session.select");
+        });
         // 没有内置模型：新对话落到外部模型上。等外部对话的列表读到再定，免得盖住要接回来的那一场。
         watch(() => {
             const next = fallback.value;
@@ -729,12 +790,15 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         deps.report("unified-host-failed", `${type}: ${error instanceof Error ? error.message : String(error)}`);
     });
 
-    const startWith = async (modelKey: string): Promise<void> => {
+    const startWith = async (modelKey: string): Promise<boolean> => {
+        visits += 1;
         await idle();
-        if (await native.create() === null) return;
+        const blank = native.sessionId.value !== null && native.ownedTree.value === false && !["archived", "load-error"].includes(native.ctx.value.availability.status) && unspoken.value && chain.value.length === 0;
+        if (!blank && await native.create() === null) return false;
         // 没有内置模型时，新会话一建出来就会自己落到外部模型上：等它落好再换成要的这个。
         await idle();
         await setModel(modelKey);
+        return true;
     };
 
     /** 这条消息在眼前这一边（外部是正聊着的那一段）自己的记录里。 */
@@ -768,12 +832,27 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
                 if (target !== null) deps.setup(target, action.action as ExternalSetupAction);
                 return;
             }
-            // 会话的列表、改名、归档都是内置会话的。
-            case "session.create":
+            // 会话的列表、改名、归档都是内置会话的；没有承载会话的外部对话自己管自己。
             case "session.select":
+                if (isChatId(action.sessionId)) background(openChat(action.sessionId), action.type);
+                else {
+                    visits += 1;
+                    native.act(action);
+                }
+                return;
             case "session.rename":
             case "session.archive":
             case "session.restore":
+                if (isChatId(action.sessionId)) lane.act(action);
+                else native.act(action);
+                return;
+            case "session.delete":
+                if (isChatId(action.sessionId)) background(removeChat(action.sessionId), action.type);
+                return;
+            case "session.create":
+                visits += 1;
+                native.act(action);
+                return;
             case "reminder.act":
             case "history.loadPrevious":
                 native.act(action);
@@ -808,7 +887,7 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
             case "thinking.set": background(lane.choose({effort: levelToEffort(action.level)}), action.type); return;
             case "thinking.reset": background(lane.choose({effort: null}), action.type); return;
             case "availability.act":
-                if (action.action === "restore") native.act(action);
+                if (action.action === "restore" && standalone.value === null) native.act(action);
                 else if (lane.ctx.value.availability.status !== "ready" || action.action === "retry") lane.act(action);
                 else deps.setup(lane.activeRuntime.value, action.action as ExternalSetupAction);
                 return;
@@ -820,6 +899,34 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         ...native,
         ctx,
         act,
+        sessionId,
+        opened: computed(() => native.opened.value + ownOpens.value),
+        async open(id) {
+            if (isChatId(id)) {
+                await openChat(id);
+                return;
+            }
+            visits += 1;
+            await native.open(id);
+        },
+        create(profile) {
+            visits += 1;
+            return native.create(profile);
+        },
+        async restore() {
+            if (sessionId.value !== null) return;
+            const asked = visits;
+            const id = await deps.recent.read();
+            if (asked !== visits || sessionId.value !== null) return;
+            if (id === null || !isChatId(id)) await native.restore();
+            // 不在了：显示未选择，记录一并清掉；只是没读到列表时记录留着。
+            else if (!await openChat(id, {quiet: true}) && lane.list.error.value === null) deps.recent.write(null);
+        },
+        detach() {
+            visits += 1;
+            if (standalone.value !== null) leaveSession();
+            native.detach();
+        },
         borrow() {
             const giveBack = native.borrow();
             borrowed.value += 1;

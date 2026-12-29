@@ -74,7 +74,7 @@ adrs: []
 3. **文件系统保护、文档协调与 Agent 视图边界**：
    - `nbook.files` 对 `project://.nbook/` 开启了 `controlDirectory: true`，任何读写均返回 `protected-path` 且不发变更通知；`nbook.workbench` 为纯 `browser` 插件，无服务端入口。
    - `nbook.editor` 的 `documentCoordinator.begin([address])` 会先 `flush()` 防抖输入并等待在途保存，但**仅对 `unresolved / unrepresentable / conflict` 返回 `blocked`，对 `"dirty"` 文档仍返回 `{ok: true, lease}`**；且仓内尚无外部向 `EditorDocument` 注入行内 Diff hunk 的公开服务。
-   - `nbook.agent.conversation`（带 `confinedTo: "auxiliarybar"`、`VIEW_HEAD`、`VIEW_OWN_HEAD`、`VIEW_RAIL`）与 `nbook.agent.external-chats`（Codex 外部对话）是两个独立 `workbench.views`；依赖方向固定为 `nbook.bots → nbook.agent → nbook.workbench`；命令域白名单 `COMMAND_DOMAINS` 登记的是 `"view"` 而非 `"scene"`；快捷键 `Mod+K` 已被编辑器锁定为 Markdown 插入链接（命令面板为 `Mod+Shift+P`）。
+   - `nbook.agent.conversation`（带 `confinedTo: "auxiliarybar"`、`VIEW_HEAD`、`VIEW_OWN_HEAD`、`VIEW_RAIL`）同时承载内置与外部引擎的对话（[`agent/external-sessions.md`](../specs/agent/external-sessions.md)）；依赖方向固定为 `nbook.bots → nbook.agent → nbook.workbench`；命令域白名单 `COMMAND_DOMAINS` 登记的是 `"view"` 而非 `"scene"`；快捷键 `Mod+K` 已被编辑器锁定为 Markdown 插入链接（命令面板为 `Mod+Shift+P`）。
 
 ### 1.4 三维度工作台统一模型、分层顶栏与跨维无损切换契约
 
@@ -90,7 +90,7 @@ flowchart TD
         LD["权威 LayoutDoc (workbench.layout) + ViewContainer 归属"]
         VI["useViewInstances 单视图实例池 (workbench.views)"]
         ED["EditorArea (presentedActive 扩展) + DocumentCoordinator 单文档缓冲池"]
-        BT["nbook.agent.conversation (借出 VIEW_RAIL) + nbook.agent.external-chats"]
+        BT["nbook.agent.conversation (借出 VIEW_RAIL，含外部引擎对话)"]
         SS["WorkspaceSurfaceSession (对话维度 Sheet / 台前双窗 / 手机任务态)"]
     end
 
@@ -123,7 +123,7 @@ flowchart TD
 #### 跨维度无损切换与同组双标签投影四条工程铁律
 
 1. **单实例保活与双对话视图原地切换**：
-   - `对话 ↔ 场景 ↔ IDE` 切换全程复用 `WorkbenchSurface` 同一内容层中的单视图实例（`useViewInstances`）与单文档缓冲（`DocumentStore`）；主对话舞台默认承载 `nbook.agent.conversation`（若该视图此前在 `IDE` 模式被拖为浮动窗，`dialogue` 投影层在呈现时自动将其归位为主舞台，不篡改 `IDE` 的 `floats` 记录）；切至外部引擎（如 Codex）时仅把主舞台承载目标切为同在内容层保活的 `nbook.agent.external-chats`。
+   - `对话 ↔ 场景 ↔ IDE` 切换全程复用 `WorkbenchSurface` 同一内容层中的单视图实例（`useViewInstances`）与单文档缓冲（`DocumentStore`）；主对话舞台默认承载 `nbook.agent.conversation`（若该视图此前在 `IDE` 模式被拖为浮动窗，`dialogue` 投影层在呈现时自动将其归位为主舞台，不篡改 `IDE` 的 `floats` 记录）；切至外部引擎（如 Codex）时主舞台承载目标不变。
 2. **`EditorGroup.vue` `presentedActive` 扩展解决同编辑组双标签并排（修复 P0-1）**：
    - 针对“第 12 章手稿（`tab:t1`）与因果网页面（`tab:t2`）同在唯一编辑组 `g0` 内、台前双窗需同时并排渲染”的核心场景：**严禁另开同章第二份标签（防 `controlSlots` 撤销栈分裂），也严禁直接 `split` 改写底层 `LayoutDoc`（防污染 `IDE` 布局）**。
    - **标准机制**：将 [`EditorGroup.vue`](../../packages/neuro-book/src/plugins/editor/web/components/EditorGroup.vue) 的可见激活判定由单一 `ownGroup.active === props.tabId` 扩展为优先读取外壳传入的呈现激活集 `presentedActiveTabs?: ReadonlySet<string>`（未处于多槽位呈现投影时回退原逻辑，仍共享同一个 `ownGroup`、`EditorDocument` 与单一 `controlSlots` 撤销栈）；`projectDialogueLayout` 直接将选中的两个 `contentKey` 映射到台前左右两个槽位矩形（投影树不写盘，故不受 `LayoutDoc` 写盘出口 `fitsSkeleton` 限制）。
@@ -255,11 +255,11 @@ export interface CreativeBlockMetadata {
 | | 17. 扮演舞台、卡库与状态雷达 | `editor.pages` → `nbook.roleplay.stage`；`workbench.views` → `nbook.roleplay.library`、`nbook.roleplay.radar`；命令 `nbook.roleplay.import-card` | `nbook.roleplay` |
 | | 18. 字数与写作统计 | `editor.pages` → `nbook.stats.dashboard` | `nbook.stats` |
 | | 19. 后台任务、通知与命令面板 | `workbench.views` → `nbook.tasks.list`、`nbook.workbench.notifications`；命令 `nbook.quick-open.open-commands` | `nbook.tasks` / `nbook.workbench` |
-| | 20. 外部 Agent 与插件管理 | `workbench.views` → `nbook.agent.external-chats`；命令 `nbook.settings.open`（直达 `nbook.plugins.installed` 设置页） | `nbook.agent` / `nbook.plugins` |
+| | 20. 外部 Agent 与插件管理 | `workbench.views` → `nbook.agent.conversation`；命令 `nbook.settings.open`（直达 `nbook.plugins.installed` 设置页） | `nbook.agent` / `nbook.plugins` |
 
 - **插件动态入库与 `/` 斜杠菜单无冲突分区**：
   - 任何新启用的官方扩展（如 `nbook.radar`、`nbook.export`）或第三方社区插件（按 [`workbench/views.md`](../specs/workbench/views.md) 前缀规范如 `acme.radar.tension`、`studio.export.epub`）注册的视图与无参页面，零硬编码自动入库 App Library（未声明 `category` 时默认归入 `tools` 且 `libraryOrder = 1000`）；
-  - **与现行 Agent `/` 斜杠命令共存（修复 P0-5）**：不覆盖 `nbook.agent` 已实现的会话斜杠命令（`/compact`、`/reload`、`/fork`、`/rename`、`/mode`、`/clear` 及 `agent.extensions` 命令）；工作台经 `nb-agent-ui` 触发器扩展协议将创作积木作为 `/` 候选弹层的**第二分组（「打开创作工具」分区）**注入（回车直开居中 Sheet，`Shift+Enter` 并排拉入台前同台）。`nbook.agent.external-chats`（Codex）输入框保持原生行为，由右侧 Dock 与顶栏一致承载积木唤出。
+  - **与现行 Agent `/` 斜杠命令共存（修复 P0-5）**：不覆盖 `nbook.agent` 已实现的会话斜杠命令（`/compact`、`/reload`、`/fork`、`/rename`、`/mode`、`/clear` 及 `agent.extensions` 命令）；工作台经 `nb-agent-ui` 触发器扩展协议将创作积木作为 `/` 候选弹层的**第二分组（「打开创作工具」分区）**注入（回车直开居中 Sheet，`Shift+Enter` 并排拉入台前同台）。用外部引擎说话时输入框保持原生行为，由右侧 Dock 与顶栏一致承载积木唤出。
 
 ### 3.2 多方位光学 Dock 四段架构与 L1 精准确定性「此刻相关」引擎
 
@@ -389,7 +389,7 @@ export interface WorkspaceSurfaceSession {
     readonly version: 1;
     readonly engine: "stage-set";
     /** 当前对话主舞台承载的视图（内置搭档对话 vs 外部 Agent 对话） */
-    readonly activeDialogueViewId: "nbook.agent.conversation" | "nbook.agent.external-chats";
+    readonly activeDialogueViewId: "nbook.agent.conversation";
     /** 当前会话所有已召出表面的权威表（上限 12 个槽位） */
     readonly slots: Readonly<Record<string, SurfaceSlot>>;
     /** 命名幕组清单与当前台前激活幕组（null 表示主对话独占舞台） */
@@ -607,7 +607,7 @@ export interface CustomSceneRecordV1 {
    - 顶栏右侧搭档浮屉、Stage 3a 光学书库右栏上半区，以及“常驻搭档侧栏”对照态，统一复用 [`workbench/views.md`](../specs/workbench/views.md) 输出 21 的 **`VIEW_RAIL` 视图段借用协议**：当浮屉/书库展开时，`nbook.workbench` 将宿主槽位的 DOM 节点经 `ViewRail.setPlacement` 借给 `nbook.agent.conversation`，由其内部 `Teleport` 渲染唯一一份完整的 `联系人 → 主/副聊天（含新建/改名/删除） → 派出会话 + persona.md / memory/ / 目录直达` 三层树。
 2. **外部 Agent（Codex 及后续 Antigravity / ACP）双视图舞台切换与安全隔离**：
    - 搭档面板底部独立列出「外部 Agent 引擎」入口（不混入内置 Bot 的 `bots://` 目录）；
-   - 点击切换至 Codex 时，工作台仅将 `WorkspaceSurfaceSession.activeDialogueViewId` 切换为 `nbook.agent.external-chats`（[`agent/external-sessions.md`](../specs/agent/external-sessions.md)），主对话舞台原地无缝呈现 Codex 会话及其专属模型/思考等级/额度控件，右侧光学 Dock、居中 Sheet、台前双窗与手机悬浮任务条 100% 保持协同；
+   - 点击切换至 Codex 时，工作台不换视图，仍是 `nbook.agent.conversation`（[`agent/external-sessions.md`](../specs/agent/external-sessions.md)），主对话舞台原地无缝呈现 Codex 会话及其专属模型/思考等级/额度控件，右侧光学 Dock、居中 Sheet、台前双窗与手机悬浮任务条 100% 保持协同；
    - 底层安全隔离契约零妥协：外部 Agent 照旧经 `nbook.mcp-server` 会话凭据鉴权、开线程强制核对 `thread/memoryMode = disabled`（失败即 `memory-not-isolated` 拒发），其对开放工具的写入审批卡统一汇入当前输入框审批位与手机端任务中心「待你拍板」队列（作用域严格锁定单场外部对话）。
 
 ### 7.3 长篇巨著（450 章 / 1500 拍，乃至 1000–10000 章）性能预算与三条平台前置铁律（修复 P0-2）

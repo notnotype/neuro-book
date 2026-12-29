@@ -37,6 +37,9 @@ export interface ModelSwitcherOptions {
     /** 不装配会话、只读它的日志：启动时插件自己的 profile 还没交出去，这时打开会话会一直等下去。读不出为 null。 */
     readonly readLog: (id: string) => Promise<readonly LogEvent[] | null>;
     readonly header: (id: string) => Promise<StorageResult<SessionHeader>>;
+    /** 建一个空的内置会话，交回它的 id。 */
+    readonly createSession: (project: string | null, title: string) => Promise<{readonly ok: true; readonly id: string} | {readonly ok: false; readonly code: string}>;
+    readonly discardSession: (id: string) => Promise<void>;
     readonly models: ModelPort;
     /** 这个引擎在设置里开着没有。 */
     readonly isRuntimeEnabled: (runtime: ExternalRuntime) => boolean;
@@ -50,6 +53,7 @@ export interface SwitchRequest {
     readonly from: SwitchModel;
     readonly to: SwitchModel;
 }
+export type AdoptResult = {readonly ok: true; readonly session: string} | ({readonly ok: false} & SwitchFailure);
 export type SwitchResult = {readonly ok: true; readonly chat: string | null} | ({readonly ok: false} & SwitchFailure);
 
 /** 交接里任何一步走不下去：带着写给用户的原因跳到出口。 */
@@ -111,6 +115,29 @@ export class ModelSwitcher {
         } finally {
             release?.();
             this.#active.delete(caller);
+        }
+    }
+
+    /** 给没有承载会话的一场建一个接住它；已经有的交回那一个。占住这一场再建：两个窗口同时来只建一个。 */
+    async adopt(chat: string): Promise<AdoptResult> {
+        const {chats} = this.options;
+        if (chats.stopping) return {ok: false, code: "agent-stopping"};
+        const header = chats.headerOf(chat);
+        if (header === null) return {ok: false, code: "session-gone"};
+        if (header.caller !== undefined) return {ok: true, session: header.caller};
+        if (this.#active.has(chat)) return {ok: false, code: "busy"};
+        this.#active.add(chat);
+        const release = chats.hold([chat]);
+        try {
+            if (release === null) return {ok: false, code: "running"};
+            const created = await this.options.createSession(header.project, header.title);
+            if (!created.ok) return {ok: false, code: "write-failed", detail: created.code};
+            if ((await chats.carryBy(chat, created.id)).ok) return {ok: true, session: created.id};
+            await this.options.discardSession(created.id);
+            return {ok: false, code: "write-failed"};
+        } finally {
+            release?.();
+            this.#active.delete(chat);
         }
     }
 

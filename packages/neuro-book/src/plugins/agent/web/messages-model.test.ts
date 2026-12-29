@@ -70,7 +70,7 @@ const published = (provider: SessionOwnerProvider) => gatedProvider({published: 
 /** 会话头里的归属：`bot-lyra` 与 `bot-lyra.c1` 都是星璃的，别的会话没有归属。 */
 const ownerOfId = (id: string): SessionOwner | null => (id.startsWith("bot-") ? {plugin: "nbook.bots", id: id.slice(4).split(".")[0]!} : null);
 
-function setup(options: {hasModel?: boolean | null; contacts?: OwnerContact[]} = {}) {
+function setup(options: {hasModel?: boolean | null; contacts?: OwnerContact[]; externalUnread?: (sessionId: string) => boolean} = {}) {
     const bots = provider(options.contacts);
     const providers = shallowRef([{plugin: "nbook.bots", provider: published(bots.value)}]);
     const notices: string[] = [];
@@ -116,6 +116,7 @@ function setup(options: {hasModel?: boolean | null; contacts?: OwnerContact[]} =
     const model = createMessagesModel({
         host,
         opener,
+        ...(options.externalUnread === undefined ? {} : {externalUnread: options.externalUnread}),
         providers: () => providers.value,
         selectSession: (id) => {
             selectedSessions.push(id);
@@ -141,6 +142,15 @@ describe("消息视图的状态", () => {
         expect(model.sections.value[0]!.state).toEqual({kind: "failed", message: "读不到联系人（disconnected）"});
         providers.value = [];
         expect(model.sections.value).toEqual([]);
+    });
+
+    it("主对话换到外部模型后没看过的回复算进这个联系人的未读，看过就退回自己的数", () => {
+        const outside = ref<readonly string[]>(["bot-vega"]);
+        const {model} = setup({externalUnread: (id) => outside.value.includes(id)});
+        const unread = () => model.sections.value[0]!.contacts.map((contact) => [contact.name, contact.unread]);
+        expect(unread()).toEqual([["星璃", 2], ["织女", 1]]);
+        outside.value = [];
+        expect(unread()).toEqual([["星璃", 2], ["织女", 0]]);
     });
 
     it("点联系人：取到主对话后在聊天区打开、选中这个联系人；取不到写原因，重试再取", async () => {

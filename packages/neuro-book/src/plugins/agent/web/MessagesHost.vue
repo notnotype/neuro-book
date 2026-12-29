@@ -15,7 +15,7 @@
 import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import type {ShallowRef} from "vue";
 
-import type {MessagesAddBot, MessagesTreeAction} from "@notnotype/nb-agent-ui";
+import type {AgentViewAction, MessagesAddBot, MessagesLooseChat, MessagesTreeAction} from "@notnotype/nb-agent-ui";
 
 import {IconButton} from "@notnotype/nb-ui/components";
 import {AgentMessages, AgentMessagesList} from "@notnotype/nb-agent-ui/vue";
@@ -29,6 +29,7 @@ import BotQuickSwitch from "./components/BotQuickSwitch.vue";
 import {pickQuickSwitchContacts} from "./components/quick-switch";
 import ContactCover from "./components/ContactCover.vue";
 import type {ContactCoverState} from "./components/ContactCover.vue";
+import SessionManage from "./components/SessionManage.vue";
 import ConversationHost from "./ConversationHost.vue";
 import type {ContactOpener} from "./contact-opener";
 import type {ChatTrees, ChatTreesHost} from "./chat-trees";
@@ -52,6 +53,11 @@ const props = defineProps<{
     opener: ContactOpener;
     list: SessionListStore;
     providers: readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
+    /** 名单里不归哪个 Bot 的对话（`external-conversations.ts`），与它们改名、归档之后重取。 */
+    chats: readonly MessagesLooseChat[];
+    refreshChats: () => Promise<void>;
+    /** 会话接着的外部对话有没有没看过的回复。 */
+    externalUnread: (sessionId: string) => boolean;
     /** 有没有模型（`model-gate.ts`）：为 false 且没有打开的会话时聊天区盖第一屏（conversation.md 输出 79）。 */
     hasModel: boolean | null;
     /** 窗口的“接上模型”（`model-gate.ts`）与这个位置在其中的名字。 */
@@ -120,6 +126,7 @@ const model = createMessagesModel({
     providers: () => props.providers,
     selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
     statusOf: (sessionId) => props.statusOf(sessionId),
+    externalUnread: (sessionId) => props.externalUnread(sessionId),
     treeOf: (plugin, provider, contact) => props.trees.treeOf(plugin, provider, contact),
     texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
     notify: (message) => props.notify(message),
@@ -308,6 +315,21 @@ function onTree(key: string, action: MessagesTreeAction): void {
     });
 }
 
+const rootRef = ref<HTMLElement | null>(null);
+const manageRef = ref<InstanceType<typeof SessionManage> | null>(null);
+/** 名单可能画在这里，也可能借给了右轨或浮层：在整页里找那一行。 */
+const chatRow = (id: string): HTMLElement | null => [...document.querySelectorAll<HTMLElement>("[data-messages-chat-row]")].find((row) => row.dataset.messagesChatRow === id) ?? rootRef.value;
+const chatOf = (id: string) => props.chats.find((chat) => chat.id === id) ?? null;
+function onChat(action: AgentViewAction): void {
+    if (action.type === "session.select") {
+        openChat(action.sessionId);
+        return;
+    }
+    if (manageRef.value?.handle(action) === true) return;
+    props.host.act(action);
+    void props.refreshChats();
+}
+
 // ─── 名单的加号（bots/view.md 输出 10） ─────────────────────────────────
 
 /** 能添联系人的第一个提供者；没有时名单上没有加号。 */
@@ -386,7 +408,7 @@ defineExpose({
 </script>
 
 <template>
-    <div class="h-full w-full" :style="ownHeadStyle" data-messages-host>
+    <div ref="rootRef" class="h-full w-full" :style="ownHeadStyle" data-messages-host>
         <AgentMessages
             ref="messagesRef"
             v-model:bot-query="botQuery"
@@ -394,12 +416,14 @@ defineExpose({
             :expanded="expanded"
             :weak="weak"
             :sections="sections"
+            :chats="props.chats"
             :selected="selected"
             :selected-session="selectedSession"
             :add-bot="addBot"
             :now="props.list.now.value"
             @open-contact="openContact"
             @tree="onTree"
+            @chat="onChat"
             @retry-contacts="model.retryContacts"
             @pin-contact="(key, pinned, settled) => void model.pinContact(key, pinned).finally(settled)"
             @show-list="() => void showList()"
@@ -423,6 +447,7 @@ defineExpose({
                         ref="floatListRef"
                         v-model:bot-query="botQuery"
                         :sections="sections"
+                        :chats="props.chats"
                         :selected-contact="currentContactKey"
                         :selected-session="selectedSession"
                         :now="props.list.now.value"
@@ -434,6 +459,7 @@ defineExpose({
                         @escape-search="focusComposer"
                         @pin-contact="(key, pinned, settled) => void model.pinContact(key, pinned).finally(settled)"
                         @tree="onTree"
+                        @chat="onChat"
                     />
                 </template>
                 <div class="relative flex h-full min-h-0 w-full flex-col">
@@ -466,6 +492,7 @@ defineExpose({
                 </div>
             </BotFloatShell>
         </AgentMessages>
+        <SessionManage ref="manageRef" :host="props.host" :row-of="chatRow" :describe="chatOf" :renamed="props.refreshChats" />
     </div>
 </template>
 

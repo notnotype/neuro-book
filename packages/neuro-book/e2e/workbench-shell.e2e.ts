@@ -78,7 +78,6 @@ const EXPLORER = "nbook.explorer";
 const CONVERSATION = "nbook.agent.conversation";
 const CHAPTER_CHEAT = "nbook.plot.chapter-cheat";
 const SESSION_GROUPS = "nbook.agent.session-groups";
-const EXTERNAL_CHATS = "nbook.agent.external-chats";
 const ROLEPLAY_RADAR = "nbook.roleplay.radar";
 const WORKFLOW_RUNS = "nbook.workflow.runs";
 /** 内置容器“项目”：资源管理器与测试视图声明在它里面，活动栏上是一个入口（输出 22、41）。 */
@@ -295,8 +294,8 @@ test.describe("产品页", () => {
         await expect(leaf(page, "sidebar")).toHaveCount(0);
         await expect(leaf(page, "auxiliarybar")).toHaveCount(0);
         const toggle = regionToggle(page, "auxiliarybar");
-        // “会话”“Codex”、剧情的“本章剧情”、扮演的“雷达”与“工作流运行”默认也在右栏：先把它们挪去底部面板并收起底部面板，让右栏只剩消息视图，再测拖空右栏。
-        for (const view of [SESSION_GROUPS, CHAPTER_CHEAT, EXTERNAL_CHATS, ROLEPLAY_RADAR, WORKFLOW_RUNS]) {
+        // “会话”、剧情的“本章剧情”、扮演的“雷达”与“工作流运行”默认也在右栏：先把它们挪去底部面板并收起底部面板，让右栏只剩消息视图，再测拖空右栏。
+        for (const view of [SESSION_GROUPS, CHAPTER_CHEAT, ROLEPLAY_RADAR, WORKFLOW_RUNS]) {
             // 前一个搬走后右栏切到相邻的容器，可能正好是这一个；再点按下的入口会把右栏收起来。
             const entry = page.locator(`[data-rail="auxiliarybar"] [data-tool-entry="view:${view}"]`);
             if (await entry.getAttribute("aria-pressed") !== "true") await entry.click();

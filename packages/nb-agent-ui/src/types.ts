@@ -1019,6 +1019,8 @@ export type AgentSessionListItem = {
     archived?: boolean;
     /** 会话面板：有没看过的回复，标题前画一个点。 */
     unread?: boolean;
+    /** 行菜单里有“删除…”；面板的 `deletable` 为真时每一行都有。 */
+    deletable?: boolean;
     /** 需要注意的一句，提醒色另起一行，例如“读到 38.12，早于你现在的位置”；图标缺省 i-lucide-circle-alert。 */
     note?: {text: string; icon?: string};
     /** 会话面板：父会话的 id。父会话也在条目里时，这一行挂在它下面；父会话不在条目里的不列出。 */
@@ -1066,6 +1068,20 @@ export type MessagesContact = {
     readonly othersUnread?: boolean;
     /** 名下的几场聊天（AgentChatTree）；不给或为 null 时这一行没有展开的箭头。 */
     readonly tree?: MessagesChatTree | null;
+};
+
+/** 名单里一场不归任何联系人的对话（AgentMessagesChatRow.md）：与联系人按最近活动混排。 */
+export type MessagesLooseChat = {
+    readonly id: string;
+    /** 没起名为空串。 */
+    readonly title: string;
+    /** 来源的图标与名字（用的哪个引擎）。 */
+    readonly icon: string;
+    readonly source: string;
+    readonly at: number;
+    readonly activity: "idle" | "running" | "waiting";
+    readonly unread: boolean;
+    readonly deletable?: boolean;
 };
 
 /** 名单里一个联系人下面的一层：几场聊天、它们派出去的活、人设与记忆（AgentChatTree.md）。 */

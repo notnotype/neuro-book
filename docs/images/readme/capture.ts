@@ -290,7 +290,7 @@ const SHOTS: readonly Shot[] = [
             await page.keyboard.press("Control+Shift+P");
             await page.keyboard.type("和 Codex 说话");
             await page.getByRole("option", {name: /和 Codex 说话/u}).first().click();
-            const view = page.locator("[data-external-chats]");
+            const view = page.locator("[data-messages-chat]");
             await say(page, view, "读 manuscripts.binder/00002-用钱说话.md 这一章，钱数前后对得上吗？", CODEX_ANSWER.slice(0, 8));
         },
     },

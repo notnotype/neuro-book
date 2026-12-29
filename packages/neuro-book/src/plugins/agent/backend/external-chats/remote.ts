@@ -84,6 +84,7 @@ export function modelSwitchRemote(switcher: ModelSwitcher): RemoteImplementation
         methods: {
             // 窗口撤销这次调用、关掉页面都中止 `signal`：没换成的照取消收场。
             run: async (request, context) => context.ok(await switcher.run(request, context.signal)),
+            adopt: async ({chat}, context) => context.ok(await switcher.adopt(chat)),
         },
         events: {
             stage: {

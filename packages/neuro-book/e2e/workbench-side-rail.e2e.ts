@@ -68,9 +68,6 @@ const DELTA_CONTAINER = `view:${D}`;
 /** 产品的“会话”视图（conversation.md 输出 82）：缺省也在右栏、自己一个容器，排在样例丁后面。 */
 const GROUPS = "nbook.agent.session-groups";
 const GROUPS_CONTAINER = `view:${GROUPS}`;
-/** 产品的“Codex”视图（agent/external-sessions.md）：同样自己一个容器，排在“会话”后面。 */
-const CHATS = "nbook.agent.external-chats";
-const CHATS_CONTAINER = `view:${CHATS}`;
 /** 产品的“工作流运行”视图（ui/workflow-view.md）：同样自己一个容器，排在最后。 */
 const RUNS = "nbook.workflow.runs";
 const RUNS_CONTAINER = `view:${RUNS}`;
@@ -203,7 +200,6 @@ test.describe("产品页：右轨", () => {
         await open(page);
         await floatView(page, D);
         await floatView(page, GROUPS);
-        await floatView(page, CHATS);
         await floatView(page, RUNS);
         await expect(rail(page)).toHaveCount(1);
         await expect(railEntries(page)).toHaveCount(1);
@@ -220,7 +216,6 @@ test.describe("产品页：右轨", () => {
         await open(page);
         await floatView(page, D);
         await floatView(page, GROUPS);
-        await floatView(page, CHATS);
         await floatView(page, RUNS);
         await floatView(page, CONVERSATION);
         await expect(rail(page)).toHaveCount(0);
@@ -306,7 +301,7 @@ test.describe("产品页：右轨", () => {
     test("拖一个工具视图到右轨两个入口之间：右栏多一个只含它的容器并切到它，预览里零写入（输出 50、45）", async ({page}) => {
         await open(page);
         const before = await railEntryIds(page);
-        expect(before).toEqual([before[0], DELTA_CONTAINER, GROUPS_CONTAINER, CHATS_CONTAINER, RUNS_CONTAINER]);
+        expect(before).toEqual([before[0], DELTA_CONTAINER, GROUPS_CONTAINER, RUNS_CONTAINER]);
         const writes = await settledWrites(page, database());
         const gap = await gapBetween(railEntries(page).nth(0), railEntries(page).nth(1));
         await pickUp(page, tab(page, EXPLORER));
@@ -317,7 +312,7 @@ test.describe("产品页：右轨", () => {
         expect(await layoutWrites(page, database())).toBe(writes);
         await release(page);
 
-        await expect.poll(() => railEntryIds(page)).toEqual([before[0], "custom", DELTA_CONTAINER, GROUPS_CONTAINER, CHATS_CONTAINER, RUNS_CONTAINER]);
+        await expect.poll(() => railEntryIds(page)).toEqual([before[0], "custom", DELTA_CONTAINER, GROUPS_CONTAINER, RUNS_CONTAINER]);
         await expect.poll(() => layoutWrites(page, database())).toBe(writes + 1);
         const created = railEntries(page).nth(1);
         await expect(created).toHaveAttribute("aria-pressed", "true");

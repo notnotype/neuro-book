@@ -46,8 +46,8 @@ export interface Position {
     turnOff(runtime: ExternalRuntime): void;
 }
 let windows = 0;
-/** 一个对话位置。`drafts` 传同一份就是重新打开页面。 */
-export async function openPosition(serverUrl: string, {builtin = true, models = [BUILTIN], drafts = new Map<string, string>(), imagesReady = Promise.resolve(), builtinUploads = () => true, roles = null}: {readonly builtin?: boolean; readonly models?: readonly ComposerModelView[]; readonly drafts?: Map<string, string>; readonly imagesReady?: Promise<void>; readonly builtinUploads?: () => boolean; readonly roles?: readonly RoleOption[] | null} = {}): Promise<Position> {
+/** 一个对话位置。`drafts` 与 `recent` 传同一份就是重新打开页面。 */
+export async function openPosition(serverUrl: string, {builtin = true, models = [BUILTIN], drafts = new Map<string, string>(), imagesReady = Promise.resolve(), builtinUploads = () => true, roles = null, recent = {current: null}}: {readonly builtin?: boolean; readonly models?: readonly ComposerModelView[]; readonly drafts?: Map<string, string>; readonly imagesReady?: Promise<void>; readonly builtinUploads?: () => boolean; readonly roles?: readonly RoleOption[] | null; readonly recent?: {current: string | null}} = {}): Promise<Position> {
     const origin = (): string => new URL(serverUrl).origin;
     windows += 1;
     const page = await openTestWindow(`${origin()}/`, `unified-${String(windows)}`);
@@ -98,9 +98,10 @@ export async function openPosition(serverUrl: string, {builtin = true, models = 
         isShown: (chat) => host.external.shownChat.value === chat,
     });
     const schedule = (): (() => void) => () => undefined;
+    const recentStore = {read: async () => recent.current, write: (id: string | null) => void (recent.current = id)};
     const native = createSessionHost({
         remote: sessions, project: null, projectName: null, now: () => Date.now(), schedule, text, newId: () => crypto.randomUUID(),
-        recent: {read: async () => null, write: () => undefined},
+        recent: recentStore,
         warnCost: () => 0, resumeMode: () => "merge", rememberRules: async () => ({ok: true}),
         models: () => (builtin ? [...models] : []), roles: () => roles, groups: () => [{id: "local", name: "本机"}], providers: () => null,
         drafts: draftStore,
@@ -114,11 +115,11 @@ export async function openPosition(serverUrl: string, {builtin = true, models = 
         createLane: (lane) => createExternalChats({
             remote: chatsRemote, approvals, project: null, now: () => Date.now(), schedule, text, formatTime: String, drafts: draftStore, lane, runtimes: statuses,
             attachments: {upload: (scope, file) => upload(`external-chats/attachments/${encodeURIComponent(scope)}`, file)},
-            recent: {read: async () => null, write: () => undefined}, pick: {read: async () => null, write: () => undefined},
             copy: () => undefined, openLink: () => undefined, openAddress: () => undefined, openManager: () => undefined,
             defaults: () => ({model: null, effort: null}), executable: () => "", notify: (message) => void notices.push(message.key), report: fail,
         }),
         switches,
+        recent: recentStore,
         legs: createLegReader({remote: chatsRemote, failureText: (failure) => failure.code, report: fail}),
         schedule: (run, delay) => {
             const timer = setTimeout(run, delay);
@@ -182,3 +183,21 @@ export const say = (place: Position, text: string): void => {
 export const answered = (place: Position, count: number) => until(`答完 ${String(count)} 句`, () => ctx(place).run.status === "idle" && ctx(place).messages.filter((item) => item.kind === "assistant" && item.text !== "").length === count);
 /** 清单里第一个外部模型。 */
 export const firstOf = (place: Position, runtime: ExternalRuntime): string => ctx(place).composer.models.find((item) => item.groupId === `external:${runtime}`)!.key;
+/** 从前在独立视图里开的一场：没有承载它的会话。 */
+export async function legacy(place: Position, text: string): Promise<string> {
+    const created = await place.chats.create({project: null});
+    if (!created.ok) throw new Error(created.code);
+    const {chat} = created.value;
+    const sent = await place.chats.send({chat, text});
+    if (!sent.ok) throw new Error(sent.code);
+    await until("旧对话答完", async () => {
+        const list = await place.chats.list({});
+        const found = list.ok ? list.value.items.find((item) => item.id === chat) : undefined;
+        return found?.running === false && found.outcome === "completed";
+    });
+    return chat;
+}
+export const sessionCount = async (place: Position): Promise<number> => {
+    const list = await place.sessions.list({});
+    return list.ok ? list.value.length : -1;
+};

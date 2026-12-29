@@ -26,10 +26,11 @@ import {storageBrowserPlugin} from "nbook/plugins/storage/web/plugin";
 import {workbenchBrowserPlugin} from "nbook/plugins/workbench/web/plugin";
 
 import {ADHOC_PROFILE, MAIN_PROFILE} from "./shared/contracts";
+import {externalChatsContract} from "./shared/external-chats";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
 import {agentWorld} from "./testing/world";
 import type {AgentWorld} from "./testing/world";
-import {agentBrowserPlugin, FOCUS_SESSION_COMMAND} from "./web/plugin";
+import {agentBrowserPlugin, FOCUS_SESSION_COMMAND, OPEN_ANTIGRAVITY_COMMAND, OPEN_CODEX_COMMAND} from "./web/plugin";
 
 let root = "";
 beforeAll(async () => {
@@ -137,6 +138,38 @@ describe("focus-session 按祖先判归属（conversation.md 输出 53）", () =
         } finally {
             await w.close();
             endpoint.stop();
+        }
+    });
+});
+
+describe("外部对话的入口都落到消息视图（external-sessions.md“旧的外部对话”）", () => {
+    test("“和 Codex / Antigravity 说话”新开一场内置会话再揭示消息视图；引擎关着也一样；旧外部对话按 id 打开到消息视图，找不到的交回失败", async () => {
+        const w = await agentWorld(join(root, "talk-with"), {withoutModels: true, plugins: [at("server", storageBackendPlugin)], userSettings: {"nbook.agent/codexPath": "/nowhere/codex", "nbook.agent/antigravityPath": "/nowhere/agy", "nbook.agent/antigravityEnabled": false}});
+        try {
+            const commands = await windowCommands(w, "talk");
+            const sessions = async (): Promise<number> => {
+                const listed = await w.service.list({});
+                return listed.ok ? listed.value.length : -1;
+            };
+            expect(await sessions()).toBe(0);
+            // 工作台没挂起来，揭示视图的命令自己失败：原因来自工作台的布局，说明走到了 `nbook.view.open`，会话已经建好。
+            const codex = await commands.execute(OPEN_CODEX_COMMAND, {});
+            expect(String(reasonOf(codex))).toContain("layoutReady");
+            expect(await sessions()).toBe(1);
+            // 刚才那场还没说过话：换一家就用它，不再多建。
+            const antigravity = await commands.execute(OPEN_ANTIGRAVITY_COMMAND, {});
+            expect(String(reasonOf(antigravity))).toContain("layoutReady");
+            expect(await sessions()).toBe(1);
+
+            const {remote} = await w.window("external");
+            const created = await remote.use(externalChatsContract).create({project: null});
+            if (!created.ok) throw new Error(created.code);
+            expect(String(reasonOf(await commands.execute(FOCUS_SESSION_COMMAND, {sessionId: created.value.chat})))).toContain("layoutReady");
+            const missing = await commands.execute(FOCUS_SESSION_COMMAND, {sessionId: "chat-00000000-0000-4000-8000-000000000000"});
+            expect(reasonCode(missing)).toBe("not-found");
+            expect(await sessions()).toBe(1);
+        } finally {
+            await w.close();
         }
     });
 });

@@ -829,9 +829,6 @@
         },
         "session-groups": {
             "title": "Sessions"
-        },
-        "external-chats": {
-            "title": "External Agents"
         }
     },
     "editorPages": {
@@ -1507,13 +1504,6 @@
         }
     },
     "externalChats": {
-        "welcome": "Chat with {{agent}}",
-        "runtimeSwitch": "Choose external agent",
-        "starters": {
-            "read": "Read the latest chapter and comment on its pacing",
-            "fix": "Find inconsistencies in the latest chapter",
-            "list": "List the foreshadowing in this book that hasn't paid off yet"
-        },
         "loadFailed": "This conversation could not be loaded",
         "listFailed": "The conversation list could not be loaded ({{code}})",
         "sendFailed": "Not sent ({{code}})",
@@ -1538,7 +1528,6 @@
         "remove": "Delete",
         "retry": "Try again",
         "guide": "Installation guide",
-        "locate": "Set program location",
         "approval": {
             "expired": "Not approved in time, so it did not run",
             "disabled": "External agent calls are turned off, so it did not run"
@@ -1603,11 +1592,8 @@
         },
         "resetsAt": "It resets at {{time}}.",
         "usage": {
-            "title": "{{agent}} usage",
-            "refresh": "Refresh usage",
             "loading": "Loading usage",
             "updatedAt": "Updated {{time}}",
-            "used": "{{percent}}% used",
             "none": "{{agent}} didn't report any limits for this account",
             "failed": "Couldn't load your usage. Refresh to try again",
             "window": {

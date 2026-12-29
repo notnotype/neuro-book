@@ -161,6 +161,8 @@ const RETIRED_VIEWS: readonly string[] = [
     "nbook.bots.chat",
     // 并进消息视图的会话列表；消息视图也用 `replaces` 点名它，这里兜住 Agent 插件没启用的窗口。
     "nbook.agent.sessions",
+    // 并进消息视图的“外部 Agent”视图。
+    "nbook.agent.external-chats",
 ];
 
 function retireReplacedViews(doc: LayoutDoc, catalog: ViewCatalog): LayoutDoc {

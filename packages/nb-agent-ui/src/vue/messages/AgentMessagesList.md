@@ -26,6 +26,7 @@
 - 用户经菜单置顶或取消置顶的那一行：等 `sections` 里它的置顶状态变成选的那样（宿主重排之后），把它滚进列表区的视野（贴最近的一边，只滚列表区）；收到消息引起的重排不滚动。只等这一次置顶的结果：宿主调 `settled` 之后的这一轮刷新里还没变成选的那样（失败、没有变化），就不再等，之后别的窗口或侧轨头像让这一行换位都不滚。
 - 行换位置时有移动的过渡（`transform`，`--motion-move` 配 `--ease-layout`），只在行的集合没变、不在搜索、不是第一次有最后一句话（之前每个联系人的 `last` 都是 null）时有；其余直接换位。行只是换位置，出现与消失不做过渡。
 - 联系人按 `sections` 分段（每个贡献方一段，段之间不画标题）：加载中写“正在加载…”；失败写原因与“重试”（发 `retry-contacts`）；所有段都读到了、一个联系人都没有时写“还没有 bot”。搜索没有命中写“没有匹配的 bot”。
+- `chats` 里是不归任何联系人的对话，每场一行（[`AgentMessagesChatRow`](AgentMessagesChatRow.md)）：排在第一段里，按 `at` 与没置顶的联系人的 `last.at` 比先后，置顶的联系人始终在前；没有单独的一组。有它们时分组标题写“对话”，没有时仍写“Bots”。搜索按标题筛。点行与行菜单都发 `chat`。
 - 名单自己不定宽，宽由外框给（视图段展开的宽度）；行内文字单行省略号截断，时间与未读数固定在右边。
 
 ## 数据
@@ -34,6 +35,8 @@
 type AgentMessagesListProps = {
     /** 联系人，按贡献方分段。 */
     sections: readonly MessagesContactSection[];
+    /** 不归任何联系人的对话，与联系人混排。默认空。 */
+    chats?: readonly MessagesLooseChat[];
     /** 选中的联系人的 `key`；没有为 null。 */
     selectedContact: string | null;
     /** 聊天区开着的会话：展开着的联系人标它下面的那一场。默认 null。 */
@@ -65,10 +68,12 @@ type AgentMessagesListEmits = {
     (e: "pin-contact", key: string, pinned: boolean, settled: () => void): void;
     /** 联系人下面那一层的动作（AgentChatTree），`key` 是哪个联系人。 */
     (e: "tree", key: string, action: MessagesTreeAction): void;
+    /** 不归任何联系人的那几行：`session.select`、`session.rename`、`session.archive`、`session.delete`；改名与删除的确认归宿主。 */
+    (e: "chat", action: AgentViewAction): void;
 };
 ```
 
-类型 `MessagesContactSection`、`MessagesContact`、`MessagesAddBot` 见 `src/types.ts`。expose `focusSearch()`：直接聚焦并选中搜索框。attrs 透传到根元素。
+类型 `MessagesContactSection`、`MessagesContact`、`MessagesLooseChat`、`MessagesAddBot` 见 `src/types.ts`。expose `focusSearch()`：直接聚焦并选中搜索框。attrs 透传到根元素。
 
 ## 状态
 

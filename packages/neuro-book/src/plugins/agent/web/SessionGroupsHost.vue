@@ -29,7 +29,6 @@ const props = defineProps<{
     host: SessionHost;
     list: SessionListStore;
     pickProfile: () => Promise<string | null | undefined>;
-    labels: {readonly renameTitle: string; readonly rename: string; readonly cancel: string};
     providers: readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
     trees: DispatchTrees;
     locale: "zh-CN" | "en-US";
@@ -139,7 +138,7 @@ function retry(key: string): void {
 
 <template>
     <div ref="rootRef" class="h-full w-full" data-session-groups>
-        <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" :labels="props.labels" :list-title="groups.length > 0 ? t('conversation.dispatch.own') : null" @opened="props.opened">
+        <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" :list-title="groups.length > 0 ? t('conversation.dispatch.own') : null" @opened="props.opened">
             <template #lead>
                 <AgentWorkGroups :groups="groups" :highlight="highlight" :locale="props.locale" @toggle-group="toggle" @show-work="show" @stop-work="stop" @retry-group="retry" />
             </template>

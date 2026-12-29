@@ -8,7 +8,7 @@ import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {defineComponent, h, nextTick, onMounted, ref, TransitionGroup} from "vue";
 
-import type {MessagesAddBot, MessagesContactSection} from "../../types";
+import type {MessagesAddBot, MessagesContactSection, MessagesLooseChat} from "../../types";
 import AgentMessages from "./AgentMessages.vue";
 import AgentMessagesList from "./AgentMessagesList.vue";
 import type {MessagesSegmentPlacement} from "./placement";
@@ -842,5 +842,62 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
         await createBtn.trigger("click");
         expect(view.emitted("tree")?.at(-1)).toEqual(["nbook.bots/lyra", {type: "chat.create"}]);
         view.unmount();
+    });
+});
+
+describe("不归任何联系人的对话（AgentMessagesChatRow.md）", () => {
+    const LOOSE: MessagesLooseChat[] = [
+        {id: "chat-old", title: "旧稿的伏笔", icon: "i-lucide-rocket", source: "Antigravity", at: NOW - 90_000, activity: "idle", unread: false, deletable: true},
+        {id: "chat-new", title: "", icon: "i-lucide-square-terminal", source: "Codex", at: NOW - 10_000, activity: "waiting", unread: true},
+    ];
+    const pinned: MessagesContactSection[] = [{...SECTIONS[0]!, contacts: SECTIONS[0]!.contacts.map((contact, index) => (index === 0 ? {...contact, pinnedAt: 1} : contact))}];
+    const order = (): string[] => $$("[data-messages-chat-row], [data-messages-contact]").map((row) => row.dataset.messagesChatRow ?? row.dataset.messagesContact!);
+    const open = (props: Record<string, unknown> = {}) => mount(AgentMessagesList, {props: {sections: SECTIONS, chats: LOOSE, selectedContact: null, now: NOW, locale: "zh-CN", ...props}, attachTo: document.body});
+
+    it("与联系人按最近活动排在一起，置顶的联系人始终在前；没有单独的一组", () => {
+        const wrapper = open();
+        expect(order()).toEqual(["chat-new", "nbook.bots/lyra", "chat-old", "nbook.bots/vega", "nbook.bots/nova"]);
+        expect($$(".acv-messages-list__section-label").map((label) => label.textContent)).toEqual(["对话"]);
+        wrapper.unmount();
+        const other = open({sections: pinned});
+        expect(order()).toEqual(["nbook.bots/lyra", "chat-new", "chat-old", "nbook.bots/vega", "nbook.bots/nova"]);
+        other.unmount();
+    });
+
+    it("一行写标题与来源，等你处理写状态，没看过的画一个点；开着的那一场标当前；搜索按标题筛", async () => {
+        const wrapper = open({selectedSession: "chat-old"});
+        const row = (id: string): HTMLElement => $(`[data-messages-chat-row="${id}"]`)!;
+        expect(row("chat-old").textContent).toContain("旧稿的伏笔");
+        expect(row("chat-old").textContent).toContain("Antigravity");
+        expect(row("chat-new").textContent).toContain("未命名会话");
+        expect(row("chat-new").textContent).toContain("等你处理");
+        expect([row("chat-old"), row("chat-new")].map((item) => [item.getAttribute("aria-current"), item.querySelector("[data-messages-chat-unread]") !== null])).toEqual([["true", false], [null, true]]);
+        await wrapper.setProps({botQuery: "伏笔"});
+        expect(order()).toEqual(["chat-old"]);
+        wrapper.unmount();
+    });
+
+    it("点行发 session.select；“更多”里改名、归档，能删的才有删除", async () => {
+        const wrapper = open();
+        $("[data-messages-chat-row='chat-old']")!.click();
+        const choose = async (id: string, label: string): Promise<string[]> => {
+            const more = $(`[data-messages-chat-more='${id}']`)!;
+            more.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0, pointerType: "mouse"}));
+            more.click();
+            await flushPromises();
+            const items = $$("[role='menuitem']");
+            const labels = items.map((item) => item.textContent!.trim());
+            items.find((item) => item.textContent!.includes(label))!.click();
+            await flushPromises();
+            return labels;
+        };
+        expect(await choose("chat-old", "删除")).toHaveLength(3);
+        expect(await choose("chat-new", "归档")).toHaveLength(2);
+        expect(wrapper.emitted("chat")).toEqual([
+            [{type: "session.select", sessionId: "chat-old"}],
+            [{type: "session.delete", sessionId: "chat-old"}],
+            [{type: "session.archive", sessionId: "chat-new"}],
+        ]);
+        wrapper.unmount();
     });
 });

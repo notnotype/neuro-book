@@ -829,9 +829,6 @@
         },
         "session-groups": {
             "title": "会话"
-        },
-        "external-chats": {
-            "title": "外部 Agent"
         }
     },
     "editorPages": {
@@ -1507,13 +1504,6 @@
         }
     },
     "externalChats": {
-        "welcome": "和 {{agent}} 说话",
-        "runtimeSwitch": "选择外部 Agent",
-        "starters": {
-            "read": "读一下最近写的一章，说说节奏",
-            "fix": "找出最近一章里前后不一致的地方",
-            "list": "列出这本书里还没收回的伏笔"
-        },
         "loadFailed": "这场对话没有读出来",
         "listFailed": "对话列表没有取到（{{code}}）",
         "sendFailed": "没有发出去（{{code}}）",
@@ -1538,7 +1528,6 @@
         "remove": "删除",
         "retry": "重试",
         "guide": "查看安装说明",
-        "locate": "填写程序位置",
         "approval": {
             "expired": "没等到批准，没有执行",
             "disabled": "外部 Agent 的调用已关掉，没有执行"
@@ -1603,11 +1592,8 @@
         },
         "resetsAt": "{{time}} 恢复。",
         "usage": {
-            "title": "{{agent}} 额度",
-            "refresh": "刷新额度",
             "loading": "正在取额度",
             "updatedAt": "{{time}} 更新",
-            "used": "已用 {{percent}}%",
             "none": "{{agent}} 没有给出这个账号的额度",
             "failed": "这次没有取到额度，刷新再试",
             "window": {

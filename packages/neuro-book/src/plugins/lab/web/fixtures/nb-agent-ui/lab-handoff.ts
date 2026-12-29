@@ -110,7 +110,7 @@ export function useLabHandoff({handoff: scene, locale, ctx, write}: {
 
     const engine = createModelHandoff({
         remote,
-        caller: () => "lab",
+        caller: async () => "lab",
         from,
         occupied: () => (ctx().pendingInputs.length > 0 ? "approval" : ctx().run.status === "idle" ? null : "running"),
         // 停下不是一瞬间的事：等它收口的那一步看得见。

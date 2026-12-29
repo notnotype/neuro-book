@@ -91,10 +91,11 @@ import {createWorkViews} from "./work-detail";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
 import {modelSwitchContract} from "../shared/model-switch";
-import {externalChatsContract, externalRuntimes, ExternalRuntimeSchema, RuntimePickSchema} from "../shared/external-chats";
+import {externalChatsContract, externalRuntimes, isChatId} from "../shared/external-chats";
 import type {ChatImageAttachment, ExternalRuntime} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
-import {ANTIGRAVITY_GUIDE_URL, CODEX_ICON, createExternalChats, EXTERNAL_RUNTIME_META, GUIDE_URL} from "./external-chats";
+import {ANTIGRAVITY_GUIDE_URL, createExternalChats, EXTERNAL_RUNTIME_META, GUIDE_URL} from "./external-chats";
+import {createExternalConversations, looseChats} from "./external-conversations";
 import {createLegReader} from "./external-legs";
 import type {ExternalChatsDeps} from "./external-chats";
 import {createExternalQuotaBrowserState, maxUsedPercentOf} from "./external-quota-status";
@@ -163,7 +164,7 @@ export const OPEN_IN_EDITOR_COMMAND = "nbook.agent.open-in-editor";
 /** “模型请求”页与打开它的命令（docs/specs/agent/request-trace.md 输出 13、26）。 */
 export const REQUESTS_PAGE = "nbook.agent.requests";
 export const OPEN_REQUESTS_COMMAND = "nbook.agent.open-requests";
-/** 打开“外部 Agent”视图并定位到 Codex 或 Antigravity（external-sessions.md）。 */
+/** 新开一场对话、选好 Codex 或 Antigravity 的模型（external-sessions.md）。 */
 export const OPEN_CODEX_COMMAND = "nbook.agent.open-codex";
 export const OPEN_ANTIGRAVITY_COMMAND = "nbook.agent.open-antigravity";
 /** 把文件作为引用插进当前对话的输入框（conversation.md）；资源管理器的右键“引用到对话”执行它。 */
@@ -199,9 +200,6 @@ const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messag
 /** “会话”视图（conversation.md 输出 82）：默认不占右栏席位，经搜索会话或打开视图命令按需唤出；已有布局记录原样保留。 */
 export const SESSION_GROUPS_VIEW = "nbook.agent.session-groups";
 const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1, layout: "fill", defaultPlaced: false};
-/** “外部 Agent”视图（external-sessions.md）：新默认布局中不自动占右栏，保住右栏默认仅“对话”一个视图的极简形态；命令面板照常可打开，已有布局记录无损保留。 */
-export const EXTERNAL_CHATS_VIEW = "nbook.agent.external-chats";
-const EXTERNAL_CHATS_DECLARATION: WrittenViewDeclaration = {icon: CODEX_ICON, location: "auxiliarybar", order: 2, layout: "fill", defaultPlaced: false};
 const PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-message-square"};
 const REQUESTS_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-activity"};
 const ACTIVITY_DECLARATION: ItemDeclaration = {title: agentText("conversation.activity.title"), alignment: "right", order: 50, priority: 50, command: {id: FOCUS_SESSION_COMMAND}, when: {requires: ["nbook.agent/attention"]}};
@@ -222,8 +220,8 @@ const COMMANDS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [CONNECT_MODEL_COMMAND]: {...command("Bring the messages view to the front and open the panel for connecting an AI model; without an open project, open the model providers settings."), category: agentText("commands.nbook.help.connect-model.category"), when: {requires: [NEEDS_MODEL_STATE]}},
     [LEARN_AGENT_COMMAND]: {...command("Walk through sending, approving and what to try next in the messages view, step by step."), category: agentText("commands.nbook.help.learn-agent.category"), when: {requires: [CAN_LEARN_STATE]}},
     [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false})),
-    [OPEN_CODEX_COMMAND]: command("Bring the external agents view to the front for Codex."),
-    [OPEN_ANTIGRAVITY_COMMAND]: command("Bring the external agents view to the front for Antigravity."),
+    [OPEN_CODEX_COMMAND]: command("Start a conversation that uses Codex."),
+    [OPEN_ANTIGRAVITY_COMMAND]: command("Start a conversation that uses Antigravity."),
     [ENABLE_EXTERNAL_CALLS_COMMAND]: {...command("Enable external Agents to read and write works."), effect: "write", expose: {human: false, agent: "never"}},
     [REFERENCE_FILES_COMMAND]: command("Insert files as references, followed by an optional text, into the current conversation's input box and focus it; nothing is sent.", Type.Object({addresses: Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: 100}), text: Type.Optional(Type.String({maxLength: 20_000}))}, {additionalProperties: false})),
 };
@@ -254,17 +252,6 @@ const RecentSchema = Type.Object({id: Type.Union([Type.String(), Type.Null()])},
 const DRAFTS_RECORD = defineRecord({key: "agent.drafts", scope: "user", locality: "local", version: 1, keyed: true, schema: DraftsSchema});
 /** Bot 名单的展开状态（默认全部收起，展开后刷新记住）。 */
 const CHAT_TREE_EXPANDED_RECORD = defineRecord({key: "agent.chat-tree-expanded", scope: "user", locality: "local", version: 1, schema: ChatTreeExpandedSchema});
-/** 外部对话的新对话选好、还没发出去的模型与思考等级；和它的草稿（`agent.drafts` 的 `chat-new`）同一个范围。 */
-const EXTERNAL_PICK_RECORD = defineRecord({key: "agent.external-pick", scope: "user", locality: "local", version: 1, schema: RuntimePickSchema});
-const ExternalDraftStateSchema = Type.Object({
-    runtime: ExternalRuntimeSchema,
-    picks: Type.Object({
-        codex: Type.Optional(RuntimePickSchema),
-        antigravity: Type.Optional(RuntimePickSchema),
-    }, {additionalProperties: false}),
-    draftScope: Type.Optional(Type.String()),
-}, {additionalProperties: false});
-const EXTERNAL_DRAFT_STATE_RECORD = defineRecord({key: "agent.external-draft-state", scope: "user", locality: "local", version: 1, schema: ExternalDraftStateSchema});
 const recentRecord = (project: boolean) => defineRecord({key: "agent.recent-session", scope: project ? "project" : "user", locality: "local", version: 1, keyed: true, schema: RecentSchema});
 
 /** 附件地址换成读取路由（内置会话 `sessions://` 与外部对话 `extchat-media://`）。不是附件的不显示。 */
@@ -296,7 +283,6 @@ export const agentBrowserPlugin: PluginDefinition = {
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: SESSION_GROUPS_VIEW, declaration: SESSION_GROUPS_DECLARATION},
-            {capability: WORKBENCH_VIEWS_POINT, id: EXTERNAL_CHATS_VIEW, declaration: EXTERNAL_CHATS_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CONVERSATION_PAGE, declaration: PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: REQUESTS_PAGE, declaration: REQUESTS_PAGE_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: ACTIVITY_ITEM, declaration: ACTIVITY_DECLARATION},
@@ -679,7 +665,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 ensureModels();
             };
 
-            const openRecent = async (position: ConversationPosition | "external") => {
+            const openRecent = async (position: ConversationPosition) => {
                 const opened = await storage.open(recentRecord(project !== null), position);
                 return opened.ok ? opened.handle : null;
             };
@@ -802,7 +788,11 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 画着的位置里开着的对话：公开状态 `focusedSession` 读它，当前对话是有归属的主对话时也在里面。 */
             const openSessions = computed(() => {
                 void hostsChanged.value;
-                return openConversations(conversationFocus.positions.value, conversationFocus.current.value, (position) => hosts.get(position)?.sessionId.value ?? null);
+                return openConversations(conversationFocus.positions.value, conversationFocus.current.value, (position) => {
+                    // 没有承载会话的外部对话不是会话：没有 `sessions://`，也不在资源管理器里。
+                    const id = hosts.get(position)?.sessionId.value ?? null;
+                    return id === null || isChatId(id) ? null : id;
+                });
             });
             /** 资源管理器的会话视图读这一份：同上，去掉有归属的会话树（conversation.md 输出 72）。与 `focusedSession` 是两份，主对话不进列表不影响当前对话。 */
             const explorerOpenSessions = computed(() => {
@@ -834,10 +824,11 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 已知是子会话的会话 id：开会话时祖先链读到之前判不出归属，资源管理器先不列它（`SessionOwners.child`）。只增不减，会话不会换爹。 */
             const childIds = new Set<string>();
             const sessionOwners: SessionOwners = {
-                known: (id) => ownerTable.get(id),
+                known: (id) => (isChatId(id) ? null : ownerTable.get(id)),
                 ownerOf: async (id) => {
                     const known = ownerTable.get(id);
                     if (known !== undefined) return known;
+                    if (isChatId(id)) return null;
                     const read = await remote.header({sessionId: id});
                     if (!read.ok) return read.code === "session-not-found" ? "missing" : "unreadable";
                     const owner = read.value.owner ?? null;
@@ -864,7 +855,9 @@ export const agentBrowserPlugin: PluginDefinition = {
                 return ancestors.ok && ancestors.value.at(-1)?.owner !== undefined;
             };
             /** 第一个有未读、已经有主对话的联系人的会话：状态栏“N 条新消息”点进去打开它（按显示次序，`firstUnreadSession`）。 */
-            const unreadSession = (): string | null => firstUnreadSession(providers.value);
+            const unreadSession = (): string | null => firstUnreadSession(providers.value)
+                ?? providers.value.flatMap(({provider}) => provider.contacts.value).find((contact) => contact.sessionId !== null && conversations.sessionUnread(contact.sessionId))?.sessionId
+                ?? looseUnread.value[0]?.id ?? null;
             /**
              * 消息视图的揭示通道（conversation.md 输出 57 的“打开”）：视图段与列表里打开、新建对话时把消息视图带到前面：区域隐藏或拖到零时显示，
              * 盖着它的最大化退出（`nbook.view.open`）。只认消息视图，不经上次的对话位置。
@@ -1001,7 +994,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 report: (message) => report("external-approvals-failed", message),
                 isShown: (chat) => {
                     void hostsChanged.value;
-                    return externalChats.shown.value === chat || [...hosts.values()].some((host) => host.external.shownChat.value === chat);
+                    return [...hosts.values()].some((host) => host.external.shownChat.value === chat);
                 },
             });
             const formatMoment = (at: number): string => new Intl.DateTimeFormat(displayLocale(settings), {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at);
@@ -1043,37 +1036,6 @@ export const agentBrowserPlugin: PluginDefinition = {
                         }).catch(() => undefined);
                     },
                 },
-                recent: {
-                    read: async () => {
-                        const snapshot = await (await openRecent("external"))?.read();
-                        return snapshot?.status === "ok" ? snapshot.value.id : null;
-                    },
-                    write: (id) => {
-                        void openRecent("external").then((handle) => handle?.update(() => ({id}))).catch((error: unknown) => report("recent-save-failed", String(error)));
-                    },
-                },
-                pick: {
-                    read: async () => {
-                        const opened = await storage.open(EXTERNAL_PICK_RECORD);
-                        if (!opened.ok) return null;
-                        const snapshot = await opened.handle.read();
-                        return snapshot.status === "ok" ? snapshot.value : null;
-                    },
-                    write: (pick) => {
-                        void storage.open(EXTERNAL_PICK_RECORD).then((opened) => (opened.ok ? opened.handle.update(() => pick ?? {model: null, effort: null}) : undefined)).catch((error: unknown) => report("external-pick-save-failed", String(error)));
-                    },
-                },
-                draftState: {
-                    read: async () => {
-                        const opened = await storage.open(EXTERNAL_DRAFT_STATE_RECORD);
-                        if (!opened.ok) return null;
-                        const snapshot = await opened.handle.read();
-                        return snapshot.status === "ok" ? snapshot.value : null;
-                    },
-                    write: (state) => {
-                        void storage.open(EXTERNAL_DRAFT_STATE_RECORD).then((opened) => (opened.ok ? opened.handle.update(() => state) : undefined)).catch((error: unknown) => report("external-draft-state-save-failed", String(error)));
-                    },
-                },
                 copy: (value) => void browser.navigator?.clipboard?.writeText(value),
                 openLink,
                 openAddress,
@@ -1090,7 +1052,15 @@ export const agentBrowserPlugin: PluginDefinition = {
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (code, message) => report(code, message),
             };
+            /** 不画在页面上的一份：全部外部对话的列表、各引擎的状态，与说完一轮后重取额度。 */
             const externalChats = createExternalChats(externalDeps);
+            const conversations = createExternalConversations({
+                items: () => externalChats.items.value,
+                shown: () => {
+                    void hostsChanged.value;
+                    return [...hosts.values()].map((host) => host.external.shownChat.value);
+                },
+            });
             const externalLegs = createLegReader({
                 remote: externalChatsRemote,
                 failureText: (failure, chat) => `${externalChats.failureTitle(failure, chat.runtime)}。${externalChats.failureMessage(failure, chat.runtime)}`,
@@ -1254,13 +1224,15 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }} : sessionOwners;
                 // 书房的面板只开点看板娘打开的那个主对话：不恢复、不记最近的会话。消息视图恢复最近的会话时经联系人的打开流程：主对话的
                 // 联系人不能用时盖原因、不订阅（conversation.md 输出 53 的“按会话 id 进主对话的入口”）。
-                const deps = position === "desk" ? {...hostDeps(position), recent: {read: async () => null, write: () => undefined}}
+                const recent = position === "desk" ? {read: async () => null, write: () => undefined} : hostDeps(position).recent;
+                const deps = position === "desk" ? {...hostDeps(position), recent}
                     : position === "view" ? {...hostDeps(position), route: (id: string, wanted: () => boolean) => messagesOpener().openSession(id, wanted)}
                     : hostDeps(position);
                 host = createUnifiedHost({
                     native: createSessionHost({...deps, owners}),
-                    createLane: (lane) => createExternalChats({...externalDeps, lane, recent: {read: async () => null, write: () => undefined}}),
+                    createLane: (lane) => createExternalChats({...externalDeps, lane}),
                     switches: context.remote.use(modelSwitchContract),
+                    recent,
                     legs: externalLegs,
                     schedule: externalDeps.schedule,
                     copy: externalDeps.copy,
@@ -1330,10 +1302,26 @@ export const agentBrowserPlugin: PluginDefinition = {
                 activity: () => activity.items.value,
                 failed: (code) => text.t(agentText("conversation.listFailed", {code})),
                 now: () => clock.now(),
+                external: conversations,
             });
 
-            /** 第一屏的最近对话（conversation.md 输出 41）：各对话位置共用一份，与会话面板那份分开。 */
+            /** 第一屏与名单的最近对话（conversation.md 输出 41）：各对话位置共用一份，与会话面板那份分开。 */
             const recentSessions = createRecentSessions({remote, project});
+            // 名单里要接过外部对话的会话的标题与归档：外部对话一变就重取。全是没有承载会话的就不用。
+            watch(externalChats.items, (items) => {
+                if (items.some((chat) => chat.caller !== undefined && chat.botId === undefined)) void recentSessions.refresh();
+            }, {immediate: true});
+            const rosterChats = computed(() => looseChats({
+                external: conversations,
+                project,
+                sessions: recentSessions.sessions.value,
+                activity: activity.items.value,
+                profile: (key) => {
+                    const found = profiles.value.find((entry) => entry.key === key);
+                    return {name: found?.name ?? key, ...(found?.icon === undefined ? {} : {icon: found.icon})};
+                },
+            }));
+            const looseUnread = computed(() => rosterChats.value.filter((chat) => chat.unread));
             /** 第一屏只显示 3 张卡片；最近对话里不列当前会话。 */
             const WELCOME_RECENT = 3;
             /** 第一屏的数据（两档的来源见 `welcome-of.ts`）。 */
@@ -1345,7 +1333,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 profileKey: host.profileKey(),
                 sessionProfile: host.sessionProfile(),
                 profiles: profiles.value,
-                recent: recentSessions.sessions.value,
+                recent: [...recentSessions.sessions.value, ...conversations.standalone.value.filter((chat) => !chat.archived && (project === null || chat.project?.id === project)).map((chat) => ({id: chat.id, title: chat.title, at: chat.updatedAt}))].toSorted((a, b) => b.at - a.at),
                 recentLimit: WELCOME_RECENT,
             });
             /** 没选会话时头上的图标：新会话会用的 Profile。 */
@@ -1364,18 +1352,6 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const picked = await quickPick.pick({title: agentText("conversation.pickProfile"), placeholder: agentText("conversation.pickProfile"), items: options.map((profile) => ({id: profile.key, label: profile.name, detail: profile.description}))});
                 return picked.kind === "item" ? picked.id : null;
             };
-
-            const panelLabels = () => ({
-                get renameTitle() {
-                    return text.t(agentText("conversation.renameTitle"));
-                },
-                get rename() {
-                    return text.t(agentText("conversation.rename"));
-                },
-                get cancel() {
-                    return text.t(agentText("conversation.cancel"));
-                },
-            });
 
             // 组件与渲染组件用到时才加载（nb-agent-ui 的 Vue 层不小）。
             const loadVue = async () => {
@@ -1432,7 +1408,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                         find: (directory, query, limit) => files.find(directory, query, {limit}),
                         sources: () => {
                             const host = hostOf();
-                            const session = host.sessionId.value;
+                            const opened = host.sessionId.value;
+                            const session = opened === null || isChatId(opened) ? null : opened;
                             const profile = host.sessionProfile();
                             const label = (scheme: string): string => text.t(schemeTitle(scheme));
                             return [
@@ -1654,7 +1631,6 @@ export const agentBrowserPlugin: PluginDefinition = {
                 renderers,
                 services,
                 pickProfile,
-                labels: panelLabels(),
                 skillInit: initAt(position),
                 subagents: {profiles: profiles.value, seen: seenErrors, results: runResults},
                 statusLine: {setting: settings.get(agentSettings.settings.statusLine), toggle: (id: string) => void statusLineWriter.toggle(id).then(reportStatusLineFailure), openSettings: () => openSettings({section: STATUS_LINE_SECTION, layer: "user"})},
@@ -1714,7 +1690,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                                 }));
                             }
                             if (companionMounted.value > 0 && !(props.context as ViewContext).visible.value) return focusable(position, h("div"));
-                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, statusOf: contactStatus, trees: chatTrees, treesHost: chatTreesHost, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, chats: rosterChats.value, refreshChats: recentSessions.refresh, externalUnread: conversations.sessionUnread, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, statusOf: contactStatus, trees: chatTrees, treesHost: chatTreesHost, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
                         };
                     },
                 });
@@ -1722,9 +1698,9 @@ export const agentBrowserPlugin: PluginDefinition = {
 
             /**
              * 消息视图：停靠时聊天的头接管面板头的标题区，列表在借给右轨的视图段里（conversation.md 输出 44、57）。计数是各归属插件联系人的未读
-             * 合计，写在面板头标题后与入口角标上（views.md 输出 17）；视图没打开时照样读。
+             * 与外部对话没看过的回复合计，写在面板头标题后与入口角标上（views.md 输出 17）；视图没打开时照样读。
              */
-            const unreadTotal = computed(() => providers.value.reduce((sum, {provider}) => sum + provider.contacts.value.reduce((inner, contact) => inner + (contact.unread ?? 0), 0), 0));
+            const unreadTotal = computed(() => providers.value.reduce((sum, {provider}) => sum + provider.contacts.value.reduce((inner, contact) => inner + (contact.unread ?? 0) + (contact.sessionId !== null && conversations.sessionUnread(contact.sessionId) ? 1 : 0), 0), looseUnread.value.length));
             /**
              * 书房案头的看板娘入口与滑出聊天（conversation.md 输出 54）：只在书房画（`projects.desk`），书架画出来时才加载；面板里的对话第一次
              * 打开时才加载，宿主是 `desk` 位置的那一个。
@@ -1891,7 +1867,6 @@ export const agentBrowserPlugin: PluginDefinition = {
                             host: hostAt("view"),
                             list,
                             pickProfile,
-                            labels: panelLabels(),
                             providers: providers.value,
                             trees: dispatchTrees,
                             locale: displayLocale(settings) === "en-US" ? "en-US" : "zh-CN",
@@ -1910,26 +1885,6 @@ export const agentBrowserPlugin: PluginDefinition = {
                 });
             };
             const sessionGroupsView: ViewImplementation = {load: sessionGroupsComponent};
-
-            /** “外部 Agent”视图（external-sessions.md）：注册表与渲染组件同内置对话，数据是外部对话自己的一份；不给 `@`、`$` 菜单，支持图片附件与回显预览；套餐额度统一收归底部状态栏右侧胶囊与设置“外部 Agent → 用量”页。 */
-            const externalChatServices: AgentConversationServices = {resolveAttachmentUrl: attachmentUrl};
-            const externalChatsView: ViewImplementation & ViewHeadOptIn & ViewSurfaceOptIn = {
-                [VIEW_HEAD]: "start",
-                [VIEW_SURFACE]: "paper",
-                badge: () => (externalChats.unread.value > 0 ? externalChats.unread.value : null),
-                load: async () => {
-                    const [{createAgentViewRegistry, baseContributions, renderers}, {default: ExternalChatsHost}] = await Promise.all([conversationParts(), import("./ExternalChatsHost.vue")]);
-                    return defineComponent({
-                        name: "AgentExternalChatsPosition",
-                        inheritAttrs: false,
-                        props: {context: {type: Object, required: true}},
-                        setup(props) {
-                            const registry = computed(() => createAgentViewRegistry([...baseContributions, {source: "agent.toolCards", tools: toolCards.entries.value}]));
-                            return () => h(ExternalChatsHost, {context: props.context as ViewContext, chats: externalChats, registry: registry.value, renderers, services: externalChatServices});
-                        },
-                    });
-                },
-            };
 
             // “模型请求”页：状态在插件作用域里一份（命令先写它、再打开页面），页面挂载时借用。
             let requestsStore: RequestsPage | null = null;
@@ -2029,15 +1984,26 @@ export const agentBrowserPlugin: PluginDefinition = {
                 return shown.ok ? {ok: true, value: hostAt(lastPosition === "page" ? "page" : "view")} : shown;
             };
             const done = {ok: true, value: null} as const;
+            /** 在消息视图里新开一场、选好这家的模型。这家用不了时照样开好，输入框上方的纸签或通知给出下一步。 */
+            const talkWith = async (engine: ExternalRuntime): Promise<CommandResult<null>> => {
+                ensureStarted();
+                messagesOpener().cancel();
+                const started = await hostAt("view").startWith(externalModelKey(engine, null));
+                const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
+                if (!shown.ok) return shown;
+                if (!started) return {ok: false, code: "execution-error", reason: agentText("externalChats.noSession")};
+                composerAt("view")?.revealAndFocus?.();
+                if (settings.get(engine === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled)) externalStatuses[engine].ensure();
+                else void notifications.notify({
+                    tone: "warning",
+                    message: agentText("externalChats.handoff.disabled.title", {agent: EXTERNAL_RUNTIME_META[engine].name}),
+                    action: {label: agentText("externalChats.handoff.disabled.enable"), run: () => openSettings({section: engine === "antigravity" ? ANTIGRAVITY_SECTION : CODEX_SECTION, layer: "user"})},
+                });
+                return done;
+            };
             const commandImplementations: Record<string, CommandImplementation> = {
-                [OPEN_CODEX_COMMAND]: {run: () => {
-                    externalChats.openFor("codex");
-                    return commands.execute(OPEN_VIEW_COMMAND, {viewId: EXTERNAL_CHATS_VIEW});
-                }},
-                [OPEN_ANTIGRAVITY_COMMAND]: {run: () => {
-                    externalChats.openFor("antigravity");
-                    return commands.execute(OPEN_VIEW_COMMAND, {viewId: EXTERNAL_CHATS_VIEW});
-                }},
+                [OPEN_CODEX_COMMAND]: {run: () => talkWith("codex")},
+                [OPEN_ANTIGRAVITY_COMMAND]: {run: () => talkWith("antigravity")},
                 [ENABLE_EXTERNAL_CALLS_COMMAND]: {run: async () => {
                     const written = await settings.update(agentSettings.settings.externalCalls, true);
                     return written.ok ? done : {ok: false, code: "execution-error", reason: settingsFailureText(written.code, text), detail: written.detail};
@@ -2130,6 +2096,18 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }},
                 [FOCUS_SESSION_COMMAND]: {run: async (args) => {
                     const sessionId = (args as {sessionId?: string} | undefined)?.sessionId ?? activity.target.value ?? unreadSession();
+                    if (sessionId !== null && isChatId(sessionId)) {
+                        // 只是读一次列表，不启动引擎。
+                        if (!externalChats.items.value.some((chat) => chat.id === sessionId)) await externalChats.refresh();
+                        const chat = externalChats.items.value.find((item) => item.id === sessionId);
+                        if (chat === undefined) return {ok: false, code: "execution-error", reason: agentText("conversation.openFailed", {code: "not-found"})};
+                        if (chat.caller !== undefined) return commands.execute(FOCUS_SESSION_COMMAND, {sessionId: chat.caller});
+                        ensureStarted();
+                        const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
+                        if (!shown.ok) return shown;
+                        await messagesOpener().openSession(sessionId);
+                        return done;
+                    }
                     // 打开之前就能确定打不开的，交回失败（后台任务清单的“打开”据此提示）。每次都读：归属记过了不等于会话头此刻还读得出来。
                     // 读到的会话头顺手记进归属表，下面判归属不再读一次；别的读失败（例如暂时打不开）照常去打开，读快照的失败画在视图里
                     // （conversation.md 输出 53）。
@@ -2208,7 +2186,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 isEnabled: (engine) => settings.get(engine === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled),
                 preferredRuntime: () => {
                     void hostsChanged.value;
-                    return focusedHost.value?.external.runtime.value ?? (externalChats.drawn.value ? externalChats.activeRuntime.value : null);
+                    return focusedHost.value?.external.runtime.value ?? null;
                 },
                 now: () => clock.now(),
                 formatTime: formatMoment,
@@ -2294,7 +2272,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }), provideService(approvalModeControlKey, approvalModeControl)],
                 receivers: {[STATUS_ITEMS_POINT]: statusItems.receiver(), [TOOL_CARDS_POINT]: toolCards.receiver(), [SESSION_OWNERS_POINT]: ownersReceiver},
                 contributions: {
-                    [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view, [SESSION_GROUPS_VIEW]: sessionGroupsView, [EXTERNAL_CHATS_VIEW]: externalChatsView},
+                    [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view, [SESSION_GROUPS_VIEW]: sessionGroupsView},
                     [EDITOR_PAGES_POINT]: {[CONVERSATION_PAGE]: page, [REQUESTS_PAGE]: requestsPage},
                     [PROJECTS_DESK_POINT]: {[DESK_CONTRIBUTION]: desk},
                     [WORKBENCH_COMPANIONS_POINT]: {[COMPANION_CONTRIBUTION]: companion},
