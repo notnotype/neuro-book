@@ -100,22 +100,30 @@ export function calendarPartFixture(part: CalendarPart, values: Values): Compone
             provideCanonText(props.scene);
             const draft = ref<CalendarDraft>(draftOf({calendar: values[calendar.key] ?? null, dayOne: values[dayOne.key] ?? null, fuzzy: values[fuzzyWords.key] ?? null})!);
             const looking = ref<CalendarView | null>(null);
+            // 天数清空、填 0 的时候历法读不成：和编辑器里一样接着用上一份读得成的
+            let lastGood = shapeOf(checkDraft(draft.value))!;
             return () => {
-                const {compiled, calendar: now} = shapeOf(checkDraft(draft.value))!;
+                const checked = checkDraft(draft.value);
+                const shape = shapeOf(checked);
+                // 场景里只指出错在哪，不走编辑器那套说法
+                const why = (prefix: string): string | null => (checked.ok ? null : (checked.problems.find(({path}) => path === prefix || path.startsWith(`${prefix}/`))?.message ?? null));
+                lastGood = shape ?? lastGood;
+                const {compiled, calendar: now} = lastGood;
                 const day = draft.value.dayOne;
-                const origin = day === null ? null : viewOf(compiled, {...(day.era === "" ? {} : {era: day.era}), year: Number(day.year), month: day.month, day: Number(day.day)});
+                const eraGone = day !== null && day.era !== "" && compiled.era(day.era) === undefined;
+                const origin = day === null || eraGone ? null : viewOf(compiled, {...(day.era === "" ? {} : {era: day.era}), year: Number(day.year), month: day.month, day: Number(day.day)});
                 const view = looking.value ?? homeOf(draft.value, compiled, origin, USED_OVERFLOW, 2026);
                 const look = (value: CalendarView): void => {
                     looking.value = value;
                 };
                 const disabled = props.scene === "locked";
-                const shared = {"data-lab-subject": "", draft: draft.value, compiled, live: true, view, origin, marks: marksOf(now, compiled, USED_OVERFLOW), why: () => null, uses: (list: "month" | "era" | "period", id: string) => usesOf(USED_OVERFLOW, list, id), disabled, "onUpdate:view": look};
+                const shared = {"data-lab-subject": "", draft: draft.value, compiled, live: shape !== null, view, origin, marks: marksOf(now, compiled, USED_OVERFLOW), why, uses: (list: "month" | "era" | "period", id: string) => usesOf(USED_OVERFLOW, list, id), disabled, "onUpdate:view": look};
                 const {live: _live, origin: _origin, marks: _marks, ...plain} = shared;
                 const shown = {
                     sheet: () => h(CalendarMonthSheet, shared),
                     year: () => h(CalendarYearBar, {...(({live: _gone, uses: _uses, ...rest}) => rest)(shared), tiles: true}),
                     almanac: () => h(CalendarAlmanac, {...(({uses: _uses, "onUpdate:view": _look, ...rest}) => rest)(shared), onOpen: look}),
-                    rules: () => h(CalendarRules, {...plain, leapYears: [{year: 304, text: yearText(compiled, 304)}]}),
+                    rules: () => h(CalendarRules, {...plain, goneEra: eraGone ? "" : null, leapYears: [{year: 304, text: yearText(compiled, 304)}]}),
                     starter: () => h(CalendarStarter, {"data-lab-subject": "", draft: draft.value, disabled}),
                 }[part];
                 return h("div", {style: {width: "100%", containerType: "inline-size", containerName: "calendar"}}, [shown()]);

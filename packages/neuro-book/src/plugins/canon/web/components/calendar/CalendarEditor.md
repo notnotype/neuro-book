@@ -1,5 +1,5 @@
 ---
-标签: [state:local, state:inject]
+标签: [state:local, state:inject, env:timer]
 别名: ["历法编辑", "Calendar editor"]
 ---
 
@@ -21,11 +21,11 @@
 
 - 正看着哪一天是各处共用的：月历、年历、规则卡、第几天都读写同一个 `view`，年是绝对年份。打开时先看放不下的日子，再看第 1 天、最早写着的一天。
 - 什么都没存过、书里也没写过日期时，模板那一架自己打开；其余时候由“换模板”打开。存好以后收起。
-- 每次改动都能撤销、重做（按钮或 `Ctrl/⌘+Z`、`Ctrl/⌘+Shift+Z`；输入框里仍归浏览器），连着打字算一步。所以删月、统一天数、换模板、“不改了”都不先问。
+- 每次改动都能撤销、重做（按钮或 `Ctrl/⌘+Z`、`Ctrl/⌘+Y`、`Ctrl/⌘+Shift+Z`；输入框里仍归浏览器。焦点丢到页面或装着它的窗口上时快捷键照样有用，开着几份时归最后碰过的那一份），连着打字算一步。所以删月、统一天数、换模板、“不改了”都不先问。
 - 每改一格就算一遍合不合法，错写在那一格旁边；不合法时存不了。
-- 有错时底下有“去看”，翻到出错的那一月或打开那张卡。
+- 有错时底下有“去看”，翻到出错的那一月或打开那张卡。哪一格都认领不了的错（例如一年太长）写在月历与年历的最上面。
 - 合法时问世界会弄坏几处，写在底下，点开逐条列出是哪一拍、原话与原因，每条都能翻过去看。知道会弄坏也能存，按钮换成“照样保存”。没算出来时写明、给“重试”，算出来才能存。
-- 存着的历法不像样、一格一格放不下时，只给源文字。源文字写得不对时换不回月历与年历。
+- 存着的历法不像样、一格一格放不下时，只给源文字。源文字写得不对时换不回月历与年历；最外层只认 `calendar`、`dayOne`、`fuzzyWords`，写了别的键就报出来。去源文字看一眼没动就回来，草稿与重做的步子都不变。
 - 别处先改了：没动过的草稿跟着换；动过的留着，让作者选用别处那份，还是照自己改的存。
 - 三项一起写，冲突时一项都不写。存好以后交出“改回上一份”。
 - 有改动时返回会先问。
@@ -33,7 +33,7 @@
 ## 数据
 
 ```ts
-type CalendarEditorProps = {settings: SettingsService; world: CalendarWorld | null; blocked?: string | null; back?: string | null; lead?: number; keep?: CalendarDraftSlot};
+type CalendarEditorProps = {settings: SettingsService; world: CalendarWorld | null; blocked?: string | null; back?: string | null; lead?: number; keep?: CalendarDraftSlot | null};
 ```
 
 给了 `keep` 时没存的草稿放在那里：组件卸载再挂上接着改，存好或丢掉时清空；`keep.asking` 置真时弹出离开的那一问。不给就随组件丢掉。
@@ -45,4 +45,5 @@ type CalendarEditorProps = {settings: SettingsService; world: CalendarWorld | nu
 ## 隐藏通道理由
 
 - `state:inject`：经 `useCanonText()` 取宿主注入的翻译端口。
+- `env:timer`：停手 220 毫秒后才去算影响。
 - `state:local`：没存的草稿、撤销的步子、正看着哪一天。

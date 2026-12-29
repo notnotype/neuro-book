@@ -47,11 +47,13 @@ export function draftOf(stored: StoredTime): CalendarDraft | null {
     if (!isRecord(calendar)) return null;
     const [months, leap, eras, periods] = [records(calendar.months), records(calendar.leap), records(calendar.eras), records(calendar.periods)];
     if (months === null || leap === null || eras === null || periods === null || (stored.dayOne !== null && stored.dayOne !== undefined && !isRecord(stored.dayOne))) return null;
-    const fuzzy = isRecord(stored.fuzzy) ? stored.fuzzy : {};
-    const own = isRecord(fuzzy.words) ? fuzzy.words : {};
-    const approx = {...DEFAULT_FUZZY.approx, ...(isRecord(fuzzy.approx) ? fuzzy.approx : {})};
-    const wordOf = (word: string, gap: unknown): DraftWord => {
-        const value = isRecord(gap) ? gap : {};
+    if (leap.some((rule) => rule.months !== undefined && !isRecord(rule.months))) return null;
+    const {fuzzy} = stored;
+    if (fuzzy !== null && fuzzy !== undefined && !isRecord(fuzzy)) return null;
+    const [own, loosened] = [fuzzy?.words ?? {}, fuzzy?.approx ?? {}];
+    if (!isRecord(own) || !isRecord(loosened) || !Object.values(own).every(isRecord)) return null;
+    const approx = {...DEFAULT_FUZZY.approx, ...loosened};
+    const wordOf = (word: string, value: Record<string, unknown>): DraftWord => {
         return {word, min: text(value.min ?? 0), max: text(value.max), unit: (value.unit ?? "day") as GapUnit, builtin: word in DEFAULT_FUZZY.words};
     };
     return {
@@ -64,13 +66,24 @@ export function draftOf(stored: StoredTime): CalendarDraft | null {
         eras: eras.map((era) => ({id: text(era.id), name: text(era.name), start: text(era.start)})),
         periods: periods.map((period) => ({id: text(period.id), name: text(period.name), from: text(period.from), to: text(period.to)})),
         dayOne: isRecord(stored.dayOne) ? {era: text(stored.dayOne.era), year: text(stored.dayOne.year), month: text(stored.dayOne.month), day: text(stored.dayOne.day)} : null,
-        words: Object.entries({...DEFAULT_FUZZY.words, ...own}).map(([word, gap]) => wordOf(word, gap)),
+        words: Object.entries({...DEFAULT_FUZZY.words, ...own}).map(([word, gap]) => wordOf(word, gap as Record<string, unknown>)),
         approx: {year: text(approx.year), month: text(approx.month), day: text(approx.day), hour: text(approx.hour)},
     };
 }
 
-/** 空着的格子写成 null，校验会指出来。 */
-const number = (value: string): number | null => (value.trim() === "" || Number.isNaN(Number(value)) ? null : Number(value));
+/** 一个月最多填几天：再长就画不出来，也快到时间轴算不准的地方。 */
+export const MAX_DAYS = 9999;
+
+/** 空着的、读不成数的、大到不精确的格子写成 null，校验会指出来。 */
+const number = (value: string): number | null => {
+    const read = value.trim() === "" ? Number.NaN : Number(value);
+    return Number.isNaN(read) || Math.abs(read) > Number.MAX_SAFE_INTEGER ? null : read;
+};
+/** 能当天数用的数；空着、0、负数、小数都不是。 */
+const wholeDays = (value: string): number | null => {
+    const read = number(value);
+    return read !== null && Number.isInteger(read) && read >= 1 ? read : null;
+};
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 function rawCalendar(draft: CalendarDraft): Record<string, unknown> {
@@ -112,7 +125,7 @@ export function storedOf(draft: CalendarDraft): StoredTime {
     const calendar = rawCalendar(draft);
     const words: Record<string, unknown> = {};
     for (const item of draft.words) {
-        const [min, max] = [number(item.min) ?? 0, item.max.trim() === "" ? undefined : number(item.max)];
+        const [min, max] = [item.min.trim() === "" ? 0 : number(item.min), item.max.trim() === "" ? undefined : number(item.max)];
         const builtin = DEFAULT_FUZZY.words[item.word];
         if (builtin !== undefined && (builtin.min ?? 0) === min && builtin.max === max && builtin.unit === item.unit) continue;
         words[item.word] = {min, ...(max === undefined ? {} : {max}), unit: item.unit};
@@ -132,11 +145,12 @@ export function storedOf(draft: CalendarDraft): StoredTime {
 /** 一处不对：落在哪一格、是哪一种；`message` 是 nb-time 的原话，没有专门写法的才用。 */
 export interface DraftProblem {
     readonly path: string;
-    readonly kind: "name" | "positive" | "noMonths" | "offset" | "monthGone" | "leapLong" | "eraOrder" | "eraRange" | "hour" | "dayOne" | "word" | "wordOrder" | "wordTwice" | "approx" | "other";
+    readonly kind: "name" | "positive" | "noMonths" | "offset" | "monthGone" | "leapLong" | "eraOrder" | "eraRange" | "hour" | "dayOne" | "word" | "wordOrder" | "wordTwice" | "approx" | "yearLong" | "tooLong" | "other";
     readonly message: string;
 }
 
 function kindOf(path: string, message: string): DraftProblem["kind"] {
+    if (path === "" && message.includes("too long")) return "yearLong";
     if (path === "/months") return "noMonths";
     if (path === "/leap") return "leapLong";
     if (path === "/dayOne") return "dayOne";
@@ -170,14 +184,23 @@ export function checkStored(stored: StoredTime): CheckedTime {
     const day = stored.dayOne === null ? null : dayOneProblem(compiled, stored.dayOne);
     if (day !== null) found.push({path: "/dayOne", kind: "dayOne", message: day.message});
     for (const {path, message} of resolveFuzzy(stored.fuzzy, checked.calendar).problems) found.push({path, message, kind: kindOf(path, message)});
+    if (isRecord(stored.fuzzy) && stored.fuzzy.approx !== undefined && !isRecord(stored.fuzzy.approx)) found.push({path: "/approx", kind: "other", message: "approx must be {year?, month?, day?, hour?}"});
     return found.length > 0 ? {ok: false, problems: found, shape: {calendar: checked.calendar, compiled}} : {ok: true, calendar: checked.calendar, compiled};
 }
 
-/** 草稿自己的检查：多查一样存下来以后就看不出的，没起名与重名的词。 */
+/** 草稿自己的检查：多查存下来以后就看不出的（没起名与重名的词），和长得离谱的月。 */
 export function checkDraft(draft: CalendarDraft): CheckedTime {
     const checked = checkStored(storedOf(draft));
     const own = draft.words.flatMap((item, index): DraftProblem[] => (item.word.trim() === "" ? [{path: `/words/${item.word}`, kind: "name" as const, message: "word is empty"}] : draft.words.findIndex((other) => other.word === item.word) < index ? [{path: `/words/${item.word}`, kind: "wordTwice" as const, message: "word appears twice"}] : []));
-    return own.length === 0 ? checked : {ok: false, problems: [...(checked.ok ? [] : checked.problems), ...own], shape: shapeOf(checked)};
+    const long = (path: string, days: string): readonly DraftProblem[] => ((number(days) ?? 0) > MAX_DAYS ? [{path, kind: "tooLong", message: `at most ${String(MAX_DAYS)} days`}] : []);
+    const tooLong = [
+        ...draft.months.flatMap((month, index) => long(`/months/${String(index)}/days`, month.days)),
+        ...draft.leap.flatMap((rule, index) => rule.months.flatMap((month) => long(`/leap/${String(index)}/months/${month.id}`, month.days))),
+    ];
+    if (own.length + tooLong.length === 0) return checked;
+    // 已经指出是哪个月太长，就不再笼统地说一年太长
+    const rest = checked.ok ? [] : checked.problems.filter((problem) => problem.kind !== "yearLong" || tooLong.length === 0);
+    return {ok: false, problems: [...rest, ...tooLong, ...own], shape: shapeOf(checked)};
 }
 
 /** 这一份里读得成的历法；历法本身不合法时为 null。 */
@@ -213,28 +236,34 @@ const leapCells = (draft: CalendarDraft, id: string): {id: string; days: string}
 /** 改天数之前的样子：打字会经过“3”再到“38”，闰年多出的几天要按打字之前的差来算。 */
 export interface DaysAnchor {
     readonly days: number;
-    readonly leap: readonly number[];
+    /** 填得不对的那一格是 null：没有差可守，不动它。 */
+    readonly leap: readonly (number | null)[];
 }
+/** 那个月现在填得不对时为 null：拿半截的数当依据，会把闰年的天数推得很高。 */
 export function daysAnchor(draft: CalendarDraft, id: string): DaysAnchor | null {
-    const days = number(draft.months.find((month) => month.id === id)?.days ?? "");
-    return days === null ? null : {days, leap: leapCells(draft, id).map((cell) => number(cell.days) ?? days)};
+    const days = wholeDays(draft.months.find((month) => month.id === id)?.days ?? "");
+    return days === null ? null : {days, leap: leapCells(draft, id).map((cell) => wholeDays(cell.days))};
 }
 /** 改一个月的天数：闰年规则里的这个月跟着多或少同样几天，闰年比平年多出来的天数不变。 */
 export function setMonthDays(draft: CalendarDraft, id: string, value: string, anchor: DaysAnchor | null = daysAnchor(draft, id)): void {
     const month = draft.months.find((item) => item.id === id);
     if (month === undefined) return;
     month.days = value;
-    const days = number(value);
-    if (anchor === null || days === null || !Number.isInteger(days) || days < 1) return;
-    for (const [index, cell] of leapCells(draft, id).entries()) cell.days = String(Math.max(1, (anchor.leap[index] ?? days) + days - anchor.days));
+    const days = wholeDays(value);
+    if (anchor === null || days === null) return;
+    for (const [index, cell] of leapCells(draft, id).entries()) {
+        const was = anchor.leap[index] ?? null;
+        if (was !== null) cell.days = String(Math.max(1, was + days - anchor.days));
+    }
 }
 export const stepMonthDays = (draft: CalendarDraft, id: string, by: 1 | -1): void => {
     const days = number(draft.months.find((month) => month.id === id)?.days ?? "") ?? 0;
     if (days + by >= 1) setMonthDays(draft, id, String(days + by));
 };
-/** 把一个月放长到装得下第 `day` 天，平年与闰年都装得下；本来就够长的不动。 */
+/** 把一个月放长到装得下第 `day` 天，平年与闰年都装得下，闰年多出的几天照旧；本来就够长的不动。 */
 export function fitMonth(draft: CalendarDraft, id: string, day: number): void {
-    for (const cell of [...draft.months.filter((month) => month.id === id), ...leapCells(draft, id)]) if ((number(cell.days) ?? 0) < day) cell.days = String(day);
+    if ((number(draft.months.find((month) => month.id === id)?.days ?? "") ?? 0) < day) setMonthDays(draft, id, String(day));
+    for (const cell of leapCells(draft, id)) if ((number(cell.days) ?? 0) < day) cell.days = String(day);
 }
 /** 草稿里的历法和这一份是不是一样（版本号不算）。 */
 export const sameCalendar = (draft: CalendarDraft, calendar: Calendar): boolean => same({...rawCalendar(draft), version: 1}, {...rawCalendar(draftOf({calendar, dayOne: null, fuzzy: null})!), version: 1});

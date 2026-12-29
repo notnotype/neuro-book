@@ -6,7 +6,7 @@ import type {CompiledCalendar} from "@notnotype/nb-time";
 import {Button, DropdownMenu, IconButton, Input, NumberInput, Popover} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
-import {daysAnchor, fitMonth, moveMonth, removeMonth, setMonthDays, stepMonthDays} from "../../calendar-draft";
+import {daysAnchor, fitMonth, MAX_DAYS, moveMonth, removeMonth, setMonthDays, stepMonthDays} from "../../calendar-draft";
 import type {CalendarDraft, DayMark, DaysAnchor} from "../../calendar-draft";
 import {baseDays, dateOf, dayNumberOf, longerYearNear, longestDays, MAX_CELLS, monthPage, pageRows, viewOfDayNumber, viewText, yearText} from "../../calendar-view";
 import type {CalendarView, DayCell} from "../../calendar-view";
@@ -74,42 +74,67 @@ const act = (id: string): void => {
 };
 
 /* ---------- 改天数 ---------- */
-/** 在天数框里打字时，闰年多出的几天一直照打字之前的差算；离开框或换了月就重新取。 */
+/**
+ * 在天数框里打字时，闰年多出的几天一直照打字之前的差算；离开框或换了月就重新取。取没取过另外记：框里原来就填得不对时取到的是 null，
+ * 不能等打到半截的“3”再取一次。
+ */
+let anchored = false;
 let anchor: DaysAnchor | null = null;
+/** 上次在这里写完时闰年那几格的样子；别处改过它们，记着的差就作废。 */
+let leapWas = "";
+const leapNow = (): string => JSON.stringify(props.draft.leap);
 const letGo = (): void => {
+    anchored = false;
     anchor = null;
 };
-watch([() => props.view.month, () => props.draft], letGo);
-const typeDays = (value: string): void => {
-    anchor ??= daysAnchor(props.draft, props.view.month);
-    setMonthDays(props.draft, props.view.month, value, anchor);
+/** 离开框时填得不对的，记着的差先留着：回来填好还接得上。 */
+const leaveDays = (): void => {
+    if (base.value >= 1) letGo();
 };
-/** 刚长出来的那一格占了“加一天”原来的位置：手没停的话，落在它上面的下一次点击仍算加一天。 */
-const REPEAT = 500;
-const grown = ref<{readonly day: number; readonly at: number} | null>(null);
+/** 闰年天数跟着平年变成了几天，写在说明那一行里。 */
+const followed = ref<number | null>(null);
+const change = (edit: () => void): void => {
+    const before = longest.value;
+    edit();
+    if (longest.value !== before && longest.value > base.value) followed.value = longest.value;
+};
+const typeDays = (value: string): void => {
+    if (anchored && leapNow() !== leapWas) letGo();
+    if (!anchored) anchor = daysAnchor(props.draft, props.view.month);
+    anchored = true;
+    change(() => setMonthDays(props.draft, props.view.month, value, anchor));
+    leapWas = leapNow();
+};
+/** 刚长出来的那一格占了“加一天”原来的位置，而且已经选中：指针没移开又接着点，点的还是“加一天”。 */
+const REPEAT = 1000;
+const grown = ref<number | null>(null);
+let repeat: {readonly day: number; readonly at: number} | null = null;
+const stopRepeat = (event: PointerEvent): void => {
+    // 手指抬起也算离开，触屏只看隔了多久
+    if (event.pointerType !== "touch") repeat = null;
+};
+watch([() => props.view.month, () => props.draft], () => {
+    letGo();
+    followed.value = null;
+    grown.value = null;
+    repeat = null;
+});
 const grow = (event: Event): void => {
     letGo();
-    stepMonthDays(props.draft, props.view.month, 1);
-    const day = page.value.days;
-    grown.value = {day, at: event.timeStamp};
+    // 改之前先算好新的一天：`compiled` 要等父组件重画才换成新的，改完马上读还是旧天数
+    const day = page.value.days + 1;
+    change(() => stepMonthDays(props.draft, props.view.month, 1));
+    grown.value = day;
+    repeat = {day, at: event.timeStamp};
     pick(day);
-};
-const trim = async (): Promise<void> => {
-    letGo();
-    grown.value = null;
-    stepMonthDays(props.draft, props.view.month, -1);
-    pick(Math.min(props.view.day, page.value.days));
-    // 按的那颗按钮跟着最后一天一起没了：焦点交给新的最后一天上的那颗
-    await nextTick();
-    (grid.value?.querySelector<HTMLElement>("[data-cal-trim]") ?? grid.value?.querySelector<HTMLElement>("[data-cal-grow]"))?.focus({preventScroll: true});
 };
 const fit = (day: number): void => {
     letGo();
-    fitMonth(props.draft, props.view.month, day);
+    change(() => fitMonth(props.draft, props.view.month, day));
     pick(day);
 };
 const press = (cell: DayCell, event: Event): void => {
-    if (grown.value?.day === cell.day && event.timeStamp - grown.value.at < REPEAT && !props.disabled) return grow(event);
+    if (repeat?.day === cell.day && event.timeStamp - repeat.at < REPEAT && !props.disabled) return grow(event);
     if (cell.kind === "gap" && !props.disabled) return fit(cell.day);
     const other = cell.kind === "leap-off" && props.compiled !== null ? longerYearNear(props.compiled, props.view.month, props.view.year) : null;
     emit("update:view", {...props.view, day: cell.day, ...(other === null ? {} : {year: other})});
@@ -156,7 +181,9 @@ const cellLabel = (cell: DayCell): string => [
 
 /* ---------- 第 1 天与第 N 天 ---------- */
 const real = computed(() => selected.value?.kind === "day" || selected.value?.kind === "leap");
-const number = computed(() => (props.compiled === null || !props.live || props.origin === null || !real.value ? null : dayNumberOf(props.compiled, props.origin, props.view)));
+/** 能拿来数天数的第 1 天。`origin` 在那个月放不下它时也有值，只用来画出它掉在哪；拿它去数，结果是错的，nb-time 也会抛错。 */
+const validOrigin = computed(() => (props.why("/dayOne") === null ? props.origin : null));
+const number = computed(() => (props.compiled === null || !props.live || validOrigin.value === null || !real.value ? null : dayNumberOf(props.compiled, validOrigin.value, props.view)));
 const numberText = computed(() => {
     const n = number.value;
     if (n === null) return null;
@@ -170,8 +197,8 @@ const makeDayOne = (): void => {
 /** 框里平时写着选中那一天是第几天；正在打字时听打字的。 */
 const typed = ref<string | null>(null);
 const goDay = (n: number): void => {
-    if (props.compiled === null || props.origin === null || !props.live) return;
-    const view = viewOfDayNumber(props.compiled, dateOf(props.compiled, props.origin), n);
+    if (props.compiled === null || validOrigin.value === null || !props.live) return;
+    const view = viewOfDayNumber(props.compiled, dateOf(props.compiled, validOrigin.value), n);
     if (view !== null) emit("update:view", view);
 };
 const typeDay = (value: string): void => {
@@ -193,8 +220,8 @@ const jump = (n: number): void => {
             </div>
             <div class="cal-sheet__name"><Input v-model="month.name" variant="inline" :disabled="disabled" :invalid="why(`/months/${index}/name`) !== null" :aria-label="text('storyTime.edit.monthName', {n: index + 1})" data-cal-month-name /></div>
             <span class="cal-sheet__order">{{ text("storyTime.edit.order", {n: index + 1, count: draft.months.length}) }}</span>
-            <div class="cal-sheet__days" @focusout="letGo">
-                <NumberInput :model-value="month.days" size="sm" min="1" class="cal-sheet__num" :disabled="disabled" :invalid="why(`/months/${index}/days`) !== null" :aria-label="text('storyTime.edit.monthDays', {name})" :data-cal-days="view.month" @update:model-value="typeDays" />
+            <div class="cal-sheet__days" @focusout="leaveDays">
+                <NumberInput :model-value="month.days" size="sm" min="1" :max="String(MAX_DAYS)" class="cal-sheet__num" :disabled="disabled" :invalid="why(`/months/${index}/days`) !== null" :aria-label="text('storyTime.edit.monthDays', {name})" :data-cal-days="view.month" @update:model-value="typeDays" />
                 <span>{{ text("storyTime.edit.days") }}</span>
                 <DropdownMenu :items="items" align="end" @select="act">
                     <IconButton size="sm" icon-class="i-lucide-ellipsis-vertical" :disabled="disabled" :title="text('storyTime.edit.more', {name})" :aria-label="text('storyTime.edit.more', {name})" data-cal-month-menu />
@@ -209,7 +236,7 @@ const jump = (n: number): void => {
                 <Button size="xs" variant="secondary" :disabled="disabled" data-cal-fit @click="fit(page.fit)">{{ text("storyTime.edit.fit", {days: page.fit}) }}</Button>
             </template>
             <template v-else>
-                <p class="cal-sheet__lengths"><template v-if="longest > base"><span>{{ text("storyTime.edit.common", {days: base}) }}</span><span>{{ text("storyTime.edit.leapDays", {days: longest}) }}</span></template><span v-else-if="page.days > MAX_CELLS">{{ text("storyTime.edit.cellsCut", {count: MAX_CELLS}) }}</span></p>
+                <p class="cal-sheet__lengths"><template v-if="longest > base"><span>{{ text("storyTime.edit.common", {days: base}) }}</span><span :data-cal-followed="followed === longest ? '' : undefined">{{ text(followed === longest ? "storyTime.edit.leapFollowed" : "storyTime.edit.leapDays", {days: longest}) }}</span></template><span v-else-if="page.days > MAX_CELLS">{{ text("storyTime.edit.cellsCut", {count: MAX_CELLS}) }}</span></p>
                 <ul class="cal-sheet__legend" aria-hidden="true">
                     <li v-if="origin !== null"><span class="cal-seal">{{ text("storyTime.edit.seal") }}</span>{{ text("storyTime.edit.dayOne") }}</li>
                     <li v-if="longest > base"><span class="cal-leap-tag">{{ text("storyTime.edit.leapMark") }}</span>{{ text("storyTime.edit.legendLeap") }}</li>
@@ -224,7 +251,7 @@ const jump = (n: number): void => {
                     <span class="cal-day__num"><span class="i-lucide-plus" aria-hidden="true" /><template v-if="growsNext">{{ page.days + 1 }}</template></span>
                     <span class="cal-day__foot">{{ text("storyTime.edit.addDay") }}</span>
                 </button>
-                <div v-else class="cal-slot" :class="{'is-new': grown?.day === cell.day}">
+                <div v-else class="cal-slot" :class="{'is-new': grown === cell.day}" @pointerleave="stopRepeat">
                     <button
                         type="button"
                         class="cal-day nb-ui-focus-ring-offset"
@@ -247,7 +274,6 @@ const jump = (n: number): void => {
                             <i v-else-if="cell.elsewhere.length > 0" class="cal-ink is-hollow" />
                         </span>
                     </button>
-                    <button v-if="cell.day === page.days && base > 1 && !disabled" type="button" class="cal-trim nb-ui-focus-ring-offset" :title="text('storyTime.edit.trimTo', {days: page.days - 1})" :aria-label="text('storyTime.edit.trimTo', {days: page.days - 1})" data-cal-trim @keydown.stop @click="trim"><span class="i-lucide-minus" aria-hidden="true" /></button>
                 </div>
             </template>
         </div>
@@ -268,14 +294,14 @@ const jump = (n: number): void => {
             </div>
             <Button size="sm" variant="secondary" icon-class="i-lucide-flag" :disabled="disabled || !live || !real || number === 1" data-cal-make-day-one @click="makeDayOne">{{ text("storyTime.edit.makeDayOne") }}</Button>
             <div class="cal-go">
-                <template v-if="origin !== null">
+                <template v-if="validOrigin !== null">
                     <span>{{ text("storyTime.edit.goDayBefore") }}</span>
                     <Input :model-value="typed ?? (number !== null && number > 0 ? String(number) : '')" size="sm" inputmode="numeric" class="cal-go__num" :disabled="!live" :aria-label="text('storyTime.edit.goDay')" data-cal-go @update:model-value="typeDay" @blur="typed = null" @keydown.enter="typed = null" />
                     <span v-if="text('storyTime.edit.goDayAfter').trim() !== ''">{{ text("storyTime.edit.goDayAfter") }}</span>
                     <Button v-for="n in [1, 42, 100]" :key="n" size="sm" variant="secondary" class="cal-go__chip" :disabled="!live" :aria-label="text('storyTime.edit.dayNumber', {n})" :title="text('storyTime.edit.dayNumber', {n})" :data-cal-go-to="n" @click="jump(n)">{{ n }}</Button>
                     <Button size="sm" variant="secondary" class="cal-go__chip" :disabled="!live" :aria-label="text('storyTime.edit.plusTen')" :title="text('storyTime.edit.plusTen')" data-cal-go-ten @click="jump(Math.max(1, (number ?? 0) + 10))">+10</Button>
                 </template>
-                <span v-else>{{ text("storyTime.edit.goDayNeeds") }}</span>
+                <span v-else class="cal-go__hint" data-cal-go-hint>{{ text(draft.dayOne !== null && why("/dayOne") !== null ? "storyTime.edit.goDayFix" : "storyTime.edit.goDayNeeds") }}</span>
             </div>
         </footer>
     </article>
@@ -553,46 +579,6 @@ const jump = (n: number): void => {
     color: inherit;
 }
 
-.cal-trim {
-    position: absolute;
-    inset-block-end: 3px;
-    inset-inline-end: 3px;
-    display: grid;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-inline);
-    background: var(--paper-surface);
-    color: var(--text-secondary);
-    place-items: center;
-    cursor: pointer;
-    opacity: 0;
-    transition: opacity var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
-}
-
-.cal-slot:hover .cal-trim,
-.cal-trim:focus-visible,
-.cal-day[aria-pressed="true"] + .cal-trim {
-    opacity: 1;
-}
-
-.cal-trim:hover {
-    border-color: var(--border-strong);
-    color: var(--text-main);
-}
-
-.cal-trim > span {
-    width: 13px;
-    height: 13px;
-}
-
-@media (hover: none) {
-    .cal-trim {
-        opacity: 1;
-    }
-}
-
 .cal-sheet > footer {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -688,6 +674,10 @@ const jump = (n: number): void => {
     width: 72px;
     text-align: center;
     font-variant-numeric: tabular-nums;
+}
+
+.cal-go__hint {
+    white-space: normal;
 }
 
 .cal-go__chip {

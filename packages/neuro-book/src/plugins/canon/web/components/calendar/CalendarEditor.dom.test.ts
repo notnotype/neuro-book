@@ -8,6 +8,7 @@ import type {Calendar} from "@notnotype/nb-time";
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {defineComponent, h, shallowReactive} from "vue";
+import type {Ref} from "vue";
 
 import {createSettingsPageScene} from "nbook/plugins/settings/web/lab/page-scene";
 import type {SettingDefinition} from "nbook/shared/settings";
@@ -16,7 +17,7 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import type {CanonResult} from "../../../shared/contracts";
 import type {CalendarDraftSlot} from "../../../shared/reads";
 import {canonSettings} from "../../../shared/settings";
-import type {StoredTime, UsedDate} from "../../calendar-draft";
+import type {CalendarDraft, StoredTime, UsedDate} from "../../calendar-draft";
 import type {CalendarWorld} from "../../calendar-world";
 import {canonCatalogs} from "../../text";
 import CalendarEditor from "./CalendarEditor.vue";
@@ -75,6 +76,15 @@ async function open(values: Record<string, unknown> = {[calendar.key]: STAR}, an
         shown: () => {
             const holder = wrapper.get("[data-cal-days]").element;
             return (holder instanceof HTMLInputElement ? holder : holder.querySelector("input")!).value;
+        },
+        /** 页头天数框上的减号。 */
+        less: () => wrapper.get(".cal-sheet__days").findAll("button")[0]!.trigger("click"),
+        /** 焦点不在任何一格里时按快捷键：事件从页面本身发出。 */
+        key: async (init: KeyboardEventInit, from: Element = document.body): Promise<boolean> => {
+            const event = new KeyboardEvent("keydown", {ctrlKey: true, bubbles: true, cancelable: true, ...init});
+            from.dispatchEvent(event);
+            await flushPromises();
+            return event.defaultPrevented;
         },
         press: (selector: string) => wrapper.get(selector).trigger("click"),
         picked: () => wrapper.get("[data-cal-picked]").text(),
@@ -190,7 +200,7 @@ describe("CalendarEditor", () => {
         await page.press('[data-cal-tile="jin"]');
         for (let times = 0; times < 3; times += 1) await page.press("[data-cal-grow]");
         expect(page.shown()).toBe("39");
-        await page.press("[data-cal-trim]");
+        await page.less();
         expect(page.shown()).toBe("38");
         for (let times = 0; times < 4; times += 1) await page.press("[data-cal-undo]");
         expect([page.shown(), page.status()]).toEqual(["36", "没有改动"]);
@@ -279,5 +289,185 @@ describe("CalendarEditor", () => {
         await fold().trigger("click");
         await page.press("[data-cal-see-problem]");
         await vi.waitFor(() => expect(fold().attributes("aria-expanded")).toBe("true"));
+    });
+
+    it("点最后一天只选中它；同一个位置连着点“加一天”就一直加，选中的总是新长出来的那天", async () => {
+        const page = await open();
+        await page.press('[data-cal-tile="jin"]');
+        await page.press('[data-cal-day="36"]');
+        expect([page.shown(), page.picked()]).toEqual(["36", expect.stringContaining("金月 36 日")]);
+        // 最后一天那一格里除了它自己没有别的按钮
+        expect(page.wrapper.get('[data-cal-day="36"]').element.closest(".cal-slot")!.querySelectorAll("button")).toHaveLength(1);
+        // 第一下点在虚线格上；之后同一个位置先后是 37、38 日那一格
+        await page.press("[data-cal-grow]");
+        for (const [at, days] of [["37", "38"], ["38", "39"]] as const) {
+            expect(page.picked()).toContain(`金月 ${at} 日`);
+            await page.press(`[data-cal-day="${at}"]`);
+            expect(page.shown()).toBe(days);
+        }
+        expect(page.picked()).toContain("金月 39 日");
+        // 减一天以后，再点最后一天不会又加回来
+        await page.less();
+        await page.less();
+        await page.press('[data-cal-day="37"]');
+        expect([page.shown(), page.picked()]).toEqual(["37", expect.stringContaining("金月 37 日")]);
+    });
+
+    it("刚长出来的那格：指针移开过，再点只是选中", async () => {
+        const page = await open();
+        await page.press('[data-cal-tile="jin"]');
+        await page.press("[data-cal-grow]");
+        const slot = page.wrapper.get('[data-cal-day="37"]').element.closest(".cal-slot")!;
+        slot.dispatchEvent(new PointerEvent("pointerleave", {pointerType: "mouse"}));
+        await page.press('[data-cal-day="37"]');
+        expect(page.shown()).toBe("37");
+    });
+
+    it("撤销键不看焦点在哪颗按钮上：按完就消失的按钮把焦点丢回页面，照样退得回来、也能重做", async () => {
+        const page = await open();
+        const undone = async (): Promise<void> => {
+            expect(await page.key({key: "z"})).toBe(true);
+        };
+        await page.press('[data-cal-tile="jin"]');
+        await page.press('[data-cal-day="26"]');
+        await page.press("[data-cal-make-day-one]");
+        await undone();
+        expect(page.wrapper.find("[data-cal-seal]").exists()).toBe(false);
+        await page.key({key: "y"});
+        expect(page.wrapper.find("[data-cal-seal]").exists()).toBe(true);
+        await undone();
+        await page.key({key: "Z", shiftKey: true});
+        expect(page.wrapper.find("[data-cal-seal]").exists()).toBe(true);
+        await undone();
+        await page.days("ye", "30");
+        await page.press("[data-cal-fit]");
+        await undone();
+        expect(page.shown()).toBe("30");
+        // 装着编辑器的窗口之外的地方按，不归它管
+        const outside = document.body.appendChild(document.createElement("button"));
+        expect(await page.key({key: "z"}, outside)).toBe(false);
+        expect(page.shown()).toBe("30");
+        page.hide();
+        expect(await page.key({key: "z"})).toBe(false);
+    });
+
+    it("在输入框里按撤销键归浏览器：天数、月名、第几天都不动历法", async () => {
+        const page = await open({[calendar.key]: STAR, [dayOne.key]: {era: "xing", year: 21, month: "jin", day: 26}});
+        await page.days("jin", "38");
+        const inputs = page.wrapper.get(".cal-sheet").element.querySelectorAll("input");
+        expect(inputs.length).toBeGreaterThanOrEqual(3);
+        for (const input of inputs) {
+            input.focus();
+            expect(await page.key({key: "z"}, input)).toBe(false);
+        }
+        expect(page.shown()).toBe("38");
+    });
+
+    it("开着两份时，撤销键归最后碰过的那一份", async () => {
+        const [first, second] = [await open(), await open()];
+        for (const page of [first, second]) {
+            await page.press('[data-cal-tile="jin"]');
+            await page.press("[data-cal-grow]");
+        }
+        first.wrapper.get(".cal-sheet").element.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
+        await first.key({key: "z"});
+        expect([first.shown(), second.shown()]).toEqual(["36", "37"]);
+    });
+
+    it("统一天数：框里按回车就改好、关上小窗", async () => {
+        const page = await open();
+        await page.press("[data-cal-uniform]");
+        await flushPromises();
+        const holder = document.querySelector("[data-cal-uniform-days]")!;
+        const input = holder instanceof HTMLInputElement ? holder : holder.querySelector("input")!;
+        input.value = "30";
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        input.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await vi.waitFor(() => expect(document.querySelector("[data-cal-uniform-days]")).toBeNull());
+        expect(page.shown()).toBe("30");
+        expect(page.wrapper.get('[data-cal-tile="jin"]').text()).toContain("30");
+    });
+
+    it("第 1 天写着的纪年被去掉：说出原来是哪一纪，不拿错的年份去跳；撤销就回来", async () => {
+        const page = await open({[calendar.key]: STAR, [dayOne.key]: {era: "xing", year: 21, month: "jin", day: 26}});
+        await page.press('[data-cal-fold="eras"]');
+        expect(page.wrapper.get(".cal-used").text()).toContain("有 1 句话写着它");
+        await page.wrapper.findAll(".cal-era-row button").at(-1)!.trigger("click");
+        await flushPromises();
+        expect(page.wrapper.get("[data-cal-gone-era]").text()).toContain("原来是星纪，已去掉");
+        expect(page.wrapper.get("[data-cal-day-one-era]").text()).toContain("星纪");
+        expect(page.wrapper.find("[data-cal-seal]").exists()).toBe(false);
+        expect(page.wrapper.find("[data-cal-go-to]").exists()).toBe(false);
+        expect(page.wrapper.get("[data-cal-go-hint]").text()).toContain("要先改好");
+        expect(page.save().element.disabled).toBe(true);
+        await page.key({key: "z"});
+        expect(page.wrapper.find("[data-cal-gone-era]").exists()).toBe(false);
+        expect(page.wrapper.find("[data-cal-go-to]").exists()).toBe(true);
+    });
+
+    it("第 1 天那个月放不下它：不崩，停用按第几天跳并说要先改好", async () => {
+        const page = await open({[calendar.key]: STAR, [dayOne.key]: {era: "xing", year: 21, month: "jin", day: 36}});
+        await page.days("jin", "30");
+        await page.press('[data-cal-day="5"]');
+        expect(page.picked()).toContain("金月 5 日");
+        expect(page.wrapper.find("[data-cal-go-to]").exists()).toBe(false);
+        expect(page.wrapper.get("[data-cal-go-hint]").text()).toContain("要先改好");
+    });
+
+    it("天数清空或填 0 离开，再回来一位一位打：闰年多出的几天还是那几天，并说闰年跟着变了", async () => {
+        const page = await open({[calendar.key]: {...STAR, version: 3, months: [STAR.months[0], {id: "ye", name: "夜月", days: 36}], leap: [{every: 4, offset: 2, months: {ye: 37}}]}}, undefined, []);
+        for (const wrong of ["", "0"]) {
+            await page.days("ye", wrong);
+            await page.wrapper.get("[data-cal-days]").trigger("focusout");
+            for (const typed of ["3", "36"]) await page.days("ye", typed);
+            expect(page.wrapper.get(".cal-sheet__lengths").text(), wrong).toContain("37");
+            for (const typed of ["4", "40"]) await page.days("ye", typed);
+            expect(page.wrapper.get("[data-cal-followed]").text(), wrong).toBe("闰年跟着变成 41 天");
+            await page.days("ye", "36");
+        }
+    });
+
+    it("一年太长：写在最上面，不是哪一格的错也看得到、点得过去", async () => {
+        const page = await open({[calendar.key]: {...STAR, months: Array.from({length: 2000}, (_, at) => ({id: `m${String(at)}`, name: `${String(at)}月`, days: 9999})), hoursPerDay: 1_000_000}});
+        const line = page.wrapper.get<HTMLElement>("[data-cal-loose]");
+        expect(line.text()).toContain("一年太长");
+        const seen = vi.fn();
+        line.element.scrollIntoView = seen;
+        await page.press("[data-cal-see-problem]");
+        await flushPromises();
+        expect(seen).toHaveBeenCalled();
+    });
+
+    it("源文字最外层写了不认识的键：说出是哪个，不让存也换不回去", async () => {
+        const page = await open();
+        await page.press('[data-testid="cal-source"]');
+        await page.wrapper.get("textarea").setValue(JSON.stringify({calender: STAR}));
+        expect(page.wrapper.text()).toContain("不认识 calender");
+        expect(page.save().element.disabled).toBe(true);
+        expect(page.wrapper.get<HTMLButtonElement>('[data-testid="cal-month"]').element.disabled).toBe(true);
+    });
+
+    it("存着的模糊的词不像样：打开就是源文字，不悄悄换成内置的", async () => {
+        const page = await open({[calendar.key]: STAR, [fuzzyWords.key]: {words: "几天"}});
+        expect(page.wrapper.get<HTMLTextAreaElement>("textarea").element.value).toContain('"words": "几天"');
+        expect(page.status()).not.toContain("会弄坏");
+    });
+
+    it("去源文字看一眼、什么都没动就回来：重做的步子还在，收起来的错值也还在", async () => {
+        const page = await open();
+        await page.days("ye", "38");
+        await page.press("[data-cal-undo]");
+        await page.press('[data-testid="cal-source"]');
+        await page.press('[data-testid="cal-month"]');
+        await page.press("[data-cal-redo]");
+        expect(page.shown()).toBe("38");
+        // 最细记到日时小时那一格收起来，填着的错值不进源文字
+        const held = (page.keep.draft as unknown as {draft: Ref<CalendarDraft>}).draft;
+        Object.assign(held.value, {unit: "day", hours: "x"});
+        await flushPromises();
+        await page.press('[data-testid="cal-source"]');
+        await page.press('[data-testid="cal-month"]');
+        expect(held.value.hours).toBe("x");
     });
 });

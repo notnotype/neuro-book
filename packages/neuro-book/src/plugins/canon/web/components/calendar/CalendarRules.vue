@@ -22,6 +22,8 @@ const props = defineProps<{
     view: CalendarView;
     /** 最近的几个闰年。 */
     leapYears: readonly {readonly year: number; readonly text: string}[];
+    /** 第 1 天写着的纪年已经去掉了：它原来的名字，不知道时是空串；没这回事为 null。 */
+    goneEra: string | null;
     why: (prefix: string) => string | null;
     uses: (list: "month" | "era" | "period", id: string) => number;
     disabled: boolean;
@@ -137,7 +139,7 @@ const restoreWord = (item: DraftWord): void => {
             </header>
             <div v-if="draft.dayOne !== null" class="cal-start" data-cal-start>
                 <span>{{ text("storyTime.edit.startFrom") }}</span>
-                <Select v-if="draft.eras.length > 0" :model-value="draft.dayOne.era === '' ? NONE : draft.dayOne.era" :options="eraOptions" size="sm" width="104px" :disabled="disabled" :aria-label="text('storyTime.edit.era')" data-cal-day-one-era @update:model-value="(value) => (draft.dayOne!.era = value === NONE ? '' : value)" />
+                <Select v-if="draft.eras.length > 0 || goneEra !== null" :placeholder="goneEra ?? ''" :invalid="goneEra !== null" :model-value="draft.dayOne.era === '' ? NONE : draft.dayOne.era" :options="eraOptions" size="sm" width="104px" :disabled="disabled" :aria-label="text('storyTime.edit.era')" data-cal-day-one-era @update:model-value="(value) => (draft.dayOne!.era = value === NONE ? '' : value)" />
                 <span class="cal-start__pair"><NumberInput v-model="draft.dayOne.year" size="sm" class="cal-num-wide" :disabled="disabled" :invalid="why('/dayOne') !== null" :aria-label="text('storyTime.edit.year')" data-cal-day-one-year /><span>{{ text("storyTime.edit.year") }}</span></span>
                 <Select v-model="draft.dayOne.month" :options="monthOptions" size="sm" width="96px" :disabled="disabled" :aria-label="text('storyTime.edit.month')" data-cal-day-one-month />
                 <Select v-model="draft.dayOne.day" :options="dayOptions" size="sm" width="84px" :disabled="disabled" :invalid="why('/dayOne') !== null" :aria-label="text('storyTime.edit.day')" data-cal-day-one-day />
@@ -147,7 +149,8 @@ const restoreWord = (item: DraftWord): void => {
                 <span>{{ text("storyTime.edit.startUnset") }}</span>
                 <Button size="sm" variant="secondary" icon-class="i-lucide-flag" :disabled="disabled || compiled === null" data-cal-set-day-one @click="setDayOne">{{ text("storyTime.edit.startHere", {date: hereText}) }}</Button>
             </div>
-            <p v-if="why('/dayOne') !== null" class="cal-problem" role="status">{{ why("/dayOne") }}</p>
+            <p v-if="goneEra !== null" class="cal-problem" role="status" data-cal-gone-era>{{ goneEra === "" ? text("storyTime.edit.eraGone") : text("storyTime.edit.eraGoneWas", {name: goneEra}) }}</p>
+            <p v-else-if="why('/dayOne') !== null" class="cal-problem" role="status">{{ why("/dayOne") }}</p>
         </section>
 
         <div class="cal-folds">
@@ -171,6 +174,7 @@ const restoreWord = (item: DraftWord): void => {
                             <IconButton size="xs" icon-class="i-lucide-x" :disabled="disabled" :title="removeText('era', era.id, era.name)" :aria-label="removeText('era', era.id, era.name)" @click="draft.eras.splice(index, 1)" />
                         </div>
                         <p v-if="why(`/eras/${index}`) !== null" class="cal-problem" role="status">{{ why(`/eras/${index}`) }}</p>
+                        <p v-else-if="uses('era', era.id) > 0" class="cal-used">{{ text("storyTime.edit.uses", {count: uses("era", era.id)}) }}</p>
                     </template>
                     <Button size="xs" variant="ghost" icon-class="i-lucide-plus" class="cal-fold__add" :disabled="disabled" data-cal-add-era @click="newEra">{{ text("storyTime.edit.addEra") }}</Button>
                 </div>
@@ -414,6 +418,15 @@ const restoreWord = (item: DraftWord): void => {
 
 .cal-leap-more {
     margin-inline-start: 10px;
+}
+
+/* 紧跟在上一行下面：说的是那一行 */
+.cal-used {
+    margin: -6px 0 0;
+    padding-inline-start: 2px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: 16px;
 }
 
 .cal-near {

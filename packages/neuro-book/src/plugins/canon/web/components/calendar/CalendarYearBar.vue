@@ -5,7 +5,7 @@ import {computed, ref, watch} from "vue";
 import type {CompiledCalendar} from "@notnotype/nb-time";
 import {Button, IconButton, NumberInput, Popover, Select} from "@notnotype/nb-ui/components";
 
-import {addMonth, lookOf, setMonthDays} from "../../calendar-draft";
+import {addMonth, MAX_DAYS, lookOf, setMonthDays} from "../../calendar-draft";
 import type {CalendarDraft, DayMark} from "../../calendar-draft";
 import {baseDays, dateOf, longestDays, yearText} from "../../calendar-view";
 import type {CalendarView} from "../../calendar-view";
@@ -47,7 +47,7 @@ watch(jumping, (open) => {
     jumpEra.value = here.value.era ?? NONE;
     jumpYear.value = String(here.value.year);
 });
-const eraOptions = computed(() => props.draft.eras.map((era) => ({value: era.id, label: era.name})));
+const eraOptions = computed(() => [...props.draft.eras.map((era) => ({value: era.id, label: era.name})), {value: NONE, label: text("storyTime.edit.noEra")}]);
 const jump = (): void => {
     if (!/^-?\d+$/u.test(jumpYear.value.trim())) return;
     const start = props.compiled?.era(jumpEra.value)?.start ?? 1;
@@ -77,7 +77,7 @@ const uniform = ref("30");
 watch(uniforming, (open) => {
     if (open) uniform.value = props.draft.months.find((month) => month.id === props.view.month)?.days ?? "30";
 });
-const uniformDays = computed(() => (/^[1-9]\d*$/u.test(uniform.value.trim()) ? uniform.value.trim() : null));
+const uniformDays = computed(() => (/^[1-9]\d*$/u.test(uniform.value.trim()) && Number(uniform.value) <= MAX_DAYS ? uniform.value.trim() : null));
 const applyUniform = (): void => {
     if (uniformDays.value === null) return;
     for (const month of props.draft.months) setMonthDays(props.draft, month.id, uniformDays.value);
@@ -99,8 +99,8 @@ const add = (): void => {
                         <button type="button" class="cal-year__name nb-ui-focus-ring-offset" data-cal-year>{{ yearText(compiled, view.year) }}<span class="i-lucide-chevron-down" aria-hidden="true" /></button>
                     </template>
                     <div class="cal-year__jump">
-                        <Select v-if="eraOptions.length > 0" v-model="jumpEra" :options="eraOptions" size="sm" width="120px" :aria-label="text('storyTime.edit.era')" @update:model-value="jump" />
-                        <NumberInput v-model="jumpYear" size="sm" class="cal-year__jump-num" :aria-label="text('storyTime.edit.yearN')" data-cal-year-jump @update:model-value="jump" />
+                        <Select v-if="draft.eras.length > 0" v-model="jumpEra" :options="eraOptions" size="sm" width="120px" :aria-label="text('storyTime.edit.era')" @update:model-value="jump" />
+                        <NumberInput v-model="jumpYear" size="sm" class="cal-year__jump-num" :aria-label="text('storyTime.edit.yearN')" data-cal-year-jump @update:model-value="jump" @submit="jumping = false" />
                         <span>{{ text("storyTime.edit.year") }}</span>
                     </div>
                 </Popover>
@@ -118,7 +118,7 @@ const add = (): void => {
                 <Popover v-model:open="uniforming" align="center" :title="text('storyTime.edit.uniform')">
                     <template #trigger><Button size="sm" variant="ghost" icon-class="i-lucide-equal" :disabled="disabled || draft.months.length === 0" data-cal-uniform>{{ text("storyTime.edit.uniform") }}</Button></template>
                     <form class="cal-year__uniform" @submit.prevent="applyUniform">
-                        <NumberInput v-model="uniform" size="sm" min="1" class="cal-year__jump-num" :aria-label="text('storyTime.edit.uniformLabel')" data-cal-uniform-days />
+                        <NumberInput v-model="uniform" size="sm" min="1" :max="String(MAX_DAYS)" class="cal-year__jump-num" :aria-label="text('storyTime.edit.uniformLabel')" data-cal-uniform-days @submit="applyUniform" />
                         <Button type="submit" size="sm" variant="secondary" :disabled="uniformDays === null" data-cal-uniform-apply>{{ text("storyTime.edit.uniformApply", {count: draft.months.length, days: uniformDays ?? "…"}) }}</Button>
                     </form>
                 </Popover>

@@ -1,3 +1,8 @@
+<script lang="ts">
+/** 开着的几份历法编辑，最后碰过的排在最后：焦点不在任何一份里时，撤销键归它。 */
+const openEditors: symbol[] = [];
+</script>
+
 <script setup lang="ts">
 /**
  * 历法、第 1 天与模糊词表的编辑（同名 .md，docs/specs/plot/timeline-worldlines-ui.md 输出 21 到 30）：时间轴与设置窗口用的是同一份。
@@ -13,7 +18,7 @@ import type {SettingsService} from "nbook/shared/settings";
 
 import type {CalendarDraftSlot} from "../../../shared/reads";
 import {canonSettings} from "../../../shared/settings";
-import {applyTemplate, checkDraft, checkStored, draftOf, lookOf, marksOf, monthInYear, shapeOf, storedOf, usesOf} from "../../calendar-draft";
+import {applyTemplate, checkDraft, checkStored, draftOf, lookOf, marksOf, MAX_DAYS, monthInYear, shapeOf, storedOf, usesOf} from "../../calendar-draft";
 import type {CalendarDraft, CalendarShape, CheckedTime, DraftProblem, StoredTime, UsedDate} from "../../calendar-draft";
 import {TEMPLATE_CALENDARS} from "../../calendar-templates";
 import type {CalendarTemplate} from "../../calendar-templates";
@@ -67,6 +72,10 @@ const newDraft = () => ({
     base: shallowRef(stored.value),
     draft: ref<CalendarDraft | null>(null),
     source: ref(""),
+    /** 换到源文字时写出来的那一份：一字没动就不读回来。 */
+    clean: ref(""),
+    /** 见过的纪年叫什么：去掉以后还说得出第 1 天原来写的是哪一纪。 */
+    eraNames: new Map<string, string>(),
     mode: ref<Mode>("month"),
     /** 正看着的那一天；还没定过为 null，按 `homeOf` 找。 */
     looking: shallowRef<CalendarView | null>(null),
@@ -75,23 +84,28 @@ const newDraft = () => ({
 /** 上次卸载时没存的那一份原样接着用（同一组 ref），没有才新建。 */
 const kept = props.keep?.draft as ReturnType<typeof newDraft> | null | undefined;
 const working = kept ?? newDraft();
-const {base, draft, source, mode, looking, opened} = working;
+const {base, draft, source, clean, eraNames, mode, looking, opened} = working;
 const history = useDraftHistory(draft, () => document.activeElement instanceof HTMLInputElement);
 /** 换成照着 `value` 的草稿。`steps` 是留着撤销那几步：作者自己按“不改了”时还能退回来。 */
 const load = (value: StoredTime, steps: "keep" | "forget" = "forget"): void => {
     base.value = value;
     draft.value = draftOf(value);
     source.value = sourceOf(value);
+    clean.value = source.value;
     if (draft.value === null) mode.value = "source";
     opened.value = draft.value === null ? source.value : keyOf(storedOf(draft.value));
     if (steps === "forget") history.reset();
 };
 if (kept == null) load(stored.value);
 
+const SOURCE_KEYS = ["calendar", "dayOne", "fuzzyWords"];
 const parsed = computed<{readonly ok: true; readonly value: StoredTime} | {readonly ok: false; readonly message: string}>(() => {
     try {
         const value = JSON.parse(source.value) as unknown;
         if (value === null || typeof value !== "object" || Array.isArray(value)) return {ok: false, message: "expected {…}"};
+        // 拼错的键、直接贴进来的一份历法：不说出来的话，存下去就把原来的换成了“没设”
+        const unknown = Object.keys(value).filter((key) => !SOURCE_KEYS.includes(key));
+        if (unknown.length > 0) return {ok: false, message: text("storyTime.edit.sourceKeys", {keys: unknown.join(text("storyTime.edit.comma")), known: SOURCE_KEYS.join(text("storyTime.edit.comma"))})};
         const {calendar = null, dayOne = null, fuzzyWords = null} = value as Record<string, unknown>;
         return {ok: true, value: {calendar, dayOne, fuzzy: fuzzyWords}};
     } catch (error) {
@@ -114,8 +128,11 @@ watch(dirty, holdDraft, {immediate: true, flush: "sync"});
 
 const setMode = (value: Mode): void => {
     if (value === mode.value) return;
-    if (value === "source") source.value = sourceOf(next.value!);
-    else if (mode.value === "source") {
+    if (value === "source") {
+        source.value = sourceOf(next.value!);
+        clean.value = source.value;
+    } else if (mode.value === "source" && (source.value !== clean.value || draft.value === null)) {
+        // 没动过时不读回来：源文字里没有收起来的那几格，读回来就丢了，重做的步子也没了
         // 读不出就换不过去，留在源文字里接着改
         const read = parsed.value.ok ? draftOf(parsed.value.value) : null;
         if (read === null) return;
@@ -140,12 +157,17 @@ watch(stored, (value) => {
 const problems = computed<readonly DraftProblem[]>(() => (checked.value === null || checked.value.ok ? [] : checked.value.problems));
 const problemText = (problem: DraftProblem): string => {
     if (problem.kind === "other") return text("storyTime.wrong", {problem: problem.path === "" ? problem.message : `${problem.path}: ${problem.message}`});
+    if (problem.kind === "tooLong") return text("storyTime.problem.tooLong", {max: MAX_DAYS});
     return problem.kind === "hour" ? text("storyTime.problem.hour", {max: Math.max(0, Number(draft.value?.hours ?? 24) - 1)}) : text(`storyTime.problem.${problem.kind}`);
 };
 const why = (prefix: string): string | null => {
     const found = problems.value.find((problem) => problem.path === prefix || problem.path.startsWith(`${prefix}/`));
     return found === undefined ? null : problemText(found);
 };
+
+/** 哪一格都认领不了的（一年太长、版本号不对）：写在最上面，不然只看得到“1 处要改”。 */
+const OWNED = /^\/(?:months|leap|eras|periods|hoursPerDay|minutesPerHour|words|approx|dayOne)(?:\/|$)/u;
+const loose = computed(() => problems.value.filter((problem) => !OWNED.test(problem.path)));
 
 /* ---------- 写着的日子 ---------- */
 const used = shallowRef<readonly UsedDate[]>([]);
@@ -167,10 +189,17 @@ const untouched = kept == null && !locked.value && draft.value !== null && keyOf
 const starting = ref(false);
 
 /* ---------- 正看着哪一天 ---------- */
-/** 第 1 天；没填全为 null，那个月放不下它时仍指得出来。 */
+watch(() => draft.value?.eras.map((era) => [era.id, era.name] as const) ?? [], (eras) => {
+    for (const [id, name] of eras) if (name.trim() !== "") eraNames.set(id, name);
+}, {immediate: true});
+const goneEra = computed(() => {
+    const id = draft.value?.dayOne?.era ?? "";
+    return id === "" || draft.value!.eras.some((era) => era.id === id) ? null : (eraNames.get(id) ?? "");
+});
+/** 第 1 天；没填全、写着的纪年没了为 null，那个月放不下它时仍指得出来。 */
 const origin = computed<CalendarView | null>(() => {
     const day = draft.value?.dayOne ?? null;
-    if (day === null || compiled.value === null || day.year.trim() === "" || day.day.trim() === "") return null;
+    if (day === null || compiled.value === null || (day.era !== "" && compiled.value.era(day.era) === undefined) || day.year.trim() === "" || day.day.trim() === "") return null;
     return viewOf(compiled.value, {...(day.era === "" ? {} : {era: day.era}), year: Number(day.year), month: day.month, day: Number(day.day)});
 });
 /** 看着的月可能刚被去掉、日子可能刚被减掉：收回到还在的那一天。 */
@@ -203,6 +232,7 @@ watch(() => JSON.stringify(draft.value?.dayOne ?? null), () => {
 const leapYears = computed(() => (compiled.value === null ? [] : lookOf(compiled.value, view.value.year).leapYears.map((year) => ({year, text: yearText(compiled.value!, year)}))));
 
 /* ---------- 撤销 ---------- */
+const root = useTemplateRef("root");
 /** 撤销里换回来的第 1 天不翻页：作者正看着要退回的那一处。 */
 let stepping = false;
 const step = async (go: () => void): Promise<void> => {
@@ -212,20 +242,46 @@ const step = async (go: () => void): Promise<void> => {
     stepping = false;
 };
 const onKey = (event: KeyboardEvent): void => {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || mode.value === "source" || locked.value) return;
+    if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || mode.value === "source" || locked.value) return;
+    const {target} = event;
+    // 输入框里的撤销归浏览器
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable)) return;
+    const inside = target instanceof Node && root.value?.contains(target) === true;
+    // 按完就消失或变灰的按钮会把焦点丢到外层（页面或装着它的窗口）：那时也算在编辑器里，几份都开着时归最后碰过的
+    const outer = !(target instanceof Node) || target.contains(root.value);
+    if (!inside && !(outer && openEditors.at(-1) === self)) return;
     const key = event.key.toLowerCase();
     if (key !== "z" && key !== "y") return;
     event.preventDefault();
     void step(key === "y" || event.shiftKey ? history.redo : history.undo);
 };
 
+const self = Symbol("历法编辑");
+const leaveEditors = (): void => {
+    const at = openEditors.indexOf(self);
+    if (at >= 0) openEditors.splice(at, 1);
+};
+const touch = (): void => {
+    leaveEditors();
+    openEditors.push(self);
+};
+onMounted(() => {
+    touch();
+    window.addEventListener("keydown", onKey);
+});
+onBeforeUnmount(() => {
+    leaveEditors();
+    window.removeEventListener("keydown", onKey);
+});
+
 /* ---------- 哪里要改，带过去 ---------- */
 const rules = useTemplateRef("rules");
-const root = useTemplateRef("root");
 const showProblem = async (): Promise<void> => {
     const at = problems.value.map((problem) => /^\/months\/(\d+)/u.exec(problem.path)?.[1]).find((index) => index !== undefined);
     if (at !== undefined) look({...view.value, month: draft.value!.months[Number(at)]!.id, day: 1});
-    if (at !== undefined) mode.value = "month";
+    // 其余的都写在右栏里，年历上没有；谁也认领不了的写在最上面，哪种看法都看得到
+    if (problems.value.length > loose.value.length) mode.value = "month";
+    await nextTick();
     rules.value?.showWrong();
     await nextTick();
     const wrong = root.value?.querySelector<HTMLElement>(".cal-scroll [aria-invalid='true'], .cal-scroll .cal-problem");
@@ -284,7 +340,7 @@ const reasonText = (reason: string, statement: Statement | undefined): string =>
         default: return text("storyTime.hurt.other");
     }
 };
-const whereOf = (statement: Statement | undefined): CalendarView | null => (statement?.kind !== "date" || compiled.value === null ? null : viewOf(compiled.value, statement));
+const whereOf = (statement: Statement | undefined): CalendarView | null => (statement?.kind !== "date" || compiled.value === null || (statement.era !== undefined && compiled.value.era(statement.era) === undefined) ? null : viewOf(compiled.value, statement));
 /** 会多出来的问题，几条线上同一处只写一次。 */
 const hurts = computed<readonly Hurt[]>(() => {
     if (preview.value?.ok !== true) return [];
@@ -348,7 +404,9 @@ const rebase = (): void => {
 };
 
 const useTemplate = (id: CalendarTemplate): void => {
-    draft.value = applyTemplate(draft.value ?? draftOf({calendar: null, dayOne: null, fuzzy: null})!, TEMPLATE_CALENDARS[id]);
+    // 源文字里刚改过、读得成的，换模板时也带上
+    const read = mode.value === "source" && source.value !== clean.value && parsed.value.ok ? draftOf(parsed.value.value) : null;
+    draft.value = applyTemplate(read ?? draft.value ?? draftOf({calendar: null, dayOne: null, fuzzy: null})!, TEMPLATE_CALENDARS[id]);
     if (mode.value === "source") mode.value = "month";
     looking.value = null;
 };
@@ -372,7 +430,7 @@ const discard = (): void => {
 </script>
 
 <template>
-    <section ref="root" class="cal" :aria-label="text('storyTime.edit.title')" data-calendar-editor @keydown="onKey">
+    <section ref="root" class="cal" :aria-label="text('storyTime.edit.title')" data-calendar-editor @pointerdown.capture="touch" @focusin="touch">
         <header class="cal-top" :style="{paddingInlineStart: `${lead}px`}">
             <Button v-if="back !== null" size="sm" variant="ghost" icon-class="i-lucide-arrow-left" data-cal-back @click="leave">{{ back }}</Button>
             <span class="cal-space" />
@@ -393,10 +451,11 @@ const discard = (): void => {
                     </div>
                 </Transition>
                 <template v-if="mode !== 'source' && draft !== null">
+                    <p v-for="problem in loose" :key="problem.path + problem.message" class="cal-problem" role="status" data-cal-loose>{{ problemText(problem) }}</p>
                     <CalendarYearBar :draft="draft" :compiled="compiled" :view="view" :marks="marks" :origin="origin" :why="why" :disabled="locked" :tiles="mode === 'month'" @update:view="look" />
                     <div v-if="mode === 'month'" class="cal-spread">
                         <CalendarMonthSheet v-if="draft.months.length > 0" :draft="draft" :compiled="compiled" :live="shape !== null" :view="view" :marks="marks" :origin="origin" :why="why" :uses="uses" :disabled="locked" @update:view="look" />
-                        <CalendarRules ref="rules" :draft="draft" :compiled="compiled" :view="view" :leap-years="leapYears" :why="why" :uses="uses" :disabled="locked" @update:view="look" />
+                        <CalendarRules ref="rules" :draft="draft" :compiled="compiled" :view="view" :leap-years="leapYears" :gone-era="goneEra" :why="why" :uses="uses" :disabled="locked" @update:view="look" />
                     </div>
                     <CalendarAlmanac v-else class="cal-year-page" :draft="draft" :compiled="compiled" :live="shape !== null" :view="view" :marks="marks" :origin="origin" :why="why" :disabled="locked" @open="(value) => { look(value); mode = 'month'; }" />
                 </template>
