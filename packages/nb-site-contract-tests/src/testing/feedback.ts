@@ -276,6 +276,7 @@ export interface FeedbackAdmin {
     /** 报告与反馈的管理接口：列表、汇总与用量只读，回原始的响应；删除类的成功是 200，别的状态抛错。`query` 含开头的 `?`。 */
     reports(query?: string): Promise<JsonResponse>;
     reportSummary(query?: string): Promise<JsonResponse>;
+    reportExport(query?: string): Promise<JsonResponse>;
     usage(): Promise<JsonResponse>;
     messages(query?: string): Promise<JsonResponse>;
     removeReport(reportId: string): Promise<void>;
@@ -333,6 +334,7 @@ export function feedbackAdmin(url: string, jar: CookieJar, from: string): Feedba
         },
         reports: (query = "") => request("GET", adminPath("reports"), {query}),
         reportSummary: (query = "") => request("GET", adminPath("reportsSummary"), {query}),
+        reportExport: (query = "") => request("GET", adminPath("reportsExport"), {query}),
         usage: () => request("GET", adminPath("usage")),
         messages: (query = "") => request("GET", adminPath("messages"), {query}),
         removeReport: async (reportId) => {

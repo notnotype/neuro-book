@@ -92,13 +92,16 @@ export function deriveDisplayMode(name: string, kind: LabComponentKind = deriveK
         name === "AgentChatFlow" ||
         name === "ProjectPickerView" ||
         name === "CodeEditorView" ||
+        // 历法编辑：顶栏与保存那一条固定，中间自己滚，要有画布的高度
+        name === "CalendarEditor" ||
         name === "WorkbenchStatusBar" ||
         name === "DesktopTitleBar" ||
         name === "DesktopTitleBarChrome" ||
         name === "RadarDashboard" ||
         name === "RadarSidebarView" ||
-        // 全站组件展示台是一整页可滚动的样张，撑满画布才有地方滚。
-        name === "UiKitShowcase"
+        // 全站组件展示台与完整 Bot 面板展示台是一整页画布，撑满画布才有空间展示与滚动。
+        name === "UiKitShowcase" ||
+        name === "BotPanelShowcase"
     ) {
         return "fill";
     }

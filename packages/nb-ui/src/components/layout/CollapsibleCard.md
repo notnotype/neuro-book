@@ -23,6 +23,8 @@ type CollapsibleCardProps = {
     title: string;
     /** 操作对象的单行摘要，例如命令文本；默认空串，为空时不显示。 */
     subtitle?: string;
+    /** 副标题悬停显示的完整文字（例如剥离前缀前的原始地址）；默认省略。 */
+    subtitleTitle?: string;
     /** 默认 "neutral"。running 显示转圈，error 用危险色。 */
     status?: CollapsibleCardStatus;
     /** 受控展开状态；不传表示正文常显、头部不可点击。 */

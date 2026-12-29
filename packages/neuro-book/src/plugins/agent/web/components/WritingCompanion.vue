@@ -12,12 +12,13 @@
  * 滚动位置，引用到对话也要有地方插），收起时 `FloatingShell` 把它置为 `inert`。
  */
 import type {ModelConnect} from "../model-gate";
-import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch} from "vue";
 import type {Component} from "vue";
 
 import {Button, FloatingShell, IconButton} from "@notnotype/nb-ui/components";
 
 import {entryCountText} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewHead, ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
 
 import type {ContactOpener} from "../contact-opener";
@@ -143,6 +144,31 @@ const empty = computed(() => contacts.value.length === 0 && props.host.sessionId
 const conversationRef = ref<{focusComposer(): void; insertIntoComposer(text: string): boolean} | null>(null);
 const chatView = computed(() => props.conversationView ?? ConversationHost);
 const tabsRef = ref<HTMLElement | null>(null);
+
+// 把对话的头（子会话返回、“聊天 | 委托单”、更多菜单）并进搭子这一层头里：当前 bot 的头像与名字已在 chip 上显示，不再叠出第二层头。
+const headStartEl = shallowRef<HTMLElement | null>(null);
+const headTitleEl = shallowRef<HTMLElement | null>(null);
+const headAfterEl = shallowRef<HTMLElement | null>(null);
+const headEndEl = shallowRef<HTMLElement | null>(null);
+const headHandleEl = shallowRef<HTMLElement | null>(null);
+const headSlots = shallowRef<ViewHeadSlots | null>(null);
+watch(
+    [headStartEl, headTitleEl, headAfterEl, headEndEl, headHandleEl],
+    ([start, title, afterTitle, end, handle]) => {
+        headSlots.value = start !== null && title !== null && afterTitle !== null && end !== null && handle !== null
+            ? {start, title, afterTitle, end, handle}
+            : null;
+    },
+    {immediate: true, flush: "post"},
+);
+const companionHead: ViewHead = {
+    slots: headSlots,
+    onTitlePress: () => () => undefined,
+    titlePopup: ref<{readonly expanded: boolean} | null>(null),
+    claim: ref(true),
+    ownHead: ref(false),
+};
+
 const focusComposer = (): void => {
     void nextTick(() => conversationRef.value?.focusComposer());
 };
@@ -236,6 +262,7 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
 
 <template>
     <FloatingShell
+        class="wc-shell"
         :mode="props.mode"
         :position="props.position"
         :top-inset="props.topInset"
@@ -250,7 +277,22 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
     >
         <template #header>
             <div class="wc-head" data-companion-head>
-                <div ref="tabsRef" class="wc-tabs" role="tablist" :aria-label="t('conversation.companion.bots')" @keydown="onTabsKey" @transitionend="scrollCurrentIntoView">
+                <div
+                    ref="headStartEl"
+                    v-show="cover === null && !empty"
+                    class="wc-head__start"
+                    data-no-drag
+                    data-companion-head-start
+                />
+                <div
+                    v-show="contacts.length > 0"
+                    ref="tabsRef"
+                    class="wc-tabs"
+                    role="tablist"
+                    :aria-label="t('conversation.companion.bots')"
+                    @keydown="onTabsKey"
+                    @transitionend="scrollCurrentIntoView"
+                >
                     <button
                         v-for="contact in contacts"
                         :id="tabId(contact.key)"
@@ -276,7 +318,26 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
                         <span class="wc-chip__name" aria-hidden="true"><span class="wc-chip__clip"><span class="wc-chip__text">{{ contact.name }}</span></span></span>
                     </button>
                 </div>
-                <div class="wc-actions">
+                <div
+                    ref="headTitleEl"
+                    v-show="current === null && cover === null && !empty"
+                    class="wc-head__title"
+                    data-companion-head-title
+                />
+                <div
+                    ref="headAfterEl"
+                    v-show="cover === null && !empty"
+                    class="wc-head__after"
+                    data-no-drag
+                    data-companion-head-after
+                />
+                <div class="wc-actions" data-no-drag>
+                    <div
+                        ref="headEndEl"
+                        v-show="cover === null && !empty"
+                        class="wc-head__end"
+                        data-companion-head-end
+                    />
                     <IconButton
                         size="xs"
                         :icon-class="props.mode === 'dock' ? 'i-lucide-picture-in-picture-2' : 'i-lucide-panel-right'"
@@ -287,6 +348,7 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
                     />
                     <IconButton size="xs" icon-class="i-lucide-minus" :title="t('conversation.companion.collapse')" :aria-label="t('conversation.companion.collapse')" data-companion-collapse @click="collapse" />
                 </div>
+                <span ref="headHandleEl" hidden />
             </div>
         </template>
 
@@ -300,7 +362,7 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
             <template v-else>
                 <!-- 盖着时下面的对话不可用并淡出：焦点与读屏只到盖层，外壳毛玻璃原样透出（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
                 <div class="wc-conversation" :class="{'wc-conversation--covered': cover !== null}" :inert="cover !== null">
-                    <component :is="chatView" ref="conversationRef" v-bind="props.conversation" :head="null" :title-action="noTitleAction" no-new-session no-session-list :escape="collapse" />
+                    <component :is="chatView" ref="conversationRef" v-bind="props.conversation" :head="companionHead" :title-action="noTitleAction" no-new-session no-session-list :escape="collapse" />
                 </div>
                 <Transition name="contact-cover-fade">
                     <ContactCover v-if="cover !== null" :cover="cover" :connect-panel="props.modelConnect.panelAt('view')" @connect="props.modelConnect.open('view')" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="focusTabs" />
@@ -334,24 +396,63 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
 </template>
 
 <style scoped>
-/* 头：一排 bot 头像 chip 加右端两个按钮，下面一条分隔线。整条是 FloatingShell 的拖动把手，按钮与 chip 不起拖。 */
+/* 仅在写作浮窗作用域内统一稿子圆角层级，不改单层合并头排布，也不改 nb-ui 全局圆角。 */
+.wc-shell {
+    --radius-window: 16px;
+    --radius-panel: 16px;
+    --radius-menu: 14px;
+    --radius-control: 12px;
+    --radius-button-md: 10px;
+    --radius-button-sm: 8px;
+}
+
+/* 单层合并头：bot 头像 chip、“聊天 | 委托单”、更多菜单与停靠/收起排在一行，整条空白处仍是 FloatingShell 的拖动把手。 */
 .wc-head {
     display: flex;
     align-items: center;
-    gap: var(--space-4);
-    padding: var(--space-4) var(--space-5);
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
     border-bottom: 1px solid var(--divider);
 }
 
-/* bot 多到放不下时横向滚动、不撑宽浮窗；上下右各留一点余地给徽标与焦点光晕，免得被滚动容器裁掉。 */
+.wc-head__start,
+.wc-head__after,
+.wc-head__end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.wc-head__start:empty,
+.wc-head__after:empty,
+.wc-head__end:empty {
+    display: none;
+}
+
+.wc-head__after :deep(.acv-head__sep) {
+    display: none;
+}
+
+.wc-head__title {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+/* bot 多到放不下时横向滚动、不撑宽浮窗；上下右留出余地给徽标与焦点光晕，免得被滚动容器裁掉。 */
 .wc-tabs {
     display: flex;
     min-width: 0;
-    flex: 1;
+    flex: 1 1 0;
     align-items: center;
     gap: var(--space-2);
     overflow-x: auto;
-    padding: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     scrollbar-width: none;
 }
 
@@ -363,7 +464,7 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
     display: inline-flex;
     flex: none;
     align-items: center;
-    padding: var(--space-2);
+    padding: var(--space-1);
     border: 0;
     border-radius: var(--radius-pill);
     background: transparent;
@@ -381,10 +482,10 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
     background: color-mix(in srgb, var(--accent-main) 12%, transparent);
 }
 
-/* 当前 chip 的名字向右展开：宽度从 0fr 到 1fr（网格轨道可过渡），外面这层限宽，里面的裁切层把还没展开的字与内边距一起裁掉。 */
+/* 当前 chip 的名字向右展开：宽度从 0fr 到 1fr（网格轨道可过渡），单层合并头里收窄上限给右侧切换与操作留位。 */
 .wc-chip__name {
     display: grid;
-    max-width: 9rem;
+    max-width: 6.5rem;
     grid-template-columns: 0fr;
     opacity: 0;
     transition:
@@ -483,9 +584,12 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
 }
 
 .wc-actions {
+    --radius-button-sm: 7px;
     display: flex;
     flex: none;
+    align-items: center;
     gap: var(--space-1);
+    margin-inline-start: auto;
 }
 
 /* 正文：背景透明，透出外壳的毛玻璃；盖层与对话是兄弟元素。 */

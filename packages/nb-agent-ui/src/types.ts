@@ -183,6 +183,8 @@ export type SystemMessageView = {
      * （ui/agent-conversation-view.md 的“分轮视图”）。其它来源不读它。
      */
     modelVisible?: boolean;
+    /** 为真时分轮视图不单独画这一条（例如 bot 聊天里已并入“派出去的活”折叠条的后台回执），原始视图照常显示。 */
+    hiddenInTurns?: boolean;
     /** `source` 是 `compaction` 时的详情；没有时分隔线只有摘要。 */
     compaction?: CompactionView;
 };
@@ -375,8 +377,8 @@ export type PendingInputSource = {sessionId: string; name: string; icon: string;
 export type PendingInputCommon = {
     source?: PendingInputSource;
     async?: true;
-    /** 嵌套调用的事项（例如 eval 的代码里调的写工具）：`tool` 是外层工具显示给用户的名字，向导标题写明是它里面的调用。 */
-    within?: {tool: string};
+    /** 嵌套调用的事项（例如 eval 的代码里调的写工具）：`tool` 是外层工具显示名，`toolId` 是外层完整工具 id，避免第三方外层工具按短名冒充内置工具。 */
+    within?: {tool: string; toolId?: string};
 };
 
 /**
@@ -482,7 +484,18 @@ export type ComposerIcon =
     | {kind: "url"; src: string; fallback?: string};
 
 /** 模型库里的一组（服务商）。模型行只带 `groupId`，组的名字与图标在这里写一次。 */
-export type ComposerGroupView = {id: string; name: string; icon?: ComposerIcon};
+export type ComposerGroupView = {
+    id: string;
+    name: string;
+    icon?: ComposerIcon;
+    /** 整组都用不了的原因（例如没有密钥），写在组头上；组里的模型仍列在原位。 */
+    unavailable?: string;
+};
+
+/**
+ * 思考滑杆背后的动画样式：`armillary` 星渊天仪（缺省）、`star-river` 星轨聚能、`eclipse` 日冕望渊。
+ */
+export type ComposerThinkingStyle = "armillary" | "star-river" | "eclipse";
 
 /**
  * 思考档的状态（选择器与角色页共用的语义）：模型的能力、档位、当前显示的档与它的来源。缺省时选择器按 `thinkingLevels` 与
@@ -516,7 +529,7 @@ export type ComposerModelView = {
     group?: string;
     /** 分组键（服务商 id）：宿主给了 `ComposerView.groups` 时按它分组并取组的名字与图标，同名的两家分得开。 */
     groupId?: string;
-    /** 用不了的原因（例如密钥没有设置）；有它时这一项灰掉、不能选，悬停看原因。 */
+    /** 用不了的原因（例如密钥没有设置）；有它时这一项灰掉、不能选，原因写在行里。 */
     unavailable?: string;
     /** 下面三项只在给了 `roles` 的选择器里显示。 */
     contextWindow?: number | null;
@@ -531,6 +544,10 @@ export type ComposerRoleView = {
     key: string;
     name: string;
     axis: "gradient" | "specialist";
+    /** 这个角色干什么用，一句话。 */
+    description?: string;
+    /** “跟随默认”用的就是它：标一个“默认”，选它等于回到跟随。 */
+    isDefault?: boolean;
     /** 绑定的模型的显示名；没绑定时为 null。 */
     modelLabel: string | null;
     /** 用不了的原因。仍然能选：选了之后输入框说明原因，绑定好了就能用。 */
@@ -566,6 +583,9 @@ export type ComposerView = {
     effort?: ComposerEffortView;
     /** 模型库的分组；不给时按每个模型的 `group` 名分组。 */
     groups?: ComposerGroupView[];
+    /** 标过星的与最近用过的模型（`models` 的 key，新的在前），排在全部模型页的最前面；不给时没有标星。 */
+    handy?: {starred: readonly string[]; recent: readonly string[]};
+    thinkingStyle?: ComposerThinkingStyle;
     /** 第一项是普通模式；不是第一项时模式按钮用强调色。 */
     modes: ComposerModeView[];
     mode: string;
@@ -813,6 +833,8 @@ export type BuiltinAgentViewAction =
     // 运行设置
     | {type: "mode.set"; mode: string}
     | {type: "model.set"; modelKey: string}
+    /** 把模型标为常用，或取消。 */
+    | {type: "model.star"; modelKey: string; starred: boolean}
     | {type: "thinking.set"; level: string}
     /** 回到“跟随”：不再明确选档，用角色或模型的默认档。 */
     | {type: "thinking.reset"}
@@ -1094,9 +1116,9 @@ export type AgentDelegatesView = {
     readonly detail: (AgentWorkDetailView & {readonly asks: readonly PendingInputView[]}) | null;
 };
 
-/** 委托单发出的动作：看一件、停掉、再试、追问同 `work.*`；`input.submit` 是确认卡的答复。 */
+/** 委托单发出的动作：看一件、停掉、再试、在会话里看、追问同 `work.*`；`input.submit` 是确认卡的答复。 */
 export type AgentDelegatesAction =
-    | Extract<BuiltinAgentViewAction, {type: "work.show" | "work.stop" | "work.again" | "work.openSession" | "work.followUp" | "input.submit"}>
+    | Extract<BuiltinAgentViewAction, {type: "work.show" | "work.stop" | "work.again" | "work.openSession" | "work.viewInSessions" | "work.followUp" | "input.submit"}>
     | {readonly type: "delegates.openChat"; readonly sessionId: string}
     | {readonly type: "delegates.retry"};
 

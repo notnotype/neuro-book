@@ -20,7 +20,7 @@ export const STORY_TIME_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     layers: ["project"],
     settingRows: true,
     // 画面上的名字换过一轮，照旧名字也找得到。
-    keywords: [{"zh-CN": "第 1 天", "en-US": "Day one"}, {"zh-CN": "模糊时间词", "en-US": "Fuzzy time words"}, {"zh-CN": "纪年", "en-US": "Eras"}],
+    keywords: [{"zh-CN": "第 1 天", "en-US": "Day one"}, {"zh-CN": "模糊时间词", "en-US": "Fuzzy time words"}, {"zh-CN": "几天 多年", "en-US": "A few days"}, {"zh-CN": "纪年", "en-US": "Eras"}],
 };
 
 const Loose = Type.Union([Type.Null(), Type.Record(Type.String(), Type.Unknown())]);
@@ -36,15 +36,15 @@ export const canonSettings = defineSettings("nbook.canon", {
     dayOne: {
         schema: Loose,
         default: null,
-        title: {"zh-CN": "故事的第 1 天", "en-US": "Day one of the story"},
-        description: {"zh-CN": "填了以后，“第 12 天”这样的说法才认得出", "en-US": "Once set, phrases like “day 12” are understood"},
+        title: {"zh-CN": "故事起始日", "en-US": "Story start date"},
+        description: {"zh-CN": "设置后，可识别“第 12 天”等写法", "en-US": "Lets phrases like “day 12” be understood"},
         layers: ["project"],
         section: STORY_TIME_SECTION,
     },
     fuzzyWords: {
         schema: Loose,
         default: null,
-        title: {"zh-CN": "“几天”“多年”各算多久", "en-US": "How long “a few days” or “years” is"},
+        title: {"zh-CN": "正文时间词换算", "en-US": "Time words in your text"},
         layers: ["project"],
         section: STORY_TIME_SECTION,
     },

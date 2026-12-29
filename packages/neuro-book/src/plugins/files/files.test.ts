@@ -107,7 +107,7 @@ describe("Spec workspace.resources 读与列出：三种调用方经同一份合
 
         expect(names(await client.list("project://"))).toEqual(["chapter.md"]);
         const read = await client.read("project://chapter.md");
-        expect(read).toEqual({ok: true, value: {text: "第一章", baseline: {hash: hash("第一章")}}});
+        expect(read).toEqual({ok: true, value: {text: "第一章", baseline: {hash: hash("第一章")}, modifiedAt: expect.any(Number)}});
         const baseline = read.ok ? read.value.baseline : {hash: ""};
         expect(await client.write("project://chapter.md", "第一章（改）", baseline)).toEqual({ok: true, value: {baseline: {hash: hash("第一章（改）")}, identity: {before: expect.any(String), after: expect.any(String)}}});
         expect(await readFile(join(project, "chapter.md"), "utf8")).toBe("第一章（改）");
@@ -314,7 +314,7 @@ describe("Spec workspace.files 读取与保存：文本与上限", () => {
         const bytes = new Uint8Array([0xef, 0xbb, 0xbf, 0x61, 0x0d, 0x0a]);
         const {project, window} = await scene({project: {"bom.md": bytes}});
         const read = await files(window).read("project://bom.md");
-        expect(read).toEqual({ok: true, value: {text: "﻿a\r\n", baseline: {hash: hash(bytes)}}});
+        expect(read).toEqual({ok: true, value: {text: "﻿a\r\n", baseline: {hash: hash(bytes)}, modifiedAt: expect.any(Number)}});
         expect(await files(window).write("project://bom.md", "﻿a\r\n", {hash: hash(bytes)})).toMatchObject({ok: true, value: {baseline: {hash: hash(bytes)}}});
         expect(new Uint8Array(await readFile(join(project, "bom.md")))).toEqual(bytes);
     });

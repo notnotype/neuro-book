@@ -36,7 +36,8 @@ import AgentDock from "./wizard/AgentDock.vue";
 import AgentWorkTray from "./work/AgentWorkTray.vue";
 import {sourceLine} from "./wizard/dock-frame";
 import AgentImagePreviewDialog from "./parts/AgentImagePreviewDialog.vue";
-import {approvalLabel, isDocked, isApproval, isModeSwitch, rememberKey} from "../wizard";
+import {isDocked, isApproval, isModeSwitch, prefersDelegateDetail, readDockState, rememberKey} from "../wizard";
+import {formatApprovalSummary, formatWithinTool} from "../tool-humanize";
 import {provideAgentView} from "./host";
 import type {AgentViewRenderers} from "./host";
 import type {PreviewImageRequest, ViewAction} from "./view-action";
@@ -58,10 +59,14 @@ const props = withDefaults(defineProps<{
     composerLayout?: "stacked" | "inline";
     /** 输入框下面的状态栏；宿主有自己的用量显示时不要（nb-story）。 */
     statusBar?: boolean;
+    /** 头的右列最前面放“分轮 / 原始”两个图标，一按就换；缺省只在“⋯”里换。`covered` 时不画：盖着的那一页不跟着换。 */
+    viewSwitch?: boolean;
     /** 顶层会话时头的左边放新建按钮。 */
     newSession?: boolean;
-    /** 把头的三列送到视图之外（工作台面板头的标题区，同名 .md 的“顶栏”）；不给时画在内容顶上。 */
-    headTargets?: {readonly start: HTMLElement; readonly title: HTMLElement; readonly end: HTMLElement; readonly anchor: HTMLElement} | null;
+    /** 把头的各段送到视图之外（工作台面板头的标题区，同名 .md 的“顶栏”）；不给时画在内容顶上。 */
+    headTargets?: {readonly start: HTMLElement; readonly title: HTMLElement; readonly afterTitle?: HTMLElement; readonly end: HTMLElement; readonly anchor: HTMLElement} | null;
+    /** 顶栏对齐方式：center 标题居中（缺省），start 时头像、名字与 head-after 紧挨靠左连成一组（白纸第一行，无底色无横线）。 */
+    headAlign?: "center" | "start";
     /** 头是宿主窗口的拖动区（宿主自绘窗口头时，交给 `AgentConversationHead` 的 `windowDrag`）。 */
     headWindowDrag?: boolean;
     /** 会话列表开着没有；可选受控，不传时视图自持。 */
@@ -94,8 +99,10 @@ const props = withDefaults(defineProps<{
     processDisclosure: "collapsed",
     composerLayout: "stacked",
     statusBar: false,
+    viewSwitch: false,
     newSession: false,
     headTargets: null,
+    headAlign: "center",
     headWindowDrag: false,
     sessionsOpen: undefined,
     draftProfile: null,
@@ -109,8 +116,12 @@ const props = withDefaults(defineProps<{
 const slots = defineSlots<{
     /** 点标题弹出的下拉里放的内容（会话面板）。`close` 关下拉：切了会话之后不该还开着。 */
     sessions?: (scope: {close: () => void}) => unknown;
+    /** 紧挨在头像与名字之后的宿主切换控件（如“聊天 / 委托单”）。 */
+    "head-after"?: () => unknown;
     /** 头的右列最前面，宿主放的入口（子代理入口）。 */
     "head-trailing"?: () => unknown;
+    /** 消息流内容区顶部的极轻上下文标题流（例如副聊天“Bot 名 / 标题 + 改名”）；高度变化只发生在消息区内，不推挤面板头。 */
+    "stream-top"?: () => unknown;
     /** 停靠区与输入框之间，宿主放的一条（操作引导）。随输入框一起：等用户回答、输入框藏起来时也还在。 */
     "composer-top"?: () => unknown;
     /** 盖在头以下整块上的一页（委托单），宿主自己写 `position: absolute; inset: 0` 与进出场；盖着时同时给 `covered`。 */
@@ -127,7 +138,7 @@ const emit = defineEmits<{
     (e: "escape"): void;
 }>();
 
-const {t, text} = provideAgentView({locale: () => props.locale, renderers: () => props.renderers});
+const {t, text, locale} = provideAgentView({locale: () => props.locale, renderers: () => props.renderers});
 
 // ─── 视图模式 ───────────────────────────────────────────────────────────
 
@@ -319,13 +330,32 @@ const welcomeBlocked = computed(() => {
     }
 });
 
-/** 消息流滚到顶了没有：离开顶部才给顶端加渐隐。只在变化时写，滚动时不反复触发渲染。 */
-const streamAtTop = ref(true);
+/** 消息流滚离顶部且有足够高度时才启用顶缘淡出遮罩：流被展开向导压扁到 <220px 时不加遮罩，免得把顶部头像拦腰切半（P1-3）。 */
+const streamFaded = ref(false);
+
+function syncStreamFade(): void {
+    const el = streamRef.value;
+    const faded = el !== null && el.scrollTop > 24 && el.clientHeight > 220;
+    if (faded !== streamFaded.value) streamFaded.value = faded;
+}
 
 function onStreamScroll(): void {
-    const atTop = (streamRef.value?.scrollTop ?? 0) <= 0;
-    if (atTop !== streamAtTop.value) streamAtTop.value = atTop;
+    syncStreamFade();
 }
+
+let streamFadeObserver: ResizeObserver | null = null;
+watch(streamRef, (el, prev) => {
+    if (prev !== null) streamFadeObserver?.unobserve(prev);
+    if (el !== null && typeof ResizeObserver === "function") {
+        streamFadeObserver ??= new ResizeObserver(syncStreamFade);
+        streamFadeObserver.observe(el);
+    }
+    syncStreamFade();
+}, {flush: "post"});
+onBeforeUnmount(() => {
+    streamFadeObserver?.disconnect();
+    streamFadeObserver = null;
+});
 
 // 切换会话后定位到最新内容；各轮的界面状态随组件的 key（含会话 id）一起重建。
 watch(() => props.ctx.session?.id, () => {
@@ -383,6 +413,43 @@ const blockingInputs = computed(() => props.ctx.pendingInputs.filter((item) => !
 const dockedInputs = computed(() => props.ctx.pendingInputs.filter(docked));
 /** “派出去的活”那一条：宿主给了、有活时才画（conversation.md 输出 83）。 */
 const trayShown = computed(() => props.tray !== null && props.tray.works.length > 0);
+/**
+ * 有派出去的活时（bot 聊天），派出去的改稿与设定入库点一行进委托单详情；其余事项（选择题、模式切换、单次非改稿审批，
+ * 以及主对话自己的审批）留在这一行里点开就地作答。没有派出去的活时全部留给停靠区就地答。
+ */
+const inlineDockedInputs = computed(() => (trayShown.value ? dockedInputs.value.filter((item) => !prefersDelegateDetail(item)) : dockedInputs.value));
+/** 主对话自身挂着的待处理件数（没有 source，不计在 `tray.works` 里），并入一行汇总的“N 件等你”。 */
+const mainWaitingCount = computed(() => dockedInputs.value.filter((item) => item.source === undefined).length);
+const waitingForUser = computed(() => blockingInputs.value.length > 0);
+const trayInlineExpandable = computed(() => inlineDockedInputs.value.length > 0 && !waitingForUser.value);
+const trayInlineOpen = ref(!readDockState(props.ctx.dockState, true).collapsed);
+watch(() => props.ctx.session?.id, () => {
+    trayInlineOpen.value = !readDockState(props.ctx.dockState, true).collapsed;
+});
+watch(() => inlineDockedInputs.value.length, (count) => {
+    if (count === 0) trayInlineOpen.value = false;
+});
+/** 托盘内展开的停靠区总是展开态（收起由托盘那一行承担，不叠出第二条收起条）。 */
+const expandedDockState = computed(() => ({...readDockState(props.ctx.dockState, false), collapsed: false}));
+function pendingPreviewText(item: PendingInputView): string {
+    const plain = isApproval(item)
+        ? formatApprovalSummary(item, locale.value)
+        : isModeSwitch(item)
+            ? t("dock.what.modeSwitch", {mode: item.toLabel})
+            : item.questions[0]?.question ?? "";
+    const what = item.within === undefined
+        ? plain
+        : t("wizard.within", {tool: formatWithinTool(item.within, locale.value), what: plain});
+    return item.source === undefined ? what : sourceLine(t, item.source, what);
+}
+
+const trayPreview = computed(() => {
+    const first = inlineDockedInputs.value[0];
+    if (first !== undefined) return pendingPreviewText(first);
+    const waitingWork = props.tray?.works.find((work) => work.state === "wait");
+    return waitingWork === undefined ? "" : (waitingWork.line || waitingWork.title);
+});
+const trayRef = ref<InstanceType<typeof AgentWorkTray> | null>(null);
 const dockRef = ref<InstanceType<typeof AgentDock> | null>(null);
 
 /**
@@ -396,11 +463,10 @@ watch(() => ({session: props.ctx.session?.id ?? null, ids: dockedInputs.value.ma
     const root = dockRef.value?.$el as HTMLElement | undefined;
     if (root?.contains(document.activeElement) !== true) return;
     void nextTick(() => {
-        if (dockRef.value !== null && dockedInputs.value.length > 0) dockRef.value.focusRoot();
+        if (dockRef.value !== null && inlineDockedInputs.value.length > 0) dockRef.value.focusRoot();
         else focusComposer();
     });
 }, {flush: "pre"});
-const waitingForUser = computed(() => blockingInputs.value.length > 0);
 
 /**
  * 停靠区的读屏播报：视图层常驻的状态区（不随停靠区挂卸，否则第一次出现时读屏收不到），文字带来源。只在事项集合变化时换文字。
@@ -408,9 +474,7 @@ const waitingForUser = computed(() => blockingInputs.value.length > 0);
 const dockAnnouncement = computed(() => {
     const first = dockedInputs.value[0];
     if (first === undefined) return "";
-    const what = isApproval(first) ? t("dock.what.approval", {tool: approvalLabel(first)}) : isModeSwitch(first) ? t("dock.what.modeSwitch", {mode: first.toLabel}) : first.questions[0]?.question ?? "";
-    const labelled = first.source === undefined ? what : sourceLine(t, first.source, what);
-    return t("dock.announce", {what: labelled, count: dockedInputs.value.length});
+    return t("dock.announce", {what: pendingPreviewText(first), count: dockedInputs.value.length});
 });
 
 // 全部答完：焦点回到输入框（docs/specs/agent/conversation.md 输出 11）。
@@ -426,6 +490,19 @@ function onAction(action: ViewAction) {
     if (action.type === "image.preview") {
         openPreview(action.image);
         return;
+    }
+    if (action.type === "work.toggle" && trayShown.value && trayInlineExpandable.value) {
+        trayInlineOpen.value = action.open;
+        const nextDock = {...readDockState(props.ctx.dockState, true), collapsed: !action.open};
+        emit("action", {type: "dock.state", state: nextDock as unknown as typeof props.ctx.dockState & object});
+        return;
+    }
+    if (action.type === "dock.state" && trayShown.value && readDockState(action.state, true).collapsed) {
+        const hadFocus = (dockRef.value?.$el as HTMLElement | undefined)?.contains(document.activeElement) === true;
+        trayInlineOpen.value = false;
+        if (hadFocus) {
+            void nextTick(() => (trayRef.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>("[data-work-summary]")?.focus());
+        }
     }
     if (action.type === "composer.submit" || action.type === "command.run") scrollToLatest();
     emit("action", action);
@@ -534,10 +611,12 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             v-if="props.header"
             :ctx="props.ctx"
             :targets="props.headTargets"
+            :align="props.headAlign"
             :new-session="props.newSession && canCreate"
             :has-sessions="slots.sessions !== undefined"
             :sessions-open="sessionsOpen"
             :draft-profile="props.draftProfile"
+            :view-mode="props.viewSwitch && props.covered !== true ? currentViewMode : null"
             :pinned="pinnedHead"
             :overflow-items="overflowItems"
             :closable="props.closable"
@@ -547,10 +626,14 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             @create="emit('action', {type: 'session.create'})"
             @update:sessions-open="setSessionsOpen"
             @header-action="onHeaderAction"
+            @update:view-mode="setViewMode"
             @overflow="onOverflowSelect"
         >
             <template v-if="slots.sessions" #sessions>
                 <slot name="sessions" :close="() => setSessionsOpen(false)" />
+            </template>
+            <template v-if="slots['head-after']" #after-title>
+                <slot name="head-after" />
             </template>
             <template v-if="slots['head-trailing']" #trailing>
                 <slot name="head-trailing" />
@@ -558,12 +641,15 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
         </AgentConversationHead>
 
         <div class="acv-stack">
-            <!-- 盖着时下面整块不可用，不卸载：滚动位置、草稿与向导填到一半的都留着。 -->
-            <div class="acv-main" :inert="props.covered">
+            <!-- 盖着时下面整块不可用且从视觉与层叠树隐藏，不卸载：滚动位置、草稿与向导填到一半的都留着，内层 sticky 吸顶条绝不穿透。 -->
+            <div class="acv-main" :class="{'is-covered': props.covered}" :inert="props.covered">
                 <div class="acv-body">
                     <!-- 消息流带 data-nb-agent="skip"：应用内 Agent 的界面快照不列消息内容（docs/specs/ui/agent-conversation-view.md“边界与兼容”）；输入框与状态栏在它外面，照常列出。 -->
-                    <div ref="streamRef" class="acv-stream" :class="{'acv-stream--faded': !streamAtTop}" data-agent-stream data-nb-agent="skip" @scroll.passive="onStreamScroll">
+                    <div ref="streamRef" class="acv-stream" :class="{'acv-stream--faded': streamFaded}" data-agent-stream data-nb-agent="skip" @scroll.passive="onStreamScroll">
                         <div ref="contentRef" class="acv-stream__content" :class="{'acv-stream__content--welcome': showWelcome}">
+                            <div v-if="slots['stream-top']" class="acv-stream__top">
+                                <slot name="stream-top" />
+                            </div>
                             <!-- 其余 availability 的说明与恢复动作在输入框上方的横幅里，这里不重复 -->
                             <p v-if="props.ctx.messages.length === 0 && props.ctx.availability.status === 'loading'" class="acv-stream__empty" role="status">
                                 <Spinner size="sm" :label="t('stream.loading')" />{{ t("stream.loading") }}
@@ -659,17 +745,46 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                     <OverlayScrollbar :target="streamRef" />
                 </div>
 
-                <!-- 停靠区在排队消息与可用性提示（输入框里）的上面；同步向导在时收成一条，排在它下面。 -->
-                <!-- 按会话重建：换了会话，组件里的展开与看到第几个不带过去（状态由宿主按会话放回）。 -->
-                <!-- 有派出去的活时（bot 的主对话，conversation.md 输出 83）停靠区整块画在“派出去的活”那一条的汇总下面；没有时照旧单独画。 -->
-                <AgentWorkTray v-if="trayShown" :key="`tray:${props.ctx.session?.id ?? ''}`" :tray="props.tray!" :locale="props.locale" @action="onAction">
+                <!-- 停靠区在排队消息与可用性提示（输入框里）的上面；bot 档默认收成安静的一行（fusion.md 规则 3）。 -->
+                <!-- 有派出去的活时收成一行汇总（AgentWorkTray）：选择题与单次审批点开就地答，改稿与设定入库进委托单详情。 -->
+                <AgentWorkTray
+                    v-if="trayShown"
+                    ref="trayRef"
+                    :key="`tray:${props.ctx.session?.id ?? ''}`"
+                    :tray="props.tray!"
+                    :locale="props.locale"
+                    :extra-waiting="mainWaitingCount"
+                    :preview="trayPreview"
+                    :inline-expandable="trayInlineExpandable"
+                    :inline-open="trayInlineOpen && trayInlineExpandable"
+                    @action="onAction"
+                >
                     <template #dock>
-                        <AgentDock v-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
+                        <AgentDock
+                            v-if="inlineDockedInputs.length > 0"
+                            ref="dockRef"
+                            :key="`${props.ctx.session?.id ?? ''}:inline`"
+                            :items="inlineDockedInputs"
+                            :state="expandedDockState"
+                            :held="waitingForUser"
+                            @action="onAction"
+                        />
                     </template>
                 </AgentWorkTray>
-                <AgentDock v-else-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
+                <AgentDock
+                    v-else-if="dockedInputs.length > 0"
+                    ref="dockRef"
+                    :key="props.ctx.session?.id ?? ''"
+                    :items="dockedInputs"
+                    :state="props.ctx.dockState"
+                    :held="waitingForUser"
+                    :default-collapsed="placement === 'dock'"
+                    @action="onAction"
+                />
                 <span class="sr-only" role="status">{{ dockAnnouncement }}</span>
-                <slot name="composer-top" />
+                <div v-if="slots['composer-top'] !== undefined" class="acv-composer-top">
+                    <slot name="composer-top" />
+                </div>
                 <AgentConversationComposer
                     v-show="!waitingForUser"
                     ref="composerRef"
@@ -751,15 +866,30 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 </template>
 
 <style scoped>
-/* 尺寸容器：停靠区的 40% 相对这里（它不在 `.acv-body` 里）。 */
+/* 尺寸容器：停靠区的 60cqh 相对这里（它不在 `.acv-body` 里）。白纸表面 + 780px 统一内容与输入框列宽；仅在本界面作用域内分层放大圆角，不动全局 nb-ui 令牌。 */
 .agent-conversation-view {
+    --acv-column-max: 780px;
+    --acv-dock-max-height: 60cqh;
+    --radius-panel: 16px;
+    --radius-menu: 14px;
+    --radius-control: 12px;
+    --radius-button-md: 10px;
+    --radius-button-sm: 8px;
+    --radius-window: 16px;
     container-type: size;
     display: flex;
     flex-direction: column;
     height: 100%;
     min-width: 0;
+    background: var(--panel-surface);
     color: var(--text-main);
     font-size: var(--text-sm);
+}
+
+.acv-composer-top {
+    width: 100%;
+    max-width: calc(var(--acv-column-max) + 24px);
+    margin-inline: auto;
 }
 
 .acv-stack {
@@ -771,6 +901,9 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 }
 
 .acv-main {
+    position: relative;
+    z-index: 0;
+    isolation: isolate;
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -778,8 +911,15 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
     min-height: 0;
 }
 
-/* 向导的 60cqh 相对这里。 */
+.acv-main.is-covered {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* 同步向导的 70cqh / 85cqh 相对这里。 */
 .acv-body {
+    --acv-wizard-max-height: 70cqh;
+    --acv-wizard-max-height-large: 85cqh;
     container-type: size;
     position: relative;
     display: flex;
@@ -814,22 +954,27 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
     user-select: text;
 }
 
-/* 消息在头下淡出（t29 决定 5）：离开顶部后顶端 16px 渐隐；在顶部时不渐隐，免得盖住第一条。遮罩只看透明度，颜色无关。 */
+/* 消息在头下淡出（t29 决定 5）：离开顶部且可视高度充裕时才加 20px 柔和渐隐；矮流态不裁切顶部头像。 */
 .acv-stream--faded {
-    mask-image: linear-gradient(to bottom, transparent, currentColor 16px);
+    mask-image: linear-gradient(to bottom, transparent, currentColor 20px);
 }
 
-/* 第一屏在消息区里竖直居中。 */
+/* 第一屏在消息区里竖直居中（由 AgentWelcome 自身的 margin: auto / 32px auto auto 控制，顶部 stream-top 留在最上方）。 */
 .acv-stream__content--welcome {
     display: flex;
     flex-direction: column;
-    justify-content: center;
     min-height: 100%;
 }
 
-/* 面板拉宽时正文行过长难读，每轮限宽居中。 */
+/* stream-top 在 flex 欢迎态容器里也占满内容列宽，避免内含 container-type: inline-size 时收缩为 0px。 */
+.acv-stream__top {
+    flex-shrink: 0;
+    width: 100%;
+}
+
+/* 面板拉宽时正文行过长难读，每轮与输入框统一 780px 居中。 */
 .acv-stream__content > * {
-    max-width: 800px;
+    max-width: var(--acv-column-max);
     margin-inline: auto;
 }
 

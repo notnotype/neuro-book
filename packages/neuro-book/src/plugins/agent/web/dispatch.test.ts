@@ -99,6 +99,14 @@ describe("经过的说法（输出 84）", () => {
         expect(phraseOf({tool: "nbook.web.fetch", args: {url: "https://example.org/a"}}, "done", say)).toBe("打开了example.org的网页");
         expect(phraseOf({tool: "nbook.agent.shell", args: {command: "ls"}}, "now", say)).toBe("在跑一条命令");
         expect(phraseOf({tool: "nbook.agent.ask"}, "now", say)).toBe("在等你回答");
+        expect(phraseOf({tool: "nbook.agent.ask-form"}, "now", say)).toBe("在等你回答");
+        expect(phraseOf({tool: "nbook.agent.ask-form"}, "done", say)).toBe("问了你一个问题");
+        expect(phraseOf({tool: "nbook.canon.lookup", args: {query: "残炉"}}, "now", say)).toBe("查找设定残炉");
+        expect(phraseOf({tool: "nbook.canon.tree"}, "done", say)).toBe("浏览设定目录");
+        expect(phraseOf({tool: "nbook.agent.eval"}, "now", say)).toBe("运行脚本");
+        // 未知第三方工具走通用人话且无对象时不强拼“文件”
+        expect(phraseOf({tool: "acme.plugin.sync"}, "done", say)).toBe("执行操作");
+        expect(phraseOf({tool: "mcp__github__find"}, "now", say)).toBe("执行操作");
         expect(phraseOf({tool: "nbook.agent.read", args: {path: "project://正文/第一章.md"}}, "done", stepSay(en), {count: 5})).toBe("Read “第一章” and others (5 in all)");
     });
 });

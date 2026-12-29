@@ -16,6 +16,8 @@ type AgentCodeBlockProps = {
     lines: CodeLine[];
     /** 块顶的标题，例如文件路径；默认空。 */
     label?: string;
+    /** 标题行悬停显示的完整文字（例如剥离前缀前的原始地址）；默认同 `label`。 */
+    labelTitle?: string;
     /** 第一行的行号；null 时不显示行号。默认 null。 */
     startLine?: number | null;
     /** 内容只公开了一部分；为真时块底显示说明。默认 false。 */

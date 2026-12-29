@@ -351,4 +351,43 @@ describe("经链接（memory.md 验收 4 的方案部分；workspace/resources.m
         expect(await writeCode(s.server, "bots://lyra/memory/leak.md", "bot-lyra")).toBe("outside-root");
         expect(await readFile(outside, "utf8")).toBe("目录外");
     });
+
+    test("记忆页的保存（浏览器）：带基线覆盖、先建再写都落盘；基线过期是 conflict、磁盘不变；穿越、绝对路径、别的 bot 目录之外写不出去；链接逃逸被拒", async () => {
+        const s = await scene();
+        const lyra = join(s.container, "lyra");
+        const files = s.browser;
+        const at = (path: string) => ({scheme: "bots" as const, path});
+
+        const first = await files.read(at("lyra/memory/INDEX.md"));
+        if (!first.ok) throw new Error(first.code);
+        expect(await files.write({...at("lyra/memory/INDEX.md"), text: "第一版", baseline: first.value.baseline})).toMatchObject({ok: true});
+        expect(await readFile(join(lyra, "memory", "INDEX.md"), "utf8")).toBe("第一版");
+        expect(await files.write({...at("lyra/memory/INDEX.md"), text: "拿旧基线写的", baseline: first.value.baseline})).toMatchObject({ok: false, code: "conflict"});
+        expect(await readFile(join(lyra, "memory", "INDEX.md"), "utf8")).toBe("第一版");
+
+        expect(await files.create({...at("lyra/memory/新的.md"), kind: "file"})).toMatchObject({ok: true});
+        const created = await files.read(at("lyra/memory/新的.md"));
+        if (!created.ok) throw new Error(created.code);
+        expect(await files.write({...at("lyra/memory/新的.md"), text: "新的一篇", baseline: created.value.baseline})).toMatchObject({ok: true});
+        expect(await readFile(join(lyra, "memory", "新的.md"), "utf8")).toBe("新的一篇");
+        // 原子替换不留临时文件。
+        expect((await readdir(join(lyra, "memory"))).sort()).toEqual(["INDEX.md", "新的.md"]);
+
+        const outside = join(s.container, "..", "outside.md");
+        await writeFile(outside, "目录外");
+        for (const path of ["lyra/../../outside.md", "lyra/memory/../../../outside.md", "../outside.md", outside, "ghost/persona.md"]) {
+            const written = await files.write({...at(path), text: "逃出去", baseline: created.value.baseline}).then((result) => result.ok, () => false);
+            expect([path, written]).toEqual([path, false]);
+        }
+        expect(await readFile(join(s.container, "ghost", "persona.md"), "utf8")).toBe("ghost 的人设");
+
+        await symlink(outside, join(lyra, "memory", "leak.md"));
+        await symlink(join(lyra, "avatar.webp"), join(lyra, "memory", "face.md"));
+        await symlink(join(s.container, ".."), join(lyra, "memory", "up"));
+        expect(await files.write({...at("lyra/memory/leak.md"), text: "逃", baseline: created.value.baseline})).toMatchObject({ok: false, code: "outside-root"});
+        expect(await files.write({...at("lyra/memory/up/outside.md"), text: "逃", baseline: created.value.baseline})).toMatchObject({ok: false, code: "outside-root"});
+        expect(await files.write({...at("lyra/memory/face.md"), text: "逃", baseline: created.value.baseline})).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await readFile(outside, "utf8")).toBe("目录外");
+        expect(await readFile(join(lyra, "avatar.webp"), "utf8")).toBe("图");
+    });
 });

@@ -27,6 +27,7 @@ export const FEEDBACK_ADMIN_PATHS = {
     response: "/admin/surveys/:id/responses/:responseId",
     reports: "/admin/reports",
     reportsSummary: "/admin/reports/summary",
+    reportsExport: "/admin/reports/export",
     reportsDelete: "/admin/reports/delete",
     report: "/admin/reports/:reportId",
     messages: "/admin/messages",

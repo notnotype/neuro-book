@@ -40,6 +40,9 @@ import type {Rule} from "./shared/permissions";
 import {agentExtension, agentProfile, agentTool} from "./shared/points";
 import {validOwnerRoots} from "./shared/owner-roots";
 import {AGENT_TEXT_NAMESPACE} from "./shared/text";
+import {pack, receiptTitle, shortReceipt} from "./backend/jobs/receipt";
+import type {Job} from "./backend/jobs/center";
+import {resultOf} from "./backend/subagents/result";
 import {boxPlugin} from "./testing/box-plugin";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
 import type {FakeEndpoint} from "./testing/endpoint";
@@ -2843,6 +2846,28 @@ describe("中断、设置与模型（输出 7–9）", () => {
         expect(h.ctx().composer.modelKey).toBe("");
     });
 
+    test("选模型记进“最近用过”，选角色与跟随默认不算；标星交给记录；动效样式照设置给；跟随到的角色标“默认”", async () => {
+        const w = await world({});
+        const seen: string[] = [];
+        const picks = {current: () => ({starred: ["local/m"], recent: []}), star: (key: string, on: boolean) => void seen.push(`star ${key} ${String(on)}`), used: (key: string) => void seen.push(`used ${key}`)};
+        const role = (id: string) => ({key: `role:${id}`, id, name: id, axis: "gradient" as const, modelLabel: "M", status: "ok" as const, effort: null, description: `${id} 的用途`});
+        const h = await started(w, {picks, thinkingStyle: () => "eclipse", roles: () => [role("main"), role("deep")]});
+        expect(h.ctx().composer.handy).toEqual({starred: ["local/m"], recent: []});
+        expect(h.ctx().composer.thinkingStyle).toBe("eclipse");
+        const marked = () => h.ctx().composer.roles?.map((item) => [item.key, item.isDefault === true, item.description]);
+        expect(marked()).toEqual([["role:main", true, "main 的用途"], ["role:deep", false, "deep 的用途"]]);
+        h.host.act({type: "model.set", modelKey: "role:deep"});
+        await until("选了角色", () => h.ctx().composer.modelKey === "role:deep");
+        expect(marked()?.map((item) => item[1])).toEqual([true, false]);
+        h.host.act({type: "model.set", modelKey: "local/m"});
+        await until("选了模型", () => h.ctx().composer.modelKey === "local/m");
+        h.host.act({type: "model.set", modelKey: ""});
+        await until("回到跟随", () => h.ctx().composer.modelKey === "");
+        h.host.act({type: "model.star", modelKey: "local/m", starred: false});
+        await until("标星", () => seen.length === 2);
+        expect(seen).toEqual(["used local/m", "star local/m false"]);
+    });
+
     test("推理档：选择器的档位状态来自内核的解析（角色的默认档、会话明确选的），选“跟随”回到角色的", async () => {
         const local = localModelSettings(endpoint.baseUrl, {compactionRole: true});
         const providers = (local["nbook.models/providers"] as {models: unknown[]}[]).map((provider) => ({...provider, models: [{id: "m", enabled: true, contextWindow: 32_000, reasoning: true}]}));
@@ -3771,18 +3796,22 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
 
         await h.host.open(ownedId);
         await until("主对话为真", () => h.host.ownedTree.value === true || undefined);
+        expect(h.host.rootOwner.value).toEqual({plugin: "test.agent-probe", id: "lyra"});
 
-        // 子会话自己没有归属，树根有：为真。
+        // 子会话自己没有归属，树根有：为真，且 rootOwner 指向树根归属的 Bot（F9）。
         await h.host.open(ownedChild);
         await until("读到子会话没有归属", () => h.host.owner.value === null || undefined);
         await until("子会话按树根算为真", () => h.host.ownedTree.value === true || undefined);
+        expect(h.host.rootOwner.value).toEqual({plugin: "test.agent-probe", id: "lyra"});
 
         await h.host.open(plainId);
         await until("普通会话读到没有归属", () => h.host.owner.value === null || undefined);
         await until("普通会话为假", () => h.host.ownedTree.value === false || undefined);
+        expect(h.host.rootOwner.value).toBeNull();
         await h.host.open(plainChild);
         await until("普通子会话读到没有归属", () => h.host.owner.value === null && h.ctx().session?.id === plainChild || undefined);
         await until("普通子会话为假", () => h.host.ownedTree.value === false || undefined);
+        expect(h.host.rootOwner.value).toBeNull();
 
         // 已知是子会话（它的父会话载入时读到了后代）：祖先链还在路上时是 "pending"，资源管理器先不列；读到后按树根定。
         let release!: () => void;
@@ -4918,31 +4947,46 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         expect(gone.host.sessionId.value).toBeNull();
     });
 
-    test("等审批时输入框上方写会拒绝几项；这时发话一并以拒绝结算，运行接着处理这句话", async () => {
+    test("等审批时不提示会拒绝；这时发话进排队（稍后发送）不拒绝挂着的审批，批准后排队的话自动送到", async () => {
         const w = await world();
         const ownedId = await ownedSession(w);
         const h = await harness(w, {owners: await ownersFor(w)});
         await h.host.open(ownedId);
         await until("打开", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
-        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "好的，不写了", "收到");
+        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "文件已写好", "第三章也看好了");
         h.host.act({type: "composer.submit", text: "写个文件", delivery: "prompt"});
         await until("等审批", () => approvals(h.ctx()).length === 1);
-        expect(h.ctx().composer.notice).toMatchObject({key: expect.stringContaining("conversation.settleNotice"), params: {count: 1}});
-        h.host.act({type: "composer.submit", text: "算了，别写了", delivery: "prompt"});
-        await until("审批结算", () => h.ctx().pendingInputs.length === 0);
-        await idle(h);
-        const page = await h.client.log({sessionId: ownedId, afterSeq: 0});
-        if (!page.ok) throw new Error(page.code);
-        const resolved = page.value.items.flatMap((item) => (item.kind === "event" && item.event.type === "interactionResolved" ? [item.event.data] : []));
-        expect(resolved).toEqual([expect.objectContaining({decision: "deny", note: "用户发了新消息"})]);
         expect(h.ctx().composer.notice).toBeUndefined();
+        expect(h.ctx().interaction.canSteer).toBe(false);
+        expect(h.ctx().interaction.canQueue).toBe(true);
+
+        // 审批挂着时发话（即使传 steer 或 prompt）统一按 followup 排进待发消息，不拒绝挂着的审批。
+        h.host.act({type: "composer.submit", text: "等会儿再帮我看第三章", delivery: "steer"});
+        await until("进排队", () => h.ctx().composer.queued.some((item) => item.text === "等会儿再帮我看第三章" && item.delivery === "followup"));
+        expect(approvals(h.ctx())).toHaveLength(1);
+        const beforePage = await h.client.log({sessionId: ownedId, afterSeq: 0});
+        if (!beforePage.ok) throw new Error(beforePage.code);
+        const beforeResolved = beforePage.value.items.filter((item) => item.kind === "event" && item.event.type === "interactionResolved");
+        expect(beforeResolved).toHaveLength(0);
+
+        // 批准后，原轮次完成且排队的话自动作为下一轮送到。
+        const pendingId = approvals(h.ctx())[0]!.id;
+        h.host.act({type: "input.submit", batchKey: pendingId, resolutions: {kind: "approval", decision: "allow"}});
+        await until("排队的话送到并回复", () => h.ctx().pendingInputs.length === 0 && h.ctx().composer.queued.length === 0 && assistants(h.ctx().messages).some((item) => item.text === "第三章也看好了"));
+        await idle(h);
+        const afterPage = await h.client.log({sessionId: ownedId, afterSeq: 0});
+        if (!afterPage.ok) throw new Error(afterPage.code);
+        const resolved = afterPage.value.items.flatMap((item) => (item.kind === "event" && item.event.type === "interactionResolved" ? [item.event.data] : []));
+        expect(resolved).toEqual([expect.objectContaining({decision: "allow"})]);
+        expect(h.ctx().interaction.canSteer).toBe(true);
     });
 
-    test("运行中插话（steer）带投递方式与 settlePending，结果未知后的重发带同样的两项；/rename、/fork 不受理", async () => {
+    test("等审批挂着时发话排队，拒绝审批后排队的话同样送到；空闲重发保持 commandId；/rename、/fork 不受理", async () => {
         const w = await world();
         const ownedId = await ownedSession(w);
         const base = await harness(w);
         const sends: {commandId: string; mode?: unknown; settlePending?: unknown}[] = [];
+        const enqueues: {commandId: string; mode: unknown}[] = [];
         const rewrites: string[] = [];
         let lose = false;
         const flaky = new Proxy(base.client, {get(target, key, receiver) {
@@ -4953,6 +4997,14 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
             if (key === "runSlashCommand") return async (input: {name: string}) => {
                 if (input.name === "rename" || input.name === "fork") rewrites.push(input.name);
                 return target.runSlashCommand(input as never);
+            };
+            if (key === "enqueue") return async (input: {commandId: string; mode: unknown}) => {
+                enqueues.push(input);
+                if (lose) {
+                    lose = false;
+                    return {ok: false, code: "unknown-outcome"};
+                }
+                return target.enqueue(input as never);
             };
             if (key !== "send") return Reflect.get(target, key, receiver);
             return async (input: {commandId: string; mode?: unknown; settlePending?: unknown}) => {
@@ -4969,18 +5021,267 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         await until("打开", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
         h.host.act({type: "command.run", name: "rename", argsText: "改名"});
         h.host.act({type: "command.run", name: "fork", argsText: ""});
-        endpoint.script({tool: "write", args: {path: "profile://二.md", content: "内容"}}, "好的，不写了");
-        h.host.act({type: "composer.submit", text: "写个文件", delivery: "prompt"});
-        await until("等审批", () => approvals(h.ctx()).length === 1);
+
+        // 空闲发话遇结果未知，重发沿用同一 commandId 且不带 settlePending。
+        endpoint.script({tool: "write", args: {path: "profile://二.md", content: "内容"}}, "好的，不写了", "那就聊聊大纲");
         lose = true;
-        h.host.act({type: "composer.submit", text: "算了", delivery: "steer"});
+        h.host.act({type: "composer.submit", text: "写个文件", delivery: "prompt"});
         await until("结果未知", () => h.ctx().messages.some((message) => (message as {delivery?: string}).delivery === "unknown"));
         h.host.act({type: "message.resend", messageId: h.ctx().messages.find((message) => (message as {delivery?: string}).delivery === "unknown")!.id});
-        await until("审批结算、接着回复", () => h.ctx().pendingInputs.length === 0 && assistants(h.ctx().messages).at(-1)?.text === "好的，不写了");
-        await idle(h);
-        expect(sends.slice(-2).map((input) => [input.mode, input.settlePending])).toEqual([["steer", "deny"], ["steer", "deny"]]);
+        await until("等审批", () => approvals(h.ctx()).length === 1);
+        expect(sends.slice(-2).map((input) => input.settlePending)).toEqual([undefined, undefined]);
         expect(sends.at(-1)!.commandId).toBe(sends.at(-2)!.commandId);
+
+        // 等审批时发话结果未知（F1）：不能静默丢掉，应标出未确认消息，重发沿用同一 commandId 且不带 settlePending。
+        lose = true;
+        h.host.act({type: "composer.submit", text: "先聊聊大纲", delivery: "prompt"});
+        await until("排队发话结果未知", () => h.ctx().messages.some((message) => (message as {delivery?: string}).delivery === "unknown"));
+        const unknownQueued = h.ctx().messages.find((message) => (message as {delivery?: string}).delivery === "unknown")!;
+        h.host.act({type: "message.resend", messageId: unknownQueued.id});
+        await until("重发后进排队", () => h.ctx().composer.queued.some((item) => item.text === "先聊聊大纲"));
+        expect(sends.slice(-2).map((input) => [input.mode, input.settlePending])).toEqual([["followup", undefined], ["followup", undefined]]);
+        expect(sends.at(-1)!.commandId).toBe(sends.at(-2)!.commandId);
+        expect(approvals(h.ctx())).toHaveLength(1);
+
+        // 显式拒绝后，排队的话接着送到。
+        const pendingId = approvals(h.ctx())[0]!.id;
+        h.host.act({type: "input.submit", batchKey: pendingId, resolutions: {kind: "approval", decision: "deny"}});
+        await until("拒绝后排队的话送到", () => h.ctx().pendingInputs.length === 0 && assistants(h.ctx().messages).at(-1)?.text === "那就聊聊大纲");
+        await idle(h);
+
+        // 挂着同步提问时发话同样进排队不拒绝（F12），答完提问后送到。
+        endpoint.script({tool: "ask", args: {questions: [{question: "选哪种节奏？", options: [{label: "快"}, {label: "慢"}]}]}}, "按快节奏写", "顺手把结尾也改了");
+        h.host.act({type: "composer.submit", text: "帮我定节奏", delivery: "prompt"});
+        await until("等提问", () => h.ctx().pendingInputs.some((item) => item.kind === "question"));
+        h.host.act({type: "composer.submit", text: "顺便改下结尾", delivery: "prompt"});
+        await until("提问期间排队", () => h.ctx().composer.queued.some((item) => item.text === "顺便改下结尾"));
+        expect(h.ctx().pendingInputs.filter((item) => item.kind === "question")).toHaveLength(1);
+        const qItem = h.ctx().pendingInputs.find((item) => item.kind === "question")!;
+        h.host.act({type: "input.submit", batchKey: qItem.id, resolutions: {kind: "question", answer: {text: "快", data: {answers: [{selected: ["快"]}]}}}});
+        await until("答完后排队的话送到", () => h.ctx().pendingInputs.length === 0 && assistants(h.ctx().messages).at(-1)?.text === "顺手把结尾也改了");
+        await idle(h);
+
+        // 运行中插话遇结果未知（F1）：同样保留未确认消息并按同一 commandId + steer 重发，不静默丢话。
+        const held = endpoint.hold();
+        endpoint.script("前一句好了", "收到插话了");
+        h.host.act({type: "composer.submit", text: "开始长任务", delivery: "prompt"});
+        await held.arrived;
+        await until("运行中", () => h.ctx().run.status === "running");
+        lose = true;
+        h.host.act({type: "composer.submit", text: "运行中补一句", delivery: "steer"});
+        await until("运行中插话结果未知", () => h.ctx().messages.some((message) => (message as {delivery?: string}).delivery === "unknown"));
+        const unknownSteer = h.ctx().messages.find((message) => (message as {delivery?: string}).delivery === "unknown")!;
+        h.host.act({type: "message.resend", messageId: unknownSteer.id});
+        await until("运行中重发进队", () => h.ctx().composer.queued.some((item) => item.text === "运行中补一句"));
+        expect(sends.slice(-2).map((input) => [input.mode, input.settlePending])).toEqual([["steer", undefined], ["steer", undefined]]);
+        expect(sends.at(-1)!.commandId).toBe(sends.at(-2)!.commandId);
+        held.release();
+        await until("插话回复", () => assistants(h.ctx().messages).at(-1)?.text === "收到插话了");
+        await idle(h);
         expect(rewrites).toEqual([]);
+    });
+
+    test("F1 真实边界：服务端已受理排队话但丢回包与帧时，重发在途回到 pending、命中幂等 replay 后不再卡 unknown 且排队区可见；在途重连后超时也不卡死", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const base = await harness(w);
+        let dropFrames = false;
+        const resyncRef: {fn: (() => void) | null} = {fn: null};
+        let sendIntercept: ((input: unknown, forward: () => Promise<unknown>) => Promise<unknown>) | null = null;
+        const flaky = new Proxy(base.client, {get(target, key, receiver) {
+            if (key === "events") {
+                return {
+                    ...target.events,
+                    frames: {
+                        subscribe: (input: unknown, onFrame: (frame: unknown) => void, options?: {onResync?: () => void; onEnd?: (reason: unknown) => void}) => {
+                            resyncRef.fn = options?.onResync ?? null;
+                            return target.events.frames.subscribe(input as never, (frame) => {
+                                if (!dropFrames) onFrame(frame);
+                            }, options as never);
+                        },
+                    },
+                };
+            }
+            if (key !== "send") return Reflect.get(target, key, receiver);
+            return async (input: unknown) => {
+                if (sendIntercept !== null) return sendIntercept(input, () => target.send(input as never));
+                return target.send(input as never);
+            };
+        }}) as SessionsClient;
+
+        const h = await harness(w, {remote: flaky, owners: await ownersFor(w)});
+        await h.host.open(ownedId);
+        await until("打开", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready");
+
+        // 挂一条审批，让后续发话进入排队（服务端返回 placement: "taken", runId: null）。
+        endpoint.script({tool: "write", args: {path: "profile://f1-boundary.md", content: "内容"}}, "写好了", "收到重发的话", "收到重连后的话");
+        h.host.act({type: "composer.submit", text: "写个测试文件", delivery: "prompt"});
+        await until("等审批", () => approvals(h.ctx()).length === 1);
+
+        // 场景 A：真实服务端已受理，但客户端丢了实时帧与 RPC 回包 -> 点重发命中真实 replay()（不重推帧）。
+        sendIntercept = async (_input, forward) => {
+            dropFrames = true;
+            const real = await forward();
+            expect(real).toMatchObject({ok: true, value: {value: {placement: "taken", runId: null}}});
+            dropFrames = false;
+            sendIntercept = null;
+            return {ok: false, code: "unknown-outcome"};
+        };
+        h.host.act({type: "composer.submit", text: "真实受理但丢回包的话", delivery: "prompt"});
+        await until("标成 unknown", () => h.ctx().messages.some((message) => (message as {delivery?: string}).delivery === "unknown"));
+        const unknownId = h.ctx().messages.find((message) => (message as {delivery?: string}).delivery === "unknown")!.id;
+
+        // 重发期间先挂住 RPC，验证界面立即从 unknown 回到 pending，放行后命中 replay() 撤掉乐观消息且排队区显现该条。
+        let releaseReplay!: () => void;
+        const replayHeld = new Promise<void>((resolve) => { releaseReplay = resolve; });
+        let replaySeen: unknown = null;
+        sendIntercept = async (_input, forward) => {
+            const real = await forward();
+            replaySeen = real;
+            await replayHeld;
+            sendIntercept = null;
+            return real;
+        };
+        h.host.act({type: "message.resend", messageId: unknownId});
+        await until("重发在途回到 pending", () => h.ctx().messages.some((message) => message.id === unknownId && (message as {delivery?: string}).delivery === "pending"));
+        releaseReplay();
+        await until("replay 后撤掉乐观消息且排队区可见", () => !h.ctx().messages.some((message) => message.id === unknownId) && h.ctx().composer.queued.some((item) => item.text === "真实受理但丢回包的话"));
+        expect(replaySeen).toMatchObject({ok: true, value: {replayed: true, value: {placement: "taken", runId: null}}});
+
+        // 场景 B：在途 pending 期间服务端已入队、触发 WS 重连（onResync -> applySnapshot），随后旧 RPC 返回 timeout。
+        let finishOldRpc!: () => void;
+        const oldRpcHeld = new Promise<void>((resolve) => { finishOldRpc = resolve; });
+        let serverQueued!: () => void;
+        const serverQueuedDone = new Promise<void>((resolve) => { serverQueued = resolve; });
+        sendIntercept = async (_input, forward) => {
+            dropFrames = true;
+            await forward();
+            dropFrames = false;
+            serverQueued();
+            await oldRpcHeld;
+            sendIntercept = null;
+            return {ok: false, code: "timeout"};
+        };
+        h.host.act({type: "composer.submit", text: "在途重连后超时的话", delivery: "prompt"});
+        await serverQueuedDone;
+        resyncRef.fn?.();
+        await until("重连快照把在途已入队的话显现到排队区", () => h.ctx().composer.queued.some((item) => item.text === "在途重连后超时的话"));
+        finishOldRpc();
+        await until("旧 RPC 超时后仍不卡成 unknown 且排队区留着", () => sendIntercept === null && h.ctx().composer.queued.some((item) => item.text === "在途重连后超时的话"));
+        expect(h.ctx().messages.some((message) => (message as {delivery?: string}).delivery === "unknown")).toBe(false);
+
+        // 拒绝审批后两条排队的话按顺序只送出一次。
+        h.host.act({type: "input.submit", batchKey: approvals(h.ctx())[0]!.id, resolutions: {kind: "approval", decision: "deny"}});
+        await until("两条排队话都跑完", () => h.ctx().composer.queued.length === 0 && assistants(h.ctx().messages).at(-1)?.text === "收到重连后的话");
+        expect(h.ctx().messages.filter((message) => message.kind === "user" && message.blocks.some((b) => b.kind === "text" && b.text === "真实受理但丢回包的话"))).toHaveLength(1);
+        await idle(h);
+    });
+
+    test("F3：有归属会话里只折叠对应本会话子代理批活的回执；后台命令、插件任务、混装回执与短回执照旧显示", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const base = await harness(w);
+        const syntheticPath = new Proxy(base.client, {get(target, key, receiver) {
+            if (key === "snapshot") return async (input: {sessionId: string}) => {
+                const real = await target.snapshot(input as never);
+                if (!real.ok) return real;
+                return {ok: true as const, value: {...real.value, leaf: "e-rc-short"}};
+            };
+            if (key !== "pathPage") return Reflect.get(target, key, receiver);
+            return async () => {
+                const by = {kind: "host", source: {plugin: "nbook.agent", label: "后台任务"}};
+                const extra = [
+                    {id: "e-u1", seq: 1, at: 1_000, type: "input", data: {id: "i1", input: {text: "开工"}}},
+                    {id: "e-a1", seq: 2, at: 2_000, type: "assistant", data: {content: [], toolCalls: [
+                        {id: "c-sub", tool: "nbook.agent.spawn", args: {name: "查旧俗"}},
+                        {id: "c-sh", tool: "nbook.agent.shell", args: {command: "echo hi"}},
+                    ], model: "m"}},
+                    {id: "e-r1", seq: 3, at: 2_100, type: "toolResult", data: {callId: "c-sub", status: "ok", text: "ok", details: {sessionId: "sub-1", jobId: "job-sub-1", status: "running"}}},
+                    {id: "e-r2", seq: 4, at: 2_200, type: "toolResult", data: {callId: "c-sh", status: "ok", text: "ok", details: {jobId: "job-sh-1", status: "running"}}},
+                    {id: "e-rc-sub", seq: 5, at: 3_000, type: "hostNotice", data: {by, text: "以下是你启动的后台任务的回执，不是用户说的话；已经交给你了，不用再 wait 它们。\n\n【子代理 job-sub-1：查旧俗｜完成】\n查完了。"}},
+                    {id: "e-rc-sh", seq: 6, at: 3_100, type: "hostNotice", data: {by, text: "以下是你启动的后台任务的回执，不是用户说的话；已经交给你了，不用再 wait 它们。\n\n【后台命令 job-sh-1：echo hi｜完成】\nhi"}},
+                    {id: "e-rc-plug", seq: 7, at: 3_200, type: "hostNotice", data: {by, text: "以下是你启动的后台任务的回执，不是用户说的话；已经交给你了，不用再 wait 它们。\n\n【采集 job-plug-1：扫榜｜失败】\n超时"}},
+                    {id: "e-rc-mix", seq: 8, at: 3_300, type: "hostNotice", data: {by, text: "以下是你启动的后台任务的回执，不是用户说的话；已经交给你了，不用再 wait 它们。\n\n【子代理 job-sub-1：查旧俗｜完成】\n查完了。\n\n【后台命令 job-sh-1：echo hi｜完成】\nhi"}},
+                    {id: "e-rc-short", seq: 9, at: 3_400, type: "hostNotice", data: {by, text: "还有 2 件后台任务的回执没放下：job-sub-1、job-sh-1。用 wait 取（给 jobs 参数只取这几件）。"}},
+                ];
+                return {ok: true as const, value: {items: extra.map((event) => ({kind: "event", event})), next: null}};
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: syntheticPath, owners: await ownersFor(w)});
+        await h.host.open(ownedId);
+        await until("载入回执", () => h.ctx().messages.some((message) => message.id === "e-rc-short"));
+        const hiddenOf = (id: string) => (h.ctx().messages.find((message) => message.id === id) as {hiddenInTurns?: boolean} | undefined)?.hiddenInTurns;
+        expect(hiddenOf("e-rc-sub")).toBe(true);
+        expect(hiddenOf("e-rc-sh")).toBeUndefined();
+        expect(hiddenOf("e-rc-plug")).toBeUndefined();
+        expect(hiddenOf("e-rc-mix")).toBeUndefined();
+        expect(hiddenOf("e-rc-short")).toBeUndefined();
+    });
+
+    test("F3 真实回执格式：真实 resultOf + receiptTitle + pack 下，标题含方括号或正文含分段方括号仍准确折叠；短回执、后台命令与混装不误藏", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const base = await harness(w);
+        const makeJob = (overrides: Partial<Job>): Job => ({
+            id: "job-sub-1",
+            kind: "subagent",
+            owner: ownedId,
+            invocation: "c-sub",
+            label: "子代理",
+            summary: "【第42章】伏笔核查",
+            state: "completed",
+            startedAt: 1_000,
+            endedAt: 2_000,
+            waiters: 0,
+            ...overrides,
+        });
+        const subResult = resultOf({
+            sessionId: "sub-1",
+            jobId: "job-sub-1",
+            status: "completed",
+            run: {
+                runId: "r1",
+                reason: "completed",
+                stopReason: "stop",
+                text: "共核查出 2 处伏笔缺口。\n\n【注 1：说明】\n此处引用原文标题。",
+                result: null,
+                error: null,
+                usage: {input: 100, output: 50, cacheRead: 0, cacheWrite: 0, cost: null, complete: true},
+                entries: {first: 1, last: 2},
+            },
+        });
+        const subReceipt = pack([`${receiptTitle(makeJob({}))}\n${subResult.text}`])[0]!.text;
+        const shellJob = makeJob({id: "job-sh-1", kind: "shell", label: "后台命令", summary: "bun test"});
+        const mixedReceipt = pack([`${receiptTitle(makeJob({}))}\n${subResult.text}`, `${receiptTitle(shellJob)}\nok`])[0]!.text;
+        const shortText = shortReceipt([makeJob({}), shellJob]);
+
+        const syntheticPath = new Proxy(base.client, {get(target, key, receiver) {
+            if (key === "snapshot") return async (input: {sessionId: string}) => {
+                const real = await target.snapshot(input as never);
+                if (!real.ok) return real;
+                return {ok: true as const, value: {...real.value, leaf: "e-rc-short"}};
+            };
+            if (key !== "pathPage") return Reflect.get(target, key, receiver);
+            return async () => {
+                const by = {kind: "host", source: {plugin: "nbook.agent", label: "后台任务"}};
+                const extra = [
+                    {id: "e-u1", seq: 1, at: 1_000, type: "input", data: {id: "i1", input: {text: "开工"}}},
+                    {id: "e-a1", seq: 2, at: 2_000, type: "assistant", data: {content: [], toolCalls: [{id: "c-sub", tool: "nbook.agent.spawn", args: {name: "【第42章】伏笔核查"}}], model: "m"}},
+                    {id: "e-r1", seq: 3, at: 2_100, type: "toolResult", data: {callId: "c-sub", status: "ok", text: "ok", details: {sessionId: "sub-1", jobId: "job-sub-1", status: "running"}}},
+                    {id: "e-rc-sub", seq: 4, at: 3_000, type: "hostNotice", data: {by, text: subReceipt}},
+                    {id: "e-rc-mix", seq: 5, at: 3_100, type: "hostNotice", data: {by, text: mixedReceipt}},
+                    {id: "e-rc-short", seq: 6, at: 3_200, type: "hostNotice", data: {by, text: shortText}},
+                ];
+                return {ok: true as const, value: {items: extra.map((event) => ({kind: "event", event})), next: null}};
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: syntheticPath, owners: await ownersFor(w)});
+        await h.host.open(ownedId);
+        await until("载入真实回执", () => h.ctx().messages.some((message) => message.id === "e-rc-short"));
+        const hiddenOf = (id: string) => (h.ctx().messages.find((message) => message.id === id) as {hiddenInTurns?: boolean} | undefined)?.hiddenInTurns;
+        expect(hiddenOf("e-rc-sub")).toBe(true);
+        expect(hiddenOf("e-rc-mix")).toBeUndefined();
+        expect(hiddenOf("e-rc-short")).toBeUndefined();
     });
 
     test("恢复在读“最近的会话”时用户点开了别的：让给用户点的，恢复不把它盖掉", async () => {

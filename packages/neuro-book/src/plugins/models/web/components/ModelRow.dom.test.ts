@@ -248,4 +248,35 @@ describe("单行信息与交互", () => {
         await detail.setProps({checks: new Map<string, CheckState>([["deepseek/deepseek-pro", {status: "done", at: 1, result: {ok: true}}]])});
         await waitUntil("done 触发重测恢复短 id", () => !idNode.classList.contains("model-row__id--hidden"));
     });
+
+    it("硅基流动列表：非 Pro/ 模型排在 Pro/ 之前，且 Pro/ 模型显示仅扣充值余额轻提示", async () => {
+        const sfProvider = {
+            ...SAMPLE_PROVIDERS[0]!,
+            id: "siliconflow",
+            template: "siliconflow",
+            name: "硅基流动",
+            baseUrl: "https://api.siliconflow.cn/v1",
+        };
+        const detail = mount(ProviderDetail, {
+            global,
+            props: {
+                provider: sfProvider,
+                rows: [
+                    row({id: "Pro/deepseek-ai/DeepSeek-V3", name: "Pro/deepseek-ai/DeepSeek-V3", enabled: true, contextWindow: 64_000, status: "ok", usable: true}),
+                    row({id: "deepseek-ai/DeepSeek-V3", name: "deepseek-ai/DeepSeek-V3", enabled: true, contextWindow: 64_000, status: "ok", usable: true}),
+                ],
+            },
+            attachTo: document.body,
+        });
+        mounted.push(detail);
+        await flushPromises();
+
+        const renderedRows = detail.findAll("[data-model-row]");
+        expect(renderedRows.map((node) => node.attributes("data-model-row"))).toEqual([
+            "deepseek-ai/DeepSeek-V3",
+            "Pro/deepseek-ai/DeepSeek-V3",
+        ]);
+        expect(renderedRows[0]!.find("[data-model-billing-hint]").exists()).toBe(false);
+        expect(renderedRows[1]!.get("[data-model-billing-hint]").text()).toBe("仅扣充值余额，不可用赠送代金券");
+    });
 });

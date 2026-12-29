@@ -14,6 +14,8 @@ const props = withDefaults(defineProps<{
     icon?: string;
     title: string;
     subtitle?: string;
+    /** 副标题悬停显示的完整文字（例如剥离前缀前的原始地址）；省略时不设 title。 */
+    subtitleTitle?: string;
     status?: CollapsibleCardStatus;
     expanded?: boolean;
     /** 运行中转圈的无障碍名称；不传时用 Spinner 的缺省文字。 */
@@ -23,6 +25,7 @@ const props = withDefaults(defineProps<{
 }>(), {
     icon: undefined,
     subtitle: "",
+    subtitleTitle: undefined,
     status: "neutral",
     expanded: undefined,
     runningLabel: undefined,
@@ -62,7 +65,7 @@ const statusIcon = computed(() => {
             >
                 <span v-if="props.icon !== undefined" :class="[props.icon, 'nb-collapsible-card__icon']" aria-hidden="true" />
                 <span class="nb-collapsible-card__title" :title="props.title">{{ props.title }}</span>
-                <span v-if="props.subtitle" class="nb-collapsible-card__subtitle">{{ props.subtitle }}</span>
+                <span v-if="props.subtitle" class="nb-collapsible-card__subtitle" :title="props.subtitleTitle || undefined">{{ props.subtitle }}</span>
                 <Spinner v-if="props.status === 'running'" size="sm" v-bind="props.runningLabel === undefined ? {} : {label: props.runningLabel}" class="nb-collapsible-card__spinner" />
                 <span v-else-if="statusIcon" :class="[statusIcon, 'nb-collapsible-card__status']" aria-hidden="true" />
                 <!-- 一个箭头转 90 度，不是两个图标互换：互换没有过渡，转角与正文的高度过渡同步。 -->

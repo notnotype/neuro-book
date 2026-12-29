@@ -32,12 +32,13 @@ const text = useWorkbenchText();
 const body = ref<HTMLElement | null>(null);
 const start = ref<HTMLElement | null>(null);
 const title = ref<HTMLElement | null>(null);
+const afterTitle = ref<HTMLElement | null>(null);
 const end = ref<HTMLElement | null>(null);
 const handle = ref<HTMLElement | null>(null);
 
 watchPostEffect(() => emit("body", body.value));
 watchPostEffect(() => {
-    const slots = {start: start.value, title: title.value, end: end.value, handle: handle.value};
+    const slots = {start: start.value, title: title.value, ...(afterTitle.value !== null ? {afterTitle: afterTitle.value} : {}), end: end.value, handle: handle.value};
     emit("head-slots", props.viewHead && slots.start !== null && slots.title !== null && slots.end !== null && slots.handle !== null ? (slots as PanelHeadSlots) : null);
 });
 onBeforeUnmount(() => {
@@ -73,6 +74,7 @@ function onEscape(event: KeyboardEvent): void {
                     <span v-show="props.viewHead" ref="title" class="scene-float__slot"></span>
                     <template v-if="!props.viewHead">{{ props.label }}</template>
                 </h2>
+                <span v-show="props.viewHead" ref="afterTitle" class="scene-float__after" data-no-drag></span>
                 <div class="scene-float__actions" data-no-drag>
                     <span ref="end" class="contents"></span>
                     <IconButton
@@ -118,6 +120,17 @@ function onEscape(event: KeyboardEvent): void {
     min-width: 0;
     align-items: center;
     gap: var(--space-3);
+}
+
+.scene-float__after {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.scene-float__after:empty {
+    display: none;
 }
 
 .scene-float__actions {

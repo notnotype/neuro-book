@@ -55,7 +55,7 @@ export function pendingView(item: PendingItem, extra: PendingExtra, deps: Pendin
     const gateModeName = (mode: string): string => (Object.hasOwn(AGENT_MODE_NAMES, mode) ? modeLabel(mode) : mode);
     const request = (item.request ?? {}) as ApprovalRequest & {data?: {questions?: PendingQuestionView[]} | ModeSwitchRequest};
     const withinTool = pendingWithin(item);
-    const common = {...(extra.source === undefined ? {} : {source: extra.source}), ...(extra.async === true ? {async: true as const} : {}), ...(withinTool === undefined ? {} : {within: {tool: displayToolName(withinTool)}})};
+    const common = {...(extra.source === undefined ? {} : {source: extra.source}), ...(extra.async === true ? {async: true as const} : {}), ...(withinTool === undefined ? {} : {within: {tool: displayToolName(withinTool), toolId: withinTool}})};
     if (item.kind === "approval") {
         return approvalView({id: item.id, callId: item.callId, request, preview: deps.preview(item.id)}, common, {card: deps.card, translate: deps.translate, modeName: gateModeName});
     }

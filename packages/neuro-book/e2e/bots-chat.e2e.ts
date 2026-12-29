@@ -113,6 +113,7 @@ test("bot 的第一屏：还没说过话的 bot 是头像、名字与她自己�
     await expect(welcome).toHaveCount(0);
     await expect(chat(page).locator("[data-role='assistant'] .acv-role").first()).toHaveText("星璃");
     await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveText("我");
+    await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveClass(/sr-only/);
 
     await removeBot(settingsPage, botId);
     await context.close();
@@ -148,6 +149,7 @@ test("助手 bot 的第一屏：头像、名字“助手”与通用助手自己
     await expect(welcome).toHaveCount(0);
     await expect(chat(page).locator("[data-role='assistant'] .acv-role").first()).toHaveText("通用助手");
     await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveText("我");
+    await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveClass(/sr-only/);
 
     await removeBot(settingsPage, botId);
     await context.close();
@@ -184,14 +186,16 @@ test("没有配模型的状态根点星璃：聊天区是“还没有模型”�
     }
 });
 
-test("验收 1：消息视图的头像列点星璃，顶栏是星璃与头像；说一句得到回复；等审批时停靠区里有审批、输入框可用，这时再发一句，审批以拒绝结算、她接着处理这句", async ({page}) => {
+test("验收 1：消息视图的头像列点星璃，白纸面板头左端是星璃头像、名字与切换；说一句得到回复；等审批时停靠区收成一行、输入框可用，再发一句进排队不拒审批，批完自动送出", async ({page}) => {
     await openBot(page);
-    // 产品的默认布局：右栏是消息视图；左侧栏的“项目”容器里没有以前的会话面板（它并进了消息视图，conversation.md 输出 2）。
+    // 产品的默认布局：右栏是消息视图且整张卡片为白纸底；左侧栏的“项目”容器里没有以前的会话面板（conversation.md 输出 2）。
     await expect(page.locator(`[data-content="view:${MESSAGES}"]`)).toBeVisible();
     await expect(page.locator('[data-content="view:nbook.agent.sessions"]')).toHaveCount(0);
+    await expect(page.locator(`[data-panel-surface="paper"]`).first()).toBeVisible();
     const avatar = handle(page).locator("[data-header-avatar]");
     await expect(avatar).toBeVisible();
     await expect.poll(() => avatar.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(page.locator("[data-panel-head-after] [data-delegates-switch]")).toBeVisible();
     // 不能新建、换会话：头上没有新建。
     await expect(page.locator("[data-header-new]")).toHaveCount(0);
 
@@ -199,19 +203,26 @@ test("验收 1：消息视图的头像列点星璃，顶栏是星璃与头像；
     await send(page, "你好");
     await expect(chat(page).getByText("你好呀，Master。")).toBeVisible();
 
-    await script({tool: "write", args: {path: "user://草稿.md", content: "内容"}}, "好的，不写了。");
+    await script({tool: "write", args: {path: "user://草稿.md", content: "内容"}}, "草稿已写入。", "收到，顺便记下了。");
     await send(page, "帮我写个草稿");
     const dock = chat(page).locator("[data-agent-dock]");
     await expect(dock).toBeVisible();
+    await expect(dock.locator("[data-dock-collapsed]")).toBeVisible();
     await expect(chat(page).locator("[data-agent-wizard]")).toHaveCount(0);
     await expect(input(page)).toBeVisible();
-    await expect(chat(page).getByText("发出会拒绝 1 项等你处理的事。")).toBeVisible();
-    await send(page, "算了，先别写");
+    // 等批准时说话不算拒绝：没有“发出会拒绝”提示，发送后进入待发队列，审批继续挂着（conversation.md 输出 37、验收 29）。
+    await expect(chat(page).getByText(/发出会拒绝/u)).toHaveCount(0);
+    await send(page, "写完顺便检查错别字");
+    await expect(dock).toBeVisible();
+    await expect(chat(page).getByText("写完顺便检查错别字")).toBeVisible();
+
+    // 点开一行停靠区批准，批完后刚才排队的话自动送出。
+    await dock.locator("[data-dock-expand]").click();
+    await dock.locator("[data-approval-decision='allow']").click();
     await expect(dock).toHaveCount(0);
-    await expect(chat(page).getByText("好的，不写了。")).toBeVisible();
-    await expect(chat(page).getByText("发出会拒绝 1 项等你处理的事。")).toHaveCount(0);
-    // 拒绝的结果与这句一起进了下一次请求。
-    expect(JSON.stringify((await requests()).at(-1)!.messages)).toContain("算了，先别写");
+    await expect(chat(page).getByText("草稿已写入。")).toBeVisible();
+    await expect(chat(page).getByText("收到，顺便记下了。")).toBeVisible();
+    expect(JSON.stringify((await requests()).at(-1)!.messages)).toContain("写完顺便检查错别字");
 });
 
 test("验收 2：她等你批准时切到别的会话，状态栏活动条目点进去在消息视图里打开她的主对话，回到 bot 档", async ({page}) => {
@@ -226,8 +237,10 @@ test("验收 2：她等你批准时切到别的会话，状态栏活动条目点
     await expect(item).toContainText("1 等你处理");
     await item.click();
     await expect(handle(page).locator("[data-header-title]")).toHaveText("星璃");
-    await expect(chat(page).locator("[data-agent-dock]")).toBeVisible();
-    await chat(page).locator("[data-approval-decision='deny']").click();
+    const dock = chat(page).locator("[data-agent-dock]");
+    await expect(dock).toBeVisible();
+    await dock.locator("[data-dock-expand]").click();
+    await dock.locator("[data-approval-decision='deny']").click();
     await expect(chat(page).getByText("好了。")).toBeVisible();
 });
 

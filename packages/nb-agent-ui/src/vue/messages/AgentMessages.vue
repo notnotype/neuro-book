@@ -189,6 +189,12 @@ defineExpose({focusSearch: () => segmentRef.value?.focusSearch()});
 
 <style scoped>
 .acv-messages {
+    --radius-panel: 16px;
+    --radius-menu: 14px;
+    --radius-control: 12px;
+    --radius-button-md: 12px;
+    --radius-button-sm: 10px;
+    --radius-window: 16px;
     display: flex;
     width: 100%;
     height: 100%;

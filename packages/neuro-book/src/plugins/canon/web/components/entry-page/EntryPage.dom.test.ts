@@ -116,7 +116,14 @@ describe("EntryPage", () => {
         expect(wrapper.get("[data-entry-time]").attributes("id")).toBe(capsule.attributes("aria-controls"));
         await wrapper.get("[data-view-point-plan] [role='switch'], [data-view-point-plan][role='switch']").trigger("click");
         expect(wrapper.emitted("update:planned")).toEqual([[true]]);
-        await wrapper.findAll("[data-line-choice] button").find((button) => button.text() === "回溯以后")!.trigger("click");
+        const lineSelect = wrapper.get("[data-line-choice]");
+        expect(lineSelect.attributes("role")).toBe("combobox");
+        await lineSelect.trigger("keydown", {key: "Enter"});
+        await waitUntil("故事线选项", () => [...document.body.querySelectorAll("[role='option']")].some((item) => item.textContent?.includes("回溯以后")));
+        const branchOption = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].find((item) => item.textContent?.includes("回溯以后"))!;
+        branchOption.focus();
+        branchOption.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await waitUntil("发出 update:line", () => wrapper.emitted("update:line") !== undefined);
         expect(wrapper.emitted("update:line")).toEqual([["l1"]]);
         await wrapper.get("[data-time-next]").trigger("click");
         await wrapper.get("[data-time-prev]").trigger("click");
@@ -254,9 +261,10 @@ describe("EntryPage", () => {
         expect((menu().props("items") as Item[]).map((item) => item.label)).toEqual(["添加模块"]);
     });
 
-    it("看法（输出 9、54）：轻轨右端的分段，勾着现在的，选了发 update:look；没有看法的分页不出", async () => {
+    it("看法（输出 9、54）：轻轨右端的无底槽浮纸切换，勾着现在的，选了发 update:look；没有看法的分页不出", async () => {
         const looks = [{value: "card", label: "用户"}, {value: "agent", label: "AI"}, {value: "raw", label: "原始"}];
         const wrapper = page({tabs: [{value: "data:character", label: "人物", iconClass: "i-lucide-user-round", segment: "own", removable: true, looks: true}, ...base.tabs], tab: "data:character", looks, look: "card"});
+        expect(wrapper.get("[data-entry-looks]").classes()).not.toContain("nb-ui-trough");
         const options = () => wrapper.findAll("[data-entry-looks] button");
         expect(options().map((option) => option.text())).toEqual(["用户", "AI", "原始"]);
         await options()[1]!.trigger("click");

@@ -10,12 +10,12 @@
 ## 布局与交互
 
 - 一场聊天一行（`data-chat`，按钮）：图标（主聊天是房子，`data-chat-main`；副聊天是气泡）、名字、此刻的状态（等你处理是举手、警示色；在回复是转圈、强调色；这一场不能用是感叹号、危险色，原因写在 `title` 与读屏名里）、未读（主聊天写数字，过 99 写 `99+`；副聊天只画一点，`data-chat-unread`）、最近一条的时间。开着的那一场（`selectedSession`）底色同名单的当前行，`aria-current`。点了发 `chat.open`。全部列出，不收成“再显示 N 个”。
-- 副聊天的行悬停或聚焦时露出“更多”（`data-chat-more`），占时间的位置；没有悬停的设备上一直露着。菜单两项：
+- 副聊天的行悬停或聚焦时露出“更多”（`data-chat-more`），在原时间戳位交叉淡换（无派活时与同列时间戳、折叠箭头严格齐右；有派活时位于折叠箭头左侧）；没有悬停的设备上一直露着。菜单两项：
   - “改名”：这一行换成输入框（`data-chat-rename`），原名选中。`Enter` 或焦点离开存下（`chat.rename`），`Esc` 不存；空白或没改过不发。键盘结束的，焦点回到这一行。
   - “删除聊天…”：先开确认框（nb-ui `AlertDialog`，`data-chat-remove-points` 列出后果）。确认后发 `chat.remove`，宿主删完调 `settled`：交 null 关框，交原因就写在框里、框留着。
   - 不能用的一场只有“删除聊天…”；主聊天没有菜单。
 - 有派出去的活的一场，行尾多一个箭头（`data-chat-toggle`，`aria-expanded`），点了发 `chat.toggle`。展开后一件一行（`data-tree-work`）：状态图标、标题、时间；点了发 `work.show`。在跑、等你的那几件悬停或聚焦时，时间的位置换成停掉（`data-tree-stop`，发 `work.stop`）。
-- “新聊天”（`data-chat-new`）：发 `chat.create`；`creating` 时转圈、不再发。没成的原因（`problem`）写在它下面。
+- 新建聊天按钮已收拢到联系人行右端（`AgentMessagesList` 的 `+` 图标按钮，`data-messages-contact-new-chat` / `data-chat-new`），不再在树底部独占一行；建不成或改名失败的原因（`problem`）仍写在列表下方（`data-chat-tree-problem`）。
 - “人设与记忆”（`data-tree-files-toggle`）：点了发 `files.toggle`，展开是“人设”“记忆”两行（`data-tree-file`）。点“人设”发 `files.open`。点“记忆”就地展开（`memory.toggle`）：每份记忆一行（`data-tree-memory`，发 `memory.open`），一份都没有时写“还没有记忆”，读失败写原因与“重试”（`memory.retry`）；最下面一行“在资源管理器里看”（`data-tree-memory-reveal`）发 `files.open`（`memory`）。有要注意的事（`attention`）时行上一个警示色的点，内容在 `title` 与读屏文字里。`files` 为 null 时没有这一组。
 
 ## 数据

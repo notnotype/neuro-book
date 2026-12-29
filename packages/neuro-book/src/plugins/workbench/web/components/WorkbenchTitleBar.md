@@ -55,6 +55,8 @@ type Props = {
     appearance?: "light" | "dark";
     /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，场景模式不画入口。 */
     settings?: {open: boolean} | null;
+    /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名，点它发 `focus-waiting-bot`。 */
+    botWaiting?: boolean;
 };
 type Emits = {
     run: [command: string, args: Readonly<Record<string, unknown>>];
@@ -68,6 +70,7 @@ type Emits = {
     "run-scene-action": [actionId: string];
     "set-appearance": [appearance: "light" | "dark"];
     "toggle-settings": [];
+    "focus-waiting-bot": [];
 };
 ```
 

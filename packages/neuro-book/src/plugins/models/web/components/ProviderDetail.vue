@@ -6,6 +6,8 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {fullTime} from "nbook/shared/short-time";
 
+import {isSiliconFlowEndpoint, isSiliconFlowProModel, orderSiliconFlowModels} from "../../shared/contracts";
+
 import {
     activeFilterCount,
     EMPTY_MODEL_FILTERS,
@@ -142,8 +144,10 @@ watch(() => props.provider.id, () => {
 
 const needle = computed(() => search.value.trim().toLowerCase());
 const filterCount = computed(() => activeFilterCount(filters.value));
+const siliconFlow = computed(() => isSiliconFlowEndpoint(props.provider.template, props.provider.baseUrl));
 const presentBrands = computed(() => presentBrandsOf(props.rows));
-const filtered = computed(() => filterModelRows(props.rows, search.value, filters.value));
+const filtered = computed(() => orderSiliconFlowModels(filterModelRows(props.rows, search.value, filters.value), siliconFlow.value));
+const billingHintOf = (id: string): string => (siliconFlow.value && isSiliconFlowProModel(id) ? text("models.siliconflowProHint") : "");
 const showSearch = computed(() => props.rows.length > MODEL_SEARCH_THRESHOLD);
 
 const brandLabel = (brand: ModelBrand): string => (brand === "other" ? text("models.filter.otherBrand") : brand);
@@ -298,7 +302,7 @@ const checkSignature = computed(() => {
 });
 
 watch(
-    [() => props.provider.id, grouped, brandGroups, flatRows, () => props.roleUsage, checkSignature],
+    [() => props.provider.id, grouped, brandGroups, flatRows, () => props.roleUsage, checkSignature, siliconFlow],
     () => scheduleMeasure(),
     {flush: "post"},
 );
@@ -462,6 +466,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                                         :hide-id="hiddenIds.has(model.id)"
                                         :included-in-plan="login !== null"
                                         :is-login="login !== null"
+                                        :billing-hint="billingHintOf(model.id)"
                                         :disabled="disabled"
                                         @toggle="(enabled) => emit('toggle-model', model.id, enabled)"
                                         @check="emit('check', model.id)"
@@ -484,6 +489,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                                 :hide-id="hiddenIds.has(model.id)"
                                 :included-in-plan="login !== null"
                                 :is-login="login !== null"
+                                :billing-hint="billingHintOf(model.id)"
                                 :disabled="disabled"
                                 @toggle="(enabled) => emit('toggle-model', model.id, enabled)"
                                 @check="emit('check', model.id)"

@@ -136,15 +136,16 @@ function onSelect(value: string): void {
     height: 26px;
     align-items: center;
     gap: 4px;
-    padding: 0 6px;
-    border-radius: var(--radius-control);
+    padding: 0 8px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .acv-model-picker__trigger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--text-main) 10%, transparent);
+    background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
     color: var(--text-main);
 }
 

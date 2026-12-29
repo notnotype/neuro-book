@@ -122,11 +122,14 @@ const viewHeadShown = computed(() => activeTab.value !== null && props.viewHead 
  */
 const headStart = ref<HTMLElement | null>(null);
 const headTitle = ref<HTMLElement | null>(null);
+const headAfterTitle = ref<HTMLElement | null>(null);
 const headEnd = ref<HTMLElement | null>(null);
 const headHandle = ref<HTMLElement | null>(null);
 let slotsGiven = false;
-watch([headStart, headTitle, headEnd, headHandle], ([start, title, end, handle]) => {
-    const slots = start !== null && title !== null && end !== null && handle !== null ? {start, title, end, handle} : null;
+watch([headStart, headTitle, headAfterTitle, headEnd, headHandle], ([start, title, afterTitle, end, handle]) => {
+    const slots: PanelHeadSlots | null = start !== null && title !== null && end !== null && handle !== null
+        ? {start, title, ...(afterTitle !== null ? {afterTitle} : {}), end, handle}
+        : null;
     if (slots === null && !slotsGiven) return;
     slotsGiven = slots !== null;
     emit("head-slots", slots);
@@ -247,6 +250,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
                     <span :key="`title:${viewHead!.key}`" ref="headTitle" class="workbench-panel-head__view-label" data-panel-head-title></span>
                 </button>
             </h2>
+            <div v-if="viewHead!.align === 'start'" :key="`after:${viewHead!.key}`" ref="headAfterTitle" class="workbench-panel-head__view-after" data-no-drag data-panel-head-after></div>
         </template>
         <div v-else class="workbench-panel-head__band" :data-panel-band="panelId" :data-panel-strip="panelId">
             <!-- 头只写标题时它就是拖动源（docs/specs/ui/workbench-layout.md 输出 20），怎么拖写在描述里。
@@ -534,32 +538,92 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 }
 
 /*
- * 标题靠左的接管（`ViewHeadAlign` 的 `"start"`）：两侧不必等宽，标题占满中间，右端是视图的按钮。标题文字与普通标题同一条竖线
- * （有展开标记时从标记后面起），点它按普通头走，所以没有悬停底色。
+ * 标题靠左的接管（`ViewHeadAlign` 的 `"start"`）：两侧不必等宽，标题与紧随其后的控件（`afterTitle`，例如 Bot 聊天的“聊天 | 委托单”）
+ * 在左端连成一组，右端是视图的动作与框架按钮；没有 `afterTitle` 时标题占满中间，保留空白处可拖。
  */
 .workbench-panel-head--view-start {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    column-gap: 0;
-    padding-inline: var(--space-1) var(--space-2);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-start:empty {
     display: none;
 }
 
+.workbench-panel-head--view-start .workbench-panel-head__view-side:not(:has(.workbench-panel-head__fold)):not(:has(.workbench-panel-head__view-start:not(:empty))) {
+    display: none;
+}
+
+.workbench-panel-head--view-start .workbench-panel-head__view-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.workbench-panel-head--view-start:not(:has(.workbench-panel-head__view-after:not(:empty))) .workbench-panel-head__view-title {
+    flex: 1 1 auto;
+}
+
 .workbench-panel-head--view-start .workbench-panel-head__view-handle {
-    /* 占满中间：视图把控件放在左端、标题留空时，中间的空白照样能拿起面板。 */
+    padding-inline: var(--space-1);
+    margin-inline-start: 0;
+}
+
+.workbench-panel-head--view-start:not(:has(.workbench-panel-head__view-after:not(:empty))) .workbench-panel-head__view-handle {
+    /* 没有紧挨标题的切换控件时占满中间：只用内边距留空、不叠加外边距，避免 100% 宽把下拉箭头顶到右端“⋯”上。 */
     width: 100%;
-    padding-inline: 0;
-    margin-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-1));
+    margin-inline-start: 0;
+    padding-inline: var(--space-1);
 }
 
-.workbench-panel-head--view-start .workbench-panel-head__view-side:has(.workbench-panel-head__fold) + .workbench-panel-head__view-title .workbench-panel-head__view-handle {
-    margin-inline-start: var(--space-1);
+/* 左侧没有折叠箭头也没有视图起始按钮时，岛顶行的左内边距对齐到展开标记竖线。 */
+.workbench-panel-head--view-start:not(:has(.workbench-panel-head__view-after:not(:empty))) .workbench-panel-head__view-side:not(:has(.workbench-panel-head__fold)):not(:has(.workbench-panel-head__view-start:not(:empty))) + .workbench-panel-head__view-title .workbench-panel-head__view-handle {
+    padding-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-2));
 }
 
-.workbench-panel-head--view-start .workbench-panel-head__view-handle:hover {
+.workbench-panel-head--view-start .workbench-panel-head__view-handle:not([aria-haspopup]):hover {
     background: transparent;
+}
+
+.workbench-panel-head__view-after {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.workbench-panel-head__view-after:empty {
+    display: none;
+}
+
+.workbench-panel-head--view-start .workbench-panel-head__end {
+    position: relative;
+    margin-inline-start: auto;
+}
+
+/*
+ * 标题靠左的接管头（如 Bot 聊天与外部 Agent 窄栏）：平时看不见的框架按钮不占右端宽度，让视图的“⋯”紧贴面板最右缘；
+ * 悬停或键盘聚焦时，框架按钮在“⋯”紧左侧原位淡入覆盖空白，不推动标题、切换控件或“⋯”。
+ * 按下态（最大化后的还原）与触屏设备保持在常规流里常显。
+ */
+@media (hover: hover) {
+    .workbench-panel-head--view-start .workbench-panel-head__end > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
+        position: absolute;
+        top: 50%;
+        right: 0;
+        z-index: 2;
+        padding-inline-start: var(--space-1);
+        border-radius: var(--radius-button-sm, var(--radius-control));
+        background: var(--panel-surface);
+        box-shadow: -8px 0 10px var(--panel-surface);
+        transform: translateY(-50%);
+    }
+
+    .workbench-panel-head--view-start .workbench-panel-head__end:has(> .workbench-panel-head__view-end:not(:empty)) > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
+        right: calc(100% + var(--space-1));
+    }
 }
 
 /* 接管标题区时单独的展开标记。 */
@@ -588,6 +652,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 
 .workbench-panel-head__view-title {
     min-width: 0;
+    overflow: hidden;
     margin: 0;
     font: inherit;
 }
@@ -595,9 +660,12 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 .workbench-panel-head__view-handle {
     display: flex;
     align-items: center;
+    box-sizing: border-box;
+    min-width: 0;
     max-width: 100%;
     height: var(--control-h-sm);
     padding-inline: var(--space-2);
+    overflow: hidden;
     border-radius: var(--radius-control);
     color: var(--text-main);
     font-size: var(--text-sm);
@@ -616,6 +684,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     white-space: nowrap;
 }

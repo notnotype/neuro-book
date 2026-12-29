@@ -18,17 +18,36 @@ const props = withDefaults(defineProps<{
 const text = useFeedbackText();
 
 /** 一个 JSON 对象里的字符串字段；不是对象或字段不是字符串时为空串。 */
-function field(source: unknown, key: "tool" | "issue"): string {
+function field(source: unknown, key: "tool" | "category" | "errorCode" | "issue" | "expected" | "steps"): string {
     if (source === null || typeof source !== "object" || Array.isArray(source)) return "";
     const value = (source as Record<string, unknown>)[key];
     return typeof value === "string" ? value : "";
 }
 
-/** 记下的工具与简述：先取服务端记下的那一份（工具结果的 `details`），没有结果时取调用参数。 */
-const recorded = computed(() => {
+const KNOWN_CATEGORIES = new Set(["tool", "ui", "cli", "provider", "canon", "plot", "agent", "doc", "other"]);
+
+/** 工具结果是否带回了服务端记下的 `details` 对象：一旦有，全部字段只从它读，绝不逐字段回退到未脱敏的 `call.args`。 */
+const hasDetails = computed(() => {
     const details = props.call.result?.details;
-    return {tool: field(details, "tool") || field(props.call.args, "tool"), issue: field(details, "issue") || field(props.call.args, "issue")};
+    return details !== null && typeof details === "object" && !Array.isArray(details);
 });
+
+/** 记下的工具、分类与脱敏后的结构化字段：已有结果 `details` 时整体以它为唯一来源，否则（调用进行中）取调用参数。 */
+const recorded = computed(() => {
+    const source = hasDetails.value ? props.call.result?.details : props.call.args;
+    const category = field(source, "category");
+    return {
+        tool: field(source, "tool"),
+        category: KNOWN_CATEGORIES.has(category) ? text(`window.issues.categories.${category}`) : category,
+        errorCode: field(source, "errorCode"),
+        issue: field(source, "issue"),
+        expected: field(source, "expected"),
+        steps: field(source, "steps"),
+    };
+});
+
+/** 服务端脱敏失败时 `details.issue` 为空串，且不保留原文。 */
+const redactionFailed = computed(() => hasDetails.value && recorded.value.issue === "");
 
 const failed = computed(() => props.call.status === "error" || props.call.status === "invalid" || props.call.status === "unknown");
 </script>
@@ -39,9 +58,26 @@ const failed = computed(() => props.call.status === "error" || props.call.status
             <dt>{{ text("tools.issueLine.tool") }}</dt>
             <dd><code>{{ recorded.tool }}</code></dd>
         </div>
+        <div v-if="recorded.category !== ''" class="fb-issue-detail__row">
+            <dt>{{ text("tools.issueLine.category") }}</dt>
+            <dd>{{ recorded.category }}</dd>
+        </div>
+        <div v-if="!redactionFailed && recorded.errorCode !== ''" class="fb-issue-detail__row">
+            <dt>{{ text("tools.issueLine.errorCode") }}</dt>
+            <dd><code>{{ recorded.errorCode }}</code></dd>
+        </div>
         <div class="fb-issue-detail__row">
             <dt>{{ text("tools.issueLine.issue") }}</dt>
-            <dd>{{ recorded.issue }}</dd>
+            <dd v-if="redactionFailed" class="fb-issue-detail__muted" data-feedback-card-redact-failed>{{ text("window.issues.redactFailed") }}</dd>
+            <dd v-else>{{ recorded.issue }}</dd>
+        </div>
+        <div v-if="!redactionFailed && recorded.expected !== ''" class="fb-issue-detail__row">
+            <dt>{{ text("tools.issueLine.expected") }}</dt>
+            <dd>{{ recorded.expected }}</dd>
+        </div>
+        <div v-if="!redactionFailed && recorded.steps !== ''" class="fb-issue-detail__row">
+            <dt>{{ text("tools.issueLine.steps") }}</dt>
+            <dd>{{ recorded.steps }}</dd>
         </div>
     </dl>
 </template>
@@ -73,6 +109,11 @@ const failed = computed(() => props.call.status === "error" || props.call.status
     color: var(--text-secondary);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.fb-issue-detail__muted {
+    color: var(--text-muted);
 }
 
 .fb-issue-detail__row code {

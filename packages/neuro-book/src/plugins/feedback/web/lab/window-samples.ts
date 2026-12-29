@@ -168,8 +168,22 @@ function issueReports(language: Language, kinds: ReadonlyArray<IssueView["status
     const environment = sampleEnvironment(language);
     const rows: IssueView[] = [
         issueView("i-1", {at: SAMPLE_NOW - 5 * DAY, tool: "bash", issue: en ? "The shell tool reports exit code 0 for a command that was killed by the timeout." : "shell 工具把超时被杀掉的命令也报成退出码 0。", environment}),
-        issueView("i-2", {at: SAMPLE_NOW - 3 * DAY, tool: "nbook.canon.edit", issue: en ? "Editing an entry under <path> fails with a stale revision error right after reading it." : "刚读完 <path> 下的条目就去改，报修订过期。", environment}),
-        issueView("i-3", {at: SAMPLE_NOW - 2 * DAY, tool: "read", issue: en ? "Reading a 3 MB chapter file returns an empty result with no error." : "读 3 MB 的章节文件时返回空结果，也没有报错。", environment}),
+        issueView("i-2", {
+            at: SAMPLE_NOW - 3 * DAY,
+            format: 2,
+            tool: "nbook.canon.edit",
+            category: "canon",
+            errorCode: "stale-revision",
+            issue: en ? "Editing an entry under <path> fails with a stale revision error right after reading it." : "刚读完 <path> 下的条目就去改，报修订过期。",
+            expected: en ? "Applying an edit immediately after reading should succeed." : "紧接读取后的编辑应直接生效，不报修订过期。",
+            steps: en ? "1. Read entry under <path>\n2. Call edit with the revision returned in step 1" : "1. 读取 <path> 下的条目\n2. 使用刚返回的修订号提交修改",
+            recentErrors: [
+                {tool: "canon.read", code: "stale-revision", ageSec: 18},
+                {tool: "canon.edit", code: "write-failed", ageSec: 5},
+            ],
+            environment,
+        }),
+        issueView("i-3", {at: SAMPLE_NOW - 2 * DAY, format: 2, tool: "read", category: "tool", issue: en ? "Reading a 3 MB chapter file returns an empty result with no error." : "读 3 MB 的章节文件时返回空结果，也没有报错。", environment}),
         issueView("i-4", {at: SAMPLE_NOW - 6 * HOUR, tool: "other", issue: en ? "The tool list from <url> was empty after the plugin restarted." : "插件重启之后 <url> 给的工具列表是空的。", environment}),
     ];
     const picked = rows.map((row, index) => ({...row, status: kinds[index % kinds.length] ?? "pending"}));

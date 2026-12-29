@@ -18,11 +18,14 @@ const props = withDefaults(defineProps<{
     align?: "start" | "center" | "end";
     sideOffset?: number;
     collisionBoundary?: PopoverCollisionBoundary;
+    /** 不透明的底，不带背景模糊。里面有持续的动画时用：每一帧都要重算模糊，掉帧。 */
+    solid?: boolean;
 }>(), {
     side: "top",
     align: "center",
     sideOffset: 8,
     collisionBoundary: null,
+    solid: false,
 });
 
 defineSlots<{
@@ -89,6 +92,7 @@ defineExpose({
                 :collision-boundary="boundary"
                 update-position-strategy="always"
                 class="nb-ui-popover-surface nb-ui-popover-motion"
+                :class="{'nb-ui-popover-surface--solid': props.solid}"
                 :style="{zIndex}"
                 data-anchored-popover
                 @open-auto-focus.prevent

@@ -320,26 +320,35 @@ describe("核对与截断", () => {
         expect(result.ok).toBe(false);
     });
 
-    it("超过 500 个码点时截到 500 个码点并以省略号结尾", () => {
-        const result = redact("这".repeat(600), known());
-        expect([...result.text]).toHaveLength(500);
-        expect(result.text).toBe("这".repeat(499) + "…");
+    it("超过 2000 个码点时截到 2000 个码点并以省略号结尾；支持字段自定义上限", () => {
+        const result = redact("这".repeat(2100), known());
+        expect([...result.text]).toHaveLength(2000);
+        expect(result.text).toBe("这".repeat(1999) + "…");
         expect(result.ok).toBe(true);
+
+        const expectedField = redact("这".repeat(600), known(), 500);
+        expect([...expectedField.text]).toHaveLength(500);
+        expect(expectedField.text).toBe("这".repeat(499) + "…");
+        expect(expectedField.ok).toBe(true);
+
+        const stepsField = redact("这".repeat(900), known(), 800);
+        expect([...stepsField.text]).toHaveLength(800);
+        expect(stepsField.text).toBe("这".repeat(799) + "…");
     });
 
-    it("按码点截，不切开代理对；刚好 500 个码点不动", () => {
+    it("按码点截，不切开代理对；刚好 2000 个码点不动", () => {
         const emoji = "𠮷";
-        const cut = redact(emoji.repeat(600), known()).text;
-        expect([...cut]).toHaveLength(500);
+        const cut = redact(emoji.repeat(2100), known()).text;
+        expect([...cut]).toHaveLength(2000);
         expect(cut.endsWith(`${emoji}…`)).toBe(true);
-        const exact = emoji.repeat(500);
+        const exact = emoji.repeat(2000);
         expect(redact(exact, known()).text).toBe(exact);
     });
 
     it("占位展开之后再截断：换出来的占位计入长度", () => {
-        const text = "http://a.b/c ".repeat(100);
+        const text = "http://a.b/c ".repeat(400);
         const result = redact(text, known());
-        expect([...result.text]).toHaveLength(500);
+        expect([...result.text]).toHaveLength(2000);
         expect(result.text.endsWith("…")).toBe(true);
     });
 

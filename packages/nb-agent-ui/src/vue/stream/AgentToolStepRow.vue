@@ -9,6 +9,7 @@ import {CollapsibleRow} from "@notnotype/nb-ui/components";
 import type {AgentConversationContext, AgentConversationServices} from "../../types";
 import {callEffects, rendererLabel, type AgentViewRegistry} from "../../registry";
 import type {ToolStep} from "../../conversation-turns";
+import {formatSummaryAddresses, humanizeToolAction} from "../../tool-humanize";
 import {toolCallPhase} from "../../tool-status";
 import AgentToolDetail from "../tools/AgentToolDetail.vue";
 import {useAgentText} from "../host";
@@ -27,17 +28,33 @@ const emit = defineEmits<{
     (e: "update:expanded", expanded: boolean): void;
 }>();
 
-const {t, text} = useAgentText();
+const {t, text, locale} = useAgentText();
 
-/** 没有执行、不确定有没有执行完：说明跟在摘要后面。 */
-const detail = computed(() => {
+const renderer = computed(() => props.registry.resolveTool(props.step.call.name, props.step.call.toolId));
+
+/** 未登记的工具不露英文内部名，统一走可读映射或通用说法。 */
+const label = computed(() => (renderer.value.id === "generic"
+    ? humanizeToolAction(props.step.call.toolId, props.step.call.name, locale.value)
+    : text(rendererLabel(renderer.value, props.step.call))));
+
+const rawSummary = computed(() => {
     const summary = renderer.value.summary(props.step.call);
+    // 通用渲染器的摘要缺省就是英文工具名，避免再次露在行内。
+    if (renderer.value.id === "generic" && summary === props.step.call.name) return "";
+    return summary;
+});
+
+/** 没有执行、不确定有没有执行完：说明跟在摘要后面；内部 URI 剥离协议前缀，完整地址留给悬停。 */
+const formattedSummary = computed(() => formatSummaryAddresses(rawSummary.value));
+
+const detail = computed(() => {
+    const summary = formattedSummary.value;
     const {note} = props.step.call;
     if (note === undefined) return summary;
     return summary === "" ? text(note) : `${summary} · ${text(note)}`;
 });
 
-const renderer = computed(() => props.registry.resolveTool(props.step.call.name, props.step.call.toolId));
+const detailTitle = computed(() => (formattedSummary.value !== rawSummary.value ? rawSummary.value : undefined));
 
 /** 单文件改动的增删行；多文件的补丁不在行内显示统计。 */
 const stat = computed(() => {
@@ -51,8 +68,9 @@ const stat = computed(() => {
     <CollapsibleRow
         :running-label="t('turn.running')"
         :icon="renderer.icon"
-        :label="text(rendererLabel(renderer, props.step.call))"
+        :label="label"
         :detail="detail"
+        :detail-title="detailTitle"
         :stat="stat"
         :status="toolCallPhase(props.step.call.status)"
         :expanded="props.expanded"

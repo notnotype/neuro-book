@@ -76,6 +76,8 @@ type AgentConversationViewProps = {
     renderers?: {markdown?: Component; promptEditor?: Component; promptTextView?: Component; form?: Component};
     /** 输入框下面的状态栏；缺省 false。宿主有自己的用量显示时不要（见“状态栏”）。 */
     statusBar?: boolean;
+    /** 顶栏右列最前面的“分轮 / 原始”切换；缺省 false（见“顶栏”）。 */
+    viewSwitch?: boolean;
     /** 顶栏的新建会话按钮；缺省 false。 */
     newSession?: boolean;
     /** 是否显示顶栏；缺省 true。宿主页面自有标题时传 false（见“顶栏”）。 */
@@ -84,8 +86,10 @@ type AgentConversationViewProps = {
     processDisclosure?: "collapsed" | "live";
     /** 输入框版式；缺省 "stacked"（见“输入框与待处理区”的单行版式）。 */
     composerLayout?: "stacked" | "inline";
-    /** 把顶栏的三列送到视图之外（见“顶栏”）；缺省 null，画在内容顶上。 */
-    headTargets?: {start: HTMLElement; title: HTMLElement; end: HTMLElement; anchor: HTMLElement} | null;
+    /** 把顶栏的四处送到视图之外（见“顶栏”）；缺省 null，画在内容顶上。 */
+    headTargets?: {start: HTMLElement; title: HTMLElement; afterTitle?: HTMLElement; end: HTMLElement; anchor: HTMLElement} | null;
+    /** 顶栏对齐方式：缺省 "center"（标题居中），"start" 时头像、名字与 head-after 切换紧挨靠左连成一组。 */
+    headAlign?: "center" | "start";
     /** 会话列表开着没有；可选受控，缺省由视图自持。 */
     sessionsOpen?: boolean;
     /** 没选会话时顶栏的图标：新会话会用的 Profile。 */
@@ -107,7 +111,7 @@ type AgentConversationViewEmits = {
 };
 ```
 
-视图对外暴露两个方法：`focusComposer()` 聚焦输入框，`scrollToLatest()` 滚动到最新内容。插槽只有两个，往顶栏的固定位置放东西：`sessions`（会话列表的内容，作用域给 `close`）与 `head-trailing`（顶栏右列最前面，宿主的入口）；别的扩展一律通过注册表。包公开的组件是这个视图、状态栏（`AgentStatusBar`，宿主的状态栏设置页用它画预览）、会话列表（见“会话列表”）、模型目录窗口（见“模型目录”）与模型请求查看器（见 [`agent/request-trace.md`](../agent/request-trace.md)）；视图里的零件（轮次、输入框等）不是宿主接口。
+视图对外暴露两个方法：`focusComposer()` 聚焦输入框，`scrollToLatest()` 滚动到最新内容。插槽往顶栏与输入框上方固定位置放东西：`sessions`（会话列表的内容，作用域给 `close`）、`head-after`（紧挨头像与名字之后的宿主切换控件，例如“聊天 / 委托单”）、`head-trailing`（顶栏右列最前面，宿主的入口），以及 `composer-top`（输入框上方受同一正文列宽约束的宿主条）；别的扩展一律通过注册表。包公开的组件是这个视图、状态栏（`AgentStatusBar`，宿主的状态栏设置页用它画预览）、会话列表（见“会话列表”）、模型目录窗口（见“模型目录”）与模型请求查看器（见 [`agent/request-trace.md`](../agent/request-trace.md)）；视图里的零件（轮次、输入框等）不是宿主接口。
 
 ### ctx 的组成
 
@@ -126,7 +130,7 @@ type AgentConversationViewEmits = {
 | `dockState` | 停靠区的界面状态，宿主放回（动作 `dock.state`），与 `wizardState` 分开 |
 | `workflows` | 按工具调用 id 索引的 Workflow 运行状态：阶段、当前动作、等待中的问题、结果 |
 | `workspaceChanges` | 待审阅的文件变更分组、每组的 diff 状态、加载与错误 |
-| `composer` | 可选模型（各带分组名与用不了的原因，可选）与当前模型、思考档位、Agent 模式、待发消息（条目形状见“输入框与待处理区”的待发消息列表）、已登记的会话附件、模型是否支持图片、输入框中附件（图片与文件）的上传状态（就绪的带附件目标）、已发送内容（供输入历史使用）、粘贴分档设置、草稿（文字加版本号；版本号变化时视图用它替换输入框内容） |
+| `composer` | 可选模型（各带分组名、用不了的原因，都可选）与当前模型、模型角色、标过星与最近用过的模型（`handy`）、思考档位与思考动画的样式（`thinkingStyle`）、Agent 模式、待发消息（条目形状见“输入框与待处理区”的待发消息列表）、已登记的会话附件、模型是否支持图片、输入框中附件（图片与文件）的上传状态（就绪的带附件目标）、已发送内容（供输入历史使用）、粘贴分档设置、草稿（文字加版本号；版本号变化时视图用它替换输入框内容） |
 | `usage` | 上下文用量与上限、累计 tokens、缓存读写、缓存命中率、累计费用、费用显示币种。上下文用量取最近一次模型请求的输入（含缓存读写，同 OMP 的口径），运行中是上一次请求的值 |
 | `connection` | 连接状态与是否需要用户操作 |
 | `reminders` | 可选：宿主提醒的数组，每项 `{id, text, action?: {label, disabled?, busy?}}`，画在状态栏的提醒块里（见“状态栏”）；不给等于空 |
@@ -152,7 +156,8 @@ type MessageView =
        source: "prompt" | "reminder" | "compaction" | "branch_summary" | "custom"
              | "reloaded" | "context_cleared";   // 重取开场、清空上下文的线
        label: string; text: string;
-       modelVisible?: boolean}                    // 只对 custom：模型看不到时为 false
+       modelVisible?: boolean;                    // 只对 custom：模型看不到时为 false
+       hiddenInTurns?: boolean}                   // 为真时分轮视图不单画（例如已并入批活条目的回执），原始视图照常显示
     | {kind: "error"; id: string; timestamp: number; message: string; retryable: boolean};
 
 // 附注：宿主挂在助手消息上的补充信息。customType 匹配条目渲染器；text 是没有渲染器或渲染出错时显示的一句。
@@ -196,7 +201,7 @@ type PendingInputCommon = {
 | 扩展点 | 专属字段 |
 |---|---|
 | 角色 | 图标与名称；色调（强调色或中性色） |
-| 工具渲染器 | 匹配的工具名或名称前缀；类别（`explore`、`mutate`、`interact`、`other`）；图标与名称；单行摘要（调用出错时也会调用，可以写出失败原因）；探查组的合并摘要（`explore` 必有，收到这一组里它处理的各次调用，含出错与运行中的）；对文件的影响；diff 行（改文件的工具给出，没有专用详细内容组件时详情画成 diff）；展开后的详细内容组件；呈现层级（思维链中的一行 `line`、思维链中的卡片 `card`、常显的交互控件 `node`）；`node` 的专用组件；是否算本轮结果（只对 `node`）；按调用定层级 `presentationOf(call)`（参数生成完才调用，之前按缺省层级；内置的 `bash` 条目用它，`shell` 带 `async` 时是 `node`，画宿主注入的 `renderers.backgroundCommand`，没注入时画通用卡片）；按调用写的动作名 `labelOf(call)`（运行中、成功、被拒、出错各写各的，取代静态名称，行标题用它）；折叠的过程行里的一句话 `phrase(calls)`（非 `explore`，收到这条链里它处理的成功调用，返回 `null` 不写；见“分轮视图”） |
+| 工具渲染器 | 匹配的工具名或名称前缀；类别（`explore`、`mutate`、`interact`、`other`）；图标与名称；单行摘要（调用出错时也会调用，可以写出失败原因）；探查组的合并摘要（`explore` 必有，收到这一组里它处理的各次调用，含出错与运行中的）；对文件的影响；diff 行（改文件的工具给出，没有专用详细内容组件时详情画成 diff）；展开后的详细内容组件；呈现层级（思维链中的一行 `line`、思维链中的卡片 `card`、常显的交互控件 `node`）；`node` 的专用组件；同组批活合成一条时的分组标识 `group`（或 `groupOf(call, ctx)`）与分组组件 `groupNode`（仅 `node`）；是否算本轮结果（只对 `node`）；按调用定层级 `presentationOf(call)`（参数生成完才调用，之前按缺省层级；内置的 `bash` 条目用它，`shell` 带 `async` 时是 `node`，画宿主注入的 `renderers.backgroundCommand`，没注入时画通用卡片）；按调用写的动作名 `labelOf(call)`（运行中、成功、被拒、出错各写各的，取代静态名称，行标题用它）；折叠的过程行里的一句话 `phrase(calls)`（非 `explore`，收到这条链里它处理的成功调用，返回 `null` 不写；见“分轮视图”） |
 | 条目渲染器 | 匹配的消息类型与系统条目来源，或附注的 `customType`；内容组件。视图现在只按 `customType` 读取附注 |
 | 消息操作 | 适用的消息类型，可再按单条消息判断（例如尚未确认送达的用户消息不能编辑、重试或分支）；图标与名称；点击后发出的 action |
 | 顶栏动作 | 图标与名称；角标数；点击后发出 action 或打开某个面板；是否允许常驻顶栏 |
@@ -240,26 +245,26 @@ Markdown 扩展在本规范中只预留，不要求实现。
 
 自上而下依次为：顶栏、消息流、待处理区、输入框、状态栏。顶栏、待处理区、输入框和状态栏固定，消息流占据剩余高度并独立滚动。面板以顶栏下方的浮层打开，会话面板、模式菜单与输入框同宽，分支树和上下文检查器以不挡页面的浮动窗口打开（开着时再点入口只把它提到最上）。内容变多时，待处理区先折叠为一行，消息流高度最后让位。
 
-顶栏、气泡右边、输入框、向导、弹层、状态栏用同一组左右边距（12px）；宽时内容列上限 800px 居中。顶栏与消息流、消息流与输入框之间没有横线；消息流离开顶部后顶端 16px 渐隐，在顶部时不渐隐。
+顶栏、正文流、输入框上方待处理一行、输入框、向导、状态栏用同一组左右边距（12px）；宽时整页内容列与输入框统一上限 780px 居中，白纸底色（`--panel-surface`），窄至 300px 时自动收窄无横向滚动。顶栏与消息流、消息流与输入框之间没有底色与横线；消息流离开顶部后顶端 16px 渐隐，在顶部时不渐隐。
 
 ### 顶栏
 
-- 三列，高 32px，标题按整行的宽度居中；两侧至少放得下自己的内容，放不下时标题先截断。
+- 缺省三列居中（`headAlign: "center"`），`headAlign: "start"` 时高 44px、无底色无底线，作为白纸第一行：圆角方头像（24px，7px 圆角）、名字与 `#head-after` 插槽（如“聊天 / 委托单”）紧挨着靠左连成一组，右端放常驻动作与更多菜单；两侧至少放得下自己的内容，放不下时标题先截断。
 - 左列：子会话（`session.path` 不空）是返回，只有图标，发出 `session.select`，带父会话（`path` 的最后一项）；顶层会话且 `newSession` 为真是新建，发出 `session.create`；没选会话时空着。不画祖先的路径。
 - 中列：Profile 图标（子会话是子代理的；`session.avatar` 给了时换成头像图片，图片读不出来时换回 Profile 图标）与会话标题，标题为空写“未命名会话”；没选会话时写“新对话”，图标是 `draftProfile` 的。悬停标题显示会话摘要。宿主给了 `sessions` 插槽时标题是按钮，点开会话列表（`sessionsOpen`）。
-- 右列：`head-trailing` 插槽、常驻的顶栏动作（不超过两个）、溢出菜单，`closable` 时最后是“关闭”。溢出菜单固定包含“原始视图”切换项；没选会话时没有溢出菜单。
+- 右列：`head-trailing` 插槽、常驻的顶栏动作（不超过两个）、溢出菜单，`closable` 时最后是“关闭”。溢出菜单固定包含“原始视图”切换项；没选会话时没有溢出菜单。`viewSwitch` 为真时右列最前面另有“分轮 / 原始”两个图标，一按就换、标出此刻的那种；没选会话，或 `cover` 插槽的一页盖着时没有。
 - 登记的顶栏动作：允许常驻（`pinnable`）的按 `order` 取前两个放在顶栏，其余与不允许常驻的收进溢出菜单，排在内置项之后、“原始视图”之前；`when` 为假的不显示；角标写在名字后。点了发出它的 action。目标是面板的顶栏动作在面板实现之前构造注册表即失败。
-- 送到视图之外：给了 `headTargets` 时三列分别送进 `start`、`title`、`end`，内容顶上不画顶栏；`title` 在宿主的按钮里，只放图标与文字，会话列表锚在 `anchor` 上，按下由宿主经 `sessionsOpen` 转来。`headTargets` 来了又走时顶栏不重建，开着的会话列表与菜单不丢。
+- 送到视图之外：给了 `headTargets` 时把各段分别送进 `start`、`title`、可选的 `afterTitle` 与 `end`，内容顶上不画顶栏；`title` 在宿主的按钮里，只放头像/图标与文字，`afterTitle` 紧挨在标题之后，会话列表锚在 `anchor` 上，按下由宿主经 `sessionsOpen` 转来。`headTargets` 来了又走时顶栏不重建，开着的会话列表与菜单不丢。
 - `header` 为 false 时不显示顶栏；原始视图的切换入口随之没有，宿主要切换时用受控属性 `viewMode`。
 
 ### 分轮视图
 
-- 版式沿用旧 `AgentSidebarView` 的对话气泡：每个说话者一行角色行（头像、角色名、模型、时间、状态，右端操作条；状态只有运行中、等待与出错，被停止不在其中），下面是缩进 24px 的内容。气泡版式不区分角色，头像与名称取自角色注册表；Agent 的头像优先用会话 Profile 的图标。Agent 一侧的名称同样优先用会话的 Profile 名（`session.profileName`，例如“写作助手”“星璃”），为空才写角色注册表里的“助手”；用户一侧写“我”；两种用法档相同，bot 档也写 Profile 名，不画 bot 自己的名字与头像（验收 59）。名称不做全大写与加宽字距，中文与首字母大写的英文都照写。
+- 排版为干净的正文流：助手回复直接排在白纸正文上，不装进灰气泡盒（无底色、无描边、无阴影），行头是圆角方头像（有 `session.avatar` 时画头像图，否则画 Profile 图标）、角色名（优先 `session.profileName`，为空写“助手”；不做全大写与加宽字距）与时分时间（悬停显示含年月日与秒的完整时间），模型名默认隐藏、指针悬停该条消息或键盘聚焦（`:focus-within`）时出现；用户自己的发言靠右排成浅暖底轻气泡（无重阴影；纯表情仍走无气泡模式，就地编辑不变），气泡下方视觉上只留时分时间（悬停显示完整时间），不显示可见的“我”，仅保留供读屏的“我”（`sr-only`）；来自别的会话（父 Agent，带 `author`）的用户消息仍显示头像与发言人名字。
 - 一轮依次显示：用户消息；Agent 一侧的过程（按时间顺序的常显条目与思维链）与结果；轮末汇总。最终回复之后的分隔线显示在轮末汇总下方；轮中的压缩分隔线在整轮收起时也显示，放在整轮摘要行与结果之间。
 - **插进来的消息**：`source: "custom"` 的系统消息按日志顺序单独成一项，不算进任何一轮的过程与“N 次操作”：在两轮之间时夹在两轮之间；在一轮中间时把这一轮在它的位置拆成两组，前一组以它之前最后的文字回复为结果（按“最终回复”的规则；以工具调用收尾时没有结果，收起后只有整轮摘要）、可以单独整轮收起，后一组重新出一次助手的角色行（没有内容的后一组不出）、各算各的整轮摘要与轮末汇总。前一组里还有在跑的工具调用时它算运行中，不收起；“最新一轮出错或被停止时默认展开”里的最新一轮，不因为后面只跟着插进来的消息而变。已知限制：插进来的消息不进读屏的播报区（助手的回复同样不播报）。画成信息条目那一行（图标、标签、正文首行），点开后全文在下面一张轻量卡片里（淡框、不铺底色）；`modelVisible` 为假时标签后挂“仅你可见”（图标加文字）。正文为空时这一行不可点开。
 - **整轮收起**：轮次结束（完成、出错、被停止）且有过程时，过程收成一行整轮摘要，例如“过程 · 14 次操作 · 6 次模型调用 · 读了 7 个文件，改了 2 个 · 1 次失败”（英文 “6 model calls”，验收 60），下面只露出结果与轮末汇总；模型调用次数是这一轮模型回复的条数，provider 丢弃后重试的请求不算。渲染器给了 `phrase` 的工具另写一句（设定写入的“改了设定”、设定查询的“查了设定”），接在读改文件数之后；整轮里各条思维链的同一类调用合起来问一次，同样的文字只写一次，被拒、出错与运行中的调用不计入。点击摘要展开，过程挂在从摘要图标垂下的竖线上、缩进一级。运行中与等待回答的轮次不收起。结果节点不计入整轮摘要的操作次数；结果之后跟着压缩或分支摘要的分隔线时，结果仍露出，夹在分隔线之间或之后的信息条目留在结果区。
 - **常显层**：
-  - 最终回复用完整气泡（Markdown），它的附注画在气泡里、正文下方。中间 content 的附注随它所在的那一行展开显示；没有文字的消息的附注作为一行独立显示在这条消息之后。运行中的中间 content 用轻一级的气泡常显；运行结束后并入所在位置的思维链，常显层只留最终回复。
+  - 最终回复直接排正文（Markdown），不套气泡盒，它的附注画在正文下方。中间 content 的附注随它所在的那一行展开显示；没有文字的消息的附注作为一行独立显示在这条消息之后。运行中的中间 content 直接常显；运行结束后并入所在位置的思维链，常显层只留最终回复。
   - 人机交互控件以卡片常显，并把思维链切开。任务清单每次调用都显示：新建时完整列出；更新时列出变化的项和进度，可展开看这一刻的完整清单。Workflow 卡片运行中显示当前动作。
   - 系统提醒显示为淡色一行（标签加正文第一行），点击在下方展开全文（Markdown，淡色小字）；`compaction` 与 `branch_summary` 以分隔线显示，带摘要正文或压缩详情时点击标签在线下展开。`reloaded` 与 `context_cleared` 也以分隔线显示，标签分别是“已重新读取规则文件”（适配器给了 `pinned` 的 bot 档写“已重新读取人设与记忆”）“已清空上下文”，没有可展开的内容；对话里还没有轮次时线单独成行，不放进助手的气泡；整轮收起时同压缩分隔线一样显示，结果仍露出。压缩详情（`SystemMessageView.compaction`）只显示有的字段：方法与模型、压缩前后 token（标“估算”）、花费、用到的要求、放回了什么、保留最近几轮原文或省略了几条工具结果、摘要全文；没有调模型的写“没有调用模型”。
   - steer 以带“补充说明”标记的浅色条显示在发生的位置。
@@ -277,9 +282,9 @@ Markdown 扩展在本规范中只预留，不要求实现。
   - 每一次工具调用（单行、组内一项、出错单独露出的一项、卡片）都能点开看详情：渲染器登记了详情组件时用它（内置：`read` 为带行号的文件内容，`edit`、`write`、`apply_patch` 为 diff，`bash`、`execute_sql` 为命令与输出）；没有登记的工具显示原始参数 JSON、结果正文与结构化结果 JSON，开发者据此对照底层调用。出错时错误信息在最上方：带 `failure` 时先写这一句，`error` 的原文在它下面、用次要文字色；没有时只有原文。有详情组件但出错且没有结果时附上原始参数。代码块超过最大高度时内部滚动，长行在块内横向滚动。调用带 `approvedBy` 时，详情的最后一行用小字写它：不论详情走哪一支（出错、结果还没到、详情组件、通用的参数与结果）都在详情末尾，卡片里父调用与子调用的详情各画各的；放不下时换行、不截断，出现时淡入；没有时不留这一行。
 - 工具组在运行中保持折叠，组头实时显示正在执行的那一项；组内有工具出错时，出错项单独露出。
 - 卡片最多嵌套一层。
-- **轮末汇总**：只占一行，放不下时换行。改动文件条注意力低于回复气泡：它按路径合并本轮改动过的文件，每个文件一枚按内容宽度的小标签（只有细分隔线描边，文字用次级色），写文件名与增删行数，同名文件带上级目录，完整路径在悬停提示里；点击发出 `file.openDiff`，超过 5 个时其余收成“+N”；没改文件时不显示。同一行靠右是用量，显示用时、tokens、输入、输出、缓存读取与费用，悬停显示明细。用时是这一轮各次运行自己跑的时间之和：运行之间的空档（出错、停止、中断之后到继续之间）不计，等你批准与回答的时间照计（运行没停）；仍按消息开始时间近似；状态栏的运行计时是单次运行，不是这一轮的和。已知限制：被中断的运行在最后一个事件之后的那段时间不计入用时（优雅关闭与崩溃在日志里分不出来，宁小勿大）。
-- 消息操作图标常显在角色行右端，颜色弱；有多个分支时分支切换在操作条最前。Agent 一侧的操作作用于结果所在的消息；结果是结果节点时，复制发出 `tool.copy`（答案在工具参数里）。时间显示在角色行。
-- 面板拉宽时每轮限宽 800px 居中，避免正文行过长。
+- **轮末汇总**：只占一行，放不下时换行。改动文件条注意力低于正文回复：它按路径合并本轮改动过的文件，每个文件一枚按内容宽度的小标签（只有细分隔线描边，文字用次级色），写文件名与增删行数，同名文件带上级目录，完整路径在悬停提示里；点击发出 `file.openDiff`，超过 5 个时其余收成“+N”；没改文件时不显示。同一行靠右是用量（用时、tokens、输入、输出、缓存读取与费用，悬停显示明细），默认安静隐藏，仅在指针悬停该条助手消息或键盘聚焦（`:focus-within`，用量块自身可聚焦）时显现。用时是这一轮各次运行自己跑的时间之和：运行之间的空档（出错、停止、中断之后到继续之间）不计，等你批准与回答的时间照计（运行没停）；仍按消息开始时间近似；状态栏的运行计时是单次运行，不是这一轮的和。已知限制：被中断的运行在最后一个事件之后的那段时间不计入用时（优雅关闭与崩溃在日志里分不出来，宁小勿大）。
+- 消息操作图标默认安静隐藏，悬停该条消息或键盘聚焦时在行尾出现；有多个分支时分支切换常显在最前。Agent 一侧的操作作用于结果所在的消息；结果是结果节点时，复制发出 `tool.copy`（答案在工具参数里）。时间显示在角色行。
+- 面板拉宽时每轮与输入框同宽上限 780px 居中，避免正文行过长。
 - 有子调用的调用：子调用读过、改过的文件按子调用自己的状态算进思维链摘要与轮末改动（父调用失败时，已经写成的照样列出），与别的调用的文件一起去重；子调用不算进步骤数、“另有几次操作”与失败次数。以 `card` 呈现时，卡片副标题在工具摘要后面接子调用的计数（例如“30 次操作 · 读了 28 个文件，改了 2 个”，验收 60），运行中写“已做 N 次操作”与正在调的那一个（等审批的也算）；卡片收起时，改文件、出错、被拒、`unknown` 的子调用作为卡片下方紧随的缩进行列出，展开后正文下面列出全部子调用。子调用一律以 `line` 呈现，点开是它自己的详情。父调用有结果而子调用没有的，子调用显示为 `unknown`。
 - 运行中、已经开始执行的卡片（不只有子调用的）在副标题里、工具摘要后面写已用时，从开始执行算起（`startedAt`，含等审批的时间），结束后不写；不放在头部右侧，跑完时右侧的状态图标与箭头不挪位置。
 
@@ -331,11 +336,13 @@ Markdown 扩展在本规范中只预留，不要求实现。
 - 回车发送。运行中（含等待回答与停止中）：回车在 `interaction` 允许补充说明时为 steer，否则在允许稍后发送时为 followup，否则不发送；Ctrl/⌘+回车只在允许稍后发送时为 followup。两者都不允许时运行中仍可输入，发送按钮禁用并提示运行结束后发送。`/` 命令不受这两项限制。运行中且输入为空时，发送按钮变为停止。Shift+Tab 切换 Agent 模式。发送后输入框不自行清空，宿主受理后给出新版本的空草稿。
 - 输入框下方是工具栏：左边是“这一轮能做什么”，依次为 `+` 菜单（添加附件与可用的 `@`、`$`、`/` 触发符）、Agent 模式与审批模式两个控件（Agent 模式点一下切下一种，Shift+Tab 相同；审批模式是下拉；各自没给时不显示；模式不是第一种时审批模式控件变淡，宿主标了 `danger` 的档位保留红色，见 [`agent/modes.md`](../agent/modes.md) 输出 11）、登记的工具栏按钮；右边是“谁来答、发出去”，依次为模型与思考档位（同一个控件，一行文字，思考档位用强调色；没有可选的模型与思考档位时不显示）与发送/停止。展开按钮在外框右上角，发送上方；窄屏时两个模式只留图标。单行版式的控件仍在一行里，展开按钮在发送旁边。展开后输入框占视图高度的大部分，回车换行，Ctrl/⌘+回车发送（运行中允许稍后发送时为 followup，否则按回车的规则），发送按钮仍按回车的规则发送。
 - 单行版式（`composerLayout: "inline"`）：正文与控件同一行，依次是前置的登记按钮、编辑器、控件（模式、模型与思考档位、上下文大小、其余登记按钮、展开、发送）。正文长高时只有编辑器长高，控件留在右下、对着最后一行；输入框窄于 520px 时控件整排折到正文下面，前置按钮留在正文前。上下文大小是一个圆环加百分比，70% 起警告色、90% 起危险色，超过窗口时满格并写实际百分比，数字在提示里；只在单行版式里画，`usage` 不知道上限或还没有用量时不画。宿主允许登记附件时（单行没有附件条的位置）退回两层。
-- 带角色的选择器：`composer.roles` 非空时，模型与思考档位的下拉换成按钮加面板。按钮写“选的是谁 · 实际用的模型 · 档位”，直接选模型时不重复（实际用的模型取 `composer.effectiveModel`）。面板贴着输入框、同宽、高度固定，分“角色”“模型库”两页，切页不跳。
-  - **思考档控件常驻**，在面板底部、两页都在：分段按钮（档位多于五个或面板窄于 400 像素时用缩写）。模型不能调档（`none`、`fixed`）时不画档位而写一句原因；模型能关闭思考（`off` 为 `disable`）时多一个“关闭”段；档位未经验证（`verified` 为假）时标出。分段是单选：方向键移动即选中。会话没选档时，高亮的是继承来的档（细轮廓，来源写“角色”或“模型”），旁边有“跟随”动作回到继承；选档的写入合并 200 毫秒，只发最后一次。
-  - **角色页**：`models` 里 key 为空串的一项（跟随默认），梯度角色一组、专精角色另起一组，每行有角色图标，绑定了模型时还有服务商图标；用不了的角色仍能选，选了不关面板。窄于 480 像素的容器画一列，否则两列（容器查询）。
-  - **模型库页**：搜索显示名、组名与 key，按组列出，组头带服务商图标，右侧能力图标、窗口、输入与输出单价；用不了的不能选，选了关面板。超过 30 个的大组默认只展开当前选中项附近（上下各 10 行），其余折叠，“显示全部 N 个”展开；搜索时不折叠。
-  - **键盘**：打开后焦点在搜索框，向下进入组头与行的同一个序列（组头与行各一步，Home、End 到首尾），回车选中，Esc 关闭并还焦点；有“管理模型…”时在底部。图标由宿主按键解析（`renderers.icons`），没有解析到时画首字母块；宿主也可以直接给图片地址（`ComposerIcon` 的 `{kind: "url", src, fallback?}`，例如用户上传的服务商图标），原样显示、不经解析，图片出不来时画 `fallback` 的首字母。服务商图标按服务商实例取：同一模板的两个实例可以各有各的图标（[`models/settings-pages.md`](../models/settings-pages.md) 输出 19）。
+- 带角色的选择器：`composer.roles` 非空时，模型与思考档位的下拉换成按钮加浮层。按钮写“选的是谁 · 实际用的模型 · 档位”，直接选模型时不重复（实际用的模型取 `composer.effectiveModel`），放不下时先省略模型名。浮层宽 380、高 504 像素，与输入框右缘对齐；输入框更窄时跟着收窄（不窄于 300），上下放不下时按放得下的高。外框宽高只在打开时定：切页、搜索、换模型、调档、思考块收起都不改变它。浮层用实底，不带背景模糊。顶栏一行是“按角色”“全部模型”两页（没有底槽的 `ViewSwitch`），右边挨着“搜索”与“管理”（`interaction.canManageModels` 为真时，发出 `model.manage` 并关浮层），两页都在；浮层窄于 340 像素时这两个只留图标，全名“管理模型…”在悬停与读屏里。打开时在“按角色”。
+  - **按角色页**：梯度角色一组、专精角色另起一组。每行有角色图标、名字、绑定的模型与它的服务商图标、角色的默认档，第二行是一句用途（`description`，没给就没有）。没有单独的“跟随默认”一行：`isDefault` 的角色标“默认”，`models` 里有 key 为空串的一项时，选它发出空串（回到跟随）；换到别处之后才出现“用回默认”。没绑定模型的角色仍能选。选角色不关浮层。
+  - **全部模型页**：最前面是“常用与最近”，取 `composer.handy` 里标过星的在前、最近用过的在后，最多 4 个；打开时定下来，开着的时候标星不增减行，下次打开再重排。每行可以标星，发出 `model.star`；宿主不给 `handy` 就没有星也没有这一段，标星与最近用过由宿主存。下面按服务商分组，每个模型只占一行：服务商图标、模型名、能力图标、上下文窗口、输入与输出单价，不写评语。用不了的留在原位、不能选、原因直接写出来：整家用不了的写在组头（组的 `unavailable`），单个模型的写在行里。超过 8 个的组先出 6 个（当前模型不在其中时出它附近的），“展开全部 N 个”展开其余。选模型关浮层。
+  - **搜索**：点“搜索”或在浮层里直接打字，顶栏原地换成输入框；搜全部模型的显示名、服务商名与 key，搜索时不折叠。
+  - **思考档**：在浮层底部、两页都在，是一条滑杆：点、拖、左右与上下方向键换一档，Home、End 到两头。模型不支持思考（`none`）时整块不画，高度让给列表；只会固定思考（`fixed`）时写一行说明。模型能关闭思考（`canOff`）时多一个“关”；档位未经验证（`verified` 为假）时标出。跟随着默认时右侧写跟随谁；会话自己选了档之后，默认那一档留一颗空心星，右侧换成“还原”，点了回到跟随。选了立刻显示，写入合并 200 毫秒、只发最后一次；宿主 1.5 秒内没有回写就退回宿主的值。
+  - **思考的动画**：滑杆背后是一片随档位变亮的星空，与列表之间没有分隔线。星空按档位往整张浮层漫：关、极低、低时浮层没有任何装饰；中只有底部一抹微光；高时星云往上化开、边上有几枚细星；极高与 Max 时星图铺在整张浮层的字下面，外框与选中行带一点同色的微光。这些都不接指针，不改变外框与列表的位置大小。样式取 `composer.thinkingStyle`：`armillary`（星渊天仪，缺省）、`star-river`（星轨聚能）、`eclipse`（日冕望渊）。光波只在用户把档位拨到当前模型的最高一档时发一次，从当前档的星荡过整张浮层；中间的档、宿主改的、写入失败退回的都不发。“关”“极低”“低”停稳后、页面在后台、浮层收起、系统要求减弱动效时不跑动画；“中”与停稳 4 秒后的高档约每秒 30 帧。颜色全部取自主题变量 `--sky-*`，亮暗各一套。neuro-book 把样式做成用户设置 `nbook.agent/thinkingStyle`（设置里的“思考动效样式”）。
+  - **键盘**：打开后焦点在浮层上，上下键在搜索框、组头与行的同一个序列里走，Home、End 到首尾，左右键在一行与它的星之间来回，回车选中；Esc 先收起搜索、再关浮层并还焦点。图标由宿主按键解析（`renderers.icons`），没有解析到时画首字母块；宿主也可以直接给图片地址（`ComposerIcon` 的 `{kind: "url", src, fallback?}`，例如用户上传的服务商图标），原样显示、不经解析，图片出不来时画 `fallback` 的首字母。服务商图标按服务商实例取：同一模板的两个实例可以各有各的图标（[`models/settings-pages.md`](../models/settings-pages.md) 输出 19）。
 - 模型解析不了（`availability` 为 `profile-unavailable`）时选择器仍可用，用户才能在这里改；别的不可用状态下不可用。
 - 模型下拉：同组的模型右侧写组名（不同服务商的同名模型分得清）；用不了的模型灰掉、不能选，悬停看原因；宿主不收附件时不标“不支持图片”。`interaction.canManageModels` 为真时末尾有“管理模型…”，发出 `model.manage`。
 - 带弹层的工具栏按钮（例如“表情”）：可以登记在 `+` 的后面（单行版式里并入前置按钮）；点了在按钮旁开一个弹层（下方放不下翻到上方），里面是登记的组件，组件可以把一段文字插在编辑器的光标处并关上弹层；关上后焦点回编辑器、光标不动，焦点已经到了别处（点了别的控件）时不抢回来；按钮按下时不夺焦点，再点一下关上；输入框只读或不能发送时按钮禁用。
@@ -378,7 +385,7 @@ Markdown 扩展在本规范中只预留，不要求实现。
 | 待处理事项 | `interaction.placement` 缺省：阻塞的由向导替换输入框 | `placement: "dock"`：都在停靠区，输入框照常可用；换了会话不算答完 |
 | 改写历史 | 宿主按 `interaction.canMutateHistory` 给 | `canMutateHistory`、`canOpenTree` 为假：编辑、重试、从此处分支、分支树都不显示 |
 | 命令 | 宿主做了的都列 | `interaction.commands` 只有 `compact`、`plan`、`mode`、`reload`、`clear` |
-| 发送 | 运行中回车是补充说明、Ctrl/⌘+回车稍后发送 | 同左；宿主照 [`agent/conversation.md`](../agent/conversation.md) 的固定会话处理（带 `settlePending`） |
+| 发送 | 运行中回车是补充说明、Ctrl/⌘+回车稍后发送 | 同左；等批准时发话进排队（`followup`），批完再送到，不拒绝挂着的事项 |
 | 分隔线 | 不给 `dividers`：没有按天与未读的线 | 两种都画（[`agent/conversation.md`](../agent/conversation.md) 输出 55） |
 | 文案 | 压缩失败写“……或者开一个新会话” | 宿主给 harness 适配器 `pinned`：写“……可以换一个压缩模型再试” |
 
@@ -450,7 +457,7 @@ type AgentSessionListItem = {
 | 消息 | `message.copy {messageId}`、`message.editStart {messageId}`、`message.editCancel`、`message.editSubmit {messageId, text}`、`message.retry {messageId}`、`message.branchFrom {messageId}`、`message.resend {messageId}`、`message.dismiss {messageId}`、`branch.switch {messageId, direction}`、`tool.copy {toolCallId}`、`history.loadPrevious`、`history.refresh` |
 | 引用与文件 | `reference.open {target}`、`link.open {href}`、`file.openDiff {path, toolCallId}`、`attachment.open {target}`、`skill.open {name}` |
 | 输入框 | `composer.submit {text, delivery}`（`delivery` 为 `prompt`、`steer` 或 `followup`；附件都写在文字里，不另带）、`composer.stop`（可带 `clearQueue: true`）、`composer.draftChanged {text}`、`composer.fill {text}`（把一段文字换进输入框，宿主换草稿并加版本）、`composer.attachmentAdded {localId, kind, file}`（`kind` 为 `image` 或 `file`）、`composer.attachmentRetry {localId}`、`composer.attachmentRemoved {localId}`、`command.run {name, argsText}`、`menu.opened {trigger}`、`menu.selected {trigger, id}`（确认了宿主菜单里的一项，标签已经插入；宿主据此做插入之外的事，例如问要不要初始化 Skill） |
-| 运行设置 | `mode.set {mode}`、`model.set {modelKey}`、`thinking.set {level}`、`model.manage`、`runtime.reset` |
+| 运行设置 | `mode.set {mode}`、`model.set {modelKey}`、`model.star {modelKey, starred}`、`thinking.set {level}`、`thinking.reset`、`model.manage`、`runtime.reset` |
 | 审批与提问 | `input.submit {batchKey, resolutions, sessionId?}`（`batchKey` 是事项 id，一个事项一条；`resolutions` 是 `{kind: "approval", decision, note?}` 或 `{kind: "question", answer: {text, data}}`；`sessionId` 是事项所在的会话，带 `source` 的事项提交时有）、`input.cancelRun`、`input.resync`、`wizard.state {state}`（向导的界面状态，宿主放回 `ctx.wizardState`）、`dock.state {state}`（停靠区的界面状态，宿主放回 `ctx.dockState`）、（planned）`interaction.dismissExpired {id}`（收起过期的占位） |
 | 中断与待发消息 | `run.continue`、`queued.edit {id}`、`queued.remove {id}` |
 | 审批模式 | `approval.set {mode}` |
@@ -566,9 +573,11 @@ type AgentSessionListItem = {
 56. 用时只算在跑的时间：Given 一轮里依次有第一次运行（出错、被停止或被进程重启打断）、一段空档（其间可以有只做压缩的运行）、接着跑的第二次运行，When 显示轮末用时，Then 用时是两次运行各自在跑的时间之和，不含空档与压缩；Given 空档之后用户打的是新话（新的一轮），Then 新一轮的用时从它自己的运行算起。已知限制：接着跑之后才打开的窗口读不到接着跑的那一刻，暂停那段算进用时；暂停期间扩展往路径上写了事件时，暂停前的一段算进用时。
 57. Given 会话带 `identity`（名字“星璃”、有头像）、没有消息、`welcome.recent` 非空且有三条起手式，`canCreate` 为假，When 显示，Then 第一屏标题是“星璃”、画头像与三条起手式，没有最近对话与“查看全部”，说明是“和星璃说点什么，或点一条试试”；`starters` 为空时说明是“和星璃说点什么”；头像读不出来时退回星标徽章；起手式在第一屏出现之后才到时，头像与名字的位置不变。Given 不带 `identity` 且 `canCreate` 为假，Then 不画第一屏、写“还没有消息”；`canCreate` 为真（会话档）时第一屏与改动前相同。
 58. Given 没有消息、`availability` 为 `profile-unavailable` 或 `archived`，When 显示第一屏（bot 档带 `identity`，或会话档），Then 起手式不可点、悬停写 `availability.title`，点了不发出 `composer.fill`；标题行右边是 `availability.actions` 的按钮，点了发出 `availability.act`，输入框上方的提示卡照常、其按钮仍只有一份；`availability` 为 `ready` 时起手式可点。 Given `availability` 为 `load-error`，Then 起手式同样不可点，标题行右边不出按钮，“重试”只在输入框上方的提示里一份。
-59. Given 一轮对话、会话的 Profile 名是“星璃”，When 以会话档与 bot 档（`placement: "dock"`，带 `identity`、名字是“小星”）分别显示，Then 两种用法档的助手角色行都写“星璃”、用户一侧写“我”，都不写“小星”、不画 bot 的头像；Profile 名为空时写“助手”；角色名不被全大写、字距不拉开；bot 档的模型标签与轮末用量行照旧。
+59. Given 一轮对话、会话的 Profile 名是“星璃”，When 以会话档与 bot 档（`placement: "dock"`，带 `identity`、名字是“小星”）分别显示，Then 两种用法档的助手角色行都写“星璃”、不写“小星”；用户自己的靠右气泡下方不画可见的“我”，仅保留读屏文字“我”（`sr-only`），时间显示时分、悬停显示完整时间；Profile 名为空时写“助手”；角色名不被全大写、字距不拉开；bot 档的模型标签与轮末用量行照旧（悬停或聚焦显现）。
 60. Given 一轮结束的对话含 14 次工具调用、模型 6 次回复，一张带 30 个子调用的卡片，一组没有专用说法的同类调用，When 显示，Then 整轮摘要里有“14 次操作”与“6 次模型调用”（英文 “6 model calls”，一次时 “1 model call”）；卡片副标题写“30 次操作”、运行中写“已做 N 次操作”；同类调用的分组写“N 次操作”；这几处不再出现“次请求”“调用了 N 次工具”“已调用 N 次”；状态栏与请求查看器里的“请求”不变。
 61. Given 会话的 `avatar`、`identity.avatar` 或消息视图联系人列表里联系人的头像地址读不出来（404 或坏图），When 显示，Then 各处退回图标、首字或星标徽章，不留破图；地址换成另一个后重新取，换回出错的那个地址也重新取；出错事件晚于地址换掉才到时不记。
+62. Given 带角色、`handy` 与一家没填密钥的服务商的选择器，When 打开后切到全部模型、搜索、收起搜索、换到绑定了不支持思考模型的角色、再点“用回默认”，Then 浮层外框的位置与宽高始终不变；常用一段最多 4 行；没填密钥的那家留在原位、组头写原因、模型不能选；换到不支持思考的角色时思考块消失，用回默认后回来，并发出空串的 `model.set`。
+63. Given 六档的模型、三种 `thinkingStyle`，When 用户依次拨到“高”“低”“Max”，Then 光波只在 Max 发一次，“低”停稳后动画停下、浮层上没有星辰；减弱动效时不跑；宿主把档位改到最高档、或写入失败退回时不发光波。
 
 Smoke：分轮、摘要、发送规则与注册表有单元测试（`packages/nb-agent-ui` 的 `bun run test`，第 13、14、15、20、23、25、28 到 31、34 条的搜索）；第 21、22、24、26 到 29、32 到 35 条另有挂载测试（`*.dom.test.ts`）与 e2e；消息流随时间变化的行为与输入框由新应用的 `bun run test:e2e -- lab-agent-ui` 覆盖（第 4、7、9、10、11 条及“历史与滚动”），全部 Lab 场景的手机宽度巡检在 `lab-scenes.e2e.ts`。第 18 条没有单独的自动检查：颜色都取 nb-ui 的文字与背景 token，对比度由 token 保证。
 
@@ -595,6 +604,8 @@ Smoke：分轮、摘要、发送规则与注册表有单元测试（`packages/nb
 - 批准依据：视图数据的 `reminders`、动作 `reminder.act`、状态栏的宿主提醒、工具渲染器的 `labelOf` 与 `phrase`、整轮与思维链摘要的 phrase、验收 51–53依据开发者 2026-12-13 在 [w00043 t36](../../../.agents/works/w00043-neurobot/tasks/t36-bot-health-and-approval/README.md) 的决定 1–4 与两轮实现审查的处理。
 - 批准依据：bot 档的第一屏（用法档表与“消息”里带 `identity` 的部分、`ctx.session.identity`、验收 57、58）、角色行写 Profile 名（验收 59）、“N 次操作”与“N 次模型调用”的措辞（验收 60）、头像读不出来时的回退（验收 61）依据开发者 2026-12-14 在 [w00043 t38](../../../.agents/works/w00043-neurobot/tasks/t38-bot-onboarding/README.md) 的决定 1 至 9（含第 1 轮评审板五题：用量行与模型标签不改、角色行写岗位名、助手头像、摘要改叫“N 次模型调用”），逐句核对见 [`promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t38-bot-onboarding/evidences/promotion-check.txt)。
 - 批准依据：被停止只写一次（验收 54）、叫法统一（验收 55）、用时口径（验收 56、轮末汇总一条）依据开发者 2026-12-14 在 [w00043 t39](../../../.agents/works/w00043-neurobot/tasks/t39-bot-ux-odds/README.md) 的决定，逐句核对见 [`promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t39-bot-ux-odds/evidences/promotion-check.txt)。
+- 批准依据：白纸底色与 780px 统一列宽、`headAlign: "start"` 与 `#head-after` 靠左成组、圆角方头像、助手正文不装气泡、模型/耗时/token 悬停与聚焦才出现、`groupNode` 批活合成一条及一行待处理条依据开发者 2026-12-28 拍板的[Bot 面板融合清单](../../../.agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t07-fidelity-bot-chat-delegates/fusion.md)第 1 批范围。
+- 批准依据：带角色的选择器改为角色优先、全部模型、“常用与最近”、思考滑杆的三套动画、光波只在最高档、缺省 `armillary`（“带角色的选择器”各条、验收 62、63）依据开发者对 [w00074 t03](../../../.agents/works/w00074-external-agent-sessions/tasks/t03-external-in-main-chat/README.md) 第 6 轮与第 12 轮评审板的答复与其后的拍板；模型行去掉评语、“管理”移到顶栏、星空漫到整张浮层依据 2026-12-29 对 `t03-batch1-verify` 板的答复；实现在 [`AgentRoleModelPicker.vue`](../../../packages/nb-agent-ui/src/vue/composer/AgentRoleModelPicker.vue)、[`AgentThinkingSky.vue`](../../../packages/nb-agent-ui/src/vue/composer/AgentThinkingSky.vue)，测试在 [`AgentConversationComposer.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.dom.test.ts)、[`sky/clock.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/composer/sky/clock.dom.test.ts)、[`lab-agent-ui.e2e.ts`](../../../packages/neuro-book/e2e/lab-agent-ui.e2e.ts)。
 - 实现入口：[`packages/nb-agent-ui/src/index.ts`](../../../packages/nb-agent-ui/src/index.ts)、[`vue/index.ts`](../../../packages/nb-agent-ui/src/vue/index.ts)、[`kernel-transcript.ts`](../../../packages/nb-agent-ui/src/kernel-transcript.ts)、宿主接线 [`web/session-host.ts`](../../../packages/neuro-book/src/plugins/agent/web/session-host.ts)；顶栏三列与送到面板头：[`AgentConversationHead.vue`](../../../packages/nb-agent-ui/src/vue/head/AgentConversationHead.vue)；第一屏：[`AgentWelcome.vue`](../../../packages/nb-agent-ui/src/vue/stream/AgentWelcome.vue)；提示卡：[`AgentNoticeCard.vue`](../../../packages/nb-agent-ui/src/vue/composer/AgentNoticeCard.vue)；`composer.fill`：[`composer-actions.ts`](../../../packages/nb-agent-ui/src/composer-actions.ts)；轮与轮之间的线：[`stream-dividers.ts`](../../../packages/nb-agent-ui/src/stream-dividers.ts)、[`AgentStreamDivider.vue`](../../../packages/nb-agent-ui/src/vue/stream/AgentStreamDivider.vue)；重取与清空的线与命令说明：`kernel-transcript.ts`、[`conversation-turns.ts`](../../../packages/nb-agent-ui/src/conversation-turns.ts)、[`vue/builtin-composer.ts`](../../../packages/nb-agent-ui/src/vue/builtin-composer.ts)；放行来源与审批的第一行：`kernel-transcript.ts`（`approvalTextOf`）、[`vue/tools/AgentToolDetail.vue`](../../../packages/nb-agent-ui/src/vue/tools/AgentToolDetail.vue)、[`vue/wizard/AgentWizard.vue`](../../../packages/nb-agent-ui/src/vue/wizard/AgentWizard.vue)、[`wizard.ts`](../../../packages/nb-agent-ui/src/wizard.ts)；插件的命令 `slashCommands`：[`AgentConversationComposer.vue`](../../../packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.vue)；出错后继续与重发行（w00043 t35）：[`kernel-transcript.ts`](../../../packages/nb-agent-ui/src/kernel-transcript.ts)、[`conversation-turns.ts`](../../../packages/nb-agent-ui/src/conversation-turns.ts)、[`vue/composer/AgentConversationComposer.vue`](../../../packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.vue)；w00043 t35：不继续码表 [`continue-codes.ts`](../../../packages/nb-agent-ui/src/continue-codes.ts)、重发行 [`AgentRetryNotice.vue`](../../../packages/nb-agent-ui/src/vue/stream/AgentRetryNotice.vue)（契约 [`AgentRetryNotice.md`](../../../packages/nb-agent-ui/src/vue/stream/AgentRetryNotice.md)）；[`AgentStatusBar.vue`](../../../packages/nb-agent-ui/src/vue/composer/AgentStatusBar.vue)；t39：[`vue/stream/AgentConversationTurn.vue`](../../../packages/nb-agent-ui/src/vue/stream/AgentConversationTurn.vue)（`statusLabel`、末尾“已停止”）、`kernel-transcript.ts` 的 `runSpans`、`conversation-turns.ts` 的 `runningTime`、`types.ts` 的 `RunSpanView`、`locales/zh-CN.ts`、`locales/en-US.ts`。
 - 合同测试：[`packages/nb-agent-ui`](../../../packages/nb-agent-ui/src) 的单元与挂载测试（`bun run test`）、[`session-host.test.ts`](../../../packages/neuro-book/src/plugins/agent/session-host.test.ts)；e2e：[`lab-agent-ui.e2e.ts`](../../../packages/neuro-book/e2e/lab-agent-ui.e2e.ts)、[`agent-conversation.e2e.ts`](../../../packages/neuro-book/e2e/agent-conversation.e2e.ts)、[`lab-scenes.e2e.ts`](../../../packages/neuro-book/e2e/lab-scenes.e2e.ts)；顶栏、第一屏、占位与状态栏（没选会话）：[`AgentConversationView.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/AgentConversationView.dom.test.ts)、[`AgentConversationComposer.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.dom.test.ts)、[`AgentStatusBar.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/composer/AgentStatusBar.dom.test.ts)、[`status-line.test.ts`](../../../packages/nb-agent-ui/src/status-line.test.ts)、[`composer-actions.test.ts`](../../../packages/nb-agent-ui/src/composer-actions.test.ts)；Lab 场景：顶栏、第一屏、提示卡各自单独摆，视图里的 `no-session`、`welcome-*`、`child-session`、`model-notice-*`；状态栏的分边与窄时：[`status-line.test.ts`](../../../packages/nb-agent-ui/src/status-line.test.ts)（`collapsedItems`、`side`）、`AgentStatusBar.dom.test.ts`（挂着时换边、先右后左、提醒不收）、`lab-agent-ui.e2e.ts`“状态栏的可选项”；待发消息列表、继续与停止的第二个选项：[`kernel-transcript.test.ts`](../../../packages/nb-agent-ui/src/kernel-transcript.test.ts)、[`AgentQueuedMessages.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/composer/AgentQueuedMessages.dom.test.ts)、[`AgentConversationComposer.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.dom.test.ts)，`lab-agent-ui.e2e.ts`（验收 38、39）；重取与清空的线（验收 48）：`kernel-transcript.test.ts`（真实内核的 `reload`、`clear`）、[`conversation-turns.test.ts`](../../../packages/nb-agent-ui/src/conversation-turns.test.ts)、`AgentConversationView.dom.test.ts`、`lab-agent-ui.e2e.ts`，bot 档的命令表在 `session-host.test.ts`；审批的第一行与放行来源（验收 45、46）：[`AgentWizard.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/wizard/AgentWizard.dom.test.ts)、[`AgentDock.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/wizard/AgentDock.dom.test.ts)、[`wizard.test.ts`](../../../packages/nb-agent-ui/src/wizard.test.ts)、[`AgentToolDetail.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/tools/AgentToolDetail.dom.test.ts)、`kernel-transcript.test.ts`、`AgentConversationView.dom.test.ts`（eval 卡片里父子调用各画各的）、`lab-agent-ui.e2e.ts`（长句换行、不横向溢出）；插件的命令：`AgentConversationView.dom.test.ts`、`lab-agent-ui.e2e.ts` 的 `plugin-commands` 场景；出错后继续与重发行（w00043 t35）：[`kernel-transcript.test.ts`](../../../packages/nb-agent-ui/src/kernel-transcript.test.ts)、[`conversation-turns.test.ts`](../../../packages/nb-agent-ui/src/conversation-turns.test.ts)、[`vue/composer/AgentConversationComposer.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.dom.test.ts)；w00043 t35：[`AgentRetryNotice.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/stream/AgentRetryNotice.dom.test.ts)、[`kernel-transcript.test.ts`](../../../packages/nb-agent-ui/src/kernel-transcript.test.ts)（与内核的对照，快照与增量两路；不继续码表与内核 `noContinueCodes` 相等）；t39：`vue/AgentConversationView.dom.test.ts`（验收 54）、[`locales.test.ts`](../../../packages/nb-agent-ui/src/locales.test.ts)（验收 55 的叫法与头行单复数）、`kernel-transcript.test.ts` 与 [`conversation-turns.test.ts`](../../../packages/nb-agent-ui/src/conversation-turns.test.ts)（验收 56），`lab-agent-ui.e2e.ts`（验收 38 的 390 宽英文头行、验收 39 菜单名）。
 - Smoke：[`conversation.llm.test.ts`](../../../packages/neuro-book/src/plugins/agent/conversation.llm.test.ts)（`test:llm`，真实模型）

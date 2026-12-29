@@ -52,6 +52,8 @@ const props = defineProps<{
     appearance?: "light" | "dark";
     /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，场景模式不画入口。 */
     settings?: {readonly open: boolean} | null;
+    /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名。 */
+    botWaiting?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -66,6 +68,7 @@ const emit = defineEmits<{
     (event: "run-scene-action", actionId: string): void;
     (event: "set-appearance", appearance: "light" | "dark"): void;
     (event: "toggle-settings"): void;
+    (event: "focus-waiting-bot"): void;
 }>();
 
 /** 布局按钮的名字（目录里 `titlebar.toggle` 下的键）。 */
@@ -452,6 +455,7 @@ onBeforeUnmount(() => {
             :leading="leadingItems"
             :appearance="appearance ?? 'light'"
             :settings="settings ?? null"
+            :bot-waiting="botWaiting === true"
             :menu-items="sceneMenuItems"
             @select-menu="select"
             @menu-open="(open) => { dropdownOpen = open; }"
@@ -462,6 +466,7 @@ onBeforeUnmount(() => {
             @run-item="(id) => emit('run-item', id)"
             @toggle-settings="emit('toggle-settings')"
             @toggle-appearance="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')"
+            @focus-waiting-bot="emit('focus-waiting-bot')"
         />
         <template v-else>
             <div class="workbench-titlebar__start">
@@ -518,6 +523,17 @@ onBeforeUnmount(() => {
 
             <div class="workbench-titlebar__end">
                 <div class="workbench-titlebar__group" data-desktop-nodrag>
+                    <button
+                        v-if="props.botWaiting"
+                        type="button"
+                        class="workbench-titlebar__waiting-dot nb-ui-focus-ring"
+                        :aria-label="text('titlebar.botWaiting')"
+                        :title="text('titlebar.botWaiting')"
+                        data-titlebar-bot-waiting
+                        @click="emit('focus-waiting-bot')"
+                    >
+                        <span class="workbench-titlebar__waiting-pip" aria-hidden="true"></span>
+                    </button>
                     <template v-if="showLayout">
                         <IconButton
                             v-for="part in PARTS"
@@ -883,6 +899,32 @@ onBeforeUnmount(() => {
 .workbench-titlebar__items {
     flex: 0 1 auto;
     max-width: 320px;
+}
+
+.workbench-titlebar__waiting-dot {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-button-sm);
+    background: transparent;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.workbench-titlebar__waiting-dot:hover {
+    background: var(--workbench-wash-hover);
+}
+
+.workbench-titlebar__waiting-pip {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--status-warning);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-warning) 18%, transparent);
 }
 
 /* 测量层：叠在标题栏下面，不可见、不接指针、不撑高度；子元素按内容宽度排开，量得出各自的宽度。 */

@@ -48,12 +48,21 @@ export function createSideChats(options: SideChatsOptions): SideChats {
     const followed = new Set<string>();
     /** 最近一次读失败的码；读到了就拿掉。 */
     const failures = ref<ReadonlyMap<string, string>>(new Map());
+    /** 从失败状态重新拉取中的 bot；重试期间 `list` 同步回到 `loading`，避免调用方按旧失败或过期列表提前放弃。 */
+    const retrying = ref<ReadonlySet<string>>(new Set());
     const setFailure = (botId: string, code: string | null): void => {
         if ((failures.value.get(botId) ?? null) === code) return;
         const next = new Map(failures.value);
         if (code === null) next.delete(botId);
         else next.set(botId, code);
         failures.value = next;
+    };
+    const setRetrying = (botId: string, active: boolean): void => {
+        if (retrying.value.has(botId) === active) return;
+        const next = new Set(retrying.value);
+        if (active) next.add(botId);
+        else next.delete(botId);
+        retrying.value = next;
     };
     const find = (botId: string, sessionId: string): ChatItem | undefined => chats.value.get(botId)?.find((item) => item.sessionId === sessionId && item.chatId !== "main");
 
@@ -111,10 +120,19 @@ export function createSideChats(options: SideChatsOptions): SideChats {
 
     /** 跟着这个 bot 并取一份。没订上的不留着：下次再订。这一次照样取，聊天打得开，只是不跟着变。 */
     const track = async (botId: string): Promise<void> => {
+        const wasFailed = failures.value.has(botId);
+        if (wasFailed) {
+            setFailure(botId, null);
+            setRetrying(botId, true);
+        }
         followed.add(botId);
-        subscribed ??= subscribe();
-        if (!(await subscribed)) subscribed = null;
-        await refresh(botId);
+        try {
+            subscribed ??= subscribe();
+            if (!(await subscribed)) subscribed = null;
+            await refresh(botId);
+        } finally {
+            if (wasFailed) setRetrying(botId, false);
+        }
     };
 
     return {
@@ -124,7 +142,12 @@ export function createSideChats(options: SideChatsOptions): SideChats {
         list: (botId) => {
             const items = chats.value.get(botId);
             const failure = failures.value.get(botId);
-            return {state: failure !== undefined ? {kind: "failed", code: failure} : {kind: items === undefined ? "loading" : "ready"}, items: items ?? []};
+            return {
+                state: failure !== undefined
+                    ? {kind: "failed", code: failure}
+                    : (items === undefined || retrying.value.has(botId)) ? {kind: "loading"} : {kind: "ready"},
+                items: items ?? [],
+            };
         },
         reload: (botId) => void track(botId),
         create: async (botId) => {

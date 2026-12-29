@@ -11,7 +11,7 @@
 import {createHash, createHmac, randomBytes} from "node:crypto";
 
 import type {ModelPort, ModelQuery, ModelRequest, ModelResolution} from "@notnotype/nb-harness/kernel/contracts";
-import {buildResolution, chatModels, CHATGPT_API_BASE, CHATGPT_USAGE_LIMIT, DIRECT_ROUTE, envRefName, envValue, KeyUnavailable, listingFlavor, listingHeaders, probeProtocol, requestAuth, templateRoutes} from "@notnotype/nb-harness/models";
+import {buildResolution, chatModels, CHATGPT_API_BASE, CHATGPT_USAGE_LIMIT, DIRECT_ROUTE, envRefName, envValue, KeyUnavailable, listingFlavor, listingHeaders, probeProtocol, requestAuth, suggestFromCatalog} from "@notnotype/nb-harness/models";
 import type {CredentialStore, KeyAccess, LoginCredential, ModelTarget, NetworkRoute, ProviderTarget, StartupEnv, WireApi} from "@notnotype/nb-harness/models";
 import {eventSource} from "@notnotype/nb-runtime/remote";
 import type {RemoteImplementation, RemoteOutcome} from "@notnotype/nb-runtime/remote";
@@ -35,7 +35,7 @@ import {missingOf} from "./model-missing";
 import {createSources} from "./sources";
 import type {SourceStore} from "./sources";
 import type {ConfigKey, ConfigSlot, ModelsConfigStore, SlotWriteResult} from "./store";
-import {CHATGPT_TEMPLATE, defaultApi, listTemplates, templateOf} from "./templates";
+import {CHATGPT_TEMPLATE, defaultApi, isDynamicTemplate, listTemplates, SILICONFLOW_TEMPLATE, templateOf, templateRoutesOf} from "./templates";
 
 /** 冲突后重读重来的次数（输出 6）。 */
 const WRITE_ATTEMPTS = 3;
@@ -269,7 +269,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
         const region = regionBaseUrl(provider);
         if (region !== undefined) return region;
         const api = effectiveApi(provider);
-        return api === null || isBlankTemplate(provider.template) ? null : templateRoutes(provider.template).find((route) => route.api === api)?.baseUrl ?? null;
+        return api === null || isBlankTemplate(provider.template) ? null : templateRoutesOf(provider.template).find((route) => route.api === api)?.baseUrl ?? null;
     };
     const follows = (provider: ProviderConfig): boolean => (provider.login !== undefined ? chatgptBase === CHATGPT_API_BASE : !isBlankTemplate(provider.template) && provider.api === undefined && provider.baseUrl === undefined);
     const targetOf = (provider: ProviderConfig): ProviderTarget => {
@@ -281,7 +281,8 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                 ...(provider.headers === undefined ? {} : {headers: provider.headers}),
             };
         }
-        const baseUrl = provider.baseUrl ?? regionBaseUrl(provider);
+        // 动态模板在 OMP 打包目录里没有静态行，把模板路由地址一并传给 nb-harness，免得物化时从打包目录查不到地址。
+        const baseUrl = provider.baseUrl ?? regionBaseUrl(provider) ?? (isDynamicTemplate(provider.template) ? effectiveBaseUrl(provider) ?? undefined : undefined);
         const api = isBlankTemplate(provider.template) ? effectiveApi(provider) : provider.api;
         return {
             id: provider.id,
@@ -409,6 +410,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
         if (cached !== undefined) return cached;
         const view = sources.view();
         const blank = isBlankTemplate(provider.template);
+        const dynamic = isDynamicTemplate(provider.template);
         const models = new Map<string, SourceModel>();
         const listing = sources.listing(provider);
         if (listing === null) {
@@ -424,12 +426,13 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                     models.set(listed.id, {...found.info, kind, auto: true, row: {model: found.model, priceKnown: found.priceKnown}});
                     continue;
                 }
-                const contextWindow = listed.contextWindow ?? null;
-                // 空白模板里类型不明的：像向量、语音模型的不自动加入；其余加入，没有窗口的状态是 incomplete（待补字段，不能用）。
-                const auto = kind === "chat" || (blank && !NON_CHAT_ID.test(listed.id));
+                const suggested = dynamic ? suggestFromCatalog(listed.id) : null;
+                const contextWindow = listed.contextWindow ?? suggested?.contextWindow ?? null;
+                // 空白模板与动态发现模板里类型不明的：像向量、语音模型的不自动加入；其余加入，没有窗口的状态是 incomplete（待补字段，不能用）。
+                const auto = kind === "chat" || ((blank || dynamic) && !NON_CHAT_ID.test(listed.id));
                 models.set(listed.id, {
                     id: listed.id, name: listed.name ?? listed.id, api: api ?? "openai-completions", wire: api, chat: true, baseUrl: baseUrl ?? "",
-                    contextWindow, maxTokens: listed.maxOutput ?? null, reasoning: false, efforts: [], images: listed.vision ?? false, price: null,
+                    contextWindow, maxTokens: listed.maxOutput ?? suggested?.maxTokens ?? null, reasoning: suggested?.reasoning ?? false, efforts: [], images: listed.vision ?? suggested?.images ?? false, price: null,
                     kind, auto,
                 });
             }
@@ -934,7 +937,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
      */
     const withApi = (provider: ProviderConfig, api: WireApi): ProviderConfig => {
         const next: ProviderConfig = {...provider, api};
-        if (!isBlankTemplate(provider.template) && api === defaultApi(provider.template) && templateRoutes(provider.template).length <= 1) delete (next as {api?: WireApi}).api;
+        if (!isBlankTemplate(provider.template) && api === defaultApi(provider.template) && templateRoutesOf(provider.template).length <= 1) delete (next as {api?: WireApi}).api;
         const address = effectiveBaseUrl(provider);
         if (effectiveBaseUrl(next) === null && address !== null) next.baseUrl = address;
         return next;
@@ -980,11 +983,31 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
     };
 
     // ---- 模型行的分页读 ----
+    const isSiliconFlow = (provider: ProviderConfig): boolean => {
+        const url = effectiveBaseUrl(provider);
+        if (url !== null && url.trim() !== "") {
+            try {
+                return new URL(url.trim()).hostname.toLowerCase().replace(/\.$/u, "") === "api.siliconflow.cn";
+            } catch {
+                return false;
+            }
+        }
+        return provider.template === SILICONFLOW_TEMPLATE;
+    };
+    const isSiliconFlowPro = (id: string): boolean => /^pro\//iu.test(id);
     const sortKey = (row: MemberRow): [string, string, string] => [row.entry?.group ?? seriesOf(row.id), row.entry?.name ?? row.source?.name ?? row.id, row.id];
     const byMember = (a: MemberRow, b: MemberRow): number => {
         const [ag, an, ai] = sortKey(a);
         const [bg, bn, bi] = sortKey(b);
         return ag === bg ? (an === bn ? (ai < bi ? -1 : ai > bi ? 1 : 0) : an < bn ? -1 : 1) : ag < bg ? -1 : 1;
+    };
+    /** 硅基流动（模板或中国站域名）把非 `Pro/` 模型排在 `Pro/` 之前：后者只能扣充值现金余额、不能用赠送代金券。 */
+    const memberComparator = (provider: ProviderConfig): ((a: MemberRow, b: MemberRow) => number) => {
+        if (!isSiliconFlow(provider)) return byMember;
+        return (a, b) => {
+            const diff = Number(isSiliconFlowPro(a.id)) - Number(isSiliconFlowPro(b.id));
+            return diff !== 0 ? diff : byMember(a, b);
+        };
     };
     const usableMember = (provider: ProviderConfig, row: MemberRow, ready: boolean): boolean => enabledOf(row) && statusOf(row) === "ok" && ready && effectiveBaseUrl(provider) !== null && effectiveApi(provider) !== null;
     /**
@@ -1168,7 +1191,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                 if (provider === undefined) return ctx.fail("unknown-provider", {detail: `no provider ${input.provider}`});
                 const revision = revisionOf(provider, keyStatusOf(provider));
                 if (input.revision !== undefined && input.revision !== revision) return ctx.fail("revision-changed", {detail: `${provider.id} changed while its models were being read`});
-                const members = (input.scope === "available" ? availableMembers(provider, sourcesFor(provider)) : listedMembers(provider, sourcesFor(provider))).sort(byMember);
+                const members = (input.scope === "available" ? availableMembers(provider, sourcesFor(provider)) : listedMembers(provider, sourcesFor(provider))).sort(memberComparator(provider));
                 const ready = keyReady(keyStatusOf(provider), provider);
                 const {page, nextOffset} = pageOf(members, input.offset, input.limit, (row) => rowOf(provider, row, ready));
                 return ctx.ok({rows: page, revision, total: members.length, nextOffset});
@@ -1181,7 +1204,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                     const ready = keyReady(keyStatusOf(provider), provider);
                     return listedMembers(provider, sourcesFor(provider))
                         .filter((row) => (input.usable === true ? usableMember(provider, row, ready) : enabledOf(row)))
-                        .sort(byMember)
+                        .sort(memberComparator(provider))
                         .map((row) => ({provider, row, ready}));
                 });
                 const {page, nextOffset} = pageOf(items, input.offset, input.limit, ({provider, row, ready}) => ({provider: provider.id, ...rowOf(provider, row, ready)}));

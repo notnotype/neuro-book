@@ -15,7 +15,7 @@
 
 活动视图接管标题区时（`viewHead`，[`workbench/views.md`](../../../../../../../docs/specs/workbench/views.md) 输出 19）整行改成三列：左列是视图的位置；中列是标题按钮，里面一格是视图的位置；右列是视图的位置、当前视图的动作、框架按钮。两侧至少放得下自己的内容并平分剩下的宽度，所以标题按整行居中；两侧放不下时标题截断，两侧不让。
 
-`viewHead.align` 为 `"start"` 时标题靠左：中列占满两侧之外的宽度，标题与普通标题同一条竖线（有展开标记时在标记后面），右列是视图自己的按钮，左列空着就不占位。点标题按普通标题的规则走，没有悬停底色。
+`viewHead.align` 为 `"start"` 时标题靠左：左列空着就不占位，标题与紧随其后的位置（`afterTitle`，`data-panel-head-after`，不在标题按钮里，可放“聊天 | 委托单”等切换控件）连成一组，右列推到行尾。没有向 `afterTitle` 送内容时标题照旧占满中间，保留空白处可拖。点标题在未声明弹出层时按普通标题的规则走，没有悬停底色。在支持悬停的设备上，非按下态的随鼠标框架按钮脱离常规流、浮在右端视图按钮（如“⋯”）紧左侧淡入：静止态下“⋯”贴着面板最右缘不留空洞，悬停或键盘聚焦时框架按钮出现也不推动标题、切换控件或“⋯”。
 
 ## 交互
 
@@ -104,7 +104,7 @@ type PanelViewHead = {
 };
 
 /** 交给视图的位置，都是这个组件渲染的元素。 */
-type PanelHeadSlots = {start: HTMLElement; title: HTMLElement; end: HTMLElement; handle: HTMLElement};
+type PanelHeadSlots = {start: HTMLElement; title: HTMLElement; afterTitle?: HTMLElement; end: HTMLElement; handle: HTMLElement};
 
 type Emits = {
     (event: "activate", id: string): void;
