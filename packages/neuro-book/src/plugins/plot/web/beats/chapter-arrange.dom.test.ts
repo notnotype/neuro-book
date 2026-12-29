@@ -369,6 +369,11 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         expect(column("3").attributes("title")).toContain("没有正文");
         expect(wanted.at(-1)).toEqual(["1", "2", "3"]);
 
+        // 列头写字数；编排景里伏笔在章列下面。
+        expect(wrapper.find('[data-ba-chapter-head="1"]').text()).toContain("1,200 字");
+        const strandsAfterBoard = () => Boolean(wrapper.get("[data-ba-scroll]").element.compareDocumentPosition(wrapper.get("[data-ba-strands]").element) & Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(strandsAfterBoard()).toBe(true);
+
         // 还没排上章的那一条不上弦，在构想里。
         expect(wrapper.find("[data-fs-lane-name]").text()).toContain("彗的魔偶");
         const pane = (name: string) => aside.find(`[data-ba-island-pane="${name}"]`);
@@ -391,6 +396,12 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         await waitUntil("侧栏回来", () => wrapper.find("[data-ba-pool]").exists());
         expect(pane("pool").find("[data-ba-pool]").exists()).toBe(false);
         expect(state.sideOpen).toBe(true);
+        // IDE 里编辑区下面已有工作台的底部面板：伏笔挪到章列上面，只有一份，弦与开合照旧。
+        expect(wrapper.findAll("[data-ba-strands]")).toHaveLength(1);
+        expect(strandsAfterBoard()).toBe(false);
+        expect(wrapper.findAll("[data-fs-lane]")).toHaveLength(1);
+        await wrapper.get("[data-ba-strands-toggle]").trigger("click");
+        expect(state.strandsOpen).toBe(false);
 
         wrapper.unmount();
         expect(island.page.value).toBeNull();

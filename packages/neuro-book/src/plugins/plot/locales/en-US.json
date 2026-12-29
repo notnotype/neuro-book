@@ -1959,6 +1959,7 @@
         "current": "Current",
         "tellings3_one": "{{count}} telling",
         "tellings3_other": "{{count}} tellings",
+        "writtenTellings": "{{count}} written",
         "tellABeatInThisChapter": "Tell a beat in this chapter",
         "tellABeatIn": "Tell a beat in {{label}}",
         "chapterActions": "Chapter actions",

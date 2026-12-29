@@ -1927,6 +1927,7 @@
         "editing": "正在改",
         "current": "当前",
         "tellings3": "{{count}} 段",
+        "writtenTellings": "已写 {{count}}",
         "tellABeatInThisChapter": "往这章讲进一拍",
         "tellABeatIn": "往{{label}}讲进一拍",
         "chapterActions": "这一章的操作",

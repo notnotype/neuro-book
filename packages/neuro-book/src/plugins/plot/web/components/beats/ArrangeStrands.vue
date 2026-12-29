@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 跨章伏笔（docs/specs/plot/chapter-arrange.md 输出 28）：画布底边一条，一条伏笔一根弦。两把尺：同轴时珠子落在章列的正中、跟着
+ * 跨章伏笔（docs/specs/plot/chapter-arrange.md 输出 28）：贴着章列的一块（编排景在下边，IDE 在上边），一条伏笔一根弦。两把尺：同轴时珠子落在章列的正中、跟着
  * 章列横滚；压缩时全书的章铺进看得见的宽。纵排没有横着的章列，只有压缩。
  *
  * 版面：标题条 34px，收起后只剩它；下面是会竖滚的弦，刻度吸在顶上。横着平移的一层（珠子、线、刻度、朱砂针）由 `axis-planes.ts`
@@ -14,7 +14,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch} from "vue";
 
-import {Button, IconButton, OverlayScrollbar, ViewSwitch} from "@notnotype/nb-ui/components";
+import {Button, OverlayScrollbar, ViewSwitch} from "@notnotype/nb-ui/components";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 
 import {bookAxis, chaptersInView, coaxialAxis, strandNeighbors, strandOrder, strandRow} from "../../beats/arrange-axis";
@@ -36,6 +36,8 @@ const props = withDefaults(defineProps<{
     now: number;
     scale: StrandScale;
     open: boolean;
+    /** 贴章列的哪一边：分隔线画在挨着章列的那一侧；只有贴底边时才要让开右下角的写作搭子。 */
+    edge?: "top" | "bottom";
     nameOf: (id: string) => string;
     status: (lane: TimelineLane) => LaneStatus;
     /** 编辑抽屉打开着的那一条。 */
@@ -44,6 +46,7 @@ const props = withDefaults(defineProps<{
     /** 不能写的原因；空串是能写。 */
     blockedReason?: string;
 }>(), {
+    edge: "bottom",
     selected: null,
     loading: false,
     blockedReason: "",
@@ -65,7 +68,7 @@ const NAMES_WIDE = 208;
 const NAMES_NARROW = 132;
 const PAD = 22;
 /** 一行弦的高。 */
-const ROW = 38;
+const ROW = 41;
 /** 至多露出四行半（样式里的 `max-height`），滚到半行时碰到六行；上下各多画几行，滚动、Tab 走到下一行时它已经在。 */
 const ROWS_SHOWN = 6;
 const ROWS_OVERSCAN = 3;
@@ -206,7 +209,7 @@ const onBeadFocus = (item: StrandBead): void => {
 </script>
 
 <template>
-    <section ref="root" class="ast" :class="{'is-open': open, 'is-low': !open || rows.length < 2, 'is-coaxial': coaxial}" :aria-label="text('arrange.strands.title')" data-ba-strands :data-ba-strands-scale="coaxial ? 'coaxial' : 'book'" :style="{'--ast-names': `${names}px`, '--ast-row': `${ROW}px`}" @keydown="onRowKey">
+    <section ref="root" class="ast" :class="{'is-open': open, 'is-low': !open || rows.length < 2, 'is-coaxial': coaxial, 'is-top': edge === 'top'}" :aria-label="text('arrange.strands.title')" data-ba-strands :data-ba-strands-scale="coaxial ? 'coaxial' : 'book'" :style="{'--ast-names': `${names}px`, '--ast-row': `${ROW}px`}" @keydown="onRowKey">
         <header class="ast-head">
             <button type="button" class="ast-toggle nb-ui-focus-ring" :aria-expanded="open" data-ba-strands-toggle @click="emit('update:open', !open)">
                 <span class="i-lucide-chevron-down ast-caret" aria-hidden="true" />
@@ -219,7 +222,7 @@ const onBeadFocus = (item: StrandBead): void => {
             </span>
             <span class="ast-tools">
                 <ViewSwitch v-if="open && axis.horizontal" size="xs" focus-ring="inset" :options="scaleOptions" :model-value="scale" :aria-label="text('arrange.strands.scale')" data-ba-strands-scale-choice @update:model-value="(value) => emit('update:scale', value as StrandScale)" />
-                <IconButton size="xs" icon-class="i-lucide-plus" :aria-label="text('ledger.create')" :title="blockedReason || text('ledger.create')" :disabled="blockedReason !== ''" data-ba-strands-create @click="emit('create')" />
+                <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-plus" :aria-label="text('ledger.create')" :title="blockedReason || text('ledger.create')" :disabled="blockedReason !== ''" data-ba-strands-create @click="emit('create')">{{ axis.viewW >= 640 ? text("ledger.create") : "" }}</Button>
             </span>
         </header>
         <div class="ast-fold" :inert="!open || undefined">
@@ -275,6 +278,7 @@ const onBeadFocus = (item: StrandBead): void => {
                                             @focus="onBeadFocus(item)"
                                         >
                                             <ForeshadowBead :role="item.bead.role" :written="item.bead.written" :derived="item.bead.derived" :dropped="row.lane.tone === 'dropped'" />
+                                            <span v-if="coaxial" class="ast-bead__chapter" aria-hidden="true">{{ item.bead.index }}</span>
                                         </button>
                                     </div>
                                     <div class="ast-meta">
@@ -285,6 +289,7 @@ const onBeadFocus = (item: StrandBead): void => {
                                             data-fs-lane-name
                                             @click.stop="emit('select', row.lane.id, null)"
                                         >
+                                            <span class="ast-dot" :class="`is-${row.lane.importance}`" aria-hidden="true" />
                                             <span class="ast-name__text">{{ nameOf(row.lane.id) }}</span>
                                             <span class="ast-name__status" :class="{'is-warning': row.status.warning, 'is-success': row.status.success}">{{ row.status.text }}</span>
                                         </button>
@@ -310,14 +315,19 @@ const onBeadFocus = (item: StrandBead): void => {
 .ast {
     --ast-now: var(--status-danger);
     /* 弦离行顶多远：同轴时名字浮在弦上方，弦靠下；压缩时名字在左边一列，弦居中。 */
-    --ast-y: 19px;
+    --ast-y: 20px;
     /* 工作台右下角收着写作搭子时，贴右边的东西往里让出它的宽。 */
     --ast-corner: min(var(--workbench-corner-reserve, 0px), 60px);
-    border-top: var(--border-w) solid var(--divider);
+    border-top: var(--border-w) solid var(--border-color);
     background: var(--bg-panel);
 }
+.ast.is-top {
+    --ast-corner: 0px;
+    border-top: 0;
+    border-bottom: var(--border-w) solid var(--border-color);
+}
 .ast.is-coaxial {
-    --ast-y: 27px;
+    --ast-y: 24px;
 }
 .ast-head {
     display: flex;
@@ -430,13 +440,16 @@ const onBeadFocus = (item: StrandBead): void => {
     color: var(--text-muted);
     font-size: var(--text-sm);
 }
+/* 弦铺在比标题条深一点的纸上，刻度再深一点。 */
 .ast-body {
+    --ast-paper: color-mix(in srgb, var(--bg-subtle) 45%, var(--bg-panel));
     position: relative;
+    background: var(--ast-paper);
     border-top: var(--border-w) solid var(--divider);
 }
-/* 至多露出四行半，露出半行提示下面还有。 */
+/* 至多露出四行半，露出半行提示下面还有。画布矮时（`StoryBeatArrange` 的舞台是尺寸容器）不超过它的四成，章列还看得见。 */
 .ast-scroll {
-    max-height: min(calc(24px + var(--ast-row) * 4.5), 30vh);
+    max-height: min(calc(24px + var(--ast-row) * 4.5), 30vh, 40cqh);
     overflow: hidden auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
@@ -458,7 +471,7 @@ const onBeadFocus = (item: StrandBead): void => {
     height: 24px;
     overflow: hidden;
     border-bottom: var(--border-w) solid var(--divider);
-    background: var(--bg-panel);
+    background: color-mix(in srgb, var(--bg-subtle) 85%, var(--bg-panel));
 }
 .ast-tick,
 .ast-now {
@@ -529,10 +542,21 @@ const onBeadFocus = (item: StrandBead): void => {
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
+.ast-row::after {
+    content: "";
+    position: absolute;
+    right: 16px;
+    bottom: 0;
+    left: 16px;
+    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 70%, transparent);
+    pointer-events: none;
+}
 .ast-row:hover {
+    --ast-row-paper: color-mix(in srgb, var(--text-main) 4%, var(--ast-paper));
     background: color-mix(in srgb, var(--text-main) 4%, transparent);
 }
 .ast-row.is-selected {
+    --ast-row-paper: color-mix(in srgb, var(--accent-main) 9%, var(--ast-paper));
     background: color-mix(in srgb, var(--accent-main) 9%, transparent);
 }
 .ast-row.is-dropped {
@@ -579,6 +603,22 @@ const onBeadFocus = (item: StrandBead): void => {
     transform: translateX(-50%);
     outline: 2px solid transparent;
     outline-offset: -2px;
+}
+/* 垫在珠子后面：纸底要盖住穿过的线，不能盖到珠子的下沿；底色与过渡跟着整行走，悬停、选中时看不出接缝。 */
+.ast-bead__chapter {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    z-index: -1;
+    padding: 0 2px;
+    background: var(--ast-row-paper, var(--ast-paper));
+    color: var(--text-muted);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    line-height: 10px;
+    pointer-events: none;
+    transform: translateX(-50%);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 .ast-bead:focus-visible {
     outline-color: var(--accent-main);
@@ -633,9 +673,34 @@ const onBeadFocus = (item: StrandBead): void => {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+/* 重要程度，三档颜色与脉络轴一致；名字按钮的读屏说明与脉络轴的抽屉里都有字。 */
+.ast-dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+}
+.ast-dot.is-main {
+    background: var(--accent-main);
+}
+.ast-dot.is-side {
+    background: var(--status-warning);
+}
+.ast-dot.is-minor {
+    background: var(--text-muted);
+}
+/* 压缩时名字是两行，点落在名字左边、对着第一行。 */
+.ast:not(.is-coaxial) .ast-dot {
+    position: absolute;
+    left: 9px;
+    top: 10px;
+}
+.ast:not(.is-coaxial) .ast-name {
+    padding-left: 14px;
+}
 .ast-name__text {
     color: var(--text-main);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-strong);
 }
 .ast-name__status {
     color: var(--text-muted);
@@ -677,7 +742,8 @@ const onBeadFocus = (item: StrandBead): void => {
     .ast-toggle,
     .ast-caret,
     .ast-fold,
-    .ast-row {
+    .ast-row,
+    .ast-bead__chapter {
         transition: none;
     }
 }

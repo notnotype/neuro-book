@@ -1,5 +1,5 @@
 ---
-标签: [state:local, env:global, env:timer, env:portal]
+标签: [state:local, state:inject, env:global, env:timer, env:portal]
 ---
 
 # StoryBeatArrange
@@ -14,6 +14,8 @@
 - **编辑窗口**：画布右缘/底缘停靠槽 `.sba-edit-dock` 停靠「编辑一拍」共用窗口（`StoryBeatNetEdit`）；「编辑视角」窗口（`StoryBeatArrangePovEdit`）浮在页面上、不占画布。两个互斥。
 - **成对写与非空保护**：章与卷的新建/改名/调序走活页夹写入并同步世界服务；删章先检正文与生效正文讲述（`chapter-not-empty`）、先删世界细纲/失联讲述再删活页夹；删非空卷拒收 `volume-not-empty`；一边失败在画布顶上显示可关闭横幅，撤销按相反顺序补偿。
 - **双页联动**：挂载时登记 `store.setArrangeOpen(true)`，卸载时复位 `false`；讲述修改与章卷写均标记 `shapeSafe: true` 不触发因果网重排；选中拍与因果网双向跟随但不抢焦点、不污染返回栈。
-- **横轴上的两条**：章号条横排贴画布上沿、纵排贴右边。`#rhythm`（作用域 `axis`、`beats(章 id)`）画在章号条与章列之间，只在横排、`rhythmOpen` 为真时有，开关发 `update:rhythm-open`；`#strands`（作用域 `axis`）画在画布底边。两处各在自己的裁切容器里，平移层在滚动事件里直接写 `transform`，与章列同一帧平移；在它们上面横着滚，滚的是章列。`axis` 是章列在画布内容坐标里的位置（`beats/arrange-axis.ts`）。它的身份不变、各项现读：横滚时只有 `scrollX` 变，`chapters` 仍是同一个数组，画布自己不因横滚重画（单轴）。
+- **横轴上的两条**：章号条横排贴画布上沿、纵排贴右边。`#rhythm`（作用域 `axis`、`beats(章 id)`）画在章号条与章列之间，只在横排、`rhythmOpen` 为真时有，开关发 `update:rhythm-open`；`#strands`（作用域 `axis`）贴着章列：`strandsEdge` 为 `bottom`（缺省）时在下边，为 `top` 时在上边、节奏带之下，同一时刻只画一处。两处各在自己的裁切容器里，平移层在滚动事件里直接写 `transform`，与章列同一帧平移；在它们上面横着滚，滚的是章列。`axis` 是章列在画布内容坐标里的位置（`beats/arrange-axis.ts`）。它的身份不变、各项现读：横滚时只有 `scrollX` 变，`chapters` 仍是同一个数组，画布自己不因横滚重画（单轴）。
+- **横排单轴的列头**三行：卷名（每卷第一章）与章号、操作按钮；章名；段数、已写几段（一段都没写时不写）与正文字数（`words`，没读到时不写）。`nowChapter` 是写到的那一章，用淡朱砂的底、边与章号标出，选中整章时让给强调色。
+- **底色**：亮色里画布是纸面、章列深一档、拍卡回到纸面；暗色里画布最暗，章列、拍卡依次亮起来（`--sba-canvas`）。`island.hosted` 为真时顶栏与画布同一张纸，底线两端缩进。
 - **侧栏放进右岛**：`island.hosted` 为真时标签页不留侧栏与它的开关，`StoryBeatArrangeSide` 经 `Teleport` 放进 `island.poolHost`，拖动另起一场会话、影子挂到 `body` 上；`side-open` 在这时读写的是右岛，不改作者存下的侧栏选择。
 - **expose**：`goChapter(章 id)`、`scrollToChapter(章 id)`、`activeChapterId`、`untoldCount`，页面用来登记右岛与响应弦上的跳转。

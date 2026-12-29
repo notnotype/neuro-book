@@ -29,7 +29,7 @@ const CHAPTERS = 500;
 const LANES = 180;
 const COLUMN = 318;
 const VIEW = 1280;
-const ROW = 38;
+const ROW = 41;
 const columns: AxisChapter[] = Array.from({length: CHAPTERS}, (_, at) => ({id: `c${String(at + 1)}`, order: at + 1, title: "", volumeId: "v", x: 16 + at * COLUMN, w: 304}));
 const index = new Map(columns.map((chapter) => [chapter.id, chapter.order]));
 const center = (chapter: number): number => 16 + (chapter - 1) * COLUMN + 152;

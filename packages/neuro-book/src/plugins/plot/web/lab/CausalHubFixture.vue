@@ -37,12 +37,13 @@ const pages: Readonly<Record<string, unknown>> = {
 };
 const settled = (data: unknown) => ({data, error: null, loading: false, stale: false});
 const extra = {
-    usePosition: () => computed(() => ({position: {kind: "initial"}, line: "main"})),
+    // 伏笔轴停在样本写到的那一章，朱砂针与久没提的虚线才画得出来。
+    usePosition: () => computed(() => ({position: tab === "ledger" ? {kind: "chapter", chapter: `ch-${String(foreshadows.now)}`} : {kind: "initial"}, line: "main"})),
     useRead: (method: string, input: () => unknown) =>
         computed(() => {
             if (input() === null) return null;
             if (method === "time") return settled({...stamp, answer: SAMPLE_CALENDAR_ANSWER});
-            return settled({...stamp, items: chapters, binder: foreshadows.binder});
+            return settled({...stamp, items: chapters, groups: foreshadows.binder});
         }),
     useExternalList: (method: string, input: () => unknown) => ({
         state: computed(() => {
@@ -69,7 +70,7 @@ const state = reactive<CausalNetPageState>({worldId: "", direction: "auto", tab}
 </script>
 
 <template>
-    <div style="height: max(560px, calc(100vh - 32px)); width: 100%">
+    <div class="h-full w-full" style="min-height: 560px">
         <CausalHubPage data-lab-subject class="h-full w-full" :reads="reads" :client="client" :beats-store="store" :state="state" :hub="hub" :open="() => undefined" :open-arrange="() => undefined" :timeline="timeline" />
     </div>
 </template>

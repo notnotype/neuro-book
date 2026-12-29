@@ -92,6 +92,23 @@ export function longSample(): ForeshadowSample {
     return {rows, names: NAMES, chapters: chaptersOf(120), binder: volumesOf([["第一卷 · 雾港起风", 1, 30], ["第二卷 · 钟楼静默", 31, 64], ["第三卷 · 航运底单", 65, 120]]), now: 42};
 }
 
+/** 章节编排样本（`beat-sample.ts` 的四章两卷，写到第 3 章）上的五条伏笔：在途、久没提、收了、只有打算。 */
+export function arrangeSample(): ForeshadowSample {
+    mark = 0;
+    const at = (index: number) => `c${String(index)}`;
+    const onChapter = (item: AuthorLedgerNode): AuthorLedgerNode => ({...item, chapter: at(Number(item.chapter.slice(3)))});
+    const short = (seed: RowSeed): AuthorLedgerRow => row({...seed, nodes: seed.nodes.map(onChapter)});
+    const rows = [
+        short({id: "fs-bell", name: "钟楼十一点未响", kind: "mystery", nodes: [node("plant", 1, true), node("echo", 3, true), node("payoff", 4, false)]}),
+        short({id: "fs-ledger", name: "旧账本里的匿名签字", nodes: [node("plant", 2, true)], silence: {chapters: 1, long: true}, unplanned: true}),
+        short({id: "fs-badge", name: "母亲留下的半枚铜徽", nodes: [node("plant", 1, true), node("payoff", 3, true)]}),
+        short({id: "fs-ticket", name: "第三份车票存根", importance: "side", nodes: [node("plant", 2, true), node("mislead", 3, true), node("payoff", 4, false)]}),
+        short({id: "fs-whisper", name: "停电夜门缝里的低语", importance: "minor", nodes: [node("plant", 4, false)]}),
+        short({id: "fs-letter", name: "未寄出的第七封信", importance: "side", nodes: []}),
+    ];
+    return {rows, names: NAMES, chapters: [1, 2, 3, 4].map((index) => ({id: at(index), index, title: null, lines: []})), binder: [], now: 3};
+}
+
 /** 千章十卷：每章 8 像素也装不下，脉络轴横向滚动，打开时把所选位置滚进视野。 */
 export function thousandSample(): ForeshadowSample {
     const base = longSample();
