@@ -154,6 +154,7 @@ function setTriggerRef(element: unknown): void {
  * 关掉后把焦点还给锚点（或触发器）：Escape 关的、宿主改 `open` 关的（例如浮层里提交之后）都还；点外面关掉的不还，焦点留在
  * 用户点的地方（ui-development-spec 第 5 节第 5 条）。不用 reka 的还法：它不看焦点在哪就还，宿主关掉浮层后又打开了别的东西
  * 时会被抢走；所以等一个宏任务，焦点还丢着（在 body 上或随浮层一起没了）才还。
+ * 点了外面、调用方却没让它关的（从浮层里开的菜单拿走焦点也算点外面），记号会留着，所以按 Escape 时清掉。
  */
 let interactedOutside = false;
 
@@ -209,6 +210,7 @@ function onCloseAutoFocus(event: Event): void {
                 @close-auto-focus="onCloseAutoFocus"
                 @open-auto-focus="onOpenAutoFocus"
                 @interact-outside="onInteractOutside"
+                @escape-key-down="interactedOutside = false"
             >
                 <template v-if="structured()">
                     <div v-if="hasHead()" class="flex shrink-0 items-baseline gap-3 px-[var(--nb-popover-pad-inline)] pt-3" data-popover-head>
