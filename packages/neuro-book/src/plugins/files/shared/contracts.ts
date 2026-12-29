@@ -106,7 +106,8 @@ const FindResultSchema = Type.Object({
 }, {additionalProperties: false});
 export type FindResult = Static<typeof FindResultSchema>;
 
-const FileTextSchema = Type.Object({text: Type.String(), baseline: BaselineSchema}, {additionalProperties: false});
+/** `modifiedAt`：读到的那个文件在磁盘上的修改时刻（毫秒）；虚拟根没有文件，不给。只作展示，判断冲突看 `baseline`。 */
+const FileTextSchema = Type.Object({text: Type.String(), baseline: BaselineSchema, modifiedAt: Type.Optional(Type.Number())}, {additionalProperties: false});
 export type FileText = Static<typeof FileTextSchema>;
 
 /** 保存回执：`identity` 是替换前后目录项的身份令牌（与 `identify` 同一算法），冻结了旧令牌的调用方据此换成新的。 */
@@ -283,11 +284,11 @@ const CALLERS = ["browser", "tui", "project", "server"];
  * `realPath` 与目录项的 `leaf`。版本 6：w00032 t08 的事件来源加了 `agent`（旧订阅方校验不过会静默丢掉这些事件，所以两份合同
  * 一起升），写方法加了 `as`。版本 7：w00032 t26 加了 `commit` 与 `realPath` 的 `follow`、全部写方法的 `as` 与 `group`，事件带
  * `group`、Agent 来源带 `entry`。版本 8：w00032 t28 加了 `find`。版本 9：w00048 t01 的用户来源加了 `restore`（旧订阅方校验不过会丢掉
- * 撤回产生的事件）。
+ * 撤回产生的事件）。版本 10：w00076 t07 的 `read` 交回 `modifiedAt`。
  */
-export const projectFilesContract = defineRemoteService({id: "nbook.files/project", version: 9, provider: "project", callers: CALLERS, methods, events});
+export const projectFilesContract = defineRemoteService({id: "nbook.files/project", version: 10, provider: "project", callers: CALLERS, methods, events});
 
-export const userFilesContract = defineRemoteService({id: "nbook.files/user", version: 9, provider: "server", callers: CALLERS, methods, events});
+export const userFilesContract = defineRemoteService({id: "nbook.files/user", version: 10, provider: "server", callers: CALLERS, methods, events});
 
 /**
  * 浏览器访问已注册的方案（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）：方法与 `user://` 合同同名同形状，
@@ -363,8 +364,8 @@ const schemeEvents = {
     schemesChanged: {filter: Type.Object({}, {additionalProperties: false}), payload: Type.Object({}, {additionalProperties: false})},
 } as const;
 
-/** 版本 3：虚拟根的条目带 `origin`。结果按调用方自己那份合同核对、多出的字段不收，升版本让没刷新的窗口整个得 `version-changed`、提示刷新。 */
-export const schemesFilesContract = defineRemoteService({id: "nbook.files/schemes", version: 3, provider: "server", callers: ["browser", "tui"], methods: schemeMethods, events: schemeEvents});
+/** 版本 3：虚拟根的条目带 `origin`。版本 4：`read` 交回 `modifiedAt`。结果按调用方自己那份合同核对、多出的字段不收，升版本让没刷新的窗口整个得 `version-changed`、提示刷新。 */
+export const schemesFilesContract = defineRemoteService({id: "nbook.files/schemes", version: 4, provider: "server", callers: ["browser", "tui"], methods: schemeMethods, events: schemeEvents});
 
 /** 已注册方案里一个文件的字节地址（只读，`GET`、`HEAD`）；`path` 相对方案根，第一段是挂载点。 */
 export function schemeRawUrlOf(scheme: string, path: string): string {
