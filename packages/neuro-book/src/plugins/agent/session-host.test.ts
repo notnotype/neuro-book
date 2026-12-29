@@ -3373,6 +3373,46 @@ describe("中断、设置与模型（输出 7–9）", () => {
         await until("清空岗位覆盖后会话模型自动刷新恢复就绪", () => h.ctx().availability.status === "ready" && h.ctx().composer.effectiveModel === "Main Usable");
     });
 
+    test("无 Profile 的会话（meta.profile === null）：不把 null 传给 profileModel，且编辑草稿或改 profileSettings 不会循环触发 refreshModel", async () => {
+        const w = await world();
+        const created = await w.service.create({profile: PROFILE});
+        if (!created.ok) throw new Error(created.code);
+        const {client} = await w.window("sh-null-profile");
+        let snapshotCalls = 0;
+        const nullProfileRemote = new Proxy(client, {
+            get(target, key, receiver) {
+                if (key !== "snapshot") return Reflect.get(target, key, receiver);
+                return async (input: {sessionId: string}) => {
+                    snapshotCalls += 1;
+                    const res = await target.snapshot(input);
+                    return res.ok ? {...res, value: {...res.value, profile: null}} : res;
+                };
+            },
+        }) as SessionsClient;
+        const profileOverrides = shallowRef<Readonly<Record<string, {readonly model?: string; readonly role?: string}>>>({});
+        const seenArgs: unknown[] = [];
+        const h = await harness(w, {
+            remote: nullProfileRemote,
+            profileModel: (profile) => {
+                seenArgs.push(profile);
+                const all = profileOverrides.value;
+                return profile === "" ? null : all[profile] ?? null;
+            },
+        });
+        await h.host.open(created.value.id);
+        await until("无 Profile 会话加载完成", () => h.ctx().availability.status === "ready");
+        expect(snapshotCalls).toBe(1);
+
+        // 连续触发 bump()（改草稿）与改全局 profileSettings：绝不产生 refreshModel 循环重取，且传给 profileModel 的参数恒为 string。
+        h.host.act({type: "composer.draftChanged", text: "第一句草稿"});
+        h.host.act({type: "composer.draftChanged", text: "第二句草稿"});
+        profileOverrides.value = {[PROFILE]: {role: "deep"}};
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(snapshotCalls).toBe(1);
+        expect(seenArgs.every((item) => typeof item === "string")).toBe(true);
+    });
+
     test("归档：显示原因，能恢复", async () => {
         const w = await world();
         const h = await started(w);

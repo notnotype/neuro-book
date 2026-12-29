@@ -2708,7 +2708,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (chosen !== null && chosen !== "") {
             return roleOfReference(chosen) === null ? chosen : null;
         }
-        const override = meta?.profile === undefined ? null : deps.profileModel?.(meta.profile) ?? null;
+        const override = meta?.profile == null || meta.profile === "" ? null : deps.profileModel?.(meta.profile) ?? null;
         if (override?.model !== undefined && override.model !== "") {
             return override.model;
         }
@@ -2724,7 +2724,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (failure?.role !== undefined) {
             return deps.roleModel?.(failure.role) ?? null;
         }
-        const override = meta?.profile === undefined ? null : deps.profileModel?.(meta.profile) ?? null;
+        const override = meta?.profile == null || meta.profile === "" ? null : deps.profileModel?.(meta.profile) ?? null;
         if (override?.model !== undefined && override.model !== "") {
             return override.model;
         }
@@ -2855,7 +2855,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
          * “跟随默认”会用哪个角色。正跟随着时看内核这次解析走到的（Profile 设置里改过角色的也算进去了；直接指定了模型的没有角色），
          * 会话自己选了模型时没有这次解析，取 Profile 声明的。
          */
-        const profileOverride = meta?.profile === undefined ? null : deps.profileModel?.(meta.profile) ?? null;
+        const profileOverride = meta?.profile == null || meta.profile === "" ? null : deps.profileModel?.(meta.profile) ?? null;
         const fallbackRole = profileOverride?.model !== undefined && profileOverride.model !== ""
             ? undefined
             : profileOverride?.role !== undefined && profileOverride.role !== ""
@@ -3026,7 +3026,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         else modelEpoch += 1;
     }, {flush: "sync"});
 
-    // 岗位设置里的默认模型或角色换了：同样重读当前会话解析到的模型（打开会话与刚拿到首份快照填上 profile 时不额外重取）。
+    // 岗位设置里的默认模型或角色换了：同样重读当前会话解析到的模型（打开会话、无 Profile 会话或刚拿到首份快照填上 profile 时不额外重取）。
     const stopWatchingProfileModel = watch(() => {
         void revision.value;
         const id = current?.id ?? "";
@@ -3034,10 +3034,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const override = deps.profileModel?.(profile) ?? null;
         return {id, profile, model: override?.model ?? "", role: override?.role ?? ""};
     }, (now, was) => {
-        if (was === undefined) return;
-        if (now.id !== was.id) return;
-        if (was.profile === "" && now.profile !== "") return;
-        if (now.profile !== "" && now.model === was.model && now.role === was.role) return;
+        if (was === undefined || now.id !== was.id || now.profile === "" || now.profile !== was.profile) return;
+        if (now.model === was.model && now.role === was.role) return;
         if (current !== null && !current.loading) void refreshModel(current);
         else modelEpoch += 1;
     }, {flush: "sync"});
