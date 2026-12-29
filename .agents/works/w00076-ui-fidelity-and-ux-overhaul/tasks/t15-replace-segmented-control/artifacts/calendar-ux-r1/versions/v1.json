@@ -1,0 +1,54 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "calendar-ux-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "历法编辑整页 UX 自由设计 · 三席真机 Lab 盲评（R1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "208e91a17d9548a52e584f6c036e05bfed665c803befa80d880c6d2562062d62",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t15-cal-ux-r1-pick",
+            "type": "single",
+            "label": "「历法编辑整页 UX 重构（减表单、强引导）」三席 Vue 真机盲评（R1），选哪一套？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "选方案 A"
+                },
+                {
+                    "value": "b",
+                    "label": "选方案 B"
+                },
+                {
+                    "value": "c",
+                    "label": "选方案 C"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合两家（我在附言写取舍）"
+                },
+                {
+                    "value": "redo",
+                    "label": "还要换方向，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T05:20:47.116Z"
+}

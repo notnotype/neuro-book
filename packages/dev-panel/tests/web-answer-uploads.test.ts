@@ -50,7 +50,45 @@ describe("贴图上传", () => {
         hold.open();
         await done;
         expect(uploads.jobs.value).toEqual([]);
-        expect(draft.value.attachments).toEqual([{uploadId: expect.stringMatching(/^[0-9a-f]{32}$/u), questionId: "layout", name: "截图.png", mime: "image/png", size: 104, width: 4, height: 3, key}]);
+        expect(draft.value.attachments).toEqual([{uploadId: expect.stringMatching(/^[0-9a-f]{32}$/u), questionId: "layout", name: "截图.png", mime: "image/png", size: 104, width: 4, height: 3, key, seq: 1}]);
+    });
+
+    test("两张图乱序完成上传时草稿仍按分配序号排列；服务端拒收或取消上传中任务时同步清理文本里的 [图 N]", async () => {
+        const hold1 = gate();
+        const hold2 = gate();
+        let calls = 0;
+        web.env.respond((call) => {
+            if (call.url !== "/api/answer-uploads" || call.method !== "POST") return undefined;
+            calls += 1;
+            if (calls === 1) return {...uploadReply("第一张.png"), wait: hold1.promise};
+            if (calls === 2) return {...uploadReply("第二张.png"), wait: hold2.promise};
+            if (calls === 3) return {status: 400, errors: [{code: "invalid_attachment", message: "坏图.png不是 PNG、JPEG、WebP 或 GIF 图片"}]};
+            return {...uploadReply("取消图.png"), wait: gate().promise};
+        });
+        const {draft, uploads} = setup({...emptyAnswerDraft(), note: "先看 [图 1][图 2]"});
+        const batch = uploads.add(null, [png("第一张.png"), png("第二张.png")], [1, 2]);
+        await until(() => uploads.jobs.value.length, (count) => count === 2, 1_000, "两张上传中");
+        expect(uploads.jobs.value.map((job) => job.seq)).toEqual([1, 2]);
+        // 第 2 张先完成，第 1 张后完成：草稿仍按 seq 1、2 升序排列。
+        hold2.open();
+        await until(() => draft.value.attachments.length, (count) => count === 1, 1_000, "第二张完成");
+        hold1.open();
+        await batch;
+        expect(draft.value.attachments.map((att) => [att.seq, att.name])).toEqual([[1, "第一张.png"], [2, "第二张.png"]]);
+
+        // 服务端拒收第 3 张：自动清除文本里的 [图 3]，失败格子不再占用有效序号。
+        draft.value = {...draft.value, note: `${draft.value.note} 再看 [图 3]`};
+        await uploads.add(null, [png("坏图.png")], [3]);
+        expect(draft.value.note).toBe("先看 [图 1][图 2] 再看");
+        expect(uploads.jobs.value.at(-1)).toMatchObject({state: "failed", seq: null});
+
+        // 取消正在上传的第 3 张：同步清除文本里的 [图 3]。
+        draft.value = {...draft.value, note: `${draft.value.note} 还有 [图 3]`};
+        void uploads.add(null, [png("取消图.png")], [3]);
+        await until(() => uploads.jobs.value.some((job) => job.name === "取消图.png"), Boolean, 1_000, "第四张上传中");
+        const inFlight = uploads.jobs.value.find((job) => job.name === "取消图.png")!;
+        uploads.dismiss(inFlight.key);
+        expect(draft.value.note).toBe("先看 [图 1][图 2] 再看 还有");
     });
 
     test("本地挡掉的（不是白名单图片、空文件、超过 10 MB、超过 20 张）不发请求，记成失败并写原因；服务端拒了也记成失败", async () => {

@@ -1,0 +1,84 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "r11-star",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "思考控件 R11：9 版情绪递进对比（创世星环 × 深空焦深）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d29f0a3dbdb61db6f130a341eab5abdc3e0af840e3b43f3c8b184f127fcafa18",
+    "files": [
+        "ga.html",
+        "gb.html",
+        "gc.html",
+        "index.html",
+        "notes-ga.md",
+        "notes-gb.md",
+        "notes-gc.md"
+    ],
+    "questions": [
+        {
+            "id": "r11-star-think",
+            "type": "single",
+            "label": "「思考」R11 九版情绪递进（低档极平淡 → 高/极档华丽震撼），选哪一版定稿？",
+            "options": [
+                {
+                    "value": "v1",
+                    "label": "v1 天仪渐启"
+                },
+                {
+                    "value": "v2",
+                    "label": "v2 星轨聚能"
+                },
+                {
+                    "value": "v3",
+                    "label": "v3 日冕星仪"
+                },
+                {
+                    "value": "v4",
+                    "label": "v4 星渊洞开"
+                },
+                {
+                    "value": "v5",
+                    "label": "v5 星河跃迁"
+                },
+                {
+                    "value": "v6",
+                    "label": "v6 星芒绽放"
+                },
+                {
+                    "value": "v7",
+                    "label": "v7 星环望渊"
+                },
+                {
+                    "value": "v8",
+                    "label": "v8 赤星觉醒"
+                },
+                {
+                    "value": "v9",
+                    "label": "v9 万言星潮"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合两版（我在附言写）"
+                },
+                {
+                    "value": "redo",
+                    "label": "还要调，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T05:06:11.432Z"
+}

@@ -18,6 +18,7 @@
 
 - 点单选/确认按钮立即发出 `pick-option`；点多选按钮在数组中切换该值后发出 `pick-option`。
 - 点单选/多选题末尾的“按我说的来”（无障碍名“其他，按我说的来”）选中该值并在主行正上方展开并聚焦自由输入 `<textarea>`；多选题里按 `Enter` 收起输入框后再次点击“按我说的来”会重新展开输入框继续写，要取消勾选可直接点输入框顶栏的“不选这项”（或在输入框已展开时再点选项钮）——取消时会同步清空该题说明文字不留隐形残留，若清空前写过字则短暂展示轻量“已取消‘按我说的来’并清空文字”+“撤回”条（沿用本条现有还原条交互），点“撤回”可恢复勾选与原文字。输入文字、粘贴多行、换行（`Shift+Enter`）与中文输入法组字（`compositionstart`/`compositionupdate`/`compositionend`）均实时同步高度，右下角手动拖高后记住高度；非组字态按 `Enter` 收起并失焦，不关闭放大图；多行草稿里的 `\n` 原样保留。
+- 在文字题与“按我说的来”输入框中直接按 `Ctrl+V` 粘贴截图时，立即在光标处插入 `[图 N]` 占位符、发出 `attach` 并在输入框下方呈现带 `图 N` 徽标的 `AttachmentStrip`（可点 `×` 同步移除）。
 - 若已答题在放大底栏改答清空触发校验错误（`problem` 非空），条上方浮出轻量提示与“还原”按钮（发出 `cancel-edit`），无需关图即可恢复原答案。
 - 通过 `expose` 提供的 `isEditorActive()` / `dismissEditor()` 与 `ArtifactLightbox` 协作：正在底栏打字或展开自由输入框时，点图或按 `Esc` 先收起并失焦输入，再点或再按一次才关闭放大预览。
 - 点步进条 `<` / `>` 发出 `step-mark` 在当前图上的 Agent 标注间切换聚焦；点中间标注摘要发出 `open-mark` 弹出该处标注的回复框。
@@ -39,6 +40,8 @@ type Props = {
     problem?: string | null;
     /** 当前题是否处于已答题改答中（决定错误条是否显示“还原”按钮）；可选 */
     canCancelEdit?: boolean;
+    /** 正在上传或上传失败的图片任务列表；可选 */
+    uploads?: readonly UploadJob[];
     /** 当前单图可见的 Agent 标注列表（非单图模式或隐藏标注时传空数组）；必填 */
     marks: readonly LightboxMark[];
     /** 当前聚焦的 Agent 标注索引（受控）；必填 */
@@ -49,6 +52,9 @@ type Emits = {
     "pick-option": [questionId: string, value: unknown];
     "update-comment": [questionId: string, text: string];
     "cancel-edit": [questionId: string];
+    attach: [questionId: string, files: File[], plannedSeqs?: Array<number | null>];
+    "remove-attachment": [key: string];
+    "dismiss-upload": [key: string];
     "step-mark": [delta: -1 | 1];
     "open-mark": [mark: LightboxMark];
     /** 底部悬浮区实际占用的画布底边预留高度（px，含距底边与与图间距），随多行输入长高/回缩实时上报 */
