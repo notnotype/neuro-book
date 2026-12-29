@@ -237,7 +237,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
     }),
     defineSubjectFixture<typeof AgentRoleModelPicker>({
         component: "AgentRoleModelPicker", scenes: agentRoleModelPickerScenes, subject: rolePickerSubject,
-        events: ["select-model", "select-thinking", "reset-thinking", "manage"],
+        events: ["select-model", "select-thinking", "reset-thinking", "star-model", "manage"],
         writeBack: {"select-model": {layer: "props", key: "modelKey"}, "select-thinking": {layer: "props", key: "thinking"}},
     }),
     defineLabFixture<typeof AgentStatusBar>({component: "AgentStatusBar", scenes: agentStatusBarScenes, load: async () => (await import("./AgentStatusBarFixture.vue")).default}),
