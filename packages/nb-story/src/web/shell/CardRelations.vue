@@ -4,7 +4,8 @@
  * （人物、组织、物品、地点、其他）列出和他有联系的每个对象，每行用一句话说明联系从哪来——关系词、身份连接、最能
  * 说明关系的一句说法，没有说法时写最近一起出场的情节；点一行展开两人之间的全部说法、情节与互相知道的事。
  */
-import {SegmentedControl} from "@notnotype/nb-ui/components";
+import {FilterBar} from "@notnotype/nb-ui/components";
+import type {FilterBarOption} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import {useBook} from "../host/book";
@@ -22,17 +23,24 @@ const graph = useStoryQuery("graph.relations", () => ({kinds: ALL_KINDS, perspec
 const relations = useStoryQuery("entity.relations", () => ({entity: props.entity}));
 
 const GROUPS = [
-    {id: "person", label: "人物", kinds: ["person", "persona"]},
-    {id: "group", label: "组织", kinds: ["group"]},
-    {id: "item", label: "物品", kinds: ["item"]},
-    {id: "place", label: "地点", kinds: ["place"]},
-    {id: "other", label: "其他", kinds: ["concept", "task", "other"]},
+    {id: "person", label: "人物", iconClass: "i-lucide-user", kinds: ["person", "persona"]},
+    {id: "group", label: "组织", iconClass: "i-lucide-users", kinds: ["group"]},
+    {id: "item", label: "物品", iconClass: "i-lucide-package", kinds: ["item"]},
+    {id: "place", label: "地点", iconClass: "i-lucide-map-pin", kinds: ["place"]},
+    {id: "other", label: "其他", iconClass: "i-lucide-shapes", kinds: ["concept", "task", "other"]},
 ] as const;
 const IDENTITY = {uncertain: "可能是同一人", unaware: "其实是同一人（不知道）", heard: "其实是同一人（听说）", believes: "其实是同一人（认为）", suspects: "其实是同一人（怀疑）", "no-record": "其实是同一人（没有记录）"} as const;
 
 const group = ref<(typeof GROUPS)[number]["id"]>("person");
 const items = computed(() => relations.data.value?.items ?? []);
-const groupOptions = computed(() => GROUPS.map(item => ({value: item.id, label: `${item.label} ${items.value.filter(row => (item.kinds as readonly string[]).includes(row.other.kind)).length}`})));
+const groupOptions = computed<FilterBarOption[]>(() =>
+    GROUPS.map(item => ({
+        value: item.id,
+        label: item.label,
+        iconClass: item.iconClass,
+        count: items.value.filter(row => (item.kinds as readonly string[]).includes(row.other.kind)).length,
+    })),
+);
 const rows = computed(() => {
     const kinds = GROUPS.find(item => item.id === group.value)!.kinds as readonly string[];
     return items.value.filter(row => kinds.includes(row.other.kind));
@@ -59,7 +67,16 @@ function countsText(row: (typeof items.value)[number]): string {
     <div class="flex flex-col gap-2" data-testid="card-relations">
         <PageState :loading="(graph.loading.value && !graph.data.value) || (relations.loading.value && !relations.data.value)" :error="relations.error.value?.text ?? graph.error.value?.text ?? null" @retry="relations.reload()" />
         <MiniGraph v-if="graph.data.value && items.length" :center="entity" :nodes="graph.data.value.nodes" :edges="graph.data.value.edges" @select="id => book.openCard(id, 'relations')" />
-        <SegmentedControl v-if="items.length" v-model="group" size="xs" :options="groupOptions" aria-label="按类别看" />
+        <FilterBar
+            v-if="items.length"
+            size="sm"
+            hide-empty
+            :model-value="group"
+            :options="groupOptions"
+            aria-label="按类别看"
+            data-testid="card-relations-filter"
+            @update:model-value="value => (group = value as (typeof GROUPS)[number]['id'])"
+        />
         <p v-if="relations.data.value && rows.length === 0" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">这一类里没有和他有联系的对象</p>
         <ul class="flex flex-col">
             <li v-for="row in rows" :key="row.other.id" class="relation" data-testid="relation-row">

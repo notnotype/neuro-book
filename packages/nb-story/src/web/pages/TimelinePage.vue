@@ -3,7 +3,8 @@
  * 时间线（docs/specs/story/viewer.md 输出 14）：默认按故事时间（第几天、时段）分组，可切到按章节；后来补叙的点标
  * “第 N 章补叙”；日子不明的单独一组。每个点下列出这一刻的情节、参与者与地点，点情节跳到情节页的那一段。
  */
-import {SegmentedControl} from "@notnotype/nb-ui/components";
+import {ViewSwitch} from "@notnotype/nb-ui/components";
+import type {ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {useBook} from "../host/book";
@@ -14,6 +15,10 @@ import RefLink from "../parts/RefLink.vue";
 
 const book = useBook();
 const order = ref<"story" | "source">("story");
+const ORDER_OPTIONS: ViewSwitchOption[] = [
+    {value: "story", label: "按故事时间", iconClass: "i-lucide-clock"},
+    {value: "source", label: "按章节", iconClass: "i-lucide-book-open"},
+];
 const timeline = useStoryQuery("timeline", () => ({order: order.value}));
 const PART: Record<string, string> = {dawn: "黎明", morning: "早上", forenoon: "上午", noon: "中午", afternoon: "下午", dusk: "傍晚", evening: "晚上", night: "夜里"};
 const groups = computed(() => {
@@ -42,7 +47,7 @@ const days = computed(() => Math.max(0, ...(timeline.data.value?.points ?? []).m
         <div class="story-page-body">
             <div class="flex flex-wrap items-center gap-2">
                 <h1 class="story-page-title mb-0">时间线 <span class="sub">截至{{ book.atLabel.value }}<template v-if="timeline.data.value">，{{ timeline.data.value.points.length }} 个时间点，故事里过了 {{ days }} 天</template></span></h1>
-                <SegmentedControl v-model="order" class="ml-auto" size="xs" :options="[{value: 'story', label: '按故事时间'}, {value: 'source', label: '按章节'}]" aria-label="排法" />
+                <ViewSwitch class="ml-auto" size="xs" :model-value="order" :options="ORDER_OPTIONS" aria-label="排法" @update:model-value="value => (order = value as 'story' | 'source')" />
             </div>
             <PageState :loading="timeline.loading.value && !timeline.data.value" :error="timeline.error.value?.text ?? null" @retry="timeline.reload()" />
             <section v-for="group in groups" :key="group.key" class="day">

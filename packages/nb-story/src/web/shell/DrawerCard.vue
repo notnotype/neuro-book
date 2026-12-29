@@ -3,12 +3,13 @@
  * 抽屉里的人物卡（viewer 输出 10）：名字、称呼、同一身份；概况、关系、记录、情节四个页签，带条数。
  * 页签停在哪由会话决定（从关系图点进来停在关系），切页签写回会话，所以地址与保存都跟着变。
  */
-import {Badge, DropdownMenu, Input, IconButton, SegmentedControl, Tabs} from "@notnotype/nb-ui/components";
+import {Badge, DropdownMenu, FilterBar, Input, IconButton, Tabs} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
-import {computed, inject, ref, watch} from "vue";
+import {computed, inject, nextTick, ref, watch} from "vue";
 
 import {useBook, type Tab} from "../host/book";
 import {DETAIL_SCOPE} from "../host/detail-scope";
+import {useKnowledgeStateOptions} from "../host/knowledge-states";
 import {useLayoutMotion} from "../host/motion";
 import {usePagedQuery, useStoryQuery} from "../host/query";
 import PagedList from "../parts/PagedList.vue";
@@ -30,7 +31,6 @@ const book = useBook();
 /** 称呼默认只列前几个。 */
 const NAMES_SHOWN = 8;
 const FACETS: Record<string, string> = {overview: "概况", appearance: "外貌", personality: "性格", relations: "关系", history: "过去", abilities: "能力", goals: "目标"};
-const STATES = [{value: "", label: "全部"}, {value: "knows", label: "知道"}, {value: "believes", label: "认为"}, {value: "suspects", label: "怀疑"}, {value: "heard", label: "听说"}, {value: "unaware", label: "不知道"}];
 
 const card = useStoryQuery("entity.card", () => ({entity: props.entity}));
 /** 知道的秘密只列有记录的（没有记录的收成一句，可展开）。 */
@@ -87,10 +87,25 @@ async function undoUnlink(): Promise<void> {
     if (current && (await runRevise("revisions.undo", {revision: current.revision}))) unlinked.value = null;
 }
 const recordKind = ref<"knowledge" | "statements">("knowledge");
+const recordsControls = ref<HTMLElement | null>(null);
 const stateFilter = ref("");
 const recordQuery = ref("");
 /** 记录编号默认收起（输出 7）。 */
 const showIds = ref(false);
+const knowledgeStateOptions = useKnowledgeStateOptions({
+    active: () => props.tab === "records" && recordKind.value === "knowledge",
+    entity: () => props.entity,
+    query: () => recordQuery.value,
+    allTotal: () => card.data.value?.counts.knowledge,
+});
+function setRecordKind(next: "knowledge" | "statements"): void {
+    if (recordKind.value === next) return;
+    recordKind.value = next;
+    void nextTick(() => {
+        const selector = next === "statements" ? "[data-record-layer-back]" : "[data-record-layer-enter='statements']";
+        recordsControls.value?.querySelector<HTMLElement>(selector)?.focus({preventScroll: true});
+    });
+}
 
 const tabs = computed(() => {
     const counts = card.data.value?.counts;
@@ -178,12 +193,60 @@ const FAMILY_WORD: Record<string, string> = {
                 <p v-else-if="!settled" class="py-2 text-[length:var(--text-xs)] text-[var(--text-secondary)]">正在打开……</p>
                 <CardRelations v-else-if="tab === 'relations'" :entity="card.data.value.id" />
                 <template v-else-if="tab === 'records'">
-                    <div class="flex flex-wrap items-center gap-2 py-1">
-                        <SegmentedControl v-model="recordKind" size="xs" :options="[{value: 'knowledge', label: `他知道的 ${card.data.value.counts.knowledge}`}, {value: 'statements', label: `关于他的 ${card.data.value.counts.statements}`}]" aria-label="记录的种类" />
-                        <SegmentedControl v-if="recordKind === 'knowledge'" v-model="stateFilter" size="xs" :options="STATES" aria-label="按状态筛" />
-                        <div class="w-32"><Input v-model="recordQuery" size="sm" icon-class="i-lucide-search" placeholder="按字搜" /></div>
-                        <button type="button" class="story-chip" :class="showIds ? 'is-on' : ''" :aria-pressed="showIds" @click="showIds = !showIds">编号</button>
-                        <button type="button" class="story-chip" data-testid="open-wide" @click="book.wideRecords.value = card.data.value!.id">在主区打开</button>
+                    <div ref="recordsControls" class="flex flex-col gap-1.5 py-1.5" data-testid="records-controls">
+                        <div class="story-layer-head" data-testid="records-layer-head">
+                            <template v-if="recordKind === 'knowledge'">
+                                <span class="story-layer-current">
+                                    <span class="i-lucide-eye size-3.5 shrink-0 text-[var(--accent-main)]" aria-hidden="true" />
+                                    <span>他知道的</span>
+                                    <span class="story-layer-count tabular-nums" data-testid="records-knowledge-count">{{ card.data.value.counts.knowledge }}</span>
+                                </span>
+                                <button
+                                    type="button"
+                                    class="story-layer-entry nb-ui-focus-ring-offset"
+                                    data-record-layer-enter="statements"
+                                    data-testid="records-enter-statements"
+                                    @click="setRecordKind('statements')"
+                                >
+                                    <span>关于他的</span>
+                                    <span class="story-layer-count tabular-nums">{{ card.data.value.counts.statements }}</span>
+                                    <span class="i-lucide-chevron-right size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                                </button>
+                            </template>
+                            <template v-else>
+                                <button
+                                    type="button"
+                                    class="story-layer-back nb-ui-focus-ring-offset"
+                                    data-record-layer-back
+                                    data-testid="records-back-knowledge"
+                                    @click="setRecordKind('knowledge')"
+                                >
+                                    <span class="i-lucide-arrow-left size-3.5 shrink-0" aria-hidden="true" />
+                                    <span>他知道的</span>
+                                    <span class="story-layer-count tabular-nums">{{ card.data.value.counts.knowledge }}</span>
+                                </button>
+                                <span class="text-[var(--text-muted)]" aria-hidden="true">/</span>
+                                <span class="story-layer-current">
+                                    <span>关于他的</span>
+                                    <span class="story-layer-count tabular-nums" data-testid="records-statements-count">{{ card.data.value.counts.statements }}</span>
+                                </span>
+                            </template>
+                        </div>
+                        <FilterBar
+                            v-if="recordKind === 'knowledge'"
+                            size="sm"
+                            hide-empty
+                            :model-value="stateFilter"
+                            :options="knowledgeStateOptions"
+                            aria-label="按状态筛"
+                            data-testid="knowledge-state-filter"
+                            @update:model-value="value => (stateFilter = String(value ?? ''))"
+                        />
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div class="min-w-0 flex-1 max-w-[14rem]"><Input v-model="recordQuery" size="sm" icon-class="i-lucide-search" placeholder="按字搜" /></div>
+                            <button type="button" class="story-chip" :class="showIds ? 'is-on' : ''" :aria-pressed="showIds" @click="showIds = !showIds">编号</button>
+                            <button type="button" class="story-chip" data-testid="open-wide" @click="book.wideRecords.value = card.data.value!.id">在主区打开</button>
+                        </div>
                     </div>
                     <PagedList v-if="recordKind === 'knowledge'" :items="knowledge.items.value" :total="knowledge.total.value" :loading="knowledge.loading.value" :has-more="knowledge.hasMore.value" :error="knowledge.error.value?.text ?? null" @more="knowledge.more()" @retry="knowledge.reload()">
                         <template #item="{item, index}">
