@@ -2,8 +2,10 @@
 
 import {describe, expect, test} from "bun:test";
 
+import type {TextResolver} from "nbook/shared/localized-text";
+
 import type {CodexCatalog, CodexOverview} from "../shared/external-chats";
-import {engineConnected, engineNotice, externalEffort, externalGroups, externalModelKey, externalModels, parseExternalModelKey} from "./external-models";
+import {engineConnected, engineNotice, externalAgentRow, externalEffort, externalGroups, externalModelKey, externalModels, parseExternalModelKey} from "./external-models";
 import type {ExternalEngine, ExternalTexts} from "./external-models";
 
 const NOW = 1_000_000;
@@ -77,4 +79,10 @@ test("装好并登录着就算有模型，额度用完也算；没装、没登�
 test("模型的键来回一致；模型 id 里可以有斜杠", () => {
     for (const model of ["a/b", null]) expect(parseExternalModelKey(externalModelKey("antigravity", model))).toEqual({runtime: "antigravity", model});
     expect(parseExternalModelKey("local/m")).toBeNull();
+});
+
+test("接上模型面板的一行：就绪时写账号与套餐的显示名，不写官方接口里的原始值", () => {
+    const text: TextResolver = {t: (value) => (JSON.stringify(value).includes("accountKinds.chatgpt") ? "ChatGPT" : ""), variants: () => []};
+    expect(externalAgentRow(engine({enabled: false}), text)).toMatchObject({id: "codex", state: "ready", note: "ChatGPT Plus"});
+    expect(externalAgentRow(engine({failure: {code: "not-logged-in"}, catalog: null, overview: null}), text)).toMatchObject({state: "signed-out", note: null});
 });

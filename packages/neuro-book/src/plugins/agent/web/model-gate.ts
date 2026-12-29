@@ -51,8 +51,9 @@ export function hasAnyModel(builtin: boolean | null, external: {readonly connect
 
 /**
  * 窗口里的“接上模型”（connect.md“状态与转换”，conversation.md 输出 79）：哪个对话位置开着面板、面板组件（第一次打开时才加载）。
- * 接好了没有只看模型快照：`hasModel` 由假变真时收起面板并让它回到选一家，不看面板自己的进度。快照可能先于“开始用”的写入返回
+ * 接好了没有只看模型快照：`hasModel`（只算接进来的服务商）由假变真时收起面板并让它回到选一家，不看面板自己的进度。快照可能先于“开始用”的写入返回
  * 到达，那时面板已经被拿掉，所以不能等面板报告完成。没有面板服务（别的插件没装）时按钮回落到设置里的“服务商与模型”。
+ * 外部 Agent 就绪不算接好，用户点了“开始聊”才由 `finish` 收起。
  */
 export type ConnectOrigin = "door" | "notice";
 
@@ -63,6 +64,8 @@ export interface ModelConnect {
     position(): string | null;
     /** `origin` 是从哪里打开的：第一屏（`door`，缺省）或输入框上方的提示卡（`notice`）；接好后要不要接着开对话、开始教学看它。 */
     open(position: string, origin?: ConnectOrigin): void;
+    /** 用外部 Agent 开始聊：与接好了走同一条路。 */
+    finish(): void;
     /** 面板在选一家上返回：回到第一屏。 */
     leave(): void;
 }
@@ -78,12 +81,15 @@ export function createModelConnect(options: {
     const component: ShallowRef<Component | null> = shallowRef(null);
     const connecting = shallowRef<string | null>(null);
     let origin: ConnectOrigin = "door";
-    const stop = watch(options.hasModel, (now) => {
+    const finish = (): void => {
         const position = connecting.value;
-        if (now !== true || position === null) return;
+        if (position === null) return;
         options.onConnected?.(position, origin);
         connecting.value = null;
         options.service?.reset();
+    };
+    const stop = watch(options.hasModel, (now) => {
+        if (now === true) finish();
     });
     return {
         position: () => connecting.value,
@@ -105,6 +111,7 @@ export function createModelConnect(options: {
                 });
             }
         },
+        finish,
         leave() {
             connecting.value = null;
         },

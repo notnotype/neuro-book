@@ -84,6 +84,7 @@ interface Position {
     readonly setups: string[];
     /** 引擎问到能不能用、有哪些模型；产品里启动时读本机缓存。 */
     detect(runtime: ExternalRuntime): Promise<void>;
+    login(runtime: ExternalRuntime): Promise<unknown>;
     unhealthy(runtime: ExternalRuntime, code: "not-logged-in" | null): void;
 }
 let windows = 0;
@@ -184,6 +185,7 @@ async function position({builtin = true, drafts = new Map<string, string>()}: {r
             return record.value;
         },
         detect: (runtime) => statuses[runtime].load(),
+        login: (runtime) => statuses[runtime].login(),
         unhealthy: (runtime, code) => {
             broken.value = code === null ? {} : {[runtime]: code};
         },
@@ -282,9 +284,32 @@ test("没有内置模型：新对话直接落到外部模型上", async () => {
     expect(place.host.external.runtime.value).toBeNull();
     await place.detect("codex");
     await until("落到 Codex", () => place.host.external.runtime.value === "codex");
+    // 没有“默认”可以用回。
+    expect(model(place, "")).toBeUndefined();
     say(place, "你好");
     await answered(place, 1);
 }, 60_000);
+
+test("说过话的对话额度用完：恢复后点“已恢复，继续”就能接着发，不必换模型；登录过期的登录好了自己放开", async () => {
+    const place = await position();
+    await place.detect("codex");
+    await place.host.create();
+    await choose(place, firstOf(place, "codex"));
+    say(place, "你好");
+    await answered(place, 1);
+    say(place, "额度用完了怎么说");
+    await until("纸签出来", () => ctx(place).composer.fault != null && ctx(place).run.status === "idle");
+    expect(ctx(place).composer.fault!.actions.map((action) => action.label)).toEqual(["externalChats.picker.action.usage", "conversation.notice.dismissFault"]);
+    place.host.act({type: "availability.act", action: ctx(place).composer.fault!.actions[1]!.id});
+    await until("纸签收起", () => ctx(place).composer.fault == null);
+
+    say(place, "登录过期了吗");
+    await until("又一张纸签", () => ctx(place).composer.fault?.title === "externalChats.failure.not-logged-in.title");
+    await place.login("codex");
+    await until("登录好就放开", () => ctx(place).composer.fault == null);
+    say(place, "接着说");
+    await answered(place, 2);
+}, 90_000);
 
 test("第一句就失败：话还在输入框里，纸签给一步动作；能换到内置模型或另一家，失败的那场不再接回", async () => {
     const place = await position();
@@ -293,7 +318,7 @@ test("第一句就失败：话还在输入框里，纸签给一步动作；能�
     await choose(place, firstOf(place, "codex"));
     say(place, "额度用完了怎么说");
     await until("纸签出来，话还回来", () => ctx(place).composer.fault != null && ctx(place).composer.draft.text === "额度用完了怎么说" && ctx(place).run.status === "idle");
-    expect(ctx(place).composer.fault).toMatchObject({title: "externalChats.failure.usage-limit.title", actions: [{id: "usage"}]});
+    expect(ctx(place).composer.fault).toMatchObject({title: "externalChats.failure.usage-limit.title", actions: [{id: "usage"}, {id: "retry"}]});
     expect(ctx(place).composer.fault!.message).toContain("externalChats.picker.orSwitch");
     place.host.act({type: "availability.act", action: "usage"});
     expect(place.setups).toEqual(["codex:usage"]);

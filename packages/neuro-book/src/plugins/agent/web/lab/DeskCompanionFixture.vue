@@ -67,7 +67,7 @@ const mood = ref<NeuroBookMoodState>("idle");
                 :has-model="true"
                 :host="host"
                 :conversation="Conversation"
-                :model-connect="{position: () => null, panelAt: () => null, open: () => undefined, leave: () => undefined}"
+                :model-connect="{position: () => null, panelAt: () => null, open: () => undefined, finish: () => undefined, leave: () => undefined}"
                 :ensure-started="() => undefined"
                 @update:mood="(next: NeuroBookMoodState) => (mood = next)"
             />

@@ -396,7 +396,7 @@ export const agentConversationViewScenes: Scene[] = [
             draft: {text: "读一下第六章，把开头写得更有悬念。", version: 1},
             fault: {
                 tone: "warning", icon: "i-lucide-gauge", title: "Codex 的额度用完了", message: "16:40 恢复。也可以在下方换一个模型接着发。",
-                actions: [{id: "usage", label: "看额度"}],
+                actions: [{id: "usage", label: "看额度"}, {id: "retry", label: "已恢复，继续"}],
             },
         },
     }),

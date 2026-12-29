@@ -157,7 +157,11 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
             title: lane.failureTitle(failure),
             message: `${message}${next}`,
             icon: code === "usage-limit" ? "i-lucide-gauge" : code === "not-logged-in" ? "i-lucide-log-in" : "i-lucide-plug-zap",
-            actions: code === "model-unavailable" ? [] : [{id: action, label: say(`externalChats.picker.action.${action}`)}],
+            actions: [
+                ...(code === "model-unavailable" ? [] : [{id: action, label: say(`externalChats.picker.action.${action}`)}]),
+                // 官方不一定给恢复时刻，恢复了我们也不知道：由用户说一声，核对过程序能用就放开发送。
+                ...(code === "usage-limit" ? [{id: "retry", label: say("conversation.notice.dismissFault")}] : []),
+            ],
         };
     };
 
@@ -191,7 +195,9 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         const inner = lane.ctx.value;
         const target = lane.activeRuntime.value;
         const meta = EXTERNAL_RUNTIME_META[target];
-        const models = withLocks([...outer.composer.models, ...modelsOf.value, ...missingCurrent.value]);
+        // 没有内置模型时没有“默认”可回，不给那一步。
+        const builtins = deps.builtinModel() === false ? outer.composer.models.filter((model) => model.key !== "") : outer.composer.models;
+        const models = withLocks([...builtins, ...modelsOf.value, ...missingCurrent.value]);
         const engine = engineOf(target);
         const failure = lane.problem.value;
         const {fault: _none, ...composer} = inner.composer;

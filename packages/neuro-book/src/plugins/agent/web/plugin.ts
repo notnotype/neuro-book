@@ -121,7 +121,7 @@ import {modelGroups, modelOptions, roleOptions} from "./model-options";
 import {createModelPicks, MODEL_PICKS_RECORD} from "./model-picks";
 import {createModelConnect, hasAnyModel, hasModelOf} from "./model-gate";
 import {createCodexStatus} from "./codex-status";
-import {engineConnected, externalAgentRow, externalModelKey} from "./external-models";
+import {engineConnected, externalAgentRow, externalModelKey, externalModels} from "./external-models";
 import type {ExternalEngine} from "./external-models";
 import {createUnifiedHost} from "./unified-host";
 import type {ExternalSetupAction, UnifiedHost} from "./unified-host";
@@ -456,17 +456,13 @@ export const agentBrowserPlugin: PluginDefinition = {
                 profileModels: Object.values(settings.get(agentSettings.settings.profileSettings)).flatMap((entry) => (entry?.model === undefined ? [] : [entry.model])),
             }));
             /** 有没有模型可以聊（点 bot 联系人之前、第一屏看它）：接了服务商，或外部 Agent 装好并登录着。 */
-            const hasModel = computed(() => hasAnyModel(hasBuiltinModel.value, {
-                connected: externalEngines.value.some(engineConnected),
-                settled: externalEngines.value.every((engine) => !engine.enabled || externalStatuses[engine.runtime].hydrated.value),
-            }));
             const openModelSettings = (): void => {
                 void commands.execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, focus: "add", layer: "user"}).then((result) => {
                     if (!result.ok) report("open-settings-failed", `opening the model providers failed: ${result.code}`);
                 });
             };
             const modelConnect = createModelConnect({
-                hasModel,
+                hasModel: hasBuiltinModel,
                 service: connectPanel === null ? null : {
                     load: async () => {
                         const panel = await connectPanel.load() as Component;
@@ -492,6 +488,13 @@ export const agentBrowserPlugin: PluginDefinition = {
                 },
             });
             context.onStop(() => modelConnect.dispose());
+            /**
+             * 对话能不能开始。面板开着时外部 Agent 先不算：检测一就绪就算的话，对话会在面板底下打开、把“开始聊”那一步顶掉。
+             */
+            const hasModel = computed(() => hasAnyModel(hasBuiltinModel.value, {
+                connected: modelConnect.position() === null && externalEngines.value.some(engineConnected),
+                settled: externalEngines.value.every((engine) => !engine.enabled || externalStatuses[engine.runtime].hydrated.value),
+            }));
             /** 外部 Agent 的一步动作（浮层的组头、故障纸签、接上模型面板共用）。都由用户点出来，这时才起外部进程。 */
             const externalSetup = (engine: ExternalRuntime, action: ExternalSetupAction): void => {
                 const status = externalStatuses[engine];
@@ -537,7 +540,13 @@ export const agentBrowserPlugin: PluginDefinition = {
                                 return;
                             }
                         }
-                        modelConnect.leave();
+                        // 由第一屏进来的会接着打开联系人的对话，那里没有内置模型时按最近用过的落到这一家。
+                        const usable = externalModels(externalEngines.value.filter((item) => item.runtime === engine), {say: (name, params) => text.t(agentText(name, params)), formatTime: formatMoment, now: () => clock.now()});
+                        const usual = externalStatuses[engine].catalog.value?.models.find((model) => model.isDefault)?.id ?? null;
+                        const used = (usable.find((model) => model.key === externalModelKey(engine, usual)) ?? usable[0])?.key;
+                        if (used !== undefined) modelPicks.used(used);
+                        modelConnect.finish();
+                        if (position === "view" && messagesOpener().pending.value !== null) return;
                         await hostAt(position as ConversationPosition).chooseOrStart(key);
                     })().catch((error: unknown) => report("external-start-failed", String(error)));
                 },

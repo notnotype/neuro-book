@@ -34,10 +34,11 @@ export const ExternalRuntimeCacheSchema = Type.Object({
 }, {additionalProperties: false});
 export type ExternalRuntimeCacheData = Static<typeof ExternalRuntimeCacheSchema>;
 
+/** `shared`：装没装、登没登录是这台机器的事。按客户端分开的话，换个浏览器打开会又说没有模型。 */
 export const EXTERNAL_RUNTIME_CACHE_RECORD = defineRecord({
     key: "agent.external-runtime-cache",
     scope: "user",
-    locality: "local",
+    locality: "shared",
     version: 1,
     schema: ExternalRuntimeCacheSchema,
 });

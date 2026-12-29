@@ -151,6 +151,21 @@ export function externalModels(engines: readonly ExternalEngine[], texts: Extern
         })));
 }
 
+/** 账号写成“ChatGPT Plus”这样的一行：套餐名里已经带着账号种类时不重复。 */
+export function deriveCodexAccount(overview: CodexOverview | null, say: Say): {readonly email: string | null; readonly plan: string} | null {
+    const value = overview?.account;
+    if (value == null) return null;
+    const plan = value.plan === null || value.plan === "unknown"
+        ? null
+        : value.plan.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+    const kindText = say(`settingsPages.codex.accountKinds.${value.kind}`);
+    const planIncludesKind = plan !== null && plan.toLowerCase().includes(kindText.toLowerCase());
+    return {
+        email: value.email,
+        plan: planIncludesKind ? plan! : [kindText, plan].filter((part) => part !== null).join(" "),
+    };
+}
+
 /** 接上模型面板里的一行：不看设置里的开关，没开的在开始聊时打开。 */
 export function externalAgentRow(engine: ExternalEngine, text: TextResolver): ExternalAgentRow {
     const {failure} = engine;
@@ -160,7 +175,7 @@ export function externalAgentRow(engine: ExternalEngine, text: TextResolver): Ex
     if (failure?.code === "not-installed") return {...row, state: "missing", note: null};
     if (failure?.code === "not-logged-in") return {...row, state: "signed-out", note: null};
     if (failure !== null) return {...row, state: "problem", note: text.t(agentText(`externalChats.failure.${failure.code}.title`, {agent: engine.name}))};
-    if (engineConnected({...engine, enabled: true})) return {...row, state: "ready", note: engine.overview?.account?.plan ?? null};
+    if (engineConnected({...engine, enabled: true})) return {...row, state: "ready", note: deriveCodexAccount(engine.overview, (name, params) => text.t(agentText(name, params)))?.plan ?? null};
     return {...row, state: engine.overview === null ? "unknown" : "signed-out", note: null};
 }
 

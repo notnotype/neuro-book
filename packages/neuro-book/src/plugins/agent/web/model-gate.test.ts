@@ -71,6 +71,11 @@ describe("窗口里的接上模型", () => {
         await nextTick();
         expect(calls).toEqual(["connected:view:notice", "reset"]);
         expect(connect.panelAt("view")).toBeNull();
+        // 用外部 Agent 开始聊走同一条路，不等内置模型。
+        connect.open("view");
+        connect.finish();
+        expect(calls.slice(2)).toEqual(["connected:view:door", "reset"]);
+        expect(connect.position()).toBeNull();
         connect.dispose();
     });
 

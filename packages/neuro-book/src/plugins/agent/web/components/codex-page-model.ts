@@ -100,23 +100,6 @@ export function deriveCodexProblemNotice(input: {
     return input.text(`externalChats.failure.${f.code}.message`, {agent: input.agentName, loginCommand: input.loginCommand});
 }
 
-export function deriveCodexAccount(
-    overview: CodexOverview | null,
-    text: AgentPageTranslate,
-): {readonly email: string | null; readonly plan: string} | null {
-    const value = overview?.account;
-    if (value == null) return null;
-    const plan = value.plan === null || value.plan === "unknown"
-        ? null
-        : value.plan.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
-    const kindText = text(`settingsPages.codex.accountKinds.${value.kind}`);
-    const planIncludesKind = plan !== null && plan.toLowerCase().includes(kindText.toLowerCase());
-    return {
-        email: value.email,
-        plan: planIncludesKind ? plan! : [kindText, plan].filter((part) => part !== null).join(" "),
-    };
-}
-
 export function installCommandForRuntime(runtime: ExternalRuntime): string | null {
     if (runtime === "codex") return "npm i -g @openai/codex";
     const isMac = typeof navigator !== "undefined" && /Mac/iu.test(navigator.userAgent || navigator.platform || "");

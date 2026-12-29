@@ -620,7 +620,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         const target = open.value;
         if (target === null || target.version.value === 0 || running.value !== null) return null;
         const failure = target.transcript.failure();
-        return failure !== null && failure !== settledFailure.value && faultCodes.has(failure.code) ? failure : null;
+        if (failure === null || failure === settledFailure.value || !faultCodes.has(failure.code)) return null;
+        // 过了官方说的恢复时刻就不再拦着发送。
+        return failure.code === "usage-limit" && failure.resetsAt !== undefined && failure.resetsAt <= now.value ? null : failure;
     });
     const fresh = computed(() => {
         if (open.value === null) return true;
@@ -1156,6 +1158,11 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                         if (runtimes[engine].asked()) void runtimes[engine].load();
                     });
                 }
+                // 登录好了、程序又能用了：上一轮因为它没成的不再拦着发送。额度不在此列，能登录不等于有额度。
+                watch(() => ({engine: activeRuntime.value, broken: currentStatus.value.loggingIn.value || blocked.value !== null}), (next, last) => {
+                    const failure = open.value?.transcript.failure() ?? null;
+                    if (next.engine === last.engine && last.broken && !next.broken && failure !== null && failure.code !== "usage-limit") settledFailure.value = failure;
+                });
                 // 用时与列表的时间跟着走；没有画着、没有在跑时不走。
                 watch([drawn, running] as const, ([visible, since]) => {
                     cancelTick?.();
