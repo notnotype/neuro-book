@@ -19,6 +19,12 @@ import {
     type NamedCanvasWidthPreset,
 } from "./lab-layout.js";
 import type {LabEmbedHandle, LabEmbedOptions, LabStatusMessage, PageMessage} from "./protocol.js";
+import {
+    isCanvasHostVisible,
+    matchesCanvasHostScope,
+    type CanvasHighlightDispatchSummary,
+    type CanvasHighlightRequest,
+} from "./ref-highlight.js";
 
 /**
  * 评审板页面内直嵌真实 Component Lab 画布的客户端控制器（w00022/t30 Phase 1）：
@@ -80,6 +86,12 @@ type LabChildEvent =
         type: "nb-lab:probe-result";
         embedId: string;
         node: LabProbeNode | null;
+    }
+    | {
+        type: "nb-lab:highlight-result";
+        embedId: string;
+        requestId?: string;
+        matchedCount: number;
     };
 
 export type LabResolvedSubTarget = {
@@ -94,6 +106,9 @@ export type LabEmbedControllerOptions = {
     isInFrame: () => boolean;
     getDevUrls: () => string[];
     onProbeChange?: (el: HTMLElement) => void;
+    onHighlightResult?: (payload: {embedId: string; requestId?: string; matchedCount: number}) => void;
+    onCanvasReady?: () => void;
+    onChildEscape?: () => void;
 };
 
 export type LabEmbedController = {
@@ -105,6 +120,8 @@ export type LabEmbedController = {
     probeAt: (el: Element | null, clientX: number, clientY: number) => void;
     resolveSubTarget: (el: Element) => LabResolvedSubTarget | null;
     clearProbes: () => void;
+    highlight: (req: CanvasHighlightRequest) => CanvasHighlightDispatchSummary;
+    clearHighlight: () => void;
 };
 
 type InstanceConfig = {
@@ -165,6 +182,7 @@ type LabInstance = {
     lastProbe: LabProbeNode | null;
     pendingProbe: {x: number; y: number} | null;
     probeFrame: number | null;
+    activeHighlight: {selector: string; label: string; pinned: boolean} | null;
 };
 
 const LAB_STYLE = `
@@ -854,6 +872,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             containerInnerWidth: containerInnerW,
         });
 
+        const prevScale = instance.currentScale;
         instance.currentScale = layout.scale;
         instance.stageWrap.setAttribute("data-constrained", constrained ? "true" : "false");
         instance.stageWrap.setAttribute("data-scaled", layout.scaled ? "true" : "false");
@@ -914,6 +933,17 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         if (instance.resetBtn) {
             instance.resetBtn.hidden = instance.customWidth === null && instance.customHeight === null && instance.presetHeight === null;
         }
+        if (instance.activeHighlight && instance.ready && instance.iframe?.contentWindow && Math.abs(prevScale - layout.scale) > 0.001) {
+            instance.iframe.contentWindow.postMessage({
+                type: "nb-lab:highlight",
+                embedId: instance.embedId,
+                selector: instance.activeHighlight.selector,
+                label: instance.activeHighlight.label,
+                pinned: instance.activeHighlight.pinned,
+                scrollIntoView: false,
+                scale: layout.scale,
+            }, "*");
+        }
     }
 
     function notifyIframeViewport(instance: LabInstance): void {
@@ -926,6 +956,17 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             embedId: instance.embedId,
             vp,
         }, "*");
+        if (instance.activeHighlight && instance.ready) {
+            instance.iframe.contentWindow.postMessage({
+                type: "nb-lab:highlight",
+                embedId: instance.embedId,
+                selector: instance.activeHighlight.selector,
+                label: instance.activeHighlight.label,
+                pinned: instance.activeHighlight.pinned,
+                scrollIntoView: false,
+                scale: instance.currentScale,
+            }, "*");
+        }
     }
 
     function applyCanvasPreset(instance: LabInstance, preset: NamedCanvasWidthPreset): void {
@@ -1564,6 +1605,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             lastProbe: null,
             pendingProbe: null,
             probeFrame: null,
+            activeHighlight: null,
         };
 
         const handleE = createResizeHandle(instance, "e", "拖拽调整画布宽度");
@@ -1645,6 +1687,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             updateSceneControls(instance);
             warmedUp = true;
             releaseInitSlot(instance);
+            controllerOptions.onCanvasReady?.();
             return;
         }
 
@@ -1682,6 +1725,20 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             clearInstanceProbe(instance);
             warmedUp = true;
             releaseInitSlot(instance);
+            return;
+        }
+
+        if (data.type === "nb-lab:escape") {
+            controllerOptions.onChildEscape?.();
+            return;
+        }
+
+        if (data.type === "nb-lab:highlight-result") {
+            controllerOptions.onHighlightResult?.({
+                embedId,
+                ...(typeof data.requestId === "string" ? {requestId: data.requestId} : {}),
+                matchedCount: typeof data.matchedCount === "number" && Number.isFinite(data.matchedCount) ? data.matchedCount : 0,
+            });
             return;
         }
 
@@ -1932,6 +1989,74 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         }
     }
 
+    function clearInstanceHighlight(instance: LabInstance): void {
+        if (!instance.activeHighlight) return;
+        instance.activeHighlight = null;
+        if (instance.ready && instance.iframe?.contentWindow) {
+            instance.iframe.contentWindow.postMessage({
+                type: "nb-lab:clear-highlight",
+                embedId: instance.embedId,
+            }, "*");
+        }
+    }
+
+    function clearHighlight(): void {
+        for (const instance of instances.values()) {
+            clearInstanceHighlight(instance);
+        }
+    }
+
+    function highlight(req: CanvasHighlightRequest): CanvasHighlightDispatchSummary {
+        const matched: LabInstance[] = [];
+        for (const instance of instances.values()) {
+            if (instance.destroyed || !instance.el.isConnected) continue;
+            if (req.scope === null || matchesCanvasHostScope(instance.el, req.scope)) {
+                matched.push(instance);
+            }
+        }
+        const visible = matched.filter((inst) => isCanvasHostVisible(inst.el));
+        const visibleSet = new Set(visible);
+        for (const instance of instances.values()) {
+            if (!visibleSet.has(instance)) {
+                clearInstanceHighlight(instance);
+            }
+        }
+
+        let sentCount = 0;
+        let loadingCount = 0;
+        for (const instance of visible) {
+            if (!instance.initialized && !instance.queued) {
+                enqueueInit(instance);
+            }
+            if (instance.ready && instance.iframe?.contentWindow) {
+                instance.activeHighlight = {
+                    selector: req.selector,
+                    label: req.label,
+                    pinned: req.pinned,
+                };
+                instance.iframe.contentWindow.postMessage({
+                    type: "nb-lab:highlight",
+                    embedId: instance.embedId,
+                    requestId: req.requestId,
+                    selector: req.selector,
+                    label: req.label,
+                    pinned: req.pinned,
+                    scrollIntoView: req.scrollIntoView,
+                    scale: instance.currentScale,
+                }, "*");
+                sentCount += 1;
+            } else {
+                loadingCount += 1;
+            }
+        }
+
+        return {
+            sentCount,
+            loadingCount,
+            totalMatched: matched.length,
+        };
+    }
+
     return {
         scanAndMount,
         embedLab,
@@ -1941,5 +2066,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         probeAt,
         resolveSubTarget,
         clearProbes,
+        highlight,
+        clearHighlight,
     };
 }

@@ -313,3 +313,68 @@
 .nbdev-markdown pre:focus-visible, .nbdev-markdown table:focus-visible { outline: 2px solid var(--focus-outline, var(--accent-main)); outline-offset: 2px; }
 .nbdev-markdown img { max-width: 100%; }
 .nbdev-markdown hr { border: 0; border-top: var(--border-w, 1px) solid var(--divider); margin: 1.5em 0; }
+
+/* 组件引用行内小芯片（@[显示名称](ref:...) 与 [data-nbdev-ref]）：紧凑 6px 圆角、12×12 准星微图标，悬停/聚焦柔和点亮，点击锁定高亮。 */
+.nbdev-ref-chip {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px 1px 5px;
+    margin: 0 1px;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--accent-main) 24%, var(--divider));
+    background: color-mix(in srgb, var(--accent-main) 7%, var(--panel-surface, var(--bg-panel)));
+    color: var(--accent-text, var(--accent-main));
+    font-family: var(--font-ui);
+    font-size: 0.9em;
+    font-weight: 500;
+    line-height: 1.4;
+    vertical-align: -1px;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    box-sizing: border-box;
+    transition: background-color var(--motion-fast, 120ms) ease, border-color var(--motion-fast, 120ms) ease, color var(--motion-fast, 120ms) ease, box-shadow var(--motion-fast, 120ms) ease;
+}
+.nbdev-ref-chip-icon {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    opacity: 0.82;
+    transition: opacity var(--motion-fast, 120ms) ease;
+}
+.nbdev-ref-chip-label {
+    line-height: 1.35;
+}
+.nbdev-ref-chip:hover,
+.nbdev-ref-chip:focus-visible {
+    border-color: color-mix(in srgb, var(--accent-main) 48%, var(--divider));
+    background: color-mix(in srgb, var(--accent-main) 14%, var(--panel-surface, var(--bg-panel)));
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 8%, transparent);
+}
+.nbdev-ref-chip:hover .nbdev-ref-chip-icon,
+.nbdev-ref-chip:focus-visible .nbdev-ref-chip-icon {
+    opacity: 1;
+}
+.nbdev-ref-chip:focus-visible {
+    outline: 2px solid var(--focus-outline, var(--accent-main));
+    outline-offset: 2px;
+}
+.nbdev-ref-chip[data-nbdev-ref-pinned="true"],
+.nbdev-ref-chip[aria-pressed="true"] {
+    border-color: var(--accent-main);
+    background: color-mix(in srgb, var(--accent-main) 20%, var(--panel-surface, var(--bg-panel)));
+    box-shadow: inset 0 0 0 0.5px var(--accent-main), 0 1px 3px color-mix(in srgb, var(--accent-main) 16%, transparent);
+}
+.nbdev-ref-chip[data-nbdev-ref-pinned="true"] .nbdev-ref-chip-icon,
+.nbdev-ref-chip[aria-pressed="true"] .nbdev-ref-chip-icon {
+    opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+    .nbdev-ref-chip,
+    .nbdev-ref-chip-icon {
+        transition: none;
+    }
+}

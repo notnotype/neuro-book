@@ -21,7 +21,7 @@ import WriteResult from "../parts/WriteResult.vue";
 import EphemeralFrame from "../parts/EphemeralFrame.vue";
 import LeaseChip from "../parts/LeaseChip.vue";
 import LoadState from "../parts/LoadState.vue";
-import MarkdownView from "../parts/MarkdownView.vue";
+import MarkdownView, {type MarkdownRefHighlightPayload} from "../parts/MarkdownView.vue";
 import StatusChip from "../parts/StatusChip.vue";
 
 /**
@@ -86,6 +86,10 @@ function evidenceUrl(path: string): string | null {
 // ---- 速览面板（D1、决定点 10、17）：开着什么写在 ?peek= 里；查询参数变了页面不重建（决定点 14） ----
 const route = useRoute();
 const peek = computed(() => parsePeek(route.query.peek));
+const peekFrameRef = ref<InstanceType<typeof ArtifactFrame> | null>(null);
+function forwardRefHighlight(payload: MarkdownRefHighlightPayload): void {
+    peekFrameRef.value?.contentWindow()?.postMessage({type: "nbdev:ref-highlight", ...payload}, "*");
+}
 const peekArtifact = useResource<ArtifactPageData>(() => (peek.value?.kind === "artifact" ? `/api/artifact/${encodeURIComponent(props.workId)}/${encodeURIComponent(props.taskId)}/${encodeURIComponent(peek.value.artifactId)}` : null), ["records"]);
 const peekDoc = useResource<DocFileData>(() => (peek.value?.kind === "doc" ? `/api/docs/file?checkout=${encodeURIComponent(peek.value.checkout)}&path=${encodeURIComponent(peek.value.path)}` : null), ["records"]);
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -203,7 +207,7 @@ const peekEvidence = computed(() => {
                 <WriteResult :notice="status.notice.value" @dismiss="status.notice.value = null" @retry="status.retry" />
             </template>
             <LoadState v-if="page.data.value" v-bind="loadStateOf(page)" :subject="`${taskId} 这个 Task`" :up-href="workHref(workId)" up-label="回到 Work" @navigate="navigate" @retry="page.reload()" />
-            <p v-if="page.data.value" :class="currentHtml ? 'nbdev-secondary' : 'nbdev-empty'">当前情况：<MarkdownView v-if="currentHtml" inline :html="currentHtml" @navigate="navigate" /><template v-else>未标</template></p>
+            <p v-if="page.data.value" :class="currentHtml ? 'nbdev-secondary' : 'nbdev-empty'">当前情况：<MarkdownView v-if="currentHtml" inline :html="currentHtml" @navigate="navigate" @ref-highlight="forwardRefHighlight" /><template v-else>未标</template></p>
             <p v-if="artifactSummary" :class="{'lg:hidden': !(peek && peekMode === 'side')}">
                 <a href="#task-artifacts" class="inline-flex items-center gap-1.5" @click.prevent="jumpToArtifacts"><span class="i-lucide-arrow-down size-3.5" aria-hidden="true" />产物与文档 {{ artifactSummary.count }}<Badge v-if="artifactSummary.waiting > 0" tone="warning" variant="soft" size="sm">待答 {{ artifactSummary.waiting }}</Badge></a>
             </p>
@@ -212,7 +216,7 @@ const peekEvidence = computed(() => {
             <div class="grid grid-cols-1 gap-5" :class="{'lg:grid-cols-[minmax(0,max-content)_22rem]': !(peek && peekMode === 'side')}">
                 <article class="nbdev-surface nbdev-reading-card min-w-0">
                     <LoadState v-if="!page.data.value" v-bind="loadStateOf(page)" label="正在读取 Task" :subject="`${taskId} 这个 Task`" :up-href="workHref(workId)" up-label="回到 Work" @navigate="navigate" @retry="page.reload()" />
-                    <MarkdownView v-else-if="readmeHtml" :html="readmeHtml" @navigate="navigate" />
+                    <MarkdownView v-else-if="readmeHtml" :html="readmeHtml" @navigate="navigate" @ref-highlight="forwardRefHighlight" />
                     <p v-else class="nbdev-empty">没有 README</p>
                 </article>
                 <aside class="nbdev-stack-page min-w-0" aria-label="产物、提交与证据">
@@ -298,12 +302,12 @@ const peekEvidence = computed(() => {
             </template>
             <template v-if="peek.kind === 'artifact'">
                 <LoadState v-bind="loadStateOf(peekArtifact)" label="正在读取产物" :subject="`${peek.artifactId} 这个产物`" @retry="peekArtifact.reload()" />
-                <ArtifactFrame v-if="peekArtifact.data.value?.pageUrl" :src="peekArtifact.data.value.pageUrl" :title="`${peekTitle} 的页面`" />
+                <ArtifactFrame v-if="peekArtifact.data.value?.pageUrl" ref="peekFrameRef" :src="peekArtifact.data.value.pageUrl" :title="`${peekTitle} 的页面`" />
                 <p v-else-if="peekArtifact.data.value" class="nbdev-empty">这个产物没有页面（Task 的提问集），去答复页看题</p>
             </template>
             <template v-else-if="peek.kind === 'doc'">
                 <LoadState v-bind="loadStateOf(peekDoc)" label="正在读取文档" :subject="`${peek.path} 这份文档`" @retry="peekDoc.reload()" />
-                <MarkdownView v-if="peekDoc.data.value" :html="peekDocHtml" @navigate="navigate" />
+                <MarkdownView v-if="peekDoc.data.value" :html="peekDocHtml" @navigate="navigate" @ref-highlight="forwardRefHighlight" />
             </template>
             <template v-else>
                 <p v-if="peekEvidence === null" class="nbdev-empty">这个 Task 没有这份证据</p>
