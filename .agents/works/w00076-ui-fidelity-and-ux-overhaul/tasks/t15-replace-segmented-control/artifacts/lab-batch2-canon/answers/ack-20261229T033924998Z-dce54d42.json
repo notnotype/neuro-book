@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch2-canon",
+    "ackId": "20261229T033924998Z-dce54d42",
+    "answers": [
+        "20261229T033034985Z-693685c2"
+    ],
+    "through": "20261229T033034985Z-693685c2",
+    "included": [],
+    "ackedAt": "2026-12-29T03:39:24.998Z"
+}
