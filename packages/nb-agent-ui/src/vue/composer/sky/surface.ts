@@ -40,7 +40,7 @@ export function sheet(width: number, height: number, paint?: (context: Context) 
 
 /** 云丝这类要逐像素算的贴图，两次打开浮层之间留着。颜色与像素比写在键里，换了主题自然另算；只留最近几张。 */
 const kept = new Map<string, HTMLCanvasElement>();
-const KEPT_SHEETS = 6;
+const KEPT_SHEETS = 10;
 export function keptSheet(key: string, make: () => HTMLCanvasElement): HTMLCanvasElement {
     const canvas = kept.get(key) ?? make();
     kept.delete(key);

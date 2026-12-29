@@ -38,8 +38,8 @@ type Inks = SkyInks<keyof typeof TOKENS>;
 /** 控件的高与滑轨所在的高度。 */
 const BODY = 46;
 const CY = 15.5;
-/** 画布比控件大出的部分：下面铺到底舱边缘，上面漫进列表一小截并渐隐。 */
-const PAD = {x: 11, top: 30, bottom: 42} as const;
+/** 画布比控件大出的部分：下面铺到底舱边缘，上面漫进列表底下并渐隐。 */
+const PAD = {x: 11, top: 78, bottom: 42} as const;
 
 const GRANDEUR = {off: 0, minimal: 0.07, low: 0.14, medium: 0.42, high: 1, xhigh: 1.3, max: 1.5} as const;
 
@@ -268,8 +268,8 @@ export function createRiver(context: Context, host: Element, layout: SkyLayout):
         context.fill();
         context.restore();
     }
-    function cross(x: number, wide: number, tall: number, width: number, alpha: number, turn = 0): void {
-        for (let index = 0; index < 4; index += 1) beam(x, index % 2 === 0 ? wide : tall, turn + (index * Math.PI) / 2, width, inks.dark ? inks.hot : inks.red, inks.bright, alpha);
+    function cross(x: number, wide: number, tall: number, width: number, alpha: number, turn = 0, up = tall): void {
+        for (let index = 0; index < 4; index += 1) beam(x, index % 2 === 0 ? wide : index === 1 ? tall : up, turn + (index * Math.PI) / 2, width, inks.dark ? inks.hot : inks.red, inks.bright, alpha);
     }
     /** “赤星之节”：断成四段的环。 */
     function knot(x: number, radius: number, turn: number, width: number, ink: Ink, alpha: number, open: number): void {
@@ -581,7 +581,7 @@ export function createRiver(context: Context, host: Element, layout: SkyLayout):
         for (const look of rings) ring(x, look, puff, false);
         rays(x, 48, 6.5, (index) => (2.5 + scatter(index) * 7 + (index % 4 === 0 ? 5 : 0) * (0.7 + 0.3 * Math.sin(time * 3 + index))) * high * (1 + 0.35 * very + 0.35 * peak) + pop * 7, time * 0.1, 0.26, lit, high * 0.75);
         const breathe = 1 + 0.05 * Math.sin(time * 1.5);
-        cross(x, (26 * high + 34 * very + 56 * peak) * breathe + pop * 46, (11 * high + 7 * very + 5 * peak) * breathe + pop * 6, (inks.dark ? 0.8 : 1.05) + 0.25 * peak, high * (inks.dark ? 0.8 : 0.92));
+        cross(x, (26 * high + 34 * very + 56 * peak) * breathe + pop * 46, (11 * high + 7 * very + 5 * peak) * breathe + pop * 6, (inks.dark ? 0.8 : 1.05) + 0.25 * peak, high * (inks.dark ? 0.8 : 0.92), 0, (20 * high + 18 * very + 24 * peak) * breathe + pop * 14);
         const slant = 9 * high + 8 * very + 4 * peak;
         cross(x, slant, slant, 0.65, 0.4 * high + 0.4 * very, Math.PI / 4);
         knot(x, 8 + pop * 1.6, time * 0.5, 0.9, inks.gold, high, 0.26);
@@ -751,8 +751,8 @@ export function createRiver(context: Context, host: Element, layout: SkyLayout):
             context.setTransform(ratio, 0, 0, ratio, 0, 0);
             context.globalCompositeOperation = "destination-out";
             context.globalAlpha = 1;
-            context.fillStyle = addStops(context.createLinearGradient(0, 0, 0, 25), [[0, mask(1)], [0.3, mask(0.8)], [1, mask(0)]]);
-            context.fillRect(0, 0, W, 25);
+            context.fillStyle = addStops(context.createLinearGradient(0, 0, 0, 52), [[0, mask(1)], [0.3, mask(0.8)], [1, mask(0)]]);
+            context.fillRect(0, 0, W, 52);
             context.globalCompositeOperation = "source-over";
         },
     };

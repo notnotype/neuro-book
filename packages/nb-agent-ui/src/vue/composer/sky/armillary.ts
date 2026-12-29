@@ -30,11 +30,11 @@ const TOKENS = {
 } as const;
 type Inks = SkyInks<keyof typeof TOKENS>;
 
-/** 滑轨所在的高度；画布四周比控件多出的部分，盖满底舱，光波可以从字底下荡过去。 */
+/** 滑轨所在的高度；画布四周比控件多出的部分：下面盖满底边，上面伸进列表底下，竖芒与光波不被裁平。 */
 const Y = 15;
 const PAD_X = 11;
-const PAD_TOP = 8;
-const HEIGHT = 94;
+const PAD_TOP = 84;
+const HEIGHT = 170;
 
 const STAGE = {off: 0, minimal: 0.6, low: 1, medium: 2, high: 3, xhigh: 4, max: 5} as const;
 /** 准星“咔哒”一下的轻重。 */
@@ -351,7 +351,7 @@ export function createArmillary(context: Context, host: Element, layout: SkyLayo
         const center = lock.x;
         for (const wave of waves) {
             // 在档名那一带自己让淡，字始终清楚。
-            const paint = (ink: Ink, alpha: number): CanvasGradient => addStops(context.createLinearGradient(0, -PAD_TOP, 0, HEIGHT - PAD_TOP), ([[0, 0.5], [0.2, 1], [0.34, 1], [0.44, 0.34], [0.62, 0.3], [1, 0]] as const).map(([offset, share]): Stop => [offset, css(ink, alpha * share)]));
+            const paint = (ink: Ink, alpha: number): CanvasGradient => addStops(context.createLinearGradient(0, -PAD_TOP, 0, HEIGHT - PAD_TOP), ([[-PAD_TOP, 0], [-30, 0.7], [6, 1], [22, 1], [32, 0.34], [50, 0.3], [HEIGHT - PAD_TOP, 0]] as const).map(([y, share]): Stop => [(y + PAD_TOP) / HEIGHT, css(ink, alpha * share)]));
             const line = (radius: number, width: number, style: CanvasGradient): void => {
                 if (radius < 9) return;
                 context.strokeStyle = style;
@@ -702,11 +702,12 @@ export function createArmillary(context: Context, host: Element, layout: SkyLayo
             const lead = mix(own ? inks.gold : inks.ink, inks.core, now(3));
             const beat = 1 + breathe * 0.05 * grown(2) + surge * 0.12;
             context.globalCompositeOperation = light;
-            // 横长竖短的十字芒：天空只有四十像素高，气势往横里走。
+            // 十字芒：横的沿滑轨铺开，朝上的一道伸进列表底下，朝下的收短，不划过档名。
             const arm = (20 * now(2) + 54 * now(3) + 44 * now(4) + 66 * now(5)) * (1 + breathe * 0.06 + surge * 0.5);
-            const tall = 9 * now(2) + 9 * now(3) + 5 * now(4) + 2 * now(5);
+            const down = 9 * now(2) + 5 * now(3) + 2 * now(4);
+            const up = (9 * now(2) + 17 * now(3) + 18 * now(4) + 24 * now(5)) * (1 + breathe * 0.06 + surge * 0.4);
             const girth = 0.6 * now(2) + 0.5 * now(3) + 0.4 * now(4) + 0.5 * now(5);
-            for (let index = 0; index < 4; index += 1) ray(context, x, Y, (index * Math.PI) / 2, index % 2 === 0 ? arm : tall, girth, inks.dark ? inks.core : inks.red, inks.hot, 0.45 * now(2) + 0.5 * now(3));
+            for (let index = 0; index < 4; index += 1) ray(context, x, Y, (index * Math.PI) / 2, index % 2 === 0 ? arm : index === 1 ? down : up, girth, inks.dark ? inks.core : inks.red, inks.hot, 0.45 * now(2) + 0.5 * now(3));
             for (let index = 0; index < 4; index += 1) ray(context, x, Y, Math.PI / 4 + (index * Math.PI) / 2, (13 * now(4) + 9 * now(5)) * beat, 0.8 + 0.4 * now(5), inks.hot, inks.gold, 0.8 * now(4));
             if (now(5) > 0.01) {
                 for (let index = 0; index < 12; index += 1) {

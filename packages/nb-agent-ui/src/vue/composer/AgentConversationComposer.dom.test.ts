@@ -184,13 +184,13 @@ describe("AgentRoleModelPicker", () => {
         picker.unmount();
     });
 
-    it("模型行写窗口、单价与写过的评语；整组用不了时原因在组头，组里的模型仍在原位", async () => {
-        const noted = [{...models[1]!, note: "语感顺，长戏性价比高", groupId: "ds"}, {...models[2]!, groupId: "oa"}];
-        const picker = await open({models: noted, groups: [{id: "ds", name: "DeepSeek"}, {id: "oa", name: "OpenAI", unavailable: "没有设置密钥"}]});
+    it("模型行只有一行：名字、窗口与单价；整组用不了时原因在组头，组里的模型仍在原位", async () => {
+        const listed = [{...models[1]!, groupId: "ds"}, {...models[2]!, groupId: "oa"}];
+        const picker = await open({models: listed, groups: [{id: "ds", name: "DeepSeek"}, {id: "oa", name: "OpenAI", unavailable: "没有设置密钥"}]});
         inside("[data-model-picker-pages] button:last-child").click();
         await nextTick();
         const row = inside("[data-model-picker-model='d/v4']").textContent!;
-        for (const part of ["1M", "$0.3 / $1.2", "语感顺，长戏性价比高"]) expect(row).toContain(part);
+        for (const part of ["1M", "$0.3 / $1.2"]) expect(row).toContain(part);
         expect(inside("[data-group-head='oa']").textContent).toContain("没有设置密钥");
         expect(inside("[data-model-picker-model='o/g']").hasAttribute("disabled")).toBe(true);
         picker.unmount();
@@ -258,7 +258,7 @@ describe("AgentRoleModelPicker", () => {
         picker.unmount();
     });
 
-    it("Esc 与点外面关闭；Esc 把焦点还给触发器；“管理模型…”发出 manage", async () => {
+    it("Esc 与点外面关闭；Esc 把焦点还给触发器；顶栏的“管理模型…”两页都在，发出 manage", async () => {
         const picker = await open();
         panel().dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
         await closed();
@@ -271,7 +271,11 @@ describe("AgentRoleModelPicker", () => {
 
         await picker.get("[data-model-picker]").trigger("click");
         await nextTick();
-        inside("[data-model-picker-manage]").click();
+        const manage = () => inside("[data-model-picker-manage]");
+        expect(manage().getAttribute("aria-label")).toBe("管理模型…");
+        inside("[data-model-picker-pages] button:last-child").click();
+        await nextTick();
+        manage().click();
         await nextTick();
         expect(picker.emitted("manage")).toHaveLength(1);
         picker.unmount();
@@ -289,7 +293,7 @@ describe("AgentRoleModelPicker", () => {
         }
     };
     const level = () => slider().getAttribute("aria-valuetext");
-    const waves = () => Number(panel().querySelector<HTMLElement>("canvas")!.dataset.skyWaves);
+    const waves = () => Number(panel().querySelector<HTMLElement>("canvas[data-sky-style]")!.dataset.skyWaves);
 
     it("思考档：选了立刻显示、停下才发一次；连选只发最后一档（方向键即选中，宿主不会收到每一档）", async () => {
         const picker = await open({effort: levels()});
@@ -410,16 +414,52 @@ describe("AgentRoleModelPicker", () => {
         await vi.waitFor(() => expect(level()).toBe("低"), {timeout: 4_000});
         await picker.setProps({effort: levels({value: "high", source: "session"})});
         expect(level()).toBe("高");
-        await vi.waitFor(() => expect(panel().querySelector<HTMLElement>("canvas")!.dataset.skyRunning).toBe("true"));
+        await vi.waitFor(() => expect(panel().querySelector<HTMLElement>("canvas[data-sky-style]")!.dataset.skyRunning).toBe("true"));
         await picker.setProps({effort: levels({value: "off", source: "session"})});
-        await vi.waitFor(() => expect(panel().querySelector<HTMLElement>("canvas")!.dataset.skyRunning).toBe("false"));
+        await vi.waitFor(() => expect(panel().querySelector<HTMLElement>("canvas[data-sky-style]")!.dataset.skyRunning).toBe("false"));
         expect(waves()).toBe(1);
+        picker.unmount();
+    });
+
+    it("点了还原、宿主一直没改成：之后别处把档位改到最高，不发光波", async () => {
+        // 最高只到“低”的模型：落位之后画面就停，“停了”正好说明这次落位已经算过。
+        const only = (value: string) => levels({levels: ["low"], value, follow: {source: "role", name: "主力", value: "low"}});
+        const running = () => panel().querySelector<HTMLElement>("canvas[data-sky-style]")!.dataset.skyRunning;
+        const picker = await open({effort: only("off")});
+        vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+        inside("[data-model-picker-reset]").click();
+        vi.advanceTimersByTime(1500);
+        vi.useRealTimers();
+        await picker.setProps({effort: only("low")});
+        expect(running()).toBe("true");
+        await vi.waitFor(() => expect(running()).toBe("false"));
+        expect(waves()).toBe(0);
+        // 宿主照着还原改了的，算用户拨到的。
+        await picker.setProps({effort: only("off")});
+        await vi.waitFor(() => expect(running()).toBe("false"));
+        inside("[data-model-picker-reset]").click();
+        await picker.setProps({effort: only("low")});
+        await vi.waitFor(() => expect(waves()).toBe(1));
+        picker.unmount();
+    });
+
+    it("高、极高、Max 才给浮层染星辉；低档与不能思考的模型没有", async () => {
+        const six = ["low", "medium", "high", "xhigh", "max"];
+        const picker = await open({effort: levels({levels: six, value: "low"})});
+        const mood = () => panel().getAttribute("data-sky-mood");
+        expect(mood()).toBeNull();
+        for (const value of ["high", "xhigh", "max"]) {
+            await picker.setProps({effort: levels({levels: six, value})});
+            expect(mood()).toBe(value);
+        }
+        await picker.setProps({effort: {kind: "none", levels: [], canOff: false, verified: true, value: null, source: null}});
+        expect(mood()).toBeNull();
         picker.unmount();
     });
 
     it("三套动画样式能换，换了不动当前档；缺省是星渊天仪；面板关上动画就停", async () => {
         const picker = await open({effort: levels({value: "high", source: "session"})});
-        const canvas = () => panel().querySelector<HTMLElement>("canvas")!;
+        const canvas = () => panel().querySelector<HTMLElement>("canvas[data-sky-style]")!;
         expect(canvas().dataset.skyStyle).toBe("armillary");
         for (const thinkingStyle of ["star-river", "eclipse"] as const) {
             await picker.setProps({thinkingStyle});

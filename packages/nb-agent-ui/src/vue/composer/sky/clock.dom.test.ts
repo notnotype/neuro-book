@@ -2,6 +2,7 @@
 
 import {describe, expect, it} from "vitest";
 
+import {withAura} from "./aura";
 import {createSkyClock, type SkyInput, type SkyScene} from "./clock";
 
 const SIX = ["off", "low", "medium", "high", "xhigh", "max"];
@@ -108,6 +109,42 @@ describe("光波", () => {
         view.clock.release(5);
         view.run(500);
         expect(view.clock.waves()).toBe(1);
+    });
+
+    it("已经在最高档，再往外硬拉、松手弹回来：不再发", () => {
+        const view = stage("low");
+        view.clock.settle(5, true, true);
+        view.run(1000);
+        expect(view.clock.waves()).toBe(1);
+        view.clock.drag(9);
+        view.run(200);
+        view.clock.release(5);
+        view.run(1000);
+        expect(view.clock.waves()).toBe(1);
+        // 拨走再拨回来是新的一次。
+        for (const index of [3, 5]) {
+            view.clock.settle(index, true, true);
+            view.run(1000);
+        }
+        expect(view.clock.waves()).toBe(2);
+    });
+});
+
+describe("气场", () => {
+    it("跟着仪器的主星走；仪器停了、气场还没跟上时接着跑；只有光波那次落位才告诉它", () => {
+        const seen: (string | number)[] = [];
+        let busy = true;
+        const scene: SkyScene = {rest: () => undefined, advance: () => false, position: () => 4, land: (index) => { seen.push(`仪器 ${String(index)}`); }, draw: () => { seen.push("画仪器"); }};
+        const both = withAura(scene, {rest: (at) => { seen.push(at); }, advance: (_seconds, at) => { seen.push(at); return busy; }, land: (index) => { seen.push(`气场 ${String(index)}`); }, draw: () => { seen.push("画气场"); }});
+        const input: SkyInput = {target: 4, dragging: false, own: true};
+        both.rest(input);
+        expect(both.advance(0.016, input)).toBe(true);
+        busy = false;
+        expect(both.advance(0.016, input)).toBe(false);
+        both.land(4, false);
+        both.land(5, true);
+        both.draw(0);
+        expect(seen).toEqual([4, 4, 4, "仪器 4", "仪器 5", "气场 5", "画仪器", "画气场"]);
     });
 });
 

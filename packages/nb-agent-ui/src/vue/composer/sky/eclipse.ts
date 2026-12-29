@@ -44,11 +44,14 @@ const TOKENS = {
 } as const;
 type Inks = SkyInks<keyof typeof TOKENS>;
 
-/** 画布的高与滑轨在画布里的高度；画布比控件四周多出 `PAD_X`、`PAD_TOP`。 */
-const H = 61;
-const CY = 23;
+/** 画布的高与滑轨在画布里的高度；画布比控件四周多出 `PAD_X`、`PAD_TOP`，其中 `RISE` 是伸进列表底下的那一截。 */
+const RISE = 62;
+/** 星河贴图的高，贴在 `RISE` 处；再往上只有日冕、竖芒与光波，都是自己收尽的。 */
+const BAND = 61;
+const H = BAND + RISE;
+const CY = 23 + RISE;
 const PAD_X = 11;
-const PAD_TOP = 8;
+const PAD_TOP = 8 + RISE;
 
 const POWER = {off: 0, minimal: 0.1, low: 0.18, medium: 0.4, high: 0.62, xhigh: 0.82, max: 1} as const;
 
@@ -128,12 +131,12 @@ type Sheets = {readonly silk: HTMLCanvasElement; readonly dust: HTMLCanvasElemen
 function paintSheets(inks: Inks, stamps: Stamps, span: number, ratio: number): Sheets {
     const density = Math.max(2, ratio);
     const course = (x: number): number => 25 - 7 * Math.sin((x / span) * TAU + 0.6) - 3 * Math.sin((x / span) * TAU * 2 + 2);
-    /** 档名在下面一行，画到那里就淡下去；上边贴着分隔线也化开。 */
+    /** 档名在下面一行，画到那里就淡下去；上边慢慢化进纸里。 */
     const fadeEdge = (context: Context): void => {
         context.globalCompositeOperation = "destination-in";
         context.globalAlpha = 1;
-        context.fillStyle = addStops(context.createLinearGradient(0, 0, 0, H), ([[0, 0], [6 / H, 1], [36 / H, 1], [42 / H, 0.36], [53 / H, 0.24], [1, 0]] as const).map(([offset, alpha]): Stop => [offset, mask(alpha)]));
-        context.fillRect(0, 0, span, H);
+        context.fillStyle = addStops(context.createLinearGradient(0, 0, 0, BAND), ([[0, 0], [17 / BAND, 1], [36 / BAND, 1], [42 / BAND, 0.36], [53 / BAND, 0.24], [1, 0]] as const).map(([offset, alpha]): Stop => [offset, mask(alpha)]));
+        context.fillRect(0, 0, span, BAND);
     };
     /** 越过边缘的部分在另一头再画一次。 */
     const wrap = (x: number, half: number, draw: (x: number) => void): void => {
@@ -147,7 +150,7 @@ function paintSheets(inks: Inks, stamps: Stamps, span: number, ratio: number): S
     });
     return {
         // 远处一层：晕染与绢丝。
-        silk: sheet(span * density, H * density, (context) => {
+        silk: sheet(span * density, BAND * density, (context) => {
             const random = seeded(31);
             context.scale(density, density);
             for (let index = 0; index < 40; index += 1) {
@@ -179,7 +182,7 @@ function paintSheets(inks: Inks, stamps: Stamps, span: number, ratio: number): S
             fadeEdge(context);
         }),
         // 近一层：星尘。只用实色的小粒子，不用半透明的灰。
-        dust: sheet(span * density, H * density, (context) => {
+        dust: sheet(span * density, BAND * density, (context) => {
             const random = seeded(58);
             context.scale(density, density);
             for (let index = 0; index < span * 1.05; index += 1) {
@@ -276,7 +279,7 @@ export function createEclipse(context: Context, host: Element, layout: SkyLayout
     const random = seeded(12);
     const bright = Array.from({length: 11}, (_, index) => {
         const x = ((index + 0.2 + random() * 0.6) / 11) * span;
-        return {x, y: index % 2 === 0 ? 8 + random() * 5 : 32 + random() * 4, radius: 2.1 + random() * 1.7, phase: random() * TAU, rate: 0.5 + random() * 0.7, gold: index % 3 !== 1};
+        return {x, y: RISE + (index % 2 === 0 ? 5 + random() * 8 : 32 + random() * 4), radius: 2.1 + random() * 1.7, phase: random() * TAU, rate: 0.5 + random() * 0.7, gold: index % 3 !== 1};
     });
     const motes = Array.from({length: 12}, (_, index) => ({x: (index + random() * 0.5) * 12.5, y: (index % 2 === 1 ? 1 : -1) * (9 + random() * 8), radius: 0.42 + random() * 0.4, star: index % 4 === 1, phase: random() * TAU}));
     const taperShare = 16 / (x1 - x0 + 32);
@@ -287,7 +290,7 @@ export function createEclipse(context: Context, host: Element, layout: SkyLayout
         target.fillStyle = addStops(target.createLinearGradient(0, 0, W, 0), ([[0, 0], [12 / W, 1], [(slot - 2) / W, 1], [(slot + 12) / W, 0.32], [1 - 12 / W, 0.3], [1, 0]] as const).map(([offset, alpha]): Stop => [offset, mask(alpha)]));
         target.fillRect(0, 0, W, H);
         target.globalCompositeOperation = "destination-in";
-        target.fillStyle = addStops(target.createLinearGradient(0, 0, 0, H), ([[0, 0], [5 / H, 1], [40 / H, 1], [47 / H, 0.5], [54 / H, 0.32], [1, 0]] as const).map(([offset, alpha]): Stop => [offset, mask(alpha)]));
+        target.fillStyle = addStops(target.createLinearGradient(0, 0, 0, H), ([[0, 0], [30, 0.8], [RISE, 1], [RISE + 40, 1], [RISE + 47, 0.5], [RISE + 54, 0.32], [H, 0]] as const).map(([y, alpha]): Stop => [y / H, mask(alpha)]));
         target.fillRect(0, 0, W, H);
     });
 
@@ -341,7 +344,7 @@ export function createEclipse(context: Context, host: Element, layout: SkyLayout
         const strip = (image: HTMLCanvasElement, shift: number, alpha: number): void => {
             if (alpha < 0.01) return;
             context.globalAlpha = Math.min(1, alpha);
-            for (let px = -mod(shift, span); px < W; px += span) context.drawImage(image, px, 0, span, H);
+            for (let px = -mod(shift, span); px < W; px += span) context.drawImage(image, px, RISE, span, BAND);
         };
         strip(silk, flow * 0.75 + lean, high * 0.72 + very * 0.14 + top * 0.14 + spark * 0.15);
         strip(dust, flow * 1.25 + lean * 2, high * 0.78 + very * 0.12 + top * 0.1);

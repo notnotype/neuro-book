@@ -18,12 +18,15 @@ const props = withDefaults(defineProps<{
     skyStyle?: ComposerThinkingStyle;
     /** 所在的浮层开着；关上就停掉动画。 */
     active?: boolean;
+    /** 垫在整张浮层下面的画布（它的父元素就是浮层）：给了，高档的星辰会漫出滑杆。 */
+    aura?: HTMLCanvasElement | null;
     describedby?: string;
 }>(), {
     home: null,
     inherited: false,
     skyStyle: "armillary",
     active: true,
+    aura: null,
     describedby: undefined,
 });
 
@@ -63,6 +66,7 @@ const valueText = computed(() => {
 const sky = useThinkingSky({
     root: () => root.value,
     canvas: () => canvas.value,
+    aura: () => props.aura,
     stops: () => stops.value,
     style: () => props.skyStyle,
     levels: () => props.levels,
@@ -81,18 +85,33 @@ function choose(next: number): void {
     const to = Math.max(0, Math.min(props.levels.length - 1, next));
     const level = props.levels[to];
     if (level === undefined) return;
+    forgetAnswer();
     byUser = to !== given.value;
     // 跟随来的当前档再选一次也要发：钉成自己选的。
     emit("select", level);
 }
 watch([given, own], ([next, isOwn]) => {
+    forgetAnswer();
     sky.settle(next, isOwn, byUser);
     byUser = false;
 }, {flush: "post"});
+/** 点了“还原”之后等宿主回写的上限，和选档的一样长：写失败时什么都没变，这一下就作废，不留给之后别处的改动。 */
+const ANSWER_MS = 1500;
+let answerTimer: ReturnType<typeof setTimeout> | null = null;
+function forgetAnswer(): void {
+    if (answerTimer !== null) clearTimeout(answerTimer);
+    answerTimer = null;
+}
+onBeforeUnmount(forgetAnswer);
 defineExpose({
-    /** 接下来那次换档是用户要的（例如点了“还原”）。 */
+    /** 接下来那次换档是用户要的（例如点了“还原”）；宿主一直不改就作废。 */
     celebrate(): void {
+        forgetAnswer();
         byUser = true;
+        answerTimer = setTimeout(() => {
+            answerTimer = null;
+            byUser = false;
+        }, ANSWER_MS);
     },
 });
 
@@ -199,7 +218,7 @@ function onKeydown(event: KeyboardEvent): void {
     user-select: none;
 }
 
-/* 画布垫在字下面、不占位置；它比控件大，光可以漫到底舱边缘。 */
+/* 画布垫在字下面、不占位置；它比控件大，光可以漫进上面的列表。 */
 .acv-thinking-sky__canvas {
     position: absolute;
     max-width: none;
@@ -281,8 +300,8 @@ function onKeydown(event: KeyboardEvent): void {
     color: var(--sky-text-eclipse);
 }
 
-/* 这两套的光会从字底下经过：用底色描一圈，字始终看得清。 */
-.acv-thinking-sky:is(.is-star-river, .is-eclipse) :is(.acv-thinking-sky__label, .acv-thinking-sky__stop, .acv-thinking-sky__meta) {
+/* 光会从字底下经过：用底色描一圈，字始终看得清。 */
+.acv-thinking-sky :is(.acv-thinking-sky__label, .acv-thinking-sky__stop, .acv-thinking-sky__meta) {
     text-shadow: 0 0 2px var(--sky-paper), 0 0 3px var(--sky-paper), 0 0 5px var(--sky-paper);
 }
 

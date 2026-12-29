@@ -73,6 +73,8 @@ const triggerRef = ref<HTMLElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
 const bodyRef = ref<HTMLElement | null>(null);
 const popoverRef = ref<{contains(node: Node): boolean} | null>(null);
+/** 垫在整张浮层下面的画布，交给思考控件画。 */
+const auraRef = ref<HTMLCanvasElement | null>(null);
 const skyRef = ref<InstanceType<typeof AgentThinkingSky> | null>(null);
 const width = ref(PANEL_WIDTH);
 const noteId = useId();
@@ -122,6 +124,8 @@ const shown = computed(() => pending.value ?? effortView.value.value);
 /** 跟随来的当前档只画细框；用户刚选的不算。 */
 const inherited = computed(() => pending.value === null && (effortView.value.source === "role" || effortView.value.source === "model"));
 const effortKeys = computed(() => [...(effortView.value.canOff ? ["off"] : []), ...effortView.value.levels]);
+/** 浮层外框与选中行跟着染多少星辉；低档、不能思考时没有。 */
+const mood = computed(() => (effortView.value.kind === "levels" && (shown.value === "high" || shown.value === "xhigh" || shown.value === "max") ? shown.value : undefined));
 const effortText = computed(() => (shown.value === null ? null : levelLabel(shown.value)));
 /** 右侧小格里的短话，与它的全文（悬停、读屏）。 */
 const effortNote = computed<{short: string; full: string} | null>(() => {
@@ -221,7 +225,7 @@ const star = (key: string): void => emit("star-model", key, !isStarred(key));
 
 const ungrouped = "";
 type Section = {id: string; name: string; icon: ComposerIcon | null; unavailable: string | null; models: ComposerModelView[]};
-/** 同组的排在一起；搜索按显示名、组名、key 与评语。 */
+/** 同组的排在一起；搜索按显示名、组名与 key。 */
 const sections = computed<Section[]>(() => {
     const needle = query.value.trim().toLowerCase();
     const byId = new Map<string, Section>();
@@ -229,7 +233,7 @@ const sections = computed<Section[]>(() => {
         const declared = groupOf(model);
         const id = model.groupId ?? model.group ?? ungrouped;
         const name = declared?.name ?? model.group ?? "";
-        if (needle !== "" && ![model.label, name, model.key, model.note ?? ""].some((text) => text.toLowerCase().includes(needle))) continue;
+        if (needle !== "" && ![model.label, name, model.key].some((text) => text.toLowerCase().includes(needle))) continue;
         const section = byId.get(id) ?? {id, name, icon: declared?.icon ?? null, unavailable: declared?.unavailable ?? null, models: []};
         section.models.push(model);
         byId.set(id, section);
@@ -486,11 +490,13 @@ onBeforeUnmount(() => {
             role="dialog"
             :aria-label="t('composer.model.title')"
             tabindex="-1"
+            :data-sky-mood="mood"
             data-model-picker-panel
             @keydown.esc.stop.prevent="onEscape"
             @keydown="onPanelKeydown"
             @focusout="onFocusOut"
         >
+            <canvas ref="auraRef" class="acv-role-picker__aura" aria-hidden="true" />
             <div class="acv-role-picker__top">
                 <template v-if="finding">
                     <Input v-model="query" size="sm" icon-class="i-lucide-search" :placeholder="t('composer.model.search')" :aria-label="t('composer.model.search')" class="acv-role-picker__search" data-model-picker-search />
@@ -498,8 +504,11 @@ onBeforeUnmount(() => {
                 </template>
                 <template v-else>
                     <ViewSwitch v-model="page" :options="pages" size="sm" :aria-label="t('composer.model.title')" data-model-picker-pages />
-                    <button type="button" class="acv-role-picker__find" :title="t('composer.model.search')" data-model-picker-search-open @click="startSearch()">
-                        <span class="i-lucide-search acv-role-picker__icon" aria-hidden="true" />{{ t("composer.model.searchOpen") }}
+                    <button type="button" class="acv-role-picker__find" :title="t('composer.model.search')" :aria-label="t('composer.model.search')" data-model-picker-search-open @click="startSearch()">
+                        <span class="i-lucide-search acv-role-picker__icon" aria-hidden="true" /><span class="acv-role-picker__word">{{ t("composer.model.searchOpen") }}</span>
+                    </button>
+                    <button v-if="props.canManage" type="button" class="acv-role-picker__find" :title="t('composer.model.manage')" :aria-label="t('composer.model.manage')" data-model-picker-manage @click="emit('manage'); close()">
+                        <span class="i-lucide-settings-2 acv-role-picker__icon" aria-hidden="true" /><span class="acv-role-picker__word">{{ t("composer.model.manageShort") }}</span>
                     </button>
                 </template>
             </div>
@@ -613,7 +622,7 @@ onBeforeUnmount(() => {
                     </section>
                 </template>
             </div>
-            <div v-if="effortView.kind !== 'none' || props.canManage" class="acv-role-picker__foot" :data-model-picker-effort="effortView.kind">
+            <div v-if="effortView.kind !== 'none'" class="acv-role-picker__foot" :data-model-picker-effort="effortView.kind">
                 <AgentThinkingSky
                     v-if="effortView.kind === 'levels'"
                     ref="skyRef"
@@ -623,6 +632,7 @@ onBeforeUnmount(() => {
                     :inherited="inherited"
                     :sky-style="props.thinkingStyle"
                     :active="open"
+                    :aura="auraRef"
                     :describedby="noteId"
                     @select="onEffort"
                 >
@@ -636,11 +646,6 @@ onBeforeUnmount(() => {
                 </AgentThinkingSky>
                 <div v-else-if="effortView.kind === 'fixed'" class="acv-role-picker__plain" data-model-picker-effort-note>
                     <span class="i-lucide-brain acv-role-picker__icon" aria-hidden="true" />{{ t("composer.model.effortFixed") }}
-                </div>
-                <div v-if="props.canManage" class="acv-role-picker__bar">
-                    <button type="button" class="acv-role-picker__manage" data-model-picker-manage @click="emit('manage'); close()">
-                        <span class="i-lucide-settings-2 acv-role-picker__icon" aria-hidden="true" />{{ t("composer.model.manage") }}
-                    </button>
                 </div>
             </div>
         </div>
@@ -670,8 +675,7 @@ onBeforeUnmount(() => {
 
 .acv-role-picker__trigger:focus-visible,
 .acv-role-picker__find:focus-visible,
-.acv-role-picker__link:focus-visible,
-.acv-role-picker__manage:focus-visible {
+.acv-role-picker__link:focus-visible {
     outline: 2px solid var(--focus-outline);
     outline-offset: 1px;
 }
@@ -746,26 +750,67 @@ onBeforeUnmount(() => {
 
 /* 外框的尺寸只在打开时定一次：切页、搜索、换模型、调思考都不改它，底舱收走的高度让给列表。 */
 .acv-role-picker {
+    --mood: 0%;
+
+    position: relative;
+    isolation: isolate;
     display: flex;
     height: min(504px, var(--reka-popover-content-available-height, 504px));
     flex-direction: column;
     overflow: hidden;
-    border-radius: inherit;
+    /* 外框的圆角去掉描边：外框里隔着一层 `display: contents`，`inherit` 取不到它。 */
+    border-radius: max(0px, calc(var(--nb-popover-radius, var(--radius-panel)) - var(--border-w)));
     outline: none;
     color: var(--text-main);
     container-type: inline-size;
     font-size: var(--text-xs);
     line-height: var(--leading-tight);
+    /* 外框透出的一圈微光，画在浮层外面，不占位置。 */
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--sky-mark) calc(var(--mood) * 0.8), transparent), 0 2px 30px -3px color-mix(in srgb, var(--sky-mark) var(--mood), transparent);
+    transition: box-shadow var(--motion-enter) var(--ease-layout);
+}
+
+.acv-role-picker[data-sky-mood="high"] {
+    --mood: 16%;
+}
+
+.acv-role-picker[data-sky-mood="xhigh"] {
+    --mood: 32%;
+}
+
+.acv-role-picker[data-sky-mood="max"] {
+    --mood: 46%;
+}
+
+/* 从下到上：气场、思考的仪器、列表与顶栏。光都在字下面，也都不接指针。 */
+.acv-role-picker__aura {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
 
 .acv-role-picker__top {
+    position: relative;
+    z-index: 1;
     display: flex;
     height: 44px;
     flex: none;
     align-items: center;
     gap: 6px;
-    padding: 0 8px;
-    border-bottom: 1px solid var(--divider, var(--border-color));
+    padding: 0 6px 0 8px;
+}
+
+/* 顶栏与列表之间只有一根两头化开的细线。 */
+.acv-role-picker__top::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--divider, var(--border-color)) 18%, var(--divider, var(--border-color)) 82%, transparent);
+    content: "";
 }
 
 .acv-role-picker__search {
@@ -779,19 +824,25 @@ onBeforeUnmount(() => {
     flex: none;
     align-items: center;
     gap: 5px;
-    margin-left: auto;
-    padding: 0 8px;
+    padding: 0 7px;
     border-radius: var(--radius-control);
     color: var(--text-secondary);
+    white-space: nowrap;
 }
 
-.acv-role-picker__find:hover,
-.acv-role-picker__manage:hover {
+/* 搜索与管理挨着，一起靠右。 */
+.acv-role-picker__find[data-model-picker-search-open] {
+    margin-left: auto;
+}
+
+.acv-role-picker__find:hover {
     background: var(--overlay-item-active, var(--bg-hover));
     color: var(--text-main);
 }
 
 .acv-role-picker__body {
+    position: relative;
+    z-index: 1;
     display: flex;
     min-height: 0;
     flex: 1;
@@ -799,7 +850,9 @@ onBeforeUnmount(() => {
     gap: 6px;
     overflow-y: auto;
     /* 右边是滚动条的槽，一直留着：两页有没有滚动条，行都一样宽。 */
-    padding: 5px 0 5px 8px;
+    padding: 5px 0 16px 8px;
+    /* 下沿没有线：行滚到底部时化进星空里。 */
+    mask-image: linear-gradient(to bottom, var(--text-main) calc(100% - 16px), transparent);
     scrollbar-gutter: stable;
     scrollbar-width: thin;
 }
@@ -855,6 +908,12 @@ onBeforeUnmount(() => {
 
 .acv-role-picker__row.is-active {
     background: color-mix(in srgb, var(--accent-main) 11%, transparent);
+}
+
+/* 极高起选中行的一头染上星辉。 */
+.acv-role-picker[data-sky-mood="xhigh"] :is(.acv-role-picker__row, .acv-model-row).is-active,
+.acv-role-picker[data-sky-mood="max"] :is(.acv-role-picker__row, .acv-model-row).is-active {
+    background: linear-gradient(to right, color-mix(in srgb, var(--accent-main) 11%, transparent) 50%, color-mix(in srgb, var(--sky-mark) 14%, transparent));
 }
 
 /* 贴着滚动区边缘的行，焦点环画在里面才不被裁掉。 */
@@ -1032,16 +1091,12 @@ onBeforeUnmount(() => {
     color: var(--text-muted);
 }
 
-/* 光可以从底舱漫进列表下沿一点；`isolation` 让画布只和底舱里的东西比前后。 */
+/* 没有分隔线，也没有底色：仪器的画布从这里往上漫进列表底下。 */
 .acv-role-picker__foot {
     position: relative;
-    display: flex;
+    z-index: 0;
     flex: none;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px 11px 7px;
-    border-top: 1px solid var(--divider, var(--border-color));
-    isolation: isolate;
+    padding: 12px 11px 13px;
 }
 
 .acv-role-picker__plain {
@@ -1077,31 +1132,13 @@ onBeforeUnmount(() => {
     flex: none;
 }
 
-.acv-role-picker__bar {
-    position: relative;
-    display: flex;
-    height: 26px;
-    align-items: center;
-    justify-content: flex-end;
-}
-
-.acv-role-picker__manage {
-    display: inline-flex;
-    height: 26px;
-    align-items: center;
-    gap: 5px;
-    margin-right: -5px;
-    padding: 0 6px;
-    border-radius: var(--radius-control);
-    color: var(--text-secondary);
-}
-
 @container (max-width: 340px) {
     .acv-role-picker__role {
         gap: 8px;
         padding: 0 6px;
     }
 
+    .acv-role-picker__find > .acv-role-picker__word,
     .acv-role-picker__fixed,
     .acv-role-picker__note .acv-role-picker__link > .acv-role-picker__icon {
         display: none;

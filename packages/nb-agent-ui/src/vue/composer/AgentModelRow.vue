@@ -15,7 +15,7 @@ const props = defineProps<{
     starred: boolean;
     canStar: boolean;
     showImageSupport: boolean;
-    /** 排在最前面的那几个：不在服务商的组里，自己带服务商的图标与名字。 */
+    /** 排在最前面的那几个：不在服务商的组里，整家用不了的原因也写在行里。 */
     card?: boolean;
 }>();
 const emit = defineEmits<{
@@ -27,7 +27,7 @@ const {t} = useAgentText();
 </script>
 
 <template>
-    <div class="acv-model-row" :class="{'is-active': props.active, 'is-off': props.reason !== null, 'is-tall': props.card || props.model.note !== undefined}" data-model-row>
+    <div class="acv-model-row" :class="{'is-active': props.active, 'is-off': props.reason !== null}" data-model-row>
         <button
             type="button"
             class="acv-model-row__pick"
@@ -37,15 +37,11 @@ const {t} = useAgentText();
             :data-roving="props.reason === null ? '' : undefined"
             @click="emit('select')"
         >
-            <AgentIcon v-if="props.card" :icon="props.group?.icon ?? null" :size="16" class="acv-model-row__icon" />
+            <AgentIcon v-if="props.group !== null" :icon="props.group.icon" :size="15" class="acv-model-row__icon" />
             <span class="acv-model-row__main">
-                <span class="acv-model-row__line">
-                    <span class="acv-model-row__name" :title="props.model.label">{{ props.model.label }}</span>
-                    <span v-if="props.model.reasoning === true" class="i-lucide-brain acv-model-row__cap" role="img" :title="t('composer.model.reasoning')" :aria-label="t('composer.model.reasoning')" />
-                    <span v-if="props.showImageSupport && !props.model.supportsImages" class="i-lucide-image-off acv-model-row__cap" role="img" :title="t('composer.model.noImages')" :aria-label="t('composer.model.noImages')" />
-                </span>
-                <span v-if="props.model.note !== undefined" class="acv-model-row__note" :title="props.model.note">{{ props.model.note }}</span>
-                <span v-else-if="props.card && props.group !== null" class="acv-model-row__note">{{ props.group.name }}</span>
+                <span class="acv-model-row__name" :title="props.model.label">{{ props.model.label }}</span>
+                <span v-if="props.model.reasoning === true" class="i-lucide-brain acv-model-row__cap" role="img" :title="t('composer.model.reasoning')" :aria-label="t('composer.model.reasoning')" />
+                <span v-if="props.showImageSupport && !props.model.supportsImages" class="i-lucide-image-off acv-model-row__cap" role="img" :title="t('composer.model.noImages')" :aria-label="t('composer.model.noImages')" />
             </span>
             <span class="acv-model-row__facts">
                 <!-- 整组的原因写在组头上，行里只写自己的；最前面那几个没有组头，两种都写。 -->
@@ -99,10 +95,6 @@ const {t} = useAgentText();
     text-align: left;
 }
 
-.is-tall > .acv-model-row__pick {
-    height: 42px;
-}
-
 .acv-model-row__pick:disabled {
     cursor: not-allowed;
 }
@@ -121,13 +113,6 @@ const {t} = useAgentText();
     display: flex;
     min-width: 0;
     flex: 1;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.acv-model-row__line {
-    display: flex;
-    min-width: 0;
     align-items: center;
     gap: 5px;
 }
@@ -159,13 +144,6 @@ const {t} = useAgentText();
     height: 12px;
     flex: none;
     color: var(--text-muted);
-}
-
-.acv-model-row__note {
-    overflow: hidden;
-    color: var(--text-muted);
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .acv-model-row__facts {

@@ -2,9 +2,11 @@
 
 import {onBeforeUnmount, watch} from "vue";
 
+import {createAura, withAura} from "./aura";
 import {armillaryBounds, createArmillary} from "./armillary";
 import {createSkyClock} from "./clock";
 import type {SkyClock, SkyInput, SkyScene} from "./clock";
+import type {AuraLayout} from "./aura";
 import {createEclipse, eclipseBounds} from "./eclipse";
 import {clamp} from "./math";
 import {createRiver, riverBounds} from "./star-river";
@@ -31,6 +33,8 @@ function blankScene(): SkyScene {
 export type ThinkingSkyOptions = {
     readonly root: () => HTMLElement | null;
     readonly canvas: () => HTMLCanvasElement | null;
+    /** 垫在整张浮层下面的画布，气场画在上面；没有时只画控件自己。 */
+    readonly aura: () => HTMLCanvasElement | null;
     /** 档名那一排：档位的横坐标从它量。 */
     readonly stops: () => HTMLElement | null;
     readonly style: () => ComposerThinkingStyle;
@@ -71,6 +75,25 @@ export function useThinkingSky(options: ThinkingSkyOptions): ThinkingSky {
         clock = null;
     }
 
+    /** 气场画布铺满浮层；它和控件的相对位置沿 `offsetParent` 量，不受入场缩放影响。 */
+    function sizeAura(aura: HTMLCanvasElement, root: HTMLElement, layout: SkyLayout): AuraLayout | null {
+        const panel = aura.parentElement;
+        if (panel === null || panel.clientWidth === 0) return null;
+        let left = 0;
+        let top = 0;
+        for (let element: HTMLElement | null = root; element !== null && element !== panel; element = element.offsetParent as HTMLElement | null) {
+            left += element.offsetLeft;
+            top += element.offsetTop;
+        }
+        const {clientWidth, clientHeight} = panel;
+        aura.width = Math.round(clientWidth * layout.ratio);
+        aura.height = Math.round(clientHeight * layout.ratio);
+        return {...layout, panelWidth: clientWidth, panelHeight: clientHeight, left, top, corner: Number.parseFloat(getComputedStyle(panel).borderTopLeftRadius) || 0};
+    }
+    function wipeAura(aura: HTMLCanvasElement | null): void {
+        if (aura !== null) aura.width = 0;
+    }
+
     /** 尺寸、档位、样式或主题变了：场景里存着按它们算好的贴图，整个重建，停在现在这一档，不播入场。 */
     function build(): void {
         stop();
@@ -87,8 +110,12 @@ export function useThinkingSky(options: ThinkingSkyOptions): ThinkingSky {
             canvas.height = Math.round(bounds.height * layout.ratio);
             Object.assign(canvas.style, {left: `${String(bounds.left)}px`, top: `${String(bounds.top)}px`, width: `${String(bounds.width)}px`, height: `${String(bounds.height)}px`});
             const context = column > 0 ? canvas.getContext("2d") : null;
+            const scene = context === null ? blankScene() : painter.create(context, root, layout);
+            const aura = options.aura();
+            const auraContext = context === null ? null : aura?.getContext("2d") ?? null;
+            const auraLayout = aura === null || auraContext === null ? null : sizeAura(aura, root, layout);
             clock = createSkyClock({
-                scene: context === null ? blankScene() : painter.create(context, root, layout),
+                scene: auraContext === null || auraLayout === null ? scene : withAura(scene, createAura(auraContext, root, auraLayout, options.style())),
                 levels,
                 index: options.index(),
                 own: options.own(),
@@ -120,22 +147,31 @@ export function useThinkingSky(options: ThinkingSkyOptions): ThinkingSky {
         motion = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
         motion?.addEventListener("change", refresh);
         document.addEventListener("visibilitychange", refresh);
-        let width = root.clientWidth;
+        const measure = (): string => `${String(root.clientWidth)} ${String(options.aura()?.parentElement?.clientHeight ?? 0)}`;
+        let size = measure();
         const resized = new ResizeObserver(() => {
-            if (root.clientWidth === width) return;
-            width = root.clientWidth;
+            if (measure() === size) return;
+            size = measure();
             build();
         });
         resized.observe(root);
+        const panel = options.aura()?.parentElement;
+        if (panel !== null && panel !== undefined) resized.observe(panel);
         const themed = new MutationObserver(build);
         themed.observe(document.documentElement, {attributes: true, attributeFilter: ["data-nb-appearance", "data-nb-theme", "style"]});
         cleanups.push(() => motion?.removeEventListener("change", refresh), () => document.removeEventListener("visibilitychange", refresh), () => resized.disconnect(), () => themed.disconnect());
         build();
     }, {flush: "post", immediate: true});
-    watch([options.style, options.active, options.home, () => options.levels().join(" ")], build, {flush: "post"});
+    // 换到不能思考的模型时控件先走、浮层还在：气场跟着收掉。元素要在卸载前记下，那时模板引用已经空了。
+    let auraKept: HTMLCanvasElement | null = null;
+    watch(options.aura, (aura) => {
+        if (aura !== null) auraKept = aura;
+    }, {flush: "post", immediate: true});
+    watch([options.style, options.active, options.home, options.aura, () => options.levels().join(" ")], build, {flush: "post"});
     onBeforeUnmount(() => {
         for (const cleanup of cleanups.splice(0)) cleanup();
         stop();
+        wipeAura(auraKept);
     });
 
     return {

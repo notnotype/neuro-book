@@ -536,8 +536,6 @@ export type ComposerModelView = {
     reasoning?: boolean;
     /** 每百万 token 的输入、输出单价。 */
     price?: {input: number; output: number} | null;
-    /** 一句话评语；没写过的不给，界面上不显示。 */
-    note?: string;
 };
 
 /** 模型角色（`roles` 非空时输入框用带角色的选择器）。 */

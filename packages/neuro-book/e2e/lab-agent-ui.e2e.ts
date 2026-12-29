@@ -834,7 +834,7 @@ test.describe("输入框", () => {
         test.setTimeout(180_000);
         const errors: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
-        const canvas = page.locator("[data-model-picker-panel] canvas");
+        const canvas = page.locator("[data-model-picker-panel] canvas[data-sky-style]");
         const level = (name: string) => page.locator(`[data-thinking-level='${name}']`);
         for (const [scene, style] of [["theme-f1", "star-river"], ["theme-f3", "eclipse"], ["roles-f2", "armillary"]] as const) {
             await page.emulateMedia({reducedMotion: "no-preference"});

@@ -355,7 +355,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "composer.model.sessionOnly": {"zh-CN": "只对这个会话生效", "en-US": "Applies to this session only"},
     "composer.model.unbound": {"zh-CN": "还没选模型", "en-US": "No model chosen"},
     "composer.model.specialist": {"zh-CN": "专门用途", "en-US": "Specialized tasks"},
-    "composer.model.search": {"zh-CN": "搜索模型、服务商或特点", "en-US": "Search models, providers or traits"},
+    "composer.model.search": {"zh-CN": "搜索模型或服务商", "en-US": "Search models or providers"},
     "composer.model.noMatch": {"zh-CN": "没有匹配的模型", "en-US": "No matching models"},
     "composer.model.reasoning": {"zh-CN": "支持推理", "en-US": "Supports reasoning"},
     "messageEditor.label": {"zh-CN": "编辑这条消息", "en-US": "Edit this message"},

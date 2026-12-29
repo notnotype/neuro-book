@@ -82,7 +82,8 @@ export function createSkyClock(options: SkyClockOptions): SkyClock {
     let stopped = false;
 
     const input = (): SkyInput => ({target, dragging, own});
-    const levelAt = (position: number): string => levels[Math.max(0, Math.min(top, Math.round(position)))] ?? "";
+    const nearest = (position: number): number => Math.max(0, Math.min(top, Math.round(position)));
+    const levelAt = (position: number): string => levels[nearest(position)] ?? "";
     const alive = (): boolean => !STILL_LEVELS.has(levelAt(target));
 
     function halt(): void {
@@ -118,6 +119,8 @@ export function createSkyClock(options: SkyClockOptions): SkyClock {
         if (landing && !dragging && Math.abs(scene.position() - target) < LANDED) {
             landing = false;
             const celebrate = wave && target === top && top > 0;
+            // 一次拨动只算一次：留着的话，之后在最高档上再往外拖一下松手又会发。
+            wave = false;
             if (celebrate) waves += 1;
             scene.land(target, celebrate);
             moving = true;
@@ -156,8 +159,8 @@ export function createSkyClock(options: SkyClockOptions): SkyClock {
         },
         drag(position) {
             dragging = true;
-            const crossed = Math.round(position) !== Math.round(target);
-            if (crossed) landing = true;
+            // 按夹回两头之后的档比：拖出头再弹回来，还是同一档。
+            if (nearest(position) !== nearest(target)) landing = true;
             target = position < 0 ? position / 4 : position > top ? top + (position - top) / 4 : position;
             wake();
         },
