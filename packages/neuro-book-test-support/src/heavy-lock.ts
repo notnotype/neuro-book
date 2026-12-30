@@ -13,8 +13,8 @@ import {mkdirSync} from "node:fs";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 
-import {resolveAgentTempRoot} from "./paths";
-import {isCiEnvironment} from "./runner-limits";
+import {resolveAgentTempRoot} from "@notnotype/neuro-book-test-support/paths";
+import {isCiEnvironment} from "@notnotype/neuro-book-test-support/runner-limits";
 
 export const HEAVY_SLOTS_ENV = "NBOOK_HEAVY_SLOTS";
 export const HEAVY_HELD_ENV = "NBOOK_HEAVY_HELD";

@@ -5,9 +5,9 @@
 import {basename, dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 
-import {acquireHeavySlot, shouldSkipPlaywrightHeavySlot} from "./heavy-lock";
+import {acquireHeavySlot, shouldSkipPlaywrightHeavySlot} from "@notnotype/neuro-book-test-support/heavy-lock";
 
-export {playwrightWorkers} from "./runner-limits";
+export {playwrightWorkers} from "@notnotype/neuro-book-test-support/runner-limits";
 
 /** 传给 `defineConfig({ globalSetup: playwrightGlobalSetup })` 的绝对路径，不受工作目录与模块解析规则影响。 */
 export const playwrightGlobalSetup = fileURLToPath(import.meta.url);

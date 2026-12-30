@@ -7,6 +7,7 @@
         "./paths": "./src/paths.ts",
         "./tmp": "./src/tmp.ts",
         "./test-path": "./src/test-path.ts",
+        "./process": "./src/process.ts",
         "./vitest": "./src/vitest.ts",
         "./playwright": "./src/playwright.ts",
         "./runner-limits": "./src/runner-limits.ts",

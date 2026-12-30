@@ -1,5 +1,5 @@
 import path from "node:path";
-import {resolveAgentTempRoot} from "./paths";
+import {resolveAgentTempRoot} from "@notnotype/neuro-book-test-support/paths";
 
 /** `testHostPath` 的父目录名；该目录由 `@notnotype/neuro-book-test-support/vitest` 的 global setup 在每次 run 前创建。 */
 export const TEST_HOST_PATHS_DIR = "test-paths";
