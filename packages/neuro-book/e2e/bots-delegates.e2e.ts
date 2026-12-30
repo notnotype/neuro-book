@@ -170,12 +170,12 @@ test("几场聊天：缺省收着；新开、切换各有各的历史；副聊�
     await expect(chat(page).getByText("副聊天的话")).toHaveCount(0);
     await releaseHeld("副聊天的话");
     await expect(row(page, side)).toHaveAttribute("data-chat-unread", "");
-    await expect(contact(page).locator("[data-messages-others-unread]")).toBeVisible();
-    await expect(contact(page).locator("[data-messages-unread]")).toHaveCount(0);
+    await expect(contact(page).locator("[data-row-unread]")).toBeVisible();
+    await expect(contact(page).locator("[data-row-count]")).toHaveCount(0);
     await row(page, side).click();
     await expect(chat(page).locator("[data-subchat-bar]")).toBeVisible();
     await expect(chat(page).getByText("副聊天收到。")).toBeVisible();
-    await expect(contact(page).locator("[data-messages-others-unread]")).toHaveCount(0);
+    await expect(contact(page).locator("[data-row-unread]")).toHaveCount(0);
 
     // 副聊天顶部轻子栏支持就地改名，改完同步到左侧名单行（C2）。
     await chat(page).locator("[data-subchat-rename]").click();

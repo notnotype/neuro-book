@@ -3,7 +3,7 @@
  * 名单里一个联系人下面的一层（同名 .md，docs/specs/bots/delegates.md“名单的三层”）：主聊天与全部副聊天、每场派出去的活、人设与记忆。
  * 纯受控：哪一层展开着、聊天与活都由宿主给，这里只画、只发 `MessagesTreeAction`；正在改名的那一行与要删的那一场是本地状态。
  */
-import {computed, nextTick, ref} from "vue";
+import {computed, nextTick, ref, watch} from "vue";
 import {AlertDialog, Button, Collapsible, DropdownMenu, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
@@ -19,7 +19,9 @@ const props = withDefaults(defineProps<{
     selectedSession: string | null;
     now: number;
     locale?: AgentLocale;
-}>(), {locale: undefined});
+    /** 要标出来的那一件活；它露出来时滚进可见处。 */
+    highlightWork?: {readonly sessionId: string; readonly workId: string} | null;
+}>(), {locale: undefined, highlightWork: null});
 
 const emit = defineEmits<{action: [action: MessagesTreeAction]}>();
 
@@ -38,6 +40,22 @@ function chatLabel(chat: MessagesChat): string {
 
 const rootRef = ref<HTMLElement | null>(null);
 const rowOf = (sessionId: string): HTMLElement | null => rootRef.value?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(sessionId)}"]`) ?? null;
+
+const isHighlight = (chat: MessagesChat, work: AgentWorkView): boolean => props.highlightWork?.sessionId === chat.sessionId && props.highlightWork.workId === work.id;
+/**
+ * 要标出的那一行挂上时滚进可见处（模板 ref，不去猜要等几拍）：它外面的两层可能正在展开，高度还在长，等祖先的动画都停了再滚，
+ * 不然滚到的是展开前的位置。动画被打断（又收起了）也算停，行已经不在就不滚。
+ */
+async function revealHighlight(row: unknown): Promise<void> {
+    if (!(row instanceof HTMLElement)) return;
+    await nextTick();
+    const moving: Promise<unknown>[] = [];
+    for (let element = row.parentElement; element !== null; element = element.parentElement) {
+        moving.push(...(element.getAnimations?.() ?? []).map((animation) => animation.finished));
+    }
+    await Promise.allSettled(moving);
+    if (row.isConnected) row.scrollIntoView({block: "nearest"});
+}
 
 // ─── 改名 ────────────────────────────────────────────────────────────────
 
@@ -106,7 +124,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
         </div>
         <ul v-if="props.tree.chats.length > 0" class="acv-tree__list">
             <li v-for="chat in props.tree.chats" :key="chat.sessionId" class="acv-tree__chat-wrap">
-                <div class="acv-tree__line" :class="{'is-current': chat.sessionId === props.selectedSession, 'has-menu': !chat.main, 'has-works': (chat.works?.length ?? 0) > 0}">
+                <div class="acv-tree__line" :class="{'is-current': chat.sessionId === props.selectedSession, 'is-waiting': chat.activity === 'waiting' && chat.unavailable === null, 'has-menu': !chat.main, 'has-works': (chat.works?.length ?? 0) > 0}">
                     <div v-if="renaming?.sessionId === chat.sessionId" class="acv-tree__rename" @keydown="onRenameKeydown" @focusout="endRename(true, false)">
                         <Input v-model="draft" size="sm" :maxlength="200" :aria-label="t('messages.tree.renameLabel')" data-chat-rename />
                     </div>
@@ -127,7 +145,6 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                             <span :class="chat.main ? 'i-lucide-house' : 'i-lucide-message-square'" class="acv-tree__icon" aria-hidden="true" />
                             <span class="acv-tree__title">{{ chat.title }}</span>
                             <span v-if="chat.unavailable !== null" class="i-lucide-circle-alert acv-tree__state acv-tree__state--fail" aria-hidden="true" />
-                            <span v-else-if="chat.activity === 'waiting'" class="acv-tree__state-dot acv-tree__state-dot--wait" aria-hidden="true" />
                             <span v-else-if="chat.activity === 'running'" class="acv-tree__spin" aria-hidden="true" />
                             <span v-if="chat.main && unreadCount(chat) > 0" class="acv-tree__count" aria-hidden="true">{{ unreadCount(chat) > 99 ? "99+" : unreadCount(chat) }}</span>
                             <span v-else-if="unreadCount(chat) > 0" class="acv-tree__dot" aria-hidden="true" />
@@ -154,8 +171,8 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                 </div>
                 <Collapsible v-if="(chat.works?.length ?? 0) > 0" :open="chat.open">
                     <ul class="acv-tree__works" :aria-label="t('messages.tree.works', {title: chat.title})" :data-chat-works="chat.sessionId">
-                        <li v-for="work in chat.works" :key="work.id" class="acv-tree__line acv-tree__line--work" :class="{'can-stop': stoppable(work)}">
-                            <button type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" :title="work.title" :data-tree-work="work.id" :data-work-state="work.state" @click="emit('action', {type: 'work.show', sessionId: chat.sessionId, id: work.id})">
+                        <li v-for="work in chat.works" :key="work.id" class="acv-tree__line acv-tree__line--work" :class="{'can-stop': stoppable(work), 'is-waiting': work.state === 'wait', 'is-highlight': isHighlight(chat, work)}">
+                            <button :ref="isHighlight(chat, work) ? (revealHighlight as never) : undefined" type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" :title="work.title" :data-tree-work="work.id" :data-work-state="work.state" :data-work-highlight="isHighlight(chat, work) ? '' : undefined" @click="emit('action', {type: 'work.show', sessionId: chat.sessionId, id: work.id})">
                                 <span class="acv-tree__work-slot" aria-hidden="true">
                                     <span v-if="work.state === 'run'" class="acv-tree__spin" />
                                     <span v-else-if="work.state === 'wait'" class="acv-tree__work-dot" data-tone="wait" />
@@ -245,7 +262,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 2px 0 4px 14px;
+    padding: 2px 0 6px 45px;
     font-size: var(--text-xs);
 }
 
@@ -284,7 +301,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     display: flex;
     align-items: center;
     border-radius: calc(var(--radius-control) - 3px);
-    transition: background-color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-base) var(--ease-layout), box-shadow var(--motion-base) var(--ease-layout);
 }
 
 .acv-tree__line--work {
@@ -292,31 +309,31 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 }
 
 .acv-tree__line:hover {
-    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
 }
 
-.acv-tree__line:hover .acv-tree__row {
-    color: var(--text-main);
+/* 选中与等用户的画法同上一层的行（AgentSessionRow）：一张微微抬起的暖纸、一层暖琥珀的底；细边只有上一层有，展开时两行挨着不会叠成两个框。 */
+.acv-tree__line.is-waiting {
+    background: color-mix(in srgb, var(--status-warning) 9%, transparent);
+}
+
+.acv-tree__line.is-waiting:hover {
+    background: color-mix(in srgb, var(--status-warning) 14%, transparent);
 }
 
 .acv-tree__line.is-current {
-    background: color-mix(in srgb, var(--bg-hover) 92%, var(--bg-sidebar));
+    background: var(--surface-elevated, var(--panel-surface));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 14%, transparent);
 }
 
-.acv-tree__line.is-current:hover {
-    background: color-mix(in srgb, var(--bg-hover) 94%, var(--text-main));
+.acv-tree__line.is-current.is-waiting {
+    background: color-mix(in srgb, var(--status-warning) 9%, var(--surface-elevated, var(--panel-surface)));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-warning) 30%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 14%, transparent);
 }
 
-:root[data-nb-appearance="dark"] .acv-tree__line:hover {
-    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
-}
-
-:root[data-nb-appearance="dark"] .acv-tree__line.is-current {
-    background: color-mix(in srgb, var(--bg-hover) 88%, var(--bg-sidebar));
-}
-
-:root[data-nb-appearance="dark"] .acv-tree__line.is-current:hover {
-    background: color-mix(in srgb, var(--bg-hover) 92%, var(--text-main));
+/* 从别处点“在会话里看”过来的那一件。 */
+.acv-tree__line.is-highlight {
+    background: var(--accent-bg);
 }
 
 .acv-tree__row {
@@ -327,7 +344,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     width: 100%;
     min-width: 0;
     height: 30px;
-    padding: 0 5px 0 8px;
+    padding: 0 10px 0 8px;
     border: 0;
     border-radius: calc(var(--radius-control) - 3px);
     background: none;
@@ -338,7 +355,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-/* 只有带派出去的活的行才在右端留出折叠箭头位；没有箭头的副聊天让时间与悬停 `…` 按钮直接齐右到 R - 5px。 */
+/* 只有带派出去的活的行才在右端留出折叠箭头位；没有箭头的副聊天让时间与悬停 `…` 按钮直接齐右，与上一层的时间同一条线。 */
 .acv-tree__line.has-works > .acv-tree__row {
     padding-inline-end: 31px;
 }
@@ -354,7 +371,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 
 .acv-tree__row--work {
     height: 28px;
-    padding: 0 5px 0 6px;
+    padding: 0 10px 0 6px;
     border-radius: calc(var(--radius-control) - 4px);
 }
 
@@ -371,13 +388,8 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 
 .acv-tree__row--quiet:hover,
 .acv-tree__files-sub .acv-tree__row:hover {
-    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
     color: var(--text-main);
-}
-
-:root[data-nb-appearance="dark"] .acv-tree__row--quiet:hover,
-:root[data-nb-appearance="dark"] .acv-tree__files-sub .acv-tree__row:hover {
-    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
 }
 
 .acv-tree__row.is-unavailable {
@@ -401,8 +413,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     height: 14px;
 }
 
-.acv-tree__work-dot,
-.acv-tree__state-dot {
+.acv-tree__work-dot {
     flex-shrink: 0;
     width: 7px;
     height: 7px;
@@ -410,7 +421,6 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     background: var(--text-muted);
 }
 
-.acv-tree__state-dot--wait,
 .acv-tree__work-dot[data-tone="wait"] {
     background: var(--status-warning-accent, var(--status-warning));
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 18%, transparent);
@@ -428,13 +438,13 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     background: var(--text-muted);
 }
 
-/* 统一全站 13px 暖琥珀旋转环（P0-7）。 */
+/* 与徽章外的运行圈同色：琥珀色只留给等用户的。 */
 .acv-tree__spin {
     flex-shrink: 0;
     width: 13px;
     height: 13px;
-    border: 1.5px solid color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 26%, transparent);
-    border-top-color: var(--status-warning-accent, var(--status-warning));
+    border: 1.5px solid color-mix(in srgb, var(--status-info) 24%, transparent);
+    border-top-color: var(--status-info);
     border-radius: 50%;
     animation: acv-tree-spin calc(var(--motion-base) * 5) var(--ease-loop) infinite;
 }
@@ -478,19 +488,13 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     text-align: end;
 }
 
+/* 与上一层行尾的未读数同一种字，不另垫一块底色。 */
 .acv-tree__count {
     flex-shrink: 0;
-    min-width: 17px;
-    height: 17px;
-    padding: 0 5px;
-    border-radius: var(--radius-pill);
-    background: var(--accent-main);
-    color: var(--text-inverse);
+    color: var(--accent-text);
     font-size: var(--text-2xs);
-    font-weight: var(--weight-strong);
     font-variant-numeric: tabular-nums;
-    line-height: 17px;
-    text-align: center;
+    font-weight: var(--weight-strong);
 }
 
 .acv-tree__dot {
@@ -555,7 +559,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
 }
 
-/* 有派出去的活的副聊天把 `…` 放在折叠箭头左侧，不与箭头重叠；没有活的副聊天直接齐右到 R - 5px。 */
+/* 有派出去的活的副聊天把 `…` 放在折叠箭头左侧，不与箭头重叠；没有活的副聊天直接齐右，与上一层的时间同一条线。 */
 .acv-tree__line.has-works .acv-tree__menu {
     right: 31px;
 }

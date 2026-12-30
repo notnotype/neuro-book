@@ -624,7 +624,6 @@
             "status": {
                 "waitingOne": "Needs your OK: {{title}}",
                 "waitingMany": "Needs your OK on {{count}}",
-                "waitingSelf": "Needs your OK",
                 "runningMany": "Working on {{count}} things",
                 "replying": "Replying…"
             }
@@ -723,8 +722,6 @@
         },
         "dispatch": {
             "untitled": "Untitled task",
-            "own": "Started by you",
-            "groupFailed": "Couldn't load the sent-out tasks",
             "line": {
                 "pending": "Needs your OK: {{what}}",
                 "pendingQuestion": "Asking you: {{what}}",
@@ -828,6 +825,14 @@
             "title": "Chat"
         },
         "session-groups": {
+            "title": "Other Sessions"
+        },
+        "bot-sessions": {
+            "title": "Bot Chats"
+        }
+    },
+    "viewContainers": {
+        "sessions-hub": {
             "title": "Sessions"
         }
     },

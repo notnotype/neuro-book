@@ -59,18 +59,23 @@ export interface ChatTreesHost {
     chatRemoved(contact: string, sessionId: string): void;
     showWork(contact: string, sessionId: string, workId: string): void;
     stopWork(sessionId: string, workId: string): void;
+    /** 哪一份名单里点的（见 `setSearchQuery`）：搜索中的展开与收起只改那一份。 */
+    readonly surface?: string;
     /** `memory` 是在资源管理器里定位到放记忆的目录；别的都是打开那个文件。 */
     openFile(file: "persona" | "memory" | "memory-file", address: string): void;
 }
 
 export interface ChatTrees {
     /** 归属插件没有几场聊天时为 null（名单里没有展开的箭头）。响应式。 */
-    treeOf(plugin: string, provider: OwnerProvider, contact: ShownContact): MessagesChatTree | null;
+    treeOf(plugin: string, provider: OwnerProvider, contact: ShownContact, surface?: string): MessagesChatTree | null;
     handle(contact: string, action: MessagesTreeAction, host: ChatTreesHost): void;
-    /** 名单搜索框有字时临时跟踪全部有聊天的 Bot，清空后回到持久化展开态。 */
-    setSearchQuery(query: string): void;
+    /** 名单搜索框有字时临时跟踪全部有聊天的 Bot，清空后回到持久化展开态。画着两份名单时各搜各的，按 `surface` 分开记。 */
+    setSearchQuery(query: string, surface?: string): void;
     dispose(): void;
 }
+
+/** 消息视图里的名单。 */
+const MAIN_SURFACE = "messages";
 
 export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
     const scope: EffectScope = effectScope(true);
@@ -80,9 +85,10 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
         const openChats = ref<ReadonlySet<string>>(new Set());
         const openFiles = ref<ReadonlySet<string>>(new Set());
         const openMemories = ref<ReadonlySet<string>>(new Set());
-        const searchNeedle = ref("");
-        /** 搜索期间用户手动切换某 Bot 展开/收起的临时覆盖，换词或清空搜索后自动复原，不污染持久化展开态（B3）。 */
-        const searchOpenOverride = ref<ReadonlyMap<string, boolean>>(new Map());
+        /**
+         * 正在搜的名单：词，与搜索期间用户手动切换某 Bot 展开、收起的临时覆盖。换词或清空后覆盖作废，不污染持久化展开态（B3）。
+         */
+        const searches = ref<ReadonlyMap<string, {readonly needle: string; readonly open: ReadonlyMap<string, boolean>}>>(new Map());
         const creating = ref<ReadonlySet<string>>(new Set());
         const problems = ref<ReadonlyMap<string, string>>(new Map());
         let disposed = false;
@@ -144,7 +150,7 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
         watch(() => {
             const keys = new Set<string>();
             for (const key of open.value) if (find(key)?.provider.chatty === true) keys.add(key);
-            if (searchNeedle.value !== "") for (const key of allChattyKeys()) keys.add(key);
+            if (searches.value.size > 0) for (const key of allChattyKeys()) keys.add(key);
             return [...keys].sort().join("\n");
         }, (joined) => {
             const wanted = new Set(joined === "" ? [] : joined.split("\n"));
@@ -243,11 +249,12 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
         }
 
         return {
-            treeOf: (plugin, provider, contact) => {
+            treeOf: (plugin, provider, contact, surface = MAIN_SURFACE) => {
                 if (!provider.chatty) return null;
                 const key = contactKey({plugin, id: contact.id});
                 const isOpen = open.value.has(key);
-                const needle = searchNeedle.value;
+                const search = searches.value.get(surface);
+                const needle = search?.needle ?? "";
                 // 收着且不在搜索时不读聊天：名单每次重画不必把每个联系人的树都算一遍。
                 if (!isOpen && needle === "") return {open: false, state: {kind: "loading"}, chats: [], creating: false, problem: null, files: null};
                 const {state, items} = provider.chats.of(contact.id);
@@ -255,7 +262,7 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                 // 搜索期间：命中 Bot 名本身时保留全量聊天与原展开态（可手动切换）；仅靠聊天标题命中时默认自动展开，且点箭头可临时收起（B3）。
                 if (needle !== "") {
                     const botNameMatches = contact.name.toLocaleLowerCase().includes(needle);
-                    const override = searchOpenOverride.value.get(key);
+                    const override = search?.open.get(key);
                     const resolvedChats = botNameMatches
                         ? allChats
                         : allChats.filter((chat) => chat.title.toLocaleLowerCase().includes(needle));
@@ -283,11 +290,11 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
             },
             handle: (key, action, host) => {
                 switch (action.type) {
-                    case "tree.toggle":
-                        if (searchNeedle.value !== "") {
-                            const next = new Map(searchOpenOverride.value);
-                            next.set(key, action.open);
-                            searchOpenOverride.value = next;
+                    case "tree.toggle": {
+                        const surface = host.surface ?? MAIN_SURFACE;
+                        const search = searches.value.get(surface);
+                        if (search !== undefined) {
+                            searches.value = new Map(searches.value).set(surface, {...search, open: new Map(search.open).set(key, action.open)});
                             if (!action.open) setProblem(key, null);
                             return;
                         }
@@ -296,6 +303,7 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                         if (!action.open) setProblem(key, null);
                         persist();
                         return;
+                    }
                     case "tree.retry": {
                         const found = find(key);
                         found?.provider.chats.reload(found.id);
@@ -354,12 +362,13 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                     }
                 }
             },
-            setSearchQuery: (query) => {
-                const next = query.trim().toLocaleLowerCase();
-                if (next !== searchNeedle.value) {
-                    searchNeedle.value = next;
-                    if (searchOpenOverride.value.size > 0) searchOpenOverride.value = new Map();
-                }
+            setSearchQuery: (query, surface = MAIN_SURFACE) => {
+                const needle = query.trim().toLocaleLowerCase();
+                if (needle === (searches.value.get(surface)?.needle ?? "")) return;
+                const next = new Map(searches.value);
+                if (needle === "") next.delete(surface);
+                else next.set(surface, {needle, open: new Map()});
+                searches.value = next;
             },
             dispose: () => {
                 disposed = true;

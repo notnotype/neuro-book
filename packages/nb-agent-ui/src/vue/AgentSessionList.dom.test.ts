@@ -29,11 +29,11 @@ describe("AgentSessionList 的行（验收 26）", () => {
         expect(rows.map((row) => row.attributes("aria-current") ?? "")).toEqual(["true", "", "", "", ""]);
         expect(rows[0]!.text()).toContain("这本书讲了什么？");
         expect(rows[0]!.text()).toContain("3 轮 · 图当目录");
-        expect(rows[0]!.get("time").text()).toBe("09:07");
+        expect(rows[0]!.text()).toContain("09:07");
         expect(rows[1]!.text()).toContain("运行中");
-        // 读屏只读一遍“运行中”：转圈对辅助技术隐藏。截断的标题悬停时看得到全文。
-        expect(rows[1]!.findAll("[role='status']").map((status) => status.element.closest("[aria-hidden='true']") !== null)).toEqual([true]);
-        expect(rows[0]!.get(".acv-sessions__name").attributes("title")).toBe("这本书讲了什么？");
+        // 读屏只读一遍“运行中”：徽章外那一圈不另给名字。截断的标题悬停时看得到全文。
+        expect(rows[1]!.findAll("[role='img'], [aria-label]")).toHaveLength(0);
+        expect(rows[0]!.get("[data-row-title]").attributes("title")).toBe("这本书讲了什么？");
         expect(rows[2]!.text()).toContain("昨天");
         expect(rows[2]!.text()).toContain("读到 38.12，早于你现在的位置");
         expect(rows[3]!.text()).toContain("未命名会话");

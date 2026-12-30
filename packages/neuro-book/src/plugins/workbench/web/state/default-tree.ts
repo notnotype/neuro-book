@@ -3,14 +3,14 @@
  */
 
 import {GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
-import {barOfRef, barRef, findTreeNode, isContainerAnchor, openPanelAtEdge, panelRef, REGION_ORIENTATION, removeTab, setActiveContainer, setContainerEntries, setSiblingShares, tabKey, treeLeaves} from "@notnotype/nb-workbench-layout";
+import {barOfRef, barRef, findTab, findTreeNode, isContainerAnchor, openPanelAtEdge, panelRef, REGION_ORIENTATION, removeTab, setActiveContainer, setContainerEntries, setSiblingShares, tabKey, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {GridExtent, GridOrientation} from "@notnotype/nb-layout";
 import type {LayoutBar, LayoutDoc, PanelName, PanelRecord} from "@notnotype/nb-workbench-layout";
 
 import {IMPLICIT_CONTAINER_PREFIX} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
 import {SHELL_ACTIVITYBAR_WIDTH, SHELL_SIZE_DEFAULTS, SHELL_STATUSBAR_HEIGHT} from "../shell/sizes";
-import {containerRegion, NO_CONTAINERS, regionAnchor, sectionLanding, settleContainers, viewHome} from "./containers";
+import {containerRegion, NO_CONTAINERS, regionAnchor, regionSections, sectionLanding, settleContainers, viewHome} from "./containers";
 import type {ContainerCatalog, ViewHome} from "./containers";
 import {createLayoutPolicy} from "./layout-constraints";
 import {viewKey} from "./layout-present";
@@ -73,9 +73,11 @@ function regionPlan(region: PanelName, catalog: ViewCatalog, containers: Contain
 /**
  * 把尚未放进文档的一个视图新建为 `region` 里 `container` 的最后一个分节（按需打开 `defaultPlaced: false` 的视图，或场景模式临时投影）。
  * 容器若是第一次进入这个区域，同步挂到区域锚 `entries` 的末尾；不切换当前容器也不改区域显隐，由调用方按需揭示。
+ * 给了 `before`（同一个容器里一个分节的面板 id）时插在它前面。
  */
-export function openNewViewSection(doc: LayoutDoc, viewId: string, region: PanelName, container: string, catalog?: ViewCatalog): {readonly ok: true; readonly doc: LayoutDoc; readonly panel: string} | {readonly ok: false; readonly code: "not-found" | "rejected"; readonly message: string} {
-    const target = sectionLanding(doc, region, container);
+export function openNewViewSection(doc: LayoutDoc, viewId: string, region: PanelName, container: string, catalog?: ViewCatalog, before?: string): {readonly ok: true; readonly doc: LayoutDoc; readonly panel: string} | {readonly ok: false; readonly code: "not-found" | "rejected"; readonly message: string} {
+    const last = sectionLanding(doc, region, container);
+    const target = last === null || before === undefined ? last : {kind: "split" as const, panel: before, edge: REGION_ORIENTATION[region] === "vertical" ? "top" as const : "left" as const};
     const anchor = regionAnchor(doc, region);
     if (target === null || anchor === null) return {ok: false, code: "not-found", message: `Not found: ${region}`};
     const policy = {...createLayoutPolicy(), newId: (kind: "panel" | "branch"): string => freeId(doc, kind === "branch" ? regionBranchBase(region) : sectionIdBase(viewId))};
@@ -191,6 +193,45 @@ function retireReplacedViews(doc: LayoutDoc, catalog: ViewCatalog): LayoutDoc {
     return next;
 }
 
+/**
+ * 声明 `defaultPlaced: false` 的视图写了同一个声明的容器时，容器一有成员就一起落位（views.md 输出 26）：打开其中一个，看到的是整个容器。
+ * 按 `order` 插进容器，不是一律排在最后。先开的那个比容器的声明早（旧布局里在自己的隐式容器里）时，那个隐式容器原地改成声明的：
+ * 入口、大小、一起待着的视图都不动。没有改动时返回原对象。
+ */
+export function placeContainerMates(original: LayoutDoc, catalog: ViewCatalog, containers: ContainerCatalog): LayoutDoc {
+    let doc = original;
+    const onDemand = homesOf([...catalog.keys()].filter((id) => catalog.get(id)?.defaultPlaced === false && containers.has(catalog.get(id)?.container ?? "")), catalog, containers);
+    for (const {viewId, home} of onDemand) {
+        if (containerRegion(doc, home.container) === null) doc = renameContainer(doc, `${IMPLICIT_CONTAINER_PREFIX}${viewId}`, home.container);
+    }
+    for (const {viewId, home, order} of onDemand) {
+        if (findTab(doc, viewKey(viewId)) !== null) continue;
+        const region = containerRegion(doc, home.container);
+        if (region === null) continue;
+        const after = regionSections(doc, region).find((section) => section.container === home.container && section.viewId !== null && catalog.get(section.viewId)?.container === home.container && (catalog.get(section.viewId)?.order ?? 0) > order);
+        const placed = openNewViewSection(doc, viewId, region, home.container, catalog, after?.panel);
+        if (placed.ok) doc = placed.doc;
+    }
+    return doc;
+}
+
+/** 把区域里的一个容器换成另一个 id；它不在区域里时返回原对象。 */
+function renameContainer(doc: LayoutDoc, from: string, to: string): LayoutDoc {
+    if (containerRegion(doc, from) === null) return doc;
+    const panels = Object.fromEntries(Object.entries(doc.panels).map(([id, panel]) => {
+        if (panel.container === from) return [id, {...panel, container: to}];
+        if (panel.entries?.includes(from) !== true) return [id, panel];
+        const {[from]: intent, ...rail} = panel.rail ?? {};
+        return [id, {
+            ...panel,
+            entries: panel.entries.filter((entry) => entry !== to).map((entry) => (entry === from ? to : entry)),
+            ...(panel.activeContainer === from ? {activeContainer: to} : {}),
+            ...(panel.rail === undefined ? {} : {rail: intent === undefined ? rail : {...rail, [to]: intent}}),
+        }];
+    }));
+    return {...doc, panels};
+}
+
 /** 读入归整搬受限视图时新建的面板与分支：id 和补位一样由视图与区域定（`freeId`），每次重算同一个。 */
 const placementPolicy: PlacementPolicy = (doc, viewId, region) => ({...createLayoutPolicy(), newId: (kind) => freeId(doc, kind === "branch" ? regionBranchBase(region) : sectionIdBase(viewId))});
 
@@ -229,8 +270,8 @@ function weighSection(before: LayoutDoc, after: LayoutDoc, added: string, catalo
  * 区域不用容器（锚上有标签）的文档不补：那种记录读不进来（`fitsSkeleton`），这里只会遇到默认布局与合骨架的记录。
  */
 export function reconcileViews(original: LayoutDoc, catalog: ViewCatalog, containers: ContainerCatalog = NO_CONTAINERS): LayoutDoc {
-    // 先摘掉被取代的旧视图、把旧记录里违反位置限制的受限视图分离出来（views.md 输出 22），再补缺的：不然没有缺失视图时直接返回，这两样永远留着。
-    const doc = settlePlacements(retireReplacedViews(original, catalog), catalog, placementPolicy);
+    // 先摘掉被取代的旧视图、把旧记录里违反位置限制的受限视图分离出来（views.md 输出 22）、同容器按需落位的补齐（输出 26），再补缺的：不然没有缺失视图时直接返回，这几样永远不做。
+    const doc = placeContainerMates(settlePlacements(retireReplacedViews(original, catalog), catalog, placementPolicy), catalog, containers);
     const present = new Set(Object.values(doc.panels).flatMap((panel) => panel.tabs.map(tabKey)));
     const missing = homesOf([...catalog.keys()].filter((id) => !present.has(viewKey(id)) && catalog.get(id)?.defaultPlaced !== false), catalog, containers);
     if (missing.length === 0) return doc === original ? doc : settleContainers(doc);

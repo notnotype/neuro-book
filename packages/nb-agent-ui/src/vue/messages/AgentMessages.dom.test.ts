@@ -166,7 +166,7 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
         wrapper.unmount();
     });
 
-    it("展开：中段是名单（顶部常驻搜索框与 Bots 标题加号）；宿主请求展开之后调 focusSearch 直接聚焦搜索框；底段的按钮展开时也在", async () => {
+    it("展开：中段是名单（顶部一行是常驻搜索框与加号）；宿主请求展开之后调 focusSearch 直接聚焦搜索框；底段的按钮展开时也在", async () => {
         const {wrapper, expanded, frame, targets} = mountFrame();
         frame().focusSearch();
         expanded.value = true;
@@ -231,7 +231,7 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
         wrapper.unmount();
     });
 
-    it("宿主不给加号（addBot 为 null）：分组头没有加号", async () => {
+    it("宿主不给加号（addBot 为 null）：没有加号", async () => {
         const {wrapper, targets} = mountFrame({expanded: true, addBot: null});
         await nextTick();
         expect(targets.main.querySelector("[data-messages-add-bot]")).toBeNull();
@@ -307,16 +307,16 @@ describe("AgentMessagesList", () => {
         await wrapper.get("[data-messages-search] input").setValue(value);
     };
 
-    it("一个 bot 一行：第二行有 status 写它（等你点头是警示、在做是蓝字），没有写最后一句话，都没有写还没有消息；未读数；选中的行；没有“Bot / 会话”两个标签", () => {
+    it("一个 bot 一行：第二行有 status 写它，没有写最后一句话，都没有写还没有消息；等用户的整行亮；未读数；选中的行；没有“Bot / 会话”两个标签", () => {
         const wrapper = list(SECTIONS);
         const rows = wrapper.findAll("[data-messages-contact]");
-        expect(rows.map((row) => row.find(".acv-messages-list__second").text())).toEqual(["这周的简报写好了。", "等你点头：查霜降的旧俗", "在做 3 件事"]);
-        expect(rows.slice(1).map((row) => row.get("[data-messages-status]").attributes("data-activity"))).toEqual(["waiting", "running"]);
-        expect(rows.map((row) => row.find("[data-messages-unread]").exists())).toEqual([true, false, false]);
+        expect(rows.map((row) => row.find("[data-row-summary]").text())).toEqual(["这周的简报写好了。", "等你点头：查霜降的旧俗", "在做 3 件事"]);
+        expect(wrapper.findAll(".is-waiting [data-messages-contact]").map((row) => row.attributes("data-messages-contact"))).toEqual(["nbook.bots/vega"]);
+        expect(rows.map((row) => row.find("[data-row-count]").exists())).toEqual([true, false, false]);
         expect(rows[0]!.attributes("aria-current")).toBe("true");
         expect(wrapper.find("[role='tablist'], [data-messages-tab], [data-messages-nav]").exists()).toBe(false);
         const quiet = list([{key: "a", state: {kind: "ready"}, contacts: [{key: "a/x", name: "安静", unread: null, activity: "idle", last: null}]}]);
-        expect(quiet.get(".acv-messages-list__second").text()).toBe("还没有消息");
+        expect(quiet.get("[data-row-summary]").text()).toBe("还没有消息");
     });
 
     it("bot 行的头像：取不出来时写名字的第一个字；换了地址再取，换回取不出来过的那个地址时也重新取", async () => {
@@ -325,7 +325,7 @@ describe("AgentMessagesList", () => {
         const row = () => wrapper.get("[data-messages-contact]");
         expect(row().get("img").attributes("src")).toBe("/avatar/lyra?v=p");
         await row().get("img").trigger("error");
-        expect([row().find("img").exists(), row().get(".acv-messages-list__avatar--initial").text()]).toEqual([false, "星"]);
+        expect([row().find("img").exists(), row().get(".acv-badge__initial").text()]).toEqual([false, "星"]);
         await wrapper.setProps({sections: at("/avatar/lyra?v=u")});
         expect(row().get("img").attributes("src")).toBe("/avatar/lyra?v=u");
         await wrapper.setProps({sections: at("/avatar/lyra?v=p")});
@@ -337,11 +337,11 @@ describe("AgentMessagesList", () => {
         const named = (name: string): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts: [{key: "nbook.bots/lyra", name, unread: 2, activity: "idle", last: null}, ...MANY[0]!.contacts.slice(1)]}];
         const wrapper = list(named("星璃"));
         const row = () => wrapper.get("[data-messages-contact='nbook.bots/lyra']");
-        expect(row().get(".acv-messages-list__name").text()).toBe("星璃");
+        expect(row().get("[data-row-title]").text()).toBe("星璃");
         await wrapper.setProps({sections: named("小璃")});
-        expect(row().get(".acv-messages-list__name").text()).toBe("小璃");
+        expect(row().get("[data-row-title]").text()).toBe("小璃");
         expect(row().attributes("aria-current")).toBe("true");
-        expect(row().find("[data-messages-unread]").exists()).toBe(true);
+        expect(row().find("[data-row-count]").exists()).toBe(true);
         await search(wrapper, "星璃");
         expect(wrapper.find("[data-messages-no-match]").exists()).toBe(true);
         await search(wrapper, "小");
@@ -857,21 +857,21 @@ describe("不归任何联系人的对话（AgentMessagesChatRow.md）", () => {
     it("与联系人按最近活动排在一起，置顶的联系人始终在前；没有单独的一组", () => {
         const wrapper = open();
         expect(order()).toEqual(["chat-new", "nbook.bots/lyra", "chat-old", "nbook.bots/vega", "nbook.bots/nova"]);
-        expect($$(".acv-messages-list__section-label").map((label) => label.textContent)).toEqual(["对话"]);
         wrapper.unmount();
         const other = open({sections: pinned});
         expect(order()).toEqual(["nbook.bots/lyra", "chat-new", "chat-old", "nbook.bots/vega", "nbook.bots/nova"]);
         other.unmount();
     });
 
-    it("一行写标题与来源，等你处理写状态，没看过的画一个点；开着的那一场标当前；搜索按标题筛", async () => {
+    it("一行写标题与来源，等用户的不写字只亮起，没看过的画一个点；开着的那一场标当前；搜索按标题筛", async () => {
         const wrapper = open({selectedSession: "chat-old"});
         const row = (id: string): HTMLElement => $(`[data-messages-chat-row="${id}"]`)!;
         expect(row("chat-old").textContent).toContain("旧稿的伏笔");
         expect(row("chat-old").textContent).toContain("Antigravity");
         expect(row("chat-new").textContent).toContain("未命名会话");
-        expect(row("chat-new").textContent).toContain("等你处理");
-        expect([row("chat-old"), row("chat-new")].map((item) => [item.getAttribute("aria-current"), item.querySelector("[data-messages-chat-unread]") !== null])).toEqual([["true", false], [null, true]]);
+        expect(row("chat-new").textContent).not.toContain("等你处理");
+        expect(row("chat-new").querySelector("[role='img']")!.getAttribute("aria-label")).toBe("等你处理");
+        expect([row("chat-old"), row("chat-new")].map((item) => [item.getAttribute("aria-current"), item.querySelector("[data-row-unread]") !== null])).toEqual([["true", false], [null, true]]);
         await wrapper.setProps({botQuery: "伏笔"});
         expect(order()).toEqual(["chat-old"]);
         wrapper.unmount();

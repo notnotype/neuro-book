@@ -4,10 +4,11 @@
  * 数据都经属性给，文字经翻译端口取（与视图同一条规则，见 `text.ts`），发出的 action 与视图同一套，宿主可以交给同一个
  * 处理函数。不持有状态：选中由 `selectedId` 受控，放在下拉里时由宿主收到 action 后关下拉。
  */
-import {Badge, Button, EmptyState, IconButton, Spinner} from "@notnotype/nb-ui/components";
+import {Button, EmptyState, IconButton, Spinner} from "@notnotype/nb-ui/components";
 
-import {formatListTime} from "../format";
+import {formatListTime, isToday} from "../format";
 import type {AgentLocale, AgentSessionListItem, AgentSessionListState, AgentViewAction} from "../types";
+import AgentSessionRow from "./AgentSessionRow.vue";
 import {provideAgentText} from "./text";
 
 type LabelKey = "title" | "create" | "loading" | "empty" | "error" | "retry" | "untitled";
@@ -59,32 +60,30 @@ function label(key: LabelKey): string {
         </EmptyState>
         <EmptyState v-else-if="props.items.length === 0" icon-class="i-lucide-messages-square" :title="label('empty')" />
         <div v-else class="acv-sessions__scroll nb-ui-scrollbar-thin overflow-y-auto">
-            <!-- list-style: none 时 Safari 会丢掉列表语义，role 写明。行占满列表宽度，外扩的焦点光晕会被滚动区裁掉，焦点画在行内（nb-ui 的内嵌焦点线）。 -->
+            <!-- list-style: none 时 Safari 会丢掉列表语义，role 写明。 -->
             <ul role="list" class="acv-sessions__list">
                 <li v-for="item in props.items" :key="item.id">
-                    <button
-                        type="button"
-                        class="acv-sessions__row nb-ui-focus-ring-inset"
-                        :aria-current="item.id === props.selectedId ? 'true' : undefined"
+                    <!-- 有提醒的不收成一行：提醒要看得到。 -->
+                    <AgentSessionRow
+                        :title="item.title === '' ? label('untitled') : item.title"
+                        :time="formatListTime(item.updatedAt, props.now, locale)"
+                        :icon="item.icon"
+                        :icon-title="item.iconTitle"
+                        :status="item.status"
+                        :summary="item.description || item.iconTitle"
+                        :unread="item.unread"
+                        :current="item.id === props.selectedId"
+                        :archived="item.archived"
+                        :compact="item.note === undefined && !isToday(item.updatedAt, props.now)"
                         :data-session="item.id"
                         @click="emit('action', {type: 'session.select', sessionId: item.id})"
                     >
-                        <span class="acv-sessions__line">
-                            <span class="acv-sessions__name" :title="item.title === '' ? undefined : item.title">{{ item.title === "" ? label("untitled") : item.title }}</span>
-                            <time class="acv-sessions__time" :datetime="new Date(item.updatedAt).toISOString()">{{ formatListTime(item.updatedAt, props.now, locale) }}</time>
-                        </span>
-                        <!-- 第二行总在：没有说明、状态与提醒的行也和别的行一样高（同一列表的行等高）。 -->
-                        <span class="acv-sessions__line acv-sessions__meta">
-                            <span class="acv-sessions__description">{{ item.description }}</span>
+                        <template #note>
                             <span v-if="item.note" class="acv-sessions__note" :title="item.note.text">
                                 <span :class="item.note.icon ?? 'i-lucide-circle-alert'" class="acv-sessions__note-icon" aria-hidden="true" /><span class="acv-sessions__note-text">{{ item.note.text }}</span>
                             </span>
-                            <!-- 旁边已有文字，转圈不再报一遍（整行是按钮，名称由内容拼出）。 -->
-                            <span v-if="item.status === 'running'" class="acv-sessions__running"><span aria-hidden="true"><Spinner size="sm" /></span>{{ t("sessions.running") }}</span>
-                            <Badge v-else-if="item.status === 'interrupted'" size="sm" variant="soft">{{ t("sessions.interrupted") }}</Badge>
-                            <Badge v-else-if="item.status === 'error'" size="sm" variant="soft" tone="danger">{{ t("sessions.failed") }}</Badge>
-                        </span>
-                    </button>
+                        </template>
+                    </AgentSessionRow>
                 </li>
             </ul>
         </div>
@@ -129,80 +128,6 @@ function label(key: LabelKey): string {
     display: flex;
     flex-direction: column;
     gap: 2px;
-}
-
-.acv-sessions__row {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    width: 100%;
-    min-width: 0;
-    border-radius: var(--radius-control);
-    padding: 7px 8px;
-    text-align: left;
-}
-
-.acv-sessions__row:hover {
-    background: var(--bg-hover);
-}
-
-.acv-sessions__row[aria-current="true"] {
-    background: var(--accent-bg);
-}
-
-/* 同一列表的行等高：两行各给固定高度，内容有无、标记与转圈都不改变行高。第二行按其中最高的 Badge sm 定高（nb-ui Badge.vue）。 */
-.acv-sessions__line {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-    height: calc(var(--text-sm) * var(--leading-ui));
-    line-height: calc(var(--text-sm) * var(--leading-ui));
-}
-
-.acv-sessions__name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-sm);
-    color: var(--text-main);
-}
-
-.acv-sessions__row[aria-current="true"] .acv-sessions__name {
-    color: var(--accent-text);
-}
-
-.acv-sessions__time {
-    flex-shrink: 0;
-    font-size: var(--text-2xs);
-    color: var(--text-muted);
-}
-
-.acv-sessions__meta {
-    align-items: center;
-    height: calc(var(--control-h-sm) * 0.68);
-    line-height: normal;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-}
-
-/* 宽度不够时说明先收完，提醒再截断（见 nb-ui 自检清单“同行两段文字一段先收”）。 */
-.acv-sessions__description {
-    flex: 1 1 0;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.acv-sessions__running {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-    color: var(--accent-text);
 }
 
 .acv-sessions__note {

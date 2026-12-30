@@ -9,14 +9,17 @@ let panelCount = 0;
  * 宿主把筛好的行给回来，按最近活动排、不按日分组（t03 决定 12）；时间列按 `now` 写，宿主要定期更新它。
  */
 import {computed, ref, watch} from "vue";
-import {Badge, DropdownMenu, IconButton, Input} from "@notnotype/nb-ui/components";
+import {Collapsible, DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
-import {formatListTime} from "../format";
+import {formatListTime, isToday} from "../format";
 import {autoExpanded, nestSessions} from "../session-nesting";
 import type {SessionNode} from "../session-nesting";
 import type {AgentLocale, AgentSessionListItem, AgentViewAction, SessionPanelFilter} from "../types";
+import AgentListSearch from "./AgentListSearch.vue";
 import AgentSessionChildRows from "./AgentSessionChildRows.vue";
+import AgentSessionRow from "./AgentSessionRow.vue";
+import type {AgentSessionRowCrew} from "./AgentSessionRow.vue";
 import {provideAgentText} from "./text";
 
 const props = withDefaults(defineProps<{
@@ -111,7 +114,25 @@ const listId = (id: string) => `${idPrefix}-children-${id}`;
 
 const countOf = (node: SessionNode): number => node.item.childCount ?? node.children.length;
 
-const STATE_KEYS = {running: "panel.state.running", waiting: "panel.state.waiting", interrupted: "panel.state.interrupted", error: "panel.state.error"} as const;
+/** 自己不在等、收着的子会话在等：展开了就由那一行自己亮。个数与提醒按全部子会话算，子会话被筛掉、没有可展开的行时也亮。 */
+const childLit = ({item, children}: SessionNode): boolean => item.childWaiting === true && (children.length === 0 || record.value[item.id] !== true);
+
+function crewOf(node: SessionNode): AgentSessionRowCrew | null {
+    if (node.children.length === 0) return null;
+    const open = record.value[node.item.id] === true;
+    return {
+        count: countOf(node),
+        open,
+        label: t("panel.children", {count: countOf(node)}),
+        icons: [...new Set(node.children.map((child) => child.item.icon ?? "i-lucide-bot"))],
+        waiting: node.item.childWaiting === true,
+        attrs: {"data-panel-children": ""},
+        ...(open ? {controls: listId(node.item.id)} : {}),
+    };
+}
+
+/** 从哪一行起不是今天：那一行前面空一点，不写日期标题。 */
+const firstEarlier = computed(() => rows.value.findIndex(({item}) => !isToday(item.updatedAt, props.now)));
 
 /**
  * 选了的过滤条件（conversation 输出 3）。只显示成过滤按钮上的条数：有没有选，面板都不多占一行，下面的列表不动。
@@ -169,16 +190,16 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
 <template>
     <div class="acv-panel" data-agent-session-panel>
         <div class="acv-panel__search">
-            <Input :model-value="props.query" size="sm" class="acv-panel__input" icon-class="i-lucide-search" :placeholder="t('panel.searchHint')" :aria-label="t('panel.search')" data-panel-search @update:model-value="emit('update:query', String($event))">
+            <AgentListSearch :model-value="props.query" :placeholder="t('panel.searchHint')" :label="t('panel.search')" data-panel-search @update:model-value="emit('update:query', $event)">
                 <template #suffix>
                     <DropdownMenu :items="filterItems" align="end" @select="onFilter">
                         <span class="acv-panel__filter">
-                            <IconButton icon-class="i-lucide-sliders-horizontal" size="xs" :class="{'acv-panel__filter-on': activeFilters.length > 0}" :title="t('panel.filter')" :aria-label="t('panel.filter')" data-panel-filter />
+                            <IconButton icon-class="i-lucide-list-filter" size="xs" :class="{'acv-panel__filter-on': activeFilters.length > 0}" :title="t('panel.filter')" :aria-label="t('panel.filter')" data-panel-filter />
                             <span v-if="activeFilters.length > 0" class="acv-panel__filter-count" data-panel-filter-count>{{ activeFilters.length }}</span>
                         </span>
                     </DropdownMenu>
                 </template>
-            </Input>
+            </AgentListSearch>
             <IconButton icon-class="i-lucide-square-pen" size="sm" :title="t('panel.create')" :aria-label="t('panel.create')" data-panel-create @click="emit('action', {type: 'session.create'})" />
         </div>
         <div class="acv-panel__list">
@@ -187,57 +208,50 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
             <h3 v-if="props.listTitle !== null" class="acv-panel__list-title" data-panel-list-title>{{ props.listTitle }}</h3>
             <p v-if="props.error !== null" class="acv-panel__empty" role="alert">{{ props.error }}</p>
             <p v-if="props.error === null && props.items.length === 0" class="acv-panel__empty">{{ props.loading ? t("panel.loading") : t("panel.empty") }}</p>
-            <template v-for="{item, children} in rows" :key="item.id">
-                <div class="acv-panel__row" :class="{'is-current': item.id === props.selectedId, 'is-archived': item.archived === true, 'is-dimmed': item.dimmed === true, 'has-children': children.length > 0}">
-                    <button type="button" class="acv-panel__open" :aria-current="item.id === props.selectedId ? 'true' : undefined" data-panel-row :data-session="item.id" @click="emit('action', {type: 'session.select', sessionId: item.id})">
-                        <span :class="[item.icon ?? 'i-lucide-bot', 'acv-panel__icon']" :title="item.iconTitle" aria-hidden="true" />
-                        <span class="acv-panel__body">
-                            <span class="acv-panel__line">
-                                <Transition name="acv-panel-dot">
-                                    <span v-if="item.unread === true" class="acv-panel__unread" data-panel-unread><span class="sr-only">{{ t("panel.unread") }}</span></span>
-                                </Transition>
-                                <span class="acv-panel__title">{{ item.title || t("header.untitled") }}</span>
-                                <span class="acv-panel__time">{{ formatListTime(item.updatedAt, props.now, locale) }}</span>
-                            </span>
-                            <span class="acv-panel__line acv-panel__line--second">
-                                <span class="acv-panel__description">{{ item.description }}</span>
-                                <Badge v-if="item.archived === true" size="sm" tone="neutral" variant="soft">{{ t("panel.archivedTag") }}</Badge>
-                                <span v-if="item.status !== 'idle'" class="acv-panel__state" :data-state="item.status">{{ t(STATE_KEYS[item.status]) }}</span>
-                                <!-- 个数与提醒按全部子会话算：子会话被筛掉、没有可展开的行时也写出来 -->
-                                <span v-else-if="item.childWaiting === true && (children.length === 0 || record[item.id] !== true)" class="acv-panel__state" data-state="child-waiting">{{ t("panel.childWaiting") }}</span>
-                            </span>
-                            <span v-if="item.dimmed === true" class="sr-only">{{ t("panel.ancestor") }}</span>
-                        </span>
-                    </button>
-                    <!-- 与打开会话的按钮并列：折叠子会话不打开会话 -->
-                    <button
-                        v-if="children.length > 0"
-                        type="button"
-                        class="acv-panel__kids"
-                        :aria-expanded="record[item.id] === true"
-                        :aria-controls="record[item.id] === true ? listId(item.id) : undefined"
-                        data-panel-children
-                        @click="toggle(item.id)"
-                    >
-                        {{ t("panel.children", {count: countOf({item, children})}) }}<span :class="record[item.id] === true ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" aria-hidden="true" />
-                    </button>
-                    <span class="acv-panel__more">
-                        <DropdownMenu :items="rowMenu(item)" align="end" @select="onRowMenu(item, $event)">
+            <template v-for="(node, index) in rows" :key="node.item.id">
+                <AgentSessionRow
+                    class="acv-panel__row"
+                    :class="{'acv-panel__row--earlier': index > 0 && index === firstEarlier}"
+                    :title="node.item.title || t('header.untitled')"
+                    :time="formatListTime(node.item.updatedAt, props.now, locale)"
+                    :icon="node.item.icon"
+                    :icon-title="node.item.iconTitle"
+                    :status="node.item.status"
+                    :lit="childLit(node)"
+                    :summary="node.item.description || node.item.iconTitle"
+                    :unread="node.item.unread"
+                    :current="node.item.id === props.selectedId"
+                    :archived="node.item.archived"
+                    :dimmed="node.item.dimmed"
+                    :compact="!isToday(node.item.updatedAt, props.now)"
+                    :crew="crewOf(node)"
+                    data-panel-row
+                    :data-session="node.item.id"
+                    @click="emit('action', {type: 'session.select', sessionId: node.item.id})"
+                    @toggle-crew="toggle(node.item.id)"
+                >
+                    <template #note>
+                        <span v-if="childLit(node)" class="sr-only">{{ t("panel.childWaiting") }}</span>
+                        <span v-if="node.item.dimmed === true" class="sr-only">{{ t("panel.ancestor") }}</span>
+                    </template>
+                    <template #ops>
+                        <DropdownMenu :items="rowMenu(node.item)" align="end" @select="onRowMenu(node.item, $event)">
                             <IconButton icon-class="i-lucide-ellipsis" size="xs" :title="t('panel.more')" :aria-label="t('panel.more')" data-panel-more />
                         </DropdownMenu>
-                    </span>
-                </div>
-                <AgentSessionChildRows
-                    v-if="children.length > 0 && record[item.id] === true"
-                    :list-id="listId(item.id)"
-                    :id-prefix="idPrefix"
-                    :nodes="children"
-                    :selected-id="props.selectedId"
-                    :expanded="record"
-                    :label="item.title || t('header.untitled')"
-                    @select="emit('action', {type: 'session.select', sessionId: $event})"
-                    @toggle="toggle"
-                />
+                    </template>
+                </AgentSessionRow>
+                <Collapsible v-if="node.children.length > 0" :open="record[node.item.id] === true">
+                    <AgentSessionChildRows
+                        :list-id="listId(node.item.id)"
+                        :id-prefix="idPrefix"
+                        :nodes="node.children"
+                        :selected-id="props.selectedId"
+                        :expanded="record"
+                        :label="node.item.title || t('header.untitled')"
+                        @select="emit('action', {type: 'session.select', sessionId: $event})"
+                        @toggle="toggle"
+                    />
+                </Collapsible>
             </template>
         </div>
     </div>
@@ -257,14 +271,7 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
     flex-shrink: 0;
     align-items: center;
     gap: 4px;
-    padding: 8px 8px 4px;
-}
-
-/* 过滤按钮在框里右端：框的右内边距收窄，按钮贴着边框。 */
-.acv-panel__input {
-    flex: 1;
-    min-width: 0;
-    padding-inline-end: 2px;
+    padding: 6px 8px;
 }
 
 .acv-panel__filter-on {
@@ -293,10 +300,21 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
 }
 
 .acv-panel__list {
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: 2px;
     min-height: 0;
     overflow: auto;
-    padding: 4px;
+    padding: 2px 8px 10px;
+}
+
+.acv-panel__row {
+    flex-shrink: 0;
+}
+
+.acv-panel__row--earlier {
+    margin-top: 8px;
 }
 
 .acv-panel__list-title {
@@ -309,178 +327,9 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
 
 .acv-panel__empty {
     margin: 0;
-    padding: 16px 8px;
+    padding: 20px 8px;
     color: var(--text-muted);
     font-size: var(--text-xs);
     text-align: center;
-}
-
-
-.acv-panel__row {
-    position: relative;
-    border-radius: 6px;
-}
-
-.acv-panel__row:hover {
-    background: var(--bg-hover);
-}
-
-.acv-panel__row.is-current {
-    background: var(--accent-bg);
-}
-
-.acv-panel__open {
-    display: flex;
-    gap: 8px;
-    width: 100%;
-    padding: 6px 8px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
-.acv-panel__row.is-archived .acv-panel__title,
-.acv-panel__row.is-dimmed .acv-panel__title {
-    color: var(--text-muted);
-}
-
-/* “N 个子代理”在第二行右边：第二行给它让出位置，左边不留空槽。 */
-.acv-panel__row.has-children .acv-panel__line--second {
-    padding-right: 7em;
-}
-
-.acv-panel__kids {
-    position: absolute;
-    right: 8px;
-    bottom: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    max-width: 6.5em;
-    overflow: hidden;
-    padding: 0 4px;
-    text-overflow: ellipsis;
-    border: 0;
-    border-radius: var(--radius-control);
-    background: none;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: var(--text-2xs);
-    white-space: nowrap;
-    cursor: pointer;
-}
-
-.acv-panel__kids:hover {
-    background: var(--bg-hover);
-}
-
-.acv-panel__state[data-state="child-waiting"] {
-    color: var(--status-warning);
-}
-
-.acv-panel__icon {
-    flex-shrink: 0;
-    width: 16px;
-    height: 16px;
-    margin-top: 2px;
-    color: var(--text-secondary);
-}
-
-.acv-panel__body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-}
-
-.acv-panel__line {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-}
-
-.acv-panel__line--second {
-    min-height: 16px;
-    font-size: var(--text-xs);
-}
-
-.acv-panel__unread {
-    flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--accent-main);
-}
-
-.acv-panel-dot-enter-active,
-.acv-panel-dot-leave-active {
-    transition: opacity var(--motion-fast) var(--ease-layout);
-}
-
-.acv-panel-dot-enter-from,
-.acv-panel-dot-leave-to {
-    opacity: 0;
-}
-
-.acv-panel__title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.acv-panel__time {
-    flex-shrink: 0;
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-}
-
-.acv-panel__description {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-muted);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.acv-panel__state {
-    flex-shrink: 0;
-    color: var(--text-secondary);
-    font-size: var(--text-2xs);
-}
-
-.acv-panel__state[data-state="running"],
-.acv-panel__state[data-state="waiting"] {
-    color: var(--accent-text);
-}
-
-.acv-panel__state[data-state="error"] {
-    color: var(--status-danger);
-}
-
-/* 悬停才出现，占时间的位置；键盘走到它时也要看得见。 */
-.acv-panel__more {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    opacity: 0;
-}
-
-.acv-panel__row:hover .acv-panel__more,
-.acv-panel__row:focus-within .acv-panel__more {
-    opacity: 1;
-}
-
-.acv-panel__row:hover .acv-panel__time,
-.acv-panel__row:focus-within .acv-panel__time {
-    visibility: hidden;
 }
 </style>

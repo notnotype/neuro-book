@@ -607,8 +607,6 @@ export default {
     messages: {
         tabBot: "Bot",
         tabSessions: "会话",
-        botsHeading: "Bots",
-        chatsHeading: "对话",
         search: "搜索 bot",
         searchHint: "搜索",
         searchAll: "搜索 Bot 或聊天",

@@ -69,7 +69,8 @@ test.afterAll(async () => {
 test.use({viewport: {width: 1440, height: 900}});
 
 const CONVERSATION_VIEW = "nbook.agent.conversation";
-const SESSIONS_VIEW = "nbook.agent.session-groups";
+/** “会话”容器（输出 82）：上面 Bot 对话、下面普通会话；默认不占席位，经命令“搜索会话”落位后才有入口。 */
+const SESSIONS_CONTAINER = "nbook.agent.sessions-hub";
 /** “扮演”的设定与存档视图：缺省也在右栏，排在最后。 */
 const ROLEPLAY_RADAR_VIEW = "nbook.roleplay.radar";
 /** 工作流插件的“工作流运行”视图。 */
@@ -89,7 +90,8 @@ const listPanel = (page: Page) => page.locator("[data-messages-list-panel]");
 const regionToggle = (page: Page) => page.locator('[data-titlebar-layout="auxiliarybar"]');
 const band = (page: Page) => rail(page).locator("[data-tool-band]");
 const entryOf = (page: Page, view: string) => band(page).locator(`[data-tool-entry="view:${view}"]`);
-/** “会话”视图（输出 82）：会话面板的搜索、过滤、新对话与“自己开的”列表在它里面。 */
+const sessionsEntry = (page: Page) => band(page).locator(`[data-tool-entry="${SESSIONS_CONTAINER}"]`);
+/** “普通会话”（输出 82）：会话面板的搜索、过滤、新对话与列表在它里面。 */
 const groupsView = (page: Page) => page.locator("[data-session-groups]");
 /** `data-panel-search` 是搜索框的外框（里面有过滤按钮），输入框在里面。 */
 const panelSearchBox = (page: Page) => groupsView(page).locator("[data-panel-search]");
@@ -111,9 +113,9 @@ async function palette(page: Page, text: string): Promise<void> {
     await page.keyboard.press("Enter");
 }
 
-/** 点入口带上“会话”的入口，等视图出来（已是当前时不点：点当前的入口是收起区域）。 */
+/** 揭示“会话”，等“普通会话”出来；经命令，不依赖入口在不在。 */
 async function showSessionsView(page: Page): Promise<void> {
-    if (!(await groupsView(page).isVisible())) await entryOf(page, SESSIONS_VIEW).click();
+    if (!(await groupsView(page).isVisible())) await palette(page, "搜索会话");
     await expect(groupsView(page)).toBeVisible();
 }
 
@@ -261,14 +263,14 @@ test("揭示：右栏隐藏后点右轨里的 bot，右栏回来、聊天区换�
     await expect(input(page)).toBeFocused();
 });
 
-// 覆盖 conversation.md 输出 57“打开”、82（“自己开的”点一行同会话面板，在消息视图里打开）：右栏隐藏时点入口带上的“会话”先显示右栏；
+// 覆盖 conversation.md 输出 57“打开”、82（普通会话点一行同会话面板，在消息视图里打开）：右栏隐藏时点入口带上的“会话”先显示右栏；
 // 点一行回到消息视图、聊天区换成那个会话，焦点在输入框。
-test("“会话”视图：右栏隐藏时点它的入口先显示右栏；点“自己开的”一行回到消息视图、换成那个会话，焦点在输入框", async ({page}) => {
+test("“会话”视图：右栏隐藏时点它的入口先显示右栏；点普通会话的一行回到消息视图、换成那个会话，焦点在输入框", async ({page}) => {
     await openWorkbench(page);
     await createSession(page, "揭示用的会话");
     await openLyra(page);
     await hideRegion(page);
-    await entryOf(page, SESSIONS_VIEW).click();
+    await sessionsEntry(page).click();
     await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "true");
     await expect(groupsView(page)).toBeVisible();
     // 消息视图被盖住时 bot 头像照样在侧轨上（常驻的视图段），不画当前那一圈。
@@ -295,9 +297,10 @@ test("“会话”视图是当前时点星璃的头像：切回消息视图、�
 // 覆盖 conversation.md 输出 57“打开”、82：右栏隐藏时在“会话”视图里新建，回到消息视图出现新会话的第一屏，焦点在聊天输入框。
 test("新对话：在“会话”视图里新建，回到消息视图出现第一屏，焦点在输入框", async ({page}) => {
     await openWorkbench(page);
+    await showSessionsView(page);
     await openLyra(page);
     await hideRegion(page);
-    await entryOf(page, SESSIONS_VIEW).click();
+    await sessionsEntry(page).click();
     await expect(groupsView(page)).toBeVisible();
     await createButton(page).click();
     await choosePickedProfile(page);
@@ -440,7 +443,7 @@ test("展开时的版式：顶行横排入口带、名单在它下面；只剩�
     await expect(rail(page)).toHaveAttribute("data-rail-state", "collapsed");
 
     // 布局按客户端存，每个用例是新的客户端：移走它们不影响别的用例。
-    for (const view of [CHAPTER_CHEAT, SESSIONS_VIEW, ROLEPLAY_RADAR_VIEW, WORKFLOW_RUNS_VIEW]) {
+    for (const view of [CHAPTER_CHEAT, ROLEPLAY_RADAR_VIEW, WORKFLOW_RUNS_VIEW]) {
         await entryOf(page, view).click({button: "right"});
         await page.getByRole("menuitem", {name: "移到侧栏", exact: true}).click();
     }

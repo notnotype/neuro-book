@@ -5,28 +5,28 @@
 
 # AgentMessagesList
 
-“消息”视图的名单（docs/specs/agent/conversation.md 输出 1–3、57，docs/specs/bots/view.md 输出 2、10）：IM 式的联系人列表，一个 bot 一行，顶上一行是搜索与加号。它是消息视图段展开时的内容（`AgentMessagesSegment`）；视图段收起时名单拿掉，搜索词经 `v-model:botQuery` 留在宿主。会话面板不在这里，在单独的“会话”视图（docs/specs/agent/conversation.md 输出 82）。
+“消息”视图的名单（docs/specs/agent/conversation.md 输出 1–3、57，docs/specs/bots/view.md 输出 2、10）：IM 式的联系人列表，一个 bot 一行，顶上一行是搜索与加号。它是消息视图段展开时的内容（`AgentMessagesSegment`）；视图段收起时名单拿掉，搜索词经 `v-model:botQuery` 留在宿主。“Bot 对话”视图放的也是它（不给 `chats`），会话面板在它下面的“普通会话”视图里（docs/specs/agent/conversation.md 输出 82）。
 
 ## 布局与交互
 
-- 顶部（`data-messages-head`）：画在名单最上面，包含两行：
-  - 常驻搜索框（`data-messages-search`）：圆角浅底输入框，提示“搜索 Bot 或聊天”，实时按 Bot 名字与聊天标题筛选（大小写不分；Bot 名字未命中但子聊天命中时自动展开显示命中项）。有字时右端显示清空按钮（`data-messages-search-close`）。框里 `Esc`：有字先清空；已空时发 `escape-search`，宿主把焦点交回聊天输入框。
-  - `Bots` 分组标题行：左端写“Bots”，右端是加号（`data-messages-add-bot`，宿主给了 `addBot` 才有），点了出浮层（nb-ui `Popover`，贴着按钮右对齐），内容是 `AgentAddBot`；开合经 `add-bot-open` 交宿主，`addBot.open` 受控。
+- 顶部一行（`data-messages-head`），没有分组标题：
+  - 搜索凹槽（`data-messages-search`，[`AgentListSearch`](../AgentListSearch.md)）：提示“搜索 Bot 或聊天”，按 Bot 名字与聊天标题筛选（大小写不分；Bot 名字未命中但子聊天命中时自动展开显示命中项）。有字时右端显示清空按钮（`data-messages-search-close`）。框里 `Esc`：有字先清空；已空时发 `escape-search`，宿主把焦点交回聊天输入框。
+  - 右端是加号（`data-messages-add-bot`，宿主给了 `addBot` 才有），点了出浮层（nb-ui `Popover`，贴着按钮右对齐），内容是 `AgentAddBot`；开合经 `add-bot-open` 交宿主，`addBot.open` 受控。
 - 一行一个联系人：
-  - 34×34 圆角方头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取，换回取不出来过的地址也重新取）、名字、时间（`last.at`，同会话列表的时间列）；
-  - 第二行：联系人带 `status` 时写它（`data-messages-status`，`data-activity` 是 `waiting` 或 `running`：等你点头是警示色，在做是强调色），没有时写最后一句话（`last.text`），都没有写淡色的“还没有消息”。写什么由宿主按 docs/specs/bots/view.md 输出 2 的次序定；
-  - 右边是未读数胶囊（正整数才写）；
-  - 选中的行底色轻暖凸显，`aria-current`；
+  - 画成 [`AgentSessionRow`](../AgentSessionRow.md)：28px 圆角方头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取）、名字、时间（`last.at`）；
+  - 第二行：联系人带 `status` 时写它，没有时写最后一句话（`last.text`），都没有写“还没有消息”。写什么由宿主按 docs/specs/bots/view.md 输出 2 的次序定；
+  - 等用户的整行亮起、头像外一圈警示色，在跑的头像外转着一段弧；圈上带读屏名；
+  - 有新话时头像左边固定的一格里画点（`data-row-unread`），未读数写在第二行右端（`data-row-count`，正整数才写）；只有副聊天有新话（`othersUnread`）时只画点；
+  - 选中的行是微微抬起的一张纸，`aria-current`；
   - 置顶的行（`pinnedAt` 不为空）在名字后面画一个淡色的小图钉，行上写 `data-contact-pinned`；图钉出现与消失淡入淡出（`opacity`，`--motion-fast`）。行的读屏文字多一段只给读屏的“已置顶”，不写 `aria-label`：行的读屏名由名字、时间、第二行、未读拼成，写了会把它们盖掉；
   - 首行右端操作组（与行是并列的兄弟，右缘与下级时间戳/箭头严格对齐，不压第二行摘要与未读徽标）：支持树时在折叠箭头旁放轻量 `+` 新建聊天图标按钮（`data-messages-contact-new-chat` / `data-chat-new`，带 tooltip“新建聊天”与读屏名，`creating` 时转圈禁点）；静息时仅留折叠箭头，让首行时间列与下方各行齐右；悬停、聚焦（`:focus-within`）或菜单开着时，首行时间平滑让位并露出“更多”（`data-messages-contact-more`）与 `+`；藏着时不接指针，点在那里的是这一行，键盘 Tab 仍可达。没有悬停的设备（`@media (hover: none)`，触屏）上操作组一直露着，首行时间一直让位。
-- 联系人带 `tree` 时行尾多一个箭头（`data-messages-tree-toggle`，`aria-expanded`），点了发 `tree`（`tree.toggle`）；展开着时行下面是 `AgentChatTree`（几场聊天、派出去的活、人设与记忆），当前的底色标在里面开着的那一场上，联系人这一行只加重名字。点联系人的行照旧发 `open-contact`，不展开。搜索中也能展开。
-- 联系人的 `othersUnread` 为真（副聊天有新话）时头像右下角一个柔和的点（`data-messages-others-unread`），不并进未读数；出现与消失淡入淡出。
+- 联系人带 `tree` 时第二行右端是展开钮（`data-messages-tree-toggle`，几场聊天与箭头，`aria-expanded`；还没读到时不写数），点了发 `tree`（`tree.toggle`）；展开着时行下面是 `AgentChatTree`（几场聊天、派出去的活、人设与记忆），当前的底色标在里面开着的那一场上，联系人这一行只加重名字。点联系人的行照旧发 `open-contact`，不展开。搜索中也能展开。
 - 置顶菜单（docs/specs/agent/conversation.md 输出 53 的“置顶入口”）：在行上按右键、`ContextMenu` 键或 Shift+F10，或点“更多”，出 nb-ui 的 `ContextMenu`，只有一项：没置顶时是“置顶”，置顶了是“取消置顶”（按菜单开着时联系人的 `pinnedAt` 写）。选了发 `pin-contact`（联系人 key、目标值与 `settled`），不改本地的次序：宿主调置顶，按新次序交回 `sections`，这次置顶有了结果（成功、失败、没有变化）时调 `settled`，成功的在调之前已交回新次序。搜索中的行同样有。菜单开着时这个联系人从 `sections` 里没了，菜单关掉。键盘打开时菜单在行的左下，“更多”打开时在按钮下面，右键在指针处。联系人的 `pinnable` 为 false（宿主的贡献方不支持置顶）时这一行没有菜单：不画“更多”，时间不让位，右键与按键不拦。
 - 焦点：菜单因选了菜单项、`Esc` 或 `Tab` 关掉时，焦点回到打开它的那一行或那个“更多”按钮；点到菜单外关掉的，焦点已随用户走，不抢。`sections` 的次序变了（宿主重排）时，焦点在某一行或它的“更多”上的，重排之后仍在这个联系人的同一个元素上，不滚动（浏览器里被搬动的节点会丢焦点）。
 - 用户经菜单置顶或取消置顶的那一行：等 `sections` 里它的置顶状态变成选的那样（宿主重排之后），把它滚进列表区的视野（贴最近的一边，只滚列表区）；收到消息引起的重排不滚动。只等这一次置顶的结果：宿主调 `settled` 之后的这一轮刷新里还没变成选的那样（失败、没有变化），就不再等，之后别的窗口或侧轨头像让这一行换位都不滚。
 - 行换位置时有移动的过渡（`transform`，`--motion-move` 配 `--ease-layout`），只在行的集合没变、不在搜索、不是第一次有最后一句话（之前每个联系人的 `last` 都是 null）时有；其余直接换位。行只是换位置，出现与消失不做过渡。
 - 联系人按 `sections` 分段（每个贡献方一段，段之间不画标题）：加载中写“正在加载…”；失败写原因与“重试”（发 `retry-contacts`）；所有段都读到了、一个联系人都没有时写“还没有 bot”。搜索没有命中写“没有匹配的 bot”。
-- `chats` 里是不归任何联系人的对话，每场一行（[`AgentMessagesChatRow`](AgentMessagesChatRow.md)）：排在第一段里，按 `at` 与没置顶的联系人的 `last.at` 比先后，置顶的联系人始终在前；没有单独的一组。有它们时分组标题写“对话”，没有时仍写“Bots”。搜索按标题筛。点行与行菜单都发 `chat`。
+- `chats` 里是不归任何联系人的对话，每场一行（[`AgentMessagesChatRow`](AgentMessagesChatRow.md)）：排在第一段里，按 `at` 与没置顶的联系人的 `last.at` 比先后，置顶的联系人始终在前；没有单独的一组。搜索按标题筛。点行与行菜单都发 `chat`。
 - 名单自己不定宽，宽由外框给（视图段展开的宽度）；行内文字单行省略号截断，时间与未读数固定在右边。
 
 ## 数据
@@ -50,6 +50,8 @@ type AgentMessagesListProps = {
     headTarget?: HTMLElement | null;
     /** “添一位 Bot”的浮层状态（`AgentAddBot`）；null 时没有加号。 */
     addBot?: MessagesAddBot | null;
+    /** 要标出来的一件派出去的活（AgentChatTree）；它的联系人与聊天由宿主展开。默认 null。 */
+    highlightWork?: {readonly sessionId: string; readonly workId: string} | null;
 };
 
 type AgentMessagesListEmits = {
@@ -84,7 +86,7 @@ type AgentMessagesListEmits = {
 ## 不支持
 
 - 不排序：联系人按宿主给的顺序（置顶在前、其余按最近消息的显示次序由宿主排好，docs/specs/agent/conversation.md 输出 53）；`pinnedAt` 在这里只看有没有，不比大小。
-- 不画没有归属的会话：它们在“会话”视图（docs/specs/agent/conversation.md 输出 82）。
+- 不画普通会话：除了宿主经 `chats` 给的那几场，都在“普通会话”视图（docs/specs/agent/conversation.md 输出 82）。
 - 不自己算第二行：等你点头、在做写什么由宿主给 `status`。
 
 ## 隐藏通道理由

@@ -75,6 +75,25 @@ describe("AgentChatTree 列出什么", () => {
         expect(actionsOf(view).slice(1)).toEqual([{type: "work.stop", sessionId: "main", id: "a"}, {type: "work.show", sessionId: "main", id: "b"}]);
     });
 
+    it("宿主要标出的那一件在它展开时标出、滚进可见处，别的不标", async () => {
+        const scrolled: (string | undefined)[] = [];
+        const original = HTMLElement.prototype.scrollIntoView;
+        HTMLElement.prototype.scrollIntoView = function scroll(this: HTMLElement) {
+            scrolled.push(this.outerHTML.match(/data-tree-work="([^"]*)"/u)?.[1]);
+        };
+        try {
+            const view = mountTree(tree());
+            await view.setProps({highlightWork: {sessionId: "main", workId: "b"}, tree: tree({chats: [{...MAIN, open: true}]})});
+            await flushPromises();
+            expect(view.findAll("[data-work-highlight]").map((row) => row.html().match(/data-tree-work="([^"]*)"/u)?.[1])).toEqual(["b"]);
+            expect(scrolled).toEqual(["b"]);
+            await view.setProps({highlightWork: null});
+            expect(view.find("[data-work-highlight]").exists()).toBe(false);
+        } finally {
+            HTMLElement.prototype.scrollIntoView = original;
+        }
+    });
+
     it("读失败写原因与重试，上次读到的照列；树底部不再画独占一行的“+ 新聊天”，错误原因仍显示", async () => {
         const view = mountTree(tree({state: {kind: "failed", message: "读不到聊天（disconnected）。"}}));
         expect(view.get("[data-chat-tree-failed]").text()).toContain("读不到聊天");
@@ -150,7 +169,7 @@ describe("名单里的入口", () => {
     it("箭头只展开、不打开聊天；展开后当前标在里面那一场，联系人行不再是底色；没有几场聊天的没有箭头", async () => {
         const view = mount(AgentMessagesList, {props: {sections: sections(false), selectedContact: "nbook.bots/lyra", selectedSession: "side", now: NOW, locale: "zh-CN"}, attachTo: document.body});
         expect(view.findAll("[data-messages-tree-toggle]").map((button) => button.attributes("data-messages-tree-toggle"))).toEqual(["nbook.bots/lyra"]);
-        expect(view.find("[data-messages-others-unread]").exists()).toBe(true);
+        expect(view.find("[data-row-unread]").exists()).toBe(true);
         await view.get("[data-messages-tree-toggle]").trigger("click");
         expect(view.emitted("tree")).toEqual([["nbook.bots/lyra", {type: "tree.toggle", open: true}]]);
         expect(view.emitted("open-contact")).toBeUndefined();

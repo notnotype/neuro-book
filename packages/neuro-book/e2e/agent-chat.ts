@@ -49,8 +49,8 @@ export async function choosePickedProfile(page: Page, name = "写作助手"): Pr
 }
 
 /**
- * 揭示“会话”视图（docs/specs/agent/conversation.md 输出 82），返回它的根：经命令“搜索会话”，不依赖它的入口停在哪一栏；
- * 搜索框随之拿到焦点。会话面板（搜索、过滤、新对话、“自己开的”列表）在里面。
+ * 揭示“会话”容器里的“普通会话”（docs/specs/agent/conversation.md 输出 82），返回它的根：经命令“搜索会话”，不依赖它的入口停在哪一栏；
+ * 搜索框随之拿到焦点。会话面板（搜索、过滤、新对话与列表）在里面；它上面是“Bot 对话”（`[data-bot-sessions]`）。
  */
 export async function openSessionsView(page: Page): Promise<Locator> {
     await page.keyboard.press("Control+Shift+P");

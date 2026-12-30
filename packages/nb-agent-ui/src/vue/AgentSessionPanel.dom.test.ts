@@ -1,6 +1,6 @@
 import {mount} from "@vue/test-utils";
 import {nextTick} from "vue";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import type {AgentSessionListItem} from "../types";
 import AgentSessionPanel from "./AgentSessionPanel.vue";
@@ -30,14 +30,29 @@ async function openFilter(view: ReturnType<typeof panel>): Promise<HTMLElement[]
 }
 
 describe("AgentSessionPanel", () => {
-    it("按最近活动排、不按日分组（没有分组标题）；图标写 Profile 名字；状态写明；未命名有占位", () => {
+    it("照宿主的次序列出，没有分组标题；图标写 Profile 名字；未命名有占位；选中与归档各标一行", () => {
         const view = panel();
-        expect(view.find(".acv-panel__group").exists()).toBe(false);
-        expect(view.findAll(".acv-panel__state").map((node) => node.text())).toEqual(["运行中", "等你处理", "已中断"]);
-        expect(view.get(".acv-panel__icon").attributes("title")).toBe("写作助手");
-        expect(view.findAll(".acv-panel__title").map((node) => node.text())).toContain("未命名会话");
-        expect(view.findAll(".acv-panel__row.is-current")).toHaveLength(1);
-        expect(view.findAll(".acv-panel__row.is-archived")).toHaveLength(1);
+        expect(view.findAll("[data-row-title]").map((node) => node.text())).toEqual(["今天的", "未命名会话", "昨天的", "更早的"]);
+        expect(view.findAll("h1, h2, h3, h4")).toHaveLength(0);
+        expect(view.get("[data-session=a] [title='写作助手']").exists()).toBe(true);
+        expect(view.findAll("[data-panel-row][aria-current=true]").map((row) => row.attributes("data-session"))).toEqual(["a"]);
+        expect(view.findAll("[data-panel-row]").filter((row) => row.text().includes("已归档")).map((row) => row.attributes("data-session"))).toEqual(["d"]);
+    });
+
+    it("在跑与中断写出来；等用户的不写字、不挪位置，整行亮起，读屏仍念得到", () => {
+        const view = panel();
+        expect(view.findAll("[data-row-state]").map((node) => node.text())).toEqual(["运行中", "已中断"]);
+        const waiting = view.get("[data-session=b]");
+        expect(waiting.text()).not.toContain("等你处理");
+        expect(waiting.get("[role=img]").attributes("aria-label")).toBe("等你处理");
+        expect(view.findAll(".is-waiting").map((row) => row.get("[data-panel-row]").attributes("data-session"))).toEqual(["b"]);
+    });
+
+    it("今天的有第二行（说明，没有说明写来源），昨天及更早的只有一行", () => {
+        const view = panel();
+        const second = (id: string) => view.get(`[data-session=${id}]`).find("[data-row-summary]");
+        expect([second("a").text(), second("b").text()]).toEqual(["写作助手", "说明"]);
+        expect([second("c").exists(), second("d").exists()]).toEqual([false, false]);
     });
 
     it("选中、新建发 action；搜索发 update:query", async () => {
@@ -58,13 +73,13 @@ describe("AgentSessionPanel", () => {
             return [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
         };
         const plain = panel();
-        expect(plain.findAll("[data-panel-unread]")).toHaveLength(0);
+        expect(plain.findAll("[data-row-unread]")).toHaveLength(0);
         expect((await menuOf(plain)).map((item) => item.textContent?.trim())).toEqual(["改名", "归档"]);
         plain.unmount();
 
         const view = panel({deletable: true, items: items.map((item) => ({...item, unread: item.id === "c"}))});
-        expect(view.findAll("[data-panel-unread]")).toHaveLength(1);
-        expect(view.get("[data-session=c]").find("[data-panel-unread]").text()).toBe("有没看过的回复");
+        expect(view.findAll("[data-row-unread]")).toHaveLength(1);
+        expect(view.get("[data-session=c]").find("[data-row-unread]").text()).toBe("有没看过的回复");
         const remove = (await menuOf(view)).find((item) => item.textContent?.trim() === "删除…")!;
         remove.click();
         await nextTick();
@@ -137,7 +152,7 @@ describe("AgentSessionPanel", () => {
             // 受控：宿主没回写自动展开的那次，记录仍是传进来的那份。
             expect(view.emitted("update:expanded")?.at(-1)).toEqual([{p: true}]);
             await view.setProps({expanded: {p: true}});
-            const group = view.get(`#${view.get("[data-panel-children]").attributes("aria-controls")!}`);
+            const group = await vi.waitFor(() => view.get(`#${view.get("[data-panel-children]").attributes("aria-controls")!}`));
             expect(group.findAll("[data-panel-child]").map((node) => node.text())).toEqual([expect.stringContaining("设定核对"), expect.stringContaining("伏笔检查")]);
             await group.findAll("[data-panel-child]")[1]!.trigger("click");
             expect(view.emitted("action")?.at(-1)).toEqual([{type: "session.select", sessionId: "c2"}]);

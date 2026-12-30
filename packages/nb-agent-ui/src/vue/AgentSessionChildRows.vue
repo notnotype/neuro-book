@@ -2,9 +2,10 @@
 /**
  * 会话面板里挂在父会话下的子会话（见同名 `.md`）。递归：子会话还有子会话时再往里缩一层。展开记录在面板那里，这里只发 `toggle`。
  */
-import {Spinner} from "@notnotype/nb-ui/components";
+import {Collapsible} from "@notnotype/nb-ui/components";
 
 import type {SessionNode} from "../session-nesting";
+import AgentSessionBadge from "./AgentSessionBadge.vue";
 import {useAgentText} from "./text";
 
 defineOptions({name: "AgentSessionChildRows"});
@@ -25,97 +26,110 @@ const emit = defineEmits<{select: [id: string]; toggle: [id: string]}>();
 
 const {t} = useAgentText();
 
-const STATE_ICON = {interrupted: "i-lucide-circle-pause", error: "i-lucide-circle-x"} as const;
 const countOf = (node: SessionNode): number => node.item.childCount ?? node.children.length;
 </script>
 
 <template>
     <div :id="props.listId" class="acv-children" role="group" :aria-label="t('panel.childrenOf', {title: props.label})" data-panel-children-list>
-        <div v-for="node in props.nodes" :key="node.item.id" class="acv-children__node">
-            <div class="acv-children__row" :class="{'is-current': node.item.id === props.selectedId, 'is-dimmed': node.item.dimmed === true}">
-                <button type="button" class="acv-children__open" :aria-current="node.item.id === props.selectedId ? 'true' : undefined" data-panel-child @click="emit('select', node.item.id)">
-                    <span :class="[node.item.icon ?? 'i-lucide-bot', 'acv-children__icon']" :title="node.item.iconTitle" aria-hidden="true" />
+        <div v-for="node in props.nodes" :key="node.item.id">
+            <div class="acv-children__row" :class="{'is-current': node.item.id === props.selectedId, 'is-dimmed': node.item.dimmed === true, 'is-waiting': node.item.status === 'waiting'}" :data-row-status="node.item.status">
+                <button type="button" class="acv-children__open nb-ui-focus-ring-inset" :aria-current="node.item.id === props.selectedId ? 'true' : undefined" :title="node.item.title || undefined" data-panel-child @click="emit('select', node.item.id)">
+                    <AgentSessionBadge :icon="node.item.icon" :status="node.item.status" :status-label="node.item.status === 'waiting' ? t('panel.state.waiting') : null" size="xs" :title="node.item.iconTitle" />
                     <span class="acv-children__title">{{ node.item.title || t("header.untitled") }}</span>
                     <span class="acv-children__note">{{ node.item.description }}</span>
                     <span v-if="node.item.dimmed === true" class="sr-only">{{ t("panel.ancestor") }}</span>
-                    <Spinner v-if="node.item.status === 'running'" size="sm" class="acv-children__state" :label="t('panel.state.running')" />
-                    <span v-else-if="node.item.status === 'waiting'" class="acv-children__state acv-children__waiting">{{ t("panel.state.waiting") }}</span>
-                    <span v-else-if="node.item.status === 'interrupted' || node.item.status === 'error'" :class="[STATE_ICON[node.item.status], 'acv-children__state acv-children__state-icon']" :data-state="node.item.status" :title="t(`panel.state.${node.item.status}`)" />
+                    <span v-if="node.item.status !== 'idle' && node.item.status !== 'waiting'" class="acv-children__state" :data-state="node.item.status">{{ t(`panel.state.${node.item.status}`) }}</span>
                 </button>
                 <button
                     v-if="node.children.length > 0"
                     type="button"
-                    class="acv-children__kids"
+                    class="acv-children__kids nb-ui-focus-ring-inset"
+                    :class="{'is-open': props.expanded[node.item.id] === true}"
+                    :title="t('panel.children', {count: countOf(node)})"
                     :aria-expanded="props.expanded[node.item.id] === true"
                     :aria-controls="props.expanded[node.item.id] === true ? `${props.idPrefix}-children-${node.item.id}` : undefined"
                     data-panel-children
                     @click="emit('toggle', node.item.id)"
                 >
-                    {{ t("panel.children", {count: countOf(node)}) }}<span :class="props.expanded[node.item.id] === true ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" aria-hidden="true" />
+                    <span aria-hidden="true">{{ countOf(node) }}</span><span class="i-lucide-chevron-down acv-children__turn" aria-hidden="true" />
+                    <span class="sr-only">{{ t("panel.children", {count: countOf(node)}) }}</span>
                 </button>
             </div>
-            <AgentSessionChildRows
-                v-if="props.expanded[node.item.id] === true && node.children.length > 0"
-                :list-id="`${props.idPrefix}-children-${node.item.id}`"
-                :id-prefix="props.idPrefix"
-                :nodes="node.children"
-                :selected-id="props.selectedId"
-                :expanded="props.expanded"
-                :label="node.item.title || t('header.untitled')"
-                @select="emit('select', $event)"
-                @toggle="emit('toggle', $event)"
-            />
+            <Collapsible v-if="node.children.length > 0" :open="props.expanded[node.item.id] === true">
+                <AgentSessionChildRows
+                    :list-id="`${props.idPrefix}-children-${node.item.id}`"
+                    :id-prefix="props.idPrefix"
+                    :nodes="node.children"
+                    :selected-id="props.selectedId"
+                    :expanded="props.expanded"
+                    :label="node.item.title || t('header.untitled')"
+                    @select="emit('select', $event)"
+                    @toggle="emit('toggle', $event)"
+                />
+            </Collapsible>
         </div>
     </div>
 </template>
 
 <style scoped>
-/* 图标与父会话的标题对齐（父会话的图标 16px、间隔 8px），左边一条细线把这一组挂在父会话下。 */
+/* 小徽章的左缘对齐父会话的标题（行左边 14px 未读格、28px 徽章、11px 间隔）；归属靠缩进，不画竖线。 */
 .acv-children {
-    margin-left: 22px;
-    border-left: var(--border-w) solid var(--border-color);
+    --acv-children-indent: 47px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 1px 0 4px var(--acv-children-indent);
+}
+
+.acv-children .acv-children {
+    --acv-children-indent: 24px;
+    padding-bottom: 0;
 }
 
 .acv-children__row {
     display: flex;
     align-items: center;
-    border-radius: 6px;
+    border-radius: 8px;
+    transition: background-color var(--motion-base) var(--ease-layout), box-shadow var(--motion-base) var(--ease-layout);
 }
 
 .acv-children__row:hover {
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+
+.acv-children__row.is-waiting {
+    background: color-mix(in srgb, var(--status-warning) 9%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 20%, transparent);
 }
 
 .acv-children__row.is-current {
-    background: var(--accent-bg);
+    background: var(--surface-elevated, var(--panel-surface));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 14%, transparent);
 }
 
 .acv-children__open {
     display: flex;
     flex: 1;
     align-items: center;
-    gap: 6px;
+    gap: 9px;
     min-width: 0;
-    height: 28px;
-    padding: 0 8px;
+    height: 32px;
+    padding: 0 8px 0 6px;
     border: 0;
-    border-radius: 6px;
+    border-radius: inherit;
     background: none;
-    color: inherit;
+    color: var(--text-secondary);
     font: inherit;
     font-size: var(--text-xs);
-    text-align: left;
+    text-align: start;
     cursor: pointer;
 }
 
-.acv-children__row.is-dimmed .acv-children__open {
-    color: var(--text-muted);
+.is-current .acv-children__open {
+    color: var(--text-main);
 }
 
-.acv-children__icon {
-    flex-shrink: 0;
-    width: 14px;
-    height: 14px;
+.is-dimmed .acv-children__open {
     color: var(--text-muted);
 }
 
@@ -139,20 +153,15 @@ const countOf = (node: SessionNode): number => node.item.childCount ?? node.chil
 
 .acv-children__state {
     flex-shrink: 0;
-}
-
-.acv-children__waiting {
-    color: var(--status-warning);
+    color: var(--text-muted);
     font-size: var(--text-2xs);
 }
 
-.acv-children__state-icon {
-    width: 12px;
-    height: 12px;
-    color: var(--text-muted);
+.acv-children__state[data-state="running"] {
+    color: var(--status-info);
 }
 
-.acv-children__state-icon[data-state="error"] {
+.acv-children__state[data-state="error"] {
     color: var(--status-danger);
 }
 
@@ -160,19 +169,34 @@ const countOf = (node: SessionNode): number => node.item.childCount ?? node.chil
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 2px;
-    margin-right: 4px;
-    padding: 0 4px;
+    gap: 3px;
+    height: 20px;
+    margin-right: 5px;
+    padding: 0 5px;
     border: 0;
-    border-radius: var(--radius-control);
+    border-radius: 7px;
     background: none;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font: inherit;
     font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-.acv-children__kids:hover {
-    background: var(--bg-hover);
+.acv-children__kids:hover,
+.acv-children__kids.is-open {
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    color: var(--text-main);
+}
+
+.acv-children__turn {
+    width: 11px;
+    height: 11px;
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.acv-children__kids.is-open .acv-children__turn {
+    transform: rotate(180deg);
 }
 </style>

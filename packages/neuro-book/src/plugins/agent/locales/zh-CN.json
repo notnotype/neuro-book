@@ -624,7 +624,6 @@
             "status": {
                 "waitingOne": "等你点头：{{title}}",
                 "waitingMany": "等你点头 {{count}} 件",
-                "waitingSelf": "等你点头",
                 "runningMany": "在做 {{count}} 件事",
                 "replying": "正在回复…"
             }
@@ -723,8 +722,6 @@
         },
         "dispatch": {
             "untitled": "没起名的活",
-            "own": "自己开的",
-            "groupFailed": "读不到派出去的活",
             "line": {
                 "pending": "等你点头：{{what}}",
                 "pendingQuestion": "等你回答：{{what}}",
@@ -828,6 +825,14 @@
             "title": "对话"
         },
         "session-groups": {
+            "title": "普通会话"
+        },
+        "bot-sessions": {
+            "title": "Bot 对话"
+        }
+    },
+    "viewContainers": {
+        "sessions-hub": {
             "title": "会话"
         }
     },

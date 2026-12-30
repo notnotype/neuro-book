@@ -616,8 +616,6 @@ export default {
     messages: {
         tabBot: "Bots",
         tabSessions: "Sessions",
-        botsHeading: "Bots",
-        chatsHeading: "Chats",
         search: "Search bots",
         searchHint: "Search",
         searchAll: "Search bots or chats",

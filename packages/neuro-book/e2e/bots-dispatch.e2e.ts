@@ -16,6 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
+import {openSessionsView} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {rail, railSegment} from "./support/side-rail";
@@ -79,7 +80,7 @@ test.afterEach(async () => {
 test.use({viewport: {width: 1600, height: 900}});
 
 const CONVERSATION_VIEW = "nbook.agent.conversation";
-const SESSIONS_VIEW = "nbook.agent.session-groups";
+const SESSIONS_CONTAINER = "nbook.agent.sessions-hub";
 const LYRA = "nbook.bots/lyra";
 
 const chat = (page: Page) => page.locator("[data-messages-chat]");
@@ -92,7 +93,7 @@ const count = (page: Page, state: "wait" | "run" | "fail") => tray(page).locator
 const delegates = (page: Page) => chat(page).locator("[data-agent-delegates]");
 const delegateRow = (page: Page, name: string) => delegates(page).locator("[data-delegate]", {hasText: name});
 const face = (page: Page, value: "chat" | "delegates") => page.locator(`[data-delegates-switch] [data-value="${value}"]`);
-const groupsView = (page: Page) => page.locator("[data-session-groups]");
+const botSessions = (page: Page) => page.locator("[data-bot-sessions]");
 
 async function openLyra(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
@@ -224,9 +225,9 @@ test("审批在另一个窗口答掉：这边的等你消失、那件接着做�
     }
 });
 
-// 覆盖 conversation.md 输出 82：“会话”视图按 bot 分组列派出去的活，“自己开的”另一组；点一件回到聊天并在委托单详情里摊开它；
-// 从委托单详情点“在会话里看”揭示视图、标出那一行；视图拖到左栏照样用。
-test("“会话”视图：按 bot 分组；点一件回到聊天在委托单摊开它；在会话里看标出那一行；移到左栏照样用", async ({page}) => {
+// 覆盖 conversation.md 输出 82：“Bot 对话”在 Bot 名下的那场聊天里列派出去的活；点一件回到聊天并在委托单详情里摊开它；
+// 从委托单详情点“在会话里看”揭示“会话”、展开到那一行并标出来；整个容器移到左栏照样用。
+test("“Bot 对话”：派出去的活在那场聊天下面；点一件回到聊天在委托单摊开它；在会话里看标出那一行；移到左栏照样用", async ({page}) => {
     await openLyra(page);
     await scriptFor("查节气", "查完了。");
     await scriptFor("列伏笔", "列好了。");
@@ -234,26 +235,27 @@ test("“会话”视图：按 bot 分组；点一件回到聊天在委托单摊
     await send(page, "分头去查");
     await expect(summary(page)).toContainText("2 件都完了");
 
-    await rail(page).locator(`[data-tool-band] [data-tool-entry="view:${SESSIONS_VIEW}"]`).click();
-    await expect(groupsView(page)).toBeVisible();
-    const group = groupsView(page).locator("[data-work-group-key]", {hasText: "星璃"});
-    await expect(group.locator("[data-work-row]")).toHaveCount(2);
-    await group.locator("[data-work-row]", {hasText: "列伏笔"}).click();
-    await expect(groupsView(page)).toBeHidden();
+    await openSessionsView(page);
+    await expect(botSessions(page)).toBeVisible();
+    await botSessions(page).locator(`[data-messages-tree-toggle="${LYRA}"]`).click();
+    await botSessions(page).locator("[data-chat-toggle]").first().click();
+    await expect(botSessions(page).locator("[data-tree-work]")).toHaveCount(2);
+    await botSessions(page).locator("[data-tree-work]", {hasText: "列伏笔"}).click();
+    await expect(botSessions(page)).toBeHidden();
     await expect(title(page)).toHaveText("星璃");
     await expect(delegates(page).locator("[data-delegate-detail]")).toContainText("列伏笔");
 
-    // 在会话里看：揭示“会话”视图，那一行标出来。
+    // 在会话里看：揭示“会话”，那一行标出来。
     await delegates(page).locator("[data-delegate-view-in-sessions]").click();
-    await expect(groupsView(page)).toBeVisible();
-    await expect(groupsView(page).locator("[data-work-highlight]")).toContainText("列伏笔");
+    await expect(botSessions(page)).toBeVisible();
+    await expect(botSessions(page).locator("[data-work-highlight]")).toContainText("列伏笔");
 
-    // 移到左栏：在侧栏里照样列、照样点回委托单详情。
-    await rail(page).locator(`[data-tool-band] [data-tool-entry="view:${SESSIONS_VIEW}"]`).click({button: "right"});
+    // 移到左栏：两个视图一起过去，照样列、照样点回委托单详情。
+    await rail(page).locator(`[data-tool-band] [data-tool-entry="${SESSIONS_CONTAINER}"]`).click({button: "right"});
     await page.getByRole("menuitem", {name: "移到侧栏", exact: true}).click();
-    await expect(rail(page, "sidebar").locator(`[data-tool-entry="view:${SESSIONS_VIEW}"]`)).toHaveCount(1);
-    await expect(groupsView(page)).toBeVisible();
-    await groupsView(page).locator("[data-work-row]", {hasText: "查节气"}).click();
+    await expect(rail(page, "sidebar").locator(`[data-tool-entry="${SESSIONS_CONTAINER}"]`)).toHaveCount(1);
+    await expect(botSessions(page)).toBeVisible();
+    await botSessions(page).locator("[data-tree-work]", {hasText: "查节气"}).click();
     await expect(delegates(page).locator("[data-delegate-detail]")).toContainText("查节气");
 });
 

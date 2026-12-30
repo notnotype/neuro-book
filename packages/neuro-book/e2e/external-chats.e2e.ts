@@ -263,7 +263,7 @@ test("旧的外部对话和会话排在一起：只有引擎图标，列出来�
     await enterIdeMode(page);
     await openSessions(page);
     const list = page.locator("[data-session-groups]");
-    const row = (title: string) => list.locator(".acv-panel__row").filter({hasText: title});
+    const row = (title: string) => list.locator(".acv-row").filter({hasText: title});
     const menu = async (title: string, item: string): Promise<void> => {
         await row(title).hover();
         await row(title).locator("[data-panel-more]").click();
@@ -304,7 +304,7 @@ test("旧的外部对话聊到一半换到另一家：先在输入框上方问�
     await page.goto(new URL("/?project=book", server.url).href);
     await enterIdeMode(page);
     await openSessions(page);
-    await page.locator("[data-session-groups] .acv-panel__row").filter({hasText: "怀表停在几点"}).locator("[data-panel-row]").click();
+    await page.locator("[data-session-groups] .acv-row").filter({hasText: "怀表停在几点"}).locator("[data-panel-row]").click();
     await expect(stream(page)).toContainText("怀表停在几点的第一句");
 
     const slip = view(page).locator("[data-model-handoff]");
@@ -325,7 +325,7 @@ test("旧的外部对话聊到一半换到另一家：先在输入框上方问�
     await expect(picker(page)).toContainText("Claude Opus 5.5");
     await expect(stream(page)).toContainText("怀表停在几点的第一句");
     await openSessions(page);
-    await expect(page.locator("[data-session-groups] .acv-panel__row").filter({hasText: "怀表停在几点"})).toHaveCount(1);
+    await expect(page.locator("[data-session-groups] .acv-row").filter({hasText: "怀表停在几点"})).toHaveCount(1);
 });
 
 const picker = (page: Page) => view(page).locator("[data-model-picker]");

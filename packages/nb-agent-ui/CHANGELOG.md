@@ -19,6 +19,8 @@
 
 ### 改动
 
+- 会话面板、会话列表与 Bot 名单共用一种行：28px 圆角方徽章，状态画成徽章外的一圈，等用户的整行亮起、不再写“等你处理”（读屏照读）；今天的两行、更早的一行，按 `updatedAt` 从新到旧。名单里没有“Bots”“对话”分组标题，搜索框没有边框。依赖旧选择器的宿主要改：`data-messages-unread` 是 `data-row-count`，`data-messages-others-unread`、`data-panel-unread`、`data-messages-chat-unread` 是 `data-row-unread`，`data-messages-status` 去掉了。
+- `AgentMessagesList` 加 `highlightWork`：标出派出去的一件活，它展开后滚进可见处。
 - 会话分支树（`AgentSessionTree`）的“列表 / 图”切换改为无底槽 `ViewSwitch`，节点筛选改为带图标单行浮纸 `FilterBar`；模式切换向导（`AgentModeSwitchWizard`）的审批模式改为独立浮纸选块 `ChoiceGroup`，本包内全部 `SegmentedControl` 清零。
 - 选模型浮层在“按角色”与“全部模型”之间切换时，顶栏浮纸页签平滑滑移、主体内容带轻柔方向淡入，浮层外框保持 0px 零跳变，减弱动效偏好下零位移直接切换。
 - 模型不可用（`profile-unavailable`）或发话后遇到模型故障（`composer.fault`）时，不再把输入框锁成只读，保留草稿与附件可编辑，仅停用普通发话并在输入框外框正上方悬停极简单层故障轻浮纸签（输入框外框保持完整、恢复时 `0px` 跳动），下方模型选择触发器点亮语义状态圆点引导就地切换模型；消息流内的错误块收敛为圆点加次要色文字的低噪提示，对话视图族统一收紧为 `12px / 10px / 8px / 6px` 克制器物圆角。

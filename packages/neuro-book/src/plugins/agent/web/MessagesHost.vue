@@ -12,10 +12,10 @@
  * 点联系人到聊天出现之间（没有模型、正在取主对话、取不到、联系人不能用），以及按会话 id 进的主对话的 bot 已删除（“找不到这个 bot”，
  * 带“全部 bot”）时在聊天区上面盖一层（`ContactCover`），选择由插件交进来的联系人打开流程（`opener`）持有；盖层与聊天区是兄弟元素，宿主的对话不卸载，盖着时设 `inert`，焦点与读屏只到盖层。
  */
-import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 import type {ShallowRef} from "vue";
 
-import type {AgentViewAction, MessagesAddBot, MessagesLooseChat, MessagesTreeAction} from "@notnotype/nb-agent-ui";
+import type {AgentViewAction, MessagesLooseChat, MessagesTreeAction} from "@notnotype/nb-agent-ui";
 
 import {IconButton} from "@notnotype/nb-ui/components";
 import {AgentMessages, AgentMessagesList} from "@notnotype/nb-agent-ui/vue";
@@ -24,6 +24,7 @@ import type {MessagesSegmentPlacement} from "@notnotype/nb-agent-ui/vue";
 import {viewHeadOf, viewRailOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 
+import {useAddBot} from "./add-bot";
 import BotFloatShell from "./components/BotFloatShell.vue";
 import BotQuickSwitch from "./components/BotQuickSwitch.vue";
 import {pickQuickSwitchContacts} from "./components/quick-switch";
@@ -332,68 +333,7 @@ function onChat(action: AgentViewAction): void {
 
 // ─── 名单的加号（bots/view.md 输出 10） ─────────────────────────────────
 
-/** 能添联系人的第一个提供者；没有时名单上没有加号。 */
-const creator = computed(() => props.providers.find((entry) => entry.provider.creatable) ?? null);
-const addOpen = ref(false);
-const presets = shallowRef<MessagesAddBot["presets"]>({kind: "loading"});
-const creating = ref<string | null>(null);
-const addProblem = shallowRef<MessagesAddBot["problem"]>(null);
-const addBot = computed((): MessagesAddBot | null => (creator.value === null ? null : {open: addOpen.value, presets: presets.value, creating: creating.value, problem: addProblem.value}));
-/** 建好以后等联系人出现的时限：过了写“建好了，但还没出现在名单里”。 */
-const APPEAR_WITHIN_MS = 10_000;
-let presetReads = 0;
-
-async function readPresets(): Promise<void> {
-    const entry = creator.value;
-    if (entry === null) return;
-    const seq = ++presetReads;
-    presets.value = {kind: "loading"};
-    const result = await entry.provider.presets();
-    if (seq !== presetReads) return;
-    presets.value = result.ok ? {kind: "ready", items: result.items} : {kind: "failed", message: t("conversation.messages.addBotFailed", {code: result.code})};
-}
-
-function setAddOpen(open: boolean): void {
-    // 建的过程中不收：建好之后要在这里接着打开它。
-    if (!open && creating.value !== null) return;
-    addOpen.value = open;
-    addProblem.value = null;
-    if (open) void readPresets();
-}
-
-/** 建一位：成功后等它出现在名单里，收起浮层并打开它；失败写在那一行下面。 */
-async function createBot(presetId: string): Promise<void> {
-    const entry = creator.value;
-    if (entry === null || creating.value !== null) return;
-    creating.value = presetId;
-    addProblem.value = null;
-    const created = await entry.provider.create(presetId);
-    if (!created.ok) {
-        creating.value = null;
-        addProblem.value = {presetId, message: t("conversation.messages.addBotFailed", {code: created.code})};
-        return;
-    }
-    const key = contactKey({plugin: entry.plugin, id: created.id});
-    const appeared = await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => {
-            stop();
-            resolve(false);
-        }, APPEAR_WITHIN_MS);
-        const stop = watch(sections, (current) => {
-            if (!current.some((section) => section.contacts.some((contact) => contact.key === key))) return;
-            clearTimeout(timer);
-            queueMicrotask(() => stop());
-            resolve(true);
-        }, {immediate: true});
-    });
-    creating.value = null;
-    if (!appeared) {
-        addProblem.value = {presetId, message: t("conversation.messages.addBotLate")};
-        return;
-    }
-    addOpen.value = false;
-    openContact(key);
-}
+const {state: addBot, setOpen: setAddOpen, create: createBot} = useAddBot({providers: () => props.providers, sections, openContact, t});
 
 const focused = useWindowFocus();
 model.watchSeen(() => props.context.visible.value && focused.value);
