@@ -24,13 +24,16 @@ watch(() => props.src, () => {
  */
 const TITLE_STEPS = [{upTo: 10, step: "large"}, {upTo: 18, step: "medium"}] as const;
 const TITLE_MAX = 27;
+/** 小书封只有一列、放得下四个字：多的不排，免得最后一个字只露半截；书名在旁边写着。 */
+const MINI_MAX = 4;
 const LATIN_WIDTH = 0.55;
 const lettering = computed(() => {
+    const mini = props.size === "mini";
     let width = 0;
     let shown = "";
     for (const letter of props.title) {
         width += letter.charCodeAt(0) < 0x2e80 ? LATIN_WIDTH : 1;
-        if (width > TITLE_MAX) return {step: "small", text: `${shown}…`};
+        if (width > (mini ? MINI_MAX : TITLE_MAX)) return {step: "small", text: mini ? shown : `${shown}…`};
         shown += letter;
     }
     return {step: TITLE_STEPS.find(({upTo}) => width <= upTo)?.step ?? "small", text: props.title};

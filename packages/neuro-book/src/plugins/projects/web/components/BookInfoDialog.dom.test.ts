@@ -135,6 +135,10 @@ describe("书籍信息窗口", () => {
         await flushPromises();
         expect(editable("[data-book-info-title]").value).toBe("雾港");
 
+        (await write("[data-book-info-title]", "雾港\n夜航")).blur();
+        await flushPromises();
+        expect(patches.at(-1)).toEqual({id: "book", title: "雾港 夜航"});
+
         await write("[data-book-info-description]", "一封不会来的信");
         model.requestClose();
         await flushPromises();

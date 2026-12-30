@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 书籍信息窗口的第一页（同名 .md）：封面、书名、简介、主题色，下面是开书契约与几处设定的现状。 */
-import {Button, Input, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Textarea} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref} from "vue";
 
@@ -59,7 +59,13 @@ const folder = computed(() => {
 });
 
 function onTitleKey(event: KeyboardEvent): void {
-    if (event.key === "Enter" && !event.isComposing) (event.target as HTMLElement).blur();
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    (event.target as HTMLElement).blur();
+}
+/** 书名是一行字：粘贴进来的换行换成空格。 */
+function writeTitle(value: string): void {
+    model.fields.title.value = value.replace(/\s*\n\s*/gu, " ");
 }
 </script>
 
@@ -73,12 +79,13 @@ function onTitleKey(event: KeyboardEvent): void {
             <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden data-book-info-cover-input @change="onCoverFile">
             <div class="book-info-page__identity">
                 <div class="book-info-page__title">
-                    <Input :model-value="model.fields.title.value" variant="inline" :maxlength="PROJECT_TITLE_MAX_LENGTH" :aria-label="text('projectInfo.title')" :placeholder="model.title.value" data-book-info-title @update:model-value="(value: string) => { model.fields.title.value = value; }" @blur="model.commit('title')" @keydown="onTitleKey" />
+                    <!-- 书名可以有几十个字：折行写全，不在字中间切断。 -->
+                    <Textarea :model-value="model.fields.title.value" variant="inline" autosize :rows="1" :max-rows="3" line-height="1.28" :maxlength="PROJECT_TITLE_MAX_LENGTH" :aria-label="text('projectInfo.title')" :placeholder="model.title.value" data-book-info-title @update:model-value="writeTitle" @blur="model.commit('title')" @keydown="onTitleKey" />
                 </div>
                 <!-- 没存上的原因就写在这一行，下面的内容不跟着动。 -->
                 <p class="book-info-page__meta" :data-problem="model.problem.value === '' ? undefined : ''" :role="model.problem.value === '' ? undefined : 'alert'" :title="model.problem.value || undefined" data-book-info-meta>{{ model.problem.value === '' ? meta : model.problem.value }}</p>
                 <div class="book-info-page__description">
-                    <Textarea :model-value="model.fields.description.value" variant="inline" :rows="2" line-height="1.7" :maxlength="PROJECT_DESCRIPTION_MAX_LENGTH" :aria-label="text('projectInfo.description')" :placeholder="text('bookInfo.descriptionPlaceholder')" data-book-info-description @update:model-value="(value: string) => { model.fields.description.value = value; }" @blur="model.commit('description')" />
+                    <Textarea :model-value="model.fields.description.value" variant="inline" autosize :rows="2" :min-rows="2" :max-rows="6" line-height="1.7" :maxlength="PROJECT_DESCRIPTION_MAX_LENGTH" :aria-label="text('projectInfo.description')" :placeholder="text('bookInfo.descriptionPlaceholder')" data-book-info-description @update:model-value="(value: string) => { model.fields.description.value = value; }" @blur="model.commit('description')" />
                 </div>
                 <div class="book-info-page__bar">
                     <span class="book-info-page__label">{{ text('projectInfo.color') }}</span>
