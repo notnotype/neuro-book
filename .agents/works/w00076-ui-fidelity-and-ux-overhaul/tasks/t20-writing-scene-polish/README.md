@@ -24,7 +24,7 @@ updated: 2026-12-30
 | 写作提醒 | 定：行下小字底注，不放在文字上方 |
 | 书籍信息弹窗 | 定乙；打开动画再出三种做法，左侧目录加选中块与悬停块（`artifacts/book-info-r1/`） |
 | 动效规范 | 现有规范已覆盖左侧目录切换；补充草稿见 [motion-additions.md](motion-additions.md)，待确认 |
-| 本章剧情 | 重画中，以“这一场”为单位，见 [chapter-plot-analysis.md](chapter-plot-analysis.md) |
+| 本章剧情 | 第二轮三稿未过（信息都在一页上，注意力溃散），第三轮一屏只讲一件事，见 [chapter-plot-analysis.md](chapter-plot-analysis.md) |
 | 新建一章 | 否掉提示文字；改为连续往上往下滚的稿面，设计与可行性评估进行中 |
 | 选中浮条与改写卡 | 被批评草率，单独重新设计 |
 | 真名契约 | 从本 Task 的稿子里拿掉；做成星璃调用的工具，用 `agent.toolCards` 登记卡片 |
