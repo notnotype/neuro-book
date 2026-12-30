@@ -20,6 +20,8 @@ import type {OpenInline} from "./session";
 
 const props = defineProps<{
     editor: Editor | null;
+    /** 稿面的滚动容器。 */
+    scroller: HTMLElement | null;
     menus: EditorMenus;
     service: InlineAiService;
     /** 此刻能不能用：可写、作者没选纯手搓。变成假时这一次作废。 */
@@ -63,6 +65,42 @@ watch(active, (now) => {
     if (!now) emit("done", accepting);
 }, {flush: "sync"});
 watch(() => applied.value !== null, (now) => emit("undoable", now), {flush: "sync"});
+/**
+ * 打开草稿前稿面停在哪。靠近屏幕底部时为了露出界面会往下滚，不要了就滚回去；作者自己滚过（滚轮、触摸、拖滚动条、翻页键）就留在他看的地方。
+ * 只认这些输入，不比较滚动值：正文长高、缩短时浏览器自己也会挪 `scrollTop`。
+ */
+let origin: number | null = null;
+watch(active, (now) => {
+    origin = now ? (props.scroller?.scrollTop ?? null) : null;
+}, {flush: "sync"});
+const PAGING_KEYS = new Set(["PageUp", "PageDown", "Home", "End"]);
+watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanup) => {
+    if (scroller === null) return;
+    const keep = (): void => void (origin = null);
+    // 点在内容上不算；点在滚动容器自己身上只有滚动条那一条算。
+    const onPointerDown = (event: PointerEvent): void => {
+        if (event.target === scroller && event.offsetX >= scroller.clientWidth) keep();
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+        if (PAGING_KEYS.has(event.key) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) keep();
+    };
+    scroller.addEventListener("wheel", keep, {passive: true});
+    scroller.addEventListener("touchmove", keep, {passive: true});
+    scroller.addEventListener("pointerdown", onPointerDown);
+    scroller.addEventListener("keydown", onKeyDown);
+    onCleanup(() => {
+        scroller.removeEventListener("wheel", keep);
+        scroller.removeEventListener("touchmove", keep);
+        scroller.removeEventListener("pointerdown", onPointerDown);
+        scroller.removeEventListener("keydown", onKeyDown);
+    });
+}, {flush: "sync"});
+/** 不要这份草稿了：正文与滚动位置都回到打开之前。 */
+function discard(): void {
+    const back = origin;
+    session.close();
+    if (back !== null && props.scroller !== null) props.scroller.scrollTop = back;
+}
 const kind = computed(() => (task.value === "rewrite" ? "rewrite" as const : "insert" as const));
 const accepted = computed(() => view.value?.hunks.filter((hunk) => hunk.accepted).length ?? 0);
 const length = computed(() => [...(current.value?.text ?? "").replace(/\s+/gu, "")].length);
@@ -103,7 +141,7 @@ function focusBody(): void {
     props.editor?.commands.focus(null, {scrollIntoView: false});
 }
 function close(): void {
-    session.close();
+    discard();
     focusBody();
 }
 function accept(): void {
@@ -120,7 +158,7 @@ function undo(): void {
 /** 写好的要求跟着引用一起交过去；选区菜单直接转交时没有要求。 */
 function toCompanion(): void {
     const typed = phase.value === "idle" ? "" : instruction.value.trim();
-    session.close();
+    discard();
     if (props.address !== null) props.menus.execute(HANDOFF_COMMAND, {addresses: [props.address], ...(typed === "" ? {} : {text: typed})});
 }
 function openSettings(reason: InlineFailure): void {

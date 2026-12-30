@@ -10,7 +10,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {Editor} from "@tiptap/core";
 import {EditorState} from "@tiptap/pm/state";
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {markRaw, nextTick, ref, shallowRef} from "vue";
 
 import type {EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
@@ -238,6 +238,28 @@ describe("改写", () => {
         expect(body(editor)).toBe("他掏钱。");
         expect(document.querySelector("[data-inline-ai-review], .nb-inline-draft-add")).toBeNull();
         expect(editor.isFocused).toBe(true);
+    });
+
+    it("靠近屏幕底部打开会滚下去；不要了滚回原处，作者自己滚过就留在他看的地方", async () => {
+        const {editor} = harness("他掏钱。\n");
+        const scroller = document.querySelector<HTMLElement>("body > div")!;
+        // happy-dom 没有布局：露出界面的那次滚动由替身挪滚动容器。
+        const reveal = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => void (scroller.scrollTop = 268));
+        try {
+            for (const [touched, after] of [[false, 100], [true, 268]] as const) {
+                scroller.scrollTop = 100;
+                select(editor, "他掏钱。");
+                await pressJ(editor);
+                expect(scroller.scrollTop).toBe(268);
+                if (touched) scroller.dispatchEvent(new Event("wheel"));
+                key(input(), {key: "Escape", code: "Escape"});
+                await flushPromises();
+                expect(document.querySelector("[data-inline-ai-prompt]")).toBeNull();
+                expect(scroller.scrollTop).toBe(after);
+            }
+        } finally {
+            reveal.mockRestore();
+        }
     });
 
     it("写到一半原文被别处换掉：这一次作废，请求停下，迟到的稿不再画出来", async () => {

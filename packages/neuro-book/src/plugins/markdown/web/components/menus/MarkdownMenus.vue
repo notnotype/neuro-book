@@ -493,6 +493,7 @@ defineExpose({
         v-if="inlineAi !== null"
         ref="aiLayer"
         :editor="props.editor"
+        :scroller="props.scroller"
         :menus="props.menus"
         :service="inlineAi"
         :enabled="aiEnabled"
