@@ -129,9 +129,6 @@
                         "collapse-all": {
                             "title": "Collapse All"
                         },
-                        "toggle-all-sessions": {
-                            "title": "Show All Sessions"
-                        },
                         "new-conversation": {
                             "title": "New Conversation"
                         },
@@ -321,7 +318,9 @@
         "temps": "Temporary files",
         "justNow": "Just now",
         "loadingSession": "Loading",
-        "childSessions": "Child sessions"
+        "childSessions": "Child sessions",
+        "binderChapters_other": "{{count}} chapters",
+        "binderChapters_one": "{{count}} chapter"
     },
     "view": {
         "openProject": "Open Project",
@@ -442,7 +441,6 @@
         "staleView": "The explorer view was recreated"
     },
     "sessions": {
-        "allSuffix": " (All)",
         "search": "Search sessions",
         "clearSearch": "Clear search",
         "newConversation": "New conversation",
@@ -459,6 +457,21 @@
         "moreFailed": "Couldn’t load more sessions",
         "progress": "Showing {{loaded}} of {{total}}",
         "all": "All {{total}} sessions shown",
-        "recovered": "Loaded"
+        "recovered": "Loaded",
+        "scopeAll": "All",
+        "scopeOpen": "Open",
+        "scopes": "Which conversations to list"
+    },
+    "find": {
+        "button": "Find a file by name (/)",
+        "label": "Find a file by name",
+        "placeholder": "File name",
+        "close": "Close search",
+        "none": "No file is called “{{query}}”",
+        "scope": "This searches file names and their folders.",
+        "failed": "Could not read the files; check that the work is still open",
+        "count_one": "{{count}} file",
+        "count_other": "{{count}} files",
+        "countMore": "Many matches; showing the first {{count}}"
     }
 }

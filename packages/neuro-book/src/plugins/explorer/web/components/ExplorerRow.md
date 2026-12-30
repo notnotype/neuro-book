@@ -7,6 +7,8 @@
 
 资源管理器树里的一行（[`workbench/files-explorer.md`](../../../../../../../docs/specs/workbench/files-explorer.md) 的“行的样子”）：根、资源、新建时的内联输入行，或空的虚拟根下的一行淡字；改名时资源行换成内联输入。资源行按文件夹类型呈现：内容文件夹里显示展示名，真实名字不同时作副标题；内容文件夹与活页夹自己的行去掉 `.content`、`.binder` 后缀，后缀作副标题；节点行的展开箭头与打开区分开，叶子节点没有箭头。图标是 `FileIcon`（catppuccin，按 `fileIconOf` 选）。缺失、未列入、无正文、需要剧情插件、剪切中是行尾弱化色的状态图标，悬停（nb-ui `Tooltip`）显示文字；缺失与剪切中的行淡化，剪切中的行带 `data-explorer-cut`。目录的状态挂在行上（`data-explorer-problem`）：列出中箭头换成转圈并 `aria-busy`；读取失败名字用危险色、行尾一个错误按钮（点它发出 `retry`）；清单不合法名字用警告色、行尾一个警告图标。根是分节标题：12px、加粗、弱化色、没有图标；项目根的标题是 `projectTitle`（作品的显示名），没有时是“项目”，没有绑定项目时标题后跟“尚未打开项目”；用户资产根是“用户资产”；挂载方案的根是方案的中文名（`schemeTitle`，与编辑器的标签提示同一张表），方案名只在悬停的地址里。根分三组（作品、Agent、参考资料，`data-explorer-group`），每组第一个根（第一组除外，`data-explorer-group-start`）上沿画一条淡分隔线，行高不变。只读方案的根行尾一把锁（`data-explorer-readonly`）。挂载点的行（一个会话、一个 Profile 的目录）显示注册方给的标题，没有时是目录名，不带副标题；挂载点那一层除重点子目录（会话的 `home`）以外的条目（`session.jsonl`）文字换成弱化色、行尾一把锁，同样带 `data-explorer-readonly`。展开着的虚拟根没有条目时，下面一行弱化色的小字“没有{根名}”（`data-explorer-empty`，`aria-hidden`、不能选中），同一句并进根行的 `aria-description`。当前对话的会话（会话、临时文件里）与它的 Profile（Profile 笔记里）的挂载点行尾一个强调色圆点（`data-explorer-current`），悬停与可访问描述是“当前对话”。会话视图的会话行（行带 `session`）图标是对话气泡，名字没有时是“未命名对话”，搜索命中的几段浅底标出；行尾弱化色的相对时间（`data-explorer-meta`，按传入的 `now` 算）；当前对话照上面的强调色圆点，“全部”里开着但不是当前的是淡色圆点（`data-explorer-open`）。会话下面的“子会话”分组（行 `kind: "session-group"`，带 `data-explorer-session-group`）是对话图标加弱化色的“子会话”，`role="treeitem"`、有展开状态，不带 `aria-selected`、地址与 `title`。会话下面的临时文件行名字是“临时文件”；摘要还没取到的会话行写“正在加载”。时间、圆点与命中标出直接换，不过渡：它们是行上随时在变的读数，淡入淡出只会让一列行不停闪。行本身不处理键盘，键盘焦点在树上，焦点行以 `active` 标出（`aria-activedescendant` 模式），只在树是键盘带来的焦点（`:focus-visible`）时画 1.5px 的内嵌焦点线，鼠标点行不画。选中不描边，按所在的树有没有焦点（`:focus-within`）分两种：有焦点是强调色浅底与强调色文字，没有是比悬停深一档的灰底与普通字色；悬停与选中的底色带圆角。
 
+展开的活页夹（`paper`）连同里面的行画成一张浮起的纸：每一行各画一段（`data-paper` 是 `first`、`middle`、`last`、`only`），拼起来四角圆；活页夹那一行行尾写有几章。纸上悬停与选中的底色缩在纸里。
+
 ## 布局
 
 单行，高度由 `height` 给定（与虚拟列表的行高同一个值，能装下 `Input` 的 `sm`；编辑时行高不变）：缩进、展开箭头（16px，不可展开时占位）、图标（16px）、标签（可收缩、截断）、副标题（更弱、先截断）、行尾的状态图标（靠右、不收缩）。完整路径经 `title` 提示；`aria-description` 是路径加状态与标记的文字。`390×844` 下标签先截断，状态图标保持可见。
@@ -36,6 +38,8 @@ type Props = {
     guideActive?: number | null;
     /** 根行在全部根里的位置（从 1 开始）与根的个数，给 `aria-posinset`、`aria-setsize`；默认 null（按 1/1）。 */
     rootPosition?: {index: number; count: number} | null;
+    /** 在活页夹那张纸上的位置与章数（只有活页夹自己那一行有章数）；默认 null，不在纸上。 */
+    paper?: {first: boolean; last: boolean; chapters: number | null} | null;
     /** 会话行的相对时间按它算；默认不写时间。 */
     now?: number;
 };

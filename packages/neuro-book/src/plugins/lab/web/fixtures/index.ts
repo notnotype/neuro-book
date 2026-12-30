@@ -13,6 +13,8 @@ import type NeuroBookLockup from "nbook/ui/brand/NeuroBookLockup.vue";
 import type NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
 import type NeuroBookMood from "nbook/ui/brand/NeuroBookMood.vue";
 import type JsonViewer from "nbook/ui/JsonViewer.vue";
+import type SidebarFind from "nbook/ui/sidebar/SidebarFind.vue";
+import type SidebarModes from "nbook/ui/sidebar/SidebarModes.vue";
 import type HighlightedText from "nbook/ui/settings/HighlightedText.vue";
 import type SettingsDisclosureRow from "nbook/ui/settings/SettingsDisclosureRow.vue";
 import type SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
@@ -236,6 +238,19 @@ export const labFixtures: LabFixture[] = [
             {id: "text", label: "未写完的字符串", input: {props: {readOnly: false, maxHeight: 320}, model: {value: '{\n  "unfinished": tru'}}},
             {id: "empty", label: "空对象", input: {props: {readOnly: false, maxHeight: 320}, model: {value: {}}}},
         ], load: async () => (await import("./JsonViewerFixture.vue")).default,
+    }),
+    defineLabFixture<typeof SidebarFind>({
+        component: "SidebarFind", scenes: [
+            {id: "open", label: "开着：盖住标题，右边三枚按钮不动", input: {props: {open: true, label: "查找章节", placeholder: "章名、章号或拍点", closeLabel: "关闭查找"}, model: {modelValue: "第12章"}}},
+            {id: "empty", label: "刚打开，还没输入", input: {props: {open: true, label: "Find a chapter", placeholder: "Title, number or beat", closeLabel: "Close search"}, model: {modelValue: ""}}},
+            {id: "closed", label: "收着", input: {props: {open: false, label: "查找章节", placeholder: "章名、章号或拍点", closeLabel: "关闭查找"}, model: {modelValue: ""}}},
+        ], load: async () => (await import("./SidebarFindFixture.vue")).default,
+    }),
+    defineLabFixture<typeof SidebarModes>({
+        component: "SidebarModes", scenes: [
+            {id: "entries", label: "目录树与按分类", input: {props: {label: "设定怎么排", options: [{value: "tree", label: "目录树"}, {value: "kind", label: "按分类"}]}, model: {modelValue: "tree"}}},
+            {id: "english", label: "英文", input: {props: {label: "How entries are arranged", options: [{value: "tree", label: "Folders"}, {value: "kind", label: "By category"}]}, model: {modelValue: "kind"}}},
+        ], load: async () => (await import("./SidebarModesFixture.vue")).default,
     }),
     defineLabFixture<typeof SurfaceTierDemo>({
         component: "SurfaceTierDemo", noInput: "该组件没有可编辑输入",

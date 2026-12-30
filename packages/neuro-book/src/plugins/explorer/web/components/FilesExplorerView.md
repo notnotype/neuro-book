@@ -9,7 +9,7 @@
 
 ## 布局
 
-视图自己不画工具栏：新建、刷新、全部收起这些是视图声明的标题动作（各视图的清单见 files-explorer.md 的“四个视图”），由外壳画在标题行里（[`workbench/views.md`](../../../../../../../docs/specs/workbench/views.md) 输出 10）。纵向网格：提示条按内容高度；树 `minmax(0, 1fr)` 占满剩余高度并自己滚动；结果区的行是 `fit-content(40%)`，按内容高度、最多视图高度的 40%，结果区在行内滚动。窄到 `390px` 时树的标签先截断。
+给了 `headSlots` 时往面板头里送两样东西：文件视图的查找按钮与查找框（`find`，[`SidebarFind`](../../../../ui/sidebar/SidebarFind.md)；查找框里有字时树换成 [`FileMatches`](FileMatches.md)，树上按 `/` 也打开它），会话视图标题旁的“已打开 / 全部”（[`SidebarModes`](../../../../ui/sidebar/SidebarModes.md)，发 `session-scope`）。此外视图自己不画工具栏：新建、刷新、全部收起这些是视图声明的标题动作（各视图的清单见 files-explorer.md 的“四个视图”），由外壳画在标题行里（[`workbench/views.md`](../../../../../../../docs/specs/workbench/views.md) 输出 10）。纵向网格：提示条按内容高度；树 `minmax(0, 1fr)` 占满剩余高度并自己滚动；结果区的行是 `fit-content(40%)`，按内容高度、最多视图高度的 40%，结果区在行内滚动。窄到 `390px` 时树的标签先截断。
 
 - 右键菜单（nb-ui `ContextMenu`，键盘可操作）按 `menu` 的位置与菜单项显示：不可用的项禁用、原因作悬停提示与读屏描述，勾选项画成 `menuitemcheckbox`；点一项发出它的 key（固定动作是命令 id，别的插件经 `explorer.context` 贡献的是 `menu:<贡献 id>`）；菜单关闭时发出 `menu-close`；选择、Escape 或 Tab 关闭时焦点回到树上（菜单项开始的内联输入或对话框会再把焦点拿走），点菜单外关闭时焦点留在被点的地方。
 - 删除确认（nb-ui `AlertDialog`）列出受影响的最外层项与数量，说明不能恢复，焦点默认在取消上；受影响项多时只有列表在框内滚动，按钮始终可见。有会丢失未保存修改的打开文档时（`dialog.unsaved`）另列一段。关闭完成（`closed`）后焦点回到树上。
@@ -28,6 +28,10 @@ type Props = {
     label?: string;
     /** 会话视图的状态，给了就在树外画搜索框、底栏与空态（见 SessionsFrame），范围写在根元素的 `data-session-scope` 上；别的视图不给。 */
     sessions?: SessionsViewState | null;
+    /** 按名称找文件的状态（`file-find.ts`）；默认 null，没有查找按钮。 */
+    find?: FileFindState | null;
+    /** 面板头给的位置；默认 null。 */
+    headSlots?: ViewHeadSlots | null;
     rows: ReadonlyArray<Row>;
     selected: ReadonlyArray<string>;
     focus: string | null;

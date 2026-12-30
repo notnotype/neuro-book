@@ -12,6 +12,7 @@ import {displayLabel} from "../tree/rows";
 import type {Problem, Row} from "../tree/rows";
 import FileIcon from "nbook/ui/file-icons/FileIcon.vue";
 import {levelX, rowIndent} from "@notnotype/nb-tree";
+import "nbook/ui/sidebar/sidebar-paper.css";
 
 const props = defineProps<{
     row: Row;
@@ -31,6 +32,8 @@ const props = defineProps<{
     rootPosition?: {readonly index: number; readonly count: number} | null;
     /** 会话行的相对时间按它算；默认不写时间。 */
     now?: number;
+    /** 主稿本那张纸上的一行：首行、末行各收圆角，首行右边写有几章；默认不在纸上。 */
+    paper?: {readonly first: boolean; readonly last: boolean; readonly chapters: number | null} | null;
 }>();
 
 const text = useExplorerText();
@@ -258,6 +261,7 @@ const inputLabel = computed(() => {
         :data-explorer-open="session?.open === true && !(row.kind === 'entry' && row.current) ? '' : undefined"
         :data-explorer-cut="row.kind === 'entry' && row.cut ? '' : undefined"
         :data-explorer-problem="problem?.kind"
+        :data-paper="paper == null ? undefined : paper.first && paper.last ? 'only' : paper.first ? 'first' : paper.last ? 'last' : 'middle'"
         :style="{height: `${height}px`, paddingLeft: indent}"
         :data-explorer-row="row.id"
         :data-explorer-session-group="row.kind === 'session-group' ? '' : undefined"
@@ -296,6 +300,7 @@ const inputLabel = computed(() => {
         <span v-if="row.kind === 'entry' && row.subtitle" class="min-w-0 shrink-[2] truncate text-xs text-[var(--text-muted)]" data-explorer-subtitle>{{ row.subtitle }}</span>
         <span v-if="rootNote" class="shrink-0 truncate text-xs font-normal" data-explorer-mark>{{ rootNote }}</span>
         <span class="ml-auto flex shrink-0 items-center gap-1 pl-1">
+            <span v-if="paper?.chapters != null" class="text-[length:var(--text-xs)] tabular-nums text-[var(--text-muted)]" data-explorer-binder-count>{{ text("tree.binderChapters", {count: paper.chapters}) }}</span>
             <span v-if="age !== null" class="text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)]" data-explorer-meta>{{ age }}</span>
             <!-- 当前对话的会话、Profile：强调色圆点，悬停与读屏是“当前对话”。 -->
             <Tooltip v-if="row.kind === 'entry' && row.current" :text="text('tree.marks.current')">
@@ -340,6 +345,63 @@ const inputLabel = computed(() => {
     color: var(--text-main);
 }
 
+/*
+ * 主稿本是一张浮起的纸：每一行各画自己那一截（`::before`），描边与投影只露在纸的外沿，行与行相接处裁掉。行自己的悬停、选中底色仍画在纸上，
+ * 左右各缩进一点，看得出是纸里的一行。
+ */
+.explorer-row[data-paper] {
+    isolation: isolate;
+    background: none;
+    color: var(--text-main);
+}
+
+.explorer-row[data-paper]::before,
+.explorer-row[data-paper]::after {
+    position: absolute;
+    z-index: -1;
+    border: 0;
+    content: "";
+    pointer-events: none;
+}
+
+.explorer-row[data-paper]::before {
+    z-index: -2;
+    background: var(--bg-panel);
+    box-shadow: var(--side-lift);
+    clip-path: inset(0 -24px);
+    inset: 0;
+}
+
+.explorer-row[data-paper="first"]::before {
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    clip-path: inset(-24px -24px 0);
+}
+
+.explorer-row[data-paper="last"]::before {
+    border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+    clip-path: inset(0 -24px -24px);
+}
+
+.explorer-row[data-paper="only"]::before {
+    border-radius: var(--radius-panel);
+    clip-path: inset(-24px);
+}
+
+.explorer-row[data-paper]::after {
+    border-radius: var(--radius-control);
+    background: transparent;
+    inset: 1px 4px;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.explorer-row[data-paper]:hover::after {
+    background: var(--side-hover);
+}
+
+.explorer-row[data-paper]:is([data-paper="first"], [data-paper="only"]) {
+    font-weight: var(--weight-medium);
+}
+
 .explorer-row[data-explorer-current] {
     color: var(--text-main);
     font-weight: var(--weight-medium);
@@ -350,10 +412,26 @@ const inputLabel = computed(() => {
     color: var(--accent-text);
 }
 
+.explorer-row[data-paper][aria-selected="true"] {
+    background: none;
+}
+
+.explorer-row[data-paper][aria-selected="true"]::after {
+    background: var(--accent-bg);
+}
+
 /* 失焦的选中在悬停色上再混一档文字色：任何主题里都比悬停深一档，亮色更暗、暗色更亮。 */
 [data-tree]:not(:focus-within) .explorer-row[aria-selected="true"] {
     background: color-mix(in srgb, var(--text-main) 8%, var(--bg-hover));
     color: var(--text-main);
+}
+
+[data-tree]:not(:focus-within) .explorer-row[data-paper][aria-selected="true"] {
+    background: none;
+}
+
+[data-tree]:not(:focus-within) .explorer-row[data-paper][aria-selected="true"]::after {
+    background: color-mix(in srgb, var(--text-main) 8%, var(--bg-hover));
 }
 
 /* 内联输入：这一行铺选中底色，输入框收在行里，没有表单控件的外扩光环；报错贴在输入框下沿。 */
@@ -407,12 +485,11 @@ const inputLabel = computed(() => {
     color: var(--text-muted);
 }
 
-/* 根是分节标题：小一号、加粗，没有图标。 */
+/* 根是分节头底下的一级小标题：小一号、中等字重，比分节头低一级，没有图标。 */
 .explorer-row--root {
     color: var(--text-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    font-weight: var(--weight-medium);
 }
 
 /*
