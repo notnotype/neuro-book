@@ -1,12 +1,12 @@
 /**
- * 选中块的滑动与换内容的淡入（`motion.ts`）：从哪里起、半路再触发从哪里接、减弱动效时留下什么。happy-dom 没有排版与动画，
+ * 选中块、悬停块的滑动与换内容的淡入（`motion.ts`）：从哪里起、半路再触发从哪里接、减弱动效时留下什么。happy-dom 没有排版与动画，
  * 矩形由元素自己报，`animate` 换成只记参数的替身；真实的中间帧由应用的 e2e 看。
  */
 import {mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 import {defineComponent, h, nextTick, ref} from "vue";
 
-import {playContentEnter, useActiveSlide} from "./motion";
+import {playContentEnter, useActiveSlide, useHoverSlide} from "./motion";
 
 type Played = {readonly frames: Keyframe[]; readonly options: KeyframeAnimationOptions; canceled: boolean};
 
@@ -148,5 +148,74 @@ describe("useActiveSlide", () => {
         await reduced.select("b");
         expect(reduced.played).toHaveLength(0);
         reduced.wrapper.unmount();
+    });
+});
+
+describe("useHoverSlide", () => {
+    /** 三项竖排，每项高 30、中间隔 10；`b` 可以设成选中项。happy-dom 没有排版，位置由元素自己报。 */
+    async function list() {
+        const selected = ref("");
+        const ids = ["a", "b", "c"];
+        const wrapper = mount(defineComponent({
+            setup() {
+                const group = ref<HTMLElement | null>(null);
+                const block = ref<HTMLElement | null>(null);
+                useHoverSlide({group: () => group.value, block: () => block.value, items: "[data-item]"});
+                return () => h("nav", {ref: group}, [
+                    h("span", {ref: block, "data-block": ""}),
+                    ...ids.map((id) => h("button", {key: id, "data-item": id, "aria-current": id === selected.value ? "page" : undefined, onClick: () => { selected.value = id; }}, [h("i", {"data-icon": id})])),
+                ]);
+            },
+        }), {attachTo: document.body});
+        // 元素挂上以后，监听在下一拍接上。
+        await nextTick();
+        const at = (selector: string): HTMLElement => wrapper.get<HTMLElement>(selector).element;
+        for (const [index, id] of ids.entries()) {
+            const item = at(`[data-item=${id}]`);
+            const top = index * 40;
+            Object.defineProperties(item, {offsetParent: {value: at("nav")}, offsetLeft: {value: 10}, offsetTop: {value: top}, offsetWidth: {value: 200}, offsetHeight: {value: 30}});
+            item.getBoundingClientRect = () => new DOMRect(10, top, 200, 30);
+        }
+        const move = (target: HTMLElement, y: number, pointerType = "mouse"): void => {
+            target.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerType, clientX: 50, clientY: y}));
+        };
+        const block = at("[data-block]");
+        return {wrapper, at, move, block, on: () => block.hasAttribute("data-on")};
+    }
+
+    it("指到一项（或它里面的图标）时垫在那一项下面，停在两项之间的缝里不收，走出首尾或离开整组才收", async () => {
+        const {wrapper, at, move, block, on} = await list();
+        expect(on()).toBe(false);
+        move(at("[data-icon=a]"), 5);
+        expect(on()).toBe(true);
+        expect([block.style.transform, block.style.width, block.style.height]).toEqual(["translate(10px, 0px)", "200px", "30px"]);
+        move(at("nav"), 35);
+        expect(on()).toBe(true);
+        move(at("[data-item=c]"), 85);
+        expect(block.style.transform).toBe("translate(10px, 80px)");
+        move(at("nav"), 140);
+        expect(on()).toBe(false);
+        move(at("[data-item=a]"), 5);
+        at("nav").dispatchEvent(new PointerEvent("pointerleave", {pointerType: "mouse"}));
+        expect(on()).toBe(false);
+        wrapper.unmount();
+    });
+
+    it("选中的一项让位；点了一项、鼠标没再动，它成了选中项也让位；触屏没有悬停块", async () => {
+        const {wrapper, at, move, on} = await list();
+        move(at("[data-item=b]"), 45);
+        expect(on()).toBe(true);
+        at("[data-item=b]").click();
+        await nextTick();
+        await nextTick();
+        expect(on()).toBe(false);
+        move(at("[data-item=b]"), 46);
+        expect(on()).toBe(false);
+        move(at("[data-item=c]"), 85);
+        expect(on()).toBe(true);
+        at("nav").dispatchEvent(new PointerEvent("pointerleave", {pointerType: "mouse"}));
+        move(at("[data-item=a]"), 5, "touch");
+        expect(on()).toBe(false);
+        wrapper.unmount();
     });
 });

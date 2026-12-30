@@ -1270,6 +1270,29 @@ input.nb-ui-native-input[type="number"] {
 }
 
 /*
+ * 悬停块（`useHoverSlide`）：一组导航里跟着鼠标走的一块浅底，比选中块浅一档。位置与宽高由脚本写在行内，滑动由这里的过渡做。
+ * 层级比选中块再低一层，经过选中项时从它下面走；所在的组要 `position: relative` 并 `isolation: isolate`。
+ */
+.nb-ui-hover-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -2;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--motion-move) var(--ease-layout),
+                width var(--motion-move) var(--ease-layout),
+                height var(--motion-move) var(--ease-layout),
+                opacity var(--motion-fast) var(--ease-layout);
+}
+
+.nb-ui-hover-slide[data-on] {
+    opacity: 1;
+}
+
+/*
  * 内容切换：一次只动一块内容（配合 <Transition mode="out-in">），两段各取 --motion-fast，
  * 合计要短于 --motion-move——「眼睛追踪一层新内容出现」的上限。
  * 用同一个类名的地方必须同一配方（例如设置页切换区段、列表切到详情）。

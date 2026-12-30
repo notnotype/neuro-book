@@ -5,7 +5,7 @@
  */
 import {Input, Tooltip, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {ViewSwitchValue} from "@notnotype/nb-ui/components";
-import {useActiveSlide} from "@notnotype/nb-ui/composables";
+import {useActiveSlide, useHoverSlide} from "@notnotype/nb-ui/composables";
 import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 
@@ -43,6 +43,8 @@ useActiveSlide({
     active: () => (searching.value ? null : model.place.value),
     marker: () => navRef.value?.querySelector<HTMLElement>(".settings-side__pill") ?? null,
 });
+const hoverBlock = ref<HTMLElement | null>(null);
+useHoverSlide({group: () => navRef.value, block: () => hoverBlock.value, items: "[data-settings-nav]"});
 
 /*
  * 被截断的名字悬停时用 Tooltip 显示全名。要在悬停之前就知道截断了没有：Tooltip 的 disabled 只挡新的悬停，悬停当时再量、再
@@ -192,6 +194,7 @@ defineExpose({
             </ViewSwitch>
         </div>
         <nav v-show="!searching" ref="navRef" class="settings-side__nav" :aria-label="text('window.nav')" @keydown="onNavKeydown">
+            <span ref="hoverBlock" class="nb-ui-hover-slide" aria-hidden="true"></span>
             <div v-for="group in model.nav.value" :key="group.id" class="settings-side__group" :data-settings-nav-group="group.id">
                 <Tooltip v-for="item in group.items" :key="item.id" :text="item.title" :disabled="!truncated.has(item.id)" side="right">
                     <button
@@ -317,6 +320,7 @@ defineExpose({
 .settings-side__results {
     /* 目录是框架，不供选字（nb-ui 规范的“文字能否选中”）。 */
     user-select: none;
+    position: relative;
     isolation: isolate;
     min-height: 0;
     flex: 1;
@@ -351,7 +355,8 @@ defineExpose({
     transition: color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
 }
 
-.settings-side__item:hover:not([aria-current]) {
+/* 目录的悬停底是跟着鼠标滑的那一块（`useHoverSlide`）；搜索结果项数不定，各自变色。 */
+.settings-side__item--hit:hover:not([aria-current]) {
     background: color-mix(in srgb, var(--text-main) 5%, transparent);
 }
 
