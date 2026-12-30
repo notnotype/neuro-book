@@ -1,0 +1,39 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "writing-scene-r1",
+    "answerId": "20261230T150103359Z-4e674804",
+    "artifactVersion": 1,
+    "contentHash": "76bae687618ce32d57faf368823fc503eaef44d16cd2b3556406842b553642f6",
+    "submittedAt": "2026-12-30T15:01:01.475Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {},
+    "comments": {
+        "t20-writing-scene-entry": "[图 1]这两个地方不好看，需要重新设计一轮\n对于这个写作提醒，它能不能行内呢？就是通过它直接标注在这行内，会不会更好一点？这个方向你可以去，到时候自由设计的时候可以用来试试\n本章剧情这个组件不好用也不好看。\n---\n还有，这个书籍信息也要重新自由设计一轮。\n---\n[图 2]这两个地方不好看，需要优化一下。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261230T150103359Z-4e674804/1.png",
+            "questionId": "t20-writing-scene-entry",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 275939,
+            "width": 787,
+            "height": 1014
+        },
+        {
+            "key": "20261230T150103359Z-4e674804/2.png",
+            "questionId": "t20-writing-scene-entry",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 33383,
+            "width": 409,
+            "height": 440
+        }
+    ]
+}

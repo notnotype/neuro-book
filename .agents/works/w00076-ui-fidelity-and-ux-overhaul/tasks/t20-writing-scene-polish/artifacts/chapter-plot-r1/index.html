@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情与行内写作提醒</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：一页章节提要|b:乙：放大正在写的这一拍（推荐）|c:丙：不分页签，一路往下看|mix:混着要或都不对，我在附言里说" data-nbdev-recommend="b">
+<h2>右边的“本章剧情”选哪份？</h2><p data-nbdev-desc>三份的顶栏、目录、正文都一样，只看右边和正文里的标记。最上面的深色条是演示用的，能切“30 拍 15 条提醒”和“什么都没有”。乙可以点“光标走到下一拍”，看右边怎么跟着换。</p><div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲 一页章节提要</button><button type="button" class="tab" role="tab" aria-selected="false">乙 跟着写到的地方走</button><button type="button" class="tab" role="tab" aria-selected="false">丙 不分页签</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 一页章节提要"></div></div>
+<div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 跟着写到的地方走"></div></div>
+<div class="pane" data-on="false"><div data-nbdev-embed="c/index.html" data-height="900" data-title="丙 不分页签"></div></div>
+</div></section>
+<section data-nbdev-question="t20-plot-inline" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-text-only data-nbdev-options="mark:甲：只画细线和小点，停上去才看到字|near:乙：平时只有细线，写到那一段才在行下出小字（推荐）|always:丙：小字一直在行上面|mix:都不对，我在附言里说" data-nbdev-recommend="near">
+<h2>正文里的写作提醒选哪种画法？</h2><p data-nbdev-desc>三种都不挤动正文，也都能一次全部关掉。小字要靠行距，行距调得很小时，乙和丙会退成只画细线。选的画法可以和上一题不是同一份。</p></section>
+<details data-nbdev-archive><summary>附：要新加的功能（现在还没有后端）</summary><table><tr><td>落到句子上</td><td>伏笔和保密现在只记在哪一章，要补上对应到哪一句。旧数据没有句子，先集中列出来，由你指一下。</td></tr><tr><td>句子改了或删了</td><td>标记跟着走；找不到时回到“还没有对应的句子”，不会丢。</td></tr><tr><td>单条处理完</td><td>看完一条能标成处理好了，可以撤回。</td></tr><tr><td>手动勾选拍</td><td>现在写没写由正文算，不能自己勾。</td></tr><tr><td>只有乙需要</td><td>右边跟着光标换拍；新记的拍插在当前拍后面。</td></tr></table></details>
+</main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

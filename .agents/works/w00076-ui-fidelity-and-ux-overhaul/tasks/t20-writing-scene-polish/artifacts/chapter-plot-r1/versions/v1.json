@@ -1,0 +1,90 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "本章剧情与行内写作提醒（三稿）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "245837e3dd2607e535094c786ea138a15956eb8e1eeed684449ccc60dbf66939",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "c/index.html",
+        "c/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel",
+            "type": "single",
+            "label": "右边的“本章剧情”选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：一页章节提要"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：放大正在写的这一拍（推荐）"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：不分页签，一路往下看"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-plot-inline",
+            "type": "single",
+            "label": "正文里的写作提醒选哪种画法？",
+            "options": [
+                {
+                    "value": "mark",
+                    "label": "甲：只画细线和小点，停上去才看到字"
+                },
+                {
+                    "value": "near",
+                    "label": "乙：平时只有细线，写到那一段才在行下出小字（推荐）"
+                },
+                {
+                    "value": "always",
+                    "label": "丙：小字一直在行上面"
+                },
+                {
+                    "value": "mix",
+                    "label": "都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "near"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T15:21:58.096Z"
+}

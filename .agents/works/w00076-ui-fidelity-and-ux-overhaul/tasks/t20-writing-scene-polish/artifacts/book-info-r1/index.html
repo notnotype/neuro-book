@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>书籍信息与设置弹窗</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-book-info" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：扉页|b:乙：左边目录，右边内容|c:丙：摊开的护封（推荐）|mix:混着要或都不对，我在附言里说" data-nbdev-recommend="c">
+<h2>点书名打开的弹窗选哪份？</h2><p data-nbdev-desc>打开就是弹窗开着的样子。最上面的深色条是演示用的，可以切到“刚建的空书”。每份都点一下故事时间、单独设置和导出，看里面的页。丙的弱点是两边折页窄，简介超过约 110 字要在框里滚动。</p><div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲 扉页</button><button type="button" class="tab" role="tab" aria-selected="false">乙 左目录右内容</button><button type="button" class="tab" role="tab" aria-selected="false">丙 摊开的护封</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 扉页"></div></div>
+<div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 左目录右内容"></div></div>
+<div class="pane" data-on="false"><div data-nbdev-embed="c/index.html" data-height="900" data-title="丙 摊开的护封"></div></div>
+</div></section>
+
+<details data-nbdev-archive><summary>附：要新加的功能（现在还没有后端）</summary><table><tr><td>在写作时改书籍信息</td><td>现在只能在书架改书名、简介、封面和主题色。</td></tr><tr><td>开书契约能读回来改</td><td>现在建完书就没有地方再看整份；已有的书也能补写。</td></tr><tr><td>在写作时开新书</td><td>用模板、和星璃一起、装示例书，建好后直接换过去。</td></tr><tr><td>软件设置里搜得到</td><td>搜“历法”“导出”这类词，直接跳到这本书的对应页。</td></tr></table></details>
+</main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
