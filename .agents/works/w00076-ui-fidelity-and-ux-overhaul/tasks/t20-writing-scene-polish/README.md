@@ -26,7 +26,7 @@ updated: 2026-12-30
 | 动效规范 | 补充条文 [motion-additions.md](motion-additions.md) 随书籍信息弹窗的实装并进 `design-language.md` |
 | 本章剧情 | 三轮未过：第二轮太散，第三轮太空、丢功能；第四轮每页一个主题并做满，见 [chapter-plot-analysis.md](chapter-plot-analysis.md) |
 | 新建一章 | 连续滚动的方向已定，第一轮偏向乙，由 Gemini 再设计一轮；可行性见 [continuous-pages-feasibility.md](continuous-pages-feasibility.md) |
-| 选中浮条与改写卡 | 两份全新设计都不要，改为**优化现有的行内菜单** |
+| 选中菜单与改写卡 | 三轮未过；定死两条：菜单合成一行，改写框浮在正文上面不挤字。由 Gemini 重画 |
 | 真名契约 | 从本 Task 的稿子里拿掉；做成星璃调用的工具，用 `agent.toolCards` 登记卡片 |
 | 设置齿轮、选卷、章节设置、写作助手 | 开发者选了“其他”，没有写原因，未确认 |
 
