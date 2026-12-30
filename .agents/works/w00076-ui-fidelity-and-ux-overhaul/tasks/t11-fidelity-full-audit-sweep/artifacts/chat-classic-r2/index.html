@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>经典老版底座（双气泡左齐）对话界面进化 · 3 席完整工作台盲评 R2</title>
+<title>经典老版底座（双气泡左齐）对话界面进化 · 4 席差异化完整工作台盲评 R2 v2</title>
 <style>
 :root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
 @media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
@@ -34,47 +34,56 @@ p.desc{margin:0;color:var(--muted)}
   data-nbdev-question="chat-classic-r2-pick"
   data-nbdev-type="single"
   data-nbdev-layout="ribbon"
-  data-nbdev-options="opt1:方案一（经典原味精琢 · 36px 严守左轴 + 快切头像顶头 + 完整恢复气泡）|opt2:方案二（温润纸墨融合 · 书房纸笺柔和层次 + 品牌微标模型名）|opt3:方案三（现代精密工艺 · 细线无框模型标 + 六项用量纵向列齐）|fuse:融合几份的长处（我在附言写怎么合）"
-  data-nbdev-label="三套均严格以 12-15 经典双左齐为底座、完整保留绿框常驻细节并精雕橙框与配色（支持 380/420/520/920 宽、亮暗色与 6 种真实状态），定哪一套或怎么融合？">
-  <h2>经典老版底座（用户/Agent 双气泡左齐）对话界面进化 · 3 席完整工作台盲评 R2</h2>
+  data-nbdev-options="opt1:方案一（经典原味精琢 · 36px 严守左轴 + 细边双气泡 + 快切头像顶头）|opt2:方案二（现代精密列齐 · 细线无框模型标 + 六项用量纵向对齐，已修报错）|opt3:方案三（清润云纸双色 · 温灰纸台浮起纯白无框纸片 + 内凹青雾用户卡 + 淡色胶囊）|opt4:方案四（书房手稿墨韵 · 杏纸象牙宋体 + 黛蓝楷体 + 34px 方头像两行落款 + 朱印 400）|fuse:融合几份的长处（我在附言写怎么合）"
+  data-nbdev-label="v2 已修净现代精密工艺的沙箱报错，并把雷同的旧方案二换成两套气质迥异的新稿（共 4 套差异明显、均守双左齐与绿框全常驻），定哪一套或怎么融合？">
+  <h2>经典老版底座（用户/Agent 双气泡左齐）对话界面进化 · 4 席差异化盲评 R2 v2</h2>
   <p class="desc" data-nbdev-desc>
-    严格按你的绿/橙标注与底座定调重做：<strong>双方气泡同列左齐</strong>、<strong>绿框常驻操作钮与底部文件改动/完整用量 100% 保留</strong>、<strong>精雕橙框头像与品牌微标模型名</strong>，并融合现代宣纸白/纸墨夜配色、浮起白纸输入框、报错恢复气泡、故障/换模浮签与全部新能力。
-    按 <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> 0ms 瞬切对比；每套都可切 6 种真实状态、4 档右栏宽与亮/暗色。
+    已修复「现代精密列齐」在沙箱内 <code>replaceState</code> 报错（四套均在 <code>srcdoc</code> 沙箱内 0 报错验证），并淘汰与方案一雷同的旧方案二，补入两套配色、材质与排版气质截然不同的新版本（全部严守<strong>双气泡左齐 + 绿框常驻操作钮与完整用量</strong>）。
+    按 <span class="kbd">1</span>–<span class="kbd">4</span> 0ms 瞬切对比；每套均支持 4 档右栏宽、亮/暗色与 6 种真实状态。
   </p>
 </section>
 
 <div class="bar">
   <div class="group" role="group" aria-label="切换盲评方案">
     <button type="button" class="btn on" data-tab="opt1">方案一 · 经典原味精琢 <span class="kbd">1</span></button>
-    <button type="button" class="btn" data-tab="opt2">方案二 · 温润纸墨融合 <span class="kbd">2</span></button>
-    <button type="button" class="btn" data-tab="opt3">方案三 · 现代精密工艺 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="opt2">方案二 · 现代精密列齐 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="opt3">方案三 · 清润云纸双色 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="opt4">方案四 · 书房手稿墨韵 <span class="kbd">4</span></button>
   </div>
-  <span class="hint">建议重点切换：常规对话 / 400 出错 / 富文本与过程 / 故障与换模浮签 / 修改批准，并测 380/420/920 宽与暗色</span>
+  <span class="hint">按 1–4 瞬切；建议重点对比气泡材质、头像/模型落款、400 出错卡及暗色观感</span>
 </div>
 
 <section class="stage">
   <div class="pane is-front" data-pane="opt1">
     <div class="pane-head">
-      <h3>方案一 · 经典原味精琢（36px 严格左轴 + 顶头含快切头像与聊天/委托单/记忆 + 淡红恢复气泡）</h3>
-      <span class="sub">最贴近 12-15 老版秩序与比例，22px 真头像 + 品牌微标模型名，顶部可切 6 态/4 宽/亮暗色</span>
+      <h3>方案一 · 经典原味精琢（最贴近 12-15 老版秩序 + 细边微投影双气泡 + 含快切头像顶头）</h3>
+      <span class="sub">36px 严格左轴，22px 真头像 + 品牌微标模型名，淡红完整恢复气泡</span>
     </div>
     <div data-nbdev-embed="a.html" data-height="840" data-min-height="760"></div>
   </div>
 
   <div class="pane is-back" data-pane="opt2">
     <div class="pane-head">
-      <h3>方案二 · 温润纸墨融合（书房暖灰蓝/暖米双纸笺 + 精简顶头 + 柔暖 400 恢复气泡）</h3>
-      <span class="sub">在经典左齐骨架上融合更柔和的纸墨配色与触感呼吸，顶部可切 6 态/4 宽/亮暗色</span>
+      <h3>方案二 · 现代精密列齐（已修报错 · 细分隔线无框模型标 + 六项用量各条与底栏纵向列齐）</h3>
+      <span class="sub">极克制微反差与精密光学对齐，底栏可切 5 态/4 宽/亮暗色</span>
     </div>
-    <div data-nbdev-embed="b.html" data-height="840" data-min-height="760"></div>
+    <div data-nbdev-embed="c.html" data-height="840" data-min-height="760"></div>
   </div>
 
   <div class="pane is-back" data-pane="opt3">
     <div class="pane-head">
-      <h3>方案三 · 现代精密工艺（细分隔线无框模型标 + 六项用量各条与底栏纵向列齐）</h3>
-      <span class="sub">极克制微反差与精密光学对齐，底栏可切 5 态/4 宽/亮暗色</span>
+      <h3>方案三 · 清润云纸双色（温灰纸台浮起 14px 无框纯白纸片 + 浅青雾内凹用户卡 + 品牌淡色胶囊）</h3>
+      <span class="sub">彻底跳出灰边小圆角框感，助手气泡像实纸浮在书桌台面；400 出错为朱砂顶栏配白纸操作盘</span>
     </div>
-    <div data-nbdev-embed="c.html" data-height="840" data-min-height="760"></div>
+    <div data-nbdev-embed="d.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="opt4">
+    <div class="pane-head">
+      <h3>方案四 · 书房手稿墨韵（杏色宣纸 + 象牙宋体回答 + 黛蓝楷体批注 + 34px 方头像两行砂色落款）</h3>
+      <span class="sub">文学编辑部手稿气质，三线表 + 朱印 400 报错笺（楷体用户消息如不习惯可单独换回黑体/宋体）</span>
+    </div>
+    <div data-nbdev-embed="e.html" data-height="840" data-min-height="760"></div>
   </div>
 </section>
 </main>

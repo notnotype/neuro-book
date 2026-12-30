@@ -1,0 +1,59 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "chat-classic-r2",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "经典老版底座（双气泡左齐）对话界面进化 · 4 席差异化完整工作台盲评 R2 v2",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "44fddc7a8e49529fa51fe3dc4ec093fcbf404ebe39ada00f1af3f8f23cc4dc57",
+    "files": [
+        "a.html",
+        "b.html",
+        "c.html",
+        "d.html",
+        "e.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "chat-classic-r2-pick",
+            "type": "single",
+            "label": "v2 已修净现代精密工艺的沙箱报错，并把雷同的旧方案二换成两套气质迥异的新稿（共 4 套差异明显、均守双左齐与绿框全常驻），定哪一套或怎么融合？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "方案一（经典原味精琢 · 36px 严守左轴 + 细边双气泡 + 快切头像顶头）"
+                },
+                {
+                    "value": "opt2",
+                    "label": "方案二（现代精密列齐 · 细线无框模型标 + 六项用量纵向对齐，已修报错）"
+                },
+                {
+                    "value": "opt3",
+                    "label": "方案三（清润云纸双色 · 温灰纸台浮起纯白无框纸片 + 内凹青雾用户卡 + 淡色胶囊）"
+                },
+                {
+                    "value": "opt4",
+                    "label": "方案四（书房手稿墨韵 · 杏纸象牙宋体 + 黛蓝楷体 + 34px 方头像两行落款 + 朱印 400）"
+                },
+                {
+                    "value": "fuse",
+                    "label": "融合几份的长处（我在附言写怎么合）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T05:54:19.414Z"
+}

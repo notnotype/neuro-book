@@ -329,7 +329,7 @@ function scene(k){clearInterval(S.tick);close();Object.assign(S,{scene:k,busy:nu
 function width(w){S.w=w;const r=document.documentElement;r.style.setProperty("--right",w+"px");leftCol();chrome();save()}
 function leftCol(){document.documentElement.style.setProperty("--left",S.left&&S.w<900?"236px":"44px")}
 function theme(t){document.documentElement.dataset.theme=t;chrome();save()}
-function save(){history.replaceState(null,"",`#s=${S.scene}&w=${S.w}&t=${document.documentElement.dataset.theme}`)}
+function save(){try{history.replaceState(null,"",`#s=${S.scene}&w=${S.w}&t=${document.documentElement.dataset.theme}`)}catch{}}
 let tt;function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("on"),1900)}
 function bar(){const s=$("#stream"),t=$("#thumb"),h=s.clientHeight,H=s.scrollHeight;t.classList.toggle("need",H>h+2);const l=Math.max(28,h*h/H-8);t.style.height=l+"px";t.style.transform=`translateY(${4+(h-l-8)*s.scrollTop/Math.max(1,H-h)}px)`}
 /* 浮层：靠触发器放，四边留 8；方向键走项，Esc 关掉并还焦点 */
