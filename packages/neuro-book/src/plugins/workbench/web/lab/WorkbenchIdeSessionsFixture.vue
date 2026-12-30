@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 完整 IDE 工作台里的右栏（`WorkbenchSurface` · `ide-unified-sessions`）：真实的布局文档、标题栏、资源管理器树、状态栏与两层右栏。右栏停着“对话”
- * “会话”和一份资源管理器，照产品的规则切换；“会话”里是枢纽：Bot 与普通会话两段，右缘一条窄轨。点哪一场都切到“对话”接着聊；换到另一条来路的
+ * “会话”和一份资源管理器，照产品的规则切换；“会话”里上下叠着“Bot 对话”“普通会话”两个独立的视图，各自收起、换位置。点哪一场都切到“对话”接着聊；换到另一条来路的
  * 模型时先弹浮签。
  * 没有后端：筛选、改名、归档、答复与换模型都由这里改内存里的数据，发出去的话停在“正在思考”，不编回复。
  */
@@ -26,7 +26,6 @@ import {createAgentContext, createAgentViewRegistry} from "@notnotype/nb-agent-u
 import type {
     AgentConversationContext,
     AgentConversationServices,
-    AgentHubScope,
     AgentViewAction,
     ComposerHandoffStep,
     ComposerView,
@@ -37,18 +36,18 @@ import type {
     MessagesTreeAction,
     PendingInputView,
 } from "@notnotype/nb-agent-ui";
-import {AgentConversationView, AgentMessagesList, AgentSessionHub, AgentSessionPanel, builtinContributions} from "@notnotype/nb-agent-ui/vue";
+import {AgentConversationView, AgentMessagesList, AgentSessionPanel, builtinContributions} from "@notnotype/nb-agent-ui/vue";
 import type {AgentViewRenderers} from "@notnotype/nb-agent-ui/vue";
 import {MarkdownDisplay} from "@notnotype/nb-markdown/display";
 import {provideMarkdownHost} from "@notnotype/nb-markdown/host";
 import {PromptEditor, PromptTextView} from "@notnotype/nb-markdown/prompt";
 import {IconButton, Popover} from "@notnotype/nb-ui/components";
-import {computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, Teleport, watch} from "vue";
+import {computed, effectScope, nextTick, onScopeDispose, ref, shallowReactive, shallowRef, Teleport, watch} from "vue";
 
 import {agentText} from "nbook/plugins/agent/shared/text";
 import {externalModelKey, parseExternalModelKey} from "nbook/plugins/agent/shared/external-chats";
 import {AGENT_MODE_NAMES} from "nbook/plugins/agent/shared/permissions";
-import {SESSION_GROUPS_VIEW, SESSIONS_VIEW_CONTAINER} from "nbook/plugins/agent/shared/views";
+import {BOT_SESSIONS_VIEW, SESSION_GROUPS_VIEW, SESSIONS_VIEW_CONTAINER} from "nbook/plugins/agent/shared/views";
 import BotQuickSwitch from "nbook/plugins/agent/web/components/BotQuickSwitch.vue";
 import SessionManage from "nbook/plugins/agent/web/components/SessionManage.vue";
 import {useShowcaseConversation} from "nbook/plugins/agent/web/components/showcase-conversation";
@@ -112,7 +111,8 @@ const DOCKED_FILES_VIEW = "lab.explorer.docked";
 const CATALOG: ViewCatalog = new Map([
     [FILES_VIEW, {title: "资源管理器", icon: "i-lucide-files", location: "sidebar", order: 1, layout: "fill"}],
     [CHAT_VIEW, {title: say("views.conversation.title"), icon: "i-lucide-messages-square", location: "auxiliarybar", order: 1, layout: "fill"}],
-    [SESSION_GROUPS_VIEW, {title: say("views.session-groups.title"), icon: "i-lucide-list-tree", location: "auxiliarybar", order: 2, layout: "fill", container: SESSIONS_VIEW_CONTAINER, defaultPlaced: false}],
+    [BOT_SESSIONS_VIEW, {title: say("views.bot-sessions.title"), icon: "i-lucide-bot", location: "auxiliarybar", order: 0, layout: "fill", container: SESSIONS_VIEW_CONTAINER, defaultPlaced: false}],
+    [SESSION_GROUPS_VIEW, {title: say("views.session-groups.title"), icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1, layout: "fill", container: SESSIONS_VIEW_CONTAINER, defaultPlaced: false}],
     [DOCKED_FILES_VIEW, {title: "资源管理器", icon: "i-lucide-files", location: "auxiliarybar", order: 3, layout: "fill", defaultPlaced: false}],
 ]);
 const CONTAINERS: ContainerCatalog = new Map([
@@ -124,7 +124,7 @@ const orThrow = (result: LayoutResult): LayoutDoc => {
     return result.doc;
 };
 
-/** 缺省布局里没有“会话”：打开它，和产品同一条路。 */
+/** 缺省布局里没有“会话”：打开其中一个视图，另一个跟着落位，和产品同一条路。 */
 function initialDoc(): LayoutDoc {
     const base = defaultLayoutDoc(CATALOG, CONTAINERS);
     const body = base.tree.root.kind === "branch" ? base.tree.root.children[0] : undefined;
@@ -133,7 +133,7 @@ function initialDoc(): LayoutDoc {
         if (sidebar !== undefined) sidebar.size = {...sidebar.size, width: 248};
         if (auxiliary !== undefined) auxiliary.size = {...auxiliary.size, width: 380};
     }
-    const opened = openNewViewSection(base, SESSION_GROUPS_VIEW, "auxiliarybar", SESSIONS_VIEW_CONTAINER, CATALOG);
+    const opened = openNewViewSection(base, BOT_SESSIONS_VIEW, "auxiliarybar", SESSIONS_VIEW_CONTAINER, CATALOG);
     if (!opened.ok) throw new Error(opened.message);
     const placed = settleContainers(placeContainerMates(opened.doc, CATALOG, CONTAINERS));
     const docked = openNewViewSection(placed, DOCKED_FILES_VIEW, "auxiliarybar", DOCKED_FILES_VIEW, CATALOG);
@@ -156,8 +156,8 @@ const collapse = computed(() => (extent.value === null
     : presentationCollapse(doc.value, extent.value, {...layoutProjectionOptions(options.value), order: collapseOrder(doc.value), focused: focusedPanel.value})));
 const projection = computed(() => projectLayoutDoc(doc.value, layoutProjectionOptions({...options.value, removed: collapse.value.removed, squeezed: collapse.value.squeezed})));
 const titleOnly = computed(() => titleOnlyPanels(doc.value));
-/** 与产品一致：对话与“会话”声明了 `VIEW_SURFACE: "paper"`。 */
-const PAPER_VIEWS: ReadonlySet<string> = new Set([CHAT_VIEW, SESSION_GROUPS_VIEW]);
+/** 与产品一致：对话与两份名单都声明了 `VIEW_SURFACE: "paper"`。 */
+const PAPER_VIEWS: ReadonlySet<string> = new Set([CHAT_VIEW, BOT_SESSIONS_VIEW, SESSION_GROUPS_VIEW]);
 const paperPanels = computed<ReadonlySet<string>>(() => new Set(Object.entries(doc.value.panels).filter(([, panel]) => panel.tabs.some((tab) => tab.kind === "view" && PAPER_VIEWS.has(tab.viewId))).map(([id]) => id)));
 const visible = computed(() => effectiveVisibleTabs(doc.value, {sizes: presented.value, preview: preview.value, removed: collapse.value.removed, maximized: maximized.value, fillers: projection.value.fillers}));
 const showing = (region: PanelName): boolean => regionVisible(doc.value, region, {removed: collapse.value.removed, maximized: maximized.value}, visible.value);
@@ -222,7 +222,6 @@ function onHeadActivate(panelId: string, key: string): void {
         rosterOpen.value = !rosterOpen.value;
         return;
     }
-    if (viewOf(panelId) === SESSION_GROUPS_VIEW) return;
     const fold = foldOf(panelId);
     commit((current) => (fold === null ? activateTab(current, key) : setPanelCollapsed(current, panelId, !fold.collapsed)));
 }
@@ -234,7 +233,7 @@ function headTabs(panelId: string): PanelHeadTab[] {
 const viewHead = (panelId: string): PanelViewHead | null => {
     const view = viewOf(panelId);
     if (view === CHAT_VIEW) return {key: "conversation", popup: {expanded: rosterOpen.value}, align: "start"};
-    return view === SESSION_GROUPS_VIEW ? {key: "sessions", popup: null, align: "start"} : null;
+    return view === BOT_SESSIONS_VIEW || view === SESSION_GROUPS_VIEW ? {key: view, popup: null, align: "end"} : null;
 };
 const frameActions = (panelId: string): PanelFrameAction[] => [
     {id: "maximize", label: maximized.value === panelId ? "还原" : "最大化", icon: maximized.value === panelId ? "i-lucide-minimize-2" : "i-lucide-maximize-2", disabled: false, pressed: maximized.value === panelId},
@@ -341,17 +340,7 @@ function newSession(): void {
 // ─── Bot 对话 ─────────────────────────────────────────────────────────────
 
 const hostMark = createHostMark((key, params) => say(key as AgentKey, params as never));
-const hubScope = shallowRef<AgentHubScope>({kind: "all"});
-const botsOpen = ref(true);
-const plainOpen = ref(true);
-const hubFocus = computed(() => (hubScope.value.kind === "bot" ? hubScope.value.key : null));
-const hubPlain = computed(() => ({waiting: sessions.value.some((item) => item.archived !== true && item.status === "waiting"), unread: sessions.value.some((item) => item.unread === true)}));
 const presetsOpen = ref(false);
-function startAddBot(): void {
-    hubScope.value = {kind: "all"};
-    botsOpen.value = true;
-    setTimeout(() => (presetsOpen.value = true), 0);
-}
 const addBot = computed<MessagesAddBot>(() => ({open: presetsOpen.value, presets: {kind: "ready", items: [{id: "editor", name: "审稿搭子"}, {id: "lore", name: "考据助手"}]}, creating: null, problem: null}));
 const contacts = computed<MessagesContactSection[]>(() => [{
     key: "nbook.bots",
@@ -414,6 +403,7 @@ function onTree(key: string, action: MessagesTreeAction): void {
 
 // ─── 普通会话 ─────────────────────────────────────────────────────────────
 
+const botQuery = ref("");
 const query = ref("");
 const scope = ref<"project" | "all">("project");
 const showArchived = ref(false);
@@ -644,13 +634,12 @@ const renderers: AgentViewRenderers = {
 const rosterOpen = ref(false);
 const rosterQuery = ref("");
 const headSlots = shallowRef<PanelHeadSlots | null>(null);
-const hubSlots = shallowRef<PanelHeadSlots | null>(null);
+const toolsAt = shallowReactive<Record<string, HTMLElement | null>>({});
 function onHeadSlots(panelId: string, slots: PanelHeadSlots | null): void {
     const view = viewOf(panelId);
     if (view === CHAT_VIEW) headSlots.value = slots;
-    else if (view === SESSION_GROUPS_VIEW) hubSlots.value = slots;
+    else if (view === BOT_SESSIONS_VIEW || view === SESSION_GROUPS_VIEW) toolsAt[view] = slots?.end ?? null;
 }
-const hubHead = computed(() => (hubSlots.value === null ? null : {title: hubSlots.value.title, end: hubSlots.value.end}));
 const slot = (name: "title" | "afterTitle" | "end" | "handle" | "start") => computed(() => {
     const element = headSlots.value?.[name];
     return element instanceof HTMLElement ? element : null;
@@ -754,47 +743,36 @@ function setAppearance(next: "light" | "dark"): void {
                 </article>
                 <ExplorerTree v-else-if="contentKey === `view:${FILES_VIEW}`" class="h-full w-full" :rows="files" :selected="[selectedFile]" :focus="selectedFile" label="资源管理器" project-title="星瑕" :handle-key="() => 'none'" @row-press="onFilePress" />
                 <ExplorerTree v-else-if="contentKey === `view:${DOCKED_FILES_VIEW}`" class="h-full w-full" :rows="files" :selected="[selectedFile]" :focus="selectedFile" label="资源管理器" project-title="星瑕" :handle-key="() => 'none'" data-docked-explorer @row-press="onFilePress" />
+                <div v-else-if="contentKey === `view:${BOT_SESSIONS_VIEW}`" class="h-full w-full" data-bot-sessions>
+                    <AgentMessagesList
+                        v-model:bot-query="botQuery"
+                        :tools-target="toolsAt[BOT_SESSIONS_VIEW] ?? null"
+                        :sections="contacts"
+                        :selected-contact="current.owner?.key ?? null"
+                        :selected-session="currentId"
+                        :now="NOW"
+                        :add-bot="addBot"
+                        @open-contact="openContact"
+                        @tree="onTree"
+                        @add-bot-open="(value: boolean) => (presetsOpen = value)"
+                        @add-bot="presetsOpen = false"
+                    />
+                </div>
                 <div v-else-if="contentKey === `view:${SESSION_GROUPS_VIEW}`" class="h-full w-full" data-session-groups>
-                    <AgentSessionHub v-model:scope="hubScope" v-model:query="query" :contacts="allContacts" :plain="hubPlain" :head="hubHead" can-add-bot @new-session="newSession" @new-chat="(key: string) => onTree(key, {type: 'chat.create'})" @add-bot="startAddBot">
-                        <template #default="{scope: shown, tools}">
-                            <div v-if="shown.kind !== 'plain'" data-bot-sessions>
-                                <AgentMessagesList
-                                    v-model:section-open="botsOpen"
-                                    embedded
-                                    :bot-query="query"
-                                    :focus="hubFocus"
-                                    :tools-target="tools"
-                                    :sections="contacts"
-                                    :selected-contact="current.owner?.key ?? null"
-                                    :selected-session="currentId"
-                                    :now="NOW"
-                                    :add-bot="addBot"
-                                    @open-contact="openContact"
-                                    @tree="onTree"
-                                    @add-bot-open="(value: boolean) => (presetsOpen = value)"
-                                    @add-bot="presetsOpen = false"
-                                />
-                            </div>
-                            <AgentSessionPanel
-                                v-if="shown.kind !== 'bot'"
-                                v-model:query="query"
-                                v-model:show-archived="showArchived"
-                                v-model:expanded="expandedSessions"
-                                v-model:section-open="plainOpen"
-                                embedded
-                                :solo="shown.kind === 'plain'"
-                                :tools-target="tools"
-                                :items="shownSessions"
-                                :scope="{value: scope}"
-                                :selected-id="currentId"
-                                :now="NOW"
-                                :profiles="filters"
-                                @action="onSession"
-                                @toggle-profile="toggleFilter"
-                                @update:scope="(value: 'project' | 'all') => (scope = value)"
-                            />
-                        </template>
-                    </AgentSessionHub>
+                    <AgentSessionPanel
+                        v-model:query="query"
+                        v-model:show-archived="showArchived"
+                        v-model:expanded="expandedSessions"
+                        :tools-target="toolsAt[SESSION_GROUPS_VIEW] ?? null"
+                        :items="shownSessions"
+                        :scope="{value: scope}"
+                        :selected-id="currentId"
+                        :now="NOW"
+                        :profiles="filters"
+                        @action="onSession"
+                        @toggle-profile="toggleFilter"
+                        @update:scope="(value: 'project' | 'all') => (scope = value)"
+                    />
                 </div>
                 <div v-else-if="contentKey === `view:${CHAT_VIEW}`" class="h-full w-full" data-ide-conversation>
                     <AgentConversationView :key="currentId" class="h-full w-full" :ctx="ctx" :services="services" :registry="registry" :renderers="renderers" head-align="start" :head-targets="headTargets" @action="onConversation" />

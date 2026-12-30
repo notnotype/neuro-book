@@ -149,7 +149,7 @@ test("Agent 景：右栏的几个入口各自切得动，点当前那个不收�
     // 外部对话并进了消息视图，没有自己的入口。
     await expect(entry("nbook.agent.external-chats")).toHaveCount(0);
 
-    // “会话”默认不占席位，经命令落位后才有入口；入口按容器找。
+    // “会话”默认不占席位，经命令落位后才有入口；它里面有两个视图，入口按容器找。
     const sessions = band.locator('[data-tool-entry="nbook.agent.sessions-hub"]');
     await runCommand(page, "搜索会话");
     await expect(groups).toBeVisible();

@@ -16,12 +16,9 @@ const props = defineProps<{
     host: SessionHost;
     /** 新建：Profile 多于一个时先让用户选；null 是取消，undefined 是用缺省。 */
     pickProfile: () => Promise<string | null | undefined>;
-    /** 嵌在会话枢纽里（AgentSessionPanel.md）。 */
-    embedded?: boolean;
-    solo?: boolean;
+    /** 宿主标题行里放搜索、过滤与新建的地方（AgentSessionPanel.md）；不给时面板自己画一行。 */
     toolsTarget?: HTMLElement | null;
 }>();
-const sectionOpen = defineModel<boolean>("sectionOpen", {default: true});
 
 /**
  * 切到了一个会话（选中或新建）：下拉要关，“会话”视图要把对话带到前面。新建时带上新建之前开着的会话 id：宿主据此等聊天区换成新会话
@@ -30,11 +27,10 @@ const sectionOpen = defineModel<boolean>("sectionOpen", {default: true});
 const emit = defineEmits<{opened: [created: {readonly from: string | null} | null]}>();
 
 const scope = computed(() => (props.store.canScope ? {value: props.store.scope.value} : null));
-const panel = ref<{$el: unknown} | null>(null);
+const panel = ref<{$el: unknown; focusSearch(): void} | null>(null);
 
 const manageRef = ref<InstanceType<typeof SessionManage> | null>(null);
-/** 枢纽窄轨上的“新会话”与名单自己的新建是同一条路。 */
-defineExpose({create: () => onAction({type: "session.create"})});
+defineExpose({focusSearch: () => panel.value?.focusSearch()});
 const describe = (id: string) => {
     const item = props.store.items.value.find((entry) => entry.id === id);
     return item === undefined ? null : {title: item.title, source: item.iconTitle ?? ""};
@@ -88,9 +84,6 @@ async function onAction(action: AgentViewAction): Promise<void> {
         :loading="props.store.loading.value"
         :error="props.store.error.value"
         :expanded="props.store.expanded.value"
-        v-model:section-open="sectionOpen"
-        :embedded="props.embedded"
-        :solo="props.solo"
         :tools-target="props.toolsTarget ?? null"
         @update:expanded="props.store.expanded.value = $event"
         @action="onAction"

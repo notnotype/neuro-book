@@ -10,7 +10,6 @@ export {default as AgentStatusBar} from "./composer/AgentStatusBar.vue";
 // 外部 Agent 的审批不在对话里：应用把停靠区单独浮在页面上。
 export {default as AgentDock} from "./wizard/AgentDock.vue";
 export type {ViewAction} from "./view-action";
-export {default as AgentSessionHub} from "./AgentSessionHub.vue";
 export {default as AgentSessionPanel} from "./AgentSessionPanel.vue";
 export {default as AgentMessages} from "./messages/AgentMessages.vue";
 export {default as AgentWorkTray} from "./work/AgentWorkTray.vue";

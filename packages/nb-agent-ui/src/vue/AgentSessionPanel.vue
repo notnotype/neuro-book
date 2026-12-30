@@ -17,7 +17,7 @@ import {autoExpanded, nestSessions} from "../session-nesting";
 import type {SessionNode} from "../session-nesting";
 import type {AgentLocale, AgentSessionListItem, AgentViewAction, SessionPanelFilter} from "../types";
 import AgentListSearch from "./AgentListSearch.vue";
-import AgentListSection from "./AgentListSection.vue";
+import AgentListTools from "./AgentListTools.vue";
 import AgentPanelFilter from "./AgentPanelFilter.vue";
 import AgentSessionChildRows from "./AgentSessionChildRows.vue";
 import AgentSessionRow from "./AgentSessionRow.vue";
@@ -43,17 +43,11 @@ const props = withDefaults(defineProps<{
     expanded?: Readonly<Record<string, boolean>>;
     /** 要展开到能看见的会话（例如刚派出的子会话）：它们的祖先自动展开一次。 */
     expandFor?: readonly string[];
-    /** 嵌在会话枢纽里（同名 .md）：不画搜索行，自己不滚，画成可收起的一段。 */
-    embedded?: boolean;
-    /** 嵌着、只看这一段：段标题不画。 */
-    solo?: boolean;
-    /** 只看这一段时，过滤与新建送到哪里。 */
+    /** 宿主标题行里放搜索、过滤与新建的地方；null 时在自己顶上画一行。 */
     toolsTarget?: HTMLElement | null;
     /** 行菜单里有“删除…”：宿主收到 `session.delete` 后自己问一次再删。 */
     deletable?: boolean;
 }>(), {
-    embedded: false,
-    solo: false,
     toolsTarget: null,
     query: "",
     scope: null,
@@ -75,11 +69,11 @@ const emit = defineEmits<{
     "update:expanded": [expanded: Record<string, boolean>];
 }>();
 
-/** 嵌着时这一段展开着没有。 */
-const sectionOpen = defineModel<boolean>("sectionOpen", {default: true});
-const sectioned = computed(() => props.embedded && !props.solo);
-
 const {t, locale} = provideAgentText(() => props.locale);
+
+const searchRef = ref<{focus(): void} | null>(null);
+/** 宿主要聚焦搜索（命令“搜索会话”）：收着的先打开。 */
+defineExpose({focusSearch: () => searchRef.value?.focus()});
 
 /** 子会话挂在父会话下（宿主让父会话的时间取自身与后代中最新的，所以跟着最新的子代理排到前面）。 */
 const rows = computed(() => nestSessions(props.items));
@@ -197,20 +191,20 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
 </script>
 
 <template>
-    <div class="acv-panel" :class="{'is-embedded': props.embedded}" data-agent-session-panel>
-        <div v-if="!props.embedded" class="acv-panel__search">
-            <AgentListSearch :model-value="props.query" :placeholder="t('panel.searchHint')" :label="t('panel.search')" data-panel-search @update:model-value="emit('update:query', $event)">
+    <div class="acv-panel" data-agent-session-panel>
+        <AgentListTools v-if="props.toolsTarget !== null" ref="searchRef" :target="props.toolsTarget" :query="props.query" :placeholder="t('panel.searchHint')" :label="t('panel.search')" @update:query="emit('update:query', $event)">
+            <AgentPanelFilter :items="filterItems" :active="activeFilters.length" @select="onFilter" />
+            <IconButton icon-class="i-lucide-square-pen" size="xs" :title="t('panel.create')" :aria-label="t('panel.create')" data-panel-create @click="emit('action', {type: 'session.create'})" />
+        </AgentListTools>
+        <div v-else class="acv-panel__search">
+            <AgentListSearch ref="searchRef" :model-value="props.query" :placeholder="t('panel.searchHint')" :label="t('panel.search')" data-panel-search @update:model-value="emit('update:query', $event)">
                 <template #suffix>
                     <AgentPanelFilter :items="filterItems" :active="activeFilters.length" @select="onFilter" />
                 </template>
             </AgentListSearch>
             <IconButton icon-class="i-lucide-square-pen" size="sm" :title="t('panel.create')" :aria-label="t('panel.create')" data-panel-create @click="emit('action', {type: 'session.create'})" />
         </div>
-        <component :is="sectioned ? AgentListSection : 'div'" v-bind="sectioned ? {title: t('hub.plain'), count: rows.length, open: sectionOpen, 'onUpdate:open': (open: boolean) => (sectionOpen = open)} : {class: 'acv-panel__list'}">
-            <template v-if="sectioned" #tools>
-                <AgentPanelFilter :items="filterItems" :active="activeFilters.length" @select="onFilter" />
-                <IconButton icon-class="i-lucide-square-pen" size="xs" :title="t('panel.create')" :aria-label="t('panel.create')" data-panel-create @click="emit('action', {type: 'session.create'})" />
-            </template>
+        <div class="acv-panel__list">
             <p v-if="props.error !== null" class="acv-panel__empty" role="alert">{{ props.error }}</p>
             <p v-if="props.error === null && props.items.length === 0" class="acv-panel__empty">{{ props.loading ? t("panel.loading") : t("panel.empty") }}</p>
             <template v-for="(node, index) in rows" :key="node.item.id">
@@ -260,11 +254,7 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
                     />
                 </Collapsible>
             </template>
-        </component>
-        <Teleport v-if="props.embedded && props.solo && props.toolsTarget !== null" :to="props.toolsTarget">
-            <AgentPanelFilter :items="filterItems" :active="activeFilters.length" @select="onFilter" />
-            <IconButton icon-class="i-lucide-square-pen" size="xs" :title="t('panel.create')" :aria-label="t('panel.create')" data-panel-create @click="emit('action', {type: 'session.create'})" />
-        </Teleport>
+        </div>
     </div>
 </template>
 
@@ -292,16 +282,6 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
     min-height: 0;
     overflow: auto;
     padding: 2px 8px 10px;
-}
-
-.acv-panel.is-embedded {
-    height: auto;
-}
-
-.is-embedded .acv-panel__list {
-    flex: none;
-    overflow: visible;
-    padding: 4px 8px 10px;
 }
 
 .acv-panel__row--earlier {

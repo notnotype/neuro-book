@@ -1,4 +1,4 @@
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {nextTick} from "vue";
 import {afterEach, describe, expect, it, vi} from "vitest";
 
@@ -56,20 +56,53 @@ describe("AgentSessionPanel", () => {
         expect(hostOf("c").exists()).toBe(false);
     });
 
-    it("嵌在枢纽里：没有搜索行，标题点了收起这一段；只看这一段时没有标题，过滤与新建送到外面给的地方", async () => {
-        const view = panel({embedded: true});
-        expect(view.find("[data-panel-search]").exists()).toBe(false);
-        expect(view.get("[data-section-toggle]").text()).toContain("普通会话");
-        await view.get("[data-section-toggle]").trigger("click");
-        expect(view.emitted("update:sectionOpen")).toEqual([[false]]);
-        view.unmount();
-
+    it("宿主给了标题行里的位置：没有搜索行，过滤、新建与放大镜在那里；放大镜点开才有输入框，Esc 先清字、再收起", async () => {
         const outside = document.body.appendChild(document.createElement("div"));
-        const solo = panel({embedded: true, solo: true, toolsTarget: outside});
-        expect(solo.find("[data-section-toggle]").exists()).toBe(false);
+        const view = panel({toolsTarget: outside});
+        expect([view.find("[data-panel-search]").exists(), view.find("[data-panel-filter]").exists(), outside.querySelector("input")]).toEqual([false, false, null]);
         outside.querySelector<HTMLElement>("[data-panel-create]")!.click();
-        expect([outside.querySelector("[data-panel-filter]") !== null, solo.emitted("action")]).toEqual([true, [[{type: "session.create"}]]]);
-        solo.unmount();
+        expect(view.emitted("action")).toEqual([[{type: "session.create"}]]);
+
+        const opener = outside.querySelector<HTMLElement>("[data-list-search-open]")!;
+        opener.click();
+        await flushPromises();
+        const input = outside.querySelector<HTMLInputElement>("input")!;
+        expect(document.activeElement).toBe(input);
+        input.value = "钟声";
+        input.dispatchEvent(new Event("input"));
+        expect(view.emitted("update:query")).toEqual([["钟声"]]);
+        await view.setProps({query: "钟声"});
+
+        const escape = () => input.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        escape();
+        expect(view.emitted("update:query")!.at(-1)).toEqual([""]);
+        await view.setProps({query: ""});
+        expect(outside.contains(document.activeElement) && document.activeElement === input).toBe(true);
+        escape();
+        await flushPromises();
+        expect(document.activeElement).toBe(opener);
+        expect(opener.getAttribute("aria-expanded")).toBe("false");
+        view.unmount();
+        outside.remove();
+    });
+
+    it("记着的搜索词还在时，搜索框一直开着；没写字就走开的自己收起", async () => {
+        const outside = document.body.appendChild(document.createElement("div"));
+        const view = panel({toolsTarget: outside, query: "钟声"});
+        const opener = outside.querySelector<HTMLElement>("[data-list-search-open]")!;
+        expect(outside.querySelector<HTMLInputElement>("input")!.value).toBe("钟声");
+        outside.querySelector("input")!.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+        await flushPromises();
+        expect(opener.getAttribute("aria-expanded")).toBe("true");
+        await view.setProps({query: ""});
+        opener.click();
+        await flushPromises();
+        expect(opener.getAttribute("aria-expanded")).toBe("true");
+        outside.querySelector("input")!.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+        await flushPromises();
+        expect(opener.getAttribute("aria-expanded")).toBe("false");
+        view.unmount();
+        outside.remove();
     });
 
     it("选中、新建发 action；搜索发 update:query", async () => {

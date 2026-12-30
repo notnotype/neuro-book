@@ -22,8 +22,8 @@ type Props = {
     open: boolean;
     /** 视图声明的标题：窗的可访问名称；视图没有接管标题区时也画在头里。 */
     label: string;
-    /** 视图接管了标题区：头里的标题与按钮由它送来。 */
-    viewHead: boolean;
+    /** 视图接管标题区的方式（`ViewHeadAlign`）；null 是没有。`"end"` 时标题照样由窗写，视图只送右端的按钮。 */
+    viewHead: true | "start" | "end" | null;
     /** 能不能换成右岛。 */
     dockable: boolean;
     position: {x: number; y: number} | null;

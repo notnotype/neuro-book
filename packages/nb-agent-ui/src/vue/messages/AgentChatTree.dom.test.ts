@@ -202,22 +202,12 @@ describe("名单里的入口", () => {
         expect(view.emitted("open-contact")).toEqual([["nbook.bots/lyra"]]);
     });
 
-    it("只看一位：她收着也列出名下的聊天，别人不列，没有展开箭头", () => {
-        const view = mount(AgentMessagesList, {props: {sections: sections(false), embedded: true, focus: "nbook.bots/lyra", selectedContact: null, now: NOW, locale: "zh-CN"}, attachTo: document.body});
-        expect(view.findAll("[data-messages-contact]").map((row) => row.attributes("data-messages-contact"))).toEqual(["nbook.bots/lyra"]);
-        expect(view.find("[data-chat='side']").exists()).toBe(true);
-        expect(view.find("[data-messages-tree-toggle], [data-section-toggle], [data-messages-search]").exists()).toBe(false);
-    });
-
-    it("嵌着时是可收起的一段，标题后写几位；搜索时写命中的几位", async () => {
-        const view = mount(AgentMessagesList, {props: {sections: sections(false), embedded: true, botQuery: "", selectedContact: null, now: NOW, locale: "zh-CN"}, attachTo: document.body});
-        const count = () => /\d+$/u.exec(view.get("[data-section-toggle]").text().trim())?.[0];
-        const all = view.findAll("[data-messages-contact]").length;
-        expect(count()).toBe(String(all));
-        await view.setProps({botQuery: "没有这个名字"});
-        expect([view.findAll("[data-messages-contact]").length, count()]).toEqual([0, undefined]);
-        await view.get("[data-section-toggle]").trigger("click");
-        expect(view.emitted("update:sectionOpen")).toEqual([[false]]);
+    it("宿主给了标题行里的位置：自己不画搜索行，放大镜与加号在那里；没给加号的数据时只有放大镜", async () => {
+        const outside = document.body.appendChild(document.createElement("div"));
+        const view = mount(AgentMessagesList, {props: {sections: sections(false), toolsTarget: outside, addBot: {open: false, presets: {kind: "loading"}, creating: null, problem: null}, selectedContact: null, now: NOW, locale: "zh-CN"}, attachTo: document.body});
+        expect([view.find("[data-messages-head]").exists(), outside.querySelector("[data-list-search-open]") !== null, outside.querySelector("[data-messages-add-bot]") !== null]).toEqual([false, true, true]);
+        await view.setProps({addBot: null});
+        expect([outside.querySelector("[data-list-search-open]") !== null, outside.querySelector("[data-messages-add-bot]") !== null]).toEqual([true, false]);
     });
 
     it("Bot 行右端轻量“+”新建聊天按钮发 chat.create；正在新开时禁点不重复发，且树内没有独占行", async () => {

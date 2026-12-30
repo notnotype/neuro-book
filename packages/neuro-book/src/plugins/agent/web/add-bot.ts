@@ -1,5 +1,5 @@
 /**
- * 名单的加号（docs/specs/bots/view.md 输出 10）：读预设、建一位、等它出现在名单里再打开。消息视图与“会话”视图各用一份。
+ * 名单的加号（docs/specs/bots/view.md 输出 10）：读预设、建一位、等它出现在名单里再打开。消息视图与“Bot 对话”视图各用一份。
  */
 import {computed, ref, shallowRef, watch} from "vue";
 import type {ComputedRef} from "vue";

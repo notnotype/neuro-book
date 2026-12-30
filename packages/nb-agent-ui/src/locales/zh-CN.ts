@@ -604,22 +604,6 @@ export default {
         cancel: "取消",
         submit: "发送",
     },
-    hub: {
-        scopes: "看哪些会话",
-        all: "全部会话",
-        bots: "Bot 对话",
-        plain: "普通会话",
-        search: "搜索会话",
-        searchHint: "搜索 Bot 与会话",
-        searchClose: "收起搜索",
-        create: "新建",
-        newSession: "新会话",
-        newChatWith: "和{{name}}开新聊天",
-        addBot: "添一位 Bot",
-        waiting: "等你处理",
-        unread: "有未读",
-        itemState: "{{name}}，{{state}}",
-    },
     messages: {
         tabBot: "Bot",
         tabSessions: "会话",
@@ -693,6 +677,7 @@ export default {
         addBotCreating: "正在添 {{name}}",
     },
     panel: {
+        searchClose: "收起搜索",
         tree: {
             title: "分支树",
             open: "分支树",

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Bot 的名单（同名 .md）：三层树（Bot → 聊天 → 派出去的活），Bot 那一行就是它的主聊天。两种放法：浮层里自带常驻搜索框与滚动区；
- * 嵌在会话枢纽里（`embedded`）时是可收起的一段，搜索、滚动都归枢纽。纯受控；搜索词宿主不绑时自己记。
+ * Bot 的名单（同名 .md）：三层树（Bot → 聊天 → 派出去的活），Bot 那一行就是它的主聊天。搜索框常驻在顶上；宿主给了
+ * 标题行里的位置（`toolsTarget`）时搜索与加号收到那里去，自己从第一行名单画起。纯受控；搜索词宿主不绑时自己记。
  */
 import {computed, nextTick, onBeforeUpdate, onUpdated, ref, shallowRef, watch} from "vue";
 import {Button, Collapsible, ContextMenu, IconButton, Popover, Tooltip} from "@notnotype/nb-ui/components";
@@ -10,7 +10,7 @@ import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/com
 import {formatRowTime} from "../../format";
 import type {AgentLocale, AgentViewAction, MessagesAddBot, MessagesContact, MessagesContactSection, MessagesLooseChat, MessagesTreeAction} from "../../types";
 import AgentListSearch from "../AgentListSearch.vue";
-import AgentListSection from "../AgentListSection.vue";
+import AgentListTools from "../AgentListTools.vue";
 import AgentSessionRow from "../AgentSessionRow.vue";
 import type {AgentSessionRowCrew} from "../AgentSessionRow.vue";
 import {useBrokenAvatars} from "../broken-avatar";
@@ -34,13 +34,9 @@ const props = withDefaults(defineProps<{
     addBot?: MessagesAddBot | null;
     /** 要标出来的那一件活（AgentChatTree）；它的联系人与聊天由宿主展开。 */
     highlightWork?: {readonly sessionId: string; readonly workId: string} | null;
-    /** 嵌在会话枢纽里：不画搜索行，自己不滚。 */
-    embedded?: boolean;
-    /** 只看这一位：树一直展开，段标题不画（枢纽的标题写着它的名字）。 */
-    focus?: string | null;
-    /** 只看一位时，这一段的操作（新聊天）送到哪里。 */
+    /** 宿主标题行里放搜索与加号的地方；null 时在自己顶上画一行。 */
     toolsTarget?: HTMLElement | null;
-}>(), {embedded: false, focus: null, toolsTarget: null, highlightWork: null, chats: () => [], selectedSession: null, locale: undefined, headTarget: null, addBot: null});
+}>(), {toolsTarget: null, highlightWork: null, chats: () => [], selectedSession: null, locale: undefined, headTarget: null, addBot: null});
 
 const emit = defineEmits<{
     "open-contact": [key: string];
@@ -63,8 +59,6 @@ const emit = defineEmits<{
 
 /** bot 页的搜索词：宿主绑了就由宿主记（视图段收起时列表拿掉，搜索词不能跟着丢），不绑时这里记。 */
 const query = defineModel<string>("botQuery", {default: ""});
-/** 嵌着时这一段展开着没有。 */
-const sectionOpen = defineModel<boolean>("sectionOpen", {default: true});
 
 const {t, locale} = provideAgentText(() => props.locale);
 
@@ -75,7 +69,7 @@ watch(query, () => {
 });
 
 /** 按 Bot 名字或聊天标题筛（大小写不分）；命中 Bot 名时保留全量聊天与原展开态，仅靠聊天命中时自动展开且仍可手动收起。 */
-const matching = computed(() => {
+const shown = computed(() => {
     const needle = query.value.trim().toLocaleLowerCase();
     if (needle === "") return props.sections;
     return props.sections.map((section) => ({
@@ -95,12 +89,7 @@ const matching = computed(() => {
     }));
 });
 
-const shown = computed(() => (props.focus === null
-    ? matching.value
-    : matching.value.map((section) => ({...section, contacts: section.contacts.filter((contact) => contact.key === props.focus).map((contact) => (contact.tree == null ? contact : {...contact, tree: {...contact.tree, open: true}}))}))));
-
 const shownChats = computed(() => {
-    if (props.focus !== null) return [];
     const needle = query.value.trim().toLocaleLowerCase();
     return (needle === "" ? [...props.chats] : props.chats.filter((chat) => chat.title.toLocaleLowerCase().includes(needle))).sort((a, b) => b.at - a.at);
 });
@@ -132,7 +121,7 @@ function toggleTree(contact: MessagesContact): void {
     emit("tree", contact.key, {type: "tree.toggle", open: nextOpen});
 }
 function crewOf(contact: MessagesContact): AgentSessionRowCrew | null {
-    if (contact.tree == null || props.focus !== null) return null;
+    if (contact.tree == null) return null;
     const {open} = contact.tree;
     return {open, label: t(open ? "messages.tree.collapse" : "messages.tree.expand", {name: contact.name}), attrs: {"data-messages-tree-toggle": contact.key}};
 }
@@ -168,10 +157,6 @@ const allReady = computed(() => props.sections.every((section) => section.state.
 const total = computed(() => props.sections.reduce((sum, section) => sum + section.contacts.length, props.chats.length));
 const matched = computed(() => shown.value.reduce((sum, section) => sum + section.contacts.length, shownChats.value.length));
 
-/** 嵌着、看全部时画成可收起的一段。 */
-const sectioned = computed(() => props.embedded && props.focus === null);
-const focused = computed(() => (props.focus === null ? null : contactsByKey.value.get(props.focus) ?? null));
-
 const rootRef = ref<HTMLElement | null>(null);
 const searchInputRef = ref<{focus(): void} | null>(null);
 
@@ -180,7 +165,7 @@ function clearSearch(): void {
     void nextTick(() => searchInputRef.value?.focus());
 }
 
-/** 宿主要聚焦搜索（“+N”展开、命令）：常驻搜索框直接聚焦。 */
+/** 宿主要聚焦搜索（“+N”展开、命令）：收着的先打开。 */
 function focusSearch(): void {
     void nextTick(() => {
         if (searchInputRef.value !== null) {
@@ -326,13 +311,9 @@ function motionMs(token: string): number {
 }
 
 function revealRow(key: string): void {
-    const scroller = props.embedded ? null : rowsRef.value;
+    const scroller = rowsRef.value;
     const item = partOf(key, "row")?.closest<HTMLElement>(".acv-messages-list__item") ?? null;
-    if (item === null) return;
-    if (scroller === null) {
-        item.firstElementChild?.scrollIntoView({block: "nearest", behavior: motionMs("--motion-move") > 0 ? "smooth" : "auto"});
-        return;
-    }
+    if (scroller === null || item === null) return;
     const top = item.offsetTop;
     const bottom = top + (item.firstElementChild as HTMLElement).offsetHeight;
     const padding = Number.parseFloat(getComputedStyle(scroller).paddingTop) || 0;
@@ -370,8 +351,16 @@ onUpdated(() => {
 </script>
 
 <template>
-    <div ref="rootRef" class="acv-messages-list" :class="{'is-embedded': props.embedded}" data-messages-list>
-        <div v-if="!props.embedded" class="acv-messages-list__top" data-messages-head>
+    <div ref="rootRef" class="acv-messages-list" data-messages-list>
+        <AgentListTools v-if="props.toolsTarget !== null" ref="searchInputRef" v-model:query="query" :target="props.toolsTarget" :placeholder="t('messages.searchAllHint')" :label="t('messages.searchAll')">
+            <Popover v-if="props.addBot !== null" :open="addOpen" side="bottom" align="end" :label="t('messages.addBot')" content-class="acv-add-bot" @update:open="onAddOpen">
+                <template #trigger>
+                    <IconButton icon-class="i-lucide-plus" size="xs" :aria-label="t('messages.addBot')" :title="t('messages.addBot')" aria-haspopup="dialog" :aria-expanded="addOpen" data-messages-add-bot />
+                </template>
+                <AgentAddBot :state="props.addBot" :locale="props.locale" @create="emit('add-bot', $event)" @retry="emit('add-bot-open', true)" />
+            </Popover>
+        </AgentListTools>
+        <div v-else class="acv-messages-list__top" data-messages-head>
             <AgentListSearch ref="searchInputRef" v-model="query" :placeholder="t('messages.searchAllHint')" :label="t('messages.searchAll')" data-messages-search @keydown="onSearchKeydown">
                 <template #suffix>
                     <IconButton v-if="query !== ''" icon-class="i-lucide-x" size="xs" :title="t('messages.searchClear')" :aria-label="t('messages.searchClear')" data-messages-search-close @click="clearSearch" />
@@ -384,15 +373,7 @@ onUpdated(() => {
                 <AgentAddBot :state="props.addBot" :locale="props.locale" @create="emit('add-bot', $event)" @retry="emit('add-bot-open', true)" />
             </Popover>
         </div>
-        <component :is="sectioned ? AgentListSection : 'div'" v-bind="sectioned ? {title: t('hub.bots'), count: matched, open: sectionOpen, 'onUpdate:open': (open: boolean) => (sectionOpen = open)} : {class: 'acv-messages-list__page'}" data-messages-page="bot">
-            <template v-if="sectioned" #tools>
-            <Popover v-if="props.addBot !== null" :open="addOpen" side="bottom" align="end" :label="t('messages.addBot')" content-class="acv-add-bot" @update:open="onAddOpen">
-                <template #trigger>
-                    <IconButton icon-class="i-lucide-plus" size="xs" :aria-label="t('messages.addBot')" :title="t('messages.addBot')" aria-haspopup="dialog" :aria-expanded="addOpen" data-messages-add-bot />
-                </template>
-                <AgentAddBot :state="props.addBot" :locale="props.locale" @create="emit('add-bot', $event)" @retry="emit('add-bot-open', true)" />
-            </Popover>
-            </template>
+        <div class="acv-messages-list__page" data-messages-page="bot">
             <div ref="rowsRef" class="acv-messages-list__rows">
                 <template v-for="section in shown" :key="section.key">
                     <p v-if="section.state.kind === 'loading'" class="acv-messages-list__empty" data-messages-loading>{{ t("messages.loading") }}</p>
@@ -478,18 +459,7 @@ onUpdated(() => {
                 <p v-if="allReady && total === 0" class="acv-messages-list__empty" data-messages-empty>{{ t("messages.empty") }}</p>
                 <p v-else-if="total > 0 && matched === 0" class="acv-messages-list__empty" data-messages-no-match>{{ t("messages.noMatchAll") }}</p>
             </div>
-        </component>
-        <Teleport v-if="focused !== null && focused.tree != null && props.toolsTarget !== null" :to="props.toolsTarget">
-            <IconButton
-                :icon-class="focused.tree.creating ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-square-pen'"
-                size="xs"
-                :title="t('hub.newChatWith', {name: focused.name})"
-                :aria-label="t('hub.newChatWith', {name: focused.name})"
-                :disabled="focused.tree.creating"
-                data-focus-new-chat
-                @click="emit('tree', focused.key, {type: 'chat.create'})"
-            />
-        </Teleport>
+        </div>
         <ContextMenu :open="menuOpen" :x="menu?.x ?? 0" :y="menu?.y ?? 0" :items="menuItems" :anchor="menu?.anchor ?? null" @request-close="onMenuClose" @closed="onMenuClosed" />
     </div>
 </template>
@@ -532,19 +502,6 @@ onUpdated(() => {
 }
 
 /* 嵌在枢纽里：高度随内容，滚动、左右留白归外面。 */
-.acv-messages-list.is-embedded {
-    height: auto;
-}
-
-.is-embedded .acv-messages-list__page {
-    padding: 4px 8px 10px;
-}
-
-.is-embedded .acv-messages-list__rows {
-    overflow: visible;
-    padding: 0;
-}
-
 /* 行换位置的过渡（`TransitionGroup` 的 move-class）；减少动效时令牌为 0，直接换位。 */
 .acv-messages-list__item--moving {
     transition: transform var(--motion-move) var(--ease-layout);

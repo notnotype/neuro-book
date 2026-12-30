@@ -828,7 +828,10 @@
             "title": "Chat"
         },
         "session-groups": {
-            "title": "Sessions"
+            "title": "Other Sessions"
+        },
+        "bot-sessions": {
+            "title": "Bot Chats"
         }
     },
     "viewContainers": {

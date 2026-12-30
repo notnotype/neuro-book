@@ -18,6 +18,7 @@ import type {FakeCodex} from "nbook/plugins/agent/testing/fake-codex/install";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {sessionsHead} from "./agent-chat";
 import {externalChatsContract} from "nbook/plugins/agent/shared/external-chats";
 import type {ExternalRuntime} from "nbook/plugins/agent/shared/external-chats";
 import {openTestWindow} from "nbook/server/testing/window-client";
@@ -292,7 +293,7 @@ test("旧的外部对话和会话排在一起：只有引擎图标，列出来�
 
     await menu("第三章的钟声", "归档");
     await expect(row("第三章的钟声")).toHaveCount(0);
-    await list.locator("[data-panel-filter]").click();
+    await sessionsHead(page).locator("[data-panel-filter]").click();
     await page.getByRole("menuitemcheckbox", {name: "显示已归档的"}).click();
     await expect(row("第三章的钟声")).toContainText("已归档");
 

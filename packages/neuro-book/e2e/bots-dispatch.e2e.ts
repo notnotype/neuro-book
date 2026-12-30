@@ -225,9 +225,9 @@ test("审批在另一个窗口答掉：这边的等你消失、那件接着做�
     }
 });
 
-// 覆盖 conversation.md 输出 82：“会话”的“Bot 对话”一段在她那一行下面列派出去的活，做完的收在一行后面；点一件回到聊天并在委托单详情里摊开它；
+// 覆盖 conversation.md 输出 82：“Bot 对话”在她那一行下面列派出去的活，做完的收在一行后面；点一件回到聊天并在委托单详情里摊开它；
 // 从委托单详情点“在会话里看”揭示“会话”、展开到那一行并标出来；整个容器移到左栏照样用。
-test("“会话”：派出去的活在她那一行下面，做完的展开才列；点一件回到聊天在委托单摊开它；在会话里看标出那一行；移到左栏照样用", async ({page}) => {
+test("“Bot 对话”：派出去的活在她那一行下面，做完的展开才列；点一件回到聊天在委托单摊开它；在会话里看标出那一行；移到左栏照样用", async ({page}) => {
     await openLyra(page);
     await scriptFor("查节气", "查完了。");
     await scriptFor("列伏笔", "列好了。");
@@ -250,7 +250,7 @@ test("“会话”：派出去的活在她那一行下面，做完的展开才�
     await expect(botSessions(page)).toBeVisible();
     await expect(botSessions(page).locator("[data-work-highlight]")).toContainText("列伏笔");
 
-    // 移到左栏：照样列、照样点回委托单详情。
+    // 移到左栏：两个视图一起过去，照样列、照样点回委托单详情。
     await rail(page).locator(`[data-tool-band] [data-tool-entry="${SESSIONS_CONTAINER}"]`).click({button: "right"});
     await page.getByRole("menuitem", {name: "移到侧栏", exact: true}).click();
     await expect(rail(page, "sidebar").locator(`[data-tool-entry="${SESSIONS_CONTAINER}"]`)).toHaveCount(1);

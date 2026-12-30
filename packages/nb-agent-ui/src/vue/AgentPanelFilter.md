@@ -5,7 +5,7 @@
 
 # AgentPanelFilter
 
-会话面板的过滤按钮与菜单，只给 [`AgentSessionPanel`](AgentSessionPanel.md) 用：面板单独放时在搜索框右端，嵌进会话枢纽时在段标题上。
+会话面板的过滤按钮与菜单，只给 [`AgentSessionPanel`](AgentSessionPanel.md) 用：面板自己画搜索行时在搜索框右端，搜索收进宿主的标题行时跟着去那里。
 
 ## 布局与交互
 

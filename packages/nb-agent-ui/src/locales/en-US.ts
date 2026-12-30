@@ -613,22 +613,6 @@ export default {
         cancel: "Cancel",
         submit: "Send",
     },
-    hub: {
-        scopes: "Which conversations to show",
-        all: "All conversations",
-        bots: "Bot chats",
-        plain: "Conversations",
-        search: "Search conversations",
-        searchHint: "Search bots and conversations",
-        searchClose: "Close search",
-        create: "New",
-        newSession: "New conversation",
-        newChatWith: "New chat with {{name}}",
-        addBot: "Add a bot",
-        waiting: "Waiting for you",
-        unread: "Unread",
-        itemState: "{{name}}, {{state}}",
-    },
     messages: {
         tabBot: "Bots",
         tabSessions: "Sessions",
@@ -702,6 +686,7 @@ export default {
         addBotCreating: "Adding {{name}}",
     },
     panel: {
+        searchClose: "Close search",
         tree: {
             title: "Branch tree",
             open: "Branch tree",

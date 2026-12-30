@@ -40,8 +40,6 @@ const mask = computed(() => (icon.value.kind === "mask" ? {"--acv-host-src": `ur
     display: block;
     width: 14px;
     height: 14px;
-    /* 有的品牌图自带白底：暗色下是一枚小圆角的应用图标，不是一块白方块。 */
-    border-radius: 4px;
     object-fit: contain;
 }
 

@@ -17,7 +17,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {choosePickedProfile} from "./agent-chat";
+import {choosePickedProfile, sessionsHead} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {boxOf, rail, railSegment, savedDoc, sectionOf} from "./support/side-rail";
@@ -86,11 +86,11 @@ const regionToggle = (page: Page) => page.locator('[data-titlebar-layout="auxili
 const band = (page: Page) => rail(page).locator("[data-tool-band]");
 const entryOf = (page: Page, view: string) => band(page).locator(`[data-tool-entry="view:${view}"]`);
 const sessionsEntry = (page: Page) => band(page).locator(`[data-tool-entry="${SESSIONS_CONTAINER}"]`);
-/** “会话”视图（输出 82）：Bot 与普通会话两段、右缘的窄轨。 */
+/** “普通会话”（输出 82）：会话面板的列表在它里面，搜索、过滤与新对话在它的标题行上。 */
 const groupsView = (page: Page) => page.locator("[data-session-groups]");
-/** 搜索框画在面板头上，从放大镜打开。 */
-const panelSearch = (page: Page) => page.locator("[data-hub-search] input");
-const createButton = (page: Page) => groupsView(page).locator("[data-panel-create]");
+/** 从标题行的放大镜打开。 */
+const panelSearch = (page: Page) => sessionsHead(page).locator("[data-list-search] input");
+const createButton = (page: Page) => sessionsHead(page).locator("[data-panel-create]");
 const ownRow = (page: Page, title: string) => groupsView(page).locator("[data-panel-row]", {hasText: title});
 
 async function openWorkbench(page: Page): Promise<void> {
@@ -359,8 +359,8 @@ test("揭示：别的面板最大化时点右轨里的 bot，退出最大化、�
     await expect(input(page)).toBeFocused();
 });
 
-// 覆盖 conversation.md 输出 57“打开”、82：命令“搜索会话”揭示“会话”视图并聚焦它的搜索框，不展开侧轨；右栏隐藏时先把它显示出来。
-test("命令“搜索会话”：揭示“会话”视图并聚焦搜索；右栏隐藏时先显示出来", async ({page}) => {
+// 覆盖 conversation.md 输出 57“打开”、82：命令“搜索会话”揭示“普通会话”并打开它的搜索框，不展开侧轨；右栏隐藏时先把它显示出来。
+test("命令“搜索会话”：揭示“普通会话”并打开搜索；右栏隐藏时先显示出来", async ({page}) => {
     await openWorkbench(page);
     await openLyra(page);
     await palette(page, "搜索会话");
@@ -497,20 +497,20 @@ test("展开收起按钮：收着与展开都是底段里同一个元素，焦�
     await expect(toggle).toHaveAttribute("data-rail-item", /.*/u);
 });
 
-// 覆盖 agent/conversation.md 输出 3、82：平时没有搜索框，放大镜打开、Esc 收起；过滤与新建在“普通会话”的段标题上，没有作品范围按钮；
+// 覆盖 agent/conversation.md 输出 3、82：平时没有搜索框，放大镜打开、Esc 收起；过滤与新建也在“普通会话”的标题行上，没有作品范围按钮；
 // 范围是过滤菜单最上面一组单选，“全部作品”计入过滤按钮上的条数，“清除过滤条件”回到当前作品。
-test("“会话”视图：搜索从放大镜打开、Esc 收起；范围在过滤菜单里，选“全部作品”条数加一，清除后回到当前作品", async ({page}) => {
+test("“普通会话”：搜索从放大镜打开、Esc 收起；范围在过滤菜单里，选“全部作品”条数加一，清除后回到当前作品", async ({page}) => {
     await openWorkbench(page);
     await showSessionsView(page);
-    const filter = groupsView(page).locator("[data-panel-filter]");
-    const count = groupsView(page).locator("[data-panel-filter-count]");
+    const filter = sessionsHead(page).locator("[data-panel-filter]");
+    const count = sessionsHead(page).locator("[data-panel-filter-count]");
     await expect(panelSearch(page)).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(panelSearch(page)).toHaveCount(0);
-    await page.locator("[data-hub-search-open]").click();
+    await sessionsHead(page).locator("[data-list-search-open]").click();
     await expect(panelSearch(page)).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(page.locator("[data-hub-search-open]")).toBeFocused();
+    await expect(sessionsHead(page).locator("[data-list-search-open]")).toBeFocused();
     await expect(createButton(page)).toBeVisible();
     await expect(groupsView(page).locator("[data-panel-scope]")).toHaveCount(0);
     await expect(count).toHaveCount(0);

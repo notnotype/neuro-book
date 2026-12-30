@@ -1001,7 +1001,6 @@ export type AgentViewMode = "turns" | "raw";
 
 // ─── 会话列表 ────────────────────────────────────────────────────────────
 
-/** 会话列表的一行（Spec“会话列表”）。会话列表是视图之外的独立组件，数据由宿主直接给，不在 ctx 里。 */
 /** 会话由谁托管：名单每一行右侧那枚小标（AgentHostMark.md）。 */
 export type AgentHostView = {
     /** 稳定的键，写进 `data-session-host`（例如 `neurobook`、`codex`）。 */
@@ -1011,9 +1010,7 @@ export type AgentHostView = {
     readonly icon: Exclude<AgentResolvedIcon, {kind: "initial"}>;
 };
 
-/** 会话枢纽看哪些（AgentSessionHub.md）：全部、普通会话，或者一位 Bot（写它的 key）。 */
-export type AgentHubScope = {readonly kind: "all"} | {readonly kind: "plain"} | {readonly kind: "bot"; readonly key: string};
-
+/** 会话列表的一行（Spec“会话列表”）。会话列表是视图之外的独立组件，数据由宿主直接给，不在 ctx 里。 */
 export type AgentSessionListItem = {
     id: string;
     /** 空串时显示“未命名会话”。 */

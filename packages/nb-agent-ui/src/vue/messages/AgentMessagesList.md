@@ -5,7 +5,7 @@
 
 # AgentMessagesList
 
-“消息”视图的名单（docs/specs/agent/conversation.md 输出 1–3、57，docs/specs/bots/view.md 输出 2、10）：IM 式的联系人列表，一个 bot 一行，顶上一行是搜索与加号。它是消息视图段展开时的内容（`AgentMessagesSegment`）；视图段收起时名单拿掉，搜索词经 `v-model:botQuery` 留在宿主。“会话”视图的“Bot 对话”一段也是它（`embedded`，不给 `chats`；docs/specs/agent/conversation.md 输出 82）。
+“消息”视图的名单（docs/specs/agent/conversation.md 输出 1–3、57，docs/specs/bots/view.md 输出 2、10）：IM 式的联系人列表，一个 bot 一行，顶上一行是搜索与加号。它是消息视图段展开时的内容（`AgentMessagesSegment`）；视图段收起时名单拿掉，搜索词经 `v-model:botQuery` 留在宿主。“Bot 对话”视图也是它（给 `toolsTarget`、不给 `chats`；docs/specs/agent/conversation.md 输出 82）。
 
 ## 布局与交互
 
@@ -29,9 +29,9 @@
 - `chats` 里是不归任何联系人的对话，每场一行（[`AgentMessagesChatRow`](AgentMessagesChatRow.md)）：排在第一段里，按 `at` 与没置顶的联系人的 `last.at` 比先后，置顶的联系人始终在前；没有单独的一组。搜索按标题筛。点行与行菜单都发 `chat`。
 - 名单自己不定宽，宽由外框给；行内文字单行省略号截断。
 
-### 嵌在会话枢纽里
+### 搜索收进宿主的标题行
 
-`embedded` 时不画搜索行，自己不滚，画成一段 [`AgentListSection`](../AgentListSection.md)：标题“Bot 对话”与个数（搜索时是命中的个数），右端是加号；`sectionOpen` 是展开着没有。搜索词由枢纽经 `botQuery` 给。`focus` 是只看这一位：只画它一行，树一直展开、没有箭头，不画段标题，新聊天的按钮（`data-focus-new-chat`）送进 `toolsTarget`。
+宿主给了 `toolsTarget` 时不画顶部一行：加号与一枚放大镜送进那里（[`AgentListTools`](../AgentListTools.md)），名单从第一行画起。变回 null 时又画回自己顶上，搜索词不丢。
 
 ## 数据
 
@@ -56,14 +56,8 @@ type AgentMessagesListProps = {
     addBot?: MessagesAddBot | null;
     /** 要标出来的一件派出去的活（AgentChatTree）；它的联系人与聊天由宿主展开。默认 null。 */
     highlightWork?: {readonly sessionId: string; readonly workId: string} | null;
-    /** 嵌在会话枢纽里。默认 false。 */
-    embedded?: boolean;
-    /** 嵌着时只看这一位（联系人的 `key`）。默认 null。 */
-    focus?: string | null;
-    /** 只看一位时新聊天的按钮送到哪里。默认 null。 */
+    /** 宿主标题行里放搜索与加号的地方；null 时画在名单最上面。默认 null。 */
     toolsTarget?: HTMLElement | null;
-    /** `v-model:sectionOpen`；不绑时自己记。 */
-    sectionOpen?: boolean;
 };
 
 type AgentMessagesListEmits = {
@@ -72,7 +66,6 @@ type AgentMessagesListEmits = {
     /** 点了某一段的“重试”。 */
     (e: "retry-contacts", sectionKey: string): void;
     (e: "update:botQuery", query: string): void;
-    (e: "update:sectionOpen", open: boolean): void;
     /** 搜索框已空时按了 `Esc`。 */
     (e: "escape-search"): void;
     /** 加号的浮层要开（true）或关；浮层里的“重试”也发 true。 */
@@ -88,7 +81,7 @@ type AgentMessagesListEmits = {
 };
 ```
 
-类型 `MessagesContactSection`、`MessagesContact`、`MessagesLooseChat`、`MessagesAddBot` 见 `src/types.ts`。expose `focusSearch()`：直接聚焦并选中搜索框。attrs 透传到根元素。
+类型 `MessagesContactSection`、`MessagesContact`、`MessagesLooseChat`、`MessagesAddBot` 见 `src/types.ts`。expose `focusSearch()`：聚焦并选中搜索框，收着的先打开。attrs 透传到根元素。
 
 ## 状态
 
@@ -99,7 +92,7 @@ type AgentMessagesListEmits = {
 ## 不支持
 
 - 不排序：联系人按宿主给的顺序（置顶在前、其余按最近消息的显示次序由宿主排好，docs/specs/agent/conversation.md 输出 53）；`pinnedAt` 在这里只看有没有，不比大小。
-- 不画普通会话：除了宿主经 `chats` 给的那几场，都在“会话”视图的“普通会话”一段（docs/specs/agent/conversation.md 输出 82）。
+- 不画普通会话：除了宿主经 `chats` 给的那几场，都在“普通会话”视图（docs/specs/agent/conversation.md 输出 82）。
 - 不自己算悬停提示里的那一句：等你点头、在做写什么由宿主给 `status`。
 
 ## 隐藏通道理由

@@ -71,7 +71,7 @@ import {createStatusLineWriter} from "./status-line-writes";
 import {statusLinePage, statusCatalog} from "./status-line-page";
 import {profileAllowlist} from "../shared/profile-allowlist";
 import {AGENT_TEXT_NAMESPACE, agentText} from "../shared/text";
-import {SESSION_GROUPS_VIEW, SESSIONS_VIEW_CONTAINER} from "../shared/views";
+import {BOT_SESSIONS_VIEW, SESSION_GROUPS_VIEW, SESSIONS_VIEW_CONTAINER} from "../shared/views";
 import type zhCN from "../locales/zh-CN.json";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 import {createAgentActivity} from "./activity";
@@ -128,7 +128,6 @@ import {createModelConnect, hasAnyModel, hasModelOf} from "./model-gate";
 import {createCodexStatus} from "./codex-status";
 import {engineConnected, externalAgentRow, externalModelKey, externalModels} from "./external-models";
 import {createHostMark} from "./host-marks";
-import {createHubState, HubFoldedSchema} from "./hub-state";
 import type {ExternalEngine} from "./external-models";
 import {createPendingFocus} from "./pending-focus";
 import {createUnifiedHost} from "./unified-host";
@@ -202,10 +201,12 @@ const OPEN_VIEW_COMMAND = "nbook.view.open";
 // 对话视图只停右栏或单独浮动（workbench/views.md 输出 22 的“位置限制”，conversation.md 输出 57）；首次浮出默认展开为 840×620 QQ 式双栏独立沟通浮窗。
 const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", replaces: ["nbook.agent.sessions"], confinedTo: "auxiliarybar", floatSize: MESSAGES_FLOAT_SIZE};
 /**
- * “会话”视图（conversation.md 输出 82）：Bot 与普通会话都在里面。默认不占右栏席位，经搜索会话或打开视图命令唤出。拆成两个视图的那一版里“Bot 对话”
- * 单独一个标签，它的位置由 `replaces` 收掉。
+ * “会话”容器里的两个视图（conversation.md 输出 82）：上面 Bot 对话、下面普通会话，互不重复。默认都不占右栏席位，经搜索会话或打开视图命令按需唤出，
+ * 打开一个时另一个一起落位（workbench/views.md 输出 26）。
  */
-const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {location: "auxiliarybar", layout: "fill", container: SESSIONS_VIEW_CONTAINER, defaultPlaced: false, icon: "i-lucide-list-tree", order: 1, replaces: ["nbook.agent.bot-sessions"]};
+const SESSIONS_SHARED = {location: "auxiliarybar", layout: "fill", container: SESSIONS_VIEW_CONTAINER, defaultPlaced: false} as const;
+const BOT_SESSIONS_DECLARATION: WrittenViewDeclaration = {...SESSIONS_SHARED, icon: "i-lucide-bot", order: 0};
+const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {...SESSIONS_SHARED, icon: "i-lucide-list-tree", order: 1};
 const PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-message-square"};
 const REQUESTS_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-activity"};
 const ACTIVITY_DECLARATION: ItemDeclaration = {title: agentText("conversation.activity.title"), alignment: "right", order: 50, priority: 50, command: {id: FOCUS_SESSION_COMMAND}, when: {requires: ["nbook.agent/attention"]}};
@@ -258,8 +259,6 @@ const RecentSchema = Type.Object({id: Type.Union([Type.String(), Type.Null()])},
 const DRAFTS_RECORD = defineRecord({key: "agent.drafts", scope: "user", locality: "local", version: 1, keyed: true, schema: DraftsSchema});
 /** Bot 名单的展开状态（默认全部收起，展开后刷新记住）。 */
 const CHAT_TREE_EXPANDED_RECORD = defineRecord({key: "agent.chat-tree-expanded", scope: "user", locality: "local", version: 1, schema: ChatTreeExpandedSchema});
-/** 会话枢纽里收着的段。 */
-const SESSION_HUB_RECORD = defineRecord({key: "agent.session-hub", scope: "user", locality: "local", version: 1, schema: HubFoldedSchema});
 const recentRecord = (project: boolean) => defineRecord({key: "agent.recent-session", scope: project ? "project" : "user", locality: "local", version: 1, keyed: true, schema: RecentSchema});
 
 /** 附件地址换成读取路由（内置会话 `sessions://` 与外部对话 `extchat-media://`）。不是附件的不显示。 */
@@ -290,6 +289,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}, {key: connectPanelKey, required: false}, {key: publicStateKey, required: false}, {key: windowDesktopKey, required: false}, {key: desktopPreferencesKey, required: false}, {key: externalQuotaSlotKey, required: false}],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
+            {capability: WORKBENCH_VIEWS_POINT, id: BOT_SESSIONS_VIEW, declaration: BOT_SESSIONS_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: SESSION_GROUPS_VIEW, declaration: SESSION_GROUPS_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CONVERSATION_PAGE, declaration: PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: REQUESTS_PAGE, declaration: REQUESTS_PAGE_DECLARATION},
@@ -911,14 +911,14 @@ export const agentBrowserPlugin: PluginDefinition = {
                 return contactStatusText(contactStatusOf(self, tree === null ? null : worksOf(sessionId, tree), branchBusy), agentT);
             };
 
-            /** “会话”里要标出来的那一件（“在会话里看”）与打开搜索框的请求（命令“搜索会话”），视图挂上时取。 */
+            /** “Bot 对话”里要标出来的那一件（“在会话里看”）与要“普通会话”打开搜索框的请求（命令“搜索会话”），视图挂上时取。 */
             const botWorkHighlight = shallowRef<{readonly contact: string; readonly sessionId: string; readonly workId: string} | null>(null);
             const groupsSearch = shallowRef(0);
-            /** 从“看一件”点“在会话里看”：揭示“会话”，展开到那一行并标出来（conversation.md 输出 82）。 */
+            /** 从“看一件”点“在会话里看”：揭示“Bot 对话”，展开到那一行并标出来（conversation.md 输出 82）。 */
             async function revealBotWork(target: {readonly contact: string; readonly sessionId: string; readonly workId: string}): Promise<void> {
                 ensureStarted();
                 botWorkHighlight.value = target;
-                const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: SESSION_GROUPS_VIEW});
+                const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: BOT_SESSIONS_VIEW});
                 if (!shown.ok) report("bot-sessions-reveal-failed", text.t(shown.reason));
             }
             /** 主对话的宿主切到 `root` 等多久：联系人的打开要取主对话，慢的时候也不该无限等。 */
@@ -1870,35 +1870,20 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const page: EditorPageImplementation = {load: () => conversationComponent("page")};
 
-            // “会话”视图（conversation.md 输出 82）：画的是消息视图那个宿主，选哪一场都回到消息视图。
-            const hubState = createHubState({
-                read: async () => {
-                    const opened = await storage.open(SESSION_HUB_RECORD);
-                    if (!opened.ok) return null;
-                    const snapshot = await opened.handle.read();
-                    return snapshot.status === "ok" ? snapshot.value : null;
-                },
-                write: (value) => {
-                    void storage.open(SESSION_HUB_RECORD)
-                        .then((opened) => (opened.ok ? opened.handle.update(() => value) : undefined))
-                        .catch((error: unknown) => report("session-hub-save-failed", String(error)));
-                },
-            });
-            const sessionGroupsView: ViewImplementation & ViewHeadOptIn & ViewSurfaceOptIn = {[VIEW_HEAD]: "start", [VIEW_SURFACE]: "paper", load: async () => {
-                const {default: SessionHubHost} = await import("./SessionHubHost.vue");
+            // “会话”容器的两个视图（conversation.md 输出 82）：画的都是消息视图那个宿主，选哪一场都回到消息视图。
+            const botSessionsView: ViewImplementation & ViewHeadOptIn & ViewSurfaceOptIn = {[VIEW_HEAD]: "end", [VIEW_SURFACE]: "paper", load: async () => {
+                const {default: BotSessionsHost} = await import("./BotSessionsHost.vue");
                 return defineComponent({
-                    name: "AgentSessionHubPosition",
+                    name: "AgentBotSessionsPosition",
                     inheritAttrs: false,
                     props: {context: {type: Object, required: true}},
                     setup(props) {
                         onMounted(ensureStarted);
-                        return () => h(SessionHubHost, {
+                        return () => h(BotSessionsHost, {
                             context: props.context as ViewContext,
                             host: hostAt("view"),
                             opener: messagesOpener(),
-                            list,
-                            state: hubState,
-                            pickProfile,
+                            now: list.now.value,
                             providers: providers.value,
                             externalUnread: conversations.sessionUnread,
                             hostOf: hostedBy,
@@ -1906,15 +1891,25 @@ export const agentBrowserPlugin: PluginDefinition = {
                             trees: chatTrees,
                             treesHost: chatTreesHost,
                             highlight: botWorkHighlight,
-                            searchRequest: groupsSearch,
                             opening: () => {
                                 const host = hostAt("view");
                                 delegatesAt("view", host).hide();
                                 botFilesAt("view", host)?.hide();
                             },
-                            opened: openedFromGroups,
+                            opened: (settled: Promise<unknown>) => openedFromGroups(null, settled),
                             notify: (message: string) => void notifications.notify({tone: "warning", message}),
                         });
+                    },
+                });
+            }};
+            const sessionGroupsView: ViewImplementation & ViewHeadOptIn & ViewSurfaceOptIn = {[VIEW_HEAD]: "end", [VIEW_SURFACE]: "paper", load: async () => {
+                const {default: SessionGroupsHost} = await import("./SessionGroupsHost.vue");
+                return defineComponent({
+                    name: "AgentSessionGroupsPosition",
+                    inheritAttrs: false,
+                    props: {context: {type: Object, required: true}},
+                    setup(props) {
+                        return () => h(SessionGroupsHost, {context: props.context as ViewContext, host: hostAt("view"), list, pickProfile, searchRequest: groupsSearch, opened: (created: {readonly from: string | null} | null) => openedFromGroups(created)});
                     },
                 });
             }};
@@ -2061,7 +2056,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     const revealed = await reveal();
                     return revealed.ok ? done : revealed;
                 }},
-                // 揭示“会话”并打开它的搜索框（conversation.md 输出 57、82）。
+                // 揭示“会话”容器，打开“普通会话”的搜索框（conversation.md 输出 57、82）。
                 [SEARCH_SESSIONS_COMMAND]: {run: async () => {
                     ensureStarted();
                     const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: SESSION_GROUPS_VIEW});
@@ -2301,7 +2296,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }), provideService(approvalModeControlKey, approvalModeControl)],
                 receivers: {[STATUS_ITEMS_POINT]: statusItems.receiver(), [TOOL_CARDS_POINT]: toolCards.receiver(), [SESSION_OWNERS_POINT]: ownersReceiver},
                 contributions: {
-                    [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view, [SESSION_GROUPS_VIEW]: sessionGroupsView},
+                    [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view, [BOT_SESSIONS_VIEW]: botSessionsView, [SESSION_GROUPS_VIEW]: sessionGroupsView},
                     [EDITOR_PAGES_POINT]: {[CONVERSATION_PAGE]: page, [REQUESTS_PAGE]: requestsPage},
                     [PROJECTS_DESK_POINT]: {[DESK_CONTRIBUTION]: desk},
                     [WORKBENCH_COMPANIONS_POINT]: {[COMPANION_CONTRIBUTION]: companion},

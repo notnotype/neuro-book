@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 导出 `AgentSessionHub`：会话枢纽，把 Bot 与普通会话两份名单放在一处，右缘窄轨换看哪些，搜索从放大镜里打开。`AgentMessagesList`、`AgentSessionPanel` 加 `embedded`、`toolsTarget`、`sectionOpen`，前者另加 `focus`，后者另加 `solo`，供嵌进它用。
+- `AgentMessagesList`、`AgentSessionPanel` 加 `toolsTarget`：宿主把标题行里的一个位置给它们时，搜索收成那里的一枚放大镜，点开才有输入框，加号、过滤与新建也在那里，名单不再占一行。`AgentSessionPanel` 另 expose `focusSearch()`。
 - 会话、联系人与聊天的条目加可选的 `host`（`AgentHostView`）：行上画一枚由谁托管的小标，不给就空着。
 - 导出 `startsTurnGroup(message)`：这条消息是不是一轮的开头。宿主只把最近一段历史交给视图时按它选起点，不把一轮切成两半。
 - 选模型的浮层（宿主给了模型角色时）：标星与最近用过的模型排在“全部模型”最前面。宿主给 `composer.handy`，处理新动作 `model.star`；不给就没有星。

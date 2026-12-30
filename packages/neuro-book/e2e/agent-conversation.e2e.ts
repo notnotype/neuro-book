@@ -18,7 +18,7 @@ import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
-import {approvedByOf, choosePickedProfile, newAgentSession, openSessionsView} from "./agent-chat";
+import {approvedByOf, choosePickedProfile, newAgentSession, openSessionsView, sessionsHead} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {openSettingsAt, openSettingsWindow, settingsWindow} from "./support/settings";
@@ -911,7 +911,8 @@ test("输入框：@ 引用项目文件；/rename、/model、/new；草稿切会�
 
     await page.keyboard.type("没写完的字");
     // 头上不再有“新建”（输出 44、57）：新对话在“会话”视图里（输出 82）。
-    await (await openSessionsView(page)).locator("[data-panel-create]").click();
+    await openSessionsView(page);
+    await sessionsHead(page).locator("[data-panel-create]").click();
     await choosePickedProfile(page);
     await expect(page.locator("[data-agent-welcome]")).toBeVisible();
     await expect(input(page)).not.toContainText("没写完的字");

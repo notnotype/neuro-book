@@ -125,7 +125,7 @@ function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
                 stopWork: (id, work) => void did.push(`stop ${id} ${work}`),
                 openFile: (file, address) => void did.push(`${file} ${address}`),
             });
-            return {did, tree: (surface?: string) => made.treeOf("nbook.bots", gated, gated.contacts.value[0]!, surface)!, handle: (action: Parameters<typeof made.handle>[1], surface?: string) => made.handle(KEY, action, hostOf(surface)), setSearchQuery: made.setSearchQuery, setFocus: made.setFocus, dispose: made.dispose};
+            return {did, tree: (surface?: string) => made.treeOf("nbook.bots", gated, gated.contacts.value[0]!, surface)!, handle: (action: Parameters<typeof made.handle>[1], surface?: string) => made.handle(KEY, action, hostOf(surface)), setSearchQuery: made.setSearchQuery, dispose: made.dispose};
         },
         delegates: (viewInSessions?: (root: string, workId: string) => void) => createDelegates({
             host: {sessionId, owner: owner as never, act: (action) => void selected.push(action)},
@@ -306,18 +306,6 @@ describe("名单的三层", () => {
         expect(tree().chats.map((item) => item.title)).toEqual(["主聊天", "第二卷大纲"]);
         setSearchQuery("", "bot-sessions");
         expect(tree("bot-sessions").open).toBe(true);
-    });
-
-    test("只看一位：她收着也读到名下的聊天；不改记住的展开，另一份名单照旧，离开就放开", async () => {
-        const world = setup({items: [chat("main"), chat("c1", {title: "第二卷大纲"})]});
-        const {tree, setFocus} = world.chatTrees();
-        await settle();
-        setFocus(KEY, "sessions");
-        await settle();
-        expect(tree("sessions").chats.map((item) => item.title)).toEqual(["主聊天", "第二卷大纲"]);
-        expect([tree("sessions").open, tree().open]).toEqual([true, false]);
-        setFocus(null, "sessions");
-        expect(tree("sessions").open).toBe(false);
     });
 
     test("看一件活、停一件带着是哪一场派的", () => {

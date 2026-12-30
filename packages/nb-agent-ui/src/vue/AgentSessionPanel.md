@@ -5,7 +5,7 @@
 
 # AgentSessionPanel
 
-切换会话的面板：同一个组件放在点标题弹出的下拉里，和“会话”视图的“普通会话”一段里（`embedded`）。行为合同见 [`conversation.md`](../../../../../docs/specs/agent/conversation.md) 输出 2、3，行的样子见输出 82。
+切换会话的面板：同一个组件放在点标题弹出的下拉里，和“普通会话”视图里（给了 `toolsTarget`）。行为合同见 [`conversation.md`](../../../../../docs/specs/agent/conversation.md) 输出 2、3，行的样子见输出 82。
 
 ## 布局与交互
 
@@ -15,9 +15,9 @@
 
 展开有三种来源：用户手动展开或收起；选中会话的祖先、`expandFor` 里会话的祖先、有后代在等用户的父会话自动展开——自动只对新进入这个集合的会话生效一次（发一次 `update:expanded`），之后用户手动的优先；面板挂载时（关掉再打开）只补记录里没有的，用户收起过的不改回来。组元素的 id 带每个面板自己的前缀，下拉与左栏同时展开同一个父会话时不重复；收起时开关不带 `aria-controls`。展开记录受控（`expanded`），由宿主持有，面板关掉再打开还在；不给时面板自己记。
 
-### 嵌在会话枢纽里
+### 搜索收进宿主的标题行
 
-`embedded` 时不画搜索行，自己不滚，画成一段 [`AgentListSection`](AgentListSection.md)：标题“普通会话”与个数，右端是过滤与新建；`sectionOpen` 是展开着没有。`solo`（只看这一段）时不画段标题，过滤与新建送进 `toolsTarget`。搜索词由枢纽经 `query` 给。
+宿主给了 `toolsTarget` 时不画搜索行：过滤、新建与一枚放大镜送进那里（[`AgentListTools`](AgentListTools.md)），名单从第一行画起。`toolsTarget` 变回 null 时又画回自己顶上，搜索词不丢。
 
 ## 数据
 
@@ -39,14 +39,8 @@ type AgentSessionPanelProps = {
     expanded?: Readonly<Record<string, boolean>>;
     /** 要露出的会话：它们的祖先自动展开一次。 */
     expandFor?: readonly string[];
-    /** 嵌在会话枢纽里。 */
-    embedded?: boolean;
-    /** 嵌着、只看这一段。 */
-    solo?: boolean;
-    /** 只看这一段时过滤与新建送到哪里。 */
+    /** 宿主标题行里放搜索、过滤与新建的地方；null（默认）时在自己顶上画一行。 */
     toolsTarget?: HTMLElement | null;
-    /** `v-model:sectionOpen`；不绑时自己记。 */
-    sectionOpen?: boolean;
     /** 每一行的菜单里都有“删除…”；缺省只有自己带 `deletable` 的条目有。 */
     deletable?: boolean;
 };
@@ -54,7 +48,7 @@ type AgentSessionPanelProps = {
 
 条目的 `unread?`、`deletable?` 见上。与嵌套有关的字段（`AgentSessionListItem`）：`parentId?`、`childCount?`（宿主按未过滤的会话算）、`childWaiting?`（同上）、`dimmed?`。
 
-事件：`action`（`session.select`、`session.create`、`session.rename`、`session.archive`、`session.restore`、`session.delete`）、`update:query`、`update:scope`、`toggle-profile`、`update:show-archived`、`update:expanded`、`update:sectionOpen`。纯受控，筛选由宿主做。
+事件：`action`（`session.select`、`session.create`、`session.rename`、`session.archive`、`session.restore`、`session.delete`）、`update:query`、`update:scope`、`toggle-profile`、`update:show-archived`、`update:expanded`。纯受控，筛选由宿主做。expose `focusSearch()`：聚焦并选中搜索框，收着的先打开。
 
 ## 隐藏通道理由
 

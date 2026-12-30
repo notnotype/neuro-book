@@ -49,8 +49,8 @@ export async function choosePickedProfile(page: Page, name = "写作助手"): Pr
 }
 
 /**
- * 揭示“会话”视图（docs/specs/agent/conversation.md 输出 82），返回它的根：经命令“搜索会话”，不依赖它的入口停在哪一栏；
- * 搜索框随之打开、拿到焦点，它画在面板头上，不在这个根里。根里上面是“Bot 对话”（`[data-bot-sessions]`），下面是普通会话。
+ * 揭示“会话”容器里的“普通会话”（docs/specs/agent/conversation.md 输出 82），返回它的根：经命令“搜索会话”，不依赖它的入口停在哪一栏；
+ * 搜索框随之打开、拿到焦点，它画在面板头上，不在这个根里。它上面是“Bot 对话”（`[data-bot-sessions]`）。
  */
 export async function openSessionsView(page: Page): Promise<Locator> {
     await page.keyboard.press("Control+Shift+P");
@@ -60,6 +60,9 @@ export async function openSessionsView(page: Page): Promise<Locator> {
     await expect(view).toBeVisible();
     return view;
 }
+
+/** “普通会话”的标题行：放大镜与搜索框、过滤、新建都在这里（输出 82）。 */
+export const sessionsHead = (page: Page): Locator => page.locator("[data-panel-head]", {has: page.locator('[data-nb-key="nbook.agent.session-groups"]')});
 
 /** 新建一段会话：经命令面板，不依赖右轨视图段里的“新对话”在不在；选写作助手。 */
 export async function newAgentSession(page: Page): Promise<void> {

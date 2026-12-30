@@ -17,6 +17,8 @@
 
 `viewHead.align` 为 `"start"` 时标题靠左：头自身声明为 `inline-size` 容器，左列空着就不占位、有内容时允许按头宽收缩（`min-width: 0`）避免把右端视图按钮顶出裁切，标题与紧随其后的位置（`afterTitle`，`data-panel-head-after`，不在标题按钮里，可放“聊天 | 委托单”等切换控件）连成一组，右列推到行尾。没有向 `afterTitle` 送内容时标题照旧占满中间，保留空白处可拖。点标题在未声明弹出层时按普通标题的规则走，没有悬停底色。在支持悬停的设备上，非按下态的随鼠标框架按钮脱离常规流、浮在右端视图按钮（如“⋯”）紧左侧淡入：静止态下“⋯”贴着面板最右缘不留空洞，悬停或键盘聚焦时框架按钮出现也不推动标题、切换控件或“⋯”。
 
+`viewHead.align` 为 `"end"` 时标题照普通头画（声明标题、计数、展开标记，整行是开关，没有底线），只在右列给视图一格（`data-panel-head-end`），交出的 `start`、`title` 是 null；头是 `inline-size` 容器，这一格是定位元素，视图送进来的搜索框能按头宽盖住整行。收着时这一格不画。`titleInEntry` 时照样给，`handle` 是 null。框架按钮同 `"start"`，浮在这一格左侧。
+
 ## 交互
 
 - 点标签、方向键、Home、End 发 `activate`，Alt 加方向键发 `reorder`。选中的标签是 Tab 停靠点，其余靠方向键。
@@ -99,12 +101,12 @@ type PanelViewHead = {
     key: string;
     /** 标题按钮弹出的东西开着没有；null 是不弹出东西。 */
     popup: {expanded: boolean} | null;
-    /** `"start"`：标题靠左；不给是三列、标题按整行居中。 */
-    align?: "start";
+    /** `"start"`：标题靠左；`"end"`：标题照普通头，只交出右端；不给是三列、标题按整行居中。 */
+    align?: "start" | "end";
 };
 
 /** 交给视图的位置，都是这个组件渲染的元素。 */
-type PanelHeadSlots = {start: HTMLElement; title: HTMLElement; afterTitle?: HTMLElement; end: HTMLElement; handle: HTMLElement};
+type PanelHeadSlots = {start: HTMLElement | null; title: HTMLElement | null; afterTitle?: HTMLElement; end: HTMLElement; handle: HTMLElement | null};
 
 type Emits = {
     (event: "activate", id: string): void;

@@ -828,7 +828,10 @@
             "title": "对话"
         },
         "session-groups": {
-            "title": "会话"
+            "title": "普通会话"
+        },
+        "bot-sessions": {
+            "title": "Bot 对话"
         }
     },
     "viewContainers": {
