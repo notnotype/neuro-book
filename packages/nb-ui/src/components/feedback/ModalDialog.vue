@@ -51,6 +51,8 @@ const props = withDefaults(defineProps<{
     maxHeight?: string;
     /** 打开时在正文里按选择器找初始焦点；不给时是第一个可聚焦元素，给了但找不到时聚焦面板。 */
     initialFocus?: string;
+    /** 面从哪个元素长出来、关闭时收回哪里（CSS 选择器，在整页里找）；缺省是触发它的那次按下或焦点所在的按钮。 */
+    originTarget?: string;
     /** 传送目标；`false` 不传送，就地渲染。 */
     teleportTarget?: string | false;
     overlayType?: "transparent" | "blur" | "opaque";
@@ -97,6 +99,7 @@ const props = withDefaults(defineProps<{
     height: undefined,
     maxHeight: undefined,
     initialFocus: undefined,
+    originTarget: undefined,
     teleportTarget: undefined,
     /*
      * 遮罩只压暗，不预模糊。
@@ -152,7 +155,11 @@ const surface = ref<InstanceType<typeof DialogSurface> | null>(null);
 const panel = computed(() => surface.value?.panel ?? null);
 
 // 有触发点（点按钮、菜单项打开）时，面从那个方向展开、关闭时收回去；建在本组件上的 AlertDialog 同样如此。
-const origin = useDialogOrigin({open: () => props.open, panel: () => panel.value});
+const origin = useDialogOrigin({
+    open: () => props.open,
+    panel: () => panel.value,
+    ...(props.originTarget === undefined ? {} : {target: () => (props.originTarget === undefined ? null : document.querySelector(props.originTarget))}),
+});
 
 const panelStyle = computed(() => {
     const frame = resolveDialogFrame(props);

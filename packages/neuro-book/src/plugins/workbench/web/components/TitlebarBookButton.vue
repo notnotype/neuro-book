@@ -47,7 +47,7 @@ const text = useWorkbenchText();
     border-radius: var(--radius-button-md);
     background: transparent;
     color: var(--text-main);
-    font: var(--weight-strong) 15px var(--font-serif);
+    font: var(--weight-strong) 15px var(--font-prose);
     white-space: nowrap;
     cursor: pointer;
     transition:
