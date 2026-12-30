@@ -5,7 +5,7 @@
  */
 import {computed, ref} from "vue";
 
-import {Button, Select, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, Select, ViewSwitch} from "@notnotype/nb-ui/components";
 
 import {BEATS, PLOTLINES, UNSCHEDULED_BEATS} from "./samples";
 import type {BeatSample} from "./samples";
@@ -100,11 +100,14 @@ const scheduleTo = (beat: BeatSample, target: "backstory" | number): void => {
             <div class="ol-head__inner">
                 <div class="ol-head__title-row">
                     <h1 class="ol-title">故事编排</h1>
-                    <SegmentedControl
+                    <ViewSwitch
                         size="sm"
                         aria-label="编排视角"
                         :model-value="view"
-                        :options="[{value: 'chapter', label: '按章'}, {value: 'line', label: '按剧情线'}]"
+                        :options="[
+                            {value: 'chapter', label: '按章', iconClass: 'i-lucide-list-ordered'},
+                            {value: 'line', label: '按剧情线', iconClass: 'i-lucide-git-branch'},
+                        ]"
                         @update:model-value="(v) => (view = v as 'chapter' | 'line')"
                     />
                 </div>

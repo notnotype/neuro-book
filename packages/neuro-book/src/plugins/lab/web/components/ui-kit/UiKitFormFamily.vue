@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
  * 展示台的第二块：一张真实的设定表单（人物条目），把表单里会碰到的输入族放在一起：单行、标签、下拉、可搜索的选择、
- * 数字、分段、单选、日期、多行、开关与带半选的复选组。全部包在 `Field` 里，看标签、必填、错误与控件的对齐。
+ * 数字、定值选块、单选、日期、多行、开关与带半选的复选组。全部包在 `Field` 里，看标签、必填、错误与控件的对齐。
  *
  * 首次出场超过全书章数时出错，是为了让错误这一行有真实的触发条件，不是写死的红字。
  */
 import {computed, reactive} from "vue";
-import {Button, Checkbox, DateInput, Field, Input, NumberInput, RadioGroup, SearchSelect, SegmentedControl, Select, Switch, TagInput, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, ChoiceGroup, DateInput, Field, Input, NumberInput, RadioGroup, SearchSelect, Select, Switch, TagInput, Textarea} from "@notnotype/nb-ui/components";
 
 const LAST_CHAPTER = 120;
 
@@ -70,7 +70,7 @@ function setAllReminders(value: boolean): void {
                 <NumberInput v-model="draft.firstChapter" min="1" />
             </Field>
             <Field label="重要程度" group>
-                <SegmentedControl v-model="draft.weight" :options="weights" size="md" full-width />
+                <ChoiceGroup v-model="draft.weight" :options="weights" size="md" full-width />
             </Field>
             <Field label="生日">
                 <DateInput v-model="draft.birthday" />

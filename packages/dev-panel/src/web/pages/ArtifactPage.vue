@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {AlertDialog, DropdownMenu, IconButton, SegmentedControl, Select, Tooltip, type DropdownMenuItemData, type SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {AlertDialog, DropdownMenu, IconButton, Select, Tooltip, ViewSwitch, type DropdownMenuItemData, type ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import type {AnswerAnnotation} from "../../core/annotations.js";
@@ -775,7 +775,7 @@ const onCompactChange = (event: MediaQueryListEvent) => (compactViewport.value =
 compactQuery.addEventListener("change", onCompactChange);
 onBeforeUnmount(() => compactQuery.removeEventListener("change", onCompactChange));
 
-const viewportOptions: SegmentedControlOption[] = ARTIFACT_VIEWPORTS.map((item) => ({
+const viewportOptions: ViewSwitchOption[] = ARTIFACT_VIEWPORTS.map((item) => ({
     value: item.id,
     iconClass: item.icon,
     title: item.id === "auto" ? "自适应宽度" : `模拟 ${item.label} 宽度`,
@@ -1035,7 +1035,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
             <div class="flex shrink-0 items-center gap-1">
                 <template v-if="data?.pageUrl">
-                    <SegmentedControl
+                    <ViewSwitch
                         v-if="!compactViewport"
                         :model-value="viewport"
                         size="xs"

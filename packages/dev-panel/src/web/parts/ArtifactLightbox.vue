@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, IconButton, SegmentedControl, Textarea, Tooltip, type SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {Button, IconButton, Textarea, Tooltip, ViewSwitch, type ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {MAX_ANNOTATION_NOTE_LENGTH, type AnswerAnnotation, type PercentBox} from "../../core/annotations.js";
 import {layoutMarkLabels, type PlacedLabel} from "../bridge/marks-layout.js";
@@ -172,7 +172,7 @@ function stepActiveMark(delta: -1 | 1): void {
     activeMarkIdx.value = (activeMarkIdx.value + delta + total) % total;
 }
 
-const compareOptions: SegmentedControlOption[] = [
+const compareOptions: ViewSwitchOption[] = [
     {value: "single", label: "单图", iconClass: "i-lucide-image", title: "单图铺满查看"},
     {value: "side", label: "并排", iconClass: "i-lucide-columns-2", title: "并排同步对比"},
     {value: "overlay", label: "叠图", iconClass: "i-lucide-sliders-horizontal", title: "叠图拖动分割线对比"},
@@ -879,7 +879,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                 </span>
             </div>
 
-            <SegmentedControl
+            <ViewSwitch
                 v-if="comparePair"
                 :model-value="compareMode"
                 size="xs"

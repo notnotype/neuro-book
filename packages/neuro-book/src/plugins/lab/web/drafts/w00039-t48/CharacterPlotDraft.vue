@@ -4,7 +4,7 @@
  */
 import {computed, ref} from "vue";
 
-import {Badge, Button, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Badge, Button, ChoiceGroup, FilterBar, Input} from "@notnotype/nb-ui/components";
 
 import EntryPage from "nbook/plugins/canon/web/components/entry-page/EntryPage.vue";
 import CharacterCard from "nbook/plugins/canon/web/components/groups/CharacterCard.vue";
@@ -211,7 +211,7 @@ const setDegree = (id: string, degree: KnowingSample["degree"]): void => {
                         </button>
                         <div v-if="editingKnow === item.id" class="cp-popover nb-ui-popover-surface">
                             <div class="cp-pop-title">修改知情 · {{ item.secret }}</div>
-                            <SegmentedControl
+                            <ChoiceGroup
                                 size="sm"
                                 aria-label="知情程度"
                                 :model-value="item.degree"
@@ -220,7 +220,7 @@ const setDegree = (id: string, degree: KnowingSample["degree"]): void => {
                             />
                             <div class="cp-pop-field">
                                 <span class="cp-pop-label">何时生效</span>
-                                <SegmentedControl size="sm" :model-value="item.when === '前史' ? 'backstory' : 'initial'" :options="[{value: 'initial', label: '最初'}, {value: 'backstory', label: '前史'}, {value: 'ch', label: '第 3 章'}]" aria-label="生效时机" />
+                                <ChoiceGroup size="sm" :model-value="item.when === '前史' ? 'backstory' : 'initial'" :options="[{value: 'initial', label: '最初'}, {value: 'backstory', label: '前史'}, {value: 'ch', label: '第 3 章'}]" aria-label="生效时机" />
                             </div>
                             <div v-if="item.degree === 'misbelieves'" class="cp-pop-field">
                                 <span class="cp-pop-label">她以为的</span>
@@ -242,13 +242,20 @@ const setDegree = (id: string, degree: KnowingSample["degree"]): void => {
         <!-- 合并后的「经历」（合入原情节 + 前史/正文/计划筛选 + 一键补前史） -->
         <div v-else class="cp-stack">
             <div class="cp-bar">
-                <SegmentedControl
-                    size="sm"
-                    aria-label="筛选经历"
-                    :model-value="timelineFilter"
-                    :options="[{value: 'all', label: '全部'}, {value: 'backstory', label: '前史'}, {value: 'written', label: '已写'}, {value: 'planned', label: '计划'}]"
-                    @update:model-value="(v) => (timelineFilter = v as 'all' | 'backstory' | 'written' | 'planned')"
-                />
+                <div class="min-w-0 flex-1">
+                    <FilterBar
+                        size="sm"
+                        aria-label="筛选经历"
+                        :model-value="timelineFilter"
+                        :options="[
+                            {value: 'all', label: '全部', iconClass: 'i-lucide-layers'},
+                            {value: 'backstory', label: '前史', iconClass: 'i-lucide-history'},
+                            {value: 'written', label: '已写', iconClass: 'i-lucide-check-circle-2'},
+                            {value: 'planned', label: '计划', iconClass: 'i-lucide-calendar-clock'},
+                        ]"
+                        @update:model-value="(v) => (timelineFilter = v as 'all' | 'backstory' | 'written' | 'planned')"
+                    />
+                </div>
                 <div class="cp-bar__actions">
                     <Button size="sm" variant="secondary">+ 补前史</Button>
                     <Button size="sm" variant="ghost">+ 记事件</Button>
