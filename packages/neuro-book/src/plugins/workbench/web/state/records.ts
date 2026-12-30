@@ -19,9 +19,15 @@ import type {RecordDefinition} from "nbook/shared/storage";
  * 一棵树的布局文档。形状的权威是 nb-workbench-layout 的 `validateLayoutDoc`，这里的 schema 只管外层：同一个形状不写两份。显式取 1MiB 上限，
  * 16 组、每组 200 标签时约 250KB，缺省的 64KiB 不够。
  */
-const LayoutDocSchema = Type.Object({doc: Type.Unknown()}, {additionalProperties: false});
+const LayoutDocSchema = Type.Object({doc: Type.Unknown(), placement: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false});
 
 export type LayoutDocRecord = Static<typeof LayoutDocSchema>;
+
+/**
+ * 写进记录的 `placement`：记录里的摆放按哪一版缺省落位整理过。缺这一项的记录是 2026-12-30 之前写的，读入时做一次旧右栏视图的迁出
+ * （`default-tree.ts` 的 `moveLegacyAuxiliaryViews`）；每次保存都写上，所以之后用户自己拖回右栏的视图不会再被移走。
+ */
+export const LAYOUT_PLACEMENT = 1;
 
 export const LAYOUT_DOC_RECORDS: Readonly<Record<"user" | "project", RecordDefinition<LayoutDocRecord>>> = {
     user: defineRecord({key: "workbench.layout", scope: "user", locality: "local", version: 1, schema: LayoutDocSchema, maxBytes: MAX_RECORD_MAX_BYTES}),

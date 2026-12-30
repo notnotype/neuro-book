@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /**
- * Bot 面板头的分区切换（同名 .md）：按 2026-12-28 通过稿画法（house-style.md / right-final/draft.html），
- * 不用浅色底槽分段条，各项直接排开，选中的单独浮起一块（宣纸白面 + 轻阴影），图标与暖橙角标保留。
- * 文字按粗体预留宽度，角标在选中与未选中间始终占位，确保来回切换时每一项的左边位置和宽度一个像素都不挪。
- * 宽度收窄（右栏 300–450px 或 390px 窄屏）时按所在面板头宽度自动收成固定宽高图标按钮，角标挂图标右上角，同样零挪位。
+ * Bot 面板头的分区切换（同名 .md）：按 `chat-r3-s3` 原稿画法，不用浅色底槽分段条，各项只写字，选中的垫一层很淡的底、不描边不投影，
+ * 免得与上一行的区域切换叠成两排白块；暖橙角标保留。文字按粗体预留宽度，角标在选中与未选中间始终占位，来回切换时每一项的左边位置和宽度都不挪。
+ * 所在面板头窄时收成固定宽高的图标按钮，角标挂图标右上角，同样零挪位。
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch} from "vue";
 
@@ -36,11 +35,7 @@ const emit = defineEmits<{
 
 const rootRef = ref<HTMLElement | null>(null);
 const compact = ref(false);
-/** 中间一档：只写字、不画图标。右栏常见的 400 到 500px 里三个词放得下，三个词加三枚图标放不下。 */
-const plain = ref(false);
-
 const threshold = computed(() => props.compactBelow ?? (props.options.length >= 3 ? 400 : 320));
-const fullThreshold = computed(() => (props.options.length >= 3 ? 500 : threshold.value));
 const selectedIndex = computed(() => props.options.findIndex((opt) => opt.value === props.modelValue));
 const tabStopValue = computed(() => (selectedIndex.value >= 0 ? props.options[selectedIndex.value]!.value : (props.options[0]?.value ?? "")));
 
@@ -60,8 +55,6 @@ function updateCompact(): void {
     if (width <= 0) return;
     const next = width < threshold.value;
     if (next !== compact.value) compact.value = next;
-    const nextPlain = !next && width < fullThreshold.value;
-    if (nextPlain !== plain.value) plain.value = nextPlain;
 }
 
 /** 每次挂载、跨布局 Teleport 迁移或更新时核对所在头容器：头容器换了就立刻解绑旧观察者、重绑新头并重算紧凑态。 */
@@ -130,7 +123,7 @@ function onKeydown(event: KeyboardEvent): void {
         ref="rootRef"
         role="radiogroup"
         class="bf-switch"
-        :class="{'is-compact': compact, 'is-plain': plain}"
+        :class="{'is-compact': compact}"
         :aria-label="props.label"
         data-delegates-switch
         @keydown="onKeydown"
@@ -149,7 +142,7 @@ function onKeydown(event: KeyboardEvent): void {
             :tabindex="option.value === tabStopValue ? 0 : -1"
             @click="select(option.value)"
         >
-            <span v-if="!plain" :class="[option.iconClass, 'bf-switch__icon']" aria-hidden="true" />
+            <span v-if="compact" :class="[option.iconClass, 'bf-switch__icon']" aria-hidden="true" />
             <span class="bf-switch__label" :class="{'sr-only': compact}" :data-label="option.label">{{ option.label }}</span>
             <span v-if="option.count !== undefined && option.count > 0" class="bf-switch__count" aria-hidden="true">{{ option.count > 99 ? "99+" : option.count }}</span>
             <span v-else-if="option.attention" class="bf-switch__dot" aria-hidden="true" />
@@ -158,17 +151,11 @@ function onKeydown(event: KeyboardEvent): void {
 </template>
 
 <style scoped>
-/*
- * 无浅色底槽分段条（house-style.md 2026-12-28 / right-final/draft.html `.r-nav`）：
- * 各项直接排开，选中项单独浮起一块（宣纸白面 + 轻阴影）；面板头常经 Teleport 送进工作台头里，
- * 因此组件自带圆角作用域，保证与白纸圆角一致且不影响全局 nb-ui。
- */
 .bf-switch {
-    --radius-control: 12px;
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
     padding: 2px 1px;
     overflow: visible;
     background: transparent;
@@ -180,12 +167,11 @@ function onKeydown(event: KeyboardEvent): void {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    height: 30px;
-    padding: 0 10px;
+    height: 28px;
+    padding: 0 8px;
     overflow: visible;
-    border: var(--border-w, 1px) solid transparent;
-    border-radius: calc(var(--radius-control) - 3px);
+    border: 0;
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--text-secondary);
     font-family: inherit;
@@ -194,28 +180,18 @@ function onKeydown(event: KeyboardEvent): void {
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .bf-switch__tab:hover {
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    background: color-mix(in srgb, var(--text-main) 4%, transparent);
     color: var(--text-main);
 }
 
-/* 选中项消费 --surface-elevated（亮色纯白 #ffffff、暗色高一阶暖炭 #2e2a26），真浮于纸面之上（P1-5 / P0-6）。 */
 .bf-switch__tab.is-active {
-    border-color: color-mix(in srgb, var(--text-main) 11%, transparent);
-    background: var(--surface-elevated, var(--panel-surface));
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
     color: var(--text-main);
     font-weight: var(--weight-strong);
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 10%, transparent);
-}
-
-:root[data-nb-appearance="dark"] .bf-switch__tab.is-active {
-    border-color: color-mix(in srgb, var(--text-main) 12%, transparent);
-    box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
-        0 1px 3px color-mix(in srgb, var(--shadow-color) 35%, transparent);
 }
 
 /* 粗体预留宽：选中态字重变粗时按钮宽度保持 0px 变化，不推挤相邻项。 */
@@ -239,11 +215,6 @@ function onKeydown(event: KeyboardEvent): void {
     flex-shrink: 0;
     width: 14px;
     height: 14px;
-    opacity: 0.85;
-}
-
-.bf-switch__tab.is-active .bf-switch__icon {
-    opacity: 1;
 }
 
 .bf-switch__count {
@@ -267,15 +238,6 @@ function onKeydown(event: KeyboardEvent): void {
     height: 6px;
     border-radius: var(--radius-pill);
     background: var(--status-warning-accent, var(--status-warning));
-}
-
-.bf-switch.is-plain {
-    gap: 1px;
-}
-
-.bf-switch.is-plain .bf-switch__tab {
-    height: 28px;
-    padding: 0 8px;
 }
 
 /* 窄栏紧凑态：每个图标按钮固定 36×30px，角标外挂右上角加纸面色切口，与居中 14px 图标保持 0% 重叠（P0-2）。 */

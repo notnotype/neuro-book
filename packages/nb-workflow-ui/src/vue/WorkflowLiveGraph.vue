@@ -34,6 +34,13 @@ const MAX_ZOOM = 1.6;
 const FIT_FLOOR = 0.36;
 const SCROLLER_PAD_X = 24;
 const ZOOM_STEP = 0.1;
+/** 滚轮每像素对缩放比取的指数：鼠标滚轮一格（约 100 像素）约 ±16%。触控板捏合给的 `deltaY` 小得多，系数另取。 */
+const WHEEL_RATE = 0.0015;
+const PINCH_RATE = 0.01;
+/** 一次事件最多按这么多像素算：有的滚轮一格给几百像素，不该一步跨过大半个范围。 */
+const WHEEL_DELTA_CAP = 100;
+/** `deltaMode` 为行、页时换算成像素。 */
+const LINE_PX = 16;
 
 const rounds = ref<ShownRounds>({});
 const layout = computed(() => layoutWorkflowGraph(props.graph, {rounds: rounds.value}));
@@ -83,8 +90,60 @@ const fitted = computed(() => {
     return inner === 0 || layout.value.width === 0 ? 1 : Math.min(1, Math.max(FIT_FLOOR, inner / layout.value.width));
 });
 const zoom = computed(() => chosen.value ?? fitted.value);
+const clampZoom = (value: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
 function zoomBy(delta: number): void {
-    chosen.value = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round((zoom.value + delta) * 10) / 10));
+    chosen.value = clampZoom(Math.round((zoom.value + delta) * 10) / 10);
+}
+
+const canvas = useTemplateRef<SVGSVGElement>("canvas");
+/**
+ * 滚轮缩放时钉住的画布区高度：容器的高度由内容撑开时（运行壳带产物区），不钉住的话每滚一格整块外框都跟着变高变矮。
+ * 只作 flex 基准，定高容器里画布区照旧随容器伸缩；回到适合宽度时放开。
+ */
+const heldHeight = ref<number | null>(null);
+function fit(): void {
+    chosen.value = null;
+    heldHeight.value = null;
+}
+/** 指针下要固定住的图内坐标与指针位置；画布换了尺寸之后按它把滚动位置补回去。 */
+let anchor: {x: number; y: number; clientX: number; clientY: number} | null = null;
+
+/**
+ * 滚轮以指针为中心缩放，捏合（浏览器报成带 `ctrlKey` 的滚轮）同样。横向为主的滑动留给滚动容器平移；纵向平移靠滚动条。
+ * 到了上下限仍然拦下默认行为：否则同一个手势接着去滚外层页面。
+ */
+function onWheel(event: WheelEvent): void {
+    if (!event.ctrlKey && Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    const svg = canvas.value;
+    if (svg === null) return;
+    const unit = event.deltaMode === 1 ? LINE_PX : event.deltaMode === 2 ? (scroller.value?.clientHeight ?? 0) : 1;
+    const delta = Math.max(-WHEEL_DELTA_CAP, Math.min(WHEEL_DELTA_CAP, event.deltaY * unit));
+    const next = clampZoom(zoom.value * Math.exp(-delta * (event.ctrlKey ? PINCH_RATE : WHEEL_RATE)));
+    if (next === zoom.value) return;
+    // 上一格还没画出来时，画布的尺寸仍是旧比例的，量不准：沿用已记的锚点。
+    const scheduled = anchor !== null;
+    if (anchor === null) {
+        const box = svg.getBoundingClientRect();
+        anchor = {x: (event.clientX - box.left) / zoom.value, y: (event.clientY - box.top) / zoom.value, clientX: event.clientX, clientY: event.clientY};
+    }
+    const height = scroller.value?.offsetHeight ?? 0;
+    if (heldHeight.value === null && height > 0) heldHeight.value = height;
+    chosen.value = next;
+    // 排在 `chosen` 写入之后，回调时画布已是新尺寸。
+    if (!scheduled) void nextTick(restoreAnchor);
+}
+
+/** 画布比容器小时由 `margin: auto` 居中、没有可滚的距离，补偿被浏览器夹成 0，图保持居中。 */
+function restoreAnchor(): void {
+    const element = scroller.value;
+    const svg = canvas.value;
+    const at = anchor;
+    anchor = null;
+    if (at === null || element === null || svg === null) return;
+    const box = svg.getBoundingClientRect();
+    element.scrollLeft += box.left + at.x * zoom.value - at.clientX;
+    element.scrollTop += box.top + at.y * zoom.value - at.clientY;
 }
 
 let observer: ResizeObserver | null = null;
@@ -160,8 +219,9 @@ function choose(id: string): void {
     <div class="live-graph" data-workflow-graph>
         <p v-if="layout.nodes.length === 0" class="live-graph__empty" data-workflow-graph-empty>{{ t("graph.empty") }}</p>
         <template v-else>
-            <div ref="scroller" class="live-graph__scroller" @click.self="emit('select', null)">
+            <div ref="scroller" class="live-graph__scroller" :style="heldHeight === null ? undefined : {height: `${heldHeight}px`}" @click.self="emit('select', null)" @wheel="onWheel">
                 <svg
+                    ref="canvas"
                     class="live-graph__canvas"
                     :width="layout.width * zoom"
                     :height="layout.height * zoom"
@@ -277,7 +337,7 @@ function choose(id: string): void {
                 <Button v-if="step !== null" size="xs" variant="ghost" data-workflow-live @click="step = null">{{ t("graph.live") }}</Button>
                 <span class="live-graph__rule" aria-hidden="true"></span>
                 <IconButton size="xs" icon-class="i-lucide-minus" :title="t('graph.zoomOut')" :disabled="zoom <= MIN_ZOOM" data-workflow-zoom="out" @click="zoomBy(-ZOOM_STEP)" />
-                <Button size="xs" variant="ghost" class="live-graph__zoom" :title="t('graph.fit')" :aria-label="t('graph.fit')" data-workflow-zoom="fit" @click="chosen = null">{{ Math.round(zoom * 100) }}%</Button>
+                <Button size="xs" variant="ghost" class="live-graph__zoom" :title="t('graph.fit')" :aria-label="t('graph.fit')" data-workflow-zoom="fit" @click="fit">{{ Math.round(zoom * 100) }}%</Button>
                 <IconButton size="xs" icon-class="i-lucide-plus" :title="t('graph.zoomIn')" :disabled="zoom >= MAX_ZOOM" data-workflow-zoom="in" @click="zoomBy(ZOOM_STEP)" />
             </div>
         </template>
@@ -300,6 +360,7 @@ function choose(id: string): void {
     flex: 1 1 auto;
     overflow: auto;
     min-height: 220px;
+    box-sizing: border-box;
     padding: var(--space-4) var(--space-4) var(--space-8);
     background-color: var(--paper-surface);
     background-image: radial-gradient(color-mix(in srgb, var(--text-main) 12%, transparent) 0.75px, transparent 1px);

@@ -1,6 +1,7 @@
 /** 图的行为：选中与因果高亮、换轮次、单步回放、缩放、印章与闪电。坐标由核心的布局测试核对。 */
 import {mount} from "@vue/test-utils";
 import {describe, expect, it} from "vitest";
+import {nextTick} from "vue";
 
 import {edge, node, snapshot, twoRoundLoop} from "../testing/graphs";
 import WorkflowLiveGraph from "./WorkflowLiveGraph.vue";
@@ -65,6 +66,54 @@ describe("WorkflowLiveGraph", () => {
         expect(wrapper.get('[data-workflow-zoom="fit"]').text()).toBe("110%");
         await wrapper.get('[data-workflow-zoom="fit"]').trigger("click");
         expect(Number(canvas().attributes("width"))).toBe(before.width);
+    });
+
+    it("画布上滚轮向上放大、向下缩小并拦下页面滚动；捏合（ctrlKey）同样缩放；横向滑动不拦", async () => {
+        const wrapper = graphOf();
+        const scroller = wrapper.get(".live-graph__scroller").element;
+        const width = () => Number(wrapper.get("svg.live-graph__canvas").attributes("width"));
+        const wheel = async (init: WheelEventInit): Promise<WheelEvent> => {
+            const event = new WheelEvent("wheel", {bubbles: true, cancelable: true, ...init});
+            // happy-dom 的 WheelEvent 不从 init 里取修饰键。
+            Object.defineProperty(event, "ctrlKey", {value: init.ctrlKey === true});
+            scroller.dispatchEvent(event);
+            await nextTick();
+            return event;
+        };
+        const initial = width();
+        expect((await wheel({deltaY: -100})).defaultPrevented).toBe(true);
+        expect(width()).toBeCloseTo(initial * Math.exp(0.15));
+        await wheel({deltaY: 100});
+        expect(width()).toBeCloseTo(initial);
+        await wheel({deltaY: -10, ctrlKey: true});
+        expect(width()).toBeCloseTo(initial * Math.exp(0.1));
+        const sideways = await wheel({deltaX: 80, deltaY: 5});
+        expect(sideways.defaultPrevented).toBe(false);
+        expect(width()).toBeCloseTo(initial * Math.exp(0.1));
+        wrapper.unmount();
+    });
+
+    it("滚轮缩放停在 35% 与 160%：到头后不再变，仍拦下页面滚动", async () => {
+        const wrapper = graphOf();
+        const scroller = wrapper.get(".live-graph__scroller").element;
+        const percent = () => wrapper.get('[data-workflow-zoom="fit"]').text();
+        const spin = async (deltaY: number): Promise<boolean> => {
+            let prevented = true;
+            for (let index = 0; index < 12; index += 1) {
+                const event = new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaY});
+                scroller.dispatchEvent(event);
+                prevented &&= event.defaultPrevented;
+            }
+            await nextTick();
+            return prevented;
+        };
+        expect(await spin(-400)).toBe(true);
+        expect(percent()).toBe("160%");
+        expect(wrapper.get('[data-workflow-zoom="in"]').attributes("disabled")).toBeDefined();
+        expect(await spin(400)).toBe(true);
+        expect(percent()).toBe("35%");
+        expect(wrapper.get('[data-workflow-zoom="out"]').attributes("disabled")).toBeDefined();
+        wrapper.unmount();
     });
 
     it("人工门盖印章、显示等待裁定；命中缓存画闪电；叠卡写总数、进度与待核数", () => {

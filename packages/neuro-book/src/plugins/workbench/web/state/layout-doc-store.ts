@@ -23,7 +23,7 @@ import type {ViewCatalog} from "../views/registry";
 import {CUSTOM_CONTAINER_PREFIX, IMPLICIT_CONTAINER_PREFIX} from "../../shared/views";
 import {containerHomeRegion, containerRegion, implicitContainerOf, moveContainerTo, NO_CONTAINERS, regionAnchor, regionContainers, regionSections, sectionLanding, settleContainers, viewHome, viewSection} from "./containers";
 import type {ContainerCatalog} from "./containers";
-import {defaultLayoutDoc, fitsSkeleton, openNewViewSection, placeContainerMates, predatesContainers, reconcileViews} from "./default-tree";
+import {defaultLayoutDoc, fitsSkeleton, openNewViewSection, placeContainerMates, predatesContainers, reconcileViews, moveLegacyAuxiliaryViews} from "./default-tree";
 import {guardPlacement} from "./placement";
 import {collapseOrder, createLayoutPolicy, defaultFloatRect, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree} from "./layout-constraints";
 import {FLAT_CARDS} from "../shell/adjacency";
@@ -31,7 +31,7 @@ import type {CardSpacing} from "../shell/adjacency";
 import {SHELL_RAIL_WIDTH} from "../shell/sizes";
 import type {ViewRailBounds} from "../../shared/contracts";
 import {effectiveVisibleTabs, mergedSections, regionOccupied, viewKey} from "./layout-present";
-import {LAYOUT_DOC_RECORDS, LAYOUT_TEMPLATE_RECORD} from "./records";
+import {LAYOUT_DOC_RECORDS, LAYOUT_PLACEMENT, LAYOUT_TEMPLATE_RECORD} from "./records";
 import type {LayoutDocRecord} from "./records";
 import {projectSceneLayout} from "./scene-projection";
 import type {SceneProjectionSpec} from "./scene-projection";
@@ -159,12 +159,31 @@ function defineLayoutDocStore(bound: boolean) {
         });
         const guarded = computed(() => recordProblem.value !== null || field.base?.status === "corrupt" || field.base?.status === "unsupported-version");
 
+        /** 记录或模板里的文档，缺 `placement` 的先做旧右栏视图的迁出（`LAYOUT_PLACEMENT`）。 */
+        function placedDoc(record: LayoutDocRecord): LayoutDoc | null {
+            const stored = usableDoc(record.doc);
+            return stored === null || record.placement !== undefined ? stored : moveLegacyAuxiliaryViews(stored);
+        }
         function readStored(): LayoutDoc | null {
             const base = field.base;
-            if (base?.status === "ok") return usableDoc(base.value.doc);
+            if (base?.status === "ok") return placedDoc(base.value);
             // 没有记录时取模板（新项目的初始布局）。
-            if (base?.status === "missing") return usableDoc(template.display.doc);
+            if (base?.status === "missing") return placedDoc(template.display);
             return null;
+        }
+        /**
+         * 迁出真动了东西就马上写回带 `placement` 的记录，不等用户改布局。写的是记录里的原文档做迁出的结果，不是 `doc`：此刻视图目录可能还没交齐，
+         * 也不经编辑器的存盘关卡，标签原样不动。闭包按当前记录算，别的窗口已经写过带 `placement` 的就原样保留。
+         */
+        function persistPlacement(target: typeof field): void {
+            const base = target.base;
+            if (base?.status !== "ok" || base.value.placement !== undefined) return;
+            const stored = usableDoc(base.value.doc);
+            if (stored === null || moveLegacyAuxiliaryViews(stored) === stored) return;
+            void target.commit((current) => {
+                const latest = current.placement === undefined ? usableDoc(current.doc) : null;
+                return latest === null ? current : {doc: moveLegacyAuxiliaryViews(latest), placement: LAYOUT_PLACEMENT};
+            });
         }
         /** 记录合法但不合骨架（片 7c 之前存的，或有容器之前存的）：用默认树、下次保存覆盖它，不算损坏，用户没有什么可做的。只在外壳根写一条诊断。 */
         const outsideSkeleton = computed(() => {
@@ -208,6 +227,8 @@ function defineLayoutDocStore(bound: boolean) {
             if (opened || !field.ready || !template.ready) return;
             opened = true;
             local.value = readStored();
+            persistPlacement(field);
+            persistPlacement(template);
             const base = field.base;
             const checked = local.value === null && base?.status === "ok" ? validateLayoutDoc(base.value.doc) : null;
             carried.value = checked?.ok === true && predatesContainers(checked.doc) ? checked.doc : null;
@@ -475,8 +496,8 @@ function defineLayoutDocStore(bound: boolean) {
             const current = doc.value;
             // 未绑定项目的窗口：`editor.tabs` 不落盘，动态标签存下去刷新后就是坏标签。
             const persisted = bound ? current : stripDynamicTabs(current);
-            void template.commit(() => ({doc: stripDynamicTabs(current)}));
-            await field.commit(() => ({doc: persisted}));
+            void template.commit(() => ({doc: stripDynamicTabs(current), placement: LAYOUT_PLACEMENT}));
+            await field.commit(() => ({doc: persisted, placement: LAYOUT_PLACEMENT}));
         }
 
         function schedule(flush: boolean): void {

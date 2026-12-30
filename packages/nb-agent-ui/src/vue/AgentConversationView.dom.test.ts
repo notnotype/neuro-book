@@ -164,7 +164,7 @@ describe("AgentConversationView", () => {
         };
         const roles = (view: ReturnType<typeof mountView>) => ({assistant: view.get('[data-role="assistant"] .acv-role').text(), user: view.get('[data-role="user"] .acv-role').text()});
 
-        it("会话档与 bot 档的助手一侧写会话的 Profile 名、有头像时画圆角方头像；用户一侧写“我”、时间显示时分悬停看完整时间；模型铭牌与轮末用量常驻", () => {
+        it("助手一侧：会话档写 Profile 名；bot 档的名字与头像同取归属身份，身份名与 Profile 名不同时不写 Profile 名；用户一侧写“我”、时间显示时分悬停看完整时间；模型铭牌与轮末用量常驻", () => {
             const atUser = new Date(2026, 9, 20, 16, 40, 23).getTime();
             const atBot = new Date(2026, 9, 20, 16, 41, 9).getTime();
             const timed = (ctx: AgentConversationContext): AgentConversationContext => ({
@@ -185,8 +185,8 @@ describe("AgentConversationView", () => {
             plain.unmount();
 
             const bot = mountView("zh-CN", {}, {ctx: timed(turnCtx({profileName: "星璃", identity: {name: "小星", avatar: "/api/nbook.bots/avatar/xiaoxing"}, avatar: "/api/nbook.bots/avatar/xiaoxing"}, {placement: "dock", canCreate: false}))});
-            expect(roles(bot)).toEqual({assistant: "星璃", user: "我"});
-            expect(bot.get('[data-role="assistant"]').text()).not.toContain("小星");
+            expect(roles(bot)).toEqual({assistant: "小星", user: "我"});
+            expect(bot.get('[data-role="assistant"]').text()).not.toContain("星璃");
             expect(bot.get('[data-role="assistant"] [data-turn-avatar]').attributes("src")).toBe("/api/nbook.bots/avatar/xiaoxing");
             expect(bot.get('[data-role="assistant"] [data-model-plate]').text()).toBe("deepseek-chat");
             expect(bot.get("button[data-turn-usage]").attributes("aria-expanded")).toBe("false");

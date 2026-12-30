@@ -4,7 +4,7 @@
  * 工作台面板头的槽位。样本固定，看双气泡左齐、模型铭牌与思考星标、轮末汇总、过程竖线与出错气泡；能打字、换模型、调思考档、重试。
  */
 import {computed, ref, shallowRef} from "vue";
-import {createAgentContext, createAgentViewRegistry} from "@notnotype/nb-agent-ui";
+import {causeLine, createAgentContext, createAgentViewRegistry} from "@notnotype/nb-agent-ui";
 import type {AgentConversationContext, AgentConversationServices, AgentViewAction, MessageView, RunSpanView, ToolCallView} from "@notnotype/nb-agent-ui";
 import {AgentConversationView, builtinContributions} from "@notnotype/nb-agent-ui/vue";
 import type {AgentViewRenderers} from "@notnotype/nb-agent-ui/vue";
@@ -80,7 +80,7 @@ const HISTORY: readonly MessageView[] = [
 const FAILED: readonly MessageView[] = [
     user("u3", at(2), "接着把第六章的开头写得更有悬念。"),
     {
-        kind: "error", id: "e1", timestamp: at(2, 12), message: "模型服务没有接受这次请求（400）。", retryable: true,
+        kind: "error", id: "e1", timestamp: at(2, 12), message: causeLine({kind: "provider", status: 400}), retryable: true,
         detail: {status: 400, code: "INVALID_ARGUMENT", message: "Request contains an invalid argument.", request: 7},
     },
 ];
@@ -201,7 +201,7 @@ const targets = computed(() => {
             <Teleport v-if="props.slots.afterTitle !== undefined" :to="props.slots.afterTitle">
                 <BotQuickSwitch class="ide-classic-chat__quick" :contacts="CONTACTS" current-key="lyra" :include-current="false" :host-el="props.slots.afterTitle" label="高频搭子快切" />
             </Teleport>
-            <Teleport :to="props.slots.end"><IconButton class="ide-classic-chat__new" size="xs" icon-class="i-lucide-plus" title="新开一场对话" aria-label="新开一场对话" data-ide-classic-new /></Teleport>
+            <Teleport :to="props.slots.end"><IconButton class="ide-classic-chat__new" size="xs" icon-class="i-lucide-plus" title="新开一场对话" aria-label="新开一场对话" data-ide-classic-new data-bot-head-new /></Teleport>
         </template>
     </div>
 </template>
@@ -229,27 +229,11 @@ const targets = computed(() => {
 }
 </style>
 
-<!-- 与 MessagesHost 对面板头写的几条相同。 -->
+<!-- 最大化与浮出收进“⋯”，头上不再另画；其余与 MessagesHost 共用。 -->
 <style>
 [data-panel-head]:has([data-ide-classic-new]) [data-hover-actions="frame"] {
     display: none;
 }
-
-[data-panel-head]:has([data-ide-classic-new]) [data-panel-head-after] {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-[data-panel-head]:has([data-ide-classic-new]) [data-delegates-switch] {
-    margin-left: auto;
-}
-
-[data-panel-head]:has([data-ide-classic-new]) .acv-head__sep {
-    order: 1;
-    height: 14px;
-}
-
-[data-panel-head]:has([data-ide-classic-new]) [data-header-avatar] {
-    border-radius: 6px;
-}
 </style>
+
+<style src="../bot-panel-head.css"></style>
