@@ -737,16 +737,19 @@ test.describe("产品页", () => {
             return buttons.length === 2 && buttons.every((button) => button.width > 0 && button.x >= frameBox.x - 0.5 && button.x + button.width <= frameBox.x + frameBox.width + 0.5);
         };
 
-        // 920 宽：工具面板压到最小值以上，编辑组不小于 480，框架按钮完整可见。
-        await page.setViewportSize({width: 920, height: 900});
-        await expect.poll(async () => (await box(page, "g0")).width).toBeGreaterThanOrEqual(480);
-        expect((await box(page, side)).width).toBeGreaterThanOrEqual(200);
-        expect((await box(page, aux)).width).toBeGreaterThanOrEqual(160);
+        // 1100 宽：三栏都在，编辑组停在 480，右栏先压到对话的最小宽 320，剩下的由侧栏让，但不小于 200；框架按钮完整可见。
+        await page.setViewportSize({width: 1100, height: 900});
+        await expect.poll(async () => Math.round((await box(page, "g0")).width)).toBe(480);
+        expect(Math.round((await box(page, aux)).width)).toBe(320);
+        const squeezedSide = (await box(page, side)).width;
+        expect(squeezedSide).toBeGreaterThanOrEqual(200);
+        expect(squeezedSide).toBeLessThan(original[side]![2]!);
         await expect.poll(fullyVisible).toBe(true);
 
-        // 放不下最小值的总和：右栏先收走。
+        // 放不下最小值的总和：右栏先收走，侧栏还在。
         await page.setViewportSize({width: 760, height: 900});
         await expect(leaf(page, aux)).toHaveCount(0);
+        await expect(leaf(page, side)).toBeVisible();
         await expect.poll(() => diagnostics.getAttribute("data-layout-diagnostics")).toContain(`收走 ${aux}`);
         expect((await box(page, "g0")).width).toBeGreaterThanOrEqual(480);
         await parked(page, '[data-content="view:nbook.agent.conversation"]');
@@ -773,8 +776,10 @@ test.describe("产品页", () => {
         await open(page);
         const [side, sessions] = [await sectionOf(page, EXPLORER), await sectionOf(page, SESSIONS)];
         const wide = (await box(page, side)).width;
-        await page.setViewportSize({width: 840, height: 900});
+        // 760 宽：右栏已经收走，侧栏还要让出一些，编辑组才有 480。
+        await page.setViewportSize({width: 760, height: 900});
         await expect.poll(async () => (await box(page, side)).width).toBeLessThan(wide);
+        expect((await box(page, side)).width).toBeGreaterThanOrEqual(200);
         // 窄的时候做一次会保存的操作：收起会话这个分节。
         await fold(page, SESSIONS).click();
         await expect.poll(async () => (await saved(page))?.doc.panels[sessions]?.collapsed).toBe(true);

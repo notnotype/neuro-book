@@ -207,6 +207,28 @@ describe("放不下时收走", () => {
         expect(seen).toEqual(["", "auxiliarybar", "auxiliarybar+sidebar"]);
     });
 
+    it("两栏各有几节、各节最小宽不同、焦点在任意一节：从宽到窄，收走的不再冒出来", () => {
+        const sectioned = docOf(V([H(["activitybar", V(["sidebar", "s1", "s2"], "side"), "ea", V(["auxiliarybar", "r1", "r2"], "aux")]), "statusbar"], "root"), {
+            sidebar: {tabs: [], active: null, entries: ["A"], activeContainer: "A"}, s1: {container: "A"}, s2: {container: "A"},
+            auxiliarybar: {tabs: [], active: null, entries: ["B"], activeContainer: "B"}, r1: {container: "B"}, r2: {container: "B"},
+        });
+        const all = ["r1", "r2", "s1", "s2"];
+        for (const [s1, s2, r1, r2] of [[240, 200, 320, 160], [200, 240, 160, 320], [200, 200, 160, 160], [160, 400, 320, 240]] as const) {
+            const minimum: Record<string, number> = {s1, s2, r1, r2, ea: 480};
+            const constraints: LayoutProjectionOptions["constraints"] = (id) => ({minimumSize: {width: minimum[id] ?? 0, height: 80}, maximumSize: {width: Number.POSITIVE_INFINITY, height: Number.POSITIVE_INFINITY}});
+            for (const focused of [null, ...all]) {
+                const gone = new Set<string>();
+                for (let width = 1300; width >= 400; width -= 10) {
+                    const {removed} = presentationCollapse(sectioned, {width, height: 800}, {...OPTIONS, constraints, order: all, focused});
+                    const back = [...gone].filter((id) => !removed.has(id));
+                    expect({width, focused, minimum, back}).toEqual({width, focused, minimum, back: []});
+                    removed.forEach((id) => gone.add(id));
+                }
+                expect([...gone].sort()).toEqual(["r1", "r2", "s1", "s2"]);
+            }
+        }
+    });
+
     it("焦点所在的面板最后收", () => {
         const result = presentationCollapse(doc(), {width: 500, height: 600}, {...OPTIONS, order: ORDER, focused: "auxiliarybar"});
         expect(result.removed.has("auxiliarybar")).toBe(false);
