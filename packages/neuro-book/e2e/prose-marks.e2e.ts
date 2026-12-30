@@ -61,7 +61,7 @@ async function openChapter(page: Page, id: string): Promise<void> {
 }
 
 /** 每个字的横竖位置与每段、每个读音的盒子：标记改了排版就会不一样。 */
-const layout = (page: Page): Promise<unknown> => editor(page).evaluate((root) => {
+const layout = (page: Page): Promise<number[]> => editor(page).evaluate((root) => {
     const rects: number[][] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -77,7 +77,7 @@ const layout = (page: Page): Promise<unknown> => editor(page).evaluate((root) =>
         const box = item.getBoundingClientRect();
         return [box.top, box.height].map((value) => Math.round(value * 10) / 10);
     });
-    return {rects, blocks};
+    return [...rects, ...blocks].flat();
 });
 
 test("名字跨粗体、跨注音都标出来，对话只染成对引号里的字；开关标记，每个字与读音的位置都不变", async ({page}) => {
@@ -98,7 +98,10 @@ test("名字跨粗体、跨注音都标出来，对话只染成对引号里的�
     await menu(page).locator("[data-annotations-all]").click();
     await expect(washes(page)).toHaveCount(0);
     await expect(inks(page)).toHaveCount(0);
-    expect(await layout(page)).toEqual(marked);
+    const plain = await layout(page);
+    expect(plain.length).toBe(marked.length);
+    // 一段文字切成几个元素后，横向取整会差零点一像素；行高、行位变了远不止这么多。
+    expect(Math.max(...plain.map((value, index) => Math.abs(value - marked[index]!)))).toBeLessThanOrEqual(0.2);
 });
 
 test("打字跟着标、撤销只退打的字；文件里没有标记", async ({page}) => {
@@ -133,6 +136,11 @@ test("藏起一类只管这个标签页：关掉再打开又标出来；去设�
     await setting.getByRole("switch").click();
     await page.keyboard.press("Escape");
     await expect(washes(page)).toHaveCount(0);
+
+    // 设置里没打开的，在随手开关里点一下就打开。
+    await button(page).click();
+    await menu(page).locator("[data-annotation-row=\"nbook.canon.names\"] button").first().click();
+    await expect(washes(page)).toHaveText(["星瑕", "星瑾"]);
 });
 
 const card = (page: Page): Locator => page.locator("[data-annotation-card]");
@@ -192,4 +200,15 @@ test("小卡片选在稿纸右侧：放得下就在正文右边，窗口窄了�
         await name.hover();
         await expect(page.locator("[data-placed]")).toHaveAttribute("data-placed", side);
     }
+});
+
+test("暗色里标记换成暗色那一套颜色：台词比纸面亮，看得清", async ({page}) => {
+    await openChapter(page, "4");
+    await expect(inks(page).first()).toBeVisible();
+    const inkOf = (): Promise<string> => inks(page).first().evaluate((item) => getComputedStyle(item).getPropertyValue("--nb-mark-ink").trim());
+    const before = await page.locator("html").getAttribute("data-nb-appearance");
+    const seen = {[before!]: await inkOf()};
+    await page.evaluate((now) => document.documentElement.setAttribute("data-nb-appearance", now), before === "dark" ? "light" : "dark");
+    seen[before === "dark" ? "light" : "dark"] = await inkOf();
+    expect(seen).toEqual({light: "#1f5f58", dark: "#9fd2c6"});
 });

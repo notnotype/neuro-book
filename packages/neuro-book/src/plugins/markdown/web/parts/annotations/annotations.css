@@ -6,14 +6,28 @@
  */
 
 :root {
-    --nb-mark-rose: light-dark(#c2577a, #ee8fab);
-    --nb-mark-green: light-dark(#4f8f4a, #8fce86);
-    --nb-mark-indigo: light-dark(#6266c4, #aeb0f5);
-    --nb-mark-amber: light-dark(#b98216, #e3b65a);
-    --nb-mark-clay: light-dark(#b0603a, #eb9d78);
-    --nb-mark-neutral: light-dark(#7c7264, #bdb2a2);
-    --nb-mark-teal: light-dark(#16908c, #63cfc8);
-    --nb-mark-pine: light-dark(#1f5f58, #9fd2c6);
+    --nb-mark-rose: #c2577a;
+    --nb-mark-green: #4f8f4a;
+    --nb-mark-indigo: #6266c4;
+    --nb-mark-amber: #b98216;
+    --nb-mark-clay: #b0603a;
+    --nb-mark-neutral: #7c7264;
+    --nb-mark-teal: #16908c;
+    --nb-mark-pine: #1f5f58;
+    --nb-mark-wash-strength: 23%;
+}
+
+/* 不用 `light-dark()`：构建会把它换成跟着静态 `color-scheme` 走的变量，而这里的明暗是运行时换的，暗色会一直拿到亮色的值。 */
+:root[data-nb-appearance="dark"] {
+    --nb-mark-rose: #ee8fab;
+    --nb-mark-green: #8fce86;
+    --nb-mark-indigo: #aeb0f5;
+    --nb-mark-amber: #e3b65a;
+    --nb-mark-clay: #eb9d78;
+    --nb-mark-neutral: #bdb2a2;
+    --nb-mark-teal: #63cfc8;
+    --nb-mark-pine: #9fd2c6;
+    --nb-mark-wash-strength: 24%;
 }
 
 :where(.nb-mark-rose-wash) { --nb-mark-wash: var(--nb-mark-rose); }
@@ -39,10 +53,7 @@
  */
 :where(.nb-mark-wash) {
     --nb-mark-wash-amount: calc(var(--nb-mark-wash-level, 0.72) * var(--nb-mark-wash-focus, 0.66));
-    --nb-mark-wash-fill: light-dark(
-        color-mix(in srgb, var(--nb-mark-wash) calc(23% * var(--nb-mark-wash-amount)), transparent),
-        color-mix(in srgb, var(--nb-mark-wash) calc(24% * var(--nb-mark-wash-amount)), transparent)
-    );
+    --nb-mark-wash-fill: color-mix(in srgb, var(--nb-mark-wash) calc(var(--nb-mark-wash-strength) * var(--nb-mark-wash-amount)), transparent);
     background-color: var(--nb-mark-wash-fill);
     transition: background-color 200ms var(--ease-layout);
 }
