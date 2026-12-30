@@ -1642,5 +1642,37 @@
         "entities": {
             "title": "Canon Entries"
         }
+    },
+    "bookTime": {
+        "title": "Story Time",
+        "calendarGroup": "Calendar and Start Date",
+        "calendar": "Calendar",
+        "calendarNote": "The years, months and days used in volumes, chapters and the timeline",
+        "dayOne": "Story start date",
+        "dayOneHint": "Lets phrases like “day 12” in your text be understood",
+        "dayOneSaved": "Saved. Time words are counted from this day.",
+        "dayOneFailed": "Not saved: {{reason}}",
+        "wordsGroup": "Words in Your Text",
+        "words": "Time words in your text",
+        "wordsNote": "How long “a few days”, “half a month” and “years” last",
+        "pick": "Choose a Calendar Template",
+        "onlyBook": "Applies to “{{title}}” only",
+        "own": "Your current calendar",
+        "ownNote": "{{months}} months, {{days}} days a year",
+        "detail": "Edit in Detail",
+        "detailNote": "Months, leap years, eras, parts of the day and source text",
+        "saveHint": "Takes effect when you save",
+        "unchanged": "No changes yet",
+        "cancel": "Cancel",
+        "saveCalendar": "Save Calendar",
+        "saveWords": "Save Words",
+        "resetWords": "Restore Defaults",
+        "spans": "How Long Vague Words Last",
+        "spansNote": "Used to work out ranges on the timeline",
+        "blocked": "This book’s settings can’t be written right now. Fix the file or reconnect first.",
+        "moreWords": "Add words, change units and set the margin for “about”",
+        "line": "{{calendar}}, {{day}}",
+        "lineDay": "starts {{day}}",
+        "lineNoDay": "no start date"
     }
 }

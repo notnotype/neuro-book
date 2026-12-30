@@ -1626,5 +1626,37 @@
         "entities": {
             "title": "设定条目"
         }
+    },
+    "bookTime": {
+        "title": "故事时间",
+        "calendarGroup": "历法与起始日",
+        "calendar": "历法",
+        "calendarNote": "决定卷章与时间线里的年月历制",
+        "dayOne": "故事起始日",
+        "dayOneHint": "设置后，可识别正文里的“第 12 天”等表述",
+        "dayOneSaved": "已保存，正文时间词将以此日为起点换算",
+        "dayOneFailed": "没有保存：{{reason}}",
+        "wordsGroup": "正文换算",
+        "words": "正文时间词换算",
+        "wordsNote": "“几天”“半个月”“多年”对应的天/年范围",
+        "pick": "选择历法模板",
+        "onlyBook": "仅作用于《{{title}}》",
+        "own": "现在的自定义历法",
+        "ownNote": "{{months}} 个月，一年 {{days}} 天",
+        "detail": "逐项编辑",
+        "detailNote": "月份、闰年、纪年、时段与源文字",
+        "saveHint": "改完点击保存生效",
+        "unchanged": "还没有改动",
+        "cancel": "取消",
+        "saveCalendar": "保存历法",
+        "saveWords": "保存换算",
+        "resetWords": "恢复默认",
+        "spans": "模糊时间词参考跨度",
+        "spansNote": "用于时间线推算区间",
+        "blocked": "这本书的设置文件此刻写不进去，修好或重新连上之后再改",
+        "moreWords": "加词、换单位与“约”的误差",
+        "line": "{{calendar}}，{{day}}",
+        "lineDay": "起始日 {{day}}",
+        "lineNoDay": "未设起始日"
     }
 }

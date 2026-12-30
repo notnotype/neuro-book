@@ -4,6 +4,7 @@ import type CalendarMonthSheet from "nbook/plugins/canon/web/components/calendar
 import type CalendarRules from "nbook/plugins/canon/web/components/calendar/CalendarRules.vue";
 import type CalendarStarter from "nbook/plugins/canon/web/components/calendar/CalendarStarter.vue";
 import type CalendarYearBar from "nbook/plugins/canon/web/components/calendar/CalendarYearBar.vue";
+import type BookTimePage from "nbook/plugins/canon/web/components/settings/BookTimePage.vue";
 import type StoryTimePage from "nbook/plugins/canon/web/components/settings/StoryTimePage.vue";
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type {SettingDefinition} from "nbook/shared/settings";
@@ -53,6 +54,19 @@ export const fixtures: LabFixture[] = [
                 broken: book({[calendar.key]: {...TEN_MONTHS, months: []}}),
             },
         }),
+    }),
+    defineLabFixture<CalendarPartOf<typeof BookTimePage>>({
+        component: "BookTimePage",
+        noInput: "窗口的宿主与配置服务由夹具给，值从配置里读",
+        scenes: [
+            {id: "default", label: "都没填"},
+            {id: "own", label: "自定义历法、故事起始日与改过的时间词"},
+            {id: "calendar", label: "选历法模板"},
+            {id: "calendar-own", label: "选历法模板：现在用的是自定义的一份"},
+            {id: "words", label: "时间词的跨度"},
+            {id: "default-english", label: "英文界面"},
+        ],
+        load: async () => (await import("./book-time-fixture")).bookTimeFixture({own: OWN, "calendar-own": OWN}),
     }),
     defineLabFixture<CalendarPartOf<typeof CalendarEditor>>({
         component: "CalendarEditor",

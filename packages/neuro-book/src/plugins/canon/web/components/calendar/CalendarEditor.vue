@@ -381,8 +381,8 @@ async function write(value: StoredTime, over: StoredTime): Promise<string | null
     if (result.ok) return null;
     return result.code === "conflict" ? text("storyTime.edit.conflict") : text("storyTime.edit.failed", {detail: result.detail});
 }
-async function save(): Promise<void> {
-    if (!canSave.value) return;
+async function save(): Promise<boolean> {
+    if (!canSave.value) return false;
     const [before, value] = [base.value, next.value!];
     saving.value = true;
     failure.value = "";
@@ -390,14 +390,17 @@ async function save(): Promise<void> {
     saving.value = false;
     if (failed !== null) {
         failure.value = failed;
-        return;
+        return false;
     }
     load(value);
     starting.value = false;
     // 存的途中切走了标签：上面的 watch 已经停了，这里自己放掉
     holdDraft(false);
     emit("saved", () => write(before, value));
+    return true;
 }
+/** 外层要离开时替作者存（书籍信息窗口的“保存并离开”）；此刻存不了返回 false，原因写在页脚。 */
+defineExpose({save});
 /** 在现在的上面重做：草稿不动，只换成照着现在的那一份存。 */
 const rebase = (): void => {
     base.value = stored.value;

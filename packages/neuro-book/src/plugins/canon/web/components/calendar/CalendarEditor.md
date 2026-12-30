@@ -38,7 +38,7 @@ type CalendarEditorProps = {settings: SettingsService; world: CalendarWorld | nu
 
 给了 `keep` 时没存的草稿放在那里：组件卸载再挂上接着改，存好或丢掉时清空；`keep.asking` 置真时弹出离开的那一问。不给就随组件丢掉。
 
-事件：`close`；`saved(undo)`，`undo()` 把原来的三项存回去，没存成时交回原因；`update:dirty`。草稿与换算在 `../../calendar-draft.ts`，看着哪一天与一页的格子在 `../../calendar-view.ts`，撤销在 `../../draft-history.ts`，合不合法问 nb-time。
+事件：`close`；`saved(undo)`，`undo()` 把原来的三项存回去，没存成时交回原因；`update:dirty`。`expose` 的 `save()` 给外层替作者存：存好返回 true，此刻存不了返回 false、原因写在底下。草稿与换算在 `../../calendar-draft.ts`，看着哪一天与一页的格子在 `../../calendar-view.ts`，撤销在 `../../draft-history.ts`，合不合法问 nb-time。
 
 别的插件经 `CanonReads.CalendarEditor` 拿它，`settings` 与 `world` 已经绑好。
 
