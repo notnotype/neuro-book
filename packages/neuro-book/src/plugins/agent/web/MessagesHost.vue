@@ -12,10 +12,10 @@
  * 点联系人到聊天出现之间（没有模型、正在取主对话、取不到、联系人不能用），以及按会话 id 进的主对话的 bot 已删除（“找不到这个 bot”，
  * 带“全部 bot”）时在聊天区上面盖一层（`ContactCover`），选择由插件交进来的联系人打开流程（`opener`）持有；盖层与聊天区是兄弟元素，宿主的对话不卸载，盖着时设 `inert`，焦点与读屏只到盖层。
  */
-import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 import type {ShallowRef} from "vue";
 
-import type {MessagesAddBot, MessagesTreeAction} from "@notnotype/nb-agent-ui";
+import type {AgentHostView, AgentViewAction, MessagesLooseChat, MessagesTreeAction} from "@notnotype/nb-agent-ui";
 
 import {IconButton} from "@notnotype/nb-ui/components";
 import {AgentMessages, AgentMessagesList} from "@notnotype/nb-agent-ui/vue";
@@ -24,11 +24,13 @@ import type {MessagesSegmentPlacement} from "@notnotype/nb-agent-ui/vue";
 import {viewHeadOf, viewRailOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 
+import {useAddBot} from "./add-bot";
 import BotFloatShell from "./components/BotFloatShell.vue";
 import BotQuickSwitch from "./components/BotQuickSwitch.vue";
 import {pickQuickSwitchContacts} from "./components/quick-switch";
 import ContactCover from "./components/ContactCover.vue";
 import type {ContactCoverState} from "./components/ContactCover.vue";
+import SessionManage from "./components/SessionManage.vue";
 import ConversationHost from "./ConversationHost.vue";
 import type {ContactOpener} from "./contact-opener";
 import type {ChatTrees, ChatTreesHost} from "./chat-trees";
@@ -52,6 +54,11 @@ const props = defineProps<{
     opener: ContactOpener;
     list: SessionListStore;
     providers: readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
+    /** 名单里不归哪个 Bot 的对话（`external-conversations.ts`），与它们改名、归档之后重取。 */
+    chats: readonly MessagesLooseChat[];
+    refreshChats: () => Promise<void>;
+    /** 会话接着的外部对话有没有没看过的回复。 */
+    externalUnread: (sessionId: string) => boolean;
     /** 有没有模型（`model-gate.ts`）：为 false 且没有打开的会话时聊天区盖第一屏（conversation.md 输出 79）。 */
     hasModel: boolean | null;
     /** 窗口的“接上模型”（`model-gate.ts`）与这个位置在其中的名字。 */
@@ -63,6 +70,8 @@ const props = defineProps<{
     listRequest: ShallowRef<boolean>;
     /** 联系人第二行的状态（`dispatch.ts` 的 `contactStatusOf` 写成文字）。 */
     statusOf: (sessionId: string | null) => {readonly kind: "waiting" | "running"; readonly text: string} | null;
+    /** 会话由谁托管（`host-marks.ts`）。 */
+    hostOf: (sessionId: string | null) => AgentHostView;
     /** 名单里联系人下面的一层（`chat-trees.ts`，插件级一份），与它要工作台做的两样。 */
     trees: ChatTrees;
     treesHost: Pick<ChatTreesHost, "showWork" | "stopWork" | "openFile">;
@@ -120,6 +129,8 @@ const model = createMessagesModel({
     providers: () => props.providers,
     selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
     statusOf: (sessionId) => props.statusOf(sessionId),
+    externalUnread: (sessionId) => props.externalUnread(sessionId),
+    hostOf: (sessionId) => props.hostOf(sessionId),
     treeOf: (plugin, provider, contact) => props.trees.treeOf(plugin, provider, contact),
     texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
     notify: (message) => props.notify(message),
@@ -308,70 +319,24 @@ function onTree(key: string, action: MessagesTreeAction): void {
     });
 }
 
+const rootRef = ref<HTMLElement | null>(null);
+const manageRef = ref<InstanceType<typeof SessionManage> | null>(null);
+/** 名单可能画在这里，也可能借给了右轨或浮层：在整页里找那一行。 */
+const chatRow = (id: string): HTMLElement | null => [...document.querySelectorAll<HTMLElement>("[data-messages-chat-row]")].find((row) => row.dataset.messagesChatRow === id) ?? rootRef.value;
+const chatOf = (id: string) => props.chats.find((chat) => chat.id === id) ?? null;
+function onChat(action: AgentViewAction): void {
+    if (action.type === "session.select") {
+        openChat(action.sessionId);
+        return;
+    }
+    if (manageRef.value?.handle(action) === true) return;
+    props.host.act(action);
+    void props.refreshChats();
+}
+
 // ─── 名单的加号（bots/view.md 输出 10） ─────────────────────────────────
 
-/** 能添联系人的第一个提供者；没有时名单上没有加号。 */
-const creator = computed(() => props.providers.find((entry) => entry.provider.creatable) ?? null);
-const addOpen = ref(false);
-const presets = shallowRef<MessagesAddBot["presets"]>({kind: "loading"});
-const creating = ref<string | null>(null);
-const addProblem = shallowRef<MessagesAddBot["problem"]>(null);
-const addBot = computed((): MessagesAddBot | null => (creator.value === null ? null : {open: addOpen.value, presets: presets.value, creating: creating.value, problem: addProblem.value}));
-/** 建好以后等联系人出现的时限：过了写“建好了，但还没出现在名单里”。 */
-const APPEAR_WITHIN_MS = 10_000;
-let presetReads = 0;
-
-async function readPresets(): Promise<void> {
-    const entry = creator.value;
-    if (entry === null) return;
-    const seq = ++presetReads;
-    presets.value = {kind: "loading"};
-    const result = await entry.provider.presets();
-    if (seq !== presetReads) return;
-    presets.value = result.ok ? {kind: "ready", items: result.items} : {kind: "failed", message: t("conversation.messages.addBotFailed", {code: result.code})};
-}
-
-function setAddOpen(open: boolean): void {
-    // 建的过程中不收：建好之后要在这里接着打开它。
-    if (!open && creating.value !== null) return;
-    addOpen.value = open;
-    addProblem.value = null;
-    if (open) void readPresets();
-}
-
-/** 建一位：成功后等它出现在名单里，收起浮层并打开它；失败写在那一行下面。 */
-async function createBot(presetId: string): Promise<void> {
-    const entry = creator.value;
-    if (entry === null || creating.value !== null) return;
-    creating.value = presetId;
-    addProblem.value = null;
-    const created = await entry.provider.create(presetId);
-    if (!created.ok) {
-        creating.value = null;
-        addProblem.value = {presetId, message: t("conversation.messages.addBotFailed", {code: created.code})};
-        return;
-    }
-    const key = contactKey({plugin: entry.plugin, id: created.id});
-    const appeared = await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => {
-            stop();
-            resolve(false);
-        }, APPEAR_WITHIN_MS);
-        const stop = watch(sections, (current) => {
-            if (!current.some((section) => section.contacts.some((contact) => contact.key === key))) return;
-            clearTimeout(timer);
-            queueMicrotask(() => stop());
-            resolve(true);
-        }, {immediate: true});
-    });
-    creating.value = null;
-    if (!appeared) {
-        addProblem.value = {presetId, message: t("conversation.messages.addBotLate")};
-        return;
-    }
-    addOpen.value = false;
-    openContact(key);
-}
+const {state: addBot, setOpen: setAddOpen, create: createBot} = useAddBot({providers: () => props.providers, sections, openContact, t});
 
 const focused = useWindowFocus();
 model.watchSeen(() => props.context.visible.value && focused.value);
@@ -386,7 +351,7 @@ defineExpose({
 </script>
 
 <template>
-    <div class="h-full w-full" :style="ownHeadStyle" data-messages-host>
+    <div ref="rootRef" class="h-full w-full" :style="ownHeadStyle" data-messages-host>
         <AgentMessages
             ref="messagesRef"
             v-model:bot-query="botQuery"
@@ -394,12 +359,14 @@ defineExpose({
             :expanded="expanded"
             :weak="weak"
             :sections="sections"
+            :chats="props.chats"
             :selected="selected"
             :selected-session="selectedSession"
             :add-bot="addBot"
             :now="props.list.now.value"
             @open-contact="openContact"
             @tree="onTree"
+            @chat="onChat"
             @retry-contacts="model.retryContacts"
             @pin-contact="(key, pinned, settled) => void model.pinContact(key, pinned).finally(settled)"
             @show-list="() => void showList()"
@@ -423,6 +390,7 @@ defineExpose({
                         ref="floatListRef"
                         v-model:bot-query="botQuery"
                         :sections="sections"
+                        :chats="props.chats"
                         :selected-contact="currentContactKey"
                         :selected-session="selectedSession"
                         :now="props.list.now.value"
@@ -434,6 +402,7 @@ defineExpose({
                         @escape-search="focusComposer"
                         @pin-contact="(key, pinned, settled) => void model.pinContact(key, pinned).finally(settled)"
                         @tree="onTree"
+                        @chat="onChat"
                     />
                 </template>
                 <div class="relative flex h-full min-h-0 w-full flex-col">
@@ -466,6 +435,7 @@ defineExpose({
                 </div>
             </BotFloatShell>
         </AgentMessages>
+        <SessionManage ref="manageRef" :host="props.host" :row-of="chatRow" :describe="chatOf" :renamed="props.refreshChats" />
     </div>
 </template>
 

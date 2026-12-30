@@ -71,6 +71,7 @@ import {createStatusLineWriter} from "./status-line-writes";
 import {statusLinePage, statusCatalog} from "./status-line-page";
 import {profileAllowlist} from "../shared/profile-allowlist";
 import {AGENT_TEXT_NAMESPACE, agentText} from "../shared/text";
+import {BOT_SESSIONS_VIEW, SESSION_GROUPS_VIEW, SESSIONS_VIEW_CONTAINER} from "../shared/views";
 import type zhCN from "../locales/zh-CN.json";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 import {createAgentActivity} from "./activity";
@@ -91,10 +92,11 @@ import {createWorkViews} from "./work-detail";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
 import {modelSwitchContract} from "../shared/model-switch";
-import {externalChatsContract, externalRuntimes, ExternalRuntimeSchema, RuntimePickSchema} from "../shared/external-chats";
+import {externalChatsContract, externalRuntimes, isChatId} from "../shared/external-chats";
 import type {ChatImageAttachment, ExternalRuntime} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
-import {ANTIGRAVITY_GUIDE_URL, CODEX_ICON, createExternalChats, EXTERNAL_RUNTIME_META, GUIDE_URL} from "./external-chats";
+import {ANTIGRAVITY_GUIDE_URL, createExternalChats, EXTERNAL_RUNTIME_META, GUIDE_URL} from "./external-chats";
+import {createExternalConversations, looseChats} from "./external-conversations";
 import {createLegReader} from "./external-legs";
 import type {ExternalChatsDeps} from "./external-chats";
 import {createExternalQuotaBrowserState, maxUsedPercentOf} from "./external-quota-status";
@@ -125,7 +127,9 @@ import {createModelPicks, MODEL_PICKS_RECORD} from "./model-picks";
 import {createModelConnect, hasAnyModel, hasModelOf} from "./model-gate";
 import {createCodexStatus} from "./codex-status";
 import {engineConnected, externalAgentRow, externalModelKey, externalModels} from "./external-models";
+import {createHostMark} from "./host-marks";
 import type {ExternalEngine} from "./external-models";
+import {createPendingFocus} from "./pending-focus";
 import {createUnifiedHost} from "./unified-host";
 import type {ExternalSetupAction, UnifiedHost} from "./unified-host";
 import type {ConnectOrigin} from "./model-gate";
@@ -163,7 +167,7 @@ export const OPEN_IN_EDITOR_COMMAND = "nbook.agent.open-in-editor";
 /** “模型请求”页与打开它的命令（docs/specs/agent/request-trace.md 输出 13、26）。 */
 export const REQUESTS_PAGE = "nbook.agent.requests";
 export const OPEN_REQUESTS_COMMAND = "nbook.agent.open-requests";
-/** 打开“外部 Agent”视图并定位到 Codex 或 Antigravity（external-sessions.md）。 */
+/** 新开一场对话、选好 Codex 或 Antigravity 的模型（external-sessions.md）。 */
 export const OPEN_CODEX_COMMAND = "nbook.agent.open-codex";
 export const OPEN_ANTIGRAVITY_COMMAND = "nbook.agent.open-antigravity";
 /** 把文件作为引用插进当前对话的输入框（conversation.md）；资源管理器的右键“引用到对话”执行它。 */
@@ -196,12 +200,13 @@ const OPEN_VIEW_COMMAND = "nbook.view.open";
  */
 // 对话视图只停右栏或单独浮动（workbench/views.md 输出 22 的“位置限制”，conversation.md 输出 57）；首次浮出默认展开为 840×620 QQ 式双栏独立沟通浮窗。
 const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", replaces: ["nbook.agent.sessions"], confinedTo: "auxiliarybar", floatSize: MESSAGES_FLOAT_SIZE};
-/** “会话”视图（conversation.md 输出 82）：默认不占右栏席位，经搜索会话或打开视图命令按需唤出；已有布局记录原样保留。 */
-export const SESSION_GROUPS_VIEW = "nbook.agent.session-groups";
-const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1, layout: "fill", defaultPlaced: false};
-/** “外部 Agent”视图（external-sessions.md）：新默认布局中不自动占右栏，保住右栏默认仅“对话”一个视图的极简形态；命令面板照常可打开，已有布局记录无损保留。 */
-export const EXTERNAL_CHATS_VIEW = "nbook.agent.external-chats";
-const EXTERNAL_CHATS_DECLARATION: WrittenViewDeclaration = {icon: CODEX_ICON, location: "auxiliarybar", order: 2, layout: "fill", defaultPlaced: false};
+/**
+ * “会话”容器里的两个视图（conversation.md 输出 82）：上面 Bot 对话、下面普通会话，互不重复。默认都不占右栏席位，经搜索会话或打开视图命令按需唤出，
+ * 打开一个时另一个一起落位（workbench/views.md 输出 26）。
+ */
+const SESSIONS_SHARED = {location: "auxiliarybar", layout: "fill", container: SESSIONS_VIEW_CONTAINER, defaultPlaced: false} as const;
+const BOT_SESSIONS_DECLARATION: WrittenViewDeclaration = {...SESSIONS_SHARED, icon: "i-lucide-bot", order: 0};
+const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {...SESSIONS_SHARED, icon: "i-lucide-list-tree", order: 1};
 const PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-message-square"};
 const REQUESTS_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-activity"};
 const ACTIVITY_DECLARATION: ItemDeclaration = {title: agentText("conversation.activity.title"), alignment: "right", order: 50, priority: 50, command: {id: FOCUS_SESSION_COMMAND}, when: {requires: ["nbook.agent/attention"]}};
@@ -222,8 +227,8 @@ const COMMANDS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [CONNECT_MODEL_COMMAND]: {...command("Bring the messages view to the front and open the panel for connecting an AI model; without an open project, open the model providers settings."), category: agentText("commands.nbook.help.connect-model.category"), when: {requires: [NEEDS_MODEL_STATE]}},
     [LEARN_AGENT_COMMAND]: {...command("Walk through sending, approving and what to try next in the messages view, step by step."), category: agentText("commands.nbook.help.learn-agent.category"), when: {requires: [CAN_LEARN_STATE]}},
     [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false})),
-    [OPEN_CODEX_COMMAND]: command("Bring the external agents view to the front for Codex."),
-    [OPEN_ANTIGRAVITY_COMMAND]: command("Bring the external agents view to the front for Antigravity."),
+    [OPEN_CODEX_COMMAND]: command("Start a conversation that uses Codex."),
+    [OPEN_ANTIGRAVITY_COMMAND]: command("Start a conversation that uses Antigravity."),
     [ENABLE_EXTERNAL_CALLS_COMMAND]: {...command("Enable external Agents to read and write works."), effect: "write", expose: {human: false, agent: "never"}},
     [REFERENCE_FILES_COMMAND]: command("Insert files as references, followed by an optional text, into the current conversation's input box and focus it; nothing is sent.", Type.Object({addresses: Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: 100}), text: Type.Optional(Type.String({maxLength: 20_000}))}, {additionalProperties: false})),
 };
@@ -254,17 +259,6 @@ const RecentSchema = Type.Object({id: Type.Union([Type.String(), Type.Null()])},
 const DRAFTS_RECORD = defineRecord({key: "agent.drafts", scope: "user", locality: "local", version: 1, keyed: true, schema: DraftsSchema});
 /** Bot 名单的展开状态（默认全部收起，展开后刷新记住）。 */
 const CHAT_TREE_EXPANDED_RECORD = defineRecord({key: "agent.chat-tree-expanded", scope: "user", locality: "local", version: 1, schema: ChatTreeExpandedSchema});
-/** 外部对话的新对话选好、还没发出去的模型与思考等级；和它的草稿（`agent.drafts` 的 `chat-new`）同一个范围。 */
-const EXTERNAL_PICK_RECORD = defineRecord({key: "agent.external-pick", scope: "user", locality: "local", version: 1, schema: RuntimePickSchema});
-const ExternalDraftStateSchema = Type.Object({
-    runtime: ExternalRuntimeSchema,
-    picks: Type.Object({
-        codex: Type.Optional(RuntimePickSchema),
-        antigravity: Type.Optional(RuntimePickSchema),
-    }, {additionalProperties: false}),
-    draftScope: Type.Optional(Type.String()),
-}, {additionalProperties: false});
-const EXTERNAL_DRAFT_STATE_RECORD = defineRecord({key: "agent.external-draft-state", scope: "user", locality: "local", version: 1, schema: ExternalDraftStateSchema});
 const recentRecord = (project: boolean) => defineRecord({key: "agent.recent-session", scope: project ? "project" : "user", locality: "local", version: 1, keyed: true, schema: RecentSchema});
 
 /** 附件地址换成读取路由（内置会话 `sessions://` 与外部对话 `extchat-media://`）。不是附件的不显示。 */
@@ -295,8 +289,8 @@ export const agentBrowserPlugin: PluginDefinition = {
         dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}, {key: connectPanelKey, required: false}, {key: publicStateKey, required: false}, {key: windowDesktopKey, required: false}, {key: desktopPreferencesKey, required: false}, {key: externalQuotaSlotKey, required: false}],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
+            {capability: WORKBENCH_VIEWS_POINT, id: BOT_SESSIONS_VIEW, declaration: BOT_SESSIONS_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: SESSION_GROUPS_VIEW, declaration: SESSION_GROUPS_DECLARATION},
-            {capability: WORKBENCH_VIEWS_POINT, id: EXTERNAL_CHATS_VIEW, declaration: EXTERNAL_CHATS_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CONVERSATION_PAGE, declaration: PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: REQUESTS_PAGE, declaration: REQUESTS_PAGE_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: ACTIVITY_ITEM, declaration: ACTIVITY_DECLARATION},
@@ -679,7 +673,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 ensureModels();
             };
 
-            const openRecent = async (position: ConversationPosition | "external") => {
+            const openRecent = async (position: ConversationPosition) => {
                 const opened = await storage.open(recentRecord(project !== null), position);
                 return opened.ok ? opened.handle : null;
             };
@@ -725,7 +719,7 @@ export const agentBrowserPlugin: PluginDefinition = {
              * 交接，先挂新的、后卸旧的或反过来）：每个实例在自己的 `setup` 里取一个函数 ref，各记各的，卸掉哪个删哪个，用最后挂上的。
              * 没有画着的对话时命令先揭示消息视图，要插的文字留在 `pendingReference`，消息视图的对话挂上时取走。
              */
-            /** `revealAndFocus` 只有消息视图有（MessagesHost）：搭子与页面上的对话没有揭示通道。 */
+            /** `revealAndFocus` 只有消息视图（MessagesHost）与写作搭子有：页面与书房里的对话没有揭示通道。 */
             /** `composerReady`：输入框没被盖住（响应式），只有消息视图与搭子有。 */
             type ComposerHandle = {insertIntoComposer(text: string): boolean; composerReady?(): boolean; revealAndFocus?(settled?: Promise<unknown>): void};
             const composers = new Map<ConversationPosition, readonly ComposerHandle[]>();
@@ -738,6 +732,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             const pageVisibility = createVisibilityTracker();
             const deskVisibility = createVisibilityTracker();
             const composerAt = (position: ConversationPosition): ComposerHandle | undefined => composers.get(position)?.at(-1);
+            const viewFocus = createPendingFocus({current: () => composerAt("view"), expire: (run) => clock.schedule(run, FOCUS_WORK_WITHIN_MS)});
             let pendingReference: string | null = null;
             /** 插不进时（输入框只读、被盖住或藏着）告诉用户：资源管理器的右键只把命令的失败记进诊断。 */
             const notInserted = (): CommandResult<null> => {
@@ -791,7 +786,9 @@ export const agentBrowserPlugin: PluginDefinition = {
                     if (mine === null) return;
                     composers.set(position, [...(composers.get(position) ?? []), mine]);
                     composersChanged.value += 1;
-                    if (position === "view") insertPending(mine);
+                    if (position !== "view") return;
+                    insertPending(mine);
+                    viewFocus.mounted(mine);
                 };
             };
             const focusedHost = computed((): UnifiedHost | null => {
@@ -802,7 +799,11 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 画着的位置里开着的对话：公开状态 `focusedSession` 读它，当前对话是有归属的主对话时也在里面。 */
             const openSessions = computed(() => {
                 void hostsChanged.value;
-                return openConversations(conversationFocus.positions.value, conversationFocus.current.value, (position) => hosts.get(position)?.sessionId.value ?? null);
+                return openConversations(conversationFocus.positions.value, conversationFocus.current.value, (position) => {
+                    // 没有承载会话的外部对话不是会话：没有 `sessions://`，也不在资源管理器里。
+                    const id = hosts.get(position)?.sessionId.value ?? null;
+                    return id === null || isChatId(id) ? null : id;
+                });
             });
             /** 资源管理器的会话视图读这一份：同上，去掉有归属的会话树（conversation.md 输出 72）。与 `focusedSession` 是两份，主对话不进列表不影响当前对话。 */
             const explorerOpenSessions = computed(() => {
@@ -834,10 +835,11 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 已知是子会话的会话 id：开会话时祖先链读到之前判不出归属，资源管理器先不列它（`SessionOwners.child`）。只增不减，会话不会换爹。 */
             const childIds = new Set<string>();
             const sessionOwners: SessionOwners = {
-                known: (id) => ownerTable.get(id),
+                known: (id) => (isChatId(id) ? null : ownerTable.get(id)),
                 ownerOf: async (id) => {
                     const known = ownerTable.get(id);
                     if (known !== undefined) return known;
+                    if (isChatId(id)) return null;
                     const read = await remote.header({sessionId: id});
                     if (!read.ok) return read.code === "session-not-found" ? "missing" : "unreadable";
                     const owner = read.value.owner ?? null;
@@ -864,7 +866,9 @@ export const agentBrowserPlugin: PluginDefinition = {
                 return ancestors.ok && ancestors.value.at(-1)?.owner !== undefined;
             };
             /** 第一个有未读、已经有主对话的联系人的会话：状态栏“N 条新消息”点进去打开它（按显示次序，`firstUnreadSession`）。 */
-            const unreadSession = (): string | null => firstUnreadSession(providers.value);
+            const unreadSession = (): string | null => firstUnreadSession(providers.value)
+                ?? providers.value.flatMap(({provider}) => provider.contacts.value).find((contact) => contact.sessionId !== null && conversations.sessionUnread(contact.sessionId))?.sessionId
+                ?? looseUnread.value[0]?.id ?? null;
             /**
              * 消息视图的揭示通道（conversation.md 输出 57 的“打开”）：视图段与列表里打开、新建对话时把消息视图带到前面：区域隐藏或拖到零时显示，
              * 盖着它的最大化退出（`nbook.view.open`）。只认消息视图，不经上次的对话位置。
@@ -907,15 +911,15 @@ export const agentBrowserPlugin: PluginDefinition = {
                 return contactStatusText(contactStatusOf(self, tree === null ? null : worksOf(sessionId, tree), branchBusy), agentT);
             };
 
-            /** “会话”视图里要标出来的那一件（“在会话里看”）与要它聚焦搜索框的请求（命令“搜索会话”），视图挂上时取。 */
-            const groupsHighlight = shallowRef<{readonly root: string; readonly workId: string} | null>(null);
+            /** “Bot 对话”里要标出来的那一件（“在会话里看”）与要“普通会话”打开搜索框的请求（命令“搜索会话”），视图挂上时取。 */
+            const botWorkHighlight = shallowRef<{readonly contact: string; readonly sessionId: string; readonly workId: string} | null>(null);
             const groupsSearch = shallowRef(0);
-            /** 从“看一件”点“在会话里看”：揭示“会话”视图，那一行标出来（conversation.md 输出 82）。 */
-            async function revealSessionGroups(target: {readonly root: string; readonly workId: string}): Promise<void> {
+            /** 从“看一件”点“在会话里看”：揭示“Bot 对话”，展开到那一行并标出来（conversation.md 输出 82）。 */
+            async function revealBotWork(target: {readonly contact: string; readonly sessionId: string; readonly workId: string}): Promise<void> {
                 ensureStarted();
-                groupsHighlight.value = target;
-                const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: SESSION_GROUPS_VIEW});
-                if (!shown.ok) report("session-groups-reveal-failed", text.t(shown.reason));
+                botWorkHighlight.value = target;
+                const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: BOT_SESSIONS_VIEW});
+                if (!shown.ok) report("bot-sessions-reveal-failed", text.t(shown.reason));
             }
             /** 主对话的宿主切到 `root` 等多久：联系人的打开要取主对话，慢的时候也不该无限等。 */
             const FOCUS_WORK_WITHIN_MS = 10_000;
@@ -933,24 +937,18 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }, {immediate: true});
             });
             /**
-             * “会话”视图里点了一件活：消息视图打开那个 bot 的主对话，在委托单里直接摊开这一件，再把消息视图带到前面（conversation.md 输出 82）。
-             */
-            async function focusWork(contact: string, root: string, workId: string): Promise<void> {
-                await showDelegate(contact, root, workId);
-            }
-            /**
-             * “会话”视图里选了、新建了会话（conversation.md 输出 57 的“打开”、82）：消息视图走它自己的揭示通道，揭示完焦点交给输入框。
+             * “会话”的两个视图里选了、新建了会话（conversation.md 输出 57 的“打开”、82）：消息视图走它自己的揭示通道，揭示完焦点交给输入框。
              * 新建时等消息视图的宿主换下 `created.from`（最多 `FOCUS_WORK_WITHIN_MS`）再给：换之前给的焦点会跟着旧的输入框丢掉。
-             * 写作搭子占着 `view` 位置时没有消息视图的通道，只揭示。
+             * `settled` 是还要等它落定再给焦点的那一件（打开 Bot 要取主对话）。消息视图还没画出来时没有通道，只揭示。
              */
-            function openedFromGroups(created: {readonly from: string | null} | null): void {
+            function openedFromGroups(created: {readonly from: string | null} | null, settled?: Promise<unknown>): void {
                 const messages = composerAt("view");
                 if (messages?.revealAndFocus === undefined) {
                     void revealMessages();
                     return;
                 }
                 if (created === null) {
-                    messages.revealAndFocus();
+                    messages.revealAndFocus(settled);
                     return;
                 }
                 const host = hostAt("view");
@@ -967,7 +965,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     }, {immediate: true});
                 }));
             }
-            /** “会话”视图里一行的“停掉”：这件活与它的后代此刻在跑的运行各停一次（同“看一件”的停掉，conversation.md 输出 83）。 */
+            /** 名单里一件活的“停掉”：这件活与它的后代此刻在跑的运行各停一次（同“看一件”的停掉，conversation.md 输出 83）。 */
             async function stopWork(root: string, workId: string): Promise<void> {
                 const items = dispatchTrees.trees.value.get(root)?.items ?? null;
                 const work = items === null ? undefined : worksOf(root, items).find((entry) => entry.id === workId);
@@ -1001,7 +999,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 report: (message) => report("external-approvals-failed", message),
                 isShown: (chat) => {
                     void hostsChanged.value;
-                    return externalChats.shown.value === chat || [...hosts.values()].some((host) => host.external.shownChat.value === chat);
+                    return [...hosts.values()].some((host) => host.external.shownChat.value === chat);
                 },
             });
             const formatMoment = (at: number): string => new Intl.DateTimeFormat(displayLocale(settings), {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at);
@@ -1043,37 +1041,6 @@ export const agentBrowserPlugin: PluginDefinition = {
                         }).catch(() => undefined);
                     },
                 },
-                recent: {
-                    read: async () => {
-                        const snapshot = await (await openRecent("external"))?.read();
-                        return snapshot?.status === "ok" ? snapshot.value.id : null;
-                    },
-                    write: (id) => {
-                        void openRecent("external").then((handle) => handle?.update(() => ({id}))).catch((error: unknown) => report("recent-save-failed", String(error)));
-                    },
-                },
-                pick: {
-                    read: async () => {
-                        const opened = await storage.open(EXTERNAL_PICK_RECORD);
-                        if (!opened.ok) return null;
-                        const snapshot = await opened.handle.read();
-                        return snapshot.status === "ok" ? snapshot.value : null;
-                    },
-                    write: (pick) => {
-                        void storage.open(EXTERNAL_PICK_RECORD).then((opened) => (opened.ok ? opened.handle.update(() => pick ?? {model: null, effort: null}) : undefined)).catch((error: unknown) => report("external-pick-save-failed", String(error)));
-                    },
-                },
-                draftState: {
-                    read: async () => {
-                        const opened = await storage.open(EXTERNAL_DRAFT_STATE_RECORD);
-                        if (!opened.ok) return null;
-                        const snapshot = await opened.handle.read();
-                        return snapshot.status === "ok" ? snapshot.value : null;
-                    },
-                    write: (state) => {
-                        void storage.open(EXTERNAL_DRAFT_STATE_RECORD).then((opened) => (opened.ok ? opened.handle.update(() => state) : undefined)).catch((error: unknown) => report("external-draft-state-save-failed", String(error)));
-                    },
-                },
                 copy: (value) => void browser.navigator?.clipboard?.writeText(value),
                 openLink,
                 openAddress,
@@ -1090,7 +1057,18 @@ export const agentBrowserPlugin: PluginDefinition = {
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (code, message) => report(code, message),
             };
+            /** 不画在页面上的一份：全部外部对话的列表、各引擎的状态，与说完一轮后重取额度。 */
             const externalChats = createExternalChats(externalDeps);
+            const conversations = createExternalConversations({
+                items: () => externalChats.items.value,
+                shown: () => {
+                    void hostsChanged.value;
+                    return [...hosts.values()].map((host) => host.external.shownChat.value);
+                },
+            });
+            /** 会话由谁托管：看它此刻接着哪一场外部对话，只读列表里现成的。 */
+            const hostMark = createHostMark(agentT);
+            const hostedBy = (sessionId: string | null) => hostMark(sessionId === null ? null : conversations.tailOf(sessionId)?.runtime ?? null);
             const externalLegs = createLegReader({
                 remote: externalChatsRemote,
                 failureText: (failure, chat) => `${externalChats.failureTitle(failure, chat.runtime)}。${externalChats.failureMessage(failure, chat.runtime)}`,
@@ -1254,13 +1232,15 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }} : sessionOwners;
                 // 书房的面板只开点看板娘打开的那个主对话：不恢复、不记最近的会话。消息视图恢复最近的会话时经联系人的打开流程：主对话的
                 // 联系人不能用时盖原因、不订阅（conversation.md 输出 53 的“按会话 id 进主对话的入口”）。
-                const deps = position === "desk" ? {...hostDeps(position), recent: {read: async () => null, write: () => undefined}}
+                const recent = position === "desk" ? {read: async () => null, write: () => undefined} : hostDeps(position).recent;
+                const deps = position === "desk" ? {...hostDeps(position), recent}
                     : position === "view" ? {...hostDeps(position), route: (id: string, wanted: () => boolean) => messagesOpener().openSession(id, wanted)}
                     : hostDeps(position);
                 host = createUnifiedHost({
                     native: createSessionHost({...deps, owners}),
-                    createLane: (lane) => createExternalChats({...externalDeps, lane, recent: {read: async () => null, write: () => undefined}}),
+                    createLane: (lane) => createExternalChats({...externalDeps, lane}),
                     switches: context.remote.use(modelSwitchContract),
+                    recent,
                     legs: externalLegs,
                     schedule: externalDeps.schedule,
                     copy: externalDeps.copy,
@@ -1277,6 +1257,9 @@ export const agentBrowserPlugin: PluginDefinition = {
                     openExternalSettings: () => openSettings({section: EXTERNAL_SECTION, layer: "user"}),
                     notify: (message) => void notifications.notify({tone: "warning", message}),
                     report: (code, message) => report(code, message),
+                    // 写作搭子与消息视图是同一个位置的两种画法，哪个露着都算。
+                    viewVisible: position === "view" ? computed(() => viewVisibility.visible.value || companionVisibility.visible.value)
+                        : position === "page" ? pageVisibility.visible : deskVisibility.visible,
                     pageVisible,
                 });
                 if (browser.location?.pathname.startsWith("/lab") !== true) {
@@ -1330,10 +1313,28 @@ export const agentBrowserPlugin: PluginDefinition = {
                 activity: () => activity.items.value,
                 failed: (code) => text.t(agentText("conversation.listFailed", {code})),
                 now: () => clock.now(),
+                external: conversations,
+                hostMark,
             });
 
-            /** 第一屏的最近对话（conversation.md 输出 41）：各对话位置共用一份，与会话面板那份分开。 */
+            /** 第一屏与名单的最近对话（conversation.md 输出 41）：各对话位置共用一份，与会话面板那份分开。 */
             const recentSessions = createRecentSessions({remote, project});
+            // 名单里要接过外部对话的会话的标题与归档：外部对话一变就重取。全是没有承载会话的就不用。
+            watch(externalChats.items, (items) => {
+                if (items.some((chat) => chat.caller !== undefined && chat.botId === undefined)) void recentSessions.refresh();
+            }, {immediate: true});
+            const rosterChats = computed(() => looseChats({
+                external: conversations,
+                project,
+                sessions: recentSessions.sessions.value,
+                activity: activity.items.value,
+                profile: (key) => {
+                    const found = profiles.value.find((entry) => entry.key === key);
+                    return {name: found?.name ?? key, ...(found?.icon === undefined ? {} : {icon: found.icon})};
+                },
+                hostMark,
+            }));
+            const looseUnread = computed(() => rosterChats.value.filter((chat) => chat.unread));
             /** 第一屏只显示 3 张卡片；最近对话里不列当前会话。 */
             const WELCOME_RECENT = 3;
             /** 第一屏的数据（两档的来源见 `welcome-of.ts`）。 */
@@ -1345,7 +1346,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 profileKey: host.profileKey(),
                 sessionProfile: host.sessionProfile(),
                 profiles: profiles.value,
-                recent: recentSessions.sessions.value,
+                recent: [...recentSessions.sessions.value, ...conversations.standalone.value.filter((chat) => !chat.archived && (project === null || chat.project?.id === project)).map((chat) => ({id: chat.id, title: chat.title, at: chat.updatedAt}))].toSorted((a, b) => b.at - a.at),
                 recentLimit: WELCOME_RECENT,
             });
             /** 没选会话时头上的图标：新会话会用的 Profile。 */
@@ -1364,18 +1365,6 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const picked = await quickPick.pick({title: agentText("conversation.pickProfile"), placeholder: agentText("conversation.pickProfile"), items: options.map((profile) => ({id: profile.key, label: profile.name, detail: profile.description}))});
                 return picked.kind === "item" ? picked.id : null;
             };
-
-            const panelLabels = () => ({
-                get renameTitle() {
-                    return text.t(agentText("conversation.renameTitle"));
-                },
-                get rename() {
-                    return text.t(agentText("conversation.rename"));
-                },
-                get cancel() {
-                    return text.t(agentText("conversation.cancel"));
-                },
-            });
 
             // 组件与渲染组件用到时才加载（nb-agent-ui 的 Vue 层不小）。
             const loadVue = async () => {
@@ -1432,7 +1421,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                         find: (directory, query, limit) => files.find(directory, query, {limit}),
                         sources: () => {
                             const host = hostOf();
-                            const session = host.sessionId.value;
+                            const opened = host.sessionId.value;
+                            const session = opened === null || isChatId(opened) ? null : opened;
                             const profile = host.sessionProfile();
                             const label = (scheme: string): string => text.t(schemeTitle(scheme));
                             return [
@@ -1542,7 +1532,10 @@ export const agentBrowserPlugin: PluginDefinition = {
                     now: () => clock.now(),
                     newId: () => crypto.randomUUID(),
                     openChat: (sessionId) => void (position === "view" ? messagesOpener().openSession(sessionId) : host.open(sessionId)),
-                    ...(position === "desk" ? {} : {viewInSessions: (root: string, workId: string) => void revealSessionGroups({root, workId})}),
+                    ...(position === "desk" ? {} : {viewInSessions: (sessionId: string, workId: string) => {
+                        const owner = host.owner.value;
+                        if (owner != null) void revealBotWork({contact: contactKey(owner), sessionId, workId});
+                    }}),
                     report: (code, message) => report(code, message),
                 });
                 delegatesByPosition.set(position, delegates);
@@ -1654,7 +1647,6 @@ export const agentBrowserPlugin: PluginDefinition = {
                 renderers,
                 services,
                 pickProfile,
-                labels: panelLabels(),
                 skillInit: initAt(position),
                 subagents: {profiles: profiles.value, seen: seenErrors, results: runResults},
                 statusLine: {setting: settings.get(agentSettings.settings.statusLine), toggle: (id: string) => void statusLineWriter.toggle(id).then(reportStatusLineFailure), openSettings: () => openSettings({section: STATUS_LINE_SECTION, layer: "user"})},
@@ -1714,7 +1706,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                                 }));
                             }
                             if (companionMounted.value > 0 && !(props.context as ViewContext).visible.value) return focusable(position, h("div"));
-                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, statusOf: contactStatus, trees: chatTrees, treesHost: chatTreesHost, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, chats: rosterChats.value, refreshChats: recentSessions.refresh, externalUnread: conversations.sessionUnread, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, statusOf: contactStatus, hostOf: hostedBy, trees: chatTrees, treesHost: chatTreesHost, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
                         };
                     },
                 });
@@ -1722,9 +1714,9 @@ export const agentBrowserPlugin: PluginDefinition = {
 
             /**
              * 消息视图：停靠时聊天的头接管面板头的标题区，列表在借给右轨的视图段里（conversation.md 输出 44、57）。计数是各归属插件联系人的未读
-             * 合计，写在面板头标题后与入口角标上（views.md 输出 17）；视图没打开时照样读。
+             * 与外部对话没看过的回复合计，写在面板头标题后与入口角标上（views.md 输出 17）；视图没打开时照样读。
              */
-            const unreadTotal = computed(() => providers.value.reduce((sum, {provider}) => sum + provider.contacts.value.reduce((inner, contact) => inner + (contact.unread ?? 0), 0), 0));
+            const unreadTotal = computed(() => providers.value.reduce((sum, {provider}) => sum + provider.contacts.value.reduce((inner, contact) => inner + (contact.unread ?? 0) + (contact.sessionId !== null && conversations.sessionUnread(contact.sessionId) ? 1 : 0), 0), looseUnread.value.length));
             /**
              * 书房案头的看板娘入口与滑出聊天（conversation.md 输出 54）：只在书房画（`projects.desk`），书架画出来时才加载；面板里的对话第一次
              * 打开时才加载，宿主是 `desk` 位置的那一个。
@@ -1769,6 +1761,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             onBeforeUnmount(() => deskHandle.detach());
                             return () => h(DeskCompanion, {
                                 providers: providers.value,
+                                externalUnread: (id: string) => conversations.sessionUnread(id),
                                 activity: activity.items.value,
                                 hasModel: hasModel.value,
                                 host,
@@ -1835,6 +1828,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                                     host,
                                     opener: messagesOpener(),
                                     providers: providers.value,
+                                    externalUnread: (id: string) => conversations.sessionUnread(id),
                                     hasModel: hasModel.value,
                                     modelConnect,
                                     reveal: revealMessages,
@@ -1876,60 +1870,49 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const page: EditorPageImplementation = {load: () => conversationComponent("page")};
 
-            /**
-             * “会话”视图（conversation.md 输出 82）：会话面板前面放按 bot 分组的派出去的活。选会话、点一件活都回到消息视图（右栏的宿主）。
-             */
-            const sessionGroupsComponent = async (): Promise<Component> => {
+            // “会话”容器的两个视图（conversation.md 输出 82）：画的都是消息视图那个宿主，选哪一场都回到消息视图。
+            const botSessionsView: ViewImplementation & ViewHeadOptIn & ViewSurfaceOptIn = {[VIEW_HEAD]: "end", [VIEW_SURFACE]: "paper", load: async () => {
+                const {default: BotSessionsHost} = await import("./BotSessionsHost.vue");
+                return defineComponent({
+                    name: "AgentBotSessionsPosition",
+                    inheritAttrs: false,
+                    props: {context: {type: Object, required: true}},
+                    setup(props) {
+                        onMounted(ensureStarted);
+                        return () => h(BotSessionsHost, {
+                            context: props.context as ViewContext,
+                            host: hostAt("view"),
+                            opener: messagesOpener(),
+                            now: list.now.value,
+                            providers: providers.value,
+                            externalUnread: conversations.sessionUnread,
+                            hostOf: hostedBy,
+                            statusOf: contactStatus,
+                            trees: chatTrees,
+                            treesHost: chatTreesHost,
+                            highlight: botWorkHighlight,
+                            opening: () => {
+                                const host = hostAt("view");
+                                delegatesAt("view", host).hide();
+                                botFilesAt("view", host)?.hide();
+                            },
+                            opened: (settled: Promise<unknown>) => openedFromGroups(null, settled),
+                            notify: (message: string) => void notifications.notify({tone: "warning", message}),
+                        });
+                    },
+                });
+            }};
+            const sessionGroupsView: ViewImplementation & ViewHeadOptIn & ViewSurfaceOptIn = {[VIEW_HEAD]: "end", [VIEW_SURFACE]: "paper", load: async () => {
                 const {default: SessionGroupsHost} = await import("./SessionGroupsHost.vue");
                 return defineComponent({
                     name: "AgentSessionGroupsPosition",
                     inheritAttrs: false,
                     props: {context: {type: Object, required: true}},
                     setup(props) {
-                        return () => h(SessionGroupsHost, {
-                            context: props.context as ViewContext,
-                            host: hostAt("view"),
-                            list,
-                            pickProfile,
-                            labels: panelLabels(),
-                            providers: providers.value,
-                            trees: dispatchTrees,
-                            locale: displayLocale(settings) === "en-US" ? "en-US" : "zh-CN",
-                            now: () => clock.now(),
-                            errorOf: (sessionId: string, runId: string) => {
-                                const result = runResults.get(sessionId, runId);
-                                return result === undefined || result.error === null ? null : text.t(modelErrorText(result.error.kind));
-                            },
-                            highlight: groupsHighlight,
-                            searchRequest: groupsSearch,
-                            showWork: (contact: string, root: string, workId: string) => void focusWork(contact, root, workId),
-                            stopWork: (root: string, workId: string) => void stopWork(root, workId),
-                            opened: openedFromGroups,
-                        });
+                        return () => h(SessionGroupsHost, {context: props.context as ViewContext, host: hostAt("view"), list, pickProfile, searchRequest: groupsSearch, opened: (created: {readonly from: string | null} | null) => openedFromGroups(created)});
                     },
                 });
-            };
-            const sessionGroupsView: ViewImplementation = {load: sessionGroupsComponent};
-
-            /** “外部 Agent”视图（external-sessions.md）：注册表与渲染组件同内置对话，数据是外部对话自己的一份；不给 `@`、`$` 菜单，支持图片附件与回显预览；套餐额度统一收归底部状态栏右侧胶囊与设置“外部 Agent → 用量”页。 */
-            const externalChatServices: AgentConversationServices = {resolveAttachmentUrl: attachmentUrl};
-            const externalChatsView: ViewImplementation & ViewHeadOptIn & ViewSurfaceOptIn = {
-                [VIEW_HEAD]: "start",
-                [VIEW_SURFACE]: "paper",
-                badge: () => (externalChats.unread.value > 0 ? externalChats.unread.value : null),
-                load: async () => {
-                    const [{createAgentViewRegistry, baseContributions, renderers}, {default: ExternalChatsHost}] = await Promise.all([conversationParts(), import("./ExternalChatsHost.vue")]);
-                    return defineComponent({
-                        name: "AgentExternalChatsPosition",
-                        inheritAttrs: false,
-                        props: {context: {type: Object, required: true}},
-                        setup(props) {
-                            const registry = computed(() => createAgentViewRegistry([...baseContributions, {source: "agent.toolCards", tools: toolCards.entries.value}]));
-                            return () => h(ExternalChatsHost, {context: props.context as ViewContext, chats: externalChats, registry: registry.value, renderers, services: externalChatServices});
-                        },
-                    });
-                },
-            };
+            }};
 
             // “模型请求”页：状态在插件作用域里一份（命令先写它、再打开页面），页面挂载时借用。
             let requestsStore: RequestsPage | null = null;
@@ -2029,15 +2012,22 @@ export const agentBrowserPlugin: PluginDefinition = {
                 return shown.ok ? {ok: true, value: hostAt(lastPosition === "page" ? "page" : "view")} : shown;
             };
             const done = {ok: true, value: null} as const;
+            /** 在消息视图里新开一场、选好这家的模型。这家用不了、在设置里关着时照样开好，下一步写在输入框上方的纸签里。 */
+            const talkWith = async (engine: ExternalRuntime): Promise<CommandResult<null>> => {
+                ensureStarted();
+                messagesOpener().cancel();
+                const started = await hostAt("view").startWith(externalModelKey(engine, null));
+                const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
+                if (!shown.ok) return shown;
+                if (!started) return {ok: false, code: "execution-error", reason: agentText("externalChats.noSession")};
+                viewFocus.request();
+                // 关着的不去问它：问就会启动它的进程。
+                if (settings.get(engine === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled)) externalStatuses[engine].ensure();
+                return done;
+            };
             const commandImplementations: Record<string, CommandImplementation> = {
-                [OPEN_CODEX_COMMAND]: {run: () => {
-                    externalChats.openFor("codex");
-                    return commands.execute(OPEN_VIEW_COMMAND, {viewId: EXTERNAL_CHATS_VIEW});
-                }},
-                [OPEN_ANTIGRAVITY_COMMAND]: {run: () => {
-                    externalChats.openFor("antigravity");
-                    return commands.execute(OPEN_VIEW_COMMAND, {viewId: EXTERNAL_CHATS_VIEW});
-                }},
+                [OPEN_CODEX_COMMAND]: {run: () => talkWith("codex")},
+                [OPEN_ANTIGRAVITY_COMMAND]: {run: () => talkWith("antigravity")},
                 [ENABLE_EXTERNAL_CALLS_COMMAND]: {run: async () => {
                     const written = await settings.update(agentSettings.settings.externalCalls, true);
                     return written.ok ? done : {ok: false, code: "execution-error", reason: settingsFailureText(written.code, text), detail: written.detail};
@@ -2066,7 +2056,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     const revealed = await reveal();
                     return revealed.ok ? done : revealed;
                 }},
-                // 揭示“会话”视图并聚焦它的搜索框（conversation.md 输出 57、82）。
+                // 揭示“会话”容器，打开“普通会话”的搜索框（conversation.md 输出 57、82）。
                 [SEARCH_SESSIONS_COMMAND]: {run: async () => {
                     ensureStarted();
                     const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: SESSION_GROUPS_VIEW});
@@ -2130,6 +2120,18 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }},
                 [FOCUS_SESSION_COMMAND]: {run: async (args) => {
                     const sessionId = (args as {sessionId?: string} | undefined)?.sessionId ?? activity.target.value ?? unreadSession();
+                    if (sessionId !== null && isChatId(sessionId)) {
+                        // 只是读一次列表，不启动引擎。
+                        if (!externalChats.items.value.some((chat) => chat.id === sessionId)) await externalChats.refresh();
+                        const chat = externalChats.items.value.find((item) => item.id === sessionId);
+                        if (chat === undefined) return {ok: false, code: "execution-error", reason: agentText("conversation.openFailed", {code: "not-found"})};
+                        if (chat.caller !== undefined) return commands.execute(FOCUS_SESSION_COMMAND, {sessionId: chat.caller});
+                        ensureStarted();
+                        const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
+                        if (!shown.ok) return shown;
+                        await messagesOpener().openSession(sessionId);
+                        return done;
+                    }
                     // 打开之前就能确定打不开的，交回失败（后台任务清单的“打开”据此提示）。每次都读：归属记过了不等于会话头此刻还读得出来。
                     // 读到的会话头顺手记进归属表，下面判归属不再读一次；别的读失败（例如暂时打不开）照常去打开，读快照的失败画在视图里
                     // （conversation.md 输出 53）。
@@ -2208,7 +2210,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 isEnabled: (engine) => settings.get(engine === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled),
                 preferredRuntime: () => {
                     void hostsChanged.value;
-                    return focusedHost.value?.external.runtime.value ?? (externalChats.drawn.value ? externalChats.activeRuntime.value : null);
+                    return focusedHost.value?.external.runtime.value ?? null;
                 },
                 now: () => clock.now(),
                 formatTime: formatMoment,
@@ -2294,7 +2296,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }), provideService(approvalModeControlKey, approvalModeControl)],
                 receivers: {[STATUS_ITEMS_POINT]: statusItems.receiver(), [TOOL_CARDS_POINT]: toolCards.receiver(), [SESSION_OWNERS_POINT]: ownersReceiver},
                 contributions: {
-                    [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view, [SESSION_GROUPS_VIEW]: sessionGroupsView, [EXTERNAL_CHATS_VIEW]: externalChatsView},
+                    [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view, [BOT_SESSIONS_VIEW]: botSessionsView, [SESSION_GROUPS_VIEW]: sessionGroupsView},
                     [EDITOR_PAGES_POINT]: {[CONVERSATION_PAGE]: page, [REQUESTS_PAGE]: requestsPage},
                     [PROJECTS_DESK_POINT]: {[DESK_CONTRIBUTION]: desk},
                     [WORKBENCH_COMPANIONS_POINT]: {[COMPANION_CONTRIBUTION]: companion},

@@ -12,7 +12,7 @@ import type {DeepReadonly} from "@vue/reactivity";
 import {Type} from "typebox";
 
 import {createGrid, GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
-import {barRef, insertTab, isPanelShown, isSectionCollapsed, moveTabToEdge, moveTabToStrip, panelRef, regionNodeOf, removeTab, setContainerRail, setSiblingShares, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
+import {barRef, findTreeNode, insertTab, isPanelShown, isSectionCollapsed, moveTabToEdge, moveTabToStrip, panelRef, regionNodeOf, removeTab, setContainerRail, setSiblingShares, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutResult, PanelName, TabRef} from "@notnotype/nb-workbench-layout";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -1232,6 +1232,58 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
             expect(containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id)).toEqual(["view:test.x1", "view:test.on-demand"]);
             expect(store.actions.document().panels.auxiliarybar?.activeContainer).toBe("view:test.on-demand");
             expect(headerOf(store)).toEqual({height: 36, mergeSole: false});
+        });
+
+        describe("同一个容器里按需落位的视图（workbench/views.md 输出 26）", () => {
+            const HUB = "test.hub";
+            const onDemand = (order: number, container?: string) => ({title: {"zh-CN": "按需", "en-US": "OnDemand"}, icon: "i", location: "auxiliarybar" as const, layout: "scroll" as const, order, defaultPlaced: false, ...(container === undefined ? {} : {container})});
+            const PAIR: ViewCatalog = new Map([...VIEWS, ["test.lower", onDemand(1, HUB)], ["test.upper", onDemand(0, HUB)]]);
+            const WITH_HUB: ContainerCatalog = new Map([...GROUPS, [HUB, {title: {"zh-CN": "合", "en-US": "Hub"}, icon: "i", location: "auxiliarybar", order: 1}]]);
+            const BOTH = [HUB, ["test.upper", "test.lower"]] as const;
+            const openPair = async (w: StorageWorld, id = "a", views = PAIR, containers = WITH_HUB): Promise<Awaited<ReturnType<typeof openLayoutDoc>>> => {
+                const opened = await openLayoutDoc(w, id, "c", false, new Map());
+                opened.store.actions.acceptViewContainers(containers);
+                opened.store.actions.acceptViewCatalog(views);
+                opened.store.actions.acceptExtent({width: 1440, height: 900});
+                return opened;
+            };
+
+            it("默认都不占右栏；先打开哪一个，两个都按 order 上下落位、平分、切到这个容器", async () => {
+                for (const first of ["test.lower", "test.upper"]) {
+                    const {store} = await openPair(await world());
+                    expect(containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id)).toEqual(["view:test.x1"]);
+                    expect(store.actions.revealView(first).ok).toBe(true);
+                    const doc = store.actions.document();
+                    expect(containersIn(doc, "auxiliarybar")).toEqual([["view:test.x1", ["test.x1"]], BOTH]);
+                    expect(doc.panels.auxiliarybar?.activeContainer).toBe(HUB);
+                    expect(validateLayoutDoc(doc).ok).toBe(true);
+                    const heights = ["test.upper", "test.lower"].map((id) => findTreeNode(doc.tree.root, sectionOf(store, id))?.node.size.height);
+                    expect(heights[0]).toBeGreaterThan(0);
+                    expect(heights[0]).toBe(heights[1]!);
+                }
+            });
+
+            it("拖走一个之后再打开另一个：拖走的留在原处，不再补一份", async () => {
+                const {store} = await openPair(await world());
+                store.actions.revealView("test.lower");
+                expect(store.actions.moveView("test.upper", {newContainerIn: "sidebar"}).ok).toBe(true);
+                expect(store.actions.revealView("test.lower").ok).toBe(true);
+                expect(containersIn(store.actions.document(), "auxiliarybar")).toContainEqual([HUB, ["test.lower"]]);
+                expect(viewSection(store.actions.document(), "test.upper")?.region).toBe("sidebar");
+            });
+
+            it("旧布局里一个单独开着（那时还没有这个容器）：入口留在原来的位置，换成这个容器并补齐另一个", async () => {
+                const w = await world();
+                const before = await openPair(w, "a", new Map([...VIEWS, ["test.lower", onDemand(1)]]), GROUPS);
+                before.store.actions.revealView("test.lower");
+                before.store.actions.moveEntryBefore("auxiliarybar", "view:test.lower", "view:test.x1");
+                await settled(before.store);
+
+                const {store} = await openPair(w, "b");
+                expect(containersIn(store.actions.document(), "auxiliarybar")).toEqual([BOTH, ["view:test.x1", ["test.x1"]]]);
+                expect(store.actions.document().panels.auxiliarybar?.activeContainer).toBe(HUB);
+                expect(validateLayoutDoc(store.actions.document()).ok).toBe(true);
+            });
         });
 
         it("以前存下的布局原样照用：从左边、底部搬到右栏的视图还在右栏，拖过的宽还是那个宽；只是打开不写盘", async () => {

@@ -607,7 +607,6 @@ export default {
     messages: {
         tabBot: "Bot",
         tabSessions: "会话",
-        botsHeading: "Bots",
         search: "搜索 bot",
         searchHint: "搜索",
         searchAll: "搜索 Bot 或聊天",
@@ -640,6 +639,8 @@ export default {
         searchClose: "不找了",
         chatUnread: "{{name}}，副聊天有新话",
         tree: {
+            finished: "做完的 {{count}} 件",
+            empty: "还没有别的聊天",
             expand: "展开 {{name}} 的聊天",
             collapse: "收起 {{name}} 的聊天",
             label: "{{name}} 的聊天",
@@ -676,6 +677,7 @@ export default {
         addBotCreating: "正在添 {{name}}",
     },
     panel: {
+        searchClose: "收起搜索",
         tree: {
             title: "分支树",
             open: "分支树",

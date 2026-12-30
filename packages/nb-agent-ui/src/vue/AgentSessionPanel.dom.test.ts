@@ -1,6 +1,6 @@
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {nextTick} from "vue";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import type {AgentSessionListItem} from "../types";
 import AgentSessionPanel from "./AgentSessionPanel.vue";
@@ -30,14 +30,79 @@ async function openFilter(view: ReturnType<typeof panel>): Promise<HTMLElement[]
 }
 
 describe("AgentSessionPanel", () => {
-    it("按最近活动排、不按日分组（没有分组标题）；图标写 Profile 名字；状态写明；未命名有占位", () => {
+    it("照宿主的次序列出，没有分组标题；图标写 Profile 名字；未命名有占位；选中与归档各标一行", () => {
         const view = panel();
-        expect(view.find(".acv-panel__group").exists()).toBe(false);
-        expect(view.findAll(".acv-panel__state").map((node) => node.text())).toEqual(["运行中", "等你处理", "已中断"]);
-        expect(view.get(".acv-panel__icon").attributes("title")).toBe("写作助手");
-        expect(view.findAll(".acv-panel__title").map((node) => node.text())).toContain("未命名会话");
-        expect(view.findAll(".acv-panel__row.is-current")).toHaveLength(1);
-        expect(view.findAll(".acv-panel__row.is-archived")).toHaveLength(1);
+        expect(view.findAll("[data-row-title]").map((node) => node.text())).toEqual(["今天的", "未命名会话", "昨天的", "更早的"]);
+        expect(view.findAll("h1, h2, h3, h4")).toHaveLength(0);
+        expect(view.get("[data-session=a] [title='写作助手']").exists()).toBe(true);
+        expect(view.findAll("[data-panel-row][aria-current=true]").map((row) => row.attributes("data-session"))).toEqual(["a"]);
+        expect(view.findAll("[data-panel-row]").filter((row) => row.text().includes("已归档")).map((row) => row.attributes("data-session"))).toEqual(["d"]);
+    });
+
+    it("状态是右端的一枚灯，名字给读屏；等用户的不写字，那一行亮起", () => {
+        const view = panel();
+        expect(view.findAll("[data-row-state]").map((node) => node.attributes("aria-label"))).toEqual(["运行中", "等你处理", "已中断"]);
+        const waiting = view.get("[data-session=b]");
+        expect(waiting.text()).not.toContain("等你处理");
+        expect(waiting.get("[role=img]").attributes("aria-label")).toBe("等你处理");
+        expect(view.findAll(".is-waiting").map((row) => row.get("[data-panel-row]").attributes("data-session"))).toEqual(["b"]);
+    });
+
+    it("每行右侧写由谁托管；没给的那一格空着", () => {
+        const host = (key: string, label: string) => ({key, label, icon: {kind: "class" as const, name: "i-lucide-terminal"}});
+        const view = panel({items: [{...items[0]!, host: host("neurobook", "NeuroBook 托管")}, {...items[1]!, host: host("codex", "Codex 托管")}, items[2]!]});
+        const hostOf = (id: string) => view.get(`[data-session=${id}]`).find("[data-session-host]");
+        expect(["a", "b"].map((id) => [hostOf(id).attributes("aria-label"), hostOf(id).attributes("title")])).toEqual([["NeuroBook 托管", "NeuroBook 托管"], ["Codex 托管", "Codex 托管"]]);
+        expect(hostOf("c").exists()).toBe(false);
+    });
+
+    it("宿主给了标题行里的位置：没有搜索行，过滤、新建与放大镜在那里；放大镜点开才有输入框，Esc 先清字、再收起", async () => {
+        const outside = document.body.appendChild(document.createElement("div"));
+        const view = panel({toolsTarget: outside});
+        expect([view.find("[data-panel-search]").exists(), view.find("[data-panel-filter]").exists(), outside.querySelector("input")]).toEqual([false, false, null]);
+        outside.querySelector<HTMLElement>("[data-panel-create]")!.click();
+        expect(view.emitted("action")).toEqual([[{type: "session.create"}]]);
+
+        const opener = outside.querySelector<HTMLElement>("[data-list-search-open]")!;
+        opener.click();
+        await flushPromises();
+        const input = outside.querySelector<HTMLInputElement>("input")!;
+        expect(document.activeElement).toBe(input);
+        input.value = "钟声";
+        input.dispatchEvent(new Event("input"));
+        expect(view.emitted("update:query")).toEqual([["钟声"]]);
+        await view.setProps({query: "钟声"});
+
+        const escape = () => input.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        escape();
+        expect(view.emitted("update:query")!.at(-1)).toEqual([""]);
+        await view.setProps({query: ""});
+        expect(outside.contains(document.activeElement) && document.activeElement === input).toBe(true);
+        escape();
+        await flushPromises();
+        expect(document.activeElement).toBe(opener);
+        expect(opener.getAttribute("aria-expanded")).toBe("false");
+        view.unmount();
+        outside.remove();
+    });
+
+    it("记着的搜索词还在时，搜索框一直开着；没写字就走开的自己收起", async () => {
+        const outside = document.body.appendChild(document.createElement("div"));
+        const view = panel({toolsTarget: outside, query: "钟声"});
+        const opener = outside.querySelector<HTMLElement>("[data-list-search-open]")!;
+        expect(outside.querySelector<HTMLInputElement>("input")!.value).toBe("钟声");
+        outside.querySelector("input")!.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+        await flushPromises();
+        expect(opener.getAttribute("aria-expanded")).toBe("true");
+        await view.setProps({query: ""});
+        opener.click();
+        await flushPromises();
+        expect(opener.getAttribute("aria-expanded")).toBe("true");
+        outside.querySelector("input")!.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+        await flushPromises();
+        expect(opener.getAttribute("aria-expanded")).toBe("false");
+        view.unmount();
+        outside.remove();
     });
 
     it("选中、新建发 action；搜索发 update:query", async () => {
@@ -58,17 +123,25 @@ describe("AgentSessionPanel", () => {
             return [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
         };
         const plain = panel();
-        expect(plain.findAll("[data-panel-unread]")).toHaveLength(0);
+        expect(plain.findAll("[data-row-unread]")).toHaveLength(0);
         expect((await menuOf(plain)).map((item) => item.textContent?.trim())).toEqual(["改名", "归档"]);
         plain.unmount();
 
         const view = panel({deletable: true, items: items.map((item) => ({...item, unread: item.id === "c"}))});
-        expect(view.findAll("[data-panel-unread]")).toHaveLength(1);
-        expect(view.get("[data-session=c]").find("[data-panel-unread]").text()).toBe("有没看过的回复");
+        expect(view.findAll("[data-row-unread]")).toHaveLength(1);
+        expect(view.get("[data-session=c]").find("[data-row-unread]").text()).toBe("有没看过的回复");
         const remove = (await menuOf(view)).find((item) => item.textContent?.trim() === "删除…")!;
         remove.click();
         await nextTick();
         expect(view.emitted("action")).toEqual([[{type: "session.delete", sessionId: "a"}]]);
+        view.unmount();
+
+        // 名单里混着能删与不能删的：只有自己标了 deletable 的那一行有删除。
+        const mixed = panel({items: items.map((item) => ({...item, deletable: item.id === "a"}))});
+        expect((await menuOf(mixed)).map((item) => item.textContent?.trim())).toContain("删除…");
+        mixed.unmount();
+        const others = panel({items: items.map((item) => ({...item, deletable: item.id !== "a"}))});
+        expect((await menuOf(others)).map((item) => item.textContent?.trim())).not.toContain("删除…");
     });
 
     it("选了的过滤条件是按钮上的条数，不多占一行", () => {
@@ -129,7 +202,7 @@ describe("AgentSessionPanel", () => {
             // 受控：宿主没回写自动展开的那次，记录仍是传进来的那份。
             expect(view.emitted("update:expanded")?.at(-1)).toEqual([{p: true}]);
             await view.setProps({expanded: {p: true}});
-            const group = view.get(`#${view.get("[data-panel-children]").attributes("aria-controls")!}`);
+            const group = await vi.waitFor(() => view.get(`#${view.get("[data-panel-children]").attributes("aria-controls")!}`));
             expect(group.findAll("[data-panel-child]").map((node) => node.text())).toEqual([expect.stringContaining("设定核对"), expect.stringContaining("伏笔检查")]);
             await group.findAll("[data-panel-child]")[1]!.trigger("click");
             expect(view.emitted("action")?.at(-1)).toEqual([{type: "session.select", sessionId: "c2"}]);

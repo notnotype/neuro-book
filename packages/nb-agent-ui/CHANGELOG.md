@@ -6,6 +6,8 @@
 
 ### 新增
 
+- `AgentMessagesList`、`AgentSessionPanel` 加 `toolsTarget`：宿主把标题行里的一个位置给它们时，搜索收成那里的一枚放大镜，点开才有输入框，加号、过滤与新建也在那里，名单不再占一行。`AgentSessionPanel` 另 expose `focusSearch()`。
+- 会话、联系人与聊天的条目加可选的 `host`（`AgentHostView`）：行上画一枚由谁托管的小标，不给就空着。
 - 导出 `startsTurnGroup(message)`：这条消息是不是一轮的开头。宿主只把最近一段历史交给视图时按它选起点，不把一轮切成两半。
 - 选模型的浮层（宿主给了模型角色时）：标星与最近用过的模型排在“全部模型”最前面。宿主给 `composer.handy`，处理新动作 `model.star`；不给就没有星。
 - 思考档换成带星空动画的滑杆，三套样式用 `composer.thinkingStyle` 选（`armillary` 缺省、`star-river`、`eclipse`）。到“高”以上，星辰会从滑杆漫到整张浮层的底子上。颜色取自 nb-ui 新增的 `--sky-*` 变量。
@@ -19,6 +21,8 @@
 
 ### 改动
 
+- 会话面板、会话列表与 Bot 名单共用一种 28px 高的单行：展开箭头在行首，右边三列是由谁托管、时间与状态灯，等用户的亮起、不再写“等你处理”（读屏照读），说明与最后一句话移进悬停提示。Bot 那一行就是它的主聊天，展开后不再另列“主聊天”。名单里没有“Bots”“对话”分组标题，搜索框没有边框。依赖旧选择器的宿主要改：`data-messages-unread` 是 `data-row-count`，`data-messages-others-unread`、`data-panel-unread`、`data-messages-chat-unread` 是 `data-row-unread`，`data-messages-status`、`data-chat-main` 去掉了。
+- `AgentMessagesList` 加 `highlightWork`：标出派出去的一件活，它展开后滚进可见处。
 - 会话分支树（`AgentSessionTree`）的“列表 / 图”切换改为无底槽 `ViewSwitch`，节点筛选改为带图标单行浮纸 `FilterBar`；模式切换向导（`AgentModeSwitchWizard`）的审批模式改为独立浮纸选块 `ChoiceGroup`，本包内全部 `SegmentedControl` 清零。
 - 选模型浮层在“按角色”与“全部模型”之间切换时，顶栏浮纸页签平滑滑移、主体内容带轻柔方向淡入，浮层外框保持 0px 零跳变，减弱动效偏好下零位移直接切换。
 - 模型不可用（`profile-unavailable`）或发话后遇到模型故障（`composer.fault`）时，不再把输入框锁成只读，保留草稿与附件可编辑，仅停用普通发话并在输入框外框正上方悬停极简单层故障轻浮纸签（输入框外框保持完整、恢复时 `0px` 跳动），下方模型选择触发器点亮语义状态圆点引导就地切换模型；消息流内的错误块收敛为圆点加次要色文字的低噪提示，对话视图族统一收紧为 `12px / 10px / 8px / 6px` 克制器物圆角。

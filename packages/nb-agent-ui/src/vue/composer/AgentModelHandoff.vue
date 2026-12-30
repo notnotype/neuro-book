@@ -129,7 +129,7 @@ defineExpose({
     width: 38%;
     border-radius: inherit;
     background: var(--accent-main);
-    animation: acv-handoff-flow 1.5s ease-in-out infinite;
+    animation: acv-handoff-flow calc(var(--motion-base) * 8) ease-in-out infinite;
 }
 
 @keyframes acv-handoff-flow {

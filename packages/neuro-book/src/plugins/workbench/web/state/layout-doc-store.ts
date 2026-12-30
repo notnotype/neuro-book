@@ -23,7 +23,7 @@ import type {ViewCatalog} from "../views/registry";
 import {CUSTOM_CONTAINER_PREFIX, IMPLICIT_CONTAINER_PREFIX} from "../../shared/views";
 import {containerHomeRegion, containerRegion, implicitContainerOf, moveContainerTo, NO_CONTAINERS, regionAnchor, regionContainers, regionSections, sectionLanding, settleContainers, viewHome, viewSection} from "./containers";
 import type {ContainerCatalog} from "./containers";
-import {defaultLayoutDoc, fitsSkeleton, openNewViewSection, predatesContainers, reconcileViews} from "./default-tree";
+import {defaultLayoutDoc, fitsSkeleton, openNewViewSection, placeContainerMates, predatesContainers, reconcileViews} from "./default-tree";
 import {guardPlacement} from "./placement";
 import {collapseOrder, createLayoutPolicy, defaultFloatRect, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree} from "./layout-constraints";
 import {FLAT_CARDS} from "../shell/adjacency";
@@ -545,7 +545,7 @@ function defineLayoutDocStore(bound: boolean) {
             return shown.ok ? setActiveContainer(shown.doc, anchor, container) : shown;
         }
 
-        /** 把一个标签（或尚未落位的已登记视图）放成 `region` 里 `container` 的最后一个分节，区域显示并切到这个容器（输出 23 的“移进一个容器”）。 */
+        /** 把一个标签（或尚未落位的已登记视图）放成 `region` 里 `container` 的最后一个分节，区域显示并切到这个容器（输出 23 的“移进一个容器”）；同容器按需落位的一起补齐（views.md 输出 26）。 */
         function placeInContainer(current: LayoutDoc, key: string, region: PanelName, container: string): LayoutResult {
             if (findTab(current, key) === null) {
                 const prefix = `${IMPLICIT_CONTAINER_PREFIX}`;
@@ -553,12 +553,12 @@ function defineLayoutDocStore(bound: boolean) {
                 if (viewId === null || !catalog.value.has(viewId)) return notFound(key);
                 const opened = openNewViewSection(current, viewId, region, container, catalog.value);
                 if (!opened.ok) return {ok: false, code: opened.code, message: opened.message};
-                return showContainer(opened.doc, region, container);
+                return showContainer(placeContainerMates(opened.doc, catalog.value, containers.value), region, container);
             }
             const target = sectionLanding(current, region, container);
             if (target === null) return notFound(region);
             const moved = moveTabToEdge(current, {tab: key, target, container}, policy);
-            return moved.ok ? showContainer(moved.doc, region, container) : moved;
+            return moved.ok ? showContainer(placeContainerMates(moved.doc, catalog.value, containers.value), region, container) : moved;
         }
 
         /** 用户刚要求显示 `panels` 里的一个：都被尺寸预算收走时临时展示第一个没收成标题行的（输出 10）；有一个放得下就不用。 */

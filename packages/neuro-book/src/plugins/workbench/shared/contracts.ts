@@ -543,8 +543,9 @@ export const VIEW_HEAD: unique symbol = Symbol("nbook.workbench/view-head");
 /**
  * `true` 是三列、标题按整行居中（对话视图）；`"start"` 是标题靠左、右端放视图自己的几枚按钮，和普通标题在同一条竖线上：
  * 点标题照普通头的规则走（能收起就收起），不通知视图；场景模式里这种头不画“浮动”“最大化”，右端留给视图，它们仍在标题的右键菜单与命令面板里。
+ * `"end"` 是标题一点不动（工作台写声明标题、画展开标记、整行是开关），只把右端交给视图放几枚按钮：和别的分节叠在一列里的名单用它。框架按钮同 `"start"`。
  */
-export type ViewHeadAlign = true | "start";
+export type ViewHeadAlign = true | "start" | "end";
 
 export interface ViewHeadOptIn {
     readonly [VIEW_HEAD]: ViewHeadAlign;
@@ -565,14 +566,15 @@ export interface ViewOwnHeadOptIn {
  * 视图在自己的组件里用 `instanceof HTMLElement` 取（类型守卫，不是断言）。
  */
 export interface ViewHeadSlots {
-    readonly start: object;
-    /** 在标题按钮里面：只放文字与图标，不放可交互的元素。 */
-    readonly title: object;
+    /** `ViewHeadAlign` 为 `"end"` 时是 null。 */
+    readonly start: object | null;
+    /** 在标题按钮里面：只放文字与图标，不放可交互的元素。`ViewHeadAlign` 为 `"end"` 时是 null。 */
+    readonly title: object | null;
     /** 紧挨在靠左标题后面的位置（`ViewHeadAlign` 为 `"start"` 时给出，不在按钮里面，可放切换器等交互控件）。 */
     readonly afterTitle?: object;
     readonly end: object;
-    /** 标题按钮本身：浮层锚在它上面，关掉后焦点回到它。 */
-    readonly handle: object;
+    /** 标题按钮本身：浮层锚在它上面，关掉后焦点回到它。只交出右端、标题又写在区域的入口上时是 null。 */
+    readonly handle: object | null;
 }
 
 /**

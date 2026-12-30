@@ -50,7 +50,7 @@ export interface ExternalEngine {
     readonly overrides: ExternalModelsMap;
 }
 
-const PROVIDER_ICONS: Readonly<Record<ExternalRuntime, string>> = {codex: "openai-codex", antigravity: "google-antigravity"};
+export const PROVIDER_ICONS: Readonly<Record<ExternalRuntime, string>> = {codex: "openai-codex", antigravity: "google-antigravity"};
 
 /** 装好了而且登录着：有了它就算“有模型”，不管额度剩多少。 */
 export const engineConnected = (engine: ExternalEngine): boolean => (

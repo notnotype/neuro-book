@@ -71,7 +71,7 @@ describe("名单第二行（bots/view.md 输出 2）", () => {
         expect(contactStatusText(contactStatusOf("running", one, "running"), zh)).toEqual({kind: "waiting", text: "等你点头：查霜降的旧俗"});
         const two = worksOf(ROOT, [waitingWork, item("w2", {state: "waiting", runId: "r2"})]);
         expect(contactStatusText(contactStatusOf("idle", two, "waiting"), zh)?.text).toBe("等你点头 2 件");
-        expect(contactStatusText(contactStatusOf("waiting", [], "idle"), zh)?.text).toBe("等你点头");
+        expect(contactStatusText(contactStatusOf("waiting", [], "idle"), zh)).toBeNull();
     });
 
     test("在做：一件写它的当前一步，多件写件数，只有主对话在回复写“正在回复…”；都没有交 null（写最近一句）", () => {
@@ -84,7 +84,7 @@ describe("名单第二行（bots/view.md 输出 2）", () => {
     });
 
     test("树还没读到时只按活动写", () => {
-        expect(contactStatusText(contactStatusOf("idle", null, "waiting"), zh)?.text).toBe("等你点头");
+        expect(contactStatusText(contactStatusOf("idle", null, "waiting"), zh)).toBeNull();
         expect(contactStatusText(contactStatusOf("idle", null, "running"), zh)?.text).toBe("正在回复…");
     });
 });

@@ -23,7 +23,7 @@ import {installFakeAgy} from "./testing/fake-agy/install";
 import type {FakeAgy} from "./testing/fake-agy/install";
 import {installFakeCodex} from "./testing/fake-codex/install";
 import type {FakeCodex} from "./testing/fake-codex/install";
-import {answered, choose, ctx, firstOf, openPosition, say, until} from "./testing/unified-position";
+import {answered, choose, ctx, firstOf, legacy, openPosition, say, sessionCount, until} from "./testing/unified-position";
 import type {Position} from "./testing/unified-position";
 import {userSettingsContract} from "../settings/shared/contracts";
 import {createModelHandoff} from "./web/model-handoff";
@@ -230,7 +230,7 @@ describe("换过去接着聊", () => {
         expect(draft(place)).toStartWith(`再看 ![image #1](sessions://${place.host.sessionId.value!}/`);
         expect(ctx(place).composer.sendBlockedReason).toMatchObject({key: "externalChats.handoff.noImages"});
         await choose(place, LOCAL);
-        expect(ctx(place).composer.sendBlockedReason).toBeUndefined();
+        await until("放开发送", () => ctx(place).composer.sendBlockedReason === undefined);
         endpoint.scriptFor("主角叫林小满", "看到了。");
         say(place, draft(place));
         await answered(place, 3);
@@ -346,7 +346,7 @@ describe("还没说完", () => {
             const asked: string[] = [];
             let [running, stops] = [false, 0];
             const handoff = createModelHandoff({
-                caller: () => "s", from: () => ({key: LOCAL, name: "M"}), occupied: () => "running",
+                caller: async () => "s", from: () => ({key: LOCAL, name: "M"}), occupied: () => "running",
                 stop: () => {
                     if (running) stops += 1;
                     return running;
@@ -539,4 +539,47 @@ describe("没换成", () => {
         place.host.act({type: "session.select", sessionId: session});
         await until("字还在", () => draft(place) === "写了一半");
     }, 60_000);
+});
+
+test("旧外部对话说过话之后换到另一边：先问，确认后才建会话接住它，历史一起过去", async () => {
+    const recent = {current: null as string | null};
+    const place = await open({recent});
+    const chat = await legacy(place, "写了一半的场景");
+    await place.host.open(chat);
+    await answered(place, 1);
+    const before = await sessionCount(place);
+    place.host.act({type: "model.set", modelKey: LOCAL});
+    expect(ctx(place).composer.handoff?.step.kind).toBe("confirm");
+    expect(await sessionCount(place)).toBe(before);
+
+    place.host.act({type: "composer.draftChanged", text: "没写完的字"});
+    place.host.act({type: "model.handoff", choice: "confirm"});
+    await until("换完了", () => ctx(place).composer.handoff == null && place.host.sessionId.value !== chat);
+    const session = place.host.sessionId.value!;
+    expect(place.host.external.runtime.value).toBeNull();
+    expect(ctx(place).composer.draft.text).toBe("没写完的字");
+    expect(ctx(place).messages.filter((item) => item.kind === "user").length).toBe(1);
+    expect(ctx(place).session?.title).toBe("写了一半的场景");
+    expect(await sessionCount(place)).toBe(before + 1);
+    expect(recent.current).toBe(session);
+    const list = await place.chats.list({});
+    expect(list.ok && list.value.items.find((item) => item.id === chat)).toMatchObject({caller: session, returned: true});
+
+    // 从别处按旧的 id 打开：到接住它的会话。
+    await place.host.create();
+    await place.host.open(chat);
+    expect(place.host.sessionId.value).toBe(session);
+});
+
+test("旧外部对话换到另一个外部引擎：同一场对话接着聊", async () => {
+    const place = await open();
+    const chat = await legacy(place, "先问 Codex");
+    await place.host.open(chat);
+    await answered(place, 1);
+    place.host.act({type: "model.set", modelKey: firstOf(place, "antigravity")});
+    place.host.act({type: "model.handoff", choice: "confirm"});
+    await until("换到 Antigravity", () => place.host.external.runtime.value === "antigravity" && ctx(place).composer.handoff == null);
+    await until("前一段读回来", () => ctx(place).messages.filter((item) => item.kind === "user").length === 1);
+    say(place, "再问一句");
+    await answered(place, 2);
 });

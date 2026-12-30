@@ -232,14 +232,15 @@ describe("被取代的旧视图（views.md 输出 20）", () => {
 });
 
 describe("已下线的内置视图（views.md 输出 20）", () => {
-    /** 老版本存下的布局：`nbook.bots.chat` 与会话列表挂在底部面板、侧栏，旁边还有一个没启用的第三方插件视图。 */
+    /** 老版本存下的布局：`nbook.bots.chat` 、会话列表与“外部 Agent”挂在底部面板、侧栏、右栏，旁边还有一个没启用的第三方插件视图。 */
     const old: ViewCatalog = new Map([
         ...CATALOG,
         ["nbook.bots.chat", VIEW("panel", 1)],
         ["nbook.agent.sessions", VIEW("sidebar", 9)],
+        ["nbook.agent.external-chats", VIEW("auxiliarybar", 9)],
         ["acme.notes.list", VIEW("panel", 2)],
     ]);
-    const retired = ["nbook.bots.chat", "nbook.agent.sessions"];
+    const retired = ["nbook.bots.chat", "nbook.agent.sessions", "nbook.agent.external-chats"];
 
     for (const [where, place] of [
         ["底部面板", (doc: LayoutDoc) => doc],
@@ -251,7 +252,7 @@ describe("已下线的内置视图（views.md 输出 20）", () => {
     ] as const) {
         it(`${where}里的旧视图标签与入口直接摘掉，不留占位；其余照旧，第三方视图缺声明仍留着`, () => {
             const stored = place(defaultLayoutDoc(old, CONTAINERS));
-            expect(findTab(stored, "view:nbook.bots.chat")).not.toBeNull();
+            for (const id of retired) expect(findTab(stored, `view:${id}`)).not.toBeNull();
             const after = reconcileViews(stored, CATALOG, CONTAINERS);
             for (const id of retired) {
                 expect(findTab(after, `view:${id}`)).toBeNull();

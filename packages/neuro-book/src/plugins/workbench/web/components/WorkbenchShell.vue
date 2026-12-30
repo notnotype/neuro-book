@@ -898,7 +898,7 @@ function headOfPanel(panelId: string) {
  * 只看布局给的宽度，不看视图送进来的内容，所以不会自己来回翻。按对话视图两侧列的实际宽度定；有第二个接管标题区的视图时改成视图声明。
  */
 const VIEW_HEAD_MIN_PX = 220;
-/** 标题靠左的头（`ViewHeadAlign` 的 `"start"`）只要放得下短标题加三枚按钮。 */
+/** 标题靠左与只交出右端的头（`ViewHeadAlign` 的 `"start"`、`"end"`）只要放得下短标题加三枚按钮。 */
 const VIEW_HEAD_START_MIN_PX = 160;
 /**
  * 面板最近一次不为零的布局宽：区域隐藏、拖到零的那段过渡里它的宽是 0，接管与否照显示着的时候判，头不在收起过程中换画法（同 `stripWidthOf`）。
@@ -925,10 +925,10 @@ function panelViewHead(panelId: string): PanelViewHead | null {
     const region = mergedRegionOf(panelId);
     const key = `${found.viewId}:${String(instances.generations.value.get(found.viewId) ?? 0)}`;
     const room = region === null ? headWidthOf(panelId) : stripWidthOf(region) === null ? null : (stripWidthOf(region) as number) - stripEntriesReserve(region);
-    const start = found.control.align === "start";
-    const frame = start && workbenchMode.value === "scene" ? (isSceneSidebarTop(panelId) ? FRAME_BUTTON_PX : 0) : FRAME_BUTTON_PX * 2;
-    if (room !== null && room - frame - HEAD_PADDING_PX < (start ? VIEW_HEAD_START_MIN_PX : VIEW_HEAD_MIN_PX)) return null;
-    return {key, popup: found.control.head.titlePopup.value, ...(start ? {align: "start" as const} : {})};
+    const align = found.control.align === true ? null : found.control.align;
+    const frame = align !== null && workbenchMode.value === "scene" ? (isSceneSidebarTop(panelId) ? FRAME_BUTTON_PX : 0) : FRAME_BUTTON_PX * 2;
+    if (room !== null && room - frame - HEAD_PADDING_PX < (align !== null ? VIEW_HEAD_START_MIN_PX : VIEW_HEAD_MIN_PX)) return null;
+    return {key, popup: found.control.head.titlePopup.value, ...(align === null ? {} : {align})};
 }
 
 // ── 视图自绘头（docs/specs/workbench/views.md 输出 19 的“自绘头”） ─────────────
@@ -998,8 +998,8 @@ watchEffect(() => {
  */
 function activateTab(panelId: string, key: string): void {
     const owner = headOfPanel(panelId)?.control ?? null;
-    // 标题靠左且没有弹出层时点标题照普通头走；声明了弹出层（例如外部 Agent 会话下拉）时仍通知视图。
-    const control = owner === null || (owner.align === "start" && owner.head.titlePopup.value === null) ? null : owner;
+    // 标题靠左或只交出右端、又没有弹出层时点标题照普通头走；声明了弹出层（例如外部 Agent 会话下拉）时仍通知视图。
+    const control = owner === null || (owner.align !== true && owner.head.titlePopup.value === null) ? null : owner;
     const fold = foldOf(panelId);
     if (fold !== null && !fold.collapsed && control === null && key === doc.value.panels[panelId]?.active) {
         run(SET_PANEL_COLLAPSED_COMMAND, {panelId, collapsed: true});
@@ -1031,7 +1031,7 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
         moreLabel: message("common.more"),
         idPrefix,
         // 接管标题区时 Enter 是视图的（对话开会话列表），可访问描述不写“展开或收起”。
-        dragHint: message(fold === null || viewHead !== null ? "shell.drag.hint" : "shell.drag.hintFold"),
+        dragHint: message(fold === null || (viewHead !== null && viewHead.align !== "end") ? "shell.drag.hint" : "shell.drag.hintFold"),
         draggingTab: dragPlaceholder.value,
         titleOnly: titleOnlyPanelIds.value.has(panelId),
         // 场景左岛顶行右端常显收起钮（方案 A），独立浮窗接管标题带时也常显框架按钮；其它标题靠左的头在场景模式里右端归视图。
@@ -1040,7 +1040,7 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
             ? sceneIslandActions()
             : isSceneSidebarTop(panelId)
                 ? [{id: SCENE_SIDEBAR_COLLAPSE_ACTION, icon: "i-lucide-panel-left-close", label: message("titlebar.collapseSidebar"), disabled: !state.value.ready}]
-                : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId
+                : viewHead?.align !== undefined && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId
                     ? []
                     : frameActionsOf(panelId),
         viewHead,
@@ -2055,7 +2055,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             v-if="sceneFloat !== null && scenes !== undefined"
             :open="sceneFloat.open"
             :label="text(catalog.get(sceneFloat.viewId)!.title)"
-            :view-head="instances.headOf(sceneFloat.viewId) !== null"
+            :view-head="instances.headOf(sceneFloat.viewId)?.align ?? null"
             :dockable="windowWidth >= COMPANION_NARROW_WINDOW"
             :position="scenes.state.ephemeral.auxPosition"
             :top-inset="SHELL_TITLEBAR_HEIGHT"

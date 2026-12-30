@@ -53,6 +53,8 @@ type WritingCompanionProps = {
     host: SessionHost;
     opener: ContactOpener;
     providers: readonly {plugin: string; provider: OwnerProvider}[];
+    /** 主对话接着的外部对话有没有没看过的回复，计入未读；不给就只数归属插件的。 */
+    externalUnread?: (sessionId: string) => boolean;
     /** 有没有可用的模型：没有为 false，还没读到为 null。 */
     hasModel: boolean | null;
     /** 窗口的“接上模型”（`model-gate.ts`）：位置 `view`。 */
@@ -74,7 +76,7 @@ type WritingCompanionEmits = {
 };
 ```
 
-暴露 `insertIntoComposer(text): boolean`：对话被盖住或没有对话时交回 false。
+暴露 `insertIntoComposer(text): boolean`：对话被盖住或没有对话时交回 false；`revealAndFocus(settled?)`：确保展开并把焦点放进输入框（盖着时等盖层撤掉），已经展开着也给。
 
 ## 隐藏通道理由
 

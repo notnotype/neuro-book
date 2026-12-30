@@ -117,14 +117,15 @@ function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
         chatTrees: (storage?: Parameters<typeof createChatTrees>[0]["storage"]) => {
             const made = createChatTrees({providers: () => [{plugin: "nbook.bots", provider: gated}], trees: fakeTrees, remote, views, files: {list, watch}, t, newId, ...(storage === undefined ? {} : {storage})});
             const did: string[] = [];
-            const host: ChatTreesHost = {
+            const hostOf = (surface?: string): ChatTreesHost => ({
+                ...(surface === undefined ? {} : {surface}),
                 openChat: (id) => void did.push(`open ${id}`),
                 chatRemoved: (_, id) => void did.push(`removed ${id}`),
                 showWork: (_, id, work) => void did.push(`work ${id} ${work}`),
                 stopWork: (id, work) => void did.push(`stop ${id} ${work}`),
                 openFile: (file, address) => void did.push(`${file} ${address}`),
-            };
-            return {did, tree: () => made.treeOf("nbook.bots", gated, gated.contacts.value[0]!)!, handle: (action: Parameters<typeof made.handle>[1]) => made.handle(KEY, action, host), setSearchQuery: made.setSearchQuery, dispose: made.dispose};
+            });
+            return {did, tree: (surface?: string) => made.treeOf("nbook.bots", gated, gated.contacts.value[0]!, surface)!, handle: (action: Parameters<typeof made.handle>[1], surface?: string) => made.handle(KEY, action, hostOf(surface)), setSearchQuery: made.setSearchQuery, dispose: made.dispose};
         },
         delegates: (viewInSessions?: (root: string, workId: string) => void) => createDelegates({
             host: {sessionId, owner: owner as never, act: (action) => void selected.push(action)},
@@ -288,6 +289,23 @@ describe("名单的三层", () => {
         expect(tree().open).toBe(true);
         setSearchQuery("");
         expect(tree().open).toBe(false);
+    });
+
+    test("两份名单同时开着：一份在搜时，另一份照自己的样子；搜索中点的收起只算在那一份里、清掉就复原，平时的展开两份一起变", async () => {
+        const world = setup({items: [chat("main"), chat("c1", {title: "第二卷大纲"})]});
+        const {tree, handle, setSearchQuery} = world.chatTrees();
+        await settle();
+        handle({type: "tree.toggle", open: true}, "bot-sessions");
+        expect([tree().open, tree("bot-sessions").open]).toEqual([true, true]);
+        setSearchQuery("大纲", "bot-sessions");
+        await settle();
+        handle({type: "tree.toggle", open: false}, "bot-sessions");
+        expect(tree("bot-sessions").open).toBe(false);
+        expect(tree("bot-sessions").chats.map((item) => item.title)).toEqual(["第二卷大纲"]);
+        expect(tree().open).toBe(true);
+        expect(tree().chats.map((item) => item.title)).toEqual(["主聊天", "第二卷大纲"]);
+        setSearchQuery("", "bot-sessions");
+        expect(tree("bot-sessions").open).toBe(true);
     });
 
     test("看一件活、停一件带着是哪一场派的", () => {

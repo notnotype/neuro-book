@@ -19,7 +19,7 @@ import {installFakeAgy} from "./testing/fake-agy/install";
 import type {FakeAgy} from "./testing/fake-agy/install";
 import {installFakeCodex} from "./testing/fake-codex/install";
 import type {FakeCodex} from "./testing/fake-codex/install";
-import {answered, choose, ctx, firstOf, model, openPosition, say, until} from "./testing/unified-position";
+import {answered, choose, ctx, firstOf, legacy, model, openPosition, say, sessionCount, until} from "./testing/unified-position";
 import type {Position} from "./testing/unified-position";
 
 let tmp = "";
@@ -386,3 +386,143 @@ test("草稿带图换边：图片在另一边重新上传、发得出去；图�
     expect(place.host.external.runtime.value).toBeNull();
     expect(ctx(place).composer.draft.text).toBe(broken);
 }, 60_000);
+
+test("打开没有承载会话的旧外部对话：在原处接着聊、改名、归档、恢复，不为它建会话；重新打开页面还在", async () => {
+    const recent = {current: null as string | null};
+    const place = await position({recent});
+    const chat = await legacy(place, "从前的话");
+    const before = await sessionCount(place);
+    const opened = place.host.opened.value;
+    await place.host.open(chat);
+    expect(place.host.sessionId.value).toBe(chat);
+    expect(place.host.opened.value).toBe(opened + 1);
+    await answered(place, 1);
+    expect(ctx(place)).toMatchObject({session: {id: chat, title: "从前的话", profileName: "Codex"}, interaction: {canArchive: true, canRestore: true}});
+
+    say(place, "接着说");
+    await answered(place, 2);
+    place.host.act({type: "session.rename", sessionId: chat, title: "旧稿"});
+    await until("改了名", () => ctx(place).session?.title === "旧稿");
+    place.host.act({type: "session.archive", sessionId: chat});
+    await until("归了档", () => ctx(place).availability.status === "archived");
+    place.host.act({type: "availability.act", action: "restore"});
+    await until("恢复了", () => ctx(place).availability.status === "ready");
+    expect(await sessionCount(place)).toBe(before);
+
+    const again = await position({recent});
+    await again.host.restore();
+    expect(again.host.sessionId.value).toBe(chat);
+    await answered(again, 2);
+});
+
+test("旧外部对话与内置会话来回打开：各是各的消息，晚到的不抢后来的", async () => {
+    const place = await position();
+    const chat = await legacy(place, "外面的话");
+    const session = (await place.host.create())!;
+    await place.host.open(chat);
+    await answered(place, 1);
+    place.host.act({type: "session.select", sessionId: session});
+    await until("回到内置会话", () => place.host.sessionId.value === session && ctx(place).availability.status !== "loading");
+    expect(ctx(place).messages).toEqual([]);
+
+    // 同一拍里先要会话、再要旧对话：停在后要的那一场。
+    const slow = place.host.open(session);
+    await place.host.open(chat);
+    await slow;
+    await answered(place, 1);
+    expect(place.host.sessionId.value).toBe(chat);
+});
+
+test("删掉正开着的旧外部对话：回到没有选择，最近开着的记录找不到它时静默清掉", async () => {
+    const recent = {current: null as string | null};
+    const place = await position({recent});
+    const chat = await legacy(place, "不要了");
+    await place.host.open(chat);
+    place.host.act({type: "session.delete", sessionId: chat});
+    await until("回到没有选择", () => place.host.sessionId.value === null);
+    const list = await place.chats.list({});
+    expect(list.ok && list.value.items.some((item) => item.id === chat)).toBe(false);
+
+    recent.current = chat;
+    const again = await position({recent});
+    await again.host.restore();
+    expect(again.host.sessionId.value).toBeNull();
+    expect(recent.current).toBeNull();
+    expect(again.notices).toEqual([]);
+    await again.host.open(chat);
+    expect(again.notices).toEqual(["externalChats.actionFailed"]);
+});
+
+test("按引擎新开一场：眼前是没说过话的普通对话就用它，说过话的另开一场", async () => {
+    const place = await position();
+    await place.detect("codex");
+    const blank = await place.host.create();
+    await until("会话读完", () => ctx(place).availability.status !== "loading");
+    expect(await place.host.startWith("external:codex/")).toBe(true);
+    expect(place.host.sessionId.value).toBe(blank);
+    expect(place.host.external.runtime.value).toBe("codex");
+    say(place, "第一句");
+    await answered(place, 1);
+    expect(await place.host.startWith("external:codex/")).toBe(true);
+    expect(place.host.sessionId.value).not.toBe(blank);
+    expect(ctx(place).messages).toEqual([]);
+});
+
+test("对话藏着时答完：不算看过，未读留着，也不算画在屏幕上（等批准的事项由底部的卡接）；露出来就算看过", async () => {
+    const place = await position();
+    await place.detect("codex");
+    await place.host.create();
+    await choose(place, firstOf(place, "codex"));
+    say(place, "你好");
+    await answered(place, 1);
+    const chat = place.host.external.shownChat.value!;
+    const listed = async () => {
+        const list = await place.chats.list({});
+        return list.ok ? list.value.items.find((item) => item.id === chat) : undefined;
+    };
+    await until("看着时答完的算看过", async () => (await listed())?.unread === false);
+
+    place.show(false);
+    expect(place.host.external.shownChat.value).toBeNull();
+    say(place, "再说一句");
+    await answered(place, 2);
+    await until("服务端也收口了", async () => (await listed())?.running === false);
+    // 露出来的那一下才报看过：藏着时先等一个来回，误报的那次会赶在前面到。
+    await place.chats.list({});
+    expect((await listed())?.unread).toBe(true);
+
+    place.show(true);
+    expect(place.host.external.shownChat.value).toBe(chat);
+    await until("看过了", async () => (await listed())?.unread === false);
+});
+
+test("引擎在设置里关着：新对话与说过话的都拦住发送、字留着、给一步去开启，不启动它的进程", async () => {
+    const place = await position();
+    await place.detect("codex");
+    await place.host.create();
+    await choose(place, firstOf(place, "codex"));
+    say(place, "你好");
+    await answered(place, 1);
+    const asked = (await codex.requests("turn/start")).length;
+
+    place.turnOff("codex");
+    say(place, "还在吗");
+    const {composer} = ctx(place);
+    expect(composer.fault).toMatchObject({title: "externalChats.handoff.disabled.title", actions: [{id: "manage", label: "externalChats.handoff.disabled.enable"}]});
+    expect(composer.draft.text).toBe("还在吗");
+    place.host.act({type: "availability.act", action: "manage"});
+    expect(place.setups).toEqual(["codex:manage"]);
+
+    // 命令“和 Antigravity 说话”打开的新对话：从没问过它，也不去问。
+    place.turnOff("antigravity");
+    const launched = (await agy.requests()).length;
+    expect(await place.host.startWith("external:antigravity/")).toBe(true);
+    const before = await sessionCount(place);
+    say(place, "在吗");
+    expect(ctx(place).composer).toMatchObject({fault: {actions: [{id: "manage"}]}, draft: {text: "在吗"}});
+    const list = await place.chats.list({});
+    expect(list.ok && list.value.items.some((item) => item.caller === place.host.sessionId.value)).toBe(false);
+    expect(await sessionCount(place)).toBe(before);
+    expect(await agy.requests()).toHaveLength(launched);
+    expect(await codex.requests("turn/start")).toHaveLength(asked);
+});

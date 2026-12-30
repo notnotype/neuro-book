@@ -2,7 +2,7 @@
 
 import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
-import type {externalChatsContract} from "../../shared/external-chats";
+import type {externalChatsContract, ExternalRuntime} from "../../shared/external-chats";
 import type {modelSwitchContract} from "../../shared/model-switch";
 import type {ExternalChats} from "./chats";
 import type {ModelSwitcher} from "./switch";
@@ -12,9 +12,11 @@ export interface ExternalChatsRemoteOptions {
     /** 按 id、短名或目录找已登记的作品，交回 id。 */
     readonly findProject: (reference: string) => Promise<string | null>;
     readonly hasBot: (botId: string) => Promise<boolean>;
+    /** 设置里开着没有。关着的不新建、不发话：发话会启动它的进程。 */
+    readonly isRuntimeEnabled: (runtime: ExternalRuntime) => boolean;
 }
 
-export function externalChatsRemote({chats, findProject, hasBot}: ExternalChatsRemoteOptions): RemoteImplementation<typeof externalChatsContract> {
+export function externalChatsRemote({chats, findProject, hasBot, isRuntimeEnabled}: ExternalChatsRemoteOptions): RemoteImplementation<typeof externalChatsContract> {
     return {
         methods: {
             prepare: async ({runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.prepare(runtime))),
@@ -23,6 +25,7 @@ export function externalChatsRemote({chats, findProject, hasBot}: ExternalChatsR
             list: async (_input, context) => context.ok({items: await chats.list()}),
             create: async ({project, runtime, pick, botId, caller}, context) => {
                 if (chats.stopping) return context.fail("agent-stopping");
+                if (!isRuntimeEnabled(runtime ?? "codex")) return context.fail("engine-disabled");
                 const id = project === null ? null : await findProject(project);
                 if (project !== null && id === null) return context.fail("project-not-found");
                 if (botId !== undefined && !await hasBot(botId)) return context.fail("bot-not-found");
@@ -30,6 +33,8 @@ export function externalChatsRemote({chats, findProject, hasBot}: ExternalChatsR
                 return created.ok ? context.ok({chat: created.chat}) : context.fail(created.code);
             },
             send: async ({chat, text, attachments}, context) => {
+                const header = chats.headerOf(chat);
+                if (header !== null && !isRuntimeEnabled(header.runtime)) return context.fail("engine-disabled");
                 const result = await chats.send(chat, text, attachments);
                 return result.ok ? context.ok({}) : context.fail(result.code);
             },
@@ -84,6 +89,7 @@ export function modelSwitchRemote(switcher: ModelSwitcher): RemoteImplementation
         methods: {
             // 窗口撤销这次调用、关掉页面都中止 `signal`：没换成的照取消收场。
             run: async (request, context) => context.ok(await switcher.run(request, context.signal)),
+            adopt: async ({chat}, context) => context.ok(await switcher.adopt(chat)),
         },
         events: {
             stage: {

@@ -9,7 +9,7 @@ import type {SessionTreeNodeView} from "./session-tree";
 
 import type {Text} from "@notnotype/nb-ui/text";
 
-import type {MarkdownAssetResolver, PromptAttachment, PromptLocale, PromptMenu, PromptMenuContext, PromptMenuItem, PromptPastePolicy} from "./ports";
+import type {AgentResolvedIcon, MarkdownAssetResolver, PromptAttachment, PromptLocale, PromptMenu, PromptMenuContext, PromptMenuItem, PromptPastePolicy} from "./ports";
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | {[key: string]: JsonValue};
 
@@ -1001,6 +1001,15 @@ export type AgentViewMode = "turns" | "raw";
 
 // ─── 会话列表 ────────────────────────────────────────────────────────────
 
+/** 会话由谁托管：名单每一行右侧那枚小标（AgentHostMark.md）。 */
+export type AgentHostView = {
+    /** 稳定的键，写进 `data-session-host`（例如 `neurobook`、`codex`）。 */
+    readonly key: string;
+    /** 整句，悬停与读屏都用它，例如“Codex 托管”。 */
+    readonly label: string;
+    readonly icon: Exclude<AgentResolvedIcon, {kind: "initial"}>;
+};
+
 /** 会话列表的一行（Spec“会话列表”）。会话列表是视图之外的独立组件，数据由宿主直接给，不在 ctx 里。 */
 export type AgentSessionListItem = {
     id: string;
@@ -1016,9 +1025,13 @@ export type AgentSessionListItem = {
     icon?: string;
     /** 图标的悬停提示（Profile 的名字）。 */
     iconTitle?: string;
+    /** 由谁托管。 */
+    host?: AgentHostView;
     archived?: boolean;
     /** 会话面板：有没看过的回复，标题前画一个点。 */
     unread?: boolean;
+    /** 行菜单里有“删除…”；面板的 `deletable` 为真时每一行都有。 */
+    deletable?: boolean;
     /** 需要注意的一句，提醒色另起一行，例如“读到 38.12，早于你现在的位置”；图标缺省 i-lucide-circle-alert。 */
     note?: {text: string; icon?: string};
     /** 会话面板：父会话的 id。父会话也在条目里时，这一行挂在它下面；父会话不在条目里的不列出。 */
@@ -1066,6 +1079,24 @@ export type MessagesContact = {
     readonly othersUnread?: boolean;
     /** 名下的几场聊天（AgentChatTree）；不给或为 null 时这一行没有展开的箭头。 */
     readonly tree?: MessagesChatTree | null;
+    /** 主对话由谁托管。 */
+    readonly host?: AgentHostView;
+};
+
+/** 名单里一场不归任何联系人的对话（AgentMessagesChatRow.md）：与联系人按最近活动混排。 */
+export type MessagesLooseChat = {
+    readonly id: string;
+    /** 没起名为空串。 */
+    readonly title: string;
+    /** 来源的图标与名字（用的哪个引擎）。 */
+    readonly icon: string;
+    readonly source: string;
+    /** 由谁托管。 */
+    readonly host?: AgentHostView;
+    readonly at: number;
+    readonly activity: "idle" | "running" | "waiting";
+    readonly unread: boolean;
+    readonly deletable?: boolean;
 };
 
 /** 名单里一个联系人下面的一层：几场聊天、它们派出去的活、人设与记忆（AgentChatTree.md）。 */
@@ -1103,8 +1134,10 @@ export type MessagesChat = {
     readonly unavailable: string | null;
     /** 派出去的活；还没读到为 null。全部列出，不截断。 */
     readonly works: readonly AgentWorkView[] | null;
-    /** 派出去的活展开着没有。 */
+    /** 派出去的活展开着没有。主对话的活里，没做完的一直列着，这里只管做完的那些。 */
     readonly open: boolean;
+    /** 由谁托管。 */
+    readonly host?: AgentHostView;
 };
 
 /** 名单里那一层发出的动作（AgentChatTree）；名单替它带上联系人的 key。 */

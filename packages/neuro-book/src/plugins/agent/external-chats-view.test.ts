@@ -1,6 +1,6 @@
 /**
- * “Codex”视图的数据层（docs/specs/agent/external-sessions.md 验收 1、4、5、7、9、10 的界面一侧）：接在真实服务端与假的 `codex app-server`
- * 上，断言视图拿到的 ctx 与列表。
+ * 外部对话的窗口一侧（docs/specs/agent/external-sessions.md 验收 1、4、5、7、9、10）：接在真实服务端与假的 `codex app-server` 上，断言
+ * 拿到的 ctx 与列表。画进主对话的那一层在 `unified-host.test.ts`。
  */
 
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, test} from "bun:test";
@@ -33,7 +33,7 @@ import type {FakeCodex} from "./testing/fake-codex/install";
 import {createExternalApprovals} from "./web/external-approvals";
 import type {ExternalApprovals} from "./web/external-approvals";
 import {createExternalChats} from "./web/external-chats";
-import type {ExternalChats, ExternalChatsDeps, ExternalDraftState} from "./web/external-chats";
+import type {ExternalChats, ExternalChatsDeps} from "./web/external-chats";
 
 let tmp = "";
 let server: RunningServer;
@@ -98,12 +98,9 @@ afterAll(async () => {
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
 }, 60_000);
 
-/** 一个窗口：真实的远程端口，草稿与“上次开着的”存在 `memory` 里，换窗口时传同一份就是重新打开页面。 */
+/** 一个窗口：真实的远程端口，草稿存在 `memory` 里，换窗口时传同一份就是重新打开页面。 */
 interface Memory {
     readonly drafts: Map<string, string>;
-    recent: string | null;
-    pick?: RuntimePick | null;
-    draftState?: Partial<ExternalDraftState> | null;
 }
 interface TestWindow {
     readonly chats: ExternalChats;
@@ -135,7 +132,7 @@ function overtakenLists() {
 }
 let windows = 0;
 const live: TestWindow[] = [];
-async function openWindow(memory: Memory = {drafts: new Map(), recent: null}, wrap: (remote: ExternalChatsDeps["remote"]) => ExternalChatsDeps["remote"] = (remote) => remote): Promise<TestWindow> {
+async function openWindow(memory: Memory = {drafts: new Map()}, wrap: (remote: ExternalChatsDeps["remote"]) => ExternalChatsDeps["remote"] = (remote) => remote): Promise<TestWindow> {
     windows += 1;
     const page: TestWindowClient = await openTestWindow(`${new URL(server.url!).origin}/`, `view-${String(windows)}`);
     const notices: string[] = [];
@@ -164,15 +161,6 @@ async function openWindow(memory: Memory = {drafts: new Map(), recent: null}, wr
         text: {t: (value: TextRef) => value.key, variants: () => []} as never,
         formatTime: (at) => String(at),
         drafts: {read: async (chat) => memory.drafts.get(chat) ?? null, write: (chat, value) => void memory.drafts.set(chat, value)},
-        recent: {read: async () => memory.recent, write: (chat) => {
-            memory.recent = chat;
-        }},
-        pick: {read: async () => memory.pick ?? null, write: (pick) => {
-            memory.pick = pick;
-        }},
-        draftState: {read: async () => memory.draftState ?? null, write: (state) => {
-            memory.draftState = state;
-        }},
         attachments: {
             upload: async (scope, file) => {
                 const response = await fetch(`${new URL(server.url!).origin}/api/nbook.agent/external-chats/attachments/${encodeURIComponent(scope)}`, {
@@ -223,22 +211,21 @@ const until = (what: string, check: () => boolean): Promise<unknown> => waitUnti
 const say = (chats: ExternalChats, text: string): void => chats.act({type: "composer.submit", text, delivery: "prompt"});
 const replies = (chats: ExternalChats): AssistantMessageView[] => chats.ctx.value.messages.filter((message) => message.kind === "assistant");
 const answered = (chats: ExternalChats, count: number): Promise<unknown> => until(`答完 ${String(count)} 句`, () => chats.ctx.value.messages.filter((message) => message.kind === "user").length === count && replies(chats).length >= count && chats.ctx.value.run.status === "idle");
-const row = (chats: ExternalChats) => chats.list.items.value.find((item) => item.id === chats.selected.value);
+const row = (chats: ExternalChats) => chats.items.value.find((item) => item.id === chats.selected.value);
 
 describe("对话", () => {
     test("没有建空对话：第一句发出去才建；受理之后输入框清空，标题取第一句，回复画成消息", async () => {
         const {chats} = await openWindow();
         chats.setVisible(SEEN);
-        const before = chats.list.items.value.length;
+        const before = chats.items.value.length;
         expect(chats.ctx.value).toMatchObject({session: null, interaction: {canSend: true}});
-        expect(chats.welcome.value.starters.length).toBeGreaterThan(0);
         chats.act({type: "composer.draftChanged", text: "你好呀"});
         say(chats, "你好呀");
         await answered(chats, 1);
         expect(chats.ctx.value.composer.draft.text).toBe("");
         expect(chats.ctx.value.session).toMatchObject({title: "你好呀", profileName: "Codex"});
         expect(replies(chats)[0]).toMatchObject({status: "done", text: expect.stringContaining("第 1 句")});
-        expect(chats.list.items.value).toHaveLength(before + 1);
+        expect(chats.items.value).toHaveLength(before + 1);
         say(chats, "再来");
         await answered(chats, 2);
         expect(replies(chats)[1]!.text).toContain("第 2 句");
@@ -287,24 +274,26 @@ describe("对话", () => {
         expect(chats.ctx.value.stopRequestedAt).toBeUndefined();
     }, 60_000);
 
-    test("重新打开页面回到上次那一场，消息一样，存着的草稿还在；打开时别的窗口一直在改列表也一样", async () => {
-        const memory: Memory = {drafts: new Map(), recent: null};
+    test("重新打开页面再开那一场，消息一样，存着的草稿还在；打开时别的窗口一直在改列表也一样", async () => {
+        const memory: Memory = {drafts: new Map()};
         const first = await openWindow(memory);
         first.chats.setVisible(SEEN);
         say(first.chats, "记住这句");
         await answered(first.chats, 1);
         first.chats.act({type: "composer.draftChanged", text: "写了一半"});
         const before = first.chats.ctx.value.messages;
+        const id = first.chats.selected.value!;
         first.close();
 
         const other = await openWindow();
-        const rename = (title: string): void => other.chats.act({type: "session.rename", sessionId: memory.recent!, title});
+        const rename = (title: string): void => other.chats.act({type: "session.rename", sessionId: id, title});
         const lists = overtakenLists();
         const opening = openWindow(memory, lists.wrap);
         await until("启动时在读列表", lists.waiting);
         rename("改一次");
         const second = await opening;
         second.chats.setVisible(SEEN);
+        second.chats.act({type: "session.select", sessionId: id});
         rename("再改一次");
         await until("消息读回来了", () => second.chats.ctx.value.messages.length === before.length);
         expect(second.chats.ctx.value.messages).toEqual(before);
@@ -318,16 +307,15 @@ describe("对话", () => {
 });
 
 describe("能不能用", () => {
-    test("没登录：写清楚怎么办，不摆开场指令；登录后点重试就好了", async () => {
+    test("没登录：说得出原因；登录后点重试就好了", async () => {
         await codex.behave({loggedOut: true});
         const {chats} = await openWindow();
         chats.setVisible(SEEN);
-        await until("提示卡", () => chats.ctx.value.availability.status === "profile-unavailable");
-        expect(chats.ctx.value.availability).toMatchObject({title: "externalChats.failure.not-logged-in.title", actions: [{id: "retry"}]});
-        expect(chats.welcome.value.starters).toEqual([]);
+        await chats.codex.load({reconnect: true});
+        expect(chats.problem.value).toMatchObject({code: "not-logged-in"});
         await codex.behave({});
         chats.act({type: "availability.act", action: "retry"});
-        await until("能用了", () => chats.ctx.value.availability.status === "ready");
+        await until("能用了", () => chats.problem.value === null);
     }, 60_000);
 
     test("额度用完：这一轮标出错，写着原因；再发一句照常", async () => {
@@ -336,7 +324,7 @@ describe("能不能用", () => {
         say(chats, "额度用完");
         await answered(chats, 1);
         expect(replies(chats).at(-1)).toMatchObject({status: "error", error: expect.stringContaining("externalChats.failure.usage-limit.title")});
-        await until("列表也写出错", () => row(chats)?.status === "error");
+        await until("列表也写出错", () => row(chats)?.outcome === "failed");
         say(chats, "你好");
         await answered(chats, 2);
         expect(replies(chats).at(-1)!.status).toBe("done");
@@ -354,9 +342,10 @@ describe("模型与思考等级", () => {
     };
 
     test("新对话里先选好，第一句就用它；换了下一句起用；重新打开、另一个窗口看到的都是它", async () => {
-        const memory: Memory = {drafts: new Map(), recent: null};
+        const memory: Memory = {drafts: new Map()};
         const {chats, close} = await openWindow(memory);
         chats.setVisible(SEEN);
+        chats.codex.ensure();
         await until("有模型可选", () => chats.ctx.value.composer.models.length === 3);
         expect(composer(chats)).toEqual({modelKey: "fake-large", thinking: "medium", thinkingLevels: ["low", "medium", "high", "xhigh"]});
         chats.act({type: "model.set", modelKey: "fake-quick"});
@@ -365,6 +354,7 @@ describe("模型与思考等级", () => {
         say(chats, "你好");
         await answered(chats, 1);
         expect(await lastTurn()).toEqual(["fake-quick", "low"]);
+        const id = chats.selected.value!;
 
         chats.act({type: "model.set", modelKey: "fake-large"});
         chats.act({type: "thinking.set", level: "xhigh"});
@@ -373,67 +363,39 @@ describe("模型与思考等级", () => {
         await answered(chats, 2);
         expect(await lastTurn()).toEqual(["fake-large", "xhigh"]);
 
-        // 下一场新对话不带着上一场选的。
-        chats.act({type: "session.create"});
-        expect(composer(chats)).toMatchObject({modelKey: "fake-large", thinking: "medium"});
         close();
         const again = await openWindow(memory);
         again.chats.setVisible(SEEN);
-        const id = again.chats.list.items.value[0]!.id;
+        await again.chats.codex.load();
         again.chats.act({type: "session.select", sessionId: id});
         await until("读回来了", () => again.chats.ctx.value.messages.length > 0 && again.chats.ctx.value.composer.thinking === "xhigh");
         expect(composer(again.chats)).toMatchObject({modelKey: "fake-large"});
     }, 60_000);
 
-    test("还没发出去就重新打开页面：选好的模型与等级还在，先写了字也一样；发出去就用它，之后的新对话不带着", async () => {
-        const memory: Memory = {drafts: new Map(), recent: null};
-        const first = await openWindow(memory);
-        first.chats.setVisible(SEEN);
-        await until("有模型可选", () => first.chats.ctx.value.composer.models.length === 3);
-        first.chats.act({type: "model.set", modelKey: "fake-quick"});
-        first.chats.act({type: "thinking.set", level: "low"});
-        first.close();
-
-        const {chats} = await openWindow(memory);
-        chats.act({type: "composer.draftChanged", text: "梳理第一章"});
+    test("自定义程序位置改成无效的：不用重试，说得出路径无效，选择器停用、不留旧模型名；改回来就恢复，选过的还在", async () => {
+        const {chats} = await openWindow();
         chats.setVisible(SEEN);
-        await until("选的回来了", () => composer(chats).modelKey === "fake-quick");
-        expect(composer(chats)).toMatchObject({thinking: "low"});
-        say(chats, "梳理第一章");
-        await answered(chats, 1);
-        expect(await lastTurn()).toEqual(["fake-quick", "low"]);
-
-        const later = await openWindow({...memory, recent: null});
-        later.chats.setVisible(SEEN);
-        await until("有模型可选", () => later.chats.ctx.value.composer.models.length === 3);
-        expect(composer(later.chats)).toMatchObject({modelKey: "fake-large", thinking: "medium"});
-    }, 60_000);
-
-    test("自定义程序位置改成无效的：不用重试，对话里就写着路径无效，选择器停用、不留旧模型名；改回来就恢复，选过的还在", async () => {
-        const {chats, opened} = await openWindow();
-        chats.setVisible(SEEN);
+        chats.codex.ensure();
         await until("有模型可选", () => chats.ctx.value.composer.models.length === 3);
         chats.act({type: "model.set", modelKey: "fake-quick"});
         try {
             await setCodexPath(join(tmp, "没有这个"), (found) => found === null);
-            await until("提示卡", () => chats.ctx.value.availability.status === "profile-unavailable");
-            expect(chats.ctx.value.availability).toMatchObject({title: "externalChats.failure.invalid-path.title", actions: [{id: "retry"}, {id: "locate"}]});
+            await until("路径无效", () => chats.problem.value?.code === "invalid-path");
             expect(chats.ctx.value.interaction.canChangeRuntime).toBe(false);
             expect(composer(chats)).toEqual({modelKey: null, thinking: null, thinkingLevels: []});
             expect(chats.ctx.value.composer.models).toEqual([]);
-            chats.act({type: "availability.act", action: "locate"});
-            expect(opened).toEqual(["manager"]);
         } finally {
             await setCodexPath(codex.executable, (found) => found !== null);
         }
         await until("能用了", () => chats.ctx.value.composer.models.length === 3);
-        expect(chats.ctx.value).toMatchObject({availability: {status: "ready"}, interaction: {canChangeRuntime: true}});
+        expect(chats.ctx.value).toMatchObject({interaction: {canChangeRuntime: true}});
         expect(composer(chats)).toMatchObject({modelKey: "fake-quick"});
     }, 60_000);
 
     test("没有思考等级的模型不给档位；设置里的默认只管新对话", async () => {
         const {chats, opened} = await openWindow();
         chats.setVisible(SEEN);
+        chats.codex.ensure();
         await until("有模型可选", () => chats.ctx.value.composer.models.length === 3);
         chats.act({type: "model.set", modelKey: "fake-small"});
         expect(composer(chats)).toEqual({modelKey: "fake-small", thinking: null, thinkingLevels: []});
@@ -449,16 +411,17 @@ describe("模型与思考等级", () => {
         expect(opened).toEqual(["manager"]);
     }, 60_000);
 
-    test("设置里查到能用了：对话里的提示收起、有模型可选；额度取不到不影响说话", async () => {
+    test("设置里查到能用了：对话里不再拦着、有模型可选；额度取不到不影响说话", async () => {
         await codex.behave({loggedOut: true});
         const {chats} = await openWindow();
         chats.setVisible(SEEN);
-        await until("提示卡", () => chats.ctx.value.availability.status === "profile-unavailable");
+        chats.codex.ensure();
+        await until("说得出原因", () => chats.problem.value?.code === "not-logged-in");
         expect(chats.ctx.value.composer.models).toEqual([]);
         await codex.behave({limitsFail: true});
         await chats.codex.load({reconnect: true});
         expect(chats.codex.overview.value).toMatchObject({failure: null, usage: {state: "failed"}});
-        expect(chats.ctx.value.availability.status).toBe("ready");
+        expect(chats.problem.value).toBeNull();
         expect(chats.ctx.value.composer.models).toHaveLength(3);
     }, 60_000);
 });
@@ -472,14 +435,13 @@ describe("列表", () => {
         await until("发出去了", () => chats.selected.value !== null);
         chats.setVisible({drawn: false, watched: false});
         const id = chats.selected.value!;
-        const marked = (window: ExternalChats): boolean => window.list.items.value.find((item) => item.id === id)?.unread === true;
+        const marked = (window: ExternalChats): boolean => window.items.value.find((item) => item.id === id)?.unread === true;
         await until("有没看过的回复", () => marked(chats) && marked(other.chats));
-        expect(chats.unread.value).toBeGreaterThan(0);
         chats.setVisible(SEEN);
         await until("都没有标记了", () => !marked(chats) && !marked(other.chats));
     }, 60_000);
 
-    test("归档后不列出、不能接着写，恢复后照旧；改名、搜索；删除眼前这一场回到新对话，另一个窗口也回去", async () => {
+    test("归档后不能接着写，恢复后照旧；改名；删除眼前这一场回到新对话，另一个窗口也回去", async () => {
         const {chats} = await openWindow();
         const other = await openWindow();
         chats.setVisible(SEEN);
@@ -490,14 +452,9 @@ describe("列表", () => {
 
         chats.act({type: "session.rename", sessionId: id, title: "钟声的伏笔"});
         await until("改了名", () => row(chats)?.title === "钟声的伏笔");
-        chats.list.query.value = "钟声";
-        expect(chats.list.items.value.map((item) => item.id)).toEqual([id]);
-        chats.list.query.value = "";
 
         chats.act({type: "session.archive", sessionId: id});
         await until("归档了", () => chats.ctx.value.availability.status === "archived");
-        expect(row(chats)).toBeUndefined();
-        chats.list.showArchived.value = true;
         expect(row(chats)).toMatchObject({archived: true});
         chats.act({type: "availability.act", action: "restore"});
         await until("恢复了", () => chats.ctx.value.availability.status === "ready");
@@ -505,7 +462,7 @@ describe("列表", () => {
         await chats.remove(id);
         expect(chats.selected.value).toBeNull();
         await until("另一个窗口也回到新对话", () => other.chats.selected.value === null);
-        expect(chats.list.items.value.some((item) => item.id === id)).toBe(false);
+        expect(chats.items.value.some((item) => item.id === id)).toBe(false);
     }, 60_000);
 
     test("在跑时删除没有成功：告诉用户，对话还在", async () => {
@@ -513,7 +470,7 @@ describe("列表", () => {
         const {chats, notices} = await openWindow();
         chats.setVisible(SEEN);
         say(chats, "慢慢说");
-        await until("在跑", () => row(chats)?.status === "running");
+        await until("在跑", () => row(chats)?.running === true);
         await chats.remove(chats.selected.value!);
         expect(notices).toEqual(["externalChats.actionFailed"]);
         expect(chats.selected.value).not.toBeNull();
@@ -532,51 +489,21 @@ test("消息里的 project:// 只在同一部作品的窗口里打开", async ()
 });
 
 describe("双外部引擎（Codex 与 Antigravity）", () => {
-    test("Codex 未登录时可一键切到 Antigravity 正常说话；新对话各自记住引擎与未发出的模型选择；列表支持按引擎过滤", async () => {
+    test("Codex 未登录时换到 Antigravity 照常说话；改模型的入口跟着眼前的引擎", async () => {
         await codex.behave({loggedOut: true});
-        const memory: Memory = {drafts: new Map(), recent: null};
-        const first = await openWindow(memory);
-        first.chats.setVisible(SEEN);
-        await until("Codex 未登录提示卡", () => first.chats.ctx.value.availability.status === "profile-unavailable");
-
-        // 切到 Antigravity：立刻加载 Antigravity 模型目录并恢复可发送态。
-        first.chats.selectRuntime("antigravity");
-        await until("Antigravity 模型已就绪", () => first.chats.ctx.value.availability.status === "ready" && first.chats.ctx.value.composer.models.length === 5);
-        first.chats.act({type: "model.set", modelKey: "gemini-4-carbon"});
-        first.chats.act({type: "thinking.set", level: "low"});
-        first.close();
-
-        // 重新打开窗口且尚无选中对话时，恢复上次选中的 Antigravity 及未发出的模型。
-        const second = await openWindow(memory);
-        second.chats.setVisible(SEEN);
-        await until("恢复到 Antigravity 草稿模型", () => second.chats.draftRuntime.value === "antigravity" && second.chats.ctx.value.composer.modelKey === "gemini-4-carbon");
-        expect(second.chats.ctx.value.composer.thinking).toBe("low");
-        say(second.chats, "用 Antigravity 聊聊");
-        await answered(second.chats, 1);
-        expect(second.chats.ctx.value.session).toMatchObject({profileName: "Antigravity"});
-        const agyChatId = second.chats.selected.value!;
-
-        // 恢复 Codex 登录后，用 openFor("codex") 切去建一场 Codex 对话，验证列表按引擎过滤。
-        await codex.behave({});
-        second.chats.openFor("codex");
-        expect(second.chats.selected.value).toBeNull();
-        expect(second.chats.activeRuntime.value).toBe("codex");
-        await until("Codex 恢复可用", () => second.chats.ctx.value.availability.status === "ready");
-        say(second.chats, "用 Codex 聊聊");
-        await answered(second.chats, 1);
-        const codexChatId = second.chats.selected.value!;
-
-        second.chats.list.toggleProfile("antigravity");
-        expect(second.chats.list.items.value.every((entry) => entry.iconTitle === "Antigravity")).toBe(true);
-        expect(second.chats.list.items.value.some((entry) => entry.id === agyChatId)).toBe(true);
-        expect(second.chats.list.items.value.some((entry) => entry.id === codexChatId)).toBe(false);
-        second.chats.list.toggleProfile("antigravity");
-        expect(second.chats.list.items.value.some((entry) => entry.id === codexChatId)).toBe(true);
-
-        second.chats.act({type: "session.select", sessionId: agyChatId});
-        await until("切回 Antigravity 对话加载完成", () => second.chats.ctx.value.session?.id === agyChatId && second.chats.ctx.value.messages.length >= 2);
-        second.chats.act({type: "model.manage"});
-        expect(second.opened).toContain("manager:antigravity");
+        const {chats, opened} = await openWindow();
+        chats.setVisible(SEEN);
+        chats.codex.ensure();
+        await until("Codex 用不了", () => chats.problem.value?.code === "not-logged-in");
+        chats.selectRuntime("antigravity");
+        chats.antigravity.ensure();
+        await until("Antigravity 模型已就绪", () => chats.problem.value === null && chats.ctx.value.composer.models.length === 5);
+        chats.act({type: "model.set", modelKey: "gemini-4-carbon"});
+        say(chats, "用 Antigravity 聊聊");
+        await answered(chats, 1);
+        expect(chats.ctx.value.session).toMatchObject({profileName: "Antigravity"});
+        chats.act({type: "model.manage"});
+        expect(opened).toEqual(["manager:antigravity"]);
     }, 60_000);
 
     test("前端图片附件与不支持看图拦截：上传暂存图、模型或引擎不支持看图时挡住发送并保留草稿、换支持看图的引擎或模型后立即放行并带图发出", async () => {

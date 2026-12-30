@@ -38,8 +38,8 @@ export interface HandoffTarget extends SwitchModel {
 
 export interface ModelHandoffDeps {
     readonly remote: Pick<RemoteClient<typeof modelSwitchContract>, "run" | "events">;
-    /** 承载这场对话的内置会话。 */
-    readonly caller: () => string | null;
+    /** 承载这场对话的内置会话；还没有的先建一个接住它。这时没有对话为 null。 */
+    readonly caller: () => Promise<string | SwitchFailure | null>;
     readonly from: () => SwitchModel;
     /** 有等批准的、正在说（含排着队、说完会自己接着说的），或都没有。响应式。 */
     readonly occupied: () => "approval" | "running" | null;
@@ -98,11 +98,6 @@ export function createModelHandoff(deps: ModelHandoffDeps): ModelHandoff {
     const pause = (): Promise<void> => new Promise((resolve) => void deps.schedule(resolve, RETRY_MS));
 
     const begin = async (target: HandoffTarget): Promise<void> => {
-        const caller = deps.caller();
-        if (caller === null) {
-            current.value = null;
-            return;
-        }
         const controller = new AbortController();
         const {signal} = controller;
         const from = deps.from();
@@ -117,6 +112,12 @@ export function createModelHandoff(deps: ModelHandoffDeps): ModelHandoff {
         queued.value = null;
         current.value = {target, page, phase: {kind: "moving", stage: "draft", cancelling: false, controller}};
 
+        // 建了会话之后才取消的话，那个会话留着：对话已经归它，接着聊与再换都照常。
+        const caller = await deps.caller();
+        if (typeof caller !== "string" || signal.aborted) {
+            close(typeof caller === "string" || caller === null || signal.aborted ? null : deps.explain(caller, target));
+            return;
+        }
         const carried = await deps.carry(target, signal);
         if (!carried.ok) {
             close(signal.aborted ? null : {title: agentText("externalChats.handoff.failed.title"), reason: carried.reason});
