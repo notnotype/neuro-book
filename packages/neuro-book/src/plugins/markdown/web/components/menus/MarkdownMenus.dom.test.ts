@@ -330,6 +330,8 @@ describe("选区菜单的一行（输出 6）", () => {
         await open({contributed: [[{id: "x.lookup", label: "查设定", icon: "i-lucide-search", enabled: true}]] as unknown as ReturnType<EditorMenus["contributed"]>});
         expect(items()).toEqual(["block", "bold", "italic", "strike", "code", "link", "text-color", "highlight", "ruby", "comment", "clear-format", "contributed:x.lookup"]);
         expect(document.querySelector("[data-selection-more], [data-inline-ai-entry]")).toBeNull();
+        const pressed = (item: string): string | null => document.querySelector(`[data-selection-item='${item}'] button`)!.getAttribute("aria-pressed");
+        expect(["bold", "ruby", "link", "comment", "clear-format"].map(pressed)).toEqual(["false", "false", "false", null, null]);
     });
 
     it("按格式按钮：执行一次，焦点留在正文、菜单还在", async () => {

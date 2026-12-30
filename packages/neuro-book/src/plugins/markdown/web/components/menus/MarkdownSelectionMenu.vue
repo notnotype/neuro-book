@@ -79,12 +79,14 @@ const shown = computed(() => {
 });
 const hidden = computed(() => items.value.slice(shown.value).map(({item}) => item));
 
+/** 有“此刻带着”的说法的：批注与清除格式只是动作，没有按下的样子。 */
+const hasState = (id: EditingActionId): boolean => id !== "comment" && id !== "clear-format";
 const itemOf = (id: EditingActionId): DropdownMenuItemData => ({
     id,
     label: props.menus.title(id),
     iconClass: EDITING_ACTIONS[id].icon,
     disabled: !props.editing.enabled(id),
-    ...("format" in EDITING_ACTIONS[id] ? {type: "checkbox" as const, checked: props.editing.active(id)} : {}),
+    ...(hasState(id) ? {type: "checkbox" as const, checked: props.editing.active(id)} : {}),
     ...(props.menus.shortcut(id) === null ? {} : {shortcut: props.menus.shortcut(id) as string}),
 });
 const moreMenu = computed(() => hidden.value.flatMap((item): DropdownMenuItemData[] => {
@@ -173,7 +175,7 @@ const buttonTitle = (id: EditingActionId): string => {
                 :icon-class="EDITING_ACTIONS[item.action].icon"
                 :title="buttonTitle(item.action)"
                 :aria-label="props.menus.title(item.action)"
-                :aria-pressed="'format' in EDITING_ACTIONS[item.action] ? props.editing.active(item.action) : undefined"
+                :aria-pressed="hasState(item.action) ? props.editing.active(item.action) : undefined"
                 :disabled="!props.editing.enabled(item.action)"
                 @click="run(item.action)"
             />
