@@ -7,6 +7,7 @@
 ### 新增
 
 - `FloatWindowHandles` 多了可选的 `keyboardCorner`（`"bottom-right"` 缺省或 `"top-left"`）：键盘缩放用哪一角。贴着窗口右下角的浮窗给左上，方向键才有地方放大。
+- `FloatWindowHandles` 的 `rect` 与 `area` 也接受函数，在手势开始与按键那一刻取值。
 
 ### 改动
 

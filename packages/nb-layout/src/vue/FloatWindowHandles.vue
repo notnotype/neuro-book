@@ -10,12 +10,13 @@ import {useLayoutText} from "./layout-text";
 defineOptions({name: "FloatWindowHandles"});
 
 const props = withDefaults(defineProps<{
-    rect: GridRect;
+    /** 窗此刻的矩形。给函数时在手势开始与按键那一刻取，宿主量 DOM 就不必事先把结果推进来。 */
+    rect: GridRect | (() => GridRect);
     min: GridExtent;
     /** 尺寸上限；不给时不限。 */
     max?: GridExtent;
     /** 缩放的边界（相对网格根）：跟着指针的边不越过它，起点就在外面的边不再往外（`resizeFloatRect` 的 `bounds.area`）。指针与键盘缩放都按它。 */
-    area?: GridRect;
+    area?: GridRect | (() => GridRect);
     moveIconClass?: string;
     /** 键盘缩放的那一角（能聚焦的那个手柄）。缺省右下；贴着窗口右下角的浮窗给左上，方向键才有地方放大。 */
     keyboardCorner?: "bottom-right" | "top-left";
@@ -59,7 +60,8 @@ const KEY_STEP = 10;
 const KEY_STEP_FINE = 1;
 const ARROWS: Readonly<Record<string, {readonly x: number; readonly y: number}>> = {ArrowLeft: {x: -1, y: 0}, ArrowRight: {x: 1, y: 0}, ArrowUp: {x: 0, y: -1}, ArrowDown: {x: 0, y: 1}};
 
-const bounds = computed(() => ({min: props.min, ...(props.max === undefined ? {} : {max: props.max}), ...(props.area === undefined ? {} : {area: props.area})}));
+const read = (value: GridRect | (() => GridRect)): GridRect => (typeof value === "function" ? value() : value);
+const bounds = (): {min: GridExtent; max?: GridExtent; area?: GridRect} => ({min: props.min, ...(props.max === undefined ? {} : {max: props.max}), ...(props.area === undefined ? {} : {area: read(props.area)})});
 const resizing = shallowRef<{readonly pointer: number; readonly direction: LayoutFloatResize; readonly start: GridRect; readonly from: {readonly x: number; readonly y: number}; current: GridRect} | null>(null);
 
 function onPointerDown(event: PointerEvent, handle: Handle): void {
@@ -68,7 +70,8 @@ function onPointerDown(event: PointerEvent, handle: Handle): void {
     element.setPointerCapture(event.pointerId);
     // 焦点给手柄：Esc 才有地方收。这是指针拖动，不画焦点环（程序聚焦时浏览器会按上一个焦点的样子画）。
     element.focus({preventScroll: true, focusVisible: false} as FocusOptions);
-    resizing.value = {pointer: event.pointerId, direction: handle.direction, start: props.rect, from: {x: event.clientX, y: event.clientY}, current: props.rect};
+    const start = read(props.rect);
+    resizing.value = {pointer: event.pointerId, direction: handle.direction, start, from: {x: event.clientX, y: event.clientY}, current: start};
     event.preventDefault();
     event.stopPropagation();
 }
@@ -76,7 +79,7 @@ function onPointerDown(event: PointerEvent, handle: Handle): void {
 function onPointerMove(event: PointerEvent): void {
     const active = resizing.value;
     if (active === null || event.pointerId !== active.pointer) return;
-    active.current = resizeFloatRect(active.start, active.direction, {x: event.clientX - active.from.x, y: event.clientY - active.from.y}, bounds.value);
+    active.current = resizeFloatRect(active.start, active.direction, {x: event.clientX - active.from.x, y: event.clientY - active.from.y}, bounds());
     emit("preview", active.current);
 }
 
@@ -103,8 +106,9 @@ function onKeydown(event: KeyboardEvent, kind: "resize" | "move"): void {
     if (arrow === undefined || resizing.value !== null) return;
     const step = event.shiftKey ? KEY_STEP_FINE : KEY_STEP;
     const delta = {x: arrow.x * step, y: arrow.y * step};
-    if (kind === "move") emit("move", {x: props.rect.x + delta.x, y: props.rect.y + delta.y});
-    else emit("commit", resizeFloatRect(props.rect, corner.value.direction, delta, bounds.value), corner.value.direction);
+    const rect = read(props.rect);
+    if (kind === "move") emit("move", {x: rect.x + delta.x, y: rect.y + delta.y});
+    else emit("commit", resizeFloatRect(rect, corner.value.direction, delta, bounds()), corner.value.direction);
     event.preventDefault();
     event.stopPropagation();
 }

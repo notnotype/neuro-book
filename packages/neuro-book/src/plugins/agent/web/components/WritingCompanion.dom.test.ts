@@ -215,6 +215,34 @@ describe("写作搭子", () => {
         expect(document.querySelector("[data-float-handle]")).toBeNull();
     });
 
+    it("缩放：拖出去又拖回原大小，外壳仍贴右下角；手柄没被指针移上来过就直接按下，也从此刻的矩形算起", async () => {
+        const {size, position} = setup();
+        await flushPromises();
+        const element = shell()!;
+        element.getBoundingClientRect = () => ({left: 600, top: 100, width: 400, height: 600}) as DOMRect;
+        const left = document.querySelector<HTMLElement>("[data-float-handle=left]")!;
+        left.setPointerCapture = () => undefined;
+        const pointer = (type: string, x: number) => left.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: 300}));
+        // 触屏直按：之前没有任何 pointerover 与 focusin。
+        pointer("pointerdown", 600);
+        pointer("pointermove", 500);
+        expect([element.style.left, element.style.width]).toEqual(["500px", "500px"]);
+        pointer("pointermove", 600);
+        pointer("pointerup", 600);
+        await flushPromises();
+        expect(size.value).toEqual({width: 400, height: 600});
+        size.value = {width: 400, height: 600};
+        await flushPromises();
+        const anchored = element.style.cssText;
+        pointer("pointerdown", 600);
+        pointer("pointermove", 500);
+        pointer("pointermove", 600);
+        pointer("pointerup", 600);
+        await flushPromises();
+        expect(element.style.cssText).toBe(anchored);
+        expect(position.value).toBeNull();
+    });
+
     it("float 与 dock 画外壳、bot 切换条与对话；读屏名是第一个 bot；收起时外壳 inert、胶囊代表第一个 bot", async () => {
         const {mode} = setup();
         await flushPromises();

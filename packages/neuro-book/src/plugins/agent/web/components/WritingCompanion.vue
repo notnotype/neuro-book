@@ -261,17 +261,15 @@ watch(currentKey, () => void nextTick(scrollCurrentIntoView));
 const EDGE = 12;
 const height = computed(() => (props.size === null ? "min(640px, calc(100vh - 96px))" : `min(${String(props.size.height)}px, calc(100vh - ${String(props.topInset + EDGE * 2)}px))`));
 const resizer = useTemplateRef<HTMLElement>("resizer");
-/** 窗此刻的矩形与可缩放的范围（视口坐标）。手柄只在手势开始时读它，所以指针移上来、焦点进来时量一次就够。 */
-const frame = shallowRef<{readonly rect: GridRect; readonly area: GridRect}>({rect: {x: 0, y: 0, width: 0, height: 0}, area: {x: 0, y: 0, width: 0, height: 0}});
 const shellElement = (): HTMLElement | null => resizer.value?.closest<HTMLElement>("[data-floating-shell]") ?? null;
 /** 手势进行中直接写的元素与它原来的样式；为 null 时没有手势。 */
 let gesture: {readonly shell: HTMLElement; readonly style: string; readonly rect: GridRect} | null = null;
-function measure(): void {
-    const shell = shellElement();
-    if (shell === null || gesture !== null) return;
-    const {left, top, width, height: tall} = shell.getBoundingClientRect();
-    frame.value = {rect: {x: left, y: top, width, height: tall}, area: {x: EDGE, y: props.topInset + EDGE, width: window.innerWidth - EDGE * 2, height: window.innerHeight - props.topInset - EDGE * 2}};
+// 窗此刻的矩形与可缩放的范围（视口坐标）。手柄在手势开始时才来取，所以触屏直按、拖过标题栏或改过窗口大小之后量到的都是当下的。
+function measureRect(): GridRect {
+    const box = shellElement()?.getBoundingClientRect();
+    return box === undefined ? {x: 0, y: 0, width: 0, height: 0} : {x: box.left, y: box.top, width: box.width, height: box.height};
 }
+const measureArea = (): GridRect => ({x: EDGE, y: props.topInset + EDGE, width: window.innerWidth - EDGE * 2, height: window.innerHeight - props.topInset - EDGE * 2});
 /**
  * 拖动中只写外壳元素的样式，不改任何响应式状态：整份对话不会跟着每一帧重画。`data-dragging` 同时关掉外壳的尺寸过渡。
  * 取消（`null`）还原样式；松手时手柄在同一个同步段里接着发 `commit`，所以还原推迟一个微任务。
@@ -288,14 +286,13 @@ function preview(rect: GridRect | null): void {
         });
         return;
     }
-    gesture ??= {shell, style: shell.style.cssText, rect: frame.value.rect};
+    gesture ??= {shell, style: shell.style.cssText, rect: measureRect()};
     shell.dataset.dragging = "true";
     Object.assign(shell.style, {left: `${String(rect.x)}px`, top: `${String(rect.y)}px`, right: "auto", bottom: "auto", width: `${String(rect.width)}px`, height: `${String(rect.height)}px`});
 }
 function settle(shell: HTMLElement): void {
     gesture = null;
     shell.dataset.dragging = "false";
-    measure();
 }
 /** 新的大小、位置画上去以后才放开过渡，键盘连按时量到的也是终值。 */
 function applied(shell: HTMLElement): void {
@@ -305,7 +302,9 @@ function applied(shell: HTMLElement): void {
 function commitResize(rect: GridRect, direction: LayoutFloatResize): void {
     const shell = shellElement();
     if (shell === null) return;
-    const start = gesture?.rect ?? frame.value.rect;
+    const start = gesture?.rect ?? measureRect();
+    // 先撤掉拖动中直接写的样式，新的大小与位置交给外壳画：值没变时外壳不重画，留着它们窗就脱离右下角了。
+    if (gesture !== null) shell.style.cssText = gesture.style;
     gesture = null;
     // 没动的那一轴是夹过的呈现值，保住记下的那个。
     emit("update:size", {
@@ -320,7 +319,8 @@ function commitResize(rect: GridRect, direction: LayoutFloatResize): void {
 function moveTo(position: CompanionPosition): void {
     const shell = shellElement();
     if (shell === null) return;
-    const {rect, area} = frame.value;
+    const rect = measureRect();
+    const area = measureArea();
     emit("update:position", {
         x: Math.round(Math.min(Math.max(position.x, area.x), Math.max(area.x, area.x + area.width - rect.width))),
         y: Math.round(Math.min(Math.max(position.y, area.y), Math.max(area.y, area.y + area.height - rect.height))),
@@ -461,10 +461,10 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
             </template>
         </div>
 
-        <div v-if="props.mode === 'float'" ref="resizer" class="wc-resize" @pointerover.capture="measure" @focusin="measure">
+        <div v-if="props.mode === 'float'" ref="resizer" class="wc-resize">
             <FloatWindowHandles
-                :rect="frame.rect"
-                :area="frame.area"
+                :rect="measureRect"
+                :area="measureArea"
                 :min="COMPANION_MIN_SIZE"
                 keyboard-corner="top-left"
                 move-icon-class="i-lucide-grip-horizontal"
