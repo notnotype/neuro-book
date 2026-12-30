@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "book-info-r1",
+    "answerId": "20261230T154955818Z-c98e38a0",
+    "artifactVersion": 2,
+    "contentHash": "1e4b0f9dbfec979215e59c7bc6b3007973980f6e77f1620f5afefa844ddeb1a7",
+    "submittedAt": "2026-12-30T15:49:52.216Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-book-motion": "more"
+    },
+    "comments": {
+        "t20-book-motion": "再换几种动画做法。\n---\n然后，按照我们这个UI流程，是不是要给这个东西做动画了？比如切换左边这个标签的时候，是不是要做一个动画？\n\n还有，我们UI规范中有没有规定？有没有讲这个动画应该怎么做？会不会导致同样的地方，类似这种地方的动画不同？\n---\n另外，我想给左边这个标签这里做一个hover方块随着鼠标移动到不同的tab上，它有一个这样的移动动画。你觉得这一种设计怎么样？到时候，设置界面左侧的标签目录也可以改成这种动画。我们先制定规范嘛。目前这个动画规范是不是并不是很规范，也不是很详细，对吧？"
+    },
+    "note": null
+}

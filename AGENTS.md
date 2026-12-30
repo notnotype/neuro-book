@@ -42,7 +42,7 @@ NeuroBook 是本地优先的长篇写作工作区；作品文件、SQLite、Agen
 - `git rebase`、`git merge` 之后先确认成功（退出码、`git status` 没有冲突）再做别的。把它和构建、测试串在一条命令里，冲突时后面的结果全都作废
 - 暂存文件的空白由提交钩子自动修，不用再单独跑 `git diff --cached --check`。主工作区的暂存区几个会话共用：把 `git add` 与 `git commit -- <路径>` 放在一条命令里，免得暂存后的空档被别人的提交带走
 - 变基或合入后，master 新增了 workspace 包或外部依赖时先 `bun install`
-- 长验证前先看负载（`cat /proc/loadavg`）：别的会话在跑时用例会因超时失败，失败先区分产品、测试和环境，单独重跑确认
+- 长验证与重命令经重任务锁排队（`bun scripts/cli/heavy.ts -- <命令>` 或本机 `heavy`），不再手工看负载空等；直接跑 Vitest 与 Playwright 也会自动排队，超时类失败仍先区分产品、测试和环境
 
 ## Conventions
 

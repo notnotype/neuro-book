@@ -1,0 +1,56 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "continuous-pages-r1",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "连续滚动的稿面（两稿）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "e9a4e30ad1cab632bdce5308ec73e6b6e8cea26e61cc971f1522271f2ab2bc5e",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-continuous",
+            "type": "single",
+            "label": "正文改成一直往上往下滚，这样还慌吗？选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：换卷像翻到新的一页（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：上下章之间更紧凑"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要，附言里写"
+                },
+                {
+                    "value": "no",
+                    "label": "不要连续滚动，还是一章一个标签"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:28:48.245Z"
+}

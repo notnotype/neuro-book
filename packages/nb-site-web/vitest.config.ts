@@ -8,6 +8,8 @@ import {fileURLToPath} from "node:url";
 import vue from "@vitejs/plugin-vue";
 import {defineConfig} from "vitest/config";
 
+import {vitestMaxWorkers} from "@notnotype/neuro-book-test-support/vitest";
+
 import {legalDocuments} from "./build/legal-docs";
 
 const testSupport = "@notnotype/neuro-book-test-support/vitest";
@@ -18,6 +20,7 @@ export default defineConfig({
     plugins: [legalDocuments({root: fileURLToPath(new URL("src/legal", import.meta.url)), release: false}), vue()],
     test: {
         environment: "happy-dom",
+        maxWorkers: vitestMaxWorkers(),
         // Node 26 自带的全局 localStorage 在没有 --localstorage-file 时不可用，还会盖住 happy-dom 的；关掉它。
         execArgv: ["--no-experimental-webstorage"],
         include: ["src/**/*.dom.test.ts"],

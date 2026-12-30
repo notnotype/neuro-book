@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r4",
+    "answerId": "20261230T164810266Z-4bcd62cc",
+    "artifactVersion": 1,
+    "contentHash": "b85926379987f477eefe1e90c640fa737fffa24a721241afcc83b386d800b2aa",
+    "submittedAt": "2026-12-30T16:48:03.832Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-plot-panel-4": "__other__"
+    },
+    "comments": {
+        "t20-plot-panel-4": "甲淘汰。\n你先去看一下这个剧情相关的这个文档，我感觉现在你这几个都没涉及到点子上来。我想先问一下，一张不是分为很多个 beats 吗？我这里不是很喜欢这个本章拍卡这个地方。（以后自由设计的时候，先让他充分调研文档，或者说看一下数据结构会不会更好一些？）\n感觉现在这3个都不是很好用啊。"
+    },
+    "note": null
+}

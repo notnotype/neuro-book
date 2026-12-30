@@ -1,0 +1,89 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-text-r1",
+    "version": 3,
+    "supersedes": 2,
+    "action": "close",
+    "kind": "design",
+    "title": "正文自动标记的样子（两稿）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "9e1725eedc63883446b2b88c5a50f232894e389f2964c88121c7bc38864b9823",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "index.html",
+        "proto/index.html"
+    ],
+    "questions": [
+        {
+            "id": "marks-color",
+            "type": "single",
+            "label": "正文里的标记用哪种配色？",
+            "options": [
+                {
+                    "value": "soft",
+                    "label": "淡彩（推荐）"
+                },
+                {
+                    "value": "ink",
+                    "label": "素墨，更安静"
+                },
+                {
+                    "value": "bright",
+                    "label": "彩笺，更鲜明"
+                },
+                {
+                    "value": "mix",
+                    "label": "都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "soft"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 2,
+                "by": null
+            }
+        },
+        {
+            "id": "marks-style-2",
+            "type": "single",
+            "label": "正文里自动标记的样子，选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：底色更淡，光标所在那段才足（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：底色更明显，物品、地点分得更清"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:38:15.280Z"
+}

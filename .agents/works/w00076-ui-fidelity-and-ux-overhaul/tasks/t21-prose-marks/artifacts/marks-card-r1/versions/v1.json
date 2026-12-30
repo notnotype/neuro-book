@@ -1,0 +1,49 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-card-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "停在名字上的小卡片",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "0f08939d3f0ec8515a3fec33910f73750d08034156bb9ae334220a0e38f719d8",
+    "files": [
+        "index.html",
+        "proto/index.html"
+    ],
+    "questions": [
+        {
+            "id": "marks-card",
+            "type": "single",
+            "label": "停在名字上的小卡片，可以照着做吗？",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "可以，照这样做（推荐）"
+                },
+                {
+                    "value": "tweak",
+                    "label": "有几处要改，附言里写"
+                },
+                {
+                    "value": "redo",
+                    "label": "不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "go"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T15:53:45.004Z"
+}

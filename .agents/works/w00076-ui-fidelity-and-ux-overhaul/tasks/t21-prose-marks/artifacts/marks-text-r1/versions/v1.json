@@ -1,0 +1,53 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-text-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "正文自动标记的样子",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "8d4e2b973e4ecda6f2db20cb820f9f2387f158c56bd289631d6afa061cfe0039",
+    "files": [
+        "index.html",
+        "proto/index.html"
+    ],
+    "questions": [
+        {
+            "id": "marks-color",
+            "type": "single",
+            "label": "正文里的标记用哪种配色？",
+            "options": [
+                {
+                    "value": "soft",
+                    "label": "淡彩（推荐）"
+                },
+                {
+                    "value": "ink",
+                    "label": "素墨，更安静"
+                },
+                {
+                    "value": "bright",
+                    "label": "彩笺，更鲜明"
+                },
+                {
+                    "value": "mix",
+                    "label": "都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "soft"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T15:53:40.961Z"
+}

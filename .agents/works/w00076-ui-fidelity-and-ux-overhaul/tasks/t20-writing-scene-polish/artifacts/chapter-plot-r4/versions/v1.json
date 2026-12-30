@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r4",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "本章剧情（第四轮，功能补齐）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "b85926379987f477eefe1e90c640fa737fffa24a721241afcc83b386d800b2aa",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "c/index.html",
+        "c/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-4",
+            "type": "single",
+            "label": "功能补齐的“本章剧情”，选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：清单最像提纲，勾选最直接"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：每页顶上先用一块说清局面"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：只有正在写的那一拍浮起来，最安静（推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:42:16.703Z"
+}

@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "zen-mode-r1",
+    "answerId": "20261230T163926388Z-168944b7",
+    "artifactVersion": 1,
+    "contentHash": "59a86670cbaedf6a3332060cbd771aa7725e62fb850401f8a4f3568f79f0a8ff",
+    "submittedAt": "2026-12-30T16:39:01.521Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "zen-mode": "go"
+    },
+    "comments": {},
+    "note": null
+}

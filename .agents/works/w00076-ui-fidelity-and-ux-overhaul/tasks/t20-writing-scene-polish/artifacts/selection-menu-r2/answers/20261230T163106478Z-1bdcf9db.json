@@ -1,0 +1,41 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "selection-menu-r2",
+    "answerId": "20261230T163106478Z-1bdcf9db",
+    "artifactVersion": 1,
+    "contentHash": "b9028c1cfb4a7bedea88a7c3ec33f24d45a0817d4a64492e81d525cfd72174f2",
+    "submittedAt": "2026-12-30T16:30:55.147Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-selection-menu-2": "mix"
+    },
+    "comments": {
+        "t20-selection-menu-2": "都不好 [图 1]这一行我觉得可以不要，或者说你合并成一行都没有问题。\n[图 2]这种做法首先不好看，而且还挤文字。我想让它浮动在文字上面。\n让 gemini 重新设计"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261230T163106478Z-1bdcf9db/1.png",
+            "questionId": "t20-selection-menu-2",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 29096,
+            "width": 689,
+            "height": 142
+        },
+        {
+            "key": "20261230T163106478Z-1bdcf9db/2.png",
+            "questionId": "t20-selection-menu-2",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 62337,
+            "width": 804,
+            "height": 432
+        }
+    ]
+}

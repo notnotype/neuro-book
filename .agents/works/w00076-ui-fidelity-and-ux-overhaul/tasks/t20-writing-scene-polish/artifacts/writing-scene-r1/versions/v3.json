@@ -1,0 +1,208 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "writing-scene-r1",
+    "version": 3,
+    "supersedes": 2,
+    "action": "close",
+    "kind": "design",
+    "title": "写作场景整体稿（新建章节、目录、其余几处）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "7ed2a24046842e53907c70423ac260e9c205b3cc3e84d04ba84552c9c3187f94",
+    "files": [
+        "index.html",
+        "proto/index.html",
+        "proto/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-writing-scene-entry",
+            "type": "single",
+            "label": "硫酸纸和本章剧情：合成一个，还是留两个？",
+            "options": [
+                {
+                    "value": "one",
+                    "label": "甲：合成一个“本章剧情”，要点可以贴到正文旁边（推荐）"
+                },
+                {
+                    "value": "two",
+                    "label": "乙：保留两个，硫酸纸改名“写作提醒”"
+                },
+                {
+                    "value": "mix",
+                    "label": "都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "one"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 2,
+                "by": null
+            }
+        },
+        {
+            "id": "t20-writing-scene-ok",
+            "type": "single",
+            "label": "整份稿子可以照着做吗？",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "照这份做进真机"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体可以，附言里写要改的几处"
+                },
+                {
+                    "value": "redo",
+                    "label": "方向不对，重画"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 2,
+                "by": null
+            }
+        },
+        {
+            "id": "t20-writing-scene-rules",
+            "type": "multi",
+            "label": "这几处和现在的规则不一样，有不同意的就勾出来",
+            "options": [
+                {
+                    "value": "none",
+                    "label": "都同意"
+                },
+                {
+                    "value": "stack",
+                    "label": "本章剧情和写作助手可以同时开，上下排"
+                },
+                {
+                    "value": "line",
+                    "label": "故事线从左上角搬进“本章剧情”"
+                },
+                {
+                    "value": "dark",
+                    "label": "明暗按钮从右上角搬到左下角"
+                },
+                {
+                    "value": "tip",
+                    "label": "真名契约占掉星璃的第三条推荐，签完换回原来那条"
+                },
+                {
+                    "value": "name",
+                    "label": "书里的“星璃契约”改叫“开书契约”"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 2,
+                "by": null
+            }
+        },
+        {
+            "id": "t20-new-chapter",
+            "type": "single",
+            "label": "新建一章之后，这样还慌吗？",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "可以，照这样做（推荐）"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体可以，附言里写要改的"
+                },
+                {
+                    "value": "redo",
+                    "label": "还是慌，重画"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "go"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t20-beat-count",
+            "type": "single",
+            "label": "目录里每章写了几拍，用哪种画法？",
+            "options": [
+                {
+                    "value": "text",
+                    "label": "文字：只写“9/13 拍”，点开看每一拍（推荐）"
+                },
+                {
+                    "value": "ring",
+                    "label": "圆环：一眼看出哪几章落后"
+                },
+                {
+                    "value": "bar",
+                    "label": "细条"
+                },
+                {
+                    "value": "mix",
+                    "label": "都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "text"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t20-scene-rest",
+            "type": "single",
+            "label": "其余这几处可以照着做吗？",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "可以照着做"
+                },
+                {
+                    "value": "tweak",
+                    "label": "有几处要改，写在附言里"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T15:46:38.365Z"
+}

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情：一屏只讲一件事</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel-3" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：四页并排在顶上（推荐）|b:乙：平时只有一小张，点开别的页再收回|c:丙：页签在底边，打字时四周自动淡去|mix:混着要或都不对，附言里写" data-nbdev-recommend="a">
+<h2>一屏只讲一件事的“本章剧情”，选哪份？</h2><p data-nbdev-desc>三份都分成四页，默认只看“这一拍”。先看两秒默认页，再点人物、伏笔、本章；然后在深色条里切“光标走到下一拍”“换到下一场”“写完一章”。鼠标移到这一拍的卡片上，续写、修改这些动作才出现。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲 页签在顶上</button><button type="button" class="tab" role="tab" aria-selected="false">乙 平时一小张</button><button type="button" class="tab" role="tab" aria-selected="false">丙 页签在底边</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 页签在顶上"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 平时一小张"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="c/index.html" data-height="900" data-title="丙 页签在底边"></div></div></div></section>
+<details data-nbdev-archive><summary>附：要新加的功能（现在还没有后端）</summary><table><tr><td>目标字数</td><td>按章保存。</td></tr><tr><td>跟着光标换拍</td><td>光标走到哪一拍，这页就换到哪一拍。</td></tr><tr><td>指一句</td><td>伏笔、“还不知道什么”对应到正文的某一句。</td></tr><tr><td>记一拍</td><td>能插在当前拍后面，现在只能放在章末。</td></tr><tr><td>打开设定页</td><td>从人物名直接过去，命令已有，要接上。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

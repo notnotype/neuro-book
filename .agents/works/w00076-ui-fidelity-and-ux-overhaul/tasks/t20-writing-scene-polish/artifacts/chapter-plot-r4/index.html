@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情（第四轮，功能补齐）</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel-4" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：清单最像提纲，勾选最直接|b:乙：每页顶上先用一块说清局面|c:丙：只有正在写的那一拍浮起来，最安静（推荐）|mix:混着要或都不对，附言里写" data-nbdev-recommend="c">
+<h2>功能补齐的“本章剧情”，选哪份？</h2><p data-nbdev-desc>四页都做满了：剧情页里这一场的拍逐行列出，正在写的那一拍原位展开，续写、写好了、改、插一拍都直接看得见；人名点开就是设定页。深色条里能切“刚打开一章”“写完一章”“30 拍 10 人 15 条提醒”和“换到下一场”。三份都和现有功能逐条对过账，你要是还发现少了什么，写在附言里。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲</button><button type="button" class="tab" role="tab" aria-selected="false">乙</button><button type="button" class="tab" role="tab" aria-selected="false">丙</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="c/index.html" data-height="900" data-title="丙"></div></div></div></section>
+<details data-nbdev-archive><summary>附：要新加的功能（现在还没有后端）</summary><table><tr><td>手工标写好了</td><td>拍和伏笔现在由正文自动判断，不能自己勾。</td></tr><tr><td>插一拍</td><td>现在只能记在章末，不能插在某一拍后面。</td></tr><tr><td>从这一拍续写</td><td>接到正文里的续写。</td></tr><tr><td>指一句</td><td>提醒对应到正文某一句，正文和右侧互相跳。</td></tr><tr><td>目标字数、上一章停在哪</td><td>按章保存字数；从上一章末尾摘一句。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

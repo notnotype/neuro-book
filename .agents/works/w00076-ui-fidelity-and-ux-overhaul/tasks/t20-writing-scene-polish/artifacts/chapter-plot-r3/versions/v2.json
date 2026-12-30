@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r3",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "本章剧情（第三轮，一屏只讲一件事）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "589968974a0d769c2bab7725f1662a3cb0c199452e6ba60f0c96695e6202ed3d",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "c/index.html",
+        "c/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-3",
+            "type": "single",
+            "label": "一屏只讲一件事的“本章剧情”，选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：四页并排在顶上（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：平时只有一小张，点开别的页再收回"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：页签在底边，打字时四周自动淡去"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:27:08.989Z"
+}

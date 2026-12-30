@@ -1,0 +1,52 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "continuous-pages-r2",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "连续滚动的稿面（第二轮）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "41973f8f5eb5ba5450e34f31d979cf5ce6bb1f4933e90d7499f4872ebdd5b0b7",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-continuous-2",
+            "type": "single",
+            "label": "连续滚动的稿面，第二轮选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：上下章一样清楚，换卷分量足（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：正在写的那章清楚，上下章略淡"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:51:13.542Z"
+}

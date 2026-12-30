@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-text-r1",
+    "answerId": "20261230T163744287Z-8ca367d0",
+    "artifactVersion": 2,
+    "contentHash": "9e1725eedc63883446b2b88c5a50f232894e389f2964c88121c7bc38864b9823",
+    "submittedAt": "2026-12-30T16:37:35.979Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "marks-style-2": "a"
+    },
+    "comments": {},
+    "note": null
+}

@@ -1,0 +1,4255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星瑕 · 连续码字工作台</title>
+<link rel="icon" href="data:,">
+<style>
+/* ===== NeuroBook nbook 语义令牌（与 packages/nb-ui/themes/nbook/vars.css 及 base.html 一致） ===== */
+:root{
+  --font-ui:-apple-system,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+  --font-serif:"Noto Serif CJK SC","Source Han Serif SC","Noto Serif SC","Noto Serif CJK HK","Noto Serif CJK TC","Songti SC","STSong",serif;
+  --font-emphasis:KaiTi,STKaiti,"楷体","Kaiti SC","Noto Serif CJK SC",serif;
+
+  --bg-main:#edeae2;
+  --bg-panel:#fdfbf7;
+  --bg-sidebar:#f5f2eb;
+  --bg-subtle:#f1ede4;
+  --bg-folio:#f2ece1;
+  --bg-input:#ffffff;
+  --bg-hover:#e6e1d7;
+
+  --text-main:#1f1d1a;
+  --text-secondary:#4d4942;
+  --text-muted:#605b52;
+  --text-faint:#8c8579;
+  --text-inverse:#fdfbf7;
+
+  --border-color:#dcd6ca;
+  --border-strong:#c3bcb0;
+  --accent-main:#2b5f7e;
+  --accent-bg:rgba(43,95,126,.11);
+  --accent-text:#235370;
+  --selection-bg:rgba(43,95,126,.22);
+  --ok:#256d3d;
+  --warn:#a84e10;
+  --danger:#b4372d;
+  --shadow-color:#352f27;
+  --overlay-bg:rgba(53,47,39,.18);
+  color-scheme:light;
+
+  --wash:color-mix(in srgb,var(--text-main) 6%,transparent);
+  --wash2:color-mix(in srgb,var(--text-main) 10%,transparent);
+  --hover:color-mix(in srgb,var(--bg-hover) 56%,transparent);
+  --press:color-mix(in srgb,var(--bg-hover) 92%,transparent);
+  --outline:color-mix(in srgb,var(--text-main) 15%,transparent);
+
+  --island:0 0 0 1px var(--border-color),0 1px 3px color-mix(in srgb,var(--shadow-color) 12%,transparent);
+  --card:0 0 0 1px color-mix(in srgb,var(--text-main) 7%,transparent),0 1px 2px color-mix(in srgb,var(--shadow-color) 5%,transparent);
+  --paper-lift:0 0 0 1px color-mix(in srgb,var(--shadow-color) 6%,transparent),0 1px 2px color-mix(in srgb,var(--shadow-color) 8%,transparent),0 10px 20px -12px color-mix(in srgb,var(--shadow-color) 24%,transparent);
+  --lift:0 0 0 1px color-mix(in srgb,var(--text-main) 10%,transparent),0 1px 3px color-mix(in srgb,var(--shadow-color) 14%,transparent);
+  --pop:0 0 0 0.5px color-mix(in srgb,var(--shadow-color) 16%,transparent),0 2px 6px color-mix(in srgb,var(--shadow-color) 10%,transparent),0 12px 28px -6px color-mix(in srgb,var(--shadow-color) 22%,transparent);
+  --float:0 0 0 1px color-mix(in srgb,var(--text-main) 9%,transparent),0 12px 28px -6px color-mix(in srgb,var(--shadow-color) 16%,transparent),0 32px 64px -14px color-mix(in srgb,var(--shadow-color) 24%,transparent);
+  --focus:0 0 0 2px color-mix(in srgb,var(--accent-main) 80%,transparent);
+
+  --fast:90ms;
+  --base:140ms;
+  --move:240ms;
+  --ease:cubic-bezier(.2,.8,.3,1);
+
+  --demo-h:34px;
+  --side-w:256px;
+  --pan-w:316px;
+  /* 固定版心 560px：1440 与 1180 宽下开关目录或本章剧情均不改换行、不上下跳 */
+  --prose-size:17px;
+  --prose-measure:560px;
+}
+
+:root[data-dark]{
+  --bg-main:#181614;
+  --bg-panel:#26231f;
+  --bg-sidebar:#201d1a;
+  --bg-subtle:#221f1c;
+  --bg-folio:#2f2b25;
+  --bg-input:#302c27;
+  --bg-hover:#332f2a;
+
+  --text-main:#ede7dc;
+  --text-secondary:#c2bab0;
+  --text-muted:#a49c91;
+  --text-faint:#7d766c;
+  --text-inverse:#181614;
+
+  --border-color:#38332d;
+  --border-strong:#4b453e;
+  --accent-main:#6da4c4;
+  --accent-bg:rgba(109,164,196,.16);
+  --accent-text:#7eb5d6;
+  --selection-bg:rgba(109,164,196,.30);
+  --ok:#52bd77;
+  --warn:#e3a247;
+  --danger:#ed877c;
+  --shadow-color:#000;
+  --overlay-bg:rgba(0,0,0,.38);
+  color-scheme:dark;
+
+  --island:0 0 0 1px var(--border-color),0 1px 3px rgba(0,0,0,.40);
+  --paper-lift:0 0 0 1px rgb(255 255 255/.06),0 1px 2px rgba(0,0,0,.40),0 12px 22px -12px rgba(0,0,0,.72);
+  --pop:0 0 0 1px color-mix(in srgb,var(--text-main) 12%,transparent),0 6px 16px -2px rgba(0,0,0,.32),0 20px 44px -6px rgba(0,0,0,.55);
+  --float:0 0 0 1px color-mix(in srgb,var(--text-main) 13%,transparent),0 18px 36px -8px rgba(0,0,0,.52),0 38px 74px -16px rgba(0,0,0,.6);
+}
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{
+  background:var(--bg-main);
+  color:var(--text-main);
+  font:14px/1.5 var(--font-ui);
+  -webkit-font-smoothing:antialiased;
+  display:flex;
+  flex-direction:column;
+}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+h1,h2,h3,h4,p{margin:0}
+svg.i{width:1em;height:1em;flex:none;fill:none;display:block}
+:focus{outline:0}
+:is(button,input,textarea,[tabindex]):focus-visible{box-shadow:var(--focus)}
+[hidden]{display:none!important}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tnum{font-variant-numeric:tabular-nums}
+.mut{color:var(--text-muted)}
+
+/* ===== 顶部演示条（产品之外，用于切换 9 章 / 326 章样本与快捷定位） ===== */
+#demo{
+  height:var(--demo-h);
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:18px;
+  padding:0 12px;
+  font-size:12px;
+  color:#d9d4ca;
+  background:#2c2926;
+  white-space:nowrap;
+  overflow-x:auto;
+  scrollbar-width:none;
+  position:relative;
+  z-index:95;
+}
+#demo div{display:flex;align-items:center;gap:2px}
+#demo b{font-weight:500;color:#a69f93;margin-right:5px}
+#demo button{padding:3px 8px;border-radius:6px;line-height:18px;color:#d9d4ca}
+#demo button:hover{background:#45403a}
+#demo button[aria-pressed=true]{background:#f2ede3;color:#23201c;font-weight:500}
+#demo .end{margin-left:auto}
+#demo button:focus-visible{box-shadow:0 0 0 2px #8fbad3}
+
+/* ===== 应用壳 ===== */
+#app{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+
+/* ===== 顶栏：与 base.html 一致的六个场景与右侧入口 ===== */
+#top{
+  height:44px;
+  padding:0 8px;
+  display:grid;
+  grid-template-columns:1fr auto 1fr;
+  align-items:center;
+  gap:10px;
+  flex:none;
+  position:relative;
+  z-index:50;
+}
+.g{display:flex;align-items:center;gap:6px;min-width:0}
+.g.e{justify-content:flex-end}
+.tb{
+  height:28px;
+  border-radius:8px;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:0 9px;
+  color:var(--text-secondary);
+  font-size:12.5px;
+  font-weight:500;
+  white-space:nowrap;
+  flex:none;
+  transition:background-color var(--fast),color var(--fast),box-shadow var(--fast);
+}
+.tb:hover{background:var(--wash);color:var(--text-main)}
+.tb[aria-pressed=true]{background:var(--accent-bg);color:var(--accent-text)}
+.tb[aria-expanded=true]{background:var(--wash2);color:var(--text-main)}
+.tb svg{font-size:14px}
+.tb.ic{width:28px;padding:0;justify-content:center}
+.tb.act{padding:0 11px}
+
+#top .bookbtn{
+  height:32px;
+  padding:0 12px 0 8px;
+  gap:9px;
+  border-radius:9px;
+  font:600 15px var(--font-serif);
+  color:var(--text-main);
+  max-width:210px;
+  min-width:0;
+  flex:0 1 auto;
+}
+#top .bookbtn>span{overflow:hidden;text-overflow:ellipsis}
+.mini{
+  width:15px;height:21px;
+  border-radius:2px 3px 3px 2px;
+  background:color-mix(in srgb,#1d4ed8 58%,#1c2233);
+  box-shadow:inset 2px 0 0 rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.12),0 1px 2px rgba(0,0,0,.25);
+  position:relative;
+  flex:none;
+  transition:transform var(--base) var(--ease);
+  transform-origin:0 50%;
+}
+.mini:after{
+  content:"";
+  position:absolute;
+  inset:3px 2px 3px 4px;
+  border:1px solid #d9b978;
+  border-radius:1px;
+  opacity:.9;
+}
+#top .bookbtn:hover .mini{transform:perspective(60px) rotateY(-24deg) scale(1.06)}
+
+/* 无底槽切换组（严格 0px 旁元素位移：用 text-shadow 模拟加粗不改字宽） */
+.vs{display:inline-flex;align-items:center;gap:2px}
+.vs .tb{font-size:13px;gap:5px;padding:0 10px}
+.vs .tb svg{font-size:13px;opacity:.8}
+.vs .tb[aria-checked=true]{
+  background:var(--bg-panel);
+  box-shadow:var(--lift);
+  color:var(--text-main);
+  text-shadow:.35px 0 0 currentColor;
+}
+.vs .tb[aria-checked=true] svg{color:var(--accent-main);opacity:1}
+.gapx{width:6px;flex:none}
+
+.ib{
+  width:27px;height:27px;
+  border-radius:8px;
+  display:inline-grid;
+  place-items:center;
+  color:var(--text-secondary);
+  font-size:15px;
+  flex:none;
+  transition:background-color var(--fast),color var(--fast);
+}
+.ib:hover,.ib[aria-expanded=true]{background:var(--press);color:var(--text-main)}
+.ib[aria-pressed=true]{background:var(--accent-bg);color:var(--accent-text)}
+.ib:disabled{opacity:.35;cursor:default;pointer-events:none}
+
+/* ===== 主体三岛壳（岛间缝严格 5px） ===== */
+#body{flex:1;min-height:0;position:relative;display:flex}
+#ws{
+  position:absolute;
+  inset:0 5px 5px;
+  display:flex;
+}
+#oth{
+  position:absolute;
+  inset:0 5px 5px;
+  display:flex;
+  gap:5px;
+}
+.isl{
+  background:var(--bg-sidebar);
+  border-radius:12px;
+  box-shadow:var(--island);
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+  position:relative;
+}
+.sash{
+  width:5px;
+  flex:none;
+  cursor:col-resize;
+  position:relative;
+  z-index:8;
+  touch-action:none;
+}
+.sash:before{content:"";position:absolute;inset:0 -3px}
+.sash:after{
+  content:"";
+  position:absolute;
+  inset:18px 1.5px;
+  border-radius:2px;
+  background:var(--accent-main);
+  opacity:0;
+  transition:opacity var(--fast);
+}
+.sash:hover:after,.sash:focus-visible:after,.sash.on:after{opacity:.72}
+.sash:focus-visible{box-shadow:none}
+.drag,.drag *{transition:none!important;user-select:none!important}
+
+/* ===== 左侧目录岛 ===== */
+#dir{
+  width:var(--side-w);
+  flex:none;
+  display:flex;
+  flex-direction:column;
+  transition:width var(--move) var(--ease),margin-left var(--move) var(--ease),opacity 170ms,visibility var(--move);
+}
+#ws.noside #dir{
+  margin-left:calc(-1 * var(--side-w) - 5px);
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+}
+#ws.noside #dsash{width:0;pointer-events:none;visibility:hidden}
+
+.ph{
+  height:46px;
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:1px;
+  padding:0 7px 0 16px;
+  position:relative;
+}
+.ph h2{font:600 16.5px/1 var(--font-serif);margin-right:6px;white-space:nowrap}
+.ph .fil{flex:1}
+.cnt{
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  height:28px;
+  padding:0 6px;
+  margin-left:-4px;
+  border-radius:8px;
+  font-size:12px;
+  color:var(--text-muted);
+  white-space:nowrap;
+  min-width:0;
+  flex:0 1 auto;
+}
+.cnt>svg{font-size:11px}
+.cnt:hover,.cnt[aria-expanded=true]{background:var(--press);color:var(--text-main)}
+.cnt.big{margin-left:-6px;padding:0 6px 0 7px;color:var(--text-main);gap:4px}
+.cnt.big h2{margin:0;line-height:28px}
+
+.find{
+  position:absolute;
+  left:9px;right:9px;top:8px;
+  height:30px;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  background:var(--bg-input);
+  border-radius:8px;
+  padding:0 4px 0 9px;
+  box-shadow:0 0 0 1px var(--border-color);
+  z-index:4;
+  color:var(--text-muted);
+  font-size:13.5px;
+}
+.find input{
+  flex:1;min-width:0;width:0;
+  border:0;background:none;
+  color:var(--text-main);
+  font-size:12.5px;
+  box-shadow:none!important;
+}
+.find:focus-within{box-shadow:var(--focus)}
+
+#dsc{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  scrollbar-width:none;
+  padding:2px 10px 18px;
+}
+.vol+.vol{margin-top:10px}
+.vh{
+  position:sticky;
+  top:-2px;
+  z-index:3;
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  padding:7px 6px 6px;
+  background:var(--bg-sidebar);
+  text-align:left;
+}
+.vh b{font:600 13.5px/20px var(--font-serif);color:var(--text-main)}
+.vh span{margin-left:auto;font-size:11.5px;color:var(--text-muted);white-space:nowrap}
+.vh svg{
+  color:var(--text-muted);
+  font-size:12px;
+  transition:transform 180ms var(--ease);
+}
+.vh[aria-expanded=false] svg{transform:rotate(-90deg)}
+.back{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  height:26px;
+  padding:0 8px 0 4px;
+  margin-left:-6px;
+  border-radius:7px;
+  font-size:12.5px;
+  color:var(--text-secondary);
+  white-space:nowrap;
+}
+.back:hover{background:var(--press);color:var(--text-main)}
+.back svg{font-size:13px;transform:none!important}
+
+.vlist{display:grid;grid-template-rows:1fr;transition:grid-template-rows 210ms var(--ease),opacity 160ms}
+.vlist>div{min-height:0;overflow:hidden;padding:2px 0}
+.vlist.shut{grid-template-rows:0fr;opacity:0}
+
+.cc{
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  height:36px;
+  padding:0 10px;
+  border-radius:9px;
+  margin-bottom:2px;
+  cursor:pointer;
+  user-select:none;
+  transition:background-color var(--fast);
+}
+.cc:hover,.cc.menuon{background:var(--hover)}
+.cc:before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:9px;
+  background:var(--bg-panel);
+  box-shadow:var(--paper-lift);
+  opacity:0;
+  transition:opacity 140ms;
+  pointer-events:none;
+}
+.cc>*{position:relative}
+/* 当前视野所在章：浮起的暖白纸片 */
+.cc.cur:before{opacity:1}
+.cc.cur .tt{color:var(--text-main);text-shadow:.35px 0 0 currentColor}
+.cc.flash{animation:fls 1.2s ease-out 1}
+@keyframes fls{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent-main) 65%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+
+.cc .no{
+  width:28px;
+  flex:none;
+  font:500 12px/1 var(--font-serif);
+  color:var(--text-muted);
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+}
+/* 正在落笔的章（当滚去回看别处时，用一枚安静的强调色实心小点标住） */
+.cc .edit-dot{
+  width:5px;height:5px;
+  border-radius:50%;
+  background:var(--accent-main);
+  flex:none;
+  display:none;
+}
+.cc.editing-away .edit-dot{display:inline-block}
+/* 另一分屏正在看的章：细空心小圆点 */
+.cc .peer-dot{
+  width:5px;height:5px;
+  border-radius:50%;
+  box-shadow:inset 0 0 0 1.4px var(--accent-main);
+  flex:none;
+  display:none;
+}
+.cc.peer .peer-dot{display:inline-block}
+
+.cc .tt{
+  flex:1;
+  font-size:13.5px;
+  color:var(--text-secondary);
+  line-height:20px;
+}
+.cc.untitled .tt{color:var(--text-muted)}
+.cc.cur.untitled .tt{color:var(--text-secondary)}
+.cc .w{
+  font-size:11.5px;
+  color:var(--text-muted);
+  white-space:nowrap;
+  min-width:40px;
+  text-align:right;
+}
+.cc.empty .w{color:var(--text-faint)}
+.cc .more{
+  width:22px;height:22px;
+  font-size:13.5px;
+  margin-right:-4px;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity var(--fast),background-color var(--fast);
+}
+.cc:hover .more,.cc.menuon .more,.cc:focus-within .more{opacity:1;pointer-events:auto}
+.cc .ren{
+  flex:1;min-width:0;width:0;
+  height:24px;
+  margin:-2px 0 -2px -4px;
+  padding:0 5px;
+  border:0;
+  border-radius:6px;
+  background:var(--bg-input);
+  box-shadow:0 0 0 2px var(--accent-main)!important;
+  font-size:13.5px;
+}
+
+.dir-foot{
+  padding:6px 8px 8px 14px;
+  flex:none;
+  position:relative;
+}
+.dir-foot:before{
+  content:"";
+  position:absolute;
+  left:0;right:0;bottom:100%;
+  height:18px;
+  background:linear-gradient(transparent,var(--bg-sidebar));
+  pointer-events:none;
+}
+.dir-foot .s{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  height:28px;
+  font-size:12px;
+  color:var(--text-muted);
+}
+.dir-foot .s .ib{margin-left:auto}
+.none0{padding:36px 14px;text-align:center;font-size:12.5px;color:var(--text-muted)}
+
+/* ===== 中央稿面舞台：单屏一座纸岛，分屏两座独立纸岛（5px 缝） ===== */
+#stage{
+  flex:1;
+  min-width:0;
+  min-height:0;
+  display:flex;
+}
+.pane{
+  flex:1 1 0;
+  min-width:300px;
+  background:var(--bg-panel);
+  display:flex;
+  flex-direction:column;
+}
+.pane.inactive .strip{
+  background:color-mix(in srgb,var(--bg-sidebar) 88%,var(--bg-main));
+}
+.pane.inactive .tab[aria-selected=true]{
+  color:var(--text-secondary);
+}
+
+/* 编辑器标签条：清爽克制，单章切入用单枚图标按钮不吵 */
+.strip{
+  height:44px;
+  flex:none;
+  background:var(--bg-sidebar);
+  display:flex;
+  align-items:flex-end;
+  padding:0 8px 0 8px;
+  gap:4px;
+  position:relative;
+  z-index:5;
+}
+.strip .opn{align-self:center;margin-right:2px}
+#ws:not(.noside) .pane:first-child .opn{display:none}
+.pane:not(:first-child) .opn{display:none}
+
+.tab-list{
+  display:flex;
+  align-items:flex-end;
+  gap:3px;
+  min-width:0;
+  flex:1;
+  overflow:hidden;
+}
+.tab{
+  height:36px;
+  border-radius:10px 10px 0 0;
+  padding:0 11px 0 12px;
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  font-size:13px;
+  color:var(--text-secondary);
+  position:relative;
+  cursor:pointer;
+  user-select:none;
+  flex:0 0 auto;
+  transition:background-color var(--fast),color var(--fast);
+}
+/* 主连续流标签：固定宽，滚过章界时旁边标签和右侧控件严格 0px 位移 */
+.tab.stream-tab{
+  width:clamp(164px,21vw,230px);
+}
+.pane.split-pane .tab.stream-tab{
+  width:clamp(132px,15vw,196px);
+}
+.tab.pin-tab{
+  max-width:154px;
+  padding-right:6px;
+}
+.tab:not([aria-selected=true]):hover{background:var(--hover);color:var(--text-main)}
+.tab[aria-selected=true]{
+  background:var(--bg-panel);
+  color:var(--text-main);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--text-main) 5.5%,transparent);
+}
+.tab[aria-selected=true]:after{
+  content:"";
+  position:absolute;
+  left:0;right:0;bottom:-2px;
+  height:4px;
+  background:var(--bg-panel);
+}
+.tab>svg{font-size:14.5px;color:#2b8f9c;flex:none}
+.tab.pin-tab>svg{color:var(--text-muted)}
+.tab.pin-tab[aria-selected=true]>svg{color:var(--accent-text)}
+.tab .tlbl{flex:1;min-width:0}
+.tab .tab-jump{
+  font-size:11px;
+  color:var(--text-faint);
+  opacity:0;
+  transition:opacity var(--fast);
+  flex:none;
+}
+.tab.stream-tab[aria-selected=true]:hover .tab-jump{opacity:1}
+.tab .xbtn{
+  width:18px;height:18px;
+  border-radius:5px;
+  display:inline-grid;
+  place-items:center;
+  font-size:11.5px;
+  color:var(--text-muted);
+  flex:none;
+}
+.tab .xbtn:hover{background:var(--wash2);color:var(--text-main)}
+
+.strip-rt{
+  margin-left:auto;
+  display:flex;
+  align-items:center;
+  height:44px;
+  gap:2px;
+  flex:none;
+}
+.strip-rt .ib{width:28px;height:28px}
+.cm0{
+  width:auto!important;
+  min-width:44px;
+  padding:0 7px;
+  display:inline-flex!important;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  font-size:14.5px;
+}
+.cm0 span{font-size:12.5px;font-variant-numeric:tabular-nums}
+
+/* ===== 纸面视口 ===== */
+.pwrap{
+  flex:1;
+  min-height:0;
+  position:relative;
+  background:var(--bg-panel);
+}
+
+/* 纸面顶部微羽化：即使书眉未出现，滚过上沿的字也柔和淡入纸缘，不硬切 */
+.pwrap:before{
+  content:"";
+  position:absolute;
+  top:0;left:0;right:14px;
+  height:18px;
+  background:linear-gradient(180deg,var(--bg-panel) 0%,transparent 100%);
+  z-index:4;
+  pointer-events:none;
+}
+
+/* 书眉：浮在纸面最上沿，章头滚出视口后才淡入，绝不占正文高度 */
+.rhead{
+  position:absolute;
+  top:0;left:0;right:18px;
+  height:48px;
+  z-index:6;
+  pointer-events:none;
+  background:linear-gradient(180deg,var(--bg-panel) 0%,var(--bg-panel) 64%,color-mix(in srgb,var(--bg-panel) 82%,transparent) 82%,transparent 100%);
+  opacity:0;
+  transition:opacity 160ms var(--ease);
+}
+.rhead.on{opacity:1}
+.rhead-in{
+  width:min(var(--prose-measure),calc(100% - 48px));
+  margin:0 auto;
+  height:34px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+  color:var(--text-muted);
+}
+.rhead.on .rhead-btn{pointer-events:auto}
+.rhead-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  height:24px;
+  padding:0 7px;
+  margin-left:-7px;
+  border-radius:6px;
+  color:var(--text-muted);
+  max-width:78%;
+  transition:background-color var(--fast),color var(--fast);
+}
+.rhead-btn:hover{background:var(--wash);color:var(--text-main)}
+.rhead-vol{color:var(--text-faint);flex:0 1 auto}
+.rhead-sep{color:var(--border-strong);flex:none}
+.rhead-ch{color:var(--text-secondary);font-weight:500;flex:0 1 auto}
+.rhead-w{margin-left:auto;color:var(--text-faint);white-space:nowrap}
+
+/* 滚动容器：关闭原生隐式 scroll-anchor，由我们精确按段锚定，避免双锚打架 */
+.paper{
+  position:absolute;
+  inset:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overflow-anchor:none;
+  scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--text-main) 15%,transparent) transparent;
+}
+.stream{
+  width:100%;
+  padding:0 0 42vh;
+}
+.top-pad{height:40px}
+
+/* 所有正文内容统一居中对齐 var(--prose-measure) */
+.col-in{
+  width:min(var(--prose-measure),calc(100% - 48px));
+  margin:0 auto;
+}
+.stream>.ch-sec:first-of-type>.ch-inner{
+  padding-top:48px;
+}
+.stream>.ch-sec:first-of-type.has-vol>.ch-inner{
+  padding-top:0;
+}
+
+/* ===== 卷扉衬页：通栏淡暖色纸带 + 大字阶衬线，快速滚动一眼辨认 ===== */
+.vol-break{
+  width:100%;
+  background:var(--bg-folio);
+  padding:46px 0 40px;
+  margin:68px 0 44px;
+  position:relative;
+}
+.stream>.ch-sec:first-of-type .vol-break{
+  margin-top:0;
+  padding:36px 0 32px;
+  margin-bottom:38px;
+}
+.vol-in{
+  width:min(var(--prose-measure),calc(100% - 48px));
+  margin:0 auto;
+}
+.vol-eyebrow{
+  font-size:12.5px;
+  font-weight:500;
+  letter-spacing:.22em;
+  color:var(--accent-text);
+  margin-bottom:8px;
+}
+.vol-title{
+  font:600 34px/1.3 var(--font-serif);
+  color:var(--text-main);
+  letter-spacing:.03em;
+  outline:none;
+  border-radius:4px;
+}
+.vol-title:focus-visible{box-shadow:var(--focus)}
+.vol-sub{
+  margin-top:10px;
+  font-size:12.5px;
+  color:var(--text-muted);
+}
+
+/* ===== 两章之间：去掉多余花饰，纯净呼吸留白，悬停左缘淡入插章（0px 位移） ===== */
+.ch-gap{
+  height:68px;
+  display:flex;
+  align-items:center;
+  position:relative;
+  user-select:none;
+}
+.ch-gap .col-in{
+  display:flex;
+  align-items:center;
+}
+.ch-ins{
+  height:26px;
+  padding:0 10px 0 8px;
+  margin-left:-8px;
+  border-radius:7px;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:12px;
+  color:var(--text-secondary);
+  background:var(--bg-sidebar);
+  box-shadow:var(--card);
+  opacity:0;
+  pointer-events:none;
+  transition:opacity 130ms var(--ease),background-color var(--fast),color var(--fast);
+}
+.ch-ins svg{font-size:13px;color:var(--accent-text)}
+.ch-ins:hover{background:var(--bg-hover);color:var(--text-main)}
+.ch-gap:hover .ch-ins,.ch-gap:focus-within .ch-ins{opacity:1;pointer-events:auto}
+
+/* ===== 单章区块 ===== */
+.ch-sec{position:relative}
+.ch-inner{
+  width:min(var(--prose-measure),calc(100% - 48px));
+  margin:0 auto;
+  position:relative;
+}
+.ch-head{
+  margin-bottom:22px;
+  position:relative;
+}
+.ch-meta{
+  height:22px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+  color:var(--text-faint);
+  margin-bottom:4px;
+}
+.ch-sec.is-editing .ch-no{color:var(--text-muted)}
+.ch-no{letter-spacing:.04em}
+.ch-words{color:var(--text-faint)}
+.ch-acts{
+  margin-left:auto;
+  display:inline-flex;
+  align-items:center;
+  gap:2px;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity 130ms var(--ease);
+}
+.ch-head:hover .ch-acts,.ch-head:focus-within .ch-acts{
+  opacity:1;
+  pointer-events:auto;
+}
+.ch-act-btn{
+  height:22px;
+  padding:0 7px;
+  border-radius:6px;
+  font-size:11.5px;
+  color:var(--text-muted);
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  transition:background-color var(--fast),color var(--fast);
+}
+.ch-act-btn:hover{background:var(--wash);color:var(--text-main)}
+.ch-act-btn svg{font-size:12px}
+
+.ch-title{
+  font:600 24px/1.38 var(--font-serif);
+  color:var(--text-main);
+  letter-spacing:.01em;
+  min-height:33px;
+  outline:none;
+  caret-color:var(--accent-main);
+  border-radius:4px;
+  transition:color 300ms var(--ease);
+}
+.ch-sec.just-jumped .ch-title{color:var(--accent-text)}
+/* 没起名的章：静默展示章号，无重复、无催促文案 */
+.ch-title.is-untitled:empty:before{
+  content:attr(data-fallback);
+  color:var(--text-secondary);
+  font-weight:600;
+  pointer-events:none;
+}
+.ch-title.is-untitled:focus:empty:before{
+  color:var(--text-faint);
+  font-weight:400;
+}
+
+/* 正文区 */
+.ch-body-wrap{position:relative}
+.ch-body{
+  font-family:var(--font-serif);
+  font-size:var(--prose-size);
+  line-height:2;
+  color:var(--text-main);
+  caret-color:var(--accent-main);
+  outline:none;
+  min-height:34px;
+}
+.ch-body p{
+  margin:0 0 .78em;
+  overflow-wrap:anywhere;
+}
+.ch-body p:last-child{margin-bottom:0}
+.ch-body :is(em,i){
+  font-style:normal;
+  font-family:var(--font-emphasis);
+}
+.ch-body ::selection,.ch-title ::selection{background:var(--selection-bg)}
+
+/* 空章：紧凑踏实，无任何提示词，未聚焦时仅一线极淡的光标占位 */
+.ch-sec.is-empty .ch-body{
+  min-height:56px;
+  position:relative;
+  cursor:text;
+}
+.ch-sec.is-empty .ch-body:not(:focus):before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:7px;
+  width:1.5px;
+  height:20px;
+  border-radius:1px;
+  background:var(--accent-main);
+  opacity:.30;
+  pointer-events:none;
+}
+
+/* ===== 写作提醒：只挂在活动编辑章的行间，不占高度、不改换行 ===== */
+.rem-layer{
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  user-select:none;
+  z-index:2;
+  --seed:var(--accent-text);
+  --sec:var(--warn);
+  transition:opacity 140ms;
+}
+#ws.norem .rem-layer{opacity:0;visibility:hidden}
+.rem-layer i{
+  position:absolute;
+  height:0;
+  border-bottom:1.5px solid var(--seed);
+  opacity:.42;
+  transition:opacity 140ms;
+}
+.rem-layer i.nk{border-bottom:1.5px dashed var(--sec);opacity:.56}
+.rem-layer .on>i{opacity:.92}
+.rem-layer button{
+  position:absolute;
+  height:15px;
+  padding:0 4px;
+  margin-left:-4px;
+  border-radius:4px;
+  font:500 11.5px/15px var(--font-ui);
+  color:var(--seed);
+  white-space:nowrap;
+  opacity:0;
+  visibility:hidden;
+  transition:opacity 140ms,visibility 140ms;
+  pointer-events:auto;
+}
+.rem-layer .nk button{color:var(--sec)}
+.rem-layer .on button{opacity:1;visibility:visible}
+.rem-layer button:hover{background:color-mix(in srgb,currentColor 12%,var(--bg-panel))}
+
+/* 书末动作：删掉“继续写 / 按拍起稿”，仅留安静的“新建下一章” */
+.book-end{
+  width:min(var(--prose-measure),calc(100% - 48px));
+  margin:0 auto;
+  padding-top:60px;
+  display:flex;
+  align-items:center;
+}
+.end-btn{
+  height:32px;
+  padding:0 12px 0 9px;
+  margin-left:-9px;
+  border-radius:8px;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font-size:13px;
+  color:var(--text-secondary);
+  transition:background-color var(--fast),color var(--fast);
+}
+.end-btn:hover{background:var(--wash);color:var(--text-main)}
+.end-btn svg{font-size:14px;color:var(--accent-text)}
+
+/* 单章模式底部的轻量翻章脚 */
+.single-foot{
+  width:min(var(--prose-measure),calc(100% - 48px));
+  margin:68px auto 0;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+.sf-btn{
+  height:32px;
+  padding:0 10px;
+  border-radius:8px;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font-size:12.5px;
+  color:var(--text-secondary);
+  max-width:42%;
+  transition:background-color var(--fast),color var(--fast);
+}
+.sf-btn:hover{background:var(--wash);color:var(--text-main)}
+.sf-btn:disabled{opacity:.35;pointer-events:none}
+.sf-btn svg{font-size:13.5px;color:var(--text-muted)}
+
+/* ===== 纸页右侧位置标尺：短书逐章刻度 / 长书（300+章）自动切换卷比例轨道 ===== */
+.edge-rail{
+  position:absolute;
+  right:10px;
+  top:50%;
+  transform:translateY(-50%);
+  max-height:calc(100% - 140px);
+  width:16px;
+  z-index:5;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:8px;
+  align-items:flex-end;
+  pointer-events:none;
+}
+.edge-rail.off{display:none}
+.edge-tick{
+  width:16px;
+  height:14px;
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  pointer-events:auto;
+  position:relative;
+}
+.edge-tick.vol-start:not(:first-child){margin-top:8px}
+.edge-tick i{
+  display:block;
+  width:5px;
+  height:2px;
+  border-radius:1px;
+  background:var(--text-faint);
+  opacity:.36;
+  transition:width var(--fast),opacity var(--fast),background-color var(--fast);
+}
+.edge-tick.vol-start i{width:8px;opacity:.58}
+.edge-tick.is-empty i{height:1.5px;opacity:.22}
+.edge-tick.active i{width:12px;height:2.5px;background:var(--accent-main);opacity:1}
+.edge-tick:hover i{width:12px;opacity:.92;background:var(--text-main)}
+
+/* 长书模式：按卷比例分布的轨道 + 位置游标 */
+.edge-rail.long-mode{
+  height:min(360px,calc(100% - 160px));
+  gap:0;
+  justify-content:flex-start;
+  pointer-events:auto;
+}
+.edge-track{
+  position:relative;
+  width:16px;
+  height:100%;
+}
+.edge-vol-mark{
+  position:absolute;
+  right:0;
+  width:16px;
+  height:12px;
+  transform:translateY(-50%);
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+}
+.edge-vol-mark i{
+  display:block;
+  width:7px;
+  height:2px;
+  border-radius:1px;
+  background:var(--text-faint);
+  opacity:.42;
+  transition:width var(--fast),opacity var(--fast),background-color var(--fast);
+}
+.edge-vol-mark.active i{width:10px;opacity:.85;background:var(--text-secondary)}
+.edge-vol-mark:hover i{width:12px;opacity:1;background:var(--text-main)}
+.edge-needle{
+  position:absolute;
+  right:0;
+  width:12px;
+  height:3px;
+  border-radius:1.5px;
+  background:var(--accent-main);
+  transform:translateY(-50%);
+  pointer-events:none;
+  transition:top 120ms var(--ease);
+}
+
+.edge-tip{
+  position:absolute;
+  right:22px;
+  top:50%;
+  transform:translateY(-50%);
+  white-space:nowrap;
+  background:var(--bg-panel);
+  color:var(--text-main);
+  font-size:12px;
+  padding:4px 9px;
+  border-radius:7px;
+  box-shadow:var(--pop);
+  opacity:0;
+  pointer-events:none;
+  transition:opacity 110ms;
+}
+.edge-tick:hover .edge-tip,.edge-vol-mark:hover .edge-tip{opacity:1}
+.edge-tip small{color:var(--text-muted);margin-right:5px}
+
+/* ===== 回到正在写的地方：放在每屏左下角空裕处，永不遮正文、永不撞右下角写作助手 ===== */
+.ret-pill{
+  position:absolute;
+  left:18px;
+  bottom:14px;
+  z-index:7;
+  height:28px;
+  max-width:196px;
+  padding:0 10px 0 8px;
+  border-radius:8px;
+  background:color-mix(in srgb,var(--bg-panel) 90%,transparent);
+  backdrop-filter:blur(8px);
+  box-shadow:var(--pop);
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:12px;
+  color:var(--text-secondary);
+  opacity:0;
+  transform:translateY(6px);
+  pointer-events:none;
+  transition:opacity 160ms var(--ease),transform 160ms var(--ease),background-color var(--fast),color var(--fast);
+}
+.ret-pill.on{
+  opacity:1;
+  transform:translateY(0);
+  pointer-events:auto;
+}
+.ret-pill:hover{background:var(--bg-panel);color:var(--text-main)}
+.ret-pill svg{font-size:12.5px;color:var(--accent-text)}
+
+/* ===== 右侧「本章剧情」岛（默认收起，与 base.html 样式同源） ===== */
+#panel{
+  width:var(--pan-w);
+  flex:none;
+  display:flex;
+  flex-direction:column;
+  transition:width var(--move) var(--ease),margin-right var(--move) var(--ease),opacity 160ms,visibility var(--move);
+}
+#ws.nopan #panel{
+  margin-right:calc(-1 * var(--pan-w) - 5px);
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+}
+#ws.nopan #psash{width:0;pointer-events:none;visibility:hidden}
+
+.p-h{
+  display:flex;
+  align-items:center;
+  height:46px;
+  padding:0 7px 0 16px;
+  flex:none;
+  gap:2px;
+}
+.p-h h2{
+  flex:1;min-width:0;
+  display:flex;align-items:baseline;gap:7px;
+  font:600 16px/1.4 var(--font-serif);
+}
+.p-h h2 small{font:400 12px var(--font-ui);color:var(--text-muted);white-space:nowrap}
+.p-c{
+  display:flex;
+  gap:4px;
+  padding:0 12px 6px;
+  flex:none;
+}
+.ln{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  height:26px;
+  padding:0 7px;
+  border-radius:7px;
+  font-size:12px;
+  color:var(--text-secondary);
+}
+.ln:hover{background:var(--press);color:var(--text-main)}
+.ln svg{font-size:12.5px;color:var(--text-muted)}
+
+.p-body{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  padding:4px 10px 14px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.p-now{
+  border-radius:12px;
+  background:var(--bg-panel);
+  box-shadow:var(--paper-lift);
+  padding:13px 14px;
+}
+.p-now h3{font:600 16.5px/1.45 var(--font-serif);color:var(--text-main)}
+.p-now .pm{font-size:12px;color:var(--text-muted);margin-top:3px}
+.p-kn{margin-top:10px;display:grid;gap:5px;font-size:12.5px;line-height:1.55}
+.p-kn-row{display:flex;gap:8px;align-items:baseline}
+.p-kn-row b{font-weight:600;color:var(--text-main);flex:none}
+.p-kn-row .st{color:var(--warn);flex:none}
+.p-kn-row .st.sd{color:var(--accent-text)}
+.p-kn-row span{color:var(--text-secondary)}
+.p-sec-h{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:4px 6px 0;
+  font-size:12px;
+  color:var(--text-muted);
+}
+.p-bt{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:6px 8px;
+  border-radius:8px;
+  font-size:13px;
+  color:var(--text-main);
+  text-align:left;
+  width:100%;
+}
+.p-bt:hover{background:var(--hover)}
+.p-bt.d{color:var(--text-muted)}
+.p-dot{
+  width:14px;height:14px;
+  border-radius:50%;
+  flex:none;
+  display:grid;place-items:center;
+  font-size:11px;color:var(--ok);
+}
+.p-dot.no{box-shadow:inset 0 0 0 1.4px color-mix(in srgb,var(--text-muted) 65%,transparent);color:transparent}
+.p-cells{
+  margin-top:auto;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:4px;
+  padding-top:6px;
+}
+.p-cell{
+  display:grid;
+  grid-template-columns:15px minmax(0,1fr);
+  gap:0 8px;
+  padding:7px 8px;
+  border-radius:9px;
+  text-align:left;
+}
+.p-cell:hover{background:var(--hover)}
+.p-cell svg{font-size:14px;margin-top:2px;color:var(--text-secondary)}
+.p-cell b{font-size:12.5px;font-weight:600}
+.p-cell small{grid-column:2;font-size:11.5px;color:var(--text-muted)}
+
+/* ===== 写作助手浮窗与右下角胶囊（与 base.html 一致，默认收起） ===== */
+#pill{
+  position:absolute;
+  right:14px;
+  bottom:14px;
+  z-index:29;
+  height:38px;
+  padding:0 15px 0 6px;
+  border-radius:99px;
+  background:var(--bg-panel);
+  box-shadow:var(--pop);
+  display:flex;
+  align-items:center;
+  gap:9px;
+  font-size:13px;
+  font-weight:600;
+  color:var(--text-main);
+  transition:opacity 170ms,transform 200ms var(--ease),right var(--move) var(--ease),visibility 170ms;
+}
+#pill img{width:27px;height:27px;border-radius:50%;object-fit:cover}
+#pill.off{opacity:0;visibility:hidden;transform:scale(.9);pointer-events:none}
+#pill:hover{background:var(--bg-hover)}
+
+#comp{
+  position:absolute;
+  right:14px;
+  bottom:14px;
+  width:352px;
+  height:470px;
+  max-height:calc(100% - 28px);
+  z-index:30;
+  background:var(--bg-panel);
+  border-radius:14px;
+  box-shadow:var(--float);
+  display:flex;
+  flex-direction:column;
+  transform-origin:100% 100%;
+  transition:opacity 160ms,transform 200ms var(--ease),right var(--move) var(--ease),visibility 200ms;
+}
+#comp.min{opacity:0;visibility:hidden;transform:scale(.92) translateY(10px);pointer-events:none}
+#comp .hd0{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px 0 12px}
+#comp .hd0 img{width:24px;height:24px;border-radius:50%;object-fit:cover}
+#comp .hd0 b{font-size:13.5px;font-weight:600;margin-right:auto}
+#comp .msgs{flex:1;min-height:0;overflow-y:auto;padding:8px 14px;display:flex;flex-direction:column;gap:12px}
+#comp .bub{border-radius:11px;padding:9px 12px;font-size:13px;line-height:1.68;background:var(--bg-subtle)}
+#comp .bub.me{background:var(--accent-bg);align-self:flex-end;max-width:85%}
+#comp .cmp0{margin:8px 10px 10px;border-radius:12px;box-shadow:0 0 0 1px var(--border-color);background:var(--bg-input);padding:8px 8px 6px 11px;flex:none}
+#comp .cmp0 textarea{width:100%;border:0;background:none;resize:none;font-size:13px;line-height:1.55;height:40px;display:block;box-shadow:none!important}
+#comp .cmp0 .ft{display:flex;align-items:center;gap:4px;margin-top:4px}
+#comp .cmp0 .md{margin-left:auto;font-size:11.5px;color:var(--text-muted)}
+
+/* ===== 其他场景占位（沿用现有页面） ===== */
+.oth-stage{
+  flex:1;
+  background:var(--bg-panel);
+  padding:32px 38px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.oth-stage h1{font:600 22px/1.4 var(--font-serif)}
+.oth-stage p{font-size:13.5px;color:var(--text-muted);max-width:480px;line-height:1.7}
+.btn{
+  height:32px;
+  border-radius:8px;
+  padding:0 13px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  font-size:13px;
+  font-weight:500;
+  background:var(--bg-panel);
+  box-shadow:var(--lift);
+  white-space:nowrap;
+}
+.btn:hover{background:var(--bg-hover)}
+.btn.p{background:var(--accent-main);color:var(--text-inverse);box-shadow:none}
+.btn.p:hover{background:color-mix(in srgb,var(--accent-main) 88%,var(--text-main))}
+
+/* ===== 弹出菜单、批注浮层、写作提醒卡片、快速跳章浮层 ===== */
+.menu{
+  position:fixed;
+  z-index:90;
+  background:var(--bg-panel);
+  border-radius:11px;
+  box-shadow:var(--pop);
+  padding:5px;
+  min-width:200px;
+  animation:mn 110ms var(--ease);
+}
+@keyframes mn{from{opacity:0;transform:translateY(-4px)}}
+.menu button{
+  display:flex;
+  width:100%;
+  height:30px;
+  align-items:center;
+  gap:8px;
+  padding:0 9px;
+  border-radius:7px;
+  font-size:13px;
+  text-align:left;
+  color:var(--text-main);
+  white-space:nowrap;
+}
+.menu button:hover,.menu button:focus-visible{background:var(--wash2);box-shadow:none}
+.menu button.danger{color:var(--danger)}
+.menu button svg{font-size:14px;color:var(--text-muted)}
+.menu button.danger svg{color:inherit}
+.menu button .ckm{color:var(--accent-main)!important}
+.menu .no-i{width:14px;flex:none}
+.menu .rk{margin-left:auto;padding-left:16px;font-size:11.5px;color:var(--text-muted)}
+.menu .sep{height:6px}
+.menu .hdr{padding:6px 9px 3px;font-size:11.5px;color:var(--text-muted)}
+.menu.vols{max-height:min(420px,calc(100vh - 120px));overflow-y:auto;min-width:228px}
+.menu .mq{
+  position:sticky;top:-5px;z-index:2;
+  display:flex;align-items:center;gap:8px;
+  height:36px;margin:-5px -5px 3px;padding:0 12px;
+  background:var(--bg-panel);font-size:13.5px;color:var(--text-muted);
+}
+.menu .mq input{flex:1;min-width:0;border:0;background:none;font-size:13px;color:var(--text-main);box-shadow:none!important}
+
+/* 批注浮层 & 提醒详情卡片 */
+.pop-card{
+  position:fixed;
+  z-index:90;
+  background:var(--bg-panel);
+  border-radius:13px;
+  box-shadow:var(--pop);
+  padding:14px 16px;
+  width:308px;
+  animation:mn 120ms var(--ease);
+}
+.pop-card h4{font:600 15px/1.45 var(--font-serif);color:var(--text-main)}
+.pop-card .sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+.pop-card .citem{margin-top:10px;padding:9px 11px;border-radius:9px;background:var(--bg-subtle);font-size:12.5px;line-height:1.6}
+.pop-card .citem small{display:block;color:var(--text-muted);font-size:11.5px;margin-bottom:3px}
+.pop-card .acts{display:flex;gap:4px;margin:10px -6px -4px}
+.pop-card .acts button{height:28px;padding:0 9px;border-radius:7px;font-size:12px;color:var(--text-secondary)}
+.pop-card .acts button:hover{background:var(--wash);color:var(--text-main)}
+.pop-card .acts button:first-child{color:var(--accent-text);font-weight:600}
+
+/* 快速跳章浮层（Ctrl+K / 点书眉 / 点已选中主标签 / 目录查找） */
+#jump-ov{
+  position:fixed;
+  inset:0;
+  z-index:85;
+  background:var(--overlay-bg);
+  display:flex;
+  justify-content:center;
+  align-items:flex-start;
+  padding-top:min(11vh,86px);
+}
+.jbox{
+  width:min(500px,calc(100vw - 32px));
+  max-height:min(540px,74vh);
+  background:var(--bg-panel);
+  border-radius:14px;
+  box-shadow:var(--float);
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.jbox-in{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  height:46px;
+  padding:0 14px;
+  color:var(--text-muted);
+}
+.jbox-in input{
+  flex:1;min-width:0;
+  border:0;background:none;
+  color:var(--text-main);
+  font-size:14px;
+  box-shadow:none!important;
+}
+.jbox-meta{
+  padding:0 14px 6px;
+  font-size:11.5px;
+  color:var(--text-faint);
+  display:flex;
+  justify-content:space-between;
+}
+.jbox-list{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  padding:2px 8px 10px;
+}
+.jbox-vol{
+  font:600 12px/1 var(--font-serif);
+  color:var(--text-muted);
+  padding:10px 10px 5px;
+}
+.jbox-item{
+  width:100%;
+  height:36px;
+  padding:0 10px;
+  border-radius:8px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  text-align:left;
+  font-size:13.5px;
+}
+.jbox-item:hover,.jbox-item.sel{background:var(--wash2)}
+.jbox-item .jn{width:30px;font:500 12px var(--font-serif);color:var(--text-muted)}
+.jbox-item .jt{flex:1}
+.jbox-item .jw{font-size:12px;color:var(--text-muted)}
+.jbox-item .jcur{
+  font-size:11.5px;
+  color:var(--accent-text);
+  padding:1px 6px;
+  border-radius:5px;
+  background:var(--accent-bg);
+}
+
+/* 轻提示 / 撤销条 */
+#toast{
+  position:fixed;
+  left:50%;
+  bottom:22px;
+  transform:translate(-50%,8px);
+  background:var(--text-main);
+  color:var(--text-inverse);
+  font-size:13px;
+  padding:8px 14px;
+  border-radius:10px;
+  z-index:99;
+  opacity:0;
+  pointer-events:none;
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  transition:opacity 150ms,transform 150ms;
+}
+#toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#toast button{
+  color:var(--accent-main);
+  background:var(--bg-panel);
+  padding:2px 8px;
+  border-radius:6px;
+  font-size:12px;
+  font-weight:600;
+}
+
+/* ===== 1180px 窄宽自适应（确保零溢出、版心不变窄不换行） ===== */
+@media(max-width:1240px){
+  :root{--side-w:234px;--pan-w:292px}
+  #top .vs .tb{padding:0 8px}
+  #top .act{padding:0 8px!important}
+  #top .gapx{width:2px}
+  .vh .vw-full{display:none}
+}
+@media(max-width:1120px){
+  #top .act{width:28px;padding:0!important;justify-content:center}
+  #top .act span{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5h16M4 12h16M4 19h16"/></symbol>
+<symbol id="i-feather" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1zM16 8L2 22m15.5-7H9"/></symbol>
+<symbol id="i-book-marked" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 2v8l3-3l3 3V2"/><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></g></symbol>
+<symbol id="i-network" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="6" height="6" x="16" y="16" rx="1"/><rect width="6" height="6" x="2" y="16" rx="1"/><rect width="6" height="6" x="9" y="2" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3m-7-4V8"/></g></symbol>
+<symbol id="i-columns-3" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18m6-18v18"/></g></symbol>
+<symbol id="i-sparkles" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4m2-2h-4"/><circle cx="4" cy="20" r="2"/></g></symbol>
+<symbol id="i-drama" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 11h.01M14 6h.01M18 6h.01M6.5 13.1h.01M22 5c0 9-4 12-6 12s-6-3-6-12q0-3 6-3c6 0 6 1 6 3"/><path d="M17.4 9.9c-.8.8-2 .8-2.8 0m-4.5-2.8C9 7.2 7.7 7.7 6 8.6c-3.5 2-4.7 3.9-3.7 5.6c4.5 7.8 9.5 8.4 11.2 7.4c.9-.5 1.9-2.1 1.9-4.7"/><path d="M9.1 16.5c.3-1.1 1.4-1.7 2.4-1.4"/></g></symbol>
+<symbol id="i-highlighter" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m9 11l-6 6v3h9l3-3"/><path d="m22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></g></symbol>
+<symbol id="i-scroll-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M15 12h-5m5-4h-5m9 9V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></g></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></g></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0a2.34 2.34 0 0 0 3.319 1.915a2.34 2.34 0 0 1 2.33 4.033a2.34 2.34 0 0 0 0 3.831a2.34 2.34 0 0 1-2.33 4.033a2.34 2.34 0 0 0-3.319 1.915a2.34 2.34 0 0 1-4.659 0a2.34 2.34 0 0 0-3.32-1.915a2.34 2.34 0 0 1-2.33-4.033a2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></g></symbol>
+<symbol id="i-panel-left" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></g></symbol>
+<symbol id="i-list-filter" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2 5h20M6 12h12m-9 7h6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m21 21l-4.34-4.34"/><circle cx="11" cy="11" r="8"/></g></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-7-7v14"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></g></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9l6 6l6-6"/></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m15 18l-6-6l6-6"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></symbol>
+<symbol id="i-locate" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M2 12h3m14 0h3M12 2v3m0 14v3"/><circle cx="12" cy="12" r="7"/></g></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8"/></g></symbol>
+<symbol id="i-file-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5M9 15h6m-3 3v-6"/></g></symbol>
+<symbol id="i-folder-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m-3-3h6m5 7a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="i-columns-2" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></g></symbol>
+<symbol id="i-message-square-text" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM7 11h10M7 15h6M7 7h8"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 6L6 18M6 6l12 12"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></g></symbol>
+<symbol id="i-scroll" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></g></symbol>
+<symbol id="i-book-open" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 7v14m-9-3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4a4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3a3 3 0 0 0-3-3z"/></symbol>
+<symbol id="i-arrow-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 12l7-7l7 7m-7 7V5"/></symbol>
+<symbol id="i-arrow-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14m7-7l-7 7l-7-7"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4"/></symbol>
+<symbol id="i-trash-2" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 11v6m4-6v6m5-11v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 6L9 17l-5-5"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></g></symbol>
+<symbol id="i-stethoscope" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M11 2v2M5 2v2m0-1H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></g></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"/></g></symbol>
+<symbol id="i-git-branch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></g></symbol>
+<symbol id="i-user-round" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></g></symbol>
+<symbol id="i-message-square" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-clipboard-list" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2m4 7h4m-4 5h4m-8-5h.01M8 16h.01"/></g></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14"/></symbol>
+<symbol id="i-picture-in-picture-2" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/></g></symbol>
+<symbol id="i-panel-right" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></g></symbol>
+<symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 5H3m9 14H3M14 3v4m2 10v4m5-9h-9m9 7h-5m5-14h-7m-6 5v4m0-2H3"/></symbol>
+<symbol id="i-chevrons-down-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m7 20l5-5l5 5M7 4l5 5l5-5"/></symbol>
+<symbol id="i-book-down" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 13V7M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="m9 10l3 3l3-3"/></g></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+<symbol id="i-corner-down-left" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></g></symbol>
+</svg>
+
+<div id="demo" role="toolbar" aria-label="演示条，不属于产品"></div>
+
+<div id="app">
+  <header id="top"></header>
+  <div id="body">
+    <div id="ws" class="nopan">
+      <nav class="isl" id="dir" aria-label="目录"></nav>
+      <div class="sash" id="dsash" role="separator" tabindex="0" aria-orientation="vertical" aria-label="拖动调整目录宽度"></div>
+      <div id="stage"></div>
+      <div class="sash" id="psash" role="separator" tabindex="0" aria-orientation="vertical" aria-label="拖动调整本章剧情宽度"></div>
+      <aside class="isl" id="panel" aria-label="本章剧情"></aside>
+      <section id="comp" class="min" aria-label="写作助手"></section>
+      <button id="pill" data-a="cmax" aria-label="展开写作助手"></button>
+    </div>
+    <div id="oth" hidden></div>
+  </div>
+</div>
+
+<div id="jump-ov" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+const LYRA = "data:image/webp;base64,UklGRvIQAABXRUJQVlA4IOYQAADQPQCdASqAAIAAPmEoj0UkIqEXS5YoQAYEsgBfIxisX04zZ8sfujFPl/Pv+jPbdeY79nvVj9Kv9v9IDqZfQp6XL+5edvg7XGr9h4S+JX2Vna41+x7Ua+Y/eD+D5od8fy11CPaO8LgB+vXflapXhv2AP1i9Mv+R4WvpnsB/qH0ddBz1/7CX67dbhltoo11HhJ0FWV9bcj0Gw/P8WAadRZAde84l/ZdtD/b7dol/0yJz5YQ8tqx6OrQAG3+yCvawZZiQ22L78Jga1N7AfKg6drEJVieTRGCyPziK5jH3fbXeFgkHAmnhHUAfk2HMiJ9JxUxHnf1XOzAlLlWYcyIWsON3xDN5GdYOiDlrt246EVhUkX/nTu0ja7gbatnXkE/Z5E+dnHQhwCJxZ81hnLYRbqdr0iAuen0dorl/6dv8SKDltm4xIfyuc5P1f0sQPvAe/qbA0SXBWTB5lUo9u6bVxWDNEcQRsWm75YD3DcH6eVr5uGPSD5g+3znzZ50njJg/iqFOoTkG2HMsvX9u9vCeeZIj0haaAVXttBs+5EVJPwI5nNy1NtFxcg/IA2Hgq7T8TpjVmL+20j/rnPuW39a0PKpIMTTyHpZ8N+G6bTMXh2GxgYDhWG9Q2cj8urClDm0HY5F7K4Pcc8RkehKNkRU6MZR3nqorFytzAAD+/+44ZPYlG+By2md5CyrIRMPny46ySt+9yEunMk7opT5auy9RbnAF8bErblEitExdArRy12x/Bm8gxlqnfkQe+miyFtfJHIadpY0trNs6hvzUuKVTQG6733nP2Ck0ub2jO9GnwsA6pgf6faAHiIvybaos6qvD91M+sMi7rU+NfDvPr3iJhrgT79YG/acAGmXZvXYMirySdtvumcvBL9VdmzMsWdH4vnOJAgwYlOLkb61enzrnJ0j/brOTDrYao6oCiQ9UoGmUmm2ec/R3Gfdg5BFVsSa4I+StNWbX3MTAah7cNpDOLY2H0iru9Kn4/1s7euFz/z4igD2qZn9mqQXcWiOEHN6hrkPkCEsvaPoMFAsFz5Dvj1H1I+Az5WAITBxcoSIF6FhdakobnoHINVZ44kjZbOy4sxLRd5Lu0AhR+HH3DI4s7zozUMsOni+dmfmb1VX9tUTWnfmZcZ4Pqo3brlv/VhA7//2I4NheW3EcnlpifqN+ZTBJ5mxUcBKTlchEnPT+7YOrvM/XWnsqbG6MmdOK4ecRn/e0dbfmf0yL/0706GrjU6bqcycIRYoC8ZI7p6pvQvY2fvt88u/9fWTfidSADwjczcSctl3LzSVL2mxLxnACdCH7cMyKC4Nv2+NGjufwhYC/hIA0D6sdLarif8dCIvrIa4+nAziX25ogjVe53s6RSc61R1Qo/QhZLVcU/OMX7WTuNij0+Np/f6W6pdTUx+DkwtJ3Ey38KHOeC8M9I9Rqho1nIESKwHI6Ph/8b0xyxk01sq+VjJn/Fuu1SiLQ6LBcP4BmciddLk5iHdQsfF/GmlN5MgoxFP4UEdOtWeNmPbzzI+vKJ+rxypqm+UHPcup3fm/o6CZCF3s8fd9iWmMT34geScr67TcT80V0rCABHH9WRC8LTzapXV36gDgdthfzcraxHnXFAilRt1MSF1aAQYwQ3MxOL7MLNJWwWnwszDXDe/3wctFK6bgsOELKm3XHYs1+Wxu23uh6P91aOkYr1qix1Fa5dy4tIfVEMsQLzhtt5UqtIXe8GxVlmpU/hLrFqwYqUlZkLAe3PiAos1UQYnyAS23OlFRuGlUKgPJlwUe4t4obwveobs0E90iLRE0IKFOvXn5kWX//duee2w3nBjsO5UO9/u/8s3DbHBGRomSgHAXYoaiUhaH2i8ZhBY6Zh9e1kQeAgJ6JW4n0CtEpGvobvZBSDY6noPWd7zqkqQD/GLsY+HL8VFniMQplAk648ces6G6z80KhgodPHMLFAppcYmyUe+7TQ4jJGZwWSA+AtceJYAUbtaXzR95aH9JDiWW8kWPJzSQ0FzkSNs8/q5an3oX+/zNXqiQ8/vPZdtH0wQnAn1GEuGDoXpqSLuCn7xjB9TH04cFxsHSDporJqXWb4JU6hOIAtYcOeqPrImmo0Qs2dwk7f8KhmHyT9r4Ru2LzrrLJ0PpMIcmTWovilGwSv1+b99x4FX/jPCYm5hw/sWrtk+3vkmAUMg0ldJUlIMrp4SuOc8obMXwGN/t/cij01HxuKsMt9Yb3D/MIQdIfuO9kGbcXziu2IKbEk5m3OfO8d7QlqgIKQ023hpKwPnDFzhGDRDl18/88InMqWpOet2rkqxUvHLwhPZlthGyJuHOVuUUeXWx0H33/uBnNjJi4lJMU0KfosRFwhtZXBqgZQ6FlzMiAiZiQR45+UUHqEl09XVEb8uiv+P0BvMJTWgnLepTIrFZe8h9PzoDwV08jttfvFZLf9ZPWAAp85kKCZVutGfX11zBmDz/90hEplDH3WQQdfenmBiCefyPXVDP1eWQlivOK4zKkKg5GwnvMAv8hiEEjbLOINQCv0NWFDia+7G+sQf1kk1bt5EtR/nbd3+ZeAheWNJWq1zKl/3h7G9hPWYAmiTD5VE3hxsDaVounqpxBixtht6vtWmWI90fot4xGT7Pp6qSUYCg6gcu1+JHlz7Ao8OZL+JhASuBRL4Wd879qvhLvDPkAwcWgJNOdFkqrIyK5JoUYp5uj6kkwCz92nbuFxTiZV1DzTqd6hi8MmZ1YzkMlKrhQgahEc0HywelykAnOI6UKKFZ4Dp2NHL3lboiJZhlWCBDSWglw71c74OiJtP888tIfUYUQXtwhfP/yYsbgzXeA/2bpxD9KgJIxow0o6k6SswawmhQIzVmtDLkqfhTvaEclTm88KqEdK6iaHifCMRG/Y9kh8upWoYyfZ4ki7Zb9uaXnTO2mrAbGq5OZ0l0e64kAhG29mEsx6HOFBFsolblSDXo1CCW+w76C1GtGwQkvKvDfmYOaZL2pi3rksWGhZQ2T7nU60MP1/ub4IukJR06XBl5E8K5HSNgLRSs+JKH2erPyvkYxIW0BgrY2mB9XHJkXKz5qf3s4JOPb0gUJX2JeSjZHuSIlq8/HLtfWpf6H2DSsCg+gMTD1dMgo/Qj4jyrZq17zF9Weuox4Jqbp3d0xmGhYybuuX69YKsotWOyOE6ci30bx5WHcIj89QkALzHNgH6OCqtOKd/cCPOsfxxBubTUZIKVqodCoaJa8gFkqsFWU0/9ggBHkYT2cT/KVjkdSd9gREL72wBDGNjx2rlXdqGzOWgW4AubAtZcMAlDDOkZ11hr47kIqxXC4LUnMyzCM9MbAdry/UWEuu4BlUwvNIGIiHYxq2cElotyMdibXoO07Uriy6h3E0wFZoa4TXWSfWMu3HoxR3kSYKrTTss5qZ6VVj+ugUHG4ENILb6ZBdnTPzveOXx2eQ/K2FR4/IaX3uZueAwaniuMlBv9JaLQUprc61DOYb2wcsyXbNQ2WRzpVSKJpRtQT0JE8pjHMcaaNEe57G/9SZ0lDaFnU7OR9MePWhvZCJgawGUF4+W6ojiPQ2Ipd0G/qpPuYwwzFPFQVM0rBbT11b3vhMkMpAbZaV3ef9gPo811KJVSUTCSyHYe4fhyPmds2pJQiuhGCRoTFjpwimTPeCYJwPANpS/KPBOaSw2SOUA15O5otqe37jWiY4Vs1YXj3CRmokW8AMBRvL/6jLbd/1D+9/CmdKcdNEk49LJfNfFR88KET2zS8ANuo/aRJtuLtpSP/enibO5yj2PPHRTm5eOE6PjdBsuwJD0hB3IC3+8GxEYFPi7mgVgK46iInFkg0wPLNe+gpne7Y3FZNCldEFJxaanh70LsebNThExPGhGhzlXR8bK0NTiPuw2GS0G7q1pa2kY5jBZMfsLaXxfbFwTEmsEXstnRPIwMLaSFv9lMLQsnfnLoWNWQLwWM2H887mY7Q49dv2aTK5x7enakOLUee5wEjg5gFlGOtLLFxZPfyETUe6U8cYZAyNVMWDDt5SP3UTfKs83N/uCrejyxsUNN/mHFFhAbmz7NPqhqxLetwvjiW+DUgfhuqgYg0wQuO+9+faaaMmXIxCF6r923eV/d0izkMypvHhuufbWn0fCEVrjUjQ6J5hiupOuXvy8pH3/2RpwirkNUnvxHpRjPXSkJHmE/GhHQ8zUFjpLENWJW110ylQsn47p/3Q2Pyz4kP5jT5SYbllEmtjoUMBPf6P0TiO1xQTznYkRpt7BzOmX1vQWBSUKIRJaVZXlHNkzWXHtHQxeyvZs5AHNHbT56VptiSU5l4+4r3qNoT7wlpF6JEMGjY2Cf5xiZUw9prdBQ1YYc6L+osC6/10BILHVTHNoqfuoh+FHkDkYpyI2SzukE4bu9lZ40aQ89xrXNeNg2qrEi3Gcp9muxg/ODCYrNYsSjppQAfWPgvTTHIWbAnGTyYdVUlb2wzpx25H9RLevrufOYf3Z6/oTVlhIIX7FiQchrbX/eZqMPxVLKtgJ1jqkbqRBIxErLX1DD3WYDJ+kcXTOf9EcLb+cHiSou/JdosGsj8IbrWyQu80EwnSiWiA5rsgzqV2OLT0ZTOA2+Ni6w0ltBgK7ZKildhvyMTXnS3H6z/lXFXX8I+8vI3GqrZqnvz82lEOyulqfGfZMVUzVwHTqyOOSnlKkxNawoik6pZVNYY02kkLhqz8vkG0wdgIgQZncrlF8DDT7qeoFJYKdkzV9b/zndBugybVX1zUp7izFN49HECmjwum0Rp8sgoGQld3Br6b26Vop5Bqdj3widefZCBv1u0wlGywJ/ByVxDAmj3UjJrmkjjq0CoNltAEqimaqVlF0wVb31CNUdx3+9qWuSPcUhKA0gOOWbrKGRrBEp6x4xEVFvh2nKk/RYo8EBXoKQGs7IoIIPwMsLh1lZ6M+m3JintaMvmRztbIcAbz42MeJxSy7A2LymJIwXQVTKiDi/AgkvV0A5nMHhW4O0UVyi+wjiv4p6Pya3C3hLkhLeMyhmS9AYvpMHAwPVkqm1blDV7FEM6HE/KceMdTJSCYeAmLGFT/FS1lFPJNrjg2zaHAtwYror1lVBFKQ0d4pkp0H3xDFiNYGG43N8eHEv+Cl4u7zid5EpYOC5cXroGxYFuhvOG8o3ZhtSGavGeXHMLEScnpZZtV/Ff6WKZn/mhBbYn/Nklj1UiL3BReZiZSSJeu6bwQpU544uJkwrAlOafQC1pJcPtoAqCxRvQdrAFByctLXYOPx4g/LM2TKi15I+D1LIc2SAf70vM1ph5eC1OZzcmjxCy9EdIJZ/kxLPEF2U+rE5mR6FZp1z7OSVeq8+d9L949VBF7hsyyNWWHGQwDmkj4ZKT1kqZg11bVe0ZZBOOCNYbj89vw6/3hsu86rZR1KPMzX22ptbzp1Xkv4B1Mqn3BKtRqiaFFsxQeGACU4af99cBHFE2HTvJWVDCTmrwXfR3fNpJ/1J5o46/elOFeYQ/22IcC3sqLpOwWQzfVg2TPkgQi4cwNb3kWHWddpwAbcXCvPVYvDu0MTWNIRXVzHmnYFXnIwl0tFREkstqn+EO6nJzxeswCXZlsc4UhUAA/HzLlwa06wEm52TW6kRFVA4eGEGTFXhr/lhNcIyft5TOchSlK3Xj2FpwnFIRW7cRd6G6A3RqeiNFusHV/XXC3PMe/IwBp9H52RWWsz/SY3uTjhzH95X17U24xcQ4m75P0W/88arz71XFzZzNYthweaCgtlACG2HDOzyxmVtziOiN+lCvFkb4VT7i1LJAjicB9qspeaCduJqCWiDbjJUQ4qsQAAA=";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const ic = n => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const clamp = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v));
+const cn = n => { const d='零一二三四五六七八九'; return n < 10 ? d[n] : (n < 20 ? '' : d[n/10|0]) + '十' + (n%10 ? d[n%10] : ''); };
+const countWords = ps => ps.join('').replace(/\s/g, '').length;
+
+const SCENES = [
+  ['writing','写作','feather'],
+  ['canon','设定','book-marked'],
+  ['cause','因果','network'],
+  ['arrange','编排','columns-3'],
+  ['agent','Agent','sparkles'],
+  ['play','扮演','drama']
+];
+
+/* ===== 9 章两卷精修底稿（保留完整原文，含长章、短章、未起名章、空章） ===== */
+function makeBaseVols() {
+  return [
+    {
+      id: 'v1', no: '第一卷', name: '伪装日常',
+      ch: [
+        {
+          id: 1, title: '好哥哥真难当',
+          ps: [
+            '锅里的蛋煎得有点焦。星瑕把边上那圈黑的切掉，装进星瑾的盘子，又倒了一杯热牛奶放在旁边。',
+            '“吃完再走，今天降温。”',
+            '星瑾坐下来，看了一眼盘子，没动筷子。“我说过不吃煎蛋。”',
+            '“上周你还说想吃。”',
+            '“上周是上周。”她把牛奶喝了一半，拎起书包往门口走，“晚上不用等我。”',
+            '门关得不重，屋里却一下子静了。星瑕站在桌边，看着那只没动过的煎蛋。',
+            '哥哥真难当啊。',
+            '等楼道里的脚步声走远，星瑕回到自己房间，反锁上门，松开了维持一早上的认知滤镜。镜子里那个瘦高的少年像水面一样晃了晃，散开了。银白的长发垂到腰际，肩膀窄了一圈，睡衣的袖子长出一截。',
+            '维持哥哥的样子不难，难在一刻也不能松。一早上下来，魔力又少了一点。',
+            '书桌上放着一本《如何做个好哥哥》，书脊还是新的。星瑕把它抱到阳台，在藤椅上坐下。风把几缕银白的头发吹到书页上，她拨开，翻到折了角的那一页：',
+            '“第三条：不要和青春期的妹妹讲道理。”',
+            '……已经讲过了。',
+            '手机震了一下，是银行的月度提醒：账户余额 41,800 联邦币。做魔法少女那几年赚的钱，大半砸进了研究，剩下这些，过日子够用。',
+            '她想了想，点开和彗的对话框。',
+            '“问你个事。怎么做一个好姐姐？”',
+            '彗回得很快：“？你不是哥哥吗”',
+            '“你就按姐姐说。”',
+            '过了一会儿，屏幕上跳出一串：',
+            '1. 适度示弱\n2. 用钱说话，用行动办事\n3. 给面子，但别惯\n4. 说心里话\n5. 被抱着哭，钻被窝说悄悄话',
+            '星瑕盯着第五条看了很久，把它划掉了。这条哥哥做不了。',
+            '剩下四条，看着都不难。'
+          ]
+        },
+        {
+          id: 2, title: '用钱说话',
+          ps: [
+            '星瑕决定从第二条开始。用钱说话，这条最简单。',
+            '下午她出了一趟门。先去银行办了一张卡，存进两万联邦币，又绕到街角那家蛋糕店。那是星瑾小时候最喜欢的店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，店员问要不要写字，她想了半天，写了“给星瑾”。',
+            '回家前，她在楼道的镜子里把银白的长发拢进帽子，重新罩上滤镜。哥哥的样子回来了。',
+            '晚上七点，星瑾进门，看见桌上的蛋糕，和压在蛋糕旁边的那张卡。',
+            '“这是什么？”',
+            '“零花钱。”星瑕说，“以后想买什么就买，不够再跟我说。”',
+            '星瑾没去碰那张卡。她看着蛋糕上的字，看了很久。',
+            '“你以为钱能买到什么？”',
+            '“我不是——”',
+            '“你走的那几年，一个电话都没有。”她的声音很平，“现在回来了，给我两万块，就当什么都没发生过？”',
+            '她回了房间，门又关上了。蛋糕在桌上放到半夜，奶油塌了一角。',
+            '星瑕坐在餐桌边，手机亮了一下，是消费提醒：余额 19,800。',
+            '她这才想起来，蛋糕店的价目表，她根本没看。',
+            '第二条，好像也不太对。'
+          ]
+        },
+        { id: 3, title: '', ps: [] },
+        {
+          id: 4, title: '停电的夜',
+          ps: [
+            '十月的雨下得很沉，天刚擦黑，整条街的路灯忽然齐刷刷灭了。',
+            '老小区配电箱本就不稳，冰箱发出一声很轻的嗡鸣，停了下来。屋里暗得很快，只剩窗外雨丝映着远处主干道的一点橘色反光。',
+            '星瑕坐在客厅地毯上，手里还攥着半张修补魔力回路的草图。停电的那一秒，维持在体表的认知滤镜轻轻抖了一下——不是因为害怕，是她刚才分神算公式，魔力输出短了一拍。',
+            '“哥？”',
+            '星瑾的房门拉开一条缝，声音隔着黑暗传过来，比平时放低了一点。',
+            '星瑕立刻把草图折进袖口，顺手稳住滤镜，等喉结和声线都压回少年那一边，才应了一声：“跳闸了。别摸黑出来，地上有书。”',
+            '门缝静了两秒，还是开了。星瑾端着手机走出来，屏幕调到最暗，照着她半边下巴。',
+            '“配电箱在楼道？”',
+            '“整条街都黑了，不是咱家的问题。”星瑕起身往厨房走，借着一点微光在橱柜最底层翻出两根搬家时剩下的白蜡烛，还有一只缺了口的瓷碟。',
+            '火柴划亮的时候，橙黄的光猛地跳了一寸，把两人的影子同时拉高，投在发白的墙面上。星瑕下意识侧过半边身子，怕烛光太近，照出滤镜边缘那点细微的折射。',
+            '可星瑾没有看他的脸。她蹲在茶几边，帮着把蜡烛底烤软，稳稳按进瓷碟正中。',
+            '“以前在姑母家，停电了也是点这种蜡烛。”她说，“她不让开手机手电筒，说费电。”',
+            '星瑕拿着火柴盒的手顿住了。盒身上印着老街杂货铺的红字，边角已经磨得发毛。',
+            '“她平时……对你不好？”',
+            '“也没有多不好。”星瑾往后靠在沙发沿上，膝盖并得很拢，“就是不肯多买一双拖鞋，也不肯多留一盏廊灯。我每天晚上回家，都得先听听屋里有没有动静，再决定要不要换鞋。”',
+            '屋里安静下来，只听见雨点打在空调外机铁皮上的脆响。蜡烛烧得稳，偶尔爆出一粒很小的灯花。',
+            '星瑕很想说点什么。想说那三年她不是不想写信，也不是在外头躲清静；想说高塔的隔离窗连风都透不进来，更别提电话线。可话到了嘴边，又被滤镜一道压了回去——哥哥没有去过高塔，哥哥只是“在外地打工”。',
+            '“以后走廊那盏灯一直开着。”星瑕说，“电费我交。”',
+            '星瑾抬头看了他一眼。火光在她眼里晃了一下，很快又垂下去。',
+            '“你这人说话总这样。”她小声说，“要么一分不给，要么全往桌上推。”',
+            '星瑕一时接不上话，只好去厨房烧了一壶冷水。老式燃气灶不受停电影响，蓝火“呼”地窜起来，给冷清的夜里添了点暖气。等水开的时候，他倒了两杯白水，又摸出一包没拆封的桂花糖，推到茶几中间。',
+            '这一回，星瑾没有走回房间。她拆了一颗糖含在嘴里，盯着墙上摇晃的烛影看了很久。',
+            '十一点半，外头忽然传来一声闷响，整条街的路灯重新亮了起来。客厅顶灯跟着一闪，把那点柔和的暗影瞬间洗净。',
+            '星瑕下意识眯了眯眼，手指在膝盖上收紧。刚才水汽太重，魔力比平时掉得快，他能感觉到发梢的伪装已经有些发涩。',
+            '“来电了。”星瑾站起身，把蜡烛轻轻吹灭。一缕白烟笔直往上飘，散在暖黄的灯光里，“我去睡了。”',
+            '走到门口，她又停了一下，没回头。',
+            '“明天早饭，煎蛋也行。别煎糊就行。”',
+            '门合上了。星瑕坐在原地，对着空了一半的瓷碟发了会儿呆，忽然觉得，彗写的那五条，好像一条也没用上。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'v2', no: '第二卷', name: '穹顶之下',
+      ch: [
+        {
+          id: 5, title: '家长会与旧账',
+          ps: [
+            '周五下午两点，教学楼走廊里挤满了穿深色外套的大人。星瑕站在高二（三）班门口，低头又拉了拉衬衫领口。',
+            '这件外套是按少年的尺码新买的，肩线垫得稍微宽了一点，刚好遮住滤镜下偏单薄的骨架。唯一麻烦的是袖口太长，一抬手就会滑下去半寸。',
+            '“请问是星瑾的家长吗？”',
+            '林老师抱着一沓成绩单走过来，目光在他脸上停了一瞬，带着点礼貌的惊讶，“您看着好年轻，是哥哥？”',
+            '“嗯，我刚从外地回来，以后家里的事我来管。”星瑕微微欠身，语调放得很稳。',
+            '“那就好。”林老师松了口气似的翻开名册，“星瑾这学期成绩其实一直稳在前十，就是话比去年少了很多。上个月填紧急联系人，她空了半天，最后只写了她姑母的座机。”',
+            '走廊尽头的楼梯口传来一阵急促的高跟鞋声。星瑕顺着声音看过去，正好撞见一个提着棕色皮包的女人快步走来。',
+            '姑母一眼就认出了这张“哥哥”的脸。她脚步猛地顿住，眉头拧成一团，三步并作两步走到近前，声音压着火：“你怎么在这儿？谁让你来开家长会的？”',
+            '林老师夹在中间，尴尬地咳了一声：“两位先里面坐，家长会马上开始……”',
+            '“不用坐了。”姑母盯着星瑕，上下打量了一遍，“这几年死活联系不上，现在孩子眼看要考大学了，你倒穿得人模狗样冒出来了？以前那笔抚养费你打算怎么算？”',
+            '周围几个家长已经悄悄把目光转了过来。教室后窗玻璃后面，星瑾正低着头收拾桌面，肩膀绷得笔直，像一根拉满的弦。',
+            '星瑕看了她一眼，心里忽然静了下来。',
+            '“多少钱，”他问得很平，“您列个单子，我今天就能转。”',
+            '姑母噎了一下，显然没料到他接得这么干脆：“光算钱？我替你养了三年——”',
+            '“三年的吃穿学费，加上您跑腿辛苦费，我都认。”星瑕把声音压低了半分，只够近处三个人听清，“单子写好发我手机。只是从今天起，星瑾的家长栏里，不再麻烦您了。”',
+            '铃声恰好在这时响起。星瑕对林老师点了点头，绕过姑母走进教室，在星瑾贴着名字的那张课桌前坐下。',
+            '桌肚里压着一张折得很整齐的便签，星瑕坐下来时指尖碰到了边角。他抽出来看了一眼，上面只有星瑾清瘦的字迹：',
+            '“不用替我还她人情。我自己记着账。”'
+          ]
+        },
+        {
+          id: 6, title: '',
+          ps: [
+            '傍晚的天台风大，铁网被吹得一阵阵发响。',
+            '彗把一只巴掌大的锡盒抛过来，盒里码着六支淡蓝色的安瓿瓶。“低纯度稳定剂，撑两周没问题。再往后我这边材料也紧。”',
+            '星瑕接住放进风衣内袋：“巡检局那边最近有动静？”',
+            '“何止有动静。”彗靠在水泥矮墙上，咬着一根没点的薄荷烟杆，“东区旧站附近设了两个便携魔力测点，说是查非法炼金工坊，其实就是冲着你当年那套波动频谱去的。”',
+            '星瑕看向楼下渐渐亮起的万家灯火：“我最近没用过术式。”',
+            '“你身上天天挂着一层认知滤镜，本身就是持续术式。”彗瞥她一眼，“平时藏在人堆里测不出来，可一旦你情绪不稳，或者离测点太近，就会漏出一丝银白尾频。那群人鼻子灵得很。”',
+            '天边最后一点晚霞沉下去。星瑕站了一会儿，转身推开天台铁门。',
+            '“知道了。下周我绕开东区走。”'
+          ]
+        },
+        {
+          id: 7, title: '旧校舍的伞',
+          ps: [
+            '周三下午的雨来得毫无征兆，放学铃刚落，豆大的雨点就把操场砸出了一片白雾。',
+            '星瑕拎着两把黑伞赶到校门口时，接学生的车已经堵成一条长龙。他在人群外等了二十分钟，没看见星瑾，发出去的两条消息也一直停在“未读”。',
+            '正准备往教学楼里走，班里一个扎马尾的女生撑伞跑出来，认出了上周开过家长会的哥哥：“星瑾刚才说去旧校舍那边拿画夹，好像没带伞。”',
+            '旧校舍在学校西角，紧挨着老街后巷，再往外走两百米就是东区界牌。星瑕心里一紧，加快脚步穿过梧桐道。',
+            '旧楼一楼的走廊空荡荡的，地砖积了一层浅水。星瑾果然抱着一只牛皮纸画夹蹲在屋檐下，校服裙摆湿了一截，正百无聊赖地数着屋檐滴下来的水线。',
+            '听见脚步声，她抬起头。看见是星瑕，眼神先是愣了一下，随即把画夹往怀里收了收：“你怎么跑这儿来了？”',
+            '“送伞。”星瑕把其中一把递过去，“手机没电了？”',
+            '“嗯，忘充了。”她接过伞，撑开，站起身拍了拍膝盖上的灰，“走吧。”',
+            '两人刚拐出旧校舍铁门，巷口那棵老槐树下，忽然亮起了一点极短促的蓝光。',
+            '星瑕脚步微不可察地一顿。',
+            '两个穿着灰黑色防雨风衣的男人站在巷口屋檐下，其中一人手里握着一台掌心大小的银色测仪，屏幕上的细线正轻轻向上跳了一格。',
+            '巡检员。而且离这里不到四十步。',
+            '“哥？”星瑾察觉他停了下来，顺着他的视线望过去，“那两个人是谁？查水表的？”',
+            '“大概是市政测线路的。”星瑕声音听不出波澜，把伞柄往她那边微微倾了半寸，“前面积水深，咱们绕操场南门走。”',
+            '不能硬退——一转身跑，滤镜在剧烈心跳下反而容易波动；也不能往前走——再靠近十步，那台便携测仪就会直接锁死尾频。',
+            '巷口那个握测仪的巡检员果然抬起了头，目光隔着雨帘朝这边扫了过来。',
+            '星瑕把左手垂在身侧，指尖轻轻一扣，在自己外套内衬里掐断了三分之一的滤镜供能。这是极险的一招：把多余的魔力外溢收死，靠记忆里最基础的静态锚点硬撑三十秒。代价是滤镜边缘会变得极脆，只要再淋到风，或者说多两句话，就会从发梢开始散。',
+            '测仪屏幕上的绿线果然平了下去。巡检员皱了皱眉，低头拍了拍仪器外壳，大概以为是雨水受潮造成的误报，很快转头和同伴往巷子另一头走去。',
+            '星瑕在雨声里缓缓吐出一口气，指尖冰凉。',
+            '“手怎么这么冷？”星瑾忽然伸手碰了一下他握伞的手背，又很快缩回去，耳尖有点发红，“走快点，回去煮姜汤。”',
+            '直到拐进主街，远离那片老巷，星瑕才敢重新把魔力接回滤镜。雨点打在伞面上噼啪作响，他侧头看了一眼身旁低头踩水坑的妹妹，忽然意识到——这层借来的壳子，撑不了太久了。'
+          ]
+        },
+        {
+          id: 8, title: '裂纹',
+          ps: [
+            '回到家，姜汤在灶上咕嘟咕嘟冒着白气。',
+            '星瑕把湿外套挂在玄关，走进洗手间冲了把冷水。大概是下午强行掐断供能留下的后遗症，镜面刚被水汽熏开一点，里面那张少年的脸就毫无预兆地晃了一下。',
+            '不是像往常那样缓慢散开，而像旧电视机信号不良似的闪了一帧——不到半秒钟，镜子里清楚地映出一缕垂过肩头的银白长发，和一双比少年更清冷的眼睛。',
+            '紧接着画面又合上了，恢复成短发、微瘦的哥哥。',
+            '星瑕撑着洗手台边缘，呼吸停了一拍。他下意识回头看向门口。',
+            '洗手间的磨砂玻璃门没关严，留着一掌宽的缝。星瑾正端着一只白瓷碗站在门外，碗里姜汤微微晃动，热气模糊了她的眉眼。',
+            '两人隔着那条门缝对视了两秒。',
+            '星瑕脑子里一瞬间闪过无数种说辞：灯光晃眼、水汽折射、镜子该换了。可他一个字也没说出来，只是把湿漉漉的手在毛巾上慢慢擦干。',
+            '星瑾什么也没问。',
+            '她把姜汤放到门边的矮柜上，声音很轻：“趁热喝。再凉就辣了。”',
+            '说完转身回了客厅，顺手把电视音量调大了一格。',
+            '星瑕端起碗，指腹贴着滚烫的瓷壁。他忽然不确定，刚才那一瞬，她到底是没看清，还是已经看见了，只是决定先替他装作没看见。'
+          ]
+        },
+        {
+          id: 9, title: '暗流初动',
+          ps: [
+            '夜里十一点四十分，屋里的灯都熄了。',
+            '星瑕没睡，靠在阳台藤椅上擦拭那盒稳定剂。楼下街道空寂，只有一辆洒水车远远碾过湿漉漉的柏油路。',
+            '放在膝头的手机忽然亮了一下。不是银行提醒，也不是彗的消息，是一条没有署名的加密短讯。',
+            '点开后，屏幕里只有一张拍得很旧的照片：三年前坍塌的旧车站穹顶，警戒线外站着一个只拍到背影的银发少女，手里提着半截断掉的魔导杖。',
+            '照片下面压着一行极短的字：',
+            '“明天上午九点，老车站东口。一个人来，别带魔偶。”',
+            '星瑕盯着那行字看了很久，直到屏幕自动暗下去，玻璃上只映出阳台外一小片冷灰的夜空。'
+          ]
+        }
+      ]
+    }
+  ];
+}
+
+/* ===== 326 章十二卷长书生成器（按需生成正文，保持丝滑内存） ===== */
+const LONG_VOL_NAMES = [
+  '镜面裂痕','东区旧站','银白尾频','高塔档案','寒潮将至',
+  '无名契约','雨季回声','失衡刻度','旧城灯火','星辉落处'
+];
+const LONG_CH_SEEDS = [
+  '早班车','旧档案室','停走的怀表','未寄出的信','雨夜巡检','玻璃花房','第二份清单','走廊尽头的灯',
+  '微弱波动','旧站月台','没有署名的包裹','冬季测验','滤镜边缘','屋檐下的约定','彗的工房','半截魔导杖',
+  '茶几上的糖纸','旧照片背面','深夜来电','失落的徽章','风雪前夜','借来的名字','隔离窗外','天台回声',
+  '未完的账本','路口红灯','沉默的证人','雪后长街','最后一次伪装','黎明之前'
+];
+const LONG_PARA_POOL = [
+  '窗外的天色还沉着，街角早点铺刚拉起卷帘门，一阵带着蒸气和豆浆味的风顺着楼道缝钻了进来。',
+  '星瑕把外衣领口扣好，抬手在玄关镜前停了半秒。滤镜边缘今天比昨天稳了一些，只是指尖还留着一点发凉的余韵。',
+  '“桌上留了粥，出门记得带伞。”他在门边换鞋，语气听起来和平常每个工作日没什么两样。',
+  '星瑾背着书包从房间出来，看了一眼挂在衣架上的深色风衣，没多问昨晚为什么回来得那么晚，只轻轻嗯了一声。',
+  '东区那两条老街在地图上早就划进了重建区，可路灯还亮着，斑驳的墙面上留着三年前警戒线撤走时的胶痕。',
+  '彗把整理好的频率记录推过桌面，指尖在其中一处陡然抬升的波峰上敲了敲：“不是冲着你一个人来的，他们把整片旧城都圈进去了。”',
+  '咖啡已经凉透，杯壁沾着细小的水珠。星瑕盯着那张折了角的纸看了很久，没有立刻接话。',
+  '有些账拖了三年，不是不提就会自己消掉。既然对策委员会已经把测点往前挪了三条街，继续躲在滤镜后面也撑不了几个星期。',
+  '傍晚起风的时候，天边压了一层灰蓝色的云。楼下传来放学时熟悉的喧闹声，隔着玻璃听上去很远，又好像近在眼前。',
+  '她把稳定剂的空瓶收进抽屉最深处，合上木盒，转身去厨房把灶上的水烧开。至少今晚，屋里的灯还亮着。'
+];
+
+function getChapterParagraphs(ch) {
+  if (ch.ps != null) return ch.ps;
+  if (ch._empty) return [];
+  const seed = ch.id * 17;
+  const count = 6 + (ch.id % 5);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    out.push(LONG_PARA_POOL[(seed + i * 3) % LONG_PARA_POOL.length]);
+  }
+  return out;
+}
+function getChapterWords(ch) {
+  if (ch.ps != null) return countWords(ch.ps);
+  return ch._words || 0;
+}
+
+function buildLongVols() {
+  const vols = makeBaseVols();
+  let id = 10;
+  LONG_VOL_NAMES.forEach((vname, vi) => {
+    const chCount = vi === 9 ? 29 : 31 + (vi % 3); // 9 + 317 = 326 chapters exact
+    const chs = [];
+    for (let j = 0; j < chCount; j++) {
+      const isUntitled = (j === 11 || (vi === 9 && j === chCount - 2));
+      const isEmpty = (vi === 9 && j === chCount - 1);
+      const title = isUntitled || isEmpty ? '' : LONG_CH_SEEDS[(vi * 7 + j) % LONG_CH_SEEDS.length];
+      chs.push({
+        id: id++,
+        title,
+        ps: isEmpty ? [] : null,
+        _empty: isEmpty,
+        _words: isEmpty ? 0 : 1840 + ((id * 173) % 2100)
+      });
+    }
+    vols.push({
+      id: 'v' + (vi + 3),
+      no: `第${cn(vi + 3)}卷`,
+      name: vname,
+      ch: chs
+    });
+  });
+  return vols;
+}
+
+/* ===== 写作提醒、批注、本章剧情样本数据 ===== */
+const REMINDERS = {
+  1: [
+    { k:'seed', n:'星瑾不吃煎蛋', s:'埋下，第 2 章提到', d:'第 1 章埋下，计划第 2 章提到', q:'我说过不吃煎蛋' },
+    { k:'sec', t:'星瑾还不知道哥哥就是星瑕', s:'星瑾不知哥哥即星瑕', d:'滤镜散开这一段别让她撞见', q:'银白的长发垂到腰际' },
+    { k:'seed', n:'彗的五条建议', s:'埋下，第 2 章用到第二条', d:'第 1 章埋下，第 2 章用到第二条', q:'用钱说话，用行动办事' }
+  ],
+  2: [
+    { k:'sec', t:'星瑾还不知道哥哥就是星瑕', s:'星瑾不知哥哥即星瑕', d:'进门前滤镜要罩好', q:'星瑾进门' },
+    { k:'seed', n:'那张卡', s:'埋下，第 3 章回收', d:'第 2 章埋下，计划第 3 章回收', q:'那张卡' },
+    { k:'sec', t:'星瑾以为哥哥那几年是不想回家', s:'星瑾以为哥哥不想回家', d:'这里是她第一次说出口，星瑕先不解释', q:'你走的那几年' }
+  ],
+  4: [
+    { k:'sec', t:'星瑾还不知道哥哥就是星瑕', s:'烛光别照出滤镜折射', d:'近距离火光容易露出滤镜边缘', q:'滤镜边缘那点细微的折射' }
+  ]
+};
+
+const COMMENTS = {
+  1: [
+    { by:'作者批注', at:'昨晚 22:14', quote:'“第三条：不要和青春期的妹妹讲道理。”', text:'这一句节奏刚好，留着。' }
+  ],
+  2: [
+    { by:'作者批注', at:'今天 09:40', quote:'蛋糕在桌上放到半夜，奶油塌了一角。', text:'后面第 4 章停电夜可以呼应一下这个餐桌氛围。' },
+    { by:'作者批注', at:'今天 10:12', quote:'第二条，好像也不太对。', text:'收尾很干脆，紧接第 3 章不用再写过渡废话。' }
+  ]
+};
+
+const BEATS = {
+  1: [
+    { t:'早餐煎蛋焦了，星瑾冷淡出门', done:true, at:'早上，厨房' },
+    { t:'反锁房门松开认知滤镜，魔力下降', done:true, at:'早上，卧室' },
+    { t:'阳台读《如何做个好哥哥》，向彗求助', done:true, at:'上午，阳台' },
+    { t:'划掉第五条，准备照前四条试', done:true, at:'上午，阳台' }
+  ],
+  2: [
+    { t:'决定用钱说话，办卡并订草莓蛋糕', done:true, at:'下午，街角蛋糕店' },
+    { t:'星瑾进门看见蛋糕与银行卡', done:true, at:'晚上七点，餐桌边' },
+    { t:'星瑾质问那几年为什么不联系，回房关门', done:true, at:'晚上七点，餐桌边' },
+    { t:'收到余额提醒，发现第二条也不对', done:true, at:'半夜，餐桌边' }
+  ],
+  3: [
+    { t:'次日清晨，星瑾把银行卡放回餐桌', done:false, at:'次日早，客厅' },
+    { t:'星瑕试着用第一条“适度示弱”破冰', done:false, at:'次日早，客厅' }
+  ],
+  4: [
+    { t:'十月雨夜整条街停电，滤镜微颤', done:true, at:'雨夜，客厅' },
+    { t:'点起白蜡烛，星瑾提起在姑母家的旧事', done:true, at:'雨夜，客厅' },
+    { t:'来电后星瑾松口：明天煎蛋别糊就行', done:true, at:'十一点半，门口' }
+  ],
+  5: [
+    { t:'替星瑾开家长会，走廊撞见姑母', done:true, at:'周五下午，教学楼' },
+    { t:'干脆接下旧账，坐进星瑾课桌发现便签', done:true, at:'周五下午，教室' }
+  ]
+};
+
+/* ===== 全局状态 ===== */
+const BOOK = {
+  title: '星瑕',
+  scale: 'short', // 'short' (9 ch, 2 vols) | 'long' (326 ch, 12 vols)
+  todayWords: 0,
+  vols: makeBaseVols()
+};
+let nextChId = 1000;
+let nextVolId = 20;
+
+const APP = {
+  dark: false,
+  scene: 'writing',
+  mode: 'scene', // 'scene' | 'ide'
+  rem: true,     // 写作提醒开关
+  pan: false,    // 右侧「本章剧情」默认关闭！
+  chatOpen: false, // 写作助手默认收起！
+  noside: false,
+  sideW: null,
+  panW: null,
+  split: false,
+  splitRatio: 0.5,
+  dirFilter: null,
+  dirVolFilter: '', // '' = 全部卷, 或具体 vol.id
+  volShut: {},
+  renamingId: null,
+  activePaneId: 'p1',
+  menu: null,
+  pop: null,
+  jumpOpen: false,
+  jumpPaneId: 'p1',
+  jumpQ: '',
+  jumpSel: 0,
+  chatLog: [
+    { who:'bot', text:'你好呀，我在呢。这一段写到哪儿卡壳了，或者想顺一下前后两章的衔接，随时喊我。' }
+  ],
+  panes: [
+    {
+      id: 'p1',
+      mode: 'stream',       // 'stream' | 'single'
+      activeTab: 'stream',  // 'stream' | 'pin:<id>'
+      pins: [],
+      viewportChId: 3,      // 当前视野所在章（滚动实时更新）
+      editingChId: 3,       // 当前活动编辑章（落笔/点击/跳转才切换；写作提醒与本章剧情跟它走）
+      mountedStart: 0,
+      mountedEnd: 5,
+      lastEdit: { chId: 3, pIdx: 0 },
+      scrollLock: false,
+      activeParaIdx: 0
+    }
+  ]
+};
+
+/* 扁平章节缓存（按版本失效，326 章下 O(1) 复用） */
+let flatCache = null;
+let flatMap = null;
+function invalidateFlat() { flatCache = null; flatMap = null; }
+function flatChapters() {
+  if (flatCache) return flatCache;
+  const out = [];
+  const map = new Map();
+  let no = 1;
+  for (const v of BOOK.vols) {
+    v.ch.forEach((c, idx) => {
+      const entry = { ch: c, vol: v, no: no++, isFirstInVol: idx === 0, idxInVol: idx, flatIdx: out.length };
+      out.push(entry);
+      map.set(c.id, entry);
+    });
+  }
+  flatCache = out;
+  flatMap = map;
+  return out;
+}
+const findCh = id => { flatChapters(); return flatMap.get(+id); };
+const chDisplayName = (ch, no) => ch.title.trim() ? ch.title.trim() : `第 ${no} 章`;
+const volWords = v => v.ch.reduce((a, c) => a + getChapterWords(c), 0);
+const totalWords = () => BOOK.vols.reduce((s, v) => s + volWords(v), 0);
+const getPane = id => APP.panes.find(p => p.id === id) || APP.panes[0];
+const activePane = () => getPane(APP.activePaneId);
+
+/* ===== 演示条（产品之外） ===== */
+function renderDemo() {
+  const b = (a, t, on, v = '') =>
+    `<button data-a="${a}" ${v !== '' ? `data-v="${v}"` : ''} ${on == null ? '' : `aria-pressed="${on}"`}>${t}</button>`;
+  $('#demo').innerHTML = `
+    <div>
+      <b>样本</b>
+      ${b('scale', '两卷 9 章', BOOK.scale === 'short', 'short')}
+      ${b('scale', '十二卷 326 章', BOOK.scale === 'long', 'long')}
+    </div>
+    <div>
+      <b>快速看</b>
+      ${b('demo-loc', '第 2 章尾 · 空章', null, 'empty3')}
+      ${b('demo-loc', '换卷处', null, 'vol2')}
+      ${b('demo-loc', '第 6 章未起名', null, 'ch6')}
+      ${b('demo-loc', '书末新建', null, 'end')}
+      ${BOOK.scale === 'long' ? b('demo-loc', '第 180 章', null, 'ch180') : ''}
+    </div>
+    <div class="end">
+      ${b('demo-reset', '复位', null)}
+    </div>
+  `;
+}
+
+/* ===== 顶栏（完整真实工作台：六个场景 + 写作提醒 + 本章剧情 + 明暗 + 设置 + 场景/IDE） ===== */
+function renderTop() {
+  const w = APP.mode === 'scene' && APP.scene === 'writing';
+  const acts = w ? `
+    <button class="tb act" data-a="rem" aria-pressed="${APP.rem}" title="${APP.rem ? '隐藏正文行间写作提醒' : '显示正文行间写作提醒'}">${ic('highlighter')}<span>写作提醒</span></button>
+    <button class="tb act" data-a="pan" aria-pressed="${APP.pan}" title="展开或收起右侧本章剧情">${ic('scroll-text')}<span>本章剧情</span></button>
+  ` : '';
+
+  $('#top').innerHTML = `
+    <div class="g">
+      <button class="tb ic" data-a="appmenu" aria-label="菜单" aria-haspopup="menu" aria-expanded="false" title="菜单">${ic('menu')}</button>
+      <button class="tb bookbtn" data-a="bookmenu" title="《${esc(BOOK.title)}》作品设置"><i class="mini" aria-hidden="true"></i><span>${esc(BOOK.title)}</span></button>
+    </div>
+    <div class="vs" role="radiogroup" aria-label="工作场景">
+      ${SCENES.map(([k, t, i]) => `<button class="tb" role="radio" aria-checked="${APP.scene === k && APP.mode === 'scene'}" data-a="scene" data-v="${k}">${ic(i)}${t}</button>`).join('')}
+    </div>
+    <div class="g e">
+      ${acts}
+      ${acts ? '<span class="gapx"></span>' : ''}
+      <div class="vs">
+        <button class="tb ic" data-a="dark" aria-label="切换明暗" title="切换明暗">${ic(APP.dark ? 'sun' : 'moon')}</button>
+        <button class="tb ic" data-a="note" data-v="软件设置：沿用现有窗口" aria-label="软件设置" title="软件设置">${ic('settings')}</button>
+      </div>
+      <span class="gapx"></span>
+      <div class="vs" role="radiogroup" aria-label="工作台模式">
+        <button class="tb" role="radio" aria-checked="${APP.mode === 'scene'}" data-a="wmode" data-v="scene">场景</button>
+        <button class="tb" role="radio" aria-checked="${APP.mode === 'ide'}" data-a="wmode" data-v="ide">IDE</button>
+      </div>
+    </div>
+  `;
+}
+
+/* ===== 左侧目录岛（兼容 9 章与 326 章，支持按卷筛选） ===== */
+let dirHovering = false;
+
+function renderDir() {
+  const all = flatChapters();
+  const q = APP.dirFilter?.trim() || '';
+  const onlyVol = BOOK.vols.find(v => v.id === APP.dirVolFilter) || null;
+  const ap = activePane();
+  const other = APP.split ? APP.panes.find(p => p.id !== ap.id) : null;
+  const dsc = $('#dsc');
+  const prevScroll = dsc ? dsc.scrollTop : 0;
+
+  const visibleVols = BOOK.vols.filter(v => !onlyVol || v.id === onlyVol.id || q);
+
+  const volsHtml = visibleVols.map(v => {
+    const startNo = v.ch.length ? findCh(v.ch[0].id).no : 1;
+    const matched = v.ch.map((ch, idx) => ({ ch, no: startNo + idx, vol: v })).filter(x => {
+      if (!q) return true;
+      return x.ch.title.includes(q) || String(x.no) === q || `第${x.no}章`.includes(q) || v.name.includes(q) || v.no.includes(q);
+    });
+    if (q && !matched.length) return '';
+    const shut = !!APP.volShut[v.id] && !q && !onlyVol;
+    const vw = volWords(v);
+
+    /* 长书折叠卷时懒跳过内部 DOM，保持 326 章零卡顿 */
+    const rowsHtml = shut ? '' : matched.map(x => {
+      const w = getChapterWords(x.ch);
+      const isCur = ap.viewportChId === x.ch.id;
+      const isEditingAway = ap.editingChId === x.ch.id && ap.editingChId !== ap.viewportChId;
+      const isPeer = !!(other && other.viewportChId === x.ch.id && !isCur);
+      const untitled = !x.ch.title.trim();
+      const isRen = APP.renamingId === x.ch.id;
+      const noStr = all.length >= 100 ? String(x.no) : String(x.no).padStart(2, '0');
+      return `
+        <div class="cc ${isCur ? 'cur' : ''} ${isEditingAway ? 'editing-away' : ''} ${isPeer ? 'peer' : ''} ${untitled ? 'untitled' : ''} ${w === 0 ? 'empty' : ''}"
+             data-ch="${x.ch.id}" role="treeitem" tabindex="${isCur ? 0 : -1}" ${isCur ? 'aria-current="true"' : ''}>
+          <span class="no tnum">${noStr}<i class="edit-dot" title="正在这一章落笔"></i><i class="peer-dot" title="另一屏正在看"></i></span>
+          ${isRen
+            ? `<input class="ren" value="${esc(x.ch.title)}" placeholder="第 ${x.no} 章" aria-label="章名">`
+            : `<span class="tt ell">${esc(chDisplayName(x.ch, x.no))}</span>
+               <button class="ib more" data-a="chmenu" data-v="${x.ch.id}" aria-label="这一章的操作" title="这一章的操作">${ic('ellipsis')}</button>`
+          }
+          <span class="w tnum">${w ? w.toLocaleString() + ' 字' : '未写'}</span>
+        </div>
+      `;
+    }).join('');
+
+    const headHtml = (onlyVol && !q)
+      ? `<div class="vh"><button class="back" data-a="vt0">${ic('chevron-left')}全部 ${all.length} 章</button><span class="tnum">${v.ch.length} 章<i class="vw-full" style="font-style:normal"> · ${vw.toLocaleString()} 字</i></span></div>`
+      : `<button class="vh" data-a="vfold" data-v="${v.id}" aria-expanded="${!shut}">
+           <b class="ell">${esc(v.no ? v.no + ' · ' + v.name : v.name)}</b>
+           <span class="tnum">${v.ch.length} 章<i class="vw-full" style="font-style:normal"> · ${vw.toLocaleString()} 字</i></span>
+           ${ic('chevron-down')}
+         </button>`;
+
+    return `
+      <section class="vol" data-vol="${v.id}">
+        ${headHtml}
+        <div class="vlist ${shut ? 'shut' : ''}"><div>${rowsHtml}</div></div>
+      </section>
+    `;
+  }).join('');
+
+  $('#dir').innerHTML = `
+    <div class="ph">
+      ${onlyVol
+        ? `<button class="cnt big" data-a="vt" aria-haspopup="menu" aria-expanded="false" title="${esc(onlyVol.no + ' ' + onlyVol.name)}，换一卷看"><h2 class="ell">${esc(onlyVol.name)}</h2>${ic('chevron-down')}</button>`
+        : `<h2>目录</h2><button class="cnt tnum" data-a="vt" aria-haspopup="menu" aria-expanded="false" title="选一卷看">${all.length} 章${ic('chevron-down')}</button>`
+      }
+      <i class="fil"></i>
+      <button class="ib" data-a="dfind" aria-pressed="${APP.dirFilter != null}" aria-label="筛选章节" title="筛选章节">${ic('list-filter')}</button>
+      <button class="ib" data-a="openjump" aria-label="快速跳章" title="快速跳章（Ctrl+K）">${ic('search')}</button>
+      <button class="ib" data-a="dnew" aria-haspopup="menu" aria-label="新建" title="新建章或卷">${ic('plus')}</button>
+      <button class="ib" data-a="dmore" aria-haspopup="menu" aria-label="更多" title="目录选项">${ic('ellipsis')}</button>
+      <button class="ib" data-a="side" aria-label="收起目录" title="收起目录">${ic('panel-left')}</button>
+      ${APP.dirFilter != null ? `
+        <div class="find">
+          ${ic('list-filter')}
+          <input id="dq" value="${esc(APP.dirFilter)}" placeholder="章名或章号" aria-label="筛选章节">
+          <button class="ib" style="width:22px;height:22px;font-size:12px" data-a="dfind" aria-label="关闭筛选">${ic('x')}</button>
+        </div>
+      ` : ''}
+    </div>
+    <div id="dsc" role="tree" aria-label="章节目录">${volsHtml || `<p class="none0">没有找到“${esc(q)}”</p>`}</div>
+    <div class="dir-foot">
+      <div class="s tnum">
+        <span>全书 ${totalWords().toLocaleString()} 字</span>
+        <span>今日 ${BOOK.todayWords} 字</span>
+        <button class="ib" data-a="locate" aria-label="定位到当前章" title="在目录里定位当前章">${ic('locate')}</button>
+      </div>
+    </div>
+  `;
+
+  const newDsc = $('#dsc');
+  newDsc.scrollTop = prevScroll;
+  newDsc.addEventListener('pointerenter', () => { dirHovering = true; });
+  newDsc.addEventListener('pointerleave', () => { dirHovering = false; });
+
+  const ren = $('#dir .ren');
+  if (ren) {
+    ren.focus();
+    ren.select();
+    const finish = ok => {
+      if (APP.renamingId == null) return;
+      const item = findCh(APP.renamingId);
+      const val = ren.value.trim();
+      APP.renamingId = null;
+      if (ok && item) {
+        item.ch.title = val;
+        syncChapterTitleInDOM(item.ch.id);
+      }
+      renderDir();
+      APP.panes.forEach(p => { renderPaneStrip(p); updateRunningHeader(p); renderEdgeRail(p); });
+      if (APP.pan) renderPlotPanel();
+    };
+    ren.addEventListener('blur', () => finish(true));
+    ren.addEventListener('keydown', ev => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+      if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+    });
+  }
+}
+
+/* 滚动时只更新类名与标记，不重建目录树 */
+function syncDirState(autoScrollDir = true) {
+  const ap = activePane();
+  const other = APP.split ? APP.panes.find(p => p.id !== ap.id) : null;
+  $$('#dir .cc').forEach(el => {
+    const id = +el.dataset.ch;
+    const isCur = ap.viewportChId === id;
+    const isEditingAway = ap.editingChId === id && ap.editingChId !== ap.viewportChId;
+    const isPeer = !!(other && other.viewportChId === id && !isCur);
+    el.classList.toggle('cur', isCur);
+    el.classList.toggle('editing-away', isEditingAway);
+    el.classList.toggle('peer', isPeer);
+    el.tabIndex = isCur ? 0 : -1;
+    if (isCur) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  if (autoScrollDir && !dirHovering) {
+    const curEl = $('#dir .cc.cur');
+    const sc = $('#dsc');
+    if (curEl && sc) {
+      const cr = curEl.getBoundingClientRect();
+      const sr = sc.getBoundingClientRect();
+      if (cr.top < sr.top + 40 || cr.bottom > sr.bottom - 26) {
+        curEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    }
+  }
+}
+
+function updateDirWordCounts() {
+  for (const v of BOOK.vols) {
+    const vh = $(`#dir .vol[data-vol="${v.id}"] .vh span`);
+    if (vh) vh.innerHTML = `${v.ch.length} 章<i class="vw-full" style="font-style:normal"> · ${volWords(v).toLocaleString()} 字</i>`;
+    for (const ch of v.ch) {
+      const el = $(`#dir .cc[data-ch="${ch.id}"]`);
+      if (!el) continue;
+      const w = getChapterWords(ch);
+      const wEl = $('.w', el);
+      if (wEl) wEl.textContent = w ? w.toLocaleString() + ' 字' : '未写';
+      el.classList.toggle('empty', w === 0);
+    }
+  }
+  const foot = $('#dir .dir-foot .s');
+  if (foot) {
+    const spans = $$('span', foot);
+    if (spans[0]) spans[0].textContent = `全书 ${totalWords().toLocaleString()} 字`;
+    if (spans[1]) spans[1].textContent = `今日 ${BOOK.todayWords} 字`;
+  }
+}
+
+/* ===== 稿面舞台渲染 ===== */
+function renderStage() {
+  const stage = $('#stage');
+  stage.innerHTML = APP.panes.map((p, idx) => `
+    ${idx > 0 ? `<div class="sash pane-sash" id="splitsash" role="separator" tabindex="0" aria-orientation="vertical" aria-label="拖动调整分屏宽度"></div>` : ''}
+    <main class="isl pane ${APP.split ? 'split-pane' : ''} ${p.id !== APP.activePaneId && APP.split ? 'inactive' : ''}" data-pane="${p.id}" style="${APP.split ? `flex:${idx === 0 ? APP.splitRatio : 1 - APP.splitRatio} 1 0` : ''}">
+      <div class="strip" role="tablist"></div>
+      <div class="pwrap">
+        <div class="rhead" aria-hidden="true">
+          <div class="rhead-in">
+            <button class="rhead-btn" data-a="openjump" data-pane="${p.id}" title="点击快速跳章（Ctrl+K）">
+              <span class="rhead-vol ell"></span>
+              <span class="rhead-sep">/</span>
+              <span class="rhead-ch ell"></span>
+            </button>
+            <span class="rhead-w tnum"></span>
+          </div>
+        </div>
+        <div class="paper" tabindex="-1">
+          <div class="stream"></div>
+        </div>
+        <div class="edge-rail" aria-label="章节位置索引"></div>
+        <button class="ret-pill" data-a="ret-edit" data-pane="${p.id}"></button>
+      </div>
+    </main>
+  `).join('');
+
+  APP.panes.forEach(p => {
+    renderPaneStrip(p);
+    renderPaneStream(p);
+    bindPaneEvents(p);
+    renderEdgeRail(p);
+    updateRunningHeader(p);
+    updateReturnPill(p);
+    drawPaneReminders(p);
+  });
+
+  if (APP.split && $('#splitsash')) {
+    bindSplitSash($('#splitsash'));
+  }
+}
+
+const getPaneEl = pane => $(`.pane[data-pane="${pane.id}"]`);
+
+function renderPaneStrip(pane) {
+  const root = getPaneEl(pane);
+  if (!root) return;
+  const isStreamTab = pane.activeTab === 'stream';
+  const curInfo = findCh(pane.viewportChId) || flatChapters()[0];
+  const isSingle = !isStreamTab || pane.mode === 'single';
+  const streamLabel = curInfo
+    ? (pane.mode === 'single'
+      ? `单章 · 第 ${curInfo.no} 章${curInfo.ch.title ? ' ' + curInfo.ch.title : ''}`
+      : `正文 · 第 ${curInfo.no} 章${curInfo.ch.title ? ' ' + curInfo.ch.title : ''}`)
+    : '正文';
+
+  const pinTabsHtml = pane.pins.map(pid => {
+    const x = findCh(pid);
+    if (!x) return '';
+    const sel = pane.activeTab === 'pin:' + pid;
+    return `
+      <div class="tab pin-tab" role="tab" tabindex="0" aria-selected="${sel}" data-a="ptab" data-pane="${pane.id}" data-v="pin:${pid}" title="独立单章：第 ${x.no} 章 ${esc(chDisplayName(x.ch, x.no))}">
+        ${ic('file-text')}
+        <span class="tlbl ell">${esc(chDisplayName(x.ch, x.no))}</span>
+        <button class="xbtn" data-a="unpin" data-pane="${pane.id}" data-v="${pid}" aria-label="关闭此标签">${ic('x')}</button>
+      </div>
+    `;
+  }).join('');
+
+  const commentCount = (COMMENTS[pane.editingChId] || []).length;
+
+  $('.strip', root).innerHTML = `
+    <button class="ib opn" data-a="side" aria-label="展开目录" title="展开目录">${ic('panel-left')}</button>
+    <div class="tab-list">
+      <div class="tab stream-tab" role="tab" tabindex="0" aria-selected="${isStreamTab}" data-a="ptab" data-pane="${pane.id}" data-v="stream" title="${pane.mode === 'stream' ? '连续稿面（再次点击可快速跳章 ⌘K）' : '单章视角（再次点击可快速跳章 ⌘K）'}">
+        ${ic(pane.mode === 'stream' ? 'book-open' : 'file-text')}
+        <span class="tlbl ell">${esc(streamLabel)}</span>
+        <span class="tab-jump">⌘K</span>
+      </div>
+      ${pinTabsHtml}
+    </div>
+    <div class="strip-rt">
+      <button class="ib" data-a="toggle-single" data-pane="${pane.id}" aria-pressed="${isSingle}" aria-label="${isSingle ? '回到连续稿面' : '只看本章'}" title="${isSingle ? '回到连续稿面' : '只看本章'}">${ic('focus')}</button>
+      ${APP.split
+        ? (pane.id === 'p2'
+          ? `<button class="ib" data-a="closesplit" aria-label="关闭分屏" title="关闭右侧分屏">${ic('x')}</button>`
+          : `<button class="ib" data-a="split" aria-pressed="true" aria-label="关闭左右分屏" title="关闭左右分屏">${ic('columns-2')}</button>`)
+        : `<button class="ib" data-a="split" aria-pressed="false" aria-label="左右分屏" title="左右分屏，两边各滚各的">${ic('columns-2')}</button>`
+      }
+      <button class="ib cm0" data-a="comments" data-pane="${pane.id}" aria-haspopup="dialog" aria-expanded="false" aria-label="批注，${commentCount} 条" title="本章批注">${ic('message-square-text')}<span>${commentCount}</span></button>
+      <button class="ib" data-a="pmenu" data-pane="${pane.id}" aria-haspopup="menu" aria-label="更多" title="更多操作">${ic('ellipsis')}</button>
+    </div>
+  `;
+}
+
+function updatePaneTabLabel(pane) {
+  const root = getPaneEl(pane);
+  if (!root) return;
+  const lbl = $('.tab.stream-tab .tlbl', root);
+  if (!lbl) return;
+  const curInfo = findCh(pane.viewportChId) || flatChapters()[0];
+  if (!curInfo) return;
+  lbl.textContent = pane.mode === 'single'
+    ? `单章 · 第 ${curInfo.no} 章${curInfo.ch.title ? ' ' + curInfo.ch.title : ''}`
+    : `正文 · 第 ${curInfo.no} 章${curInfo.ch.title ? ' ' + curInfo.ch.title : ''}`;
+  const cmSpan = $('.cm0 span', root);
+  if (cmSpan) cmSpan.textContent = String((COMMENTS[pane.editingChId] || []).length);
+}
+
+function buildChapterHTML(entry, pane, isFirstRendered) {
+  const { ch, vol, no, isFirstInVol } = entry;
+  const ps = getChapterParagraphs(ch);
+  const w = getChapterWords(ch);
+  const untitled = !ch.title.trim();
+  const isSingle = pane.activeTab !== 'stream' || pane.mode === 'single';
+  const isEditing = pane.editingChId === ch.id;
+
+  const gapHtml = (!isSingle && !isFirstRendered && !isFirstInVol) ? `
+    <div class="ch-gap" data-before-ch="${ch.id}">
+      <div class="col-in">
+        <button class="ch-ins" data-a="ins-before" data-pane="${pane.id}" data-v="${ch.id}">${ic('plus')}在此插一章</button>
+      </div>
+    </div>
+  ` : '';
+
+  const volHtml = (!isSingle && isFirstInVol) ? `
+    <div class="vol-break" data-vol="${vol.id}">
+      <div class="vol-in">
+        ${vol.no ? `<div class="vol-eyebrow">${esc(vol.no)}</div>` : ''}
+        <div class="vol-title" contenteditable="true" spellcheck="false" data-vol-title="${vol.id}" aria-label="卷名">${esc(vol.name)}</div>
+        <div class="vol-sub tnum">共 ${vol.ch.length} 章 · ${volWords(vol).toLocaleString()} 字</div>
+      </div>
+    </div>
+  ` : '';
+
+  const psHtml = ps.length
+    ? ps.map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')
+    : '<p><br></p>';
+
+  return `
+    <article class="ch-sec ${w === 0 ? 'is-empty' : ''} ${isEditing ? 'is-editing' : ''} ${(!isSingle && isFirstInVol) ? 'has-vol' : ''}" data-ch="${ch.id}" data-vol="${vol.id}">
+      ${gapHtml}
+      ${volHtml}
+      <div class="ch-inner">
+        <header class="ch-head">
+          <div class="ch-meta">
+            <span class="ch-no tnum">${untitled ? '' : `第 ${no} 章`}</span>
+            <span class="ch-words tnum">${w ? w.toLocaleString() + ' 字' : ''}</span>
+            <div class="ch-acts">
+              ${!isSingle ? `<button class="ch-act-btn" data-a="focus-ch" data-pane="${pane.id}" data-v="${ch.id}" title="只看这一章">${ic('focus')}只看本章</button>` : ''}
+              <button class="ch-act-btn" data-a="ins-after" data-pane="${pane.id}" data-v="${ch.id}" title="在这一章后面插一章">${ic('plus')}后插一章</button>
+            </div>
+          </div>
+          <h2 class="ch-title ${untitled ? 'is-untitled' : ''}"
+              contenteditable="true"
+              spellcheck="false"
+              data-ch-title="${ch.id}"
+              data-fallback="第 ${no} 章"
+              aria-label="第 ${no} 章标题">${untitled ? '' : esc(ch.title)}</h2>
+        </header>
+        <div class="ch-body-wrap">
+          <div class="ch-body" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="第 ${no} 章正文" data-ch-body="${ch.id}">${psHtml}</div>
+          <div class="rem-layer" data-rem-ch="${ch.id}"></div>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function renderPaneStream(pane) {
+  const root = getPaneEl(pane);
+  if (!root) return;
+  const stream = $('.stream', root);
+  const all = flatChapters();
+
+  if (pane.activeTab !== 'stream' || pane.mode === 'single') {
+    const targetId = pane.activeTab.startsWith('pin:') ? +pane.activeTab.slice(4) : pane.viewportChId;
+    const idx = Math.max(0, all.findIndex(x => x.ch.id === targetId));
+    const entry = all[idx];
+    const prev = all[idx - 1];
+    const next = all[idx + 1];
+    stream.innerHTML = `
+      ${buildChapterHTML(entry, pane, true)}
+      <div class="single-foot">
+        <button class="sf-btn" data-a="single-step" data-pane="${pane.id}" data-v="${prev ? prev.ch.id : ''}" ${prev ? '' : 'disabled'}>
+          ${ic('chevron-left')}<span class="ell">${prev ? `上一章：${esc(chDisplayName(prev.ch, prev.no))}` : '已是第一章'}</span>
+        </button>
+        <button class="sf-btn" data-a="toggle-single" data-pane="${pane.id}" title="恢复上下连贯滚动">
+          ${ic('book-open')}<span>回到连续稿面</span>
+        </button>
+        <button class="sf-btn" data-a="single-step" data-pane="${pane.id}" data-v="${next ? next.ch.id : ''}" ${next ? '' : 'disabled'}>
+          <span class="ell">${next ? `下一章：${esc(chDisplayName(next.ch, next.no))}` : '已是最后一章'}</span>${ic('chevron-right')}
+        </button>
+      </div>
+    `;
+    requestAnimationFrame(() => drawPaneReminders(pane));
+    return;
+  }
+
+  pane.mountedStart = clamp(pane.mountedStart, 0, Math.max(0, all.length - 1));
+  pane.mountedEnd = clamp(pane.mountedEnd, pane.mountedStart, Math.max(0, all.length - 1));
+  const slice = all.slice(pane.mountedStart, pane.mountedEnd + 1);
+  const atTop = pane.mountedStart === 0;
+  const atBottom = pane.mountedEnd >= all.length - 1;
+
+  stream.innerHTML = `
+    ${!atTop ? '<div class="top-pad" aria-hidden="true"></div>' : ''}
+    ${slice.map((entry, i) => buildChapterHTML(entry, pane, i === 0 && atTop)).join('')}
+    ${atBottom ? `
+      <div class="book-end">
+        <button class="end-btn" data-a="newch-end" data-pane="${pane.id}">${ic('plus')}新建下一章</button>
+      </div>
+    ` : '<div class="top-pad" aria-hidden="true"></div>'}
+  `;
+  requestAnimationFrame(() => drawPaneReminders(pane));
+}
+
+/* ===== 写作提醒绘制：仅在活动编辑章渲染，邻章静默（符合可行性边界） ===== */
+function locateInBody(body, q) {
+  for (const p of body.children) {
+    const idx = p.textContent.indexOf(q);
+    if (idx < 0) continue;
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    const r = document.createRange();
+    let n, s = 0, started = false;
+    while ((n = w.nextNode())) {
+      if (!started && s + n.length > idx) { r.setStart(n, idx - s); started = true; }
+      if (started && s + n.length >= idx + q.length) { r.setEnd(n, idx + q.length - s); return { range: r, p }; }
+      s += n.length;
+    }
+  }
+  return null;
+}
+
+function drawPaneReminders(pane) {
+  const root = getPaneEl(pane);
+  if (!root) return;
+  $$('.rem-layer', root).forEach(el => { el.innerHTML = ''; });
+  if (!APP.rem) return;
+
+  const chId = pane.activeTab.startsWith('pin:') ? +pane.activeTab.slice(4) : pane.editingChId;
+  const list = REMINDERS[chId];
+  if (!list || !list.length) return;
+
+  const sec = $(`.ch-sec[data-ch="${chId}"]`, root);
+  if (!sec) return;
+  const body = $('.ch-body', sec);
+  const layer = $('.rem-layer', sec);
+  if (!body || !layer) return;
+
+  const bo = body.getBoundingClientRect();
+  if (!bo.width) return;
+
+  list.forEach((n, idx) => {
+    const hit = locateInBody(body, n.q);
+    if (!hit) return;
+    const rs = [...hit.range.getClientRects()].filter(x => x.width > 1);
+    if (!rs.length) return;
+    const pIdx = [...body.children].indexOf(hit.p);
+    const g = document.createElement('div');
+    g.className = (n.k === 'sec' ? 'nk ' : '') + (pane.activeParaIdx === pIdx || idx === 0 ? 'on' : '');
+    g.dataset.p = pIdx;
+    rs.forEach(x => {
+      const i = document.createElement('i');
+      i.className = n.k === 'sec' ? 'nk' : '';
+      i.style.cssText = `left:${x.left - bo.left}px;top:${(x.top + x.bottom)/2 - bo.top + 10.5}px;width:${x.width}px`;
+      g.append(i);
+    });
+    const b = document.createElement('button');
+    const z = rs.at(-1);
+    b.tabIndex = -1;
+    b.textContent = n.s;
+    b.dataset.a = 'rem-pop';
+    b.dataset.pane = pane.id;
+    b.dataset.ch = chId;
+    b.dataset.v = idx;
+    b.style.left = Math.max(0, Math.min(bo.width - 120, z.left - bo.left)) + 'px';
+    b.style.top = Math.round((z.top + z.bottom)/2 - bo.top + 12) + 'px';
+    g.append(b);
+    layer.append(g);
+  });
+}
+
+/* ===== 0px 视口锚定算法 ===== */
+function captureVisualAnchor(pane, preferChId = null) {
+  const root = getPaneEl(pane);
+  if (!root) return null;
+  const scroller = $('.paper', root);
+  const sr = scroller.getBoundingClientRect();
+  const refY = sr.top + 80;
+
+  if (preferChId != null) {
+    const sec = $(`.ch-sec[data-ch="${preferChId}"]`, scroller);
+    if (sec) {
+      const r = sec.getBoundingClientRect();
+      if (r.bottom >= sr.top && r.top <= sr.bottom) {
+        const paras = $$('.ch-body > p', sec);
+        for (let i = 0; i < paras.length; i++) {
+          const pr = paras[i].getBoundingClientRect();
+          if (pr.bottom >= sr.top + 20) return { chId: preferChId, kind: 'p', idx: i, topOffset: pr.top - sr.top };
+        }
+        const hd = $('.ch-head', sec);
+        if (hd) return { chId: preferChId, kind: 'head', idx: 0, topOffset: hd.getBoundingClientRect().top - sr.top };
+      }
+    }
+  }
+
+  const secs = $$('.ch-sec', scroller);
+  for (const sec of secs) {
+    const r = sec.getBoundingClientRect();
+    if (r.bottom < sr.top) continue;
+    const chId = +sec.dataset.ch;
+    const paras = $$('.ch-body > p', sec);
+    for (let i = 0; i < paras.length; i++) {
+      const pr = paras[i].getBoundingClientRect();
+      if (pr.bottom >= refY) {
+        return { chId, kind: 'p', idx: i, topOffset: pr.top - sr.top };
+      }
+    }
+    const hd = $('.ch-head', sec);
+    if (hd) return { chId, kind: 'head', idx: 0, topOffset: hd.getBoundingClientRect().top - sr.top };
+  }
+  return null;
+}
+
+function restoreVisualAnchor(pane, anchor) {
+  if (!anchor) return;
+  const root = getPaneEl(pane);
+  if (!root) return;
+  const scroller = $('.paper', root);
+  const sec = $(`.ch-sec[data-ch="${anchor.chId}"]`, scroller);
+  if (!sec) return;
+  const target = anchor.kind === 'p'
+    ? ($$('.ch-body > p', sec)[anchor.idx] || $('.ch-head', sec))
+    : $('.ch-head', sec);
+  if (!target) return;
+  const sr = scroller.getBoundingClientRect();
+  const delta = (target.getBoundingClientRect().top - sr.top) - anchor.topOffset;
+  if (Math.abs(delta) > 0.25) scroller.scrollTop += delta;
+}
+
+/* 向上动态预加载更早章节：同帧锚点补偿，0px 跳动，并按需裁剪远端下窗保持内存平稳 */
+function prependEarlierChapters(pane) {
+  if (pane.mode !== 'stream' || pane.activeTab !== 'stream') return false;
+  if (pane.mountedStart <= 0) return false;
+  const root = getPaneEl(pane);
+  const stream = $('.stream', root);
+  const all = flatChapters();
+
+  const anchor = captureVisualAnchor(pane);
+  const prevStart = pane.mountedStart;
+  const nextStart = Math.max(0, prevStart - 2);
+  const firstExistingSec = $('.ch-sec', stream);
+
+  if (firstExistingSec) {
+    const firstEntry = all[prevStart];
+    if (firstEntry && !firstEntry.isFirstInVol && !$('.ch-gap', firstExistingSec)) {
+      firstExistingSec.insertAdjacentHTML('afterbegin', `
+        <div class="ch-gap" data-before-ch="${firstEntry.ch.id}">
+          <div class="col-in"><button class="ch-ins" data-a="ins-before" data-pane="${pane.id}" data-v="${firstEntry.ch.id}">${ic('plus')}在此插一章</button></div>
+        </div>
+      `);
+    }
+  }
+
+  const frag = document.createElement('div');
+  const slice = all.slice(nextStart, prevStart);
+  const reachedTop = nextStart === 0;
+  frag.innerHTML = slice.map((entry, i) => buildChapterHTML(entry, pane, i === 0 && reachedTop)).join('');
+
+  const topPad = stream.firstElementChild?.classList.contains('top-pad') ? stream.firstElementChild : null;
+  if (reachedTop && topPad) topPad.remove();
+  const refNode = topPad && topPad.isConnected ? topPad.nextSibling : stream.firstChild;
+  while (frag.firstElementChild) stream.insertBefore(frag.firstElementChild, refNode);
+
+  pane.mountedStart = nextStart;
+  /* 控制最大窗口约 10 章，避免 326 章一路滚下来 DOM 无限膨胀 */
+  while (pane.mountedEnd - pane.mountedStart > 9) {
+    const lastSec = $$('.ch-sec', stream).at(-1);
+    if (!lastSec || +lastSec.dataset.ch === pane.editingChId) break;
+    lastSec.remove();
+    pane.mountedEnd--;
+    if (!$('.top-pad:last-child', stream)) {
+      $('.book-end', stream)?.remove();
+      stream.insertAdjacentHTML('beforeend', '<div class="top-pad" aria-hidden="true"></div>');
+    }
+  }
+
+  restoreVisualAnchor(pane, anchor);
+  drawPaneReminders(pane);
+  return true;
+}
+
+function appendLaterChapters(pane) {
+  if (pane.mode !== 'stream' || pane.activeTab !== 'stream') return false;
+  const all = flatChapters();
+  if (pane.mountedEnd >= all.length - 1) return false;
+  const root = getPaneEl(pane);
+  const stream = $('.stream', root);
+
+  const prevEnd = pane.mountedEnd;
+  const nextEnd = Math.min(all.length - 1, prevEnd + 2);
+  const slice = all.slice(prevEnd + 1, nextEnd + 1);
+  const reachedEnd = nextEnd >= all.length - 1;
+
+  const botPad = stream.lastElementChild?.classList.contains('top-pad') ? stream.lastElementChild : null;
+  if (botPad) botPad.remove();
+
+  const html = slice.map(entry => buildChapterHTML(entry, pane, false)).join('') + (
+    reachedEnd
+      ? `<div class="book-end"><button class="end-btn" data-a="newch-end" data-pane="${pane.id}">${ic('plus')}新建下一章</button></div>`
+      : '<div class="top-pad" aria-hidden="true"></div>'
+  );
+  stream.insertAdjacentHTML('beforeend', html);
+  pane.mountedEnd = nextEnd;
+
+  /* 向下滚远时裁剪顶部已滚出很远的章（保护锚点，0px 跳动） */
+  if (pane.mountedEnd - pane.mountedStart > 9) {
+    const anchor = captureVisualAnchor(pane);
+    let trimmed = false;
+    while (pane.mountedEnd - pane.mountedStart > 9) {
+      const firstSec = $('.ch-sec', stream);
+      if (!firstSec || +firstSec.dataset.ch === pane.editingChId || +firstSec.dataset.ch === pane.viewportChId) break;
+      firstSec.remove();
+      pane.mountedStart++;
+      trimmed = true;
+    }
+    if (trimmed) {
+      if (!stream.firstElementChild?.classList.contains('top-pad')) {
+        stream.insertAdjacentHTML('afterbegin', '<div class="top-pad" aria-hidden="true"></div>');
+      }
+      restoreVisualAnchor(pane, anchor);
+    }
+  }
+  drawPaneReminders(pane);
+  return true;
+}
+
+/* ===== 滚动同步：只更新视野章（viewportChId），不抢走活动编辑章（editingChId） ===== */
+function onPaneScroll(pane) {
+  if (pane.scrollLock) return;
+  const root = getPaneEl(pane);
+  if (!root) return;
+  const scroller = $('.paper', root);
+
+  if (pane.mode === 'stream' && pane.activeTab === 'stream') {
+    if (scroller.scrollTop < 440 && pane.mountedStart > 0) prependEarlierChapters(pane);
+    const distBot = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    if (distBot < 520 && pane.mountedEnd < flatChapters().length - 1) appendLaterChapters(pane);
+  }
+
+  const sr = scroller.getBoundingClientRect();
+  let foundCh = pane.viewportChId;
+  const probeY = sr.top + Math.min(180, sr.height * 0.28);
+  const secs = $$('.ch-sec', scroller);
+  for (const sec of secs) {
+    const r = sec.getBoundingClientRect();
+    if (r.top <= probeY && r.bottom >= probeY) { foundCh = +sec.dataset.ch; break; }
+    if (r.top > probeY) break;
+    foundCh = +sec.dataset.ch;
+  }
+
+  if (foundCh !== pane.viewportChId && pane.activeTab === 'stream') {
+    pane.viewportChId = foundCh;
+    updatePaneTabLabel(pane);
+    renderEdgeRail(pane);
+    syncDirState(pane.id === APP.activePaneId);
+  }
+
+  updateRunningHeader(pane);
+  updateReturnPill(pane);
+}
+
+/* 明确激活编辑章（点击正文、目录跳转、新建章时调用） */
+function activateEditingChapter(pane, chId) {
+  if (pane.editingChId === +chId) return;
+  pane.editingChId = +chId;
+  pane.activeParaIdx = 0;
+  const root = getPaneEl(pane);
+  if (root) {
+    $$('.ch-sec', root).forEach(s => s.classList.toggle('is-editing', +s.dataset.ch === +chId));
+  }
+  updatePaneTabLabel(pane);
+  drawPaneReminders(pane);
+  syncDirState(false);
+  if (APP.pan && pane.id === APP.activePaneId) renderPlotPanel();
+}
+
+function updateRunningHeader(pane) {
+  const root = getPaneEl(pane);
+  if (!root) return;
+  const rh = $('.rhead', root);
+  const scroller = $('.paper', root);
+  const chId = pane.activeTab.startsWith('pin:') ? +pane.activeTab.slice(4) : pane.viewportChId;
+  const entry = findCh(chId);
+  if (!entry) return;
+
+  const sec = $(`.ch-sec[data-ch="${chId}"]`, scroller);
+  const hd = sec ? $('.ch-head', sec) : null;
+  let show = false;
+  if (hd) {
+    const sr = scroller.getBoundingClientRect();
+    show = hd.getBoundingClientRect().bottom < sr.top + 14;
+  }
+  rh.classList.toggle('on', show);
+  rh.setAttribute('aria-hidden', show ? 'false' : 'true');
+  $('.rhead-vol', rh).textContent = entry.vol.no ? `${entry.vol.no} ${entry.vol.name}` : entry.vol.name;
+  $('.rhead-ch', rh).textContent = entry.ch.title.trim()
+    ? `第 ${entry.no} 章 ${entry.ch.title.trim()}`
+    : `第 ${entry.no} 章`;
+  const w = getChapterWords(entry.ch);
+  $('.rhead-w', rh).textContent = w ? `${w.toLocaleString()} 字` : '未写';
+}
+
+function updateReturnPill(pane) {
+  const root = getPaneEl(pane);
+  if (!root) return;
+  const pill = $('.ret-pill', root);
+  if (pane.mode !== 'stream' || pane.activeTab !== 'stream' || !pane.lastEdit) {
+    pill.classList.remove('on');
+    return;
+  }
+  const editEntry = findCh(pane.lastEdit.chId);
+  if (!editEntry) { pill.classList.remove('on'); return; }
+
+  const scroller = $('.paper', root);
+  const sec = $(`.ch-sec[data-ch="${pane.lastEdit.chId}"]`, scroller);
+  const curEntry = findCh(pane.viewportChId);
+
+  let away = false;
+  let dir = curEntry && editEntry.flatIdx < curEntry.flatIdx ? 'up' : 'down';
+  if (!sec) {
+    away = true;
+  } else {
+    const sr = scroller.getBoundingClientRect();
+    const r = sec.getBoundingClientRect();
+    if (r.bottom < sr.top - 120) { away = true; dir = 'up'; }
+    else if (r.top > sr.bottom + 120) { away = true; dir = 'down'; }
+  }
+
+  pill.classList.toggle('on', away);
+  if (away) {
+    const label = `第 ${editEntry.no} 章`;
+    pill.innerHTML = `${ic(dir === 'up' ? 'arrow-up' : 'arrow-down')}<span class="ell">回到 ${esc(label)}</span>`;
+    pill.title = `回到刚才写的地方：第 ${editEntry.no} 章${editEntry.ch.title ? ' ' + editEntry.ch.title : ''}`;
+  }
+}
+
+/* ===== 纸页右缘智能标尺：短书逐章刻度，300+ 章自动切卷比例轨道 ===== */
+function renderEdgeRail(pane) {
+  const root = getPaneEl(pane);
+  if (!root) return;
+  const rail = $('.edge-rail', root);
+  const isStream = pane.mode === 'stream' && pane.activeTab === 'stream';
+  rail.classList.toggle('off', !isStream);
+  if (!isStream) return;
+
+  const all = flatChapters();
+  if (all.length <= 24) {
+    rail.classList.remove('long-mode');
+    rail.innerHTML = all.map(x => {
+      const active = x.ch.id === pane.viewportChId;
+      const empty = getChapterWords(x.ch) === 0;
+      return `
+        <button class="edge-tick ${x.isFirstInVol ? 'vol-start' : ''} ${empty ? 'is-empty' : ''} ${active ? 'active' : ''}"
+                data-a="jump-ch" data-pane="${pane.id}" data-v="${x.ch.id}"
+                aria-label="跳到第 ${x.no} 章 ${esc(chDisplayName(x.ch, x.no))}">
+          <i></i>
+          <span class="edge-tip">${x.isFirstInVol ? `<small>${esc(x.vol.no)}</small>` : ''}第 ${x.no} 章${x.ch.title ? ' ' + esc(x.ch.title) : ''}</span>
+        </button>
+      `;
+    }).join('');
+    return;
+  }
+
+  /* 长书（> 24 章）：按卷比例布局 + 连续位置游标 */
+  rail.classList.add('long-mode');
+  const curEntry = findCh(pane.viewportChId) || all[0];
+  const pct = all.length > 1 ? (curEntry.flatIdx / (all.length - 1)) * 100 : 0;
+  let offset = 0;
+  const volMarks = BOOK.vols.map(v => {
+    const startIdx = offset;
+    const endIdx = offset + v.ch.length - 1;
+    offset += v.ch.length;
+    if (!v.ch.length) return '';
+    const vPct = all.length > 1 ? (startIdx / (all.length - 1)) * 100 : 0;
+    const isCurVol = curEntry.vol.id === v.id;
+    return `
+      <button class="edge-vol-mark ${isCurVol ? 'active' : ''}" style="top:${vPct.toFixed(2)}%"
+              data-a="jump-ch" data-pane="${pane.id}" data-v="${v.ch[0].id}"
+              aria-label="跳到${esc(v.no)} ${esc(v.name)}">
+        <i></i>
+        <span class="edge-tip"><small>${esc(v.no)}</small>${esc(v.name)} · 第 ${startIdx + 1}–${endIdx + 1} 章</span>
+      </button>
+    `;
+  }).join('');
+
+  rail.innerHTML = `
+    <div class="edge-track">
+      ${volMarks}
+      <div class="edge-needle" style="top:${pct.toFixed(2)}%" title="当前：第 ${curEntry.no} 章 / 共 ${all.length} 章"></div>
+    </div>
+  `;
+}
+
+/* ===== 跳章 ===== */
+function jumpToChapter(pane, chId, opts = {}) {
+  const all = flatChapters();
+  const entry = findCh(chId);
+  if (!entry) return;
+  const idx = entry.flatIdx;
+
+  setActivePane(pane.id);
+  if (pane.activeTab !== 'stream') {
+    pane.activeTab = 'stream';
+    renderPaneStrip(pane);
+  }
+
+  /* 若目标卷在目录里折叠着，先更新坐标再展开目标卷 */
+  const prevEntry = findCh(pane.viewportChId);
+  const curIdx = prevEntry ? prevEntry.flatIdx : 0;
+  const isNearJump = Math.abs(idx - curIdx) <= 2;
+
+  if (APP.volShut[entry.vol.id]) {
+    APP.volShut[entry.vol.id] = false;
+    pane.viewportChId = +chId;
+    renderDir();
+  }
+
+  if (pane.mode === 'single') {
+    pane.viewportChId = +chId;
+    pane.editingChId = +chId;
+    pane.lastEdit = { chId: +chId, pIdx: 0 };
+    renderPaneStream(pane);
+    renderPaneStrip(pane);
+    const sc = $('.paper', getPaneEl(pane));
+    if (sc) sc.scrollTop = 0;
+    updateRunningHeader(pane);
+    syncDirState(true);
+    if (APP.pan) renderPlotPanel();
+    return;
+  }
+
+  const root = getPaneEl(pane);
+  const scroller = $('.paper', root);
+  const alreadyMounted = idx >= pane.mountedStart && idx <= pane.mountedEnd;
+  const isNear = alreadyMounted && isNearJump;
+
+  if (!alreadyMounted) {
+    pane.mountedStart = Math.max(0, idx - 2);
+    pane.mountedEnd = Math.min(all.length - 1, idx + 3);
+    pane.viewportChId = +chId;
+    pane.editingChId = +chId;
+    renderPaneStream(pane);
+  }
+
+  const sec = $(`.ch-sec[data-ch="${chId}"]`, scroller);
+  if (!sec) return;
+  const targetEl = opts.toVol && $('.vol-break', sec) ? $('.vol-break', sec) : ($('.ch-head', sec) || sec);
+  const sr = scroller.getBoundingClientRect();
+  const tr = targetEl.getBoundingClientRect();
+  const targetTop = scroller.scrollTop + (tr.top - sr.top) - (opts.topMargin ?? (opts.toVol ? 84 : 48));
+
+  pane.scrollLock = true;
+  scroller.scrollTo({
+    top: Math.max(0, targetTop),
+    behavior: (isNear && !opts.instant) ? 'smooth' : 'auto'
+  });
+
+  pane.viewportChId = +chId;
+  if (opts.activate !== false) {
+    activateEditingChapter(pane, +chId);
+    pane.lastEdit = { chId: +chId, pIdx: opts.pIdx ?? 0 };
+  }
+  updatePaneTabLabel(pane);
+  renderEdgeRail(pane);
+  syncDirState(true);
+  if (!isNear || opts.instant) {
+    $('#dir .cc.cur')?.scrollIntoView({ block: 'center', behavior: 'auto' });
+  }
+
+  setTimeout(() => {
+    pane.scrollLock = false;
+    updateRunningHeader(pane);
+    updateReturnPill(pane);
+  }, isNear && !opts.instant ? 340 : 40);
+
+  if (opts.flash !== false) {
+    sec.classList.add('just-jumped');
+    setTimeout(() => sec.classList.remove('just-jumped'), 700);
+  }
+
+  if (opts.focusBody) {
+    const body = $('.ch-body', sec);
+    if (body) placeCaretAt(body, opts.pIdx ?? 0, opts.atEnd ? 'end' : 'start', true);
+  }
+}
+
+/* 初始续写视野：第 2 章尾段在上半屏 + 第 3 章空章在视野中偏下 */
+function positionInitialView(pane) {
+  const root = getPaneEl(pane);
+  if (!root) return;
+  const scroller = $('.paper', root);
+  const sec3 = $(`.ch-sec[data-ch="3"]`, scroller);
+  if (!sec3) return;
+  const hd3 = $('.ch-head', sec3);
+  const sr = scroller.getBoundingClientRect();
+  const hr = hd3.getBoundingClientRect();
+  const desiredY = Math.round(sr.height * 0.45);
+  pane.scrollLock = true;
+  scroller.scrollTop = Math.max(0, scroller.scrollTop + (hr.top - sr.top) - desiredY);
+  pane.viewportChId = 3;
+  pane.editingChId = 3;
+  pane.lastEdit = { chId: 3, pIdx: 0 };
+  updatePaneTabLabel(pane);
+  updateRunningHeader(pane);
+  updateReturnPill(pane);
+  renderEdgeRail(pane);
+  syncDirState(false);
+  drawPaneReminders(pane);
+  if (APP.pan) renderPlotPanel();
+  requestAnimationFrame(() => { pane.scrollLock = false; });
+}
+
+function revealNewChapterBelowPrev(pane, newChId) {
+  const root = getPaneEl(pane);
+  if (!root) return;
+  const scroller = $('.paper', root);
+  const sec = $(`.ch-sec[data-ch="${newChId}"]`, scroller);
+  if (!sec) return;
+  const hd = $('.ch-head', sec);
+  const sr = scroller.getBoundingClientRect();
+  const hr = hd.getBoundingClientRect();
+  const desiredTop = Math.round(sr.height * 0.45);
+  const nextScroll = Math.max(0, scroller.scrollTop + (hr.top - sr.top) - desiredTop);
+
+  pane.scrollLock = true;
+  scroller.scrollTo({ top: nextScroll, behavior: 'smooth' });
+
+  const body = $('.ch-body', sec);
+  if (body) placeCaretAt(body, 0, 'start', true);
+
+  pane.viewportChId = newChId;
+  activateEditingChapter(pane, newChId);
+  pane.lastEdit = { chId: newChId, pIdx: 0 };
+  updatePaneTabLabel(pane);
+  renderEdgeRail(pane);
+  syncDirState(true);
+
+  setTimeout(() => {
+    pane.scrollLock = false;
+    updateRunningHeader(pane);
+    updateReturnPill(pane);
+  }, 320);
+}
+
+/* ===== 新建章（末尾 / 指定位置插入）与新建卷 ===== */
+function createChapter({ volId, insertIdx, pane }) {
+  const targetPane = pane || activePane();
+  const vol = BOOK.vols.find(v => v.id === volId) || BOOK.vols.at(-1);
+  const ch = { id: nextChId++, title: '', ps: [] };
+  const idx = insertIdx == null ? vol.ch.length : clamp(insertIdx, 0, vol.ch.length);
+  vol.ch.splice(idx, 0, ch);
+  APP.volShut[vol.id] = false;
+  invalidateFlat();
+
+  const all = flatChapters();
+  const flatIdx = findCh(ch.id).flatIdx;
+
+  APP.panes.forEach(p => {
+    if (p.id === targetPane.id) {
+      if (p.activeTab !== 'stream') p.activeTab = 'stream';
+      if (p.mode === 'stream') {
+        p.mountedStart = Math.max(0, flatIdx - 2);
+        p.mountedEnd = Math.min(all.length - 1, flatIdx + 2);
+      } else {
+        p.viewportChId = ch.id;
+        p.editingChId = ch.id;
+      }
+      renderPaneStrip(p);
+      renderPaneStream(p);
+      renderEdgeRail(p);
+    } else {
+      const anchor = captureVisualAnchor(p);
+      if (p.mode === 'stream' && flatIdx <= p.mountedEnd + 1) {
+        p.mountedEnd = Math.min(all.length - 1, p.mountedEnd + 1);
+      }
+      renderPaneStream(p);
+      restoreVisualAnchor(p, anchor);
+      renderEdgeRail(p);
+    }
+  });
+
+  renderDir();
+  if (targetPane.mode === 'stream') {
+    requestAnimationFrame(() => revealNewChapterBelowPrev(targetPane, ch.id));
+  } else {
+    const body = $(`.ch-sec[data-ch="${ch.id}"] .ch-body`, getPaneEl(targetPane));
+    if (body) placeCaretAt(body, 0, 'start');
+  }
+}
+
+function createVolume() {
+  const no = `第${cn(BOOK.vols.length + 1)}卷`;
+  const v = { id: 'v' + nextVolId++, no, name: '未命名卷', ch: [] };
+  const ch = { id: nextChId++, title: '', ps: [] };
+  v.ch.push(ch);
+  BOOK.vols.push(v);
+  invalidateFlat();
+
+  const p = activePane();
+  const all = flatChapters();
+  const flatIdx = all.length - 1;
+  p.activeTab = 'stream';
+  p.mode = 'stream';
+  p.mountedStart = Math.max(0, flatIdx - 2);
+  p.mountedEnd = flatIdx;
+  renderDir();
+  APP.panes.forEach(x => { renderPaneStrip(x); renderPaneStream(x); renderEdgeRail(x); });
+  requestAnimationFrame(() => revealNewChapterBelowPrev(p, ch.id));
+  showToast(`已新建 ${no}`);
+}
+
+function deleteChapter(chId) {
+  const all = flatChapters();
+  if (all.length <= 1) return showToast('至少保留一章');
+  const entry = findCh(chId);
+  if (!entry) return;
+  const { vol, ch, idxInVol, no } = entry;
+  const titleLabel = chDisplayName(ch, no);
+  vol.ch.splice(idxInVol, 1);
+  invalidateFlat();
+
+  const remaining = flatChapters();
+  const fallback = remaining[Math.min(no - 1, remaining.length - 1)].ch.id;
+
+  APP.panes.forEach(p => {
+    const anchor = p.viewportChId !== chId ? captureVisualAnchor(p) : null;
+    p.pins = p.pins.filter(id => id !== chId);
+    if (p.activeTab === 'pin:' + chId) p.activeTab = 'stream';
+    if (p.viewportChId === chId) p.viewportChId = fallback;
+    if (p.editingChId === chId) p.editingChId = fallback;
+    if (p.lastEdit?.chId === chId) p.lastEdit = { chId: fallback, pIdx: 0 };
+    p.mountedEnd = Math.min(remaining.length - 1, p.mountedEnd);
+    p.mountedStart = Math.min(p.mountedStart, p.mountedEnd);
+    renderPaneStrip(p);
+    renderPaneStream(p);
+    if (anchor) restoreVisualAnchor(p, anchor);
+    renderEdgeRail(p);
+    updateRunningHeader(p);
+  });
+
+  renderDir();
+  if (APP.pan) renderPlotPanel();
+
+  showToast(`已删除「${titleLabel}」`, () => {
+    vol.ch.splice(idxInVol, 0, ch);
+    invalidateFlat();
+    renderDir();
+    APP.panes.forEach(p => {
+      const a = captureVisualAnchor(p);
+      renderPaneStream(p);
+      restoreVisualAnchor(p, a);
+      renderEdgeRail(p);
+    });
+  });
+}
+
+/* ===== 单章 / 连续切换（0px 锚定当前行） ===== */
+function setPaneMode(pane, mode) {
+  setActivePane(pane.id);
+  if (pane.activeTab !== 'stream') pane.activeTab = 'stream';
+  if (pane.mode === mode) { renderPaneStrip(pane); return; }
+
+  const anchor = captureVisualAnchor(pane, pane.viewportChId);
+  const all = flatChapters();
+  const curEntry = findCh(pane.viewportChId) || all[0];
+
+  pane.mode = mode;
+  if (mode === 'stream') {
+    pane.mountedStart = Math.max(0, curEntry.flatIdx - 2);
+    pane.mountedEnd = Math.min(all.length - 1, curEntry.flatIdx + 4);
+  }
+
+  pane.scrollLock = true;
+  renderPaneStrip(pane);
+  renderPaneStream(pane);
+  restoreVisualAnchor(pane, anchor);
+  renderEdgeRail(pane);
+  updateRunningHeader(pane);
+  updateReturnPill(pane);
+  requestAnimationFrame(() => { pane.scrollLock = false; });
+}
+
+function openPinnedChapter(pane, chId) {
+  setActivePane(pane.id);
+  if (!pane.pins.includes(+chId)) pane.pins.push(+chId);
+  pane.activeTab = 'pin:' + chId;
+  renderPaneStrip(pane);
+  renderPaneStream(pane);
+  renderEdgeRail(pane);
+  updateRunningHeader(pane);
+  updateReturnPill(pane);
+  const sc = $('.paper', getPaneEl(pane));
+  if (sc) sc.scrollTop = 0;
+}
+
+/* ===== 左右分屏 ===== */
+function toggleSplit(force) {
+  const next = force != null ? force : !APP.split;
+  if (next === APP.split) return;
+  const p1 = APP.panes[0];
+  const anchor1 = captureVisualAnchor(p1, p1.viewportChId);
+
+  /* 同步结算面板过渡，避免分屏与右栏收起同时过渡导致锚点测在旧宽度上 */
+  document.body.classList.add('drag');
+  APP.split = next;
+  if (next) {
+    /* 1180 窄宽下同时开分屏和右栏容易挤，自动收起右栏保正文呼吸 */
+    if (innerWidth < 1260 && APP.pan) {
+      APP.pan = false;
+      applyShellClasses();
+      renderTop();
+    }
+    const refId = p1.viewportChId === 1 ? 4 : 1;
+    const refEntry = findCh(refId) || flatChapters()[0];
+    const all = flatChapters();
+    APP.panes = [
+      p1,
+      {
+        id: 'p2',
+        mode: 'stream',
+        activeTab: 'stream',
+        pins: [],
+        viewportChId: refEntry.ch.id,
+        editingChId: refEntry.ch.id,
+        mountedStart: Math.max(0, refEntry.flatIdx - 2),
+        mountedEnd: Math.min(all.length - 1, refEntry.flatIdx + 3),
+        lastEdit: { chId: refEntry.ch.id, pIdx: 0 },
+        scrollLock: false,
+        activeParaIdx: 0
+      }
+    ];
+  } else {
+    APP.panes = [p1];
+    APP.activePaneId = 'p1';
+  }
+
+  renderStage();
+  restoreVisualAnchor(p1, anchor1);
+  p1.scrollLock = false;
+  onPaneScroll(p1);
+  drawPaneReminders(p1);
+  if (APP.split) {
+    const p2 = APP.panes[1];
+    jumpToChapter(p2, p2.viewportChId, { instant: true, flash: false });
+    drawPaneReminders(p2);
+    setActivePane('p1');
+  }
+  syncDirState(false);
+  requestAnimationFrame(() => document.body.classList.remove('drag'));
+}
+
+function setActivePane(id) {
+  if (APP.activePaneId === id) return;
+  APP.activePaneId = id;
+  APP.panes.forEach(p => {
+    const el = getPaneEl(p);
+    if (el) el.classList.toggle('inactive', APP.split && p.id !== APP.activePaneId);
+  });
+  syncDirState(false);
+  if (APP.pan) renderPlotPanel();
+}
+
+/* ===== 右侧「本章剧情」岛 ===== */
+function renderPlotPanel() {
+  const ap = activePane();
+  const entry = findCh(ap.editingChId) || flatChapters()[0];
+  if (!entry) return;
+  const beats = BEATS[entry.ch.id] || [];
+  const rems = REMINDERS[entry.ch.id] || [];
+  const all = flatChapters();
+  const untitled = !entry.ch.title.trim();
+
+  const curBeat = beats.find(b => !b.done) || beats[0];
+  const restBeats = beats.filter(b => b !== curBeat);
+
+  $('#panel').innerHTML = `
+    <div class="p-h">
+      <h2>${untitled ? `<span class="ell">第 ${entry.no} 章</span>` : `<small>第 ${entry.no} 章</small><span class="ell">${esc(entry.ch.title)}</span>`}</h2>
+      <button class="ib" data-a="pan-step" data-v="-1" ${entry.flatIdx === 0 ? 'disabled' : ''} aria-label="上一章" title="跳到上一章">${ic('chevron-left')}</button>
+      <button class="ib" data-a="pan-step" data-v="1" ${entry.flatIdx >= all.length - 1 ? 'disabled' : ''} aria-label="下一章" title="跳到下一章">${ic('chevron-right')}</button>
+      <button class="ib" data-a="pan" aria-label="关闭本章剧情" title="关闭">${ic('x')}</button>
+    </div>
+    <div class="p-c">
+      <button class="ln" data-a="note" data-v="故事线筛选：沿用现有行为">${ic('git-branch')}<span>主线</span>${ic('chevron-down')}</button>
+      <button class="ln" data-a="note" data-v="人物筛选：沿用现有行为">${ic('user-round')}<span>所有人物</span>${ic('chevron-down')}</button>
+    </div>
+    <div class="p-body">
+      <div class="p-now">
+        ${curBeat ? `
+          <h3>${esc(curBeat.t)}</h3>
+          <p class="pm">${curBeat.at ? esc(curBeat.at) + ' · ' : ''}星瑕视角 · ${curBeat.done ? '已写' : '还没写'}</p>
+          ${rems.length ? `
+            <div class="p-kn">
+              ${rems.slice(0, 3).map(r => `
+                <div class="p-kn-row">
+                  <b>${r.k === 'seed' ? '伏笔' : '秘密'}</b>
+                  <span class="st ${r.k === 'seed' ? 'sd' : ''}">${r.k === 'seed' ? '留意' : '不知情'}</span>
+                  <span class="ell">${esc(r.k === 'seed' ? r.n : r.s)}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        ` : `
+          <h3>这一章还没有安排拍</h3>
+          <p class="pm">滚轮回看他章时，这里仍跟着你正在写的第 ${entry.no} 章；点进别的章正文才会切过去。</p>
+        `}
+      </div>
+      ${restBeats.length ? `
+        <div class="p-sec-h"><span>本章其余 ${restBeats.length} 拍</span><span>${beats.filter(b => b.done).length}/${beats.length}</span></div>
+        <div>
+          ${restBeats.map(b => `
+            <button class="p-bt ${b.done ? 'd' : ''}" data-a="jump-ch" data-v="${entry.ch.id}">
+              <span class="p-dot ${b.done ? '' : 'no'}">${ic('check')}</span>
+              <span class="ell">${esc(b.t)}</span>
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
+      <div class="p-cells">
+        <button class="p-cell" data-a="note" data-v="细纲：沿用现有面板">${ic('scroll-text')}<b>细纲</b><small>${beats.length ? `${beats.filter(b => b.done).length}/${beats.length} 拍` : '未安排'}</small></button>
+        <button class="p-cell" data-a="note" data-v="伏笔：沿用现有面板">${ic('flag')}<b>伏笔</b><small>${rems.filter(r => r.k === 'seed').length} 条</small></button>
+        <button class="p-cell" data-a="note" data-v="谁知道什么：沿用现有面板">${ic('users')}<b>人物</b><small>星瑕、星瑾</small></button>
+        <button class="p-cell" data-a="note" data-v="简报与体检：沿用现有面板">${ic('stethoscope')}<b>体检</b><small>就绪</small></button>
+      </div>
+    </div>
+  `;
+}
+
+/* ===== 写作助手浮窗与胶囊 ===== */
+function getEffectivePanW() {
+  if (APP.panW != null) return APP.panW;
+  return innerWidth <= 1240 ? 292 : 316;
+}
+function getEffectiveSideW() {
+  if (APP.sideW != null) return APP.sideW;
+  return innerWidth <= 1240 ? 234 : 256;
+}
+
+function renderAssistant() {
+  $('#pill').innerHTML = `<img src="${LYRA}" alt="">写作助手`;
+  $('#pill').classList.toggle('off', APP.chatOpen);
+  $('#comp').classList.toggle('min', !APP.chatOpen);
+  const rightOff = APP.pan ? (getEffectivePanW() + 19) : 14;
+  $('#pill').style.right = rightOff + 'px';
+  $('#comp').style.right = rightOff + 'px';
+
+  $('#comp').innerHTML = `
+    <div class="hd0">
+      <img src="${LYRA}" alt="">
+      <b>星璃</b>
+      <button class="ib" data-a="note" data-v="委托单：沿用现有面板" aria-label="委托单" title="委托单">${ic('clipboard-list')}</button>
+      <button class="ib" data-a="cmin" aria-label="收起写作助手" title="收起">${ic('minus')}</button>
+    </div>
+    <div class="msgs">
+      ${APP.chatLog.map(m => `<div class="bub ${m.who === 'me' ? 'me' : ''}">${esc(m.text)}</div>`).join('')}
+    </div>
+    <div class="cmp0">
+      <textarea id="ct" placeholder="输入消息，回车发送" aria-label="向写作助手发消息"></textarea>
+      <div class="ft">
+        <button class="ib" data-a="note" data-v="添加附件：沿用现有行为" aria-label="添加">${ic('plus')}</button>
+        <span class="md">DeepSeek V4 Flash</span>
+        <button class="ib" data-a="csend" aria-label="发送" title="发送">${ic('arrow-up')}</button>
+      </div>
+    </div>
+  `;
+}
+
+function applyShellClasses() {
+  const ws = $('#ws');
+  ws.classList.toggle('noside', APP.noside);
+  ws.classList.toggle('nopan', !APP.pan);
+  ws.classList.toggle('norem', !APP.rem);
+  if (APP.sideW != null) document.documentElement.style.setProperty('--side-w', APP.sideW + 'px');
+  else document.documentElement.style.removeProperty('--side-w');
+  if (APP.panW != null) document.documentElement.style.setProperty('--pan-w', APP.panW + 'px');
+  else document.documentElement.style.removeProperty('--pan-w');
+  renderAssistant();
+}
+
+function renderSceneSwitch() {
+  const isWriting = APP.mode === 'scene' && APP.scene === 'writing';
+  $('#ws').hidden = !isWriting;
+  $('#oth').hidden = isWriting;
+  if (!isWriting) {
+    const label = APP.mode === 'ide' ? 'IDE 模式' : (SCENES.find(x => x[0] === APP.scene)?.[1] || '工作场景');
+    $('#oth').innerHTML = `
+      <div class="isl oth-stage">
+        <h1>${esc(label)}</h1>
+        <p>此视图沿用真实工作台现有页面，本原型专注连续码字稿面体验。</p>
+        <div style="margin-top:8px"><button class="btn p" data-a="scene" data-v="writing">回到写作稿面</button></div>
+      </div>
+    `;
+  }
+}
+
+/* ===== 光标、打字与跨章边界守护 ===== */
+function placeCaretAt(bodyEl, pIdx = 0, edge = 'start', preventScroll = false) {
+  const paras = $$(':scope > p', bodyEl);
+  const p = paras[clamp(pIdx, 0, Math.max(0, paras.length - 1))] || bodyEl;
+  bodyEl.focus({ preventScroll });
+  const r = document.createRange();
+  r.selectNodeContents(p);
+  r.collapse(edge !== 'end');
+  const s = getSelection();
+  s.removeAllRanges();
+  s.addRange(r);
+}
+
+function readParagraphsFromDOM(bodyEl) {
+  const ps = [];
+  for (const child of bodyEl.childNodes) {
+    if (child.nodeType === 3) {
+      if (child.textContent) ps.push(child.textContent);
+    } else if (child.nodeType === 1) {
+      const html = child.innerHTML.replace(/<br\s*\/?>/gi, '\n');
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      ps.push(tmp.textContent.replace(/\n$/, ''));
+    }
+  }
+  if (ps.length === 1 && !ps[0].trim()) return [];
+  return ps;
+}
+
+function syncChapterTitleInDOM(chId, skipEl = null) {
+  const entry = findCh(chId);
+  if (!entry) return;
+  const untitled = !entry.ch.title.trim();
+  $$(`[data-ch-title="${chId}"]`).forEach(el => {
+    if (el === skipEl) return;
+    el.classList.toggle('is-untitled', untitled);
+    el.textContent = untitled ? '' : entry.ch.title;
+  });
+  $$(`.ch-sec[data-ch="${chId}"] .ch-no`).forEach(el => {
+    el.textContent = untitled ? '' : `第 ${entry.no} 章`;
+  });
+}
+
+function syncChapterBodyToOtherPanes(chId, sourcePaneId) {
+  const entry = findCh(chId);
+  if (!entry) return;
+  const w = getChapterWords(entry.ch);
+  const ps = getChapterParagraphs(entry.ch);
+  const psHtml = ps.length ? ps.map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('') : '<p><br></p>';
+
+  APP.panes.forEach(p => {
+    const root = getPaneEl(p);
+    if (!root) return;
+    const sec = $(`.ch-sec[data-ch="${chId}"]`, root);
+    if (!sec) return;
+    sec.classList.toggle('is-empty', w === 0);
+    const wEl = $('.ch-words', sec);
+    if (wEl) wEl.textContent = w ? w.toLocaleString() + ' 字' : '';
+    if (p.id !== sourcePaneId) {
+      const body = $('.ch-body', sec);
+      if (body && document.activeElement !== body) body.innerHTML = psHtml;
+    }
+    updateRunningHeader(p);
+    renderEdgeRail(p);
+    drawPaneReminders(p);
+  });
+}
+
+function bindPaneEvents(pane) {
+  const root = getPaneEl(pane);
+  const scroller = $('.paper', root);
+
+  root.addEventListener('pointerdown', ev => {
+    setActivePane(pane.id);
+    const sec = ev.target.closest?.('.ch-sec');
+    if (sec && ev.target.closest('.ch-body,.ch-title')) {
+      const chId = +sec.dataset.ch;
+      activateEditingChapter(pane, chId);
+      pane.lastEdit = { chId, pIdx: 0 };
+      updateReturnPill(pane);
+    }
+  });
+
+  root.addEventListener('focusin', ev => {
+    setActivePane(pane.id);
+    const sec = ev.target.closest?.('.ch-sec');
+    if (sec && ev.target.closest('.ch-body,.ch-title') && pane.activeTab === 'stream') {
+      const chId = +sec.dataset.ch;
+      activateEditingChapter(pane, chId);
+      if (chId !== pane.viewportChId) {
+        pane.viewportChId = chId;
+        updatePaneTabLabel(pane);
+        renderEdgeRail(pane);
+        syncDirState(false);
+        updateRunningHeader(pane);
+      }
+    }
+  });
+
+  scroller.addEventListener('scroll', () => onPaneScroll(pane), { passive: true });
+  let roRaf = 0;
+  new ResizeObserver(() => {
+    cancelAnimationFrame(roRaf);
+    roRaf = requestAnimationFrame(() => drawPaneReminders(pane));
+  }).observe(scroller);
+
+  root.addEventListener('input', ev => {
+    const body = ev.target.closest?.('.ch-body');
+    if (body) {
+      const chId = +body.dataset.chBody;
+      const entry = findCh(chId);
+      if (!entry) return;
+      const prevW = getChapterWords(entry.ch);
+      const nextPs = readParagraphsFromDOM(body);
+      entry.ch.ps = nextPs;
+      entry.ch._empty = nextPs.length === 0;
+      const nextW = countWords(nextPs);
+      BOOK.todayWords = Math.max(0, BOOK.todayWords + (nextW - prevW));
+      pane.lastEdit = { chId, pIdx: 0 };
+      activateEditingChapter(pane, chId);
+      syncChapterBodyToOtherPanes(chId, pane.id);
+      updateDirWordCounts();
+      updateReturnPill(pane);
+      return;
+    }
+
+    const titleEl = ev.target.closest?.('.ch-title');
+    if (titleEl) {
+      const chId = +titleEl.dataset.chTitle;
+      const entry = findCh(chId);
+      if (!entry) return;
+      const val = titleEl.textContent.replace(/\r?\n/g, '').trim();
+      entry.ch.title = val;
+      titleEl.classList.toggle('is-untitled', !val);
+      syncChapterTitleInDOM(chId, titleEl);
+      renderDir();
+      APP.panes.forEach(p => { updatePaneTabLabel(p); updateRunningHeader(p); renderEdgeRail(p); });
+      if (APP.pan) renderPlotPanel();
+      return;
+    }
+
+    const volEl = ev.target.closest?.('.vol-title');
+    if (volEl) {
+      const vid = volEl.dataset.volTitle;
+      const v = BOOK.vols.find(x => x.id === vid);
+      if (!v) return;
+      v.name = volEl.textContent.replace(/\r?\n/g, '').trim() || '未命名卷';
+      renderDir();
+      APP.panes.forEach(p => { updateRunningHeader(p); renderEdgeRail(p); });
+    }
+  });
+
+  root.addEventListener('keydown', ev => {
+    const titleEl = ev.target.closest?.('.ch-title');
+    if (titleEl && ev.key === 'Enter') {
+      ev.preventDefault();
+      const body = $('.ch-body', titleEl.closest('.ch-sec'));
+      if (body) placeCaretAt(body, 0, 'start');
+      return;
+    }
+    const volEl = ev.target.closest?.('.vol-title');
+    if (volEl && ev.key === 'Enter') {
+      ev.preventDefault();
+      const body = $('.ch-body', volEl.closest('.ch-sec'));
+      if (body) placeCaretAt(body, 0, 'start');
+      return;
+    }
+
+    const body = ev.target.closest?.('.ch-body');
+    if (!body || pane.mode !== 'stream' || pane.activeTab !== 'stream') return;
+    const sel = getSelection();
+    if (!sel.rangeCount || !sel.isCollapsed) return;
+
+    /* 章首 Backspace 与章末 Delete 保住章界不跨章 */
+    if (ev.key === 'Backspace') {
+      const r = document.createRange();
+      r.selectNodeContents(body);
+      r.setEnd(sel.focusNode, sel.focusOffset);
+      if (r.toString().length === 0) { ev.preventDefault(); return; }
+    }
+    if (ev.key === 'Delete') {
+      const r = document.createRange();
+      r.selectNodeContents(body);
+      r.setStart(sel.focusNode, sel.focusOffset);
+      if (r.toString().length === 0) { ev.preventDefault(); return; }
+    }
+
+    /* 方向键顺滑跨章移动光标 */
+    if (ev.key === 'ArrowUp') {
+      const r = document.createRange();
+      r.selectNodeContents(body);
+      r.setEnd(sel.focusNode, sel.focusOffset);
+      if (r.toString().length === 0) {
+        const prevSec = body.closest('.ch-sec')?.previousElementSibling;
+        if (prevSec?.classList.contains('ch-sec')) {
+          ev.preventDefault();
+          const prevBody = $('.ch-body', prevSec);
+          if (prevBody) placeCaretAt(prevBody, 9999, 'end');
+        }
+      }
+    }
+    if (ev.key === 'ArrowDown') {
+      const r = document.createRange();
+      r.selectNodeContents(body);
+      r.setStart(sel.focusNode, sel.focusOffset);
+      if (r.toString().length === 0) {
+        const nextSec = body.closest('.ch-sec')?.nextElementSibling;
+        if (nextSec?.classList.contains('ch-sec')) {
+          ev.preventDefault();
+          const nextBody = $('.ch-body', nextSec);
+          if (nextBody) placeCaretAt(nextBody, 0, 'start');
+        }
+      }
+    }
+  });
+}
+
+/* ===== 拖拽分隔缝 ===== */
+function bindSashes() {
+  const ds = $('#dsash');
+  ds.addEventListener('pointerdown', ev => {
+    if (ev.button) return;
+    ev.preventDefault();
+    const x0 = ev.clientX, w0 = getEffectiveSideW();
+    ds.classList.add('on');
+    document.body.classList.add('drag');
+    const mv = e => {
+      APP.sideW = clamp(w0 + (e.clientX - x0), 196, 360);
+      document.documentElement.style.setProperty('--side-w', APP.sideW + 'px');
+    };
+    const up = () => {
+      ds.classList.remove('on');
+      document.body.classList.remove('drag');
+      removeEventListener('pointermove', mv);
+      removeEventListener('pointerup', up);
+    };
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', up);
+  });
+
+  const ps = $('#psash');
+  ps.addEventListener('pointerdown', ev => {
+    if (ev.button) return;
+    ev.preventDefault();
+    const x0 = ev.clientX, w0 = getEffectivePanW();
+    ps.classList.add('on');
+    document.body.classList.add('drag');
+    const mv = e => {
+      APP.panW = clamp(w0 - (e.clientX - x0), 270, 420);
+      document.documentElement.style.setProperty('--pan-w', APP.panW + 'px');
+      renderAssistant();
+    };
+    const up = () => {
+      ps.classList.remove('on');
+      document.body.classList.remove('drag');
+      removeEventListener('pointermove', mv);
+      removeEventListener('pointerup', up);
+    };
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', up);
+  });
+}
+
+function bindSplitSash(s) {
+  s.addEventListener('pointerdown', ev => {
+    if (ev.button) return;
+    ev.preventDefault();
+    const sr = $('#stage').getBoundingClientRect();
+    s.classList.add('on');
+    document.body.classList.add('drag');
+    const mv = e => {
+      const r = clamp((e.clientX - sr.left) / sr.width, 0.30, 0.70);
+      APP.splitRatio = r;
+      const ps = $$('.pane', $('#stage'));
+      if (ps[0] && ps[1]) { ps[0].style.flex = `${r} 1 0`; ps[1].style.flex = `${1 - r} 1 0`; }
+    };
+    const up = () => {
+      s.classList.remove('on');
+      document.body.classList.remove('drag');
+      removeEventListener('pointermove', mv);
+      removeEventListener('pointerup', up);
+      APP.panes.forEach(p => drawPaneReminders(p));
+    };
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', up);
+  });
+}
+
+/* ===== 弹出菜单、选卷菜单、批注与提醒详情浮层 ===== */
+function closePopups() {
+  if (APP.menu) {
+    APP.menu.el.remove();
+    APP.menu.btn?.setAttribute?.('aria-expanded', 'false');
+    APP.menu = null;
+  }
+  if (APP.pop) {
+    APP.pop.el.remove();
+    APP.pop.btn?.setAttribute?.('aria-expanded', 'false');
+    APP.pop = null;
+  }
+  $$('#dir .cc.menuon').forEach(x => x.classList.remove('menuon'));
+}
+
+function openMenu(anchor, items, extraClass = '') {
+  const sameBtn = APP.menu && APP.menu.btn === anchor;
+  closePopups();
+  if (sameBtn) return null;
+
+  const hasChk = items.some(i => i && 'ck' in i);
+  const el = document.createElement('div');
+  el.className = 'menu ' + extraClass;
+  el.setAttribute('role', 'menu');
+  el.innerHTML = items.map((it, idx) => {
+    if (!it) return '<div class="sep"></div>';
+    if (it.hdr) return `<div class="hdr">${esc(it.hdr)}</div>`;
+    return `<button role="menuitem" class="${it.danger ? 'danger' : ''}" data-mi="${idx}">
+      ${hasChk ? (it.ck ? ic('check').replace('class="i"', 'class="i ckm"') : '<i class="no-i"></i>') : (it.i ? ic(it.i) : '')}
+      <span>${esc(it.t)}</span>
+      ${it.k ? `<span class="rk tnum">${esc(it.k)}</span>` : ''}
+    </button>`;
+  }).join('');
+  document.body.append(el);
+
+  const r = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = clamp(r.left, 8, innerWidth - w - 8) + 'px';
+  el.style.top = (r.bottom + 4 + h <= innerHeight - 8 ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
+
+  if (anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
+  el.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-mi]');
+    if (!b) return;
+    const fn = items[+b.dataset.mi]?.run;
+    closePopups();
+    fn?.();
+  });
+  APP.menu = { el, btn: anchor };
+  return el;
+}
+
+function openVolMenu(btn) {
+  const all = flatChapters();
+  const go = vid => () => { APP.dirVolFilter = vid; APP.dirFilter = null; renderDir(); $('#dsc').scrollTop = 0; };
+  const items = [
+    { t: '全部卷', k: `${all.length} 章`, ck: !APP.dirVolFilter, run: go('') },
+    0,
+    ...BOOK.vols.map(v => ({ t: `${v.no} ${v.name}`, k: `${v.ch.length} 章`, ck: APP.dirVolFilter === v.id, run: go(v.id) }))
+  ];
+  const el = openMenu(btn, items, 'vols');
+  if (!el || BOOK.vols.length <= 6) return;
+  const f = document.createElement('div');
+  f.className = 'mq';
+  f.innerHTML = `${ic('search')}<input placeholder="找一卷" aria-label="找一卷">`;
+  el.prepend(f);
+  const inp = $('input', f);
+  inp.addEventListener('input', () => {
+    const q = inp.value.trim();
+    $$('button', el).forEach(b => { b.hidden = !!q && !b.textContent.includes(q); });
+  });
+  inp.focus();
+}
+
+function openCommentsPop(btn, pane) {
+  const same = APP.pop && APP.pop.btn === btn;
+  closePopups();
+  if (same) return;
+
+  const entry = findCh(pane.editingChId);
+  const list = COMMENTS[pane.editingChId] || [];
+  const el = document.createElement('div');
+  el.className = 'pop-card';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', '本章批注');
+  el.innerHTML = `
+    <h4>第 ${entry.no} 章批注</h4>
+    <p class="sub">${esc(chDisplayName(entry.ch, entry.no))} · 共 ${list.length} 条（批注按章独立存放）</p>
+    ${list.length
+      ? list.map(c => `<div class="citem"><small>${esc(c.by)} · ${esc(c.at)}</small><div style="color:var(--text-muted);margin-bottom:4px">${esc(c.quote)}</div><div>${esc(c.text)}</div></div>`).join('')
+      : '<p class="sub" style="margin-top:12px">这一章还没有批注。选中正文后可添加。</p>'
+    }
+  `;
+  document.body.append(el);
+  const r = btn.getBoundingClientRect();
+  el.style.left = clamp(r.right - el.offsetWidth, 8, innerWidth - el.offsetWidth - 8) + 'px';
+  el.style.top = (r.bottom + 6) + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  APP.pop = { el, btn };
+}
+
+function openRemPop(btn, chId, idx) {
+  const list = REMINDERS[chId] || [];
+  const n = list[idx];
+  if (!n) return;
+  closePopups();
+  const el = document.createElement('div');
+  el.className = 'pop-card';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', '写作提醒');
+  el.innerHTML = `
+    <h4>${esc(n.k === 'sec' ? n.t : n.n)}</h4>
+    <p class="sub" style="margin-top:5px;line-height:1.6">${esc(n.d)}</p>
+    <div class="acts">
+      <button data-a="rem-done" data-ch="${chId}" data-v="${idx}">${n.k === 'sec' ? '这句没问题' : '这句写好了'}</button>
+      <button data-a="pan-open">打开本章剧情</button>
+    </div>
+  `;
+  document.body.append(el);
+  const r = btn.getBoundingClientRect();
+  el.style.left = clamp(r.left - 10, 8, innerWidth - el.offsetWidth - 8) + 'px';
+  el.style.top = (r.bottom + 8 + el.offsetHeight <= innerHeight - 8 ? r.bottom + 8 : Math.max(8, r.top - el.offsetHeight - 8)) + 'px';
+  APP.pop = { el, btn };
+}
+
+/* ===== 快速跳章浮层（支持 326 章毫秒过滤） ===== */
+function openJump(paneId) {
+  closePopups();
+  APP.jumpOpen = true;
+  APP.jumpPaneId = paneId || APP.activePaneId;
+  APP.jumpQ = '';
+  const p = getPane(APP.jumpPaneId);
+  const cur = findCh(p.viewportChId);
+  APP.jumpSel = cur ? cur.flatIdx : 0;
+  renderJump(true);
+  $('#jump-ov').hidden = false;
+  $('#jump-q')?.focus();
+}
+function closeJump() {
+  APP.jumpOpen = false;
+  $('#jump-ov').hidden = true;
+}
+function filteredJumpItems() {
+  const q = APP.jumpQ.trim();
+  const all = flatChapters();
+  if (!q) return all;
+  return all.filter(x =>
+    x.ch.title.includes(q) ||
+    String(x.no) === q ||
+    `第${x.no}章`.includes(q) ||
+    `第 ${x.no} 章`.includes(q) ||
+    x.vol.name.includes(q) ||
+    x.vol.no.includes(q)
+  );
+}
+function renderJump(init = false) {
+  const ov = $('#jump-ov');
+  const pane = getPane(APP.jumpPaneId);
+  const allMatched = filteredJumpItems();
+  APP.jumpSel = clamp(APP.jumpSel, 0, Math.max(0, allMatched.length - 1));
+
+  /* 326 章无过滤时以选中项为中心切出 80 条视窗，保持浮层瞬间打开 */
+  const winStart = allMatched.length > 80 ? clamp(APP.jumpSel - 20, 0, allMatched.length - 80) : 0;
+  const shown = allMatched.slice(winStart, winStart + 80);
+
+  let lastVol = '';
+  const listHtml = shown.map((x, i) => {
+    const realIdx = winStart + i;
+    const hdr = x.vol.id !== lastVol ? `<div class="jbox-vol">${esc(x.vol.no ? `${x.vol.no} · ${x.vol.name}` : x.vol.name)}</div>` : '';
+    lastVol = x.vol.id;
+    const w = getChapterWords(x.ch);
+    const isCur = x.ch.id === pane.viewportChId;
+    return `${hdr}<button class="jbox-item ${realIdx === APP.jumpSel ? 'sel' : ''}" data-jch="${x.ch.id}">
+      <span class="jn tnum">${allMatched.length >= 100 ? x.no : String(x.no).padStart(2, '0')}</span>
+      <span class="jt ell">${esc(chDisplayName(x.ch, x.no))}</span>
+      ${isCur ? '<span class="jcur">当前</span>' : ''}
+      <span class="jw tnum">${w ? w.toLocaleString() + ' 字' : '未写'}</span>
+    </button>`;
+  }).join('') || `<p class="none0">没有匹配“${esc(APP.jumpQ)}”的章节</p>`;
+
+  const box = $('.jbox', ov);
+  if (box && !init) {
+    $('.jbox-meta', box).innerHTML = `<span>共 ${allMatched.length} 章${allMatched.length > 80 ? '（输入章号、章名或卷名缩小范围）' : ''}</span><span>↑↓ 选择 · Enter 直达</span>`;
+    $('.jbox-list', box).innerHTML = listHtml;
+    $('.jbox-item.sel', box)?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+
+  ov.innerHTML = `
+    <div class="jbox" role="dialog" aria-label="快速跳章">
+      <div class="jbox-in">
+        ${ic('search')}
+        <input id="jump-q" placeholder="输入章号（如 180）、章名或卷名…" value="${esc(APP.jumpQ)}" aria-label="筛选章节">
+        <button class="ib" data-a="closejump" aria-label="关闭">${ic('x')}</button>
+      </div>
+      <div class="jbox-meta tnum">
+        <span>共 ${allMatched.length} 章${allMatched.length > 80 ? '（输入章号、章名或卷名缩小范围）' : ''}</span>
+        <span>↑↓ 选择 · Enter 直达</span>
+      </div>
+      <div class="jbox-list">${listHtml}</div>
+    </div>
+  `;
+  $('.jbox-item.sel', ov)?.scrollIntoView({ block: 'nearest' });
+}
+
+/* ===== 切换 9 章 / 326 章样本 ===== */
+function switchBookScale(scale) {
+  if (BOOK.scale === scale) return;
+  closePopups();
+  BOOK.scale = scale;
+  BOOK.vols = scale === 'long' ? buildLongVols() : makeBaseVols();
+  APP.dirFilter = null;
+  APP.dirVolFilter = '';
+  APP.volShut = {};
+  /* 326 章默认只展开第一、二卷，其余 10 卷折叠，目录第一眼依然整洁 */
+  if (scale === 'long') {
+    BOOK.vols.forEach((v, i) => { if (i >= 2) APP.volShut[v.id] = true; });
+  }
+  invalidateFlat();
+
+  const p1 = APP.panes[0];
+  p1.mode = 'stream';
+  p1.activeTab = 'stream';
+  p1.pins = [];
+  p1.viewportChId = 3;
+  p1.editingChId = 3;
+  p1.lastEdit = { chId: 3, pIdx: 0 };
+  p1.mountedStart = 0;
+  p1.mountedEnd = 5;
+  if (APP.split) { APP.split = false; APP.panes = [p1]; APP.activePaneId = 'p1'; }
+
+  renderDemo();
+  renderDir();
+  renderStage();
+  requestAnimationFrame(() => positionInitialView(p1));
+  showToast(scale === 'long' ? '已切换到十二卷 326 章长书样本' : '已切换到两卷 9 章样本');
+}
+
+/* ===== 轻提示 ===== */
+let toastT = null, toastUndo = null;
+function showToast(msg, onUndo = null) {
+  clearTimeout(toastT);
+  toastUndo = onUndo;
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${onUndo ? '<button data-a="undo-toast">撤销</button>' : ''}`;
+  t.classList.add('on');
+  toastT = setTimeout(() => { t.classList.remove('on'); toastUndo = null; }, onUndo ? 4500 : 2200);
+}
+
+/* ===== 全局事件分发 ===== */
+function openChMenu(chId, anchor) {
+  const entry = findCh(chId);
+  if (!entry) return;
+  $(`#dir .cc[data-ch="${chId}"]`)?.classList.add('menuon');
+  openMenu(anchor, [
+    { t: '在当前屏跳到这里', i: 'arrow-down', run: () => jumpToChapter(activePane(), chId) },
+    { t: '在新标签只看本章', i: 'file-text', run: () => openPinnedChapter(activePane(), chId) },
+    0,
+    { t: '在前面插一章', i: 'file-plus', run: () => createChapter({ volId: entry.vol.id, insertIdx: entry.idxInVol, pane: activePane() }) },
+    { t: '在后面插一章', i: 'file-plus', run: () => createChapter({ volId: entry.vol.id, insertIdx: entry.idxInVol + 1, pane: activePane() }) },
+    0,
+    { t: '重命名', i: 'pencil', k: 'F2', run: () => { APP.renamingId = chId; renderDir(); } },
+    { t: '删除本章', i: 'trash-2', danger: true, run: () => deleteChapter(chId) }
+  ]);
+}
+
+document.addEventListener('click', ev => {
+  const jitem = ev.target.closest('[data-jch]');
+  if (jitem) {
+    const chId = +jitem.dataset.jch;
+    const pane = getPane(APP.jumpPaneId);
+    closeJump();
+    jumpToChapter(pane, chId);
+    return;
+  }
+  if (ev.target.id === 'jump-ov') { closeJump(); return; }
+
+  const cc = ev.target.closest('#dir .cc');
+  if (cc && !ev.target.closest('button,input')) {
+    jumpToChapter(activePane(), +cc.dataset.ch);
+    return;
+  }
+
+  const btn = ev.target.closest('[data-a]');
+  if (APP.menu && !ev.target.closest('.menu') && btn !== APP.menu.btn) closePopups();
+  if (APP.pop && !ev.target.closest('.pop-card') && btn !== APP.pop.btn) closePopups();
+  if (!btn) return;
+
+  const a = btn.dataset.a;
+  const v = btn.dataset.v;
+  const pane = btn.dataset.pane ? getPane(btn.dataset.pane) : activePane();
+
+  switch (a) {
+    case 'scale': switchBookScale(v); break;
+    case 'demo-loc': {
+      const p = activePane();
+      if (APP.mode !== 'scene' || APP.scene !== 'writing') { APP.mode = 'scene'; APP.scene = 'writing'; renderTop(); renderSceneSwitch(); }
+      if (p.mode !== 'stream') setPaneMode(p, 'stream');
+      if (v === 'empty3') {
+        if (p.mountedStart > 0 || p.mountedEnd < 4) { p.mountedStart = 0; p.mountedEnd = 5; renderPaneStream(p); }
+        positionInitialView(p);
+      } else if (v === 'vol2') {
+        jumpToChapter(p, 5, { toVol: true, instant: true });
+      } else if (v === 'ch6') {
+        jumpToChapter(p, 6, { instant: true });
+      } else if (v === 'ch180') {
+        const all = flatChapters();
+        const target = all[179] || all.at(-1);
+        jumpToChapter(p, target.ch.id, { instant: true });
+      } else if (v === 'end') {
+        const last = flatChapters().at(-1);
+        jumpToChapter(p, last.ch.id, { instant: true });
+        requestAnimationFrame(() => {
+          const sc = $('.paper', getPaneEl(p));
+          if (sc) sc.scrollTop = sc.scrollHeight;
+        });
+      }
+      break;
+    }
+    case 'demo-reset': location.reload(); break;
+
+    case 'dark':
+      APP.dark = !APP.dark;
+      document.documentElement.toggleAttribute('data-dark', APP.dark);
+      renderTop();
+      break;
+    case 'scene':
+      APP.mode = 'scene';
+      APP.scene = v;
+      renderTop();
+      renderSceneSwitch();
+      break;
+    case 'wmode':
+      APP.mode = v;
+      renderTop();
+      renderSceneSwitch();
+      break;
+    case 'rem':
+      APP.rem = !APP.rem;
+      closePopups();
+      applyShellClasses();
+      renderTop();
+      APP.panes.forEach(p => drawPaneReminders(p));
+      break;
+    case 'pan': {
+      const anchors = APP.panes.map(p => [p, captureVisualAnchor(p)]);
+      APP.pan = !APP.pan;
+      if (APP.pan) renderPlotPanel();
+      applyShellClasses();
+      renderTop();
+      setTimeout(() => anchors.forEach(([p, an]) => { restoreVisualAnchor(p, an); drawPaneReminders(p); }), 250);
+      break;
+    }
+    case 'pan-open':
+      closePopups();
+      if (!APP.pan) { APP.pan = true; renderPlotPanel(); applyShellClasses(); renderTop(); }
+      break;
+    case 'pan-step': {
+      const ap = activePane();
+      const cur = findCh(ap.editingChId);
+      const all = flatChapters();
+      const next = all[cur.flatIdx + +v];
+      if (next) jumpToChapter(ap, next.ch.id);
+      break;
+    }
+    case 'side': {
+      const anchors = APP.panes.map(p => [p, captureVisualAnchor(p)]);
+      APP.noside = !APP.noside;
+      applyShellClasses();
+      setTimeout(() => anchors.forEach(([p, an]) => { restoreVisualAnchor(p, an); drawPaneReminders(p); }), 250);
+      break;
+    }
+    case 'cmax': APP.chatOpen = true; renderAssistant(); $('#ct')?.focus(); break;
+    case 'cmin': APP.chatOpen = false; renderAssistant(); break;
+    case 'csend': {
+      const t = $('#ct');
+      const txt = t?.value.trim();
+      if (!txt) return;
+      APP.chatLog.push({ who: 'me', text: txt });
+      APP.chatLog.push({ who: 'bot', text: '收到。这段和上一章尾段衔接得很自然，需要我帮你顺一下对话节奏吗？' });
+      renderAssistant();
+      const msgs = $('#comp .msgs');
+      if (msgs) msgs.scrollTop = msgs.scrollHeight;
+      break;
+    }
+    case 'note': showToast(v); break;
+    case 'bookmenu': showToast('《星瑕》作品设置：沿用现有面板'); break;
+    case 'appmenu':
+      openMenu(btn, [
+        { t: '在末尾新建一章', i: 'file-plus', k: '⌘⇧↵', run: () => createChapter({ pane: activePane() }) },
+        { t: '新建一卷', i: 'folder-plus', run: createVolume },
+        0,
+        { t: '快速跳章', i: 'search', k: '⌘K', run: () => openJump(activePane().id) },
+        { t: APP.split ? '关闭左右分屏' : '左右分屏', i: 'columns-2', run: () => toggleSplit() },
+        { t: '导出作品…', i: 'book-down', run: () => showToast('导出作品：沿用现有窗口') }
+      ]);
+      break;
+    case 'vt': openVolMenu(btn); break;
+    case 'vt0': APP.dirVolFilter = ''; renderDir(); break;
+    case 'openjump': openJump(btn.dataset.pane || APP.activePaneId); break;
+    case 'closejump': closeJump(); break;
+    case 'newch-end': createChapter({ pane }); break;
+    case 'ins-before': {
+      const entry = findCh(+v);
+      if (entry) createChapter({ volId: entry.vol.id, insertIdx: entry.idxInVol, pane });
+      break;
+    }
+    case 'ins-after': {
+      const entry = findCh(+v);
+      if (entry) createChapter({ volId: entry.vol.id, insertIdx: entry.idxInVol + 1, pane });
+      break;
+    }
+    case 'focus-ch':
+      pane.viewportChId = +v;
+      pane.editingChId = +v;
+      setPaneMode(pane, 'single');
+      break;
+    case 'toggle-single':
+      setPaneMode(pane, (pane.activeTab === 'stream' && pane.mode === 'stream') ? 'single' : 'stream');
+      break;
+    case 'ptab':
+      setActivePane(pane.id);
+      if (pane.activeTab === v && v === 'stream') {
+        openJump(pane.id);
+      } else if (pane.activeTab !== v) {
+        const anchor = pane.activeTab === 'stream' ? captureVisualAnchor(pane) : null;
+        pane.activeTab = v;
+        renderPaneStrip(pane);
+        renderPaneStream(pane);
+        if (v === 'stream' && anchor) restoreVisualAnchor(pane, anchor);
+        renderEdgeRail(pane);
+        updateRunningHeader(pane);
+        updateReturnPill(pane);
+      }
+      break;
+    case 'unpin':
+      ev.stopPropagation();
+      pane.pins = pane.pins.filter(id => id !== +v);
+      if (pane.activeTab === 'pin:' + v) pane.activeTab = 'stream';
+      renderPaneStrip(pane);
+      renderPaneStream(pane);
+      renderEdgeRail(pane);
+      updateRunningHeader(pane);
+      break;
+    case 'split': toggleSplit(); break;
+    case 'closesplit': toggleSplit(false); break;
+    case 'comments': openCommentsPop(btn, pane); break;
+    case 'rem-pop': openRemPop(btn, +btn.dataset.ch, +v); break;
+    case 'rem-done': {
+      const chId = +btn.dataset.ch;
+      REMINDERS[chId]?.splice(+v, 1);
+      closePopups();
+      APP.panes.forEach(p => drawPaneReminders(p));
+      if (APP.pan) renderPlotPanel();
+      showToast('已标记处理');
+      break;
+    }
+    case 'pmenu':
+      openMenu(btn, [
+        { hdr: '当前窗格' },
+        { t: pane.mode === 'stream' ? '只看当前这一章' : '回到全书连续稿面', i: pane.mode === 'stream' ? 'focus' : 'book-open', run: () => setPaneMode(pane, pane.mode === 'stream' ? 'single' : 'stream') },
+        { t: '在新标签钉住当前章', i: 'pin', run: () => openPinnedChapter(pane, pane.viewportChId) },
+        { t: '快速跳章', i: 'search', k: '⌘K', run: () => openJump(pane.id) },
+        0,
+        { t: '在当前章后面插一章', i: 'file-plus', run: () => {
+          const entry = findCh(pane.viewportChId);
+          if (entry) createChapter({ volId: entry.vol.id, insertIdx: entry.idxInVol + 1, pane });
+        }},
+        { t: '在全书末尾新建一章', i: 'plus', run: () => createChapter({ pane }) }
+      ]);
+      break;
+    case 'single-step': if (v) jumpToChapter(pane, +v); break;
+    case 'jump-ch': jumpToChapter(pane, +v); break;
+    case 'ret-edit':
+      if (pane.lastEdit) jumpToChapter(pane, pane.lastEdit.chId, { focusBody: true, pIdx: pane.lastEdit.pIdx });
+      break;
+    case 'dfind':
+      APP.dirFilter = APP.dirFilter == null ? '' : null;
+      renderDir();
+      $('#dq')?.focus();
+      break;
+    case 'dnew':
+      openMenu(btn, [
+        { t: '在末尾新建章', i: 'file-plus', run: () => createChapter({ pane: activePane() }) },
+        { t: '新建一卷', i: 'folder-plus', run: createVolume }
+      ]);
+      break;
+    case 'dmore':
+      openMenu(btn, [
+        { t: '展开全部卷', i: 'chevrons-down-up', run: () => { APP.volShut = {}; renderDir(); } },
+        { t: '折叠全部卷', i: 'chevrons-down-up', run: () => { BOOK.vols.forEach(vl => { APP.volShut[vl.id] = true; }); renderDir(); } },
+        0,
+        { t: '快速跳章', i: 'search', k: '⌘K', run: () => openJump(activePane().id) }
+      ]);
+      break;
+    case 'vfold':
+      APP.volShut[v] = !APP.volShut[v];
+      renderDir();
+      break;
+    case 'chmenu':
+      ev.stopPropagation();
+      openChMenu(+v, btn);
+      break;
+    case 'locate': {
+      const p = activePane();
+      const entry = findCh(p.viewportChId);
+      if (entry) {
+        if (APP.dirFilter != null || APP.volShut[entry.vol.id] || (APP.dirVolFilter && APP.dirVolFilter !== entry.vol.id)) {
+          APP.dirFilter = null;
+          APP.dirVolFilter = '';
+          APP.volShut[entry.vol.id] = false;
+          renderDir();
+        }
+        dirHovering = false;
+        syncDirState(true);
+        const curEl = $('#dir .cc.cur');
+        curEl?.classList.add('flash');
+        setTimeout(() => curEl?.classList.remove('flash'), 1200);
+      }
+      break;
+    }
+    case 'undo-toast':
+      if (toastUndo) { const fn = toastUndo; toastUndo = null; $('#toast').classList.remove('on'); fn(); }
+      break;
+  }
+});
+
+document.addEventListener('contextmenu', ev => {
+  const cc = ev.target.closest('#dir .cc');
+  if (cc) { ev.preventDefault(); openChMenu(+cc.dataset.ch, { x: ev.clientX, y: ev.clientY }); }
+});
+
+document.addEventListener('input', ev => {
+  if (ev.target.id === 'dq') {
+    APP.dirFilter = ev.target.value;
+    const pos = ev.target.selectionStart;
+    renderDir();
+    const q = $('#dq');
+    q?.focus();
+    q?.setSelectionRange(pos, pos);
+  }
+  if (ev.target.id === 'jump-q') {
+    APP.jumpQ = ev.target.value;
+    APP.jumpSel = 0;
+    renderJump();
+  }
+});
+
+document.addEventListener('keydown', ev => {
+  const mod = ev.ctrlKey || ev.metaKey;
+
+  if (ev.target.id === 'ct' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+    ev.preventDefault();
+    $('[data-a="csend"]')?.click();
+    return;
+  }
+
+  if (APP.jumpOpen) {
+    const items = filteredJumpItems();
+    if (ev.key === 'Escape') { ev.preventDefault(); closeJump(); return; }
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); APP.jumpSel = Math.min(items.length - 1, APP.jumpSel + 1); renderJump(); return; }
+    if (ev.key === 'ArrowUp') { ev.preventDefault(); APP.jumpSel = Math.max(0, APP.jumpSel - 1); renderJump(); return; }
+    if (ev.key === 'Enter' && items[APP.jumpSel]) {
+      ev.preventDefault();
+      const chId = items[APP.jumpSel].ch.id;
+      const pane = getPane(APP.jumpPaneId);
+      closeJump();
+      jumpToChapter(pane, chId);
+      return;
+    }
+    return;
+  }
+
+  if (mod && ev.key.toLowerCase() === 'k') {
+    ev.preventDefault();
+    openJump(activePane().id);
+    return;
+  }
+  if (mod && ev.shiftKey && ev.key === 'Enter') {
+    ev.preventDefault();
+    createChapter({ pane: activePane() });
+    return;
+  }
+  if (ev.key === 'Escape') {
+    if (APP.menu || APP.pop) { closePopups(); return; }
+    if (APP.dirFilter != null) { APP.dirFilter = null; renderDir(); return; }
+  }
+});
+
+window.addEventListener('resize', () => {
+  APP.panes.forEach(p => drawPaneReminders(p));
+});
+
+/* ===== 启动 ===== */
+renderDemo();
+renderTop();
+renderDir();
+renderStage();
+applyShellClasses();
+bindSashes();
+requestAnimationFrame(() => {
+  positionInitialView(APP.panes[0]);
+});
+})();
+</script>
+</body>
+</html>
