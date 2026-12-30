@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "book-info-r1",
+    "answerId": "20261230T162229425Z-f7e68204",
+    "artifactVersion": 3,
+    "contentHash": "3dea11ee37521c322ca98e8e0988528afd4f846e362125f84776157f714d9295",
+    "submittedAt": "2026-12-30T16:22:21.240Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-book-open": "slide"
+    },
+    "comments": {
+        "t20-book-open": "抽书（但是关闭可以直接往左上角缩小就行了） + 带封面"
+    },
+    "note": null
+}
