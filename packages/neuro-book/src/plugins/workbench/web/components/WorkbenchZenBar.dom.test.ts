@@ -113,7 +113,7 @@ describe("禅模式的顶条", () => {
         expect(wrapper.emitted("toggle-marks")).toHaveLength(1);
     });
 
-    it("标记：稿纸有自己的弹层时，按钮去开它；弹层里请求收起才切换，开着时顶条不收，关了焦点还在条里就请外壳接回正文", async () => {
+    it("标记：稿纸有自己的弹层时，按钮去开它；弹层里请求收起才切换，开着时顶条不收，关了请外壳接回正文", async () => {
         const tool = defineComponent({
             props: {panelId: {type: String, required: true}, hidden: {type: Boolean, required: true}},
             emits: ["update:hidden", "update:open"],
@@ -138,9 +138,7 @@ describe("禅模式的顶条", () => {
         await pointer(400);
         await wait(5000);
         expect(shown()).toBe(true);
-        wrapper.get<HTMLElement>("[data-zen-marks]").element.focus();
         await wrapper.get("[data-tool-close]").trigger("click");
-        await nextTick();
         expect(wrapper.emitted("layout-closed")).toHaveLength(1);
     });
 

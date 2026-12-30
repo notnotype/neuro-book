@@ -100,13 +100,22 @@ const frames = (page: Page): Promise<void> => page.evaluate(() => new Promise<vo
 async function select(page: Page, text: string): Promise<void> {
     await prose(page).click({position: {x: 80, y: 20}});
     await prose(page).evaluate((root, wanted) => {
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-            const at = (node as Text).data.indexOf(wanted);
+        // 正文标记把名字切成单独的一截文字，要选的字可能跨几个文字节点。
+        for (const block of root.children) {
+            const nodes: Array<{node: Node; from: number}> = [];
+            let whole = "";
+            const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+                nodes.push({node, from: whole.length});
+                whole += node.textContent ?? "";
+            }
+            const at = whole.indexOf(wanted);
             if (at < 0) continue;
+            const start = nodes.findLast(({from}) => from <= at)!;
+            const end = nodes.findLast(({from}) => from < at + wanted.length)!;
             const range = document.createRange();
-            range.setStart(node, at);
-            range.setEnd(node, at + wanted.length);
+            range.setStart(start.node, at - start.from);
+            range.setEnd(end.node, at + wanted.length - end.from);
             getSelection()!.removeAllRanges();
             getSelection()!.addRange(range);
             return;

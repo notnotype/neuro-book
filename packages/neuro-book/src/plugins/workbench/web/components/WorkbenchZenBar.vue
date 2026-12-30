@@ -4,7 +4,7 @@ import {Popover, Switch, ViewSwitch} from "@notnotype/nb-ui/components";
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import type {Component, FunctionalComponent} from "vue";
 
 import type {ZenPaper} from "../../shared/contracts";
@@ -143,18 +143,11 @@ onBeforeUnmount(() => {
     hold();
     quietTimer?.();
 });
-watch(layoutOpen, (open) => {
-    if (open) return;
+/** 关掉的当下就请外壳接回正文，不等弹层退场：那时焦点已经丢了，弹层会把它还给条上的按钮。接着打开的窗口（标记的“设置…”）自己再拿焦点。 */
+watch([layoutOpen, marksOpen], (now, before) => {
+    if (!now.some((open, index) => before[index] === true && !open)) return;
     hideAfter(LEAVE_MS);
     emit("layout-closed");
-});
-watch(marksOpen, async (open) => {
-    if (open) return;
-    hideAfter(LEAVE_MS);
-    // 弹层里的“设置…”会接着打开别的窗口：焦点还留在条里、或没有落处时才请外壳接回正文。
-    await nextTick();
-    const active = document.activeElement;
-    if (active === null || active === document.body || bar.value?.contains(active) === true) emit("layout-closed");
 });
 
 const papers = computed(() => (["narrow", "standard", "wide"] as const).map((value) => ({value, label: text(`settings.zenPaper.choices.${value}.title`)})));
