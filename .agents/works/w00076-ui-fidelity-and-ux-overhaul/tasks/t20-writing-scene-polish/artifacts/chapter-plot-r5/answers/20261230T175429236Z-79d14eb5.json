@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r5",
+    "answerId": "20261230T175429236Z-79d14eb5",
+    "artifactVersion": 1,
+    "contentHash": "c04e82d2ff6371ebab47399432e50dc154ed3d7ef3e23db22a487af59d5a1aff",
+    "submittedAt": "2026-12-30T17:54:26.553Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {},
+    "comments": {
+        "t20-plot-panel-5": "上一章停在。没有必要：因为我们现在这个已经做成了无缝无限滚动：在写作界面往上滚，就能看到上一章。\n这章打算写和手记是不是这里我感觉不太好呀。你这个甲好像是每输一个换行，都让他自己去整理。那我觉得可能给用户一个文本域就行了，要整理就一起整理。不然的话，那个API请求是不是太频繁了？\n你这里有一个做得好的地方，就是把人物关系图画出来了。你这里只画了两个，但如果考虑三个的话，其实可以把这三个人物的关系图也画出来。这里应该有相关组件吧？你去看一下那个NB Story是怎么做的：它用了哪些组件？是用开源组件，还是自己写的？\n对一遍是干什么的？这个有用吗？\n其实我感觉，以后的语言设计对于这一种情况，可以做一个假Mock AI。\n\n比如这个对一遍：你是不是打算用那个AI功能？还有写这章，你是不是打算用那个AI功能？\n\n你可以做这个Mock的，演示起来应该更加好。\n---\n\n秘密知情矩阵是不是能放到人物这里？\n---\n然后接下来你融合成一稿吧。"
+    },
+    "note": null
+}

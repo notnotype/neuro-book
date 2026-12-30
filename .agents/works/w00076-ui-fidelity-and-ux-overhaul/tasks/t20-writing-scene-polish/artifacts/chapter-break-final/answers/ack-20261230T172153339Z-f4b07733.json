@@ -1,0 +1,17 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-break-final",
+    "ackId": "20261230T172153339Z-f4b07733",
+    "answers": [
+        "20261230T172134870Z-ac8fa5b7"
+    ],
+    "through": "20261230T172134870Z-ac8fa5b7",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/README.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/chapter-model.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/outline-research.md"
+    ],
+    "ackedAt": "2026-12-30T17:21:53.339Z"
+}

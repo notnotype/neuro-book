@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情：写是字，看是组件</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel-5" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：光标离开哪一行，哪一行自己变|b:乙：草稿一面、看板一面，整块翻|c:丙：同一张纸，字下面长出组件，底下能说一句来改（推荐）|mix:混着要或都不对，附言里写" data-nbdev-recommend="c">
+<h2>写的时候是字，看的时候是组件：“本章剧情”选哪份？</h2><p data-nbdev-desc>按这个次序看深色条里的几个状态：先点“第 3 章 · 空草稿”，在右侧随便打几行字；再点“写了三行”，按“整理”看字怎么变成组件；最后点“第 2 章 · 已写完”，看这一章怎么一步步推着走。然后翻一下人物、伏笔与秘密、对一遍三页。内容都是《星瑕》的真实数据。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲 每一行自己变</button><button type="button" class="tab" role="tab" aria-selected="false">乙 草稿与看板</button><button type="button" class="tab" role="tab" aria-selected="false">丙 一张纸</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 每一行自己变"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 草稿与看板"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="c/index.html" data-height="900" data-title="丙 一张纸"></div></div></div></section>
+<details data-nbdev-archive><summary>附：要新做的</summary><table><tr><td>整理细纲</td><td>把每行整理成拍，认出人物、因果、变化；只重新整理改过的那一行；说一句话就能改。</td></tr><tr><td>章的新属性</td><td>作用、读者惦记什么、章末钩子、手记、目标字数。</td></tr><tr><td>上一章停在哪</td><td>直接取上一章末尾的原文。</td></tr><tr><td>对一遍</td><td>细纲和正文对照：没写到、写变了、多出来的；没写到的挪到下一章，或收起不再算数。</td></tr><tr><td>没接模型时</td><td>只认人名、地名、物品，其余保持文字，照样能写。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

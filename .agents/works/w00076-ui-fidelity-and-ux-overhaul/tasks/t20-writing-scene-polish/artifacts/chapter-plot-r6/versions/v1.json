@@ -1,0 +1,50 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r6",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "本章剧情 · 融合稿",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "ef25fb05e8e93bbf1635b89d44fb00171230adbe5dd2114e51b2edbe6d00acea",
+    "files": [
+        "index.html",
+        "v1/index.html",
+        "v1/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-6",
+            "type": "single",
+            "label": "融合成一稿了：“本章剧情”就照这份做吗？",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "就照这份做真机（推荐）"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体可以，有几处要改，附言里写"
+                },
+                {
+                    "value": "no",
+                    "label": "方向不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "ok"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T18:16:38.661Z"
+}

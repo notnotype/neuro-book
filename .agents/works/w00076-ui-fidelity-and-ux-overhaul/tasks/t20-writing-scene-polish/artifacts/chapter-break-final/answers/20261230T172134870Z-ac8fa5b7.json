@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-break-final",
+    "answerId": "20261230T172134870Z-ac8fa5b7",
+    "artifactVersion": 1,
+    "contentHash": "308b46d252f22df354e12e6976403c8f6dc526d37d94e898fefc5905ee70cef0",
+    "submittedAt": "2026-12-30T17:21:26.180Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-chapter-final": "go"
+    },
+    "comments": {},
+    "note": null
+}

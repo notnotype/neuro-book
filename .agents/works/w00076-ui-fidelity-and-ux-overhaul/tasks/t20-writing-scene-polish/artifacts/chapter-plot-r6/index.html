@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情 · 融合稿</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel-6" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok:就照这份做真机（推荐）|tweak:大体可以，有几处要改，附言里写|no:方向不对，附言里写" data-nbdev-recommend="ok">
+<h2>融合成一稿了：“本章剧情”就照这份做吗？</h2><p data-nbdev-desc>按这个次序看深色条里的几个状态：①“第3章·空”，在右侧随便打几行字，写一句“……先别说破”，再点“整理”；②“3人关系图”，点一条线，再点一个人；③“第2章·已写完”，点“和正文对照”。整理、说一句来改、和正文对照都是假的 AI，随便打字都有反应，深色条里能切快、慢、出错、没接模型。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">融合稿</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="v1/index.html" data-height="900" data-title="融合稿"></div></div></div></section>
+<details data-nbdev-archive><summary>附：哪些现在就能做，哪些要新加</summary><table><tr><td>现在就有数据</td><td>拍、参与人、因果、伏笔、谁知道什么、两人之间的称呼和态度、目标冲突。</td></tr><tr><td>要新加：整理</td><td>把一整块草稿整理成拍，认出人物、因果、变化、约束；之后只处理改过的行；说一句话来改。要写后端。</td></tr><tr><td>要新加：章的几项</td><td>作用、读者惦记什么、不能说破的事、目标字数，还有原话草稿本身的保存。</td></tr><tr><td>要新加：和正文对照</td><td>点了才跑，逐行给出写到了、没写到、写变了。</td></tr><tr><td>还没想好</td><td>同一行里写了两件不相干的事，真接上模型后要不要自动拆成两拍；六个人以上的关系图在窄栏里会挤，暂定去全书关系图看。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
