@@ -10,6 +10,7 @@
  */
 
 import {BUILTIN_DIALECT_TABLE} from "@notnotype/nb-markdown-core";
+import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import {defineEntry, provideService, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
@@ -24,7 +25,9 @@ import {EXPORT_BOOK_COMMAND} from "nbook/plugins/export/shared/contracts";
 import {OPEN_VERSIONS_COMMAND} from "nbook/plugins/history/shared/contracts";
 import {SEARCH_OPEN_COMMAND} from "nbook/plugins/search/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
+import {MARKDOWN_ANNOTATIONS_POINT, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
+import type {SettingDefinition} from "nbook/shared/settings";
 import type {EditorPageDeclaration, EditorTypingHold} from "nbook/plugins/editor/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {STATS_HAS_TODAY_STATE, STATS_TODAY_ADDED_STATE} from "nbook/plugins/stats/shared/contracts";
@@ -43,12 +46,13 @@ import {FACT_SHAPES} from "./components/groups/facts-shapes";
 import {CANON_TAG_VIEWS_POINT, FIELDS_TAG, HELD_ITEMS_TAG, INVENTORY_TAG, ITEM_FACTS_TAG, ITEMS_HERE_TAG, LOOK_FACTS_TAG, MEMBERS_TAG, ORG_FACTS_TAG, PEOPLE_HERE_TAG, PANEL_BOARD_TAG, PERSON_FACTS_TAG, PIPS_TAG, PLACE_FACTS_TAG, RELATIONS_TAG, SKILLS_TAG, SPECIES_FACTS_TAG, STAT_BAR_TAG, tagViewsPoint, TERRITORY_TAG, WARDROBE_TAG} from "../shared/tags";
 import type {TagViewDeclaration} from "../shared/tags";
 import {CANON_ENTRY_TABS_POINT, entryTabsPoint} from "../shared/entry-tabs";
-import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
+import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, hiddenEntryKinds, mergeEntryKinds} from "../shared/entry-kinds";
+import {nameMarks, nameSettings} from "../shared/name-marks";
 import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
 import {CANON_COMPONENTS_POINT, componentsPoint} from "../shared/components";
-import {CANON_CHAPTERS_VIEW_ID, STORY_VIEW_CONTAINER, canonClientKey, chapterDigestsKey, chapterEditsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryForeshadowsKey} from "../shared/contracts";
+import {CANON_CHAPTERS_VIEW_ID, STORY_VIEW_CONTAINER, canonClientKey, chapterDigestsKey, chapterEditsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey} from "../shared/contracts";
 import type {CanonClient, ChapterBeat, ChapterWordCount} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
@@ -73,6 +77,7 @@ import {beatRange} from "./beat-spot";
 import {chaptersViewState, createChaptersViewHost} from "./chapters-view";
 import type {ChaptersTools} from "./components/chapters/chapters-options";
 import {createEntriesViewHost, entriesViewState, startNewEntry} from "./entries-view";
+import {createEntryCautions} from "./entry-cautions";
 import {createEntryForeshadows} from "./entry-foreshadows";
 import {createGalleryPage} from "./gallery-page";
 import {componentIcon} from "./components/entry-page/entry-tabs";
@@ -89,6 +94,7 @@ import {createCanonReads} from "./reads-service";
 import {createRevertRequests} from "./revert";
 import {createRevisionsView, revisionsViewState} from "./revisions-view";
 import {createWindowLine} from "./window-line";
+import {createNameProvider} from "./names/name-provider";
 import {canonBookPageEntry, canonSettingsEntry} from "./settings-entry";
 import {canonToolCardsEntry} from "./tool-cards";
 import type {WindowLine} from "./window-line";
@@ -228,7 +234,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // 编辑器的文档协调器可选：没有时在章节目录里改名、删章不用带着开着的标签。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
         dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: editorTypingKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}, {key: windowTextKey, required: false}],
-        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, chapterEditsKey, entryForeshadowsKey, chapterWordCountsKey],
+        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, chapterEditsKey, entryForeshadowsKey, entryCautionsKey, chapterWordCountsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
         contributions: [
@@ -252,6 +258,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             // 内置的视图标签与通用字段表（tags.md 的视图标签，w00055 t08）：模块的默认版式摆它们。
             ...[PERSON_FACTS_TAG, LOOK_FACTS_TAG, WARDROBE_TAG, PANEL_BOARD_TAG, SKILLS_TAG, INVENTORY_TAG, RELATIONS_TAG, ORG_FACTS_TAG, PLACE_FACTS_TAG, ITEM_FACTS_TAG, SPECIES_FACTS_TAG, MEMBERS_TAG, TERRITORY_TAG, PEOPLE_HERE_TAG, ITEMS_HERE_TAG, HELD_ITEMS_TAG].map((id) => ({capability: CANON_TAG_VIEWS_POINT, id, declaration: builtinTagView(id.slice("nbook.canon.".length), [])})),
             {capability: CANON_TAG_VIEWS_POINT, id: FIELDS_TAG, declaration: builtinTagView("Fields", ["module"])},
+            nameMarks.contribution,
             ...Object.entries(CANON_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
         ],
         activate: async (context) => {
@@ -559,6 +566,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 badge: () => pendingCount.count.value,
             };
             const entryForeshadows = createEntryForeshadows();
+            const entryCautions = createEntryCautions();
             const galleryPage = createGalleryPage({world: worldOf, kinds: entryKinds, foreshadows: entryForeshadows, execute});
             const view: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
@@ -582,6 +590,25 @@ export const canonBrowserPlugin: PluginDefinition = {
                     },
                 }),
             };
+            const nameRule = <T,>(setting: SettingDefinition<T>): T => (settings.status === "resolved" ? settings.instance.get(setting) : setting.declaration.default) as T;
+            const nameProvider = createNameProvider({
+                client: clientOf(),
+                clock: systemClock,
+                rules: () => ({
+                    aliases: nameRule(nameSettings.settings["names.aliases"]),
+                    kinds: nameRule(nameSettings.settings["names.kinds"]),
+                    skipCommon: nameRule(nameSettings.settings["names.skipCommon"]),
+                    always: nameRule(nameSettings.settings["names.always"]),
+                    never: nameRule(nameSettings.settings["names.never"]),
+                }),
+                hiddenKinds: () => hiddenEntryKinds(entryKinds()),
+                cautions: entryCautions,
+                enable: async () => settings.status === "resolved" && turnOnAnnotation(settings.instance, nameMarks.setting),
+                onRulesChange: (listener) => (settings.status !== "resolved" ? () => undefined : settings.instance.onDidChange((keys) => {
+                    if (Object.values(nameSettings.settings).some((setting) => keys.has(setting.key))) listener();
+                })),
+                signal: context.signal,
+            });
             return {
                 services: [
                     provideServicePerConsumer(canonClientKey, (consumer) => createCanonClient(bound ? () => context.remote.on(consumer) : null)),
@@ -590,6 +617,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     provideService(chapterDigestsKey, chapterDigests),
                     provideService(chapterEditsKey, chapterEdits),
                     provideService(entryForeshadowsKey, entryForeshadows),
+                    provideService(entryCautionsKey, entryCautions),
                     provideServicePerConsumer(chapterWordCountsKey, (consumer) => ({
                         counts: () => chapterWords.value?.counts.value ?? NO_WORD_COUNTS,
                         want: (chapters) => wordsOf()?.want(chapters, consumer.plugin ?? "unknown"),
@@ -597,6 +625,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 ],
                 receivers: {[CANON_ENTRY_TABS_POINT]: entryTabs.receiver(), [CANON_TAG_VIEWS_POINT]: tagViews.receiver()},
                 contributions: {
+                    [MARKDOWN_ANNOTATIONS_POINT]: {[nameMarks.id]: nameProvider},
                     [WORKBENCH_VIEWS_POINT]: {[ENTRIES_VIEW_ID]: view, [CHAPTERS_VIEW_ID]: chaptersView, [PENDING_VIEW_ID]: pendingView, [REVISIONS_VIEW_ID]: revisionsView},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[PENDING_COUNT_ITEM]: pendingItem, [LINE_ITEM]: lineItem},
                     [WORKBENCH_TITLEBAR_ITEMS_POINT]: {[LINE_ITEM]: lineCapsule},

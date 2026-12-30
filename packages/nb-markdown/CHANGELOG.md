@@ -6,12 +6,13 @@
 
 ### 新增
 
+- 编辑器扩展组给正文段落挂类名 `nb-prose-indent`（列表、引用、提示块、表格、居中与右对齐、只有图片、段首自带全角空格的段落不挂）；首行缩进由宿主的样式决定，不写样式就看不出变化。
 - 编辑器入口多了 `setFrontmatterHidden`：宿主不画属性面板时调用，打 `---` 照常是分割线，编辑动作 `properties` 不可用。
 - 编辑器入口多一套文内查找与替换：`setFind`、`moveFind`、`findState`、`replaceFound`、`replaceAllFound`、`selectFound`、`placeCaretAtFound` 与 `clearFind`。命中画在正文上（类名 `FIND_CLASS`、`FIND_CURRENT_CLASS`），扩展已在 `createMarkdownEditorExtensions` 里；查找框由宿主画。
 
 ### 改动
 
-- 改稿草稿不再画进正文：新稿与逐字对照改由宿主在自己的浮层里画，草稿开着时正文一行都不挪，只有选中的字亮着、写新稿时光标处有一条竖线。`openInlineDraft` 不再收 `host` 与 `labels`，类型 `InlineDraftLabels` 去掉；`inlineDraft()` 的结果多了 `from`、`to` 与 `lines`（一段一项，夹着各处改动换掉、换上的字）；一处改动的取舍经新的 `decideInlineDraft` 改。收下以后新写进去的字亮一下再淡掉。
+- 改稿草稿不再画进正文：新稿与逐字对照改由宿主在自己的浮层里画，草稿开着时正文一行都不挪，只有选中的字亮着、写新稿时光标处有一条竖线。`openInlineDraft` 不再收 `host` 与 `labels`，类型 `InlineDraftLabels` 去掉；`inlineDraft()` 的结果多了 `from`、`to` 、`lines`（一段一项，夹着各处改动换掉、换上的字）与 `prose`（写新稿时收下以后算不算正文，宿主据此缩进）；一处改动的取舍经新的 `decideInlineDraft` 改。收下以后新写进去的字亮一下再淡掉。
 
 ### 修复
 

@@ -1668,5 +1668,69 @@
         "line": "{{calendar}}，{{day}}",
         "lineDay": "起始日 {{day}}",
         "lineNoDay": "未设起始日"
+    },
+    "annotations": {
+        "names": {
+            "title": "设定名词",
+            "sample": "星瑕",
+            "empty": "这本书建了条目，名字才会标出来",
+            "create": "去建条目",
+            "card": {
+                "open": "打开条目",
+                "callsLabel": "称呼",
+                "call": "叫{{name}}“{{call}}”",
+                "calls": "叫{{name}}“{{call}}”，叫{{otherName}}“{{otherCall}}”",
+                "state": "状态",
+                "wearing": "穿着",
+                "look": "外貌",
+                "now": "现状",
+                "holder": "在谁手里",
+                "keptAt": "放在",
+                "aliases": "又叫"
+            }
+        }
+    },
+    "settings": {
+        "names": {
+            "enabled": {
+                "title": "标出设定名词"
+            },
+            "aliases": {
+                "title": "别名也标"
+            },
+            "kinds": {
+                "title": "标哪些种类",
+                "choices": {
+                    "person": {
+                        "title": "人物"
+                    },
+                    "place": {
+                        "title": "地点"
+                    },
+                    "organization": {
+                        "title": "组织"
+                    },
+                    "item": {
+                        "title": "物品"
+                    },
+                    "species": {
+                        "title": "物种"
+                    },
+                    "other": {
+                        "title": "其他"
+                    }
+                }
+            },
+            "skipCommon": {
+                "title": "不标常用称呼"
+            },
+            "always": {
+                "title": "始终标出的名字",
+                "placeholder": "彗"
+            },
+            "never": {
+                "title": "不标的词"
+            }
+        }
     }
 }

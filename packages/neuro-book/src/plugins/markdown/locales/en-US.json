@@ -113,5 +113,87 @@
         "refineLabel": "Refine further",
         "showPlain": "Clean",
         "showChanges": "Changes"
+    },
+    "annotations": {
+        "dialogue": {
+            "title": "Dialogue",
+            "sample": "Hello"
+        },
+        "menu": {
+            "title": "Text marks",
+            "all": "Show text marks in this tab",
+            "count": "{{count}}",
+            "hidden": "Hidden",
+            "off": "Off",
+            "empty": "None yet",
+            "failed": "Unavailable",
+            "only": "Only",
+            "hint": "Click to hide, click again to show",
+            "tabOnly": "This tab only, until you close it",
+            "reset": "Reset",
+            "saveFailed": "Could not save the setting",
+            "settings": "Text mark settings…"
+        },
+        "card": {
+            "loading": "Reading “{{title}}”",
+            "failed": "Couldn't read this",
+            "retry": "Try again",
+            "same": "{{count}} entries with this name"
+        }
+    },
+    "settingsSections": {
+        "marks": {
+            "title": "Text marks",
+            "keywords": "highlight, colour, names, dialogue colour"
+        }
+    },
+    "settings": {
+        "marks": {
+            "enabled": {
+                "title": "Show text marks"
+            },
+            "wash": {
+                "title": "Name highlight strength",
+                "choices": {
+                    "light": {
+                        "title": "Light"
+                    },
+                    "standard": {
+                        "title": "Standard"
+                    }
+                }
+            },
+            "cardPlace": {
+                "title": "Where the card appears",
+                "choices": {
+                    "beside": {
+                        "title": "Next to the name"
+                    },
+                    "right": {
+                        "title": "Right of the page"
+                    },
+                    "left": {
+                        "title": "Left of the page"
+                    }
+                }
+            },
+            "dialogue": {
+                "title": "Colour dialogue inside quotes"
+            },
+            "ink": {
+                "title": "Dialogue colour strength",
+                "choices": {
+                    "light": {
+                        "title": "Light"
+                    },
+                    "standard": {
+                        "title": "Standard"
+                    }
+                }
+            },
+            "straightQuotes": {
+                "title": "Treat straight quotes as dialogue"
+            }
+        }
     }
 }

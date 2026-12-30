@@ -220,6 +220,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 文件资源管理器 | [`workbench/files-explorer.md`](workbench/files-explorer.md) | 三类文件夹呈现、浏览与基础操作、拖放、命令化、持久化、与编辑器的 dirty 结算；跨机器基础操作为已知限制 |
 | 编辑器区 | [`workbench/editor.md`](workbench/editor.md) | 编辑组与标签、文档模型（保存、冲突、外部修改）、Markdown 与源码编辑器、资源管理器的 dirty 结算、编辑器与语言贡献点、选择顺序、字节标签、预览的打开方式 |
 | Markdown 编辑命令与菜单 | [`workbench/markdown-editing.md`](workbench/markdown-editing.md) | 编辑命令与公开键、固定工具栏、选区菜单、斜杠菜单、块按钮与块菜单、正文右键、正文上方的属性面板与插件按属性名贡献的图标、显示名与类型、链接卡片、插图卡片与粘贴图片 |
+| 正文标记 | [`workbench/prose-marks.md`](workbench/prose-marks.md) | 写正文时自动标出设定名词与引号里的对话、停在名字上的小卡片、标记的贡献点 `markdown.annotations`、随手开关与设置 |
 | 稿纸上的 AI 改稿与续写 | [`workbench/inline-ai.md`](workbench/inline-ai.md) | 选区改写、续写与按拍起稿，正文里的草稿与逐字对照，协助程度三档，批注转入改写，写作助手已落盘改稿的撤回标记 |
 | 图片查看器 | [`workbench/image-viewer.md`](workbench/image-viewer.md) | 图片的字节编辑器：适应与缩放、棋盘格底、尺寸与大小、随文件更新 |
 | HTML 预览 | [`workbench/html-preview.md`](workbench/html-preview.md) | 沙箱里的预览编辑器：令牌限定的只读文件访问、相对引用、默认联网可关、随正文更新 |

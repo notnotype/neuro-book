@@ -30,6 +30,8 @@ type Props = {
     frameActions?: ReadonlyArray<PanelFrameControl>;
     /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，复用 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null；编辑组很窄（不到约 214px）时隐藏，让位给标签条。 */
     toolbarToggle?: {readonly active: boolean; readonly label: string} | null;
+    /** 活动控件自己的标题按钮（控件合同的 `titleTool`，输出 34），占 32px，画在标题动作前面，沉浸时也画；窄到放不下时收起。 */
+    titleTool?: Component | null;
     /** 画不画标签条那一行；场景的主画布不画（ui/workbench-shell.md 输出 46），提示条照样有。缺省 true。 */
     strip?: boolean;
     /** 这个标签列不列进标签条：场景只列属于它的。不给时全都列。 */

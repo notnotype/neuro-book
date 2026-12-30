@@ -26,7 +26,7 @@ export const EDITOR_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     keywords: (["preview", "wrap", "breadcrumbs", "toolbar", "focus", "attachments"] as const).map((key) => editorText(`settingsPages.nbook.editor.keywords.${key}`)),
 };
 
-/** 正文的字体、字号与行距：和主题一起放在“外观”页，由 `web/components/settings/TypographyPage.vue` 画。 */
+/** 正文的字体、字号、行距与首行缩进：和主题一起放在“外观”页，由 `web/components/settings/TypographyPage.vue` 画。 */
 export const TYPOGRAPHY_SECTION = "nbook.editor.typography";
 export const TYPOGRAPHY_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     icon: "i-lucide-type",
@@ -199,8 +199,8 @@ export const MARKDOWN_LINE_HEIGHT_MAX = 300;
 export const MARKDOWN_LINE_HEIGHT_DEFAULT = 195;
 
 /**
- * Markdown 编辑器纸面的排版（docs/specs/workbench/editor.md 输出 52）：字体、字号、行距。
- * 字号与行距只允许用户层。对话里的 Markdown 不归它。
+ * Markdown 编辑器纸面的排版（docs/specs/workbench/editor.md 输出 52）：字体、字号、行距、段首空两格。
+ * 字体、字号、行距只允许用户层；段首空两格另允许单本书覆盖（稿纸页仍只改全局那一份）。对话里的 Markdown 不归它。
  */
 export const {settings: markdownSettings, contributions: markdownSettingContributions} = defineSettings("nbook.editor", {
     "markdown.fontFamily": {
@@ -224,6 +224,13 @@ export const {settings: markdownSettings, contributions: markdownSettingContribu
         layers: ["user"],
         section: TYPOGRAPHY_SECTION, order: 30,
         ui: {unit: editorText("settings.markdown.lineHeight.unit")},
+    },
+    /** 只改显示，不往文件里写空格（输出 32）。 */
+    "markdown.firstLineIndent": {
+        schema: Type.Boolean(),
+        default: true,
+        layers: ["user", "project"],
+        section: TYPOGRAPHY_SECTION, order: 40,
     },
 });
 

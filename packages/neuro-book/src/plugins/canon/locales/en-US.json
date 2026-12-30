@@ -1685,5 +1685,69 @@
         "line": "{{calendar}}, {{day}}",
         "lineDay": "starts {{day}}",
         "lineNoDay": "no start date"
+    },
+    "annotations": {
+        "names": {
+            "title": "Lore names",
+            "sample": "Vega",
+            "empty": "Names are marked once this work has lore entries",
+            "create": "New entry",
+            "card": {
+                "open": "Open entry",
+                "callsLabel": "Calls",
+                "call": "{{name}} “{{call}}”",
+                "calls": "{{name}} “{{call}}”, {{otherName}} “{{otherCall}}”",
+                "state": "State",
+                "wearing": "Wearing",
+                "look": "Looks",
+                "now": "Now",
+                "holder": "Held by",
+                "keptAt": "Kept at",
+                "aliases": "Also"
+            }
+        }
+    },
+    "settings": {
+        "names": {
+            "enabled": {
+                "title": "Mark lore names"
+            },
+            "aliases": {
+                "title": "Mark aliases too"
+            },
+            "kinds": {
+                "title": "Kinds to mark",
+                "choices": {
+                    "person": {
+                        "title": "People"
+                    },
+                    "place": {
+                        "title": "Places"
+                    },
+                    "organization": {
+                        "title": "Organizations"
+                    },
+                    "item": {
+                        "title": "Items"
+                    },
+                    "species": {
+                        "title": "Species"
+                    },
+                    "other": {
+                        "title": "Other"
+                    }
+                }
+            },
+            "skipCommon": {
+                "title": "Skip common forms of address"
+            },
+            "always": {
+                "title": "Always mark these names",
+                "placeholder": "Ash"
+            },
+            "never": {
+                "title": "Never mark these words"
+            }
+        }
     }
 }

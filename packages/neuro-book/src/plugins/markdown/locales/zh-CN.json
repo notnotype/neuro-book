@@ -113,5 +113,87 @@
         "refineLabel": "继续微调",
         "showPlain": "只看新稿",
         "showChanges": "对照改动"
+    },
+    "annotations": {
+        "dialogue": {
+            "title": "对话",
+            "sample": "你好"
+        },
+        "menu": {
+            "title": "正文标记",
+            "all": "这个标签页显示正文标记",
+            "count": "{{count}} 处",
+            "hidden": "已隐藏",
+            "off": "没有打开",
+            "empty": "还没有",
+            "failed": "暂时标不出来",
+            "only": "只看",
+            "hint": "点一下隐藏，再点显示",
+            "tabOnly": "只影响这个标签页，关掉标签就恢复",
+            "reset": "恢复",
+            "saveFailed": "没能写进设置",
+            "settings": "正文标记设置…"
+        },
+        "card": {
+            "loading": "正在读取“{{title}}”",
+            "failed": "没读到",
+            "retry": "重试",
+            "same": "{{count}} 个同名条目"
+        }
+    },
+    "settingsSections": {
+        "marks": {
+            "title": "正文标记",
+            "keywords": "高亮、着色、人名、对话颜色"
+        }
+    },
+    "settings": {
+        "marks": {
+            "enabled": {
+                "title": "显示正文标记"
+            },
+            "wash": {
+                "title": "名字底色深浅",
+                "choices": {
+                    "light": {
+                        "title": "轻"
+                    },
+                    "standard": {
+                        "title": "标准"
+                    }
+                }
+            },
+            "cardPlace": {
+                "title": "小卡片出现的位置",
+                "choices": {
+                    "beside": {
+                        "title": "名字旁边"
+                    },
+                    "right": {
+                        "title": "稿纸右侧"
+                    },
+                    "left": {
+                        "title": "稿纸左侧"
+                    }
+                }
+            },
+            "dialogue": {
+                "title": "给引号里的对话着色"
+            },
+            "ink": {
+                "title": "对话颜色深浅",
+                "choices": {
+                    "light": {
+                        "title": "轻"
+                    },
+                    "standard": {
+                        "title": "标准"
+                    }
+                }
+            },
+            "straightQuotes": {
+                "title": "直引号也算对话"
+            }
+        }
     }
 }

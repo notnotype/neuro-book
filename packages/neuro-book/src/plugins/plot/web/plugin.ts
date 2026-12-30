@@ -13,7 +13,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {computed, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
 import type {ComputedRef, PropType, Ref} from "vue";
 
-import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
 import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
@@ -80,6 +80,7 @@ import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-addres
 import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {inlineChapterSource} from "./beats/inline-chapter";
+import {entryCautionSource} from "./entry-caution";
 import {entryForeshadowSource} from "./entry-foreshadows";
 import {provideBeatText} from "./beats/beat-text";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
@@ -343,7 +344,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: entryCautionsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}],
         contributions: [
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
@@ -407,6 +408,8 @@ export const plotBrowserPlugin: PluginDefinition = {
                     source.dispose();
                 }, {once: true});
             }
+            const entryCautions = await context.services.resolve(entryCautionsKey);
+            if (entryCautions.status === "resolved" && !context.signal.aborted) context.signal.addEventListener("abort", entryCautions.instance.register(entryCautionSource(client)), {once: true});
             const inlineAi = await context.services.resolve(inlineAiKey);
             const text = boundText<typeof zhCN>(await windowTextPort(context.services, () => "zh-CN"), PLOT_TEXT_NAMESPACE);
             if (inlineAi.status === "resolved" && !context.signal.aborted) {

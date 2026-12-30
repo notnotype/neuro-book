@@ -169,6 +169,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                 lineHeight: settings.get(markdownSettings["markdown.lineHeight"]) / 100,
                 lineWidth: settings.get(markdownLineWidthSetting),
                 showProperties: settings.get(showPropertiesSetting),
+                firstLineIndent: settings.get(markdownSettings["markdown.firstLineIndent"]),
             }));
             const report = (error: unknown): void => {
                 diagnostics.record({level: "error", event: "editor.error", message: error instanceof Error ? error.message : String(error), error, source: {plugin: descriptor.id}});
@@ -469,7 +470,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 const activeTab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
                                 const isMarkdown = !props.focus && activeTab !== null && activeTab.kind === "file" && activeTab.editor === MARKDOWN_EDITOR;
                                 const toolbarToggle = isMarkdown ? {active: toolbarVisible.value, label: text.t(editorText("commands.nbook.view.toggle-editor-toolbar.title"))} : null;
-                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, leadingAction: props.leadingAction, frameActions: props.frameActions, pages: pageSource, titleActions: title, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
+                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, leadingAction: props.leadingAction, frameActions: props.frameActions, pages: pageSource, titleActions: title, toolbarToggle, titleTool: currentArea.handleOf(props.panelId)?.titleTool ?? null, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
                                     session.area.value?.activeHandle.value?.flushPendingChange();
                                     tabMenuModel.run(tabId, key);
                                 }, onTitleAction: (key: string) => {

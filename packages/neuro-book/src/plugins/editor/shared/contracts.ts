@@ -9,7 +9,7 @@ import type {Static} from "typebox";
 import {Value} from "typebox/value";
 
 import type {Ref} from "@vue/reactivity";
-import type {InjectionKey} from "vue";
+import type {Component, InjectionKey} from "vue";
 import type {languages as MonacoLanguages} from "monaco-editor/esm/vs/editor/editor.api.js";
 
 import type {EditingActionId, EditorEditing} from "./editing";
@@ -22,7 +22,6 @@ export type {ImageLocation} from "./image-location";
 export {imageFolderSetting, imageLocationSetting} from "./settings";
 export {DEFAULT_BATCH_SETTLE_ATTEMPTS, settleDocumentsForBatch} from "./settle";
 export type {BatchSettleResult} from "./settle";
-import type {Component} from "vue";
 
 import type {ContributionDescriptor} from "@notnotype/nb-runtime/plugins";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
@@ -268,6 +267,8 @@ export interface MarkdownEditorOptions {
     readonly lineWidth: "compact" | "standard" | "wide" | "full";
     /** 画不画 frontmatter 的属性面板。 */
     readonly showProperties: boolean;
+    /** 正文段落首行缩进两字（只改显示）。 */
+    readonly firstLineIndent: boolean;
 }
 
 export const markdownEditorOptionsKey: InjectionKey<Readonly<Ref<MarkdownEditorOptions>>> = Symbol("nbook.editor/markdown-options");
@@ -598,6 +599,11 @@ export interface EditorControlHandle {
     readonly editing?: EditorEditing;
     /** 提供批注页边的控件（Markdown 富文本）交出文档里批注的条数（输出 33）；编辑区标题的“批注 N”据此出现。 */
     readonly comments?: {readonly count: Readonly<Ref<number>>};
+    /**
+     * 控件自己放在标签条右侧的一个按钮（输出 34），占 28 像素见方，弹层由它自己画。编辑区只管把它画在标题动作前面，不知道它做什么
+     * （例：Markdown 控件的正文标记，docs/specs/workbench/prose-marks.md）。没有属性、没有事件。
+     */
+    readonly titleTool?: Component;
 }
 
 /** 大纲（docs/specs/workbench/editor.md 的控件合同）：`binding` 是当前绑定的 token，正文每变一次 `version` 加一；`id` 按位置给，同名标题不冲突。 */

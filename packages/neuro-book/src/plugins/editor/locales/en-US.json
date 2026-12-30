@@ -299,6 +299,9 @@
                 "description": "A percentage of the font size; 195 means 1.95 times",
                 "unit": "%"
             },
+            "firstLineIndent": {
+                "title": "Indent First Line"
+            },
             "lineWidth": {
                 "title": "Line width",
                 "choices": {

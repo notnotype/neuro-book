@@ -21,6 +21,8 @@ const props = defineProps<{
     request: string;
     /** 要画的稿，一段一项（`InlineDraftView.lines`）。 */
     lines: ReadonlyArray<readonly InlineDraftRun[]>;
+    /** 稿里的段落收下以后算正文：段首空两格开着时，这里也照样空（`InlineDraftView.prose`）。 */
+    prose: boolean;
     /** 此刻是第几版，从 1 起。 */
     version: number;
     versions: number;
@@ -127,7 +129,7 @@ function send(): void {
             <span class="markdown-ai-review__busy" role="status"><span class="markdown-ai-review__dot" aria-hidden="true" />{{ text("ai.writing") }}</span>
             <Button size="sm" variant="secondary" data-inline-ai-stop @click="emit('stop')">{{ text("ai.stop") }}</Button>
         </div>
-        <div ref="paper" class="markdown-ai-review__paper" :data-plain="plain ? '' : undefined" data-inline-ai-draft @scroll.passive="onPaperScroll">
+        <div ref="paper" class="markdown-ai-review__paper" :data-plain="plain ? '' : undefined" :data-prose="props.prose ? '' : undefined" data-inline-ai-draft @scroll.passive="onPaperScroll">
             <p v-for="(line, at) in props.lines" :key="at">
                 <template v-for="(run, index) in line" :key="index">
                     <Pieces v-if="run.hunk === null" :parts="run.parts" />
@@ -252,6 +254,11 @@ function send(): void {
 .markdown-ai-review__paper p {
     margin: 0;
     white-space: pre-wrap;
+}
+
+/* 开关在控件根上（`MarkdownControl.vue`）：稿和收下以后一个样。 */
+:global(.markdown-control-root[data-first-line-indent] .markdown-ai-review__paper[data-prose] p) {
+    text-indent: 2em;
 }
 
 .markdown-ai-review__paper p + p {

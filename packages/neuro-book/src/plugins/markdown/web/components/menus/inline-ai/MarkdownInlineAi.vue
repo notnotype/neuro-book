@@ -211,6 +211,7 @@ defineExpose({
                     :streaming="phase === 'streaming'"
                     :request="beat?.text ?? instruction"
                     :lines="view?.lines ?? []"
+                    :prose="view?.prose ?? false"
                     :version="version"
                     :versions="versions"
                     :accepted="accepted"

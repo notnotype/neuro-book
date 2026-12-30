@@ -24,6 +24,7 @@ import {Decoration, DecorationSet} from "@tiptap/pm/view";
 import {draftHunks, draftParagraphs} from "./draft-hunks";
 import type {DraftHunk} from "./draft-hunks";
 import {HELD_SELECTION_CLASS, heldCaret} from "./held-selection";
+import {inProse} from "./prose-indent";
 
 /** 行内的原子节点（图片、表情、看不懂的标签）在交给模型的原文里读成这个字符，占一个位置。 */
 export const DRAFT_ATOM = "\uFFFC";
@@ -56,6 +57,8 @@ export interface InlineDraftView {
     readonly hunks: ReadonlyArray<{readonly id: number; readonly accepted: boolean}>;
     /** 要画的稿，一段一项：写要求时没有；稿正在来、写新稿时全是没改的字；改写的对照里按先后夹着改动。 */
     readonly lines: ReadonlyArray<readonly InlineDraftRun[]>;
+    /** 写新稿时，这几段收下以后算不算正文（`prose-indent.ts`）：宿主据此给稿里的段落同样的首行缩进。改写恒为 false，它只是段落里的一截。 */
+    readonly prose: boolean;
 }
 
 /** 交给模型的上下文：要改的原文（段之间一个换行；写新稿时为空）与它前后的正文。 */
@@ -295,7 +298,8 @@ export function inlineDraft(state: EditorState): InlineDraftView | null {
     const draft = draftOf(state);
     if (draft === null) return null;
     const {kind, phase, text, from, to} = draft;
-    return {kind, phase, text, from, to, hunks: draft.hunks.map((hunk) => ({id: hunk.id, accepted: !draft.rejected.has(hunk.id)})), lines: linesOf(state.doc, draft)};
+    const block = kind === "insert" ? textblockAt(state.doc, to) : null;
+    return {kind, phase, text, from, to, hunks: draft.hunks.map((hunk) => ({id: hunk.id, accepted: !draft.rejected.has(hunk.id)})), lines: linesOf(state.doc, draft), prose: block !== null && inProse(state.doc.resolve(block.end))};
 }
 
 /**

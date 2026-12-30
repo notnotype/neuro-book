@@ -134,6 +134,12 @@ describe("界面字段（输出 21）", () => {
         // 数与布尔的字面量也行。
         const mixed = Type.Union([Type.Literal(1), Type.Literal(true)]);
         expect(check({schema: mixed, default: 1, choices: [{value: 1, title}, {value: true, title}]})).toBeNull();
+        // 多选：不许重复的字面量数组，选项对的是数组里的字面量；可以重复的数组画不成多选。
+        const several = Type.Array(theme, {uniqueItems: true});
+        expect(check({schema: several, default: ["nbook"], choices})).toBeNull();
+        expect(check({schema: several, default: [], choices: [choices[0]]})).toContain("macos");
+        expect(check({schema: several, default: [], choices: [choices[0], {...choices[1], replacedBy: "nbook"}]})).toContain("replacedBy");
+        expect(check({schema: Type.Array(theme), default: [], choices})).toContain("不许重复");
     });
 
     it("defineSetting 带上界面字段，choices 复制后逐层冻结", () => {
