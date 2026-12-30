@@ -9,6 +9,8 @@ import {
 import {TEST_HOST_PATHS_DIR} from "./test-path";
 import {TEST_RUN_ID_ENV} from "./process";
 
+export {vitestMaxWorkers} from "./runner-limits";
+
 const STALE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const TEST_RUN_DIR = "vitest";
 

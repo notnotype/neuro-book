@@ -1,6 +1,7 @@
 import {fileURLToPath} from "node:url";
 import {resolve} from "node:path";
 import {defineConfig} from "vitest/config";
+import {vitestMaxWorkers} from "@notnotype/neuro-book-test-support/vitest";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../", import.meta.url)));
 
@@ -14,7 +15,7 @@ export default defineConfig({
     test: {
         environment: "node",
         globals: true,
-        maxWorkers: 2,
+        maxWorkers: vitestMaxWorkers(),
         hookTimeout: 60_000,
         globalSetup: ["@notnotype/neuro-book-test-support/vitest"],
         setupFiles: ["@notnotype/neuro-book-test-support/vitest"],

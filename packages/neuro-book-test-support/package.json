@@ -8,6 +8,8 @@
         "./tmp": "./src/tmp.ts",
         "./test-path": "./src/test-path.ts",
         "./vitest": "./src/vitest.ts",
+        "./playwright": "./src/playwright.ts",
+        "./runner-limits": "./src/runner-limits.ts",
         "./wait": "./src/wait.ts",
         "./llm": "./src/llm.ts",
         "./import-boundary": "./src/import-boundary.ts",

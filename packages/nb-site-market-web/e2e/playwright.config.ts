@@ -6,6 +6,7 @@
 import {defineConfig} from "@playwright/test";
 
 import {resolveAgentPlaywrightRoot} from "@notnotype/neuro-book-test-support/paths";
+import {playwrightWorkers} from "@notnotype/neuro-book-test-support/playwright";
 
 /** 预览服务的端口。几个 worktree 同时跑时用环境变量错开；`strictPort` 让端口被占时直接失败，不悄悄换一个。 */
 const port = Number(process.env.NB_SITE_MARKET_WEB_E2E_PORT ?? 4380);
@@ -13,7 +14,7 @@ const port = Number(process.env.NB_SITE_MARKET_WEB_E2E_PORT ?? 4380);
 export default defineConfig({
     testDir: ".",
     testMatch: "**/*.e2e.ts",
-    workers: 1,
+    workers: playwrightWorkers(),
     retries: 0,
     timeout: 60_000,
     expect: {timeout: 10_000},

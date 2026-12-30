@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import {playwrightWorkers} from "@notnotype/neuro-book-test-support/playwright";
 
 // Bun 下直接跑 playwright 会在 CDP 握手超时（design-language 坑 #20），
 // 因此 package.json 的 test:e2e 走 `playwright test`（.bin shim 由 Node 执行），
@@ -16,7 +17,7 @@ export default defineConfig({
     timeout: 60_000,
     expect: {timeout: 15_000},
     retries: 0,
-    workers: 1,
+    workers: playwrightWorkers(),
     reporter: [["list"]],
     use: {
         baseURL: `http://127.0.0.1:${port}`,

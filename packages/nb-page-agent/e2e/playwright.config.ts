@@ -6,11 +6,12 @@
 import {defineConfig} from "@playwright/test";
 
 import {resolveAgentPlaywrightRoot} from "@notnotype/neuro-book-test-support/paths";
+import {playwrightWorkers} from "@notnotype/neuro-book-test-support/playwright";
 
 export default defineConfig({
     testDir: ".",
     testMatch: "*.e2e.ts",
-    workers: 1,
+    workers: playwrightWorkers(),
     retries: 0,
     timeout: 30_000,
     expect: {timeout: 5_000},
