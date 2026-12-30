@@ -24,7 +24,7 @@ updated: 2026-12-30
 | 写作提醒 | 定：行下小字底注，不放在文字上方 |
 | 书籍信息弹窗 | **定稿**：乙版面，打开用“抽书”，关闭直接往左上角缩小，有封面用真封面（`artifacts/book-info-r1/v3/`）；真机还原进行中 |
 | 动效规范 | 补充条文 [motion-additions.md](motion-additions.md) 随书籍信息弹窗的实装并进 `design-language.md` |
-| 本章剧情 | 第二轮三稿未过（信息都在一页上，注意力溃散），第三轮一屏只讲一件事，见 [chapter-plot-analysis.md](chapter-plot-analysis.md) |
+| 本章剧情 | 三轮未过：第二轮太散，第三轮太空、丢功能；第四轮每页一个主题并做满，见 [chapter-plot-analysis.md](chapter-plot-analysis.md) |
 | 新建一章 | 否掉提示文字；连续滚动的稿面两稿待选（`artifacts/continuous-pages-r1/`），可行性见 [continuous-pages-feasibility.md](continuous-pages-feasibility.md) |
 | 选中浮条与改写卡 | 两份全新设计都不要，改为**优化现有的行内菜单** |
 | 真名契约 | 从本 Task 的稿子里拿掉；做成星璃调用的工具，用 `agent.toolCards` 登记卡片 |
