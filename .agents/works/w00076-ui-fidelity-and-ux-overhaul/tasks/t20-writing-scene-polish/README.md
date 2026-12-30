@@ -25,7 +25,7 @@ updated: 2026-12-30
 | 书籍信息弹窗 | **定稿**：乙版面，打开用“抽书”，关闭直接往左上角缩小，有封面用真封面（`artifacts/book-info-r1/v3/`）；真机还原进行中 |
 | 动效规范 | 补充条文 [motion-additions.md](motion-additions.md) 随书籍信息弹窗的实装并进 `design-language.md` |
 | 本章剧情 | 四轮未过，停下重新研究“作者来写这一章想看到什么”：[chapter-model.md](chapter-model.md)，求证后再画 |
-| 连续滚动的稿面 | 交互已定（上下章连着滚）；两轮的样子都被评“比较丑”，章与章的分隔“有点低级、平庸”。现在只单独设计换章那一处，见 `continuous-pages-r2` 与 [continuous-pages-feasibility.md](continuous-pages-feasibility.md) |
+| 连续滚动的稿面 | 换章默认用**竖排章号**，居中朱字作为可选样式，首字放大作为开关默认关；章节控件（插一章、字数、章节设置）常显、重新优化（`artifacts/chapter-break-r1/`）。先做输入法与滚动的技术原型，再实装 |
 | 选中菜单与改写框 | **定稿甲**（`artifacts/selection-menu-r3/a/`），格式控件全部放回那一行；真机还原进行中 |
 | 真名契约 | 从本 Task 的稿子里拿掉；做成星璃调用的工具，用 `agent.toolCards` 登记卡片 |
 | 设置齿轮、选卷、章节设置、写作助手 | 开发者选了“其他”，没有写原因，未确认 |
