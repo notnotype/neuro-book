@@ -47,10 +47,14 @@ type Props = {
     focusParagraph: boolean;
     centerLine: boolean;
     appearance: "light" | "dark";
+    /** 亮相、停留与暗标的计时；缺省真实时钟，测试换成手动的。 */
+    clock?: RuntimeClock;
 };
 
 type Emits = {
     (event: "toggle-directory" | "previous" | "next" | "find" | "toggle-companion" | "toggle-marks" | "exit"): void;
+    /** 版面弹层关了：外壳把焦点还给正文，不然焦点停在按钮上，顶条不收。 */
+    (event: "layout-closed"): void;
     (event: "run-item" | "run-action", id: string): void;
     (event: "update:paper", value: "narrow" | "standard" | "wide"): void;
     (event: "update:focusParagraph" | "update:centerLine", value: boolean): void;

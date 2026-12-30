@@ -3,8 +3,10 @@
  */
 
 import {mount} from "@vue/test-utils";
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {nextTick} from "vue";
+import {afterEach, describe, expect, it, vi} from "vitest";
+import {markRaw, nextTick} from "vue";
+
+import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 
 import {provideText} from "nbook/shared/testing/text-port";
 
@@ -12,20 +14,19 @@ import {workbenchTestText} from "../../testing/text";
 import WorkbenchZenBar from "./WorkbenchZenBar.vue";
 
 const mounted: Array<{unmount(): void}> = [];
-beforeEach(() => {
-    vi.useFakeTimers();
-});
 afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
     document.body.innerHTML = "";
-    vi.useRealTimers();
 });
 
 const command = (title: string, disabled = false) => ({title, disabled});
 
 function open(props: Record<string, unknown> = {}) {
+    // 挂载时属性会被深度代理，时钟的私有字段从代理上读不到。
+    const clock = markRaw(new ManualClock());
     const wrapper = mount(WorkbenchZenBar, {
         props: {
+            clock,
             chapter: "雪夜", directoryOpen: false, previous: command("上一章"), next: command("下一章", true), find: command("查找"), status: [], actions: [],
             companion: false, marksHidden: false, marksTitle: "收起正文标记", exitTitle: "退出禅模式 (F9)", paper: "standard", focusParagraph: false, centerLine: false, appearance: "light",
             ...props,
@@ -40,7 +41,7 @@ function open(props: Record<string, unknown> = {}) {
         await nextTick();
     };
     const wait = async (ms: number): Promise<void> => {
-        vi.advanceTimersByTime(ms);
+        clock.advance(ms);
         await nextTick();
     };
     return {wrapper, shown, pointer, wait};
@@ -108,7 +109,6 @@ describe("禅模式的顶条", () => {
 
     it("版面弹层：纸宽、明暗与两个小开关各发各的；开着时顶条不收", async () => {
         const {wrapper, shown} = open();
-        vi.useRealTimers();
         await wrapper.get("[data-zen-layout]").trigger("click");
         await vi.waitFor(() => expect(document.querySelector("[data-zen-paper]")).not.toBeNull());
         const radio = (group: string, name: string): HTMLElement => [...document.querySelectorAll<HTMLElement>(`[${group}] [role="radio"]`)].find((item) => item.textContent?.includes(name))!;
@@ -117,5 +117,8 @@ describe("禅模式的顶条", () => {
         for (const name of ["data-zen-focus-paragraph", "data-zen-center-line"]) document.querySelector<HTMLElement>(`[${name}] [role="switch"], [${name}][role="switch"]`)!.click();
         expect([wrapper.emitted("update:paper"), wrapper.emitted("set-appearance"), wrapper.emitted("update:focusParagraph"), wrapper.emitted("update:centerLine")]).toEqual([[["wide"]], [["dark"]], [[true]], [[true]]]);
         expect(shown()).toBe(true);
+        expect(wrapper.emitted("layout-closed")).toBeUndefined();
+        await wrapper.get("[data-zen-layout]").trigger("click");
+        expect(wrapper.emitted("layout-closed")).toHaveLength(1);
     });
 });

@@ -2,6 +2,8 @@
 /** 禅模式顶上那一条（同名 .md）：平时不在，指针移到窗口顶边、焦点走进来时浮现。只显示与发事件，做什么由外壳接到命令。 */
 import {Popover, Switch, ViewSwitch} from "@notnotype/nb-ui/components";
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
+import {systemClock} from "@notnotype/nb-runtime/lifecycle";
+import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import type {ZenPaper} from "../../shared/contracts";
@@ -26,7 +28,7 @@ export interface ZenBarCommand {
     readonly disabled: boolean;
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     /** 当前章的名字；没有时为 null。 */
     chapter: string | null;
     directoryOpen: boolean;
@@ -46,7 +48,9 @@ const props = defineProps<{
     focusParagraph: boolean;
     centerLine: boolean;
     appearance: "light" | "dark";
-}>();
+    /** 亮相、停留与暗标的计时；测试换成手动的。 */
+    clock?: RuntimeClock;
+}>(), {clock: () => systemClock});
 
 const emit = defineEmits<{
     (event: "toggle-directory"): void;
@@ -62,6 +66,8 @@ const emit = defineEmits<{
     (event: "update:focusParagraph", value: boolean): void;
     (event: "update:centerLine", value: boolean): void;
     (event: "set-appearance", value: "light" | "dark"): void;
+    /** 版面弹层关了：焦点该回正文，不然它停在按钮上，顶条就一直不收。 */
+    (event: "layout-closed"): void;
 }>();
 
 const text = useWorkbenchText();
@@ -76,15 +82,15 @@ const shown = computed(() => near.value || layoutOpen.value || props.directoryOp
 
 /** 指针此刻就在顶边或条上：焦点走开、弹层关掉时也不收，手还在上面。 */
 let pointed = false;
-let hideTimer: ReturnType<typeof setTimeout> | null = null;
-let quietTimer: ReturnType<typeof setTimeout> | null = null;
+let hideTimer: (() => void) | null = null;
+let quietTimer: (() => void) | null = null;
 function hold(): void {
-    if (hideTimer !== null) clearTimeout(hideTimer);
+    hideTimer?.();
     hideTimer = null;
 }
 function hideAfter(ms: number): void {
     hold();
-    hideTimer = setTimeout(() => {
+    hideTimer = props.clock.schedule(() => {
         hideTimer = null;
         if (!pointed && bar.value?.contains(document.activeElement) !== true) near.value = false;
     }, ms);
@@ -108,8 +114,8 @@ function onInput(event: Event): void {
     hold();
     near.value = false;
     typing.value = true;
-    if (quietTimer !== null) clearTimeout(quietTimer);
-    quietTimer = setTimeout(() => {
+    quietTimer?.();
+    quietTimer = props.clock.schedule(() => {
         typing.value = false;
     }, QUIET_MS);
 }
@@ -129,10 +135,12 @@ onBeforeUnmount(() => {
     window.removeEventListener("pointerdown", onPointer);
     window.removeEventListener("input", onInput, true);
     hold();
-    if (quietTimer !== null) clearTimeout(quietTimer);
+    quietTimer?.();
 });
 watch(layoutOpen, (open) => {
-    if (!open) hideAfter(LEAVE_MS);
+    if (open) return;
+    hideAfter(LEAVE_MS);
+    emit("layout-closed");
 });
 
 const papers = computed(() => (["narrow", "standard", "wide"] as const).map((value) => ({value, label: text(`settings.zenPaper.choices.${value}.title`)})));
@@ -157,7 +165,7 @@ const tones = computed(() => [
             @focusout="onFocusOut"
         >
             <button type="button" class="zen-bar__button zen-bar__chapter nb-ui-focus-ring" :aria-expanded="directoryOpen" :title="chapter === null ? text('shell.zen.directory') : `${text('shell.zen.directory')} · ${chapter}`" data-zen-directory-toggle @click="emit('toggle-directory')">
-                <span class="i-lucide-list-tree zen-bar__icon" aria-hidden="true"></span>
+                <span class="i-lucide-panel-left zen-bar__icon" aria-hidden="true"></span>
                 <span class="zen-bar__name">{{ chapter ?? text("shell.zen.noChapter") }}</span>
                 <span class="i-lucide-chevron-down zen-bar__chevron" aria-hidden="true"></span>
             </button>
@@ -175,9 +183,10 @@ const tones = computed(() => [
                 </template>
             </span>
             <span class="zen-bar__gap" aria-hidden="true"></span>
-            <button type="button" class="zen-bar__button nb-ui-focus-ring" :class="{'zen-bar__button--icon': !marksHidden}" :aria-pressed="marksHidden" :title="marksTitle" :aria-label="marksHidden ? text('shell.zen.marksHidden') : text('shell.zen.marksShown')" data-zen-marks @click="emit('toggle-marks')">
+            <button type="button" class="zen-bar__button nb-ui-focus-ring" :aria-pressed="marksHidden" :title="marksTitle" :aria-label="marksHidden ? text('shell.zen.marksHidden') : text('shell.zen.marksShown')" data-zen-marks @click="emit('toggle-marks')">
                 <span class="zen-bar__icon" :class="marksHidden ? 'i-lucide-eye-off' : 'i-lucide-highlighter'" aria-hidden="true"></span>
-                <template v-if="marksHidden"><span class="zen-bar__label">{{ text("shell.zen.marksHidden") }}</span><span class="zen-bar__dot" aria-hidden="true"></span></template>
+                <span class="zen-bar__label">{{ marksHidden ? text("shell.zen.marksHidden") : text("shell.zen.marks") }}</span>
+                <span v-if="marksHidden" class="zen-bar__dot" aria-hidden="true"></span>
             </button>
             <button v-if="find !== null" type="button" class="zen-bar__button zen-bar__button--icon nb-ui-focus-ring" :disabled="find.disabled" :title="find.title" :aria-label="text('shell.zen.find')" data-zen-find @click="emit('find')">
                 <span class="i-lucide-search zen-bar__icon" aria-hidden="true"></span>
@@ -195,7 +204,7 @@ const tones = computed(() => [
                 <span class="zen-bar__label">{{ text("shell.zen.layout") }}</span>
             </button>
             <button type="button" class="zen-bar__button zen-bar__button--exit nb-ui-focus-ring" :title="exitTitle" :aria-label="text('shell.zen.exitTitle')" data-zen-exit @click="emit('exit')">
-                <span class="i-lucide-minimize-2 zen-bar__icon" aria-hidden="true"></span>
+                <span class="i-lucide-x zen-bar__icon" aria-hidden="true"></span>
                 <span class="zen-bar__label">{{ text("shell.zen.exit") }}</span>
             </button>
         </div>
@@ -205,8 +214,8 @@ const tones = computed(() => [
             <h3 class="zen-layout__title">{{ text("shell.zen.tone") }}</h3>
             <ViewSwitch class="zen-layout__choices" full-width :model-value="appearance" :options="tones" :aria-label="text('shell.zen.tone')" data-zen-tone @update:model-value="(value) => emit('set-appearance', value as 'light' | 'dark')" />
             <h3 class="zen-layout__title zen-layout__title--apart">{{ text("shell.zen.assist") }}</h3>
-            <Switch class="zen-layout__switch" size="sm" label-position="start" :model-value="focusParagraph" :label="text('shell.zen.focusParagraph')" :description="text('settings.zenFocusParagraph.description')" data-zen-focus-paragraph @update:model-value="(value) => emit('update:focusParagraph', value)" />
-            <Switch class="zen-layout__switch" size="sm" label-position="start" :model-value="centerLine" :label="text('shell.zen.centerLine')" :description="text('settings.zenCenterLine.description')" data-zen-center-line @update:model-value="(value) => emit('update:centerLine', value)" />
+            <Switch class="zen-layout__switch" label-position="start" :model-value="focusParagraph" :label="text('shell.zen.focusParagraph')" :description="text('settings.zenFocusParagraph.description')" data-zen-focus-paragraph @update:model-value="(value) => emit('update:focusParagraph', value)" />
+            <Switch class="zen-layout__switch" label-position="start" :model-value="centerLine" :label="text('shell.zen.centerLine')" :description="text('settings.zenCenterLine.description')" data-zen-center-line @update:model-value="(value) => emit('update:centerLine', value)" />
         </Popover>
     </div>
 </template>
@@ -338,7 +347,7 @@ const tones = computed(() => [
     min-width: 0;
     max-width: 190px;
     color: var(--text-main);
-    font-family: var(--font-serif);
+    font-family: var(--font-prose, var(--font-ui));
     font-size: 13.5px;
     font-weight: 600;
 }

@@ -109,7 +109,7 @@
         },
         "zenCenterLine": {
             "title": "当前行居中",
-            "description": "正在写的一行停在视野中线，往前翻时不抢"
+            "description": "输入的一行停在中线，手动翻不抢"
         }
     },
     "titlebar": {
@@ -443,13 +443,12 @@
         },
         "zen": {
             "label": "禅模式",
-            "reveal": "呼出控制条",
             "directory": "目录",
             "noChapter": "没有打开的章节",
+            "marks": "标记",
             "marksHidden": "已收起标记",
             "marksShown": "收起正文标记",
             "find": "查找",
-            "plot": "本章剧情",
             "companion": "写作助手",
             "layout": "版面",
             "exit": "退出",
