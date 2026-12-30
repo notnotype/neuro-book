@@ -1,0 +1,3074 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>星瑕 · NeuroBook IDE — 会话编目与统一混排名单（席位 A · 极简书房编目派）</title>
+<style>
+/* ==========================================================================
+   席位 A · 极简书房编目派（Fine-Edition Bibliographic Ledger）
+   - 严格沿用 NeuroBook nbook 宣纸白 / 纸墨夜暖色令牌与 AgentSlipCard 暖纸墨语言
+   - 0 SegmentedControl、0 border-left、0 中文斜体、0 冷灰选中块、0 未读挤歪标题、0 厚蓝焦点环
+   ========================================================================== */
+:root {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --font-emphasis: "Kaiti SC", STKaiti, KaiTi, "楷体", "LXGW WenKai", serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* 昼（宣纸白）：暖案台 < 素侧栏 < 温润宣纸稿面 */
+  --shell-ground: #eae5da;
+  --surface-sidebar: #f5f2ea;
+  --surface-island: #f8f5ee;
+  --surface-paper: #fffdf9;
+  --surface-trough: #ece7dc;
+  --surface-subtle: #efeae0;
+  --surface-hover: color-mix(in srgb, #211e19 5%, transparent);
+  --surface-active: color-mix(in srgb, #211e19 8.5%, transparent);
+  --surface-pill-active: #fffdf9;
+
+  /* 选中行：暖宣纸微抬，彻底告别冷蓝灰块 */
+  --row-selected-bg: #fffdf9;
+  --row-selected-ring: rgba(114, 102, 84, 0.22);
+  --row-selected-shadow: 0 1px 3px rgba(53, 47, 39, 0.065), 0 0.5px 1px rgba(53, 47, 39, 0.04);
+
+  /* 同族 28×28 柔底圆角方徽章材质（呼应 AgentSlipCard） */
+  --emblem-ink-bg: #ede8dd;
+  --emblem-ink-ring: rgba(66, 58, 46, 0.10);
+  --emblem-codex-bg: #eaeef3;
+  --emblem-codex-ring: rgba(52, 74, 102, 0.12);
+  --emblem-ag-bg: #f1ece4;
+  --emblem-ag-ring: rgba(108, 92, 72, 0.12);
+  --emblem-lore-bg: #eaece6;
+  --emblem-lore-ring: rgba(62, 88, 66, 0.12);
+  --emblem-avatar-ring: rgba(53, 47, 39, 0.12);
+
+  /* 光学毛玻璃浮层 */
+  --overlay-surface: rgba(253, 251, 247, 0.95);
+  --overlay-blur: blur(18px) saturate(1.3);
+  --overlay-border: rgba(92, 82, 66, 0.16);
+
+  --border-soft: #dcd6c9;
+  --border-strong: #c2b9a8;
+  --divider: color-mix(in srgb, #211e19 8%, transparent);
+
+  --ink-main: #1f1d1a;
+  --ink-secondary: #4e4941;
+  --ink-muted: #766f64;
+  --ink-faint: #9a9285;
+  --ink-inverse: #fdfbf7;
+
+  /* 语义状态色：只表状态，严禁装饰性滥用 */
+  --accent: #2b5f7e;
+  --accent-hover: #224d67;
+  --accent-soft: rgba(43, 95, 126, 0.10);
+  --accent-ring: rgba(43, 95, 126, 0.34);
+
+  --info: #1d6b80;
+  --info-soft: rgba(29, 107, 128, 0.11);
+
+  --warn: #b65513;
+  --warn-soft: rgba(182, 85, 19, 0.105);
+  --warn-border: rgba(182, 85, 19, 0.25);
+
+  --ok: #287049;
+  --ok-soft: rgba(40, 112, 73, 0.105);
+
+  --danger: #b4392f;
+  --danger-soft: rgba(180, 57, 47, 0.10);
+
+  /* 朱砂印泥点 / 未读点：与暖纸浑然一体 */
+  --unread-dot: #2b5f7e;
+
+  --shadow-island: 0 0 0 1px var(--border-soft), 0 1px 3px rgba(48, 38, 22, 0.05);
+  --shadow-pill: 0 0 0 1px color-mix(in srgb, #211e19 8.5%, transparent), 0 1px 2px rgba(48, 38, 22, 0.06);
+  --shadow-composer: 0 0 0 1px var(--border-soft), 0 4px 14px -4px rgba(48, 38, 22, 0.07);
+  --elevation-popover: 0 0 0 1px var(--overlay-border), 0 14px 36px -6px rgba(36, 28, 16, 0.15), 0 2px 6px rgba(36, 28, 16, 0.06);
+  --elevation-dialog: 0 0 0 1px var(--overlay-border), 0 24px 64px -8px rgba(26, 20, 12, 0.24);
+  --veil: rgba(38, 31, 20, 0.26);
+
+  /* 分层圆角 */
+  --r-island: 13px;
+  --r-menu: 12px;
+  --r-dialog: 16px;
+  --r-card: 11px;
+  --r-ctrl: 8px;
+  --r-item: 8px;
+  --r-emblem: 8px;
+  --r-pill: 999px;
+
+  /* 动效 */
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+  --t-fast: 100ms;
+  --t-base: 160ms;
+  --t-move: 220ms;
+
+  /* 布局尺寸 */
+  --left-w: 232px;
+  --right-w: 388px;
+  --bottom-h: 184px;
+  color-scheme: light;
+}
+
+/* 夜（纸墨夜）：不变量 ① 纸亮于桌；不变量 ② 输入亮于纸；亮边重影 */
+html[data-theme="dark"] {
+  --shell-ground: #12110f;
+  --surface-sidebar: #1a1815;
+  --surface-island: #1d1b17;
+  --surface-paper: #24211d;
+  --surface-trough: #27241f;
+  --surface-subtle: #2b2722;
+  --surface-hover: color-mix(in srgb, #ede7dc 5.5%, transparent);
+  --surface-active: color-mix(in srgb, #ede7dc 9.5%, transparent);
+  --surface-pill-active: #2c2822;
+
+  /* 暗色暖纸微抬选中态：绝非冷灰，而是暖炭纸微微浮起 + 细亮缘 */
+  --row-selected-bg: #2a2621;
+  --row-selected-ring: rgba(237, 231, 220, 0.12);
+  --row-selected-shadow: 0 2px 8px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(237, 231, 220, 0.05);
+
+  --emblem-ink-bg: #2c2823;
+  --emblem-ink-ring: rgba(237, 231, 220, 0.10);
+  --emblem-codex-bg: #252b32;
+  --emblem-codex-ring: rgba(164, 198, 232, 0.15);
+  --emblem-ag-bg: #2d2822;
+  --emblem-ag-ring: rgba(237, 220, 196, 0.13);
+  --emblem-lore-bg: #242b26;
+  --emblem-lore-ring: rgba(152, 206, 168, 0.14);
+  --emblem-avatar-ring: rgba(237, 231, 220, 0.14);
+
+  --overlay-surface: rgba(31, 29, 25, 0.96);
+  --overlay-border: rgba(237, 231, 220, 0.13);
+
+  --border-soft: rgba(237, 231, 220, 0.10);
+  --border-strong: rgba(237, 231, 220, 0.19);
+  --divider: rgba(237, 231, 220, 0.085);
+
+  --ink-main: #ede7dc;
+  --ink-secondary: #c1b9ad;
+  --ink-muted: #968e82;
+  --ink-faint: #6c655b;
+  --ink-inverse: #141311;
+
+  --accent: #6da4c4;
+  --accent-hover: #83b6d4;
+  --accent-soft: rgba(109, 164, 196, 0.16);
+  --accent-ring: rgba(109, 164, 196, 0.42);
+
+  --info: #6bc4d8;
+  --info-soft: rgba(107, 196, 216, 0.15);
+
+  --warn: #e3a247;
+  --warn-soft: rgba(227, 162, 71, 0.15);
+  --warn-border: rgba(227, 162, 71, 0.30);
+
+  --ok: #55bd7c;
+  --ok-soft: rgba(85, 189, 124, 0.15);
+
+  --danger: #eb8276;
+  --danger-soft: rgba(235, 130, 118, 0.15);
+
+  --unread-dot: #6da4c4;
+
+  --shadow-island: 0 0 0 1px var(--border-soft), 0 2px 10px rgba(0, 0, 0, 0.40);
+  --shadow-pill: 0 0 0 1px rgba(237, 231, 220, 0.11), 0 1px 3px rgba(0, 0, 0, 0.38);
+  --shadow-composer: 0 0 0 1px var(--border-soft), 0 8px 22px rgba(0, 0, 0, 0.36);
+  --elevation-popover: 0 0 0 1px var(--overlay-border), 0 18px 46px rgba(0, 0, 0, 0.62);
+  --elevation-dialog: 0 0 0 1px var(--overlay-border), 0 28px 72px rgba(0, 0, 0, 0.72);
+  --veil: rgba(0, 0, 0, 0.56);
+  color-scheme: dark;
+}
+
+@media (max-width: 1320px) {
+  :root {
+    --left-w: 212px;
+    --right-w: 368px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-fast: 0ms; --t-base: 0ms; --t-move: 0ms; }
+}
+
+/* ==========================================================================
+   基础重置（零中文斜体铁律）
+   ========================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body {
+  margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
+  background: var(--shell-ground); color: var(--ink-main);
+  font: 14px/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+em, i, cite, blockquote { font-style: normal; font-family: var(--font-emphasis); }
+h1, h2, h3, h4, p, ul, ol { margin: 0; padding: 0; font-size: inherit; font-weight: inherit; }
+ul, ol { list-style: none; }
+button, input, textarea { font: inherit; color: inherit; }
+button {
+  border: 0; background: transparent; padding: 0; cursor: pointer;
+  text-align: inherit; user-select: none;
+}
+/* 键盘焦点：克制细环，不用厚重蓝粗圈 */
+button:focus-visible, [tabindex]:focus-visible {
+  outline: 1.5px solid var(--accent-ring);
+  outline-offset: 1px;
+}
+.num { font-variant-numeric: tabular-nums; }
+.serif { font-family: var(--font-display); }
+.kai { font-family: var(--font-emphasis); font-style: normal; }
+.ic { width: 15px; height: 15px; flex: none; display: block; }
+.ic-11 { width: 11px; height: 11px; }
+.ic-12 { width: 12px; height: 12px; }
+.ic-13 { width: 13px; height: 13px; }
+.ic-14 { width: 14px; height: 14px; }
+.ic-15 { width: 15px; height: 15px; }
+.ic-16 { width: 16px; height: 16px; }
+.scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink-main) 16%, transparent) transparent;
+}
+.scroll::-webkit-scrollbar { width: 5px; }
+.scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink-main) 16%, transparent);
+  border-radius: 99px;
+}
+
+/* 粗体零挪位 */
+.bold-stable {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+.bold-stable::after {
+  content: attr(data-label);
+  font-weight: 600;
+  height: 0;
+  visibility: hidden;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+@keyframes popIn { from { opacity: 0; transform: translateY(-3px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pulseSoft {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.42; transform: scale(0.84); }
+}
+
+/* ==========================================================================
+   5 区完整 IDE 骨架：顶栏 44px + 三岛工作区 + 底栏 28px
+   ========================================================================== */
+.ide {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr) 28px;
+}
+
+/* 1. 顶部标题栏 */
+.titlebar {
+  position: relative;
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 10px 0 14px;
+  color: var(--ink-secondary);
+  user-select: none;
+}
+.lockup { width: 92px; display: block; color: var(--ink-secondary); flex: none; }
+.lockup svg { width: 92px; height: auto; display: block; }
+.lockup path { fill: currentColor; }
+.tb-book {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 8px; margin-left: 6px;
+  border-radius: 7px; font-size: 13.5px; font-weight: 500; color: var(--ink-main);
+  transition: background-color var(--t-fast);
+}
+.tb-book:hover { background: var(--surface-hover); }
+.tb-sep { width: 1px; height: 14px; background: var(--divider); margin: 0 4px; flex: none; }
+.tb-menu { display: flex; align-items: center; gap: 2px; font-size: 13px; }
+.tb-menu button {
+  height: 26px; padding: 0 8px; border-radius: 6px; color: var(--ink-secondary);
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.tb-menu button:hover { background: var(--surface-hover); color: var(--ink-main); }
+
+.tb-search {
+  position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
+  width: min(300px, 24vw); height: 28px;
+  display: flex; align-items: center; gap: 7px; padding: 0 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink-main) 5%, transparent);
+  color: var(--ink-muted); font-size: 12.5px;
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.tb-search:hover { background: color-mix(in srgb, var(--ink-main) 8%, transparent); color: var(--ink-secondary); }
+.tb-search kbd { margin-left: auto; font: 11px var(--font-ui); color: var(--ink-faint); }
+
+.tb-right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.tb-icon-btn {
+  width: 28px; height: 28px; border-radius: 7px;
+  display: grid; place-items: center; color: var(--ink-secondary);
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.tb-icon-btn:hover { background: var(--surface-hover); color: var(--ink-main); }
+.tb-icon-btn[aria-pressed="true"] { background: var(--surface-active); color: var(--ink-main); }
+
+/* 无底槽 ViewSwitch（顶栏场景/IDE，严禁灰底槽 SegmentedControl） */
+.view-switch-inline {
+  display: inline-flex; align-items: center; gap: 2px;
+  margin-left: 2px;
+}
+.vs-btn {
+  height: 26px; padding: 0 9px; border-radius: 7px;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--ink-muted);
+  transition: background-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
+}
+.vs-btn:hover { background: var(--surface-hover); color: var(--ink-main); }
+.vs-btn.on {
+  background: var(--surface-pill-active);
+  color: var(--ink-main); font-weight: 600;
+  box-shadow: var(--shadow-pill);
+}
+
+/* ==========================================================================
+   主体三岛工作区
+   ========================================================================== */
+.workspace {
+  display: flex;
+  padding: 0 9px;
+  min-height: 0;
+  position: relative;
+}
+.island {
+  position: relative;
+  background: var(--surface-sidebar);
+  border-radius: var(--r-island);
+  box-shadow: var(--shadow-island);
+  overflow: clip;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 2. 左岛：活动栏 + 作品文件树 */
+.left-island {
+  width: var(--left-w);
+  flex: none;
+  display: flex;
+  margin-right: 8px;
+  transition: width var(--t-move) var(--ease-layout), margin-right var(--t-move) var(--ease-layout), opacity var(--t-base);
+}
+.ide[data-left="0"] .left-island {
+  width: 0; margin-right: 0; opacity: 0; pointer-events: none; box-shadow: none;
+}
+.left-rail {
+  width: 42px; flex: none; position: relative;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 0;
+}
+.left-rail::after {
+  content: ""; position: absolute; right: 0; top: 16px; bottom: 16px; width: 1px;
+  background: var(--divider);
+}
+.rail-btn {
+  width: 30px; height: 30px; border-radius: 7px;
+  display: grid; place-items: center; color: var(--ink-muted);
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.rail-btn:hover { background: var(--surface-hover); color: var(--ink-main); }
+.rail-btn.on { background: var(--surface-active); color: var(--ink-main); }
+.rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 4px; }
+
+.binder {
+  width: calc(var(--left-w) - 42px); flex: none;
+  display: flex; flex-direction: column; padding: 0 8px 10px 9px;
+}
+.binder-head {
+  height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-main);
+}
+.binder-tree { flex: 1; min-height: 0; }
+.vol-btn {
+  width: 100%; height: 28px; padding: 0 6px; border-radius: 6px;
+  display: flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 600; color: var(--ink-secondary);
+  transition: background-color var(--t-fast);
+}
+.vol-btn:hover { background: var(--surface-hover); }
+.vol-btn .chev { transition: transform var(--t-move) var(--ease-layout); color: var(--ink-muted); }
+.vol-btn[aria-expanded="false"] .chev { transform: rotate(-90deg); }
+.vol-list { padding: 2px 0 6px; }
+.ch-row {
+  width: 100%; height: 29px; padding: 0 8px 0 20px; border-radius: 7px;
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12.5px; color: var(--ink-secondary); white-space: nowrap;
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.ch-row:hover { background: var(--surface-hover); color: var(--ink-main); }
+.ch-row.on {
+  background: var(--row-selected-bg); color: var(--ink-main); font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--row-selected-ring);
+}
+.ch-row .ch-name { overflow: hidden; text-overflow: ellipsis; }
+.ch-row .ch-meta { margin-left: auto; font-size: 11px; color: var(--ink-faint); }
+
+/* 3. 中央编辑区 + 底部后台任务岛 */
+.center-col {
+  flex: 1; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+}
+.editor-island {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column;
+  background: var(--surface-sidebar);
+}
+.editor-tabs {
+  height: 38px; flex: none;
+  display: flex; align-items: flex-end; gap: 2px;
+  padding: 0 12px 0 14px;
+}
+.ed-tab {
+  position: relative; height: 31px; padding: 0 12px;
+  border-radius: 9px 9px 0 0;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--ink-muted); white-space: nowrap;
+  transition: color var(--t-fast);
+}
+.ed-tab:hover { color: var(--ink-main); }
+.ed-tab.on { background: var(--surface-paper); color: var(--ink-main); font-weight: 600; }
+.ed-tab.on::before, .ed-tab.on::after {
+  content: ""; position: absolute; bottom: 0; width: 9px; height: 9px;
+  background: radial-gradient(circle at 0 0, transparent 8.5px, var(--surface-paper) 9px);
+}
+.ed-tab.on::before { left: -9px; }
+.ed-tab.on::after { right: -9px; transform: scaleX(-1); }
+.ed-tab .ic { color: var(--accent); }
+.ed-actions {
+  margin-left: auto; height: 31px; display: flex; align-items: center; gap: 4px; padding-bottom: 3px;
+}
+.ed-quick-btn {
+  height: 26px; padding: 0 9px; border-radius: 7px;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--ink-secondary);
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.ed-quick-btn:hover { background: var(--surface-hover); color: var(--ink-main); }
+
+.paper-sheet {
+  flex: 1; min-height: 0;
+  background: var(--surface-paper);
+  border-radius: 11px 11px 0 0;
+}
+.paper-inner {
+  max-width: 34em;
+  margin: 0 auto;
+  padding: 34px 36px 64px;
+}
+.paper-eyebrow { font-size: 12px; color: var(--ink-muted); margin-bottom: 5px; }
+.paper-title {
+  font: 600 25px/1.38 var(--font-display);
+  color: var(--ink-main); margin-bottom: 20px;
+}
+.paper-prose p {
+  font: 16.5px/1.92 var(--font-display);
+  color: var(--ink-main);
+  text-indent: 2em;
+  margin-bottom: 0.72em;
+}
+.paper-prose mark {
+  color: inherit; background: var(--warn-soft); border-radius: 4px; padding: 1px 3px;
+}
+.paper-prose mark.applied { background: var(--ok-soft); }
+
+/* 底部后台面板（默认收起，可从状态栏展开） */
+.bottom-island {
+  height: 0; margin-top: 0; opacity: 0; pointer-events: none;
+  flex: none; display: flex; flex-direction: column;
+  background: var(--surface-island);
+  transition: height var(--t-move) var(--ease-layout), margin-top var(--t-move) var(--ease-layout), opacity var(--t-base);
+}
+.ide[data-bottom="1"] .bottom-island {
+  height: var(--bottom-h); margin-top: 8px; opacity: 1; pointer-events: auto;
+}
+.bottom-head {
+  height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 14px;
+  position: relative;
+}
+.bottom-head::after {
+  content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 1px; background: var(--divider);
+}
+.bottom-body { flex: 1; min-height: 0; padding: 8px 14px; font-size: 12.5px; color: var(--ink-secondary); }
+.bg-row {
+  height: 30px; padding: 0 8px; border-radius: 7px;
+  display: flex; align-items: center; gap: 10px;
+}
+.bg-row:hover { background: var(--surface-hover); }
+
+/* 拖拽改宽手柄 */
+.sash {
+  width: 8px; flex: none; cursor: col-resize;
+  position: relative; display: grid; place-items: center;
+}
+.sash::after {
+  content: ""; width: 3px; height: 34px; border-radius: 99px;
+  background: transparent; transition: background-color var(--t-fast), height var(--t-fast);
+}
+.sash:hover::after, .sash.dragging::after { background: var(--accent); height: 60px; }
+.ide[data-right="0"] .sash { width: 0; opacity: 0; pointer-events: none; }
+
+/* ==========================================================================
+   4. 右侧栏（本次核心重塑区）：极简书房编目派
+   - 单一 46px 顶栏（无底槽浮纸 [对话 | 会话] + 轻量工具动作），彻底消灭双标题头
+   - 统一 28×28 (8px 圆角) 同族徽章家族 + 严格纵轴标题对齐 + 暖纸微抬选中态
+   ========================================================================== */
+.right-island {
+  width: var(--right-w);
+  flex: none;
+  display: flex; flex-direction: column;
+  background: var(--surface-island);
+  transition: width var(--t-move) var(--ease-layout), opacity var(--t-base);
+}
+.right-island.dragging { transition: none; }
+.ide[data-right="0"] .right-island {
+  width: 0; opacity: 0; pointer-events: none; box-shadow: none;
+}
+/* 全屏展开模式：右栏宽展为书房编目主舞台 */
+.ide[data-right-wide="1"] .left-island,
+.ide[data-right-wide="1"] .center-col,
+.ide[data-right-wide="1"] .sash { display: none; }
+.ide[data-right-wide="1"] .right-island { flex: 1; width: auto; }
+.ide[data-right-wide="1"] .ledger-list,
+.ide[data-right-wide="1"] .ledger-controls,
+.ide[data-right-wide="1"] .chat-stream-inner,
+.ide[data-right-wide="1"] .composer-wrap {
+  max-width: 720px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+/* 右栏第一层：唯一主顶栏（46px） */
+.r-topbar {
+  height: 46px; flex: none; position: relative;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 0 10px 0 12px;
+  background: var(--surface-sidebar);
+  user-select: none;
+}
+.r-topbar::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px;
+  background: var(--divider);
+}
+
+/* 无底槽浮纸 ViewSwitch：[对话 | 会话] */
+.r-tabs {
+  display: inline-flex; align-items: center; gap: 3px;
+}
+.r-tab {
+  position: relative;
+  height: 30px; padding: 0 10px; border-radius: 8px;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--ink-muted);
+  transition: background-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
+}
+.r-tab:hover { background: var(--surface-hover); color: var(--ink-main); }
+.r-tab.on {
+  background: var(--surface-pill-active);
+  color: var(--ink-main);
+  box-shadow: var(--shadow-pill);
+}
+.r-tab.on .bold-stable { font-weight: 600; }
+.r-tab-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--warn); flex: none;
+}
+
+.r-top-tools {
+  display: inline-flex; align-items: center; gap: 2px;
+}
+.r-tool-btn {
+  width: 28px; height: 28px; border-radius: 7px;
+  display: grid; place-items: center; color: var(--ink-muted);
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.r-tool-btn:hover { background: var(--surface-hover); color: var(--ink-main); }
+.r-tool-btn[aria-pressed="true"] { background: var(--surface-active); color: var(--ink-main); }
+
+.r-body {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column;
+  position: relative;
+}
+
+/* ==========================================================================
+   会话页（AgentSessionPanel · 极简书房编目派）
+   ========================================================================== */
+.ledger-pane {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column;
+}
+
+/* 精练单行控制顶区：无边框暖凹槽搜索框（内嵌筛选钮） + 新建对话按钮 */
+.ledger-controls {
+  flex: none;
+  display: flex; align-items: center; gap: 6px;
+  padding: 10px 12px 6px;
+}
+.ledger-search {
+  position: relative;
+  flex: 1; min-width: 0;
+  height: 32px;
+  display: flex; align-items: center;
+  border-radius: var(--r-ctrl);
+  background: var(--surface-trough);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: background-color var(--t-fast) var(--ease-layout), box-shadow var(--t-fast) var(--ease-layout);
+}
+/* 聚焦：柔和抬成暖白纸 + 细微 1px 温润描边，绝无厚重蓝色粗环 */
+.ledger-search:focus-within {
+  background: var(--surface-paper);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, var(--border-soft)),
+              0 1px 3px rgba(53, 47, 39, 0.05);
+}
+.ledger-search-ic {
+  position: absolute; left: 9px;
+  color: var(--ink-muted); pointer-events: none;
+}
+.ledger-search input {
+  width: 100%; height: 100%; min-width: 0;
+  border: 0; background: transparent;
+  padding: 0 46px 0 29px;
+  font-size: 13px; color: var(--ink-main);
+}
+.ledger-search.has-query input { padding-right: 72px; }
+.ledger-search input:focus { outline: none; }
+.ledger-search input::placeholder { color: var(--ink-faint); }
+
+.ledger-search-end {
+  position: absolute; right: 3px;
+  display: inline-flex; align-items: center; gap: 1px;
+}
+.search-mini-btn {
+  position: relative;
+  min-width: 26px; height: 24px; padding: 0 5px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  color: var(--ink-muted);
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.search-mini-btn:hover { background: var(--surface-hover); color: var(--ink-main); }
+.search-mini-btn.active { color: var(--accent); background: var(--accent-soft); padding: 0 6px; }
+
+.filter-badge {
+  font-size: 11px; font-weight: 600; line-height: 1;
+  color: var(--accent);
+}
+
+.ledger-new-btn {
+  width: 32px; height: 32px; flex: none; border-radius: var(--r-ctrl);
+  display: grid; place-items: center;
+  color: var(--ink-secondary);
+  background: transparent;
+  transition: background-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
+}
+.ledger-new-btn:hover {
+  background: var(--surface-paper);
+  color: var(--ink-main);
+  box-shadow: var(--shadow-pill);
+}
+
+/* 活动筛选极简提示条（仅当有筛选条件且用户希望一目了然时，不抢戏；或者保持 0 高度跳变只在按钮角标体现）
+   按 AgentSessionPanel 契约：有没有选筛选，列表位置不动！筛选状态只在过滤按钮角标 + 弹层内呈现。 */
+
+/* 会话编目滚动列表 */
+.ledger-list {
+  flex: 1; min-height: 0;
+  padding: 4px 10px 14px;
+}
+
+/* ==========================================================================
+   同族 28×28 (8px 圆角) 柔底圆角方徽章系统
+   - 会话面板（AgentSessionPanel）与右栏混排名单（AgentMessagesList）100% 共享这套徽章语言
+   - 未读点叠在徽章右上角（带 2px 衬底抠边），绝不推歪标题纵轴！
+   ========================================================================== */
+.emblem-slot {
+  position: relative;
+  width: 28px; height: 28px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.emblem {
+  width: 28px; height: 28px;
+  border-radius: var(--r-emblem);
+  display: inline-flex; align-items: center; justify-content: center;
+  overflow: hidden;
+  transition: transform var(--t-fast) var(--ease-layout);
+}
+.emblem--avatar {
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--emblem-avatar-ring);
+}
+.emblem--avatar img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.emblem--assistant {
+  background: var(--emblem-ink-bg);
+  box-shadow: inset 0 0 0 1px var(--emblem-ink-ring);
+  color: var(--ink-secondary);
+}
+.emblem--codex {
+  background: var(--emblem-codex-bg);
+  box-shadow: inset 0 0 0 1px var(--emblem-codex-ring);
+}
+.emblem--antigravity {
+  background: var(--emblem-ag-bg);
+  box-shadow: inset 0 0 0 1px var(--emblem-ag-ring);
+}
+.emblem--lore {
+  background: var(--emblem-lore-bg);
+  box-shadow: inset 0 0 0 1px var(--emblem-lore-ring);
+  color: var(--ok);
+}
+.emblem--default {
+  background: var(--emblem-ink-bg);
+  box-shadow: inset 0 0 0 1px var(--emblem-ink-ring);
+  color: var(--ink-muted);
+}
+.emblem .brand-img {
+  width: 16px; height: 16px; display: block; object-fit: contain;
+}
+/* 暗色模式下让白底 Codex 圆角图标柔和融入暖炭底 */
+html[data-theme="dark"] .emblem--codex .brand-img {
+  border-radius: 3px;
+}
+
+/* 优雅的徽章角未读点：绝不挤歪标题纵轴 */
+.emblem-unread {
+  position: absolute; top: -2px; right: -2px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--unread-dot);
+  box-shadow: 0 0 0 2px var(--surface-island);
+  transition: box-shadow var(--t-fast), opacity var(--t-fast);
+}
+.ledger-row:hover .emblem-unread {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink-main) 5%, var(--surface-island));
+}
+.ledger-row.is-current .emblem-unread {
+  box-shadow: 0 0 0 2px var(--row-selected-bg);
+}
+
+/* ==========================================================================
+   书目条目行（严格等高 2 行 + 严格纵轴对齐 + 暖纸微抬选中态）
+   ========================================================================== */
+.ledger-entry {
+  margin-bottom: 2px;
+}
+.ledger-row {
+  position: relative;
+  border-radius: 9px;
+  transition: background-color var(--t-fast) var(--ease-layout), box-shadow var(--t-fast) var(--ease-layout);
+}
+.ledger-row:hover {
+  background: var(--surface-hover);
+}
+/* 暖纸微抬选中态：绝无冷蓝灰块、绝无 border-left 色条 */
+.ledger-row.is-current {
+  background: var(--row-selected-bg);
+  box-shadow: inset 0 0 0 1px var(--row-selected-ring), var(--row-selected-shadow);
+}
+.ledger-row.is-archived .ledger-title,
+.ledger-row.is-dimmed .ledger-title {
+  color: var(--ink-muted);
+}
+.ledger-row.is-archived .emblem {
+  opacity: 0.72;
+}
+
+.ledger-open {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 51px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  text-align: left;
+}
+.ledger-body {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 2px;
+}
+
+/* 第一行：严格纵轴对齐标题 + 右侧等宽时间 */
+.ledger-line1 {
+  display: flex; align-items: center; gap: 8px;
+  height: 20px; min-width: 0;
+}
+.ledger-title {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13.5px; font-weight: 500; color: var(--ink-main);
+  line-height: 20px;
+}
+.ledger-row.is-current .ledger-title {
+  font-weight: 600;
+}
+.ledger-time {
+  flex: none;
+  font-size: 11.5px; color: var(--ink-faint);
+  line-height: 16px;
+  transition: opacity var(--t-fast);
+}
+
+/* 第二行：左侧 1 行摘要或来源 + 右侧克制状态 / 子代理开关 */
+.ledger-line2 {
+  display: flex; align-items: center; gap: 8px;
+  height: 18px; min-width: 0;
+}
+.ledger-desc {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--ink-muted);
+  line-height: 18px;
+}
+.ledger-row.has-children .ledger-line2 {
+  padding-right: 78px;
+}
+.ledger-row.has-children.has-child-warn .ledger-line2 {
+  padding-right: 118px;
+}
+
+/* 克制状态指示器（微脉动点 + 轻文字，绝不用笨重胶囊框） */
+.state-tag {
+  flex: none;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11.5px; line-height: 16px; white-space: nowrap;
+}
+.state-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex: none;
+}
+.state-tag[data-state="running"] { color: var(--info); }
+.state-tag[data-state="running"] .state-dot {
+  background: var(--info);
+  animation: pulseSoft 1.8s ease-in-out infinite;
+}
+.state-tag[data-state="waiting"] { color: var(--warn); font-weight: 500; }
+.state-tag[data-state="waiting"] .state-dot { background: var(--warn); }
+.state-tag[data-state="interrupted"] { color: var(--ink-muted); }
+.state-tag[data-state="interrupted"] .state-dot { background: var(--ink-faint); }
+.state-tag[data-state="error"] { color: var(--danger); }
+.state-tag[data-state="error"] .state-dot { background: var(--danger); }
+
+/* 静默无边框「已归档」标：彻底告别生硬厚边框胶囊 */
+.archived-whisper {
+  flex: none;
+  height: 17px; padding: 0 5px; border-radius: 4px;
+  background: color-mix(in srgb, var(--ink-main) 6%, transparent);
+  color: var(--ink-muted);
+  font-size: 11px; line-height: 17px;
+}
+
+/* 行尾悬停滑出的 ⋯ 按钮（无缝占领时间位，0 布局跳动） */
+.ledger-more {
+  position: absolute; top: 6px; right: 7px;
+  width: 24px; height: 24px; border-radius: 6px;
+  display: grid; place-items: center;
+  color: var(--ink-muted);
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--t-fast), background-color var(--t-fast), color var(--t-fast);
+}
+.ledger-more:hover { background: var(--surface-active); color: var(--ink-main); }
+.ledger-row:hover .ledger-more,
+.ledger-row:focus-within .ledger-more,
+.ledger-row.menu-open .ledger-more {
+  opacity: 1; pointer-events: auto;
+}
+.ledger-row:hover .ledger-time,
+.ledger-row:focus-within .ledger-time,
+.ledger-row.menu-open .ledger-time {
+  opacity: 0;
+}
+
+/* 子会话展开开关（与整行按钮并列，右缘与时间戳精准齐平） */
+.ledger-kids-btn {
+  position: absolute; right: 5px; bottom: 7px;
+  height: 19px; padding: 0 5px; border-radius: 5px;
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 11.5px; color: var(--ink-secondary);
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.ledger-kids-btn:hover { background: var(--surface-active); color: var(--ink-main); }
+.ledger-kids-btn.warn { color: var(--warn); font-weight: 500; }
+.ledger-kids-btn .chev { transition: transform var(--t-move) var(--ease-layout); }
+.ledger-kids-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+
+/* ==========================================================================
+   子会话树（AgentSessionChildRows）
+   - 0 border-left！用极淡发丝竖线伪元素(::before)对齐父徽章中轴
+   ========================================================================== */
+.child-tree {
+  position: relative;
+  margin: 2px 0 6px 24px;
+  padding-left: 14px;
+  display: flex; flex-direction: column; gap: 1px;
+}
+.child-tree::before {
+  content: "";
+  position: absolute; left: 0; top: 4px; bottom: 6px;
+  width: 1px; border-radius: 1px;
+  background: var(--divider);
+}
+.child-row {
+  width: 100%; height: 32px; padding: 0 8px; border-radius: 7px;
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12.5px; color: var(--ink-secondary);
+  transition: background-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
+}
+.child-row:hover { background: var(--surface-hover); color: var(--ink-main); }
+.child-row.is-current {
+  background: var(--row-selected-bg); color: var(--ink-main); font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--row-selected-ring);
+}
+.child-mini-ic {
+  width: 18px; height: 18px; flex: none; border-radius: 5px;
+  background: var(--emblem-ink-bg);
+  display: grid; place-items: center; color: var(--ink-muted);
+}
+.child-title {
+  flex-shrink: 1; min-width: 3em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-main); font-weight: 500;
+}
+.child-note {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11.5px; color: var(--ink-faint);
+}
+
+/* 空状态 */
+.ledger-empty {
+  padding: 40px 18px;
+  text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.ledger-empty-title { font-size: 13px; color: var(--ink-secondary); font-weight: 500; }
+.ledger-empty-sub { font-size: 12px; color: var(--ink-muted); }
+.quiet-btn {
+  height: 28px; padding: 0 11px; border-radius: 7px;
+  background: var(--surface-paper); color: var(--ink-main);
+  box-shadow: var(--shadow-pill);
+  font-size: 12px; font-weight: 500;
+  transition: background-color var(--t-fast);
+}
+.quiet-btn:hover { background: var(--surface-subtle); }
+
+/* ==========================================================================
+   对话页（AgentConversationView + 顶部混排名单入口）
+   ========================================================================== */
+.chat-pane {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column;
+}
+.chat-subbar {
+  height: 44px; flex: none; position: relative;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 0 10px 0 10px;
+}
+.chat-subbar::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px;
+  background: var(--divider);
+}
+
+/* 顶部对话切换触发钮（点开即展示统一 28×28 同族视觉的混排名单浮层！） */
+.roster-trigger {
+  height: 32px; max-width: 268px; padding: 0 9px 0 4px;
+  border-radius: 8px;
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0;
+  transition: background-color var(--t-fast), box-shadow var(--t-fast);
+}
+.roster-trigger:hover { background: var(--surface-hover); }
+.roster-trigger[aria-expanded="true"] {
+  background: var(--surface-paper);
+  box-shadow: var(--shadow-pill);
+}
+.roster-trigger .emblem-slot { width: 24px; height: 24px; }
+.roster-trigger .emblem { width: 24px; height: 24px; border-radius: 7px; }
+.roster-trigger .emblem .brand-img { width: 14px; height: 14px; }
+.roster-trigger-name {
+  font-size: 13px; font-weight: 600; color: var(--ink-main);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.roster-trigger-src {
+  font-size: 11.5px; color: var(--ink-muted); flex: none;
+}
+.roster-trigger .chev { color: var(--ink-muted); flex: none; transition: transform var(--t-move) var(--ease-layout); }
+.roster-trigger[aria-expanded="true"] .chev { transform: rotate(180deg); }
+
+.chat-stream {
+  flex: 1; min-height: 0;
+  padding: 14px 14px 12px;
+}
+.chat-stream-inner {
+  display: flex; flex-direction: column; gap: 14px;
+}
+.msg-meta {
+  display: flex; align-items: center; gap: 7px; margin-bottom: 5px;
+  font-size: 12px; color: var(--ink-muted);
+}
+.msg-author { font-weight: 600; color: var(--ink-main); }
+.msg-time { font-size: 11px; color: var(--ink-faint); }
+.msg-bubble-user {
+  align-self: flex-end; max-width: 86%;
+  padding: 9px 12px; border-radius: 11px 11px 3px 11px;
+  background: var(--surface-subtle);
+  color: var(--ink-main); font-size: 13.5px; line-height: 1.62;
+}
+.msg-assistant {
+  display: flex; flex-direction: column; gap: 8px;
+}
+.msg-text {
+  font-size: 13.5px; line-height: 1.68; color: var(--ink-main);
+}
+
+/* 同族 AgentSlipCard（暖纸浮签，32×32 8px圆角柔底徽章，与列表 28×28 徽章血脉相连） */
+.slip-card {
+  border-radius: var(--r-card);
+  background: var(--surface-paper);
+  box-shadow: inset 0 0 0 1px var(--border-soft), 0 4px 14px -4px rgba(48, 38, 22, 0.08);
+  padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 9px;
+}
+html[data-theme="dark"] .slip-card {
+  box-shadow: inset 0 0 0 1px rgba(237, 231, 220, 0.12), 0 8px 20px -4px rgba(0, 0, 0, 0.42);
+}
+.slip-lead { display: flex; align-items: flex-start; gap: 10px; }
+.slip-well {
+  width: 32px; height: 32px; flex: none; border-radius: var(--r-emblem);
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent);
+}
+.slip-card[data-tone="warning"] .slip-well {
+  background: var(--warn-soft); color: var(--warn);
+}
+.slip-title { font-size: 13px; font-weight: 600; color: var(--ink-main); line-height: 18px; }
+.slip-tag { font-weight: 400; color: var(--ink-muted); }
+.slip-msg { font-size: 12px; color: var(--ink-muted); line-height: 1.5; margin-top: 2px; }
+.slip-actions { display: flex; align-items: center; gap: 6px; padding-left: 42px; }
+.btn-primary {
+  height: 28px; padding: 0 11px; border-radius: 6px;
+  background: var(--accent); color: var(--ink-inverse);
+  font-size: 12px; font-weight: 500;
+  transition: background-color var(--t-fast);
+}
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-secondary {
+  height: 28px; padding: 0 11px; border-radius: 6px;
+  background: var(--surface-paper); color: var(--ink-main);
+  box-shadow: inset 0 0 0 1px var(--border-soft);
+  font-size: 12px;
+  transition: background-color var(--t-fast);
+}
+.btn-secondary:hover { background: var(--surface-subtle); }
+.btn-danger {
+  height: 28px; padding: 0 11px; border-radius: 6px;
+  background: var(--danger); color: #fff;
+  font-size: 12px; font-weight: 500;
+}
+
+/* 改稿卡片 */
+.diff-card {
+  border-radius: var(--r-card);
+  background: var(--surface-paper);
+  box-shadow: inset 0 0 0 1px var(--border-soft);
+  padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.diff-head { font-size: 12.5px; font-weight: 600; color: var(--ink-main); display: flex; justify-content: space-between; }
+.diff-old {
+  font: 13px/1.65 var(--font-display); color: var(--ink-muted);
+  text-decoration: line-through; padding: 4px 7px; border-radius: 6px;
+  background: var(--danger-soft);
+}
+.diff-new {
+  font: 13px/1.65 var(--font-display); color: var(--ink-main);
+  padding: 5px 7px; border-radius: 6px;
+  background: var(--ok-soft);
+}
+
+/* 底部输入框 */
+.composer-wrap {
+  flex: none; padding: 8px 12px 12px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.composer {
+  border-radius: 12px;
+  background: var(--surface-paper);
+  box-shadow: var(--shadow-composer);
+  padding: 9px 10px 8px;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.composer textarea {
+  width: 100%; border: 0; background: transparent; resize: none;
+  min-height: 36px; max-height: 96px;
+  font-size: 13.5px; line-height: 1.5; color: var(--ink-main);
+}
+.composer textarea:focus { outline: none; }
+.composer textarea::placeholder { color: var(--ink-faint); }
+.composer-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.composer-chip {
+  height: 25px; padding: 0 8px; border-radius: 6px;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--ink-secondary);
+  background: var(--surface-trough);
+}
+.send-btn {
+  width: 28px; height: 28px; border-radius: 7px;
+  display: grid; place-items: center;
+  background: var(--accent); color: var(--ink-inverse);
+  transition: background-color var(--t-fast);
+}
+.send-btn:hover { background: var(--accent-hover); }
+
+/* ==========================================================================
+   浮层系统：筛选弹层 / 统一混排名单浮层 / 行更多菜单 / 居中决策框
+   ========================================================================== */
+.pop-backdrop { position: fixed; inset: 0; z-index: 80; }
+.popover {
+  position: fixed; z-index: 90;
+  background: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border-radius: var(--r-menu);
+  box-shadow: var(--elevation-popover);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  animation: popIn var(--t-fast) var(--ease-layout);
+}
+
+/* A. 筛选弹层（AgentSessionPanel 过滤菜单） */
+.filter-pop {
+  width: 244px;
+  padding: 6px;
+}
+.f-section-lbl {
+  padding: 6px 8px 3px;
+  font-size: 11px; font-weight: 600; color: var(--ink-muted);
+}
+.f-item {
+  width: 100%; height: 30px; padding: 0 8px; border-radius: 7px;
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12.5px; color: var(--ink-main);
+  transition: background-color var(--t-fast);
+}
+.f-item:hover { background: var(--surface-hover); }
+.f-item.disabled { color: var(--ink-faint); pointer-events: none; }
+.f-check-slot {
+  width: 15px; height: 15px; flex: none;
+  display: grid; place-items: center; color: var(--accent);
+}
+.f-mini-emblem {
+  width: 18px; height: 18px; flex: none; border-radius: 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+.f-mini-emblem img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.f-mini-emblem.brand { background: var(--emblem-codex-bg); }
+.f-mini-emblem.brand img { width: 12px; height: 12px; object-fit: contain; }
+.f-mini-emblem.ag { background: var(--emblem-ag-bg); }
+.f-mini-emblem.ag img { width: 12px; height: 12px; object-fit: contain; }
+.f-mini-emblem.ink { background: var(--emblem-ink-bg); color: var(--ink-secondary); }
+.f-mini-emblem.lore { background: var(--emblem-lore-bg); color: var(--ok); }
+.f-item-count { margin-left: auto; font-size: 11px; color: var(--ink-faint); }
+.f-sep { height: 1px; background: var(--divider); margin: 5px 8px; }
+
+/* B. 统一混排名单浮层（AgentMessagesList + AgentMessagesChatRow，与右栏等宽贴合，固定高度 512px 不跳框） */
+.roster-pop {
+  width: 368px;
+  height: 512px;
+}
+.roster-top {
+  flex: none; padding: 10px 10px 6px;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.roster-sec-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 4px; height: 22px;
+}
+.roster-sec-lbl { font-size: 11.5px; font-weight: 600; color: var(--ink-muted); }
+.roster-rows {
+  flex: 1; min-height: 0;
+  padding: 2px 8px 10px;
+}
+
+/* 混排名单内行：与会话面板 100% 同族几何（28×28 圆角方徽章 + 严格纵轴标题对齐 + 暖纸微抬选中） */
+.roster-item { position: relative; margin-bottom: 2px; }
+.roster-row {
+  width: 100%; min-height: 52px; padding: 7px 9px; border-radius: 9px;
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  transition: background-color var(--t-fast), box-shadow var(--t-fast);
+}
+.roster-item:hover > .roster-row-wrap > .roster-row,
+.roster-item.menu-open > .roster-row-wrap > .roster-row { background: var(--surface-hover); }
+.roster-row.is-current {
+  background: var(--row-selected-bg);
+  box-shadow: inset 0 0 0 1px var(--row-selected-ring), var(--row-selected-shadow);
+}
+.roster-row.is-parent {
+  background: color-mix(in srgb, var(--surface-paper) 55%, transparent);
+}
+.roster-row-wrap { position: relative; }
+.roster-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.roster-line1 {
+  display: flex; align-items: center; gap: 6px; height: 20px; min-width: 0;
+}
+.roster-has-tree .roster-line1 { padding-right: 24px; }
+.roster-name-group {
+  display: inline-flex; align-items: center; gap: 5px;
+  flex: 1; min-width: 0;
+}
+.roster-name {
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13.5px; font-weight: 500; color: var(--ink-main);
+}
+.roster-line1 > .roster-name { flex: 1; }
+.roster-row.is-bot .roster-name,
+.roster-row.is-current .roster-name { font-weight: 600; }
+.roster-pin { color: var(--ink-faint); flex: none; }
+.roster-time { margin-left: auto; font-size: 11px; color: var(--ink-faint); flex: none; transition: opacity var(--t-fast); }
+
+.roster-line2 {
+  display: flex; align-items: center; gap: 6px; height: 18px; min-width: 0;
+}
+.roster-has-tree .roster-line2 { padding-right: 4px; }
+.roster-sub {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--ink-muted);
+}
+.roster-sub.wait { color: var(--warn); font-weight: 500; }
+.roster-sub.run { color: var(--info); }
+.roster-count {
+  min-width: 17px; height: 17px; padding: 0 5px; border-radius: var(--r-pill);
+  background: var(--accent); color: var(--ink-inverse);
+  font-size: 10.5px; font-weight: 600; line-height: 17px; text-align: center; flex: none;
+}
+.roster-count.warn { background: var(--warn); color: #fff; }
+
+.roster-trail {
+  position: absolute; top: 6px; right: 6px;
+  display: inline-flex; align-items: center; gap: 2px;
+}
+.roster-trail-btn {
+  width: 24px; height: 24px; border-radius: 6px;
+  display: grid; place-items: center; color: var(--ink-muted);
+  transition: opacity var(--t-fast), background-color var(--t-fast), color var(--t-fast);
+}
+.roster-trail-btn:hover { background: var(--surface-active); color: var(--ink-main); }
+.roster-trail-btn.hover-only { opacity: 0; pointer-events: none; }
+.roster-row-wrap:hover .roster-trail-btn.hover-only,
+.roster-row-wrap:focus-within .roster-trail-btn.hover-only,
+.roster-item.menu-open .roster-trail-btn.hover-only {
+  opacity: 1; pointer-events: auto;
+}
+.roster-row-wrap:hover .roster-time,
+.roster-row-wrap:focus-within .roster-time,
+.roster-item.menu-open .roster-time { opacity: 0; }
+.roster-chev .ic { transition: transform var(--t-move) var(--ease-layout); }
+.roster-chev[aria-expanded="true"] .ic { transform: rotate(90deg); }
+
+/* Bot 展开下级聊天树（0 border-left，发丝竖线） */
+.bot-sub-tree {
+  position: relative;
+  margin: 2px 0 6px 22px;
+  padding-left: 12px;
+  display: flex; flex-direction: column; gap: 1px;
+}
+.bot-sub-tree::before {
+  content: ""; position: absolute; left: 0; top: 4px; bottom: 5px;
+  width: 1px; background: var(--divider);
+}
+.bot-sub-row {
+  width: 100%; height: 30px; padding: 0 8px; border-radius: 7px;
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12.5px; color: var(--ink-secondary);
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.bot-sub-row:hover { background: var(--surface-hover); color: var(--ink-main); }
+.bot-sub-row.is-current {
+  background: var(--row-selected-bg); color: var(--ink-main); font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--row-selected-ring);
+}
+.bot-sub-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* C. 行尾 ⋯ 下拉菜单 */
+.row-menu-pop { width: 156px; padding: 5px; }
+.rm-item {
+  width: 100%; height: 30px; padding: 0 8px; border-radius: 7px;
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12.5px; color: var(--ink-main);
+  transition: background-color var(--t-fast);
+}
+.rm-item:hover { background: var(--surface-hover); }
+.rm-item.danger { color: var(--danger); }
+.rm-item.danger:hover { background: var(--danger-soft); }
+
+/* D. 弹出浮窗模式预览（点击右顶栏「弹出浮窗」） */
+.float-win {
+  position: fixed; right: 24px; top: 58px; z-index: 92;
+  width: 386px; height: min(620px, calc(100vh - 104px));
+  border-radius: 14px;
+  background: var(--surface-island);
+  box-shadow: var(--elevation-dialog);
+  display: flex; flex-direction: column; overflow: hidden;
+  animation: popIn var(--t-fast) var(--ease-layout);
+}
+.float-win-head {
+  height: 40px; flex: none; padding: 0 10px 0 14px;
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--surface-sidebar); position: relative;
+}
+.float-win-head::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--divider);
+}
+
+/* E. 居中决策对话框（无 ×、无三段条：一句标题 + 说明/输入框 + 两按钮） */
+.modal-veil {
+  position: fixed; inset: 0; z-index: 120;
+  background: var(--veil);
+  display: grid; place-items: center;
+  animation: fadeIn var(--t-fast);
+}
+.modal-box {
+  width: 368px; padding: 20px 20px 18px;
+  border-radius: var(--r-dialog);
+  background: var(--surface-island);
+  box-shadow: var(--elevation-dialog);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.modal-title { font-size: 14.5px; font-weight: 600; color: var(--ink-main); }
+.modal-desc { font-size: 13px; color: var(--ink-secondary); line-height: 1.6; }
+.modal-input {
+  width: 100%; height: 34px; padding: 0 10px; border-radius: 8px;
+  border: 0; background: var(--surface-paper);
+  box-shadow: inset 0 0 0 1px var(--border-soft);
+  font-size: 13.5px; color: var(--ink-main);
+}
+.modal-input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--accent-ring); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+/* 5. 底部状态栏（28px） */
+.statusbar {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  padding: 0 10px 0 14px;
+  font-size: 12px; color: var(--ink-secondary);
+  user-select: none;
+}
+.st-left, .st-mid, .st-right { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.st-mid { justify-content: center; gap: 2px; }
+.st-right { justify-content: flex-end; gap: 6px; }
+.st-btn {
+  height: 22px; padding: 0 7px; border-radius: 6px;
+  display: inline-flex; align-items: center; gap: 5px; color: var(--ink-secondary);
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.st-btn:hover { background: var(--surface-hover); color: var(--ink-main); }
+.st-btn.on { background: var(--surface-active); color: var(--ink-main); font-weight: 600; }
+.st-dot-ok { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+
+/* 轻提示 */
+.toast {
+  position: fixed; left: 50%; bottom: 38px; transform: translateX(-50%) translateY(6px);
+  z-index: 130; pointer-events: none; opacity: 0;
+  padding: 6px 13px; border-radius: 99px;
+  background: var(--ink-main); color: var(--ink-inverse);
+  font-size: 12.5px; box-shadow: var(--elevation-popover);
+  transition: opacity var(--t-base), transform var(--t-move) var(--ease-layout);
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- 离线 Lucide 线条图标集 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-book-open" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8Z"/><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M15 2v6h6M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.7-1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m20 20-3.6-3.6"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" d="m15.8 8.2-2.2 5.4-5.4 2.2 2.2-5.4z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M4 19V5m0 14h16M9 15v-3m4 3V8m4 7v-5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-panel-left" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" d="M9 3v18"/></symbol>
+  <symbol id="i-panel-bottom" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" d="M3 15h18"/></symbol>
+  <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" d="M15 3v18"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M20.5 13A8.5 8.5 0 1 1 11 3.5a6.5 6.5 0 0 0 9.5 9.5z"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-chev-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-popout" viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M13 3h8v8M21 3l-8 8"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="i-shrink" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h10m4 0h2M4 17h4m4 0h8M14 4v6M8 14v6"/></symbol>
+  <symbol id="i-square-pen" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M18.4 2.6a2.1 2.1 0 1 1 3 3L12 15l-4 1 1-4Z"/></symbol>
+  <symbol id="i-feather" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5zM16 8 2 22m15.5-7H9"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="M12 4v4M9 13.5v.5m6-.5v.5M2 13h2m16 0h2"/></symbol>
+  <symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="18" cy="12" r="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9M10 13h4"/></symbol>
+  <symbol id="i-archive-restore" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9M12 17v-5m-2.5 2.5L12 12l2.5 2.5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9a2 2 0 0 0-1.1 1.8V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.7a2 2 0 0 0-1.1-1.8l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="18" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 15V3m12 6a9 9 0 0 1-9 9"/></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M10 11H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6c0 2.5-1.5 4.2-4 5m13-7h-4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6c0 2.5-1.5 4.2-4 5"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="m5 12 7-7 7 7m-7 7V5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+  <symbol id="i-file-text" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M14 2v6h6M16 13H8m8 4H8m2-8H8"/></symbol>
+  <symbol id="i-corner-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m15 10 5 5-5 5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 4v7a4 4 0 0 0 4 4h12"/></symbol>
+</svg>
+
+<div class="ide" id="ide" data-left="1" data-bottom="0" data-right="1" data-right-wide="0">
+  <!-- 1. 顶部标题栏 -->
+  <header class="titlebar">
+    <span class="lockup" aria-label="NeuroBook"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 947.47 165.88" role="img" aria-label="NeuroBook"><path d="M14.17 100.22 Q16.48 69.2 21.91 30.89 A5.85 5.85 0 0 1 31.51 27.29 L52.91 45.72 A5.12 5.12 0 0 0 56.6 46.95 C60.88 46.65 65.2 46.54 69.5 46.54 C73.79 46.54 78.11 46.65 82.39 46.95 A5.12 5.12 0 0 0 86.08 45.72 L107.48 27.29 A5.85 5.85 0 0 1 117.08 30.89 Q122.52 69.2 124.82 100.22 C104.52 99.02 84.71 101.34 69.5 107.67 C54.28 101.34 34.47 99.02 14.17 100.22 Z M39.14 89.29 A7.5 7.5 0 1 0 54.13 89.29 A7.5 7.5 0 1 0 39.14 89.29 Z M84.86 89.29 A7.5 7.5 0 1 0 99.86 89.29 A7.5 7.5 0 1 0 84.86 89.29 Z M27.01 37.86 A3.29 3.29 0 0 1 32.43 35.79 L40.62 42.85 A3.29 3.29 0 0 1 40.02 48.25 L30.23 53.51 A3.29 3.29 0 0 1 25.4 50.18 Z M113.59 50.18 A3.29 3.29 0 0 1 108.76 53.51 L98.98 48.25 A3.29 3.29 0 0 1 98.37 42.85 L106.57 35.79 A3.29 3.29 0 0 1 111.98 37.86 Z" fill="#2E211B" fill-rule="evenodd"/><path d="M69.5 112.84 C52.16 105.03 28.24 102.98 3.99 105.91 Q0 106.44 0 110.46 L0 156.37 Q0 160.39 3.99 159.86 C28.24 156.94 52.16 158.95 69.5 165.88 C86.83 158.95 110.76 156.94 135.01 159.86 Q138.99 160.39 138.99 156.37 L138.99 110.46 Q138.99 106.44 135.01 105.91 C110.76 102.98 86.83 105.03 69.5 112.84 Z M67.12 121.07 A2.38 2.38 0 0 1 71.87 121.07 L71.87 157.65 A2.38 2.38 0 0 1 67.12 157.65 Z M105.34 115.33 Q108.73 128.84 122.24 132.23 Q108.73 135.61 105.34 149.13 Q101.96 135.61 88.44 132.23 Q101.96 128.84 105.34 115.33 Z M108.01 118.93 A13.57 13.57 0 0 1 118.64 129.56 L115.05 127.62 A10.75 10.75 0 0 0 109.95 122.52 Z M118.64 134.9 A13.57 13.57 0 0 1 108.01 145.52 L109.95 141.94 A10.75 10.75 0 0 0 115.05 136.84 Z M102.67 145.52 A13.57 13.57 0 0 1 92.05 134.9 L95.63 136.84 A10.75 10.75 0 0 0 100.73 141.94 Z M92.05 129.56 A13.57 13.57 0 0 1 102.67 118.93 L100.73 122.52 A10.75 10.75 0 0 0 95.63 127.62 Z" fill="#2E211B" fill-rule="evenodd"/><path d="M143.75 132.83 C144.76 131.31 145.52 129.63 146.18 127.51 C147.22 124.14 147.63 120.87 147.41 116.79 C147.3 114.52 147.19 112.4 147.06 110.39 C146.91 108.4 146.77 106.6 146.55 104.89 C146.35 103.17 146.11 101.76 145.8 100.33 C145.47 98.92 145.18 97.9 144.74 96.8 A6.04 6.04 0 0 1 155.93 92.3 C156.59 93.95 157.17 95.89 157.58 97.7 C157.96 99.47 158.29 101.48 158.53 103.42 C158.76 105.36 158.95 107.46 159.09 109.57 C159.24 111.67 159.35 113.9 159.48 116.21 C159.72 121.27 159.08 126.69 157.7 131.09 C156.3 135.59 153.72 140.2 150.64 143.49 C148.78 145.47 146.38 147.32 143.75 148.78 Z" fill="#2E211B"/><path d="M102.97 12.05 L102.93 11.56 L102.8 10.88 L102.62 10.22 L102.29 9.46 L101.98 8.89 L101.61 8.38 L101.23 7.88 L100.5 7.11 L99.36 6.2 L98.39 5.54 L97.7 5.14 L95.89 4.24 L93.75 3.4 L91.39 2.65 L88.85 1.99 L86.1 1.43 L83.18 0.93 L80.16 0.55 L75.99 0.2 L72.77 0.05 L69.48 0 L65.18 0.09 L61.98 0.27 L58.83 0.55 L55.82 0.93 L52.89 1.43 L50.15 1.99 L47.61 2.65 L45.25 3.4 L43.11 4.24 L41.3 5.14 L40.6 5.54 L39.63 6.2 L38.5 7.11 L37.77 7.88 L37.38 8.38 L37.02 8.89 L36.71 9.46 L36.38 10.22 L36.19 10.88 L36.07 11.56 L36.03 12.25 L36.07 12.95 L36.19 13.63 L36.38 14.28 L36.71 15.05 L37.02 15.62 L37.38 16.13 L37.77 16.62 L38.5 17.39 L39.63 18.31 L40.6 18.97 L41.3 19.37 L43.11 20.26 L45.25 21.11 L47.61 21.85 L50.15 22.51 L52.89 23.08 L55.82 23.57 L58.83 23.96 L63 24.31 L66.22 24.45 L69.52 24.51 L73.81 24.42 L77.01 24.23 L80.2 23.94 L83.21 23.56 L87 22.92 L89.67 22.31 L92.14 21.64 L94.41 20.87 L96.45 19.99 L98.28 19.02 L99.49 18.22 L100.35 17.52 L100.79 17.08 L101.37 16.44 L101.78 15.91 L102.12 15.36 L102.42 14.76 L102.67 14.12 L102.84 13.44 L102.95 12.77 Z M42.7 12.25 L43.22 11.74 L44.09 11.14 L45.32 10.48 L46.33 10.04 L48.1 9.38 L49.43 8.98 L52.45 8.23 L54.96 7.74 L56.73 7.46 L60.48 7 L63.43 6.77 L65.44 6.68 L69.5 6.58 L73.56 6.68 L75.57 6.77 L78.51 7 L82.26 7.46 L84.04 7.74 L86.54 8.23 L89.56 8.98 L90.89 9.38 L92.67 10.04 L93.67 10.48 L94.9 11.14 L95.78 11.74 L96.29 12.25 L95.78 12.77 L94.9 13.37 L93.67 14.03 L92.67 14.47 L90.89 15.12 L89.56 15.53 L86.54 16.28 L84.04 16.77 L82.26 17.05 L78.51 17.5 L75.57 17.74 L73.56 17.83 L69.5 17.92 L65.44 17.83 L63.43 17.74 L60.48 17.5 L56.73 17.05 L54.96 16.77 L52.45 16.28 L49.43 15.53 L48.1 15.12 L46.33 14.47 L45.32 14.03 L44.09 13.37 L43.22 12.77 Z" fill="#2E211B" fill-rule="evenodd"/><path d="M235.03 147.11 Q235.03 149.93 233.37 151.54 Q231.7 153.16 228.22 153.16 H207.66 Q204.19 153.16 202.52 151.54 Q200.86 149.93 200.86 147.11 Q200.86 142.74 205.55 140.33 L207.71 139.5 Q209.7 138.59 210.61 137.27 Q211.52 135.94 211.52 133.1 V81.21 Q211.52 77.35 210.81 75.35 Q210.11 73.35 208.41 71.43 L203.07 65.3 Q201.38 63.38 200.46 61.94 Q199.53 60.51 199.53 58.43 Q199.53 56.03 201.18 54.59 Q202.82 53.16 205.46 53.16 H223.01 Q226.19 53.16 228.17 53.9 Q230.14 54.65 232.32 57.58 L280.62 122.05 L277.53 134.64 V73.21 Q277.53 70.37 276.64 69.08 Q275.76 67.8 273.65 66.81 L271.52 65.98 Q266.79 63.49 266.79 59.2 Q266.79 56.38 268.46 54.77 Q270.12 53.16 273.6 53.16 H294.16 Q297.68 53.16 299.32 54.77 Q300.97 56.38 300.97 59.2 Q300.97 63.57 296.27 65.98 L294.11 66.81 Q292 67.8 291.15 69.06 Q290.3 70.31 290.3 73.21 V126.04 Q290.3 129.33 290.87 131.88 Q291.43 134.43 292.66 136.53 L295.24 140.68 Q296.74 143.19 297.26 144.46 Q297.78 145.74 297.78 147.29 Q297.78 149.93 296.13 151.55 Q294.49 153.16 291.8 153.16 H271.92 Q266.8 153.16 266.8 148.58 Q266.8 147.05 265.95 145.63 Q265.1 144.21 262.39 140.52 L218.09 81.33 L224.3 73.37 V133.1 Q224.3 136 225.17 137.24 Q226.04 138.48 228.17 139.5 L230.3 140.33 Q235.03 142.74 235.03 147.11 Z M373.09 110.74 Q373.09 116.07 370.1 118.93 Q367.1 121.79 361.63 121.79 H322.72 V113.71 H344.66 Q349.08 113.71 349.08 109.34 Q349.08 103.31 346.41 100.27 Q343.74 97.22 339.89 97.22 Q336.78 97.22 334.25 99.03 Q331.73 100.83 330.26 104.47 Q328.79 108.11 328.79 113.68 Q328.79 125.75 334.38 131.79 Q339.98 137.84 349.19 137.84 Q354.17 137.84 358.44 135.87 Q362.7 133.9 365.6 130.73 Q367.16 129.31 368.16 128.77 Q369.15 128.22 370.09 128.28 Q371.26 128.31 372.12 129.23 Q372.97 130.15 372.96 132.23 Q372.85 138.09 369.07 143.25 Q365.29 148.41 358.46 151.62 Q351.64 154.84 342.36 154.84 Q331.7 154.84 323.82 150.59 Q315.93 146.35 311.61 138.71 Q307.3 131.08 307.3 121.01 Q307.3 110.81 311.47 102.79 Q315.64 94.76 323.69 90.13 Q331.73 85.49 343.24 85.49 Q352.44 85.49 359.14 88.88 Q365.84 92.28 369.47 98.01 Q373.09 103.74 373.09 110.74 Z M427.84 142.34 V138.92 L426.93 138.55 V108.93 Q426.93 106.18 426.26 105.1 Q425.59 104.01 424.29 103.42 L422.34 103.01 Q420.81 102.16 420 101.12 Q419.2 100.08 419.2 98.43 Q419.2 96.56 420.34 95.22 Q421.48 93.89 424.12 92.87 L436.83 87.99 Q440 86.74 441.98 86.21 Q443.96 85.67 445.87 85.67 Q448.25 85.67 449.55 87.2 Q450.85 88.73 450.85 91.17 V135.79 Q450.85 138.99 451.43 140.24 Q452.01 141.49 453.08 142.13 L454.51 142.81 Q456.04 143.79 456.85 145.01 Q457.66 146.24 457.66 148.07 Q457.66 150.45 456.19 151.8 Q454.72 153.16 452.13 153.16 H438.74 Q433.88 153.16 430.86 150.12 Q427.84 147.07 427.84 142.34 Z M384.24 133.64 V108.93 Q384.24 106.18 383.56 105.1 Q382.89 104.01 381.59 103.42 L379.64 103.01 Q378.11 102.16 377.31 101.12 Q376.51 100.08 376.51 98.43 Q376.51 96.56 377.64 95.22 Q378.78 93.89 381.43 92.87 L394.13 87.99 Q397.3 86.74 399.28 86.21 Q401.26 85.67 403.17 85.67 Q405.56 85.67 406.86 87.2 Q408.16 88.73 408.16 91.17 V127.72 Q408.16 132.72 410.27 135.33 Q412.38 137.93 416 137.93 Q418.52 137.93 421.12 136.81 Q423.72 135.69 426.47 133.15 L428.92 130.85 L433.47 136.36 L430.32 139.47 Q421.84 147.91 415.25 151.46 Q408.66 155.02 402.78 155.02 Q394.42 155.02 389.33 149.21 Q384.24 143.41 384.24 133.64 Z M490.54 116.82 Q490.54 106.11 493.23 99.17 Q495.92 92.22 500.53 88.85 Q505.15 85.48 510.96 85.48 Q517.39 85.48 521.04 89.64 Q524.7 93.81 524.7 101.93 Q524.7 109.52 521.73 113.1 Q518.76 116.67 513.92 116.67 Q508.89 116.67 506.34 114.3 Q503.79 111.94 503.79 107.81 V105.05 Q503.79 103.01 502.91 102.07 Q502.04 101.14 500.47 101.14 Q498.59 101.14 497 102.73 Q495.4 104.32 494.45 107.49 Q493.51 110.66 493.51 115.39 Z M492.1 91.86 L493.51 105.95 V135.79 Q493.51 138.74 494.37 140.27 Q495.24 141.8 497.28 142.13 L502.05 142.81 Q504.38 143.14 505.41 144.57 Q506.45 146 506.45 148.07 Q506.45 150.41 504.99 151.78 Q503.54 153.16 500.85 153.16 H468.6 Q466.05 153.16 464.56 151.81 Q463.07 150.46 463.07 148.07 Q463.07 146.24 463.88 145.03 Q464.7 143.82 466.22 142.81 L467.66 142.13 Q468.79 141.49 469.34 140.24 Q469.89 138.99 469.89 135.79 V108.93 Q469.89 106.18 469.22 105.1 Q468.55 104.01 467.24 103.42 L465.29 103.01 Q463.76 102.19 462.96 101.14 Q462.16 100.08 462.16 98.43 Q462.16 96.56 463.31 95.21 Q464.46 93.87 467.08 92.87 L480.03 87.89 Q482.72 86.84 484.57 86.25 Q486.43 85.67 487.74 85.67 Q489.55 85.67 490.63 86.99 Q491.7 88.3 492.1 91.86 Z M565.02 85.5 Q575.97 85.5 584.13 89.94 Q592.29 94.39 596.81 102.23 Q601.34 110.08 601.34 120.37 Q601.34 130.05 596.66 137.84 Q591.97 145.64 583.59 150.2 Q575.21 154.76 564.14 154.76 Q553.25 154.76 545.08 150.33 Q536.9 145.89 532.36 138 Q527.83 130.11 527.83 119.73 Q527.83 110.14 532.51 102.39 Q537.19 94.64 545.56 90.07 Q553.92 85.5 565.02 85.5 Z M570.17 142.43 Q573.3 141.71 575.15 138.57 Q577 135.43 577.27 130.13 Q577.53 124.83 575.79 117.63 Q574.01 110.06 571.36 105.41 Q568.72 100.76 565.58 98.86 Q562.44 96.95 559.19 97.72 Q556.11 98.41 554.22 101.49 Q552.32 104.57 552.05 109.85 Q551.77 115.14 553.52 122.54 Q555.33 130.1 557.96 134.75 Q560.6 139.4 563.77 141.28 Q566.94 143.16 570.17 142.43 Z M702.17 129.13 Q702.17 139.82 693.45 146.49 Q684.72 153.16 666.56 153.16 H615.42 Q612.03 153.16 610.32 151.56 Q608.62 149.96 608.62 147.11 Q608.62 142.68 612.79 140.61 L615.42 139.5 Q617.36 138.62 618.33 137.34 Q619.3 136.07 619.3 133.53 V72.78 Q619.3 70.25 618.35 68.96 Q617.39 67.68 615.49 66.81 L612.79 65.71 Q608.62 63.65 608.62 59.2 Q608.62 56.35 610.32 54.76 Q612.03 53.16 615.42 53.16 H655.23 Q668.11 53.16 677.39 56.83 Q686.67 60.5 691.67 67.15 Q696.68 73.79 696.68 82.74 Q696.68 89.81 692.74 95.38 Q688.8 100.96 681.03 104.15 Q673.27 107.35 661.78 107.35 L665.02 104.23 Q676.63 104.23 684.95 107.37 Q693.27 110.52 697.72 116.12 Q702.17 121.72 702.17 129.13 Z M657.08 112.45 H636.42 V101.65 H653.43 Q659.33 101.65 663.37 99.64 Q667.41 97.63 669.49 93.62 Q671.58 89.62 671.58 83.67 Q671.58 77.85 669.22 73.64 Q666.86 69.44 662.16 67.15 Q657.46 64.87 650.33 64.87 H645.96 V131.48 Q645.96 136.45 648.59 138.95 Q651.22 141.45 656.18 141.45 H660.75 Q665.63 141.45 669 139.84 Q672.37 138.24 674.11 135.21 Q675.85 132.17 675.85 127.92 Q675.85 120.83 671.01 116.64 Q666.17 112.45 657.08 112.45 Z M744.52 85.5 Q755.47 85.5 763.63 89.94 Q771.79 94.39 776.31 102.23 Q780.84 110.08 780.84 120.37 Q780.84 130.05 776.16 137.84 Q771.47 145.64 763.09 150.2 Q754.71 154.76 743.64 154.76 Q732.75 154.76 724.58 150.33 Q716.4 145.89 711.86 138 Q707.33 130.11 707.33 119.73 Q707.33 110.14 712.01 102.39 Q716.69 94.64 725.06 90.07 Q733.42 85.5 744.52 85.5 Z M749.67 142.43 Q752.8 141.71 754.65 138.57 Q756.5 135.43 756.77 130.13 Q757.03 124.83 755.29 117.63 Q753.51 110.06 750.86 105.41 Q748.22 100.76 745.08 98.86 Q741.94 96.95 738.69 97.72 Q735.61 98.41 733.72 101.49 Q731.82 104.57 731.55 109.85 Q731.27 115.14 733.02 122.54 Q734.83 130.1 737.46 134.75 Q740.1 139.4 743.27 141.28 Q746.44 143.16 749.67 142.43 Z M823.66 85.5 Q834.61 85.5 842.77 89.94 Q850.93 94.39 855.46 102.23 Q859.98 110.08 859.98 120.37 Q859.98 130.05 855.3 137.84 Q850.61 145.64 842.23 150.2 Q833.85 154.76 822.78 154.76 Q811.89 154.76 803.72 150.33 Q795.54 145.89 791.01 138 Q786.47 130.11 786.47 119.73 Q786.47 110.14 791.15 102.39 Q795.84 94.64 804.2 90.07 Q812.57 85.5 823.66 85.5 Z M828.82 142.43 Q831.94 141.71 833.79 138.57 Q835.64 135.43 835.91 130.13 Q836.18 124.83 834.43 117.63 Q832.65 110.06 830.01 105.41 Q827.36 100.76 824.22 98.86 Q821.08 96.95 817.83 97.72 Q814.76 98.41 812.86 101.49 Q810.96 104.57 810.69 109.85 Q810.42 115.14 812.16 122.54 Q813.97 130.1 816.61 134.75 Q819.24 139.4 822.41 141.28 Q825.58 143.16 828.82 142.43 Z M871.52 153.16 Q868.97 153.16 867.48 151.81 Q865.99 150.46 865.99 148.07 Q865.99 146.24 866.8 145.01 Q867.62 143.79 869.14 142.81 L870.58 142.13 Q871.71 141.49 872.26 140.24 Q872.81 138.99 872.81 135.79 V69.43 Q872.81 66.68 872.14 65.6 Q871.47 64.51 870.16 63.92 L868.21 63.51 Q866.68 62.69 865.88 61.64 Q865.08 60.58 865.08 58.93 Q865.08 57.06 866.22 55.72 Q867.35 54.39 870 53.37 L882.71 48.49 Q885.88 47.24 887.85 46.71 Q889.83 46.17 891.75 46.17 Q894.13 46.17 895.43 47.7 Q896.73 49.23 896.73 51.67 V135.79 Q896.73 139.25 897.2 140.63 Q897.66 142 898.85 142.7 L900.39 143.49 Q902.87 145.21 902.87 148.07 Q902.87 153.16 897.9 153.16 Z M889.23 122.16 L914.57 101.51 Q915.91 100.46 915.88 99.52 Q915.85 98.58 914.45 97.74 L912.72 96.88 Q911.41 96 910.84 94.9 Q910.27 93.81 910.27 92.33 Q910.27 89.89 911.8 88.53 Q913.33 87.16 915.98 87.16 H939.24 Q941.82 87.16 943.29 88.5 Q944.76 89.83 944.76 92.25 Q944.76 94.42 943.36 96.17 Q941.95 97.93 937.63 98.71 Q935.1 99.15 932.95 100.1 Q930.8 101.05 927.26 103.87 L892.71 131.63 Z M915.92 104.57 L938.43 137.25 Q939.77 139.14 940.79 140.17 Q941.81 141.19 943.23 142.17 Q945.37 143.8 946.42 145.19 Q947.47 146.58 947.47 148.36 Q947.47 150.6 946 151.88 Q944.53 153.16 941.95 153.16 H914.49 Q912.29 153.16 910.9 151.8 Q909.51 150.43 909.51 148.07 Q909.51 146.66 910.04 145.68 Q910.57 144.71 911.77 143.88 L913.32 143.03 Q915.19 141.94 914.72 140.57 Q914.26 139.19 912.47 136.55 L899.53 117.7 Z" fill="#2E211B"/></svg></span>
+    <button type="button" class="tb-book" title="切换作品">
+      <svg class="ic ic-14"><use href="#i-book-open"/></svg>
+      <span>星瑕</span>
+      <svg class="ic ic-12" style="color:var(--ink-muted)"><use href="#i-chev-down"/></svg>
+    </button>
+    <span class="tb-sep" aria-hidden="true"></span>
+    <nav class="tb-menu" aria-label="主菜单">
+      <button type="button">文件</button>
+      <button type="button">编辑</button>
+      <button type="button">视图</button>
+      <button type="button">帮助</button>
+    </nav>
+    <button type="button" class="tb-search" id="btnCmdSearch" title="聚焦会话搜索">
+      <svg class="ic ic-13"><use href="#i-search"/></svg>
+      <span>搜索命令或章节</span>
+      <kbd>Ctrl+Shift+P</kbd>
+    </button>
+    <div class="tb-right">
+      <button type="button" class="tb-icon-btn" id="btnToggleLeft" aria-pressed="true" title="展开或收起左栏">
+        <svg class="ic ic-16"><use href="#i-panel-left"/></svg>
+      </button>
+      <button type="button" class="tb-icon-btn" id="btnToggleBottom" aria-pressed="false" title="展开或收起底部面板">
+        <svg class="ic ic-16"><use href="#i-panel-bottom"/></svg>
+      </button>
+      <button type="button" class="tb-icon-btn" id="btnToggleRight" aria-pressed="true" title="展开或收起右栏">
+        <svg class="ic ic-16"><use href="#i-panel-right"/></svg>
+      </button>
+      <span class="tb-sep" aria-hidden="true"></span>
+      <button type="button" class="tb-icon-btn" id="btnTheme" title="切换宣纸白 / 纸墨夜">
+        <svg class="ic ic-16" id="themeIcon"><use href="#i-moon"/></svg>
+      </button>
+      <div class="view-switch-inline" role="group" aria-label="工作台模式">
+        <button type="button" class="vs-btn">场景</button>
+        <button type="button" class="vs-btn on" aria-pressed="true">IDE</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2–4. 主体三岛工作区 -->
+  <main class="workspace" id="workspace">
+    <!-- 左岛：活动栏 + 作品文件树 -->
+    <aside class="island left-island" aria-label="作品目录">
+      <div class="left-rail">
+        <button type="button" class="rail-btn on" title="章节文件"><svg class="ic ic-16"><use href="#i-files"/></svg></button>
+        <button type="button" class="rail-btn" title="设定与世界"><svg class="ic ic-16"><use href="#i-compass"/></svg></button>
+        <button type="button" class="rail-btn" title="全文搜索"><svg class="ic ic-16"><use href="#i-search"/></svg></button>
+        <button type="button" class="rail-btn" title="写作统计"><svg class="ic ic-16"><use href="#i-chart"/></svg></button>
+        <div class="rail-foot">
+          <button type="button" class="rail-btn" title="设置"><svg class="ic ic-16"><use href="#i-settings"/></svg></button>
+        </div>
+      </div>
+      <div class="binder">
+        <div class="binder-head">
+          <span>文件</span>
+          <span class="num" style="font-size:11.5px;font-weight:400;color:var(--ink-muted)">42 章</span>
+        </div>
+        <div class="binder-tree scroll" id="binderTree"></div>
+      </div>
+    </aside>
+
+    <!-- 中央列：《星瑕》稿面正文 + 可折叠底部面板 -->
+    <section class="center-col" aria-label="章节正文">
+      <div class="island editor-island">
+        <div class="editor-tabs">
+          <div id="editorTabs" style="display:flex;align-items:flex-end;gap:2px;min-width:0;overflow:hidden"></div>
+          <div class="ed-actions">
+            <button type="button" class="ed-quick-btn" id="btnAskLyra" title="切到星璃对话续聊">
+              <svg class="ic ic-13"><use href="#i-quote"/></svg>
+              <span>问星璃</span>
+            </button>
+          </div>
+        </div>
+        <div class="paper-sheet scroll" id="paperSheet">
+          <article class="paper-inner" id="paperContent"></article>
+        </div>
+      </div>
+
+      <section class="island bottom-island" aria-label="后台任务面板">
+        <div class="bottom-head">
+          <span style="font-size:12.5px;font-weight:600;color:var(--ink-main)">后台服务与任务</span>
+          <span class="num" style="font-size:11.5px;color:var(--ink-muted)">2 项运行中</span>
+          <button type="button" class="r-tool-btn" id="btnCloseBottom" style="margin-left:auto" title="收起底部面板">
+            <svg class="ic ic-14"><use href="#i-x"/></svg>
+          </button>
+        </div>
+        <div class="bottom-body scroll">
+          <div class="bg-row"><span class="state-dot" style="background:var(--info)"></span><span style="color:var(--ink-main);font-weight:500">女主角人物小传 · 设定索引同步</span><span style="margin-left:auto;color:var(--ink-muted)" class="num">运行中</span></div>
+          <div class="bg-row"><span class="state-dot" style="background:var(--info)"></span><span style="color:var(--ink-main);font-weight:500">Codex · 旧书摊账本伏笔比对</span><span style="margin-left:auto;color:var(--ink-muted)" class="num">运行中</span></div>
+          <div class="bg-row"><span class="state-dot" style="background:var(--warn)"></span><span style="color:var(--ink-main);font-weight:500">Antigravity · 雾港航线时间表待确认</span><span style="margin-left:auto;color:var(--warn)" class="num">等你处理</span></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- 拖拽改宽手柄 -->
+    <div class="sash" id="rightSash" role="separator" aria-orientation="vertical" aria-label="调整右栏宽度" title="拖动调整右栏宽度"></div>
+
+    <!-- 右岛：单顶栏无冗余 [对话 | 会话] + 极简书房编目面板 / 对话统一混排 -->
+    <aside class="island right-island" id="rightIsland" aria-label="右侧协作栏">
+      <header class="r-topbar">
+        <div class="r-tabs" role="tablist" aria-label="右栏视图">
+          <button type="button" class="r-tab" id="tabChat" role="tab" aria-selected="false" data-tab="chat">
+            <svg class="ic ic-14"><use href="#i-chat"/></svg>
+            <span class="bold-stable" data-label="对话">对话</span>
+            <span class="r-tab-dot" id="chatTabDot" title="有会话等你处理"></span>
+          </button>
+          <button type="button" class="r-tab on" id="tabSessions" role="tab" aria-selected="true" data-tab="sessions">
+            <svg class="ic ic-14"><use href="#i-list"/></svg>
+            <span class="bold-stable" data-label="会话">会话</span>
+          </button>
+        </div>
+        <div class="r-top-tools">
+          <button type="button" class="r-tool-btn" id="btnPopout" aria-pressed="false" title="弹出独立浮窗">
+            <svg class="ic ic-14"><use href="#i-popout"/></svg>
+          </button>
+          <button type="button" class="r-tool-btn" id="btnExpandRight" aria-pressed="false" title="全屏展开会话目录">
+            <svg class="ic ic-14" id="expandIcon"><use href="#i-expand"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="r-body" id="rightBody">
+        <!-- 面板 A：会话（默认打开，零双标题头！） -->
+        <section class="ledger-pane" id="paneSessions" aria-label="会话目录">
+          <div class="ledger-controls">
+            <div class="ledger-search" id="ledgerSearchBox">
+              <svg class="ic ic-14 ledger-search-ic"><use href="#i-search"/></svg>
+              <input
+                type="text"
+                id="sessionSearchInput"
+                placeholder="搜索会话标题、摘要或来源"
+                aria-label="搜索标题和说明"
+                autocomplete="off"
+              />
+              <div class="ledger-search-end">
+                <button type="button" class="search-mini-btn" id="btnClearSearch" hidden title="清除搜索" aria-label="清除搜索">
+                  <svg class="ic ic-13"><use href="#i-x"/></svg>
+                </button>
+                <button type="button" class="search-mini-btn" id="btnFilterToggle" aria-haspopup="menu" aria-expanded="false" title="筛选范围、角色与归档" aria-label="筛选">
+                  <svg class="ic ic-14"><use href="#i-sliders"/></svg>
+                  <span class="filter-badge num" id="filterCountBadge" hidden>0</span>
+                </button>
+              </div>
+            </div>
+            <button type="button" class="ledger-new-btn" id="btnNewSession" title="新建对话" aria-label="新建对话">
+              <svg class="ic ic-15"><use href="#i-square-pen"/></svg>
+            </button>
+          </div>
+
+          <div class="ledger-list scroll" id="sessionList" role="region" aria-label="会话列表"></div>
+        </section>
+
+        <!-- 面板 B：对话（点击任意会话原地续聊 + 顶头星璃/会话切换展开统一混排名单） -->
+        <section class="chat-pane" id="paneChat" hidden aria-label="当前对话">
+          <div class="chat-subbar">
+            <button type="button" class="roster-trigger" id="btnRosterToggle" aria-haspopup="dialog" aria-expanded="false" title="切换 Bot 或全部对话">
+              <span class="emblem-slot" id="chatTriggerEmblem"></span>
+              <span class="roster-trigger-name" id="chatTriggerName">星璃</span>
+              <span class="roster-trigger-src" id="chatTriggerSrc"></span>
+              <svg class="ic ic-13 chev"><use href="#i-chev-down"/></svg>
+            </button>
+            <div class="r-top-tools">
+              <button type="button" class="r-tool-btn" id="btnNewFromChat" title="新建对话">
+                <svg class="ic ic-14"><use href="#i-square-pen"/></svg>
+              </button>
+              <button type="button" class="r-tool-btn" id="btnBackToLedger" title="查看全部会话">
+                <svg class="ic ic-14"><use href="#i-list"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="chat-stream scroll" id="chatStream">
+            <div class="chat-stream-inner" id="chatStreamInner"></div>
+          </div>
+
+          <div class="composer-wrap">
+            <div id="chatSlipHost"></div>
+            <div class="composer">
+              <textarea id="composerInput" rows="2" placeholder="输入消息，回车发送给当前会话…"></textarea>
+              <div class="composer-foot">
+                <span class="composer-chip" id="composerEngineChip"></span>
+                <button type="button" class="send-btn" id="btnSendMsg" title="发送消息" aria-label="发送消息">
+                  <svg class="ic ic-14"><use href="#i-arrow-up"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 5. 底部状态栏 -->
+  <footer class="statusbar">
+    <div class="st-left">
+      <span style="display:inline-flex;align-items:center;gap:4px"><svg class="ic ic-13"><use href="#i-branch"/></svg>故事线：主线</span>
+      <span class="num" id="stWordCount">第 42 章 · 2,840 字</span>
+      <span style="display:inline-flex;align-items:center;gap:5px"><span class="st-dot-ok"></span>2 个服务运行中</span>
+    </div>
+    <div class="st-mid" aria-label="右栏宽度校验">
+      <button type="button" class="st-btn on" data-rwidth="388">标准 388</button>
+      <button type="button" class="st-btn" data-rwidth="336">紧凑 336</button>
+      <button type="button" class="st-btn" data-rwidth="440">宽栏 440</button>
+    </div>
+    <div class="st-right">
+      <button type="button" class="st-btn" id="stBottomToggle">显示面板</button>
+    </div>
+  </footer>
+</div>
+
+<!-- 浮层容器：透明遮罩 + 动态弹层 -->
+<div class="pop-backdrop" id="popBackdrop" hidden></div>
+<div class="popover filter-pop" id="filterPop" hidden role="menu" aria-label="筛选会话"></div>
+<div class="popover roster-pop" id="rosterPop" hidden role="dialog" aria-label="切换 Bot 或对话"></div>
+<div class="popover row-menu-pop" id="rowMenuPop" hidden role="menu" aria-label="会话操作"></div>
+<div class="float-win" id="floatWin" hidden role="dialog" aria-label="会话浮窗">
+  <div class="float-win-head">
+    <span style="font-size:13px;font-weight:600;color:var(--ink-main)">会话目录（独立浮窗）</span>
+    <button type="button" class="r-tool-btn" id="btnCloseFloat" title="收回右栏"><svg class="ic ic-14"><use href="#i-x"/></svg></button>
+  </div>
+  <div id="floatWinBody" style="flex:1;min-height:0;display:flex;flex-direction:column"></div>
+</div>
+
+<!-- 居中决策对话框（重命名 / 删除确认） -->
+<div class="modal-veil" id="modalVeil" hidden>
+  <div class="modal-box" id="modalBox" role="dialog" aria-modal="true"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  /* ========================================================================
+     真实素材（星璃 WebP 头像、阿砚 SVG 肖像、Codex / Antigravity 真实品牌标）
+     ======================================================================== */
+  const LYRA_AVATAR = 'data:image/webp;base64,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';
+  const AYAN_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3c5a6e"/><stop offset="1" stop-color="#223645"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#g1)"/><circle cx="32" cy="24" r="11" fill="#e9dfd0"/><path d="M21 23c1-7 6-11 11-11s10 4 11 11c-2-3-5-4.5-11-4.5S23 20 21 23Z" fill="#2b2724"/><path d="M14 57c2-11 9-17 18-17s16 6 18 17" fill="#1e2d38"/><path d="M26 40l6 8 6-8" fill="none" stroke="#d9cbb6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="28.2" cy="24.5" r="1.3" fill="#2b2724"/><circle cx="35.8" cy="24.5" r="1.3" fill="#2b2724"/><path d="M29.5 29.2c1.5 1.1 3.5 1.1 5 0" fill="none" stroke="#8a6c56" stroke-width="1.3" stroke-linecap="round"/></svg>'
+  );
+  const BRAND = {
+    codex: 'data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkNvZGV4PC90aXRsZT48cGF0aCBkPSJNOS4wNjQgMy4zNDRhNC41NzggNC41NzggMCAwMTIuMjg1LS4zMTJjMSAuMTE1IDEuODkxLjU0IDIuNjczIDEuMjc1LjAxLjAxLjAyNC4wMTcuMDM3LjAyMWEuMDkuMDkgMCAwMC4wNDMgMCA0LjU1IDQuNTUgMCAwMTMuMDQ2LjI3NWwuMDQ3LjAyMi4xMTYuMDU3YTQuNTgxIDQuNTgxIDAgMDEyLjE4OCAyLjM5OWMuMjA5LjUxLjMxMyAxLjA0MS4zMTUgMS41OTVhNC4yNCA0LjI0IDAgMDEtLjEzNCAxLjIyMy4xMjMuMTIzIDAgMDAuMDMuMTE1Yy41OTQuNjA3Ljk4OCAxLjMzIDEuMTgzIDIuMTcuMjg5IDEuNDI1LS4wMDcgMi43MS0uODg3IDMuODU0bC0uMTM2LjE2NmE0LjU0OCA0LjU0OCAwIDAxLTIuMjAxIDEuMzg4LjEyMy4xMjMgMCAwMC0uMDgxLjA3NmMtLjE5MS41NTEtLjM4MyAxLjAyMy0uNzQgMS40OTQtLjkgMS4xODctMi4yMjIgMS44NDYtMy43MTEgMS44MzgtMS4xODctLjAwNi0yLjIzOS0uNDQtMy4xNTctMS4zMDJhLjEwNy4xMDcgMCAwMC0uMTA1LS4wMjRjLS4zODguMTI1LS43OC4xNDMtMS4yMDQuMTM4YTQuNDQxIDQuNDQxIDAgMDEtMS45NDUtLjQ2NiA0LjU0NCA0LjU0NCAwIDAxLTEuNjEtMS4zMzVjLS4xNTItLjIwMi0uMzAzLS4zOTItLjQxNC0uNjE3YTUuODEgNS44MSAwIDAxLS4zNy0uOTYxIDQuNTgyIDQuNTgyIDAgMDEtLjAxNC0yLjI5OC4xMjQuMTI0IDAgMDAuMDA2LS4wNTYuMDg1LjA4NSAwIDAwLS4wMjctLjA0OCA0LjQ2NyA0LjQ2NyAwIDAxLTEuMDM0LTEuNjUxIDMuODk2IDMuODk2IDAgMDEtLjI1MS0xLjE5MiA1LjE4OSA1LjE4OSAwIDAxLjE0MS0xLjZjLjMzNy0xLjExMi45ODItMS45ODUgMS45MzMtMi42MTguMjEyLS4xNDEuNDEzLS4yNTEuNjAxLS4zMy4yMTUtLjA4OS40My0uMTY0LjY0Ni0uMjI3YS4wOTguMDk4IDAgMDAuMDY1LS4wNjYgNC41MSA0LjUxIDAgMDEuODI5LTEuNjE1IDQuNTM1IDQuNTM1IDAgMDExLjgzNy0xLjM4OHptMy40ODIgMTAuNTY1YS42MzcuNjM3IDAgMDAwIDEuMjcyaDMuNjM2YS42MzcuNjM3IDAgMTAwLTEuMjcyaC0zLjYzNnpNOC40NjIgOS4yM2EuNjM3LjYzNyAwIDAwLTEuMTA2LjYzMWwxLjI3MiAyLjIyNC0xLjI2NiAyLjEzNmEuNjM2LjYzNiAwIDEwMS4wOTUuNjQ5bDEuNDU0LTIuNDU1YS42MzYuNjM2IDAgMDAuMDA1LS42NEw4LjQ2MiA5LjIzeiIgZmlsbD0idXJsKCNsb2JlLWljb25zLWNvZGV4LV9SXzBfKSI+PC9wYXRoPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgaWQ9ImxvYmUtaWNvbnMtY29kZXgtX1JfMF8iIHgxPSIxMiIgeDI9IjEyIiB5MT0iMyIgeTI9IjIxIj48c3RvcCBzdG9wLWNvbG9yPSIjQjFBN0ZGIj48L3N0b3A+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iIzdBOURGRiI+PC9zdG9wPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzM5NDFGRiI+PC9zdG9wPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjwvc3ZnPg==',
+    antigravity: 'data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkFudGlncmF2aXR5PC90aXRsZT48bWFzayBoZWlnaHQ9IjIzIiBpZD0ibG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0wLV9SXzBfIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB3aWR0aD0iMjQiIHg9IjAiIHk9IjEiPjxwYXRoIGQ9Ik0yMS43NTEgMjIuNjA3YzEuMzQgMS4wMDUgMy4zNS4zMzUgMS41MDgtMS41MDhDMTcuNzMgMTUuNzQgMTguOTA0IDEgMTIuMDM3IDEgNS4xNyAxIDYuMzQyIDE1Ljc0LjgxNSAyMS4xYy0yLjAxIDIuMDA5LjE2NyAyLjUxMSAxLjUwNyAxLjUwNiA1LjE5Mi0zLjUxNyA0Ljg1Ny05LjcxNCA5LjcxNS05LjcxNCA0Ljg1NyAwIDQuNTIyIDYuMTk3IDkuNzE0IDkuNzE1eiIgZmlsbD0iI2ZmZiI+PC9wYXRoPjwvbWFzaz48ZyBtYXNrPSJ1cmwoI2xvYmUtaWNvbnMtYW50aWdyYXZpdHktMC1fUl8wXykiPjxnIGZpbHRlcj0idXJsKCNsb2JlLWljb25zLWFudGlncmF2aXR5LTEtX1JfMF8pIj48cGF0aCBkPSJNLTEuMDE4LTMuOTkyYy0uNDA4IDMuNTkxIDIuNjg2IDYuODkgNi45MSA3LjM3IDQuMjI1LjQ4IDcuOTgtMi4wNDMgOC4zODctNS42MzMuNDA4LTMuNTktMi42ODYtNi44OS02LjkxLTcuMzctNC4yMjUtLjQ3OS03Ljk4IDIuMDQzLTguMzg3IDUuNjMzeiIgZmlsbD0iI0ZGRTQzMiI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0yLV9SXzBfKSI+PHBhdGggZD0iTTE1LjI2OSA3Ljc0N2MxLjA1OCA0LjU1NyA1LjY5MSA3LjM3NCAxMC4zNDggNi4yOTMgNC42NTctMS4wODIgNy41NzUtNS42NTMgNi41MTYtMTAuMjEtMS4wNTgtNC41NTYtNS42OTEtNy4zNzQtMTAuMzQ4LTYuMjkyLTQuNjU3IDEuMDgyLTcuNTc1IDUuNjUzLTYuNTE2IDEwLjIxeiIgZmlsbD0iI0ZDNDEzRCI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0zLV9SXzBfKSI+PHBhdGggZD0iTS0xMi40NDMgMTAuODA0YzEuMzM4IDQuNzAzIDcuMzYgNy4xMSAxMy40NTMgNS4zNzggNi4wOTItMS43MzMgOS45NDctNi45NSA4LjYxLTExLjY1MkM4LjI4Mi0uMTczIDIuMjYtMi41OC0zLjgzMy0uODQ4LTkuOTI1Ljg4NC0xMy43OCA2LjEtMTIuNDQzIDEwLjgwNHoiIGZpbGw9IiMwMEI5NUMiPjwvcGF0aD48L2c+PGcgZmlsdGVyPSJ1cmwoI2xvYmUtaWNvbnMtYW50aWdyYXZpdHktNC1fUl8wXykiPjxwYXRoIGQ9Ik0tMTIuNDQzIDEwLjgwNGMxLjMzOCA0LjcwMyA3LjM2IDcuMTEgMTMuNDUzIDUuMzc4IDYuMDkyLTEuNzMzIDkuOTQ3LTYuOTUgOC42MS0xMS42NTJDOC4yODItLjE3MyAyLjI2LTIuNTgtMy44MzMtLjg0OC05LjkyNS44ODQtMTMuNzggNi4xLTEyLjQ0MyAxMC44MDR6IiBmaWxsPSIjMDBCOTVDIj48L3BhdGg+PC9nPjxnIGZpbHRlcj0idXJsKCNsb2JlLWljb25zLWFudGlncmF2aXR5LTUtX1JfMF8pIj48cGF0aCBkPSJNLTcuNjA4IDE0LjcwM2MzLjM1MiAzLjQyNCA5LjEyNiAzLjIwOCAxMi44OTYtLjQ4MyAzLjc3LTMuNjkgNC4xMDgtOS40NTkuNzU2LTEyLjg4M0MyLjY5LTIuMDg3LTMuMDgzLTEuODcxLTYuODUzIDEuODJjLTMuNzcgMy42OS00LjEwOCA5LjQ1OC0uNzU1IDEyLjg4M3oiIGZpbGw9IiMwMEI5NUMiPjwvcGF0aD48L2c+PGcgZmlsdGVyPSJ1cmwoI2xvYmUtaWNvbnMtYW50aWdyYXZpdHktNi1fUl8wXykiPjxwYXRoIGQ9Ik05LjkzMiAyNy42MTdjMS4wNCA0LjQ4MiA1LjM4NCA3LjMwMyA5LjcgNi4zIDQuMzE2LTEuMDAyIDYuOTcxLTUuNDQ4IDUuOTMtOS45My0xLjA0LTQuNDgzLTUuMzg0LTcuMzA0LTkuNy02LjMwMS00LjMxNiAxLjAwMi02Ljk3MSA1LjQ0OC01LjkzIDkuOTN6IiBmaWxsPSIjMzE4NkZGIj48L3BhdGg+PC9nPjxnIGZpbHRlcj0idXJsKCNsb2JlLWljb25zLWFudGlncmF2aXR5LTctX1JfMF8pIj48cGF0aCBkPSJNMi41NzItOC4xODVDLjM5Mi0zLjMyOSAyLjc3OCAyLjQ3MiA3LjkgNC43NzFjNS4xMjIgMi4zIDExLjA0Mi4yMjcgMTMuMjIyLTQuNjMgMi4xOC00Ljg1NS0uMjA1LTEwLjY1Ni01LjMyNy0xMi45NTUtNS4xMjItMi4zLTExLjA0Mi0uMjI3LTEzLjIyMiA0LjYzeiIgZmlsbD0iI0ZCQkMwNCI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS04LV9SXzBfKSI+PHBhdGggZD0iTS0zLjI2NyAzOC42ODZjLTUuMjc3LTIuMDcyIDMuNzQyLTE5LjExNyA1Ljk4NC0yNC44MyAyLjI0My01LjcxMiA4LjM0LTguNjY0IDEzLjYxNi02LjU5MiA1LjI3OCAyLjA3MSAxMS41MzMgMTMuNDgyIDkuMjkgMTkuMTk1LTIuMjQyIDUuNzEzLTIzLjYxMyAxNC4yOTgtMjguODkgMTIuMjI3eiIgZmlsbD0iIzMxODZGRiI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS05LV9SXzBfKSI+PHBhdGggZD0iTTI4LjcxIDE3LjQ3MWMtMS40MTMgMS42NDktNS4xLjgwOC04LjIzNi0xLjg3OC0zLjEzNS0yLjY4Ny00LjUzMS02LjIwMS0zLjExOC03Ljg1IDEuNDEyLTEuNjQ5IDUuMS0uODA4IDguMjM1IDEuODc4czQuNTMyIDYuMiAzLjExOSA3Ljg1eiIgZmlsbD0iIzc0OUJGRiI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0xMC1fUl8wXykiPjxwYXRoIGQ9Ik0xOC4xNjMgOS4wNzdjNS44MSAzLjkzIDEyLjUwMiA0LjE5IDE0Ljk0Ni41NzcgMi40NDMtMy42MTItLjI4Ny05LjcyNy02LjA5OC0xMy42NTgtNS44MS0zLjkzMS0xMi41MDItNC4xOS0xNC45NDYtLjU3Ny0yLjQ0MyAzLjYxMi4yODcgOS43MjcgNi4wOTggMTMuNjU4eiIgZmlsbD0iI0ZDNDEzRCI+PC9wYXRoPjwvZz48ZyBmaWx0ZXI9InVybCgjbG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0xMS1fUl8wXykiPjxwYXRoIGQ9Ik0tLjkxNSAyLjY4NGMtMS40NCAzLjQ3My0uOTcgNi45NjcgMS4wNSA3LjgwNCAyLjAyLjgzNyA0LjgyNC0xLjMgNi4yNjQtNC43NzIgMS40NC0zLjQ3My45Ny02Ljk2Ny0xLjA1LTcuODA0LTIuMDItLjgzNy00LjgyNCAxLjMtNi4yNjQgNC43NzJ6IiBmaWxsPSIjRkZFRTQ4Ij48L3BhdGg+PC9nPjwvZz48ZGVmcz48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjE3LjU4NyIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktMS1fUl8wXyIgd2lkdGg9IjE5LjgzOCIgeD0iLTMuMjg4IiB5PSItMTEuOTE3Ij48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSIxLjExNyI+PC9mZUdhdXNzaWFuQmx1cj48L2ZpbHRlcj48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjM4LjU2NSIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktMi1fUl8wXyIgd2lkdGg9IjM4LjkiIHg9IjQuMjUxIiB5PSItMTMuNDkzIj48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSI1LjQiPjwvZmVHYXVzc2lhbkJsdXI+PC9maWx0ZXI+PGZpbHRlciBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgaGVpZ2h0PSIzNi41MTciIGlkPSJsb2JlLWljb25zLWFudGlncmF2aXR5LTMtX1JfMF8iIHdpZHRoPSI0MC45NTUiIHg9Ii0yMS44ODkiIHk9Ii0xMC41OTIiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ij48L2ZlRmxvb2Q+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIj48L2ZlQmxlbmQ+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl85NzdfMTE1IiBzdGREZXZpYXRpb249IjQuNTkxIj48L2ZlR2F1c3NpYW5CbHVyPjwvZmlsdGVyPjxmaWx0ZXIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIGhlaWdodD0iMzYuNTE3IiBpZD0ibG9iZS1pY29ucy1hbnRpZ3Jhdml0eS00LV9SXzBfIiB3aWR0aD0iNDAuOTU1IiB4PSItMjEuODg5IiB5PSItMTAuNTkyIj48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSI0LjU5MSI+PC9mZUdhdXNzaWFuQmx1cj48L2ZpbHRlcj48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjM2LjU5NSIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktNS1fUl8wXyIgd2lkdGg9IjM2LjYzMiIgeD0iLTE5LjA5OSIgeT0iLTEwLjI3OCI+PGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiPjwvZmVGbG9vZD48ZmVCbGVuZCBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiPjwvZmVCbGVuZD48ZmVHYXVzc2lhbkJsdXIgcmVzdWx0PSJlZmZlY3QxX2ZvcmVncm91bmRCbHVyXzk3N18xMTUiIHN0ZERldmlhdGlvbj0iNC41OTEiPjwvZmVHYXVzc2lhbkJsdXI+PC9maWx0ZXI+PGZpbHRlciBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgaGVpZ2h0PSIzNC4wODciIGlkPSJsb2JlLWljb25zLWFudGlncmF2aXR5LTYtX1JfMF8iIHdpZHRoPSIzMy41MzMiIHg9Ii45ODEiIHk9IjguNzU4Ij48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSI0LjM2MyI+PC9mZUdhdXNzaWFuQmx1cj48L2ZpbHRlcj48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjM1LjI3NiIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktNy1fUl8wXyIgd2lkdGg9IjM1Ljk3OCIgeD0iLTYuMTQzIiB5PSItMjEuNjU5Ij48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSIzLjk1NCI+PC9mZUdhdXNzaWFuQmx1cj48L2ZpbHRlcj48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjQ2LjUyMyIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktOC1fUl8wXyIgd2lkdGg9IjQ1LjExNCIgeD0iLTExLjk2IiB5PSItLjQ2Ij48ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCI+PC9mZUZsb29kPjxmZUJsZW5kIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSI+PC9mZUJsZW5kPjxmZUdhdXNzaWFuQmx1ciByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfOTc3XzExNSIgc3RkRGV2aWF0aW9uPSIzLjUzMSI+PC9mZUdhdXNzaWFuQmx1cj48L2ZpbHRlcj48ZmlsdGVyIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBoZWlnaHQ9IjI0LjA1NCIgaWQ9ImxvYmUtaWNvbnMtYW50aWdyYXZpdHktOS1fUl8wXyIgd2lkdGg9IjI1LjA5NCIgeD0iMTAuNDg1IiB5PSIuNTgiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ij48L2ZlRmxvb2Q+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIj48L2ZlQmxlbmQ+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl85NzdfMTE1IiBzdGREZXZpYXRpb249IjMuMTU5Ij48L2ZlR2F1c3NpYW5CbHVyPjwvZmlsdGVyPjxmaWx0ZXIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIGhlaWdodD0iMzAuMDA3IiBpZD0ibG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0xMC1fUl8wXyIgd2lkdGg9IjMzLjUwOCIgeD0iNS44MzMiIHk9Ii0xMi40NjciPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ij48L2ZlRmxvb2Q+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIj48L2ZlQmxlbmQ+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl85NzdfMTE1IiBzdGREZXZpYXRpb249IjIuNjY5Ij48L2ZlR2F1c3NpYW5CbHVyPjwvZmlsdGVyPjxmaWx0ZXIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIGhlaWdodD0iMjYuMTUxIiBpZD0ibG9iZS1pY29ucy1hbnRpZ3Jhdml0eS0xMS1fUl8wXyIgd2lkdGg9IjIyLjE5NCIgeD0iLTguMzU1IiB5PSItOC44NzYiPjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ij48L2ZlRmxvb2Q+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIj48L2ZlQmxlbmQ+PGZlR2F1c3NpYW5CbHVyIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl85NzdfMTE1IiBzdGREZXZpYXRpb249IjMuMzAzIj48L2ZlR2F1c3NpYW5CbHVyPjwvZmlsdGVyPjwvZGVmcz48L3N2Zz4=',
+  };
+
+  /* ========================================================================
+     《星瑕》章节真实数据
+     ======================================================================== */
+  const CHAPTERS = [
+    {
+      id: 'ch01', vol: '第一卷 伪装日常', label: '第 1 章 好哥哥真难当', words: '3,420 字', eyebrow: '第一卷 · 第 1 章', title: '好哥哥真难当',
+      paragraphs: [
+        '锅里的煎蛋边上略微发焦。星瑕把那圈焦黑切掉，装进星瑾的盘子，又倒了一杯热牛奶放在旁边。',
+        '“吃完再走，今天降温。”',
+        '星瑾坐下来，看了一眼盘子，没动筷子。“我说过不吃煎蛋。”',
+        '门关得不重，屋里却一下子静了。星瑕站在桌边，听着楼道里的脚步声走远，才松开维持了一早上的认知滤镜。',
+      ],
+    },
+    {
+      id: 'ch03', vol: '第一卷 伪装日常', label: '第 3 章 钟楼回响', words: '2,910 字', eyebrow: '第一卷 · 第 3 章', title: '钟楼回响',
+      paragraphs: [
+        '旧钟楼的铜钟在戌时三刻敲了第一下，余音撞在青砖巷壁上，比城南更夫报时早了半盏茶。',
+        '星瑕停在石桥东侧，看着渡口雾色里缓缓靠岸的木船。那声音不该出现在霜渡封航之后的第三夜。',
+      ],
+    },
+    {
+      id: 'ch18', vol: '第一卷 伪装日常', label: '第 18 章 霜渡旧碑', words: '2,960 字', eyebrow: '第一卷 · 第 18 章', title: '霜渡旧碑',
+      paragraphs: [
+        '渡口的旧石碑斜插在枯苇丛里，碑阴刻着的司星阁年号已经被江风磨去半边。',
+        '沈砚蹲下身，指腹抹开积雪，摸到那道极细的银色刻痕——和星瑕袖口藏着的星玦裂纹走势完全重合。',
+        '“三年前沉船那一夜，这里根本没有起雾。”他低声自语，把碑文拓片折好收进风衣内袋。',
+      ],
+    },
+    {
+      id: 'ch41', vol: '第二卷 穹顶之下', label: '第 41 章 银簪余温', words: '2,690 字', eyebrow: '第二卷 · 第 41 章', title: '银簪余温',
+      paragraphs: [
+        '沈砚在旧档库房待到三更，终于从烧毁过半的船员名录里核出那截断簪的编号。',
+        '墨迹被雨水洇开一角，却仍能辨出霜渡旧驿的签收暗码。',
+      ],
+    },
+    {
+      id: 'ch42', vol: '第二卷 穹顶之下', label: '第 42 章 残炉', words: '2,840 字', eyebrow: '第二卷 · 第 42 章', title: '残炉',
+      paragraphs: [
+        '旧驿后院的炭炉早就裂了一道口子，风从木窗缝里钻进来，把浮在炉面的白灰吹成细小的一圈涟漪。',
+        '沈砚把那半枚银簪搁在粗陶碗沿上。火光暗下去之前，簪尾缺口里露出半个极小的篆文印记——正是司星阁用来封存旧档的私印。',
+        '“你从霜渡一路跟到这里，就为了看一眼这截断簪？”星瑕靠在门框边，外衣肩头还沾着未化的细雪，声音听不出起伏。',
+        '沈砚用火钳拨开灰烬，露出一块尚未烧透的蓝布边角。“三天前霜渡渡口的新脚印，鞋底沾的是驿站后院的红泥。这城里除了你，还有谁记得旧驿的暗门？”',
+        '星瑕指尖在袖口里微微一顿，贴着腕骨的那枚星玦忽然发凉。他直起身，把半掩的木门往里推了一寸：“暗门不是我开的。但既然炉子还没冷透，你不妨听完三年前沉船夜的后半段。”',
+        '__DIFF_LINE__',
+      ],
+    },
+  ];
+
+  /* ========================================================================
+     筛选用角色 / 引擎定义（完整覆盖内置助手、Bot、Codex、Antigravity、百科）
+     ======================================================================== */
+  const PROFILES = [
+    { id: 'assistant', label: '写作助手', kind: 'assistant' },
+    { id: 'lyra',      label: '星璃',     kind: 'lyra' },
+    { id: 'ayan',      label: '阿砚',     kind: 'ayan' },
+    { id: 'codex',     label: 'Codex',    kind: 'codex' },
+    { id: 'antigravity', label: 'Antigravity', kind: 'antigravity' },
+    { id: 'lore',      label: '设定百科', kind: 'lore' },
+  ];
+
+  /* ========================================================================
+     完整会话编目数据（覆盖：未读、运行中、等你处理、已中断、已归档、换引擎、子会话树、跨作品）
+     ======================================================================== */
+  const state = {
+    theme: 'light',
+    activeChapterId: 'ch42',
+    diffApplied: false,
+    rightTab: 'sessions', // 默认停在「会话」页
+    selectedSessionId: 's-codex-bell',
+    searchQuery: '',
+    scope: 'project', // 'project' | 'all'
+    activeProfiles: new Set(),
+    showArchived: false,
+    expandedSessions: { 's-foreshadow': true, 's-ch3-pace': false },
+    rosterSearch: '',
+    expandedBots: { lyra: true, ayan: false },
+    activePopover: null, // 'filter' | 'roster' | 'row-menu' | null
+    rowMenuTargetId: null,
+    popoutOpen: false,
+    collapsedVols: {},
+    sessions: [
+      {
+        id: 's-codex-bell',
+        title: '第三章的钟声对得上吗',
+        description: 'Codex · 核对钟楼报时与霜渡封航夜时间差',
+        source: 'Codex',
+        profile: 'codex',
+        project: 'project',
+        time: '13:20',
+        status: 'idle',
+        unread: true,
+        archived: false,
+        deletable: true,
+        looseInRoster: true,
+        slip: {
+          tone: 'accent',
+          title: '外部对话 · Codex',
+          tag: '已接进右栏续聊',
+          message: '此会话原由 Codex 发起，上下文已完整同步；继续发消息会直接由 Codex 回复。',
+          actions: [{ id: 'dismiss-slip', label: '知道了', look: 'secondary' }],
+        },
+        messages: [
+          { role: 'user', time: '13:18', text: '帮我核对一下第 3 章的钟楼戌时三刻，和第 18 章霜渡渡口沉船时间对得上吗？' },
+          { role: 'assistant', author: 'Codex', time: '13:20', text: '已逐段比对第 3 章与第 18 章：两处时间相差约半盏茶（15 分钟）。如果旧钟楼当年曾因大雾提前鸣钟示警，反而能自然解释第 18 章沈砚说的“那一夜根本没有起雾”。' },
+        ],
+      },
+      {
+        id: 's-ch3-pace',
+        title: '第三章节奏调整',
+        description: '调整第三章节奏，合并回忆段落，并修正第五章错别字。',
+        source: '写作助手',
+        profile: 'assistant',
+        project: 'project',
+        time: '13:07',
+        status: 'idle',
+        unread: false,
+        archived: false,
+        deletable: false,
+        children: [
+          { id: 's-ch3-pace-c1', title: '回忆段压缩稿', note: '合并 3 处重复心理描写', status: 'running', profile: 'assistant' },
+          { id: 's-ch3-pace-c2', title: '第五章异形词校对', note: '检出 4 处标点与称谓偏差', status: 'idle', profile: 'assistant' },
+        ],
+        messages: [
+          { role: 'user', time: '13:04', text: '第三章中段回忆太拖沓了，帮我合并一下，顺便把第五章里的错别字过一遍。' },
+          { role: 'assistant', author: '写作助手', time: '13:07', text: '已拆成两个子任务并行处理：回忆段已收紧 420 字，第五章检出 4 处“星玦/星决”混用。' },
+        ],
+      },
+      {
+        id: 's-lyra-bio',
+        title: '女主角人物小传',
+        description: '整理星瑾的背景与口头禅，写进设定。',
+        source: '星璃',
+        profile: 'lyra',
+        project: 'project',
+        time: '12:40',
+        status: 'running',
+        unread: false,
+        archived: false,
+        deletable: false,
+        botKey: 'lyra',
+        messages: [
+          { role: 'user', time: '12:38', text: '星璃，把星瑾前四十章里出现过的习惯动作和口头禅归整一下，顺便看看第 42 章尾句怎么收更有余味。' },
+          { role: 'assistant', author: '星璃', time: '12:40', text: '人物小传正在整理写入设定卡片。另外我顺手看了一眼你正在写的《残炉》尾句，火光彻底熄灭前留半拍呼吸会更克制：', hasDiff: true },
+        ],
+      },
+      {
+        id: 's-ag-fogport',
+        title: '雾港航线的时间表',
+        description: 'Antigravity',
+        source: 'Antigravity',
+        profile: 'antigravity',
+        project: 'project',
+        time: '11:30',
+        status: 'waiting',
+        unread: true,
+        archived: false,
+        deletable: true,
+        looseInRoster: true,
+        slip: {
+          tone: 'warning',
+          title: 'Antigravity 等你确认',
+          tag: '权限请求',
+          message: '需要读取《星瑕》设定库中的《霜渡水运年表》以校对雾港封航日期。',
+          actions: [
+            { id: 'approve-ag', label: '允许读取', look: 'primary' },
+            { id: 'deny-ag', label: '暂不开放', look: 'secondary' },
+          ],
+        },
+        messages: [
+          { role: 'user', time: '11:27', text: '把雾港到霜渡的冬季班船时刻表推演一下，看看沈砚连夜赶路来不来得及。' },
+          { role: 'assistant', author: 'Antigravity', time: '11:30', text: '我需要对照设定库里的《霜渡水运年表》来确认冬至后末班船开船时刻，请确认是否允许读取。' },
+        ],
+      },
+      {
+        id: 's-codex-ledger',
+        title: '旧书摊的账本',
+        description: '聊到一半换到了 Codex。',
+        source: 'Codex',
+        profile: 'codex',
+        project: 'project',
+        time: '10:40',
+        status: 'running',
+        unread: false,
+        archived: false,
+        deletable: true,
+        looseInRoster: true,
+        slip: {
+          tone: 'accent',
+          title: '已切换至 Codex',
+          tag: '原写作助手会话',
+          message: '前 4 轮讨论已自动带入，当前正由 Codex 检索旧书摊账本与连号联邦币编号关联。',
+          actions: [{ id: 'dismiss-slip', label: '收起提示', look: 'secondary' }],
+        },
+        messages: [
+          { role: 'user', time: '10:36', text: '帮我交叉核对城北药铺旧账和第 2 章连号联邦币编号，换成 Codex 来做结构化校验吧。' },
+          { role: 'assistant', author: 'Codex', time: '10:40', text: '正在比对 14 笔津贴支出与旧书摊典当流水，预计 10 秒内汇总出时间矛盾点……' },
+        ],
+      },
+      {
+        id: 's-foreshadow',
+        title: '第 12 章伏笔检查',
+        description: '核对银簪缺口与钟声伏笔有没有前后矛盾。',
+        source: '阿砚',
+        profile: 'ayan',
+        project: 'project',
+        time: '10:12',
+        status: 'idle',
+        unread: false,
+        archived: false,
+        deletable: false,
+        botKey: 'ayan',
+        children: [
+          { id: 's-foreshadow-c1', title: '银簪缺口溯源', note: '已串联第 18 / 27 / 42 章', status: 'idle', profile: 'ayan' },
+          { id: 's-foreshadow-c2', title: '钟声回响核验', note: '需确认第 12 章是否提早泄底', status: 'waiting', profile: 'ayan' },
+        ],
+        messages: [
+          { role: 'user', time: '10:09', text: '阿砚，帮我查一遍第 12 章埋下的两条伏笔，看看后面接得上不。' },
+          { role: 'assistant', author: '阿砚', time: '10:12', text: '银簪缺口已经严丝合缝地接上第 42 章残炉；钟声回响那条子代理标出了一个可能过早泄底的旁白，等你拍板。' },
+        ],
+      },
+      {
+        id: 's-ch1-expand',
+        title: '把第一章扩写到五千字',
+        description: '补充公寓清晨与认知滤镜消耗的日常细节。',
+        source: '写作助手',
+        profile: 'assistant',
+        project: 'project',
+        time: '昨天',
+        status: 'interrupted',
+        unread: false,
+        archived: false,
+        deletable: false,
+        messages: [
+          { role: 'user', time: '昨天 22:15', text: '把第一章扩写到五千字，重点补一点兄妹吃早饭时的微妙沉默。' },
+          { role: 'assistant', author: '写作助手', time: '昨天 22:16', text: '已生成前两段草稿，生成中途被你手动中止，可随时继续。' },
+        ],
+      },
+      {
+        id: 's-book-summary',
+        title: '这本书讲了什么？',
+        description: '3 轮问答 · 全书主线与双视角结构梳理',
+        source: '设定百科',
+        profile: 'lore',
+        project: 'project',
+        time: '昨天',
+        status: 'idle',
+        unread: false,
+        archived: false,
+        deletable: false,
+        messages: [
+          { role: 'user', time: '昨天 19:40', text: '用三句话总结一下《星瑕》目前的双线推进节奏。' },
+          { role: 'assistant', author: '设定百科', time: '昨天 19:41', text: '明线是星瑕在日常里笨拙地护住妹妹星瑾；暗线是沈砚循着三年前沉船旧物一步步逼近司星阁旧案；第 42 章残炉正式交汇。' },
+        ],
+      },
+      {
+        id: 's-archived-codex',
+        title: '旧版世界书词条导入',
+        description: 'Codex · 已导入 28 条设定并归档',
+        source: 'Codex',
+        profile: 'codex',
+        project: 'project',
+        time: '10月15日',
+        status: 'idle',
+        unread: false,
+        archived: true,
+        deletable: true,
+        messages: [
+          { role: 'user', time: '10月15日', text: '把旧版地名和年号批量整理成 Markdown 设定卡。' },
+          { role: 'assistant', author: 'Codex', time: '10月15日', text: '全部 28 条地名与司星阁年号已导入完成。' },
+        ],
+      },
+      {
+        id: 's-ch4-polish',
+        title: '润色第 4 章对话',
+        description: '收紧兄妹对话节奏，删去重复语气词。',
+        source: '默认助手',
+        profile: 'default',
+        project: 'project',
+        time: '10月12日',
+        status: 'idle',
+        unread: false,
+        archived: false,
+        deletable: false,
+        messages: [
+          { role: 'user', time: '10月12日', text: '把第 4 章走廊里的几句对话修得更克制一点。' },
+          { role: 'assistant', author: '默认助手', time: '10月12日', text: '已删去 6 处多余的解释性副词，让星瑾的停顿替情绪说话。' },
+        ],
+      },
+      {
+        id: 's-archived-old',
+        title: '旧的会话',
+        description: '第一卷开篇大纲初拟，已定稿归档。',
+        source: '写作助手',
+        profile: 'assistant',
+        project: 'project',
+        time: '9月2日',
+        status: 'idle',
+        unread: false,
+        archived: true,
+        deletable: false,
+        messages: [
+          { role: 'user', time: '9月2日', text: '帮我列出第一卷前十章的大致节奏。' },
+          { role: 'assistant', author: '写作助手', time: '9月2日', text: '已按“伪装日常 → 裂痕初现 → 霜渡线索”三段排定初稿。' },
+        ],
+      },
+      {
+        id: 's-other-book',
+        title: '《白塔纪事》序章基调推演',
+        description: '来自其他作品 · 《白塔纪事》',
+        source: '星璃',
+        profile: 'lyra',
+        project: 'other',
+        time: '10月8日',
+        status: 'idle',
+        unread: false,
+        archived: false,
+        deletable: false,
+        messages: [
+          { role: 'user', time: '10月8日', text: '《白塔纪事》的序章想写得冷峻一点，帮我定两版开场。' },
+          { role: 'assistant', author: '星璃', time: '10月8日', text: '给你备了两版：一版从观星仪停摆切入，另一版从雪夜钟声切入。' },
+        ],
+      },
+    ],
+    bots: [
+      {
+        key: 'lyra',
+        name: '星璃',
+        profile: 'lyra',
+        pinned: true,
+        time: '12:40',
+        sub: '第 42 章尾句有一处润色提议',
+        subKind: 'wait',
+        unreadCount: 1,
+        chats: [
+          { id: 's-lyra-bio', title: '女主角人物小传', time: '12:40', status: 'running' },
+          { id: 's-ch42-lyra', title: '第 42 章 · 残炉润色', time: '11:55', status: 'waiting', aliasOf: 's-lyra-bio' },
+        ],
+      },
+      {
+        key: 'ayan',
+        name: '阿砚',
+        profile: 'ayan',
+        pinned: false,
+        time: '10:12',
+        sub: '第 12 章伏笔核对 · 1 项待你拍板',
+        subKind: 'idle',
+        unreadCount: 0,
+        chats: [
+          { id: 's-foreshadow', title: '第 12 章伏笔检查', time: '10:12', status: 'idle' },
+          { id: 's-foreshadow-c2', title: '子代理 · 钟声回响核验', time: '10:11', status: 'waiting' },
+        ],
+      },
+    ],
+  };
+
+  /* ========================================================================
+     DOM 引用与辅助函数
+     ======================================================================== */
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2100);
+  }
+
+  /** 生成同族 28×28 (8px 圆角) 柔底方徽章 HTML，可选角标未读点（永不推歪标题） */
+  function renderEmblem(profile, unread = false, titleHint = '') {
+    let inner = '';
+    let cls = 'emblem--default';
+    if (profile === 'lyra') {
+      cls = 'emblem--avatar';
+      inner = `<img src="${LYRA_AVATAR}" alt="星璃" />`;
+    } else if (profile === 'ayan') {
+      cls = 'emblem--avatar';
+      inner = `<img src="${AYAN_AVATAR}" alt="阿砚" />`;
+    } else if (profile === 'codex') {
+      cls = 'emblem--codex';
+      inner = `<img class="brand-img" src="${BRAND.codex}" alt="Codex" />`;
+    } else if (profile === 'antigravity') {
+      cls = 'emblem--antigravity';
+      inner = `<img class="brand-img" src="${BRAND.antigravity}" alt="Antigravity" />`;
+    } else if (profile === 'assistant') {
+      cls = 'emblem--assistant';
+      inner = `<svg class="ic ic-14"><use href="#i-feather"/></svg>`;
+    } else if (profile === 'lore') {
+      cls = 'emblem--lore';
+      inner = `<svg class="ic ic-14"><use href="#i-book-open"/></svg>`;
+    } else {
+      cls = 'emblem--default';
+      inner = `<svg class="ic ic-14"><use href="#i-bot"/></svg>`;
+    }
+    return `
+      <span class="emblem-slot" ${titleHint ? `title="${esc(titleHint)}"` : ''}>
+        <span class="emblem ${cls}" aria-hidden="true">${inner}</span>
+        ${unread ? '<span class="emblem-unread" title="有未读回复" aria-label="有未读回复"></span>' : ''}
+      </span>
+    `;
+  }
+
+  function renderMiniFilterEmblem(kind) {
+    if (kind === 'lyra') return `<span class="f-mini-emblem"><img src="${LYRA_AVATAR}" alt="" /></span>`;
+    if (kind === 'ayan') return `<span class="f-mini-emblem"><img src="${AYAN_AVATAR}" alt="" /></span>`;
+    if (kind === 'codex') return `<span class="f-mini-emblem brand"><img src="${BRAND.codex}" alt="" /></span>`;
+    if (kind === 'antigravity') return `<span class="f-mini-emblem ag"><img src="${BRAND.antigravity}" alt="" /></span>`;
+    if (kind === 'lore') return `<span class="f-mini-emblem lore"><svg class="ic ic-11"><use href="#i-book-open"/></svg></span>`;
+    return `<span class="f-mini-emblem ink"><svg class="ic ic-11"><use href="#i-feather"/></svg></span>`;
+  }
+
+  function renderStateTag(status) {
+    const labels = { running: '运行中', waiting: '等你处理', interrupted: '已中断', error: '出错' };
+    if (!labels[status]) return '';
+    return `<span class="state-tag" data-state="${status}"><span class="state-dot" aria-hidden="true"></span><span>${labels[status]}</span></span>`;
+  }
+
+  function findSessionOrChild(id) {
+    for (const s of state.sessions) {
+      if (s.id === id) return { session: s, child: null };
+      if (s.children) {
+        const c = s.children.find((k) => k.id === id);
+        if (c) return { session: s, child: c };
+      }
+    }
+    return { session: state.sessions[0], child: null };
+  }
+
+  function activeFilterCount() {
+    return (state.scope === 'all' ? 1 : 0) + state.activeProfiles.size + (state.showArchived ? 1 : 0);
+  }
+
+  function getFilteredSessions() {
+    const q = state.searchQuery.trim().toLowerCase();
+    return state.sessions.filter((s) => {
+      if (state.scope === 'project' && s.project !== 'project') return false;
+      if (!state.showArchived && s.archived) return false;
+      if (state.activeProfiles.size > 0 && !state.activeProfiles.has(s.profile)) return false;
+      if (q) {
+        const hay = `${s.title} ${s.description} ${s.source} ${(s.children || []).map((c) => c.title + ' ' + c.note).join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  /* ========================================================================
+     渲染：左栏目录 & 中央《星瑕》稿面
+     ======================================================================== */
+  function renderBinder() {
+    const vols = [...new Set(CHAPTERS.map((c) => c.vol))];
+    $('binderTree').innerHTML = vols.map((vol) => {
+      const collapsed = !!state.collapsedVols[vol];
+      const list = CHAPTERS.filter((c) => c.vol === vol);
+      return `
+        <div>
+          <button type="button" class="vol-btn" data-vol="${esc(vol)}" aria-expanded="${!collapsed}">
+            <svg class="ic ic-12 chev"><use href="#i-chev-down"/></svg>
+            <span>${esc(vol)}</span>
+          </button>
+          <div class="vol-list" ${collapsed ? 'hidden' : ''}>
+            ${list.map((c) => `
+              <button type="button" class="ch-row ${c.id === state.activeChapterId ? 'on' : ''}" data-ch="${c.id}">
+                <svg class="ic ic-13" style="color:var(--ink-faint);flex:none"><use href="#i-file-text"/></svg>
+                <span class="ch-name">${esc(c.label)}</span>
+                <span class="ch-meta num">${esc(c.words.replace(' 字', ''))}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }).join('') + `
+      <div style="margin-top:8px;padding-top:8px;position:relative">
+        <div style="position:absolute;left:6px;right:6px;top:0;height:1px;background:var(--divider)"></div>
+        <button type="button" class="vol-btn" aria-expanded="false">
+          <svg class="ic ic-12 chev"><use href="#i-chev-down"/></svg>
+          <span>用户资产</span>
+        </button>
+      </div>
+    `;
+  }
+
+  function renderEditor() {
+    const ch = CHAPTERS.find((c) => c.id === state.activeChapterId) || CHAPTERS[CHAPTERS.length - 1];
+    $('editorTabs').innerHTML = `
+      <button type="button" class="ed-tab on">
+        <svg class="ic ic-13"><use href="#i-book-open"/></svg>
+        <span>${esc(ch.label)}</span>
+      </button>
+    `;
+    const diffLine = state.diffApplied
+      ? `<mark class="applied">炉火将熄未熄，最后一缕青烟贴着窗纸慢慢散进雪夜里。</mark>`
+      : `<mark>炉子里的火快灭了，屋里越来越冷，两人一时谁也没有先开口。</mark>`;
+    $('paperContent').innerHTML = `
+      <div class="paper-eyebrow">${esc(ch.eyebrow)}</div>
+      <h1 class="paper-title">${esc(ch.title)}</h1>
+      <div class="paper-prose">
+        ${ch.paragraphs.map((p) => `<p>${p === '__DIFF_LINE__' ? diffLine : esc(p)}</p>`).join('')}
+      </div>
+    `;
+    const chNum = ch.label.match(/^第\s*\d+\s*章/);
+    $('stWordCount').textContent = `${chNum ? chNum[0] : ch.label} · ${ch.words}`;
+  }
+
+  /* ========================================================================
+     渲染：会话面板列表（极简书房编目派）
+     ======================================================================== */
+  function renderSessionRowsHtml(list) {
+    if (list.length === 0) {
+      const hasFilter = state.searchQuery.trim() !== '' || activeFilterCount() > 0;
+      return `
+        <div class="ledger-empty">
+          <div class="emblem emblem--default" style="width:36px;height:36px;border-radius:10px">
+            <svg class="ic ic-16"><use href="#i-search"/></svg>
+          </div>
+          <div class="ledger-empty-title">${hasFilter ? '没有符合条件的会话' : '还没有会话'}</div>
+          <div class="ledger-empty-sub">${hasFilter ? '调整关键词或清除筛选即可恢复全部编目' : '点右上角按钮开启第一场写作对话'}</div>
+          ${hasFilter ? '<button type="button" class="quiet-btn" data-reset-ledger="1">清除搜索与筛选</button>' : ''}
+        </div>
+      `;
+    }
+
+    return list.map((item) => {
+      const isCurrent = item.id === state.selectedSessionId;
+      const children = item.children || [];
+      const hasKids = children.length > 0;
+      const expanded = hasKids && state.expandedSessions[item.id] === true;
+      const childWaiting = hasKids && children.some((c) => c.status === 'waiting');
+      const showCollapsedWarn = hasKids && !expanded && childWaiting;
+      const menuOpen = state.activePopover === 'row-menu' && state.rowMenuTargetId === item.id;
+
+      const rowCls = [
+        'ledger-row',
+        isCurrent ? 'is-current' : '',
+        item.archived ? 'is-archived' : '',
+        hasKids ? 'has-children' : '',
+        showCollapsedWarn ? 'has-child-warn' : '',
+        menuOpen ? 'menu-open' : '',
+      ].filter(Boolean).join(' ');
+
+      const secondRight = item.archived
+        ? `<span class="archived-whisper">已归档</span>`
+        : (!hasKids ? renderStateTag(item.status) : '');
+
+      const kidsHtml = (hasKids && expanded) ? `
+        <div class="child-tree" role="group" aria-label="${esc(item.title)} 的子代理">
+          ${children.map((c) => `
+            <button type="button" class="child-row ${c.id === state.selectedSessionId ? 'is-current' : ''}" data-select-session="${c.id}">
+              <span class="child-mini-ic" aria-hidden="true"><svg class="ic ic-11"><use href="#i-corner-down"/></svg></span>
+              <span class="child-title">${esc(c.title)}</span>
+              <span class="child-note">${esc(c.note)}</span>
+              ${renderStateTag(c.status)}
+            </button>
+          `).join('')}
+        </div>
+      ` : '';
+
+      return `
+        <div class="ledger-entry">
+          <div class="${rowCls}" data-row-id="${item.id}">
+            <button type="button" class="ledger-open" data-select-session="${item.id}" aria-current="${isCurrent ? 'true' : 'false'}">
+              ${renderEmblem(item.profile, item.unread, item.source)}
+              <span class="ledger-body">
+                <span class="ledger-line1">
+                  <span class="ledger-title">${esc(item.title || '未命名会话')}</span>
+                  <span class="ledger-time num">${esc(item.time)}</span>
+                </span>
+                <span class="ledger-line2">
+                  <span class="ledger-desc">${esc(item.description || item.source)}</span>
+                  ${secondRight}
+                </span>
+              </span>
+            </button>
+            ${hasKids ? `
+              <button type="button" class="ledger-kids-btn ${showCollapsedWarn ? 'warn' : ''}" data-toggle-kids="${item.id}" aria-expanded="${expanded}">
+                ${showCollapsedWarn ? '<span class="state-dot" style="background:var(--warn)"></span><span>子代理等你处理</span>' : `<span class="num">${children.length} 个子代理</span>`}
+                <svg class="ic ic-11 chev"><use href="#i-chev-down"/></svg>
+              </button>
+            ` : ''}
+            <button type="button" class="ledger-more" data-row-menu="${item.id}" title="更多操作" aria-label="更多操作">
+              <svg class="ic ic-14"><use href="#i-ellipsis"/></svg>
+            </button>
+          </div>
+          ${kidsHtml}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderSessionsPanel() {
+    const filtered = getFilteredSessions();
+    const count = activeFilterCount();
+    $('filterCountBadge').hidden = count === 0;
+    $('filterCountBadge').textContent = String(count);
+    $('btnFilterToggle').classList.toggle('active', count > 0);
+    $('btnClearSearch').hidden = state.searchQuery === '';
+    $('ledgerSearchBox').classList.toggle('has-query', state.searchQuery !== '');
+
+    const html = renderSessionRowsHtml(filtered);
+    $('sessionList').innerHTML = html;
+
+    // 同步独立浮窗（如果打开）
+    if (state.popoutOpen) {
+      $('floatWinBody').innerHTML = `<div class="ledger-list scroll" style="flex:1;min-height:0">${html}</div>`;
+    }
+
+    // 顶栏「对话」tab 上若有待处理项且当前在会话页，给一枚极轻提示点
+    const anyWaiting = state.sessions.some((s) => !s.archived && (s.status === 'waiting' || (s.children || []).some((c) => c.status === 'waiting')));
+    $('chatTabDot').hidden = !anyWaiting;
+  }
+
+  /* ========================================================================
+     渲染：对话页（含顶头统一样式触发器、AgentSlipCard、真实对话与回复）
+     ======================================================================== */
+  function renderChatPanel() {
+    const { session, child } = findSessionOrChild(state.selectedSessionId);
+    const activeTitle = child ? child.title : (session.profile === 'lyra' ? '星璃' : session.profile === 'ayan' ? '阿砚' : session.title);
+    const activeSub = child ? `子代理 · ${session.source}` : (session.profile === 'lyra' || session.profile === 'ayan' ? session.title : session.source);
+
+    $('chatTriggerEmblem').outerHTML = renderEmblem(session.profile, false).replace('class="emblem-slot"', 'class="emblem-slot" id="chatTriggerEmblem"');
+    $('chatTriggerName').textContent = activeTitle;
+    $('chatTriggerSrc').textContent = activeSub ? `· ${activeSub}` : '';
+
+    // 底部引擎胶囊
+    const engineIcon = session.profile === 'codex'
+      ? `<img src="${BRAND.codex}" alt="" style="width:13px;height:13px;border-radius:2px" />`
+      : session.profile === 'antigravity'
+      ? `<img src="${BRAND.antigravity}" alt="" style="width:13px;height:13px" />`
+      : `<svg class="ic ic-12"><use href="#i-sparkles"/></svg>`;
+    $('composerEngineChip').innerHTML = `${engineIcon}<span>${esc(session.source)}</span>`;
+
+    // 对话流
+    const msgs = child ? [
+      { role: 'assistant', author: `${session.source} · 子代理`, time: session.time, text: `任务目标：${child.title}。当前进度：${child.note}。` },
+    ] : session.messages;
+
+    $('chatStreamInner').innerHTML = msgs.map((m) => {
+      if (m.role === 'user') {
+        return `<div class="msg-bubble-user">${esc(m.text)}</div>`;
+      }
+      const diffCard = m.hasDiff ? `
+        <div class="diff-card">
+          <div class="diff-head"><span>想改一处 · 第 42 章尾句</span><span style="font-size:11px;color:var(--ink-muted)">${state.diffApplied ? '已应用' : '待确认'}</span></div>
+          <div class="diff-old">炉子里的火快灭了，屋里越来越冷，两人一时谁也没有先开口。</div>
+          <div class="diff-new">炉火将熄未熄，最后一缕青烟贴着窗纸慢慢散进雪夜里。</div>
+          <div style="display:flex;gap:6px;margin-top:2px">
+            <button type="button" class="btn-primary" id="btnApplyDiff">${state.diffApplied ? '已写入正文' : '应用到正文'}</button>
+            <button type="button" class="btn-secondary" id="btnSwitchLedgerFromDiff">查看全部会话</button>
+          </div>
+        </div>
+      ` : '';
+      return `
+        <div class="msg-assistant">
+          <div class="msg-meta">
+            <span class="msg-author">${esc(m.author || session.source)}</span>
+            <span class="msg-time num">${esc(m.time)}</span>
+          </div>
+          <div class="msg-text">${esc(m.text)}</div>
+          ${diffCard}
+        </div>
+      `;
+    }).join('');
+
+    // AgentSlipCard（若当前会话有浮签，使用与列表同源的品牌徽章形成家族呼应）
+    if (session.slip && !child) {
+      const wellInner = session.profile === 'codex'
+        ? `<img src="${BRAND.codex}" alt="" style="width:17px;height:17px;display:block" />`
+        : session.profile === 'antigravity'
+        ? `<img src="${BRAND.antigravity}" alt="" style="width:17px;height:17px;display:block" />`
+        : `<svg class="ic ic-16"><use href="${session.slip.tone === 'warning' ? '#i-shield' : '#i-sparkles'}"/></svg>`;
+      $('chatSlipHost').innerHTML = `
+        <aside class="slip-card" data-tone="${session.slip.tone}">
+          <div class="slip-lead">
+            <span class="slip-well" aria-hidden="true">${wellInner}</span>
+            <div style="min-width:0;flex:1">
+              <div class="slip-title">${esc(session.slip.title)}<span class="slip-tag"> · ${esc(session.slip.tag)}</span></div>
+              <div class="slip-msg">${esc(session.slip.message)}</div>
+            </div>
+          </div>
+          <div class="slip-actions">
+            ${session.slip.actions.map((a) => `<button type="button" class="btn-${a.look}" data-slip-act="${a.id}">${esc(a.label)}</button>`).join('')}
+          </div>
+        </aside>
+      `;
+    } else {
+      $('chatSlipHost').innerHTML = '';
+    }
+  }
+
+  /* ========================================================================
+     渲染：筛选弹层（作品范围 + 角色/引擎 + 显示已归档 + 清除）
+     ======================================================================== */
+  function renderFilterPopover() {
+    const archivedCnt = state.sessions.filter((s) => s.archived).length;
+    const count = activeFilterCount();
+    $('filterPop').innerHTML = `
+      <div class="f-section-lbl">作品范围</div>
+      <button type="button" class="f-item" data-f-scope="project" role="menuitemradio" aria-checked="${state.scope === 'project'}">
+        <span class="f-check-slot">${state.scope === 'project' ? '<svg class="ic ic-13"><use href="#i-check"/></svg>' : ''}</span>
+        <span>本作品（星瑕）</span>
+      </button>
+      <button type="button" class="f-item" data-f-scope="all" role="menuitemradio" aria-checked="${state.scope === 'all'}">
+        <span class="f-check-slot">${state.scope === 'all' ? '<svg class="ic ic-13"><use href="#i-check"/></svg>' : ''}</span>
+        <span>全部作品</span>
+      </button>
+      <div class="f-sep"></div>
+      <div class="f-section-lbl">角色与引擎</div>
+      ${PROFILES.map((p) => {
+        const on = state.activeProfiles.has(p.id);
+        return `
+          <button type="button" class="f-item" data-f-profile="${p.id}" role="menuitemcheckbox" aria-checked="${on}">
+            <span class="f-check-slot">${on ? '<svg class="ic ic-13"><use href="#i-check"/></svg>' : ''}</span>
+            ${renderMiniFilterEmblem(p.kind)}
+            <span>${esc(p.label)}</span>
+          </button>
+        `;
+      }).join('')}
+      <div class="f-sep"></div>
+      <button type="button" class="f-item" data-f-archived="1" role="menuitemcheckbox" aria-checked="${state.showArchived}">
+        <span class="f-check-slot">${state.showArchived ? '<svg class="ic ic-13"><use href="#i-check"/></svg>' : ''}</span>
+        <span>显示已归档</span>
+        <span class="f-item-count num">${archivedCnt}</span>
+      </button>
+      <div class="f-sep"></div>
+      <button type="button" class="f-item ${count === 0 ? 'disabled' : ''}" data-f-clear="1">
+        <span class="f-check-slot"></span>
+        <span>清除筛选${count > 0 ? `（${count}）` : ''}</span>
+      </button>
+    `;
+  }
+
+  /* ========================================================================
+     渲染：右栏「对话」顶头统一混排名单浮层（AgentMessagesList + AgentMessagesChatRow）
+     - 彻底消灭 01-mixed-list-light.png 中 Codex/Antigravity 裸线图标与星璃方圆头像的割裂！
+     ======================================================================== */
+  function renderRosterPopover() {
+    const q = state.rosterSearch.trim().toLowerCase();
+    const looseChats = state.sessions
+      .filter((s) => s.looseInRoster && !s.archived)
+      .filter((s) => !q || `${s.title} ${s.source} ${s.description}`.toLowerCase().includes(q));
+    const bots = state.bots.filter((b) => {
+      if (!q) return true;
+      return b.name.toLowerCase().includes(q) || b.chats.some((c) => c.title.toLowerCase().includes(q));
+    });
+
+    // 混排顺序：置顶 Bot（星璃）→ 最近活动混排（Codex / Antigravity 外部对话 + 非置顶 Bot 阿砚）
+    const pinnedBots = bots.filter((b) => b.pinned);
+    const otherBots = bots.filter((b) => !b.pinned);
+
+    const renderBotBlock = (bot) => {
+      const open = !!state.expandedBots[bot.key];
+      const isCurrentBot = bot.chats.some((c) => c.id === state.selectedSessionId);
+      return `
+        <div class="roster-item roster-has-tree">
+          <div class="roster-row-wrap">
+            <button type="button" class="roster-row is-bot ${isCurrentBot && !open ? 'is-current' : isCurrentBot && open ? 'is-parent' : ''}" data-roster-open-bot="${bot.key}">
+              ${renderEmblem(bot.profile, false, bot.name)}
+              <span class="roster-body">
+                <span class="roster-line1">
+                  <span class="roster-name-group">
+                    <span class="roster-name">${esc(bot.name)}</span>
+                    ${bot.pinned ? '<svg class="ic ic-11 roster-pin" aria-label="已置顶"><use href="#i-pin"/></svg>' : ''}
+                  </span>
+                  <span class="roster-time num">${esc(bot.time)}</span>
+                </span>
+                <span class="roster-line2">
+                  <span class="roster-sub ${bot.subKind === 'wait' ? 'wait' : ''}">${esc(bot.sub)}</span>
+                  ${bot.unreadCount > 0 ? `<span class="roster-count ${bot.subKind === 'wait' ? 'warn' : ''} num">${bot.unreadCount}</span>` : ''}
+                </span>
+              </span>
+            </button>
+            <span class="roster-trail">
+              <button type="button" class="roster-trail-btn hover-only" data-roster-new-for="${bot.key}" title="给${esc(bot.name)}开新对话">
+                <svg class="ic ic-13"><use href="#i-plus"/></svg>
+              </button>
+              <button type="button" class="roster-trail-btn roster-chev" data-roster-toggle-bot="${bot.key}" aria-expanded="${open}" title="${open ? '收起' : '展开'}">
+                <svg class="ic ic-12"><use href="#i-chev-right"/></svg>
+              </button>
+            </span>
+          </div>
+          ${open ? `
+            <div class="bot-sub-tree">
+              ${bot.chats.map((c) => `
+                <button type="button" class="bot-sub-row ${c.id === state.selectedSessionId ? 'is-current' : ''}" data-roster-select-session="${c.aliasOf || c.id}">
+                  <span class="bot-sub-lbl">${esc(c.title)}</span>
+                  ${renderStateTag(c.status)}
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    };
+
+    const renderLooseRow = (chat) => {
+      const isCurrent = chat.id === state.selectedSessionId;
+      const subHtml = chat.status === 'waiting'
+        ? `<span class="roster-sub wait">等你处理 · ${esc(chat.source)}</span>`
+        : chat.status === 'running'
+        ? `<span class="roster-sub run">运行中 · ${esc(chat.description)}</span>`
+        : `<span class="roster-sub">${esc(chat.source)}</span>`;
+      return `
+        <div class="roster-item">
+          <div class="roster-row-wrap">
+            <button type="button" class="roster-row ${isCurrent ? 'is-current' : ''}" data-roster-select-session="${chat.id}">
+              ${renderEmblem(chat.profile, chat.unread, chat.source)}
+              <span class="roster-body">
+                <span class="roster-line1">
+                  <span class="roster-name">${esc(chat.title)}</span>
+                  <span class="roster-time num">${esc(chat.time)}</span>
+                </span>
+                <span class="roster-line2">
+                  ${subHtml}
+                </span>
+              </span>
+            </button>
+            <span class="roster-trail">
+              <button type="button" class="roster-trail-btn hover-only" data-row-menu="${chat.id}" title="更多操作">
+                <svg class="ic ic-13"><use href="#i-ellipsis"/></svg>
+              </button>
+            </span>
+          </div>
+        </div>
+      `;
+    };
+
+    const mixedHtml = [
+      ...pinnedBots.map(renderBotBlock),
+      ...looseChats.slice(0, 2).map(renderLooseRow),
+      ...otherBots.map(renderBotBlock),
+      ...looseChats.slice(2).map(renderLooseRow),
+    ].join('');
+
+    $('rosterPop').innerHTML = `
+      <div class="roster-top">
+        <div class="ledger-search">
+          <svg class="ic ic-14 ledger-search-ic"><use href="#i-search"/></svg>
+          <input type="text" id="rosterSearchInput" value="${esc(state.rosterSearch)}" placeholder="搜索 Bot 或对话" aria-label="搜索 Bot 或对话" autocomplete="off" />
+        </div>
+        <div class="roster-sec-head">
+          <span class="roster-sec-lbl">对话与协作角色</span>
+          <button type="button" class="search-mini-btn" data-roster-add-bot="1" title="添一位 Bot">
+            <svg class="ic ic-14"><use href="#i-plus"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="roster-rows scroll">
+        ${mixedHtml || '<div class="ledger-empty"><div class="ledger-empty-title">没有匹配的 Bot 或对话</div></div>'}
+      </div>
+    `;
+  }
+
+  /* ========================================================================
+     浮层定位与开合
+     ======================================================================== */
+  function closePopovers() {
+    state.activePopover = null;
+    state.rowMenuTargetId = null;
+    $('popBackdrop').hidden = true;
+    $('filterPop').hidden = true;
+    $('rosterPop').hidden = true;
+    $('rowMenuPop').hidden = true;
+    $('btnFilterToggle').setAttribute('aria-expanded', 'false');
+    $('btnRosterToggle').setAttribute('aria-expanded', 'false');
+    renderSessionsPanel();
+  }
+
+  function openFilterPopover() {
+    if (state.activePopover === 'filter') { closePopovers(); return; }
+    closePopovers();
+    state.activePopover = 'filter';
+    renderFilterPopover();
+    const rect = $('btnFilterToggle').getBoundingClientRect();
+    const pop = $('filterPop');
+    pop.hidden = false;
+    $('popBackdrop').hidden = false;
+    $('btnFilterToggle').setAttribute('aria-expanded', 'true');
+    const left = Math.max(12, Math.min(window.innerWidth - 256, rect.right - 244));
+    pop.style.left = `${left}px`;
+    pop.style.top = `${rect.bottom + 6}px`;
+  }
+
+  function openRosterPopover() {
+    if (state.activePopover === 'roster') { closePopovers(); return; }
+    closePopovers();
+    state.activePopover = 'roster';
+    renderRosterPopover();
+    const islandRect = $('rightIsland').getBoundingClientRect();
+    const btnRect = $('btnRosterToggle').getBoundingClientRect();
+    const pop = $('rosterPop');
+    const popW = Math.max(288, Math.round(islandRect.width - 20));
+    pop.style.width = `${popW}px`;
+    pop.hidden = false;
+    $('popBackdrop').hidden = false;
+    $('btnRosterToggle').setAttribute('aria-expanded', 'true');
+    const left = Math.max(12, Math.round(islandRect.left + 10));
+    pop.style.left = `${left}px`;
+    pop.style.top = `${btnRect.bottom + 6}px`;
+  }
+
+  function openRowMenu(sessionId, anchorEl) {
+    const item = state.sessions.find((s) => s.id === sessionId);
+    if (!item) return;
+    const prevWasRoster = state.activePopover === 'roster';
+    state.activePopover = 'row-menu';
+    state.rowMenuTargetId = sessionId;
+    if (!prevWasRoster) renderSessionsPanel();
+    const pop = $('rowMenuPop');
+    pop.innerHTML = `
+      <button type="button" class="rm-item" data-rm-act="rename"><svg class="ic ic-13"><use href="#i-pencil"/></svg><span>重命名</span></button>
+      <button type="button" class="rm-item" data-rm-act="${item.archived ? 'restore' : 'archive'}">
+        <svg class="ic ic-13"><use href="${item.archived ? '#i-archive-restore' : '#i-archive'}"/></svg>
+        <span>${item.archived ? '取消归档' : '归档'}</span>
+      </button>
+      ${item.deletable ? `
+        <div class="f-sep"></div>
+        <button type="button" class="rm-item danger" data-rm-act="delete"><svg class="ic ic-13"><use href="#i-trash"/></svg><span>删除…</span></button>
+      ` : ''}
+    `;
+    const rect = anchorEl.getBoundingClientRect();
+    pop.hidden = false;
+    $('popBackdrop').hidden = false;
+    const left = Math.max(12, Math.min(window.innerWidth - 168, rect.right - 156));
+    const top = Math.min(window.innerHeight - 140, rect.bottom + 4);
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+  }
+
+  /* ========================================================================
+     居中决策对话框（重命名 / 删除）
+     ======================================================================== */
+  function closeModal() {
+    $('modalVeil').hidden = true;
+    $('modalBox').innerHTML = '';
+  }
+
+  function openRenameModal(sessionId) {
+    const item = state.sessions.find((s) => s.id === sessionId);
+    if (!item) return;
+    $('modalBox').innerHTML = `
+      <div class="modal-title">重命名会话</div>
+      <input type="text" class="modal-input" id="renameInput" value="${esc(item.title)}" />
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-modal-cancel="1">取消</button>
+        <button type="button" class="btn-primary" id="btnConfirmRename">保存</button>
+      </div>
+    `;
+    $('modalVeil').hidden = false;
+    const inp = $('renameInput');
+    inp.focus();
+    inp.select();
+    $('btnConfirmRename').onclick = () => {
+      const next = inp.value.trim();
+      if (next) {
+        item.title = next;
+        renderSessionsPanel();
+        renderChatPanel();
+        showToast('已更新会话标题');
+      }
+      closeModal();
+    };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') $('btnConfirmRename').click(); };
+  }
+
+  function openDeleteModal(sessionId) {
+    const item = state.sessions.find((s) => s.id === sessionId);
+    if (!item) return;
+    $('modalBox').innerHTML = `
+      <div class="modal-title">删除「${esc(item.title)}」？</div>
+      <div class="modal-desc">这条旧外部对话记录删除后无法恢复。如只想移出日常列表，可以先归档。</div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-modal-cancel="1">取消</button>
+        <button type="button" class="btn-danger" id="btnConfirmDelete">删除</button>
+      </div>
+    `;
+    $('modalVeil').hidden = false;
+    $('btnConfirmDelete').onclick = () => {
+      state.sessions = state.sessions.filter((s) => s.id !== sessionId);
+      if (state.selectedSessionId === sessionId && state.sessions.length > 0) {
+        state.selectedSessionId = state.sessions[0].id;
+      }
+      renderSessionsPanel();
+      renderChatPanel();
+      closeModal();
+      showToast('已删除外部对话');
+    };
+  }
+
+  /* ========================================================================
+     Tab 切换 & 会话操作
+     ======================================================================== */
+  function setRightTab(tab) {
+    state.rightTab = tab;
+    closePopovers();
+    $('tabChat').classList.toggle('on', tab === 'chat');
+    $('tabChat').setAttribute('aria-selected', String(tab === 'chat'));
+    $('tabSessions').classList.toggle('on', tab === 'sessions');
+    $('tabSessions').setAttribute('aria-selected', String(tab === 'sessions'));
+    $('paneChat').hidden = tab !== 'chat';
+    $('paneSessions').hidden = tab !== 'sessions';
+    if (tab === 'chat') renderChatPanel();
+    else renderSessionsPanel();
+  }
+
+  function openSessionInChat(sessionId) {
+    state.selectedSessionId = sessionId;
+    const { session } = findSessionOrChild(sessionId);
+    if (session && session.unread) session.unread = false;
+    setRightTab('chat');
+    renderSessionsPanel();
+  }
+
+  function createNewSession(profile = 'assistant', source = '写作助手') {
+    const id = 's-new-' + Date.now();
+    const created = {
+      id,
+      title: '未命名会话',
+      description: `新建于《星瑕》 · ${source}`,
+      source,
+      profile,
+      project: 'project',
+      time: '刚刚',
+      status: 'idle',
+      unread: false,
+      archived: false,
+      deletable: false,
+      messages: [
+        { role: 'assistant', author: source, time: '刚刚', text: '新对话已就绪。可以直接让我续写当前章节、核对设定，或整理人物细节。' },
+      ],
+    };
+    state.sessions.unshift(created);
+    state.selectedSessionId = id;
+    setRightTab('chat');
+    renderSessionsPanel();
+    $('composerInput').focus();
+    showToast('已新建对话');
+  }
+
+  function toggleTheme(forced) {
+    state.theme = forced || (state.theme === 'light' ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme', state.theme);
+    $('themeIcon').innerHTML = `<use href="${state.theme === 'light' ? '#i-moon' : '#i-sun'}"/>`;
+  }
+
+  /* ========================================================================
+     事件绑定
+     ======================================================================== */
+  $('btnTheme').addEventListener('click', () => toggleTheme());
+  $('tabChat').addEventListener('click', () => setRightTab('chat'));
+  $('tabSessions').addEventListener('click', () => setRightTab('sessions'));
+  $('btnBackToLedger').addEventListener('click', () => setRightTab('sessions'));
+  $('btnNewSession').addEventListener('click', () => createNewSession());
+  $('btnNewFromChat').addEventListener('click', () => createNewSession());
+  $('btnFilterToggle').addEventListener('click', openFilterPopover);
+  $('btnRosterToggle').addEventListener('click', openRosterPopover);
+  $('popBackdrop').addEventListener('click', closePopovers);
+
+  $('btnAskLyra').addEventListener('click', () => openSessionInChat('s-lyra-bio'));
+  $('btnCmdSearch').addEventListener('click', () => {
+    setRightTab('sessions');
+    $('sessionSearchInput').focus();
+  });
+
+  $('sessionSearchInput').addEventListener('input', (e) => {
+    state.searchQuery = e.target.value;
+    renderSessionsPanel();
+  });
+  $('sessionSearchInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.searchQuery) {
+      state.searchQuery = '';
+      e.target.value = '';
+      renderSessionsPanel();
+    }
+  });
+  $('btnClearSearch').addEventListener('click', () => {
+    state.searchQuery = '';
+    $('sessionSearchInput').value = '';
+    $('sessionSearchInput').focus();
+    renderSessionsPanel();
+  });
+
+  // 左右底面板显隐
+  $('btnToggleLeft').addEventListener('click', () => {
+    const on = $('ide').dataset.left === '1';
+    $('ide').dataset.left = on ? '0' : '1';
+    $('btnToggleLeft').setAttribute('aria-pressed', String(!on));
+  });
+  const toggleBottom = () => {
+    const on = $('ide').dataset.bottom === '1';
+    $('ide').dataset.bottom = on ? '0' : '1';
+    $('btnToggleBottom').setAttribute('aria-pressed', String(!on));
+    $('stBottomToggle').classList.toggle('on', !on);
+  };
+  $('btnToggleBottom').addEventListener('click', toggleBottom);
+  $('btnCloseBottom').addEventListener('click', toggleBottom);
+  $('stBottomToggle').addEventListener('click', toggleBottom);
+  $('btnToggleRight').addEventListener('click', () => {
+    const on = $('ide').dataset.right === '1';
+    $('ide').dataset.right = on ? '0' : '1';
+    $('btnToggleRight').setAttribute('aria-pressed', String(!on));
+  });
+
+  // 弹出浮窗 & 全屏展开
+  $('btnPopout').addEventListener('click', () => {
+    state.popoutOpen = !state.popoutOpen;
+    $('floatWin').hidden = !state.popoutOpen;
+    $('btnPopout').setAttribute('aria-pressed', String(state.popoutOpen));
+    renderSessionsPanel();
+  });
+  $('btnCloseFloat').addEventListener('click', () => {
+    state.popoutOpen = false;
+    $('floatWin').hidden = true;
+    $('btnPopout').setAttribute('aria-pressed', 'false');
+  });
+  $('btnExpandRight').addEventListener('click', () => {
+    const wide = $('ide').dataset.rightWide === '1';
+    $('ide').dataset.rightWide = wide ? '0' : '1';
+    $('btnExpandRight').setAttribute('aria-pressed', String(!wide));
+    $('expandIcon').innerHTML = `<use href="${wide ? '#i-expand' : '#i-shrink'}"/>`;
+  });
+
+  // 左栏目录点击
+  $('binderTree').addEventListener('click', (e) => {
+    const volBtn = e.target.closest('[data-vol]');
+    if (volBtn) {
+      const v = volBtn.dataset.vol;
+      state.collapsedVols[v] = !state.collapsedVols[v];
+      renderBinder();
+      return;
+    }
+    const chBtn = e.target.closest('[data-ch]');
+    if (chBtn) {
+      state.activeChapterId = chBtn.dataset.ch;
+      renderBinder();
+      renderEditor();
+    }
+  });
+
+  // 会话列表 & 独立浮窗事件委托
+  const handleSessionListClick = (e) => {
+    const resetBtn = e.target.closest('[data-reset-ledger]');
+    if (resetBtn) {
+      state.searchQuery = '';
+      $('sessionSearchInput').value = '';
+      state.scope = 'project';
+      state.activeProfiles.clear();
+      state.showArchived = false;
+      renderSessionsPanel();
+      return;
+    }
+    const moreBtn = e.target.closest('[data-row-menu]');
+    if (moreBtn) {
+      e.stopPropagation();
+      openRowMenu(moreBtn.dataset.rowMenu, moreBtn);
+      return;
+    }
+    const kidsBtn = e.target.closest('[data-toggle-kids]');
+    if (kidsBtn) {
+      e.stopPropagation();
+      const id = kidsBtn.dataset.toggleKids;
+      state.expandedSessions[id] = !state.expandedSessions[id];
+      renderSessionsPanel();
+      return;
+    }
+    const openBtn = e.target.closest('[data-select-session]');
+    if (openBtn) {
+      openSessionInChat(openBtn.dataset.selectSession);
+    }
+  };
+  $('sessionList').addEventListener('click', handleSessionListClick);
+  $('floatWinBody').addEventListener('click', handleSessionListClick);
+
+  // 筛选弹层交互
+  $('filterPop').addEventListener('click', (e) => {
+    const scopeBtn = e.target.closest('[data-f-scope]');
+    if (scopeBtn) {
+      state.scope = scopeBtn.dataset.fScope;
+      renderFilterPopover();
+      renderSessionsPanel();
+      return;
+    }
+    const profBtn = e.target.closest('[data-f-profile]');
+    if (profBtn) {
+      const id = profBtn.dataset.fProfile;
+      if (state.activeProfiles.has(id)) state.activeProfiles.delete(id);
+      else state.activeProfiles.add(id);
+      renderFilterPopover();
+      renderSessionsPanel();
+      return;
+    }
+    if (e.target.closest('[data-f-archived]')) {
+      state.showArchived = !state.showArchived;
+      renderFilterPopover();
+      renderSessionsPanel();
+      return;
+    }
+    if (e.target.closest('[data-f-clear]')) {
+      state.scope = 'project';
+      state.activeProfiles.clear();
+      state.showArchived = false;
+      renderFilterPopover();
+      renderSessionsPanel();
+    }
+  });
+
+  // 混排名单浮层交互
+  $('rosterPop').addEventListener('input', (e) => {
+    if (e.target.id === 'rosterSearchInput') {
+      state.rosterSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      renderRosterPopover();
+      const nextInp = $('rosterSearchInput');
+      if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+    }
+  });
+  $('rosterPop').addEventListener('click', (e) => {
+    const moreBtn = e.target.closest('[data-row-menu]');
+    if (moreBtn) {
+      e.stopPropagation();
+      openRowMenu(moreBtn.dataset.rowMenu, moreBtn);
+      return;
+    }
+    const tog = e.target.closest('[data-roster-toggle-bot]');
+    if (tog) {
+      e.stopPropagation();
+      const k = tog.dataset.rosterToggleBot;
+      state.expandedBots[k] = !state.expandedBots[k];
+      renderRosterPopover();
+      return;
+    }
+    const newFor = e.target.closest('[data-roster-new-for]');
+    if (newFor) {
+      e.stopPropagation();
+      const k = newFor.dataset.rosterNewFor;
+      const b = state.bots.find((x) => x.key === k);
+      closePopovers();
+      createNewSession(b.profile, b.name);
+      return;
+    }
+    if (e.target.closest('[data-roster-add-bot]')) {
+      closePopovers();
+      showToast('可在此从预设库新增协作 Bot');
+      return;
+    }
+    const sel = e.target.closest('[data-roster-select-session]');
+    if (sel) {
+      closePopovers();
+      openSessionInChat(sel.dataset.rosterSelectSession);
+      return;
+    }
+    const openBot = e.target.closest('[data-roster-open-bot]');
+    if (openBot) {
+      const b = state.bots.find((x) => x.key === openBot.dataset.rosterOpenBot);
+      if (b && b.chats[0]) {
+        closePopovers();
+        openSessionInChat(b.chats[0].aliasOf || b.chats[0].id);
+      }
+    }
+  });
+
+  // 行 ⋯ 菜单交互
+  $('rowMenuPop').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-rm-act]');
+    if (!btn) return;
+    const id = state.rowMenuTargetId;
+    const act = btn.dataset.rmAct;
+    closePopovers();
+    const item = state.sessions.find((s) => s.id === id);
+    if (!item) return;
+    if (act === 'rename') openRenameModal(id);
+    else if (act === 'archive') {
+      item.archived = true;
+      renderSessionsPanel();
+      showToast(`已归档「${item.title}」`);
+    } else if (act === 'restore') {
+      item.archived = false;
+      renderSessionsPanel();
+      showToast(`已恢复「${item.title}」`);
+    } else if (act === 'delete') openDeleteModal(id);
+  });
+
+  // 对话区交互（SlipCard / DiffCard / 发送消息）
+  $('paneChat').addEventListener('click', (e) => {
+    if (e.target.id === 'btnApplyDiff') {
+      state.diffApplied = true;
+      renderEditor();
+      renderChatPanel();
+      showToast('已将星璃的尾句润色写入第 42 章');
+      return;
+    }
+    if (e.target.id === 'btnSwitchLedgerFromDiff') {
+      setRightTab('sessions');
+      return;
+    }
+    const slipBtn = e.target.closest('[data-slip-act]');
+    if (slipBtn) {
+      const { session } = findSessionOrChild(state.selectedSessionId);
+      const act = slipBtn.dataset.slipAct;
+      if (act === 'approve-ag') {
+        session.status = 'running';
+        session.slip = null;
+        session.messages.push({ role: 'assistant', author: 'Antigravity', time: '刚刚', text: '已读取《霜渡水运年表》：冬至后霜渡末班客船为酉时二刻，沈砚若乘驿马连夜赶路可在三更前抵达残炉室。' });
+        showToast('已允许 Antigravity 读取设定');
+      } else if (act === 'deny-ag') {
+        session.status = 'interrupted';
+        session.slip = null;
+        showToast('已拒绝本次读取请求');
+      } else {
+        session.slip = null;
+      }
+      renderChatPanel();
+      renderSessionsPanel();
+    }
+  });
+
+  function sendMessage() {
+    const inp = $('composerInput');
+    const text = inp.value.trim();
+    if (!text) return;
+    const { session } = findSessionOrChild(state.selectedSessionId);
+    session.messages.push({ role: 'user', time: '刚刚', text });
+    if (session.title === '未命名会话') session.title = text.slice(0, 14);
+    session.description = text.slice(0, 28);
+    session.time = '刚刚';
+    inp.value = '';
+    renderChatPanel();
+    renderSessionsPanel();
+    $('chatStream').scrollTop = $('chatStream').scrollHeight;
+  }
+  $('btnSendMsg').addEventListener('click', sendMessage);
+  $('composerInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+
+  // 居中对话框取消 & Esc
+  $('modalVeil').addEventListener('click', (e) => {
+    if (e.target === $('modalVeil') || e.target.closest('[data-modal-cancel]')) closeModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!$('modalVeil').hidden) closeModal();
+      else if (state.activePopover) closePopovers();
+    }
+  });
+
+  // 底栏右栏宽度校验快捷切换 + 手柄拖拽
+  document.querySelectorAll('[data-rwidth]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-rwidth]').forEach((b) => b.classList.remove('on'));
+      btn.classList.add('on');
+      document.documentElement.style.setProperty('--right-w', btn.dataset.rwidth + 'px');
+      closePopovers();
+    });
+  });
+
+  const sash = $('rightSash');
+  let dragging = false;
+  sash.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    sash.classList.add('dragging');
+    $('rightIsland').classList.add('dragging');
+    sash.setPointerCapture(e.pointerId);
+  });
+  sash.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const w = Math.max(310, Math.min(480, window.innerWidth - e.clientX - 9));
+    document.documentElement.style.setProperty('--right-w', `${Math.round(w)}px`);
+  });
+  sash.addEventListener('pointerup', () => {
+    dragging = false;
+    sash.classList.remove('dragging');
+    $('rightIsland').classList.remove('dragging');
+  });
+
+  // 暴露只读测试钩子以便无头实拍精准验证各交互态（零侵入视觉）
+  window.__seatA = {
+    setTheme: toggleTheme,
+    setTab: setRightTab,
+    openFilter: openFilterPopover,
+    openRoster: openRosterPopover,
+    toggleArchived: () => { state.showArchived = !state.showArchived; renderFilterPopover(); renderSessionsPanel(); },
+    closePopovers,
+  };
+
+  // 首次渲染
+  renderBinder();
+  renderEditor();
+  renderSessionsPanel();
+  renderChatPanel();
+})();
+</script>
+</body>
+</html>
