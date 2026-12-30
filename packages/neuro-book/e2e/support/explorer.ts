@@ -51,12 +51,15 @@ export function rootsOf(page: Page, view: ExplorerView): Promise<string[]> {
         .map((row) => row.getAttribute("data-explorer-row")!));
 }
 
+/** 分节的展开开关：普通的头整行标题就是它；视图接管了标题区的（“会话”），是标题旁单独的展开标记。 */
+export const sectionFold = (page: Page, view: ExplorerView): Locator => page.locator(`[data-panel-head]:has([data-panel-tab="view:${EXPLORER_VIEWS[view].id}"]) :is([data-panel-tab], button[data-panel-fold])[aria-expanded]`);
+
 async function setSection(page: Page, view: ExplorerView, expanded: boolean): Promise<void> {
-    const title = sectionTitle(page, view);
-    // 先等标题画出来并带开合状态：没画出来时读到的是空，会点错方向。
-    await expect(title).toHaveAttribute("aria-expanded", /^(true|false)$/u);
-    if (await title.getAttribute("aria-expanded") !== String(expanded)) await title.click();
-    await expect(title).toHaveAttribute("aria-expanded", String(expanded));
+    const toggle = sectionFold(page, view);
+    // 先等开关画出来并带开合状态：没画出来时读到的是空，会点错方向。
+    await expect(toggle).toHaveAttribute("aria-expanded", /^(true|false)$/u);
+    if (await toggle.getAttribute("aria-expanded") !== String(expanded)) await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", String(expanded));
 }
 
 export async function expandSection(page: Page, view: ExplorerView): Promise<void> {
