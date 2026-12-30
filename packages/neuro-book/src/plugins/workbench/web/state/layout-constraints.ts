@@ -24,6 +24,7 @@ import {
     SHELL_REGION_STRIP_HEIGHT,
     SHELL_SIDEBAR_MAX_WIDTH,
     SHELL_SIDEBAR_MIN_WIDTH,
+    SHELL_SIDEBAR_SECTION_HEAD_HEIGHT,
     SHELL_STATUSBAR_HEIGHT,
 } from "../shell/sizes";
 import type {ViewCatalog} from "../views/registry";
@@ -39,15 +40,21 @@ export function hasAuxiliaryHeaderStrip(doc: LayoutDoc, auxiliaryHeader?: boolea
 }
 
 /**
- * 每块工具面板的头多高（输出 20、52）：侧栏、右栏里每个容器最上面一节是岛顶行，别的节、底部面板与浮动窗是普通的头。
+ * 每块工具面板的头多高（输出 20、52）：侧栏里独占一栏的一节、右栏每个容器最上面一节是岛顶行；侧栏里上下叠着的几节一样高，不分上下
+ * （`SHELL_SIDEBAR_SECTION_HEAD_HEIGHT`）；别的节、底部面板与浮动窗是普通的头。
  * 右栏顶上出现第一层区域切换栏（`auxiliaryStrip`）时，右栏每个容器最上面一节退为第二层紧凑内头（34px），单视图无第一层时仍为 46px 岛顶行。
  * 按容器算、不看它是不是当前的：切换容器时换上来的那一列在滑进来之前就是对的高度。
+ * `hidden` 是场景里不画的面板（`sceneRemoved`）：场景的左岛只剩一节时，它是独占一栏的。
  */
-export function panelHeadHeights(doc: LayoutDoc, options: {readonly auxiliaryStrip?: boolean} = {}): (panel: string) => number {
-    const sidebarTops = new Set(regionContainers(doc, "sidebar").flatMap((container) => container.sections.slice(0, 1)));
-    const auxTops = new Set(regionContainers(doc, "auxiliarybar").flatMap((container) => container.sections.slice(0, 1)));
+export function panelHeadHeights(doc: LayoutDoc, options: {readonly auxiliaryStrip?: boolean; readonly hidden?: ReadonlySet<string>} = {}): (panel: string) => number {
+    const heights = new Map<string, number>();
+    for (const container of regionContainers(doc, "sidebar")) {
+        const shown = container.sections.filter((section) => options.hidden?.has(section) !== true);
+        for (const section of shown) heights.set(section, shown.length > 1 ? SHELL_SIDEBAR_SECTION_HEAD_HEIGHT : SHELL_ISLAND_HEAD_HEIGHT);
+    }
     const auxTopHeight = options.auxiliaryStrip === true ? SHELL_AUXILIARY_TIER2_HEAD_HEIGHT : SHELL_ISLAND_HEAD_HEIGHT;
-    return (panel) => (sidebarTops.has(panel) ? SHELL_ISLAND_HEAD_HEIGHT : auxTops.has(panel) ? auxTopHeight : PANEL_HEAD_HEIGHT);
+    for (const container of regionContainers(doc, "auxiliarybar")) for (const top of container.sections.slice(0, 1)) heights.set(top, auxTopHeight);
+    return (panel) => heights.get(panel) ?? PANEL_HEAD_HEIGHT;
 }
 export const EDITOR_GROUP_MINIMUM: GridExtent = {width: 220, height: 120};
 /** 新浮动窗的大小：不小于角色的最小尺寸，不大于树区域。 */
@@ -161,6 +168,8 @@ export function layoutProjectionOptions(input: {
     readonly catalog: ViewCatalog;
     readonly viewportWidth: number;
     readonly removed?: ReadonlySet<string>;
+    /** 场景里不画的面板：只影响头高（`panelHeadHeights`）。 */
+    readonly sceneHidden?: ReadonlySet<string>;
     /** 主题给卡片的缝与软边；不给是平铺。 */
     readonly cardSpacing?: CardSpacing;
     readonly squeezed?: boolean;
@@ -192,7 +201,7 @@ export function layoutProjectionOptions(input: {
         constraints: (id, panel) => panelConstraints(panel, regionFor(id), input.catalog, input.viewportWidth, input.squeezed, {unboundedAuxiliaryBar}),
         // 主题的缝进几何：活动栏的卡片宽不变，叶宽要加上它和窗体之间的缝与软边。
         barThickness: (bar) => (bar === "activitybar" ? SHELL_ACTIVITYBAR_WIDTH + railInset(spacing) : SHELL_STATUSBAR_HEIGHT),
-        headHeight: panelHeadHeights(input.doc, {auxiliaryStrip}),
+        headHeight: panelHeadHeights(input.doc, {auxiliaryStrip, ...(input.sceneHidden === undefined ? {} : {hidden: input.sceneHidden})}),
         collapseThreshold: SHELL_DRAG_COLLAPSE_THRESHOLD,
         sashSize: SASH_PX,
         // 底部面板卡片顶上一行是入口条，当前容器只有一节时那一节的头并进这一行（输出 47）；

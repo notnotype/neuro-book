@@ -514,7 +514,7 @@ const visibleViews = computed(() => {
 const placedViews = computed(() => new Set(Object.values(effectiveDoc.value.panels).flatMap((panel) => panel.tabs.flatMap((tab) => (tab.kind === "view" ? [tab.viewId] : [])))));
 const panelOfView = (viewId: string): string | null => findTab(effectiveDoc.value, viewKey(viewId))?.panel ?? null;
 /** 隐藏或拖到零的区域此刻显示的那一节、且它的视图声明了视图段（views.md 输出 21 的“借用”）：不可见也加载、挂上（停放着），侧轨一启动就有它的视图段。按已提交的文档算；声明从注册表同步读，不加载视图。 */
-const standbyViewIds = computed(() => standbyViews(effectiveDoc.value, (viewId) => props.views.railOf?.(viewId) != null, (viewId) => props.views.railOf?.(viewId)?.persistent === true));
+const standbyViewIds = computed(() => standbyViews(effectiveDoc.value, (viewId) => props.views.railOf?.(viewId) != null, (viewId) => props.views.railOf?.(viewId)?.persistent === true, (viewId) => props.views.headsCollapsed?.(viewId) === true));
 
 const instances = useViewInstances({
     source: props.views,
@@ -989,7 +989,8 @@ watchEffect(() => {
         const owns = panelId !== null && headOfPanel(panelId)?.control === control;
         control.setSlots(owns ? panelHeadSlots.get(panelId) ?? null : null);
         control.setOwnHead(panelId !== null && ownHeadBands.value.has(panelId) && viewIdOf(doc.value.panels[panelId]?.active ?? "") === viewId);
-        control.setFoldable(panelId !== null && foldOf(panelId) !== null);
+        const fold = panelId === null ? null : foldOf(panelId);
+        control.setFoldable(fold !== null, fold?.collapsed === true);
     }
 });
 
@@ -1819,6 +1820,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :paper-panels="paperPanels"
                 :own-heads="ownHeads"
                 :slot-panel="dragSlotPanel"
+                :scene-hidden="state.sceneRemoved"
                 :stage-panel="stagePanel"
                 :swap="regionSwap"
                 context-key="workbench"

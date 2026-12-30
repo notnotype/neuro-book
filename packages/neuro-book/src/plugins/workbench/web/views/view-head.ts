@@ -26,7 +26,7 @@ export interface ViewHeadControl {
     setSlots(slots: PanelHeadSlots | null): void;
     press(): void;
     setOwnHead(own: boolean): void;
-    setFoldable(foldable: boolean): void;
+    setFoldable(foldable: boolean, collapsed?: boolean): void;
 }
 
 /** 每一代上下文一份：实例换代时外壳拿到新的一份；旧的那份的位置被清成 null，之后不再收到位置与按下。 */
@@ -35,6 +35,7 @@ export function createViewHead(context: ViewContext, align: ViewHeadAlign = true
     const listeners = new Set<() => void>();
     const ownHead = ref(false);
     const foldable = ref(false);
+    const collapsed = ref(false);
     const head: ViewHead = {
         slots,
         onTitlePress(listener) {
@@ -47,6 +48,7 @@ export function createViewHead(context: ViewContext, align: ViewHeadAlign = true
         claim: ref(true),
         ownHead,
         foldable,
+        collapsed,
     };
     attachViewHead(context, head);
     return {
@@ -61,8 +63,9 @@ export function createViewHead(context: ViewContext, align: ViewHeadAlign = true
         setOwnHead: (own) => {
             ownHead.value = own;
         },
-        setFoldable: (next) => {
+        setFoldable: (next, folded = false) => {
             foldable.value = next;
+            collapsed.value = next && folded;
         },
     };
 }

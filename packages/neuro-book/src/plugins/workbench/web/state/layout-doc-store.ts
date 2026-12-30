@@ -239,6 +239,7 @@ function defineLayoutDocStore(bound: boolean) {
                     catalog: catalog.value,
                     viewportWidth: current.width,
                     cardSpacing: cardSpacing.value,
+                    sceneHidden: sceneRemoved.value,
                     unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
                     hideAuxiliaryRail: scene === null || scene.hideAuxiliaryRail,
                     auxiliaryHeader: scene === null,
@@ -283,6 +284,7 @@ function defineLayoutDocStore(bound: boolean) {
                 removed: allRemoved.value,
                 squeezed: collapse.value.squeezed,
                 cardSpacing: cardSpacing.value,
+                sceneHidden: sceneRemoved.value,
                 unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
                 hideAuxiliaryRail: scene === null || scene.hideAuxiliaryRail,
                 auxiliaryHeader: scene === null,
@@ -460,6 +462,7 @@ function defineLayoutDocStore(bound: boolean) {
             merged: mergedSections(projection.value),
             railed: projection.value.collapsedRails,
             auxiliaryStrip: projection.value.strips.some((strip) => strip.region === "auxiliarybar"),
+            sceneHidden: sceneRemoved.value,
         }));
 
         async function save(): Promise<void> {
