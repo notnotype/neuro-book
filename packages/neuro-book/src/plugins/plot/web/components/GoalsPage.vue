@@ -438,7 +438,8 @@ const submitCreate = async (): Promise<void> => {
 
 <style scoped>
 .gp {
-    background: var(--bg-main);
+    min-height: 100%;
+    background: var(--panel-surface);
 }
 .gp.is-hub {
     display: flex;
@@ -509,9 +510,12 @@ const submitCreate = async (): Promise<void> => {
     flex-direction: column;
     gap: 26px;
     padding: 20px 22px 24px;
-    border: var(--border-w) solid var(--divider);
+    border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-panel);
-    background: var(--bg-panel);
+    background: color-mix(in srgb, var(--bg-subtle) 34%, var(--panel-surface));
+}
+:root[data-nb-appearance="dark"] .gp-sheet {
+    background: color-mix(in srgb, var(--text-main) 4%, var(--panel-surface));
 }
 @media (width <= 480px) {
     .gp-body {

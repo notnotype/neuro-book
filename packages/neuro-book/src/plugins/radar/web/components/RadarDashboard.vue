@@ -191,8 +191,8 @@ function handleKeydown(ev: KeyboardEvent): void {
         data-testid="radar-dashboard-root"
         :data-bookshelf-overlay="overlayMode ? 'true' : undefined"
         :data-layout-tier="layoutTier"
-        class="flex flex-col overflow-hidden bg-[var(--bg-main)] font-[family-name:var(--font-ui)] text-[var(--text-main)]"
-        :class="overlayMode ? 'fixed inset-0 z-50' : 'relative h-full w-full'"
+        class="flex flex-col overflow-hidden font-[family-name:var(--font-ui)] text-[var(--text-main)]"
+        :class="overlayMode ? 'fixed inset-0 z-50 bg-[var(--bg-main)]' : 'relative h-full w-full bg-[var(--panel-surface)]'"
         @keydown="handleKeydown"
     >
         <!-- 常驻读屏状态播报区（不移焦点） -->
@@ -206,6 +206,7 @@ function handleKeydown(ev: KeyboardEvent): void {
 
         <!-- 顶栏刊头与单行事实题记 -->
         <RadarMasthead
+            :class="overlayMode ? '' : 'border-b border-[var(--divider)]'"
             :controller="controller"
             :show-back-to-shelf="showBackToShelf"
         />
@@ -277,7 +278,10 @@ function handleKeydown(ev: KeyboardEvent): void {
             data-testid="radar-cold-start-state"
             class="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center select-none"
         >
-            <div class="flex max-w-[440px] flex-col items-center gap-3 rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--panel-surface)] p-6">
+            <div
+                class="flex max-w-[440px] flex-col items-center gap-3 rounded-[var(--radius-panel)] border border-[var(--border-color)] p-6"
+                :class="overlayMode ? 'bg-[var(--panel-surface)]' : 'radar-empty-card'"
+            >
                 <span class="i-lucide-radar h-7 w-7 text-[var(--accent-text)]" aria-hidden="true" />
                 <h2 class="font-[family-name:var(--font-display)] text-[length:var(--text-lg)] font-semibold text-[var(--text-main)]">
                     {{ t("empty.coldStartTitle") }}
@@ -338,7 +342,10 @@ function handleKeydown(ev: KeyboardEvent): void {
             data-testid="radar-inactive-empty-state"
             class="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center select-none"
         >
-            <div class="flex max-w-[420px] flex-col items-center gap-3 rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--panel-surface)] p-6">
+            <div
+                class="flex max-w-[420px] flex-col items-center gap-3 rounded-[var(--radius-panel)] border border-[var(--border-color)] p-6"
+                :class="overlayMode ? 'bg-[var(--panel-surface)]' : 'radar-empty-card'"
+            >
                 <h2 class="text-[length:var(--text-md)] font-semibold text-[var(--text-main)]">
                     {{ t("empty.sourceInactiveNoHistoryTitle") }}
                 </h2>
@@ -408,19 +415,19 @@ function handleKeydown(ev: KeyboardEvent): void {
         <div
             v-else
             class="relative flex min-h-0 flex-1 overflow-hidden"
-            :class="layoutTier === 'narrow' ? '' : 'px-[var(--shell-gap)] pb-[var(--shell-gap)] pt-px'"
+            :class="!overlayMode || layoutTier === 'narrow' ? '' : 'px-[var(--shell-gap)] pb-[var(--shell-gap)] pt-px'"
         >
             <!-- 档位 A：容器宽 >= 1040px → 可折叠 Splitter 左右双栏 -->
             <template v-if="layoutTier === 'wide'">
                 <Splitter
                     direction="horizontal"
                     :panels="splitterPanels"
-                    :sash-sizes="[8]"
+                    :sash-sizes="[overlayMode ? 8 : 1]"
                     class="h-full w-full"
                     @gesture-end="handleSplitterGestureEnd"
                 >
                     <template #panel-main>
-                        <div class="radar-island flex h-full min-w-0 flex-col overflow-hidden">
+                        <div class="flex h-full min-w-0 flex-col overflow-hidden" :class="overlayMode ? 'radar-island' : 'bg-[var(--panel-surface)]'">
                             <RadarBoardBar :controller="controller">
                                 <template #trailing>
                                     <IconButton
@@ -439,7 +446,7 @@ function handleKeydown(ev: KeyboardEvent): void {
                         </div>
                     </template>
                     <template #panel-dossier>
-                        <div class="radar-island h-full overflow-hidden">
+                        <div class="h-full overflow-hidden" :class="overlayMode ? 'radar-island' : 'border-l border-[var(--divider)] bg-[var(--panel-surface)]'">
                             <RadarBookDossier
                                 :controller="controller"
                                 @close="controller.setDossierCollapsed(true)"
@@ -451,7 +458,7 @@ function handleKeydown(ev: KeyboardEvent): void {
 
             <!-- 档位 B：容器宽 640..1039px → 主岛全宽 + 容器内右侧叠层滑出抽屉（防四栏挤压） -->
             <template v-else-if="layoutTier === 'medium'">
-                <div class="radar-island flex h-full w-full min-w-0 flex-col overflow-hidden">
+                <div class="flex h-full w-full min-w-0 flex-col overflow-hidden" :class="overlayMode ? 'radar-island' : 'bg-[var(--panel-surface)]'">
                     <RadarBoardBar :controller="controller">
                         <template #trailing>
                             <IconButton
@@ -530,11 +537,26 @@ function handleKeydown(ev: KeyboardEvent): void {
 </template>
 
 <style scoped>
-/* 案台上的一座纸岛：榜单与单书各一座，软边与投影取工作台外壳同一组令牌。 */
+/* 书架全屏叠层模式下的纸岛：榜单与单书各一座，软边与投影取工作台外壳同一组令牌。 */
 .radar-island {
     border-radius: var(--radius-panel);
     background-color: var(--bg-panel);
     box-shadow: var(--shell-island-shadow);
+}
+
+/* 编辑区暖白纸面上的冷启动/空态引导卡：柔和暖微底加轻阴影，避免与纸面融成白墙。 */
+.radar-empty-card {
+    background-color: color-mix(in srgb, var(--bg-subtle) 42%, var(--panel-surface));
+    box-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent),
+        0 8px 20px -10px color-mix(in srgb, var(--shadow-color) 9%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .radar-empty-card {
+    background-color: color-mix(in srgb, var(--text-main) 4.5%, var(--panel-surface));
+    box-shadow:
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 40%, transparent),
+        0 14px 30px -12px color-mix(in srgb, var(--shadow-color) 52%, transparent);
 }
 
 .radar-collect {

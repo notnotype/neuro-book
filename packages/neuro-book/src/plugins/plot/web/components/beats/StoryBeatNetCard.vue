@@ -197,9 +197,11 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
     padding: 9px 11px 8px 11px;
     border-radius: var(--radius-panel);
     border: var(--border-w) solid var(--border-color);
-    background: var(--bg-panel);
+    background: color-mix(in srgb, var(--bg-input) 88%, var(--panel-surface));
     color: var(--text-main);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+    box-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+        0 4px 12px -4px color-mix(in srgb, var(--shadow-color) 8%, transparent);
     cursor: pointer;
     user-select: none;
     transition:
@@ -209,11 +211,24 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
         opacity var(--motion-base) var(--ease-layout);
 }
 
-/* 三种样子：已写是面板底；未写、设想浅灰底、圆点淡一档，设想的字也淡一档（第六段：淡强调底留给查找命中）。虚线只留给没先后 */
+:root[data-nb-appearance="dark"] .bnc {
+    border-color: color-mix(in srgb, var(--text-main) 12%, var(--border-color));
+    background: color-mix(in srgb, var(--text-main) 5%, var(--panel-surface));
+    box-shadow:
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 36%, transparent),
+        0 6px 16px -6px color-mix(in srgb, var(--shadow-color) 46%, transparent);
+}
+
+/* 三种样子：已写是浮起卡片；未写、设想暖微灰底、圆点淡一档，设想的字也淡一档（第六段：淡强调底留给查找命中）。虚线只留给没先后 */
 .bnc.is-unwritten,
 .bnc.is-idea {
-    background-color: color-mix(in srgb, var(--bg-subtle) 92%, var(--bg-panel));
+    background-color: color-mix(in srgb, var(--bg-subtle) 84%, var(--panel-surface));
     box-shadow: none;
+}
+
+:root[data-nb-appearance="dark"] .bnc.is-unwritten,
+:root[data-nb-appearance="dark"] .bnc.is-idea {
+    background-color: color-mix(in srgb, var(--bg-sidebar) 55%, var(--panel-surface));
 }
 
 .bnc.is-unwritten .bnc-title-dot,
