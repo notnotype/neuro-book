@@ -6,7 +6,7 @@
 import {describe, expect, it} from "bun:test";
 
 import {createGrid} from "@notnotype/nb-layout";
-import {applyGestureCommit, findTab, floatTab, insertTab, projectLayoutDoc, regionOf, setPanelCollapsed, treeLeaves} from "@notnotype/nb-workbench-layout";
+import {applyGestureCommit, findTab, floatTab, insertTab, moveTabToEdge, projectLayoutDoc, regionOf, setActiveContainer, setPanelCollapsed, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
 
 import {
@@ -18,7 +18,7 @@ import {
 import type {SceneDeclaration} from "../../shared/scenes";
 import {PROJECT_VIEW_CONTAINER} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
-import {regionAnchor} from "./containers";
+import {regionAnchor, regionSections, settleContainers} from "./containers";
 import type {ContainerCatalog} from "./containers";
 import {defaultLayoutDoc, INITIAL_EDITOR_PANEL, openNewViewSection} from "./default-tree";
 import {createLayoutPolicy, layoutProjectionOptions, railBaseline, railBudget} from "./layout-constraints";
@@ -200,6 +200,44 @@ describe("单树非破坏场景投影", () => {
             expect(projected.doc.floats).toEqual(float.doc.floats);
             expect(findTab(projected.doc, "view:nbook.plot.chapter-cheat")).toEqual(findTab(float.doc, "view:nbook.plot.chapter-cheat"));
         }
+    });
+
+    it("场景常驻的侧栏视图被移走时借回左岛；挪到侧栏别的容器时左岛跟过去", () => {
+        const sidebarViews = (doc: LayoutDoc, sceneId: string): Array<string | null> => {
+            const projected = projectSceneLayout(doc, {scene: sceneById(sceneId), ephemeral: BASE_EPHEMERAL}, 1600, PRODUCT_VIEWS);
+            const anchor = projected.doc.panels[regionAnchor(projected.doc, "sidebar")!]!;
+            if (anchor.hidden === true) return [];
+            return regionSections(projected.doc, "sidebar").filter((section) => section.container === anchor.activeContainer && !projected.removedPanels.has(section.panel)).map((section) => section.viewId);
+        };
+        const base = makeProductDoc();
+        for (const [sceneId, viewId] of [[CANON_SCENE_ID, "nbook.canon.entries"], [WRITING_SCENE_ID, "nbook.canon.chapters"]] as const) {
+            const floated = floatTab(base, {tab: `view:${viewId}`, rect: {x: 10, y: 10, width: 300, height: 200}}, createLayoutPolicy());
+            const inProject = moveTabToEdge(base, {tab: `view:${viewId}`, target: {kind: "split", panel: regionSections(base, "sidebar").find((section) => section.viewId === "nbook.explorer")!.panel, edge: "bottom"}, container: PROJECT_VIEW_CONTAINER}, createLayoutPolicy());
+            if (!floated.ok || !inProject.ok) throw new Error("移不动");
+            expect(sidebarViews(settleContainers(floated.doc), sceneId)).toEqual([viewId]);
+            expect(sidebarViews(settleContainers(inProject.doc), sceneId)).toEqual([viewId]);
+        }
+    });
+
+    it("底部面板视图原来的容器留着别的视图时，展开面板看到的仍是场景要的那一个", () => {
+        const base = makeProductDoc();
+        const sectionOf = (doc: LayoutDoc, viewId: string): string => regionSections(doc, "sidebar").find((section) => section.viewId === viewId)!.panel;
+        const pending = moveTabToEdge(base, {tab: "view:nbook.canon.pending", target: {kind: "split", panel: sectionOf(base, "nbook.explorer"), edge: "bottom"}, container: "view:nbook.canon.pending"}, createLayoutPolicy());
+        if (!pending.ok) throw new Error(pending.message);
+        // 别的视图并进了“待处理”的隐式容器、两个一起在侧栏：借回来的“待处理”只能另起一个容器。
+        const merged = moveTabToEdge(pending.doc, {tab: "view:nbook.explorer.reference", target: {kind: "split", panel: sectionOf(pending.doc, "nbook.canon.pending"), edge: "bottom"}, container: "view:nbook.canon.pending"}, createLayoutPolicy());
+        if (!merged.ok) throw new Error(merged.message);
+        // 底部面板此刻停在场景不要的“会话”上。
+        const sessions = moveTabToEdge(merged.doc, {tab: "view:nbook.explorer.sessions", target: {kind: "split", panel: regionSections(merged.doc, "panel")[0]!.panel, edge: "bottom"}, container: "view:nbook.explorer.sessions"}, createLayoutPolicy());
+        if (!sessions.ok) throw new Error(sessions.message);
+        const settled = settleContainers(sessions.doc);
+        const shown = setActiveContainer(settled, regionAnchor(settled, "panel")!, "view:nbook.explorer.sessions");
+        if (!shown.ok) throw new Error(shown.message);
+        const open = {...BASE_EPHEMERAL, panelOpen: {[CANON_SCENE_ID]: true}};
+        const projected = projectSceneLayout(shown.doc, {scene: sceneById(CANON_SCENE_ID), ephemeral: open}, 1600, PRODUCT_VIEWS);
+        const anchor = projected.doc.panels[regionAnchor(projected.doc, "panel")!]!;
+        const active = regionSections(projected.doc, "panel").filter((section) => section.container === anchor.activeContainer).map((section) => section.viewId);
+        expect(active).toContain("nbook.canon.pending");
     });
 
     it("右侧视图画成轻浮窗：右栏收着、不留窄轨，正文不让宽；窄屏不管选没选浮窗都这样", () => {

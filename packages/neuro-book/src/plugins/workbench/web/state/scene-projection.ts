@@ -62,10 +62,13 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
 
     // 2. 侧栏：按场景声明的容器；用户换看了 `sidebarTabs` 里别的视图时是那个视图的容器。窄屏 < 640px 默认收起以让正文占满视口。
     const sidebarView = sceneSidebarView(scene, ephemeral);
-    if (sidebarView !== null) borrow(sidebarView, "sidebar");
     const switchedSidebar = sidebarView !== null && sidebarView !== decl.sidebarTabs?.[0];
-    const switchedContainer = switchedSidebar ? (regionSections(next, "sidebar").find((section) => section.viewId === sidebarView)?.container ?? null) : null;
-    const desiredSidebarContainer = switchedContainer ?? decl.sidebarContainer ?? null;
+    // 左岛这一刻要看的视图：换看了别的就是那一个，否则是场景声明的那几个（没有 `sidebarTabs` 的场景也一样要借）。
+    const sidebarViews = switchedSidebar ? [sidebarView] : (decl.visibleViews ?? []);
+    const declaredSidebar = decl.sidebarContainer ?? null;
+    // 没有左岛的场景不借：它的 `visibleViews` 说的是主舞台（Agent 景的消息视图）。
+    if (switchedSidebar || declaredSidebar !== null) for (const viewId of sidebarViews) borrow(viewId, "sidebar");
+    const desiredSidebarContainer = containerShowing(next, "sidebar", sidebarViews, declaredSidebar);
     const sidebarHiddenOverride = ephemeral.sidebarHidden[scene.id];
     const narrowViewport = viewportWidth > 0 && viewportWidth < 640;
     const sidebarHidden = sidebarHiddenOverride !== undefined
@@ -98,7 +101,8 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
             next = applyResult(next, setPanelHidden(next, panelAnchor, false));
             const panelEntries = next.panels[panelAnchor]?.entries ?? [];
             const activePanel = next.panels[panelAnchor]?.activeContainer ?? null;
-            const preferredContainers = (decl.panelViews ?? []).map((viewId) => `view:${viewId}`);
+            const sections = regionSections(next, "panel");
+            const preferredContainers = (decl.panelViews ?? []).flatMap((viewId) => sections.find((section) => section.viewId === viewId)?.container ?? []);
             if (preferredContainers.length > 0 && (activePanel === null || !preferredContainers.includes(activePanel))) {
                 const match = preferredContainers.find((container) => panelEntries.includes(container));
                 if (match !== undefined) {
@@ -148,7 +152,6 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     const removed = new Set<string>();
 
     // 5a. 侧栏同容器视图过滤：只留场景的视图，换看别的视图时只留换看的那个
-    const sidebarViews = switchedContainer !== null && sidebarView !== null ? [sidebarView] : (decl.visibleViews ?? []);
     if ((!sidebarHidden || sidebarRailed) && sidebarViews.length > 0 && sidebarAnchor !== null) {
         const activeSidebarContainer = next.panels[sidebarAnchor]?.activeContainer ?? null;
         if (activeSidebarContainer !== null) {
@@ -216,6 +219,13 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         ...(stageAuxiliaryWidth === undefined ? {} : {stageAuxiliaryWidth}),
         ...(decl.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: decl.collapsedRailWidth}),
     };
+}
+
+/** `region` 里要看 `views` 时切到哪个容器：`declared` 里有它们就是它，否则是第一个装着它们的容器；一个都不在时仍是 `declared`。 */
+function containerShowing(doc: LayoutDoc, region: PanelName, views: ReadonlyArray<string>, declared: string | null): string | null {
+    const wanted = new Set(views);
+    const hosting = regionSections(doc, region).filter((section) => section.viewId !== null && wanted.has(section.viewId)).map((section) => section.container);
+    return declared !== null && hosting.includes(declared) ? declared : hosting[0] ?? declared;
 }
 
 /**
