@@ -1399,7 +1399,7 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
 
         /** 消息视图的范围（conversation 输出 57）：缺省 260，200–420，展开时聊天区至少 320。 */
         const BOUNDS = {width: 260, minimum: 200, maximum: 420, chatMinimum: 320};
-        const railed = async (width = 1440, persistent = false) => {
+        const railed = async (width = 1700, persistent = false) => {
             const opened = await open();
             opened.store.actions.acceptRailBounds((viewId) => (viewId === "test.x1" ? {...BOUNDS, ...(persistent ? {persistent} : {})} : null));
             opened.store.actions.acceptExtent({width, height: 900});
@@ -1508,7 +1508,7 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
         });
 
         it("展开着时交出这一刻最多能展开到多宽（`limit`）：预览请求比它宽时生效宽正好是它；轨宽手柄按它触界即停", async () => {
-            const {store} = await railed(1200);
+            const {store} = await railed(1460);
             expect(store.actions.requestRailExpanded(X1, true)).toEqual({ok: true, result: "done"});
             const limit = store.state.rail?.limit ?? 0;
             expect(limit).toBeGreaterThan(260);

@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>左侧栏 R2-A 手账故事卡流</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+/* 字阶只有三档：17 容器标题，14 名称，12 摘要与统计。稿纸正文另算。 */
+:root{
+  --font-ui:"Noto Sans CJK SC","Source Han Sans CN",-apple-system,"SF Pro Text","PingFang SC","Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+  --serif:"Noto Serif CJK SC","Source Han Serif SC",serif;
+  --f1:17px;--f2:14px;--f3:12px;
+  --side:275px;
+  --tile:color-mix(in srgb,var(--bg-panel) 62%,var(--bg-sidebar));
+  --hover:color-mix(in srgb,var(--bg-hover) 56%,transparent);
+  --press:color-mix(in srgb,var(--bg-hover) 92%,transparent);
+  --paper-lift:0 0 0 1px color-mix(in srgb,var(--shadow-color) 6%,transparent),0 1px 2px color-mix(in srgb,var(--shadow-color) 8%,transparent),0 10px 20px -12px color-mix(in srgb,var(--shadow-color) 26%,transparent);
+  --c-person:light-dark(#8c5a46,#d9a98f);--c-org:light-dark(#52667a,#a3b7ca);--c-place:light-dark(#587049,#aac39a);
+  --c-item:light-dark(#86682f,#d6b97e);--c-idea:light-dark(#6a5c86,#bdafd8);--c-line:light-dark(#844f61,#dba5b6);
+  --c-seed:light-dark(#35696d,#8fc3c6);--c-know:light-dark(#6d6457,#bdb2a2);--c-role:light-dark(#a05f3c,#e3ab88);
+}
+:root[data-nb-appearance="dark"]{
+  --tile:color-mix(in srgb,var(--bg-panel) 78%,var(--bg-sidebar));
+  --paper-lift:0 0 0 1px rgb(255 255 255/.06),0 1px 2px rgb(0 0 0/.4),0 12px 22px -12px rgb(0 0 0/.75);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:400 var(--f2)/1.45 var(--font-ui);color:var(--text-main);background:var(--bg-main);overflow:hidden;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+button:focus-visible,[tabindex]:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent-main);outline-offset:1px}
+input,select{font:inherit;color:inherit}
+p,h1,h2,h3{margin:0}
+[hidden]{display:none!important}
+.ic{display:inline-flex;flex:none;font-size:16px;line-height:1}
+.ic.s{font-size:14px}.ic.xs{font-size:12px}
+.mut{color:var(--text-muted)}.f3{font-size:var(--f3)}
+.ib{width:28px;height:28px;border-radius:8px;display:inline-grid;place-items:center;flex:none;color:var(--text-muted);transition:background 120ms,color 120ms}
+.ib:hover,.ib[aria-expanded=true]{background:var(--press);color:var(--text-main)}
+.ib[aria-pressed=true]{color:var(--accent-text);background:var(--accent-bg)}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+mark{background:color-mix(in srgb,#e0b252 38%,transparent);color:inherit;border-radius:2px}
+
+/* 演示条：在产品外面 */
+#demo{height:36px;flex:none;display:flex;align-items:center;gap:20px;padding:0 14px;font-size:12px;color:var(--text-muted);white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+#demo div{display:flex;align-items:center;gap:2px}
+#demo b{font-weight:500;margin-right:4px}
+#demo button{padding:3px 8px;border-radius:7px}
+#demo button:hover{background:var(--press)}
+#demo button[aria-pressed=true]{color:var(--accent-text);background:var(--accent-bg)}
+#demo .end{margin-left:auto}
+
+/* 壳 */
+#app{flex:1;min-height:0;display:flex;flex-direction:column}
+#bar{height:44px;flex:none;display:grid;grid-template-columns:1fr minmax(240px,420px) 1fr;align-items:center;gap:16px;padding:0 12px 0 16px;font-size:12px}
+#bar .brand{display:flex;align-items:center;gap:12px;min-width:0}
+#bar .brand strong{font:600 14px var(--serif)}
+#bar .menu{display:flex;gap:2px;color:var(--text-muted)}
+#bar .menu button{padding:4px 8px;border-radius:7px}#bar .menu button:hover{background:var(--press)}
+#cmd{height:28px;border-radius:9px;background:color-mix(in srgb,var(--bg-panel) 70%,transparent);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-muted)}
+#cmd span:last-child{margin-left:auto}
+#bar .mode{justify-self:end;display:flex;gap:4px}
+#bar .mode button{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;color:var(--text-muted)}
+#bar .mode button[aria-pressed=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 2px color-mix(in srgb,var(--shadow-color) 12%,transparent)}
+#work{flex:1;min-height:0;display:flex;position:relative}
+#act{width:48px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0}
+#act button{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--text-muted);position:relative;transition:background 120ms,color 120ms}
+#act button:hover{background:var(--press);color:var(--text-main)}
+#act button[aria-current=true]{background:var(--bg-panel);color:var(--accent-text);box-shadow:0 1px 3px color-mix(in srgb,var(--shadow-color) 14%,transparent)}
+#act .ic{font-size:19px}
+#act .badge{position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:7px;background:var(--status-warning);color:var(--bg-panel);font:600 10px/14px var(--font-ui);text-align:center}
+#act .sp{flex:1}
+
+/* 侧栏岛 */
+#side{width:var(--side);flex:none;position:relative;background:var(--bg-sidebar);border-radius:14px;margin-right:6px;transition:width 280ms var(--ease-layout);z-index:5;min-width:0;container:side/inline-size}
+#side.drag{transition:none}
+#side.float{position:absolute;left:60px;top:12px;bottom:12px;box-shadow:var(--shadow-float);z-index:20}
+#side.max{width:calc(100% - 54px)}
+.pane{position:absolute;inset:0;display:flex;flex-direction:column;transition:opacity 160ms,visibility 160ms}
+/* 离开的一栏立即消失，只让进来的一栏淡入，避免两层字叠影 */
+.pane:not(.on){opacity:0;visibility:hidden;pointer-events:none;transition:none}
+.max .pane>*{width:100%;max-width:760px;margin-inline:auto}
+#sash{position:absolute;top:0;bottom:0;right:-7px;width:8px;cursor:col-resize;touch-action:none;z-index:6}
+#sash::after{content:"";position:absolute;inset:14px 3px;border-radius:2px;background:var(--accent-main);opacity:0;transition:opacity 120ms}
+#sash:hover::after,#sash:focus-visible::after,.drag #sash::after{opacity:.75}
+#sash:focus-visible{outline:none}
+.max #sash{display:none}
+#wtip{position:absolute;left:calc(100% + 12px);top:50%;font-size:12px;padding:3px 8px;border-radius:7px;background:var(--text-main);color:var(--bg-panel);opacity:0;transition:opacity 120ms;pointer-events:none;white-space:nowrap}
+.drag #wtip{opacity:1}
+
+.ph{height:48px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px 0 16px;position:relative}
+.ph h2{font:600 var(--f1)/1 var(--serif);margin-right:8px;white-space:nowrap}
+.ph .f3{white-space:nowrap}
+.ph .sp{flex:1;min-width:0}
+/* 筛选框盖在标题的位置上，右边按钮不动 */
+.find{position:absolute;display:flex;align-items:center;gap:6px;background:var(--bg-input);border-radius:9px;padding:0 4px 0 8px;height:30px;box-shadow:0 0 0 1px var(--border-color);z-index:4;color:var(--text-muted)}
+.find input{flex:1;min-width:0;width:0;border:0;background:none;outline:none!important;color:var(--text-main);font-size:12px}
+.find:focus-within{box-shadow:0 0 0 2px var(--accent-main)}
+.find button{width:22px;height:22px;display:grid;place-items:center;border-radius:6px}.find button:hover{background:var(--press)}
+.ph .find{left:10px;right:101px}
+.sc{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:0 4px 16px 10px;position:relative}
+.sc::-webkit-scrollbar,.scroll::-webkit-scrollbar{width:6px}
+.sc::-webkit-scrollbar-thumb,.scroll::-webkit-scrollbar-thumb{border-radius:3px;background:transparent}
+.pane:hover .sc::-webkit-scrollbar-thumb,.scroll:hover::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text-main) 18%,transparent)}
+.pf{height:40px;flex:none;position:relative;font-size:12px;color:var(--text-muted)}
+.pf>div{position:absolute;inset:0;display:flex;align-items:center;gap:10px;padding:0 8px 4px 16px;transition:opacity 140ms;white-space:nowrap}
+.pf>div.off{opacity:0;visibility:hidden}
+.pf .sp{flex:1}
+.lk{color:var(--accent-text);border-radius:6px;padding:4px 6px;font-size:12px;white-space:nowrap}
+.lk:hover{background:var(--accent-bg)}
+
+/* 目录：卷 */
+#list{isolation:isolate}
+.vol+.vol{margin-top:14px}
+.vh{position:sticky;top:0;z-index:3;width:100%;display:flex;align-items:baseline;gap:8px;padding:9px 6px 9px;background:var(--bg-sidebar);border-radius:8px}
+.vh b{font:600 14px/20px var(--serif);flex:0 1 auto}
+.vh .f3{margin-left:auto;color:var(--text-muted);white-space:nowrap}
+.chev{align-self:center;color:var(--text-muted);opacity:.65;transition:transform 200ms var(--ease-layout),opacity 120ms}
+button:hover>.chev{opacity:1}
+[aria-expanded=false]>.chev{transform:rotate(-90deg)}
+.fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows 240ms var(--ease-layout),opacity 180ms}
+.fold>*{min-height:0;min-width:0}
+.fold.shut{grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows 240ms var(--ease-layout),opacity 180ms,visibility 0s 240ms}
+.fold.shut>*,.fold.mv>*{overflow:hidden}
+
+/* 目录：章节卡 */
+.ch{position:relative;padding:12px;border-radius:12px;cursor:default;transition:padding 240ms var(--ease-layout),background 120ms;outline-offset:-2px;user-select:none}
+.ch+.ch{margin-top:6px}
+.ch:hover{background:var(--hover)}
+.ch>*{position:relative;z-index:1}
+/* 纸片是单独一层，换章时从旧卡滑到新卡；卡本身不建层叠上下文，字始终压在纸上 */
+.ch .sheet{position:absolute;z-index:0;inset:0;border-radius:12px;background:var(--bg-panel);box-shadow:var(--paper-lift);opacity:0;pointer-events:none;transform-origin:0 0}
+.ch .sheet::before{content:"";position:absolute;z-index:-1;left:9px;right:9px;bottom:-4px;height:14px;border-radius:0 0 10px 10px;background:color-mix(in srgb,var(--bg-panel) 62%,var(--bg-hover));box-shadow:0 1px 2px color-mix(in srgb,var(--shadow-color) 10%,transparent)}
+.ch .sheet::after{content:"";position:absolute;inset:0;border-radius:12px;background:var(--bg-panel)}
+.ch.cur{background:none}.ch.cur .sheet{opacity:1}
+.ch.sel:hover{background:none}
+.ch.sel::after{content:"";position:absolute;inset:0;border-radius:12px;background:var(--accent-bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-main) 38%,transparent);pointer-events:none;z-index:1}
+.ct{display:flex;align-items:center;height:20px}
+.ct .no{width:26px;flex:none;font:500 12px/20px var(--serif);color:var(--text-muted);position:relative}
+.ct .no .ic{position:absolute;left:0;top:3px;color:var(--accent-text);opacity:0}
+.sel .no i{opacity:0}.sel .no .ic{opacity:1}
+.no i{font-style:normal}
+.ct .tt{flex:1;font-size:14px;font-weight:500;line-height:20px}
+.cur .ct .tt{font-weight:700}
+.tt.none{color:var(--text-muted)}
+.slot{display:grid;justify-items:end;align-items:center;flex:none;min-width:46px;padding-left:8px}
+.slot>*{grid-area:1/1;transition:opacity 120ms}
+.slot .m{font-size:12px;color:var(--text-muted);white-space:nowrap}
+.slot .ib{width:24px;height:24px;margin-right:-4px;opacity:0}
+.ch:hover .slot .m,.ch:focus-within .slot .ib:focus-visible~.m,.ch.menu .slot .m{opacity:0}
+.ch:hover .slot .ib,.slot .ib:focus-visible,.ch.menu .slot .ib{opacity:1}
+.sum{font-size:12px;line-height:20px;color:var(--text-muted);margin-top:6px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cur .sum{color:var(--text-secondary)}
+/* 一拍一针：针数就是这章的拍数 */
+.beats{display:flex;align-items:center;gap:10px;margin-top:8px;height:14px;font-size:12px;line-height:14px;color:var(--text-muted);white-space:nowrap}
+.beats .st{flex:1;display:flex;gap:3px;min-width:0}
+.beats .st u{flex:1;max-width:12px;height:2px;border-radius:1px;background:color-mix(in srgb,var(--text-muted) 26%,transparent)}
+.beats .st u.d{background:color-mix(in srgb,var(--text-muted) 82%,var(--c-role))}
+.cur .beats .st u.d{background:var(--accent-main)}
+#list.compact .ch{padding:7px 12px}
+.ren{flex:1;min-width:0;width:0;height:24px;margin:-2px 0 -2px -5px;padding:0 4px;border:0;border-radius:6px;background:var(--bg-input);box-shadow:0 0 0 2px var(--accent-main);outline:none!important;font-weight:500}
+.ren.bad{box-shadow:0 0 0 2px var(--status-danger)}
+.err{position:absolute!important;z-index:5!important;left:34px;top:38px;font-size:12px;padding:4px 8px;border-radius:7px;background:var(--status-danger);color:var(--bg-panel)}
+.empty{padding:56px 14px;text-align:center;display:grid;gap:8px;justify-items:center}
+.empty b{font:600 14px var(--serif)}.empty p{font-size:12px;color:var(--text-muted);line-height:20px}
+.btn{height:32px;padding:0 14px;border-radius:10px;background:var(--accent-main);color:var(--bg-panel);font-weight:500;white-space:nowrap}
+.btn.q{background:none;color:var(--text-secondary)}.btn.q:hover{background:var(--press)}
+.btn.red{background:var(--status-danger)}
+
+/* 分节头：故事、项目两处共用一个尺寸 */
+.sh{height:36px;display:flex;align-items:center;gap:2px;position:relative;padding-left:6px}
+.sh.stick{position:sticky;top:0;z-index:3;background:var(--bg-sidebar)}
+.sh .t{display:flex;align-items:center;gap:4px;font:600 14px/20px var(--serif);height:28px;border-radius:7px;white-space:nowrap}
+.sh .sp{flex:1;min-width:0}
+.sh .ib{width:26px;height:26px}
+.sh .find{left:0;right:0;top:3px}
+.sec{margin-bottom:12px}
+.tx{display:flex;margin-left:6px}
+.tx button{font-size:12px;padding:4px;color:var(--text-muted);border-radius:6px;display:grid;white-space:nowrap}
+.tx button::after{content:attr(data-t);font-weight:600;height:0;visibility:hidden;overflow:hidden}
+.tx button:hover{color:var(--text-main)}
+.tx button[aria-pressed=true]{font-weight:600;color:var(--accent-text)}
+
+/* 故事：画布与核查磁贴 */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.tile{position:relative;border-radius:10px;background:var(--tile);transition:background 120ms,box-shadow 160ms;min-width:0}
+.tile:hover{background:var(--bg-panel)}
+.tile.on{background:var(--bg-panel);box-shadow:var(--paper-lift)}
+.tile>button:first-child{width:100%;height:100%;border-radius:10px;display:block}
+.tile.on .n{color:var(--accent-text)}
+.cv{height:98px}
+.cv>button>svg{position:absolute;left:0;right:0;top:9px;width:100%;height:46px;color:var(--text-muted)}
+.cv .cap{position:absolute;left:12px;right:10px;bottom:9px;display:grid}
+.cv .n{font-weight:500;line-height:20px}.cv .k{font-size:12px;line-height:16px;color:var(--text-muted)}
+.split{position:absolute!important;right:5px;top:5px;width:26px!important;height:26px!important;opacity:0;background:var(--bg-panel)}
+.tile:hover .split,.split:focus-visible{opacity:1}
+.tk{height:36px}
+.tk>button:first-child{display:flex;align-items:center;gap:7px;padding:0 10px}
+.tk .ic{color:var(--text-muted)}
+.tk .n{flex:1;white-space:nowrap}.tk .k{font-size:12px;color:var(--text-muted);min-width:18px;text-align:right;transition:opacity 120ms}
+.tk:hover .k{opacity:0}
+.tk.warn .k,.tk.warn .ic.w{color:var(--status-warning);font-weight:600}
+.tk .sub{font-size:12px;color:var(--text-muted);margin-right:auto}
+.tk.warn .n{flex:none}
+
+/* 图鉴入口 */
+#gal{position:relative;width:100%;height:68px;border-radius:12px;background:var(--tile);display:flex;align-items:center;gap:12px;padding:0 12px 0 10px;margin:2px 0 8px;transition:background 120ms,box-shadow 160ms}
+#gal:hover{background:var(--bg-panel)}#gal.on{background:var(--bg-panel);box-shadow:var(--paper-lift)}
+.col{width:64px;height:50px;display:grid;grid-template-columns:1fr 1fr;gap:3px;flex:none}
+.col svg{width:100%;height:100%;border-radius:4px;display:block;transition:transform 220ms var(--ease-layout)}
+.col svg:nth-child(1){transform:rotate(-2.5deg)}.col svg:nth-child(2){transform:rotate(2deg) translateY(1px)}.col svg:nth-child(3){transform:rotate(1.5deg)}.col svg:nth-child(4){transform:rotate(-2deg)}
+#gal:hover .col svg{transform:none}
+#gal .w{display:grid;flex:1;min-width:0}#gal .w b{font-weight:500}
+[data-nb-appearance=dark] .art{filter:brightness(.8) saturate(.9)}
+
+/* 设定行 */
+.gh{width:100%;height:32px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:9px;font-size:12px;color:var(--text-secondary);font-weight:500}
+.gh:hover{background:var(--hover)}
+.gh .dot,.dot{width:8px;height:8px;border-radius:3px;background:var(--c);flex:none}
+.gh .f3{margin-left:auto;color:var(--text-muted);font-weight:400}
+.er{height:34px;display:flex;align-items:center;gap:8px;padding:0 6px 0 8px;border-radius:9px;cursor:default;outline-offset:-2px}
+.er:hover{background:var(--hover)}
+.er.on{background:var(--bg-panel);box-shadow:var(--paper-lift)}
+.er.kid{height:30px;padding-left:28px}
+.er.leaf{height:32px}
+.er .nm{flex:0 0 auto;max-width:100%;font-weight:500}.er.kid .nm,.er.leaf .nm{font-weight:400}
+.er .nm.long{flex:0 1 auto}
+.er .ds{flex:1;font-size:12px;color:var(--text-muted)}
+.stamp{width:20px;height:20px;border-radius:6px;flex:none;display:grid;place-items:center;font:700 12px/1 var(--serif);color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
+.er .tg{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex:none;color:var(--text-muted)}
+.er .tg:hover{background:var(--press)}
+
+/* 项目 */
+.fr{width:100%;height:32px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:9px;outline-offset:-2px}
+.fr:hover{background:var(--hover)}.fr.on{background:var(--accent-bg);color:var(--accent-text)}
+.fr .ic{color:var(--text-muted)}.fr .f3{margin-left:auto;color:var(--text-muted);white-space:nowrap}
+.fr.hd{font-size:12px;color:var(--text-muted)}
+.bind{border-radius:12px;background:var(--bg-panel);box-shadow:var(--paper-lift);margin:2px 0 8px}
+.bind>button{width:100%;height:58px;display:flex;align-items:center;gap:11px;padding:0 12px;border-radius:12px}
+.bind .bk{width:30px;height:38px;border-radius:4px 7px 7px 4px;background:color-mix(in srgb,var(--c-role) 24%,var(--bg-panel));color:var(--c-role);display:grid;place-items:center;flex:none;position:relative}
+.bind .bk::before{content:"";position:absolute;left:4px;top:7px;width:4px;height:24px;background:radial-gradient(circle at 2px 2px,var(--bg-panel) 1.6px,transparent 2px) 0 0/4px 10px}
+.bind .bk .ic{margin-left:4px}
+.bind .w{flex:1;min-width:0;display:grid}.bind .w b{font-weight:500}
+.bind .fr{height:30px;font-size:12px}.bind .in{padding:0 4px}.bind .in>:last-child{margin-bottom:4px}
+.none{color:var(--text-muted)}
+.strip{height:40px;border-radius:10px;background:var(--tile);display:flex;align-items:center;padding:0 6px 0 12px;font-size:12px;color:var(--text-muted);white-space:nowrap}
+.strip span{margin-right:auto}
+.ss{width:100%;height:48px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:10px}
+.ss:hover{background:var(--hover)}.ss.on{background:var(--accent-bg)}
+.ss .w{display:grid;min-width:0;flex:1}
+.live{width:8px;height:8px;border-radius:4px;background:var(--border-strong);flex:none;margin:0 2px}.live.g{background:var(--status-success)}
+
+/* 窄栏：收紧间距，不减内容 */
+@container side (max-width:262px){
+  .vh{gap:5px;padding-inline:5px}.vh .dotsep{font-size:0;margin-left:5px}
+  .sh .ib{width:24px;height:26px}.tx{margin-left:2px}.tx button{padding-inline:3px}
+  .bind>button{gap:8px;padding-inline:9px}
+  .tk>button:first-child{gap:6px;padding:0 8px}.tk .k{min-width:16px}
+  .strip{padding-left:9px;padding-right:2px}
+}
+
+/* 主画布 */
+#main{flex:1;min-width:0;display:flex;gap:6px;margin-right:8px}
+#side.float+#main{margin-left:0}
+.pn{flex:1;min-width:0;background:var(--bg-panel);border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+.pn>header{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 18px;font-size:12px;color:var(--text-muted)}
+.pn>header .ell{flex:1}
+.scroll{flex:1;overflow:auto;min-height:0}
+.ms{max-width:660px;margin:0 auto;padding:44px 32px 96px}
+.ms .no{font:400 14px var(--serif);color:var(--text-muted)}
+.ms h1,.dv h1{font:600 28px/1.4 var(--serif);margin:4px 0 30px;text-wrap:balance}
+.ms p.b{font:400 17px/2 var(--serif);text-indent:2em;margin-bottom:10px}
+.dv{max-width:980px;margin:0 auto;padding:26px 32px 72px}
+.dv h1{font-size:22px;margin:0 0 2px}.dv .lead{color:var(--text-muted);font-size:12px;margin-bottom:22px}
+.tb{width:100%;border-collapse:collapse}.tb td{padding:12px 12px 12px 0;vertical-align:top}.tb tr+tr td{border-top:1px solid color-mix(in srgb,var(--border-color) 60%,transparent)}
+.tb td:first-child{font-weight:500}.tb td:not(:first-child){font-size:12px;line-height:20px;color:var(--text-muted)}
+.wn{color:var(--status-warning)!important}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:18px 14px}
+.wall button{border-radius:12px;display:block;min-width:0}
+.wall svg{width:100%;aspect-ratio:4/3;border-radius:12px;display:block;transition:transform 200ms var(--ease-layout)}
+.wall button:hover svg{transform:translateY(-2px)}
+.wall b{display:block;font-weight:500;margin-top:8px}.wall span{font-size:12px;color:var(--text-muted)}
+.ent{display:flex;gap:26px;margin-bottom:26px;flex-wrap:wrap}.ent svg{width:210px;border-radius:14px;flex:none}.ent>div{flex:1;min-width:220px}
+.ent p,.para{line-height:1.9;margin-bottom:12px;max-width:62ch;color:var(--text-secondary)}
+.cols{display:grid;grid-template-columns:repeat(5,minmax(136px,1fr));gap:14px;overflow-x:auto;padding-bottom:12px}
+.cols h3{font:600 14px var(--serif);margin-bottom:2px}.cols .bt{font-size:12px;line-height:18px;padding:9px 11px;border-radius:9px;background:var(--bg-subtle);margin-top:6px}
+.cols .bt.p{background:none;box-shadow:inset 0 0 0 1px var(--border-color);color:var(--text-muted)}
+#stat{height:26px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:12px;color:var(--text-muted);white-space:nowrap}
+
+/* 浮层 */
+.pop{position:fixed;z-index:60;background:var(--bg-panel);border-radius:14px;box-shadow:0 0 0 1px color-mix(in srgb,var(--text-main) 8%,transparent),var(--shadow-float);padding:6px;animation:pop 130ms var(--ease-layout)}
+@keyframes pop{from{opacity:0;transform:translateY(-4px)}}
+.mn{min-width:204px}
+.mn button{width:100%;height:30px;padding:0 10px;border-radius:9px;display:flex;align-items:center;gap:10px;font-size:14px;white-space:nowrap}
+.mn button .ic{color:var(--text-muted)}
+.mn button:hover,.mn button:focus{background:var(--press);outline:none}
+.mn button .e{margin-left:auto;padding-left:18px;font-size:12px;color:var(--text-muted);display:flex}
+.mn button.red,.mn button.red .ic{color:var(--status-danger)}
+.mn button:disabled{opacity:.42;pointer-events:none}
+.mn hr{border:0;height:1px;margin:5px 10px;background:color-mix(in srgb,var(--border-color) 70%,transparent)}
+#flt{width:300px;padding:14px 16px 12px}
+#flt h3{font-size:12px;font-weight:500;color:var(--text-muted);margin:0 0 6px}
+.cc{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:14px}
+.cc button{height:26px;padding:0 9px;border-radius:8px;font-size:12px;display:flex;align-items:center;gap:6px;background:var(--bg-subtle)}
+.cc button:hover{background:var(--bg-hover)}.cc button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent-text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-main) 40%,transparent)}
+.sw{width:100%;display:flex;align-items:center;justify-content:space-between;height:32px;font-size:14px}
+.sw i{width:34px;height:20px;border-radius:10px;background:var(--border-strong);position:relative;transition:background 140ms}
+.sw i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:8px;background:#fff;transition:transform 160ms var(--ease-layout)}
+.sw[aria-checked=true] i{background:var(--accent-main)}.sw[aria-checked=true] i::after{transform:translateX(14px)}
+#flt footer{display:flex;justify-content:space-between;align-items:center;height:32px;margin-top:6px;font-size:12px;color:var(--text-muted)}
+#tip{position:fixed;z-index:70;max-width:250px;padding:7px 11px;border-radius:9px;background:var(--text-main);color:var(--bg-panel);font-size:12px;line-height:18px;pointer-events:none;opacity:0;transition:opacity 110ms}
+#tip.on{opacity:1}#tip b{display:block;font-weight:600}
+dialog{border:0;padding:24px;border-radius:20px;background:var(--bg-panel);color:var(--text-main);box-shadow:var(--shadow-float);margin:auto;width:400px;max-width:92vw}
+dialog::backdrop{background:rgb(20 16 10/.26)}
+dialog h2{font:600 17px var(--serif);margin-bottom:8px}
+dialog .act{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.fld{width:100%;height:36px;border:0;border-radius:10px;background:var(--bg-input);box-shadow:inset 0 0 0 1px var(--border-color);padding:0 12px;margin-top:8px}
+#fdlg{width:580px;height:540px;padding:20px}
+#fdlg[open]{display:flex;flex-direction:column}
+#fdlg .rs{flex:1;overflow:auto;margin:10px -8px 0}
+#fdlg .rs button{width:100%;padding:8px;border-radius:9px;display:grid;gap:1px}#fdlg .rs button:hover{background:var(--press)}
+#toast{position:fixed;bottom:44px;left:50%;transform:translate(-50%,8px);z-index:80;padding:8px 14px;border-radius:11px;background:var(--text-main);color:var(--bg-panel);font-size:12px;opacity:0;transition:opacity 160ms,transform 160ms;pointer-events:none}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+.paused *{animation-play-state:paused!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+@media (max-width:1320px){#bar .menu button:nth-child(n+4){display:none}}
+</style>
+</head>
+<body>
+<div id="demo" aria-label="演示控制"></div>
+<div id="app">
+  <div id="bar">
+    <div class="brand"><strong>NeuroBook</strong><span>星瑕</span><div class="menu"><button>文件</button><button>编辑</button><button>视图</button><button>帮助</button></div></div>
+    <button id="cmd"><span class="ic s" data-nb-icon="command"></span><span>搜索命令</span><span>⌘K</span></button>
+    <div class="mode"><button aria-pressed="false"><span class="ic s" data-nb-icon="gallery-vertical-end"></span>场景</button><button aria-pressed="true"><span class="ic s" data-nb-icon="columns-3"></span>IDE</button></div>
+  </div>
+  <div id="work">
+    <nav id="act" aria-label="活动栏"></nav>
+    <aside id="side" aria-label="左侧栏">
+      <section class="pane on" id="p-dir" aria-label="目录">
+        <div class="ph"><h2>目录</h2><span class="f3 mut" id="dcount"></span><span class="sp"></span>
+          <button class="ib" id="dfilter" aria-label="过滤章节" data-tip="按章名或章号过滤"><span class="ic" data-nb-icon="list-filter"></span></button>
+          <button class="ib" id="dnew" aria-label="新建" aria-haspopup="menu" data-tip="新建章或卷"><span class="ic" data-nb-icon="plus"></span></button>
+          <button class="ib" id="dmore" aria-label="更多" aria-haspopup="menu" data-tip="显示、查找、导出与面板"><span class="ic" data-nb-icon="ellipsis"></span></button>
+          <div class="find" id="dfind" hidden><span class="ic s" data-nb-icon="list-filter"></span><input aria-label="按章名或章号过滤" placeholder="章名或章号"><button aria-label="关闭过滤"><span class="ic s" data-nb-icon="x"></span></button></div>
+        </div>
+        <div class="sc" id="dsc"><div id="list" role="tree" aria-label="章节" aria-multiselectable="true"></div></div>
+        <div class="pf"><div id="df1"></div><div id="df2" class="off"></div></div>
+      </section>
+      <section class="pane" id="p-story" aria-label="故事">
+        <div class="ph"><h2>故事</h2><span class="sp"></span><button class="ib" id="smore" aria-label="更多" aria-haspopup="menu" data-tip="查找与面板"><span class="ic" data-nb-icon="ellipsis"></span></button></div>
+        <div class="sc">
+          <div class="sec" id="plot"></div>
+          <div id="canon">
+            <div class="sh stick" id="chead"></div>
+            <button id="gal"></button>
+            <div id="elist"></div>
+          </div>
+        </div>
+        <div class="pf"><div id="sf"></div></div>
+      </section>
+      <section class="pane" id="p-proj" aria-label="项目">
+        <div class="ph"><h2>项目</h2><span class="sp"></span><button class="ib" id="pmore" aria-label="更多" aria-haspopup="menu" data-tip="查找与面板"><span class="ic" data-nb-icon="ellipsis"></span></button></div>
+        <div class="sc" id="proj"></div>
+      </section>
+      <div id="sash" role="separator" aria-orientation="vertical" aria-label="调整侧栏宽度" tabindex="0"><span id="wtip"></span></div>
+    </aside>
+    <main id="main"></main>
+  </div>
+  <div id="stat"><span>星瑕 · 待处理 2</span><span>今日 0 字 · 故事线：按章节自动</span></div>
+</div>
+<div id="tip" role="tooltip"></div><div id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
+<dialog id="fdlg" aria-label="全书查找与替换"></dialog>
+
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ic=(n,c="")=>'<span class="ic '+c+'" data-nb-icon='+JSON.stringify(n)+'></span>';
+const hit=(s,q)=>{const i=q?s.toLowerCase().indexOf(q.toLowerCase()):-1;return i<0?esc(s):esc(s.slice(0,i))+"<mark>"+esc(s.slice(i,i+q.length))+"</mark>"+esc(s.slice(i+q.length))};
+const num=n=>n>=10000?(n/10000).toFixed(1).replace(/\.0$/,"")+" 万":n.toLocaleString("en-US");
+
+/* ---------- 数据 ---------- */
+const TEXT={1:["煎蛋被推到桌子中间，边缘已经凉了。","“我说过不吃煎蛋。”星瑾喝完牛奶，把椅子推回去，“晚上不用等我。”","门关上了。星瑕对着那只盘子坐了一会儿，回房，松开了认知滤镜。镜子里那个瘦高的少年像水面一样晃了晃，散开了，留下一个银白长发的女孩。","她把《如何做个好哥哥》带到阳台上。书里说，要多陪伴，要多倾听。没有一页讲，如果妹妹连早餐都不肯和你一起吃，该怎么办。","手机震了一下，是银行的月度提醒。做魔法少女那几年赚的钱，大半花在了研究上，剩下的还够两个人过日子。","她给彗发了消息：“问你件事。怎么做一个好姐姐？”","回复来得很快，一共五条。第一条写着：用钱说话，用行动办事。","星瑕盯着第五条看了很久，把它划掉了。"],
+2:["第一条最容易照做。星瑕去办了一张卡，存进一万，当作星瑾的零花钱。","出门前她把淡金色的长发拢进帽子，绕了半座城，找到星瑾小时候最喜欢的那家店，订了草莓蛋糕。店员问要写什么，她想了想，说：“给星瑾。”","回家之前，她在楼道里变回了哥哥的样子。","星瑾先看见蛋糕，然后看见压在蛋糕旁边的那张卡。","她没去碰那张卡，只用一根手指，把它慢慢推了回来。","“你走的那几年，一个电话都没有。”","她回了房间，门又关上了。","星瑕拿出那张清单。第二条，好像也不太对。"]};
+const SAMPLE=()=>[
+ {id:"v1",no:"第一卷",name:"伪装日常",ch:[
+  {id:1,t:"好哥哥真难当",w:501,st:"writing",d:9,b:13,s:"被软禁，靠彗做的魔偶逃脱；早餐，星瑾还在生气，出门上学；回房关掉滤镜，在阳台读《如何做个好哥哥》；联系彗，问怎么做一个好姐姐"},
+  {id:2,t:"用钱说话",w:335,st:"writing",d:10,b:12,s:"给星瑾一万零花钱、订她最喜欢的草莓蛋糕；星瑾不领情把卡推回来；回家前变回哥哥的样子"},
+  {id:3,t:"",w:0,st:"outline",d:0,b:2,s:"揭开父母的下落；星瑾在自己房间发现那只魔偶"}]},
+ {id:"v2",no:"第二卷",name:"穹顶之下",ch:[
+  {id:4,t:"家长会与旧账",w:0,st:"outline",d:0,b:2,s:"星瑕替星瑾开家长会，走廊撞见当年经手档案的旧部下；便利店帮星瑾挑创可贴"},
+  {id:5,t:"暗流初动",w:0,st:"outline",d:0,b:1,s:"魔法少女部巡检组突然下令重查旧址魔偶"}]}];
+const CN="一二三四五六七八九十".split("");
+const LONG=()=>{const v=SAMPLE();let id=100;const base=v.flatMap(x=>x.ch);
+  while(v.length<10){const k=v.length,ch=[];for(let i=0;i<18;i++){const st=k<7?"written":k===7&&i<4?["written","writing","pending","blank"][i]:"blank",b=6+(i*5+k)%9;
+    ch.push({id:id++,t:"",w:st==="written"?2800+(i*317+k*211)%1700:st==="writing"?1240:0,st,d:st==="written"?b:st==="writing"?4:0,b:st==="blank"?0:b,s:st==="blank"||st==="pending"?"":base[(i+k)%5].s})}
+    v.push({id:"v"+(k+1),no:"第"+CN[k]+"卷",name:"未命名",ch})}
+  return v};
+const CAT={"人物":"person","组织":"org","地点":"place","物品":"item","伏笔":"seed","知识点":"know","身份":"role","概念":"idea","剧情线":"line"};
+/* 名称,分类,目录分组,上级,出场卷,已出场,牵着伏笔,简介 */
+const E=[
+["星瑕","人物","人物","",1,1,1,"前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住"],
+["哥哥","身份","人物","星瑕",1,1,0,"认知滤镜幻化的男生样子，改不了身体，维持起来累"],
+["魔法少女（代号未定）","身份","人物","星瑕",1,1,0,"变身形态，带认知干扰；在官方时从没解除过变身"],
+["哥哥就是星瑕","知识点","人物","星瑕",1,1,0,"星瑕和彗知道，星瑾不知道"],
+["星瑕做过魔法少女","知识点","人物","星瑕",1,1,0,"星瑾六岁那年见过哥哥变身，后来忘了"],
+["那几年哥哥是被软禁","知识点","人物","星瑕",1,1,0,"星瑾误信哥哥那几年不想回家"],
+["软禁处留着的是魔偶","知识点","人物","星瑕",1,1,1,"星瑕和彗知道"],
+["星瑾","人物","人物","",1,1,1,"星瑕的妹妹，只认识“哥哥”，还在生哥哥的气"],
+["父母","人物","人物","",1,0,0,"在城市大灾难里“死亡”"],
+["父母没有死","知识点","人物","父母",1,0,0,"第 3 章计划揭开父母的下落"],
+["刻薄的亲戚","人物","人物","",1,0,0,"官方曾把星瑾安置在这里"],
+["魔法精灵（名字未定）","人物","人物","",1,0,0,"能展开面板的那位"],
+["彗","人物","人物","",1,1,1,"星瑕的好友，做魔偶帮她逃出软禁"],
+["魔法少女部（暂名）","组织","组织","",2,0,0,"对策委员会下的部门，其实是官方的外包组织"],
+["对策委员会","组织","组织","",1,1,0,"官方部门"],
+["联邦","组织","组织","",1,0,0,"蓝星的统一政府，社会的表层"],
+["蓝星","地点","地点","",1,1,0,"超凡启蒙早期；表层是联邦社会，里层是超凡世界"],
+["星家","地点","地点","",1,1,0,"兄妹现在住的地方"],
+["认知滤镜","概念","物品与概念","",1,1,0,"认知改变魔法，不能改变生理结构"],
+["超凡者的种类","概念","物品与概念","",1,0,0,"魔法少女、魔女、异能者、天使……"],
+["魔偶","物品","物品与概念","",1,1,1,"彗做的替身，星瑕靠它逃出软禁"],
+["《如何做个好哥哥》","物品","物品与概念","",1,1,0,"星瑕在读的书"],
+["做个好哥哥","剧情线","剧情线","",1,1,1,"星瑕想补偿妹妹，照着书和清单一条条试"],
+["兄妹的心结","剧情线","剧情线","",1,1,1,"星瑾以为哥哥那几年不想回家"],
+["官方的腐败","剧情线","剧情线","",2,0,0,"当年经手档案的人，在第二卷重新出现"],
+["双王","剧情线","剧情线","",2,0,0,"与父母的下落有关，还没定"],
+["星瑾不吃煎蛋","伏笔","伏笔","",1,1,1,"第 1 章早餐埋下"],
+["那张卡","伏笔","伏笔","",1,1,1,"第 2 章被推回来，计划在第 3 章回收"],
+["彗的五条建议","伏笔","伏笔","",1,1,1,"第 1 章埋下，第 2 章用到第二条"],
+["彗做的魔偶","伏笔","伏笔","",1,0,1,"第 3 章由星瑾发现"],
+["被划掉的第五条","伏笔","伏笔","",1,1,1,"第 1 章划掉，不打算回收"],
+["淡金色的头发","伏笔","伏笔","",1,1,1,"第 2 章提到，久未再提"]
+].map(([name,cat,grp,up,vol,app,fs,s],i)=>({id:i,name,cat,grp,up,vol,app,fs,s}));
+const STAMP={"星瑕":"瑕","星瑾":"瑾","父母":"亲","刻薄的亲戚":"戚","魔法精灵（名字未定）":"灵","彗":"彗"};
+/* 侧栏行尾只放得下八九个字，用这份短称；完整简介在提示、图鉴与设定页 */
+const BRIEF={"星瑕":"隐退的魔法少女","星瑾":"妹妹，还在生气","父母":"大灾难里“死亡”","刻薄的亲戚":"收留过星瑾","彗":"好友，做了魔偶"};
+const P={
+ net:{n:"因果网",i:"network",k:"36 拍",d:"36 拍的前因后果"},
+ arr:{n:"章节编排",i:"columns-3",k:"5 章",d:"把拍排进各章"},
+ time:{n:"时间轴",i:"calendar-days",k:36,d:"36 拍待落格"},
+ seed:{n:"伏笔",full:"伏笔账本",i:"bookmark",k:4,d:"4 条未回收，1 条久未提"},
+ know:{n:"秘密",full:"谁知道什么",i:"eye-off",k:5,d:"5 个秘密，1 处角色误信"},
+ open:{n:"待定",full:"待定与约束",i:"circle-help",k:9,d:"9 条待定，1 条已超期",warn:1},
+ goal:{n:"目标",full:"目标表",i:"target",k:4,d:"4 项人物阶段目标"}};
+const ROWS={
+ seed:[["那张卡","第 2 章埋下","计划第 3 章回收"],["彗做的魔偶","第 3 章细纲","答案：软禁处留着的是魔偶"],["星瑾不吃煎蛋","第 1 章埋下","隔 1 章提一次"],["淡金色的头发","第 2 章埋下","久未再提",1],["彗的五条建议","第 1 章埋下","已在第 2 章回收"],["被划掉的第五条","第 1 章埋下","不打算回收"]],
+ know:[["哥哥就是星瑕","星瑕、彗知道","星瑾不知道"],["星瑕做过魔法少女","星瑕、彗、魔法精灵知道","星瑾忘了"],["那几年哥哥是被软禁","星瑕、彗知道","星瑾误信：哥哥那几年不想回家",1],["父母没有死","父母知道","魔法精灵起了疑心"],["软禁处留着的是魔偶","星瑕、彗知道","星瑾第 3 章发现"]],
+ open:[["什么时候让星瑾知道那几年的事","最晚第 3 章","已超期",1],["父母以什么身份回来","双王，或失忆的普通人",""],["双王是谁","剧情线",""],["第 3 章的标题","目录",""],["魔法少女的代号","设定",""],["魔法精灵的名字","设定",""],["魔法少女部的正式名称","设定",""],["淡金色的头发怎么解释","伏笔",""],["第五条写了什么","伏笔",""]],
+ goal:[["做个好哥哥","星瑕","欠她的那几年"],["不让星瑾知道那几年的事","星瑕","和星瑾的目标冲突"],["弄清哥哥那几年去了哪","星瑾","第 2 章受挫",1],["帮星瑕当好姐姐","彗","次要"]]};
+
+/* ---------- 状态 ---------- */
+const S={view:"dir",set:"sample",vols:SAMPLE(),cur:1,sel:new Set(),anchor:null,shut:new Set(),compact:false,q:"",edit:null,
+ cv:"tree",cq:"",cfind:false,f:{cat:new Set(),vol:0,app:"",fs:false},gshut:new Set(["组织","地点","物品与概念","剧情线","伏笔","物品","知识点","身份","概念"]),eopen:new Set(),
+ sec:{plot:1,canon:1,file:1,chat:1,agent:0,ref:0},bind:true,xml:false,root:{book:1,user:1},chatTab:"open",chatq:"",chats:0,log:false,
+ main:{k:"ch",id:1},side:null,pin:new Set(),w:275};
+const all=()=>S.vols.flatMap(v=>v.ch), chOf=id=>all().find(c=>c.id===id), noOf=id=>all().findIndex(c=>c.id===id)+1;
+const title=c=>c.t||"第 "+noOf(c.id)+" 章", total=()=>all().reduce((a,c)=>a+c.w,0);
+const pad=n=>String(n).padStart(2,"0");
+
+/* ---------- 目录 ---------- */
+const stText=c=>({outline:"细纲",blank:"未写",pending:"读取中"}[c.st]||num(c.w)+" 字");
+function card(c){
+  const n=noOf(c.id),ed=S.edit===c.id;
+  const beats=c.b?`<div class="beats" aria-label="已写 ${c.d} 拍，共 ${c.b} 拍"><span class="st">${Array.from({length:c.b},(_,i)=>`<u class="${i<c.d?"d":""}"></u>`).join("")}</span>${c.d}/${c.b} 拍</div>`:"";
+  return `<div class="ch" role="treeitem" tabindex="${c.id===S.cur?0:-1}" data-id="${c.id}"><span class="sheet"></span>
+  <div class="ct"><span class="no"><i>${pad(n)}</i>${ic("check","s")}</span>${ed?`<input class="ren" aria-label="章名" value="${esc(c.t)}" placeholder="第 ${n} 章">`:`<span class="tt ell ${c.t?"":"none"}">${hit(title(c),S.q)}</span>`}
+  <span class="slot"><button class="ib" tabindex="-1" data-more aria-label="${esc(title(c))}的操作">${ic("ellipsis")}</button><span class="m">${stText(c)}</span></span></div>
+  <div class="fold body ${S.compact?"shut":""}"><div>${c.s?`<p class="sum">${esc(c.s)}</p>`:""}${beats}</div></div></div>`;
+}
+function renderDir(){
+  const q=S.q.trim(),n=all().length;let shown=0;
+  $("#dcount").textContent=n?n+" 章":"";
+  const html=S.vols.map(v=>{
+    const cs=v.ch.filter(c=>!q||title(c).toLowerCase().includes(q.toLowerCase())||String(noOf(c.id))===q||pad(noOf(c.id))===q);shown+=cs.length;
+    if(q&&!cs.length)return"";
+    const w=v.ch.reduce((a,c)=>a+c.w,0),done=v.ch.filter(c=>c.w).length,shut=!q&&S.shut.has(v.id);
+    return `<div class="vol" data-v="${v.id}"><button class="vh" aria-expanded="${!shut}" data-tip="${done}/${v.ch.length} 章有正文"><b class="ell">${v.no} · ${esc(v.name)}</b><span class="f3">${v.ch.length} 章<span class="dotsep"> · </span>${num(w)} 字</span>${ic("chevron-down","xs chev")}</button>
+    <div class="fold vb ${shut?"shut":""}"><div role="group">${cs.map(card).join("")||`<p class="f3 mut" style="padding:8px 12px">这一卷还没有章节</p>`}</div></div></div>`}).join("");
+  $("#list").className=S.compact?"compact":"";
+  $("#list").innerHTML=!n&&!S.vols.length?`<div class="empty"><b>从第一章开始</b><p>可以先写正文，也可以先列细纲。</p><button class="btn" data-first>新建第一章</button></div>`
+    :shown||!q?html:`<div class="empty"><b>没有匹配的章节</b><p>这里只找章名和章号。</p><button class="lk" data-full>在全书正文里查找</button></div>`;
+  S.shown=shown;syncDir();dirFoot();
+  const r=$(".ren");if(r){r.focus();r.select()}
+}
+function syncDir(slideFrom){
+  $$(".ch").forEach(el=>{const id=+el.dataset.id,cur=id===S.cur,was=el.classList.contains("cur");
+    el.classList.toggle("cur",cur);el.classList.toggle("sel",S.sel.has(id));el.tabIndex=cur?0:-1;
+    el.setAttribute("aria-selected",S.sel.has(id));cur?el.setAttribute("aria-current","true"):el.removeAttribute("aria-current");
+    if(cur&&!was&&slideFrom&&!matchMedia("(prefers-reduced-motion:reduce)").matches){
+      const a=slideFrom,b=el.getBoundingClientRect();
+      if(Math.abs(a.top-b.top)<900)$(".sheet",el).animate([{transform:`translateY(${a.top-b.top}px) scaleY(${a.height/b.height})`},{transform:"none"}],{duration:280,easing:"cubic-bezier(.23,1,.32,1)"});
+    }});
+  if(!$('.ch[tabindex="0"]')){const f=$(".ch");if(f)f.tabIndex=0}
+}
+function dirFoot(){
+  const m=S.sel.size>1;
+  $("#df1").innerHTML=S.q?`<span>找到 ${S.shown}/${all().length} 章</span><span class="sp"></span>`:
+   `<span>全书 ${num(total())} 字</span><span>今日 0 字</span><span class="sp"></span><button class="ib" data-den aria-pressed="${S.compact}" aria-label="紧凑目录" data-tip="${S.compact?"换成卡片摘要":"换成紧凑目录"}">${ic("rows-3")}</button><button class="ib" data-loc aria-label="定位当前章" data-tip="定位当前章">${ic("locate-fixed")}</button>`;
+  if(m)$("#df2").innerHTML=`<span>已选 ${S.sel.size} 章</span><span class="sp"></span><button class="lk" data-mv>移到…</button><button class="lk" data-del style="color:var(--status-danger)">删除</button><button class="ib" data-unsel aria-label="取消选择">${ic("x")}</button>`;
+  $("#df1").classList.toggle("off",m);$("#df2").classList.toggle("off",!m);
+}
+function density(v){if(S.compact===v)return;S.compact=v;$("#list").classList.toggle("compact",v);$$(".ch .body").forEach(b=>b.classList.toggle("shut",v));dirFoot()}
+function foldAnim(f,shut){f.classList.add("mv");f.classList.toggle("shut",shut);setTimeout(()=>f.classList.remove("mv"),260)}
+function locate(){
+  show("dir");if(S.q){closeFilter()}
+  const v=S.vols.find(v=>v.ch.some(c=>c.id===S.cur));if(!v)return;
+  if(S.shut.delete(v.id))renderDir();
+  const el=$(`.ch[data-id="${S.cur}"]`),sc=$("#dsc");if(!el)return;
+  const y=el.getBoundingClientRect().top-sc.getBoundingClientRect().top+sc.scrollTop-sc.clientHeight/3;
+  sc.scrollTo({top:y,behavior:Math.abs(y-sc.scrollTop)>1600?"auto":"smooth"});
+  $(".sheet",el).animate([{transform:"none"},{transform:"translateY(-3px)"},{transform:"none"}],{duration:320,delay:180,easing:"ease-out"});
+}
+function addCh(vid,at){
+  if(!S.vols.length)S.vols.push({id:"n"+Date.now(),no:"第一卷",name:"未命名",ch:[]});
+  const v=S.vols.find(v=>v.id===vid)||S.vols.find(v=>v.ch.some(c=>c.id===S.cur))||S.vols.at(-1);
+  const c={id:Date.now(),t:"",w:0,st:"blank",d:0,b:0,s:""};v.ch.splice(at??v.ch.length,0,c);S.shut.delete(v.id);if(S.q)closeFilter();
+  S.edit=c.id;S.cur=c.id;open({k:"ch",id:c.id});renderDir();$(`.ch[data-id="${c.id}"]`).scrollIntoView({block:"nearest"});$(".ren").focus();
+}
+function addVol(){const k=S.vols.length;ask({h:"新建卷",field:"卷名",ok:"新建",run:v=>{S.vols.push({id:"n"+Date.now(),no:"第"+(CN[k]||k+1)+"卷",name:v||"未命名",ch:[]});renderDir();$("#dsc").scrollTop=1e6}})}
+function badName(v,id){v=v.trim();if(/[\/\\:]/.test(v))return"章名不能包含 / \\ :";const o=v&&all().find(c=>c.id!==id&&c.t===v);return o?"第 "+noOf(o.id)+" 章已经用了这个名字":""}
+function endEdit(save){
+  const r=$(".ren");if(!r||S.edit==null)return;const c=chOf(S.edit);
+  if(save&&badName(r.value,c.id)){r.focus();return}
+  S.edit=null;if(save)c.t=r.value.trim();renderDir();renderMain();renderProj();$(`.ch[data-id="${c.id}"]`)?.focus();
+}
+function move(ids,vid){const moved=all().filter(c=>ids.includes(c.id));S.vols.forEach(v=>v.ch=v.ch.filter(c=>!ids.includes(c.id)));S.vols.find(v=>v.id===vid).ch.push(...moved);S.sel.clear();renderDir();renderMain();renderProj()}
+function shift(id,d){const v=S.vols.find(v=>v.ch.some(c=>c.id===id)),i=v.ch.findIndex(c=>c.id===id);[v.ch[i],v.ch[i+d]]=[v.ch[i+d],v.ch[i]];renderDir();renderMain();renderProj()}
+function del(ids){ask({h:ids.length>1?`删除选中的 ${ids.length} 章？`:`删除“${title(chOf(ids[0]))}”？`,p:"正文和细纲会一起删除，可以在版本历史里找回。",ok:"删除",red:1,run(){
+  S.vols.forEach(v=>v.ch=v.ch.filter(c=>!ids.includes(c.id)));S.sel.clear();if(!chOf(S.cur))S.cur=all()[0]?.id??null;if(S.main.k==="ch"&&!chOf(S.main.id))S.main={k:"ch",id:S.cur};if(S.side?.k==="ch"&&!chOf(S.side.id))S.side=null;
+  renderDir();renderMain();renderProj();say(`已删除 ${ids.length} 章`)}})}
+function chMenu(el,at){
+  const id=+el.dataset.id,v=S.vols.find(v=>v.ch.some(c=>c.id===id)),i=v.ch.findIndex(c=>c.id===id);
+  if(S.sel.size>1&&S.sel.has(id)){const ids=[...S.sel];return menu(at,[{t:`把 ${ids.length} 章移到`,i:"move-right",sub:S.vols.map(v=>({t:v.no+" "+v.name,run:()=>move(ids,v.id)}))},0,{t:"删除",i:"trash-2",red:1,run:()=>del(ids)}])}
+  el.classList.add("menu");
+  menu(at,[{t:"打开",i:"file-text",run:()=>open({k:"ch",id})},{t:"在侧边打开",i:"columns-2",run:()=>open({k:"ch",id},1)},{t:"版本历史",i:"history",run:()=>open({k:"hist",id},1)},0,
+   {t:"在后面新建章",i:"file-plus",run:()=>addCh(v.id,i+1)},{t:"重命名",i:"pencil",e:"F2",run(){S.edit=id;renderDir()}},
+   {t:"上移",i:"arrow-up",off:!i,run:()=>shift(id,-1)},{t:"下移",i:"arrow-down",off:i===v.ch.length-1,run:()=>shift(id,1)},
+   {t:"移到其他卷",i:"move-right",off:S.vols.length<2,sub:S.vols.filter(x=>x!==v).map(x=>({t:x.no+" "+x.name,run:()=>move([id],x.id)}))},0,{t:"删除",i:"trash-2",red:1,run:()=>del([id])}],()=>el.classList.remove("menu"));
+}
+function closeFilter(){S.q="";$("#dfind input").value="";$("#dfind").hidden=true;$("#dfilter").setAttribute("aria-pressed","false");renderDir()}
+$("#dfilter").onclick=()=>{if(!$("#dfind").hidden)return closeFilter();$("#dfind").hidden=false;$("#dfilter").setAttribute("aria-pressed","true");$("#dfind input").focus()};
+$("#dfind input").oninput=e=>{S.q=e.target.value;renderDir()};
+$("#dfind input").onkeydown=e=>{if(e.key==="Escape"){closeFilter();$("#dfilter").focus()}if(e.key==="ArrowDown"){e.preventDefault();$(".ch")?.focus()}};
+$("#dfind button").onclick=()=>{closeFilter();$("#dfilter").focus()};
+const panelItems=()=>[{t:$("#side").classList.contains("float")?"停靠面板":"浮动面板",i:"picture-in-picture-2",run(){$("#side").classList.remove("max");$("#side").classList.toggle("float")}},{t:$("#side").classList.contains("max")?"还原面板":"最大化面板",i:"maximize-2",run(){$("#side").classList.remove("float");$("#side").classList.toggle("max")}}];
+const findItem={t:"全书查找与替换",i:"text-search",e:"⇧⌘F",run:()=>findAll()};
+$("#dnew").onclick=e=>menu(e.currentTarget,[{t:"新建章",i:"file-plus",run:()=>addCh()},{t:"新建卷",i:"folder-plus",run:addVol}]);
+$("#dmore").onclick=e=>menu(e.currentTarget,[{t:"卡片摘要",i:"rows-2",ck:!S.compact,run:()=>density(false)},{t:"紧凑目录",i:"rows-3",ck:S.compact,run:()=>density(true)},{t:"折叠全部卷",i:"chevrons-down-up",run(){S.vols.forEach(v=>S.shut.add(v.id));renderDir()}},0,findItem,
+ {t:"导出作品",i:"download",sub:["EPUB","Markdown","TXT"].map(t=>({t,run:()=>say(`已导出《星瑕》${t}`)}))},0,...panelItems()]);
+$("#smore").onclick=$("#pmore").onclick=e=>menu(e.currentTarget,[findItem,0,...panelItems()]);
+$("#list").addEventListener("click",e=>{
+  if(e.target.closest("[data-first]"))return addCh();
+  if(e.target.closest("[data-full]"))return findAll(S.q);
+  const vh=e.target.closest(".vh");
+  if(vh){if(S.q)return;const id=vh.parentNode.dataset.v,s=!S.shut.has(id);s?S.shut.add(id):S.shut.delete(id);vh.setAttribute("aria-expanded",!s);foldAnim(vh.nextElementSibling,s);return}
+  const el=e.target.closest(".ch");if(!el||e.target.closest(".ren"))return;const id=+el.dataset.id;
+  if(e.target.closest("[data-more]"))return chMenu(el,e.target.closest("[data-more]"));
+  if(e.ctrlKey||e.metaKey){if(!S.sel.size&&S.anchor==null&&id!==S.cur)S.sel.add(S.cur);S.sel.has(id)?S.sel.delete(id):S.sel.add(id);S.anchor=id;syncDir();return dirFoot()}
+  if(e.shiftKey){const ids=$$(".ch").map(x=>+x.dataset.id),a=ids.indexOf(S.anchor??S.cur),b=ids.indexOf(id);S.sel=new Set(ids.slice(Math.min(a,b),Math.max(a,b)+1));syncDir();return dirFoot()}
+  S.sel.clear();S.anchor=null;dirFoot();el.focus({preventScroll:true});open({k:"ch",id});
+});
+$("#list").addEventListener("dblclick",e=>{const el=e.target.closest(".ch");if(!el||e.target.closest("button,input"))return;S.pin.add(+el.dataset.id);renderMain();$("#main .scroll").focus()});
+$("#list").addEventListener("contextmenu",e=>{const el=e.target.closest(".ch");if(!el)return;e.preventDefault();chMenu(el,{x:e.clientX,y:e.clientY})});
+$("#list").addEventListener("input",e=>{const r=e.target;if(!r.matches(".ren"))return;const m=badName(r.value,S.edit),h=r.closest(".ch");r.classList.toggle("bad",!!m);r.setAttribute("aria-invalid",!!m);$(".err",h)?.remove();if(m)h.insertAdjacentHTML("beforeend",`<span class="err" role="alert">${esc(m)}</span>`)});
+$("#list").addEventListener("focusout",e=>{if(e.target.matches(".ren")&&S.edit!=null&&e.target.isConnected)setTimeout(()=>{if(S.edit!=null&&document.activeElement!==$(".ren")){const r=$(".ren");endEdit(r&&!badName(r.value,S.edit))}})});
+$("#list").addEventListener("keydown",e=>{
+  if(e.target.matches(".ren")){if(e.isComposing)return;if(e.key==="Enter")endEdit(true);if(e.key==="Escape"){e.stopPropagation();endEdit(false)}return}
+  const el=e.target.closest(".ch");if(!el||e.target!==el)return;const a=$$(".ch").filter(x=>x.offsetParent&&getComputedStyle(x).visibility!=="hidden"),i=a.indexOf(el);
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();a[i+(e.key==="ArrowDown"?1:-1)]?.focus()}
+  if(e.key==="Enter"||e.key===" "){e.preventDefault();open({k:"ch",id:+el.dataset.id})}
+  if(e.key==="F2"){S.edit=+el.dataset.id;renderDir()}
+  if(e.key==="Delete")del(S.sel.size>1?[...S.sel]:[+el.dataset.id]);
+  if(e.key==="Escape"&&S.sel.size){S.sel.clear();syncDir();dirFoot()}
+});
+$("#p-dir .pf").onclick=e=>{const b=e.target.closest("button");if(!b)return;
+  if("den"in b.dataset){density(!S.compact);$("[data-den]").focus()}if("loc"in b.dataset)locate();if("unsel"in b.dataset){S.sel.clear();S.anchor=null;syncDir();dirFoot()}
+  if("del"in b.dataset)del([...S.sel]);if("mv"in b.dataset)menu(b,S.vols.map(v=>({t:v.no+" "+v.name,run:()=>move([...S.sel],v.id)})))};
+
+/* ---------- 图鉴小画：每类一种画法 ---------- */
+const HAIR={"星瑕":["#e4e0dc","#7d8ea0"],"星瑾":["#5d4438","#b98377"],"彗":["#d3b36c","#6f8175"],"刻薄的亲戚":["#6d675f","#97836a"],"父母":["#a79c8d","#b5a999"]};
+function art(e){
+  const i=e.id,bg={"人物":"#d9c7b6","组织":"#c5ced4","地点":"#c9d3bd","物品":"#e0d0a8","概念":"#cdc6d8","剧情线":"#dec5c9","伏笔":"#bdd1cf","知识点":"#d3ccbf","身份":"#e2c7b1"}[e.cat];
+  const ink={"组织":"#53677a","地点":"#617a55","物品":"#86682f","概念":"#6f6290","剧情线":"#8c5667","伏笔":"#3b7175","知识点":"#6d6457","身份":"#a4653f"}[e.cat]||"#8c5a46";
+  let g="";
+  const man=(x,h,c,s=1)=>`<g transform="translate(${x} ${90-90*s}) scale(${s})"><path d="M40 40Q43 17 60 17t20 23q4 26 3 42H37q-1-16 3-42z" fill="${h}"/><path d="M30 92q4-24 30-24t30 24z" fill="${c}"/><path d="M55 58h10v12q-5 5-10 0z" fill="#e9cfbb"/><ellipse cx="60" cy="45" rx="12" ry="15" fill="#f1dccb"/><path d="M46 45q0-20 14-20t14 20q-4-9-10-12-8 7-18 12z" fill="${h}"/></g>`;
+  if(e.cat==="人物")g=e.name==="父母"?man(-18,"#8f8577","#a39685",.94)+man(20,"#a39785","#bdb09d",.86):e.name.includes("精灵")?`<circle cx="60" cy="46" r="30" fill="#efe5cf"/><path d="M58 46Q34 18 30 38t28 14zM62 46q24-28 28-8T62 52z" fill="#a8b8ae"/><circle cx="60" cy="50" r="9" fill="#c89d55"/>`:man(0,...(HAIR[e.name]||["#8a7a6a","#a99a88"]));
+  if(e.cat==="组织")g=i%3===0?`<path d="M26 74V44l34-20 34 20v30z" fill="${ink}" opacity=".85"/><path d="M36 74V50h7v24zm13 0V50h7v24zm15 0V50h7v24zm13 0V50h7v24z" fill="${bg}"/>`:i%3===1?`<circle cx="60" cy="45" r="25" fill="none" stroke="${ink}" stroke-width="5"/><path d="M60 26l5 13h14l-11 8 4 14-12-9-12 9 4-14-11-8h14z" fill="${ink}"/>`:`<path d="M20 76h80M30 76V38h14v38m4 0V26h20v50m6 0V44h16v32" fill="${ink}" stroke="${ink}" stroke-width="2" opacity=".8"/>`;
+  if(e.cat==="地点")g=e.name==="蓝星"?`<circle cx="60" cy="45" r="28" fill="#6d8f98"/><path d="M36 34q14-14 22-4t-4 14-16 8zM62 52q14-8 20 0-4 14-16 18-8-8-4-18z" fill="#bcc99f"/><ellipse cx="60" cy="45" rx="42" ry="9" fill="none" stroke="#8a6f43" stroke-width="2" transform="rotate(-14 60 45)"/>`:`<circle cx="86" cy="26" r="9" fill="#dfa65e"/><path d="M0 70q30-16 60-4t60-6v30H0z" fill="#8ea37c"/><path d="M38 72V46l20-15 20 15v26z" fill="#efe4d0"/><path d="M34 48l24-19 24 19" fill="none" stroke="#8c5a46" stroke-width="5"/><path d="M53 72V56h10v16z" fill="#8c5a46"/>`;
+  if(e.cat==="物品")g=e.name==="魔偶"?`<circle cx="60" cy="30" r="13" fill="#f1e3c8"/><path d="M46 44h28l5 30H41z" fill="${ink}"/><path d="M46 48L28 62m46-14l18 14" stroke="#f1e3c8" stroke-width="6" stroke-linecap="round"/><path d="M55 29h2m7 0h2M60 0v17" stroke="#5a4622" stroke-width="2" stroke-linecap="round"/>`:`<path d="M60 26q-16-9-34-3v46q18-6 34 3 16-9 34-3V23q-18-6-34 3z" fill="#f6ecd5"/><path d="M60 26v46M33 34q10-2 19 2M33 44q10-2 19 2M68 36q9-4 19-2M68 46q9-4 19-2" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  if(e.cat==="概念")g=[30,21,12].map((r,k)=>`<circle cx="${60+(k-1)*(i%2?5:-5)}" cy="45" r="${r}" fill="${ink}" opacity="${.2+k*.24}"/>`).join("");
+  if(e.cat==="剧情线")g=[0,1,2].map(k=>`<path d="M-4 ${30+k*14}C30 ${4+k*30+i%3*6} 74 ${84-k*26} 124 ${26+k*18}" fill="none" stroke="${ink}" stroke-width="${4-k}" opacity="${.9-k*.26}"/>`).join("")+`<circle cx="62" cy="45" r="5" fill="#f5e8df"/>`;
+  if(e.cat==="伏笔")g=`<path d="M-4 ${56+i%3*6}Q28 ${20+i%4*7} 56 46t30-8q-6-18-20-6t2 24 56-8" fill="none" stroke="${ink}" stroke-width="3.5" stroke-linecap="round"/><circle cx="${32+i%5*4}" cy="${70-i%4*4}" r="4" fill="#c67d4b"/>`;
+  if(e.cat==="知识点")g=`<path d="M18 46q42-40 84 0-42 38-84 0z" fill="#eee7da"/><circle cx="60" cy="45" r="15" fill="${ink}"/><path d="M60 38a5 5 0 013 9l2 8H55l2-8a5 5 0 013-9z" fill="#eee7da"/>`;
+  if(e.cat==="身份")g=`<path d="M60 16q26 0 26 28T60 78z" fill="${ink}"/><path d="M60 16q-26 0-26 28t26 34z" fill="#f3e2d1"/><path d="M44 42q5-4 10 0" stroke="${ink}" stroke-width="3" fill="none"/><path d="M66 42q5-4 10 0" stroke="#f3e2d1" stroke-width="3" fill="none"/>`;
+  return `<svg class="art" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="120" height="90" fill="${bg}"/>${g}</svg>`;
+}
+
+/* ---------- 故事 ---------- */
+const MINI={net:`<svg viewBox="0 0 124 46" fill="none" stroke="currentColor" aria-hidden="true"><path d="M16 24C30 8 34 9 46 12S66 34 78 33s20-14 32-15M16 24c14 12 20 14 34 13s18-4 28-4M46 12c14-4 22-3 34 0" opacity=".45"/><g fill="var(--bg-panel)" stroke-width="1.5"><circle cx="16" cy="24" r="4"/><circle cx="46" cy="12" r="3.5"/><circle cx="50" cy="37" r="3.5"/><circle cx="80" cy="12" r="3"/><circle cx="110" cy="18" r="3.5"/></g><circle cx="78" cy="33" r="5" fill="var(--accent-main)" stroke="none"/></svg>`,
+ arr:`<svg viewBox="0 0 124 46" fill="currentColor" aria-hidden="true">${[7,6,2,2,1].map((n,x)=>Array.from({length:n},(_,y)=>`<rect x="${13+x*21}" y="${2+y*6.2}" width="16" height="4" rx="1.5" ${x<2&&y<n-(x?1:2)?'fill="var(--accent-main)" opacity=".75"':'opacity=".32"'}/>`).join("")).join("")}</svg>`};
+const secT=(k,t)=>`<button class="t" data-sec="${k}" aria-expanded="${!!S.sec[k]}">${t}${ic("chevron-down","xs chev")}</button>`;
+function renderPlot(){
+  const sp=k=>`<button class="ib split" data-side="${k}" aria-label="在侧边打开${P[k].full||P[k].n}" data-tip="在侧边打开">${ic("columns-2","s")}</button>`;
+  const cv=k=>`<div class="tile cv" data-k="${k}"><button data-open="${k}" data-tip="${P[k].d}">${MINI[k]}<span class="cap"><span class="n">${P[k].n}</span><span class="k">${P[k].k}</span></span></button>${sp(k)}</div>`;
+  const tk=k=>`<div class="tile tk" data-k="${k}"><button data-open="${k}" data-tip="${P[k].d}" data-tt="${P[k].full||P[k].n}">${ic(P[k].i,"s")}<span class="n">${P[k].n}</span><span class="k">${P[k].k}</span></button>${sp(k)}</div>`;
+  $("#plot").innerHTML=`<div class="sh">${secT("plot","剧情")}</div><div class="fold ${S.sec.plot?"":"shut"}"><div style="display:grid;gap:6px"><div class="two">${cv("net")}${cv("arr")}</div>
+  <div class="tile tk warn" data-k="open"><button data-open="open" data-tip="${P.open.d}" data-tt="${P.open.full}">${ic("circle-help","s w")}<span class="n">待定</span><span class="sub">1 条已超期</span><span class="k">9</span></button>${sp("open")}</div>
+  <div class="two">${["time","seed","know","goal"].map(tk).join("")}</div></div></div>`;
+}
+const fOn=()=>!!(S.f.cat.size||S.f.vol||S.f.app||S.f.fs), match=e=>{const q=S.cq.trim().toLowerCase(),f=S.f;
+  return(!q||(e.name+e.s).toLowerCase().includes(q))&&(!f.cat.size||f.cat.has(e.cat))&&(!f.vol||e.vol===f.vol)&&(!f.app||(f.app==="y")===!!e.app)&&(!f.fs||e.fs)};
+function renderCHead(){
+  $("#chead").innerHTML=`${secT("canon","设定")}<span class="tx"><button data-cv="tree" data-t="目录树" aria-pressed="${S.cv==="tree"}">目录树</button><button data-cv="cat" data-t="按分类" aria-pressed="${S.cv==="cat"}">按分类</button></span><span class="sp"></span>
+  <button class="ib" data-cs aria-label="搜索设定" data-tip="搜索设定">${ic("search")}</button><button class="ib" data-cf aria-haspopup="dialog" aria-pressed="${fOn()}" aria-label="筛选设定" data-tip="筛选设定">${ic("funnel")}</button><button class="ib" data-ca aria-label="新建设定" data-tip="新建设定">${ic("plus")}</button>
+  <div class="find" ${S.cfind?"":"hidden"}>${ic("search","s")}<input aria-label="搜索设定" placeholder="名字、别名或简介" value="${esc(S.cq)}"><button data-cx aria-label="关闭搜索">${ic("x","s")}</button></div>`;
+}
+function renderCanon(){
+  const on=fOn()||S.cq.trim(),hits=E.filter(match),keep=new Set(hits.map(e=>e.name));
+  const st=e=>`style="--c:var(--c-${CAT[e.cat]})"`;
+  const row=(e,kid)=>{const kids=S.cv==="tree"?E.filter(x=>x.up===e.name&&(!on||keep.has(x.name))):[],op=on||S.eopen.has(e.name),pr=e.cat==="人物";
+    return `<div class="er ${kid?"kid":pr?"":"leaf"}" role="treeitem" tabindex="0" data-e="${e.id}" data-tip="${esc(e.s)}" ${kids.length?`aria-expanded="${!!op}"`:""} ${st(e)}>${pr?`<span class="stamp">${STAMP[e.name]||esc(e.name[0])}</span>`:'<span class="dot" style="margin:0 6px"></span>'}<span class="nm ell ${e.name.length>5?"long":""}">${hit(e.name,S.cq.trim())}</span><span class="ds ell">${kid||e.name.length>7?"":esc(BRIEF[e.name]||(e.cat==="人物"?e.s:""))}</span>${kids.length?`<button class="tg" tabindex="-1" data-kids aria-label="展开${e.name}的下级">${ic(op?"chevron-down":"chevron-right","xs")}</button>`:""}</div>${kids.length&&op?kids.map(k=>row(k,1)).join(""):""}`};
+  const tree=S.cv==="tree",gs=tree?["人物","组织","地点","物品与概念","剧情线","伏笔"]:Object.keys(CAT);
+  const gc={"物品与概念":"item"};
+  $("#elist").innerHTML=gs.map(g=>{const inn=E.filter(e=>(tree?e.grp:e.cat)===g),h=inn.filter(e=>keep.has(e.name));if(on&&!h.length)return"";
+    const shut=!on&&S.gshut.has(g),roots=tree?inn.filter(e=>!e.up&&(!on||keep.has(e.name)||h.some(x=>x.up===e.name))):h;
+    return `<div><button class="gh" data-g="${g}" aria-expanded="${!shut}" style="--c:var(--c-${gc[g]||CAT[g]})"><span class="dot"></span>${g}<span class="f3">${on?h.length:tree?roots.length:inn.length}</span>${ic("chevron-down","xs chev")}</button>${shut?"":roots.map(e=>row(e)).join("")}</div>`}).join("")||`<div class="empty" style="padding:24px 8px"><b>没有符合条件的设定</b><button class="lk" data-clr>清除条件</button></div>`;
+  $("#gal").innerHTML=`<span class="col">${["星瑕","蓝星","魔偶","彗"].map(n=>art(E.find(e=>e.name===n))).join("")}</span><span class="w"><b class="ell">世界观图鉴墙</b><span class="f3 mut">${E.length} 条设定</span></span>${ic("arrow-right","s mut")}`;
+  $("#gal").hidden=$("#elist").hidden=!S.sec.canon;
+  $("#sf").innerHTML=on?`<span>命中 ${hits.length}/${E.length}</span><span class="sp"></span><button class="lk" data-clr>清除条件</button>`:`<span>36 拍</span><span>${E.length} 条设定</span>`;
+  $("[data-cf]").setAttribute("aria-pressed",fOn());syncOpen();
+}
+const clr=()=>{S.f={cat:new Set(),vol:0,app:"",fs:false};S.cq="";S.cfind=false;renderCHead();renderCanon();if(!$("#flt")?.hidden)drawFlt()};
+function drawFlt(){
+  const p=$("#flt");if(!p)return;const b=(k,v,t,on,d="")=>`<button data-f="${k}" data-v="${v}" aria-pressed="${on}">${d}${t}</button>`,f=S.f;
+  p.innerHTML=`<h3>分类</h3><div class="cc">${Object.keys(CAT).map(c=>b("cat",c,c,f.cat.has(c),`<span class="dot" style="--c:var(--c-${CAT[c]})"></span>`)).join("")}</div><h3>卷次</h3><div class="cc">${b("vol",0,"全部",!f.vol)}${b("vol",1,"第一卷",f.vol===1)}${b("vol",2,"第二卷",f.vol===2)}</div><h3>出场</h3><div class="cc">${b("app","","全部",!f.app)}${b("app","y","已出场",f.app==="y")}${b("app","n","未出场",f.app==="n")}</div>
+  <button class="sw" role="switch" aria-checked="${f.fs}" data-f="fs">只看牵着伏笔的<i></i></button><footer><span>命中 ${E.filter(match).length}/${E.length}</span><button class="lk" data-clr ${fOn()?"":"disabled style='opacity:.4'"}>清除条件</button></footer>`;
+}
+function openFlt(btn){
+  closeAll();const p=document.createElement("div");p.id="flt";p.className="pop";p.setAttribute("role","dialog");p.setAttribute("aria-label","筛选设定");document.body.append(p);drawFlt();place(p,btn);layers=[p];back=btn;btn.setAttribute("aria-expanded","true");onClose=()=>$("[data-cf]").removeAttribute("aria-expanded");
+  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const f=S.f,k=b.dataset.f,v=b.dataset.v;
+    if("clr"in b.dataset)S.f={cat:new Set(),vol:0,app:"",fs:false};else if(k==="cat")f.cat.has(v)?f.cat.delete(v):f.cat.add(v);else if(k==="vol")f.vol=+v;else if(k==="app")f.app=v;else if(k==="fs")f.fs=!f.fs;
+    drawFlt();renderCanon();(k?$(`#flt [data-f="${k}"]${v!=null?`[data-v="${v}"]`:""}`):$("#flt button"))?.focus()};
+  $("button",p).focus({focusVisible:false});
+}
+function newEntry(){ask({h:"新建设定",field:"名字",sel:Object.keys(CAT),ok:"新建",need:1,run(v,cat){const e={id:E.length,name:v,cat,grp:{"物品":"物品与概念","概念":"物品与概念","身份":"人物","知识点":"人物"}[cat]||cat,up:"",vol:1,app:0,fs:0,s:"还没有简介"};E.push(e);S.gshut.delete(S.cv==="tree"?e.grp:cat);renderCanon();open({k:"ent",id:e.id})}})}
+function entMenu(el,at){const e=E[+el.dataset.e];menu(at,[{t:"打开",i:"file-text",run:()=>open({k:"ent",id:e.id})},{t:"在侧边打开",i:"columns-2",run:()=>open({k:"ent",id:e.id},1)},{t:"在图鉴墙里查看",i:"layout-grid",run:()=>open({k:"wall"})},0,{t:"重命名",i:"pencil",run:()=>ask({h:"重命名设定",field:"名字",val:e.name,need:1,ok:"保存",run(v){E.forEach(x=>{if(x.up===e.name)x.up=v});if(STAMP[e.name])STAMP[v]=STAMP[e.name];e.name=v;renderCanon();renderMain()}})},{t:"新建设定",i:"plus",run:newEntry}])}
+$("#p-story").addEventListener("click",e=>{
+  const b=e.target.closest("button"),d=b?.dataset||{};
+  if(d.side)return open({k:d.side},1);if(d.open)return open({k:d.open});if(d.sec)return secTg(b);
+  if(d.cv){S.cv=d.cv;$$("[data-cv]").forEach(x=>x.setAttribute("aria-pressed",x===b));return renderCanon()}
+  if("cs"in d){S.cfind=true;$("#chead .find").hidden=false;return $("#chead input").focus()}
+  if("cx"in d){S.cfind=false;S.cq="";$("#chead .find").hidden=true;renderCanon();return $("[data-cs]").focus()}
+  if("cf"in d)return openFlt(b);if("ca"in d)return newEntry();if("clr"in d)return clr();
+  if(b?.id==="gal")return open({k:"wall"});
+  if(d.g){S.gshut.has(d.g)?S.gshut.delete(d.g):S.gshut.add(d.g);renderCanon();return $(`[data-g="${d.g}"]`)?.focus({focusVisible:false})}
+  const r=e.target.closest(".er");if(!r)return;const n=E[+r.dataset.e].name;
+  if("kids"in d){S.eopen.has(n)?S.eopen.delete(n):S.eopen.add(n);return renderCanon()}
+  open({k:"ent",id:+r.dataset.e});
+});
+$("#p-story").addEventListener("input",e=>{if(e.target.closest("#chead")){S.cq=e.target.value;renderCanon()}});
+$("#p-story").addEventListener("contextmenu",e=>{const r=e.target.closest(".er");if(r){e.preventDefault();entMenu(r,{x:e.clientX,y:e.clientY})}});
+$("#p-story").addEventListener("keydown",e=>{
+  if(e.target.matches("#chead input")&&e.key==="Escape")return $("[data-cx]").click();
+  const r=e.target;if(!r.matches(".er"))return;const n=E[+r.dataset.e].name,id=r.dataset.e;
+  if(e.key==="Enter")open({k:"ent",id:+id});
+  if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.key==="ArrowRight"?S.eopen.add(n):S.eopen.delete(n);renderCanon();$(`.er[data-e="${id}"]`)?.focus()}
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();const a=$$(".er");a[a.indexOf(r)+(e.key==="ArrowDown"?1:-1)]?.focus()}
+});
+function secTg(b){const k=b.dataset.sec;S.sec[k]=S.sec[k]?0:1;b.setAttribute("aria-expanded",!!S.sec[k]);if(k==="canon")return renderCanon();foldAnim(b.closest(".sec").querySelector(":scope>.fold"),!S.sec[k])}
+
+/* ---------- 项目 ---------- */
+const CHATS=[{t:"补写第 1 章剩下的 4 拍",s:"写作助手，正在写",g:1},{t:"核对星瑾为什么还在生气",s:"写作助手，等你回复"}];
+const OLD=["按故事种子开局","第 2 章的草莓蛋糕怎么写"];
+const file=(n,i,x="",at="")=>`<button class="fr" data-file="${esc(n)}" ${at}>${ic(i,"s")}<span class="ell">${esc(n)}</span>${x?`<span class="f3">${x}</span>`:""}</button>`;
+function renderProj(){
+  const sec=(k,t,extra,body)=>`<div class="sec" data-s="${k}"><div class="sh">${secT(k,t)}${extra}</div><div class="fold ${S.sec[k]?"":"shut"}"><div>${body}</div></div></div>`;
+  const cs=all(),n=cs.length;
+  const files=`<button class="fr hd" data-root="book" aria-expanded="${!!S.root.book}"><span>星瑕</span>${ic("chevron-down","xs chev")}</button>${S.root.book?`<div class="bind"><button data-bind aria-expanded="${S.bind}"><span class="bk">${ic("puzzle","s")}</span><span class="w"><b class="ell">manuscripts .binder</b><span class="f3 mut">${n} 章 · ${num(total())} 字</span></span>${ic("chevron-down","xs chev")}</button><div class="fold ${S.bind?"":"shut"}"><div class="in">${cs.slice(0,40).map((c,i)=>file(String(i+1).padStart(5,"0")+"-"+c.t+".md","file-text","",`data-ch="${c.id}"`)).join("")}${S.xml?file("binder.xml","file-code"):""}</div></div></div>`:""}
+  <button class="fr hd" data-root="user" aria-expanded="${!!S.root.user}"><span>用户资产</span>${ic("chevron-down","xs chev")}</button>${S.root.user?file("profiles","users")+file("skills","sparkles")+file("stickers","sticker"):""}`;
+  const chat=(c,i)=>`<button class="ss" data-chat="${i}"><span class="live ${c.g?"g":""}"></span><span class="w"><span class="ell">${c.t}</span><span class="f3 mut ell">${c.s}</span></span></button>`;
+  const opened=S.chats?CHATS.map(chat).join(""):`<div class="strip"><span>暂无开着的对话</span><button class="lk" data-newchat>新对话</button><button class="lk" data-ct="all">查看全部</button></div>`;
+  const q=S.chatq,every=[...CHATS.map((c,i)=>[c.t,i]),...OLD.map((t,i)=>[t,i+2])].filter(([t])=>t.includes(q));
+  const alls=`<div class="find" style="position:relative;margin:2px 1px 4px">${ic("search","s")}<input id="chatq" aria-label="搜索会话" placeholder="搜索会话" value="${esc(q)}"></div><div id="chl">${every.map(([t,i])=>`<button class="fr" data-chat="${i}">${ic("message-circle","s")}<span class="ell">${hit(t,q)}</span></button>`).join("")||'<p class="f3 mut" style="padding:8px">没有匹配的会话</p>'}</div>`;
+  $("#proj").innerHTML=
+   sec("file","文件",`<span class="sp"></span><button class="ib" data-fnew aria-haspopup="menu" aria-label="新建文件或文件夹" data-tip="新建文件或文件夹">${ic("plus")}</button><button class="ib" data-fmore aria-haspopup="menu" aria-label="文件的更多操作" data-tip="收起、刷新与清单文件">${ic("ellipsis")}</button>`,files)+
+   sec("chat","会话",`<span class="tx"><button data-ct="open" data-t="已打开" aria-pressed="${S.chatTab==="open"}">已打开</button><button data-ct="all" data-t="全部" aria-pressed="${S.chatTab==="all"}">全部</button></span><span class="sp"></span><button class="ib" data-newchat aria-label="新对话" data-tip="新对话">${ic("plus")}</button><button class="ib" data-cmore aria-haspopup="menu" aria-label="会话的更多操作" data-tip="清空与日志">${ic("ellipsis")}</button>`,S.chatTab==="open"?opened:alls)+
+   sec("agent","Agent 设定","",file("人设.md","user-round")+file("记忆.md","notebook")+file("规则.md","scroll-text"))+
+   sec("ref","参考资料","",file("外部参考素材","library"));
+  syncOpen();
+}
+$("#proj").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(d.sec)return secTg(b);if(d.root){S.root[d.root]=S.root[d.root]?0:1;renderProj();return $(`[data-root="${d.root}"]`).focus({focusVisible:false})}
+  if("bind"in d){S.bind=!S.bind;b.setAttribute("aria-expanded",S.bind);return foldAnim(b.nextElementSibling,!S.bind)}
+  if(d.ch)return open({k:"ch",id:+d.ch});if(d.file)return open({k:"file",id:d.file});
+  if(d.ct){S.chatTab=d.ct;return renderProj()}if("newchat"in d){setChats(1);S.chatTab="open";renderProj();return open({k:"chat",id:"new"})}
+  if(d.chat)return open({k:"chat",id:+d.chat});
+  if("fnew"in d)return menu(b,[{t:"新建文件",i:"file-plus",run:()=>ask({h:"新建文件",field:"文件名",need:1,ok:"新建",run:v=>say(`已新建 ${v}`)})},{t:"新建文件夹",i:"folder-plus",run:()=>ask({h:"新建文件夹",field:"文件夹名",need:1,ok:"新建",run:v=>say(`已新建 ${v}`)})}]);
+  if("fmore"in d)return menu(b,[{t:"全部收起",i:"chevrons-down-up",run(){S.root={book:0,user:0};S.bind=false;renderProj()}},{t:"刷新",i:"refresh-cw",run(){renderProj();say("文件已刷新")}},0,{t:"显示清单文件",i:"file-code",ck:S.xml,run(){S.xml=!S.xml;S.bind=true;S.root.book=1;renderProj()}}]);
+  if("cmore"in d)return menu(b,[{t:"显示日志",i:"scroll-text",ck:S.log,run(){S.log=!S.log}},{t:"关闭全部对话",i:"x",off:!S.chats,run(){setChats(0)}}]);
+});
+$("#proj").addEventListener("input",e=>{if(e.target.id==="chatq"){S.chatq=e.target.value;renderProj();const i=$("#chatq");i.focus();i.setSelectionRange(99,99)}});
+function setChats(v){S.chats=v;S.chatTab="open";renderProj();demo()}
+
+/* ---------- 主画布 ---------- */
+function page(t){
+  const lead=(h,p)=>`<h1>${h}</h1><p class="lead">${p}</p>`;
+  if(t.k==="ch"){const c=chOf(t.id);if(!c)return["目录",`<div class="empty" style="padding-top:140px"><b>还没有章节</b><p>新建第一章后，正文会显示在这里。</p></div>`];
+    const n=noOf(c.id),body=TEXT[c.id];
+    return[`${S.pin.has(c.id)?ic("pin","xs")+" ":""}正文 / 第 ${n} 章`,`<article class="ms"><span class="no">第 ${n} 章</span><h1>${esc(c.t||"未命名")}</h1>${body?body.map(p=>`<p class="b">${esc(p)}</p>`).join(""):c.s?`<p class="mut" style="margin-bottom:14px">还没有正文，细纲里排了 ${c.b} 拍：</p>${c.s.split("；").map(x=>`<p class="para" style="margin-bottom:6px">${esc(x)}</p>`).join("")}`:`<p class="mut">从这里开始写。</p>`}</article>`]}
+  if(t.k==="hist"){const c=chOf(t.id);return[`版本历史 / ${esc(title(c))}`,`<div class="dv">${lead(esc(title(c)),"选一个版本查看或恢复")}<table class="tb"><tr><td>当前版本</td><td>${num(c.w)} 字</td></tr></table></div>`]}
+  if(t.k==="ent"){const e=E[t.id],kids=E.filter(x=>x.up===e.name);return[`设定 / ${esc(e.cat)}`,`<div class="dv"><div class="ent">${art(e)}<div><h1>${esc(e.name)}</h1><p class="lead">${e.cat}，第${CN[e.vol-1]}卷，${e.app?"已出场":"未出场"}</p><p>${esc(e.s)}</p>${e.up?`<button class="lk" data-go="${E.find(x=>x.name===e.up).id}">属于 ${esc(e.up)}</button>`:""}</div></div>${kids.length?`<div class="wall">${kids.map(tileOf).join("")}</div>`:""}</div>`]}
+  if(t.k==="wall")return["设定 / 图鉴墙",`<div class="dv">${lead("世界观图鉴墙",E.length+" 条设定")}<div class="wall">${E.map(tileOf).join("")}</div></div>`];
+  if(t.k==="file")return["项目 / "+esc(t.id),`<div class="dv">${lead(esc(t.id),"打开的文件")}${t.id==="binder.xml"?`<pre class="f3 mut">&lt;binder nextId="6"&gt;${[1,2,3,4,5].map(i=>`\n  &lt;chapter id="${i}"/&gt;`).join("")}\n&lt;/binder&gt;</pre>`:'<p class="mut">这个原型没有放入它的内容。</p>'}</div>`];
+  if(t.k==="chat"){const x=t.id==="new"?"新对话":CHATS[t.id]?.t||OLD[t.id-2];return["会话 / "+x,`<div class="dv">${lead(x,t.id==="new"?"说说你想写什么":CHATS[t.id]?.s||"已关闭的对话")}</div>`]}
+  const p=P[t.k],nm=p.full||p.n;let b="";
+  if(t.k==="net"){const X=i=>60+Math.floor(i/4)*98+(i%4)*9,Y=i=>58+(i%4)*92+(i*37%31);
+    b=`<svg viewBox="0 0 960 430" width="100%" fill="none">${Array.from({length:35},(_,k)=>{const i=k+1,j=Math.max(0,i-4+(i*7%3)-1);return`<path d="M${X(j)} ${Y(j)}C${X(j)+50} ${Y(j)} ${X(i)-50} ${Y(i)} ${X(i)} ${Y(i)}" stroke="var(--border-strong)"/>`}).join("")}${Array.from({length:36},(_,i)=>`<circle cx="${X(i)}" cy="${Y(i)}" r="${i%7?6:10}" fill="${i<19?"var(--accent-main)":"var(--bg-panel)"}" stroke="${i<19?"none":"var(--text-muted)"}" stroke-width="1.5"/>`).join("")}</svg><p class="f3 mut">实心是已写进正文的 19 拍，空心是还在计划里的 17 拍</p>`}
+  else if(t.k==="arr")b=`<div class="cols">${SAMPLE().flatMap(v=>v.ch).map((c,i)=>{const s=c.s.split("；");return`<div><h3>${esc(c.t||"第 "+(i+1)+" 章")}</h3><span class="f3 mut">${c.d}/${c.b} 拍</span>${s.map(x=>`<div class="bt ${c.d?"":"p"}">${esc(x)}</div>`).join("")}${c.b>s.length?`<div class="bt p">另有 ${c.b-s.length} 拍</div>`:""}</div>`}).join("")}</div>`;
+  else if(t.k==="time")b=`<div class="empty"><b>还没有拍落到具体日子</b><p>给拍填上故事日期后，会按天排在这里。</p></div>`;
+  else b=`<table class="tb">${ROWS[t.k].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="${r[3]?"wn":""}">${r[2]}</td></tr>`).join("")}</table>`;
+  return["剧情 / "+nm,`<div class="dv">${lead(nm,p.d)}${b}</div>`];
+}
+const tileOf=e=>`<button data-go="${e.id}">${art(e)}<b class="ell">${esc(e.name)}</b><span>${e.cat}</span></button>`;
+function renderMain(){
+  const one=(t,side)=>{const[h,b]=page(t);return`<div class="pn" data-side="${side?1:""}"><header><span class="ell">${h}</span>${side?`<button class="ib" data-close aria-label="关闭侧边窗格">${ic("x")}</button>`:`<button class="ib" data-dup aria-label="在侧边再开一份" data-tip="在侧边再开一份">${ic("columns-2")}</button>`}</header><div class="scroll" tabindex="-1">${b}</div></div>`};
+  $("#main").innerHTML=one(S.main)+(S.side?one(S.side,1):"");
+}
+function open(t,side){
+  const old=$(".ch.cur")?.getBoundingClientRect();
+  if(side)S.side=t;else{S.main=t;if(t.k==="ch")S.cur=t.id}
+  renderMain();syncDir(old);syncOpen();
+}
+function syncOpen(){
+  const m=S.main,sd=S.side,is=(k,id)=>[m,sd].some(t=>t&&t.k===k&&(id===undefined||t.id===id));
+  $$(".tile").forEach(x=>x.classList.toggle("on",is(x.dataset.k)));$("#gal").classList.toggle("on",is("wall"));
+  $$(".er").forEach(x=>x.classList.toggle("on",is("ent",+x.dataset.e)));
+  $$("#proj .fr[data-file]").forEach(x=>x.classList.toggle("on",x.dataset.ch?is("ch",+x.dataset.ch):is("file",x.dataset.file)));
+  $$("#proj [data-chat]").forEach(x=>x.classList.toggle("on",is("chat",+x.dataset.chat)));
+}
+$("#main").onclick=e=>{const b=e.target.closest("button");if(!b)return;const inSide=!!b.closest(".pn").dataset.side;
+  if("close"in b.dataset){S.side=null;renderMain();syncOpen()}if("dup"in b.dataset)open({...S.main},1);if(b.dataset.go)open({k:"ent",id:+b.dataset.go},inSide)};
+
+/* ---------- 浮层、对话框 ---------- */
+let layers=[],back=null,onClose=null;
+function place(p,at,right){
+  const r=at instanceof Element?at.getBoundingClientRect():{left:at.x,right:at.x,top:at.y,bottom:at.y},w=p.offsetWidth,h=p.offsetHeight;
+  let x=right?r.right+4:r.left,y=right?r.top-6:r.bottom+4;if(x+w>innerWidth-8)x=right?r.left-w-4:innerWidth-w-8;if(y+h>innerHeight-8)y=Math.max(8,innerHeight-h-8);
+  p.style.left=x+"px";p.style.top=y+"px";
+}
+function closeAll(focus){const had=layers.length;layers.forEach(l=>l.remove());layers=[];if(!had)return;back?.setAttribute?.("aria-expanded","false");onClose?.();onClose=null;if(focus&&back?.isConnected)back.focus();back=null}
+function menu(at,items,done){
+  if(back===at&&at instanceof Element)return closeAll(true);closeAll();hideTip();back=at instanceof Element?at:null;back?.setAttribute("aria-expanded","true");onClose=done;draw(items,at,0);
+  function draw(items,at,lv){
+    layers.splice(lv).forEach(l=>l.remove());const p=document.createElement("div");p.className="pop mn";p.setAttribute("role","menu");
+    p.innerHTML=items.map((it,i)=>it===0?"<hr>":`<button role="${it.ck===undefined?"menuitem":"menuitemcheckbox"}" ${it.ck===undefined?"":`aria-checked="${it.ck}"`} data-i="${i}" class="${it.red?"red":""}" ${it.off?"disabled":""}>${it.i?ic(it.i):""}${esc(it.t)}<span class="e">${it.sub?ic("chevron-right","s"):it.ck?ic("check","s"):it.e||""}</span></button>`).join("");
+    document.body.append(p);place(p,at,lv>0);layers.push(p);
+    const sub=b=>{const it=items[b.dataset.i];if(it.sub)draw(it.sub,b,lv+1);else layers.splice(lv+1).forEach(l=>l.remove())};
+    p.onmouseover=e=>{const b=e.target.closest("button");if(b&&p.hov!==b){p.hov=b;sub(b)}};
+    p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const it=items[b.dataset.i];if(it.sub)return sub(b);closeAll(true);it.run?.()};
+    p.onkeydown=e=>{const a=$$("button:not(:disabled)",p),i=a.indexOf(document.activeElement);
+      if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();a[(i+(e.key==="ArrowDown"?1:-1)+a.length)%a.length].focus()}
+      if(e.key==="ArrowRight"&&items[a[i]?.dataset.i]?.sub){sub(a[i]);$("button",layers.at(-1)).focus()}
+      if(e.key==="ArrowLeft"&&lv){layers.splice(lv).forEach(l=>l.remove());at.focus()}};
+    if(!lv)$("button:not(:disabled)",p).focus({preventScroll:true});
+  }
+}
+addEventListener("pointerdown",e=>{if(layers.length&&!e.target.closest?.(".pop")&&!(back&&back.contains(e.target)))closeAll()},true);
+function ask(o){
+  const d=$("#dlg");d.innerHTML=`<form method="dialog"><h2>${esc(o.h)}</h2>${o.p?`<p class="mut">${o.p}</p>`:""}${o.field?`<input class="fld" aria-label="${o.field}" placeholder="${o.field}" value="${esc(o.val||"")}" ${o.need?"required":""}>`:""}${o.sel?`<select class="fld" aria-label="分类">${o.sel.map(s=>`<option>${s}</option>`).join("")}</select>`:""}<div class="act"><button type="button" class="btn q" data-no>取消</button><button class="btn ${o.red?"red":""}">${o.ok}</button></div></form>`;
+  $("[data-no]",d).onclick=()=>d.close();$("form",d).onsubmit=e=>{e.preventDefault();const v=$("input",d)?.value.trim(),s=$("select",d)?.value;if(o.need&&!v)return;d.close();o.run(v,s)};d.showModal();$("input",d)?.select();
+}
+const FS={q:"",r:"",sc:new Set(["正文","设定","剧情"])};
+function findAll(q){closeAll();if(q)FS.q=q;const d=$("#fdlg");
+  d.innerHTML=`<h2>全书查找与替换</h2><input class="fld" id="fq" aria-label="查找" placeholder="查找正文、设定和剧情" value="${esc(FS.q)}"><input class="fld" id="fr" aria-label="替换为" placeholder="替换为" value="${esc(FS.r)}"><div class="cc" style="margin:10px 0 0">${["正文","设定","剧情"].map(s=>`<button data-sc="${s}" aria-pressed="${FS.sc.has(s)}">${s}</button>`).join("")}</div><div class="rs scroll"></div><div class="act" style="align-items:center"><span class="f3 mut" id="fn" style="margin-right:auto"></span><button class="btn q" data-no>关闭</button><button class="btn" data-rep>替换正文</button></div>`;
+  const go=()=>{const q=FS.q.trim(),r=[],cut=s=>{const i=s.indexOf(q);return hit((i>16?"…":"")+s.slice(Math.max(0,i-16),i+36),q)};
+    if(q){if(FS.sc.has("正文"))all().forEach(c=>(TEXT[c.id]||[]).forEach(p=>p.includes(q)&&r.push([`第 ${noOf(c.id)} 章 ${c.t}`,cut(p),{k:"ch",id:c.id}])));
+      if(FS.sc.has("设定"))E.forEach(e=>(e.name+"："+e.s).includes(q)&&r.push(["设定，"+e.cat,cut(e.name+"："+e.s),{k:"ent",id:e.id}]));
+      if(FS.sc.has("剧情"))Object.entries(ROWS).forEach(([k,rs])=>rs.forEach(x=>x[0].includes(q)&&r.push(["剧情，"+(P[k].full||P[k].n),cut(x[0]),{k}])))}
+    $(".rs",d).innerHTML=r.map((x,i)=>`<button data-r="${i}"><span class="ell">${x[1]}</span><span class="f3 mut">${esc(x[0])}</span></button>`).join("")||`<p class="mut" style="padding:20px 8px">${q?"没有找到":"输入要找的文字"}</p>`;
+    $("#fn").textContent=q?r.length+" 处":"";d.res=r};
+  d.oninput=e=>{if(e.target.id==="fq"){FS.q=e.target.value;go()}else FS.r=e.target.value};
+  d.onclick=e=>{const b=e.target.closest("button");if(!b)return;if("no"in b.dataset)d.close();if(b.dataset.sc){const s=b.dataset.sc;FS.sc.has(s)?FS.sc.delete(s):FS.sc.add(s);b.setAttribute("aria-pressed",FS.sc.has(s));go()}
+    if(b.dataset.r){d.close();open(d.res[b.dataset.r][2])}
+    if("rep"in b.dataset&&FS.q){let n=0;for(const k in TEXT)TEXT[k]=TEXT[k].map(p=>{const a=p.split(FS.q);n+=a.length-1;return a.join(FS.r)});go();renderMain();say(`已替换正文 ${n} 处`)}};
+  go();if(!d.open)d.showModal();$("#fq").focus();$("#fq").select();
+}
+let tt;const tip=$("#tip"),hideTip=()=>{clearTimeout(tt);tip.classList.remove("on")};
+const showTip=el=>{clearTimeout(tt);tt=setTimeout(()=>{if(!el.isConnected||layers.length)return;tip.innerHTML=(el.dataset.tt?`<b>${esc(el.dataset.tt)}</b>`:"")+esc(el.dataset.tip);const r=el.getBoundingClientRect();
+  const inSide=el.closest(".tile,.vh,.er");tip.style.left=(inSide?$("#side").getBoundingClientRect().right+10:Math.min(innerWidth-tip.offsetWidth-8,Math.max(8,r.left+r.width/2-tip.offsetWidth/2)))+"px";tip.style.top=(inSide?r.top+r.height/2-tip.offsetHeight/2:r.bottom+6+tip.offsetHeight>innerHeight?r.top-tip.offsetHeight-6:r.bottom+6)+"px";tip.classList.add("on")},380)};
+addEventListener("pointerover",e=>{const el=e.target.closest?.("[data-tip]");el?showTip(el):hideTip()});
+addEventListener("focusin",e=>{if(e.target.matches?.("[data-tip]:focus-visible"))showTip(e.target)});addEventListener("focusout",hideTip);addEventListener("pointerdown",hideTip);
+let ts;function say(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(ts);ts=setTimeout(()=>e.classList.remove("on"),2200)}
+
+/* ---------- 壳：切容器、拖宽、明暗 ---------- */
+const ACT=[["proj","folder","项目"],["story","book-open","故事"],["dir","list-tree","目录"],["","library","灵感"],["","radar","工作流"],0,["","bar-chart-2","统计"],["","user","账号"],["","settings","设置"]];
+$("#act").innerHTML=ACT.map(a=>a?`<button data-go="${a[0]}" aria-label="${a[2]}" data-tip="${a[2]}">${ic(a[1])}${a[0]==="story"?'<span class="badge" aria-label="9 条待定">9</span>':""}</button>`:'<span class="sp"></span>').join("");
+$("#act").onclick=e=>{const b=e.target.closest("button");if(!b)return;b.dataset.go?show(b.dataset.go):say("这一稿只画目录、故事、项目三栏")};
+function show(v){closeAll();S.view=v;$$(".pane").forEach(p=>p.classList.toggle("on",p.id==="p-"+v));$$("#act button").forEach(b=>b.dataset.go===v?b.setAttribute("aria-current","true"):b.removeAttribute("aria-current"));demo()}
+function width(w){S.w=Math.round(Math.min(420,Math.max(220,w)));document.documentElement.style.setProperty("--side",S.w+"px");$("#wtip").textContent=S.w+" px";$("#sash").setAttribute("aria-valuenow",S.w);demo()}
+const sash=$("#sash");
+sash.onpointerdown=e=>{e.preventDefault();sash.setPointerCapture(e.pointerId);const x=e.clientX,w=S.w;$("#side").classList.add("drag");sash.onpointermove=m=>width(w+m.clientX-x);sash.onpointerup=sash.onpointercancel=()=>{sash.onpointermove=null;$("#side").classList.remove("drag")}};
+sash.ondblclick=()=>width(275);sash.onkeydown=e=>{const d={ArrowLeft:-5,ArrowRight:5}[e.key];if(d)width(S.w+d)};
+function theme(t){document.documentElement.dataset.nbAppearance=t;demo()}
+function data(k){S.set=k;S.vols=k==="empty"?[]:k==="long"?LONG():SAMPLE();S.sel.clear();S.shut.clear();S.edit=null;S.cur=all()[0]?.id??null;S.main={k:"ch",id:S.cur};S.side=null;renderDir();renderMain();renderProj();show("dir")}
+function demo(){
+  const g=(l,f,cur,o)=>`<div><b>${l}</b>${o.map(([v,t])=>`<button data-d="${f}" data-v="${v}" aria-pressed="${String(cur)===String(v)}">${t}</button>`).join("")}</div>`;
+  const a=document.activeElement?.dataset,f=$("#demo").contains(document.activeElement)&&[a.d,a.v];
+  $("#demo").innerHTML=g("侧栏","show",S.view,[["dir","目录"],["story","故事"],["proj","项目"]])+g("宽度","width",S.w,[[240,"240"],[275,"275"],[320,"320"]])+g("作品","data",S.set,[["sample","《星瑕》"],["empty","空白"],["long","长篇"]])+g("会话","chats",S.chats,[[0,"无"],[1,"2 条"]])+g("外观","theme",document.documentElement.dataset.nbAppearance,[["light","亮"],["dark","暗"]]);
+  if(f)$(`#demo [data-d="${f[0]}"][data-v="${f[1]}"]`)?.focus();
+}
+$("#demo").onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=b.dataset.v;({show:()=>show(v),width:()=>width(+v),data:()=>data(v),chats:()=>{setChats(+v);show("proj")},theme:()=>theme(v)})[b.dataset.d]()};
+addEventListener("keydown",e=>{
+  if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.key.toLowerCase()==="f"){e.preventDefault();findAll()}
+  if(e.key==="Escape"){if(layers.length){e.preventDefault();closeAll(true)}else if(!e.target.closest("dialog")&&$("#side").classList.contains("max"))$("#side").classList.remove("max")}
+});
+if(window.nbdev?.onContextChange){if(window.nbdev.context?.theme)document.documentElement.dataset.nbAppearance=window.nbdev.context.theme;window.nbdev.onContextChange(c=>theme(c.theme==="dark"?"dark":"light"))}
+/* 本稿没有持续动画；隐藏时仍把一次性动画停住，免得回来时看到半截 */
+const pause=p=>document.documentElement.classList.toggle("paused",p);
+document.addEventListener("visibilitychange",()=>pause(document.hidden));
+addEventListener("nbdev:pane-active",e=>pause(e.detail===false||e.detail?.active===false));
+
+renderDir();renderPlot();renderCHead();renderCanon();renderProj();renderMain();width(275);show("dir");
+</script>
+</body>
+</html>

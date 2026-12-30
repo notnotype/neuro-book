@@ -83,6 +83,6 @@ function run(): void {
 
 <style scoped>
 .cl > * + * {
-    border-top: var(--border-w) solid color-mix(in srgb, var(--divider) 80%, transparent);
+    border-top: var(--cl-rule, var(--border-w) solid color-mix(in srgb, var(--divider) 80%, transparent));
 }
 </style>

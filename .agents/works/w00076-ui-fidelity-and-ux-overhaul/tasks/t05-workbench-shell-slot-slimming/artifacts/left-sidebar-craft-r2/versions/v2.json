@@ -1,0 +1,53 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "left-sidebar-craft-r2",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "左侧栏三大视图自由设计 R2 · 三套差异化范式（手账卡流 / 书脊纵轴 / 瑞士极简）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "f56982edb69c305790bc7cf418ac4376143c7043da3eca4041be1cdc4a78174c",
+    "files": [
+        "index.html",
+        "r2a/index.html",
+        "r2b/index.html",
+        "r2c/index.html"
+    ],
+    "questions": [
+        {
+            "id": "t05-sidebar-craft-r2-pick",
+            "type": "single",
+            "label": "左侧栏三大视图（目录 · 故事 · 项目）自由设计 R2：三套截然不同的范式，你选哪套或怎么拼？",
+            "options": [
+                {
+                    "value": "r2a",
+                    "label": "方向甲 · 手账故事卡流（Ulysses/Craft 章节卡片+拍点针脚 · 剧情微缩画布卡 · 2×2 拼贴图鉴与人物印章）"
+                },
+                {
+                    "value": "r2b",
+                    "label": "方向乙 · 书脊纵轴与卷册快切（顶置卷册切签+连续书脊珠线+篇幅微柱 · 88px 剧情仪表带 · 目录/分类/图鉴三平级）"
+                },
+                {
+                    "value": "r2c",
+                    "label": "方向丙 · 瑞士极简工作台（Things/Linear 顶栏清场+融合搜索条+迷你圆环 · Arc 三大画布置顶 · 极密单行核查）"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合多席进入 R3 唯一融合稿（请在附言点名要拼哪几块）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T12:34:16.621Z"
+}

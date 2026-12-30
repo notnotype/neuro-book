@@ -159,10 +159,10 @@ const preview = shallowRef<Readonly<Record<string, GridExtent>> | null>(null);
 const maximized = ref<string | null>(props.restore?.maximized ?? null);
 const focusedPanel = ref<string | null>(null);
 
-const baseOptions = computed(() => layoutProjectionOptions({doc: doc.value, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value}));
+const baseOptions = computed(() => layoutProjectionOptions({compactEditor: true, doc: doc.value, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value}));
 const collapse = computed(() => (extent.value === null ? {removed: new Set<string>(), squeezed: false} : presentationCollapse(doc.value, extent.value, {...baseOptions.value, order: collapseOrder(doc.value), focused: focusedPanel.value})));
 /** 约束按面板所在的区域取，区域要从被投影的那份文档里问：实时布局的预览另算一份（同产品的布局 store）。 */
-const optionsFor = (of: LayoutDoc) => layoutProjectionOptions({doc: of, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value, removed: collapse.value.removed, squeezed: collapse.value.squeezed});
+const optionsFor = (of: LayoutDoc) => layoutProjectionOptions({compactEditor: true, doc: of, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value, removed: collapse.value.removed, squeezed: collapse.value.squeezed});
 const projectionOptions = computed(() => optionsFor(doc.value));
 const projection = computed(() => projectLayoutDoc(doc.value, projectionOptions.value));
 /**

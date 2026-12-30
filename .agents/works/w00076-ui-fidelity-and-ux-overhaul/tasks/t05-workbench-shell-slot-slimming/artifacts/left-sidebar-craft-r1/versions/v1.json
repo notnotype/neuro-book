@@ -1,0 +1,83 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "left-sidebar-craft-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "左侧栏三大视图与中文字阶自由设计盲评 R1（章节目录 · 故事双分节 · 项目）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "87b68167f0abfd64a9f10f7ab2d91cbf456986233a2120a9601adae6cee77311",
+    "files": [
+        "index.html",
+        "s01/index.html",
+        "s02/index.html",
+        "s03/index.html"
+    ],
+    "questions": [
+        {
+            "id": "t05-sidebar-craft-r1-pick",
+            "type": "single",
+            "label": "左侧栏三大视图（章节目录 · 故事双分节 · 项目）自由设计 R1：选哪套作主骨架，或点名融合进 R2？",
+            "options": [
+                {
+                    "value": "s01",
+                    "label": "方案甲 · 古籍装帧清朗书目派（暖白书签纸片 + 设定单行融合头 + 清透底栏图鉴墙）"
+                },
+                {
+                    "value": "s02",
+                    "label": "方案乙 · 现代精密苹果器物派（去卷下线 + 单搜索融全书查找 + 顶部图鉴墙 32）"
+                },
+                {
+                    "value": "s03",
+                    "label": "方案丙 · 作家案头手账突破派（跨缝纸签索引贴 + 卷头小书页 + 宋体题头 + 树首图鉴总目，推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合多席进入 R2（请在附言点名要拼哪几块）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "s03"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t05-sidebar-craft-r1-font",
+            "type": "single",
+            "label": "关于“总感觉字体不太对”：是否同步修正全站 `nbook` 主题的 `--font-ui` 顺序？",
+            "options": [
+                {
+                    "value": "noto-first",
+                    "label": "全站把思源黑体 / Noto Sans CJK SC 提至微软雅黑之前（根治 500/600 字重缺失，推荐）"
+                },
+                {
+                    "value": "sidebar-only",
+                    "label": "先只在左侧栏启用思源黑体，暂不动全站主题令牌"
+                },
+                {
+                    "value": "keep-yahei",
+                    "label": "保留现行字体顺序，仅调左侧栏字号与排版"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "noto-first"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T12:03:23.842Z"
+}

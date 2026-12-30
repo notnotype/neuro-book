@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "left-sidebar-craft-r1",
+    "ackId": "20261230T120951764Z-1b13d2e5",
+    "answers": [
+        "20261230T120708592Z-15de1dbc"
+    ],
+    "through": "20261230T120708592Z-15de1dbc",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t05-workbench-shell-slot-slimming/README.md"
+    ],
+    "ackedAt": "2026-12-30T12:09:51.764Z"
+}

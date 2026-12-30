@@ -13,6 +13,7 @@ import {
     type GridHostIssueCode,
     type GridIssue,
     type GridIssueCode,
+    type GridLayoutResult,
     type GridLeafInput,
     type GridNodeInput,
     type GridOrientation,
@@ -2377,5 +2378,38 @@ describe("拆分树原语：实例之间（Spec ui/nested-grid 副作用与数�
         expect(untouched.serialize()).toEqual(snapshot);
         expect(untouched.layout(CONTAINER)).toEqual(layout);
         expect(JSON.stringify(input)).toBe(inputBefore);
+    });
+});
+
+/** 只跟着自己的分隔线变（Spec 输出 178）：编辑器两侧的栏标 `held`，拖一栏时中间到最小宽就停。 */
+describe("拆分树原语：只跟着自己的分隔线变的节点", () => {
+    const ROW: GridExtent = {width: 1008, height: 400};
+    const side = (id: string, intent: number, collapsed = false): GridLeafInput<string> => ({
+        ...leaf(id, "width", intent, 100, 600), sizing: "fixed", held: true, collapse: {collapsed, collapsedSize: 0, collapseThreshold: 24, expandThreshold: 24},
+    });
+    const build = (left: GridLeafInput<string>, right: GridLeafInput<string>, middleMin = 300) =>
+        createGrid(branch("root", "width", "horizontal", 0, [left, leaf("m", "width", 500, middleMin), right]), {sashSize: 4});
+    const session = (grid: ReturnType<typeof createGrid<string>>, index: number) => createGridGestureSession<string>({
+        contextKey: "test", revision: 1, root: grid.root(), extent: ROW, layout: grid.layout(ROW), sashSize: 4, sessionId: "s", source: "pointer",
+        sashes: [{branchId: "root", index, axis: "width"}],
+    });
+    const widths = (layout: GridLayoutResult): number[] => ["l", "m", "r"].map((id) => Math.round(extent(layout.sizes, id).width));
+
+    it("拖对面的分隔线推不动它、也不把它收起；自己的分隔线照常能拖、能收", () => {
+        const grid = build(side("l", 200), side("r", 250));
+        expect(widths(session(grid, 0).update({x: 800, y: 0})!.layout)).toEqual([450, 300, 250]);
+        expect(widths(session(grid, 1).update({x: -800, y: 0})!.layout)).toEqual([200, 300, 500]);
+        expect(widths(session(grid, 1).update({x: 60, y: 0})!.layout)).toEqual([200, 610, 190]);
+        expect(widths(session(grid, 1).update({x: 400, y: 0})!.layout)).toEqual([200, 800, 0]);
+    });
+
+    it("键盘跳到尽头停在同一处", () => {
+        expect(widths(session(build(side("l", 200), side("r", 250)), 0).jump("end")!.layout)).toEqual([450, 300, 250]);
+    });
+
+    it("从收起处拉开：中间让不出最小宽时，对面的可以被压到最小，但不被收起", () => {
+        const grid = build(side("l", 200, true), side("r", 400), 550);
+        expect(widths(session(grid, 0).update({x: 150, y: 0})!.layout)).toEqual([150, 550, 300]);
+        expect(widths(session(grid, 0).update({x: 900, y: 0})!.layout)).toEqual([350, 550, 100]);
     });
 });

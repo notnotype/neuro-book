@@ -121,9 +121,10 @@ function instantiate<T>(node: GridNodeInput<T>): GridNode<T> {
     const sizing: GridSizing = node.sizing === "fixed" ? "fixed" : "weight";
     // 只有保留像素的节点记刚性：按比例分的标了不起作用，不进节点。
     const rigid = sizing === "fixed" && node.rigid === true ? {rigid: true as const} : {};
+    const held = sizing === "fixed" && node.held === true ? {held: true as const} : {};
     const collapse = normCollapse(node.collapse);
     if (node.kind === "leaf") {
-        return {kind: "leaf", id: node.id, ref: node.ref, size, minimumSize, maximumSize, sizing, ...rigid, ...(collapse === undefined ? {} : {collapse})};
+        return {kind: "leaf", id: node.id, ref: node.ref, size, minimumSize, maximumSize, sizing, ...rigid, ...held, ...(collapse === undefined ? {} : {collapse})};
     }
     return {
         kind: "branch",
@@ -134,6 +135,7 @@ function instantiate<T>(node: GridNodeInput<T>): GridNode<T> {
         maximumSize,
         sizing,
         ...rigid,
+        ...held,
         ...(collapse === undefined ? {} : {collapse}),
         children: node.children.map((child) => instantiate(child)),
     };

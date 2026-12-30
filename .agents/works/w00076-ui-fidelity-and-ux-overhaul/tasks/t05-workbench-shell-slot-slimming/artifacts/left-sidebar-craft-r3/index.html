@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>左侧栏三大视图唯一融合定稿 R3（方向甲主骨架 + 方向乙拍点/卷切交互 · Sonnet 三轮审过）</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: "Noto Sans CJK SC", "Source Han Sans CN", "PingFang SC", -apple-system, sans-serif;
+    font-style: normal;
+  }
+  em, i { font-style: normal; }
+
+  .r3-shell {
+    width: 100%;
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 12px 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .r3-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel, 12px);
+  }
+
+  .r3-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .r3-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--status-success, #2d7a4f) 14%, transparent);
+    color: var(--status-success, #2d7a4f);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .r3-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: var(--radius-button-md, 8px);
+    border: 1px solid var(--border-color);
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+  }
+  .r3-btn:hover { background: var(--bg-hover); }
+
+  .r3-stage-wrap {
+    position: relative;
+    width: 100%;
+    height: max(840px, calc(100vh - 200px));
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel, 12px);
+    overflow: hidden;
+  }
+  .r3-stage-wrap > [data-nbdev-embed],
+  .r3-stage-wrap iframe {
+    width: 100% !important;
+    height: 100% !important;
+    border: 0 !important;
+    display: block;
+  }
+
+  .r3-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .r3-table th, .r3-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--divider);
+    vertical-align: top;
+  }
+  .r3-table th {
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body class="antialiased">
+<main class="r3-shell">
+  <section
+    data-nbdev-question="t05-sidebar-craft-r3-approve"
+    data-nbdev-type="single"
+    data-nbdev-layout="ribbon"
+    data-nbdev-options="approve:定稿通过！按这一版进入真机实装（连同全局思源黑体字体顺序一并落盘）|tweak:大体满意，局部微调后再进真机（在附言写要改哪几处）"
+    data-nbdev-recommend="approve"
+    class="flex flex-col gap-2.5"
+  >
+    <h2>左侧栏三大视图唯一融合定稿 R3（方向甲主骨架 + 方向乙创意交互，已通过 Sonnet 5.6 独立审查）：是否批准进入真机实装？</h2>
+    <p data-nbdev-desc>100% 沿用方向甲（手账故事卡流）视觉语言，无拼凑皮肤；非当前章瘦身至 42px（149 章一屏看 12–13 章），当前章浮起展拍并与一针一拍针脚双向联动、点拍直跳正文，顶置无框卷册快切（超 5 卷带「卷 ▾」菜单），故事页剧情可一键折成 36px 摘要条把 83% 纵高还给设定。欢迎切「149 章 / 故事 / 项目 / 240px / 暗色」、按 / 搜「第12章」或「彗」、点针脚和拍点亲手试玩。</p>
+
+    <div class="r3-bar" data-nbdev-skip>
+      <div class="r3-meta">
+        <span class="r3-badge"><span data-nb-icon="circle-check"></span>Sonnet 5.6 独立三轮实测 PASS</span>
+        <span>非当前章 42px · 149 章一屏 12–13 章 · 搜拍单卡 51px · 剧情折起设定占 82.9% · 亮暗与 240px 零溢出</span>
+      </div>
+      <button type="button" class="r3-btn" id="btn-fullscreen" title="全屏试玩 R3 唯一融合定稿">
+        <span data-nb-icon="expand"></span>全屏试玩
+      </button>
+    </div>
+
+    <div class="r3-stage-wrap" id="r3-stage">
+      <div data-nbdev-embed="r3/index.html" data-height="860" data-title="R3 唯一融合定稿：手账故事卡流"></div>
+    </div>
+  </section>
+
+  <details data-nbdev-archive>
+    <summary>附：R3 部件融合来源表 &amp; Sonnet 5.6 三轮独立审查闭环记录（仅作备查，不需要答）</summary>
+    <div class="px-4 pb-4 pt-2 flex flex-col gap-4">
+      <table class="r3-table">
+        <thead>
+          <tr>
+            <th>部件</th>
+            <th>来源</th>
+            <th>落法与解决的问题</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="font-semibold">唯一视觉主骨架</td>
+            <td>方向甲（R2-A）</td>
+            <td>100% 沿用暖纸手账纸片、压角纸叠滑移、一针一拍刻度、微缩画布卡、待定通栏+2×2 磁贴、2×2 拼贴图鉴卡、单字印章与主稿本卡；零混入方向乙/丙皮肤</td>
+          </tr>
+          <tr>
+            <td class="font-semibold">非当前章瘦身 + 检索紧凑卡</td>
+            <td>方向甲改造</td>
+            <td>非当前章 92–112px → 42px（149 章一屏 12–13 章）；过滤检索独立出 51px 紧凑结果卡，支持「第12章 / 第2章 / 第十二章」与拍点高亮，关检索原位恢复滚动位置</td>
+          </tr>
+          <tr>
+            <td class="font-semibold">当前章拍点清单 + 跳段 + 偷看</td>
+            <td>方向乙创意 → 甲视觉</td>
+            <td>当前章纸片内展开拍点（顶部「前面 N 拍」断点提示 + 展开全部），空心/实心针脚对比度 ≥ 3.4:1 且与拍点悬停双向联动，点拍滚正文并高亮；点他章拍数可就地偷看不切章</td>
+          </tr>
+          <tr>
+            <td class="font-semibold">顶置无框卷册快切</td>
+            <td>方向乙创意 → 甲视觉</td>
+            <td>无灰槽手账墨线卷签（全部 / 卷一 / 卷二），超过 5 卷右端自动出「卷 ▾」全览菜单；切回全部自动定位当前章</td>
+          </tr>
+          <tr>
+            <td class="font-semibold">剧情一键折成 36px 纸边</td>
+            <td>方向乙创意 → 甲视觉</td>
+            <td>点「剧情」平滑折成 36px 单行纸边（因果网 / 编排 / 待定 9 仍可直接点），设定区占比由 57.7% 升至 82.9%</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table class="r3-table">
+        <thead>
+          <tr>
+            <th>Sonnet 5.6 审查轮次</th>
+            <th>裁决</th>
+            <th>抓出的问题与闭环实测</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="font-semibold">第 1 轮真机深查</td>
+            <td>NEEDS_FIX（6 条 Must-Fix + 10 条体验项）</td>
+            <td>抓出关检索丢位置（M1）、短目录往下切章上移 154px（M2）、检索卡胖回 125px（M3）、搜「第12章」0 命中（M4）、拍点窗口无「前面 N 拍」且离针丢位置（M5）、未写针 1.44:1 对比度低与热区 &lt;24px（M6）</td>
+          </tr>
+          <tr>
+            <td class="font-semibold">第 2 轮复核</td>
+            <td>NEEDS_FIX（M1–M6 全部闭合，新抓 2 条边界）</td>
+            <td>实测 M1–M6 与 S1–S8/S10/S11 全部闭合；新抓连点 2→3→4 章把第 5 章顶出视口（N1）、移入右键/⋯ 菜单时触发收起导致卡片跳走 159px（N2）</td>
+          </tr>
+          <tr>
+            <td class="font-semibold">第 3 轮终验</td>
+            <td><strong>PASS</strong></td>
+            <td>1440×900 与 1280×800 连点 2→3→4→5 下一章始终完整可见，菜单移入卡片位移 0px，149 章切章最大偏差 ≤1px，0 报错 0 空图标 0 外网请求 0 溢出</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  let activeTheme = "light";
+
+  document.getElementById("btn-fullscreen")?.addEventListener("click", () => {
+    const title = "R3 唯一融合定稿：手账故事卡流";
+    if (window.nbdev && window.nbdev.stage && typeof window.nbdev.stage.openFullscreen === "function") {
+      window.nbdev.stage.openFullscreen("r3/index.html", title);
+    } else {
+      window.open("r3/index.html", "_blank", "noopener");
+    }
+  });
+
+  function pushTheme(theme) {
+    for (const frame of document.querySelectorAll("#r3-stage iframe")) {
+      try {
+        frame.contentWindow?.postMessage({ type: "nbdev-theme", theme }, "*");
+        if (frame.contentDocument && frame.contentDocument.documentElement) {
+          frame.contentDocument.documentElement.dataset.nbAppearance = theme;
+        }
+      } catch {}
+    }
+  }
+
+  function syncTheme(theme) {
+    if (theme === "dark" || theme === "light") {
+      activeTheme = theme;
+      document.documentElement.dataset.nbAppearance = theme;
+      pushTheme(theme);
+    }
+  }
+
+  if (window.nbdev && window.nbdev.context && window.nbdev.context.theme) {
+    syncTheme(window.nbdev.context.theme);
+  }
+  if (window.nbdev && typeof window.nbdev.onContextChange === "function") {
+    window.nbdev.onContextChange((ctx) => {
+      if (ctx && ctx.theme) syncTheme(ctx.theme);
+    });
+  }
+  window.setTimeout(() => pushTheme(activeTheme), 900);
+})();
+</script>
+</body>
+</html>

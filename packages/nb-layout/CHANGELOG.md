@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 保留像素的节点可以标 `held: true`（叶与分支的建树输入、`GridRefResolution` 都能给）：它只跟着挨着自己的分隔线变，拖别的分隔线时不被推、也不被收起，中间的面板到最小就停。缺省不标，行为不变。
+
 ### 改动
 
 - `NestedGrid` 停放的内容加上 `content-visibility: hidden`：停放的子树不再参与样式计算、排版与绘制，切换场景、标签与换主题时的开销不随停放内容增长；实例与滚动位置照旧保留。停放期间用 `checkVisibility()` 量里面的元素会得到 false。`GridContentInput` 多了可选的 `keepLaidOut`：切换频繁的大内容（例如编辑器标签）设上，在显示着的叶里被切走时仍保留排版。

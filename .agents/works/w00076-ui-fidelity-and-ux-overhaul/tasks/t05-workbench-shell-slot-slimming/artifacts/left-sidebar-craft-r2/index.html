@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>左侧栏三大视图自由设计 R2 · 三套截然不同的空间与交互范式（目录 · 故事 · 项目）</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: "Noto Sans CJK SC", "Source Han Sans CN", "PingFang SC", -apple-system, sans-serif;
+    font-style: normal;
+  }
+  em, i { font-style: normal; }
+
+  .r2-shell {
+    width: 100%;
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 12px 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .r2-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel, 12px);
+  }
+
+  .r2-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .r2-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-button-md, 8px);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    white-space: nowrap;
+  }
+  .r2-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+  }
+  .r2-tab[aria-selected="true"] {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-weight: 600;
+    border-color: var(--border-color);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 8%, transparent);
+  }
+  .r2-tab-label {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .r2-tab-label::after {
+    content: attr(data-label);
+    font-weight: 600;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    user-select: none;
+  }
+  .r2-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    opacity: 0.72;
+  }
+  .r2-tab[aria-selected="true"] .r2-num {
+    color: var(--accent, var(--accent-main));
+    opacity: 1;
+  }
+
+  .r2-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .r2-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-button-md, 8px);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+  }
+  .r2-btn:hover {
+    background: var(--bg-hover);
+  }
+
+  .r2-meta-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 4px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    min-height: 22px;
+  }
+  .r2-meta-title {
+    color: var(--text-main);
+    font-weight: 600;
+  }
+
+  .r2-stage-wrap {
+    position: relative;
+    width: 100%;
+    height: max(840px, calc(100vh - 200px));
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel, 12px);
+    overflow: hidden;
+  }
+
+  .r2-pane {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+    background: var(--bg-main);
+  }
+  .r2-pane[data-active="true"] {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 2;
+  }
+  .r2-pane > [data-nbdev-embed] {
+    width: 100%;
+    height: 100%;
+  }
+  .r2-pane iframe {
+    width: 100% !important;
+    height: 100% !important;
+    border: 0 !important;
+    display: block;
+  }
+
+  .r2-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .r2-table th, .r2-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--divider);
+    vertical-align: top;
+  }
+  .r2-table th {
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body class="antialiased">
+<main class="r2-shell">
+  <section
+    data-nbdev-question="t05-sidebar-craft-r2-pick"
+    data-nbdev-type="single"
+    data-nbdev-layout="ribbon"
+    data-nbdev-options="r2a:方向甲 · 手账故事卡流（Ulysses/Craft 章节卡片+拍点针脚 · 剧情微缩画布卡 · 2×2 拼贴图鉴与人物印章）|r2b:方向乙 · 书脊纵轴与卷册快切（顶置卷册切签+连续书脊珠线+篇幅微柱 · 88px 剧情仪表带 · 目录/分类/图鉴三平级）|r2c:方向丙 · 瑞士极简工作台（Things/Linear 顶栏清场+融合搜索条+迷你圆环 · Arc 三大画布置顶 · 极密单行核查）|mix:融合多席进入 R3 唯一融合稿（请在附言点名要拼哪几块）"
+    class="flex flex-col gap-2.5"
+  >
+    <h2>左侧栏三大视图（目录 · 故事 · 项目）自由设计 R2：三套截然不同的范式，你选哪套或怎么拼？</h2>
+    <p data-nbdev-desc>本轮完全不喂旧图、彻底跳出 VS Code 窄列表树惯性，且全线采用你已拍板的 Noto Sans CJK SC 字阶。画布内均可直接点左轨或演示条切「目录 / 故事 / 项目」、拖拉或点 240 / 275 / 320px 宽窄、切换长篇/空态/活跃会话与亮暗双色。</p>
+
+    <div class="r2-bar" data-nbdev-skip>
+      <div class="r2-tabs" role="tablist" aria-label="R2 三套差异化左侧栏范式切换">
+        <button type="button" class="r2-tab" role="tab" data-seat="r2a" aria-selected="true">
+          <span data-nb-icon="layout-template"></span><span class="r2-num">1</span><span class="r2-tab-label" data-label="方向甲 · 手账故事卡流">方向甲 · 手账故事卡流</span>
+        </button>
+        <button type="button" class="r2-tab" role="tab" data-seat="r2b" aria-selected="false">
+          <span data-nb-icon="git-commit-vertical"></span><span class="r2-num">2</span><span class="r2-tab-label" data-label="方向乙 · 书脊纵轴与卷册快切">方向乙 · 书脊纵轴与卷册快切</span>
+        </button>
+        <button type="button" class="r2-tab" role="tab" data-seat="r2c" aria-selected="false">
+          <span data-nb-icon="sparkles"></span><span class="r2-num">3</span><span class="r2-tab-label" data-label="方向丙 · 瑞士极简工作台">方向丙 · 瑞士极简工作台</span>
+        </button>
+      </div>
+
+      <div class="r2-actions">
+        <button type="button" class="r2-btn" id="btn-prev" title="切换到上一方向">
+          <span data-nb-icon="chevron-left"></span>上一方向
+        </button>
+        <button type="button" class="r2-btn" id="btn-next" title="切换到下一方向">
+          下一方向<span data-nb-icon="chevron-right"></span>
+        </button>
+        <button type="button" class="r2-btn" id="btn-fullscreen" title="全屏试玩当前方向">
+          <span data-nb-icon="expand"></span>全屏试玩
+        </button>
+      </div>
+    </div>
+
+    <div class="r2-meta-strip" data-nbdev-skip>
+      <div>
+        <span class="r2-meta-title" id="active-seat-title">方向甲 · 手账故事卡流（Ulysses / Craft 视觉故事板派）</span>
+        <span class="mx-2 opacity-40">·</span>
+        <span id="active-seat-summary">每章是呼吸感手账卡+两行摘要+一针一拍刻度；故事页以微缩画布图卡+待定通栏+2×2 磁贴省出半屏，设定配 2×2 拼贴图鉴卡与人物单字印章</span>
+      </div>
+      <div class="text-xs opacity-75">3 席后台预加载 · 0ms 瞬切 · 数字键 1–3 快切</div>
+    </div>
+
+    <div class="r2-stage-wrap" id="r2-stage">
+      <div class="r2-pane" data-seat-pane="r2a" data-active="true">
+        <div data-nbdev-embed="r2a/index.html" data-height="860" data-title="方向甲：手账故事卡流"></div>
+      </div>
+      <div class="r2-pane" data-seat-pane="r2b" data-active="false" inert>
+        <div data-nbdev-embed="r2b/index.html" data-height="860" data-title="方向乙：书脊纵轴与卷册快切"></div>
+      </div>
+      <div class="r2-pane" data-seat-pane="r2c" data-active="false" inert>
+        <div data-nbdev-embed="r2c/index.html" data-height="860" data-title="方向丙：瑞士极简工作台"></div>
+      </div>
+    </div>
+  </section>
+
+  <details data-nbdev-archive>
+    <summary>附：R2 三大方向的本质差异对照表（仅作速查，不需要答）</summary>
+    <div class="px-4 pb-4 pt-2">
+      <table class="r2-table">
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th>方向甲 · 手账故事卡流（R2-A）</th>
+            <th>方向乙 · 书脊纵轴与卷册快切（R2-B）</th>
+            <th>方向丙 · 瑞士极简工作台（R2-C）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="font-semibold">核心隐喻与气质</td>
+            <td>Ulysses / Craft 作家手账纸叠：浮起当前章手账卡，视觉信息丰富有温度</td>
+            <td>出版编辑部纵轴书脊：一条 1px 墨线贯穿三栏，极适合几十上百章长篇</td>
+            <td>Things 3 × Linear × Arc 现代生产力工作台：静如止水、高密零噪、锋利精密</td>
+          </tr>
+          <tr>
+            <td class="font-semibold">目录（章节视图）</td>
+            <td>呼吸章节卡 + 2 行摘要 + 一针一拍进度针脚（支持一键切紧凑目录）；换章纸片跟手滑移</td>
+            <td>顶置无框卷册切签（全部/卷一/卷二）+ 左侧连续书脊珠线 + 右侧 3px 篇幅微柱 + 可点跳段细纲</td>
+            <td>顶栏清场（仅标题+`+`+`⋯`）+ 常驻柔凹搜索条内嵌「全书 ⇧⌘F」+ 卷头 12px 迷你进度圆环</td>
+          </tr>
+          <tr>
+            <td class="font-semibold">故事 · 剧情中枢</td>
+            <td>2 张实绘微缩图画布卡 + 独立通栏「待定 1 条已超期」+ 2×2 磁贴（悬停出分屏）</td>
+            <td>高度压至 88px 仪表带（2 画布入口 + 5 等分数字核查条，可一键展开明细），把 81% 纵高还给设定</td>
+            <td>Arc 式顶部 3 列置顶大画布（因果网 / 章节编排 / 图鉴墙 32）+ 极密 28px 单行核查表</td>
+          </tr>
+          <tr>
+            <td class="font-semibold">设定头与「图鉴墙」</td>
+            <td>单行融合头 + 设定顶置「2×2 拼贴画廊入口卡」+ 人物区分单字印章与一句简介</td>
+            <td>彻底取消底部长条，升格为无框三平级切签「目录树 · 按分类 · 图鉴墙 32」（侧栏同步出迷你图鉴索引）</td>
+            <td>图鉴墙升顶与因果网/编排三足鼎立；设定区用单行常驻搜索条内嵌漏斗筛选与树/分类切换图标</td>
+          </tr>
+          <tr>
+            <td class="font-semibold">项目（文件/会话）</td>
+            <td>主稿本 `manuscripts .binder` 作为唯一浮起卡片内列 5 章；会话空态缩成 40px 单行</td>
+            <td>四节统一 36px/500 编辑部标尺沿 24px 纵轴对齐；悬停最多出 2 钮</td>
+            <td>与目录/故事同款 40px 清场头 + 30px 融合搜索条 + 统一 32px 精密眉题与 44px 紧凑会话空态</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  const SEATS = [
+    {
+      id: "r2a",
+      title: "方向甲 · 手账故事卡流（Ulysses / Craft 视觉故事板派）",
+      summary: "每章是呼吸感手账卡+两行摘要+一针一拍刻度；故事页以微缩画布图卡+待定通栏+2×2 磁贴省出半屏，设定配 2×2 拼贴图鉴卡与人物单字印章"
+    },
+    {
+      id: "r2b",
+      title: "方向乙 · 书脊纵轴与卷册快切（出版编辑部时间线范式）",
+      summary: "顶置卷册切签+左侧 1px 连续书脊进度珠+右侧 3px 相对篇幅微柱；故事页 88px 紧凑仪表带把 81% 纵高还给设定，目录树/按分类/图鉴墙 32 三平级"
+    },
+    {
+      id: "r2c",
+      title: "方向丙 · 瑞士极简工作台（Things 3 / Linear / Arc 范式）",
+      summary: "顶栏清场+常驻融合搜索条（内置全书 ⇧⌘F 键帽）+ 12px 迷你进度圆环；故事页顶部 Arc 式三大画布置顶（因果网/章节编排/图鉴墙 32）+ 极密 28px 单行核查"
+    }
+  ];
+
+  let currentIndex = 0;
+  let activeTheme = "light";
+
+  const tabs = Array.from(document.querySelectorAll(".r2-tab"));
+  const panes = Array.from(document.querySelectorAll(".r2-pane"));
+  const titleEl = document.getElementById("active-seat-title");
+  const summaryEl = document.getElementById("active-seat-summary");
+
+  function notifyPaneActivity() {
+    const activeSeatId = SEATS[currentIndex].id;
+    for (const pane of panes) {
+      const isActive = pane.dataset.seatPane === activeSeatId;
+      const frame = pane.querySelector("iframe");
+      if (!frame || !frame.contentWindow) continue;
+      try {
+        frame.contentWindow.postMessage({ type: "nbdev:pane-active", active: isActive }, "*");
+        frame.contentWindow.dispatchEvent(new CustomEvent("nbdev:pane-active", { detail: { active: isActive } }));
+      } catch {}
+    }
+  }
+
+  function selectSeatByIndex(idx) {
+    const safeIdx = ((idx % SEATS.length) + SEATS.length) % SEATS.length;
+    currentIndex = safeIdx;
+    const seat = SEATS[safeIdx];
+    for (const tab of tabs) {
+      tab.setAttribute("aria-selected", tab.dataset.seat === seat.id ? "true" : "false");
+    }
+    for (const pane of panes) {
+      const active = pane.dataset.seatPane === seat.id;
+      pane.dataset.active = active ? "true" : "false";
+      pane.inert = !active;
+    }
+    if (titleEl) titleEl.textContent = seat.title;
+    if (summaryEl) summaryEl.textContent = seat.summary;
+    notifyPaneActivity();
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      const idx = SEATS.findIndex((s) => s.id === tab.dataset.seat);
+      if (idx >= 0) selectSeatByIndex(idx);
+    });
+  }
+
+  document.getElementById("btn-prev")?.addEventListener("click", () => selectSeatByIndex(currentIndex - 1));
+  document.getElementById("btn-next")?.addEventListener("click", () => selectSeatByIndex(currentIndex + 1));
+  document.getElementById("btn-fullscreen")?.addEventListener("click", () => {
+    const seat = SEATS[currentIndex];
+    if (window.nbdev && window.nbdev.stage && typeof window.nbdev.stage.openFullscreen === "function") {
+      window.nbdev.stage.openFullscreen(seat.id + "/index.html", seat.title);
+    } else {
+      window.open(seat.id + "/index.html", "_blank", "noopener");
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable)) return;
+    if (e.key >= "1" && e.key <= "3") {
+      selectSeatByIndex(Number(e.key) - 1);
+    }
+  });
+
+  function pushThemeToFrames(theme) {
+    for (const frame of document.querySelectorAll(".r2-pane iframe")) {
+      try {
+        frame.contentWindow?.postMessage({ type: "nbdev-theme", theme }, "*");
+        if (frame.contentDocument && frame.contentDocument.documentElement) {
+          frame.contentDocument.documentElement.dataset.nbAppearance = theme;
+        }
+      } catch {}
+    }
+  }
+
+  function syncTheme(theme) {
+    if (theme === "dark" || theme === "light") {
+      activeTheme = theme;
+      document.documentElement.dataset.nbAppearance = theme;
+      pushThemeToFrames(theme);
+    }
+  }
+  if (window.nbdev && window.nbdev.context && window.nbdev.context.theme) {
+    syncTheme(window.nbdev.context.theme);
+  }
+  if (window.nbdev && typeof window.nbdev.onContextChange === "function") {
+    window.nbdev.onContextChange((ctx) => {
+      if (ctx && ctx.theme) syncTheme(ctx.theme);
+    });
+  }
+  window.setTimeout(() => {
+    pushThemeToFrames(activeTheme);
+    notifyPaneActivity();
+  }, 1000);
+})();
+</script>
+</body>
+</html>

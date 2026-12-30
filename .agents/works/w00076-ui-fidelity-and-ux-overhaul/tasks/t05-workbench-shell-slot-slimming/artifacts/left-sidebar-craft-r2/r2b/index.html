@@ -1,0 +1,1136 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R2-B 书脊纵轴与卷册快切</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+/* 令牌：字体顺序按已拍板的写，其余颜色全部由 nb-ui 语义色推算，明暗自动跟随 */
+:root,:root[data-nb-appearance]{
+  --font-ui:"Noto Sans CJK SC","Source Han Sans CN",-apple-system,"SF Pro Text","PingFang SC","Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+  --font-serif:"Noto Serif CJK SC","Source Han Serif SC",serif;
+  --t-s:12px;--t-m:13px;--t-l:15px;
+  --ax:24px;                       /* 书脊轴心：三个容器共用同一条 x */
+  --tx:42px;                       /* 轴右侧文字起点 */
+  --spine:color-mix(in srgb,var(--text-main) 17%,var(--bg-sidebar));
+  --spine-ink:color-mix(in srgb,var(--text-main) 46%,var(--bg-sidebar));
+  --bead:color-mix(in srgb,var(--text-main) 82%,var(--bg-sidebar));
+  --paper:var(--bg-panel);
+  --glow:color-mix(in srgb,var(--sky-mark) 20%,var(--paper));
+  --hover:color-mix(in srgb,var(--text-main) 6%,transparent);
+  --hair:color-mix(in srgb,var(--text-main) 10%,transparent);
+  --ease:var(--ease-layout);
+}
+:root[data-nb-appearance="dark"]{--paper:#2d2924;--glow:color-mix(in srgb,var(--sky-mark) 13%,var(--paper))}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg-main);color:var(--text-main);font:400 var(--t-m)/20px var(--font-ui);font-variant-numeric:tabular-nums;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:start}
+input{font:inherit;color:inherit}
+[data-nb-icon]{display:inline-grid;place-items:center;width:1em;height:1em;flex:none;font-size:15px;line-height:1}
+[data-nb-icon] svg{display:block!important}
+:focus-visible{outline:2px solid var(--accent-main);outline-offset:-2px;border-radius:7px}
+.serif{font-family:var(--font-serif)}
+.mut{color:var(--text-muted)}
+.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.scroll{overflow:auto;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text-main) 20%,transparent) transparent}
+.theming,.theming *{transition:background-color 260ms ease,color 260ms ease,border-color 260ms ease!important}
+
+/* 演示条：在应用外面，不属于设计 */
+#demo{flex:none;height:36px;display:flex;align-items:center;gap:20px;padding:0 14px;font-size:12px;color:var(--text-muted);white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+#demo .g{display:flex;align-items:center;gap:2px}
+#demo .g>span{margin-inline-end:6px}
+#demo button{height:26px;padding:0 7px;border-radius:7px;color:var(--text-secondary)}
+#demo button:hover{background:var(--hover)}
+#demo button[aria-pressed=true]{color:var(--accent-text);text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
+
+/* 应用外壳 */
+#app{flex:1;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr) 26px;background:var(--bg-main);box-shadow:0 -1px 0 var(--hair)}
+#title{display:grid;grid-template-columns:1fr minmax(240px,420px) 1fr;align-items:center;padding:0 12px;gap:16px}
+#title .l,#title .r{display:flex;align-items:center;gap:12px;min-width:0;white-space:nowrap}
+#title .r{justify-content:flex-end}
+#title .brand{font-weight:600}
+#title .menu{display:flex;gap:2px;color:var(--text-secondary)}
+#title .menu button,.tbtn{height:28px;padding:0 8px;border-radius:7px}
+#title .menu button:hover,.tbtn:hover{background:var(--hover)}
+#cmd{height:30px;border-radius:9px;background:var(--bg-panel);box-shadow:inset 0 0 0 1px var(--border-color);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-muted);width:100%}
+#cmd:hover{box-shadow:inset 0 0 0 1px var(--border-strong)}
+kbd{font:400 12px/16px var(--font-ui);color:var(--text-muted)}
+#body{display:flex;min-height:0;min-width:0;position:relative;padding:0 8px 0 0}
+#rail{width:48px;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0 6px}
+#rail button{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;position:relative;color:var(--text-muted)}
+#rail button [data-nb-icon]{font-size:19px}
+#rail button:hover{background:var(--hover);color:var(--text-main)}
+#rail button[aria-current=true]{background:var(--paper);color:var(--accent-text);box-shadow:0 0 0 1px var(--hair),0 1px 3px color-mix(in srgb,var(--shadow-color) 10%,transparent)}
+#rail .badge{position:absolute;right:1px;top:1px;width:14px;height:14px;border-radius:7px;background:var(--status-warning);color:var(--bg-panel);font:600 11px/14px var(--font-ui);text-align:center}
+#rail .sp{flex:1}
+#status{display:flex;align-items:center;justify-content:space-between;padding:0 16px 0 58px;font-size:12px;color:var(--text-muted)}
+
+/* 左侧栏岛 */
+#side{flex:none;width:275px;position:relative;background:var(--bg-sidebar);border-radius:12px;box-shadow:0 0 0 1px var(--hair);overflow:clip;container:side/inline-size}
+#side.ease{transition:width 280ms var(--ease)}
+#sash{flex:none;width:8px;cursor:col-resize;position:relative;touch-action:none}
+#sash::after{content:"";position:absolute;inset:14px 3px;border-radius:2px;background:var(--accent-main);opacity:0;transition:opacity 120ms}
+#sash:hover::after,#sash.on::after,#sash:focus-visible::after{opacity:.75}
+#body.max #side{flex:1}#body.max #sash,#body.max #main{display:none}
+#body.float #side{position:absolute;left:64px;top:14px;height:min(620px,88%);z-index:20;box-shadow:0 0 0 1px var(--border-color),var(--shadow-panel)}
+#body.float #sash{display:none}
+.panel{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;visibility:hidden;transition:opacity 120ms ease,visibility 0s 120ms}
+.panel.on{opacity:1;visibility:visible;transition:opacity 180ms ease}
+.head{flex:none;height:44px;display:flex;align-items:center;padding:0 10px 0 16px;gap:2px}
+.head h2{font:600 var(--t-l)/20px var(--font-ui);margin:0 auto 0 0;white-space:nowrap}
+.ib{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--text-muted);flex:none}
+.ib:hover{background:var(--hover);color:var(--text-main)}
+.ib[aria-pressed=true],.ib[aria-expanded=true]{color:var(--accent-text);background:var(--accent-bg)}
+.ib:disabled{opacity:.4;cursor:default}
+
+/* 无底槽文字切签：选中只换字色与底线，字重不变，邻项 0 位移 */
+.tabs{position:relative;display:flex;align-items:center;height:30px;min-width:0}
+.tabs>button{height:30px;padding:0 6px;font-size:var(--t-s);font-weight:500;color:var(--text-muted);white-space:nowrap;border-radius:7px;flex:none}
+.tabs>button span{font-weight:400;margin-inline-start:4px}
+.tabs>button:hover{color:var(--text-main)}
+.tabs>button[aria-selected=true]{color:var(--text-main)}
+.tabs>.ink{position:absolute;left:0;bottom:0;height:2px;width:1px;background:var(--accent-main);transform-origin:0 50%;transition:transform 280ms var(--ease);pointer-events:none}
+.bar{flex:none;display:flex;align-items:center;gap:2px;padding:0 10px;height:32px}
+.bar .tabs{flex:1}
+.vsw{overflow-x:auto;scrollbar-width:none}
+.vsw.more{padding-inline-end:24px;mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+
+/* 展开容器：行高 0fr 与 1fr 之间过渡 */
+.fold{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:0fr;transition:grid-template-rows 280ms var(--ease)}
+.fold>div{min-height:0;overflow:clip;opacity:0;transition:opacity 180ms ease}
+.fold.on{grid-template-rows:1fr}
+.fold.on>div{opacity:1}
+.find{display:flex;align-items:center;gap:7px;height:30px;margin:5px 12px 3px;padding:0 4px 0 9px;border-radius:8px;background:var(--bg-input);box-shadow:inset 0 0 0 1px var(--border-color);font-size:var(--t-s)}
+.find:focus-within{box-shadow:inset 0 0 0 2px var(--accent-main)}
+.find input{flex:1;min-width:0;background:none;border:0;outline:0;height:100%}
+.find input::placeholder{color:var(--text-muted)}
+.find .n{color:var(--text-muted)}
+.find .ib{width:22px;height:22px}
+
+/* 目录：书脊 */
+#toc-list{flex:1;min-height:0;padding:6px 0 18px;overflow-anchor:none;outline:0}
+.vol{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr;transition:grid-template-rows 280ms var(--ease),opacity 180ms ease}
+.vol>div{min-height:0;overflow:clip}
+.vol.off{grid-template-rows:0fr;opacity:0}
+.vol+.vol .vh{padding-top:12px;height:64px}
+.ax{position:relative;isolation:isolate}
+.ax::before{content:"";position:absolute;z-index:1;left:calc(var(--ax) - .5px);top:0;bottom:0;width:1px;background:var(--spine)}
+.ax.inked::before{background:var(--spine-ink)}
+.vh{position:sticky;top:-6px;z-index:4;height:52px;background:var(--bg-sidebar);display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;column-gap:8px;padding:0 16px 0 var(--tx);width:100%;cursor:pointer}
+.vol.first .vh::before{top:20px}
+.vh .nm{display:flex;align-items:baseline;gap:7px;min-width:0;font:600 var(--t-l)/22px var(--font-serif)}
+.vh .no{font:500 var(--t-s)/22px var(--font-serif);color:var(--text-muted);white-space:nowrap}
+.vh .w{font-size:var(--t-s);line-height:22px;color:var(--text-secondary);white-space:nowrap}
+.vh .s{grid-column:1/-1;font-size:var(--t-s);line-height:18px;color:var(--text-muted)}
+.vh .dia{position:absolute;z-index:2;left:calc(var(--ax) - 9px);top:9px;width:18px;height:18px;display:grid;place-items:center;background:var(--bg-sidebar)}
+.vol+.vol .vh .dia{top:21px}
+.dia b{width:8px;height:8px;transform:rotate(45deg);background:var(--bead);border-radius:1px;grid-area:1/1;transition:opacity 120ms}
+.vol.shut .dia b{background:var(--bg-sidebar);box-shadow:inset 0 0 0 2px var(--bead)}
+.dia [data-nb-icon]{grid-area:1/1;opacity:0;font-size:14px;transition:opacity 120ms,transform 180ms var(--ease)}
+.vol.shut .dia [data-nb-icon]{transform:rotate(-90deg)}
+.vh:hover .dia b,.vh:focus-visible .dia b{opacity:0}
+.vh:hover .dia [data-nb-icon],.vh:focus-visible .dia [data-nb-icon]{opacity:1}
+
+.ch{padding:0}
+.ch .band{position:absolute;z-index:0;inset:1px 8px;border-radius:10px;transition:background-color 120ms,box-shadow 180ms}
+.ch:hover .band{background:var(--hover)}
+.ch.sel .band{background:var(--accent-bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-main) 30%,transparent)}
+.ch.cur .band{background:linear-gradient(100deg,var(--glow),var(--paper) 58%);box-shadow:0 0 0 1px var(--hair),0 1px 2px color-mix(in srgb,var(--shadow-color) 8%,transparent),0 6px 16px -8px color-mix(in srgb,var(--shadow-color) 24%,transparent)}
+.ch.cur.sel .band{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent-main) 55%,transparent)}
+.ch.ctx .band{box-shadow:0 0 0 1px var(--border-strong)}
+.cl{position:relative;z-index:2;height:36px;display:flex;align-items:center}
+.bd{position:absolute;left:calc(var(--ax) - 12px);top:0;width:24px;height:36px;display:grid;place-items:center;border-radius:7px}
+.bd b{--p:100%;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px var(--bb,var(--bg-sidebar)),inset 0 0 0 1.5px var(--c,var(--bead));background:linear-gradient(0deg,var(--c,var(--bead)) var(--p),var(--bb,var(--bg-sidebar)) var(--p));transition:transform 180ms var(--ease)}
+.bd:hover b{transform:scale(1.25)}
+.cur .bd b{--c:var(--accent-main);--bb:var(--glow);transform:scale(1.2)}
+.bd b.s-outline{--p:0%;--c:color-mix(in srgb,var(--text-main) 52%,var(--bg-sidebar))}
+.cur .bd b.s-outline{--c:var(--accent-main)}
+.bd b.s-blank{background:var(--bb,var(--bg-sidebar));box-shadow:0 0 0 2px var(--bb,var(--bg-sidebar));border:1.5px dashed color-mix(in srgb,var(--text-main) 38%,var(--bg-sidebar))}
+.bd b.s-pending{background:var(--bb,var(--bg-sidebar));box-shadow:0 0 0 2px var(--bb,var(--bg-sidebar));border:1.5px solid var(--spine);border-top-color:var(--bead);animation:spin 1s linear infinite}
+@keyframes spin{to{rotate:360deg}}
+.paused *,.paused{animation-play-state:paused!important}
+.cm{flex:1;min-width:0;height:36px;display:flex;align-items:center;gap:0;padding-inline-start:var(--tx);padding-inline-end:64px;border-radius:10px}
+.cm .no{flex:none;min-width:18px;font-size:var(--t-s);color:var(--text-muted)}
+.long .cm .no{min-width:26px}
+.cm .tt{font-weight:500}
+.cm .tt.none{color:var(--text-muted);font-weight:400}
+.cm mark,.row mark{background:color-mix(in srgb,var(--sky-mark) 45%,transparent);color:inherit;border-radius:2px}
+.wd{position:absolute;right:16px;top:0;width:40px;height:36px;font-size:var(--t-s);line-height:34px;text-align:end;color:var(--text-muted);pointer-events:none}
+.wd b{position:absolute;right:0;bottom:5px;height:3px;border-radius:2px;background:color-mix(in srgb,var(--text-main) 26%,transparent);transition:width 280ms var(--ease)}
+.cur .wd{color:var(--text-main)}
+.cur .wd b{background:color-mix(in srgb,var(--accent-main) 62%,transparent)}
+.hovact{position:absolute;z-index:3;right:56px;top:5px;opacity:0;transition:opacity 120ms}
+.ch:hover .hovact,.hovact:focus-visible,.ch.ctx .hovact{opacity:1}
+.vh .hovact{right:60px;top:8px;background:var(--bg-sidebar)}
+.more-in{position:relative;z-index:2;padding:0 16px 10px var(--tx)}
+.beat{display:flex;align-items:center;gap:8px;font-size:var(--t-s);line-height:18px;color:var(--text-secondary);padding-inline-start:18px;margin-bottom:4px}
+.long .beat,.long .segs{padding-inline-start:26px}
+.beat .tk{flex:1;display:flex;gap:2px;max-width:150px}
+.beat .tk b{flex:0 1 11px;height:5px;border-radius:1px;background:color-mix(in srgb,var(--text-main) 15%,transparent)}
+.beat .tk b.f{background:color-mix(in srgb,var(--text-main) 48%,transparent)}
+.cur .beat .tk b.f{background:var(--accent-main)}
+.segs{padding-inline-start:18px;margin:0;list-style:none}
+.segs button{position:relative;display:block;width:calc(100% + 8px);margin-inline-start:-6px;padding:2px 6px;border-radius:6px;font-size:var(--t-s);line-height:18px;color:var(--text-secondary);text-wrap:pretty}
+.segs button:hover{background:var(--hover);color:var(--text-main)}
+.segs li{position:relative}
+.segs li::before{content:"";position:absolute;left:calc(var(--ax) - var(--tx) - 20.5px);top:9px;width:5px;height:5px;border-radius:50%;background:var(--spine-ink);box-shadow:0 0 0 2px var(--bb,var(--bg-sidebar))}
+.long .segs li::before{left:calc(var(--ax) - var(--tx) - 28.5px)}
+.cur .segs li{--bb:var(--paper)}
+.cur .segs li::before{background:var(--accent-main)}
+.segs li.un::before{background:var(--bb,var(--bg-sidebar));box-shadow:inset 0 0 0 1px var(--text-muted),0 0 0 2px var(--bb,var(--bg-sidebar))}
+.ren{position:absolute;z-index:5;left:calc(var(--tx) + 12px);right:12px;top:4px;height:28px;border:0;outline:0;border-radius:7px;padding:0 7px;background:var(--bg-input);box-shadow:0 0 0 2px var(--accent-main);font-size:var(--t-m)}
+.ren.bad{box-shadow:0 0 0 2px var(--status-danger)}
+.rerr{position:absolute;z-index:6;left:calc(var(--tx) + 12px);top:36px;padding:3px 8px;border-radius:7px;background:var(--status-danger);color:var(--bg-panel);font-size:var(--t-s);line-height:18px;pointer-events:none}
+.tail{height:36px;display:flex;align-items:center;padding-inline-start:var(--tx);font-size:var(--t-s);color:var(--text-muted);width:100%}
+.tail::before{bottom:18px;background:repeating-linear-gradient(180deg,var(--spine) 0 3px,transparent 3px 6px)}
+.tail span[data-nb-icon]{position:absolute;z-index:2;left:calc(var(--ax) - 8px);width:16px;height:16px;background:var(--bg-sidebar);font-size:13px}
+.tail:hover{color:var(--accent-text)}
+.none-hit{padding:14px 16px 14px var(--tx);font-size:var(--t-s);color:var(--text-muted)}
+.lk{color:var(--accent-text);border-radius:5px;font-weight:500}
+.lk:hover{text-decoration:underline;text-underline-offset:3px}
+.foot{flex:none;height:36px;margin:0 10px 0 16px;box-shadow:0 -1px 0 var(--hair);display:flex;align-items:center;gap:6px;font-size:var(--t-s);color:var(--text-muted);white-space:nowrap}
+.foot b{font-weight:500;color:var(--text-main)}
+
+.foot .sp{flex:1}
+
+/* 故事 */
+#dash{flex:none;padding:0 10px}
+.ent{display:grid;grid-template-columns:.92fr 1fr;gap:6px;height:36px}
+.ent>div{position:relative}
+.ent .go{width:100%;height:36px;border-radius:9px;display:flex;align-items:center;gap:6px;padding:0 9px;background:var(--paper);box-shadow:0 0 0 1px var(--hair),0 1px 2px color-mix(in srgb,var(--shadow-color) 7%,transparent);font-weight:500;white-space:nowrap;transition:box-shadow 120ms}
+.ent .go:hover{box-shadow:0 0 0 1px var(--border-strong)}
+.ent .go .n{margin-inline-start:auto;font-weight:400;font-size:var(--t-s);color:var(--text-muted);transition:opacity 120ms}
+.ent .go.here,.drow.here .nm,.cell.here{color:var(--accent-text)}
+.ent .go.here{box-shadow:0 0 0 1px color-mix(in srgb,var(--accent-main) 50%,transparent)}
+.split{position:absolute;right:5px;top:5px;opacity:0;transition:opacity 120ms}
+:is(.ent>div,.drow):hover .split,.split:focus-visible{opacity:1}
+:is(.ent>div,.drow):hover .n,:is(.ent>div,.drow):focus-within:has(.split:focus-visible) .n{opacity:0}
+#health{position:relative;margin-top:8px}
+#health .tog{position:absolute;right:0;top:9px;z-index:3}
+#health .tog [data-nb-icon]{transition:transform 280ms var(--ease)}
+#health.on .tog [data-nb-icon]{transform:rotate(180deg)}
+.strip{display:grid;grid-template-columns:repeat(5,1fr);height:44px;margin-inline-end:26px}
+.cell{height:44px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:var(--t-s);line-height:17px;color:var(--text-muted);white-space:nowrap}
+.cell:hover{background:var(--hover)}
+.cell b{font:600 var(--t-m)/18px var(--font-ui);color:var(--text-main)}
+.warn b,.drow.warn .n{color:var(--status-warning)!important}
+.cell.warn b{background:var(--status-warning-bg);border-radius:6px;padding:0 6px}
+.cell.warn{color:var(--status-warning)}
+.cell.here b{color:inherit}
+.drow{position:relative;height:44px;transform:translateY(-6px);transition:transform 280ms var(--ease)}
+.fold.on .drow{transform:none}
+.drow .go{width:100%;height:44px;border-radius:9px;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;padding:0 8px 0 7px;text-align:start}
+.drow:first-child .go{padding-inline-end:32px}
+.drow:first-child .split{right:29px}
+.drow .split{top:9px}
+.drow .go:hover{background:var(--hover)}
+.drow [data-nb-icon]{color:var(--text-muted)}
+.drow .nm{font-weight:500;line-height:19px;display:block}
+.drow .sb{font-size:var(--t-s);line-height:17px;color:var(--text-muted);display:block}
+.drow .n{font-weight:500;font-size:var(--t-s);transition:opacity 120ms}
+.drow.warn .sb{color:var(--status-warning)}
+.sep{flex:none;height:1px;margin:10px 16px 6px;background:var(--hair)}
+#set-list{flex:1;min-height:0;padding:4px 0 16px}
+.gh{height:32px;width:100%;display:flex;align-items:center;gap:6px;padding:0 16px 0 var(--tx);font-weight:500;cursor:pointer}
+.gh .chev{position:absolute;z-index:2;left:calc(var(--ax) - 9px);top:7px;width:18px;height:18px;background:var(--bg-sidebar);color:var(--text-muted);font-size:14px}
+.chev{transition:transform 180ms var(--ease)}
+.shut>.gh .chev,.shut>.sh .chev,.row.shut .chev{transform:rotate(-90deg)}
+.grp:first-child>.gh::before{top:16px}
+.scoped .vh{cursor:default}.scoped .vh .dia b{opacity:1!important}.scoped .vh .dia [data-nb-icon]{opacity:0!important}
+.gh:hover .chev{color:var(--text-main)}
+.gh .c{font-weight:400;font-size:var(--t-s);color:var(--text-muted)}
+.row{position:relative;height:30px;width:100%;display:flex;align-items:center;gap:7px;padding:0 16px 0 calc(var(--tx) + var(--d,0)*18px);white-space:nowrap}
+.row::after{content:"";position:absolute;z-index:-1;inset:1px 8px 1px calc(var(--tx) - 8px);border-radius:8px}
+.row:hover::after{background:var(--hover)}
+.row.here::after{background:linear-gradient(100deg,var(--glow),var(--paper) 58%);box-shadow:0 0 0 1px var(--hair),0 1px 2px color-mix(in srgb,var(--shadow-color) 8%,transparent)}
+.row.ctx::after{box-shadow:0 0 0 1px var(--border-strong)}
+.row>[data-nb-icon]{color:var(--text-muted)}
+.row.here>[data-nb-icon]{color:var(--accent-text)}
+.row .nm{flex:0 1 auto;max-width:100%}
+.row .ab{flex:1 1 0;font-size:var(--t-s);color:var(--text-muted)}
+.row .chev{font-size:14px;margin-inline:-2px -3px}
+.kid{position:relative}
+.kid::before{content:"";position:absolute;left:calc(var(--tx) + var(--d,0)*18px - 11px);top:0;bottom:8px;width:1px;background:var(--hair)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;padding:2px 12px 10px var(--tx)}
+.tile{height:58px;border-radius:9px;padding:7px 8px;background:var(--paper);box-shadow:0 0 0 1px var(--hair);display:flex;flex-direction:column;justify-content:space-between;font-size:var(--t-s);line-height:16px;min-width:0;transition:box-shadow 120ms}
+.tile:hover{box-shadow:0 0 0 1px var(--border-strong),0 3px 8px -3px color-mix(in srgb,var(--shadow-color) 24%,transparent)}
+.tile.here{background:linear-gradient(120deg,var(--glow),var(--paper) 70%);box-shadow:0 0 0 1.5px var(--accent-main)}
+.tile [data-nb-icon]{color:var(--text-muted);font-size:14px}
+.hits{flex:none;display:flex;justify-content:space-between;padding:4px 16px 2px;font-size:var(--t-s);color:var(--text-muted)}
+#set-list,#toc-list{transition:opacity 120ms}
+.swap{animation:swap 180ms ease}
+@keyframes swap{from{opacity:0}}
+
+/* 项目 */
+#proj-list{flex:1;min-height:0;padding-bottom:18px}
+.sec{position:relative}
+.sh{position:sticky;top:0;z-index:4;height:36px;background:var(--bg-sidebar);display:flex;align-items:center;padding:0 10px 0 0;isolation:isolate}
+.sh .t{flex:1;min-width:0;height:36px;display:flex;align-items:center;gap:7px;padding-inline-start:var(--tx);font-weight:500}
+.sh .chev{position:absolute;z-index:2;left:calc(var(--ax) - 9px);top:9px;width:18px;height:18px;background:var(--bg-sidebar);color:var(--text-muted);font-size:14px}
+.sh .c{font-weight:400;font-size:var(--t-s);color:var(--text-muted)}
+.sh .ib.q{opacity:0;transition:opacity 120ms}
+.sec:hover .sh .q,.sh:focus-within .q{opacity:1}
+.sec:first-child .sh::before{top:18px}
+.sec:last-child.shut .sh::before{bottom:18px}
+.sec:last-child:not(.shut)>.fold .ax::before{bottom:14px}
+.sec .pad{padding-bottom:10px}
+.nil{height:32px;display:flex;align-items:center;gap:8px;padding:0 12px 0 var(--tx);font-size:var(--t-s);color:var(--text-muted);white-space:nowrap}
+.dotlive{width:7px;height:7px;border-radius:50%;background:var(--status-success);flex:none}
+.stabs{padding:0 12px 2px calc(var(--tx) - 6px)}
+
+/* 主编辑区 */
+#main{flex:1;min-width:0;display:flex;gap:8px}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg-panel);border-radius:12px;box-shadow:0 0 0 1px var(--hair);overflow:clip}
+.ptabs{flex:none;height:38px;display:flex;align-items:center;padding:0 8px;gap:2px;overflow-x:auto;scrollbar-width:none}
+.pt{height:28px;display:flex;align-items:center;gap:6px;border-radius:8px;padding:0 4px 0 10px;color:var(--text-muted);white-space:nowrap;flex:none}
+.pt.on{background:var(--bg-subtle);color:var(--text-main)}
+.pt small{font-size:12px;color:var(--text-muted)}
+.pt .x{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;color:var(--text-muted)}
+.pt .x:hover{background:var(--hover)}.pt .x [data-nb-icon]{font-size:13px}
+.pb{flex:1;min-height:0}
+.doc{max-width:680px;margin:0 auto;padding:44px 40px 120px;font:400 17px/32px var(--font-serif)}
+.doc .up{font:400 13px/20px var(--font-ui);color:var(--text-muted);margin:0 0 8px}
+.doc h1{font:600 28px/40px var(--font-serif);margin:0 0 28px}
+.doc p{margin:0 0 18px;border-radius:6px;transition:background-color 400ms}
+.doc [contenteditable]{outline:0}
+.doc p.lit{background:color-mix(in srgb,var(--sky-mark) 32%,transparent)}
+.doc .ph:empty::before{content:attr(data-ph);color:var(--text-muted)}
+.plan{font:400 14px/24px var(--font-ui);background:var(--bg-subtle);border-radius:12px;padding:16px 20px;margin-bottom:28px}
+.plan h3,.pg h3{font:600 14px/22px var(--font-ui);margin:0 0 6px}
+.plan ul{margin:0;padding-inline-start:18px;list-style:disc}
+.pg{padding:30px 36px 80px;max-width:1080px;margin:0 auto;font-size:14px;line-height:22px}
+.pg h1{font:600 24px/34px var(--font-serif);margin:0}
+.pg .sub{color:var(--text-muted);margin:2px 0 22px}
+.tb{width:100%;border-collapse:collapse}
+.tb th{font-weight:500;font-size:13px;color:var(--text-muted);text-align:start;padding:6px 14px 6px 0;white-space:nowrap}
+.tb td{padding:10px 14px 10px 0;box-shadow:inset 0 1px 0 var(--hair);vertical-align:top}
+.st{font-size:13px;font-weight:500;color:var(--text-secondary);white-space:nowrap}
+.st.w{color:var(--status-warning)}.st.g{color:var(--status-success)}.st.r{color:var(--status-danger)}
+.cols{display:flex;gap:18px;align-items:flex-start;padding-bottom:20px}
+.col{width:196px;flex:none}
+.col h3{font:600 14px/22px var(--font-serif);margin:0 0 8px}
+.bt{display:block;width:100%;padding:8px 11px;border-radius:9px;background:var(--bg-subtle);font-size:13px;line-height:19px;margin-bottom:7px;transition:opacity 180ms,box-shadow 120ms}
+.bt:hover{box-shadow:0 0 0 1px var(--border-strong)}
+.net{position:relative}
+.net svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.net path{fill:none;stroke:var(--border-strong);stroke-width:1.5;transition:opacity 180ms,stroke 180ms}
+.net .bt{position:absolute;width:158px;margin:0;height:52px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding:7px 10px 0;box-shadow:inset 0 0 0 1px var(--hair)}
+.net .bt.un{background:none;box-shadow:inset 0 0 0 1px var(--border-strong)}
+.net.pick .bt:not(.lit){opacity:.35}.net.pick path:not(.lit){opacity:.2}
+.net .bt.lit{box-shadow:0 0 0 1.5px var(--accent-main)}.net path.lit{stroke:var(--accent-main)}
+.net .ct{position:absolute;top:0;font:600 13px/20px var(--font-serif);color:var(--text-secondary)}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;margin:0 0 28px}
+.card{min-height:104px;border-radius:12px;padding:14px;background:var(--bg-subtle);display:flex;flex-direction:column;gap:3px;text-align:start;transition:box-shadow 180ms,background-color 180ms}
+.card:hover,.card.lit{box-shadow:0 0 0 1.5px var(--accent-main)}
+.card .nm{font:600 16px/23px var(--font-serif)}
+.card .sb{font-size:13px;line-height:19px;color:var(--text-muted)}
+.card [data-nb-icon]{color:var(--text-muted);font-size:17px;margin-bottom:auto}
+.wall.big{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.wall.big .card{min-height:148px}.wall.big .nm{font-size:20px;line-height:28px}
+.code{font:400 13px/22px var(--font-mono);white-space:pre-wrap;padding:24px 30px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{height:28px;padding:0 10px;border-radius:9px;background:var(--bg-subtle);font-size:13px}
+.chip:hover{box-shadow:0 0 0 1px var(--border-strong)}
+.nothing{height:100%;display:grid;place-content:center;color:var(--text-muted);text-align:center}
+
+/* 浮层 */
+#pop{position:fixed;z-index:60;min-width:196px;max-width:min(320px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:5px;border-radius:12px;background:var(--bg-panel);box-shadow:0 0 0 1px var(--border-color),var(--shadow-panel);display:none}
+#pop.on{display:block;animation:pop 180ms var(--ease)}
+@keyframes pop{from{opacity:0;transform:scale(.97) translateY(-3px)}}
+.mi{width:100%;height:30px;display:flex;align-items:center;gap:9px;padding:0 9px;border-radius:7px;white-space:nowrap}
+.mi:hover,.mi:focus-visible{background:var(--accent-bg);outline:0}
+.mi>[data-nb-icon]{color:var(--text-muted)}
+.mi .k{margin-inline-start:auto;padding-inline-start:20px;color:var(--text-muted);font-size:12px}
+.mi.dg,.mi.dg>[data-nb-icon]{color:var(--status-danger)}
+.mi:disabled{opacity:.45;cursor:default;background:none}
+.ms{height:1px;background:var(--hair);margin:4px 9px}
+.fp{width:268px;padding:9px 11px 6px}
+.fp h4{font:500 12px/18px var(--font-ui);color:var(--text-muted);margin:0 0 5px}
+.fp .grp{margin-bottom:12px}
+.fp .cs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.fp .cs button{height:30px;border-radius:8px;display:flex;align-items:center;gap:5px;padding:0 7px;font-size:12px;box-shadow:inset 0 0 0 1px var(--hair)}
+.fp .cs button:hover{box-shadow:inset 0 0 0 1px var(--border-strong)}
+.fp .cs button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent-text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-main) 45%,transparent)}
+.fp .cs [data-nb-icon]{font-size:13px}
+.fp .tabs{margin-inline-start:-6px}
+.sw{width:100%;display:flex;align-items:center;justify-content:space-between;height:30px;border-radius:7px}
+.sw b{width:30px;height:18px;border-radius:9px;background:var(--border-strong);position:relative;transition:background-color 180ms}
+.sw b::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:7px;background:var(--bg-panel);transition:transform 180ms var(--ease)}
+.sw[aria-checked=true] b{background:var(--accent-main)}.sw[aria-checked=true] b::after{transform:translateX(12px)}
+.fp .ft{display:flex;justify-content:space-between;align-items:center;height:32px;box-shadow:0 -1px 0 var(--hair);margin-top:4px;font-size:12px}
+#tip{position:fixed;z-index:90;pointer-events:none;padding:4px 8px;border-radius:7px;background:var(--text-main);color:var(--bg-panel);font-size:12px;line-height:17px;max-width:260px;opacity:0;transition:opacity 120ms}
+#tip.on{opacity:1}
+#toast{position:fixed;z-index:80;left:50%;bottom:44px;transform:translate(-50%,12px);opacity:0;visibility:hidden;transition:opacity 180ms,transform 280ms var(--ease),visibility 0s 180ms;background:var(--text-main);color:var(--bg-panel);border-radius:10px;height:36px;padding:0 14px;display:flex;align-items:center;gap:14px}
+#toast.on{opacity:1;visibility:visible;transform:translate(-50%,0);transition:opacity 180ms,transform 280ms var(--ease)}
+#toast button{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+dialog{border:0;padding:0;margin:auto;color:inherit;background:var(--bg-panel);border-radius:18px;box-shadow:0 0 0 1px var(--border-color),var(--shadow-panel);width:min(400px,calc(100vw - 32px))}
+dialog::backdrop{background:var(--overlay-bg)}
+dialog[open]{animation:pop 180ms var(--ease)}
+.dlg{padding:22px 22px 18px}
+.dlg h3{font:600 17px/25px var(--font-ui);margin:0 0 6px}
+.dlg p{margin:0 0 14px;color:var(--text-secondary);font-size:14px;line-height:22px}
+.dlg label{display:block;font-size:13px;color:var(--text-secondary);margin-bottom:12px}
+.dlg input,.dlg select{display:block;width:100%;height:36px;margin-top:5px;border:0;outline:0;border-radius:10px;padding:0 11px;background:var(--bg-input);color:var(--text-main);box-shadow:inset 0 0 0 1px var(--border-color);font-size:14px}
+.dlg :is(input,select):focus{box-shadow:inset 0 0 0 2px var(--accent-main)}
+.dlg .bs{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.btn{height:34px;padding:0 15px;border-radius:10px;font-weight:500;box-shadow:inset 0 0 0 1px var(--border-color)}
+.btn:hover{background:var(--hover)}
+.btn.p{background:var(--accent-main);color:var(--bg-panel);box-shadow:none}.btn.p.dg{background:var(--status-danger)}
+.btn.p:hover{filter:brightness(1.08)}
+#find{width:min(620px,calc(100vw - 32px));margin-top:96px}
+#find .top{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:0 8px;padding:8px 14px}
+#find input{height:36px;border:0;outline:0;background:none;font-size:15px;width:100%}
+#find .res{height:360px;padding:4px 8px 10px;box-shadow:0 -1px 0 var(--hair)}
+#find h4{font:500 12px/18px var(--font-ui);color:var(--text-muted);margin:10px 8px 3px}
+#find .hit{width:100%;display:flex;gap:10px;padding:6px 8px;border-radius:8px;line-height:20px}
+#find .hit:hover,#find .hit:focus-visible{background:var(--accent-bg);outline:0}
+#find mark{background:color-mix(in srgb,var(--sky-mark) 45%,transparent);color:inherit}
+@container side (max-width:262px){.unit{display:none}}
+@container side (max-width:262px){.ent .go{padding:0 7px;gap:5px}.bar{padding:0 8px 0 13px;gap:0}.bar .ib{width:22px}.bar .tabs>button{padding:0 3px}.vsw>button{padding:0 5px 0 3px!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0ms!important;animation-duration:0ms!important}}
+</style>
+</head>
+<body>
+<div id="demo" aria-label="演示控制"></div>
+<div id="app">
+  <header id="title">
+    <div class="l"><span class="brand">NeuroBook</span><span class="serif cut">《星瑕》</span><div class="menu"><button data-soon="文件菜单">文件</button><button data-soon="编辑菜单">编辑</button><button data-soon="视图菜单">视图</button></div></div>
+    <button id="cmd" data-act="global"><span data-nb-icon="text-search"></span><span class="cut">在正文、设定、剧情里查找与替换</span><kbd style="margin-inline-start:auto">⇧⌘F</kbd></button>
+    <div class="r"><button class="tbtn mut" data-soon="场景布局">场景</button><span style="font-weight:500">IDE</span></div>
+  </header>
+  <div id="body">
+    <nav id="rail" aria-label="活动栏"></nav>
+    <aside id="side" aria-label="左侧栏">
+      <section class="panel" data-p="toc" aria-label="目录"></section>
+      <section class="panel" data-p="story" aria-label="故事"></section>
+      <section class="panel" data-p="proj" aria-label="项目"></section>
+    </aside>
+    <div id="sash" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整左侧栏宽度" data-tip="拖动调宽，双击恢复 275"></div>
+    <main id="main"></main>
+  </div>
+  <footer id="status"><span>星瑕 · 待处理 2</span><span>今日 <span id="st-today">0</span> 字 · 故事线：按章节自动</span></footer>
+</div>
+<div id="pop" role="menu"></div><div id="tip" role="tooltip"></div><div id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
+<dialog id="find" aria-label="全书查找替换"></dialog>
+<script>
+"use strict";
+const PROSE = {
+ "1": [
+  "锅里的蛋煎得有点焦。星瑕把边上那圈黑的切掉，装进星瑾的盘子，又倒了一杯热牛奶放在旁边。",
+  "“吃完再走，今天降温。”",
+  "星瑾坐下来，看了一眼盘子，没动筷子。“我说过不吃煎蛋。”",
+  "“上周你还说想吃。”",
+  "“上周是上周。”她把牛奶喝了一半，拎起书包往门口走，“晚上不用等我。”",
+  "门关得不重，屋里却一下子静了。星瑕站在桌边，看着那只没动过的煎蛋。",
+  "哥哥真难当啊。",
+  "等楼道里的脚步声走远，星瑕回到自己房间，反锁上门，松开了维持一早上的认知滤镜。镜子里那个瘦高的少年像水面一样晃了晃，散开了。银白的长发垂到腰际，肩膀窄了一圈，睡衣的袖子长出一截。",
+  "维持哥哥的样子不难，难在一刻也不能松。一早上下来，魔力又少了一点。",
+  "书桌上放着一本《如何做个好哥哥》，书脊还是新的。星瑕把它抱到阳台，在藤椅上坐下。风把几缕银白的头发吹到书页上，她拨开，翻到折了角的那一页：",
+  "“第三条：不要和青春期的妹妹讲道理。”",
+  "……已经讲过了。",
+  "手机震了一下，是银行的月度提醒：账户余额 41,800 联邦币。做魔法少女那几年赚的钱，大半砸进了研究，剩下这些，过日子够用。",
+  "她想了想，点开和彗的对话框。",
+  "“问你个事。怎么做一个好姐姐？”",
+  "彗回得很快：“？你不是哥哥吗”",
+  "“你就按姐姐说。”",
+  "过了一会儿，屏幕上跳出一串：",
+  "1. 适度示弱\n2. 用钱说话，用行动办事\n3. 给面子，但别惯\n4. 说心里话\n5. 被抱着哭，钻被窝说悄悄话",
+  "星瑕盯着第五条看了很久，把它划掉了。这条哥哥做不了。",
+  "剩下四条，看着都不难。"
+ ],
+ "2": [
+  "星瑕决定从第二条开始。用钱说话，这条最简单。",
+  "下午她出了一趟门。先去银行办了一张卡，存进两万联邦币，又绕到街角那家蛋糕店。那是星瑾小时候最喜欢的店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，店员问要不要写字，她想了半天，写了“给星瑾”。",
+  "回家前，她在楼道的镜子里把淡金色的长发拢进帽子，重新罩上滤镜。哥哥的样子回来了。",
+  "晚上七点，星瑾进门，看见桌上的蛋糕，和压在蛋糕旁边的那张卡。",
+  "“这是什么？”",
+  "“零花钱。”星瑕说，“以后想买什么就买，不够再跟我说。”",
+  "星瑾没去碰那张卡。她看着蛋糕上的字，看了很久。",
+  "“你以为钱能买到什么？”",
+  "“我不是——”",
+  "“你走的那几年，一个电话都没有。”她的声音很平，“现在回来了，给我两万块，就当什么都没发生过？”",
+  "她回了房间，门又关上了。蛋糕在桌上放到半夜，奶油塌了一角。",
+  "星瑕坐在餐桌边，手机亮了一下，是消费提醒：余额 19,800。",
+  "她这才想起来，蛋糕店的价目表，她根本没看。",
+  "第二条，好像也不太对。"
+ ]
+};
+/* ───────── 数据：全部取自《星瑕》样本（章节、36 拍因果、32 条设定、正文） ───────── */
+const CN = "零一二三四五六七八九十".split("");
+const cn = (n) => n <= 10 ? CN[n] : n < 20 ? "十" + CN[n - 10] : CN[Math.floor(n / 10)] + "十" + (n % 10 ? CN[n % 10] : "");
+const STATE = {written: "完稿", writing: "在写", outline: "只有细纲", blank: "空白", pending: "读取中"};
+
+function realBook() {
+    return [
+        {id: "v1", name: "伪装日常", chs: [
+            // at：这条细纲对应正文第几段；null 表示还没写进正文
+            {id: 1, title: "好哥哥真难当", words: 501, state: "writing", b: [9, 13], sum: ["被软禁，靠彗做的魔偶逃脱", "早餐，星瑾还在生气，出门上学", "回房关掉滤镜，在阳台读《如何做个好哥哥》", "联系彗，问怎么做一个好姐姐"], at: [null, 2, 7, 14], text: PROSE[1]},
+            {id: 2, title: "用钱说话", words: 335, state: "writing", b: [10, 12], sum: ["给星瑾一万零花钱、订她最喜欢的草莓蛋糕", "星瑾不领情把卡推回来", "回家前变回哥哥的样子"], at: [1, 6, 2], text: PROSE[2]},
+            {id: 3, title: "", words: 0, state: "outline", b: [0, 2], sum: ["揭开父母的下落", "星瑾在自己房间发现那只魔偶"], at: [null, null], text: []},
+        ]},
+        {id: "v2", name: "穹顶之下", chs: [
+            {id: 4, title: "家长会与旧账", words: 0, state: "outline", b: [0, 2], sum: ["星瑕替星瑾开家长会，走廊撞见当年经手档案的旧部下", "便利店帮星瑾挑创可贴"], at: [null, null], text: []},
+            {id: 5, title: "暗流初动", words: 0, state: "outline", b: [0, 1], sum: ["魔法少女部巡检组突然下令重查旧址魔偶"], at: [null], text: []},
+        ]},
+    ];
+}
+/** 百章压力样本：前两卷是真实数据，其余只用“第 N 章”兜底名，不编标题。 */
+function longBook() {
+    const v = realBook();
+    let id = 6;
+    for (let i = 3; i <= 12; i++) {
+        const chs = [];
+        for (let j = 0; j < 11; j++, id++) {
+            const state = i < 9 ? "written" : i === 9 ? (j < 6 ? "written" : "writing") : i === 10 ? "outline" : i === 11 ? "blank" : (j < 3 ? "pending" : "blank");
+            const words = state === "written" ? 1400 + (id * 733) % 3100 : state === "writing" ? 300 + (id * 211) % 1500 : 0;
+            const n = 6 + id % 8;
+            chs.push({id, title: "", words, state, b: state === "written" ? [n, n] : state === "writing" ? [Math.ceil(n / 2), n] : state === "outline" ? [0, n] : [0, 0], sum: [], at: [], text: []});
+        }
+        v.push({id: "v" + i, name: "", chs});
+    }
+    return v;
+}
+
+const KIND = {人物: "user-round", 组织: "building-2", 地点: "map-pin", 物品: "package", 概念: "shapes", 剧情线: "spline", 伏笔: "bookmark", 知识点: "key-round", 身份: "id-card"};
+/* 名字、分类、一句话简介、上级；v 出场卷次，f 牵着伏笔 */
+const E0 = [
+    ["星瑕", "人物", "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住", null, [1, 2], 1],
+    ["哥哥", "身份", "认知滤镜幻化的男生样子，改不了身体，维持起来累", "星瑕", [1], 0],
+    ["魔法少女（代号未定）", "身份", "变身形态，带认知干扰；在官方时从没解除过变身", "星瑕", [], 0],
+    ["哥哥就是星瑕", "知识点", "第 1 章明说", "星瑕", [1], 0],
+    ["星瑕做过魔法少女", "知识点", "第 1 章明说", "星瑕", [1], 0],
+    ["那几年哥哥是被软禁", "知识点", "第 2 章暗示", "星瑕", [1], 1],
+    ["软禁处留着的是魔偶", "知识点", "官方以为她还被关着", "星瑕", [], 1],
+    ["星瑾", "人物", "星瑕的妹妹，只认识“哥哥”，还在生他的气", null, [1, 2], 1],
+    ["父母", "人物", "城市大灾难里“死亡”", null, [], 0],
+    ["父母没有死", "知识点", "第 3 章计划揭开", "父母", [], 0],
+    ["刻薄的亲戚", "人物", "官方把星瑾安置在这里", null, [], 0],
+    ["魔法精灵（名字未定）", "人物", "能展开面板的那位", null, [], 0],
+    ["彗", "人物", "星瑕的好友，做魔偶帮她逃出软禁", null, [1], 1],
+    ["魔法少女部（暂名）", "组织", "对策委员会下的魔法少女部，其实是官方的外包组织", null, [2], 0],
+    ["对策委员会", "组织", "官方部门", null, [], 0],
+    ["联邦", "组织", "蓝星的统一政府，社会的表层", null, [1], 0],
+    ["蓝星", "地点", "超凡启蒙早期；表层是联邦社会，里层是超凡世界", null, [], 0],
+    ["星家", "地点", "兄妹现在住的地方", null, [1], 0],
+    ["认知滤镜", "概念", "认知改变魔法，不能改变生理结构", null, [1], 0],
+    ["超凡者的种类", "概念", "魔法少女、魔女、异能者、天使……", null, [], 0],
+    ["魔偶", "物品", "彗做的替身，星瑕靠它逃出软禁", null, [2], 1],
+    ["《如何做个好哥哥》", "物品", "星瑕在读的书", null, [1], 1],
+    ["做个好哥哥", "剧情线", "照着各种建议对妹妹好，每次都搞砸", null, [1], 0],
+    ["兄妹的心结", "剧情线", "进行中", null, [1], 1],
+    ["官方的腐败", "剧情线", "进行中", null, [2], 0],
+    ["双王", "剧情线", "计划中", null, [], 1],
+    ["星瑾不吃煎蛋", "伏笔", "第 1 章埋下，很久没提", null, [1], 1],
+    ["那张卡", "伏笔", "第 2 章埋下，又提到一次", null, [1], 1],
+    ["彗的五条建议", "伏笔", "已回收", null, [1], 1],
+    ["彗做的魔偶", "伏笔", "计划第 3 章埋下", null, [], 1],
+    ["被划掉的第五条", "伏笔", "已放弃", null, [1], 1],
+    ["淡金色的头发", "伏笔", "第 2 章刚埋下", null, [1], 1],
+].map(([name, kind, sum, up, v, f]) => ({name, kind, sum, up, v, f: !!f}));
+const TREE = [["人物", ["人物"]], ["组织", ["组织"]], ["地点", ["地点"]], ["物品与概念", ["概念", "物品"]], ["剧情线", ["剧情线"]], ["伏笔", ["伏笔"]]];
+const CATS = ["人物", "组织", "地点", "物品", "伏笔", "知识点", "身份", "概念", "剧情线"];
+
+/* 主线 36 拍：文字、所在列、前因（下标） */
+const BEATS = [
+    ["星家是联邦的上流家庭，一家四口", 0], ["城市大灾难；父母“死亡”", 0, 0], ["兄妹关系变差", 0, 1], ["星瑕觉醒，第一次用时间回溯救下星瑾", 0, 1],
+    ["被官方带走，进入魔法少女部", 0, 3], ["星瑾被安排到刻薄的亲戚家", 0, 4, 2], ["迅速晋升，成为蓝星最强", 0, 4], ["官方安了莫须有的罪名", 0, 6],
+    ["顺势隐退，官方仍维持她的身份", 0, 10], ["以哥哥的样子回家，把星瑾接回来", 0, 8, 5],
+    ["被软禁，靠彗做的魔偶逃脱", 1, 7], ["早餐，星瑾还在生气，不吃煎蛋", 1, 9], ["星瑾说过不吃煎蛋", 1, 11], ["回房松开认知滤镜，变回原身", 1, 9],
+    ["滤镜散开，镜子里是银白长发的女孩", 1, 13], ["在阳台读《如何做个好哥哥》", 1, 11], ["银行提醒里提到做魔法少女那几年", 1], ["问彗怎么做好姐姐，得到五条建议", 1, 15],
+    ["办了一张卡，存进两万当零花钱", 2, 17], ["订了草莓蛋糕，写了“给星瑾”", 2, 17], ["回家前变回哥哥的样子", 2, 19], ["把淡金色的长发拢进帽子", 2, 20],
+    ["那张卡与淡金色的头发", 2], ["星瑾没碰那张卡，回了房间", 2, 18, 2], ["星瑾以为哥哥那几年是不想回家", 2, 23], ["星瑾问不出来，门又关上了", 2, 23],
+    ["星瑾把卡推回来", 3, 23], ["揭开父母的下落", 3, 1], ["星瑾在自己房间发现那只魔偶", 3, 10],
+    ["替星瑾开家长会，撞见旧部下", 4, 26], ["便利店帮星瑾挑创可贴", 4], ["巡检组突然下令重查旧址魔偶", 5, 29, 28],
+    ["适度示弱，搞砸", 6], ["给面子，但别惯", 6, 32], ["说心里话", 6], ["工资到账，三千左右", 6],
+].map(([t, c, ...from]) => ({t, c, from}));
+const COLS = ["前史", "第 1 章", "第 2 章", "第 3 章", "第 4 章", "第 5 章", "未排章"];
+
+const PLOT = {
+    net: {i: "network", l: "因果网", n: 36, u: "拍", s: "36 拍的前因后果"},
+    arr: {i: "columns-3", l: "章节编排", n: 5, u: "章", s: "把拍排进各章"},
+    "tbl:time": {i: "calendar-days", l: "时间轴", k: "时间轴", n: 36, s: "36 拍待落格"},
+    "tbl:fs": {i: "bookmark", l: "伏笔账本", k: "伏笔", n: 4, s: "4 条未回收，1 条久未提"},
+    "tbl:know": {i: "eye-off", l: "谁知道什么", k: "秘密", n: 5, s: "5 个秘密，1 处角色误信"},
+    "tbl:todo": {i: "circle-help", l: "待定与约束", k: "待定", n: 9, s: "9 条待定，1 条已超期", w: true},
+    "tbl:goal": {i: "target", l: "目标表", k: "目标", n: 4, s: "4 项人物阶段目标"},
+};
+const HEALTH = ["tbl:time", "tbl:fs", "tbl:know", "tbl:todo", "tbl:goal"];
+const TBL = {
+    "tbl:fs": [["伏笔", "埋在", "现状"], [["星瑾不吃煎蛋", "第 1 章", "w很久没提"], ["那张卡", "第 2 章", "又提到一次，计划第 3 章回收"], ["彗做的魔偶", "还没埋", "计划第 3 章埋下"], ["淡金色的头发", "第 2 章", "刚埋下"], ["彗的五条建议", "第 1 章", "g已回收"], ["被划掉的第五条", "第 1 章", "已放弃"]]],
+    "tbl:know": [["秘密", "星瑕", "星瑾", "彗", "父母", "读者"], [["哥哥就是星瑕", "知道", "—", "知道", "—", "第 1 章明说"], ["星瑕做过魔法少女", "知道", "忘了", "知道", "—", "第 1 章明说"], ["那几年哥哥是被软禁", "知道", "w信错了：以为他不想回家", "知道", "—", "第 2 章暗示"], ["父母没有死", "—", "—", "—", "知道", "计划第 3 章揭开"], ["软禁处留着的是魔偶", "知道", "—", "知道", "—", "不知道"]]],
+    "tbl:todo": [["要定的事", "关于", "期限"], [["什么时候让星瑾知道那几年的事", "那几年哥哥是被软禁", "w已超期"], ["父母以什么身份回来", "父母没有死", "没定"], ["“双王”指什么", "双王", "没定"], ["兄妹为什么关系不好", "兄妹的心结", "没定"], ["星瑕为什么会被官方带走", "对策委员会", "没定"], ["魔法少女部的正式名字", "魔法少女部（暂名）", "没定"], ["魔法少女身份的代号", "魔法少女（代号未定）", "没定"], ["魔法精灵叫什么", "魔法精灵（名字未定）", "没定"], ["原身的头发是银白还是淡金", "淡金色的头发", "没定"]]],
+    "tbl:goal": [["目标", "谁的", "现状"], [["做个好哥哥", "星瑕", "进行中"], ["不让星瑾知道那几年的事", "星瑕", "进行中"], ["弄清哥哥那几年去了哪", "星瑾", "r第 2 章受挫"], ["帮星瑕当好姐姐", "彗", "进行中"]]],
+};
+const SES = [{id: 1, t: "写第 1 章剩下的 4 拍", s: "等你确认改稿", live: true}, {id: 2, t: "核对第 1 章的发色", s: "找到 2 处银白", live: true}, {id: 3, t: "从第 2 章细纲提计划"}, {id: 4, t: "按故事种子开局"}];
+
+/* ───────── 状态 ───────── */
+const S = {
+    p: "toc", scene: "real", book: realBook(), vol: "all", shut: new Set(), cur: 1, open: new Set([1]), all: false, sel: new Set(), last: null,
+    q: null, today: 0, uid: 1000,
+    set: "tree", sq: null, f: {k: new Set(), v: 0, a: 0, fs: false}, gshut: new Set(), eopen: new Set(), drawer: false,
+    sec: new Set(["文件", "会话"]), dir: new Set(["星瑕", "manuscripts"]), xml: true, ses: "none", stab: "open", sq2: null,
+    panes: [{tabs: [{v: "ch:1", pin: true}], on: "ch:1"}], foc: 0,
+};
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+const ic = (n, c = "") => `<span data-nb-icon=${n} class="${c}"></span>`;
+const hl = (t, q) => { const i = q ? t.toLowerCase().indexOf(q.toLowerCase()) : -1; return i < 0 ? esc(t) : esc(t.slice(0, i)) + "<mark>" + esc(t.slice(i, i + q.length)) + "</mark>" + esc(t.slice(i + q.length)); };
+const fmt = (n) => n.toLocaleString("en-US");
+const chs = () => S.book.flatMap((v) => v.chs);
+const chOf = (id) => chs().find((c) => c.id === +id);
+const volOf = (id) => S.book.find((v) => v.chs.some((c) => c.id === +id));
+const numOf = (id) => chs().findIndex((c) => c.id === +id) + 1;
+const nameOf = (c) => c.title || `第 ${numOf(c.id)} 章`;
+const vname = (v) => `第${cn(S.book.indexOf(v) + 1)}卷${v.name ? " " + v.name : ""}`;
+const wordsOf = (list) => list.reduce((n, c) => n + c.words, 0);
+const reduced = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+const P = {toc: $('[data-p="toc"]'), story: $('[data-p="story"]'), proj: $('[data-p="proj"]')};
+const ib = (icon, act, tip, x = "") => `<button class="ib" data-act="${act}" data-tip="${tip}" aria-label="${tip}" ${x}>${ic(icon)}</button>`;
+
+/** 底线滑到选中的切签下面；尺寸从布局量，换宽度与数据后都要再量一次。 */
+function ink(tabs) {
+    if (!tabs) return;
+    const on = $('[aria-selected="true"]', tabs), bar = $(".ink", tabs);
+    if (!on || !bar) return;
+    const pad = parseFloat(getComputedStyle(on).paddingLeft);
+    bar.style.transform = `translateX(${on.offsetLeft + pad}px) scaleX(${Math.max(1, on.offsetWidth - pad * 2)})`;
+}
+const inks = () => $$(".tabs").forEach(ink);
+
+/* ───────── 目录 ───────── */
+function renderToc() {
+    P.toc.innerHTML = `
+      <div class="head"><h2>目录</h2>${ib("list-filter", "toc-filter", "按章名筛选目录", `aria-pressed="${S.q !== null}"`)}${ib("text-search", "global", "全书查找替换 ⇧⌘F")}${ib("ellipsis", "toc-more", "更多")}</div>
+      <div class="bar"><div class="tabs vsw" role="tablist" aria-label="卷册"></div>${ib("chevrons-up-down", "vol-jump", "选择卷", "hidden")}${ib("text", "toc-all", "展开全部细纲", `aria-pressed="${S.all}"`)}${ib("plus", "toc-new", "新建章或卷")}</div>
+      <div class="fold ${S.q !== null ? "on" : ""}" id="toc-find"><div><label class="find">${ic("list-filter", "mut")}<input placeholder="章名或章号" aria-label="按章名或章号筛选" value="${esc(S.q || "")}"><span class="n"></span>${ib("x", "toc-filter", "关闭筛选")}</label></div></div>
+      <div id="toc-list" class="scroll"></div>
+      <div class="foot"></div>`;
+    $("#toc-find").firstElementChild.inert = S.q === null;
+    renderList();
+}
+function beadHTML(c) {
+    // 墨面压在 28% 到 73% 之间：写到 10/12 也不会看成实心的完稿
+    const pct = c.state === "writing" && c.b[1] ? Math.round(28 + c.b[0] / c.b[1] * 45) : 100;
+    return `<b class="s-${c.state}"${c.state === "writing" ? ` style="--p:${pct}%"` : ""}></b>`;
+}
+const beadTip = (c) => STATE[c.state] + (c.b[1] ? `，${c.b[0]}/${c.b[1]} 拍` : "");
+const tail = (c) => c.words ? fmt(c.words) : c.state === "outline" ? "细纲" : c.state === "pending" ? "读取中" : "未写";
+function chHTML(c, max) {
+    const n = numOf(c.id), has = c.b[1] > 0;
+    const segs = c.sum.map((t, i) => `<li class="${c.at[i] == null ? "un" : ""}"><button data-seg="${i}" ${c.at[i] == null ? 'data-tip="还没写进正文"' : 'data-tip="定位到正文"'}>${esc(t)}</button></li>`).join("");
+    return `<div class="ch ax ${c.words ? "inked" : ""}" data-ch="${c.id}"><div class="band"></div>
+      <div class="cl"><button class="cm" data-row aria-label="第 ${n} 章 ${esc(nameOf(c))}，${beadTip(c)}"><span class="no">${n}</span><span class="tt cut ${c.title ? "" : "none"}">${hl(nameOf(c), S.q)}</span></button>
+      <button class="bd" data-act="peek" data-tip="${beadTip(c)}" aria-label="${has ? "展开或收起细纲，" : ""}${beadTip(c)}">${beadHTML(c)}</button>
+      <div class="wd">${tail(c)}<b style="width:${c.words ? Math.max(3, Math.round(c.words / max * 38)) : 0}px"></b></div>
+      <button class="ib hovact" data-act="ch-menu" aria-label="${esc(nameOf(c))} 的更多操作" tabindex="-1">${ic("ellipsis")}</button></div>
+      <div class="fold"><div>${has ? `<div class="more-in"><div class="beat"><span>${c.b[0]}/${c.b[1]} 拍</span><span class="tk">${Array.from({length: c.b[1]}, (_, i) => `<b class="${i < c.b[0] ? "f" : ""}"></b>`).join("")}</span></div><ul class="segs">${segs}</ul></div>` : ""}</div></div></div>`;
+}
+/** 数据或筛选变了才整列重画；换卷、换章、展开只由 syncToc 改类名，过渡才不会断。 */
+function renderList() {
+    const list = $("#toc-list"), y = list.scrollTop, max = Math.max(1, ...chs().map((c) => c.words));
+    P.toc.classList.toggle("long", chs().length > 99);
+    const match = (c) => !S.q || nameOf(c).toLowerCase().includes(S.q.toLowerCase()) || String(numOf(c.id)) === S.q.trim();
+    $(".vsw").innerHTML = [["all", "全部", chs().length, "全书"], ...S.book.map((v, i) => [v.id, "卷" + cn(i + 1), v.chs.length, vname(v)])]
+        .map(([id, l, n, t]) => `<button role="tab" data-vol="${id}" aria-selected="${S.vol === id}" data-tip="${esc(t)}">${l}<span>${n}</span></button>`).join("") + '<b class="ink"></b>';
+    if (!S.book.length) {
+        list.innerHTML = `<div class="tail ax" style="height:72px"><span data-nb-icon=feather></span><div>还没有章节<br><button class="lk" data-act="new-ch">新建第 1 章</button></div></div>`;
+    } else {
+        let hits = 0;
+        list.innerHTML = S.book.map((v, i) => {
+            const show = v.chs.filter(match);
+            if (S.vol === "all" || S.vol === v.id) hits += show.length;
+            if (S.q && !show.length) return "";
+            const done = v.chs.filter((c) => c.words).length;
+            return `<section class="vol" data-v="${v.id}"><div><div class="vh ax ${done ? "inked" : ""}" role="button" tabindex="0" data-row data-act="vol-fold" aria-label="${esc(vname(v))}"><span class="dia"><b></b>${ic("chevron-down")}</span>
+              <span class="nm"><span class="no">Vol.${String(i + 1).padStart(2, "0")}</span><span class="cut">${esc(v.name || `第${cn(i + 1)}卷`)}</span></span><span class="w">${fmt(wordsOf(v.chs))} 字</span><span class="s">${v.chs.length ? done ? `${v.chs.length} 章，${done} 章有正文` : `${v.chs.length} 章，还没有正文` : "还没有章"}</span>
+              <button class="ib hovact ch-like" data-act="vol-menu" aria-label="${esc(vname(v))} 的更多操作" tabindex="-1">${ic("ellipsis")}</button></div>
+              <div class="fold vf"><div>${show.map((c) => chHTML(c, max)).join("")}</div></div></div></section>`;
+        }).join("") + (S.q ? "" : `<button class="tail ax" data-row data-act="new-ch">${ic("plus")}新建第 ${chs().length + 1} 章</button>`);
+        const none = document.createElement("div");
+        none.className = "none-hit";
+        none.innerHTML = `目录里没有“${esc(S.q || "")}”<br><button class="lk" data-act="global-q">在全书里查找</button>`;
+        if (S.q && !hits) list.append(none);
+        $("#toc-find .n").textContent = S.q ? `${hits}/${S.vol === "all" ? chs().length : S.book.find((v) => v.id === S.vol).chs.length}` : "";
+    }
+    syncToc();
+    list.scrollTop = y;
+    const sw = $(".vsw"), over = S.book.length > 4;
+    sw.classList.toggle("more", over);
+    $('[data-act="vol-jump"]').hidden = !over;
+}
+function syncToc() {
+    let first = true;
+    P.toc.classList.toggle("scoped", S.vol !== "all");
+    $$(".vsw [data-vol]").forEach((b) => b.setAttribute("aria-selected", b.dataset.vol === S.vol));
+    $$(".vol").forEach((el) => {
+        const id = el.dataset.v, off = S.vol !== "all" && S.vol !== id, shut = S.shut.has(id) && !S.q && S.vol === "all";
+        el.classList.toggle("off", off); el.classList.toggle("shut", shut); el.firstElementChild.inert = off;
+        el.classList.toggle("first", !off && first); if (!off) first = false;
+        $(".vh", el).setAttribute("aria-expanded", !shut);
+        const f = $(".vf", el); f.classList.toggle("on", !shut); f.firstElementChild.inert = shut;
+    });
+    $$(".ch").forEach((el) => {
+        const id = +el.dataset.ch, on = S.all || S.open.has(id), fold = $(".fold", el);
+        el.classList.toggle("cur", id === S.cur); el.classList.toggle("sel", S.sel.has(id));
+        $(".cm", el).setAttribute("aria-current", id === S.cur);
+        $(".bd", el).setAttribute("aria-expanded", on);
+        fold.classList.toggle("on", on); fold.firstElementChild.inert = !on;
+    });
+    const a = $('[data-act="toc-all"]');
+    if (a) { a.setAttribute("aria-pressed", S.all); a.dataset.tip = S.all ? "只展开当前章" : "展开全部细纲"; a.setAttribute("aria-label", a.dataset.tip); }
+    ink($(".vsw")); foot();
+}
+function foot() {
+    const f = $(".foot"); if (!f) return;
+    f.innerHTML = S.sel.size > 1
+        ? `<span>已选 <b>${S.sel.size}</b> 章</span><span class="sp"></span><button class="lk" data-act="sel-move">移到卷</button><button class="lk" style="color:var(--status-danger)" data-act="sel-del">删除</button>${ib("x", "sel-clear", "取消选择")}`
+        : `<span>全书 <b>${fmt(wordsOf(chs()))}</b> 字 · 今日 <b>${fmt(S.today)}</b></span><span class="sp"></span>${ib("locate", "locate", "定位当前章", chs().length ? "" : "disabled")}`;
+    $("#st-today").textContent = fmt(S.today);
+}
+/** 结构变动（移动、新建、删除）前后各量一次，差值用动画补上。 */
+function flip(fn) {
+    const top = new Map($$(".ch").map((e) => [e.dataset.ch, e.getBoundingClientRect().top]));
+    fn(); renderList();
+    if (reduced()) return;
+    $$(".ch").forEach((e) => {
+        const was = top.get(e.dataset.ch), d = was === undefined ? 0 : was - e.getBoundingClientRect().top;
+        if (was === undefined) e.animate([{opacity: 0}, {opacity: 1}], {duration: 280, easing: "ease"});
+        else if (Math.abs(d) > 1) e.animate([{transform: `translateY(${d}px)`}, {transform: "none"}], {duration: 280, easing: "cubic-bezier(.23,1,.32,1)"});
+    });
+}
+function setVol(id) {
+    S.vol = id; S.sel.clear();
+    if (S.q) renderList(); else syncToc();
+    $("#toc-list").scrollTo({top: 0});
+    const b = $(`.vsw [data-vol="${id}"]`), box = $(".vsw");
+    box.scrollTo({left: b.offsetLeft - box.clientWidth / 2 + b.offsetWidth / 2, behavior: reduced() ? "auto" : "smooth"});
+}
+/** 换当前章：上一章自动收起，手动点珠子展开的保留。 */
+function setCur(id) {
+    if (S.cur !== id) { if (S.auto !== undefined) S.open.delete(S.auto); if (!S.open.has(id)) { S.open.add(id); S.auto = id; } else S.auto = undefined; }
+    S.cur = id; syncToc();
+}
+function locate() {
+    if (!chOf(S.cur)) return;
+    const v = volOf(S.cur);
+    if (S.q !== null) { S.q = null; renderToc(); }
+    S.shut.delete(v.id);
+    if (S.vol !== "all" && S.vol !== v.id) S.vol = v.id;
+    S.open.add(S.cur); syncToc();
+    const el = $(`.ch[data-ch="${S.cur}"]`), box = $("#toc-list");
+    setTimeout(() => {
+        const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+        box.scrollTo({top: box.scrollTop + r.top - b.top - 80, behavior: reduced() ? "auto" : "smooth"});
+        $(".band", el).animate([{filter: "brightness(1)"}, {filter: "brightness(.86)"}, {filter: "brightness(1)"}], {duration: 700});
+    }, reduced() ? 0 : 290);
+}
+function rename(id) {
+    const el = $(`.ch[data-ch="${id}"]`), c = chOf(id); if (!el) return;
+    const i = document.createElement("input");
+    i.className = "ren"; i.value = c.title; i.placeholder = `第 ${numOf(id)} 章`; i.setAttribute("aria-label", "章名");
+    const err = document.createElement("div"); err.className = "rerr"; err.hidden = true;
+    $(".cl", el).append(i, err); i.focus(); i.select();
+    let done = false;
+    const bad = () => { const t = i.value.trim(); return chs().some((x) => x.id !== c.id && t && x.title === t) ? "已有同名的章" : /[\\/:*?"<>|]/.test(t) ? "不能包含 \\ / : * ? \" < > |" : t.length > 40 ? "最多 40 个字" : ""; };
+    i.oninput = () => { const m = bad(); i.classList.toggle("bad", !!m); err.hidden = !m; err.textContent = m; };
+    const end = (save) => { if (done) return; if (save && bad()) { i.focus(); return; } done = true; if (save) c.title = i.value.trim(); i.remove(); err.remove(); if (save) { renderList(); renderMain(); renderProj(); } $(`.ch[data-ch="${id}"] .cm`)?.focus({preventScroll: true}); };
+    i.onkeydown = (e) => { e.stopPropagation(); if (e.isComposing) return; if (e.key === "Enter") end(true); if (e.key === "Escape") end(false); };
+    i.onblur = () => end(!bad());
+}
+function newCh(vid) {
+    if (!S.book.length) S.book.push({id: "v" + ++S.uid, name: "", chs: []});
+    const v = S.book.find((x) => x.id === (vid || (S.vol !== "all" ? S.vol : S.book.at(-1).id))), id = ++S.uid;
+    S.shut.delete(v.id);
+    flip(() => v.chs.push({id, title: "", words: 0, state: "blank", b: [0, 0], sum: [], at: [], text: []}));
+    open("ch:" + id, {pin: true}); renderProj(); rename(id);
+    $(`.ch[data-ch="${id}"]`).scrollIntoView({block: "nearest"});
+}
+function delCh(ids) {
+    const names = ids.map((i) => nameOf(chOf(i))), n = wordsOf(ids.map(chOf));
+    ask(ids.length > 1 ? `删除这 ${ids.length} 章？` : `删除“${names[0]}”？`, n ? `正文共 ${fmt(n)} 字会一起删除，删除后可以立刻撤销。` : "这里还没有正文，删除后可以立刻撤销。", "删除", () => {
+        const back = S.book.map((v) => ({v, chs: [...v.chs]})), panes = structuredClone(S.panes), cur = S.cur;
+        flip(() => { S.book.forEach((v) => { v.chs = v.chs.filter((c) => !ids.includes(c.id)); }); S.sel.clear(); });
+        ids.forEach((i) => closeView("ch:" + i)); renderProj();
+        toast(ids.length > 1 ? `已删除 ${ids.length} 章` : `已删除“${names[0]}”`, "撤销", () => { flip(() => back.forEach((b) => { b.v.chs = b.chs; })); S.panes = panes; S.cur = cur; syncToc(); renderMain(); renderProj(); });
+    }, true);
+}
+function moveTo(ids, v) { flip(() => { const m = chs().filter((c) => ids.includes(c.id)); S.book.forEach((x) => { x.chs = x.chs.filter((c) => !ids.includes(c.id)); }); v.chs.push(...m); S.shut.delete(v.id); S.sel.clear(); if (S.vol !== "all") S.vol = v.id; }); renderMain(); renderProj(); }
+function shift(id, d) { const a = chs(), i = a.findIndex((c) => c.id === id), v = volOf(id), j = v.chs.findIndex((c) => c.id === id); if (!a[i + d]) return;
+    flip(() => { const [c] = v.chs.splice(j, 1), t = j + d; if (t >= 0 && t <= v.chs.length) v.chs.splice(t, 0, c); else { const w = S.book[S.book.indexOf(v) + d]; d < 0 ? w.chs.push(c) : w.chs.unshift(c); } }); renderMain(); renderProj(); }
+const volItems = (ids) => S.book.map((v) => ({i: "book-marked", l: vname(v), dis: ids.every((i) => volOf(i) === v), on: () => moveTo(ids, v)}));
+
+/* ───────── 故事 ───────── */
+function renderStory() {
+    const ent = (k) => `<div><button class="go" data-row data-open="${k}">${ic(PLOT[k].i)}<span>${PLOT[k].l}</span><span class="n">${PLOT[k].n}<span class="unit"> ${PLOT[k].u}</span></span></button><button class="ib split" data-split="${k}" data-tip="在侧边打开" aria-label="在侧边打开${PLOT[k].l}">${ic("columns-2")}</button></div>`;
+    P.story.innerHTML = `
+      <div class="head"><h2>故事</h2>${ib("ellipsis", "story-more", "更多")}</div>
+      <div id="dash"><div class="ent">${ent("net")}${ent("arr")}</div>
+        <div id="health"><button class="ib tog" data-act="drawer"></button>
+          <div class="fold" id="strip"><div><div class="strip">${HEALTH.map((k) => `<button class="cell ${PLOT[k].w ? "warn" : ""}" data-open="${k}" data-tip="${PLOT[k].l}：${PLOT[k].s}"><b>${PLOT[k].n}</b>${PLOT[k].k}</button>`).join("")}</div></div></div>
+          <div class="fold" id="drawer"><div>${HEALTH.map((k) => `<div class="drow ${PLOT[k].w ? "warn" : ""}" data-key="${k}"><button class="go" data-row data-open="${k}">${ic(PLOT[k].i)}<span class="cut"><span class="nm">${PLOT[k].l}</span><span class="sb cut">${PLOT[k].s}</span></span><span class="n">${PLOT[k].n}</span></button><button class="ib split" data-split="${k}" data-tip="在侧边打开" aria-label="在侧边打开${PLOT[k].l}">${ic("columns-2")}</button></div>`).join("")}</div></div>
+        </div></div>
+      <div class="sep"></div>
+      <div class="bar"><div class="tabs" id="set-tabs" role="tablist" aria-label="设定的看法">${[["tree", "目录树", ""], ["cat", "按分类", ""], ["wall", "图鉴墙", "<span>32</span>"]].map(([k, l, n]) => `<button role="tab" data-set="${k}">${l}${n}</button>`).join("")}<b class="ink"></b></div>${ib("search", "set-find", "搜索设定")}${ib("list-filter", "set-filter", "筛选设定")}${ib("plus", "set-new", "新建设定")}</div>
+      <div class="fold" id="set-find"><div><label class="find">${ic("search", "mut")}<input placeholder="名字、别名或简介" aria-label="搜索设定">${ib("x", "set-find", "关闭搜索")}</label></div></div>
+      <div class="hits" hidden></div>
+      <div id="set-list" class="scroll"></div>`;
+    renderSet(); syncStory();
+}
+function syncStory() {
+    const h = $("#health"), t = $(".tog", h);
+    h.classList.toggle("on", S.drawer);
+    [["#strip", !S.drawer], ["#drawer", S.drawer]].forEach(([s, on]) => { $(s).classList.toggle("on", on); $(s).firstElementChild.inert = !on; });
+    if (!t.firstChild) t.innerHTML = ic("chevron-down");
+    t.dataset.tip = S.drawer ? "收起核查明细" : "展开核查明细"; t.setAttribute("aria-label", t.dataset.tip); t.setAttribute("aria-expanded", S.drawer);
+    $("#set-find").classList.toggle("on", S.sq !== null); $("#set-find").firstElementChild.inert = S.sq === null;
+    $('.bar [data-act="set-find"]').setAttribute("aria-pressed", S.sq !== null);
+    $('[data-act="set-filter"]').setAttribute("aria-pressed", filtered());
+    $$("[data-set]").forEach((b) => b.setAttribute("aria-selected", b.dataset.set === S.set));
+    ink($("#set-tabs")); syncHere();
+}
+const filtered = () => S.f.k.size > 0 || S.f.v > 0 || S.f.a > 0 || S.f.fs;
+const hit = (e) => (!S.f.k.size || S.f.k.has(e.kind)) && (!S.f.v || e.v.includes(S.f.v)) && (!S.f.a || (S.f.a === 1) === e.v.length > 0) && (!S.f.fs || e.f)
+    && (!S.sq || (e.name + e.sum).toLowerCase().includes(S.sq.toLowerCase()));
+function rowE(e, d, kids, ab) {
+    const o = kids && (S.eopen.has(e.name) || S.sq || filtered());
+    return `<button class="row ax ${kids && !o ? "shut" : ""}" style="--d:${d}" data-row data-entry="${esc(e.name)}" ${kids ? `aria-expanded="${!!o}"` : ""}>${ic(KIND[e.kind])}<span class="nm cut">${hl(e.name, S.sq)}</span>${kids ? `<span class="chev" data-nb-icon=chevron-down data-act="ent-fold"></span>` : ""}<span class="ab cut">${esc(ab)}</span></button>`;
+}
+function renderSet(swap) {
+    const list = $("#set-list"), on = E0.filter(hit), active = filtered() || S.sq, y = list.scrollTop;
+    const grp = (name, items, body) => `<div class="grp ${S.gshut.has(name) ? "shut" : ""}" data-g="${name}"><button class="gh ax" data-row data-act="grp-fold" aria-expanded="${!S.gshut.has(name)}">${ic("chevron-down", "chev")}${name}<span class="c">${items}</span></button><div class="fold ${S.gshut.has(name) ? "" : "on"}"><div ${S.gshut.has(name) ? "inert" : ""}>${body}</div></div></div>`;
+    let html = "";
+    if (S.set === "tree") {
+        for (const [name, kinds] of TREE) {
+            const kidsOf = (e) => on.filter((k) => k.up === e.name);
+            const roots = E0.filter((e) => !e.up && kinds.includes(e.kind) && (on.includes(e) || kidsOf(e).length));
+            if (!roots.length) continue;
+            html += grp(name, roots.length, roots.map((e) => {
+                const k = kidsOf(e), o = S.eopen.has(e.name) || active;
+                return rowE(e, 0, k.length, e.sum) + (k.length ? `<div class="fold ${o ? "on" : ""}" data-kids="${esc(e.name)}"><div ${o ? "" : "inert"}><div class="kid" style="--d:1">${k.map((x) => rowE(x, 1, 0, x.kind)).join("")}</div></div></div>` : "");
+            }).join(""));
+        }
+    } else for (const k of CATS) {
+        const items = on.filter((e) => e.kind === k);
+        if (!items.length) continue;
+        html += grp(k, items.length, S.set === "cat" ? items.map((e) => rowE(e, 0, 0, e.up || e.sum)).join("")
+            : `<div class="tiles ax">${items.map((e) => `<button class="tile" data-row data-entry="${esc(e.name)}" data-tip="${esc(e.sum)}">${ic(KIND[k])}<span class="cut">${hl(e.name, S.sq)}</span></button>`).join("")}</div>`);
+    }
+    list.innerHTML = html || `<div class="none-hit">没有符合条件的设定<br><button class="lk" data-act="set-clear">清除条件</button></div>`;
+    const h = $(".hits"); h.hidden = !active;
+    h.innerHTML = active ? `<span>${on.length}/${E0.length} 条</span><button class="lk" data-act="set-clear">清除条件</button>` : "";
+    if (swap) { list.scrollTop = 0; list.classList.remove("swap"); void list.offsetWidth; list.classList.add("swap"); } else list.scrollTop = y;
+    syncHere();
+}
+/** 正在主编辑区看的东西，在侧栏里标出来。 */
+function syncHere() {
+    const v = S.panes[S.foc]?.on || "", mark = (s, f) => $$(s).forEach((e) => e.classList.toggle("here", f(e)));
+    mark("[data-open]", (e) => e.dataset.open === v); mark(".drow", (e) => e.dataset.key === v);
+    mark("[data-entry]", (e) => v === "ent:" + e.dataset.entry); mark("[data-file]", (e) => e.dataset.file === v);
+}
+/* ───────── 项目 ───────── */
+function renderProj() {
+    const fr = (d, icon, name, v, ab = "", kids) => `<button class="row ax ${kids && !S.dir.has(name) ? "shut" : ""}" style="--d:${d}" data-row ${kids ? `data-dir="${esc(name)}" aria-expanded="${S.dir.has(name)}"` : `data-file="${esc(v)}"`}>${kids ? ic("chevron-down", "chev") : ""}${ic(icon)}<span class="nm cut">${esc(name)}</span><span class="ab cut">${ab}</span></button>`;
+    const dir = (d, icon, name, ab, body) => fr(d, icon, name, "", ab, true) + `<div class="fold ${S.dir.has(name) ? "on" : ""}" data-kids="${esc(name)}"><div ${S.dir.has(name) ? "" : "inert"}><div class="kid" style="--d:${d + 1}">${body}</div></div></div>`;
+    const empty = (d, t) => `<div class="nil ax" style="padding-inline-start:calc(var(--tx) + ${d * 18}px)">${t}</div>`;
+    const files = dir(0, "folder", "星瑕", "", dir(1, "puzzle", "manuscripts", ".binder", chs().map((c) => fr(2, "file-text", `${String(numOf(c.id)).padStart(5, "0")}-${c.title}.md`, "ch:" + c.id)).join("") + (S.xml ? fr(2, "file-code", "binder.xml", "xml") : "")))
+        + dir(0, "folder", "用户资产", "", ["profiles", "skills", "stickers"].map((n) => dir(1, "folder", n, "", empty(2, "空文件夹"))).join(""));
+    const live = S.ses === "live" ? SES.filter((s) => s.live) : [], past = SES.filter((s) => !S.sq2 || s.t.includes(S.sq2));
+    const sr = (s, l) => `<button class="row ax" data-row data-file="ses:${s.id}">${l ? '<span class="dotlive"></span>' : ic("message-square")}<span class="nm cut" style="flex-shrink:0;max-width:70%">${esc(s.t)}</span><span class="ab cut">${l ? s.s : ""}</span></button>`;
+    const tabs = `<div class="ax stabs"><div class="tabs" role="tablist">${[["open", "已打开", live.length], ["all", "全部会话", SES.length]].map(([k, l, n]) => `<button role="tab" data-stab="${k}" aria-selected="${S.stab === k}">${l}<span>${n}</span></button>`).join("")}<b class="ink"></b></div></div>`;
+    const nil = `<div class="nil ax"><span>没有开着的对话</span><button class="lk" data-act="ses-new">新对话</button><button class="lk" data-act="ses-all">查看全部</button></div>`;
+    const ses = S.stab === "all" ? tabs + `<div class="ax"><label class="find" style="margin-inline-start:var(--tx)">${ic("search", "mut")}<input id="ses-q" placeholder="搜索会话" aria-label="搜索会话" value="${esc(S.sq2 || "")}"></label></div>` + (past.map((s) => sr(s, live.includes(s))).join("") || empty(0, "没有匹配的会话")) : live.length ? tabs + live.map((s) => sr(s, true)).join("") : nil;
+    const secs = [
+        ["文件", chs().length + (S.xml ? 1 : 0), files, [["file-plus", "file-new", "新建文件"], ["folder-plus", "dir-new", "新建文件夹"]]],
+        ["会话", live.length, ses, [["message-square-plus", "ses-new", "新对话"], ["scroll-text", "ses-log", "对话日志"]]],
+        ["Agent 设定", 3, ["人设.md", "记忆.md", "规则.md"].map((n) => fr(0, "file-text", n, "file:" + n)).join(""), [["file-plus", "file-new", "新建设定文件"]]],
+        ["参考资料", 1, fr(0, "file-text", "如何做个好哥哥.md", "file:如何做个好哥哥.md"), [["file-input", "ref-add", "导入参考资料"]]],
+    ];
+    const y = $("#proj-list")?.scrollTop || 0;
+    P.proj.innerHTML = `<div class="head"><h2>项目</h2>${ib("ellipsis", "proj-more", "更多")}</div><div id="proj-list" class="scroll">${secs.map(([n, c, body, acts]) => {
+        const on = S.sec.has(n);
+        return `<section class="sec ${on ? "" : "shut"}" data-sec="${n}"><div class="sh ax">${ic("chevron-down", "chev")}<button class="t" data-row data-act="sec-fold" aria-expanded="${on}">${n}<span class="c">${c}</span></button>${acts.map(([i, a, t]) => `<button class="ib q" data-act="${a}" data-tip="${t}" aria-label="${t}">${ic(i)}</button>`).join("")}${ib("ellipsis", "sec-menu", n + "的更多操作")}</div><div class="fold ${on ? "on" : ""}"><div ${on ? "" : "inert"}>${body}<div class="ax" style="height:10px"></div></div></div></section>`;
+    }).join("")}</div>`;
+    $("#proj-list").scrollTop = y;
+    ink($(".stabs .tabs")); syncHere();
+}
+
+/* ───────── 主编辑区 ───────── */
+function title(v) {
+    const [t, a] = [v.split(":")[0], v.slice(v.indexOf(":") + 1)];
+    if (PLOT[v]) return PLOT[v].l;
+    if (t === "ch") return chOf(a) ? nameOf(chOf(a)) : "已删除";
+    if (t === "ses") return SES.find((s) => s.id === +a)?.t || "新对话";
+    return {ent: a, file: a, wall: "图鉴墙", xml: "binder.xml", log: "对话日志"}[t];
+}
+const vIcon = (v) => PLOT[v]?.i || {ch: "file-text", ent: KIND[E0.find((e) => "ent:" + e.name === v)?.kind], wall: "images", xml: "file-code", ses: "message-square", file: "file-text", log: "scroll-text"}[v.split(":")[0]];
+function open(v, o = {}) {
+    if (o.split) { if (S.panes.length < 2) S.panes.push({tabs: [], on: ""}); S.foc = 1; }
+    const p = S.panes[S.foc] || S.panes[S.foc = 0], had = p.tabs.find((t) => t.v === v);
+    if (had) { if (o.pin) had.pin = true; }
+    else { const i = p.tabs.findIndex((t) => !t.pin); const tab = {v, pin: !!(o.pin || o.split)}; if (i >= 0) p.tabs[i] = tab; else p.tabs.push(tab); }
+    p.on = v;
+    if (v.startsWith("ch:")) setCur(+v.slice(3));
+    if (v === "wall" && S.set !== "wall") { S.set = "wall"; renderSet(true); syncStory(); }
+    renderMain(); syncHere();
+}
+function closeView(v, pi) {
+    S.panes.forEach((p, i) => { if (pi !== undefined && i !== pi) return; const k = p.tabs.findIndex((t) => t.v === v); if (k < 0) return; p.tabs.splice(k, 1); if (p.on === v) p.on = (p.tabs[k] || p.tabs[k - 1])?.v || ""; });
+    S.panes = S.panes.filter((p, i) => p.tabs.length || i === 0); S.foc = Math.min(S.foc, S.panes.length - 1);
+    renderMain(); syncHere();
+}
+const seen = [];
+function renderMain() {
+    const main = $("#main");
+    main.innerHTML = S.panes.map((p, i) => `<section class="pane" data-pane="${i}"><div class="ptabs">${p.tabs.map((t) => `<div class="pt ${t.v === p.on ? "on" : ""}" data-tab="${esc(t.v)}">${ic(vIcon(t.v))}<button data-act="tab">${esc(title(t.v))}</button>${t.pin ? "" : "<small>预览</small>"}<button class="x" data-act="tab-x" aria-label="关闭 ${esc(title(t.v))}">${ic("x")}</button></div>`).join("")}</div><div class="pb scroll">${view(p.on)}</div></section>`).join("");
+    S.panes.forEach((p, i) => { if (seen[i] !== p.on) $(`[data-pane="${i}"] .pb`).classList.add("swap"); seen[i] = p.on; });
+}
+function view(v) {
+    if (!v) return '<div class="nothing">从左侧打开一章、一张表或一条设定</div>';
+    const a = v.slice(v.indexOf(":") + 1), t = v.split(":")[0], pg = (h, s, b) => `<div class="pg"><h1>${esc(h)}</h1><p class="sub">${esc(s)}</p>${b}</div>`;
+    if (t === "ch") {
+        const c = chOf(a); if (!c) return "";
+        const plan = !c.text.length && c.sum.length ? `<div class="plan"><h3>本章细纲</h3><ul>${c.sum.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+        return `<article class="doc"><p class="up">${esc(vname(volOf(a)))}</p><h1>${esc(nameOf(c))}</h1>${plan}<div data-edit="${c.id}" contenteditable="true" spellcheck="false" aria-label="正文">${c.text.length ? c.text.map((x) => `<p>${esc(x).replace(/\n/g, "<br>")}</p>`).join("") : '<p class="ph" data-ph="从第一拍写起"></p>'}</div></article>`;
+    }
+    if (v === "net") {
+        // 前史按因果深度排三列，其余每章一列
+        const X = {}, pos = BEATS.map((b, i) => { const d = b.c ? b.c + 2 : [0, 0, 0, 1, 1, 1, 1, 2, 2, 2][i]; const y = X[d] = (X[d] ?? -1) + 1; return [d * 208, 34 + y * 68]; });
+        return pg("因果网", "36 拍的前因后果，点一拍只看它的来龙去脉", `<div class="scroll"><div class="net" style="width:${9 * 208}px;height:620px"><svg>${BEATS.flatMap((b, i) => b.from.map((f) => { const [x1, y1] = pos[f], [x2, y2] = pos[i], same = x1 === x2; return `<path data-a="${f}" data-b="${i}" d="${same ? `M${x1 + 79},${y1 + 52}L${x2 + 79},${y2}` : x1 < x2 ? `M${x1 + 158},${y1 + 26}C${x1 + 184},${y1 + 26} ${x2 - 26},${y2 + 26} ${x2},${y2 + 26}` : `M${x1},${y1 + 26}C${x1 - 40},${y1 + 26} ${x2 + 198},${y2 + 26} ${x2 + 158},${y2 + 26}`}"/>`; })).join("")}</svg>${COLS.map((c, i) => `<span class="ct" style="left:${(i ? i + 2 : 0) * 208}px">${c}</span>`).join("")}${BEATS.map((b, i) => `<button class="bt ${b.c > 2 ? "un" : ""}" data-beat="${i}" style="left:${pos[i][0]}px;top:${pos[i][1]}px">${esc(b.t)}</button>`).join("")}</div></div>`);
+    }
+    if (v === "arr") return pg("章节编排", "把拍排进各章", `<div class="scroll cols">${COLS.slice(1).map((c, i) => `<div class="col"><h3>${c}</h3>${BEATS.filter((b) => b.c === i + 1).map((b) => `<div class="bt">${esc(b.t)}</div>`).join("")}</div>`).join("")}</div>`);
+    if (v === "tbl:time") return pg("时间轴", "36 拍待落格：还没有写明故事里的时间", `<table class="tb"><tr><th>拍</th><th>在哪</th><th>故事时间</th></tr>${BEATS.map((b) => `<tr><td>${esc(b.t)}</td><td class="st">${COLS[b.c]}</td><td class="st">待落格</td></tr>`).join("")}</table>`);
+    if (TBL[v]) { const [h, r] = TBL[v]; return pg(PLOT[v].l, PLOT[v].s, `<table class="tb"><tr>${h.map((x) => `<th>${x}</th>`).join("")}</tr>${r.map((row) => `<tr>${row.map((x, i) => { const m = i && /^[wgr]/.test(x) ? x[0] : ""; return `<td class="${i ? "st " + m : ""}">${esc(m ? x.slice(1) : x)}</td>`; }).join("")}</tr>`).join("")}</table>`); }
+    if (v === "wall") return pg("图鉴墙", "32 条设定，9 个分类", CATS.map((k) => { const l = E0.filter((e) => e.kind === k); return `<div class="pgk"><h3>${k} <span class="mut" style="font-weight:400">${l.length}</span></h3><div class="wall ${k === "人物" ? "big" : ""}">${l.map((e) => `<button class="card" data-entry-main="${esc(e.name)}">${ic(KIND[k])}<span class="nm">${esc(e.name)}</span><span class="sb">${esc(e.sum)}</span></button>`).join("")}</div></div>`; }).join(""));
+    if (t === "ent") {
+        const e = E0.find((x) => x.name === a); if (!e) return "";
+        const kids = E0.filter((x) => x.up === a), chip = (l) => `<div class="chips">${l.map((x) => `<button class="chip" data-entry-main="${esc(x)}">${esc(x)}</button>`).join("")}</div>`;
+        const more = a === "星瑕" ? "<p>六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。</p><p>现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。</p>" : "";
+        return `<article class="doc"><p class="up">${e.kind}${e.up ? "，属于" + esc(e.up) : ""}</p><h1>${esc(a)}</h1><p>${esc(e.sum)}</p>${more}<div class="pg" style="padding:12px 0"><h3>出场</h3><p>${e.v.length ? e.v.map((n) => vname(S.book[n - 1] || S.book[0])).join("、") : "还没有出场"}</p>${e.up ? `<h3>上级</h3>${chip([e.up])}` : ""}${kids.length ? `<h3>下级设定</h3>${chip(kids.map((k) => k.name))}` : ""}</div></article>`;
+    }
+    if (v === "xml") return `<div class="code">${esc(`<binder nextId="${chs().length + 1}">\n${S.book.map((b) => `  <group title="${vname(b)}">\n${b.chs.map((c) => `    <chapter id="${c.id}"/>`).join("\n")}\n  </group>`).join("\n")}\n</binder>`)}</div>`;
+    if (t === "ses") return pg(title(v), "对话", '<p class="mut">在这里继续对话。</p>');
+    if (v === "log") return pg("对话日志", "最近的运行记录", '<p class="mut">还没有记录。</p>');
+    return pg(a, "文本文件", '<p class="mut">原型没有这份文件的内容。</p>');
+}
+function jump(c, i) {
+    if (S.cur !== c.id || S.panes[S.foc].on !== "ch:" + c.id) open("ch:" + c.id);
+    const at = typeof i === "number" ? i : null;
+    if (at === null) { toast("这条还没写进正文"); return; }
+    const p = $$(`[data-pane="${S.foc}"] [data-edit] p`)[at]; if (!p) return;
+    p.scrollIntoView({block: "center", behavior: reduced() ? "auto" : "smooth"});
+    p.classList.add("lit"); setTimeout(() => p.classList.remove("lit"), 1600);
+}
+
+/* ───────── 浮层、对话框、提示 ───────── */
+const pop = $("#pop"); let popFrom = null;
+function place(at) {
+    pop.classList.add("on");
+    const r = at instanceof Element ? at.getBoundingClientRect() : {left: at.x, right: at.x, top: at.y, bottom: at.y}, w = pop.offsetWidth, h = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+    pop.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+}
+function closePop(back = true) { if (!pop.classList.contains("on")) return; pop.classList.remove("on"); $$(".ctx").forEach((e) => e.classList.remove("ctx")); $$('[data-menu-open]').forEach((e) => { e.removeAttribute("data-menu-open"); e.removeAttribute("aria-expanded"); }); if (back) popFrom?.focus?.({preventScroll: true}); popFrom = null; }
+function menu(at, items) {
+    const again = at instanceof Element && at.hasAttribute("data-menu-open"); closePop(false); if (again) return;
+    popFrom = at instanceof Element ? at : document.activeElement;
+    if (at instanceof Element && at.matches(".ib")) { at.setAttribute("data-menu-open", ""); at.setAttribute("aria-expanded", "true"); }
+    pop.setAttribute("role", "menu");
+    const draw = (list) => {
+        pop.innerHTML = list.map((m, i) => m === "-" ? '<div class="ms"></div>' : `<button class="mi ${m.dg ? "dg" : ""}" role="menuitem" data-i="${i}" ${m.dis ? "disabled" : ""}>${ic(m.i || "check")}<span class="cut">${esc(m.l)}</span>${m.sub ? `<span class="k">${ic("chevron-right")}</span>` : m.k ? `<span class="k">${m.k}</span>` : ""}</button>`).join("");
+        $$(".mi", pop).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const m = list[+b.dataset.i]; if (m.sub) { draw([{i: "chevron-left", l: "返回", sub2: true, on: null, back: list}, "-", ...m.sub]); return; } if (m.back) { draw(m.back); return; } closePop(); m.on?.(); }; });
+        place(at); $(".mi:not(:disabled)", pop)?.focus({preventScroll: true});
+    };
+    draw(items);
+}
+let tt; function toast(t, act, fn) { const e = $("#toast"); e.innerHTML = `<span>${esc(t)}</span>${act ? `<button>${act}</button>` : ""}`; if (act) $("button", e).onclick = () => { e.classList.remove("on"); fn(); }; e.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => e.classList.remove("on"), act ? 6000 : 2400); }
+function ask(h, p, yes, fn, dg) { const d = $("#dlg"); d.innerHTML = `<div class="dlg"><h3>${esc(h)}</h3><p>${esc(p)}</p><div class="bs"><button class="btn" data-no>取消</button><button class="btn p ${dg ? "dg" : ""}" data-yes>${yes}</button></div></div>`; $("[data-no]", d).onclick = () => d.close(); $("[data-yes]", d).onclick = () => { d.close(); fn(); }; d.showModal(); }
+function form(h, fields, yes, fn) { const d = $("#dlg"); d.innerHTML = `<form class="dlg"><h3>${h}</h3>${fields}<div class="bs"><button type="button" class="btn" data-no>取消</button><button class="btn p">${yes}</button></div></form>`; $("[data-no]", d).onclick = () => d.close(); $("form", d).onsubmit = (e) => { e.preventDefault(); d.close(); fn(new FormData(e.target)); }; d.showModal(); }
+const newVol = () => form("新建卷", '<label>卷名<input name="n" required autocomplete="off"></label>', "新建", (f) => { S.book.push({id: "v" + ++S.uid, name: f.get("n").trim(), chs: []}); renderList(); setVol(S.book.at(-1).id); });
+const renVol = (v) => form("修改卷名", `<label>卷名<input name="n" required autocomplete="off" value="${esc(v.name)}"></label>`, "保存", (f) => { v.name = f.get("n").trim(); renderList(); renderMain(); });
+const newEnt = () => form("新建设定", `<label>名字<input name="n" required autocomplete="off"></label><label>分类<select name="k">${CATS.map((k) => `<option>${k}</option>`).join("")}</select></label>`, "新建", (f) => { const n = f.get("n").trim(); if (!n) return; if (E0.some((e) => e.name === n)) { toast("已有同名的设定"); return; } E0.push({name: n, kind: f.get("k"), sum: "", up: null, v: [], f: false}); $("[data-set=wall] span").textContent = E0.length; renderSet(); syncStory(); open("ent:" + n, {pin: true}); });
+function filterPop(at) {
+    const again = at.hasAttribute("data-menu-open"); closePop(false); if (again) return;
+    at.setAttribute("data-menu-open", ""); popFrom = at; pop.setAttribute("role", "dialog");
+    const seg = (k, l) => `<div class="tabs" data-seg-f="${k}">${l.map((t, i) => `<button role="tab" data-val="${i}" aria-selected="${S.f[k] === i}">${t}</button>`).join("")}<b class="ink"></b></div>`;
+    pop.innerHTML = `<div class="fp"><div class="grp"><h4>分类</h4><div class="cs">${CATS.map((k) => `<button data-k="${k}" aria-pressed="${S.f.k.has(k)}">${ic(KIND[k])}${k}</button>`).join("")}</div></div><div class="grp"><h4>出场卷次</h4>${seg("v", ["不限", "卷一", "卷二"])}</div><div class="grp"><h4>出场与否</h4>${seg("a", ["不限", "已出场", "未出场"])}</div><button class="sw" role="switch" aria-checked="${S.f.fs}">只看牵着伏笔的<b></b></button><div class="ft"><span></span><button class="lk" data-clear>清除条件</button></div></div>`;
+    const up = () => {
+        $$("[data-k]", pop).forEach((b) => b.setAttribute("aria-pressed", S.f.k.has(b.dataset.k)));
+        $$("[data-val]", pop).forEach((b) => b.setAttribute("aria-selected", S.f[b.parentNode.dataset.segF] === +b.dataset.val));
+        $(".sw", pop).setAttribute("aria-checked", S.f.fs); $(".ft span", pop).textContent = `命中 ${E0.filter(hit).length}/${E0.length}`; $("[data-clear]", pop).style.visibility = filtered() ? "visible" : "hidden";
+        $$(".tabs", pop).forEach(ink); renderSet(); syncStory();
+    };
+    pop.onclick = (e) => { const b = e.target.closest("button"); if (!b || !$(".fp", pop)) return; e.stopPropagation();
+        if (b.dataset.k) S.f.k.has(b.dataset.k) ? S.f.k.delete(b.dataset.k) : S.f.k.add(b.dataset.k); else if (b.dataset.val) S.f[b.parentNode.dataset.segF] = +b.dataset.val; else if (b.matches(".sw")) S.f.fs = !S.f.fs; else S.f = {k: new Set(), v: 0, a: 0, fs: false}; up(); };
+    place(at); up(); $("button", pop).focus({preventScroll: true});
+}
+/** 全书查找替换：查正文、设定、剧情；替换只动正文。 */
+function globalFind(q = "") {
+    closePop(false); const d = $("#find");
+    d.innerHTML = `<div class="top">${ic("text-search", "mut")}<input id="gq" placeholder="查找正文、设定与剧情" aria-label="查找" value="${esc(q)}"><span class="mut" id="gn"></span>${ic("replace", "mut")}<input id="gr" placeholder="把正文里的替换为" aria-label="替换为"><button class="btn" id="ga" disabled>全部替换</button></div><div class="res scroll"></div>`;
+    const inp = $("#gq"), res = $(".res", d);
+    const run = () => {
+        const k = inp.value.trim(), has = (s) => k && s.toLowerCase().includes(k.toLowerCase()); let n = 0;
+        const cutTo = (s) => { const i = s.toLowerCase().indexOf(k.toLowerCase()); return (i > 14 ? "…" : "") + s.slice(Math.max(0, i - 14), i + 40); };
+        const g = (h, l) => l.length ? (n += l.length, `<h4>${h}</h4>` + l.map(([v, p, t, s]) => `<button class="hit" data-v="${esc(v)}" data-p="${p}"><span class="mut" style="flex:none;width:92px" class="cut">${esc(t)}</span><span class="cut">${hl(cutTo(s), k)}</span></button>`).join("")) : "";
+        res.innerHTML = g("正文", chs().flatMap((c) => c.text.map((s, i) => ["ch:" + c.id, i, `第 ${numOf(c.id)} 章`, s]).filter((x) => has(x[3])))) + g("设定", E0.filter((e) => has(e.name + "：" + e.sum)).map((e) => ["ent:" + e.name, "", e.kind, e.name + "：" + e.sum])) + g("剧情", BEATS.filter((b) => has(b.t)).map((b) => ["net", "", COLS[b.c], b.t]))
+            || `<p class="none-hit" style="padding:20px 10px">${k ? `全书没有“${esc(k)}”` : "输入要找的词，例如“煎蛋”"}</p>`;
+        $("#gn").textContent = k ? `${n} 处` : ""; $("#ga").disabled = !k || !chs().some((c) => c.text.some(has));
+    };
+    inp.oninput = run; run();
+    res.onclick = (e) => { const b = e.target.closest(".hit"); if (!b) return; d.close(); open(b.dataset.v); if (b.dataset.p) jump(chOf(b.dataset.v.slice(3)), +b.dataset.p); };
+    $("#ga").onclick = () => { const k = inp.value.trim(), to = $("#gr").value; const doIt = () => { const old = chs().map((c) => [c, c.text, c.words]); let n = 0; chs().forEach((c) => { const len = c.text.join("").length; c.text = c.text.map((s) => { const a = s.split(k); n += a.length - 1; return a.join(to); }); c.words = Math.max(0, c.words + c.text.join("").length - len); }); renderList(); renderMain(); toast(`正文里替换了 ${n} 处`, "撤销", () => { old.forEach(([c, t, w]) => { c.text = t; c.words = w; }); renderList(); renderMain(); }); }; d.close(); if (to) doIt(); else ask(`删除正文里所有的“${k}”？`, "“替换为”是空的，替换后这些字会从正文里去掉。", "删除", doIt, true); };
+    d.showModal(); inp.focus(); inp.select();
+}
+
+/* ───────── 动作 ───────── */
+const proto = (t) => toast(`${t}：原型未做`);
+const panelItems = () => { const b = $("#body").classList; return ["-", {i: "picture-in-picture-2", l: b.contains("float") ? "停靠回左侧" : "浮动侧栏", on: () => { b.remove("max"); b.toggle("float"); inks(); }}, {i: b.contains("max") ? "minimize-2" : "maximize-2", l: b.contains("max") ? "还原侧栏" : "最大化侧栏", on: () => { b.remove("float"); b.toggle("max"); inks(); }}]; };
+const newItems = () => [{i: "file-plus", l: "新建章", on: () => newCh()}, {i: "book-plus", l: "新建卷", on: newVol}];
+const exp = ["EPUB", "Markdown", "TXT"].map((x) => ({i: "download", l: x, on: () => proto("导出 " + x)}));
+function chMenu(id, at) {
+    const el = $(`.ch[data-ch="${id}"]`); if (S.sel.size > 1 && S.sel.has(id)) { const ids = [...S.sel]; menu(at, [{i: "folder-input", l: `把 ${ids.length} 章移到卷`, sub: volItems(ids)}, "-", {i: "trash-2", l: `删除 ${ids.length} 章`, dg: true, on: () => delCh(ids)}]); return; }
+    const n = numOf(id), c = chOf(id);
+    menu(at, [{i: "file-text", l: "打开", k: "↵", on: () => open("ch:" + id, {pin: true})}, {i: "columns-2", l: "在侧边打开", on: () => open("ch:" + id, {split: true})}, {i: "history", l: "版本历史", on: () => proto("版本历史")}, "-",
+        {i: "pencil", l: "改名", k: "F2", on: () => rename(id)}, {i: "file-plus", l: "在本卷新建章", on: () => newCh(volOf(id).id)}, {i: "arrow-up", l: "上移", dis: n === 1, on: () => shift(id, -1)}, {i: "arrow-down", l: "下移", dis: n === chs().length, on: () => shift(id, 1)}, {i: "folder-input", l: "移到其他卷", dis: S.book.length < 2, sub: volItems([id])}, "-", {i: "trash-2", l: "删除", dg: true, on: () => delCh([id])}]);
+    el.classList.add("ctx");
+}
+const volMenu = (v, at) => menu(at, [{i: "file-plus", l: "在本卷新建章", on: () => newCh(v.id)}, {i: "pencil", l: "修改卷名", on: () => renVol(v)}, {i: "eye", l: "只看本卷", dis: S.vol === v.id, on: () => setVol(v.id)}, {i: "trash-2", l: "删除空卷", dg: true, dis: v.chs.length > 0, on: () => { S.book = S.book.filter((x) => x !== v); if (S.vol === v.id) S.vol = "all"; renderList(); }}]);
+const entMenu = (n, at) => { menu(at, [{i: "file-text", l: "打开", on: () => open("ent:" + n, {pin: true})}, {i: "columns-2", l: "在侧边打开", on: () => open("ent:" + n, {split: true})}, {i: "text-search", l: "在全书里查找", on: () => globalFind(n)}, "-", {i: "pencil", l: "改名", on: () => proto("设定改名")}, {i: "trash-2", l: "删除", dg: true, on: () => proto("删除设定")}]); $$(`#set-list [data-entry="${CSS.escape(n)}"]`).forEach((e) => e.classList.add("ctx")); };
+const foldKids = (box, name, on) => { const f = $(`[data-kids="${CSS.escape(name)}"]`, box); f.classList.toggle("on", on); f.firstElementChild.inert = !on; };
+const ACT = {
+    global: () => globalFind(), "global-q": () => globalFind(S.q || ""), locate, peek: (b) => { const c = chOf(b.closest(".ch").dataset.ch); if (!c.b[1]) return; if (S.all) { S.all = false; chs().forEach((x) => x.b[1] && S.open.add(x.id)); } S.open.has(c.id) ? S.open.delete(c.id) : S.open.add(c.id); if (S.auto === c.id) S.auto = undefined; syncToc(); },
+    "toc-filter": () => { S.q = S.q === null ? "" : null; const f = $("#toc-find"); f.classList.toggle("on", S.q !== null); f.firstElementChild.inert = S.q === null; $("input", f).value = ""; $('.head [data-act="toc-filter"]').setAttribute("aria-pressed", S.q !== null); renderList(); if (S.q !== null) $("input", f).focus(); },
+    "toc-all": () => { S.all = !S.all; if (!S.all) { S.open = new Set([S.cur]); S.auto = S.cur; } syncToc(); },
+    "toc-new": (b) => menu(b, newItems()), "new-ch": () => newCh(), "vol-jump": (b) => menu(b, [{i: "library", l: "全部", k: chs().length, on: () => setVol("all")}, ...S.book.map((v) => ({i: S.vol === v.id ? "check" : "book-marked", l: vname(v), k: v.chs.length, on: () => setVol(v.id)}))]),
+    "toc-more": (b) => menu(b, [{i: "list-collapse", l: S.shut.size ? "展开所有卷" : "收起所有卷", dis: S.vol !== "all", on: () => { S.shut = S.shut.size ? new Set() : new Set(S.book.map((v) => v.id)); syncToc(); }}, {i: "download", l: "导出作品", sub: exp}, ...panelItems()]),
+    "vol-fold": (b) => { const id = b.closest(".vol").dataset.v; if (S.vol !== "all") return; S.shut.has(id) ? S.shut.delete(id) : S.shut.add(id); syncToc(); },
+    "ch-menu": (b) => chMenu(+b.closest(".ch").dataset.ch, b), "vol-menu": (b) => volMenu(S.book.find((v) => v.id === b.closest(".vol").dataset.v), b),
+    "sel-clear": () => { S.sel.clear(); syncToc(); }, "sel-del": () => delCh([...S.sel]), "sel-move": (b) => menu(b, volItems([...S.sel])),
+    drawer: () => { S.drawer = !S.drawer; syncStory(); }, "story-more": (b) => menu(b, [{i: "list-collapse", l: S.gshut.size ? "展开所有分组" : "收起所有分组", on: () => { S.gshut = S.gshut.size ? new Set() : new Set([...CATS, "物品与概念"]); renderSet(); }}, {i: "text-search", l: "全书查找替换", k: "⇧⌘F", on: () => globalFind()}, ...panelItems()]),
+    "set-find": () => { S.sq = S.sq === null ? "" : null; $("#set-find input").value = ""; renderSet(); syncStory(); if (S.sq !== null) $("#set-find input").focus(); },
+    "set-filter": filterPop, "set-new": newEnt, "set-clear": () => { S.f = {k: new Set(), v: 0, a: 0, fs: false}; S.sq = null; renderSet(); syncStory(); },
+    "grp-fold": (b) => { const g = b.closest(".grp"), n = g.dataset.g, on = S.gshut.has(n); on ? S.gshut.delete(n) : S.gshut.add(n); g.classList.toggle("shut", !on); b.setAttribute("aria-expanded", on); const f = $(":scope>.fold", g); f.classList.toggle("on", on); f.firstElementChild.inert = !on; },
+    "ent-fold": (b) => { const r = b.closest(".row"), n = r.dataset.entry, on = !S.eopen.has(n); on ? S.eopen.add(n) : S.eopen.delete(n); r.classList.toggle("shut", !on); r.setAttribute("aria-expanded", on); foldKids($("#set-list"), n, on); },
+    "sec-fold": (b) => { const s = b.closest(".sec"), n = s.dataset.sec, on = !S.sec.has(n); on ? S.sec.add(n) : S.sec.delete(n); s.classList.toggle("shut", !on); b.setAttribute("aria-expanded", on); const f = $(":scope>.fold", s); f.classList.toggle("on", on); f.firstElementChild.inert = !on; ink($(".stabs .tabs")); },
+    "sec-menu": (b) => { const n = b.closest(".sec").dataset.sec; menu(b, n === "文件" ? [{i: "list-collapse", l: "全部收起", on: () => { S.dir.clear(); renderProj(); }}, {i: "refresh-cw", l: "刷新", on: () => { renderProj(); toast("文件列表已刷新"); }}, {i: S.xml ? "check" : "file-code", l: "显示清单文件", on: () => { S.xml = !S.xml; renderProj(); }}] : n === "会话" ? [{i: "message-square", l: "查看全部会话", on: ACT["ses-all"]}, {i: "circle-x", l: "关闭所有对话", dis: S.ses !== "live", on: () => { S.ses = "none"; S.stab = "open"; renderProj(); demo(); }}] : n === "参考资料" ? [{i: "file-input", l: "导入参考资料", on: () => proto("导入参考资料")}] : [{i: "file-plus", l: "新建设定文件", on: () => proto("新建设定文件")}]); },
+    "proj-more": (b) => menu(b, [{i: "text-search", l: "全书查找替换", k: "⇧⌘F", on: () => globalFind()}, ...panelItems()]),
+    "ses-new": () => { S.ses = "live"; S.stab = "open"; S.sec.add("会话"); renderProj(); demo(); open("ses:0"); }, "ses-all": () => { S.stab = "all"; S.sec.add("会话"); renderProj(); $("#ses-q").focus(); }, "ses-log": () => open("log"),
+    "file-new": () => proto("新建文件"), "dir-new": () => proto("新建文件夹"), "ref-add": () => proto("导入参考资料"),
+    tab: (b) => { const p = +b.closest(".pane").dataset.pane; S.foc = p; open(b.closest(".pt").dataset.tab); }, "tab-x": (b) => closeView(b.closest(".pt").dataset.tab, +b.closest(".pane").dataset.pane),
+};
+
+function clickCh(e, id) {
+    const list = $$(".vol:not(.off) .ch").map((x) => +x.dataset.ch);
+    if (e.shiftKey) { const a = list.indexOf(S.last ?? S.cur), b = list.indexOf(id); S.sel = new Set(list.slice(Math.min(a, b), Math.max(a, b) + 1)); syncToc(); return; }
+    if (e.metaKey || e.ctrlKey) { if (!S.sel.size && S.cur !== id && list.includes(S.cur)) S.sel.add(S.cur); S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); S.last = id; syncToc(); return; }
+    S.sel.clear(); S.last = id; open("ch:" + id);
+}
+document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (pop.classList.contains("on") && !pop.contains(t) && !t.closest("[data-menu-open]")) closePop(false);
+    const pane = t.closest(".pane"); if (pane && S.foc !== +pane.dataset.pane) { S.foc = +pane.dataset.pane; syncHere(); const v = S.panes[S.foc]?.on; if (v?.startsWith("ch:")) setCur(+v.slice(3)); }
+    const soon = t.closest("[data-soon]"); if (soon) return proto(soon.dataset.soon);
+    const a = t.closest("[data-act]"); if (a && !a.disabled) { ACT[a.dataset.act]?.(a); return; }
+    const rail = t.closest("[data-rail]"); if (rail) return show(rail.dataset.rail);
+    const vol = t.closest("[data-vol]"); if (vol) return setVol(vol.dataset.vol);
+    const seg = t.closest("[data-seg]"); if (seg) { const c = chOf(seg.closest(".ch").dataset.ch); return jump(c, c.at[+seg.dataset.seg]); }
+    const ch = t.closest(".cm"); if (ch) return clickCh(e, +ch.closest(".ch").dataset.ch);
+    const sp = t.closest("[data-split]"); if (sp) return open(sp.dataset.split, {split: true});
+    const op = t.closest("[data-open]"); if (op) return open(op.dataset.open);
+    const st = t.closest("[data-set]"); if (st) { S.set = st.dataset.set; renderSet(true); syncStory(); if (S.set === "wall") open("wall"); return; }
+    const en = t.closest("[data-entry]"); if (en) { const n = en.dataset.entry; if (S.set === "wall" && S.panes[S.foc].on === "wall") { const c = $(`#main .card[data-entry-main="${CSS.escape(n)}"]`); if (c && !c.classList.contains("lit")) { $$(".card.lit").forEach((x) => x.classList.remove("lit")); c.classList.add("lit"); c.scrollIntoView({block: "center", behavior: reduced() ? "auto" : "smooth"}); return; } } return open("ent:" + n); }
+    const em = t.closest("[data-entry-main]"); if (em) return open("ent:" + em.dataset.entryMain);
+    const di = t.closest("[data-dir]"); if (di) { const n = di.dataset.dir, on = !S.dir.has(n); on ? S.dir.add(n) : S.dir.delete(n); di.classList.toggle("shut", !on); di.setAttribute("aria-expanded", on); return foldKids(P.proj, n, on); }
+    const fi = t.closest("[data-file]"); if (fi) return open(fi.dataset.file);
+    const sb = t.closest("[data-stab]"); if (sb) { S.stab = sb.dataset.stab; return renderProj(); }
+    const be = t.closest("[data-beat]"); if (be) { const net = be.closest(".net"), i = +be.dataset.beat, was = be.classList.contains("src"); $$(".lit,.src", net).forEach((x) => x.classList.remove("lit", "src")); net.classList.toggle("pick", !was); if (was) return; be.classList.add("src"); const lit = new Set([i]); const walk = (n, d) => $$("path", net).forEach((p) => { const [x, y] = d ? [p.dataset.a, p.dataset.b] : [p.dataset.b, p.dataset.a]; if (+x === n) { p.classList.add("lit"); if (!lit.has(+y)) { lit.add(+y); walk(+y, d); } } }); walk(i, true); walk(i, false); lit.forEach((n) => $(`[data-beat="${n}"]`, net).classList.add("lit")); }
+});
+document.addEventListener("dblclick", (e) => { const c = e.target.closest(".cm"); if (c) { open("ch:" + c.closest(".ch").dataset.ch, {pin: true}); $("#main [data-edit]")?.focus({preventScroll: true}); return; } const r = e.target.closest("[data-entry],[data-file]"); if (r) open(r.dataset.file || "ent:" + r.dataset.entry, {pin: true}); });
+document.addEventListener("contextmenu", (e) => {
+    const at = {x: e.clientX, y: e.clientY}, c = e.target.closest(".ch"), v = e.target.closest(".vh"), n = e.target.closest("[data-entry]"), f = e.target.closest("[data-file]");
+    if (!(c || v || n || f)) { if (e.target.closest("#side")) e.preventDefault(); return; }
+    e.preventDefault();
+    if (c) chMenu(+c.dataset.ch, at); else if (v) volMenu(S.book.find((x) => x.id === v.closest(".vol").dataset.v), at); else if (n) entMenu(n.dataset.entry, at);
+    else { menu(at, [{i: "file-text", l: "打开", on: () => open(f.dataset.file, {pin: true})}, {i: "columns-2", l: "在侧边打开", on: () => open(f.dataset.file, {split: true})}]); f.classList.add("ctx"); }
+});
+document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.closest("#toc-find")) { S.q = t.value; renderList(); }
+    else if (t.closest("#set-find")) { S.sq = t.value; renderSet(); }
+    else if (t.id === "ses-q") { S.sq2 = t.value; const p = t.selectionStart; renderProj(); const i = $("#ses-q"); i.focus(); i.setSelectionRange(p, p); }
+    else if (t.dataset.edit) {
+        // 正文边写边算：行尾字数、篇幅条与底部账本一起跟着变
+        const c = chOf(t.dataset.edit), was = c.text.join("").replace(/\s/g, "").length;
+        c.text = [...t.children].length ? [...t.children].map((p) => p.innerText.replace(/\n$/, "")) : [t.innerText];
+        const d = c.text.join("").replace(/\s/g, "").length - was;
+        c.words = Math.max(0, c.words + d); S.today = Math.max(0, S.today + d);
+        if (c.words && c.state !== "written") c.state = "writing"; if (!c.words) c.state = c.b[1] ? "outline" : "blank";
+        renderList();
+    }
+});
+document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); if (!$("#dlg").open) globalFind(); return; }
+    const mi = document.activeElement?.closest?.(".mi");
+    if (pop.classList.contains("on")) { if (e.key === "Escape") { e.preventDefault(); closePop(); } if (mi && /^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const l = $$(".mi:not(:disabled)", pop), i = l.indexOf(mi); l[(i + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length].focus(); } if (e.key === "Tab" && mi) closePop(); return; }
+    const inp = e.target.closest?.("#toc-find input,#set-find input"); if (inp && e.key === "Escape" && !e.isComposing) { const k = inp.closest("#toc-find") ? "toc-filter" : "set-find"; ACT[k](); $(`.head [data-act="${k}"],.bar [data-act="${k}"]`).focus(); return; }
+    const row = document.activeElement?.closest?.("[data-row]"); if (!row) return;
+    if (/^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const l = $$("[data-row]", row.closest(".panel")).filter((x) => !x.closest("[inert]")), n = l[l.indexOf(row) + (e.key === "ArrowDown" ? 1 : -1)]; n?.focus(); }
+    const ch = row.closest(".ch"); if (ch && e.key === "F2") { e.preventDefault(); rename(+ch.dataset.ch); } if (ch && e.key === "Delete") delCh([+ch.dataset.ch]);
+    if (row.matches(".vh") && (e.key === "Enter" || e.key === " ") && e.target === row) { e.preventDefault(); ACT["vol-fold"](row); }
+    if (/^Arrow(Left|Right)$/.test(e.key) && row.getAttribute("aria-expanded") === String(e.key === "ArrowLeft")) { if (row.dataset.entry) ACT["ent-fold"]($(".chev", row)); else row.click(); }
+    if (ch && /^Arrow(Left|Right)$/.test(e.key) && S.open.has(+ch.dataset.ch) === (e.key === "ArrowLeft")) ACT.peek($(".bd", ch));
+    if (e.key === "Escape" && S.sel.size) ACT["sel-clear"]();
+});
+document.addEventListener("wheel", (e) => { const v = e.target.closest?.(".vsw"); if (v && Math.abs(e.deltaY) > Math.abs(e.deltaX)) v.scrollLeft += e.deltaY; }, {passive: true});
+
+/* 提示：停留 420ms 才出，离开立刻收 */
+let tipT; const tip = $("#tip");
+const tipOff = () => { clearTimeout(tipT); tip.classList.remove("on"); };
+document.addEventListener("pointerover", (e) => { const b = e.target.closest?.("[data-tip]"); tipOff(); if (!b || e.pointerType === "touch") return; tipT = setTimeout(() => { if (!b.isConnected || pop.classList.contains("on")) return; tip.textContent = b.dataset.tip; const r = b.getBoundingClientRect(); tip.style.left = Math.max(6, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 6)) + "px"; tip.style.top = (r.bottom + 34 > innerHeight ? r.top - 30 : r.bottom + 5) + "px"; tip.classList.add("on"); }, 420); });
+document.addEventListener("pointerdown", tipOff, true); document.addEventListener("scroll", tipOff, true);
+
+/* ───────── 宽度、容器、明暗、演示条 ───────── */
+const side = $("#side"), sash = $("#sash");
+function width(w, ease) { w = Math.round(Math.max(240, Math.min(420, w))); side.classList.toggle("ease", !!ease); side.style.width = w + "px"; S.w = w; sash.setAttribute("aria-valuenow", w); inks(); demo(); }
+sash.onpointerdown = (e) => { sash.setPointerCapture(e.pointerId); sash.classList.add("on"); const x = e.clientX, w = S.w; sash.onpointermove = (m) => width(w + m.clientX - x); sash.onpointerup = sash.onpointercancel = () => { sash.onpointermove = null; sash.classList.remove("on"); }; };
+sash.ondblclick = () => width(275, true);
+sash.onkeydown = (e) => { if (e.key === "ArrowLeft") width(S.w - 8); if (e.key === "ArrowRight") width(S.w + 8); };
+function show(p) {
+    if (!P[p]) return proto({lib: "灵感", flow: "工作流", stat: "统计", acc: "账号", set: "设置"}[p]);
+    S.p = p; closePop(false);
+    Object.entries(P).forEach(([k, el]) => { el.classList.toggle("on", k === p); el.inert = k !== p; });
+    $$("[data-rail]").forEach((b) => b.setAttribute("aria-current", b.dataset.rail === p)); inks(); demo();
+}
+function theme(t) { const r = document.documentElement; if (r.dataset.nbAppearance === t && S.t === t) return; S.t = t; r.classList.add("theming"); r.dataset.nbAppearance = t; setTimeout(() => r.classList.remove("theming"), 300); demo(); }
+function scene(k) {
+    S.scene = k; S.book = k === "real" ? realBook() : k === "long" ? longBook() : []; Object.assign(S, {vol: "all", all: false, q: null, today: 0, cur: k === "none" ? 0 : 1, last: null, auto: 1});
+    S.shut.clear(); S.sel.clear(); S.open = new Set([1]); S.panes = [{tabs: k === "none" ? [] : [{v: "ch:1", pin: true}], on: k === "none" ? "" : "ch:1"}]; S.foc = 0;
+    renderToc(); renderProj(); renderMain(); show("toc");
+}
+function demo() {
+    const g = (l, items) => `<div class="g"><span>${l}</span>${items.map(([k, v, t, on]) => `<button data-d="${k}:${v}" aria-pressed="${on}">${t}</button>`).join("")}</div>`;
+    $("#demo").innerHTML = `<b style="font-weight:600;color:var(--text-secondary)">演示</b>` + g("容器", [["p", "toc", "目录", S.p === "toc"], ["p", "story", "故事", S.p === "story"], ["p", "proj", "项目", S.p === "proj"]]) + g("栏宽", [240, 275, 320].map((w) => ["w", w, w, S.w === w])) + g("作品", [["s", "real", "星瑕", S.scene === "real"], ["s", "long", "115 章", S.scene === "long"], ["s", "none", "空作品", S.scene === "none"]]) + g("会话", [["c", "none", "没有", S.ses !== "live"], ["c", "live", "2 条", S.ses === "live"]]) + g("外观", [["t", "light", "亮", S.t !== "dark"], ["t", "dark", "暗", S.t === "dark"]]);
+}
+$("#demo").onclick = (e) => { const b = e.target.closest("[data-d]"); if (!b) return; const [k, v] = b.dataset.d.split(":"); ({p: show, w: (x) => width(+x, true), s: scene, t: theme, c: (x) => { S.ses = x; S.stab = "open"; S.sec.add("会话"); renderProj(); show("proj"); }})[k](v); $(`[data-d="${b.dataset.d}"]`)?.focus({preventScroll: true}); };
+$("#rail").innerHTML = [["proj", "folder", "项目"], ["story", "book-open", "故事"], ["toc", "list-tree", "目录"], ["lib", "library", "灵感"], ["flow", "radar", "工作流"], null, ["stat", "bar-chart-2", "统计"], ["acc", "user", "账号"], ["set", "settings", "设置"]].map((x) => x ? `<button data-rail="${x[0]}" data-tip="${x[2]}${x[0] === "story" ? "，9 条待定" : ""}" aria-label="${x[2]}">${ic(x[1])}${x[0] === "story" ? '<span class="badge">9</span>' : ""}</button>` : '<span class="sp"></span>').join("");
+
+/* 切到别的评审页或标签页时，停掉读取动画 */
+const pause = (off) => document.documentElement.classList.toggle("paused", off);
+document.addEventListener("visibilitychange", () => pause(document.hidden));
+const paneActive = (e) => { const d = e.detail; pause((typeof d === "boolean" ? d : d?.active) === false || document.hidden); };
+window.addEventListener("nbdev:pane-active", paneActive); document.addEventListener("nbdev:pane-active", paneActive);
+window.addEventListener("resize", () => { closePop(false); inks(); });
+side.addEventListener("transitionend", (e) => { if (e.target === side) inks(); });
+
+S.auto = 1; S.w = 275; S.t = "light";
+renderToc(); renderStory(); renderProj(); renderMain(); width(275); show("toc");
+document.fonts?.ready.then(inks);
+function hostTheme() { const n = window.nbdev; if (!n || n.__r2b) return; n.__r2b = true; const t = n.context?.theme; if (t) theme(t); n.onContextChange?.((c) => c?.theme && theme(c.theme)); }
+hostTheme(); document.addEventListener("DOMContentLoaded", hostTheme); window.addEventListener("load", hostTheme);
+</script>
+</body>
+</html>

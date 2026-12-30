@@ -385,7 +385,7 @@ test.describe("产品页", () => {
         await page.keyboard.press("Shift+ArrowLeft");
         await expect.poll(async () => (await box(page, side)).width).toBe(549);
         await page.keyboard.press("Home");
-        await expect.poll(async () => (await box(page, side)).width).toBe(160);
+        await expect.poll(async () => (await box(page, side)).width).toBe(200);
         await page.keyboard.press("End");
         await expect.poll(async () => (await box(page, side)).width).toBe(560);
         await page.keyboard.press("ArrowLeft");
@@ -737,23 +737,23 @@ test.describe("产品页", () => {
             return buttons.length === 2 && buttons.every((button) => button.width > 0 && button.x >= frameBox.x - 0.5 && button.x + button.width <= frameBox.x + frameBox.width + 0.5);
         };
 
-        // 840 宽：工具面板压到最小值以上，编辑组不小于 220，框架按钮完整可见。
-        await page.setViewportSize({width: 840, height: 900});
-        await expect.poll(async () => (await box(page, "g0")).width).toBeGreaterThanOrEqual(220);
-        expect((await box(page, side)).width).toBeGreaterThanOrEqual(160);
+        // 920 宽：工具面板压到最小值以上，编辑组不小于 480，框架按钮完整可见。
+        await page.setViewportSize({width: 920, height: 900});
+        await expect.poll(async () => (await box(page, "g0")).width).toBeGreaterThanOrEqual(480);
+        expect((await box(page, side)).width).toBeGreaterThanOrEqual(200);
         expect((await box(page, aux)).width).toBeGreaterThanOrEqual(160);
         await expect.poll(fullyVisible).toBe(true);
 
         // 放不下最小值的总和：右栏先收走。
-        await page.setViewportSize({width: 590, height: 900});
+        await page.setViewportSize({width: 760, height: 900});
         await expect(leaf(page, aux)).toHaveCount(0);
         await expect.poll(() => diagnostics.getAttribute("data-layout-diagnostics")).toContain(`收走 ${aux}`);
-        expect((await box(page, "g0")).width).toBeGreaterThanOrEqual(220);
+        expect((await box(page, "g0")).width).toBeGreaterThanOrEqual(480);
         await parked(page, '[data-content="view:nbook.agent.conversation"]');
         await expect.poll(() => grid.some((entry) => entry.type === "debug" && entry.text.includes("over-constrained"))).toBe(true);
 
         // 高度放不下：面板在侧栏之前收走，编辑组留在可用的高度里。
-        await page.setViewportSize({width: 590, height: 230});
+        await page.setViewportSize({width: 760, height: 230});
         await expect(leaf(page, panel)).toHaveCount(0);
         await expect.poll(() => diagnostics.getAttribute("data-layout-diagnostics")).toContain(`收走 ${panel}`);
         expect((await box(page, "g0")).height).toBeGreaterThanOrEqual(120);

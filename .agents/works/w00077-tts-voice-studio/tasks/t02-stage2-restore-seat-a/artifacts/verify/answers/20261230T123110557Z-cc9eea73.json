@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00077-tts-voice-studio",
+    "taskId": "t02-stage2-restore-seat-a",
+    "artifactId": "verify",
+    "answerId": "20261230T123110557Z-cc9eea73",
+    "artifactVersion": 2,
+    "contentHash": "7aba6e34aabe55bc4d777cd5963b1516b70f30fa9367023a3b2024d346039dee",
+    "submittedAt": "2026-12-30T12:31:10.470Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "tts-seat-a-verify": "accept"
+    },
+    "comments": {},
+    "note": null
+}
