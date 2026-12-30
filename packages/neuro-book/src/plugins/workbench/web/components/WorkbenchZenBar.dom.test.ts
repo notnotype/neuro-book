@@ -4,7 +4,7 @@
 
 import {mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {markRaw, nextTick} from "vue";
+import {defineComponent, h, markRaw, nextTick} from "vue";
 
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 
@@ -105,6 +105,43 @@ describe("禅模式的顶条", () => {
         expect(wrapper.get("[data-zen-next]").attributes("disabled")).toBeDefined();
         expect(wrapper.get("[data-zen-marks]").attributes("aria-pressed")).toBe("true");
         expect(wrapper.get("[data-zen-marks]").text()).toBe("已收起标记");
+    });
+
+    it("标记：没有弹层可借时按钮直接收起或恢复", async () => {
+        const {wrapper} = open({marksHidden: false});
+        await wrapper.get("[data-zen-marks]").trigger("click");
+        expect(wrapper.emitted("toggle-marks")).toHaveLength(1);
+    });
+
+    it("标记：稿纸有自己的弹层时，按钮去开它；弹层里请求收起才切换，开着时顶条不收，关了焦点还在条里就请外壳接回正文", async () => {
+        const tool = defineComponent({
+            props: {panelId: {type: String, required: true}, hidden: {type: Boolean, required: true}},
+            emits: ["update:hidden", "update:open"],
+            setup: (props, {slots, emit}) => () => h("div", {"data-tool": props.panelId, "data-hidden": String(props.hidden)}, [
+                slots.trigger?.({menu: true}),
+                h("button", {"data-tool-hide": "", onClick: () => emit("update:hidden", true)}),
+                h("button", {"data-tool-show": "", onClick: () => emit("update:hidden", false)}),
+                h("button", {"data-tool-open": "", onClick: () => emit("update:open", true)}),
+                h("button", {"data-tool-close": "", onClick: () => emit("update:open", false)}),
+            ]),
+        });
+        const {wrapper, shown, pointer, wait} = open({marksTool: {component: markRaw(tool), panelId: "main"}});
+        expect(wrapper.get("[data-tool]").attributes()).toMatchObject({"data-tool": "main", "data-hidden": "false"});
+        await wrapper.get("[data-zen-marks]").trigger("click");
+        // 已经是这个样子的请求不再切一次。
+        await wrapper.get("[data-tool-show]").trigger("click");
+        expect(wrapper.emitted("toggle-marks")).toBeUndefined();
+        await wrapper.get("[data-tool-hide]").trigger("click");
+        expect(wrapper.emitted("toggle-marks")).toHaveLength(1);
+
+        await wrapper.get("[data-tool-open]").trigger("click");
+        await pointer(400);
+        await wait(5000);
+        expect(shown()).toBe(true);
+        wrapper.get<HTMLElement>("[data-zen-marks]").element.focus();
+        await wrapper.get("[data-tool-close]").trigger("click");
+        await nextTick();
+        expect(wrapper.emitted("layout-closed")).toHaveLength(1);
     });
 
     it("版面弹层：纸宽、明暗与两个小开关各发各的；开着时顶条不收", async () => {

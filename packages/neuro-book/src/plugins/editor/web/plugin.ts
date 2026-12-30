@@ -481,6 +481,15 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 }, onIntent});
                             },
                         }),
+                        titleTool: defineComponent({
+                            name: "EditorTitleToolPart",
+                            inheritAttrs: false,
+                            props: {panelId: {type: String, required: true}},
+                            setup: (props, {attrs, slots}) => () => {
+                                const tool = session.area.value?.handleOf(props.panelId)?.titleTool;
+                                return tool === undefined ? slots.trigger?.({menu: false}) : h(tool, attrs, slots);
+                            },
+                        }),
                     };
                 },
             };

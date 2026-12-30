@@ -37,7 +37,7 @@ test.beforeAll(async () => {
     const {projectId} = JSON.parse(stdout) as {projectId: string};
     const binder = join(projectDir, "manuscripts.binder");
     const names = ["旧账", "归途", "夜雨", "渡口", "长堤"];
-    for (const [index, name] of names.entries()) await writeFile(join(binder, `0000${String(index + 4)}-${name}.md`), long(name));
+    for (const [index, name] of names.entries()) await writeFile(join(binder, `0000${String(index + 4)}-${name}.md`), name === "长堤" ? long(name).replace("第 1 段，雨", "第 1 段，星瑕听着雨") : long(name));
     await writeFile(join(binder, "binder.xml"), `<binder nextId="9">\n<group title="卷一"><chapter id="1"/><chapter id="2"/><chapter id="3"/></group>\n<group title="卷二">${names.map((_, index) => `<chapter id="${String(index + 4)}"/>`).join("")}</group>\n</binder>\n`);
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: projectDir}]}));
@@ -208,6 +208,46 @@ test("稿面还是同一个编辑器：注音、批注、选中菜单、查找�
     await expect(bar(page)).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(bar(page)).toHaveCount(0);
+});
+
+test("顶条的“标记”打开正文标记自己的弹层：全部收起与 Alt+M 是同一个开关，藏一类只藏一类；去设置再回来还在禅模式里", async ({page}) => {
+    await open(page, "8");
+    const marks = prose(page).locator(".nb-mark-wash");
+    await expect(marks.first()).toHaveText("星瑕");
+    await enter(page);
+    const button = page.locator("[data-zen-marks]");
+    const menu = page.locator("[data-annotations-menu]");
+    await page.mouse.move(720, 5);
+    await button.click();
+    await expect(menu).toBeVisible();
+    // 弹层贴着按钮，顶条跟着留住。
+    const [from, to] = [(await button.boundingBox())!, (await menu.boundingBox())!];
+    expect(to.y).toBeGreaterThanOrEqual(from.y + from.height - 1);
+    expect(to.x < from.x + from.width && to.x + to.width > from.x).toBe(true);
+
+    await menu.locator("[data-annotations-all]").click();
+    await expect(marks).toHaveCount(0);
+    await expect(button).toContainText("已收起标记");
+    await expect(page.locator(".markdown-control-root[data-marks-hidden]")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(prose(page)).toBeFocused();
+    await expect(bar(page)).toHaveCount(1);
+    await page.keyboard.press("Alt+m");
+    await expect(marks.first()).toHaveText("星瑕");
+
+    await page.mouse.move(720, 5);
+    await button.click();
+    await menu.locator('[data-annotation-row="nbook.canon.names"] button').first().click();
+    await expect(marks).toHaveCount(0);
+    await expect(page.locator(".markdown-control-root[data-marks-hidden]")).toHaveCount(0);
+    await menu.locator("[data-annotations-reset]").click();
+    await expect(marks.first()).toHaveText("星瑕");
+    await menu.locator("[data-annotations-settings]").click();
+    await expect(page.locator('[data-settings-row="nbook.canon/names.enabled"]')).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[data-settings-row="nbook.canon/names.enabled"]')).toHaveCount(0);
+    await expect(bar(page)).toHaveCount(1);
 });
 
 test("当前行居中：打字时那一行回到视平线；滚轮往前翻、输入法选字时都不抢；只亮当前段只压淡别的段", async ({page}) => {

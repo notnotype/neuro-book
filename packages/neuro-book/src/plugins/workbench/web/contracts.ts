@@ -167,6 +167,11 @@ export interface EditorAreaParts {
     readonly group: Component;
     /** 一个编辑组的头（标签条、标题动作、提示条）：画在外框里，属性 `panelId`、`draggingTab`（正被实时布局拖着、还在标签条里的标签键）、`leadingAction`（场景左栏收起时贴在标签条左端的展开钮）、`frameActions`（外壳的框架按钮，浮动窗的“回到停靠”）、`strip`（画不画标签条那一行；场景的主画布不画，提示条照样有）、`tabShown`（这个标签 id 列不列进标签条）。不给时没有头，内容占满这块面板。 */
     readonly head?: Component;
+    /**
+     * 一个编辑组里活动控件自己的标题按钮，画在没有头的地方（禅模式的顶条）：属性 `panelId`、`hidden`，插槽 `trigger`，事件
+     * `update:hidden`、`update:open`，含义见编辑器控件合同的 `titleTool`。控件没有这个按钮时只画插槽，`menu` 为假。
+     */
+    readonly titleTool?: Component;
 }
 
 export interface EditorAreaHostProps {

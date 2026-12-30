@@ -130,6 +130,7 @@
             "only": "只看",
             "hint": "点一下隐藏，再点显示",
             "tabOnly": "只影响这个标签页，关掉标签就恢复",
+            "suspended": "已暂时全部收起",
             "reset": "恢复",
             "saveFailed": "没能写进设置",
             "settings": "正文标记设置…"

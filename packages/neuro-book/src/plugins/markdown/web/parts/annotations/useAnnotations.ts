@@ -49,11 +49,11 @@ export interface AnnotationControls {
     transaction(transaction: Transaction): void;
     /** 写在控件根上：底色与字色的深浅。 */
     readonly style: ComputedRef<Record<string, string> | undefined>;
-    /** 编辑组头上的按钮与它的弹层。 */
+    /** 编辑组头上的按钮与它的弹层；禅模式的顶条也画它（控件合同的 `titleTool`）。 */
     readonly titleTool: Component;
 }
 
-export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTabState>; readonly readonly: () => boolean; readonly visible: () => boolean; readonly viewport: () => number | null; readonly onTheWay: (point: {readonly x: number; readonly y: number}) => boolean}): AnnotationControls | null {
+export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTabState>; readonly readonly: () => boolean; readonly visible: () => boolean; /** 宿主把全部标记暂时收着（禅模式）。 */ readonly suspended: () => boolean; readonly viewport: () => number | null; readonly onTheWay: (point: {readonly x: number; readonly y: number}) => boolean}): AnnotationControls | null {
     const host = inject(annotationHostKey, null);
     if (host === null) return null;
     const version = ref(0);
@@ -62,7 +62,7 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
         version.value += 1;
     }});
     /** 只读的正文不标：只读多半是给别人看的样子，也免得把正文交给没必要看它的插件。 */
-    const wanted = computed(() => (host.enabled() && options.state.value.shown && !options.readonly() && options.visible()
+    const wanted = computed(() => (host.enabled() && options.state.value.shown && !options.readonly() && options.visible() && !options.suspended()
         ? host.kinds.value.filter((kind) => host.kindEnabled(kind) && !options.state.value.hidden.has(kind.id))
         : []));
     const hover = new HoverCard({clock: systemClock, report: host.report, kinds: () => wanted.value, onTheWay: options.onTheWay});
@@ -105,12 +105,17 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
         transaction: (transaction) => {
             session.transaction(transaction);
             // 作者一写就收；别处改了这份正文，卡片挨着的字也挪了位。
-            if (transaction.docChanged) hover.mute();
+            hover.changed(transaction.docChanged);
         },
         style: computed(() => ({"--nb-mark-wash-level": host.washLevel() === "light" ? "0.72" : "1", "--nb-mark-ink-mix": host.inkLevel() === "light" ? "78%" : "100%"})),
         titleTool: markRaw(defineComponent({
             name: "AnnotationsTitleTool",
-            setup: () => () => (host.kinds.value.length === 0 || options.readonly() || !attached.value ? null : h(AnnotationsMenu, {
+            props: {hidden: {type: Boolean, default: undefined}},
+            emits: ["update:hidden", "update:open"],
+            setup: (tool, {emit, slots}) => () => (host.kinds.value.length === 0 || options.readonly() || !attached.value ? (slots.trigger?.({menu: false}) ?? null) : h(AnnotationsMenu, {
+                hostHidden: tool.hidden,
+                onHostHidden: (hidden: boolean) => emit("update:hidden", hidden),
+                onOpen: (open: boolean) => emit("update:open", open),
                 rows: rows.value,
                 shown: options.state.value.shown,
                 enabled: host.enabled(),
@@ -122,7 +127,7 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
                 },
                 onSettings: host.openSettings,
                 onExecute: host.execute,
-            })),
+            }, slots)),
         })),
     };
 }

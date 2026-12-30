@@ -9,7 +9,8 @@ import {dirname} from "node:path";
 import {mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {afterEach, beforeAll, beforeEach, describe, expect, it} from "vitest";
-import {h, nextTick, reactive} from "vue";
+import {h, nextTick, reactive, shallowRef} from "vue";
+import type {Component, ShallowRef} from "vue";
 import type {Editor} from "@tiptap/core";
 
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
@@ -23,8 +24,8 @@ import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import {createEditorArea} from "nbook/plugins/editor/web/area";
 import type {EditorArea} from "nbook/plugins/editor/web/area";
-import {MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
-import type {EditorControlHandle} from "nbook/plugins/editor/shared/contracts";
+import {editorZenKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
+import type {EditorControlHandle, EditorZen} from "nbook/plugins/editor/shared/contracts";
 import {createMemoryFiles} from "nbook/plugins/explorer/web/lab/memory-files";
 import {filesKey} from "nbook/plugins/files/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
@@ -115,13 +116,15 @@ interface Shown {
     /** 控件的属性，改了就生效。 */
     readonly props: {readonly: boolean; visible: boolean};
     readonly tool: () => VueWrapper;
+    /** 控件交出来的按钮，由别的地方（禅模式的顶条）来画。 */
+    readonly titleTool: () => Component;
     readonly editor: Editor;
     marked(channel?: "wash" | "ink"): readonly string[];
     settledTo(expected: readonly string[], channel?: "wash" | "ink"): Promise<unknown>;
 }
 
 /** 在活动组里打开 `name` 并挂上控件，外加编辑组头上的那个按钮。 */
-async function show({components, area}: Venue, name: string, readonly = false): Promise<Shown> {
+async function show({components, area}: Venue, name: string, readonly = false, zen: ShallowRef<EditorZen | null> = shallowRef(null)): Promise<Shown> {
     area.open(`project://${name}`, {mode: "permanent", editor: MARKDOWN_EDITOR});
     const groupId = area.groups.activeGroup.value;
     const binding = await waitUntil("文档读到", () => {
@@ -133,7 +136,7 @@ async function show({components, area}: Venue, name: string, readonly = false): 
     const props = reactive({readonly, visible: true});
     const wrapper = mount({render: () => h(components.MarkdownControl, {binding, host, ...props, label: name, onReady: (ready: EditorControlHandle | null) => {
         handle = ready;
-    }})}, {attachTo: document.body, global: {provide: provideText(port)}});
+    }})}, {attachTo: document.body, global: {provide: {...provideText(port), [editorZenKey as symbol]: zen}}});
     cleanups.push(() => wrapper.unmount());
     // 第一次挂载要等 Vitest 转换编辑器的模块。
     await waitUntil("控件就绪", () => (handle !== null && wrapper.find(".ProseMirror").exists() ? true : null), {timeoutMs: 30_000});
@@ -152,6 +155,7 @@ async function show({components, area}: Venue, name: string, readonly = false): 
             cleanups.push(() => tool!.unmount());
             return tool;
         },
+        titleTool: () => handle!.titleTool!,
         marked,
         settledTo: (expected, channel = "wash") => waitUntil(`画成 ${expected.join("、")}`, () => (JSON.stringify(marked(channel)) === JSON.stringify(expected) ? true : null), {timeoutMs: 5000}),
     };
@@ -245,6 +249,42 @@ describe("随手开关与设置", () => {
         click("[data-annotations-reset]");
         await left.settledTo(["三更到。"], "ink");
         expect(menu("[data-annotations-reset]")).toBeNull();
+    });
+
+    it("禅模式把标记收着时一处不画，弹层里的总开关就是那一个；藏过的一类出来以后照旧藏着", async () => {
+        const venue = await start([timePlugin()]);
+        const zen = shallowRef<EditorZen | null>(null);
+        const shown = await show(venue, "a.md", false, zen);
+        await shown.settledTo(["三更", "三更"]);
+        const page: EditorZen = {paper: "standard", focusParagraph: false, centerLine: false, marksHidden: true, lead: 84};
+        zen.value = page;
+        await nextTick();
+        expect([shown.marked(), shown.marked("ink")]).toEqual([[], []]);
+
+        const asked: boolean[] = [];
+        const bar = mount({render: () => h(shown.titleTool(), {
+            hidden: zen.value?.marksHidden,
+            "onUpdate:hidden": (hidden: boolean) => {
+                asked.push(hidden);
+                zen.value = {...page, marksHidden: hidden};
+            },
+        }, {trigger: ({menu: has}: {menu: boolean}) => h("button", {"data-bar-marks": String(has)})})}, {attachTo: document.body, global: {provide: provideText(port)}});
+        cleanups.push(() => bar.unmount());
+        await bar.get("[data-bar-marks=\"true\"]").trigger("click");
+        await waitUntil("弹层打开", () => (menu("[data-annotation-row]") === null ? null : true));
+        expect(state(timeKind.id)).toBe("已隐藏");
+        click("[data-annotations-all]");
+        await shown.settledTo(["三更", "三更"]);
+        click(`[data-annotation-row="${timeKind.id}"] button`);
+        await shown.settledTo([]);
+        expect(shown.marked("ink")).toEqual(["三更到。"]);
+        click("[data-annotations-all]");
+        await nextTick();
+        expect(shown.marked("ink")).toEqual([]);
+        expect(asked).toEqual([false, true]);
+        zen.value = null;
+        await shown.settledTo(["三更到。"], "ink");
+        expect(shown.marked()).toEqual([]);
     });
 
     it("设置里关掉一类就撤下；在随手开关里点它，写回设置并标上", async () => {

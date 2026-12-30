@@ -428,7 +428,7 @@ const onScroll = (): void => {
 /** 正文标记（docs/specs/workbench/prose-marks.md）：随手开关的状态随标签的实例槽保留，挂上时取回。 */
 const marksState = shallowRef<AnnotationTabState>(freshTabState());
 const cardLayer = ref<InstanceType<typeof AnnotationCardLayer> | null>(null);
-const annotations = useAnnotations({state: marksState, readonly: () => props.readonly, visible: () => props.visible, viewport: () => {
+const annotations = useAnnotations({state: marksState, readonly: () => props.readonly, visible: () => props.visible, suspended: () => zen.value?.marksHidden === true, viewport: () => {
     const box = scroller.value;
     if (editor === null || box === null || box.clientHeight === 0) return null;
     const top = topBlock(editor, box);

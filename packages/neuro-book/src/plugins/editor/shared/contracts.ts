@@ -601,7 +601,10 @@ export interface EditorControlHandle {
     readonly comments?: {readonly count: Readonly<Ref<number>>};
     /**
      * 控件自己放在标签条右侧的一个按钮（输出 34），占 28 像素见方，弹层由它自己画。编辑区只管把它画在标题动作前面，不知道它做什么
-     * （例：Markdown 控件的正文标记，docs/specs/workbench/prose-marks.md）。没有属性、没有事件。
+     * （例：Markdown 控件的正文标记，docs/specs/workbench/prose-marks.md）。画在标签条上时没有属性、没有事件。
+     *
+     * 禅模式没有标签条，顶条画同一个组件：属性 `hidden` 是“全部标记暂时收着”，`trigger` 插槽换成顶条自己的按钮，插槽参数 `menu` 说
+     * 有没有弹层可开（没有时按钮归顶条处理）；它发 `update:hidden` 请顶条收起或恢复全部标记，发 `update:open` 说弹层开合。
      */
     readonly titleTool?: Component;
 }

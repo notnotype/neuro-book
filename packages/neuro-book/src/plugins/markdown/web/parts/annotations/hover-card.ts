@@ -10,6 +10,8 @@ import type {ShallowRef} from "vue";
 import type {Editor} from "@tiptap/core";
 import {Value} from "typebox/value";
 
+import {inlineDraft} from "@notnotype/nb-markdown/editor";
+
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import {AnnotationCardSchema} from "../../../shared/annotations";
@@ -53,6 +55,9 @@ export interface HoverCardOptions {
 }
 
 const sameTarget = (a: CardTarget | null, b: CardTarget | null): boolean => a !== null && b !== null && a.kind === b.kind && a.from === b.from && a.to === b.to && a.detail === b.detail;
+
+/** 选着字、开着改写框时不出：那里浮着选中菜单或改写框，两块会叠在一起。 */
+const occupied = (editor: Editor): boolean => !editor.state.selection.empty || inlineDraft(editor.state) !== null;
 
 export class HoverCard {
     readonly shown: ShallowRef<ShownCard | null> = shallowRef(null);
@@ -128,6 +133,12 @@ export class HoverCard {
         this.#mutedAt = this.#point;
     }
 
+    /** 正文或选区变了：改了字，或用键盘选上了字、打开了改写框，都当场收。 */
+    changed(docChanged: boolean): void {
+        const editor = this.#doc?.editor;
+        if (editor !== undefined && (docChanged || occupied(editor))) this.mute();
+    }
+
     close(): void {
         this.#cancelOpen?.();
         this.stay();
@@ -146,8 +157,7 @@ export class HoverCard {
         if (editor === undefined || !(node instanceof Element)) return null;
         // 停在注音的小字上时，标记在它旁边的正文字上。
         const mark = node.closest(".nb-mark-wash, .nb-mark-ink") ?? node.closest(".nb-ruby")?.querySelector(".nb-mark-wash, .nb-mark-ink") ?? null;
-        // 选着字时停在上面多半是要对这几个字做什么，不拿卡片去挡。
-        if (mark === null || !editor.view.dom.contains(mark) || !editor.state.selection.empty) return null;
+        if (mark === null || !editor.view.dom.contains(mark) || occupied(editor)) return null;
         const kinds = this.#options.kinds();
         for (const hit of annotationsAt(editor, editor.view.posAtDOM(mark, 0))) {
             const kind = kinds.find((item) => item.id === hit.kind);

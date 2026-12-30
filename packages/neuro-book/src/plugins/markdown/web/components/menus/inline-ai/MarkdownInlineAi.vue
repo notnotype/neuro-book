@@ -77,6 +77,8 @@ watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanu
     };
     const onKeyDown = (event: KeyboardEvent): void => {
         if (PAGING_KEYS.has(event.key) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) keep();
+        // 焦点被点回正文时 Escape 也先退改写框。
+        else if (event.key === "Escape") onCardKeydown(event);
     };
     scroller.addEventListener("wheel", keep, {passive: true});
     scroller.addEventListener("touchmove", keep, {passive: true});

@@ -2264,6 +2264,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             :actions="zenActions"
             :companion="companionShown ? zen.companion : null"
             :marks-hidden="zen.marksHidden"
+            :marks-tool="editorArea === null || zenPanel === null ? null : {component: editorArea.titleTool, panelId: zenPanel}"
             :marks-title="withShortcut(message('shell.zen.marksShown'), TOGGLE_ZEN_MARKS_COMMAND)"
             :exit-title="withShortcut(message('shell.zen.exitTitle'), TOGGLE_ZEN_COMMAND)"
             :paper="zenPaper ?? 'standard'"

@@ -140,6 +140,19 @@ it("一打字当场收，指针不动就不再出；动了重新计时", async (
     expect(asked).toBe(2);
 });
 
+it("卡片出着时选上了字就收，不和选中菜单叠着；只挪光标不收", async () => {
+    const {editor, hover, clock, over, mark} = open(async () => cardFor("星瑕"));
+    over(mark("星"));
+    clock.advance(CARD_DELAY_MS);
+    await ready(hover, "星瑕");
+    editor.commands.setTextSelection(2);
+    hover.changed(false);
+    expect(hover.shown.value).not.toBeNull();
+    editor.commands.setTextSelection({from: 1, to: 3});
+    hover.changed(false);
+    expect(hover.shown.value).toBeNull();
+});
+
 it("迟到的内容不顶替现在这一处", async () => {
     const replies = new Map<string, (result: AnnotationResult<AnnotationCard>) => void>();
     const {hover, clock, over, mark} = open(({detail}) => new Promise((resolve) => replies.set(detail, resolve)));

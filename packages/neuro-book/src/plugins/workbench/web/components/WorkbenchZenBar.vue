@@ -4,7 +4,8 @@ import {Popover, Switch, ViewSwitch} from "@notnotype/nb-ui/components";
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
-import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import type {Component, FunctionalComponent} from "vue";
 
 import type {ZenPaper} from "../../shared/contracts";
 import type {StripEntry} from "../items/registry";
@@ -42,6 +43,8 @@ const props = withDefaults(defineProps<{
     /** 写作助手开着没有；这里没有它时为 null。 */
     companion: boolean | null;
     marksHidden: boolean;
+    /** 稿纸自己的标记弹层（`EditorAreaParts.titleTool`）；没有时“标记”只管一键收起与恢复。 */
+    marksTool?: {readonly component: Component; readonly panelId: string} | null;
     marksTitle: string;
     exitTitle: string;
     paper: ZenPaper;
@@ -50,7 +53,7 @@ const props = withDefaults(defineProps<{
     appearance: "light" | "dark";
     /** 亮相、停留与暗标的计时；测试换成手动的。 */
     clock?: RuntimeClock;
-}>(), {clock: () => systemClock});
+}>(), {clock: () => systemClock, marksTool: null});
 
 const emit = defineEmits<{
     (event: "toggle-directory"): void;
@@ -66,7 +69,7 @@ const emit = defineEmits<{
     (event: "update:focusParagraph", value: boolean): void;
     (event: "update:centerLine", value: boolean): void;
     (event: "set-appearance", value: "light" | "dark"): void;
-    /** 版面弹层关了：焦点该回正文，不然它停在按钮上，顶条就一直不收。 */
+    /** 版面或标记弹层关了：焦点该回正文，不然它停在按钮上，顶条就一直不收。 */
     (event: "layout-closed"): void;
 }>();
 
@@ -74,11 +77,14 @@ const text = useWorkbenchText();
 const bar = ref<HTMLElement | null>(null);
 const layoutButton = ref<HTMLButtonElement | null>(null);
 const layoutOpen = ref(false);
+const marksOpen = ref(false);
+/** 没有弹层可借时只画按钮。 */
+const MarksButtonOnly: FunctionalComponent = (_props, {slots}) => slots.trigger?.({menu: false});
 /** 指针在顶边或条上、焦点在条里。 */
 const near = ref(true);
 const typing = ref(false);
-/** 目录开着时它的开关一直看得见；版面弹层开着时锚点不能走。 */
-const shown = computed(() => near.value || layoutOpen.value || props.directoryOpen);
+/** 目录开着时它的开关一直看得见；弹层开着时锚点不能走。 */
+const shown = computed(() => near.value || layoutOpen.value || marksOpen.value || props.directoryOpen);
 
 /** 指针此刻就在顶边或条上：焦点走开、弹层关掉时也不收，手还在上面。 */
 let pointed = false;
@@ -108,7 +114,7 @@ function onPointer(event: PointerEvent): void {
         hideAfter(LEAVE_MS);
     }
 }
-/** 在稿纸上打字：马上让开。条里没有输入框，版面弹层开着时不动它。 */
+/** 在稿纸上打字：马上让开。条里没有输入框，弹层开着时不动它。 */
 function onInput(event: Event): void {
     if (!(event.target instanceof HTMLElement) || !event.target.isContentEditable) return;
     hold();
@@ -141,6 +147,14 @@ watch(layoutOpen, (open) => {
     if (open) return;
     hideAfter(LEAVE_MS);
     emit("layout-closed");
+});
+watch(marksOpen, async (open) => {
+    if (open) return;
+    hideAfter(LEAVE_MS);
+    // 弹层里的“设置…”会接着打开别的窗口：焦点还留在条里、或没有落处时才请外壳接回正文。
+    await nextTick();
+    const active = document.activeElement;
+    if (active === null || active === document.body || bar.value?.contains(active) === true) emit("layout-closed");
 });
 
 const papers = computed(() => (["narrow", "standard", "wide"] as const).map((value) => ({value, label: text(`settings.zenPaper.choices.${value}.title`)})));
@@ -183,11 +197,20 @@ const tones = computed(() => [
                 </template>
             </span>
             <span class="zen-bar__gap" aria-hidden="true"></span>
-            <button type="button" class="zen-bar__button nb-ui-focus-ring" :aria-pressed="marksHidden" :title="marksTitle" :aria-label="marksHidden ? text('shell.zen.marksHidden') : text('shell.zen.marksShown')" data-zen-marks @click="emit('toggle-marks')">
-                <span class="zen-bar__icon" :class="marksHidden ? 'i-lucide-eye-off' : 'i-lucide-highlighter'" aria-hidden="true"></span>
-                <span class="zen-bar__label">{{ marksHidden ? text("shell.zen.marksHidden") : text("shell.zen.marks") }}</span>
-                <span v-if="marksHidden" class="zen-bar__dot" aria-hidden="true"></span>
-            </button>
+            <component
+                :is="marksTool?.component ?? MarksButtonOnly"
+                v-bind="marksTool === null ? {} : {panelId: marksTool.panelId, hidden: marksHidden}"
+                @update:hidden="(hidden: boolean) => hidden !== marksHidden && emit('toggle-marks')"
+                @update:open="(open: boolean) => (marksOpen = open)"
+            >
+                <template #trigger="{menu}">
+                    <button type="button" class="zen-bar__button nb-ui-focus-ring" :aria-pressed="menu ? undefined : marksHidden" :title="marksTitle" :aria-label="menu ? text(marksHidden ? 'shell.zen.marksHidden' : 'shell.zen.marks') : text(marksHidden ? 'shell.zen.marksHidden' : 'shell.zen.marksShown')" data-zen-marks @click="menu || emit('toggle-marks')">
+                        <span class="zen-bar__icon" :class="marksHidden ? 'i-lucide-eye-off' : 'i-lucide-highlighter'" aria-hidden="true"></span>
+                        <span class="zen-bar__label">{{ marksHidden ? text("shell.zen.marksHidden") : text("shell.zen.marks") }}</span>
+                        <span v-if="marksHidden" class="zen-bar__dot" aria-hidden="true"></span>
+                    </button>
+                </template>
+            </component>
             <button v-if="find !== null" type="button" class="zen-bar__button zen-bar__button--icon nb-ui-focus-ring" :disabled="find.disabled" :title="find.title" :aria-label="text('shell.zen.find')" data-zen-find @click="emit('find')">
                 <span class="i-lucide-search zen-bar__icon" aria-hidden="true"></span>
             </button>

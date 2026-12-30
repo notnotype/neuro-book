@@ -93,6 +93,9 @@ async function openChapter(page: Page): Promise<void> {
     await expect(prose(page)).toContainText("星瑕决定从第二条开始");
 }
 
+/** 两帧以后：该出的都出了。 */
+const frames = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
 /** 选中正文里的一段字，等编辑器自己的选区跟上（`docs/testing/browser-tests.md` 的键盘选字一节同理）。 */
 async function select(page: Page, text: string): Promise<void> {
     await prose(page).click({position: {x: 80, y: 20}});
@@ -298,4 +301,49 @@ test("批注转入改写：选中它批注的字、意见填进要求；纸顶�
     await action.click();
     await expect.poll(disk).toContain(ASSISTANT);
     await expect(prose(page)).toContainText("像在念一张收据");
+});
+
+test("禅模式里改稿照常：小卡、选中菜单、改写框各在各的位置，Escape 一次收一层，采纳与撤回不离开禅模式", async ({page}) => {
+    await setAssist("light");
+    await openChapter(page);
+    await page.keyboard.press("F9");
+    const bar = page.locator("[data-zen-bar]");
+    await expect(bar).toBeVisible();
+
+    // 停在名字上出小卡；接着选字，小卡当场收，菜单贴着选中的字。
+    const name = prose(page).locator(".nb-mark-wash").first();
+    const card = page.locator("[data-annotation-card]");
+    await name.hover();
+    await expect(card).toHaveAttribute("data-state", "ready");
+    await select(page, ORIGINAL);
+    const menu = page.locator("[data-markdown-selection-menu]");
+    await expect(menu).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await name.hover();
+    await frames(page);
+    await expect(card).toHaveCount(0);
+
+    await page.keyboard.press("Control+j");
+    await expect(page.locator("[data-inline-ai-prompt]").getByRole("textbox")).toBeFocused();
+    const held = (await prose(page).locator(".nb-markdown-held-selection").first().boundingBox())!;
+    const box = (await page.locator("[data-markdown-float]").boundingBox())!;
+    const gap = box.y >= held.y ? box.y - (held.y + held.height) : held.y - (box.y + box.height);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(40);
+    // Escape 先退改写框，再收菜单，都不退出禅模式。
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-inline-ai-prompt]")).toHaveCount(0);
+    await expect(bar).toHaveCount(1);
+
+    await select(page, ORIGINAL);
+    await page.keyboard.press("Control+j");
+    await page.keyboard.type("补一个指尖的动作");
+    await endpointControl(endpoint.control).script({chunks: [REWRITTEN]});
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
+    await page.locator("[data-inline-ai-accept]").click();
+    await expect(prose(page)).toContainText(REWRITTEN);
+    await prose(page).press("Control+z");
+    await expect(prose(page)).not.toContainText(REWRITTEN);
+    await expect(bar).toHaveCount(1);
 });

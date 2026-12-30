@@ -130,6 +130,7 @@
             "only": "Only",
             "hint": "Click to hide, click again to show",
             "tabOnly": "This tab only, until you close it",
+            "suspended": "All marks are hidden for now",
             "reset": "Reset",
             "saveFailed": "Could not save the setting",
             "settings": "Text mark settings…"

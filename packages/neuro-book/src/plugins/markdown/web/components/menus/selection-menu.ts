@@ -37,6 +37,8 @@ export function useSelectionMenu(props: SelectionMenuSource, suspended: () => bo
     };
     const onKeyDown = (event: KeyboardEvent): void => {
         if (event.key === "Escape") {
+            // 菜单开着时这次 Escape 只收它：不再往外冒，禅模式不会跟着退出。
+            if (visible.value) event.stopPropagation();
             dismissed.value = true;
             return;
         }

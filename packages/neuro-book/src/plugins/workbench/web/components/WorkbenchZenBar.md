@@ -12,8 +12,9 @@
 
 - 离窗口顶 10 像素、水平居中，高 36 像素。中间的空格伸缩，其余不换行；窗口变窄时先丢文字只留图标，再丢字数，最后丢“上一章、下一章”。章名最宽 190 像素，超出省略。
 - 指针进到窗口顶 44 像素以内或停在条上时浮现，离开 700 毫秒后收起；刚进禅模式自己亮相 2.6 秒。按着键拖选划过顶边不算。触屏点一下顶边。
-- 藏着时 Tab 照样走得进来，焦点进来就浮现；焦点在条里、目录开着或版面弹层开着时不收。
+- 藏着时 Tab 照样走得进来，焦点进来就浮现；焦点在条里、目录开着、标记或版面弹层开着时不收。
 - 在稿纸上打字马上收起，连顶边那道暗标也让开，停手 1.8 秒后暗标才回来。
+- “标记”打开稿纸自己的标记弹层（`marksTool`，和标签条上那枚按钮是同一个组件）：总开关收起或恢复全部标记，和快捷键是同一个状态；下面逐类开关只管这个标签页。没有弹层可开时，这枚按钮直接收起与恢复。
 - 版面弹层：纸宽三档、明暗、“只亮当前段”“当前行居中”。改了立即生效；存下来由外壳做。
 
 ## 数据
@@ -40,6 +41,8 @@ type Props = {
     /** 写作助手开着没有；这里没有它时为 null。 */
     companion: boolean | null;
     marksHidden: boolean;
+    /** 稿纸自己的标记弹层（`EditorAreaParts.titleTool`）与它所在的编辑组；没有时为 null。 */
+    marksTool?: {component: Component; panelId: string} | null;
     marksTitle: string;
     exitTitle: string;
     /** 以下四项受控。 */
@@ -53,7 +56,7 @@ type Props = {
 
 type Emits = {
     (event: "toggle-directory" | "previous" | "next" | "find" | "toggle-companion" | "toggle-marks" | "exit"): void;
-    /** 版面弹层关了：外壳把焦点还给正文，不然焦点停在按钮上，顶条不收。 */
+    /** 版面或标记弹层关了、焦点没去别处：外壳把焦点还给正文，不然焦点停在按钮上，顶条不收。 */
     (event: "layout-closed"): void;
     (event: "run-item" | "run-action", id: string): void;
     (event: "update:paper", value: "narrow" | "standard" | "wide"): void;
