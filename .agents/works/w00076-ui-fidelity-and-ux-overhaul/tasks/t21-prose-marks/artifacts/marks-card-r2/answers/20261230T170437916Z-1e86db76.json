@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-card-r2",
+    "answerId": "20261230T170437916Z-1e86db76",
+    "artifactVersion": 1,
+    "contentHash": "9e63973ca51ea520faa018c24718ad79733c6ea6a15baf73e0cb2c7d32ce06a4",
+    "submittedAt": "2026-12-30T17:04:28.271Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "marks-card-3": "b"
+    },
+    "comments": {
+        "marks-card-3": "我觉得这个条目最重要的就是它的Description。你为什么把外貌放到这里作为强调的？\n设置里面，我感觉可以提供一个选项：是在鼠标处展开这个卡片，还是在这篇文章右侧或左侧展开这个卡片。"
+    },
+    "note": null
+}
