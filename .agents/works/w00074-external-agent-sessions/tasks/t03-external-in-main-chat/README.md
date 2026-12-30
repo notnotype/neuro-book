@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t03-external-in-main-chat
-status: active
-updated: 2026-12-28
+status: done
+updated: 2026-12-30
 ---
 
 # Codex 与 Antigravity 并进现有对话界面
