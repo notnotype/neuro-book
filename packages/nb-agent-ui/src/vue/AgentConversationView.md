@@ -11,11 +11,11 @@ Agent 对话的纯视图：会话的头、消息流、待处理区、输入框�
 
 ## 布局
 
-自上而下：头、消息流、停靠区或一行待处理汇总（见 [`AgentDock`](wizard/AgentDock.md) 与 [`AgentWorkTray`](work/AgentWorkTray.md)）、输入框、状态栏。整页使用白纸底色（`--panel-surface`），宽屏下正文流、一行待处理条、输入框与状态栏统一封顶 780px 居中，窄至 300px 时自动收窄；对话作用域内统一采用克制分层的器物圆角（面板与输入框外框 `--radius-panel: 12px`、菜单 `10px`、消息与错误气泡 `10px`、控件 `--radius-control: 8px`、小按钮 `--radius-button-sm: 6px`、浮窗 `14px`）。bot 档里没有派出去的活时停靠区默认先收成安静的一行，点了再就地展开；有派出去的活时由 `AgentWorkTray` 收成一行汇总，选择题与单次非改稿审批点开就地答，派出去的改稿与设定入库点了进委托单详情。根节点是尺寸容器：停靠区的 40% 限高相对它。会话列表不在视图里：嵌入页面的左栏或下拉用单独导出的 [`AgentSessionList`](AgentSessionList.md)，由宿主摆放。头与输入框固定，消息流占据剩余高度并独立滚动；头与消息流、消息流与输入框之间没有底色与横线，消息流离开顶部后顶端 16px 渐隐。
+自上而下：头、消息流、停靠区或一行待处理汇总（见 [`AgentDock`](wizard/AgentDock.md) 与 [`AgentWorkTray`](work/AgentWorkTray.md)）、输入框、状态栏。整页使用白纸底色（`--panel-surface`），宽屏下正文流、一行待处理条、输入框与状态栏统一封顶 780px 居中，窄至 300px 时自动收窄；对话作用域内统一采用克制分层的器物圆角（输入框外框与浮窗 `--radius-window: 14px`、面板与消息气泡 `--radius-panel: 12px`、菜单 `10px`、控件 `--radius-control: 8px`、小按钮 `--radius-button-sm: 6px`）。bot 档里没有派出去的活时停靠区默认先收成安静的一行，点了再就地展开；有派出去的活时由 `AgentWorkTray` 收成一行汇总，选择题与单次非改稿审批点开就地答，派出去的改稿与设定入库点了进委托单详情。根节点是尺寸容器：停靠区的 40% 限高相对它。会话列表不在视图里：嵌入页面的左栏或下拉用单独导出的 [`AgentSessionList`](AgentSessionList.md)，由宿主摆放。头与输入框固定，消息流占据剩余高度并独立滚动；头与消息流、消息流与输入框之间没有底色与横线，消息流离开顶部后顶端 16px 渐隐。
 
 头由 [`AgentConversationHead`](head/AgentConversationHead.md) 画：`headAlign: "center"`（缺省）三列居中；`headAlign: "start"` 为白纸第一行（44px 高、无底色无横线），圆角方头像、名字与 `#head-after` 切换紧挨靠左连成一组。给了 `headTargets` 时各段送到视图之外（工作台面板头的标题区），内容顶上不画头；位置来了又走时头不重建，开着的会话列表与菜单不丢。
 
-消息流里每一轮由 `AgentConversationTurn` 呈现（助手回复直接排正文不装气泡、用户发言靠右轻气泡、模型名与用量悬停或键盘聚焦才出现），见其同名文档；原始视图由 `AgentRawView` 呈现。消息流滚动容器保留滚动条槽位，流式追加内容时不因滚动条出现而挤动。
+消息流里每一轮由 `AgentConversationTurn` 呈现（助手回复是靠左的浅暖纸气泡、用户发言是靠右深一档的气泡、模型名与用量悬停或键盘聚焦才出现），见其同名文档；原始视图由 `AgentRawView` 呈现。消息流滚动容器保留滚动条槽位，流式追加内容时不因滚动条出现而挤动。
 
 还有更早的内容时，消息流顶部是一行历史行：平时是两侧带细线的“更早的内容”，可以点击加载；加载中换成转圈和说明（约 200ms 后才淡入，读得快时不闪）；失败时是危险色说明和“重试”。三种状态高度一致。离开底部后，消息流底部正中浮着“回到最新”按钮。
 
@@ -24,7 +24,7 @@ Agent 对话的纯视图：会话的头、消息流、待处理区、输入框�
 - 头的左边：子会话是返回，发 `session.select`，带父会话（`ctx.session.path` 的最后一项）；顶层会话且 `newSession` 为真是新建，发 `session.create`；没选会话时空着。
 - 有 `sessions` 插槽时点标题开会话列表（`sessionsOpen`）；送到视图之外时，按下由宿主经 `sessionsOpen` 转来。
 - `closable` 时头的右列最后是“关闭”，点了发 `close`。输入框里按 Esc 发 `escape`（补全菜单开着、输入法组字时不发）。
-- 头的溢出菜单（有会话时才有）在“分轮视图”和“原始视图”之间切换，发出 `update:viewMode`。`viewSwitch` 为真时头的右列最前面另有一组只有图标的浮起切换（`ViewSwitch`），一按就换；`covered` 时不画，因为盖着的那一页不跟着换。
+- 头的溢出菜单在“分轮视图”和“原始视图”之间切换，发出 `update:viewMode`；宿主给了 `hostMenu` 时那几项排在后面、隔一条线，选了发 `hostMenu`。没选会话时溢出菜单只有 `hostMenu` 的几项，没给就不画。`viewSwitch` 为真时头的右列最前面另有一组只有图标的浮起切换（`ViewSwitch`），一按就换；`covered` 时不画，因为盖着的那一页不跟着换。
 - 登记的顶栏动作（注册表的 `headerActions`）：`when` 为假的不显示；允许常驻（`pinnable`）的按 `order` 取前两个，以图标按钮放在溢出菜单按钮左边，其余收进溢出菜单，排在内置项之后、“原始视图”之前；角标数写在名字后（`名字 (N)`）。点了发出它的 `target.action`。
 - 第一屏：点最近对话的卡片发 `session.select`；点“查看全部”打开会话列表（同点标题）；点恢复动作（会话不能发言时）发 `availability.act`；点一条开场指令发 `composer.fill`（带指令全文，宿主换掉输入框里的字），随后聚焦输入框。
 - 分轮视图里轮与轮之间可以有两种线（`AgentStreamDivider`），按 `ctx.dividers` 给：`day` 为真时每一轮之前与上一轮不在同一个日历日时一条日子（今天、昨天、月日），`unreadFrom` 指向的消息所在那一轮之前一条“以下是新消息”（不在已加载的消息里时不画）；不给时两种都没有。原始视图不画。线不让视图滚动。
@@ -83,6 +83,8 @@ type AgentConversationViewProps = {
     newSession?: boolean;
     /** 头的右列最前面放“分轮 / 原始”两个图标；默认 false，只在“⋯”里换。 */
     viewSwitch?: boolean;
+    /** 宿主放进“⋯”的菜单项（浮出窗口、最大化这类），选了发 `hostMenu`；默认空。 */
+    hostMenu?: ReadonlyArray<DropdownMenuItemData>;
     /** 把头的各段送到这几个元素里；`anchor` 是会话列表锚着的按钮。默认 null，画在内容顶上。 */
     headTargets?: {start: HTMLElement; title: HTMLElement; afterTitle?: HTMLElement; end: HTMLElement; anchor: HTMLElement} | null;
     /** 顶栏对齐方式："center" 标题居中（默认），"start" 头像、名字与 head-after 靠左连成一组。 */

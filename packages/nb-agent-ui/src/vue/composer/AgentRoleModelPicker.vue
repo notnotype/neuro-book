@@ -898,13 +898,13 @@ onBeforeUnmount(() => {
 .acv-role-picker__trigger {
     display: inline-flex;
     min-width: 0;
-    height: 26px;
+    height: 28px;
     align-items: center;
     gap: 4px;
-    padding: 0 8px;
+    padding: 0 7px;
     border: var(--border-w) solid transparent;
-    border-radius: var(--radius-button-sm);
-    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
+    border-radius: var(--radius-control);
+    background: transparent;
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition:
@@ -915,7 +915,7 @@ onBeforeUnmount(() => {
 
 .acv-role-picker__trigger:hover:not(:disabled),
 .acv-role-picker__trigger[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-main);
 }
 
@@ -990,8 +990,8 @@ onBeforeUnmount(() => {
     white-space: nowrap;
 }
 
-/* 角色名短、又是用户选的那个：窄时先省略实际用的模型。 */
-.acv-role-picker__trigger .acv-role-picker__name {
+/* 角色名短、又是用户选的那个：窄时先省略实际用的模型。直接选了模型时后面没有别的字，名字不设上限，放不下才省略。 */
+.acv-role-picker__trigger .acv-role-picker__name:not(:last-child) {
     flex-shrink: 0;
     max-width: 8em;
 }

@@ -413,8 +413,8 @@ function bare(message: UserMessageView): boolean {
 
 <style scoped>
 /*
- * 书房正文排版：助手头像 24px 圆角方 + 9px 间距 = 33px 缩进；回复直接排正文，不套气泡盒；
- * 用户发言靠右轻暖气泡；模型名、轮末用量与操作条平时隐藏，悬停或键盘聚焦该条消息时显现。
+ * 书房正文排版：助手头像 24px 圆角方 + 9px 间距 = 33px 缩进；回复是靠左的浅暖纸气泡（AgentTurnBlock），
+ * 用户发言是靠右、深一档的暖色气泡；模型名、轮末用量与操作条平时隐藏，悬停或键盘聚焦该条消息时显现。
  */
 .acv-turn {
     display: flex;
@@ -423,7 +423,7 @@ function bare(message: UserMessageView): boolean {
     margin-bottom: 16px;
     /* 内容相对角色行的缩进；AgentTurnBlock 与 AgentChainBlock 读它，整轮展开的过程容器里改小。 */
     --nb-agent-block-indent: 33px;
-    --nb-agent-bubble-radius: var(--radius-button-lg);
+    --nb-agent-bubble-radius: var(--radius-panel);
 }
 
 /* 只有悬停用量行的轮末已自带约 16px 隐形高度，收紧底边距让相邻两条消息的视觉间隔贴近 18px 节奏，悬停显现用量时不抖动版面。 */
@@ -650,11 +650,16 @@ function bare(message: UserMessageView): boolean {
     padding: 10px 15px;
     border: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 48%, transparent);
     border-radius: var(--nb-agent-bubble-radius);
-    /* 暖宣纸浅暖气泡：四角统一 10px，去尖角尾巴，亮暗统一消费 --surface-subtle-on-paper（P1-2 / P0-6）。 */
+    /* 暖宣纸浅暖气泡：四角与助手气泡同一档圆角，去尖角尾巴，亮暗统一消费 --surface-subtle-on-paper（P1-2 / P0-6）。 */
     background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-main);
     font-size: var(--text-md);
     line-height: 1.65;
+}
+
+:root[data-nb-appearance="dark"] .acv-user-bubble {
+    border-color: color-mix(in srgb, var(--text-main) 10%, transparent);
+    background: color-mix(in srgb, var(--text-main) 4%, var(--surface-elevated, var(--bg-subtle)));
 }
 
 .acv-message:not([data-self="true"]) .acv-user-bubble {

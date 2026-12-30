@@ -394,8 +394,12 @@ export const fixtures: LabFixture[] = [
         component: "BotMultibotShowcase",
         defaultHeight: 780,
         scenes: [
-            {id: "quick-switch", label: "右栏高频 Bot 小头像快切：当前名牌微抬 + 其余搭子 24px 头像与等待提示点 + 名单展开", input: {props: {scene: "quick-switch"}}},
+            {id: "quick-switch", label: "右栏高频 Bot 小头像快切：当前名牌 + 其余搭子 24px 头像与等待提示点 + 名单展开", input: {props: {scene: "quick-switch"}}},
             {id: "quick-switch-320", label: "窄右栏 320px 自动收起：仅留当前名牌与未读点，+ / … 零挤压", input: {props: {scene: "quick-switch-320"}}},
+            {id: "rich", label: "420px 右栏长短混排：回复气泡里的表格与代码、出错行、完整模型名", input: {props: {scene: "rich"}}},
+            {id: "rich-360", label: "同一段对话 360px 窄右栏", input: {props: {scene: "rich-360"}}},
+            {id: "rich-wide", label: "同一段对话 920px 宽屏（最大化）", input: {props: {scene: "rich-wide"}}},
+            {id: "fault", label: "模型故障纸签与输入框同屏：间距、圆角与投影", input: {props: {scene: "fault"}}},
             {id: "qq-float-wide", label: "QQ 式双栏独立沟通浮窗（840×620 宽双栏：左 236px 常驻名单 + 右完整对话）", input: {props: {scene: "qq-float-wide"}}},
             {id: "qq-float-narrow", label: "QQ 式独立沟通浮窗（560px 窄窗自动单栏 + 滑出名单抽屉 + 停靠回右栏）", input: {props: {scene: "qq-float-narrow"}}},
             {id: "quick-switch-english", label: "英文界面：高频快切与右栏两层头验证", input: {props: {scene: "quick-switch-english"}}},
@@ -424,7 +428,7 @@ export const fixtures: LabFixture[] = [
             },
             {
                 id: "narrow-collapsed",
-                label: "窄栏 320px 自动收起（≤ 340px 不渲染快切头像）",
+                label: "窄栏 320px 自动收起（窄于 380px 不渲染快切头像）",
                 input: {
                     props: {
                         label: "高频搭子快切",

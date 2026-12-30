@@ -2,7 +2,7 @@
 /**
  * 对话视图内容头内的高频 Bot 小头像快切条（同名 .md）：
  * 展示最多 3–4 位高频/最近活跃搭子的 24×24px 圆角方小头像（6px 圆角），当前 Bot 呈温润微抬高亮，
- * 其他 Bot 有「等你处理」时右上角亮一颗极克制的提示点；容器窄于等于 340px 时自动收起，绝不挤压 `+` / `⋯`。
+ * 其他 Bot 有「等你处理」时右上角亮一颗极克制的提示点；所在头窄于 380px 时自动收起，不挤压分区切换与 `+`、`⋯`。
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch} from "vue";
 import {Tooltip} from "@notnotype/nb-ui/components";
@@ -31,7 +31,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
     (event: "select", key: string): void;
-    (event: "update:collapsed", collapsed: boolean): void;
+    /** 此刻最多露几位（含当前 Bot），0 是收起：宿主据此算出哪些等你处理的 Bot 没露出来，改在名牌上提醒。 */
+    (event: "update:limit", limit: number): void;
 }>();
 
 const rootRef = ref<HTMLElement | null>(null);
@@ -93,8 +94,8 @@ const effectiveWidth = computed(() => props.containerWidth ?? measuredWidth.valu
 const totalLimit = computed(() => quickSwitchMaxVisible(effectiveWidth.value, {collapseAt: props.collapseAt, maxVisible: props.maxVisible}));
 const collapsed = computed(() => totalLimit.value === 0);
 
-watch(collapsed, (next) => {
-    emit("update:collapsed", next);
+watch(totalLimit, (next) => {
+    emit("update:limit", next);
 }, {immediate: true});
 
 const visibleContacts = computed(() => pickQuickSwitchContacts(props.contacts, props.currentKey, totalLimit.value, {includeCurrent: props.includeCurrent}));

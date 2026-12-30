@@ -5,7 +5,8 @@
  * 联系人名单，顶行有搜索与加号（bots/view.md 输出 10）。会话面板在单独的“会话”视图（conversation.md 输出 82）。
  *
  * 停靠在 IDE 右栏时（`popupRoster`）：对话头接管面板头标题区（输出 44），紧挨当前名牌在第二层对话头内展示最多 3–4 位高频 Bot 圆角方小头像
- * 一键快切（`BotQuickSwitch`，窄于等于 340px 自动收起仅留当前名牌与未读点），点当前名牌仍展开完整三层名单浮层。
+ * 一键快切（`BotQuickSwitch`，窄于 380px 自动收起仅留当前名牌与未读点），点当前名牌仍展开完整三层名单浮层。
+ * 右端常驻只有“新建”与“⋯”：浮出窗口、最大化收在“⋯”里（`hostMenu`），面板头自己随鼠标出现的那两个框架按钮不再画。
  * 浮成独立单标签窗时（`ownHead`，`VIEW_OWN_HEAD`）：自绘整个头并升级为 QQ 式双栏暖纸浮窗（`BotFloatShell`：宽于等于 640px 左侧 236px 常驻
  * `AgentMessagesList` 名单 + 右侧完整 `ConversationHost`，窄于 640px 自动收成抽屉开关），与右栏共享同一份会话与外部 Agent 状态、不卸载对话。
  *
@@ -18,6 +19,7 @@ import type {ShallowRef} from "vue";
 import type {MessagesAddBot, MessagesTreeAction} from "@notnotype/nb-agent-ui";
 
 import {IconButton} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {AgentMessages, AgentMessagesList} from "@notnotype/nb-agent-ui/vue";
 import type {MessagesSegmentPlacement} from "@notnotype/nb-agent-ui/vue";
 
@@ -45,8 +47,8 @@ import {noModelDoorOf, type ModelConnect} from "./model-gate";
 
 const props = defineProps<{
     context: ViewContext;
-    /** 交给 `ConversationHost` 的全部属性（不含 `head` 与 `titleAction`，这里给）。 */
-    conversation: Omit<InstanceType<typeof ConversationHost>["$props"], "head" | "titleAction">;
+    /** 交给 `ConversationHost` 的全部属性（不含 `head`、`titleAction` 与 `hostMenu`，这里给）。 */
+    conversation: Omit<InstanceType<typeof ConversationHost>["$props"], "head" | "titleAction" | "hostMenu">;
     host: SessionHost;
     /** 这个宿主的联系人打开流程（插件随宿主建一份：`focus-session` 与恢复也经它，盖层不随视图挂卸丢掉）。 */
     opener: ContactOpener;
@@ -66,6 +68,8 @@ const props = defineProps<{
     /** 名单里联系人下面的一层（`chat-trees.ts`，插件级一份），与它要工作台做的两样。 */
     trees: ChatTrees;
     treesHost: Pick<ChatTreesHost, "showWork" | "stopWork" | "openFile">;
+    /** 停靠着的消息视图浮出窗口与最大化；`null` 是此刻不提供（场景模式：那是 IDE 布局的事，在场景里做会改到另一个模式的布局）。 */
+    frame: {readonly maximized: boolean; float(): void; toggleMaximized(panelId: string | null): void} | null;
     /** 插件的诊断出口（`plugin.ts` 的 `report`）。 */
     report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
     /** 发警告通知（置顶失败）。 */
@@ -174,7 +178,8 @@ const floatListRef = ref<InstanceType<typeof AgentMessagesList> | null>(null);
 const conversationRef = ref<InstanceType<typeof ConversationHost> | null>(null);
 const floatDrawerOpen = ref(false);
 const floatNarrow = ref(false);
-const quickSwitchCollapsed = ref(false);
+/** 快切条此刻最多露几位（含当前 Bot），0 是收起。 */
+const quickSwitchLimit = ref(0);
 
 const focusComposer = (): void => {
     void nextTick(() => conversationRef.value?.focusComposer());
@@ -264,12 +269,34 @@ const waitingTotal = computed(() => allContacts.value.reduce((sum, contact) => {
     return sum + Math.max(treeWaiting, contact.activity === "waiting" ? 1 : 0);
 }, 0));
 const quickSwitchVisibleKeys = computed(() => {
-    if (quickSwitchCollapsed.value || allContacts.value.length <= 1) return new Set<string>();
-    return new Set(pickQuickSwitchContacts(allContacts.value, currentContactKey.value, 4, {includeCurrent: true}).map((contact) => contact.key));
+    if (quickSwitchLimit.value === 0 || allContacts.value.length <= 1) return new Set<string>();
+    return new Set(pickQuickSwitchContacts(allContacts.value, currentContactKey.value, quickSwitchLimit.value, {includeCurrent: true}).map((contact) => contact.key));
 });
 const hasHiddenWaiting = computed(() => allContacts.value.some((contact) => contact.activity === "waiting" && !quickSwitchVisibleKeys.value.has(contact.key)));
-/** 窄栏收起快切头像、只有 1 位 Bot 或第 5 位以后的隐藏搭子在等你处理时在名牌上显示待处理计数。 */
-const showNameplateWaiting = computed(() => waitingTotal.value > 0 && (quickSwitchCollapsed.value || allContacts.value.length <= 1 || hasHiddenWaiting.value));
+/** 窄栏收起快切头像、只有 1 位 Bot 或没露出来的搭子在等你处理时在名牌上显示待处理计数。 */
+const showNameplateWaiting = computed(() => waitingTotal.value > 0 && (quickSwitchLimit.value === 0 || allContacts.value.length <= 1 || hasHiddenWaiting.value));
+
+/**
+ * 浮出窗口与最大化放进“⋯”。只在名单收成浮层的停靠态给（IDE 右栏）：这时顶头要让给名牌、快切与分区切换；别的位置面板头的框架按钮照旧。
+ */
+const hostMenu = computed(() => {
+    const frame = props.frame;
+    if (!popupRoster.value || frame === null) return null;
+    const items: DropdownMenuItemData[] = [
+        ...(frame.maximized ? [] : [{id: "float", label: t("conversation.messages.float"), iconClass: "i-lucide-picture-in-picture-2"}]),
+        frame.maximized
+            ? {id: "maximize", label: t("conversation.messages.restore"), iconClass: "i-lucide-minimize-2"}
+            : {id: "maximize", label: t("conversation.messages.maximize"), iconClass: "i-lucide-maximize-2"},
+    ];
+    return {
+        items,
+        select: (id: string): void => {
+            if (id === "float") frame.float();
+            // 面板 id 在分节换位、重建后会变，点的那一刻从面板头上读。
+            else if (id === "maximize") frame.toggleMaximized(headEndSlot.value?.closest("[data-panel-head]")?.getAttribute("data-panel-head") ?? null);
+        },
+    };
+});
 
 function newChat(): void {
     const owner = props.host.rootOwner.value;
@@ -439,7 +466,7 @@ defineExpose({
                 <div class="relative flex h-full min-h-0 w-full flex-col">
                     <!-- 盖着时下面的对话不可用并淡出：焦点与读屏只到盖层，透明盖层下露出外壳工具岛的面（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
                     <div class="messages-host__conversation flex h-full min-h-0 w-full flex-col" :class="{'messages-host__conversation--covered': cover !== null}" :inert="cover !== null">
-                        <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
+                        <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" :host-menu="hostMenu" no-new-session />
                         <Teleport v-if="headTitleSlot !== null" :to="headTitleSlot">
                             <span v-if="showNameplateWaiting" class="messages-host__waiting" aria-hidden="true" data-messages-waiting>{{ waitingTotal > 99 ? "99+" : waitingTotal }}</span>
                             <span class="messages-host__chevron i-lucide-chevron-down" :class="{'is-open': overlaid}" aria-hidden="true" />
@@ -453,11 +480,11 @@ defineExpose({
                                 :host-el="headAfterSlot"
                                 :label="t('conversation.messages.quickSwitch')"
                                 @select="openContact"
-                                @update:collapsed="(v: boolean) => (quickSwitchCollapsed = v)"
+                                @update:limit="(limit: number) => (quickSwitchLimit = limit)"
                             />
                         </Teleport>
                         <Teleport v-if="headEndSlot !== null" :to="headEndSlot">
-                            <IconButton class="messages-host__new" size="xs" icon-class="i-lucide-plus" :title="t('conversation.messages.newChat')" :aria-label="t('conversation.messages.newChat')" data-messages-new-chat @click="newChat" />
+                            <IconButton class="messages-host__new" size="xs" icon-class="i-lucide-plus" :title="t('conversation.messages.newChat')" :aria-label="t('conversation.messages.newChat')" data-messages-new-chat :data-messages-frame-in-menu="hostMenu === null ? undefined : ''" @click="newChat" />
                         </Teleport>
                     </div>
                     <Transition name="contact-cover-fade">
@@ -520,21 +547,17 @@ defineExpose({
 }
 </style>
 
-<!-- 仅当第二层对话头内存在高频 Bot 快切条时，给相邻的当前对话 Bot 名牌柔和微抬高亮，并与 6px 圆角方头像风格一致；不改动任何工作台属性。 -->
+<!-- 面板头是工作台画的，下面几条只在它装着消息视图的头时生效。 -->
 <style>
-[data-panel-head]:has([data-bot-quick-switch]) [data-panel-tab] {
-    border: var(--border-w, 1px) solid color-mix(in srgb, var(--text-main) 10%, transparent);
-    background: var(--surface-elevated, var(--panel-surface));
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+/*
+ * 浮出窗口、最大化已经在“⋯”里（`hostMenu`），面板头随鼠标出现的同两个按钮不再画，免得指针一到就盖住分区切换。
+ * 最大化着时的“还原”是按下态，仍留在头上：它是这块面板此刻状态的唯一指示（docs/specs/workbench/views.md 输出 10）。
+ */
+[data-panel-head]:has([data-messages-frame-in-menu]) [data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
+    display: none;
 }
 
-:root[data-nb-appearance="dark"] [data-panel-head]:has([data-bot-quick-switch]) [data-panel-tab] {
-    border-color: color-mix(in srgb, var(--text-main) 14%, transparent);
-    box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
-        0 1px 3px color-mix(in srgb, var(--shadow-color) 32%, transparent);
-}
-
+/* 名牌头像与快切头像同一档圆角。 */
 [data-panel-head]:has([data-bot-quick-switch]) [data-header-avatar] {
     border-radius: 6px;
 }

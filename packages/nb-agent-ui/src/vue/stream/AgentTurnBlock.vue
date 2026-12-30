@@ -123,10 +123,10 @@ function isProseNode(step: ToolStep): boolean {
         @action="emit('action', $event)"
     />
 
-    <!-- Agent 说出的 content：直接排在白纸正文上，不套灰气泡盒（fusion.md 第 1 批） -->
+    <!-- Agent 说出的 content：浅暖纸气泡，附注在同一个气泡里；错误、轻痕、审批卡各有自己的形态，不进气泡 -->
     <div
         v-else-if="props.block.kind === 'content'"
-        class="acv-block acv-prose"
+        class="acv-block acv-reply"
         :data-final-reply="props.block.final || undefined"
         :data-intermediate="!props.block.final || undefined"
     >
@@ -278,13 +278,50 @@ function isProseNode(step: ToolStep): boolean {
     font-size: var(--text-xs);
 }
 
-.acv-prose {
+/*
+ * 助手的回复气泡：底色比用户气泡浅一档，靠淡描边与一层薄影从纸面浮起。宽度随内容，短句不拉满整行；上限要减掉左缩进：
+ * 代码块、表格自己横向滚动，但它们的最小内容宽仍会把气泡撑出列外。
+ */
+.acv-reply {
+    align-self: flex-start;
+    box-sizing: border-box;
+    max-width: calc(100% - var(--nb-agent-block-indent, 24px));
+    padding: 10px 14px;
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 62%, transparent);
+    border-radius: var(--nb-agent-bubble-radius, var(--radius-panel));
+    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 42%, var(--panel-surface));
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 5%, transparent);
     color: var(--text-main);
     font-size: var(--text-md);
-    line-height: 1.72;
+    line-height: 1.7;
 }
 
-.acv-prose[data-intermediate] {
+/* 暗色里深浅差压得很近：助手气泡退到只比纸面亮一点，靠描边成形；用户气泡在 AgentConversationTurn 里提一档。 */
+:root[data-nb-appearance="dark"] .acv-reply {
+    border-color: color-mix(in srgb, var(--text-main) 9%, transparent);
+    background: color-mix(in srgb, var(--text-main) 2.5%, var(--panel-surface));
+}
+
+/* Markdown 引擎第一次用时才加载，加载前正文是空的：不先露出一个只有内边距的小空泡。 */
+.acv-reply:has(> .agent-markdown > :empty:only-child) {
+    visibility: hidden;
+}
+
+/* 代码底色按气泡的底淡淡压一层：缺省那档是给白纸正文用的，放进暖底里会成一块重灰。 */
+.acv-reply :deep(.nb-markdown :is(pre, :not(pre) > code)) {
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+
+/* 代码块里的 code 不再套行内代码的底与内边距：叠成两层底，首行还会被顶进去一截。 */
+.acv-reply :deep(.nb-markdown pre code) {
+    padding: 0;
+    background: none;
+}
+
+/* 运行中的中间 content：比最终回复轻一级，结束后并入思维链。 */
+.acv-reply[data-intermediate] {
+    border-color: transparent;
+    box-shadow: none;
     color: var(--text-secondary);
 }
 

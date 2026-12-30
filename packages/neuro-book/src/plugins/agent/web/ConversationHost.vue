@@ -4,6 +4,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch} from "vue";
 
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {AgentConversationView, AgentDelegates} from "@notnotype/nb-agent-ui/vue";
 import type {AgentConversationServices, AgentViewAction, AgentViewRegistry, AgentWelcomeView, StatusLineSetting} from "@notnotype/nb-agent-ui";
 import type {AgentViewRenderers} from "@notnotype/nb-agent-ui/vue";
@@ -68,6 +69,8 @@ const props = defineProps<{
     escape?: (() => void) | null;
     /** 不放会话列表（头的标题下拉）：书房的面板里只开 bot 的主对话。没传的布尔属性 Vue 当成 false，所以写成反向的。 */
     noSessionList?: boolean;
+    /** 这个位置放进头上“⋯”的几项（消息视图的浮出窗口、最大化）。 */
+    hostMenu?: {readonly items: readonly DropdownMenuItemData[]; select(id: string): void} | null;
     /** 头的左列不画“新建”：消息视图把新对话挪进了视图段（conversation.md 输出 44、57）。写成反向的，理由同上。 */
     noNewSession?: boolean;
     /** 首屏指标（conversation.md 输出 56）：这个位置叫什么、记到哪。 */
@@ -119,6 +122,7 @@ const faces = computed<readonly BotFaceOption[]>(() => {
         list.push({
             value: "files",
             label: t("conversation.delegates.files"),
+            title: t("conversation.delegates.filesTitle"),
             iconClass: "i-lucide-book-open",
             ...(props.botFiles?.attention.value === true ? {attention: true} : {}),
         });
@@ -293,7 +297,7 @@ defineExpose({
         :registry="props.registry"
         :renderers="props.renderers"
         :status-bar="showStatusBar"
-        :view-switch="ownedChat"
+        :host-menu="props.hostMenu?.items ?? []"
         :new-session="!props.noNewSession"
         :welcome="props.welcome"
         :draft-profile="props.draftProfile"
@@ -308,6 +312,7 @@ defineExpose({
         :covered="covered"
         @update:sessions-open="(open: boolean) => (sessionsOpen = open)"
         @action="onAction"
+        @host-menu="(id: string) => props.hostMenu?.select(id)"
         @close="props.close?.()"
         @escape="(props.escape ?? props.close)?.()"
     >

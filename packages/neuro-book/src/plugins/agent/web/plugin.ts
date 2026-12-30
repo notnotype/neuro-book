@@ -33,6 +33,7 @@ import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {externalQuotaSlotKey, notificationsKey, quickPickKey, VIEW_ENTRY, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {WORKBENCH_MODE_STATE} from "nbook/plugins/workbench/shared/scenes";
 import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
 import type {TitlebarMenuItemDeclaration, ViewEntryOptIn, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
@@ -189,6 +190,10 @@ const HELP_MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration:
 const EDITOR_OPEN_COMMAND = "nbook.editor.open";
 const FILES_REVEAL_COMMAND = "nbook.files.reveal";
 const OPEN_VIEW_COMMAND = "nbook.view.open";
+const FLOAT_COMMAND = "nbook.view.float";
+const TOGGLE_PANEL_MAXIMIZED_COMMAND = "nbook.view.toggle-panel-maximized";
+/** 工作台有没有最大化着的面板（公开状态）。 */
+const WORKBENCH_MAXIMIZED_STATE = "nbook.workbench/maximized";
 
 /**
  * “对话”视图（conversation.md 输出 1–3）：沿用对话视图的 id 与位置，已有的布局记录里它就在右栏，不用迁移；取代以前左侧栏的会话面板
@@ -1668,6 +1673,17 @@ export const agentBrowserPlugin: PluginDefinition = {
                 subchat: subchatAt(position, host),
             });
 
+            /** 消息视图“⋯”里的浮出窗口与最大化（MessagesHost 的 `frame`）。读公开状态：在渲染里调，模式或最大化变了自动重算。 */
+            const messagesFrame = (): {readonly maximized: boolean; float(): void; toggleMaximized(panelId: string | null): void} | null => {
+                const read = (key: string) => (stateService.status === "resolved" ? stateService.instance.read(key) : null);
+                if (read(WORKBENCH_MODE_STATE)?.value === "scene") return null;
+                return {
+                    maximized: read(WORKBENCH_MAXIMIZED_STATE)?.value === true,
+                    float: () => runOrWarn(FLOAT_COMMAND, {tab: `view:${CONVERSATION_VIEW}`}),
+                    toggleMaximized: (panelId) => runOrWarn(TOGGLE_PANEL_MAXIMIZED_COMMAND, panelId === null ? {} : {panelId}),
+                };
+            };
+
             const conversationComponent = async (position: "view" | "page"): Promise<Component> => {
                 const {createAgentViewRegistry, baseContributions, renderers, servicesFor} = await conversationParts();
                 const {MessagesHost, PageConversationHost} = await vueOnce();
@@ -1714,7 +1730,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                                 }));
                             }
                             if (companionMounted.value > 0 && !(props.context as ViewContext).visible.value) return focusable(position, h("div"));
-                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, statusOf: contactStatus, trees: chatTrees, treesHost: chatTreesHost, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, statusOf: contactStatus, trees: chatTrees, treesHost: chatTreesHost, frame: messagesFrame(), report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
                         };
                     },
                 });
@@ -2179,8 +2195,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                     return approvalControl;
                 },
             };
-            /** 资源管理器的会话视图打开、新建对话：失败时提示用户（那边拿不到命令的结果）。 */
-            const runForExplorer = (command: string, args: object): void => {
+            /** 跑一条命令，失败时提示用户：给拿不到命令结果的地方用（资源管理器的会话视图、消息视图的“⋯”）。 */
+            const runOrWarn = (command: string, args: object): void => {
                 void commands.execute(command, args).then((result) => {
                     if (!result.ok) void notifications.notify({tone: "warning", message: result.reason});
                 });
@@ -2302,8 +2318,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                         remote,
                         project,
                         open: () => explorerOpenSessions.value,
-                        focus: (sessionId) => runForExplorer(FOCUS_SESSION_COMMAND, {sessionId}),
-                        create: () => runForExplorer(NEW_SESSION_COMMAND, {}),
+                        focus: (sessionId) => runOrWarn(FOCUS_SESSION_COMMAND, {sessionId}),
+                        create: () => runOrWarn(NEW_SESSION_COMMAND, {}),
                         report,
                     })},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[ACTIVITY_ITEM]: item},

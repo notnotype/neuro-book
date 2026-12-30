@@ -10,6 +10,8 @@ import {computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch} f
 export interface BotFaceOption {
     readonly value: string;
     readonly label: string;
+    /** 悬停提示与读屏名；不给时同 `label`。`label` 写短名时在这里写全称。 */
+    readonly title?: string;
     readonly iconClass: string;
     readonly count?: number;
     readonly attention?: boolean;
@@ -19,7 +21,7 @@ const props = withDefaults(defineProps<{
     modelValue: string;
     options: readonly BotFaceOption[];
     label: string;
-    /** 所在头宽小于该值时收成仅图标；缺省 3 项以上 480px、2 项 320px。 */
+    /** 所在头宽小于该值时收成仅图标；缺省 3 项以上 500px、2 项 320px。 */
     compactBelow?: number;
     /** 经 Teleport 迁入的工作台头槽位元素：跨布局切换时据它即时重绑宽度观察者（B5）。 */
     hostEl?: HTMLElement | null;
@@ -35,7 +37,7 @@ const emit = defineEmits<{
 const rootRef = ref<HTMLElement | null>(null);
 const compact = ref(false);
 
-const threshold = computed(() => props.compactBelow ?? (props.options.length >= 3 ? 480 : 320));
+const threshold = computed(() => props.compactBelow ?? (props.options.length >= 3 ? 500 : 320));
 const selectedIndex = computed(() => props.options.findIndex((opt) => opt.value === props.modelValue));
 const tabStopValue = computed(() => (selectedIndex.value >= 0 ? props.options[selectedIndex.value]!.value : (props.options[0]?.value ?? "")));
 
@@ -137,8 +139,8 @@ function onKeydown(event: KeyboardEvent): void {
             :class="{'is-active': option.value === props.modelValue}"
             :data-value="option.value"
             :aria-checked="option.value === props.modelValue"
-            :aria-label="option.label"
-            :title="option.label"
+            :aria-label="option.title ?? option.label"
+            :title="option.title ?? option.label"
             :tabindex="option.value === tabStopValue ? 0 : -1"
             @click="select(option.value)"
         >

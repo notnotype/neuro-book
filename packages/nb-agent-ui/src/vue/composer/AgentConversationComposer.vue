@@ -1016,20 +1016,21 @@ defineExpose({
     display: flex;
     min-height: 0;
     flex-direction: column;
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-panel);
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 74%, transparent);
+    /* 外框 14px、框内控件 8px：差值就是工具栏的内边距减去一点视觉余量，内外弧线才同心。 */
+    border-radius: var(--radius-window);
     background: var(--surface-elevated, var(--bg-input));
     box-shadow:
-        0 6px 22px color-mix(in srgb, var(--shadow-color) 6%, transparent),
-        0 1px 3px color-mix(in srgb, var(--shadow-color) 4%, transparent);
+        0 12px 28px -10px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 6%, transparent);
     transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 :root[data-nb-appearance="dark"] .acv-composer__frame {
     box-shadow:
         inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
-        0 6px 22px color-mix(in srgb, var(--shadow-color) 32%, transparent),
-        0 1px 3px color-mix(in srgb, var(--shadow-color) 22%, transparent);
+        0 12px 28px -10px color-mix(in srgb, var(--shadow-color) 48%, transparent),
+        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 26%, transparent);
 }
 
 .acv-composer.is-expanded .acv-composer__frame {
@@ -1037,10 +1038,10 @@ defineExpose({
 }
 
 .acv-composer__frame:focus-within {
-    border-color: color-mix(in srgb, var(--accent-main) 34%, var(--border-color));
+    border-color: color-mix(in srgb, var(--accent-main) 30%, var(--border-color));
     box-shadow:
-        0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent),
-        0 0 0 3px color-mix(in srgb, var(--accent-main) 10%, transparent);
+        0 12px 28px -10px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--accent-main) 8%, transparent);
 }
 
 .acv-composer__frame.is-readonly {
@@ -1124,7 +1125,7 @@ defineExpose({
 .acv-composer__editor {
     position: relative;
     min-height: 0;
-    padding: 4px 4px 0;
+    padding: 7px 6px 2px;
 }
 
 .acv-composer.is-expanded .acv-composer__editor {
@@ -1136,8 +1137,8 @@ defineExpose({
     min-width: 0;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
-    padding: 2px 6px 6px;
+    gap: 6px;
+    padding: 4px 8px 8px;
 }
 
 /* 左边的按钮不收缩：窄时让出宽度的是右边的模型名（省略号）。它跟着缩的话，缩的只是这个盒子，里面的按钮溢出来压在模型名上。 */
@@ -1194,20 +1195,21 @@ defineExpose({
     gap: 4px;
 }
 
-/* 发送是这一行唯一的主操作：28×28 独立圆键，禁用态留清晰淡框与轮廓，不融进白底；停止用危险色。 */
+/* 发送是这一行唯一的主操作：28×28 独立圆键，没字可发时只剩一枚浅灰圆底，有字才亮成强调色；停止用危险色。 */
 .acv-composer__primary {
     width: 28px;
     height: 28px;
     border: var(--border-w) solid transparent;
     border-radius: var(--radius-pill);
     background: var(--accent-main);
+    box-shadow: 0 2px 6px -1px color-mix(in srgb, var(--accent-main) 38%, transparent);
     color: var(--text-inverse);
 }
 
 .acv-composer__primary:disabled {
-    border-color: color-mix(in srgb, var(--text-main) 12%, transparent);
-    background: color-mix(in srgb, var(--text-main) 9%, transparent);
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
     color: var(--text-muted);
+    box-shadow: none;
     opacity: 1;
 }
 
@@ -1218,6 +1220,7 @@ defineExpose({
 
 .acv-composer__primary.is-stop {
     background: var(--status-danger);
+    box-shadow: none;
 }
 
 .acv-composer__primary.is-stop.has-split {
@@ -1263,22 +1266,23 @@ defineExpose({
     display: none;
 }
 
+/* 模式、审批平时没有底色，悬停才浮出淡底：一排灰块会和模型名抢眼。 */
 .acv-composer__chip {
     display: inline-flex;
     flex: none;
-    height: 26px;
+    height: 28px;
     align-items: center;
     gap: 5px;
-    padding: 0 9px;
-    border-radius: var(--radius-button-sm);
-    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
+    padding: 0 8px;
+    border-radius: var(--radius-control);
+    background: transparent;
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .acv-composer__chip:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-main);
 }
 
@@ -1306,8 +1310,8 @@ defineExpose({
 }
 
 .acv-composer__chip-icon {
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
 }
 
 /*
@@ -1376,10 +1380,32 @@ defineExpose({
     }
 }
 
-/* 窄屏时模式按钮只留图标，给模型名留出位置。 */
-@container (max-width: 420px) {
+/* 右栏宽度下模式、审批只留图标（名称在悬停提示与读屏名里），省出的宽度给模型名。 */
+@container (max-width: 460px) {
     .acv-composer__mode-label {
         display: none;
+    }
+
+    .acv-composer__mode {
+        justify-content: center;
+        width: 28px;
+        padding: 0;
+    }
+
+    .acv-composer__tools {
+        gap: 2px;
+    }
+}
+
+/* 更窄（360px 右栏）时把按钮之间的空也收掉，模型名仍完整。 */
+@container (max-width: 350px) {
+    .acv-composer__toolbar {
+        gap: 2px;
+        padding-inline: 5px;
+    }
+
+    .acv-composer__tools {
+        gap: 0;
     }
 }
 </style>

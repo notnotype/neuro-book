@@ -1489,6 +1489,27 @@ describe("头上的视图切换（Spec“顶栏”）", () => {
     });
 });
 
+describe("宿主放进“⋯”的菜单项", () => {
+    const hostMenu = [{id: "float", label: "在独立窗口打开"}];
+    const menuOf = (view: ReturnType<typeof mountView>) => view.findAllComponents({name: "DropdownMenu"}).find((item) => (item.props("items") as {id: string; label: string}[]).some((entry) => entry.label === "在独立窗口打开"));
+
+    it("排在内置项后面、隔一条线，选了发 hostMenu；没选会话时只有宿主的几项", async () => {
+        const view = mountView("zh-CN");
+        expect(menuOf(view)).toBeUndefined();
+        await view.setProps({hostMenu});
+        const items = menuOf(view)!.props("items") as {id: string; separator?: boolean}[];
+        expect(items.at(-2)?.separator).toBe(true);
+        expect(items.some((item) => item.id === "toggle-view-mode")).toBe(true);
+        menuOf(view)!.vm.$emit("select", items.at(-1)!.id);
+        expect(view.emitted("hostMenu")).toEqual([["float"]]);
+
+        await view.setProps({ctx: {...context(), session: null}});
+        expect(view.find("[data-header-more]").exists()).toBe(true);
+        expect((menuOf(view)!.props("items") as unknown[])).toHaveLength(1);
+        view.unmount();
+    });
+});
+
 describe("只有表情的用户消息不画气泡（Spec“消息”）", () => {
     // 宿主的判断：拼起来去掉空白后恰好是一个表情写法。
     const promptBareness = (texts: readonly string[]): boolean => texts.join("").trim() === ":lyra/开心:";

@@ -628,7 +628,7 @@ const addBotState = computed<MessagesAddBot>(() => ({
 const faces = computed<readonly BotFaceOption[]>(() => [
     {value: "chat", label: t("conversation.delegates.chat"), iconClass: "i-lucide-message-square"},
     {value: "delegates", label: t("conversation.delegates.delegates"), iconClass: "i-lucide-clipboard-list", ...(pendingItems.value.length > 0 ? {count: pendingItems.value.length} : {})},
-    {value: "files", label: t("conversation.delegates.files"), iconClass: "i-lucide-book-open", attention: botFiles.value.attention.value},
+    {value: "files", label: t("conversation.delegates.files"), title: t("conversation.delegates.filesTitle"), iconClass: "i-lucide-book-open", attention: botFiles.value.attention.value},
 ]);
 
 const subchatView = computed<SubchatBarView | null>(() => (activeSessionId.value === "session-lyra-sub1"
@@ -830,7 +830,6 @@ function restoreScene(): void {
                 :registry="registry"
                 :renderers="props.renderers"
                 head-align="start"
-                view-switch
                 :tray="workTray"
                 :covered="activeFace !== 'chat'"
                 @action="onAction"

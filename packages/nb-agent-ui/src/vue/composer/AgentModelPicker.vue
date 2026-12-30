@@ -133,13 +133,13 @@ function onSelect(value: string): void {
     user-select: none;
     display: inline-flex;
     min-width: 0;
-    height: 26px;
+    height: 28px;
     align-items: center;
     gap: 4px;
-    padding: 0 8px;
+    padding: 0 7px;
     border: var(--border-w) solid transparent;
-    border-radius: var(--radius-button-sm);
-    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
+    border-radius: var(--radius-control);
+    background: transparent;
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition:
@@ -149,7 +149,7 @@ function onSelect(value: string): void {
 }
 
 .acv-model-picker__trigger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-main);
 }
 

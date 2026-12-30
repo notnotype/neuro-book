@@ -26,7 +26,7 @@ const renderers: AgentViewRenderers = {
     promptTextView: PromptTextView,
 };
 
-const SCENES = new Set<BotMultibotScene>(["quick-switch", "quick-switch-320", "qq-float-wide", "qq-float-narrow", "quick-switch-english"]);
+const SCENES = new Set<BotMultibotScene>(["quick-switch", "quick-switch-320", "rich", "rich-360", "rich-wide", "fault", "qq-float-wide", "qq-float-narrow", "quick-switch-english"]);
 const activeScene = computed<BotMultibotScene>(() => {
     const raw = (props.input?.props?.["scene"] as string | undefined) ?? props.scene;
     return SCENES.has(raw as BotMultibotScene) ? (raw as BotMultibotScene) : "quick-switch";
