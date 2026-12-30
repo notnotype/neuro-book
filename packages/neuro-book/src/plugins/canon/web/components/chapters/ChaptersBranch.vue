@@ -204,11 +204,11 @@ const memoOf = (node: Item, at: number): unknown[] => {
                     <span v-else class="chapters-row__name" :data-untitled="(renamedTo(node) ?? node.title) === null ? '' : undefined" :title="titleOf(node)"><template v-if="tree.hitOf(node.chapter) !== null">{{ mark(titleOf(node)).before }}<mark v-if="mark(titleOf(node)).hit !== ''" class="chapters-mark">{{ mark(titleOf(node)).hit }}</mark>{{ mark(titleOf(node)).after }}</template><template v-else>{{ titleOf(node) }}</template></span>
                     <span v-if="progressText(progressOf(node)) !== undefined" class="sr-only" role="img" :aria-label="progressText(progressOf(node))"></span>
                     <span class="chapters-row__end">
-                        <button type="button" class="chapters-row__menu" tabindex="-1" :aria-label="text('chapterOutline.rowMenu', {name: titleOf(node)})" aria-haspopup="menu" data-chapter-menu @click.stop="tree.openRowMenu(chapterRowId(node.chapter), $event.currentTarget as HTMLElement)" @dblclick.stop><span class="i-lucide-ellipsis" aria-hidden="true"></span></button>
                         <span class="chapters-row__words" :title="endOf(node).hint" data-chapter-words>
                             <span v-if="endOf(node).state === 'pending'" class="chapters-row__pending nb-shimmer" aria-hidden="true"></span>
                             <template v-else>{{ endOf(node).label }}</template>
                         </span>
+                        <button type="button" class="chapters-row__menu" tabindex="-1" :aria-label="text('chapterOutline.rowMenu', {name: titleOf(node)})" aria-haspopup="menu" data-chapter-menu @click.stop="tree.openRowMenu(chapterRowId(node.chapter), $event.currentTarget as HTMLElement)" @dblclick.stop><span class="i-lucide-ellipsis" aria-hidden="true"></span></button>
                     </span>
                 </div>
                 <template v-if="tree.hitOf(node.chapter) !== null">
@@ -360,6 +360,8 @@ const memoOf = (node: Item, at: number): unknown[] => {
  */
 .chapters-row {
     --chapter-paper: var(--side-tile);
+    /* 右上角给“更多”常留的一格：字数与拍数都停在它左边，按钮出现和消失时什么都不挪。 */
+    --chapter-corner: 22px;
     position: relative;
     margin-inline-start: calc(max(var(--depth) - 1, 0) * 12px);
     padding: 5px 12px 4px;
@@ -536,20 +538,15 @@ const memoOf = (node: Item, at: number): unknown[] => {
     font-weight: 700;
 }
 
-/* 长章名在行尾的“⋯”底下渐隐，不被它压住。 */
-.chapters-row:is(:hover, [data-menu-open]) .chapters-row__name {
-    mask-image: linear-gradient(270deg, transparent 22px, black 38px);
-}
-
 .chapters-row__end {
     position: relative;
     display: flex;
-    min-width: 54px;
+    min-width: calc(54px + var(--chapter-corner));
     height: 20px;
     flex: none;
     align-items: center;
     justify-content: flex-end;
-    padding-inline-start: 8px;
+    padding-inline: 8px var(--chapter-corner);
 }
 
 .chapters-row__words {
@@ -561,12 +558,12 @@ const memoOf = (node: Item, at: number): unknown[] => {
     white-space: nowrap;
 }
 
-/* 操作钮在字数左边：不和下面的拍数上下叠着，两边都放得下 24px 的可点范围；悬停时字数不消失、什么都不挪。 */
+/* 在卡的右上角：往外让 4px，三个点（不是按钮的外框）才和别的字一起停在内边距上。 */
 .chapters-row__menu {
     position: absolute;
     z-index: 2;
     top: 0;
-    right: 100%;
+    right: -4px;
     display: grid;
     width: 24px;
     height: 20px;
@@ -581,11 +578,16 @@ const memoOf = (node: Item, at: number): unknown[] => {
 .chapters-row__menu::before {
     position: absolute;
     content: "";
-    inset: -8px 0 4px;
+    inset: -4px -4px -4px 0;
 }
 
-.chapters-row:is(:hover, [data-menu-open]) .chapters-row__menu {
+.chapters-row:is(:hover, [data-menu-open], [aria-current="true"]) .chapters-row__menu,
+[role="tree"]:focus-visible .chapters-row[data-focused] .chapters-row__menu {
     opacity: 1;
+}
+
+.chapters-row :deep(.chapter-beats__line) {
+    padding-inline-end: var(--chapter-corner);
 }
 
 .chapters-row__menu:hover {
