@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>w00074/t03 第 6 批终验 v3：完整 IDE 工作台 · 红框 3 处颜值精修</title>
+<title>w00074/t03 第 6 批终验 v4：R3 融合真机实装（28px 分离树 + 托管方图标 + 右缘窄导轨 + IDE 任意视图兼容）</title>
 <style>
 :root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
 @media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
@@ -17,7 +17,6 @@ p.desc{margin:0;color:var(--muted)}
 .cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:960px){.cmp{grid-template-columns:1fr}}
 .cmp-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px;align-content:start}
-.cmp-card.full{grid-column:1 / -1}
 .cmp-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
 .cmp-card header span.muted{font-weight:400;color:var(--muted)}
 .cmp-card img{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
@@ -37,26 +36,27 @@ p.desc{margin:0;color:var(--muted)}
 <body>
 <main>
 <section
-  data-nbdev-question="t03-b6-merge-v3"
+  data-nbdev-question="t03-b6-merge-v4"
   data-nbdev-type="single"
   data-nbdev-layout="ribbon"
-  data-nbdev-options="merge:通过，合入本地 master 并结项外部 Agent 统一融合全 6 批|revise:还有要调的，我来写"
+  data-nbdev-options="merge:真机实装满意，合入本地 master 并结项外部 Agent 统一融合全 6 批|revise:还有要调的，我来写"
   data-nbdev-recommend="merge"
-  data-nbdev-label="v3 已对照你的红框图根治 3 处丑点（轻盈 12px 分节眉、洁净白纸底、去泥棕双层硬边框改通透轻亮起、全域去套框），下方 Tab 1 直接是完整 5 区可点 IDE 工作台，可以合入本地 master 并结项吗？">
-  <h2>w00074/t03 第 6 批终验 v3：红框 3 处颜值精修 · 完整 IDE 工作台</h2>
+  data-nbdev-label="v4 已按 R3 定案完整实装（28px Bot/普通分离单行树 + NeuroBook/Codex/Antigravity 托管方图标 + 右缘 44px 窄导轨 + 右栏兼容资源管理器等任意 IDE 视图），Tab 1 可直接点按真机 IDE，可以合入本地 master 并结项吗？">
+  <h2>w00074/t03 第 6 批终验 v4：R3 融合真机实装 · 完整 5 区 IDE 工作台</h2>
   <p class="desc" data-nbdev-desc>
-    分支 <code>notnotype/w00074-t03-batch6-unify</code>（新提交 <code>971584dc25</code>，与最新本地 <code>master</code> 零冲突，<code>nb-agent-ui</code> 447+408 项、<code>style-tokens</code> 0 错、<code>docs/governance</code> 0/0 全绿，全插件分段条为 0）：
-    ① <strong>分节头轻量化 + 纯净暖白底面</strong>：<code>⌄ Bot 对话</code> 与 <code>> 普通会话</code> 从粗黑大字改为 <code>12px / 500</code> 柔和淡色眉题配 12px 小箭头，整个会话容器改为与正文/对话一致的洁净暖白纸面，搜索框收轻为极淡暖凹槽；
-    ② <strong>根治「阿砚 + 主聊天」泥棕双层硬框套娃</strong>：彻底去掉 <code>1px</code> 棕橙硬边与父子双涂泥棕，展开时只让真正等待中的子聊天柔和通透亮起（父 Bot 保持纯净白底只留 <code>1.5px</code> 头像细圈），收起时才轻亮父行；
-    ③ <strong>全域去硬框与去噪</strong>：<code>2 ⌃</code> 去掉灰框胶囊、选中行改无描边柔底、清理行尾打架的重复数字角标。
-    <strong>Tab 1 直接是 1:1 完整 5 区可点 IDE 工作台实景</strong>，Tab 2 附三态局部放大特写与亮/暗 2× 全景对比（按 <span class="kbd">1</span> / <span class="kbd">2</span> 0ms 瞬切）。
+    分支 <code>notnotype/w00074-t03-batch6-unify</code>（新提交 <code>4020b6d4da</code>，与本地 <code>master</code> 零冲突，<code>nb-agent-ui</code> 456+408、应用 DOM 396、<code>docs/governance</code> 0/0 全绿，全插件分段条为 0）：
+    ① <strong>Bot 对话与普通会话分离 + 28px 极密单行树</strong>（一屏约 22 行，与左目录树同频；搜索收进放大镜，等待只亮柔和灯点与浅暖底）；
+    ② <strong>每行清晰标出由谁托管</strong>（右列对齐 NeuroBook / Codex / Antigravity 专属图标，只读元数据零冷启）；
+    ③ <strong>44px 窄导轨右置在「会话」最右缘</strong>（一键切全部 / 普通 / 各 Bot，悬停有提示，暗色下 Codex 图标白底偏亮已知可微调）；
+    ④ <strong>100% 兼容 IDE 右侧边栏任意视图</strong>（Tab 1 右栏已直接停靠「对话 / 会话 / 资源管理器」可随时互切，资源管理器等视图完全不受右缘窄导轨影响）。
+    按 <span class="kbd">1</span> / <span class="kbd">2</span> 瞬切实时可点 IDE 与 6 态 2× 实拍。
   </p>
 </section>
 
 <div class="bar">
-  <div class="group" role="group" aria-label="切换完整工作台与精修特写">
+  <div class="group" role="group" aria-label="切换实时工作台与实拍图">
     <button type="button" class="btn on" data-tab="live">1 完整 5 区 IDE 工作台 · 1:1 实时可点实景 <span class="kbd">1</span></button>
-    <button type="button" class="btn" data-tab="shots">2 红框三态特写 + 亮/暗全景 2× 实拍 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="shots">2 六态 2× 真机实拍（亮/暗/Bot 聚焦/对话/资源管理器/360 窄栏） <span class="kbd">2</span></button>
   </div>
 </div>
 
@@ -64,28 +64,40 @@ p.desc{margin:0;color:var(--muted)}
   <div class="pane is-front" data-pane="live">
     <div class="pane-head">
       <h3>完整 5 区 IDE 工作台实景（WorkbenchSurface · ide-unified-sessions）</h3>
-      <span class="sub">直接点「阿砚」折叠/展开看等待柔和亮起切换，点「普通会话」折叠头看 12px 静谧分节眉，点任意会话进「对话」体验混排名单与暖纸签；右上可切亮/暗色</span>
+      <span class="sub">直接点右缘窄导轨切换全部 / 普通 / 各 Bot，点顶头「对话 / 会话 / 资源管理器」互切验证 IDE 视图兼容，右上可切亮/暗色</span>
     </div>
     <div data-nbdev-lab="WorkbenchSurface" data-scene="ide-unified-sessions" data-checkout="hydra" data-height="840" data-min-height="760"></div>
   </div>
 
   <div class="pane is-back" data-pane="shots">
     <div class="pane-head">
-      <h3>红框 3 处精修后局部三态特写 + 完整 IDE 2× 实拍</h3>
-      <span class="sub">左：上下双视图全展 · 中：普通会话收起 · 右：阿砚收起后父行柔和亮起</span>
+      <h3>六态 2× 真机实拍（4020b6d4da · 零报错零溢出）</h3>
+      <span class="sub">涵盖亮/暗总览、右缘窄导轨聚焦某 Bot、对话态、右栏切到资源管理器、360px 窄右栏</span>
     </div>
-    <section class="cmp" aria-label="v3 精修后 2x 实拍">
-      <article class="cmp-card full">
-        <header><span>三态局部特写（直接对照你上一轮圈出的 3 个红框）</span><span class="muted">洁净白纸底 · 12px 淡眉题 · 无框通透淡暖亮起 · 无灰框胶囊</span></header>
-        <img src="img/08-ide-sessions-closeup-light.png" alt="三态局部特写 2x 实拍" />
+    <section class="cmp" aria-label="v4 六态 2x 实拍">
+      <article class="cmp-card">
+        <header><span>1. 全部会话 · 亮色（一屏 22 行 + 托管方标 + 右缘 44px 导轨）</span><span class="muted">380px 右栏</span></header>
+        <img src="img/01-ide-sessions-all-light.webp" alt="全部会话亮色实拍" />
       </article>
       <article class="cmp-card">
-        <header><span>完整 5 区 IDE 工作台 · 亮色</span><span class="muted">右栏与正文纸面融为一体</span></header>
-        <img src="img/01-ide-sessions-split-light.png" alt="完整 IDE 工作台亮色 2x 实拍" />
+        <header><span>2. 全部会话 · 暗色</span><span class="muted">纸墨夜</span></header>
+        <img src="img/02-ide-sessions-all-dark.webp" alt="全部会话暗色实拍" />
       </article>
       <article class="cmp-card">
-        <header><span>完整 5 区 IDE 工作台 · 暗色</span><span class="muted">暗色下分节眉与柔和亮起同样温润克制</span></header>
-        <img src="img/02-ide-sessions-split-dark.png" alt="完整 IDE 工作台暗色 2x 实拍" />
+        <header><span>3. 点右缘窄导轨「星璃」聚焦该 Bot</span><span class="muted">一键聚焦 + 提示</span></header>
+        <img src="img/03-ide-rail-bot-focus-light.webp" alt="右缘窄导轨聚焦星璃实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>4. 切到「对话」视图</span><span class="muted">丝滑切页</span></header>
+        <img src="img/04-ide-chat-view-light.webp" alt="切到对话视图实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>5. 右侧边栏切到「资源管理器」</span><span class="muted">不受右缘导轨干扰</span></header>
+        <img src="img/05-ide-other-view-explorer-light.webp" alt="右侧边栏资源管理器实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>6. 360px 窄右栏压测</span><span class="muted">零溢出零挤压</span></header>
+        <img src="img/06-ide-narrow-360-light.webp" alt="360px 窄右栏实拍" />
       </article>
     </section>
   </div>
