@@ -33,7 +33,7 @@ type Props = {
 };
 ```
 
-单根 `button`，attrs（含 `@click`、`data-*`）落在它上面；没有自己的 emits、slots、expose。小书带 `data-titlebar-book`：窗口从它的位置取出、收回书（`shared/titlebar-book.ts` 的 `TITLEBAR_BOOK_SELECTOR`）。
+发 `press`：点了一下或按了 Enter、空格；双击的第二下不发，免得刚打开的窗口又被关掉。单根 `button`，attrs（`data-*`）落在它上面；没有 slots、expose。小书带 `data-titlebar-book`：窗口从它的位置取出、收回书（`shared/titlebar-book.ts` 的 `TITLEBAR_BOOK_SELECTOR`）。
 
 ## 隐藏通道理由
 

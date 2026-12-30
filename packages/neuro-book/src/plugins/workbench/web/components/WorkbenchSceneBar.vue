@@ -148,7 +148,7 @@ function onMode(value: unknown): void {
                 :out="book?.out === true"
                 :compact="!showName"
                 data-titlebar-project
-                @click="emit('open-book')"
+                @press="emit('open-book')"
             />
             <button v-else type="button" class="scene-bar__work nb-ui-focus-ring" data-titlebar-project @click="emit('open-project')">
                 <span class="i-lucide-book-open scene-bar__action-icon" aria-hidden="true"></span>

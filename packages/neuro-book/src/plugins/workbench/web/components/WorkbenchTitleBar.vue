@@ -488,7 +488,7 @@ onBeforeUnmount(() => {
                         :out="book?.out === true"
                         :compact="!showProjectName"
                         data-titlebar-project
-                        @click="emit('open-book')"
+                        @press="emit('open-book')"
                     />
                     <Button v-else variant="ghost" size="sm" class="workbench-titlebar__button" :title="text('titlebar.openProject')" :aria-label="text('titlebar.openProject')" data-titlebar-project @click="emit('open-project')">
                         <span class="i-lucide-book-open workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>

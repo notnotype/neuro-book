@@ -15,6 +15,9 @@ const props = defineProps<{
     compact?: boolean;
 }>();
 
+/** 按下了书名。双击只算一下：第二下若落在这里，会把刚打开的窗口又关掉。 */
+const emit = defineEmits<{(event: "press"): void}>();
+
 const text = useWorkbenchText();
 </script>
 
@@ -27,6 +30,7 @@ const text = useWorkbenchText();
         :aria-label="text('titlebar.projectButton', {name: props.title})"
         aria-haspopup="dialog"
         :aria-expanded="props.open"
+        @click="(event: MouseEvent) => { if (event.detail <= 1) emit('press'); }"
     >
         <span class="titlebar-book__cover" :class="{'titlebar-book__cover--out': props.out}" :style="props.color === null ? undefined : {'--titlebar-book-color': props.color}" data-titlebar-book aria-hidden="true"></span>
         <span v-if="!props.compact" class="titlebar-book__name">{{ props.title }}</span>
