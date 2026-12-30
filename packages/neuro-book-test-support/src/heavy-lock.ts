@@ -20,7 +20,8 @@ export const HEAVY_SLOTS_ENV = "NBOOK_HEAVY_SLOTS";
 export const HEAVY_HELD_ENV = "NBOOK_HEAVY_HELD";
 export const DEFAULT_HEAVY_SLOTS = 2;
 
-const HOLDER_SCRIPT = fileURLToPath(new URL("./heavy-lock-holder.ts", import.meta.url));
+// 占槽时才算：Vitest 的 DOM 环境也会加载本模块（setupFiles），那里 `import.meta.url` 被 Vite 换成 http 地址，加载时就转会抛错。
+const holderScript = (): string => fileURLToPath(new URL("./heavy-lock-holder.ts", import.meta.url));
 const LINE_LOCATION_PATTERN = /(?::\d+){1,2}$/u;
 const WINDOWS_DRIVE_PREFIX = /^[A-Za-z]:[\\/]/u;
 
@@ -213,7 +214,7 @@ export async function acquireHeavySlot(options: AcquireHeavySlotOptions): Promis
     mkdirSync(directory, {recursive: true});
     const ownerPid = options.ownerPid ?? process.pid;
 
-    const child = spawn("bun", ["--no-env-file", HOLDER_SCRIPT, directory, String(slots), options.label, String(ownerPid)], {
+    const child = spawn("bun", ["--no-env-file", holderScript(), directory, String(slots), options.label, String(ownerPid)], {
         env,
         stdio: ["pipe", "pipe", "inherit"],
     });
