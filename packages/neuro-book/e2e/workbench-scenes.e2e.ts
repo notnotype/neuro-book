@@ -226,9 +226,8 @@ test("五个场景来回换：顶栏三段都不移动，写作景仍停在第�
 
     const boxes = async () => Promise.all(["[data-titlebar-project]", "[data-titlebar-scene-switch]", "[data-titlebar-mode-switch]"].map(async (selector) => titlebar(page).locator(selector).boundingBox()));
     const before = await boxes();
-    // 居中的是场景条连同它右边的“更多场景”。
-    const more = (await titlebar(page).locator("[data-titlebar-scenes-more]").boundingBox())!;
-    expect((before[1]!.x + more.x + more.width) / 2).toBeCloseTo(720, 0);
+    // 场景条居中。
+    expect(Math.abs(before[1]!.x + before[1]!.width / 2 - 720)).toBeLessThanOrEqual(1);
     for (const name of [...SCENES.slice(1), "writing"]) {
         await selectScene(page, name);
         expect(await boxes(), name).toEqual(before);
