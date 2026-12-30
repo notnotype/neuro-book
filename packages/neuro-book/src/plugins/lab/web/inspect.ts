@@ -213,7 +213,6 @@ const GENERIC_LEAF_COMPONENTS = new Set([
     "Button",
     "IconButton",
     "Switch",
-    "SegmentedControl",
     "ViewSwitch",
     "FilterBar",
     "ChoiceGroup",

@@ -9,7 +9,7 @@ import {useTabsAdapt} from "./useTabsAdapt";
 import type {ControlSize} from "../shared-types";
 
 // 线性标签页（仅标签栏，内容面板由消费方渲染）。
-// 与 SegmentedControl 的分工：Tabs 用于页面/区块级导航（底部指示线），SegmentedControl 用于紧凑的互斥模式切换。
+// 与 ViewSwitch 的分工：Tabs 用于页面/区块级导航（底部指示线），ViewSwitch 用于紧凑的互斥看法切换。
 export type TabsItem = {
     value: string;
     label: string;

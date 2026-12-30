@@ -60,7 +60,7 @@ export default defineNuxtConfig({
 ## 手动导入
 
 ```ts
-import {Button, FloatingShell, FloatingWindow, IconButton, Notification, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, FloatingShell, FloatingWindow, IconButton, Notification, ViewSwitch} from "@notnotype/nb-ui/components";
 import {useNotification} from "@notnotype/nb-ui/composables";
 import {cn} from "@notnotype/nb-ui/utils";
 ```
@@ -77,7 +77,6 @@ import {cn} from "@notnotype/nb-ui/utils";
 - [`IconButton`](src/components/controls/IconButton.md)：只有图标的紧凑按钮。
 - [`ViewSwitch`](src/components/controls/ViewSwitch.md)：换看法：同一份内容换个看法（目录树 / 按分类、列表 / 卡片），无底槽、选中单独浮起。
 - [`FilterBar`](src/components/controls/FilterBar.md)：单行筛选：每项带线条图标与可选计数，放不下的收进末端“更多”（选了收起的项原地显影且前排不挪位），支持自动隐藏 0 条项。
-- [`SegmentedControl`](src/components/controls/SegmentedControl.md)：旧版分段切换条（分批停用中，新界面按用途改用 `ViewSwitch`、`FilterBar`、`ChoiceGroup` 或 `Select`）。
 - [`Switch`](src/components/controls/Switch.md)：开关。
 - [`Tabs`](src/components/controls/Tabs.md)：换去处：下面的内容跟着换；只换看法时用 `ViewSwitch`。
 
@@ -179,7 +178,7 @@ nb-ui 用 Tailwind v4 写样式，不发预编译的 CSS。宿主的样式入口
 - **字号刻度**：nb-ui 用 `@theme static` 声明 `--text-2xs` 到 `--text-xl`、`--leading-tight|ui|reading` 与 `--font-*`，所以 `text-sm` 取的是 nb-ui 的刻度（数值随主题），`text-md`、`leading-ui` 也能用。Tailwind 的其它刻度不动。
 - **原生滚动条**：在根元素（`<html>`）上挂 `nb-ui-scrollbar-thin`，整个应用的原生滚动条变细、按 `--text-main` 与 `--scrollbar-thumb-mix` 混色。这条规则特异性为 0，`nb-ui-scrollbar-none` 或任何原子类都盖得过。
 
-nb-ui 组件内部的图标不用宿主登记：入口自己生成图标规则（`@iconify/tailwind4`、`i-lucide-*`）。例外是你传进去的图标：`Badge`、`DropdownMenu`、`Tabs`、`ViewSwitch`、`FilterBar`、`ChoiceGroup`、`SegmentedControl`、`ContextMenu`、`EmptyState` 的 `iconClass` 接收你代码里的任意类名，生成这个类仍是你的构建的事。
+nb-ui 组件内部的图标不用宿主登记：入口自己生成图标规则（`@iconify/tailwind4`、`i-lucide-*`）。例外是你传进去的图标：`Badge`、`DropdownMenu`、`Tabs`、`ViewSwitch`、`FilterBar`、`ChoiceGroup`、`ContextMenu`、`EmptyState` 的 `iconClass` 接收你代码里的任意类名，生成这个类仍是你的构建的事。
 
 共用的样式登记处（登记，不抄数值）：
 

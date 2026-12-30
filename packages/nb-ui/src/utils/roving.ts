@@ -1,5 +1,5 @@
 /**
- * 方向键漫游（纯函数）：按键对应哪种移动，以及在可用项之间移到哪一项。Tabs、SegmentedControl、QuickPick、SearchSelect 与
+ * 方向键漫游（纯函数）：按键对应哪种移动，以及在可用项之间移到哪一项。Tabs、ViewSwitch、FilterBar、ChoiceGroup、QuickPick、SearchSelect 与
  * 级联菜单共用。各组件认哪些键、有什么门槛（修饰键、只有一项时）留在组件里，这里只管“移到哪”。
  */
 export type RovingMove = "next" | "prev" | "first" | "last";
