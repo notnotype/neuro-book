@@ -698,6 +698,9 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
 
 /* 正文：背景透明，透出外壳的毛玻璃；盖层与对话是兄弟元素。 */
 .wc-body {
+    /* 窄窗里的对话比右栏小一档（见 `.wc-conversation`）。在这一层先算好：对话里改写 `--text-sm` 时引用不到它自己。 */
+    --wc-text-sm: calc(var(--text-sm) - 1px);
+    --wc-text-md: calc(var(--text-md) - 1px);
     position: relative;
     display: flex;
     min-height: 0;
@@ -705,7 +708,11 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
     flex-direction: column;
 }
 
+/* 消息与输入框降一档，行高是倍数、跟着缩；`--text-xs` 以下的小字不动，单层合并头与 IDE 右栏不受影响。 */
 .wc-conversation {
+    --text-sm: var(--wc-text-sm);
+    --text-md: var(--wc-text-md);
+    font-size: var(--text-sm);
     display: flex;
     min-height: 0;
     flex: 1;
