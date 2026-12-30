@@ -66,8 +66,8 @@ function onPointerDown(event: PointerEvent, handle: Handle): void {
     if (event.button !== 0) return;
     const element = event.currentTarget as HTMLElement;
     element.setPointerCapture(event.pointerId);
-    // 焦点给手柄：Esc 才有地方收。
-    element.focus({preventScroll: true});
+    // 焦点给手柄：Esc 才有地方收。这是指针拖动，不画焦点环（程序聚焦时浏览器会按上一个焦点的样子画）。
+    element.focus({preventScroll: true, focusVisible: false} as FocusOptions);
     resizing.value = {pointer: event.pointerId, direction: handle.direction, start: props.rect, from: {x: event.clientX, y: event.clientY}, current: props.rect};
     event.preventDefault();
     event.stopPropagation();
