@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "left-sidebar-craft-r1",
+    "answerId": "20261230T120708592Z-15de1dbc",
+    "artifactVersion": 1,
+    "contentHash": "87b68167f0abfd64a9f10f7ab2d91cbf456986233a2120a9601adae6cee77311",
+    "submittedAt": "2026-12-30T12:07:08.158Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t05-sidebar-craft-r1-pick": "__other__",
+        "t05-sidebar-craft-r1-font": "noto-first"
+    },
+    "comments": {
+        "t05-sidebar-craft-r1-pick": "两个版本都不行。你这3个版本方向都很类似啊。你再出3个不同的方向给我看看。"
+    },
+    "note": null
+}
