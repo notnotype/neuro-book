@@ -1,0 +1,53 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "chat-stream-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "对话界面（气泡 + 模型名常驻 + 报错态 + 顶头 + 输入框）· 3 席完整工作台盲评 R1",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "61857244da54bef6f7a22344cf8e674ede3afba04dee1773e8ac39a3c13ee6ba",
+    "files": [
+        "a.html",
+        "b.html",
+        "c.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "chat-stream-r1-pick",
+            "type": "single",
+            "label": "三套完整 IDE 工作台对话界面自由设计都已支持切 380/420/520/920 宽、亮/暗色与各种状态，定哪一套或怎么融合？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "方案一（温润手账书房 · 气泡底栏常驻模型 + 暖纸恢复卡）"
+                },
+                {
+                    "value": "opt2",
+                    "label": "方案二（现代轻盈触感 · 名字旁品牌图标常驻模型 + 柔暖报错气泡）"
+                },
+                {
+                    "value": "opt3",
+                    "label": "方案三（来信与落款 · 气泡内底落款常驻模型 + 920 页边排布）"
+                },
+                {
+                    "value": "fuse",
+                    "label": "融合几份的长处（我在附言写怎么合）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T04:51:15.430Z"
+}

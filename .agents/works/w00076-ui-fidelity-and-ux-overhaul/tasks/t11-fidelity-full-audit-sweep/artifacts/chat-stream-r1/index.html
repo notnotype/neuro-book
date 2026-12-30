@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>对话界面（气泡 + 模型名常驻 + 报错态 + 顶头 + 输入框）· 3 席完整工作台盲评 R1</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1520px;margin:0 auto;padding:16px 20px 32px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 12px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.hint{font-size:12.5px;color:var(--muted)}
+.stage{position:relative;display:grid;min-height:860px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .06s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="chat-stream-r1-pick"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="opt1:方案一（温润手账书房 · 气泡底栏常驻模型 + 暖纸恢复卡）|opt2:方案二（现代轻盈触感 · 名字旁品牌图标常驻模型 + 柔暖报错气泡）|opt3:方案三（来信与落款 · 气泡内底落款常驻模型 + 920 页边排布）|fuse:融合几份的长处（我在附言写怎么合）"
+  data-nbdev-label="三套完整 IDE 工作台对话界面自由设计都已支持切 380/420/520/920 宽、亮/暗色与各种状态，定哪一套或怎么融合？">
+  <h2>对话界面整体自由设计（气泡 / 模型名常驻 / 报错态 / 顶头 / 输入框）· 3 席盲评 R1</h2>
+  <p class="desc" data-nbdev-desc>
+    保留全部现有对话能力（不阉割），专治上一轮的 4 处痛点：<strong>模型名常驻柔和可见（告别悬停才出和截断）</strong>、<strong>400 报错与恢复做成同族暖纸卡片</strong>、<strong>助手恢复温润气泡与精致排版</strong>、<strong>右栏顶头精简 + 浮起纸卡输入框</strong>。
+    按 <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> 0ms 瞬切对比；每套都可切换 380/420/520/920 宽、亮暗色、报错/故障浮签/换模型/流式等真实状态。
+  </p>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换盲评方案">
+    <button type="button" class="btn on" data-tab="opt1">方案一 · 温润手账书房 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="opt2">方案二 · 现代轻盈触感 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="opt3">方案三 · 来信与落款 <span class="kbd">3</span></button>
+  </div>
+  <span class="hint">建议重点体验：报错恢复卡片、助手气泡与常驻模型名、切 380/420/920 宽及亮暗色、发送与点选模型</span>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="opt1">
+    <div class="pane-head">
+      <h3>方案一 · 温润手账书房（暖纸气泡 + 气泡下缘常驻模型/耗时/用量 + 暖红恢复卡 + 故障/换模浮签）</h3>
+      <span class="sub">顶部可切 380/420/520/920 宽、常规/故障签/换模签/排队状态与亮暗色，支持直接发消息、展开技术详情与切换模型</span>
+    </div>
+    <div data-nbdev-embed="a.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="opt2">
+    <div class="pane-head">
+      <h3>方案二 · 现代轻盈触感（Bot 名旁品牌图标常驻完整模型名 + 柔暖报错恢复气泡 + 9 态全场景）</h3>
+      <span class="sub">顶部可切 9 种真实场景（回复出错/长短混排/生成中/换模型/额度用完/等你确认/自动重试等）与 4 档右栏宽、亮暗色</span>
+    </div>
+    <div data-nbdev-embed="b.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="opt3">
+    <div class="pane-head">
+      <h3>方案三 · 来信与落款（白纸短笺 + 气泡内底细线落款常驻模型 + 920 宽页边排布）</h3>
+      <span class="sub">底栏可切出错/回复完/回复中/自动重试/改稿/换模型/额度用完与 4 档宽、亮暗色；支持「这次没有写成」一键重试或换模重试</span>
+    </div>
+    <div data-nbdev-embed="c.html" data-height="840" data-min-height="760"></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = btns.map(b => b.dataset.tab);
+  function show(id) {
+    btns.forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+    panes.forEach(p => {
+      const front = p.dataset.pane === id;
+      p.classList.toggle('is-front', front);
+      p.classList.toggle('is-back', !front);
+    });
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) show(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>
