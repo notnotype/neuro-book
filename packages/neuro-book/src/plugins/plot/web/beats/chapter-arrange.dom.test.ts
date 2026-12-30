@@ -415,6 +415,17 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         (await inView("[data-ba-strands-show]")).click();
         await waitUntil("那一条回来", () => wrapper.find("[data-ba-strands]").exists());
         expect(strandsOpen()).toBe("true");
+        // 点开关旁的文字也切换，只切一次。
+        const wording = async (selector: string, words: string): Promise<HTMLElement> =>
+            [...(await inView(selector)).querySelectorAll<HTMLElement>("span")].find((part) => part.childElementCount === 0 && part.textContent === words)!;
+        (await wording("[data-ba-rhythm-toggle]", "节奏带")).click();
+        await waitUntil("点文字打开节奏带", () => state.rhythm === true && wrapper.find("[data-ba-rhythm]").exists());
+        (await wording("[data-ba-rhythm-toggle]", "节奏带")).click();
+        await waitUntil("点文字关掉节奏带", () => state.rhythm === false);
+        (await wording("[data-ba-strands-show]", "跨章伏笔")).click();
+        await waitUntil("点文字去掉伏笔", () => state.strands === false && !wrapper.find("[data-ba-strands]").exists());
+        (await wording("[data-ba-strands-show]", "跨章伏笔")).click();
+        await waitUntil("点文字要回伏笔", () => state.strands === true && wrapper.find("[data-ba-strands]").exists());
 
         // 离开编排景：侧栏照作者原来的选择回到标签页里。
         scene.value = false;
@@ -520,5 +531,53 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         await waitUntil("第三章被变宽的第二章推开", () => beadX().length === 3 && beadX()[2]! > before);
         await scrollTo(200);
         expect(moved()).toEqual(["translate3d(-200px, 0, 0)"]);
+
+        // 在多视角里展开只管这一次：回单轴照记着的展开，再切进来仍是收着的。
+        const opened = () => wrapper.get("[data-ba-strands-toggle]").attributes("aria-expanded");
+        const arrange = async (layout: "single" | "lanes"): Promise<void> => {
+            if (wrapper.get("[data-ba-view-btn]").attributes("aria-expanded") !== "true") await wrapper.get("[data-ba-view-btn]").trigger("click");
+            const choice = `[data-ba-layout-choice] [data-value="${layout}"]`;
+            await waitUntil("视图浮层打开", () => document.querySelector(choice) !== null);
+            document.querySelector<HTMLElement>(choice)!.click();
+        };
+        expect(opened()).toBe("true");
+        await arrange("single");
+        await waitUntil("单轴", () => wrapper.find("[data-ba-chapter-col]").exists());
+        expect(opened()).toBe("true");
+        await arrange("lanes");
+        await waitUntil("回到多视角", () => !wrapper.find("[data-ba-chapter-col]").exists());
+        await waitUntil("又是收着的", () => opened() === "false");
+    });
+
+    it("挑章：筛的时候不分大小写；选卷名那一行选中这一卷的第一章，当前章与焦点跟过去（输出 22）", async () => {
+        await mkdir(join(tmp, "Book", "manuscripts.binder"), {recursive: true});
+        await writeFile(join(tmp, "Book", "manuscripts.binder", "binder.xml"), '<binder nextId="4"><group title="Dawn"><chapter id="1" title="入学"/><chapter id="2" title="打工"/></group><group title="Dusk"><chapter id="3" title="雨夜"/></group></binder>');
+        const {reads, client} = await setupWorld();
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+        const wrapper = mount(ChapterArrangePage, {
+            props: {reads, beatsStore: store, state: reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single", sideOpen: false})},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+        await waitUntil("三章出来", () => wrapper.findAll("[data-ba-chapter-col]").length === 3, {timeoutMs: 10_000});
+        const here = () => wrapper.get("[data-ba-jump]").text();
+        await wrapper.get('[data-ba-chapter-head="3"]').trigger("click");
+        expect(here()).toContain("第 3 章");
+
+        await wrapper.get("[data-ba-jump]").trigger("click");
+        const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+        await waitUntil("两卷三章都列出来", () => options().length === 5);
+        const box = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+        box.value = "dawn";
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await waitUntil("只剩第一卷和它的两章", () => options().length === 3);
+        expect(options()[0]!.textContent).toContain("Dawn");
+        options()[0]!.click();
+        await waitUntil("当前章换成第 1 章", () => here().includes("第 1 章"));
+        await waitUntil("焦点到第 1 章的列头", () => document.activeElement?.getAttribute("data-ba-chapter-head") === "1");
+        expect(wrapper.get('[data-ba-chapter-col="1"]').classes()).toContain("is-head-selected");
+        expect(wrapper.get('[data-ba-chapter-col="3"]').classes()).not.toContain("is-head-selected");
     });
 });

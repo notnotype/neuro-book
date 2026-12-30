@@ -69,6 +69,17 @@ async function openChapterArrange(page: Page): Promise<void> {
     await expect(arrangeRoot(page)).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
 }
 
+/** 切到编排景。场景条只在场景模式里有，IDE 模式下先切回场景模式。 */
+async function enterArrangeScene(page: Page): Promise<void> {
+    const shell = page.locator("[data-workbench-shell]");
+    await expect(shell).toHaveAttribute("data-workbench-mode-ready", "true");
+    if (await shell.getAttribute("data-workbench-mode") !== "scene") {
+        await page.locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+        await expect(shell).toHaveAttribute("data-workbench-mode", "scene");
+    }
+    await page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.arrange"]').click();
+}
+
 test("星瑕样本完整章节编排流程：未讲拍讲进章、编辑一拍与新建视角、多视角与纵排切换、章新建与非空删章保护、因果网联动与刷新恢复", async ({page}) => {
     await openChapterArrange(page);
 
@@ -263,8 +274,11 @@ test("IDE 与编排景里拍卡都占大半屏：没有面包屑，伏笔收成�
 
     await page.setViewportSize({width: 1440, height: 900});
     await openChapterArrange(page);
-    await page.getByLabel("切换侧栏").click();
-    await page.getByLabel("切换右栏").click();
+    for (const name of ["切换侧栏", "切换右栏"]) {
+        const side = page.locator("[data-workbench-titlebar]").getByRole("button", {name, exact: true});
+        if (await side.getAttribute("aria-pressed") === "true") await side.click();
+        await expect(side).toHaveAttribute("aria-pressed", "false");
+    }
     await expect(arrangeRoot(page)).toHaveAttribute("data-ba-dir", "horizontal");
     await expect(page.locator("[data-editor-page-breadcrumbs]")).toHaveCount(0);
     await expect(page.locator("[data-ba-rhythm-chapter]")).toHaveCount(0);
@@ -300,8 +314,11 @@ test("IDE 与编排景里拍卡都占大半屏：没有面包屑，伏笔收成�
 
     // 刷新、换到编排景：开合与高都还在；收起后拍卡同样占大半屏
     await page.reload();
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
     await expect(grip).toHaveAttribute("aria-valuenow", String(opened - 1));
-    await page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.arrange"]').click();
+    await enterArrangeScene(page);
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -311,7 +328,8 @@ test("IDE 与编排景里拍卡都占大半屏：没有面包屑，伏笔收成�
 test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对齐；全书压缩不跟着滚；抽屉不挤画布；拍从右岛拖进章里；开剧情双视图时右岛让位（输出 27 到 29）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto(new URL("/?project=book", server.url).href);
-    await page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.arrange"]').click();
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    await enterArrangeScene(page);
     const root = arrangeRoot(page);
     await expect(root).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
     // 伏笔收成底边一条、节奏带缺省关着（输出 27、28）：展开、打开以后再量对齐。

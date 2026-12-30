@@ -771,6 +771,11 @@ const axis: ArrangeAxis = {
     },
 };
 const hasRhythm = computed(() => slots.rhythm !== undefined && hasChapters.value && dir.value === "horizontal" && !isLanes.value);
+const hasPovLines = computed(() => dir.value === "vertical" && hasChapters.value && railPacking.value.tracks.length > 0);
+const hasStrands = computed(() => slots.strands !== undefined && hasChapters.value);
+const hasThreads = computed(() => hasChapters.value && tagSummaries.value.length > 0);
+/** “视图”中间一段有没有东西：没有时两条分隔线不挨在一起。 */
+const viewHasMarks = computed(() => hasRhythm.value || hasPovLines.value || hasStrands.value || hasThreads.value);
 const rhythmShown = computed(() => props.rhythmOpen && hasRhythm.value);
 /** 节奏带与跨章伏笔的平移层同步监听 `axis.scrollX`（`axis-planes.ts`），在滚动事件里就写好，与章列同一帧。 */
 function syncAxis() {
@@ -1199,10 +1204,10 @@ function onBoardScroll() {
     if (dir.value === "vertical") updateVerticalVisible();
 }
 
-/** 跳到这一卷的第一章；空卷没有章，滚到它的占位。 */
+/** 选中这一卷的第一章并跳过去；空卷没有章，滚到它的占位，选中不变。 */
 function jumpToVolume(volumeId: string) {
     const first = data.value.chapters.find((chapter) => chapter.volumeId === volumeId);
-    if (first) scrollToChapter(first.id, true);
+    if (first) goChapter(first.id);
     else scrollToVolume(volumeId, true);
 }
 
@@ -1227,7 +1232,7 @@ const activeChapterId = computed<string | null>(() => activeNavChapter.value?.id
 const beatsIn = (chapterId: string): number => (data.value.cards.get(chapterId) ?? []).reduce((sum, card) => sum + card.rows.length, 0);
 const writtenIn = (chapterId: string): number => writtenCounts.value.get(chapterId) ?? 0;
 const untoldCount = computed(() => data.value.untold.length);
-defineExpose({goChapter, scrollToChapter, activeChapterId, untoldCount});
+defineExpose({goChapter, scrollToChapter, activeChapterId, untoldCount, axis});
 
 // ---------------------------------------------------------------------------
 // 写入、撤销/重做、状态提示、跨标签同步
@@ -2791,16 +2796,16 @@ const PICK_TITLE: Readonly<Record<PickMode, string>> = {get tell() { return bt("
 /** 跳到时卷自己也是一项，点了到这一卷的第一章；讲进、挪到只能选章，卷名写在每一章的右边。 */
 const VOLUME_PICK = "volume:";
 const pickItems = computed<QuickPickItem[]>(() => {
-    const q = pickQuery.value.trim();
+    const q = pickQuery.value.trim().toLowerCase();
     const D = data.value;
     const jump = chapterPick.value?.mode === "jump";
     const from = chapterPick.value?.ids[0] ? D.tellingById.get(chapterPick.value.ids[0])?.chapterId : null;
     const tellingsIn = (chapterId: string): number => (D.cards.get(chapterId) ?? []).reduce((n, card) => n + card.rows.length, 0);
     return D.groups.flatMap((g) => {
         const volume = g.volume ? `${g.volume.label}${g.volume.title ? ` · ${g.volume.title}` : ""}` : "";
-        const wholeVolume = jump && volume.includes(q);
+        const wholeVolume = jump && volume.toLowerCase().includes(q);
         const chapters = g.chapters
-            .filter((c) => !q || wholeVolume || `${c.label}${c.title}${c.order}`.includes(q))
+            .filter((c) => !q || wholeVolume || `${c.label}${c.title}${c.order}`.toLowerCase().includes(q))
             .map((c): QuickPickItem => ({
                 id: c.id,
                 label: `${c.label}${c.title ? `  ${c.title}` : ""}`,
@@ -2839,9 +2844,7 @@ function acceptPick(chapterId: string) {
     if (p.mode === "jump" && chapterId.startsWith(VOLUME_PICK)) {
         jumpToVolume(chapterId.slice(VOLUME_PICK.length));
     } else if (p.mode === "jump") {
-        sel.value = {kind: "chapter", id: chapterId};
-        scrollToChapter(chapterId, true);
-        focusSelSoon();
+        goChapter(chapterId);
     } else if (p.mode === "tell") {
         tellAt(p.ids[0]!, at);
     } else if (p.mode === "retell") {
@@ -2849,7 +2852,7 @@ function acceptPick(chapterId: string) {
     } else {
         moveTo(p.ids, at, asCard);
     }
-    if (p.mode !== "jump") focusSelSoon();
+    focusSelSoon();
 }
 
 // ---------------------------------------------------------------------------
@@ -3855,20 +3858,11 @@ function onChapterHeadClick(chapterId: string) {
                                     >{{ lanesExpandedAll ? bt("collapseAll") : bt("expandAll") }}</Button
                                 >
                             </div>
-                            <div v-if="hasChapters" class="sba-view-sep" aria-hidden="true" />
-                            <div v-if="hasRhythm" class="sba-view-row">
-                                <span class="sba-view-label" :title="bt('wordsBeatsAndForeshadowingPer')">{{ bt("rhythmBand") }}</span>
-                                <Switch size="sm" :model-value="props.rhythmOpen" :aria-label="bt('rhythmBand')" data-ba-rhythm-toggle @update:model-value="(on) => emit('update:rhythm-open', on)" />
-                            </div>
-                            <div v-if="dir === 'vertical' && hasChapters && railPacking.tracks.length > 0" class="sba-view-row">
-                                <span class="sba-view-label">{{ bt("povLines") }}</span>
-                                <Switch size="sm" :model-value="showPovLine" :aria-label="bt('povLines')" data-ba-povline-toggle @update:model-value="(on) => (showPovLine = on)" />
-                            </div>
-                            <div v-if="hasChapters && $slots.strands" class="sba-view-row">
-                                <span class="sba-view-label">{{ text("arrange.strands.title") }}</span>
-                                <Switch size="sm" :model-value="props.strandsShown" :aria-label="text('arrange.strands.title')" data-ba-strands-show @update:model-value="(on) => emit('update:strands-shown', on)" />
-                            </div>
-                            <div v-if="hasChapters && tagSummaries.length > 0" class="sba-view-row">
+                            <div v-if="viewHasMarks" class="sba-view-sep" aria-hidden="true" />
+                            <Switch v-if="hasRhythm" class="sba-view-row" size="sm" label-position="start" label-tone="secondary" :label="bt('rhythmBand')" :title="bt('wordsBeatsAndForeshadowingPer')" :model-value="props.rhythmOpen" data-ba-rhythm-toggle @update:model-value="(on) => emit('update:rhythm-open', on)" />
+                            <Switch v-if="hasPovLines" class="sba-view-row" size="sm" label-position="start" label-tone="secondary" :label="bt('povLines')" :model-value="showPovLine" data-ba-povline-toggle @update:model-value="(on) => (showPovLine = on)" />
+                            <Switch v-if="hasStrands" class="sba-view-row" size="sm" label-position="start" label-tone="secondary" :label="text('arrange.strands.title')" :model-value="props.strandsShown" data-ba-strands-show @update:model-value="(on) => emit('update:strands-shown', on)" />
+                            <div v-if="hasThreads" class="sba-view-row">
                                 <span class="sba-view-label">{{ bt("threadByTag") }}</span>
                                 <span class="sba-thread-ctrl">
                                     <DropdownMenu :items="threadMenuItems" align="end" @select="onThreadSelect">
@@ -4673,7 +4667,7 @@ function onChapterHeadClick(chapterId: string) {
                             >
                         </div>
                         </div>
-                        <div v-if="hasChapters && $slots.strands && props.strandsShown" class="sba-strands-slot" @wheel="onAxisWheel"><slot name="strands" :axis="axis" /></div>
+                        <div v-if="hasStrands && props.strandsShown" class="sba-strands-slot" @wheel="onAxisWheel"><slot name="strands" :axis="axis" /></div>
                     </div>
 
                     <!-- 编辑窗停靠位 -->

@@ -89,6 +89,10 @@ const showUntoldFoot = computed(() => !props.collapsed && hasHead.value && props
 const writtenCount = computed(() => props.card.rows.filter((r) => r.telling.written).length);
 const allWritten = computed(() => props.card.rows.length > 0 && writtenCount.value === props.card.rows.length);
 const foldedTitle = computed(() => props.decor.title || props.card.rows[0]?.beat.text || "");
+const partTip = computed(() => {
+    const part = props.decor.part;
+    return part === null ? "" : bt(part.sameScene ? "scenePartTip" : "sceneNamesakeTip", {at: part.at, of: part.of});
+});
 const hasAnyFlashback = computed(() => props.decor.allFlashback || props.card.rows.some((r) => props.rowDecors.get(r.telling.id)?.flashback));
 
 function rowDecorOf(tellingId: string): RowDecor | undefined {
@@ -179,6 +183,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                     <div class="sbac-fold-top">
                         <span v-if="decor.tagHue" class="sbac-fold-dot" aria-hidden="true" />
                         <span class="sbac-fold-title">{{ foldedTitle }}</span>
+                        <span v-if="decor.part" class="sbac-part" :title="partTip" data-ba-card-part>{{ decor.part.at }}/{{ decor.part.of }}</span>
                         <IconButton
                             size="xs"
                             focus-ring="inset"
@@ -249,7 +254,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
             >
                 <div class="sbac-head-left">
                     <span class="sbac-title">{{ decor.title }}</span>
-                    <Tooltip v-if="decor.part" :text="bt(decor.part.sameScene ? 'scenePartTip' : 'sceneNamesakeTip', {at: decor.part.at, of: decor.part.of})" side="top">
+                    <Tooltip v-if="decor.part" :text="partTip" side="top">
                         <span class="sbac-part" data-ba-card-part>{{ decor.part.at }}/{{ decor.part.of }}</span>
                     </Tooltip>
                     <span v-if="decor.place" class="sbac-place">{{ decor.place }}</span>

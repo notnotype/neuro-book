@@ -125,6 +125,8 @@ watch(
 
 /* ---------- 编排景的右岛 ---------- */
 const arrange = useTemplateRef<InstanceType<typeof StoryBeatArrange>>("arrange");
+// 换了排法就忘掉：再切回多视角、纵排时仍是收着的。
+watch(() => (arrange.value === null ? null : arrangedAs(arrange.value.axis)), () => { openedElsewhere.value = null; });
 const islandPage: ArrangeIslandPage = {
     chapter: () => arrange.value?.activeChapterId ?? null,
     goChapter: (chapter) => arrange.value?.goChapter(chapter),
