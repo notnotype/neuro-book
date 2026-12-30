@@ -599,6 +599,11 @@ onBeforeUnmount(() => {
 onBeforeUnmount(dropPendingFocus);
 
 defineExpose({
+    /** 打开选模型（出错气泡的“换模型”）：有角色时是浮层，没有时把焦点放到下拉的按钮上。 */
+    openModelPicker(): void {
+        if (rolePickerRef.value !== null) rolePickerRef.value.openPicker("");
+        else frameRef.value?.querySelector<HTMLElement>("[data-model-picker]")?.focus();
+    },
     focus(): void {
         if (readonly.value) {
             if (!focusWhenWritable) {
@@ -1195,19 +1200,20 @@ defineExpose({
     gap: 4px;
 }
 
-/* 发送是这一行唯一的主操作：28×28 独立圆键，没字可发时只剩一枚浅灰圆底，有字才亮成强调色；停止用危险色。 */
+/* 发送是这一行唯一的主操作：与旁边 28px 的触发器齐平、同一档圆角。没字可发时退成浅底细边，有字才亮成强调色；停止用危险色。 */
 .acv-composer__primary {
     width: 28px;
     height: 28px;
     border: var(--border-w) solid transparent;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-control);
     background: var(--accent-main);
-    box-shadow: 0 2px 6px -1px color-mix(in srgb, var(--accent-main) 38%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 16%, transparent);
     color: var(--text-inverse);
 }
 
 .acv-composer__primary:disabled {
-    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    border-color: var(--divider);
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
     color: var(--text-muted);
     box-shadow: none;
     opacity: 1;
@@ -1237,7 +1243,7 @@ defineExpose({
     margin-left: -4px;
     padding: 0;
     border: 0;
-    border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
     background: var(--status-danger);
     box-shadow: inset 1px 0 0 color-mix(in srgb, var(--text-inverse) 32%, transparent);
     color: var(--text-inverse);
@@ -1397,8 +1403,8 @@ defineExpose({
     }
 }
 
-/* 更窄（360px 右栏）时把按钮之间的空也收掉，模型名仍完整。 */
-@container (max-width: 350px) {
+/* 更窄（380px 及以下的右栏）时把按钮之间的空也收掉，模型名仍完整。 */
+@container (max-width: 360px) {
     .acv-composer__toolbar {
         gap: 2px;
         padding-inline: 5px;
@@ -1406,6 +1412,13 @@ defineExpose({
 
     .acv-composer__tools {
         gap: 0;
+    }
+}
+
+@container (max-width: 340px) {
+    .acv-composer__toolbar {
+        gap: 0;
+        padding-inline: 3px;
     }
 }
 </style>

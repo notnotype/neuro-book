@@ -557,6 +557,24 @@ defineExpose({
     display: none;
 }
 
+/*
+ * 三段：左边是谁（名牌与快切），右边是看什么（分区），再一道细线隔开新建与“⋯”。分区推到右边，左边名字长短变化时它不动。
+ * 细线原本画在名牌之后，这里挪到分区之后。
+ */
+[data-panel-head]:has([data-messages-new-chat]) [data-panel-head-after] {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+[data-panel-head]:has([data-messages-new-chat]) [data-delegates-switch] {
+    margin-left: auto;
+}
+
+[data-panel-head]:has([data-messages-new-chat]) .acv-head__sep {
+    order: 1;
+    height: 14px;
+}
+
 /* 名牌头像与快切头像同一档圆角。 */
 [data-panel-head]:has([data-bot-quick-switch]) [data-header-avatar] {
     border-radius: 6px;

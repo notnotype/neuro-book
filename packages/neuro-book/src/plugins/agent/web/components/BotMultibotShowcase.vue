@@ -966,7 +966,21 @@ void _headShape;
     overflow: hidden;
 }
 
-/* 与 MessagesHost 同一条：名牌头像与快切头像同一档圆角。 */
+/* 与 MessagesHost 同样的几条：分区推到右边，细线挪到分区之后；名牌头像与快切头像同一档圆角。 */
+.mb-host [data-panel-head-after] {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.mb-host [data-panel-head-after] [data-delegates-switch] {
+    margin-left: auto;
+}
+
+.mb-host [data-panel-head-after] .acv-head__sep {
+    order: 1;
+    height: 14px;
+}
+
 .mb-host [data-panel-head]:has([data-bot-quick-switch]) [data-header-avatar] {
     border-radius: 6px;
 }

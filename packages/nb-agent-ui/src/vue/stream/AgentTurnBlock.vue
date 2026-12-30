@@ -17,6 +17,7 @@ import AgentToolDetail from "../tools/AgentToolDetail.vue";
 import AgentChainBlock from "./AgentChainBlock.vue";
 import AgentCompactionDetail from "./AgentCompactionDetail.vue";
 import AgentDeliveryNotice from "./AgentDeliveryNotice.vue";
+import AgentErrorBubble from "./AgentErrorBubble.vue";
 import AgentMessageAnnotations from "./AgentMessageAnnotations.vue";
 import AgentModelSwitchTrace from "./AgentModelSwitchTrace.vue";
 import AgentUserContent from "./AgentUserContent.vue";
@@ -33,6 +34,8 @@ const props = defineProps<{
     last: boolean;
     /** 运行中逐步展开（processDisclosure 为 live 且这一轮在运行）；交给思维链作为默认展开。 */
     live?: boolean;
+    /** 所在的一轮是最新一轮：出错气泡据此决定给不给重试与换模型。 */
+    latest?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -123,7 +126,7 @@ function isProseNode(step: ToolStep): boolean {
         @action="emit('action', $event)"
     />
 
-    <!-- Agent 说出的 content：浅暖纸气泡，附注在同一个气泡里；错误、轻痕、审批卡各有自己的形态，不进气泡 -->
+    <!-- Agent 说出的 content：暖纸气泡，附注在同一个气泡里；轻痕、审批卡各有自己的形态，不进气泡 -->
     <div
         v-else-if="props.block.kind === 'content'"
         class="acv-block acv-reply"
@@ -256,10 +259,7 @@ function isProseNode(step: ToolStep): boolean {
         />
     </div>
 
-    <p v-else class="acv-block acv-bubble" data-error>
-        <span class="acv-bubble__dot" aria-hidden="true" />
-        <span class="acv-bubble__error-text">{{ text(props.block.message) }}</span>
-    </p>
+    <AgentErrorBubble v-else class="acv-block" :message="props.block.message" :detail="props.block.detail ?? null" :ctx="props.ctx" :latest="props.latest" @action="emit('action', $event)" />
 </template>
 
 <style scoped>
@@ -279,27 +279,24 @@ function isProseNode(step: ToolStep): boolean {
 }
 
 /*
- * 助手的回复气泡：底色比用户气泡浅一档，靠淡描边与一层薄影从纸面浮起。宽度随内容，短句不拉满整行；上限要减掉左缩进：
+ * 助手的回复气泡：温润暖米的纸，细边加一层薄影，与用户气泡同一个形状、同一条左缘，只靠纸色分你我。铺满这一列；上限减掉左缩进，
  * 代码块、表格自己横向滚动，但它们的最小内容宽仍会把气泡撑出列外。
  */
 .acv-reply {
-    align-self: flex-start;
     box-sizing: border-box;
     max-width: calc(100% - var(--nb-agent-block-indent, 24px));
-    padding: 10px 14px;
-    border: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 62%, transparent);
+    padding: 10px 15px;
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--border-color) 82%, transparent);
     border-radius: var(--nb-agent-bubble-radius, var(--radius-panel));
-    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 42%, var(--panel-surface));
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 5%, transparent);
+    background: color-mix(in srgb, var(--bg-subtle) 52%, var(--panel-surface));
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent);
     color: var(--text-main);
     font-size: var(--text-md);
-    line-height: 1.7;
+    line-height: 1.68;
 }
 
-/* 暗色里深浅差压得很近：助手气泡退到只比纸面亮一点，靠描边成形；用户气泡在 AgentConversationTurn 里提一档。 */
 :root[data-nb-appearance="dark"] .acv-reply {
-    border-color: color-mix(in srgb, var(--text-main) 9%, transparent);
-    background: color-mix(in srgb, var(--text-main) 2.5%, var(--panel-surface));
+    background: color-mix(in srgb, var(--surface-elevated) 72%, var(--panel-surface));
 }
 
 /* Markdown 引擎第一次用时才加载，加载前正文是空的：不先露出一个只有内边距的小空泡。 */
@@ -320,40 +317,12 @@ function isProseNode(step: ToolStep): boolean {
 
 /* 运行中的中间 content：比最终回复轻一级，结束后并入思维链。 */
 .acv-reply[data-intermediate] {
-    border-color: transparent;
+    padding: 6px 11px;
+    border-color: var(--divider);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-subtle) 26%, var(--panel-surface));
     box-shadow: none;
-    color: var(--text-secondary);
-}
-
-/* 消息流里的克制故障记号：圆点 + 次级色清晰交代，不与底部悬浮故障纸签叠成两块大横幅。 */
-.acv-bubble[data-error] {
-    display: flex;
-    align-items: flex-start;
-    gap: 7px;
-    margin-top: 0;
-    margin-bottom: 0;
-    padding: 2px 0;
-    border: 0;
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: calc(var(--text-sm) - 1px);
-    line-height: 1.55;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-.acv-bubble__dot {
-    flex-shrink: 0;
-    width: 6px;
-    height: 6px;
-    margin-top: 7px;
-    border-radius: 50%;
-    background: var(--status-danger);
-}
-
-.acv-bubble__error-text {
-    min-width: 0;
-    flex: 1 1 auto;
+    font-size: var(--text-sm);
 }
 
 .acv-notice__row {

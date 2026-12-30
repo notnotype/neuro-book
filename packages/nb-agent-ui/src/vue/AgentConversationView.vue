@@ -530,6 +530,10 @@ function onAction(action: ViewAction) {
         openPreview(action.image);
         return;
     }
+    if (action.type === "model.pick") {
+        composerRef.value?.openModelPicker();
+        return;
+    }
     if (action.type === "work.toggle" && trayShown.value && trayInlineExpandable.value) {
         trayInlineOpen.value = action.open;
         const nextDock = {...readDockState(props.ctx.dockState, true), collapsed: !action.open};

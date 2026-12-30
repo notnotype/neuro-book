@@ -8,6 +8,7 @@ import type {ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelV
 import {useAgentText} from "../host";
 import AgentIcon from "./AgentIcon.vue";
 import AgentModelRow from "./AgentModelRow.vue";
+import AgentThinkingMark from "./AgentThinkingMark.vue";
 import AgentThinkingSky from "./AgentThinkingSky.vue";
 
 const props = withDefaults(defineProps<{
@@ -644,7 +645,11 @@ onBeforeUnmount(() => {
             <AgentIcon v-if="currentRole !== null && usedModel !== null" :icon="currentModelIcon" :size="12" class="acv-role-picker__ticon" />
             <span v-if="usedModel !== null" class="acv-role-picker__used">{{ usedModel }}</span>
         </span>
-        <span v-if="effortText !== null" class="acv-role-picker__level" :class="{'is-following': inherited}">· {{ effortText }}</span>
+        <template v-if="effortText !== null">
+            <span class="acv-role-picker__tsep" aria-hidden="true" />
+            <!-- 与浮层里滑杆的主星、消息头铭牌同一颗星；颜色也同一条规矩：自己选的是金赤，跟随来的是次要色。 -->
+            <span class="acv-role-picker__level" :class="[`is-${props.thinkingStyle}`, {'is-following': inherited}]"><AgentThinkingMark :level="shown!" :inherited="inherited" :sky-style="props.thinkingStyle" :size="13" />{{ effortText }}</span>
+        </template>
         <span class="i-lucide-chevron-down acv-role-picker__chevron" aria-hidden="true" />
     </button>
     <AnchoredPopover ref="popoverRef" :open="open" :anchor="props.anchor ?? triggerRef" side="top" align="end" :side-offset="6" solid>
@@ -736,7 +741,7 @@ onBeforeUnmount(() => {
                                         <template v-if="role.modelLabel !== null">
                                             <AgentIcon :icon="role.modelIcon ?? null" :size="13" />
                                             <span class="acv-role-picker__bound-model" :title="role.modelLabel">{{ role.modelLabel }}</span>
-                                            <span v-if="role.effort !== undefined && role.effort !== null" class="acv-role-picker__fixed">· {{ levelLabel(role.effort) }}</span>
+                                            <span v-if="role.effort !== undefined && role.effort !== null" class="acv-role-picker__fixed"><AgentThinkingMark :level="role.effort" inherited :sky-style="props.thinkingStyle" :size="13" />{{ levelLabel(role.effort) }}</span>
                                         </template>
                                         <span v-else class="is-problem">{{ t("composer.model.unbound") }}</span>
                                     </span>
@@ -902,9 +907,9 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: 4px;
     padding: 0 7px;
-    border: var(--border-w) solid transparent;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 88%, transparent);
     border-radius: var(--radius-control);
-    background: transparent;
+    background: color-mix(in srgb, var(--bg-subtle) 40%, var(--surface-elevated, var(--bg-input)));
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition:
@@ -915,7 +920,8 @@ onBeforeUnmount(() => {
 
 .acv-role-picker__trigger:hover:not(:disabled),
 .acv-role-picker__trigger[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    border-color: var(--border-strong);
+    background: color-mix(in srgb, var(--bg-subtle) 78%, var(--surface-elevated, var(--bg-input)));
     color: var(--text-main);
 }
 
@@ -990,6 +996,14 @@ onBeforeUnmount(() => {
     white-space: nowrap;
 }
 
+/* 380px 及以下的右栏里触发器自己也收紧一点，模型名与档位都写全（容器是输入框，见 AgentConversationComposer）。 */
+@container (max-width: 360px) {
+    .acv-role-picker__trigger {
+        gap: 3px;
+        padding: 0 5px;
+    }
+}
+
 /* 角色名短、又是用户选的那个：窄时先省略实际用的模型。直接选了模型时后面没有别的字，名字不设上限，放不下才省略。 */
 .acv-role-picker__trigger .acv-role-picker__name:not(:last-child) {
     flex-shrink: 0;
@@ -997,11 +1011,25 @@ onBeforeUnmount(() => {
 }
 
 .acv-role-picker__trigger .acv-role-picker__level {
+    display: inline-flex;
     flex: none;
-    color: var(--accent-text);
+    align-items: center;
+    gap: 3px;
+    color: var(--sky-text);
 }
 
-/* 跟随来的档不是用户明确选的：次要色，和明确选的强调色分开。 */
+.acv-role-picker__trigger .acv-role-picker__level.is-eclipse {
+    color: var(--sky-text-eclipse);
+}
+
+.acv-role-picker__tsep {
+    flex: none;
+    width: 1px;
+    height: 11px;
+    background: color-mix(in srgb, var(--text-main) 14%, transparent);
+}
+
+/* 跟随来的档不是用户明确选的：次要色，和明确选的星色分开。 */
 .acv-role-picker__trigger .acv-role-picker__level.is-following {
     color: var(--text-muted);
 }

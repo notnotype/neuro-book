@@ -113,7 +113,6 @@ test("bot 的第一屏：还没说过话的 bot 是头像、名字与她自己�
     await expect(welcome).toHaveCount(0);
     await expect(chat(page).locator("[data-role='assistant'] .acv-role").first()).toHaveText("星璃");
     await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveText("我");
-    await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveClass(/sr-only/);
 
     await removeBot(settingsPage, botId);
     await context.close();
@@ -149,7 +148,6 @@ test("助手 bot 的第一屏：头像、名字“助手”与通用助手自己
     await expect(welcome).toHaveCount(0);
     await expect(chat(page).locator("[data-role='assistant'] .acv-role").first()).toHaveText("通用助手");
     await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveText("我");
-    await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveClass(/sr-only/);
 
     await removeBot(settingsPage, botId);
     await context.close();
