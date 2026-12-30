@@ -16,22 +16,26 @@ import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {StickerResolver} from "@notnotype/nb-markdown";
 
+import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting, imageLocationSetting} from "nbook/plugins/editor/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import type {InlineAiService} from "nbook/plugins/inline-ai/shared/contracts";
 import {filesKey, projectFilesContract} from "nbook/plugins/files/shared/contracts";
-import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {displayLocale, OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {stickerPickerKey, stickerResolverKey} from "nbook/plugins/stickers/shared/contracts";
 import type {StickerPicker} from "nbook/plugins/stickers/shared/contracts";
 import {windowProjectKey} from "nbook/shared/projects";
+import type {SettingDefinition} from "nbook/shared/settings";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 
 import {descriptor} from "../plugin";
+import {ANNOTATIONS_SECTION, completeAnnotationDeclaration, MARKDOWN_ANNOTATIONS_POINT, turnOnAnnotation, validateAnnotation} from "../shared/annotations";
 import {markdownKey, MARKDOWN_SYNTAXES_POINT, validateSyntaxContribution} from "../shared/contracts";
 import type {MarkdownService} from "../shared/contracts";
 import {dialectsPoint} from "../shared/plugin";
 import {propertiesPoint} from "../shared/properties";
+import {annotationSettings, dialogueKind} from "../shared/settings";
 import {colorsPort, markdownColorsKey, markdownColorsStore, memoryColors} from "./colors";
 import type {MarkdownColors} from "./colors";
 import {createMarkdownMedia, markdownMediaKey} from "./media";
@@ -40,6 +44,9 @@ import {createPropertyDescriptions, markdownPropertiesDescribeKey} from "./prope
 import type {DescribeProperty} from "./properties-catalog";
 import {markdownPropertiesOpenKey, memoryPropertiesOpen, propertiesOpenPort, propertiesOpenStore} from "./properties-open";
 import type {PropertiesOpen} from "./properties-open";
+import {AnnotationCatalog, annotationHostKey} from "./parts/annotations/catalog";
+import type {AnnotationHost} from "./parts/annotations/catalog";
+import {createDialogueProvider} from "./parts/annotations/dialogue";
 import {createAssetUrls, markdownAssetsKey} from "./parts/asset-urls";
 import type {AssetUrls} from "./parts/asset-urls";
 import {forwardExpose, PROMPT_EDITOR_METHODS} from "./parts/forward-expose";
@@ -66,6 +73,8 @@ interface Host {
     readonly inlineAi: InlineAiService | null;
     /** 别的插件放在稿面上缘的浮层。 */
     readonly paperEdge: ShallowRef<readonly Component[]>;
+    /** 正文标记：交来的种类与设置（没有设置服务时按缺省，改不了）。 */
+    readonly annotations: AnnotationHost;
 }
 
 /**
@@ -91,6 +100,7 @@ function withHost(host: Host, name: string, load: () => Promise<Component>, fall
             provideToChildren(markdownMediaKey, host.media);
             provideToChildren(markdownPropertiesDescribeKey, host.describeProperty);
             provideToChildren(markdownPaperEdgeKey, host.paperEdge);
+            provideToChildren(annotationHostKey, host.annotations);
             if (host.stickers !== null) provideToChildren(markdownStickersKey, host.stickers);
             if (host.picker !== null) provideToChildren(markdownStickerPickerKey, host.picker);
             if (host.inlineAi !== null) provideToChildren(markdownInlineAiKey, host.inlineAi);
@@ -102,14 +112,15 @@ function withHost(host: Host, name: string, load: () => Promise<Component>, fall
 
 export const markdownBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
-    contributionPoints: [dialectsPoint, propertiesPoint, {id: MARKDOWN_SYNTAXES_POINT, implementation: "required", validate: validateSyntaxContribution}],
+    contributionPoints: [dialectsPoint, propertiesPoint, {id: MARKDOWN_SYNTAXES_POINT, implementation: "required", validate: validateSyntaxContribution}, {id: MARKDOWN_ANNOTATIONS_POINT, implementation: "required", complete: completeAnnotationDeclaration, validate: validateAnnotation, idPrefix: "plugin"}],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: settingsKey, required: false}, {key: windowTextKey, required: false}, {key: stickerResolverKey, required: false}, {key: stickerPickerKey, required: false}, {key: inlineAiKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: settingsKey, required: false}, {key: windowTextKey, required: false}, {key: stickerResolverKey, required: false}, {key: stickerPickerKey, required: false}, {key: inlineAiKey, required: false}, {key: commandServiceKey, required: false}],
         provides: [markdownKey],
-        receives: [MARKDOWN_SYNTAXES_POINT],
+        receives: [MARKDOWN_SYNTAXES_POINT, MARKDOWN_ANNOTATIONS_POINT],
+        contributions: [dialogueKind.contribution],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
             const catalog = new SyntaxCatalog(context.declarations, (id, code, message, error) => {
@@ -151,8 +162,49 @@ export const markdownBrowserPlugin: PluginDefinition = {
             const stickers = await context.services.resolve(stickerResolverKey);
             const picker = await context.services.resolve(stickerPickerKey);
             const inlineAi = await context.services.resolve(inlineAiKey);
+            const commands = await context.services.resolve(commandServiceKey);
+            const execute = (command: string, args: Record<string, unknown> = {}): void => {
+                if (commands.status === "resolved") void commands.instance.execute(command, args);
+            };
+            const annotationCatalog = new AnnotationCatalog(context.declarations, (kind, code, message, error) => {
+                diagnostics.record({level: "warn", event: "markdown.annotations.failed", message, ...(error === undefined ? {} : {error}), data: {kind, code}, source: {plugin: descriptor.id}});
+            });
+            const read = <T,>(setting: SettingDefinition<T>): T => (settings.status === "resolved" ? settings.instance.get(setting) : setting.declaration.default) as T;
+            const annotations: AnnotationHost = {
+                kinds: annotationCatalog.kinds,
+                enabled: () => read(annotationSettings.settings["marks.enabled"]),
+                kindEnabled: (kind) => read(kind.setting),
+                enableKind: async (kind) => {
+                    if (settings.status !== "resolved") return false;
+                    const master = annotationSettings.settings["marks.enabled"];
+                    if (!read(master) && !(await settings.instance.update(master, true)).ok) return false;
+                    if (kind === null || read(kind.setting)) return true;
+                    try {
+                        const provider = kind.provider();
+                        if (provider.enable !== undefined) return await provider.enable();
+                    } catch (error) {
+                        annotations.report(kind.id, "threw", `正文标记 ${kind.id} 打开开关时抛错`, error);
+                        return false;
+                    }
+                    annotations.openSettings();
+                    return true;
+                },
+                washLevel: () => read(annotationSettings.settings["marks.wash"]),
+                inkLevel: () => read(annotationSettings.settings["marks.ink"]),
+                openSettings: () => execute(OPEN_SETTINGS_COMMAND, {section: ANNOTATIONS_SECTION}),
+                execute,
+                report: (kind, code, message, error) => diagnostics.record({level: "warn", event: "markdown.annotations.failed", message, ...(error === undefined ? {} : {error}), data: {kind, code}, source: {plugin: descriptor.id}}),
+            };
+            const straight = annotationSettings.settings["marks.straightQuotes"];
+            const dialogue = createDialogueProvider({
+                enable: async () => settings.status === "resolved" && turnOnAnnotation(settings.instance, dialogueKind.setting),
+                straightQuotes: () => read(straight),
+                onDidChange: (listener) => (settings.status !== "resolved" ? () => undefined : settings.instance.onDidChange((keys) => {
+                    if (keys.has(straight.key)) listener();
+                })),
+            });
             const paperEdge = shallowRef<readonly Component[]>([]);
-            const host: Host = {paperEdge, catalog, assets, report, colors, propertiesOpen, media, describeProperty, stickers: stickers.status === "resolved" ? stickers.instance : null, picker: picker.status === "resolved" ? picker.instance : null, inlineAi: inlineAi.status === "resolved" ? inlineAi.instance : null};
+            const host: Host = {annotations, paperEdge, catalog, assets, report, colors, propertiesOpen, media, describeProperty, stickers: stickers.status === "resolved" ? stickers.instance : null, picker: picker.status === "resolved" ? picker.instance : null, inlineAi: inlineAi.status === "resolved" ? inlineAi.instance : null};
             // nb-markdown 的组件都经 `MarkdownHosted.vue` 挂上，拿到 nbook 的宿主（目标分类、文件图标、语言与诊断）。
             const hosted = (component: string, fallback?: (attrs: Record<string, unknown>) => ReturnType<typeof h>, deferred: readonly string[] = []): Component =>
                 withHost(host, `${component}Host`, async () => (await import("./components/MarkdownHosted.vue")).default, fallback, {component}, deferred);
@@ -174,7 +226,11 @@ export const markdownBrowserPlugin: PluginDefinition = {
                     };
                 },
             };
-            return {services: [provideService(markdownKey, service)], receivers: {[MARKDOWN_SYNTAXES_POINT]: catalog.receiver()}};
+            return {
+                services: [provideService(markdownKey, service)],
+                receivers: {[MARKDOWN_SYNTAXES_POINT]: catalog.receiver(), [MARKDOWN_ANNOTATIONS_POINT]: annotationCatalog.receiver()},
+                contributions: {[MARKDOWN_ANNOTATIONS_POINT]: {[dialogueKind.id]: dialogue}},
+            };
         },
     })],
 };

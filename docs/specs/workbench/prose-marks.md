@@ -1,0 +1,170 @@
+---
+schema: nbook.spec/v1
+kind: behavior
+status: implemented
+capability: workbench.prose-marks
+owners:
+  - nbook.markdown
+  - nbook.canon
+---
+
+# 正文标记
+
+## 目标与非目标
+
+作者在富文本里写正文时，编辑器自动把一些字标出来：设定里的名字垫一层淡底，引号里的对话换一种字色。标记只是显示，不进文件。编辑器只会“在一段文字的一截上画标记”，哪一截、哪一类由插件经贡献点 `markdown.annotations` 交来；内置的两类和第三方的走同一条路。
+
+不承诺：
+
+- 重复用词、疑似写错的名字、伏笔与保密的行下提醒、禅模式。
+- 源码编辑器、只读预览与导出里的标记。
+- 认出对话是谁说的；跨段才闭合的引号；书名号。
+- 章内才登场或改名的人在登场、改名的那一处起就换过来：名字按这一章开头算。
+
+## 术语与参与者
+
+- **一类标记**：一条 `markdown.annotations` 贡献，例如“设定名词”“对话”。
+- **命中**：一段文字里要画的一截。
+- **随手开关**：编辑组标签条右侧的按钮与弹层，只管一个标签页。
+- **马甲**：条目写了 `sameAs`，是另一个条目的另一重身份（[`canon.model`](../canon/model.md)）。
+
+## 输入与前置条件
+
+### 贡献点 `markdown.annotations`
+
+拥有者 `nbook.markdown`，只接受浏览器入口的贡献，要有实现，id 以插件 id 为前缀。声明：
+
+| 字段 | 规则 |
+|---|---|
+| `title` | 随手开关里的名字；省略时按约定键 `annotations.<本地 id>.title` 取 |
+| `channel` | `wash`（字下面的淡底）或 `ink`（只换字色）；两种可以叠在同一截字上 |
+| `setting` | 控制它开不开的设置项的键，是这个插件自己声明的布尔项 |
+| `order` | 随手开关里的先后，小的在前 |
+| `sample` | 随手开关里的样例：`text` 画成标出来的样子，可带 `before`、`after` 与颜色 `tone` |
+| `empty` | 可选。还没有可标的东西时写的一句，可带一个去处（文字与命令 id） |
+
+颜色是一组固定的名字（`rose`、`green`、`indigo`、`amber`、`clay`、`neutral`、`teal`、`pine`），亮暗两套数值归编辑器。`defineAnnotationKind` 从一份定义同时得出设置项与贡献。
+
+实现（类型在 `markdown/web/contracts.ts` 的 `AnnotationProvider`）只收发纯数据，拿不到编辑器与页面元素：
+
+- `scan({binding, address, blocks})` 收到要重算的几段，交回每一处命中：段的 `key`、起止（那一段 `text` 的 UTF-16 下标，半开区间）与颜色。没有命中的段就是清空。
+- `open` 可选，标一份文档之前与每次失效之后调一次，取好依据；交回 `ready` 或 `empty`。
+- `enable` 可选，把自己的开关打开。
+- `onDidInvalidate` 可选，依据变了时叫一声。
+
+段的 `text` 与正文一样长。链接、行内代码、图片与换行的位置是 U+FFFC，不认也不跨过去。代码块、公式不交出。
+
+### 设置
+
+设置窗口“写作与编辑”下的“正文标记”分区（`nbook.markdown.marks`）。各类标记的开关指到这个分区，装上新插件就多出它的行。
+
+| 键 | 缺省 | 层 |
+|---|---|---|
+| `nbook.markdown/marks.enabled` 显示正文标记 | 开 | 用户 |
+| `nbook.markdown/marks.wash` 名字底色深浅 | 轻 | 用户 |
+| `nbook.canon/names.enabled` 标出设定名词 | 开 | 用户、作品 |
+| `nbook.canon/names.aliases` 别名也标 | 开 | 用户、作品 |
+| `nbook.canon/names.kinds` 标哪些种类 | 人物、地点、组织、物品、物种、其他全选 | 用户、作品 |
+| `nbook.canon/names.skipCommon` 不标常用称呼 | 开 | 用户、作品 |
+| `nbook.canon/names.always` 始终标出的名字 | 空 | 作品 |
+| `nbook.canon/names.never` 不标的词 | 空 | 作品 |
+| `nbook.markdown/marks.dialogue` 给引号里的对话着色 | 开 | 用户、作品 |
+| `nbook.markdown/marks.ink` 对话颜色深浅 | 轻 | 用户 |
+| `nbook.markdown/marks.straightQuotes` 直引号也算对话 | 开 | 用户、作品 |
+
+## 输出与可观察行为
+
+### 画法
+
+1. **只是显示**：标记不改文档，不进撤销历史，不让文件变脏，不影响字数、复制、查找与导出。开关标记时字不挪位，行高不变。
+2. **跨格式**：命中跨过粗体、注音等格式时整个标出来，圆角只在两头。
+3. **注音**：命中里有一个字带注音，整个命中的底色都从读音下沿画起，不盖住读音。
+4. **给手写的让位**：作者手写了底色的字不再垫底，手写了字色的字不再换色。选区碰到的命中收起底色，选区离开又回来。查找命中、改稿与保持的选区的样式盖过标记。
+5. **深浅**：光标所在的段底色浓一档。新标出来的淡入 260 毫秒；同一处加长或缩短不再淡入。减弱动态效果时没有过渡；强制配色下不画底色。
+6. **不合格的命中**：越界、空的、切开一个字、段对不上或颜色不认识的只丢那一处，记一条诊断。同一类里重叠的留先开始的，同一处开始的留长的。
+
+### 什么时候算、什么时候撤
+
+7. **打字**：停手 60 毫秒后重算改过的段；一直在打字时每 200 毫秒也算一次。没改过的段不重算。重算之前，旧标记跟着文字走。
+8. **输入法**：选字中途不重画、不重算，选完再算。
+9. **整章**：先算看得见的部分，再分批算其余的，每批至多 8000 字。
+10. **撤下**：设置里关掉、随手开关藏起、插件停用、文档转成只读、标签看不见、换成别的文档时，当场撤掉对应的标记。选字中途推迟到选完。只读与看不见的文档不把文字交给贡献方。
+11. **依据变了**：失效通知之后重新取依据、重标，新结果到之前留着旧的，不闪。
+12. **出错与太慢**：`scan` 超过 250 毫秒、`open` 超过 2 秒或抛错算一次失败，失败的几段清掉，稍后重试。连着三次就清掉这一类并停下，记一条诊断；失效通知、开关或换文档之后重新开始。
+13. **分屏**：同一份文件开在两个组里各算各的，关掉一边不影响另一边。
+
+### 设定名词
+
+14. **来源**：正在写的文件是活页夹里的一章时，用这一章开头有效、已经出场的条目的名字与别名，按这一章所在的世界线读。别的文件不标。写到一半换了世界线的章不标。剧情自己用的条目（设定树里不列的种类）不算名字。
+15. **颜色**：人物 `rose`、地点 `green`、组织 `indigo`、物品 `amber`、物种 `clay`，别的种类 `neutral`。
+16. **长名优先**：从左往右认，同一处取最长的名字，“星瑕城”里不标“星瑕”。“不标的词”照样占位：不标“星瑕城”时，也不标出其中的“星瑕”。
+17. **保守**：单个字的名字一律不标。“先生”“妹妹”“今天”一类常用词缺省不标。写进“始终标出的名字”的不受这两条、种类与别名开关限制，但只对条目真有的名字有效。同时写进两张表时听“不标的词”。拉丁字母与数字的名字要是完整的词，区分大小写。
+18. **同名**：几个条目叫同一个名字时只标一次，不替作者选；它们的颜色不同时用 `neutral`。
+19. **马甲**：马甲只认它自己的名字，不认它的别名。本体的别名里写着马甲名时，这个名字只算马甲的。
+20. **刷新**：设定改了、章表或条目种类变了、断线重连之后，在后台重取名字；和手上的不一样才重标。只保存正文不重取。
+21. **还没有条目**：作品一个条目都没有时是 `empty`，随手开关写“这本书建了条目，名字才会标出来”，带“去建条目”。
+
+### 对话
+
+22. 成对引号里的字换色，引号本身不换。认引号的规则同[全书查找](../search/search.md)的“引号里”：一段一算，嵌套的算在外层里，漏了半边只影响这一段后面的字。关掉“直引号也算对话”后只认弯引号与直角引号。
+
+### 随手开关
+
+23. **按钮**：正文能标时，编辑组标签条右侧有“正文标记”按钮，全都不看时变淡。只读的文档没有它。沉浸写作时照样在。
+24. **弹层**：每类一行，右端写有几处、“已隐藏”、“没有打开”、“还没有”或“暂时标不出来”。点一行藏起或显示；“只看”藏起别的，再点一次全部显示；顶上的总开关管全部。这些只影响这个标签页，关掉标签就恢复，藏了东西时有“恢复”。
+25. **没打开的**：点设置里没有打开的一类，就在设置里打开它。这本书单独关着的，写在这本书上。贡献方没有 `enable` 时改为打开设置窗口的“正文标记”。写不进时弹层里写明。
+
+## 状态与转换
+
+一类标记在一份文档上有四种状态：等第一批结果、`ready`、`empty`、停下（连着失败）。
+
+时序与寿命：
+
+- 同一类在一个标签页上同时至多一个请求；`open` 完成之前不调 `scan`。
+- 失效、关掉或换文档之后，之前发出的请求作废，迟到的结果不画。
+- `binding` 在这份文档接上期间不变，换文档、分屏各不相同；`open` 收到的 `signal` 在这份文档不再标时触发。
+- 插件停用后不再调它的实现，它迟到的失效通知也不算。
+
+## 副作用与数据
+
+随手开关只在内存里，跟着标签页，不存盘。设置写进配置文件（[`settings.configuration`](../settings/configuration.md)）。
+
+## 失败与恢复
+
+诊断事件 `markdown.annotations.failed`，`data` 是 `{kind, code}`：
+
+| 码 | 含义 | 之后 |
+|---|---|---|
+| `setting-missing` | `setting` 不是这个插件声明的布尔设置项 | 这一类不生效 |
+| `unavailable` | 取不到实现 | 这一类停下 |
+| `invalid-hit` | 交来的命中不合格 | 丢掉那几处 |
+| `timeout`、`threw` 或贡献方给的码 | 连着失败三次，停下；抛错另外当场记一条 | 见输出 12 |
+
+## 边界与兼容
+
+公开接口是贡献点 `markdown.annotations`、它的声明与 `AnnotationProvider`、分区 id `nbook.markdown.marks`、`defineAnnotationKind` 与 `turnOnAnnotation`。以后加画法只增加 `channel` 的值。标签条上的按钮经控件合同的 `titleTool` 交给编辑区（[`workbench.editor`](editor.md) 输出 34），编辑区不认识标记。
+
+## 验收与 Smoke
+
+1. Given 一本有“星瑕”“星瑕城”两个条目的书，When 打开写着“**星**瑕到了星瑕城”的一章，Then 标出“星瑕”与“星瑕城”两处，When 在条目页把“星瑕”改名“沈星”，Then 正文里“星瑕”的底色撤掉。
+2. Given 一段“他说：“她喊‘快走’”没说完的“话”，When 打开这一章，Then 只有前一对引号里的字换色，下一段照常。
+3. Given 一段有注音的正文，When 开关正文标记，Then 每一行的位置、高度与读音的位置都不变。
+4. Given 同一章开在两个分屏里，When 在左边藏起“设定名词”，Then 右边照旧；When 关掉左边再打开，Then 又都标出来。
+
+Smoke：`packages/neuro-book/e2e/prose-marks.e2e.ts`。
+
+## 实现合同
+
+- 公开入口：`nbook/plugins/markdown/shared/contracts`（贡献点 id、分区 id、`defineAnnotationKind`、`turnOnAnnotation`）与 `nbook/plugins/markdown/web/contracts` 的类型。
+- owner 与依赖方向：贡献点、画法、调度与随手开关归 `nbook.markdown`；设定名词归 `nbook.canon`，只引前者的公开入口；编辑区只认 `titleTool`。
+- 不变量：标记只有 ProseMirror 装饰，派发的事务没有改动文档的步骤（`session.dom.test.ts`）。
+- 不变量：结果按段落节点记，节点不可变，所以改过的段一定重算，迟到的结果不会画错（`session.dom.test.ts`）。
+- 不变量：设置只由声明它的插件写，编辑器不代写（`annotations.dom.test.ts`）。
+- 不变量：名字的全部分页属于同一个世界版本才一起替换（`name-provider.dom.test.ts`）。
+
+## 证据
+
+- 批准依据：开发者 2026-12 的决定，记在主工作区 master 的 `.agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t21-prose-marks/`。
+- 实现入口：[`markdown/web/parts/annotations/`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/session.ts)、[`markdown/shared/annotations.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/annotations.ts)、[`canon/web/names/`](../../../packages/neuro-book/src/plugins/canon/web/names/name-provider.ts)
+- 合同测试：[`session.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/session.dom.test.ts)、[`annotations.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/annotations.dom.test.ts)、[`name-index.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-index.test.ts)、[`name-provider.dom.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-provider.dom.test.ts)
+- Smoke：[`prose-marks.e2e.ts`](../../../packages/neuro-book/e2e/prose-marks.e2e.ts)

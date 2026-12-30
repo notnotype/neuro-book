@@ -33,6 +33,10 @@ import {usePropertiesOpen} from "../properties-open";
 import MarkdownFindBar from "./find/MarkdownFindBar.vue";
 import MarkdownMenus from "./menus/MarkdownMenus.vue";
 import MarkdownToolbar from "./menus/MarkdownToolbar.vue";
+import {MarkdownAnnotations} from "../parts/annotations/paint";
+import {freshTabState, useAnnotations} from "../parts/annotations/useAnnotations";
+import type {AnnotationTabState} from "../parts/annotations/useAnnotations";
+import "../parts/annotations/annotations.css";
 import {markdownAssetsKey} from "../parts/asset-urls";
 import {markdownPaperEdgeKey} from "../parts/paper-edge";
 import {focusEditorFromBlankArea, useMarkdownPlaceholder} from "../parts/placeholder";
@@ -255,6 +259,8 @@ interface KeptEditor {
     readonly language: MarkdownLanguage;
     /** 扩展里的宿主读它：每次挂载换成这次的 `viewHost`，卸载时清空。 */
     readonly target: HostTarget;
+    /** 这个标签页的正文标记随手开关。 */
+    marks: AnnotationTabState;
 }
 
 // `nb-markdown`：正文的样子与展示器共用（nb-markdown 的 `display/markdown.css`）。
@@ -409,6 +415,17 @@ const onScroll = (): void => {
     if (bound !== null && editor !== null && box !== null && box.clientHeight > 0) bound.rememberTop(topBlock(editor, box));
 };
 
+/** 正文标记（docs/specs/workbench/prose-marks.md）：随手开关的状态随标签的实例槽保留，挂上时取回。 */
+const marksState = shallowRef<AnnotationTabState>(freshTabState());
+const annotations = useAnnotations({state: marksState, readonly: () => props.readonly, visible: () => props.visible, viewport: () => {
+    const box = scroller.value;
+    if (editor === null || box === null || box.clientHeight === 0) return null;
+    const top = topBlock(editor, box);
+    let offset = 0;
+    for (let index = 0; index < top - 1; index += 1) offset += editor.state.doc.child(index).nodeSize;
+    return offset;
+}});
+
 const enter = (binding: TextEditorBinding): void => {
     if (editor === null) return;
     bound = binding;
@@ -439,6 +456,7 @@ const enter = (binding: TextEditorBinding): void => {
     // 第二个参数：停手的计时还没到，或输入法在组字，或属性面板里有还没写回的输入，手里就有没交出的输入（自动保存的“停手后”据此顺延）。
     detach = binding.attach(commitNow, () => timer !== null || editor?.view.composing === true || properties.value?.pending === true);
     refreshOutline(true);
+    annotations?.attach(editor, binding.token, binding.address.value);
     // 换编辑状态走 `updateState`，不产生事务。
     editingVersion.value += 1;
 };
@@ -467,6 +485,7 @@ const leave = (binding: TextEditorBinding): void => {
         closeInlineDraft(editor);
         findBar.value?.hide(false);
         clearFind(editor);
+        annotations?.detach();
         view.state = editor.state;
         view.scroll = scroller.value?.scrollTop ?? 0;
     }
@@ -740,6 +759,7 @@ const handle: EditorControlHandle = {
     })}}),
     outline,
     revealHeading,
+    ...(annotations === null ? {} : {titleTool: annotations.titleTool}),
     // 不滚动：Tiptap 缺省聚焦后滚到光标，会把切回、重新打开时恢复好的视野拉走（输出 10、74）。
     // Tiptap 的 `focus` 下一帧才真的聚焦，这中间敲的字会丢，所以先直接聚焦视图。
     focus: () => {
@@ -880,8 +900,10 @@ const onSelection = (): void => {
 };
 const onTransaction = ({transaction}: {transaction: Transaction}): void => {
     if (transaction.docChanged || transaction.selectionSet || transaction.storedMarksSet) editingVersion.value += 1;
+    annotations?.transaction(transaction);
     if (transaction.getMeta(FRONTMATTER_REQUEST) === true) requestNewProperty();
 };
+const onCompositionEnd = (): void => annotations?.session.compositionEnd();
 const onFocus = (): void => emit("focus", true);
 /** 焦点从查找框去了别处：替换过的字照正文失焦那样交出并算离开；回到正文的不算。 */
 const onFindLeave = (to: Element | null): void => {
@@ -929,6 +951,7 @@ onMounted(() => {
         editor = kept.editor;
         language = kept.language;
         hostTarget = kept.target;
+        marksState.value = kept.marks;
         hostTarget.current = viewHost;
         hostTarget.placeholder = () => effectivePlaceholder.value;
         editor.mount(root.value);
@@ -938,12 +961,12 @@ onMounted(() => {
         const target: HostTarget = {current: viewHost, placeholder: () => effectivePlaceholder.value};
         const created = new Editor({
             element: root.value,
-            extensions: createMarkdownEditorExtensions({language: current, placeholder: () => target.placeholder(), host: indirectHost(target), commentMarkerLabel: menus === null ? null : menus.label("commentMarker")}),
+            extensions: [...createMarkdownEditorExtensions({language: current, placeholder: () => target.placeholder(), host: indirectHost(target), commentMarkerLabel: menus === null ? null : menus.label("commentMarker")}), MarkdownAnnotations],
             editable: !props.readonly,
             editorProps: {attributes: attributes()},
         });
         // 标记为原始对象：槽被包进响应式（测试工具把属性深度代理）时，编辑器实例不能被代理，否则它内部的原生对象（MutationObserver）方法调用失败。
-        props.host.state = markRaw({editor: created, language: current, target} satisfies KeptEditor);
+        props.host.state = markRaw({editor: created, language: current, target, marks: marksState.value} satisfies KeptEditor);
         props.host.dispose = () => created.destroy();
         editor = created;
         language = current;
@@ -961,6 +984,13 @@ onMounted(() => {
     emit("ready", handle);
 });
 
+watch(marksState, (marks) => {
+    if (props.host.state !== null) (props.host.state as KeptEditor).marks = marks;
+});
+watch(() => props.binding?.address.value, (address, previous) => {
+    // 改名、移动文件：绑定没换，地址换了，按地址取的词表要重来。
+    if (editor !== null && bound !== null && address !== undefined && previous !== undefined && bound === props.binding) annotations?.attach(editor, bound.token, address);
+});
 watch(() => props.label, () => editor?.setOptions({editorProps: {attributes: attributes()}}));
 
 onBeforeUnmount(() => {
@@ -987,7 +1017,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="shell" @keydown="onFindKeys" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="lineWidth" :data-first-line-indent="firstLineIndent ? '' : undefined">
+    <div ref="shell" @keydown="onFindKeys" class="markdown-control-root relative flex h-full w-full flex-col" :style="[paperStyle, annotations?.style.value]" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="lineWidth" :data-first-line-indent="firstLineIndent ? '' : undefined">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
             <Transition name="nb-ui-expand" :css="toolbarMotion">
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
@@ -1006,7 +1036,7 @@ onBeforeUnmount(() => {
             <div ref="paper" class="markdown-control">
                 <div ref="head" class="markdown-control__anchor"></div>
                 <MarkdownProperties v-if="showProperties && frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
-                <div ref="root" @keydown="onBodyKeydown"></div>
+                <div ref="root" @keydown="onBodyKeydown" @compositionend="onCompositionEnd"></div>
                 <div ref="foot" class="markdown-control__anchor"></div>
             </div>
         </div>

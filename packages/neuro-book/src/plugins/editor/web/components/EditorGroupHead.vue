@@ -4,6 +4,7 @@ import {Button, ContextMenu, IconButton} from "@notnotype/nb-ui/components";
 import type {ContextMenuItem} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
+import type {Component} from "vue";
 
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
 import TitleActions from "nbook/ui/menus/TitleActions.vue";
@@ -61,11 +62,13 @@ const props = withDefaults(defineProps<{
     frameActions?: ReadonlyArray<PanelFrameControl>;
     /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，直连 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null。 */
     toolbarToggle?: {readonly active: boolean; readonly label: string} | null;
+    /** 活动控件自己的标题按钮（控件合同的 `titleTool`）；没有为 null。沉浸态照样画。 */
+    titleTool?: Component | null;
     /** 画不画标签条那一行；场景的主画布不画（docs/specs/ui/workbench-shell.md 输出 46），提示条照样有。 */
     strip?: boolean;
     /** 这个标签列不列进标签条：场景只列属于它的。不给时全都列。 */
     tabShown?: ((tabId: string) => boolean) | undefined;
-}>(), {strip: true, tabShown: undefined, pages: null, titleActions: null, tabMenu: null, wrapTabs: false, draggingTab: null, leadingAction: null, frameActions: () => [], toolbarToggle: null});
+}>(), {strip: true, tabShown: undefined, pages: null, titleActions: null, tabMenu: null, wrapTabs: false, draggingTab: null, leadingAction: null, frameActions: () => [], toolbarToggle: null, titleTool: null});
 
 const emit = defineEmits<{
     (event: "intent", intent: EditorIntent): void;
@@ -185,9 +188,13 @@ onBeforeUnmount(() => {
 
 /** `Aa` 快捷钮占位宽度（含左侧留白）：算标题动作最多放几个按钮时先扣掉它。 */
 const TOOLBAR_TOGGLE_WIDTH = 34;
+/** 控件的标题按钮占位宽度（28 加两侧留白）。 */
+const TITLE_TOOL_WIDTH = 32;
 /** 除了“⋯”、一张标签与“全部标签”按钮就不剩多少时，Aa 快捷钮也收起（editor.md 输出 34）。 */
 const showToolbarToggle = computed(() => props.toolbarToggle !== null && (stripWidth.value === null || stripWidth.value >= EDITOR_TAB_STRIP_MIN + 50));
-const titleBudgetWidth = computed(() => (stripWidth.value === null ? null : Math.max(0, stripWidth.value - (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0))));
+/** 和 Aa 同一个道理：窄到放不下时先让它，标签要紧。 */
+const showTitleTool = computed(() => props.titleTool !== null && (stripWidth.value === null || stripWidth.value >= EDITOR_TAB_STRIP_MIN + 50 + (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0)));
+const titleBudgetWidth = computed(() => (stripWidth.value === null ? null : Math.max(0, stripWidth.value - (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0) - (showTitleTool.value ? TITLE_TOOL_WIDTH : 0))));
 /** 标签都按全名摆要多宽，标签条给。多行时放不下就换行，标题动作只让出一张标签的位置。 */
 const tabsWant = ref(0);
 const titleReserve = computed(() => editorTitleReserve(props.wrapTabs ? EDITOR_TAB_ROW_WANTS : tabsWant.value));
@@ -257,6 +264,9 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
                 @mousedown.prevent
                 @click="emit('toggle-toolbar')"
             >Aa</button>
+            <div v-if="showTitleTool" class="editor-group-head__tool" data-editor-title-tool data-no-drag>
+                <component :is="titleTool" />
+            </div>
             <TitleActions
                 v-if="hasTitleActions"
                 class="editor-group-head__title-actions select-none"
@@ -344,7 +354,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
     overflow: hidden;
 }
 
-.editor-group-head__strip--rows > :is(.editor-group-head__aa, .editor-group-head__title-actions, .editor-group-head__frame) {
+.editor-group-head__strip--rows > :is(.editor-group-head__aa, .editor-group-head__tool, .editor-group-head__title-actions, .editor-group-head__frame) {
     align-self: flex-end;
     margin-block: 0 5px;
 }
@@ -373,6 +383,11 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
+.editor-group-head__tool {
+    flex: none;
+    margin-top: 9px;
+    margin-inline-end: 4px;
+}
 .editor-group-head__aa:hover {
     background: var(--bg-hover);
     color: var(--text-main);

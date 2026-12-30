@@ -1,0 +1,278 @@
+/**
+ * 正文标记的画法与调度（docs/specs/workbench/prose-marks.md）：happy-dom 里真实的 Tiptap 编辑器加全部语法扩展，正文经编解码器读入；
+ * 时钟由用例推进。命中由用例给的贡献方交来，对话用真实的那一份。
+ */
+
+import {Editor} from "@tiptap/core";
+import {TextSelection} from "@tiptap/pm/state";
+import {closeHistory, undo} from "@tiptap/pm/history";
+import {afterEach, describe, expect, it} from "vitest";
+
+import {defaultChipEnv} from "@notnotype/nb-markdown/chip";
+import {createMarkdownEditorExtensions} from "@notnotype/nb-markdown/editor";
+import {codecFor, defaultMarkdownLanguage} from "@notnotype/nb-markdown/language";
+import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
+import type {AnnotationHit, AnnotationProvider, AnnotationRequest} from "../../contracts";
+import type {ActiveAnnotation} from "./catalog";
+import {createDialogueProvider} from "./dialogue";
+import {MarkdownAnnotations} from "./paint";
+import {AnnotationSession, INPUT_IDLE_MS, INPUT_MAX_MS, SCAN_TIMEOUT_MS} from "./session";
+
+const language = defaultMarkdownLanguage();
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+    for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+function kindOf(id: string, channel: "wash" | "ink", provider: AnnotationProvider): ActiveAnnotation {
+    return {id, declaration: {title: id, channel, setting: "test/on", order: 1, sample: {text: "样", tone: "rose"}}, setting: {} as ActiveAnnotation["setting"], provider: () => provider};
+}
+
+/** 把给定的词都标出来；`words` 换了以后 `changed()`。 */
+function wordProvider(words: string[]) {
+    const listeners = new Set<() => void>();
+    const requests: AnnotationRequest[] = [];
+    const provider: AnnotationProvider = {
+        scan: async (request) => {
+            requests.push(request);
+            const hits: AnnotationHit[] = [];
+            for (const {key, text} of request.blocks) for (const word of words) for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + word.length)) hits.push({block: key, from: at, to: at + word.length, tone: "rose"});
+            return {ok: true, value: hits};
+        },
+        onDidInvalidate: (listener) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+    };
+    return {provider, requests, listeners, change: (...next: string[]) => {
+        words.splice(0, words.length, ...next);
+        for (const listener of listeners) listener();
+    }};
+}
+
+const dialogue = (straight = true): ActiveAnnotation => kindOf("test.dialogue", "ink", createDialogueProvider({straightQuotes: () => straight, enable: async () => true, onDidChange: () => () => undefined}));
+
+function open(markdown: string, kinds: ReadonlyArray<ActiveAnnotation>, binding = "甲") {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const editor = new Editor({element: host, extensions: [...createMarkdownEditorExtensions({language, placeholder: "", host: {base: () => null, assets: null, chips: defaultChipEnv}, commentMarkerLabel: null}), MarkdownAnnotations]});
+    editor.commands.setContent(codecFor(editor.schema, language).read(markdown).doc.toJSON());
+    const clock = new ManualClock();
+    const problems: string[] = [];
+    const session = new AnnotationSession({clock, viewport: () => null, changed: () => undefined, report: (_kind, code) => problems.push(code)});
+    editor.on("transaction", ({transaction}) => session.transaction(transaction));
+    session.attach(editor, binding, "project://a.md", kinds);
+    cleanups.push(() => {
+        session.detach();
+        editor.destroy();
+        host.remove();
+    });
+    /** 画着的字，连着的几片并成一处。 */
+    const marked = (channel: "wash" | "ink" = "wash"): string[] => [...host.querySelectorAll(`.nb-mark-${channel}`)].map((item) => item.textContent ?? "");
+    const settledTo = (expected: readonly string[], channel: "wash" | "ink" = "wash") => waitUntil(`画成 ${expected.join("、")}`, () => (JSON.stringify(marked(channel)) === JSON.stringify(expected) ? true : null));
+    /** 在文字 `after` 后面打字。 */
+    const type = (after: string, text: string): void => {
+        let at = -1;
+        editor.state.doc.descendants((node, pos) => {
+            const found = node.isText ? node.text!.indexOf(after) : -1;
+            if (at < 0 && found >= 0) at = pos + found + after.length;
+        });
+        editor.view.dispatch(editor.state.tr.insertText(text, at));
+    };
+    return {editor, host, clock, session, problems, marked, settledTo, type};
+}
+
+describe("画法", () => {
+    it("名字跨过粗体照样整个标出来，两头才有圆角", async () => {
+        const {host, settledTo} = open("见到星**瑕**了\n", [kindOf("a", "wash", wordProvider(["星瑕"]).provider)]);
+        await settledTo(["星", "瑕"]);
+        const [first, last] = [...host.querySelectorAll(".nb-mark-wash")];
+        expect([first!.classList.contains("nb-mark-start"), first!.classList.contains("nb-mark-end")]).toEqual([true, false]);
+        expect([last!.classList.contains("nb-mark-start"), last!.classList.contains("nb-mark-end")]).toEqual([false, true]);
+    });
+
+    it("名字里一个字有注音：整个名字标出来，底色都避开读音，读音原样还在", async () => {
+        const {host, settledTo} = open("见到星<ruby text=\"xiá\">瑕</ruby>了\n", [kindOf("a", "wash", wordProvider(["星瑕"]).provider)]);
+        await settledTo(["星", "瑕"]);
+        expect([...host.querySelectorAll(".nb-mark-wash")].every((item) => item.classList.contains("nb-mark-ruby"))).toBe(true);
+        expect(host.querySelector("rt")?.textContent).toBe("xiá");
+        expect(host.querySelector("rt")?.closest(".nb-mark-wash")).toBeNull();
+    });
+
+    it("台词里的名字两种画法都在", async () => {
+        const {host, settledTo} = open("“给星瑾”她说\n", [kindOf("a", "wash", wordProvider(["星瑾"]).provider), dialogue()]);
+        await settledTo(["给", "星瑾"], "ink");
+        expect(host.querySelector(".nb-mark-wash")?.classList.contains("nb-mark-ink")).toBe(true);
+    });
+
+    it("手写了底色的字不再垫底，手写了字色的字不再换色；行内代码与链接里的不认", async () => {
+        const {settledTo, marked} = open("<mark style=\"background-color: #ffee00\">星瑕</mark>与星瑕，`星瑕`，[星瑕](https://a.b)。“<span style=\"color: #ff0000\">红</span>黑”\n", [kindOf("a", "wash", wordProvider(["星瑕"]).provider), dialogue()]);
+        await settledTo(["黑"], "ink");
+        await settledTo(["星瑕"]);
+        expect(marked().length).toBe(1);
+    });
+
+    it("选区碰到的名字收起底色，放开又回来；光标所在的段另有记号", async () => {
+        const {editor, host, settledTo} = open("星瑕来了\n\n星瑕走了\n", [kindOf("a", "wash", wordProvider(["星瑕"]).provider)]);
+        await settledTo(["星瑕", "星瑕"]);
+        editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 2, 4)));
+        expect([...host.querySelectorAll(".nb-mark-wash")].map((item) => item.classList.contains("nb-mark-yield"))).toEqual([true, false]);
+        editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 9)));
+        expect(host.querySelectorAll(".nb-mark-yield").length).toBe(0);
+        expect(host.querySelector(".nb-mark-here")?.textContent).toBe("星瑕走了");
+    });
+
+    it("不进文档、不进撤销：标完以后正文没变，撤销退的是作者打的字", async () => {
+        const {editor, clock, settledTo, type} = open("星瑕来了\n", [kindOf("a", "wash", wordProvider(["星瑕"]).provider)]);
+        await settledTo(["星瑕"]);
+        const before = editor.state.doc.toJSON();
+        // 载入正文与打字离得太近，撤销历史会并成一步。
+        editor.view.dispatch(closeHistory(editor.state.tr));
+        type("来了", "，星瑕");
+        clock.advance(INPUT_IDLE_MS);
+        await settledTo(["星瑕", "星瑕"]);
+        expect(editor.getHTML()).not.toContain("nb-mark");
+        undo(editor.state, editor.view.dispatch);
+        expect(editor.state.doc.toJSON()).toEqual(before);
+    });
+});
+
+describe("对话", () => {
+    it("嵌套的引号算在外层里，引号本身不着色；漏了半边的不染这一段后面，也不染下一段", async () => {
+        const {settledTo} = open("他说：“她喊‘快走’就跑了。”然后“没说完\n\n下一段“好”\n", [dialogue()]);
+        await settledTo(["她喊‘快走’就跑了。", "好"], "ink");
+    });
+
+    it("直引号按设置认或不认", async () => {
+        const on = open("他说 \"好\"，“行”\n", [dialogue(true)]);
+        await on.settledTo(["好", "行"], "ink");
+        const off = open("他说 \"好\"，“行”\n", [dialogue(false)]);
+        await off.settledTo(["行"], "ink");
+    });
+});
+
+describe("调度", () => {
+    it("连着打字：停手才算；一直不停也在上限内算一次，而且只算改过的段", async () => {
+        const words = wordProvider(["星瑕"]);
+        const {clock, settledTo, type} = open("甲\n\n星瑕\n", [kindOf("a", "wash", words.provider)]);
+        await settledTo(["星瑕"]);
+        const asked = words.requests.length;
+        let typed = "甲";
+        for (let at = 0; at < INPUT_MAX_MS - 20; at += 20) {
+            type(typed, "字");
+            typed += "字";
+            clock.advance(20);
+        }
+        expect(words.requests.length).toBe(asked);
+        type(typed, "字");
+        clock.advance(20);
+        await waitUntil("一直在打字也算了一次", () => (words.requests.length === asked + 1 ? true : null));
+        expect(words.requests.at(-1)!.blocks.map(({text}) => text)).toEqual([`${typed}字`]);
+    });
+
+    it("输入法选字中途不派发事务、不重算，选完再算", async () => {
+        const words = wordProvider(["星瑕"]);
+        const {editor, clock, session, settledTo, type} = open("甲\n", [kindOf("a", "wash", words.provider)]);
+        await waitUntil("第一遍算完", () => (words.requests.length === 1 ? true : null));
+        let composing = true;
+        Object.defineProperty(editor.view, "composing", {configurable: true, get: () => composing});
+        type("甲", "星瑕");
+        const during: string[] = [];
+        const watch = (): void => void during.push("事务");
+        editor.on("transaction", watch);
+        clock.advance(INPUT_MAX_MS * 5);
+        await Promise.resolve();
+        editor.off("transaction", watch);
+        expect({during, asked: words.requests.length}).toEqual({during: [], asked: 1});
+        composing = false;
+        session.compositionEnd();
+        clock.advance(INPUT_IDLE_MS);
+        await settledTo(["星瑕"]);
+    });
+
+    it("改名：失效以后整份重标，旧名字不留", async () => {
+        const words = wordProvider(["星瑕"]);
+        const {settledTo} = open("星瑕与星瑾\n", [kindOf("a", "wash", words.provider)]);
+        await settledTo(["星瑕"]);
+        words.change("星瑾");
+        await settledTo(["星瑾"]);
+    });
+
+    it("插件停用：当场撤掉它的，别的留着，也不再听它的失效通知", async () => {
+        const words = wordProvider(["星瑕"]);
+        const names = kindOf("a", "wash", words.provider);
+        const talk = dialogue();
+        const {session, marked, settledTo} = open("星瑕说“好”\n", [names, talk]);
+        await settledTo(["星瑕"]);
+        await settledTo(["好"], "ink");
+        session.use([talk]);
+        expect({wash: marked(), ink: marked("ink"), listeners: words.listeners.size}).toEqual({wash: [], ink: ["好"], listeners: 0});
+    });
+
+    it("迟到的结果不画：算到一半这一段改了，画的是新一段的结果", async () => {
+        const waiting: Array<() => void> = [];
+        const inner = wordProvider(["星瑕"]).provider;
+        const slow: AnnotationProvider = {scan: async (request, signal) => {
+            const result = await inner.scan(request, signal);
+            await new Promise<void>((resolve) => waiting.push(resolve));
+            return result;
+        }};
+        const {clock, settledTo, marked, type} = open("甲星瑕\n", [kindOf("a", "wash", slow)]);
+        await waitUntil("第一次在算", () => (waiting.length === 1 ? true : null));
+        type("甲星", "x");
+        waiting[0]!();
+        await waitUntil("第二次在算", () => {
+            clock.advance(INPUT_IDLE_MS / 10);
+            return waiting.length === 2 ? true : null;
+        });
+        expect(marked()).toEqual([]);
+        waiting[1]!();
+        type("x", "星瑕");
+        clock.advance(INPUT_IDLE_MS);
+        await waitUntil("第三次在算", () => (waiting.length === 3 ? true : null));
+        waiting[2]!();
+        await settledTo(["星瑕"]);
+    });
+
+    it("太慢：超时按失败算，连着三次就清掉并停下，记一次诊断；失效通知让它重新开始", async () => {
+        const words = wordProvider(["星瑕"]);
+        let stuck = false;
+        const provider: AnnotationProvider = {...words.provider, scan: (request, signal) => (stuck ? new Promise(() => undefined) : words.provider.scan(request, signal))};
+        const {clock, session, problems, settledTo, type} = open("星瑕\n\n星瑕\n", [kindOf("a", "wash", provider)]);
+        await settledTo(["星瑕", "星瑕"]);
+        stuck = true;
+        type("星瑕", "来");
+        await waitUntil("停下", () => {
+            clock.advance(SCAN_TIMEOUT_MS);
+            return session.status("a") === "failed" ? true : null;
+        });
+        await settledTo([]);
+        expect(problems).toEqual(["timeout"]);
+        stuck = false;
+        words.change("星瑕");
+        await settledTo(["星瑕", "星瑕"]);
+    });
+
+    it("交来的命中越界、切开一个字、段不对：只丢那一处，别的照画", async () => {
+        const provider: AnnotationProvider = {scan: async ({blocks}) => ({ok: true, value: blocks.flatMap(({key}) => [
+            {block: key, from: 0, to: 2, tone: "rose" as const}, {block: key, from: 1, to: 99, tone: "rose" as const}, {block: key, from: 2, to: 3, tone: "rose" as const}, {block: "没有", from: 0, to: 1, tone: "rose" as const},
+        ])})};
+        const {problems, settledTo} = open("星瑕𠮷\n", [kindOf("a", "wash", provider)]);
+        await settledTo(["星瑕"]);
+        expect(problems).toEqual(["invalid-hit"]);
+    });
+
+    it("两个分屏各算各的：代号不同，关掉一边不影响另一边", async () => {
+        const words = wordProvider(["星瑕"]);
+        const names = kindOf("a", "wash", words.provider);
+        const left = open("星瑕\n", [names], "左");
+        const right = open("星瑕\n", [names], "右");
+        await left.settledTo(["星瑕"]);
+        await right.settledTo(["星瑕"]);
+        expect(new Set(words.requests.map(({binding}) => binding))).toEqual(new Set(["左", "右"]));
+        left.session.detach();
+        expect({left: left.marked(), right: right.marked()}).toEqual({left: [], right: ["星瑕"]});
+    });
+});

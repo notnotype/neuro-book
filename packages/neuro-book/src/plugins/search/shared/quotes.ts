@@ -86,7 +86,12 @@ function mergeRanges(ranges: ReadonlyArray<readonly [number, number]>): Array<re
     return merged;
 }
 
-export function parseParagraphQuotes(visibleText: string): ParagraphQuoteMap {
+export interface QuoteParseOptions {
+    /** 认不认直引号（`"`、`'` 与它们的全角写法）；缺省认。不认时它们是普通的字，不开也不关。 */
+    readonly straight?: boolean;
+}
+
+export function parseParagraphQuotes(visibleText: string, options: QuoteParseOptions = {}): ParagraphQuoteMap {
     if (visibleText.length === 0 || !hasAnyQuoteCode(visibleText)) {
         return EMPTY_QUOTE_MAP;
     }
@@ -122,7 +127,7 @@ export function parseParagraphQuotes(visibleText: string): ParagraphQuoteMap {
                 i += 1;
                 continue;
             }
-            if ((code === 0x22 || code === 0xff02 || code === 0x27 || code === 0xff07) && !isIntrawordApostrophe(visibleText, i, code)) {
+            if (options.straight !== false && (code === 0x22 || code === 0xff02 || code === 0x27 || code === 0xff07) && !isIntrawordApostrophe(visibleText, i, code)) {
                 const closeAt = findMatchingStraightQuote(visibleText, i + 1, code);
                 if (closeAt !== -1) {
                     if (closeAt > i + 1) inside.push([i + 1, closeAt]);

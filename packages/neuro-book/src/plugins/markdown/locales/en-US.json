@@ -107,5 +107,67 @@
             "network": "Can't reach the model service",
             "provider": "The model returned nothing this time; try again"
         }
+    },
+    "annotations": {
+        "dialogue": {
+            "title": "Dialogue",
+            "sample": "Hello"
+        },
+        "menu": {
+            "title": "Text marks",
+            "all": "Show text marks in this tab",
+            "count": "{{count}}",
+            "hidden": "Hidden",
+            "off": "Off",
+            "empty": "None yet",
+            "failed": "Unavailable",
+            "only": "Only",
+            "hint": "Click to hide, click again to show",
+            "tabOnly": "This tab only, until you close it",
+            "reset": "Reset",
+            "saveFailed": "Could not save the setting",
+            "settings": "Text mark settings…"
+        }
+    },
+    "settingsSections": {
+        "marks": {
+            "title": "Text marks",
+            "keywords": "highlight, colour, names, dialogue colour"
+        }
+    },
+    "settings": {
+        "marks": {
+            "enabled": {
+                "title": "Show text marks"
+            },
+            "wash": {
+                "title": "Name highlight strength",
+                "choices": {
+                    "light": {
+                        "title": "Light"
+                    },
+                    "standard": {
+                        "title": "Standard"
+                    }
+                }
+            },
+            "dialogue": {
+                "title": "Colour dialogue inside quotes"
+            },
+            "ink": {
+                "title": "Dialogue colour strength",
+                "choices": {
+                    "light": {
+                        "title": "Light"
+                    },
+                    "standard": {
+                        "title": "Standard"
+                    }
+                }
+            },
+            "straightQuotes": {
+                "title": "Treat straight quotes as dialogue"
+            }
+        }
     }
 }

@@ -5,7 +5,7 @@
  */
 
 import {mount} from "@vue/test-utils";
-import {nextTick} from "vue";
+import {h, markRaw, nextTick} from "vue";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
@@ -59,6 +59,17 @@ describe("EditorGroupHead 的标签名字（输出 56、78）", () => {
         await nextTick();
         expect(labels()).toEqual(["00003-雨.md", "00007-雨.md"]);
         expect(hints()).toEqual([]);
+    });
+});
+
+describe("EditorGroupHead 的控件按钮（输出 34）", () => {
+    it("控件交出组件时画在标签条右侧，收回时没有；沉浸时（没有标题动作）照样画", async () => {
+        const {wrapper} = mounted();
+        expect(wrapper.find("[data-editor-title-tool]").exists()).toBe(false);
+        await wrapper.setProps({titleTool: markRaw({render: () => h("button", "标记")}), titleActions: null});
+        expect(wrapper.get("[data-editor-title-tool]").text()).toBe("标记");
+        await wrapper.setProps({titleTool: null});
+        expect(wrapper.find("[data-editor-title-tool]").exists()).toBe(false);
     });
 });
 

@@ -36,7 +36,7 @@ export type {
     SearchSpanMatch,
 } from "./folding";
 export {classifyHitQuoteMode, matchesQuoteMode, parseParagraphQuotes} from "./quotes";
-export type {HitQuoteClassification, ParagraphQuoteMap, SearchQuoteMode} from "./quotes";
+export type {HitQuoteClassification, ParagraphQuoteMap, QuoteParseOptions, SearchQuoteMode} from "./quotes";
 
 /** 搜索域贡献点 id（项目实例）。 */
 export const SEARCH_PROVIDERS_POINT = "search.providers";
