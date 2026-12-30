@@ -71,6 +71,16 @@ describe("稿纸", () => {
         expect([paper(set).getPropertyValue("--paper-font"), paper(set).getPropertyValue("--paper-font-size"), paper(set).getPropertyValue("--paper-line-height")]).toEqual(["霞鹜文楷", "22px", "1.6"]);
     });
 
+    it("段首空两格缺省开：示例带首行缩进；关掉写进设置，示例跟着顶格", async () => {
+        const page = await open(TypographyPage);
+        const preview = () => page.wrapper.get("[data-typography-preview]").attributes("data-first-line-indent");
+        expect(preview()).toBeDefined();
+        await page.wrapper.get("[data-typography-indent] [role='switch']").trigger("click");
+        await flushPromises();
+        expect(preview()).toBeUndefined();
+        expect(page.settings.get(markdownSettings["markdown.firstLineIndent"])).toBe(false);
+    });
+
     it("选一种字体就写下它的写法；自己填的显示在框里、上面没有一项选中，清空后回到跟随主题", async () => {
         const page = await open(TypographyPage);
         await choose(page.wrapper.get("[data-typography-font]"), "楷体");

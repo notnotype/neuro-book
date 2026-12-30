@@ -73,6 +73,8 @@ const paperStyle = computed(() => {
 });
 const showProperties = computed(() => paperOptions?.value.showProperties ?? true);
 const lineWidth = computed(() => paperOptions?.value.lineWidth ?? "standard");
+/** 段首空两格；没有注入时（Lab）跟设置的缺省一样开着。 */
+const firstLineIndent = computed(() => paperOptions?.value.firstLineIndent ?? true);
 const toolbarTarget = computed(() => (menus?.toolbarPlacement.value === "merged" ? (toolbarSlot?.value as HTMLElement | null | undefined) ?? null : null));
 const catalog = inject(syntaxCatalogKey, null);
 if (catalog === null) throw new Error("MarkdownControl 要由 nbook.markdown 交出的组件挂上：缺少方言目录（syntaxCatalogKey）");
@@ -985,7 +987,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="shell" @keydown="onFindKeys" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="lineWidth">
+    <div ref="shell" @keydown="onFindKeys" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="lineWidth" :data-first-line-indent="firstLineIndent ? '' : undefined">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
             <Transition name="nb-ui-expand" :css="toolbarMotion">
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
@@ -1176,6 +1178,18 @@ onBeforeUnmount(() => {
     letter-spacing: var(--markdown-paper-tracking, 0.01em);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+/*
+ * 段首空两格：哪些段落算正文由 `nb-markdown` 挂的记号定。`text-indent` 会被继承，段里的 inline-block（批注小符号、引用小块、表情）
+ * 会跟着把自己的内容推开，所以子元素归零。空段占位文字是 `::before`，不归零：它要和缩进后的光标对齐。
+ */
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(p.nb-prose-indent) {
+    text-indent: 2em;
+}
+
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(p.nb-prose-indent > *) {
+    text-indent: 0;
 }
 
 .markdown-control :deep(p.is-editor-empty:first-child::before) {

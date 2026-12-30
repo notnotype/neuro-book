@@ -23,6 +23,7 @@ import type {EditorView} from "@tiptap/pm/view";
 
 import {draftHunks, draftParagraphs} from "./draft-hunks";
 import type {DraftHunk} from "./draft-hunks";
+import {inProse, PROSE_INDENT_CLASS} from "./prose-indent";
 
 /** 行内的原子节点（图片、表情、看不懂的标签）在交给模型的原文里读成这个字符，占一个位置。 */
 export const DRAFT_ATOM = "\uFFFC";
@@ -127,12 +128,14 @@ function inlineContent(schema: Schema, text: string, marks: readonly Mark[] = []
     return text.split(/(\*[^*\n]+\*)/u).filter((part) => part !== "").map((part) => (/^\*[^*\n]+\*$/u.test(part) ? schema.text(part.slice(1, -1), italic.create().addToSet(marks)) : schema.text(part, marks)));
 }
 
-function addedBlock(view: EditorView, paragraphs: readonly string[], rejected: boolean): HTMLElement {
+/** `prose`：插在正文里，新稿的段落和收下以后一样带首行缩进记号（`prose-indent.ts`）。 */
+function addedBlock(view: EditorView, paragraphs: readonly string[], rejected: boolean, prose: boolean): HTMLElement {
     const element = document.createElement("div");
     element.className = "nb-inline-draft-added";
     if (rejected) element.dataset.rejected = "";
     for (const paragraph of paragraphs) {
         const line = document.createElement("p");
+        if (prose) line.className = PROSE_INDENT_CLASS;
         const added = document.createElement("ins");
         added.className = "nb-inline-draft-add";
         for (const node of inlineContent(view.state.schema, paragraph)) {
@@ -182,7 +185,8 @@ function decorationsOf(doc: PMNode, draft: DraftState): DecorationSet {
     const out: Decoration[] = [];
     const block = (at: number, key: string, paragraphs: readonly string[], rejected = false): void => {
         // 键里带上内容：同一个键的挂件 ProseMirror 不重画，流式的新稿就不会长。
-        out.push(Decoration.widget(at, (view) => addedBlock(view, paragraphs, rejected), {...WIDGET, side: 1, key: `${key}:${String(rejected)}:${paragraphs.join("\n")}`}));
+        const prose = inProse(doc.resolve(at));
+        out.push(Decoration.widget(at, (view) => addedBlock(view, paragraphs, rejected, prose), {...WIDGET, side: 1, key: `${key}:${String(rejected)}:${String(prose)}:${paragraphs.join("\n")}`}));
     };
     const last = textblockAt(doc, draft.to);
     const end = last?.end ?? doc.content.size;

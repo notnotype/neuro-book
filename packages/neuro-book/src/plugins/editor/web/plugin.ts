@@ -169,6 +169,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                 lineHeight: settings.get(markdownSettings["markdown.lineHeight"]) / 100,
                 lineWidth: settings.get(markdownLineWidthSetting),
                 showProperties: settings.get(showPropertiesSetting),
+                firstLineIndent: settings.get(markdownSettings["markdown.firstLineIndent"]),
             }));
             const report = (error: unknown): void => {
                 diagnostics.record({level: "error", event: "editor.error", message: error instanceof Error ? error.message : String(error), error, source: {plugin: descriptor.id}});

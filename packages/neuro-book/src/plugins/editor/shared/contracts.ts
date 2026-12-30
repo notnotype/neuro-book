@@ -249,6 +249,8 @@ export interface MarkdownEditorOptions {
     readonly lineWidth: "compact" | "standard" | "wide" | "full";
     /** 画不画 frontmatter 的属性面板。 */
     readonly showProperties: boolean;
+    /** 正文段落首行缩进两字（只改显示）。 */
+    readonly firstLineIndent: boolean;
 }
 
 export const markdownEditorOptionsKey: InjectionKey<Readonly<Ref<MarkdownEditorOptions>>> = Symbol("nbook.editor/markdown-options");

@@ -299,6 +299,9 @@
                 "description": "字号的百分比，195 就是 1.95 倍",
                 "unit": "%"
             },
+            "firstLineIndent": {
+                "title": "段首空两格"
+            },
             "lineWidth": {
                 "title": "正文行宽",
                 "choices": {

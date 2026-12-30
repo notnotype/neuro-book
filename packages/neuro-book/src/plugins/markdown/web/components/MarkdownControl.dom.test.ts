@@ -265,15 +265,35 @@ describe("纸面排版（workbench.editor 输出 32、52）", () => {
         const plain = await opened("甲\n");
         const root = (wrapper: VueWrapper) => (wrapper.element as HTMLElement).style;
         expect(root(plain.wrapper).getPropertyValue("--markdown-font-size")).toBe("");
-        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 20, lineHeight: 2.2, lineWidth: "standard", showProperties: true});
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 20, lineHeight: 2.2, lineWidth: "standard", showProperties: true, firstLineIndent: true});
         const {wrapper} = await opened("乙\n", undefined, undefined, {paper});
         expect(root(wrapper).getPropertyValue("--markdown-font-size")).toBe("20px");
         expect(root(wrapper).getPropertyValue("--markdown-line-height")).toBe("2.2");
         expect(root(wrapper).getPropertyValue("--markdown-user-font")).toBe("");
-        paper.value = {fontFamily: "Noto Serif SC, serif", fontSize: 18, lineHeight: 1.6, lineWidth: "standard", showProperties: true};
+        paper.value = {fontFamily: "Noto Serif SC, serif", fontSize: 18, lineHeight: 1.6, lineWidth: "standard", showProperties: true, firstLineIndent: true};
         await nextTick();
         expect(root(wrapper).getPropertyValue("--markdown-font-size")).toBe("18px");
         expect(root(wrapper).getPropertyValue("--markdown-user-font")).toBe("Noto Serif SC, serif");
+    });
+
+    it("段首空两格：正文段落带记号、根上缺省开着；设置关掉立即摘掉根上的开关，打开补回，原文始终不改（输出 32、52）", async () => {
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: "standard", showProperties: true, firstLineIndent: true});
+        const {wrapper, editor, handle, binding} = await opened("甲\n", undefined, undefined, {paper});
+        const root = wrapper.element as HTMLElement;
+        expect(editor.view.dom.querySelector("p.nb-prose-indent")?.textContent).toBe("甲");
+        expect(root.hasAttribute("data-first-line-indent")).toBe(true);
+        paper.value = {...paper.value, firstLineIndent: false};
+        await nextTick();
+        expect(root.hasAttribute("data-first-line-indent")).toBe(false);
+        paper.value = {...paper.value, firstLineIndent: true};
+        await nextTick();
+        expect(root.hasAttribute("data-first-line-indent")).toBe(true);
+        // 只读时照样缩进：记号是装饰，和能不能编辑无关。
+        await wrapper.setProps({readonly: true});
+        expect(editor.view.dom.querySelector("p.nb-prose-indent")?.textContent).toBe("甲");
+        expect(root.hasAttribute("data-first-line-indent")).toBe(true);
+        handle.flushPendingChange();
+        expect(binding.text.value).toBe("甲\n");
     });
 });
 
@@ -609,7 +629,7 @@ describe("属性面板（workbench.markdown-editing 输出 39–51）", () => {
     });
 
     it("显示文档属性关掉：面板不画、不能新建，改正文交出的 frontmatter 原样；打开后面板回来（editor 输出 52）", async () => {
-        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: "wide", showProperties: false});
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: "wide", showProperties: false, firstLineIndent: true});
         const {wrapper, editor, handle, binding} = await opened("---\r\na: 1\r\n---\r\n甲\r\n", undefined, undefined, {paper});
         expect(wrapper.find("[data-markdown-properties]").exists()).toBe(false);
         expect(wrapper.get("[data-line-width]").attributes("data-line-width")).toBe("wide");

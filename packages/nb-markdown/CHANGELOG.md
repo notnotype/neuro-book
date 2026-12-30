@@ -6,6 +6,7 @@
 
 ### 新增
 
+- 编辑器扩展组给正文段落挂类名 `nb-prose-indent`（列表、引用、提示块、表格、居中与右对齐、只有图片、段首自带全角空格的段落不挂，行内改稿的新稿段落按同一规则）；首行缩进由宿主的样式决定，不写样式就看不出变化。
 - 编辑器入口多了 `setFrontmatterHidden`：宿主不画属性面板时调用，打 `---` 照常是分割线，编辑动作 `properties` 不可用。
 - 编辑器入口多一套文内查找与替换：`setFind`、`moveFind`、`findState`、`replaceFound`、`replaceAllFound`、`selectFound`、`placeCaretAtFound` 与 `clearFind`。命中画在正文上（类名 `FIND_CLASS`、`FIND_CURRENT_CLASS`），扩展已在 `createMarkdownEditorExtensions` 里；查找框由宿主画。
 
