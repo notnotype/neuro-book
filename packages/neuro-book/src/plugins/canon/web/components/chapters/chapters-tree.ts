@@ -6,10 +6,8 @@ import type {ChapterDigest} from "../../../shared/contracts";
 import type {WordCount} from "../../chapter-words";
 import type {useCanonText} from "../../text";
 import {formatCount, shortCount} from "./chapters-outline";
+import type {ChaptersDensity} from "./chapters-options";
 import type {ChapterHit} from "./chapters-search";
-
-/** 目录的三种密度：当前章展开拍点、每章都带摘要、一章一行。 */
-export type ChaptersDensity = "beats" | "digests" | "lines";
 
 /** 正在起名的那一处：改一项的名字，或新建时插在目录里的一行。 */
 export type OutlineEdit =

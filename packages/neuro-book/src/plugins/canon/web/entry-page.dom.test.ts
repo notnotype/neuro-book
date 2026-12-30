@@ -723,10 +723,10 @@ describe("读取次数", () => {
         await publish(other.canon, [change(id, "2", "买了书", -300)]);
         await waitUntil("条目页更新", () => valueText(entry) === "700");
         const reads = counted.calls.slice(before).map((call) => call.method).sort();
-        // 树两层、条目页的章表、登记的类型、条目、渲染、情节第一页、作品里有没有计划（时间点的勾选项，输出 7）、有没有剧情变更
+        // 树两层、整本书的条目表（图鉴墙的总数与各条的简介）、条目页的章表、登记的类型、条目、渲染、情节第一页、作品里有没有计划（时间点的勾选项，输出 7）、有没有剧情变更
         // （“情节”出不出，输出 9）、时光书签带的节点（涉及这个条目的全部变更），加上读取层自己的 status：每个一次，不多读。
         // 字段旁“改过”标记写的位置要读那一拍（`object`，按用到的变更 id 惰性读）：别处发布后最近一次改动换了，读它一次。
-        expect(reads).toEqual(["changes", "changes", "changes", "changes", "chapters", "components", "entry", "object", "render", "status", "tree", "tree"]);
+        expect(reads).toEqual(["changes", "changes", "changes", "changes", "chapters", "components", "entries", "entry", "object", "render", "status", "tree", "tree"]);
     });
 
     it("换过的读取不再占着：换到读过的位置、离开文字分页以后，一次发布只重读在用的", async () => {

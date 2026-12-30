@@ -28,9 +28,8 @@ import {chapterRowId, countChapters, formatCount, outlineRows, outlineTotals} fr
 import type {OutlineGroup, OutlineRow, OutlineNode} from "./chapters-outline";
 import {searchOutline} from "./chapters-search";
 import {chaptersTreeKey, wordsSum} from "./chapters-tree";
-import type {ChaptersDensity} from "./chapters-tree";
+import type {ChaptersDensity, ChaptersTools} from "./chapters-options";
 import {DENSITIES, densityItems, moreItems} from "./chapters-tools";
-import type {ChaptersTools} from "./chapters-tools";
 import {motionOf, slideRows} from "./outline-motion";
 import {useChapterSettle} from "./use-chapter-settle";
 import {useOutlineDrag} from "./use-outline-drag";

@@ -7,7 +7,7 @@
 import {computed, shallowRef} from "vue";
 
 import type {ChaptersEditor} from "nbook/plugins/canon/web/components/chapters/chapters-edit";
-import type {ChaptersTools} from "nbook/plugins/canon/web/components/chapters/chapters-tools";
+import type {ChaptersTools} from "nbook/plugins/canon/web/components/chapters/chapters-options";
 import ChaptersView from "nbook/plugins/canon/web/components/chapters/ChaptersView.vue";
 
 import {type LabFixtureProps, useLabSubject} from "nbook/plugins/lab/web/scene-kit";
