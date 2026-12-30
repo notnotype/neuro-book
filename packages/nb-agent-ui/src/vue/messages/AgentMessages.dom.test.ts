@@ -313,6 +313,7 @@ describe("AgentMessagesList", () => {
         expect(rows.map((row) => row.find("[data-row-summary]").text())).toEqual(["这周的简报写好了。", "等你点头：查霜降的旧俗", "在做 3 件事"]);
         expect(wrapper.findAll(".is-waiting [data-messages-contact]").map((row) => row.attributes("data-messages-contact"))).toEqual(["nbook.bots/vega"]);
         expect(rows.map((row) => row.find("[data-row-count]").exists())).toEqual([true, false, false]);
+        expect(rows[0]!.get("[data-row-unread]").text()).toMatch(/^\d+ 条未读$/u);
         expect(rows[0]!.attributes("aria-current")).toBe("true");
         expect(wrapper.find("[role='tablist'], [data-messages-tab], [data-messages-nav]").exists()).toBe(false);
         const quiet = list([{key: "a", state: {kind: "ready"}, contacts: [{key: "a/x", name: "安静", unread: null, activity: "idle", last: null}]}]);

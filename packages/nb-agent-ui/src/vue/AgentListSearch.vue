@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 名单顶上的搜索凹槽（同名 .md）：没有边框、退在后面，聚焦时才抬成一张纸、出一圈细边。 */
+/** 名单顶上的搜索凹槽（同名 .md）：没有边框、只比纸面深一点点，聚焦时才抬成一张纸、出一圈细边。 */
 import {ref} from "vue";
 
 const props = defineProps<{modelValue: string; placeholder: string; label: string}>();
@@ -36,12 +36,12 @@ defineExpose({
     height: 32px;
     padding: 0 4px 0 10px;
     border-radius: 9px;
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    background: color-mix(in srgb, color-mix(in srgb, var(--status-warning) 30%, var(--text-main)) 3.5%, transparent);
     transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .acv-search:hover {
-    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    background: color-mix(in srgb, color-mix(in srgb, var(--status-warning) 30%, var(--text-main)) 5.5%, transparent);
 }
 
 .acv-search:focus-within {
@@ -49,7 +49,7 @@ defineExpose({
 }
 
 .acv-search:has(.acv-search__input:focus) {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 20%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 16%, transparent);
 }
 
 .acv-search__icon {

@@ -19,7 +19,7 @@
 
 ### 改动
 
-- 会话面板、会话列表与 Bot 名单共用一种行：28px 圆角方徽章，状态画成徽章外的一圈，等用户的整行亮起、不再写“等你处理”（读屏照读）；今天的两行、更早的一行，按 `updatedAt` 从新到旧。名单里没有“Bots”“对话”分组标题，搜索框没有边框。依赖旧选择器的宿主要改：`data-messages-unread` 是 `data-row-count`，`data-messages-others-unread`、`data-panel-unread`、`data-messages-chat-unread` 是 `data-row-unread`，`data-messages-status` 去掉了。
+- 会话面板、会话列表与 Bot 名单共用一种行：28px 圆角方徽章，状态画成徽章外的一圈，等用户的整行亮起、不再写“等你处理”（读屏照读）；今天的两行、更早的一行，按 `updatedAt` 从新到旧。名单里没有“Bots”“对话”分组标题，搜索框没有边框。未读只画点，数写在点的读屏名与 `data-row-count` 上。依赖旧选择器的宿主要改：`data-messages-unread` 是 `data-row-count`，`data-messages-others-unread`、`data-panel-unread`、`data-messages-chat-unread` 是 `data-row-unread`，`data-messages-status` 去掉了。
 - `AgentMessagesList` 加 `highlightWork`：标出派出去的一件活，它展开后滚进可见处。
 - 会话分支树（`AgentSessionTree`）的“列表 / 图”切换改为无底槽 `ViewSwitch`，节点筛选改为带图标单行浮纸 `FilterBar`；模式切换向导（`AgentModeSwitchWizard`）的审批模式改为独立浮纸选块 `ChoiceGroup`，本包内全部 `SegmentedControl` 清零。
 - 选模型浮层在“按角色”与“全部模型”之间切换时，顶栏浮纸页签平滑滑移、主体内容带轻柔方向淡入，浮层外框保持 0px 零跳变，减弱动效偏好下零位移直接切换。

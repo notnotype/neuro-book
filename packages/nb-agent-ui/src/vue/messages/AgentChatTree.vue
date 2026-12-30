@@ -38,6 +38,9 @@ function chatLabel(chat: MessagesChat): string {
     return parts.join(locale.value === "en-US" ? ", " : "，");
 }
 
+/** 展开着、下面看得到在等的那一件时由那一件自己亮，一次等待只亮一行。 */
+const litOf = (chat: MessagesChat): boolean => chat.activity === "waiting" && chat.unavailable === null && !(chat.open && (chat.works ?? []).some((work) => work.state === "wait"));
+
 const rootRef = ref<HTMLElement | null>(null);
 const rowOf = (sessionId: string): HTMLElement | null => rootRef.value?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(sessionId)}"]`) ?? null;
 
@@ -124,7 +127,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
         </div>
         <ul v-if="props.tree.chats.length > 0" class="acv-tree__list">
             <li v-for="chat in props.tree.chats" :key="chat.sessionId" class="acv-tree__chat-wrap">
-                <div class="acv-tree__line" :class="{'is-current': chat.sessionId === props.selectedSession, 'is-waiting': chat.activity === 'waiting' && chat.unavailable === null, 'has-menu': !chat.main, 'has-works': (chat.works?.length ?? 0) > 0}">
+                <div class="acv-tree__line" :class="{'is-current': chat.sessionId === props.selectedSession, 'is-waiting': litOf(chat), 'has-menu': !chat.main, 'has-works': (chat.works?.length ?? 0) > 0}">
                     <div v-if="renaming?.sessionId === chat.sessionId" class="acv-tree__rename" @keydown="onRenameKeydown" @focusout="endRename(true, false)">
                         <Input v-model="draft" size="sm" :maxlength="200" :aria-label="t('messages.tree.renameLabel')" data-chat-rename />
                     </div>
@@ -146,8 +149,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                             <span class="acv-tree__title">{{ chat.title }}</span>
                             <span v-if="chat.unavailable !== null" class="i-lucide-circle-alert acv-tree__state acv-tree__state--fail" aria-hidden="true" />
                             <span v-else-if="chat.activity === 'running'" class="acv-tree__spin" aria-hidden="true" />
-                            <span v-if="chat.main && unreadCount(chat) > 0" class="acv-tree__count" aria-hidden="true">{{ unreadCount(chat) > 99 ? "99+" : unreadCount(chat) }}</span>
-                            <span v-else-if="unreadCount(chat) > 0" class="acv-tree__dot" aria-hidden="true" />
+                            <span v-if="unreadCount(chat) > 0" class="acv-tree__dot" aria-hidden="true" />
                             <span class="acv-tree__time" aria-hidden="true">{{ timeOf(chat) }}</span>
                         </button>
                         <span v-if="!chat.main" class="acv-tree__menu">
@@ -259,17 +261,19 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 
 <style scoped>
 .acv-tree {
+    /* 同 AgentSessionRow 的 `--acv-row-glow`。 */
+    --acv-tree-glow: oklch(from var(--status-warning-accent, var(--status-warning)) max(l, 0.72) c max(h, 68));
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    padding: 2px 0 6px 45px;
+    gap: 2px;
+    padding: 3px 0 6px 45px;
     font-size: var(--text-xs);
 }
 
 .acv-tree__list {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -309,26 +313,24 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 }
 
 .acv-tree__line:hover {
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    background: color-mix(in srgb, var(--text-main) 3.5%, transparent);
 }
 
-/* 选中与等用户的画法同上一层的行（AgentSessionRow）：一张微微抬起的暖纸、一层暖琥珀的底；细边只有上一层有，展开时两行挨着不会叠成两个框。 */
+/* 选中与等用户的画法同上一层的行（AgentSessionRow）：一片柔底、一层很淡的琥珀光，都没有描边。 */
 .acv-tree__line.is-waiting {
-    background: color-mix(in srgb, var(--status-warning) 9%, transparent);
+    background: color-mix(in srgb, var(--acv-tree-glow) 10%, transparent);
 }
 
 .acv-tree__line.is-waiting:hover {
-    background: color-mix(in srgb, var(--status-warning) 14%, transparent);
+    background: color-mix(in srgb, var(--acv-tree-glow) 14%, transparent);
 }
 
 .acv-tree__line.is-current {
-    background: var(--surface-elevated, var(--panel-surface));
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 14%, transparent);
+    background: color-mix(in srgb, color-mix(in srgb, var(--status-warning) 30%, var(--text-main)) 6%, transparent);
 }
 
 .acv-tree__line.is-current.is-waiting {
-    background: color-mix(in srgb, var(--status-warning) 9%, var(--surface-elevated, var(--panel-surface)));
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-warning) 30%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 14%, transparent);
+    background: color-mix(in srgb, var(--acv-tree-glow) 18%, transparent);
 }
 
 /* 从别处点“在会话里看”过来的那一件。 */
@@ -488,21 +490,13 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     text-align: end;
 }
 
-/* 与上一层行尾的未读数同一种字，不另垫一块底色。 */
-.acv-tree__count {
-    flex-shrink: 0;
-    color: var(--accent-text);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    font-weight: var(--weight-strong);
-}
-
+/* 未读与上一层的点同色；琥珀色只留给等用户的。 */
 .acv-tree__dot {
     flex-shrink: 0;
     width: 6px;
     height: 6px;
     border-radius: var(--radius-pill);
-    background: var(--status-warning-accent, var(--status-warning));
+    background: var(--accent-main);
 }
 
 .acv-tree__dot--warning {

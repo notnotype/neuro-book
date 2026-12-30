@@ -149,6 +149,9 @@ const collapse = computed(() => (extent.value === null
     : presentationCollapse(doc.value, extent.value, {...layoutProjectionOptions(options.value), order: collapseOrder(doc.value), focused: focusedPanel.value})));
 const projection = computed(() => projectLayoutDoc(doc.value, layoutProjectionOptions({...options.value, removed: collapse.value.removed, squeezed: collapse.value.squeezed})));
 const titleOnly = computed(() => titleOnlyPanels(doc.value));
+/** 与产品一致：对话与“会话”的两个视图声明了 `VIEW_SURFACE: "paper"`。 */
+const PAPER_VIEWS: ReadonlySet<string> = new Set([CHAT_VIEW, BOT_SESSIONS_VIEW, SESSION_GROUPS_VIEW]);
+const paperPanels = computed<ReadonlySet<string>>(() => new Set(Object.entries(doc.value.panels).filter(([, panel]) => panel.tabs.some((tab) => tab.kind === "view" && PAPER_VIEWS.has(tab.viewId))).map(([id]) => id)));
 const visible = computed(() => effectiveVisibleTabs(doc.value, {sizes: presented.value, preview: preview.value, removed: collapse.value.removed, maximized: maximized.value, fillers: projection.value.fillers}));
 const showing = (region: PanelName): boolean => regionVisible(doc.value, region, {removed: collapse.value.removed, maximized: maximized.value}, visible.value);
 
@@ -646,6 +649,7 @@ function setAppearance(next: "light" | "dark"): void {
             :projection="projection"
             :maximized="maximized"
             :title-only-panels="titleOnly"
+            :paper-panels="paperPanels"
             context-key="lab:ide-sessions"
             @extent="(next) => (extent = next)"
             @card-spacing="(spacing) => (cardSpacing = spacing)"

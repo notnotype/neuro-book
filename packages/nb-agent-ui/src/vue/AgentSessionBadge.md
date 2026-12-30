@@ -9,8 +9,8 @@
 
 ## 布局与交互
 
-- 四档大小：`md` 28px、`sm` 24px、`xs` 20px、`2xs` 16px，圆角跟着大小走。圈画在徽章外 3px 的留白里，出现与消失都不改变占位。
-- 圈按 `status`（`data-badge-status`）：`running` 是信息色的一段弧，匀速转；`waiting` 是整圈柔和的警示色；`interrupted` 是淡的细虚线；`error` 是危险色的断线；`idle` 没有圈。
+- 四档大小：`md` 28px、`sm` 24px、`xs` 20px、`2xs` 16px，圆角跟着大小走；没有描边，`2xs` 只画图标、不垫底。圈画在徽章外 3px 的留白里，出现与消失都不改变占位。
+- 圈按 `status`（`data-badge-status`）：`running` 是信息色的一段弧，匀速转；`waiting` 是一整圈 1.5px 的柔和警示色；`interrupted` 是淡的细虚线；`error` 是危险色的断线；`idle` 没有圈。
 - 旁边已经写出状态的字时不给 `statusLabel`，圈对读屏隐藏；没有写的（等用户的那种）给，圈就是一张带读屏名的图。
 
 ## 数据

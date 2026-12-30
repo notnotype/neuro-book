@@ -36,11 +36,13 @@ async function pick(view: ReturnType<typeof mountTree>, sessionId: string, label
 }
 
 describe("AgentChatTree 列出什么", () => {
-    it("聊天再多也全部列出；主聊天的未读写数字、副聊天的只画一点；开着的那一场是当前", () => {
+    it("聊天再多也全部列出；未读只画一点，几条写在读屏名里；开着的那一场是当前", () => {
         const many = Array.from({length: 24}, (_, index) => chat(`s${index}`));
         const view = mountTree(tree({chats: [MAIN, chat("side", {unread: 87}), ...many]}));
         expect(view.findAll("[data-chat]")).toHaveLength(26);
-        expect(view.get("[data-chat='main']").text()).toContain("3");
+        expect(view.get("[data-chat='main']").attributes("data-chat-unread")).toBe("");
+        expect(view.get("[data-chat='main']").text()).not.toContain("3");
+        expect(view.get("[data-chat='main']").attributes("aria-label")).toContain("3 条未读");
         expect(view.get("[data-chat='side']").attributes("data-chat-unread")).toBe("");
         expect(view.get("[data-chat='side']").text()).not.toContain("87");
         expect(view.findAll("[aria-current]").map((row) => row.attributes("data-chat"))).toEqual(["side"]);
@@ -161,6 +163,23 @@ describe("AgentChatTree 改名与删除", () => {
 });
 
 describe("名单里的入口", () => {
+    it("有一场在等用户：收着时 Bot 那一行亮；展开后只亮那一场，再展开它派出去的活就只亮在等的那一件，Bot 的头像上还读得到", async () => {
+        const waiting = (open: boolean, worksOpen: boolean): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts: [
+            {key: "nbook.bots/lyra", name: "星璃", unread: 0, activity: "waiting", status: {kind: "waiting", text: "想改一处"}, last: null, tree: tree({open, chats: [chat("main", {main: true, title: "主聊天"}), chat("side", {activity: "waiting", open: worksOpen, works: [work("a", "wait"), work("b", "done")]})]})},
+        ]}];
+        const view = mount(AgentMessagesList, {props: {sections: waiting(false, false), selectedContact: null, now: NOW, locale: "zh-CN"}, attachTo: document.body});
+        const lit = (): string[] => view.findAll(".is-waiting :is([data-messages-contact], [data-chat], [data-tree-work])").map((row) => row.attributes("data-messages-contact") ?? row.attributes("data-chat") ?? row.attributes("data-tree-work")!);
+        expect(lit()).toEqual(["nbook.bots/lyra"]);
+        await view.setProps({sections: waiting(true, false)});
+        await flushPromises();
+        expect(lit()).toEqual(["side"]);
+        expect(view.get("[data-messages-contact] [role='img']").attributes("aria-label")).toBe("等你处理");
+        await view.setProps({sections: waiting(true, true)});
+        await flushPromises();
+        expect(lit()).toEqual(["a"]);
+        view.unmount();
+    });
+
     const sections = (open: boolean): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts: [
         {key: "nbook.bots/lyra", name: "星璃", unread: 0, activity: "idle", last: null, othersUnread: true, tree: tree({open})},
         {key: "nbook.bots/vega", name: "织女", unread: 0, activity: "idle", last: null, tree: null},

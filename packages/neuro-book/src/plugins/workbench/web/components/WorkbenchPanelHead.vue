@@ -431,6 +431,19 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     white-space: nowrap;
 }
 
+/*
+ * 能收起的分节头是目录里的一行眉题：小一档、中等字重、次要字色，不和下面的正文抢。没有展开标记的头是整块面板的标题，照旧。
+ */
+.workbench-panel-head__title:has(> .workbench-panel-head__handle > .workbench-panel-head__chevron) {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.workbench-panel-head[data-collapsed] .workbench-panel-head__title:has(> .workbench-panel-head__handle > .workbench-panel-head__chevron) {
+    color: var(--text-muted);
+}
+
 /* 收成标题行时标题退一档（输出 20）。 */
 .workbench-panel-head[data-collapsed] .workbench-panel-head__title,
 .workbench-panel-head[data-collapsed] .workbench-panel-head__view-handle {
@@ -458,7 +471,15 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
  * 14px 的标记后隔 7px 是标题。
  */
 .workbench-panel-head__handle > .workbench-panel-head__chevron {
-    margin-inline-start: calc(var(--workbench-fold-inset) - var(--space-1) - var(--space-2));
+    /* 12px 的标记在原来 14px 的格子里居中：两边各让 1px，中线与标题的起点都不动。 */
+    width: 12px;
+    height: 12px;
+    margin-inline: calc(var(--workbench-fold-inset) - var(--space-1) - var(--space-2) + 1px) 1px;
+    color: var(--text-muted);
+}
+
+.workbench-panel-head__handle:hover > .workbench-panel-head__chevron {
+    color: var(--text-secondary);
 }
 
 /* 没有标记的标题：岛顶行里从标记的那条竖线起（表面给 `--workbench-title-inset`），别处从左内边距起。 */

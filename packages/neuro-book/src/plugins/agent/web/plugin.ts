@@ -1865,7 +1865,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             const page: EditorPageImplementation = {load: () => conversationComponent("page")};
 
             // “会话”容器的两个视图（conversation.md 输出 82）：画的都是消息视图那个宿主，选哪一场都回到消息视图。
-            const botSessionsView: ViewImplementation = {load: async () => {
+            const botSessionsView: ViewImplementation & ViewSurfaceOptIn = {[VIEW_SURFACE]: "paper", load: async () => {
                 const {default: BotSessionsHost} = await import("./BotSessionsHost.vue");
                 return defineComponent({
                     name: "AgentBotSessionsPosition",
@@ -1895,7 +1895,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     },
                 });
             }};
-            const sessionGroupsView: ViewImplementation = {load: async () => {
+            const sessionGroupsView: ViewImplementation & ViewSurfaceOptIn = {[VIEW_SURFACE]: "paper", load: async () => {
                 const {default: SessionGroupsHost} = await import("./SessionGroupsHost.vue");
                 return defineComponent({
                     name: "AgentSessionGroupsPosition",

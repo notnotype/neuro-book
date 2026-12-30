@@ -52,7 +52,7 @@ const radius = computed(() => PX[props.size] * 0.286 + 2);
     width: var(--acv-badge-size);
     height: var(--acv-badge-size);
     border-radius: calc(var(--acv-badge-size) * 0.286);
-    background: color-mix(in srgb, var(--status-warning) 5%, color-mix(in srgb, var(--text-main) 6%, var(--bg-panel)));
+    background: color-mix(in srgb, var(--status-warning) 4%, color-mix(in srgb, var(--text-main) 5%, transparent));
     color: var(--text-secondary);
 }
 
@@ -64,18 +64,11 @@ const radius = computed(() => PX[props.size] * 0.286 + 2);
     --acv-badge-size: 20px;
 }
 
+/* 最小一档挤着排，只留图标，不垫底。 */
 .acv-badge[data-badge-size="2xs"] {
     --acv-badge-size: 16px;
-}
-
-/* 描边盖在头像上面，头像与图标才是同一枚徽章。 */
-.acv-badge::after {
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent);
-    content: "";
-    pointer-events: none;
+    background: none;
+    color: inherit;
 }
 
 .acv-badge__image {
@@ -109,7 +102,7 @@ const radius = computed(() => PX[props.size] * 0.286 + 2);
 
 .acv-badge__ring rect {
     stroke-linecap: round;
-    stroke-width: 1.6;
+    stroke-width: 1.5;
 }
 
 .acv-badge__bed {
@@ -126,7 +119,7 @@ const radius = computed(() => PX[props.size] * 0.286 + 2);
 }
 
 [data-badge-status="waiting"] .acv-badge__ring {
-    color: color-mix(in srgb, var(--status-warning) 55%, transparent);
+    color: color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 52%, transparent);
 }
 
 [data-badge-status="waiting"] .acv-badge__arc {
@@ -150,6 +143,7 @@ const radius = computed(() => PX[props.size] * 0.286 + 2);
     stroke-dasharray: 19 6;
 }
 
+[data-badge-status="waiting"] .acv-badge__bed,
 [data-badge-status="interrupted"] .acv-badge__bed,
 [data-badge-status="error"] .acv-badge__bed {
     display: none;

@@ -217,7 +217,7 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
                     :icon="node.item.icon"
                     :icon-title="node.item.iconTitle"
                     :status="node.item.status"
-                    :lit="childLit(node)"
+                    :lit="childLit(node) || undefined"
                     :summary="node.item.description || node.item.iconTitle"
                     :unread="node.item.unread"
                     :current="node.item.id === props.selectedId"

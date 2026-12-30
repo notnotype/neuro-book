@@ -11,9 +11,9 @@
 
 - 从左到右：14px 的未读格、28px 的徽章格、正文。未读的点只画在自己那一格里，有没有点标题都不挪；`compact` 的徽章小一档，仍居中在同一格。
 - 缺省两行、高 52px；`compact`（昨天及更早）一行、高 34px，不写第二行，状态的字挪到标题后面。
-- 等用户的（`status` 是 `waiting`，或 `lit`：下面收着的在等）整行一层警示色的底加一圈细边，不写字；读屏名在徽章的圈上。在跑、中断、出错在第二行写状态名；第二行的话已经说清在做什么时给 `stated`，不重复写。
-- 当前的一行（`current`）是微微抬起的一张纸，`aria-current`。归档的（`archived`）徽章褪色并写“已归档”；只因下级命中才列出的（`dimmed`）弱化。
-- 第二行右端的展开钮（`crew`）：几项、至多三枚小徽章、一个箭头，`aria-expanded`；与打开按钮并列，不嵌套。个数还没读到时给 null，只画箭头。
+- 等用户的（`status` 是 `waiting`，或 `lit`：下面收着的在等）整行一层很淡的琥珀光，没有描边，不写字；读屏名在徽章的圈上。下面展开着、由那一行自己亮时给 `lit: false`，一次等待只亮一行。在跑、中断、出错在第二行写状态名；第二行的话已经说清在做什么时给 `stated`，不重复写。
+- 当前的一行（`current`）是一片柔底，没有描边，`aria-current`。归档的（`archived`）徽章褪色并写“已归档”；只因下级命中才列出的（`dimmed`）弱化。
+- 第二行右端的展开钮（`crew`）：几项、至多三枚小图标、一个箭头，平时没有底也没有框，悬停才浮出一点底，`aria-expanded`；与打开按钮并列，不嵌套。个数还没读到时给 null，只画箭头。
 - `ops` 里的操作平时藏着，悬停、聚焦或菜单开着时出现在时间的位置上，时间让位；触屏上一直露着。
 
 ## 数据
@@ -38,11 +38,13 @@ type AgentSessionRowProps = {
     initial?: string | null;
     iconTitle?: string;
     status?: AgentSessionListItem["status"];
+    /** 不给时按 `status` 是不是 `waiting`。 */
     lit?: boolean;
     summary?: string;
     stated?: boolean;
     unread?: boolean;
     unreadLabel?: string;
+    /** 未读几条；不写在行上，写在未读点的 `data-row-count` 上，读屏由 `unreadLabel` 说。 */
     count?: number;
     current?: boolean;
     archived?: boolean;
@@ -57,7 +59,7 @@ type AgentSessionRowEmits = {
 };
 ```
 
-插槽：`mark`（标题后的小标记，例如图钉）、`note`（打开按钮里只给读屏的补充）、`ops`（悬停的操作）。`class`、`style` 落在整行上，其余 attrs（`data-session`、事件）落在打开按钮上。未读点带 `data-row-unread`，未读数带 `data-row-count`。
+插槽：`mark`（标题后的小标记，例如图钉）、`note`（打开按钮里只给读屏的补充）、`ops`（悬停的操作）。`class`、`style` 落在整行上，其余 attrs（`data-session`、事件）落在打开按钮上。未读点带 `data-row-unread`，`count` 是正数时另带 `data-row-count`。
 
 ## 状态
 

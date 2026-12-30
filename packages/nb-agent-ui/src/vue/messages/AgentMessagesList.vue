@@ -124,6 +124,12 @@ function crewOf(contact: MessagesContact): AgentSessionRowCrew | null {
     return {count: chats.length === 0 ? null : chats.length, open, label: t(open ? "messages.tree.collapse" : "messages.tree.expand", {name: contact.name}), waiting: chats.some((chat) => chat.activity === "waiting"), attrs: {"data-messages-tree-toggle": contact.key}};
 }
 const unreadOf = (contact: MessagesContact): number => contact.unread ?? 0;
+const unreadLabelOf = (contact: MessagesContact): string => (unreadOf(contact) > 0 ? t("messages.tree.unreadCount", {count: unreadOf(contact)}) : t("messages.tree.unread"));
+/** 展开着、下面看得到在等的那一场时由那一场自己亮，Bot 这一行只留头像外的圈：上下两块亮在一起分不清是哪一场在等。 */
+function litOf(contact: MessagesContact): boolean {
+    if (contact.status?.kind !== "waiting" && contact.activity !== "waiting") return false;
+    return contact.tree?.open !== true || !contact.tree.chats.some((chat) => chat.activity === "waiting" && chat.unavailable === null);
+}
 
 const allReady = computed(() => props.sections.every((section) => section.state.kind === "ready"));
 const total = computed(() => props.sections.reduce((sum, section) => sum + section.contacts.length, props.chats.length));
@@ -363,11 +369,11 @@ onUpdated(() => {
                                 :avatar="avatarOf(contact)"
                                 :initial="initial(contact)"
                                 :status="contact.activity"
-                                :lit="contact.status?.kind === 'waiting'"
+                                :lit="litOf(contact)"
                                 :stated="contact.status != null"
                                 :summary="contact.status?.text ?? contact.last?.text ?? t('messages.noMessage')"
                                 :unread="unreadOf(contact) > 0 || contact.othersUnread === true"
-                                :unread-label="t('messages.tree.unread')"
+                                :unread-label="unreadLabelOf(contact)"
                                 :count="unreadOf(contact)"
                                 :current="contact.key === props.selectedContact && contact.tree?.open !== true"
                                 :crew="crewOf(contact)"
@@ -464,7 +470,7 @@ onUpdated(() => {
 
 .acv-messages-list__item {
     position: relative;
-    margin-bottom: 2px;
+    margin-bottom: 4px;
 }
 
 /* 行换位置的过渡（`TransitionGroup` 的 move-class）；减少动效时令牌为 0，直接换位。 */
