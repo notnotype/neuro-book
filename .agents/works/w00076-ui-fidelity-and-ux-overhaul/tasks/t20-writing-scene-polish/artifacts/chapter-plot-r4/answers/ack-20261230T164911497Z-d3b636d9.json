@@ -1,0 +1,16 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r4",
+    "ackId": "20261230T164911497Z-d3b636d9",
+    "answers": [
+        "20261230T164810266Z-4bcd62cc"
+    ],
+    "through": "20261230T164810266Z-4bcd62cc",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/README.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/chapter-plot-analysis.md"
+    ],
+    "ackedAt": "2026-12-30T16:49:11.497Z"
+}

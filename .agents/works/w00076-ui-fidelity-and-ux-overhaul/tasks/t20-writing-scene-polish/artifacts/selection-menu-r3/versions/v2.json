@@ -1,0 +1,52 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "selection-menu-r3",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "选中菜单与改写框（第三轮）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "20f23baf348d955c25f58d36074b50240a158f09a2d8c946d8d06530111f00af",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-selection-menu-3",
+            "type": "single",
+            "label": "只看选中文字后弹出的那一条，和点“改写”后的框：选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：改写是一个按钮，整条更短（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：直接在菜单里打字写要求"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T17:02:22.578Z"
+}

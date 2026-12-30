@@ -1,0 +1,16 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-card-r2",
+    "ackId": "20261230T170500661Z-951c89b8",
+    "answers": [
+        "20261230T170437916Z-1e86db76"
+    ],
+    "through": "20261230T170437916Z-1e86db76",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t21-prose-marks/README.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t21-prose-marks/name-card-user-test.md"
+    ],
+    "ackedAt": "2026-12-30T17:05:00.661Z"
+}

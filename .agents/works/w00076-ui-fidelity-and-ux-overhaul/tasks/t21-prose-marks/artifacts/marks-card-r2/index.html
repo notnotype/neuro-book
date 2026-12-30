@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>名字小卡（第二轮）</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="marks-card-3" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：像便签，没有栏目名（推荐）|b:乙：此刻的样子更大，每行带栏目名|mix:混着要或都不对，附言里写" data-nbdev-recommend="a">
+<h2>只看停在名字上弹出的那张小卡：选哪份？</h2><p data-nbdev-desc>把鼠标停在正文有浅底的名字上，看弹出的卡片，大小和内容合不合适。最醒目的是这个人此刻的样子，下面依次是身份或称呼、他还不知道的一件事、上次出场。行下的小字现在一直显示。行距为了放下注音和小字调宽了，这个先不用管，真机会按有没有注音分开处理。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲 便签</button><button type="button" class="tab" role="tab" aria-selected="false">乙 带栏目名</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 便签"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 带栏目名"></div></div></div></section>
+<details data-nbdev-archive><summary>附：现在后端还拿不到的</summary><table><tr><td>此刻的样子</td><td>把穿着、伤、伪装合成一句。</td></tr><tr><td>上次出场</td><td>直接查到最近一次出场的章和当时在做什么。</td></tr><tr><td>本场称呼</td><td>称呼的数据有，要按这一场的人挑出来。</td></tr><tr><td>读音</td><td>条目上还没有读音这一栏。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

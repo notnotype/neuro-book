@@ -22,8 +22,7 @@ import type {ChapterBeat, ChapterDigest, ChapterEditOutcome} from "../shared/con
 import type {ChapterEditRegistry} from "./chapter-edits";
 import type {ChaptersEditor} from "./components/chapters/chapters-edit";
 import {buildOutline, chapterOfAddress, chaptersToRead} from "./components/chapters/chapters-outline";
-import type {ChaptersTools} from "./components/chapters/chapters-tools";
-import type {ChaptersDensity} from "./components/chapters/chapters-tree";
+import type {ChaptersDensity, ChaptersTools} from "./components/chapters/chapters-options";
 import type {ChapterDigestRegistry} from "./chapter-digests";
 import type {ChapterWords, WordCount} from "./chapter-words";
 import {useCanonText} from "./text";

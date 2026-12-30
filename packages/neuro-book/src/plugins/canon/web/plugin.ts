@@ -70,7 +70,7 @@ import type {ChapterWords} from "./chapter-words";
 import {createChapterFileTitles} from "./chapter-file-titles";
 import {beatRange} from "./beat-spot";
 import {chaptersViewState, createChaptersViewHost} from "./chapters-view";
-import type {ChaptersTools} from "./components/chapters/chapters-tools";
+import type {ChaptersTools} from "./components/chapters/chapters-options";
 import {createEntriesViewHost, entriesViewState, startNewEntry} from "./entries-view";
 import {createEntryForeshadows} from "./entry-foreshadows";
 import {createGalleryPage} from "./gallery-page";

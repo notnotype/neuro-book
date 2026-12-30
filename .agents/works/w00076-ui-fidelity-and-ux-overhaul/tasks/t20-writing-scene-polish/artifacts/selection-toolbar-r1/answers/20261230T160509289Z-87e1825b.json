@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "selection-toolbar-r1",
+    "answerId": "20261230T160509289Z-87e1825b",
+    "artifactVersion": 1,
+    "contentHash": "33f839414db0b4ad2295b87be8b51faf0b2b4e0a51ddb8ac476b9cafdc1b34ec",
+    "submittedAt": "2026-12-30T16:05:03.885Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-selection-toolbar": "mix"
+    },
+    "comments": {
+        "t20-selection-toolbar": "我说都不要，不如之前的那一个行内菜单。我觉得你不如优化那之前那个行内菜单。那个还是 tiptap 自己支持的一个插件吧。"
+    },
+    "note": null
+}

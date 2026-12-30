@@ -21,48 +21,31 @@
 </head>
 <body class="antialiased">
 <main>
-  <section
-    data-nbdev-question="t20-writing-scene-entry"
-    data-nbdev-type="single"
-    data-nbdev-layout="ribbon"
-    data-nbdev-options="one:甲：合成一个“本章剧情”，要点可以贴到正文旁边（推荐）|two:乙：保留两个，硫酸纸改名“写作提醒”|mix:都不对，我在附言里说"
-    data-nbdev-recommend="one"
-  >
-    <h2>硫酸纸和本章剧情：合成一个，还是留两个？</h2>
-    <p data-nbdev-desc>稿子最上面的深色条是演示用的，不属于产品。先切“甲 / 乙”，再点“带我看”的 4，看右边打开后的样子。1 到 9 依次是书名、软件设置、故事线、右上角、写作助手、章节设置、目录按钮、真名契约、改写。</p>
+  <section data-nbdev-question="t20-new-chapter" data-nbdev-type="single" data-nbdev-layout="ribbon"
+    data-nbdev-options="go:可以，照这样做（推荐）|tweak:大体可以，附言里写要改的|redo:还是慌，重画" data-nbdev-recommend="go">
+    <h2>新建一章之后，这样还慌吗？</h2>
+    <p data-nbdev-desc>点最上面深色条里“新建一章”的四种情况，再随便打几个字，看周围的提示怎么淡走。末尾那枚“继续写”已经去掉，Ctrl+J 和输入 / 仍然能续写。</p>
     <div class="stage"><div data-nbdev-embed="proto/index.html" data-height="900" data-title="写作场景整体稿"></div></div>
   </section>
 
-  <section
-    data-nbdev-question="t20-writing-scene-ok"
-    data-nbdev-type="single"
-    data-nbdev-layout="ribbon"
-    data-nbdev-text-only
-    data-nbdev-options="go:照这份做进真机|tweak:大体可以，附言里写要改的几处|redo:方向不对，重画"
-  >
-    <h2>整份稿子可以照着做吗？</h2>
-    <p data-nbdev-desc>最弱的一处是窄屏：1180 宽时，贴在正文旁的要点只剩图标，要指上去才看得到字，正文也会变窄、重新折行。</p>
+  <section data-nbdev-question="t20-beat-count" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-text-only
+    data-nbdev-options="text:文字：只写“9/13 拍”，点开看每一拍（推荐）|ring:圆环：一眼看出哪几章落后|bar:细条|mix:都不对，我在附言里说" data-nbdev-recommend="text">
+    <h2>目录里每章写了几拍，用哪种画法？</h2>
+    <p data-nbdev-desc>原来那排长短方块已经去掉。用上面稿子深色条里的“拍数”切换，看左边目录。</p>
   </section>
 
-  <section
-    data-nbdev-question="t20-writing-scene-rules"
-    data-nbdev-type="multi"
-    data-nbdev-layout="ribbon"
-    data-nbdev-text-only
-    data-nbdev-options="none:都同意|stack:本章剧情和写作助手可以同时开，上下排|line:故事线从左上角搬进“本章剧情”|dark:明暗按钮从右上角搬到左下角|tip:真名契约占掉星璃的第三条推荐，签完换回原来那条|name:书里的“星璃契约”改叫“开书契约”"
-  >
-    <h2>这几处和现在的规则不一样，有不同意的就勾出来</h2>
-    <p data-nbdev-desc>勾中的表示不改、保持现状。改写卡浮在正文上面、不再往下推，是你已经定的，不在这里问。</p>
+  <section data-nbdev-question="t20-scene-rest" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-text-only
+    data-nbdev-options="go:可以照着做|tweak:有几处要改，写在附言里">
+    <h2>其余这几处可以照着做吗？</h2>
+    <p data-nbdev-desc>设置齿轮和明暗在右上角、点“5 章”选卷、右键一章的“章节设置”、写作助手缩放、改写卡浮在正文上面、真名契约的邀请。用深色条里的“带我看”逐个看。本章剧情和书籍信息在另外两块板上挑，这里先不看。</p>
   </section>
 
   <details data-nbdev-archive>
     <summary>附：要新加的功能（现在还没有后端）</summary>
     <table>
-      <tr><td>章节设置</td><td>改这一章讲哪条故事线、按章保存目标字数。</td></tr>
-      <tr><td>要点贴到段落旁</td><td>拍能从引用的原文找到位置；保密和伏笔现在只知道在哪一章，要补上落在哪一段。</td></tr>
+      <tr><td>章节设置</td><td>按章保存目标字数；视角、语气这些能存，但还缺一个把存过的内容读回来的接口。</td></tr>
       <tr><td>真名契约</td><td>签约仪式、签没签的状态、星璃的一次邀请、推荐跟着状态变化。</td></tr>
-      <tr><td>写作助手</td><td>四边四角缩放，记住大小。</td></tr>
-      <tr><td>书的设定</td><td>在写作时直接改书名和简介、改开书契约、打开示例书。</td></tr>
+      <tr><td>没起名的章</td><td>稿子按位置显示“第几章”。中间插一章时，后面没起名的章只改显示还是连文件名一起改，实装前要定。</td></tr>
     </table>
   </details>
 </main>

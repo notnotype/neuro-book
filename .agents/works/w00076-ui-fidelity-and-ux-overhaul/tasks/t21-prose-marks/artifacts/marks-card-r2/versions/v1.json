@@ -1,0 +1,52 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-card-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "名字小卡（第二轮，缩小）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "9e63973ca51ea520faa018c24718ad79733c6ea6a15baf73e0cb2c7d32ce06a4",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "marks-card-3",
+            "type": "single",
+            "label": "只看停在名字上弹出的那张小卡：选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：像便签，没有栏目名（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：此刻的样子更大，每行带栏目名"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:52:50.917Z"
+}

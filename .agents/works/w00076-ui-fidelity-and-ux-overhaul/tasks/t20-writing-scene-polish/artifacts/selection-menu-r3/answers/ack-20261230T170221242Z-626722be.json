@@ -1,0 +1,20 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "selection-menu-r3",
+    "ackId": "20261230T170221242Z-626722be",
+    "answers": [
+        "20261230T170103151Z-8b516e31"
+    ],
+    "through": "20261230T170103151Z-8b516e31",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/README.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/feedback.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/chapter-model.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/plot-data/model.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/plot-data/stats.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/plot-data/chapters.json"
+    ],
+    "ackedAt": "2026-12-30T17:02:21.242Z"
+}

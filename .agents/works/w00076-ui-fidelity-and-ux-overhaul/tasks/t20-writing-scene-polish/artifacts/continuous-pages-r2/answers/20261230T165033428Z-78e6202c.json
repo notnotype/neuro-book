@@ -1,0 +1,32 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "continuous-pages-r2",
+    "answerId": "20261230T165033428Z-78e6202c",
+    "artifactVersion": 1,
+    "contentHash": "41973f8f5eb5ba5450e34f31d979cf5ce6bb1f4933e90d7499f4872ebdd5b0b7",
+    "submittedAt": "2026-12-30T16:50:25.035Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-continuous-2": "__other__"
+    },
+    "comments": {
+        "t20-continuous-2": "我感觉这两个没有区别啊。你这里是让我看哪里？是看左边这个目录，还是看中间这个滚动？\n\n我看了中间这个滚动，感觉甲和乙没有区别，都比较丑。特别是区分章节的时候，感觉有一点低级，有点平庸。 [图 1]"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261230T165033428Z-78e6202c/1.png",
+            "questionId": "t20-continuous-2",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 162546,
+            "width": 1224,
+            "height": 808
+        }
+    ]
+}

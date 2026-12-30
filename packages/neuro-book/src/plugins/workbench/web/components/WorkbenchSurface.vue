@@ -252,7 +252,7 @@ const headStyleOf = (id: string): Record<string, string> => {
     const height = headHeightOf.value(id);
     // 侧栏的头和下面的内容是同一张纸：标题靠左接管时也不画底边那条分隔线（那条线分的是白纸卡片里的消息流）。
     // 视图自己写的标题跟着用分节标题的宋体（面板头写的那些见 WorkbenchPanelHead 的分节头样式），同一列里几节一个样。
-    const section = regionOf(props.doc, id) === "sidebar" ? {"--workbench-head-divider": "transparent", "--workbench-head-title-font": "var(--font-display)", "--workbench-title-inset-after": "var(--workbench-title-inset)"} : {};
+    const section: Record<string, string> = regionOf(props.doc, id) === "sidebar" ? {"--workbench-head-divider": "transparent", "--workbench-head-title-font": "var(--font-display)", "--workbench-title-inset-after": "var(--workbench-title-inset)"} : {};
     return {...section, "--workbench-panel-head-height": `${String(height)}px`, ...(height === SHELL_ISLAND_HEAD_HEIGHT || height === SHELL_AUXILIARY_TIER2_HEAD_HEIGHT ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
 };
 /** 最大化盖住除条与侧轨以外的全部（输出 13、50）。 */

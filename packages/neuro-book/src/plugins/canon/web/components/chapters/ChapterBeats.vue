@@ -42,6 +42,9 @@ const full = shallowRef(false);
 const above = shallowRef(0);
 /** 作者自己滚过清单：离开针脚行时回到作者停的地方，不拉回断点。 */
 let scrolledByUser = false;
+const userScrolled = (): void => {
+    scrolledByUser = true;
+};
 /** 指针在针脚行里时清单会跟着滚；离开时回到这个位置。 */
 let before: number | null = null;
 
@@ -178,8 +181,8 @@ const counted = computed(() => text("chapterOutline.beats", {written: props.dige
                             :style="full ? {maxHeight: `${String(beats.length * ROW + 200)}px`} : undefined"
                             data-chapter-beats-list
                             @scroll.passive="measure"
-                            @wheel.passive="scrolledByUser = true"
-                            @touchmove.passive="scrolledByUser = true"
+                            @wheel.passive="userScrolled"
+                            @touchmove.passive="userScrolled"
                             @pointerleave="lit = null"
                         >
                             <li v-for="(beat, at) in beats" :key="beat.id">

@@ -1,0 +1,41 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r1",
+    "answerId": "20261230T153114861Z-76f98656",
+    "artifactVersion": 1,
+    "contentHash": "245837e3dd2607e535094c786ea138a15956eb8e1eeed684449ccc60dbf66939",
+    "submittedAt": "2026-12-30T15:31:11.899Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-plot-panel": "__other__"
+    },
+    "comments": {
+        "t20-plot-panel": "[图 1] 这一章的操作（三个点），我记得放到卡片右上角比较好一些。\n---\n[图 2]我喜欢这个文字的底注。不能放在文字上面，因为还有可能文字有 ruby 注音\n---\n我觉得右侧应该放这些东西：\n1. 人物与之情。\n2. 伏笔。\n3. 最重要的是当前剧情的拍摄。\n\n还有什么可以补充？最重要的其实是当前剧情的拍摄和本章的详细信息。\n\n然后我想问，这个视角是什么？视角切换到底是什么东西？\n---\n这三个方案的有侧边栏都得打回重做。记得先分析原因。分析用户的交互和需求。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261230T153114861Z-76f98656/1.png",
+            "questionId": "t20-plot-panel",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 17920,
+            "width": 318,
+            "height": 229
+        },
+        {
+            "key": "20261230T153114861Z-76f98656/2.png",
+            "questionId": "t20-plot-panel",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 7004,
+            "width": 227,
+            "height": 66
+        }
+    ]
+}
