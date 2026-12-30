@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 文末的续写入口（同名 .md）。 */
+/** 文末的下一拍带子（同名 .md）。 */
 import {Button} from "@notnotype/nb-ui/components";
 
 import type {InlineBeat} from "nbook/plugins/inline-ai/shared/contracts";
@@ -8,17 +8,12 @@ import {usePluginText} from "nbook/shared/use-plugin-text";
 import type zhCN from "../../../../locales/zh-CN.json";
 
 const props = defineProps<{
-    /** 本章下一个还没写的拍；没有为 null。 */
-    beat: InlineBeat | null;
-    /** 深度共创：把下一拍摆出来，一按就写。没有未写的拍时与轻量协作一样。 */
-    deep: boolean;
+    /** 本章下一个还没写的拍。 */
+    beat: InlineBeat;
     /** 写的时候要留意的一句。 */
     caution: string | null;
-    /** 续写的按键写法，按平台写好。 */
-    shortcut: string;
 }>();
 const emit = defineEmits<{
-    (event: "continue"): void;
     /** 按 `beat` 这一拍写。 */
     (event: "beat"): void;
     /** 打开起稿菜单，挑别的拍。 */
@@ -28,7 +23,7 @@ const text = usePluginText<typeof zhCN>("nbook.markdown");
 </script>
 
 <template>
-    <div v-if="props.deep && props.beat !== null" class="markdown-ai-next markdown-ai-docked nb-surface-glass-elevated" role="group" :aria-label="text('ai.continueRegion')" data-inline-ai-continue="beat">
+    <div class="markdown-ai-next markdown-ai-docked nb-surface-glass-elevated" role="group" :aria-label="text('ai.continueRegion')" data-inline-ai-continue="beat">
         <div class="markdown-ai-next__beat">
             <p class="markdown-ai-next__title"><span class="markdown-ai-next__order">{{ text("ai.nextBeat", {order: props.beat.order}) }}</span><span class="markdown-ai-next__text" :title="props.beat.text">{{ props.beat.text }}</span></p>
             <p v-if="props.caution !== null" class="markdown-ai-next__caution" :title="props.caution">{{ text("ai.caution", {text: props.caution}) }}</p>
@@ -38,32 +33,10 @@ const text = usePluginText<typeof zhCN>("nbook.markdown");
             <Button size="sm" variant="primary" data-inline-ai-beat @mousedown.prevent @click="emit('beat')">{{ text("ai.writeBeat") }}</Button>
         </div>
     </div>
-    <div v-else class="markdown-ai-continue nb-surface-glass-subtle" role="group" :aria-label="text('ai.continueRegion')" data-inline-ai-continue="plain">
-        <Button size="xs" variant="accent" :kbd="props.shortcut" data-inline-ai-write @mousedown.prevent @click="emit('continue')">{{ text("ai.continue") }}</Button>
-        <span v-if="props.beat !== null" class="markdown-ai-continue__sep" aria-hidden="true" />
-        <Button v-if="props.beat !== null" size="xs" variant="ghost" kbd="/" data-inline-ai-pick @mousedown.prevent @click="emit('pick')">{{ text("ai.fromBeat") }}</Button>
-    </div>
 </template>
 
 <style scoped src="./docked.css"></style>
 <style scoped>
-.markdown-ai-continue {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 32px;
-    box-sizing: border-box;
-    padding: 0 4px;
-    border-radius: var(--radius-pill);
-    font-family: var(--font-ui);
-}
-
-.markdown-ai-continue__sep {
-    width: 1px;
-    height: 12px;
-    background: var(--border-color);
-}
-
 .markdown-ai-next {
     display: flex;
     box-sizing: border-box;

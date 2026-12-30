@@ -1,14 +1,15 @@
 /**
- * 正文里的 AI 改稿（docs/specs/workbench/inline-ai.md 输出 3 到 9）：从选区或光标处开一份草稿，流式的新稿与改动都画在正文里，
- * 收下时才一次写进文档。草稿全是装饰：没收下之前文档一个字都不变，停手的写出、自动保存与撤销历史都看不到它。
+ * 正文里的 AI 改稿（docs/specs/workbench/inline-ai.md 输出 3 到 9）：从选区或光标处开一份草稿，收下时才一次写进文档。没收下之前文档
+ * 一个字都不变，停手的写出、自动保存与撤销历史都看不到它。
  *
- * - **一份草稿的三步**：`prompt`（还没有稿，宿主在写要求）、`streaming`（稿正在来：原文压淡，新稿接在下面）、`review`（逐字对照，
- *   几处改动各自能收能拒）。宿主的界面（指令卡、审阅条）放在 `host` 元素里，作为挂件排在草稿下面，真的占着正文的位置，后面的段落
- *   被推下去。`host` 里的事件不给 ProseMirror。
+ * - **稿不画在正文里**：正文上只有选中的那几个字亮着（写新稿时是光标处一条不占宽的竖线），草稿开着时正文一行都不挪。新稿与对照由宿主
+ *   在自己的浮层里画，要画的东西是 `inlineDraft()` 给的 `lines`，几处改动各自的取舍经 `decideInlineDraft` 改。
+ * - **一份草稿的三步**：`prompt`（还没有稿，宿主在写要求）、`streaming`（稿正在来）、`review`（逐字对照，几处改动各自能收能拒）。
  * - **草稿盖着的原文改不了**：用户的输入落在上面时整个事务被拒（`filterTransaction`），否则对照会对不上。程序换的内容（重载、
  *   写回回填，`addToHistory: false`）与撤销不拦：拦了文档就与磁盘、历史脱节；它们动到这段原文时草稿作废，宿主从
  *   `inlineDraft()` 变成 null 知道。
  * - **收下是撤销历史里单独的一步**：写入的事务前后各封一次组（`closeHistory`），之前之后的打字都不并进来，Ctrl+Z 一步整个退回。
+ *   刚写进去的字亮一下再淡掉（`ACCEPTED_CLASS`，时长在样式里），淡完就撤掉装饰。
  */
 
 import {Extension} from "@tiptap/core";
@@ -19,28 +20,42 @@ import type {Mark, Node as PMNode, Schema} from "@tiptap/pm/model";
 import {Plugin, PluginKey, TextSelection} from "@tiptap/pm/state";
 import type {EditorState, Transaction} from "@tiptap/pm/state";
 import {Decoration, DecorationSet} from "@tiptap/pm/view";
-import type {EditorView} from "@tiptap/pm/view";
 
 import {draftHunks, draftParagraphs} from "./draft-hunks";
 import type {DraftHunk} from "./draft-hunks";
+import {HELD_SELECTION_CLASS, heldCaret} from "./held-selection";
 
 /** 行内的原子节点（图片、表情、看不懂的标签）在交给模型的原文里读成这个字符，占一个位置。 */
 export const DRAFT_ATOM = "\uFFFC";
 
-export interface InlineDraftLabels {
-    readonly accept: string;
-    readonly reject: string;
-}
+/** 刚收下的字；动画的名字与它相同，在 `display/markdown.css`。 */
+const ACCEPTED_CLASS = "nb-inline-draft-accepted";
 
 /** 草稿改的是哪里：选中的一段原文，或在光标所在的段落后面写新的（所在段落是空的就写在那里）。 */
 export type InlineDraftKind = "rewrite" | "insert";
+
+/** 一截连着的字。`emphasis` 是心声（中文的强调是楷体）；行内的原子节点（图片、表情）是一个 `DRAFT_ATOM`。 */
+export interface InlineDraftPart {
+    readonly text: string;
+    readonly emphasis: boolean;
+}
+
+/** 稿里的一截：没改的字，或第 `hunk` 处改动在这里换掉的字与换上的字（两者都可能为空，但不同时为空）。 */
+export type InlineDraftRun =
+    | {readonly hunk: null; readonly parts: readonly InlineDraftPart[]}
+    | {readonly hunk: number; readonly accepted: boolean; readonly removed: readonly InlineDraftPart[]; readonly added: readonly InlineDraftPart[]};
 
 export interface InlineDraftView {
     readonly kind: InlineDraftKind;
     readonly phase: "prompt" | "streaming" | "review";
     readonly text: string;
+    /** 改写盖着的范围；写新稿时两者相同，是光标的位置。宿主的浮层贴着它。 */
+    readonly from: number;
+    readonly to: number;
     /** 对照里的几处改动；写新稿时没有。 */
     readonly hunks: ReadonlyArray<{readonly id: number; readonly accepted: boolean}>;
+    /** 要画的稿，一段一项：写要求时没有；稿正在来、写新稿时全是没改的字；改写的对照里按先后夹着改动。 */
+    readonly lines: ReadonlyArray<readonly InlineDraftRun[]>;
 }
 
 /** 交给模型的上下文：要改的原文（段之间一个换行；写新稿时为空）与它前后的正文。 */
@@ -69,8 +84,6 @@ interface DraftState {
     readonly text: string;
     readonly hunks: readonly DraftHunk[];
     readonly rejected: ReadonlySet<number>;
-    readonly host: HTMLElement;
-    readonly labels: InlineDraftLabels;
 }
 
 interface PluginValue {
@@ -82,7 +95,8 @@ type Meta =
     | {readonly type: "open"; readonly draft: DraftState}
     | {readonly type: "update"; readonly draft: Partial<DraftState>}
     | {readonly type: "toggle"; readonly hunk: number; readonly accepted: boolean}
-    | {readonly type: "close"};
+    /** 收掉草稿；收下时带上刚写进去的几截（事务之后的位置）。 */
+    | {readonly type: "close"; readonly accepted?: ReadonlyArray<{readonly from: number; readonly to: number}>};
 
 const inlineDraftKey = new PluginKey<PluginValue>("markdownInlineDraft");
 const EMPTY: PluginValue = {draft: null, decorations: DecorationSet.empty};
@@ -118,116 +132,80 @@ function textblockAt(doc: PMNode, pos: number): {readonly node: PMNode; readonly
     return $pos.parent.isTextblock ? {node: $pos.parent, pos: $pos.before(), end: $pos.after()} : null;
 }
 
+// ── 稿 ──
+
+/** 一段新稿里的 `*心声*` 读成强调，别的写法当文字。 */
+function draftParts(text: string): InlineDraftPart[] {
+    return text.split(/(\*[^*\n]+\*)/u).filter((part) => part !== "").map((part) => (/^\*[^*\n]+\*$/u.test(part) ? {text: part.slice(1, -1), emphasis: true} : {text: part, emphasis: false}));
+}
+function inlineContent(schema: Schema, text: string): PMNode[] {
+    const {italic} = schema.marks;
+    if (italic === undefined) return [schema.text(text)];
+    return draftParts(text).map((part) => schema.text(part.text, part.emphasis ? [italic.create()] : []));
+}
+
+/** 原文的一截，照它此刻的样子。 */
+function originalParts(doc: PMNode, from: number, to: number): InlineDraftPart[] {
+    const parts: InlineDraftPart[] = [];
+    if (to > from) {
+        doc.nodesBetween(from, to, (node, pos) => {
+            if (!node.isInline) return true;
+            const text = node.isText ? node.text!.slice(Math.max(from - pos, 0), to - pos) : DRAFT_ATOM;
+            parts.push({text, emphasis: node.marks.some((mark) => mark.type.name === "italic")});
+            return false;
+        });
+    }
+    return parts;
+}
+
+function linesOf(doc: PMNode, draft: DraftState): ReadonlyArray<readonly InlineDraftRun[]> {
+    if (draft.phase === "prompt") return [];
+    if (draft.kind === "insert" || draft.phase === "streaming") return draftParagraphs(draft.text).map((line) => [{hunk: null, parts: draftParts(line)}]);
+    const lines: InlineDraftRun[][] = [];
+    const added = (after: number): void => {
+        for (const hunk of draft.hunks) {
+            if (hunk.added?.after !== after) continue;
+            for (const line of hunk.added.paragraphs) lines.push([{hunk: hunk.id, accepted: !draft.rejected.has(hunk.id), removed: [], added: draftParts(line)}]);
+        }
+    };
+    added(-1);
+    segmentsOf(doc, draft.from, draft.to).forEach((segment, index) => {
+        const gone = draft.hunks.find((hunk) => hunk.removed === index);
+        const runs: InlineDraftRun[] = [];
+        let at = segment.from;
+        const same = (to: number): void => {
+            if (to > at) runs.push({hunk: null, parts: originalParts(doc, at, to)});
+        };
+        if (gone !== undefined) {
+            runs.push({hunk: gone.id, accepted: !draft.rejected.has(gone.id), removed: originalParts(doc, segment.from, segment.to), added: []});
+        } else {
+            for (const hunk of draft.hunks) {
+                for (const edit of hunk.edits) {
+                    if (edit.segment !== index) continue;
+                    same(segment.from + edit.from);
+                    at = segment.from + edit.to;
+                    runs.push({
+                        hunk: hunk.id,
+                        accepted: !draft.rejected.has(hunk.id),
+                        removed: originalParts(doc, segment.from + edit.from, at),
+                        added: edit.insert === "" ? [] : [{text: edit.insert, emphasis: false}],
+                    });
+                }
+            }
+            same(segment.to);
+        }
+        lines.push(runs);
+        added(index);
+    });
+    return lines;
+}
+
 // ── 装饰 ──
 
-/** 一段新稿的行内内容：`*心声*` 读成强调（中文的强调是楷体），别的写法当文字。 */
-function inlineContent(schema: Schema, text: string, marks: readonly Mark[] = []): PMNode[] {
-    const italic = schema.marks.italic;
-    if (italic === undefined) return [schema.text(text, marks)];
-    return text.split(/(\*[^*\n]+\*)/u).filter((part) => part !== "").map((part) => (/^\*[^*\n]+\*$/u.test(part) ? schema.text(part.slice(1, -1), italic.create().addToSet(marks)) : schema.text(part, marks)));
-}
-
-function addedBlock(view: EditorView, paragraphs: readonly string[], rejected: boolean): HTMLElement {
-    const element = document.createElement("div");
-    element.className = "nb-inline-draft-added";
-    if (rejected) element.dataset.rejected = "";
-    for (const paragraph of paragraphs) {
-        const line = document.createElement("p");
-        const added = document.createElement("ins");
-        added.className = "nb-inline-draft-add";
-        for (const node of inlineContent(view.state.schema, paragraph)) {
-            const emphasized = node.marks.length > 0;
-            const target = emphasized ? added.appendChild(document.createElement("em")) : added;
-            target.append(node.text!);
-        }
-        line.append(added);
-        element.append(line);
-    }
-    return element;
-}
-
-function addedInline(text: string): HTMLElement {
-    const element = document.createElement("ins");
-    element.className = "nb-inline-draft-add";
-    element.textContent = text;
-    return element;
-}
-
-/** 一处改动末尾的“收下、不要”两颗小按钮。点过以后挂件重画，用键盘点的把焦点接到重画后的同一颗上。 */
-function decideControl(view: EditorView, hunk: number, accepted: boolean, labels: InlineDraftLabels): HTMLElement {
-    const element = document.createElement("span");
-    element.className = "nb-inline-draft-decide";
-    element.setAttribute("role", "group");
-    element.dataset.inlineDraftHunk = String(hunk);
-    for (const [choice, label, pressed] of [["accept", labels.accept, accepted], ["reject", labels.reject, !accepted]] as const) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.choice = choice;
-        button.title = label;
-        button.setAttribute("aria-label", label);
-        button.setAttribute("aria-pressed", String(pressed));
-        button.addEventListener("mousedown", (event) => event.preventDefault());
-        button.addEventListener("click", (event) => {
-            view.dispatch(view.state.tr.setMeta(inlineDraftKey, {type: "toggle", hunk, accepted: choice === "accept"} satisfies Meta).setMeta("addToHistory", false));
-            if (event.detail === 0) view.dom.querySelector<HTMLElement>(`[data-inline-draft-hunk="${String(hunk)}"] [data-choice="${choice}"]`)?.focus();
-        });
-        element.append(button);
-    }
-    return element;
-}
-
-const WIDGET = {stopEvent: () => true, ignoreSelection: true} as const;
-
+/** 只标出稿改的是哪里，不占位置：正文不因为开着草稿挪动。 */
 function decorationsOf(doc: PMNode, draft: DraftState): DecorationSet {
-    const out: Decoration[] = [];
-    const block = (at: number, key: string, paragraphs: readonly string[], rejected = false): void => {
-        // 键里带上内容：同一个键的挂件 ProseMirror 不重画，流式的新稿就不会长。
-        out.push(Decoration.widget(at, (view) => addedBlock(view, paragraphs, rejected), {...WIDGET, side: 1, key: `${key}:${String(rejected)}:${paragraphs.join("\n")}`}));
-    };
-    const last = textblockAt(doc, draft.to);
-    const end = last?.end ?? doc.content.size;
-    const paragraphs = draft.phase === "prompt" ? [] : draftParagraphs(draft.text);
-    if (draft.kind === "insert") {
-        // 空段落让位给新稿：否则稿子上面多出一个空行。
-        if (last !== null && last.node.content.size === 0 && paragraphs.length > 0) out.push(Decoration.node(last.pos, last.end, {class: "nb-inline-draft-empty"}));
-        if (paragraphs.length > 0) block(end, "draft", paragraphs);
-    } else {
-        const segments = segmentsOf(doc, draft.from, draft.to);
-        const chosen = draft.phase === "prompt" ? "nb-markdown-held-selection" : draft.phase === "streaming" && paragraphs.length > 0 ? "nb-inline-draft-pending" : null;
-        if (chosen !== null) for (const segment of segments) out.push(Decoration.inline(segment.from, segment.to, {class: chosen}));
-        if (draft.phase !== "prompt") {
-            for (const segment of segments) out.push(Decoration.node(segment.block, segment.block + doc.nodeAt(segment.block)!.nodeSize, {class: "nb-inline-draft-block"}));
-        }
-        if (draft.phase === "streaming" && paragraphs.length > 0) block(end, "draft", paragraphs);
-        if (draft.phase === "review") {
-            const deleted = (from: number, to: number): void => void out.push(Decoration.inline(from, to, {class: "nb-inline-draft-del", nodeName: "del"}));
-            for (const hunk of draft.hunks) {
-                const accepted = !draft.rejected.has(hunk.id);
-                let tail = 0;
-                for (const edit of hunk.edits) {
-                    const base = segments[edit.segment]!.from;
-                    tail = base + edit.to;
-                    if (!accepted) continue;
-                    if (edit.to > edit.from) deleted(base + edit.from, base + edit.to);
-                    if (edit.insert !== "") out.push(Decoration.widget(tail, () => addedInline(edit.insert), {...WIDGET, side: 1, key: `add:${String(hunk.id)}:${edit.insert}`}));
-                }
-                if (hunk.removed !== null) {
-                    const segment = segments[hunk.removed]!;
-                    tail = segment.to;
-                    if (accepted) deleted(segment.from, segment.to);
-                }
-                if (hunk.added !== null) {
-                    const after = segments[hunk.added.after];
-                    block(after === undefined ? segments[0]!.block : after.block + doc.nodeAt(after.block)!.nodeSize, `added:${String(hunk.id)}`, hunk.added.paragraphs, !accepted);
-                    tail = after === undefined ? segments[0]!.from : after.to;
-                }
-                // 只有一处时不画：下面的审阅条收下或拒绝的就是它。
-                if (draft.hunks.length > 1) out.push(Decoration.widget(tail, (view) => decideControl(view, hunk.id, accepted, draft.labels), {...WIDGET, side: 2, key: `decide:${String(hunk.id)}:${String(accepted)}`}));
-            }
-        }
-    }
-    out.push(Decoration.widget(end, draft.host, {...WIDGET, side: 9, key: "inline-draft-host"}));
-    return DecorationSet.create(doc, out);
+    if (draft.kind === "insert") return DecorationSet.create(doc, [heldCaret(draft.from)]);
+    return DecorationSet.create(doc, segmentsOf(doc, draft.from, draft.to).map((segment) => Decoration.inline(segment.from, segment.to, {class: HELD_SELECTION_CLASS})));
 }
 
 // ── 状态 ──
@@ -253,8 +231,11 @@ export const MarkdownInlineDraft = Extension.create({
                 apply(tr, value) {
                     const meta = tr.getMeta(inlineDraftKey) as Meta | undefined;
                     if (meta?.type === "open") return valueOf(tr.doc, meta.draft);
-                    if (meta?.type === "close") return EMPTY;
-                    if (value.draft === null) return value;
+                    if (meta?.type === "close") {
+                        const accepted = meta.accepted ?? [];
+                        return accepted.length === 0 ? EMPTY : {draft: null, decorations: DecorationSet.create(tr.doc, accepted.map(({from, to}) => Decoration.inline(from, to, {class: ACCEPTED_CLASS})))};
+                    }
+                    if (value.draft === null) return tr.docChanged && value !== EMPTY ? {draft: null, decorations: value.decorations.map(tr.mapping, tr.doc)} : value;
                     const draft = tr.docChanged ? mapped(tr, value.draft) : value.draft;
                     if (draft === null) return EMPTY;
                     if (meta?.type === "update") return valueOf(tr.doc, {...draft, ...meta.draft});
@@ -273,7 +254,16 @@ export const MarkdownInlineDraft = Extension.create({
                 if (tr.getMeta("addToHistory") === false || tr.getMeta("history$") !== undefined) return true;
                 return mapped(tr, draft) !== null;
             },
-            props: {decorations: (state) => inlineDraftKey.getState(state)?.decorations},
+            props: {
+                decorations: (state) => inlineDraftKey.getState(state)?.decorations,
+                handleDOMEvents: {
+                    animationend(view, event) {
+                        const value = inlineDraftKey.getState(view.state);
+                        if (event.animationName === ACCEPTED_CLASS && value?.draft === null && value !== EMPTY) view.dispatch(view.state.tr.setMeta(inlineDraftKey, {type: "close"} satisfies Meta).setMeta("addToHistory", false));
+                        return false;
+                    },
+                },
+            },
         })];
     },
 });
@@ -303,17 +293,19 @@ const send = (editor: Editor, meta: Meta): void => editor.view.dispatch(editor.s
 /** 此刻的草稿；没有（没开、收下了、作废了）为 null。 */
 export function inlineDraft(state: EditorState): InlineDraftView | null {
     const draft = draftOf(state);
-    return draft === null ? null : {kind: draft.kind, phase: draft.phase, text: draft.text, hunks: draft.hunks.map((hunk) => ({id: hunk.id, accepted: !draft.rejected.has(hunk.id)}))};
+    if (draft === null) return null;
+    const {kind, phase, text, from, to} = draft;
+    return {kind, phase, text, from, to, hunks: draft.hunks.map((hunk) => ({id: hunk.id, accepted: !draft.rejected.has(hunk.id)})), lines: linesOf(state.doc, draft)};
 }
 
 /**
  * 从此刻的选区开草稿：选着文字是改写，只有光标（或 `kind` 指定）是写新稿。选区里没有文字、光标不在段落里时不开，返回 false。
  * 已有的草稿被换掉。
  */
-export function openInlineDraft(editor: Editor, options: {readonly host: HTMLElement; readonly labels: InlineDraftLabels; readonly kind?: InlineDraftKind}): boolean {
+export function openInlineDraft(editor: Editor, options: {readonly kind?: InlineDraftKind} = {}): boolean {
     const {doc, selection} = editor.state;
     const kind = options.kind ?? (selection.empty ? "insert" : "rewrite");
-    const common = {phase: "prompt", text: "", hunks: [], rejected: new Set<number>(), host: options.host, labels: options.labels} as const;
+    const common = {phase: "prompt", text: "", hunks: [], rejected: new Set<number>()} as const;
     if (kind === "insert") {
         const block = textblockAt(doc, selection.to);
         if (block === null || block.node.type.spec.code === true) return false;
@@ -367,6 +359,11 @@ export function reviewInlineDraft(editor: Editor, text: string): boolean {
     return hunks.length > 0;
 }
 
+/** 改一处改动的取舍：`accepted` 为假是这一处保留原文。 */
+export function decideInlineDraft(editor: Editor, hunk: number, accepted: boolean): void {
+    if (draftOf(editor.state)?.phase === "review") send(editor, {type: "toggle", hunk, accepted});
+}
+
 /** 收掉草稿，文档不变。 */
 export function closeInlineDraft(editor: Editor): void {
     if (draftOf(editor.state) !== null) send(editor, {type: "close"});
@@ -381,6 +378,9 @@ export function applyInlineDraft(editor: Editor): boolean {
     const paragraph = schema.nodes.paragraph!;
     const blocks = (paragraphs: readonly string[]): Fragment => Fragment.from(paragraphs.map((text) => paragraph.create(null, inlineContent(schema, text))));
     const tr = closeHistory(state.tr);
+    /** 换上、加上的几截，位置是第 `after` 步之后的；全部写完再映到最后。 */
+    const written: Array<{readonly from: number; readonly to: number; readonly after: number}> = [];
+    const wrote = (from: number, size: number): void => void written.push({from, to: from + size, after: tr.steps.length});
     if (draft.kind === "insert") {
         const paragraphs = draftParagraphs(draft.text);
         if (paragraphs.length === 0) return false;
@@ -388,6 +388,7 @@ export function applyInlineDraft(editor: Editor): boolean {
         const content = blocks(paragraphs);
         const start = target.node.content.size === 0 ? target.pos : target.end;
         tr.replaceWith(start, target.end, content);
+        wrote(start, content.size);
         tr.setSelection(TextSelection.near(tr.doc.resolve(start + content.size), -1));
     } else {
         const segments = segmentsOf(doc, draft.from, draft.to);
@@ -400,7 +401,16 @@ export function applyInlineDraft(editor: Editor): boolean {
                 const from = segments[edit.segment]!.from + edit.from;
                 const to = segments[edit.segment]!.from + edit.to;
                 const marks = marksFor(doc, from, to);
-                steps.push({at: from, run: () => void (edit.insert === "" ? tr.delete(from, to) : tr.replaceWith(from, to, schema.text(edit.insert, marks)))});
+                steps.push({
+                    at: from,
+                    run: () => {
+                        if (edit.insert === "") tr.delete(from, to);
+                        else {
+                            tr.replaceWith(from, to, schema.text(edit.insert, marks));
+                            wrote(from, edit.insert.length);
+                        }
+                    },
+                });
             }
             if (hunk.removed !== null) {
                 const segment = segments[hunk.removed]!;
@@ -409,14 +419,24 @@ export function applyInlineDraft(editor: Editor): boolean {
             if (hunk.added !== null) {
                 const after = segments[hunk.added.after];
                 const at = after === undefined ? segments[0]!.block : after.block + doc.nodeAt(after.block)!.nodeSize;
-                const {paragraphs} = hunk.added;
-                steps.push({at, run: () => void tr.insert(at, blocks(paragraphs))});
+                const content = blocks(hunk.added.paragraphs);
+                steps.push({
+                    at,
+                    run: () => {
+                        tr.insert(at, content);
+                        wrote(at, content.size);
+                    },
+                });
             }
         }
         for (const step of steps.sort((a, b) => b.at - a.at)) step.run();
         tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(draft.to)), -1));
     }
-    editor.view.dispatch(tr.setMeta(inlineDraftKey, {type: "close"} satisfies Meta).setMeta("preventAutolink", true));
+    const accepted = written.map(({from, to, after}) => {
+        const mapping = tr.mapping.slice(after);
+        return {from: mapping.map(from, 1), to: mapping.map(to, -1)};
+    });
+    editor.view.dispatch(tr.setMeta(inlineDraftKey, {type: "close", accepted} satisfies Meta).setMeta("preventAutolink", true));
     // 再封一次：接着打的字另起一步。没有改动的事务只影响历史的分组。
     editor.view.dispatch(closeHistory(editor.state.tr));
     return true;

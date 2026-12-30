@@ -9,6 +9,10 @@
 - 编辑器入口多了 `setFrontmatterHidden`：宿主不画属性面板时调用，打 `---` 照常是分割线，编辑动作 `properties` 不可用。
 - 编辑器入口多一套文内查找与替换：`setFind`、`moveFind`、`findState`、`replaceFound`、`replaceAllFound`、`selectFound`、`placeCaretAtFound` 与 `clearFind`。命中画在正文上（类名 `FIND_CLASS`、`FIND_CURRENT_CLASS`），扩展已在 `createMarkdownEditorExtensions` 里；查找框由宿主画。
 
+### 改动
+
+- 改稿草稿不再画进正文：新稿与逐字对照改由宿主在自己的浮层里画，草稿开着时正文一行都不挪，只有选中的字亮着、写新稿时光标处有一条竖线。`openInlineDraft` 不再收 `host` 与 `labels`，类型 `InlineDraftLabels` 去掉；`inlineDraft()` 的结果多了 `from`、`to` 与 `lines`（一段一项，夹着各处改动换掉、换上的字）；一处改动的取舍经新的 `decideInlineDraft` 改。收下以后新写进去的字亮一下再淡掉。
+
 ### 修复
 
 - 中文连着写时打出闭合的 `**`、`*`、`~~` 也会变成粗体、斜体、删除线，例如 `正文**加粗**`；以前开头的符号前必须是空格或行首。前面是字母、数字、下划线或反斜杠时照旧不转。

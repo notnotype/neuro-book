@@ -4,6 +4,8 @@
  * 切入 Agent 主舞台自动归位浮动 Agent、持久化恢复与未知场景回落。
  */
 
+import type {TSchema} from "typebox";
+import {Value} from "typebox/value";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
 import {rm} from "node:fs/promises";
 import {join} from "node:path";
@@ -36,6 +38,7 @@ import {HIDE_VIEW_COMMAND, PROJECT_VIEW_CONTAINER} from "../../shared/views";
 import {layoutDocStoreFor} from "../state/layout-doc-store";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
+import {COMPANION_STATE_RECORDS} from "../state/records";
 import {buildSceneCatalog, sceneAuxFloat, sceneAuxView, sceneMarginSheet, sceneStoreFor} from "../state/scene-store";
 import type {SceneEntry, SceneStore} from "../state/scene-store";
 import type {ContainerCatalog} from "../state/containers";
@@ -197,6 +200,20 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(dockedHit !== null && isFloating(docked, dockedHit.panel)).toBe(false);
     });
 
+    it("搭子浮窗拖出来的大小跨窗口记住；早先没有大小的记录照样读得进来", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const first = await openSceneWindow(world, "w1");
+        first.scenes.actions.setCompanionMode("float");
+        first.scenes.actions.setCompanionSize({width: 520, height: 480});
+        await waitUntil("大小落盘", () => first.scenes.state.field.queue === 0 && first.scenes.state.companion.size?.width === 520);
+        const second = await openSceneWindow(world, "w2");
+        await waitUntil("读到大小", () => second.scenes.state.companion.size?.width === 520);
+        expect(second.scenes.state.companion.size).toEqual({width: 520, height: 480});
+        expect(Value.Check(COMPANION_STATE_RECORDS.user.schema as TSchema, {mode: "float", restore: "float", position: null})).toBe(true);
+    });
+
     it("收起视图：场景按需打开的右岛收回，画成轻浮窗时也一样，布局文档不动（views.md 输出 14）", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
@@ -254,6 +271,31 @@ describe("场景与双维命令与 Storage 持久化", () => {
         companionReady = false;
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: AGENT_CONVERSATION_VIEW_ID})).toEqual({ok: true, value: null});
         expect(scenes.state.mode).toBe("ide");
+    });
+
+    it("本章剧情在 IDE 里被移到侧栏时，写作景打开与收起它都只动场景的临时状态（views.md 输出 14）", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes} = await openSceneWindow(world, "w1");
+        const views = viewCommands(() => layout, {pick: async () => ({kind: "cancelled"})}, scenes);
+        const viewId = "nbook.plot.chapter-cheat";
+        expect(layout.actions.moveView(viewId, {container: PROJECT_VIEW_CONTAINER})).toMatchObject({ok: true});
+        const before = JSON.stringify(layout.actions.document());
+
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("scene");
+        expect(sceneAuxView(scenes.state.activeScene!, scenes.state.ephemeral)).toBe(viewId);
+        expect(await views[HIDE_VIEW_COMMAND].run({viewId})).toEqual({ok: true, value: null});
+        expect(sceneAuxView(scenes.state.activeScene!, scenes.state.ephemeral)).toBeNull();
+        expect(JSON.stringify(layout.actions.document())).toBe(before);
+
+        // 浮着的也一样：收起右岛不把浮动窗停靠回去。
+        await layout.actions.floatTab(`view:${viewId}`);
+        const floated = JSON.stringify(layout.actions.document());
+        scenes.actions.setAuxView(scenes.state.activeScene!.id, viewId);
+        expect(await views[HIDE_VIEW_COMMAND].run({viewId})).toEqual({ok: true, value: null});
+        expect(JSON.stringify(layout.actions.document())).toBe(floated);
     });
 
     it("Agent 景里打开右栏的视图：舞台换看它，留在场景里、IDE 的布局不变；打开消息视图就换回来", async () => {

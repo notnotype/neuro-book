@@ -47,6 +47,8 @@ const CompanionStateSchema = Type.Object({
     mode: Type.Union([Type.Literal("float"), Type.Literal("dock"), Type.Literal("collapsed")]),
     restore: Type.Union([Type.Literal("float"), Type.Literal("dock")]),
     position: Type.Union([Type.Null(), Type.Object({x: Type.Number(), y: Type.Number()}, {additionalProperties: false})]),
+    // 拖出来的大小；没有（早先的记录）或为 null 时按缺省画。
+    size: Type.Optional(Type.Union([Type.Null(), Type.Object({width: Type.Number(), height: Type.Number()}, {additionalProperties: false})])),
 }, {additionalProperties: false});
 
 export type CompanionStateRecord = Static<typeof CompanionStateSchema>;

@@ -1,6 +1,6 @@
 /**
  * 稿纸上的 AI（docs/specs/workbench/inline-ai.md）在真实 Chrome 与生产构建上：样例作品《星瑕》的第二章，模型是本机的假端点。看真实浏览器才看得到的：
- * 选区保活、流式出字、逐字对照、采纳写进磁盘、`Ctrl+Z` 一次退回，拍卡起稿，三档 AI 协助程度，右缘同时只开一样，纸顶撤回助手落盘的改动。
+ * 选区保活、改写框浮在字上而正文一行不动、流式出字、逐字对照、采纳写进磁盘、`Ctrl+Z` 一次退回，拍卡起稿，三档 AI 协助程度，右缘同时只开一样，纸顶撤回助手落盘的改动。
  */
 
 import {execFile, spawn} from "node:child_process";
@@ -83,6 +83,10 @@ test.afterEach(() => {
 const prose = (page: Page) => page.locator("[data-editor-prose]:visible").first();
 const disk = (): Promise<string> => readFile(join(book, CHAPTER), "utf8");
 
+const draft = (page: Page) => page.locator("[data-inline-ai-draft]");
+/** 正文每一段此刻在屏幕上的高度位置。 */
+const lines = (page: Page): Promise<number[]> => prose(page).evaluate((root) => [...root.children].map((element) => Math.round(element.getBoundingClientRect().top)));
+
 async function openChapter(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await page.locator("[data-workbench-shell]").getByText("用钱说话").first().click();
@@ -114,7 +118,7 @@ const selected = (page: Page): Promise<string> => prose(page).evaluate((root) =>
     return state.doc.textBetween(state.selection.from, state.selection.to);
 });
 
-test("Ctrl+K 仍是链接、Ctrl+J 是改稿；选区一直画着，边写边出，逐字对照，采纳写进磁盘，Ctrl+Z 一次退回", async ({page}) => {
+test("Ctrl+K 仍是链接、Ctrl+J 是改稿；改写框浮着不挤正文、不盖住选中的字，边写边出，逐字对照，采纳写进磁盘，Ctrl+Z 一次退回", async ({page}) => {
     await openChapter(page);
     await select(page, ORIGINAL);
     await page.keyboard.press("Control+k");
@@ -125,6 +129,7 @@ test("Ctrl+K 仍是链接、Ctrl+J 是改稿；选区一直画着，边写边出
     await select(page, ORIGINAL);
     await page.keyboard.press("Control+j");
     const prompt = page.locator("[data-inline-ai-prompt]");
+    const before = await lines(page);
     await expect(prompt.getByRole("textbox")).toBeFocused();
     expect(await selected(page)).toBe(ORIGINAL);
     await page.keyboard.type("补一个指尖的动作");
@@ -132,7 +137,12 @@ test("Ctrl+K 仍是链接、Ctrl+J 是改稿；选区一直画着，边写边出
     await endpointControl(endpoint.control).script({chunks: [REWRITTEN.slice(0, 9), REWRITTEN.slice(9)]});
     await page.keyboard.press("Enter");
     await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
-    await expect(prose(page)).toContainText("指尖在桌沿上停了一下");
+    await expect(draft(page).locator("ins")).toContainText("指尖在桌沿上停了一下");
+    // 从打开到对照，正文一行都没动，框不压着选中的字。
+    expect(await lines(page)).toEqual(before);
+    const held = (await prose(page).locator(".nb-markdown-held-selection").first().boundingBox())!;
+    const card = (await page.locator("[data-markdown-float]").boundingBox())!;
+    expect(card.y >= held.y + held.height || card.y + card.height <= held.y).toBe(true);
     // 还没采纳：正文文件一个字没动。
     expect(await disk()).toContain(ORIGINAL);
 
@@ -161,9 +171,9 @@ test("深度共创：`/` 把没写的拍排在最前，选它就在原地写，�
     await endpointControl(endpoint.control).script("雨檐很窄。\n\n*她在等我先开口。*");
     await page.keyboard.press("Enter");
     await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
-    await expect(prose(page)).toContainText("她在等我先开口。");
+    await expect(draft(page)).toContainText("她在等我先开口。");
     // 心声不斜：强调换成楷体。
-    const voice = prose(page).locator("em", {hasText: "她在等我先开口"});
+    const voice = draft(page).locator("em", {hasText: "她在等我先开口"});
     await expect(voice).toHaveCSS("font-style", "normal");
     await page.locator("[data-inline-ai-reject]").click();
     await expect(prose(page)).not.toContainText("她在等我先开口。");
@@ -172,24 +182,72 @@ test("深度共创：`/` 把没写的拍排在最前，选它就在原地写，�
     await expect.poll(disk).toBe(before);
 });
 
+test("近底时改写框在选区上面、往上长，正文不动；菜单放不下时从右往左收进“⋯”", async ({page}) => {
+    await setAssist("light");
+    await openChapter(page);
+    const all = ["block", "bold", "italic", "strike", "code", "link", "text-color", "highlight", "ruby", "comment", "clear-format"];
+    const shown = (): Promise<string[]> => page.locator("[data-selection-item]").evaluateAll((elements) => elements.map((element) => (element as HTMLElement).dataset.selectionItem!));
+    await select(page, ORIGINAL);
+    await page.keyboard.press("Shift");
+    await expect.poll(shown).toEqual(all);
+    await expect(page.locator("[data-selection-more]")).toHaveCount(0);
+
+    await page.setViewportSize({width: 700, height: 800});
+    await expect(page.locator("[data-selection-more]")).toBeVisible();
+    const kept = await shown();
+    expect(kept).toEqual(all.slice(0, kept.length));
+    await page.locator("[data-selection-more]").click();
+    await expect(page.getByRole("menuitem", {name: "清除格式"})).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await page.setViewportSize({width: 1440, height: 640});
+    // 把选中的一行滚到稿面底边附近，再从菜单打开。
+    await prose(page).evaluate((root) => {
+        let scroller = root.parentElement!;
+        while (!/auto|scroll/u.test(getComputedStyle(scroller).overflowY) || scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement!;
+        scroller.scrollTop += getSelection()!.getRangeAt(0).getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + 40;
+    });
+    const before = await lines(page);
+    await page.locator("[data-inline-ai-entry=rewrite]").click();
+    const float = page.locator("[data-markdown-float]");
+    await expect(float).toHaveAttribute("data-side", "above");
+    // 菜单与改写框是同一块在变：按键打开也不另起一块。
+    await page.keyboard.press("Escape");
+    await expect(float).toHaveAttribute("data-mode", "menu");
+    const same = await float.elementHandle();
+    await page.keyboard.press("Control+j");
+    await expect(float).toHaveAttribute("data-mode", "card");
+    expect(await same!.evaluate((element) => element.isConnected)).toBe(true);
+    await expect(float).toHaveAttribute("data-side", "above");
+    await endpointControl(endpoint.control).script(REWRITTEN);
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
+    const card = (await float.boundingBox())!;
+    const held = (await prose(page).locator(".nb-markdown-held-selection").first().boundingBox())!;
+    expect(card.y + card.height).toBeLessThanOrEqual(held.y);
+    expect(await lines(page)).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(float).toHaveAttribute("data-mode", "menu");
+});
+
 async function footOf(browser: Browser, assist: Assist): Promise<{foot: string | null; menu: boolean}> {
     await setAssist(assist);
     const page = await (await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: "reduce"})).newPage();
     await openChapter(page);
     const foot = page.locator("[data-inline-ai-continue]");
-    if (assist === "manual") await expect(foot).toHaveCount(0);
-    else await expect(foot).toBeVisible();
-    const kind = assist === "manual" ? null : await foot.getAttribute("data-inline-ai-continue");
+    if (assist === "deep") await expect(foot).toBeVisible();
     await select(page, "星瑕决定从第二条开始。");
     await expect(page.getByRole("toolbar").filter({visible: true}).first()).toBeVisible();
+    // 选区菜单画出来时章节内容早已到了，这时再读文末，“没有带子”才算数。
+    const kind = await foot.count() === 0 ? null : await foot.getAttribute("data-inline-ai-continue");
     const menu = await page.locator("[data-inline-ai-entry]").count() > 0;
     await page.context().close();
     return {foot: kind, menu};
 }
 
-test("三档：纯手搓什么入口都没有，轻量协作一枚胶囊，深度共创摆着下一拍", async ({browser}) => {
+test("三档：纯手搓什么入口都没有，轻量协作只有选区菜单的入口，深度共创在文末摆着下一拍", async ({browser}) => {
     expect(await footOf(browser, "manual")).toEqual({foot: null, menu: false});
-    expect(await footOf(browser, "light")).toEqual({foot: "plain", menu: true});
+    expect(await footOf(browser, "light")).toEqual({foot: null, menu: true});
     expect(await footOf(browser, "deep")).toEqual({foot: "beat", menu: true});
 });
 

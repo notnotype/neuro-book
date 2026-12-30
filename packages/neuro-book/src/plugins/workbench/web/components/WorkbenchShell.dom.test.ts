@@ -7,8 +7,8 @@
  * 以及禅模式的外壳：只剩稿纸与顶上那条、目录抽屉里是同一份章节视图、Escape 一次收一层、退出原样回来。
  */
 
-import {mount} from "@vue/test-utils";
-import {projectLayoutDoc, setPanelHidden} from "@notnotype/nb-workbench-layout";
+import {flushPromises, mount} from "@vue/test-utils";
+import {projectLayoutDoc, setPanelCollapsed, setPanelHidden} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
 import {afterEach, describe, expect, it} from "vitest";
 import {computed, defineComponent, h, nextTick, ref, shallowRef} from "vue";
@@ -22,12 +22,13 @@ import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchTestText} from "../../testing/text";
 import {SET_PART_HIDDEN_COMMAND} from "../commands/part-commands";
 import type {LayoutDocStore} from "../state/layout-doc-store";
-import {defaultLayoutDoc} from "../state/default-tree";
+import {defaultLayoutDoc, openNewViewSection} from "../state/default-tree";
 import {layoutProjectionOptions} from "../state/layout-constraints";
 import {projectSceneLayout} from "../state/scene-projection";
 import type {SceneEntry, SceneEphemeralState, SceneStore, ZenState} from "../state/scene-store";
 import type {ShellChrome} from "../titlebar/titlebar-source";
 import type {ViewCatalog, ViewSource} from "../views/registry";
+import WorkbenchPanelHead from "./WorkbenchPanelHead.vue";
 import WorkbenchShell from "./WorkbenchShell.vue";
 
 const mounted: Array<{unmount(): void}> = [];
@@ -38,8 +39,11 @@ afterEach(() => {
 
 const CHAPTERS_VIEW = "nbook.canon.chapters";
 
+const CHEAT_VIEW = "nbook.plot.chapter-cheat";
+
 const CATALOG: ViewCatalog = new Map([
     [CHAPTERS_VIEW, {title: "章节", icon: "i-lucide-list-tree", location: "sidebar", order: 10, layout: "fill"}],
+    [CHEAT_VIEW, {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false, defaultPlaced: false}],
 ]);
 
 const SCENES: ReadonlyArray<SceneEntry> = [
@@ -80,13 +84,15 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const patchZen = (patch: Partial<ZenState>): void => {
         if (zen.value !== null) zen.value = {...zen.value, ...patch};
     };
+    const auxView = ref<Record<string, string | null>>({});
+    const activated: string[] = [];
     const baseDoc = shallowRef<LayoutDoc>(defaultLayoutDoc(CATALOG));
     const executed: Array<{id: string; args: unknown}> = [];
 
     const activeScene = computed(() => SCENES.find((entry) => entry.id === activeSceneId.value) ?? SCENES[0]!);
     const ephemeral = computed<SceneEphemeralState>(() => ({
         sidebarView: {},
-        auxView: {},
+        auxView: auxView.value,
         auxFloating: {},
         auxPosition: null,
         marginSheet: {},
@@ -116,7 +122,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             get ready() { return true; },
             get catalog() { return CATALOG; },
             get containers() { return new Map(); },
-            get visibleTabs() { return new Set(sidebarVisible.value ? [`view:${CHAPTERS_VIEW}`] : []); },
+            get visibleTabs() { return new Set([...(sidebarVisible.value ? [`view:${CHAPTERS_VIEW}`] : []), ...Object.values(auxView.value).flatMap((id) => (id === null ? [] : [`view:${id}`]))]); },
             get collapse() { return {removed: new Set<string>(), squeezed: false}; },
             get sceneRemoved() { return sceneRemoved.value; },
             get maximized() { return null; },
@@ -146,7 +152,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             commitGesture: () => null,
             focusPanel: () => undefined,
             raiseFloat: () => undefined,
-            activate: () => undefined,
+            activate: (key: string) => void activated.push(key),
             reorderTab: () => undefined,
             closeTab: () => undefined,
             toggleMaximized: () => undefined,
@@ -229,7 +235,8 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
 
     const DummySidebarView = defineComponent({
         name: "DummySidebarView",
-        setup: () => () => h("div", {"data-dummy-chapters": ""}, "章节目录"),
+        props: {context: {type: Object, required: true}},
+        setup: (props) => () => h("div", {"data-dummy-chapters": "", "data-dummy-location": `${String(props.context.id)}:${String(props.context.location.value)}`}, "章节目录"),
     });
 
     const views: ViewSource = {
@@ -249,7 +256,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         isOn: (key) => (key === SETTINGS_WINDOW_OPEN_KEY ? settingsOpen.value : false),
         runSceneAction: () => undefined,
         runItem: () => undefined,
-        viewActions: () => ({buttons: [], menu: []}),
+        viewActions: (viewId) => ({buttons: viewId === CHEAT_VIEW ? [{key: "note", command: "nbook.plot.note", title: "记一拍", icon: "i-lucide-plus", disabled: false}] : [], menu: []}),
         runViewAction: () => undefined,
     };
 
@@ -268,7 +275,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         attachTo: document.body,
     });
     mounted.push(wrapper);
-    return {wrapper, commands, zen, mode, activeSceneId, sidebarHidden, settingsOpen, executed};
+    return {wrapper, commands, zen, mode, activeSceneId, sidebarHidden, settingsOpen, executed, baseDoc, auxView, activated};
 }
 
 describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展开钮 + 左栏底设置入口）", () => {
@@ -439,5 +446,29 @@ describe("禅模式的外壳", () => {
         await settle();
         prose.remove();
         expect(zen.value).toBeNull();
+    });
+});
+
+describe("借进场景的视图（IDE 布局里放在别处）", () => {
+    it("标题区、动作、所在区域照常，点标题不改 IDE 布局里那一节的收起状态", async () => {
+        const fixture = createFixture("scene", WRITING_SCENE_ID);
+        const placed = openNewViewSection(fixture.baseDoc.value, CHEAT_VIEW, "sidebar", `view:${CHEAT_VIEW}`, CATALOG);
+        if (!placed.ok) throw new Error(placed.message);
+        const section = placed.doc.panels;
+        const original = Object.keys(section).find((id) => section[id]!.tabs.some((tab) => tab.kind === "view" && tab.viewId === CHEAT_VIEW))!;
+        const collapsed = setPanelCollapsed(placed.doc, original, true);
+        if (!collapsed.ok) throw new Error(collapsed.message);
+        fixture.baseDoc.value = collapsed.doc;
+        fixture.auxView.value = {[WRITING_SCENE_ID]: CHEAT_VIEW};
+        await flushPromises();
+
+        const borrowed = `scene:${CHEAT_VIEW}`;
+        const head = fixture.wrapper.findAllComponents(WorkbenchPanelHead).find((item) => item.props("panelId") === borrowed)!;
+        expect(head.props("titleOnly")).toBe(true);
+        expect(head.text()).toContain("本章剧情");
+        expect(fixture.wrapper.find('[data-title-action-key="note"]').exists()).toBe(true);
+        expect(document.querySelector(`[data-dummy-location^="${CHEAT_VIEW}:"]`)?.getAttribute("data-dummy-location")).toBe(`${CHEAT_VIEW}:auxiliarybar`);
+        head.vm.$emit("activate", `view:${CHEAT_VIEW}`);
+        expect(fixture.activated).toEqual([]);
     });
 });

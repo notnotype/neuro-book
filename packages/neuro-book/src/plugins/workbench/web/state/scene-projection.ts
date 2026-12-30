@@ -4,7 +4,7 @@
  * 绝不改写底层布局记录，也绝不销毁/重建树上已有面板与编辑器标签。
  */
 
-import {findTab, isFloating, regionNodeOf, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
+import {findTab, isFloating, regionNodeOf, regionOf, removeTab, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
 
 import {implicitContainerOf, regionAnchor, regionSections} from "./containers";
@@ -12,6 +12,7 @@ import {openNewViewSection} from "./default-tree";
 import {viewKey} from "./layout-present";
 import {sceneAuxFloat, sceneAuxView, sceneSidebarView} from "./scene-store";
 import type {SceneEntry, SceneEphemeralState} from "./scene-store";
+import {CUSTOM_CONTAINER_PREFIX} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
 
 export const AGENT_CONVERSATION_CONTAINER = "view:nbook.agent.conversation";
@@ -49,7 +50,10 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     const decl = scene.declaration;
     let next = doc;
     const zen = ephemeral.zen !== null;
-    const canPlaceEphemerally = (viewId: string): boolean => catalog === undefined || catalog.has(viewId);
+    const borrow = (viewId: string, region: PanelName): void => {
+        // 只补目录里登记着的视图：没装的插件不造坏占位。
+        if (catalog === undefined || catalog.has(viewId)) next = borrowView(next, viewId, region, catalog);
+    };
 
     // 1. 活动栏与状态栏显隐
     const wantActivityBar = !zen && decl.showActivityBar === true;
@@ -59,13 +63,13 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
 
     // 2. 侧栏：按场景声明的容器；用户换看了 `sidebarTabs` 里别的视图时是那个视图的容器。窄屏 < 640px 默认收起以让正文占满视口。
     const sidebarView = sceneSidebarView(scene, ephemeral);
-    if (sidebarView !== null && canPlaceEphemerally(sidebarView) && findTab(next, viewKey(sidebarView)) === null) {
-        const placed = openNewViewSection(next, sidebarView, "sidebar", implicitContainerOf(sidebarView), catalog);
-        if (placed.ok) next = placed.doc;
-    }
     const switchedSidebar = sidebarView !== null && sidebarView !== decl.sidebarTabs?.[0];
-    const switchedContainer = switchedSidebar ? (regionSections(next, "sidebar").find((section) => section.viewId === sidebarView)?.container ?? null) : null;
-    const desiredSidebarContainer = switchedContainer ?? sceneSidebarContainer(next, decl);
+    // 左岛这一刻要看的视图：换看了别的就是那一个，否则是场景声明的那几个（没有 `sidebarTabs` 的场景也一样要借）。
+    const sidebarViews = switchedSidebar ? [sidebarView] : (decl.visibleViews ?? []);
+    const declaredSidebar = decl.sidebarContainer ?? null;
+    // 没有左岛的场景不借：它的 `visibleViews` 说的是主舞台（Agent 景的消息视图）。
+    if (switchedSidebar || declaredSidebar !== null) for (const viewId of sidebarViews) borrow(viewId, "sidebar");
+    const desiredSidebarContainer = sceneSidebarContainer(next, sidebarViews, declaredSidebar);
     const sidebarHiddenOverride = ephemeral.sidebarHidden[scene.id];
     const narrowViewport = viewportWidth > 0 && viewportWidth < 640;
     // 禅模式里目录在抽屉里画（外壳搬视图），侧栏整个收着。
@@ -91,6 +95,7 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     const panelOpenOverride = ephemeral.panelOpen[scene.id];
     const panelOpen = !zen && (panelOpenOverride !== undefined ? panelOpenOverride : decl.panel === "visible");
     const panelAnchor = regionAnchor(next, "panel");
+    if (panelOpen) for (const viewId of decl.panelViews ?? []) borrow(viewId, "panel");
     if (panelAnchor !== null) {
         if (!panelOpen) {
             next = applyResult(next, setPanelHidden(next, panelAnchor, true));
@@ -98,7 +103,8 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
             next = applyResult(next, setPanelHidden(next, panelAnchor, false));
             const panelEntries = next.panels[panelAnchor]?.entries ?? [];
             const activePanel = next.panels[panelAnchor]?.activeContainer ?? null;
-            const preferredContainers = (decl.panelViews ?? []).map((viewId) => `view:${viewId}`);
+            const sections = regionSections(next, "panel");
+            const preferredContainers = (decl.panelViews ?? []).flatMap((viewId) => sections.find((section) => section.viewId === viewId)?.container ?? []);
             if (preferredContainers.length > 0 && (activePanel === null || !preferredContainers.includes(activePanel))) {
                 const match = preferredContainers.find((container) => panelEntries.includes(container));
                 if (match !== undefined) {
@@ -111,13 +117,14 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     // 4. 右栏（Agent 呈现：floating / stage / docked）。floating 只把消息视图拿出右栏，右栏本身留给按需打开的视图：没有打开时整个收着。
     const agentMode = decl.agentMode ?? "floating";
     const requestedAuxView = sceneAuxView(scene, ephemeral);
-    // 场景按需视图可能声明了 `defaultPlaced: false` 而不在 IDE 底层文档里：仅对目录里已登记的视图在场景投影副本里临时补上分节（未安装的插件不造坏占位，绝不写回 IDE 布局）。
-    if (requestedAuxView !== null && canPlaceEphemerally(requestedAuxView) && findTab(next, viewKey(requestedAuxView)) === null) {
-        const placed = openNewViewSection(next, requestedAuxView, "auxiliarybar", implicitContainerOf(requestedAuxView), catalog);
-        if (placed.ok) next = placed.doc;
+    const auxFloat = sceneAuxFloat(scene, ephemeral, viewportWidth);
+    if (requestedAuxView !== null) {
+        const at = findTab(next, viewKey(requestedAuxView));
+        // 要画成轻浮窗、而它在 IDE 里本来就浮着：外壳不再另画一层，那个浮动窗要原样留着。别的情况轻浮窗的内容也来自右栏这一节。
+        if (auxFloat === null || at === null || !isFloating(next, at.panel)) borrow(requestedAuxView, "auxiliarybar");
     }
     // 画成轻浮窗时视图由外壳另外画（`WorkbenchSceneFloat`），右栏照收着的画。
-    const auxView = sceneAuxFloat(scene, ephemeral, viewportWidth) === null ? requestedAuxView : null;
+    const auxView = auxFloat === null ? requestedAuxView : null;
     const auxSection = auxView === null ? undefined : regionSections(next, "auxiliarybar").find((section) => section.viewId === auxView);
     const auxAnchor = regionAnchor(next, "auxiliarybar");
     if (auxAnchor !== null) {
@@ -147,7 +154,6 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     const removed = new Set<string>();
 
     // 5a. 侧栏同容器视图过滤：只留场景的视图，换看别的视图时只留换看的那个
-    const sidebarViews = switchedContainer !== null && sidebarView !== null ? [sidebarView] : (decl.visibleViews ?? []);
     if ((!sidebarHidden || sidebarRailed) && sidebarViews.length > 0 && sidebarAnchor !== null) {
         const activeSidebarContainer = next.panels[sidebarAnchor]?.activeContainer ?? null;
         if (activeSidebarContainer !== null) {
@@ -235,17 +241,33 @@ export function zenEditorPanel(doc: LayoutDoc, removed: ReadonlySet<string> = EM
 }
 
 /**
- * 场景的左岛看哪个容器：声明的那个。场景只要其中几个视图（`visibleViews`）、而用户在 IDE 模式里把它们都拖去了侧栏的别的容器时，跟到那里；
- * 不跟的话声明的容器里只剩场景不要的分节，会照样画出来。侧栏里一个都没有（拖去别的区域、浮着）时没有可看的，左岛缺省收着。
+ * 场景的左岛看哪个容器（`views` 是这一刻要看的视图）：`declared` 里有它们就是它，否则跟到侧栏里第一个装着它们的容器。
+ * 侧栏里一个都没有（它们的插件没装，借不进来）而声明的容器里还有别的分节时，没有可看的：左岛缺省收着，不拿场景不要的分节顶上。
  */
-function sceneSidebarContainer(doc: LayoutDoc, decl: SceneEntry["declaration"]): string | null {
-    const declared = decl.sidebarContainer ?? null;
-    const wanted = new Set(decl.visibleViews ?? []);
-    if (declared === null || wanted.size === 0) return declared;
+function sceneSidebarContainer(doc: LayoutDoc, views: ReadonlyArray<string>, declared: string | null): string | null {
+    const wanted = new Set(views);
     const sections = regionSections(doc, "sidebar");
     const hosting = sections.filter((section) => section.viewId !== null && wanted.has(section.viewId)).map((section) => section.container);
-    if (hosting.length > 0) return hosting.includes(declared) ? declared : hosting[0]!;
+    if (hosting.length > 0) return declared !== null && hosting.includes(declared) ? declared : hosting[0]!;
+    if (wanted.size === 0) return declared;
     return sections.some((section) => section.container === declared) ? null : declared;
+}
+
+/**
+ * 场景要在 `region` 里画一个视图，而这份 IDE 布局里它不在那儿（声明了 `defaultPlaced: false` 还没放过，或作者移到了别的区域、浮了出去）：
+ * 在投影副本里借到 `region`。只改副本，回到 IDE 时原位置、顺序、高度与收起状态都还是记录里的。
+ *
+ * 借来的分节不能沿用原来的面板 id：场景里的手势与结构操作按 id 把呈现尺寸写回底层文档，撞上原来那一节就会改掉它的高度。
+ */
+function borrowView(doc: LayoutDoc, viewId: string, region: PanelName, catalog: ViewCatalog | undefined): LayoutDoc {
+    const found = findTab(doc, viewKey(viewId));
+    if (found !== null && !isFloating(doc, found.panel) && regionOf(doc, found.panel) === region) return doc;
+    const without = found === null ? doc : applyResult(doc, removeTab(doc, viewKey(viewId)));
+    // 别的视图还在它的隐式容器里时另起一个容器：同一个容器 id 不能同时在两个区域。
+    const own = implicitContainerOf(viewId);
+    const container = Object.values(without.panels).some((panel) => panel.container === own) ? `${CUSTOM_CONTAINER_PREFIX}scene-${viewId}` : own;
+    const placed = openNewViewSection(without, viewId, region, container, catalog, undefined, found === null ? undefined : `scene:${viewId}`);
+    return placed.ok ? placed.doc : doc;
 }
 
 function addRegionPanels(doc: LayoutDoc, region: PanelName, target: Set<string>): void {

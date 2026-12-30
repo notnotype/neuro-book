@@ -12,14 +12,17 @@
  * 滚动位置，引用到对话也要有地方插），收起时 `FloatingShell` 把它置为 `inert`。
  */
 import {noModelDoorOf, type ModelConnect} from "../model-gate";
-import {computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, useTemplateRef, watch} from "vue";
 import type {Component} from "vue";
 
 import {Button, FloatingShell, IconButton} from "@notnotype/nb-ui/components";
+import type {GridRect, LayoutFloatResize} from "@notnotype/nb-layout";
+import {FloatWindowHandles} from "@notnotype/nb-layout/vue";
 
 import {entryCountText} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewHead, ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
-import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
+import {COMPANION_DEFAULT_WIDTH, COMPANION_MIN_SIZE} from "nbook/plugins/workbench/shared/companions";
+import type {CompanionMode, CompanionPosition, CompanionSize} from "nbook/plugins/workbench/shared/companions";
 
 import type {ContactOpener} from "../contact-opener";
 import ConversationHost from "../ConversationHost.vue";
@@ -57,6 +60,7 @@ const props = defineProps<{
     /** 来自工作台（`CompanionHostProps`）。 */
     mode: CompanionMode;
     position: CompanionPosition | null;
+    size: CompanionSize | null;
     topInset: number;
 }>();
 
@@ -65,6 +69,7 @@ const emit = defineEmits<{
     (e: "expand"): void;
     (e: "update:mode", mode: CompanionMode): void;
     (e: "update:position", position: CompanionPosition): void;
+    (e: "update:size", size: CompanionSize): void;
     (e: "update:dockedWidth", width: number): void;
 }>();
 
@@ -250,6 +255,79 @@ function scrollCurrentIntoView(): void {
 }
 watch(currentKey, () => void nextTick(scrollCurrentIntoView));
 
+// ─── 缩放（轻浮窗的四边四角） ───────────────────────────────────────────
+
+/** 同 `FloatingShell` 的 `viewportMargin`。 */
+const EDGE = 12;
+const height = computed(() => (props.size === null ? "min(640px, calc(100vh - 96px))" : `min(${String(props.size.height)}px, calc(100vh - ${String(props.topInset + EDGE * 2)}px))`));
+const resizer = useTemplateRef<HTMLElement>("resizer");
+const shellElement = (): HTMLElement | null => resizer.value?.closest<HTMLElement>("[data-floating-shell]") ?? null;
+/** 手势进行中直接写的元素与它原来的样式；为 null 时没有手势。 */
+let gesture: {readonly shell: HTMLElement; readonly style: string; readonly rect: GridRect} | null = null;
+// 窗此刻的矩形与可缩放的范围（视口坐标）。手柄在手势开始时才来取，所以触屏直按、拖过标题栏或改过窗口大小之后量到的都是当下的。
+function measureRect(): GridRect {
+    const box = shellElement()?.getBoundingClientRect();
+    return box === undefined ? {x: 0, y: 0, width: 0, height: 0} : {x: box.left, y: box.top, width: box.width, height: box.height};
+}
+const measureArea = (): GridRect => ({x: EDGE, y: props.topInset + EDGE, width: window.innerWidth - EDGE * 2, height: window.innerHeight - props.topInset - EDGE * 2});
+/**
+ * 拖动中只写外壳元素的样式，不改任何响应式状态：整份对话不会跟着每一帧重画。`data-dragging` 同时关掉外壳的尺寸过渡。
+ * 取消（`null`）还原样式；松手时手柄在同一个同步段里接着发 `commit`，所以还原推迟一个微任务。
+ */
+function preview(rect: GridRect | null): void {
+    const shell = shellElement();
+    if (shell === null) return;
+    if (rect === null) {
+        const ending = gesture;
+        queueMicrotask(() => {
+            if (ending === null || gesture !== ending) return;
+            ending.shell.style.cssText = ending.style;
+            settle(ending.shell);
+        });
+        return;
+    }
+    gesture ??= {shell, style: shell.style.cssText, rect: measureRect()};
+    shell.dataset.dragging = "true";
+    Object.assign(shell.style, {left: `${String(rect.x)}px`, top: `${String(rect.y)}px`, right: "auto", bottom: "auto", width: `${String(rect.width)}px`, height: `${String(rect.height)}px`});
+}
+function settle(shell: HTMLElement): void {
+    gesture = null;
+    shell.dataset.dragging = "false";
+}
+/** 新的大小、位置画上去以后才放开过渡，键盘连按时量到的也是终值。 */
+function applied(shell: HTMLElement): void {
+    shell.dataset.dragging = "true";
+    void nextTick(() => settle(shell));
+}
+function commitResize(rect: GridRect, direction: LayoutFloatResize): void {
+    const shell = shellElement();
+    if (shell === null) return;
+    const start = gesture?.rect ?? measureRect();
+    // 先撤掉拖动中直接写的样式，新的大小与位置交给外壳画：值没变时外壳不重画，留着它们窗就脱离右下角了。
+    if (gesture !== null) shell.style.cssText = gesture.style;
+    gesture = null;
+    // 没动的那一轴是夹过的呈现值，保住记下的那个。
+    emit("update:size", {
+        width: Math.round(direction.width !== 0 ? rect.width : (props.size?.width ?? start.width)),
+        height: Math.round(direction.height !== 0 ? rect.height : (props.size?.height ?? start.height)),
+    });
+    // 还停在右下角、右边与下边没动时不记位置：正文照常给它让位。
+    const anchored = props.position === null && Math.round(rect.x + rect.width) === Math.round(start.x + start.width) && Math.round(rect.y + rect.height) === Math.round(start.y + start.height);
+    if (!anchored) emit("update:position", {x: Math.round(rect.x), y: Math.round(rect.y)});
+    applied(shell);
+}
+function moveTo(position: CompanionPosition): void {
+    const shell = shellElement();
+    if (shell === null) return;
+    const rect = measureRect();
+    const area = measureArea();
+    emit("update:position", {
+        x: Math.round(Math.min(Math.max(position.x, area.x), Math.max(area.x, area.x + area.width - rect.width))),
+        y: Math.round(Math.min(Math.max(position.y, area.y), Math.max(area.y, area.y + area.height - rect.height))),
+    });
+    applied(shell);
+}
+
 // ─── 外壳 ─────────────────────────────────────────────────────────────
 
 const setMode = (mode: CompanionMode): void => emit("update:mode", mode);
@@ -279,8 +357,8 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
         :mode="props.mode"
         :position="props.position"
         :top-inset="props.topInset"
-        :width="400"
-        height="min(640px, calc(100vh - 96px))"
+        :width="props.size?.width ?? COMPANION_DEFAULT_WIDTH"
+        :height="height"
         :dock-width="380"
         :label="represented?.name ?? ''"
         data-writing-companion
@@ -381,6 +459,19 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
                     <ContactCover v-if="cover !== null" :cover="cover" :connect-panel="props.modelConnect.panelAt('view')" @connect="props.modelConnect.open('view')" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="focusTabs" />
                 </Transition>
             </template>
+        </div>
+
+        <div v-if="props.mode === 'float'" ref="resizer" class="wc-resize">
+            <FloatWindowHandles
+                :rect="measureRect"
+                :area="measureArea"
+                :min="COMPANION_MIN_SIZE"
+                keyboard-corner="top-left"
+                move-icon-class="i-lucide-grip-horizontal"
+                @preview="preview"
+                @commit="commitResize"
+                @move="moveTo"
+            />
         </div>
 
         <template #collapsed>
@@ -607,6 +698,9 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
 
 /* 正文：背景透明，透出外壳的毛玻璃；盖层与对话是兄弟元素。 */
 .wc-body {
+    /* 窄窗里的对话比右栏小一档（见 `.wc-conversation`）。在这一层先算好：对话里改写 `--text-sm` 时引用不到它自己。 */
+    --wc-text-sm: calc(var(--text-sm) - 1px);
+    --wc-text-md: calc(var(--text-md) - 1px);
     position: relative;
     display: flex;
     min-height: 0;
@@ -614,7 +708,11 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
     flex-direction: column;
 }
 
+/* 消息与输入框降一档，行高是倍数、跟着缩；`--text-xs` 以下的小字不动，单层合并头与 IDE 右栏不受影响。 */
 .wc-conversation {
+    --text-sm: var(--wc-text-sm);
+    --text-md: var(--wc-text-md);
+    font-size: var(--text-sm);
     display: flex;
     min-height: 0;
     flex: 1;
@@ -625,6 +723,14 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
 .wc-conversation--covered {
     opacity: 0;
     transition: opacity var(--motion-fast) var(--ease-dialog-leave);
+}
+
+/* 缩放手柄盖在整个浮窗上，只有贴边的命中带接指针。 */
+.wc-resize {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
 }
 
 .wc-empty {

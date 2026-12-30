@@ -17,6 +17,47 @@ export function selectionAnchor(editor: Editor, contextElement: Element | null):
     };
 }
 
+/** 这几行字各自的盒子；没有布局、位置取不到时为空。 */
+function rectsOf(editor: Editor, from: number, to: number): DOMRect[] {
+    const {view} = editor;
+    const max = view.state.doc.content.size;
+    const start = view.domAtPos(Math.max(0, Math.min(from, max)));
+    const end = view.domAtPos(Math.max(0, Math.min(to, max)));
+    const range = document.createRange();
+    try {
+        range.setStart(start.node, start.offset);
+        range.setEnd(end.node, end.offset);
+    } catch {
+        return [];
+    }
+    const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 1 && rect.height > 1);
+    // 注音的小字在上面，选着的只是底下的字：带上整个注音，浮层不盖住它。
+    for (const node of [start.node, end.node]) {
+        const ruby = (node instanceof Element ? node : node.parentElement)?.closest("ruby");
+        if (ruby != null) rects.push(ruby.getBoundingClientRect());
+    }
+    return rects;
+}
+
+/** 选中的字占着的那几行（选区菜单与改写框不能盖住它）。 */
+export function textRect(editor: Editor, from: number, to: number): DOMRect {
+    const rects = rectsOf(editor, from, to);
+    if (rects.length === 0) return posToDOMRect(editor.view, from, to);
+    const left = Math.min(...rects.map((rect) => rect.left));
+    const top = Math.min(...rects.map((rect) => rect.top));
+    return new DOMRect(left, top, Math.max(...rects.map((rect) => rect.right)) - left, Math.max(...rects.map((rect) => rect.bottom)) - top);
+}
+
+/** 写新稿时光标所在的那一段：新稿接在它后面，所以很长的一段只取末尾 `tail` 像素。 */
+export function paragraphRect(editor: Editor, pos: number, tail: number): DOMRect {
+    const $pos = editor.state.doc.resolve(pos);
+    const dom = editor.view.nodeDOM($pos.before());
+    if (!(dom instanceof Element)) return posToDOMRect(editor.view, pos, pos);
+    const box = dom.getBoundingClientRect();
+    const height = Math.min(box.height, tail);
+    return new DOMRect(box.left, box.bottom - height, box.width, height);
+}
+
 /**
  * `from`–`to` 这段文字在垂直位置 `y` 那一行上最靠左的位置；这一行上没有这段文字、或取不到盒子（没有布局）时为 null。比一行高得多的盒子（块的外框）
  * 不算：它的左边是版心的左缘，不是这段文字在这一行的起点。

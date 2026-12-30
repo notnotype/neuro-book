@@ -105,6 +105,10 @@ export interface InlineKnowing {
     readonly text: string;
     /** 作者标了保密的排在前面，提醒那一行优先写它。 */
     readonly guarded: boolean;
+    /** 正文里点到它的字：标了揭示它的原句，与它自己的名字。所在的段落里有其中一句，改写才提醒。 */
+    readonly passages: readonly string[];
+    /** 讲到它的拍（`InlineBeat.id`）：写到这几拍时提醒。 */
+    readonly beats: readonly string[];
 }
 
 /** 正在写的这一章的参考；不是一章、作品没有剧情数据时各项为空。 */

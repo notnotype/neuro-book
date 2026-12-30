@@ -6,9 +6,10 @@ import {boundText} from "nbook/shared/use-plugin-text";
 import {testTextPort} from "nbook/shared/testing/text-port";
 
 import type zhCN from "../../locales/zh-CN.json";
+import {MARK_IDS} from "../../shared/declarations";
 import {plotCatalogs} from "../text";
 import type {CheatBeat, StageKnowing, StagePerson} from "./chapter-cheat";
-import {inlineBeats, inlineKnowing} from "./inline-chapter";
+import {inlineBeats, inlineKnowing, pointPassages} from "./inline-chapter";
 
 const text = boundText<typeof zhCN>(testTextPort("zh-CN", {"nbook.plot": plotCatalogs}), "nbook.plot");
 const beat = (id: string, orderIndex: number, status: CheatBeat["status"], more: object = {}): CheatBeat =>
@@ -33,12 +34,21 @@ describe("在场的人还不知道的事", () => {
         const items = inlineKnowing([
             person("星瑾", [knowing("灯塔是谁点的", {degree: "unaware"}), knowing("旧信", {degree: "suspects"}), knowing("人人都知道的事", {})]),
             person("林汐", [knowing("哥哥的下落", {degree: "misbelieves", belief: "他出海了"}), knowing("星瑕的身世", {degree: "forgot", redline: true})]),
-        ], text);
+        ], new Map(), text);
         expect(items.map((item) => [item.text, item.guarded])).toEqual([
             ["林汐还不知道星瑕的身世", true],
             ["星瑾还不知道灯塔是谁点的", false],
             ["星瑾只是起疑：旧信", false],
             ["林汐以为他出海了，其实是哥哥的下落", false],
         ]);
+    });
+
+    it("带上正文里露出它的原句与讲到它的拍：讲述标了揭示的，或那一拍让在场的人知道了的；没标的不带", () => {
+        const passages = pointPassages([
+            {told: [{id: "t1", source: "chapter", quote: " 镜子里那个少年散开了 ", marks: [{kind: MARK_IDS.reveal, version: 1, point: "身世", mode: "hint"}]}, {id: "t2", source: "chapter", quote: "他关上门"}]},
+            {marks: [{kind: MARK_IDS.presentLearns, version: 1, point: "旧信"}], told: [{id: "t3", source: "outline"}]},
+        ] as unknown as Parameters<typeof pointPassages>[0]);
+        const items = inlineKnowing([person("星瑾", [knowing("身世", {degree: "unaware"}), knowing("旧信", {degree: "unaware"}), knowing("灯塔", {degree: "unaware"})])], passages, text);
+        expect(items.map((item) => [item.passages, item.beats])).toEqual([[["身世", "镜子里那个少年散开了"], ["t1"]], [["旧信"], ["t3"]], [["灯塔"], []]]);
     });
 });

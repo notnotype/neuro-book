@@ -73,15 +73,15 @@ function regionPlan(region: PanelName, catalog: ViewCatalog, containers: Contain
 /**
  * 把尚未放进文档的一个视图新建为 `region` 里 `container` 的最后一个分节（按需打开 `defaultPlaced: false` 的视图，或场景模式临时投影）。
  * 容器若是第一次进入这个区域，同步挂到区域锚 `entries` 的末尾；不切换当前容器也不改区域显隐，由调用方按需揭示。
- * 给了 `before`（同一个容器里一个分节的面板 id）时插在它前面。
+ * 给了 `before`（同一个容器里一个分节的面板 id）时插在它前面。`idBase` 是新分节面板 id 的底，场景临时借来的分节要另给（`scene-projection.ts`）。
  */
-export function openNewViewSection(doc: LayoutDoc, viewId: string, region: PanelName, container: string, catalog?: ViewCatalog, before?: string): {readonly ok: true; readonly doc: LayoutDoc; readonly panel: string} | {readonly ok: false; readonly code: "not-found" | "rejected"; readonly message: string} {
+export function openNewViewSection(doc: LayoutDoc, viewId: string, region: PanelName, container: string, catalog?: ViewCatalog, before?: string, idBase: string = sectionIdBase(viewId)): {readonly ok: true; readonly doc: LayoutDoc; readonly panel: string} | {readonly ok: false; readonly code: "not-found" | "rejected"; readonly message: string} {
     const last = sectionLanding(doc, region, container);
     const target = last === null || before === undefined ? last : {kind: "split" as const, panel: before, edge: REGION_ORIENTATION[region] === "vertical" ? "top" as const : "left" as const};
     const anchor = regionAnchor(doc, region);
     if (target === null || anchor === null) return {ok: false, code: "not-found", message: `Not found: ${region}`};
-    const policy = {...createLayoutPolicy(), newId: (kind: "panel" | "branch"): string => freeId(doc, kind === "branch" ? regionBranchBase(region) : sectionIdBase(viewId))};
-    const id = freeId(doc, sectionIdBase(viewId));
+    const policy = {...createLayoutPolicy(), newId: (kind: "panel" | "branch"): string => freeId(doc, kind === "branch" ? regionBranchBase(region) : idBase)};
+    const id = freeId(doc, idBase);
     const tab = {kind: "view" as const, viewId};
     const collapsed = catalog !== undefined && startsCollapsed(catalog, viewId, region);
     const panel: PanelRecord = {role: "tool", tabs: [tab], active: tabKey(tab), container, ...(collapsed ? {collapsed: true} : {})};

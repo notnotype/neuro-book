@@ -646,8 +646,6 @@ const onBodyKeydown = (event: KeyboardEvent): void => {
     if (event.key !== "ArrowUp" || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const current = editor;
     if (current === null || properties.value === null || !current.state.selection.empty) return;
-    // 改稿的输入框排在正文里，但不是正文。
-    if (event.target instanceof Element && event.target.closest("[data-inline-draft-host]") !== null) return;
     if (current.state.selection.from !== Selection.atStart(current.state.doc).from) return;
     event.preventDefault();
     properties.value.focusLast();

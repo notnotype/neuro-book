@@ -11,11 +11,12 @@
 
 ## 布局
 
-- 根是 `FloatingShell`：`float` 宽约 400px、高 `min(640px, calc(100vh - 96px))`，小视口不溢出（外壳按视口宽减去两侧边距收窄）；`dock` 宽 380px、贴右缘。外观是 `.nb-surface-glass-elevated`，读屏名是当前 bot 的名字。
+- 根是 `FloatingShell`：`float` 缺省宽 400px、高 `min(640px, calc(100vh - 96px))`，缩放过的用记下的大小，小视口不溢出（外壳按视口宽减去两侧边距收窄，高不超过标题栏以下减两侧边距）；`dock` 宽 380px、贴右缘。外观是 `.nb-surface-glass-elevated`，读屏名是当前 bot 的名字。
 - **单层合并头**（`#header`，`float` 时空白处可拖，按钮与切换控件不起拖）：搭子把对话的 `ViewHead` 槽位收进这一行，不再在正文里叠出第二层头，也不重复画当前 bot 的头像与名字。从左到右依次是：子会话返回槽位（平时为空隐藏）、bot 头像 chip 切换条、非 bot 会话时的标题兜底槽位（选中 bot 时隐藏）、“聊天 | 委托单”切换（经 `afterTitle` 槽位送入，省略分隔竖线）、右侧操作组（经 `end` 槽位送入的更多菜单“⋯”及停靠/收起按钮）。
   - chip 是消息视图 bot 页的联系人（同一个显示次序：置顶、最近有话的在前）：26px 圆；联系人有 `avatar` 用图，读不出来或没有时取名字首字、底色 `--accent-main` 混透明。宿主此刻开着的联系人的 chip 带底色并向右展开显示名字（最宽 `6.5rem`，超出截断），其余只有头像。bot 多到放不下时这一排横向滚动（不画滚动条），选中的 chip 换人时滚进可见范围，不撑宽浮窗。
   - 未读：头像右上角的小圆点，计数用 `tabular-nums`（超过 99 写 99+）；等你处理（含子代理在等）换警示色的“!”。徽标只画在头像上，名字后不重复。
   - 右端按钮：对话的更多菜单“⋯”、停靠或浮动（`float` 时是“停靠到右侧”，`dock` 时是“浮动显示”）与“收起”，都是 `IconButton`，带 `title` 与 `aria-label`。盖层覆盖或空态时隐藏对话槽位（返回、聊天/委托单、更多菜单），保留 chip、停靠与收起。
+- **字号**：对话区里的消息与输入框比右栏小一档（主题的 `--text-sm`、`--text-md` 各减 1px，`nbook` 主题下 14px 变 13px），行高按倍数跟着缩；更小的字与单层合并头不变。
 - **正文**：`view` 位置的对话（`ConversationHost`，接收搭子提供的 `head`，不带会话列表与“新建”），铺满头以下的高度，背景透明（透出外壳的毛玻璃）。对话头已并入上方的单层合并头，正文顶上不画第二层头，也不画“关闭”（搭子头里已有“收起”，传 `escape` 不传 `close`，输入框里的 Esc 同样收起）。盖层 `ContactCover` 盖在对话上，逻辑同 `MessagesHost`：还没有模型又没有打开的会话时的第一屏（“接上模型”打开的面板也画在盖层里）、点联系人到聊天出现之间（没有模型、正在打开、打不开）、联系人不能用、没有打开任何会话停在 bot 页时的“选一个 bot”（它的按钮把焦点交给头里的 bot 切换条，搭子里没有 bot 列表页）；盖着时下面的对话 `inert` 并淡出隐藏，外壳的毛玻璃保持通透。
 - **收起态**（`#collapsed` 插槽）：右下角一颗圆润的毛玻璃胶囊（`.nb-surface-glass-elevated`，自带 `--shadow-float`），里面是代表的 bot（选中的，没有时第一个）的头像和徽标：任何 bot 在等你处理是警示色“!”，否则是各 bot 未读之和；外圈一层缓慢的呼吸光晕（`--accent-main` 混透明）。这个插槽同时是未来 `nb-pet` 插件的挂载点：精灵接管这个角落时替换胶囊，不改外壳。
 - **空态**：没有联系人、也没有打开的会话，而且联系人读不到时，正文写原因（`conversation.messages.contactsFailed`）与“重试”（`provider.reload`）。有模型又没有 bot 时对话照常画（可以直接新开会话）；没有模型由盖层的第一屏处理。收起态在没有联系人时不画胶囊。
@@ -25,9 +26,10 @@
 - 点 chip：`model.openContact(key)`（与消息视图同一个联系人打开流程），换到这个 bot 的主对话，再走揭示通道（`reveal`）并把焦点放进输入框。选中态不是组件自己记的，读宿主此刻开着的联系人：别处选会话（`focus-session`、命令）后 chip 的选中跟着变。`tablist` 语义：选中的 chip `aria-selected="true"`，roving tabindex（没有选中的时第一个可 Tab），左右方向键与 Home、End 在 chip 之间移焦点，Enter 或空格切换。
 - **看到**：展开（`float`、`dock`）且窗口有焦点、没有盖层时，把已应用的 seq 交给归属插件（`model.watchSeen`）；收起时不算看到。
 - 正文里画对话的组件缺省是真的 `ConversationHost`，`conversationView` 可换成占位（Lab 与组件测试用）。
+- **缩放**（只有 `float`）：四边四角拖动（nb-layout 的 `FloatWindowHandles`），最小 300×320，跟手的边不越过窗口（左右与底留 12px、顶上再让出标题栏）。拖动中只写外壳元素的样式，松手才发 `update:size`，整份对话不随每一帧重画；Esc 取消。还停在默认右下角、右边与下边没动时不发 `update:position`，正文照常按实际宽度让位。键盘：能聚焦的缩放手柄在左上角（贴着右下角时往左、往上才有地方放大），方向键 10px、Shift 1px；另有只在聚焦时露出的移动把手。
 - 对话组件不随收起卸载（保留输入框与滚动位置，引用到对话也要有地方插），收起时 `FloatingShell` 把它置为 `inert`。`insertIntoComposer` 经 `defineExpose` 给插件的引用流程。
 - 从收起展开之后焦点落进输入框（等盖层撤掉再给，打开失败时不抢）；页面一加载就是展开的浮窗时不抢焦点。
-- 点胶囊：发 `update:mode("float")`。停靠按钮在 `float` 与 `dock` 之间切换，“收起”发 `update:mode("collapsed")`。`update:position`、`update:dockedWidth` 原样转自外壳。
+- 点胶囊：发 `update:mode("float")`。停靠按钮在 `float` 与 `dock` 之间切换，“收起”发 `update:mode("collapsed")`。`update:position`（拖动时）、`update:dockedWidth` 原样转自外壳。
 
 ## 状态
 
@@ -66,12 +68,15 @@ type WritingCompanionProps = {
     /** 来自工作台（`CompanionHostProps`）。 */
     mode: CompanionMode;
     position: CompanionPosition | null;
+    /** 轻浮窗缩放出的大小；null 按缺省。 */
+    size: CompanionSize | null;
     topInset: number;
 };
 
 type WritingCompanionEmits = {
     "update:mode": [mode: CompanionMode];
     "update:position": [position: CompanionPosition];
+    "update:size": [size: CompanionSize];
     "update:dockedWidth": [width: number];
 };
 ```

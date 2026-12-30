@@ -12,7 +12,7 @@ import type {OwnerContact, OwnerContactsState, SessionOwnerProvider} from "nbook
 import type {ActivityItem} from "nbook/plugins/agent/shared/remote";
 import {createContactOpener} from "nbook/plugins/agent/web/contact-opener";
 import {gatedProvider} from "nbook/plugins/agent/web/owner-providers";
-import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
+import type {CompanionMode, CompanionPosition, CompanionSize} from "nbook/plugins/workbench/shared/companions";
 
 import {type LabFixtureProps, useLabEventSink} from "nbook/plugins/lab/web/scene-kit";
 
@@ -66,6 +66,7 @@ const Conversation = defineComponent({
 
 const mode = ref<CompanionMode>(scene === "dock" ? "dock" : scene === "collapsed" ? "collapsed" : "float");
 const position = ref<CompanionPosition | null>(null);
+const size = ref<CompanionSize | null>(null);
 </script>
 
 <template>
@@ -84,9 +85,11 @@ const position = ref<CompanionPosition | null>(null);
             :notify="() => undefined"
             :mode="mode"
             :position="position"
+            :size="size"
             :top-inset="0"
             @update:mode="(next: CompanionMode) => (mode = next)"
             @update:position="(next: CompanionPosition) => (position = next)"
+            @update:size="(next: CompanionSize) => (size = next)"
         />
     </div>
 </template>

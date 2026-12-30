@@ -29,7 +29,8 @@ import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_ZEN_C
 import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_MAXIMIZED_COMMAND} from "../commands/panel-commands";
 import {MOVE_VIEW_COMMAND, moveTargetItem, moveTargetsFor} from "../commands/view-commands";
 import {AGENT_CONVERSATION_VIEW_ID, SELECT_SCENE_COMMAND, SET_MODE_COMMAND, TOGGLE_COMPANION_COMMAND} from "../commands/scene-commands";
-import type {CompanionMode, CompanionPosition} from "../../shared/companions";
+import {COMPANION_DEFAULT_WIDTH} from "../../shared/companions";
+import type {CompanionMode, CompanionPosition, CompanionSize} from "../../shared/companions";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import type {WorkbenchTextKey} from "../../shared/text";
@@ -225,7 +226,10 @@ const floatReserve = computed(() => {
     // 禅模式里浮窗开合都不挪稿纸。
     if (zen.value !== null) return 0;
     if (sceneFloat.value?.open === true) return props.scenes?.state.ephemeral.auxPosition === null ? FLOAT_RESERVE : 0;
-    return companionShown.value && companionMode.value === "float" && props.scenes?.state.companion.position === null ? FLOAT_RESERVE + 28 : 0;
+    if (!companionShown.value || companionMode.value !== "float" || props.scenes?.state.companion.position !== null) return 0;
+    // 搭子按它实际的宽让位；窄窗口里它被收窄到左右各留边（`FloatingShell`）。
+    const width = props.scenes.state.companion.size?.width ?? COMPANION_DEFAULT_WIDTH;
+    return Math.min(width, windowWidth.value - 34) + 28;
 });
 /** 开着右岛时收着的搭子挪到岛的左边，不盖住岛的底栏；量的是右栏此刻的宽度。 */
 const companionShift = ref(0);
@@ -680,14 +684,14 @@ const instances = useViewInstances({
     placed: () => placedViews.value,
     location: (viewId) => {
         const panel = panelOfView(viewId);
-        return panel === null ? null : regionOf(doc.value, panel);
+        return panel === null ? null : regionOf(effectiveDoc.value, panel);
     },
     requestRail: (viewId, expanded) => requestViewRail(viewId, expanded),
     // 主舞台的场景（Agent 景）里，右栏的视图就是舞台本身。
     stage: (viewId) => {
         if (stageScene.value === null) return false;
         const panel = panelOfView(viewId);
-        return panel !== null && regionOf(doc.value, panel) === "auxiliarybar";
+        return panel !== null && regionOf(effectiveDoc.value, panel) === "auxiliarybar";
     },
 });
 
@@ -879,7 +883,8 @@ const TAB_TRUNCATED_PX = 96;
 const TAB_ICON_PX = 28;
 const FRAME_BUTTON_PX = 26;
 const HEAD_PADDING_PX = 20;
-const titleOnlyPanelIds = computed(() => titleOnlyPanels(doc.value));
+// 面板与分节的事实按呈现文档读：场景借进来的分节（`scene-projection.ts`）不在底层文档里。
+const titleOnlyPanelIds = computed(() => titleOnlyPanels(effectiveDoc.value));
 /**
  * 此刻画出来的投影里并进入口条的分节（输出 47）：它是区域唯一的分节，按已提交的文档也收不成标题行；实时布局拖动的预览里并进来的那一节
  * 在已提交的文档里可能还有兄弟，所以展开标记另外按这个排除，头上的几处（标记、点标题、留宽、可访问描述）都经 `foldOf`。
@@ -1029,7 +1034,7 @@ const sceneIslandActions = (): PanelFrameAction[] => [
 ];
 
 /** 面板头的动作区是活动视图的；没有动作的面板不在表里。 */
-const headActions = computed(() => new Map(Object.entries(doc.value.panels).flatMap(([panelId, panel]) => {
+const headActions = computed(() => new Map(Object.entries(effectiveDoc.value.panels).flatMap(([panelId, panel]) => {
     const viewId = viewIdOf(panel.active ?? "");
     if (viewId === null) return [];
     const model = viewActionsOf(viewId, panelId);
@@ -1167,7 +1172,8 @@ function activateTab(panelId: string, key: string): void {
         return;
     }
     const collapsed = isSectionCollapsed(renderedDoc.value, panelId);
-    props.layout.actions.activate(key);
+    // 借进场景的分节不在底层文档里：激活它的标签会把 IDE 布局里原来那一节展开并存盘。
+    if (doc.value.panels[panelId] !== undefined) props.layout.actions.activate(key);
     if (control !== null && !collapsed) control.press();
 }
 
@@ -2212,11 +2218,13 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :is="companionHost"
                 :mode="scenes.state.companion.mode"
                 :position="scenes.state.companion.position"
+                :size="scenes.state.companion.size ?? null"
                 :top-inset="floatTopInset"
                 :active="companionShown"
                 data-workbench-companion
                 @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"
                 @update:position="(next: CompanionPosition) => scenes?.actions.setCompanionPosition(next)"
+                @update:size="(next: CompanionSize) => scenes?.actions.setCompanionSize(next)"
                 @update:dockedWidth="(width: number) => (companionDockedWidth = width)"
                 @expand="scenes.actions.expandCompanion()"
             />

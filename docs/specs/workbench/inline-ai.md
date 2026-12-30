@@ -12,11 +12,11 @@ owners:
 
 ## 目标与非目标
 
-**目标**：作者不离开稿纸就能让模型改一段、接着写一段或按本章的一拍起稿：要求写在原文下面，新稿写在正文该在的位置，逐字对照着收下，收下算一步撤销。写作助手（会话里的 Agent）已经存进作品的改稿，也能从稿纸上整轮撤回。AI 出现多少由作者选的协助程度决定。
+**目标**：作者不离开稿纸就能让模型改一段、接着写一段或按本章的一拍起稿：要求写在选中的字旁边浮着的改写框里，新稿也在框里逐字对照着收下，正文在采纳之前一行都不动，收下算一步撤销。写作助手（会话里的 Agent）已经存进作品的改稿，也能从稿纸上整轮撤回。AI 出现多少由作者选的协助程度决定。
 
 **不承诺**：
 
-- 在稿纸上和助手聊天：那是写作搭子（[`ui/workbench-shell.md`](../ui/workbench-shell.md) 输出 47）；“转交写作搭子”只把这一章作为引用、连同浮笺里写好的要求放进输入框，不带选区原文，不替作者发送；还没有模型时先接上模型，接好后再放进去（[`agent/conversation.md`](../agent/conversation.md) 输出 61）。
+- 在稿纸上和助手聊天：那是写作搭子（[`ui/workbench-shell.md`](../ui/workbench-shell.md) 输出 47）；“转交写作搭子”只把这一章作为引用、连同改写框里写好的要求放进输入框，不带选区原文，不替作者发送；还没有模型时先接上模型，接好后再放进去（[`agent/conversation.md`](../agent/conversation.md) 输出 61）。
 - 改设定、剧情数据或别的文件；给模型工具。
 - 一次改超过 4000 字；代码块里的改写；源码编辑器里的入口。
 - 保存没收下的稿：关掉、换文档、刷新页面都丢掉它。
@@ -25,7 +25,8 @@ owners:
 
 ## 术语与参与者
 
-- **草稿**：画在正文里、还没写进文档的新稿。它不是编辑，不进撤销历史，也不会被保存。
+- **草稿**：画在改写框里、还没写进文档的新稿。它不是编辑，不进撤销历史，也不会被保存。
+- **改写框**：浮在正文上面的一块，从写要求到采纳都在里面；与选区菜单是同一块浮层变过来的。
 - **一处**：草稿与原文对照出的一段连续改动，各自能留下或拒绝。
 - **协助程度**：用户设置里的 `manual`（纯手搓）、`light`（轻量协作，缺省）、`deep`（深度共创），由首次引导（[`onboarding/first-run.md`](../onboarding/first-run.md)）写入。
 - **本章参考**：正在编辑的这一章的拍、在场人物还不知道的事、伏笔。
@@ -35,7 +36,7 @@ owners:
 
 - 远程合同 `nbook.inline-ai/writer` 的 `generate({id, request})`：任务（`rewrite`、`continue`、`beat`）、要求（至多 1000 字）、选中的原文（至多 4000 字）、前文（至多 3000 字）与后文（至多 800 字）、这一拍、作者勾选的参考、上一版、是不是在上一版上接着改。
 - 浏览器服务 `inlineAiKey`：协助程度、本章参考的来源、历史的撤回、`generate`。
-- 改稿的入口要文档可写、协助程度不是 `manual`。文末续写入口、拍标与纸顶撤回标记另外要在写作景的稿纸上（[`workbench/editor.md`](editor.md)）。
+- 改稿的入口要文档可写、协助程度不是 `manual`。文末的下一拍带子、拍标与纸顶撤回标记另外要在写作景的稿纸上（[`workbench/editor.md`](editor.md)）。
 
 ## 输出与可观察行为
 
@@ -46,30 +47,30 @@ owners:
 
 ### 草稿
 
-3. **入口**：焦点在正文里按 Ctrl+J（macOS 上 ⌘J），或点选区菜单的“改写、扩写、换语气”。有选区是改写，没有选区是在光标所在的块后面接着写。扩写、换语气先填好一句要求，由作者按下生成。纯手搓、只读、代码块里不响应，也不拦这个按键。开着时再按把焦点放回输入框。Ctrl+K 仍是链接（[`markdown-editing.md`](markdown-editing.md) 输出 52）。
-4. **写要求**：选中的字保持选中的样子，它所在的块下面排出一条浮笺，后面的正文往下让，不盖住字。浮笺有要求输入框、“生成改稿”（接着写时是“开始写”）、“转交写作搭子”（有搭子时）、取消，与这次带上的参考（本章拍卡、人物知情、伏笔），每一类能单独关掉，没有内容的一类不出现。带上人物知情时多一行“留意”，写一件在场人物还不知道的事，作者标了保密的优先。要求可以为空。回车生成，Esc 取消并回到正文，输入法组字时归输入法。选得太长时说明上限、不能生成。
-5. **边写边看**：新稿在正文里逐字出现，只有“停下”能按。画面跟着往下滚，正在写的字与“停下”一直看得见；作者自己滚过以后不再跟。停下丢掉写了一半的稿，回到上一版；没有上一版时回到浮笺，要求还在。
-6. **对照**：写完后删去的字划掉、新写的字标出，画在正文原来的位置，没有外框，也没有左边的色条。鼠标停在一处上能单独采纳它或保留原文。接着写的稿没有对照。
-7. **审阅条**：排在草稿下面，写明留着几处（接着写时是新写多少字），有“采纳”“换一版”“拒绝”与一格“继续微调”。换一版照原来的要求另写，继续微调在此刻这一版上改；写过两版以上能前后翻。写到输出上限的稿照样能收下，写明“没写完，停在半截”。一处都没留下、或与原文相同时不能采纳。窄稿纸上按钮折到下面一行，不伸出稿纸。
-8. **收下与不要**：采纳把留着的几处一次写进正文，算单独一个撤销步骤，与前后的打字不合并；原有的批注、注音与格式在没改到的字上保留。拒绝、取消后正文与打开之前相同。之后焦点回到正文。
+3. **入口**：焦点在正文里按 Ctrl+J（macOS 上 ⌘J），或点选区菜单的“改写”；“扩写、换语气、转交写作搭子”在它右边的小箭头里。有选区是改写，没有选区是在光标所在的块后面接着写。扩写、换语气先填好一句要求，由作者按下生成。纯手搓、只读、代码块里不响应，也不拦这个按键。开着时再按把焦点放回输入框，写了一半的要求还在。Ctrl+K 仍是链接（[`markdown-editing.md`](markdown-editing.md) 输出 52）。
+4. **写要求**：选中的字保持选中的样子，选区菜单变形成改写框，浮在正文上面：从打开到采纳，正文一行都不动。框不盖住选中的字（带注音时连小字；没有选区时是光标所在的一段），缺省在它下面，下面太矮而上面更宽裕时在上面、往上长，打开以后不换边；上下都放不下时先把稿面滚开一点。滚动时跟着正文走。框里有要求输入框、“生成”（接着写时是“开始写”）、转交写作搭子（有搭子时）、取消，与收成一枚的“参考 N”。参考缺省全带上，点开能把每一类（本章拍卡、人物知情、伏笔）单独关掉，没有内容的一类不出现，一类都没有时没有这一枚。带着人物知情、并且要改的段落里真有揭示某件事的原句或它的名字、或正要写的那一拍讲到它时，多一行“留意”，写在场人物还不知道的这件事，作者标了保密的优先；没碰到就没有这一行。要求可以为空。回车生成，Shift+Enter 换行，Esc 取消，输入法组字时归输入法。选得太长时说明上限、不能生成。
+5. **边写边看**：新稿在框里逐字出现，上面写着这次的要求，只有“停下”能按（Esc 也是停下）。框长到放不下时稿子在框里滚，正在写的字与“停下”一直看得见；作者往回滚以后不再跟，滚回底再接着跟。停下丢掉写了一半的稿，回到上一版；没有上一版时回到写要求，要求还在。
+6. **对照**：写完后删去的字划掉、新写的字标出，画在框里，没有左边的色条。点一处改动在采纳与保留原文之间换，键盘也能走到、能按。“只看新稿”藏起划掉的字与底色，取舍不变。接着写的稿没有对照。
+7. **动作**：在框的最下面，写明留着几处（接着写时是新写多少字），有“采纳”“换一版”“放弃”、转交写作搭子与一格“继续微调”。换一版照原来的要求另写，继续微调在此刻这一版上改；写过两版以上能前后翻。写到输出上限的稿照样能收下，写明“没写完，停在半截”。一处都没留下、或与原文相同时不能采纳。窄稿纸上按钮折到下面一行，不伸出稿纸。
+8. **收下与不要**：采纳把留着的几处一次写进正文，写进去的几处底色亮一下再褪掉；算单独一个撤销步骤，与前后的打字不合并；原有的批注、注音与格式在没改到的字上保留。放弃、取消后正文与打开之前相同，改写时选区还在、改写框变回选区菜单；为露出改写框而滚过的稿面滚回打开之前的位置，作者自己滚过的除外。之后焦点回到正文。
 9. **采纳后的撤回条**：稿纸底边出现一条，写明已采纳，能撤回或关掉，8 秒后自己收起，指针停在上面时不计时。作者又打了字时立刻收起，免得撤回退掉后来写的字；Ctrl+Z 始终能退。
 10. **作废**：写要求、边写边看或对照时，原文被别处改动、换文档、文档变只读、协助程度改成 `manual`，这一次作废：草稿收掉、请求停下，迟到的稿不再出现。
 
 ### 本章参考与起稿
 
 11. **来源**：参考跟着正在编辑的文件换，剧情数据变了就更新；不是一章或没有剧情数据时各项为空，改稿照常能用。人物知情取本章在场的人还不知道、忘了、起疑或信错的事，标了保密的在前。
-12. **文末入口**：写作景的稿纸最后一段下面。`manual` 没有；`light` 是一枚很淡的胶囊“继续写”，有没写的拍时多一个“按拍起稿”；`deep` 且有没写的拍时是一条带子，写着下一拍，能换一拍，按“按拍续写”直接写，有要留意的事时多一行。改稿中、起稿菜单开着、撤回条还在时不画。整章写作管线（[`writing.pipeline`](../writing/pipeline.md)）启用后，空章起稿、文末起稿与起稿菜单的按拍成章按尺度路由至该管线，不再另摆第二套起稿按钮（planned）。
+12. **文末入口**：写作景的稿纸最后一段下面。只有 `deep` 且有没写的拍时有一条带子，写着下一拍，能换一拍，按“按拍续写”直接写，这一拍讲到在场人物还不知道的事时多一行“留意”；其余情况这里什么都不放，续写用 Ctrl+J（输出 3）与起稿菜单（输出 13）。改稿中、起稿菜单开着、撤回条还在时不画。整章写作管线（[`writing.pipeline`](../writing/pipeline.md)）启用后，空章起稿、文末起稿与起稿菜单的按拍成章按尺度路由至该管线，不再另摆第二套起稿按钮（planned）。
 13. **起稿菜单**：协助程度不是 `manual` 时，写作景的斜杠菜单（`/` 或行首的 `、`，[`markdown-editing.md`](markdown-editing.md) 输出 10）最前面是本章还没写的拍，按先后排，后面是“续写下一段”；能按拍名筛。选一拍，触发的字被删掉，直接在原处写。没有收下时，为起稿空出来的一段一起收掉。
 14. **拍标**：`deep` 时写过的拍标在稿纸左边它所在的那一段旁边，写“拍 3 · 拍名”，同一段的几拍合成一条。原句在正文里找不到的不标；左边放不下时整列不画。它不能点，不改正文。
 
 ### 已经存进作品的改稿
 
 15. **纸顶撤回标记**：写作景里，写作助手改过这一章、那一轮还没撤回时，稿纸右上角的留白里出现“助手改过”，纯手搓时也一样。点开写明这一轮的名字、时刻、一起改了几个别的文件，与“你后来自己改的段落不受影响”，有“撤回这一轮”。撤回按 [`workspace/history.md`](../workspace/history.md) 输出 14：先存下没保存的字，再把这一轮改过的文件整轮撤回。撤回后标记写“已撤回”，同一个按钮是“重做”；换一章或助手又改了这一章时换成新的一轮。
-16. **批注转入改写**：协助程度不是 `manual`、文档可写时，写了意见的批注，卡片上有“按批注改写”：选中这条批注的字，打开浮笺并填好意见，由作者决定改不改要求、发不发。批注留着，采纳以后也由作者自己删。
+16. **批注转入改写**：协助程度不是 `manual`、文档可写时，写了意见的批注，卡片上有“按批注改写”：选中这条批注的字，打开改写框并填好意见，由作者决定改不改要求、发不发。批注留着，采纳以后也由作者自己删。
 
 ## 状态与转换
 
-一次改稿：没有 → 写要求 → 边写边看 → 对照 → 没有。边写边看里停下或失败，有上一版回到对照，没有就回到写要求；对照里换一版、继续微调回到边写边看。任何一步取消、拒绝或作废（输出 10）回到没有。一个编辑器同时只有一份草稿；草稿开着时选区菜单与批注浮层不出现。
+一次改稿：没有 → 写要求 → 边写边看 → 对照 → 没有。边写边看里停下或失败，有上一版回到对照，没有就回到写要求；对照里换一版、继续微调回到边写边看。任何一步取消、放弃或作废（输出 10）回到没有；改写时取消、放弃，选区菜单回来。一个编辑器同时只有一份草稿；草稿开着时选区菜单与批注浮层不出现。
 
 纸顶标记：没有 → 助手改过 → 已撤回 → 助手改过（重做）。撤回进行中按钮不能再按。
 
@@ -95,20 +96,23 @@ owners:
 - 远程合同版本 1，只对浏览器开放。
 - 文字以外的东西（图片、引用小块）在原文里各算一个占位符号，原样留在原处的保留，改稿里没有它的那一处会删去它，对照里看得见。
 - 起稿、保密提醒来自剧情数据，不保证模型一定照做；收不收由作者看过再定。
-- 右缘的归属见 [`ui/workbench-shell.md`](../ui/workbench-shell.md) 输出 46：草稿在正文里，不占右缘。
+- 右缘的归属见 [`ui/workbench-shell.md`](../ui/workbench-shell.md) 输出 46：改写框贴着选中的字，不占右缘。
+- “留意”靠剧情数据里标过的揭示与名字判断，没标的地方不会提醒。
 
 ## 验收与 Smoke
 
-1. Given 稿纸上选中一句，When 按 Ctrl+J、写要求、生成，Then 选中的字留着底色、新稿逐字出现、写完有对照；When 采纳，Then 正文是新稿；When 按一次 Ctrl+Z，Then 正文回到原样。
+1. Given 稿纸上选中一句，When 按 Ctrl+J、写要求、生成，Then 选中的字留着底色、没被盖住，新稿在改写框里逐字出现、写完有对照，正文各行的位置一直没变；When 采纳，Then 正文是新稿；When 按一次 Ctrl+Z，Then 正文回到原样。
 2. Given 选中一句，When 按 Ctrl+K，Then 开的是链接卡片。
 3. Given 写到一半，When 停下，Then 正文不变、要求还在；When 写好一版后换一版再停下，Then 回到写好的那一版。
 4. Given 写到一半，When 原文被别处换掉，Then 草稿收掉，迟到的稿不出现。
 5. Given 采纳之后又打了字，Then 撤回条收起、打的字还在。
-6. Given 本章有没写的拍，When 另起一段打 `/`，Then 没写的拍排在最前；When 选一拍，Then 直接写；When 拒绝，Then 正文没有多出空段。
-7. Given 协助程度依次是三档，Then 文末分别是什么都没有、一枚胶囊、写着下一拍的带子；`manual` 时 Ctrl+J 不响应。
+6. Given 本章有没写的拍，When 另起一段打 `/`，Then 没写的拍排在最前；When 选一拍，Then 直接写；When 放弃，Then 正文没有多出空段。
+7. Given 协助程度依次是三档，Then 只有 `deep` 的文末有写着下一拍的带子，另两档文末什么都没有；`manual` 时 Ctrl+J 不响应。
 8. Given 一条批注，When 点“按批注改写”，Then 它的字被选中、意见在要求里、没有自己发出去，批注还在。
 9. Given 写作助手改过这一章、作者后来改了别的段落，When 从纸顶撤回，Then 助手那段回到原样、作者的修改保留；When 重做，Then 助手的改稿回来。
 10. Given 没有能用的模型，When 生成，Then 说明原因、带“去设置”、要求还在。
+11. Given 选中稿面最底下的一行，When 打开改写框、生成，Then 框在它上面、往上长，正文不动；When 按 Esc，Then 变回选区菜单，选区还在。
+12. Given 一段里有揭示人物还不知道的事的原句，When 改写它，Then 有一行“留意”；When 改写同一章别的段落，Then 没有。
 
 Smoke：`e2e/inline-ai.e2e.ts`。
 
@@ -116,11 +120,11 @@ Smoke：`e2e/inline-ai.e2e.ts`。
 
 - 公开入口：`inline-ai/shared/contracts.ts`（`inlineAiContract`、`inlineAiKey`、`InlineChapterSource`）；`@notnotype/nb-markdown/editor` 的行内草稿操作。
 - 依赖方向：`nbook.markdown` 依赖 `nbook.inline-ai`；`nbook.plot` 与 `nbook.history` 向它登记本章参考与撤回，它与 `nbook.markdown` 都不依赖这两个插件的服务，少了哪一个只少对应的几样。
-- 不变量：草稿只是装饰，写进文档的只有采纳那一个事务；服务商的错误原文不出服务端。
+- 不变量：草稿不进正文的 DOM，正文里只有选中的底色（接着写时是一条竖线）两种装饰，写进文档的只有采纳那一个事务；服务商的错误原文不出服务端。
 
 ## 证据
 
-- 批准依据：开发者 2026-12-23 拍板 [w00070](../../../.agents/works/w00070-onboarding-and-writing-loop/README.md) t02 的行内 AI 终稿作第一版试行，经协调者派发。
-- 实现入口：[`inline-ai/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/inline-ai/backend/plugin.ts)、[`inline-ai/web/plugin.ts`](../../../packages/neuro-book/src/plugins/inline-ai/web/plugin.ts)、[`MarkdownInlineAi.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.vue)、[`safety.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/safety.ts)、[`inline-draft.ts`](../../../packages/nb-markdown/src/editor/inline-draft.ts)、[`inline-chapter.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.ts)
-- 合同测试：[`inline-ai.test.ts`](../../../packages/neuro-book/src/plugins/inline-ai/inline-ai.test.ts)（输出 1、2）、[`MarkdownInlineAi.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.dom.test.ts)（输出 3 到 10、12、13、15、16）、[`draft-hunks.test.ts`](../../../packages/nb-markdown/src/editor/draft-hunks.test.ts)（输出 6）、[`inline-chapter.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.test.ts)（输出 11）、[`beat-marks.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/beat-marks.dom.test.ts)（输出 14）
+- 批准依据：开发者 2026-12-23 拍板 [w00070](../../../.agents/works/w00070-onboarding-and-writing-loop/README.md) t02 的行内 AI 终稿作第一版试行，经协调者派发。改写框浮在正文上、与选区菜单同一块（输出 3 到 9、11、12）：开发者在 [w00076](../../../.agents/works/w00076-ui-fidelity-and-ux-overhaul/README.md) t20 的选区菜单第三轮评审里选定甲稿。
+- 实现入口：[`inline-ai/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/inline-ai/backend/plugin.ts)、[`inline-ai/web/plugin.ts`](../../../packages/neuro-book/src/plugins/inline-ai/web/plugin.ts)、[`MarkdownInlineAi.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.vue)、[`MarkdownFloat.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/float/MarkdownFloat.vue)、[`safety.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/safety.ts)、[`inline-draft.ts`](../../../packages/nb-markdown/src/editor/inline-draft.ts)、[`inline-chapter.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.ts)
+- 合同测试：[`inline-ai.test.ts`](../../../packages/neuro-book/src/plugins/inline-ai/inline-ai.test.ts)（输出 1、2）、[`MarkdownInlineAi.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.dom.test.ts)（输出 3 到 10、12、13、15、16）、[`place.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/float/place.test.ts)（输出 4 的位置）、[`caution.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/caution.test.ts)（输出 4 的“留意”）、[`draft-hunks.test.ts`](../../../packages/nb-markdown/src/editor/draft-hunks.test.ts)（输出 6）、[`inline-chapter.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.test.ts)（输出 11）、[`beat-marks.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/beat-marks.dom.test.ts)（输出 14）
 - Smoke：[`inline-ai.e2e.ts`](../../../packages/neuro-book/e2e/inline-ai.e2e.ts)
