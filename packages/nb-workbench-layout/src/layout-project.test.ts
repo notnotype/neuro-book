@@ -197,6 +197,16 @@ describe("放不下时收走", () => {
         expect(result.squeezed).toBe(squeezed);
     });
 
+    it("从宽拖到窄，右栏收走后不会因为侧栏也收走了又冒出来", () => {
+        const seen: string[] = [];
+        for (let width = 700; width >= 380; width -= 1) {
+            const {removed} = presentationCollapse(doc(), {width, height: 600}, {...OPTIONS, order: ORDER});
+            const now = [...removed].sort().join("+");
+            if (seen.at(-1) !== now) seen.push(now);
+        }
+        expect(seen).toEqual(["", "auxiliarybar", "auxiliarybar+sidebar"]);
+    });
+
     it("焦点所在的面板最后收", () => {
         const result = presentationCollapse(doc(), {width: 500, height: 600}, {...OPTIONS, order: ORDER, focused: "auxiliarybar"});
         expect(result.removed.has("auxiliarybar")).toBe(false);

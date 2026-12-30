@@ -25,7 +25,7 @@ import {containerHomeRegion, containerRegion, implicitContainerOf, moveContainer
 import type {ContainerCatalog} from "./containers";
 import {defaultLayoutDoc, fitsSkeleton, openNewViewSection, placeContainerMates, predatesContainers, reconcileViews} from "./default-tree";
 import {guardPlacement} from "./placement";
-import {collapseOrder, createLayoutPolicy, defaultFloatRect, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree} from "./layout-constraints";
+import {collapseOrder, createLayoutPolicy, defaultFloatRect, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree, yieldedAuxiliaryWidth} from "./layout-constraints";
 import {FLAT_CARDS} from "../shell/adjacency";
 import type {CardSpacing} from "../shell/adjacency";
 import {SHELL_RAIL_WIDTH} from "../shell/sizes";
@@ -238,6 +238,8 @@ function defineLayoutDocStore(bound: boolean) {
                     doc: source,
                     catalog: catalog.value,
                     viewportWidth: current.width,
+                    // 场景不画的（活动标签不属于这个场景的编辑组等）不占预算。
+                    removed: sceneRemoved.value,
                     cardSpacing: cardSpacing.value,
                     unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
                     hideAuxiliaryRail: scene === null || scene.hideAuxiliaryRail,
@@ -276,7 +278,7 @@ function defineLayoutDocStore(bound: boolean) {
             const budget = expanded ? railBudgetOptions.value : null;
             const scene = projectedScene.value;
             const regionWidth = budget?.regionWidth ?? scene?.stageAuxiliaryWidth;
-            return layoutProjectionOptions({
+            const options = layoutProjectionOptions({
                 doc: of,
                 catalog: catalog.value,
                 viewportWidth: extent.value?.width ?? 0,
@@ -291,6 +293,10 @@ function defineLayoutDocStore(bound: boolean) {
                 ...(budget?.railWidth === undefined ? {} : {railWidth: budget.railWidth}),
                 ...(regionWidth === undefined ? {} : {regionWidth}),
             });
+            // 主舞台在右栏、或右栏的宽已经由轨的预算定下时不让。
+            const area = extent.value;
+            const yielded = area === null || regionWidth !== undefined || scene?.auxiliaryLeading === true || collapse.value.squeezed ? null : yieldedAuxiliaryWidth(of, options, area);
+            return yielded === null ? options : {...options, yieldedAuxiliaryWidth: yielded};
         };
         /**
          * 投影从 `railState` 只读这两个数。`railState` 还跟着视图实例的状态（`railBounds` 读加载、出错）重算，每次是新对象；

@@ -27,8 +27,15 @@ export const SHELL_AUXILIARY_HEADER_HEIGHT = 36;
 /** 右栏出现第一层区域切换栏时，紧接其下的第二层活动视图内头高（两层合高 70px）。 */
 export const SHELL_AUXILIARY_TIER2_HEAD_HEIGHT = 34;
 
-/** 左右面板宽度：最小 160，同样没有固定上限。 */
+/** 底部面板与浮动窗里工具面板的最小宽，没有固定上限。侧栏、右栏用下面各自的常量。 */
 export const SHELL_PANEL_MIN_WIDTH = 160;
+
+/**
+ * 编辑区在树里的最小宽：只有一列时 480，左右分屏时每列 360（正文一行约 15 个字，再窄一句话要折好几行）。
+ * 浮动的编辑窗不用它们，见 `state/layout-constraints.ts` 的 `EDITOR_GROUP_MINIMUM`。
+ */
+export const SHELL_EDITOR_MIN_WIDTH = 480;
+export const SHELL_EDITOR_SPLIT_MIN_WIDTH = 360;
 
 /** 拖到零的收起与恢复阈值（CSS px），与 nb-ui 的默认策略同值，这里只是显式声明。 */
 export const SHELL_DRAG_COLLAPSE_THRESHOLD = 24;
@@ -39,13 +46,14 @@ export const SHELL_ACTIVITYBAR_WIDTH = 48;
 export const SHELL_RAIL_WIDTH = SHELL_ACTIVITYBAR_WIDTH;
 
 /**
- * 侧栏、右栏新生成时的宽（叶宽）。左边整座岛（侧轨在里面）320，比叶宽 45：轨 48，减去岛两边缝里算在叶上的 3。
- * 右边没有侧轨，岛 380（开发者定稿 `right-final`），叶比岛宽出两边的缝与软边，缺省主题里约 14。
+ * 侧栏、右栏新生成时的宽（叶宽）。左边整座岛（侧轨在里面）约 320，比叶宽 45：轨 48，减去岛两边缝里算在叶上的几像素。
+ * 右边没有侧轨，岛约 385（开发者定稿 `right-final` 是 380，缝从 8 收到 5 时叶宽没跟着改），叶比岛宽出两边的缝与软边，缺省主题里约 9。
  * 左栏按分节标题行露得出两个动作定：标题行的预算（`WorkbenchShell.vue` 的 `headOwnReserve` 与 `buttonBudget`）到 272 才有两个，
  * 留 3 的余量。改那边的留宽时这个数要重算。
  */
 export const SHELL_SIDEBAR_DEFAULT_WIDTH = 275;
-export const SHELL_SIDEBAR_MIN_WIDTH = 160;
+/** 左侧栏最小宽：再窄时分节标题挤成竖排或裁掉半个字。右栏、底部面板与浮动窗各有自己的常量，不跟着它变。 */
+export const SHELL_SIDEBAR_MIN_WIDTH = 200;
 export const SHELL_SIDEBAR_MAX_WIDTH = 560;
 export const SHELL_AUXILIARYBAR_DEFAULT_WIDTH = 394;
 export const SHELL_AUXILIARYBAR_MIN_WIDTH = 160;

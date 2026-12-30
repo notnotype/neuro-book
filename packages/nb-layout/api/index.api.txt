@@ -89,6 +89,7 @@ type GridBranch<T> = {
     maximumSize: GridExtent;
     sizing: GridSizing;
     rigid?: true;
+    held?: true;
     collapse?: SashCollapseState;
     children: GridNode<T>[];
 };
@@ -113,6 +114,7 @@ type GridBranchInput<T> = {
     maximumSize?: GridExtent;
     sizing?: GridSizing;
     rigid?: boolean;
+    held?: boolean;
     collapse?: SashCollapseState;
     children: GridNodeInput<T>[];
 };
@@ -333,6 +335,7 @@ type GridLeaf<T> = {
     maximumSize: GridExtent;
     sizing: GridSizing;
     rigid?: true;
+    held?: true;
     collapse?: SashCollapseState;
 };
 
@@ -347,6 +350,7 @@ type GridLeafInput<T> = {
     maximumSize?: GridExtent;
     sizing?: GridSizing;
     rigid?: boolean;
+    held?: boolean;
     collapse?: SashCollapseState;
 };
 
@@ -415,6 +419,7 @@ type GridRefResolution<T> = {
     maximumSize?: GridExtent;
     sizing?: GridSizing;
     rigid?: boolean;
+    held?: boolean;
     collapse?: SashCollapseState;
 };
 
