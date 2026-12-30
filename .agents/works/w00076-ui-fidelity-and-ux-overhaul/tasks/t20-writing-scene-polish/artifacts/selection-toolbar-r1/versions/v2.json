@@ -1,0 +1,52 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "selection-toolbar-r1",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "选中浮条与改写卡（两稿）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "33f839414db0b4ad2295b87be8b51faf0b2b4e0a51ddb8ac476b9cafdc1b34ec",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-selection-toolbar",
+            "type": "single",
+            "label": "选中文字后的浮条和改写卡，选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：写在两行之间（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：停在右边留白"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:14:02.920Z"
+}

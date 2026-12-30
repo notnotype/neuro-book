@@ -1,0 +1,32 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-card-r1",
+    "answerId": "20261230T163558535Z-c36094d9",
+    "artifactVersion": 2,
+    "contentHash": "ee9ee052401c8935f84982cdb1414b5f1eb4c4dca022b425201b252ad69b3a28",
+    "submittedAt": "2026-12-30T16:35:54.220Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "marks-card-2": "__other__"
+    },
+    "comments": {
+        "marks-card-2": "[图 1]我感觉太大了，这个卡片，小卡片是不是尺寸有点太大了？\n然后我之前说的那个下标呢？ 这个为什么目前要点击后才能显示？我觉得这个可以常显\n注意我们这个 Markdown 编辑器组件支持 ruby。注意 ruby 的存在。\n感觉可以让sonnet以用户的视角体验一下，问一下这个卡片，这里他最想看到什么消息？\n---\n"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261230T163558535Z-c36094d9/1.png",
+            "questionId": "marks-card-2",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 49408,
+            "width": 475,
+            "height": 332
+        }
+    ]
+}

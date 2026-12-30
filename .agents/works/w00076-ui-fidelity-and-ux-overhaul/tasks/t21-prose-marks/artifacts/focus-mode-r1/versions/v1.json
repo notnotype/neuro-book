@@ -1,0 +1,49 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "focus-mode-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "专注模式",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "2a000491daca6e8a0b52a16546f09974357f57d0e43ec939af3b43ebcb6f3af0",
+    "files": [
+        "index.html",
+        "proto/index.html"
+    ],
+    "questions": [
+        {
+            "id": "focus-mode",
+            "type": "single",
+            "label": "专注模式，可以照着做吗？",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "可以，照这样做（推荐）"
+                },
+                {
+                    "value": "tweak",
+                    "label": "有几处要改，附言里写"
+                },
+                {
+                    "value": "redo",
+                    "label": "不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "go"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T15:53:51.751Z"
+}

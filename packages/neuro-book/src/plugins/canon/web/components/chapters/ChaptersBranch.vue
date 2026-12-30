@@ -8,11 +8,12 @@ import {computed, inject, shallowRef, watch} from "vue";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {useCanonText} from "../../text";
-import {chapterRowId, chapterProgress, formatCount, nodeId, outlineTotals} from "./chapters-outline";
+import {chapterRowId, chapterProgress, nodeId, outlineTotals} from "./chapters-outline";
 import type {ChapterProgress, OutlineChapter, OutlineGroup, OutlineNode} from "./chapters-outline";
 import {excerpt, markMatch} from "./chapters-search";
 import type {Marked} from "./chapters-search";
-import {chaptersTreeKey, wordsSum} from "./chapters-tree";
+import {chaptersTreeKey, chapterWords, wordsSum} from "./chapters-tree";
+import type {ChapterWords} from "./chapters-tree";
 import ChapterBeats from "./ChapterBeats.vue";
 import OutlineNameInput from "./OutlineNameInput.vue";
 
@@ -43,14 +44,9 @@ const progressOf = (node: OutlineChapter): ChapterProgress => chapterProgress(tr
 const PROGRESS_TEXT = {written: "chapterOutline.progressWritten", writing: "chapterOutline.progressWriting", outline: "chapterOutline.progressOutline", blank: "chapterOutline.progressBlank"} as const;
 const progressText = (progress: ChapterProgress): string | undefined => (progress === "pending" ? undefined : text(PROGRESS_TEXT[progress]));
 
-/** 行尾：有字写字数，没字写“细纲”或“未写”，读不出来写“—”，还没读到是占位小条。 */
-const endOf = (node: OutlineChapter): {readonly state: "ready" | "unavailable" | "pending"; readonly label: string; readonly hint?: string} => {
-    const count = tree.counts.value[node.chapter];
-    if (count === undefined) return {state: "pending", label: ""};
-    if (count.kind === "unavailable") return {state: "unavailable", label: "—", hint: text("chapterOutline.wordsUnavailable")};
-    if (count.words === 0) return {state: "ready", label: text(progressOf(node) === "outline" ? "chapterOutline.outlineOnly" : "chapterOutline.blank")};
-    return {state: "ready", label: text("chapterOutline.words", {count: count.words, value: formatCount(count.words)})};
-};
+/** 只剩一行时写在章名右边的字数；平时由 `ChapterBeats` 写在第二行。 */
+const endOf = (node: OutlineChapter): ChapterWords => chapterWords(text, tree.counts.value[node.chapter], progressOf(node) === "outline");
+
 /** 序号补到两位：一列对齐，扫的时候眼睛不左右跳。 */
 const ordinalOf = (node: OutlineChapter): string => String(node.index).padStart(2, "0");
 
@@ -59,7 +55,7 @@ const digestOf = (node: OutlineChapter) => {
     return digest === undefined || digest.beats === 0 ? null : digest;
 };
 
-/* ---------- 查找：命中的章画成紧凑的一行，不画针脚；拍最多两条，其余点开看。 ---------- */
+/* ---------- 查找：命中的章画成紧凑的一行，不画第二行；拍最多两条，其余点开看。 ---------- */
 
 const HIT_BEATS = 2;
 const allHits = shallowRef<ReadonlySet<string>>(new Set());
@@ -101,6 +97,8 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
  * 一行画出来的样子取决于什么（`v-memo`）：都没变就不重画这一行。一本书几百章，读到一章的字数、挪一次焦点都只该动一两行。
  * 模板里新读一样会变的东西，要在这里补上，否则那一行停在旧的样子。语言也在里面：没重画的行不会再去取文字。
  */
+/** 只剩一行的样子（单行目录、查找命中的章）：字数写在章名右边；平时写在第二行。 */
+const oneLine = (node: OutlineChapter): boolean => tree.density.value === "lines" || tree.hitOf(node.chapter) !== null;
 const memoOf = (node: Item, at: number): unknown[] => {
     const place = [port.locale.value, at, items.value.length, props.depth];
     if (node.kind === "draft") return [...place, node.of];
@@ -203,8 +201,8 @@ const memoOf = (node: Item, at: number): unknown[] => {
                     <OutlineNameInput v-if="renaming(node)" class="chapters-row__naming" kind="chapter" :creating="false" />
                     <span v-else class="chapters-row__name" :data-untitled="(renamedTo(node) ?? node.title) === null ? '' : undefined" :title="titleOf(node)"><template v-if="tree.hitOf(node.chapter) !== null">{{ mark(titleOf(node)).before }}<mark v-if="mark(titleOf(node)).hit !== ''" class="chapters-mark">{{ mark(titleOf(node)).hit }}</mark>{{ mark(titleOf(node)).after }}</template><template v-else>{{ titleOf(node) }}</template></span>
                     <span v-if="progressText(progressOf(node)) !== undefined" class="sr-only" role="img" :aria-label="progressText(progressOf(node))"></span>
-                    <span class="chapters-row__end">
-                        <span class="chapters-row__words" :title="endOf(node).hint" data-chapter-words>
+                    <span class="chapters-row__end" :data-bare="oneLine(node) ? undefined : ''">
+                        <span v-if="oneLine(node)" class="chapters-row__words" :title="endOf(node).hint" data-chapter-words>
                             <span v-if="endOf(node).state === 'pending'" class="chapters-row__pending nb-shimmer" aria-hidden="true"></span>
                             <template v-else>{{ endOf(node).label }}</template>
                         </span>
@@ -220,14 +218,15 @@ const memoOf = (node: Item, at: number): unknown[] => {
                     </ul>
                     <p v-else-if="hitLine(node) !== null" class="chapters-hits__line" data-chapter-hit-line>{{ hitLine(node)!.before }}<mark class="chapters-mark">{{ hitLine(node)!.hit }}</mark>{{ hitLine(node)!.after }}</p>
                 </template>
-                <template v-else-if="digestOf(node) !== null">
+                <template v-else>
                     <Transition name="nb-ui-expand">
                         <div v-if="tree.density.value !== 'lines'" class="nb-ui-expand">
                             <div>
                                 <ChapterBeats
                                     :index="node.index"
                                     :title="titleOf(node)"
-                                    :digest="digestOf(node)!"
+                                    :count="tree.counts.value[node.chapter]"
+                                    :digest="digestOf(node)"
                                     :current="isCurrent(node)"
                                     :open="tree.beatsOpen(node.chapter)"
                                     @pick="(at: number) => tree.pickBeat(node.chapter, at)"
@@ -237,7 +236,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
                         </div>
                     </Transition>
                     <Transition name="nb-ui-expand">
-                        <div v-if="tree.density.value === 'digests'" class="nb-ui-expand" data-chapter-digest>
+                        <div v-if="tree.density.value === 'digests' && digestOf(node) !== null" class="nb-ui-expand" data-chapter-digest>
                             <div><p class="chapters-row__digest">{{ digestOf(node)!.line }}</p></div>
                         </div>
                     </Transition>
@@ -355,19 +354,19 @@ const memoOf = (node: Item, at: number): unknown[] => {
 }
 
 /*
- * 章节卡：章名一行、针脚一行，平时 42px；没有拍的章只有章名一行（29px）。没进视野的不排版。
+ * 章节卡：章名一行、字数与拍数一行，平时 49px；单行目录只有章名一行（30px）。没进视野的不排版。
  * 当前章浮起成一张纸片（`__sheet`），别的章没有框，靠留白分开。
  */
 .chapters-row {
     --chapter-paper: var(--side-tile);
-    /* 右上角给“更多”常留的一格：字数与拍数都停在它左边，按钮出现和消失时什么都不挪。 */
+    /* 右上角给“更多”常留的一格：章名与字数停在它左边，按钮出现和消失时什么都不挪。 */
     --chapter-corner: 22px;
     position: relative;
     margin-inline-start: calc(max(var(--depth) - 1, 0) * 12px);
     padding: 5px 12px 4px;
     border-radius: 10px;
     color: var(--text-main);
-    contain-intrinsic-height: auto 42px;
+    contain-intrinsic-height: auto 49px;
     content-visibility: auto;
     cursor: default;
     transition: background-color var(--motion-fast) var(--ease-layout), margin var(--motion-move) var(--ease-layout), padding var(--motion-move) var(--ease-layout);
@@ -549,6 +548,12 @@ const memoOf = (node: Item, at: number): unknown[] => {
     padding-inline: 8px var(--chapter-corner);
 }
 
+/* 字数在第二行时，这里只留“更多”那一格，章名多出来的地方全给它。 */
+.chapters-row__end[data-bare] {
+    min-width: var(--chapter-corner);
+    padding-inline-start: 0;
+}
+
 .chapters-row__words {
     display: inline-flex;
     align-items: center;
@@ -586,10 +591,6 @@ const memoOf = (node: Item, at: number): unknown[] => {
     opacity: 1;
 }
 
-.chapters-row :deep(.chapter-beats__line) {
-    padding-inline-end: var(--chapter-corner);
-}
-
 .chapters-row__menu:hover {
     background: var(--side-press);
     color: var(--text-main);
@@ -623,16 +624,6 @@ const memoOf = (node: Item, at: number): unknown[] => {
     font-size: var(--text-xs);
     -webkit-line-clamp: 2;
     line-height: 20px;
-}
-
-/* 指过来、当前、点开、菜单开着时才写的几样：全写完或没动笔的章的拍数，与它前面的箭头。 */
-.chapters-row:not(:hover, [data-look], [data-menu-open]) :deep(.chapter-beats__count[data-settled]:not(:focus-visible) .chapter-beats__number) {
-    opacity: 0;
-}
-
-.chapters-row:hover :deep(.chapter-beats__twisty),
-.chapters-row :deep(.chapter-beats__count:focus-visible .chapter-beats__twisty) {
-    opacity: 0.8;
 }
 
 /* 查找的结果：章名一行，下面最多两条命中的拍，字与章名对齐。 */

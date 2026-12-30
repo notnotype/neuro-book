@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "selection-menu-r3",
+    "answerId": "20261230T170103151Z-8b516e31",
+    "artifactVersion": 1,
+    "contentHash": "20f23baf348d955c25f58d36074b50240a158f09a2d8c946d8d06530111f00af",
+    "submittedAt": "2026-12-30T17:00:51.686Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-selection-menu-3": "a"
+    },
+    "comments": {
+        "t20-selection-menu-3": "还有就是这些格式相关的这些控件你是不是少了很多呀？"
+    },
+    "note": null
+}

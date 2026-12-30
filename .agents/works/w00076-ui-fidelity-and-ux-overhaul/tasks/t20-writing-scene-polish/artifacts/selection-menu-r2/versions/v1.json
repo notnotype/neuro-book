@@ -1,0 +1,52 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "selection-menu-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "选中菜单与改写卡（在原来的上面优化）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "b9028c1cfb4a7bedea88a7c3ec33f24d45a0817d4a64492e81d525cfd72174f2",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-selection-menu-2",
+            "type": "single",
+            "label": "在原来的选中菜单上优化，选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：改得最少，只变顺眼（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：上下两行分了深浅，改写更突出"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:24:36.694Z"
+}

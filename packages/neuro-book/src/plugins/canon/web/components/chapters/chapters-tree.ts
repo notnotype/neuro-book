@@ -6,10 +6,8 @@ import type {ChapterDigest} from "../../../shared/contracts";
 import type {WordCount} from "../../chapter-words";
 import type {useCanonText} from "../../text";
 import {formatCount, shortCount} from "./chapters-outline";
+import type {ChaptersDensity} from "./chapters-options";
 import type {ChapterHit} from "./chapters-search";
-
-/** 目录的三种密度：当前章展开拍点、每章都带摘要、一章一行。 */
-export type ChaptersDensity = "beats" | "digests" | "lines";
 
 /** 正在起名的那一处：改一项的名字，或新建时插在目录里的一行。 */
 export type OutlineEdit =
@@ -61,6 +59,21 @@ export interface ChaptersTree {
     domId(row: string): string;
     press(row: string, event: MouseEvent): void;
     keep(row: string, event: MouseEvent): void;
+}
+
+/** 一章的字数怎么写。 */
+export interface ChapterWords {
+    readonly state: "ready" | "unavailable" | "pending";
+    readonly label: string;
+    readonly hint?: string;
+}
+
+/** 有字写字数，没字写“细纲”（`outlined`，已经排了拍）或“未写”，读不出来写“—”，还没读到时由界面画占位小条。 */
+export function chapterWords(text: ReturnType<typeof useCanonText>, count: WordCount | undefined, outlined: boolean): ChapterWords {
+    if (count === undefined) return {state: "pending", label: ""};
+    if (count.kind === "unavailable") return {state: "unavailable", label: "—", hint: text("chapterOutline.wordsUnavailable")};
+    if (count.words === 0) return {state: "ready", label: text(outlined ? "chapterOutline.outlineOnly" : "chapterOutline.blank")};
+    return {state: "ready", label: text("chapterOutline.words", {count: count.words, value: formatCount(count.words)})};
 }
 
 /** 卷头与底栏的合计：一万起按语言的大单位写（11.4万字、114k words），以下写完整的数。 */

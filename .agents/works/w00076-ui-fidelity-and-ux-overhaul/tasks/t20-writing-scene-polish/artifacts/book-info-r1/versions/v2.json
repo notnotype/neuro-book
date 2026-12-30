@@ -1,0 +1,92 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "book-info-r1",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "书籍信息弹窗（乙加翻书动画）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "1e4b0f9dbfec979215e59c7bc6b3007973980f6e77f1620f5afefa844ddeb1a7",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "c/index.html",
+        "c/notes.md",
+        "index.html",
+        "merged/index.html",
+        "merged/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-book-info",
+            "type": "single",
+            "label": "点书名打开的弹窗选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：扉页"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：左边目录，右边内容"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：摊开的护封（推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-book-motion",
+            "type": "single",
+            "label": "乙加上翻书动画，可以照着做吗？",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "可以，照这样做（推荐）"
+                },
+                {
+                    "value": "calm",
+                    "label": "动画再收一点，附言里写哪里"
+                },
+                {
+                    "value": "more",
+                    "label": "还可以更出彩，附言里写"
+                },
+                {
+                    "value": "redo",
+                    "label": "不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "go"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T15:42:05.426Z"
+}

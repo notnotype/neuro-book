@@ -3,17 +3,7 @@
 import type {ContextMenuItem} from "@notnotype/nb-ui/components";
 
 import type {useCanonText} from "../../text";
-import type {ChaptersDensity} from "./chapters-tree";
-
-/** 属于别的插件与工作台的动作；宿主按装着什么给，没有的那一项不出现。 */
-export interface ChaptersTools {
-    /** 在全书中查找（搜索插件）；`shortcut` 是按平台写好的键位，没有时是空串。 */
-    readonly find: {readonly shortcut: string; run(query: string): void} | null;
-    /** 导出作品（导出插件）。 */
-    readonly exportBook: (() => void) | null;
-    /** 这块面板的浮动与最大化；不能用时（场景里）为 null。 */
-    readonly panel: {readonly maximized: boolean; float(): void; toggleMaximized(panelId: string | null): void} | null;
-}
+import type {ChaptersDensity, ChaptersTools} from "./chapters-options";
 
 export const DENSITIES: readonly {readonly id: ChaptersDensity; readonly key: "chapterOutline.densityBeats" | "chapterOutline.densityDigests" | "chapterOutline.densityLines"; readonly icon: string}[] = [
     {id: "beats", key: "chapterOutline.densityBeats", icon: "i-lucide-gallery-vertical-end"},

@@ -1,0 +1,76 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-break-r1",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "换章的样子（六种）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "58702f34be1d7fd51c02555d8bef3b3cac835be16b9fa07f9e1ed39c89bb2896",
+    "files": [
+        "index.html",
+        "v1/index.html",
+        "v1/notes.md",
+        "v2/index.html",
+        "v2/notes.md",
+        "v3/index.html",
+        "v3/notes.md",
+        "v4/index.html",
+        "v4/notes.md",
+        "v5/index.html",
+        "v5/notes.md",
+        "v6/index.html",
+        "v6/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-chapter-break",
+            "type": "single",
+            "label": "只看正文里一章结束、下一章开始的那个地方：喜欢哪种？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "① 竖排章号"
+                },
+                {
+                    "value": "2",
+                    "label": "② 居中，朱色章号"
+                },
+                {
+                    "value": "3",
+                    "label": "③ 居中，首字放大"
+                },
+                {
+                    "value": "4",
+                    "label": "④ 大数字"
+                },
+                {
+                    "value": "5",
+                    "label": "⑤ 两张纸之间露出桌面"
+                },
+                {
+                    "value": "6",
+                    "label": "⑥ 下一页压着上一页（推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "6"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T17:09:15.887Z"
+}

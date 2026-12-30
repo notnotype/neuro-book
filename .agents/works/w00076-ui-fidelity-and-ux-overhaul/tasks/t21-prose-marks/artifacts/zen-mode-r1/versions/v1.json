@@ -1,0 +1,50 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "zen-mode-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "禅模式",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "59a86670cbaedf6a3332060cbd771aa7725e62fb850401f8a4f3568f79f0a8ff",
+    "files": [
+        "index.html",
+        "v1/index.html",
+        "v1/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "zen-mode",
+            "type": "single",
+            "label": "改成禅模式，可以照着做吗？",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "可以，照这样做（推荐）"
+                },
+                {
+                    "value": "tweak",
+                    "label": "有几处要改，附言里写"
+                },
+                {
+                    "value": "redo",
+                    "label": "不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "go"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:24:43.391Z"
+}

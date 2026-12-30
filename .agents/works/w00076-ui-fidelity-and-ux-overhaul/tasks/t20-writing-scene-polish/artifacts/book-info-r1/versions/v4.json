@@ -1,0 +1,130 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "book-info-r1",
+    "version": 4,
+    "supersedes": 3,
+    "action": "close",
+    "kind": "design",
+    "title": "书籍信息弹窗：打开动画与左侧目录",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "3dea11ee37521c322ca98e8e0988528afd4f846e362125f84776157f714d9295",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "c/index.html",
+        "c/notes.md",
+        "index.html",
+        "merged/index.html",
+        "merged/notes.md",
+        "v3/index.html",
+        "v3/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-book-info",
+            "type": "single",
+            "label": "点书名打开的弹窗选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：扉页"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：左边目录，右边内容"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：摊开的护封（推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-book-motion",
+            "type": "single",
+            "label": "乙加上翻书动画，可以照着做吗？",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "可以，照这样做（推荐）"
+                },
+                {
+                    "value": "calm",
+                    "label": "动画再收一点，附言里写哪里"
+                },
+                {
+                    "value": "more",
+                    "label": "还可以更出彩，附言里写"
+                },
+                {
+                    "value": "redo",
+                    "label": "不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "go"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t20-book-open",
+            "type": "single",
+            "label": "点书名的打开动画，选哪种？",
+            "options": [
+                {
+                    "value": "flip",
+                    "label": "翻书：封面翻开，背面就是左栏"
+                },
+                {
+                    "value": "letter",
+                    "label": "展信：折好的信展开"
+                },
+                {
+                    "value": "slide",
+                    "label": "抽书：内容从大封面身后抽出（推荐）"
+                },
+                {
+                    "value": "ink",
+                    "label": "墨染：一滴墨晕开"
+                },
+                {
+                    "value": "mix",
+                    "label": "都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "slide"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:23:09.086Z"
+}

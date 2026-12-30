@@ -15,13 +15,11 @@
         0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent),
         0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
         0 10px 20px -12px color-mix(in srgb, var(--shadow-color) 26%, transparent);
-    /* 指到的那一拍、正文里亮起的那一处：灯黄。取警示色掺进纸里，不与“当前”的强调色混。 */
-    --side-lamp: color-mix(in srgb, var(--status-warning) 72%, var(--bg-panel));
-    --side-lamp-ink: var(--status-warning);
-    --side-lamp-wash: color-mix(in srgb, var(--status-warning) 17%, transparent);
-    /* 已写的拍（不是当前章） */
+    /* 拍数圆环还没写到的那一段 */
+    --side-ring-track: color-mix(in srgb, var(--text-main) 17%, transparent);
+    /* 清单里已写的拍（不是当前章） */
     --side-stitch: color-mix(in srgb, var(--text-muted) 82%, var(--status-warning));
-    /* 还没写的拍：空心短框，对侧栏底与纸片都不低于 3:1 */
+    /* 清单里还没写的拍：空心圆点，对侧栏底与纸片都不低于 3:1 */
     --side-stitch-hollow: color-mix(in srgb, var(--text-muted) 76%, transparent);
 
     /* 设定分类的色相：印章、分类色点与图鉴拼贴共用。 */
