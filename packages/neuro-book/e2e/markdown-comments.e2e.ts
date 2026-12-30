@@ -439,12 +439,19 @@ test.describe("打开方式（验收 13、21）", () => {
         await openFile(page, "notes/block.md", "前文\n\n<comment body=\"整块的意见\">\n\n第一段\n\n第二段\n\n第三段\n\n</comment>\n\n后文\n");
         await prose(page).locator("p", {hasText: "第三段"}).hover({modifiers: ["Control"]});
         await expect(popoverCard(page)).toContainText("整块的意见");
-        const third = await prose(page).locator("p", {hasText: "第三段"}).boundingBox();
+        const paragraph = prose(page).locator("p", {hasText: "第三段"});
+        const third = await paragraph.boundingBox();
+        // 这一行的字从哪里起：段首空两格开着时，比段落的左边再往里两格。
+        const textLeft = await paragraph.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return range.getClientRects()[0]!.left;
+        });
         const card = await popoverCard(page).boundingBox();
         if (third === null || card === null) throw new Error("取不到位置");
         // 卡片贴在鼠标所在的这一行下面（放得下时在下面），左边与这一行的文字对齐。
         expect(card.y).toBeGreaterThanOrEqual(third.y + third.height - 2);
-        expect(Math.abs(card.x - third.x)).toBeLessThanOrEqual(4);
+        expect(Math.abs(card.x - textLeft)).toBeLessThanOrEqual(4);
         await page.keyboard.press("Escape");
         // 块批注的小符号在块里最后一个文字之后：点它，卡片贴在最后一行下面。
         await prose(page).locator("[data-comment-marker]").click();
