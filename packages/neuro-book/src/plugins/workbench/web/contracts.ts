@@ -109,6 +109,23 @@ export interface WorkbenchMarginSheetImplementation {
     load(): Promise<Component>;
 }
 
+/** 标题栏那本书此刻的样子（`workbench.titlebar-book`，`shared/titlebar-book.ts`）。 */
+export interface TitlebarBook {
+    /** 书名；没有书名时是目录原名。 */
+    readonly title: string;
+    /** 书的颜色，`#rrggbb`。 */
+    readonly color: string;
+    /** 它的窗口开着：按钮画成按下。 */
+    readonly open: boolean;
+    /** 书已经从按钮里取出去了（窗口开着，或正收回来）：那本小书的位置空着。 */
+    readonly out: boolean;
+}
+
+/** 响应式读取；此刻没有书可说（作品数据还没读到）时返回 null，标题栏用窗口的作品名。 */
+export interface TitlebarBookImplementation {
+    book(): TitlebarBook | null;
+}
+
 /** 编辑器标签放下会怎样，见 `EditorTabDrag.dropOutcome`。 */
 export type EditorTabDropOutcome = "move" | "merge" | "refuse";
 

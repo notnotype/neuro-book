@@ -68,13 +68,13 @@ describe("WorkbenchTitleBar", () => {
         wrapper.unmount();
     });
 
-    it("左组依次是横排标志、项目切换、短分隔与菜单入口；项目切换带书本图标与显示名", () => {
+    it("左组依次是横排标志、书名、短分隔与菜单入口；书名按钮带一本小书", () => {
         const wrapper = mountBar();
         const start = wrapper.get(".workbench-titlebar__start").element;
         const order = [...start.querySelectorAll("[role=img][aria-label=NeuroBook], [data-titlebar-project], .workbench-titlebar__divider, [data-titlebar-menu-entry]")];
         expect(order.map((element) => element.getAttribute("data-titlebar-project") !== null ? "project" : element.classList.contains("workbench-titlebar__divider") ? "divider" : element.hasAttribute("data-titlebar-menu-entry") ? "menu" : "brand")).toEqual(["brand", "project", "divider", "menu"]);
         expect(wrapper.get("[data-titlebar-project]").text()).toBe("雾港");
-        expect(wrapper.find("[data-titlebar-project] .i-lucide-book-open").exists()).toBe(true);
+        expect(wrapper.find("[data-titlebar-project] [data-titlebar-book]").exists()).toBe(true);
         expect(wrapper.get(".workbench-titlebar__end").find("[data-titlebar-project]").exists()).toBe(false);
         wrapper.unmount();
     });
@@ -85,10 +85,29 @@ describe("WorkbenchTitleBar", () => {
         wrapper.unmount();
     });
 
-    it("没有项目时项目切换直接发 open-project", async () => {
+    it.each(["scene", "ide"] as const)("%s 模式：点书名发 open-book，不出菜单；书名、颜色与窗口开合取贡献方交来的，书取出去时小书的位置空着", async (mode) => {
+        const wrapper = mountBar();
+        await wrapper.setProps({mode, book: {title: "雾港旧事", color: "#b8423a", open: false, out: false}});
+        const button = wrapper.get("[data-titlebar-project]");
+        expect(button.text()).toBe("雾港旧事");
+        expect(button.attributes("aria-expanded")).toBe("false");
+        await button.trigger("click");
+        expect(wrapper.emitted("open-book")).toHaveLength(1);
+        expect(document.querySelector("[role=menu]")).toBeNull();
+        await wrapper.setProps({book: {title: "雾港旧事", color: "#b8423a", open: true, out: true}});
+        expect(button.attributes("aria-expanded")).toBe("true");
+        expect(button.get("[data-titlebar-book]").classes()).toContain("titlebar-book__cover--out");
+        wrapper.unmount();
+    });
+
+    it.each(["scene", "ide"] as const)("%s 模式没有打开作品：左上角是“打开项目…”，点了发 open-project", async (mode) => {
         const wrapper = mountBar(null);
-        await wrapper.get("[data-titlebar-project]").trigger("click");
+        await wrapper.setProps({mode});
+        const button = wrapper.get("[data-titlebar-project]");
+        expect(button.text()).toBe("打开项目…");
+        await button.trigger("click");
         expect(wrapper.emitted("open-project")).toHaveLength(1);
+        expect(wrapper.emitted("open-book")).toBeUndefined();
         wrapper.unmount();
     });
 
@@ -266,17 +285,16 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("方案 A：场景顶栏左上不摆侧栏开关、右段不摆设置齿轮；设置入口保留在作品菜单里", async () => {
+        it("方案 A：场景顶栏左上不摆侧栏开关、右段不摆设置齿轮；软件设置在 ☰ 里", async () => {
             const wrapper = mountScene();
             expect(wrapper.find("[data-titlebar-scene-sidebar]").exists()).toBe(false);
             expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
-            // 作品菜单内保留“设置”入口
-            const entry = wrapper.get("[data-titlebar-project]");
+            const entry = wrapper.get("[data-titlebar-menu-entry]");
             await entry.trigger("keydown", {key: "Enter"});
             await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull());
             const items = [...document.querySelectorAll<HTMLElement>("[role=menu] [role=menuitem]")];
-            expect(items.map((item) => item.textContent?.trim())).toEqual(["打开项目…", "回到书架", "设置", "编辑", "视图"]);
-            items.find((item) => item.textContent?.trim() === "设置")!.click();
+            expect(items.map((item) => item.textContent?.trim())).toEqual(["编辑", "视图", "软件设置"]);
+            items.find((item) => item.textContent?.trim() === "软件设置")!.click();
             await vi.waitFor(() => expect(wrapper.emitted("toggle-settings")).toHaveLength(1));
             wrapper.unmount();
         });
@@ -297,7 +315,7 @@ describe("WorkbenchTitleBar", () => {
         it("窄于 1020px 时整排场景优雅收敛为单个「当前场景 ▾」下拉选择器，选中场景发 select-scene", async () => {
             const WorkbenchSceneBar = (await import("./WorkbenchSceneBar.vue")).default;
             const wrapper = mount(WorkbenchSceneBar, {
-                props: {width: 920, project: "星瑕", scenes, activeSceneId: "nbook.scene.writing", actions: [action], leading: [line], appearance: "light", menuItems: [{id: "back", label: "回到书架"}]},
+                props: {width: 920, project: "星瑕", scenes, activeSceneId: "nbook.scene.writing", actions: [action], leading: [line], appearance: "light", menuItems: [{id: "settings", label: "软件设置"}]},
                 global: {provide: provideText(workbenchTestText("zh-CN"))},
                 attachTo: document.body,
             });
@@ -354,15 +372,15 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("作品菜单就是应用菜单的入口：F10 聚焦它，打开后有打开项目、回到书架、设置与各组菜单", async () => {
+        it("☰ 是场景模式的菜单入口：F10 聚焦它，打开后是各组菜单与软件设置", async () => {
             const wrapper = mountScene();
             window.dispatchEvent(new KeyboardEvent("keydown", {key: "F10", bubbles: true}));
             await nextTick();
-            const entry = wrapper.get("[data-titlebar-project]");
+            const entry = wrapper.get("[data-titlebar-menu-entry]");
             expect(document.activeElement).toBe(entry.element);
             await entry.trigger("keydown", {key: "Enter"});
             await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull());
-            expect([...document.querySelectorAll("[role=menu] [role=menuitem]")].map((item) => item.textContent?.trim())).toEqual(["打开项目…", "回到书架", "设置", "编辑", "视图"]);
+            expect([...document.querySelectorAll("[role=menu] [role=menuitem]")].map((item) => item.textContent?.trim())).toEqual(["编辑", "视图", "软件设置"]);
             wrapper.unmount();
         });
 

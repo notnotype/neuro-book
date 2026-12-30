@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 标题栏（同名 .md）：IDE 模式画品牌标志、项目切换、应用菜单、命令搜索、布局按钮与条目区，场景模式画 `WorkbenchSceneBar`；菜单会话两种模式共用。只发事件。 */
+/** 标题栏（同名 .md）：IDE 模式画品牌标志、书名、应用菜单、命令搜索、布局按钮与条目区，场景模式画 `WorkbenchSceneBar`；菜单会话两种模式共用。只发事件。 */
 import {Button, DropdownMenu, IconButton, Menubar, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, MenubarItemData, MenubarMenuData, ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {useElementSize} from "@vueuse/core";
@@ -11,6 +11,7 @@ import NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {useWorkbenchText} from "../text";
 import type {WorkbenchTextKey} from "../../shared/text";
+import type {TitlebarBook} from "../contracts";
 import type {StripEntry} from "../items/registry";
 import {withNativeEditing} from "../titlebar/menu-model";
 import type {MenuEntry, MenuGroup} from "../titlebar/menu-model";
@@ -18,6 +19,7 @@ import {ITEM_PREFIX, SCENE_ACTION_PREFIX} from "../titlebar/scene-bar";
 import type {ShownSceneAction} from "../titlebar/titlebar-source";
 import {titlebarLevel} from "../titlebar/yield";
 import type {TitlebarWidths} from "../titlebar/yield";
+import TitlebarBookButton from "./TitlebarBookButton.vue";
 import WorkbenchItemStrip from "./WorkbenchItemStrip.vue";
 import WorkbenchSceneBar from "./WorkbenchSceneBar.vue";
 import type {SceneBarScene} from "./WorkbenchSceneBar.vue";
@@ -32,11 +34,13 @@ defineOptions({name: "WorkbenchTitleBar"});
 
 const props = defineProps<{
     project: string | null;
+    /** 左上角那本书：此刻的书名、颜色与书籍信息窗口的状态；没有贡献或还没读到时为 null 或不给，书名用 `project`。 */
+    book?: TitlebarBook | null;
     menus: MenuGroup[];
     searchShortcut: string | null;
     layout: Readonly<Record<Part, LayoutButton>>;
     items: StripEntry[];
-    /** “回到书架”命令的标题；命令不在目录里（没装书架插件）时为 null 或不给：作品下拉没有这一项，标志不可点。 */
+    /** “回到书架”命令的标题；命令不在目录里（没装书架插件）时为 null 或不给：标志不可点。 */
     shelf?: string | null;
     /** 工作台维度（`"scene"` 场景模式 / `"ide"` 全功能模式）；未给时按传统 IDE 标题栏渲染，不显示双维开关。 */
     mode?: WorkbenchMode;
@@ -48,8 +52,8 @@ const props = defineProps<{
     sceneActions?: ReadonlyArray<ShownSceneAction>;
     /** 此刻生效的明暗：场景模式的明暗按钮画相反的那一个。 */
     appearance?: "light" | "dark";
-    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，作品菜单不画“设置”项。 */
-    settings?: {readonly open: boolean} | null;
+    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，应用菜单不画“软件设置”。 */
+    settings?: {readonly open: boolean; readonly shortcut?: string | null} | null;
     /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名。 */
     botWaiting?: boolean;
 }>();
@@ -58,6 +62,9 @@ const emit = defineEmits<{
     (event: "run", command: string, args: Readonly<Record<string, unknown>>): void;
     (event: "search"): void;
     (event: "toggle-part", part: Part): void;
+    /** 点了书名。 */
+    (event: "open-book"): void;
+    /** 没有打开作品时点了“打开项目…”。 */
     (event: "open-project"): void;
     (event: "run-item", itemId: string): void;
     (event: "back-to-shelf"): void;
@@ -81,12 +88,12 @@ const SEARCH_COMFORT = 320;
 const ITEMS_MORE = 28;
 const PART_ICONS: Readonly<Record<Part, string>> = {sidebar: "i-lucide-panel-left", panel: "i-lucide-panel-bottom", auxiliarybar: "i-lucide-panel-right"};
 const PARTS: ReadonlyArray<Part> = ["sidebar", "panel", "auxiliarybar"];
-const OPEN_PROJECT = "open-project";
-const BACK_TO_SHELF = "back-to-shelf";
 const SETTINGS = "settings";
 /** 在标志上按下后移动超过这么多像素再松开，不算点击：想拖窗口却按在了标志上（桌面窗口里标志不是拖动区域）。 */
 const CLICK_SLOP = 4;
 const GROUP_PREFIX = "group:";
+/** ☰ 里四组菜单的图标，按组 id；没有登记的组不画。 */
+const GROUP_ICONS: Readonly<Record<string, string>> = {file: "i-lucide-folder", edit: "i-lucide-pencil", view: "i-lucide-layout-panel-left", help: "i-lucide-circle-help"};
 
 const text = useWorkbenchText();
 
@@ -210,31 +217,20 @@ const menubar = computed<MenubarMenuData[]>(() => menus.value.map((group) => ({
 const compactItems = computed<DropdownMenuItemData[]>(() => menus.value.map((group) => ({
     label: group.label,
     id: `${GROUP_PREFIX}${group.id}`,
+    ...(GROUP_ICONS[group.id] === undefined ? {} : {iconClass: GROUP_ICONS[group.id]}),
     children: sectioned(group.sections, dropdownItemOf, (index) => ({label: "", id: `${group.id}-sep-${String(index)}`, separator: true})),
 })));
 
-const projectItems = computed<DropdownMenuItemData[]>(() => [
-    {label: text("titlebar.openProject"), id: OPEN_PROJECT},
-    ...(props.shelf == null ? [] : [{label: props.shelf, id: BACK_TO_SHELF}]),
-]);
-
-/** 场景模式没有单独的 ≡：应用菜单接在作品菜单后面，一个入口。 */
+/** 场景模式的 ☰：四组菜单加软件设置（IDE 模式的设置在活动栏底下）。 */
 const sceneMenuItems = computed<DropdownMenuItemData[]>(() => [
-    ...projectItems.value,
-    ...(props.settings == null ? [] : [{label: text("titlebar.settings"), id: SETTINGS}]),
-    {label: "", id: "project-sep", separator: true},
     ...compactItems.value,
+    ...(props.settings == null ? [] : [
+        {label: "", id: "settings-sep", separator: true},
+        {label: text("titlebar.appSettings"), id: SETTINGS, iconClass: "i-lucide-settings", ...(props.settings.shortcut == null ? {} : {shortcut: props.settings.shortcut})},
+    ]),
 ]);
 
 function select(value: string): void {
-    if (value === OPEN_PROJECT) {
-        emit("open-project");
-        return;
-    }
-    if (value === BACK_TO_SHELF) {
-        emit("back-to-shelf");
-        return;
-    }
     if (value === SETTINGS) {
         afterMenuClosed(() => emit("toggle-settings"));
         return;
@@ -445,7 +441,8 @@ onBeforeUnmount(() => {
         <WorkbenchSceneBar
             v-if="isSceneMode"
             :width="width"
-            :project="project"
+            :project="project === null ? null : (book?.title ?? project)"
+            :book="book"
             :scenes="scenes ?? []"
             :active-scene-id="activeSceneId"
             :actions="sceneActions ?? []"
@@ -454,6 +451,8 @@ onBeforeUnmount(() => {
             :bot-waiting="botWaiting === true"
             :menu-items="sceneMenuItems"
             @select-menu="select"
+            @open-book="emit('open-book')"
+            @open-project="emit('open-project')"
             @menu-open="(open) => { dropdownOpen = open; }"
             @select-scene="(id) => emit('select-scene', id)"
             @set-mode="(next) => emit('set-mode', next)"
@@ -481,13 +480,16 @@ onBeforeUnmount(() => {
                         <NeuroBookLockup v-if="showLockup" class="workbench-titlebar__brand" />
                         <NeuroBookMark v-else class="workbench-titlebar__mark" />
                     </component>
-                    <DropdownMenu v-if="project !== null" :items="projectItems" align="start" @select="select">
-                        <Button variant="ghost" size="sm" class="workbench-titlebar__button workbench-titlebar__project" :title="project" :aria-label="text('titlebar.projectButton', {name: project})" data-titlebar-project>
-                            <span class="i-lucide-book-open workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                            <span v-if="showProjectName" class="workbench-titlebar__project-name">{{ project }}</span>
-                            <span class="i-lucide-chevron-down workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                        </Button>
-                    </DropdownMenu>
+                    <TitlebarBookButton
+                        v-if="project !== null"
+                        :title="book?.title ?? project"
+                        :color="book?.color ?? null"
+                        :open="book?.open === true"
+                        :out="book?.out === true"
+                        :compact="!showProjectName"
+                        data-titlebar-project
+                        @click="emit('open-book')"
+                    />
                     <Button v-else variant="ghost" size="sm" class="workbench-titlebar__button" :title="text('titlebar.openProject')" :aria-label="text('titlebar.openProject')" data-titlebar-project @click="emit('open-project')">
                         <span class="i-lucide-book-open workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
                         <span v-if="showProjectName">{{ text('titlebar.openProject') }}</span>
@@ -585,15 +587,14 @@ onBeforeUnmount(() => {
         <div ref="measureEl" class="workbench-titlebar__measure" aria-hidden="true" inert>
             <NeuroBookLockup class="workbench-titlebar__measure-lockup" data-measure="lockup" />
             <NeuroBookMark class="workbench-titlebar__measure-mark" data-measure="mark" />
-            <Button variant="ghost" size="sm" class="workbench-titlebar__button workbench-titlebar__project" data-measure="project">
-                <span class="i-lucide-book-open h-3.5 w-3.5 shrink-0"></span>
-                <span class="workbench-titlebar__measure-name">{{ project ?? text('titlebar.openProject') }}</span>
-                <span v-if="project !== null" class="i-lucide-chevron-down h-3.5 w-3.5 shrink-0"></span>
-            </Button>
-            <Button variant="ghost" size="sm" class="workbench-titlebar__button" data-measure="project-icon">
-                <span class="i-lucide-book-open h-3.5 w-3.5 shrink-0"></span>
-                <span v-if="project !== null" class="i-lucide-chevron-down h-3.5 w-3.5 shrink-0"></span>
-            </Button>
+            <template v-if="project !== null">
+                <TitlebarBookButton :title="book?.title ?? project" :color="null" data-measure="project" />
+                <TitlebarBookButton :title="book?.title ?? project" :color="null" compact data-measure="project-icon" />
+            </template>
+            <template v-else>
+                <Button variant="ghost" size="sm" class="workbench-titlebar__button" data-measure="project"><span class="i-lucide-book-open h-3.5 w-3.5 shrink-0"></span><span>{{ text('titlebar.openProject') }}</span></Button>
+                <Button variant="ghost" size="sm" class="workbench-titlebar__button" data-measure="project-icon"><span class="i-lucide-book-open h-3.5 w-3.5 shrink-0"></span></Button>
+            </template>
             <span class="workbench-titlebar__measure-divider" data-measure="divider"></span>
             <!-- 菜单栏的复本：与 nb-ui Menubar 的 sm、flat 触发器同样的间距与内边距，字号与字重同下面的 `.workbench-titlebar__menubar`；那边改了这里要跟着改。 -->
             <span class="inline-flex items-center gap-0.5" data-measure="menubar">
@@ -810,22 +811,6 @@ onBeforeUnmount(() => {
     color: var(--shell-chrome-text-muted, var(--text-muted));
     font-family: var(--font-ui);
     font-size: var(--text-xs);
-}
-
-/* 项目名与旁边的菜单文字同色（图标与下拉箭头仍是淡的）：名字淡一档时，在一排深色文字里像是没对齐。 */
-.workbench-titlebar__project {
-    min-width: 0;
-    max-width: 220px;
-    color: inherit;
-    font-weight: inherit;
-}
-
-.workbench-titlebar__project-name,
-.workbench-titlebar__measure-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 /*

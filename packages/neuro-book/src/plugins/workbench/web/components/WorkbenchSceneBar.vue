@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 场景模式的顶栏三段（同名 .md，w00076 t16 方案 A）：
- * 作品与前置条目｜无底槽浮纸场景条（宽够全展含扮演，不够整收下拉）｜场景动作、明暗与无底槽「场景 / IDE」。
- * 侧栏收起钮下沉到左岛头右端（收起后在主区左上角露出轻盈展开钮），设置齿轮移出顶栏右段（保留作品菜单、左栏底与快捷键）；
+ * 应用菜单、书名与前置条目｜无底槽浮纸场景条（宽够全展含扮演，不够整收下拉）｜场景动作、明暗与无底槽「场景 / IDE」。
+ * 侧栏收起钮下沉到左岛头右端（收起后在主区左上角露出轻盈展开钮），设置齿轮移出顶栏右段（保留应用菜单、左栏底与快捷键）；
  * 本组件画在 `WorkbenchTitleBar` 的三栏网格里，只发事件。
  */
 import {DropdownMenu, IconButton, ViewSwitch} from "@notnotype/nb-ui/components";
@@ -11,9 +11,11 @@ import {computed, ref, watch} from "vue";
 
 import type {WorkbenchMode} from "../../shared/scenes";
 import {useWorkbenchText} from "../text";
+import type {TitlebarBook} from "../contracts";
 import type {StripEntry} from "../items/registry";
 import type {ShownSceneAction} from "../titlebar/titlebar-source";
 import {ITEM_PREFIX, SCENE_ACTION_PREFIX, sceneBarTier, scenesFitInline} from "../titlebar/scene-bar";
+import TitlebarBookButton from "./TitlebarBookButton.vue";
 
 export interface SceneBarScene {
     readonly id: string;
@@ -28,6 +30,8 @@ const props = defineProps<{
     /** 标题栏此刻的宽；0 是还没量到，按宽屏画。 */
     width: number;
     project: string | null;
+    /** 书的颜色与书籍信息窗口的状态；没有贡献或还没读到时不给。 */
+    book?: TitlebarBook | null;
     scenes: ReadonlyArray<SceneBarScene>;
     activeSceneId: string | undefined;
     /** 当前场景声明的动作，外壳已算好按下态、计数与可用性。 */
@@ -37,14 +41,18 @@ const props = defineProps<{
     appearance: "light" | "dark";
     /** 是否有其它 Bot 正在等你处理：只在为真时于顶栏右端亮一枚安静的状态点（fusion.md 规则 5）。 */
     botWaiting?: boolean;
-    /** 作品菜单：打开项目、回到书架、设置与四组应用菜单。 */
+    /** 应用菜单：四组菜单与软件设置。 */
     menuItems: DropdownMenuItemData[];
 }>();
 
 const emit = defineEmits<{
-    /** 选了作品菜单里的一项，或窄屏时收进去的动作、条目（id 带 `SCENE_ACTION_PREFIX`、`ITEM_PREFIX`）。 */
+    /** 选了应用菜单里的一项，或窄屏时收进去的动作、条目（id 带 `SCENE_ACTION_PREFIX`、`ITEM_PREFIX`）。 */
     (event: "select-menu", id: string): void;
     (event: "menu-open", open: boolean): void;
+    /** 点了书名。 */
+    (event: "open-book"): void;
+    /** 没有打开作品时点了“打开项目…”。 */
+    (event: "open-project"): void;
     (event: "select-scene", sceneId: string): void;
     (event: "set-mode", mode: WorkbenchMode): void;
     (event: "run-action", actionId: string): void;
@@ -89,12 +97,12 @@ const modeOptions = computed<ViewSwitchOption[]>(() => [
     {value: "ide", label: text("titlebar.modes.ide"), title: text("titlebar.modes.ideTitle"), testId: "mode-ide"},
 ]);
 
-/** 最窄一档（< 720px）才把作品名、前置条目与动作收进作品菜单；`compact`（720–1019px）因场景条已收为下拉，两侧空间充裕仍保留作品名与前置条目。 */
+/** 最窄一档（< 720px）才把作品名、前置条目与动作收进应用菜单；`compact`（720–1019px）因场景条已收为下拉，两侧空间充裕仍保留作品名与前置条目。 */
 const showLeading = computed(() => tier.value !== "narrow");
 const showName = showLeading;
 const showActions = computed(() => tier.value !== "narrow");
 
-/** 放不下的前置条目与动作排在作品菜单最前面：它们是这个场景里最常用的，应用菜单在后。 */
+/** 放不下的前置条目与动作排在应用菜单最前面：它们是这个场景里最常用的，应用菜单在后。 */
 const menuItems = computed<DropdownMenuItemData[]>(() => {
     const hidden: DropdownMenuItemData[] = [
         ...(showLeading.value ? [] : props.leading.map((item): DropdownMenuItemData => ({
@@ -128,14 +136,24 @@ function onMode(value: unknown): void {
 <template>
     <div ref="startEl" class="scene-bar__start" :data-scene-tier="tier">
         <div class="scene-bar__group" data-desktop-nodrag>
-            <!-- 作品菜单也是应用菜单的入口：F10、Alt 聚焦它（`data-titlebar-menu-entry`）。左上角干净留给作品名，不再被侧栏开关挤占。 -->
+            <!-- 应用菜单的入口：F10、Alt 聚焦它（`data-titlebar-menu-entry`）。 -->
             <DropdownMenu :items="menuItems" align="start" @select="(id: string) => emit('select-menu', id)" @update:open="(open: boolean) => emit('menu-open', open)">
-                <button type="button" class="scene-bar__work nb-ui-focus-ring" :title="project ?? text('titlebar.menuButton')" :aria-label="project === null ? text('titlebar.menuButton') : text('titlebar.projectButton', {name: project})" data-titlebar-project data-titlebar-menu-entry>
-                    <span class="scene-bar__emblem" aria-hidden="true"><span class="i-lucide-book-open"></span></span>
-                    <span v-if="showName" class="scene-bar__name">{{ project ?? "NeuroBook" }}</span>
-                    <span class="scene-bar__chevron i-lucide-chevron-down" aria-hidden="true"></span>
-                </button>
+                <IconButton size="sm" icon-class="i-lucide-menu" :aria-label="text('titlebar.menuButton')" :title="text('titlebar.menuButton')" class="scene-bar__icon" data-titlebar-menu-entry />
             </DropdownMenu>
+            <TitlebarBookButton
+                v-if="project !== null"
+                :title="project"
+                :color="book?.color ?? null"
+                :open="book?.open === true"
+                :out="book?.out === true"
+                :compact="!showName"
+                data-titlebar-project
+                @click="emit('open-book')"
+            />
+            <button v-else type="button" class="scene-bar__work nb-ui-focus-ring" data-titlebar-project @click="emit('open-project')">
+                <span class="i-lucide-book-open scene-bar__action-icon" aria-hidden="true"></span>
+                <span v-if="showName">{{ text("titlebar.openProject") }}</span>
+            </button>
             <template v-if="showLeading">
                 <button
                     v-for="item in leading"
@@ -301,43 +319,19 @@ function onMode(value: unknown): void {
     color: var(--text-main);
 }
 
-.scene-bar__work[data-state="open"] {
-    background: var(--workbench-wash-selected);
-    color: var(--text-main);
-}
-
 :is(.scene-bar__action, .scene-bar__capsule):disabled {
     cursor: default;
     opacity: 0.45;
 }
 
-/* 作品名先让：前置条目保住，名字截断、悬停看全文。 */
+/* 没有打开作品时的“打开项目…”。 */
 .scene-bar__work {
     flex: 0 1 auto;
     gap: 6px;
-    min-width: 0;
-    max-width: 220px;
-    padding: 0 8px 0 6px;
-    color: var(--text-main);
-    font-size: 13.5px;
-    font-weight: var(--weight-strong);
+    padding: 0 8px;
+    font-size: var(--text-sm);
 }
 
-.scene-bar__emblem {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    border-radius: 5px;
-    background: var(--accent-bg);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-main) 32%, transparent);
-    color: var(--accent-text);
-    font-size: 12px;
-}
-
-.scene-bar__name,
 .scene-bar__capsule-text,
 .scene-bar__action-label {
     min-width: 0;

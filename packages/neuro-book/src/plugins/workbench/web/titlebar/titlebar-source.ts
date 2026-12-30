@@ -22,8 +22,10 @@ import type {ViewAction} from "../../shared/views";
 import type {SceneActionDecl} from "../../shared/scenes";
 
 import {OPEN_COMMANDS_ID} from "../commands/open-commands";
+import type {TitlebarBook} from "../contracts";
 import type {ActivityItemRegistry, ShownActivityItem} from "../items/activity-items";
 import type {ItemRegistry, StripEntry} from "../items/registry";
+import type {TitlebarBookSlot} from "./book-slot";
 import type {MenuGroup} from "./menu-model";
 
 /** 交给活动栏的一个底部条目：再带上命令此刻不可用的原因（有命令且不可用时）。 */
@@ -52,6 +54,12 @@ export interface ShellChrome {
      * 指向这条命令的入口（作品下拉的“回到书架”、可点的标志），与菜单“命令不在目录里不显示”同一规则（workbench/menus 输出 1）。
      */
     commandTitle(id: string, text: TextResolver): string | null;
+    /** 一条命令的快捷键，按平台写好；命令不在目录里或没有声明快捷键时为 null。 */
+    commandShortcut(id: string): string | null;
+    /** 左上角那本书（`workbench.titlebar-book`）；没有贡献时为 null。 */
+    book(): TitlebarBook | null;
+    /** 点了那本书：执行贡献方声明的命令。没有贡献、或命令不在目录里时返回 false。 */
+    runBook(): boolean;
     statusEntries(text: TextResolver): StripEntry[];
     titleEntries(text: TextResolver): StripEntry[];
     activityEntries(text: TextResolver): ActivityEntry[];
@@ -108,6 +116,8 @@ export interface ShellChromeOptions {
     /** 别的插件给视图标题加的动作（`workbench.view-title`）。 */
     readonly viewTitle: MenuItemRegistry<ViewTitleItemDeclaration>;
     readonly platform: KeyPlatform;
+    /** 标题栏的书；测试里不关心它时不给。 */
+    readonly book?: TitlebarBookSlot;
     readonly signal: AbortSignal;
 }
 
@@ -152,6 +162,12 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
         return read.status === "ready" ? read.value : null;
     };
 
+    const shortcutOf = (id: string): string | null => {
+        void version.value;
+        const command = commands.get(id);
+        return command.ok && command.value.keybinding !== undefined ? formatKeybinding(command.value.keybinding, options.platform) : null;
+    };
+
     return {
         isOn: (key) => readState(key) === true,
         sceneActions: (actions, text, hasTarget) => {
@@ -186,10 +202,14 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
                 .map((group) => ({id: group.id, label: text.t(group.title), sections: arrangeMenu(items.filter((item) => item.declaration.group === group.id), facts(text))}))
                 .filter((group) => group.sections.length > 0);
         },
-        searchShortcut: () => {
-            void version.value;
-            const command = commands.get(OPEN_COMMANDS_ID);
-            return command.ok && command.value.keybinding !== undefined ? formatKeybinding(command.value.keybinding, options.platform) : null;
+        searchShortcut: () => shortcutOf(OPEN_COMMANDS_ID),
+        commandShortcut: shortcutOf,
+        book: () => options.book?.read() ?? null,
+        runBook: () => {
+            const command = options.book?.read()?.command;
+            if (command === undefined || !commands.get(command).ok) return false;
+            void commands.execute(command, {}, {source: "user"});
+            return true;
         },
         commandTitle: (id, text) => {
             void version.value;

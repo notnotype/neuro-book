@@ -29,6 +29,8 @@ export type {SceneActionDecl, SceneAgentMode, SceneDeclaration, SceneTabScope, S
 export {WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT} from "./items";
 export type {ActivityBarItemDeclaration, ItemDeclaration} from "./items";
 export {WORKBENCH_OVERLAYS_POINT} from "./overlays";
+export {TITLEBAR_BOOK_SELECTOR, WORKBENCH_TITLEBAR_BOOK_POINT} from "./titlebar-book";
+export type {TitlebarBookDeclaration} from "./titlebar-book";
 export {WORKBENCH_COMPANIONS_POINT} from "./companions";
 export {WORKBENCH_MARGIN_SHEETS_POINT} from "./margin-sheets";
 export type {CompanionMode, CompanionPosition} from "./companions";

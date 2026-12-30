@@ -81,7 +81,7 @@ import type {ToolStripEntry, ToolStripItem, ToolStripSegment} from "./WorkbenchT
 import WorkbenchViewFrame from "./WorkbenchViewFrame.vue";
 import {useSceneTransition} from "./use-scene-transition";
 import type {ShellChrome, ViewInstanceRef} from "../titlebar/titlebar-source";
-import {SETTINGS_WINDOW_OPEN_KEY, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
+import {OPEN_SETTINGS_COMMAND, SETTINGS_WINDOW_OPEN_KEY, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {SET_PART_HIDDEN_COMMAND} from "../commands/part-commands";
 import {SWITCH_APPEARANCE_COMMAND} from "../commands/theme-commands";
 import {OPEN_COMMANDS_ID} from "../commands/open-commands";
@@ -1401,6 +1401,10 @@ function focusContainer(container: string): void {
 
 /** “打开项目”的命令 id：项目插件的公开合同，工作台不为它依赖项目插件的模块。 */
 const OPEN_PROJECT_COMMAND = "nbook.project.open";
+/** 点左上角的书名：开书籍信息；没有贡献它的插件时退回“打开项目”，按钮不会点了没反应。 */
+function openBook(): void {
+    if (props.chrome?.runBook() !== true) run(OPEN_PROJECT_COMMAND);
+}
 /** “回到书架”的命令 id（同上）：命令在目录里时标题栏才画回书架的入口。 */
 const BACK_TO_SHELF_COMMAND = "nbook.project.back-to-shelf";
 const shelfTitle = computed(() => props.chrome?.commandTitle(BACK_TO_SHELF_COMMAND, resolver) ?? null);
@@ -1408,7 +1412,7 @@ const shelfTitle = computed(() => props.chrome?.commandTitle(BACK_TO_SHELF_COMMA
 /** 场景模式没有活动栏，设置的入口画在标题栏里；执行的命令与读的公开键同 IDE 模式活动栏的齿轮、书架右上角的齿轮。 */
 const settingsEntry = computed(() => {
     if ((props.chrome?.commandTitle(TOGGLE_SETTINGS_COMMAND, resolver) ?? null) === null) return null;
-    return {open: props.chrome?.isOn(SETTINGS_WINDOW_OPEN_KEY) === true};
+    return {open: props.chrome?.isOn(SETTINGS_WINDOW_OPEN_KEY) === true, shortcut: props.chrome?.commandShortcut(OPEN_SETTINGS_COMMAND) ?? null};
 });
 /** 其它 Bot 正在等你处理（`nbook.agent/otherBotWaiting`）：工作台顶栏只亮一枚安静的状态点，点了切过去（conversation.md 边界与兼容）。 */
 const OTHER_BOT_WAITING_KEY = "nbook.agent/otherBotWaiting";
@@ -1761,6 +1765,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 <WorkbenchTitleBar
                     v-if="chrome !== undefined"
                     :project="project"
+                    :book="chrome.book()"
                     :menus="titleMenus"
                     :search-shortcut="chrome.searchShortcut()"
                     :layout="layoutButtons"
@@ -1776,6 +1781,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     @run="(command, args) => run(command, {...args})"
                     @search="run(OPEN_COMMANDS_ID)"
                     @toggle-part="(part) => run(SET_PART_HIDDEN_COMMAND, {part})"
+                    @open-book="openBook"
                     @open-project="run(OPEN_PROJECT_COMMAND)"
                     @back-to-shelf="run(BACK_TO_SHELF_COMMAND)"
                     @toggle-settings="run(TOGGLE_SETTINGS_COMMAND)"

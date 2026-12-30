@@ -290,7 +290,7 @@ test("写作景的硫酸纸：没打开正文时按不了；盖上时稿纸让�
     await expect(vellum).toBeFocused();
 });
 
-test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横向滚动；场景动作在作品菜单里点得到；明暗按钮换整页（输出 46）", async ({page}) => {
+test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横向滚动；场景动作在应用菜单里点得到；明暗按钮换整页（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await open(page);
     await expect(titlebar(page).locator("[data-titlebar-scene-switch]")).toHaveCount(0);
@@ -301,7 +301,7 @@ test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横�
     await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
-    await titlebar(page).locator("[data-titlebar-project]").click();
+    await titlebar(page).locator("[data-titlebar-menu-entry]").click();
     const action = page.getByRole("menuitemcheckbox", {name: "对照文档"});
     await expect(action).toHaveAttribute("aria-checked", "false");
     await action.click();

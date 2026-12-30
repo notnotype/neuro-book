@@ -118,7 +118,7 @@ test("快捷入口、最近打开与“帮助 > 欢迎”：打开大纲打开�
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-workbench-home", "nbook.projects.bookshelf");
 });
 
-test("标题栏回到书架的三个入口：作品下拉、文件菜单（排在“打开项目”之后）、标志（ui/workbench-shell 输出 28、29）", async ({page}) => {
+test("标题栏回到书架的三个入口：书籍信息的左栏、文件菜单（排在“打开项目”之后）、标志（ui/workbench-shell 输出 28、29）", async ({page}) => {
     const atShelf = async (): Promise<void> => {
         await page.waitForURL((url) => url.pathname === "/" && !url.searchParams.has("project"));
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-workbench-home", "nbook.projects.bookshelf");
@@ -127,9 +127,7 @@ test("标题栏回到书架的三个入口：作品下拉、文件菜单（排�
 
     await open(page);
     await titlebar.locator("[data-titlebar-project]").click();
-    const projectMenu = page.locator("[role=\"menu\"][data-state=\"open\"]");
-    await expect(projectMenu.getByRole("menuitem")).toHaveText(["打开项目…", "回到书架"]);
-    await projectMenu.getByRole("menuitem", {name: "回到书架"}).click();
+    await page.getByRole("dialog").getByRole("button", {name: "回到书架"}).click();
     await atShelf();
 
     await open(page);

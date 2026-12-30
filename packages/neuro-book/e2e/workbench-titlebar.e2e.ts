@@ -164,7 +164,7 @@ test("逐级让位：从 1440 收到 390 依次收起横排标志、菜单栏、
         await expect(live(".workbench-titlebar__mark")).toHaveCount(level < 1 ? 0 : 1);
         await expect(live("[data-titlebar-search] kbd")).toHaveCount(level < 3 ? 1 : 0);
         await expect(live("[data-titlebar-layout]")).toHaveCount(level < 4 ? 3 : 0);
-        await expect(live(".workbench-titlebar__project-name")).toHaveCount(level < 5 ? 1 : 0);
+        await expect(live(".titlebar-book__name")).toHaveCount(level < 5 ? 1 : 0);
         const entry = level < 2 ? titlebar(page).getByRole("menuitem", {name: "文件"}) : live("button[data-titlebar-menu-entry]");
         for (const target of [entry, live("[data-titlebar-search]"), live("[data-titlebar-project]")]) {
             const box = await target.boundingBox();

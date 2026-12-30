@@ -103,6 +103,8 @@
         "searchWithShortcut": "搜索命令（{{shortcut}}）",
         "openProject": "打开项目…",
         "projectButton": "项目：{{name}}",
+        "appSettings": "软件设置",
+        "bookTitle": "{{name}}：书籍信息与设置",
         "toggle": {
             "sidebar": "切换侧栏",
             "panel": "切换面板",

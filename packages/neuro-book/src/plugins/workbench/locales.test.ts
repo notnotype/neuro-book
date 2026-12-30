@@ -468,6 +468,8 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     // w00066 t05：工作台双维外壳（场景 / IDE）与首批三景（写作、设定、Agent）。
     "titlebar.scenesLabel": {"zh-CN": "工作场景", "en-US": "Workbench scenes"},
     "titlebar.moreScenes": {"zh-CN": "更多场景", "en-US": "More scenes"},
+    "titlebar.appSettings": {"zh-CN": "软件设置", "en-US": "App Settings"},
+    "titlebar.bookTitle": {"zh-CN": "{name}：书籍信息与设置", "en-US": "{name}: book info and settings"},
     "titlebar.modes.label": {"zh-CN": "工作台模式", "en-US": "Workbench mode"},
     "titlebar.modes.scene": {"zh-CN": "场景", "en-US": "Scene"},
     "titlebar.modes.ide": {"zh-CN": "IDE", "en-US": "IDE"},

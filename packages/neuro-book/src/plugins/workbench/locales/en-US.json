@@ -103,6 +103,8 @@
         "searchWithShortcut": "Search commands ({{shortcut}})",
         "openProject": "Open Project…",
         "projectButton": "Project: {{name}}",
+        "appSettings": "App Settings",
+        "bookTitle": "{{name}}: book info and settings",
         "toggle": {
             "sidebar": "Toggle Sidebar",
             "panel": "Toggle Panel",
