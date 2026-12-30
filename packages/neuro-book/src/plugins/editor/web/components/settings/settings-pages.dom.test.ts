@@ -81,6 +81,19 @@ describe("稿纸", () => {
         expect(page.settings.get(markdownSettings["markdown.firstLineIndent"])).toBe(false);
     });
 
+    it("段首空两格可由单本书盖过全局：读到的是这本书的值，没写时用全局；稿纸页仍显示并只改全局那一份", async () => {
+        const indent = markdownSettings["markdown.firstLineIndent"];
+        const inherited = await open(TypographyPage, {user: {values: {[indent.key]: false}}, project: {values: {}}});
+        expect(inherited.settings.get(indent)).toBe(false);
+        const page = await open(TypographyPage, {user: {values: {[indent.key]: true}}, project: {values: {[indent.key]: false}}});
+        expect(page.settings.get(indent)).toBe(false);
+        expect(page.wrapper.get("[data-typography-preview]").attributes("data-first-line-indent")).toBeDefined();
+        await page.wrapper.get("[data-typography-indent] [role='switch']").trigger("click");
+        await flushPromises();
+        expect(page.user()).toEqual({[indent.key]: false});
+        expect(page.book()).toEqual({[indent.key]: false});
+    });
+
     it("选一种字体就写下它的写法；自己填的显示在框里、上面没有一项选中，清空后回到跟随主题", async () => {
         const page = await open(TypographyPage);
         await choose(page.wrapper.get("[data-typography-font]"), "楷体");

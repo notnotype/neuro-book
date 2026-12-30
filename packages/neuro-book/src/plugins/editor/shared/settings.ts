@@ -200,7 +200,7 @@ export const MARKDOWN_LINE_HEIGHT_DEFAULT = 195;
 
 /**
  * Markdown 编辑器纸面的排版（docs/specs/workbench/editor.md 输出 52）：字体、字号、行距、段首空两格。
- * 四项都只允许用户层。对话里的 Markdown 不归它。
+ * 字体、字号、行距只允许用户层；段首空两格另允许单本书覆盖（稿纸页仍只改全局那一份）。对话里的 Markdown 不归它。
  */
 export const {settings: markdownSettings, contributions: markdownSettingContributions} = defineSettings("nbook.editor", {
     "markdown.fontFamily": {
@@ -229,7 +229,7 @@ export const {settings: markdownSettings, contributions: markdownSettingContribu
     "markdown.firstLineIndent": {
         schema: Type.Boolean(),
         default: true,
-        layers: ["user"],
+        layers: ["user", "project"],
         section: TYPOGRAPHY_SECTION, order: 40,
     },
 });
