@@ -71,12 +71,7 @@ test.use({viewport: {width: 1440, height: 900}});
 const CONVERSATION_VIEW = "nbook.agent.conversation";
 /** “会话”容器（输出 82）：上面 Bot 对话、下面普通会话；默认不占席位，经命令“搜索会话”落位后才有入口。 */
 const SESSIONS_CONTAINER = "nbook.agent.sessions-hub";
-/** “扮演”的设定与存档视图：缺省也在右栏，排在最后。 */
-const ROLEPLAY_RADAR_VIEW = "nbook.roleplay.radar";
-/** 工作流插件的“工作流运行”视图。 */
-const WORKFLOW_RUNS_VIEW = "nbook.workflow.runs";
 const EXPLORER = "nbook.explorer";
-const CHAPTER_CHEAT = "nbook.plot.chapter-cheat";
 const LYRA = "nbook.bots/lyra";
 
 const chat = (page: Page) => page.locator("[data-messages-chat]");
@@ -268,6 +263,8 @@ test("揭示：右栏隐藏后点右轨里的 bot，右栏回来、聊天区换�
 test("“会话”视图：右栏隐藏时点它的入口先显示右栏；点普通会话的一行回到消息视图、换成那个会话，焦点在输入框", async ({page}) => {
     await openWorkbench(page);
     await createSession(page, "揭示用的会话");
+    // “会话”默认不占席位：先落位，入口带上才有它的入口。
+    await showSessionsView(page);
     await openLyra(page);
     await hideRegion(page);
     await sessionsEntry(page).click();
@@ -426,11 +423,14 @@ test("窗口太窄：点展开按钮不展开（预算拒绝），按钮写“�
 // 名单（自带搜索框与 Bots 加号）在它下面；只剩消息时入口带不画，没有窄列，底段还在；收起后入口带回来。
 test("展开时的版式：顶行横排入口带、名单在它下面；只剩消息时入口带不画、底段还在，没有窄列；收起后入口带回来", async ({page}) => {
     await openWorkbench(page);
+    // 右栏默认只有消息一个容器：先让“会话”落位，凑成两个，再回到消息。
+    await showSessionsView(page);
+    await entryOf(page, CONVERSATION_VIEW).click();
+    await expect(input(page)).toBeVisible();
     const entries = band(page).locator("[data-tool-entry]");
     await expect(band(page)).toBeVisible();
     await expect(band(page)).toHaveAttribute("data-tool-band-axis", "y");
-    // 消息、本章剧情、“会话”、“扮演”与“工作流运行”的视图，五个容器。
-    await expect(entries).toHaveCount(5);
+    await expect(entries).toHaveCount(2);
     await expandButton(page).click();
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
     await expect(band(page)).toHaveAttribute("data-tool-band-axis", "x");
@@ -442,11 +442,9 @@ test("展开时的版式：顶行横排入口带、名单在它下面；只剩�
     await expandButton(page).click();
     await expect(rail(page)).toHaveAttribute("data-rail-state", "collapsed");
 
-    // 布局按客户端存，每个用例是新的客户端：移走它们不影响别的用例。
-    for (const view of [CHAPTER_CHEAT, ROLEPLAY_RADAR_VIEW, WORKFLOW_RUNS_VIEW]) {
-        await entryOf(page, view).click({button: "right"});
-        await page.getByRole("menuitem", {name: "移到侧栏", exact: true}).click();
-    }
+    // 布局按客户端存，每个用例是新的客户端：移走它不影响别的用例。
+    await sessionsEntry(page).click({button: "right"});
+    await page.getByRole("menuitem", {name: "移到侧栏", exact: true}).click();
     await expect(entries).toHaveCount(1);
     await expect(band(page)).toBeVisible();
     await expect(railSegment(page, "foot")).toBeVisible();
