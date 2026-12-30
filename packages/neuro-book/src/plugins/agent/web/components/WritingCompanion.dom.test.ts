@@ -26,6 +26,7 @@ import WritingCompanion from "./WritingCompanion.vue";
  * 对话的替身：只留搭子用到的合同。收 `close`（给了才画头里的“关闭”，同真对话）与 `escape`（输入框里的 Esc，这里是个按钮），
  * 暴露 `focusComposer` 与 `insertIntoComposer`；真对话要整套宿主与服务才能挂，在 e2e。
  */
+let conversationRenders = 0;
 const Conversation = defineComponent({
     props: {
         head: {type: Object as PropType<ViewHead | null>, default: null},
@@ -35,6 +36,7 @@ const Conversation = defineComponent({
     setup(props, {expose}) {
         expose({focusComposer: () => void (document.body.dataset.composerFocused = "yes"), insertIntoComposer: () => true});
         return () => {
+            conversationRenders += 1;
             const slots = props.head?.slots.value ?? null;
             const placed = slots !== null;
             return h("div", {"data-fake-conversation": ""}, [
@@ -108,6 +110,8 @@ function setup(options: {externalUnread?: (sessionId: string) => boolean; contac
     const reveals: number[] = [];
     let modelSettings = 0;
     const companion = ref<InstanceType<typeof WritingCompanion> | null>(null);
+    const position = ref<{x: number; y: number} | null>(null);
+    const size = ref<{width: number; height: number} | null>(null);
     const Host = defineComponent({
         setup() {
             return () => h(WritingCompanion, {
@@ -127,7 +131,14 @@ function setup(options: {externalUnread?: (sessionId: string) => boolean; contac
                 report: () => undefined,
                 notify: () => undefined,
                 mode: mode.value,
-                position: null,
+                position: position.value,
+                size: size.value,
+                "onUpdate:position": (next: {x: number; y: number}) => {
+                    position.value = next;
+                },
+                "onUpdate:size": (next: {width: number; height: number}) => {
+                    size.value = next;
+                },
                 topInset: 40,
                 // 同工作台：收到 `update:mode` 就改模式（v-model）。
                 "onUpdate:mode": (next: Mode) => {
@@ -144,7 +155,7 @@ function setup(options: {externalUnread?: (sessionId: string) => boolean; contac
     });
     const wrapper = mount(Host, {global: textOf(options.locale ?? "zh-CN"), attachTo: document.body});
     mounted.push(wrapper);
-    return {wrapper, companion, contactList, state, providers, activity, hasModel, host, mode, modes, opens, seen, reveals, reloads: () => reloads, modelSettings: () => modelSettings, answer: (next: typeof answer) => {
+    return {wrapper, companion, contactList, state, providers, activity, hasModel, host, mode, position, size, modes, opens, seen, reveals, reloads: () => reloads, modelSettings: () => modelSettings, answer: (next: typeof answer) => {
         answer = next;
     }};
 }
@@ -158,6 +169,52 @@ const collapseButton = (): HTMLButtonElement => document.querySelector("[data-co
 const badgeOf = (element: Element | null): string | null => element?.querySelector("[data-companion-badge]")?.textContent?.trim() ?? null;
 
 describe("写作搭子", () => {
+    it("四边四角缩放：拖动中只改外壳样式、对话不重画，松手记下大小；右下角没动时不记位置；键盘从左上角缩放", async () => {
+        const {size, position, mode} = setup();
+        await flushPromises();
+        const element = shell()!;
+        // happy-dom 没有布局与指针捕获：给出此刻的矩形。
+        element.getBoundingClientRect = () => ({left: 600, top: 100, width: 400, height: 600}) as DOMRect;
+        const left = document.querySelector<HTMLElement>("[data-float-handle=left]")!;
+        left.setPointerCapture = () => undefined;
+        const pointer = (type: string, x: number) => left.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: 300}));
+        left.dispatchEvent(new PointerEvent("pointerover", {bubbles: true}));
+        await flushPromises();
+        const renders = conversationRenders;
+        pointer("pointerdown", 600);
+        pointer("pointermove", 500);
+        expect([element.style.left, element.style.width, element.dataset.dragging]).toEqual(["500px", "500px", "true"]);
+        expect(size.value).toBeNull();
+        await flushPromises();
+        expect(conversationRenders).toBe(renders);
+        pointer("pointerup", 500);
+        await flushPromises();
+        expect(size.value).toEqual({width: 500, height: 600});
+        expect(position.value).toBeNull();
+        expect(element.dataset.dragging).toBe("false");
+
+        // Esc 取消：样式还原、什么都不记。
+        const width = element.style.width;
+        pointer("pointerdown", 600);
+        pointer("pointermove", 400);
+        left.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await flushPromises();
+        expect(element.style.width).toBe(width);
+        expect(size.value).toEqual({width: 500, height: 600});
+
+        const corner = document.querySelector<HTMLButtonElement>("button[data-float-handle]")!;
+        expect(corner.dataset.floatHandle).toBe("top-left");
+        corner.dispatchEvent(new FocusEvent("focusin", {bubbles: true}));
+        await flushPromises();
+        corner.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", bubbles: true}));
+        await flushPromises();
+        expect(size.value).toEqual({width: 410, height: 600});
+
+        mode.value = "dock";
+        await flushPromises();
+        expect(document.querySelector("[data-float-handle]")).toBeNull();
+    });
+
     it("float 与 dock 画外壳、bot 切换条与对话；读屏名是第一个 bot；收起时外壳 inert、胶囊代表第一个 bot", async () => {
         const {mode} = setup();
         await flushPromises();

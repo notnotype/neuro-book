@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- `FloatWindowHandles` 多了可选的 `keyboardCorner`（`"bottom-right"` 缺省或 `"top-left"`）：键盘缩放用哪一角。贴着窗口右下角的浮窗给左上，方向键才有地方放大。
+
 ### 改动
 
 - `NestedGrid` 停放的内容加上 `content-visibility: hidden`：停放的子树不再参与样式计算、排版与绘制，切换场景、标签与换主题时的开销不随停放内容增长；实例与滚动位置照旧保留。停放期间用 `checkVisibility()` 量里面的元素会得到 false。`GridContentInput` 多了可选的 `keepLaidOut`：切换频繁的大内容（例如编辑器标签）设上，在显示着的叶里被切走时仍保留排版。

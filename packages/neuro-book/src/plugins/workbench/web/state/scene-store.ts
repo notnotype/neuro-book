@@ -204,7 +204,8 @@ function defineSceneStore(bound: boolean) {
 
         function commitCompanion(next: CompanionStateRecord): void {
             const previous = companionCurrent.value;
-            if (next.mode === previous.mode && next.restore === previous.restore && next.position?.x === previous.position?.x && next.position?.y === previous.position?.y) return;
+            if (next.mode === previous.mode && next.restore === previous.restore && next.position?.x === previous.position?.x && next.position?.y === previous.position?.y
+                && next.size?.width === previous.size?.width && next.size?.height === previous.size?.height) return;
             companionLocal.value = next;
             void companionField.commit(() => next);
         }
@@ -349,6 +350,10 @@ function defineSceneStore(bound: boolean) {
                 /** 浮窗被拖动后的位置（null 回到默认右下角）。 */
                 setCompanionPosition(position: CompanionStateRecord["position"]): void {
                     commitCompanion({...companionCurrent.value, position});
+                },
+                /** 浮窗被缩放后的大小。 */
+                setCompanionSize(size: CompanionStateRecord["size"]): void {
+                    commitCompanion({...companionCurrent.value, size});
                 },
                 /** 别处要看消息视图（`focus-session` 等）：收起着就回到收起前的形态，已展开不动。 */
                 expandCompanion(): void {

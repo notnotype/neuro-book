@@ -17,12 +17,14 @@ const props = withDefaults(defineProps<{
     /** 缩放的边界（相对网格根）：跟着指针的边不越过它，起点就在外面的边不再往外（`resizeFloatRect` 的 `bounds.area`）。指针与键盘缩放都按它。 */
     area?: GridRect;
     moveIconClass?: string;
-}>(), {max: undefined, area: undefined, moveIconClass: ""});
+    /** 键盘缩放的那一角（能聚焦的那个手柄）。缺省右下；贴着窗口右下角的浮窗给左上，方向键才有地方放大。 */
+    keyboardCorner?: "bottom-right" | "top-left";
+}>(), {max: undefined, area: undefined, moveIconClass: "", keyboardCorner: "bottom-right"});
 
 const emit = defineEmits<{
     (event: "preview", rect: GridRect | null): void;
     /**
-     * 松手（或键盘缩放一步）的结果。指针松手时先发 `preview(null)` 再发这个，在同一个同步段里。`direction` 是这次动的边（键盘缩放是右下角）；
+     * 松手（或键盘缩放一步）的结果。指针松手时先发 `preview(null)` 再发这个，在同一个同步段里。`direction` 是这次动的边（键盘缩放是 `keyboardCorner` 那一角）；
      * `rect` 从已夹取的呈现矩形算起，没动的那一轴也是夹过的值，要保住记录的宿主只取 `direction` 不为 0 的轴。
      */
     (event: "commit", rect: GridRect, direction: LayoutFloatResize): void;
@@ -38,8 +40,8 @@ interface Handle {
     readonly cursor: string;
 }
 
-const CORNER: Handle = {id: "bottom-right", direction: {width: 1, height: 1}, cursor: "nwse-resize"};
-const POINTER_HANDLES: ReadonlyArray<Handle> = [
+const ALL_HANDLES: ReadonlyArray<Handle> = [
+    {id: "bottom-right", direction: {width: 1, height: 1}, cursor: "nwse-resize"},
     {id: "top", direction: {width: 0, height: -1}, cursor: "ns-resize"},
     {id: "right", direction: {width: 1, height: 0}, cursor: "ew-resize"},
     {id: "bottom", direction: {width: 0, height: 1}, cursor: "ns-resize"},
@@ -48,6 +50,9 @@ const POINTER_HANDLES: ReadonlyArray<Handle> = [
     {id: "top-right", direction: {width: 1, height: -1}, cursor: "nesw-resize"},
     {id: "bottom-left", direction: {width: -1, height: 1}, cursor: "nesw-resize"},
 ];
+/** 能聚焦、键盘缩放的那一角；别的只给指针。 */
+const corner = computed(() => ALL_HANDLES.find((handle) => handle.id === props.keyboardCorner)!);
+const pointerHandles = computed(() => ALL_HANDLES.filter((handle) => handle.id !== props.keyboardCorner));
 
 /** 按键的步长：和 nb-ui 的 `useFloatingWindow` 一样。 */
 const KEY_STEP = 10;
@@ -99,7 +104,7 @@ function onKeydown(event: KeyboardEvent, kind: "resize" | "move"): void {
     const step = event.shiftKey ? KEY_STEP_FINE : KEY_STEP;
     const delta = {x: arrow.x * step, y: arrow.y * step};
     if (kind === "move") emit("move", {x: props.rect.x + delta.x, y: props.rect.y + delta.y});
-    else emit("commit", resizeFloatRect(props.rect, CORNER.direction, delta, bounds.value), CORNER.direction);
+    else emit("commit", resizeFloatRect(props.rect, corner.value.direction, delta, bounds.value), corner.value.direction);
     event.preventDefault();
     event.stopPropagation();
 }
@@ -108,7 +113,7 @@ function onKeydown(event: KeyboardEvent, kind: "resize" | "move"): void {
 <template>
     <div class="nb-float-handles" data-no-drag>
         <div
-            v-for="handle in POINTER_HANDLES"
+            v-for="handle in pointerHandles"
             :key="handle.id"
             class="nb-float-handle"
             :class="`nb-float-handle--${handle.id}`"
@@ -124,11 +129,12 @@ function onKeydown(event: KeyboardEvent, kind: "resize" | "move"): void {
         ></div>
         <button
             type="button"
-            class="nb-float-handle nb-float-handle--bottom-right nb-layout-focus-ring"
-            :data-float-handle="CORNER.id"
+            class="nb-float-handle nb-layout-focus-ring"
+            :class="`nb-float-handle--${corner.id}`"
+            :data-float-handle="corner.id"
             :aria-label="text('floatWindow.resize')"
-            :style="{cursor: CORNER.cursor}"
-            @pointerdown="onPointerDown($event, CORNER)"
+            :style="{cursor: corner.cursor}"
+            @pointerdown="onPointerDown($event, corner)"
             @pointermove="onPointerMove"
             @pointerup="onPointerUp"
             @lostpointercapture="finish(false)"

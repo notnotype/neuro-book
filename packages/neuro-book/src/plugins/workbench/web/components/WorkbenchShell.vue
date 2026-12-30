@@ -28,7 +28,8 @@ import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND} from "../../
 import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_MAXIMIZED_COMMAND} from "../commands/panel-commands";
 import {MOVE_VIEW_COMMAND, moveTargetItem, moveTargetsFor} from "../commands/view-commands";
 import {AGENT_CONVERSATION_VIEW_ID, SELECT_SCENE_COMMAND, SET_MODE_COMMAND} from "../commands/scene-commands";
-import type {CompanionMode, CompanionPosition} from "../../shared/companions";
+import {COMPANION_DEFAULT_WIDTH} from "../../shared/companions";
+import type {CompanionMode, CompanionPosition, CompanionSize} from "../../shared/companions";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import type {WorkbenchTextKey} from "../../shared/text";
@@ -213,7 +214,10 @@ const COMPANION_YIELD_MIN_CANVAS = 840;
 const FLOAT_RESERVE = 400;
 const floatReserve = computed(() => {
     if (sceneFloat.value?.open === true) return props.scenes?.state.ephemeral.auxPosition === null ? FLOAT_RESERVE : 0;
-    return companionShown.value && companionMode.value === "float" && props.scenes?.state.companion.position === null ? FLOAT_RESERVE + 28 : 0;
+    if (!companionShown.value || companionMode.value !== "float" || props.scenes?.state.companion.position !== null) return 0;
+    // 搭子按它实际的宽让位；窄窗口里它被收窄到左右各留边（`FloatingShell`）。
+    const width = props.scenes.state.companion.size?.width ?? COMPANION_DEFAULT_WIDTH;
+    return Math.min(width, windowWidth.value - 34) + 28;
 });
 /** 开着右岛时收着的搭子挪到岛的左边，不盖住岛的底栏；量的是右栏此刻的宽度。 */
 const companionShift = ref(0);
@@ -2042,11 +2046,13 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :is="companionHost"
                 :mode="scenes.state.companion.mode"
                 :position="scenes.state.companion.position"
+                :size="scenes.state.companion.size ?? null"
                 :top-inset="SHELL_TITLEBAR_HEIGHT"
                 :active="companionShown"
                 data-workbench-companion
                 @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"
                 @update:position="(next: CompanionPosition) => scenes?.actions.setCompanionPosition(next)"
+                @update:size="(next: CompanionSize) => scenes?.actions.setCompanionSize(next)"
                 @update:dockedWidth="(width: number) => (companionDockedWidth = width)"
                 @expand="scenes.actions.expandCompanion()"
             />

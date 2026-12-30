@@ -106,7 +106,8 @@ interface FloatingShellSlots {
 
 ## 不支持
 
-- 不提供窗口边缘缩放手柄、模态遮罩、脏表单关闭确认或标题/页脚模板；需要标准对话框/表单窗口请使用 [`FloatingWindow`](FloatingWindow.md) 或 [`ModalDialog`](ModalDialog.md)。
+- 自己不画窗口边缘缩放手柄：要缩放的宿主在默认插槽里放绝对定位的手柄层（例如 `@notnotype/nb-layout/vue` 的 `FloatWindowHandles`），尺寸经 `width`、`height`、`position` 受控传回；拖动中宿主可以直接写壳元素的样式并置 `data-dragging="true"` 关掉尺寸过渡。写作助手（`nbook.agent` 的 `WritingCompanion`）是这样做的。
+- 不提供模态遮罩、脏表单关闭确认或标题/页脚模板；需要标准对话框/表单窗口请使用 [`FloatingWindow`](FloatingWindow.md) 或 [`ModalDialog`](ModalDialog.md)。
 - 不负责持久化位置与模式；持久化由宿主通过监听 `update:mode` 与 `update:position` 接入应用存储层。
 
 ## 隐藏通道理由
