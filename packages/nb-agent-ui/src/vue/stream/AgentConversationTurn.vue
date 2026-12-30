@@ -156,7 +156,7 @@ const {src: assistantAvatar, onError: onAssistantAvatarError} = useBrokenAvatar(
  * 名字与头像取自同一处：会话带归属身份时两样都是它的（头像由宿主从同一身份写进 `session.avatar`），否则写 Profile 显示名，
  * 缺才写角色表里的名字。
  */
-const assistantName = computed(() => props.ctx.session?.identity?.name || props.ctx.session?.profileName || text(assistantRole.value.label));
+const assistantName = computed(() => props.ctx.session?.identity?.name.trim() || props.ctx.session?.profileName || text(assistantRole.value.label));
 
 /** 这一轮最后一条助手消息，角色行的模型、思考档与时间取自它。 */
 const lastAssistant = computed(() => props.messages.findLast((message): message is AssistantMessageView => message.kind === "assistant") ?? null);

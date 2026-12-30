@@ -167,6 +167,7 @@ function onKeydown(event: KeyboardEvent): void {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 5px;
     height: 28px;
     padding: 0 8px;
     overflow: visible;

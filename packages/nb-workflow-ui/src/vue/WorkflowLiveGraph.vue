@@ -92,12 +92,13 @@ const fitted = computed(() => {
 const zoom = computed(() => chosen.value ?? fitted.value);
 const clampZoom = (value: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
 function zoomBy(delta: number): void {
+    holdHeight();
     chosen.value = clampZoom(Math.round((zoom.value + delta) * 10) / 10);
 }
 
 const canvas = useTemplateRef<SVGSVGElement>("canvas");
 /**
- * 滚轮缩放时钉住的画布区高度：容器的高度由内容撑开时（运行壳带产物区），不钉住的话每滚一格整块外框都跟着变高变矮。
+ * 手动缩放（滚轮、按钮）时钉住的画布区高度：容器的高度由内容撑开时（运行壳带产物区），不钉住的话每滚一格整块外框都跟着变高变矮。
  * 只作 flex 基准，定高容器里画布区照旧随容器伸缩；回到适合宽度时放开。
  */
 const heldHeight = ref<number | null>(null);
@@ -105,6 +106,14 @@ function fit(): void {
     chosen.value = null;
     heldHeight.value = null;
 }
+function holdHeight(): void {
+    const height = scroller.value?.getBoundingClientRect().height ?? 0;
+    if (heldHeight.value === null && height > 0) heldHeight.value = height;
+}
+// 宿主复用同一实例换一次运行时，钉住的高度属于上一张图。
+watch(() => props.graph.runId, () => {
+    heldHeight.value = null;
+});
 /** 指针下要固定住的图内坐标与指针位置；画布换了尺寸之后按它把滚动位置补回去。 */
 let anchor: {x: number; y: number; clientX: number; clientY: number} | null = null;
 
@@ -127,8 +136,7 @@ function onWheel(event: WheelEvent): void {
         const box = svg.getBoundingClientRect();
         anchor = {x: (event.clientX - box.left) / zoom.value, y: (event.clientY - box.top) / zoom.value, clientX: event.clientX, clientY: event.clientY};
     }
-    const height = scroller.value?.offsetHeight ?? 0;
-    if (heldHeight.value === null && height > 0) heldHeight.value = height;
+    holdHeight();
     chosen.value = next;
     // 排在 `chosen` 写入之后，回调时画布已是新尺寸。
     if (!scheduled) void nextTick(restoreAnchor);
@@ -172,7 +180,9 @@ function reveal(item: LayoutNode): void {
 }
 /** 跟着谁走：选中的优先，没选时跟正在进行的。值是节点 id，进度推送不换节点时不滚动。 */
 const followed = computed(() => props.selected ?? props.graph.activeNodeIds.at(-1) ?? null);
-watch([followed, available], () => {
+watch([followed, available], (_now, [previous]) => {
+    // 用户定了缩放以后，只有换了跟随的节点才滚：放大撑出纵向滚动条也会改 `available`，那时滚回节点会抢掉指针定位。
+    if (chosen.value !== null && previous === followed.value) return;
     const item = layout.value.nodes.find((candidate) => candidate.id === followed.value);
     if (item !== undefined) reveal(item);
 }, {immediate: true, flush: "post"});

@@ -116,6 +116,47 @@ describe("WorkflowLiveGraph", () => {
         wrapper.unmount();
     });
 
+    it("手动缩放后画布区宽度变化（出现滚动条）不把视野拉回节点；换了跟随的节点照样带进视野", async () => {
+        const Original = globalThis.ResizeObserver;
+        let resize = (): void => undefined;
+        globalThis.ResizeObserver = class {
+            constructor(callback: ResizeObserverCallback) {
+                resize = () => callback([], this);
+            }
+            observe(): void {}
+            unobserve(): void {}
+            disconnect(): void {}
+        };
+        try {
+            const wrapper = graphOf({selected: "finish"});
+            const element = wrapper.get(".live-graph__scroller").element;
+            let width = 200;
+            const scrolled: unknown[] = [];
+            Object.defineProperty(element, "clientWidth", {configurable: true, get: () => width});
+            Object.defineProperty(element, "scrollTo", {configurable: true, value: (to: unknown) => scrolled.push(to)});
+            const settle = async (): Promise<void> => {
+                await nextTick();
+                await nextTick();
+            };
+            resize();
+            await settle();
+            expect(scrolled.length).toBeGreaterThan(0);
+            scrolled.length = 0;
+            await wrapper.get('[data-workflow-zoom="in"]').trigger("click");
+            width = 188;
+            resize();
+            await settle();
+            expect(scrolled).toHaveLength(0);
+            await wrapper.setProps({selected: "prepare"});
+            await wrapper.setProps({selected: "finish"});
+            await settle();
+            expect(scrolled.length).toBeGreaterThan(0);
+            wrapper.unmount();
+        } finally {
+            globalThis.ResizeObserver = Original;
+        }
+    });
+
     it("人工门盖印章、显示等待裁定；命中缓存画闪电；叠卡写总数、进度与待核数", () => {
         const wrapper = graphOf({graph: snapshot(
             [node("a", {cacheHit: true}), node("m", {kind: "batch", batchSummary: {total: 28, completed: 26, running: 0, failed: 0, flagged: 2}}), node("g", {kind: "human_gate", status: "running"})],

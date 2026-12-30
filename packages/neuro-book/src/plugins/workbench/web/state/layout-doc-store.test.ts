@@ -12,7 +12,7 @@ import type {DeepReadonly} from "@vue/reactivity";
 import {Type} from "typebox";
 
 import {createGrid, GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
-import {barRef, findTab, findTreeNode, insertTab, isPanelShown, isSectionCollapsed, moveTabToEdge, moveTabToStrip, panelRef, regionNodeOf, removeTab, setContainerRail, setSiblingShares, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
+import {barRef, findTab, findTreeNode, floatTab, insertTab, isFloating, isPanelShown, isSectionCollapsed, moveTabToEdge, moveTabToStrip, panelRef, regionNodeOf, removeTab, setContainerRail, setSiblingShares, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutResult, PanelName, TabRef} from "@notnotype/nb-workbench-layout";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -1851,5 +1851,50 @@ describe("旧右栏视图的一次迁出（views 输出 26）", () => {
         const second = await open(w, "b", NOW_DECLARED);
         expect(auxViews(second.store)).toContain("nbook.plot.chapter-cheat");
         expect(auxViews(second.store)).toContain("nbook.workflow.runs");
+    });
+
+    /** 用旧目录生成文档、改一下、按旧格式（不带标记）存进指定记录。 */
+    async function seedOld(w: StorageWorld, record: typeof USER, change: (store: LayoutDocStore) => void): Promise<void> {
+        const old = await open(w, "a", BEFORE);
+        change(old.store);
+        const opened = await old.storage.open(record);
+        if (!opened.ok) throw new Error(opened.detail);
+        const current = await opened.handle.read();
+        await opened.handle.save({doc: old.store.actions.document()}, {expect: current.status === "ok" ? current.revision : null});
+    }
+
+    it("浮动窗里的旧视图不迁", async () => {
+        const w = await world();
+        await seedOld(w, USER, (store) => {
+            expect(store.actions.apply((doc) => floatTab(doc, {tab: viewKey("nbook.plot.chapter-cheat"), rect: {x: 40, y: 40, width: 320, height: 240}}, POLICY)).ok).toBe(true);
+        });
+        const next = await open(w, "b", NOW_DECLARED);
+        const doc = next.store.actions.document();
+        const found = findTab(doc, viewKey("nbook.plot.chapter-cheat"));
+        expect(found !== null && isFloating(doc, found.panel)).toBe(true);
+        expect(auxViews(next.store)).toEqual(["nbook.agent.conversation", "test.mine"]);
+    });
+
+    it("项目里还没有记录时，缺标记的旧模板读入时迁出并写回带标记的模板", async () => {
+        const w = await world();
+        await seedOld(w, LAYOUT_TEMPLATE_RECORD, () => undefined);
+        await w.project(1, []);
+        const next = await openLayoutDoc(w, "b", "c", true, new Map());
+        next.store.actions.acceptViewContainers(GROUPS);
+        next.store.actions.acceptViewCatalog(NOW_DECLARED);
+        expect(auxViews(next.store)).toEqual(["nbook.agent.conversation", "test.mine"]);
+        await settled(next.store);
+        await waitUntil("模板写回", async () => (await read(next.storage, LAYOUT_TEMPLATE_RECORD) as {placement?: number}).placement === 1);
+        expect(findTab(await savedDoc(next.storage, LAYOUT_TEMPLATE_RECORD), viewKey("nbook.plot.chapter-cheat"))).toBeNull();
+    });
+
+    it("会话容器里还有用户拖进去的别的视图时，容器入口保留", async () => {
+        const w = await world();
+        await seedOld(w, USER, (store) => {
+            expect(store.actions.moveView("test.mine", {container: HUB}).ok).toBe(true);
+        });
+        const next = await open(w, "b", NOW_DECLARED);
+        // 容器还有成员，入口保留；两个会话视图按“同容器一起落位”（输出 26）补回它身边。
+        expect(containersIn(next.store.state.doc, "auxiliarybar")).toContainEqual([HUB, ["test.mine", "nbook.agent.bot-sessions", "nbook.agent.session-groups"]]);
     });
 });
