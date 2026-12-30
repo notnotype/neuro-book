@@ -159,6 +159,9 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
     if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
     const scene = scenes != null && scenes.state.mode === "scene" ? scenes.state.activeScene : null;
     if (scenes != null && scene !== null) {
+        // 禅模式里只有目录抽屉、按需视图与写作助手有地方画；要看别的视图就先回普通工作台。
+        const {sidebarTabs = [], onDemandAuxViews = []} = scene.declaration;
+        if (scenes.state.zen !== null && viewId !== sidebarTabs[0] && viewId !== AGENT_CONVERSATION_VIEW_ID && !onDemandAuxViews.includes(viewId)) scenes.actions.exitZen();
         const doc = store.actions.document();
         const hit = findTab(doc, viewKey(viewId));
         if (hit === null || !isFloating(doc, hit.panel)) {
@@ -167,7 +170,7 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
             // 场景自己备着的视图：左岛换看、右岛按需打开，都只改场景的临时状态，不动 IDE 的布局。
             if (region === "sidebar" && (scene.declaration.sidebarTabs ?? []).includes(viewId)) {
                 scenes.actions.showSidebarView(scene.id, viewId);
-                await presentInScene(store, region);
+                if (scenes.state.zen === null) await presentInScene(store, region);
                 return DONE;
             }
             if (region === "auxiliarybar" && (scene.declaration.onDemandAuxViews ?? []).includes(viewId)) {

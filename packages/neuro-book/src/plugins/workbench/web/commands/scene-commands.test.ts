@@ -19,12 +19,15 @@ import {storageWorld} from "nbook/plugins/storage/testing/world";
 import type {StorageWorld} from "nbook/plugins/storage/testing/world";
 
 import type {QuickPick} from "../../shared/contracts";
+import {partCommands, SET_PART_HIDDEN_COMMAND} from "./part-commands";
 import {OPEN_VIEW_COMMAND, viewCommands} from "./view-commands";
 import {
     AGENT_SCENE_ID,
     TOGGLE_MARGIN_SHEET_COMMAND,
     TOGGLE_SCENE_VIEW_COMMAND,
     TOGGLE_SCENE_VIEW_FLOAT_COMMAND,
+    TOGGLE_ZEN_COMMAND,
+    TOGGLE_ZEN_MARKS_COMMAND,
     BUILTIN_SCENE_CONTRIBUTIONS,
     CANON_SCENE_ID,
     WRITING_SCENE_ID,
@@ -352,6 +355,88 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(await commands[TOGGLE_MARGIN_SHEET_COMMAND].run({sheetId: "nbook.plot.other"})).toMatchObject({ok: false, code: "unavailable"});
         await commands[SELECT_SCENE_COMMAND].run({sceneId: CANON_SCENE_ID});
         expect(await commands[TOGGLE_MARGIN_SHEET_COMMAND].run(sheet)).toMatchObject({ok: false, code: "unavailable"});
+    });
+
+    it("禅模式：进去时全收着，里面的开合与位置另记一份，退出后剧情、写作助手、目录照原样", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes, commands} = await openSceneWindow(world, "w1");
+        const cheat = "nbook.plot.chapter-cheat";
+        const scene = (): SceneEntry => scenes.state.activeScene!;
+        const float = () => sceneAuxFloat(scene(), scenes.state.ephemeral, 1440);
+        const parts = partCommands(() => layout, {} as never, scenes);
+
+        await commands[TOGGLE_COMPANION_COMMAND].run({});
+        scenes.actions.setCompanionPosition({x: 40, y: 60});
+        scenes.actions.setSceneSidebarHidden(WRITING_SCENE_ID, true);
+        const {companion: shownBefore, ephemeral: before} = scenes.state;
+        const document = JSON.stringify(layout.actions.document());
+
+        expect(await commands[TOGGLE_ZEN_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(scenes.state.zen).toMatchObject({directory: false, auxView: null, companion: false, marksHidden: false});
+        expect(scenes.state.companion).toMatchObject({mode: "collapsed", position: null});
+        expect(scenes.state.rightEdgeTaken).toBe(false);
+
+        // 剧情一律是轻浮窗，和写作助手只开一样；拖到哪只记在禅模式里。
+        await commands[TOGGLE_SCENE_VIEW_COMMAND].run({viewId: cheat});
+        expect(float()).toEqual({viewId: cheat, open: true});
+        await commands[TOGGLE_COMPANION_COMMAND].run({});
+        expect(float()).toEqual({viewId: cheat, open: false});
+        expect(scenes.state.companion.mode).toBe("float");
+        scenes.actions.setCompanionPosition({x: 1, y: 2});
+        expect(scenes.state.companion.position).toEqual({x: 1, y: 2});
+        // 开关侧栏的快捷键开关目录抽屉。
+        await parts[SET_PART_HIDDEN_COMMAND].run({part: "sidebar"});
+        expect(scenes.state.zen?.directory).toBe(true);
+        await parts[SET_PART_HIDDEN_COMMAND].run({part: "sidebar"});
+        expect(scenes.state.zen?.directory).toBe(false);
+        await commands[TOGGLE_ZEN_MARKS_COMMAND].run({});
+        expect(scenes.state.zen?.marksHidden).toBe(true);
+
+        expect(await commands[TOGGLE_ZEN_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(scenes.state.zen).toBeNull();
+        expect(scenes.state.companion).toEqual(shownBefore);
+        expect(scenes.state.ephemeral).toEqual(before);
+        expect(JSON.stringify(layout.actions.document())).toBe(document);
+        expect(await commands[TOGGLE_ZEN_MARKS_COMMAND].run({})).toMatchObject({ok: false, code: "unavailable"});
+    });
+
+    it("禅模式：没有打开正文、场景没有声明时进不去；换场景、换模式、要看没地方画的东西时自己退出", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes, commands} = await openSceneWindow(world, "w1");
+        const views = viewCommands(() => layout, {} as never, scenes);
+        const enter = async (): Promise<void> => {
+            await commands[SELECT_SCENE_COMMAND].run({sceneId: WRITING_SCENE_ID});
+            await commands[TOGGLE_ZEN_COMMAND].run({});
+            expect(scenes.state.zen).not.toBeNull();
+        };
+
+        const closed = sceneCommands(() => layout, scenes, {} as never, () => true, () => true, () => false);
+        expect(await closed[TOGGLE_ZEN_COMMAND].run({})).toMatchObject({ok: false, code: "unavailable"});
+        expect(scenes.state.zen).toBeNull();
+        await commands[SELECT_SCENE_COMMAND].run({sceneId: CANON_SCENE_ID});
+        expect(await commands[TOGGLE_ZEN_COMMAND].run({})).toMatchObject({ok: false, code: "unavailable"});
+
+        await enter();
+        await commands[SELECT_SCENE_COMMAND].run({sceneId: CANON_SCENE_ID});
+        expect(scenes.state.zen).toBeNull();
+        await enter();
+        await commands[SET_MODE_COMMAND].run({mode: "ide"});
+        expect(scenes.state.zen).toBeNull();
+        await enter();
+        await commands[TOGGLE_MARGIN_SHEET_COMMAND].run({});
+        expect(scenes.state.zen).toBeNull();
+        expect(sceneMarginSheet(scenes.state.activeScene!, scenes.state.ephemeral)).not.toBeNull();
+        // 目录留在禅模式里开抽屉；设定没有地方画，回写作景的侧栏看。
+        await enter();
+        await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.canon.chapters"});
+        expect(scenes.state.zen?.directory).toBe(true);
+        await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.canon.entries"});
+        expect(scenes.state.zen).toBeNull();
+        expect(scenes.state.mode).toBe("scene");
     });
 
     it("引导里选的写作偏好只是缺省：没有记录时按它开模式与搭子，用户自己动过之后不再被它改", async () => {

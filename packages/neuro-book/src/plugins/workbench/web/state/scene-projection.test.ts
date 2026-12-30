@@ -6,7 +6,7 @@
 import {describe, expect, it} from "bun:test";
 
 import {createGrid} from "@notnotype/nb-layout";
-import {floatTab, insertTab, moveTabToEdge, projectLayoutDoc, setPanelCollapsed} from "@notnotype/nb-workbench-layout";
+import {floatTab, insertTab, moveTabToEdge, projectLayoutDoc, setPanelCollapsed, tabKey, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutResult} from "@notnotype/nb-workbench-layout";
 
 import {
@@ -58,6 +58,7 @@ const BASE_EPHEMERAL: SceneEphemeralState = {
     sidebarHidden: {},
     agentRailCollapsed: false,
     stageContainer: {},
+    zen: null,
 };
 
 function makeProductDoc(): LayoutDoc {
@@ -117,6 +118,35 @@ describe("单树非破坏场景投影", () => {
         expect(withRef.doc.panels.sidebar?.activeContainer).toBe("nbook.story");
         expect(withRef.removedPanels.has("section:nbook.canon.entries")).toBe(false);
         expect(withRef.removedPanels.has("section:nbook.plot.nav")).toBe(true);
+    });
+
+    it("禅模式：写作景只剩活动编辑组，两条栏、侧栏、底部面板与右栏都收着；底层文档不动，退出后与原来一样", () => {
+        const split = insertTab(makeProductDoc(), {panel: INITIAL_EDITOR_PANEL, tab: {kind: "tab", type: "nbook.editor", tabId: "chapter-2"}, index: 1});
+        if (!split.ok) throw new Error(split.message);
+        const moved = moveTabToEdge(split.doc, {tab: tabKey({kind: "tab", type: "nbook.editor", tabId: "chapter-2"}), target: {kind: "split", panel: INITIAL_EDITOR_PANEL, edge: "right"}}, createLayoutPolicy());
+        if (!moved.ok) throw new Error(moved.message);
+        const doc = moved.doc;
+        const before = JSON.stringify(doc);
+        const groups = treeLeaves(doc.tree.root).map((leaf) => leaf.id).filter((id) => doc.panels[id]?.role === "editor");
+        expect(groups).toHaveLength(2);
+        const open: SceneEphemeralState = {
+            ...BASE_EPHEMERAL,
+            panelOpen: {[WRITING_SCENE_ID]: true},
+            auxView: {[WRITING_SCENE_ID]: "nbook.plot.chapter-cheat"},
+            sidebarHidden: {[WRITING_SCENE_ID]: false},
+        };
+        const scene = sceneById(WRITING_SCENE_ID);
+        const plain = projectSceneLayout(doc, {scene, ephemeral: open}, 1600, PRODUCT_VIEWS);
+        const zen = {directory: true, auxView: null, auxPosition: null, companion: false, companionPosition: null, marksHidden: false};
+
+        for (const current of groups) {
+            const projected = projectSceneLayout({...doc, currentEditor: current}, {scene, ephemeral: {...open, zen}}, 1600, PRODUCT_VIEWS);
+            expect(projected.doc.hiddenBars).toEqual(expect.arrayContaining(["activitybar", "statusbar"]));
+            for (const region of ["sidebar", "panel", "auxiliarybar"] as const) expect(projected.doc.panels[regionAnchor(projected.doc, region)!]?.hidden).toBe(true);
+            expect(groups.filter((id) => !projected.removedPanels.has(id))).toEqual([current]);
+        }
+        expect(JSON.stringify(doc)).toBe(before);
+        expect(projectSceneLayout(doc, {scene, ephemeral: open}, 1600, PRODUCT_VIEWS)).toEqual(plain);
     });
 
     describe("“故事”容器里的上下两节，场景左岛只要“设定”", () => {

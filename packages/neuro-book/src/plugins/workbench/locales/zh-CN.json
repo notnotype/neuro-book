@@ -209,6 +209,12 @@
                 },
                 "toggle-stage-editor": {
                     "title": "展开或收起对照文档"
+                },
+                "toggle-zen": {
+                    "title": "进出禅模式"
+                },
+                "toggle-zen-marks": {
+                    "title": "显示或收起正文标记"
                 }
             },
             "settings": {
@@ -531,6 +537,12 @@
         },
         "sceneStage": {
             "reason": "当前场景不以对话为主舞台"
+        },
+        "zenOffered": {
+            "reason": "只有写作场景有禅模式"
+        },
+        "zen": {
+            "reason": "不在禅模式里"
         }
     },
     "themes": {
@@ -816,7 +828,8 @@
             "actions": {
                 "vellum": "硫酸纸",
                 "vellumNeeds": "先打开一章正文",
-                "cheat": "本章剧情"
+                "cheat": "本章剧情",
+                "zen": "禅模式"
             }
         },
         "canon": {

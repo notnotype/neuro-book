@@ -209,6 +209,12 @@
                 },
                 "toggle-stage-editor": {
                     "title": "Toggle Documents Beside Conversation"
+                },
+                "toggle-zen": {
+                    "title": "Toggle zen mode"
+                },
+                "toggle-zen-marks": {
+                    "title": "Show or hide manuscript marks"
                 }
             },
             "settings": {
@@ -531,6 +537,12 @@
         },
         "sceneStage": {
             "reason": "The current scene is not built around the conversation"
+        },
+        "zenOffered": {
+            "reason": "Zen mode is only in the writing scene"
+        },
+        "zen": {
+            "reason": "Not in zen mode"
         }
     },
     "themes": {
@@ -816,7 +828,8 @@
             "actions": {
                 "vellum": "Vellum",
                 "vellumNeeds": "Open a chapter first",
-                "cheat": "Chapter plot"
+                "cheat": "Chapter plot",
+                "zen": "Zen mode"
             }
         },
         "canon": {

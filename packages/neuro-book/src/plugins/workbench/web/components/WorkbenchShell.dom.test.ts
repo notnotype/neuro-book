@@ -90,6 +90,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         sidebarHidden: sidebarHidden.value,
         agentRailCollapsed: false,
         stageContainer: {},
+        zen: null,
     }));
     const projected = computed(() => (mode.value === "scene"
         ? projectSceneLayout(baseDoc.value, {scene: activeScene.value, ephemeral: ephemeral.value}, 1440, CATALOG)

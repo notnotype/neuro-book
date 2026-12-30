@@ -544,6 +544,11 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "settings.sceneTransition.choices.drawer.title": {"zh-CN": "丝滑抽屉 · 260ms", "en-US": "Smooth drawer · 260ms"},
     "settings.sceneTransition.choices.focus.title": {"zh-CN": "书签聚焦 · 220ms", "en-US": "Bookmark focus · 220ms"},
     "settings.sceneTransition.choices.none.title": {"zh-CN": "无动画直切 · 0ms", "en-US": "Instant · 0ms"},
+    "commands.nbook.view.toggle-zen.title": {"zh-CN": "进出禅模式", "en-US": "Toggle zen mode"},
+    "commands.nbook.view.toggle-zen-marks.title": {"zh-CN": "显示或收起正文标记", "en-US": "Show or hide manuscript marks"},
+    "state.zenOffered.reason": {"zh-CN": "只有写作场景有禅模式", "en-US": "Zen mode is only in the writing scene"},
+    "state.zen.reason": {"zh-CN": "不在禅模式里", "en-US": "Not in zen mode"},
+    "scenes.writing.actions.zen": {"zh-CN": "禅模式", "en-US": "Zen mode"},
 };
 
 /**
