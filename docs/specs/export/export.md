@@ -123,9 +123,10 @@ owners:
 
 ### 入口、导出对话框与下载保存
 
-8. **四处触发入口**：
+8. **触发入口**：
    - 命令 `nbook.export.book`（标题“导出作品…” / `Export Book…`，参数 `{projectId?: string, chapterId?: string}`）：在绑定作品的窗口中省略 `projectId` 时导出当前窗口绑定的作品，若当前活动编辑器正打开 `manuscripts.binder/` 下的章节则将其记为“当前章节”候选；在未绑定作品的书架窗口中省略 `projectId` 时先经工作台选择面板列出书架作品供选择，带 `projectId` 时直接打开该作品的导出对话框。
-   - 写作区顶栏作品菜单与 IDE 模式“文件”菜单（`workbench.titlebar-menu` 的 `file` 组 `1_open` 节）提供“导出作品…”。
+   - “文件”菜单（`workbench.titlebar-menu` 的 `file` 组 `1_open` 节；场景模式在 ☰ 里）提供“导出作品…”。
+   - 书籍信息窗口（[`workbench.bookshelf`](../workbench/bookshelf.md) 输出 37）有“导出作品”一页：格式、范围、署名、版式的选择规则与导出对话框相同，没有成书试样；直接在这一页导出，不再打开对话框，进度与结果写在窗口底部。
    - 目录视图（`nbook.canon.chapters`）的“更多”菜单提供导出作品入口。
    - 书架页卡片视图与列表视图每部作品的“更多”操作菜单提供“导出作品…”，点击直接为该作品打开导出对话框，无需先进入工作台。
 9. **编辑器未保存正文先行落盘**：在绑定了该作品的工作台窗口中打开导出或点击“导出”前，若编辑器文档协调服务（`nbook.editor/documents`）中存在 `project://manuscripts.binder/` 下的未保存修改，先请求保存；保存失败被阻断时在对话框状态行给出原因，不导出过期的旧磁盘版本。

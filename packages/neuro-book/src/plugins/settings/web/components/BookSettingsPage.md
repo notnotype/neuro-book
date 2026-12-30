@@ -21,4 +21,4 @@ type Props = {host: BookPageHost; model: BookSettings; openApp: () => void; open
 
 ## 隐藏通道理由
 
-- `state:inject`：经 `useSettingsText()` 取宿主注入的翻译端口，文字在 `nbook.settings` 的 `book.*`。；另向设置行提供页面上下文。
+- `state:inject`：经 `useSettingsText()` 取宿主注入的翻译端口，文字在 `nbook.settings` 的 `book.*`；另向设置行提供页面上下文。
