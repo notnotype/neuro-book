@@ -1,0 +1,2034 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>停在名字上的小卡片 · 便签</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK HK", "Songti SC", "STSong", serif;
+  --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif;
+
+  /* nbook 亮色三层底色：桌面 / 侧栏 / 纸面 */
+  --bg-main: #edeae2;
+  --bg-sidebar: #f5f2eb;
+  --bg-panel: #fdfbf7;
+  --bg-subtle: #f1ede4;
+  --bg-hover: #e6e1d7;
+  --note-surface: #fffdf9;
+
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #666057;
+  --text-inverse: #fdfbf7;
+
+  --border-color: #dcd6ca;
+  --border-strong: #c3bcb0;
+  --accent-main: #2b5f7e;
+  --accent-bg: rgba(43, 95, 126, 0.11);
+  --accent-text: #235370;
+  --selection-bg: rgba(43, 95, 126, 0.22);
+
+  --ok: #256d3d;
+  --warn: #a84e10;
+  --danger: #b4372d;
+  --shadow-color: #352f27;
+
+  --wash: color-mix(in srgb, var(--text-main) 6%, transparent);
+  --wash2: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --press: color-mix(in srgb, var(--text-main) 8%, transparent);
+  --island: 0 0 0 1px var(--border-color), 0 1px 3px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+  --lift: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 13%, transparent);
+  --paper-lift: 0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent), 0 10px 24px -12px color-mix(in srgb, var(--shadow-color) 13%, transparent);
+  /* 照 nbook/vars.css --elevation-popover：发丝边 + 近影 + 远影 */
+  --note-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 18%, transparent),
+    0 2px 6px color-mix(in srgb, var(--shadow-color) 9%, transparent),
+    0 12px 28px -8px color-mix(in srgb, var(--shadow-color) 20%, transparent);
+  --focus: 0 0 0 2px color-mix(in srgb, var(--accent-main) 80%, transparent);
+
+  /* 淡彩、默认（照定稿 marks-text-r1/a） */
+  --h-per: #c2577a;
+  --h-pla: #4f8f4a;
+  --h-org: #6266c4;
+  --h-obj: #b98216;
+  --h-spe: #b0603a;
+  --h-oth: #7c7264;
+  --dlg0: #1f5f58;
+  --dlg: color-mix(in srgb, var(--dlg0) 78%, var(--text-main));
+  --wb: 23%;
+  --k: 0.72;
+
+  --seed: var(--accent-text);
+  --sec: var(--warn);
+  --fast: 90ms;
+  --base: 140ms;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+
+:root[data-dark] {
+  --bg-main: #181614;
+  --bg-sidebar: #201d1a;
+  --bg-panel: #26231f;
+  --bg-subtle: #221f1c;
+  --bg-hover: #332f2a;
+  --note-surface: #2e2a25;
+
+  --text-main: #ede7dc;
+  --text-secondary: #c2bab0;
+  --text-muted: #a49c91;
+  --text-inverse: #181614;
+
+  --border-color: #38332d;
+  --border-strong: #4b453e;
+  --accent-main: #6da4c4;
+  --accent-bg: rgba(109, 164, 196, 0.16);
+  --accent-text: #85bad9;
+  --selection-bg: rgba(109, 164, 196, 0.3);
+
+  --ok: #52bd77;
+  --warn: #e3a247;
+  --danger: #ed877c;
+  --shadow-color: #000000;
+
+  --island: 0 0 0 1px var(--border-color), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --paper-lift: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 22px -12px rgba(0, 0, 0, 0.72);
+  --note-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 11%, transparent),
+    0 4px 12px -2px rgba(0, 0, 0, 0.38),
+    0 18px 38px -8px rgba(0, 0, 0, 0.56);
+
+  --h-per: #ee8fab;
+  --h-pla: #8fce86;
+  --h-org: #aeb0f5;
+  --h-obj: #e3b65a;
+  --h-spe: #eb9d78;
+  --h-oth: #bdb2a2;
+  --dlg0: #9fd2c6;
+  --wb: 24%;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+button:focus-visible { outline: none; box-shadow: var(--focus); }
+svg.ic { width: 1em; height: 1em; flex: none; display: block; }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ---------- 外壳：顶栏 + 岛间缝 5px + 底部演示条 ---------- */
+#app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-main);
+}
+
+#top {
+  height: 42px;
+  padding: 0 8px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.tg { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.tg.end { justify-content: flex-end; }
+.tb {
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+  transition: background-color var(--fast), color var(--fast), box-shadow var(--fast);
+}
+.tb:hover { background: var(--wash); color: var(--text-main); }
+.tb[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-text); }
+.tb.ic { width: 28px; padding: 0; justify-content: center; }
+.tb svg.ic { font-size: 14px; }
+
+.mini-book {
+  width: 13px; height: 16px; border-radius: 2.5px 3px 3px 2.5px;
+  background: #224486; position: relative; flex: none;
+  box-shadow: inset 2.5px 0 0 rgba(0, 0, 0, 0.22);
+}
+.mini-book::after {
+  content: ""; position: absolute; inset: 3px 2px 3px 4px;
+  border: 1px solid #d9b978; border-radius: 1px; opacity: 0.9;
+}
+
+/* 无底槽 ViewSwitch：选中项单独浮起，切换 0px 位移 */
+.vs { display: inline-flex; align-items: center; gap: 2px; }
+.vs .tb { padding: 0 10px; }
+.vs .tb[aria-checked="true"] {
+  background: var(--bg-panel);
+  box-shadow: var(--lift);
+  color: var(--text-main);
+  text-shadow: 0.35px 0 0 currentColor;
+}
+.vs .tb[aria-checked="true"] svg.ic { color: var(--accent-main); }
+
+/* 工作台主体：岛间缝 5px */
+#ws {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 5px;
+  padding: 0 5px 5px;
+  position: relative;
+}
+.isl {
+  border-radius: 12px;
+  box-shadow: var(--island);
+  background: var(--bg-sidebar);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 左栏：目录 */
+#dir {
+  width: 224px;
+  flex: none;
+  transition: width 180ms var(--ease), opacity 140ms;
+}
+#ws.noside #dir { width: 0; opacity: 0; pointer-events: none; box-shadow: none; margin-right: -5px; }
+@media (max-width: 1240px) { #dir { width: 204px; } }
+
+.ph {
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 14px;
+}
+.ph h2 {
+  margin: 0;
+  font: 600 15px/1 var(--font-prose);
+}
+.ph .cnt {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: 4px;
+  margin-right: auto;
+}
+.ib {
+  width: 26px; height: 26px; border-radius: 7px;
+  display: inline-grid; place-items: center;
+  color: var(--text-secondary); font-size: 14px;
+  transition: background-color var(--fast), color var(--fast);
+}
+.ib:hover { background: var(--press); color: var(--text-main); }
+
+#dsc {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 2px 9px 12px;
+  scrollbar-width: none;
+}
+.vol-h {
+  padding: 7px 6px 5px;
+  display: flex; align-items: baseline; justify-content: space-between;
+  font-size: 12px; color: var(--text-muted);
+}
+.vol-h b { font: 600 13.5px/20px var(--font-prose); color: var(--text-main); }
+.cc {
+  width: 100%; text-align: left;
+  padding: 7px 10px;
+  border-radius: 10px;
+  margin-bottom: 2px;
+  display: flex; align-items: center; gap: 7px;
+  transition: background-color var(--fast);
+}
+.cc:hover { background: var(--wash); }
+.cc.cur {
+  background: var(--bg-panel);
+  box-shadow: var(--paper-lift);
+}
+.cc .no { font: 500 12px/1 var(--font-prose); color: var(--text-muted); width: 20px; flex: none; font-variant-numeric: tabular-nums; }
+.cc .tt { flex: 1; font-size: 13.5px; font-weight: 500; }
+.cc.cur .tt { font-weight: 600; }
+.cc .w { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+.ft0 {
+  padding: 6px 12px 8px;
+  font-size: 12px; color: var(--text-muted);
+  display: flex; justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 中央岛：稿面 */
+#main {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-panel);
+  position: relative;
+}
+.strip {
+  height: 40px;
+  flex: none;
+  background: var(--bg-sidebar);
+  display: flex;
+  align-items: flex-end;
+  padding: 0 8px 0 10px;
+  gap: 2px;
+}
+.strip .opn { align-self: center; margin-right: 4px; display: none; }
+#ws.noside .strip .opn { display: inline-grid; }
+.tab {
+  height: 33px;
+  border-radius: 9px 9px 0 0;
+  padding: 0 12px 0 11px;
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 13px; color: var(--text-secondary);
+  max-width: 210px; position: relative;
+  transition: background-color var(--fast), color var(--fast);
+}
+.tab svg.ic { color: #2b8f9c; font-size: 14px; }
+.tab:not([aria-selected="true"]):hover { background: var(--wash); }
+.tab[aria-selected="true"] {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+.tab[aria-selected="true"]::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 4px;
+  background: var(--bg-panel);
+}
+.strip-r {
+  margin-left: auto; align-self: center;
+  display: flex; align-items: center; gap: 4px;
+}
+.strip-meta {
+  font-size: 12px; color: var(--text-muted); padding-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+#paper {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+  background: var(--bg-panel);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) 16%, transparent) transparent;
+}
+#sheetp {
+  position: relative;
+  min-height: 100%;
+  --cw: min(560px, calc(100% - 72px));
+  --cx: max(36px, calc((100% - var(--cw)) / 2));
+}
+
+/* 正文排版：行高不因停留而变；含注音段行距加宽，保证常显行下小字与下一行注音互不打架 */
+#prose {
+  margin-left: var(--cx);
+  width: var(--cw);
+  padding: 48px 0 120px;
+  font-family: var(--font-prose);
+  font-size: 17px;
+  line-height: 2.34;
+  color: var(--text-main);
+  position: relative;
+  z-index: 1;
+  caret-color: var(--accent-main);
+}
+#prose:focus { outline: none; }
+#prose p {
+  margin: 0 0 0.92em;
+  overflow-wrap: anywhere;
+}
+#prose p:has(ruby) {
+  line-height: 3.0;
+}
+#prose :is(em, i) {
+  font-style: normal;
+  font-family: var(--font-emphasis);
+}
+#prose ::selection { background: var(--selection-bg); }
+
+/* 编辑器注音：行内块底字对齐基线，读音悬浮在底字正上方，不撑高行高也不影响同行无注音字 */
+#prose ruby {
+  display: inline-block;
+  position: relative;
+  vertical-align: baseline;
+  line-height: 1.06;
+}
+#prose ruby > .rb {
+  display: inline;
+}
+#prose ruby > .rt {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2.8px);
+  transform: translateX(-50%);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--text-main) 64%, transparent);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: auto;
+  cursor: text;
+}
+
+/* 正文标记层（底色）：画在正文下方，只盖底字，不盖注音 */
+#mk {
+  position: absolute;
+  top: 0;
+  left: var(--cx);
+  width: var(--cw);
+  height: 0;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+#mk i {
+  position: absolute;
+  display: block;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--h) var(--wb), transparent);
+  opacity: calc(var(--k) * 0.68);
+  transition: opacity 180ms;
+}
+#mk i.on { opacity: var(--k); }
+#mk i.hov { opacity: min(1, calc(var(--k) * 1.25)); }
+#mk i.sel0 { opacity: 0 !important; }
+
+.k-per { --h: var(--h-per); }
+.k-pla { --h: var(--h-pla); }
+.k-org { --h: var(--h-org); }
+.k-obj { --h: var(--h-obj); }
+.k-spe { --h: var(--h-spe); }
+.k-oth { --h: var(--h-oth); }
+
+::highlight(dlg) { color: var(--dlg); }
+
+/* 正文行下常显提醒小字：一直显示，不占正文高度，不压下一行注音 */
+#inl {
+  position: absolute;
+  top: 0;
+  left: var(--cx);
+  width: var(--cw);
+  height: 0;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+}
+#inl i {
+  position: absolute;
+  height: 0;
+  border-bottom: 1.5px solid var(--seed);
+  opacity: 0.48;
+  transition: opacity 160ms;
+}
+#inl i.nk { border-bottom: 1.5px dashed var(--sec); opacity: 0.62; }
+#inl .on > i { opacity: 0.92; }
+
+#inl button {
+  position: absolute;
+  height: 15px;
+  padding: 0 4px;
+  margin-left: -4px;
+  border-radius: 4px;
+  font: 500 11px/15px var(--font-ui);
+  color: var(--seed);
+  white-space: nowrap;
+  opacity: 0.84;
+  pointer-events: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 140ms, background-color 140ms;
+}
+#inl .nk button { color: var(--sec); }
+#inl .on button { opacity: 1; }
+#inl button:hover, #inl .pin button {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 11%, var(--bg-panel));
+}
+
+/* 右栏：本章剧情（可收起，用来对照 1440 宽留白右置 vs 紧栏上下换向） */
+#panel {
+  width: 276px;
+  flex: none;
+  transition: width 180ms var(--ease), opacity 140ms;
+}
+#ws.nopan #panel { width: 0; opacity: 0; pointer-events: none; box-shadow: none; margin-left: -5px; }
+@media (max-width: 1240px) { #panel { width: 256px; } }
+.pan-body {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 4px 12px 14px;
+  scrollbar-width: none;
+}
+.pan-now {
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: var(--paper-lift);
+  padding: 12px 13px;
+}
+.pan-now h3 {
+  margin: 0;
+  font: 600 15px/1.45 var(--font-prose);
+}
+.pan-now p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.pan-sec-h {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding-left: 2px;
+}
+.pan-beat {
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  display: flex; align-items: center; gap: 8px;
+}
+.pan-beat i {
+  width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: var(--accent-main);
+}
+.pan-beat.todo i {
+  background: none;
+  box-shadow: inset 0 0 0 1.4px var(--text-muted);
+}
+
+/* ==================================================================
+ * 浮层容器：停在名字上的小卡片（一张便签）
+ * 硬约束：宽 <= 280px，高 <= 160px，名字一行加至多五行，无标签列、无横线、不滚动
+ * ================================================================== */
+#fl {
+  position: absolute;
+  left: 0; right: 0; top: 40px; bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 12;
+}
+#fl > * { pointer-events: auto; position: absolute; }
+
+#rc.note-card {
+  width: 268px;
+  max-width: 280px;
+  max-height: 160px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--note-surface);
+  box-shadow: var(--note-shadow);
+  padding: 10px 13px 11px;
+  color: var(--text-main);
+  animation: noteIn 120ms var(--ease);
+}
+@keyframes noteIn {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 名字行：安静定位，不抢下方“此刻样子”的风头 */
+.nc-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  min-width: 0;
+}
+.nc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2.5px;
+  background: var(--h);
+  flex: none;
+}
+.nc-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  border-radius: 5px;
+  padding: 1px 3px;
+  margin-left: -3px;
+  transition: background-color var(--fast);
+}
+.nc-title:hover { background: var(--wash); }
+.nc-name {
+  font-family: var(--font-prose);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.nc-py {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nc-open {
+  flex: none;
+  height: 24px;
+  padding: 0 7px;
+  margin-right: -7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  transition: background-color var(--fast), color var(--fast);
+}
+.nc-open:hover {
+  background: var(--wash);
+  color: var(--accent-text);
+}
+.nc-open svg.ic { font-size: 12px; opacity: 0.72; }
+.nc-count {
+  flex: none;
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* 第一眼唯一醒目：此刻样子（穿着、伤、伪装 / 地点现状 / 物品持有与状态） */
+.nc-now {
+  margin: 5px 0 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-main);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* 其余静默信息行：靠字重、明暗与留白分层，无标签列、无横线 */
+.nc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+}
+.nc-body.no-now {
+  margin-top: 5px;
+  gap: 3px;
+}
+.nc-line {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.44;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nc-line.wrap2 {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.nc-body.no-now .nc-id {
+  color: var(--text-main);
+  font-weight: 500;
+}
+.nc-risk {
+  color: var(--warn);
+  font-weight: 500;
+}
+.nc-last {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.nc-alias {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* 同名候选：同样轻、小、无边框堆叠 */
+.nc-cand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px -6px -4px;
+}
+.nc-cand button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 5px 7px;
+  border-radius: 7px;
+  transition: background-color var(--fast);
+}
+.nc-cand button:hover { background: var(--wash); }
+.nc-cand .nc-dot { margin-top: 5px; align-self: flex-start; }
+.nc-cand .c-tx {
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.nc-cand .c-tx b {
+  font-weight: 600;
+  color: var(--text-main);
+  margin-right: 5px;
+}
+
+/* 正在读取：骨架条稳定占位，不跳框 */
+.nc-skel {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.nc-skel i {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text-main) 10%, transparent);
+  animation: skPulse 1.15s ease-in-out infinite alternate;
+}
+.nc-skel i.lead {
+  height: 13px;
+  background: color-mix(in srgb, var(--text-main) 14%, transparent);
+  margin-bottom: 2px;
+}
+@keyframes skPulse { to { opacity: 0.42; } }
+
+/* 没读到：直白说明 + 重试 */
+.nc-fail {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.nc-retry {
+  margin-left: auto;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent-text);
+  background: var(--accent-bg);
+  flex: none;
+  transition: background-color var(--fast);
+}
+.nc-retry:hover {
+  background: color-mix(in srgb, var(--accent-main) 20%, transparent);
+}
+
+/* 行下提醒独立小浮卡（点击行下小字才出，不混进名字小卡） */
+#rc.rem-card {
+  width: 268px;
+  border-radius: 10px;
+  background: var(--note-surface);
+  box-shadow: var(--note-shadow);
+  padding: 11px 13px 8px;
+  animation: noteIn 120ms var(--ease);
+}
+.rem-card h4 {
+  margin: 0;
+  font: 600 13.5px/1.45 var(--font-prose);
+  color: var(--text-main);
+}
+.rem-card p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.rem-ac {
+  display: flex;
+  gap: 4px;
+  margin: 8px -6px 0;
+}
+.rem-ac button {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.rem-ac button:first-child { color: var(--accent-text); font-weight: 500; }
+.rem-ac button:hover { background: var(--wash); color: var(--text-main); }
+
+/* 标出后端待加数据 */
+body.marks [data-gap] {
+  outline: 1.5px dashed var(--warn);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+/* 底部演示条（评审快速切换用） */
+#demo {
+  flex: none;
+  min-height: 36px;
+  padding: 4px 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--bg-main);
+}
+#demo .dg { display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+#demo b { font-weight: 600; color: var(--text-secondary); margin-right: 3px; }
+#demo button {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background-color var(--fast), color var(--fast);
+}
+#demo button:hover { background: var(--wash); color: var(--text-main); }
+#demo button[aria-pressed="true"] {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: var(--lift);
+}
+#demo .end { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  transform: translate(-50%, 6px);
+  background: var(--text-main);
+  color: var(--text-inverse);
+  font-size: 12.5px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 60;
+  transition: opacity 150ms, transform 150ms;
+}
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-panel-left" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></g></symbol>
+  <symbol id="i-scroll-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M15 12h-5m5-4h-5m9 9V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></g></symbol>
+  <symbol id="i-file-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8"/></g></symbol>
+  <symbol id="i-feather" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1zM16 8L2 22m15.5-7H9"/></symbol>
+  <symbol id="i-book-marked" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 2v8l3-3l3 3V2"/><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></g></symbol>
+  <symbol id="i-columns-3" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18m6-18v18"/></g></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></g></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18 6-6-6-6"/></symbol>
+</svg>
+
+<div id="app">
+  <header id="top">
+    <div class="tg">
+      <button class="tb" data-a="note" data-v="作品设置：沿用现有面板">
+        <i class="mini-book" aria-hidden="true"></i>
+        <span>星瑕</span>
+      </button>
+    </div>
+    <div class="vs" role="radiogroup" aria-label="工作场景">
+      <button class="tb" role="radio" aria-checked="true" data-a="noop"><svg class="ic"><use href="#i-feather"/></svg>写作</button>
+      <button class="tb" role="radio" aria-checked="false" data-a="note" data-v="设定景：沿用现有页面"><svg class="ic"><use href="#i-book-marked"/></svg>设定</button>
+      <button class="tb" role="radio" aria-checked="false" data-a="note" data-v="编排景：沿用现有页面"><svg class="ic"><use href="#i-columns-3"/></svg>编排</button>
+    </div>
+    <div class="tg end">
+      <button class="tb" id="btn-pan" data-a="pan" aria-pressed="false" title="展开或收起右侧本章剧情"><svg class="ic"><use href="#i-scroll-text"/></svg><span>本章剧情</span></button>
+      <button class="tb ic" id="btn-dark" data-a="dark" aria-label="切换明暗" title="切换明暗"><svg class="ic"><use href="#i-moon"/></svg></button>
+    </div>
+  </header>
+
+  <div id="ws" class="nopan">
+    <nav id="dir" class="isl" aria-label="章节目录">
+      <div class="ph">
+        <h2>目录</h2>
+        <span class="cnt">3 章</span>
+        <button class="ib" data-a="side" aria-label="收起目录" title="收起目录"><svg class="ic"><use href="#i-panel-left"/></svg></button>
+      </div>
+      <div id="dsc"></div>
+      <div class="ft0"><span id="w-total">1,290 字</span><span>主线</span></div>
+    </nav>
+
+    <main id="main" class="isl" aria-label="写作稿面">
+      <div class="strip">
+        <button class="ib opn" data-a="side" aria-label="展开目录" title="展开目录"><svg class="ic"><use href="#i-panel-left"/></svg></button>
+        <div id="tabs" style="display:flex;gap:2px;align-items:flex-end;height:100%"></div>
+        <div class="strip-r">
+          <span class="strip-meta" id="ch-words"></span>
+        </div>
+      </div>
+
+      <div id="paper">
+        <div id="sheetp">
+          <div id="mk" aria-hidden="true"></div>
+          <article id="prose" contenteditable="true" spellcheck="false" aria-label="正文编辑器"></article>
+          <div id="inl" aria-hidden="false"></div>
+        </div>
+      </div>
+
+      <div id="fl"></div>
+    </main>
+
+    <aside id="panel" class="isl" aria-label="本章剧情">
+      <div class="ph">
+        <h2>本章剧情</h2>
+        <span class="cnt" id="pan-ch">第 2 章</span>
+      </div>
+      <div class="pan-body" id="pan-body"></div>
+    </aside>
+  </div>
+
+  <footer id="demo" aria-label="评审演示控制"></footer>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v));
+const ic = id => `<svg class="ic" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+
+/* ==================================================================
+ * 样本数据：含带注音与不带注音名字、同名、外貌没写、地点、物品、知情与常显行下小字
+ * ================================================================== */
+const ENT = [
+  {
+    id: 'xingxia', n: '星瑕', py: 'xīng xiá', k: 'per', a: [],
+    now: '此刻扮作瘦高哥哥，淡金长发拢在帽里',
+    s: '前蓝星最强魔法少女，隐退回家照看妹妹',
+    rel: {
+      2: '星瑾叫他“哥哥”，妹妹；与彗是好友',
+      4: '星瑾叫他“哥哥”；旧部下裴砚仍叫她“队长”'
+    },
+    risks: [
+      { sc: 'old-sub', text: '尚不知裴砚已查到星家住址' }
+    ],
+    last: {
+      2: '上次见于第 1 章，在阳台划掉第五条建议',
+      4: '上次见于第 2 章，半夜守着塌角的草莓蛋糕'
+    }
+  },
+  {
+    id: 'xingjin', n: '星瑾', py: 'xīng jǐn', k: 'per', a: [],
+    now: '穿校服搭米色针织衫，左手背贴创可贴',
+    s: '星瑕的妹妹，只认“哥哥”，仍在气他失联',
+    rel: {
+      2: '管星瑕叫“哥哥”；还没见过彗',
+      4: '管星瑕叫“哥哥”；不认识裴砚'
+    },
+    risks: [
+      { sc: 'brother-is-xingxia', text: '不知道哥哥就是星瑕' },
+      { sc: 'away-reason', text: '误以为哥哥那几年是不想回家' },
+      { sc: 'magical-girl', text: '忘了哥哥曾做过魔法少女' }
+    ],
+    last: {
+      2: '上次见于第 1 章，没动煎蛋喝半杯牛奶出门',
+      4: '上次见于第 2 章，没碰那张卡转身回房'
+    }
+  },
+  {
+    id: 'hui', n: '彗', py: 'huì', k: 'per', a: [],
+    now: '', /* 刻意留空：验证外貌/此刻样子没写时整行不出现，不写“暂无” */
+    s: '星瑕的好友，做魔偶帮她逃出软禁',
+    rel: {
+      2: '直呼星瑕名字，常吐槽他装哥哥',
+      4: '直呼星瑕名字，替她兜底放风'
+    },
+    risks: [],
+    last: {
+      2: '上次见于第 1 章，发来五条“好姐姐”建议',
+      4: '上次见于第 2 章，消息提醒裴砚在附近转悠'
+    }
+  },
+  {
+    id: 'peiyan', n: '裴砚', py: 'péi yàn', k: 'per', a: [],
+    now: '穿深灰风衣，右腕缠着旧绷带',
+    s: '魔法少女部旧部下，暗中核查失踪档案',
+    rel: {
+      2: '曾叫星瑕“队长”；不认识星瑾',
+      4: '认出星瑕，私下仍称“队长”；对星瑾自称熟人'
+    },
+    risks: [
+      { sc: 'doll-escape', text: '不知道逃脱软禁靠的是彗做的魔偶' }
+    ],
+    last: {
+      2: '上次见于序章，在封存档案上签了复查意见',
+      4: '上次见于第 2 章，出现在街角蛋糕店外'
+    }
+  },
+  {
+    id: 'cake', n: '街角蛋糕店', k: 'pla', a: ['蛋糕店'],
+    now: '橱窗刚换新，旧招牌还在，晚八点打烊',
+    s: '星瑾小时候最喜欢的甜品店，离星家两条街'
+  },
+  {
+    id: 'xingjia-pla', n: '星家', k: 'pla', a: [],
+    s: '兄妹现在住的老公寓，三室一厅'
+  },
+  {
+    id: 'xingjia-org', n: '星家', k: 'org', a: [],
+    s: '联邦上流家庭，一家四口'
+  },
+  {
+    id: 'doll', n: '魔偶', k: 'obj', a: [],
+    now: '在星瑕的衣柜暗格里，魔力仅剩三成',
+    s: '彗做的替身人偶，星瑕靠它逃出软禁'
+  },
+  {
+    id: 'book', n: '《如何做个好哥哥》', k: 'obj', a: [],
+    now: '摊在星瑕阳台藤椅上，第三页折了角',
+    s: '书脊还是新的，星瑕买来学怎么照看妹妹'
+  },
+  {
+    id: 'filter', n: '认知滤镜', k: 'oth', a: ['滤镜'],
+    now: '维持中，每多撑一会儿魔力就少一点',
+    s: '认知改变魔法，不能改变生理结构'
+  },
+  {
+    id: 'committee', n: '对策委员会', k: 'org', a: [],
+    now: '对外仍维持星瑕在职的口径，暗中派人排查',
+    s: '蓝星联邦直属的超凡事务部门'
+  },
+  {
+    id: 'dept', n: '魔法少女部', k: 'org', a: [],
+    now: '正重新核对星瑕留下的旧档案',
+    s: '对策委员会下属部门，实为官方外包组织'
+  }
+];
+
+const KIND_NAME = { per: '人物', pla: '地点', org: '组织', obj: '物品', oth: '设定' };
+const NOT_NAME = ['联邦币'];
+
+const RUBY = (base, rt) => `<ruby><span class="rb">${base}</span><span class="rt" contenteditable="false">${rt}</span></ruby>`;
+
+const CHAPTERS = [
+  {
+    id: 1, no: '01', title: '好哥哥真难当', words: 420,
+    beats: [
+      { t: '煎蛋焦了，星瑾没动筷子', done: true },
+      { t: '松开认知滤镜，变回原身', done: true },
+      { t: '阳台翻《如何做个好哥哥》，问彗建议', done: true }
+    ],
+    ps: [
+      `锅里的蛋煎得有点焦。${RUBY('星瑕', 'xīng xiá')}把边上那圈黑的切掉，装进${RUBY('星', 'xīng')}${RUBY('瑾', 'jǐn')}的盘子，又倒了一杯热牛奶。`,
+      `“我说过不吃煎蛋。”她把牛奶喝了一半，拎起书包往门口走，“晚上不用等我。”`,
+      `等楼道里的脚步声走远，${RUBY('星瑕', 'xīng xiá')}反锁上门，松开维持了一早上的认知滤镜。书桌上放着那本《如何做个好哥哥》，第三页折着角。`,
+      `她点开和${RUBY('彗', 'huì')}的对话框：“问你个事。怎么做一个好姐姐？”`
+    ],
+    notes: [
+      { k: 'seed', n: '星瑾不吃煎蛋', s: '埋下，第 2 章提到', d: '第 1 章埋下，计划第 2 章提到', q: '我说过不吃煎蛋', who: ['星瑾'] },
+      { k: 'sec', sc: 'away-reason', t: '星瑾以为哥哥那几年是不想回家', s: '星瑾以为哥哥不想回家', d: '其实是被软禁，这一章先别说破', q: '晚上不用等我', who: ['星瑕', '星瑾'] }
+    ]
+  },
+  {
+    id: 2, no: '02', title: '用钱说话', words: 512,
+    beats: [
+      { t: '办卡存零花钱，去街角蛋糕店订蛋糕', done: true },
+      { t: '楼道拢好长发，重新罩上滤镜', done: true },
+      { t: '晚上七点星瑾进门，看见蛋糕和卡', done: true },
+      { t: '星瑾回房，手机收到彗的消息', done: true },
+      { t: '半夜在餐桌边复盘第二条建议', done: false }
+    ],
+    /* 样本刻意覆盖：整词注音（星瑕）、分字注音（星+瑾）、单字注音（彗）、部分注音（裴+砚）、同行有注音与无注音混排、行下常显小字与下一行注音相邻 */
+    ps: [
+      `${RUBY('星瑕', 'xīng xiá')}决定从第二条开始。用钱说话，这条最简单。`,
+      `下午她出了一趟门，先办了一张卡，又绕到街角蛋糕店。那是星瑾小时候最喜欢的蛋糕店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，犹豫半天，让店员写上“给星瑾”。`,
+      `回家前，她在星家楼道的镜子里把淡金色的长发拢进帽子，重新罩上认知滤镜。${RUBY('星瑕', 'xīng xiá')}盯着镜中瘦高的少年，确认看不出破绽，才推门进去。`,
+      `晚上七点，${RUBY('星', 'xīng')}${RUBY('瑾', 'jǐn')}进门，看见桌上的蛋糕，和压在蛋糕旁边的那张卡。书包刚放下，${RUBY('星瑕', 'xīng xiá')}已经从厨房端出温水，连带着阳台那本《如何做个好哥哥》也被塞进了抽屉最里面。`,
+      `“这是什么？”`,
+      `“零花钱。”星瑕说，“以后想买什么就买，不够再跟我说。”`,
+      `${RUBY('星', 'xīng')}${RUBY('瑾', 'jǐn')}没去碰那张卡。她看着蛋糕上的字，看了很久：“你走的那几年，一个电话都没有。现在回来了，给我两万块，就当什么都没发生过？”`,
+      `她回了房间，门又关上了。手机在桌角震了一下，是${RUBY('彗', 'huì')}发来的消息：“魔偶先收好别动，裴${RUBY('砚', 'yàn')}今天下午在街角蛋糕店外面转了一圈，像是来核对星家住址的。”`,
+      `星瑕盯着屏幕看了一会儿，把灯拧暗。对策委员会的动作，比她想的还要快。`
+    ],
+    notes: [
+      { k: 'seed', n: '淡金色的头发', s: '第 1 章埋下，本章提到', d: '滤镜一松就会露出来，注意帽檐遮挡', q: '淡金色的长发', who: ['星瑕'] },
+      { k: 'sec', sc: 'brother-is-xingxia', t: '星瑾还不知道哥哥就是星瑕', s: '星瑾还不知道哥哥就是星瑕', d: '进门前滤镜已经罩好，她眼里只有哥哥', q: '星瑾进门', who: ['星瑕', '星瑾'] },
+      { k: 'sec', sc: 'away-reason', t: '星瑾以为哥哥那几年是不想回家', s: '星瑾以为哥哥不想回家', d: '这里是她第一次说出口，星瑕先不解释', q: '你走的那几年', who: ['星瑕', '星瑾'] },
+      { k: 'seed', n: '彗做的魔偶', s: '伏笔提到，第 4 章回收', d: '星瑕靠魔偶逃出软禁，不能让旧部下查到', q: '魔偶先收好别动', who: ['星瑕', '彗'] }
+    ]
+  },
+  {
+    id: 4, no: '03', title: '家长会与旧账', words: 358,
+    beats: [
+      { t: '提前罩好认知滤镜去学校', done: true },
+      { t: '走廊里撞见旧部下裴砚', done: true },
+      { t: '星瑾探出头问你们认识吗', done: true },
+      { t: '彗发来魔偶已经在路上', done: false }
+    ],
+    ps: [
+      `家长会定在周五下午。${RUBY('星瑕', 'xīng xiá')}提前一小时罩好认知滤镜，站在星家的玄关里，对着镜子练“哥哥”该有的表情。`,
+      `“你真要去？”${RUBY('彗', 'huì')}的消息跳出来，“魔偶借你一只，替你坐着。”`,
+      `“您是星瑾的家长？”有人在身后问。声音很低，魔法少女部里只有裴${RUBY('砚', 'yàn')}会这么压尾音。“对策委员会的档案里，星家只剩两个人。”`,
+      `“哥哥？”${RUBY('星', 'xīng')}${RUBY('瑾', 'jǐn')}从教室里探出头，看看星瑕，又看看裴${RUBY('砚', 'yàn')}，“你们认识？”`,
+      `“不认识。”星瑕说。手机在口袋里震了一下，是彗发来一句：“魔偶已经在路上了，别谢我。”`
+    ],
+    notes: [
+      { k: 'sec', sc: 'brother-is-xingxia', t: '星瑾还不知道哥哥就是星瑕', s: '星瑾还不知道哥哥就是星瑕', d: '旧部下已经认出来了，别让星瑾听懂', q: '你们认识', who: ['星瑕', '星瑾'] },
+      { k: 'seed', n: '彗做的魔偶', s: '提到，第 5 章回收', d: '第 1 章埋下，计划第 5 章回收', q: '魔偶已经在路上', who: ['星瑕', '彗'] }
+    ]
+  }
+];
+
+/* 状态 */
+const ST = {
+  chId: 2,
+  sideOpen: true,
+  panOpen: false,
+  dark: false,
+  showGaps: false,
+  cardMode: 'ok', /* 'ok' | 'loading' | 'error' */
+  curPara: 3,
+  hits: [],
+  activeCard: null, /* { type: 'name'|'rem', hit?, note?, pinned, el, anchorRect, rubyTop, rightDocked } */
+  hoverKey: '',
+  openTimer: 0,
+  closeTimer: 0,
+  suppressHoverUntilMove: false,
+  lastPointer: { x: -1, y: -1 },
+  demoFocus: ''
+};
+
+const curCh = () => CHAPTERS.find(c => c.id === ST.chId);
+
+/* ---------- Toast ---------- */
+let toastT = 0;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('on'), 2400);
+}
+
+/* ==================================================================
+ * 底字映射与注音感知的扫描 / 绘制引擎
+ * 核心原则：
+ * 1. 只扫描底字（跳过 .rt 注音），分字注音（如 <ruby>星</ruby><ruby>瑾</ruby>）自动视为一个连续词。
+ * 2. 底色按底字位置画，同一行相邻片段合并成一块底色，绝不框住上方注音。
+ * 3. 鼠标停在底字或上方 .rt 注音上都命中同一个词。
+ * ================================================================== */
+function buildBaseMap(p) {
+  const segs = [];
+  let text = '';
+  const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node.parentElement && node.parentElement.closest('.rt, rt')) return NodeFilter.FILTER_REJECT;
+      return node.nodeValue.length ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    }
+  });
+  let n;
+  while ((n = walker.nextNode())) {
+    const start = text.length;
+    text += n.nodeValue;
+    segs.push({ node: n, start, end: text.length });
+  }
+  return { text, segs };
+}
+
+function baseRectsFor(map, a, b) {
+  const raw = [];
+  const rubyRects = [];
+  const seenRuby = new Set();
+
+  for (const seg of map.segs) {
+    if (seg.end <= a || seg.start >= b) continue;
+    const s = Math.max(0, a - seg.start);
+    const e = Math.min(seg.node.nodeValue.length, b - seg.start);
+    if (e <= s) continue;
+    const r = document.createRange();
+    r.setStart(seg.node, s);
+    r.setEnd(seg.node, e);
+    for (const rect of r.getClientRects()) {
+      if (rect.width > 0.5 && rect.height > 0.5) raw.push(rect);
+    }
+    const rubyEl = seg.node.parentElement?.closest('ruby');
+    if (rubyEl && !seenRuby.has(rubyEl)) {
+      seenRuby.add(rubyEl);
+      const rt = rubyEl.querySelector('.rt');
+      if (rt) {
+        const rr = rt.getBoundingClientRect();
+        if (rr.width > 0 && rr.height > 0) rubyRects.push(rr);
+      }
+    }
+  }
+
+  /* 合并同一视觉行内相邻底字框（解决一个名字拆成多段 <ruby> 时画成两条的问题） */
+  raw.sort((u, v) => Math.abs(u.top - v.top) > 6 ? u.top - v.top : u.left - v.left);
+  const merged = [];
+  for (const rect of raw) {
+    const last = merged[merged.length - 1];
+    if (last && Math.abs((last.top + last.bottom) / 2 - (rect.top + rect.bottom) / 2) < 8 && rect.left - last.right < 6) {
+      last.left = Math.min(last.left, rect.left);
+      last.right = Math.max(last.right, rect.right);
+      last.top = Math.min(last.top, rect.top);
+      last.bottom = Math.max(last.bottom, rect.bottom);
+      last.width = last.right - last.left;
+      last.height = last.bottom - last.top;
+    } else {
+      merged.push({
+        left: rect.left, right: rect.right,
+        top: rect.top, bottom: rect.bottom,
+        width: rect.width, height: rect.height
+      });
+    }
+  }
+  return { baseRects: merged, rubyRects };
+}
+
+function buildLookup() {
+  const byWord = new Map();
+  for (const e of ENT) {
+    for (const w of [e.n, ...(e.a || [])]) {
+      const list = byWord.get(w) || [];
+      list.push(e);
+      byWord.set(w, list);
+    }
+  }
+  const keys = [...byWord.keys()].sort((a, b) => b.length - a.length);
+  return { byWord, keys };
+}
+const LOOKUP = buildLookup();
+
+function scanAndDraw() {
+  const pr = $('#prose');
+  const mk = $('#mk');
+  const inl = $('#inl');
+  const o = pr.getBoundingClientRect();
+  const ps = [...pr.children];
+
+  mk.innerHTML = '';
+  inl.innerHTML = '';
+  ST.hits = [];
+
+  const dlgRanges = [];
+
+  ps.forEach((p, pi) => {
+    const map = buildBaseMap(p);
+    const t = map.text;
+
+    /* 1. 对话淡青字色（CSS Custom Highlight API） */
+    const rx = /“([^”]*)(”|$)/g;
+    let m;
+    while ((m = rx.exec(t))) {
+      if (!m[1]) continue;
+      const a = m.index + 1;
+      const b = a + m[1].length;
+      for (const seg of map.segs) {
+        if (seg.end <= a || seg.start >= b) continue;
+        const r = document.createRange();
+        r.setStart(seg.node, Math.max(0, a - seg.start));
+        r.setEnd(seg.node, Math.min(seg.node.nodeValue.length, b - seg.start));
+        dlgRanges.push(r);
+      }
+    }
+
+    /* 2. 实体名词扫描（只看底字） */
+    for (let i = 0; i < t.length; i++) {
+      const skip = NOT_NAME.find(w => t.startsWith(w, i));
+      if (skip) { i += skip.length - 1; continue; }
+      const word = LOOKUP.keys.find(w => t.startsWith(w, i));
+      if (!word) continue;
+      const a = i, b = i + word.length;
+      const list = LOOKUP.byWord.get(word);
+      const { baseRects, rubyRects } = baseRectsFor(map, a, b);
+      if (baseRects.length) {
+        const hit = {
+          id: `${pi}:${a}:${b}:${word}`,
+          p: pi, a, b, word,
+          entries: list,
+          e: list[0],
+          baseRects,
+          rubyRects,
+          els: []
+        };
+        ST.hits.push(hit);
+        for (const r of baseRects) {
+          const el = document.createElement('i');
+          el.className = `k-${hit.e.k}` + (pi === ST.curPara ? ' on' : '');
+          el.dataset.p = pi;
+          const mid = (r.top + r.bottom) / 2 - o.top;
+          el.style.cssText = `left:${(r.left - o.left - 1).toFixed(1)}px;width:${(r.width + 2).toFixed(1)}px;top:${(mid - 10.5).toFixed(1)}px;height:21px`;
+          mk.append(el);
+          hit.els.push(el);
+        }
+      }
+      i += word.length - 1;
+    }
+
+    /* 3. 正文行下常显提醒小字 */
+    const chNotes = (curCh().notes || []).filter(n => !n.done);
+    const rows = {};
+    for (const note of chNotes) {
+      const idx = t.indexOf(note.q);
+      if (idx < 0) continue;
+      const { baseRects } = baseRectsFor(map, idx, idx + note.q.length);
+      if (!baseRects.length) continue;
+      note._p = pi;
+      note._rects = baseRects;
+
+      const g = document.createElement('div');
+      g.dataset.p = pi;
+      g.className = (note.k === 'sec' ? 'nk ' : '') + (pi === ST.curPara ? 'on' : '');
+      note._g = g;
+
+      for (const r of baseRects) {
+        const line = document.createElement('i');
+        if (note.k === 'sec') line.className = 'nk';
+        const mid = (r.top + r.bottom) / 2 - o.top;
+        line.style.cssText = `left:${(r.left - o.left).toFixed(1)}px;top:${(mid + 10).toFixed(1)}px;width:${r.width.toFixed(1)}px`;
+        g.append(line);
+      }
+
+      const lastR = baseRects[baseRects.length - 1];
+      const btn = document.createElement('button');
+      btn.tabIndex = -1;
+      btn.textContent = note.s || note.t;
+      btn.dataset.a = 'rem-open';
+      btn.dataset.v = curCh().notes.indexOf(note);
+      g.append(btn);
+      inl.append(g);
+
+      const mid = (lastR.top + lastR.bottom) / 2 - o.top;
+      const y = Math.round(mid + 11.5);
+      btn.style.top = y + 'px';
+      (rows[y] ??= []).push({ b: btn, x: lastR.left - o.left, w: btn.offsetWidth });
+    }
+
+    /* 同一行多条小字横向避让 */
+    const maxW = pr.offsetWidth;
+    for (const list of Object.values(rows)) {
+      list.sort((a, b) => a.x - b.x);
+      let cursor = 0;
+      for (const item of list) {
+        item.x = Math.max(item.x, cursor);
+        cursor = item.x + item.w + 8;
+      }
+      let rightEdge = maxW + 4;
+      for (let j = list.length - 1; j >= 0; j--) {
+        list[j].x = Math.min(list[j].x, rightEdge - list[j].w);
+        rightEdge = list[j].x - 8;
+      }
+      for (const item of list) item.b.style.left = Math.max(0, item.x) + 'px';
+    }
+  });
+
+  if (globalThis.CSS?.highlights) {
+    const hl = new Highlight(...dlgRanges);
+    hl.priority = -1;
+    CSS.highlights.set('dlg', hl);
+  }
+}
+
+/* ---------- 本段已常显的行下小字去重 ---------- */
+function visibleSecTopicsInPara(pi) {
+  const set = new Set();
+  for (const n of curCh().notes || []) {
+    if (!n.done && n.k === 'sec' && n._p === pi && n.sc) set.add(n.sc);
+  }
+  return set;
+}
+
+/* ==================================================================
+ * 构建便签小卡内容
+ * 硬约束：宽 <= 280，高 <= 160，名字一行加至多 5 行，装不下就删，不缩字、不滚动
+ * ================================================================== */
+function buildNameCardHtml(hit, mode = ST.cardMode) {
+  const entries = hit.entries;
+  const e = hit.e;
+  const chId = ST.chId;
+
+  /* 同名消歧：同样小、同样干净 */
+  if (entries.length > 1) {
+    return `
+      <div class="nc-head">
+        <span class="nc-name" style="color:var(--text-main)">${esc(hit.word)}</span>
+        <span class="nc-count">${entries.length} 个同名条目</span>
+      </div>
+      <div class="nc-cand">
+        ${entries.map(item => `
+          <button data-a="ent" data-v="${esc(item.n)}（${KIND_NAME[item.k]}）">
+            <span class="nc-dot k-${item.k}" aria-hidden="true"></span>
+            <span class="c-tx"><b>${KIND_NAME[item.k]}</b>${esc(item.s)}</span>
+          </button>
+        `).join('')}
+      </div>`;
+  }
+
+  /* 标题行：色点 + 名字 + 读音（灰括号） + 右侧安静“打开” */
+  const aliasHint = hit.word !== e.n ? `写作“${hit.word}”` : '';
+  const pyHtml = e.py
+    ? `<span class="nc-py" data-gap="读音字段">（${esc(e.py)}）</span>`
+    : (aliasHint ? `<span class="nc-py">（${esc(aliasHint)}）</span>` : '');
+
+  const head = `
+    <div class="nc-head">
+      <span class="nc-dot k-${e.k}" aria-hidden="true"></span>
+      <button class="nc-title" data-a="ent" data-v="${esc(e.n)}" title="打开「${esc(e.n)}」完整条目">
+        <span class="nc-name">${esc(e.n)}</span>${pyHtml}
+      </button>
+      <button class="nc-open" data-a="ent" data-v="${esc(e.n)}" aria-label="打开${esc(e.n)}的完整条目">打开${ic('chevron-right')}</button>
+    </div>`;
+
+  /* 正在读取 */
+  if (mode === 'loading') {
+    return head + `
+      <div class="nc-skel" role="status" aria-label="正在读取">
+        <i class="lead" style="width:86%"></i>
+        <i style="width:74%"></i>
+        <i style="width:58%"></i>
+      </div>`;
+  }
+
+  /* 没读到 */
+  if (mode === 'error') {
+    return head + `
+      <div class="nc-fail" role="alert">
+        <span>没有读到这条目的详细资料</span>
+        <button class="nc-retry" data-a="retry">重试</button>
+      </div>`;
+  }
+
+  /* 人物：1 此刻样子（唯一醒目） → 2 一句话身份 → 3 本场称呼与关系 → 4 一条知情风险（与行下小字去重） → 5 上次出场 */
+  if (e.k === 'per') {
+    const nowText = e.now || '';
+    const relText = typeof e.rel === 'object' ? (e.rel[chId] || Object.values(e.rel)[0] || '') : (e.rel || '');
+    const shownTopics = visibleSecTopicsInPara(hit.p);
+    const riskObj = (e.risks || []).find(r => !shownTopics.has(r.sc)) || null;
+    const lastText = typeof e.last === 'object' ? (e.last[chId] || '') : (e.last || '');
+
+    const nowHtml = nowText ? `<p class="nc-now" data-gap="此刻样子聚合">${esc(nowText)}</p>` : '';
+    const lines = [];
+    if (e.s) lines.push(`<p class="nc-line nc-id">${esc(e.s)}</p>`);
+    if (relText) lines.push(`<p class="nc-line nc-rel" data-gap="本场称呼聚合">${esc(relText)}</p>`);
+    if (riskObj) lines.push(`<p class="nc-line nc-risk" data-gap="知情风险去重">${esc(riskObj.text)}</p>`);
+    if (lastText) lines.push(`<p class="nc-line nc-last" data-gap="上次出场倒序">${esc(lastText)}</p>`);
+
+    return head + nowHtml + (lines.length ? `<div class="nc-body ${nowText ? '' : 'no-now'}">${lines.join('')}</div>` : '');
+  }
+
+  /* 地点 / 物品 / 组织 / 其他：同壳、2~3 行 */
+  const nowHtml = e.now ? `<p class="nc-now">${esc(e.now)}</p>` : '';
+  const bodyLines = [];
+  if (e.s) bodyLines.push(`<p class="nc-line nc-id wrap2">${esc(e.s)}</p>`);
+  return head + nowHtml + (bodyLines.length ? `<div class="nc-body ${e.now ? '' : 'no-now'}">${bodyLines.join('')}</div>` : '');
+}
+
+/* ---------- 装不下就删（绝不超 160px、不缩字、不滚动） ---------- */
+function enforceCardHeightCap(cardEl) {
+  const MAX_H = 160;
+  /* 按优先级从低到高删：上次出场 → 身份 → 关系 */
+  const dropOrder = ['.nc-last', '.nc-id', '.nc-rel'];
+  for (const sel of dropOrder) {
+    if (cardEl.scrollHeight <= MAX_H && cardEl.offsetHeight <= MAX_H) break;
+    cardEl.querySelector(sel)?.remove();
+  }
+}
+
+/* ---------- 获取当前光标行（正在写的那一行），卡片绝不盖住它 ---------- */
+function getCaretBand(flRect) {
+  const sel = getSelection();
+  const pr = $('#prose');
+  let rect = null;
+  if (sel.rangeCount && pr.contains(sel.focusNode)) {
+    const r = document.createRange();
+    r.setStart(sel.focusNode, sel.focusOffset);
+    rect = r.getClientRects()[0] || null;
+    if (!rect && sel.focusNode.nodeType === 3 && sel.focusNode.length) {
+      r.setStart(sel.focusNode, Math.max(0, sel.focusOffset - 1));
+      r.setEnd(sel.focusNode, Math.max(1, sel.focusOffset));
+      rect = r.getClientRects()[0] || null;
+    }
+  }
+  if (!rect) return null;
+  /* 上让注音、下让行下小字 */
+  return { top: rect.top - flRect.top - 16, bottom: rect.bottom - flRect.top + 22 };
+}
+
+/* ---------- 智能定位：右侧留白够就右置同一行（0 遮挡）；否则优先下方、挡光标/贴底就翻到上方且让开注音 ---------- */
+function positionCard(cardEl, anchorRects, rubyRects, hasInlineBelow) {
+  const fl = $('#fl').getBoundingClientRect();
+  const pr = $('#prose').getBoundingClientRect();
+  const w = cardEl.offsetWidth;
+  const h = cardEl.offsetHeight;
+
+  const firstR = anchorRects[0];
+  const lastR = anchorRects[anchorRects.length - 1];
+  const wordTop = Math.min(firstR.top, ...rubyRects.map(r => r.top)) - fl.top;
+  const wordBottom = lastR.bottom - fl.top;
+  const wordLeft = lastR.left - fl.left;
+
+  const caret = getCaretBand(fl);
+  const avoidsCaret = y => !caret || y + h <= caret.top || y >= caret.bottom;
+  const fitsY = y => y >= 8 && y + h <= fl.height - 8;
+
+  /* 1. 右侧留白够：放在同一行右边，完全不盖正文 */
+  const rightSpace = fl.right - pr.right;
+  if (rightSpace >= w + 24) {
+    const rx = pr.right - fl.left + 16;
+    const ry = clamp(firstR.top - fl.top - 10, 8, fl.height - h - 8);
+    cardEl.style.left = Math.round(rx) + 'px';
+    cardEl.style.top = Math.round(ry) + 'px';
+    return { rightDocked: true };
+  }
+
+  /* 2. 紧栏/1180：优先放词下方（让开行下小字），挡到光标行、贴底或压到注音时智能换向或横向微移 */
+  const visibleRubies = $$('#prose ruby .rt').map(el => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left - fl.left - 2, right: r.right - fl.left + 2, top: r.top - fl.top - 2, bottom: r.bottom - fl.top + 2 };
+  }).filter(r => r.bottom > 0 && r.top < fl.height);
+
+  const overlapRubyCount = (cx, cy) => visibleRubies.filter(r =>
+    Math.min(cx + w, r.right) > Math.max(cx, r.left) &&
+    Math.min(cy + h, r.bottom) > Math.max(cy, r.top)
+  ).length;
+
+  const below = wordBottom + (hasInlineBelow ? 24 : 9);
+  const above = wordTop - h - 10;
+  const baseX = clamp(wordLeft - 12, 8, fl.width - w - 8);
+  const rightNudgeX = clamp(lastR.right - fl.left + 12, 8, fl.width - w - 8);
+  const leftNudgeX = clamp(firstR.left - fl.left - w - 12, 8, fl.width - w - 8);
+
+  const yList = [below, above];
+  if (caret) yList.push(caret.bottom + 4, caret.top - h - 4);
+  const xList = [baseX, rightNudgeX, leftNudgeX];
+
+  let best = null;
+  for (let yi = 0; yi < yList.length; yi++) {
+    const cy = yList[yi];
+    if (!fitsY(cy)) continue;
+    const caretOk = avoidsCaret(cy);
+    for (let xi = 0; xi < xList.length; xi++) {
+      const cx = xList[xi];
+      const rubyHits = overlapRubyCount(cx, cy);
+      const score = (caretOk ? 0 : 100) + rubyHits * 20 + yi * 3 + xi * 2;
+      if (!best || score < best.score) best = { cx, cy, score };
+    }
+  }
+
+  const finalX = best ? best.cx : baseX;
+  const finalY = best ? best.cy : clamp(above >= 8 ? above : below, 8, fl.height - h - 8);
+  cardEl.style.left = Math.round(finalX) + 'px';
+  cardEl.style.top = Math.round(finalY) + 'px';
+  return { rightDocked: false };
+}
+
+/* ---------- 打开 / 关闭小卡片 ---------- */
+function closeCard() {
+  clearTimeout(ST.openTimer);
+  clearTimeout(ST.closeTimer);
+  if (ST.activeCard?.hit) {
+    ST.activeCard.hit.els.forEach(el => el.classList.remove('hov'));
+  }
+  if (ST.activeCard?.note?._g) {
+    ST.activeCard.note._g.classList.remove('pin');
+  }
+  $('#rc')?.remove();
+  ST.activeCard = null;
+}
+
+function openNameCard(hit, pinned = false, modeOverride = null) {
+  closeCard();
+  const mode = modeOverride ?? ST.cardMode;
+  const el = document.createElement('div');
+  el.id = 'rc';
+  el.className = 'note-card';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', hit.e.n);
+  el.innerHTML = buildNameCardHtml(hit, mode);
+  $('#fl').append(el);
+  enforceCardHeightCap(el);
+
+  /* 这一行下方有没有常显小字 */
+  const lastR = hit.baseRects[hit.baseRects.length - 1];
+  const hasInlineBelow = (curCh().notes || []).some(n => !n.done && n._p === hit.p && n._rects?.some(r => Math.abs(r.bottom - lastR.bottom) < 10));
+  const { rightDocked } = positionCard(el, hit.baseRects, hit.rubyRects, hasInlineBelow);
+
+  hit.els.forEach(i => i.classList.add('hov'));
+
+  el.addEventListener('pointerenter', () => clearTimeout(ST.closeTimer));
+  el.addEventListener('pointerleave', () => {
+    if (!ST.activeCard?.pinned) {
+      clearTimeout(ST.closeTimer);
+      ST.closeTimer = setTimeout(closeCard, 220);
+    }
+  });
+
+  ST.activeCard = { type: 'name', hit, pinned, el, rightDocked, mode };
+}
+
+function openRemCard(note) {
+  closeCard();
+  const el = document.createElement('div');
+  el.id = 'rc';
+  el.className = 'rem-card';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', '写作提醒');
+  const idx = curCh().notes.indexOf(note);
+  el.innerHTML = `
+    <h4>${esc(note.k === 'sec' ? note.t : note.n)}</h4>
+    <p>${esc(note.d)}</p>
+    <div class="rem-ac">
+      <button data-a="rem-done" data-v="${idx}">${note.k === 'sec' ? '这句没问题' : '这句写好了'}</button>
+      <button data-a="note" data-v="换到别的句子：沿用现有选句操作">换到别的句子</button>
+    </div>`;
+  $('#fl').append(el);
+  positionCard(el, note._rects, [], true);
+  note._g?.classList.add('pin');
+  ST.activeCard = { type: 'rem', note, pinned: true, el };
+}
+
+/* ==================================================================
+ * 悬停检测：500ms 出现，移开就收，移到卡上不收（含右置走廊），打字立刻收
+ * ================================================================== */
+function hitAtPoint(x, y) {
+  for (const hit of ST.hits) {
+    const inBase = hit.baseRects.some(r => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 2 && y <= r.bottom + 2);
+    if (inBase) return hit;
+    const inRuby = hit.rubyRects.some(r => x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 4);
+    if (inRuby) return hit;
+  }
+  return null;
+}
+
+function inRightCorridor(x, y) {
+  const c = ST.activeCard;
+  if (!c || c.type !== 'name' || !c.rightDocked || !c.el) return false;
+  const cr = c.el.getBoundingClientRect();
+  const wr = c.hit.baseRects[c.hit.baseRects.length - 1];
+  const top = Math.min(wr.top, cr.top) - 12;
+  const bottom = Math.max(wr.bottom, cr.bottom) + 12;
+  return x >= wr.left - 4 && x <= cr.right + 4 && y >= top && y <= bottom;
+}
+
+function handlePointerMove(ev) {
+  const dx = Math.abs(ev.clientX - ST.lastPointer.x);
+  const dy = Math.abs(ev.clientY - ST.lastPointer.y);
+  if (ST.suppressHoverUntilMove) {
+    if (dx + dy < 4) return;
+    ST.suppressHoverUntilMove = false;
+  }
+  ST.lastPointer = { x: ev.clientX, y: ev.clientY };
+
+  if (ev.buttons) { clearTimeout(ST.openTimer); return; }
+  if (ev.target.closest?.('#rc')) { clearTimeout(ST.closeTimer); return; }
+
+  const hit = ev.target.closest?.('#prose') ? hitAtPoint(ev.clientX, ev.clientY) : null;
+  if (hit) {
+    clearTimeout(ST.closeTimer);
+    if (ST.activeCard?.type === 'name' && ST.activeCard.hit.id === hit.id) return;
+    if (ST.hoverKey === hit.id) return;
+    ST.hoverKey = hit.id;
+    clearTimeout(ST.openTimer);
+    ST.openTimer = setTimeout(() => {
+      if (ST.hoverKey === hit.id) openNameCard(hit, false);
+    }, 500);
+    return;
+  }
+
+  ST.hoverKey = '';
+  clearTimeout(ST.openTimer);
+
+  if (ST.activeCard && !ST.activeCard.pinned) {
+    if (inRightCorridor(ev.clientX, ev.clientY)) {
+      clearTimeout(ST.closeTimer);
+    } else if (!ST.closeTimer) {
+      ST.closeTimer = setTimeout(() => { ST.closeTimer = 0; closeCard(); }, 240);
+    }
+  }
+}
+
+/* ==================================================================
+ * 渲染工作台各区
+ * ================================================================== */
+function renderDir() {
+  const ch = curCh();
+  $('#dsc').innerHTML = `
+    <div class="vol-h"><b>第一卷 · 伪装日常</b><span>${CHAPTERS.length} 章</span></div>
+    ${CHAPTERS.map(c => `
+      <button class="cc ${c.id === ST.chId ? 'cur' : ''}" data-a="ch" data-v="${c.id}">
+        <span class="no">${c.no}</span>
+        <span class="tt ell">${esc(c.title)}</span>
+        <span class="w">${c.words}</span>
+      </button>
+    `).join('')}`;
+  $('#tabs').innerHTML = CHAPTERS.map(c => `
+    <button class="tab" role="tab" aria-selected="${c.id === ST.chId}" data-a="ch" data-v="${c.id}">
+      ${ic('file-text')}<span class="ell">${esc(c.title)}</span>
+    </button>
+  `).join('');
+  $('#ch-words').textContent = `${ch.words} 字`;
+}
+
+function renderPanel() {
+  const ch = curCh();
+  $('#pan-ch').textContent = `第 ${ch.no} 章`;
+  const curBeat = ch.beats.find(b => !b.done) || ch.beats[ch.beats.length - 1];
+  $('#pan-body').innerHTML = `
+    <div class="pan-now">
+      <h3>${esc(curBeat.t)}</h3>
+      <p>当前章共 ${ch.beats.length} 拍，视角：星瑕</p>
+    </div>
+    <div class="pan-sec-h">本章各拍</div>
+    ${ch.beats.map(b => `<div class="pan-beat ${b.done ? '' : 'todo'}"><i></i><span class="ell">${esc(b.t)}</span></div>`).join('')}
+  `;
+}
+
+function renderProse() {
+  const ch = curCh();
+  const pr = $('#prose');
+  pr.innerHTML = ch.ps.map(html => `<p>${html}</p>`).join('');
+  ST.curPara = Math.min(ST.curPara, ch.ps.length - 1);
+  requestAnimationFrame(() => {
+    scanAndDraw();
+    placeCaretAtPara(ST.curPara);
+  });
+}
+
+function placeCaretAtPara(pi) {
+  const p = $('#prose').children[pi];
+  if (!p) return;
+  ST.curPara = pi;
+  $$('#mk i').forEach(el => el.classList.toggle('on', +el.dataset.p === pi));
+  $$('#inl > div').forEach(el => el.classList.toggle('on', +el.dataset.p === pi));
+}
+
+function setCaretInText(substr) {
+  const ps = [...$('#prose').children];
+  for (let pi = 0; pi < ps.length; pi++) {
+    const map = buildBaseMap(ps[pi]);
+    const idx = map.text.indexOf(substr);
+    if (idx < 0) continue;
+    const target = idx + substr.length;
+    for (const seg of map.segs) {
+      if (target >= seg.start && target <= seg.end) {
+        const s = getSelection();
+        const r = document.createRange();
+        r.setStart(seg.node, target - seg.start);
+        r.collapse(true);
+        s.removeAllRanges();
+        s.addRange(r);
+        placeCaretAtPara(pi);
+        return;
+      }
+    }
+  }
+}
+
+function renderDemo() {
+  const b = (a, label, on, v = '') => `<button data-a="${a}" ${v ? `data-v="${v}"` : ''} ${on == null ? '' : `aria-pressed="${on}"`}>${label}</button>`;
+  $('#demo').innerHTML = `
+    <div class="dg">
+      <b>看小卡</b>
+      ${b('peek', '人物（完整）', ST.demoFocus === 'per-full', 'per-full')}
+      ${b('peek', '分字注音 + 去重', ST.demoFocus === 'per-ruby', 'per-ruby')}
+      ${b('peek', '外貌没写', ST.demoFocus === 'per-sparse', 'per-sparse')}
+      ${b('peek', '地点', ST.demoFocus === 'pla', 'pla')}
+      ${b('peek', '物品', ST.demoFocus === 'obj', 'obj')}
+      ${b('peek', '同名', ST.demoFocus === 'dup', 'dup')}
+      ${b('peek', '正在读取', ST.demoFocus === 'loading', 'loading')}
+      ${b('peek', '没读到', ST.demoFocus === 'error', 'error')}
+      ${b('peek', '贴边换向', ST.demoFocus === 'flip', 'flip')}
+    </div>
+    <div class="end">
+      ${b('gaps', '标出待加数据', ST.showGaps)}
+      ${b('pan', ST.panOpen ? '收起右栏（右置留白）' : '展开右栏（看上下换向）', ST.panOpen)}
+      ${b('dark', ST.dark ? '亮色' : '暗色', null)}
+    </div>`;
+}
+
+/* ---------- 评审快捷演示：自动切到对应词并停出小卡 ---------- */
+function peekCase(kind) {
+  ST.demoFocus = kind;
+  ST.cardMode = 'ok';
+  const ensureCh = (id, fn) => {
+    if (ST.chId !== id) {
+      ST.chId = id;
+      renderDir(); renderPanel(); renderProse();
+      requestAnimationFrame(() => requestAnimationFrame(fn));
+    } else {
+      fn();
+    }
+  };
+
+  if (kind === 'flip') {
+    ST.panOpen = true;
+    $('#ws').classList.remove('nopan');
+    $('#btn-pan').setAttribute('aria-pressed', 'true');
+    ensureCh(2, () => {
+      scanAndDraw();
+      /* 把光标放在第 8 段，使下方被占且贴近底部，再停在上面的“裴砚”上观察向上翻转并避让注音 */
+      setCaretInText('对策委员会的动作');
+      const paper = $('#paper');
+      const p8 = $('#prose').children[8];
+      if (p8) paper.scrollTop = Math.max(0, p8.offsetTop - paper.clientHeight + 92);
+      scanAndDraw();
+      const hit = ST.hits.find(h => h.word === '裴砚') || ST.hits.find(h => h.word === '彗');
+      if (hit) openNameCard(hit, true);
+      renderDemo();
+    });
+    return;
+  }
+
+  ensureCh(2, () => {
+    scanAndDraw();
+    $('#paper').scrollTop = 0;
+    const findHit = pred => ST.hits.find(pred);
+    let hit = null;
+    if (kind === 'per-full') hit = findHit(h => h.word === '星瑕' && h.p === 2);
+    if (kind === 'per-ruby') hit = findHit(h => h.word === '星瑾' && h.p === 3);
+    if (kind === 'per-sparse') hit = findHit(h => h.word === '彗');
+    if (kind === 'pla') hit = findHit(h => h.word === '街角蛋糕店' && h.p === 1);
+    if (kind === 'obj') hit = findHit(h => h.word === '魔偶');
+    if (kind === 'dup') hit = findHit(h => h.word === '星家' && h.p === 2);
+    if (kind === 'loading') { ST.cardMode = 'loading'; hit = findHit(h => h.word === '星瑕' && h.p === 2); }
+    if (kind === 'error') { ST.cardMode = 'error'; hit = findHit(h => h.word === '星瑕' && h.p === 2); }
+
+    if (hit) {
+      const pEl = $('#prose').children[hit.p];
+      if (pEl) {
+        const paper = $('#paper');
+        const targetTop = Math.max(0, pEl.offsetTop - paper.clientHeight * 0.34);
+        paper.scrollTop = targetTop;
+        scanAndDraw();
+        hit = ST.hits.find(h => h.id === hit.id) || hit;
+      }
+      openNameCard(hit, true, ST.cardMode);
+    }
+    renderDemo();
+  });
+}
+
+/* ==================================================================
+ * 事件绑定
+ * ================================================================== */
+const ACTIONS = {
+  noop: () => {},
+  note: el => toast(el.dataset.v),
+  side: () => {
+    ST.sideOpen = !ST.sideOpen;
+    $('#ws').classList.toggle('noside', !ST.sideOpen);
+    closeCard();
+    setTimeout(scanAndDraw, 200);
+  },
+  pan: () => {
+    ST.panOpen = !ST.panOpen;
+    $('#ws').classList.toggle('nopan', !ST.panOpen);
+    $('#btn-pan').setAttribute('aria-pressed', String(ST.panOpen));
+    const reopen = ST.activeCard?.type === 'name' ? ST.activeCard.hit.id : null;
+    closeCard();
+    renderDemo();
+    setTimeout(() => {
+      scanAndDraw();
+      if (reopen) {
+        const hit = ST.hits.find(h => h.id === reopen);
+        if (hit) openNameCard(hit, true);
+      }
+    }, 200);
+  },
+  dark: () => {
+    ST.dark = !ST.dark;
+    document.documentElement.toggleAttribute('data-dark', ST.dark);
+    $('#btn-dark').innerHTML = ic(ST.dark ? 'sun' : 'moon');
+    renderDemo();
+  },
+  gaps: () => {
+    ST.showGaps = !ST.showGaps;
+    document.body.classList.toggle('marks', ST.showGaps);
+    renderDemo();
+  },
+  ch: el => {
+    const id = +el.dataset.v;
+    if (id === ST.chId) return;
+    ST.chId = id;
+    ST.demoFocus = '';
+    closeCard();
+    renderDir();
+    renderPanel();
+    renderProse();
+    renderDemo();
+  },
+  peek: el => peekCase(el.dataset.v),
+  ent: el => {
+    closeCard();
+    toast(`打开「${el.dataset.v}」完整条目`);
+  },
+  retry: () => {
+    if (ST.activeCard?.type === 'name') {
+      const hit = ST.activeCard.hit;
+      ST.cardMode = 'ok';
+      ST.demoFocus = 'per-full';
+      openNameCard(hit, true, 'ok');
+      renderDemo();
+    }
+  },
+  'rem-open': el => {
+    const note = curCh().notes[+el.dataset.v];
+    if (note) openRemCard(note);
+  },
+  'rem-done': el => {
+    const note = curCh().notes[+el.dataset.v];
+    if (!note) return;
+    note.done = true;
+    closeCard();
+    scanAndDraw();
+    toast(note.k === 'sec' ? '这句不再提醒' : '已标为写好');
+  }
+};
+
+document.addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-a]');
+  if (btn) ACTIONS[btn.dataset.a]?.(btn);
+});
+
+/* 点正文照常落光标，同时关掉悬浮卡；点卡片、顶栏或演示条不关 */
+document.addEventListener('pointerdown', ev => {
+  if (ST.activeCard && !ev.target.closest('#rc, #inl button, #demo, #top')) {
+    closeCard();
+    ST.demoFocus = '';
+    renderDemo();
+  }
+}, true);
+
+document.addEventListener('pointermove', handlePointerMove, { passive: true });
+
+/* 打字立刻收卡，且鼠标再次移动前不再弹出 */
+$('#prose').addEventListener('input', () => {
+  closeCard();
+  ST.suppressHoverUntilMove = true;
+  ST.hoverKey = '';
+  scanAndDraw();
+});
+$('#prose').addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && ST.activeCard) {
+    closeCard();
+    ev.preventDefault();
+    return;
+  }
+  if ((ev.ctrlKey || ev.metaKey) && ev.key === '.') {
+    const sel = getSelection();
+    if (!sel.rangeCount) return;
+    const p = sel.focusNode.nodeType === 1 ? sel.focusNode.closest('p') : sel.focusNode.parentElement?.closest('p');
+    const pi = [...$('#prose').children].indexOf(p);
+    if (pi < 0) return;
+    const hit = ST.hits.find(h => h.p === pi);
+    if (hit) {
+      ev.preventDefault();
+      openNameCard(hit, true);
+    }
+    return;
+  }
+  if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.length === 1) {
+    closeCard();
+    ST.suppressHoverUntilMove = true;
+    ST.hoverKey = '';
+  }
+});
+
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && ST.activeCard) {
+    closeCard();
+    ST.demoFocus = '';
+    renderDemo();
+  }
+});
+
+document.addEventListener('selectionchange', () => {
+  const sel = getSelection();
+  const pr = $('#prose');
+  if (!sel.rangeCount || !pr.contains(sel.focusNode)) return;
+  const p = sel.focusNode.nodeType === 1 ? sel.focusNode.closest('p') : sel.focusNode.parentElement?.closest('p');
+  const pi = [...pr.children].indexOf(p);
+  if (pi >= 0 && pi !== ST.curPara) placeCaretAtPara(pi);
+});
+
+$('#paper').addEventListener('scroll', () => {
+  if (ST.activeCard && !ST.activeCard.pinned) closeCard();
+  else if (ST.activeCard?.pinned) {
+    const id = ST.activeCard.type === 'name' ? ST.activeCard.hit.id : null;
+    scanAndDraw();
+    if (id) {
+      const hit = ST.hits.find(h => h.id === id);
+      if (hit) openNameCard(hit, true, ST.activeCard.mode);
+    }
+  }
+}, { passive: true });
+
+new ResizeObserver(() => {
+  const pinnedId = ST.activeCard?.type === 'name' && ST.activeCard.pinned ? ST.activeCard.hit.id : null;
+  const mode = ST.activeCard?.mode || 'ok';
+  scanAndDraw();
+  if (pinnedId) {
+    const hit = ST.hits.find(h => h.id === pinnedId);
+    if (hit) openNameCard(hit, true, mode);
+  }
+}).observe($('#paper'));
+
+/* 初始化：打开即直接看到“星瑕”的便签小卡，同时可自由悬停其他所有名字 */
+renderDir();
+renderPanel();
+renderDemo();
+renderProse();
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  peekCase('per-full');
+}));
+</script>
+</body>
+</html>
