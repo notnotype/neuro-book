@@ -36,9 +36,9 @@ describe("约束", () => {
 
     const SIDES: ViewCatalog = new Map([["a", VIEW()], ["b", VIEW({location: "auxiliarybar", minimumSize: {width: 320}})]]);
     /** 按布局 store 的做法求解一次：收走、让位、投影。窗口高 900，没有主题的缝，IDE 布局（没有右轨）。 */
-    const solve = (doc: LayoutDoc, width: number) => {
+    const solve = (doc: LayoutDoc, width: number, catalog: ViewCatalog = SIDES) => {
         const extent = {width, height: 900};
-        const input = {doc, catalog: SIDES, viewportWidth: width, hideAuxiliaryRail: true};
+        const input = {doc, catalog, viewportWidth: width, hideAuxiliaryRail: true};
         const collapse = presentationCollapse(doc, extent, {...layoutProjectionOptions(input), order: collapseOrder(doc), focused: null});
         const options = layoutProjectionOptions({...input, removed: collapse.removed, squeezed: collapse.squeezed});
         const yielded = yieldedAuxiliaryWidth(doc, options, extent);
@@ -108,6 +108,31 @@ describe("约束", () => {
         expect(second.side).toBeLessThan(275);
         expect(at(1000)).toMatchObject({side: 275, aux: 0});
         expect(at(700)).toEqual({side: 0, editor: 652, aux: 0});
+    });
+
+    it("右栏按当前容器里视图声明的最小宽收：声明 320 的放不下就整个收走，没声明的还能收窄到 160；窗口变宽回到原来的宽，文档不改（输出 6、10）", () => {
+        // 1180 宽、左右分屏：活动栏、侧栏与两列编辑区之外不到 320。
+        const wide = splitEditor(defaultLayoutDoc(SIDES), "right");
+        const before = structuredClone(wide);
+        const aux = panelOf(wide, "b");
+        const original = solve(wide, 1600).widthOf(aux);
+        expect(original).toBe(394);
+        const narrow = solve(wide, 1180);
+        expect(narrow.widthOf(aux)).toBe(0);
+        expect(narrow.widthOf(panelOf(wide, "a"))).toBe(275);
+        expect(narrow.widthOf("g0") + narrow.widthOf("g1")).toBeGreaterThan(720);
+        for (let width = 1600; width >= 700; width -= 20) {
+            const shown = solve(wide, width).widthOf(aux);
+            expect(shown === 0 || shown >= 320).toBe(true);
+        }
+        expect(solve(wide, 1600).widthOf(aux)).toBe(original);
+        expect(wide).toEqual(before);
+
+        const plain: ViewCatalog = new Map([["a", VIEW()], ["b", VIEW({location: "auxiliarybar"})]]);
+        const loose = splitEditor(defaultLayoutDoc(plain), "right");
+        const shown = solve(loose, 1180, plain).widthOf(panelOf(loose, "b"));
+        expect(shown).toBeGreaterThanOrEqual(160);
+        expect(shown).toBeLessThan(320);
     });
 
     it("以前存的窄侧栏（160 到 199）读进来按 200 呈现，记录照旧合法、不改写（输出 6）", () => {

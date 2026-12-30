@@ -10,8 +10,13 @@ export const MESSAGES_HEAD_BAND = 44;
 export const MESSAGES_FLOAT_SIZE = {width: 840, height: 620} as const;
 
 /**
+ * 对话的最小宽（叶宽，CSS px；docs/specs/agent/conversation.md 输出 57）：右栏放着它时到这里就停，窗口再窄就收走整个右栏。侧轨展开时聊天区的下限是同一个数。
+ */
+export const MESSAGES_MINIMUM_WIDTH = 320;
+
+/**
  * 消息视图段展开的宽度（docs/specs/agent/conversation.md 输出 57 的“展开”）：缺省 300，200 到 420，展开时聊天区至少 320。常驻：切到同一栏的
  * “会话”视图时 bot 头像还在侧轨上（docs/specs/ui/workbench-layout.md 输出 50 的“常驻的视图段”）。
  * 独立浮窗态由消息视图自持 QQ 式双栏布局（`floatingEdge: false`），不再挂旧的右缘 48px 窄条。
  */
-export const MESSAGES_RAIL_BOUNDS: ViewRailBounds = {width: 300, minimum: 200, maximum: 420, chatMinimum: 320, persistent: true, floatingEdge: false};
+export const MESSAGES_RAIL_BOUNDS: ViewRailBounds = {width: 300, minimum: 200, maximum: 420, chatMinimum: MESSAGES_MINIMUM_WIDTH, persistent: true, floatingEdge: false};
