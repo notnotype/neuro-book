@@ -143,7 +143,7 @@ function leave(action: () => void): void {
 .annotations-menu__title {
     font-family: var(--font-display);
     font-size: 15px;
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-strong);
 }
 
 .annotations-menu__row {
