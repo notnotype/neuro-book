@@ -54,7 +54,7 @@ owners:
     - `nbook.search.open-replace`：参数 `{query?: string}`，无默认全局键位（不占用 `Mod+Shift+H`），`when: nbook.search/projectBound`，`effect: "read"`。
     - `nbook.search.next-hit` / `nbook.search.previous-hit`：参数 `{}`，`when: nbook.search/projectBound` 且 `nbook.search/hasSession`，`effect: "read"`。
   - 编辑器页面 `nbook.search.page`（向 `editor.pages` 贡献，挂载 `SearchPage`）：支持经「在侧边展开对照页」在编辑组或侧边组（`group: "side"`）常驻对照，与居中双栏光学大浮窗 `SearchDialog`（向 `workbench.overlays` 贡献）共用同一会话控制器。
-  - 工作台入口：向标题栏“编辑”菜单（`3_search` 节）贡献「在全书中查找」「在全书中替换」，向“章节”视图标题栏（`nbook.canon.chapters`）贡献行内查找按钮（写作景与 IDE 均可见），向 IDE 标题栏右侧条目区贡献「全书查找」入口，同时支持全局快捷键 `Mod+Shift+F` 与命令面板唤起。
+  - 工作台入口：向标题栏“编辑”菜单（`3_search` 节）贡献「在全书中查找」「在全书中替换」，目录视图（`nbook.canon.chapters`）在“更多”菜单与查找时的底栏里给出「在全书中查找」（写作景与 IDE 均可见，后者带着已输入的词），向 IDE 标题栏右侧条目区贡献「全书查找」入口，同时支持全局快捷键 `Mod+Shift+F` 与命令面板唤起。
 - **传输尺寸前置约束**：所有远程方法的编码后请求与回包字节（`encodedBytes`）不超过业务预算 `384 KiB`（硬上限低于 RPC 单帧 `1 MiB`）。
 
 ## 输出与可观察行为
@@ -119,7 +119,7 @@ owners:
 19. **编辑器命中定位与无框 `F3`/`Esc` 接力**：通过 `searchClientKey.openTarget` 打开文档目标时，向 `nbook.editor.open` 传入 `mode: "permanent"` 与结构化 `revealHit: {rawStart, rawEnd, matchedText, matchCase}`（其中 `matchedText` 为本次命中的实际可见字面文本，不传正则原串）；源码编辑器选中对应行列区间并居中滚动，富文本编辑器映射至对应块内选区、滚至视口 `35%` 处并点亮 `MarkdownFind` 命中装饰而不弹出右上角查找框，此时在正文中按 `F3` / `Shift+F3` 可继续步进章内同类命中、按 `Escape` 清除查找装饰（[`workbench.editor`](../workbench/editor.md) 输出 81、82）。
 
 20. **居中双栏光学大浮窗与侧边分屏对照页（Phase 2 界面）**：
-    - `Mod+Shift+F`（或命令面板、编辑菜单、写作景/IDE 章节视图标题栏、IDE 标题栏入口）打开居中双栏单层光学毛玻璃大浮窗 `SearchDialog`（内层全部使用纯不透明纸墨色阶，严禁嵌套模糊、左边框装饰色条、Tab 彩色上边框与中文斜体），关闭重开完整保留会话原位记忆；
+    - `Mod+Shift+F`（或命令面板、编辑菜单、目录视图的“更多”菜单与查找底栏、IDE 标题栏入口）打开居中双栏单层光学毛玻璃大浮窗 `SearchDialog`（内层全部使用纯不透明纸墨色阶，严禁嵌套模糊、左边框装饰色条、Tab 彩色上边框与中文斜体），关闭重开完整保留会话原位记忆；
     - 顶部提供三域分段切换、直接平铺的一键引号分段控件（`全部正文 | 仅引号内（台词） | 仅引号外（叙述）`）、分卷限定与渐进式「精确条件」下拉菜单；
     - 全书阅读序热力谱按 `binder.xml` 分卷展示纯整数提及密度柱、右上角自动诊断连续断档提醒（并以浅斜纹标示断档区与无文件空章），点击热力柱经 `jumpToChapterId` 直跳目标章；
     - 命中设定条目时左栏置顶设定实体智能卡及带勾选标记、各自命中计数与可选马甲/称呼语境标注的别名联动芯片；右栏以书籍稿面排版（`--font-display`、`34em` 版心）展示含章名与字数/段数的前后三段语境及「跳入正文」；

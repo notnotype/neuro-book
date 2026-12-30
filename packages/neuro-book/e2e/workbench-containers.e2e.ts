@@ -396,14 +396,14 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         const tall = (await box(page, upper)).height;
         // 点标题收起、再点展开。
         await collapseButton(page, upperView).click();
-        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(36);
         await expect(collapseButton(page, upperView)).toHaveAttribute("aria-expanded", "false");
         await collapseButton(page, upperView).click();
         await expect.poll(async () => (await box(page, upper)).height).toBe(tall);
         // Enter 是按钮的点击，同样切换；焦点在标题上。
         await collapseButton(page, upperView).focus();
         await page.keyboard.press("Enter");
-        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(36);
         await expect(collapseButton(page, upperView)).toBeFocused();
         await page.keyboard.press("Enter");
         await expect.poll(async () => (await box(page, upper)).height).toBe(tall);
@@ -464,7 +464,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         // 点上面那一节展开：它按份额长出来，垫底的那一节缩回标题行，这一列的上下边不动。
         const [top, bottom] = [(await box(page, upper)).y, (await box(page, lower)).y + (await box(page, lower)).height];
         await collapseButton(page, upperView).click();
-        await expect.poll(async () => (await box(page, lower)).height).toBe(32);
+        await expect.poll(async () => (await box(page, lower)).height).toBe(36);
         expect((await box(page, upper)).y).toBe(top);
         const settled = await box(page, lower);
         expect(settled.y + settled.height).toBe(bottom);
@@ -494,11 +494,11 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         expect(Math.abs(open1.label!.center - open1.head!.center)).toBeLessThanOrEqual(1);
         // 收起前后标记与标题的横坐标不变。
         await collapseButton(page, EXPLORER).click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(36);
         const folded = await measure();
         expect([folded.chevron!.left, folded.label!.left]).toEqual([open1.chevron!.left, open1.label!.left]);
         await collapseButton(page, EXPLORER).click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBeGreaterThan(46);
+        await expect.poll(async () => (await box(page, explorer)).height).toBeGreaterThan(36);
 
         // 按钮悬停才出：指针在别处、焦点不在头里时透明；指针移到这块面板上显示。
         const frameActions = page.locator(`[data-panel-head="${explorer}"] [data-hover-actions="frame"]`);
@@ -556,7 +556,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         const before = await instances();
         // 一个收成标题行：样例乙。
         await collapseButton(page, B).click();
-        await expect.poll(async () => (await box(page, lower)).height).toBe(32);
+        await expect.poll(async () => (await box(page, lower)).height).toBe(36);
         await expect.poll(async () => (await saved(page))?.panels[lower]?.collapsed).toBe(true);
         const heights = async () => [(await box(page, upper)).height, (await box(page, lower)).height];
         const expected = await heights();

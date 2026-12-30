@@ -21,7 +21,7 @@ import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures"
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {collapseAllButton, collapseSection, expandRow, explorerRow, sectionTitle, viewTree, widenSidebar} from "./support/explorer";
 import type {SeededSession} from "./support/seed-sessions";
-import {sessionMark, sessionRow, sessionSearch, sessionsAction, sessionsButton, sessionsEmpty, sessionsError, sessionsFooter, sessionsView, setSessionLog, setSessionScope, shownSessions, WHEEL_TO_END, wheelSessions} from "./support/sessions-view";
+import {sessionMark, sessionRow, sessionSearch, sessionsAction, sessionsButton, sessionsEmpty, sessionsError, sessionsFooter, sessionsScope, sessionsView, setSessionLog, setSessionScope, shownSessions, WHEEL_TO_END, wheelSessions} from "./support/sessions-view";
 
 const run = promisify(execFile);
 
@@ -72,8 +72,6 @@ async function openAtOpenScope(page: Page, url: string): Promise<void> {
     await enterIdeMode(page);
     await expect(sessionsView(page)).toHaveAttribute("data-session-scope", "open");
 }
-
-const sectionLabel = (page: Page): Locator => sectionTitle(page, "sessions").locator(".workbench-panel-head__label");
 
 const exists = (path: string): Promise<boolean> => lstat(path).then(() => true, () => false);
 
@@ -127,39 +125,32 @@ test.describe("全部会话：范围、分批、搜索、失败与重试", () =>
         if (tmp !== "") await rm(tmp, {recursive: true, force: true});
     });
 
-    test("缺省只列开着的对话：有会话也不列，给“新对话”“查看全部”；会话日志开关缺省关着；“查看全部”切到全部、标题写“会话（全部）”", async ({page}) => {
+    test("缺省只列开着的对话：有会话也不列，给“新对话”“查看全部”；会话日志开关缺省关着；“查看全部”切到全部、标题行里选中“全部”", async ({page}) => {
         await openBook(page, server.url);
         await expect(sessionsView(page)).toHaveAttribute("data-session-scope", "open");
-        await expect(sectionLabel(page)).toHaveText("会话");
-        await expect(sessionsEmpty(page, "open")).toContainText("没有开着的对话");
+        await expect(sectionTitle(page, "sessions")).toHaveAccessibleName("会话");
+        await expect(sessionsEmpty(page, "open")).toContainText("暂无开着的对话");
         await expect(sessionsButton(page, "new")).toBeVisible();
         await expect(sessionsButton(page, "view-all")).toBeVisible();
         await expect(sessionsView(page).locator("[data-explorer-row]")).toHaveCount(0);
-        await expect(sessionsAction(page, "toggle-all-sessions")).toHaveAttribute("aria-pressed", "false");
+        await expect(sessionsScope(page, "open")).toHaveAttribute("aria-checked", "true");
         await expect(sessionsAction(page, "toggle-session-log")).toHaveAttribute("aria-pressed", "false");
 
         await sessionsButton(page, "view-all").click();
         await expect(sessionsView(page)).toHaveAttribute("data-session-scope", "all");
-        await expect(sessionsAction(page, "toggle-all-sessions")).toHaveAttribute("aria-pressed", "true");
-        await expect(sectionLabel(page)).toHaveText("会话（全部）");
+        await expect(sessionsScope(page, "all")).toHaveAttribute("aria-checked", "true");
         await expect(sessionRow(page, seededId(30))).toBeVisible();
     });
 
-    test("按下的“查看全部会话”在鼠标移开、焦点离开后仍显示，同组没按下的按钮隐去", async ({page}) => {
+    test("“已打开 / 全部”在鼠标移开、焦点离开后仍显示，标题动作隐去", async ({page}) => {
         await openBook(page, server.url);
         await setSessionLog(page, false);
         await setSessionScope(page, "all");
         // 焦点与指针都离开会话分节的头：点文件视图里的一行。
         await explorerRow(page, "project://a.md").click();
         await page.mouse.move(900, 500);
-        await expect.poll(() => opacityOf(sessionsAction(page, "toggle-all-sessions"))).toBe(1);
+        await expect.poll(() => opacityOf(sessionsScope(page, "all"))).toBe(1);
         await expect.poll(() => opacityOf(sessionsAction(page, "new-conversation"))).toBe(0);
-
-        // 对照：放开按下之后它和别的按钮一样隐去。
-        await setSessionScope(page, "open");
-        await explorerRow(page, "project://a.md").click();
-        await page.mouse.move(900, 500);
-        await expect.poll(() => opacityOf(sessionsAction(page, "toggle-all-sessions"))).toBe(0);
     });
 
     test("“全部”按最近活动排（子会话的活动算在父会话上），只列当前作品的顶层会话；内容不够一屏时不用滚就接着取到底", async ({page}) => {
@@ -239,9 +230,8 @@ test.describe("全部会话：范围、分批、搜索、失败与重试", () =>
         await page.reload();
         await enterIdeMode(page);
         await expect(sessionsView(page)).toHaveAttribute("data-session-scope", "all");
-        await expect(sessionsAction(page, "toggle-all-sessions")).toHaveAttribute("aria-pressed", "true");
+        await expect(sessionsScope(page, "all")).toHaveAttribute("aria-checked", "true");
         await expect(sessionsAction(page, "toggle-session-log")).toHaveAttribute("aria-pressed", "true");
-        await expect(sectionLabel(page)).toHaveText("会话（全部）");
 
         await setSessionLog(page, false);
         await setSessionScope(page, "open");

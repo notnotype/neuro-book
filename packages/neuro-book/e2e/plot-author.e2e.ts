@@ -124,7 +124,7 @@ test("验收 1：活动栏只有一个“故事”入口，里面上面一节“
         return {onTop: mark.contains(top), inside: face.left >= strip.left && face.right <= strip.right, aligned: own.left === plain.left};
     })).toEqual({onTop: true, inside: true, aligned: true});
     await openTable(page, "谁知道什么");
-    await expect(sidebarNav(page).locator(".plot-nav__name")).toHaveText(["因果网", "章节编排", "时间轴", "伏笔账本", "谁知道什么", "待定与约束", "目标表"]);
+    await expect.poll(() => sidebarNav(page).locator("[data-plot-nav-item]").evaluateAll((items) => items.map((item) => item.getAttribute("aria-label")))).toEqual(["因果网", "章节编排", "待定与约束", "时间轴", "伏笔账本", "谁知道什么", "目标表"]);
     await expect(sidebarNav(page).locator("[aria-current=\"page\"]")).toHaveAttribute("data-plot-nav-item", "secrets");
     await expect(page.locator("[data-entries-panel]")).toBeVisible();
     // 页面只有一级，标签下面不再有“设定 › …”那一行。

@@ -229,11 +229,11 @@ test.describe("有效可见", () => {
         await expect.poll(() => visibleTabs(page)).toEqual(expect.arrayContaining(["view:b", "view:d"]));
         await foldTitle(page, section("b")).click();
         await expect.poll(() => visibleTabs(page)).not.toContain("view:b");
-        expect((await rectOf(page, `[data-leaf='${section("b")}']`)).height).toBe(46);
+        expect((await rectOf(page, `[data-leaf='${section("b")}']`)).height).toBe(36);
         // 两节都收起：D 垫底、外框拉到底，仍不算可见（输出 11）。
         await foldTitle(page, section("d")).click();
         await expect.poll(() => visibleTabs(page)).not.toContain("view:d");
-        expect((await rectOf(page, `[data-leaf='${section("d")}']`)).height).toBeGreaterThan(32);
+        expect((await rectOf(page, `[data-leaf='${section("d")}']`)).height).toBeGreaterThan(36);
         await foldTitle(page, section("d")).click();
         await foldTitle(page, section("b")).click();
         await expect.poll(() => visibleTabs(page)).toEqual(expect.arrayContaining(["view:b", "view:d"]));
