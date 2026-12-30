@@ -127,7 +127,7 @@ test("标题栏回到书架的三个入口：书籍信息的左栏、文件菜�
 
     await open(page);
     await titlebar.locator("[data-titlebar-project]").click();
-    await page.getByRole("dialog").getByRole("button", {name: "回到书架"}).click();
+    await page.getByRole("dialog").getByRole("button", {name: "回到书架", exact: true}).click();
     await atShelf();
 
     await open(page);

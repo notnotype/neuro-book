@@ -104,23 +104,28 @@ const openPage = async (): Promise<void> => {
 };
 
 describe("书籍信息窗口", () => {
-    it("双击书名的第二下落在遮罩上不关窗；隔一会儿再点遮罩才关", async () => {
+    it("双击书名的第二下落在遮罩上不关窗；隔一会儿、或紧接着在别处点遮罩都会关", async () => {
         const {model} = await open();
-        /** 按事件自己的时刻派发：第二下离上一次按下多久由这里定。 */
-        const press = async (at: number): Promise<void> => {
+        /** 按事件自己的时刻与位置派发：第二下离上一次按下多久、多远由这里定。 */
+        const press = async (target: Element, at: number, x: number): Promise<void> => {
             for (const type of ["pointerdown", "pointerup"]) {
-                const event = new PointerEvent(type, {bubbles: true, button: 0});
+                const event = new PointerEvent(type, {bubbles: true, button: 0, clientX: x, clientY: 20});
                 Object.defineProperty(event, "timeStamp", {value: at});
-                need("[data-dialog-overlay]").dispatchEvent(event);
+                target.dispatchEvent(event);
             }
             await flushPromises();
         };
-        const first = new PointerEvent("pointerdown", {bubbles: true, button: 0});
-        Object.defineProperty(first, "timeStamp", {value: 10_000});
-        document.body.dispatchEvent(first);
-        await press(10_120);
+        const overlay = (): Element => need("[data-dialog-overlay]");
+        await press(document.body, 10_000, 60);
+        await press(overlay(), 10_120, 61);
         expect(model.open.value).toBe(true);
-        await press(12_000);
+        await press(overlay(), 12_000, 61);
+        expect(model.open.value).toBe(false);
+
+        model.toggle();
+        await flushPromises();
+        await press(need("[data-book-info-id]"), 20_000, 400);
+        await press(overlay(), 20_120, 20);
         expect(model.open.value).toBe(false);
     });
 

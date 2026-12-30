@@ -30,13 +30,16 @@ const open = computed(() => model.open.value);
 
 /**
  * 双击书名时，第二下落在刚铺开的遮罩上，不当成要关。比两次按下的事件时刻，不比处理它们的时刻：窗口挂载要一会儿，第二下常常排在后面才处理。
+ * 两下还要按在同一处：刚点完“继续编辑”马上去点遮罩，不是双击。
  */
 const DOUBLE_CLICK_MS = 400;
-let lastPress = Number.NEGATIVE_INFINITY;
+const DOUBLE_CLICK_PX = 8;
+let lastPress = {at: Number.NEGATIVE_INFINITY, x: 0, y: 0};
 let secondPress = false;
 function onPress(event: PointerEvent): void {
-    secondPress = event.timeStamp - lastPress < DOUBLE_CLICK_MS;
-    lastPress = event.timeStamp;
+    const {timeStamp: at, clientX: x, clientY: y} = event;
+    secondPress = at - lastPress.at < DOUBLE_CLICK_MS && Math.hypot(x - lastPress.x, y - lastPress.y) <= DOUBLE_CLICK_PX;
+    lastPress = {at, x, y};
 }
 
 function onRequestClose(reason: string): void {

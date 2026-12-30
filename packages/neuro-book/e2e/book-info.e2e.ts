@@ -44,7 +44,8 @@ test.use({viewport: {width: 1440, height: 900}});
 const titlebar = (page: Page) => page.locator("[data-workbench-titlebar]");
 const bookButton = (page: Page) => titlebar(page).locator("button.titlebar-book:not([inert] *)");
 const info = (page: Page) => page.locator("[data-book-info]");
-const guard = (page: Page) => page.locator("[data-book-info-guard]");
+/** 问话条一直在页面里，收起时没有 `data-on`、整条不可交互。 */
+const guard = (page: Page) => page.locator("[data-book-info-guard][data-on]");
 const identity = async (): Promise<unknown> => JSON.parse(await readFile(join(projectDir, ".nbook/project.json"), "utf8"));
 
 async function open(page: Page): Promise<void> {
