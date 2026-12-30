@@ -23,16 +23,16 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import {COMMANDS_POINT, commandServiceKey, MenuItemRegistry} from "nbook/plugins/commands/shared/contracts";
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
-import {CLOSE_PAGE_COMMAND, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_TITLE_POINT, OPEN_PAGE_COMMAND, validateEditorTitleItem} from "nbook/plugins/editor/shared/contracts";
-import type {EditorTitleItemDeclaration} from "nbook/plugins/editor/shared/contracts";
+import {CLOSE_PAGE_COMMAND, completeEditorPageDeclaration, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_VISIBLE_DOCUMENT_KEY, OPEN_PAGE_COMMAND, validateEditorPageContribution, validateEditorTitleItem} from "nbook/plugins/editor/shared/contracts";
+import type {EditorPageDeclaration, EditorTitleItemDeclaration} from "nbook/plugins/editor/shared/contracts";
 import {standaloneSettings} from "nbook/plugins/settings/testing/standalone";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
-import type {PublicState} from "nbook/plugins/state/shared/contracts";
+import type {PublicStateService} from "nbook/plugins/state/shared/contracts";
 import {statePlugin} from "nbook/plugins/state/shared/plugin";
 import {CANON_SCENE_ID, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
 
 import {ARRANGE_SCENE_ID} from "../shared/scenes";
-import {CHAPTER_CHEAT_PAGE, CHAPTER_CHEAT_VIEW, OPEN_CHAPTER_CHEAT_COMMAND, plotBrowserPlugin, TOGGLE_CHAPTER_CHEAT_COMMAND} from "./plugin";
+import {CHAPTER_CHEAT_PAGE, CHAPTER_CHEAT_VIEW, createPlotDocumentFollow, OPEN_CHAPTER_CHEAT_COMMAND, plotBrowserPlugin, TIMELINE_PAGE, TOGGLE_CHAPTER_CHEAT_COMMAND} from "./plugin";
 
 const silent = {error: () => undefined};
 let tmp = "";
@@ -64,13 +64,15 @@ async function startHarness() {
     const activeScene = ref<string>(WRITING_SCENE_ID);
     const sceneAuxView = ref<string>("");
     const activeDocument = ref<string>("");
+    const visibleDocument = ref<string>("");
     const activePageType = ref<string>("");
     const executed: Array<{readonly id: string; readonly args: unknown}> = [];
     const holder: {
         commands: CommandService | null;
-        state: PublicState | null;
+        state: PublicStateService | null;
         titleRegistry: MenuItemRegistry<EditorTitleItemDeclaration> | null;
-    } = {commands: null, state: null, titleRegistry: null};
+        pageDeclarations: ReadonlyMap<string, EditorPageDeclaration> | null;
+    } = {commands: null, state: null, titleRegistry: null, pageDeclarations: null};
 
     const recordCommand = (id: string) => ({
         run: (args: unknown) => {
@@ -116,15 +118,19 @@ async function startHarness() {
 
     const editorStub: PluginDefinition = {
         id: "nbook.editor",
-        contributionPoints: [{id: EDITOR_TITLE_POINT, implementation: "required", validate: validateEditorTitleItem}],
+        contributionPoints: [
+            {id: EDITOR_TITLE_POINT, implementation: "required", validate: validateEditorTitleItem},
+            {id: EDITOR_PAGES_POINT, implementation: "required", complete: completeEditorPageDeclaration, validate: validateEditorPageContribution},
+        ],
         entries: [{
             id: "browser",
             location: "browser",
             activationEvents: ["onStartup"],
             dependencies: [{key: commandServiceKey}, {key: publicStateKey}],
-            receives: [EDITOR_TITLE_POINT],
+            receives: [EDITOR_TITLE_POINT, EDITOR_PAGES_POINT],
             contributions: [
                 {capability: PUBLIC_STATE_POINT, id: EDITOR_ACTIVE_DOCUMENT_KEY, declaration: {type: "string", unready: ""}},
+                {capability: PUBLIC_STATE_POINT, id: EDITOR_VISIBLE_DOCUMENT_KEY, declaration: {type: "string", unready: ""}},
                 {capability: PUBLIC_STATE_POINT, id: EDITOR_ACTIVE_PAGE_TYPE_KEY, declaration: {type: "string", unready: ""}},
                 {capability: COMMANDS_POINT, id: OPEN_PAGE_COMMAND, declaration: cmdDecl("Open Page", pageArgs)},
                 {capability: COMMANDS_POINT, id: CLOSE_PAGE_COMMAND, declaration: cmdDecl("Close Page", pageArgs)},
@@ -134,11 +140,16 @@ async function startHarness() {
                 holder.commands = context.services.require(commandServiceKey);
                 holder.state = context.services.require(publicStateKey);
                 holder.titleRegistry = new MenuItemRegistry(context.declarations.list<EditorTitleItemDeclaration>(EDITOR_TITLE_POINT), context.signal);
+                holder.pageDeclarations = new Map(context.declarations.list<EditorPageDeclaration>(EDITOR_PAGES_POINT).map((item) => [item.id, item.declaration]));
                 return {
-                    receivers: {[EDITOR_TITLE_POINT]: holder.titleRegistry.receiver()},
+                    receivers: {
+                        [EDITOR_TITLE_POINT]: holder.titleRegistry.receiver(),
+                        [EDITOR_PAGES_POINT]: {published: () => undefined, revoke: () => undefined},
+                    },
                     contributions: {
                         [PUBLIC_STATE_POINT]: {
                             [EDITOR_ACTIVE_DOCUMENT_KEY]: {kind: "bound", read: () => activeDocument.value},
+                            [EDITOR_VISIBLE_DOCUMENT_KEY]: {kind: "bound", read: () => visibleDocument.value},
                             [EDITOR_ACTIVE_PAGE_TYPE_KEY]: {kind: "bound", read: () => activePageType.value},
                         },
                         [COMMANDS_POINT]: {
@@ -160,7 +171,7 @@ async function startHarness() {
         {identity, stopSignal: new AbortController().signal, emergency: () => undefined},
         {
             plugins: [diagnostics, statePlugin, ...settings.plugins, commandsPlugin, workbenchStub, editorStub, plotBrowserPlugin],
-            capabilities: [...settings.capabilities, {key: canonReadsKey, create: () => stubReads()}],
+            capabilities: [...settings.capabilities, {id: "test.canon-reads", key: canonReadsKey, create: () => stubReads()}],
             requiredPlugins: [diagnostics.id, commandsPlugin.id, plotBrowserPlugin.id],
             gates: [],
         },
@@ -185,11 +196,13 @@ async function startHarness() {
         activeScene,
         sceneAuxView,
         activeDocument,
+        visibleDocument,
         activePageType,
         executed,
         commands: holder.commands!,
         readBool,
         cheatTitleVisible,
+        pageDeclaration: (id: string) => holder.pageDeclarations?.get(id) ?? null,
     };
 }
 
@@ -273,5 +286,87 @@ describe("本章剧情编辑器标题动作与命令的场景隔离", () => {
             {id: CLOSE_PAGE_COMMAND, args: {id: CHAPTER_CHEAT_PAGE}},
             {id: "nbook.editor.focus", args: {}},
         ]);
+    });
+
+    it("IDE 本章剧情页声明为可恢复伴随页（restore + companion），刷新后仍跟随并排可见正文、关掉全部正文时会话内保留最后一章", async () => {
+        const h = await startHarness();
+        expect(h.pageDeclaration(CHAPTER_CHEAT_PAGE)).toMatchObject({restore: true, companion: true});
+
+        // IDE 模式刷新恢复：活动组停在分屏“本章剧情”页，activeDocument 为空串，并排正文经 visibleDocument 暴露
+        const activeDoc = ref("");
+        const visibleDoc = ref("project://manuscripts.binder/00002-用钱说话.md");
+        const pageType = ref<string>(CHAPTER_CHEAT_PAGE);
+        const follow = createPlotDocumentFollow({activeDocument: activeDoc, visibleDocument: visibleDoc, activePageType: pageType});
+        try {
+            expect(follow.followedChapterDocument.value).toBe("project://manuscripts.binder/00002-用钱说话.md");
+            expect(follow.lastDocument.value).toBe("project://manuscripts.binder/00002-用钱说话.md");
+
+            // 切到另一章正文后同步跟随新章，再次点回分屏“本章剧情”仍稳稳跟着新章
+            activeDoc.value = "project://manuscripts.binder/00001-开篇.md";
+            visibleDoc.value = "project://manuscripts.binder/00001-开篇.md";
+            pageType.value = "";
+            expect(follow.followedChapterDocument.value).toBe("project://manuscripts.binder/00001-开篇.md");
+
+            activeDoc.value = "";
+            pageType.value = CHAPTER_CHEAT_PAGE;
+            expect(follow.followedChapterDocument.value).toBe("project://manuscripts.binder/00001-开篇.md");
+
+            // 关掉全部正文后，同一会话内停在最后一章；全新会话（刷新后无可见正文）回到空态
+            visibleDoc.value = "";
+            expect(follow.followedChapterDocument.value).toBe("project://manuscripts.binder/00001-开篇.md");
+        } finally {
+            follow.dispose();
+        }
+
+        const freshEmpty = createPlotDocumentFollow({activeDocument: ref(""), visibleDocument: ref(""), activePageType: ref<string>(CHAPTER_CHEAT_PAGE)});
+        try {
+            expect(freshEmpty.followedChapterDocument.value).toBe("");
+        } finally {
+            freshEmpty.dispose();
+        }
+
+        // 写作景刷新后同样可借助 visibleDocument 保持按钮可用
+        h.mode.value = "scene";
+        h.activeScene.value = WRITING_SCENE_ID;
+        h.activeDocument.value = "";
+        h.visibleDocument.value = "project://manuscripts.binder/00002-用钱说话.md";
+        expect(h.readBool("nbook.plot/canToggleCheat")).toBe(true);
+    });
+
+    it("两组各开不同章，在第二组同组打开普通页面（如时间轴）后 lastDocument 与跟随保持在第二组的章，不误跳去第一组", async () => {
+        const ch5 = "project://manuscripts.binder/00005-第五章.md";
+        const ch2 = "project://manuscripts.binder/00002-第二章.md";
+        const activeDoc = ref(ch5);
+        const visibleDoc = ref(ch5);
+        const pageType = ref("");
+        const follow = createPlotDocumentFollow({activeDocument: activeDoc, visibleDocument: visibleDoc, activePageType: pageType});
+        try {
+            // 用户切到第二组写第 2 章
+            activeDoc.value = ch2;
+            visibleDoc.value = ch2;
+            expect(follow.lastDocument.value).toBe(ch2);
+            expect(follow.followedChapterDocument.value).toBe(ch2);
+
+            // 在第二组同组打开时间轴：activeDocument 变空串，editor.visibleDocument 回退到第一组的第 5 章
+            activeDoc.value = "";
+            pageType.value = TIMELINE_PAGE;
+            visibleDoc.value = ch5;
+            expect(follow.lastDocument.value).toBe(ch2);
+            expect(follow.followedChapterDocument.value).toBe(ch2);
+        } finally {
+            follow.dispose();
+        }
+
+        // 真实插件接线验证：在写作景非章文件上同组打开时间轴（visibleDocument 回退到另一组章节）时，canToggleCheat 保持为假
+        const h = await startHarness();
+        h.mode.value = "scene";
+        h.activeScene.value = WRITING_SCENE_ID;
+        h.activeDocument.value = "project://notes/memo.md";
+        h.visibleDocument.value = "project://notes/memo.md";
+        expect(h.readBool("nbook.plot/canToggleCheat")).toBe(false);
+        h.activeDocument.value = "";
+        h.activePageType.value = TIMELINE_PAGE;
+        h.visibleDocument.value = ch5;
+        expect(h.readBool("nbook.plot/canToggleCheat")).toBe(false);
     });
 });

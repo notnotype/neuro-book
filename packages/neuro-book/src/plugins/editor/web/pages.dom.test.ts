@@ -228,6 +228,7 @@ describe("Spec workbench.editor 输出 33：带参数与可恢复的页面", () 
         expect(validateEditorPageContribution(descriptor({instances: true, restore: true}))).toBeNull();
         expect(validateEditorPageContribution(descriptor({openOnFirstVisit: true, restore: true}))).toBeNull();
         expect(validateEditorPageContribution(descriptor({restore: true}))).toBeNull();
+        expect(validateEditorPageContribution(descriptor({restore: true, companion: true}))).toBeNull();
     });
 });
 

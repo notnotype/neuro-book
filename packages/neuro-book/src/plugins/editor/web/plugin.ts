@@ -40,7 +40,7 @@ import {codeEditorOptionsKey} from "./code/options";
 import type {CodeEditorOptions} from "./code/options";
 import {MONACO_LANGUAGES} from "./code/monaco-languages";
 import {CLOSE_COMMAND, copyTabPath, EDITOR_COMMAND_DECLARATIONS, editorCommands, reopenTabWith, SAVE_COMMAND, SPLIT_RIGHT_COMMAND} from "./commands";
-import {EditorPageRegistry} from "./pages";
+import {EditorPageRegistry, pageIdOf} from "./pages";
 import {editorWheelZoomKey} from "./wheel-zoom";
 import type {EditorWheelZoom} from "./wheel-zoom";
 import {continueRequestOf, withoutContinueParams} from "./continue-writing";
@@ -204,6 +204,10 @@ export const editorBrowserPlugin: PluginDefinition = {
                 pageHasBreadcrumbs: (tab) => pageSource.crumbs(tab, text).length > 0,
                 pageUncommitted: (tab) => pageSource.uncommitted(tab),
                 pageCommit: (tab) => pageSource.commit(tab),
+                pageCompanion: (tab) => {
+                    const id = pageIdOf(tab.address);
+                    return id !== null && pages.declaration(id)?.companion === true;
+                },
                 report,
             });
             context.signal.addEventListener("abort", () => session.dispose(), {once: true});
