@@ -8,7 +8,7 @@ import {rm} from "node:fs/promises";
 
 import {mount} from "@vue/test-utils";
 import {afterEach, beforeEach, describe, expect, it} from "vitest";
-import {nextTick, ref} from "vue";
+import {isRef, nextTick, ref} from "vue";
 import type {Component, Ref} from "vue";
 
 import type {Entry, WriteRequest} from "@notnotype/nb-canon";
@@ -17,6 +17,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
+import {createViewHead} from "nbook/plugins/workbench/web/views/view-head";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {BUILTIN_ENTRY_KINDS} from "../shared/components";
@@ -67,7 +68,7 @@ async function publish(canon: CanonClient, entries: Entry[]): Promise<Record<str
 }
 
 /** `broken` 为真的读取当场出错，同调用途中断了一样。 */
-async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS), broken: (method: string, input: unknown) => boolean = () => false): Promise<{world: CanonWorld; other: CanonNodeWindow; state: EntriesViewState; opened: string[]; failures: string[][]; notices: ReturnType<typeof createNotices>; parents: () => Array<string | null>; view: (visible?: Ref<boolean>) => ReturnType<typeof mount>}> {
+async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS), broken: (method: string, input: unknown) => boolean = () => false): Promise<{world: CanonWorld; other: CanonNodeWindow; state: EntriesViewState; opened: string[]; failures: string[][]; notices: ReturnType<typeof createNotices>; parents: () => Array<string | null>; view: (shown?: Ref<boolean> | ViewContext) => ReturnType<typeof mount>}> {
     venue = await canonNodeWorld(tmp);
     const mine = await venue.window("mine");
     const other = await venue.window("other");
@@ -83,9 +84,9 @@ async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS), broken:
     const host = createEntriesViewHost(EntryTree, {world, state, open: (id) => opened.push(id), create: {dialog: NewEntryDialog, call: client.call, notices, kinds, failed: (title, message) => failures.push([title, message])}});
     return {
         world, other, state, opened, failures, notices, parents,
-        // 给了 `visible` 时按工作台的做法给一份 `context`；不给时宿主按可见算。
-        view: (visible) => {
-            const context: ViewContext | undefined = visible === undefined ? undefined : {id: "nbook.canon.entries", generation: 1, visible, location: ref("sidebar")};
+        // 给了可见与否时按工作台的做法给一份 `context`；不给时宿主按可见算。
+        view: (shown) => {
+            const context: ViewContext | undefined = shown === undefined || !isRef(shown) ? shown : {id: "nbook.canon.entries", generation: 1, visible: shown, location: ref("sidebar")};
             const wrapper = mount(host, {props: context === undefined ? {} : {context}, global: {provide: provideText(port)}, attachTo: document.body});
             cleanups.push(() => wrapper.unmount());
             return wrapper;
@@ -96,6 +97,21 @@ async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS), broken:
 const rowTexts = (wrapper: ReturnType<typeof mount>): string[] => wrapper.findAll("[role='treeitem']").map((row) => row.text());
 
 describe("设定视图", () => {
+    it("和别的分节上下叠着时不接管标题行（那一行留给展开标记与“设定”两个字），工具条画在树的上面；单独一节时接管", async () => {
+        const {view} = await setup();
+        const context: ViewContext = {id: "nbook.canon.entries", generation: 2, visible: ref(true), location: ref("sidebar")};
+        const control = createViewHead(context, "start");
+        control.setFoldable(true);
+        const wrapper = view(context);
+        expect(control.head.claim.value).toBe(false);
+        await waitUntil("工具条画在自己这边", () => wrapper.find("[data-entries-modes]").exists());
+        expect(wrapper.get("[data-entries-actions]").find("[data-entries-find]").exists()).toBe(true);
+        control.setFoldable(false);
+        expect(control.head.claim.value).toBe(true);
+        control.setFoldable(true);
+        expect(control.head.claim.value).toBe(false);
+    });
+
     it("根下按分组列出；有子条目的展开时才读那一层；别处发布以后原地更新，展开状态还在", async () => {
         const {other, state, parents, view} = await setup();
         const star = person("星瑕");

@@ -25,8 +25,6 @@ import type {CanonReads} from "./reads";
 export {BUILTIN_COMPONENTS, CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, CANON_RECORDS_POINT, ORG_MAIN_PRESET, PERSON_COMPONENT, PERSON_MAIN_PRESET, REL_COMPONENT} from "./components";
 // 作者界面的贡献点（author-ui.md 输出 1、36，tags.md 的视图标签）：别的插件交界面时从这里取 id（跨插件只引对方的 shared/contracts.ts）。
 export {CANON_ENTRY_TABS_POINT} from "./entry-tabs";
-export {CANON_SIDEBAR_ITEMS_POINT} from "./sidebar-items";
-export type {SidebarItemDeclaration} from "./sidebar-items";
 export {CANON_TAG_VIEWS_POINT, CANON_TAGS_POINT} from "./tags";
 export type {TagContribution} from "./tags";
 // 条目种类的贡献点（author-ui.md 输入一节）：别的插件给一个种类追加默认的模块时用。
@@ -39,7 +37,12 @@ export const OPEN_ENTRY_COMMAND = "nbook.canon.open-entry";
 export const CANON_OPEN_CHAPTER_COMMAND = "nbook.canon.open-chapter";
 /** 新建一章并打开它（canon/author-ui.md 的命令表）；欢迎页的“新建章节”与命令面板都执行它。 */
 export const CANON_NEW_CHAPTER_COMMAND = "nbook.canon.new-chapter";
-/** 统一「故事」侧栏视图 id（原设定视图）；供剧情页面面包屑引用。 */
+/**
+ * 侧栏容器“故事”的 id（author-ui.md 输出 1）：上节“剧情”（`nbook.plot.nav`）与下节“设定”（`nbook.canon.entries`）的声明写 `container` 指向它。
+ * 声明在本插件的描述里：剧情插件没启用时容器照样在，里面只有“设定”。
+ */
+export const STORY_VIEW_CONTAINER = "nbook.story";
+/** 侧栏“设定”视图的 id。 */
 export const CANON_ENTRIES_VIEW_ID = "nbook.canon.entries";
 /** 侧栏“章节”视图的 id（目录：卷与章，点一章打开正文）。 */
 export const CANON_CHAPTERS_VIEW_ID = "nbook.canon.chapters";

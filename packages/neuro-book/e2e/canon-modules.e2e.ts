@@ -78,7 +78,7 @@ async function open(page: Page, project: string): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
-const tree = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
+const tree = (page: Page) => page.locator("[data-tool-entry=\"nbook.story\"]");
 const row = (page: Page, name: string): Locator => page.locator("[data-tree-id]").filter({hasText: new RegExp(`^${name}`, "u")}).first();
 /** 在前台的条目页：从关系点过去以后，前一个条目的页可能还在 DOM 里，只认看得见的那一个。 */
 const entryPage = (page: Page) => page.locator("[data-entry-page]:visible");

@@ -610,6 +610,11 @@ export interface ViewHead {
      * 视图把头画在内容顶上、给可拖的元素写 `data-window-drag`，右端按 CSS 变量 `--workbench-own-head-inset-end` 留出工作台盖上来的按钮。
      */
     readonly ownHead: Readonly<Ref<boolean>>;
+    /**
+     * 此刻面板头上有没有展开标记（工作台写，视图只读）：视图和同一容器里别的分节上下叠着、能收成标题行时为 true。不看 `claim`，所以视图可以据它
+     * 决定接不接管：叠着时那一行宜留给标记与标题。没给（工作台之外的替身）按 false。
+     */
+    readonly foldable?: Readonly<Ref<boolean>>;
 }
 
 /** 以上下文为键：视图手里只有 `context`，不另开一条注入通道。 */

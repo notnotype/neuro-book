@@ -56,7 +56,7 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     const sidebarView = sceneSidebarView(scene, ephemeral);
     const switchedSidebar = sidebarView !== null && sidebarView !== decl.sidebarTabs?.[0];
     const switchedContainer = switchedSidebar ? (regionSections(next, "sidebar").find((section) => section.viewId === sidebarView)?.container ?? null) : null;
-    const desiredSidebarContainer = switchedContainer ?? decl.sidebarContainer ?? null;
+    const desiredSidebarContainer = switchedContainer ?? sceneSidebarContainer(next, decl);
     const sidebarHiddenOverride = ephemeral.sidebarHidden[scene.id];
     const narrowViewport = viewportWidth > 0 && viewportWidth < 640;
     const sidebarHidden = sidebarHiddenOverride !== undefined
@@ -144,6 +144,9 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
                         removed.add(section.panel);
                     }
                 }
+                // 只剩一节时没有展开标记可点：在 IDE 模式里收成标题行的，这里照展开画，不然左岛只有一行标题、打不开。
+                const kept = sections.filter((section) => !removed.has(section.panel));
+                if (kept.length === 1) next = applyResult(next, setPanelCollapsed(next, kept[0]!.panel, false));
             }
         }
     }
@@ -199,6 +202,20 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         ...(stageAuxiliaryWidth === undefined ? {} : {stageAuxiliaryWidth}),
         ...(decl.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: decl.collapsedRailWidth}),
     };
+}
+
+/**
+ * 场景的左岛看哪个容器：声明的那个。场景只要其中几个视图（`visibleViews`）、而用户在 IDE 模式里把它们都拖去了侧栏的别的容器时，跟到那里；
+ * 不跟的话声明的容器里只剩场景不要的分节，会照样画出来。侧栏里一个都没有（拖去别的区域、浮着）时没有可看的，左岛缺省收着。
+ */
+function sceneSidebarContainer(doc: LayoutDoc, decl: SceneEntry["declaration"]): string | null {
+    const declared = decl.sidebarContainer ?? null;
+    const wanted = new Set(decl.visibleViews ?? []);
+    if (declared === null || wanted.size === 0) return declared;
+    const sections = regionSections(doc, "sidebar");
+    const hosting = sections.filter((section) => section.viewId !== null && wanted.has(section.viewId)).map((section) => section.container);
+    if (hosting.length > 0) return hosting.includes(declared) ? declared : hosting[0]!;
+    return sections.some((section) => section.container === declared) ? null : declared;
 }
 
 function addRegionPanels(doc: LayoutDoc, region: PanelName, target: Set<string>): void {

@@ -8,6 +8,9 @@ import {timelineGroups, timelineLane, timelineVolumes} from "nbook/plugins/plot/
 import {chapterIndex} from "nbook/plugins/plot/web/labels";
 import type GoalGroup from "nbook/plugins/plot/web/components/GoalGroup.vue";
 import type HubBar from "nbook/plugins/plot/web/components/HubBar.vue";
+import type PlotNavView from "nbook/plugins/plot/web/components/PlotNavView.vue";
+import type {AuditStats} from "nbook/plugins/plot/web/nav-items";
+import {TIMELINE_PAGE} from "nbook/plugins/plot/shared/sidebar";
 import type KnowingMark from "nbook/plugins/plot/web/components/KnowingMark.vue";
 import type ReadFailure from "nbook/plugins/plot/web/components/ReadFailure.vue";
 
@@ -32,6 +35,16 @@ function timeline(lens: "volume" | "person" | "object") {
     const lanes = sample.rows.map((row) => timelineLane(row, index, sample.now));
     return {groups: timelineGroups(lanes, lens, sample.names), lens, names: sample.names, from: 1, to: 120, volumes: timelineVolumes(sample.binder, index), now: sample.now};
 }
+
+/** “剧情”分节的数：写了一段时间的长篇，有冲突、有超期。 */
+const auditStats: AuditStats = {
+    timeline: {nodes: 36, beats: 39, conflicts: 2},
+    ledger: {unpaid: 12, silent: 3, all: 18},
+    secrets: {all: 7, misbelieves: 2},
+    decisions: {pending: 5, overdue: 1, decided: 9},
+    goals: {active: 14},
+};
+const noStats: AuditStats = {timeline: null, ledger: null, secrets: null, decisions: null, goals: null};
 
 /** 剧情侧的几个零件（plot 插件，docs/specs/plot/author-ui.md 输出 1、8、12、14）：场景用带剧情数据的星瑕样本里的样子手写。 */
 export const fixtures: LabFixture[] = [
@@ -119,6 +132,17 @@ export const fixtures: LabFixture[] = [
             {id: "quiet-english", label: "跟着小字走，英文", input: {props: {degree: "misbelieves", label: "Believes something false", quiet: true}}},
         ],
         load: async () => (await import("./KnowingMarkFixture.vue")).default,
+    }),
+    defineLabFixture<typeof PlotNavView>({
+        component: "PlotNavView",
+        scenes: [
+            {id: "sample", label: "有数：时间冲突与超期的待定是警告色，时间轴是当前页", input: {props: {stats: auditStats, bound: true, activePage: TIMELINE_PAGE}}},
+            {id: "loose", label: "时间轴一拍都没落格，没有要处理的", input: {props: {stats: {...auditStats, timeline: {nodes: 0, beats: 39, conflicts: 0}, decisions: {pending: 5, overdue: 0, decided: 9}}, bound: true, activePage: ""}}},
+            {id: "empty", label: "新书：都写说明句，不画 0", input: {props: {stats: noStats, bound: true, activePage: ""}}},
+            {id: "unbound", label: "没有打开作品", input: {props: {stats: noStats, bound: false, activePage: ""}}},
+            {id: "sample-english", label: "英文界面", input: {props: {stats: auditStats, bound: true, activePage: TIMELINE_PAGE}}},
+        ],
+        load: async () => (await import("./PlotNavViewFixture.vue")).default,
     }),
     defineLabFixture<typeof HubBar>({
         component: "HubBar",

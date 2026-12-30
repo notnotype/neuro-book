@@ -1,12 +1,15 @@
 import type {PluginDescriptor} from "nbook/manifest";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 import {evalObject} from "nbook/plugins/agent/shared/contracts";
+import {WORKBENCH_VIEW_CONTAINERS_POINT} from "nbook/plugins/workbench/shared/contracts";
 
 import {BUILTIN_COMPONENTS, BUILTIN_ENTRY_KINDS, CANON_COMPONENTS_POINT} from "./shared/components";
+import {STORY_VIEW_CONTAINER} from "./shared/contracts";
 import {CANON_ENTRY_KINDS_POINT} from "./shared/entry-kinds";
 import {BUILTIN_TAG_DECLARATIONS, BUILTIN_VIEW_TAGS, CANON_TAGS_POINT} from "./shared/tags";
 import {canonSettings} from "./shared/settings";
 import {CANON_OBJECT_DOCS} from "./shared/agent-object-docs";
+import {canonText} from "./shared/text";
 
 /**
  * 世界引擎（docs/specs/canon/）：项目入口拥有这部作品的世界，经远程服务给浏览器与服务端用；浏览器入口按调用方
@@ -17,6 +20,8 @@ export const descriptor: PluginDescriptor = {
     version: PRODUCT_VERSION,
     locations: ["project", "server", "browser"],
     contributions: [
+        // 侧栏容器“故事”：排在“项目”（0）与“章节”（20）之间。
+        {capability: WORKBENCH_VIEW_CONTAINERS_POINT, id: STORY_VIEW_CONTAINER, declaration: {title: canonText("viewContainers.story.title"), icon: "i-lucide-book-open", location: "sidebar", order: 10}},
         ...BUILTIN_COMPONENTS.map(({id, ...declaration}) => ({capability: CANON_COMPONENTS_POINT, id, declaration})),
         ...BUILTIN_ENTRY_KINDS.map(({id, declaration}) => ({capability: CANON_ENTRY_KINDS_POINT, id, declaration})),
         ...[...BUILTIN_TAG_DECLARATIONS, ...BUILTIN_VIEW_TAGS].map(({id, declaration}) => ({capability: CANON_TAGS_POINT, id, declaration})),

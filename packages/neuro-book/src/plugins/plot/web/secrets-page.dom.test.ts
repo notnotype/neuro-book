@@ -29,7 +29,7 @@ import {plotProjectPlugin} from "../backend/plugin";
 import {descriptor} from "../plugin";
 import {addRow, drafts} from "../testing/world";
 import type {SecretsPageState} from "./pages";
-import {CANON_ENTRIES_VIEW_ID} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRIES_VIEW_ID, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
 import {plotBrowserPlugin, SECRETS_PAGE} from "./plugin";
 import {plotCatalogs} from "./text";
 
@@ -112,18 +112,18 @@ describe("谁知道什么", () => {
         // 换分段时读取层先接着显示上一份结果，等行数变了再看留下的是哪几行。
         await waitUntil("筛过", () => wrapper.findAll("[data-secret-row]").length === 2);
         expect(wrapper.findAll("[data-secret-row] th").map((th) => th.text().replace(/保密|绝密/gu, ""))).toEqual(["哥哥就是星瑕", "那几年是被软禁"]);
-        expect(page.breadcrumbs!(undefined)?.map((crumb) => port.t(crumb.label))).toEqual(["故事", "谁知道什么"]);
-        expect(page.breadcrumbs!(undefined)?.[0]?.command).toEqual({id: "nbook.view.open", args: {viewId: CANON_ENTRIES_VIEW_ID}});
+        // 页面只有一级：不给面包屑，编辑器就不画那一行。
+        expect(page.breadcrumbs).toBeUndefined();
     });
 
-    it("统一「故事」侧栏：顶部 6 个总览入口（含因果网、章节编排与时间轴）与默认展开的人物分组", async () => {
+    it("侧栏“设定”是“故事”容器的下面一节，里面没有剧情的入口；目标条目不进条目树", async () => {
         const {standIn} = await setup();
         const view = standIn.view(CANON_ENTRIES_VIEW_ID);
-        expect(view.declaration).toMatchObject({location: "sidebar"});
+        expect(view.declaration).toMatchObject({container: STORY_VIEW_CONTAINER, location: "sidebar"});
         const wrapper = mount(await view.implementation.load(), {global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
         await waitUntil("人物出来", () => wrapper.text().includes("星瑕"), {timeoutMs: 10_000});
-        expect(wrapper.findAll("[data-sidebar-item]").map((button) => button.text().trim())).toEqual(["因果网", "章节编排", "时间轴", "伏笔账本", "谁知道什么", "待定与约束"]);
+        for (const name of ["因果网", "章节编排", "时间轴", "伏笔账本", "谁知道什么", "待定与约束"]) expect(wrapper.text()).not.toContain(name);
         // 目标条目在默认条目树中隐藏（hiddenInTree: true）。
         expect(wrapper.text()).not.toContain("不让妹妹发现");
     });

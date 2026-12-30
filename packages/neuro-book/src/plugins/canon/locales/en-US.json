@@ -30,10 +30,14 @@
             "title": "Pick World Line"
         }
     },
+    "viewContainers": {
+        "story": {
+            "title": "Story"
+        }
+    },
     "views": {
         "entries": {
-            "title": "Story",
-            "overviewLabel": "Story overview"
+            "title": "Lore"
         },
         "pending": {
             "title": "Pending"

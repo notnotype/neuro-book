@@ -58,9 +58,9 @@ async function open(page: Page): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
-const storyEntry = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
+const storyEntry = (page: Page) => page.locator("[data-tool-entry=\"nbook.story\"]");
 const legacyPlotEntry = (page: Page) => page.locator("[data-tool-view=\"nbook.plot.sidebar\"]");
-const sidebarNav = (page: Page) => page.locator("[data-sidebar-items]");
+const sidebarNav = (page: Page) => page.locator("[data-plot-nav]");
 const plotPage = (page: Page, table: "secrets" | "ledger" | "decisions" | "goals") => page.locator(`[data-plot-page="${table}"]`);
 const entryPage = (page: Page) => page.locator("[data-entry-page]");
 const activeTabLabel = (page: Page) => page.locator("[data-editor-tab][aria-selected=\"true\"] [data-editor-tab-label]");
@@ -80,7 +80,7 @@ async function personCell(page: Page, secret: string, person: string): Promise<L
     return secretRow(page, secret).locator("th, td").nth(column);
 }
 
-/** 显示统一「故事」侧栏，点顶部无框总览入口。 */
+/** 显示侧栏“故事”，在上面的“剧情”一节里点一项。 */
 async function openTable(page: Page, title: string): Promise<void> {
     if (!(await sidebarNav(page).isVisible())) await storyEntry(page).click();
     await expect(sidebarNav(page)).toBeVisible();
@@ -91,7 +91,7 @@ async function openTable(page: Page, title: string): Promise<void> {
 /** 从设定视图点开人物或秘密的条目页（秘密在主体下面）。 */
 async function openEntry(page: Page, name: string, parents: readonly string[]): Promise<void> {
     const row = (label: string) => page.locator("[data-tree-id]").filter({hasText: new RegExp(`^${label}`, "u")}).first();
-    if (!(await row(parents[0]!).isVisible())) await page.locator("[data-tool-view=\"nbook.canon.entries\"]").click();
+    if (!(await row(parents[0]!).isVisible())) await page.locator("[data-tool-entry=\"nbook.story\"]").click();
     for (const folder of parents) {
         const item = row(folder);
         await expect(item).toBeVisible();
@@ -105,13 +105,16 @@ async function openEntry(page: Page, name: string, parents: readonly string[]): 
 }
 
 
-test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧栏列六项无框总览（含因果网、章节编排与时间轴）；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
+test("验收 1：活动栏只有一个“故事”入口，里面上面一节“剧情”列两张画布与五张核查表、下面一节“设定”只有条目树；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
     await open(page);
     await expect(legacyPlotEntry(page)).toHaveCount(0);
     await expect(storyEntry(page)).toBeVisible();
     await openTable(page, "谁知道什么");
-    await expect(sidebarNav(page).getByRole("button")).toHaveText(["因果网", "章节编排", "时间轴", "伏笔账本", "谁知道什么", "待定与约束"]);
-    await expect(sidebarNav(page).getByRole("button", {name: "谁知道什么", exact: true})).toHaveAttribute("data-active", "true");
+    await expect(sidebarNav(page).locator(".plot-nav__name")).toHaveText(["因果网", "章节编排", "时间轴", "伏笔账本", "谁知道什么", "待定与约束", "目标表"]);
+    await expect(sidebarNav(page).locator("[aria-current=\"page\"]")).toHaveAttribute("data-plot-nav-item", "secrets");
+    await expect(page.locator("[data-entries-panel]")).toBeVisible();
+    // 页面只有一级，标签下面不再有“设定 › …”那一行。
+    await expect(page.locator("[data-editor-page-breadcrumbs]")).toHaveCount(0);
     const table = plotPage(page, "secrets");
     await expect(table.locator("[data-secret-row]")).toHaveCount(5);
     await expect(table.locator("th[scope=\"rowgroup\"]")).toHaveText(["关于「星瑕」", "关于「父母」"]);

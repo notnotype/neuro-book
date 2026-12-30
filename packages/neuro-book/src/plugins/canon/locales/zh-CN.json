@@ -30,10 +30,14 @@
             "title": "选看哪条线"
         }
     },
+    "viewContainers": {
+        "story": {
+            "title": "故事"
+        }
+    },
     "views": {
         "entries": {
-            "title": "故事",
-            "overviewLabel": "故事总览"
+            "title": "设定"
         },
         "pending": {
             "title": "待处理"

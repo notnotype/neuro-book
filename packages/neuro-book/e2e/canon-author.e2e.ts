@@ -59,7 +59,7 @@ async function open(page: Page): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
-const tree = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
+const tree = (page: Page) => page.locator("[data-tool-entry=\"nbook.story\"]");
 const row = (page: Page, name: string): Locator => page.locator("[data-tree-id]").filter({hasText: new RegExp(`^${name}`, "u")}).first();
 /** 活动组里挂着的条目页（页面标签只在所在组的活动标签时挂载）。 */
 const entryPage = (page: Page) => page.locator("[data-entry-page]");
@@ -120,7 +120,7 @@ test("验收 1：设定树与条目页：马甲在本体下面、标签标题与
     // 不能按入口判断；状态栏的面板开关写着“显示面板”。
     await expect(statusBar(page).getByText("显示面板")).toBeVisible();
     await expect(page.locator("[data-pending-view]")).toHaveCount(0);
-    await expect(crumbs(page)).toHaveText(["故事", "人物", "星瑕"]);
+    await expect(crumbs(page)).toHaveText(["设定", "人物", "星瑕"]);
     await expect(positionSelect(page)).toHaveText(/第 3 章末尾/u);
 
     // 马甲“哥哥”挂在星瑕下面；它的面包屑多一级，点其中的“星瑕”回到星瑕的页。
@@ -128,7 +128,7 @@ test("验收 1：设定树与条目页：马甲在本体下面、标签标题与
     if ((await star.getAttribute("aria-expanded")) !== "true") await star.locator("[data-tree-toggle]").click();
     await row(page, "哥哥").click();
     await expect(activeTabLabel(page)).toHaveText("哥哥");
-    await expect(crumbs(page)).toHaveText(["故事", "人物", "星瑕", "哥哥"]);
+    await expect(crumbs(page)).toHaveText(["设定", "人物", "星瑕", "哥哥"]);
     await crumbs(page).filter({hasText: "星瑕"}).click();
     await expect(activeTabLabel(page)).toHaveText("星瑕");
     // 先看“全部模块”，一个模块一张活页卡；人物的分页在文字前面（输出 9）。

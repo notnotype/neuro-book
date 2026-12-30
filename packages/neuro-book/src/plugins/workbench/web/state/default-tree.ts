@@ -5,12 +5,12 @@
 import {GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
 import {barOfRef, barRef, findTreeNode, isContainerAnchor, openPanelAtEdge, panelRef, REGION_ORIENTATION, removeTab, setActiveContainer, setContainerEntries, setSiblingShares, tabKey, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {GridExtent, GridOrientation} from "@notnotype/nb-layout";
-import type {LayoutBar, LayoutDoc, PanelName, PanelRecord} from "@notnotype/nb-workbench-layout";
+import type {LayoutBar, LayoutDoc, LayoutEdgeTarget, PanelName, PanelRecord} from "@notnotype/nb-workbench-layout";
 
 import {IMPLICIT_CONTAINER_PREFIX} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
 import {SHELL_ACTIVITYBAR_WIDTH, SHELL_SIZE_DEFAULTS, SHELL_STATUSBAR_HEIGHT} from "../shell/sizes";
-import {containerRegion, NO_CONTAINERS, regionAnchor, sectionLanding, settleContainers, viewHome} from "./containers";
+import {containerRegion, implicitContainerOf, NO_CONTAINERS, regionAnchor, regionSections, sectionLanding, settleContainers, viewHome} from "./containers";
 import type {ContainerCatalog, ViewHome} from "./containers";
 import {createLayoutPolicy} from "./layout-constraints";
 import {viewKey} from "./layout-present";
@@ -164,6 +164,49 @@ function retireReplacedViews(doc: LayoutDoc, catalog: ViewCatalog): LayoutDoc {
     return next;
 }
 
+/**
+ * 后来才写 `container` 的内置视图（views.md 输出 26 的“迁入声明的容器”）：旧记录里它们在自己的隐式容器里，不迁的话会和声明的容器各占一个入口。
+ * 别的视图不迁：归属只按声明定一次，在隐式容器里可能是因为那时声明容器的插件没启用（输出 16）。
+ */
+const REHOMED_VIEWS: readonly string[] = ["nbook.canon.entries"];
+
+/**
+ * 把 `REHOMED_VIEWS` 的隐式容器整个改名成声明的容器：分节、入口的位置、是不是当前容器都照旧，用户并进这个入口的别的分节一起跟过去。
+ * 用户已经把视图拖去别的容器或浮出来时，它的归属不动，只有入口顺序里留着的旧 id 换成新的，新容器的入口出现在原来的位置。
+ * 同 `retireReplacedViews`，每次算文档时做、不写回，下次保存才落盘。`rehomed` 是这一次改了名的容器。没有改动时返回原对象。
+ */
+function rehomeViews(doc: LayoutDoc, catalog: ViewCatalog, containers: ContainerCatalog): {readonly doc: LayoutDoc; readonly rehomed: ReadonlySet<string>} {
+    const renamed = new Map(REHOMED_VIEWS.flatMap((viewId) => {
+        const home = viewHome(viewId, catalog, containers);
+        const old = implicitContainerOf(viewId);
+        const used = Object.values(doc.panels).some((panel) => panel.container === old || panel.entries?.includes(old) === true);
+        return home === null || home.container === old || !used ? [] : [[old, home.container] as const];
+    }));
+    if (renamed.size === 0) return {doc, rehomed: new Set()};
+    const nameOf = (container: string): string => renamed.get(container) ?? container;
+    const panels = Object.fromEntries(Object.entries(doc.panels).map(([id, panel]): [string, PanelRecord] => [id, {
+        ...panel,
+        ...(panel.container === undefined ? {} : {container: nameOf(panel.container)}),
+        ...(panel.entries === undefined ? {} : {entries: [...new Set(panel.entries.map(nameOf))]}),
+        ...(panel.activeContainer === undefined || panel.activeContainer === null ? {} : {activeContainer: nameOf(panel.activeContainer)}),
+        ...(panel.rail === undefined ? {} : {rail: Object.fromEntries(Object.entries(panel.rail).map(([container, intent]) => [nameOf(container), intent]))}),
+    }]));
+    return {doc: {...doc, panels}, rehomed: new Set(renamed.values())};
+}
+
+/**
+ * 新补的分节放在容器的哪里：缺省是最后一节（输出 4）。这一次刚迁进来的容器按声明的先后排：排在它后面的第一个分节之前，
+ * 旧布局升级后与第一次打开时的上下次序相同。
+ */
+function landingOf(doc: LayoutDoc, region: PanelName, container: string, viewId: string, catalog: ViewCatalog, rehomed: ReadonlySet<string>): LayoutEdgeTarget | null {
+    if (rehomed.has(container)) {
+        const order = catalog.get(viewId)?.order ?? 0;
+        const after = regionSections(doc, region).find((section) => section.container === container && section.viewId !== null && (catalog.get(section.viewId)?.order ?? 0) > order);
+        if (after !== undefined) return {kind: "split", panel: after.panel, edge: REGION_ORIENTATION[region] === "vertical" ? "top" : "left"};
+    }
+    return sectionLanding(doc, region, container);
+}
+
 /** 读入归整搬受限视图时新建的面板与分支：id 和补位一样由视图与区域定（`freeId`），每次重算同一个。 */
 const placementPolicy: PlacementPolicy = (doc, viewId, region) => ({...createLayoutPolicy(), newId: (kind) => freeId(doc, kind === "branch" ? regionBranchBase(region) : sectionIdBase(viewId))});
 
@@ -203,7 +246,8 @@ function weighSection(before: LayoutDoc, after: LayoutDoc, added: string, catalo
  */
 export function reconcileViews(original: LayoutDoc, catalog: ViewCatalog, containers: ContainerCatalog = NO_CONTAINERS): LayoutDoc {
     // 先摘掉被取代的旧视图、把旧记录里违反位置限制的受限视图分离出来（views.md 输出 22），再补缺的：不然没有缺失视图时直接返回，这两样永远留着。
-    const doc = settlePlacements(retireReplacedViews(original, catalog), catalog, placementPolicy);
+    const {doc: homed, rehomed} = rehomeViews(retireReplacedViews(original, catalog), catalog, containers);
+    const doc = settlePlacements(homed, catalog, placementPolicy);
     const present = new Set(Object.values(doc.panels).flatMap((panel) => panel.tabs.map(tabKey)));
     const missing = homesOf([...catalog.keys()].filter((id) => !present.has(viewKey(id))), catalog, containers);
     if (missing.length === 0) return doc === original ? doc : settleContainers(doc);
@@ -212,7 +256,7 @@ export function reconcileViews(original: LayoutDoc, catalog: ViewCatalog, contai
     const arrived = new Map<PanelName, ViewHome[]>();
     for (const {viewId, home} of missing) {
         const region = containerRegion(next, home.container) ?? home.location;
-        const target = sectionLanding(next, region, home.container);
+        const target = landingOf(next, region, home.container, viewId, catalog, rehomed);
         if (target === null) continue;
         const anchor = regionAnchor(next, region);
         const known = (anchor !== null && next.panels[anchor]?.entries?.includes(home.container) === true) || arrived.get(region)?.some((other) => other.container === home.container) === true;

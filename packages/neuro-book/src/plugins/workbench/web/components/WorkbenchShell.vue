@@ -888,11 +888,13 @@ watchEffect(() => {
         if (sceneFloat.value?.viewId === viewId) {
             control.setSlots(sceneFloatSlots.value);
             control.setOwnHead(false);
+            control.setFoldable(false);
             continue;
         }
         const owns = panelId !== null && headOfPanel(panelId)?.control === control;
         control.setSlots(owns ? panelHeadSlots.get(panelId) ?? null : null);
         control.setOwnHead(panelId !== null && ownHeadBands.value.has(panelId) && viewIdOf(doc.value.panels[panelId]?.active ?? "") === viewId);
+        control.setFoldable(panelId !== null && foldOf(panelId) !== null);
     }
 });
 

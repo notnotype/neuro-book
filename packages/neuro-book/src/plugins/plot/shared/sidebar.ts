@@ -1,11 +1,6 @@
 /**
- * 统一「故事」侧栏顶部的总览入口（canon 的贡献点 `canon.sidebar-items`，docs/specs/canon/author-ui.md 输出 1）。
- *
- * 这个贡献点只收声明，入口贡献投给它会被拒绝，所以声明放在插件描述（`../plugin.ts`）的顶层贡献里，生成清单时才带得上；
- * 别的运行位置没有这个贡献点，在那里一直是待接收。点开的页面与命令由浏览器入口（`../web/plugin.ts`）实现，两边共用这里的 id。
+ * 剧情各页面、命令与视图的 id：侧栏“剧情”分节（`../web/nav-items.ts`）、两个剧情场景（`scenes.ts`）与浏览器入口（`../web/plugin.ts`）共用。
  */
-
-import type {SidebarItemDeclaration} from "nbook/plugins/canon/shared/contracts";
 
 export const CAUSAL_NET_PAGE = "nbook.plot.causal-net";
 export const CHAPTER_ARRANGE_PAGE = "nbook.plot.arrange";
@@ -13,6 +8,7 @@ export const TIMELINE_PAGE = "nbook.plot.timeline";
 export const SECRETS_PAGE = "nbook.plot.secrets";
 export const LEDGER_PAGE = "nbook.plot.ledger";
 export const DECISIONS_PAGE = "nbook.plot.decisions";
+export const GOALS_PAGE = "nbook.plot.goals";
 export const OPEN_CAUSAL_NET_COMMAND = "nbook.plot.open-causal-net";
 export const OPEN_ARRANGE_COMMAND = "nbook.plot.open-arrange";
 export const OPEN_TIMELINE_COMMAND = "nbook.plot.open-timeline";
@@ -20,6 +16,9 @@ export const OPEN_WORLDLINES_COMMAND = "nbook.plot.open-worldlines";
 export const OPEN_SECRETS_COMMAND = "nbook.plot.open-secrets";
 export const OPEN_LEDGER_COMMAND = "nbook.plot.open-ledger";
 export const OPEN_DECISIONS_COMMAND = "nbook.plot.open-decisions";
+export const OPEN_GOALS_COMMAND = "nbook.plot.open-goals";
+/** 侧栏“故事”容器里在“设定”上面的一节：剧情各页的入口。 */
+export const PLOT_NAV_VIEW = "nbook.plot.nav";
 /** 右栏的“本章剧情”视图，与并排打开因果网和章节编排的命令：剧情的两个场景也引用（`scenes.ts`）。 */
 export const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
 /** 写作景盖在稿面右缘的硫酸纸（`workbench.margin-sheets`）。 */
@@ -29,13 +28,3 @@ export const OPEN_DUAL_VIEW_COMMAND = "nbook.plot.open-dual-view";
 export const TOGGLE_DUAL_VIEW_COMMAND = "nbook.plot.toggle-dual-view";
 /** 开关按钮的按下态（`nbook.plot` 的公开状态）。 */
 export const DUAL_VIEW_SHOWN_STATE = "nbook.plot/dualViewShown";
-
-/** 按贡献 id；标题由约定键 `sidebarItems.<本地 id>.title` 补齐。 */
-export const SIDEBAR_ITEMS: Readonly<Record<string, SidebarItemDeclaration>> = {
-    "nbook.plot.causal-net": {icon: "i-lucide-network", order: 10, command: OPEN_CAUSAL_NET_COMMAND, pageType: CAUSAL_NET_PAGE},
-    "nbook.plot.arrange": {icon: "i-lucide-columns-3", order: 15, command: OPEN_ARRANGE_COMMAND, pageType: CHAPTER_ARRANGE_PAGE},
-    "nbook.plot.timeline": {icon: "i-lucide-calendar-days", order: 17, command: OPEN_TIMELINE_COMMAND, pageType: TIMELINE_PAGE},
-    "nbook.plot.ledger": {icon: "i-lucide-bookmark", order: 20, command: OPEN_LEDGER_COMMAND, pageType: LEDGER_PAGE},
-    "nbook.plot.secrets": {icon: "i-lucide-eye-off", order: 30, command: OPEN_SECRETS_COMMAND, pageType: SECRETS_PAGE},
-    "nbook.plot.decisions": {icon: "i-lucide-circle-help", order: 40, command: OPEN_DECISIONS_COMMAND, pageType: DECISIONS_PAGE},
-};

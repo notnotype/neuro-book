@@ -27,7 +27,7 @@ import type {EditorPageDeclaration, EditorTypingHold} from "nbook/plugins/editor
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {STATS_HAS_TODAY_STATE, STATS_TODAY_ADDED_STATE} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {CANON_SCENE_ID, notificationsKey, quickPickKey, VIEW_HEAD, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
+import {notificationsKey, quickPickKey, VIEW_HEAD, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration, OverlayDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -41,14 +41,12 @@ import {FACT_SHAPES} from "./components/groups/facts-shapes";
 import {CANON_TAG_VIEWS_POINT, FIELDS_TAG, HELD_ITEMS_TAG, INVENTORY_TAG, ITEM_FACTS_TAG, ITEMS_HERE_TAG, LOOK_FACTS_TAG, MEMBERS_TAG, ORG_FACTS_TAG, PEOPLE_HERE_TAG, PANEL_BOARD_TAG, PERSON_FACTS_TAG, PIPS_TAG, PLACE_FACTS_TAG, RELATIONS_TAG, SKILLS_TAG, SPECIES_FACTS_TAG, STAT_BAR_TAG, tagViewsPoint, TERRITORY_TAG, WARDROBE_TAG} from "../shared/tags";
 import type {TagViewDeclaration} from "../shared/tags";
 import {CANON_ENTRY_TABS_POINT, entryTabsPoint} from "../shared/entry-tabs";
-import {CANON_SIDEBAR_ITEMS_POINT, sidebarItemsPoint} from "../shared/sidebar-items";
-import type {SidebarItemDeclaration} from "../shared/sidebar-items";
 import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
 import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
 import {CANON_COMPONENTS_POINT, componentsPoint} from "../shared/components";
-import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, chapterEditsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryForeshadowsKey} from "../shared/contracts";
+import {CANON_CHAPTERS_VIEW_ID, STORY_VIEW_CONTAINER, canonClientKey, chapterDigestsKey, chapterEditsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryForeshadowsKey} from "../shared/contracts";
 import type {CanonClient, ChapterWordCount} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
@@ -108,9 +106,9 @@ const FOLLOW_ITEM = "follow";
 const REVERT_OVERLAY = "nbook.canon.revert";
 const REVERT_OVERLAY_DECLARATION: OverlayDeclaration = {};
 
-/** author-ui.md 的“输入与前置条件”：侧栏，排在文件资源管理器（`order: 0`）之后。标题由约定键补（`views.<id>.title`）。 */
-const ENTRIES_VIEW: WrittenViewDeclaration = {icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"};
-/** 侧栏“章节”视图：排在文件资源管理器（0）与“故事”（10）之后。标题由约定键补（`views.chapters.title`）。 */
+/** author-ui.md 输出 1：容器“故事”的下节，排在“剧情”（`nbook.plot.nav`，0）之后、分得高一些。标题由约定键补（`views.<id>.title`）。 */
+const ENTRIES_VIEW: WrittenViewDeclaration = {icon: "i-lucide-book-open", container: STORY_VIEW_CONTAINER, location: "sidebar", order: 10, weight: 3, collapsed: false, layout: "fill"};
+/** 侧栏“章节”视图：自己一个入口，排在“项目”（0）与“故事”（10）之后。标题由约定键补（`views.chapters.title`）。 */
 const CHAPTERS_VIEW: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"};
 /**
  * 底部面板的两个视图（author-ui.md 输出 33）：不写容器，各是一个隐式容器，入口条上各是一个入口；不因它们让底部面板默认显示，
@@ -204,7 +202,7 @@ const fieldsTagView: TagViewImplementation = {
 export const canonBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
     // 贡献点在每个有本插件的实例里都定义：内置类型是顶层声明，各实例都登记它们（plugin-manifest.md 输出 11）。
-    contributionPoints: [componentsPoint, entryTabsPoint, entryKindsPoint, tagViewsPoint, sidebarItemsPoint],
+    contributionPoints: [componentsPoint, entryTabsPoint, entryKindsPoint, tagViewsPoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
@@ -365,30 +363,6 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const read = publicStateService.instance.read(EDITOR_ACTIVE_DOCUMENT_KEY);
                 return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
             };
-            /**
-             * 写作景与设定景的左栏只有条目树：剧情页的入口在因果景、编排景里（它们用同一个视图），IDE 模式全都有。
-             * 读不到工作台的状态（测试窗口）时照画。
-             */
-            const plotEntriesShown = (): boolean => {
-                if (publicStateService.status !== "resolved") return true;
-                const read = (key: string): unknown => {
-                    const value = publicStateService.instance.read(key);
-                    return value.status === "ready" ? value.value : null;
-                };
-                if (read(WORKBENCH_MODE_STATE) !== "scene") return true;
-                const scene = read(WORKBENCH_ACTIVE_SCENE_STATE);
-                return scene !== WRITING_SCENE_ID && scene !== CANON_SCENE_ID;
-            };
-            const sidebarItems = () => (plotEntriesShown() ? context.declarations.list<SidebarItemDeclaration>(CANON_SIDEBAR_ITEMS_POINT) : [])
-                .map((item) => ({
-                    id: item.id,
-                    title: item.declaration.title!,
-                    icon: item.declaration.icon,
-                    order: item.declaration.order ?? 0,
-                    command: item.declaration.command,
-                    ...(item.declaration.pageType === undefined ? {} : {pageType: item.declaration.pageType}),
-                }))
-                .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
             const images = createCanonImages(files.status === "resolved" ? files.instance : null, () => (settings.status === "resolved" ? settings.instance.get(imageFolderSetting) : IMAGE_FOLDER_DEFAULT));
             const page = createEntryPage({
                 drafts,
@@ -544,11 +518,9 @@ export const canonBrowserPlugin: PluginDefinition = {
                     world: worldOf(),
                     state,
                     open: (id) => execute(OPEN_ENTRY_COMMAND, {id}),
-                    sidebarItems,
                     activePageType,
                     foreshadows: entryForeshadows,
                     gallery: {page: GALLERY_PAGE, open: () => execute(OPEN_PAGE_COMMAND, {id: GALLERY_PAGE})},
-                    runCommand: (command) => execute(command, {}),
                     create: {
                         dialog: (await import("./components/entries/NewEntryDialog.vue")).default,
                         call,

@@ -68,7 +68,7 @@ async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
-    if (!(await tree(page).isVisible())) await page.locator("[data-tool-view=\"nbook.canon.entries\"]").click();
+    if (!(await tree(page).isVisible())) await page.locator("[data-tool-entry=\"nbook.story\"]").click();
     await expect(row(page, "人物")).toBeVisible();
     const closed = tree(page).locator("[data-tree-id^=\"folder:\"][aria-expanded=\"false\"]");
     while ((await closed.count()) > 0) await closed.first().locator("[data-tree-toggle]").click();

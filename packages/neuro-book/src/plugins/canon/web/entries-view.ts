@@ -15,7 +15,6 @@ import type {ComponentType, EntryOp} from "@notnotype/nb-canon";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
-import type {Text} from "@notnotype/nb-ui/text";
 
 import type {CanonClient} from "../shared/contracts";
 import {checklistGroup} from "./components/entry-page/component-checklist";
@@ -79,15 +78,6 @@ export function entriesViewState(): EntriesViewState {
     return {expanded: shallowRef([]), expandedTouched: shallowRef(false), selected: shallowRef(undefined), creating: shallowRef(null), raised: shallowRef(0), near: shallowRef(null), mode: shallowRef("tree"), collapsedKinds: shallowRef([]), finding: shallowRef(false), query: shallowRef(""), filter: shallowRef(NO_FILTER)};
 }
 
-/** 统一「故事」侧栏顶部的无框总览入口项（`canon.sidebar-items`）。 */
-export interface SidebarOverviewItem {
-    readonly id: string;
-    readonly title: Text;
-    readonly icon: string;
-    readonly command: string;
-    readonly pageType?: string;
-}
-
 /** 首次打开侧栏时默认展开的分组（author-ui.md 输出 2）。 */
 const DEFAULT_EXPANDED_FOLDERS: readonly string[] = [ENTRY_KINDS.person];
 
@@ -97,12 +87,8 @@ export interface EntriesViewHostOptions {
     readonly state: EntriesViewState;
     /** 打开条目页（命令 `nbook.canon.open-entry`）。 */
     readonly open: (id: string) => void;
-    /** 顶部无框平铺总览入口（`canon.sidebar-items`，已按 `order` 再按贡献 id 排好）。 */
-    readonly sidebarItems?: () => readonly SidebarOverviewItem[];
     /** 编辑器当前活动组的页面类型 id（空串或 null 表示普通文件或空组）。 */
     readonly activePageType?: () => string | null;
-    /** 点击顶部总览入口执行其声明的命令。 */
-    readonly runCommand?: (command: string) => void;
     /** 条目牵着几条伏笔；不给或没有来源时筛选里没有这一项。 */
     readonly foreshadows?: EntryForeshadowRegistry;
     /** 图鉴墙：页面类型 id 与打开它；不给时底下没有入口。 */
@@ -264,6 +250,11 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             };
 
             const head = props.context === undefined ? null : viewHeadOf(props.context);
+            // 和别的分节上下叠着时交还标题区：那一行要留给展开标记与“设定”两个字，看法切换与三枚按钮画在自己顶上、紧挨着树。
+            // 只剩它一节时（场景的左岛）接管，头和工具并成一行。
+            if (head !== null) watch(() => head.foldable?.value === true, (foldable) => {
+                head.claim.value = !foldable;
+            }, {immediate: true, flush: "sync"});
 
             const selected = computed(() => {
                 const id = state.selected.value;
@@ -429,39 +420,8 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 const blocked = writeBlocked(world);
                 return blocked === null ? "" : port.t(blocked);
             };
-            const overviewNav = () => {
-                const items = options.sidebarItems?.() ?? [];
-                if (items.length === 0) return null;
-                const active = options.activePageType?.() || null;
-                return h("nav", {
-                    class: "flex shrink-0 flex-col gap-0.5 border-b border-[color-mix(in_srgb,var(--divider)_60%,transparent)] px-1.5 py-2",
-                    "aria-label": port.t(text("views.entries.overviewLabel")),
-                    "data-sidebar-items": "",
-                }, items.map((item) => {
-                    const isActive = item.pageType !== undefined && active === item.pageType;
-                    return h("button", {
-                        key: item.id,
-                        type: "button",
-                        class: [
-                            "flex h-7 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-[length:var(--text-sm)] transition-colors nb-ui-focus-ring",
-                            isActive
-                                ? "bg-[var(--accent-bg)] font-medium text-[var(--accent-text)]"
-                                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]",
-                        ],
-                        "data-sidebar-item": item.id,
-                        "data-active": isActive ? "true" : undefined,
-                        "aria-current": isActive ? "page" : undefined,
-                        onClick: () => options.runCommand?.(item.command),
-                    }, [
-                        h("span", {class: [item.icon, "size-4 shrink-0", isActive ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"], "aria-hidden": "true"}),
-                        h("span", {class: "min-w-0 truncate"}, port.t(item.title)),
-                    ]);
-                }));
-            };
-
             // 视图声明 `layout: "fill"`：外壳不替它滚，撑满视图的高度，树在自己里面滚。
             return () => h("div", {class: "flex h-full min-h-0 flex-col"}, [
-                overviewNav(),
                 h(EntriesPanel, {
                     class: "min-h-0 flex-1",
                     mode: state.mode.value,

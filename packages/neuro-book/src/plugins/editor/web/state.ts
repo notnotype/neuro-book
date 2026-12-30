@@ -35,7 +35,7 @@ export const editorState = definePublicState("nbook.editor", {
     hasDocument: {type: "boolean", unready: false, reason: editorText("state.hasDocument.reason")},
     // 活动标签的编辑器 id（输出 36）；页面或空组为空串。
     activeEditor: {type: "string", unready: ""},
-    // 活动标签的页面类型 id（canon 统一侧栏总览入口高亮用）；普通文件或空组为空串。
+    // 活动标签的页面类型 id（剧情分节的入口高亮用）；普通文件或空组为空串。
     activePageType: {type: "string", unready: ""},
     // 活动标签的文件有预览编辑器、它本身不是预览视图（输出 46）：“打开预览”据此可用。
     hasPreview: {type: "boolean", unready: false, reason: editorText("state.hasPreview.reason")},

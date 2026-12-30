@@ -77,7 +77,7 @@ async function open(page: Page, project: string): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
-const tree = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
+const tree = (page: Page) => page.locator("[data-tool-entry=\"nbook.story\"]");
 /** 设定目录里的行：章节目录也是一棵树，停着不显示时它的行还在 DOM 里。 */
 const entryRows = (page: Page) => page.locator("[data-content=\"view:nbook.canon.entries\"] [data-tree-id]");
 const row = (page: Page, name: string): Locator => entryRows(page).filter({hasText: new RegExp(`^${name}`, "u")}).first();
