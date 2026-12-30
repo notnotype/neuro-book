@@ -1,0 +1,114 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "writing-scene-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "写作场景整体稿（书籍设定、本章剧情、写作助手、改写）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "76bae687618ce32d57faf368823fc503eaef44d16cd2b3556406842b553642f6",
+    "files": [
+        "index.html",
+        "proto/index.html",
+        "proto/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-writing-scene-entry",
+            "type": "single",
+            "label": "硫酸纸和本章剧情：合成一个，还是留两个？",
+            "options": [
+                {
+                    "value": "one",
+                    "label": "甲：合成一个“本章剧情”，要点可以贴到正文旁边（推荐）"
+                },
+                {
+                    "value": "two",
+                    "label": "乙：保留两个，硫酸纸改名“写作提醒”"
+                },
+                {
+                    "value": "mix",
+                    "label": "都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "one"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-writing-scene-ok",
+            "type": "single",
+            "label": "整份稿子可以照着做吗？",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "照这份做进真机"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体可以，附言里写要改的几处"
+                },
+                {
+                    "value": "redo",
+                    "label": "方向不对，重画"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-writing-scene-rules",
+            "type": "multi",
+            "label": "这几处和现在的规则不一样，有不同意的就勾出来",
+            "options": [
+                {
+                    "value": "none",
+                    "label": "都同意"
+                },
+                {
+                    "value": "stack",
+                    "label": "本章剧情和写作助手可以同时开，上下排"
+                },
+                {
+                    "value": "line",
+                    "label": "故事线从左上角搬进“本章剧情”"
+                },
+                {
+                    "value": "dark",
+                    "label": "明暗按钮从右上角搬到左下角"
+                },
+                {
+                    "value": "tip",
+                    "label": "真名契约占掉星璃的第三条推荐，签完换回原来那条"
+                },
+                {
+                    "value": "name",
+                    "label": "书里的“星璃契约”改叫“开书契约”"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T14:55:46.439Z"
+}

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>写作场景整体稿</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+  html, body { margin: 0; background: var(--bg-main); color: var(--text-main); font-family: "Noto Sans CJK SC", "Source Han Sans CN", sans-serif; }
+  main { max-width: 1680px; margin: 0 auto; padding: 12px 16px 32px; display: flex; flex-direction: column; gap: 28px; }
+  section { display: flex; flex-direction: column; gap: 10px; }
+  .stage { height: max(840px, calc(100vh - 170px)); border-radius: 12px; overflow: hidden; background: var(--bg-panel); }
+  .stage > [data-nbdev-embed] { width: 100%; height: 100%; }
+  .stage iframe { width: 100% !important; height: 100% !important; border: 0 !important; display: block; }
+  table { border-collapse: collapse; font-size: 13px; line-height: 1.7; }
+  td { padding: 6px 20px 6px 0; vertical-align: top; }
+  td:first-child { white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body class="antialiased">
+<main>
+  <section
+    data-nbdev-question="t20-writing-scene-entry"
+    data-nbdev-type="single"
+    data-nbdev-layout="ribbon"
+    data-nbdev-options="one:甲：合成一个“本章剧情”，要点可以贴到正文旁边（推荐）|two:乙：保留两个，硫酸纸改名“写作提醒”|mix:都不对，我在附言里说"
+    data-nbdev-recommend="one"
+  >
+    <h2>硫酸纸和本章剧情：合成一个，还是留两个？</h2>
+    <p data-nbdev-desc>稿子最上面的深色条是演示用的，不属于产品。先切“甲 / 乙”，再点“带我看”的 4，看右边打开后的样子。1 到 9 依次是书名、软件设置、故事线、右上角、写作助手、章节设置、目录按钮、真名契约、改写。</p>
+    <div class="stage"><div data-nbdev-embed="proto/index.html" data-height="900" data-title="写作场景整体稿"></div></div>
+  </section>
+
+  <section
+    data-nbdev-question="t20-writing-scene-ok"
+    data-nbdev-type="single"
+    data-nbdev-layout="ribbon"
+    data-nbdev-text-only
+    data-nbdev-options="go:照这份做进真机|tweak:大体可以，附言里写要改的几处|redo:方向不对，重画"
+  >
+    <h2>整份稿子可以照着做吗？</h2>
+    <p data-nbdev-desc>最弱的一处是窄屏：1180 宽时，贴在正文旁的要点只剩图标，要指上去才看得到字，正文也会变窄、重新折行。</p>
+  </section>
+
+  <section
+    data-nbdev-question="t20-writing-scene-rules"
+    data-nbdev-type="multi"
+    data-nbdev-layout="ribbon"
+    data-nbdev-text-only
+    data-nbdev-options="none:都同意|stack:本章剧情和写作助手可以同时开，上下排|line:故事线从左上角搬进“本章剧情”|dark:明暗按钮从右上角搬到左下角|tip:真名契约占掉星璃的第三条推荐，签完换回原来那条|name:书里的“星璃契约”改叫“开书契约”"
+  >
+    <h2>这几处和现在的规则不一样，有不同意的就勾出来</h2>
+    <p data-nbdev-desc>勾中的表示不改、保持现状。改写卡浮在正文上面、不再往下推，是你已经定的，不在这里问。</p>
+  </section>
+
+  <details data-nbdev-archive>
+    <summary>附：要新加的功能（现在还没有后端）</summary>
+    <table>
+      <tr><td>章节设置</td><td>改这一章讲哪条故事线、按章保存目标字数。</td></tr>
+      <tr><td>要点贴到段落旁</td><td>拍能从引用的原文找到位置；保密和伏笔现在只知道在哪一章，要补上落在哪一段。</td></tr>
+      <tr><td>真名契约</td><td>签约仪式、签没签的状态、星璃的一次邀请、推荐跟着状态变化。</td></tr>
+      <tr><td>写作助手</td><td>四边四角缩放，记住大小。</td></tr>
+      <tr><td>书的设定</td><td>在写作时直接改书名和简介、改开书契约、打开示例书。</td></tr>
+    </table>
+  </details>
+</main>
+</body>
+</html>
