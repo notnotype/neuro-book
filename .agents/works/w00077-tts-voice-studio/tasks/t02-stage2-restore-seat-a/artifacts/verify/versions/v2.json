@@ -1,0 +1,49 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00077-tts-voice-studio",
+    "taskId": "t02-stage2-restore-seat-a",
+    "artifactId": "verify",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "4320 声台方案 A · 真机实装 vs 定案原稿横屏验收",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "7aba6e34aabe55bc4d777cd5963b1516b70f30fa9367023a3b2024d346039dee",
+    "files": [
+        "img/live-dark.webp",
+        "img/live-light.webp",
+        "img/ref-dark.webp",
+        "img/ref-light.webp",
+        "index.html",
+        "ref/seat-a.html"
+    ],
+    "questions": [
+        {
+            "id": "tts-seat-a-verify",
+            "type": "single",
+            "label": "4320 声台（方案 A 实装版）视觉还原与功能验收：对照定案原稿是否达标？",
+            "options": [
+                {
+                    "value": "accept",
+                    "label": "验收通过，继续使用或推进下一步"
+                },
+                {
+                    "value": "tweak",
+                    "label": "还有局部想调整（请写说明）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "accept"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T09:36:24.529Z"
+}

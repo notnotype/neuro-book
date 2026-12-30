@@ -37,6 +37,7 @@ import {plotCatalogs} from "../text";
 import ArrangeIsland from "../components/beats/ArrangeIsland.vue";
 import ChapterArrangePage from "../components/beats/ChapterArrangePage.vue";
 import {createArrangeIsland} from "./arrange-island";
+import {memoryArrangeStrands} from "./arrange-strands-record";
 import {createPlotBeatsSharedStore} from "./shared-store";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
@@ -354,22 +355,40 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         const island = createArrangeIsland({hosted: () => scene.value, visible: () => open.value, toggle: () => (open.value = !open.value)});
         const aside = mount(ArrangeIsland, {props: {island}, slots: {default: "本章剧情的内容"}, global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => aside.unmount());
-        const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single", sideOpen: true, strandsOpen: true});
+        const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single", sideOpen: true});
+        const strands = memoryArrangeStrands();
         const wrapper = mount(ChapterArrangePage, {
-            props: {reads, beatsStore: store, state, client, island, chapterWords: {counts: () => counts, want: (chapters: readonly string[]) => wanted.push([...chapters])}},
+            props: {reads, beatsStore: store, state, client, strands, island, chapterWords: {counts: () => counts, want: (chapters: readonly string[]) => wanted.push([...chapters])}},
             global: {provide: provideText(port)},
             attachTo: document.body,
         });
         cleanups.push(() => wrapper.unmount());
 
+        // 打开时节奏带关着、伏笔收成一条，“视图”里各有一个开关；章头的字数照样写。
+        await waitUntil("画布与伏笔那一条出来", () => wrapper.find("[data-ba-strands]").exists() && wrapper.find('[data-ba-chapter-head="1"]').text().includes("1,200 字"), {timeoutMs: 10_000});
+        expect(wrapper.find("[data-ba-rhythm]").exists()).toBe(false);
+        await waitUntil("读到一条伏笔", () => wrapper.get("[data-ba-strands-count]").text() === "1", {timeoutMs: 10_000});
+        const strandsOpen = () => wrapper.get("[data-ba-strands-toggle]").attributes("aria-expanded");
+        expect(strandsOpen()).toBe("false");
+        await wrapper.get("[data-ba-strands-toggle]").trigger("click");
+        expect(strandsOpen()).toBe("true");
+        expect(strands.value.value.open).toBe(true);
+        const inView = async (selector: string): Promise<HTMLElement> => {
+            if (wrapper.get("[data-ba-view-btn]").attributes("aria-expanded") !== "true") await wrapper.get("[data-ba-view-btn]").trigger("click");
+            await waitUntil("视图浮层打开", () => document.querySelector(selector) !== null);
+            return document.querySelector<HTMLElement>(selector)!;
+        };
+        (await inView("[data-ba-rhythm-toggle]")).click();
+        await waitUntil("节奏带打开", () => state.rhythm === true);
+
         const column = (id: string) => wrapper.find(`[data-ba-rhythm-chapter="${id}"]`);
-        await waitUntil("节奏带与弦都出来", () => column("2").exists() && column("2").attributes("title")!.includes("1 处伏笔") && wrapper.findAll("[data-fs-lane]").length === 1, {timeoutMs: 10_000});
-        expect(column("1").attributes("title")).toBe("第 1 章 · 1,200 字 · 0 拍 · 0 处伏笔");
-        expect(column("2").attributes("title")).toBe("第 2 章 · 600 字 · 1 拍 · 1 处伏笔");
-        expect(column("3").attributes("title")).toContain("没有正文");
+        await waitUntil("节奏带与弦都出来", () => column("2").exists() && column("2").attributes("aria-label")!.includes("1 处伏笔") && wrapper.findAll("[data-fs-lane]").length === 1, {timeoutMs: 10_000});
+        expect(column("1").attributes("aria-label")).toBe("第 1 章 · 已写 0 拍 · 未写 0 拍 · 1,200 字 · 0 处伏笔");
+        expect(column("2").attributes("aria-label")).toBe("第 2 章 · 已写 0 拍 · 未写 1 拍 · 600 字 · 1 处伏笔");
+        expect(column("3").attributes("aria-label")).toContain("没有正文");
         expect(wanted.at(-1)).toEqual(["1", "2", "3"]);
 
-        // 列头写字数；编排景里伏笔在章列下面。
+        // 伏笔在章列下面。
         expect(wrapper.find('[data-ba-chapter-head="1"]').text()).toContain("1,200 字");
         const strandsAfterBoard = () => Boolean(wrapper.get("[data-ba-scroll]").element.compareDocumentPosition(wrapper.get("[data-ba-strands]").element) & Node.DOCUMENT_POSITION_FOLLOWING);
         expect(strandsAfterBoard()).toBe(true);
@@ -386,25 +405,50 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         await waitUntil("抽屉打开", () => document.body.querySelector("[data-fs-drawer]") !== null);
         expect(wrapper.find("[data-fs-lane]").classes()).toContain("is-selected");
 
-        // 关掉节奏带：不再要字数。
-        await wrapper.find("[data-ba-rhythm-toggle]").trigger("click");
-        expect(state.rhythm).toBe(false);
-        await waitUntil("撤掉字数", () => wanted.at(-1)!.length === 0);
+        // 关掉节奏带：章头还写着字数，照样要。
+        (await inView("[data-ba-rhythm-toggle]")).click();
+        await waitUntil("节奏带关掉", () => state.rhythm === false && !wrapper.find("[data-ba-rhythm]").exists());
+        expect(wanted.at(-1)).toEqual(["1", "2", "3"]);
+        // 不要跨章伏笔那一条；再要回来时照样展开着。
+        (await inView("[data-ba-strands-show]")).click();
+        await waitUntil("那一条不画", () => !wrapper.find("[data-ba-strands]").exists());
+        (await inView("[data-ba-strands-show]")).click();
+        await waitUntil("那一条回来", () => wrapper.find("[data-ba-strands]").exists());
+        expect(strandsOpen()).toBe("true");
+        // 点开关旁的文字也切换，只切一次。
+        const wording = async (selector: string, words: string): Promise<HTMLElement> =>
+            [...(await inView(selector)).querySelectorAll<HTMLElement>("span")].find((part) => part.childElementCount === 0 && part.textContent === words)!;
+        (await wording("[data-ba-rhythm-toggle]", "节奏带")).click();
+        await waitUntil("点文字打开节奏带", () => state.rhythm === true && wrapper.find("[data-ba-rhythm]").exists());
+        (await wording("[data-ba-rhythm-toggle]", "节奏带")).click();
+        await waitUntil("点文字关掉节奏带", () => state.rhythm === false);
+        (await wording("[data-ba-strands-show]", "跨章伏笔")).click();
+        await waitUntil("点文字去掉伏笔", () => state.strands === false && !wrapper.find("[data-ba-strands]").exists());
+        (await wording("[data-ba-strands-show]", "跨章伏笔")).click();
+        await waitUntil("点文字要回伏笔", () => state.strands === true && wrapper.find("[data-ba-strands]").exists());
 
         // 离开编排景：侧栏照作者原来的选择回到标签页里。
         scene.value = false;
         await waitUntil("侧栏回来", () => wrapper.find("[data-ba-pool]").exists());
         expect(pane("pool").find("[data-ba-pool]").exists()).toBe(false);
         expect(state.sideOpen).toBe(true);
-        // IDE 里编辑区下面已有工作台的底部面板：伏笔挪到章列上面，只有一份，弦与开合照旧。
+        // IDE 里伏笔同样在章列下面，只有一份，弦与开合照旧。
         expect(wrapper.findAll("[data-ba-strands]")).toHaveLength(1);
-        expect(strandsAfterBoard()).toBe(false);
+        expect(strandsAfterBoard()).toBe(true);
         expect(wrapper.findAll("[data-fs-lane]")).toHaveLength(1);
         await wrapper.get("[data-ba-strands-toggle]").trigger("click");
-        expect(state.strandsOpen).toBe(false);
+        expect(strands.value.value.open).toBe(false);
+        // 换成纵排：弦对不上章列，记着展开也收着打开；在那里展开不改记着的。
+        strands.set({open: true});
+        await waitUntil("横排展开", () => strandsOpen() === "true");
+        (await inView('[data-ba-dir-choice] [data-value="vertical"]')).click();
+        await waitUntil("纵排", () => state.direction === "vertical");
+        await waitUntil("纵排里收着", () => strandsOpen() === "false");
+        expect(strands.value.value.open).toBe(true);
 
         wrapper.unmount();
         expect(island.page.value).toBeNull();
+        expect(wanted.at(-1)).toEqual([]);
     });
 
     /** 30 章、一条从第 1 章埋到第 25 章的伏笔、第 1 章有一位视角的一拍；`updated` 记下重画过的组件。 */
@@ -433,7 +477,7 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         cleanups.push(() => store.dispose());
         const updated: (string | undefined)[] = [];
         const wrapper = mount(ChapterArrangePage, {
-            props: {reads, beatsStore: store, state: reactive(state), client},
+            props: {reads, beatsStore: store, state: reactive(state), client, strands: memoryArrangeStrands({open: true})},
             global: {
                 provide: provideText(port),
                 mixins: [{updated(this: {$options: {__name?: string}}) {
@@ -443,7 +487,7 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
             attachTo: document.body,
         });
         cleanups.push(() => wrapper.unmount());
-        await waitUntil("画布、节奏带与弦都出来", () => wrapper.findAll("[data-fs-bead]").length === 2 && wrapper.find("[data-ba-rhythm-chapter]").exists(), {timeoutMs: 10_000});
+        await waitUntil("画布、节奏带与弦都出来", () => wrapper.findAll("[data-fs-bead]").length === 2 && (state.layout === "lanes" || wrapper.find("[data-ba-rhythm-chapter]").exists()), {timeoutMs: 10_000});
         const board = wrapper.get("[data-ba-scroll]");
         const scrollTo = async (x: number): Promise<void> => {
             board.element.scrollLeft = x;
@@ -451,12 +495,11 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         };
         const moved = () => [...new Set(wrapper.findAll<HTMLElement>(".ast-plane, .arh-plane").map((plane) => plane.element.style.transform))];
         const beadX = () => wrapper.findAll<HTMLElement>("[data-fs-bead]").map((item) => Number.parseFloat(item.element.style.left));
-        const rhythmX = (id: string) => Number.parseFloat((wrapper.get(`[data-ba-rhythm-chapter="${id}"]`).element as HTMLElement).style.left);
-        return {wrapper, tell, scrollTo, moved, beadX, rhythmX, updated};
+        return {wrapper, tell, scrollTo, moved, beadX, updated};
     }
 
     it("单轴横滚：节奏带与弦跟着平移，当前章跟着变；画布自己不必每一帧重画（输出 27、28）", async () => {
-        const {wrapper, scrollTo, moved, beadX, updated} = await longBook({direction: "horizontal", layout: "single", sideOpen: false, strandsOpen: true});
+        const {wrapper, scrollTo, moved, beadX, updated} = await longBook({direction: "horizontal", layout: "single", sideOpen: false, rhythm: true});
         const beads = beadX();
         await scrollTo(40);
         updated.length = 0;
@@ -467,22 +510,74 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         // 画布的模板大多在分栏的插槽里，由 Splitter 画：它也不能动。
         expect(updated).not.toContain("StoryBeatArrange");
         expect(updated).not.toContain("Splitter");
-        const frame = () => wrapper.get("[data-ba-ruler-track]").attributes("aria-valuetext");
-        const at = frame();
+        const here = () => wrapper.get("[data-ba-jump]").text();
+        const at = here();
         await scrollTo(318 * 20);
-        expect(frame()).not.toBe(at);
+        expect(here()).not.toBe(at);
         expect(wrapper.find('[data-ba-chapter-col="21"]').exists()).toBe(true);
         expect(beadX()).toEqual(beads);
     });
 
-    it("多视角：节奏带与弦按矩阵的章列对齐，中间一章多了一拍、章列变宽后跟着挪，横滚照样平移（输出 27、28）", async () => {
-        const {tell, scrollTo, moved, beadX, rhythmX} = await longBook({direction: "horizontal", layout: "lanes", sideOpen: false, strandsOpen: true});
-        const before = {bead: beadX()[1]!, third: rhythmX("3")};
+    it("多视角：不画节奏带，伏笔收着打开；展开后弦按矩阵的章列对齐，中间一章多了一拍、章列变宽后跟着挪，横滚照样平移（输出 27、28）", async () => {
+        const {wrapper, tell, scrollTo, moved, beadX} = await longBook({direction: "horizontal", layout: "lanes", sideOpen: false, rhythm: true});
+        expect(wrapper.find("[data-ba-rhythm]").exists()).toBe(false);
+        const toggle = wrapper.get("[data-ba-strands-toggle]");
+        expect(toggle.attributes("aria-expanded")).toBe("false");
+        await toggle.trigger("click");
+        expect(toggle.attributes("aria-expanded")).toBe("true");
+        const before = beadX()[1]!;
         // 第 2 章原来是空的，空章窄；讲进一拍以后同有卡的章一样宽。
         await tell("2");
-        await waitUntil("第三章被变宽的第二章推开", () => beadX().length === 3 && rhythmX("3") > before.third);
-        expect(beadX()[2]! - before.bead).toBe(rhythmX("3") - before.third);
+        await waitUntil("第三章被变宽的第二章推开", () => beadX().length === 3 && beadX()[2]! > before);
         await scrollTo(200);
         expect(moved()).toEqual(["translate3d(-200px, 0, 0)"]);
+
+        // 在多视角里展开只管这一次：回单轴照记着的展开，再切进来仍是收着的。
+        const opened = () => wrapper.get("[data-ba-strands-toggle]").attributes("aria-expanded");
+        const arrange = async (layout: "single" | "lanes"): Promise<void> => {
+            if (wrapper.get("[data-ba-view-btn]").attributes("aria-expanded") !== "true") await wrapper.get("[data-ba-view-btn]").trigger("click");
+            const choice = `[data-ba-layout-choice] [data-value="${layout}"]`;
+            await waitUntil("视图浮层打开", () => document.querySelector(choice) !== null);
+            document.querySelector<HTMLElement>(choice)!.click();
+        };
+        expect(opened()).toBe("true");
+        await arrange("single");
+        await waitUntil("单轴", () => wrapper.find("[data-ba-chapter-col]").exists());
+        expect(opened()).toBe("true");
+        await arrange("lanes");
+        await waitUntil("回到多视角", () => !wrapper.find("[data-ba-chapter-col]").exists());
+        await waitUntil("又是收着的", () => opened() === "false");
+    });
+
+    it("挑章：筛的时候不分大小写；选卷名那一行选中这一卷的第一章，当前章与焦点跟过去（输出 22）", async () => {
+        await mkdir(join(tmp, "Book", "manuscripts.binder"), {recursive: true});
+        await writeFile(join(tmp, "Book", "manuscripts.binder", "binder.xml"), '<binder nextId="4"><group title="Dawn"><chapter id="1" title="入学"/><chapter id="2" title="打工"/></group><group title="Dusk"><chapter id="3" title="雨夜"/></group></binder>');
+        const {reads, client} = await setupWorld();
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+        const wrapper = mount(ChapterArrangePage, {
+            props: {reads, beatsStore: store, state: reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single", sideOpen: false})},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+        await waitUntil("三章出来", () => wrapper.findAll("[data-ba-chapter-col]").length === 3, {timeoutMs: 10_000});
+        const here = () => wrapper.get("[data-ba-jump]").text();
+        await wrapper.get('[data-ba-chapter-head="3"]').trigger("click");
+        expect(here()).toContain("第 3 章");
+
+        await wrapper.get("[data-ba-jump]").trigger("click");
+        const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+        await waitUntil("两卷三章都列出来", () => options().length === 5);
+        const box = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+        box.value = "dawn";
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await waitUntil("只剩第一卷和它的两章", () => options().length === 3);
+        expect(options()[0]!.textContent).toContain("Dawn");
+        options()[0]!.click();
+        await waitUntil("当前章换成第 1 章", () => here().includes("第 1 章"));
+        await waitUntil("焦点到第 1 章的列头", () => document.activeElement?.getAttribute("data-ba-chapter-head") === "1");
+        expect(wrapper.get('[data-ba-chapter-col="1"]').classes()).toContain("is-head-selected");
+        expect(wrapper.get('[data-ba-chapter-col="3"]').classes()).not.toContain("is-head-selected");
     });
 });

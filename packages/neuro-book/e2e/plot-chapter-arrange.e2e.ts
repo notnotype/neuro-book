@@ -68,6 +68,17 @@ async function openChapterArrange(page: Page): Promise<void> {
     await expect(arrangeRoot(page)).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
 }
 
+/** 切到编排景。场景条只在场景模式里有，IDE 模式下先切回场景模式。 */
+async function enterArrangeScene(page: Page): Promise<void> {
+    const shell = page.locator("[data-workbench-shell]");
+    await expect(shell).toHaveAttribute("data-workbench-mode-ready", "true");
+    if (await shell.getAttribute("data-workbench-mode") !== "scene") {
+        await page.locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+        await expect(shell).toHaveAttribute("data-workbench-mode", "scene");
+    }
+    await page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.arrange"]').click();
+}
+
 test("星瑕样本完整章节编排流程：未讲拍讲进章、编辑一拍与新建视角、多视角与纵排切换、章新建与非空删章保护、因果网联动与刷新恢复", async ({page}) => {
     await openChapterArrange(page);
 
@@ -239,13 +250,97 @@ test("第一次打开：1600 宽时横排、侧栏收着，点开侧栏方向不
     await expectLook("horizontal", false);
 });
 
+test("IDE 与编排景里拍卡都占大半屏：没有面包屑，伏笔收成底边一条；展开整行吸附、按作品记住，多视角与纵排里收着（输出 2、27、28）", async ({page}) => {
+    /** 第一列章里放拍卡的那一块看得见多高。 */
+    const cardArea = () => page.locator("[data-ba-col-body]").first().evaluate((el) => el.clientHeight);
+    const strands = page.locator("[data-ba-strands]");
+    const toggle = page.locator("[data-ba-strands-toggle]");
+    /** 弦露出来的高正好是几行：不露半行。 */
+    const rowsShown = async () => {
+        const [shown, row] = await strands.evaluate((el) => {
+            const lanes = [...el.querySelectorAll<HTMLElement>("[data-fs-lane]")];
+            const box = el.getBoundingClientRect();
+            return [box.bottom - lanes[0]!.getBoundingClientRect().top, lanes[0]!.offsetHeight] as const;
+        });
+        return shown / row;
+    };
+    const view = async (choice: "[data-ba-layout-choice]" | "[data-ba-dir-choice]", name: string) => {
+        await page.locator("[data-ba-view-btn]").click();
+        await page.locator(choice).getByRole("radio", {name}).click();
+        await page.keyboard.press("Escape");
+        await expect(page.locator("[data-ba-view-popover]")).toBeHidden();
+    };
+
+    await page.setViewportSize({width: 1440, height: 900});
+    await openChapterArrange(page);
+    for (const name of ["切换侧栏", "切换右栏"]) {
+        const side = page.locator("[data-workbench-titlebar]").getByRole("button", {name, exact: true});
+        if (await side.getAttribute("aria-pressed") === "true") await side.click();
+        await expect(side).toHaveAttribute("aria-pressed", "false");
+    }
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-dir", "horizontal");
+    await expect(page.locator("[data-editor-page-breadcrumbs]")).toHaveCount(0);
+    await expect(page.locator("[data-ba-rhythm-chapter]")).toHaveCount(0);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(cardArea).toBeGreaterThanOrEqual(540);
+    await page.setViewportSize({width: 1280, height: 800});
+    await expect.poll(cardArea).toBeGreaterThanOrEqual(430);
+    await page.setViewportSize({width: 1440, height: 900});
+
+    // 展开：贴着画布底边，正好露出整行；用键盘收矮一行，记下来
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const grip = page.locator("[data-ba-strands-resize]");
+    const opened = Number(await grip.getAttribute("aria-valuenow"));
+    expect(opened).toBeGreaterThan(1);
+    await expect.poll(rowsShown).toBeCloseTo(opened, 1);
+    await grip.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(grip).toHaveAttribute("aria-valuenow", String(opened - 1));
+    await expect.poll(rowsShown).toBeCloseTo(opened - 1, 1);
+
+    // 多视角、纵排里总是收着，不留空白；回到横排单轴还是展开的
+    await view("[data-ba-layout-choice]", "多视角");
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-layout", "lanes");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(() => strands.evaluate((el) => el.clientHeight)).toBeLessThan(40);
+    await view("[data-ba-layout-choice]", "单轴");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await view("[data-ba-dir-choice]", "纵向");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await view("[data-ba-dir-choice]", "自动");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    // 刷新、换到编排景：开合与高都还在；收起后拍卡同样占大半屏
+    await page.reload();
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
+    await expect(grip).toHaveAttribute("aria-valuenow", String(opened - 1));
+    await enterArrangeScene(page);
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(cardArea).toBeGreaterThanOrEqual(540);
+});
+
 test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对齐；全书压缩不跟着滚；抽屉不挤画布；拍从右岛拖进章里；开剧情双视图时右岛让位（输出 27 到 29）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto(new URL("/?project=book", server.url).href);
-    await page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.arrange"]').click();
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    await enterArrangeScene(page);
     const root = arrangeRoot(page);
     await expect(root).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
+    // 伏笔收成底边一条、节奏带缺省关着（输出 27、28）：展开、打开以后再量对齐。
+    const strandsToggle = page.locator("[data-ba-strands-toggle]");
+    await expect(strandsToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("[data-ba-rhythm-chapter]")).toHaveCount(0);
+    await strandsToggle.click();
     await expect(page.locator("[data-fs-bead]").first()).toBeVisible();
+    await page.locator("[data-ba-view-btn]").click();
+    await page.locator("[data-ba-rhythm-toggle]").click();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-ba-rhythm-chapter]").first()).toBeVisible();
     // 右岛缺省收着；这个场景里标签页没有自己的侧栏。
     await expect(page.locator("[data-ba-island]")).toHaveCount(0);
     await expect(root.locator("[data-ba-pool]")).toHaveCount(0);
@@ -270,10 +365,6 @@ test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对�
     // 写到的是最后一章，1440 宽时看得全；收窄后它在视野外（高也收矮，不让画布自动改成纵排）：朱砂章签停在边上，点了滚过去。
     await expect(page.locator("[data-ba-strands-now]")).toBeVisible();
     await page.setViewportSize({width: 1000, height: 640});
-    // 画布矮于 620 时跨章伏笔自动收起（输出 28）：先点标题展开，之后一直是作者展开的样子。
-    const strandsToggle = page.locator("[data-ba-strands-toggle]");
-    await expect(strandsToggle).toHaveAttribute("aria-expanded", "false");
-    await strandsToggle.click();
     await expect(strandsToggle).toHaveAttribute("aria-expanded", "true");
     await page.locator("[data-ba-strands-now-edge]").click();
     await expect(page.locator("[data-ba-strands-now-edge]")).toHaveCount(0);

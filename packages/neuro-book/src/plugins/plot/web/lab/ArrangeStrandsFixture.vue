@@ -12,7 +12,7 @@ import {providePlotText} from "./plot-text";
 const props = defineProps<LabFixtureProps>();
 providePlotText(props.scene);
 const text = usePlotText();
-const subject = useLabSubject<typeof ArrangeStrands>(() => props.input, ["update:scale", "update:open", "select", "jump", "create"]);
+const subject = useLabSubject<typeof ArrangeStrands>(() => props.input, ["update:scale", "update:open", "update:rows-shown", "select", "jump", "create"]);
 const {chapters, nameOf} = sampleLookups();
 const status = (lane: TimelineLane) => {
     if (lane.tone === "dropped") return {text: text("timeline.status.dropped"), warning: false, success: false};

@@ -6,6 +6,7 @@
  */
 
 import {Type} from "typebox";
+import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
@@ -29,11 +30,13 @@ import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
+import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation, WorkbenchMarginSheetImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {windowCloseKey} from "nbook/shared/host";
+import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 import {boundText} from "nbook/shared/use-plugin-text";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
@@ -70,6 +73,7 @@ import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
 import {createAuditStats} from "./audit-stats";
 import {createPlotAuthorClient} from "./author";
 import type {PlotAuthorClient} from "./author";
+import {arrangeStrandsOf, arrangeStrandsStore, memoryArrangeStrands} from "./beats/arrange-strands-record";
 import {createArrangeIsland} from "./beats/arrange-island";
 import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-address";
 import {chapterDigestSource} from "./beats/chapter-digest";
@@ -337,7 +341,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}],
         contributions: [
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
@@ -427,6 +431,12 @@ export const plotBrowserPlugin: PluginDefinition = {
             };
             const wordCounts = await context.services.resolve(chapterWordCountsKey);
             const chapterWords = wordCounts.status === "resolved" ? wordCounts.instance : null;
+            const storage = await context.services.resolve(storageKey);
+            const boundProject = await context.services.resolve(windowProjectKey);
+            const diagnostics = await context.services.resolve(diagnosticsKey);
+            const arrangeStrands = storage.status === "resolved" && diagnostics.status === "resolved" && boundProject.status === "resolved" && boundProject.instance.project !== null
+                ? arrangeStrandsOf(arrangeStrandsStore.create(context, {storage: storage.instance, diagnostics: diagnostics.instance}))
+                : memoryArrangeStrands();
             const arrangeIsland = createArrangeIsland({
                 hosted: () => stateText(WORKBENCH_MODE_STATE) === "scene" && stateText(WORKBENCH_ACTIVE_SCENE_STATE) === ARRANGE_SCENE_ID,
                 visible: () => stateText(SCENE_AUX_VIEW_STATE) === CHAPTER_CHEAT_VIEW,
@@ -769,12 +779,13 @@ export const plotBrowserPlugin: PluginDefinition = {
                             newEntry,
                             // 时间轴只有在因果景里才是这一页的页签
                         }, () => causalHub.hosted.value && calendarDraft.draft !== null),
-                        [CHAPTER_ARRANGE_PAGE]: tablePage<ChapterArrangePageState>("arrange", () => import("./components/beats/ChapterArrangePage.vue"), () => ({direction: "auto", layout: "single", sideOpen: null, rhythm: true, strandsOpen: null, strandScale: "coaxial"}), {
+                        [CHAPTER_ARRANGE_PAGE]: tablePage<ChapterArrangePageState>("arrange", () => import("./components/beats/ChapterArrangePage.vue"), () => ({direction: "auto", layout: "single", sideOpen: null, rhythm: false, strands: true, strandScale: "coaxial"}), {
                             reads,
                             client,
                             beatsStore,
                             island: arrangeIsland,
                             chapterWords,
+                            strands: arrangeStrands,
                             openEntry: open,
                         }),
                         [TIMELINE_PAGE]: tablePage<TimelinePageState>("timeline", () => import("./components/timeline/TimelinePage.vue"), newTimelineState, {reads, client, beatsStore, jumps: timelineJumps, activeDocument: lastDocument, ask: timelineAsk, calendar: calendarDraft}, () => calendarDraft.draft !== null),

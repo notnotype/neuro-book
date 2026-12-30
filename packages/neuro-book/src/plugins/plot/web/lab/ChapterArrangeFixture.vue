@@ -11,6 +11,7 @@ import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 
 import type {PlotAuthorClient} from "../author";
 import {createArrangeIsland} from "../beats/arrange-island";
+import {memoryArrangeStrands} from "../beats/arrange-strands-record";
 import ChapterArrangePage from "../components/beats/ChapterArrangePage.vue";
 import type {ChapterArrangePageState} from "../pages";
 import {SAMPLE_CALENDAR_ANSWER, sampleBeatsStore, sampleReads} from "./beat-sample";
@@ -41,11 +42,12 @@ const client: PlotAuthorClient = {call: refused, canonRead: refused, beats: refu
 const counts = new Map<string, ChapterWordCount>([["c1", {kind: "ready", words: 3520}], ["c2", {kind: "ready", words: 3420}], ["c3", {kind: "ready", words: 2890}]]);
 const chapterWords = {counts: () => counts, want: () => undefined};
 const island = createArrangeIsland({hosted: () => props.scene.startsWith("scene"), visible: () => false, toggle: () => undefined});
-const state = reactive<ChapterArrangePageState>({direction: "auto", layout: "single", sideOpen: false, strandsOpen: true});
+const strands = memoryArrangeStrands({open: true});
+const state = reactive<ChapterArrangePageState>({direction: "auto", layout: "single", sideOpen: false, rhythm: true});
 </script>
 
 <template>
     <div class="h-full w-full" style="min-height: 560px">
-        <ChapterArrangePage data-lab-subject class="h-full w-full" :reads="reads" :beats-store="store" :state="state" :client="client" :chapter-words="chapterWords" :island="island" />
+        <ChapterArrangePage data-lab-subject class="h-full w-full" :reads="reads" :beats-store="store" :state="state" :client="client" :chapter-words="chapterWords" :island="island" :strands="strands" />
     </div>
 </template>

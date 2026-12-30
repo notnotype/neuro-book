@@ -11,12 +11,13 @@ const props = defineProps<LabFixtureProps>();
 providePlotText(props.scene);
 const dense = props.scene.startsWith("dense") || props.scene.endsWith("-english");
 const beats = (chapter: string): number => (dense ? 26 : Number(chapter.slice(3)) % 9);
+const written = (chapter: string): number => Math.floor(beats(chapter) / 2);
 const nodes = (chapter: string): number => (dense ? 2 : Number(chapter.slice(3)) % 3);
 const subject = useLabSubject<typeof ArrangeRhythm>(() => props.input, []);
 </script>
 
 <template>
     <div>
-        <ArrangeRhythm data-lab-subject v-bind="subject.bindings.value" :words="sampleWords" :beats="beats" :nodes="nodes" />
+        <ArrangeRhythm data-lab-subject v-bind="subject.bindings.value" :words="sampleWords" :beats="beats" :written="written" :nodes="nodes" />
     </div>
 </template>

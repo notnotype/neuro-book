@@ -17,7 +17,10 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {PlotAuthorClient} from "../../author";
 import {nodesPerChapter} from "../../beats/arrange-axis";
+import type {ArrangeAxis} from "../../beats/arrange-axis";
 import type {ArrangeIslandController, ArrangeIslandPage} from "../../beats/arrange-island";
+import {memoryArrangeStrands} from "../../beats/arrange-strands-record";
+import type {ArrangeStrandsPrefs} from "../../beats/arrange-strands-record";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {useForeshadowDesk} from "../../foreshadow-desk";
 import {useForeshadowLedger} from "../../foreshadow-ledger";
@@ -37,11 +40,13 @@ const props = withDefaults(defineProps<{
     state: ChapterArrangePageState;
     /** 作者账本的客户端；没有时不读伏笔、不画跨章伏笔。 */
     client?: PlotAuthorClient | null;
-    /** 各章正文字数；没有时节奏带不画字数柱。 */
+    /** 跨章伏笔的开合与高，按作品记着；没给时只在这一页里记着。 */
+    strands?: ArrangeStrandsPrefs | null;
+    /** 各章正文字数；没有时章头不写字数，节奏带不画字数柱。 */
     chapterWords?: ChapterWordCounts | null;
     island?: ArrangeIslandController | null;
     openEntry?: ((id: string) => void) | undefined;
-}>(), {client: null, chapterWords: null, island: null, openEntry: undefined});
+}>(), {client: null, strands: null, chapterWords: null, island: null, openEntry: undefined});
 
 const text = usePlotText();
 const port = useText();
@@ -89,51 +94,39 @@ const nodeCounts = computed(() => nodesPerChapter(desk?.lanes.value ?? []));
 const nodesOf = (chapter: string): number => nodeCounts.value.get(chapter) ?? 0;
 const nowChapter = computed(() => ledger?.chapters.value.find((chapter) => chapter.index === ledger.now.value)?.id ?? null);
 
-const canvas = useTemplateRef<HTMLElement>("canvas");
 /** 首次冷切编排景时把重画布延后一帧挂载，点击下一帧立刻响应。 */
 const canvasReady = shallowRef(typeof requestAnimationFrame !== "function");
 let canvasReadyFrame = 0;
-/** 量到之前当作放得下：先收着再展开，打开页面会看到弦顶上来。 */
-const roomy = shallowRef(true);
-/** 展开的弦占 200 多像素：画布矮于这个高，或窄到只放得下一列章时，缺省收成标题条。 */
-const STRANDS_MIN_HEIGHT = 620;
-const STRANDS_MIN_WIDTH = 720;
-const strandsOpen = computed(() => props.state.strandsOpen ?? roomy.value);
-/** 编排景里伏笔贴画布底边；IDE 里编辑区下面是工作台自己的底部面板，伏笔改贴章列上边，底部只留那一条。 */
-const strandsEdge = computed(() => (props.island?.hosted.value === true ? "bottom" : "top"));
-let canvasObserver: ResizeObserver | null = null;
-// 画布要等第一次读到才有；优先从 ResizeObserver 读内容盒，避免挂载时同步强排。
-watch(canvas, (element) => {
-    canvasObserver?.disconnect();
-    canvasObserver = null;
-    if (element === null) return;
-    if (typeof ResizeObserver === "function") {
-        canvasObserver = new ResizeObserver((entries) => {
-            const rect = entries[entries.length - 1]?.contentRect;
-            if (rect !== undefined && rect.width > 0 && rect.height > 0) {
-                roomy.value = rect.height >= STRANDS_MIN_HEIGHT && rect.width >= STRANDS_MIN_WIDTH;
-            }
-        });
-        canvasObserver.observe(element);
-    } else {
-        roomy.value = element.clientHeight >= STRANDS_MIN_HEIGHT && element.clientWidth >= STRANDS_MIN_WIDTH;
-    }
-}, {flush: "post"});
+const strandsPrefs = props.strands ?? memoryArrangeStrands();
+/** 横排单轴才读写按作品记着的开合：纵排与多视角里弦和章列对不上，总是收着打开，在那里展开只管那一种排法。 */
+const arrangedAs = (axis: ArrangeAxis): "single" | "lanes" | "vertical" => (!axis.horizontal ? "vertical" : axis.coveredLeft > 0 ? "lanes" : "single");
+const openedElsewhere = shallowRef<"lanes" | "vertical" | null>(null);
+const strandsOpen = (axis: ArrangeAxis): boolean => {
+    const as = arrangedAs(axis);
+    return as === "single" ? strandsPrefs.value.value.open : openedElsewhere.value === as;
+};
+const openStrands = (axis: ArrangeAxis, open: boolean): void => {
+    const as = arrangedAs(axis);
+    if (as === "single") strandsPrefs.set({open});
+    else openedElsewhere.value = open ? as : null;
+};
 
-/* ---------- 节奏带 ---------- */
-const rhythmOpen = computed(() => props.state.rhythm ?? true);
+/* ---------- 节奏带与字数 ---------- */
+const rhythmOpen = computed(() => props.state.rhythm ?? false);
 const wordsOf = (chapter: string): number | null => {
     const count = props.chapterWords?.counts().get(chapter);
     return count?.kind === "ready" ? count.words : null;
 };
 watch(
-    () => (rhythmOpen.value ? (props.beatsStore.snapshot.value?.chapters ?? []).map((chapter) => chapter.id) : []),
+    () => (props.beatsStore.snapshot.value?.chapters ?? []).map((chapter) => chapter.id),
     (chapters) => props.chapterWords?.want(chapters),
     {immediate: true},
 );
 
 /* ---------- 编排景的右岛 ---------- */
 const arrange = useTemplateRef<InstanceType<typeof StoryBeatArrange>>("arrange");
+// 换了排法就忘掉：再切回多视角、纵排时仍是收着的。
+watch(() => (arrange.value === null ? null : arrangedAs(arrange.value.axis)), () => { openedElsewhere.value = null; });
 const islandPage: ArrangeIslandPage = {
     chapter: () => arrange.value?.activeChapterId ?? null,
     goChapter: (chapter) => arrange.value?.goChapter(chapter),
@@ -154,7 +147,6 @@ onMounted(() => {
     }
 });
 onBeforeUnmount(() => {
-    canvasObserver?.disconnect();
     if (canvasReadyFrame) cancelAnimationFrame(canvasReadyFrame);
     if (props.island?.page.value === islandPage) props.island.page.value = null;
     props.chapterWords?.want([]);
@@ -183,7 +175,7 @@ onBeforeUnmount(() => {
                 </span>
                 <Button v-if="props.beatsStore.error.value !== null" size="xs" variant="secondary" @click="props.beatsStore.retry()">{{ text("page.retry") }}</Button>
             </div>
-            <div ref="canvas" class="cap-canvas">
+            <div class="cap-canvas">
                 <StoryBeatArrange
                     v-if="canvasReady"
                     ref="arrange"
@@ -194,7 +186,7 @@ onBeforeUnmount(() => {
                     :readonly="isReadonly"
                     :readonly-reason="readonlyReason"
                     :rhythm-open="rhythmOpen"
-                    :strands-edge="strandsEdge"
+                    :strands-shown="props.state.strands ?? true"
                     :words="wordsOf"
                     :now-chapter="nowChapter"
                     :island="props.island"
@@ -202,9 +194,10 @@ onBeforeUnmount(() => {
                     @update:layout="(l) => (props.state.layout = l)"
                     @update:side-open="(open) => (props.state.sideOpen = open)"
                     @update:rhythm-open="(open) => (props.state.rhythm = open)"
+                    @update:strands-shown="(shown) => (props.state.strands = shown)"
                 >
-                    <template #rhythm="{axis, beats}">
-                        <ArrangeRhythm :axis="axis" :words="wordsOf" :beats="beats" :nodes="nodesOf" :now="nowChapter" />
+                    <template #rhythm="{axis, beats, written}">
+                        <ArrangeRhythm :axis="axis" :words="wordsOf" :beats="beats" :written="written" :nodes="nodesOf" :now="nowChapter" />
                     </template>
                     <template v-if="ledger !== null && desk !== null" #strands="{axis}">
                         <ArrangeStrands
@@ -213,15 +206,16 @@ onBeforeUnmount(() => {
                             :chapters="desk.index.value"
                             :now="ledger.now.value"
                             :scale="props.state.strandScale ?? 'coaxial'"
-                            :open="strandsOpen"
-                            :edge="strandsEdge"
+                            :open="strandsOpen(axis)"
+                            :rows-shown="strandsPrefs.value.value.rows"
                             :name-of="desk.nameOf"
                             :status="desk.status"
                             :selected="desk.drawer.target.value?.row ?? null"
                             :loading="ledger.loading.value"
                             :blocked-reason="ledger.blockedReason.value"
                             @update:scale="(value) => (props.state.strandScale = value)"
-                            @update:open="(open) => (props.state.strandsOpen = open)"
+                            @update:open="(open) => openStrands(axis, open)"
+                            @update:rows-shown="(rows) => strandsPrefs.set({rows})"
                             @select="desk.select"
                             @jump="(chapter) => arrange?.goChapter(chapter)"
                             @create="desk.openCreate(false)"

@@ -14,7 +14,7 @@ import {computed} from "vue";
 import {Button, IconButton, Tooltip} from "@notnotype/nb-ui/components";
 
 import type {CardDecor, CrossChapterLink, RowDecor} from "../../beats/story-beat-arrange-model";
-import type {Beat} from "../../beats/story-beat-model";
+import type {Beat, Telling} from "../../beats/story-beat-model";
 import type {TellCard} from "../../beats/story-beat-telling";
 import {bt} from "../../beats/beat-text";
 
@@ -89,10 +89,17 @@ const showUntoldFoot = computed(() => !props.collapsed && hasHead.value && props
 const writtenCount = computed(() => props.card.rows.filter((r) => r.telling.written).length);
 const allWritten = computed(() => props.card.rows.length > 0 && writtenCount.value === props.card.rows.length);
 const foldedTitle = computed(() => props.decor.title || props.card.rows[0]?.beat.text || "");
+const partTip = computed(() => {
+    const part = props.decor.part;
+    return part === null ? "" : bt(part.sameScene ? "scenePartTip" : "sceneNamesakeTip", {at: part.at, of: part.of});
+});
 const hasAnyFlashback = computed(() => props.decor.allFlashback || props.card.rows.some((r) => props.rowDecors.get(r.telling.id)?.flashback));
 
 function rowDecorOf(tellingId: string): RowDecor | undefined {
     return props.rowDecors.get(tellingId);
+}
+function writtenLabel(telling: Telling): string {
+    return telling.written ? bt("proseWritten") : (telling.lostReason ?? bt("proseUnwritten"));
 }
 function isRowSelected(tellingId: string): boolean {
     return props.selectedKind === "telling" && props.selectedId === tellingId;
@@ -176,6 +183,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                     <div class="sbac-fold-top">
                         <span v-if="decor.tagHue" class="sbac-fold-dot" aria-hidden="true" />
                         <span class="sbac-fold-title">{{ foldedTitle }}</span>
+                        <span v-if="decor.part" class="sbac-part" :title="partTip" data-ba-card-part>{{ decor.part.at }}/{{ decor.part.of }}</span>
                         <IconButton
                             size="xs"
                             focus-ring="inset"
@@ -246,6 +254,9 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
             >
                 <div class="sbac-head-left">
                     <span class="sbac-title">{{ decor.title }}</span>
+                    <Tooltip v-if="decor.part" :text="partTip" side="top">
+                        <span class="sbac-part" data-ba-card-part>{{ decor.part.at }}/{{ decor.part.of }}</span>
+                    </Tooltip>
                     <span v-if="decor.place" class="sbac-place">{{ decor.place }}</span>
                     <Tooltip v-if="decor.allFlashback" :text="decor.flashbackText" side="top">
                         <span class="sbac-tag is-flashback" data-ba-flashback="card">{{ bt("toldLate") }}</span>
@@ -337,20 +348,24 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                                 <span
                                     class="sbac-written"
                                     :class="{'is-done': r.telling.written, 'is-lost': Boolean(r.telling.lostReason)}"
-                                    :aria-label="r.telling.written ? bt('writtenInTheProse') : (r.telling.lostReason ?? bt('unwritten'))"
-                                    :title="r.telling.written ? bt('writtenInTheProse') : (r.telling.lostReason ?? bt('unwritten'))"
+                                    role="img"
+                                    :aria-label="writtenLabel(r.telling)"
+                                    :title="writtenLabel(r.telling)"
                                     :data-ba-written-mark="r.telling.id"
                                     :data-ba-lost="r.telling.lostReason ? 'true' : undefined"
                                 >
                                     <span
+                                        v-if="r.telling.written || r.telling.lostReason"
                                         class="sbac-written-ico"
-                                        :class="r.telling.written ? 'i-lucide-circle-check' : r.telling.lostReason ? 'i-lucide-circle-alert' : 'i-lucide-circle'"
+                                        :class="r.telling.written ? 'i-lucide-check' : 'i-lucide-circle-alert'"
                                         aria-hidden="true"
                                     />
+                                    <template v-else>{{ bt("proseUnwrittenShort") }}</template>
                                 </span>
                             </span>
                         </div>
                         <div v-if="rowDecorOf(r.telling.id)?.hasMeta" class="sbac-row-meta">
+                            <span v-if="rowDecorOf(r.telling.id)?.retold" class="sbac-tag is-retold" data-ba-retold>{{ bt("retoldHere", rowDecorOf(r.telling.id)!.retold!) }}</span>
                             <Tooltip v-if="rowDecorOf(r.telling.id)?.flashback" :text="rowDecorOf(r.telling.id)!.flashbackText" side="top">
                                 <span class="sbac-tag is-flashback" data-ba-flashback="row">{{ bt("toldLate") }}</span>
                             </Tooltip>
@@ -484,15 +499,17 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     opacity: 0.2;
 }
 
-/* ---- 白底圆角卡片（承袭旧版 .sac） ---- */
+/* ---- 圆角纸片：画布是同一色的纸，卡比它差一丝暖色，主要靠细描边与浮影立起来 ---- */
 .sbac {
     position: relative;
     display: flex;
     flex-direction: column;
-    background: var(--panel-surface);
+    background: color-mix(in srgb, var(--bg-subtle) 14%, var(--panel-surface));
     border: 1px solid var(--border-color);
     border-radius: var(--radius-panel);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+    box-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 6px 14px -8px color-mix(in srgb, var(--shadow-color) 16%, transparent);
     transition:
         border-color var(--motion-fast) var(--ease-layout),
         box-shadow var(--motion-fast) var(--ease-layout),
@@ -500,9 +517,11 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
         opacity var(--motion-fast) var(--ease-layout);
 }
 :root[data-nb-appearance="dark"] .sbac {
-    border-color: color-mix(in srgb, var(--text-main) 10%, var(--border-color));
-    background: color-mix(in srgb, var(--text-main) 4.5%, var(--panel-surface));
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 32%, transparent);
+    border-color: color-mix(in srgb, var(--text-main) 13%, var(--border-color));
+    background: color-mix(in srgb, var(--text-main) 5%, var(--panel-surface));
+    box-shadow:
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 36%, transparent),
+        0 8px 18px -10px color-mix(in srgb, var(--shadow-color) 50%, transparent);
 }
 .sbac:hover:not(.is-selected):not(.is-hole) {
     border-color: var(--border-strong);
@@ -704,6 +723,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     gap: 8px;
     padding: 7px 10px 6px;
     border-bottom: 1px solid var(--divider);
+    background: color-mix(in srgb, var(--text-main) 2%, transparent);
     cursor: grab;
     outline: none;
     border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
@@ -790,6 +810,20 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     color: var(--text-secondary);
     background: var(--bg-subtle);
     border: 1px solid var(--border-color);
+}
+.sbac-tag.is-retold {
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+}
+.sbac-part {
+    flex-shrink: 0;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
 }
 .sbac-tag-ico {
     width: 11px;
@@ -925,18 +959,18 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     gap: 2px;
 }
 
-/* 写没写（只显示，不能点了切换；plot.chapter-arrange 输出 5）：未写常驻浅空圈，失联带警告色空圈与悬停原因，已写平时隐藏、悬停/选中/聚焦出勾 */
+/* 写没写（只显示，不能点了切换；plot.chapter-arrange 输出 5）：没写的写“未写”两个淡字，写了的一枚小勾，失联是警告色图标、悬停写原因 */
 .sbac-written {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
+    min-width: 18px;
     height: 18px;
     flex-shrink: 0;
-    color: var(--text-muted);
-    transition:
-        opacity var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout);
+    color: color-mix(in srgb, var(--text-muted) 82%, transparent);
+    font-size: var(--text-2xs);
+    line-height: 18px;
+    white-space: nowrap;
 }
 .sbac-written-ico {
     width: 13px;
@@ -947,12 +981,6 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
 }
 .sbac-written.is-done {
     color: var(--status-success);
-    opacity: 0;
-}
-.sbac-row:hover .sbac-written.is-done,
-.sbac-row:focus-within .sbac-written.is-done,
-.sbac-row.is-selected .sbac-written.is-done {
-    opacity: 1;
 }
 
 /* 次行小字：有内容才渲染 */
