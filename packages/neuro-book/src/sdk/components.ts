@@ -21,7 +21,7 @@ export {
     EmptyState, Field, IconButton, InfoTip, Input, Kbd, Link,
     Menubar, ModalDialog, Notification, NotificationStack, NumberInput, OverlayScrollbar,
     Popover, Progress, QuickPick, RadioGroup, SearchSelect,
-    SegmentedControl, Select, Separator, SidePanel, Skeleton, Slider, Spinner,
+    Select, Separator, SidePanel, Skeleton, Slider, Spinner,
     SuggestionMenu, Switch, Table, Tabs, TagInput, Textarea,
     Tooltip, ViewSwitch,
 } from "@notnotype/nb-ui/components";
@@ -36,8 +36,7 @@ export type {
     InputType, KbdFamily, KbdSize, KbdTone, LinkTone, LinkUnderline, MenubarItemData, MenubarMenuData, ModalDialogCloseReason,
     NotificationPosition, NotificationTone, NumberInputSize, Orientation, OverlayCloseReason, PopoverCollisionBoundary, PopoverReference, ProgressSize, ProgressTone,
     QuickPickCloseReason, QuickPickItem, QuickPickProps, RadioGroupSize, RadioOption,
-    SearchSelectOption, SearchSelectSize, SegmentedControlOption,
-    SegmentedControlSize, SegmentedControlValue, SegmentedControlVariant, SelectDirection, SelectOption,
+    SearchSelectOption, SearchSelectSize, SelectDirection, SelectOption,
     SelectSize, SelectVariant, Side, SkeletonShape, SliderSize, SpinnerSize,
     SuggestionMenuAnchor, SuggestionMenuGroup, SuggestionMenuItem, SuggestionMenuStatus, SuggestionSide, SwitchSize,
     TableColumn, TableDensity, TabsItem, TabsSize, TagInputSize, TagInputVariant,

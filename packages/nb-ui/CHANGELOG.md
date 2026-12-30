@@ -6,6 +6,7 @@
 
 ### 不兼容的改动
 
+- 正式删除旧版分段切换条 `SegmentedControl` 及其类型（`SegmentedControlOption`、`SegmentedControlSize`、`SegmentedControlValue`、`SegmentedControlVariant`）：全仓消费方已完成迁移，后续请按用途改用无底槽浮起切换 `ViewSwitch`、单行带图标筛选栏 `FilterBar`、表单独立选块 `ChoiceGroup` 或下拉框 `Select`。
 - `NB_Z_INDEX.notification` 从 9050 降到 57：平时的通知低于页面里的下拉、窗口与对话框。`NotificationStack` 给后来打开的对话框、浮动窗口让位，不再盖住它们底部的按钮；它们开着时才发出的通知仍画在最上面（新档 `notificationRaised`）。拿 `NB_Z_INDEX.notification` 当“压在模态之上”用的地方改取 `notificationRaised`。
 
 ### 新增

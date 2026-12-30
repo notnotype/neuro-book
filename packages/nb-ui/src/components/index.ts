@@ -8,7 +8,6 @@ export {default as DropdownMenu} from "./popup/DropdownMenu.vue";
 export {default as FilterBar} from "./controls/FilterBar.vue";
 export {default as IconButton} from "./controls/IconButton.vue";
 export {default as Menubar} from "./popup/Menubar.vue";
-export {default as SegmentedControl} from "./controls/SegmentedControl.vue";
 export {default as Switch} from "./controls/Switch.vue";
 export {default as Tabs} from "./controls/Tabs.vue";
 export {default as ViewSwitch} from "./controls/ViewSwitch.vue";
@@ -84,7 +83,6 @@ export type {FilterBarOption, FilterBarSize, FilterBarValue} from "./controls/Fi
 export type {IconButtonSize, IconButtonVariant} from "./controls/IconButton.vue";
 export type {FocusRingStyle} from "./controls/focus-ring";
 export type {MenubarItemData, MenubarMenuData} from "./popup/Menubar.vue";
-export type {SegmentedControlOption, SegmentedControlSize, SegmentedControlValue, SegmentedControlVariant} from "./controls/SegmentedControl.vue";
 export type {SwitchSize} from "./controls/Switch.vue";
 export type {TabsItem, TabsSize, TabsVariant} from "./controls/Tabs.vue";
 export type {ViewSwitchOption, ViewSwitchSize, ViewSwitchValue} from "./controls/ViewSwitch.vue";

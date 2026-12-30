@@ -327,8 +327,8 @@ Apple 的官方落点是 UIKit 的 `containerConcentricRadius` 与 SwiftUI 的 `
 变量：弹出列表的项挂 `.nb-ui-menu-item`，滚动区挂 `.nb-ui-popover-scroll`，**不要写 `rounded-*`**。内边距由
 `.nb-ui-menu-surface` 按 `--menu-pad` 真正写出来，不交给模板上的 `p-*`，所以半径和留白总是同一个数。
 走偏了的现象见坑 #42。
-浮层之外也有同心的地方，最典型的是分段控件：段是**贴着**外框四角的（内边距只有 `p-0.5` = 2px），
-所以段的圆角要按同一条式子从外框推出来，而不是取一个「小一点的档」（`SegmentedControl.vue`）。
+浮层之外也有同心的地方，最典型的是数字步进槽：纸与步进按钮是**贴着**外框四角的（内边距只有 `p-[2px]` = 2px），
+所以内层圆角要按同一条式子从外框推出来，而不是取一个「小一点的档」（`NumberInput.vue`）。
 
 `max()` 不是装饰：主题若把 `--radius-control` 调到比 `border + padding` 还小，
 `calc()` 会算出负值，而**负的 `border-radius` 是非法值，整条声明被丢弃**——
