@@ -45,6 +45,15 @@ const NESTED_ITEMS: AgentSessionListItem[] = [
     {id: "n3", title: "第三章节奏调整", description: "只因子会话命中搜索才列出", updatedAt: at(10, 20, 10, 2), status: "idle", icon: "i-lucide-feather", childCount: 1, dimmed: true},
     {id: "n3a", title: "合并回忆段落", description: "完成", updatedAt: at(10, 20, 10, 3), status: "idle", icon: "i-lucide-bot", parentId: "n3"},
 ];
+/** 旧的外部对话与内置会话混排（docs/specs/agent/external-sessions.md“旧的外部对话”）：只多引擎图标。 */
+const MIXED_ITEMS: AgentSessionListItem[] = [
+    {id: "chat-codex", title: "第三章的钟声对得上吗", description: "", updatedAt: at(10, 20, 13, 20), status: "idle", icon: "i-lucide-square-terminal", iconTitle: "Codex", unread: true, deletable: true},
+    ...PANEL_ITEMS.slice(0, 2),
+    {id: "chat-agy", title: "雾港航线的时间表", description: "", updatedAt: at(10, 20, 11, 30), status: "waiting", icon: "i-lucide-rocket", iconTitle: "Antigravity", deletable: true},
+    {id: "carried", title: "旧书摊的账本", description: "聊到一半换到了 Codex。", updatedAt: at(10, 20, 10, 40), status: "running", icon: "i-lucide-square-terminal", iconTitle: "Codex"},
+    ...PANEL_ITEMS.slice(2),
+];
+const ENGINES = [{id: "external:codex", label: "Codex", icon: "i-lucide-square-terminal", active: false}, {id: "external:antigravity", label: "Antigravity", icon: "i-lucide-rocket", active: false}];
 const PROFILES = [{id: "writer", label: "写作助手", icon: "i-lucide-feather", active: false}, {id: "qa", label: "剧情问答", icon: "i-lucide-book-open-text", active: false}];
 
 type PanelScene = LabFixtureDefinition<typeof AgentSessionPanel>["scenes"][number];
@@ -54,6 +63,7 @@ const panelModel = {scope: {value: "project" as const}};
 export const agentSessionPanelScenes: PanelScene[] = [
     {id: "list", label: "按最近活动排、图标、状态、已归档", input: {props: panelBase, model: panelModel}},
     {id: "filtered", label: "选了过滤条件：过滤按钮上是条数", input: {props: {...panelBase, profiles: [{...PROFILES[0]!, active: true}, PROFILES[1]!]}, model: {...panelModel, showArchived: true}}},
+    {id: "mixed", label: "旧的外部对话与会话混排，只多引擎图标；没有承载会话的行菜单里有“删除…”", input: {props: {...panelBase, items: MIXED_ITEMS, selectedId: "chat-codex", profiles: [...PROFILES, ...ENGINES]}, model: panelModel}},
     {id: "no-project", label: "没有打开作品：没有范围按钮", input: {props: panelBase, model: {scope: null}}},
     {id: "empty", label: "没有会话", input: {props: {...panelBase, items: []}, model: panelModel}},
     {id: "error", label: "取不到", input: {props: {...panelBase, items: [], error: "会话列表取不到，请稍后重试。"}, model: panelModel}},

@@ -8,7 +8,7 @@ import type {Static} from "typebox";
 
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 
-import {FailureSchema} from "./external-chats";
+import {CHAT_ID_PATTERN, FailureSchema} from "./external-chats";
 import type {ChatFailure} from "./external-chats";
 
 /** 换模型两头的模型：选模型的键（内置的模型、角色、空串，或 `external:<引擎>/<模型>`）与当时写给用户的名字。 */
@@ -29,6 +29,8 @@ export const switchFailures = [
     /** 交接途中这场对话又有了新内容。 */
     "changed",
     "session-gone",
+    /** 这场对话归了档，先恢复才能换。 */
+    "archived",
     /** 内置那边的模型用不了（没配、没密钥）。 */
     "builtin-model",
     /** 要换到的外部引擎在设置里关着：不启动它。 */
@@ -67,7 +69,7 @@ const Caller = {caller: Type.String({minLength: 1, maxLength: 200})};
 
 export const modelSwitchContract = defineRemoteService({
     id: "nbook.agent/model-switch",
-    version: 1,
+    version: 2,
     provider: "server",
     callers: ["browser"],
     methods: {
@@ -80,6 +82,22 @@ export const modelSwitchContract = defineRemoteService({
                     ok: Type.Literal(false),
                     code: Type.Unsafe<SwitchFailureCode>(Type.Union(switchFailures.map((code) => Type.Literal(code)))),
                     failure: Type.Optional(FailureSchema),
+                    detail: Type.Optional(Type.String()),
+                }, {additionalProperties: false}),
+            ]),
+            effect: "write",
+        },
+        /**
+         * 给一场没有承载会话的外部对话建一个内置会话接住它（标题、作品照旧），之后照承载着的算。已经有承载会话的交回那一个，所以可以重试。
+         * 换到另一边之前调用：历史要迁进哪里、前情从哪里读，都从承载它的会话出发。
+         */
+        adopt: {
+            input: Type.Object({chat: Type.String({pattern: CHAT_ID_PATTERN})}, {additionalProperties: false}),
+            output: Type.Union([
+                Type.Object({ok: Type.Literal(true), session: Type.String()}, {additionalProperties: false}),
+                Type.Object({
+                    ok: Type.Literal(false),
+                    code: Type.Unsafe<SwitchFailureCode>(Type.Union(switchFailures.map((code) => Type.Literal(code)))),
                     detail: Type.Optional(Type.String()),
                 }, {additionalProperties: false}),
             ]),

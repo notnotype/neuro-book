@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "item231-verify",
+    "ackId": "20261230T073213117Z-b2b23d99",
+    "answers": [
+        "20261230T073042349Z-e1875361"
+    ],
+    "through": "20261230T073042349Z-e1875361",
+    "included": [],
+    "ackedAt": "2026-12-30T07:32:13.117Z"
+}

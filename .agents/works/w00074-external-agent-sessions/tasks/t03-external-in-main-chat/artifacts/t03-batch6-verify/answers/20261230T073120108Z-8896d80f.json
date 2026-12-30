@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "t03-batch6-verify",
+    "answerId": "20261230T073120108Z-8896d80f",
+    "artifactVersion": 9,
+    "contentHash": "bbfbaedb559ec863e15ee2ff1f3db1a67ebdb51af6ac9bbc8495450a87eb0291",
+    "submittedAt": "2026-12-30T07:31:19.672Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t03-b6-merge-v5": "merge"
+    },
+    "comments": {},
+    "note": null
+}

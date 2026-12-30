@@ -65,7 +65,7 @@ const {t, text} = useAgentText();
 .acv-switch-trace__back {
     flex: none;
     padding: 1px 5px;
-    border-radius: var(--radius-button-sm);
+    border-radius: var(--radius-control);
     color: var(--accent-text);
     transition: background-color var(--motion-fast) var(--ease-layout);
 }

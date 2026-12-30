@@ -55,6 +55,7 @@ export const fixtures: LabFixture[] = [
                 {id: "ide-classic-chat-wide", label: "完整 IDE 实景 · 对话 920px 宽屏（画布要 1800px 以上）", input: {props: base}},
                 {id: "ide-classic-chat-error", label: "完整 IDE 实景 · 400 出错气泡：重试、换模型、详情", input: {props: base}},
                 {id: "ide-classic-chat-fault", label: "完整 IDE 实景 · 出错气泡与故障浮签的分工", input: {props: base}},
+                {id: "ide-unified-sessions", label: "完整 IDE 工作台：右栏“会话”里上下叠着“Bot 对话”“普通会话”两个能分开拖走的视图，写着由谁托管；旁边停着资源管理器", input: {props: base}},
                 {id: "scene-topbar-plan-a", label: "场景模式 · 顶栏方案 A：6 景含扮演全展、左岛收起钮与底栏设置、8px 按章节自动与无底槽浮纸切换", input: {props: base}},
                 {id: "scene-topbar-plan-a-collapsed", label: "场景模式 · 左栏收起：主区左上角自然露出展开钮，顶栏左上清爽留给《星瑕》", input: {props: base}},
                 {id: "scene-topbar-plan-a-ide", label: "IDE 模式 · 无底槽浮纸模式切换 + 完整三座岛与活动栏底设置齿轮", input: {props: base}},
@@ -484,7 +485,7 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof WorkbenchSceneFloat>({
         component: "WorkbenchSceneFloat",
         scenes: (() => {
-            const base = {open: true, label: "本章剧情", viewHead: false, dockable: true, topInset: 0, cornerReserve: 0};
+            const base = {open: true, label: "本章剧情", viewHead: null, dockable: true, topInset: 0, cornerReserve: 0};
             const model = {position: null};
             return [
                 {id: "open", label: "开着，停在右下角", input: {props: base, model}},

@@ -1,4 +1,7 @@
 {
+    "hosts": {
+        "label": "Hosted by {{name}}"
+    },
     "settings": {
         "statusLine": {
             "title": "Conversation status bar",
@@ -627,7 +630,6 @@
             "status": {
                 "waitingOne": "Needs your OK: {{title}}",
                 "waitingMany": "Needs your OK on {{count}}",
-                "waitingSelf": "Needs your OK",
                 "runningMany": "Working on {{count}} things",
                 "replying": "Replying…"
             }
@@ -727,8 +729,6 @@
         },
         "dispatch": {
             "untitled": "Untitled task",
-            "own": "Started by you",
-            "groupFailed": "Couldn't load the sent-out tasks",
             "line": {
                 "pending": "Needs your OK: {{what}}",
                 "pendingQuestion": "Asking you: {{what}}",
@@ -832,10 +832,15 @@
             "title": "Chat"
         },
         "session-groups": {
-            "title": "Sessions"
+            "title": "Other Sessions"
         },
-        "external-chats": {
-            "title": "External Agents"
+        "bot-sessions": {
+            "title": "Bot Chats"
+        }
+    },
+    "viewContainers": {
+        "sessions-hub": {
+            "title": "Sessions"
         }
     },
     "editorPages": {
@@ -1511,13 +1516,6 @@
         }
     },
     "externalChats": {
-        "welcome": "Chat with {{agent}}",
-        "runtimeSwitch": "Choose external agent",
-        "starters": {
-            "read": "Read the latest chapter and comment on its pacing",
-            "fix": "Find inconsistencies in the latest chapter",
-            "list": "List the foreshadowing in this book that hasn't paid off yet"
-        },
         "loadFailed": "This conversation could not be loaded",
         "listFailed": "The conversation list could not be loaded ({{code}})",
         "sendFailed": "Not sent ({{code}})",
@@ -1542,7 +1540,6 @@
         "remove": "Delete",
         "retry": "Try again",
         "guide": "Installation guide",
-        "locate": "Set program location",
         "approval": {
             "expired": "Not approved in time, so it did not run",
             "disabled": "External agent calls are turned off, so it did not run"
@@ -1607,11 +1604,8 @@
         },
         "resetsAt": "It resets at {{time}}.",
         "usage": {
-            "title": "{{agent}} usage",
-            "refresh": "Refresh usage",
             "loading": "Loading usage",
             "updatedAt": "Updated {{time}}",
-            "used": "{{percent}}% used",
             "none": "{{agent}} didn't report any limits for this account",
             "failed": "Couldn't load your usage. Refresh to try again",
             "window": {
@@ -1645,6 +1639,7 @@
             "allOff": "Every model is turned off",
             "noCatalog": "No model list yet",
             "loginHint": "Sign in to continue. What you wrote is still here.",
+            "disabledHint": "Turn it on in Settings to keep chatting.",
             "orSwitch": " Or switch models below and send again.",
             "filesStay": "External agents only take images. Remove the other files from your draft, then switch.",
             "imageStays": "The images in your draft could not be moved, so the model was not switched. Try again.",
@@ -1695,6 +1690,7 @@
                 "queued": "Some messages are still waiting to be sent. Send or remove them first.",
                 "changed": "New content arrived while the summary was being made.",
                 "session-gone": "This conversation can no longer be opened.",
+                "archived": "This conversation is archived. Restore it, then switch.",
                 "builtin-model": "This model isn't available right now. Check its provider and key.",
                 "import-failed": "The earlier conversation couldn't be moved over.",
                 "write-failed": "Couldn't write to disk. Check free space and folder permissions.",

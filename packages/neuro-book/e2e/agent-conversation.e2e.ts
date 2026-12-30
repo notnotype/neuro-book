@@ -18,7 +18,7 @@ import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
-import {approvedByOf, choosePickedProfile, newAgentSession, openSessionsView} from "./agent-chat";
+import {approvedByOf, choosePickedProfile, newAgentSession, openSessionsView, sessionsHead} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {openSettingsAt, openSettingsWindow, settingsWindow} from "./support/settings";
@@ -92,12 +92,13 @@ async function runCommand(page: Page, text: string): Promise<void> {
 
 /** 右栏对话视图所在面板头的标题按钮：视图接管标题区后，头的中间一列在它里面（conversation.md 输出 44）。 */
 const CONVERSATION_VIEW = "nbook.agent.conversation";
-const SESSIONS_VIEW = "nbook.agent.session-groups";
+/** “会话”容器：里面有两个视图，入口的 id 是容器自己的。 */
+const SESSIONS_CONTAINER = "nbook.agent.sessions-hub";
 const conversationHandle = (page: Page) => page.locator(`[data-panel-tab="view:${CONVERSATION_VIEW}"]`);
 const panelHeadOf = (page: Page, viewId: string) => page.locator(`[data-panel-head]:has([data-panel-tab="view:${viewId}"])`);
 
 // 覆盖 conversation.md 输出 2、3、44、57“展开”：旧的宽版（右栏拖到 600 像素以上两栏、列表栏常驻、可拖线收成头像列）已经没有，完整列表在右轨展开之后。
-test("“会话”视图（conversation.md 输出 2、3、44、82）：点入口带上的“会话”切过去、右轨不展开；点一行回到消息视图、同一份聊天区，对话的头仍在面板头里", async ({page}) => {
+test("“会话”容器（conversation.md 输出 2、3、44、82）：点入口带上的“会话”切过去、右轨不展开；点一行回到消息视图、同一份聊天区，对话的头仍在面板头里", async ({page}) => {
     await page.setViewportSize({width: 1600, height: 900});
     await openConversation(page);
     await newAgentSession(page);
@@ -105,8 +106,11 @@ test("“会话”视图（conversation.md 输出 2、3、44、82）：点入口
     await expect(rail).toHaveAttribute("data-rail-state", "collapsed");
     const node = await page.locator(`[data-content="view:${CONVERSATION_VIEW}"]`).elementHandle();
 
-    await rail.locator(`[data-tool-band] [data-tool-entry="view:${SESSIONS_VIEW}"]`).click();
-    const view = page.locator("[data-session-groups]");
+    // 默认不占席位：先经命令落位，回到对话，再点它的入口。
+    const view = await openSessionsView(page);
+    await rail.locator(`[data-tool-band] [data-tool-view="${CONVERSATION_VIEW}"]`).click();
+    await expect(view).toBeHidden();
+    await rail.locator(`[data-tool-band] [data-tool-entry="${SESSIONS_CONTAINER}"]`).click();
     await expect(view).toBeVisible();
     await expect(rail).toHaveAttribute("data-rail-state", "collapsed");
     await expect(page.locator("[data-messages-list-panel]")).toHaveCount(0);
@@ -911,7 +915,8 @@ test("输入框：@ 引用项目文件；/rename、/model、/new；草稿切会�
 
     await page.keyboard.type("没写完的字");
     // 头上不再有“新建”（输出 44、57）：新对话在“会话”视图里（输出 82）。
-    await (await openSessionsView(page)).locator("[data-panel-create]").click();
+    await openSessionsView(page);
+    await sessionsHead(page).locator("[data-panel-create]").click();
     await choosePickedProfile(page);
     await expect(page.locator("[data-agent-welcome]")).toBeVisible();
     await expect(input(page)).not.toContainText("没写完的字");

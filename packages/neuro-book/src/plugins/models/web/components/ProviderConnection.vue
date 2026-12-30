@@ -1097,12 +1097,12 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
 
 .provider-conn__infield-btn--primary {
     background: var(--accent-main);
-    color: var(--accent-on);
+    color: var(--text-inverse);
 }
 
 .provider-conn__infield-btn--primary:hover:not(:disabled) {
-    background: var(--accent-hover);
-    color: var(--accent-on);
+    background: color-mix(in srgb, var(--accent-main) 86%, var(--text-main));
+    color: var(--text-inverse);
 }
 
 .provider-conn__infield-btn--danger {

@@ -43,6 +43,8 @@ const props = defineProps<{
     host: SessionHost;
     opener: ContactOpener;
     providers: readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
+    /** 主对话接着的外部对话有没有没看过的回复，同消息视图；不给就只数归属插件的。 */
+    externalUnread?: (sessionId: string) => boolean;
     /** 有没有可用的模型：没有为 false，还没读到为 null。 */
     hasModel: boolean | null;
     /** 窗口的“接上模型”（`model-gate.ts`）：第一屏的按钮打开面板，面板画在盖层里。 */
@@ -77,6 +79,7 @@ const model = createMessagesModel({
     host: props.host,
     opener: props.opener,
     providers: () => props.providers,
+    externalUnread: (sessionId) => props.externalUnread?.(sessionId) === true,
     selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
     texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
     notify: (message) => props.notify(message),
@@ -186,10 +189,12 @@ let reveals = 0;
 /** 胶囊出现时的缩放入场：首次挂载（页面一加载就是收起的）不播，之后收起出现的才播。 */
 const popIn = ref(false);
 const focusWanted = ref(false);
-async function revealAndFocus(): Promise<void> {
+/** `settled`：还要等它落定再给焦点，同消息视图（`MessagesHost.vue`）。 */
+async function revealAndFocus(settled: Promise<unknown> = Promise.resolve()): Promise<void> {
     const seq = ++reveals;
     focusWanted.value = false;
-    if (await props.reveal() && seq === reveals) focusWanted.value = true;
+    const [shown] = await Promise.all([props.reveal(), settled]);
+    if (shown && seq === reveals) focusWanted.value = true;
 }
 watch([focusWanted, cover], ([wanted, covering]) => {
     if (!wanted) return;
@@ -261,8 +266,11 @@ const collapse = (): void => {
 const noTitleAction = (): void => undefined;
 onBeforeUnmount(() => void (focusWanted.value = false));
 
-/** 把引用插进对话的输入框；对话被盖住（选 bot、主对话还在取）、没有对话时交回 false。`composerReady` 是此刻插不插得进，响应式。 */
-defineExpose({composerReady: (): boolean => !empty.value && cover.value === null && conversationRef.value !== null, insertIntoComposer: (text: string): boolean => !empty.value && cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false)});
+/**
+ * 把引用插进对话的输入框；对话被盖住（选 bot、主对话还在取）、没有对话时交回 false。`composerReady` 是此刻插不插得进，响应式。
+ * `revealAndFocus` 给插件的命令用：搭子本来就展开着时没有“从收起展开”可跟，焦点要经它给。
+ */
+defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealAndFocus(settled), composerReady: (): boolean => !empty.value && cover.value === null && conversationRef.value !== null, insertIntoComposer: (text: string): boolean => !empty.value && cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false)});
 </script>
 
 <template>

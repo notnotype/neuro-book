@@ -172,7 +172,11 @@ const problemText = (item: TimePendingItem): string => {
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    background: var(--bg-subtle);
+    background: color-mix(in srgb, var(--bg-subtle) 42%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .tls {
+    background: color-mix(in srgb, var(--bg-sidebar) 50%, var(--panel-surface));
 }
 
 .tls-head {

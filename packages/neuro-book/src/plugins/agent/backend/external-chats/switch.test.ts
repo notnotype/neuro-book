@@ -56,3 +56,23 @@ test("写历史时抛错：外部那一段还接着，再试一次就成", async
     expect(await run()).toEqual({ok: true, chat: null});
     expect(marks.slice(2)).toEqual(["returning", "returned"]);
 });
+
+test("建好了承载会话、外部那场却写不进去：刚建的会话撤掉，不留空会话", async () => {
+    const discarded: string[] = [];
+    let released = 0;
+    const switcher = new ModelSwitcher({
+        chats: {
+            stopping: false, headerOf: () => ({id: "chat-1", title: "旧的", project: null}), carryBy: async () => ({ok: false, code: "write-failed"}),
+            hold: () => () => {
+                released += 1;
+            },
+        },
+        createSession: async () => ({ok: true, id: "s-new"}),
+        discardSession: async (id: string) => {
+            discarded.push(id);
+        },
+    } as unknown as ModelSwitcherOptions);
+    expect(await switcher.adopt("chat-1")).toEqual({ok: false, code: "write-failed"});
+    expect(discarded).toEqual(["s-new"]);
+    expect(released).toBe(1);
+});

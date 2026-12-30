@@ -192,15 +192,25 @@ function onRowKeydown(ev: KeyboardEvent, beatId: string) {
     padding-bottom: var(--bns-foot);
     border-radius: var(--radius-panel);
     border: var(--border-w) solid var(--border-color);
-    background: var(--bg-panel);
+    background: color-mix(in srgb, var(--bg-input) 88%, var(--panel-surface));
     color: var(--text-main);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+    box-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+        0 4px 12px -4px color-mix(in srgb, var(--shadow-color) 8%, transparent);
     overflow: hidden;
     user-select: none;
     transition:
         border-color var(--motion-fast) var(--ease-layout),
         box-shadow var(--motion-fast) var(--ease-layout),
         opacity var(--motion-base) var(--ease-layout);
+}
+
+:root[data-nb-appearance="dark"] .bns {
+    border-color: color-mix(in srgb, var(--text-main) 12%, var(--border-color));
+    background: color-mix(in srgb, var(--text-main) 5%, var(--panel-surface));
+    box-shadow:
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 36%, transparent),
+        0 6px 16px -6px color-mix(in srgb, var(--shadow-color) 46%, transparent);
 }
 
 .bns:hover {

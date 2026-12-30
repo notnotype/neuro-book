@@ -22,7 +22,7 @@ import {orderContacts, pluginOrderOf, withPinned, withReply} from "./messages-ho
 const props = defineProps<LabFixtureProps>();
 // 不用 `withAgentSceneText` 包：包装组件不转发 expose，宿主这一半要调外框的 `focusSearch`。
 provideAgentSceneText(() => agentSceneLocale(props.input?.props?.locale));
-const subject = useLabSubject<typeof AgentMessages>(() => props.input, ["open-contact", "retry-contacts", "show-list", "escape-search", "pin-contact", "add-bot"]);
+const subject = useLabSubject<typeof AgentMessages>(() => props.input, ["open-contact", "retry-contacts", "show-list", "escape-search", "pin-contact", "add-bot", "chat"]);
 
 const docked = computed(() => props.scene.startsWith("docked"));
 const expanded = computed(() => props.input?.props?.expanded === true);

@@ -637,7 +637,6 @@ export default {
     messages: {
         tabBot: "Bots",
         tabSessions: "Sessions",
-        botsHeading: "Bots",
         search: "Search bots",
         searchHint: "Search",
         searchAll: "Search bots or chats",
@@ -670,6 +669,8 @@ export default {
         searchClose: "Close search",
         chatUnread: "{{name}}, new messages in side chats",
         tree: {
+            finished: "{{count}} finished",
+            empty: "No other chats yet",
             expand: "Show {{name}}'s chats",
             collapse: "Hide {{name}}'s chats",
             label: "{{name}}'s chats",
@@ -706,6 +707,7 @@ export default {
         addBotCreating: "Adding {{name}}",
     },
     panel: {
+        searchClose: "Close search",
         tree: {
             title: "Branch tree",
             open: "Branch tree",

@@ -24,8 +24,8 @@ export interface PanelViewHead {
     readonly key: string;
     /** 标题按钮弹出的东西开着没有；null 是不弹出东西。 */
     readonly popup: {readonly expanded: boolean} | null;
-    /** 标题靠左、右端是视图自己的按钮（`ViewHeadAlign` 的 `"start"`）；不给是三列、标题居中。 */
-    readonly align?: "start";
+    /** `ViewHeadAlign`：`"start"` 标题靠左、右端是视图自己的按钮；`"end"` 标题照普通头画，只交出右端；不给是三列、标题居中。 */
+    readonly align?: "start" | "end";
 }
 
 export interface PanelFrameAction {
@@ -114,7 +114,9 @@ const items = computed(() => props.tabs.map((tab) => ({id: tab.id, title: tab.la
 const activeTab = computed(() => (props.titleOnly ? (props.tabs.find((tab) => tab.id === props.active) ?? null) : null));
 /** 自绘头优先于接管标题区：宿主不会同时给两样，这里也只认一样。 */
 const ownHeadShown = computed(() => activeTab.value !== null && props.ownHead !== null);
-const viewHeadShown = computed(() => activeTab.value !== null && props.viewHead !== null && !ownHeadShown.value);
+const viewHeadShown = computed(() => activeTab.value !== null && props.viewHead !== null && props.viewHead.align !== "end" && !ownHeadShown.value);
+/** 只交出右端：标题、展开标记与整行开关都照普通头。 */
+const viewEndShown = computed(() => activeTab.value !== null && props.viewHead?.align === "end" && !ownHeadShown.value);
 
 /**
  * 交给视图的几个位置。模板引用在渲染之后才换好，所以在 post 时机读：换代时（`viewHead.key` 变了）旧元素拆掉、新元素挂上，
@@ -127,9 +129,8 @@ const headEnd = ref<HTMLElement | null>(null);
 const headHandle = ref<HTMLElement | null>(null);
 let slotsGiven = false;
 watch([headStart, headTitle, headAfterTitle, headEnd, headHandle], ([start, title, afterTitle, end, handle]) => {
-    const slots: PanelHeadSlots | null = start !== null && title !== null && end !== null && handle !== null
-        ? {start, title, ...(afterTitle !== null ? {afterTitle} : {}), end, handle}
-        : null;
+    const ready = end !== null && (viewEndShown.value || (start !== null && title !== null && handle !== null));
+    const slots: PanelHeadSlots | null = ready ? {start, title, ...(afterTitle !== null ? {afterTitle} : {}), end, handle} : null;
     if (slots === null && !slotsGiven) return;
     slotsGiven = slots !== null;
     emit("head-slots", slots);
@@ -186,7 +187,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     <!-- 自绘头时这一条本身就是悬停范围：它不在卡片里，指针在内容上时由宿主给 `actionsShown`。 -->
     <header
         class="workbench-panel-head"
-        :class="{'workbench-panel-head--view': viewHeadShown, 'workbench-panel-head--view-start': viewHeadShown && viewHead!.align === 'start', 'workbench-panel-head--own': ownHeadShown}"
+        :class="{'workbench-panel-head--view': viewHeadShown, 'workbench-panel-head--view-start': viewHeadShown && viewHead!.align === 'start', 'workbench-panel-head--view-end': viewEndShown, 'workbench-panel-head--own': ownHeadShown}"
         :style="viewHeadShown ? {'--view-head-side': `${sideWidth}px`, '--view-head-start': `${Math.ceil(startExtent?.width ?? 0)}px`} : ownHeadShown ? {'--own-head-band': `${ownHead!.band}px`} : undefined"
         :data-panel-head="panelId"
         :data-own-head="ownHeadShown ? '' : undefined"
@@ -258,6 +259,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
             <h2 v-if="activeTab !== null && !titleInEntry" class="workbench-panel-head__title">
                 <button
                     :id="panelTabDomId(idPrefix, activeTab.id)"
+                    ref="headHandle"
                     type="button"
                     class="workbench-panel-head__handle nb-ui-focus-ring-inset"
                     tabindex="0"
@@ -296,7 +298,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
             <h2 v-else-if="!titleInEntry" class="workbench-panel-head__title">{{ label }}</h2>
         </div>
         <div ref="endColumn" class="workbench-panel-head__end">
-            <div v-if="viewHeadShown" :key="`end:${viewHead!.key}`" ref="headEnd" class="workbench-panel-head__view-end" data-no-drag data-panel-head-end></div>
+            <div v-if="viewHeadShown || viewEndShown" :key="`end:${viewHead!.key}`" ref="headEnd" class="workbench-panel-head__view-end" data-no-drag data-panel-head-end></div>
             <div v-if="$slots.actions !== undefined" class="workbench-panel-head__actions" data-no-drag data-hover-actions>
                 <slot name="actions"></slot>
             </div>
@@ -431,6 +433,19 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     white-space: nowrap;
 }
 
+/*
+ * 能收起的分节头是目录里的一行眉题：小一档、中等字重、次要字色，不和下面的正文抢。没有展开标记的头是整块面板的标题，照旧。
+ */
+.workbench-panel-head__title:has(> .workbench-panel-head__handle > .workbench-panel-head__chevron) {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.workbench-panel-head[data-collapsed] .workbench-panel-head__title:has(> .workbench-panel-head__handle > .workbench-panel-head__chevron) {
+    color: var(--text-muted);
+}
+
 /* 收成标题行时标题退一档（输出 20）。 */
 .workbench-panel-head[data-collapsed] .workbench-panel-head__title,
 .workbench-panel-head[data-collapsed] .workbench-panel-head__view-handle {
@@ -458,7 +473,15 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
  * 14px 的标记后隔 7px 是标题。
  */
 .workbench-panel-head__handle > .workbench-panel-head__chevron {
-    margin-inline-start: calc(var(--workbench-fold-inset) - var(--space-1) - var(--space-2));
+    /* 12px 的标记在原来 14px 的格子里居中：两边各让 1px，中线与标题的起点都不动。 */
+    width: 12px;
+    height: 12px;
+    margin-inline: calc(var(--workbench-fold-inset) - var(--space-1) - var(--space-2) + 1px) 1px;
+    color: var(--text-muted);
+}
+
+.workbench-panel-head__handle:hover > .workbench-panel-head__chevron {
+    color: var(--text-secondary);
 }
 
 /* 没有标记的标题：岛顶行里从标记的那条竖线起（表面给 `--workbench-title-inset`），别处从左内边距起。 */
@@ -629,13 +652,26 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     margin-inline-start: auto;
 }
 
+/* 只交出右端：视图送进来的搜索框要能盖住整行，按头宽量。收成标题行时只剩标题，视图的按钮对着看不见的内容没有用。 */
+.workbench-panel-head--view-end {
+    container-type: inline-size;
+}
+
+.workbench-panel-head--view-end .workbench-panel-head__end {
+    position: relative;
+}
+
+.workbench-panel-head--view-end[data-collapsed] .workbench-panel-head__view-end {
+    display: none;
+}
+
 /*
- * 标题靠左的接管头（如 Bot 聊天与外部 Agent 窄栏）：平时看不见的框架按钮不占右端宽度，让视图的“⋯”紧贴面板最右缘；
+ * 标题靠左与只交出右端的头：平时看不见的框架按钮不占右端宽度，让视图的“⋯”紧贴面板最右缘；
  * 悬停或键盘聚焦时，框架按钮在“⋯”紧左侧原位淡入覆盖空白，不推动标题、切换控件或“⋯”。
  * 按下态（最大化后的还原）与触屏设备保持在常规流里常显。
  */
 @media (hover: hover) {
-    .workbench-panel-head--view-start .workbench-panel-head__end > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
+    :is(.workbench-panel-head--view-start, .workbench-panel-head--view-end) .workbench-panel-head__end > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
         position: absolute;
         top: 50%;
         right: 0;
@@ -647,7 +683,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
         transform: translateY(-50%);
     }
 
-    .workbench-panel-head--view-start .workbench-panel-head__end:has(> .workbench-panel-head__view-end:not(:empty)) > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
+    :is(.workbench-panel-head--view-start, .workbench-panel-head--view-end) .workbench-panel-head__end:has(> .workbench-panel-head__view-end:not(:empty)) > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
         right: calc(100% + var(--space-1));
     }
 }

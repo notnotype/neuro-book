@@ -26,7 +26,7 @@ export interface WelcomeInput {
     /** Profile 目录；还没读到时为空。 */
     readonly profiles: readonly Pick<ProfileEntry, "key" | "starters">[];
     /** 最近对话，最近的在前。 */
-    readonly recent: readonly RecentSession[];
+    readonly recent: readonly Pick<RecentSession, "id" | "title" | "at">[];
     /** 最近对话至多给几条。 */
     readonly recentLimit: number;
 }

@@ -47,7 +47,6 @@ const props = defineProps<{
     renderers: AgentViewRenderers;
     services: AgentConversationServices;
     pickProfile: () => Promise<string | null | undefined>;
-    labels: {readonly renameTitle: string; readonly rename: string; readonly cancel: string};
     /** 选了未初始化的 Skill 时的确认框（skills.md 输出 27）。 */
     skillInit: SkillInit;
     /** 子代理入口要的（conversation.md 输出 43）：Profile 名、插件作用域的出错看过没有与收口结果。 */
@@ -305,7 +304,7 @@ defineExpose({
         @escape="(props.escape ?? props.close)?.()"
     >
         <template v-if="ownList" #sessions="{close}">
-            <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" :labels="props.labels" @opened="close()" />
+            <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" @opened="close()" />
         </template>
         <template v-if="subchatView !== null" #stream-top>
             <SubchatBar

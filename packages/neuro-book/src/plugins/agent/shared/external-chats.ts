@@ -9,6 +9,9 @@ import type {Static} from "typebox";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 
 export const CHAT_ID_PATTERN = "^chat-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
+const CHAT_ID = new RegExp(CHAT_ID_PATTERN, "u");
+/** 是外部对话的 id，不是内置会话的：两种 id 的写法不重叠，会话名单、最近记录与“打开一场对话”的入口据此认出是哪一种。 */
+export const isChatId = (id: string): boolean => CHAT_ID.test(id);
 export const DRAFT_SCOPE_PATTERN = "^draft-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
 export const EXTERNAL_MEDIA_SCHEME = "extchat-media";
 /** 登记 `bot://` 的插件（docs/specs/bots/memory.md）：Bot 的外部对话里，工具按这个归属改写单数地址。 */
@@ -293,13 +296,13 @@ const methods = {
         input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput), botId: Type.Optional(OwnerName), caller: Type.Optional(OwnerName)}, {additionalProperties: false}),
         output: ById,
         effect: "write",
-        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail, "bot-not-found": NoDetail},
+        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail, "bot-not-found": NoDetail, "engine-disabled": NoDetail},
     },
     send: {
         input: SendInput,
         output: None,
         effect: "write",
-        errors: {...NotFound, ...Stopping, ...WriteFailed, "running": NoDetail, "archived": NoDetail, "invalid-attachment": NoDetail},
+        errors: {...NotFound, ...Stopping, ...WriteFailed, "running": NoDetail, "archived": NoDetail, "invalid-attachment": NoDetail, "engine-disabled": NoDetail},
     },
     /** 换这场对话的模型与思考等级，下一轮起用；在跑时也能换。 */
     configure: {input: Type.Object({...Chat, pick: PickInput}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, ...WriteFailed}},

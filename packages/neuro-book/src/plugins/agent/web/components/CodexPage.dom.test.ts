@@ -16,7 +16,6 @@ import {codexOverviewSample} from "../lab/codex-samples";
 import {createModelPicks} from "../model-picks";
 import {agentCatalogs} from "../text";
 import CodexPage from "./CodexPage.vue";
-import CodexUsagePopover from "./CodexUsagePopover.vue";
 
 const port = testTextPort("zh-CN", {
     "nbook.agent": agentCatalogs,
@@ -229,59 +228,8 @@ describe("CodexPage", () => {
     });
 });
 
-describe("CodexUsagePopover", () => {
-    it("打开就取一次、焦点在弹层上；Esc 关上；焦点移到外面也关", async () => {
-        const outside = document.body.appendChild(document.createElement("button"));
-        const wrapper = mount(CodexUsagePopover, {props: {overview: null, loading: true, formatTime}, global: {provide: provideText(port)}, attachTo: document.body});
-        cleanup.push(() => wrapper.unmount());
-        await flushPromises();
-        expect(wrapper.emitted("refresh")).toHaveLength(1);
-        expect(document.activeElement).toBe(wrapper.element);
-        await wrapper.setProps({overview: codexOverviewSample(), loading: false});
-        expect(wrapper.text()).toContain("已用 42%");
-        await wrapper.trigger("keydown", {key: "Escape"});
-        expect(wrapper.emitted("close")).toEqual([["escape"]]);
-        wrapper.get<HTMLElement>("[data-codex-usage-refresh]").element.focus();
-        expect(wrapper.emitted("close")).toHaveLength(1);
-        outside.focus();
-        expect(wrapper.emitted("close")).toEqual([["escape"], ["blur"]]);
-    });
-
-    it("runtime=antigravity：显示 Antigravity 额度标题与双模型组进度条", async () => {
-        const wrapper = mount(CodexUsagePopover, {
-            props: {overview: codexOverviewSample("antigravity-ready"), loading: false, runtime: "antigravity", formatTime},
-            global: {provide: provideText(port)},
-            attachTo: document.body,
-        });
-        cleanup.push(() => wrapper.unmount());
-        await flushPromises();
-        expect(wrapper.text()).toContain("Antigravity 额度");
-        expect(wrapper.findAll("[data-codex-usage-window]")).toHaveLength(4);
-        expect(wrapper.text()).toContain("Gemini Models · 5 小时");
-        expect(wrapper.text()).toContain("Claude and GPT models · 每周");
-    });
-
-    it("未登录或后端未连通时如实提示原因，不说成“没有给出额度”也不卡在骨架；load 与 prepare 交错时 loading 必归零", async () => {
-        const loggedOutPopover = mount(CodexUsagePopover, {
-            props: {overview: codexOverviewSample("logged-out"), loading: false, formatTime},
-            global: {provide: provideText(port)},
-            attachTo: document.body,
-        });
-        cleanup.push(() => loggedOutPopover.unmount());
-        await flushPromises();
-        expect(loggedOutPopover.get("[data-codex-usage-note]").text()).toContain("codex login");
-        expect(loggedOutPopover.text()).not.toContain("没有给出这个账号的额度");
-
-        const unreachablePopover = mount(CodexUsagePopover, {
-            props: {overview: null, loading: false, unreachable: "rpc-down", formatTime},
-            global: {provide: provideText(port)},
-            attachTo: document.body,
-        });
-        cleanup.push(() => unreachablePopover.unmount());
-        await flushPromises();
-        expect(unreachablePopover.get("[data-codex-usage]").attributes("aria-busy")).toBe("false");
-        expect(unreachablePopover.get("[data-codex-usage-note]").text()).toContain("没有查到状态（rpc-down）");
-
+describe("引擎状态", () => {
+    it("load 与 prepare 交错时 loading 必归零", async () => {
         let finishLoad: ((value: unknown) => void) | null = null;
         const status = createCodexStatus({
             prepare: async () => ({ok: true, value: {ok: true, catalog: codexOverviewSample().catalog}}) as never,

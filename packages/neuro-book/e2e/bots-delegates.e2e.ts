@@ -69,7 +69,6 @@ test.afterEach(async () => {
 test.use({viewport: {width: 1440, height: 900}});
 
 const LYRA = "nbook.bots/lyra";
-const MAIN = "bot-lyra";
 
 const chat = (page: Page): Locator => page.locator("[data-messages-chat]");
 const input = (page: Page): Locator => chat(page).getByRole("textbox", {name: "消息输入框"});
@@ -113,7 +112,7 @@ async function newChat(page: Page): Promise<string> {
     await contact(page).hover();
     await page.locator(`[data-messages-contact-new-chat="${LYRA}"]`).click();
     await expect(rows(page)).toHaveCount(before + 1);
-    const current = page.locator('[data-chat][aria-current="true"]:not([data-chat-main])');
+    const current = page.locator('[data-chat][aria-current="true"]');
     await expect(current).toHaveCount(1);
     await expect(input(page)).toBeFocused();
     return (await current.getAttribute("data-chat"))!;
@@ -130,10 +129,11 @@ async function pickMenu(page: Page, session: string, item: string): Promise<void
 test("几场聊天：缺省收着；新开、切换各有各的历史；副聊天有新话画一点；改名；删除先确认、删后换回主聊天", async ({page}) => {
     await openAgentScene(page);
     await expect(treeToggle(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(rows(page)).toHaveCount(0);
     await treeToggle(page).click();
-    await expect(rows(page)).toHaveCount(1);
-    await expect(row(page, MAIN)).toHaveAttribute("aria-current", "true");
+    // 主聊天就是她那一行，下面不另列。
+    await expect(treeToggle(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(rows(page)).toHaveCount(0);
+    await expect(contact(page)).toHaveAttribute("aria-current", "true");
     // 主聊天不出现副聊天子栏
     await expect(chat(page).locator("[data-subchat-bar]")).toHaveCount(0);
 
@@ -162,20 +162,20 @@ test("几场聊天：缺省收着；新开、切换各有各的历史；副聊�
     await heldArrived("副聊天的话");
     await expect(row(page, side)).toHaveAttribute("data-chat-activity", "running");
 
-    // 回主聊天，历史是它自己的；副聊天这时才说完：它那一行与头像上各一点，主聊天的未读不动。
-    await row(page, MAIN).click();
+    // 回主聊天，历史是它自己的；副聊天这时才说完：它那一行与她那一行各一点，主聊天的未读不动。
+    await contact(page).click();
     await expect(chat(page).locator("[data-subchat-bar]")).toHaveCount(0);
     expect(await headSnapshot()).toEqual(headBefore);
     await expect(chat(page).getByText("主聊天收到。")).toBeVisible();
     await expect(chat(page).getByText("副聊天的话")).toHaveCount(0);
     await releaseHeld("副聊天的话");
     await expect(row(page, side)).toHaveAttribute("data-chat-unread", "");
-    await expect(contact(page).locator("[data-messages-others-unread]")).toBeVisible();
-    await expect(contact(page).locator("[data-messages-unread]")).toHaveCount(0);
+    await expect(contact(page).locator("[data-row-unread]")).toBeVisible();
+    await expect(contact(page).locator("[data-row-count]")).toHaveCount(0);
     await row(page, side).click();
     await expect(chat(page).locator("[data-subchat-bar]")).toBeVisible();
     await expect(chat(page).getByText("副聊天收到。")).toBeVisible();
-    await expect(contact(page).locator("[data-messages-others-unread]")).toHaveCount(0);
+    await expect(contact(page).locator("[data-row-unread]")).toHaveCount(0);
 
     // 副聊天顶部轻子栏支持就地改名，改完同步到左侧名单行（C2）。
     await chat(page).locator("[data-subchat-rename]").click();
@@ -199,14 +199,14 @@ test("几场聊天：缺省收着；新开、切换各有各的历史；副聊�
     await pickMenu(page, side, "删除聊天");
     await dialog.getByRole("button", {name: "删除聊天"}).click();
     await expect(dialog).toHaveCount(0);
-    await expect(rows(page)).toHaveCount(1);
-    await expect(row(page, MAIN)).toHaveAttribute("aria-current", "true");
+    await expect(rows(page)).toHaveCount(0);
+    await expect(contact(page)).toHaveAttribute("aria-current", "true");
     await expect(chat(page).getByText("主聊天收到。")).toBeVisible();
     // 重新打开页面：删掉的不回来，展开状态被记住（delegates.md 输出 2）。
     await page.reload();
     await expandList(page);
     await expect(treeToggle(page)).toHaveAttribute("aria-expanded", "true");
-    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toHaveCount(0);
 });
 
 // 覆盖 delegates.md 输出 6–10，验收 3：副聊天派的活在主聊天的委托单里看得到、写明哪一场派的；在确认卡里批准后接着做完；追问；从那件活回到派它的聊天；
@@ -220,8 +220,8 @@ test("委托单：主聊天里处理副聊天派的活，确认卡批准后做�
     await send(page, "去改一下");
     await expect(row(page, side)).toHaveAttribute("data-chat-activity", "waiting");
 
-    await row(page, MAIN).click();
-    await expect(row(page, MAIN)).toHaveAttribute("aria-current", "true");
+    await contact(page).click();
+    await expect(contact(page)).toHaveAttribute("aria-current", "true");
     await expect(face(page, "delegates")).toContainText("1");
     await input(page).click();
     await page.keyboard.type("写到一半");
@@ -285,8 +285,8 @@ test("停掉：名单行尾停一件；删掉一场聊天，它在跑的活从�
 
     await pickMenu(page, side, "删除聊天");
     await page.getByRole("alertdialog").getByRole("button", {name: "删除聊天"}).click();
-    await expect(rows(page)).toHaveCount(1);
-    await expect(row(page, MAIN)).toHaveAttribute("aria-current", "true");
+    await expect(rows(page)).toHaveCount(0);
+    await expect(contact(page)).toHaveAttribute("aria-current", "true");
     await face(page, "delegates").click();
     await expect(delegates(page).locator("[data-delegates-empty]")).toBeVisible();
     for (const name of ["慢慢查", "接着查"]) await releaseHeld(name);

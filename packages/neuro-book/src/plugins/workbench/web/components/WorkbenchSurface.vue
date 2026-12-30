@@ -12,7 +12,7 @@ import type {Directive} from "vue";
 
 import {cardInset, cardInsetPx, cardOutline, FLAT_CARDS, joinedToBar, layoutCardEdges, leafIdsOf, maximizedCardEdges, sashKindOf} from "../shell/adjacency";
 import type {CardBar, CardEdges, CardSide, CardSpacing} from "../shell/adjacency";
-import {SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
+import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
 import {panelHeadHeights} from "../state/layout-constraints";
 import {layoutContents, panelTabDomId, panelTabpanelDomId, panelTitleDomId} from "../state/layout-present";
 import "./hover-actions.css";
@@ -243,10 +243,10 @@ const contents = computed(() => {
 const headHeightOf = computed(() => panelHeadHeights(props.doc, {
     auxiliaryStrip: hasAuxiliaryStrip.value,
 }));
-/** 岛顶行的标题没有展开标记时，从标记的那条竖线起，和下面的内容对齐；别的头照旧从左内边距起。 */
+/** 岛顶行（右栏有切换栏时是它下面那一行）的标题没有展开标记时，从标记的那条竖线起，和下面的内容对齐；别的头照旧从左内边距起。 */
 const headStyleOf = (id: string): Record<string, string> => {
     const height = headHeightOf.value(id);
-    return {"--workbench-panel-head-height": `${String(height)}px`, ...(height === SHELL_ISLAND_HEAD_HEIGHT ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
+    return {"--workbench-panel-head-height": `${String(height)}px`, ...(height === SHELL_ISLAND_HEAD_HEIGHT || height === SHELL_AUXILIARY_TIER2_HEAD_HEIGHT ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
 };
 /** 最大化盖住除条与侧轨以外的全部（输出 13、50）。 */
 const maximizedLeaf = computed(() => (props.maximized === null ? null : {leaf: props.maximized, exclude: [...BARS, ...props.projection.rails.map((rail) => rail.leaf)]}));
@@ -628,6 +628,8 @@ function sashStyleOf(sash: SashRef): Record<string, string> | undefined {
     // 纵向的分支里是横着的一条，两端是左右；横向的分支里是竖着的一条，两端是上下。
     const [start, end] = branch.orientation === "vertical" ? [first.left, last.right] : [first.top, last.bottom];
     const style: Record<string, string> = {"--shell-sash-fill-start": cardInset(start, branch.orientation === "vertical" ? "inline" : "block"), "--shell-sash-fill-end": cardInset(end, branch.orientation === "vertical" ? "inline" : "block")};
+    // 两边都是白纸时这 1px 也是白纸，不然纸面中间露出一道工具面的底色。
+    if ([before, branch.children.find((child) => child.id === sash.after)].every((side) => side !== undefined && leafIdsOf(side).every((leaf) => surfaceOf(leaf) === "paper"))) style["--shell-sash-fill"] = "var(--panel-surface)";
     // 相连的那一端（侧栏挨着活动栏）卡片自己的投影由外层裁掉，这一条也不往外放投影，否则落在活动栏上（输出 19）。
     if (start.kind === "joined") style["--shell-sash-shadow-start"] = "0px";
     if (end.kind === "joined") style["--shell-sash-shadow-end"] = "0px";
@@ -851,7 +853,7 @@ defineExpose({
 
 .workbench-surface :deep(.nb-grid-sash:is([data-sash-kind="panes"], [data-sash-kind="editors"])::before) {
     position: absolute;
-    background: var(--shell-tool-surface, var(--panel-surface));
+    background: var(--shell-sash-fill, var(--shell-tool-surface, var(--panel-surface)));
     box-shadow: var(--workbench-card-shadow);
     content: "";
     pointer-events: none;

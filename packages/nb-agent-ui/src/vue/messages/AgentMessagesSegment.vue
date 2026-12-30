@@ -13,7 +13,7 @@ import {useLayoutExtent} from "@notnotype/nb-layout/vue";
 import {ContextMenu, Tooltip} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 
-import type {AgentLocale, MessagesAddBot, MessagesContact, MessagesContactSection, MessagesTreeAction} from "../../types";
+import type {AgentLocale, AgentViewAction, MessagesAddBot, MessagesContact, MessagesContactSection, MessagesLooseChat, MessagesTreeAction} from "../../types";
 import {provideAgentText} from "../text";
 import AgentMessagesList from "./AgentMessagesList.vue";
 import {fitSegment} from "../../messages-segment-fit";
@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<{
     expanded: boolean;
     targets?: {readonly main: HTMLElement; readonly foot: HTMLElement; readonly head: HTMLElement | null} | null;
     sections: readonly MessagesContactSection[];
+    /** 不归任何联系人的对话，在名单里与联系人混排（同 AgentMessagesList）；收着时不画。 */
+    chats?: readonly MessagesLooseChat[];
     selected: {readonly kind: "contact"; readonly key: string} | {readonly kind: "session"; readonly id: string} | null;
     /** 聊天区开着的会话：名单里展开着的联系人标它下面的那一场。 */
     selectedSession?: string | null;
@@ -38,7 +40,7 @@ const props = withDefaults(defineProps<{
     locale?: AgentLocale;
     /** 侧轨在聊天区的哪一边（ui/workbench-layout.md 输出 50）：定贴边、提示与按钮图标的朝向。 */
     side?: "start" | "end";
-}>(), {targets: null, selectedSession: null, weak: false, guest: false, addBot: null, tooNarrow: false, width: null, locale: undefined, side: "end"});
+}>(), {targets: null, chats: () => [], selectedSession: null, weak: false, guest: false, addBot: null, tooNarrow: false, width: null, locale: undefined, side: "end"});
 
 const emit = defineEmits<{
     "open-contact": [key: string];
@@ -56,6 +58,8 @@ const emit = defineEmits<{
     "pin-contact": [key: string, pinned: boolean, settled: () => void];
     /** 名单里联系人下面那一层的动作（AgentChatTree）。 */
     tree: [key: string, action: MessagesTreeAction];
+    /** 名单里一场不归联系人的对话的动作（AgentMessagesChatRow）。 */
+    chat: [action: AgentViewAction];
 }>();
 
 /** bot 页的搜索词：视图段收起时列表拿掉，宿主绑着它才留得住；不绑时这里记。 */
@@ -470,6 +474,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                         ref="listRef"
                         v-model:bot-query="botQuery"
                         :sections="props.sections"
+                        :chats="props.chats"
                         :selected-contact="currentBot"
                         :selected-session="props.selectedSession"
                         :now="props.now"
@@ -483,6 +488,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                         @escape-search="emit('escape-search')"
                         @pin-contact="(key, pinned, settled) => emit('pin-contact', key, pinned, settled)"
                         @tree="(key, action) => emit('tree', key, action)"
+                        @chat="emit('chat', $event)"
                     />
                 </div>
                 </Transition>

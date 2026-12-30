@@ -523,7 +523,7 @@ const discard = (): void => {
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    background-color: var(--bg-main);
+    background-color: var(--panel-surface);
     color: var(--text-main);
     container: calendar / inline-size;
 }
@@ -536,7 +536,7 @@ const discard = (): void => {
     min-height: 46px;
     padding: 6px 20px 6px 16px;
     border-block-end: var(--border-w) solid color-mix(in srgb, var(--divider) 86%, transparent);
-    background-color: color-mix(in srgb, var(--bg-sidebar) 72%, var(--bg-main));
+    background-color: var(--panel-surface);
 }
 
 .cal-space {
@@ -709,7 +709,7 @@ const discard = (): void => {
     /* 场景里收着的写作搭子占着窗口右下角：保存按钮让开它 */
     padding: 7px max(18px, var(--workbench-corner-reserve, 0px)) 7px 22px;
     border-block-start: var(--border-w) solid color-mix(in srgb, var(--divider) 86%, transparent);
-    background-color: color-mix(in srgb, var(--bg-sidebar) 76%, var(--bg-main));
+    background-color: var(--panel-surface);
 }
 
 .cal-status {

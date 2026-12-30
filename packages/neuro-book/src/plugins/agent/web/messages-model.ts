@@ -9,7 +9,7 @@
 import {computed, ref, watch} from "vue";
 import type {ComputedRef, ShallowRef} from "vue";
 
-import type {MessagesContactSection} from "@notnotype/nb-agent-ui";
+import type {AgentHostView, MessagesContactSection} from "@notnotype/nb-agent-ui";
 
 import {contactKey} from "./contact-opener";
 import type {ContactHostPart, ContactOpener, PendingContact} from "./contact-opener";
@@ -31,6 +31,10 @@ export interface MessagesModelOptions {
     readonly statusOf?: (sessionId: string | null) => {readonly kind: "waiting" | "running"; readonly text: string} | null;
     /** 联系人下面那一层（bots/delegates.md“名单的三层”，`chat-trees.ts`）；不给时名单里一位联系人只有一行。 */
     readonly treeOf?: ChatTrees["treeOf"];
+    /** 会话接着的外部对话有没有没看过的回复：归属插件只数会话自己的日志，这一份由插件补。 */
+    readonly externalUnread?: (sessionId: string) => boolean;
+    /** 会话由谁托管，写成名单上的小标；不给时没有。 */
+    readonly hostOf?: (sessionId: string | null) => AgentHostView;
     /** 文字：联系人读不到、置顶或取消置顶失败（`code` 是提供者交回的码）。 */
     readonly texts: {contactsFailed(code: string): string; pinFailed(pinned: boolean, code: string): string};
     /** 发警告通知（置顶失败，输出 53 与失败表）。 */
@@ -79,19 +83,25 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
         return {
             key: plugin,
             state: state.kind === "failed" ? {kind: "failed", message: options.texts.contactsFailed(state.code)} : state,
-            contacts: orderContacts(provider.contacts.value).map((contact) => ({
-                key: contactKey({plugin, id: contact.id}),
-                name: contact.name,
-                ...(contact.avatar === undefined ? {} : {avatar: contact.avatar}),
-                unread: contact.unread,
-                activity: activityOf(contact),
-                othersUnread: (contact.chats?.unreadOthers ?? 0) > 0,
-                tree: options.treeOf?.(plugin, provider, contact) ?? null,
-                last: contact.last,
-                status: options.statusOf?.(contact.sessionId) ?? null,
-                pinnedAt: contact.pinnedAt,
-                ...(provider.pinnable ? {} : {pinnable: false}),
-            })),
+            contacts: orderContacts(provider.contacts.value).map((contact) => {
+                const outside = (id: string | null): boolean => id !== null && options.externalUnread?.(id) === true;
+                const tree = options.treeOf?.(plugin, provider, contact) ?? null;
+                const hosted = (id: string | null): {readonly host?: AgentHostView} => (options.hostOf === undefined ? {} : {host: options.hostOf(id)});
+                return {
+                    key: contactKey({plugin, id: contact.id}),
+                    name: contact.name,
+                    ...(contact.avatar === undefined ? {} : {avatar: contact.avatar}),
+                    unread: contact.unread === null ? null : contact.unread + (outside(contact.sessionId) ? 1 : 0),
+                    activity: activityOf(contact),
+                    othersUnread: (contact.chats?.unreadOthers ?? 0) > 0 || (tree?.chats.some((chat) => !chat.main && outside(chat.sessionId)) ?? false),
+                    tree: tree === null ? null : {...tree, chats: tree.chats.map((chat) => ({...chat, ...hosted(chat.sessionId), ...(outside(chat.sessionId) ? {unread: (chat.unread ?? 0) + 1} : {})}))},
+                    ...hosted(contact.sessionId),
+                    last: contact.last,
+                    status: options.statusOf?.(contact.sessionId) ?? null,
+                    pinnedAt: contact.pinnedAt,
+                    ...(provider.pinnable ? {} : {pinnable: false}),
+                };
+            }),
         };
     }));
 

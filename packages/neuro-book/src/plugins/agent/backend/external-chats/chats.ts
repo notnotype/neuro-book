@@ -272,6 +272,17 @@ export class ExternalChats {
         return activeChain(links, caller).map(({header}) => header);
     }
 
+    /** 一场对话此刻的会话头；不在为 null。 */
+    headerOf(chat: string): ChatHeader | null {
+        return this.#live.get(chat)?.record.header ?? null;
+    }
+
+    /** 从此由这个内置会话承载。 */
+    async carryBy(chat: string, caller: string): Promise<Done<"not-found" | "write-failed">> {
+        const live = this.#live.get(chat);
+        return live === undefined ? NOT_FOUND : this.#update(live, {caller});
+    }
+
     /** 有一场在说话、在收口或被别的交接占着时交回 null；占住之后由交回的函数放开。 */
     hold(chats: readonly string[]): (() => void) | null {
         const lives = chats.map((chat) => this.#live.get(chat));

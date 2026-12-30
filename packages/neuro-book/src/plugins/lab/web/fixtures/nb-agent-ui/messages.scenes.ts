@@ -4,7 +4,7 @@
 
 import type {AgentAddBot} from "@notnotype/nb-agent-ui/lab";
 import type {AgentChatTree, AgentMessages, AgentMessagesList, AgentMessagesSegment} from "@notnotype/nb-agent-ui/vue";
-import type {MessagesAddBot, MessagesChatTree, MessagesContactSection} from "@notnotype/nb-agent-ui";
+import type {MessagesAddBot, MessagesChatTree, MessagesContactSection, MessagesLooseChat} from "@notnotype/nb-agent-ui";
 
 import type {LabFixtureDefinition} from "../define";
 import {orderContacts, pluginOrderOf, withPinned} from "./messages-host";
@@ -35,6 +35,13 @@ const STATUSED: MessagesContactSection[] = [{...SECTIONS[0]!, contacts: SECTIONS
     : contact.key === "nbook.bots/nova" ? {...contact, status: {kind: "running" as const, text: "在做 3 件事"}} : contact))}];
 /** 12 个 bot：名单顶行出搜索，收着时并成“+N”。 */
 const TWELVE: MessagesContactSection[] = [{...SECTIONS[0]!, contacts: [...SECTIONS[0]!.contacts, ...["天枢", "天璇", "天玑", "天权", "玉衡", "开阳", "摇光", "北辰", "南箕"].map((name, index) => ({key: `nbook.bots/star-${index}`, name, unread: index === 2 ? 1 : null, activity: "idle" as const, last: {text: `${name}的上一句话`, at: now - (index + 2) * 3_600_000}}))]}];
+/** 不归任何 bot 的对话（docs/specs/agent/external-sessions.md“旧的外部对话”）：旧的 Codex、Antigravity 对话，与用过外部模型又换回来的普通会话。 */
+const LOOSE: MessagesLooseChat[] = [
+    {id: "chat-codex", title: "第三章的钟声对得上吗", icon: "i-lucide-square-terminal", source: "Codex", at: now - 2 * 60_000, activity: "idle", unread: true, deletable: true},
+    {id: "chat-agy", title: "雾港航线的时间表，和潮汐一起再核对一遍", icon: "i-lucide-rocket", source: "Antigravity", at: now - 22 * 60_000, activity: "waiting", unread: false, deletable: true},
+    {id: "session-back", title: "旧书摊的账本", icon: "i-lucide-feather", source: "写作助手", at: now - 3 * 3_600_000, activity: "idle", unread: false},
+    {id: "chat-old", title: "怀表停在几点", icon: "i-lucide-square-terminal", source: "Codex", at: now - 50 * 3_600_000, activity: "idle", unread: false, deletable: true},
+];
 const PRESETS = {kind: "ready" as const, items: [{id: "nbook.bots/default", name: "通用助手"}, {id: "nbook.bots/researcher", name: "资料员"}, {id: "nbook.bots/editor", name: "审稿人"}]};
 /** bot 多到收着时放不下：并成“+N”。 */
 const MANY: MessagesContactSection[] = [{...SECTIONS[0]!, contacts: [...SECTIONS[0]!.contacts, ...["天枢", "天璇", "天玑", "天权", "玉衡"].map((name, index) => ({key: `nbook.bots/extra-${index}`, name, unread: null, activity: "idle" as const, last: null}))]}];
@@ -101,6 +108,8 @@ export const agentMessagesScenes: FrameScene[] = [
     {id: "docked-expanded-tree-closed", label: "展开：每位 bot 行尾一个箭头，几场聊天缺省收着", input: {props: {...open, sections: withTree(SECTIONS, false)}, model}},
     {id: "docked-expanded-tree", label: "展开星璃的几场聊天：当前标在里面那一场，主聊天派出去的活也展开着", input: {props: {...open, sections: withTree(SECTIONS, true), selectedSession: "side-1"}, model}},
     {id: "docked-expanded-390-english-tree", label: "英文 390 宽、展开几场聊天", input: {props: {...open, sections: withTree(SECTIONS_EN, true), selectedSession: "bot-lyra", locale: "en-US"}, model}},
+    {id: "docked-expanded-mixed", label: "展开：旧的 Codex、Antigravity 对话与 bot 按最近活动混排，只有引擎图标；当前是一场旧对话", input: {props: {...open, chats: LOOSE, selected: {kind: "session", id: "chat-codex"}, selectedSession: "chat-codex"}, model}},
+    {id: "docked-expanded-200-mixed", label: "混排，最窄 200", input: {props: {...open, chats: LOOSE}, model}},
     {id: "edge", label: "画在右边缘（浮动窗），收着", input: {props: {...shut, placement: {kind: "edge", width: 48}}, model}},
     {id: "edge-expanded", label: "画在右边缘（浮动窗），展开 300", input: {props: {...open, placement: {kind: "edge", width: 300}}, model}},
 ];
@@ -121,6 +130,7 @@ type ListScene = LabFixtureDefinition<typeof AgentMessagesList>["scenes"][number
 const list = {sections: SECTIONS, selectedContact: "nbook.bots/lyra", now, locale: "zh-CN" as const};
 export const agentMessagesListScenes: ListScene[] = [
     {id: "bots", label: "名单：最后一句话、正在回复、等你处理、未读", input: {props: list, model: {botQuery: ""}}},
+    {id: "mixed", label: "旧的外部对话与 bot 混排：行菜单里有改名、归档，旧的外部对话多一项删除", input: {props: {...list, chats: LOOSE}, model: {botQuery: ""}}},
     {id: "loading", label: "联系人加载中", input: {props: {...list, sections: [{key: "nbook.bots", state: {kind: "loading"}, contacts: []}]}, model: {botQuery: ""}}},
     {id: "failed", label: "联系人读不到：原因与重试", input: {props: {...list, sections: [{key: "nbook.bots", state: {kind: "failed", message: "读不到 bot 列表（disconnected）。"}, contacts: []}]}, model: {botQuery: ""}}},
     {id: "empty", label: "还没有 bot", input: {props: {...list, sections: [{key: "nbook.bots", state: {kind: "ready"}, contacts: []}]}, model: {botQuery: ""}}},

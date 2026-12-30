@@ -1,4 +1,7 @@
 {
+    "hosts": {
+        "label": "{{name}} 托管"
+    },
     "settings": {
         "statusLine": {
             "title": "对话状态栏",
@@ -627,7 +630,6 @@
             "status": {
                 "waitingOne": "等你点头：{{title}}",
                 "waitingMany": "等你点头 {{count}} 件",
-                "waitingSelf": "等你点头",
                 "runningMany": "在做 {{count}} 件事",
                 "replying": "正在回复…"
             }
@@ -727,8 +729,6 @@
         },
         "dispatch": {
             "untitled": "没起名的活",
-            "own": "自己开的",
-            "groupFailed": "读不到派出去的活",
             "line": {
                 "pending": "等你点头：{{what}}",
                 "pendingQuestion": "等你回答：{{what}}",
@@ -832,10 +832,15 @@
             "title": "对话"
         },
         "session-groups": {
-            "title": "会话"
+            "title": "普通会话"
         },
-        "external-chats": {
-            "title": "外部 Agent"
+        "bot-sessions": {
+            "title": "Bot 对话"
+        }
+    },
+    "viewContainers": {
+        "sessions-hub": {
+            "title": "会话"
         }
     },
     "editorPages": {
@@ -1511,13 +1516,6 @@
         }
     },
     "externalChats": {
-        "welcome": "和 {{agent}} 说话",
-        "runtimeSwitch": "选择外部 Agent",
-        "starters": {
-            "read": "读一下最近写的一章，说说节奏",
-            "fix": "找出最近一章里前后不一致的地方",
-            "list": "列出这本书里还没收回的伏笔"
-        },
         "loadFailed": "这场对话没有读出来",
         "listFailed": "对话列表没有取到（{{code}}）",
         "sendFailed": "没有发出去（{{code}}）",
@@ -1542,7 +1540,6 @@
         "remove": "删除",
         "retry": "重试",
         "guide": "查看安装说明",
-        "locate": "填写程序位置",
         "approval": {
             "expired": "没等到批准，没有执行",
             "disabled": "外部 Agent 的调用已关掉，没有执行"
@@ -1607,11 +1604,8 @@
         },
         "resetsAt": "{{time}} 恢复。",
         "usage": {
-            "title": "{{agent}} 额度",
-            "refresh": "刷新额度",
             "loading": "正在取额度",
             "updatedAt": "{{time}} 更新",
-            "used": "已用 {{percent}}%",
             "none": "{{agent}} 没有给出这个账号的额度",
             "failed": "这次没有取到额度，刷新再试",
             "window": {
@@ -1645,6 +1639,7 @@
             "allOff": "模型都关着",
             "noCatalog": "还没取到模型清单",
             "loginHint": "登录后就能接着发，写好的话都还在。",
+            "disabledHint": "在设置里开启它，就能接着发。",
             "orSwitch": "也可以在下方换一个模型接着发。",
             "filesStay": "外部 Agent 只收图片，拿掉草稿里的其它文件再换",
             "imageStays": "草稿里的图片没有搬过去，所以没有换模型，请再试一次",
@@ -1695,6 +1690,7 @@
                 "queued": "还有待发的话没发出去，先发出去或拿掉。",
                 "changed": "整理的时候对话里又多了新内容。",
                 "session-gone": "这场对话已经打不开了。",
+                "archived": "这场对话归档了，恢复之后再换。",
                 "builtin-model": "这个模型现在用不了，核对一下它的服务商和密钥。",
                 "import-failed": "前面的对话没能搬过去。",
                 "write-failed": "没能写进磁盘，看看剩余空间和文件夹权限。",

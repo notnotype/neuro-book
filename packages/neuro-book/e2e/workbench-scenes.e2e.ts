@@ -145,29 +145,30 @@ test("Agent 景：右栏的几个入口各自切得动，点当前那个不收�
     const messages = page.locator("[data-messages-page=bot]");
     await expect(messages).toBeVisible();
 
-    await entry("nbook.agent.external-chats").click();
-    await expect(page.locator("[data-external-chats]")).toBeVisible();
-    await expect(messages).toBeHidden();
-    await expect(entry("nbook.agent.external-chats")).toHaveAttribute("aria-pressed", "true");
-    // 再点当前这个：舞台还在，不收成一条。
-    await entry("nbook.agent.external-chats").click();
-    await expect(page.locator("[data-external-chats]")).toBeVisible();
+    const groups = page.locator("[data-session-groups]");
+    // 外部对话并进了消息视图，没有自己的入口。
+    await expect(entry("nbook.agent.external-chats")).toHaveCount(0);
 
-    await entry("nbook.agent.session-groups").click();
-    await expect(page.locator("[data-external-chats]")).toBeHidden();
-    await expect(page.locator("[data-session-groups]")).toBeVisible();
+    // “会话”默认不占席位，经命令落位后才有入口；它里面有两个视图，入口按容器找。
+    const sessions = band.locator('[data-tool-entry="nbook.agent.sessions-hub"]');
+    await runCommand(page, "搜索会话");
+    await expect(groups).toBeVisible();
     await expect(messages).toBeHidden();
+    await expect(sessions).toHaveAttribute("aria-pressed", "true");
+    // 再点当前这个：舞台还在，不收成一条。
+    await sessions.click();
+    await expect(groups).toBeVisible();
 
     await entry("nbook.agent.conversation").click();
-    await expect(page.locator("[data-session-groups]")).toBeHidden();
+    await expect(groups).toBeHidden();
     await expect(messages).toBeVisible();
 
-    await entry("nbook.agent.external-chats").click();
-    await expect(page.locator("[data-external-chats]")).toBeVisible();
+    await sessions.click();
+    await expect(groups).toBeVisible();
     await page.reload();
     await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
     await expect(messages).toBeVisible();
-    await expect(page.locator("[data-external-chats]")).toBeHidden();
+    await expect(groups).toBeHidden();
 });
 
 test("Agent 景：名单树不再重复列“人设与记忆”，面板头“记忆与文件”页可查看空记忆并定位 Bot 目录，不报资源管理器没打开", async ({page}) => {

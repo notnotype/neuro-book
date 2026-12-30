@@ -6839,14 +6839,11 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    /* 画布比拍卡的纸面深，拍卡才浮得出来：亮色只深一点点，暗色取最暗的一档。点阵压在它上面。 */
-    --bn-canvas-bg: color-mix(in srgb, var(--bg-main) 28%, var(--bg-panel));
-    background: var(--bg-panel);
+    /* 画布与编辑区正文纸面统一，点阵压在纸面上，拍卡靠暖微底/抬起纸面与微影拉开层次。 */
+    --bn-canvas-bg: var(--panel-surface);
+    background: var(--panel-surface);
     color: var(--text-main);
     font-family: var(--font-ui);
-}
-:root[data-nb-appearance="dark"] .bn {
-    --bn-canvas-bg: var(--bg-main);
 }
 
 /* ---- 顶栏 ---- */
@@ -6858,7 +6855,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     height: 44px;
     min-height: 44px;
     padding: 0 12px;
-    background: var(--shell-tool-surface, var(--bg-panel));
+    background: var(--panel-surface);
     border-bottom: var(--border-w) solid var(--divider);
     flex-shrink: 0;
 }
@@ -8510,7 +8507,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     padding: 0 4px;
     border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-inline);
-    background: var(--bg-main);
+    background: var(--bg-subtle);
     font-family: var(--font-ui);
     font-size: var(--text-2xs);
     line-height: 16px;
