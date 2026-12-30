@@ -1,0 +1,121 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "t03-batch6-verify",
+    "version": 5,
+    "supersedes": 4,
+    "action": "supersede",
+    "kind": "review",
+    "title": "w00074/t03 第 6 批终验 v3：红框 3 处颜值精修 · 完整 IDE 工作台",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "2dff62bfe91eb953ffd0ac66fb0006752ccf627d2a1aab186a2d4982e02c6862",
+    "files": [
+        "img/01-ide-sessions-split-light.png",
+        "img/01-mixed-list-light.png",
+        "img/02-ide-sessions-split-dark.png",
+        "img/02-mixed-list-dark.png",
+        "img/03-ide-roster-mixed-light.png",
+        "img/03-session-panel-mixed.png",
+        "img/04-ide-legacy-chat-slip-light.png",
+        "img/04-legacy-open-continue.png",
+        "img/05-legacy-switch-slip.png",
+        "img/07-command-codex-scene.png",
+        "img/08-ide-sessions-closeup-light.png",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t03-b6-merge",
+            "type": "single",
+            "label": "w00074/t03 收官第 6 批（旧外部对话并入统一名单 + 彻底撤除旧独立视图 + 全插件分段条归零，已过跨家族 Neon 两轮静态安全复审 PASS）验收满意，可以合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并结项外部 Agent 统一融合专项（全 6 批完工）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00074-external-agent-sessions",
+                    "taskId": "t03-external-in-main-chat",
+                    "artifactId": "t03-batch6-verify",
+                    "questionId": "t03-b6-merge-v2"
+                }
+            }
+        },
+        {
+            "id": "t03-b6-merge-v2",
+            "type": "single",
+            "label": "v2 已按定案把「会话」拆成同容器上下双视图（Bot 对话 + 普通会话）、吸收方案三/一视觉并去掉「等你处理」改整行柔和亮起，下方 Tab 1 直接是完整 5 区可点 IDE 工作台，可以合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并结项外部 Agent 统一融合全 6 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "superseded",
+                "in": 5,
+                "by": {
+                    "workId": "w00074-external-agent-sessions",
+                    "taskId": "t03-external-in-main-chat",
+                    "artifactId": "t03-batch6-verify",
+                    "questionId": "t03-b6-merge-v3"
+                }
+            }
+        },
+        {
+            "id": "t03-b6-merge-v3",
+            "type": "single",
+            "label": "v3 已对照你的红框图根治 3 处丑点（轻盈 12px 分节眉、洁净白纸底、去泥棕双层硬边框改通透轻亮起、全域去套框），下方 Tab 1 直接是完整 5 区可点 IDE 工作台，可以合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并结项外部 Agent 统一融合全 6 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 4,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T04:01:02.484Z"
+}

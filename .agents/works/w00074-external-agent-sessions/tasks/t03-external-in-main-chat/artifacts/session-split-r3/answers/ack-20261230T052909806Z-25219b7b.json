@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "session-split-r3",
+    "ackId": "20261230T052909806Z-25219b7b",
+    "answers": [
+        "20261230T052820400Z-7355a2bc"
+    ],
+    "through": "20261230T052820400Z-7355a2bc",
+    "included": [],
+    "ackedAt": "2026-12-30T05:29:09.806Z"
+}

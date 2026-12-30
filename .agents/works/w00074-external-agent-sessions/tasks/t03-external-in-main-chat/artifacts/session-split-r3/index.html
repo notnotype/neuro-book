@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>右栏会话管理 · 5 个彻底不同的紧凑方向盲评 R3</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1520px;margin:0 auto;padding:16px 20px 32px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.hint{font-size:12.5px;color:var(--muted)}
+.stage{position:relative;display:grid;min-height:860px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .06s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="session-split-r3-pick"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="d1:方向一（28px 极密单行目录树 · 一屏 23 行）|d2:方向二（顶部 52px Bot 头像微坞 + 30px 单行流）|d3:方向三（44px 侧窄轨 + 30px 扁平单行流）|d4:方向四（对话永驻 + 毛玻璃极密快切抽屉）|d5:方向五（书房竖排笺架 + 抽出展成对话页）|fuse:融合其中几个方向（我在附言写怎么合）"
+  data-nbdev-label="彻底告别 56px 大块列表，重做了 5 个结构完全不同的高密度紧凑方向（均内置 0.3× 慢放与亮暗切换），你更喜欢哪个方向或怎么融合？">
+  <h2>右栏会话管理（Bot 对话 + 普通/外部会话）· 5 个彻底不同的紧凑方向盲评 R3</h2>
+  <p class="desc" data-nbdev-desc>
+    按你的纠偏，彻底淘汰了笨重两行大块与同质化上下堆叠，一次给出 <strong>5 套彼此结构截然不同、条目精悍紧凑（28–30px 单行或立笺）</strong>的完整 5 区 IDE 活原型。
+    按 <span class="kbd">1</span>–<span class="kbd">5</span> 0ms 瞬切对比；每套底栏均有 <strong>0.3× 动效慢放</strong>与<strong>亮/暗色</strong>切换，可直接点选会话、搜/筛、收展子代理、进出对话。
+  </p>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换 5 个方向">
+    <button type="button" class="btn on" data-tab="d1">方向一 · 极密单行目录树 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="d2">方向二 · 顶部头像微坞 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="d3">方向三 · 44px 侧窄轨 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="d4">方向四 · 毛玻璃快切抽屉 <span class="kbd">4</span></button>
+    <button type="button" class="btn" data-tab="d5">方向五 · 书房竖排笺架 <span class="kbd">5</span></button>
+  </div>
+  <span class="hint">按 1–5 瞬切；每套都可点会话进出对话、体验 0.3× 慢放与亮暗色</span>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="d1">
+    <div class="pane-head">
+      <h3>方向一 · 28px 极密单行目录树（与左侧文件树同款密度，一屏 23 行）</h3>
+      <span class="sub">Bot 行本身就是主聊天，零冗余行；点击任意行直接原样滑成对话页头，等待只亮温润灯点与浅暖行底</span>
+    </div>
+    <div data-nbdev-embed="d1.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="d2">
+    <div class="pane-head">
+      <h3>方向二 · 顶部 52px Bot 头像微坞 + 30px 单行会话流（取消「对话/会话」页签）</h3>
+      <span class="sub">选中头像如标签页连成下方白纸（可点「全部」看高密总表），点会话时标题从该行顺滑飞至页头</span>
+    </div>
+    <div data-nbdev-embed="d2.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="d3">
+    <div class="pane-head">
+      <h3>方向三 · 右栏内双列（44px 左侧纵轨 + 30px 扁平单行流，一屏 20+ 行）</h3>
+      <span class="sub">纵轨常驻一键切全部/普通/各 Bot，主列零三层缩进；点选会话从该行裂开成整张对话，收回落回原行</span>
+    </div>
+    <div data-nbdev-embed="d3.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="d4">
+    <div class="pane-head">
+      <h3>方向四 · 对话永驻 + 毛玻璃极密快切抽屉（Ctrl+K 即搜即切，支持图钉常驻）</h3>
+      <span class="sub">不再硬切整页，标题按钮原地长成毛玻璃会话抽屉，30/28px 单行支持 ↑↓ Enter、拖高低与图钉分栏</span>
+    </div>
+    <div data-nbdev-embed="d4.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="d5">
+    <div class="pane-head">
+      <h3>方向五 · 书房竖排笺架（28px 立笺排在对话下方，抽出展成整页，收起成底边纸沿）</h3>
+      <span class="sub">彻底跳出列表范式：竖排窄笺可点击抽出、拖架沿切换总览/对话高度，支持 Shift 点击或拖曳并排两场</span>
+    </div>
+    <div data-nbdev-embed="d5.html" data-height="840" data-min-height="760"></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = btns.map(b => b.dataset.tab);
+  function show(id) {
+    btns.forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+    panes.forEach(p => {
+      const front = p.dataset.pane === id;
+      p.classList.toggle('is-front', front);
+      p.classList.toggle('is-back', !front);
+    });
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) show(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

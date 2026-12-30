@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "chat-stream-r1",
+    "ackId": "20261230T045719654Z-9745340e",
+    "answers": [
+        "20261230T045404650Z-ebc2b1e6"
+    ],
+    "through": "20261230T045404650Z-ebc2b1e6",
+    "included": [],
+    "ackedAt": "2026-12-30T04:57:19.654Z"
+}

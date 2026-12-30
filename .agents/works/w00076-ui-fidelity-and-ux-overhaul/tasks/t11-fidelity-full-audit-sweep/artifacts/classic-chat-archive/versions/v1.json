@@ -1,0 +1,56 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "classic-chat-archive",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "经典老版对话组件（12-15 实拍）vs 当前 master 并排考古对照",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d2e10ade0693e69b7214ef4d2ece24d69cbf63c5a698ffaed330ca91136292c6",
+    "files": [
+        "assets/classic-02-light-wide.webp",
+        "assets/classic-03-dark-narrow.webp",
+        "assets/classic-04-approval.webp",
+        "assets/classic-04-rich.webp",
+        "assets/classic-05-header-composer-closeup.webp",
+        "assets/compare-01-classic-vs-master.webp",
+        "assets/compare-04-error-classic-vs-master.webp",
+        "assets/master-02-light-wide.webp",
+        "assets/master-03-dark-narrow.webp",
+        "assets/master-05-header-composer-closeup.webp",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "classic-chat-restore-plan",
+            "type": "single",
+            "label": "这就是 10-22 定型、12-15 稳定、12-29 早上才被改掉的原版对话组件实拍（左老右新同内容 2× 渲染）。确认按哪一档把老版的细致手艺接回现行真机？",
+            "options": [
+                {
+                    "value": "restore-classic-right-user",
+                    "label": "以 12-15 经典老版为底全量回归 + 用户气泡保留靠右（换回老版蓝灰底/边线/微投影），保留全部新能力与浮起 Composer 外壳（推荐）"
+                },
+                {
+                    "value": "restore-classic-exact",
+                    "label": "100% 回归 12-15 经典老版布局（含用户与助手同列左齐双气泡），嫁接新能力与浮起 Composer 外壳"
+                },
+                {
+                    "value": "cherry-pick",
+                    "label": "保留经典老版的大部分细致处，局部微调（我在附言里逐条说）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T05:15:52.320Z"
+}

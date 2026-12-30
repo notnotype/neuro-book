@@ -17,6 +17,8 @@ export type LiveAgentState = "working" | "waiting" | "idle";
 export type LiveAgentItem = {
     sessionId: string;
     agentType: string;
+    /** 从 Orca 会话元数据提取的脱敏模型标识（缺失时为 null，界面稳健回退运行器名）。 */
+    model: string | null;
     title: string | null;
     state: LiveAgentState;
     /** 一句话的当前动作，例如“在改 App.vue”；没有工具调用时为 null。 */
@@ -98,6 +100,28 @@ function stateOf(agent: Row): LiveAgentState {
 /** Orca 拿提示词当名字时会把换行与连续空格压成一个，比对前两边都压一遍。 */
 const squash = (value: string): string => value.replace(/\s+/gu, " ").trim();
 
+function modelOf(agent: Row): string | null {
+    const main = isRow(agent.mainAgent) ? agent.mainAgent : null;
+    const candidates = [
+        agent.model,
+        agent.modelName,
+        agent.modelId,
+        agent.configuredModel,
+        main?.model,
+        main?.modelName,
+        main?.modelId,
+    ];
+    for (const candidate of candidates) {
+        const raw = text(candidate);
+        if (raw === null) continue;
+        const clean = squash(raw);
+        if (!clean || clean.length > 64 || !/^[A-Za-z0-9][A-Za-z0-9._:/ ()-]{0,63}$/u.test(clean)) continue;
+        const safe = publicText(clean, 64);
+        if (safe === clean) return safe;
+    }
+    return null;
+}
+
 function titleOf(agent: Row): string | null {
     const rawPrompt = text(agent.prompt);
     const prompt = rawPrompt === null ? null : squash(rawPrompt);
@@ -143,6 +167,7 @@ export function parseLiveAgents(stdout: string, checkouts: readonly CheckoutInfo
             items.set(sessionId, {
                 sessionId,
                 agentType: agentType !== null && /^[\w.-]{1,40}$/u.test(agentType) ? agentType : "agent",
+                model: modelOf(agent),
                 title: titleOf(agent),
                 state,
                 action: state === "idle" ? null : describeAction(agent.toolName, agent.toolInput),

@@ -342,7 +342,9 @@ defineExpose({
                         {{
                             selectedSquad.squad.standbyCount > 0
                                 ? `本团 ${selectedSquad.squad.standbyCount} 项计划节点当前已收起，点击画布团头「+${selectedSquad.squad.standbyCount} 待命」即可展开查看。`
-                                : "本专家团当前暂无活跃会话或待验收节点。"
+                                : selectedSquad.squad.foldedCompletedCount > 0
+                                    ? `本团 ${selectedSquad.squad.foldedCompletedCount} 项已完工节点当前已收起，点击画布团头「展开 ${selectedSquad.squad.foldedCompletedCount} 已完工」即可展开查看。`
+                                    : "本专家团当前暂无活跃会话或待验收节点。"
                         }}
                     </div>
 
@@ -392,7 +394,10 @@ defineExpose({
                             <div class="mb-1 flex flex-wrap items-center gap-1.5">
                                 <span class="work-tag">{{ selectedNode.workTag }}</span>
                                 <span class="truncate text-[11.5px] text-[var(--text-muted)]">{{ selectedNode.squadLabel }}</span>
-                                <span v-if="selectedNode.untracked" class="untracked-pill">未经调度的会话</span>
+                                <span v-if="selectedNode.runnerLabel" class="runner-pill" data-testid="swarm-l2-runner">
+                                    {{ selectedNode.runnerLabel }}
+                                </span>
+                                <span v-if="selectedNode.tone === 'running'" class="live-pill">实时在跑</span>
                             </div>
                             <h2 class="l2-title font-serif-title" data-testid="swarm-l2-title">{{ selectedNode.title }}</h2>
                         </div>
@@ -903,13 +908,23 @@ defineExpose({
     white-space: nowrap;
 }
 
-.untracked-pill {
+.runner-pill {
     padding: 1px 6px;
     border-radius: calc(var(--radius-control) - 2px);
     font-size: 10.5px;
-    background-color: color-mix(in srgb, var(--status-info) 12%, transparent);
-    color: var(--status-info);
-    border: 1px dashed color-mix(in srgb, var(--status-info) 38%, transparent);
+    font-weight: 500;
+    background-color: color-mix(in srgb, var(--status-success) 12%, transparent);
+    color: color-mix(in srgb, var(--status-success) 88%, var(--text-main));
+    white-space: nowrap;
+}
+
+.live-pill {
+    padding: 1px 6px;
+    border-radius: calc(var(--radius-control) - 2px);
+    font-size: 10.5px;
+    font-weight: 500;
+    background-color: color-mix(in srgb, var(--status-success) 9%, transparent);
+    color: var(--status-success);
     white-space: nowrap;
 }
 

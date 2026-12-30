@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "chat-classic-r3",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "方案一底座 · 2 红框 2 橙框局部精雕自由设计 4 席盲评 R3",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "ab2a28d30d8e5f1a3d1277c52390339139405460a8bd07bf4ea337697931e259",
+    "files": [
+        "index.html",
+        "s1.html",
+        "s2.html",
+        "s3.html",
+        "s4.html"
+    ],
+    "questions": [
+        {
+            "id": "chat-classic-r3-pick",
+            "type": "single",
+            "label": "四套全部锁定「方案一经典双左齐」底座，集中重做你标注的 2 处红框（模型标 + 改动文件/用量区）并精雕 2 处橙框（顶头 + Composer），定哪一套或怎么挑块融合？",
+            "options": [
+                {
+                    "value": "s1",
+                    "label": "方案一（书房纸签印章模型标 + 气泡底单行轻脚条与原位展开）"
+                },
+                {
+                    "value": "s2",
+                    "label": "方案二（三格刻度模型标 + 气泡内双行零图标全量脚栏）"
+                },
+                {
+                    "value": "s3",
+                    "label": "方案三（双腔微铭牌模型标 + 气泡外单行文件胶囊与可展抽屉）"
+                },
+                {
+                    "value": "s4",
+                    "label": "方案四（微铭牌 + 5 格改动定位折页 + 三色 Token 构成微条）"
+                },
+                {
+                    "value": "fuse",
+                    "label": "融合几份局部长处（我在附言写哪块用哪份）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T06:11:35.343Z"
+}

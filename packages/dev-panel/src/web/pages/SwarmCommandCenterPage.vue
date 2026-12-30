@@ -21,6 +21,7 @@ import type {LiveAgent, NowData} from "../host/types.js";
 import {useSwarmLiveController} from "../host/use-swarm-live.js";
 import LiveAgentList from "../parts/LiveAgentList.vue";
 import LoadState from "../parts/LoadState.vue";
+import SwarmActiveStrip from "../parts/SwarmActiveStrip.vue";
 import SwarmChangeRequests from "../parts/SwarmChangeRequests.vue";
 import SwarmCockpitBar from "../parts/SwarmCockpitBar.vue";
 import SwarmLiveGraph from "../parts/SwarmLiveGraph.vue";
@@ -68,7 +69,7 @@ const listDetails = useAgentDetails();
 
 // ---- 构建本 Work 的四层左→右活态裂变图谱布局 ----
 const liveCtrl = useSwarmLiveController({
-    buildLayout: ({expandedSquadIds, expandedBranchSquadIds, diffByCheckoutKey}) =>
+    buildLayout: ({expandedSquadIds, expandedBranchSquadIds, selectedId, diffByCheckoutKey}) =>
         buildSwarmLiveGraph({
             scope: {kind: "work", workId: props.workId},
             nowData: now.data.value,
@@ -76,6 +77,7 @@ const liveCtrl = useSwarmLiveController({
             works: shellHeader?.overviewWorks?.value ?? null,
             expandedSquadIds,
             expandedBranchSquadIds,
+            selectedId,
             diffByCheckoutKey,
             theme: currentTheme.value,
         }),
@@ -96,6 +98,18 @@ const liveCtrl = useSwarmLiveController({
 });
 
 const graphLayout = liveCtrl.layout;
+
+/** 单项目视图下全仓其它项目此刻在动的代理席数（用于直达条右端温和提示并直达 `/now`）。 */
+const otherProjectActiveCount = computed(() => {
+    if (!now.data.value?.sources.orca.available) return 0;
+    return now.data.value.workingNow.filter((ag) => !belongsHere(ag)).length;
+});
+
+function onSelectActiveStripAgent(nodeId: string): void {
+    openPopover.value = null;
+    liveCtrl.selectTarget(nodeId);
+    void nextTick(() => graphRef.value?.centerTarget(nodeId, true));
+}
 
 const visualNodesCount = computed(() => {
     if (!data.value) return 0;
@@ -480,21 +494,30 @@ const navigate = (href: string) => void router.push(href);
                     @inspect-node="ensureNodeInspectable"
                 />
 
-                <!-- 视图 1（默认）：S01 左→右四层活态树状裂变图谱（N6：v-show 保活，切到展板/清单再切回时保留缩放与平移） -->
-                <SwarmLiveGraph
-                    v-show="activeView === 'graph'"
-                    ref="graphRef"
-                    :layout="graphLayout"
-                    :scope-key="`work:${props.workId}`"
-                    :selected-id="liveCtrl.selectedId.value"
-                    :gate-spotlight="liveCtrl.gateSpotlight.value"
-                    :retrying-orca="retryingOrca"
-                    @select="(id) => liveCtrl.selectTarget(id)"
-                    @toggle-squad-standby="(sqId) => liveCtrl.toggleSquadStandby(sqId)"
-                    @toggle-squad-branches="(baseId) => liveCtrl.toggleSquadBranches(baseId)"
-                    @toggle-gate-spotlight="liveCtrl.toggleGateSpotlight()"
-                    @retry-orca="void handleRetryOrca()"
-                />
+                <!-- 视图 1（默认）：顶部「此刻在动 N 席」实时直达条 + S01 左→右四层活态树状裂变图谱（v-show 保活，切到展板/清单再切回保留缩放与平移） -->
+                <div v-show="activeView === 'graph'" class="flex min-h-0 min-w-0 flex-1 flex-col">
+                    <SwarmActiveStrip
+                        :agents="graphLayout.activeAgents"
+                        :selected-id="liveCtrl.selectedId.value"
+                        :orca-online="graphLayout.orcaOnline"
+                        :other-active-count="otherProjectActiveCount"
+                        @select="onSelectActiveStripAgent"
+                        @navigate="navigate"
+                    />
+                    <SwarmLiveGraph
+                        ref="graphRef"
+                        :layout="graphLayout"
+                        :scope-key="`work:${props.workId}`"
+                        :selected-id="liveCtrl.selectedId.value"
+                        :gate-spotlight="liveCtrl.gateSpotlight.value"
+                        :retrying-orca="retryingOrca"
+                        @select="(id) => liveCtrl.selectTarget(id)"
+                        @toggle-squad-standby="(sqId) => liveCtrl.toggleSquadStandby(sqId)"
+                        @toggle-squad-branches="(baseId) => liveCtrl.toggleSquadBranches(baseId)"
+                        @toggle-gate-spotlight="liveCtrl.toggleGateSpotlight()"
+                        @retry-orca="void handleRetryOrca()"
+                    />
+                </div>
 
                 <!-- 视图 2 & 3：视觉展板（gallery）与四级架构（org） -->
                 <SwarmTopologyView
