@@ -199,7 +199,7 @@ const currentWorkSwarmLoading = computed<boolean>(() =>
 );
 
 const liveCtrl = useSwarmLiveController({
-    buildLayout: ({expandedSquadIds, expandedBranchSquadIds, diffByCheckoutKey}) => {
+    buildLayout: ({expandedSquadIds, expandedBranchSquadIds, selectedId, diffByCheckoutKey}) => {
         const scope = graphScope.value;
         const targetSwarm = scope.kind === "work" ? currentWorkSwarmData.value : null;
         return buildSwarmLiveGraph({
@@ -210,6 +210,7 @@ const liveCtrl = useSwarmLiveController({
             works: shellHeader?.overviewWorks?.value ?? null,
             expandedSquadIds,
             expandedBranchSquadIds,
+            selectedId,
             diffByCheckoutKey,
             theme: currentTheme.value,
         });

@@ -85,6 +85,37 @@ function pulseMovingViewport(): void {
     }, 140);
 }
 
+function stopSmoothCentering(): void {
+    isSmoothCentering.value = false;
+    if (smoothCenterTimer) {
+        clearTimeout(smoothCenterTimer);
+        smoothCenterTimer = null;
+    }
+}
+
+/** 读取 CSS 令牌 `--motion-move`（ms）用于居中过渡的安全兜底时长，不硬编码短于令牌的毫秒数。 */
+function readMotionMoveMs(el: HTMLElement): number {
+    if (typeof window === "undefined") return 340;
+    const raw = window.getComputedStyle(el).getPropertyValue("--motion-move").trim();
+    if (raw.endsWith("ms")) {
+        const n = Number.parseFloat(raw);
+        if (Number.isFinite(n) && n > 0) return Math.ceil(n) + 60;
+    } else if (raw.endsWith("s")) {
+        const n = Number.parseFloat(raw);
+        if (Number.isFinite(n) && n > 0) return Math.ceil(n * 1000) + 60;
+    }
+    return 340;
+}
+
+function prefersReducedMotion(): boolean {
+    return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+}
+
+function onWorldTransitionEnd(event: TransitionEvent): void {
+    if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
+    stopSmoothCentering();
+}
+
 /** 自适应计算最佳缩放倍率并水平垂直居中（避开底部 36px 悬浮控制岛）。 */
 function fitAndCenter(resetUserZoom = false): void {
     if (resetUserZoom) {
@@ -93,7 +124,7 @@ function fitAndCenter(resetUserZoom = false): void {
         pendingRevealId = null;
         pendingCenterId = null;
     }
-    isSmoothCentering.value = false;
+    stopSmoothCentering();
     const el = viewportEl.value;
     if (!el) return;
     const vw = el.clientWidth;
@@ -139,13 +170,15 @@ function centerTarget(targetId: string | null, animate = true): void {
     const targetPanX = snapToDpr(vw / 2 - (box.x + box.w / 2) * z);
     const targetPanY = snapToDpr(Math.max(24, (vh - 36) / 2 - (box.y + box.h / 2) * z));
 
-    if (animate) {
+    if (animate && !prefersReducedMotion()) {
         isSmoothCentering.value = true;
         if (smoothCenterTimer) clearTimeout(smoothCenterTimer);
         smoothCenterTimer = setTimeout(() => {
             smoothCenterTimer = null;
             isSmoothCentering.value = false;
-        }, 260);
+        }, readMotionMoveMs(el));
+    } else {
+        stopSmoothCentering();
     }
     panX.value = targetPanX;
     panY.value = targetPanY;
@@ -201,9 +234,11 @@ function stepZoom(delta: number): void {
     const nextZ = clampZoom(prevZ + delta);
     if (nextZ === prevZ) return;
     pulseMovingViewport();
+    stopSmoothCentering();
     userZoom.value = nextZ;
     userMovedViewport.value = true;
     pendingRevealId = null;
+    pendingCenterId = null;
     panX.value = snapToDpr(cx - ((cx - panX.value) / prevZ) * nextZ);
     panY.value = snapToDpr(cy - ((cy - panY.value) / prevZ) * nextZ);
     zoom.value = nextZ;
@@ -211,6 +246,9 @@ function stepZoom(delta: number): void {
 
 function resetTo100(): void {
     pulseMovingViewport();
+    stopSmoothCentering();
+    pendingRevealId = null;
+    pendingCenterId = null;
     userZoom.value = 1;
     fitAndCenter(false);
     userMovedViewport.value = true;
@@ -516,6 +554,7 @@ defineExpose({
                 willChange: isMovingViewport ? 'transform' : 'auto',
             }"
             data-testid="swarm-graph-world"
+            @transitionend="onWorldTransitionEnd"
         >
             <!-- 1) SVG 三次贝塞尔走廊连线层 -->
             <svg
@@ -592,7 +631,7 @@ defineExpose({
 
                     <div class="flex shrink-0 items-center gap-1">
                         <button
-                            v-if="ps.squad.hiddenBranchCount > 0 || ps.squad.branchesExpanded"
+                            v-if="!(ps.folded && ps.squad.foldedCompletedCount > 0) && (ps.squad.hiddenBranchCount > 0 || ps.squad.branchesExpanded)"
                             type="button"
                             class="standby-chip tabular"
                             :title="ps.squad.branchesExpanded ? '收起本团更多分支记录' : `展开本团其余 ${ps.squad.hiddenBranchCount} 条分支记录`"
@@ -1161,16 +1200,6 @@ defineExpose({
 .squad-frame--receded .work-tag {
     opacity: 0.8;
 }
-.standby-chip--quiet {
-    border-style: solid;
-    border-color: var(--divider);
-    color: var(--text-secondary);
-}
-.standby-chip--quiet:hover {
-    color: var(--text-main);
-    border-color: var(--graph-border-strong);
-    background-color: var(--bg-hover);
-}
 .squad-frame[data-focus="near"],
 .squad-frame[data-focus="self"] {
     border-color: color-mix(in srgb, var(--accent-main) 48%, var(--divider));
@@ -1251,6 +1280,16 @@ defineExpose({
 .standby-chip:hover {
     background-color: var(--accent-bg);
     border-style: solid;
+}
+.standby-chip--quiet {
+    border-style: solid;
+    border-color: var(--divider);
+    color: var(--text-secondary);
+}
+.standby-chip--quiet:hover {
+    color: var(--text-main);
+    border-color: var(--graph-border-strong);
+    background-color: var(--bg-hover);
 }
 
 /* 节点卡通用底座（零 border-left 粗色条，靠宣纸底色、状态点、字阶与细腻描边分层） */

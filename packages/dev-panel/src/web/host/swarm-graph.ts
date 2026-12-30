@@ -228,6 +228,8 @@ export type BuildSwarmGraphInput = {
     expandedSquadIds?: ReadonlySet<string>;
     /** 右列超出默认 2 条分支时已点击 `+N 条` 展开的专家团 ID 集合。 */
     expandedBranchSquadIds?: ReadonlySet<string>;
+    /** 当前选中的节点或分组 ID：包含当前选中节点的纯已完工分组不会在轮询中被自动收折。 */
+    selectedId?: string | null;
     /** 已按需拉取过的 checkout diff-stat 缓存，绝不虚构未拉取工作树的增减行数。 */
     diffByCheckoutKey?: ReadonlyMap<string, DiffStatData>;
     theme?: "light" | "dark";
@@ -296,9 +298,19 @@ export function formatAgentRunnerLabel(agentType: string, model?: string | null)
             const tier = claudeMatch[1]![0]!.toUpperCase() + claudeMatch[1]!.slice(1);
             return `Claude ${tier} ${claudeMatch[2]}.${claudeMatch[3]}`;
         }
-        const geminiNamed = /^gemini-(?:\d+(?:\.\d+)?-)?(neon|carbon|helium|hydrogen|argon|pro|flash)(?:-([a-z0-9]+))?/u.exec(lower);
-        if (geminiNamed) {
-            const family = geminiNamed[1]![0]!.toUpperCase() + geminiNamed[1]!.slice(1);
+        const geminiCodename = /^gemini-(?:\d+(?:\.\d+)?-)?(neon|carbon|helium|hydrogen|argon)(?:-([a-z0-9]+))?/u.exec(lower);
+        if (geminiCodename) {
+            const family = geminiCodename[1]![0]!.toUpperCase() + geminiCodename[1]!.slice(1);
+            return `Gemini ${family}`;
+        }
+        const geminiVersioned = /^gemini-(\d+(?:\.\d+)?)-(pro|flash)(?:-([a-z0-9]+))?/u.exec(lower);
+        if (geminiVersioned) {
+            const family = geminiVersioned[2]![0]!.toUpperCase() + geminiVersioned[2]!.slice(1);
+            return `Gemini ${geminiVersioned[1]} ${family}`;
+        }
+        const geminiPlain = /^gemini-(pro|flash)(?:-([a-z0-9]+))?/u.exec(lower);
+        if (geminiPlain) {
+            const family = geminiPlain[1]![0]!.toUpperCase() + geminiPlain[1]!.slice(1);
             return `Gemini ${family}`;
         }
         const gptMatch = /^gpt-(\d+(?:\.\d+)?)(?:-(codex|mini|pro|nano))?/u.exec(lower);
@@ -309,7 +321,7 @@ export function formatAgentRunnerLabel(agentType: string, model?: string | null)
         return rawModel;
     }
     const normType = agentType.trim().toLowerCase();
-    if (RUNNER_DISPLAY_MAP[normType]) return RUNNER_DISPLAY_MAP[normType]!;
+    if (Object.hasOwn(RUNNER_DISPLAY_MAP, normType)) return RUNNER_DISPLAY_MAP[normType]!;
     if (!normType) return "Agent";
     return normType[0]!.toUpperCase() + normType.slice(1);
 }
@@ -918,9 +930,8 @@ function makeSwarmTopologyNode(opts: {
         };
     }
 
-    // 2) 已合入 / 已完成节点优先落入 merged 态（已收官节点绝不再冒充“待验收”或“待拍板”）
-    if (rawTone === "merged") {
-        const mergedAction = node.integrationStatus === "merged" ? "已合入总装分支" : "节点已完成";
+    const makeMergedCard = (isIntegrated: boolean): {graphNode: SwarmGraphNode; bucket: "colB"} => {
+        const mergedAction = isIntegrated ? "已合入总装分支" : "节点已完成";
         return {
             bucket: "colB",
             graphNode: {
@@ -942,7 +953,7 @@ function makeSwarmTopologyNode(opts: {
                     ? `${diff.counts.files} 文件 +${diff.counts.added} -${diff.counts.removed}`
                     : (primarySlice?.knownHeadSha ? `SHA ${primarySlice.knownHeadSha.slice(0, 8)}` : node.nodeId),
                 diffCounts: diff.counts,
-                footRightText: node.integrationStatus === "merged" ? "已合入" : "已完成",
+                footRightText: isIntegrated ? "已合入" : "已完成",
                 thumbUrl: null,
                 shotCountLabel: hasRealShots ? `${realShots.length} 张 2×` : null,
                 terminalIcon: null,
@@ -964,13 +975,19 @@ function makeSwarmTopologyNode(opts: {
                 staticSteps: [
                     {
                         time: shortClock(node.lastHeartbeatAt ?? snap.updatedAt),
-                        kind: node.integrationStatus === "merged" ? "已合入" : "已完成",
+                        kind: isIntegrated ? "已合入" : "已完成",
                         live: true,
                         text: `${node.nodeId}：${mergedAction}`,
                     },
                 ],
             },
         };
+    };
+
+    // 2) 仅终态已收官蜂群（completed / aborted）提前把已完工/已合入节点归入 merged 态，避免终态仍挂出旧待验收或待拍板卡；
+    // 非终态（如 running / awaiting_owner_merge）沿用下方原顺序，完整保留 2× 实拍交付卡与待验收计数！
+    if (isTerminalSwarm && rawTone === "merged") {
+        return makeMergedCard(node.integrationStatus === "merged");
     }
 
     // 3) 已交稿带真实交付证据（2× 实拍图或已登记待验收状态）的成果节点 → 右列 Col B（绝不编造审计结论）
@@ -1102,7 +1119,63 @@ function makeSwarmTopologyNode(opts: {
         };
     }
 
-    // 5) 正在运行或外部交接推进中的节点 → 左列 Col A
+    // 5) 非终态下无实拍图的已合入节点 → merged；若执行已完成但尚未合入总装分支，则保留为待合入交付卡（不画合入实线、不收进“已完工”）
+    if (rawTone === "merged") {
+        if (node.integrationStatus === "merged") {
+            return makeMergedCard(true);
+        }
+        return {
+            bucket: "colB",
+            graphNode: {
+                id: graphNodeId,
+                kind: "delivered",
+                tone: "delivered",
+                title: conciseTitle,
+                workTag: `${wShort} / ${node.nodeId}`,
+                shortBadge: node.nodeId,
+                runnerLabel: null,
+                runningMinutes: null,
+                quietMinutes: null,
+                squadId,
+                squadLabel,
+                untracked: false,
+                actionText: "已完成执行 · 待合入总装分支",
+                warnAction: false,
+                footLeftText: diff.counts
+                    ? `${diff.counts.files} 文件 +${diff.counts.added} -${diff.counts.removed}`
+                    : (primarySlice?.knownHeadSha ? `SHA ${primarySlice.knownHeadSha.slice(0, 8)}` : node.nodeId),
+                diffCounts: diff.counts,
+                footRightText: "待合入",
+                thumbUrl: null,
+                shotCountLabel: null,
+                terminalIcon: null,
+                sessionId: null,
+                checkoutKey,
+                branch,
+                worktreeName: checkoutKey,
+                workId: swarmData.workId,
+                taskId,
+                artifactId: null,
+                swarmWorkId: swarmData.workId,
+                swarmNodeId: node.nodeId,
+                links: buildLinks({
+                    workId: swarmData.workId,
+                    taskId,
+                    swarmWorkId: swarmData.workId,
+                    checkoutKey,
+                }),
+                staticSteps: [
+                    {
+                        time: shortClock(node.lastHeartbeatAt ?? snap.updatedAt),
+                        kind: "待合入",
+                        text: `${node.nodeId}：执行已完成，等待合入总装分支`,
+                    },
+                ],
+            },
+        };
+    }
+
+    // 6) 正在运行或外部交接推进中的节点 → 左列 Col A
     if (rawTone === "running" || rawTone === "external" || rawTone === "paused") {
         const noteText = primarySlice
             ? `${DISPOSITION_LABELS[primarySlice.disposition]?.label ?? "正在交接"} · ${primarySlice.note}`
@@ -1329,11 +1402,11 @@ function squadActivityStats(
 
 /**
  * 确定性活跃优先分组排序：
- * 0. 有实时在动代理的分组置顶（按活跃席数降序 → 在跑席数降序 → 原拓扑/Work 稳定序）；
+ * 0. 有实时在动代理的分组置顶（按总活跃席数降序 → 原拓扑/Work 稳定序，不因代理跨过静默阈值换位）；
  * 1. 待拍板分组次之（按待拍板数降序 → 原序）；
  * 2. 已交稿/未合入推进中分组再次；
  * 3. 已完工/纯待命静默分组退后至最下方（按原序）。
- * 全程只依赖稳定成员集合与固定拓扑键，绝不随 `updatedAt` 或轮询数组顺序抖动换位。
+ * 全程只依赖稳定成员集合与固定拓扑键，绝不随 `updatedAt`、静默阈值切换或轮询数组顺序抖动换位。
  */
 function compareSquadDraftsStably(
     a: SquadDraft,
@@ -1345,7 +1418,6 @@ function compareSquadDraftsStably(
     if (sa.bucket !== sb.bucket) return sa.bucket - sb.bucket;
     if (sa.bucket === 0) {
         if (sa.activeCount !== sb.activeCount) return sb.activeCount - sa.activeCount;
-        if (sa.runningCount !== sb.runningCount) return sb.runningCount - sa.runningCount;
     } else if (sa.bucket === 1) {
         if (sa.gateCount !== sb.gateCount) return sb.gateCount - sa.gateCount;
     }
@@ -2210,18 +2282,25 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
 
         const isExpanded = expandedSet.has(draft.id) || expandedSet.has(draft.baseId);
         const stats = squadActivityStats(draft, nodesById);
-        const isCompletedOnlyWorkSquad = input.scope.kind === "work"
-            && stats.activeCount === 0
+        // S3：单项目与全仓 `/now` 视图一致，0 在动、0 待拍板、0 未合入交付分支的纯已完工/已合入组默认收折为安静单行；
+        // S4：若用户正在查看本组内某个已完工节点（selectedId 命中），自动保持展开，避免轮询悄悄把正在看的监视窗关掉。
+        const containsSelectedNode = Boolean(
+            input.selectedId
+            && !input.selectedId.startsWith("squad:")
+            && (draft.colAIds.includes(input.selectedId) || draft.colBIds.includes(input.selectedId)),
+        );
+        const isCompletedOnlySquad = stats.activeCount === 0
             && stats.gateCount === 0
             && stats.deliveredCount === 0
             && stats.unmergedCount === 0
             && draft.colAIds.length === 0
             && draft.colBIds.length > 0
             && draft.colBIds.every((id) => nodesById.get(id)?.kind === "merged");
-        const foldedCompletedIds = isCompletedOnlyWorkSquad ? [...draft.colBIds] : [];
+        const foldedCompletedIds = isCompletedOnlySquad ? [...draft.colBIds] : [];
+        const shouldFoldCompleted = isCompletedOnlySquad && !isExpanded && !containsSelectedNode;
         const activeStandbyIds = isExpanded ? draft.standbyIds : [];
         let colAIds = [...draft.colAIds];
-        let colBIds = isCompletedOnlyWorkSquad && !isExpanded ? [] : [...draft.colBIds];
+        let colBIds = shouldFoldCompleted ? [] : [...draft.colBIds];
 
         if (activeStandbyIds.length > 0) {
             if (colAIds.length === 0 && colBIds.length === 0 && activeStandbyIds.length >= 2) {
@@ -2242,8 +2321,9 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             && stats.gateCount === 0
             && stats.deliveredCount === 0
             && stats.unmergedCount === 0;
-        const summaryText = isCompletedOnlyWorkSquad && !isExpanded
-            ? `${foldedCompletedIds.length} 已完工${draft.standbyIds.length > 0 ? ` / ${draft.standbyIds.length} 待命` : ""}`
+        const totalCompletedCount = foldedCompletedIds.length + draft.foldedMergedCount;
+        const summaryText = shouldFoldCompleted
+            ? `${totalCompletedCount} 已完工${draft.standbyIds.length > 0 ? ` / ${draft.standbyIds.length} 待命` : ""}`
             : summarizeSquadCounts(
                 {
                     colAIds,
@@ -2272,7 +2352,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             foldedMergedCount: draft.foldedMergedCount,
             hiddenBranchCount: draft.hiddenBranchCount,
             branchesExpanded: draft.branchesExpanded,
-            expanded: isExpanded,
+            expanded: isExpanded || (isCompletedOnlySquad && containsSelectedNode),
             activeCount: stats.activeCount,
             gateCount: stats.gateCount,
             receded: isReceded,

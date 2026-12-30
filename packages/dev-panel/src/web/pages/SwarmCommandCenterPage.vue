@@ -69,7 +69,7 @@ const listDetails = useAgentDetails();
 
 // ---- 构建本 Work 的四层左→右活态裂变图谱布局 ----
 const liveCtrl = useSwarmLiveController({
-    buildLayout: ({expandedSquadIds, expandedBranchSquadIds, diffByCheckoutKey}) =>
+    buildLayout: ({expandedSquadIds, expandedBranchSquadIds, selectedId, diffByCheckoutKey}) =>
         buildSwarmLiveGraph({
             scope: {kind: "work", workId: props.workId},
             nowData: now.data.value,
@@ -77,6 +77,7 @@ const liveCtrl = useSwarmLiveController({
             works: shellHeader?.overviewWorks?.value ?? null,
             expandedSquadIds,
             expandedBranchSquadIds,
+            selectedId,
             diffByCheckoutKey,
             theme: currentTheme.value,
         }),

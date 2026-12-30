@@ -737,7 +737,7 @@ describe("SQLite 账本、幂等启动、命令收件箱与隔离路径守卫（
         try {
             const val = await run(["swarm", "validate", "--dir", W76_DIR, "--root", REPO_ROOT, "--json"]);
             expect(val.code).toBe(0);
-            const valJson = JSON.parse(val.out) as {ok: boolean; data: {readyForAuditSlices: string[]; lockedSlices?: string[]; summary?: {nodeCount: number}}};
+            const valJson = JSON.parse(val.out) as {ok: boolean; data: {readyForAuditSlices: string[]}};
             expect(valJson.ok).toBe(true);
             // w00076 切片均已合入消项，不再残留待审计或待拍板切片
             expect(valJson.data.readyForAuditSlices).toEqual([]);

@@ -11,7 +11,7 @@
 - **单根横条容器（`.active-strip`）**：紧接岛头/控制条下、位于 `SwarmLiveGraph` 正上方；底色取宣纸柔灰融合（`--bg-panel` / `--bg-subtle`），底边 1px `--divider` 分隔，与右侧 L2 监视窗并列处于主舞台左列内。
 - **三段流式排版（自动换行，零横向溢出）**：
   1. **左侧状态标（`.active-strip__lead`）**：柔和呼吸绿点（`--status-success`）+ 「此刻在动 N 席」（`tabular-nums`）；若本作用域 0 席但其他项目有在动，退为克制的「本项目此刻 0 席在动」。
-  2. **中部活跃代理卡列表（`.active-strip__cards`）**：每席一枚紧凑纸片按钮（圆角 `--radius-button-md`，1.5px 翡翠绿活态细描边与轻柔阴影），两行信息依次呈现：
+  2. **中部活跃代理卡列表（`.active-strip__cards`）**：每席一枚紧凑纸片按钮（圆角 `--radius-button-md`，1.5px 翡翠绿活态细描边与轻柔阴影），多席换行时容器设有温和最大高度（`max-height: 124px; overflow-y: auto`）防止挤压下方图谱画布；两行信息依次呈现：
      - 首行：呼吸绿点 + 醒目任务名（截断配完整 `title`）+ 模型/运行器短标（如 `Gemini Carbon` / `Claude Sonnet 5.6` / `Antigravity`）+ 已跑时长（`tabular-nums`）；
      - 次行：当前实时动作（如 `在读 panel-metrics.css`）与工作树短名。
   3. **右端跨项目提示（`.active-strip__other`，仅单项目视图且 `otherActiveCount > 0` 时出现）**：温和链接「另有 N 席在其他项目 · 去看此刻 →」，点击跳转 `/now`，消除首页与单项目页在动席数差异带来的困惑。

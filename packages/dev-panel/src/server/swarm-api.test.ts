@@ -807,5 +807,38 @@ describe("Swarm 4400 HTTP API", () => {
         expect(stData.snapshot.lifecyclePhase).toBe("completed");
         expect(stData.snapshot.cockpit.agents.needsOwner).toBe(0);
         expect(stData.snapshot.cockpit.agents.active).toBe(0);
+
+        // 4) 回退路径：若主工作区无该蜂群配置、仅在分支 worktree 上存在配置，必须平滑回退读取分支 worktree
+        const branchOnlyWorkId = "w00091-branch-only-swarm";
+        const branchOnlyDir = await panel.fixture.addWorktree("w91-branch-only", "notnotype/w91-branch-only");
+        await panel.fixture.write(
+            `.agents/works/${branchOnlyWorkId}/README.md`,
+            workReadme(branchOnlyWorkId, "status: active\n"),
+            branchOnlyDir,
+        );
+        await panel.fixture.write(
+            `.agents/works/${branchOnlyWorkId}/swarm/topology.json`,
+            JSON.stringify({...mainTopo, workId: branchOnlyWorkId, title: "仅分支存在的蜂群"}),
+            branchOnlyDir,
+        );
+        await panel.fixture.write(
+            `.agents/works/${branchOnlyWorkId}/swarm/budget-policy.json`,
+            await readFile(resolve(W76_SWARM_DIR, "budget-policy.json"), "utf8"),
+            branchOnlyDir,
+        );
+        await panel.fixture.write(
+            `.agents/works/${branchOnlyWorkId}/swarm/state.json`,
+            JSON.stringify({...mainState, workId: branchOnlyWorkId, title: "仅分支存在的蜂群", lifecyclePhase: "running"}),
+            branchOnlyDir,
+        );
+        await panel.fixture.commit("add branch-only swarm config", branchOnlyDir);
+        await panel.server.state.records.run();
+
+        const branchOnlyRes = await panel.get(`/api/swarm/${branchOnlyWorkId}/state`);
+        expect(branchOnlyRes.status).toBe(200);
+        const branchOnlyBody = await branchOnlyRes.json() as {data: {workId: string; snapshot: {title: string; lifecyclePhase: string}}};
+        expect(branchOnlyBody.data.workId).toBe(branchOnlyWorkId);
+        expect(branchOnlyBody.data.snapshot.title).toBe("仅分支存在的蜂群");
+        expect(branchOnlyBody.data.snapshot.lifecyclePhase).toBe("running");
     });
 });

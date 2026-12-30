@@ -147,6 +147,9 @@ function onClickOtherLink(event: MouseEvent): void {
     gap: 7px;
     min-width: 0;
     flex: 1 1 auto;
+    max-height: 124px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .active-card {
