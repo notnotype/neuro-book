@@ -6,7 +6,7 @@ import type CalendarStarter from "nbook/plugins/canon/web/components/calendar/Ca
 import type CalendarYearBar from "nbook/plugins/canon/web/components/calendar/CalendarYearBar.vue";
 import type BookTimePage from "nbook/plugins/canon/web/components/settings/BookTimePage.vue";
 import type StoryTimePage from "nbook/plugins/canon/web/components/settings/StoryTimePage.vue";
-import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import {defineLabFixture, type LabFixture, type LabHostDriven} from "nbook/plugins/lab/web/scene-kit";
 import type {SettingDefinition} from "nbook/shared/settings";
 
 import {canonSettings} from "../../shared/settings";
@@ -22,9 +22,6 @@ const TEN_MONTHS = {
     eras: [{id: "jingan", name: "靖安", start: 300}],
 };
 
-/** 属性全由夹具给的零件。 */
-type CalendarPartOf<C> = C extends abstract new (...args: never[]) => {$slots: infer S} ? abstract new () => {$props: Record<never, never>; $slots: S} : never;
-
 const book = (values: Record<string, unknown>) => ({layer: "project" as const, project: {values}, projectTitle: "雾港"});
 
 const OWN = {[calendar.key]: TEN_MONTHS, [dayOne.key]: {era: "jingan", year: 3, month: "m2", day: 1}, [fuzzyWords.key]: {words: {几天: {min: 2, max: 5, unit: "day"}, 半晌: {min: 0, max: 1, unit: "day"}}}};
@@ -34,7 +31,7 @@ const GUIDED = {[calendar.key]: TEMPLATE_CALENDARS.star, [dayOne.key]: {era: "e2
 
 /** 设置窗口“作品”页里的“故事时间”（docs/specs/canon/time.md 输入表）。 */
 export const fixtures: LabFixture[] = [
-    defineLabFixture<CalendarPartOf<typeof StoryTimePage>>({
+    defineLabFixture<LabHostDriven<typeof StoryTimePage>>({
         component: "StoryTimePage",
         noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
         scenes: [
@@ -55,7 +52,7 @@ export const fixtures: LabFixture[] = [
             },
         }),
     }),
-    defineLabFixture<CalendarPartOf<typeof BookTimePage>>({
+    defineLabFixture<LabHostDriven<typeof BookTimePage>>({
         component: "BookTimePage",
         noInput: "窗口的宿主与配置服务由夹具给，值从配置里读",
         scenes: [
@@ -68,7 +65,7 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => (await import("./book-time-fixture")).bookTimeFixture({own: OWN, "calendar-own": OWN}),
     }),
-    defineLabFixture<CalendarPartOf<typeof CalendarEditor>>({
+    defineLabFixture<LabHostDriven<typeof CalendarEditor>>({
         component: "CalendarEditor",
         noInput: "配置服务与世界由夹具给，值从配置里读",
         scenes: [
@@ -83,31 +80,31 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => (await import("./calendar-fixtures")).calendarEditorFixture({own: OWN, guided: GUIDED, "out-of-range": GUIDED, broken: {[calendar.key]: {months: "十二个"}}}),
     }),
-    defineLabFixture<CalendarPartOf<typeof CalendarYearBar>>({
+    defineLabFixture<LabHostDriven<typeof CalendarYearBar>>({
         component: "CalendarYearBar",
         noInput: "改的是夹具建好的那份草稿",
         scenes: [{id: "own", label: "十个月，有一个月装不下写着的日子"}, {id: "locked", label: "不能改"}],
         load: async () => (await import("./calendar-fixtures")).calendarPartFixture("year", OWN),
     }),
-    defineLabFixture<CalendarPartOf<typeof CalendarMonthSheet>>({
+    defineLabFixture<LabHostDriven<typeof CalendarMonthSheet>>({
         component: "CalendarMonthSheet",
         noInput: "改的是夹具建好的那份草稿",
         scenes: [{id: "own", label: "十个月，有一天掉出来了"}, {id: "locked", label: "不能改"}],
         load: async () => (await import("./calendar-fixtures")).calendarPartFixture("sheet", OWN),
     }),
-    defineLabFixture<CalendarPartOf<typeof CalendarAlmanac>>({
+    defineLabFixture<LabHostDriven<typeof CalendarAlmanac>>({
         component: "CalendarAlmanac",
         noInput: "改的是夹具建好的那份草稿",
         scenes: [{id: "own", label: "十个月，有一个月装不下写着的日子"}, {id: "locked", label: "不能改"}],
         load: async () => (await import("./calendar-fixtures")).calendarPartFixture("almanac", OWN),
     }),
-    defineLabFixture<CalendarPartOf<typeof CalendarStarter>>({
+    defineLabFixture<LabHostDriven<typeof CalendarStarter>>({
         component: "CalendarStarter",
         noInput: "改的是夹具建好的那份草稿",
         scenes: [{id: "own", label: "草稿正好是星历"}, {id: "locked", label: "不能改"}],
         load: async () => (await import("./calendar-fixtures")).calendarPartFixture("starter", GUIDED),
     }),
-    defineLabFixture<CalendarPartOf<typeof CalendarRules>>({
+    defineLabFixture<LabHostDriven<typeof CalendarRules>>({
         component: "CalendarRules",
         noInput: "改的是夹具建好的那份草稿",
         scenes: [{id: "own", label: "纪年、时段与改过的词"}, {id: "locked", label: "不能改"}],

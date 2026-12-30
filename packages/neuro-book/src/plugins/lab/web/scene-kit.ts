@@ -13,7 +13,7 @@ export {
     type LabFixture,
 } from "./fixtures/define";
 export {createSubjectFixture, defineSubjectFixture} from "./fixtures/subject-fixture";
-export {useLabSubject, type LabFixtureProps, type LabSceneInput} from "./lab-subject";
+export {useLabSubject, type LabFixtureProps, type LabHostDriven, type LabSceneInput} from "./lab-subject";
 export {LAB_EVENT_SINK, useLabDataSink, useLabEventSink} from "./lab-event-sink";
 export {LAB_LOCALE} from "./lab-locale";
 export {default as LabFixtureControls} from "./LabFixtureControls.vue";

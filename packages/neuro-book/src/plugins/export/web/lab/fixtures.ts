@@ -1,4 +1,4 @@
-import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import {createSubjectFixture, defineLabFixture, type LabFixture, type LabHostDriven} from "nbook/plugins/lab/web/scene-kit";
 import type ExportBookPage from "nbook/plugins/export/web/components/ExportBookPage.vue";
 import type ExportDialog from "nbook/plugins/export/web/components/ExportDialog.vue";
 
@@ -15,7 +15,7 @@ import {
 } from "./fixture-data";
 
 export const fixtures: LabFixture[] = [
-    defineLabFixture<typeof ExportBookPage>({
+    defineLabFixture<LabHostDriven<typeof ExportBookPage>>({
         component: "ExportBookPage",
         noInput: "窗口的宿主与目录由夹具给",
         scenes: [

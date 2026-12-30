@@ -120,6 +120,12 @@ export type LabSlotPropsOf<C, K extends PropertyKey> = C extends abstract new (.
     : never;
 
 /**
+ * 数据 props 全由夹具里的宿主给的组件（窗口、窗口里的页：值从模型或配置服务读）。写 `defineLabFixture<LabHostDriven<typeof X>>`
+ * 就能配 `noInput`；能写成 JSON 的 prop 不要这样绕过，场景面板里会少掉可调的输入。
+ */
+export type LabHostDriven<C> = C extends abstract new (...args: never[]) => {$slots: infer S} ? abstract new () => {$props: Record<never, never>; $slots: S} : never;
+
+/**
  * 按组件 C 检查过的场景输入：
  * - 键名必须是 C 真实的 prop 名 / 插槽名，写错即多余属性报错；
  * - 必填的非受控 prop 必须出现在 `props` 层；

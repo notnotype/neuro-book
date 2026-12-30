@@ -1,4 +1,4 @@
-import {defineLabFixture, defineSubjectFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import {defineLabFixture, defineSubjectFixture, type LabFixture, type LabHostDriven} from "nbook/plugins/lab/web/scene-kit";
 import {SETTINGS_PLACES} from "nbook/plugins/settings/shared/contracts";
 import type AboutSettingsPage from "nbook/plugins/settings/web/components/AboutSettingsPage.vue";
 import type SettingsPlaceTile from "nbook/plugins/settings/web/components/SettingsPlaceTile.vue";
@@ -28,7 +28,7 @@ const PLACE_NAMES: Readonly<Record<(typeof SETTINGS_PLACES)[number], string>> = 
  * 配置实例，配置层换成内存里的拥有者。
  */
 export const fixtures: LabFixture[] = [
-    defineLabFixture<typeof BookSettingsPage>({
+    defineLabFixture<LabHostDriven<typeof BookSettingsPage>>({
         component: "BookSettingsPage",
         noInput: "窗口的宿主与配置实例由夹具给，值从内存里的配置层读",
         scenes: [

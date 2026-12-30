@@ -1,4 +1,4 @@
-import {createSubjectFixture, defineLabFixture, defineSubjectFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import {createSubjectFixture, defineLabFixture, defineSubjectFixture, type LabFixture, type LabHostDriven} from "nbook/plugins/lab/web/scene-kit";
 import type BookshelfPage from "nbook/plugins/projects/web/components/BookshelfPage.vue";
 import {SHELF_ITEMS, SHELF_COVER_SRC, SHELF_NOW, SHELF_ITEM_REVISING} from "./shelf-fixture-data";
 import {withProjectsText} from "./projects-text";
@@ -116,7 +116,7 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withProjectsText(createSubjectFixture<typeof ShelfList>((await import("nbook/plugins/projects/web/components/ShelfList.vue")).default, {events: ["open", "open-new-window", "edit", "export", "remove", "create"], class: "w-full", runtimeProps: await covers()})),
     }),
-    defineLabFixture<typeof BookInfoDialog>({
+    defineLabFixture<LabHostDriven<typeof BookInfoDialog>>({
         component: "BookInfoDialog",
         noInput: "窗口由夹具里的模型驱动，书在内存里，没有可登记的 JSON 输入",
         scenes: [
