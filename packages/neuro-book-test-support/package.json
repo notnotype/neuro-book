@@ -10,6 +10,7 @@
         "./vitest": "./src/vitest.ts",
         "./playwright": "./src/playwright.ts",
         "./runner-limits": "./src/runner-limits.ts",
+        "./heavy-lock": "./src/heavy-lock.ts",
         "./wait": "./src/wait.ts",
         "./llm": "./src/llm.ts",
         "./import-boundary": "./src/import-boundary.ts",
