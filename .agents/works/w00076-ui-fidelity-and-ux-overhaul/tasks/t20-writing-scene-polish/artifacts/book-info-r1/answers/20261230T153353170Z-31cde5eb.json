@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "book-info-r1",
+    "answerId": "20261230T153353170Z-31cde5eb",
+    "artifactVersion": 1,
+    "contentHash": "4ea99f53b37b887c2a94bf45dcea3dcdded36c3c3790a0006ca3e301d2a97043",
+    "submittedAt": "2026-12-30T15:33:46.002Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-book-info": "__other__"
+    },
+    "comments": {
+        "t20-book-info": "以这个乙为主，感觉可以来一个类似丙的这种高级动画。乙的话已经足够好了，这个高级动画的话就是锦上添花。"
+    },
+    "note": null
+}
