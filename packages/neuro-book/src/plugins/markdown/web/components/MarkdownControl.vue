@@ -4,10 +4,11 @@ import {Editor} from "@tiptap/core";
 import {EditorState, Selection, TextSelection} from "@tiptap/pm/state";
 import type {Transaction} from "@tiptap/pm/state";
 import {computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
+import type {Ref} from "vue";
 
 import "@notnotype/nb-markdown/markdown.css";
 
-import {clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setFrontmatterEol, setFrontmatterHidden} from "@notnotype/nb-markdown/editor";
+import {clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setParagraphFocus, setFrontmatterEol, setFrontmatterHidden} from "@notnotype/nb-markdown/editor";
 import type {MarkdownViewHost} from "@notnotype/nb-markdown/editor";
 import {markdownViewContext, useMarkdownText} from "@notnotype/nb-markdown/host";
 import {STICKER_PREVIEW_MIN_SIZE} from "@notnotype/nb-markdown";
@@ -16,8 +17,8 @@ import ImagePreviewDialog from "nbook/ui/media/ImagePreviewDialog.vue";
 import {codecFor, frontmatterOf, isWholeFrontmatter} from "@notnotype/nb-markdown/language";
 import type {MarkdownCodec, MarkdownLanguage, SourceMap} from "@notnotype/nb-markdown/language";
 
-import {editorEdgeTakenKey, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, markdownEditorOptionsKey} from "nbook/plugins/editor/shared/contracts";
-import type {EditorControlHandle, EditorEditing, EditorOutline, TextEditorBinding, ViewStateSlot} from "nbook/plugins/editor/shared/contracts";
+import {editorEdgeTakenKey, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, editorZenKey, markdownEditorOptionsKey} from "nbook/plugins/editor/shared/contracts";
+import type {EditorControlHandle, EditorEditing, EditorZen, EditorOutline, TextEditorBinding, ViewStateSlot} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlEmits} from "nbook/plugins/editor/web/control";
 import type {DisplayLocale} from "nbook/shared/localized-text";
 import {describeRawHitInProse} from "nbook/shared/prose-spans";
@@ -38,6 +39,7 @@ import {markdownPaperEdgeKey} from "../parts/paper-edge";
 import {focusEditorFromBlankArea, useMarkdownPlaceholder} from "../parts/placeholder";
 import {markdownReportKey} from "../parts/report";
 import {markdownStickersKey} from "../parts/stickers";
+import {useZenPage} from "../parts/zen-page";
 import {syntaxCatalogKey} from "../syntax-catalog";
 
 // `locale`：控件合同的一员。本控件不按它取文字：引用小块的悬停提示与图片的说明经窗口注入的翻译端口（下面的 `context`），
@@ -59,6 +61,8 @@ const sheet = computed(() => {
 /** 右缘被场景里别的东西占着时页边先不画。 */
 const edgeTaken = inject(editorEdgeTakenKey, null);
 const immersive = computed(() => immersiveState?.value === true);
+/** 禅模式里稿纸的设定；不在禅模式里、或没有注入时是 null。 */
+const zen: Readonly<Ref<EditorZen | null>> = inject(editorZenKey, null) ?? ref(null);
 /** 纸面排版（设置“Markdown 正文”）；没有注入时（Lab）用样式里的缺省。 */
 const paperOptions = inject(markdownEditorOptionsKey, null);
 /** 变量只写在本控件的根上：更外层的 `--markdown-font-size` 会被对话里的 Markdown 展示器继承。字体留空不写，走皮肤与界面字体。 */
@@ -93,6 +97,8 @@ interface MarkdownViewState {
     confirmed: number;
     held: boolean;
     scroll: number;
+    /** 作者最后真正输入的位置；这个标签里还没打过字时是 null。只在内存里。 */
+    written: number | null;
 }
 
 const text = useMarkdownText();
@@ -211,6 +217,8 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let cursorTimer: ReturnType<typeof setTimeout> | null = null;
 /** 程序换内容时不当成用户输入。 */
 let loading = false;
+const paper = ref<HTMLElement | null>(null);
+const zenPage = useZenPage({zen, editor: () => editor, scroller, paper, visible: () => props.visible});
 
 const stateOf = (binding: TextEditorBinding): MarkdownViewState | null => binding.slot.state as MarkdownViewState | null;
 
@@ -330,7 +338,7 @@ const load = (binding: TextEditorBinding): MarkdownViewState | null => {
             loading = false;
         }
     }
-    const view: MarkdownViewState = {state: editor.state, map: read.map, confirmed: binding.revision.value, held: false, scroll: 0};
+    const view: MarkdownViewState = {state: editor.state, map: read.map, confirmed: binding.revision.value, held: false, scroll: 0, written: null};
     binding.slot.state = view;
     return view;
 };
@@ -405,6 +413,7 @@ const onScroll = (): void => {
     const box = scroller.value;
     // 隐藏着（没有高度）时量不出位置。
     if (bound !== null && editor !== null && box !== null && box.clientHeight > 0) bound.rememberTop(topBlock(editor, box));
+    zenPage.scrolled();
 };
 
 const enter = (binding: TextEditorBinding): void => {
@@ -423,6 +432,7 @@ const enter = (binding: TextEditorBinding): void => {
         // 留着的编辑状态里，引用小块是按当时的地址算的：文件可能改过名。
         editor.view.dispatch(editor.state.tr.setMeta(REFRESH_REFERENCE_LINKS, true).setMeta("addToHistory", false));
     }
+    zenPage.written.value = view?.written ?? null;
     editor.setEditable(!props.readonly);
     if (scroller.value !== null) scroller.value.scrollTop = view?.scroll ?? 0;
     // 按记下的位置新建的视图：有视野顶端就回到那一块（输出 74），否则滚到记下的光标（输出 30）。绑定可能在外层还没显示出来
@@ -467,6 +477,7 @@ const leave = (binding: TextEditorBinding): void => {
         clearFind(editor);
         view.state = editor.state;
         view.scroll = scroller.value?.scrollTop ?? 0;
+        view.written = zenPage.written.value;
     }
     detach?.();
     detach = null;
@@ -492,6 +503,11 @@ watch(() => [props.binding?.revision.value, props.binding?.unresolved(), props.b
 
 // 变成只读（例如文件被外部删除）之前敲下、还在延迟里的输入照常由计时器交出：文档在已删除时仍接受输入回执。
 watch(() => props.readonly, (readonly) => editor?.setEditable(!readonly));
+
+// “只亮当前段”的标记记在编辑器实例上，换文档不丢；实例换了（重挂）时补一次。
+watch([currentEditor, () => zen.value?.focusParagraph === true] as const, ([current, focus]) => {
+    if (current !== null) setParagraphFocus(current, focus);
+});
 
 // 换语言：引用小块的悬停提示重算一次。留在槽里的别的文档的编辑状态不用管，换回来时 `enter` 会重算。
 watch(() => text.locale.value, () => {
@@ -551,6 +567,10 @@ const revealHeading = (binding: string, version: number, id: string): "ok" | "st
  */
 const editingVersion = ref(0);
 const effectivePlaceholder = useMarkdownPlaceholder({override: () => props.placeholder, address: () => props.binding?.address.value ?? null, visible: () => props.visible, editor: currentEditor, version: editingVersion});
+/** 直接按在滚动容器上（不在稿纸里）是在拖滚动条或点空桌面。 */
+const onScrollerPointerDown = (event: PointerEvent): void => {
+    if (event.target === scroller.value) zenPage.browse();
+};
 const onScrollerMouseDown = (event: MouseEvent): void => focusEditorFromBlankArea(event, {editor, readonly: props.readonly, scroller: scroller.value, paper: paper.value, proseHost: root.value});
 const editing: EditorEditing = {
     run: (action, args = {}) => {
@@ -669,7 +689,6 @@ const foot = ref<HTMLElement | null>(null);
 const head = ref<HTMLElement | null>(null);
 const wide = ref(false);
 let measure = 720;
-const paper = ref<HTMLElement | null>(null);
 let shellObserver: ResizeObserver | null = null;
 function updateWide(width: number): void {
     // 版心在写作景里跟着字号算（`calc()`），变量本身读不出数，量排好的稿纸。
@@ -690,9 +709,9 @@ watch(() => props.visible, (visible) => {
 }, {immediate: true});
 const toolbarMotion = computed(() => props.visible && toolbarSettled.value);
 /** 薄纸、右岛或展开的搭子占着右缘时批注退回浮层，收起以后页边照原来的开关回来。 */
-const marginDrawn = computed(() => menus !== null && props.visible && menus.commentMargin.value && wide.value && sheet.value?.open !== true && edgeTaken?.value !== true);
+const marginDrawn = computed(() => menus !== null && props.visible && menus.commentMargin.value && wide.value && zen.value?.marksHidden !== true && sheet.value?.open !== true && edgeTaken?.value !== true);
 // 换行宽不改控件宽度，观察器不会响，自己重算一次。
-watch(lineWidth, () => {
+watch([lineWidth, () => zen.value?.paper], () => {
     if (shell.value !== null) updateWide(shell.value.clientWidth);
 }, {flush: "post"});
 watch(shell, (element) => {
@@ -758,6 +777,7 @@ const handle: EditorControlHandle = {
     },
     undo: () => editor?.commands.undo(),
     redo: () => editor?.commands.redo(),
+    writing: {known: computed(() => zenPage.written.value !== null), reveal: () => void zenPage.returnToWriting()},
     find: ({replace}) => void findBar.value?.show(replace),
     flushPendingChange: commitNow,
     rememberCursor,
@@ -863,7 +883,8 @@ const commitWhenSettled = (): void => {
     commitBody();
 };
 
-const onUpdate = ({transaction}: {transaction: {docChanged: boolean}}): void => {
+const onUpdate = ({transaction}: {transaction: Transaction}): void => {
+    zenPage.changed(transaction, !loading);
     // 程序换的内容（按文档的正文重载）也改大纲。
     if (transaction.docChanged) refreshOutline(true);
     if (loading || !transaction.docChanged) return;
@@ -873,6 +894,7 @@ const onUpdate = ({transaction}: {transaction: {docChanged: boolean}}): void => 
 const onSelection = (): void => {
     refreshOutline(false);
     if (loading) return;
+    zenPage.selectionChanged();
     if (cursorTimer !== null) clearTimeout(cursorTimer);
     cursorTimer = setTimeout(rememberCursor, CURSOR_REMEMBER_MS);
 };
@@ -898,7 +920,9 @@ const onFindKeys = (event: KeyboardEvent): void => {
         return;
     }
     const activeFind = editor !== null && findState(editor).query !== "";
-    if (bar === null || (!bar.open && !activeFind) || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    // 焦点在正文里时不看 `defaultPrevented`：ProseMirror 对每个 Escape 都 `preventDefault`。正文上别的处理（斜杠菜单）接了就停住冒泡。
+    const inProse = editor !== null && event.target instanceof Node && editor.view.dom.contains(event.target);
+    if (bar === null || (!bar.open && !activeFind) || event.isComposing || (event.defaultPrevented && !inProse) || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "F3") {
         bar.step(event.shiftKey ? -1 : 1);
     } else if (event.key === "Escape" && !event.shiftKey) {
@@ -985,7 +1009,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="shell" @keydown="onFindKeys" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="lineWidth">
+    <div ref="shell" @keydown="onFindKeys" class="markdown-control-root relative flex h-full w-full flex-col" :style="[paperStyle, zen === null ? undefined : {'--zen-lead': `${String(zen.lead)}px`}]" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="zen === null ? lineWidth : undefined" :data-zen="zen === null ? undefined : zen.paper" :data-zen-center="zen?.centerLine ? '' : undefined" :data-paragraph-focus="zen?.focusParagraph ? (zenPage.browsing.value ? 'browsing' : 'on') : undefined" :data-marks-hidden="zen?.marksHidden ? '' : undefined">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
             <Transition name="nb-ui-expand" :css="toolbarMotion">
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
@@ -1000,15 +1024,24 @@ onBeforeUnmount(() => {
         </div>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>
         <div class="markdown-control__margin markdown-control__margin--right" aria-hidden="true" data-markdown-margin="right"></div>
-        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @mousedown="onScrollerMouseDown" @scroll.passive="onScroll">
+        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @mousedown="onScrollerMouseDown" @pointerdown="onScrollerPointerDown" @wheel.passive="zenPage.browse()" @touchmove.passive="zenPage.browse()" @compositionend="zenPage.composed()" @scroll.passive="onScroll">
             <div ref="paper" class="markdown-control">
+                <div v-if="zen !== null" class="markdown-control__fade markdown-control__fade--top" aria-hidden="true"></div>
                 <div ref="head" class="markdown-control__anchor"></div>
                 <MarkdownProperties v-if="showProperties && frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
                 <div ref="root" @keydown="onBodyKeydown"></div>
                 <div ref="foot" class="markdown-control__anchor"></div>
+                <div v-if="zen !== null" class="markdown-control__fade markdown-control__fade--bottom" aria-hidden="true"></div>
             </div>
         </div>
         <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :sheet="sheet" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :foot="foot" :head="head" />
+        <Transition name="markdown-control-return">
+            <button v-if="menus !== null && zenPage.away.value" type="button" class="markdown-control__return nb-ui-focus-ring" :title="menus.label('returnToWriting')" :aria-label="menus.label('returnToWriting')" data-return-to-writing @mousedown.prevent @click="zenPage.returnToWriting()">
+                <span class="i-lucide-corner-down-left" aria-hidden="true"></span>
+                <span class="markdown-control__return-label">{{ menus.label("returnToWriting") }}</span>
+                <kbd class="markdown-control__return-label">{{ menus.keyLabel("Alt+B") }}</kbd>
+            </button>
+        </Transition>
         <ImagePreviewDialog
             v-if="stickerPreview !== null"
             v-model:open="stickerPreviewOpen"
@@ -1153,7 +1186,203 @@ onBeforeUnmount(() => {
     box-sizing: border-box;
     max-width: var(--markdown-measure);
     margin-inline: auto;
-    padding: var(--markdown-padding-top) var(--markdown-padding-inline) var(--markdown-padding-bottom);
+    /* `--markdown-tail`：退出禅模式时章末那一行要留在原处，底下临时垫的高度（`parts/zen-page.ts`）。 */
+    padding: var(--markdown-padding-top) var(--markdown-padding-inline) calc(var(--markdown-padding-bottom) + var(--markdown-tail, 0px));
+}
+
+/*
+ * 禅模式（docs/specs/ui/workbench-shell.md）：窗口里只剩一张通高的纸铺在桌面上。纸从窗口顶开始，顶上多留平时标题栏与标签条占的高度
+ * （`--zen-lead`），所以同一个滚动位置上每一行都在原处。标准档的一行与写作景的标准行宽同样是 34 字，进出不重新折行；宽窄两档按定稿的比例。
+ */
+.markdown-control-root[data-zen] {
+    --zen-measure: 34;
+    --markdown-find-top: 56px;
+    --markdown-find-end: 20px;
+    --zen-desk-color: var(--zen-desk, var(--bg-main));
+    --zen-paper-color: var(--zen-paper, var(--panel-surface));
+    background: var(--zen-desk-color);
+}
+
+.markdown-control-root[data-zen="narrow"] {
+    --zen-measure: 29.4;
+}
+
+.markdown-control-root[data-zen="wide"] {
+    --zen-measure: 40;
+}
+
+/* 变量写在滚动容器上：左右留白随稿面宽度收窄，容器查询管不到容器自己。 */
+.markdown-control-root[data-zen] .markdown-control__scroller {
+    --markdown-padding-top: calc(var(--zen-lead, 84px) + 64px);
+    --markdown-padding-bottom: 36vh;
+    --markdown-padding-inline: 116px;
+    --markdown-measure: calc(var(--markdown-font-size) * var(--zen-measure) + var(--markdown-padding-inline) * 2);
+    scrollbar-color: transparent transparent;
+}
+
+.markdown-control-root[data-zen] .markdown-control__scroller:hover {
+    scrollbar-color: color-mix(in srgb, var(--text-main) 14%, transparent) transparent;
+}
+
+/* 居中时第一行、最后一行也要够得着视平线（`SIGHT_LINE`）。 */
+.markdown-control-root[data-zen-center] .markdown-control__scroller {
+    --markdown-padding-top: max(calc(var(--zen-lead, 84px) + 64px), calc(58vh - var(--markdown-font-size)));
+    --markdown-padding-bottom: 44vh;
+}
+
+@container (max-width: 1239px) {
+    .markdown-control-root[data-zen] .markdown-control__scroller {
+        --markdown-padding-inline: 96px;
+    }
+}
+
+@container (max-width: 760px) {
+    .markdown-control-root[data-zen] .markdown-control__scroller {
+        --markdown-padding-inline: 48px;
+    }
+}
+
+@container (max-width: 480px) {
+    .markdown-control-root[data-zen] .markdown-control__scroller {
+        --markdown-padding-inline: 24px;
+    }
+}
+
+.markdown-control-root[data-zen] .markdown-control {
+    min-height: 100%;
+    background: var(--zen-paper-color);
+    box-shadow: var(--zen-sheet-shadow, var(--elevation-raised));
+}
+
+/* 文字到顶、到底时淡进纸里，不在窗口边上齐刷刷切断。贴着视口走，不占高度。 */
+.markdown-control__fade {
+    position: sticky;
+    z-index: 1;
+    height: 0;
+    margin-inline: calc(var(--markdown-padding-inline) * -1);
+    pointer-events: none;
+}
+
+.markdown-control__fade--top {
+    top: 0;
+    margin-top: calc(var(--markdown-padding-top) * -1);
+    margin-bottom: var(--markdown-padding-top);
+}
+
+/* 占满底部留白再收回同样的高度：滚到章末时停在纸底，不压着最后几行。 */
+.markdown-control__fade--bottom {
+    bottom: 0;
+    height: calc(var(--markdown-padding-bottom) + var(--markdown-tail, 0px));
+    margin-bottom: calc((var(--markdown-padding-bottom) + var(--markdown-tail, 0px)) * -1);
+}
+
+.markdown-control__fade::before {
+    position: absolute;
+    inset-inline: 0;
+    content: "";
+}
+
+.markdown-control__fade--top::before {
+    top: 0;
+    height: 52px;
+    background: linear-gradient(to bottom, var(--zen-paper-color), transparent);
+}
+
+.markdown-control__fade--bottom::before {
+    bottom: 0;
+    height: 68px;
+    background: linear-gradient(to top, var(--zen-paper-color), transparent);
+}
+
+/* 只亮当前段：前后各一段半亮，别的退到能认出字的程度；翻看时整页提亮。改稿的输入框排在正文里，不跟着暗。 */
+.markdown-control-root[data-paragraph-focus] :deep(.markdown-control__prose > *) {
+    transition: opacity var(--motion-move) var(--ease-layout);
+}
+
+.markdown-control-root[data-paragraph-focus="on"] :deep(.markdown-control__prose > :not(.nb-paragraph-here, .nb-paragraph-near, [data-inline-draft-host])) {
+    opacity: 0.34;
+}
+
+.markdown-control-root[data-paragraph-focus="on"] :deep(.markdown-control__prose > .nb-paragraph-near) {
+    opacity: 0.54;
+}
+
+.markdown-control-root[data-paragraph-focus="browsing"] :deep(.markdown-control__prose > :not(.nb-paragraph-here, [data-inline-draft-host])) {
+    opacity: 0.74;
+}
+
+/* 收起全部标记：批注的线与小符号不画，字与位置不动。注音是正文的一部分，照画。 */
+.markdown-control-root[data-marks-hidden] :deep(.nb-markdown :is(comment, .nb-comment-block)) {
+    background: none;
+    text-decoration-line: none;
+}
+
+.markdown-control-root[data-marks-hidden] :deep(.nb-comment-marker) {
+    display: none;
+}
+
+/* 右下角的桌面上，不压稿纸；桌面不够宽时只剩图标，落在纸的右边留白里。 */
+.markdown-control__return {
+    position: absolute;
+    right: 20px;
+    bottom: 18px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--bg-panel);
+    box-shadow: var(--elevation-menu);
+    color: var(--accent-text);
+    font-size: 12.5px;
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-control__return kbd {
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: var(--weight-normal);
+}
+
+.markdown-control__return:hover {
+    background: var(--bg-hover);
+}
+
+@container (max-width: 1239px) {
+    .markdown-control__return {
+        right: 24px;
+        width: 34px;
+        justify-content: center;
+        padding: 0;
+    }
+
+    .markdown-control__return-label {
+        display: none;
+    }
+}
+
+@container (max-width: 760px) {
+    .markdown-control__return {
+        right: 7px;
+    }
+}
+
+.markdown-control-return-enter-active,
+.markdown-control-return-leave-active {
+    transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-move) var(--ease-layout);
+}
+
+.markdown-control-return-enter-from,
+.markdown-control-return-leave-to {
+    opacity: 0;
+    transform: translateY(8px);
 }
 
 /* 属性面板与正文第一块之间比段距宽一些：面板是关于这一章的资料，不是正文（第 2 轮评审稿）。 */

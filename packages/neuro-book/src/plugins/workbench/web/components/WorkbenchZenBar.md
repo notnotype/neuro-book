@@ -1,0 +1,80 @@
+---
+标签: [state:local, state:inject, env:timer, env:global, env:portal]
+别名: ["禅模式顶条", "Zen bar"]
+验证入口: WorkbenchShell
+---
+
+# WorkbenchZenBar
+
+禅模式里顶上那一条：换章、字数、标记的显隐、查找、本章剧情、写作助手、版面、退出。平时不在，指针移到窗口顶边才浮现；它盖在稿纸上，出现与收起都不推正文。只显示与发事件，做什么由外壳接到命令，所以和标题栏、快捷键是同一套可用性与原因。
+
+## 布局与交互
+
+- 离窗口顶 10 像素、水平居中，高 36 像素。中间的空格伸缩，其余不换行；窗口变窄时先丢文字只留图标，再丢字数，最后丢“上一章、下一章”。章名最宽 190 像素，超出省略。
+- 指针进到窗口顶 44 像素以内或停在条上时浮现，离开 700 毫秒后收起；刚进禅模式自己亮相 2.6 秒。按着键拖选划过顶边不算。触屏点一下顶边。
+- 藏着时 Tab 照样走得进来，焦点进来就浮现；焦点在条里、目录开着或版面弹层开着时不收。
+- 在稿纸上打字马上收起，连顶边那道暗标也让开，停手 1.8 秒后暗标才回来。
+- 版面弹层：纸宽三档、明暗、“只亮当前段”“当前行居中”。改了立即生效；存下来由外壳做。
+
+## 数据
+
+```ts
+interface ZenBarCommand {
+    /** 悬停提示，已带上快捷键。 */
+    readonly title: string;
+    readonly disabled: boolean;
+}
+
+type Props = {
+    /** 当前章的名字；没有时为 null。 */
+    chapter: string | null;
+    directoryOpen: boolean;
+    /** 命令没有登记时为 null，那一枚不画。 */
+    previous: ZenBarCommand | null;
+    next: ZenBarCommand | null;
+    find: ZenBarCommand | null;
+    /** 字数一类的状态条目；带命令的画成按钮。 */
+    status: ReadonlyArray<StripEntry>;
+    /** 场景里按需打开的视图（本章剧情）。 */
+    actions: ReadonlyArray<ShownSceneAction>;
+    /** 写作助手开着没有；这里没有它时为 null。 */
+    companion: boolean | null;
+    marksHidden: boolean;
+    marksTitle: string;
+    exitTitle: string;
+    /** 以下四项受控。 */
+    paper: "narrow" | "standard" | "wide";
+    focusParagraph: boolean;
+    centerLine: boolean;
+    appearance: "light" | "dark";
+    /** 亮相、停留与暗标的计时；缺省真实时钟，测试换成手动的。 */
+    clock?: RuntimeClock;
+};
+
+type Emits = {
+    (event: "toggle-directory" | "previous" | "next" | "find" | "toggle-companion" | "toggle-marks" | "exit"): void;
+    /** 版面弹层关了：外壳把焦点还给正文，不然焦点停在按钮上，顶条不收。 */
+    (event: "layout-closed"): void;
+    (event: "run-item" | "run-action", id: string): void;
+    (event: "update:paper", value: "narrow" | "standard" | "wide"): void;
+    (event: "update:focusParagraph" | "update:centerLine", value: boolean): void;
+    (event: "set-appearance", value: "light" | "dark"): void;
+};
+```
+
+没有插槽与 expose。浮现着时根上那条有 `data-shown`。
+
+## 状态
+
+浮现与收起动透明度与 10 像素位移，用 `--motion-base`；减弱动效时直接到位。不可用的命令画成禁用，悬停提示写原因或名字。
+
+## 不支持
+
+换位置、自定义按钮、固定常显。
+
+## 隐藏通道理由
+
+- `env:global`：指针在窗口顶边、在稿纸上打字都发生在组件外面，要在 `window` 上听；卸下时解除。
+- `env:timer`：亮相、离开后的停留与暗标的回来。
+- `env:portal`：版面弹层由 nb-ui 的 `Popover` 送到 `body`。
+- `state:inject`：经 `useWorkbenchText()` 取翻译端口。

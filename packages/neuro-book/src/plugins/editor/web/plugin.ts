@@ -32,7 +32,7 @@ import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
-import {CODE_EDITOR, completeEditorDeclaration, completeEditorPageDeclaration, documentCoordinatorKey, editorComponentsKey, editorFileTitlesKey, editorMenusKey, editorTypingKey, markdownEditorOptionsKey, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_TOOLBAR_POINT, validateEditorBlockItem, validateEditorBodyContextItem, validateEditorCodeContextItem, validateEditorSelectionItem, validateEditorSlashItem, validateEditorToolbarItem, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TITLE_POINT, MARKDOWN_EDITOR, validateEditorContribution, validateEditorPageContribution, validateEditorTabContextItem, validateEditorTitleItem, validateLanguageContribution} from "../shared/contracts";
+import {CODE_EDITOR, completeEditorDeclaration, completeEditorPageDeclaration, documentCoordinatorKey, editorComponentsKey, editorFileTitlesKey, editorMenusKey, editorZenKey, editorTypingKey, markdownEditorOptionsKey, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_TOOLBAR_POINT, validateEditorBlockItem, validateEditorBodyContextItem, validateEditorCodeContextItem, validateEditorSelectionItem, validateEditorSlashItem, validateEditorToolbarItem, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TITLE_POINT, MARKDOWN_EDITOR, validateEditorContribution, validateEditorPageContribution, validateEditorTabContextItem, validateEditorTitleItem, validateLanguageContribution} from "../shared/contracts";
 import type {EditorImplementation, MarkdownEditorOptions, EditorTabContextItemDeclaration, EditorTitleItemDeclaration} from "../shared/contracts";
 import {editorText} from "../shared/text";
 import {editorLanguagesKey, LanguageRegistry, monacoLanguageImplementation} from "./code/languages";
@@ -450,6 +450,8 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 provideToChildren(markdownEditorOptionsKey, markdownOptions);
                                 provideToChildren(editorWheelZoomKey, wheelZoom);
                                 provideToChildren(editorMenusKey, menus);
+                                // 原样交下去：控件要在它变的那一刻同步量位置。
+                                if (props.context.zen !== undefined) provideToChildren(editorZenKey, props.context.zen);
                                 return () => {
                                     if (session.area.value === null) return null;
                                     return h(EditorGroup, {area: session.area.value, groupId: props.panelId, tabId: props.tabId, control, pages: pageSource, emptyTips: tips(), breadcrumbs: settings.get(breadcrumbsSetting), focus: props.context.focus?.value === true, marginSheet: props.context.marginSheet?.value ?? null, edgeTaken: props.context.rightEdge?.taken.value === true, workTitle: project?.title ?? null, onRunTip: execute, onIntent});

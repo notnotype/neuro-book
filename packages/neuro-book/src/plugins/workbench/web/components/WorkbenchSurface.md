@@ -62,6 +62,8 @@ type Props = {
     slotPanel?: string | null;
     /** 不画标签条的主画布编辑组 id（如因果/编排景）：切换瞬间同步按 0 头高排版，不等 ResizeObserver 下一帧回调造成主区竖跳。 */
     stagePanel?: string | null;
+    /** 不留卡片的缝（禅模式的稿纸铺满窗口）；默认 false。 */
+    bare?: boolean;
     /** 画出来的浮动窗：矩形已夹取，拖动中是预览。 */
     floats?: ReadonlyArray<GridFloatInput>;
     /** 切换容器时卡片不动、内容滚过去：和那次提交在同一个同步段里给，token 变了才算新的；缝宽与裁切窗由表面补。默认 null。 */

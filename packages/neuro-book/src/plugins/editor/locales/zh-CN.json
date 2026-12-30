@@ -524,6 +524,9 @@
         },
         "go-to-line": {
             "title": "跳转到行"
+        },
+        "return-to-writing": {
+            "title": "回到刚才写的地方"
         }
     },
     "quickPick": {
@@ -595,6 +598,9 @@
         },
         "toolbarVisible": {
             "reason": "工具栏没有打开"
+        },
+        "hasWritingPlace": {
+            "reason": "这一章还没有写过字"
         }
     },
     "statusItems": {
@@ -812,6 +818,7 @@
         "imageCardUrl": "插入网址的图片",
         "imageCardFailed": "读不了：{{detail}}",
         "imageCardUrlOnly": "粘贴图片网址即可插入",
-        "imageCardNoPreview": "无法预览"
+        "imageCardNoPreview": "无法预览",
+        "returnToWriting": "回到刚才写的地方"
     }
 }

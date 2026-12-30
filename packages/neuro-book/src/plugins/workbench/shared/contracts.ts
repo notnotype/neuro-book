@@ -295,6 +295,55 @@ export const sceneTransitionSetting = defineSetting({
     ],
 });
 
+/** 禅模式的缺省，在设置窗口“写作与编辑”那一页里自成一节。 */
+export const ZEN_SECTION = "nbook.workbench.zen";
+export const ZEN_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    icon: "i-lucide-maximize-2",
+    category: "app",
+    place: "writing",
+    order: 12,
+};
+
+/**
+ * 禅模式的纸宽与两个小开关（docs/specs/ui/workbench-shell.md“禅模式”）：设置里定缺省，顶上那条的“版面”改的也是它们。
+ * 只有用户层：这是个人写字时的习惯，项目文件不该替人改。
+ */
+export type ZenPaper = "narrow" | "standard" | "wide";
+export const zenPaperSetting = defineSetting({
+    plugin: "nbook.workbench",
+    name: "zenPaper",
+    schema: Type.Union([Type.Literal("narrow"), Type.Literal("standard"), Type.Literal("wide")]),
+    default: "standard",
+    layers: ["user"],
+    section: ZEN_SECTION,
+    order: 10,
+    choices: [
+        {value: "narrow", title: workbenchText("settings.zenPaper.choices.narrow.title")},
+        {value: "standard", title: workbenchText("settings.zenPaper.choices.standard.title")},
+        {value: "wide", title: workbenchText("settings.zenPaper.choices.wide.title")},
+    ],
+});
+export const zenFocusParagraphSetting = defineSetting({
+    plugin: "nbook.workbench",
+    name: "zenFocusParagraph",
+    schema: Type.Boolean(),
+    default: false,
+    description: workbenchText("settings.zenFocusParagraph.description"),
+    layers: ["user"],
+    section: ZEN_SECTION,
+    order: 20,
+});
+export const zenCenterLineSetting = defineSetting({
+    plugin: "nbook.workbench",
+    name: "zenCenterLine",
+    schema: Type.Boolean(),
+    default: false,
+    description: workbenchText("settings.zenCenterLine.description"),
+    layers: ["user"],
+    section: ZEN_SECTION,
+    order: 30,
+});
+
 /**
  * 拖动的手感（docs/specs/ui/workbench-layout.md“实时布局”）：实时布局是卡片跟手、邻居真实让位；落点指示是布局不动、只画结果。只有用户层，理由同上。
  */

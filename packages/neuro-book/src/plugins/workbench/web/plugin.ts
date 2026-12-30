@@ -39,9 +39,12 @@ import type {PaneFocusMover} from "./commands/pane-focus-commands";
 import {PART_COMMAND_DECLARATIONS, partCommands} from "./commands/part-commands";
 import {SCENE_COMMAND_DECLARATIONS, sceneCommands} from "./commands/scene-commands";
 import {VIEW_COMMAND_DECLARATIONS, viewCommands} from "./commands/view-commands";
-import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, externalQuotaSlotKey, notificationsKey, quickPickKey, sceneTransitionSetting, THEME_CHOICES_PROVIDER, THEME_SETTINGS_PAGE, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey} from "../shared/contracts";
+import {settingsFailureRef} from "nbook/shared/settings-failure-text";
+import type {SettingDefinition} from "nbook/shared/settings";
+import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, externalQuotaSlotKey, notificationsKey, quickPickKey, sceneTransitionSetting, THEME_CHOICES_PROVIDER, THEME_SETTINGS_PAGE, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey, zenCenterLineSetting, zenFocusParagraphSetting, zenPaperSetting} from "../shared/contracts";
+import type {ZenPaper} from "../shared/contracts";
 import type {EditorPanelsService, EditorSaveGate, EditorTabInfo, ExternalQuotaBrowserState, ExternalQuotaSlot, NotificationInput, SceneDeclaration, StatusBarExternalQuota} from "../shared/contracts";
-import {createEditorPanels} from "../shared/editor-panels";
+import {createEditorPanels, editorTabIdOf} from "../shared/editor-panels";
 import {scenesPoint} from "../shared/scenes";
 import {launchSceneOf, withoutLaunchScene} from "./launch-scene";
 import {themeScenesPoint, themesPoint, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_THEMES_POINT} from "../shared/themes";
@@ -92,6 +95,7 @@ import type {LayoutDocStore} from "./state/layout-doc-store";
 import {workbenchState, workbenchStateBindings} from "./state/public-state";
 import {auxiliaryHeaderStore} from "./state/auxiliary-header-store";
 import {buildSceneCatalog, sceneStoreFor} from "./state/scene-store";
+import {zenEditorPanel} from "./state/scene-projection";
 import {createSceneTabs} from "./state/scene-tabs";
 import {unresolvedContainerRefs} from "./state/containers";
 import {viewContainerCatalog, ViewRegistry} from "./views/registry";
@@ -286,6 +290,24 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 {immediate: true},
             );
             context.signal.addEventListener("abort", () => stopSceneSync(), {once: true});
+            /** 活动编辑组停着的那章正文（Markdown 文件）的地址；停在页面、别的文件上或没有打开东西时为 null。 */
+            const activeManuscript = (): string | null => {
+                const store = layout.current.value;
+                if (store === null || !store.state.ready) return null;
+                const doc = store.actions.document();
+                const panel = zenEditorPanel(doc);
+                const tabId = editorTabIdOf(panel === null ? "" : (doc.panels[panel]?.active ?? ""));
+                const address = tabId === null ? null : (editorTabInfo.value?.address(tabId) ?? null);
+                return address !== null && /\.(?:md|markdown)$/iu.test(address) ? address : null;
+            };
+            // 稿纸没了（正文关掉、换成别的东西）就回普通工作台：禅模式里除了它什么都没有。
+            // 这里的 watch 是同步的，换一章时标签先换、记录后到：等这一轮改完再看一次。
+            const stranded = (): boolean => scenes.state.zen !== null && activeManuscript() === null;
+            context.onStop(watch(stranded, (now) => {
+                if (now) setTimeout(() => {
+                    if (!context.signal.aborted && stranded()) scenes.actions.exitZen();
+                }, 0);
+            }));
             // 编辑器的结构操作只在 `ready` 之后才来，那时 store 已经建好（外壳挂载时 `acquire`）。
             const editorPanels: EditorPanelsService = {
                 ...sceneTabs.wrap(createEditorPanels({
@@ -412,6 +434,17 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             let movePaneFocus: PaneFocusMover | null = null;
             /** 收起的写作助手在右下角占的高度（外壳量出来交回），通知整列让到它上面。 */
             const companionCorner = shallowRef(0);
+            /** 禅模式顶上那条的“版面”：改的就是设置里那三项，下次打开还是这样。没写成时说一声，按钮照设置里的旧值画。 */
+            const setZenPage = (patch: {readonly paper?: ZenPaper; readonly focusParagraph?: boolean; readonly centerLine?: boolean}): void => {
+                const save = async <T>(setting: SettingDefinition<T>, value: NoInfer<T> | undefined): Promise<void> => {
+                    if (value === undefined) return;
+                    const written = await settings.update(setting, value, {layer: "user"});
+                    if (!written.ok) notifications.notify({tone: "error", title: workbenchText("shell.zen.saveFailed"), message: settingsFailureRef(written.code)});
+                };
+                void save(zenPaperSetting, patch.paper);
+                void save(zenFocusParagraphSetting, patch.focusParagraph);
+                void save(zenCenterLineSetting, patch.centerLine);
+            };
             const workbenchPages = createWorkbenchPages({
                 // 文档根的设置与外壳由页面自己加载，挂上后页面根才标 `data-page-rendered`（home-page.ts）。
                 document: {load: async () => (await import("./document/WorkbenchDocument.vue")).default, props: () => ({locale, appearance, resolveTheme: (resolved: "light" | "dark") => themes.resolve(themes.preview?.id ?? effectiveTheme(), resolved, themes.preview?.working ?? agentWorking())})},
@@ -423,7 +456,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                     return (await import("./components/WorkbenchShell.vue")).default;
                 }, props: () => ({layout: layout.acquire(), scenes, auxiliaryHeader, sceneTabs, commands, views, editorArea, companions, companionHost: CompanionHost, marginSheets, reportCompanionCorner: (reserve: number) => {
                     companionCorner.value = reserve;
-                }, chrome, appearance: resolvedAppearance(), project: projectTitle, sceneTransition: settings.get(sceneTransitionSetting), dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, externalQuota: externalQuotaSnapshot.value, onRefreshExternalQuota: () => void externalQuotaSource.value?.refresh(), onOpenExternalQuotaSettings: () => externalQuotaSource.value?.openSettings(), localService: localServiceStatus.state.value, onAdoptLocalService: () => void localServiceStatus.adopt(), onOpenLocalServiceSettings: openLocalServiceSettings, attachPaneFocus: (move: PaneFocusMover) => {
+                }, chrome, appearance: resolvedAppearance(), project: projectTitle, sceneTransition: settings.get(sceneTransitionSetting), dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), zenPaper: settings.get(zenPaperSetting), zenFocusParagraph: settings.get(zenFocusParagraphSetting), zenCenterLine: settings.get(zenCenterLineSetting), setZenPage, unreadNotifications: notifications.center.unread.value, externalQuota: externalQuotaSnapshot.value, onRefreshExternalQuota: () => void externalQuotaSource.value?.refresh(), onOpenExternalQuotaSettings: () => externalQuotaSource.value?.openSettings(), localService: localServiceStatus.state.value, onAdoptLocalService: () => void localServiceStatus.adopt(), onOpenLocalServiceSettings: openLocalServiceSettings, attachPaneFocus: (move: PaneFocusMover) => {
                     movePaneFocus = move;
                     return () => {
                         // 只清自己：外壳重挂的先后可能反过来，不把新外壳交的清掉。
@@ -472,7 +505,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                         currentId: effectiveTheme(),
                         onOpen: (where: "tab" | "floating") => void (where === "tab" ? openThemeEditorFromSettings(commands, editorSession) : commands.execute(OPEN_THEME_EDITOR_FLOATING_COMMAND, {}, {source: "user"})),
                     }))},
-                    [COMMANDS_POINT]: {[OPEN_COMMANDS_ID]: palettes.command, ...themeCommands(settings, palettes.quickPick, text, themes), ...themeEditorCommands(commands, editorSession), ...panelCommands(() => layout.current.value), ...partCommands(() => layout.current.value, palettes.quickPick, scenes), ...sceneCommands(() => layout.current.value, scenes, palettes.quickPick, () => companions.available(), (sheetId) => marginSheets.component(sheetId) !== null), ...paneFocusCommands(() => movePaneFocus), ...viewCommands(() => layout.current.value, palettes.quickPick, scenes, () => companions.available()), ...appCommands(context.services.require(windowNavigationKey)), ...notificationCommands(notifications.center)},
+                    [COMMANDS_POINT]: {[OPEN_COMMANDS_ID]: palettes.command, ...themeCommands(settings, palettes.quickPick, text, themes), ...themeEditorCommands(commands, editorSession), ...panelCommands(() => layout.current.value), ...partCommands(() => layout.current.value, palettes.quickPick, scenes), ...sceneCommands(() => layout.current.value, scenes, palettes.quickPick, () => companions.available(), (sheetId) => marginSheets.component(sheetId) !== null, () => activeManuscript() !== null), ...paneFocusCommands(() => movePaneFocus), ...viewCommands(() => layout.current.value, palettes.quickPick, scenes, () => companions.available()), ...appCommands(context.services.require(windowNavigationKey)), ...notificationCommands(notifications.center)},
                     // 计数读中心的未读数，不加载视图（views.md 输出 17）。
                     [WORKBENCH_VIEWS_POINT]: {[NOTIFICATIONS_VIEW]: {...NOTIFICATIONS_VIEW_CONTRIBUTION.implementation(() => ({center: notifications.center})), badge: () => notifications.center.unread.value}},
                     [PUBLIC_STATE_POINT]: Object.fromEntries([...publicState.bindings, ...notificationStateBindings.bindings]),

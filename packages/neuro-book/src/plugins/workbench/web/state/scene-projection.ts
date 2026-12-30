@@ -48,11 +48,12 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     const {scene, ephemeral} = spec;
     const decl = scene.declaration;
     let next = doc;
+    const zen = ephemeral.zen !== null;
     const canPlaceEphemerally = (viewId: string): boolean => catalog === undefined || catalog.has(viewId);
 
     // 1. 活动栏与状态栏显隐
-    const wantActivityBar = decl.showActivityBar === true;
-    const wantStatusBar = decl.showStatusBar !== false;
+    const wantActivityBar = !zen && decl.showActivityBar === true;
+    const wantStatusBar = !zen && decl.showStatusBar !== false;
     next = applyResult(next, setBarHidden(next, "activitybar", !wantActivityBar));
     next = applyResult(next, setBarHidden(next, "statusbar", !wantStatusBar));
 
@@ -67,11 +68,12 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     const desiredSidebarContainer = switchedContainer ?? sceneSidebarContainer(next, decl);
     const sidebarHiddenOverride = ephemeral.sidebarHidden[scene.id];
     const narrowViewport = viewportWidth > 0 && viewportWidth < 640;
-    const sidebarHidden = sidebarHiddenOverride !== undefined
+    // 禅模式里目录在抽屉里画（外壳搬视图），侧栏整个收着。
+    const sidebarHidden = zen || (sidebarHiddenOverride !== undefined
         ? sidebarHiddenOverride
-        : (desiredSidebarContainer === null || narrowViewport);
+        : (desiredSidebarContainer === null || narrowViewport));
     // 声明了窄轨的场景收起侧栏是停在窄轨上：锚记成收起，不记隐藏（隐藏的画成零）。
-    const sidebarRailed = sidebarHidden && decl.collapsedRailWidth !== undefined && desiredSidebarContainer !== null && !narrowViewport;
+    const sidebarRailed = !zen && sidebarHidden && decl.collapsedRailWidth !== undefined && desiredSidebarContainer !== null && !narrowViewport;
     const sidebarAnchor = regionAnchor(next, "sidebar");
     if (sidebarAnchor !== null) {
         if (sidebarHidden && !sidebarRailed) {
@@ -87,7 +89,7 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
 
     // 3. 底部面板：默认隐藏或按需展开，展开时优先切到场景声明的 panelViews
     const panelOpenOverride = ephemeral.panelOpen[scene.id];
-    const panelOpen = panelOpenOverride !== undefined ? panelOpenOverride : decl.panel === "visible";
+    const panelOpen = !zen && (panelOpenOverride !== undefined ? panelOpenOverride : decl.panel === "visible");
     const panelAnchor = regionAnchor(next, "panel");
     if (panelAnchor !== null) {
         if (!panelOpen) {
@@ -175,7 +177,7 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     // 5c. 活动标签不属于这个场景的编辑组不画；一组都不剩时留下第一组，画成空的编辑组。标签都还在文档里，内容停放、不卸载
     const {tabShown} = spec;
     if (tabShown !== undefined) {
-        const groups = treeLeaves(next.tree.root).map((leaf) => leaf.id).filter((id) => next.panels[id]?.role === "editor");
+        const groups = treeEditorPanels(next);
         const foreign = groups.filter((id) => {
             const active = next.panels[id]?.active ?? null;
             return active !== null && !tabShown(active);
@@ -184,6 +186,12 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         for (const id of foreign) if (id !== kept) removed.add(id);
         const blank = kept === undefined ? undefined : next.panels[kept];
         if (kept !== undefined && blank !== undefined) next = {...next, panels: {...next.panels, [kept]: {...blank, active: null}}};
+    }
+
+    // 禅模式只画正在写的那一组；并排的别的编辑组停放着，内容不卸载
+    if (zen) {
+        const shown = zenEditorPanel(next, removed);
+        for (const id of treeEditorPanels(next)) if (id !== shown) removed.add(id);
     }
 
     // 5d. Agent 景主舞台：不打开“对照文档”时把编辑区与隐藏区域从呈现树移除，让真实消息视图自动吸收全部宽度
@@ -216,6 +224,14 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         ...(stageAuxiliaryWidth === undefined ? {} : {stageAuxiliaryWidth}),
         ...(decl.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: decl.collapsedRailWidth}),
     };
+}
+
+const treeEditorPanels = (doc: LayoutDoc): string[] => treeLeaves(doc.tree.root).map((leaf) => leaf.id).filter((id) => doc.panels[id]?.role === "editor");
+
+/** 禅模式的稿纸是哪块编辑组：活动的那块；它浮着、或在这个场景里不画（`removed`）时取画得出的第一块。 */
+export function zenEditorPanel(doc: LayoutDoc, removed: ReadonlySet<string> = EMPTY_SET): string | null {
+    const groups = treeEditorPanels(doc).filter((id) => !removed.has(id));
+    return groups.find((id) => id === doc.currentEditor) ?? groups[0] ?? null;
 }
 
 /**

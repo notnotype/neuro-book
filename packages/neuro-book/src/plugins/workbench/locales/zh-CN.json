@@ -88,6 +88,28 @@
                     "title": "跟随系统"
                 }
             }
+        },
+        "zenPaper": {
+            "title": "纸宽",
+            "choices": {
+                "narrow": {
+                    "title": "窄"
+                },
+                "standard": {
+                    "title": "标准"
+                },
+                "wide": {
+                    "title": "宽"
+                }
+            }
+        },
+        "zenFocusParagraph": {
+            "title": "只亮当前段",
+            "description": "其余段落轻退，往回翻时整页提亮"
+        },
+        "zenCenterLine": {
+            "title": "当前行居中",
+            "description": "输入的一行停在中线，手动翻不抢"
         }
     },
     "titlebar": {
@@ -211,6 +233,12 @@
                 },
                 "toggle-stage-editor": {
                     "title": "展开或收起对照文档"
+                },
+                "toggle-zen": {
+                    "title": "进出禅模式"
+                },
+                "toggle-zen-marks": {
+                    "title": "显示或收起正文标记"
                 }
             },
             "settings": {
@@ -414,6 +442,28 @@
         "missing": {
             "view": "提供这个视图的插件现在不在：{{viewId}}",
             "close": "关闭这个标签"
+        },
+        "zen": {
+            "label": "禅模式",
+            "directory": "目录",
+            "noChapter": "没有打开的章节",
+            "marks": "标记",
+            "marksHidden": "已收起标记",
+            "marksShown": "收起正文标记",
+            "find": "查找",
+            "companion": "写作助手",
+            "layout": "版面",
+            "exit": "退出",
+            "exitTitle": "退出禅模式",
+            "paper": "纸面版心",
+            "tone": "明暗纸色",
+            "light": "暖棉亮色",
+            "dark": "柔炭暗色",
+            "assist": "可选辅助",
+            "focusParagraph": "只亮当前段",
+            "centerLine": "当前行居中",
+            "closeDirectory": "收起目录",
+            "saveFailed": "没存下版面设置"
         }
     },
     "viewFrame": {
@@ -533,6 +583,12 @@
         },
         "sceneStage": {
             "reason": "当前场景不以对话为主舞台"
+        },
+        "zenOffered": {
+            "reason": "只有写作场景有禅模式"
+        },
+        "zen": {
+            "reason": "不在禅模式里"
         }
     },
     "themes": {
@@ -569,6 +625,9 @@
                 "details": "拖动细项、拖动的卡片多久重新排版一次",
                 "sectors": "落点分区、分屏"
             }
+        },
+        "zen": {
+            "title": "禅模式"
         }
     },
     "themeEditor": {
@@ -818,7 +877,8 @@
             "actions": {
                 "vellum": "硫酸纸",
                 "vellumNeeds": "先打开一章正文",
-                "cheat": "本章剧情"
+                "cheat": "本章剧情",
+                "zen": "禅模式"
             }
         },
         "canon": {

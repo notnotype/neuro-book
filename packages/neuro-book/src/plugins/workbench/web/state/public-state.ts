@@ -34,6 +34,10 @@ export const workbenchState = definePublicState("nbook.workbench", {
     sceneAuxView: {type: "string", unready: ""},
     /** 场景模式里此刻盖着的页边薄纸的 id；没有盖或在 IDE 模式里是空串。 */
     sceneMarginSheet: {type: "string", unready: ""},
+    /** 当前场景能进禅模式；正在禅模式里；禅模式里正文的标记收着。 */
+    zenOffered: {type: "boolean", unready: false, reason: workbenchText("state.zenOffered.reason")},
+    zen: {type: "boolean", unready: false, reason: workbenchText("state.zen.reason")},
+    zenMarksHidden: {type: "boolean", unready: false},
     /** 当前场景以对话为主舞台（Agent 景）；它旁边的对照文档开着没有。 */
     sceneStage: {type: "boolean", unready: false, reason: workbenchText("state.sceneStage.reason")},
     stageEditorOpen: {type: "boolean", unready: false},
@@ -78,6 +82,9 @@ export function workbenchStateBindings(
         sceneSidebarView: computed(() => (scene.value === null ? "" : (sceneSidebarView(scene.value, scenes!.state.ephemeral) ?? ""))),
         sceneAuxView: computed(() => (scene.value === null ? "" : (sceneAuxView(scene.value, scenes!.state.ephemeral) ?? ""))),
         sceneMarginSheet: computed(() => (scene.value === null ? "" : (sceneMarginSheet(scene.value, scenes!.state.ephemeral) ?? ""))),
+        zenOffered: computed(() => scene.value?.declaration.zen !== undefined),
+        zen: computed(() => scenes?.state.zen != null),
+        zenMarksHidden: computed(() => scenes?.state.zen?.marksHidden === true),
         sceneStage: stage,
         stageEditorOpen: computed(() => stage.value && scenes!.state.ephemeral.stageEditorOpen),
     };

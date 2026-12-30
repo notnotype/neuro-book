@@ -11,6 +11,12 @@
         "new-chapter": {
             "title": "新建章节"
         },
+        "previous-chapter": {
+            "title": "上一章"
+        },
+        "next-chapter": {
+            "title": "下一章"
+        },
         "new-entry": {
             "title": "新建条目"
         },
@@ -786,6 +792,12 @@
         },
         "lineReady": {
             "reason": "还没读到线表"
+        },
+        "hasPreviousChapter": {
+            "reason": "前面没有章节了"
+        },
+        "hasNextChapter": {
+            "reason": "后面没有章节了"
         },
         "multiLine": {
             "reason": "作品只有一条故事线"

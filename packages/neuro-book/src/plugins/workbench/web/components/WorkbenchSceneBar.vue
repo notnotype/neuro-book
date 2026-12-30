@@ -72,7 +72,7 @@ watch(() => [props.width, startEl.value, endEl.value] as const, ([, start, end])
 }, {flush: "post"});
 
 const effectiveWidth = computed(() => (props.width === 0 ? 0 : Math.max(0, props.width - 2 * controls.value)));
-const tier = computed(() => sceneBarTier(effectiveWidth.value));
+const tier = computed(() => sceneBarTier(effectiveWidth.value, props.actions.length));
 const inlineScenes = computed(() => scenesFitInline(effectiveWidth.value, props.scenes.length));
 
 const current = computed(() => props.scenes.find((scene) => scene.id === props.activeSceneId) ?? props.scenes[0] ?? null);

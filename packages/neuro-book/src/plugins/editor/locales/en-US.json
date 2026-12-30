@@ -524,6 +524,9 @@
         },
         "go-to-line": {
             "title": "Go to Line"
+        },
+        "return-to-writing": {
+            "title": "Back to Where You Were Writing"
         }
     },
     "quickPick": {
@@ -595,6 +598,9 @@
         },
         "toolbarVisible": {
             "reason": "The toolbar is hidden"
+        },
+        "hasWritingPlace": {
+            "reason": "Nothing has been typed in this document yet"
         }
     },
     "statusItems": {
@@ -818,6 +824,7 @@
         "imageCardUrl": "Insert the image at this URL",
         "imageCardFailed": "Couldn’t load images: {{detail}}",
         "imageCardUrlOnly": "Paste an image URL to insert it",
-        "imageCardNoPreview": "No preview"
+        "imageCardNoPreview": "No preview",
+        "returnToWriting": "Back to where you were writing"
     }
 }

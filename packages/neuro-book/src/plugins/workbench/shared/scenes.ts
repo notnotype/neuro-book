@@ -75,18 +75,22 @@ export const TOGGLE_SCENE_VIEW_FLOAT_COMMAND = "nbook.view.toggle-scene-view-flo
 /** 场景的页边薄纸盖上或掀开。 */
 export const TOGGLE_MARGIN_SHEET_COMMAND = "nbook.view.toggle-margin-sheet";
 export const TOGGLE_STAGE_EDITOR_COMMAND = "nbook.view.toggle-stage-editor";
+/** 进出禅模式；暂时不画正文里的标记。 */
+export const TOGGLE_ZEN_COMMAND = "nbook.view.toggle-zen";
+export const TOGGLE_ZEN_MARKS_COMMAND = "nbook.view.toggle-zen-marks";
 const SET_PART_HIDDEN_COMMAND = "nbook.view.set-part-hidden";
 /** 别的插件与场景声明要读的工作台公开状态（`web/state/public-state.ts`）。 */
 export const WORKBENCH_MODE_STATE = "nbook.workbench/mode";
 export const WORKBENCH_ACTIVE_SCENE_STATE = "nbook.workbench/activeScene";
 export const SCENE_SIDEBAR_VIEW_STATE = "nbook.workbench/sceneSidebarView";
 export const SCENE_AUX_VIEW_STATE = "nbook.workbench/sceneAuxView";
+export const ZEN_STATE = "nbook.workbench/zen";
 export const SCENE_MARGIN_SHEET_STATE = "nbook.workbench/sceneMarginSheet";
 
 const Name = Type.String({pattern: "\\S"});
 
 /** 顶栏右侧一个场景最多几枚动作：再多就该进菜单或岛头。 */
-export const SCENE_ACTIONS_MAX = 2;
+export const SCENE_ACTIONS_MAX = 3;
 
 /**
  * 场景在顶栏右侧的一枚高频动作：点了执行命令，其余都是读公开状态画出来的样子，动作自己不带逻辑。
@@ -164,6 +168,16 @@ export const SceneDeclarationSchema = Type.Object({
     marginSheet: Type.Optional(Name),
     /** 左岛可以换着看的侧栏视图；第一个是缺省的那个，应当在 `sidebarContainer` 里。 */
     sidebarTabs: Type.Optional(Type.Array(Name, {maxItems: 8})),
+    /**
+     * 这个场景可以进禅模式：只剩活动编辑组的那张稿纸。写的是顶上那一条里别的插件给的东西：上一章、下一章、查找的命令 id 与状态条目 id；
+     * 没有登记的那一枚不画。目录抽屉放 `sidebarTabs` 的第一个。
+     */
+    zen: Type.Optional(Type.Object({
+        previous: Type.Optional(Name),
+        next: Type.Optional(Name),
+        find: Type.Optional(Name),
+        status: Type.Optional(Type.Array(Name, {maxItems: 4})),
+    }, {additionalProperties: false})),
     /** 顶栏右侧的高频动作。 */
     titlebarActions: Type.Optional(Type.Array(SceneActionSchema, {maxItems: SCENE_ACTIONS_MAX})),
 }, {additionalProperties: false});
@@ -241,7 +255,20 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                     command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CHAPTER_CHEAT_VIEW}},
                     toggled: {key: SCENE_AUX_VIEW_STATE, value: CHAPTER_CHEAT_VIEW},
                 },
+                {
+                    id: "zen",
+                    title: workbenchText("scenes.writing.actions.zen"),
+                    icon: "i-lucide-maximize-2",
+                    command: {id: TOGGLE_ZEN_COMMAND},
+                    needs: {key: "nbook.editor/hasComments", reason: workbenchText("scenes.writing.actions.vellumNeeds")},
+                },
             ],
+            zen: {
+                previous: "nbook.canon.previous-chapter",
+                next: "nbook.canon.next-chapter",
+                find: "nbook.edit.find",
+                status: ["nbook.editor.word-count", "nbook.stats.today"],
+            },
         },
     },
     {

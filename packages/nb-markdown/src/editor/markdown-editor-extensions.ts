@@ -27,6 +27,7 @@ import {MarkdownStickerTrigger} from "./sticker-trigger";
 import {MarkdownStickerViews} from "./sticker-views";
 import type {MarkdownViewHost} from "./view-host";
 import {MarkdownFrontmatter} from "./frontmatter";
+import {MarkdownParagraphFocus} from "./paragraph-focus";
 
 export interface MarkdownEditorExtensionOptions {
     readonly language: MarkdownLanguage;
@@ -76,6 +77,7 @@ export function createMarkdownEditorExtensions(options: MarkdownEditorExtensionO
         MarkdownInlineCodeShortcut,
         MarkdownHeldSelection,
         MarkdownFind,
+        MarkdownParagraphFocus,
         MarkdownInlineDraft,
         MarkdownShownComment,
         ...(frontmatter ? [MarkdownFrontmatter] : []),

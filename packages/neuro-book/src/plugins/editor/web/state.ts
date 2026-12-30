@@ -33,6 +33,8 @@ export const editorState = definePublicState("nbook.editor", {
     visibleDocument: {type: "string", unready: ""},
     // 活动控件有查找框，且焦点不在自己管 Ctrl+F 的地方（设置窗口、节拍画布）：那里的快捷键不该被正文抢走。
     canFind: {type: "boolean", unready: false, reason: editorText("state.canFind.reason")},
+    // 活动控件记着作者刚才输入的位置：“回到刚才写的地方”据此可用。
+    hasWritingPlace: {type: "boolean", unready: false, reason: editorText("state.hasWritingPlace.reason")},
     // 活动标签有文本文档（字数要它）；与 `active` 分开：图片这类字节标签是活动的编辑器，但没有正文（输出 41）。
     hasDocument: {type: "boolean", unready: false, reason: editorText("state.hasDocument.reason")},
     // 活动标签的编辑器 id（输出 36）；页面或空组为空串。
@@ -106,6 +108,7 @@ export function editorStateValues(area: Readonly<ShallowRef<EditorArea | null>>,
         activeDocument: computed(() => fileTab.value?.address ?? ""),
         visibleDocument: computed(() => area.value?.visibleFileAddress.value ?? ""),
         canFind: computed(() => fileTab.value !== null && handle.value?.find !== undefined && area.value?.findElsewhere.value !== true),
+        hasWritingPlace: computed(() => handle.value?.writing?.known.value === true),
         hasDocument: computed(() => document.value !== null),
         activeEditor: computed(() => fileTab.value?.editor ?? ""),
         activePageType: computed(() => (pageTab.value === null ? "" : (pageIdOf(pageTab.value.address) ?? ""))),

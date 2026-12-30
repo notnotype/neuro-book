@@ -4,6 +4,7 @@
  * - `nbook.view.select-scene`：切换到指定场景（省略参数时打开命令面板选择器列出全部已注册场景）；
  * - `nbook.view.toggle-scene-view`：把当前场景左岛可换看的视图、右栏按需打开的视图换上或收回（场景动作用）；
  * - `nbook.view.toggle-margin-sheet`：盖上或掀开场景的页边薄纸（写作景的硫酸纸）；
+ * - `nbook.view.toggle-zen`、`nbook.view.toggle-zen-marks`：进出禅模式，在里面暂时不画正文的标记；
  * - `nbook.view.toggle-stage-editor`：Agent 景的对照文档；
  * - `nbook.view.toggle-companion`：在写作/设定等场景下展开或收起写作搭子浮层（`workbench.companions`），展开回到收起前的形态。
  */
@@ -14,7 +15,7 @@ import {Type} from "typebox";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 
 import type {QuickPick} from "../../shared/contracts";
-import {TOGGLE_MARGIN_SHEET_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND} from "../../shared/scenes";
+import {TOGGLE_MARGIN_SHEET_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, TOGGLE_ZEN_COMMAND, TOGGLE_ZEN_MARKS_COMMAND} from "../../shared/scenes";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "../state/layout-doc-store";
@@ -76,6 +77,24 @@ export const SCENE_COMMAND_DECLARATIONS = {
         expose: {agent: "never"},
         when: {requires: [workbenchState.key("layoutReady")]},
     },
+    [TOGGLE_ZEN_COMMAND]: {
+        category: workbenchText("categories.view"),
+        description: "In the writing scene, enter or leave zen mode: only the manuscript page stays on screen.",
+        args: Type.Object({}, {additionalProperties: false}),
+        effect: "write",
+        keybinding: "F9",
+        expose: {agent: "never"},
+        when: {requires: [workbenchState.key("layoutReady"), workbenchState.key("zenOffered")]},
+    },
+    [TOGGLE_ZEN_MARKS_COMMAND]: {
+        category: workbenchText("categories.view"),
+        description: "In zen mode, hide or show every mark drawn on the manuscript.",
+        args: Type.Object({}, {additionalProperties: false}),
+        effect: "write",
+        keybinding: "Alt+M",
+        expose: {agent: "never"},
+        when: {requires: [workbenchState.key("zen")]},
+    },
     [TOGGLE_STAGE_EDITOR_COMMAND]: {
         category: workbenchText("categories.view"),
         description: "In a conversation-stage scene, show or hide the documents beside the conversation.",
@@ -116,6 +135,8 @@ export function sceneCommands(
     companionAvailable: () => boolean = () => true,
     /** 这张页边薄纸有没有能挂的组件（贡献它的插件没启用或出错卸下时没有）。 */
     sheetAvailable: (sheetId: string) => boolean = () => true,
+    /** 正开着一章正文：禅模式只剩稿纸，没有稿纸时进去是一片空桌面。 */
+    manuscriptOpen: () => boolean = () => true,
 ): SceneCommands {
     async function activateScene(sceneId: string): Promise<CommandResult<null>> {
         const entry = scenes.state.scenes.find((item) => item.id === sceneId);
@@ -198,6 +219,24 @@ export function sceneCommands(
                 const {sheetId = offered} = raw as {readonly sheetId?: string};
                 if (scene === null || offered === undefined || sheetId !== offered || !sheetAvailable(offered)) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
                 scenes.actions.setMarginSheet(scene.id, sceneMarginSheet(scene, scenes.state.ephemeral) === null);
+                return DONE;
+            },
+        },
+        [TOGGLE_ZEN_COMMAND]: {
+            run: () => {
+                if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
+                if (scenes.state.zen !== null) {
+                    scenes.actions.exitZen();
+                    return DONE;
+                }
+                if (!manuscriptOpen()) return {ok: false, code: "unavailable", reason: workbenchText("scenes.writing.actions.vellumNeeds")};
+                return scenes.actions.enterZen() ? DONE : {ok: false, code: "unavailable", reason: workbenchText("state.zenOffered.reason")};
+            },
+        },
+        [TOGGLE_ZEN_MARKS_COMMAND]: {
+            run: () => {
+                if (scenes.state.zen === null) return {ok: false, code: "unavailable", reason: workbenchText("state.zen.reason")};
+                scenes.actions.setZenMarksHidden(!scenes.state.zen.marksHidden);
                 return DONE;
             },
         },
