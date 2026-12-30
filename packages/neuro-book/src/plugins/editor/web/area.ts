@@ -1246,18 +1246,39 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
                 return {ok: false, reason: editorText("refusal.groupClosed")};
             }
             const address = pageAddress(id, pageOptions.arg);
+            const openingCompanion = options.pageCompanion?.({kind: "page", id: "", address, preview: false}) === true;
+            const prevActive = groups.activeGroup.value;
+            const prevMain = groups.groups.value.some((candidate) => candidate.id === prevActive) && !isCompanionGroup(prevActive) ? prevActive : lastMainGroup;
+            const prevFile = groups.activeTab()?.kind === "file" ? prevActive : lastFileGroup.value;
+            /**
+             * `@vue/reactivity` 的 `watch` 同步执行：`openPage`/`sideGroup`/`moveTab` 会先切换 `activeGroup` 再插入伴随页标签，
+             * 中间瞬间目标组尚未成为伴随组（可能是新建空组，或嵌套布局里右侧已有正文的组），会污染 `lastMainGroup` 与 `lastFileGroup`。
+             * 打开或移入伴随页完成后若最终落组与原非伴随组不同，显式写回打开前的记忆。
+             */
+            const restoreCompanionMemory = (): void => {
+                if (!openingCompanion) return;
+                const current = groups.activeGroup.value;
+                if (prevMain !== null && prevMain !== current && groups.groups.value.some((candidate) => candidate.id === prevMain) && !isCompanionGroup(prevMain)) {
+                    lastMainGroup = prevMain;
+                }
+                if (prevFile !== null && prevFile !== current && groups.activeTabOf(prevFile)?.kind === "file") {
+                    lastFileGroup.value = prevFile;
+                }
+            };
             const existing = groups.groups.value.flatMap((group) => group.tabs).find((tab) => tab.address === address);
             if (pageOptions.group === undefined) {
                 if (existing !== undefined) {
                     const found = groups.find(existing.id);
                     if (found !== null && found.group.active !== existing.id && !leave(found.group.id)) return {ok: false, reason: refusal(found.group.id, "current")};
                     groups.activate(existing.id);
+                    restoreCompanionMemory();
                     return {ok: true, tabId: existing.id};
                 }
                 const dest = resolveDefaultOpenGroup();
                 if (!leave(dest)) return {ok: false, reason: refusal(dest, dest === groups.activeGroup.value ? "current" : "target")};
                 pendingReveal.value = null;
                 const tab = groups.openPage(address, {restore: pageOptions.restore === true, group: dest});
+                restoreCompanionMemory();
                 return {ok: true, tabId: tab.id};
             }
             const target = pageOptions.group === "side" ? groups.rightOf(groups.activeGroup.value) : pageOptions.group;
@@ -1267,11 +1288,13 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
                     if (target !== null && found.group.id === target) {
                         if (found.group.active !== existing.id && !leave(found.group.id)) return {ok: false, reason: refusal(found.group.id, "target")};
                         groups.activate(existing.id);
+                        restoreCompanionMemory();
                         return {ok: true, tabId: existing.id};
                     }
                     // 源组仅剩这一个页面标签且要求放到右侧空位时，不自己拆出空源组，保持原地激活。
                     if (target === null && pageOptions.group === "side" && found.group.id === groups.activeGroup.value && found.group.tabs.length === 1) {
                         groups.activate(existing.id);
+                        restoreCompanionMemory();
                         return {ok: true, tabId: existing.id};
                     }
                     if (found.group.active === existing.id && !leave(found.group.id)) return {ok: false, reason: refusal(found.group.id, "current")};
@@ -1282,6 +1305,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
                     } else {
                         groups.moveTab(existing.id, {group: dest, partition: "normal", before: null});
                     }
+                    restoreCompanionMemory();
                     return {ok: true, tabId: existing.id};
                 }
             }
@@ -1289,6 +1313,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             pendingReveal.value = null;
             const dest = target ?? groups.sideGroup();
             const tab = groups.openPage(address, {restore: pageOptions.restore === true, group: dest});
+            restoreCompanionMemory();
             return {ok: true, tabId: tab.id};
         },
         activate: (tabId, activateOptions = {}) => {

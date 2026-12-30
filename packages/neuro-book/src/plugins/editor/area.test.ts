@@ -902,6 +902,57 @@ describe("Spec workbench.editor 输出 33：页面标签", () => {
         expect(restored.area.open("project://c.json", {mode: "permanent", group: rightGroup})).toMatchObject({ok: true});
         expect(restored.area.groups.activeGroup.value).toBe(rightGroup);
         expect(restored.area.groups.activeTabOf(rightGroup)?.address).toBe("project://c.json");
+
+        // 关掉左侧正文组、仅剩伴随页这一个编辑组时，未指定组打开文件照常落入该组而不死锁。
+        const onlyCompanion = await world(null, undefined, createMemoryEditorPanels(), undefined, undefined, isCompanion);
+        onlyCompanion.area.open("project://a.md", {mode: "permanent"});
+        await ready(onlyCompanion);
+        const leftTabId = onlyCompanion.area.groups.activeTab()?.id ?? "";
+        const compOpen = onlyCompanion.area.openPage("nbook.test.companion", {group: "side", restore: true});
+        if (!compOpen.ok) throw new Error("伴随页分屏打开失败");
+        const soloGroup = onlyCompanion.area.groups.activeGroup.value;
+        expect(await onlyCompanion.area.close(leftTabId)).toBe("closed");
+        expect(onlyCompanion.area.groups.groups.value.map((g) => g.id)).toEqual([soloGroup]);
+        expect(onlyCompanion.area.groups.activeTabOf(soloGroup)?.address).toBe("page://nbook.test.companion");
+        expect(onlyCompanion.area.open("project://b.md", {mode: "preview"})).toMatchObject({ok: true});
+        expect(onlyCompanion.area.groups.activeGroup.value).toBe(soloGroup);
+        expect(onlyCompanion.area.groups.activeTabOf(soloGroup)?.address).toBe("project://b.md");
+    });
+
+    it("嵌套分屏（左上 A、左下 B、右侧 C 已有正文）从 A 打开伴随页进 C 时，不污染记忆：visibleDocument 仍跟 A 且后续 open 落回 A", async () => {
+        const isCompanion = (tab: PageTab): boolean => pageIdOf(tab.address) === "nbook.test.companion";
+        const at = await world(null, undefined, createMemoryEditorPanels(), undefined, undefined, isCompanion);
+        const state = editorStateValues(shallowRef(at.area));
+
+        at.area.open("project://a.md", {mode: "permanent"});
+        await ready(at);
+        const groupA = at.area.groups.activeGroup.value;
+
+        // 右侧拆出 C 并打开已有文件 c.json
+        expect(at.area.split("right")).toMatchObject({ok: true});
+        const groupC = at.area.groups.activeGroup.value;
+        at.area.open("project://c.json", {mode: "permanent", group: groupC});
+
+        // 回到 A 向下拆出 B 并打开 b.md：此时布局为 A（左上）、B（左下）、C（右侧）
+        at.area.focusGroup(groupA);
+        expect(at.area.split("down")).toMatchObject({ok: true});
+        const groupB = at.area.groups.activeGroup.value;
+        at.area.open("project://b.md", {mode: "permanent", group: groupB});
+        expect(at.area.groups.groups.value.map((g) => g.id)).toEqual([groupA, groupB, groupC]);
+
+        // 在 A 里向右分屏打开伴随页：目标落进右侧已有组 C，记忆仍指向 A（不得被中间的 C 污染而退回树序左邻 B）。
+        at.area.focusGroup(groupA);
+        const opened = at.area.openPage("nbook.test.companion", {group: "side", restore: true});
+        expect(opened).toMatchObject({ok: true});
+        expect(at.area.groups.activeGroup.value).toBe(groupC);
+        expect(at.area.groups.activeTabOf(groupC)?.address).toBe("page://nbook.test.companion");
+        expect(state.visibleDocument.value).toBe("project://a.md");
+
+        // 在伴随页活动时未指定组打开文件，应落回原正文组 A，而不是树序左邻 B。
+        expect(at.area.open("project://b.md", {mode: "preview"})).toMatchObject({ok: true});
+        expect(at.area.groups.activeGroup.value).toBe(groupA);
+        expect(at.area.groups.activeTabOf(groupA)?.address).toBe("project://b.md");
+        expect(at.area.groups.activeTabOf(groupC)?.address).toBe("page://nbook.test.companion");
     });
 
     it("visibleDocument 在活动组是页面（含刷新恢复后）回退到最近或左侧相邻可见编辑组的活动文件，隐藏标签不泄露", async () => {

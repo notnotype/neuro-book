@@ -10,7 +10,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {computed, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
-import type {PropType} from "vue";
+import type {ComputedRef, PropType, Ref} from "vue";
 
 import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
 import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
@@ -96,6 +96,47 @@ export const REVEAL_IN_CAUSAL_NET_COMMAND = "nbook.plot.reveal-in-causal-net";
 export const GOALS_TAB = "nbook.plot.goals";
 /** 人物页的附加分页“经历”（输出 18；不再受 `needsChanges` 隐藏，无章作品可看/加前史）。 */
 export const EXPERIENCE_TAB = "nbook.plot.experience";
+
+/**
+ * 追踪剧情总览页与分屏「本章剧情」各自跟随的文档地址：
+ * - `lastDocument`（供时间轴与因果网时间轴页签）只跟 `activeDocument`，仅在会话首帧尚未记录过任何文档时
+ *   借 `visibleDocument` 补一次（刷新恢复），避免双组同组打开普通页面时误跳到另一组的文件；
+ * - `followedChapterDocument`（供「本章剧情」）优先跟 `activeDocument`，仅在活动组无文件且正显示
+ *   「本章剧情」伴随页（或刷新首帧尚未见过任何文件）时回退到并排可见的正文章节（`visibleDocument`）。
+ */
+export function createPlotDocumentFollow(sources: {
+    readonly activeDocument: Readonly<Ref<string>>;
+    readonly visibleDocument: Readonly<Ref<string>>;
+    readonly activePageType: Readonly<Ref<string>>;
+}): {
+    readonly lastDocument: Readonly<Ref<string>>;
+    readonly followedChapterDocument: ComputedRef<string>;
+    readonly dispose: () => void;
+} {
+    const lastDocument = shallowRef("");
+    const lastChapterDocument = shallowRef("");
+    const stop = watch([sources.activeDocument, sources.visibleDocument, sources.activePageType], ([active, visible, pageType]) => {
+        if (active !== "") {
+            lastDocument.value = active;
+            if (parseBinderChapterId(active) !== null) lastChapterDocument.value = active;
+            return;
+        }
+        const initialRestore = lastDocument.value === "";
+        if (initialRestore && visible !== "") lastDocument.value = visible;
+        if ((pageType === CHAPTER_CHEAT_PAGE || (initialRestore && lastChapterDocument.value === "")) && parseBinderChapterId(visible) !== null) {
+            lastChapterDocument.value = visible;
+        }
+    }, {immediate: true, flush: "sync"});
+    const followedChapterDocument = computed(() => {
+        const active = sources.activeDocument.value;
+        if (parseBinderChapterId(active) !== null) return active;
+        if (active === "" && sources.activePageType.value === CHAPTER_CHEAT_PAGE && parseBinderChapterId(sources.visibleDocument.value) !== null) {
+            return sources.visibleDocument.value;
+        }
+        return lastChapterDocument.value;
+    });
+    return {lastDocument, followedChapterDocument, dispose: stop};
+}
 
 const plotState = definePublicState("nbook.plot", {
     hasProject: {type: "boolean", unready: false, reason: plotText("page.unbound")},
@@ -358,16 +399,9 @@ export const plotBrowserPlugin: PluginDefinition = {
             };
             const activeDocument = computed(() => stateText("nbook.editor/activeDocument"));
             const visibleDocument = computed(() => stateText(EDITOR_VISIBLE_DOCUMENT_KEY) || activeDocument.value);
-            // 时间轴在前面时编辑器没有开着的文件：记住最近开着的那一篇，才说得出它讲的是哪条线。
-            const lastDocument = shallowRef("");
-            // 向右分屏打开“本章剧情”页或刷新恢复后活动组在分屏页上时，`activeDocument` 为空串：优先读并排可见的正文文件
-            // （`EDITOR_VISIBLE_DOCUMENT_KEY`）并记住最近开着的那一章活页夹正文，确保首帧、刷新与切章都稳稳跟随。
-            const lastChapterDocument = shallowRef("");
-            context.signal.addEventListener("abort", watch(visibleDocument, (address) => {
-                if (address !== "") lastDocument.value = address;
-                if (parseBinderChapterId(address) !== null) lastChapterDocument.value = address;
-            }, {immediate: true, flush: "sync"}), {once: true});
-            const followedChapterDocument = computed(() => (parseBinderChapterId(visibleDocument.value) !== null ? visibleDocument.value : lastChapterDocument.value));
+            const activePageType = computed(() => stateText(EDITOR_ACTIVE_PAGE_TYPE_KEY));
+            const {lastDocument, followedChapterDocument, dispose: stopDocumentFollow} = createPlotDocumentFollow({activeDocument, visibleDocument, activePageType});
+            context.signal.addEventListener("abort", stopDocumentFollow, {once: true});
             const timelineAsk = shallowRef<TimelineAsk | null>(null);
             const calendarDraft = newCalendarDraftSlot();
             const timelineJumps: TimelineJumps = {
@@ -406,7 +440,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             const inIdeMode = computed(() => !inSceneMode.value);
             const hostedInSceneAux = computed(() => inSceneMode.value && (stateText(WORKBENCH_ACTIVE_SCENE_STATE) === WRITING_SCENE_ID || stateText(WORKBENCH_ACTIVE_SCENE_STATE) === ARRANGE_SCENE_ID));
             // 活动页面已经是本章剧情时即视为已打开，消除首次冷点击动态加载组件期间的一帧灰置闪烁。
-            const cheatPageOpen = computed(() => cheatPageMounted.value || stateText(EDITOR_ACTIVE_PAGE_TYPE_KEY) === CHAPTER_CHEAT_PAGE);
+            const cheatPageOpen = computed(() => cheatPageMounted.value || activePageType.value === CHAPTER_CHEAT_PAGE);
             const cheatViewVisible = computed(() => cheatContext.value?.visible.value ?? false);
             const cheatShown = computed(() => (inSceneMode.value ? (hostedInSceneAux.value && (stateText(SCENE_AUX_VIEW_STATE) === CHAPTER_CHEAT_VIEW || cheatViewVisible.value)) : (cheatPageOpen.value || cheatViewVisible.value)));
             const canToggleCheat = computed(() => arrangeIsland.hosted.value || parseBinderChapterId(activeDocument.value) !== null || (hostedInSceneAux.value && followedChapterDocument.value !== "") || cheatShown.value);

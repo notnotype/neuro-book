@@ -108,7 +108,7 @@ const GO_TO_LINE_ARGS = Type.Object({
 }, {additionalProperties: false});
 
 export const EDITOR_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandDeclaration>> = {
-    [OPEN_COMMAND]: {category: EDITOR, description: "Open a resource address in the active editor group, or in the group given by id, or with group \"side\" in the group to the right of the active one (split right when there is none); preview tabs are replaced by the next preview open.", args: OPEN_ARGS, effect: "read", expose: {human: false, agent: "auto"}},
+    [OPEN_COMMAND]: {category: EDITOR, description: "Open a resource address in the active editor group (or back in the most recent/adjacent non-companion group when the active group shows a companion page and another group exists), or in the group given by id, or with group \"side\" in the group to the right of the active one (split right when there is none); preview tabs are replaced by the next preview open.", args: OPEN_ARGS, effect: "read", expose: {human: false, agent: "auto"}},
     // 要参数、不进命令面板：用户经各页面自己的命令打开（例如“帮助 > 欢迎”）。
     [OPEN_PAGE_COMMAND]: {category: EDITOR, description: "Open an editor page (a tab that is not a file, such as the welcome page) by its contribution id; a page already open in the window is activated instead of opened twice.", args: OPEN_PAGE_ARGS, effect: "read", expose: {human: false, agent: "auto"}},
     [CLOSE_PAGE_COMMAND]: {category: EDITOR, description: "Close the open tab of a single-instance editor page by its contribution id; nothing happens when it is not open.", args: CLOSE_PAGE_ARGS, effect: "read", expose: {human: false, agent: "never"}},
