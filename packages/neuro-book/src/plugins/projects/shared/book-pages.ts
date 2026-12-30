@@ -49,7 +49,10 @@ export interface BookPageDraft {
     readonly discard: () => void;
 }
 
-/** 交给分区组件的宿主（唯一的属性 `host`）。组件只在自己那一页开着时挂载。 */
+/**
+ * 交给分区组件的宿主（唯一的属性 `host`）。组件只在自己那一页开着时挂载。自己滚动的内容用绝对定位铺满正文区，根元素带
+ * `data-book-page-fill`：窗口这时不滚动，也不给滚动条留地方。
+ */
 export interface BookPageHost {
     readonly projectId: string;
     /** 书名；改名后跟着变。 */

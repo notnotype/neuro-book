@@ -15,7 +15,7 @@
 ## 交互
 
 - Esc 一次退一层：护栏、二级页、窗口。点遮罩与右上角的叉都是请求关闭，有没保存的改动先问。
-- 双击书名时第二下落在刚铺开的遮罩上，260 毫秒内的不算要关。
+- 双击书名只当点了一下：第二下落在按钮上时由标题栏忽略，落在刚铺开的遮罩上时这里忽略（离上一次按下不到 400 毫秒）。
 - 有没保存的改动时关页面，浏览器会问。
 
 ## 数据
@@ -33,4 +33,4 @@ type Props = {
 ## 隐藏通道理由
 
 - `state:inject`：经 `useProjectsText()` 取宿主注入的翻译端口，文字在 `nbook.projects` 的 `bookInfo.*`。
-- `env:portal`、`env:global`：来自 `ModalDialog`；另在开着时听 `beforeunload`。
+- `env:portal`、`env:global`：来自 `ModalDialog`；另在窗口上听 `beforeunload`（没保存时让浏览器问）与 `pointerdown`（认双击）。

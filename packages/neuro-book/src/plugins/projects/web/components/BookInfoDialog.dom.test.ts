@@ -96,7 +96,7 @@ async function open(options: {readonly draft?: () => BookPageDraft; readonly ref
     model.toggle();
     await vi.waitFor(() => expect(find("[data-book-info-title]")).not.toBeNull());
     await flushPromises();
-    return {model, patches, done, stored: () => stored};
+    return {model, patches, done};
 }
 const openPage = async (): Promise<void> => {
     await click(`[data-book-info-page="${PAGE}"]`);
@@ -104,6 +104,26 @@ const openPage = async (): Promise<void> => {
 };
 
 describe("书籍信息窗口", () => {
+    it("双击书名的第二下落在遮罩上不关窗；隔一会儿再点遮罩才关", async () => {
+        const {model} = await open();
+        /** 按事件自己的时刻派发：第二下离上一次按下多久由这里定。 */
+        const press = async (at: number): Promise<void> => {
+            for (const type of ["pointerdown", "pointerup"]) {
+                const event = new PointerEvent(type, {bubbles: true, button: 0});
+                Object.defineProperty(event, "timeStamp", {value: at});
+                need("[data-dialog-overlay]").dispatchEvent(event);
+            }
+            await flushPromises();
+        };
+        const first = new PointerEvent("pointerdown", {bubbles: true, button: 0});
+        Object.defineProperty(first, "timeStamp", {value: 10_000});
+        document.body.dispatchEvent(first);
+        await press(10_120);
+        expect(model.open.value).toBe(true);
+        await press(12_000);
+        expect(model.open.value).toBe(false);
+    });
+
     it("书名离开输入框就存、清空则恢复；简介没离开就关窗也先存上", async () => {
         const {model, patches} = await open();
         (await write("[data-book-info-title]", "  雾港 ")).blur();

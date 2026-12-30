@@ -29,6 +29,8 @@ export interface WelcomeHostOptions {
     readonly component: Component;
     /** 窗口绑定的作品；没有绑定项目时为 null。 */
     readonly project: {readonly id: string; readonly title: string} | null;
+    /** 书籍信息窗口里此刻的书名与简介：在那里改完，这一页跟着变；还没取到时为 null。 */
+    readonly current?: () => {readonly title: string; readonly description: string | null} | null;
     readonly remote: Pick<RemoteClient<typeof projectsRemoteContract>, "shelf">;
     /** 没有文件服务时为 null：没有快捷入口。 */
     readonly files: Pick<FilesService, "list"> | null;
@@ -108,8 +110,8 @@ export function createWelcomeHost(options: WelcomeHostOptions): Component {
             };
 
             return () => h(options.component, {
-                title: options.project?.title ?? null,
-                description: description.value,
+                title: options.current?.()?.title ?? options.project?.title ?? null,
+                description: (options.current?.() ?? {description: description.value}).description,
                 stats: stats.value,
                 now: now.value,
                 quick: quick.value,

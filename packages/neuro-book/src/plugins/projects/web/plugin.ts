@@ -261,6 +261,7 @@ export const projectsBrowserPlugin: PluginDefinition = {
                 load: async () => createWelcomeHost({
                     component: (await import("./components/WelcomePage.vue")).default,
                     project: project === null ? null : {id: project.id, title: project.title},
+                    current: () => (bookInfo.item.value === null ? null : {title: bookInfo.title.value, description: bookInfo.item.value.description}),
                     remote,
                     files: files.status === "resolved" ? files.instance : null,
                     commands,

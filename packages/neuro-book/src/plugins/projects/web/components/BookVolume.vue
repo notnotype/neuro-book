@@ -19,13 +19,29 @@ const failed = ref(false);
 watch(() => props.src, () => {
     failed.value = false;
 });
+/**
+ * 竖排的书名按字数分三档：字少时字大，长了就小一档、多排几列，都落在金线框里；再长截断。拉丁字母横躺着排，占的地方约是汉字的一半。
+ */
+const TITLE_STEPS = [{upTo: 10, step: "large"}, {upTo: 18, step: "medium"}] as const;
+const TITLE_MAX = 27;
+const LATIN_WIDTH = 0.55;
+const lettering = computed(() => {
+    let width = 0;
+    let shown = "";
+    for (const letter of props.title) {
+        width += letter.charCodeAt(0) < 0x2e80 ? LATIN_WIDTH : 1;
+        if (width > TITLE_MAX) return {step: "small", text: `${shown}…`};
+        shown += letter;
+    }
+    return {step: TITLE_STEPS.find(({upTo}) => width <= upTo)?.step ?? "small", text: props.title};
+});
 const image = computed(() => (props.src !== null && props.src !== "" && !failed.value ? props.src : null));
 </script>
 
 <template>
     <span class="book-volume" :class="[`book-volume--${size}`, image === null ? 'book-volume--cloth' : 'book-volume--image']" :style="{'--book-volume-color': color, '--k': size === 'full' ? String(scale) : '1'}" data-book-volume>
         <img v-if="image !== null" :src="image" alt="" @error="failed = true">
-        <span v-else class="book-volume__title">{{ title }}</span>
+        <span v-else class="book-volume__title" :data-step="lettering.step">{{ lettering.text }}</span>
     </span>
 </template>
 
@@ -85,7 +101,16 @@ const image = computed(() => (props.src !== null && props.src !== "" && !failed.
     font: 600 calc(19px * var(--k)) / 1.25 var(--font-prose);
     letter-spacing: 0.16em;
     text-shadow: 0 1px 2px rgb(0 0 0 / 0.22);
+    overflow-wrap: anywhere;
     writing-mode: vertical-rl;
+}
+
+.book-volume__title[data-step="medium"] {
+    font-size: calc(15px * var(--k));
+}
+
+.book-volume__title[data-step="small"] {
+    font-size: calc(13px * var(--k));
 }
 
 .book-volume--mini {

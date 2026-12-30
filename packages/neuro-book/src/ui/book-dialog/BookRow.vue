@@ -59,9 +59,11 @@ const tag = computed(() => (props.link ? "button" : "div"));
 </template>
 
 <style scoped>
+/* 窄到放不下时右边整块换到下一行，不把标题挤成一字一行。 */
 .book-row {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     width: 100%;
@@ -143,7 +145,7 @@ const tag = computed(() => (props.link ? "button" : "div"));
 .book-row__text {
     display: block;
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 1 140px;
 }
 
 .book-row__title {

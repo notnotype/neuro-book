@@ -4,7 +4,7 @@
  * 事件；里面的目录与各页在 `BookInfoPanel.vue`，随窗口开合挂载、卸载。
  */
 import {ModalDialog} from "@notnotype/nb-ui/components";
-import {computed, onBeforeUnmount, onMounted, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted} from "vue";
 
 import {TITLEBAR_BOOK_SELECTOR} from "nbook/plugins/workbench/shared/contracts";
 
@@ -28,15 +28,19 @@ const model = props.model;
 const text = useProjectsText();
 const open = computed(() => model.open.value);
 
-/** 双击书名时，第二下落在刚铺开的遮罩上：这么短的时间里不当成要关。 */
-const DOUBLE_CLICK_MS = 260;
-let openedAt = 0;
-watch(open, (now) => {
-    if (now) openedAt = performance.now();
-});
+/**
+ * 双击书名时，第二下落在刚铺开的遮罩上，不当成要关。比两次按下的事件时刻，不比处理它们的时刻：窗口挂载要一会儿，第二下常常排在后面才处理。
+ */
+const DOUBLE_CLICK_MS = 400;
+let lastPress = Number.NEGATIVE_INFINITY;
+let secondPress = false;
+function onPress(event: PointerEvent): void {
+    secondPress = event.timeStamp - lastPress < DOUBLE_CLICK_MS;
+    lastPress = event.timeStamp;
+}
 
 function onRequestClose(reason: string): void {
-    if (reason === "outside" && performance.now() - openedAt < DOUBLE_CLICK_MS) return;
+    if (reason === "outside" && secondPress) return;
     if (reason === "escape") {
         // 一次退一层：护栏、二级页、窗口。
         if (model.guard.value !== null) return model.guardStay();
@@ -48,8 +52,14 @@ function onRequestClose(reason: string): void {
 function onBeforeUnload(event: BeforeUnloadEvent): void {
     if (model.unsaved.value) event.preventDefault();
 }
-onMounted(() => window.addEventListener("beforeunload", onBeforeUnload));
-onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
+onMounted(() => {
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pointerdown", onPress, true);
+});
+onBeforeUnmount(() => {
+    window.removeEventListener("beforeunload", onBeforeUnload);
+    window.removeEventListener("pointerdown", onPress, true);
+});
 </script>
 
 <template>

@@ -180,75 +180,77 @@ onBeforeUnmount(() => {
 
 <template>
     <div ref="root" class="book-info" :data-guarded="model.guard.value !== null ? '' : undefined">
-        <aside ref="rail" class="book-info__rail nb-ui-scrollbar-thin">
-            <span ref="hover" class="nb-ui-hover-slide book-info__hover" aria-hidden="true"></span>
-            <button type="button" class="book-info__id nb-ui-focus-ring" :title="text('bookInfo.toInfo', {title: model.title.value})" data-book-info-item data-book-info-id @click="model.select(INFO_PAGE)">
-                <span ref="mini" class="book-info__mini"><BookVolume :title="model.title.value" :color="model.color.value" :src="cover" size="mini" /></span>
-                <span class="book-info__id-text">
-                    <span class="book-info__id-title">{{ model.title.value }}</span>
-                    <span class="book-info__id-scope">{{ text('bookInfo.scope') }}</span>
-                </span>
-            </button>
-            <nav class="book-info__nav" :aria-label="text('bookInfo.nav')">
-                <template v-for="group in [{id: 'book', items: bookItems}, {id: 'actions', items: actionItems}]" :key="group.id">
-                    <p v-if="group.id === 'actions'" class="book-info__group">{{ text('bookInfo.actions') }}</p>
-                    <Tooltip v-for="item in group.items" :key="item.id" :text="item.blocked ?? ''" :disabled="item.blocked === undefined" side="right">
-                        <button
-                            type="button"
-                            class="book-info__item nb-ui-focus-ring"
-                            :aria-current="current.id === item.id ? 'page' : undefined"
-                            :aria-disabled="item.blocked === undefined ? undefined : 'true'"
-                            :data-book-info-item="item.blocked === undefined ? '' : undefined"
-                            :data-book-info-page="item.id"
-                            @click="item.blocked === undefined && model.select(item.id)"
-                        >
-                            <span v-if="current.id === item.id" class="book-info__marker" aria-hidden="true" data-book-info-marker></span>
-                            <span :class="item.icon" class="book-info__icon" aria-hidden="true"></span>
-                            <span class="book-info__item-title">{{ item.title }}</span>
-                            <span v-if="item.badge !== ''" class="book-info__badge" :class="{'book-info__badge--accent': item.accent}" :title="item.badge">{{ item.badge }}</span>
-                            <span v-if="item.blocked !== undefined" class="sr-only">{{ item.blocked }}</span>
-                        </button>
-                    </Tooltip>
-                </template>
-            </nav>
-            <div class="book-info__exits">
-                <button type="button" class="book-info__item nb-ui-focus-ring" data-book-info-item data-book-info-open-other @click="model.leave(openProject)">
-                    <span class="i-lucide-folder-open book-info__icon" aria-hidden="true"></span><span class="book-info__item-title">{{ text('bookInfo.openOther') }}</span>
+        <div class="book-info__layout">
+            <aside ref="rail" class="book-info__rail nb-ui-scrollbar-thin">
+                <span ref="hover" class="nb-ui-hover-slide book-info__hover" aria-hidden="true"></span>
+                <button type="button" class="book-info__id nb-ui-focus-ring" :title="text('bookInfo.toInfo', {title: model.title.value})" data-book-info-item data-book-info-id @click="model.select(INFO_PAGE)">
+                    <span ref="mini" class="book-info__mini"><BookVolume :title="model.title.value" :color="model.color.value" :src="cover" size="mini" /></span>
+                    <span class="book-info__id-text">
+                        <span class="book-info__id-title">{{ model.title.value }}</span>
+                        <span class="book-info__id-scope">{{ text('bookInfo.scope') }}</span>
+                    </span>
                 </button>
-                <button type="button" class="book-info__item nb-ui-focus-ring" data-book-info-item data-book-info-shelf @click="model.leave(backToShelf)">
-                    <span class="i-lucide-library book-info__icon" aria-hidden="true"></span><span class="book-info__item-title">{{ text('bookInfo.toShelf') }}</span>
-                </button>
-            </div>
-        </aside>
-
-        <div class="book-info__stage">
-            <header class="book-info__head">
-                <template v-if="model.sub.value !== null">
-                    <button type="button" class="book-info__back nb-ui-focus-ring" data-book-info-back @click="model.closeSub()"><span class="i-lucide-chevron-left" aria-hidden="true"></span>{{ current.title }}</button>
-                    <span class="book-info__slash" aria-hidden="true">/</span>
-                    <h2 class="book-info__title">{{ model.sub.value.title }}</h2>
-                </template>
-                <h2 v-else class="book-info__title">{{ current.title }}</h2>
-                <span class="book-info__saved" :data-shown="savedShown ? '' : undefined" role="status">{{ savedShown ? text('bookInfo.saved') : '' }}</span>
-                <IconButton size="sm" icon-class="i-lucide-x" :title="text('bookInfo.close')" :aria-label="text('bookInfo.close')" data-book-info-close @click="model.requestClose()" />
-            </header>
-            <div ref="body" class="book-info__body nb-ui-scrollbar-thin">
-                <div ref="pageEl" class="book-info__page" :data-book-info-shown="current.id">
-                    <BookInfoPage v-if="current.id === INFO_PAGE" :model="model" :cover="cover" />
-                    <BookFilesPage v-else-if="current.id === FILES_PAGE" :path="model.item.value?.path ?? ''" :read-settings="readSettings" @open-settings-file="model.leave(openSettingsFile)" />
-                    <component :is="pageComponent" v-else-if="pageComponent !== null" :key="current.id" :host="host" />
-                    <p v-else-if="loadProblem !== ''" class="book-info__problem" role="alert">
-                        {{ text('bookInfo.pageFailed') }}
-                        <Button size="xs" variant="secondary" @click="attempt += 1">{{ text('bookInfo.retry') }}</Button>
-                    </p>
+                <nav class="book-info__nav" :aria-label="text('bookInfo.nav')">
+                    <template v-for="group in [{id: 'book', items: bookItems}, {id: 'actions', items: actionItems}]" :key="group.id">
+                        <p v-if="group.id === 'actions'" class="book-info__group">{{ text('bookInfo.actions') }}</p>
+                        <Tooltip v-for="item in group.items" :key="item.id" :text="item.blocked ?? ''" :disabled="item.blocked === undefined" side="right">
+                            <button
+                                type="button"
+                                class="book-info__item nb-ui-focus-ring"
+                                :aria-current="current.id === item.id ? 'page' : undefined"
+                                :aria-disabled="item.blocked === undefined ? undefined : 'true'"
+                                :data-book-info-item="item.blocked === undefined ? '' : undefined"
+                                :data-book-info-page="item.id"
+                                @click="item.blocked === undefined && model.select(item.id)"
+                            >
+                                <span v-if="current.id === item.id" class="book-info__marker" aria-hidden="true" data-book-info-marker></span>
+                                <span :class="item.icon" class="book-info__icon" aria-hidden="true"></span>
+                                <span class="book-info__item-title">{{ item.title }}</span>
+                                <span v-if="item.badge !== ''" class="book-info__badge" :class="{'book-info__badge--accent': item.accent}" :title="item.badge">{{ item.badge }}</span>
+                                <span v-if="item.blocked !== undefined" class="sr-only">{{ item.blocked }}</span>
+                            </button>
+                        </Tooltip>
+                    </template>
+                </nav>
+                <div class="book-info__exits">
+                    <button type="button" class="book-info__item nb-ui-focus-ring" data-book-info-item data-book-info-open-other @click="model.leave(openProject)">
+                        <span class="i-lucide-folder-open book-info__icon" aria-hidden="true"></span><span class="book-info__item-title">{{ text('bookInfo.openOther') }}</span>
+                    </button>
+                    <button type="button" class="book-info__item nb-ui-focus-ring" data-book-info-item data-book-info-shelf @click="model.leave(backToShelf)">
+                        <span class="i-lucide-library book-info__icon" aria-hidden="true"></span><span class="book-info__item-title">{{ text('bookInfo.toShelf') }}</span>
+                    </button>
                 </div>
-            </div>
-            <div ref="foot" class="book-info__foot" data-book-info-foot></div>
-            <div ref="guardBar" class="book-info__guard" :data-on="model.guard.value !== null ? '' : undefined" :inert="model.guard.value === null || undefined" role="alertdialog" :aria-label="text('bookInfo.guard.title', {label: guardLabel})" data-book-info-guard>
-                <span class="book-info__guard-text">{{ text('bookInfo.guard.title', {label: guardLabel}) }}</span>
-                <Button size="sm" variant="ghost" data-book-info-guard-discard @click="model.guardDiscard()">{{ text('bookInfo.guard.discard') }}</Button>
-                <Button size="sm" :variant="model.guard.value?.canSave === false ? 'primary' : 'secondary'" :data-book-info-guard-primary="model.guard.value?.canSave === false ? '' : undefined" data-book-info-guard-stay @click="model.guardStay()">{{ text('bookInfo.guard.stay') }}</Button>
-                <Button v-if="model.guard.value?.canSave !== false" size="sm" variant="primary" :loading="model.guard.value?.busy === true" data-book-info-guard-primary data-book-info-guard-save @click="model.guardSave()">{{ text('bookInfo.guard.save') }}</Button>
+            </aside>
+
+            <div class="book-info__stage">
+                <header class="book-info__head">
+                    <template v-if="model.sub.value !== null">
+                        <button type="button" class="book-info__back nb-ui-focus-ring" data-book-info-back @click="model.closeSub()"><span class="i-lucide-chevron-left" aria-hidden="true"></span>{{ current.title }}</button>
+                        <span class="book-info__slash" aria-hidden="true">/</span>
+                        <h2 class="book-info__title">{{ model.sub.value.title }}</h2>
+                    </template>
+                    <h2 v-else class="book-info__title">{{ current.title }}</h2>
+                    <span class="book-info__saved" :data-shown="savedShown ? '' : undefined" role="status">{{ savedShown ? text('bookInfo.saved') : '' }}</span>
+                    <IconButton size="sm" icon-class="i-lucide-x" :title="text('bookInfo.close')" :aria-label="text('bookInfo.close')" data-book-info-close @click="model.requestClose()" />
+                </header>
+                <div ref="body" class="book-info__body nb-ui-scrollbar-thin">
+                    <div ref="pageEl" class="book-info__page" :data-book-info-shown="current.id">
+                        <BookInfoPage v-if="current.id === INFO_PAGE" :model="model" :cover="cover" />
+                        <BookFilesPage v-else-if="current.id === FILES_PAGE" :path="model.item.value?.path ?? ''" :read-settings="readSettings" @open-settings-file="model.leave(openSettingsFile)" />
+                        <component :is="pageComponent" v-else-if="pageComponent !== null" :key="current.id" :host="host" />
+                        <p v-else-if="loadProblem !== ''" class="book-info__problem" role="alert">
+                            {{ text('bookInfo.pageFailed') }}
+                            <Button size="xs" variant="secondary" @click="attempt += 1">{{ text('bookInfo.retry') }}</Button>
+                        </p>
+                    </div>
+                </div>
+                <div ref="foot" class="book-info__foot" data-book-info-foot></div>
+                <div ref="guardBar" class="book-info__guard" :data-on="model.guard.value !== null ? '' : undefined" :inert="model.guard.value === null || undefined" role="alertdialog" :aria-label="text('bookInfo.guard.title', {label: guardLabel})" data-book-info-guard>
+                    <span class="book-info__guard-text">{{ text('bookInfo.guard.title', {label: guardLabel}) }}</span>
+                    <Button size="sm" variant="ghost" data-book-info-guard-discard @click="model.guardDiscard()">{{ text('bookInfo.guard.discard') }}</Button>
+                    <Button size="sm" :variant="model.guard.value?.canSave === false ? 'primary' : 'secondary'" :data-book-info-guard-primary="model.guard.value?.canSave === false ? '' : undefined" data-book-info-guard-stay @click="model.guardStay()">{{ text('bookInfo.guard.stay') }}</Button>
+                    <Button v-if="model.guard.value?.canSave !== false" size="sm" variant="primary" :loading="model.guard.value?.busy === true" data-book-info-guard-primary data-book-info-guard-save @click="model.guardSave()">{{ text('bookInfo.guard.save') }}</Button>
+                </div>
             </div>
         </div>
     </div>
@@ -261,6 +263,14 @@ onBeforeUnmount(() => {
     min-height: 0;
     flex: 1 1 auto;
     container: book-info / inline-size;
+}
+
+/* 容器查询改不到容器自己，左右并排还是上下叠放由里面这一层定。 */
+.book-info__layout {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
 }
 
 .book-info__rail {
@@ -519,6 +529,11 @@ onBeforeUnmount(() => {
     scrollbar-gutter: stable;
 }
 
+.book-info__body:has([data-book-page-fill]) {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+}
+
 .book-info__problem {
     display: flex;
     align-items: center;
@@ -603,6 +618,53 @@ onBeforeUnmount(() => {
     .book-info__body,
     .book-info__foot {
         padding-inline: 18px;
+    }
+}
+
+/* 手机宽：左栏改成顶上一条横着滚的目录，书名在“书籍信息”页里已经有了。 */
+@container book-info (max-width: 520px) {
+    .book-info__layout {
+        flex-direction: column;
+    }
+
+    .book-info__rail {
+        width: auto;
+        flex-direction: row;
+        gap: 2px;
+        padding: 8px 10px;
+        overflow: auto hidden;
+        border-inline-end: 0;
+        border-block-end: 1px solid color-mix(in srgb, var(--text-main) 7%, transparent);
+    }
+
+    .book-info__id,
+    .book-info__group,
+    .book-info__badge {
+        display: none;
+    }
+
+    .book-info__nav,
+    .book-info__exits {
+        flex: none;
+        flex-direction: row;
+        margin: 0;
+        padding: 0;
+    }
+
+    .book-info__item {
+        width: auto;
+        flex: none;
+        white-space: nowrap;
+    }
+
+    .book-info__guard {
+        height: auto;
+        flex-wrap: wrap;
+        padding-block: 10px;
+    }
+
+    .book-info__guard-text {
+        flex-basis: 100%;
     }
 }
 </style>
