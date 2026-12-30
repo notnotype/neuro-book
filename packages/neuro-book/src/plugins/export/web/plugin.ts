@@ -2,6 +2,7 @@
  * `nbook.export` 浏览器入口（docs/specs/export/export.md 输出 8 到 11）：
  * - 贡献打开导出对话框的命令 `nbook.export.book`（支持 `{projectId?, chapterId?}`）；
  * - 向标题栏菜单“文件”组贡献“导出作品…”入口；章节目录的“更多”由 canon 执行这里的命令；
+ * - 向 `projects.book-pages` 贡献书籍信息窗口的“导出作品”一页；
  * - 向 `workbench.overlays` 挂载页面级 `ExportDialog` 浮层，书架页与作品工作台均可用。
  */
 
@@ -10,14 +11,16 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {computed} from "@vue/reactivity";
 import {Type} from "typebox";
-import {defineComponent, h} from "vue";
+import {defineComponent, h, onBeforeUnmount} from "vue";
+import type {PropType} from "vue";
 
 import {BINDER_DIR, chapterOfFile} from "nbook/plugins/canon/shared/contracts";
 import {COMMANDS_POINT, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY} from "nbook/plugins/editor/shared/contracts";
 import {parseResource} from "nbook/plugins/files/shared/contracts";
-import {projectsRemoteContract} from "nbook/plugins/projects/shared/contracts";
+import {PROJECTS_BOOK_PAGES_POINT, projectsRemoteContract} from "nbook/plugins/projects/shared/contracts";
+import type {BookPageDeclaration, BookPageHost, BookPageImplementation} from "nbook/plugins/projects/shared/contracts";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
@@ -39,7 +42,7 @@ import {EXPORT_BOOK_COMMAND, exportRemoteContract} from "../shared/contracts";
 import {exportText} from "../shared/text";
 import {browserSaveExportFile, fetchExportDownload} from "./download";
 import {createExportController} from "./export-model";
-import type {ExportSubmitPayload} from "./export-model";
+import type {ExportController, ExportControllerHost, ExportSubmitPayload} from "./export-model";
 import {exportPreferencesStore} from "./preferences";
 import type {ExportPreferences, ExportPreferencesStore} from "./preferences";
 
@@ -65,6 +68,32 @@ const TITLEBAR_MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declarat
 ];
 
 const OVERLAY_DECLARATION: OverlayDeclaration = {};
+
+/** 书籍信息窗口里的“导出作品”。 */
+export const EXPORT_BOOK_PAGE = "nbook.export.book-page";
+const BOOK_PAGE_DECLARATION: BookPageDeclaration = {title: exportText("bookPage.title"), icon: "i-lucide-download", group: "actions", order: 10};
+
+/** 控制器此刻的状态，对话框与书籍信息窗口里的那一页收同一组属性。 */
+const formProps = (controller: ExportController) => ({
+    open: controller.open.value,
+    openSeq: controller.openSeq.value,
+    phase: controller.phase.value,
+    book: controller.book.value,
+    volumes: controller.volumes.value,
+    formats: controller.formats.value,
+    error: controller.error.value,
+    currentChapterId: controller.currentChapterId.value,
+    initialScope: controller.initialScope.value,
+    initialFormatId: controller.initialFormatId.value,
+    initialAuthor: controller.initialAuthor.value,
+    busy: controller.busy.value,
+    progressBytes: controller.progressBytes.value,
+    status: controller.status.value,
+    completed: controller.completed.value,
+    onSubmit: (payload: ExportSubmitPayload) => void controller.submit(payload),
+    onRetry: () => void controller.retry(),
+    "onChange-preferences": (patch: Partial<ExportPreferences>) => controller.rememberPreferences(patch),
+});
 
 /** 从编辑器活动文档地址（`project://manuscripts.binder/...`）提取当前章 id；非活页夹章节文件返回 `null`。 */
 export function activeChapterIdOfAddress(address: string): string | null {
@@ -96,6 +125,7 @@ export const exportBrowserPlugin: PluginDefinition = {
                 {capability: COMMANDS_POINT, id: EXPORT_BOOK_COMMAND, declaration: EXPORT_COMMAND_DECLARATION},
                 ...TITLEBAR_MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
                 {capability: WORKBENCH_OVERLAYS_POINT, id: EXPORT_DIALOG_OVERLAY, declaration: OVERLAY_DECLARATION},
+                {capability: PROJECTS_BOOK_PAGES_POINT, id: EXPORT_BOOK_PAGE, declaration: BOOK_PAGE_DECLARATION},
             ],
             activate: async (context) => {
                 const diagnostics = context.services.require(diagnosticsKey);
@@ -115,7 +145,7 @@ export const exportBrowserPlugin: PluginDefinition = {
                 const preferences = (): ExportPreferencesStore =>
                     (store ??= exportPreferencesStore.create(context, {storage, diagnostics}));
 
-                const controller = createExportController({
+                const controllerHost: ExportControllerHost = {
                     remote: exportRemote,
                     download: fetchExportDownload,
                     saveFile: browserSaveExportFile,
@@ -137,13 +167,31 @@ export const exportBrowserPlugin: PluginDefinition = {
                     report: (event, message) => {
                         void diagnostics.record({level: "warn", event, message, source: {plugin: descriptor.id}});
                     },
-                });
-                context.scope.register({
-                    kind: "export-controller",
-                    label: `${descriptor.id} dialog`,
-                    value: controller,
-                    release: (value) => value.dispose(),
-                });
+                };
+                const createController = (label: string): ExportController => {
+                    const created = createExportController(controllerHost);
+                    context.scope.register({kind: "export-controller", label: `${descriptor.id} ${label}`, value: created, release: (value) => value.dispose()});
+                    return created;
+                };
+                const controller = createController("dialog");
+                // 另一份状态：在那一页里打开目录时，对话框不能跟着打开。
+                const pageController = createController("book page");
+                const bookPage: BookPageImplementation = {
+                    load: async () => {
+                        const ExportBookPage = (await import("./components/ExportBookPage.vue")).default;
+                        return defineComponent({
+                            name: "ExportBookPageHost",
+                            props: {host: {type: Object as PropType<BookPageHost>, required: true}},
+                            setup: (props) => {
+                                // 上一次导出还没下载完就离开又回来：接着显示它，不重新读目录。
+                                if (!pageController.busy.value) void pageController.openFor({projectId: props.host.projectId});
+                                // 正在导出时 `close` 不生效，文件照样下载完。
+                                onBeforeUnmount(() => pageController.close());
+                                return () => h(ExportBookPage, {host: props.host, ...formProps(pageController)});
+                            },
+                        });
+                    },
+                };
 
                 const runExportCommand = async (rawArgs: unknown): Promise<CommandResult<null>> => {
                     const args = (rawArgs ?? {}) as {readonly projectId?: string; readonly chapterId?: string};
@@ -194,27 +242,7 @@ export const exportBrowserPlugin: PluginDefinition = {
                         return defineComponent({
                             name: "ExportDialogOverlay",
                             setup: () => () =>
-                                h(ExportDialog, {
-                                    open: controller.open.value,
-                                    openSeq: controller.openSeq.value,
-                                    phase: controller.phase.value,
-                                    book: controller.book.value,
-                                    volumes: controller.volumes.value,
-                                    formats: controller.formats.value,
-                                    error: controller.error.value,
-                                    currentChapterId: controller.currentChapterId.value,
-                                    initialScope: controller.initialScope.value,
-                                    initialFormatId: controller.initialFormatId.value,
-                                    initialAuthor: controller.initialAuthor.value,
-                                    busy: controller.busy.value,
-                                    progressBytes: controller.progressBytes.value,
-                                    status: controller.status.value,
-                                    completed: controller.completed.value,
-                                    onSubmit: (payload: ExportSubmitPayload) => void controller.submit(payload),
-                                    onCancel: () => controller.close(),
-                                    onRetry: () => void controller.retry(),
-                                    "onChange-preferences": (patch: Partial<ExportPreferences>) => controller.rememberPreferences(patch),
-                                }),
+                                h(ExportDialog, {...formProps(controller), onCancel: () => controller.close()}),
                         });
                     },
                 };
@@ -224,6 +252,7 @@ export const exportBrowserPlugin: PluginDefinition = {
                         [COMMANDS_POINT]: {[EXPORT_BOOK_COMMAND]: {run: runExportCommand}},
                         [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(TITLEBAR_MENU_ITEMS),
                         [WORKBENCH_OVERLAYS_POINT]: {[EXPORT_DIALOG_OVERLAY]: overlay},
+                        [PROJECTS_BOOK_PAGES_POINT]: {[EXPORT_BOOK_PAGE]: bookPage},
                     },
                 };
             },

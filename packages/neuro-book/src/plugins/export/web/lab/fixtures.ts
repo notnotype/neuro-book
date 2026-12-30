@@ -1,4 +1,5 @@
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type ExportBookPage from "nbook/plugins/export/web/components/ExportBookPage.vue";
 import type ExportDialog from "nbook/plugins/export/web/components/ExportDialog.vue";
 
 import {withExportText} from "./export-text";
@@ -14,6 +15,20 @@ import {
 } from "./fixture-data";
 
 export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof ExportBookPage>({
+        component: "ExportBookPage",
+        noInput: "窗口的宿主与目录由夹具给",
+        scenes: [
+            {id: "ready", label: "全书导出"},
+            {id: "selected", label: "选定章节"},
+            {id: "busy", label: "正在导出"},
+            {id: "empty", label: "还没有章节"},
+            {id: "loading", label: "目录还在取"},
+            {id: "error", label: "目录没取到"},
+            {id: "english", label: "英文界面"},
+        ],
+        load: async () => (await import("./export-page-fixture")).exportPageFixture,
+    }),
     defineLabFixture<typeof ExportDialog>({
         component: "ExportDialog",
         scenes: [
