@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-break-r1",
+    "answerId": "20261230T170846147Z-3bee95ec",
+    "artifactVersion": 1,
+    "contentHash": "58702f34be1d7fd51c02555d8bef3b3cac835be16b9fa07f9e1ed39c89bb2896",
+    "submittedAt": "2026-12-30T17:08:40.903Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-chapter-break": "mix"
+    },
+    "comments": {
+        "t20-chapter-break": "首字放大这个功能可以保留，并且默认不开启。\n这个章节的控件，比如“在此插一章”“211字章节设置”，我觉得可以常显，并且你可以优化一下。\n默认用这个竖排章号甲。这个2居中朱字也可以收"
+    },
+    "note": null
+}
