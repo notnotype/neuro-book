@@ -15,7 +15,7 @@ export default defineConfig({
     test: {
         environment: "node",
         globals: true,
-        maxWorkers: vitestMaxWorkers(),
+        maxWorkers: vitestMaxWorkers(process.env, {ciDefault: 2}),
         hookTimeout: 60_000,
         globalSetup: ["@notnotype/neuro-book-test-support/vitest"],
         setupFiles: ["@notnotype/neuro-book-test-support/vitest"],

@@ -11,6 +11,8 @@ export default defineConfig({
         environment: "node",
         globals: true,
         maxWorkers: vitestMaxWorkers(),
+        // heavy-lock 与 runner-limits 用例会拉起真实 Node / Bun / Vitest / Playwright 子进程，高负载冷启动可超过默认 5s。
+        testTimeout: 20_000,
         setupFiles: [testSupport],
         globalSetup: [testSupport],
         include: ["tests/**/*.test.ts"],
