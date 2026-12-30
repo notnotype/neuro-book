@@ -10,6 +10,7 @@
  */
 
 import {BUILTIN_DIALECT_TABLE} from "@notnotype/nb-markdown-core";
+import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import {defineEntry, provideService, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
@@ -22,7 +23,9 @@ import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_T
 import {filesKey, formatResource} from "nbook/plugins/files/shared/contracts";
 import {OPEN_VERSIONS_COMMAND} from "nbook/plugins/history/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
+import {MARKDOWN_ANNOTATIONS_POINT, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
+import type {SettingDefinition} from "nbook/shared/settings";
 import type {EditorPageDeclaration, EditorTypingHold} from "nbook/plugins/editor/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {STATS_HAS_TODAY_STATE, STATS_TODAY_ADDED_STATE} from "nbook/plugins/stats/shared/contracts";
@@ -43,7 +46,8 @@ import type {TagViewDeclaration} from "../shared/tags";
 import {CANON_ENTRY_TABS_POINT, entryTabsPoint} from "../shared/entry-tabs";
 import {CANON_SIDEBAR_ITEMS_POINT, sidebarItemsPoint} from "../shared/sidebar-items";
 import type {SidebarItemDeclaration} from "../shared/sidebar-items";
-import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
+import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, hiddenEntryKinds, mergeEntryKinds} from "../shared/entry-kinds";
+import {nameMarks, nameSettings} from "../shared/name-marks";
 import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
@@ -86,6 +90,7 @@ import {createCanonReads} from "./reads-service";
 import {createRevertRequests} from "./revert";
 import {createRevisionsView, revisionsViewState} from "./revisions-view";
 import {createWindowLine} from "./window-line";
+import {createNameProvider} from "./names/name-provider";
 import {canonSettingsEntry} from "./settings-entry";
 import {canonToolCardsEntry} from "./tool-cards";
 import type {WindowLine} from "./window-line";
@@ -241,6 +246,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             // 内置的视图标签与通用字段表（tags.md 的视图标签，w00055 t08）：模块的默认版式摆它们。
             ...[PERSON_FACTS_TAG, LOOK_FACTS_TAG, WARDROBE_TAG, PANEL_BOARD_TAG, SKILLS_TAG, INVENTORY_TAG, RELATIONS_TAG, ORG_FACTS_TAG, PLACE_FACTS_TAG, ITEM_FACTS_TAG, SPECIES_FACTS_TAG, MEMBERS_TAG, TERRITORY_TAG, PEOPLE_HERE_TAG, ITEMS_HERE_TAG, HELD_ITEMS_TAG].map((id) => ({capability: CANON_TAG_VIEWS_POINT, id, declaration: builtinTagView(id.slice("nbook.canon.".length), [])})),
             {capability: CANON_TAG_VIEWS_POINT, id: FIELDS_TAG, declaration: builtinTagView("Fields", ["module"])},
+            nameMarks.contribution,
             ...Object.entries(CANON_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
         ],
         activate: async (context) => {
@@ -562,6 +568,24 @@ export const canonBrowserPlugin: PluginDefinition = {
                     },
                 }),
             };
+            const nameRule = <T,>(setting: SettingDefinition<T>): T => (settings.status === "resolved" ? settings.instance.get(setting) : setting.declaration.default) as T;
+            const nameProvider = createNameProvider({
+                client: clientOf(),
+                clock: systemClock,
+                rules: () => ({
+                    aliases: nameRule(nameSettings.settings["names.aliases"]),
+                    kinds: nameRule(nameSettings.settings["names.kinds"]),
+                    skipCommon: nameRule(nameSettings.settings["names.skipCommon"]),
+                    always: nameRule(nameSettings.settings["names.always"]),
+                    never: nameRule(nameSettings.settings["names.never"]),
+                }),
+                hiddenKinds: () => hiddenEntryKinds(entryKinds()),
+                enable: async () => settings.status === "resolved" && turnOnAnnotation(settings.instance, nameMarks.setting),
+                onRulesChange: (listener) => (settings.status !== "resolved" ? () => undefined : settings.instance.onDidChange((keys) => {
+                    if (Object.values(nameSettings.settings).some((setting) => keys.has(setting.key))) listener();
+                })),
+                signal: context.signal,
+            });
             return {
                 services: [
                     provideServicePerConsumer(canonClientKey, (consumer) => createCanonClient(bound ? () => context.remote.on(consumer) : null)),
@@ -577,6 +601,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 ],
                 receivers: {[CANON_ENTRY_TABS_POINT]: entryTabs.receiver(), [CANON_TAG_VIEWS_POINT]: tagViews.receiver()},
                 contributions: {
+                    [MARKDOWN_ANNOTATIONS_POINT]: {[nameMarks.id]: nameProvider},
                     [WORKBENCH_VIEWS_POINT]: {[ENTRIES_VIEW_ID]: view, [CHAPTERS_VIEW_ID]: chaptersView, [PENDING_VIEW_ID]: pendingView, [REVISIONS_VIEW_ID]: revisionsView},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[PENDING_COUNT_ITEM]: pendingItem, [LINE_ITEM]: lineItem},
                     [WORKBENCH_TITLEBAR_ITEMS_POINT]: {[LINE_ITEM]: lineCapsule},

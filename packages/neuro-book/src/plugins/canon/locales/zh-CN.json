@@ -1585,5 +1585,56 @@
         "entities": {
             "title": "设定条目"
         }
+    },
+    "annotations": {
+        "names": {
+            "title": "设定名词",
+            "sample": "星瑕",
+            "empty": "这本书建了条目，名字才会标出来",
+            "create": "去建条目"
+        }
+    },
+    "settings": {
+        "names": {
+            "enabled": {
+                "title": "标出设定名词"
+            },
+            "aliases": {
+                "title": "别名也标"
+            },
+            "kinds": {
+                "title": "标哪些种类",
+                "choices": {
+                    "person": {
+                        "title": "人物"
+                    },
+                    "place": {
+                        "title": "地点"
+                    },
+                    "organization": {
+                        "title": "组织"
+                    },
+                    "item": {
+                        "title": "物品"
+                    },
+                    "species": {
+                        "title": "物种"
+                    },
+                    "other": {
+                        "title": "其他"
+                    }
+                }
+            },
+            "skipCommon": {
+                "title": "不标常用称呼"
+            },
+            "always": {
+                "title": "始终标出的名字",
+                "placeholder": "彗"
+            },
+            "never": {
+                "title": "不标的词"
+            }
+        }
     }
 }
