@@ -124,10 +124,10 @@ export interface ChapterArrangePageState {
     layout: "single" | "lanes";
     /** 侧栏开着还是收着；null 是作者还没动过，打开时按可用宽度定。 */
     sideOpen: boolean | null;
-    /** 节奏带开着没有。旧版本存下的状态没有这三项，页面按缺省补。 */
+    /** 节奏带开着没有；缺省关。旧版本存下的状态没有这三项，页面按缺省补。 */
     rhythm?: boolean;
-    /** 跨章伏笔展开着没有；null 是作者还没动过，按画布的高定。 */
-    strandsOpen?: boolean | null;
+    /** 底部有没有跨章伏笔那一条；缺省有。展开着没有、多高按作品另存（`beats/arrange-strands-record.ts`）。 */
+    strands?: boolean;
     /** 跨章伏笔用哪把尺。 */
     strandScale?: StrandScale;
 }

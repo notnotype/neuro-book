@@ -1,6 +1,6 @@
 /**
  * 长书下的编排页（docs/specs/plot/chapter-arrange.md 输出 27、28）：500 章、180 条伏笔。跨章伏笔只画看得见的行与视野附近的刻度，横滚
- * 不重画、不重算位置，行两端的“第 N 章”照样跟着变；章号条换视野时不读布局。happy-dom 没有布局，真实的滚动、对齐在
+ * 不重画、不重算位置，行两端的“第 N 章”照样跟着变。happy-dom 没有布局，真实的滚动、对齐在
  * `plot-chapter-arrange` 的 e2e 里。
  */
 
@@ -11,12 +11,10 @@ import {markRaw, nextTick, shallowRef} from "vue";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import type {ArrangeAxis, AxisChapter} from "../../beats/arrange-axis";
-import type {BeatChapter} from "../../beats/story-beat-model";
 import type {LaneBead, TimelineLane} from "../../foreshadow-timeline";
 import {plotCatalogs} from "../../text";
 import ArrangeRhythm from "./ArrangeRhythm.vue";
 import ArrangeStrands from "./ArrangeStrands.vue";
-import StoryBeatArrangeRuler from "./StoryBeatArrangeRuler.vue";
 
 const port = testTextPort("zh-CN", {"nbook.plot": plotCatalogs});
 const mounted: Array<{unmount(): void}> = [];
@@ -51,6 +49,7 @@ function liveAxis() {
         get scrollX() { return scrollX.value; },
         viewW: VIEW,
         coveredLeft: 0,
+        stageH: 800,
         get horizontal() { return horizontal.value; },
     };
     return {axis, scrollX, horizontal, chapters};
@@ -205,6 +204,65 @@ describe("跨章伏笔：500 章、180 条", () => {
     });
 });
 
+describe("跨章伏笔：抽屉的高与收起", () => {
+    const shown = (wrapper: ReturnType<typeof mount>) => Number(wrapper.get("[data-ba-strands-resize]").attributes("aria-valuenow"));
+    const drag = async (wrapper: ReturnType<typeof mount>, dy: number, end = "pointerup") => {
+        const grip = wrapper.get("[data-ba-strands-resize]");
+        (grip.element as HTMLElement).setPointerCapture = () => {};
+        await grip.trigger("pointerdown", {button: 0, clientY: 500, pointerId: 1});
+        await grip.trigger("pointermove", {clientY: 500 + dy, pointerId: 1});
+        const during = shown(wrapper);
+        await grip.trigger(end, {clientY: 500 + dy, pointerId: 1});
+        return during;
+    };
+
+    it("没拖过时照条数露整数行，至多六行；拖上沿按整行走，松手才交出去，取消不交", async () => {
+        expect(shown(strands({lanes: lanes.slice(0, 3)}).wrapper)).toBe(3);
+        const {wrapper} = strands();
+        expect(shown(wrapper)).toBe(6);
+        expect(await drag(wrapper, 2 * ROW + 5)).toBe(4);
+        expect(wrapper.emitted("update:rows-shown")).toEqual([[4]]);
+        await drag(wrapper, 2 * ROW, "pointercancel");
+        expect(wrapper.emitted("update:rows-shown")).toHaveLength(1);
+        // 拖得再高也给章列留四成。
+        expect(await drag(wrapper, -5000)).toBe(Math.floor((800 * 0.6 - 58) / ROW));
+        await wrapper.setProps({rowsShown: 2});
+        expect(shown(wrapper)).toBe(2);
+        await wrapper.get("[data-ba-strands-resize]").trigger("keydown", {key: "ArrowUp"});
+        expect(wrapper.emitted("update:rows-shown")!.at(-1)).toEqual([3]);
+        await wrapper.get("[data-ba-strands-resize]").trigger("dblclick");
+        expect(wrapper.emitted("update:rows-shown")!.at(-1)).toEqual([null]);
+    });
+
+    it("收起剩一条：写条数与几条久没提，没有图例、比例尺与把手；没有久没提的不写", async () => {
+        const stale = lanes.slice(0, 4).map((lane, at) => (at < 2 ? {...lane, tone: "stale"} : lane)) as TimelineLane[];
+        const {wrapper} = strands({lanes: stale, open: false});
+        const bar = wrapper.get("[data-ba-strands-toggle]");
+        expect(bar.attributes("aria-expanded")).toBe("false");
+        expect(bar.text()).toMatch(/跨章伏笔\s*4\s*2 条久没提/u);
+        expect(wrapper.find("[data-ba-strands-resize], [data-ba-strands-scale-choice], .ast-legend").exists()).toBe(false);
+        await bar.trigger("click");
+        expect(wrapper.emitted("update:open")).toEqual([[true]]);
+        await wrapper.setProps({lanes: lanes.slice(0, 4)});
+        expect(wrapper.find("[data-ba-strands-stale]").exists()).toBe(false);
+    });
+
+    it("一条能画的弦都没有：给了展开也只剩一条，不留空白", async () => {
+        const {wrapper, chapters} = strands();
+        const expanded = () => wrapper.get("[data-ba-strands-toggle]").attributes("aria-expanded");
+        expect(expanded()).toBe("true");
+        await wrapper.setProps({lanes: []});
+        expect(expanded()).toBe("false");
+        expect(wrapper.get("[data-ba-strands-toggle]").attributes("disabled")).toBeDefined();
+        await wrapper.setProps({lanes});
+        expect(expanded()).toBe("true");
+        // 弦还在、章列却不在轴上，同轴没有珠子可画。
+        chapters.value = [];
+        await nextTick();
+        expect(expanded()).toBe("false");
+    });
+});
+
 describe("节奏带：500 章", () => {
     it("横滚当场平移，一步以内不重算；画着的章总盖住视野两侧各 360 像素", async () => {
         const {axis, scrollX} = liveAxis();
@@ -213,7 +271,7 @@ describe("节奏带：500 章", () => {
             read += 1;
             return 1000;
         };
-        const wrapper = mount(ArrangeRhythm, {props: {axis, words, beats: () => 2, nodes: () => 0, now: null}, global: {provide: provideText(port)}, attachTo: document.body});
+        const wrapper = mount(ArrangeRhythm, {props: {axis, words, beats: () => 2, written: () => 1, nodes: () => 0, now: null}, global: {provide: provideText(port)}, attachTo: document.body});
         mounted.push(wrapper);
         expect(read).toBe(CHAPTERS);
         for (const x of [100, 359, 361, 50_000, 50_359]) {
@@ -226,69 +284,5 @@ describe("节奏带：500 章", () => {
             expect(shown.size).toBeLessThan(15);
         }
         expect(read).toBe(CHAPTERS);
-    });
-});
-
-describe("章号条", () => {
-    const book = (count: number): BeatChapter[] => Array.from({length: count}, (_, at) => ({id: `c${String(at + 1)}`, volumeId: "v", order: at + 1, label: `第 ${String(at + 1)} 章`, shortLabel: String(at + 1), title: ""}));
-    const CELL = 20;
-    const PANE = 400;
-
-    /** 给章格、轨道与滚动层假的尺寸，数它们被量了几次。 */
-    async function ruler(count: number) {
-        let reads = 0;
-        const chapters = book(count);
-        const wrapper = mount(StoryBeatArrangeRuler, {props: {chapters, groups: [{volume: null, chapters}], chapterCounts: new Map(), viewportFirst: 0, viewportLast: 2, viewportStartRatio: 0, viewportSpanRatio: 0.1, selectedBeatChapters: new Set<string>()}, attachTo: document.body});
-        mounted.push(wrapper);
-        const measured = <T>(value: T) => ({configurable: true, get: () => {
-            reads += 1;
-            return value;
-        }});
-        const rectOf = (left: number, width: number) => () => {
-            reads += 1;
-            return new DOMRect(left, 0, width, 20);
-        };
-        const pane = wrapper.get(".sbar-scroll").element;
-        Object.defineProperties(pane, {clientWidth: measured(PANE), scrollWidth: measured(count * CELL)});
-        const track = wrapper.get("[data-ba-ruler-track]").element;
-        Object.defineProperties(track, {clientWidth: measured(count * CELL), getBoundingClientRect: {configurable: true, value: rectOf(14, count * CELL)}});
-        wrapper.findAll("[data-sbar-ch]").forEach((cell, at) => {
-            Object.defineProperty(cell.element, "getBoundingClientRect", {configurable: true, value: rectOf(14 + at * CELL, CELL)});
-        });
-        // 换一份内容相同的分卷：按上面的尺寸重新量。
-        await wrapper.setProps({groups: [{volume: null, chapters}]});
-        // 量到的宽会改章格的尺寸，跟着再量一次：等到不再量为止。
-        for (let seen = -1; seen !== reads;) {
-            seen = reads;
-            await nextTick();
-            await nextTick();
-        }
-        return {wrapper, pane, reads: () => reads, frame: () => (wrapper.get("[data-sbar-viewport]").element as HTMLElement).style};
-    }
-
-    it("60 章以内：换视野只挪框、跟着滚进可见区，不再量；章变了才重新量", async () => {
-        const {wrapper, pane, reads, frame} = await ruler(50);
-        const before = reads();
-        expect(before).toBeGreaterThan(0);
-        expect([frame().transform, frame().width]).toEqual(["translateX(0px)", "60px"]);
-        for (let at = 0; at <= 47; at += 1) await wrapper.setProps({viewportFirst: at, viewportLast: at + 2, viewportStartRatio: at / 50});
-        expect(reads()).toBe(before);
-        expect([frame().transform, frame().width]).toEqual(["translateX(940px)", "60px"]);
-        expect(pane.scrollLeft).toBe(50 * CELL - PANE);
-        await wrapper.setProps({viewportFirst: 5, viewportLast: 6});
-        expect(pane.scrollLeft).toBe(5 * CELL - 24);
-        const fewer = book(49);
-        await wrapper.setProps({chapters: fewer, groups: [{volume: null, chapters: fewer}]});
-        await nextTick();
-        expect(reads()).toBeGreaterThan(before);
-    });
-
-    it("比例尺（500 章）：换视野不量，框按比例走", async () => {
-        const {wrapper, reads, frame} = await ruler(500);
-        const before = reads();
-        await wrapper.setProps({viewportFirst: 250, viewportLast: 253, viewportStartRatio: 0.5, viewportSpanRatio: 0.01});
-        expect(reads()).toBe(before);
-        expect(frame().transform).toBe(`translateX(${String(500 * CELL * 0.5)}px)`);
-        expect(wrapper.get(".sbar-here").text()).toBe("第 251–254 章");
     });
 });

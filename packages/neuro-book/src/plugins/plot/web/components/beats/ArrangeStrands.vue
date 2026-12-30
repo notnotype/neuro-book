@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 跨章伏笔（docs/specs/plot/chapter-arrange.md 输出 28）：贴着章列的一块（编排景在下边，IDE 在上边），一条伏笔一根弦。两把尺：同轴时珠子落在章列的正中、跟着
+ * 跨章伏笔（docs/specs/plot/chapter-arrange.md 输出 28）：贴着章列下边的抽屉，一条伏笔一根弦。两把尺：同轴时珠子落在章列的正中、跟着
  * 章列横滚；压缩时全书的章铺进看得见的宽。纵排没有横着的章列，只有压缩。
  *
- * 版面：标题条 34px，收起后只剩它；下面是会竖滚的弦，刻度吸在顶上。横着平移的一层（珠子、线、刻度、朱砂针）由 `axis-planes.ts`
+ * 版面：标题条 34px，收起后只剩它，写着几条、几条久没提；展开后下面是会竖滚的弦，刻度吸在顶上。弦区的高总是整数行：没拖过时
+ * 按条数定，拖上沿或在上沿按上下键改，双击回到按条数定。一条能画的弦都没有时展不开。横着平移的一层（珠子、线、刻度、朱砂针）由 `axis-planes.ts`
  * 带动，与章列同一帧；名字贴在左边不走。同轴时名字浮在弦的上方、不占宽度，否则弦就要比章列往右错；压缩时名字单独占
  * 左边一列。
  *
@@ -36,8 +37,8 @@ const props = withDefaults(defineProps<{
     now: number;
     scale: StrandScale;
     open: boolean;
-    /** 贴章列的哪一边：分隔线画在挨着章列的那一侧；只有贴底边时才要让开右下角的写作搭子。 */
-    edge?: "top" | "bottom";
+    /** 作者拖出来的行数；null 是没拖过，按条数定。 */
+    rowsShown?: number | null;
     nameOf: (id: string) => string;
     status: (lane: TimelineLane) => LaneStatus;
     /** 编辑抽屉打开着的那一条。 */
@@ -46,7 +47,7 @@ const props = withDefaults(defineProps<{
     /** 不能写的原因；空串是能写。 */
     blockedReason?: string;
 }>(), {
-    edge: "bottom",
+    rowsShown: null,
     selected: null,
     loading: false,
     blockedReason: "",
@@ -55,6 +56,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
     (event: "update:scale", value: StrandScale): void;
     (event: "update:open", value: boolean): void;
+    /** 拖了高：露出几行；null 是回到按条数定。 */
+    (event: "update:rows-shown", value: number | null): void;
     (event: "select", lane: string, bead: string | null): void;
     /** 滚到这一章（章 id）。 */
     (event: "jump", chapter: string): void;
@@ -69,8 +72,13 @@ const NAMES_NARROW = 132;
 const PAD = 22;
 /** 一行弦的高。 */
 const ROW = 41;
-/** 至多露出四行半（样式里的 `max-height`），滚到半行时碰到六行；上下各多画几行，滚动、Tab 走到下一行时它已经在。 */
-const ROWS_SHOWN = 6;
+/** 标题条加刻度的高，算露得下几行时扣掉。 */
+const CHROME = 58;
+/** 没拖过时至多露几行；连同标题条不超过舞台的四成半，拖的时候放宽到六成。 */
+const ROWS_DEFAULT = 6;
+const SHARE_DEFAULT = 0.45;
+const SHARE_DRAGGED = 0.6;
+/** 滚到半行时多碰到一行；上下各多画几行，滚动、Tab 走到下一行时它已经在。 */
 const ROWS_OVERSCAN = 3;
 
 const coaxial = computed(() => props.scale === "coaxial" && props.axis.horizontal);
@@ -86,6 +94,47 @@ const axisOf = computed(() =>
 const rows = computed(() => strandOrder(props.lanes).map((lane) => strandRow(lane, axisOf.value)));
 const vPlane = useAxisPlanes(() => (coaxial.value ? -props.axis.scrollX : null));
 
+const staleCount = computed(() => rows.value.filter((row) => row.lane.tone === "stale").length);
+/** 有没有一条画得出珠子；没有时展开也是空的。 */
+const drawable = computed(() => rows.value.some((row) => row.beads.length > 0));
+const expanded = computed(() => props.open && drawable.value);
+
+/* ---------- 露几行 ---------- */
+const rowsFit = (share: number): number => Math.max(1, Math.min(rows.value.length, Math.floor((props.axis.stageH * share - CHROME) / ROW)));
+/** 拖着上沿时的行数；松手才交出去。 */
+const dragRows = shallowRef<number | null>(null);
+const rowsMax = computed(() => rowsFit(SHARE_DRAGGED));
+const rowsOpen = computed(() => {
+    const wanted = dragRows.value ?? props.rowsShown;
+    return wanted === null ? Math.min(ROWS_DEFAULT, rowsFit(SHARE_DEFAULT)) : Math.min(rowsMax.value, Math.max(1, wanted));
+});
+let gripFrom: {readonly y: number; readonly rows: number} | null = null;
+const onGripDown = (event: PointerEvent): void => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    gripFrom = {y: event.clientY, rows: rowsOpen.value};
+    dragRows.value = rowsOpen.value;
+};
+const onGripMove = (event: PointerEvent): void => {
+    if (gripFrom !== null) dragRows.value = Math.min(rowsMax.value, Math.max(1, gripFrom.rows + Math.round((gripFrom.y - event.clientY) / ROW)));
+};
+const onGripEnd = (commit: boolean): void => {
+    if (gripFrom === null) return;
+    const next = dragRows.value;
+    if (commit && next !== null && next !== gripFrom.rows) emit("update:rows-shown", next);
+    gripFrom = null;
+    dragRows.value = null;
+};
+const onGripKey = (event: KeyboardEvent): void => {
+    const next = {ArrowUp: rowsOpen.value + 1, ArrowDown: rowsOpen.value - 1, Home: 1, End: rowsMax.value}[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const clamped = Math.min(rowsMax.value, Math.max(1, next));
+    if (clamped !== rowsOpen.value) emit("update:rows-shown", clamped);
+};
+
 /* ---------- 只画看得见的行 ---------- */
 const rowAt = computed(() => new Map(rows.value.map((row, at) => [row.lane.id, at])));
 /** 滚到第几行。 */
@@ -97,9 +146,9 @@ watch(() => props.selected, (lane) => {
 }, {immediate: true});
 const mounted = computed((previous?: readonly number[]) => {
     const count = rows.value.length;
-    const first = Math.min(scrolledRow.value, Math.max(0, count - ROWS_SHOWN));
+    const first = Math.min(scrolledRow.value, Math.max(0, count - rowsOpen.value));
     const at = new Set<number>();
-    for (let row = first - ROWS_OVERSCAN; row < first + ROWS_SHOWN + ROWS_OVERSCAN; row += 1) at.add(row);
+    for (let row = first - ROWS_OVERSCAN; row < first + rowsOpen.value + ROWS_OVERSCAN; row += 1) at.add(row);
     const anchor = anchorLane.value === null ? undefined : rowAt.value.get(anchorLane.value);
     if (anchor !== undefined) for (const row of [anchor - 1, anchor, anchor + 1]) at.add(row);
     const next = [...at].filter((row) => row >= 0 && row < count).sort((a, b) => a - b);
@@ -209,26 +258,45 @@ const onBeadFocus = (item: StrandBead): void => {
 </script>
 
 <template>
-    <section ref="root" class="ast" :class="{'is-open': open, 'is-low': !open || rows.length < 2, 'is-coaxial': coaxial, 'is-top': edge === 'top'}" :aria-label="text('arrange.strands.title')" data-ba-strands :data-ba-strands-scale="coaxial ? 'coaxial' : 'book'" :style="{'--ast-names': `${names}px`, '--ast-row': `${ROW}px`}" @keydown="onRowKey">
+    <section ref="root" class="ast" :class="{'is-open': expanded, 'is-low': !expanded || rowsOpen < 2, 'is-coaxial': coaxial}" :aria-label="text('arrange.strands.title')" data-ba-strands :aria-busy="loading || undefined" :data-ba-strands-scale="coaxial ? 'coaxial' : 'book'" :style="{'--ast-names': `${names}px`, '--ast-row': `${ROW}px`, '--ast-shown': rowsOpen}" @keydown="onRowKey">
+        <div
+            v-if="expanded"
+            class="ast-grip"
+            role="separator"
+            aria-orientation="horizontal"
+            tabindex="0"
+            :aria-label="text('arrange.strands.resize')"
+            :aria-valuemin="1"
+            :aria-valuemax="rowsMax"
+            :aria-valuenow="rowsOpen"
+            :aria-valuetext="text('arrange.strands.rows', {count: rowsOpen})"
+            data-ba-strands-resize
+            @pointerdown="onGripDown"
+            @pointermove="onGripMove"
+            @pointerup="onGripEnd(true)"
+            @pointercancel="onGripEnd(false)"
+            @keydown="onGripKey"
+            @dblclick="emit('update:rows-shown', null)"
+        />
         <header class="ast-head">
-            <button type="button" class="ast-toggle nb-ui-focus-ring" :aria-expanded="open" data-ba-strands-toggle @click="emit('update:open', !open)">
+            <button type="button" class="ast-toggle nb-ui-focus-ring-inset" :aria-expanded="expanded" :disabled="!drawable" data-ba-strands-toggle @click="emit('update:open', !open)">
                 <span class="i-lucide-chevron-down ast-caret" aria-hidden="true" />
                 <span class="ast-title">{{ text("arrange.strands.title") }}</span>
                 <span class="ast-count" data-ba-strands-count>{{ rows.length }}</span>
+                <span v-if="staleCount > 0" class="ast-stale-count" data-ba-strands-stale>{{ text("arrange.strands.staleCount", {count: staleCount}) }}</span>
             </button>
-            <span v-if="axis.viewW >= 560" class="ast-legend" aria-hidden="true">
+            <span v-if="expanded && axis.viewW >= 560" class="ast-legend" aria-hidden="true">
                 <span v-for="role in LEGEND" :key="role"><ForeshadowBead :role="role" written />{{ text(ROLE[role]).trim() }}</span>
                 <span><i class="ast-stale" />{{ text("arrange.strands.stale") }}</span>
             </span>
             <span class="ast-tools">
-                <ViewSwitch v-if="open && axis.horizontal" size="xs" focus-ring="inset" :options="scaleOptions" :model-value="scale" :aria-label="text('arrange.strands.scale')" data-ba-strands-scale-choice @update:model-value="(value) => emit('update:scale', value as StrandScale)" />
+                <ViewSwitch v-if="expanded && axis.horizontal" size="xs" focus-ring="inset" :options="scaleOptions" :model-value="scale" :aria-label="text('arrange.strands.scale')" data-ba-strands-scale-choice @update:model-value="(value) => emit('update:scale', value as StrandScale)" />
                 <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-plus" :aria-label="text('ledger.create')" :title="blockedReason || text('ledger.create')" :disabled="blockedReason !== ''" data-ba-strands-create @click="emit('create')">{{ axis.viewW >= 640 ? text("ledger.create") : "" }}</Button>
             </span>
         </header>
-        <div class="ast-fold" :inert="!open || undefined">
+        <div class="ast-fold" :inert="!expanded || undefined">
             <div class="ast-fold__inner">
-                <div v-if="rows.length === 0" class="ast-empty" role="status" :aria-busy="loading">{{ text(loading ? "page.loading" : "timeline.empty") }}</div>
-                <div v-else ref="content" class="ast-body">
+                <div v-if="rows.length > 0" ref="content" class="ast-body">
                     <div ref="scroller" class="ast-scroll" tabindex="-1" @scroll.passive="readScroll">
                         <div class="ast-canvas">
                             <div class="ast-ruler">
@@ -318,13 +386,37 @@ const onBeadFocus = (item: StrandBead): void => {
     --ast-y: 20px;
     /* 工作台右下角收着写作搭子时，贴右边的东西往里让出它的宽。 */
     --ast-corner: min(var(--workbench-corner-reserve, 0px), 60px);
+    position: relative;
     border-top: var(--border-w) solid var(--border-color);
-    background: var(--bg-panel);
+    background: var(--panel-surface);
 }
-.ast.is-top {
-    --ast-corner: 0px;
-    border-top: 0;
-    border-bottom: var(--border-w) solid var(--border-color);
+/* 上沿的把手：平时看不见，悬停、拖着、键盘停在上面时一条细线。 */
+.ast-grip {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 6;
+    height: 7px;
+    outline: none;
+    cursor: ns-resize;
+    touch-action: none;
+}
+.ast-grip::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 2px;
+    background: var(--accent-main);
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+.ast-grip:hover::after,
+.ast-grip:active::after,
+.ast-grip:focus-visible::after {
+    opacity: 0.7;
 }
 .ast.is-coaxial {
     --ast-y: 24px;
@@ -354,7 +446,13 @@ const onBeadFocus = (item: StrandBead): void => {
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
-.ast-toggle:hover {
+.ast-toggle:disabled {
+    cursor: default;
+}
+.ast-toggle:disabled .ast-caret {
+    opacity: 0.4;
+}
+.ast-toggle:hover:not(:disabled) {
     background: color-mix(in srgb, var(--text-main) 6%, transparent);
 }
 .ast-caret {
@@ -382,6 +480,17 @@ const onBeadFocus = (item: StrandBead): void => {
     color: var(--text-muted);
     font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
+}
+.ast-stale-count {
+    flex-shrink: 0;
+    color: var(--status-warning);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+}
+.ast-stale-count::before {
+    content: "·";
+    margin-right: 6px;
+    color: var(--text-muted);
 }
 .ast-legend {
     display: flex;
@@ -435,11 +544,6 @@ const onBeadFocus = (item: StrandBead): void => {
     min-height: 0;
     overflow: hidden;
 }
-.ast-empty {
-    padding: 14px 16px 18px;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-}
 /* 弦铺在比标题条深一点的纸上，刻度再深一点。 */
 .ast-body {
     --ast-paper: color-mix(in srgb, var(--bg-subtle) 45%, var(--bg-panel));
@@ -447,9 +551,10 @@ const onBeadFocus = (item: StrandBead): void => {
     background: var(--ast-paper);
     border-top: var(--border-w) solid var(--divider);
 }
-/* 至多露出四行半，露出半行提示下面还有。画布矮时（`StoryBeatArrange` 的舞台是尺寸容器）不超过它的四成，章列还看得见。 */
+/* 刻度加整数行，不切半行；行数由脚本按条数、舞台的高与作者拖的定。 */
 .ast-scroll {
-    max-height: min(calc(24px + var(--ast-row) * 4.5), 30vh, 40cqh);
+    height: calc(24px + var(--ast-row) * var(--ast-shown));
+    transition: height var(--motion-fast) var(--ease-layout);
     overflow: hidden auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
@@ -742,6 +847,8 @@ const onBeadFocus = (item: StrandBead): void => {
     .ast-toggle,
     .ast-caret,
     .ast-fold,
+    .ast-grip::after,
+    .ast-scroll,
     .ast-row,
     .ast-bead__chapter {
         transition: none;

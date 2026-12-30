@@ -4,9 +4,8 @@
  * 按标签穿线、编辑视角窗口与实时让位手感为主，底层接入新模型（拍、讲述、一场戏、`story-beat-telling.ts`、
  * `story-beat-store.ts`），吸收第十段的讲述卡与键盘流。
  *
- * - **界面骨架**：顶栏三组（在看什么、怎么看、动作；不足 1080px 宽时中组收进“视图”浮层）；画布边贴两档章号条
- *   （`StoryBeatArrangeRuler`，横排贴底边、纵排贴右边、窄画布收成 12px 细轨，向因果网全书轨看齐）；横向支持单轴
- *   304px 整列面板与多视角矩阵（`StoryBeatArrangeHLanes`，虚拟化只挂视野内的章与道）；纵向为居中单流并可开关
+ * - **界面骨架**：一行 40px 顶栏，左边在看什么（章导航、章数与段数），右边“视图”浮层（怎么看都收在里面，宽窄一样）、撤销重做、
+ *   新建与侧栏开关；全书的卷与章从章导航里挑（跳到哪一章，按卷分组）；横向支持单轴 304px 章列与多视角矩阵（`StoryBeatArrangeHLanes`，虚拟化只挂视野内的章与道）；纵向为居中单流并可开关
  *   视角线窄槽（`StoryBeatArrangeRailGutter`）；画布上按需叠加按标签穿线层（`StoryBeatArrangeThreadOverlay`）；
  *   底部浮出因果浮条（`StoryBeatArrangeDock`）；右侧 `Splitter` 分区侧栏（`StoryBeatArrangeSide`：“还没讲的拍”+“视角”）；
  *   右/底停靠槽 `.sba-edit-dock` 停靠编辑一拍窗口；编辑视角窗口（`StoryBeatArrangePovEdit`）浮在页面上，两个同时只开一个。
@@ -17,8 +16,7 @@
  * - **双标签联动与往返跳转**：与因果网共用 `BeatStore` 状态、撤销栈与选中；在章节编排撤销因果网步骤时状态行标明来源；
  *   因果浮条、“另讲于”、跨章续讲细条、穿线视窗外跳转与侧栏视角跳转均记入返回栈，顶栏浮出返回键原路退回。
  */
-import {computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
-import type {FunctionalComponent} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import {GREGORIAN} from "@notnotype/nb-time";
@@ -33,13 +31,12 @@ import {
     Input,
     Popover,
     QuickPick,
-    ViewSwitch,
+    Switch,
     type ChoiceGroupOption,
     type ContextMenuItem,
     type DropdownMenuItemData,
     type QuickPickItem,
     type SuggestionMenuGroup,
-    type ViewSwitchOption,
 } from "@notnotype/nb-ui/components";
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 
@@ -120,7 +117,6 @@ import StoryBeatArrangeDock from "./StoryBeatArrangeDock.vue";
 import StoryBeatArrangeHLanes from "./StoryBeatArrangeHLanes.vue";
 import StoryBeatArrangePovEdit from "./StoryBeatArrangePovEdit.vue";
 import StoryBeatArrangeRailGutter from "./StoryBeatArrangeRailGutter.vue";
-import StoryBeatArrangeRuler from "./StoryBeatArrangeRuler.vue";
 import StoryBeatArrangeSide, {type PoolFilter, type PoolRowInfo} from "./StoryBeatArrangeSide.vue";
 import StoryBeatArrangeThreadOverlay from "./StoryBeatArrangeThreadOverlay.vue";
 import StoryBeatNetEdit, {type EditPickAt} from "./StoryBeatNetEdit.vue";
@@ -149,8 +145,8 @@ const props = withDefaults(
         readonlyReason?: string | null;
         /** 节奏带开着没有；画什么由 `#rhythm` 插槽给，没给插槽时没有这一条，也没有开关。 */
         rhythmOpen?: boolean;
-        /** `#strands` 贴章列的哪一边：编排景贴底边；IDE 里编辑区下面已有工作台的底部面板，贴上边，底部不叠两条。 */
-        strandsEdge?: "top" | "bottom";
+        /** 底部有没有跨章伏笔那一条；画什么由 `#strands` 插槽给。 */
+        strandsShown?: boolean;
         /** 各章正文字数，写在横排的列头；没读到时为 null，列头不写。 */
         words?: ((chapter: string) => number | null) | null;
         /** 写到哪一章（章 id），横排的列头用朱砂标出。 */
@@ -171,7 +167,7 @@ const props = withDefaults(
         readonly: false,
         readonlyReason: null,
         rhythmOpen: false,
-        strandsEdge: "bottom",
+        strandsShown: true,
         words: null,
         nowChapter: null,
         island: null,
@@ -186,19 +182,18 @@ const emit = defineEmits<{
     /** 侧栏被打开或收起（不含挂载时按宽度定的那一次），宿主存下来，下次挂载经 `initialSideOpen` 交回。 */
     (event: "update:side-open", open: boolean): void;
     (event: "update:rhythm-open", open: boolean): void;
+    (event: "update:strands-shown", shown: boolean): void;
 }>();
 
 const slots = defineSlots<{
-    /** 章号条与章列之间的一条（节奏带），只在横排有章时画。 */
-    rhythm?(scope: {readonly axis: ArrangeAxis; readonly beats: (chapter: string) => number}): unknown;
-    /** 跨章伏笔；贴章列的上边还是底边由 `strandsEdge` 定。 */
+    /** 章列上面的一条（节奏带），只在横排单轴有章时画：多视角的章列有宽有窄，柱与章头对不齐。 */
+    rhythm?(scope: {readonly axis: ArrangeAxis; readonly beats: (chapter: string) => number; readonly written: (chapter: string) => number}): unknown;
+    /** 跨章伏笔，贴章列的底边。 */
     strands?(scope: {readonly axis: ArrangeAxis}): unknown;
 }>();
 
 const uid = Math.random().toString(36).slice(2, 8);
 const EDIT = {w: 432, gap: 12} as const;
-/** 与因果网全书轨 `StoryBeatNetRail` 对齐的章号条尺寸：常规 46px，窄画布收成 12px 细轨。 */
-const RULER = {size: 46, thin: 12} as const;
 const COL_W = 304;
 const COL_GAP = 14;
 const VOL_GAP = 12;
@@ -232,7 +227,9 @@ const beatState = computed<BeatState>(() => {
 const idx = computed(() => buildBeatIndex(beatState.value));
 const data = computed(() => buildArrange(idx.value));
 const hasChapters = computed(() => data.value.chapters.length > 0);
-/** 全书有分卷或不止一条世界线时，所有章列统一保留顶层高度，让相邻列的列头底线齐平（承袭旧版 .sa-h-vol）。 */
+/** 全书有分卷时，每一列的章头都留出卷名那一行的高，相邻列的章名才齐平。 */
+const hasVolumes = computed(() => beatState.value.volumes.length > 0);
+/** 多视角的章头另有一条放卷名与世界线。 */
 const hasAnyTier1 = computed(() => beatState.value.volumes.length > 0 || beatState.value.worlds.length > 1);
 const hasPerspectives = computed(() => beatState.value.perspectives.length > 0);
 
@@ -294,7 +291,7 @@ const scrollY = ref(0);
 const dirChoice = ref<DirChoice>(props.initialDirection);
 // 自动方向看整块地方、不看画布：按画布算的话，打开侧栏画布变窄（窄版是变矮），方向会自己跳。
 const dir = computed<ArrangeDir>(() => (dirChoice.value === "auto" ? arrangeDirectionFor(areaW.value, areaH.value) : dirChoice.value));
-const directionOptions: (ViewSwitchOption & ChoiceGroupOption)[] = [
+const directionOptions: ChoiceGroupOption[] = [
     {value: "auto", get label() { return bt("auto"); }},
     {value: "horizontal", get label() { return bt("horizontal"); }},
     {value: "vertical", get label() { return bt("vertical"); }},
@@ -304,7 +301,7 @@ const layout = ref<ArrangeLayout>(props.initialLayout);
 const isLanes = computed(() => dir.value === "horizontal" && layout.value === "lanes" && hasPerspectives.value);
 watch(dirChoice, (v) => emit("update:direction", v));
 watch(layout, (v) => emit("update:layout", v));
-const layoutOptions: (ViewSwitchOption & ChoiceGroupOption)[] = [
+const layoutOptions: ChoiceGroupOption[] = [
     {value: "single", get label() { return bt("singleColumn"); }},
     {value: "lanes", get label() { return bt("byPov"); }},
 ];
@@ -345,7 +342,6 @@ function togglePinPov(povId: string) {
 
 const narrow = computed(() => rootW.value < NARROW_WIDTH);
 const ultraNarrow = computed(() => rootW.value > 0 && rootW.value < 380);
-const narrowTopbar = computed(() => rootW.value < 1080);
 /** 作者的选择，盖过 `sideFits`；null 是还没动过。 */
 const sideChoice = ref<boolean | null>(props.initialSideOpen);
 /** 缺省开不开，挂载时量到尺寸定一次：开着编排时窗口或旁边的栏变宽变窄，侧栏不自己开合。 */
@@ -380,9 +376,7 @@ function onSplitEnd(collapsed: Readonly<Record<string, boolean>> | undefined) {
 
 const viewPopoverOpen = ref(false);
 const legendOpen = ref(props.initialLegend);
-const legendBtnRef = ref<HTMLElement | null>(null);
 const viewBtnRef = ref<HTMLElement | null>(null);
-const legendAnchor = computed(() => (narrowTopbar.value ? viewBtnRef.value : legendBtnRef.value));
 
 // ---------------------------------------------------------------------------
 // 选中（两级：行 / 整卡 / 章头 / 卷 / 侧栏拍）
@@ -427,17 +421,6 @@ const selectedChapterId = computed<string | null>(() => {
     if (last?.kind === "chapter") return last.id;
     if (last?.kind === "telling" || last?.kind === "card") return data.value.tellingById.get(last.id)?.chapterId ?? null;
     return data.value.chapters[viewportRange.value.first]?.id ?? data.value.chapters[0]?.id ?? null;
-});
-
-/** 选中的那一拍讲在哪几章（标尺亮出落点）。 */
-const selectedBeatChapters = computed<ReadonlySet<string>>(() => {
-    const bid = selectedBeatId.value;
-    if (!bid) return new Set();
-    const out = new Set<string>();
-    for (const t of tellingsOf(idx.value, bid)) {
-        if (data.value.readIndex.has(t.id)) out.add(t.chapterId);
-    }
-    return out;
 });
 
 watch(
@@ -658,6 +641,9 @@ const writtenCounts = computed<ReadonlyMap<string, number>>(() => {
     }
     return map;
 });
+/** 章号前的小圆点：写到这一章（朱砂）、正看着这一章（强调色）；两样都是时只标写到。 */
+const markOf = (chapterId: string): "now" | "current" | null => (props.nowChapter === chapterId ? "now" : selectedChapterId.value === chapterId ? "current" : null);
+const markLabel = (chapterId: string): string => (markOf(chapterId) === "now" ? bt("writtenUpToHere") : bt("current"));
 const wordCountFormat = new Intl.NumberFormat();
 const wordsText = (chapter: string): string => {
     const count = props.words?.(chapter) ?? null;
@@ -683,12 +669,7 @@ const causalDock = computed(() => {
     const activeTellingId = s.kind === "telling" ? s.id : null;
     return buildCausalDock(idx.value, data.value, bid, activeTellingId);
 });
-const rulerThin = computed(() => narrow.value);
-const rulerInset = computed(() => (hasChapters.value ? (rulerThin.value ? RULER.thin : RULER.size) : 0));
-/** 横排时章号条在章列上面，紧挨着与它同一条横轴的节奏带与章列；纵排贴右边。 */
-const rulerTop = computed(() => (dir.value === "horizontal" ? rulerInset.value : 0));
-const rulerRight = computed(() => (dir.value === "vertical" ? rulerInset.value : 0));
-const dockCompact = computed(() => canvasW.value - rulerRight.value - (editOpen.value && dockSide.value === "right" ? editInset.value : 0) <= 820);
+const dockCompact = computed(() => canvasW.value - (editOpen.value && dockSide.value === "right" ? editInset.value : 0) <= 820);
 const measuredDockH = ref(0);
 function measureCausalDockHeight() {
     const el = canvasRef.value?.querySelector<HTMLElement>("[data-ba-causal-dock]");
@@ -752,15 +733,6 @@ const hBoard = computed(() => {
     return {slots, byChapter, totalW: Math.max(x + BOARD_PAD_X, 320)};
 });
 
-/** 章号条。视野每滚一格都变，由它自己读：写进这个组件的模板，横滚一格就要把整个画布重画一遍。 */
-type RulerProps = InstanceType<typeof StoryBeatArrangeRuler>["$props"];
-type RulerRest = Omit<RulerProps, "viewportFirst" | "viewportLast" | "viewportStartRatio" | "viewportSpanRatio"> & {readonly onJumpVolume?: (volumeId: string) => void};
-const ViewportRuler: FunctionalComponent<RulerRest> = (_, {attrs}) => {
-    const {first, last, startRatio, spanRatio} = viewportRange.value;
-    return h(StoryBeatArrangeRuler, {...(attrs as unknown as RulerProps), viewportFirst: first, viewportLast: last, viewportStartRatio: startRatio, viewportSpanRatio: spanRatio});
-};
-ViewportRuler.inheritAttrs = false;
-
 /** 多视角左边吸住的视角名一列的宽，与 `StoryBeatArrangeHLanes` 的行头一致。 */
 const LANE_HEAD_W = 216;
 /**
@@ -794,8 +766,11 @@ const axis: ArrangeAxis = {
     get horizontal() {
         return dir.value === "horizontal";
     },
+    get stageH() {
+        return canvasH.value - (dockSide.value === "bottom" ? editInset.value : 0);
+    },
 };
-const hasRhythm = computed(() => slots.rhythm !== undefined && hasChapters.value && dir.value === "horizontal");
+const hasRhythm = computed(() => slots.rhythm !== undefined && hasChapters.value && dir.value === "horizontal" && !isLanes.value);
 const rhythmShown = computed(() => props.rhythmOpen && hasRhythm.value);
 /** 节奏带与跨章伏笔的平移层同步监听 `axis.scrollX`（`axis-planes.ts`），在滚动事件里就写好，与章列同一帧。 */
 function syncAxis() {
@@ -842,7 +817,7 @@ const visibleHSlots = computed<readonly HSlot[]>(() => {
     });
 });
 
-// 纵向长书窗口化：45 章以内全画，超过 45 章按锚点周围渲染 24 章（标尺与跳章可直达任意章）
+// 纵向长书窗口化：45 章以内全画，超过 45 章按锚点周围渲染 24 章（跳章可直达任意章）
 const vAnchorIdx = ref(0);
 const visibleVChapters = computed(() => {
     const chs = shownData.value.chapters;
@@ -852,55 +827,27 @@ const visibleVChapters = computed(() => {
     return {start, end, list: chs.slice(start, end)};
 });
 
-// 标尺视野范围计算
-const viewportRange = computed(() => {
-    const chs = data.value.chapters;
-    const n = chs.length;
-    if (n === 0) return {first: 0, last: 0, startRatio: 0, spanRatio: 1};
+/** 看得见的第一章与最后一章（全书第几个，从 0 起）。 */
+const viewportRange = computed<{readonly first: number; readonly last: number}>(() => {
+    const n = data.value.chapters.length;
+    if (n === 0) return {first: 0, last: 0};
     if (dir.value === "horizontal") {
         if (isLanes.value && hLanesRef.value) return hLanesRef.value.visibleChapterRange();
         const left = scrollX.value;
-        const right = scrollX.value + Math.max(1, viewW.value);
+        const right = left + Math.max(1, viewW.value);
         let first = -1;
         let last = -1;
         for (const s of hBoard.value.slots) {
-            if (s.kind !== "chapter") continue;
-            if (s.x + s.w > left + 24 && s.x < right - 24) {
-                if (first < 0) first = s.index;
-                last = s.index;
-            }
+            if (s.kind !== "chapter" || s.x + s.w <= left + 24 || s.x >= right - 24) continue;
+            if (first < 0) first = s.index;
+            last = s.index;
         }
-        if (first < 0) {
-            first = Math.max(0, Math.min(n - 1, Math.floor(left / (COL_W + COL_GAP))));
-            last = first;
-        }
-        const total = Math.max(1, hBoard.value.totalW);
-        return {
-            first,
-            last,
-            startRatio: Math.max(0, Math.min(1, left / total)),
-            spanRatio: Math.max(0.02, Math.min(1, viewW.value / total)),
-        };
+        if (first >= 0) return {first, last};
+        const near = Math.max(0, Math.min(n - 1, Math.floor(left / (COL_W + COL_GAP))));
+        return {first: near, last: near};
     }
-    // 纵向模式：45 章以内按真实像素滚动比例驱动视野框，超过 45 章按窗口章序号推算
     const first = Math.max(0, Math.min(n - 1, vVisibleFirst.value));
-    const last = Math.max(first, Math.min(n - 1, vVisibleLast.value));
-    // 长书用不到总高，不读：读它会当场排一次版。
-    const sh = n <= 45 ? (scrollRef.value?.scrollHeight ?? 0) : 0;
-    if (sh > viewH.value + 1) {
-        return {
-            first,
-            last,
-            startRatio: Math.max(0, Math.min(1, scrollY.value / sh)),
-            spanRatio: Math.max(0.04, Math.min(1, viewH.value / sh)),
-        };
-    }
-    return {
-        first,
-        last,
-        startRatio: first / Math.max(1, n),
-        spanRatio: Math.max(1 / Math.max(1, n), (last - first + 1) / Math.max(1, n)),
-    };
+    return {first, last: Math.max(first, Math.min(n - 1, vVisibleLast.value))};
 });
 
 const vVisibleFirst = ref(0);
@@ -1252,41 +1199,11 @@ function onBoardScroll() {
     if (dir.value === "vertical") updateVerticalVisible();
 }
 
-function onRulerJump(chapterId: string) {
-    scrollToChapter(chapterId, true);
-}
-
-/** 卷名：跳到这一卷的第一章；空卷没有章，滚到它的占位。 */
-function onRulerJumpVolume(volumeId: string) {
+/** 跳到这一卷的第一章；空卷没有章，滚到它的占位。 */
+function jumpToVolume(volumeId: string) {
     const first = data.value.chapters.find((chapter) => chapter.volumeId === volumeId);
     if (first) scrollToChapter(first.id, true);
     else scrollToVolume(volumeId, true);
-}
-
-function onRulerScrub(ratio: number) {
-    const sc = scrollRef.value;
-    if (!sc) return;
-    const clamped = Math.max(0, Math.min(1, ratio));
-    if (dir.value === "horizontal") {
-        const total = isLanes.value && hLanesRef.value ? hLanesRef.value.totalWidth() : hBoard.value.totalW;
-        const max = Math.max(0, total - sc.clientWidth);
-        const target = clamped * max;
-        sc.scrollLeft = target;
-        scrollX.value = target;
-    } else {
-        const chs = data.value.chapters;
-        if (chs.length === 0) return;
-        if (chs.length <= 45) {
-            const max = Math.max(0, sc.scrollHeight - sc.clientHeight);
-            const target = clamped * max;
-            sc.scrollTop = target;
-            scrollY.value = target;
-            updateVerticalVisible();
-            return;
-        }
-        const targetIdx = Math.max(0, Math.min(chs.length - 1, Math.round(clamped * (chs.length - 1))));
-        scrollToChapter(chs[targetIdx]!.id, false);
-    }
 }
 
 function stepChapterNav(delta: -1 | 1) {
@@ -1308,6 +1225,7 @@ function goChapter(chapterId: string) {
 const activeChapterId = computed<string | null>(() => activeNavChapter.value?.id ?? null);
 /** 一章里讲了几拍（同一拍讲两次算两次），节奏带用。 */
 const beatsIn = (chapterId: string): number => (data.value.cards.get(chapterId) ?? []).reduce((sum, card) => sum + card.rows.length, 0);
+const writtenIn = (chapterId: string): number => writtenCounts.value.get(chapterId) ?? 0;
 const untoldCount = computed(() => data.value.untold.length);
 defineExpose({goChapter, scrollToChapter, activeChapterId, untoldCount});
 
@@ -2498,19 +2416,15 @@ function cycleRegion(reverse: boolean) {
     const regions: HTMLElement[] = [];
     const head = root.querySelector<HTMLElement>("[data-ba-region='head']");
     const canvas = root.querySelector<HTMLElement>("[data-ba-region='canvas']");
-    const ruler = hasChapters.value ? root.querySelector<HTMLElement>("[data-ba-region='ruler']") : null;
     const side = sideOpen.value ? (sideRoot()?.querySelector<HTMLElement>("[data-ba-region='side']") ?? null) : null;
     if (head) regions.push(head);
     if (canvas) regions.push(canvas);
-    if (ruler) regions.push(ruler);
     if (side) regions.push(side);
     if (regions.length === 0) return;
     const cur = regions.findIndex((r) => r.contains(document.activeElement));
     const next = regions[(cur + (reverse ? -1 : 1) + regions.length) % regions.length]!;
     if (next === side) {
         sideRef.value?.focusRow(sel.value?.kind === "pool" ? sel.value.id : null);
-    } else if (next === ruler) {
-        ruler.querySelector<HTMLElement>("[data-ba-ruler-track]")?.focus({preventScroll: true});
     } else if (next === canvas) {
         if (sel.value && sel.value.kind !== "pool") focusSelSoon();
         else if (navItems.value[0]) selectAndReveal({kind: navItems.value[0].kind, id: navItems.value[0].id}, true);
@@ -2874,23 +2788,36 @@ const pickQuery = ref("");
 const pickActive = ref<string | null>(null);
 const PICK_TITLE: Readonly<Record<PickMode, string>> = {get tell() { return bt("whichChapterToTellItIn"); }, get retell() { return bt("whichChapterToTellItIn2"); }, get move() { return bt("whichChapterToMoveItTo"); }, get jump() { return bt("whichChapterToJumpTo"); }};
 
+/** 跳到时卷自己也是一项，点了到这一卷的第一章；讲进、挪到只能选章，卷名写在每一章的右边。 */
+const VOLUME_PICK = "volume:";
 const pickItems = computed<QuickPickItem[]>(() => {
     const q = pickQuery.value.trim();
     const D = data.value;
+    const jump = chapterPick.value?.mode === "jump";
     const from = chapterPick.value?.ids[0] ? D.tellingById.get(chapterPick.value.ids[0])?.chapterId : null;
-    return D.groups.flatMap((g) =>
-        g.chapters
-            .filter((c) => !q || `${c.label}${c.title}${c.order}`.includes(q))
-            .map((c) => ({
+    const tellingsIn = (chapterId: string): number => (D.cards.get(chapterId) ?? []).reduce((n, card) => n + card.rows.length, 0);
+    return D.groups.flatMap((g) => {
+        const volume = g.volume ? `${g.volume.label}${g.volume.title ? ` · ${g.volume.title}` : ""}` : "";
+        const wholeVolume = jump && volume.includes(q);
+        const chapters = g.chapters
+            .filter((c) => !q || wholeVolume || `${c.label}${c.title}${c.order}`.includes(q))
+            .map((c): QuickPickItem => ({
                 id: c.id,
                 label: `${c.label}${c.title ? `  ${c.title}` : ""}`,
-                category: g.volume ? `${g.volume.label}${g.volume.title ? ` ${g.volume.title}` : ""}` : "",
-                description: bt("tellings4", {value: (D.cards.get(c.id) ?? []).reduce((n, card) => n + card.rows.length, 0), value2: c.id === from ? bt("itIsHereNow") : ""}),
-            })),
-    );
+                category: jump ? "" : volume,
+                description: bt("tellings4", {value: tellingsIn(c.id), value2: c.id === from ? bt("itIsHereNow") : ""}),
+            }));
+        if (!jump || g.volume === null || (chapters.length === 0 && !wholeVolume)) return chapters;
+        return [{
+            id: `${VOLUME_PICK}${g.volume.id}`,
+            label: volume,
+            iconClass: "i-lucide-book-marked",
+            description: bt("chaptersTellings", {n: g.chapters.length, totalTellings: g.chapters.reduce((n, c) => n + tellingsIn(c.id), 0)}),
+        }, ...chapters];
+    });
 });
 watch(pickItems, (list) => {
-    if (!list.some((x) => x.id === pickActive.value)) pickActive.value = list[0]?.id ?? null;
+    if (!list.some((x) => x.id === pickActive.value)) pickActive.value = (list.find((x) => !x.id.startsWith(VOLUME_PICK)) ?? list[0])?.id ?? null;
 });
 
 function openPick(mode: PickMode, ids: readonly string[]) {
@@ -2909,7 +2836,9 @@ function acceptPick(chapterId: string) {
     if (!p) return;
     const at: TellAt = {chapterId, beforeId: null};
     const asCard = sel.value?.kind === "card";
-    if (p.mode === "jump") {
+    if (p.mode === "jump" && chapterId.startsWith(VOLUME_PICK)) {
+        jumpToVolume(chapterId.slice(VOLUME_PICK.length));
+    } else if (p.mode === "jump") {
         sel.value = {kind: "chapter", id: chapterId};
         scrollToChapter(chapterId, true);
         focusSelSoon();
@@ -3080,19 +3009,18 @@ const editWorldView = computed(() => buildWorldView(idx.value, editWorldId.value
 const editTimes = computed(() => timesOfWorld(idx.value, editWorldId.value));
 const dockSide = computed<"right" | "bottom">(() => (canvasW.value >= 980 ? "right" : "bottom"));
 const editInset = computed(() =>
-    editOpen.value ? (dockSide.value === "right" ? EDIT.w + EDIT.gap * 2 : Math.round(Math.max(240, canvasH.value - rulerTop.value) * 0.52)) : 0,
+    editOpen.value ? (dockSide.value === "right" ? EDIT.w + EDIT.gap * 2 : Math.round(Math.max(240, canvasH.value) * 0.52)) : 0,
 );
 const dockStyle = computed(() =>
     dockSide.value === "right"
-        ? {top: `${rulerTop.value}px`, right: `${rulerRight.value}px`, bottom: "0px", width: `${editInset.value}px`}
-        : {left: "0px", right: `${rulerRight.value}px`, bottom: "0px", height: `${editInset.value}px`},
+        ? {top: "0px", right: "0px", bottom: "0px", width: `${editInset.value}px`}
+        : {left: "0px", right: "0px", bottom: "0px", height: `${editInset.value}px`},
 );
 const stageStyle = computed(() => ({
-    marginRight: `${rulerRight.value + (dockSide.value === "right" ? editInset.value : 0)}px`,
-    marginTop: `${rulerTop.value}px`,
+    marginRight: `${dockSide.value === "right" ? editInset.value : 0}px`,
     marginBottom: `${dockSide.value === "bottom" ? editInset.value : 0}px`,
 }));
-const editMaxH = computed(() => Math.max(240, (dockSide.value === "right" ? canvasH.value - rulerTop.value : editInset.value) - 2 * EDIT.gap));
+const editMaxH = computed(() => Math.max(240, (dockSide.value === "right" ? canvasH.value : editInset.value) - 2 * EDIT.gap));
 
 type EditPickKind = "cause" | "effect" | "scene" | "after" | "before" | "same";
 const editPick = shallowRef<{readonly kind: EditPickKind; readonly beatId: string} | null>(null);
@@ -3557,7 +3485,6 @@ const rootData = computed(() => ({
     "data-ba-edit-open": editOpen.value ? "true" : "false",
     "data-ba-pov-edit-open": povEditOpen.value ? "true" : "false",
     "data-ba-chapters": String(data.value.chapters.length),
-    "data-ba-compact-head": narrowTopbar.value ? "true" : "false",
 }));
 
 let resizeObserver: ResizeObserver | null = null;
@@ -3665,7 +3592,7 @@ watch(scrollRef, (el, prev) => {
     }
 });
 
-watch([dir, rulerInset, editInset, causalDock, dockCompact], () => {
+watch([dir, editInset, causalDock, dockCompact], () => {
     void nextTick(() => {
         measureLayout();
         if (dir.value === "vertical") updateVerticalVisible();
@@ -3833,9 +3760,9 @@ function onChapterHeadClick(chapterId: string) {
         @keydown="onRootKeydown"
         @pointerdown.capture="onRootPointerDown"
     >
-        <!-- 顶栏三组（承袭旧版 .sa-head：左组在看什么、中组怎么看、右组动作；不足 1080 宽时中组收进“视图”） -->
+        <!-- 顶栏一行：左边在看什么，右边“视图”、动作 -->
         <header class="sba-head" data-ba-region="head">
-            <!-- 左组：返回键 + 章导航 + 静态计数（截图点击点） -->
+            <!-- 左段：返回键 + 章导航 + 静态计数（截图点击点） -->
             <div class="sba-head-group is-context">
                 <Transition name="sba-fade">
                     <Button
@@ -3874,7 +3801,7 @@ function onChapterHeadClick(chapterId: string) {
                     >
                         <span class="sba-ch-jump-n">{{ activeNavChapter?.label }}</span>
                         <span v-if="activeNavChapter?.title" class="sba-ch-jump-t">{{ activeNavChapter.title }}</span>
-                        <span class="i-lucide-chevrons-up-down sba-ch-jump-ico" aria-hidden="true" />
+                        <span class="i-lucide-chevron-down sba-ch-jump-ico" aria-hidden="true" />
                     </Button>
                     <IconButton
                         size="xs"
@@ -3897,99 +3824,15 @@ function onChapterHeadClick(chapterId: string) {
                 <span class="sba-idle-anchor" data-ba-topbar-idle aria-hidden="true" />
             </div>
 
-            <!-- 中组：怎么看（方向、单轴/多视角、视角线、按标签穿线、图例；不足 1080 宽收进“视图”浮层） -->
-            <div class="sba-head-group is-view">
-                <template v-if="!narrowTopbar">
-                    <ViewSwitch :model-value="dirChoice" :options="directionOptions" size="sm" focus-ring="inset" :aria-label="bt('direction')" data-ba-dir-choice @update:model-value="(v) => (dirChoice = v as DirChoice)" />
-                    <template v-if="dir === 'horizontal' && hasChapters && hasPerspectives">
-                        <span class="sba-head-sep" aria-hidden="true" />
-                        <ViewSwitch :model-value="layout" :options="layoutOptions" size="sm" focus-ring="inset" :aria-label="bt('horizontalLayout')" data-ba-layout-choice @update:model-value="(v) => (layout = v as ArrangeLayout)" />
-                        <Button
-                            v-if="isLanes"
-                            size="xs"
-                            variant="ghost"
-                            focus-ring="inset"
-                            :icon-class="lanesExpandedAll ? 'i-lucide-chevrons-down-up' : 'i-lucide-chevrons-up-down'"
-                            :title="lanesExpandedAll ? bt('collapseAllCards') : bt('expandAllCards')"
-                            data-ba-lanes-expand-all
-                            @click="toggleLanesExpandAll"
-                            >{{ lanesExpandedAll ? bt("collapseAll") : bt("expandAll") }}</Button
-                        >
-                    </template>
-                    <Button
-                        v-if="dir === 'vertical' && hasChapters && railPacking.tracks.length > 0"
-                        size="xs"
-                        :variant="showPovLine ? 'secondary' : 'ghost'"
-                        focus-ring="inset"
-                        icon-class="i-lucide-git-commit-vertical"
-                        :aria-pressed="showPovLine"
-                        class="nbook-toggle" data-ba-povline-toggle
-                        @click="showPovLine = !showPovLine"
-                        >{{ bt("povLines") }}</Button
-                    >
-                    <Button
-                        v-if="hasRhythm"
-                        size="xs"
-                        :variant="props.rhythmOpen ? 'secondary' : 'ghost'"
-                        focus-ring="inset"
-                        icon-class="i-lucide-chart-column"
-                        :aria-pressed="props.rhythmOpen"
-                        :title="bt('wordsBeatsAndForeshadowingPer')"
-                        class="nbook-toggle" data-ba-rhythm-toggle
-                        @click="emit('update:rhythm-open', !props.rhythmOpen)"
-                        >{{ bt("rhythmBand") }}</Button
-                    >
-                    <span v-if="hasChapters && tagSummaries.length > 0" class="sba-thread-ctrl">
-                        <DropdownMenu :items="threadMenuItems" align="center" @select="onThreadSelect">
-                            <Button
-                                size="xs"
-                                :variant="activeThread ? 'secondary' : 'ghost'"
-                                focus-ring="inset"
-                                class="sba-thread-btn"
-                                :class="{'is-on': Boolean(activeThread)}"
-                                :style="activeThread ? {'--thread-hue': activeThread.hue} : undefined"
-                                data-ba-thread-btn
-                            >
-                                <span v-if="activeThread" class="sba-thread-dot" aria-hidden="true" />
-                                <span v-else class="i-lucide-route sba-thread-ico" aria-hidden="true" />
-                                <span class="sba-thread-lbl">{{ activeThread ? activeThread.tagName : bt("threads") }}</span>
-                                <span class="i-lucide-chevron-down sba-thread-caret" aria-hidden="true" />
-                            </Button>
-                            <template #item-right="{item}">
-                                <span v-if="tagSummaryById.has(item.id)" class="sba-thread-item-meta">
-                                    <span class="sba-thread-item-dot" :style="{background: tagSummaryById.get(item.id)!.hue}" aria-hidden="true" />
-                                    <span>{{ tagSummaryById.get(item.id)!.cardCount }}</span>
-                                </span>
-                            </template>
-                        </DropdownMenu>
-                        <IconButton
-                            v-if="activeThread"
-                            size="xs"
-                            focus-ring="inset"
-                            icon-class="i-lucide-x"
-                            :aria-label="bt('turnThreadsOff')"
-                            :title="bt('turnThreadsOff')"
-                            data-ba-thread-clear
-                            @click="threadTagId = null"
-                        />
-                    </span>
-                    <span ref="legendBtnRef" class="sba-anchor-wrap">
-                        <IconButton
-                            size="xs"
-                            focus-ring="inset"
-                            icon-class="i-lucide-circle-help"
-                            :aria-label="bt('legendAndKeys')"
-                            :title="bt('legendAndKeys2')"
-                            :aria-expanded="legendOpen"
-                            data-ba-legend-toggle
-                            @click="legendOpen = !legendOpen"
-                        />
-                    </span>
-                </template>
-                <span v-else ref="viewBtnRef" class="sba-anchor-wrap">
-                    <Popover :open="viewPopoverOpen" side="bottom" align="center" :label="bt('viewOptions')" @update:open="(v: boolean) => (viewPopoverOpen = v)">
+            <!-- 右段：视图、撤销、重做、新建、侧栏开关（最右固定） -->
+            <div class="sba-head-group is-actions">
+                <span ref="viewBtnRef" class="sba-anchor-wrap">
+                    <Popover :open="viewPopoverOpen" side="bottom" align="end" :label="bt('viewOptions')" @update:open="(v: boolean) => (viewPopoverOpen = v)">
                         <template #trigger>
-                            <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-sliders-horizontal" data-ba-view-btn>{{ bt("view") }}</Button>
+                            <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-sliders-horizontal" data-ba-view-btn>
+                                {{ bt("view") }}
+                                <span class="i-lucide-chevron-down sba-ch-jump-ico" aria-hidden="true" />
+                            </Button>
                         </template>
                         <div class="sba-view-pop" data-ba-view-popover>
                             <div class="sba-view-row">
@@ -4012,31 +3855,18 @@ function onChapterHeadClick(chapterId: string) {
                                     >{{ lanesExpandedAll ? bt("collapseAll") : bt("expandAll") }}</Button
                                 >
                             </div>
+                            <div v-if="hasChapters" class="sba-view-sep" aria-hidden="true" />
+                            <div v-if="hasRhythm" class="sba-view-row">
+                                <span class="sba-view-label" :title="bt('wordsBeatsAndForeshadowingPer')">{{ bt("rhythmBand") }}</span>
+                                <Switch size="sm" :model-value="props.rhythmOpen" :aria-label="bt('rhythmBand')" data-ba-rhythm-toggle @update:model-value="(on) => emit('update:rhythm-open', on)" />
+                            </div>
                             <div v-if="dir === 'vertical' && hasChapters && railPacking.tracks.length > 0" class="sba-view-row">
                                 <span class="sba-view-label">{{ bt("povLines") }}</span>
-                                <Button
-                                    size="xs"
-                                    :variant="showPovLine ? 'secondary' : 'ghost'"
-                                    focus-ring="inset"
-                                    icon-class="i-lucide-git-commit-vertical"
-                                    :aria-pressed="showPovLine"
-                                    class="nbook-toggle" data-ba-povline-toggle
-                                    @click="showPovLine = !showPovLine"
-                                    >{{ showPovLine ? bt("on2") : bt("off") }}</Button
-                                >
+                                <Switch size="sm" :model-value="showPovLine" :aria-label="bt('povLines')" data-ba-povline-toggle @update:model-value="(on) => (showPovLine = on)" />
                             </div>
-                            <div v-if="hasRhythm" class="sba-view-row">
-                                <span class="sba-view-label">{{ bt("rhythmBand") }}</span>
-                                <Button
-                                    size="xs"
-                                    :variant="props.rhythmOpen ? 'secondary' : 'ghost'"
-                                    focus-ring="inset"
-                                    icon-class="i-lucide-chart-column"
-                                    :aria-pressed="props.rhythmOpen"
-                                    class="nbook-toggle" data-ba-rhythm-toggle
-                                    @click="emit('update:rhythm-open', !props.rhythmOpen)"
-                                    >{{ props.rhythmOpen ? bt("on2") : bt("off") }}</Button
-                                >
+                            <div v-if="hasChapters && $slots.strands" class="sba-view-row">
+                                <span class="sba-view-label">{{ text("arrange.strands.title") }}</span>
+                                <Switch size="sm" :model-value="props.strandsShown" :aria-label="text('arrange.strands.title')" data-ba-strands-show @update:model-value="(on) => emit('update:strands-shown', on)" />
                             </div>
                             <div v-if="hasChapters && tagSummaries.length > 0" class="sba-view-row">
                                 <span class="sba-view-label">{{ bt("threadByTag") }}</span>
@@ -4075,24 +3905,12 @@ function onChapterHeadClick(chapterId: string) {
                                     />
                                 </span>
                             </div>
-                            <div class="sba-view-row">
-                                <Button
-                                    size="xs"
-                                    variant="ghost"
-                                    focus-ring="inset"
-                                    icon-class="i-lucide-circle-help"
-                                    data-ba-legend-toggle
-                                    @click="viewPopoverOpen = false; legendOpen = true"
-                                    >{{ bt("legendAndKeys") }}</Button
-                                >
-                            </div>
+                            <div class="sba-view-sep" aria-hidden="true" />
+                            <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-circle-help" class="sba-view-legend" data-ba-legend-toggle @click="viewPopoverOpen = false; legendOpen = true">{{ bt("legendAndKeys") }}</Button>
                         </div>
                     </Popover>
                 </span>
-            </div>
-
-            <!-- 右组：撤销、重做、新建、侧栏开关（最右固定） -->
-            <div class="sba-head-group is-actions">
+                <span class="sba-head-sep" aria-hidden="true" />
                 <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-undo-2" :aria-label="bt('undo2')" :title="bt('undoCtrlZ')" :disabled="!canUndo" data-ba-undo @click="doUndo" />
                 <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-redo-2" :aria-label="bt('redo')" :title="bt('redoCtrlShiftZ')" :disabled="!canRedo" data-ba-redo @click="doRedo" />
                 <DropdownMenu :items="newMenuItems" align="end" @select="onNewMenuSelect">
@@ -4132,14 +3950,13 @@ function onChapterHeadClick(chapterId: string) {
         >
             <template #panel-canvas>
                 <div ref="canvasRef" class="sba-canvas" data-ba-canvas>
-                    <!-- 画布舞台：扣掉上/右章号条与编辑窗停靠位，因果浮条与滚动区都不被章号条或编辑窗遮挡 -->
+                    <!-- 画布舞台：扣掉编辑窗停靠位，因果浮条与滚动区不被它遮挡 -->
                     <div class="sba-stage" :style="stageStyle" data-ba-region="canvas">
                         <Transition name="nb-ui-expand">
                             <div v-if="rhythmShown" class="nb-ui-expand sba-rhythm-slot">
-                                <div class="sba-axis-clip" @wheel="onAxisWheel"><slot name="rhythm" :axis="axis" :beats="beatsIn" /></div>
+                                <div class="sba-axis-clip" @wheel="onAxisWheel"><slot name="rhythm" :axis="axis" :beats="beatsIn" :written="writtenIn" /></div>
                             </div>
                         </Transition>
-                        <div v-if="hasChapters && $slots.strands && props.strandsEdge === 'top'" class="sba-strands-slot" data-ba-strands-edge="top" @wheel="onAxisWheel"><slot name="strands" :axis="axis" /></div>
                         <div class="sba-board">
                         <div
                             v-if="hasChapters"
@@ -4165,6 +3982,7 @@ function onChapterHeadClick(chapterId: string) {
                                 :expanded-untold-cards="expandedUntoldCards"
                                 :chapter-counts="chapterCounts"
                                 :has-any-tier1="hasAnyTier1"
+                                :now-chapter="props.nowChapter"
                                 :sel="sel"
                                 :selected-chapter-id="selectedChapterId"
                                 :kbd-mode="kbdMode"
@@ -4225,7 +4043,6 @@ function onChapterHeadClick(chapterId: string) {
                                         class="sba-h-col"
                                         :class="{
                                             'is-current': selectedChapterId === slot.chapter.id,
-                                            'is-now': props.nowChapter === slot.chapter.id,
                                             'is-head-selected': sel?.kind === 'chapter' && sel.id === slot.chapter.id,
                                             'is-kbd': kbdMode && sel?.kind === 'chapter' && sel.id === slot.chapter.id,
                                             'is-drop-target': dragTargetChapterId === slot.chapter.id,
@@ -4233,7 +4050,7 @@ function onChapterHeadClick(chapterId: string) {
                                         :style="{left: `${slot.x}px`, width: `${slot.w}px`}"
                                         :data-ba-chapter-col="slot.chapter.id"
                                     >
-                                        <!-- 列头三行：卷名与章号、章名、段数与字数 -->
+                                        <!-- 章头：每卷第一章上面一行卷名；章号、章名与悬停才出的操作；段数、已写与字数 -->
                                         <header
                                             class="sba-col-head"
                                             :data-ba-chapter-head="slot.chapter.id"
@@ -4243,8 +4060,7 @@ function onChapterHeadClick(chapterId: string) {
                                             @click="onChapterHeadClick(slot.chapter.id)"
                                             @contextmenu="onChapterMenu($event, slot.chapter.id)"
                                         >
-                                            <!-- 每卷第一章印卷名（不重复），后面跟章号；换世界线处印世界线小标 -->
-                                            <div class="sba-col-tier1">
+                                            <div v-if="hasVolumes" class="sba-col-eyebrow">
                                                 <div
                                                     v-if="slot.isVolFirst && slot.volume"
                                                     class="sba-vol-tag"
@@ -4269,47 +4085,11 @@ function onChapterHeadClick(chapterId: string) {
                                                     </span>
                                                     <span v-else-if="slot.volume.title" class="sba-vol-t">{{ slot.volume.title }}</span>
                                                 </div>
-                                                <span class="sba-col-num">{{ slot.chapter.label }}</span>
-                                                <span
-                                                    v-if="decor.chapterWorlds.get(slot.chapter.id)?.showOnHead"
-                                                    class="sba-ch-world"
-                                                    :title="bt('isToldFromHereOn', {value: decor.chapterWorlds.get(slot.chapter.id)!.worldName})"
-                                                    data-ba-chapter-world
-                                                >
-                                                    <span class="i-lucide-git-branch sba-ch-world-ico" aria-hidden="true" />
-                                                    {{ decor.chapterWorlds.get(slot.chapter.id)!.worldName }}
-                                                </span>
-                                                <span v-if="!(renaming?.kind === 'volume' && renaming.id === slot.volume?.id && slot.isVolFirst)" class="sba-col-ops">
-                                                    <span v-if="store.pendingChapterOps.value.has(slot.chapter.id)" class="sba-col-pending" data-ba-ch-pending>{{ bt("editing") }}</span>
-                                                    <span v-if="selectedChapterId === slot.chapter.id" class="sba-col-cur">{{ bt("current") }}</span>
-                                                    <IconButton
-                                                        size="xs"
-                                                        focus-ring="inset"
-                                                        icon-class="i-lucide-plus"
-                                                        class="sba-col-op"
-                                                        tabindex="-1"
-                                                        :aria-label="bt('tellABeatInThisChapter')"
-                                                        :title="bt('tellABeatIn', {label: slot.chapter.label})"
-                                                        data-ba-nodrag
-                                                        :data-ba-col-add="slot.chapter.id"
-                                                        @click.stop="openColAddPick(slot.chapter.id)"
-                                                    />
-                                                    <IconButton
-                                                        size="xs"
-                                                        focus-ring="inset"
-                                                        icon-class="i-lucide-ellipsis"
-                                                        class="sba-col-op"
-                                                        tabindex="-1"
-                                                        :aria-label="bt('chapterActions')"
-                                                        :title="bt('chapterActions')"
-                                                        data-ba-nodrag
-                                                        :data-ba-ch-more="slot.chapter.id"
-                                                        @click.stop="onChapterMenu($event, slot.chapter.id)"
-                                                    />
-                                                </span>
                                             </div>
 
-                                            <div class="sba-col-tier2">
+                                            <div class="sba-col-line">
+                                                <span v-if="markOf(slot.chapter.id)" class="sba-ch-mark" :class="`is-${markOf(slot.chapter.id)}`" role="img" :aria-label="markLabel(slot.chapter.id)" :title="markLabel(slot.chapter.id)" :data-ba-ch-mark="markOf(slot.chapter.id)" />
+                                                <span class="sba-col-num">{{ slot.chapter.label }}</span>
                                                 <span v-if="renaming?.kind === 'chapter' && renaming.id === slot.chapter.id" class="sba-rename-wrap">
                                                     <Input
                                                         v-model="renameText"
@@ -4324,19 +4104,57 @@ function onChapterHeadClick(chapterId: string) {
                                                         @blur="commitRename"
                                                     />
                                                 </span>
-                                                <span
-                                                    v-else
-                                                    class="sba-col-title"
-                                                    :class="{'is-empty': !slot.chapter.title}"
-                                                    :title="slot.chapter.title || bt('doubleClickToNameTheChapter')"
-                                                    @dblclick.stop="startRename('chapter', slot.chapter.id)"
-                                                    >{{ slot.chapter.title || bt("untitled") }}</span
-                                                >
+                                                <template v-else>
+                                                    <span
+                                                        class="sba-col-title"
+                                                        :class="{'is-empty': !slot.chapter.title}"
+                                                        :title="slot.chapter.title || bt('doubleClickToNameTheChapter')"
+                                                        @dblclick.stop="startRename('chapter', slot.chapter.id)"
+                                                        >{{ slot.chapter.title || bt("untitled") }}</span
+                                                    >
+                                                    <span class="sba-col-ops">
+                                                        <IconButton
+                                                            size="xs"
+                                                            focus-ring="inset"
+                                                            icon-class="i-lucide-plus"
+                                                            class="sba-col-op"
+                                                            tabindex="-1"
+                                                            :aria-label="bt('tellABeatInThisChapter')"
+                                                            :title="bt('tellABeatIn', {label: slot.chapter.label})"
+                                                            data-ba-nodrag
+                                                            :data-ba-col-add="slot.chapter.id"
+                                                            @click.stop="openColAddPick(slot.chapter.id)"
+                                                        />
+                                                        <IconButton
+                                                            size="xs"
+                                                            focus-ring="inset"
+                                                            icon-class="i-lucide-ellipsis"
+                                                            class="sba-col-op"
+                                                            tabindex="-1"
+                                                            :aria-label="bt('chapterActions')"
+                                                            :title="bt('chapterActions')"
+                                                            data-ba-nodrag
+                                                            :data-ba-ch-more="slot.chapter.id"
+                                                            @click.stop="onChapterMenu($event, slot.chapter.id)"
+                                                        />
+                                                    </span>
+                                                </template>
                                             </div>
-                                            <div class="sba-col-tier3">
-                                                    <span class="sba-col-count" :data-ba-ch-count="slot.chapter.id">{{ bt("tellings3", {count: chapterCounts.get(slot.chapter.id) ?? 0}) }}</span>
-                                                <span v-if="writtenCounts.has(slot.chapter.id)" class="sba-col-written">{{ bt("writtenTellings", {count: writtenCounts.get(slot.chapter.id) ?? 0}) }}</span>
-                                                <span class="sba-col-words">{{ wordsText(slot.chapter.id) }}</span>
+
+                                            <div class="sba-col-facts">
+                                                <span class="sba-col-count" :data-ba-ch-count="slot.chapter.id">{{ bt("tellings3", {count: chapterCounts.get(slot.chapter.id) ?? 0}) }}</span>
+                                                <span v-if="writtenCounts.has(slot.chapter.id)">{{ bt("writtenTellings", {count: writtenCounts.get(slot.chapter.id) ?? 0}) }}</span>
+                                                <span v-if="wordsText(slot.chapter.id)">{{ wordsText(slot.chapter.id) }}</span>
+                                                <span v-if="store.pendingChapterOps.value.has(slot.chapter.id)" class="sba-col-pending" data-ba-ch-pending>{{ bt("editing") }}</span>
+                                                <span
+                                                    v-if="decor.chapterWorlds.get(slot.chapter.id)?.showOnHead"
+                                                    class="sba-ch-world"
+                                                    :title="bt('isToldFromHereOn', {value: decor.chapterWorlds.get(slot.chapter.id)!.worldName})"
+                                                    data-ba-chapter-world
+                                                >
+                                                    <span class="i-lucide-git-branch sba-ch-world-ico" aria-hidden="true" />
+                                                    {{ decor.chapterWorlds.get(slot.chapter.id)!.worldName }}
+                                                </span>
                                             </div>
                                         </header>
 
@@ -4380,6 +4198,7 @@ function onChapterHeadClick(chapterId: string) {
                                             </template>
                                             <div v-else class="sba-empty-col" :data-ba-empty="slot.chapter.id" @click="onChapterHeadClick(slot.chapter.id)">{{ bt("anEmptyChapter") }}</div>
                                         </div>
+                                        <div class="sba-col-fade" aria-hidden="true" />
                                     </section>
 
                                     <!-- 新建的空卷占位列 -->
@@ -4523,6 +4342,7 @@ function onChapterHeadClick(chapterId: string) {
                                                 @click="onChapterHeadClick(ch.id)"
                                                 @contextmenu="onChapterMenu($event, ch.id)"
                                             >
+                                                <span v-if="markOf(ch.id)" class="sba-ch-mark" :class="`is-${markOf(ch.id)}`" role="img" :aria-label="markLabel(ch.id)" :title="markLabel(ch.id)" :data-ba-ch-mark="markOf(ch.id)" />
                                                 <span class="sba-col-num">{{ ch.label }}</span>
                                                 <span v-if="renaming?.kind === 'chapter' && renaming.id === ch.id" class="sba-rename-wrap">
                                                     <Input
@@ -4545,8 +4365,11 @@ function onChapterHeadClick(chapterId: string) {
                                                         {{ decor.chapterWorlds.get(ch.id)!.worldName }}
                                                     </span>
                                                     <span v-if="store.pendingChapterOps.value.has(ch.id)" class="sba-col-pending" data-ba-ch-pending>{{ bt("editing") }}</span>
-                                                    <span v-if="selectedChapterId === ch.id" class="sba-col-cur">{{ bt("current") }}</span>
-                                                    <span class="sba-col-count" :data-ba-ch-count="ch.id">{{ bt("tellings3", {count: chapterCounts.get(ch.id) ?? 0}) }}</span>
+                                                    <span class="sba-col-facts">
+                                                        <span class="sba-col-count" :data-ba-ch-count="ch.id">{{ bt("tellings3", {count: chapterCounts.get(ch.id) ?? 0}) }}</span>
+                                                        <span v-if="writtenCounts.has(ch.id)">{{ bt("writtenTellings", {count: writtenCounts.get(ch.id) ?? 0}) }}</span>
+                                                        <span v-if="wordsText(ch.id)">{{ wordsText(ch.id) }}</span>
+                                                    </span>
                                                     <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-plus" :aria-label="bt('tellABeatInThisChapter')" data-ba-nodrag :data-ba-col-add="ch.id" @click.stop="openColAddPick(ch.id)" />
                                                     <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-ellipsis" :aria-label="bt('chapterActions')" data-ba-nodrag :data-ba-ch-more="ch.id" @click.stop="onChapterMenu($event, ch.id)" />
                                                 </template>
@@ -4667,6 +4490,7 @@ function onChapterHeadClick(chapterId: string) {
                                                 @click="onChapterHeadClick(ch.id)"
                                                 @contextmenu="onChapterMenu($event, ch.id)"
                                             >
+                                                <span v-if="markOf(ch.id)" class="sba-ch-mark" :class="`is-${markOf(ch.id)}`" role="img" :aria-label="markLabel(ch.id)" :title="markLabel(ch.id)" :data-ba-ch-mark="markOf(ch.id)" />
                                                 <span class="sba-col-num">{{ ch.label }}</span>
                                                 <span v-if="renaming?.kind === 'chapter' && renaming.id === ch.id" class="sba-rename-wrap">
                                                     <Input
@@ -4689,8 +4513,11 @@ function onChapterHeadClick(chapterId: string) {
                                                         {{ decor.chapterWorlds.get(ch.id)!.worldName }}
                                                     </span>
                                                     <span v-if="store.pendingChapterOps.value.has(ch.id)" class="sba-col-pending" data-ba-ch-pending>{{ bt("editing") }}</span>
-                                                    <span v-if="selectedChapterId === ch.id" class="sba-col-cur">{{ bt("current") }}</span>
-                                                    <span class="sba-col-count" :data-ba-ch-count="ch.id">{{ bt("tellings3", {count: chapterCounts.get(ch.id) ?? 0}) }}</span>
+                                                    <span class="sba-col-facts">
+                                                        <span class="sba-col-count" :data-ba-ch-count="ch.id">{{ bt("tellings3", {count: chapterCounts.get(ch.id) ?? 0}) }}</span>
+                                                        <span v-if="writtenCounts.has(ch.id)">{{ bt("writtenTellings", {count: writtenCounts.get(ch.id) ?? 0}) }}</span>
+                                                        <span v-if="wordsText(ch.id)">{{ wordsText(ch.id) }}</span>
+                                                    </span>
                                                     <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-plus" :aria-label="bt('tellABeatInThisChapter')" data-ba-nodrag :data-ba-col-add="ch.id" @click.stop="openColAddPick(ch.id)" />
                                                     <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-ellipsis" :aria-label="bt('chapterActions')" data-ba-nodrag :data-ba-ch-more="ch.id" @click.stop="onChapterMenu($event, ch.id)" />
                                                 </template>
@@ -4807,6 +4634,8 @@ function onChapterHeadClick(chapterId: string) {
                             </div>
                         </div>
 
+                        <div v-if="hasChapters && dir === 'vertical'" class="sba-col-fade" aria-hidden="true" />
+
                         <!-- 按标签穿线覆盖层（纯叠加不推开排版，单轴/多视角/纵排通用） -->
                         <StoryBeatArrangeThreadOverlay
                             v-if="hasChapters"
@@ -4844,25 +4673,12 @@ function onChapterHeadClick(chapterId: string) {
                             >
                         </div>
                         </div>
-                        <div v-if="hasChapters && $slots.strands && props.strandsEdge === 'bottom'" class="sba-strands-slot" data-ba-strands-edge="bottom" @wheel="onAxisWheel"><slot name="strands" :axis="axis" /></div>
+                        <div v-if="hasChapters && $slots.strands && props.strandsShown" class="sba-strands-slot" @wheel="onAxisWheel"><slot name="strands" :axis="axis" /></div>
                     </div>
 
                     <!-- 编辑窗停靠位 -->
                     <div :id="editDockId" class="sba-edit-dock" :class="`is-${dockSide}`" :style="dockStyle" data-ba-edit-dock />
 
-                    <!-- 全书章号条：横排贴画布上沿、纵排贴画布右边、窄画布收成 12px 细轨 -->
-                    <ViewportRuler
-                        v-if="hasChapters"
-                        :orientation="dir"
-                        :thin="rulerThin"
-                        :groups="data.groups"
-                        :chapters="data.chapters"
-                        :chapter-counts="chapterCounts"
-                        :selected-beat-chapters="selectedBeatChapters"
-                        @jump="onRulerJump"
-                        @jump-volume="onRulerJumpVolume"
-                        @scrub="onRulerScrub"
-                    />
                 </div>
             </template>
 
@@ -5019,7 +4835,7 @@ function onChapterHeadClick(chapterId: string) {
         />
 
         <!-- 图例与按键表 -->
-        <Popover :open="legendOpen" :anchor="legendAnchor" side="bottom" align="end" :label="bt('legendAndKeys')" @update:open="(v: boolean) => (legendOpen = v)">
+        <Popover :open="legendOpen" :anchor="viewBtnRef" side="bottom" align="end" :label="bt('legendAndKeys')" @update:open="(v: boolean) => (legendOpen = v)">
             <div class="sba-legend" data-ba-legend>
                 <section class="sba-legend-sec">
                     <h4 class="sba-legend-h">{{ bt("keys") }}</h4>
@@ -5044,13 +4860,16 @@ function onChapterHeadClick(chapterId: string) {
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    /* 画布统一消费与编辑区正文一致的洁净纸面（--panel-surface），章列微沉一档，拍卡在列内清晰浮出；穿线与视角轨描边取同一个底色。 */
-    --sba-canvas: var(--panel-surface);
+    /* 顶栏与编辑区正文同一张纸（--panel-surface）；章列铺开的地方微沉一档，不画框，纸片只有拍卡。穿线与视角轨的描边取 --sba-canvas。 */
+    --sba-canvas: color-mix(in srgb, var(--bg-subtle) 52%, var(--panel-surface));
     /* 写到的那一章用朱砂，口径同节奏带与伏笔脉络轴。 */
     --sba-now: var(--status-danger);
-    background: var(--sba-canvas);
+    background: var(--panel-surface);
     color: var(--text-main);
     font-family: var(--font-ui);
+}
+:root[data-nb-appearance="dark"] .sba {
+    --sba-canvas: color-mix(in srgb, var(--bg-main) 72%, var(--panel-surface));
 }
 .sba:focus {
     outline: none;
@@ -5060,25 +4879,23 @@ function onChapterHeadClick(chapterId: string) {
     --nb-layout-motion-move: 0ms;
 }
 
-/* ---- 顶栏三组（承袭旧版 .sa-head） ---- */
+/* ---- 顶栏一行 ---- */
 .sba-head {
     display: flex;
     flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    height: 44px;
+    height: 40px;
     padding: 0 12px;
     overflow: hidden;
     background: var(--panel-surface);
     border-bottom: var(--border-w) solid var(--divider);
     z-index: 10;
 }
-/* 编排景里它就是岛头：与画布同一张纸，底线两端缩进。 */
+/* 编排景里它就是岛头，底线两端缩进。 */
 .sba.is-hosted .sba-head {
     position: relative;
-    height: 46px;
-    background: var(--sba-canvas);
     border-bottom: 0;
 }
 .sba.is-hosted .sba-head::after {
@@ -5105,12 +4922,8 @@ function onChapterHeadClick(chapterId: string) {
 .sba-head-group.is-context {
     flex: 1 1 0;
 }
-.sba-head-group.is-view {
-    flex: 0 0 auto;
-}
 .sba-head-group.is-actions {
-    flex: 1 1 0;
-    justify-content: flex-end;
+    flex: 0 0 auto;
 }
 .sba.is-narrow .sba-head {
     gap: 6px;
@@ -5121,7 +4934,6 @@ function onChapterHeadClick(chapterId: string) {
     overflow: hidden;
 }
 .sba.is-narrow .sba-head-group.is-actions {
-    flex: 0 0 auto;
     gap: 3px;
 }
 .sba.is-narrow .sba-ch-nav {
@@ -5157,7 +4969,7 @@ function onChapterHeadClick(chapterId: string) {
     min-width: 0;
 }
 .sba-ch-jump {
-    max-width: 220px;
+    max-width: 280px;
     gap: 5px;
     padding: 0 7px;
 }
@@ -5213,14 +5025,23 @@ function onChapterHeadClick(chapterId: string) {
 .sba-view-pop {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    min-width: 220px;
+    gap: 8px;
+    min-width: 264px;
+}
+.sba-view-sep {
+    height: var(--border-w);
+    background: var(--divider);
+}
+.sba-view-legend {
+    align-self: flex-start;
+    margin-left: -8px;
 }
 .sba-view-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 16px;
+    min-height: 26px;
 }
 .sba-view-label {
     font-size: var(--text-xs);
@@ -5295,22 +5116,21 @@ function onChapterHeadClick(chapterId: string) {
     overflow: hidden;
     background: var(--sba-canvas);
 }
-/* 尺寸容器：跨章伏笔展开时按它的高收（`ArrangeStrands`）。 */
 .sba-stage {
     position: relative;
-    container-type: size;
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
 }
-/* 章列与浮在它上面的东西（穿线、因果浮条、状态行）；节奏带在它上面，跨章伏笔在它上面或下面，不互相遮挡。 */
+/* 章列与浮在它上面的东西（穿线、因果浮条、状态行）；节奏带在它上面，跨章伏笔在它下面，不互相遮挡。 */
 .sba-board {
     position: relative;
     flex: 1 1 0;
     min-height: 0;
     overflow: hidden;
+    background: var(--sba-canvas);
 }
 .sba-rhythm-slot,
 .sba-strands-slot {
@@ -5350,7 +5170,7 @@ function onChapterHeadClick(chapterId: string) {
     overflow-y: auto;
 }
 
-/* ---- 横向：独立纵滚整列面板（承袭旧版 .sa-h-col） ---- */
+/* ---- 横向：各自纵滚的章列，不画框；列与列之间一根两端留空的发丝线 ---- */
 .sba-h-track {
     position: relative;
     height: 100%;
@@ -5358,65 +5178,46 @@ function onChapterHeadClick(chapterId: string) {
 }
 /* 使用 left 定位而非 left:0 + translateX，避免点击或聚焦右侧列内按钮时浏览器按布局坐标 0 把横向滚动条拉回第 1 章 */
 .sba-h-col {
+    --sba-col-paper: var(--sba-canvas);
     position: absolute;
-    top: 12px;
-    bottom: 12px;
+    top: 4px;
+    bottom: 4px;
     display: flex;
     flex-direction: column;
     contain: layout style;
-    background: color-mix(in srgb, var(--bg-subtle) 64%, var(--panel-surface));
-    border: 1px solid var(--border-color);
+    background: var(--sba-col-paper);
     border-radius: var(--radius-panel);
-    transition:
-        border-color var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-fast) var(--ease-layout),
-        background-color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
-:root[data-nb-appearance="dark"] .sba-h-col {
-    background: color-mix(in srgb, var(--bg-sidebar) 76%, var(--panel-surface));
+/* 画在列与列中间（列距 14px），上下留空，不顶到边。 */
+.sba-h-col::before {
+    content: "";
+    position: absolute;
+    top: 12px;
+    right: -7px;
+    bottom: 16px;
+    width: var(--border-w);
+    background: linear-gradient(to bottom, transparent, var(--border-color) 28px, var(--border-color) calc(100% - 60px), transparent);
+    pointer-events: none;
 }
 /* 整章选中覆层常驻以平滑过渡；列身不设 overflow:hidden，免得描边与键盘光晕在圆角处被裁 */
 .sba-h-col::after,
 .sba-v-ch:not(.is-rail)::after {
     content: "";
     position: absolute;
-    inset: -1px;
+    inset: 0;
     border-radius: inherit;
     box-shadow: inset 0 0 0 0 transparent;
     pointer-events: none;
     z-index: 5;
     transition: box-shadow var(--motion-fast) var(--ease-layout);
 }
-/* “当前”章退回安静中性框，绝不与行/整卡的强调选中撞色抢层级 */
-.sba-h-col.is-current:not(.is-head-selected):not(.is-drop-target),
-.sba-v-ch:not(.is-rail).is-current:not(.is-head-selected):not(.is-drop-target) {
-    border-color: var(--border-strong);
-}
-
-/* 写到的那一章：淡朱砂底与边；作者选中整章时让给强调色。 */
-.sba-h-col.is-now:not(.is-head-selected):not(.is-drop-target) {
-    border-color: color-mix(in srgb, var(--sba-now) 38%, var(--border-color));
-    background: color-mix(in srgb, var(--sba-now) 4%, var(--bg-subtle));
-}
-.sba-h-col.is-now:not(.is-head-selected) .sba-col-num {
-    color: var(--sba-now);
-}
-.sba-h-col.is-now .sba-col-num::before {
-    content: "";
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-right: 5px;
-    border-radius: var(--radius-pill);
-    background: var(--sba-now);
-    vertical-align: 1px;
-}
-
 /* ---- 整章选中（方案 A，因果网同款）：2px 同心强调实框 + 章头浅底 + 极轻列身容器底 ---- */
-.sba-h-col.is-head-selected:not(.is-drop-target),
+.sba-h-col.is-head-selected:not(.is-drop-target) {
+    --sba-col-paper: color-mix(in srgb, var(--accent-main) 3%, var(--sba-canvas));
+}
 .sba-v-ch:not(.is-rail).is-head-selected:not(.is-drop-target) {
-    background: color-mix(in srgb, var(--accent-main) 2.5%, var(--bg-subtle));
-    border-color: var(--accent-main);
+    background: color-mix(in srgb, var(--accent-main) 3%, var(--sba-canvas));
 }
 .sba-h-col.is-head-selected:not(.is-drop-target)::after,
 .sba-v-ch:not(.is-rail).is-head-selected:not(.is-drop-target)::after {
@@ -5424,7 +5225,7 @@ function onChapterHeadClick(chapterId: string) {
 }
 .sba-h-col.is-head-selected .sba-col-head,
 .sba-v-ch.is-head-selected .sba-v-ch-head {
-    background: color-mix(in srgb, var(--accent-main) 11%, var(--bg-panel));
+    background: color-mix(in srgb, var(--accent-main) 9%, transparent);
     border-bottom-color: color-mix(in srgb, var(--accent-main) 28%, var(--divider));
 }
 .sba-h-col.is-head-selected.is-kbd:not(.is-drop-target)::after,
@@ -5440,26 +5241,21 @@ function onChapterHeadClick(chapterId: string) {
 .sba-v-ch.is-head-selected .sba-col-num {
     color: var(--accent-text);
 }
-.sba-h-col.is-head-selected .sba-col-cur,
-.sba-v-ch.is-head-selected .sba-col-cur {
-    background: color-mix(in srgb, var(--accent-main) 14%, transparent);
-    color: var(--accent-text);
-}
-
 .sba-h-col.is-drop-target {
-    border-color: var(--accent-main);
-    background: color-mix(in srgb, var(--accent-main) 5%, var(--bg-subtle));
+    --sba-col-paper: color-mix(in srgb, var(--accent-main) 6%, var(--sba-canvas));
+}
+.sba-h-col.is-drop-target::after {
+    box-shadow: inset 0 0 0 1px var(--accent-main);
 }
 
-/* 列头与列身同一个底，靠两端缩进的细线分开，不另起一块色。 */
+/* 章头与列身同一个底，靠两端缩进的细线分开，不另起一块色。 */
 .sba-col-head {
     position: relative;
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 7px 6px 9px 12px;
-    border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
+    padding: 6px 10px 8px;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
     outline: none;
     cursor: pointer;
     transition:
@@ -5469,37 +5265,79 @@ function onChapterHeadClick(chapterId: string) {
 .sba-col-head::after {
     content: "";
     position: absolute;
-    right: 12px;
+    right: 10px;
     bottom: 0;
-    left: 12px;
+    left: 10px;
     border-bottom: var(--border-w) solid var(--divider);
 }
-.sba-col-tier1 {
+/* 卷名：只有每卷第一列有字，别的列留着同样的高。 */
+.sba-col-eyebrow {
     display: flex;
     align-items: center;
-    gap: 7px;
-    height: 24px;
+    min-height: 18px;
 }
+.sba-col-line {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+}
+/* 操作浮在章名右端，指着这一列时才出：平时章名用满整行。 */
 .sba-col-ops {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    bottom: 0;
     display: inline-flex;
-    flex-shrink: 0;
     align-items: center;
-    gap: 2px;
-    margin-left: auto;
+    padding-left: 18px;
+    background: linear-gradient(to right, transparent, var(--sba-col-paper) 16px);
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
-.sba-col-tier3 {
+.sba-h-col:hover .sba-col-ops,
+.sba-h-col.is-head-selected .sba-col-ops,
+.sba-col-ops:focus-within {
+    opacity: 1;
+}
+@media (hover: none) {
+    .sba-col-ops {
+        position: static;
+        margin-left: auto;
+        padding-left: 0;
+        background: none;
+        opacity: 1;
+    }
+}
+.sba-col-facts {
     display: flex;
     align-items: center;
-    gap: 8px;
     min-height: 16px;
-    padding-right: 6px;
     color: var(--text-muted);
     font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
-}
-.sba-col-words {
-    margin-left: auto;
     white-space: nowrap;
+}
+.sba-col-facts > span:not(:first-child):not(.sba-ch-world):not(.sba-col-pending)::before {
+    content: "·";
+    margin: 0 5px;
+}
+.sba-col-facts > .sba-ch-world,
+.sba-col-facts > .sba-col-pending {
+    margin-left: 8px;
+}
+.sba-ch-mark {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+}
+.sba-ch-mark.is-now {
+    background: var(--sba-now);
+}
+.sba-ch-mark.is-current {
+    background: var(--accent-main);
 }
 .sba-vol-tag {
     display: inline-flex;
@@ -5541,12 +5379,6 @@ function onChapterHeadClick(chapterId: string) {
     opacity: 0.78;
 }
 
-.sba-col-tier2 {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    min-height: 24px;
-}
 .sba-col-num {
     flex-shrink: 0;
     font-size: var(--text-xs);
@@ -5571,23 +5403,9 @@ function onChapterHeadClick(chapterId: string) {
     font-weight: var(--weight-normal);
     color: var(--text-muted);
 }
-.sba-col-tier2 .sba-col-title {
-    font-size: var(--text-lg);
+.sba-col-line .sba-col-title {
+    font-size: var(--text-md);
     line-height: 24px;
-}
-.sba-col-cur {
-    flex-shrink: 0;
-    padding: 0 5px;
-    height: 17px;
-    line-height: 17px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--text-main) 7%, transparent);
-    color: var(--text-secondary);
-    font-size: var(--text-2xs);
-    font-weight: var(--weight-medium);
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout);
 }
 .sba-col-pending {
     flex-shrink: 0;
@@ -5628,11 +5446,24 @@ function onChapterHeadClick(chapterId: string) {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding: 9px 9px 76px;
-    border-radius: 0 0 calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px);
+    padding: 8px 8px 76px;
     display: flex;
     flex-direction: column;
     gap: 2px;
+}
+
+/* 列底的渐隐与列同一个底：下面还有卡时把切开的那张化进纸里，滚到底时下面是空的，看不出来。 */
+/* 拍卡里的文字与标识自己占到 4 层，渐隐要盖在它们上面，否则只有卡的底色淡掉。 */
+.sba-col-fade {
+    position: absolute;
+    z-index: 5;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 48px;
+    border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+    background: linear-gradient(to top, var(--sba-col-paper, var(--sba-canvas)) 22%, transparent);
+    pointer-events: none;
 }
 
 .sba-empty-col {
@@ -5649,8 +5480,8 @@ function onChapterHeadClick(chapterId: string) {
 
 .sba-empty-vol {
     position: absolute;
-    top: 12px;
-    bottom: 12px;
+    top: 10px;
+    bottom: 10px;
     display: flex;
     flex-direction: column;
     border: 1px dashed var(--border-color);
@@ -5731,33 +5562,22 @@ function onChapterHeadClick(chapterId: string) {
     position: relative;
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border-color);
     border-radius: var(--radius-panel);
-    background: var(--bg-subtle);
-    transition:
-        border-color var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-fast) var(--ease-layout),
-        background-color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 .sba-v-ch.is-rail {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: stretch;
-    border: none;
     border-radius: 0;
-    background: transparent;
 }
 .sba-v-ch-frame {
     grid-column: 2;
     grid-row: 1 / span var(--rail-rows, 4);
-    border: 1px solid var(--border-color);
     border-radius: var(--radius-panel);
-    background: var(--bg-subtle);
     pointer-events: none;
     z-index: 0;
-    transition:
-        border-color var(--motion-fast) var(--ease-layout),
-        background-color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 .sba-v-ch-ring {
     grid-column: 2;
@@ -5768,12 +5588,8 @@ function onChapterHeadClick(chapterId: string) {
     z-index: 5;
     transition: box-shadow var(--motion-fast) var(--ease-layout);
 }
-.sba-v-ch.is-rail.is-current:not(.is-head-selected):not(.is-drop-target) .sba-v-ch-frame {
-    border-color: var(--border-strong);
-}
 .sba-v-ch.is-rail.is-head-selected:not(.is-drop-target) .sba-v-ch-frame {
-    background: color-mix(in srgb, var(--accent-main) 2.5%, var(--bg-subtle));
-    border-color: var(--accent-main);
+    background: color-mix(in srgb, var(--accent-main) 3%, var(--sba-canvas));
 }
 .sba-v-ch.is-rail.is-head-selected:not(.is-drop-target) .sba-v-ch-ring {
     box-shadow: inset 0 0 0 2px var(--accent-main);
@@ -5785,8 +5601,8 @@ function onChapterHeadClick(chapterId: string) {
         0 0 0 3px color-mix(in srgb, var(--accent-main) 26%, transparent);
 }
 .sba-v-ch.is-rail.is-drop-target .sba-v-ch-frame {
-    border-color: var(--accent-main);
-    background: color-mix(in srgb, var(--accent-main) 5%, var(--bg-subtle));
+    background: color-mix(in srgb, var(--accent-main) 6%, var(--sba-canvas));
+    box-shadow: inset 0 0 0 1px var(--accent-main);
 }
 .sba-v-ch.is-rail .sba-v-ch-head {
     grid-column: 2;
@@ -5819,8 +5635,10 @@ function onChapterHeadClick(chapterId: string) {
     flex-shrink: 0;
 }
 .sba-v-ch:not(.is-rail).is-drop-target {
-    border-color: var(--accent-main);
-    background: color-mix(in srgb, var(--accent-main) 5%, var(--bg-subtle));
+    background: color-mix(in srgb, var(--accent-main) 6%, var(--sba-canvas));
+}
+.sba-v-ch:not(.is-rail).is-drop-target::after {
+    box-shadow: inset 0 0 0 1px var(--accent-main);
 }
 .sba-v-ch-head {
     display: flex;
@@ -5828,8 +5646,7 @@ function onChapterHeadClick(chapterId: string) {
     gap: 6px;
     padding: 8px 10px;
     border-bottom: 1px solid var(--divider);
-    border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
-    background: color-mix(in srgb, var(--bg-panel) 55%, var(--bg-subtle));
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
     outline: none;
     cursor: pointer;
     transition:
@@ -6095,7 +5912,7 @@ function onChapterHeadClick(chapterId: string) {
     .sba-h-col::after,
     .sba-col-head,
     .sba-col-num,
-    .sba-col-cur,
+    .sba-col-ops,
     .sba-v-ch,
     .sba-v-ch::after,
     .sba-v-ch-frame,

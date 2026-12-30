@@ -26,6 +26,8 @@ export interface ArrangeAxis {
     readonly coveredLeft: number;
     /** 横排时为真；纵排的章不在横轴上，没有同轴可言。 */
     readonly horizontal: boolean;
+    /** 顶栏以下、章列连同节奏带与跨章伏笔一共有多高：跨章伏笔按它定最高到几行。 */
+    readonly stageH: number;
 }
 
 export const centerOf = (chapter: AxisChapter): number => chapter.x + chapter.w / 2;

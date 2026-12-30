@@ -123,8 +123,17 @@ export interface ChapterWorldInfo {
     readonly showOnHead: boolean;
 }
 
+/** 同一章里同名的几张归场卡中的第几张；`sameScene` 是它们都属于同一场戏（被别的段落隔开讲），否则是几场戏重名。 */
+export interface CardPart {
+    readonly at: number;
+    readonly of: number;
+    readonly sameScene: boolean;
+}
+
 export interface CardDecor {
     readonly title: string;
+    /** 本章只有一张叫这个名字的卡时为 null。 */
+    readonly part: CardPart | null;
     readonly place: string;
     readonly pov: string;
     readonly povHue: string | null;
@@ -139,6 +148,8 @@ export interface CardDecor {
 
 export interface RowDecor {
     readonly idea: boolean;
+    /** 这一拍在本章讲了不止一次时，这是第几次、一共几次。 */
+    readonly retold: {readonly at: number; readonly of: number} | null;
     readonly time: string | null;
     readonly tagHue: string | null;
     /** 非整卡补叙（或没归场单拍卡）时在行上标琥珀色补叙。 */
@@ -231,6 +242,13 @@ export function buildArrangeDecor(idx: BeatIndex, data: ArrangeData, timeOf: (i:
 
     for (const ch of data.chapters) {
         const chWorldId = chapterWorlds.get(ch.id)?.worldId ?? null;
+        const namesakes = new Map<string, TellCard[]>();
+        const tellsOf = new Map<string, string[]>();
+        for (const card of data.cards.get(ch.id) ?? []) {
+            const name = card.sceneId === null ? "" : (idx.sceneById.get(card.sceneId)?.title ?? "");
+            if (name !== "") namesakes.set(name, [...(namesakes.get(name) ?? []), card]);
+            for (const row of card.rows) tellsOf.set(row.beat.id, [...(tellsOf.get(row.beat.id) ?? []), row.telling.id]);
+        }
         for (const card of data.cards.get(ch.id) ?? []) {
             const firstBeat = card.rows[0]?.beat;
             if (!firstBeat) continue;
@@ -245,8 +263,10 @@ export function buildArrangeDecor(idx: BeatIndex, data: ArrangeData, timeOf: (i:
             const firstFb = allFlashback ? data.flashback.get(card.rows[0]!.telling.id) : undefined;
             const hues = card.rows.map((r) => firstTagHueOf(idx, r.beat.tags));
             const cardTagHue = hues.find((h) => h !== null) ?? null;
+            const same = namesakes.get(title) ?? [];
             cards.set(card.key, {
                 title,
+                part: same.length > 1 ? {at: same.indexOf(card) + 1, of: same.length, sameScene: same.every((other) => other.sceneId === card.sceneId)} : null,
                 place,
                 pov: pov?.name ?? "",
                 povHue: pov?.hue ?? null,
@@ -274,9 +294,12 @@ export function buildArrangeDecor(idx: BeatIndex, data: ArrangeData, timeOf: (i:
                 const time = timeOf(idx, r.beat);
                 const idea = r.beat.certainty === "idea";
                 const rowWorld = card.sceneId === null ? cardWorld : data.worldCount >= 2 && r.beat.worldId !== firstBeat.worldId ? (idx.worldById.get(r.beat.worldId)?.name ?? "") : "";
-                const hasMeta = rowFlashback || Boolean(rowWorld) || idea || Boolean(time) || Boolean(elsewhere);
+                const tells = tellsOf.get(r.beat.id) ?? [];
+                const retold = tells.length > 1 ? {at: tells.indexOf(r.telling.id) + 1, of: tells.length} : null;
+                const hasMeta = retold !== null || rowFlashback || Boolean(rowWorld) || idea || Boolean(time) || Boolean(elsewhere);
                 rows.set(r.telling.id, {
                     idea,
+                    retold,
                     time,
                     tagHue,
                     flashback: rowFlashback,

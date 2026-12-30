@@ -26,7 +26,6 @@ import type StoryBeatArrangeDock from "../components/beats/StoryBeatArrangeDock.
 import type StoryBeatArrangeHLanes from "../components/beats/StoryBeatArrangeHLanes.vue";
 import type StoryBeatArrangePovEdit from "../components/beats/StoryBeatArrangePovEdit.vue";
 import type StoryBeatArrangeRailGutter from "../components/beats/StoryBeatArrangeRailGutter.vue";
-import type StoryBeatArrangeRuler from "../components/beats/StoryBeatArrangeRuler.vue";
 import type StoryBeatArrangeSide from "../components/beats/StoryBeatArrangeSide.vue";
 import type StoryBeatArrangeThreadOverlay from "../components/beats/StoryBeatArrangeThreadOverlay.vue";
 import type StoryBeatNet from "../components/beats/StoryBeatNet.vue";
@@ -64,7 +63,6 @@ const lanes = {
     renaming: null, lanesExpandedAll: false, activePovFocusId: null, pinnedPovId: null, editingPovId: null, threadHue: null,
 };
 const card = {selectedKind: null, selectedId: null, tabStopKind: null, tabStopId: null, untoldExpanded: false};
-const ruler = {viewportFirst: 1, viewportLast: 2, viewportStartRatio: 0.25, viewportSpanRatio: 0.5};
 const pool = {currentChapterShort: "第 4 章", selectedId: null, dropping: false, over: false, lifted: null};
 const pov = {open: true, peopleOptions: ["沈砚", "陆停", "老周", "阿芜"], placeOptions: ["旧码头", "钟楼", "档案馆"]};
 const edit = {open: true, pickAt: null};
@@ -171,7 +169,7 @@ export const beatFixtures: LabFixture[] = [
         load: async () => (await import("./beat-fixtures")).surfaceFixture((await import("../components/beats/StoryBeatArrange.vue")).default, ["update:direction", "update:layout", "update:side-open"]),
     }),
 
-    defineLabFixture<BeatPartOf<typeof ArrangeRhythm, "words" | "beats" | "nodes">>({
+    defineLabFixture<BeatPartOf<typeof ArrangeRhythm, "words" | "beats" | "written" | "nodes">>({
         component: "ArrangeRhythm",
         scenes: [
             {id: "sample", label: "写到第 42 章：有长有短、一章没读到、后面还没写", input: {props: {axis: sampleAxis(39, 1280), now: "ch-42"}}},
@@ -187,8 +185,9 @@ export const beatFixtures: LabFixture[] = [
             {id: "edge", label: "写到的章在右边视野外：朱砂章签停在边上", input: {props: {...sampleStrands(), axis: sampleAxis(12, 1280)}, model: {scale: "coaxial", open: true}}},
             {id: "book", label: "全书压缩", input: {props: {...sampleStrands(), axis: sampleAxis(39, 1280)}, model: {scale: "book", open: true}}},
             {id: "vertical", label: "画布纵排：只有全书压缩", input: {props: {...sampleStrands(), axis: sampleAxis(1, 560, false)}, model: {scale: "coaxial", open: true}}},
+            {id: "dragged", label: "作者拖矮到两行", input: {props: {...sampleStrands(), axis: sampleAxis(39, 1280)}, model: {scale: "coaxial", open: true, rowsShown: 2}}},
             {id: "folded", label: "收起剩标题条", input: {props: {...sampleStrands(), axis: sampleAxis(39, 1280)}, model: {scale: "coaxial", open: false}}},
-            {id: "empty", label: "还没有伏笔，不能写", input: {props: {...sampleStrands(), lanes: [], axis: sampleAxis(1, 1280), blockedReason: "别的窗口正在改这个世界"}, model: {scale: "coaxial", open: true}}},
+            {id: "empty", label: "还没有伏笔：展不开，也不能写", input: {props: {...sampleStrands(), lanes: [], axis: sampleAxis(1, 1280), blockedReason: "别的窗口正在改这个世界"}, model: {scale: "coaxial", open: true}}},
             {id: "book-english", label: "英文界面", input: {props: {...sampleStrands(), axis: sampleAxis(39, 1280)}, model: {scale: "book", open: true}}},
         ],
         load: async () => (await import("./ArrangeStrandsFixture.vue")).default,
@@ -373,29 +372,6 @@ export const beatFixtures: LabFixture[] = [
                 class: "min-h-24",
                 events: ["hover-pov", "toggle-pov"],
                 runtime: () => ({packing: parts.packing, lifecycles: parts.lifecycles, cards, card: cards[1], chapterOrder: GUTTER_CHAPTER.order}),
-            });
-        },
-    }),
-    defineLabFixture<BeatPartOf<typeof StoryBeatArrangeRuler, "groups" | "chapters" | "chapterCounts" | "selectedBeatChapters">>({
-        component: "StoryBeatArrangeRuler",
-        scenes: [
-            {id: "horizontal", label: "贴下沿：四章、两卷，选中的拍讲在两处", input: {props: {...ruler, orientation: "horizontal"}}},
-            {id: "thin", label: "窄的画布：收成细轨", input: {props: {...ruler, orientation: "horizontal", thin: true}}},
-            {id: "vertical", label: "纵向：贴右边", input: {props: {...ruler, orientation: "vertical"}}},
-            {id: "long", label: "一百二十章：按比例画", input: {props: {orientation: "horizontal", viewportFirst: 40, viewportLast: 47, viewportStartRatio: 0.33, viewportSpanRatio: 0.06}}},
-        ],
-        load: async () => {
-            const [{partFixture}, {loadBeatParts}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../components/beats/StoryBeatArrangeRuler.vue")]);
-            const parts = await loadBeatParts();
-            // 长书只为看刻度怎么疏：四卷、每卷三十章，每章的段数循环。
-            const long = Array.from({length: 120}, (_, index) => ({id: `long-${String(index + 1)}`, volumeId: `v-${String(Math.floor(index / 30) + 1)}`, order: index + 1, label: `第 ${String(index + 1)} 章`, shortLabel: String(index + 1), title: ""}));
-            const longGroups = [1, 2, 3, 4].map((order) => ({volume: {id: `v-${String(order)}`, order, label: `卷${["一", "二", "三", "四"][order - 1]!}`, title: ""}, chapters: long.filter((chapter) => chapter.volumeId === `v-${String(order)}`)}));
-            return partFixture(subject.default, {
-                positioned: true,
-                events: ["jump", "scrub"],
-                runtime: (scene) => scene === "long"
-                    ? {groups: longGroups, chapters: long, chapterCounts: new Map(long.map((chapter, index) => [chapter.id, (index * 7) % 9])), selectedBeatChapters: new Set(["long-44"])}
-                    : {groups: parts.data.groups, chapters: parts.data.chapters, chapterCounts: parts.chapterCounts, selectedBeatChapters: new Set(["c2", "c4"])},
             });
         },
     }),

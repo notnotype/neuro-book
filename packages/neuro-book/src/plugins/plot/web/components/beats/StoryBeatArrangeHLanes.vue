@@ -66,6 +66,8 @@ const props = withDefaults(
         hasAnyTier1: boolean;
         sel: Sel;
         selectedChapterId: string | null;
+        /** 写到哪一章：章号前一颗朱砂点。 */
+        nowChapter?: string | null;
         kbdMode: boolean;
         canvasTabStop: {readonly kind: "chapter" | "card" | "telling"; readonly id: string} | null;
         holeIds: ReadonlySet<string>;
@@ -92,6 +94,7 @@ const props = withDefaults(
         pendingChapterOps?: ReadonlySet<string>;
     }>(),
     {
+        nowChapter: null,
         suspendMeasure: false,
     },
 );
@@ -824,10 +827,10 @@ function totalWidth(): number {
     return fullPlan.value.totalWidth;
 }
 
-function visibleChapterRange(): {readonly first: number; readonly last: number; readonly startRatio: number; readonly spanRatio: number} {
+function visibleChapterRange(): {readonly first: number; readonly last: number} {
     const chs = fullPlan.value.chapters;
     const n = chs.length;
-    if (n === 0) return {first: 0, last: 0, startRatio: 0, spanRatio: 1};
+    if (n === 0) return {first: 0, last: 0};
     const left = Math.max(0, props.scrollX);
     const right = left + Math.max(1, props.viewW - ROW_HEAD_W);
     let first = -1;
@@ -842,13 +845,7 @@ function visibleChapterRange(): {readonly first: number; readonly last: number; 
         first = 0;
         last = 0;
     }
-    const total = Math.max(1, fullPlan.value.totalWidth);
-    return {
-        first,
-        last,
-        startRatio: Math.max(0, Math.min(1, props.scrollX / total)),
-        spanRatio: Math.max(0.02, Math.min(1, props.viewW / total)),
-    };
+    return {first, last};
 }
 
 function probeStats() {
@@ -951,6 +948,8 @@ defineExpose({
 
                 <div class="sbahl-ch-row">
                     <div class="sbahl-ch-main">
+                        <span v-if="nowChapter === cs.plan.chapter.id" class="sbahl-ch-mark is-now" role="img" :aria-label="bt('writtenUpToHere')" :title="bt('writtenUpToHere')" data-ba-ch-mark="now" />
+                        <span v-else-if="selectedChapterId === cs.plan.chapter.id" class="sbahl-ch-mark" role="img" :aria-label="bt('current')" :title="bt('current')" data-ba-ch-mark="current" />
                         <span class="sbahl-ch-badge sbahl-num">{{ cs.plan.chapter.shortLabel }}</span>
                         <span v-if="renaming?.kind === 'chapter' && renaming.id === cs.plan.chapter.id" class="sbahl-rename-wrap">
                             <Input
@@ -977,7 +976,6 @@ defineExpose({
                         >
                         <template v-if="!(renaming?.kind === 'chapter' && renaming.id === cs.plan.chapter.id)">
                             <span v-if="pendingChapterOps?.has(cs.plan.chapter.id)" class="sbahl-pending-tag" data-ba-ch-pending>{{ bt("editing") }}</span>
-                            <span v-if="selectedChapterId === cs.plan.chapter.id" class="sbahl-now-tag">{{ bt("current") }}</span>
                             <span class="sbahl-ch-stat sbahl-num" :data-ba-ch-count="cs.plan.chapter.id">{{ bt("tellings3", {count: chapterCounts.get(cs.plan.chapter.id) ?? 0}) }}</span>
                         </template>
                     </div>
@@ -1320,7 +1318,7 @@ defineExpose({
     justify-content: space-between;
     gap: 6px;
     padding: 8px 12px;
-    background-color: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
+    background-color: var(--sba-canvas, color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface)));
     border-right: var(--border-w) solid var(--divider);
     border-bottom: var(--border-w) solid var(--divider);
     user-select: none;
@@ -1341,7 +1339,7 @@ defineExpose({
     position: sticky;
     top: 0;
     z-index: 12;
-    background-color: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
+    background-color: var(--sba-canvas, color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface)));
     border-bottom: var(--border-w) solid var(--divider);
 }
 
@@ -1356,7 +1354,7 @@ defineExpose({
     gap: 2px;
     min-width: 0;
     padding: 5px 6px 6px 8px;
-    background-color: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
+    background-color: var(--sba-canvas, color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface)));
     border-bottom: var(--border-w) solid var(--divider);
     outline: none;
     cursor: pointer;
@@ -1499,6 +1497,29 @@ defineExpose({
     align-items: center;
     gap: 2px;
     flex-shrink: 0;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+.sbahl-ch-head:hover .sbahl-ch-ops,
+.sbahl-ch-head.is-head-selected .sbahl-ch-ops,
+.sbahl-ch-ops:focus-within {
+    opacity: 1;
+}
+@media (hover: none) {
+    .sbahl-ch-ops {
+        opacity: 1;
+    }
+}
+
+.sbahl-ch-mark {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+    background: var(--accent-main);
+}
+.sbahl-ch-mark.is-now {
+    background: var(--status-danger);
 }
 
 .sbahl-ch-badge {
@@ -1530,20 +1551,6 @@ defineExpose({
     color: var(--text-muted);
 }
 
-.sbahl-now-tag {
-    display: inline-flex;
-    align-items: center;
-    height: 17px;
-    padding: 0 5px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--text-main) 7%, transparent);
-    color: var(--text-secondary);
-    font-size: var(--text-2xs);
-    font-weight: var(--weight-medium);
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
 .sbahl-pending-tag {
     display: inline-flex;
     align-items: center;
@@ -1556,11 +1563,6 @@ defineExpose({
     font-weight: var(--weight-medium);
     white-space: nowrap;
     flex-shrink: 0;
-}
-
-.sbahl-ch-head.is-head-selected .sbahl-now-tag {
-    background: color-mix(in srgb, var(--accent-main) 14%, transparent);
-    color: var(--accent-text);
 }
 
 .sbahl-ch-stat {
@@ -1585,7 +1587,7 @@ defineExpose({
     position: sticky;
     top: 0;
     z-index: 12;
-    background: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
+    background: var(--sba-canvas, color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface)));
     border-bottom: var(--border-w) solid var(--divider);
 }
 
@@ -1615,7 +1617,7 @@ defineExpose({
     justify-content: space-between;
     gap: 2px;
     padding: 8px 4px 8px 8px;
-    background-color: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
+    background-color: var(--sba-canvas, color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface)));
     border-right: var(--border-w) solid var(--divider);
     border-bottom: var(--border-w) solid var(--divider);
     transition: background-color var(--motion-fast) var(--ease-layout);

@@ -13,7 +13,7 @@ const GAP = 14;
 /** `at` 是停在最左边的章；`viewW` 是看得见的宽。 */
 export function sampleAxis(at: number, viewW: number, horizontal = true): ArrangeAxis {
     const chapters = longSample().chapters.map((chapter) => ({id: chapter.id, order: chapter.index, title: "", volumeId: "", x: 16 + (chapter.index - 1) * (COLUMN + GAP), w: COLUMN}));
-    return {chapters: horizontal ? chapters : [], scrollX: (at - 1) * (COLUMN + GAP), viewW, coveredLeft: 0, horizontal};
+    return {chapters: horizontal ? chapters : [], scrollX: (at - 1) * (COLUMN + GAP), viewW, coveredLeft: 0, horizontal, stageH: 760};
 }
 
 /** 场景里能写成 JSON 的那些；章的序号表与名字由夹具用 `sampleLookups` 补。 */
