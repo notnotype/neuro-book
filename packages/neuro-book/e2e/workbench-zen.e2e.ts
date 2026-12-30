@@ -151,6 +151,7 @@ test("顶条与抽屉都盖在稿纸上：目录、剧情、助手、查找、�
     await expect(prose(page)).toBeFocused();
     await expect(bar(page)).toHaveCount(1);
 
+    await page.mouse.move(720, 5);
     await page.locator("[data-zen-directory-toggle]").click();
     await directory(page).locator('[data-chapter="6"]').click();
     await expect(page.locator("[data-zen-directory-toggle]")).toContainText("夜雨");
@@ -199,6 +200,7 @@ test("稿面还是同一个编辑器：注音、批注、选中菜单、查找�
     // 查找关掉时选中正看着的那一处，选中菜单也算一层：先点掉选区。
     await paragraph(page, 5).click({position: {x: 130, y: 14}});
     await expect(page.locator("[data-markdown-selection-menu]")).toHaveCount(0);
+    await page.mouse.move(720, 5);
     await page.locator("[data-zen-directory-toggle]").click();
     await prose(page).focus();
     await page.keyboard.press("Escape");
