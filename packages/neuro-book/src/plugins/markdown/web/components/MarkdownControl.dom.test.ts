@@ -1332,6 +1332,21 @@ describe("章内查找与替换", () => {
         expect(editor.view.hasFocus()).toBe(true);
     });
 
+    it("查找框开着、焦点在正文里：Esc 也收起它，一次只收这一层", async () => {
+        const {editor, handle} = await opened("雾一。雾二。\n");
+        await show(handle);
+        editor.view.focus();
+        const outside: string[] = [];
+        const listen = (event: KeyboardEvent): void => void outside.push(event.key);
+        document.body.addEventListener("keydown", listen);
+        // ProseMirror 按 `keyCode` 认 Escape，认到就 `preventDefault`。
+        const event = await press(editor.view.dom, "Escape", {keyCode: 27});
+        document.body.removeEventListener("keydown", listen);
+        expect(event.defaultPrevented).toBe(true);
+        expect(document.querySelector("[data-markdown-find]")).toBeNull();
+        expect(outside).toEqual([]);
+    });
+
     it("组字中的回车归输入法，不跳", async () => {
         const {handle} = await opened("雾一。雾二。\n");
         await show(handle);

@@ -1,0 +1,121 @@
+/**
+ * 禅模式顶上那一条（WorkbenchZenBar.md）：什么时候在、什么时候让开，没有登记的命令不画，版面弹层改的是哪三项。
+ */
+
+import {mount} from "@vue/test-utils";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {nextTick} from "vue";
+
+import {provideText} from "nbook/shared/testing/text-port";
+
+import {workbenchTestText} from "../../testing/text";
+import WorkbenchZenBar from "./WorkbenchZenBar.vue";
+
+const mounted: Array<{unmount(): void}> = [];
+beforeEach(() => {
+    vi.useFakeTimers();
+});
+afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+});
+
+const command = (title: string, disabled = false) => ({title, disabled});
+
+function open(props: Record<string, unknown> = {}) {
+    const wrapper = mount(WorkbenchZenBar, {
+        props: {
+            chapter: "雪夜", directoryOpen: false, previous: command("上一章"), next: command("下一章", true), find: command("查找"), status: [], actions: [],
+            companion: false, marksHidden: false, marksTitle: "收起正文标记", exitTitle: "退出禅模式 (F9)", paper: "standard", focusParagraph: false, centerLine: false, appearance: "light",
+            ...props,
+        },
+        global: {provide: provideText(workbenchTestText("zh-CN"))},
+        attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    const shown = (): boolean => wrapper.get("[data-zen-bar]").attributes("data-shown") === "";
+    const pointer = async (clientY: number, type = "pointermove", init: PointerEventInit = {}): Promise<void> => {
+        window.dispatchEvent(new PointerEvent(type, {clientX: 300, clientY, ...init}));
+        await nextTick();
+    };
+    const wait = async (ms: number): Promise<void> => {
+        vi.advanceTimersByTime(ms);
+        await nextTick();
+    };
+    return {wrapper, shown, pointer, wait};
+}
+
+describe("禅模式的顶条", () => {
+    it("进来时亮相一会儿就收；指针到顶边浮现，离开停一下再收，拖着选字划过不算", async () => {
+        const {shown, pointer, wait} = open();
+        expect(shown()).toBe(true);
+        await wait(2600);
+        expect(shown()).toBe(false);
+        await pointer(20, "pointermove", {buttons: 1});
+        expect(shown()).toBe(false);
+        await pointer(20);
+        expect(shown()).toBe(true);
+        await pointer(400);
+        await wait(500);
+        expect(shown()).toBe(true);
+        await wait(300);
+        expect(shown()).toBe(false);
+    });
+
+    it("在稿纸上打字马上让开；目录开着时一直在", async () => {
+        const {wrapper, shown, pointer, wait} = open();
+        const paper = document.body.appendChild(document.createElement("div"));
+        Object.defineProperty(paper, "isContentEditable", {value: true});
+        await pointer(20);
+        paper.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        expect(shown()).toBe(false);
+        await wrapper.setProps({directoryOpen: true});
+        expect(shown()).toBe(true);
+        await wait(5000);
+        expect(shown()).toBe(true);
+    });
+
+    it("焦点走进来就浮现，焦点在里面时不收", async () => {
+        const {wrapper, shown, wait} = open();
+        await wait(2600);
+        wrapper.get<HTMLElement>("[data-zen-exit]").element.focus();
+        await nextTick();
+        await wait(5000);
+        expect(shown()).toBe(true);
+        wrapper.get<HTMLElement>("[data-zen-exit]").element.blur();
+        await wait(800);
+        expect(shown()).toBe(false);
+    });
+
+    it("指针还停在条上时，焦点回到正文也不收", async () => {
+        const {wrapper, shown, pointer, wait} = open();
+        await pointer(20);
+        wrapper.get<HTMLElement>("[data-zen-exit]").element.focus();
+        wrapper.get<HTMLElement>("[data-zen-exit]").element.blur();
+        await wait(5000);
+        expect(shown()).toBe(true);
+    });
+
+    it("命令没有登记的那一枚不画，到头的按不动；收起标记时写出来", async () => {
+        const {wrapper} = open({find: null, previous: null, companion: null, marksHidden: true});
+        for (const missing of ["find", "previous", "companion"]) expect(wrapper.find(`[data-zen-${missing}]`).exists()).toBe(false);
+        expect(wrapper.get("[data-zen-next]").attributes("disabled")).toBeDefined();
+        expect(wrapper.get("[data-zen-marks]").attributes("aria-pressed")).toBe("true");
+        expect(wrapper.get("[data-zen-marks]").text()).toBe("已收起标记");
+    });
+
+    it("版面弹层：纸宽、明暗与两个小开关各发各的；开着时顶条不收", async () => {
+        const {wrapper, shown} = open();
+        vi.useRealTimers();
+        await wrapper.get("[data-zen-layout]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-zen-paper]")).not.toBeNull());
+        const radio = (group: string, name: string): HTMLElement => [...document.querySelectorAll<HTMLElement>(`[${group}] [role="radio"]`)].find((item) => item.textContent?.includes(name))!;
+        radio("data-zen-paper", "宽").click();
+        radio("data-zen-tone", "柔炭").click();
+        for (const name of ["data-zen-focus-paragraph", "data-zen-center-line"]) document.querySelector<HTMLElement>(`[${name}] [role="switch"], [${name}][role="switch"]`)!.click();
+        expect([wrapper.emitted("update:paper"), wrapper.emitted("set-appearance"), wrapper.emitted("update:focusParagraph"), wrapper.emitted("update:centerLine")]).toEqual([[["wide"]], [["dark"]], [[true]], [[true]]]);
+        expect(shown()).toBe(true);
+    });
+});

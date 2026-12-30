@@ -88,6 +88,28 @@
                     "title": "跟随系统"
                 }
             }
+        },
+        "zenPaper": {
+            "title": "纸宽",
+            "choices": {
+                "narrow": {
+                    "title": "窄"
+                },
+                "standard": {
+                    "title": "标准"
+                },
+                "wide": {
+                    "title": "宽"
+                }
+            }
+        },
+        "zenFocusParagraph": {
+            "title": "只亮当前段",
+            "description": "其余段落轻退，往回翻时整页提亮"
+        },
+        "zenCenterLine": {
+            "title": "当前行居中",
+            "description": "正在写的一行停在视野中线，往前翻时不抢"
         }
     },
     "titlebar": {
@@ -418,6 +440,29 @@
         "missing": {
             "view": "提供这个视图的插件现在不在：{{viewId}}",
             "close": "关闭这个标签"
+        },
+        "zen": {
+            "label": "禅模式",
+            "reveal": "呼出控制条",
+            "directory": "目录",
+            "noChapter": "没有打开的章节",
+            "marksHidden": "已收起标记",
+            "marksShown": "收起正文标记",
+            "find": "查找",
+            "plot": "本章剧情",
+            "companion": "写作助手",
+            "layout": "版面",
+            "exit": "退出",
+            "exitTitle": "退出禅模式",
+            "paper": "纸面版心",
+            "tone": "明暗纸色",
+            "light": "暖棉亮色",
+            "dark": "柔炭暗色",
+            "assist": "可选辅助",
+            "focusParagraph": "只亮当前段",
+            "centerLine": "当前行居中",
+            "closeDirectory": "收起目录",
+            "saveFailed": "没存下版面设置"
         }
     },
     "viewFrame": {
@@ -579,6 +624,9 @@
                 "details": "拖动细项、拖动的卡片多久重新排版一次",
                 "sectors": "落点分区、分屏"
             }
+        },
+        "zen": {
+            "title": "禅模式"
         }
     },
     "themeEditor": {

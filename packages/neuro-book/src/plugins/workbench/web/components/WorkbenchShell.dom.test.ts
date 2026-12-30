@@ -4,6 +4,7 @@
  * - 点击左岛头收起钮后左栏收起，主区左上角自然露出展开钮；点击展开钮后左栏恢复、展开钮消失；
  * - 无左岛场景（因果景）：彻底不渲染左岛收起钮、左岛底设置入口或主区展开钮；
  * - IDE 模式：保留活动栏底部的设置齿轮，不出现场景左岛收起钮与场景左栏底设置条。
+ * 以及禅模式的外壳：只剩稿纸与顶上那条、目录抽屉里是同一份章节视图、Escape 一次收一层、退出原样回来。
  */
 
 import {mount} from "@vue/test-utils";
@@ -16,7 +17,7 @@ import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import {SETTINGS_WINDOW_OPEN_KEY, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {provideText} from "nbook/shared/testing/text-port";
 
-import {BUILTIN_SCENE_CONTRIBUTIONS, WRITING_SCENE_ID} from "../../shared/scenes";
+import {BUILTIN_SCENE_CONTRIBUTIONS, TOGGLE_ZEN_COMMAND, WRITING_SCENE_ID} from "../../shared/scenes";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchTestText} from "../../testing/text";
 import {SET_PART_HIDDEN_COMMAND} from "../commands/part-commands";
@@ -24,7 +25,7 @@ import type {LayoutDocStore} from "../state/layout-doc-store";
 import {defaultLayoutDoc} from "../state/default-tree";
 import {layoutProjectionOptions} from "../state/layout-constraints";
 import {projectSceneLayout} from "../state/scene-projection";
-import type {SceneEntry, SceneEphemeralState, SceneStore} from "../state/scene-store";
+import type {SceneEntry, SceneEphemeralState, SceneStore, ZenState} from "../state/scene-store";
 import type {ShellChrome} from "../titlebar/titlebar-source";
 import type {ViewCatalog, ViewSource} from "../views/registry";
 import WorkbenchShell from "./WorkbenchShell.vue";
@@ -75,6 +76,10 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const activeSceneId = ref(initialSceneId);
     const sidebarHidden = ref<Record<string, boolean>>({});
     const settingsOpen = ref(false);
+    const zen = shallowRef<ZenState | null>(null);
+    const patchZen = (patch: Partial<ZenState>): void => {
+        if (zen.value !== null) zen.value = {...zen.value, ...patch};
+    };
     const baseDoc = shallowRef<LayoutDoc>(defaultLayoutDoc(CATALOG));
     const executed: Array<{id: string; args: unknown}> = [];
 
@@ -90,7 +95,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         sidebarHidden: sidebarHidden.value,
         agentRailCollapsed: false,
         stageContainer: {},
-        zen: null,
+        zen: zen.value,
     }));
     const projected = computed(() => (mode.value === "scene"
         ? projectSceneLayout(baseDoc.value, {scene: activeScene.value, ephemeral: ephemeral.value}, 1440, CATALOG)
@@ -178,13 +183,15 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             get companion() { return {mode: "collapsed" as const, restore: "float" as const, position: null}; },
             get companionHidden() { return true; },
             get rightEdgeTaken() { return false; },
+            get zen() { return zen.value; },
         },
         actions: {
             setSceneSidebarHidden: (sceneId: string, hidden: boolean) => {
                 sidebarHidden.value = {...sidebarHidden.value, [sceneId]: hidden};
             },
             setCompanionNarrow: () => undefined,
-            setAuxView: () => undefined,
+            setZenDirectory: (directory: boolean) => patchZen({directory}),
+            setAuxView: (_scene: string, auxView: string | null) => patchZen({auxView}),
             setMarginSheet: () => undefined,
             yieldRightEdge: () => undefined,
             setAuxPosition: () => undefined,
@@ -200,6 +207,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const commands = {
         execute: async (id: string, args: Record<string, unknown> = {}) => {
             executed.push({id, args});
+            if (id === TOGGLE_ZEN_COMMAND) zen.value = zen.value === null ? {directory: false, auxView: null, auxPosition: null, companion: false, companionPosition: null, marksHidden: false} : null;
             if (id === SET_PART_HIDDEN_COMMAND && args.part === "sidebar") {
                 const nextHidden = typeof args.hidden === "boolean" ? args.hidden : sidebarVisible.value;
                 if (mode.value === "scene") {
@@ -214,6 +222,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             }
             return {ok: true as const, value: null};
         },
+        get: () => ({ok: false as const, code: "not-found" as const}),
         isEnabled: () => ({ok: true as const, value: true}),
         onDidExecute: () => () => undefined,
     } as unknown as CommandService;
@@ -259,7 +268,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         attachTo: document.body,
     });
     mounted.push(wrapper);
-    return {wrapper, mode, activeSceneId, sidebarHidden, settingsOpen, executed};
+    return {wrapper, commands, zen, mode, activeSceneId, sidebarHidden, settingsOpen, executed};
 }
 
 describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展开钮 + 左栏底设置入口）", () => {
@@ -321,5 +330,114 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         expect(wrapper.find("[data-scene-sidebar-settings]").exists()).toBe(false);
         // IDE 模式活动栏底部的设置入口完好保留
         expect(wrapper.find('[data-activity-item="nbook.settings"]').exists()).toBe(true);
+    });
+});
+
+describe("禅模式的外壳", () => {
+    const settle = async (): Promise<void> => {
+        for (let index = 0; index < 4; index += 1) await nextTick();
+    };
+    const press = async (key = "Escape", init: KeyboardEventInit = {}): Promise<KeyboardEvent> => {
+        const event = new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, ...init});
+        document.body.dispatchEvent(event);
+        await settle();
+        return event;
+    };
+
+    it("进去：标题栏收掉、不可交互，只留稿纸与顶上那条；出来标题栏与左岛原样回来", async () => {
+        const {wrapper, commands} = createFixture("scene", WRITING_SCENE_ID);
+        await settle();
+        const titlebar = () => wrapper.get<HTMLElement>("[data-shell-titlebar]").element;
+        const before = titlebar().style.height;
+        expect([before !== "0px", wrapper.find("[data-zen-bar]").exists()]).toEqual([true, false]);
+
+        await commands.execute(TOGGLE_ZEN_COMMAND, {});
+        await settle();
+        expect(titlebar().style.height).toBe("0px");
+        expect(titlebar().hasAttribute("inert")).toBe(true);
+        expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
+        expect(wrapper.get("[data-zen-bar]").attributes("data-shown")).toBe("");
+
+        await wrapper.get("[data-zen-exit]").trigger("click");
+        await settle();
+        expect([titlebar().style.height, titlebar().hasAttribute("inert"), wrapper.find("[data-zen-bar]").exists()]).toEqual([before, false, false]);
+        expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(true);
+    });
+
+    it("目录抽屉里是章节视图的同一个实例；按在外面就收，退出后它回到左岛", async () => {
+        const {wrapper, commands, zen} = createFixture("scene", WRITING_SCENE_ID);
+        await settle();
+        const chapters = wrapper.get("[data-dummy-chapters]").element;
+        await commands.execute(TOGGLE_ZEN_COMMAND, {});
+        await settle();
+        await wrapper.get("[data-zen-directory-toggle]").trigger("click");
+        await settle();
+        const drawer = wrapper.get("[data-zen-directory]");
+        expect([drawer.attributes("data-open"), drawer.element.contains(chapters)]).toEqual(["", true]);
+
+        wrapper.get("[data-workbench-shell]").element.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
+        await settle();
+        expect([zen.value?.directory, drawer.attributes("data-open")]).toEqual([false, undefined]);
+
+        await commands.execute(TOGGLE_ZEN_COMMAND, {});
+        await settle();
+        expect(wrapper.find("[data-zen-directory]").exists()).toBe(false);
+        expect(wrapper.get("[data-dummy-chapters]").element).toBe(chapters);
+    });
+
+    it("指针贴到窗口左缘拉出目录；收掉以后指针离开过左缘才再拉", async () => {
+        const {commands, zen} = createFixture("scene", WRITING_SCENE_ID);
+        await commands.execute(TOGGLE_ZEN_COMMAND, {});
+        await settle();
+        const move = async (clientX: number, init: PointerEventInit = {}): Promise<boolean | undefined> => {
+            window.dispatchEvent(new PointerEvent("pointermove", {clientX, clientY: 300, ...init}));
+            await settle();
+            return zen.value?.directory;
+        };
+        expect(await move(3, {buttons: 1})).toBe(false);
+        expect(await move(3)).toBe(true);
+        await press();
+        expect(await move(5)).toBe(false);
+        await move(400);
+        expect(await move(5)).toBe(true);
+    });
+
+    it("Escape 先收目录、再退出；别处处理过的、组字中的、有浮层开着的不算", async () => {
+        const {wrapper, commands, zen} = createFixture("scene", WRITING_SCENE_ID);
+        await commands.execute(TOGGLE_ZEN_COMMAND, {});
+        await settle();
+        await wrapper.get("[data-zen-directory-toggle]").trigger("click");
+
+        await press("Escape", {isComposing: true});
+        expect(zen.value?.directory).toBe(true);
+        const layer = document.body.appendChild(document.createElement("div"));
+        layer.setAttribute("data-dismissable-layer", "");
+        await press();
+        expect(zen.value?.directory).toBe(true);
+        layer.remove();
+        const handled = (event: Event): void => event.preventDefault();
+        document.body.addEventListener("keydown", handled);
+        await press();
+        document.body.removeEventListener("keydown", handled);
+        expect(zen.value?.directory).toBe(true);
+
+        expect((await press()).defaultPrevented).toBe(true);
+        expect([zen.value === null, zen.value?.directory]).toEqual([false, false]);
+        await press();
+        expect(zen.value).toBeNull();
+        expect((await press()).defaultPrevented).toBe(false);
+    });
+
+    it("焦点在正文里按 Escape 也退出：编辑器对每个 Escape 都 preventDefault，不当成被处理过", async () => {
+        const {commands, zen} = createFixture("scene", WRITING_SCENE_ID);
+        await commands.execute(TOGGLE_ZEN_COMMAND, {});
+        await settle();
+        const prose = document.body.appendChild(document.createElement("div"));
+        prose.setAttribute("data-editor-prose", "");
+        prose.addEventListener("keydown", (event) => event.preventDefault());
+        prose.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await settle();
+        prose.remove();
+        expect(zen.value).toBeNull();
     });
 });

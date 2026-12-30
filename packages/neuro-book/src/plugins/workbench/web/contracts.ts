@@ -7,7 +7,7 @@ import type {Text} from "@notnotype/nb-ui/text";
 
 import type {CatppuccinIcon} from "nbook/ui/file-icons/catppuccin";
 
-import type {WorkbenchPageDeclaration} from "../shared/contracts";
+import type {WorkbenchPageDeclaration, ZenPaper} from "../shared/contracts";
 
 /** 按平台写出快捷键（标题栏的命令搜索与菜单用的同一写法）：贡献界面的插件显示命令的快捷键时用它。 */
 import type {ViewLocation} from "../shared/views";
@@ -177,6 +177,17 @@ export interface EditorAreaContext {
     readonly marginSheet?: Readonly<Ref<MarginSheetSlot | null>>;
     /** 稿面右缘的归属：写作景里同时只开一样。缺省按没被占。 */
     readonly rightEdge?: RightEdge;
+    /** 禅模式的稿纸怎么画；不在禅模式里是 null。控件要在它变的那一刻量位置：原样交下去，不要另包一层。 */
+    readonly zen?: Readonly<Ref<ZenPageSettings | null>>;
+}
+
+/** 外壳交给稿纸的禅模式设定；与编辑器的 `EditorZen` 同形（编辑器依赖工作台，类型在这里再写一份）。 */
+export interface ZenPageSettings {
+    readonly paper: ZenPaper;
+    readonly focusParagraph: boolean;
+    readonly centerLine: boolean;
+    readonly marksHidden: boolean;
+    readonly lead: number;
 }
 
 /** 稿面右缘与场景里别的东西（右岛、薄纸、展开的搭子）共用：编辑器自己的批注页边从这里知道能不能画、要用时请它们让开。 */

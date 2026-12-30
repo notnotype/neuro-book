@@ -39,7 +39,10 @@ import type {PaneFocusMover} from "./commands/pane-focus-commands";
 import {PART_COMMAND_DECLARATIONS, partCommands} from "./commands/part-commands";
 import {SCENE_COMMAND_DECLARATIONS, sceneCommands} from "./commands/scene-commands";
 import {VIEW_COMMAND_DECLARATIONS, viewCommands} from "./commands/view-commands";
-import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, externalQuotaSlotKey, notificationsKey, quickPickKey, sceneTransitionSetting, THEME_CHOICES_PROVIDER, THEME_SETTINGS_PAGE, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey} from "../shared/contracts";
+import {settingsFailureRef} from "nbook/shared/settings-failure-text";
+import type {SettingDefinition} from "nbook/shared/settings";
+import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, externalQuotaSlotKey, notificationsKey, quickPickKey, sceneTransitionSetting, THEME_CHOICES_PROVIDER, THEME_SETTINGS_PAGE, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey, zenCenterLineSetting, zenFocusParagraphSetting, zenPaperSetting} from "../shared/contracts";
+import type {ZenPaper} from "../shared/contracts";
 import type {EditorPanelsService, EditorSaveGate, EditorTabInfo, ExternalQuotaBrowserState, ExternalQuotaSlot, NotificationInput, SceneDeclaration, StatusBarExternalQuota} from "../shared/contracts";
 import {createEditorPanels, editorTabIdOf} from "../shared/editor-panels";
 import {scenesPoint} from "../shared/scenes";
@@ -427,6 +430,17 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             let movePaneFocus: PaneFocusMover | null = null;
             /** 收起的写作助手在右下角占的高度（外壳量出来交回），通知整列让到它上面。 */
             const companionCorner = shallowRef(0);
+            /** 禅模式顶上那条的“版面”：改的就是设置里那三项，下次打开还是这样。没写成时说一声，按钮照设置里的旧值画。 */
+            const setZenPage = (patch: {readonly paper?: ZenPaper; readonly focusParagraph?: boolean; readonly centerLine?: boolean}): void => {
+                const save = async <T>(setting: SettingDefinition<T>, value: NoInfer<T> | undefined): Promise<void> => {
+                    if (value === undefined) return;
+                    const written = await settings.update(setting, value, {layer: "user"});
+                    if (!written.ok) notifications.notify({tone: "error", title: workbenchText("shell.zen.saveFailed"), message: settingsFailureRef(written.code)});
+                };
+                void save(zenPaperSetting, patch.paper);
+                void save(zenFocusParagraphSetting, patch.focusParagraph);
+                void save(zenCenterLineSetting, patch.centerLine);
+            };
             const workbenchPages = createWorkbenchPages({
                 // 文档根的设置与外壳由页面自己加载，挂上后页面根才标 `data-page-rendered`（home-page.ts）。
                 document: {load: async () => (await import("./document/WorkbenchDocument.vue")).default, props: () => ({locale, appearance, resolveTheme: (resolved: "light" | "dark") => themes.resolve(themes.preview?.id ?? effectiveTheme(), resolved, themes.preview?.working ?? agentWorking())})},
@@ -438,7 +452,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                     return (await import("./components/WorkbenchShell.vue")).default;
                 }, props: () => ({layout: layout.acquire(), scenes, auxiliaryHeader, sceneTabs, commands, views, editorArea, companions, companionHost: CompanionHost, marginSheets, reportCompanionCorner: (reserve: number) => {
                     companionCorner.value = reserve;
-                }, chrome, appearance: resolvedAppearance(), project: projectTitle, sceneTransition: settings.get(sceneTransitionSetting), dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, externalQuota: externalQuotaSnapshot.value, onRefreshExternalQuota: () => void externalQuotaSource.value?.refresh(), onOpenExternalQuotaSettings: () => externalQuotaSource.value?.openSettings(), localService: localServiceStatus.state.value, onAdoptLocalService: () => void localServiceStatus.adopt(), onOpenLocalServiceSettings: openLocalServiceSettings, attachPaneFocus: (move: PaneFocusMover) => {
+                }, chrome, appearance: resolvedAppearance(), project: projectTitle, sceneTransition: settings.get(sceneTransitionSetting), dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), zenPaper: settings.get(zenPaperSetting), zenFocusParagraph: settings.get(zenFocusParagraphSetting), zenCenterLine: settings.get(zenCenterLineSetting), setZenPage, unreadNotifications: notifications.center.unread.value, externalQuota: externalQuotaSnapshot.value, onRefreshExternalQuota: () => void externalQuotaSource.value?.refresh(), onOpenExternalQuotaSettings: () => externalQuotaSource.value?.openSettings(), localService: localServiceStatus.state.value, onAdoptLocalService: () => void localServiceStatus.adopt(), onOpenLocalServiceSettings: openLocalServiceSettings, attachPaneFocus: (move: PaneFocusMover) => {
                     movePaneFocus = move;
                     return () => {
                         // 只清自己：外壳重挂的先后可能反过来，不把新外壳交的清掉。

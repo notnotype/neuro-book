@@ -640,6 +640,10 @@ Apple 自己给 Liquid Glass 配了 Reduce Transparency / Increase Contrast 两�
 | 换选中项 | 点面板标签、设置分区 | 选中块从旧项滑到新项 | `--motion-move`，布局 | 交代从哪一项到哪一项 | nb-ui `useActiveSlide` |
 | 换编辑器标签 | 点标签、方向键 | 选中的那张纸从旧标签滑到同一行的新标签；换了行的直接到位 | `--motion-move`，布局 | 选中的是哪一张、从哪里换过来 | nb-workbench-layout `TabStrip` |
 | 编辑器标签增减、换序 | 打开、关闭、拖动 | 新标签原处淡入，关掉的立刻离开，别的滑过来补位 | 淡入 `--motion-base`；补位 `--motion-move`，布局 | 看清谁来了、谁补了位 | `TabStrip`；工具面板的标签用它的 `animateMoves` |
+| 进出禅模式 | F9、标题栏按钮、Escape | 外壳直接换成一张纸，没有过渡；正在看的那一行停在原处 | 无 | 眼睛停在那一行上，面板一起滑会让字也跟着晃 | `WorkbenchShell` 的 `zenSwitching` |
+| 盖在稿纸上的工具条浮现 | 指针到窗口顶边、焦点走进来 | 淡入，并从上面落下 10px；稿纸不动 | `--motion-base`，布局 | 用完就退，不推正文 | `WorkbenchZenBar` |
+| 盖在稿纸上的抽屉 | 顶条的章名、指针到窗口左缘 | 从左边滑出、滑回 | 位移 `--motion-move`，透明度 `--motion-base`，布局 | 看清从哪来、收到哪去 | `WorkbenchZenDirectory` |
+| 只亮当前段 | 光标换段、手动翻看 | 段落文字压淡或恢复 | `--motion-move`，布局 | 明暗突变会闪 | `MarkdownControl` 的 `data-paragraph-focus` |
 | 换正文 | 换标签、正文读完 | 正文原地淡入，没有位移，滚动位置不变 | `--motion-base`，布局 | 交代内容换了；换到哪一张由选中的纸说 | nb-ui `playContentEnter` |
 | 换分区内容 | 设置换分区、换层 | 新内容淡入，并从选中块移动的那一侧挪进来约 6px | 淡入 `--motion-base`；位移 `--motion-move`，布局 | 内容与选中块说同一个方向 | nb-ui `playContentEnter` |
 | 一行随状态出现 | 排版工具条、面包屑、编辑区状态条、操作行的结果 | 高度展开或收起，同时淡入淡出 | 高度 `--motion-move`；透明度 `--motion-fast`，布局 | 邻近内容是让开，不是跳开 | `.nb-ui-expand`，详见下文 |

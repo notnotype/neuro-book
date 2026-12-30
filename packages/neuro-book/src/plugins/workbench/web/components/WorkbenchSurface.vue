@@ -56,12 +56,14 @@ const props = withDefaults(defineProps<{
     floats?: ReadonlyArray<GridFloatInput>;
     /** 不画标签条的主画布编辑组 id（如因果/编排景）：切换瞬间同步按 0 头高排版，不等 ResizeObserver 晚一帧回调导致主区竖跳 40px。 */
     stagePanel?: string | null;
+    /** 不留卡片的缝：禅模式里唯一的那块编辑组铺满窗口。颜色、圆角与投影的变量由外壳写。 */
+    bare?: boolean;
     /**
      * 切换容器时卡片不动、里面的内容滚过去（输出 42，网格的交换）：和那次提交在同一个同步段里给，`token` 变了才算新的。缝宽与裁切窗由这里按主题补上：
      * 内容裁在这一列的卡片里，滑走的与换上来的之间隔一条缝。
      */
     swap?: Omit<GridSwap, "gap" | "window"> | null;
-}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, sceneHidden: () => new Set<string>(), lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, swap: null});
+}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, sceneHidden: () => new Set<string>(), lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, bare: false, swap: null});
 
 const emit = defineEmits<{
     (event: "extent", extent: GridExtent | null): void;
@@ -126,7 +128,7 @@ function readCardSpacing(): void {
         const value = Number.parseFloat(style.getPropertyValue(name));
         return Number.isFinite(value) ? Math.max(0, value) : 0;
     };
-    const next = {gap: read("--shell-gap"), block: read("--shell-gap-block"), line: read("--shell-island-line-width")};
+    const next = props.bare ? FLAT_CARDS : {gap: read("--shell-gap"), block: read("--shell-gap-block"), line: read("--shell-island-line-width")};
     // 文档根的内联变量一变就会重读：数没变不换对象，整个投影不重算。
     if (JSON.stringify(next) !== JSON.stringify(cardSpacing.value)) cardSpacing.value = next;
     emit("card-spacing", cardSpacing.value);
@@ -145,6 +147,8 @@ const gridSwap = computed<GridSwap | null>(() => {
     const inset = [cardInsetPx(column.top, "block", spacing), cardInsetPx(column.right, "inline", spacing), cardInsetPx(column.bottom, "block", spacing), cardInsetPx(column.left, "inline", spacing)] as const;
     return {...props.swap, gap, window: {inset, radius: cornersOf(column)}};
 });
+// 缝与软边的变量由外壳改成 0，几何这一半要跟着重读。
+watch(() => props.bare, readCardSpacing, {flush: "post"});
 onMounted(() => {
     readCardSpacing();
     themeObserver = new MutationObserver(readCardSpacing);

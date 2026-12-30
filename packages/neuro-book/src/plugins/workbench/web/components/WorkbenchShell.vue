@@ -14,6 +14,7 @@ import type {TextParams} from "@notnotype/nb-ui/text";
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch, watchEffect} from "vue";
 import type {Component} from "vue";
 
+import {currentKeyPlatform, formatKeybinding} from "nbook/plugins/commands/shared/contracts";
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import type {DisplayText} from "nbook/shared/localized-text";
 import type {CatppuccinIcon} from "nbook/ui/file-icons/catppuccin";
@@ -22,12 +23,12 @@ import {buttonBudget, NO_TITLE_ACTIONS} from "nbook/ui/menus/title-actions";
 import type {TitleActionsModel} from "nbook/ui/menus/title-actions";
 
 import {editorTabKey, WORKBENCH_FILE_DROP} from "../../shared/contracts";
-import type {SceneTransitionMode, StatusBarExternalQuota, ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost} from "../../shared/contracts";
+import type {SceneTransitionMode, StatusBarExternalQuota, ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost, ZenPaper} from "../../shared/contracts";
 import {editorTabIdOf} from "../../shared/editor-panels";
-import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND} from "../../shared/scenes";
+import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_ZEN_COMMAND, TOGGLE_ZEN_MARKS_COMMAND} from "../../shared/scenes";
 import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_MAXIMIZED_COMMAND} from "../commands/panel-commands";
 import {MOVE_VIEW_COMMAND, moveTargetItem, moveTargetsFor} from "../commands/view-commands";
-import {AGENT_CONVERSATION_VIEW_ID, SELECT_SCENE_COMMAND, SET_MODE_COMMAND} from "../commands/scene-commands";
+import {AGENT_CONVERSATION_VIEW_ID, SELECT_SCENE_COMMAND, SET_MODE_COMMAND, TOGGLE_COMPANION_COMMAND} from "../commands/scene-commands";
 import type {CompanionMode, CompanionPosition} from "../../shared/companions";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
@@ -37,7 +38,7 @@ import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
 import type {MarginSheetSource} from "../margin-sheets";
-import {AGENT_CONVERSATION_CONTAINER} from "../state/scene-projection";
+import {AGENT_CONVERSATION_CONTAINER, zenEditorPanel} from "../state/scene-projection";
 import {sceneAuxFloat, sceneAuxView, sceneMarginSheet} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 import type {SceneTabs} from "../state/scene-tabs";
@@ -54,7 +55,7 @@ import {dropKeyOf} from "../entry-drop";
 import type {WorkbenchDragSource} from "../entry-drop";
 import type {ViewSource} from "../views/registry";
 import {useViewInstances} from "../views/view-instances";
-import type {EditorAreaContext, EditorTabDrag, MarginSheetSlot, RightEdge, PanelFrameControl} from "../contracts";
+import type {EditorAreaContext, EditorTabDrag, MarginSheetSlot, RightEdge, PanelFrameControl, ZenPageSettings} from "../contracts";
 import {sceneSwitchingKey} from "../contracts";
 import type {PanelHeadSlots} from "../views/view-head";
 import {mountEditorArea} from "../editor-area";
@@ -79,6 +80,9 @@ import WorkbenchToolStrip from "./WorkbenchToolStrip.vue";
 import WorkbenchFloatRailHandle from "./WorkbenchFloatRailHandle.vue";
 import type {ToolStripEntry, ToolStripItem, ToolStripSegment} from "./WorkbenchToolStrip.vue";
 import WorkbenchViewFrame from "./WorkbenchViewFrame.vue";
+import WorkbenchZenBar from "./WorkbenchZenBar.vue";
+import type {ZenBarCommand} from "./WorkbenchZenBar.vue";
+import WorkbenchZenDirectory from "./WorkbenchZenDirectory.vue";
 import {useSceneTransition} from "./use-scene-transition";
 import type {ShellChrome, ViewInstanceRef} from "../titlebar/titlebar-source";
 import {SETTINGS_WINDOW_OPEN_KEY, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
@@ -132,6 +136,12 @@ const props = defineProps<{
     onOpenLocalServiceSettings?: () => void;
     /** 场景与模式切换动画档位（设置 `nbook.workbench/sceneTransition`）；缺省 `crossfade`，减弱动效时自动回退 `none`。 */
     sceneTransition?: SceneTransitionMode;
+    /** 禅模式的纸宽与两个小开关（设置 `nbook.workbench/zenPaper`、`zenFocusParagraph`、`zenCenterLine`）；缺省标准、都关。 */
+    zenPaper?: ZenPaper;
+    zenFocusParagraph?: boolean;
+    zenCenterLine?: boolean;
+    /** 顶上那条的“版面”里改了这三项：写进设置。 */
+    setZenPage?: (patch: {readonly paper?: ZenPaper; readonly focusParagraph?: boolean; readonly centerLine?: boolean}) => void;
     /** 拖动时画不画落点分区（设置 `nbook.workbench/dropSectors`）；缺省画。 */
     dropSectors?: boolean;
     /** 拖动的手感（设置 `nbook.workbench/dragFeel`）；缺省实时布局。 */
@@ -212,15 +222,19 @@ const COMPANION_YIELD_MIN_CANVAS = 840;
 /** 没拖动过的轻浮窗（右侧视图或搭子）从窗口右边占掉的宽度，写在外壳根的 `--workbench-float-reserve` 上：稿纸有地方时按它让开，字不被盖住。 */
 const FLOAT_RESERVE = 400;
 const floatReserve = computed(() => {
+    // 禅模式里浮窗开合都不挪稿纸。
+    if (zen.value !== null) return 0;
     if (sceneFloat.value?.open === true) return props.scenes?.state.ephemeral.auxPosition === null ? FLOAT_RESERVE : 0;
     return companionShown.value && companionMode.value === "float" && props.scenes?.state.companion.position === null ? FLOAT_RESERVE + 28 : 0;
 });
 /** 开着右岛时收着的搭子挪到岛的左边，不盖住岛的底栏；量的是右栏此刻的宽度。 */
 const companionShift = ref(0);
-const companionYield = computed(() => (companionShown.value && windowWidth.value - companionDockedWidth.value >= COMPANION_YIELD_MIN_CANVAS ? companionDockedWidth.value : 0));
+const companionYield = computed(() => (zen.value === null && companionShown.value && windowWidth.value - companionDockedWidth.value >= COMPANION_YIELD_MIN_CANVAS ? companionDockedWidth.value : 0));
 
 // ── 场景右侧按需打开的视图（docs/specs/ui/workbench-shell.md 输出 46） ─────────
 
+/** 禅模式自己的那一份开合；null 是普通工作台。 */
+const zen = computed(() => props.scenes?.state.zen ?? null);
 /** 画成轻浮窗时是哪个视图、开着没有；画成右岛（在布局里）时为 null。 */
 const sceneFloat = computed(() => {
     if (workbenchMode.value !== "scene" || activeScene.value === null || props.scenes === undefined) return null;
@@ -415,7 +429,149 @@ const floatingSidebarExpandShown = computed(() => sceneSidebarCollapsed.value &&
 /** 场景模式里声明了编辑区沉浸的场景（写作景）：编辑组收起面包屑与格式工具条。IDE 模式永远不收。 */
 const focusEditor = computed(() => workbenchMode.value === "scene" && activeScene.value?.declaration.focusEditor === true);
 /** 主画布占着的那块编辑组：不画标签条与面包屑。IDE 模式里是 null。 */
-const stagePanel = computed(() => props.sceneTabs?.stagePanel() ?? null);
+const stagePanel = computed(() => (zen.value !== null ? zenPanel.value : props.sceneTabs?.stagePanel() ?? null));
+// ── 禅模式（docs/specs/ui/workbench-shell.md“禅模式”） ─────────────────────
+
+/** 稿纸所在的那块编辑组：投影已经把别的都收掉了。 */
+const zenPanel = computed(() => (zen.value === null ? null : zenEditorPanel(effectiveDoc.value, state.value.sceneRemoved)));
+/** 平时稿面离窗口顶的距离，量不到时（没有排版）按标题栏加标签条算。 */
+const ZEN_LEAD = 84;
+let zenLead = ZEN_LEAD;
+const zenPage = shallowRef<ZenPageSettings | null>(null);
+/** 进出的那一下：网格直接到位，不做收起侧栏的过渡，纸不跟着一路变宽。 */
+const zenSwitching = ref(false);
+/*
+ * 同步：命令改完状态的那一刻，屏幕上还是旧的样子。先量稿面在哪，再把设定交给稿纸，稿纸跟着量正在看的那一行；之后才轮到各处重画。
+ */
+watch(
+    () => [zen.value !== null, zen.value?.marksHidden === true, props.zenPaper ?? "standard", props.zenFocusParagraph === true, props.zenCenterLine === true] as const,
+    ([on, marksHidden, paper, focusParagraph, centerLine], previous) => {
+        if (on && previous?.[0] !== true) {
+            const at = hostEl.value?.querySelector<HTMLElement>(`[data-content-leaf="${CSS.escape(zenEditorPanel(effectiveDoc.value) ?? "")}"] [data-editor-content]`)?.getBoundingClientRect();
+            zenLead = at === undefined || at.height === 0 ? ZEN_LEAD : Math.max(0, Math.round(at.top));
+        }
+        if (on !== (previous?.[0] ?? false)) {
+            zenSwitching.value = true;
+            surface.value?.settleMotion();
+            // 网格把新尺寸写进 DOM 是下一帧的事，再多等一帧才放开。
+            requestAnimationFrame(() => requestAnimationFrame(() => (zenSwitching.value = false)));
+            void nextTick(keepFocusInManuscript);
+        }
+        zenPage.value = on ? {paper, focusParagraph, centerLine, marksHidden, lead: zenLead} : null;
+    },
+    {flush: "sync"},
+);
+/** 进出时按下的那枚按钮随标题栏或顶条一起没了：焦点还给正文，接着就能写。焦点本来就在正文里时不碰。 */
+function keepFocusInManuscript(): void {
+    const active = document.activeElement;
+    if (active === null || active === document.body || active.closest("[data-shell-titlebar], [data-zen-bar-layer], [inert]") !== null) focusManuscript();
+}
+function focusManuscript(): void {
+    run("nbook.editor.focus");
+}
+const zenDecl = computed(() => activeScene.value?.declaration.zen ?? null);
+const KEY_PLATFORM = currentKeyPlatform();
+/** 命令的名字加快捷键；命令不在目录里时为 null。可用与否读公开状态，跟着变。 */
+function zenCommand(id: string | undefined): ZenBarCommand | null {
+    const title = id === undefined ? null : (props.chrome?.commandTitle(id, resolver) ?? null);
+    if (id === undefined || title === null) return null;
+    const enabled = props.commands.isEnabled(id);
+    return {title: withShortcut(title, id), disabled: !(enabled.ok && enabled.value)};
+}
+function withShortcut(title: string, id: string): string {
+    const command = props.commands.get(id);
+    const binding = command.ok ? command.value.keybinding : undefined;
+    return binding === undefined ? title : `${title} (${formatKeybinding(binding, KEY_PLATFORM)})`;
+}
+const zenChapter = computed(() => {
+    const panel = zenPanel.value;
+    const tab = panel === null ? null : editorTabIdOf(effectiveDoc.value.panels[panel]?.active ?? "");
+    return tab === null ? null : (editorTabs.value?.ghost(tab)?.label ?? null);
+});
+const zenStatus = computed(() => {
+    const entries = props.chrome?.statusEntries(resolver) ?? [];
+    return (zenDecl.value?.status ?? []).flatMap((id) => entries.find((entry) => entry.id === id) ?? []);
+});
+/** 顶条里的场景动作只留“开合一个视图”的：薄纸盖在稿面上，禅模式里没有它；进出禅模式另有退出。 */
+const zenActions = computed(() => {
+    const kept = new Set(sceneActionDecls.value.filter((action) => action.command.id === TOGGLE_SCENE_VIEW_COMMAND).map((action) => action.id));
+    return sceneActions.value.filter((action) => kept.has(action.id));
+});
+/** 目录抽屉放的视图：场景左岛的第一个。 */
+const zenDirectoryView = computed(() => {
+    const view = zen.value === null ? null : (activeScene.value?.declaration.sidebarTabs?.[0] ?? null);
+    return view !== null && catalog.value.has(view) ? view : null;
+});
+const zenDirectoryBody = shallowRef<HTMLElement | null>(null);
+const zenDirectorySlots = shallowRef<PanelHeadSlots | null>(null);
+function setZenDirectory(open: boolean): void {
+    const within = document.activeElement?.closest("[data-zen-directory]") != null;
+    props.scenes?.actions.setZenDirectory(open);
+    if (!open && within) focusManuscript();
+}
+/** 指针停在窗口左缘这么宽的一条里：拉出目录。顶上让给顶条。 */
+const ZEN_EDGE = {width: 14, top: 56};
+/** 指针离开过左缘才再拉一次：按 Escape 收掉目录时指针往往还停在那里，手一抖又出来就收不掉了。 */
+let edgeArmed = true;
+function onZenPointerMove(event: PointerEvent): void {
+    if (event.clientX >= ZEN_EDGE.width) edgeArmed = true;
+    else if (edgeArmed && event.buttons === 0 && event.pointerType !== "touch" && event.clientX < ZEN_EDGE.width && event.clientY >= ZEN_EDGE.top && zen.value?.directory === false) {
+        edgeArmed = false;
+        setZenDirectory(true);
+    }
+}
+/** 按在抽屉外面就收目录：点正文是要接着写。弹层画在页面根上，不算外面。 */
+function onZenPointerDown(event: PointerEvent): void {
+    if (zen.value?.directory !== true || !(event.target instanceof Element)) return;
+    if (event.target.closest("[data-zen-directory], [data-zen-bar-layer], [data-dismissable-layer], [role='menu'], [role='dialog']") === null) setZenDirectory(false);
+}
+/** Escape 按下的那一刻有没有浮层开着：浮层自己的监听先跑，轮到这里时它可能已经关了。 */
+let layerAtEscape = false;
+function onZenKeyCapture(event: KeyboardEvent): void {
+    if (event.key === "Escape") layerAtEscape = document.querySelector("[data-dismissable-layer], [data-anchored-popover], [role='menu'], [role='dialog'][aria-modal='true']") !== null;
+}
+/**
+ * 别处处理过这次 Escape。正文里的不看 `defaultPrevented`：ProseMirror 对每个 Escape 都 `preventDefault`，有没有人处理都一样；
+ * 正文里真正处理它的（查找条、斜杠菜单）会停住冒泡，到不了这里。
+ */
+const escapeTaken = (event: KeyboardEvent): boolean => layerAtEscape || (event.defaultPrevented && !(event.target instanceof Element && event.target.closest("[data-editor-prose]") !== null));
+/** Escape 一次收一层：先是更里层的东西（查找条、弹层、选中菜单自己处理），再目录、剧情、写作助手，最后才退出。 */
+function onZenKeyDown(event: KeyboardEvent): void {
+    const now = zen.value;
+    if (now === null || event.key !== "Escape" || event.isComposing || event.keyCode === 229 || event.repeat || escapeTaken(event)) return;
+    event.preventDefault();
+    if (now.directory) setZenDirectory(false);
+    else if (sceneFloat.value?.open === true) {
+        closeSceneView();
+        focusManuscript();
+    } else if (companionShown.value && now.companion) {
+        props.scenes?.actions.setCompanionMode("collapsed");
+        focusManuscript();
+    } else run(TOGGLE_ZEN_COMMAND);
+}
+watch(() => zen.value !== null, (on) => {
+    const toggle = on ? "addEventListener" : "removeEventListener";
+    window[toggle]("pointermove", onZenPointerMove as EventListener, {passive: true});
+    window[toggle]("pointerdown", onZenPointerDown as EventListener, true);
+    window[toggle]("keydown", onZenKeyCapture as EventListener, true);
+    window[toggle]("keydown", onZenKeyDown as EventListener);
+});
+onBeforeUnmount(() => {
+    window.removeEventListener("pointermove", onZenPointerMove);
+    window.removeEventListener("pointerdown", onZenPointerDown, true);
+    window.removeEventListener("keydown", onZenKeyCapture, true);
+    window.removeEventListener("keydown", onZenKeyDown);
+});
+/** 浮窗离窗口顶多远：平时是标题栏，禅模式里是顶条下面。 */
+const floatTopInset = computed(() => (zen.value === null ? SHELL_TITLEBAR_HEIGHT : 46));
+
+/** 内容层里的视图送去哪个外面的空位：剧情的轻浮窗、禅模式的目录抽屉；都不是时为 null，留在自己的面板里。 */
+function outletOf(viewId: string | null): HTMLElement | null {
+    if (viewId === null) return null;
+    if (sceneFloat.value?.viewId === viewId) return sceneFloatBody.value;
+    return zenDirectoryView.value === viewId ? zenDirectoryBody.value : null;
+}
+
 /** 场景的标签条只列属于它的标签；没有场景的宿主全都列。 */
 const editorTabShown = (tabId: string): boolean => props.sceneTabs?.shown(editorTabKey(tabId)) ?? true;
 
@@ -498,7 +654,7 @@ function editorContextOf(panelId: string): EditorAreaContext {
     let context = editorContexts.get(panelId);
     if (context === undefined) {
         // 浮动窗盖在最大化的面板上面，不算被盖住。
-        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: computed(() => focusEditor.value || stagePanel.value === panelId), marginSheet, rightEdge};
+        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: computed(() => focusEditor.value || stagePanel.value === panelId), marginSheet, rightEdge, zen: zenPage};
         editorContexts.set(panelId, context);
     }
     return context;
@@ -509,6 +665,7 @@ function editorContextOf(panelId: string): EditorAreaContext {
 const visibleViews = computed(() => {
     const views = new Set([...state.value.visibleTabs].flatMap((key) => viewIdOf(key) ?? []));
     if (sceneFloat.value?.open === true) views.add(sceneFloat.value.viewId);
+    if (zen.value?.directory === true && zenDirectoryView.value !== null) views.add(zenDirectoryView.value);
     return views;
 });
 const placedViews = computed(() => new Set(Object.values(effectiveDoc.value.panels).flatMap((panel) => panel.tabs.flatMap((tab) => (tab.kind === "view" ? [tab.viewId] : [])))));
@@ -981,8 +1138,8 @@ watchEffect(() => {
         const control = instances.headOf(viewId);
         if (control === null) continue;
         const panelId = panelOfView(viewId);
-        if (sceneFloat.value?.viewId === viewId) {
-            control.setSlots(sceneFloatSlots.value);
+        if (sceneFloat.value?.viewId === viewId || zenDirectoryView.value === viewId) {
+            control.setSlots(sceneFloat.value?.viewId === viewId ? sceneFloatSlots.value : zenDirectorySlots.value);
             control.setOwnHead(false);
             control.setFoldable(false);
             continue;
@@ -1434,7 +1591,7 @@ const layoutButtons = computed(() => ({
     panel: {pressed: panelVisible.value, disabled: !state.value.ready},
     auxiliarybar: {pressed: props.layout.actions.partVisible("auxiliarybar"), disabled: !state.value.ready},
 }));
-const titlebarHeight = `${String(SHELL_TITLEBAR_HEIGHT)}px`;
+const titlebarHeight = computed(() => (zen.value === null ? `${String(SHELL_TITLEBAR_HEIGHT)}px` : "0px"));
 /** 状态栏只认一条记录：整棵文档是一条，`record` 没有别的取值。 */
 const statusProblems = computed(() => state.value.problems.map((problem) => ({record: "layout", kind: problem.kind, code: problem.code})));
 
@@ -1756,8 +1913,9 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             :data-scene-transition-sidebar="sceneTransition.lastSidebarKind.value"
             :data-layout-diagnostics="diagnostics"
             :data-panel-count="panelCount"
+            :data-zen="zen === null ? undefined : ''"
         >
-            <div class="workbench-shell__titlebar-slot" data-shell-titlebar :style="{height: titlebarHeight}">
+            <div class="workbench-shell__titlebar-slot" data-shell-titlebar :style="{height: titlebarHeight}" :inert="zen !== null">
                 <WorkbenchTitleBar
                     v-if="chrome !== undefined"
                     :project="project"
@@ -1793,7 +1951,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             </div>
             <div class="workbench-shell__surface-wrap">
                 <button
-                    v-if="floatingSidebarExpandShown"
+                    v-if="floatingSidebarExpandShown && zen === null"
                     type="button"
                     class="workbench-shell__sidebar-expand nb-ui-focus-ring"
                     :aria-label="message('titlebar.expandSidebar')"
@@ -1811,7 +1969,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :projection="layout.actions.renderedPresentation()"
                 :lifted="liftedCard"
                 :dragging="dragSource !== null"
-                :gesturing="state.railPreview !== null || sceneTransition.suppressGridMotion.value"
+                :gesturing="state.railPreview !== null || sceneTransition.suppressGridMotion.value || zenSwitching"
                 :floats="layout.actions.floats()"
                 :data-drag-feel="drag?.live.active.value === true ? 'live' : 'indicator'"
                 :data-live-preview="drag?.live.previewKey.value ?? 'none'"
@@ -1823,6 +1981,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :slot-panel="dragSlotPanel"
                 :scene-hidden="state.sceneRemoved"
                 :stage-panel="stagePanel"
+                :bare="zen !== null"
                 :swap="regionSwap"
                 context-key="workbench"
                 @extent="onExtent"
@@ -2007,7 +2166,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                         <button type="button" class="workbench-shell__missing-close nb-ui-focus-ring" @click="layout.actions.closeTab(contentKey)">{{ message("shell.missing.close") }}</button>
                     </div>
                     <!-- 场景里画成轻浮窗的视图送进窗里：换形态只搬元素，不重建实例；外层壳始终保留同一结构，切模式或加左栏底设置入口时不卸载视图实例。 -->
-                    <Teleport v-else-if="viewFrameOf(contentKey) !== null" :to="sceneFloatBody" :disabled="sceneFloatBody === null || sceneFloat?.viewId !== viewIdOf(contentKey)">
+                    <Teleport v-else-if="viewFrameOf(contentKey) !== null" :to="outletOf(viewIdOf(contentKey))" :disabled="outletOf(viewIdOf(contentKey)) === null">
                         <div class="workbench-shell__view-host">
                             <div class="workbench-shell__view-body">
                                 <WorkbenchViewFrame v-bind="viewFrameOf(contentKey)!.props" v-on="viewFrameOf(contentKey)!.on" />
@@ -2038,7 +2197,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             v-show="companionShown"
             ref="companionLayer"
             class="workbench-shell__companion"
-            :class="companionShown ? 'contents' : 'workbench-shell__companion--parked'"
+            :class="[companionShown ? 'contents' : 'workbench-shell__companion--parked', {'workbench-shell__companion--zen': zen !== null}]"
             :inert="!companionShown"
             :aria-hidden="!companionShown ? 'true' : undefined"
             :style="{'--workbench-companion-shift': `${companionShift}px`}"
@@ -2047,7 +2206,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :is="companionHost"
                 :mode="scenes.state.companion.mode"
                 :position="scenes.state.companion.position"
-                :top-inset="SHELL_TITLEBAR_HEIGHT"
+                :top-inset="floatTopInset"
                 :active="companionShown"
                 data-workbench-companion
                 @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"
@@ -2061,15 +2220,55 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             :open="sceneFloat.open"
             :label="text(catalog.get(sceneFloat.viewId)!.title)"
             :view-head="instances.headOf(sceneFloat.viewId)?.align ?? null"
-            :dockable="windowWidth >= COMPANION_NARROW_WINDOW"
+            :dockable="zen === null && windowWidth >= COMPANION_NARROW_WINDOW"
             :position="scenes.state.ephemeral.auxPosition"
-            :top-inset="SHELL_TITLEBAR_HEIGHT"
+            :top-inset="floatTopInset"
             :corner-reserve="cornerReserve"
             @close="closeSceneView"
             @dock="run(TOGGLE_SCENE_VIEW_FLOAT_COMMAND)"
             @update:position="(next) => scenes?.actions.setAuxPosition(next)"
             @body="(element) => (sceneFloatBody = element)"
             @head-slots="(slots) => (sceneFloatSlots = slots)"
+        />
+        <WorkbenchZenDirectory
+            v-if="zen !== null && zenDirectoryView !== null"
+            :open="zen.directory"
+            :label="text(catalog.get(zenDirectoryView)!.title)"
+            :view-head="instances.headOf(zenDirectoryView)?.align ?? null"
+            @close="setZenDirectory(false)"
+            @body="(element) => (zenDirectoryBody = element)"
+            @head-slots="(slots) => (zenDirectorySlots = slots)"
+        />
+        <WorkbenchZenBar
+            v-if="zen !== null"
+            :chapter="zenChapter"
+            :directory-open="zen.directory"
+            :previous="zenCommand(zenDecl?.previous)"
+            :next="zenCommand(zenDecl?.next)"
+            :find="zenCommand(zenDecl?.find)"
+            :status="zenStatus"
+            :actions="zenActions"
+            :companion="companionShown ? zen.companion : null"
+            :marks-hidden="zen.marksHidden"
+            :marks-title="withShortcut(message('shell.zen.marksShown'), TOGGLE_ZEN_MARKS_COMMAND)"
+            :exit-title="withShortcut(message('shell.zen.exitTitle'), TOGGLE_ZEN_COMMAND)"
+            :paper="zenPaper ?? 'standard'"
+            :focus-paragraph="zenFocusParagraph === true"
+            :center-line="zenCenterLine === true"
+            :appearance="appearance ?? 'light'"
+            @toggle-directory="setZenDirectory(!zen.directory)"
+            @previous="run(zenDecl?.previous ?? '')"
+            @next="run(zenDecl?.next ?? '')"
+            @find="run(zenDecl?.find ?? '')"
+            @run-item="(id) => chrome?.runItem(id)"
+            @run-action="(id) => chrome?.runSceneAction(sceneActionDecls, id)"
+            @toggle-companion="run(TOGGLE_COMPANION_COMMAND)"
+            @toggle-marks="run(TOGGLE_ZEN_MARKS_COMMAND)"
+            @exit="run(TOGGLE_ZEN_COMMAND)"
+            @update:paper="(paper) => setZenPage?.({paper})"
+            @update:focus-paragraph="(focusParagraph) => setZenPage?.({focusParagraph})"
+            @update:center-line="(centerLine) => setZenPage?.({centerLine})"
+            @set-appearance="(next) => run(SWITCH_APPEARANCE_COMMAND, {appearance: next})"
         />
         <component :is="editorArea.host" v-if="editorArea !== null" :key="editorArea.id" :attach-tab-drag="attachEditorDrag" />
         <Popover
@@ -2133,6 +2332,11 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 .workbench-shell__companion--parked {
     display: none;
     content-visibility: hidden;
+}
+
+/* 禅模式里收着的写作助手不留胶囊：打开它在顶条上。 */
+.workbench-shell__companion--zen :deep([data-floating-shell-collapsed]) {
+    display: none;
 }
 
 .workbench-shell__companion :deep([data-floating-shell-collapsed]) {
@@ -2224,6 +2428,22 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
     background: var(--shell-ground, var(--panel-surface));
     color: var(--text-main);
     font-family: var(--font-ui);
+}
+
+/* 只剩一张纸：卡片的缝、圆角、软边与投影都不要（几何那一半由表面的 `bare` 管）。 */
+.workbench-shell[data-zen] {
+    --shell-gap: 0px;
+    --shell-gap-block: 0px;
+    --shell-island-line-width: 0px;
+    --shell-card-radius: 0px;
+    --shell-island-shadow: none;
+    --shell-card-shadow: none;
+    background: var(--zen-desk, var(--bg-main));
+}
+
+/* 收起的侧栏与编辑区之间仍各占 1px 分隔线：露出与稿面同色的桌面，也不让窗口边上拖得动它。 */
+.workbench-shell[data-zen] :deep(.nb-grid-sash) {
+    visibility: hidden;
 }
 
 .workbench-shell__titlebar-slot {

@@ -88,6 +88,28 @@
                     "title": "System"
                 }
             }
+        },
+        "zenPaper": {
+            "title": "Page Width",
+            "choices": {
+                "narrow": {
+                    "title": "Narrow"
+                },
+                "standard": {
+                    "title": "Standard"
+                },
+                "wide": {
+                    "title": "Wide"
+                }
+            }
+        },
+        "zenFocusParagraph": {
+            "title": "Light Only the Current Paragraph",
+            "description": "Other paragraphs step back; scrolling back brings the page up again"
+        },
+        "zenCenterLine": {
+            "title": "Keep the Current Line Centered",
+            "description": "The line being written stays mid-view; scrolling back is never fought"
         }
     },
     "titlebar": {
@@ -418,6 +440,29 @@
         "missing": {
             "view": "The plugin providing this view is not here: {{viewId}}",
             "close": "Close this tab"
+        },
+        "zen": {
+            "label": "Zen mode",
+            "reveal": "Show the control bar",
+            "directory": "Contents",
+            "noChapter": "No chapter open",
+            "marksHidden": "Marks hidden",
+            "marksShown": "Hide manuscript marks",
+            "find": "Find",
+            "plot": "Chapter Plot",
+            "companion": "Assistant",
+            "layout": "Layout",
+            "exit": "Exit",
+            "exitTitle": "Exit zen mode",
+            "paper": "Page width",
+            "tone": "Paper tone",
+            "light": "Warm light",
+            "dark": "Soft charcoal",
+            "assist": "Optional aids",
+            "focusParagraph": "Light the current paragraph",
+            "centerLine": "Center the current line",
+            "closeDirectory": "Close contents",
+            "saveFailed": "Couldn't save the layout"
         }
     },
     "viewFrame": {
@@ -579,6 +624,9 @@
                 "details": "dragging details, drag card",
                 "sectors": "drop sectors, split"
             }
+        },
+        "zen": {
+            "title": "Zen Mode"
         }
     },
     "themeEditor": {

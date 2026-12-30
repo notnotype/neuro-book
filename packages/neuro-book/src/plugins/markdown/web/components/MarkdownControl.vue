@@ -920,7 +920,9 @@ const onFindKeys = (event: KeyboardEvent): void => {
         return;
     }
     const activeFind = editor !== null && findState(editor).query !== "";
-    if (bar === null || (!bar.open && !activeFind) || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    // 焦点在正文里时不看 `defaultPrevented`：ProseMirror 对每个 Escape 都 `preventDefault`。正文上别的处理（斜杠菜单）接了就停住冒泡。
+    const inProse = editor !== null && event.target instanceof Node && editor.view.dom.contains(event.target);
+    if (bar === null || (!bar.open && !activeFind) || event.isComposing || (event.defaultPrevented && !inProse) || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "F3") {
         bar.step(event.shiftKey ? -1 : 1);
     } else if (event.key === "Escape" && !event.shiftKey) {
@@ -1194,6 +1196,8 @@ onBeforeUnmount(() => {
  */
 .markdown-control-root[data-zen] {
     --zen-measure: 34;
+    --markdown-find-top: 56px;
+    --markdown-find-end: 20px;
     --zen-desk-color: var(--zen-desk, var(--bg-main));
     --zen-paper-color: var(--zen-paper, var(--panel-surface));
     background: var(--zen-desk-color);
