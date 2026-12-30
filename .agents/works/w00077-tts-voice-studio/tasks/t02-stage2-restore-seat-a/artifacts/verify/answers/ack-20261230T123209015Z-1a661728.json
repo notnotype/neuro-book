@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00077-tts-voice-studio",
+    "taskId": "t02-stage2-restore-seat-a",
+    "artifactId": "verify",
+    "ackId": "20261230T123209015Z-1a661728",
+    "answers": [
+        "20261230T123110557Z-cc9eea73"
+    ],
+    "through": "20261230T123110557Z-cc9eea73",
+    "included": [
+        ".agents/works/w00077-tts-voice-studio/tasks/t02-stage2-restore-seat-a/README.md"
+    ],
+    "ackedAt": "2026-12-30T12:32:09.015Z"
+}
