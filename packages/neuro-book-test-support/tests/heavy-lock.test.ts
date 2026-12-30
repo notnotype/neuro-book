@@ -22,6 +22,7 @@ const REPO_ROOT = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const REPO_HEAVY_CLI = resolve(REPO_ROOT, "scripts/cli/heavy.ts");
 const TSX_IMPORT = resolve(REPO_ROOT, "node_modules/tsx/dist/esm/index.mjs");
 const VITEST_BIN = resolve(REPO_ROOT, "node_modules/vitest/vitest.mjs");
+const PLAYWRIGHT_BIN = resolve(REPO_ROOT, "node_modules/playwright/cli.js");
 
 const SLOW = {timeoutMs: 30_000, intervalMs: 25};
 
@@ -272,9 +273,11 @@ describe("heavy-lock 跨运行器重任务锁", () => {
 
         expect(shouldSkipVitestHeavySlot({watch: false, ui: false, argv: ["run"], env: {}})).toBe(false);
         expect(shouldSkipVitestHeavySlot({watch: false, ui: false, argv: ["run", "src/a.dom.test.ts"], env: {}})).toBe(false);
+        expect(shouldSkipVitestHeavySlot({watch: false, ui: false, argv: ["run", "list"], env: {}})).toBe(false);
         expect(shouldSkipVitestHeavySlot({watch: false, ui: false, argv: ["run", "--watch=false"], env: {}})).toBe(false);
 
         // Playwright 判定规则
+        expect(shouldSkipPlaywrightHeavySlot({argv: ["node", "pw", "test-server", "-c", "e2e/playwright.config.ts"], env: {}})).toBe(true);
         expect(shouldSkipPlaywrightHeavySlot({argv: ["node", "pw", "test", "--list"], env: {}})).toBe(true);
         expect(shouldSkipPlaywrightHeavySlot({argv: ["node", "pw", "test", "--ui"], env: {}})).toBe(true);
         expect(shouldSkipPlaywrightHeavySlot({argv: ["node", "pw", "test", "--debug"], env: {}})).toBe(true);
@@ -286,6 +289,7 @@ describe("heavy-lock 跨运行器重任务锁", () => {
 
         expect(shouldSkipPlaywrightHeavySlot({argv: ["node", "pw", "test"], env: {}})).toBe(false);
         expect(shouldSkipPlaywrightHeavySlot({argv: ["node", "pw", "test", "-c", "e2e/playwright.config.ts", "a.e2e.ts"], env: {}})).toBe(false);
+        expect(shouldSkipPlaywrightHeavySlot({argv: ["node", "pw", "test", "test-server.e2e.ts"], env: {}})).toBe(false);
 
         // 真实占满 2 槽时，单用例定位的 Playwright globalSetup 不被卡住。
         const first = holdViaNode("slot-a");
@@ -341,5 +345,62 @@ describe("heavy-lock 跨运行器重任务锁", () => {
         first.endInput();
         expect(await full.exited).toEqual({code: 0, signal: null});
         second.endInput();
+    }, 60_000);
+
+    it("VS Code 起的真实 playwright test-server 常驻服务不排队、不占槽", async () => {
+        const pwConfigPath = join(tmpRoot, "playwright.config.mjs");
+        const pwSpecPath = join(tmpRoot, "sample.e2e.mjs");
+        await writeFile(
+            pwConfigPath,
+            `import {playwrightGlobalSetup, playwrightWorkers} from ${JSON.stringify(PLAYWRIGHT_MODULE)};\n`
+                + `export default { testDir: ${JSON.stringify(tmpRoot)}, testMatch: "*.e2e.mjs", workers: playwrightWorkers(), globalSetup: playwrightGlobalSetup };\n`,
+        );
+        await writeFile(
+            pwSpecPath,
+            `import {test, expect} from "@playwright/test";\ntest("noop", async () => { expect(1).toBe(1); });\n`,
+        );
+
+        // 先占满全部 2 个槽。
+        const first = holdViaNode("busy-1");
+        const second = holdViaNode("busy-2");
+        await waitAcquired(first, "busy-1");
+        await waitAcquired(second, "busy-2");
+
+        // 启动真实的 playwright test-server，连上 WebSocket 调 runGlobalSetup。
+        const server = spawnTracked(process.execPath, [PLAYWRIGHT_BIN, "test-server", "-c", pwConfigPath]);
+        const wsUrl = await waitUntil(
+            "playwright test-server 输出监听地址",
+            () => /Listening on (ws:\/\/\S+)/u.exec(server.stdout())?.[1],
+            SLOW,
+        );
+
+        const setupResult = await new Promise<{status: string; env: [string, string | null][]}>((resolveSetup, rejectSetup) => {
+            const ws = new WebSocket(wsUrl);
+            ws.addEventListener("error", (event) => rejectSetup(new Error(`ws error: ${String(event)}`)));
+            ws.addEventListener("open", () => {
+                ws.send(JSON.stringify({id: 1, method: "runGlobalSetup", params: {}}));
+            });
+            ws.addEventListener("message", (event) => {
+                const payload = JSON.parse(String(event.data)) as {id?: number; result?: {status: string; env: [string, string | null][]}; error?: {message?: string}};
+                if (payload.id !== 1) return;
+                ws.close();
+                if (payload.error) rejectSetup(new Error(payload.error.message ?? "runGlobalSetup failed"));
+                else resolveSetup(payload.result as {status: string; env: [string, string | null][]});
+            });
+        });
+
+        expect(setupResult.status).toBe("passed");
+        expect(server.stderr()).not.toContain("等重任务槽");
+        // 返回给 IDE 扩展的环境里不应带上 NBOOK_HEAVY_HELD=1，且释放一个已有槽后新任务能立即拿到槽。
+        expect(setupResult.env.find(([key]) => key === "NBOOK_HEAVY_HELD")).toBeUndefined();
+
+        first.endInput();
+        const third = holdViaNode("after-test-server");
+        await waitAcquired(third, "after-test-server");
+
+        third.endInput();
+        second.endInput();
+        server.child.kill("SIGINT");
+        await Promise.all([third.exited, second.exited, server.exited]);
     }, 60_000);
 });

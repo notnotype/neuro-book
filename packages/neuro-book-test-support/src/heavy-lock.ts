@@ -119,9 +119,9 @@ export function shouldSkipVitestHeavySlot(input: VitestHeavySkipInput): boolean 
     if (isTruthyFlag(env.VITEST_VSCODE)) return true;
 
     const args = input.argv ?? [];
+    let seenPositional = false;
     for (let index = 0; index < args.length; index += 1) {
         const argument = args[index] as string;
-        if (argument === "list") return true;
         if (argument === "--ui" || argument === "--watch" || argument === "-w") return true;
         if (argument === "-t" || argument === "--testNamePattern" || argument === "--test-name-pattern") return true;
         if (argument.startsWith("--testNamePattern=") || argument.startsWith("--test-name-pattern=")) return true;
@@ -131,6 +131,9 @@ export function shouldSkipVitestHeavySlot(input: VitestHeavySkipInput): boolean 
             if (VITEST_OPTIONS_WITH_VALUE.has(name) && !argument.includes("=")) index += 1;
             continue;
         }
+        // 只把第一个位置参数等于 "list" 当作 `vitest list` 子命令；`vitest run list` 是按文件名过滤，不能跳过。
+        if (!seenPositional && argument === "list") return true;
+        seenPositional = true;
         if (hasLineLocation(argument)) return true;
     }
     return false;
@@ -168,16 +171,21 @@ const PLAYWRIGHT_SKIP_FLAGS = new Set(["--list", "--ui", "--ui-host", "--ui-port
 
 /**
  * 判断本次 Playwright 运行是否应跳过重任务锁：
- * 列表/UI/调试/监听模式、VS Code 复用上下文模式、显式 `-g`/`--grep` 或 `file:line` 单用例定位不占槽；
- * 整文件或整包 `playwright test` 占槽。
+ * VS Code 扩展启动的常驻 `playwright test-server`、列表/UI/调试/监听模式、VS Code 复用上下文模式、
+ * 显式 `-g`/`--grep` 或 `file:line` 单用例定位不占槽；整文件或整包 `playwright test` 占槽。
  */
 export function shouldSkipPlaywrightHeavySlot(input: PlaywrightHeavySkipInput): boolean {
     const env = input.env ?? process.env;
     if (isTruthyFlag(env.PWDEBUG) || env.PW_TEST_REUSE_CONTEXT === "1") return true;
 
     const argv = input.argv ?? [];
-    const testIndex = argv.indexOf("test");
-    const args = testIndex >= 0 ? argv.slice(testIndex + 1) : argv;
+    // `playwright test-server` 是 IDE 扩展拉起的常驻服务：空闲时不会调 teardown，占槽会把槽长期锁死。
+    const subcommandStart = argv.length >= 2 && !argv[0]?.startsWith("-") && !argv[1]?.startsWith("-") ? 2 : 0;
+    const firstSubcommand = argv.slice(subcommandStart).find((argument) => !argument.startsWith("-"));
+    if (firstSubcommand === "test-server") return true;
+
+    const testIndex = argv.indexOf("test", subcommandStart);
+    const args = testIndex >= 0 ? argv.slice(testIndex + 1) : argv.slice(subcommandStart);
     for (let index = 0; index < args.length; index += 1) {
         const argument = args[index] as string;
         if (argument.startsWith("-")) {
@@ -223,7 +231,11 @@ export async function acquireHeavySlot(options: AcquireHeavySlotOptions): Promis
             rejectSlot(error);
         };
         child.once("error", (error) => {
-            finishError(new Error(`failed to start heavy-lock holder via bun: ${error.message}`, {cause: error}));
+            const hint =
+                typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
+                    ? " (ensure `bun` is in PATH, or set NBOOK_HEAVY_SLOTS=0 to bypass the heavy-lock queue)"
+                    : ` (set ${HEAVY_SLOTS_ENV}=0 to bypass the heavy-lock queue)`;
+            finishError(new Error(`failed to start heavy-lock holder via bun: ${error.message}${hint}`, {cause: error}));
         });
         child.stdout.on("data", (chunk: Buffer) => {
             if (settled) return;
