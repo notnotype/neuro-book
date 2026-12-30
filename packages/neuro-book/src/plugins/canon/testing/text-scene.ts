@@ -30,7 +30,7 @@ import {remoteWorld} from "../backend/remote";
 import type {WorldHost} from "../backend/world-host";
 import {canonClientKey, canonWorldContract} from "../shared/contracts";
 import type {CanonClient} from "../shared/contracts";
-import {canonBrowserPlugin} from "../web/plugin";
+import {canonBrowserPluginWithoutBookPage} from "./browser-plugin";
 
 const by = {kind: "author"} as const;
 
@@ -192,7 +192,7 @@ export async function textScene(root: string): Promise<TextScene> {
             let canon: CanonClient | null = null;
             let storage: StorageService | null = null;
             const window = await field.window(id, client, [
-                canonBrowserPlugin,
+                canonBrowserPluginWithoutBookPage,
                 {id: "test.desk", entries: [{id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: canonClientKey}, {key: storageKey}], activate: (context) => {
                     canon = context.services.require(canonClientKey);
                     storage = context.services.require(storageKey);

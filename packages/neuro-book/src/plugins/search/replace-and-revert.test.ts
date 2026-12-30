@@ -16,7 +16,7 @@ import {canonProjectPlugin} from "nbook/plugins/canon/backend/plugin";
 import {descriptor as canonDescriptor} from "nbook/plugins/canon/plugin";
 import {canonClientKey} from "nbook/plugins/canon/shared/contracts";
 import type {CanonClient} from "nbook/plugins/canon/shared/contracts";
-import {canonBrowserPlugin} from "nbook/plugins/canon/web/plugin";
+import {canonBrowserPluginWithoutBookPage} from "nbook/plugins/canon/testing/browser-plugin";
 import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
 import {documentCoordinatorKey} from "nbook/plugins/editor/shared/contracts";
 import {createDocumentStore} from "nbook/plugins/editor/web/documents/store";
@@ -150,7 +150,7 @@ async function createReplaceWorld(layout: Layout): Promise<ReplaceWorld> {
                 definitionAt("browser", storageDescriptor, storageBrowserPlugin),
                 editorDocsPlugin,
                 definitionAt("browser", historyDescriptor, historyBrowserPlugin),
-                definitionAt("browser", canonDescriptor, canonBrowserPlugin),
+                definitionAt("browser", canonDescriptor, canonBrowserPluginWithoutBookPage),
                 definitionAt("browser", searchDescriptor, searchBrowserPlugin),
                 browserProbe,
             ],
