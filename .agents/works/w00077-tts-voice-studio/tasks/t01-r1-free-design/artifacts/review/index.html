@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4320 NeuroBook 声台 · R1 三席自由设计盲评</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-style: normal;
+  }
+  em, i { font-style: normal; }
+
+  .r1-shell {
+    width: 100%;
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 12px 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .r1-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+  }
+
+  .r1-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .r1-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-button-md, 8px);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    white-space: nowrap;
+  }
+  .r1-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+  }
+  .r1-tab[aria-selected="true"] {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-weight: 600;
+    border-color: var(--border-color);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 8%, transparent);
+  }
+  .r1-tab-label {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .r1-tab-label::after {
+    content: attr(data-label);
+    font-weight: 600;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    user-select: none;
+  }
+  .r1-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    opacity: 0.72;
+  }
+  .r1-tab[aria-selected="true"] .r1-num {
+    color: var(--accent);
+    opacity: 1;
+  }
+
+  .r1-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .r1-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-button-md, 8px);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+  }
+  .r1-btn:hover {
+    background: var(--bg-hover);
+  }
+
+  .r1-meta-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 4px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    min-height: 22px;
+  }
+  .r1-meta-title {
+    color: var(--text-main);
+    font-weight: 600;
+  }
+
+  .r1-stage-wrap {
+    position: relative;
+    width: 100%;
+    height: max(820px, calc(100vh - 188px));
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+  }
+
+  .r1-pane {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+    background: var(--bg-main);
+  }
+  .r1-pane[data-active="true"] {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 2;
+  }
+  .r1-pane > [data-nbdev-embed] {
+    width: 100%;
+    height: 100%;
+  }
+  .r1-pane iframe {
+    width: 100% !important;
+    height: 100% !important;
+    border: 0 !important;
+    display: block;
+  }
+
+  .r1-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .r1-table th, .r1-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--divider);
+    vertical-align: top;
+  }
+  .r1-table th {
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body class="antialiased">
+<main class="r1-shell">
+  <section
+    data-nbdev-question="tts-workbench-r1-pick"
+    data-nbdev-type="single"
+    data-nbdev-layout="ribbon"
+    data-nbdev-options="seat-c:方案 C · 谱轨台（按字对齐瞬切 + 随引擎变身控制台，推荐）|seat-a:方案 A · 现代录音棚（即听优先 + 底部全局播放条 + 右滑抽屉）|seat-b:方案 B · 温润书房剧场（有声剧本稿纸 + 右侧声导伴侣）"
+    data-nbdev-recommend="seat-c"
+    class="flex flex-col gap-2.5"
+  >
+    <h2>4320 NeuroBook 声台（TTS 试听对比 & 声音导演）：选哪套方向，或点名融合哪几块？</h2>
+    <p data-nbdev-desc>三套方案均已彻底抛弃旧版 80 输入框后台表单与开发黑话，保留全部真实能力（预置 6 角色开箱试听、多引擎并发与真盲听、声音导演按角色批调度、捏声固化、MCP 能力边界与 T4 显存控制）。推荐 C（谱面印章随引擎变画法 + 声轨按字对齐 A–E 播放中接力换声 + 底部 8 维情绪雷达与实时载荷对照）；偏直观桌面音频工具看 A，偏广播剧宣纸剧本流看 B。想融合多席部件选“其他”直接点名即可，我会先出 R2 融合定稿再落 4320 真机。</p>
+
+    <div class="r1-bar" data-nbdev-skip>
+      <div class="r1-tabs" role="tablist" aria-label="4320 声台三席自由设计方案切换">
+        <button type="button" class="r1-tab" role="tab" data-seat="c" aria-selected="true">
+          <span data-nb-icon="sliders-horizontal"></span><span class="r1-num">1</span><span class="r1-tab-label" data-label="方案 C · 谱轨台">方案 C · 谱轨台</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="a" aria-selected="false">
+          <span data-nb-icon="headphones"></span><span class="r1-num">2</span><span class="r1-tab-label" data-label="方案 A · 现代录音棚">方案 A · 现代录音棚</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="b" aria-selected="false">
+          <span data-nb-icon="book-open"></span><span class="r1-num">3</span><span class="r1-tab-label" data-label="方案 B · 温润书房剧场">方案 B · 温润书房剧场</span>
+        </button>
+      </div>
+
+      <div class="r1-actions">
+        <button type="button" class="r1-btn" id="btn-prev" title="切换到上一席">
+          <span data-nb-icon="chevron-left"></span>上一席
+        </button>
+        <button type="button" class="r1-btn" id="btn-next" title="切换到下一席">
+          下一席<span data-nb-icon="chevron-right"></span>
+        </button>
+        <button type="button" class="r1-btn" id="btn-fullscreen" title="全屏试玩当前方案">
+          <span data-nb-icon="expand"></span>全屏试玩
+        </button>
+      </div>
+    </div>
+
+    <div class="r1-meta-strip" data-nbdev-skip>
+      <div>
+        <span class="r1-meta-title" id="active-seat-title">方案 C · 谱、轨、台（声导与多轨瞬切创意台）</span>
+        <span class="mx-2 opacity-40">·</span>
+        <span id="active-seat-summary">台词当谱面（换引擎时语气印章以实心/描边/虚线表达送出/转换/丢弃）、多引擎声轨按字对齐 A–E 播放中瞬切接力读、底部控制台随引擎变形并同步展示真实载荷、声音导演支持 8 跳变 3 批走线动效</span>
+      </div>
+      <div class="text-xs opacity-75">3 席后台预加载 · 0ms 瞬切 · 数字键 1–3 快切</div>
+    </div>
+
+    <div class="r1-stage-wrap" id="r1-stage">
+      <div class="r1-pane" data-seat-pane="c" data-active="true">
+        <div data-nbdev-embed="r1/c/index.html" data-height="860" data-title="方案 C · 谱轨台"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="a" data-active="false" inert>
+        <div data-nbdev-embed="r1/a/index.html" data-height="860" data-title="方案 A · 现代录音棚工作台"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="b" data-active="false" inert>
+        <div data-nbdev-embed="r1/b/index.html" data-height="860" data-title="方案 B · 温润书房剧场"></div>
+      </div>
+    </div>
+  </section>
+
+  <details data-nbdev-archive>
+    <summary>附：三席空间范式与交互亮眼点对照（及 Breeze TTS 2 后续接入说明，无需作答）</summary>
+    <div class="px-4 pb-4 pt-2">
+      <table class="r1-table">
+        <thead>
+          <tr>
+            <th>方案</th>
+            <th>空间范式</th>
+            <th>核心亮点</th>
+            <th>最适合的偏好</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="r1-num font-semibold">方案 C（推荐）</td>
+            <td>谱、轨、台三段式创意台</td>
+            <td>谱面语气印章随引擎能力变画法；多引擎声轨按字对齐、播放中按 A–E 接力换声；底部 8 维情绪雷达/标签包裹/盲听投票台随引擎切换变形；导演台 8 次切换压成 3 批动画走线</td>
+            <td>最能直观“听懂并看懂”不同 TTS 协议能力边界与跨模型横评，工具气质高级独特</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">方案 A</td>
+            <td>即听优先 · 现代录音棚</td>
+            <td>左角色声库 + 中央宣纸试听台 + 底部常驻全局波形播放器与 T4 显存条；角色编辑、捏声固化与连接设置全收进右侧滑出抽屉，首屏清爽零干扰</td>
+            <td>习惯经典桌面音频工具布局、追求打开零学习成本的顺手试听体验</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">方案 B</td>
+            <td>温润书房剧场 · 有声剧本稿纸</td>
+            <td>打开即精排版广播剧宣纸台本，宋楷行间内嵌可点击的语气词与多音字注音（点击原地展开微调不推乱页面）；右侧声导伴侣实时跟随所选引擎翻出能力边界与导演提示词</td>
+            <td>最贴合 NeuroBook 小说创作与说书排戏心智，偏爱阅读感与书房器物气质</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="mt-3 text-xs text-[var(--text-secondary)]">注：本轮 R1 盲评原型在 Breeze TTS 2 增补需求前已并行出稿，暂以 8 款既有引擎呈现；Breeze TTS 2（Voice Clone / Design / Direction 三合一）正在后端与 Colab T4 并行部署，进入 R2 定稿与 4320 真机实装时会自动原生接入引擎列表与能力控制器。</p>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  const SEATS = [
+    {
+      id: "c",
+      title: "方案 C · 谱、轨、台（声导与多轨瞬切创意台）",
+      summary: "台词当谱面（换引擎时语气印章以实心/描边/虚线表达送出/转换/丢弃）、多引擎声轨按字对齐 A–E 播放中瞬切接力读、底部控制台随引擎变形并同步展示真实载荷、声音导演支持 8 跳变 3 批走线动效"
+    },
+    {
+      id: "a",
+      title: "方案 A · 即听优先 · 现代录音棚工作台",
+      summary: "左角色声库 + 中央宽阔宣纸试听与盲听对比台 + 底部常驻全局波形播放器与 T4 显存条，角色档案、捏声 3 候选固化与服务密钥均收在右侧平滑抽屉内"
+    },
+    {
+      id: "b",
+      title: "方案 B · 温润书房剧场（有声剧本稿纸与右侧声导伴侣）",
+      summary: "打开即精排宣纸广播剧稿面，行内可点语气词与多音字并原地展开导演微调，右侧安静三索引声导伴侣随目标引擎实时亮出合法标签与禁忌"
+    }
+  ];
+
+  let currentIndex = 0;
+  let activeTheme = "light";
+
+  const tabs = Array.from(document.querySelectorAll(".r1-tab"));
+  const panes = Array.from(document.querySelectorAll(".r1-pane"));
+  const titleEl = document.getElementById("active-seat-title");
+  const summaryEl = document.getElementById("active-seat-summary");
+
+  function notifyPaneActive(pane, active) {
+    const frame = pane.querySelector("iframe");
+    if (!frame) return;
+    try {
+      frame.contentWindow?.postMessage({ type: "nbdev:pane-active", active }, "*");
+      frame.contentWindow?.dispatchEvent(new CustomEvent("nbdev:pane-active", { detail: { active } }));
+    } catch {}
+  }
+
+  function selectSeatByIndex(idx) {
+    const safeIdx = ((idx % SEATS.length) + SEATS.length) % SEATS.length;
+    currentIndex = safeIdx;
+    const seat = SEATS[safeIdx];
+    for (const tab of tabs) {
+      tab.setAttribute("aria-selected", tab.dataset.seat === seat.id ? "true" : "false");
+    }
+    for (const pane of panes) {
+      const active = pane.dataset.seatPane === seat.id;
+      pane.dataset.active = active ? "true" : "false";
+      pane.inert = !active;
+      notifyPaneActive(pane, active);
+    }
+    if (titleEl) titleEl.textContent = seat.title;
+    if (summaryEl) summaryEl.textContent = seat.summary;
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      const idx = SEATS.findIndex((s) => s.id === tab.dataset.seat);
+      if (idx >= 0) selectSeatByIndex(idx);
+    });
+  }
+
+  document.getElementById("btn-prev")?.addEventListener("click", () => selectSeatByIndex(currentIndex - 1));
+  document.getElementById("btn-next")?.addEventListener("click", () => selectSeatByIndex(currentIndex + 1));
+  document.getElementById("btn-fullscreen")?.addEventListener("click", () => {
+    const seat = SEATS[currentIndex];
+    const path = "r1/" + seat.id + "/index.html";
+    if (window.nbdev && window.nbdev.stage && typeof window.nbdev.stage.openFullscreen === "function") {
+      window.nbdev.stage.openFullscreen(path, seat.title);
+    } else {
+      window.open(path, "_blank", "noopener");
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable)) return;
+    if (e.key >= "1" && e.key <= "3") {
+      selectSeatByIndex(Number(e.key) - 1);
+    }
+  });
+
+  function pushThemeToFrames(theme) {
+    for (const frame of document.querySelectorAll(".r1-pane iframe")) {
+      try {
+        frame.contentWindow?.postMessage({ type: "nbdev-theme", theme }, "*");
+        if (frame.contentDocument?.documentElement) {
+          frame.contentDocument.documentElement.dataset.nbAppearance = theme;
+          frame.contentDocument.documentElement.classList.toggle("dark", theme === "dark");
+        }
+      } catch {}
+    }
+  }
+
+  function syncTheme(theme) {
+    if (theme === "dark" || theme === "light") {
+      activeTheme = theme;
+      document.documentElement.dataset.nbAppearance = theme;
+      pushThemeToFrames(theme);
+    }
+  }
+  if (window.nbdev && window.nbdev.context && (window.nbdev.context.theme || window.nbdev.context.appearance)) {
+    syncTheme(window.nbdev.context.theme || window.nbdev.context.appearance);
+  }
+  if (window.nbdev && typeof window.nbdev.onContextChange === "function") {
+    window.nbdev.onContextChange((ctx) => {
+      if (ctx && (ctx.theme || ctx.appearance)) syncTheme(ctx.theme || ctx.appearance);
+    });
+  }
+  window.setTimeout(() => {
+    pushThemeToFrames(activeTheme);
+    panes.forEach((p) => notifyPaneActive(p, p.dataset.active === "true"));
+  }, 1000);
+})();
+</script>
+</body>
+</html>
