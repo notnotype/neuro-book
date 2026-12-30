@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 完整 IDE 工作台实景 Lab 夹具（`WorkbenchSurface` · `ide-right-ia` / `ide-right-ia-english`）：
+ * 完整 IDE 工作台实景 Lab 夹具（`WorkbenchSurface` · `ide-right-ia` / `ide-right-ia-english`，以及右栏换成真对话的 `ide-classic-chat*`）：
  * 在真实 5 区壳层（顶栏、活动栏+章节目录侧栏、中央正文/对称分屏/活态工作流 DAG 主画布、自适应单/双层右栏、底部运行态中心与状态栏）中
  * 验证右侧栏自适应两层壳层、正文标题栏「本章剧情」对称向右分屏以及底栏/对话工作流直达主画布 DAG 的完整联动。
  */
@@ -22,7 +22,7 @@ import {Button, IconButton, Popover, ViewSwitch} from "@notnotype/nb-ui/componen
 import type {ViewSwitchOption} from "@notnotype/nb-ui/components";
 import type {WorkflowGraphEdge, WorkflowGraphNode, WorkflowGraphNodeDetail, WorkflowGraphSnapshot} from "@notnotype/nb-workflow/protocol";
 import {WorkflowCompactCard} from "@notnotype/nb-workflow-ui/vue";
-import {computed, defineComponent, h, onBeforeUnmount, reactive, ref, shallowRef, Teleport} from "vue";
+import {computed, defineAsyncComponent, defineComponent, h, onBeforeUnmount, reactive, ref, shallowRef, Teleport} from "vue";
 
 import type {EditorPageContext} from "nbook/plugins/editor/web/pages";
 import {useLabEventSink, type LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
@@ -64,6 +64,11 @@ import {workbenchSceneLocale} from "./workbench-text";
 const props = defineProps<LabFixtureProps>();
 const locale = workbenchSceneLocale(props.scene);
 const english = locale === "en-US";
+/** `ide-classic-chat*`：右栏换成真的对话视图（agent 插件的样本），其余四区照旧；场景名的后缀定右栏多宽、演哪一种情形。叶的宽度含卡片之间的缝，所以多给 14px。 */
+const classicChat = props.scene.startsWith("ide-classic-chat");
+const classicVariant = props.scene.endsWith("-error") ? "error" as const : props.scene.endsWith("-fault") ? "fault" as const : "chat" as const;
+const auxiliaryWidth = !classicChat ? 352 : 14 + (props.scene.endsWith("-380") ? 380 : props.scene.endsWith("-wide") ? 920 : 420);
+const IdeClassicChat = defineAsyncComponent(() => import("nbook/plugins/agent/web/lab/IdeClassicChat.vue"));
 const sink = useLabEventSink();
 
 // 同时注册工作台与工作流翻译目录，确保状态栏、右栏顶头、底栏列表与活态 DAG 页中英一致。
@@ -139,7 +144,7 @@ function buildInitialDoc(): LayoutDoc {
         const centerNode = body.children[2];
         const auxNode = body.children[3];
         if (sidebarNode !== undefined) sidebarNode.size = {...sidebarNode.size, width: 204};
-        if (auxNode !== undefined) auxNode.size = {...auxNode.size, width: 352};
+        if (auxNode !== undefined) auxNode.size = {...auxNode.size, width: auxiliaryWidth};
         if (centerNode?.kind === "branch") {
             const editorNode = centerNode.children[0];
             const panelNode = centerNode.children[1];
@@ -1563,6 +1568,7 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
                     </div>
 
                     <!-- 4. 右栏对话视图：星璃消息流 + 真实 2 行纸墨书签笺 WorkflowCompactCard + 完整输入框 -->
+                    <IdeClassicChat v-else-if="classicChat && contentKey === `view:${CHAT_VIEW_ID}`" :slots="chatHeadSlots" :avatar="AVATAR" :variant="classicVariant" />
                     <div v-else-if="contentKey === `view:${CHAT_VIEW_ID}`" class="ide-chat-body" data-ide-chat-body>
                         <div class="ide-chat-stream">
                             <div class="ide-chat-reply">
@@ -1678,7 +1684,7 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
             </WorkbenchSurface>
 
             <!-- 右栏对话视图接管标题区的真实槽位（单视图 46px / 多视图第二层 34px，绝不混入第一层） -->
-            <template v-if="chatHeadSlots !== null">
+            <template v-if="chatHeadSlots !== null && !classicChat">
                 <Teleport :to="chatHeadSlots.title">
                     <span class="ide-bot-avatar">
                         <img v-if="activeBot.avatar !== null" :src="activeBot.avatar" alt="" class="ide-bot-avatar__img" />

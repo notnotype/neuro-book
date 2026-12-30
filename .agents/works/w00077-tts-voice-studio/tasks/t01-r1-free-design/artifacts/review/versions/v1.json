@@ -1,0 +1,51 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00077-tts-voice-studio",
+    "taskId": "t01-r1-free-design",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "4320 NeuroBook 声台 · R1 三席自由设计盲评",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "23e06aa88e595dd5d70d5f202043530877fc7719250056d1ca77f4d8dced3aed",
+    "files": [
+        "index.html",
+        "r1/a/index.html",
+        "r1/b/index.html",
+        "r1/c/index.html"
+    ],
+    "questions": [
+        {
+            "id": "tts-workbench-r1-pick",
+            "type": "single",
+            "label": "4320 NeuroBook 声台（TTS 试听对比 & 声音导演）：选哪套方向，或点名融合哪几块？",
+            "options": [
+                {
+                    "value": "seat-c",
+                    "label": "方案 C · 谱轨台（按字对齐瞬切 + 随引擎变身控制台，推荐）"
+                },
+                {
+                    "value": "seat-a",
+                    "label": "方案 A · 现代录音棚（即听优先 + 底部全局播放条 + 右滑抽屉）"
+                },
+                {
+                    "value": "seat-b",
+                    "label": "方案 B · 温润书房剧场（有声剧本稿纸 + 右侧声导伴侣）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "seat-c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T08:04:17.501Z"
+}

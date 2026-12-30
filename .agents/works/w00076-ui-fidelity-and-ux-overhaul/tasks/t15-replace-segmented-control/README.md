@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t15-replace-segmented-control
-status: planned
-updated: 2026-12-28
+status: done
+updated: 2026-12-30
 ---
 
 # 全站停用分段切换条

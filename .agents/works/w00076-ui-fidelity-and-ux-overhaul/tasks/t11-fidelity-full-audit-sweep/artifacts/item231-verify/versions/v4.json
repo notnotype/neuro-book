@@ -1,0 +1,90 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "item231-verify",
+    "version": 4,
+    "supersedes": 3,
+    "action": "close",
+    "kind": "review",
+    "title": "Item 231 终验 v2：s3 定案 + 星光思考统一真机实装 + 全站主视图暖白底色统一",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "5c66f29ffe73a902fca452b3c27b122306d639caa01a29e2d12360bbdf0054a2",
+    "files": [
+        "img-v2/01-ide-chat-420-light.webp",
+        "img-v2/02-ide-chat-420-dark.webp",
+        "img-v2/03-ide-chat-380-light.webp",
+        "img-v2/04-ide-chat-920-light.webp",
+        "img-v2/05-ide-chat-error-light.webp",
+        "img-v2/06-ide-chat-usage-open-light.webp",
+        "img-v2/08-ide-chat-picker-light.webp",
+        "img/01-right-rail-420-light.png",
+        "img/02-right-rail-420-dark.png",
+        "img/03-right-rail-more-menu-light.png",
+        "img/gallery-dark.png",
+        "img/gallery-light.png",
+        "img/plot-arrange-light.png",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "item231-merge",
+            "type": "single",
+            "label": "四项视觉修复（全站主视图暖白底色统一 + 对话顶头瘦身 + Composer 质感回春 + 恢复 Agent 柔和气泡）验收满意，可以合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，两条分支一并合入本地 master 并结项"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t11-fidelity-full-audit-sweep",
+                    "artifactId": "item231-verify",
+                    "questionId": "item231-merge-v2"
+                }
+            }
+        },
+        {
+            "id": "item231-merge-v2",
+            "type": "single",
+            "label": "轨道 B 已按 s3.html 定案实装并统一现行四芒星星光思考视觉（消息头铭牌 / 选模型浮层 / 思考滑杆 / 输入框触发器四处一致），Tab 1 直接是完整 5 区可点 IDE。验收满意可将轨道 A+B 一并合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "验收满意，两条分支（主视图暖白底色 + s3 星光对话终版）一并合入本地 master 并结项"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T07:42:33.984Z"
+}

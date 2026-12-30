@@ -4,7 +4,7 @@
  * 控制器、树模型与命令实现，文件客户端换成内存适配器（`memory-files.ts`）。删除、剪切粘贴、拖动都真的改变场景数据；
  * 偏好不读写存储（Lab 不碰产品 Storage），切场景时控制器、订阅、意图与命令表一起释放。
  */
-import {SegmentedControl} from "@notnotype/nb-ui/components";
+import {ChoiceGroup} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, onBeforeUnmount, ref, shallowRef} from "vue";
 
@@ -156,7 +156,7 @@ onBeforeUnmount(() => {
     <LabFixtureControls>
         <div class="flex flex-wrap items-center gap-3 text-xs" data-lab-explorer-controls>
             <span class="text-[var(--text-secondary)]">下一次批量</span>
-            <SegmentedControl :model-value="memory.next.value" :options="modes" aria-label="下一次批量" size="sm" data-lab-explorer-batch @update:model-value="chooseMode" />
+            <ChoiceGroup :model-value="memory.next.value" :options="modes" aria-label="下一次批量" size="sm" data-lab-explorer-batch @update:model-value="chooseMode" />
             <button type="button" class="nb-ui-focus-ring rounded px-2 py-1 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]" data-lab-explorer-external @click="createExternal">外部新建文件</button>
             <span class="text-[var(--text-muted)]" data-lab-explorer-watchers>订阅 {{ memory.watchers.value }}</span>
         </div>

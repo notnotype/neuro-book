@@ -18,9 +18,16 @@
 - 聊到一半换模型接着聊：宿主给 `composer.handoff`，输入框上方就出一张与模型故障纸签同款的浮签（确认、正在回复、等批准、交接中、失败各一步），每个按钮发 `model.handoff`；`composer.handoffQueued` 在同一位置画一行“说完这一条后自动换用”。不给时选模型与以前一样。
 - 消息流里的换模型轻痕：系统消息 `source: "model_switch"` 带 `modelSwitch`，画成“改用 某模型”与“换回”，点“换回”发 `model.set`。`createKernelTranscript` 加 `switchOf`，把内核日志里宿主的记号认成一次换模型。
 - `KernelTranscript` 增加 `turnCompleted()`：最后一次对话运行说完了没有，停下、出错、中断都不算。没有用量记录的回复不再把上下文读数清零，也不计进单价未知的次数。
+- `AssistantMessageView` 增加 `effort`（这条回复实际用的思考档），`ErrorMessageView` 增加 `detail`（状态码、错误码、原文、第几次请求），`KernelTranscript` 从日志里带出两者；导出 `modelFaceOf`。
+- `AgentConversationView` 新增 `hostMenu` 与同名事件：宿主把浮出窗口、最大化这类不常用的动作放进“⋯”，排在内置项后面。没选会话时“⋯”里只有它们。
 
 ### 改动
 
+- 消息流改成双气泡同列左齐：用户浅灰蓝、助手暖米，共用一条左缘；用户的消息不再靠右，消息头写“我”。整轮展开的过程重新挂在一条 1px 细竖线上。
+- 消息头常驻模型铭牌（服务商图标、模型名、思考档）与操作钮，轮末常驻用时、tokens 与费用，都不再等悬停；轮末与状态栏的用量点开是同一张明细。
+- 思考档在消息头、输入框触发器、角色列表与滑杆上统一成同一颗四芒星，颜色取 `--sky-*`。
+- 出错改成暖红气泡，最新一轮的能直接重试（发 `run.continue`）或换模型，技术细节收在“详情”里；输入框上方有浮签时这两个动作让给浮签。
+- 输入框外框改成微微抬起的纸卡，模式与审批平时没有底色，悬停才有；选模型的触发器是浅底细边的铭牌。输入框窄于 460px 时模式与审批只留图标；直接选了模型时，模型名不再被截到 8 个字宽。
 - 会话面板、会话列表与 Bot 名单共用一种 28px 高的单行：展开箭头在行首，右边三列是由谁托管、时间与状态灯，等用户的亮起、不再写“等你处理”（读屏照读），说明与最后一句话移进悬停提示。Bot 那一行就是它的主聊天，展开后不再另列“主聊天”。名单里没有“Bots”“对话”分组标题，搜索框没有边框。依赖旧选择器的宿主要改：`data-messages-unread` 是 `data-row-count`，`data-messages-others-unread`、`data-panel-unread`、`data-messages-chat-unread` 是 `data-row-unread`，`data-messages-status`、`data-chat-main` 去掉了。
 - `AgentMessagesList` 加 `highlightWork`：标出派出去的一件活，它展开后滚进可见处。
 - 会话分支树（`AgentSessionTree`）的“列表 / 图”切换改为无底槽 `ViewSwitch`，节点筛选改为带图标单行浮纸 `FilterBar`；模式切换向导（`AgentModeSwitchWizard`）的审批模式改为独立浮纸选块 `ChoiceGroup`，本包内全部 `SegmentedControl` 清零。

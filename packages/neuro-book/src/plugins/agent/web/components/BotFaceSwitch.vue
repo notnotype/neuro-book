@@ -10,6 +10,8 @@ import {computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch} f
 export interface BotFaceOption {
     readonly value: string;
     readonly label: string;
+    /** 悬停提示与读屏名；不给时同 `label`。`label` 写短名时在这里写全称。 */
+    readonly title?: string;
     readonly iconClass: string;
     readonly count?: number;
     readonly attention?: boolean;
@@ -19,7 +21,7 @@ const props = withDefaults(defineProps<{
     modelValue: string;
     options: readonly BotFaceOption[];
     label: string;
-    /** 所在头宽小于该值时收成仅图标；缺省 3 项以上 480px、2 项 320px。 */
+    /** 所在头宽小于该值时收成仅图标；缺省 3 项以上 400px、2 项 320px。 */
     compactBelow?: number;
     /** 经 Teleport 迁入的工作台头槽位元素：跨布局切换时据它即时重绑宽度观察者（B5）。 */
     hostEl?: HTMLElement | null;
@@ -34,8 +36,11 @@ const emit = defineEmits<{
 
 const rootRef = ref<HTMLElement | null>(null);
 const compact = ref(false);
+/** 中间一档：只写字、不画图标。右栏常见的 400 到 500px 里三个词放得下，三个词加三枚图标放不下。 */
+const plain = ref(false);
 
-const threshold = computed(() => props.compactBelow ?? (props.options.length >= 3 ? 480 : 320));
+const threshold = computed(() => props.compactBelow ?? (props.options.length >= 3 ? 400 : 320));
+const fullThreshold = computed(() => (props.options.length >= 3 ? 500 : threshold.value));
 const selectedIndex = computed(() => props.options.findIndex((opt) => opt.value === props.modelValue));
 const tabStopValue = computed(() => (selectedIndex.value >= 0 ? props.options[selectedIndex.value]!.value : (props.options[0]?.value ?? "")));
 
@@ -55,6 +60,8 @@ function updateCompact(): void {
     if (width <= 0) return;
     const next = width < threshold.value;
     if (next !== compact.value) compact.value = next;
+    const nextPlain = !next && width < fullThreshold.value;
+    if (nextPlain !== plain.value) plain.value = nextPlain;
 }
 
 /** 每次挂载、跨布局 Teleport 迁移或更新时核对所在头容器：头容器换了就立刻解绑旧观察者、重绑新头并重算紧凑态。 */
@@ -123,7 +130,7 @@ function onKeydown(event: KeyboardEvent): void {
         ref="rootRef"
         role="radiogroup"
         class="bf-switch"
-        :class="{'is-compact': compact}"
+        :class="{'is-compact': compact, 'is-plain': plain}"
         :aria-label="props.label"
         data-delegates-switch
         @keydown="onKeydown"
@@ -137,12 +144,12 @@ function onKeydown(event: KeyboardEvent): void {
             :class="{'is-active': option.value === props.modelValue}"
             :data-value="option.value"
             :aria-checked="option.value === props.modelValue"
-            :aria-label="option.label"
-            :title="option.label"
+            :aria-label="option.title ?? option.label"
+            :title="option.title ?? option.label"
             :tabindex="option.value === tabStopValue ? 0 : -1"
             @click="select(option.value)"
         >
-            <span :class="[option.iconClass, 'bf-switch__icon']" aria-hidden="true" />
+            <span v-if="!plain" :class="[option.iconClass, 'bf-switch__icon']" aria-hidden="true" />
             <span class="bf-switch__label" :class="{'sr-only': compact}" :data-label="option.label">{{ option.label }}</span>
             <span v-if="option.count !== undefined && option.count > 0" class="bf-switch__count" aria-hidden="true">{{ option.count > 99 ? "99+" : option.count }}</span>
             <span v-else-if="option.attention" class="bf-switch__dot" aria-hidden="true" />
@@ -260,6 +267,15 @@ function onKeydown(event: KeyboardEvent): void {
     height: 6px;
     border-radius: var(--radius-pill);
     background: var(--status-warning-accent, var(--status-warning));
+}
+
+.bf-switch.is-plain {
+    gap: 1px;
+}
+
+.bf-switch.is-plain .bf-switch__tab {
+    height: 28px;
+    padding: 0 8px;
 }
 
 /* 窄栏紧凑态：每个图标按钮固定 36×30px，角标外挂右上角加纸面色切口，与居中 14px 图标保持 0% 重叠（P0-2）。 */

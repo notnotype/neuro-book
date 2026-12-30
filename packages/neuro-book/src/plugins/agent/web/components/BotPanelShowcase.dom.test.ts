@@ -149,7 +149,10 @@ describe("BotPanelShowcase 完整 Bot 面板整体画布", () => {
         await wrapper.get("[data-composer-action='stop']").trigger("click");
         expect(wrapper.find("[data-composer-action='stop']").exists()).toBe(false);
 
-        await wrapper.get("[data-header-views] [data-value='raw']").trigger("click");
+        // 轮次与原始的切换收在“⋯”里，头上没有常驻的两个图标。
+        expect(wrapper.find("[data-header-views]").exists()).toBe(false);
+        wrapper.findAllComponents({name: "DropdownMenu"}).find((item) => (item.props("items") as {id: string}[]).some((entry) => entry.id === "toggle-view-mode"))!.vm.$emit("select", "toggle-view-mode");
+        await nextTick();
         expect(wrapper.findAll("[data-raw-kind]")).toHaveLength(3);
         wrapper.unmount();
     });

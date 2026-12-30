@@ -596,6 +596,9 @@
         "messages": {
             "newChat": "New chat",
             "quickSwitch": "Quick switch bots",
+            "float": "Open in Window",
+            "maximize": "Maximize",
+            "restore": "Restore",
             "floatSidebarTitle": "Bots & Chats",
             "openRoster": "Show bots list",
             "closeRoster": "Hide bots list",
@@ -648,7 +651,8 @@
         "delegates": {
             "chat": "Chat",
             "delegates": "Delegated",
-            "files": "Memory & Files",
+            "files": "Memory",
+            "filesTitle": "Memory & Files",
             "switch": "Chat and delegated work",
             "failed": "Could not load the delegated work ({{code}})."
         },

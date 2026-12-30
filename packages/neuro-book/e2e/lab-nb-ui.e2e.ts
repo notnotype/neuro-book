@@ -590,7 +590,7 @@ test("字段出错时排版不变：没有说明时，出错与否控件的位�
     expect(await measure()).toEqual(plain);
 });
 
-test("同档控件同高：sm 档的 Button、IconButton、Select、SegmentedControl 一样高，xs 档的 IconButton 与 SegmentedControl 一样高（nb-ui 的 IconButton.md、SegmentedControl.md）", async ({page}) => {
+test("同档控件同高：sm 档的 Button、IconButton、Select、ViewSwitch 一样高，xs 档的 IconButton 与 ViewSwitch 一样高（nb-ui 的 IconButton.md、ViewSwitch.md）", async ({page}) => {
     // 连开 6 个场景：开发服务第一次打开每个组件都要编译，冷启动时缺省的 60 秒不够。
     test.setTimeout(3 * 60_000);
     await page.setViewportSize({width: 1440, height: 1200});
@@ -602,14 +602,14 @@ test("同档控件同高：sm 档的 Button、IconButton、Select、SegmentedCon
         button: await heightOf("c=Button&s=subtle", "button"),
         iconButton: await heightOf("c=IconButton&s=small", "button"),
         select: await heightOf("c=Select&s=placeholder", "[role='combobox']"),
-        segmented: await heightOf("c=SegmentedControl&s=default", "[role='radiogroup']"),
+        viewSwitch: await heightOf("c=ViewSwitch&s=default", "[role='radiogroup']"),
     };
     expect(new Set(Object.values(sm)).size, JSON.stringify(sm)).toBe(1);
     const xs = {
         iconButton: await heightOf("c=IconButton&s=xs", "button"),
-        segmented: await heightOf("c=SegmentedControl&s=xs", "[role='radiogroup']"),
+        viewSwitch: await heightOf("c=ViewSwitch&s=xs", "[role='radiogroup']"),
     };
-    expect(xs.segmented, JSON.stringify(xs)).toBe(xs.iconButton);
+    expect(xs.viewSwitch, JSON.stringify(xs)).toBe(xs.iconButton);
 });
 
 test("像正文的输入框（variant=inline）：文字与容器同一条左边线；悬停铺底、聚焦才有边框，框的大小都不变；出错时平时也描红边（nb-ui 的 Input.md、Textarea.md）", async ({page}) => {

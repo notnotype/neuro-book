@@ -14,7 +14,7 @@ import {createAgentViewRegistry} from "../registry";
 import {applyComposerAction} from "../composer-actions";
 import {agentRef} from "../text";
 import {NB_AGENT_UI_CATALOGS, NB_AGENT_UI_NAMESPACE} from "../locales";
-import type {AgentConversationContext, AgentConversationServices, AgentLocale, AgentViewAction, AgentWelcomeView} from "../types";
+import type {AgentConversationContext, AgentConversationServices, AgentLocale, AgentViewAction, AgentWelcomeView, AssistantMessageView, MessageView} from "../types";
 import AgentConversationView from "./AgentConversationView.vue";
 import PlainPromptEditor from "./fallback/PlainPromptEditor.vue";
 import {builtinComposerContribution} from "./builtin-composer";
@@ -164,7 +164,7 @@ describe("AgentConversationView", () => {
         };
         const roles = (view: ReturnType<typeof mountView>) => ({assistant: view.get('[data-role="assistant"] .acv-role').text(), user: view.get('[data-role="user"] .acv-role').text()});
 
-        it("会话档与 bot 档的助手一侧写会话的 Profile 名、有头像时画圆角方头像；用户一侧仅留读屏“我”、时间显示时分悬停看完整时间；模型标签与轮末用量保留供悬停与键盘聚焦显现", () => {
+        it("会话档与 bot 档的助手一侧写会话的 Profile 名、有头像时画圆角方头像；用户一侧写“我”、时间显示时分悬停看完整时间；模型铭牌与轮末用量常驻", () => {
             const atUser = new Date(2026, 9, 20, 16, 40, 23).getTime();
             const atBot = new Date(2026, 9, 20, 16, 41, 9).getTime();
             const timed = (ctx: AgentConversationContext): AgentConversationContext => ({
@@ -176,7 +176,7 @@ describe("AgentConversationView", () => {
             });
             const plain = mountView("zh-CN", {}, {ctx: timed(turnCtx({profileName: "星璃"}))});
             expect(roles(plain)).toEqual({assistant: "星璃", user: "我"});
-            expect(plain.get('[data-role="user"] .acv-role').classes()).toContain("sr-only");
+            expect(plain.get('[data-role="user"] .acv-role').classes()).not.toContain("sr-only");
             expect(plain.get('[data-role="user"] time.acv-meta').text()).toBe("16:40");
             expect(plain.get('[data-role="user"] time.acv-meta').attributes("title")).toContain("16:40:23");
             expect(plain.get('[data-role="assistant"] time.acv-meta').text()).toBe("16:41");
@@ -186,14 +186,13 @@ describe("AgentConversationView", () => {
 
             const bot = mountView("zh-CN", {}, {ctx: timed(turnCtx({profileName: "星璃", identity: {name: "小星", avatar: "/api/nbook.bots/avatar/xiaoxing"}, avatar: "/api/nbook.bots/avatar/xiaoxing"}, {placement: "dock", canCreate: false}))});
             expect(roles(bot)).toEqual({assistant: "星璃", user: "我"});
-            expect(bot.get('[data-role="user"] .acv-role').classes()).toContain("sr-only");
             expect(bot.get('[data-role="assistant"]').text()).not.toContain("小星");
             expect(bot.get('[data-role="assistant"] [data-turn-avatar]').attributes("src")).toBe("/api/nbook.bots/avatar/xiaoxing");
-            expect(bot.find('[data-role="assistant"] .acv-badge--model').text()).toBe("deepseek-chat");
-            expect(bot.get(".acv-usage").attributes("tabindex")).toBe("0");
+            expect(bot.get('[data-role="assistant"] [data-model-plate]').text()).toBe("deepseek-chat");
+            expect(bot.get("button[data-turn-usage]").attributes("aria-expanded")).toBe("false");
             bot.unmount();
 
-            // 来自父 Agent 的消息（带 author）不是用户自己，角色名照常可见（不带 sr-only）。
+            // 来自父 Agent 的消息（带 author）不是用户自己，角色名写它的。
             const parentCtx = turnCtx({profileName: "核查员"});
             parentCtx.messages = [
                 {kind: "user", id: "u-parent", timestamp: atUser, intent: "normal", blocks: [{kind: "text", text: "去查一下"}], contentOmitted: false, author: {label: "星璃", icon: "i-lucide-sparkles"}},
@@ -201,7 +200,6 @@ describe("AgentConversationView", () => {
             ];
             const fromParent = mountView("zh-CN", {}, {ctx: parentCtx});
             expect(fromParent.get('[data-role="user"] .acv-role').text()).toBe("星璃");
-            expect(fromParent.get('[data-role="user"] .acv-role').classes()).not.toContain("sr-only");
             fromParent.unmount();
         });
 
@@ -1489,6 +1487,84 @@ describe("头上的视图切换（Spec“顶栏”）", () => {
     });
 });
 
+describe("模型铭牌、轮末汇总与出错气泡", () => {
+    const reply = (over: Partial<AssistantMessageView> = {}): AssistantMessageView => ({kind: "assistant", id: "a1", timestamp: 2, status: "done", text: "好的", thinking: "", model: "deepseek/v4", toolCalls: [], contentOmitted: false, ...over});
+    const composerOf = (over: Partial<AgentConversationContext["composer"]> = {}): AgentConversationContext["composer"] => ({
+        ...context().composer,
+        models: [{key: "deepseek/v4", label: "DeepSeek V4", supportsImages: false}],
+        ...over,
+    });
+
+    it("铭牌写显示名与这条回复自己的思考档，星标随档；没记档时没有右格，表里没有的模型去掉服务商前缀写原名", () => {
+        const plate = (message: AssistantMessageView) => {
+            const view = mountView("zh-CN", {}, {ctx: {...context(), composer: composerOf({thinking: "low"}), messages: [context().messages[0]!, message]}});
+            const element = view.get("[data-model-plate]");
+            const result = {name: element.get("[data-model-plate-name]").text(), level: element.find("[data-model-plate-level]").exists() ? element.get("[data-model-plate-level]").text() : null, mark: element.find("[data-thinking-mark]").exists() ? element.get("[data-thinking-mark]").attributes("data-thinking-mark") : null};
+            view.unmount();
+            return result;
+        };
+        // 输入框此刻选着“低”，铭牌仍写当时的“高”。
+        expect(plate(reply({effort: "high"}))).toEqual({name: "DeepSeek V4", level: "高", mark: "high"});
+        expect(plate(reply({model: "gone/old-model"}))).toEqual({name: "old-model", level: null, mark: null});
+    });
+
+    it("轮末用量常驻，点开写输入、输出、缓存命中率与精确费用，再点收起", async () => {
+        const view = mountView("zh-CN", {}, {ctx: {...context(), messages: [context().messages[0]!, reply({usage: {input: 19_600, output: 500, cacheRead: 11_800, cacheWrite: 0, cost: 0.012345}})]}});
+        const trigger = view.get("button[data-turn-usage]");
+        expect(trigger.text()).toContain("31.9k tok");
+        expect(trigger.text()).toContain("$0.01");
+        expect(trigger.findAll("[class*='i-lucide']").map((icon) => icon.classes()[0])).toEqual(["i-lucide-chevron-down"]);
+        await trigger.trigger("click");
+        const cell = (id: string) => view.get(`[data-usage-cell='${id}'] dd`).text();
+        expect([cell("input"), cell("output"), cell("cacheRead"), cell("cost")]).toEqual(["19.6k", "500", "11.8k", "$0.012345"]);
+        expect(view.get("[data-usage-hit]").text()).toBe("缓存命中 38%");
+        await trigger.trigger("click");
+        expect(trigger.attributes("aria-expanded")).toBe("false");
+        view.unmount();
+    });
+
+    it("最新一轮出错：重试发 run.continue，换模型打开选模型，详情写状态码与原文；有故障浮签时只留文字与详情，历史里的出错也一样", async () => {
+        const error: MessageView = {kind: "error", id: "e1", timestamp: 3, message: "模型服务出错（400）。", retryable: true, detail: {status: 400, message: "invalid argument"}};
+        const base = {...context(), composer: composerOf({resume: "error", roles: [{key: "role:main", name: "主力"}]}), messages: [context().messages[0]!, error]};
+        const view = mountView("zh-CN", {}, {ctx: base});
+        await view.get("[data-error-retry]").trigger("click");
+        expect(view.emitted("action")).toContainEqual([{type: "run.continue"}]);
+        await view.get("[data-error-switch]").trigger("click");
+        expect(view.get("[data-model-picker]").attributes("aria-expanded")).toBe("true");
+        expect(view.emitted("action")!.flat()).not.toContainEqual({type: "model.pick"});
+        await view.get("[data-error-detail]").trigger("click");
+        expect(view.get("[data-error] dl").text()).toContain("invalid argument");
+
+        await view.setProps({ctx: {...base, composer: {...base.composer, fault: {title: "额度用完了", message: "", actions: []}}}});
+        expect([view.find("[data-error-retry]").exists(), view.find("[data-error-switch]").exists(), view.find("[data-error-detail]").exists()]).toEqual([false, false, true]);
+
+        await view.setProps({ctx: {...base, composer: composerOf({resume: null}), messages: [...base.messages, {...context().messages[0]!, id: "u9"}, reply()]}});
+        expect([view.find("[data-error-retry]").exists(), view.find("[data-error-switch]").exists(), view.find("[data-error-detail]").exists()]).toEqual([false, false, true]);
+        view.unmount();
+    });
+});
+
+describe("宿主放进“⋯”的菜单项", () => {
+    const hostMenu = [{id: "float", label: "在独立窗口打开"}];
+    const menuOf = (view: ReturnType<typeof mountView>) => view.findAllComponents({name: "DropdownMenu"}).find((item) => (item.props("items") as {id: string; label: string}[]).some((entry) => entry.label === "在独立窗口打开"));
+
+    it("排在内置项后面、隔一条线，选了发 hostMenu；没选会话时只有宿主的几项", async () => {
+        const view = mountView("zh-CN");
+        expect(menuOf(view)).toBeUndefined();
+        await view.setProps({hostMenu});
+        const items = menuOf(view)!.props("items") as {id: string; separator?: boolean}[];
+        expect(items.at(-2)?.separator).toBe(true);
+        expect(items.some((item) => item.id === "toggle-view-mode")).toBe(true);
+        menuOf(view)!.vm.$emit("select", items.at(-1)!.id);
+        expect(view.emitted("hostMenu")).toEqual([["float"]]);
+
+        await view.setProps({ctx: {...context(), session: null}});
+        expect(view.find("[data-header-more]").exists()).toBe(true);
+        expect((menuOf(view)!.props("items") as unknown[])).toHaveLength(1);
+        view.unmount();
+    });
+});
+
 describe("只有表情的用户消息不画气泡（Spec“消息”）", () => {
     // 宿主的判断：拼起来去掉空白后恰好是一个表情写法。
     const promptBareness = (texts: readonly string[]): boolean => texts.join("").trim() === ":lyra/开心:";
@@ -1829,7 +1905,7 @@ describe("插进来的消息（t49 切片 3）", () => {
         const spans = [{from: 1_000, to: 61_000}, {from: 241_000, to: 301_000}];
         const usageText = (ctx: AgentConversationContext) => {
             const view = mountView("zh-CN", {}, {ctx});
-            const text = view.get(".acv-usage").text();
+            const text = view.get("[data-turn-usage]").text();
             view.unmount();
             return text;
         };
@@ -1929,7 +2005,7 @@ describe("插进来的消息（t49 切片 3）", () => {
         view.unmount();
     });
 
-    it("V1：助手消息头时间紧接状态徽章（等你处理/运行中），悬停模型名排在状态徽章之后，中间不留隐形空白断层", () => {
+    it("助手消息头依次是名字、模型铭牌、时间、状态徽章（等你处理）", () => {
         const waitingCtx: AgentConversationContext = {
             ...context(),
             run: {status: "waiting", phase: ""},
@@ -1942,13 +2018,12 @@ describe("插进来的消息（t49 切片 3）", () => {
         const head = view.get("[data-role='assistant'] .acv-message__head").element;
         const timeEl = head.querySelector(".acv-meta--reply-time")!;
         const stateEl = head.querySelector(".acv-badge--state")!;
-        const modelEl = head.querySelector(".acv-badge--model")!;
+        const modelEl = head.querySelector("[data-model-plate]")!;
         expect(timeEl).not.toBeNull();
         expect(stateEl).not.toBeNull();
         expect(modelEl).not.toBeNull();
-        // 时间在状态之前，模型名在状态之后（不夹在时间与状态之间）
         expect(Boolean(timeEl.compareDocumentPosition(stateEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-        expect(Boolean(stateEl.compareDocumentPosition(modelEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+        expect(Boolean(modelEl.compareDocumentPosition(timeEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
         view.unmount();
     });
 

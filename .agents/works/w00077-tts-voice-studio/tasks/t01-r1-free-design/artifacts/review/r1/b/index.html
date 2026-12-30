@@ -1,0 +1,3524 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroBook 声台 · 温润书房剧场</title>
+  <script src="/_nbdev/libs/tailwind.js"></script>
+  <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+  <script src="/_nbdev/libs/icons.js" defer></script>
+  <style>
+    /* 书房剧场作用域令牌：完全基于 nb-ui-tokens.css 派生，并给出独立打开时的兜底色板 */
+    :root {
+      --studio-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, serif;
+      --studio-kai: "Kaiti SC", "STKaiti", "LXGW WenKai", "KaiTi", "BiauKai", "Noto Serif CJK SC", serif;
+      --studio-ui: var(--font-ui, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif);
+      --studio-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+
+      --s-ground: var(--bg-main, #edeae2);
+      --s-paper: var(--bg-panel, #fdfbf7);
+      --s-side: var(--bg-sidebar, #f5f2eb);
+      --s-subtle: var(--bg-subtle, #f1ede4);
+      --s-input: var(--bg-input, #ffffff);
+      --s-hover: var(--bg-hover, #e6e1d7);
+
+      --s-ink: var(--text-main, #1f1d1a);
+      --s-ink-2: var(--text-secondary, #4d4942);
+      --s-ink-3: var(--text-muted, #605b52);
+      --s-ink-inv: var(--text-inverse, #fdfbf7);
+
+      --s-line: var(--border-color, #dcd6ca);
+      --s-line-strong: var(--border-strong, #c3bcb0);
+
+      --s-accent: var(--accent-main, #2b5f7e);
+      --s-accent-bg: var(--accent-bg, rgba(43, 95, 126, 0.11));
+      --s-accent-text: var(--accent-text, #235370);
+
+      --s-ok: var(--status-success, #256d3d);
+      --s-ok-bg: var(--status-success-bg, rgba(37, 109, 61, 0.11));
+      --s-warn: var(--status-warning, #a84e10);
+      --s-warn-bg: var(--status-warning-bg, rgba(168, 78, 16, 0.11));
+      --s-danger: var(--status-danger, #b4372d);
+      --s-danger-bg: var(--status-danger-bg, rgba(180, 55, 45, 0.10));
+      --s-info: var(--status-info, #1d637d);
+      --s-info-bg: var(--status-info-bg, rgba(29, 99, 125, 0.11));
+
+      --s-shadow-paper: 0 1px 2px color-mix(in srgb, var(--shadow-color, #352f27) 8%, transparent),
+                        0 10px 30px -10px color-mix(in srgb, var(--shadow-color, #352f27) 10%, transparent);
+      --s-shadow-float: 0 1px 2px color-mix(in srgb, var(--shadow-color, #352f27) 12%, transparent),
+                        0 14px 36px -8px color-mix(in srgb, var(--shadow-color, #352f27) 22%, transparent);
+      --s-shadow-switch: 0 1px 3px color-mix(in srgb, var(--shadow-color, #352f27) 10%, transparent),
+                         0 0 0 1px color-mix(in srgb, var(--s-line) 85%, transparent);
+
+      --s-r-sm: 6px;
+      --s-r-btn: 9px;
+      --s-r-menu: 12px;
+      --s-r-panel: 16px;
+      --s-r-dialog: 20px;
+    }
+
+    :root[data-nb-appearance="dark"] {
+      --s-ground: var(--bg-main, #181614);
+      --s-paper: var(--bg-panel, #26231f);
+      --s-side: var(--bg-sidebar, #201d1a);
+      --s-subtle: var(--bg-subtle, #221f1c);
+      --s-input: var(--bg-input, #302c27);
+      --s-hover: var(--bg-hover, #332f2a);
+
+      --s-ink: var(--text-main, #ede7dc);
+      --s-ink-2: var(--text-secondary, #c2bab0);
+      --s-ink-3: var(--text-muted, #a49c91);
+      --s-ink-inv: var(--text-inverse, #181614);
+
+      --s-line: var(--border-color, #38332d);
+      --s-line-strong: var(--border-strong, #4b453e);
+
+      --s-accent: var(--accent-main, #6da4c4);
+      --s-accent-bg: var(--accent-bg, rgba(109, 164, 196, 0.16));
+      --s-accent-text: var(--accent-text, #7eb5d6);
+
+      --s-ok: var(--status-success, #52bd77);
+      --s-ok-bg: var(--status-success-bg, rgba(82, 189, 119, 0.14));
+      --s-warn: var(--status-warning, #e3a247);
+      --s-warn-bg: var(--status-warning-bg, rgba(227, 162, 71, 0.14));
+      --s-danger: var(--status-danger, #ed877c);
+      --s-danger-bg: var(--status-danger-bg, rgba(237, 135, 124, 0.14));
+      --s-info: var(--status-info, #6bc4d8);
+      --s-info-bg: var(--status-info-bg, rgba(107, 196, 216, 0.14));
+    }
+
+    * { box-sizing: border-box; }
+    .hidden { display: none !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--s-ground);
+      color: var(--s-ink);
+      font-family: var(--studio-ui);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* 严禁中文斜体：所有强调改用楷体或字重 */
+    em, i, cite, blockquote {
+      font-style: normal;
+    }
+
+    .font-serif-script { font-family: var(--studio-serif); }
+    .font-kai { font-family: var(--studio-kai); }
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    /* 细滚动条 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--s-ink) 18%, transparent);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--s-ink) 32%, transparent);
+    }
+
+    /* 聚焦环 */
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--s-accent) 75%, transparent);
+      outline-offset: 2px;
+    }
+
+    /* 整页书房外壳 */
+    .studio-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-height: 100vh;
+      background: var(--s-ground);
+      overflow: hidden;
+    }
+
+    /* 顶栏：单行安静，不堆边框 */
+    .studio-topbar {
+      flex: 0 0 auto;
+      height: 52px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--s-ground);
+      user-select: none;
+    }
+
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .brand-seal {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--s-paper);
+      color: var(--s-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: var(--s-shadow-switch);
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-family: var(--studio-serif);
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--s-ink);
+      white-space: nowrap;
+    }
+
+    /* ViewSwitch：严禁灰底槽，无彩色上边，通过伪元素预留粗体宽实现 0px 挪位 */
+    .view-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: transparent;
+      padding: 0;
+    }
+    .view-switch-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: var(--s-r-btn);
+      background: transparent;
+      color: var(--s-ink-2);
+      font-size: 13px;
+      font-weight: 400;
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+      white-space: nowrap;
+    }
+    .view-switch-btn:hover {
+      background: color-mix(in srgb, var(--s-paper) 55%, transparent);
+      color: var(--s-ink);
+    }
+    .view-switch-btn[aria-selected="true"],
+    .view-switch-btn.is-active {
+      background: var(--s-paper);
+      color: var(--s-ink);
+      font-weight: 600;
+      box-shadow: var(--s-shadow-switch);
+    }
+    .view-switch-label {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1.2;
+    }
+    .view-switch-label::after {
+      content: attr(data-label);
+      font-weight: 600;
+      height: 0;
+      overflow: hidden;
+      visibility: hidden;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    /* 顶栏右侧安静器物组 */
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* 通用按钮系统 */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--s-r-btn);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 130ms ease, border-color 130ms ease, color 130ms ease, box-shadow 130ms ease, transform 80ms ease;
+      white-space: nowrap;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.985); }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; border-radius: 7px; }
+    .btn-icon { width: 32px; height: 32px; padding: 0; }
+    .btn-icon-sm { width: 28px; height: 28px; padding: 0; border-radius: 7px; }
+
+    .btn-primary {
+      background: var(--s-accent);
+      color: var(--s-ink-inv);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--s-accent) 26%, transparent);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--s-accent) 90%, var(--s-ink));
+    }
+
+    .btn-secondary {
+      background: var(--s-input);
+      color: var(--s-ink);
+      border-color: var(--s-line);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--s-hover);
+      border-color: var(--s-line-strong);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--s-ink-2);
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--s-ink) 6%, transparent);
+      color: var(--s-ink);
+    }
+
+    .btn-soft-accent {
+      background: var(--s-accent-bg);
+      color: var(--s-accent-text);
+    }
+    .btn-soft-accent:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--s-accent) 18%, transparent);
+    }
+
+    /* 主工作区：左宣纸大岛 + 右伴侣侧册，靠案台缝隙分隔，零多余边框 */
+    .studio-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      gap: 12px;
+      padding: 0 16px 14px 16px;
+      overflow: hidden;
+    }
+
+    /* 中央宣纸主稿面 */
+    .paper-stage {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--s-paper);
+      border-radius: var(--s-r-panel);
+      border: 1px solid color-mix(in srgb, var(--s-line) 75%, transparent);
+      box-shadow: var(--s-shadow-paper);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .paper-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 28px 32px 36px 32px;
+    }
+
+    .paper-inner {
+      max-width: 740px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* 右侧声导伴侣侧册 */
+    .companion-pane {
+      flex: 0 0 356px;
+      width: 356px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--s-side);
+      border-radius: var(--s-r-panel);
+      border: 1px solid color-mix(in srgb, var(--s-line) 72%, transparent);
+      overflow: hidden;
+    }
+
+    .companion-head {
+      flex: 0 0 auto;
+      padding: 10px 12px 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .companion-head-divider {
+      height: 1px;
+      margin: 0 16px;
+      background: color-mix(in srgb, var(--s-line) 80%, transparent);
+      flex: 0 0 auto;
+    }
+    .companion-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px 16px 24px 16px;
+    }
+
+    /* 两头不顶边的优雅纸面分隔线 */
+    .paper-rule {
+      height: 1px;
+      background: color-mix(in srgb, var(--s-line) 72%, transparent);
+      margin: 0;
+    }
+
+    /* 剧本每一句：直接落在宣纸上，零卡片套卡片，靠留白和微细横线成行 */
+    .script-line {
+      position: relative;
+      padding: 16px 10px;
+      border-radius: 10px;
+      transition: background 140ms ease;
+    }
+    .script-line:hover {
+      background: color-mix(in srgb, var(--s-subtle) 55%, transparent);
+    }
+    .script-line.is-editing {
+      background: color-mix(in srgb, var(--s-subtle) 78%, transparent);
+    }
+    .script-line + .script-line::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 16px;
+      right: 16px;
+      height: 1px;
+      background: color-mix(in srgb, var(--s-line) 55%, transparent);
+    }
+    .script-line.is-editing::before,
+    .script-line.is-editing + .script-line::before {
+      opacity: 0;
+    }
+
+    .line-grid {
+      display: grid;
+      grid-template-columns: 28px 34px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    .line-num {
+      padding-top: 6px;
+      font-size: 11.5px;
+      color: var(--s-ink-3);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+    }
+
+    .role-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--s-subtle);
+      border: 1px solid color-mix(in srgb, var(--s-line) 90%, transparent);
+      color: var(--s-ink-2);
+      position: relative;
+      flex-shrink: 0;
+    }
+    .role-avatar-dot {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      border: 2px solid var(--s-paper);
+    }
+
+    .line-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+      flex-wrap: wrap;
+    }
+    .line-meta-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .line-speaker {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--s-ink);
+    }
+    .line-emotion-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-family: var(--studio-kai);
+      background: color-mix(in srgb, var(--s-ink) 5%, transparent);
+      color: var(--s-ink-2);
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .line-emotion-pill:hover {
+      background: var(--s-accent-bg);
+      color: var(--s-accent-text);
+      border-color: color-mix(in srgb, var(--s-accent) 28%, transparent);
+    }
+
+    /* 台词正文：宣纸上的精排宋体 */
+    .line-prose {
+      font-family: var(--studio-serif);
+      font-size: 15.5px;
+      line-height: 1.95;
+      color: var(--s-ink);
+      letter-spacing: 0.015em;
+      word-break: break-word;
+    }
+    .line-prose.is-narrator {
+      font-family: var(--studio-kai);
+      font-size: 15.5px;
+      color: var(--s-ink-2);
+    }
+
+    /* 核心记忆点：纸墨内联导演标记（语气词 & 多音字） */
+    .inline-mark {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 3px;
+      margin: 0 2px;
+      padding: 0 6px;
+      border-radius: 4px;
+      font-family: var(--studio-kai);
+      font-size: 12.5px;
+      line-height: 1.55;
+      vertical-align: 1px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+      user-select: none;
+    }
+    .inline-mark:hover { transform: translateY(-0.5px); }
+    .inline-mark-cue {
+      background: var(--s-accent-bg);
+      color: var(--s-accent-text);
+      border-color: color-mix(in srgb, var(--s-accent) 24%, transparent);
+    }
+    .inline-mark-cue.is-degraded {
+      background: var(--s-warn-bg);
+      color: var(--s-warn);
+      border-style: dashed;
+      border-color: color-mix(in srgb, var(--s-warn) 42%, transparent);
+    }
+    .inline-mark-poly {
+      background: color-mix(in srgb, var(--s-ink) 5%, transparent);
+      color: var(--s-ink);
+      border-bottom: 1.5px solid color-mix(in srgb, var(--s-accent) 60%, transparent);
+      border-radius: 3px 3px 1px 1px;
+      padding: 0 5px;
+      font-family: var(--studio-serif);
+      font-size: 15px;
+      line-height: 1.45;
+      vertical-align: baseline;
+    }
+    .inline-mark-poly .poly-py {
+      font-family: var(--studio-ui);
+      font-size: 11px;
+      color: var(--s-accent-text);
+      margin-left: 3px;
+      font-weight: 500;
+    }
+    .inline-mark-poly.is-degraded {
+      border-bottom-style: dashed;
+      border-bottom-color: var(--s-warn);
+    }
+    .inline-mark-poly.is-degraded .poly-py {
+      color: var(--s-warn);
+    }
+
+    /* 行内导演微调展开带：紧贴本句下方，平滑展开不炸版 */
+    .inline-director-drawer {
+      margin-top: 12px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--s-paper);
+      border: 1px solid var(--s-line);
+      animation: nbFadeSlide 180ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    @keyframes nbFadeSlide {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 情绪强度带刻度细线（对齐 house-style 高低档位画法） */
+    .scale-track {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .scale-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--s-line);
+      outline: none;
+      cursor: pointer;
+    }
+    .scale-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--s-paper);
+      border: 2px solid var(--s-accent);
+      box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color, #000) 20%, transparent);
+    }
+
+    /* 语气词芯片：支持态与当前引擎不支持的灰显提示态 */
+    .cue-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 27px;
+      padding: 0 9px;
+      border-radius: 7px;
+      font-size: 12px;
+      border: 1px solid var(--s-line);
+      background: var(--s-input);
+      color: var(--s-ink-2);
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .cue-chip:hover:not(:disabled) {
+      border-color: var(--s-accent);
+      color: var(--s-ink);
+    }
+    .cue-chip.is-selected {
+      background: var(--s-accent-bg);
+      border-color: color-mix(in srgb, var(--s-accent) 45%, transparent);
+      color: var(--s-accent-text);
+      font-weight: 500;
+    }
+    .cue-chip.is-unsupported {
+      background: transparent;
+      border-style: dashed;
+      border-color: color-mix(in srgb, var(--s-line-strong) 80%, transparent);
+      color: var(--s-ink-3);
+      opacity: 0.72;
+      cursor: not-allowed;
+    }
+
+    /* FilterBar：单行每项带图标，无灰底槽，切选 0px 挪位 */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .filter-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 31px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--s-ink-2);
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .filter-item:hover {
+      background: var(--s-subtle);
+      color: var(--s-ink);
+    }
+    .filter-item.is-active {
+      background: var(--s-input);
+      border-color: var(--s-line-strong);
+      color: var(--s-ink);
+      font-weight: 600;
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 6%, transparent);
+    }
+
+    /* 独立选块 ChoiceGroup */
+    .choice-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 9px;
+      border: 1px solid var(--s-line);
+      background: var(--s-input);
+      color: var(--s-ink-2);
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+    }
+    .choice-chip:hover { border-color: var(--s-line-strong); color: var(--s-ink); }
+    .choice-chip.is-checked {
+      border-color: var(--s-accent);
+      background: var(--s-accent-bg);
+      color: var(--s-accent-text);
+      font-weight: 500;
+    }
+
+    /* 底部固定整场播放与批调度栏 */
+    .stage-footer {
+      flex: 0 0 auto;
+      padding: 12px 24px;
+      background: color-mix(in srgb, var(--s-paper) 94%, var(--s-side));
+      border-top: 1px solid color-mix(in srgb, var(--s-line) 75%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* 声波条动画（隐藏/失活自动暂停） */
+    .wave-bars {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      height: 14px;
+    }
+    .wave-bar {
+      width: 2.5px;
+      border-radius: 2px;
+      background: var(--s-accent);
+      height: 4px;
+      transition: height 120ms ease;
+    }
+    .is-playing .wave-bar {
+      animation: nbWave 760ms ease-in-out infinite alternate;
+    }
+    .is-playing .wave-bar:nth-child(2) { animation-delay: 140ms; }
+    .is-playing .wave-bar:nth-child(3) { animation-delay: 280ms; }
+    .is-playing .wave-bar:nth-child(4) { animation-delay: 90ms; }
+    .is-playing .wave-bar:nth-child(5) { animation-delay: 210ms; }
+    @keyframes nbWave {
+      from { height: 3px; }
+      to { height: 14px; }
+    }
+    .studio-paused * {
+      animation-play-state: paused !important;
+    }
+
+    /* 弹出菜单（引擎选择、剧目选择） */
+    .nb-popover {
+      position: absolute;
+      z-index: 60;
+      min-width: 248px;
+      padding: 6px;
+      border-radius: var(--s-r-menu);
+      background: var(--s-paper);
+      border: 1px solid var(--s-line);
+      box-shadow: var(--s-shadow-float);
+      animation: nbPop 130ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    @keyframes nbPop {
+      from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .nb-menu-item {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--s-ink);
+      text-align: left;
+      cursor: pointer;
+      transition: background 100ms ease;
+    }
+    .nb-menu-item:hover { background: var(--s-subtle); }
+    .nb-menu-item.is-selected { background: var(--s-accent-bg); }
+
+    /* 输入控件 */
+    .nb-input, .nb-textarea, .nb-select {
+      width: 100%;
+      background: var(--s-input);
+      color: var(--s-ink);
+      border: 1px solid var(--s-line);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-family: inherit;
+      transition: border-color 120ms ease;
+    }
+    .nb-input:hover, .nb-textarea:hover, .nb-select:hover {
+      border-color: var(--s-line-strong);
+    }
+    .nb-textarea { resize: vertical; line-height: 1.65; }
+
+    /* 右栏列表行：两层信息（名字 + 一句有用的话），无套娃卡片 */
+    .side-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--s-ink);
+      text-align: left;
+      cursor: pointer;
+      transition: background 120ms ease;
+    }
+    .side-row:hover { background: color-mix(in srgb, var(--s-paper) 75%, transparent); }
+    .side-row.is-active { background: var(--s-paper); box-shadow: var(--s-shadow-switch); }
+
+    /* 右栏单层纸面区块（最多一层，绝不再嵌套） */
+    .side-paper-block {
+      background: var(--s-paper);
+      border: 1px solid color-mix(in srgb, var(--s-line) 75%, transparent);
+      border-radius: 12px;
+      padding: 13px 14px;
+    }
+
+    /* 居中模态对话框 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: var(--overlay-bg, rgba(35, 30, 24, 0.28));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 680px;
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--s-paper);
+      border: 1px solid var(--s-line);
+      border-radius: var(--s-r-dialog);
+      box-shadow: var(--s-shadow-float);
+      overflow: hidden;
+    }
+
+    /* 状态点 */
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    /* 窄屏与平板响应：保证 390px 零横向溢出 */
+    .mobile-companion-btn { display: none; }
+    .companion-backdrop { display: none; }
+
+    @media (max-width: 1280px) {
+      .companion-pane { flex: 0 0 332px; width: 332px; }
+      .paper-scroll { padding: 22px 22px 30px 22px; }
+    }
+
+    @media (max-width: 960px) {
+      .studio-topbar { padding: 0 12px; height: auto; min-height: 52px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+      .studio-body { padding: 0 10px 10px 10px; }
+      .paper-scroll { padding: 18px 14px 28px 14px; }
+      .stage-footer { padding: 10px 14px; }
+      .mobile-companion-btn { display: inline-flex; }
+      .companion-pane {
+        position: fixed;
+        top: 8px;
+        right: 8px;
+        bottom: 8px;
+        width: min(356px, calc(100vw - 16px));
+        z-index: 80;
+        box-shadow: var(--s-shadow-float);
+        transform: translateX(calc(100% + 24px));
+        transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .companion-pane.is-open { transform: translateX(0); }
+      .companion-backdrop.is-open {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 75;
+        background: var(--overlay-bg, rgba(35, 30, 24, 0.28));
+      }
+    }
+
+    @media (max-width: 520px) {
+      .brand-title { font-size: 14.5px; }
+      .line-grid { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
+      .line-num { display: none; }
+      .hide-xs { display: none !important; }
+      .view-switch-btn { padding: 0 9px; font-size: 12.5px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="studio-shell">
+    <!-- 顶栏：仅保留声台书印、双模式 ViewSwitch、目标引擎切换与显卡/昼夜入口 -->
+    <header class="studio-topbar">
+      <div class="flex items-center gap-4 min-w-0">
+        <div class="brand-mark">
+          <span class="brand-seal" aria-hidden="true">
+            <span data-nb-icon="book-open-text" data-nb-icon-size="16"></span>
+          </span>
+          <span class="brand-title">声台</span>
+        </div>
+
+        <nav class="view-switch" role="tablist" aria-label="声台模式">
+          <button type="button" role="tab" id="tab-script" class="view-switch-btn is-active" aria-selected="true" data-mode="script">
+            <span data-nb-icon="feather" data-nb-icon-size="14"></span>
+            <span class="view-switch-label" data-label="有声剧本">有声剧本</span>
+          </button>
+          <button type="button" role="tab" id="tab-compare" class="view-switch-btn" aria-selected="false" data-mode="compare">
+            <span data-nb-icon="audio-lines" data-nb-icon-size="14"></span>
+            <span class="view-switch-label" data-label="多模型试音对比">多模型试音对比</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <!-- 目标引擎快速切换器（联动中央稿纸与右栏导演备忘） -->
+        <div class="relative" id="engine-picker-wrap">
+          <button type="button" id="engine-picker-btn" class="btn btn-secondary btn-sm" aria-haspopup="listbox" aria-expanded="false">
+            <span id="engine-picker-dot" class="status-dot"></span>
+            <span id="engine-picker-name" class="font-medium">IndexTTS 2.5</span>
+            <span data-nb-icon="chevron-down" data-nb-icon-size="14" style="color:var(--s-ink-3)"></span>
+          </button>
+          <div id="engine-picker-menu" class="nb-popover hidden" style="right:0; top:36px; width:300px;" role="listbox"></div>
+        </div>
+
+        <!-- 显卡驻留状态小胶囊，点击直达右栏「连接与显卡」 -->
+        <button type="button" id="gpu-pill-btn" class="btn btn-ghost btn-sm hide-xs tnum" title="查看 Colab 显卡与服务连接">
+          <span id="gpu-pill-dot" class="status-dot" style="background:var(--s-ok)"></span>
+          <span id="gpu-pill-text">T4 · 6.8 / 15 GiB</span>
+        </button>
+
+        <!-- 窄屏呼出右栏伴侣抽屉 -->
+        <button type="button" id="mobile-companion-open" class="btn btn-secondary btn-sm mobile-companion-btn">
+          <span data-nb-icon="panel-right" data-nb-icon-size="14"></span>
+          <span>声导伴侣</span>
+        </button>
+
+        <!-- 昼夜纸墨切换（兼容宿主主题同步与独立预览） -->
+        <button type="button" id="theme-toggle-btn" class="btn btn-ghost btn-icon-sm" title="切换宣纸白 / 纸墨夜" aria-label="切换明暗外观">
+          <span id="theme-toggle-icon" data-nb-icon="moon" data-nb-icon-size="15"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主工作区：左侧宣纸主稿面 + 右侧声导伴侣 -->
+    <main class="studio-body">
+      <!-- 中央宣纸稿面 -->
+      <section class="paper-stage" aria-label="声台主稿面">
+        <div id="paper-scroll" class="paper-scroll">
+          <div id="paper-content" class="paper-inner"></div>
+        </div>
+
+        <!-- 底部整场合成与批调度栏（仅在剧本模式显示） -->
+        <footer id="stage-footer" class="stage-footer"></footer>
+      </section>
+
+      <!-- 窄屏抽屉遮罩 -->
+      <div id="companion-backdrop" class="companion-backdrop"></div>
+
+      <!-- 右侧声导伴侣抽屉 -->
+      <aside id="companion-pane" class="companion-pane" aria-label="声导伴侣">
+        <div class="companion-head">
+          <div class="view-switch" role="tablist" aria-label="伴侣索引">
+            <button type="button" role="tab" class="view-switch-btn is-active" aria-selected="true" data-companion="cast" style="padding:0 9px; height:30px; font-size:12.5px;">
+              <span data-nb-icon="users" data-nb-icon-size="13"></span>
+              <span class="view-switch-label" data-label="剧组角色">剧组角色</span>
+            </button>
+            <button type="button" role="tab" class="view-switch-btn" aria-selected="false" data-companion="guide" style="padding:0 9px; height:30px; font-size:12.5px;">
+              <span data-nb-icon="compass" data-nb-icon-size="13"></span>
+              <span class="view-switch-label" data-label="引擎边界">引擎边界</span>
+            </button>
+            <button type="button" role="tab" class="view-switch-btn" aria-selected="false" data-companion="system" style="padding:0 9px; height:30px; font-size:12.5px;">
+              <span data-nb-icon="cpu" data-nb-icon-size="13"></span>
+              <span class="view-switch-label" data-label="连接显卡">连接显卡</span>
+            </button>
+          </div>
+          <button type="button" id="mobile-companion-close" class="btn btn-ghost btn-icon-sm mobile-companion-btn" aria-label="关闭声导伴侣">
+            <span data-nb-icon="x" data-nb-icon-size="15"></span>
+          </button>
+        </div>
+        <div class="companion-head-divider"></div>
+        <div id="companion-scroll" class="companion-scroll"></div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 居中模态框宿主（贴入小说原文 / 全部引擎能力矩阵 / 新建角色） -->
+  <div id="modal-root" class="hidden"></div>
+
+  <!-- 极克制的轻量反馈提示条（浮于顶栏下方，不遮底栏、不抢焦点、不推挤布局） -->
+  <div id="toast-bar" class="hidden" style="position:fixed; left:50%; top:58px; transform:translateX(-50%); z-index:100; padding:7px 14px; border-radius:999px; background:var(--s-ink); color:var(--s-ink-inv); font-size:12.5px; box-shadow:var(--s-shadow-float); pointer-events:none; white-space:nowrap;"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ======================== 1. 领域数据：真实样本、角色、引擎边界 ======================== */
+
+      const ROLE_AVATARS = {
+        furina: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14"/><path d="M7 17 8.5 9l3.5 2 3.5-2L17 17"/><path d="M12 4.5c1.2 1.6 1.8 2.6 1.8 3.5a1.8 1.8 0 1 1-3.6 0c0-.9.6-1.9 1.8-3.5Z"/></svg>`,
+        nahida: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="M12 13c-4.2 0-7-2.8-7-7 4.2 0 7 2.8 7 7Z"/><path d="M12 11c4 0 6.5-2.6 6.5-6.5-4 0-6.5 2.6-6.5 6.5Z"/></svg>`,
+        sherry: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.5"/><path d="M12 8v4l2.8 1.8"/><path d="M12 2.5v2"/></svg>`,
+        narrator: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="M9 7h7M9 11h5"/></svg>`,
+        swordsman: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/></svg>`,
+        innkeeper: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M4 14h16"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="14" r="1.2" fill="currentColor"/></svg>`,
+        custom: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`
+      };
+
+      const ENGINES = {
+        indextts: {
+          id: 'indextts',
+          name: 'IndexTTS 2.5',
+          short: 'IndexTTS 2.5',
+          runtime: 'local',
+          vram: 6.8,
+          summary: '中文戏剧表现细腻，支持 8 维情绪权重与精确多音字注音',
+          languages: ['中文', '英文'],
+          capabilities: { clone: true, design: false, lora: false, stream: false, polyphone: true },
+          supportedCues: ['轻笑', '叹气', '停顿'],
+          forbiddenCues: {
+            '耳语': '不支持耳语标签，编译时自动降级为「低语情绪权重 + 降音量」',
+            '温柔气声笑': '不支持英文气声标记，编译时改由「欣喜/轻柔」情绪向量表达'
+          },
+          taboos: [
+            '正文中禁止保留尖括号或方括号英文标签（如 <whisper>、[soft breathy giggle]），否则会被当作字符误读',
+            '多音字须由编译层转成内部拼音记法，不要把标注直接留给日语句子'
+          ],
+          promptSnippet: '目标引擎：IndexTTS 2.5。使用中文情绪向量（喜、怒、哀、惧、轻蔑、温柔、平静、惊讶）与 0.1–1.0 强度控制；允许使用「轻笑」「叹气」「停顿」，严禁输出任何英文气声括号或 <whisper> 标签；遇到多音字请显式标注声调。'
+        },
+        irodori: {
+          id: 'irodori',
+          name: 'Irodori-TTS v5',
+          short: 'Irodori v5',
+          runtime: 'local',
+          vram: 5.4,
+          summary: '日语与二次元细腻气声专精，原生支持耳语、气声轻笑与音色微调',
+          languages: ['日语', '中文（跨语种）', '英文'],
+          capabilities: { clone: true, design: false, lora: true, stream: true, polyphone: false },
+          supportedCues: ['温柔气声笑', '耳语', '轻笑', '叹气', '停顿'],
+          forbiddenCues: {},
+          taboos: [
+            '不支持中文多音字音标语法，中文台词中的多音字标记会在编译时自动剥离，改由上下文自然发声',
+            '高强度怒吼容易引发气声破音，情绪强度建议控制在 75% 以内'
+          ],
+          promptSnippet: '目标引擎：Irodori-TTS v5。原生支持日语细微表演标签 [soft breathy giggle]、<whisper>...</whisper> 与叹气停顿；跨语种中文台词自动去除中文拼音注音标记，保持语调连贯。'
+        },
+        qwen3: {
+          id: 'qwen3',
+          name: 'Qwen3-TTS',
+          short: 'Qwen3-TTS',
+          runtime: 'local',
+          vram: 7.9,
+          summary: '自然语言捏声与跨语种稳定，适合龙套捏声与多语种同台',
+          languages: ['中文', '日语', '英文', '方言'],
+          capabilities: { clone: true, design: true, lora: false, stream: true, polyphone: true },
+          supportedCues: ['轻笑', '叹气', '停顿', '耳语'],
+          forbiddenCues: {
+            '温柔气声笑': '将英文气声标记翻译为自然语言演绎提示「带着轻柔气声笑意」'
+          },
+          taboos: [
+            '单次自然语言捏声描述不宜超过 60 字，过多矛盾形容词会削弱辨识度',
+            '同时传入参考音与捏声指令时，优先遵循参考音，捏声提示仅作语态微调'
+          ],
+          promptSnippet: '目标引擎：Qwen3-TTS。允许使用自然语言声线与语态指示；支持中文、日语与方言跨语种连读；可将「耳语」「轻笑」转为自然语态指令，并保留中文多音字校正。'
+        },
+        cosyvoice: {
+          id: 'cosyvoice',
+          name: 'CosyVoice 3',
+          short: 'CosyVoice 3',
+          runtime: 'local',
+          vram: 4.9,
+          summary: '轻量敏捷、流式响应快，原生支持笑声/叹气与中文多音字纠音',
+          languages: ['中文', '日语', '英文', '粤语'],
+          capabilities: { clone: true, design: true, lora: false, stream: true, polyphone: true },
+          supportedCues: ['轻笑', '叹气', '停顿'],
+          forbiddenCues: {
+            '耳语': 'CosyVoice 3 缺少独立耳语标签，自动转写为「用很轻的悄悄话语气说」指令前缀',
+            '温柔气声笑': '自动映射为原生笑声控制符 [laughter] 并调柔语速'
+          },
+          taboos: [
+            '指令前缀与正文之间须由编译层插入分隔标记，不可混写进台词正文',
+            '同一句内连续出现超过 2 个副语言动作会影响停顿节奏'
+          ],
+          promptSnippet: '目标引擎：CosyVoice 3。优先使用简明语气指令与 [laughter]、[sigh]、[breath] 副语言记号；支持中文精确多音字注音，单句动作不超过两处。'
+        },
+        minimax: {
+          id: 'minimax',
+          name: 'MiniMax Speech 2.8',
+          short: 'MiniMax 2.8',
+          runtime: 'cloud',
+          vram: 0,
+          summary: '云端零显存占用，内置音色丰沛，多音字纠音与长句稳定性高',
+          languages: ['中文', '日语', '英文', '粤语'],
+          capabilities: { clone: true, design: true, lora: false, stream: true, polyphone: true },
+          supportedCues: ['停顿', '叹气'],
+          forbiddenCues: {
+            '轻笑': '云端接口不支持行内笑声标记，编译时改由「开心」情绪档位与自然语调替代',
+            '耳语': '不支持行内耳语标签，降级为「平静情绪 + 语速 0.88 + 轻音量」',
+            '温柔气声笑': '不支持气声笑标签，降级为柔和欢快情绪参数'
+          },
+          taboos: [
+            '云端服务不占用本地 Colab 显卡，但须在「连接显卡」中保存有效密钥',
+            '不支持行内英文副语言标签，仅保留标准停顿时长与中文多音字词典'
+          ],
+          promptSnippet: '目标引擎：MiniMax Speech 2.8（云端）。仅使用标准情绪枚举、语速音量参数、停顿标记与发音词典；严禁输出行内气声或笑声括号，遇到此类表演提示请改写为句末语气词与情绪参数。'
+        }
+      };
+
+      const ALL_CUES = [
+        { id: '轻笑', label: '轻笑', hint: '带笑意的轻声起音' },
+        { id: '叹气', label: '叹气', hint: '句中或句尾轻叹' },
+        { id: '耳语', label: '耳语', hint: '贴近耳畔的气声低语' },
+        { id: '温柔气声笑', label: '温柔气声笑', hint: '日系细腻气声轻笑' },
+        { id: '停顿', label: '停顿', hint: '半拍呼吸停顿' }
+      ];
+
+      const EMOTION_OPTIONS = [
+        '平静叙事', '得意转委屈', '温柔关切', '轻快俏皮', '耳语试探', '傲娇逞强', '沉稳沧桑', '精明热络'
+      ];
+
+      const INITIAL_ROLES = [
+        {
+          id: 'furina',
+          name: '芙宁娜',
+          lang: '中文',
+          tagline: '戏剧型少女主役 · 清亮灵动、善作起伏',
+          sourceType: '参考音频克隆',
+          status: 'ready',
+          statusText: '已配好参考音',
+          refAudioName: '芙宁娜_露台排练干声_8.4s.wav',
+          refDuration: '00:08',
+          refText: '既然大家都到齐了，那今天的茶会就由我宣布正式开场吧！',
+          designPrompt: '清亮带舞台剧腔调的少女音，尾音略微上扬，逞强时清脆、委屈时柔软。',
+          pitchHz: 466,
+          bindings: { indextts: '开箱参考音（高保真）', cosyvoice: '参考音克隆', minimax: '云端复刻声纹 #F01' },
+          candidates: []
+        },
+        {
+          id: 'nahida',
+          name: '纳西妲',
+          lang: '中文',
+          tagline: '温润哲理型少女 · 声线清澈舒缓、咬字明净',
+          sourceType: '参考音频克隆',
+          status: 'ready',
+          statusText: '已配好参考音',
+          refAudioName: '纳西妲_雨林午后语段_7.2s.wav',
+          refDuration: '00:07',
+          refText: '世界就像一片安静的树影，慢一点看，就能听见风里的回答。',
+          designPrompt: '轻柔清澈的少女音，语速从容，带着温和的安抚感与思辨韵味。',
+          pitchHz: 415,
+          bindings: { indextts: '开箱参考音（高保真）', cosyvoice: '参考音克隆', minimax: '云端复刻声纹 #N02' },
+          candidates: []
+        },
+        {
+          id: 'sherry',
+          name: '橘雪莉',
+          lang: '日语 / 日→中双轨',
+          tagline: '细腻少女双语角色 · 擅长日语气声耳语与柔和跨语种',
+          sourceType: '参考音频克隆',
+          status: 'ready',
+          statusText: '已配好日语参考音',
+          refAudioName: '橘雪莉_钟楼黄昏日语干声_6.8s.wav',
+          refDuration: '00:07',
+          refText: '夕暮れの鐘が鳴るまで、もう少しだけここにいてくれる？',
+          designPrompt: '略带透明感的日语少女声线，气声细腻，说中文时保留自然轻柔的节奏。',
+          pitchHz: 512,
+          bindings: { irodori: '日语参考音 + 细腻气声微调模型', qwen3: '跨语种参考克隆' },
+          candidates: []
+        },
+        {
+          id: 'narrator',
+          name: '旁白',
+          lang: '中文',
+          tagline: '书房说书人 · 沉静克制、留白感强',
+          sourceType: '参考音频克隆',
+          status: 'ready',
+          statusText: '已配好参考音',
+          refAudioName: '说书人_散文朗读参考_9.6s.wav',
+          refDuration: '00:10',
+          refText: '窗外的细雨落进石阶，案头的茶已经凉了半盏，故事才刚刚翻到第一页。',
+          designPrompt: '温润低沉的青年男声，不急不缓，有纸墨书卷气。',
+          pitchHz: 246,
+          bindings: { indextts: '开箱参考音', minimax: '内置音色 · 沉静男声' },
+          candidates: []
+        },
+        {
+          id: 'swordsman',
+          name: '沧桑老剑客',
+          lang: '中文',
+          tagline: '捏声龙套 · 沙哑沉稳、饱经风霜',
+          sourceType: '自然语言捏声',
+          status: 'draft',
+          statusText: '待固化参考音',
+          refAudioName: '',
+          refDuration: '',
+          refText: '这把断剑跟了我三十年，今夜风紧，客官还是莫要往北关去了。',
+          designPrompt: '五旬左右沧桑男声，略带烟嗓与沙哑颗粒感，语速偏慢，吐字沉实有江湖气。',
+          pitchHz: 185,
+          bindings: { qwen3: '自然语言捏声直出', cosyvoice: '待固化参考音后绑定' },
+          candidates: [
+            { id: 'c1', label: '候选一 · 粗粝风霜', detail: '颗粒感较重，尾音沉稳', duration: '00:05', pitch: 176 },
+            { id: 'c2', label: '候选二 · 孤冷沉静', detail: '沙哑克制，叙事清晰', duration: '00:05', pitch: 192 },
+            { id: 'c3', label: '候选三 · 醉意江湖', detail: '语调松弛，带轻微气声', duration: '00:06', pitch: 182 }
+          ]
+        },
+        {
+          id: 'innkeeper',
+          name: '客栈账房掌柜',
+          lang: '中文（微带地方口音）',
+          tagline: '捏声/方言龙套 · 热络精明、市井气足',
+          sourceType: '自然语言捏声',
+          status: 'draft',
+          statusText: '待固化参考音',
+          refAudioName: '',
+          refDuration: '',
+          refText: '哎哟客官里边请！楼上雅间刚温好两壶花雕，账本上给您记个顺口价。',
+          designPrompt: '四十来岁精明热络的掌柜男声，语速偏快，略带江南市井口音，句尾带笑意。',
+          pitchHz: 278,
+          bindings: { qwen3: '自然语言捏声直出', minimax: '内置音色 · 市井掌柜' },
+          candidates: []
+        }
+      ];
+
+      const INITIAL_SCRIPTS = {
+        teaparty: {
+          id: 'teaparty',
+          title: '《茶会风波》',
+          subtitle: '三角色九句中文广播剧场本 · 含情绪起伏、语气词与多音字纠音',
+          defaultEngine: 'indextts',
+          lines: [
+            {
+              id: 'tp-1',
+              roleId: 'narrator',
+              emotion: '平静叙事',
+              intensity: 45,
+              cues: ['停顿'],
+              duration: '00:06',
+              rendered: true,
+              text: '午后的沫芒宫露台落满碎金般的阳光，茶杯轻碰的声音打破了短暂的沉默。',
+              polyphones: []
+            },
+            {
+              id: 'tp-2',
+              roleId: 'furina',
+              emotion: '得意转委屈',
+              intensity: 76,
+              cues: ['轻笑', '叹气'],
+              duration: '00:08',
+              rendered: true,
+              text: '区区一场茶会排练，怎么可能难得倒我呢？{{cue:轻笑}}……不过，要是你真打算先走的话，{{cue:叹气}}至少把那块小蛋糕留给我嘛。',
+              polyphones: []
+            },
+            {
+              id: 'tp-3',
+              roleId: 'nahida',
+              emotion: '温柔关切',
+              intensity: 58,
+              cues: [],
+              duration: '00:07',
+              rendered: true,
+              text: '穿过雨林之前，先在银{{poly:行|háng|xíng}}旁边的长椅歇一歇吧，哪怕走得慢一点也完全{{poly:行|xíng|háng}}。',
+              polyphones: [
+                { char: '行', current: 'háng', alts: ['háng', 'xíng'] },
+                { char: '行', current: 'xíng', alts: ['xíng', 'háng'] }
+              ]
+            },
+            {
+              id: 'tp-4',
+              roleId: 'furina',
+              emotion: '傲娇逞强',
+              intensity: 68,
+              cues: ['轻笑'],
+              duration: '00:06',
+              rendered: true,
+              text: '哼，我可不是为了偷懒才坐下的——{{cue:轻笑}}只是作为主角，总得留点体力应付压轴那一幕吧？',
+              polyphones: []
+            },
+            {
+              id: 'tp-5',
+              roleId: 'narrator',
+              emotion: '平静叙事',
+              intensity: 42,
+              cues: ['停顿'],
+              duration: '00:05',
+              rendered: true,
+              text: '微风掠过白色桌布的折角，瓷壶里新沏的红茶正散出淡淡柑橘香。',
+              polyphones: []
+            },
+            {
+              id: 'tp-6',
+              roleId: 'nahida',
+              emotion: '温柔关切',
+              intensity: 52,
+              cues: ['停顿'],
+              duration: '00:06',
+              rendered: true,
+              text: '茶汤温度刚刚好。如果台词记到累了，闭上眼睛听听风声，{{cue:停顿}}灵感往往会自己敲门。',
+              polyphones: []
+            },
+            {
+              id: 'tp-7',
+              roleId: 'furina',
+              emotion: '轻快俏皮',
+              intensity: 70,
+              cues: ['轻笑'],
+              duration: '00:06',
+              rendered: true,
+              text: '那说好了哦！{{cue:轻笑}}下一幕轮到我出场时，你可要第一个鼓掌，不许走神！',
+              polyphones: []
+            },
+            {
+              id: 'tp-8',
+              roleId: 'nahida',
+              emotion: '轻快俏皮',
+              intensity: 55,
+              cues: ['轻笑'],
+              duration: '00:05',
+              rendered: true,
+              text: '嗯，我会认真记住每一个节拍，{{cue:轻笑}}连谢幕时的鞠躬角度也不错过。',
+              polyphones: []
+            },
+            {
+              id: 'tp-9',
+              roleId: 'furina',
+              emotion: '得意转委屈',
+              intensity: 64,
+              cues: ['叹气'],
+              duration: '00:05',
+              rendered: true,
+              text: '这才像话嘛……{{cue:叹气}}好啦好啦，趁奶油还没化，我们先把这一盘分掉再排练！',
+              polyphones: []
+            }
+          ]
+        },
+        dusk: {
+          id: 'dusk',
+          title: '《黄昏的秘密》',
+          subtitle: '日语耳语与日→中跨语种短剧 · 呈现不同引擎边界联动效果',
+          defaultEngine: 'irodori',
+          lines: [
+            {
+              id: 'dk-1',
+              roleId: 'narrator',
+              emotion: '平静叙事',
+              intensity: 44,
+              cues: ['停顿'],
+              duration: '00:05',
+              rendered: true,
+              text: '暮色漫上旧城钟楼的石阶，远处的晚钟敲响第三下，风里带着橘子汽水的甜意。',
+              polyphones: []
+            },
+            {
+              id: 'dk-2',
+              roleId: 'sherry',
+              emotion: '耳语试探',
+              intensity: 62,
+              cues: ['温柔气声笑', '耳语'],
+              duration: '00:05',
+              rendered: true,
+              text: '{{cue:温柔气声笑}}そんなこと、{{cue:耳语}}誰にも言わないでね。',
+              polyphones: []
+            },
+            {
+              id: 'dk-3',
+              roleId: 'sherry',
+              emotion: '轻快俏皮',
+              intensity: 60,
+              cues: ['轻笑'],
+              duration: '00:06',
+              rendered: true,
+              text: '夕阳把钟楼染成橘色的时候，{{cue:轻笑}}你可不许提前溜走哦。',
+              polyphones: []
+            },
+            {
+              id: 'dk-4',
+              roleId: 'nahida',
+              emotion: '温柔关切',
+              intensity: 50,
+              cues: ['停顿'],
+              duration: '00:06',
+              rendered: true,
+              text: '放心吧，影子拉得这么长，{{cue:停顿}}连时间都在替我们放慢脚步呢。',
+              polyphones: []
+            },
+            {
+              id: 'dk-5',
+              roleId: 'sherry',
+              emotion: '耳语试探',
+              intensity: 54,
+              cues: ['耳语', '叹气'],
+              duration: '00:05',
+              rendered: true,
+              text: 'じゃあ、{{cue:耳语}}明日の約束も、ちゃんと覚えていてね……{{cue:叹气}}',
+              polyphones: []
+            }
+          ]
+        }
+      };
+
+      const COMPARE_PRESETS = [
+        {
+          id: 'p-furina',
+          title: '芙宁娜 · 傲娇',
+          fullTitle: '芙宁娜 · 傲娇转委屈 + 语气词',
+          icon: 'sparkles',
+          roleId: 'furina',
+          lang: '中文',
+          emotion: '得意转委屈',
+          cues: ['轻笑', '叹气'],
+          text: '区区一场茶会排练，怎么可能难得倒我呢？[轻笑]……不过，要是你真打算先走的话，[叹气]至少把那块小蛋糕留给我嘛。'
+        },
+        {
+          id: 'p-nahida',
+          title: '纳西妲 · 多音字',
+          fullTitle: '纳西妲 · 多音字纠音',
+          icon: 'spell-check',
+          roleId: 'nahida',
+          lang: '中文',
+          emotion: '温柔关切',
+          cues: [],
+          text: '穿过雨林之前，先在银<行|háng>旁边的长椅歇一歇吧，哪怕走得慢一点也完全<行|xíng>。'
+        },
+        {
+          id: 'p-sherry-jp',
+          title: '橘雪莉 · 日语耳语',
+          fullTitle: '橘雪莉 · 纯日语气声耳语',
+          icon: 'volume-1',
+          roleId: 'sherry',
+          lang: '日语',
+          emotion: '耳语试探',
+          cues: ['温柔气声笑', '耳语'],
+          text: '[soft breathy giggle]そんなこと、<whisper>誰にも言わないでね</whisper>。'
+        },
+        {
+          id: 'p-sherry-zh',
+          title: '橘雪莉 · 日→中',
+          fullTitle: '橘雪莉 · 日→中跨语种',
+          icon: 'languages',
+          roleId: 'sherry',
+          lang: '日→中跨语种',
+          emotion: '轻快俏皮',
+          cues: ['轻笑'],
+          text: '夕阳把钟楼染成橘色的时候，你可不许提前溜走哦。'
+        },
+        {
+          id: 'p-swordsman',
+          title: '老剑客 · 捏声',
+          fullTitle: '沧桑老剑客 · 原创龙套自然语言捏声',
+          icon: 'wand-sparkles',
+          roleId: 'swordsman',
+          lang: '中文（捏声）',
+          emotion: '沉稳沧桑',
+          cues: ['停顿'],
+          text: '这把断剑跟了我三十年，今夜风紧，客官还是莫要往北关去了。'
+        }
+      ];
+
+      /* ======================== 2. 应用状态 ======================== */
+
+      const state = {
+        mode: 'script',                 // 'script' | 'compare'
+        companionTab: 'cast',           // 'cast' | 'guide' | 'system'
+        companionOpenMobile: false,
+        activeEngineId: 'indextts',
+        activeScriptId: 'teaparty',
+        scripts: structuredClone(INITIAL_SCRIPTS),
+        roles: structuredClone(INITIAL_ROLES),
+        selectedRoleId: null,           // null = 剧组总名单，非空 = 单角色详卡
+        roleAdvancedOpen: false,
+        promptPreviewOpen: false,
+        editingLineId: 'tp-2',          // 默认轻展第 2 句示范？不，首屏保持干净，点开再展！
+        rerenderingLineId: null,
+        arranging: false,
+        synthesizingAll: false,
+        synthProgress: { done: 9, total: 9, activeBatch: null },
+        batchPlanOpen: false,
+
+        // 播放状态（单句 / 整场 / 对比样本 / 捏声候选 互斥）
+        playingKey: null,
+        playProgress: 0,
+
+        // 对比实验室状态
+        activePresetId: 'p-furina',
+        compareText: COMPARE_PRESETS[0].text,
+        compareRoleId: COMPARE_PRESETS[0].roleId,
+        compareEngines: ['indextts', 'cosyvoice', 'minimax'],
+        blindMode: true,
+        blindRevealed: false,
+        compareRunning: false,
+        compareResults: [],
+        expandedCompareId: null,
+        favoriteCompareId: null,
+
+        // Colab 显卡与连接状态
+        gpu: {
+          name: 'Tesla T4',
+          totalGib: 15.0,
+          loadedEngineId: 'indextts',
+          usedGib: 6.8,
+          busy: false,
+          busyLabel: ''
+        },
+        connections: {
+          colabUrl: 'https://colab-t4-bridge.local:8443',
+          colabTokenSaved: true,
+          minimaxRegion: '中国大陆（北京）',
+          minimaxKeySaved: true,
+          gatewayUrl: 'http://127.0.0.1:4320/v1',
+          directorModel: 'Gemini 2.5 Pro（本地路由）',
+          directorKeySaved: true,
+          lastTest: '刚刚验证：Colab 显卡节点延迟 42ms，导演模型接口畅通'
+        },
+        enginePopoverOpen: false,
+        scriptPopoverOpen: false,
+        pausedByVisibility: false
+      };
+      // 首屏保持宣纸舒朗克制，默认不展开行内微调带
+      state.editingLineId = null;
+
+      /* ======================== 3. 定时、音频与后台休眠管控 ======================== */
+
+      const timers = new Set();
+      let playInterval = null;
+      let audioCtx = null;
+
+      function safeTimeout(fn, ms) {
+        const id = window.setTimeout(() => {
+          timers.delete(id);
+          if (!state.pausedByVisibility) fn();
+        }, ms);
+        timers.add(id);
+        return id;
+      }
+
+      function clearAllTimers() {
+        for (const id of timers) clearTimeout(id);
+        timers.clear();
+        if (playInterval) {
+          clearInterval(playInterval);
+          playInterval = null;
+        }
+      }
+
+      function playGentleTone(pitchHz = 360) {
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(pitchHz, now);
+          osc.frequency.exponentialRampToValueAtTime(pitchHz * 1.06, now + 0.14);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(0.045, now + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        } catch (_) {}
+      }
+
+      function stopPlayback(silent = false) {
+        if (playInterval) {
+          clearInterval(playInterval);
+          playInterval = null;
+        }
+        if (state.playingKey !== null) {
+          state.playingKey = null;
+          state.playProgress = 0;
+          if (!silent) renderAll();
+        }
+      }
+
+      function togglePlayback(key, durationSec = 5, pitchHz = 360) {
+        if (state.playingKey === key) {
+          stopPlayback();
+          return;
+        }
+        stopPlayback(true);
+        state.playingKey = key;
+        state.playProgress = 0;
+        playGentleTone(pitchHz);
+        renderAll();
+        const stepMs = 120;
+        const stepPct = (stepMs / (durationSec * 1000)) * 100;
+        playInterval = window.setInterval(() => {
+          if (state.pausedByVisibility) return;
+          state.playProgress = Math.min(100, state.playProgress + stepPct);
+          updatePlayProgressUI();
+          if (state.playProgress >= 100) {
+            stopPlayback();
+          }
+        }, stepMs);
+      }
+
+      function updatePlayProgressUI() {
+        const bar = document.querySelector('[data-active-progress]');
+        if (bar) bar.style.width = state.playProgress.toFixed(1) + '%';
+        const timeEl = document.querySelector('[data-active-time]');
+        if (timeEl) {
+          const total = Number(timeEl.getAttribute('data-total-sec') || '54');
+          const cur = Math.round((state.playProgress / 100) * total);
+          timeEl.textContent = formatSec(cur) + ' / ' + formatSec(total);
+        }
+      }
+
+      function pauseAllActivity() {
+        state.pausedByVisibility = true;
+        document.getElementById('app')?.classList.add('studio-paused');
+        stopPlayback(true);
+        clearAllTimers();
+        if (audioCtx && audioCtx.state === 'running') {
+          audioCtx.suspend().catch(() => {});
+        }
+      }
+
+      function resumeActivity() {
+        state.pausedByVisibility = false;
+        document.getElementById('app')?.classList.remove('studio-paused');
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) pauseAllActivity();
+        else resumeActivity();
+      });
+      window.addEventListener('nbdev:pane-active', (e) => {
+        const active = e && e.detail ? e.detail.active !== false : true;
+        if (!active) pauseAllActivity();
+        else resumeActivity();
+      });
+
+      /* ======================== 4. 主题同步（默认亮色，响应 nbdev 与系统） ======================== */
+
+      function applyAppearance(theme) {
+        const val = theme === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-nb-appearance', val);
+        const iconEl = document.getElementById('theme-toggle-icon');
+        if (iconEl) {
+          iconEl.setAttribute('data-nb-icon', val === 'dark' ? 'sun' : 'moon');
+          if (window.nbdevIcons) window.nbdevIcons.render(iconEl);
+        }
+      }
+
+      function initAppearance() {
+        const ctxTheme = window.nbdev?.context?.theme;
+        const attrTheme = document.documentElement.getAttribute('data-nb-appearance');
+        if (ctxTheme === 'dark' || ctxTheme === 'light') {
+          applyAppearance(ctxTheme);
+        } else if (attrTheme === 'dark' || attrTheme === 'light') {
+          applyAppearance(attrTheme);
+        } else {
+          // 默认宣纸白亮色起手
+          applyAppearance('light');
+        }
+
+        if (window.nbdev && typeof window.nbdev.onContextChange === 'function') {
+          window.nbdev.onContextChange((ctx) => {
+            if (ctx && (ctx.theme === 'dark' || ctx.theme === 'light')) {
+              applyAppearance(ctx.theme);
+            }
+          });
+        }
+
+        const mo = new MutationObserver(() => {
+          const t = document.documentElement.getAttribute('data-nb-appearance');
+          const iconEl = document.getElementById('theme-toggle-icon');
+          if (iconEl && (t === 'dark' || t === 'light')) {
+            const want = t === 'dark' ? 'sun' : 'moon';
+            if (iconEl.getAttribute('data-nb-icon') !== want) {
+              iconEl.setAttribute('data-nb-icon', want);
+              if (window.nbdevIcons) window.nbdevIcons.render(iconEl);
+            }
+          }
+        });
+        mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-nb-appearance'] });
+      }
+
+      /* ======================== 5. 工具与编译逻辑 ======================== */
+
+      function esc(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function formatSec(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+
+      function getRole(id) {
+        return state.roles.find(r => r.id === id) || state.roles[0];
+      }
+
+      function getCurrentScript() {
+        return state.scripts[state.activeScriptId];
+      }
+
+      function getEngine(id = state.activeEngineId) {
+        return ENGINES[id] || ENGINES.indextts;
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast-bar');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = safeTimeout(() => el.classList.add('hidden'), 2600);
+      }
+
+      /** 计算当前剧本的「按角色分组批调度」方案 */
+      function computeBatchSchedule(script) {
+        const groups = new Map();
+        script.lines.forEach((line, idx) => {
+          if (!groups.has(line.roleId)) groups.set(line.roleId, []);
+          groups.get(line.roleId).push(idx + 1);
+        });
+        const batches = [];
+        for (const [roleId, indices] of groups.entries()) {
+          batches.push({ role: getRole(roleId), count: indices.length, indices });
+        }
+        return {
+          totalLines: script.lines.length,
+          batchCount: batches.length,
+          savedSwitches: Math.max(0, script.lines.length - batches.length),
+          batches
+        };
+      }
+
+      /** 统计当前剧本在目标引擎下会触发降级的标记数量 */
+      function analyzeScriptCompatibility(script, engine) {
+        let degradedCues = 0;
+        let degradedPolys = 0;
+        script.lines.forEach(line => {
+          const cuesInText = [...line.text.matchAll(/\{\{cue:([^}]+)\}\}/g)].map(m => m[1]);
+          const allLineCues = new Set([...(line.cues || []), ...cuesInText]);
+          for (const cue of allLineCues) {
+            if (!engine.supportedCues.includes(cue)) degradedCues++;
+          }
+          if (!engine.capabilities.polyphone && /\{\{poly:/.test(line.text)) {
+            degradedPolys++;
+          }
+        });
+        return { degradedCues, degradedPolys };
+      }
+
+      /** 将台词内的 {{cue:...}} 与 {{poly:字|当前|备选}} 渲染为纸墨内联标记 */
+      function renderAnnotatedProse(line, engine) {
+        let polyIdx = 0;
+        const parts = line.text.split(/(\{\{(?:cue|poly):[^}]+\}\})/g);
+        return parts.map(part => {
+          if (part.startsWith('{{cue:') && part.endsWith('}}')) {
+            const cue = part.slice(6, -2);
+            const supported = engine.supportedCues.includes(cue);
+            const reason = engine.forbiddenCues[cue] || `${engine.name} 暂不支持「${cue}」，合成时将自动改由自然语调表达`;
+            return `<button type="button" class="inline-mark inline-mark-cue ${supported ? '' : 'is-degraded'}" data-action="open-line-editor" data-line-id="${line.id}" title="${esc(supported ? `点击微调语气词「${cue}」` : reason)}">
+              <span data-nb-icon="${supported ? 'sparkles' : 'alert-triangle'}" data-nb-icon-size="11"></span>
+              <span>${esc(cue)}</span>
+            </button>`;
+          }
+          if (part.startsWith('{{poly:') && part.endsWith('}}')) {
+            const raw = part.slice(7, -2).split('|');
+            const ch = raw[0] || '';
+            const cur = raw[1] || '';
+            const alt = raw[2] || '';
+            const myIdx = polyIdx++;
+            const supported = engine.capabilities.polyphone;
+            const title = supported
+              ? `点击切换多音字读音（${cur} / ${alt}）`
+              : `${engine.name} 不支持中文多音字音标，合成时将自动按上下文朗读`;
+            return `<button type="button" class="inline-mark inline-mark-poly ${supported ? '' : 'is-degraded'}" data-action="cycle-poly" data-line-id="${line.id}" data-poly-idx="${myIdx}" title="${esc(title)}">
+              <span>${esc(ch)}</span><span class="poly-py">${esc(cur)}</span>
+            </button>`;
+          }
+          return esc(part);
+        }).join('');
+      }
+
+      /** 生成单个对比引擎的编译摘要与降级说明 */
+      function buildCompareResult(engineId, text, role, preset) {
+        const eng = ENGINES[engineId];
+        const degradations = [];
+        let compiledText = text;
+
+        if (!eng.capabilities.polyphone && /<[^|>]+\|[^>]+>/.test(text)) {
+          compiledText = compiledText.replace(/<([^|>]+)\|[^>]+>/g, '$1');
+          degradations.push('已剥离中文多音字音标，交由模型按自然上下文推断读音');
+        } else if (/<[^|>]+\|[^>]+>/.test(text)) {
+          compiledText = compiledText.replace(/<([^|>]+)\|([^>]+)>/g, engineId === 'minimax' ? '$1（词典：$2）' : '$1[$2]');
+        }
+
+        if (/whisper|soft breathy giggle/.test(text) && engineId !== 'irodori') {
+          compiledText = compiledText.replace(/\[soft breathy giggle\]/g, '').replace(/<\/?whisper>/g, '').trim();
+          degradations.push(eng.forbiddenCues['耳语'] || '已将日语气声/耳语标签转写为柔和情绪参数');
+        }
+        if (/\[轻笑\]|\[叹气\]/.test(text) && !eng.supportedCues.includes('轻笑')) {
+          compiledText = compiledText.replace(/\[轻笑\]|\[叹气\]/g, '……');
+          degradations.push(eng.forbiddenCues['轻笑'] || '当前引擎不支持行内笑声标签，已自动平滑降级');
+        }
+        if (role.sourceType === '自然语言捏声' && !eng.capabilities.design) {
+          degradations.push('该引擎无自然语言捏声能力，自动回退至最接近的预置参考音色');
+        }
+
+        const latencyMap = { indextts: '2.1s', irodori: '1.7s', qwen3: '2.4s', cosyvoice: '1.2s', minimax: '0.9s' };
+        const durationMap = { indextts: '00:07', irodori: '00:06', qwen3: '00:07', cosyvoice: '00:06', minimax: '00:07' };
+        const pitchOffset = { indextts: 0, irodori: 24, qwen3: -16, cosyvoice: 12, minimax: -8 };
+
+        return {
+          engineId,
+          engineName: eng.name,
+          latency: latencyMap[engineId] || '1.8s',
+          duration: durationMap[engineId] || '00:06',
+          pitch: (role.pitchHz || 360) + (pitchOffset[engineId] || 0),
+          degradations,
+          compiledText,
+          emotionDesc: preset ? preset.emotion : '自然表演',
+          voiceDesc: role.status === 'ready' ? `${role.name} · 参考音驱动` : `${role.name} · 自然语言捏声`,
+          blindCode: ''
+        };
+      }
+
+      function generateInitialCompareResults() {
+        const preset = COMPARE_PRESETS.find(p => p.id === state.activePresetId);
+        const role = getRole(state.compareRoleId);
+        let list = state.compareEngines.map(id => buildCompareResult(id, state.compareText, role, preset));
+        if (state.blindMode) {
+          // 稳定洗牌但每次触发都有盲听感
+          for (let i = list.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [list[i], list[j]] = [list[j], list[i]];
+          }
+        }
+        const letters = ['样本甲', '样本乙', '样本丙', '样本丁', '样本戊'];
+        list.forEach((item, idx) => { item.blindCode = letters[idx] || `样本 ${idx + 1}`; });
+        state.compareResults = list;
+        state.blindRevealed = !state.blindMode;
+        state.expandedCompareId = null;
+      }
+
+      generateInitialCompareResults();
+
+      /* ======================== 6. 视图渲染：顶栏、主宣纸、底栏、右栏 ======================== */
+
+      function renderTopbar() {
+        const eng = getEngine();
+        document.getElementById('engine-picker-name').textContent = eng.name;
+        const dot = document.getElementById('engine-picker-dot');
+        if (eng.runtime === 'cloud') {
+          dot.style.background = 'var(--s-info)';
+        } else if (state.gpu.loadedEngineId === eng.id) {
+          dot.style.background = 'var(--s-ok)';
+        } else {
+          dot.style.background = 'var(--s-warn)';
+        }
+
+        // 模式切块状态
+        document.querySelectorAll('[data-mode]').forEach(btn => {
+          const active = btn.getAttribute('data-mode') === state.mode;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+
+        // 显卡状态胶囊
+        const gpuDot = document.getElementById('gpu-pill-dot');
+        const gpuText = document.getElementById('gpu-pill-text');
+        if (state.gpu.busy) {
+          gpuDot.style.background = 'var(--s-info)';
+          gpuText.textContent = state.gpu.busyLabel || '显卡调度中…';
+        } else if (state.gpu.loadedEngineId) {
+          gpuDot.style.background = 'var(--s-ok)';
+          gpuText.textContent = `T4 · ${state.gpu.usedGib.toFixed(1)} / ${state.gpu.totalGib.toFixed(0)} GiB`;
+        } else {
+          gpuDot.style.background = 'var(--s-ink-3)';
+          gpuText.textContent = `T4 · 空闲 0 / ${state.gpu.totalGib.toFixed(0)} GiB`;
+        }
+
+        // 引擎选择弹出菜单
+        const menu = document.getElementById('engine-picker-menu');
+        menu.classList.toggle('hidden', !state.enginePopoverOpen);
+        document.getElementById('engine-picker-btn').setAttribute('aria-expanded', String(state.enginePopoverOpen));
+        if (state.enginePopoverOpen) {
+          menu.innerHTML = Object.values(ENGINES).map(item => {
+            const selected = item.id === state.activeEngineId;
+            const statusText = item.runtime === 'cloud'
+              ? '云端直连 · 0 GiB'
+              : (state.gpu.loadedEngineId === item.id ? `显卡已驻留 · ${item.vram} GiB` : `本地可预热 · ${item.vram} GiB`);
+            const dotColor = item.runtime === 'cloud' ? 'var(--s-info)' : (state.gpu.loadedEngineId === item.id ? 'var(--s-ok)' : 'var(--s-warn)');
+            return `<button type="button" class="nb-menu-item ${selected ? 'is-selected' : ''}" data-action="select-engine" data-engine-id="${item.id}" role="option" aria-selected="${selected}">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="status-dot" style="background:${dotColor}"></span>
+                  <span class="text-[13px] font-medium" style="color:var(--s-ink)">${esc(item.name)}</span>
+                </div>
+                <div class="text-[11.5px] mt-0.5 leading-snug" style="color:var(--s-ink-3)">${esc(item.summary)}</div>
+                <div class="text-[11px] mt-0.5 tnum" style="color:var(--s-ink-3)">${esc(statusText)}</div>
+              </div>
+              ${selected ? `<span data-nb-icon="check" data-nb-icon-size="14" style="color:var(--s-accent); margin-top:2px;"></span>` : ''}
+            </button>`;
+          }).join('');
+        }
+      }
+
+      /* ---------- 6A. 主稿面：有声剧本（声音导演） ---------- */
+      function renderScriptStage() {
+        const script = getCurrentScript();
+        const eng = getEngine();
+        const schedule = computeBatchSchedule(script);
+        const compat = analyzeScriptCompatibility(script, eng);
+        const totalDegraded = compat.degradedCues + compat.degradedPolys;
+
+        const headerHtml = `
+          <div class="flex flex-col gap-3 pb-6">
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+              <div class="relative flex items-center gap-2">
+                <button type="button" id="script-picker-btn" class="btn btn-ghost btn-sm" style="padding-left:6px;" data-action="toggle-script-menu">
+                  <span data-nb-icon="book-marked" data-nb-icon-size="14" style="color:var(--s-accent)"></span>
+                  <span>切换场本</span>
+                  <span data-nb-icon="chevron-down" data-nb-icon-size="13" style="color:var(--s-ink-3)"></span>
+                </button>
+                ${state.scriptPopoverOpen ? `
+                  <div class="nb-popover" style="left:0; top:34px; width:270px;">
+                    ${Object.values(state.scripts).map(sc => `
+                      <button type="button" class="nb-menu-item ${sc.id === script.id ? 'is-selected' : ''}" data-action="select-script" data-script-id="${sc.id}">
+                        <div class="min-w-0">
+                          <div class="text-[13px] font-medium font-serif-script">${esc(sc.title)}</div>
+                          <div class="text-[11.5px] mt-0.5" style="color:var(--s-ink-3)">${sc.lines.length} 句 · ${esc(sc.subtitle.split(' · ')[0])}</div>
+                        </div>
+                        ${sc.id === script.id ? `<span data-nb-icon="check" data-nb-icon-size="14" style="color:var(--s-accent)"></span>` : ''}
+                      </button>
+                    `).join('')}
+                    <div class="paper-rule my-1.5"></div>
+                    <button type="button" class="nb-menu-item" data-action="open-paste-modal">
+                      <div class="flex items-center gap-2 text-[12.5px]" style="color:var(--s-accent-text)">
+                        <span data-nb-icon="file-plus-2" data-nb-icon-size="14"></span>
+                        <span>贴入新的小说正文…</span>
+                      </div>
+                    </button>
+                  </div>
+                ` : ''}
+                <button type="button" class="btn btn-ghost btn-sm" data-action="open-paste-modal">
+                  <span data-nb-icon="clipboard-paste" data-nb-icon-size="14"></span>
+                  <span>贴入正文</span>
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button type="button" class="btn btn-primary btn-sm" data-action="ai-arrange" ${state.arranging ? 'disabled' : ''}>
+                  <span data-nb-icon="${state.arranging ? 'loader-circle' : 'sparkles'}" data-nb-icon-size="14" class="${state.arranging ? 'animate-spin' : ''}"></span>
+                  <span>${state.arranging ? '导演正在编排…' : 'AI 声音导演编排'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-1">
+              <h1 class="font-serif-script text-[23px] font-semibold tracking-wide m-0" style="color:var(--s-ink); line-height:1.3;">${esc(script.title)}</h1>
+              <div class="flex items-center flex-wrap gap-x-4 gap-y-1 mt-2 text-[12.5px]" style="color:var(--s-ink-3)">
+                <span class="tnum">${schedule.batchCount} 位角色，共 ${schedule.totalLines} 句</span>
+                <span>目标引擎：<strong style="color:var(--s-ink-2); font-weight:500;">${esc(eng.name)}</strong></span>
+                ${totalDegraded > 0
+                  ? `<button type="button" class="inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer text-[12.5px]" style="color:var(--s-warn)" data-action="jump-guide">
+                      <span data-nb-icon="alert-triangle" data-nb-icon-size="13"></span>
+                      <span>${totalDegraded} 处表演标记将在当前引擎自动降级（查看边界）</span>
+                    </button>`
+                  : `<span class="inline-flex items-center gap-1" style="color:var(--s-ok)">
+                      <span data-nb-icon="check-circle-2" data-nb-icon-size="13"></span>
+                      <span>全部标记与当前引擎原生兼容</span>
+                    </span>`
+                }
+              </div>
+            </div>
+          </div>
+          <div class="paper-rule"></div>
+        `;
+
+        const linesHtml = script.lines.map((line, index) => {
+          const role = getRole(line.roleId);
+          const isEditing = state.editingLineId === line.id;
+          const isPlaying = state.playingKey === `line:${line.id}`;
+          const isRerendering = state.rerenderingLineId === line.id;
+          const isNarrator = role.id === 'narrator';
+
+          return `
+            <article class="script-line ${isEditing ? 'is-editing' : ''}" data-line-card="${line.id}">
+              <div class="line-grid">
+                <div class="line-num">${String(index + 1).padStart(2, '0')}</div>
+                <button type="button" class="role-avatar cursor-pointer" title="查看 ${esc(role.name)} 的声线设定" data-action="inspect-role" data-role-id="${role.id}">
+                  ${ROLE_AVATARS[role.id] || ROLE_AVATARS.custom}
+                  <span class="role-avatar-dot" style="background:${role.status === 'ready' ? 'var(--s-ok)' : 'var(--s-warn)'}"></span>
+                </button>
+                <div class="min-w-0">
+                  <div class="line-meta">
+                    <div class="line-meta-left">
+                      <button type="button" class="line-speaker bg-transparent border-0 p-0 cursor-pointer hover:underline" data-action="inspect-role" data-role-id="${role.id}">${esc(role.name)}</button>
+                      <button type="button" class="line-emotion-pill" data-action="open-line-editor" data-line-id="${line.id}" title="点击展开本句声音导演微调">
+                        <span>${esc(line.emotion)}</span>
+                        <span class="tnum" style="opacity:0.72; font-family:var(--studio-ui); font-size:11px;">${line.intensity}%</span>
+                      </button>
+                    </div>
+                    <div class="flex items-center gap-1">
+                      <button type="button" class="btn btn-ghost btn-sm tnum ${isPlaying ? 'is-playing' : ''}" style="height:26px; padding:0 8px; color:${isPlaying ? 'var(--s-accent-text)' : 'var(--s-ink-2)'}" data-action="play-line" data-line-id="${line.id}" title="试听此句">
+                        ${isPlaying
+                          ? `<span class="wave-bars"><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span></span><span>${esc(line.duration)}</span>`
+                          : `<span data-nb-icon="play" data-nb-icon-size="12"></span><span>${esc(line.duration)}</span>`
+                        }
+                      </button>
+                      <button type="button" class="btn btn-ghost btn-sm" style="height:26px; padding:0 8px; color:${isEditing ? 'var(--s-accent-text)' : 'var(--s-ink-3)'}" data-action="toggle-line-editor" data-line-id="${line.id}">
+                        <span data-nb-icon="sliders-horizontal" data-nb-icon-size="12"></span>
+                        <span>${isEditing ? '收起' : '微调'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="line-prose ${isNarrator ? 'is-narrator' : ''}">${renderAnnotatedProse(line, eng)}</div>
+
+                  ${isEditing ? renderInlineDirectorDrawer(line, eng, isRerendering) : ''}
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        return headerHtml + `<div class="py-2">${linesHtml}</div>`;
+      }
+
+      function renderInlineDirectorDrawer(line, eng, isRerendering) {
+        const plainEditable = line.text
+          .replace(/\{\{cue:([^}]+)\}\}/g, '[$1]')
+          .replace(/\{\{poly:([^|]+)\|([^|]+)\|[^}]+\}\}/g, '<$1|$2>');
+
+        return `
+          <div class="inline-director-drawer" data-inline-drawer="${line.id}">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label class="block text-[11.5px] mb-1" style="color:var(--s-ink-3)">说话人</label>
+                <select class="nb-select" data-action="change-line-role" data-line-id="${line.id}">
+                  ${state.roles.map(r => `<option value="${r.id}" ${r.id === line.roleId ? 'selected' : ''}>${esc(r.name)}（${esc(r.statusText)}）</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11.5px] mb-1" style="color:var(--s-ink-3)">情绪基调</label>
+                <select class="nb-select" data-action="change-line-emotion" data-line-id="${line.id}">
+                  ${EMOTION_OPTIONS.map(em => `<option value="${esc(em)}" ${em === line.emotion ? 'selected' : ''}>${esc(em)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <div class="flex items-center justify-between text-[11.5px] mb-1.5" style="color:var(--s-ink-3)">
+                  <span>演绎张力</span>
+                  <span class="tnum font-medium" style="color:var(--s-ink-2)" data-intensity-val="${line.id}">${line.intensity}%</span>
+                </div>
+                <div class="scale-track" style="height:31px;">
+                  <input type="range" min="15" max="100" step="5" value="${line.intensity}" class="scale-range" data-action="change-line-intensity" data-line-id="${line.id}" aria-label="演绎张力" />
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-3.5">
+              <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                <span class="text-[11.5px]" style="color:var(--s-ink-3)">语气词与表演动作（随 ${esc(eng.name)} 能力边界联动）</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${ALL_CUES.map(cue => {
+                  const supported = eng.supportedCues.includes(cue.id);
+                  const active = line.text.includes(`{{cue:${cue.id}}}`) || (line.cues || []).includes(cue.id);
+                  const reason = eng.forbiddenCues[cue.id] || `${eng.name} 暂不支持此项`;
+                  return `<button type="button" class="cue-chip ${active ? 'is-selected' : ''} ${supported ? '' : 'is-unsupported'}" ${supported ? '' : 'disabled'} data-action="toggle-line-cue" data-line-id="${line.id}" data-cue="${esc(cue.id)}" title="${esc(supported ? cue.hint : reason)}">
+                    <span data-nb-icon="${supported ? (active ? 'check' : 'plus') : 'ban'}" data-nb-icon-size="11"></span>
+                    <span>${esc(cue.label)}</span>
+                  </button>`;
+                }).join('')}
+              </div>
+              ${Object.keys(eng.forbiddenCues).length > 0
+                ? `<div class="text-[11.5px] mt-1.5" style="color:var(--s-ink-3)">灰显项在 ${esc(eng.name)} 下不可原生触发：${esc(Object.entries(eng.forbiddenCues)[0][1])}</div>`
+                : `<div class="text-[11.5px] mt-1.5" style="color:var(--s-ok)">${esc(eng.name)} 原生支持全部表演动作，点击即可插入或移除。</div>`
+              }
+            </div>
+
+            <div class="mt-3.5">
+              <label class="block text-[11.5px] mb-1" style="color:var(--s-ink-3)">台词文本（支持 [轻笑] 语气词与 &lt;行|háng&gt; 多音字）</label>
+              <textarea rows="2" class="nb-textarea font-serif-script" data-action="edit-line-text" data-line-id="${line.id}">${esc(plainEditable)}</textarea>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 mt-3 pt-2.5" style="border-top:1px solid color-mix(in srgb, var(--s-line) 60%, transparent)">
+              <span class="text-[11.5px]" style="color:var(--s-ink-3)">修改后仅重绘本句，不影响整场其余音轨</span>
+              <div class="flex items-center gap-2">
+                <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-line-editor" data-line-id="${line.id}">收起</button>
+                <button type="button" class="btn btn-soft-accent btn-sm" data-action="rerender-line" data-line-id="${line.id}" ${isRerendering ? 'disabled' : ''}>
+                  <span data-nb-icon="${isRerendering ? 'loader-circle' : 'refresh-cw'}" data-nb-icon-size="12" class="${isRerendering ? 'animate-spin' : ''}"></span>
+                  <span>${isRerendering ? '正在重绘…' : '重绘此句'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderStageFooter() {
+        const footer = document.getElementById('stage-footer');
+        if (state.mode !== 'script') {
+          footer.classList.add('hidden');
+          return;
+        }
+        footer.classList.remove('hidden');
+
+        const script = getCurrentScript();
+        const schedule = computeBatchSchedule(script);
+        const totalSec = script.lines.length * 6;
+        const isPlayingAll = state.playingKey === 'script:all';
+
+        footer.innerHTML = `
+          <div class="max-w-[740px] mx-auto w-full flex flex-col gap-2">
+            <!-- 按角色分组批调度摘要 -->
+            <div class="flex items-center justify-between gap-2 flex-wrap text-[12px]" style="color:var(--s-ink-2)">
+              <button type="button" class="inline-flex items-center gap-1.5 bg-transparent border-0 p-0 cursor-pointer text-[12px]" style="color:var(--s-ink-2)" data-action="toggle-batch-plan">
+                <span data-nb-icon="layers" data-nb-icon-size="13" style="color:var(--s-accent)"></span>
+                <span>按角色批调度：${schedule.totalLines} 句合并为 <strong class="tnum" style="color:var(--s-ink)">${schedule.batchCount} 批</strong>（仅切 ${schedule.batchCount} 次音色，省去 ${schedule.savedSwitches} 次切换）</span>
+                <span data-nb-icon="${state.batchPlanOpen ? 'chevron-up' : 'chevron-down'}" data-nb-icon-size="13" style="color:var(--s-ink-3)"></span>
+              </button>
+              ${state.synthesizingAll
+                ? `<span class="tnum font-medium" style="color:var(--s-accent-text)">正在合成第 ${state.synthProgress.done} / ${state.synthProgress.total} 句…</span>`
+                : `<span class="tnum" style="color:var(--s-ok)">整场音轨已就绪</span>`
+              }
+            </div>
+
+            ${state.batchPlanOpen ? `
+              <div class="flex items-center gap-2 flex-wrap py-1.5 px-2.5 rounded-lg text-[12px]" style="background:var(--s-subtle); color:var(--s-ink-2)">
+                ${schedule.batches.map((b, i) => `
+                  <span class="inline-flex items-center gap-1.5">
+                    <span class="font-medium" style="color:var(--s-ink)">批 ${i + 1} · ${esc(b.role.name)}</span>
+                    <span class="tnum" style="color:var(--s-ink-3)">第 ${b.indices.join('、')} 句（${b.count} 句）</span>
+                  </span>
+                  ${i < schedule.batches.length - 1 ? `<span style="color:var(--s-line-strong)">→</span>` : ''}
+                `).join('')}
+              </div>
+            ` : ''}
+
+            <!-- 整轨播放与合成导出 -->
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+              <div class="flex items-center gap-2.5 flex-1 min-w-[200px]">
+                <button type="button" class="btn btn-secondary btn-sm ${isPlayingAll ? 'is-playing' : ''}" data-action="play-all">
+                  <span data-nb-icon="${isPlayingAll ? 'pause' : 'play'}" data-nb-icon-size="13"></span>
+                  <span>${isPlayingAll ? '暂停' : '播放整场'}</span>
+                </button>
+                <div class="flex-1 h-1.5 rounded-full overflow-hidden" style="background:var(--s-line)">
+                  <div ${isPlayingAll ? 'data-active-progress' : ''} class="h-full rounded-full transition-all duration-150" style="width:${isPlayingAll ? state.playProgress : 0}%; background:var(--s-accent)"></div>
+                </div>
+                <span ${isPlayingAll ? `data-active-time data-total-sec="${totalSec}"` : ''} class="text-[12px] tnum" style="color:var(--s-ink-3)">${isPlayingAll ? `${formatSec(Math.round(state.playProgress / 100 * totalSec))} / ${formatSec(totalSec)}` : `00:00 / ${formatSec(totalSec)}`}</span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-action="synth-all" ${state.synthesizingAll ? 'disabled' : ''}>
+                  <span data-nb-icon="${state.synthesizingAll ? 'loader-circle' : 'wand-sparkles'}" data-nb-icon-size="13" class="${state.synthesizingAll ? 'animate-spin' : ''}"></span>
+                  <span>${state.synthesizingAll ? '分批合成中…' : '合成整场'}</span>
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" data-action="export-track">
+                  <span data-nb-icon="download" data-nb-icon-size="13"></span>
+                  <span>导出整轨</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ---------- 6B. 主稿面：多模型试音对比 & 盲听揭晓 ---------- */
+      function renderCompareStage() {
+        const role = getRole(state.compareRoleId);
+        const blindActive = state.blindMode && !state.blindRevealed;
+
+        return `
+          <div class="flex flex-col gap-5">
+            <!-- 标题与盲听遮罩开关 -->
+            <div class="flex items-start justify-between gap-4 flex-wrap">
+              <div>
+                <h1 class="font-serif-script text-[22px] font-semibold m-0" style="color:var(--s-ink); line-height:1.3;">单句试音与同台盲听</h1>
+                <p class="text-[13px] mt-1 m-0" style="color:var(--s-ink-3)">挑选一句试音台词，把多款引擎拉上同一块稿纸盲听对比，听完再揭晓真身与降级明细。</p>
+              </div>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none pt-1 text-[13px]" style="color:var(--s-ink-2)">
+                <input type="checkbox" id="blind-mode-toggle" ${state.blindMode ? 'checked' : ''} style="accent-color:var(--s-accent); width:15px; height:15px;" />
+                <span>盲听遮罩（洗牌并隐去模型名）</span>
+              </label>
+            </div>
+
+            <!-- 5 组预置试音台词：FilterBar 单行每项带图标、无灰底槽、0px 挪位 -->
+            <div class="filter-bar" role="tablist" aria-label="预置试音台词">
+              ${COMPARE_PRESETS.map(p => {
+                const active = p.id === state.activePresetId;
+                return `<button type="button" class="filter-item ${active ? 'is-active' : ''}" style="padding:0 9px;" title="${esc(p.fullTitle || p.title)}" data-action="select-preset" data-preset-id="${p.id}">
+                  <span data-nb-icon="${p.icon}" data-nb-icon-size="13" style="color:${active ? 'var(--s-accent)' : 'var(--s-ink-3)'}"></span>
+                  <span class="view-switch-label" data-label="${esc(p.title)}">${esc(p.title)}</span>
+                </button>`;
+              }).join('')}
+            </div>
+
+            <!-- 试音稿纸输入块（单层，不套娃） -->
+            <div class="p-4 rounded-xl" style="background:var(--s-subtle)">
+              <div class="flex items-center justify-between gap-3 flex-wrap mb-2.5">
+                <div class="flex items-center gap-2.5">
+                  <span class="role-avatar" style="width:28px; height:28px;">${ROLE_AVATARS[role.id] || ROLE_AVATARS.custom}</span>
+                  <select class="nb-select" style="width:auto; height:28px; padding:2px 8px; font-size:12.5px;" data-action="change-compare-role">
+                    ${state.roles.map(r => `<option value="${r.id}" ${r.id === state.compareRoleId ? 'selected' : ''}>${esc(r.name)} · ${esc(r.lang)}</option>`).join('')}
+                  </select>
+                </div>
+                <span class="text-[12px]" style="color:var(--s-ink-3)">支持 &lt;字|拼音&gt; 多音字与语气词标记，各引擎将按自身边界分别编译</span>
+              </div>
+              <textarea rows="2" class="nb-textarea font-serif-script text-[15px]" data-action="edit-compare-text">${esc(state.compareText)}</textarea>
+            </div>
+
+            <!-- 参评引擎多选 + 唯一实心主按钮 -->
+            <div class="flex flex-col gap-3">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-[12.5px] mr-0.5" style="color:var(--s-ink-3)">同台引擎</span>
+                ${Object.values(ENGINES).map(e => {
+                  const checked = state.compareEngines.includes(e.id);
+                  return `<button type="button" class="choice-chip ${checked ? 'is-checked' : ''}" data-action="toggle-compare-engine" data-engine-id="${e.id}" aria-pressed="${checked}">
+                    <span data-nb-icon="${checked ? 'check' : 'plus'}" data-nb-icon-size="12"></span>
+                    <span>${esc(e.short)}</span>
+                  </button>`;
+                }).join('')}
+              </div>
+
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="text-[12px]" style="color:var(--s-ink-3)">已选 ${state.compareEngines.length} 款引擎并发生成，互不干扰</span>
+                <div class="flex items-center gap-2">
+                  ${blindActive && state.compareResults.length > 0 ? `
+                    <button type="button" class="btn btn-secondary btn-sm" data-action="reveal-blind">
+                      <span data-nb-icon="eye" data-nb-icon-size="14"></span>
+                      <span>揭晓真身</span>
+                    </button>
+                  ` : ''}
+                  <button type="button" class="btn btn-primary btn-sm" data-action="run-compare" ${state.compareRunning || state.compareEngines.length === 0 ? 'disabled' : ''}>
+                    <span data-nb-icon="${state.compareRunning ? 'loader-circle' : 'audio-lines'}" data-nb-icon-size="14" class="${state.compareRunning ? 'animate-spin' : ''}"></span>
+                    <span>${state.compareRunning ? '并发合成中…' : '同台合成对比'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="paper-rule"></div>
+
+            <!-- 对比结果列表 -->
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="text-[13px] font-medium" style="color:var(--s-ink)">
+                  ${blindActive ? '盲听队列（已随机洗牌，点击播放逐条听辨）' : '同台试音结果'}
+                </span>
+                ${blindActive
+                  ? `<span class="text-[12px]" style="color:var(--s-ink-3)">编译详情已自动脱敏，揭晓后显示完整模型名称</span>`
+                  : `<button type="button" class="btn btn-ghost btn-sm" data-action="reshuffle-blind"><span data-nb-icon="shuffle" data-nb-icon-size="12"></span><span>重新盲听洗牌</span></button>`
+                }
+              </div>
+
+              <div class="flex flex-col">
+                ${state.compareResults.map((res, idx) => {
+                  const key = `compare:${res.engineId}`;
+                  const isPlaying = state.playingKey === key;
+                  const isFav = state.favoriteCompareId === res.engineId;
+                  const isExpanded = state.expandedCompareId === res.engineId;
+                  const title = blindActive ? res.blindCode : `${res.blindCode} · ${res.engineName}`;
+                  const sub = blindActive
+                    ? `音频时长 ${res.duration} · ${res.degradations.length > 0 ? '已执行自动边界适配' : '原生能力完整表达'}`
+                    : `耗时 ${res.latency} · 时长 ${res.duration} · ${res.voiceDesc}`;
+
+                  return `
+                    <div class="py-3.5 px-2.5 rounded-xl transition-colors" style="${idx > 0 ? 'border-top:1px solid color-mix(in srgb, var(--s-line) 55%, transparent);' : ''} ${isFav ? 'background:color-mix(in srgb, var(--s-accent-bg) 55%, transparent);' : ''}">
+                      <div class="flex items-center justify-between gap-3 flex-wrap">
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                          <button type="button" class="btn ${isPlaying ? 'btn-soft-accent' : 'btn-secondary'} btn-icon-sm ${isPlaying ? 'is-playing' : ''}" data-action="play-compare" data-engine-id="${res.engineId}" aria-label="播放 ${esc(title)}">
+                            ${isPlaying
+                              ? `<span class="wave-bars"><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span></span>`
+                              : `<span data-nb-icon="play" data-nb-icon-size="13"></span>`
+                            }
+                          </button>
+                          <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                              <span class="text-[14px] font-semibold" style="color:var(--s-ink)">${esc(title)}</span>
+                              ${!blindActive && res.degradations.length > 0
+                                ? `<span class="text-[11.5px] px-2 py-0.5 rounded-full" style="background:var(--s-warn-bg); color:var(--s-warn)">含 ${res.degradations.length} 处降级</span>`
+                                : (!blindActive ? `<span class="text-[11.5px] px-2 py-0.5 rounded-full" style="background:var(--s-ok-bg); color:var(--s-ok)">原生直出</span>` : '')
+                              }
+                            </div>
+                            <div class="text-[12px] mt-0.5 tnum" style="color:var(--s-ink-3)">${esc(sub)}</div>
+                          </div>
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" class="btn btn-ghost btn-sm" style="color:${isFav ? 'var(--s-warn)' : 'var(--s-ink-3)'}" data-action="fav-compare" data-engine-id="${res.engineId}" title="标为本轮最满意">
+                            <span data-nb-icon="star" data-nb-icon-size="13"></span>
+                            <span>${isFav ? '最满意' : '记星'}</span>
+                          </button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-action="download-compare" data-engine-id="${res.engineId}" title="下载该条试音">
+                            <span data-nb-icon="download" data-nb-icon-size="13"></span>
+                            <span>下载</span>
+                          </button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-compare-detail" data-engine-id="${res.engineId}">
+                            <span>编译与降级</span>
+                            <span data-nb-icon="${isExpanded ? 'chevron-up' : 'chevron-down'}" data-nb-icon-size="13"></span>
+                          </button>
+                        </div>
+                      </div>
+
+                      ${isPlaying ? `
+                        <div class="mt-2.5 ml-10 h-1 rounded-full overflow-hidden" style="background:var(--s-line)">
+                          <div data-active-progress class="h-full rounded-full" style="width:${state.playProgress}%; background:var(--s-accent)"></div>
+                        </div>
+                      ` : ''}
+
+                      ${isExpanded ? `
+                        <div class="mt-3 ml-10 p-3 rounded-lg text-[12.5px] flex flex-col gap-2" style="background:var(--s-subtle); color:var(--s-ink-2)">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="font-medium" style="color:var(--s-ink)">编译后的送审台词</span>
+                            <span class="text-[11.5px]" style="color:var(--s-ink-3)">${blindActive ? '已隐去模型与声纹标识' : `目标：${esc(res.engineName)}`}</span>
+                          </div>
+                          <div class="font-serif-script text-[13.5px] leading-relaxed" style="color:var(--s-ink)">${esc(res.compiledText)}</div>
+                          <div class="paper-rule"></div>
+                          <div>
+                            <span class="font-medium" style="color:var(--s-ink)">能力适配与降级说明：</span>
+                            ${res.degradations.length > 0
+                              ? `<ul class="m-0 mt-1 pl-4 flex flex-col gap-1" style="color:var(--s-warn)">${res.degradations.map(d => `<li>${esc(blindActive ? d.replace(/CosyVoice 3|IndexTTS 2\.5|Irodori-TTS v5|Qwen3-TTS|MiniMax Speech 2\.8/g, '当前引擎') : d)}</li>`).join('')}</ul>`
+                              : `<span style="color:var(--s-ok)">无降级，台词中的情绪、语气与读音标记均由该引擎原生执行。</span>`
+                            }
+                          </div>
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ---------- 6C. 右侧声导伴侣（剧组角色 / 引擎边界 / 连接显卡） ---------- */
+      function renderCompanion() {
+        document.querySelectorAll('[data-companion]').forEach(btn => {
+          const active = btn.getAttribute('data-companion') === state.companionTab;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+
+        const pane = document.getElementById('companion-pane');
+        const backdrop = document.getElementById('companion-backdrop');
+        pane.classList.toggle('is-open', state.companionOpenMobile);
+        backdrop.classList.toggle('is-open', state.companionOpenMobile);
+
+        const body = document.getElementById('companion-scroll');
+        if (state.companionTab === 'cast') {
+          body.innerHTML = state.selectedRoleId ? renderRoleDetail(getRole(state.selectedRoleId)) : renderRoleList();
+        } else if (state.companionTab === 'guide') {
+          body.innerHTML = renderEngineGuide();
+        } else {
+          body.innerHTML = renderSystemSettings();
+        }
+      }
+
+      function renderRoleList() {
+        const readyRoles = state.roles.filter(r => r.status === 'ready');
+        const draftRoles = state.roles.filter(r => r.status !== 'ready');
+
+        const renderGroup = (title, list) => `
+          <div class="mb-4">
+            <div class="text-[11.5px] font-medium px-2 mb-1.5" style="color:var(--s-ink-3)">${esc(title)}</div>
+            <div class="flex flex-col gap-0.5">
+              ${list.map(r => `
+                <button type="button" class="side-row" data-action="inspect-role" data-role-id="${r.id}">
+                  <span class="role-avatar" style="width:32px; height:32px;">
+                    ${ROLE_AVATARS[r.id] || ROLE_AVATARS.custom}
+                    <span class="role-avatar-dot" style="border-color:var(--s-side); background:${r.status === 'ready' ? 'var(--s-ok)' : 'var(--s-warn)'}"></span>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[13.5px] font-medium truncate" style="color:var(--s-ink)">${esc(r.name)}</span>
+                      <span class="text-[11.5px] shrink-0" style="color:${r.status === 'ready' ? 'var(--s-ok)' : 'var(--s-warn)'}">${esc(r.statusText)}</span>
+                    </div>
+                    <div class="text-[12px] truncate mt-0.5" style="color:var(--s-ink-3)">${esc(r.tagline)}</div>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+
+        return `
+          <div class="flex items-center justify-between gap-2 px-1 mb-3">
+            <div>
+              <div class="text-[14px] font-semibold" style="color:var(--s-ink)">剧组声线名册</div>
+              <div class="text-[12px]" style="color:var(--s-ink-3)">${readyRoles.length} 位开箱就绪，${draftRoles.length} 位待固化捏声</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-action="open-new-role-modal">
+              <span data-nb-icon="plus" data-nb-icon-size="13"></span>
+              <span>新建角色</span>
+            </button>
+          </div>
+          ${renderGroup('开箱就绪（参考音已配妥）', readyRoles)}
+          ${draftRoles.length ? renderGroup('自然语言捏声（待固化为参考音）', draftRoles) : ''}
+        `;
+      }
+
+      function renderRoleDetail(role) {
+        const sourceTypes = ['参考音频克隆', '自然语言捏声', '音色微调模型', '内置音色'];
+        const isPlayingRef = state.playingKey === `role-ref:${role.id}`;
+
+        return `
+          <div class="flex flex-col gap-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" class="btn btn-ghost btn-sm" style="padding-left:4px;" data-action="back-role-list">
+                <span data-nb-icon="arrow-left" data-nb-icon-size="14"></span>
+                <span>返回剧组名册</span>
+              </button>
+              <span class="text-[11.5px] inline-flex items-center gap-1.5" style="color:${role.status === 'ready' ? 'var(--s-ok)' : 'var(--s-warn)'}">
+                <span class="status-dot" style="background:${role.status === 'ready' ? 'var(--s-ok)' : 'var(--s-warn)'}"></span>
+                <span>${esc(role.statusText)}</span>
+              </span>
+            </div>
+
+            <div class="flex items-center gap-3 px-1">
+              <span class="role-avatar" style="width:40px; height:40px;">${ROLE_AVATARS[role.id] || ROLE_AVATARS.custom}</span>
+              <div class="min-w-0">
+                <div class="font-serif-script text-[17px] font-semibold" style="color:var(--s-ink)">${esc(role.name)}</div>
+                <div class="text-[12px]" style="color:var(--s-ink-3)">${esc(role.lang)} · ${esc(role.tagline.split(' · ')[0])}</div>
+              </div>
+            </div>
+
+            <!-- 声源方式选择 -->
+            <div class="side-paper-block flex flex-col gap-3">
+              <div>
+                <div class="text-[12px] font-medium mb-2" style="color:var(--s-ink-2)">声源驱动方式</div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  ${sourceTypes.map(st => `
+                    <button type="button" class="choice-chip justify-center ${role.sourceType === st ? 'is-checked' : ''}" style="height:30px; font-size:12px;" data-action="set-role-source" data-role-id="${role.id}" data-source="${esc(st)}">
+                      <span>${esc(st)}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              ${role.sourceType === '参考音频克隆' || role.status === 'ready' ? `
+                <div class="paper-rule"></div>
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <span class="text-[12px] font-medium" style="color:var(--s-ink-2)">参考音频</span>
+                    <label class="btn btn-ghost btn-sm cursor-pointer" style="height:24px; padding:0 6px; font-size:11.5px; color:var(--s-accent-text)">
+                      <span data-nb-icon="upload" data-nb-icon-size="12"></span>
+                      <span>${role.refAudioName ? '替换音频' : '上传音频'}</span>
+                      <input type="file" accept="audio/*" class="hidden" data-action="upload-role-audio" data-role-id="${role.id}" />
+                    </label>
+                  </div>
+                  ${role.refAudioName ? `
+                    <div class="flex items-center justify-between gap-2 py-2 px-2.5 rounded-lg" style="background:var(--s-subtle)">
+                      <button type="button" class="btn btn-ghost btn-icon-sm ${isPlayingRef ? 'is-playing' : ''}" data-action="play-role-ref" data-role-id="${role.id}" aria-label="试听参考音">
+                        ${isPlayingRef
+                          ? `<span class="wave-bars"><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span></span>`
+                          : `<span data-nb-icon="play" data-nb-icon-size="13"></span>`
+                        }
+                      </button>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-[12.5px] truncate" style="color:var(--s-ink)">${esc(role.refAudioName)}</div>
+                        <div class="text-[11px] tnum" style="color:var(--s-ink-3)">干声参考 · ${esc(role.refDuration || '00:07')}</div>
+                      </div>
+                    </div>
+                  ` : `<div class="text-[12px] py-2" style="color:var(--s-ink-3)">尚未上传参考音，可直接上传 5–10 秒干声，或在下方用自然语言捏声固化。</div>`}
+
+                  <label class="block text-[11.5px] mt-2.5 mb-1" style="color:var(--s-ink-3)">参考原文（帮助模型对齐吐字）</label>
+                  <textarea rows="2" class="nb-textarea text-[12.5px]" data-action="edit-role-reftext" data-role-id="${role.id}">${esc(role.refText)}</textarea>
+                </div>
+              ` : ''}
+
+              <!-- 自然语言捏声与固化流程 -->
+              <div class="paper-rule"></div>
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-[12px] font-medium" style="color:var(--s-ink-2)">自然语言捏声</span>
+                  <span class="text-[11px]" style="color:var(--s-ink-3)">生成 3 条候选，挑中即固化</span>
+                </div>
+                <textarea rows="2" class="nb-textarea text-[12.5px]" data-action="edit-role-design" data-role-id="${role.id}" placeholder="描述音色年龄、质感、语速与口音…">${esc(role.designPrompt)}</textarea>
+                <div class="mt-2 flex justify-end">
+                  <button type="button" class="btn btn-soft-accent btn-sm" data-action="generate-voice-candidates" data-role-id="${role.id}">
+                    <span data-nb-icon="sparkles" data-nb-icon-size="13"></span>
+                    <span>生成 3 组捏声候选</span>
+                  </button>
+                </div>
+
+                ${role.candidates && role.candidates.length > 0 ? `
+                  <div class="mt-2.5 flex flex-col">
+                    ${role.candidates.map((cand, cIdx) => {
+                      const playingC = state.playingKey === `cand:${role.id}:${cand.id}`;
+                      return `
+                        <div class="flex items-center justify-between gap-2 py-2" style="${cIdx > 0 ? 'border-top:1px solid color-mix(in srgb, var(--s-line) 55%, transparent);' : ''}">
+                          <button type="button" class="btn btn-ghost btn-icon-sm ${playingC ? 'is-playing' : ''}" data-action="play-candidate" data-role-id="${role.id}" data-cand-id="${cand.id}">
+                            ${playingC
+                              ? `<span class="wave-bars"><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span></span>`
+                              : `<span data-nb-icon="play" data-nb-icon-size="12"></span>`
+                            }
+                          </button>
+                          <div class="min-w-0 flex-1">
+                            <div class="text-[12.5px] font-medium truncate" style="color:var(--s-ink)">${esc(cand.label)}</div>
+                            <div class="text-[11px] truncate" style="color:var(--s-ink-3)">${esc(cand.detail)} · ${esc(cand.duration)}</div>
+                          </div>
+                          <button type="button" class="btn btn-secondary btn-sm" style="height:25px; padding:0 8px; font-size:11.5px;" data-action="solidify-candidate" data-role-id="${role.id}" data-cand-id="${cand.id}">固化为参考音</button>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- 折叠收起的各引擎高级绑定 -->
+            <div>
+              <button type="button" class="w-full flex items-center justify-between py-2 px-1 bg-transparent border-0 cursor-pointer text-[12.5px]" style="color:var(--s-ink-2)" data-action="toggle-role-advanced">
+                <span>各引擎高级音色绑定（${Object.keys(role.bindings || {}).length} 项）</span>
+                <span data-nb-icon="${state.roleAdvancedOpen ? 'chevron-up' : 'chevron-down'}" data-nb-icon-size="14" style="color:var(--s-ink-3)"></span>
+              </button>
+              ${state.roleAdvancedOpen ? `
+                <div class="side-paper-block flex flex-col gap-2 text-[12px]">
+                  ${Object.entries(role.bindings || {}).map(([eid, val]) => `
+                    <div class="flex items-center justify-between gap-2">
+                      <span style="color:var(--s-ink-3)">${esc(ENGINES[eid]?.short || eid)}</span>
+                      <span style="color:var(--s-ink)">${esc(val)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderEngineGuide() {
+        const eng = getEngine();
+        const caps = [
+          { label: '参考音克隆', ok: eng.capabilities.clone },
+          { label: '自然语言捏声', ok: eng.capabilities.design },
+          { label: '音色微调模型', ok: eng.capabilities.lora },
+          { label: '多音字纠音', ok: eng.capabilities.polyphone },
+          { label: '流式低延迟', ok: eng.capabilities.stream }
+        ];
+        const runtimeStatus = eng.runtime === 'cloud'
+          ? '云端直连 · 不占本地显卡'
+          : (state.gpu.loadedEngineId === eng.id ? `已驻留显卡 · 占 ${eng.vram} GiB` : `未驻留显卡 · 需 ${eng.vram} GiB`);
+
+        return `
+          <div class="flex flex-col gap-3.5">
+            <div class="flex items-start justify-between gap-2 px-1">
+              <div>
+                <div class="text-[11.5px]" style="color:var(--s-ink-3)">当前目标引擎 · 导演备忘卡</div>
+                <div class="font-serif-script text-[18px] font-semibold mt-0.5" style="color:var(--s-ink)">${esc(eng.name)}</div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" style="color:var(--s-accent-text)" data-action="open-matrix-modal">
+                <span data-nb-icon="table-2" data-nb-icon-size="13"></span>
+                <span>总表对比</span>
+              </button>
+            </div>
+
+            <div class="side-paper-block flex flex-col gap-3">
+              <div class="text-[12.5px] leading-relaxed" style="color:var(--s-ink-2)">${esc(eng.summary)}</div>
+              <div class="flex items-center justify-between gap-2 text-[12px] py-1.5 px-2.5 rounded-lg" style="background:var(--s-subtle)">
+                <span style="color:var(--s-ink-2)">${esc(runtimeStatus)}</span>
+                ${eng.runtime === 'local' && state.gpu.loadedEngineId !== eng.id ? `
+                  <button type="button" class="bg-transparent border-0 p-0 cursor-pointer text-[12px] font-medium" style="color:var(--s-accent-text)" data-action="warmup-engine" data-engine-id="${eng.id}">立即预热</button>
+                ` : ''}
+              </div>
+
+              <div>
+                <div class="text-[11.5px] mb-1.5" style="color:var(--s-ink-3)">支持语种：${esc(eng.languages.join('、'))}</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${caps.map(c => `
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11.5px]" style="background:${c.ok ? 'var(--s-ok-bg)' : 'var(--s-subtle)'}; color:${c.ok ? 'var(--s-ok)' : 'var(--s-ink-3)'}">
+                      <span data-nb-icon="${c.ok ? 'check' : 'minus'}" data-nb-icon-size="11"></span>
+                      <span>${esc(c.label)}</span>
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- 合法语气词与一键插入 -->
+            <div class="side-paper-block flex flex-col gap-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[12.5px] font-medium" style="color:var(--s-ink)">可用语气词与表演动作</span>
+                <span class="text-[11px]" style="color:var(--s-ink-3)">${state.editingLineId ? '点一下插入当前微调句' : '点台词可联动微调'}</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${ALL_CUES.map(cue => {
+                  const ok = eng.supportedCues.includes(cue.id);
+                  return `<button type="button" class="cue-chip ${ok ? '' : 'is-unsupported'}" ${ok ? '' : 'disabled'} data-action="guide-insert-cue" data-cue="${esc(cue.id)}" title="${esc(ok ? cue.hint : (eng.forbiddenCues[cue.id] || '暂不支持'))}">
+                    <span data-nb-icon="${ok ? 'sparkles' : 'ban'}" data-nb-icon-size="11"></span>
+                    <span>${esc(cue.label)}</span>
+                  </button>`;
+                }).join('')}
+              </div>
+
+              <div class="paper-rule my-0.5"></div>
+
+              <div>
+                <div class="text-[12px] font-medium mb-1.5 flex items-center gap-1.5" style="color:var(--s-warn)">
+                  <span data-nb-icon="shield-alert" data-nb-icon-size="13"></span>
+                  <span>本引擎禁忌与自动降级规则</span>
+                </div>
+                <ul class="m-0 pl-4 text-[12px] leading-relaxed flex flex-col gap-1.5" style="color:var(--s-ink-2)">
+                  ${eng.taboos.map(t => `<li>${esc(t)}</li>`).join('')}
+                  ${Object.entries(eng.forbiddenCues).map(([k, v]) => `<li><strong>${esc(k)}</strong>：${esc(v)}</li>`).join('')}
+                </ul>
+              </div>
+            </div>
+
+            <!-- 折叠的动态拼装导演系统提示词 -->
+            <div>
+              <button type="button" class="w-full flex items-center justify-between py-2 px-1 bg-transparent border-0 cursor-pointer text-[12.5px]" style="color:var(--s-ink-2)" data-action="toggle-prompt-preview">
+                <span>动态拼装的导演系统提示词</span>
+                <span data-nb-icon="${state.promptPreviewOpen ? 'chevron-up' : 'chevron-down'}" data-nb-icon-size="14" style="color:var(--s-ink-3)"></span>
+              </button>
+              ${state.promptPreviewOpen ? `
+                <div class="side-paper-block text-[12px] leading-relaxed" style="color:var(--s-ink-2)">
+                  <div class="font-kai text-[12.5px]" style="color:var(--s-ink)">${esc(eng.promptSnippet)}</div>
+                  <div class="paper-rule my-2"></div>
+                  <div class="text-[11.5px]" style="color:var(--s-ink-3)">已自动注入当前剧组 ${state.roles.length} 位角色的声线约束与语种范围。</div>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderSystemSettings() {
+        const pct = Math.min(100, Math.round((state.gpu.usedGib / state.gpu.totalGib) * 100));
+        const loadedEng = state.gpu.loadedEngineId ? ENGINES[state.gpu.loadedEngineId] : null;
+        const localEngines = Object.values(ENGINES).filter(e => e.runtime === 'local');
+
+        return `
+          <div class="flex flex-col gap-4">
+            <!-- 显卡驻留与显存卡片 -->
+            <div>
+              <div class="text-[11.5px] font-medium px-1 mb-1.5" style="color:var(--s-ink-3)">Colab 推理显卡</div>
+              <div class="side-paper-block flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-[13.5px] font-semibold" style="color:var(--s-ink)">Tesla T4 · 15 GiB</div>
+                    <div class="text-[12px] mt-0.5" style="color:var(--s-ink-3)">
+                      ${state.gpu.busy ? esc(state.gpu.busyLabel) : (loadedEng ? `当前驻留：${esc(loadedEng.name)}` : '当前无模型驻留，显存已清空')}
+                    </div>
+                  </div>
+                  ${loadedEng && !state.gpu.busy ? `
+                    <button type="button" class="btn btn-ghost btn-sm" style="color:var(--s-danger)" data-action="unload-gpu">卸载</button>
+                  ` : ''}
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between text-[11.5px] mb-1 tnum" style="color:var(--s-ink-3)">
+                    <span>显存占用</span>
+                    <span>${state.gpu.usedGib.toFixed(1)} / ${state.gpu.totalGib.toFixed(1)} GiB（${pct}%）</span>
+                  </div>
+                  <div class="h-2 rounded-full overflow-hidden" style="background:var(--s-subtle)">
+                    <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${pct > 80 ? 'var(--s-warn)' : 'var(--s-accent)'}"></div>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-1 pt-1">
+                  ${localEngines.map(e => {
+                    const isLoaded = state.gpu.loadedEngineId === e.id;
+                    return `
+                      <div class="flex items-center justify-between gap-2 py-1 text-[12.5px]">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <span class="status-dot" style="background:${isLoaded ? 'var(--s-ok)' : 'var(--s-line-strong)'}"></span>
+                          <span class="truncate" style="color:var(--s-ink)">${esc(e.short)}</span>
+                          <span class="text-[11px] tnum" style="color:var(--s-ink-3)">${e.vram} GiB</span>
+                        </div>
+                        ${isLoaded
+                          ? `<span class="text-[11.5px]" style="color:var(--s-ok)">已驻留</span>`
+                          : `<button type="button" class="btn btn-ghost btn-sm" style="height:24px; padding:0 7px; font-size:11.5px; color:var(--s-accent-text)" data-action="warmup-engine" data-engine-id="${e.id}" ${state.gpu.busy ? 'disabled' : ''}>预热</button>`
+                        }
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- 连接与密钥配置（密钥永不回显明文） -->
+            <div>
+              <div class="text-[11.5px] font-medium px-1 mb-1.5" style="color:var(--s-ink-3)">服务连接与密钥（仅存本机，不回显明文）</div>
+              <div class="side-paper-block flex flex-col gap-3">
+                <div>
+                  <label class="block text-[11.5px] mb-1" style="color:var(--s-ink-3)">Colab 桥接地址</label>
+                  <input type="text" class="nb-input text-[12.5px]" value="${esc(state.connections.colabUrl)}" data-action="edit-conn" data-field="colabUrl" />
+                </div>
+                <div>
+                  <div class="flex items-center justify-between text-[11.5px] mb-1">
+                    <span style="color:var(--s-ink-3)">Colab 访问口令</span>
+                    <span style="color:var(--s-ok)">已安全保存</span>
+                  </div>
+                  <input type="password" class="nb-input text-[12.5px]" placeholder="留空保持当前口令，输入新值即覆盖" data-action="edit-secret" data-secret="colab" />
+                </div>
+
+                <div class="paper-rule"></div>
+
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[11.5px] mb-1" style="color:var(--s-ink-3)">MiniMax 区域</label>
+                    <select class="nb-select text-[12.5px]" data-action="edit-conn" data-field="minimaxRegion">
+                      <option ${state.connections.minimaxRegion === '中国大陆（北京）' ? 'selected' : ''}>中国大陆（北京）</option>
+                      <option ${state.connections.minimaxRegion === '海外国际节点' ? 'selected' : ''}>海外国际节点</option>
+                    </select>
+                  </div>
+                  <div>
+                    <div class="flex items-center justify-between text-[11.5px] mb-1">
+                      <span style="color:var(--s-ink-3)">MiniMax 密钥</span>
+                      <span style="color:var(--s-ok)">已保存</span>
+                    </div>
+                    <input type="password" class="nb-input text-[12.5px]" placeholder="输入新密钥以替换" data-action="edit-secret" data-secret="minimax" />
+                  </div>
+                </div>
+
+                <div class="paper-rule"></div>
+
+                <div>
+                  <label class="block text-[11.5px] mb-1" style="color:var(--s-ink-3)">通用语音网关（兼容 OpenAI 接口）</label>
+                  <input type="text" class="nb-input text-[12.5px]" value="${esc(state.connections.gatewayUrl)}" data-action="edit-conn" data-field="gatewayUrl" />
+                </div>
+                <div>
+                  <div class="flex items-center justify-between text-[11.5px] mb-1">
+                    <span style="color:var(--s-ink-3)">AI 声音导演接口</span>
+                    <span style="color:var(--s-ok)">密钥已保存</span>
+                  </div>
+                  <input type="text" class="nb-input text-[12.5px]" value="${esc(state.connections.directorModel)}" data-action="edit-conn" data-field="directorModel" />
+                </div>
+
+                <div class="flex items-center justify-between gap-2 pt-1">
+                  <button type="button" class="btn btn-secondary btn-sm" data-action="test-connections">检测连通性</button>
+                  <button type="button" class="btn btn-soft-accent btn-sm" data-action="save-connections">保存设置</button>
+                </div>
+                <div class="text-[11.5px] leading-snug" style="color:var(--s-ink-3)">${esc(state.connections.lastTest)}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ======================== 7. 居中模态框（贴入正文 / 能力总表 / 新建角色） ======================== */
+
+      function closeModal() {
+        const root = document.getElementById('modal-root');
+        root.classList.add('hidden');
+        root.innerHTML = '';
+      }
+
+      function openPasteModal() {
+        const root = document.getElementById('modal-root');
+        root.classList.remove('hidden');
+        root.innerHTML = `
+          <div class="modal-backdrop" data-action="close-modal-backdrop">
+            <div class="modal-box" role="dialog" aria-modal="true" aria-label="贴入小说正文">
+              <div class="flex items-center justify-between px-6 py-4" style="border-bottom:1px solid var(--s-line)">
+                <div>
+                  <h2 class="font-serif-script text-[18px] font-semibold m-0">贴入小说正文</h2>
+                  <p class="text-[12.5px] mt-0.5 m-0" style="color:var(--s-ink-3)">AI 声音导演将自动拆句、匹配角色声线，并按当前引擎（${esc(getEngine().name)}）边界标注情绪与语气。</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-icon-sm" data-action="close-modal"><span data-nb-icon="x" data-nb-icon-size="16"></span></button>
+              </div>
+              <div class="p-6 flex flex-col gap-3 overflow-y-auto">
+                <div>
+                  <label class="block text-[12px] mb-1" style="color:var(--s-ink-3)">场本名称</label>
+                  <input id="paste-title-input" type="text" class="nb-input font-serif-script" value="《北关夜雨》" />
+                </div>
+                <div>
+                  <label class="block text-[12px] mb-1" style="color:var(--s-ink-3)">小说段落或对话</label>
+                  <textarea id="paste-body-input" rows="6" class="nb-textarea font-serif-script text-[14.5px]">夜雨敲打着客栈的木棂，油灯火苗晃了晃。
+掌柜笑着迎上来：“哎哟客官里边请！楼上雅间刚温好两壶花雕。”
+老剑客按住剑柄，低声道：“这把断剑跟了我三十年，今夜风紧，客官还是莫要往北关去了。”</textarea>
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2 px-6 py-3.5" style="border-top:1px solid var(--s-line)">
+                <button type="button" class="btn btn-ghost btn-sm" data-action="close-modal">取消</button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="confirm-paste-script">生成有声剧本</button>
+              </div>
+            </div>
+          </div>
+        `;
+        if (window.nbdevIcons) window.nbdevIcons.render(root);
+      }
+
+      function openMatrixModal() {
+        const root = document.getElementById('modal-root');
+        root.classList.remove('hidden');
+        const list = Object.values(ENGINES);
+        root.innerHTML = `
+          <div class="modal-backdrop" data-action="close-modal-backdrop">
+            <div class="modal-box" style="max-width:780px;" role="dialog" aria-modal="true" aria-label="引擎能力边界总表">
+              <div class="flex items-center justify-between px-6 py-4" style="border-bottom:1px solid var(--s-line)">
+                <div>
+                  <h2 class="font-serif-script text-[18px] font-semibold m-0">各引擎能力边界速查表</h2>
+                  <p class="text-[12.5px] mt-0.5 m-0" style="color:var(--s-ink-3)">声音导演会依据本表实时约束提示词，并在合成前完成不兼容标记的平滑降级。</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-icon-sm" data-action="close-modal"><span data-nb-icon="x" data-nb-icon-size="16"></span></button>
+              </div>
+              <div class="p-5 overflow-x-auto">
+                <table class="w-full text-left border-collapse text-[12.5px]">
+                  <thead>
+                    <tr style="border-bottom:1px solid var(--s-line); color:var(--s-ink-3)">
+                      <th class="py-2 pr-3 font-medium">引擎</th>
+                      <th class="py-2 px-2 font-medium">语种</th>
+                      <th class="py-2 px-2 font-medium">捏声</th>
+                      <th class="py-2 px-2 font-medium">微调模型</th>
+                      <th class="py-2 px-2 font-medium">多音字</th>
+                      <th class="py-2 px-2 font-medium">原生语气词</th>
+                      <th class="py-2 pl-2 font-medium">显存</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${list.map(e => `
+                      <tr style="border-bottom:1px solid color-mix(in srgb, var(--s-line) 55%, transparent); ${e.id === state.activeEngineId ? 'background:var(--s-accent-bg);' : ''}">
+                        <td class="py-2.5 pr-3 font-medium" style="color:var(--s-ink)">${esc(e.name)}</td>
+                        <td class="py-2.5 px-2" style="color:var(--s-ink-2)">${esc(e.languages.join(' / '))}</td>
+                        <td class="py-2.5 px-2" style="color:${e.capabilities.design ? 'var(--s-ok)' : 'var(--s-ink-3)'}">${e.capabilities.design ? '支持' : '—'}</td>
+                        <td class="py-2.5 px-2" style="color:${e.capabilities.lora ? 'var(--s-ok)' : 'var(--s-ink-3)'}">${e.capabilities.lora ? '支持' : '—'}</td>
+                        <td class="py-2.5 px-2" style="color:${e.capabilities.polyphone ? 'var(--s-ok)' : 'var(--s-ink-3)'}">${e.capabilities.polyphone ? '支持' : '—'}</td>
+                        <td class="py-2.5 px-2" style="color:var(--s-ink-2)">${esc(e.supportedCues.join('、'))}</td>
+                        <td class="py-2.5 pl-2 tnum" style="color:var(--s-ink-3)">${e.runtime === 'cloud' ? '云端' : `${e.vram} GiB`}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+              <div class="flex items-center justify-end px-6 py-3" style="border-top:1px solid var(--s-line)">
+                <button type="button" class="btn btn-secondary btn-sm" data-action="close-modal">关闭</button>
+              </div>
+            </div>
+          </div>
+        `;
+        if (window.nbdevIcons) window.nbdevIcons.render(root);
+      }
+
+      function openNewRoleModal() {
+        const root = document.getElementById('modal-root');
+        root.classList.remove('hidden');
+        root.innerHTML = `
+          <div class="modal-backdrop" data-action="close-modal-backdrop">
+            <div class="modal-box" style="max-width:460px;" role="dialog" aria-modal="true" aria-label="新建角色声线">
+              <div class="flex items-center justify-between px-6 py-4" style="border-bottom:1px solid var(--s-line)">
+                <h2 class="font-serif-script text-[18px] font-semibold m-0">新建角色声线</h2>
+                <button type="button" class="btn btn-ghost btn-icon-sm" data-action="close-modal"><span data-nb-icon="x" data-nb-icon-size="16"></span></button>
+              </div>
+              <div class="p-6 flex flex-col gap-3">
+                <div>
+                  <label class="block text-[12px] mb-1" style="color:var(--s-ink-3)">角色名</label>
+                  <input id="new-role-name" type="text" class="nb-input" placeholder="例如：林雾、书院女先生" />
+                </div>
+                <div>
+                  <label class="block text-[12px] mb-1" style="color:var(--s-ink-3)">主要语种</label>
+                  <select id="new-role-lang" class="nb-select">
+                    <option value="中文">中文</option>
+                    <option value="日语">日语</option>
+                    <option value="日语 / 日→中双轨">日语 / 日→中双轨</option>
+                    <option value="中文（微带地方口音）">中文（微带地方口音）</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[12px] mb-1" style="color:var(--s-ink-3)">声线特征（可直接用于自然语言捏声）</label>
+                  <textarea id="new-role-prompt" rows="3" class="nb-textarea" placeholder="描述性别、年龄段、声线温度、语速习惯…"></textarea>
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2 px-6 py-3.5" style="border-top:1px solid var(--s-line)">
+                <button type="button" class="btn btn-ghost btn-sm" data-action="close-modal">取消</button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="confirm-new-role">加入剧组</button>
+              </div>
+            </div>
+          </div>
+        `;
+        if (window.nbdevIcons) window.nbdevIcons.render(root);
+      }
+
+      /* ======================== 8. 主渲染调度 ======================== */
+
+      function renderAll() {
+        renderTopbar();
+        const paper = document.getElementById('paper-content');
+        paper.innerHTML = state.mode === 'script' ? renderScriptStage() : renderCompareStage();
+        renderStageFooter();
+        renderCompanion();
+        if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('app'));
+      }
+
+      /* ======================== 9. 交互事件委托 ======================== */
+
+      function parseEditableTextBack(raw) {
+        return raw
+          .replace(/\[([^\]]+)\]/g, '{{cue:$1}}')
+          .replace(/<([^|>]+)\|([^>]+)>/g, (_, ch, py) => {
+            const alt = py === 'háng' ? 'xíng' : (py === 'xíng' ? 'háng' : py);
+            return `{{poly:${ch}|${py}|${alt}}}`;
+          });
+      }
+
+      document.addEventListener('click', (e) => {
+        const target = e.target.closest('[data-action], [data-mode], [data-companion], #engine-picker-btn, #gpu-pill-btn, #theme-toggle-btn, #mobile-companion-open, #mobile-companion-close, #companion-backdrop');
+
+        // 点击空白处收起弹出菜单
+        if (!e.target.closest('#engine-picker-wrap') && state.enginePopoverOpen) {
+          state.enginePopoverOpen = false;
+          renderTopbar();
+        }
+        if (!e.target.closest('#script-picker-btn') && !e.target.closest('.nb-popover') && state.scriptPopoverOpen) {
+          state.scriptPopoverOpen = false;
+          renderAll();
+        }
+
+        if (!target) return;
+
+        // 顶栏静态按钮
+        if (target.id === 'engine-picker-btn') {
+          state.enginePopoverOpen = !state.enginePopoverOpen;
+          renderTopbar();
+          if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('engine-picker-menu'));
+          return;
+        }
+        if (target.id === 'gpu-pill-btn') {
+          state.companionTab = 'system';
+          state.companionOpenMobile = true;
+          renderCompanion();
+          if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('companion-pane'));
+          return;
+        }
+        if (target.id === 'theme-toggle-btn') {
+          const cur = document.documentElement.getAttribute('data-nb-appearance') === 'dark' ? 'dark' : 'light';
+          applyAppearance(cur === 'dark' ? 'light' : 'dark');
+          return;
+        }
+        if (target.id === 'mobile-companion-open') {
+          state.companionOpenMobile = true;
+          renderCompanion();
+          return;
+        }
+        if (target.id === 'mobile-companion-close' || target.id === 'companion-backdrop') {
+          state.companionOpenMobile = false;
+          renderCompanion();
+          return;
+        }
+
+        // 顶头模式切换（有声剧本 ↔ 多模型试音对比）
+        if (target.hasAttribute('data-mode')) {
+          const nextMode = target.getAttribute('data-mode');
+          if (nextMode !== state.mode) {
+            stopPlayback(true);
+            state.mode = nextMode;
+            renderAll();
+          }
+          return;
+        }
+
+        // 右栏伴侣切换
+        if (target.hasAttribute('data-companion')) {
+          state.companionTab = target.getAttribute('data-companion');
+          renderCompanion();
+          if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('companion-pane'));
+          return;
+        }
+
+        const action = target.getAttribute('data-action');
+        if (!action) return;
+
+        switch (action) {
+          case 'select-engine': {
+            const eid = target.getAttribute('data-engine-id');
+            state.activeEngineId = eid;
+            state.enginePopoverOpen = false;
+            // 状态转移 3：切引擎实时联动右栏「引擎边界」备忘与中央稿纸兼容提示
+            state.companionTab = 'guide';
+            renderAll();
+            showToast(`已切换目标引擎为 ${ENGINES[eid].name}，右栏边界备忘已同步`);
+            break;
+          }
+          case 'toggle-script-menu': {
+            state.scriptPopoverOpen = !state.scriptPopoverOpen;
+            renderAll();
+            break;
+          }
+          case 'select-script': {
+            const sid = target.getAttribute('data-script-id');
+            state.activeScriptId = sid;
+            state.scriptPopoverOpen = false;
+            state.editingLineId = null;
+            if (state.scripts[sid].defaultEngine) {
+              state.activeEngineId = state.scripts[sid].defaultEngine;
+            }
+            stopPlayback(true);
+            renderAll();
+            break;
+          }
+          case 'open-paste-modal': {
+            state.scriptPopoverOpen = false;
+            openPasteModal();
+            break;
+          }
+          case 'open-matrix-modal': {
+            openMatrixModal();
+            break;
+          }
+          case 'open-new-role-modal': {
+            openNewRoleModal();
+            break;
+          }
+          case 'close-modal': {
+            closeModal();
+            break;
+          }
+          case 'close-modal-backdrop': {
+            if (e.target === target) closeModal();
+            break;
+          }
+          case 'confirm-paste-script': {
+            const title = (document.getElementById('paste-title-input')?.value || '').trim() || '《新导入场本》';
+            const raw = (document.getElementById('paste-body-input')?.value || '').trim();
+            if (!raw) return;
+            const rows = raw.split(/\n+/).map(s => s.trim()).filter(Boolean);
+            const newId = 'custom-' + Date.now();
+            const newLines = rows.map((row, idx) => {
+              let roleId = 'narrator';
+              let emotion = '平静叙事';
+              let text = row;
+              if (row.includes('掌柜')) { roleId = 'innkeeper'; emotion = '精明热络'; }
+              else if (row.includes('剑客')) { roleId = 'swordsman'; emotion = '沉稳沧桑'; }
+              else if (row.includes('芙宁娜')) { roleId = 'furina'; emotion = '得意转委屈'; }
+              else if (row.includes('纳西妲')) { roleId = 'nahida'; emotion = '温柔关切'; }
+              else if (row.includes('雪莉')) { roleId = 'sherry'; emotion = '耳语试探'; }
+              const quoteMatch = row.match(/[“「]([^”」]+)[”」]/);
+              if (quoteMatch) text = quoteMatch[1];
+              return {
+                id: `${newId}-${idx + 1}`,
+                roleId,
+                emotion,
+                intensity: roleId === 'narrator' ? 45 : 66,
+                cues: roleId === 'narrator' ? ['停顿'] : [],
+                duration: '00:06',
+                rendered: true,
+                text,
+                polyphones: []
+              };
+            });
+            state.scripts[newId] = {
+              id: newId,
+              title,
+              subtitle: `由正文自动编排 · ${newLines.length} 句`,
+              defaultEngine: state.activeEngineId,
+              lines: newLines
+            };
+            state.activeScriptId = newId;
+            state.editingLineId = null;
+            closeModal();
+            renderAll();
+            showToast(`已将正文拆分为 ${newLines.length} 句并匹配角色声线`);
+            break;
+          }
+          case 'confirm-new-role': {
+            const name = (document.getElementById('new-role-name')?.value || '').trim();
+            if (!name) return;
+            const lang = document.getElementById('new-role-lang')?.value || '中文';
+            const prompt = (document.getElementById('new-role-prompt')?.value || '').trim() || '自然温润的叙事声线';
+            const id = 'role-' + Date.now();
+            state.roles.push({
+              id,
+              name,
+              lang,
+              tagline: `${lang} · 自然语言捏声新建角色`,
+              sourceType: '自然语言捏声',
+              status: 'draft',
+              statusText: '待固化参考音',
+              refAudioName: '',
+              refDuration: '',
+              refText: '你好，这是我的第一句试音台词。',
+              designPrompt: prompt,
+              pitchHz: 330,
+              bindings: { qwen3: '自然语言捏声直出' },
+              candidates: []
+            });
+            state.selectedRoleId = id;
+            state.companionTab = 'cast';
+            closeModal();
+            renderAll();
+            showToast(`已将「${name}」加入剧组名册`);
+            break;
+          }
+          case 'ai-arrange': {
+            if (state.arranging) return;
+            state.arranging = true;
+            renderAll();
+            safeTimeout(() => {
+              state.arranging = false;
+              const script = getCurrentScript();
+              const eng = getEngine();
+              // 按目标引擎自动微调一句兼容标记，展示真实编排反馈
+              script.lines.forEach(line => {
+                if (eng.supportedCues.includes('轻笑') && line.roleId === 'furina' && !line.cues.includes('轻笑')) {
+                  line.cues.push('轻笑');
+                }
+              });
+              renderAll();
+              showToast(`已按 ${eng.name} 能力边界重新编排本场 ${script.lines.length} 句表演指令`);
+            }, 950);
+            break;
+          }
+          case 'jump-guide': {
+            state.companionTab = 'guide';
+            state.companionOpenMobile = true;
+            renderCompanion();
+            if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('companion-pane'));
+            break;
+          }
+          case 'open-line-editor': {
+            const lid = target.getAttribute('data-line-id');
+            state.editingLineId = lid;
+            renderAll();
+            break;
+          }
+          case 'toggle-line-editor': {
+            const lid = target.getAttribute('data-line-id');
+            state.editingLineId = state.editingLineId === lid ? null : lid;
+            renderAll();
+            break;
+          }
+          case 'cycle-poly': {
+            const lid = target.getAttribute('data-line-id');
+            const pIdx = Number(target.getAttribute('data-poly-idx'));
+            const line = getCurrentScript().lines.find(l => l.id === lid);
+            if (!line) return;
+            let count = 0;
+            line.text = line.text.replace(/\{\{poly:([^|]+)\|([^|]+)\|([^}]+)\}\}/g, (m, ch, cur, alt) => {
+              if (count++ === pIdx) {
+                showToast(`已将「${ch}」读音切换为 ${alt}`);
+                return `{{poly:${ch}|${alt}|${cur}}}`;
+              }
+              return m;
+            });
+            renderAll();
+            break;
+          }
+          case 'toggle-line-cue': {
+            const lid = target.getAttribute('data-line-id');
+            const cue = target.getAttribute('data-cue');
+            const line = getCurrentScript().lines.find(l => l.id === lid);
+            if (!line) return;
+            const token = `{{cue:${cue}}}`;
+            if (line.text.includes(token)) {
+              line.text = line.text.replace(token, '');
+              line.cues = (line.cues || []).filter(c => c !== cue);
+            } else {
+              line.text = line.text.replace(/([，。？！……])/, `${token}$1`);
+              if (!line.text.includes(token)) line.text += token;
+              if (!line.cues.includes(cue)) line.cues.push(cue);
+            }
+            renderAll();
+            break;
+          }
+          case 'guide-insert-cue': {
+            const cue = target.getAttribute('data-cue');
+            const script = getCurrentScript();
+            const line = script.lines.find(l => l.id === state.editingLineId) || script.lines[1] || script.lines[0];
+            if (!line) return;
+            state.mode = 'script';
+            state.editingLineId = line.id;
+            const token = `{{cue:${cue}}}`;
+            if (!line.text.includes(token)) {
+              line.text = line.text.replace(/([，。？！……])/, `${token}$1`);
+              if (!line.text.includes(token)) line.text += token;
+              if (!line.cues.includes(cue)) line.cues.push(cue);
+              showToast(`已将「${cue}」插入第 ${script.lines.indexOf(line) + 1} 句`);
+            }
+            renderAll();
+            break;
+          }
+          case 'rerender-line': {
+            const lid = target.getAttribute('data-line-id');
+            const line = getCurrentScript().lines.find(l => l.id === lid);
+            if (!line || state.rerenderingLineId) return;
+            state.rerenderingLineId = lid;
+            renderAll();
+            safeTimeout(() => {
+              state.rerenderingLineId = null;
+              const sec = Math.max(4, Math.min(9, Math.round(line.text.length / 7)));
+              line.duration = formatSec(sec);
+              line.rendered = true;
+              renderAll();
+              const role = getRole(line.roleId);
+              showToast(`已重绘「${role.name}」此句（${line.duration}），可点击试听`);
+              togglePlayback(`line:${line.id}`, sec, role.pitchHz);
+            }, 950);
+            break;
+          }
+          case 'play-line': {
+            const lid = target.getAttribute('data-line-id');
+            const line = getCurrentScript().lines.find(l => l.id === lid);
+            if (!line) return;
+            const role = getRole(line.roleId);
+            togglePlayback(`line:${line.id}`, 4.5, role.pitchHz);
+            break;
+          }
+          case 'toggle-batch-plan': {
+            state.batchPlanOpen = !state.batchPlanOpen;
+            renderStageFooter();
+            if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('stage-footer'));
+            break;
+          }
+          case 'play-all': {
+            const totalSec = getCurrentScript().lines.length * 6;
+            togglePlayback('script:all', totalSec, 320);
+            break;
+          }
+          case 'synth-all': {
+            if (state.synthesizingAll) return;
+            const script = getCurrentScript();
+            const schedule = computeBatchSchedule(script);
+            state.synthesizingAll = true;
+            state.batchPlanOpen = true;
+            state.synthProgress = { done: 0, total: script.lines.length };
+            renderStageFooter();
+            if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('stage-footer'));
+            let step = 0;
+            const tick = () => {
+              step++;
+              state.synthProgress.done = Math.min(script.lines.length, step * 3);
+              if (state.synthProgress.done < script.lines.length) {
+                renderStageFooter();
+                if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('stage-footer'));
+                safeTimeout(tick, 450);
+              } else {
+                state.synthesizingAll = false;
+                renderStageFooter();
+                if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('stage-footer'));
+                showToast(`整场合成完成：共 ${schedule.batchCount} 次角色切批，${script.lines.length} 句已拼接整轨`);
+              }
+            };
+            safeTimeout(tick, 420);
+            break;
+          }
+          case 'export-track': {
+            showToast(`已生成整轨音频：${getCurrentScript().title.replace(/[《》]/g, '')}_整场混音.wav`);
+            break;
+          }
+          case 'inspect-role': {
+            state.selectedRoleId = target.getAttribute('data-role-id');
+            state.companionTab = 'cast';
+            state.companionOpenMobile = true;
+            state.roleAdvancedOpen = false;
+            renderCompanion();
+            if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('companion-pane'));
+            break;
+          }
+          case 'back-role-list': {
+            state.selectedRoleId = null;
+            renderCompanion();
+            if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('companion-pane'));
+            break;
+          }
+          case 'set-role-source': {
+            const role = getRole(target.getAttribute('data-role-id'));
+            role.sourceType = target.getAttribute('data-source');
+            renderCompanion();
+            if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('companion-pane'));
+            break;
+          }
+          case 'play-role-ref': {
+            const role = getRole(target.getAttribute('data-role-id'));
+            togglePlayback(`role-ref:${role.id}`, 4, role.pitchHz);
+            break;
+          }
+          case 'generate-voice-candidates': {
+            const role = getRole(target.getAttribute('data-role-id'));
+            role.candidates = [
+              { id: 'c-' + Date.now() + '-1', label: '候选一 · 贴合主调', detail: '质感自然，语速从容', duration: '00:05', pitch: role.pitchHz - 10 },
+              { id: 'c-' + Date.now() + '-2', label: '候选二 · 颗粒加深', detail: '人物辨识度更高', duration: '00:05', pitch: role.pitchHz - 22 },
+              { id: 'c-' + Date.now() + '-3', label: '候选三 · 柔和清朗', detail: '长句叙事更耐听', duration: '00:06', pitch: role.pitchHz + 14 }
+            ];
+            renderCompanion();
+            if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('companion-pane'));
+            showToast(`已为「${role.name}」生成 3 条捏声候选，试听后可一键固化`);
+            break;
+          }
+          case 'play-candidate': {
+            const role = getRole(target.getAttribute('data-role-id'));
+            const cand = (role.candidates || []).find(c => c.id === target.getAttribute('data-cand-id'));
+            if (cand) togglePlayback(`cand:${role.id}:${cand.id}`, 3.5, cand.pitch || role.pitchHz);
+            break;
+          }
+          case 'solidify-candidate': {
+            const role = getRole(target.getAttribute('data-role-id'));
+            const cand = (role.candidates || []).find(c => c.id === target.getAttribute('data-cand-id'));
+            if (!cand) return;
+            role.status = 'ready';
+            role.statusText = '已固化参考音';
+            role.sourceType = '参考音频克隆';
+            role.refAudioName = `${role.name}_${cand.label.split(' · ')[1] || '捏声固化'}.wav`;
+            role.refDuration = cand.duration;
+            role.candidates = [];
+            renderAll();
+            showToast(`已将候选音色固化为「${role.name}」的参考音`);
+            break;
+          }
+          case 'toggle-role-advanced': {
+            state.roleAdvancedOpen = !state.roleAdvancedOpen;
+            renderCompanion();
+            if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('companion-pane'));
+            break;
+          }
+          case 'toggle-prompt-preview': {
+            state.promptPreviewOpen = !state.promptPreviewOpen;
+            renderCompanion();
+            if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('companion-pane'));
+            break;
+          }
+
+          /* 对比实验室事件 */
+          case 'select-preset': {
+            const pid = target.getAttribute('data-preset-id');
+            const preset = COMPARE_PRESETS.find(p => p.id === pid);
+            if (!preset) return;
+            state.activePresetId = pid;
+            state.compareText = preset.text;
+            state.compareRoleId = preset.roleId;
+            if (pid === 'p-sherry-jp' && !state.compareEngines.includes('irodori')) {
+              state.compareEngines = ['irodori', 'qwen3', 'indextts'];
+            } else if (pid === 'p-swordsman' && !state.compareEngines.includes('qwen3')) {
+              state.compareEngines = ['qwen3', 'cosyvoice', 'minimax'];
+            }
+            generateInitialCompareResults();
+            renderAll();
+            break;
+          }
+          case 'toggle-compare-engine': {
+            const eid = target.getAttribute('data-engine-id');
+            if (state.compareEngines.includes(eid)) {
+              if (state.compareEngines.length === 1) {
+                showToast('至少保留 1 款参评引擎');
+                return;
+              }
+              state.compareEngines = state.compareEngines.filter(x => x !== eid);
+            } else {
+              state.compareEngines.push(eid);
+            }
+            renderAll();
+            break;
+          }
+          case 'run-compare': {
+            if (state.compareRunning) return;
+            state.compareRunning = true;
+            stopPlayback(true);
+            renderAll();
+            safeTimeout(() => {
+              state.compareRunning = false;
+              generateInitialCompareResults();
+              renderAll();
+              showToast(`已完成 ${state.compareEngines.length} 款引擎并发试音${state.blindMode ? '（已自动盲听洗牌）' : ''}`);
+            }, 850);
+            break;
+          }
+          case 'reveal-blind': {
+            state.blindRevealed = true;
+            renderAll();
+            showToast('已揭晓所有盲听样本的真实引擎与降级明细');
+            break;
+          }
+          case 'reshuffle-blind': {
+            state.blindMode = true;
+            generateInitialCompareResults();
+            renderAll();
+            showToast('已重新洗牌并开启盲听遮罩');
+            break;
+          }
+          case 'play-compare': {
+            const eid = target.getAttribute('data-engine-id');
+            const item = state.compareResults.find(r => r.engineId === eid);
+            if (item) togglePlayback(`compare:${eid}`, 4.5, item.pitch);
+            break;
+          }
+          case 'fav-compare': {
+            const eid = target.getAttribute('data-engine-id');
+            state.favoriteCompareId = state.favoriteCompareId === eid ? null : eid;
+            renderAll();
+            break;
+          }
+          case 'download-compare': {
+            const eid = target.getAttribute('data-engine-id');
+            const item = state.compareResults.find(r => r.engineId === eid);
+            const label = state.blindMode && !state.blindRevealed ? item?.blindCode : item?.engineName;
+            showToast(`已导出试音文件：${label || '试音样本'}.wav`);
+            break;
+          }
+          case 'toggle-compare-detail': {
+            const eid = target.getAttribute('data-engine-id');
+            state.expandedCompareId = state.expandedCompareId === eid ? null : eid;
+            renderAll();
+            break;
+          }
+
+          /* 显卡与连接事件 */
+          case 'warmup-engine': {
+            const eid = target.getAttribute('data-engine-id');
+            const eng = ENGINES[eid];
+            if (!eng || eng.runtime !== 'local' || state.gpu.busy) return;
+            state.gpu.busy = true;
+            state.gpu.busyLabel = `正在预热 ${eng.short}…`;
+            renderAll();
+            safeTimeout(() => {
+              state.gpu.busy = false;
+              state.gpu.busyLabel = '';
+              state.gpu.loadedEngineId = eid;
+              state.gpu.usedGib = eng.vram;
+              renderAll();
+              showToast(`${eng.name} 已驻留 Tesla T4（${eng.vram} GiB）`);
+            }, 900);
+            break;
+          }
+          case 'unload-gpu': {
+            state.gpu.loadedEngineId = null;
+            state.gpu.usedGib = 0;
+            renderAll();
+            showToast('已卸载驻留模型，Tesla T4 显存已释放');
+            break;
+          }
+          case 'test-connections': {
+            state.connections.lastTest = '检测通过：Colab T4 响应 39ms，MiniMax 与 AI 导演接口均可用';
+            renderCompanion();
+            if (window.nbdevIcons) window.nbdevIcons.render(document.getElementById('companion-pane'));
+            showToast('全部服务节点连通性检测通过');
+            break;
+          }
+          case 'save-connections': {
+            showToast('连接与密钥已加密保存在本机，页面不回显明文');
+            break;
+          }
+        }
+      });
+
+      document.addEventListener('change', (e) => {
+        const el = e.target;
+        if (el.id === 'blind-mode-toggle') {
+          state.blindMode = el.checked;
+          if (state.blindMode) {
+            generateInitialCompareResults();
+          } else {
+            state.blindRevealed = true;
+          }
+          renderAll();
+          return;
+        }
+        const action = el.getAttribute('data-action');
+        if (!action) return;
+
+        if (action === 'change-line-role') {
+          const line = getCurrentScript().lines.find(l => l.id === el.getAttribute('data-line-id'));
+          if (line) { line.roleId = el.value; renderAll(); }
+        } else if (action === 'change-line-emotion') {
+          const line = getCurrentScript().lines.find(l => l.id === el.getAttribute('data-line-id'));
+          if (line) { line.emotion = el.value; renderAll(); }
+        } else if (action === 'edit-line-text') {
+          const line = getCurrentScript().lines.find(l => l.id === el.getAttribute('data-line-id'));
+          if (line) { line.text = parseEditableTextBack(el.value); renderAll(); }
+        } else if (action === 'change-compare-role') {
+          state.compareRoleId = el.value;
+          renderAll();
+        } else if (action === 'edit-compare-text') {
+          state.compareText = el.value;
+        } else if (action === 'upload-role-audio') {
+          const role = getRole(el.getAttribute('data-role-id'));
+          const file = el.files && el.files[0];
+          if (role && file) {
+            role.refAudioName = file.name;
+            role.refDuration = '00:08';
+            role.status = 'ready';
+            role.statusText = '已上传参考音';
+            role.sourceType = '参考音频克隆';
+            renderAll();
+            showToast(`已为「${role.name}」替换参考音：${file.name}`);
+          }
+        } else if (action === 'edit-role-reftext') {
+          const role = getRole(el.getAttribute('data-role-id'));
+          if (role) role.refText = el.value;
+        } else if (action === 'edit-role-design') {
+          const role = getRole(el.getAttribute('data-role-id'));
+          if (role) role.designPrompt = el.value;
+        } else if (action === 'edit-conn') {
+          const field = el.getAttribute('data-field');
+          if (field) state.connections[field] = el.value;
+        }
+      });
+
+      document.addEventListener('input', (e) => {
+        const el = e.target;
+        const action = el.getAttribute('data-action');
+        if (action === 'change-line-intensity') {
+          const lid = el.getAttribute('data-line-id');
+          const line = getCurrentScript().lines.find(l => l.id === lid);
+          if (line) {
+            line.intensity = Number(el.value);
+            const valEl = document.querySelector(`[data-intensity-val="${lid}"]`);
+            if (valEl) valEl.textContent = `${line.intensity}%`;
+          }
+        } else if (action === 'edit-compare-text') {
+          state.compareText = el.value;
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeModal();
+          if (state.enginePopoverOpen || state.scriptPopoverOpen || state.companionOpenMobile) {
+            state.enginePopoverOpen = false;
+            state.scriptPopoverOpen = false;
+            state.companionOpenMobile = false;
+            renderAll();
+          }
+        }
+      });
+
+      /* ======================== 10. 启动 ======================== */
+      initAppearance();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

@@ -6,7 +6,8 @@
  * （可用性与执行都走本场景的命令表）、模拟 Agent 调用模式，以及命令检视。Lab 按“组件:场景”重挂本 fixture，
  * 换场景就是换一个实例，所以这里不处理场景切换。
  */
-import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupValue} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, ref} from "vue";
 
 import type {AgentMode, CommandInvocation, Release} from "nbook/plugins/commands/shared/contracts";
@@ -43,8 +44,10 @@ const lastResult = ref("尚未执行命令");
 const agentModes = [{value: "normal", label: "normal"}, {value: "discuss", label: "discuss"}, {value: "plan", label: "plan"}];
 const agentMode = computed({
     get: () => scene.agentMode.value,
-    set: (mode: string | number | boolean) => {
-        scene.agentMode.value = mode as AgentMode;
+    set: (mode: ChoiceGroupValue) => {
+        if (mode === "normal" || mode === "discuss" || mode === "plan") {
+            scene.agentMode.value = mode as AgentMode;
+        }
     },
 });
 let releaseEditorCommands: Release | null = null;
@@ -96,7 +99,7 @@ onBeforeUnmount(() => {
                 <span class="font-mono text-[var(--text-main)]">{{ sample?.path ?? "无活动编辑器" }}</span>
                 <span class="max-w-[280px] truncate font-mono text-[var(--text-secondary)]" data-lab-command-result>{{ lastResult }}</span>
                 <div class="flex-1"></div>
-                <SegmentedControl v-model="agentMode" :options="agentModes" size="xs" aria-label="模拟 Agent 调用模式" />
+                <ChoiceGroup v-model="agentMode" :options="agentModes" size="sm" aria-label="模拟 Agent 调用模式" />
                 <Button size="sm" variant="secondary" :disabled="!enabled('nbook.editor.focus')" @click="run('nbook.editor.focus')">聚焦</Button>
                 <Button size="sm" variant="secondary" :disabled="!enabled('nbook.edit.undo')" @click="run('nbook.edit.undo')">撤销</Button>
                 <Button size="sm" variant="secondary" :disabled="!enabled('nbook.edit.redo')" @click="run('nbook.edit.redo')">重做</Button>

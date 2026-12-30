@@ -8,13 +8,13 @@
 一轮里 Agent 一侧的一个块，由 `AgentConversationTurn` 按时间顺序排列。块的种类与含义见 `conversation-turns.ts` 的 `TurnBlock`，排列与三层规则见 `AgentConversationTurn` 的同名文档。本组件只负责把一个块画出来：
 
 - 思维链（`chain`）：交给 `AgentChainBlock`，见其同名文档。每一次工具调用（单行、组内一项、出错单独露出的一项、卡片与通用控件卡片）都能点开，内容由 `AgentToolDetail` 画。
-- Agent 说出的 content（`content`）：最终回复用完整气泡；运行中的中间 content 用轻一级的气泡。消息还在流式生成时正文末尾显示光标。消息带附注时，附注在正文下方、同一个气泡里（`AgentMessageAnnotations`）。
+- Agent 说出的 content（`content`）：装进暖米气泡（圆角 `--nb-agent-bubble-radius`，细边加一层薄影，内边距 `10px 15px`，铺满这一列）；运行中的中间 content 用小一号、更淡的气泡。Markdown 引擎还没加载、正文是空的时气泡不可见，不露空泡。气泡里代码的底色压淡，不叠第二层框。消息还在流式生成时正文末尾显示光标。消息带附注时，附注在正文下方、同一个气泡里（`AgentMessageAnnotations`）。
 - 附注（`annotations`）：没有文字的助手消息带的附注单独成块，位置规则同信息条目。
 - 人机交互控件（`node`）：渲染器登记了 `node` 组件时用它，否则用通用卡片；Workflow 运行中卡片副标题显示当前动作。
 - 信息条目（`notice`）：收在过程里的系统提醒，淡色一行，写标签和正文第一行（经 `renderers.markdownPreview` 去掉 Markdown 标记）；整行是按钮，点开在下方显示全文（Markdown，淡色小字）。插进来的消息（`source: "custom"`）不走这里，由 [`AgentInsertedEntry`](AgentInsertedEntry.md) 画。
 - 分隔线（`divider`）：上下文压缩、分支摘要、重取开场（`reloaded`）、清空上下文（`context_cleared`）居中一条线，标签由消息给；换过模型（`model_switch`）画 [`AgentModelSwitchTrace`](AgentModelSwitchTrace.md)；带摘要正文或压缩详情（`message.compaction`）时标签可点，点开在线下先显示压缩详情（[`AgentCompactionDetail`](AgentCompactionDetail.md)），再显示摘要全文。整理工具结果的压缩没有摘要，详情是它唯一的内容。重取开场与清空上下文的线没有正文，只是一行字、不能点。
-- steer：左侧强调色竖线的浅底条，“补充说明”标签后面是 `AgentUserContent`；还在发送时末尾一个小转圈，投递状态未知时下一行是 `AgentDeliveryNotice`。
-- 错误：克制低噪单行/轻量提示（危险色小圆点加次要色错误文字），不铺整条大红底框，避免与底部独立故障纸签叠成双重横幅。
+- steer：淡强调色描边的浅底条，“补充说明”标签后面是 `AgentUserContent`；还在发送时末尾一个小转圈，投递状态未知时下一行是 `AgentDeliveryNotice`。
+- 错误：[`AgentErrorBubble`](AgentErrorBubble.md)，与回复同形的暖红气泡；`latest` 为真时才给重试与换模型。
 
 ## 数据
 
@@ -37,6 +37,8 @@ type AgentTurnBlockProps = {
     last: boolean;
     /** 运行中逐步展开；交给思维链作为默认展开。默认 false。 */
     live?: boolean;
+    /** 所在的一轮是最新一轮，出错气泡据此决定给不给动作；默认 false。 */
+    latest?: boolean;
 };
 
 type AgentTurnBlockEmits = {
@@ -53,4 +55,4 @@ type AgentTurnBlockEmits = {
 
 ## 样式变量
 
-各块左缩进读 `--nb-agent-block-indent`，由 `AgentConversationTurn` 声明；单独挂载没有它时按 24px。
+各块左缩进读 `--nb-agent-block-indent`，回复气泡的圆角读 `--nb-agent-bubble-radius`（缺省 `--radius-panel`），都由 `AgentConversationTurn` 声明；单独挂载没有它时按 24px。

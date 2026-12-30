@@ -5,7 +5,7 @@
  * 布局文档放在内存里。保存、外部改写、外部删除都真的改变场景数据；切场景时控制器与订阅一起释放。场景 `split` 先拆成两组；场景 `empty` 不打开文件，空态带上
  * 与产品同样的三行提示（产品里由插件按命令可用性筛出，这里是固定样例），点了只记事件。
  */
-import {SegmentedControl} from "@notnotype/nb-ui/components";
+import {ChoiceGroup} from "@notnotype/nb-ui/components";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import {applyGestureCommit, projectLayoutDoc, setFloatRect} from "@notnotype/nb-workbench-layout";
 import type {GridExtent} from "@notnotype/nb-layout";
@@ -387,7 +387,7 @@ onBeforeUnmount(() => {
     <LabFixtureControls>
         <div class="flex flex-wrap items-center gap-3 text-xs" data-lab-editor-controls>
             <span class="text-[var(--text-secondary)]">正文读取</span>
-            <SegmentedControl :model-value="memory.readsHeld.value ? 'held' : 'normal'" :options="reads" aria-label="正文读取" size="sm" @update:model-value="setReads" />
+            <ChoiceGroup :model-value="memory.readsHeld.value ? 'held' : 'normal'" :options="reads" aria-label="正文读取" size="sm" @update:model-value="setReads" />
             <button type="button" class="nb-ui-focus-ring rounded px-2 py-1 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]" data-lab-editor-external-write @click="externalWrite">外部改写当前文件</button>
             <button type="button" class="nb-ui-focus-ring rounded px-2 py-1 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]" data-lab-editor-external-delete @click="externalDelete">外部删除当前文件</button>
             <button type="button" class="nb-ui-focus-ring rounded px-2 py-1 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]" @click="area.open('project://notes/设定.json', {mode: 'preview'})">打开设定.json</button>

@@ -6,7 +6,7 @@ import {createMinimalTranslator} from "@notnotype/nb-ui/text/minimal";
 
 import type {ChainSummary, TurnMetrics} from "./conversation-turns";
 import {NB_AGENT_UI_CATALOGS, NB_AGENT_UI_NAMESPACE} from "./locales";
-import {describeChain, describeTurn, describeUsage} from "./process-summary";
+import {describeChain, describeTurn, formatCost} from "./process-summary";
 import {agentRef, formatText} from "./text";
 
 /** 视图里翻译文字的是端口；这里用本包目录与 nb-ui 的最小实现，结果与宿主引擎相同（docs/specs/ui/i18n.md 输出 9）。 */
@@ -68,32 +68,9 @@ describe("describeTurn", () => {
     });
 });
 
-describe("describeUsage", () => {
-    const shown = (description: ReturnType<typeof describeUsage>) => description.parts.map((part) => [part.icon, translate(part.text, "zh-CN")]);
-
-    it("用时写成分:秒，千以上的 token 写成 k；缓存读取为 0 时省略", () => {
-        const result = describeUsage(metrics({durationMs: 83_400, tokens: 12_345, usage: {input: 12_000, output: 345, cacheRead: 0, cacheWrite: 0}}), "USD", {showDuration: true});
-        expect(shown(result)).toEqual([
-            ["i-lucide-timer", "1:23"],
-            ["i-lucide-zap", "12.3k tokens"],
-            ["i-lucide-arrow-down", "12.0k"],
-            ["i-lucide-arrow-up", "345"],
-        ]);
-        expect(translate(result.detail!, "zh-CN")).toContain("缓存读取 0");
-    });
-
-    it("费用按币种加符号，不到一分钱多留两位；免费的 0 照样显示，单价未知（null）不显示", () => {
-        const cost = (value: number | null, currency: "USD" | "CNY") => shown(describeUsage(metrics({cost: value}), currency, {showDuration: true})).map(([, text]) => text);
-        expect(cost(0.1234, "USD")).toEqual(["$0.12"]);
-        expect(cost(0.0042, "CNY")).toEqual(["¥0.0042"]);
-        expect(cost(0, "USD")).toEqual(["$0"]);
-        expect(cost(null, "USD")).toEqual([]);
-    });
-
-    it("不要用时、或开头不完整不知道用时时不写；没有用量数据时没有悬停说明", () => {
-        expect(describeUsage(metrics({durationMs: 5000}), "USD", {showDuration: false}).parts).toEqual([]);
-        expect(describeUsage(metrics({durationMs: null}), "USD", {showDuration: true}).parts).toEqual([]);
-        expect(describeUsage(metrics({}), "USD", {showDuration: true}).detail).toBeNull();
+describe("formatCost", () => {
+    it("按币种加符号，不到一分钱多留两位；免费写 0", () => {
+        expect([formatCost(0.1234, "USD"), formatCost(0.0042, "CNY"), formatCost(0, "USD")]).toEqual(["$0.12", "¥0.0042", "$0"]);
     });
 });
 

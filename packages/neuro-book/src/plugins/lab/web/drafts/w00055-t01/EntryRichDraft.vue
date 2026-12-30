@@ -14,7 +14,7 @@ import {defaultChipEnv} from "@notnotype/nb-markdown/chip";
 import {createMarkdownEditorExtensions} from "@notnotype/nb-markdown/editor";
 import {codecFor} from "@notnotype/nb-markdown/language";
 import type {MarkdownCodec, SourceMap} from "@notnotype/nb-markdown/language";
-import {AnchoredPopover, Button, IconButton, Input, SegmentedControl, SuggestionMenu, Switch, Textarea} from "@notnotype/nb-ui/components";
+import {AnchoredPopover, Button, IconButton, Input, SuggestionMenu, Switch, Textarea, ViewSwitch} from "@notnotype/nb-ui/components";
 import {suggestionMenuOptions} from "@notnotype/nb-ui/components";
 import type {SuggestionMenuGroup} from "@notnotype/nb-ui/components";
 
@@ -403,7 +403,7 @@ const anchor = computed(() => open.value?.dom ?? null);
                 <Switch v-model="showBranches" size="sm" />
                 <span>显示全部分支</span>
             </label>
-            <SegmentedControl :model-value="mode" size="sm" aria-label="编辑方式" :options="[{value: 'rich', label: '富文本'}, {value: 'source', label: '源文字'}]" @update:model-value="(value) => switchMode(value as 'rich' | 'source')" />
+            <ViewSwitch :model-value="mode" size="sm" aria-label="编辑方式" :options="[{value: 'rich', label: '富文本', iconClass: 'i-lucide-sparkles'}, {value: 'source', label: '源文字', iconClass: 'i-lucide-code-2'}]" @update:model-value="(value) => switchMode(value as 'rich' | 'source')" />
         </div>
         <Transition name="entry-rich-fade">
             <p v-if="switchProblem !== ''" class="entry-rich__problem" role="alert">{{ switchProblem }}</p>

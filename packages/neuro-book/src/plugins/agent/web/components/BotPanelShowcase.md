@@ -5,7 +5,7 @@
 
 # BotPanelShowcase
 
-完整 Bot 面板整体大画布验收视图：把左侧三层可展开 Bot 名单（`AgentMessagesList`）、面板头 `星璃 | 聊天 / 委托单 / 记忆与文件`（`BotFaceSwitch`）、中间真实对话流与 3 路派活批活条（`AgentConversationView` + `SubagentBatchCard`）、副聊天 35px 极轻标题流（`SubchatBar`）、委托单（`AgentDelegates`）、记忆与文件页（`BotFilesPane`）、底部派活汇总条（`AgentWorkTray`）与停靠展开态批准卡 / 提问卡（`AgentDock` + `AgentApprovalWizard` / `AgentQuestionWizard`）装进同一块整屏画布里，全部采用真实产品组件而非模拟静图，供 Component Lab 与 `nbdev` 直嵌评审板整块验收。
+完整 Bot 面板整体大画布验收视图：把左侧三层可展开 Bot 名单（`AgentMessagesList`）、面板头 `星璃 | 聊天 / 委托单 / 记忆`（`BotFaceSwitch`）、中间真实对话流与 3 路派活批活条（`AgentConversationView` + `SubagentBatchCard`）、副聊天 35px 极轻标题流（`SubchatBar`）、委托单（`AgentDelegates`）、记忆与文件页（`BotFilesPane`）、底部派活汇总条（`AgentWorkTray`）与停靠展开态批准卡 / 提问卡（`AgentDock` + `AgentApprovalWizard` / `AgentQuestionWizard`）装进同一块整屏画布里，全部采用真实产品组件而非模拟静图，供 Component Lab 与 `nbdev` 直嵌评审板整块验收。
 
 ## 布局
 
@@ -25,7 +25,7 @@
 
 输入框是 `AgentConversationComposer` 的全部能力：模式、审批、模型角色与思考档、上下文圆环、附件、`@` 引用、`$` Skill、`/` 命令、停止、插话与排队（`showcase-conversation.ts` 扮演宿主）。这里没有模型：发出去后停在“正在思考”，不编回复。头的右端切换分轮与原始两种视图。
 
-左侧名单支持展开/收起三层、搜索过滤 Bot 与聊天标题、切换主聊天与副聊天；面板头支持实时在“聊天 / 委托单 / 记忆与文件”之间切换。
+左侧名单支持展开/收起三层、搜索过滤 Bot 与聊天标题、切换主聊天与副聊天；面板头支持实时在“聊天 / 委托单 / 记忆”之间切换。
 
 ## 数据
 

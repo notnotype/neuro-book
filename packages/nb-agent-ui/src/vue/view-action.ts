@@ -1,5 +1,5 @@
 /**
- * 视图内部流通的 action：宿主的 action，加上只在视图里处理的原图预览。内部组件只发这一种事件，`AgentConversationView`
+ * 视图内部流通的 action：宿主的 action，加上只在视图里处理的原图预览与“去选模型”。内部组件只发这一种事件，`AgentConversationView`
  * 在一处分派：预览自己打开，其余交给宿主。预览是纯界面行为（docs/specs/ui/agent-conversation-view.md“消息”），
  * 不进公开的 `AgentViewAction`，宿主收不到。
  */
@@ -27,7 +27,8 @@ export function stickerPreviewAction(sticker: StickerPreviewRequest, withPack: (
     return {type: "image.preview", image: {url: sticker.url, name: title, copyText: sticker.raw, minSize: STICKER_PREVIEW_MIN_SIZE}};
 }
 
-export type ViewAction = AgentViewAction | {type: "image.preview"; image: PreviewImageRequest};
+/** `model.pick`：打开输入框的选模型浮层（出错气泡的“换模型”），由视图转给输入框，宿主收不到。 */
+export type ViewAction = AgentViewAction | {type: "image.preview"; image: PreviewImageRequest} | {type: "model.pick"};
 
 /** 点击输入框或已发送消息里的标签：输入框与消息显示共用，两边的结果才一致。没有可做的事时为 null。 */
 export function tokenAction(token: PromptToken, imageLabel: (number: number) => string): ViewAction | null {

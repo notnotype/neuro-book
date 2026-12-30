@@ -3,8 +3,8 @@ import {mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 import {nextTick} from "vue";
 
-import SegmentedControl from "../controls/SegmentedControl.vue";
 import Select from "../popup/Select.vue";
+import ChoiceGroup from "./ChoiceGroup.vue";
 import Input from "./Input.vue";
 import Textarea from "./Textarea.vue";
 
@@ -56,13 +56,13 @@ describe("触控档", () => {
         expect(list.style.getPropertyValue("--menu-item-h")).toBe("44px");
     });
 
-    it("SegmentedControl 接受 touch，选择照常", async () => {
-        const segmented = mount(SegmentedControl, {props: {size: "touch", modelValue: "left", options: [{label: "左", value: "left"}, {label: "右", value: "right"}]}});
-        mounted.push(segmented);
-        const segments = segmented.findAll("[role='radio']");
-        expect(segments[0]!.classes()).toContain("h-[calc(44px-4px-var(--border-w)*2)]");
-        await segments[1]!.trigger("click");
-        expect(segmented.emitted("update:modelValue")).toEqual([["right"]]);
+    it("ChoiceGroup 接受 touch，选择照常", async () => {
+        const choices = mount(ChoiceGroup, {props: {size: "touch", modelValue: "left", options: [{label: "左", value: "left"}, {label: "右", value: "right"}]}});
+        mounted.push(choices);
+        const items = choices.findAll("[role='radio']");
+        expect(items[0]!.classes()).toContain("h-[44px]");
+        await items[1]!.trigger("click");
+        expect(choices.emitted("update:modelValue")).toEqual([["right"]]);
     });
 });
 

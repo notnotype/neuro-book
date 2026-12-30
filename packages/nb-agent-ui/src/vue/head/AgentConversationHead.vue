@@ -161,7 +161,7 @@ const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.e
                     :data-header-action="entry.id"
                     @click="emit('header-action', entry.id)"
                 />
-                <DropdownMenu v-if="session !== null && props.overflowItems.length > 0" :items="[...props.overflowItems]" root-class="acv-head__more" align="end" @select="(value: string) => emit('overflow', value)">
+                <DropdownMenu v-if="props.overflowItems.length > 0" :items="[...props.overflowItems]" root-class="acv-head__more" align="end" @select="(value: string) => emit('overflow', value)">
                     <IconButton size="xs" icon-class="i-lucide-ellipsis" :title="t('header.more')" :aria-label="t('header.more')" data-header-more />
                 </DropdownMenu>
                 <IconButton v-if="props.closable" size="xs" icon-class="i-lucide-x" :title="t('header.close')" :aria-label="t('header.close')" data-header-close @click="emit('close')" />

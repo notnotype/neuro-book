@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4320 声台方案 A · 真机实装 vs 定案原稿横屏验收</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-style: normal;
+  }
+  em, i { font-style: normal; }
+  .v-shell {
+    width: 100%;
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 12px 16px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .v-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+  }
+  .v-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .v-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+  .v-tab:hover { background: var(--bg-hover); color: var(--text-main); }
+  .v-tab[aria-selected="true"] {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-weight: 600;
+    border-color: var(--border-color);
+  }
+  .v-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .v-btn:hover { background: var(--bg-hover); }
+  .v-btn-primary {
+    background: var(--accent-main, #2b5f7e);
+    color: var(--text-inverse, #fdfbf7);
+    border-color: transparent;
+  }
+  .v-btn-primary:hover { opacity: 0.92; background: var(--accent-main, #2b5f7e); }
+  .v-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    max-height: calc(100vh - 205px);
+    min-height: 540px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+  }
+  .v-pane {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-main);
+  }
+  .v-pane[data-active="true"] {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 2;
+  }
+  .v-pane img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .v-sbs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    width: 100%;
+    height: 100%;
+    padding: 12px;
+    box-sizing: border-box;
+    align-items: center;
+  }
+  .v-sbs-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: 100%;
+    min-height: 0;
+  }
+  .v-sbs-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    padding: 0 2px;
+  }
+  .v-sbs-card img {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    height: auto;
+    object-fit: contain;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+  }
+  .v-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .v-table th, .v-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--divider);
+    vertical-align: top;
+  }
+  .v-table th { color: var(--text-secondary); font-weight: 500; white-space: nowrap; }
+</style>
+</head>
+<body class="antialiased">
+<main class="v-shell">
+  <section
+    data-nbdev-question="tts-seat-a-verify"
+    data-nbdev-type="single"
+    data-nbdev-layout="ribbon"
+    data-nbdev-options="accept:验收通过，继续使用或推进下一步|tweak:还有局部想调整（请写说明）"
+    data-nbdev-recommend="accept"
+    class="flex flex-col gap-2.5"
+  >
+    <h2>4320 声台（方案 A 实装版）视觉还原与功能验收：对照定案原稿是否达标？</h2>
+    <p data-nbdev-desc>请优先直接点右上「打开真机 4320 试听」动手点一遍（已连 5 款真实 T4 引擎含 Breeze TTS 2 与 6 位开箱角色参考音）。下方默认全宽横屏 0ms 瞬切对比真机 4320 与方案 A 定案原稿（按 1/2/3 键快切，随顶栏切亮暗）。Gate 3 独立审查结论 PASS（34/38 样式锚点完全一致、0 Must-Fix、S1–S8 全部收净、91/91 单测全绿）。</p>
+
+    <div class="v-bar" data-nbdev-skip>
+      <div class="v-tabs" role="tablist" aria-label="真机与原稿横屏瞬切">
+        <button type="button" class="v-tab" role="tab" data-view="live" aria-selected="true">
+          <span data-nb-icon="monitor"></span>1 · 真机 4320（全宽实拍）
+        </button>
+        <button type="button" class="v-tab" role="tab" data-view="ref" aria-selected="false">
+          <span data-nb-icon="sparkles"></span>2 · 定案原稿（方案 A）
+        </button>
+        <button type="button" class="v-tab" role="tab" data-view="sbs" aria-selected="false">
+          <span data-nb-icon="columns-2"></span>3 · 横屏并排对照
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" class="v-btn" id="btn-ref-live">
+          <span data-nb-icon="expand"></span>全屏看原稿活原型
+        </button>
+        <a class="v-btn v-btn-primary" href="http://127.0.0.1:4320" target="_blank" rel="noopener">
+          <span data-nb-icon="external-link"></span>打开真机 4320 试听
+        </a>
+      </div>
+    </div>
+
+    <div class="v-stage" id="v-stage">
+      <div class="v-pane" data-view-pane="live" data-active="true">
+        <img id="img-live" src="img/live-light.webp" alt="真机 4320 方案 A 实拍">
+      </div>
+      <div class="v-pane" data-view-pane="ref" data-active="false" inert>
+        <img id="img-ref" src="img/ref-light.webp" alt="方案 A 定案设计原稿">
+      </div>
+      <div class="v-pane" data-view-pane="sbs" data-active="false" inert>
+        <div class="v-sbs">
+          <div class="v-sbs-card">
+            <div class="v-sbs-label">定案原稿（方案 A · R1）</div>
+            <img id="img-sbs-ref" src="img/ref-light.webp" alt="方案 A 定案设计原稿">
+          </div>
+          <div class="v-sbs-card">
+            <div class="v-sbs-label">真机实装（http://127.0.0.1:4320 · 接 5 款真实 T4 引擎与 6 角色）</div>
+            <img id="img-sbs-live" src="img/live-light.webp" alt="真机 4320 方案 A 实拍">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <details data-nbdev-archive>
+    <summary>附：Gate 3 独立审查账单、新增后端能力与诚实边界说明（无需作答）</summary>
+    <div class="px-4 pb-4 pt-2 flex flex-col gap-3 text-sm">
+      <table class="v-table">
+        <thead>
+          <tr><th>核查项</th><th>结论</th><th>实测摘要</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>视觉计算样式（38 锚点 × 亮/暗）</td><td><strong>34/38 完全一致</strong></td><td>仅 4 项因真机文案/真实空态导致宽高差（主按钮「对比试听」、显存胶囊实时读数、首屏空结果态防误烧卡）；宣纸表面分层与投影零扁平化退化</td></tr>
+          <tr><td>全量功能与后端补齐</td><td><strong>0 遗漏</strong></td><td>补齐 B1（持久化各引擎 <code>engineBindings</code>）、B2/B3（真实 T4 显存查询与一键卸载）、B5/B6（OpenAI 网关 Key 与声音导演 LLM 页面直配）、B7（请求取消透传）、B9（<code>nbook.tts.voice</code> 设定集音色契约预览与复制）；内置 5 款真实 T4 引擎含 Breeze TTS 2</td></tr>
+          <tr><td>14 项红项陷阱拦截</td><td><strong>14/14 Pass</strong></td><td>R1 芯片记号提交前转结构化 <code>cues</code>/<code>pronunciations</code>（并修好纳西妲同字双音偏移编译）；R2 真盲听彻底隐藏引擎名/采样率/固化来源与底栏名；R3 零自动重合成；R7 Colab 单卡逐引擎串行防超时；R13 零外网 CDN 与 <code>_nbdev</code> 依赖</td></tr>
+          <tr><td>Gate 3 Should-Fix（S1–S8）</td><td><strong>8/8 全收净</strong></td><td>默认预设仅勾选在线 GPU 引擎（去掉 <code>mock</code> 与未配置云端防误红）、未配置芯片空心点无障碍区分、预挂载 <code>role="status"</code>、导演台删句撤销、Qwen3 预热支持 1.7B/0.6B、动效矩阵建档（<code>packages/nb-tts/docs/motion-matrix.md</code>）、91/91 单测全绿</td></tr>
+          <tr><td>诚实边界与未实测项</td><td><strong>如实报备</strong></td><td>1. CosyVoice 3 远端脚本暂未消费注音字段，编译器已主动给告警提醒；2. MiniMax / TTS-Studio / OpenAI 兼容 / LLM 导演因本地未填凭据仅做了接口与配置链路验证；3. <code>packages/nb-tts/design/</code> 与 <code>.data/</code> 均未提交入 git，零污染 <code>neuro-book</code> 核心代码</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  const VIEWS = ["live", "ref", "sbs"];
+  let currentTheme = "light";
+  const tabs = Array.from(document.querySelectorAll(".v-tab"));
+  const panes = Array.from(document.querySelectorAll(".v-pane"));
+
+  function selectView(view) {
+    for (const t of tabs) t.setAttribute("aria-selected", t.dataset.view === view ? "true" : "false");
+    for (const p of panes) {
+      const active = p.dataset.viewPane === view;
+      p.dataset.active = active ? "true" : "false";
+      p.inert = !active;
+    }
+  }
+  tabs.forEach((t) => t.addEventListener("click", () => selectView(t.dataset.view)));
+
+  document.getElementById("btn-ref-live")?.addEventListener("click", () => {
+    if (window.nbdev?.stage?.openFullscreen) {
+      window.nbdev.stage.openFullscreen("ref/seat-a.html", "方案 A · 定案设计原稿（活原型）");
+    } else {
+      window.open("ref/seat-a.html", "_blank", "noopener");
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable)) return;
+    if (e.key === "1") selectView("live");
+    else if (e.key === "2") selectView("ref");
+    else if (e.key === "3") selectView("sbs");
+  });
+
+  function applyTheme(theme) {
+    if (theme !== "dark" && theme !== "light") return;
+    currentTheme = theme;
+    document.documentElement.dataset.nbAppearance = theme;
+    const liveSrc = theme === "dark" ? "img/live-dark.webp" : "img/live-light.webp";
+    const refSrc = theme === "dark" ? "img/ref-dark.webp" : "img/ref-light.webp";
+    ["img-live", "img-sbs-live"].forEach((id) => { const el = document.getElementById(id); if (el) el.src = liveSrc; });
+    ["img-ref", "img-sbs-ref"].forEach((id) => { const el = document.getElementById(id); if (el) el.src = refSrc; });
+  }
+  if (window.nbdev?.context?.theme) applyTheme(window.nbdev.context.theme);
+  if (window.nbdev?.onContextChange) {
+    window.nbdev.onContextChange((ctx) => { if (ctx?.theme) applyTheme(ctx.theme); });
+  }
+})();
+</script>
+</body>
+</html>

@@ -65,10 +65,10 @@ describe("渲染层的样式 token", () => {
         expect(findStaleExemptions(RULES, sources, EXEMPTIONS)).toEqual([]);
     });
 
-    it("F11：消息操作条隐去时不可误点（pointer-events: none），无悬停触屏设备上模型、用量与操作条常显可点", () => {
-        const turn = stripStyleComments(readFileSync(join(import.meta.dirname, "stream/AgentConversationTurn.vue"), "utf8"));
-        expect(turn).toMatch(/\.acv-message__actions\s*\{[^}]*pointer-events:\s*none/u);
-        expect(turn).toMatch(/pointer-events:\s*auto/u);
-        expect(turn).toMatch(/@media\s*\(hover:\s*none\)/u);
+    it("消息操作、模型铭牌与轮末用量不靠悬停才出现：触屏、键盘与截图看到的是同一份", () => {
+        for (const file of ["stream/AgentConversationTurn.vue", "stream/AgentModelPlate.vue", "stream/AgentTurnFoot.vue", "stream/AgentMessageActions.vue"]) {
+            const styles = stripStyleComments(readFileSync(join(import.meta.dirname, file), "utf8").split("<style scoped>")[1]!);
+            expect([file, /opacity:\s*0\s*;/u.test(styles), /pointer-events:\s*none/u.test(styles)]).toEqual([file, false, false]);
+        }
     });
 });

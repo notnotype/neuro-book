@@ -14,7 +14,7 @@
 - 两种组合方式：
   - `includeCurrent: true`（缺省）：快切条自身展示最多 3–4 位高频 Bot，当前 Bot 呈宣纸微抬高亮（`--surface-elevated` + 轻描边 + 轻阴影）。
   - `includeCurrent: false`：紧挨已有当前 Bot 头像的名牌按钮排布，不重复画当前 Bot，只列其余 2–3 位高频搭子（与当前名牌合计仍为 3–4 位）。
-- 窄栏自动收起：监测所在面板头（`[data-panel-head]`、`[data-agent-head]`、`[data-quick-switch-host]`）宽度；`≤ 340px`（`collapseAt`）时自动收起快切条并经 `update:collapsed` 通知宿主，仅留当前名牌与未读点，不挤压 `+` / `⋯` 或导致换行；`341–399px` 最多露 3 位（含当前），`≥ 400px` 最多露 4 位。
+- 窄栏自动收起：监测所在面板头（`[data-panel-head]`、`[data-agent-head]`、`[data-quick-switch-host]`）宽度；窄于 380px（`collapseAt`）时自动收起快切条，此刻的名额经 `update:limit` 通知宿主（0 是收起），仅留当前名牌与未读点，不挤压 `+` / `⋯` 或导致换行；380–519px 最多露 3 位（含当前），`≥ 520px` 最多露 4 位。
 
 ## 交互
 
@@ -44,7 +44,7 @@ type Props = {
     maxVisible?: number;
     /** 是否把当前 Bot 一并画进快切条内；缺省 true。 */
     includeCurrent?: boolean;
-    /** 容器宽 ≤ 此值（px）时自动收起；缺省 340。 */
+    /** 容器窄于此值（px）时自动收起；缺省 380。 */
     collapseAt?: number;
     /** Teleport 迁入的工作台头槽位，用于在跨布局迁移时即时重绑宽度观察者。 */
     hostEl?: HTMLElement | null;
@@ -56,7 +56,8 @@ type Props = {
 
 type Emits = {
     (event: "select", key: string): void;
-    (event: "update:collapsed", collapsed: boolean): void;
+    /** 此刻最多露几位（含当前 Bot），0 是收起。 */
+    (event: "update:limit", limit: number): void;
 };
 ```
 

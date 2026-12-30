@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {ApiError, sendJson} from "../host/api.js";
@@ -81,7 +81,7 @@ const created = ref<{workId: string; taskId: string; previewed: string | null} |
  * 开发者看过左栏或首页、确认之后才解锁。
  */
 const unconfirmed = ref(false);
-/** nb-ui 的 SegmentedControl 只能按选项禁用：提交在途时禁用另一项，当前这项保持选中的样子。 */
+/** 提交在途时按选项禁用另一项，当前这项保持选中的样子。 */
 const modeOptions = computed(() => MODES.map((option) => ({...option, disabled: write.pending.value && option.value !== mode.value})));
 /** 这次提交的是 Work 还是 Task：回包与“结果未知”的确认都按它处理，不按提交之后的模式（t15）。提交在途时也不让切换。 */
 const submittedMode = ref<"work" | "task">(mode.value);
@@ -140,7 +140,7 @@ const actualId = computed(() => (created.value ? (submittedMode.value === "work"
 
 <template>
     <PageShell :crumbs="[{label: '首页', href: '/'}, ...(presetWork ? [{label: workLabel(presetWork), href: workHref(presetWork)}] : []), {label: '新建'}]" title="新建" @navigate="navigate">
-        <SegmentedControl class="self-start" :model-value="mode" :options="modeOptions" aria-label="新建什么" @update:model-value="(value) => (mode = value as 'work' | 'task')" />
+        <ChoiceGroup class="self-start" size="sm" :model-value="mode" :options="modeOptions" aria-label="新建什么" @update:model-value="(value) => (mode = value as 'work' | 'task')" />
         <section v-if="unconfirmed" class="nbdev-surface nbdev-surface-warn flex flex-wrap items-center gap-2 p-3">
             <span>表单已锁住：确认上一次建好了没有再继续。</span>
             <Button size="sm" variant="secondary" @click="confirmUnknown(true)">已经建好了，清空表单</Button>

@@ -12,7 +12,6 @@ import {Field, NB_FIELD_CONTEXT_KEY, useFieldContext} from "../index";
 import CheckboxGroup from "./CheckboxGroup.vue";
 import ChoiceGroup from "./ChoiceGroup.vue";
 import RadioGroup from "./RadioGroup.vue";
-import SegmentedControl from "../controls/SegmentedControl.vue";
 
 const OPTIONS = [{value: "a", label: "甲"}, {value: "b", label: "乙"}];
 
@@ -91,20 +90,6 @@ describe("字段的名字", () => {
         wrapper.unmount();
     });
 
-    it("组形态：分段控件的名字是字段标签，说明与出错接在组上", () => {
-        const wrapper = mount(Field, {
-            attachTo: document.body,
-            props: {label: "明暗", description: "界面的明暗", error: "选一项", group: true},
-            slots: {default: () => h(SegmentedControl, {options: OPTIONS, modelValue: "a"})},
-        });
-        const group = wrapper.get("[role='radiogroup']");
-        expect(labelledName(wrapper.element, group.element)).toBe("明暗");
-        const described = (group.attributes("aria-describedby") ?? "").split(/\s+/u);
-        expect(described.map((id) => wrapper.element.querySelector(`[id="${id}"]`)?.textContent ?? "").join(" ")).toContain("界面的明暗");
-        expect(group.attributes("aria-invalid")).toBe("true");
-        wrapper.unmount();
-    });
-
     it("组形态：表单定值组（ChoiceGroup）的名字是字段标签，说明与出错接在组上", () => {
         const wrapper = mount(Field, {
             attachTo: document.body,
@@ -140,10 +125,10 @@ describe("字段的名字", () => {
     it("字段的必填、说明到组合控件与开关上", () => {
         const radios = mount(Field, {props: {label: "状态", required: true, group: true}, slots: {default: () => h(RadioGroup, {options: OPTIONS})}});
         expect(radios.get("[role='radiogroup']").attributes("aria-required")).toBe("true");
-        const segments = mount(Field, {props: {label: "明暗", required: true, group: true}, slots: {default: () => h(SegmentedControl, {options: OPTIONS, modelValue: "a"})}});
-        expect(segments.get("[role='radiogroup']").attributes("aria-required")).toBe("true");
-        expect(mount(SegmentedControl, {props: {options: OPTIONS, modelValue: "a", required: true}}).get("[role='radiogroup']").attributes("aria-required")).toBe("true");
-        expect(mount(SegmentedControl, {props: {options: OPTIONS, modelValue: "a"}}).get("[role='radiogroup']").attributes("aria-required")).toBeUndefined();
+        const choices = mount(Field, {props: {label: "明暗", required: true, group: true}, slots: {default: () => h(ChoiceGroup, {options: OPTIONS, modelValue: "a"})}});
+        expect(choices.get("[role='radiogroup']").attributes("aria-required")).toBe("true");
+        expect(mount(ChoiceGroup, {props: {options: OPTIONS, modelValue: "a", required: true}}).get("[role='radiogroup']").attributes("aria-required")).toBe("true");
+        expect(mount(ChoiceGroup, {props: {options: OPTIONS, modelValue: "a"}}).get("[role='radiogroup']").attributes("aria-required")).toBeUndefined();
         const toggle = mount(Field, {attachTo: document.body, props: {label: "换行", description: "长行折到下一行"}, slots: {default: () => h(Switch, {modelValue: false})}});
         const described = toggle.get("button").attributes("aria-describedby") ?? "";
         expect(toggle.element.querySelector(`[id="${described}"]`)?.textContent).toBe("长行折到下一行");

@@ -239,6 +239,7 @@
         "consensus": "Consensus",
         "chat": "Source messages",
         "allGroups": "All groups",
+        "moreGroups": "More",
         "filter": "Filter by group",
         "askAbout": "About “{{title}}”: ",
         "navigated": "This brief navigated away and was closed.",

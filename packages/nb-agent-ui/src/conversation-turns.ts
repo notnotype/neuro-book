@@ -28,6 +28,7 @@ import type {
     SystemMessageView,
     ToolCallView,
     UserMessageView,
+    ErrorDetailView,
 } from "./types";
 import type {AgentViewRegistry, FileChangeView, ToolEffects, ToolRendererEntry} from "./registry";
 import {callEffects, groupKeyOf, presentationOf} from "./registry";
@@ -111,7 +112,7 @@ export type TurnBlock =
     | {kind: "annotations"; id: string; message: AssistantMessageView}
     | {kind: "divider"; id: string; message: SystemMessageView}
     | {kind: "steer"; id: string; message: UserMessageView}
-    | {kind: "error"; id: string; message: Text};
+    | {kind: "error"; id: string; message: Text; detail?: ErrorDetailView};
 
 export type TurnMetrics = {
     /**
@@ -505,7 +506,7 @@ function buildBlocks(
                 break;
             case "error":
                 flush();
-                blocks.push({kind: "error", id: message.id, message: message.message});
+                blocks.push({kind: "error", id: message.id, message: message.message, ...(message.detail === undefined ? {} : {detail: message.detail})});
                 break;
             case "assistant":
                 if (message.thinking.trim() !== "") {

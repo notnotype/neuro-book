@@ -323,8 +323,8 @@ describe("CosmosWorkbenchShell", () => {
         expect((saved[0] as {model: unknown}).model).toEqual({baseUrl: "http://127.0.0.1:1/v1", modelId: "m2"});
     });
 
-    it("点头版打开精读弹层：导读与原文、没有评论区；摘录写进 notes.md；关闭后收起", async () => {
-        const {memory} = await mountReady();
+    it("点头版打开精读弹层：导读与原文、没有评论区、可切换字号；摘录写进 notes.md；关闭后收起", async () => {
+        const {workbench, memory} = await mountReady();
 
         await click("[data-cosmos-hero] [data-cosmos-open]");
         await vi.waitFor(() => expect(inBody("[data-cosmos-guide]")).not.toBeNull());
@@ -332,11 +332,36 @@ describe("CosmosWorkbenchShell", () => {
         expect(sheet.getAttribute("data-cosmos-sheet")).toBe("deep_article");
         expect(sheet.textContent).not.toContain("评论");
 
+        const largeRadio = inBody('[data-cosmos-sheet-size] [role="radio"][data-value="lg"]');
+        expect(largeRadio).not.toBeNull();
+        largeRadio!.click();
+        await flushPromises();
+        expect(workbench.preferences.value.readingFontSize).toBe(20);
+        expect(largeRadio!.getAttribute("aria-checked")).toBe("true");
+
         await click("[data-cosmos-capsule-excerpt]");
         await vi.waitFor(() => expect(memory.files.get("notes.md")).toContain(">"));
 
         await click("[data-cosmos-sheet-close]");
         await vi.waitFor(() => expect(inBody("[data-cosmos-sheet]")).toBeNull());
+    });
+
+    it("群聊研报在精读弹层内可按群筛选原群发言并切回全部", async () => {
+        await mountReady();
+
+        await click('[data-cosmos-nav="qq_topic"]');
+        await click("[data-cosmos-layout] [data-cosmos-open]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-group-filter]")).not.toBeNull());
+
+        const messageCount = (): number => document.body.querySelectorAll("[data-cosmos-message]").length;
+        expect(messageCount()).toBe(5);
+
+        await click('[data-cosmos-group-filter] [data-filter-value="机器人开发组"]');
+        expect(messageCount()).toBe(2);
+        expect(inBody('[data-cosmos-group-filter] [data-filter-value="机器人开发组"]')?.getAttribute("aria-pressed")).toBe("true");
+
+        await click('[data-cosmos-group-filter] [data-filter-value=""]');
+        expect(messageCount()).toBe(5);
     });
 
     it("有几个推送目标时点“推 QQ”出目标菜单，选中一个推给它", async () => {

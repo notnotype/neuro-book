@@ -3,8 +3,8 @@
  * 可收起的原型存储数据面板：贴右侧非模态滑出（SidePanel），只读呈现当前 FeedbackStoreState 原样 JSON，
  * 方便一边操作界面一边核对状态机写入结果。
  */
-import {CodeBlock, IconButton, SegmentedControl, SidePanel} from "@notnotype/nb-ui/components";
-import type {CodeBlockLine, SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {CodeBlock, IconButton, SidePanel, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {CodeBlockLine, ViewSwitchOption, ViewSwitchValue} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {copyOf} from "./copy";
@@ -21,13 +21,13 @@ const open = defineModel<boolean>("open", {required: true});
 const scope = ref<InspectorScope>("all");
 
 const t = computed(() => copyOf(props.locale));
-const scopeOptions = computed<SegmentedControlOption[]>(() => [
+const scopeOptions = computed<ViewSwitchOption[]>(() => [
     {value: "all", label: t.value.inspector.all},
     {value: "messages", label: t.value.inspector.messages},
     {value: "issues", label: t.value.inspector.issues},
 ]);
 
-function setScope(value: SegmentedControlValue): void {
+function setScope(value: ViewSwitchValue): void {
     if (value === "all" || value === "messages" || value === "issues") {
         scope.value = value;
     }
@@ -59,7 +59,7 @@ const lines = computed<CodeBlockLine[]>(() =>
                 />
             </header>
             <div class="fb-inspector__bar">
-                <SegmentedControl
+                <ViewSwitch
                     :model-value="scope"
                     :options="scopeOptions"
                     size="xs"

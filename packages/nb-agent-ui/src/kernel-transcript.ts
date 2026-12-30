@@ -20,7 +20,7 @@ import {causeLine} from "./cause";
 import {errorResumeState} from "./continue-codes";
 import {agentRef} from "./text";
 import type {AgentTextKey} from "./text";
-import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ModelSwitchView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
+import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, ErrorDetailView, JsonValue, MessageView, ModelSwitchView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
 
 export type KernelTranscriptProblem = {readonly source: string; readonly reason: string};
 
@@ -228,6 +228,16 @@ const RETRYABLE_KINDS = new Set(["network", "rate_limit", "provider"]);
 /** 不变成消息、也不影响别的状态的内核事件。列出来是为了和“认不出”分开：认不出的记问题。 */
 const IGNORED = new Set(["sessionCreated", "turnStarted", "toolsAnnounced", "modelEnded", "profileChanged", "approvalRemembered", "extensionFailed", "reactionLimit"]);
 const USAGE_EVENTS = new Set(["assistant", "modelEnded", "modelFailed"]);
+
+/** `modelFailed` 里给排查的人看的几样，原样交出；都没有时没有详情。 */
+function failureDetail(data: JsonRecord): ErrorDetailView | null {
+    const status = numberField(data, "status");
+    const code = stringField(data, "code");
+    const message = stringField(data, "message");
+    if (status === null && code === null && message === null) return null;
+    const request = numberField(data, "request");
+    return {...(status === null ? {} : {status}), ...(code === null ? {} : {code}), ...(message === null ? {} : {message}), ...(request === null ? {} : {request})};
+}
 
 /**
  * 运行收口的错误块文字：内核与守卫写的码用自己的说法；其余按原因写（`cause.ts`），状态码是这次运行最后一条对话请求失败时带的
@@ -526,6 +536,8 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
      * 只有紧挨着收口的那一条才算，上下文溢出先写一条不带 `retry` 的失败再压缩续跑，不是收口原因。
      */
     let lastFailure: Cause | null = null;
+    /** 与 `lastFailure` 同一条失败的技术细节，错误气泡的“详情”用。只在 `lastFailure` 不为 null 时有意义，所以不另外清。 */
+    let lastFailureDetail: ErrorDetailView | null = null;
     /** “重发中”这一段（带 `retry` 的对话请求失败起，到这一轮有结果止）；`run().retry` 读时与状态帧的等待时刻合并。 */
     let retrySegment: RetrySegment | null = null;
     /** 状态帧里的重发等待；与路径事件是两路输入，到达先后不定。 */
@@ -656,7 +668,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         // 只有记过 `modelStarted` 的序号才是真发出去的请求（拦截层直接交回的回复也带序号，但没有请求）。
         const request = numberField(data, "request");
         const sent = request !== null && purposes.has(request);
-        return {kind: "assistant", id, timestamp, status, text, thinking, model: stringField(data, "model") ?? "", toolCalls, contentOmitted: false, ...(view === null ? {} : {usage: view}), ...(sent ? {request} : {})};
+        return {kind: "assistant", id, timestamp, status, text, thinking, model: stringField(data, "model") ?? "", toolCalls, contentOmitted: false, ...(view === null ? {} : {usage: view}), ...(sent ? {request} : {}), ...(stringField(data, "effort") === null ? {} : {effort: stringField(data, "effort")!})};
     };
 
     const contextOf = (data: JsonRecord): void => {
@@ -831,6 +843,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 settleRequest(request);
                 // 原因按请求号对上：`modelFailed` 不带用途，上面按 `modelStarted` 回查；压缩与审批请求的失败不进来，原因为 null。
                 lastFailure = causeOf(data);
+                lastFailureDetail = failureDetail(data);
                 const retry = isRecord(data.retry) ? statusRetryOf(data.retry) : null;
                 // 不带 retry 的失败（上下文溢出转去压缩续跑，或收口前的最后一次）：这条请求已经落定，不再重发，上一次 503 留下的重发段到此为止，
                 // 否则压缩期间气泡与状态栏还写“正在重发”。
@@ -867,6 +880,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 const reason = stringField(data, "reason");
                 const compactRun = runKind === "compact";
                 const failure = lastFailure;
+                const detail = lastFailureDetail;
                 lastFailure = null;
                 retrySegment = null;
                 openRun = null;
@@ -901,7 +915,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                     const error = isRecord(data.error) ? data.error : {};
                     // 状态码只借这次运行自己最后一条对话请求的失败，类别对不上（运行不是死在模型请求上）时不借。
                     const status = failure !== null && failure.kind === (stringField(error, "kind") ?? "local") ? failure.status : undefined;
-                    logged.push({kind: "error", id, timestamp: at, message: errorText(error, pinned(), status), retryable: RETRYABLE_KINDS.has(stringField(error, "kind") ?? "")});
+                    logged.push({kind: "error", id, timestamp: at, message: errorText(error, pinned(), status), retryable: RETRYABLE_KINDS.has(stringField(error, "kind") ?? ""), ...(detail !== null && failure !== null && failure.kind === (stringField(error, "kind") ?? "local") ? {detail} : {})});
                 }
                 return;
             }

@@ -19,6 +19,11 @@ const emit = defineEmits<{
     (e: "update:expanded", expanded: boolean): void;
 }>();
 
+defineSlots<{
+    /** 摘要的文字，缺省是 `label`；调用方要让其中一段在窄处先省时自己画。 */
+    default?: () => unknown;
+}>();
+
 const {t} = useAgentText();
 </script>
 
@@ -31,7 +36,7 @@ const {t} = useAgentText();
     >
         <Spinner v-if="props.running" size="sm" :label="t('turn.running')" class="agent-chain-summary__icon" />
         <span v-else :class="[props.icon, 'agent-chain-summary__icon']" aria-hidden="true" />
-        <span class="agent-chain-summary__label">{{ props.label }}</span>
+        <span class="agent-chain-summary__label"><slot>{{ props.label }}</slot></span>
         <span v-if="props.alert" class="agent-chain-summary__alert">{{ props.alert }}</span>
         <span class="i-lucide-chevron-right agent-chain-summary__chevron" aria-hidden="true" />
     </button>

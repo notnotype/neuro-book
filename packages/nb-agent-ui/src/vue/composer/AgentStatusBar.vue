@@ -154,8 +154,8 @@ const textOf = (item: StatusLineItem): string => builtinText(item.id) ?? text(it
 // ─── 窄时收项 ───────────────────────────────────────────────────────────
 
 /** 状态栏的左右内边距、项之间的间距、“…”占的宽度：与下面的样式一致。 */
-const PADDING = 24;
-const GAP = 6;
+const PADDING = 4;
+const GAP = 8;
 const MORE_WIDTH = 16;
 
 const barRef = ref<HTMLElement | null>(null);
@@ -374,28 +374,38 @@ const menuItems = computed<ContextMenuItem[]>(() => [
 </template>
 
 <style scoped>
-/* 与输入框外框 `.acv-composer__frame` 严格等宽齐缘（0px 外溢），内留 12px 水平内边距与底部芯片齐平；窄屏收拢次要遥测项（P0-8）。 */
+/* 与输入框外框 `.acv-composer__frame` 严格等宽齐缘（0px 外溢），两端的字与外框的边对齐。 */
 .acv-status {
     container-type: inline-size;
     position: relative;
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     width: calc(100% - 24px);
     max-width: var(--acv-column-max, 780px);
     min-width: 0;
-    height: 24px;
+    height: 28px;
     margin-inline: auto;
-    padding: 0 12px;
+    padding: 0 2px;
     color: var(--text-muted);
     font-size: var(--text-2xs);
     white-space: nowrap;
 }
 
+/* 右边相邻两项之间一道细线，画在间距里，不占宽度（收起的项脱离文档流，不画）。 */
+.acv-status__right .acv-status__slot:not(.is-collapsed, .is-empty) ~ .acv-status__slot:not(.is-collapsed, .is-empty)::before {
+    position: absolute;
+    top: calc(50% - 4px);
+    left: -4px;
+    width: 1px;
+    height: 9px;
+    background: color-mix(in srgb, var(--text-main) 14%, transparent);
+    content: "";
+}
+
+/* 模型在输入框的触发器上已经写着，窄时先收它；用量与费用一直在，放不下时由脚本收进“…”。 */
 @container (max-width: 440px) {
-    .acv-status__slot[data-status-item="usage"],
-    .acv-status__slot[data-status-item="cost"],
     .acv-status__slot[data-status-item="model"] {
         display: none;
     }
@@ -407,7 +417,7 @@ const menuItems = computed<ContextMenuItem[]>(() => [
     min-width: 0;
     flex: 1;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     /* 裁剪的边往外让一点：圆环能点，焦点环（往外 3px）与提醒动作的悬停底色（往外 4px）要看得见；四边各让 4px，内容盒的位置不变。 */
     margin: -4px;
     padding: 4px;
@@ -419,7 +429,7 @@ const menuItems = computed<ContextMenuItem[]>(() => [
     /* 不收缩：量到的就是它要的宽。放不下时只有宿主提醒那一组被压（它的 `max-width` 由脚本按剩余宽度给）。 */
     flex-shrink: 0;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
 }
 
 /*
@@ -548,10 +558,11 @@ const menuItems = computed<ContextMenuItem[]>(() => [
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
 }
 
 .acv-status__slot {
+    position: relative;
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;

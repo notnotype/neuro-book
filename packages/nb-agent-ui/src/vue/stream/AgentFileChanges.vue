@@ -50,9 +50,6 @@ function showRemoved(file: FileChangeView): boolean {
 
 <template>
     <div class="agent-file-changes">
-        <span class="agent-file-changes__head">
-            <span class="i-lucide-file-diff agent-file-changes__icon" aria-hidden="true" />{{ t("fileChanges.title", {count: props.files.length}) }}
-        </span>
         <button
             v-for="file in visibleFiles"
             :key="file.path"
@@ -61,9 +58,11 @@ function showRemoved(file: FileChangeView): boolean {
             :title="file.path"
             @click="emit('open', file.path)"
         >
+            <span class="i-lucide-file-diff agent-file-changes__icon" aria-hidden="true" />
             <span class="agent-file-changes__name">{{ labels.get(file.path) }}</span>
+            <span v-if="showAdded(file) || showRemoved(file)" class="agent-file-changes__sep" aria-hidden="true" />
             <span v-if="showAdded(file)" class="agent-file-changes__added">+{{ file.added }}</span>
-            <span v-if="showRemoved(file)" class="agent-file-changes__removed">-{{ file.removed }}</span>
+            <span v-if="showRemoved(file)" class="agent-file-changes__removed">−{{ file.removed }}</span>
         </button>
         <button
             v-if="hiddenCount > 0"
@@ -79,56 +78,55 @@ function showRemoved(file: FileChangeView): boolean {
 </template>
 
 <style scoped>
-/*
- * 轮末的一行文件条，注意力低于回复气泡：没有外框与底色，标签只有细分隔线；
- * 宽度随内容，宽屏下不拉满整行。
- */
+/* 一个文件一枚胶囊，放在气泡外面（AgentTurnFoot）；宽度随内容，几个时换行。 */
 .agent-file-changes {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
     max-width: 100%;
     font-size: var(--text-2xs);
-}
-
-.agent-file-changes__head {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-right: 2px;
-    color: var(--text-muted);
-    white-space: nowrap;
 }
 
 .agent-file-changes__icon {
     flex-shrink: 0;
     width: 12px;
     height: 12px;
+    color: var(--text-muted);
 }
 
 .agent-file-changes__chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
     max-width: 100%;
-    height: 20px;
-    padding: 0 6px;
-    border: var(--border-w, 1px) solid var(--divider);
-    border-radius: var(--radius-control);
+    height: 22px;
+    padding: 0 7px 0 6px;
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--border-color) 88%, transparent);
+    border-radius: var(--radius-button-sm);
+    background: var(--surface-elevated, var(--bg-input));
     color: var(--text-secondary);
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    transition: border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .agent-file-changes__chip:hover {
-    background: var(--bg-hover);
+    border-color: var(--border-strong);
     color: var(--text-main);
+}
+
+.agent-file-changes__sep {
+    flex: none;
+    width: 1px;
+    height: 10px;
+    background: var(--divider);
 }
 
 .agent-file-changes__name {
     min-width: 0;
+    color: var(--text-main);
+    font-weight: var(--weight-medium);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -137,7 +135,6 @@ function showRemoved(file: FileChangeView): boolean {
 .agent-file-changes__added,
 .agent-file-changes__removed {
     flex-shrink: 0;
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
 }
 
