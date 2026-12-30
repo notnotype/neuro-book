@@ -1,0 +1,17 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "focus-mode-r1",
+    "ackId": "20261230T161147019Z-5815c192",
+    "answers": [
+        "20261230T160952124Z-13ae5095"
+    ],
+    "through": "20261230T160952124Z-13ae5095",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t21-prose-marks/README.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t21-prose-marks/proposal.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t21-prose-marks/design-notes.md"
+    ],
+    "ackedAt": "2026-12-30T16:11:47.019Z"
+}
