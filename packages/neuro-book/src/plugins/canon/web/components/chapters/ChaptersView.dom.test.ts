@@ -183,7 +183,7 @@ describe("ChaptersView", () => {
         expect(en.row("chapter:2").get("[data-chapter-words]").text()).toBe("52 words");
     });
 
-    it("行尾字数：读到的写数字，读不出来写“—”，还没读的是占位小条", () => {
+    it("字数：读到的写数字，读不出来写“—”，还没读的是占位小条", () => {
         const {row} = view({counts: {"1": {kind: "ready", words: 5}, "2": {kind: "unavailable"}}});
         expect(row("chapter:1").get("[data-chapter-words]").text()).toBe("5 字");
         expect(row("chapter:2").get("[data-chapter-words]").text()).toBe("—");
@@ -346,7 +346,7 @@ describe("ChaptersView", () => {
         expect([wrapper.findAll("[data-chapter-beats]").length, wrapper.findAll("[data-chapter-digest]").length]).toEqual([0, 0]);
     });
 
-    it("查找：章名、章号（没有空格、中文数字）、卷名与拍点都找得到；命中的章画成一行，不画针脚；清掉以后回到原来的折叠", async () => {
+    it("查找：章名、章号（没有空格、中文数字）、卷名与拍点都找得到；命中的章画成一行，不写拍数；清掉以后回到原来的折叠", async () => {
         const {wrapper, rows, row} = view({collapsed: ["group:/卷一"], digests: beats, active: "3"});
         await wrapper.get("[data-chapters-find]").trigger("click");
         const input = wrapper.get<HTMLInputElement>("input[data-chapters-find-input]");
@@ -505,26 +505,21 @@ describe("ChaptersView", () => {
 });
 
 describe("拍点", () => {
-    it("一针一拍各在原位；点针、点清单里的一拍都发 beat（章与那一拍），不打开这一章本身", async () => {
-        const {wrapper, row} = view({active: "1", digests: beats});
-        const stitches = row("chapter:1").findAll("[data-chapter-stitch]");
-        expect(stitches.map((stitch) => stitch.attributes("data-written"))).toEqual(["", undefined, undefined, undefined]);
-        await stitches[2]!.trigger("click");
-        await row("chapter:1").findAll("[data-chapter-beat]")[0]!.trigger("click");
-        expect(wrapper.emitted("beat")).toEqual([["1", beats["1"].list[2]], ["1", beats["1"].list[0]]]);
-        expect(wrapper.emitted("open")).toBeUndefined();
+    it("圆环旁写还差几拍，都写完了另有说法，读屏名是写了几拍、共几拍；没有拍的章只有字数", () => {
+        const done = {beats: 2, written: 2, line: "", list: beats["2"].list.map((beat) => ({...beat, written: true}))};
+        const {row} = view({active: "1", digests: {"1": beats["1"], "2": {...done, beats: done.list.length, written: done.list.length}}});
+        const mark = (id: string) => row(`chapter:${id}`).find("[data-chapter-beats-mark]");
+        expect([mark("1").text(), mark("2").text()]).toEqual(["还差 3 拍", "拍都写了"]);
+        expect(mark("1").attributes("aria-label")).toBe("第1回的拍点，已写 1 拍，共 4 拍");
+        expect(mark("3").exists()).toBe(false);
+        expect(row("chapter:3").findAll("[data-chapter-words]")).toHaveLength(1);
     });
 
-    it("指到一针，清单里对应的一拍亮起；指到一拍，对应的针亮起；离开就灭", async () => {
-        const {row} = view({active: "1", digests: beats});
-        const lit = (selector: string) => row("chapter:1").findAll(selector).map((item) => item.attributes("data-lit") !== undefined);
-        await row("chapter:1").findAll("[data-chapter-stitch]")[1]!.trigger("pointerenter");
-        expect(lit("[data-chapter-beat]")).toEqual([false, true, false, false]);
-        await row("chapter:1").get("[data-chapter-stitch]").element.parentElement!.parentElement!.dispatchEvent(new Event("pointerleave"));
-        await flushPromises();
-        expect(lit("[data-chapter-beat]")).toEqual([false, false, false, false]);
-        await row("chapter:1").findAll("[data-chapter-beat]")[3]!.trigger("pointerenter");
-        expect(lit("[data-chapter-stitch]")).toEqual([false, false, false, true]);
+    it("点清单里的一拍发 beat（章与那一拍），不打开这一章本身", async () => {
+        const {wrapper, row} = view({active: "1", digests: beats});
+        await row("chapter:1").findAll("[data-chapter-beat]")[2]!.trigger("click");
+        expect(wrapper.emitted("beat")).toEqual([["1", beats["1"].list[2]]]);
+        expect(wrapper.emitted("open")).toBeUndefined();
     });
 
     it("点别章的拍数就地偷看：清单展开、铺浅底，不换当前章也不发 open；再点收起。键盘用左右键", async () => {
@@ -546,7 +541,7 @@ describe("拍点", () => {
         expect(row("chapter:2").attributes("data-look")).toBeUndefined();
     });
 
-    it("超过五拍才有“展开全部 N 拍”，点了变成“收成 5 行”；只给了拍数的来源画针、没有清单", async () => {
+    it("超过五拍才有“展开全部 N 拍”，点了变成“收成 5 行”；只给了拍数的来源写得出还差几拍、没有可点的清单", async () => {
         const many = {beats: 7, written: 7, line: "", list: Array.from({length: 7}, (_, at) => ({id: String(at), text: `拍${String(at)}`, written: true}))};
         const {wrapper, row} = view({active: "1", digests: {"1": many}});
         const all = row("chapter:1").get("[data-chapter-beats-all]");
@@ -554,7 +549,7 @@ describe("拍点", () => {
         await all.trigger("click");
         expect([all.text(), all.attributes("aria-expanded")]).toEqual(["收成 5 行", "true"]);
         await wrapper.setProps({digests: {"1": {beats: 3, written: 2, line: "甲；乙"}}});
-        expect(row("chapter:1").findAll("[data-chapter-stitch]").map((stitch) => stitch.attributes("data-written"))).toEqual(["", "", undefined]);
+        expect(row("chapter:1").get("[data-chapter-beats-mark]").text()).toBe("还差 1 拍");
         expect(row("chapter:1").find("[data-chapter-beats-toggle]").exists()).toBe(false);
     });
 
