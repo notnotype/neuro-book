@@ -75,7 +75,7 @@ beforeEach(async () => {
     seen.length = 0;
     tmp = await createTestTmpRoot("neuro-book-markdown", "annotations");
     // 写设置时由那一层的拥有者核对声明，所以服务端与项目实例也要有这两个插件的描述。
-    const declared: ReadonlyArray<PluginDefinition> = [definitionAt("server", descriptor), {id: "test.time", contributions: [timeKind.settingContribution], entries: []}];
+    const declared: ReadonlyArray<PluginDefinition> = [definitionAt("server", descriptor, undefined), {id: "test.time", contributions: [timeKind.settingContribution], entries: []}];
     world = await settingsWorld(tmp, declared);
     await world.project(1, declared);
 });
@@ -226,7 +226,7 @@ describe("随手开关与设置", () => {
     it("藏一类、只看一类、恢复，只影响这个标签页；另一个分屏照旧", async () => {
         const venue = await start([timePlugin()]);
         const left = await show(venue, "a.md");
-        venue.area.groups.split(venue.area.groups.activeGroup.value, "row");
+        venue.area.groups.split(venue.area.groups.activeGroup.value, "right");
         const right = await show(venue, "b.md");
         await left.settledTo(["三更", "三更"]);
         await right.settledTo(["三更"]);
