@@ -56,7 +56,7 @@ export const MarkdownRuby = Mark.create({
         return [{tag: "ruby", contentElement: (dom) => (dom as HTMLElement).querySelector(".nb-ruby-base") ?? (dom as HTMLElement)}];
     },
     renderHTML({mark, HTMLAttributes}) {
-        return ["ruby", mergeAttributes(HTMLAttributes, {class: "nb-ruby"}), ["span", {class: "nb-ruby-base"}, 0], ["rt", {class: "nb-ruby-text", contenteditable: "false"}, String(mark.attrs.text ?? "")]];
+        return ["ruby", mergeAttributes(HTMLAttributes, {class: "nb-ruby", "data-reading": String(mark.attrs.text ?? "")}), ["span", {class: "nb-ruby-base"}, 0], ["rt", {class: "nb-ruby-text", contenteditable: "false"}, String(mark.attrs.text ?? "")]];
     },
     addCommands() {
         return {

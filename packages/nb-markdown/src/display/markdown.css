@@ -298,30 +298,40 @@
 }
 
 /*
- * 编辑器里的注音：行内的一格，字与读音叠在同一格里，读音贴着格顶居中。原生的 `display: ruby` 会让 Chrome 把一行里最后一个注音的末尾当成
+ * 编辑器里的注音：行内块，读音绝对定位在基底上方居中。原生的 `display: ruby` 会让 Chrome 把一行里最后一个注音的末尾当成
  * 行尾，Home、End 与 Shift 加它们的选区在含注音的行里到不了真正的行首行尾（在没有 ProseMirror 的普通 contenteditable 里
- * 同样复现，见 docs/specs/workbench/markdown-editing.md 输出 27）。行内的格子是原子的行内盒，没有这个问题，折行段落里行尾的
+ * 同样复现，见 docs/specs/workbench/markdown-editing.md 输出 27）。行内块是原子的行内盒，没有这个问题，折行段落里行尾的
  * 光标也仍画在这一行的末尾。只读显示不用改：那里没有光标。
- * 格子的宽度取字与读音里宽的那个，读音两边各留一点：挨着的两个字各自注音、读音又比字宽时，两段读音不叠在一起。
+ * 挨着的两个字各自注音、读音又比字宽时，两段读音会叠在一起：`::before` 是一份看不见、不占高的读音，把块撑到读音那么宽，两边再
+ * 各留一点。不改成格子：字成了块级，跨过注音选字时文字里会多出换行。
  * 排版与原生相近：读音不撑高行，基底顶上留 3px 让读音与上一行隔开（原生每个注音行高约多 6px）。代价是很长的基底（整句）
  * 不再跟着折行，整个注音块掉到下一行；注音通常只给词，不处理。
  */
 .nb-markdown.ProseMirror ruby {
-    display: inline-grid;
-    justify-items: center;
+    display: inline-block;
+    position: relative;
     padding-top: 3px;
     max-width: 100%;
+    text-align: center;
 }
 
-.nb-markdown.ProseMirror ruby > * {
-    grid-area: 1 / 1;
+.nb-markdown.ProseMirror ruby::before {
+    content: attr(data-reading);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    padding-inline: 0.2em;
+    font-size: 0.7em;
+    white-space: nowrap;
 }
 
 .nb-markdown.ProseMirror ruby > .nb-ruby-text {
+    position: absolute;
+    top: 0;
+    left: 50%;
     display: block;
-    align-self: start;
-    margin-top: -3px;
-    padding-inline: 0.2em;
+    transform: translateX(-50%);
     white-space: nowrap;
     line-height: 1;
 }
