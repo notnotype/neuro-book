@@ -80,7 +80,7 @@ function mediaOf(scene: MediaScene = {}) {
     return {media, uploads, searches};
 }
 
-function harness(markdown: string, options: {readonly readonly?: boolean; readonly media?: MarkdownMedia | null; readonly picker?: StickerPicker} = {}) {
+function harness(markdown: string, options: {readonly readonly?: boolean; readonly media?: MarkdownMedia | null; readonly picker?: StickerPicker; readonly contributed?: ReturnType<EditorMenus["contributed"]>} = {}) {
     const scroller = document.createElement("div");
     const element = document.createElement("div");
     scroller.append(element);
@@ -123,7 +123,7 @@ function harness(markdown: string, options: {readonly readonly?: boolean; readon
         has: () => false,
         execute: () => undefined,
         keyLabel: (keybinding: string) => keybinding,
-        contributed: () => [],
+        contributed: () => options.contributed ?? [],
         runContributed: () => undefined,
         toolbarVisible: ref(true),
         toolbarPlacement: ref("full"),
@@ -312,6 +312,34 @@ describe("选区菜单里的链接按钮（输出 6、52）", () => {
         await flushPromises();
         expect(promptInput().value).toBe("a.md");
         expect(document.querySelector("[data-markdown-selection-menu]")).toBeNull();
+    });
+});
+
+describe("选区菜单的一行（输出 6）", () => {
+    const open = async (options: Parameters<typeof harness>[1] = {}) => {
+        const context = harness("甲乙丙丁\n", options);
+        context.scroller.dispatchEvent(new Event("pointerdown", {bubbles: true}));
+        context.editor.commands.setTextSelection(find(context.editor, "甲乙"));
+        window.dispatchEvent(new Event("pointerup"));
+        await flushPromises();
+        return context;
+    };
+    const items = (): string[] => [...document.querySelectorAll<HTMLElement>("[data-selection-item]")].map((element) => element.dataset.selectionItem!);
+
+    it("格式项全部直接在这一行上，按段落样式、字形、链接与颜色、注音批注的次序，插件贡献的在末尾；没装正文 AI 时没有改写", async () => {
+        await open({contributed: [[{id: "x.lookup", label: "查设定", icon: "i-lucide-search", enabled: true}]] as unknown as ReturnType<EditorMenus["contributed"]>});
+        expect(items()).toEqual(["block", "bold", "italic", "strike", "code", "link", "text-color", "highlight", "ruby", "comment", "clear-format", "contributed:x.lookup"]);
+        expect(document.querySelector("[data-selection-more], [data-inline-ai-entry]")).toBeNull();
+    });
+
+    it("按格式按钮：执行一次，焦点留在正文、菜单还在", async () => {
+        const {editor, ran} = await open();
+        document.querySelector<HTMLButtonElement>("[data-selection-item='strike'] button")!.click();
+        await flushPromises();
+        expect(ran.map(({action}) => action)).toEqual(["strike"]);
+        expect(editor.getHTML()).toContain("<s>甲乙</s>");
+        expect(editor.isFocused).toBe(true);
+        expect(items()).toContain("strike");
     });
 });
 

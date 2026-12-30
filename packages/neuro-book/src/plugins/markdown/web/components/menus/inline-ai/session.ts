@@ -1,20 +1,23 @@
 /**
- * 正文里一次 AI 改稿的过程（docs/specs/workbench/inline-ai.md 输出 3 到 9）：写要求、边写边看、对照着收下。草稿怎么画在正文里、怎么写进文档
- * 归 `@notnotype/nb-markdown/editor` 的 `inline-draft`；这里只管先后：发一次生成、记住写过的几版、收尾与作废。
+ * 正文里一次 AI 改稿的过程（docs/specs/workbench/inline-ai.md 输出 3 到 9）：写要求、边写边看、对照着收下。改动怎么算、怎么写进文档归
+ * `@notnotype/nb-markdown/editor` 的 `inline-draft`，画在浮着的改写框里（`MarkdownInlineAi.vue`）；这里只管先后：发一次生成、记住写过的几版、收尾与作废。
  *
  * 编辑器里的草稿会从外面没掉（换文档时控件收掉它、撤销或磁盘重载动到了盖着的原文），所以这里不自己认为草稿还在：每次事务后看一眼，没了就
  * 停下生成、回到 `idle`。
  */
 
-import {applyInlineDraft, closeInlineDraft, inlineDraft, inlineDraftSource, openInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
+import {applyInlineDraft, closeInlineDraft, decideInlineDraft, inlineDraft, inlineDraftSource, openInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
 import type {InlineDraftView} from "@notnotype/nb-markdown/editor";
 import type {Editor} from "@tiptap/core";
+import type {Node as PMNode} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
 import {computed, onScopeDispose, reactive, ref, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import {INLINE_AFTER_CHARS, INLINE_BEFORE_CHARS, INLINE_INSTRUCTION_MAX, INLINE_SELECTION_MAX} from "nbook/plugins/inline-ai/shared/contracts";
 import type {InlineAiService, InlineBeat, InlineChapter, InlineFailure, InlineRequest} from "nbook/plugins/inline-ai/shared/contracts";
+
+import {cautionFor} from "./caution";
 
 export type InlineTask = InlineRequest["task"];
 export type InlineContextId = "beats" | "knowing" | "foreshadows";
@@ -41,15 +44,29 @@ export interface OpenInline {
     readonly start?: boolean;
 }
 
+/** 范围碰到的几段的文字；写新稿时光标所在的一段是空的，就看它前面有字的那一段。 */
+function paragraphsAt(doc: PMNode, {from, to}: InlineDraftView): readonly string[] {
+    const found: string[] = [];
+    doc.nodesBetween(from, to, (node) => {
+        if (node.isTextblock) found.push(node.textContent);
+        return !node.isTextblock;
+    });
+    if (from !== to || found.some((text) => text !== "")) return found;
+    let before = "";
+    doc.nodesBetween(0, from, (node) => {
+        if (node.isTextblock && node.textContent !== "") before = node.textContent;
+        return !node.isTextblock;
+    });
+    return [before];
+}
+
 export function createInlineAiSession(options: {
     readonly editor: () => Editor | null;
-    readonly service: InlineAiService;
+    /** 没装那个插件时为 null，什么都开不了。 */
+    readonly service: InlineAiService | null;
     readonly chapter: Readonly<Ref<InlineChapter | null>>;
-    /** 界面放进这个元素；它作为挂件排在正文里。 */
-    readonly host: HTMLElement;
-    readonly labels: () => {readonly accept: string; readonly reject: string};
 }) {
-    const {service, chapter, host} = options;
+    const {service, chapter} = options;
     const phase = ref<"idle" | InlineDraftView["phase"]>("idle");
     const task = ref<InlineTask>("rewrite");
     const beat = shallowRef<InlineBeat | null>(null);
@@ -59,6 +76,8 @@ export function createInlineAiSession(options: {
     const at = ref(0);
     const failure = ref<InlineFailure | null>(null);
     const tooLong = ref(false);
+    /** 要改的字所在的几段（写新稿时是接在后面的那一段）：按它判断有没有要留意的事。 */
+    const paragraphs = shallowRef<readonly string[]>([]);
     /** 编辑器里的草稿此刻的样子：几处改动、收下了几处。 */
     const view = shallowRef<InlineDraftView | null>(null);
     /** 刚写进文档的一次：撤回条据此出现；此后作者再改一个字（或撤回了）就没了，那时撤销退回的已经不是这一次。 */
@@ -77,8 +96,8 @@ export function createInlineAiSession(options: {
         return id === "knowing" ? source.knowing.value.map((item) => item.text) : source.foreshadows.value;
     };
     const contexts = computed(() => INLINE_CONTEXTS.map((id) => ({id, count: items(id).length, on: chosen[id]})).filter((item) => item.count > 0));
-    /** 提醒一行：在场的人里头一件还不知道的事；作者关掉“人物知情”就不提醒。 */
-    const caution = computed(() => (chosen.knowing ? items("knowing")[0] ?? null : null));
+    /** 提醒一行：只在这几段真的碰到在场的人还不知道的事时有；作者关掉“人物知情”就不提醒。 */
+    const caution = computed(() => (chosen.knowing ? cautionFor(chapter.value?.knowing.value ?? [], {paragraphs: paragraphs.value, beat: beat.value}) : null));
 
     function stopRunning(): void {
         running?.abort();
@@ -127,15 +146,16 @@ export function createInlineAiSession(options: {
     /** 从此刻的选区（或光标）开一份草稿；开不了（选区里没有文字、在代码块里）返回 false。 */
     function open(request: OpenInline): boolean {
         const editor = options.editor();
-        if (editor === null || !editor.isEditable) return false;
+        if (service === null || editor === null || !editor.isEditable) return false;
         idle();
-        if (!openInlineDraft(editor, {host, labels: options.labels(), kind: request.task === "rewrite" ? "rewrite" : "insert"})) return false;
+        if (!openInlineDraft(editor, {kind: request.task === "rewrite" ? "rewrite" : "insert"})) return false;
         forgetApplied();
         phase.value = "prompt";
         task.value = request.task;
         beat.value = request.beat ?? null;
         instruction.value = request.instruction ?? "";
         view.value = inlineDraft(editor.state);
+        paragraphs.value = paragraphsAt(editor.state.doc, view.value!);
         tooLong.value = (inlineDraftSource(editor.state, {before: 0, after: 0})?.selection.length ?? 0) > INLINE_SELECTION_MAX;
         if (request.start === true) void generate();
         return true;
@@ -160,8 +180,8 @@ export function createInlineAiSession(options: {
     /** 写一版。`refine` 是在此刻这一版上接着改的要求；不给就按原来的要求写（已有一版时让模型写得不一样）。 */
     async function generate(refine = ""): Promise<void> {
         const editor = options.editor();
-        const source = editor === null ? null : inlineDraftSource(editor.state, {before: INLINE_BEFORE_CHARS, after: INLINE_AFTER_CHARS});
-        if (editor === null || source === null || running !== null || tooLong.value) return;
+        const source = service === null || editor === null ? null : inlineDraftSource(editor.state, {before: INLINE_BEFORE_CHARS, after: INLINE_AFTER_CHARS});
+        if (service === null || editor === null || source === null || running !== null || tooLong.value) return;
         const mine = new AbortController();
         running = mine;
         failure.value = null;
@@ -220,6 +240,12 @@ export function createInlineAiSession(options: {
         show(editor, next);
     }
 
+    /** 改一处的取舍；`accepted` 为假是保留原文。 */
+    function decide(hunk: number, accepted: boolean): void {
+        const editor = options.editor();
+        if (editor !== null) decideInlineDraft(editor, hunk, accepted);
+    }
+
     /** 不要了：正文回到打开之前的样子。 */
     function close(): void {
         const editor = options.editor();
@@ -267,6 +293,7 @@ export function createInlineAiSession(options: {
         generate,
         stop,
         step,
+        decide,
         close,
         accept,
         undo,

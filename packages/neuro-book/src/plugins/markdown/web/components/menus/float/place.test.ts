@@ -1,0 +1,69 @@
+/** 选区菜单与改写框摆在哪（docs/specs/workbench/markdown-editing.md 输出 7、docs/specs/workbench/inline-ai.md 输出 3）。 */
+import {describe, expect, it} from "bun:test";
+
+import {cardRoom, cardSide, cardSpan, cardTop, EDGE, placeMenu, scrollForCard} from "./place";
+import type {Anchor, Area} from "./place";
+
+const area: Area = {width: 1100, height: 780};
+const column = {left: 280, width: 568};
+const menu = {width: 480, height: 36};
+const line = (top: number, left = 280): Anchor => ({left, top, bottom: top + 24});
+
+describe("选区菜单", () => {
+    it("贴在选区上面；顶上放不下就到下面，两种都不盖住选中的字", () => {
+        const above = placeMenu(line(300), area, menu);
+        expect(above).toEqual({left: 272, top: 256, side: "above"});
+        const below = placeMenu(line(20), area, menu);
+        expect(below.side).toBe("below");
+        expect(below.top).toBeGreaterThan(44);
+    });
+
+    it("靠左右边缘时收在稿面里；选区把整个稿面占满时仍看得见", () => {
+        expect(placeMenu(line(300, 0), area, menu).left).toBe(EDGE);
+        expect(placeMenu(line(300, 1080), area, menu).left).toBe(area.width - menu.width - EDGE);
+        const {top} = placeMenu({left: 280, top: -2000, bottom: 5000}, area, menu);
+        expect(top).toBeGreaterThanOrEqual(0);
+        expect(top + menu.height).toBeLessThan(area.height);
+    });
+});
+
+describe("改写框", () => {
+    it("缺省在选区下面；近底时翻到上面，长高时底边不动、往上长", () => {
+        expect(cardSide(line(300), area)).toBe("below");
+        expect(cardTop(line(300), area, "below", 44)).toBe(cardTop(line(300), area, "below", 200));
+        const low = line(700);
+        expect(cardSide(low, area)).toBe("above");
+        expect(cardTop(low, area, "above", 44) + 44).toBe(cardTop(low, area, "above", 200) + 200);
+        expect(cardTop(low, area, "above", 200) + 200).toBeLessThan(low.top);
+    });
+
+    it("高不过选区到边缘的距离，长稿在里面滚，不盖住选中的字", () => {
+        const low = line(700);
+        const height = cardRoom(low, area, "above");
+        expect(cardTop(low, area, "above", height)).toBeGreaterThanOrEqual(0);
+        expect(cardTop(low, area, "above", height) + height).toBeLessThan(low.top);
+    });
+
+    it("比版心两边各宽一点；窄编辑区里收在稿面里，版心很宽时不跟着拉长、跟着选中的字", () => {
+        expect(cardSpan(line(300), column, area)).toEqual({left: 268, width: 592});
+        const narrow: Area = {width: 340, height: 700};
+        expect(cardSpan(line(300, 48), {left: 48, width: 244}, narrow)).toEqual({left: 36, width: 268});
+        const wide = cardSpan(line(300, 900), {left: 20, width: 1800}, {width: 1840, height: 780});
+        expect(wide.width).toBeLessThan(700);
+        expect(Math.abs(wide.left - 900)).toBeLessThan(40);
+    });
+
+    it("上下有一边放得下就不滚稿面；都放不下、或选区不在眼前，滚到放得下为止", () => {
+        expect(scrollForCard(line(300), area)).toBe(0);
+        expect(scrollForCard(line(740), area)).toBe(0);
+        const moved = (anchor: Anchor, within: Area): Anchor => {
+            const by = scrollForCard(anchor, within);
+            return {left: anchor.left, top: anchor.top - by, bottom: anchor.bottom - by};
+        };
+        for (const anchor of [{left: 280, top: 20, bottom: 770}, line(-900), line(2400)]) {
+            const at = moved(anchor, area);
+            expect(at.bottom).toBeGreaterThan(0);
+            expect(cardRoom(at, area, "below")).toBeGreaterThanOrEqual(200);
+        }
+    });
+});

@@ -541,21 +541,16 @@ test.describe("选区菜单", () => {
             probe.remove();
             return value;
         });
-        const surface = page.locator("[data-anchored-popover]");
-        const motion = () => surface.evaluate((element) => ({
-            name: getComputedStyle(element).animationName,
-            easing: getComputedStyle(element).animationTimingFunction,
-            state: element.getAttribute("data-state"),
-            // 定位写在原语外包的那一层上。
-            at: (element.parentElement as HTMLElement).style.transform,
-        }));
+        const surface = page.locator("[data-markdown-float]");
+        const motion = () => surface.evaluate((element) => ({property: getComputedStyle(element).transitionProperty, easing: getComputedStyle(element).transitionTimingFunction.split("), ")[0]!.replace(/\)?$/u, ")"), at: [element.style.left, element.style.top], opacity: Number(getComputedStyle(element).opacity)}));
         await dragSelect(page);
         await expect(selectionMenu(page)).toBeVisible();
         const opened = await motion();
-        expect(opened).toMatchObject({name: "nb-popover-in", easing: easeLayout, state: "open"});
-        // 点到第二段：选区换成那里的光标，菜单淡出，淡出期间不跟着跳。
+        expect(opened).toMatchObject({property: "opacity, transform", easing: easeLayout});
+        expect(opened.opacity).toBeLessThan(1);
+        // 点到第二段：选区换成那里的光标，菜单从此刻的样子淡出，淡出期间不跟着跳。
         await prose(page).locator("p").nth(1).click();
-        expect(await motion()).toMatchObject({name: "nb-popover-out", state: "closed", at: opened.at});
+        expect(await motion()).toMatchObject({property: "opacity, transform", at: opened.at});
         await expect(surface).toHaveCount(0, {timeout: 10_000});
 
         await page.keyboard.press("End");

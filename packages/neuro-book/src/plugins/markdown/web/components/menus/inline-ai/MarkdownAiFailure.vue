@@ -17,8 +17,9 @@ const fixable = computed(() => props.failure === "unconfigured" || props.failure
 
 <template>
     <div class="markdown-ai-failure" role="alert" :data-inline-ai-failure="props.failure">
+        <span class="i-lucide-circle-alert" aria-hidden="true" />
         <span class="min-w-0">{{ text(`ai.failure.${props.failure}`) }}</span>
-        <Button v-if="fixable" size="xs" variant="accent" data-inline-ai-settings @click="emit('settings')">{{ text("ai.settings") }}</Button>
+        <Button v-if="fixable" size="xs" variant="accent" class="markdown-ai-failure__settings" data-inline-ai-settings @click="emit('settings')">{{ text("ai.settings") }}</Button>
     </div>
 </template>
 
@@ -26,10 +27,21 @@ const fixable = computed(() => props.failure === "unconfigured" || props.failure
 .markdown-ai-failure {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--divider);
-    color: var(--status-warning);
+    gap: 7px;
+    padding: 6px 10px 7px 37px;
+    background: color-mix(in srgb, var(--status-danger) 8%, transparent);
+    color: var(--status-danger);
     font-size: var(--text-xs);
+    line-height: 18px;
+}
+
+.markdown-ai-failure > :first-child {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+}
+
+.markdown-ai-failure__settings {
+    margin-inline-start: auto;
 }
 </style>

@@ -1,9 +1,8 @@
 <script setup lang="ts">
-/** 选区浮动菜单（同名 .md）。 */
-import {AnchoredPopover, Button, IconButton} from "@notnotype/nb-ui/components";
-import type {Editor} from "@tiptap/core";
-import {NodeSelection} from "@tiptap/pm/state";
-import {computed, onBeforeUnmount, ref, watch} from "vue";
+/** 选区菜单的那一行（同名 .md）。 */
+import {DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
+import {computed, nextTick, onMounted, ref, useTemplateRef, watch} from "vue";
 
 import {EDITING_ACTIONS, EDITOR_SELECTION_POINT} from "nbook/plugins/editor/shared/contracts";
 import type {EditingActionId, EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
@@ -11,127 +10,137 @@ import type {EditingActionId, EditorEditing, EditorMenus} from "nbook/plugins/ed
 import {usePluginText} from "nbook/shared/use-plugin-text";
 
 import type zhCN from "../../../locales/zh-CN.json";
+import {useMarkdownColors} from "../../colors";
+import {blockMenuItems} from "./block-menu";
 import type {InlineAiAction} from "./inline-ai/entries";
 import MarkdownBlockTypeMenu from "./MarkdownBlockTypeMenu.vue";
 import MarkdownColorButton from "./MarkdownColorButton.vue";
-import {selectionAnchor} from "./selection-anchor";
+import {HIGHLIGHT_COLORS, TEXT_COLORS} from "./palette";
+
+type PromptAction = "ruby" | "comment" | "link";
 
 const props = defineProps<{
-    editor: Editor | null;
-    scroller: HTMLElement | null;
     editing: EditorEditing;
     menus: EditorMenus;
     readonly: boolean;
-    /** 换文档时变：恢复出来的选区不算刚选的（输出 7）。 */
-    binding: string | null;
-    /** 别的弹层（注音的输入框）开着时不显示。 */
-    suspended: boolean;
-    /** 正文里 AI 的几个入口；没有（没装、作者选了“纯手搓”）为 null。 */
-    ai: {readonly shortcut: string; readonly handoff: boolean; /** 写作景里自己占一行。 */ readonly ownRow: boolean} | null;
+    /** 正文里 AI 的入口；没有（没装、作者选了“纯手搓”）为 null。 */
+    ai: {readonly shortcut: string; /** 有写作搭子可以转交。 */ readonly handoff: boolean} | null;
+    /** 这一行最多能有多宽；放不下的从右往左收进“⋯”。 */
+    room: number;
 }>();
-const emit = defineEmits<{(event: "prompt", action: "ruby" | "comment" | "link"): void; (event: "ai", action: InlineAiAction): void}>();
+const emit = defineEmits<{(event: "prompt", action: PromptAction): void; (event: "ai", action: InlineAiAction): void; (event: "refocus"): void}>();
 const text = usePluginText<typeof zhCN>("nbook.markdown");
+const remembered = useMarkdownColors();
+
+/** 要先开卡片的动作：点了不直接执行，由菜单层开卡片。 */
+const PROMPTS: ReadonlySet<string> = new Set<PromptAction>(["ruby", "comment", "link"]);
+
+type Item =
+    | {readonly kind: "block"; readonly key: string}
+    | {readonly kind: "action"; readonly key: string; readonly action: EditingActionId}
+    | {readonly kind: "color"; readonly key: string; readonly action: "text-color" | "highlight"}
+    | {readonly kind: "contributed"; readonly key: string; readonly id: string; readonly label: string; readonly icon: string; readonly enabled: boolean};
+
+const action = (id: EditingActionId): Item => ({kind: "action", key: id, action: id});
+const color = (id: "text-color" | "highlight"): Item => ({kind: "color", key: id, action: id});
+/** 一组一组排（输出 6）；组与组之间只留空。 */
+const groups = computed<ReadonlyArray<readonly Item[]>>(() => [
+    [{kind: "block", key: "block"} as const],
+    [action("bold"), action("italic"), action("strike"), action("code")],
+    [action("link"), color("text-color"), color("highlight")],
+    [action("ruby"), action("comment"), action("clear-format")],
+    props.menus.contributed(EDITOR_SELECTION_POINT).flat().map((entry): Item => ({kind: "contributed", key: `contributed:${entry.id}`, id: entry.id, label: entry.label, icon: entry.icon ?? "i-lucide-puzzle", enabled: entry.enabled})),
+].filter((group) => group.length > 0));
+const items = computed(() => groups.value.flatMap((group) => group.map((item, index) => ({item, lead: index === 0}))));
 
 /**
- * 这些状态只由指针、键盘与编辑器事件推进，不写 ProseMirror 插件视图：换文档时 `plugins` 数组换了，插件视图会全部重建
- * （`MarkdownControl.md`）。`settled` 是“用户选完了”：按下指针或按键时为假，松开时为真，所以拖选中不出现。
+ * 每一项的右缘离这一行左缘多远：先全部画出来量一遍，再决定收哪几项。画出来与收进去在同一帧里，看不到闪。项变了（插件上下线、换了
+ * 显示语言）要重量，量之前为 null、全部画着。
  */
-const settled = ref(false);
-const dismissed = ref(false);
-const composing = ref(false);
-const focused = ref(false);
-const selectionTick = ref(0);
+const edges = ref<readonly number[] | null>(null);
+const row = useTemplateRef<HTMLElement>("row");
+function measure(): void {
+    if (row.value === null) return;
+    edges.value = [...row.value.querySelectorAll<HTMLElement>("[data-selection-item]")].map((element) => element.offsetLeft + element.offsetWidth);
+}
+onMounted(measure);
+watch(() => [items.value.map(({item}) => item.key).join(), props.ai !== null, text("ai.rewrite"), props.menus.title("paragraph")].join("|"), () => {
+    edges.value = null;
+    void nextTick(measure);
+}, {flush: "post"});
 
-const onPointerDown = (): void => {
-    settled.value = false;
-    dismissed.value = false;
-};
-const onPointerUp = (): void => {
-    settled.value = true;
-};
-const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") {
-        dismissed.value = true;
-        return;
-    }
-    settled.value = false;
-};
-const onKeyUp = (): void => {
-    settled.value = true;
-};
-const onCompositionStart = (): void => {
-    composing.value = true;
-};
-const onCompositionEnd = (): void => {
-    composing.value = false;
-};
-// 文档变化本身不收起：点菜单里的粗体也改文档，选区还在，菜单要留着接着用。打字时选区已经没了，由“选区非空”这一条收起。
-const onTransaction = ({transaction}: {transaction: {selectionSet: boolean}}): void => {
-    selectionTick.value += 1;
-    if (transaction.selectionSet) dismissed.value = false;
-};
-const onFocus = (): void => {
-    focused.value = true;
-};
-const onBlur = (): void => {
-    focused.value = false;
-};
+/** 这一行右边的内边距，与“⋯”连它前面的空一共占多宽；和样式里的一致。 */
+const PAD = 4;
+const MORE = 7 + 28;
+const shown = computed(() => {
+    const all = edges.value;
+    if (all === null || (all.at(-1) ?? 0) + PAD <= props.room) return items.value.length;
+    return all.filter((edge) => edge + MORE + PAD <= props.room).length;
+});
+const hidden = computed(() => items.value.slice(shown.value).map(({item}) => item));
 
-function attach(editor: Editor, scroller: HTMLElement): () => void {
-    scroller.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("pointerup", onPointerUp, true);
-    scroller.addEventListener("keydown", onKeyDown, true);
-    scroller.addEventListener("keyup", onKeyUp, true);
-    scroller.addEventListener("compositionstart", onCompositionStart, true);
-    scroller.addEventListener("compositionend", onCompositionEnd, true);
-    editor.on("transaction", onTransaction);
-    editor.on("focus", onFocus);
-    editor.on("blur", onBlur);
-    focused.value = editor.isFocused;
-    return () => {
-        scroller.removeEventListener("pointerdown", onPointerDown, true);
-        window.removeEventListener("pointerup", onPointerUp, true);
-        scroller.removeEventListener("keydown", onKeyDown, true);
-        scroller.removeEventListener("keyup", onKeyUp, true);
-        scroller.removeEventListener("compositionstart", onCompositionStart, true);
-        scroller.removeEventListener("compositionend", onCompositionEnd, true);
-        editor.off("transaction", onTransaction);
-        editor.off("focus", onFocus);
-        editor.off("blur", onBlur);
-    };
+const itemOf = (id: EditingActionId): DropdownMenuItemData => ({
+    id,
+    label: props.menus.title(id),
+    iconClass: EDITING_ACTIONS[id].icon,
+    disabled: !props.editing.enabled(id),
+    ...("format" in EDITING_ACTIONS[id] ? {type: "checkbox" as const, checked: props.editing.active(id)} : {}),
+    ...(props.menus.shortcut(id) === null ? {} : {shortcut: props.menus.shortcut(id) as string}),
+});
+const moreMenu = computed(() => hidden.value.flatMap((item): DropdownMenuItemData[] => {
+    if (item.kind === "action") return [itemOf(item.action)];
+    if (item.kind === "contributed") return [{id: item.key, label: item.label, iconClass: item.icon, disabled: !item.enabled}];
+    if (item.kind === "block") return [{id: "block", label: props.menus.label("blockType"), iconClass: "i-lucide-pilcrow", children: blockMenuItems(props.editing, props.menus, props.readonly)}];
+    const colors = item.action === "text-color" ? TEXT_COLORS : HIGHLIGHT_COLORS;
+    return [{
+        id: item.action,
+        label: props.menus.title(item.action),
+        iconClass: EDITING_ACTIONS[item.action].icon,
+        disabled: !props.editing.enabled(item.action),
+        children: [{id: `color:${item.action}:`, label: props.menus.label("colorNone")}, ...colors.map((entry) => ({id: `color:${item.action}:${entry.value}`, label: props.menus.label(`color-${entry.id}`)}))],
+    }];
+}));
+/** 收起来的格式里有此刻带着的：“⋯”上亮一点，不用打开也知道。 */
+const hiddenActive = computed(() => hidden.value.some((item) => item.kind === "action" && props.editing.active(item.action)));
+
+function run(id: EditingActionId): void {
+    if (PROMPTS.has(id)) emit("prompt", id as PromptAction);
+    else props.menus.run(id);
+}
+function onMore(id: string): void {
+    handedOver = PROMPTS.has(id);
+    if (id.startsWith("contributed:")) props.menus.runContributed(EDITOR_SELECTION_POINT, id.slice("contributed:".length));
+    else if (id.startsWith("color:")) {
+        const [, target, value] = id.split(":") as [string, "text-color" | "highlight", string];
+        props.menus.run(target, {color: value === "" ? null : value});
+        // 与色板一样记住：宽了以后按钮上是这次的颜色。
+        if (value !== "") remembered.remember(target, value);
+    } else run(id as EditingActionId);
 }
 
-let detach: (() => void) | null = null;
-watch(() => [props.editor, props.scroller] as const, ([editor, scroller]) => {
-    detach?.();
-    detach = editor !== null && scroller !== null ? attach(editor, scroller) : null;
-}, {immediate: true});
-onBeforeUnmount(() => detach?.());
+const aiMenu = computed<DropdownMenuItemData[]>(() => [
+    {id: "expand", label: text("ai.expand"), iconClass: "i-lucide-unfold-vertical"},
+    {id: "tone", label: text("ai.tone"), iconClass: "i-lucide-audio-lines"},
+    ...(props.ai?.handoff === true ? [{id: "sep", label: "", separator: true}, {id: "handoff", label: text("ai.handoff"), iconClass: "i-lucide-message-circle"}] : []),
+]);
 
-// 换文档：恢复出来的选区不算刚选的。
-watch(() => props.binding, () => {
-    settled.value = false;
-    dismissed.value = false;
-    selectionTick.value += 1;
-});
-
-const anchor = computed(() => (props.editor === null ? null : selectionAnchor(props.editor, props.scroller)));
-
-const visible = computed(() => {
-    void selectionTick.value;
-    const editor = props.editor;
-    if (editor === null || props.readonly || props.suspended) return false;
-    if (!settled.value || dismissed.value || composing.value) return false;
-    // 焦点在菜单自己的色板、块类型下拉上时也算（它们传送到 body，按钮按下不夺焦，所以这里只差打开的那一层）。
-    const inMenu = document.activeElement?.closest("[data-markdown-menu-layer]") != null;
-    if (!focused.value && !inMenu) return false;
-    // 节点选区是块菜单选中的一整块，不是用户选的文字。
-    const {selection} = editor.state;
-    return !selection.empty && !(selection instanceof NodeSelection) && props.editing.enabled("bold");
-});
-
-const FORMATS: ReadonlyArray<EditingActionId> = ["bold", "italic", "strike", "code"];
-const contributed = computed(() => props.menus.contributed(EDITOR_SELECTION_POINT).flat());
+/**
+ * 下拉传送到 body：带上标记，焦点在里面时菜单留着。收起后焦点不还给按钮：开了改写框或卡片时由它们自己接走，别的（换了格式、
+ * Esc）回正文，否则菜单会以为作者离开了正文而收起。
+ */
+let handedOver = false;
+const layerProps = {
+    "data-markdown-menu-layer": "",
+    onCloseAutoFocus: (event: Event): void => {
+        event.preventDefault();
+        if (!handedOver) emit("refocus");
+        handedOver = false;
+    },
+};
+function onAi(id: string): void {
+    handedOver = true;
+    emit("ai", id as InlineAiAction);
+}
 
 const buttonTitle = (id: EditingActionId): string => {
     const shortcut = props.menus.shortcut(id);
@@ -140,94 +149,161 @@ const buttonTitle = (id: EditingActionId): string => {
 </script>
 
 <template>
-    <!-- 边界是滚动区：第一段上面放不下时翻到选区下面，不盖住固定工具栏与标签条。 -->
-    <AnchoredPopover :open="visible" :anchor="anchor" :collision-boundary="props.scroller">
-        <div role="toolbar" aria-orientation="horizontal" :aria-label="props.menus.label('selection')" class="markdown-selection-menu flex min-w-0 flex-row flex-wrap items-center gap-0.5" data-markdown-selection-menu>
-            <MarkdownBlockTypeMenu :editing="props.editing" :menus="props.menus" :readonly="props.readonly" in-selection-menu />
-            <span class="mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
-            <IconButton
-                v-for="id in FORMATS"
-                :key="id"
-                size="sm"
-                :variant="props.editing.active(id) ? 'accent' : 'default'"
-                :title="buttonTitle(id)"
-                :aria-label="props.menus.title(id)"
-                :aria-pressed="props.editing.active(id)"
-                :icon-class="EDITING_ACTIONS[id].icon"
-                @click="props.menus.run(id)"
-            />
-            <span class="mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
-            <IconButton
-                size="sm"
-                :variant="props.editing.active('link') ? 'accent' : 'default'"
-                :icon-class="EDITING_ACTIONS.link.icon"
-                :title="buttonTitle('link')"
-                :aria-label="props.menus.title('link')"
-                :aria-pressed="props.editing.active('link')"
-                :disabled="!props.editing.enabled('link')"
-                @click="emit('prompt', 'link')"
-            />
-            <MarkdownColorButton action="text-color" :editing="props.editing" :menus="props.menus" :readonly="props.readonly" in-selection-menu />
-            <MarkdownColorButton action="highlight" :editing="props.editing" :menus="props.menus" :readonly="props.readonly" in-selection-menu />
-            <span class="mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
-            <IconButton
-                size="sm"
-                :variant="props.editing.active('ruby') ? 'accent' : 'default'"
-                :icon-class="EDITING_ACTIONS.ruby.icon"
-                :title="props.menus.title('ruby')"
-                :aria-label="props.menus.title('ruby')"
-                :aria-pressed="props.editing.active('ruby')"
-                @click="emit('prompt', 'ruby')"
-            />
-            <IconButton size="sm" :icon-class="EDITING_ACTIONS.comment.icon" :title="buttonTitle('comment')" :aria-label="props.menus.title('comment')" :disabled="!props.editing.enabled('comment')" @click="emit('prompt', 'comment')" />
-            <IconButton size="sm" :icon-class="EDITING_ACTIONS['clear-format'].icon" :title="props.menus.title('clear-format')" :aria-label="props.menus.title('clear-format')" @click="props.menus.run('clear-format')" />
-            <template v-if="contributed.length > 0">
-                <span class="mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
-                <IconButton
-                    v-for="entry in contributed"
-                    :key="entry.id"
-                    size="sm"
-                    :title="entry.label"
-                    :aria-label="entry.label"
-                    :icon-class="entry.icon ?? 'i-lucide-puzzle'"
-                    :disabled="!entry.enabled"
-                    @click="props.menus.runContributed(EDITOR_SELECTION_POINT, entry.id)"
-                />
-            </template>
-            <span v-if="props.ai?.ownRow === false" class="mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
-            <div v-if="props.ai !== null" class="markdown-selection-menu__ai" :data-own-row="props.ai.ownRow ? '' : undefined">
-                <Button size="sm" variant="accent" :kbd="props.ai.shortcut" data-inline-ai-entry="rewrite" @click="emit('ai', 'rewrite')">{{ text("ai.rewrite") }}</Button>
-                <Button size="sm" variant="ghost" data-inline-ai-entry="expand" @click="emit('ai', 'expand')">{{ text("ai.expand") }}</Button>
-                <Button size="sm" variant="ghost" data-inline-ai-entry="tone" @click="emit('ai', 'tone')">{{ text("ai.tone") }}</Button>
-                <Button v-if="props.ai.handoff && props.ai.ownRow" size="sm" variant="ghost" class="ms-auto" data-inline-ai-entry="handoff" @click="emit('ai', 'handoff')">{{ text("ai.handoff") }}</Button>
-            </div>
+    <div ref="row" role="toolbar" aria-orientation="horizontal" :aria-label="props.menus.label('selection')" class="markdown-selection-menu" data-markdown-selection-menu>
+        <div v-if="props.ai !== null" class="markdown-selection-menu__ai">
+            <button type="button" class="markdown-selection-menu__rewrite nb-ui-focus-ring" :title="`${text('ai.rewrite')} (${props.ai.shortcut})`" data-inline-ai-entry="rewrite" @click="emit('ai', 'rewrite')">
+                <span class="i-lucide-sparkles" aria-hidden="true" />
+                <span>{{ text("ai.rewrite") }}</span>
+            </button>
+            <DropdownMenu :items="aiMenu" :content-props="layerProps" @select="onAi">
+                <button type="button" class="markdown-selection-menu__caret nb-ui-focus-ring" :title="text('ai.moreWays')" :aria-label="text('ai.moreWays')" data-inline-ai-more>
+                    <span class="i-lucide-chevron-down" aria-hidden="true" />
+                </button>
+            </DropdownMenu>
         </div>
-    </AnchoredPopover>
+        <span v-if="props.ai !== null" class="markdown-selection-menu__divider" aria-hidden="true" />
+        <span v-for="{item, lead} in items.slice(0, shown)" :key="item.key" class="markdown-selection-menu__item" :data-lead="lead ? '' : undefined" :data-selection-item="item.key">
+            <MarkdownBlockTypeMenu v-if="item.kind === 'block'" :editing="props.editing" :menus="props.menus" :readonly="props.readonly" in-selection-menu @refocus="emit('refocus')" />
+            <MarkdownColorButton v-else-if="item.kind === 'color'" :action="item.action" :editing="props.editing" :menus="props.menus" :readonly="props.readonly" in-selection-menu />
+            <IconButton
+                v-else-if="item.kind === 'action'"
+                size="sm"
+                class="markdown-selection-menu__button"
+                :variant="props.editing.active(item.action) ? 'accent' : 'default'"
+                :icon-class="EDITING_ACTIONS[item.action].icon"
+                :title="buttonTitle(item.action)"
+                :aria-label="props.menus.title(item.action)"
+                :aria-pressed="'format' in EDITING_ACTIONS[item.action] ? props.editing.active(item.action) : undefined"
+                :disabled="!props.editing.enabled(item.action)"
+                @click="run(item.action)"
+            />
+            <IconButton v-else size="sm" class="markdown-selection-menu__button" :icon-class="item.icon" :title="item.label" :aria-label="item.label" :disabled="!item.enabled" @click="props.menus.runContributed(EDITOR_SELECTION_POINT, item.id)" />
+        </span>
+        <DropdownMenu v-if="hidden.length > 0" root-class="markdown-selection-menu__more" :items="moreMenu" align="end" :content-props="layerProps" @select="onMore">
+            <IconButton size="sm" class="markdown-selection-menu__button" icon-class="i-lucide-ellipsis" :title="props.menus.label('more')" :aria-label="props.menus.label('more')" :data-active-inside="hiddenActive ? '' : undefined" data-selection-more />
+        </DropdownMenu>
+    </div>
 </template>
 
 <style scoped>
 .markdown-selection-menu {
-    width: auto;
-    padding: 4px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 36px;
+    padding: 3px 4px;
+    white-space: nowrap;
 }
 
-/*
- * 缺省接在同一行：普通编辑里正文离顶只有 64px，两行放不下，会翻到选区下面、盖住接着要点的段落。
- * 同一行里没有“转交”：带上它比常见的编辑区还宽，Ctrl+J 的浮笺里有它。
- */
-.markdown-selection-menu__ai {
-    display: flex;
-    flex-wrap: wrap;
+.markdown-selection-menu__ai,
+.markdown-selection-menu__item {
+    display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
 }
 
-/* 写作景的稿纸上面留白大，自己一行：改格式与改文字是两件事。宽度跟着上面一行走。 */
-.markdown-selection-menu__ai[data-own-row] {
-    flex-basis: 100%;
-    width: 0;
-    min-width: 100%;
-    margin-top: 2px;
-    padding-top: 4px;
-    border-top: 1px solid var(--divider);
+/* 组内挨着，组与组之间空出一截；整行只有“改写”后面一条线。 */
+.markdown-selection-menu__item {
+    margin-inline-start: 1px;
+}
+
+.markdown-selection-menu__item[data-lead],
+.markdown-selection-menu :deep(.markdown-selection-menu__more) {
+    margin-inline-start: 7px;
+}
+
+.markdown-selection-menu > .markdown-selection-menu__divider + .markdown-selection-menu__item,
+.markdown-selection-menu > .markdown-selection-menu__item:first-child {
+    margin-inline-start: 0;
+}
+
+.markdown-selection-menu__divider {
+    flex-shrink: 0;
+    width: 1px;
+    height: 14px;
+    margin: 0 5px 0 6px;
+    background: var(--divider);
+}
+
+.markdown-selection-menu__ai {
+    border-radius: 6px;
+    color: var(--accent-text);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-selection-menu__ai:hover {
+    background: color-mix(in srgb, var(--accent-main) 7%, transparent);
+}
+
+.markdown-selection-menu__rewrite,
+.markdown-selection-menu__caret {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-selection-menu__rewrite {
+    gap: 5px;
+    padding: 0 6px 0 8px;
+    border-radius: 6px 3px 3px 6px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+.markdown-selection-menu__rewrite > :first-child {
+    width: 14px;
+    height: 14px;
+    color: var(--accent-main);
+}
+
+.markdown-selection-menu__caret {
+    width: 20px;
+    border-radius: 3px 6px 6px 3px;
+    color: color-mix(in srgb, var(--accent-text) 74%, transparent);
+}
+
+.markdown-selection-menu__caret > span {
+    width: 11px;
+    height: 11px;
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.markdown-selection-menu__caret[aria-expanded="true"] > span {
+    transform: rotate(180deg);
+}
+
+.markdown-selection-menu__rewrite:hover,
+.markdown-selection-menu__caret:hover,
+.markdown-selection-menu__caret[aria-expanded="true"] {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+
+.markdown-selection-menu :deep(.markdown-selection-menu__button) {
+    position: relative;
+    width: 28px;
+    height: 30px;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+/* 收起来的格式里有此刻带着的。 */
+.markdown-selection-menu :deep([data-selection-more])::after {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent-main);
+    content: "";
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-selection-menu :deep([data-selection-more][data-active-inside])::after {
+    opacity: 1;
 }
 </style>

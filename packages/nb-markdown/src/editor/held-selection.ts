@@ -25,6 +25,9 @@ function caretWidget(): HTMLElement {
     return element;
 }
 
+/** 光标处的竖线；AI 写新稿时标出从哪里接着写也用它（`inline-draft.ts`）。 */
+export const heldCaret = (at: number): Decoration => Decoration.widget(at, caretWidget, {side: -1, key: "held-caret"});
+
 export const MarkdownHeldSelection = Extension.create({
     name: "markdownHeldSelection",
     addProseMirrorPlugins() {
@@ -39,7 +42,7 @@ export const MarkdownHeldSelection = Extension.create({
                         return DecorationSet.create(tr.doc, [
                             ...hold.ranges.map(({from, to}) => Decoration.inline(from, to, {class: HELD_SELECTION_CLASS})),
                             ...(hold.blocks ?? []).map(({from, to}) => Decoration.node(from, to, {class: HELD_SELECTION_CLASS})),
-                            ...(hold.caret === undefined ? [] : [Decoration.widget(hold.caret, caretWidget, {side: -1, key: "held-caret"})]),
+                            ...(hold.caret === undefined ? [] : [heldCaret(hold.caret)]),
                         ]);
                     }
                     return held.map(tr.mapping, tr.doc);

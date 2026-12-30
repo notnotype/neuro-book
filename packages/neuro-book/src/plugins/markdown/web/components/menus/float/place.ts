@@ -1,0 +1,78 @@
+/**
+ * 选区菜单与改写框那块浮层摆在哪（docs/specs/workbench/markdown-editing.md 输出 7、docs/specs/workbench/inline-ai.md 输出 3）。只算数，坐标都从稿面
+ * 露出来的那一块（滚动容器，不含滚动条）的左上角起。
+ */
+
+export interface Area {
+    readonly width: number;
+    readonly height: number;
+}
+/** 浮层不能盖住的那几行：选中的字，写新稿时是光标所在的一段。上下可以超出露出来的那一块。 */
+export interface Anchor {
+    readonly left: number;
+    readonly top: number;
+    readonly bottom: number;
+}
+export type Side = "above" | "below";
+
+/** 离稿面左右边缘至少这么远。 */
+export const EDGE = 12;
+/** 上下贴边时留的一点；比左右小，窄的一条菜单不必让出一整档。 */
+const EDGE_BLOCK = 6;
+const MENU_GAP = 8;
+const CARD_GAP = 10;
+/** 改写框比版心两边各宽这么多：框里的字与稿子左右大致对齐。 */
+const CARD_OVERHANG = 12;
+/** 版心放得很宽时改写框不跟着拉长：一行字太长不好读，按钮也离得太远。 */
+export const CARD_MAX_WIDTH = 680;
+/** 下面少于这么高、上面又更宽裕时，改写框放到选区上面。够画写要求的一行加一段对照。 */
+const CARD_COMFORT = 260;
+/** 上下都不到这么高时先把稿面滚开一点再打开。 */
+const CARD_NEED = 200;
+/** 再挤也留这么高，里面自己滚。 */
+const CARD_MIN = 120;
+
+const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
+const inset = (left: number, width: number, area: Area): number => Math.round(clamp(left, EDGE, area.width - width - EDGE));
+
+/** 菜单：放得下就在选区上面，否则在下面；选区把上下都占满时贴着露出来的顶边。 */
+export function placeMenu(anchor: Anchor, area: Area, size: {readonly width: number; readonly height: number}): {readonly left: number; readonly top: number; readonly side: Side} {
+    const left = inset(anchor.left - 8, size.width, area);
+    const above = anchor.top - size.height - MENU_GAP;
+    if (above >= EDGE_BLOCK && anchor.top <= area.height) return {left, top: Math.round(above), side: "above"};
+    const below = anchor.bottom + MENU_GAP;
+    if (below >= EDGE_BLOCK && below + size.height <= area.height - EDGE_BLOCK) return {left, top: Math.round(below), side: "below"};
+    return {left, top: MENU_GAP, side: "above"};
+}
+
+const above = (anchor: Anchor): number => anchor.top - CARD_GAP - EDGE_BLOCK;
+const below = (anchor: Anchor, area: Area): number => area.height - anchor.bottom - CARD_GAP - EDGE_BLOCK;
+
+/** 打开改写框之前要把稿面往下滚多少（负数是往上）；用不着滚时为 0。 */
+export function scrollForCard(anchor: Anchor, area: Area): number {
+    const seen = anchor.bottom > 0 && anchor.top < area.height;
+    // 窗口很矮时不强求：滚到选区下面留出半个窗口。
+    const need = Math.min(CARD_NEED, area.height / 2);
+    if (seen && Math.max(above(anchor), below(anchor, area)) >= need) return 0;
+    return Math.round(anchor.bottom - (area.height - Math.min(CARD_COMFORT + CARD_GAP + EDGE_BLOCK, area.height / 2)));
+}
+
+/** 改写框放在选区哪一边：缺省在下面，稿往下长不用回头；只在打开时定，之后不换边。 */
+export function cardSide(anchor: Anchor, area: Area): Side {
+    return below(anchor, area) < CARD_COMFORT && above(anchor) > below(anchor, area) ? "above" : "below";
+}
+
+export function cardSpan(anchor: Anchor, column: {readonly left: number; readonly width: number}, area: Area): {readonly left: number; readonly width: number} {
+    const width = Math.round(Math.min(column.width + CARD_OVERHANG * 2, area.width - EDGE * 2, CARD_MAX_WIDTH));
+    // 版心比框宽时不靠版心的左缘：跟着选中的字，免得离得太远。
+    const left = column.width > width ? anchor.left : column.left;
+    return {left: inset(left - CARD_OVERHANG, width, area), width};
+}
+
+export const cardRoom = (anchor: Anchor, area: Area, side: Side): number => Math.max(CARD_MIN, Math.floor(side === "above" ? above(anchor) : below(anchor, area)));
+
+/** 放在上面时底边对着选区不动、往上长；放在下面时顶边不动。挤得只剩最矮一档时不伸出露出来的那一块。 */
+export function cardTop(anchor: Anchor, area: Area, side: Side, height: number): number {
+    const top = side === "above" ? Math.max(EDGE_BLOCK, anchor.top - CARD_GAP - height) : Math.min(area.height - EDGE_BLOCK - height, anchor.bottom + CARD_GAP);
+    return Math.round(top);
+}
