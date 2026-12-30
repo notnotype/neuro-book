@@ -54,6 +54,19 @@ describe("BotFaceSwitch", () => {
         wrapper.unmount();
     });
 
+    it("宽头只写字不画图标，选中项也一样", async () => {
+        const header = document.createElement("header");
+        header.setAttribute("data-panel-head", "right");
+        header.getBoundingClientRect = () => ({width: 620, height: 44, top: 0, left: 0, right: 620, bottom: 44, x: 0, y: 0, toJSON: () => ({})});
+        document.body.append(header);
+
+        const wrapper = mount(BotFaceSwitch, {props: {modelValue: "chat", options: OPTIONS, label: "切换"}, attachTo: header});
+        await nextTick();
+        expect(wrapper.findAll(".bf-switch__icon")).toHaveLength(0);
+        expect(wrapper.get("[data-value='chat']").text()).toBe("聊天");
+        wrapper.unmount();
+    });
+
     it("所在面板头宽小于 compactBelow 时自动收成图标与角标，不丢无障碍名称", async () => {
         const header = document.createElement("header");
         header.setAttribute("data-panel-head", "right");
@@ -67,6 +80,7 @@ describe("BotFaceSwitch", () => {
         await nextTick();
         expect(wrapper.get("[data-delegates-switch]").classes()).toContain("is-compact");
         expect(wrapper.get("[data-value='chat'] .bf-switch__label").classes()).toContain("sr-only");
+        expect(wrapper.findAll(".bf-switch__icon")).toHaveLength(3);
         expect(wrapper.get("[data-value='chat']").attributes("aria-label")).toBe("聊天");
         wrapper.unmount();
     });

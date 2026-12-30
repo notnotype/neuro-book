@@ -1,0 +1,35 @@
+/*
+ * Bot 消息视图接管面板头时的排法。面板头是工作台画的，下面几条只在它装着带 `data-bot-head-new` 的头时生效。
+ * 真机（MessagesHost.vue）与 Lab 实景（lab/IdeClassicChat.vue）共用。
+ *
+ * 三段：左边是谁（名牌与快切），右边是看什么（分区），再一道细线隔开新建与“⋯”。分区推到右边，左边名字长短变化时它不动。
+ */
+
+/*
+ * 标题把手另有 2px 内边距，头像左缘落在 14px，和右栏顶头第一格的图标对齐。属性写两遍是为了压过面板头自己的作用域样式。
+ * `--workbench-title-inset` 一并改写：切换控件与快切都不画时（普通或外接会话加窄栏），面板头按它给把手算内边距，不改的话左缘跳到 23px。
+ */
+[data-panel-head][data-panel-head]:has([data-bot-head-new]) {
+    padding-inline: 12px 8px;
+    --workbench-title-inset: calc(var(--space-1) + var(--space-2));
+}
+
+[data-panel-head]:has([data-bot-head-new]) [data-panel-head-after] {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+[data-panel-head]:has([data-bot-head-new]) [data-delegates-switch] {
+    margin-left: auto;
+}
+
+/* 细线原本画在名牌之后，这里挪到分区之后。 */
+[data-panel-head]:has([data-bot-head-new]) .acv-head__sep {
+    order: 1;
+    height: 14px;
+}
+
+/* 名牌头像与快切头像同一档圆角。 */
+[data-panel-head]:has([data-bot-head-new]) [data-header-avatar] {
+    border-radius: 6px;
+}

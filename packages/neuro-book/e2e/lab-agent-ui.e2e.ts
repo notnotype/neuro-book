@@ -418,7 +418,7 @@ test.describe("对话视图的消息流", () => {
         await expect(reply.locator("strong")).toHaveText("林默");
     });
 
-    test("角色行（ui/agent-conversation-view.md 验收 59）：助手一侧写岗位名，两档一样；名字不全大写、字距不拉开", async ({page}) => {
+    test("角色行（ui/agent-conversation-view.md 验收 59）：会话档写岗位名、bot 档写 bot 名字；名字不全大写、字距不拉开", async ({page}) => {
         await openScene(page, "AgentConversationView", "role-row", "390x844");
         const role = stage(page).locator('[data-role="assistant"] .acv-role');
         await expect(role).toHaveText("写作助手");
@@ -428,7 +428,7 @@ test.describe("对话视图的消息流", () => {
         });
         expect(style).toEqual({transform: "none", spacing: "normal"});
         await openScene(page, "AgentConversationView", "role-row-bot", "390x844");
-        await expect(stage(page).locator('[data-role="assistant"] .acv-role')).toHaveText("星璃");
+        await expect(stage(page).locator('[data-role="assistant"] .acv-role')).toHaveText("小星");
         await expect(stage(page).locator('[data-role="user"] .acv-role')).toHaveText("我");
         await openScene(page, "AgentConversationView", "role-row-en", "390x844");
         const english = stage(page).locator('[data-role="assistant"] .acv-role');

@@ -12,7 +12,7 @@ import type {DeepReadonly} from "@vue/reactivity";
 import {Type} from "typebox";
 
 import {createGrid, GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
-import {barRef, findTreeNode, insertTab, isPanelShown, isSectionCollapsed, moveTabToEdge, moveTabToStrip, panelRef, regionNodeOf, removeTab, setContainerRail, setSiblingShares, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
+import {barRef, findTab, findTreeNode, floatTab, insertTab, isFloating, isPanelShown, isSectionCollapsed, moveTabToEdge, moveTabToStrip, panelRef, regionNodeOf, removeTab, setContainerRail, setSiblingShares, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutResult, PanelName, TabRef} from "@notnotype/nb-workbench-layout";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -29,12 +29,13 @@ import {BUSY_LAYOUT_CATALOG, openLayoutDoc} from "../testing/layout-doc";
 import {regionContainers, regionSections, viewSection} from "./containers";
 import type {ContainerCatalog} from "./containers";
 import {PANEL_HEAD_HEIGHT} from "./layout-constraints";
-import {layoutContents} from "./layout-present";
+import {layoutContents, viewKey} from "./layout-present";
 import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
+import type {ViewDeclaration} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
 import {createLayoutPolicy} from "./layout-constraints";
 import type {LayoutDocStore} from "./layout-doc-store";
-import {fitsSkeleton, INITIAL_EDITOR_PANEL} from "./default-tree";
+import {fitsSkeleton, INITIAL_EDITOR_PANEL, openNewViewSection} from "./default-tree";
 import {LAYOUT_DOC_RECORDS, LAYOUT_TEMPLATE_RECORD} from "./records";
 import {buildSceneCatalog} from "./scene-store";
 import type {SceneEphemeralState} from "./scene-store";
@@ -1789,3 +1790,118 @@ function sizeIn(doc: DeepReadonly<LayoutDoc>, id: string): {width: number; heigh
 function moveFirstTabToEdge(doc: LayoutDoc, target: {readonly kind: "split"; readonly panel: string; readonly edge: "bottom"}): LayoutResult {
     return moveTabToEdge(doc, {tab: "view:test.side", target}, POLICY);
 }
+
+describe("旧右栏视图的一次迁出（views 输出 26）", () => {
+    const view = (location: PanelName, extra: Partial<ViewDeclaration> = {}): ViewDeclaration => ({title: {"zh-CN": "视图", "en-US": "View"}, icon: "i", location, layout: "fill", ...extra});
+    const HUB = "nbook.agent.sessions-hub";
+    const GROUPS: ContainerCatalog = new Map([[HUB, {title: {"zh-CN": "会话", "en-US": "Sessions"}, icon: "i", location: "auxiliarybar"}]]);
+    const COMMON: ReadonlyArray<readonly [string, ViewDeclaration]> = [["nbook.agent.conversation", view("auxiliarybar", {order: 0})], ["test.mine", view("auxiliarybar", {order: 9})]];
+    /** 那些视图还缺省落在右栏时的目录：用它生成旧记录。 */
+    const BEFORE: ViewCatalog = new Map([
+        ...COMMON,
+        ["nbook.plot.chapter-cheat", view("auxiliarybar")],
+        ["nbook.workflow.runs", view("auxiliarybar")],
+        ["nbook.roleplay.radar", view("auxiliarybar")],
+        ["nbook.agent.bot-sessions", view("auxiliarybar", {container: HUB})],
+        ["nbook.agent.session-groups", view("auxiliarybar", {container: HUB})],
+    ]);
+    const NOW_DECLARED: ViewCatalog = new Map([
+        ...COMMON,
+        ["nbook.plot.chapter-cheat", view("auxiliarybar", {defaultPlaced: false})],
+        ["nbook.workflow.runs", view("panel")],
+        ["nbook.roleplay.radar", view("auxiliarybar", {defaultPlaced: false})],
+        ["nbook.agent.bot-sessions", view("auxiliarybar", {container: HUB, defaultPlaced: false})],
+        ["nbook.agent.session-groups", view("auxiliarybar", {container: HUB, defaultPlaced: false})],
+    ]);
+    const auxViews = (store: LayoutDocStore): ReadonlyArray<string> => containersIn(store.state.doc, "auxiliarybar").flatMap(([, views]) => views).sort();
+
+    async function open(w: StorageWorld, client: string, catalog: ViewCatalog) {
+        const window = await openLayoutDoc(w, client, "c", false, new Map());
+        window.store.actions.acceptViewContainers(GROUPS);
+        window.store.actions.acceptViewCatalog(catalog);
+        return window;
+    }
+
+    it("旧记录打开时迁出旧右栏视图、工作流回底部面板并马上写回版本标记；之后拖回右栏的不再移走", async () => {
+        const w = await world();
+        const old = await open(w, "a", BEFORE);
+        const oldDoc = old.store.actions.document();
+        expect(containersIn(oldDoc, "auxiliarybar").length).toBeGreaterThan(1);
+        const opened = await old.storage.open(USER);
+        if (!opened.ok) throw new Error(opened.detail);
+        await opened.handle.save({doc: oldDoc}, {expect: null});
+
+        const next = await open(w, "b", NOW_DECLARED);
+        expect(containersIn(next.store.state.doc, "auxiliarybar").map(([, views]) => views)).toEqual([["nbook.agent.conversation"], ["test.mine"]]);
+        expect(containersIn(next.store.state.doc, "panel").flatMap(([, views]) => views)).toEqual(["nbook.workflow.runs"]);
+        await settled(next.store);
+        expect(await read(next.storage, USER)).toMatchObject({placement: 1});
+        expect(findTab(await savedDoc(next.storage, USER), viewKey("nbook.plot.chapter-cheat"))).toBeNull();
+
+        expect(next.store.actions.apply((doc) => openNewViewSection(doc, "nbook.plot.chapter-cheat", "auxiliarybar", "view:nbook.plot.chapter-cheat")).ok).toBe(true);
+        await next.store.actions.save();
+        const again = await open(w, "d", NOW_DECLARED);
+        expect(auxViews(again.store)).toEqual(["nbook.agent.conversation", "nbook.plot.chapter-cheat", "test.mine"]);
+    });
+
+    it("带版本标记的记录里停在右栏的视图原样保留", async () => {
+        const w = await world();
+        const first = await open(w, "a", BEFORE);
+        await first.store.actions.save();
+        const second = await open(w, "b", NOW_DECLARED);
+        expect(auxViews(second.store)).toContain("nbook.plot.chapter-cheat");
+        expect(auxViews(second.store)).toContain("nbook.workflow.runs");
+    });
+
+    /** 用旧目录生成文档、改一下、按旧格式（不带标记）存进指定记录。 */
+    async function seedOld(w: StorageWorld, record: typeof USER, change: (store: LayoutDocStore) => void): Promise<void> {
+        const old = await open(w, "a", BEFORE);
+        change(old.store);
+        const opened = await old.storage.open(record);
+        if (!opened.ok) throw new Error(opened.detail);
+        const current = await opened.handle.read();
+        await opened.handle.save({doc: old.store.actions.document()}, {expect: current.status === "ok" ? current.revision : null});
+    }
+
+    it("浮动窗里的旧视图不迁", async () => {
+        const w = await world();
+        await seedOld(w, USER, (store) => {
+            expect(store.actions.apply((doc) => floatTab(doc, {tab: viewKey("nbook.plot.chapter-cheat"), rect: {x: 40, y: 40, width: 320, height: 240}}, POLICY)).ok).toBe(true);
+        });
+        const next = await open(w, "b", NOW_DECLARED);
+        const doc = next.store.actions.document();
+        const found = findTab(doc, viewKey("nbook.plot.chapter-cheat"));
+        expect(found !== null && isFloating(doc, found.panel)).toBe(true);
+        expect(auxViews(next.store)).toEqual(["nbook.agent.conversation", "test.mine"]);
+    });
+
+    it("项目里还没有记录时，缺标记的旧模板读入时迁出并写回带标记的模板", async () => {
+        const w = await world();
+        await seedOld(w, LAYOUT_TEMPLATE_RECORD, () => undefined);
+        await w.project(1, []);
+        const next = await openLayoutDoc(w, "b", "c", true, new Map());
+        next.store.actions.acceptViewContainers(GROUPS);
+        next.store.actions.acceptViewCatalog(NOW_DECLARED);
+        expect(auxViews(next.store)).toEqual(["nbook.agent.conversation", "test.mine"]);
+        await settled(next.store);
+        await waitUntil("模板写回", async () => (await read(next.storage, LAYOUT_TEMPLATE_RECORD) as {placement?: number}).placement === 1);
+        expect(findTab(await savedDoc(next.storage, LAYOUT_TEMPLATE_RECORD), viewKey("nbook.plot.chapter-cheat"))).toBeNull();
+    });
+
+    it("用户往会话容器里拖过别的视图时整组不动：顺序、高度与收起原样，别处的旧视图照常迁出", async () => {
+        const w = await world();
+        let arranged: LayoutDoc | null = null;
+        await seedOld(w, USER, (store) => {
+            expect(store.actions.moveView("test.mine", {container: HUB}).ok).toBe(true);
+            const first = viewSection(store.actions.document(), "nbook.agent.bot-sessions");
+            expect(store.actions.setCollapsed(first?.panel ?? "", true).ok).toBe(true);
+            arranged = store.actions.document();
+        });
+        const next = await open(w, "b", NOW_DECLARED);
+        const group = (doc: LayoutDoc): unknown => regionContainers(doc, "auxiliarybar").filter((container) => container.id === HUB)
+            .map((container) => container.sections.map((id) => [id, doc.panels[id]?.tabs, doc.panels[id]?.collapsed ?? false, findTreeNode(doc.tree.root, id)?.node.size]));
+        expect(group(next.store.state.doc as LayoutDoc)).toEqual(group(arranged!));
+        expect(containersIn(next.store.state.doc, "auxiliarybar")).toContainEqual([HUB, ["nbook.agent.bot-sessions", "nbook.agent.session-groups", "test.mine"]]);
+        expect(findTab(next.store.state.doc as LayoutDoc, viewKey("nbook.plot.chapter-cheat"))).toBeNull();
+    });
+});

@@ -10,7 +10,7 @@ import type {LayoutBar, LayoutDoc, LayoutEdgeTarget, PanelName, PanelRecord} fro
 import {IMPLICIT_CONTAINER_PREFIX} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
 import {SHELL_ACTIVITYBAR_WIDTH, SHELL_SIZE_DEFAULTS, SHELL_STATUSBAR_HEIGHT} from "../shell/sizes";
-import {containerRegion, implicitContainerOf, NO_CONTAINERS, regionAnchor, regionSections, sectionLanding, settleContainers, viewHome} from "./containers";
+import {containerRegion, implicitContainerOf, NO_CONTAINERS, regionAnchor, regionSections, sectionLanding, settleContainers, viewHome, viewSection} from "./containers";
 import type {ContainerCatalog, ViewHome} from "./containers";
 import {createLayoutPolicy} from "./layout-constraints";
 import {viewKey} from "./layout-present";
@@ -172,25 +172,70 @@ function retireReplacedViews(doc: LayoutDoc, catalog: ViewCatalog): LayoutDoc {
         ...RETIRED_VIEWS,
         ...[...catalog.values()].flatMap((declaration) => declaration.replaces ?? []),
     ].filter((old) => !catalog.has(old)));
-    if (retired.size === 0) return doc;
     let next = doc;
-    for (const old of retired) {
-        const key = viewKey(old);
-        for (let removed = removeTab(next, key); removed.ok; removed = removeTab(next, key)) next = removed.doc;
-        // 它是当前容器时先让 `settleContainers` 换到相邻的（成员没了），再从入口顺序里删；区域里只剩它一个时当前容器清空。
-        next = settleContainers(next);
-        const implicit = `${IMPLICIT_CONTAINER_PREFIX}${old}`;
-        for (const [anchor, panel] of Object.entries(next.panels)) {
-            if (panel.entries?.includes(implicit) !== true) continue;
-            if (panel.activeContainer === implicit) {
-                const cleared = setActiveContainer(next, anchor, null);
-                if (cleared.ok) next = cleared.doc;
-            }
-            const cleaned = setContainerEntries(next, anchor, panel.entries.filter((entry) => entry !== implicit));
-            if (cleaned.ok) next = cleaned.doc;
+    for (const old of retired) next = dropView(next, old);
+    return next;
+}
+
+/** 拿掉一个视图的全部标签，再清掉它的隐式容器在入口顺序里的那一项。没有它时返回原对象。 */
+function dropView(doc: LayoutDoc, viewId: string): LayoutDoc {
+    const key = viewKey(viewId);
+    let next = doc;
+    for (let removed = removeTab(next, key); removed.ok; removed = removeTab(next, key)) next = removed.doc;
+    // 它是当前容器时先让 `settleContainers` 换到相邻的（成员没了），再从入口顺序里删；区域里只剩它一个时当前容器清空。
+    next = settleContainers(next);
+    return dropEntry(next, `${IMPLICIT_CONTAINER_PREFIX}${viewId}`);
+}
+
+/** 从每个区域的入口顺序里删掉一个容器 id；没有时返回原对象。 */
+function dropEntry(doc: LayoutDoc, container: string): LayoutDoc {
+    let next = doc;
+    for (const [anchor, panel] of Object.entries(next.panels)) {
+        if (panel.entries?.includes(container) !== true) continue;
+        if (panel.activeContainer === container) {
+            const cleared = setActiveContainer(next, anchor, null);
+            if (cleared.ok) next = cleared.doc;
         }
+        const cleaned = setContainerEntries(next, anchor, panel.entries.filter((entry) => entry !== container));
+        if (cleaned.ok) next = cleaned.doc;
     }
     return next;
+}
+
+/** 缺省落位已经离开右栏的内置视图（views.md 输出 26 的“旧右栏视图的一次迁出”）。 */
+const LEGACY_AUXILIARY_VIEWS: readonly string[] = [
+    "nbook.plot.chapter-cheat",
+    "nbook.workflow.runs",
+    "nbook.roleplay.radar",
+    "nbook.agent.bot-sessions",
+    "nbook.agent.session-groups",
+    "nbook.agent.external-chats",
+];
+/** 两个会话视图声明的容器（`nbook.agent` 的 `SESSIONS_VIEW_CONTAINER`）与它们的 id。 */
+const LEGACY_SESSIONS_CONTAINER = "nbook.agent.sessions-hub";
+const LEGACY_SESSIONS_VIEWS: readonly string[] = ["nbook.agent.bot-sessions", "nbook.agent.session-groups"];
+
+/** 会话容器里有两个会话视图以外的视图：只能是用户自己拖进来的，这一组是用户摆过的。已退役的视图另行摘除，不算。 */
+function sessionsHubArranged(doc: LayoutDoc): boolean {
+    return Object.values(doc.panels).some((panel) => panel.container === LEGACY_SESSIONS_CONTAINER && panel.tabs.some((tab) => tab.kind === "view" && !LEGACY_SESSIONS_VIEWS.includes(tab.viewId) && !RETIRED_VIEWS.includes(tab.viewId)));
+}
+
+/**
+ * 旧记录里停在右栏的上述视图从右栏拿掉，别的视图（对话、用户拖进来的）原样；浮动窗里的不动。用户往会话容器里拖过别的视图时，那一组整个不动：
+ * 先摘掉两个会话视图的话，`placeContainerMates` 会按容器还有成员把它们补到末尾，顺序、高度与收起都丢了。拿掉以后缺省落位的照常由
+ * `reconcileViews` 补回声明的区域（工作流到底部面板），`defaultPlaced: false` 的不补。只对缺 `placement` 的记录调用。没有要拿的返回原对象。
+ */
+export function moveLegacyAuxiliaryViews(doc: LayoutDoc): LayoutDoc {
+    const arranged = sessionsHubArranged(doc);
+    let next = doc;
+    for (const viewId of LEGACY_AUXILIARY_VIEWS) {
+        const section = viewSection(next, viewId);
+        if (section?.region !== "auxiliarybar" || (arranged && (section.container === LEGACY_SESSIONS_CONTAINER || LEGACY_SESSIONS_VIEWS.includes(viewId)))) continue;
+        next = dropView(next, viewId);
+    }
+    // 容器里没有成员了才删入口。
+    if (next !== doc && !Object.values(next.panels).some((panel) => panel.container === LEGACY_SESSIONS_CONTAINER)) next = dropEntry(next, LEGACY_SESSIONS_CONTAINER);
+    return next === doc ? doc : settleContainers(next);
 }
 
 /**
