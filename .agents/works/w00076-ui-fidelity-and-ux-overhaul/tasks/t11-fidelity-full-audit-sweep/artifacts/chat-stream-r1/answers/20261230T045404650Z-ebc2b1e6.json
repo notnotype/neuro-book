@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "chat-stream-r1",
+    "answerId": "20261230T045404650Z-ebc2b1e6",
+    "artifactVersion": 1,
+    "contentHash": "61857244da54bef6f7a22344cf8e674ede3afba04dee1773e8ac39a3c13ee6ba",
+    "submittedAt": "2026-12-30T04:54:04.413Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "chat-stream-r1-pick": "__other__"
+    },
+    "comments": {
+        "chat-stream-r1-pick": "把之前的那个版本的这个组件（我说的是很久以前的那一版，也就是我大概几个星期前的那一版，很久没动过的那一版。）拿出来给我看一眼。我感觉你这一版虽然各有一些做得好的地方，但没有那一版做得细致。"
+    },
+    "note": null
+}
