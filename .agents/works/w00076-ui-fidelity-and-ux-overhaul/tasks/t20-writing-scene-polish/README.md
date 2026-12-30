@@ -21,7 +21,7 @@ updated: 2026-12-30
 - 本章剧情三稿（`artifacts/chapter-plot-r1/`）：**右侧栏全部打回重做**，先分析需求再画，分析见 [chapter-plot-analysis.md](chapter-plot-analysis.md)。
 - 写作提醒定为**行下的小字底注**（该板乙稿的画法），不放在文字上方，因为上方可能有注音。
 - 章节的操作按钮（三个点）放到目录卡片的右上角。
-- 书籍信息三稿（`artifacts/book-info-r1/`）待答。
+- 书籍信息三稿（`artifacts/book-info-r1/`）：**以乙为主**（左边目录、右边内容），版面不改，再加一处类似丙的翻书动画，正在合成一份。
 
 开发者的原话见 [feedback.md](feedback.md)。
 
