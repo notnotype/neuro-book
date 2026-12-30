@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r2",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "本章剧情（重画三稿）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "24c65df9303e9bdd86adc8dcbe6dc9b1f71441f042e9949dd3ce5d48a6f49f64",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "c/index.html",
+        "c/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-2",
+            "type": "single",
+            "label": "重画的“本章剧情”选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：一张提词卡（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：场记单"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：没有右栏，写在页边"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T16:03:15.030Z"
+}
