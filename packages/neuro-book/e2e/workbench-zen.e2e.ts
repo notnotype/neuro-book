@@ -95,7 +95,7 @@ test("进出：只剩一张稿纸，正在看的那一行停在原处，退出�
     await stays(page, 20, top);
     await expect(page.locator("[data-shell-titlebar]")).toHaveJSProperty("inert", true);
     await expect(page.locator("[data-editor-tab]:visible")).toHaveCount(0);
-    await expect(page.locator("[data-companion-capsule]")).toHaveCount(0);
+    await expect(page.locator("[data-companion-capsule]")).toBeHidden();
     // 四边都是桌面，收起的面板不露缝。
     const edges = await page.evaluate(() => [[0, 450], [innerWidth - 1, 450], [200, innerHeight - 1]].map(([x, y]) => document.elementFromPoint(x!, y!)?.closest("[data-chapters-view], [data-writing-companion], [data-shell-titlebar]") === null));
     expect(edges).toEqual([true, true, true]);
@@ -175,7 +175,7 @@ test("稿面还是同一个编辑器：注音、批注、选中菜单、查找�
     await stays(page, 4, top);
     await page.keyboard.press("Alt+m");
 
-    await paragraph(page, 5).dblclick();
+    await paragraph(page, 5).dblclick({position: {x: 130, y: 14}});
     await expect(page.locator("[data-markdown-selection-menu]")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("[data-markdown-selection-menu]")).toHaveCount(0);
@@ -196,6 +196,9 @@ test("稿面还是同一个编辑器：注音、批注、选中菜单、查找�
     await expect(find).toHaveCount(0);
     await expect(bar(page)).toHaveCount(1);
 
+    // 查找关掉时选中正看着的那一处，选中菜单也算一层：先点掉选区。
+    await paragraph(page, 5).click({position: {x: 130, y: 14}});
+    await expect(page.locator("[data-markdown-selection-menu]")).toHaveCount(0);
     await page.locator("[data-zen-directory-toggle]").click();
     await prose(page).focus();
     await page.keyboard.press("Escape");

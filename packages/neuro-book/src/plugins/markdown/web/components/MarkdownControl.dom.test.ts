@@ -1588,7 +1588,7 @@ describe("禅模式的稿纸", () => {
         return {...it, box, at, type: (index, text) => {
             it.editor.commands.setTextSelection(at(index));
             it.editor.view.dispatch(it.editor.state.tr.insertText(text));
-        }, button: () => it.wrapper.element.parentElement!.querySelector<HTMLElement>("[data-return-to-writing]")};
+        }, button: () => (it.wrapper.element as HTMLElement).parentElement!.querySelector<HTMLElement>("[data-return-to-writing]")};
     }
 
     it("“回到刚才写的地方”认最后真正输入的位置：点过、翻过、给字加批注、别处改了正文都不算；回到以后按钮收起", async () => {

@@ -258,7 +258,8 @@ describe("左栏与配置项的落位（输出 1、2、8、12）", () => {
     it("固定的几页在前，没有分区的页不列；没写 place 的分区各占一页，按 category 分组、组内按 order、同值按 id", async () => {
         const {window} = await catalog();
         expect(window.nav.value.map((group) => group.items.map((item) => item.id))).toEqual([
-            ["appearance"],
+            // “写作与编辑”里有工作台自己的禅模式分区。
+            ["appearance", "writing"],
             ["advanced"],
             ["x.notes.first"],
             ["x.notes.page"],
