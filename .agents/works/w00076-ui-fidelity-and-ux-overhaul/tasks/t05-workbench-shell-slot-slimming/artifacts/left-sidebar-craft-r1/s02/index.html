@@ -1,0 +1,4668 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-nb-appearance="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroBook 左侧栏设计盲评 · S02 现代精密器物派</title>
+  <script src="/_nbdev/libs/tailwind.js"></script>
+  <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+  <script src="/_nbdev/libs/icons.js" defer></script>
+  <style>
+    /* =========================================================================
+     * S02 范式乙：现代精密 · Apple / Bear / Ulysses 器物派
+     * - 强制 Noto Sans CJK SC 优先，修复 Linux 雅黑劫持导致的 500 塌陷与 600 跳 700
+     * - 严守 3 档整数阶：13px/600（所有分节主头）、13px/400–500（树行与章名）、11px/400–500（副文/统计/计数）
+     * - 零 .5px 字号、零左竖装饰色条、零灰底槽分段控件、零中文斜体、零卡片套卡片
+     * ========================================================================= */
+    :root,
+    :root[data-nb-appearance="light"] {
+      /* 兜底变量（离线单开 HTML 时与 nb-ui-tokens.css 的 nbook-light 保持一致） */
+      --bg-main: #edeae2;
+      --bg-panel: #fdfbf7;
+      --bg-sidebar: #f5f2eb;
+      --bg-subtle: #f1ede4;
+      --bg-input: #ffffff;
+      --bg-hover: #e6e1d7;
+      --text-main: #1f1d1a;
+      --text-secondary: #4d4942;
+      --text-muted: #6e685e;
+      --text-inverse: #fdfbf7;
+      --border-color: #dcd6ca;
+      --border-strong: #c3bcb0;
+      --accent-main: #2b5f7e;
+      --accent-bg: rgba(43, 95, 126, 0.11);
+      --accent-text: #235370;
+      --status-warning: #a84e10;
+      --status-warning-bg: rgba(168, 78, 16, 0.10);
+      --status-success: #256d3d;
+      --status-danger: #b4372d;
+      --shadow-color: #352f27;
+
+      /* S02 强制精密字体栈：Noto Sans CJK SC 完整字重优先，彻底排除微软雅黑劫持 */
+      --font-ui: "Noto Sans CJK SC", "Source Han Sans CN", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+      --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", serif;
+      --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+      /* S02 三档整数阶 */
+      --s2-size-head: 13px;
+      --s2-size-row: 13px;
+      --s2-size-meta: 11px;
+
+      /* S02 器物微表面（温润轻雾，不发冷灰） */
+      --s2-active-mist: color-mix(in srgb, var(--accent-main) 9.5%, var(--bg-panel));
+      --s2-active-ring: color-mix(in srgb, var(--accent-main) 15%, transparent);
+      --s2-select-wash: color-mix(in srgb, var(--accent-main) 6.5%, transparent);
+      --s2-hover-wash: color-mix(in srgb, var(--text-main) 5.5%, transparent);
+      --s2-hairline: color-mix(in srgb, var(--text-main) 8%, transparent);
+      --s2-island-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 8%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+      --s2-popover-bg: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+      --s2-popover-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent),
+        0 4px 12px color-mix(in srgb, var(--shadow-color) 10%, transparent),
+        0 14px 32px -6px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+      --s2-dialog-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 11%, transparent),
+        0 20px 56px -10px color-mix(in srgb, var(--shadow-color) 28%, transparent);
+      --s2-rail-active-bg: color-mix(in srgb, var(--bg-panel) 92%, var(--bg-sidebar));
+      --s2-rail-active-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+    }
+
+    :root[data-nb-appearance="dark"] {
+      --bg-main: #181614;
+      --bg-panel: #26231f;
+      --bg-sidebar: #201d1a;
+      --bg-subtle: #221f1c;
+      --bg-input: #302c27;
+      --bg-hover: #332f2a;
+      --text-main: #ede7dc;
+      --text-secondary: #c2bab0;
+      --text-muted: #9b9388;
+      --text-inverse: #181614;
+      --border-color: #38332d;
+      --border-strong: #4b453e;
+      --accent-main: #6da4c4;
+      --accent-bg: rgba(109, 164, 196, 0.16);
+      --accent-text: #86bad8;
+      --status-warning: #e3a247;
+      --status-warning-bg: rgba(227, 162, 71, 0.15);
+      --status-success: #52bd77;
+      --status-danger: #ed877c;
+      --shadow-color: #000000;
+
+      --s2-active-mist: color-mix(in srgb, var(--accent-main) 15%, var(--bg-sidebar));
+      --s2-active-ring: color-mix(in srgb, var(--accent-main) 24%, transparent);
+      --s2-select-wash: color-mix(in srgb, var(--accent-main) 10%, transparent);
+      --s2-hover-wash: color-mix(in srgb, var(--text-main) 7%, transparent);
+      --s2-hairline: color-mix(in srgb, var(--text-main) 9%, transparent);
+      --s2-island-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
+        0 1px 3px rgba(0, 0, 0, 0.36);
+      --s2-popover-bg: color-mix(in srgb, var(--bg-panel) 95%, transparent);
+      --s2-popover-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 12%, transparent),
+        0 8px 24px rgba(0, 0, 0, 0.42),
+        0 20px 44px -6px rgba(0, 0, 0, 0.50);
+      --s2-dialog-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 14%, transparent),
+        0 24px 64px rgba(0, 0, 0, 0.65);
+      --s2-rail-active-bg: color-mix(in srgb, var(--bg-panel) 90%, var(--bg-sidebar));
+      --s2-rail-active-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent),
+        0 1px 3px rgba(0, 0, 0, 0.38);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--text-main);
+      background: var(--bg-main);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      font-feature-settings: "cv11", "ss01";
+    }
+
+    button, input, select {
+      font-family: var(--font-ui);
+    }
+
+    /* 隐藏 pane 或减少动效时暂停所有动画 */
+    body.is-hidden-pane *,
+    body.is-hidden-pane *::before,
+    body.is-hidden-pane *::after {
+      animation-play-state: paused !important;
+      transition: none !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 精致细滚动条 */
+    .s2-scroll {
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .s2-scroll:hover {
+      scrollbar-color: color-mix(in srgb, var(--text-muted) 32%, transparent) transparent;
+    }
+    .s2-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .s2-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .s2-scroll::-webkit-scrollbar-thumb {
+      background: transparent;
+      border-radius: 99px;
+    }
+    .s2-scroll:hover::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--text-muted) 30%, transparent);
+    }
+
+    /* =========================================================================
+     * 整体 1440×900 浮岛工作台壳（44px 顶栏 + 48px 活动栏 + 左栏 + 正文纸岛 + 右静岛）
+     * ========================================================================= */
+    .shell {
+      display: grid;
+      grid-template-rows: 44px 1fr auto;
+      width: 100vw;
+      height: 100vh;
+      background: var(--bg-main);
+      user-select: none;
+    }
+
+    /* 顶栏 44px */
+    .topbar {
+      height: 44px;
+      padding: 0 14px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      color: var(--text-secondary);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .brand-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 99px;
+      background: var(--accent-main);
+      opacity: 0.85;
+      flex-shrink: 0;
+    }
+
+    .topbar-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--s2-hairline);
+      flex-shrink: 0;
+    }
+
+    /* 无框文字底线切换（严格 0px 跳宽） */
+    .underline-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      position: relative;
+    }
+
+    .underline-tab {
+      position: relative;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: 0;
+      padding: 4px 0 5px;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: color 120ms ease;
+      white-space: nowrap;
+    }
+
+    /* 伪元素预留粗体宽度，杜绝切换时任何 1px 位移 */
+    .underline-tab::before {
+      content: attr(data-label);
+      font-weight: 600;
+      height: 0;
+      visibility: hidden;
+      overflow: hidden;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .underline-tab::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1.5px;
+      border-radius: 99px;
+      background: var(--accent-main);
+      opacity: 0;
+      transform: scaleX(0.4);
+      transition: opacity 140ms ease, transform 160ms ease;
+    }
+
+    .underline-tab:hover {
+      color: var(--text-main);
+    }
+
+    .underline-tab[aria-pressed="true"],
+    .underline-tab[aria-selected="true"] {
+      color: var(--text-main);
+      font-weight: 600;
+    }
+
+    .underline-tab[aria-pressed="true"]::after,
+    .underline-tab[aria-selected="true"]::after {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+
+    /* 顶栏居中路径 */
+    .topbar-center {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 440px;
+    }
+
+    .topbar-center strong {
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    /* 顶栏右侧仪器控制 */
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
+    .width-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .micro-toggle {
+      position: relative;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 400;
+      cursor: pointer;
+      transition: background 110ms ease, color 110ms ease;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .micro-toggle::before {
+      content: attr(data-label);
+      font-weight: 600;
+      height: 0;
+      visibility: hidden;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .micro-toggle:hover {
+      background: var(--s2-hover-wash);
+      color: var(--text-main);
+    }
+
+    .micro-toggle[aria-pressed="true"] {
+      background: var(--s2-rail-active-bg);
+      color: var(--text-main);
+      font-weight: 600;
+      box-shadow: var(--s2-rail-active-shadow);
+    }
+
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 110ms ease, color 110ms ease;
+    }
+
+    .theme-btn:hover {
+      background: var(--s2-hover-wash);
+      color: var(--text-main);
+    }
+
+    /* 主体三岛工作区 */
+    .workspace {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      padding: 0 8px 8px 8px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* 左轨 48px 活动栏（IDE 模式显示，写作景平滑收起） */
+    .activity-bar {
+      width: 48px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0 8px;
+      transition: width 160ms ease, opacity 140ms ease, margin 160ms ease;
+    }
+
+    .shell[data-mode="writing"] .activity-bar {
+      width: 0;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+      margin-right: -8px;
+    }
+
+    .rail-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .rail-btn {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 110ms ease, color 110ms ease, box-shadow 110ms ease;
+    }
+
+    .rail-btn [data-nb-icon] {
+      font-size: 17px;
+      display: inline-flex;
+    }
+
+    .rail-btn:hover {
+      background: var(--s2-hover-wash);
+      color: var(--text-main);
+    }
+
+    .rail-btn[aria-current="page"] {
+      background: var(--s2-rail-active-bg);
+      color: var(--text-main);
+      box-shadow: var(--s2-rail-active-shadow);
+    }
+
+    .rail-badge {
+      position: absolute;
+      top: 2px;
+      right: 1px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 99px;
+      background: var(--accent-main);
+      color: var(--text-inverse);
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 15px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =========================================================================
+     * 左侧栏浮岛（核心战场）
+     * ========================================================================= */
+    .sidebar-wrap {
+      position: relative;
+      display: flex;
+      flex-shrink: 0;
+      min-height: 0;
+      transition: width 160ms ease;
+    }
+
+    .sidebar-wrap.is-collapsed {
+      width: 0 !important;
+      overflow: hidden;
+      margin-right: -8px;
+    }
+
+    .sidebar-wrap.is-maximized {
+      width: 440px !important;
+    }
+
+    .sidebar-island {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-sidebar);
+      border-radius: 12px;
+      box-shadow: var(--s2-island-shadow);
+      overflow: hidden;
+      position: relative;
+      transition: box-shadow 160ms ease, transform 160ms ease;
+    }
+
+    .sidebar-island.is-floating {
+      box-shadow: var(--s2-popover-shadow);
+    }
+
+    /* 拖拽调宽手柄 */
+    .resize-handle {
+      position: absolute;
+      top: 12px;
+      bottom: 12px;
+      right: -5px;
+      width: 8px;
+      cursor: col-resize;
+      z-index: 20;
+    }
+    .resize-handle::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 3px;
+      width: 2px;
+      border-radius: 99px;
+      background: var(--accent-main);
+      opacity: 0;
+      transition: opacity 120ms ease;
+    }
+    .resize-handle:hover::after,
+    .resize-handle.is-dragging::after {
+      opacity: 0.7;
+    }
+
+    /* 写作景收起后，主纸面左上角轻巧恢复入口 */
+    .sidebar-reopen-btn {
+      display: none;
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 15;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 0;
+      background: var(--bg-sidebar);
+      color: var(--text-secondary);
+      box-shadow: var(--s2-island-shadow);
+      font-size: 11px;
+      font-weight: 500;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .sidebar-reopen-btn:hover {
+      color: var(--text-main);
+    }
+    .shell.has-collapsed-sidebar .sidebar-reopen-btn {
+      display: inline-flex;
+    }
+
+    /* =========================================================================
+     * 通用精密图标按钮与分节头（全左栏统一 13px / 600）
+     * ========================================================================= */
+    .icon-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      position: relative;
+      transition: background 100ms ease, color 100ms ease;
+    }
+
+    .icon-btn [data-nb-icon] {
+      font-size: 14px;
+      display: inline-flex;
+    }
+
+    .icon-btn:hover {
+      background: var(--s2-hover-wash);
+      color: var(--text-main);
+    }
+
+    .icon-btn[aria-pressed="true"],
+    .icon-btn.is-active {
+      background: var(--s2-active-mist);
+      color: var(--accent-text);
+    }
+
+    .icon-btn.is-frame-btn {
+      width: 22px;
+      height: 22px;
+      color: var(--text-muted);
+    }
+    .icon-btn.is-frame-btn [data-nb-icon] {
+      font-size: 13px;
+    }
+
+    .icon-dot {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 5px;
+      height: 5px;
+      border-radius: 99px;
+      background: var(--accent-main);
+    }
+
+    /* 统一顶级面板头与折叠分节头：全部 13px / 600 自信作父级 */
+    .pane-head {
+      height: 42px;
+      padding: 0 10px 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .section-head {
+      height: 36px;
+      padding: 0 10px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .section-head.is-top-section {
+      height: 42px;
+    }
+
+    .section-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      padding: 4px 4px 4px 0;
+      cursor: pointer;
+      color: var(--text-main);
+      font-size: var(--s2-size-head); /* 13px */
+      font-weight: 600;
+      line-height: 18px;
+      letter-spacing: 0.01em;
+      text-align: left;
+    }
+
+    .section-toggle.is-collapsed {
+      color: var(--text-secondary);
+    }
+
+    .section-toggle:hover {
+      color: var(--text-main);
+    }
+
+    .fold-chev {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      color: var(--text-muted);
+      transition: transform 140ms ease, color 110ms ease;
+      flex-shrink: 0;
+    }
+    .fold-chev [data-nb-icon] {
+      font-size: 12px;
+    }
+    .fold-chev.is-open {
+      transform: rotate(90deg);
+    }
+
+    .head-title-group {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .head-title {
+      font-size: var(--s2-size-head); /* 13px */
+      font-weight: 600;
+      line-height: 18px;
+      color: var(--text-main);
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .head-count {
+      font-size: var(--s2-size-meta); /* 11px */
+      font-weight: 400;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .head-badge-warn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 17px;
+      min-width: 17px;
+      padding: 0 5px;
+      border-radius: 99px;
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+      font-size: var(--s2-size-meta); /* 11px */
+      font-weight: 500;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    /* IDE 框架按钮（浮动 / 最大化）：永远安静贴齐右缘，绝不向左漂移撞击标题 */
+    .frame-dock {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      max-width: 0;
+      opacity: 0;
+      overflow: hidden;
+      margin-left: 0;
+      padding-left: 0;
+      transition: max-width 150ms ease, opacity 130ms ease, margin-left 150ms ease, padding-left 150ms ease;
+    }
+
+    .frame-dock::before {
+      content: "";
+      width: 1px;
+      height: 12px;
+      background: var(--s2-hairline);
+      margin-right: 4px;
+      flex-shrink: 0;
+    }
+
+    .shell[data-mode="ide"] .pane-head:hover .frame-dock,
+    .shell[data-mode="ide"] .pane-head:focus-within .frame-dock,
+    .shell[data-mode="ide"] .section-head:hover .frame-dock,
+    .shell[data-mode="ide"] .section-head:focus-within .frame-dock,
+    .shell[data-mode="ide"] .frame-dock.is-pinned {
+      max-width: 56px;
+      opacity: 1;
+      margin-left: 3px;
+    }
+
+    .shell[data-mode="writing"] .frame-dock {
+      display: none;
+    }
+
+    .writing-collapse-btn {
+      display: none;
+    }
+    .shell[data-mode="writing"] .writing-collapse-btn {
+      display: inline-flex;
+      margin-left: 2px;
+    }
+
+    /* 写作景中在顶行下方提供极轻场景视图切换（目录 / 故事 / 项目，零灰槽） */
+    .scene-view-bar {
+      display: none;
+      padding: 0 14px 4px;
+      align-items: center;
+      gap: 14px;
+      border-bottom: 1px solid var(--s2-hairline);
+      flex-shrink: 0;
+    }
+    .shell[data-mode="writing"] .scene-view-bar {
+      display: flex;
+    }
+
+    /* 统一分节发丝分隔线（两端缩进，不顶边） */
+    .section-divider {
+      height: 1px;
+      margin: 0 12px;
+      background: var(--s2-hairline);
+      flex-shrink: 0;
+    }
+
+    /* =========================================================================
+     * 视图 1：章节目录（核心主战场）
+     * ========================================================================= */
+    .view-container {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .view-container[hidden] {
+      display: none;
+    }
+
+    /* 统一检索条：滑出简洁输入 + 最右轻巧「全书 ⇧⌘F」快捷跳转 */
+    .search-drawer {
+      padding: 0 10px 8px;
+      flex-shrink: 0;
+    }
+    .search-drawer[hidden] {
+      display: none;
+    }
+
+    .search-box {
+      height: 30px;
+      padding: 0 6px 0 8px;
+      border-radius: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 110ms ease, box-shadow 110ms ease;
+    }
+
+    .search-box:focus-within {
+      border-color: color-mix(in srgb, var(--accent-main) 65%, var(--border-color));
+      box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent-main) 14%, transparent);
+    }
+
+    .search-box-icon {
+      color: var(--text-muted);
+      font-size: 13px;
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 13px;
+      line-height: 18px;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    .search-clear-btn {
+      width: 18px;
+      height: 18px;
+      border-radius: 99px;
+      border: 0;
+      background: var(--s2-hover-wash);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .search-clear-btn [data-nb-icon] {
+      font-size: 11px;
+    }
+    .search-clear-btn:hover {
+      color: var(--text-main);
+    }
+
+    .search-book-link {
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 5px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 400;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+      transition: background 100ms ease, color 100ms ease;
+    }
+
+    .search-book-link:hover {
+      background: var(--s2-active-mist);
+      color: var(--accent-text);
+    }
+
+    .search-book-kbd {
+      font-family: var(--font-ui);
+      font-size: 11px;
+      opacity: 0.72;
+    }
+
+    /* 章节列表主体 */
+    .chapters-body {
+      flex: 1;
+      min-height: 0;
+      padding: 2px 0 12px;
+    }
+
+    .vol-block + .vol-block {
+      margin-top: 16px;
+    }
+
+    .vol-block.is-collapsed + .vol-block {
+      margin-top: 6px;
+    }
+
+    /* 卷头：彻底取消粗蓝横线，改用呼吸留白 + 细箭头 + 右侧轻巧进度摘要 */
+    .vol-head {
+      margin: 0 8px 3px;
+      padding: 5px 8px 5px 6px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      transition: background 100ms ease;
+    }
+
+    .vol-head:hover {
+      background: var(--s2-hover-wash);
+    }
+
+    .vol-head-left {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .vol-title {
+      font-size: var(--s2-size-row); /* 13px */
+      font-weight: 500;
+      line-height: 18px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .vol-head.holds-active .vol-title {
+      color: var(--text-main);
+    }
+
+    .vol-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: var(--s2-size-meta); /* 11px */
+      font-weight: 400;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .vol-head.holds-active .vol-progress-num {
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    /* 章节行 */
+    .chapter-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 0 8px;
+    }
+
+    .chapter-row {
+      position: relative;
+      border-radius: 8px;
+      padding: 6px 8px 6px 8px;
+      cursor: pointer;
+      transition: background 110ms ease, box-shadow 110ms ease;
+      outline: none;
+    }
+
+    .chapter-row:hover {
+      background: var(--s2-hover-wash);
+    }
+
+    .chapter-row[aria-selected="true"] {
+      background: var(--s2-select-wash);
+    }
+
+    /* 当前章：温润微圆角轻雾强调块，零冷灰、零左竖条 */
+    .chapter-row[aria-current="true"] {
+      background: var(--s2-active-mist);
+      box-shadow: inset 0 0 0 1px var(--s2-active-ring);
+    }
+
+    .chapter-row[aria-current="true"][aria-selected="true"] {
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-main) 52%, transparent);
+    }
+
+    .chapter-row.is-locate-pulse {
+      animation: s2-locate-ring 720ms ease;
+    }
+
+    @keyframes s2-locate-ring {
+      0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-main) 55%, transparent); }
+      45% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-main) 26%, transparent); }
+      100% { box-shadow: inset 0 0 0 1px var(--s2-active-ring); }
+    }
+
+    .chapter-main {
+      display: grid;
+      grid-template-columns: 12px 14px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* 5 种章节进度微标（纯形状可辨，不单靠颜色） */
+    .ch-status {
+      width: 12px;
+      height: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .ch-status svg {
+      width: 10px;
+      height: 10px;
+      display: block;
+    }
+
+    .ch-status.is-pending svg {
+      animation: s2-spin 1.1s linear infinite;
+    }
+
+    @keyframes s2-spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .ch-index {
+      font-size: var(--s2-size-meta); /* 11px */
+      font-weight: 400;
+      color: var(--text-muted);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ch-name {
+      font-size: var(--s2-size-row); /* 13px */
+      font-weight: 400;
+      line-height: 19px;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ch-name.is-unwritten {
+      color: var(--text-secondary);
+    }
+
+    .ch-tail {
+      font-size: var(--s2-size-meta); /* 11px */
+      font-weight: 400;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .chapter-row[aria-current="true"] .ch-name {
+      font-weight: 500;
+      color: var(--accent-text);
+    }
+
+    .chapter-row[aria-current="true"] .ch-index,
+    .chapter-row[aria-current="true"] .ch-tail {
+      color: var(--accent-text);
+      opacity: 0.85;
+    }
+
+    /* 细纲预览行：默认折在当前章下，一键可展开全书 */
+    .ch-digest {
+      margin-top: 3px;
+      padding-left: 38px;
+      font-size: var(--s2-size-meta); /* 11px */
+      line-height: 16px;
+      color: var(--text-muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .chapter-row[aria-current="true"] .ch-digest {
+      color: color-mix(in srgb, var(--accent-text) 82%, var(--text-secondary));
+    }
+
+    .ch-beats-pill {
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      margin-right: 4px;
+    }
+
+    /* 行内改名输入框 */
+    .inline-edit-wrap {
+      grid-column: 3 / -1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .inline-edit-input {
+      width: 100%;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: 5px;
+      border: 1px solid var(--accent-main);
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 13px;
+      outline: none;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 16%, transparent);
+    }
+
+    .inline-edit-err {
+      font-size: 11px;
+      color: var(--status-danger);
+      line-height: 14px;
+    }
+
+    /* 章节目录底栏：极简沉静，左侧字数统计，右侧直白「定位当前」 */
+    .chapters-foot {
+      flex-shrink: 0;
+      margin: 0 12px;
+      padding: 8px 0 9px;
+      border-top: 1px solid var(--s2-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .foot-stat {
+      font-size: var(--s2-size-meta); /* 11px */
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .foot-locate-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: var(--s2-size-meta); /* 11px */
+      font-weight: 400;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 100ms ease, color 100ms ease;
+    }
+
+    .foot-locate-btn [data-nb-icon] {
+      font-size: 12px;
+      display: inline-flex;
+    }
+
+    .foot-locate-btn:hover {
+      background: var(--s2-hover-wash);
+      color: var(--accent-text);
+    }
+
+    /* =========================================================================
+     * 视图 2：故事双分节（剧情 + 设定）
+     * ========================================================================= */
+    .story-split {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .story-section-plot {
+      display: flex;
+      flex-direction: column;
+      flex: 0 1 auto;
+      max-height: 48%;
+      min-height: 0;
+    }
+
+    .story-section-plot.is-collapsed {
+      flex: 0 0 auto;
+    }
+
+    .story-section-entries {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 0;
+      min-height: 0;
+    }
+
+    .story-section-entries.is-collapsed {
+      flex: 0 0 auto;
+    }
+
+    .plot-list {
+      padding: 0 8px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .plot-group-sep {
+      height: 1px;
+      margin: 5px 10px;
+      background: var(--s2-hairline);
+    }
+
+    .plot-row {
+      position: relative;
+      height: 38px;
+      padding: 0 8px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      transition: background 100ms ease;
+    }
+
+    .plot-row:hover {
+      background: var(--s2-hover-wash);
+    }
+
+    .plot-row[aria-current="page"] {
+      background: var(--s2-active-mist);
+      box-shadow: inset 0 0 0 1px var(--s2-active-ring);
+    }
+
+    .plot-row-icon {
+      font-size: 15px;
+      color: var(--text-muted);
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+
+    .plot-row[aria-current="page"] .plot-row-icon {
+      color: var(--accent-text);
+    }
+
+    .plot-row-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1px;
+    }
+
+    .plot-row-name {
+      font-size: var(--s2-size-row); /* 13px */
+      font-weight: 400;
+      line-height: 16px;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .plot-row[aria-current="page"] .plot-row-name {
+      font-weight: 500;
+      color: var(--accent-text);
+    }
+
+    .plot-row-note {
+      font-size: var(--s2-size-meta); /* 11px */
+      line-height: 14px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .plot-row.is-warn .plot-row-note,
+    .plot-row.is-warn .plot-row-count {
+      color: var(--status-warning);
+    }
+
+    .plot-row-end {
+      position: relative;
+      min-width: 24px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-shrink: 0;
+    }
+
+    .plot-row-count {
+      font-size: var(--s2-size-meta); /* 11px */
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      transition: opacity 90ms ease;
+    }
+
+    .plot-split-btn {
+      position: absolute;
+      right: 0;
+      top: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 0;
+      background: var(--bg-panel);
+      color: var(--text-secondary);
+      box-shadow: 0 0 0 1px var(--s2-hairline);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      cursor: pointer;
+      transition: opacity 100ms ease, color 100ms ease;
+    }
+
+    .plot-split-btn [data-nb-icon] {
+      font-size: 13px;
+    }
+
+    .plot-row:hover .plot-split-btn,
+    .plot-row:focus-within .plot-split-btn {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .plot-row:hover .plot-row-count,
+    .plot-row:focus-within .plot-row-count {
+      opacity: 0;
+    }
+
+    .plot-split-btn:hover {
+      color: var(--accent-text);
+    }
+
+    /* 设定区超薄一体化次栏：无框轻文字底线切换 + 升格「图鉴墙 32」入口 */
+    .entries-subbar {
+      height: 30px;
+      padding: 0 10px 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--s2-hairline);
+    }
+
+    .entries-mode-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      height: 100%;
+    }
+
+    .entries-mode-tab {
+      position: relative;
+      height: 100%;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      font-size: var(--s2-size-meta); /* 11px */
+      font-weight: 400;
+      color: var(--text-muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 110ms ease;
+    }
+
+    .entries-mode-tab::before {
+      content: attr(data-label);
+      font-weight: 600;
+      height: 0;
+      visibility: hidden;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .entries-mode-tab::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1.5px;
+      border-radius: 99px;
+      background: var(--accent-main);
+      opacity: 0;
+      transform: scaleX(0.45);
+      transition: opacity 130ms ease, transform 150ms ease;
+    }
+
+    .entries-mode-tab:hover {
+      color: var(--text-main);
+    }
+
+    .entries-mode-tab[aria-selected="true"] {
+      color: var(--text-main);
+      font-weight: 600;
+    }
+
+    .entries-mode-tab[aria-selected="true"]::after {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+
+    /* 升格后的轻巧「图鉴墙 32」工具入口：告别底部怪异蓝灰长条 */
+    .gallery-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: var(--s2-size-meta); /* 11px */
+      font-weight: 400;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 110ms ease, color 110ms ease, box-shadow 110ms ease;
+    }
+
+    .gallery-trigger [data-nb-icon] {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: inline-flex;
+    }
+
+    .gallery-trigger .gallery-count {
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .gallery-trigger:hover {
+      background: var(--s2-hover-wash);
+      color: var(--text-main);
+    }
+
+    .gallery-trigger[aria-current="page"] {
+      background: var(--s2-active-mist);
+      color: var(--accent-text);
+      font-weight: 500;
+      box-shadow: inset 0 0 0 1px var(--s2-active-ring);
+    }
+
+    .gallery-trigger[aria-current="page"] [data-nb-icon],
+    .gallery-trigger[aria-current="page"] .gallery-count {
+      color: var(--accent-text);
+    }
+
+    /* 筛选摘要条 */
+    .filter-summary-bar {
+      margin: 6px 10px 2px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: var(--s2-active-mist);
+      color: var(--accent-text);
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .filter-summary-bar[hidden] {
+      display: none;
+    }
+
+    .filter-clear-link {
+      border: 0;
+      background: transparent;
+      color: var(--accent-text);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 0 2px;
+      white-space: nowrap;
+    }
+    .filter-clear-link:hover {
+      text-decoration: underline;
+    }
+
+    /* 设定树与项目树（统一精密缩进与字阶） */
+    .tree-body {
+      flex: 1;
+      min-height: 0;
+      padding: 6px 8px 10px;
+    }
+
+    /* 子分组头：11px / 500，清晰弱于 13px / 600 的父级分节头，彻底终结倒挂！ */
+    .tree-group-row {
+      height: 26px;
+      padding: 0 6px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      color: var(--text-muted);
+      font-size: var(--s2-size-meta); /* 11px */
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      transition: background 100ms ease, color 100ms ease;
+    }
+
+    .tree-group-row:hover {
+      background: var(--s2-hover-wash);
+      color: var(--text-secondary);
+    }
+
+    .tree-group-icon {
+      font-size: 13px;
+      opacity: 0.8;
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+
+    .tree-group-name {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tree-group-count {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-muted);
+      opacity: 0.8;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tree-item-row {
+      height: 28px;
+      padding-right: 8px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: var(--s2-size-row); /* 13px */
+      font-weight: 400;
+      transition: background 100ms ease, color 100ms ease;
+    }
+
+    .tree-item-row:hover {
+      background: var(--s2-hover-wash);
+      color: var(--text-main);
+    }
+
+    .tree-item-row[aria-current="page"] {
+      background: var(--s2-active-mist);
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    .tree-item-chev {
+      width: 14px;
+      height: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      transition: transform 130ms ease;
+    }
+    .tree-item-chev [data-nb-icon] {
+      font-size: 11px;
+    }
+    .tree-item-chev.is-open {
+      transform: rotate(90deg);
+    }
+    .tree-item-chev.is-spacer {
+      visibility: hidden;
+    }
+
+    .tree-item-icon {
+      font-size: 13px;
+      color: var(--text-muted);
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+
+    .tree-item-row[aria-current="page"] .tree-item-icon {
+      color: var(--accent-text);
+    }
+
+    .tree-item-label {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tree-item-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-left: 4px;
+      font-weight: 400;
+    }
+
+    .tree-item-tag {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* =========================================================================
+     * 视图 3：项目容器（文件 + 会话 + Agent 设定 + 参考资料）
+     * ========================================================================= */
+    .project-stack {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .project-sec {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .project-sec.is-files {
+      flex: 3 1 0;
+    }
+
+    .project-sec.is-sessions {
+      flex: 2 1 0;
+    }
+
+    .project-sec.is-collapsed {
+      flex: 0 0 auto;
+    }
+
+    .project-root-divider {
+      height: 1px;
+      margin: 6px 6px;
+      background: var(--s2-hairline);
+    }
+
+    /* 会话空态 */
+    .session-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 14px;
+      gap: 10px;
+      text-align: center;
+    }
+
+    .session-empty-text {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .session-empty-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-subtle {
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 0;
+      background: var(--s2-hover-wash);
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 100ms ease;
+    }
+    .btn-subtle:hover {
+      background: color-mix(in srgb, var(--text-main) 10%, transparent);
+    }
+
+    .btn-ghost {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 400;
+      cursor: pointer;
+      transition: background 100ms ease, color 100ms ease;
+    }
+    .btn-ghost:hover {
+      background: var(--s2-hover-wash);
+      color: var(--text-main);
+    }
+
+    .btn-primary {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 7px;
+      border: 0;
+      background: var(--accent-main);
+      color: var(--text-inverse);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: filter 110ms ease;
+    }
+    .btn-primary:hover {
+      filter: brightness(1.06);
+    }
+
+    /* =========================================================================
+     * 中心纸面稿岛（全屏最净的宣纸/夜纸面） & 右侧留白静岛
+     * ========================================================================= */
+    .editor-island {
+      flex: 1;
+      min-width: 0;
+      background: var(--bg-panel);
+      border-radius: 12px;
+      box-shadow: var(--s2-island-shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .editor-tabs {
+      height: 38px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--s2-hairline);
+      flex-shrink: 0;
+      transition: height 150ms ease, opacity 130ms ease;
+    }
+
+    .shell[data-mode="writing"] .editor-tabs {
+      height: 0;
+      opacity: 0;
+      border-bottom: 0;
+      overflow: hidden;
+    }
+
+    .editor-tab-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-main);
+    }
+
+    .editor-tab-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .manuscript-scroll {
+      flex: 1;
+      min-height: 0;
+      padding: 40px 56px 72px;
+    }
+
+    .manuscript-page {
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .manuscript-vol-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
+
+    .manuscript-title {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--text-main);
+      margin: 0 0 24px;
+      letter-spacing: 0.01em;
+    }
+
+    .manuscript-prose p {
+      font-family: var(--font-prose);
+      font-size: 16px;
+      line-height: 1.9;
+      color: var(--text-main);
+      margin: 0 0 16px;
+      text-indent: 2em;
+    }
+
+    .manuscript-prose .quote-kaiti {
+      font-family: var(--font-emphasis);
+    }
+
+    /* 图鉴墙中心画布预览 */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .gallery-card {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--bg-sidebar);
+      border: 1px solid var(--s2-hairline);
+      cursor: pointer;
+      transition: background 110ms ease, border-color 110ms ease;
+    }
+
+    .gallery-card:hover {
+      background: var(--bg-subtle);
+      border-color: var(--border-strong);
+    }
+
+    .gallery-card-kind {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .gallery-card-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      margin-bottom: 4px;
+    }
+
+    .gallery-card-desc {
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* 右侧留白静岛 */
+    .right-island {
+      width: 248px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-radius: 12px;
+      box-shadow: var(--s2-island-shadow);
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+      color: var(--text-muted);
+      transition: width 160ms ease, opacity 140ms ease;
+    }
+
+    @media (max-width: 1120px) {
+      .right-island {
+        display: none;
+      }
+    }
+
+    .shell[data-mode="writing"] .right-island {
+      width: 210px;
+      opacity: 0.72;
+    }
+
+    /* 底部 24px 状态栏（IDE 显示，写作景隐藏） */
+    .statusbar {
+      height: 24px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      transition: height 150ms ease, opacity 130ms ease;
+    }
+
+    .shell[data-mode="writing"] .statusbar {
+      height: 0;
+      opacity: 0;
+      overflow: hidden;
+    }
+
+    .status-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* =========================================================================
+     * 浮层、菜单与筛选 Popover（独立于滚动容器，绝不裁切、绝不挤动布局）
+     * ========================================================================= */
+    .nb-popover {
+      position: fixed;
+      z-index: 100;
+      min-width: 184px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--s2-popover-bg);
+      backdrop-filter: blur(12px) saturate(135%);
+      box-shadow: var(--s2-popover-shadow);
+      color: var(--text-main);
+    }
+
+    .nb-popover[hidden] {
+      display: none;
+    }
+
+    .menu-group-label {
+      padding: 6px 8px 3px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .menu-item {
+      width: 100%;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 400;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 90ms ease;
+    }
+
+    .menu-item:hover:not(:disabled) {
+      background: var(--s2-hover-wash);
+    }
+
+    .menu-item:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .menu-item.is-danger {
+      color: var(--status-danger);
+    }
+
+    .menu-item-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .menu-item-left [data-nb-icon] {
+      font-size: 14px;
+      color: var(--text-muted);
+      display: inline-flex;
+    }
+
+    .menu-item.is-danger .menu-item-left [data-nb-icon] {
+      color: var(--status-danger);
+    }
+
+    .menu-kbd {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .menu-sep {
+      height: 1px;
+      margin: 4px 6px;
+      background: var(--s2-hairline);
+    }
+
+    /* 设定筛选 Popover */
+    .filter-popover {
+      width: 288px;
+      padding: 12px;
+      border-radius: 12px;
+    }
+
+    .filter-pop-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .filter-pop-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .filter-pop-ratio {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .filter-field {
+      margin-bottom: 11px;
+    }
+
+    .filter-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .filter-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .filter-chip {
+      position: relative;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--s2-hairline);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 400;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: background 100ms ease, color 100ms ease, border-color 100ms ease;
+    }
+
+    .filter-chip [data-nb-icon] {
+      font-size: 12px;
+      display: inline-flex;
+    }
+
+    .filter-chip:hover {
+      background: var(--s2-hover-wash);
+      color: var(--text-main);
+    }
+
+    .filter-chip[aria-pressed="true"] {
+      background: var(--s2-active-mist);
+      border-color: var(--s2-active-ring);
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    .filter-select {
+      width: 100%;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 0;
+    }
+
+    .switch-row-label {
+      font-size: 12px;
+      color: var(--text-main);
+    }
+
+    .apple-switch {
+      width: 32px;
+      height: 18px;
+      border-radius: 99px;
+      border: 0;
+      padding: 2px;
+      background: var(--border-strong);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      transition: background 140ms ease;
+    }
+
+    .apple-switch[aria-checked="true"] {
+      background: var(--accent-main);
+    }
+
+    .apple-switch-knob {
+      width: 14px;
+      height: 14px;
+      border-radius: 99px;
+      background: #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+      transition: transform 140ms ease;
+    }
+
+    .apple-switch[aria-checked="true"] .apple-switch-knob {
+      transform: translateX(14px);
+    }
+
+    /* 居中模态对话框（全书查找 / 导出 / 新建设定 / 删章确认） */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(24, 22, 20, 0.26);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--bg-panel);
+      border-radius: 14px;
+      box-shadow: var(--s2-dialog-shadow);
+      overflow: hidden;
+      color: var(--text-main);
+    }
+
+    .modal-head {
+      padding: 16px 18px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .modal-body {
+      padding: 4px 18px 16px;
+    }
+
+    .modal-foot {
+      padding: 10px 18px 14px;
+      border-top: 1px solid var(--s2-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .toast-pill {
+      position: fixed;
+      bottom: 34px;
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      z-index: 300;
+      padding: 7px 14px;
+      border-radius: 99px;
+      background: var(--text-main);
+      color: var(--text-inverse);
+      font-size: 12px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 140ms ease, transform 160ms ease;
+    }
+
+    .toast-pill.is-shown {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 键盘聚焦轮廓 */
+    button:focus-visible,
+    .chapter-row:focus-visible,
+    .vol-head:focus-visible,
+    .plot-row:focus-visible,
+    .tree-item-row:focus-visible,
+    .tree-group-row:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--accent-main) 75%, transparent);
+      outline-offset: -1px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="shell" data-mode="ide">
+    <!-- 44px 顶栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark">
+          <span class="brand-dot"></span>
+          <span>星瑕</span>
+        </div>
+        <span class="topbar-sep"></span>
+        <nav class="underline-switch" aria-label="工作台模式">
+          <button type="button" class="underline-tab" data-mode-btn="writing" data-label="写作景" aria-pressed="false">写作景</button>
+          <button type="button" class="underline-tab" data-mode-btn="ide" data-label="IDE" aria-pressed="true">IDE</button>
+        </nav>
+      </div>
+
+      <div class="topbar-center" id="topbar-breadcrumb">
+        <span>第一卷 伪装日常</span>
+        <span>/</span>
+        <strong>好哥哥真难当</strong>
+      </div>
+
+      <div class="topbar-right">
+        <div class="width-group" aria-label="左侧栏宽度预设">
+          <button type="button" class="micro-toggle" data-width-btn="240" data-label="240" aria-pressed="false">240</button>
+          <button type="button" class="micro-toggle" data-width-btn="275" data-label="275" aria-pressed="true">275</button>
+          <button type="button" class="micro-toggle" data-width-btn="320" data-label="320" aria-pressed="false">320</button>
+        </div>
+        <span class="topbar-sep"></span>
+        <button type="button" class="theme-btn" id="theme-toggle-btn" title="切换亮暗色板">
+          <span data-nb-icon="moon" id="theme-toggle-icon"></span>
+          <span id="theme-toggle-label">暗色</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主体浮岛工作区 -->
+    <div class="workspace">
+      <!-- 48px 左侧活动栏 -->
+      <aside class="activity-bar" aria-label="活动栏">
+        <div class="rail-group">
+          <button type="button" class="rail-btn" data-container-btn="project" aria-current="false" title="项目（文件与会话）">
+            <span data-nb-icon="folder"></span>
+          </button>
+          <button type="button" class="rail-btn" data-container-btn="story" aria-current="false" title="故事（剧情与设定）">
+            <span data-nb-icon="book-open"></span>
+            <span class="rail-badge">9</span>
+          </button>
+          <button type="button" class="rail-btn" data-container-btn="chapters" aria-current="page" title="章节目录">
+            <span data-nb-icon="list-tree"></span>
+          </button>
+          <button type="button" class="rail-btn" data-aux-rail="素材库" title="素材库">
+            <span data-nb-icon="library"></span>
+          </button>
+          <button type="button" class="rail-btn" data-aux-rail="剧情雷达" title="剧情雷达">
+            <span data-nb-icon="radar"></span>
+          </button>
+        </div>
+        <div class="rail-group">
+          <button type="button" class="rail-btn" data-aux-rail="写作统计" title="写作统计">
+            <span data-nb-icon="bar-chart-2"></span>
+          </button>
+          <button type="button" class="rail-btn" data-aux-rail="账号" title="账号">
+            <span data-nb-icon="user"></span>
+          </button>
+          <button type="button" class="rail-btn" data-aux-rail="设置" title="设置">
+            <span data-nb-icon="settings"></span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- 左侧栏岛（默认 275px，可 240/275/320 切换或拖动） -->
+      <div class="sidebar-wrap" id="sidebar-wrap" style="width: 275px;">
+        <section class="sidebar-island" id="sidebar-island" aria-label="左侧栏">
+          <!-- 写作景下的极轻容器切换条（让写作景也可随时切回故事/项目） -->
+          <div class="scene-view-bar" aria-label="场景侧栏切换">
+            <button type="button" class="entries-mode-tab" data-scene-tab="chapters" data-label="目录" aria-selected="true">目录</button>
+            <button type="button" class="entries-mode-tab" data-scene-tab="story" data-label="故事" aria-selected="false">故事</button>
+            <button type="button" class="entries-mode-tab" data-scene-tab="project" data-label="项目" aria-selected="false">项目</button>
+          </div>
+
+          <!-- ==================== 视图 1：章节目录 ==================== -->
+          <div id="view-chapters" class="view-container">
+            <header class="pane-head">
+              <div class="head-title-group">
+                <span class="head-title">目录</span>
+                <span class="head-count" id="chapters-count-label">5</span>
+              </div>
+              <div class="head-actions">
+                <button type="button" class="icon-btn" id="btn-ch-search" aria-pressed="false" title="搜索章节（内含全书查找 ⇧⌘F）">
+                  <span data-nb-icon="search"></span>
+                </button>
+                <button type="button" class="icon-btn" id="btn-ch-create" aria-haspopup="menu" title="新建章或卷">
+                  <span data-nb-icon="plus"></span>
+                </button>
+                <button type="button" class="icon-btn" id="btn-ch-more" aria-haspopup="menu" title="视图选项与导出">
+                  <span data-nb-icon="ellipsis"></span>
+                </button>
+                <div class="frame-dock" id="chapters-frame-dock">
+                  <button type="button" class="icon-btn is-frame-btn" data-frame-action="float" title="浮动窗口">
+                    <span data-nb-icon="picture-in-picture-2"></span>
+                  </button>
+                  <button type="button" class="icon-btn is-frame-btn" data-frame-action="maximize" title="最大化面板">
+                    <span data-nb-icon="maximize-2"></span>
+                  </button>
+                </div>
+                <button type="button" class="icon-btn writing-collapse-btn" data-collapse-sidebar title="收起侧栏">
+                  <span data-nb-icon="panel-left-close"></span>
+                </button>
+              </div>
+            </header>
+
+            <!-- 统一检索条：本地目录过滤 + 右端轻巧「全书 ⇧⌘F」快捷跳转 -->
+            <div class="search-drawer" id="ch-search-drawer" hidden>
+              <div class="search-box">
+                <span class="search-box-icon"><span data-nb-icon="search"></span></span>
+                <input type="text" class="search-input" id="ch-search-input" placeholder="筛章名、卷名或章号…" autocomplete="off" />
+                <button type="button" class="search-clear-btn" id="ch-search-clear" hidden title="清除">
+                  <span data-nb-icon="x"></span>
+                </button>
+                <button type="button" class="search-book-link" id="btn-open-book-search" title="在全书正文、设定与剧情中查找替换">
+                  <span>全书</span>
+                  <span class="search-book-kbd">⇧⌘F</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="chapters-body s2-scroll" id="chapters-tree" tabindex="0" aria-label="章节大纲"></div>
+
+            <footer class="chapters-foot">
+              <div class="foot-stat" id="chapters-foot-stat" title="全书正文 836 字 · 今日所有作品净增 0 字">836 字 · 今日 0</div>
+              <button type="button" class="foot-locate-btn" id="btn-locate-active" title="定位并聚焦当前正在写的章节">
+                <span data-nb-icon="locate"></span>
+                <span>定位当前</span>
+              </button>
+            </footer>
+          </div>
+
+          <!-- ==================== 视图 2：故事双分节（剧情 + 设定） ==================== -->
+          <div id="view-story" class="view-container" hidden>
+            <div class="story-split">
+              <!-- 上节：剧情 -->
+              <section class="story-section-plot" id="sec-plot">
+                <header class="section-head is-top-section">
+                  <button type="button" class="section-toggle" id="toggle-plot" aria-expanded="true">
+                    <span class="fold-chev is-open" id="chev-plot"><span data-nb-icon="chevron-right"></span></span>
+                    <span>剧情</span>
+                    <span class="head-badge-warn" title="9 条待定决策，其中 1 条已超期">9</span>
+                  </button>
+                  <div class="head-actions">
+                    <div class="frame-dock">
+                      <button type="button" class="icon-btn is-frame-btn" data-frame-action="float" title="浮动窗口">
+                        <span data-nb-icon="picture-in-picture-2"></span>
+                      </button>
+                      <button type="button" class="icon-btn is-frame-btn" data-frame-action="maximize" title="最大化面板">
+                        <span data-nb-icon="maximize-2"></span>
+                      </button>
+                    </div>
+                    <button type="button" class="icon-btn writing-collapse-btn" data-collapse-sidebar title="收起侧栏">
+                      <span data-nb-icon="panel-left-close"></span>
+                    </button>
+                  </div>
+                </header>
+                <div class="plot-list s2-scroll" id="plot-list"></div>
+              </section>
+
+              <div class="section-divider"></div>
+
+              <!-- 下节：设定 -->
+              <section class="story-section-entries" id="sec-entries">
+                <header class="section-head">
+                  <button type="button" class="section-toggle" id="toggle-entries" aria-expanded="true">
+                    <span class="fold-chev is-open" id="chev-entries"><span data-nb-icon="chevron-right"></span></span>
+                    <span>设定</span>
+                  </button>
+                  <div class="head-actions">
+                    <button type="button" class="icon-btn" id="btn-entry-search" aria-pressed="false" title="搜索设定（名字、别名或简介）">
+                      <span data-nb-icon="search"></span>
+                    </button>
+                    <button type="button" class="icon-btn" id="btn-entry-filter" aria-haspopup="dialog" aria-pressed="false" title="筛选设定">
+                      <span data-nb-icon="list-filter"></span>
+                      <span class="icon-dot" id="entry-filter-dot" hidden></span>
+                    </button>
+                    <button type="button" class="icon-btn" id="btn-entry-new" title="新建设定条目">
+                      <span data-nb-icon="plus"></span>
+                    </button>
+                  </div>
+                </header>
+
+                <!-- 设定内容区（折叠时整体收起） -->
+                <div id="entries-content-wrap" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+                  <!-- 无框底线看法切换 + 升格「图鉴墙 32」工具入口 -->
+                  <div class="entries-subbar">
+                    <div class="entries-mode-tabs" role="tablist" aria-label="设定看法">
+                      <button type="button" class="entries-mode-tab" role="tab" data-entry-mode="tree" data-label="目录树" aria-selected="true">目录树</button>
+                      <button type="button" class="entries-mode-tab" role="tab" data-entry-mode="kind" data-label="按分类" aria-selected="false">按分类</button>
+                    </div>
+                    <button type="button" class="gallery-trigger" id="btn-gallery-wall" aria-current="false" title="打开世界观图鉴墙（共 32 条设定）">
+                      <span data-nb-icon="layout-grid"></span>
+                      <span>图鉴墙</span>
+                      <span class="gallery-count" id="gallery-count-num">32</span>
+                    </button>
+                  </div>
+
+                  <!-- 设定搜索抽屉 -->
+                  <div class="search-drawer" id="entry-search-drawer" hidden style="padding-top:8px;padding-bottom:4px;">
+                    <div class="search-box">
+                      <span class="search-box-icon"><span data-nb-icon="search"></span></span>
+                      <input type="text" class="search-input" id="entry-search-input" placeholder="名字、别名或简介…" autocomplete="off" />
+                      <button type="button" class="search-clear-btn" id="entry-search-clear" hidden title="清除">
+                        <span data-nb-icon="x"></span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- 筛选条件摘要条 -->
+                  <div class="filter-summary-bar" id="entry-filter-summary" hidden>
+                    <span id="entry-filter-summary-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+                    <button type="button" class="filter-clear-link" id="btn-clear-entry-filter">清除</button>
+                  </div>
+
+                  <!-- 32 条《星瑕》设定树 -->
+                  <div class="tree-body s2-scroll" id="entries-tree"></div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <!-- ==================== 视图 3：项目（文件 + 会话 + Agent 设定 + 参考资料） ==================== -->
+          <div id="view-project" class="view-container" hidden>
+            <div class="project-stack">
+              <!-- 1. 文件 -->
+              <section class="project-sec is-files" id="sec-proj-files">
+                <header class="section-head is-top-section">
+                  <button type="button" class="section-toggle" data-proj-toggle="files" aria-expanded="true">
+                    <span class="fold-chev is-open"><span data-nb-icon="chevron-right"></span></span>
+                    <span>文件</span>
+                  </button>
+                  <div class="head-actions">
+                    <button type="button" class="icon-btn" id="btn-file-new" title="新建文件">
+                      <span data-nb-icon="file-plus"></span>
+                    </button>
+                    <button type="button" class="icon-btn" id="btn-file-collapse" title="全部收起">
+                      <span data-nb-icon="copy-minus"></span>
+                    </button>
+                    <button type="button" class="icon-btn" id="btn-file-more" aria-haspopup="menu" title="更多文件操作">
+                      <span data-nb-icon="ellipsis"></span>
+                    </button>
+                    <div class="frame-dock">
+                      <button type="button" class="icon-btn is-frame-btn" data-frame-action="float" title="浮动窗口">
+                        <span data-nb-icon="picture-in-picture-2"></span>
+                      </button>
+                      <button type="button" class="icon-btn is-frame-btn" data-frame-action="maximize" title="最大化面板">
+                        <span data-nb-icon="maximize-2"></span>
+                      </button>
+                    </div>
+                    <button type="button" class="icon-btn writing-collapse-btn" data-collapse-sidebar title="收起侧栏">
+                      <span data-nb-icon="panel-left-close"></span>
+                    </button>
+                  </div>
+                </header>
+                <div class="tree-body s2-scroll" id="project-files-tree"></div>
+              </section>
+
+              <div class="section-divider"></div>
+
+              <!-- 2. 会话 -->
+              <section class="project-sec is-sessions" id="sec-proj-sessions">
+                <header class="section-head">
+                  <button type="button" class="section-toggle" data-proj-toggle="sessions" aria-expanded="true">
+                    <span class="fold-chev is-open"><span data-nb-icon="chevron-right"></span></span>
+                    <span id="sessions-sec-title">会话</span>
+                  </button>
+                  <div class="head-actions">
+                    <button type="button" class="icon-btn" id="btn-sess-new" title="新对话">
+                      <span data-nb-icon="message-square-plus"></span>
+                    </button>
+                    <button type="button" class="icon-btn" id="btn-sess-all" aria-pressed="false" title="查看全部会话">
+                      <span data-nb-icon="history"></span>
+                    </button>
+                    <button type="button" class="icon-btn" id="btn-sess-more" aria-haspopup="menu" title="会话选项">
+                      <span data-nb-icon="ellipsis"></span>
+                    </button>
+                  </div>
+                </header>
+                <div id="project-sessions-body" style="display:flex;flex-direction:column;flex:1;min-height:0;"></div>
+              </section>
+
+              <div class="section-divider"></div>
+
+              <!-- 3. Agent 设定（默认收起） -->
+              <section class="project-sec is-collapsed" id="sec-proj-agent">
+                <header class="section-head">
+                  <button type="button" class="section-toggle is-collapsed" data-proj-toggle="agent" aria-expanded="false">
+                    <span class="fold-chev"><span data-nb-icon="chevron-right"></span></span>
+                    <span>Agent 设定</span>
+                  </button>
+                  <div class="head-actions">
+                    <button type="button" class="icon-btn" data-toast-msg="已刷新 Agent 设定" title="刷新">
+                      <span data-nb-icon="refresh-cw"></span>
+                    </button>
+                  </div>
+                </header>
+                <div class="tree-body s2-scroll" id="project-agent-tree" hidden></div>
+              </section>
+
+              <div class="section-divider"></div>
+
+              <!-- 4. 参考资料（默认收起） -->
+              <section class="project-sec is-collapsed" id="sec-proj-ref">
+                <header class="section-head">
+                  <button type="button" class="section-toggle is-collapsed" data-proj-toggle="ref" aria-expanded="false">
+                    <span class="fold-chev"><span data-nb-icon="chevron-right"></span></span>
+                    <span>参考资料</span>
+                  </button>
+                  <div class="head-actions">
+                    <button type="button" class="icon-btn" data-toast-msg="已刷新参考资料" title="刷新">
+                      <span data-nb-icon="refresh-cw"></span>
+                    </button>
+                  </div>
+                </header>
+                <div class="tree-body s2-scroll" id="project-ref-tree" hidden></div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- 自由拖宽把手 -->
+        <div class="resize-handle" id="sidebar-resize-handle" title="拖动调整左侧栏宽度"></div>
+      </div>
+
+      <!-- 中心《星瑕》稿面纸岛 -->
+      <main class="editor-island" aria-label="主画布">
+        <button type="button" class="sidebar-reopen-btn" id="btn-reopen-sidebar">
+          <span data-nb-icon="panel-left-open"></span>
+          <span>展开侧栏</span>
+        </button>
+
+        <div class="editor-tabs">
+          <div class="editor-tab-pill">
+            <span data-nb-icon="feather" id="editor-tab-icon" style="color:var(--accent-text);font-size:13px;"></span>
+            <span id="editor-tab-title">好哥哥真难当</span>
+          </div>
+          <div class="editor-tab-meta" id="editor-tab-meta">501 字 · 9/13 拍</div>
+        </div>
+
+        <article class="manuscript-scroll s2-scroll" id="main-canvas"></article>
+      </main>
+
+      <!-- 右侧留白静岛 -->
+      <aside class="right-island" aria-label="右侧静岛">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+          <span style="font-size:13px;font-weight:600;color:var(--text-main);">静默工作台</span>
+          <span style="font-size:11px;color:var(--text-muted);" class="tabular">S02</span>
+        </div>
+        <div style="font-size:11px;line-height:1.7;color:var(--text-muted);">
+          <p style="margin:0 0 12px;">当前为现代精密器物派设计验证画布，焦点集中在左侧栏的三容器字阶、极简动作与双分节融合。</p>
+          <p style="margin:0 0 10px;color:var(--text-secondary);font-weight:500;">可点验的细节</p>
+          <ul style="margin:0;padding-left:15px;display:flex;flex-direction:column;gap:6px;">
+            <li>点击目录顶栏放大镜，体会「目录过滤 + 全书 ⇧⌘F」一镜到底</li>
+            <li>右键任意章节行可改名、切 5 种状态或移卷；Cmd/Shift 多选</li>
+            <li>切到左轨「故事」，试无框「目录树 / 按分类」、筛选浮层与「图鉴墙 32」</li>
+            <li>切顶栏 240 / 275 / 320、写作景 / IDE 与亮暗色板</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 24px 底部状态栏 -->
+    <footer class="statusbar">
+      <div class="status-group">
+        <span>星瑕</span>
+        <span style="color:var(--status-warning);">待处理 9</span>
+      </div>
+      <div class="status-group">
+        <span id="status-sidebar-width">侧栏 275px</span>
+        <span>Noto Sans CJK SC · 13 / 11px</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 通用弹出菜单（新建 / 更多 / 文件更多 / 会话更多 / 右键菜单） -->
+  <div id="popup-menu" class="nb-popover" role="menu" hidden></div>
+
+  <!-- 设定筛选 Popover -->
+  <div id="entry-filter-popover" class="nb-popover filter-popover" role="dialog" aria-label="筛选设定" hidden>
+    <div class="filter-pop-head">
+      <span class="filter-pop-title">筛选设定</span>
+      <span class="filter-pop-ratio" id="filter-pop-ratio">32 / 32</span>
+    </div>
+    <div class="filter-field">
+      <span class="filter-label">分类</span>
+      <div class="filter-chips" id="filter-kind-chips"></div>
+    </div>
+    <div class="filter-field">
+      <label class="filter-label" for="filter-vol-select">卷次</label>
+      <select class="filter-select" id="filter-vol-select">
+        <option value="all">全部卷次</option>
+        <option value="vol1">第一卷 伪装日常</option>
+        <option value="vol2">第二卷 穹顶之下</option>
+      </select>
+    </div>
+    <div class="filter-field">
+      <span class="filter-label">出场</span>
+      <div class="filter-chips" id="filter-appear-chips"></div>
+    </div>
+    <div class="switch-row">
+      <span class="switch-row-label">只看牵着伏笔的</span>
+      <button type="button" class="apple-switch" id="filter-hook-switch" role="switch" aria-checked="false">
+        <span class="apple-switch-knob"></span>
+      </button>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:10px;padding-top:8px;border-top:1px solid var(--s2-hairline);">
+      <button type="button" class="btn-ghost" id="btn-pop-clear-filter">清掉条件</button>
+    </div>
+  </div>
+
+  <!-- 居中对话框（全书查找 / 导出 / 新建设定 / 删章确认） -->
+  <div id="modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal-card" id="modal-card" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <div id="toast-pill" class="toast-pill" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =====================================================================
+       * 《星瑕》真实数据（100% 对齐 inventory.md）
+       * ===================================================================== */
+      const CHAPTER_PROSE = {
+        c1: [
+          "锅里的蛋煎得有点焦。星瑕把边上那圈黑的切掉，装进星瑾的盘子，又倒了一杯热牛奶放在旁边。",
+          "“吃完再走，今天降温。”",
+          "星瑾坐下来，看了一眼盘子，没动筷子。“我说过不吃煎蛋。”",
+          "“上周你还说想吃。”",
+          "“上周是上周。”她把牛奶喝了一半，拎起书包往门口走，“晚上不用等我。”",
+          "门关得不重，屋里却一下子静了。星瑕站在桌边，看着那只没动过的煎蛋。哥哥真难当啊。",
+          "等楼道里的脚步声走远，星瑕回到自己房间，反锁上门，松开了维持一早上的认知滤镜。镜子里那个瘦高的少年像水面一样晃了晃，散开了。银白的长发垂到腰际，肩膀窄了一圈，睡衣的袖子长出一截。",
+          "书桌上放着一本《如何做个好哥哥》，书脊还是新的。星瑕把它抱到阳台，在藤椅上坐下，翻到折了角的那一页：",
+          "“第三条：不要和青春期的妹妹讲道理。”……已经讲过了。"
+        ],
+        c2: [
+          "星瑕决定从第二条开始。用钱说话，这条最简单。",
+          "下午她出了一趟门。先去银行办了一张卡，存进两万联邦币，又绕到街角那家蛋糕店。那是星瑾小时候最喜欢的店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，店员问要不要写字，她想了半天，写了“给星瑾”。",
+          "回家前，她在楼道的镜子里把淡金色的长发拢进帽子，重新罩上滤镜。哥哥的样子回来了。",
+          "晚上七点，星瑾进门，看见桌上的蛋糕，和压在蛋糕旁边的那张卡。“你走的那几年，一个电话都没有。现在回来了，给我两万块，就当什么都没发生过？”",
+          "她回了房间，门又关上了。蛋糕在桌上放到半夜，奶油塌了一角。星瑕坐在餐桌边，手机亮了一下，是消费提醒：余额 19,800。第二条，好像也不太对。"
+        ]
+      };
+
+      const state = {
+        mode: "ide",              // "ide" | "writing"
+        container: "chapters",    // "chapters" | "story" | "project"
+        sidebarWidth: 275,
+        sidebarCollapsed: false,
+        sidebarFloating: false,
+        sidebarMaximized: false,
+        theme: "light",
+
+        // 章节目录状态
+        activeChapterId: "c1",
+        selectedChapterIds: new Set(),
+        lastClickedChapterId: "c1",
+        outlinedAll: false,
+        chapterSearchOpen: false,
+        chapterQuery: "",
+        editingNode: null,        // { type: "chapter"|"volume", id, isNew, parentVolId?, err? }
+        volumes: [
+          {
+            id: "v1",
+            title: "第一卷 伪装日常",
+            collapsed: false,
+            chapters: [
+              { id: "c1", title: "好哥哥真难当", words: 501, status: "writing", beatsWritten: 9, beatsTotal: 13, digest: "被软禁，靠彗做的魔偶逃脱；早餐，星瑾还在生气，出门上学；回房关掉滤镜，在阳台读《如何做个好哥哥》；联系彗，问怎么做一个好姐姐" },
+              { id: "c2", title: "用钱说话", words: 335, status: "writing", beatsWritten: 10, beatsTotal: 12, digest: "用钱说话：给星瑾一万零花钱、订她小时候最喜欢的蛋糕；星瑾不领情，把卡推回来；回家前变回哥哥的样子" },
+              { id: "c3", title: "", words: 0, status: "outline", beatsWritten: 0, beatsTotal: 2, digest: "揭开父母的下落；星瑾在自己房间发现那只魔偶" }
+            ]
+          },
+          {
+            id: "v2",
+            title: "第二卷 穹顶之下",
+            collapsed: false,
+            chapters: [
+              { id: "c4", title: "家长会与旧账", words: 0, status: "outline", beatsWritten: 0, beatsTotal: 2, digest: "星瑕替星瑾开家长会，走廊撞见当年经手档案的旧部下；放学顺路在便利店帮星瑾挑创可贴与暖贴" },
+              { id: "c5", title: "暗流初动", words: 0, status: "outline", beatsWritten: 0, beatsTotal: 1, digest: "魔法少女部巡检组突然下令重查旧址魔偶" }
+            ]
+          }
+        ],
+
+        // 故事双分节状态
+        plotCollapsed: false,
+        entriesCollapsed: false,
+        activePlotId: null,
+        activeEntryId: null,
+        galleryActive: false,
+        entryMode: "tree",        // "tree" | "kind"
+        entrySearchOpen: false,
+        entryQuery: "",
+        entryFilter: {
+          kind: "all",
+          vol: "all",
+          appear: "all",
+          hookOnly: false
+        },
+        expandedGroups: new Set(["g-person"]),
+        expandedEntries: new Set(),
+
+        // 项目状态
+        projCollapsed: {
+          files: false,
+          sessions: false,
+          agent: true,
+          ref: true
+        },
+        fileExpanded: new Set(["root-xingxia"]),
+        activeFileId: "manuscripts",
+        showManifests: false,
+        sessionsAll: false,
+        sessionSearch: "",
+        showSessionLog: false,
+        openSessions: [],
+        allSessions: [
+          { id: "s1", title: "第 1 章节奏与哥哥伪装细节推敲", meta: "昨天 · 14 轮", isLog: false },
+          { id: "s2", title: "伏笔核查：煎蛋与旧址魔偶", meta: "3 天前 · 8 轮", isLog: false }
+        ],
+
+        // 中心画布状态
+        canvas: { type: "chapter", id: "c1" }
+      };
+
+      const PLOT_ITEMS = [
+        { id: "p-causal", group: "canvas", name: "因果网", icon: "network", note: "36 拍的前因后果", count: null, warn: false },
+        { id: "p-board", group: "canvas", name: "章节编排", icon: "columns-3", note: "把拍排进各章", count: null, warn: false },
+        { id: "p-timeline", group: "audit", name: "时间轴", icon: "calendar-days", note: "36 拍待落格", count: 36, warn: false },
+        { id: "p-foreshadow", group: "audit", name: "伏笔账本", icon: "bookmark", note: "4 条未回收 · 1 条久未提", count: 4, warn: false },
+        { id: "p-secrets", group: "audit", name: "谁知道什么", icon: "eye-off", note: "5 个秘密 · 1 处角色误信", count: 5, warn: false },
+        { id: "p-decisions", group: "audit", name: "待定与约束", icon: "circle-help", note: "9 条待定 · 1 条已超期", count: 9, warn: true },
+        { id: "p-goals", group: "audit", name: "目标表", icon: "target", note: "4 项人物阶段目标", count: 4, warn: false }
+      ];
+
+      const KIND_META = {
+        "人物": { icon: "user-round" },
+        "组织": { icon: "building-2" },
+        "地点": { icon: "map-pin" },
+        "物品": { icon: "package" },
+        "伏笔": { icon: "bookmark" },
+        "知识点": { icon: "key-round" },
+        "身份": { icon: "venetian-mask" },
+        "概念": { icon: "lightbulb" },
+        "剧情线": { icon: "git-branch" }
+      };
+
+      // 完整 32 条《星瑕》核心设定（与 inventory.md 一一对应）
+      const ENTRIES = [
+        // 人物 (6) + 星瑕子项 (6) + 父母子项 (1)
+        { id: "e1", groupId: "g-person", parentId: null, name: "星瑕", kind: "人物", vol: "vol1", appeared: true, hook: true, desc: "主角。曾任传奇魔法少女，借认知滤镜伪装成哥哥照顾妹妹星瑾。" },
+        { id: "e2", groupId: "g-person", parentId: "e1", name: "哥哥", kind: "身份", vol: "vol1", appeared: true, hook: false, desc: "星瑕对外维持的少年伪装身份，消耗魔力维系滤镜。" },
+        { id: "e3", groupId: "g-person", parentId: "e1", name: "魔法少女（代号未定）", kind: "身份", vol: "vol1", appeared: true, hook: true, desc: "星瑕过去的隐秘身份，曾在联邦高层留下旧档案。" },
+        { id: "e4", groupId: "g-person", parentId: "e1", name: "哥哥就是星瑕", kind: "知识点", vol: "vol1", appeared: true, hook: true, desc: "核心秘密，星瑾目前毫不知情。" },
+        { id: "e5", groupId: "g-person", parentId: "e1", name: "星瑕做过魔法少女", kind: "知识点", vol: "vol1", appeared: true, hook: true, desc: "仅有彗与极少数旧部下知晓的往事。" },
+        { id: "e6", groupId: "g-person", parentId: "e1", name: "那几年哥哥是被软禁", kind: "知识点", vol: "vol1", appeared: true, hook: true, desc: "星瑕失联数年的真正原因，星瑾误以为哥哥抛弃了她。" },
+        { id: "e7", groupId: "g-person", parentId: "e1", name: "软禁处留着的是魔偶", kind: "知识点", vol: "vol1", appeared: true, hook: true, desc: "逃脱时留下彗所造替身魔偶，正面临巡检组重查风险。" },
+        { id: "e8", groupId: "g-person", parentId: null, name: "星瑾", kind: "人物", vol: "vol1", appeared: true, hook: true, desc: "星瑕的青春期妹妹，嘴硬心软，因多年失联心存芥蒂。" },
+        { id: "e9", groupId: "g-person", parentId: null, name: "父母", kind: "人物", vol: "vol1", appeared: false, hook: true, desc: "下落不明的兄妹双亲，与旧日调查案有关。" },
+        { id: "e10", groupId: "g-person", parentId: "e9", name: "父母没有死", kind: "知识点", vol: "vol1", appeared: false, hook: true, desc: "第 3 章将要揭开的关键真相。" },
+        { id: "e11", groupId: "g-person", parentId: null, name: "刻薄的亲戚", kind: "人物", vol: "vol1", appeared: false, hook: false, desc: "父母失踪后曾短暂代管兄妹的亲属。" },
+        { id: "e12", groupId: "g-person", parentId: null, name: "魔法精灵（名字未定）", kind: "人物", vol: "vol2", appeared: false, hook: false, desc: "与魔法少女契约体系相关的神秘存在。" },
+        { id: "e13", groupId: "g-person", parentId: null, name: "彗", kind: "人物", vol: "vol1", appeared: true, hook: true, desc: "星瑕最信任的旧友与技术支援，魔偶制造者与恋爱/姐弟军师。" },
+        // 组织 (3)
+        { id: "e14", groupId: "g-org", parentId: null, name: "魔法少女部（暂名）", kind: "组织", vol: "vol2", appeared: false, hook: true, desc: "联邦超凡管理机构，其巡检组正准备重查旧址魔偶。" },
+        { id: "e15", groupId: "g-org", parentId: null, name: "对策委员会", kind: "组织", vol: "vol2", appeared: false, hook: false, desc: "负责危机评估的更高层议事机构。" },
+        { id: "e16", groupId: "g-org", parentId: null, name: "联邦", kind: "组织", vol: "vol1", appeared: true, hook: false, desc: "故事所处的现代都市政体，通用货币联邦币。" },
+        // 地点 (2)
+        { id: "e17", groupId: "g-place", parentId: null, name: "蓝星", kind: "地点", vol: "vol1", appeared: true, hook: false, desc: "日常与超凡并存的世界舞台。" },
+        { id: "e18", groupId: "g-place", parentId: null, name: "星家", kind: "地点", vol: "vol1", appeared: true, hook: false, desc: "星瑕与星瑾共同居住的公寓，带阳台与藤椅。" },
+        // 物品与概念 (4)
+        { id: "e19", groupId: "g-item", parentId: null, name: "认知滤镜", kind: "概念", vol: "vol1", appeared: true, hook: true, desc: "扭曲旁人视觉与认知的持续魔术，长时间开启会消耗魔力。" },
+        { id: "e20", groupId: "g-item", parentId: null, name: "超凡者的种类", kind: "概念", vol: "vol2", appeared: false, hook: false, desc: "世界观力量体系与觉醒分类说明。" },
+        { id: "e21", groupId: "g-item", parentId: null, name: "魔偶", kind: "物品", vol: "vol1", appeared: true, hook: true, desc: "彗精心制作的高仿真替身人偶，留置在软禁旧址。" },
+        { id: "e22", groupId: "g-item", parentId: null, name: "《如何做个好哥哥》", kind: "物品", vol: "vol1", appeared: true, hook: false, desc: "星瑕买来恶补的指南书，书脊还是新的，第三条折了角。" },
+        // 剧情线 (4)
+        { id: "e23", groupId: "g-arc", parentId: null, name: "做个好哥哥", kind: "剧情线", vol: "vol1", appeared: true, hook: false, desc: "笨拙修复日常陪伴关系的轻松主线。" },
+        { id: "e24", groupId: "g-arc", parentId: null, name: "兄妹的心结", kind: "剧情线", vol: "vol1", appeared: true, hook: true, desc: "围绕失联数年与隐瞒真相的情感核心线。" },
+        { id: "e25", groupId: "g-arc", parentId: null, name: "官方的腐败", kind: "剧情线", vol: "vol2", appeared: false, hook: true, desc: "软禁真相与魔法少女部内部暗流。" },
+        { id: "e26", groupId: "g-arc", parentId: null, name: "双王", kind: "剧情线", vol: "vol2", appeared: false, hook: false, desc: "后半程展开的高层超凡对峙线索。" },
+        // 伏笔 (6)
+        { id: "e27", groupId: "g-hook", parentId: null, name: "星瑾不吃煎蛋", kind: "伏笔", vol: "vol1", appeared: true, hook: true, desc: "第 1 章细节，折射出星瑕缺席这几年的习惯断层。" },
+        { id: "e28", groupId: "g-hook", parentId: null, name: "那张卡", kind: "伏笔", vol: "vol1", appeared: true, hook: true, desc: "存了两万联邦币却被推回来的银行卡。" },
+        { id: "e29", groupId: "g-hook", parentId: null, name: "彗的五条建议", kind: "伏笔", vol: "vol1", appeared: true, hook: true, desc: "前四条逐一实践且频频翻车，被划掉的第五条另有伏笔。" },
+        { id: "e30", groupId: "g-hook", parentId: null, name: "彗做的魔偶", kind: "伏笔", vol: "vol1", appeared: true, hook: true, desc: "星瑾将在房间发现另一只魔偶，同时旧址面临巡检。" },
+        { id: "e31", groupId: "g-hook", parentId: null, name: "被划掉的第五条", kind: "伏笔", vol: "vol1", appeared: true, hook: true, desc: "“被抱着哭，钻被窝说悄悄话”——掉马后才能兑现的一条。" },
+        { id: "e32", groupId: "g-hook", parentId: null, name: "淡金色的头发", kind: "伏笔", vol: "vol1", appeared: true, hook: true, desc: "滤镜解开时的真实发色细节，为日后身份穿帮埋线。" }
+      ];
+
+      const ENTRY_GROUPS = [
+        { id: "g-person", name: "人物", icon: "user-round" },
+        { id: "g-org", name: "组织", icon: "building-2" },
+        { id: "g-place", name: "地点", icon: "map-pin" },
+        { id: "g-item", name: "物品与概念", icon: "folder", openIcon: "folder-open" },
+        { id: "g-arc", name: "剧情线", icon: "git-branch" },
+        { id: "g-hook", name: "伏笔", icon: "bookmark" }
+      ];
+
+      /* =====================================================================
+       * 工具函数
+       * ===================================================================== */
+      const $ = (sel, root = document) => root.querySelector(sel);
+      const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $("#toast-pill");
+        el.textContent = msg;
+        el.classList.add("is-shown");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("is-shown"), 2000);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function allChaptersFlat() {
+        const list = [];
+        let idx = 0;
+        for (const vol of state.volumes) {
+          for (const ch of vol.chapters) {
+            idx += 1;
+            list.push({ vol, ch, index: idx });
+          }
+        }
+        return list;
+      }
+
+      function findChapter(id) {
+        return allChaptersFlat().find((item) => item.ch.id === id) || null;
+      }
+
+      function chapterDisplayName(ch, index) {
+        return ch.title.trim() ? ch.title : `第 ${index} 章`;
+      }
+
+      function totalWords() {
+        return allChaptersFlat().reduce((sum, item) => sum + (item.ch.words || 0), 0);
+      }
+
+      function renderStatusGlyph(status, isActive) {
+        const stroke = isActive ? "var(--accent-text)" : "var(--text-muted)";
+        const fill = isActive ? "var(--accent-main)" : "var(--text-secondary)";
+        if (status === "written") {
+          return `<span class="ch-status" title="已写完"><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3" fill="${isActive ? "var(--accent-main)" : "var(--status-success)"}"/></svg></span>`;
+        }
+        if (status === "writing") {
+          return `<span class="ch-status" title="写作中（还有拍未写完）"><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.2" fill="none" stroke="${stroke}" stroke-width="1.25"/><path d="M6 1.8 A4.2 4.2 0 0 0 6 10.2 Z" fill="${fill}"/></svg></span>`;
+        }
+        if (status === "outline") {
+          return `<span class="ch-status" title="已有细纲，尚未写正文"><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.1" fill="none" stroke="${stroke}" stroke-width="1.2" stroke-dasharray="2.1 1.7"/></svg></span>`;
+        }
+        if (status === "pending") {
+          return `<span class="ch-status is-pending" title="读取字数中…"><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="none" stroke="${stroke}" stroke-width="1.3" stroke-dasharray="14 10" stroke-linecap="round"/></svg></span>`;
+        }
+        // blank
+        return `<span class="ch-status" title="空白章节"><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.8" fill="none" stroke="${stroke}" stroke-opacity="0.45" stroke-width="1.1"/></svg></span>`;
+      }
+
+      /* =====================================================================
+       * 渲染：1. 章节目录
+       * ===================================================================== */
+      function renderChapters() {
+        const container = $("#chapters-tree");
+        const flat = allChaptersFlat();
+        $("#chapters-count-label").textContent = String(flat.length);
+        const query = state.chapterQuery.trim().toLowerCase();
+
+        // 统计底栏
+        const selCount = state.selectedChapterIds.size;
+        const footStat = $("#chapters-foot-stat");
+        if (selCount > 1) {
+          footStat.innerHTML = `已选 ${selCount} 章 · <button type="button" id="btn-clear-ch-sel" style="border:0;background:transparent;color:var(--accent-text);font-size:11px;padding:0;cursor:pointer;">取消</button>`;
+          $("#btn-clear-ch-sel").addEventListener("click", () => {
+            state.selectedChapterIds.clear();
+            renderChapters();
+          });
+        } else {
+          const words = totalWords();
+          footStat.textContent = `${words} 字 · 今日 0`;
+          footStat.title = `全书正文 ${words} 字 · 今日所有作品净增 0 字`;
+        }
+
+        let html = "";
+        let hitCount = 0;
+
+        for (const vol of state.volumes) {
+          const volItems = flat.filter((f) => f.vol.id === vol.id);
+          const volMatched = query ? vol.title.toLowerCase().includes(query) : false;
+          const visibleItems = query
+            ? volItems.filter((f) => {
+                if (volMatched) return true;
+                const name = chapterDisplayName(f.ch, f.index).toLowerCase();
+                return name.includes(query) || String(f.index) === query || `第${f.index}章`.includes(query);
+              })
+            : volItems;
+
+          if (query && visibleItems.length === 0) continue;
+          hitCount += visibleItems.length;
+
+          const holdsActive = volItems.some((f) => f.ch.id === state.activeChapterId);
+          const drafted = volItems.filter((f) => (f.ch.words || 0) > 0).length;
+          const volWords = volItems.reduce((s, f) => s + (f.ch.words || 0), 0);
+          const isCollapsed = query ? false : vol.collapsed;
+          const isEditingVol = state.editingNode && state.editingNode.type === "volume" && state.editingNode.id === vol.id;
+
+          const summaryHtml = volWords > 0
+            ? `<span class="vol-progress-num">${drafted}/${volItems.length} 写</span><span>· ${volWords} 字</span>`
+            : `<span>${volItems.length} 章</span>`;
+
+          html += `<div class="vol-block ${isCollapsed ? "is-collapsed" : ""}" data-vol-id="${vol.id}">`;
+          html += `
+            <div class="vol-head ${holdsActive ? "holds-active" : ""}" data-vol-toggle="${vol.id}" tabindex="0" role="button" aria-expanded="${!isCollapsed}">
+              <div class="vol-head-left">
+                <span class="fold-chev ${!isCollapsed ? "is-open" : ""}"><span data-nb-icon="chevron-right"></span></span>
+                ${isEditingVol
+                  ? `<div class="inline-edit-wrap" style="flex:1;">
+                       <input class="inline-edit-input" id="inline-rename-input" value="${escapeHtml(vol.title)}" placeholder="新卷名称" />
+                       ${state.editingNode.err ? `<span class="inline-edit-err">${escapeHtml(state.editingNode.err)}</span>` : ""}
+                     </div>`
+                  : `<span class="vol-title">${escapeHtml(vol.title)}</span>`
+                }
+              </div>
+              ${isEditingVol ? "" : `<span class="vol-meta">${summaryHtml}</span>`}
+            </div>
+          `;
+
+          if (!isCollapsed) {
+            html += `<div class="chapter-list">`;
+            for (const { ch, index } of visibleItems) {
+              const isActive = ch.id === state.activeChapterId;
+              const isSelected = state.selectedChapterIds.has(ch.id);
+              const isEditing = state.editingNode && state.editingNode.type === "chapter" && state.editingNode.id === ch.id;
+              const displayTitle = chapterDisplayName(ch, index);
+              const tailText = ch.status === "pending"
+                ? "…"
+                : ch.words > 0
+                  ? String(ch.words)
+                  : ch.status === "outline"
+                    ? "细纲"
+                    : "未写";
+              const showDigest = !isEditing && ch.beatsTotal > 0 && (isActive || state.outlinedAll);
+
+              html += `
+                <div class="chapter-row"
+                     data-ch-id="${ch.id}"
+                     data-vol-id="${vol.id}"
+                     tabindex="0"
+                     role="treeitem"
+                     aria-current="${isActive ? "true" : "false"}"
+                     aria-selected="${isSelected ? "true" : "false"}">
+                  <div class="chapter-main">
+                    ${renderStatusGlyph(ch.status, isActive)}
+                    <span class="ch-index">${index}</span>
+                    ${isEditing
+                      ? `<div class="inline-edit-wrap">
+                           <input class="inline-edit-input" id="inline-rename-input" value="${escapeHtml(ch.title)}" placeholder="第 ${index} 章" />
+                           ${state.editingNode.err ? `<span class="inline-edit-err">${escapeHtml(state.editingNode.err)}</span>` : ""}
+                         </div>`
+                      : `<span class="ch-name ${ch.words === 0 ? "is-unwritten" : ""}">${escapeHtml(displayTitle)}</span>
+                         <span class="ch-tail">${escapeHtml(tailText)}</span>`
+                    }
+                  </div>
+                  ${showDigest
+                    ? `<div class="ch-digest"><span class="ch-beats-pill">${ch.beatsWritten}/${ch.beatsTotal} 拍</span>${escapeHtml(ch.digest)}</div>`
+                    : ""
+                  }
+                </div>
+              `;
+            }
+            html += `</div>`;
+          }
+          html += `</div>`;
+        }
+
+        if (query && hitCount === 0) {
+          html = `
+            <div style="padding:36px 18px;text-align:center;color:var(--text-muted);font-size:12px;">
+              <div>没有名字里带“${escapeHtml(state.chapterQuery.trim())}”的章</div>
+              <button type="button" class="btn-subtle" id="btn-empty-book-search" style="margin-top:10px;">在全书正文中查找 ⇧⌘F</button>
+            </div>
+          `;
+        }
+
+        container.innerHTML = html;
+
+        // 绑定卷头点击 & 右键
+        $$("[data-vol-toggle]", container).forEach((el) => {
+          el.addEventListener("click", (e) => {
+            if (e.target.closest("input")) return;
+            const vol = state.volumes.find((v) => v.id === el.dataset.volToggle);
+            if (!vol) return;
+            vol.collapsed = !vol.collapsed;
+            renderChapters();
+          });
+          el.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            openVolumeContextMenu(el.dataset.volToggle, e.clientX, e.clientY);
+          });
+        });
+
+        // 绑定章行点击、多选、双击改名/聚焦、右键
+        $$(".chapter-row", container).forEach((el) => {
+          const chId = el.dataset.chId;
+          el.addEventListener("click", (e) => {
+            if (e.target.closest("input")) return;
+            const visibleIds = $$(".chapter-row", container).map((r) => r.dataset.chId);
+            if (e.shiftKey && state.lastClickedChapterId) {
+              const a = visibleIds.indexOf(state.lastClickedChapterId);
+              const b = visibleIds.indexOf(chId);
+              if (a !== -1 && b !== -1) {
+                const [from, to] = a < b ? [a, b] : [b, a];
+                state.selectedChapterIds = new Set(visibleIds.slice(from, to + 1));
+                renderChapters();
+                return;
+              }
+            }
+            if (e.metaKey || e.ctrlKey) {
+              if (state.selectedChapterIds.has(chId)) state.selectedChapterIds.delete(chId);
+              else state.selectedChapterIds.add(chId);
+              state.lastClickedChapterId = chId;
+              renderChapters();
+              return;
+            }
+            state.selectedChapterIds.clear();
+            state.activeChapterId = chId;
+            state.lastClickedChapterId = chId;
+            state.canvas = { type: "chapter", id: chId };
+            renderChapters();
+            renderCanvas();
+          });
+          el.addEventListener("dblclick", (e) => {
+            if (e.target.closest("input")) return;
+            startInlineRename("chapter", chId);
+          });
+          el.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            if (!state.selectedChapterIds.has(chId)) {
+              state.selectedChapterIds.clear();
+            }
+            openChapterContextMenu(chId, e.clientX, e.clientY);
+          });
+        });
+
+        // 空白右键
+        container.oncontextmenu = (e) => {
+          if (e.target.closest(".chapter-row") || e.target.closest(".vol-head")) return;
+          e.preventDefault();
+          openMenuAt(e.clientX, e.clientY, [
+            { label: "新建章", icon: "file-plus", onClick: () => createNewChapter(state.volumes[0].id) },
+            { label: "新建卷", icon: "folder-plus", onClick: () => createNewVolume() }
+          ]);
+        };
+
+        const emptyBookBtn = $("#btn-empty-book-search", container);
+        if (emptyBookBtn) {
+          emptyBookBtn.addEventListener("click", () => openBookSearchModal(state.chapterQuery));
+        }
+
+        bindInlineEditInput();
+      }
+
+      function validateTitle(raw, siblings, currentId, allowEmpty) {
+        const trimmed = raw.trim();
+        if (!trimmed) {
+          return allowEmpty ? null : "名称不能为空";
+        }
+        if (/[\\/:*?"<>|]/.test(trimmed)) {
+          return "不能包含 \\ / : * ? \" < > |";
+        }
+        const dup = siblings.some((s) => s.id !== currentId && s.title.trim().toLowerCase() === trimmed.toLowerCase());
+        if (dup) return "同级已有相同名称";
+        return null;
+      }
+
+      function startInlineRename(type, id) {
+        state.editingNode = { type, id, isNew: false, err: null };
+        renderChapters();
+      }
+
+      function bindInlineEditInput() {
+        const input = $("#inline-rename-input");
+        if (!input || !state.editingNode) return;
+        input.focus();
+        input.select();
+
+        let composing = false;
+        input.addEventListener("compositionstart", () => { composing = true; });
+        input.addEventListener("compositionend", () => { composing = false; });
+
+        const commit = () => {
+          const edit = state.editingNode;
+          if (!edit) return;
+          const val = input.value;
+          if (edit.type === "chapter") {
+            const found = findChapter(edit.id);
+            if (!found) { state.editingNode = null; renderChapters(); return; }
+            const err = validateTitle(val, found.vol.chapters, edit.id, true);
+            if (err) {
+              state.editingNode.err = err;
+              renderChapters();
+              return;
+            }
+            found.ch.title = val.trim();
+            state.editingNode = null;
+            renderChapters();
+            renderCanvas();
+            showToast(edit.isNew ? "已新建章节" : "已重命名章节");
+          } else {
+            const vol = state.volumes.find((v) => v.id === edit.id);
+            if (!vol) { state.editingNode = null; renderChapters(); return; }
+            const err = validateTitle(val, state.volumes, edit.id, false);
+            if (err) {
+              state.editingNode.err = err;
+              renderChapters();
+              return;
+            }
+            vol.title = val.trim();
+            state.editingNode = null;
+            renderChapters();
+            renderCanvas();
+            showToast(edit.isNew ? "已新建卷" : "已重命名卷");
+          }
+        };
+
+        const cancel = () => {
+          const edit = state.editingNode;
+          if (edit && edit.isNew) {
+            if (edit.type === "chapter") {
+              for (const v of state.volumes) v.chapters = v.chapters.filter((c) => c.id !== edit.id);
+            } else {
+              state.volumes = state.volumes.filter((v) => v.id !== edit.id);
+            }
+          }
+          state.editingNode = null;
+          renderChapters();
+        };
+
+        input.addEventListener("keydown", (e) => {
+          if (composing) return;
+          if (e.key === "Enter") { e.preventDefault(); commit(); }
+          if (e.key === "Escape") { e.preventDefault(); cancel(); }
+        });
+        input.addEventListener("blur", () => {
+          if (!state.editingNode) return;
+          if (state.editingNode.isNew && !input.value.trim()) cancel();
+          else commit();
+        });
+      }
+
+      function createNewChapter(volId) {
+        const vol = state.volumes.find((v) => v.id === volId) || state.volumes[0];
+        vol.collapsed = false;
+        const id = "c" + Date.now();
+        vol.chapters.push({
+          id,
+          title: "",
+          words: 0,
+          status: "blank",
+          beatsWritten: 0,
+          beatsTotal: 0,
+          digest: ""
+        });
+        state.activeChapterId = id;
+        state.editingNode = { type: "chapter", id, isNew: true, err: null };
+        renderChapters();
+      }
+
+      function createNewVolume() {
+        const id = "v" + Date.now();
+        state.volumes.push({
+          id,
+          title: `第${state.volumes.length + 1}卷 新卷`,
+          collapsed: false,
+          chapters: []
+        });
+        state.editingNode = { type: "volume", id, isNew: true, err: null };
+        renderChapters();
+      }
+
+      /* =====================================================================
+       * 渲染：2. 故事双分节（剧情 + 设定）
+       * ===================================================================== */
+      function renderPlot() {
+        const list = $("#plot-list");
+        const canvasItems = PLOT_ITEMS.filter((i) => i.group === "canvas");
+        const auditItems = PLOT_ITEMS.filter((i) => i.group === "audit");
+
+        const renderRow = (item) => {
+          const isCurrent = state.activePlotId === item.id;
+          return `
+            <div class="plot-row ${item.warn ? "is-warn" : ""}" data-plot-id="${item.id}" tabindex="0" role="button" aria-current="${isCurrent ? "page" : "false"}">
+              <span class="plot-row-icon"><span data-nb-icon="${item.icon}"></span></span>
+              <div class="plot-row-text">
+                <span class="plot-row-name">${escapeHtml(item.name)}</span>
+                <span class="plot-row-note">${escapeHtml(item.note)}</span>
+              </div>
+              <div class="plot-row-end">
+                ${item.count !== null ? `<span class="plot-row-count">${item.count}</span>` : ""}
+                <button type="button" class="plot-split-btn" data-plot-split="${item.id}" title="在侧边分屏打开「${escapeHtml(item.name)}」">
+                  <span data-nb-icon="columns-2"></span>
+                </button>
+              </div>
+            </div>
+          `;
+        };
+
+        list.innerHTML = canvasItems.map(renderRow).join("") + `<div class="plot-group-sep"></div>` + auditItems.map(renderRow).join("");
+
+        $$(".plot-row", list).forEach((el) => {
+          el.addEventListener("click", (e) => {
+            if (e.target.closest("[data-plot-split]")) return;
+            const id = el.dataset.plotId;
+            state.activePlotId = id;
+            state.activeEntryId = null;
+            state.galleryActive = false;
+            state.canvas = { type: "plot", id };
+            renderPlot();
+            renderEntries();
+            renderCanvas();
+          });
+        });
+
+        $$("[data-plot-split]", list).forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const item = PLOT_ITEMS.find((i) => i.id === btn.dataset.plotSplit);
+            showToast(`已在右侧分屏打开「${item.name}」`);
+          });
+        });
+      }
+
+      function getFilteredEntries() {
+        const q = state.entryQuery.trim().toLowerCase();
+        const f = state.entryFilter;
+        return ENTRIES.filter((e) => {
+          if (f.kind !== "all" && e.kind !== f.kind) return false;
+          if (f.vol !== "all" && e.vol !== f.vol) return false;
+          if (f.appear === "appeared" && !e.appeared) return false;
+          if (f.appear === "unappeared" && e.appeared) return false;
+          if (f.hookOnly && !e.hook) return false;
+          if (q && !(e.name.toLowerCase().includes(q) || e.kind.toLowerCase().includes(q) || e.desc.toLowerCase().includes(q))) return false;
+          return true;
+        });
+      }
+
+      function activeFilterParts() {
+        const f = state.entryFilter;
+        const parts = [];
+        if (f.kind !== "all") parts.push(f.kind);
+        if (f.vol !== "all") parts.push(f.vol === "vol1" ? "第一卷" : "第二卷");
+        if (f.appear === "appeared") parts.push("已出场");
+        if (f.appear === "unappeared") parts.push("未出场");
+        if (f.hookOnly) parts.push("牵伏笔");
+        return parts;
+      }
+
+      function renderEntries() {
+        const filtered = getFilteredEntries();
+        const filterParts = activeFilterParts();
+        const hasFilter = filterParts.length > 0;
+        const q = state.entryQuery.trim();
+
+        // 更新图标点与摘要条
+        $("#entry-filter-dot").hidden = !hasFilter;
+        $("#btn-entry-filter").setAttribute("aria-pressed", String(hasFilter));
+        $("#filter-pop-ratio").textContent = `${filtered.length} / ${ENTRIES.length}`;
+        $("#gallery-count-num").textContent = String(ENTRIES.length);
+        $("#btn-gallery-wall").setAttribute("aria-current", state.galleryActive ? "page" : "false");
+
+        const summaryBar = $("#entry-filter-summary");
+        if (hasFilter && filtered.length > 0) {
+          summaryBar.hidden = false;
+          $("#entry-filter-summary-text").textContent = `${filterParts.join(" · ")} (${filtered.length}/${ENTRIES.length})`;
+        } else {
+          summaryBar.hidden = true;
+        }
+
+        // 切换标签态
+        $$("[data-entry-mode]").forEach((btn) => {
+          btn.setAttribute("aria-selected", String(btn.dataset.entryMode === state.entryMode));
+        });
+
+        const treeEl = $("#entries-tree");
+        if (filtered.length === 0) {
+          treeEl.innerHTML = `
+            <div style="padding:28px 14px;text-align:center;color:var(--text-muted);font-size:12px;">
+              <div>没有符合条件的设定</div>
+              <button type="button" class="btn-subtle" id="btn-empty-clear-filter" style="margin-top:10px;">清掉条件</button>
+            </div>
+          `;
+          $("#btn-empty-clear-filter", treeEl).addEventListener("click", clearEntryFilters);
+          return;
+        }
+
+        const filteredIds = new Set(filtered.map((e) => e.id));
+        let html = "";
+
+        if (state.entryMode === "tree") {
+          for (const grp of ENTRY_GROUPS) {
+            const grpAll = ENTRIES.filter((e) => e.groupId === grp.id);
+            const grpHits = grpAll.filter((e) => filteredIds.has(e.id));
+            if ((hasFilter || q) && grpHits.length === 0) continue;
+
+            const isOpen = (hasFilter || q) ? true : state.expandedGroups.has(grp.id);
+            const grpIcon = (isOpen && grp.openIcon) ? grp.openIcon : grp.icon;
+            const roots = grpAll.filter((e) => !e.parentId);
+
+            html += `
+              <div class="tree-group-row" data-group-toggle="${grp.id}" tabindex="0" role="button" aria-expanded="${isOpen}">
+                <span class="fold-chev ${isOpen ? "is-open" : ""}"><span data-nb-icon="chevron-right"></span></span>
+                <span class="tree-group-icon"><span data-nb-icon="${grpIcon}"></span></span>
+                <span class="tree-group-name">${escapeHtml(grp.name)}</span>
+                <span class="tree-group-count">${grpHits.length}</span>
+              </div>
+            `;
+
+            if (isOpen) {
+              for (const item of roots) {
+                const children = grpAll.filter((c) => c.parentId === item.id && filteredIds.has(c.id));
+                const selfHit = filteredIds.has(item.id);
+                if (!selfHit && children.length === 0) continue;
+
+                const hasChildren = grpAll.some((c) => c.parentId === item.id);
+                const childOpen = (hasFilter || q) ? true : state.expandedEntries.has(item.id);
+                const isCurrent = state.activeEntryId === item.id && !state.galleryActive;
+                const kindIcon = (KIND_META[item.kind] || { icon: "sparkles" }).icon;
+
+                html += `
+                  <div class="tree-item-row" style="padding-left:18px;" data-entry-id="${item.id}" tabindex="0" aria-current="${isCurrent ? "page" : "false"}">
+                    <span class="tree-item-chev ${hasChildren ? (childOpen ? "is-open" : "") : "is-spacer"}" ${hasChildren ? `data-entry-expand="${item.id}"` : ""}>
+                      <span data-nb-icon="chevron-right"></span>
+                    </span>
+                    <span class="tree-item-icon"><span data-nb-icon="${kindIcon}"></span></span>
+                    <span class="tree-item-label">${escapeHtml(item.name)}</span>
+                    ${!item.appeared ? `<span class="tree-item-tag">未出场</span>` : ""}
+                  </div>
+                `;
+
+                if (hasChildren && childOpen) {
+                  for (const child of children) {
+                    const childCurrent = state.activeEntryId === child.id && !state.galleryActive;
+                    const cIcon = (KIND_META[child.kind] || { icon: "sparkles" }).icon;
+                    html += `
+                      <div class="tree-item-row" style="padding-left:36px;" data-entry-id="${child.id}" tabindex="0" aria-current="${childCurrent ? "page" : "false"}">
+                        <span class="tree-item-chev is-spacer"><span data-nb-icon="chevron-right"></span></span>
+                        <span class="tree-item-icon"><span data-nb-icon="${cIcon}"></span></span>
+                        <span class="tree-item-label">${escapeHtml(child.name)}</span>
+                        ${!child.appeared ? `<span class="tree-item-tag">未出场</span>` : ""}
+                      </div>
+                    `;
+                  }
+                }
+              }
+            }
+          }
+        } else {
+          // 看法 B：按分类（平铺无子级，全部默认展开）
+          const kindOrder = ["人物", "组织", "地点", "物品", "伏笔", "知识点", "身份", "概念", "剧情线"];
+          for (const k of kindOrder) {
+            const list = filtered.filter((e) => e.kind === k);
+            if (list.length === 0) continue;
+            const icon = (KIND_META[k] || { icon: "sparkles" }).icon;
+            html += `
+              <div class="tree-group-row" style="cursor:default;">
+                <span class="tree-group-icon" style="margin-left:4px;"><span data-nb-icon="${icon}"></span></span>
+                <span class="tree-group-name">${escapeHtml(k)}</span>
+                <span class="tree-group-count">${list.length}</span>
+              </div>
+            `;
+            for (const item of list) {
+              const isCurrent = state.activeEntryId === item.id && !state.galleryActive;
+              html += `
+                <div class="tree-item-row" style="padding-left:20px;" data-entry-id="${item.id}" tabindex="0" aria-current="${isCurrent ? "page" : "false"}">
+                  <span class="tree-item-icon"><span data-nb-icon="${icon}"></span></span>
+                  <span class="tree-item-label">${escapeHtml(item.name)}</span>
+                  ${!item.appeared ? `<span class="tree-item-tag">未出场</span>` : ""}
+                </div>
+              `;
+            }
+          }
+        }
+
+        treeEl.innerHTML = html;
+
+        // 绑定分组开合
+        $$("[data-group-toggle]", treeEl).forEach((el) => {
+          el.addEventListener("click", () => {
+            const id = el.dataset.groupToggle;
+            if (state.expandedGroups.has(id)) state.expandedGroups.delete(id);
+            else state.expandedGroups.add(id);
+            renderEntries();
+          });
+        });
+
+        // 绑定条目展开箭头（星瑕 / 父母）
+        $$("[data-entry-expand]", treeEl).forEach((el) => {
+          el.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const id = el.dataset.entryExpand;
+            if (state.expandedEntries.has(id)) state.expandedEntries.delete(id);
+            else state.expandedEntries.add(id);
+            renderEntries();
+          });
+        });
+
+        // 绑定条目行点击
+        $$("[data-entry-id]", treeEl).forEach((el) => {
+          el.addEventListener("click", () => {
+            const id = el.dataset.entryId;
+            state.activeEntryId = id;
+            state.activePlotId = null;
+            state.galleryActive = false;
+            state.canvas = { type: "entry", id };
+            renderPlot();
+            renderEntries();
+            renderCanvas();
+          });
+        });
+      }
+
+      function clearEntryFilters() {
+        state.entryFilter = { kind: "all", vol: "all", appear: "all", hookOnly: false };
+        state.entryQuery = "";
+        $("#entry-search-input").value = "";
+        $("#entry-search-clear").hidden = true;
+        renderFilterPopoverControls();
+        renderEntries();
+      }
+
+      function renderFilterPopoverControls() {
+        const kindChips = $("#filter-kind-chips");
+        const kinds = [
+          { val: "all", label: "全部", icon: "layers" },
+          ...Object.keys(KIND_META).map((k) => ({ val: k, label: k, icon: KIND_META[k].icon }))
+        ];
+        kindChips.innerHTML = kinds.map((item) => `
+          <button type="button" class="filter-chip" data-f-kind="${item.val}" aria-pressed="${state.entryFilter.kind === item.val}">
+            <span data-nb-icon="${item.icon}"></span>
+            <span>${item.label}</span>
+          </button>
+        `).join("");
+
+        $$("[data-f-kind]", kindChips).forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.entryFilter.kind = btn.dataset.fKind;
+            renderFilterPopoverControls();
+            renderEntries();
+          });
+        });
+
+        const appearChips = $("#filter-appear-chips");
+        const appears = [
+          { val: "all", label: "全部", icon: "layers" },
+          { val: "appeared", label: "已出场", icon: "eye" },
+          { val: "unappeared", label: "未出场", icon: "eye-off" }
+        ];
+        appearChips.innerHTML = appears.map((item) => `
+          <button type="button" class="filter-chip" data-f-appear="${item.val}" aria-pressed="${state.entryFilter.appear === item.val}">
+            <span data-nb-icon="${item.icon}"></span>
+            <span>${item.label}</span>
+          </button>
+        `).join("");
+
+        $$("[data-f-appear]", appearChips).forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.entryFilter.appear = btn.dataset.fAppear;
+            renderFilterPopoverControls();
+            renderEntries();
+          });
+        });
+
+        $("#filter-vol-select").value = state.entryFilter.vol;
+        $("#filter-hook-switch").setAttribute("aria-checked", String(state.entryFilter.hookOnly));
+      }
+
+      /* =====================================================================
+       * 渲染：3. 项目容器（文件 + 会话 + Agent 设定 + 参考资料）
+       * ===================================================================== */
+      function renderProject() {
+        // 分节折叠状态
+        const secMap = {
+          files: "#sec-proj-files",
+          sessions: "#sec-proj-sessions",
+          agent: "#sec-proj-agent",
+          ref: "#sec-proj-ref"
+        };
+        for (const [key, sel] of Object.entries(secMap)) {
+          const sec = $(sel);
+          const collapsed = state.projCollapsed[key];
+          sec.classList.toggle("is-collapsed", collapsed);
+          const btn = $(`[data-proj-toggle="${key}"]`, sec);
+          btn.setAttribute("aria-expanded", String(!collapsed));
+          btn.classList.toggle("is-collapsed", collapsed);
+          $(".fold-chev", btn).classList.toggle("is-open", !collapsed);
+          const body = sec.children[1];
+          if (body) body.hidden = collapsed;
+        }
+
+        // 1. 文件树
+        const filesTree = $("#project-files-tree");
+        const xingxiaOpen = state.fileExpanded.has("root-xingxia");
+        const binderOpen = state.fileExpanded.has("manuscripts");
+        const assetsOpen = state.fileExpanded.has("root-assets");
+        const binderFiles = [
+          { id: "f1", name: "00001-好哥哥真难当.md", chId: "c1" },
+          { id: "f2", name: "00002-用钱说话.md", chId: "c2" },
+          { id: "f3", name: "00003-.md", chId: "c3" },
+          { id: "f4", name: "00004-家长会与旧账.md", chId: "c4" },
+          { id: "f5", name: "00005-暗流初动.md", chId: "c5" },
+          ...(state.showManifests ? [{ id: "f-xml", name: "binder.xml", isManifest: true }] : [])
+        ];
+
+        let fHtml = `
+          <div class="tree-group-row" data-file-toggle="root-xingxia" tabindex="0" aria-expanded="${xingxiaOpen}">
+            <span class="fold-chev ${xingxiaOpen ? "is-open" : ""}"><span data-nb-icon="chevron-right"></span></span>
+            <span class="tree-group-name">星瑕</span>
+          </div>
+        `;
+        if (xingxiaOpen) {
+          fHtml += `
+            <div class="tree-item-row" style="padding-left:16px;" data-file-toggle="manuscripts" tabindex="0" aria-current="${state.activeFileId === "manuscripts" ? "page" : "false"}">
+              <span class="tree-item-chev ${binderOpen ? "is-open" : ""}"><span data-nb-icon="chevron-right"></span></span>
+              <span class="tree-item-icon" style="color:var(--accent-main);"><span data-nb-icon="${binderOpen ? "folder-open" : "folder"}"></span></span>
+              <span class="tree-item-label">manuscripts<span class="tree-item-sub">.binder</span></span>
+              <span class="tree-item-icon" title="需要剧情插件"><span data-nb-icon="puzzle"></span></span>
+            </div>
+          `;
+          if (binderOpen) {
+            for (const f of binderFiles) {
+              fHtml += `
+                <div class="tree-item-row" style="padding-left:36px;" data-file-open="${f.id}" data-ch-link="${f.chId || ""}" tabindex="0" aria-current="${state.activeFileId === f.id ? "page" : "false"}">
+                  <span class="tree-item-icon"><span data-nb-icon="${f.isManifest ? "file-code" : "file-text"}"></span></span>
+                  <span class="tree-item-label">${escapeHtml(f.name)}</span>
+                </div>
+              `;
+            }
+          }
+        }
+
+        fHtml += `<div class="project-root-divider"></div>`;
+        fHtml += `
+          <div class="tree-group-row" data-file-toggle="root-assets" tabindex="0" aria-expanded="${assetsOpen}">
+            <span class="fold-chev ${assetsOpen ? "is-open" : ""}"><span data-nb-icon="chevron-right"></span></span>
+            <span class="tree-group-name">用户资产</span>
+          </div>
+        `;
+        if (assetsOpen) {
+          for (const folder of ["profiles", "skills", "stickers"]) {
+            fHtml += `
+              <div class="tree-item-row" style="padding-left:20px;" data-toast-msg="打开用户资产 / ${folder}">
+                <span class="tree-item-icon"><span data-nb-icon="folder"></span></span>
+                <span class="tree-item-label">${folder}</span>
+              </div>
+            `;
+          }
+        }
+        filesTree.innerHTML = fHtml;
+
+        $$("[data-file-toggle]", filesTree).forEach((el) => {
+          el.addEventListener("click", () => {
+            const id = el.dataset.fileToggle;
+            if (state.fileExpanded.has(id)) state.fileExpanded.delete(id);
+            else state.fileExpanded.add(id);
+            state.activeFileId = id;
+            renderProject();
+          });
+        });
+
+        $$("[data-file-open]", filesTree).forEach((el) => {
+          el.addEventListener("click", () => {
+            state.activeFileId = el.dataset.fileOpen;
+            if (el.dataset.chLink) {
+              state.activeChapterId = el.dataset.chLink;
+              state.canvas = { type: "chapter", id: el.dataset.chLink };
+              renderCanvas();
+            } else {
+              showToast("已打开 binder.xml 清单");
+            }
+            renderProject();
+          });
+        });
+
+        // 2. 会话区
+        $("#sessions-sec-title").textContent = state.sessionsAll ? "会话（全部）" : "会话";
+        $("#btn-sess-all").setAttribute("aria-pressed", String(state.sessionsAll));
+        const sessBody = $("#project-sessions-body");
+
+        if (!state.sessionsAll && state.openSessions.length === 0) {
+          sessBody.innerHTML = `
+            <div class="session-empty">
+              <div class="session-empty-text">没有开着的对话</div>
+              <div class="session-empty-actions">
+                <button type="button" class="btn-subtle" id="btn-empty-new-sess">新对话</button>
+                <button type="button" class="btn-ghost" id="btn-empty-all-sess">查看全部</button>
+              </div>
+            </div>
+          `;
+          $("#btn-empty-new-sess", sessBody).addEventListener("click", createNewSession);
+          $("#btn-empty-all-sess", sessBody).addEventListener("click", () => {
+            state.sessionsAll = true;
+            renderProject();
+          });
+        } else {
+          const list = state.sessionsAll
+            ? [...state.openSessions, ...state.allSessions].filter((s) =>
+                !state.sessionSearch.trim() || s.title.toLowerCase().includes(state.sessionSearch.trim().toLowerCase())
+              )
+            : state.openSessions;
+
+          let sHtml = "";
+          if (state.sessionsAll) {
+            sHtml += `
+              <div class="search-drawer" style="padding-top:2px;padding-bottom:6px;">
+                <div class="search-box">
+                  <span class="search-box-icon"><span data-nb-icon="search"></span></span>
+                  <input type="text" class="search-input" id="sess-search-input" value="${escapeHtml(state.sessionSearch)}" placeholder="搜索会话…" />
+                </div>
+              </div>
+            `;
+          }
+          sHtml += `<div class="tree-body s2-scroll" style="padding-top:2px;">`;
+          if (list.length === 0) {
+            sHtml += `<div style="padding:18px;text-align:center;font-size:11px;color:var(--text-muted);">没有匹配的会话</div>`;
+          } else {
+            for (const s of list) {
+              sHtml += `
+                <div class="tree-item-row" style="padding-left:8px;height:34px;" data-toast-msg="已切换对话：${escapeHtml(s.title)}">
+                  <span class="tree-item-icon"><span data-nb-icon="message-square"></span></span>
+                  <div style="flex:1;min-width:0;display:flex;flex-direction:column;">
+                    <span class="tree-item-label" style="line-height:16px;">${escapeHtml(s.title)}</span>
+                    <span style="font-size:11px;color:var(--text-muted);line-height:13px;">${escapeHtml(s.meta)}</span>
+                  </div>
+                </div>
+              `;
+            }
+          }
+          sHtml += `</div>`;
+          if (state.sessionsAll) {
+            sHtml += `
+              <div style="height:26px;padding:0 12px;border-top:1px solid var(--s2-hairline);display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-muted);">
+                <span>已显示全部 ${list.length} 个会话</span>
+                <button type="button" class="filter-clear-link" id="btn-back-open-sess">仅看已开</button>
+              </div>
+            `;
+          }
+          sessBody.innerHTML = sHtml;
+          const sInput = $("#sess-search-input", sessBody);
+          if (sInput) {
+            sInput.addEventListener("input", (e) => {
+              state.sessionSearch = e.target.value;
+              renderProject();
+              const nextInput = $("#sess-search-input");
+              if (nextInput) { nextInput.focus(); nextInput.selectionStart = nextInput.selectionEnd = nextInput.value.length; }
+            });
+          }
+          const backBtn = $("#btn-back-open-sess", sessBody);
+          if (backBtn) backBtn.addEventListener("click", () => { state.sessionsAll = false; renderProject(); });
+        }
+
+        // 3. Agent 设定 & 4. 参考资料
+        $("#project-agent-tree").innerHTML = `
+          <div class="tree-item-row" style="padding-left:10px;" data-toast-msg="打开写作助手配置">
+            <span class="tree-item-icon"><span data-nb-icon="bot"></span></span>
+            <span class="tree-item-label">写作助手<span class="tree-item-sub">.profile</span></span>
+          </div>
+          <div class="tree-item-row" style="padding-left:10px;" data-toast-msg="打开剧情审校配置">
+            <span class="tree-item-icon"><span data-nb-icon="bot"></span></span>
+            <span class="tree-item-label">剧情审校<span class="tree-item-sub">.profile</span></span>
+          </div>
+        `;
+
+        $("#project-ref-tree").innerHTML = `
+          <div class="tree-item-row" style="padding-left:10px;" data-toast-msg="打开参考资料">
+            <span class="tree-item-icon"><span data-nb-icon="book-marked"></span></span>
+            <span class="tree-item-label">《如何做个好哥哥》摘录.md</span>
+          </div>
+          <div class="tree-item-row" style="padding-left:10px;" data-toast-msg="打开参考资料">
+            <span class="tree-item-icon"><span data-nb-icon="book-marked"></span></span>
+            <span class="tree-item-label">联邦城市设定笔记.md</span>
+          </div>
+        `;
+      }
+
+      function createNewSession() {
+        const n = state.openSessions.length + 1;
+        state.openSessions.unshift({
+          id: "open-" + Date.now(),
+          title: `新对话 ${n} · 第 1 章细纲推演`,
+          meta: "刚刚 · 进行中"
+        });
+        state.projCollapsed.sessions = false;
+        renderProject();
+        showToast("已新建对话");
+      }
+
+      /* =====================================================================
+       * 渲染：中心纸面画布
+       * ===================================================================== */
+      function renderCanvas() {
+        const canvas = $("#main-canvas");
+        const crumb = $("#topbar-breadcrumb");
+        const tabTitle = $("#editor-tab-title");
+        const tabMeta = $("#editor-tab-meta");
+        const tabIcon = $("#editor-tab-icon");
+
+        if (state.canvas.type === "gallery") {
+          tabIcon.setAttribute("data-nb-icon", "layout-grid");
+          tabTitle.textContent = "世界观图鉴墙";
+          tabMeta.textContent = `${ENTRIES.length} 条设定`;
+          crumb.innerHTML = `<span>星瑕</span><span>/</span><strong>世界观图鉴墙</strong>`;
+
+          canvas.innerHTML = `
+            <div class="manuscript-page" style="max-width:740px;">
+              <div class="manuscript-vol-label">世界观图鉴墙 · ${ENTRIES.length} 条设定</div>
+              <h1 class="manuscript-title" style="margin-bottom:8px;">《星瑕》设定总览</h1>
+              <p style="margin:0 0 18px;font-size:13px;color:var(--text-muted);">已从左侧栏底部移至设定区顶栏右侧，点选任意设定卡即可查阅详情。</p>
+              <div class="gallery-grid">
+                ${ENTRIES.slice(0, 12).map((e) => `
+                  <div class="gallery-card" data-jump-entry="${e.id}">
+                    <div class="gallery-card-kind">
+                      <span data-nb-icon="${(KIND_META[e.kind] || { icon: "sparkles" }).icon}" style="font-size:12px;"></span>
+                      <span>${escapeHtml(e.kind)}</span>
+                    </div>
+                    <div class="gallery-card-name">${escapeHtml(e.name)}</div>
+                    <div class="gallery-card-desc">${escapeHtml(e.desc)}</div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          `;
+          $$("[data-jump-entry]", canvas).forEach((card) => {
+            card.addEventListener("click", () => {
+              state.galleryActive = false;
+              state.activeEntryId = card.dataset.jumpEntry;
+              state.canvas = { type: "entry", id: card.dataset.jumpEntry };
+              renderEntries();
+              renderCanvas();
+            });
+          });
+          return;
+        }
+
+        if (state.canvas.type === "entry") {
+          const entry = ENTRIES.find((e) => e.id === state.canvas.id) || ENTRIES[0];
+          const icon = (KIND_META[entry.kind] || { icon: "sparkles" }).icon;
+          tabIcon.setAttribute("data-nb-icon", icon);
+          tabTitle.textContent = entry.name;
+          tabMeta.textContent = `${entry.kind} · ${entry.appeared ? "已出场" : "未出场"}`;
+          crumb.innerHTML = `<span>设定</span><span>/</span><strong>${escapeHtml(entry.name)}</strong>`;
+
+          const children = ENTRIES.filter((c) => c.parentId === entry.id);
+          canvas.innerHTML = `
+            <div class="manuscript-page">
+              <div class="manuscript-vol-label">${escapeHtml(entry.kind)} · ${entry.vol === "vol1" ? "第一卷 伪装日常" : "第二卷 穹顶之下"}</div>
+              <h1 class="manuscript-title">${escapeHtml(entry.name)}</h1>
+              <p style="font-family:var(--font-prose);font-size:16px;line-height:1.85;color:var(--text-main);margin:0 0 24px;">${escapeHtml(entry.desc)}</p>
+              ${children.length ? `
+                <div style="border-top:1px solid var(--s2-hairline);padding-top:16px;">
+                  <div style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:10px;">关联子条目（${children.length}）</div>
+                  <div style="display:flex;flex-direction:column;gap:8px;">
+                    ${children.map((c) => `
+                      <div style="display:flex;align-items:baseline;gap:8px;font-size:13px;">
+                        <span style="color:var(--accent-text);font-weight:500;">${escapeHtml(c.name)}</span>
+                        <span style="font-size:11px;color:var(--text-muted);">${escapeHtml(c.kind)}</span>
+                        <span style="font-size:12px;color:var(--text-secondary);">${escapeHtml(c.desc)}</span>
+                      </div>
+                    `).join("")}
+                  </div>
+                </div>
+              ` : ""}
+            </div>
+          `;
+          return;
+        }
+
+        if (state.canvas.type === "plot") {
+          const item = PLOT_ITEMS.find((p) => p.id === state.canvas.id) || PLOT_ITEMS[0];
+          tabIcon.setAttribute("data-nb-icon", item.icon);
+          tabTitle.textContent = item.name;
+          tabMeta.textContent = item.note;
+          crumb.innerHTML = `<span>剧情</span><span>/</span><strong>${escapeHtml(item.name)}</strong>`;
+
+          canvas.innerHTML = `
+            <div class="manuscript-page">
+              <div class="manuscript-vol-label">剧情工作面</div>
+              <h1 class="manuscript-title">${escapeHtml(item.name)}</h1>
+              <p style="font-size:14px;color:${item.warn ? "var(--status-warning)" : "var(--text-secondary)"};margin:0 0 24px;">${escapeHtml(item.note)}</p>
+              <div style="padding:18px 20px;border-radius:10px;background:var(--bg-sidebar);border:1px solid var(--s2-hairline);font-size:13px;line-height:1.75;color:var(--text-secondary);">
+                此处承载《星瑕》的「${escapeHtml(item.name)}」完整画布。左侧栏上节「剧情」可随时折叠释放设定树空间，或悬停任意行右侧分屏按钮并排对照正文。
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        // 默认：章节正文稿面
+        const found = findChapter(state.canvas.id) || findChapter(state.activeChapterId) || allChaptersFlat()[0];
+        if (!found) return;
+        const title = chapterDisplayName(found.ch, found.index);
+        tabIcon.setAttribute("data-nb-icon", "feather");
+        tabTitle.textContent = title;
+        tabMeta.textContent = found.ch.words > 0
+          ? `${found.ch.words} 字 · ${found.ch.beatsWritten}/${found.ch.beatsTotal} 拍`
+          : found.ch.beatsTotal > 0
+            ? `细纲 · 0/${found.ch.beatsTotal} 拍`
+            : "空白章节";
+        crumb.innerHTML = `<span>${escapeHtml(found.vol.title)}</span><span>/</span><strong>${escapeHtml(title)}</strong>`;
+
+        const paras = CHAPTER_PROSE[found.ch.id];
+        if (paras) {
+          canvas.innerHTML = `
+            <div class="manuscript-page">
+              <div class="manuscript-vol-label">${escapeHtml(found.vol.title)} · 第 ${found.index} 章</div>
+              <h1 class="manuscript-title">${escapeHtml(title)}</h1>
+              <div class="manuscript-prose">
+                ${paras.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
+              </div>
+            </div>
+          `;
+        } else {
+          const beats = found.ch.digest ? found.ch.digest.split("；") : [];
+          canvas.innerHTML = `
+            <div class="manuscript-page">
+              <div class="manuscript-vol-label">${escapeHtml(found.vol.title)} · 第 ${found.index} 章</div>
+              <h1 class="manuscript-title">${escapeHtml(title)}</h1>
+              <div style="padding:16px 18px;border-radius:10px;background:var(--bg-sidebar);border:1px solid var(--s2-hairline);">
+                <div style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:8px;">本章细纲（${found.ch.beatsWritten}/${found.ch.beatsTotal} 拍）</div>
+                ${beats.length
+                  ? `<ol style="margin:0;padding-left:18px;font-size:13px;line-height:1.8;color:var(--text-secondary);">${beats.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ol>`
+                  : `<div style="font-size:13px;color:var(--text-muted);">尚未撰写正文或细纲，可直接开始写作。</div>`
+                }
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      /* =====================================================================
+       * 弹出菜单与对话框系统
+       * ===================================================================== */
+      function closeAllPopups() {
+        $("#popup-menu").hidden = true;
+        $("#entry-filter-popover").hidden = true;
+      }
+
+      function openMenuAt(x, y, items) {
+        closeAllPopups();
+        const menu = $("#popup-menu");
+        menu.innerHTML = items.map((item, idx) => {
+          if (item.type === "sep") return `<div class="menu-sep"></div>`;
+          if (item.type === "label") return `<div class="menu-group-label">${escapeHtml(item.label)}</div>`;
+          return `
+            <button type="button" class="menu-item ${item.danger ? "is-danger" : ""}" data-menu-idx="${idx}" ${item.disabled ? "disabled" : ""}>
+              <span class="menu-item-left">
+                <span data-nb-icon="${item.icon || "sparkles"}"></span>
+                <span>${escapeHtml(item.label)}</span>
+              </span>
+              ${item.checked ? `<span data-nb-icon="check" style="color:var(--accent-text);font-size:13px;"></span>`
+                : item.kbd ? `<span class="menu-kbd">${escapeHtml(item.kbd)}</span>` : ""}
+            </button>
+          `;
+        }).join("");
+
+        menu.hidden = false;
+        const rect = menu.getBoundingClientRect();
+        const left = Math.min(x, window.innerWidth - rect.width - 10);
+        const top = Math.min(y, window.innerHeight - rect.height - 10);
+        menu.style.left = Math.max(8, left) + "px";
+        menu.style.top = Math.max(8, top) + "px";
+
+        $$("[data-menu-idx]", menu).forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const it = items[Number(btn.dataset.menuIdx)];
+            closeAllPopups();
+            if (it && it.onClick) it.onClick();
+          });
+        });
+      }
+
+      function openMenuBelow(anchorEl, items) {
+        const r = anchorEl.getBoundingClientRect();
+        openMenuAt(r.left, r.bottom + 5, items);
+      }
+
+      function openChapterContextMenu(chId, x, y) {
+        const multi = state.selectedChapterIds.size > 1;
+        if (multi) {
+          const count = state.selectedChapterIds.size;
+          openMenuAt(x, y, [
+            { type: "label", label: `已选 ${count} 章` },
+            { label: "移到第一卷", icon: "folder-input", onClick: () => moveSelectedChapters("v1") },
+            { label: "移到第二卷", icon: "folder-input", onClick: () => moveSelectedChapters("v2") },
+            { type: "sep" },
+            { label: "取消多选", icon: "x", onClick: () => { state.selectedChapterIds.clear(); renderChapters(); } }
+          ]);
+          return;
+        }
+        const found = findChapter(chId);
+        if (!found) return;
+        const otherVol = state.volumes.find((v) => v.id !== found.vol.id);
+        openMenuAt(x, y, [
+          { label: "打开章节", icon: "feather", onClick: () => { state.activeChapterId = chId; state.canvas = { type: "chapter", id: chId }; renderChapters(); renderCanvas(); } },
+          { label: "在侧边打开", icon: "columns-2", kbd: "⌘↵", onClick: () => showToast(`已在侧边打开「${chapterDisplayName(found.ch, found.index)}」`) },
+          { label: "在后面新建章", icon: "file-plus", onClick: () => createNewChapter(found.vol.id) },
+          { type: "sep" },
+          { label: "重命名", icon: "pencil", kbd: "F2", onClick: () => startInlineRename("chapter", chId) },
+          ...(otherVol ? [{ label: `移到「${otherVol.title}」`, icon: "folder-input", onClick: () => moveChapterToVol(chId, otherVol.id) }] : []),
+          { type: "sep" },
+          { type: "label", label: "状态演示（5 种章态）" },
+          { label: "已写完（实点）", icon: "check-circle-2", checked: found.ch.status === "written", onClick: () => setChapterStatus(chId, "written") },
+          { label: "写作中（半圆）", icon: "sliders-horizontal", checked: found.ch.status === "writing", onClick: () => setChapterStatus(chId, "writing") },
+          { label: "仅细纲（虚圈）", icon: "circle-dashed", checked: found.ch.status === "outline", onClick: () => setChapterStatus(chId, "outline") },
+          { label: "空白未写（空圈）", icon: "circle-dashed", checked: found.ch.status === "blank", onClick: () => setChapterStatus(chId, "blank") },
+          { label: "读取中（微旋）", icon: "refresh-cw", checked: found.ch.status === "pending", onClick: () => setChapterStatus(chId, "pending") },
+          { type: "sep" },
+          { label: "删除章节", icon: "trash-2", danger: true, disabled: found.ch.words > 0, onClick: () => openDeleteChapterModal(chId) }
+        ]);
+      }
+
+      function openVolumeContextMenu(volId, x, y) {
+        const vol = state.volumes.find((v) => v.id === volId);
+        if (!vol) return;
+        openMenuAt(x, y, [
+          { label: "在卷里新建章", icon: "file-plus", onClick: () => createNewChapter(volId) },
+          { label: "在后面新建卷", icon: "folder-plus", onClick: () => createNewVolume() },
+          { type: "sep" },
+          { label: "重命名卷", icon: "pencil", kbd: "F2", onClick: () => startInlineRename("volume", volId) },
+          { label: "删除空卷", icon: "trash-2", danger: true, disabled: vol.chapters.length > 0, onClick: () => {
+            state.volumes = state.volumes.filter((v) => v.id !== volId);
+            renderChapters();
+            showToast("已删除空卷");
+          } }
+        ]);
+      }
+
+      function setChapterStatus(chId, status) {
+        const found = findChapter(chId);
+        if (!found) return;
+        found.ch.status = status;
+        if (status === "written" && found.ch.words === 0) found.ch.words = 1240;
+        if (status === "blank") { found.ch.words = 0; found.ch.beatsTotal = 0; }
+        renderChapters();
+        renderCanvas();
+      }
+
+      function moveChapterToVol(chId, targetVolId) {
+        const found = findChapter(chId);
+        const target = state.volumes.find((v) => v.id === targetVolId);
+        if (!found || !target) return;
+        found.vol.chapters = found.vol.chapters.filter((c) => c.id !== chId);
+        target.chapters.push(found.ch);
+        target.collapsed = false;
+        renderChapters();
+        showToast(`已移至「${target.title}」`);
+      }
+
+      function moveSelectedChapters(targetVolId) {
+        const target = state.volumes.find((v) => v.id === targetVolId);
+        if (!target) return;
+        const moving = [];
+        for (const v of state.volumes) {
+          v.chapters = v.chapters.filter((c) => {
+            if (state.selectedChapterIds.has(c.id)) { moving.push(c); return false; }
+            return true;
+          });
+        }
+        target.chapters.push(...moving);
+        target.collapsed = false;
+        state.selectedChapterIds.clear();
+        renderChapters();
+        showToast(`已移动 ${moving.length} 章到「${target.title}」`);
+      }
+
+      function openModal(html) {
+        closeAllPopups();
+        $("#modal-card").innerHTML = html;
+        $("#modal-backdrop").hidden = false;
+      }
+
+      function closeModal() {
+        $("#modal-backdrop").hidden = true;
+      }
+
+      function openBookSearchModal(initialQuery = "") {
+        openModal(`
+          <div class="modal-head">
+            <span class="modal-title">在全书中查找与替换</span>
+            <button type="button" class="icon-btn" id="modal-close-x"><span data-nb-icon="x"></span></button>
+          </div>
+          <div class="modal-body">
+            <div class="search-box" style="height:34px;margin-bottom:12px;">
+              <span class="search-box-icon"><span data-nb-icon="search"></span></span>
+              <input type="text" class="search-input" id="book-search-input" value="${escapeHtml(initialQuery || "魔偶")}" placeholder="搜索全书正文、设定与剧情…" />
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">跨正文 / 设定 / 剧情命中（3 处）</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <div style="padding:8px 10px;border-radius:8px;background:var(--bg-sidebar);font-size:12px;">
+                <div style="font-weight:500;color:var(--text-main);">第 1 章 · 好哥哥真难当 <span style="font-weight:400;color:var(--text-muted);">细纲</span></div>
+                <div style="color:var(--text-secondary);margin-top:2px;">被软禁，靠彗做的<strong style="color:var(--accent-text);">魔偶</strong>逃脱</div>
+              </div>
+              <div style="padding:8px 10px;border-radius:8px;background:var(--bg-sidebar);font-size:12px;">
+                <div style="font-weight:500;color:var(--text-main);">第 5 章 · 暗流初动 <span style="font-weight:400;color:var(--text-muted);">细纲</span></div>
+                <div style="color:var(--text-secondary);margin-top:2px;">魔法少女部巡检组突然下令重查旧址<strong style="color:var(--accent-text);">魔偶</strong></div>
+              </div>
+              <div style="padding:8px 10px;border-radius:8px;background:var(--bg-sidebar);font-size:12px;">
+                <div style="font-weight:500;color:var(--text-main);">设定 · 物品 <span style="font-weight:400;color:var(--text-muted);">条目</span></div>
+                <div style="color:var(--text-secondary);margin-top:2px;"><strong style="color:var(--accent-text);">魔偶</strong> — 彗精心制作的高仿真替身人偶</div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn-ghost" id="modal-cancel">关闭</button>
+          </div>
+        `);
+        $("#modal-close-x").addEventListener("click", closeModal);
+        $("#modal-cancel").addEventListener("click", closeModal);
+        setTimeout(() => $("#book-search-input")?.focus(), 20);
+      }
+
+      function openExportModal() {
+        openModal(`
+          <div class="modal-head">
+            <span class="modal-title">导出作品《星瑕》</span>
+            <button type="button" class="icon-btn" id="modal-close-x"><span data-nb-icon="x"></span></button>
+          </div>
+          <div class="modal-body">
+            <p style="margin:0 0 12px;font-size:12px;color:var(--text-secondary);">选择导出格式，共 2 卷 5 章（${totalWords()} 字）。</p>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+              <button type="button" class="btn-subtle" style="height:40px;" data-exp-fmt="EPUB 3">EPUB 3</button>
+              <button type="button" class="btn-subtle" style="height:40px;" data-exp-fmt="Markdown">Markdown</button>
+              <button type="button" class="btn-subtle" style="height:40px;" data-exp-fmt="纯文本 TXT">纯文本 TXT</button>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn-ghost" id="modal-cancel">取消</button>
+            <button type="button" class="btn-primary" id="modal-confirm-exp">导出 EPUB 3</button>
+          </div>
+        `);
+        let fmt = "EPUB 3";
+        $$("[data-exp-fmt]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            fmt = btn.dataset.expFmt;
+            $("#modal-confirm-exp").textContent = `导出 ${fmt}`;
+          });
+        });
+        $("#modal-close-x").addEventListener("click", closeModal);
+        $("#modal-cancel").addEventListener("click", closeModal);
+        $("#modal-confirm-exp").addEventListener("click", () => {
+          closeModal();
+          showToast(`已导出《星瑕》（${fmt}）`);
+        });
+      }
+
+      function openDeleteChapterModal(chId) {
+        const found = findChapter(chId);
+        if (!found) return;
+        const name = chapterDisplayName(found.ch, found.index);
+        openModal(`
+          <div class="modal-head">
+            <span class="modal-title">删除「${escapeHtml(name)}」？</span>
+            <button type="button" class="icon-btn" id="modal-close-x"><span data-nb-icon="x"></span></button>
+          </div>
+          <div class="modal-body">
+            <p style="margin:0;font-size:13px;color:var(--text-secondary);">
+              ${found.ch.beatsTotal > 0 ? `该章包含 ${found.ch.beatsTotal} 拍细纲，删除后这些拍会退回剧情池的未讲列表。` : "该章为空白章，删除后不可直接找回。"}
+            </p>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn-ghost" id="modal-cancel">取消</button>
+            <button type="button" class="btn-primary" style="background:var(--status-danger);" id="modal-confirm-del">删除章节</button>
+          </div>
+        `);
+        $("#modal-close-x").addEventListener("click", closeModal);
+        $("#modal-cancel").addEventListener("click", closeModal);
+        $("#modal-confirm-del").addEventListener("click", () => {
+          found.vol.chapters = found.vol.chapters.filter((c) => c.id !== chId);
+          if (state.activeChapterId === chId) {
+            const first = allChaptersFlat()[0];
+            state.activeChapterId = first ? first.ch.id : null;
+          }
+          closeModal();
+          renderChapters();
+          renderCanvas();
+          showToast(`已删除「${name}」`);
+        });
+      }
+
+      function openNewEntryModal() {
+        openModal(`
+          <div class="modal-head">
+            <span class="modal-title">新建设定条目</span>
+            <button type="button" class="icon-btn" id="modal-close-x"><span data-nb-icon="x"></span></button>
+          </div>
+          <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+            <div>
+              <label class="filter-label" for="new-entry-name">条目名称</label>
+              <input id="new-entry-name" class="filter-select" style="height:32px;" placeholder="例如：旧址档案馆" />
+            </div>
+            <div>
+              <label class="filter-label" for="new-entry-kind">分类</label>
+              <select id="new-entry-kind" class="filter-select" style="height:32px;">
+                ${Object.keys(KIND_META).map((k) => `<option value="${k}">${k}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn-ghost" id="modal-cancel">取消</button>
+            <button type="button" class="btn-primary" id="modal-create-entry">创建条目</button>
+          </div>
+        `);
+        $("#modal-close-x").addEventListener("click", closeModal);
+        $("#modal-cancel").addEventListener("click", closeModal);
+        setTimeout(() => $("#new-entry-name")?.focus(), 20);
+        $("#modal-create-entry").addEventListener("click", () => {
+          const name = $("#new-entry-name").value.trim();
+          const kind = $("#new-entry-kind").value;
+          if (!name) return;
+          const grpMap = { "人物": "g-person", "身份": "g-person", "知识点": "g-person", "组织": "g-org", "地点": "g-place", "物品": "g-item", "概念": "g-item", "剧情线": "g-arc", "伏笔": "g-hook" };
+          const id = "e" + Date.now();
+          ENTRIES.push({ id, groupId: grpMap[kind] || "g-item", parentId: null, name, kind, vol: "vol1", appeared: false, hook: false, desc: "新建的《星瑕》设定条目。" });
+          state.expandedGroups.add(grpMap[kind] || "g-item");
+          state.activeEntryId = id;
+          state.galleryActive = false;
+          state.canvas = { type: "entry", id };
+          closeModal();
+          renderEntries();
+          renderCanvas();
+          showToast(`已新建设定「${name}」`);
+        });
+      }
+
+      /* =====================================================================
+       * 顶栏、左轨、模式、宽度、明暗同步与交互绑定
+       * ===================================================================== */
+      function switchContainer(name) {
+        state.container = name;
+        closeAllPopups();
+        $("#view-chapters").hidden = name !== "chapters";
+        $("#view-story").hidden = name !== "story";
+        $("#view-project").hidden = name !== "project";
+
+        $$("[data-container-btn]").forEach((btn) => {
+          btn.setAttribute("aria-current", btn.dataset.containerBtn === name ? "page" : "false");
+        });
+        $$("[data-scene-tab]").forEach((btn) => {
+          btn.setAttribute("aria-selected", String(btn.dataset.sceneTab === name));
+        });
+      }
+
+      function setMode(mode) {
+        state.mode = mode;
+        $("#app").dataset.mode = mode;
+        if (mode === "ide" && state.sidebarCollapsed) {
+          setSidebarCollapsed(false);
+        }
+        $$("[data-mode-btn]").forEach((btn) => {
+          btn.setAttribute("aria-pressed", String(btn.dataset.modeBtn === mode));
+        });
+      }
+
+      function setSidebarWidth(px) {
+        const clamped = Math.max(220, Math.min(380, Math.round(px)));
+        state.sidebarWidth = clamped;
+        state.sidebarMaximized = false;
+        $("#sidebar-wrap").classList.remove("is-maximized");
+        $("#sidebar-wrap").style.width = clamped + "px";
+        $("#status-sidebar-width").textContent = `侧栏 ${clamped}px`;
+        $$("[data-width-btn]").forEach((btn) => {
+          btn.setAttribute("aria-pressed", String(Number(btn.dataset.widthBtn) === clamped));
+        });
+      }
+
+      function setSidebarCollapsed(collapsed) {
+        state.sidebarCollapsed = collapsed;
+        $("#sidebar-wrap").classList.toggle("is-collapsed", collapsed);
+        $("#app").classList.toggle("has-collapsed-sidebar", collapsed);
+      }
+
+      function applyTheme(theme) {
+        state.theme = theme === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-nb-appearance", state.theme);
+        const icon = $("#theme-toggle-icon");
+        const label = $("#theme-toggle-label");
+        if (state.theme === "dark") {
+          icon.setAttribute("data-nb-icon", "sun");
+          label.textContent = "亮色";
+        } else {
+          icon.setAttribute("data-nb-icon", "moon");
+          label.textContent = "暗色";
+        }
+      }
+
+      function initBindings() {
+        // 顶栏模式切换
+        $$("[data-mode-btn]").forEach((btn) => {
+          btn.addEventListener("click", () => setMode(btn.dataset.modeBtn));
+        });
+
+        // 顶栏宽窄切换
+        $$("[data-width-btn]").forEach((btn) => {
+          btn.addEventListener("click", () => setSidebarWidth(Number(btn.dataset.widthBtn)));
+        });
+
+        // 明暗切换
+        $("#theme-toggle-btn").addEventListener("click", () => {
+          applyTheme(state.theme === "light" ? "dark" : "light");
+        });
+
+        // 左轨与写作景容器切换
+        $$("[data-container-btn]").forEach((btn) => {
+          btn.addEventListener("click", () => switchContainer(btn.dataset.containerBtn));
+        });
+        $$("[data-scene-tab]").forEach((btn) => {
+          btn.addEventListener("click", () => switchContainer(btn.dataset.sceneTab));
+        });
+        $$("[data-aux-rail]").forEach((btn) => {
+          btn.addEventListener("click", () => showToast(`「${btn.dataset.auxRail}」视图不在本轮左栏改造范围`));
+        });
+
+        // 写作景收起 / 展开侧栏
+        $$("[data-collapse-sidebar]").forEach((btn) => {
+          btn.addEventListener("click", () => setSidebarCollapsed(true));
+        });
+        $("#btn-reopen-sidebar").addEventListener("click", () => setSidebarCollapsed(false));
+
+        // IDE 浮动 / 最大化框架按钮（安静贴齐右缘，点击可体验真实反馈）
+        $$("[data-frame-action]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const act = btn.dataset.frameAction;
+            if (act === "float") {
+              state.sidebarFloating = !state.sidebarFloating;
+              $("#sidebar-island").classList.toggle("is-floating", state.sidebarFloating);
+              $$('[data-frame-action="float"]').forEach((b) => b.setAttribute("aria-pressed", String(state.sidebarFloating)));
+              showToast(state.sidebarFloating ? "已切换为浮动窗口态" : "已停靠回左栏");
+            } else {
+              state.sidebarMaximized = !state.sidebarMaximized;
+              $("#sidebar-wrap").classList.toggle("is-maximized", state.sidebarMaximized);
+              $$('[data-frame-action="maximize"]').forEach((b) => {
+                b.setAttribute("aria-pressed", String(state.sidebarMaximized));
+                $("[data-nb-icon]", b).setAttribute("data-nb-icon", state.sidebarMaximized ? "minimize-2" : "maximize-2");
+              });
+              $("#status-sidebar-width").textContent = state.sidebarMaximized ? "侧栏 已最大化 (440px)" : `侧栏 ${state.sidebarWidth}px`;
+            }
+          });
+        });
+
+        // 拖宽手柄
+        const handle = $("#sidebar-resize-handle");
+        handle.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          const startX = e.clientX;
+          const startW = state.sidebarWidth;
+          handle.classList.add("is-dragging");
+          const onMove = (ev) => setSidebarWidth(startW + (ev.clientX - startX));
+          const onUp = () => {
+            handle.classList.remove("is-dragging");
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+          };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        });
+
+        // 章节顶栏：单一搜索、+ 新建、⋯ 更多
+        $("#btn-ch-search").addEventListener("click", () => {
+          state.chapterSearchOpen = !state.chapterSearchOpen;
+          $("#ch-search-drawer").hidden = !state.chapterSearchOpen;
+          $("#btn-ch-search").setAttribute("aria-pressed", String(state.chapterSearchOpen));
+          if (state.chapterSearchOpen) {
+            $("#ch-search-input").focus();
+          } else {
+            state.chapterQuery = "";
+            $("#ch-search-input").value = "";
+            $("#ch-search-clear").hidden = true;
+            renderChapters();
+          }
+        });
+
+        $("#ch-search-input").addEventListener("input", (e) => {
+          state.chapterQuery = e.target.value;
+          $("#ch-search-clear").hidden = !state.chapterQuery;
+          renderChapters();
+        });
+
+        $("#ch-search-input").addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            $("#btn-ch-search").click();
+          } else if (e.key === "Enter") {
+            const first = $("#chapters-tree .chapter-row");
+            if (first) first.click();
+          }
+        });
+
+        $("#ch-search-clear").addEventListener("click", () => {
+          state.chapterQuery = "";
+          $("#ch-search-input").value = "";
+          $("#ch-search-clear").hidden = true;
+          renderChapters();
+          $("#ch-search-input").focus();
+        });
+
+        $("#btn-open-book-search").addEventListener("click", () => openBookSearchModal(state.chapterQuery));
+
+        $("#btn-ch-create").addEventListener("click", (e) => {
+          e.stopPropagation();
+          openMenuBelow(e.currentTarget, [
+            { label: "新建章", icon: "file-plus", onClick: () => createNewChapter(state.volumes[0].id) },
+            { label: "新建卷", icon: "folder-plus", onClick: () => createNewVolume() }
+          ]);
+        });
+
+        $("#btn-ch-more").addEventListener("click", (e) => {
+          e.stopPropagation();
+          const allCollapsed = state.volumes.every((v) => v.collapsed);
+          openMenuBelow(e.currentTarget, [
+            { type: "label", label: "视图" },
+            {
+              label: "显示全书细纲",
+              icon: "text",
+              checked: state.outlinedAll,
+              onClick: () => {
+                state.outlinedAll = !state.outlinedAll;
+                renderChapters();
+                showToast(state.outlinedAll ? "已展开全书细纲预览" : "已收起非当前章细纲");
+              }
+            },
+            {
+              label: allCollapsed ? "全部展开" : "全部折叠",
+              icon: allCollapsed ? "chevrons-up-down" : "chevrons-down-up",
+              onClick: () => {
+                state.volumes.forEach((v) => { v.collapsed = !allCollapsed; });
+                renderChapters();
+              }
+            },
+            { type: "sep" },
+            { type: "label", label: "作品" },
+            { label: "在全书中查找…", icon: "search", kbd: "⇧⌘F", onClick: () => openBookSearchModal(state.chapterQuery) },
+            { label: "导出作品…", icon: "download", onClick: openExportModal }
+          ]);
+        });
+
+        // 底栏「定位当前」
+        $("#btn-locate-active").addEventListener("click", () => {
+          if (state.chapterSearchOpen) {
+            state.chapterSearchOpen = false;
+            state.chapterQuery = "";
+            $("#ch-search-drawer").hidden = true;
+            $("#ch-search-input").value = "";
+            $("#btn-ch-search").setAttribute("aria-pressed", "false");
+          }
+          const found = findChapter(state.activeChapterId);
+          if (!found) return;
+          found.vol.collapsed = false;
+          renderChapters();
+          const row = $(`#chapters-tree .chapter-row[data-ch-id="${found.ch.id}"]`);
+          if (row) {
+            row.scrollIntoView({ block: "center", behavior: "smooth" });
+            row.focus();
+            row.classList.remove("is-locate-pulse");
+            void row.offsetWidth;
+            row.classList.add("is-locate-pulse");
+          }
+        });
+
+        // 故事双分节折叠
+        $("#toggle-plot").addEventListener("click", () => {
+          state.plotCollapsed = !state.plotCollapsed;
+          $("#sec-plot").classList.toggle("is-collapsed", state.plotCollapsed);
+          $("#plot-list").hidden = state.plotCollapsed;
+          $("#toggle-plot").setAttribute("aria-expanded", String(!state.plotCollapsed));
+          $("#toggle-plot").classList.toggle("is-collapsed", state.plotCollapsed);
+          $("#chev-plot").classList.toggle("is-open", !state.plotCollapsed);
+        });
+
+        $("#toggle-entries").addEventListener("click", () => {
+          state.entriesCollapsed = !state.entriesCollapsed;
+          $("#sec-entries").classList.toggle("is-collapsed", state.entriesCollapsed);
+          $("#entries-content-wrap").style.display = state.entriesCollapsed ? "none" : "flex";
+          $("#toggle-entries").setAttribute("aria-expanded", String(!state.entriesCollapsed));
+          $("#toggle-entries").classList.toggle("is-collapsed", state.entriesCollapsed);
+          $("#chev-entries").classList.toggle("is-open", !state.entriesCollapsed);
+        });
+
+        // 设定看法切换（无框底线）
+        $$("[data-entry-mode]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.entryMode = btn.dataset.entryMode;
+            renderEntries();
+          });
+        });
+
+        // 设定图鉴墙
+        $("#btn-gallery-wall").addEventListener("click", () => {
+          state.galleryActive = true;
+          state.activePlotId = null;
+          state.canvas = { type: "gallery" };
+          renderPlot();
+          renderEntries();
+          renderCanvas();
+        });
+
+        // 设定搜索
+        $("#btn-entry-search").addEventListener("click", () => {
+          state.entrySearchOpen = !state.entrySearchOpen;
+          $("#entry-search-drawer").hidden = !state.entrySearchOpen;
+          $("#btn-entry-search").setAttribute("aria-pressed", String(state.entrySearchOpen));
+          if (state.entrySearchOpen) {
+            $("#entry-search-input").focus();
+          } else {
+            state.entryQuery = "";
+            $("#entry-search-input").value = "";
+            $("#entry-search-clear").hidden = true;
+            renderEntries();
+          }
+        });
+
+        $("#entry-search-input").addEventListener("input", (e) => {
+          state.entryQuery = e.target.value;
+          $("#entry-search-clear").hidden = !state.entryQuery;
+          renderEntries();
+        });
+
+        $("#entry-search-clear").addEventListener("click", () => {
+          state.entryQuery = "";
+          $("#entry-search-input").value = "";
+          $("#entry-search-clear").hidden = true;
+          renderEntries();
+          $("#entry-search-input").focus();
+        });
+
+        // 设定筛选 Popover
+        $("#btn-entry-filter").addEventListener("click", (e) => {
+          e.stopPropagation();
+          const pop = $("#entry-filter-popover");
+          const wasOpen = !pop.hidden;
+          closeAllPopups();
+          if (wasOpen) return;
+          renderFilterPopoverControls();
+          pop.hidden = false;
+          const r = e.currentTarget.getBoundingClientRect();
+          const pr = pop.getBoundingClientRect();
+          pop.style.left = Math.max(8, Math.min(r.right - pr.width, window.innerWidth - pr.width - 10)) + "px";
+          pop.style.top = Math.min(r.bottom + 6, window.innerHeight - pr.height - 10) + "px";
+        });
+
+        $("#filter-vol-select").addEventListener("change", (e) => {
+          state.entryFilter.vol = e.target.value;
+          renderEntries();
+        });
+
+        $("#filter-hook-switch").addEventListener("click", () => {
+          state.entryFilter.hookOnly = !state.entryFilter.hookOnly;
+          renderFilterPopoverControls();
+          renderEntries();
+        });
+
+        $("#btn-pop-clear-filter").addEventListener("click", clearEntryFilters);
+        $("#btn-clear-entry-filter").addEventListener("click", clearEntryFilters);
+        $("#btn-entry-new").addEventListener("click", openNewEntryModal);
+
+        // 项目分节折叠与动作
+        $$("[data-proj-toggle]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const key = btn.dataset.projToggle;
+            state.projCollapsed[key] = !state.projCollapsed[key];
+            renderProject();
+          });
+        });
+
+        $("#btn-file-new").addEventListener("click", () => showToast("已在「星瑕」下新建文稿"));
+        $("#btn-file-collapse").addEventListener("click", () => {
+          state.fileExpanded.clear();
+          renderProject();
+          showToast("已全部收起文件树");
+        });
+        $("#btn-file-more").addEventListener("click", (e) => {
+          e.stopPropagation();
+          openMenuBelow(e.currentTarget, [
+            { label: "新建文件夹", icon: "folder-plus", onClick: () => showToast("已新建文件夹") },
+            { label: "刷新文件树", icon: "refresh-cw", onClick: () => showToast("已刷新文件列表") },
+            { type: "sep" },
+            {
+              label: "显示清单文件",
+              icon: "file-code",
+              checked: state.showManifests,
+              onClick: () => {
+                state.showManifests = !state.showManifests;
+                state.fileExpanded.add("root-xingxia");
+                state.fileExpanded.add("manuscripts");
+                renderProject();
+                showToast(state.showManifests ? "已显示 binder.xml 清单文件" : "已隐藏清单文件");
+              }
+            }
+          ]);
+        });
+
+        $("#btn-sess-new").addEventListener("click", createNewSession);
+        $("#btn-sess-all").addEventListener("click", () => {
+          state.sessionsAll = !state.sessionsAll;
+          renderProject();
+        });
+        $("#btn-sess-more").addEventListener("click", (e) => {
+          e.stopPropagation();
+          openMenuBelow(e.currentTarget, [
+            { label: "全部收起", icon: "copy-minus", onClick: () => showToast("已收起会话分组") },
+            {
+              label: "显示会话日志",
+              icon: "file-code",
+              checked: state.showSessionLog,
+              onClick: () => {
+                state.showSessionLog = !state.showSessionLog;
+                showToast(state.showSessionLog ? "已开启会话日志显示" : "已关闭会话日志显示");
+              }
+            }
+          ]);
+        });
+
+        // 通用事件委托与快捷键
+        document.addEventListener("click", (e) => {
+          const toastEl = e.target.closest("[data-toast-msg]");
+          if (toastEl) showToast(toastEl.dataset.toastMsg);
+          if (!e.target.closest(".nb-popover") && !e.target.closest("#btn-entry-filter") && !e.target.closest("#btn-ch-create") && !e.target.closest("#btn-ch-more") && !e.target.closest("#btn-file-more") && !e.target.closest("#btn-sess-more")) {
+            closeAllPopups();
+          }
+        });
+
+        $("#modal-backdrop").addEventListener("click", (e) => {
+          if (e.target === e.currentTarget) closeModal();
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+            e.preventDefault();
+            openBookSearchModal(state.chapterQuery);
+            return;
+          }
+          if (e.key === "F2" && state.container === "chapters" && !state.editingNode && state.activeChapterId) {
+            e.preventDefault();
+            startInlineRename("chapter", state.activeChapterId);
+            return;
+          }
+          if (e.key === "Escape") {
+            if (!$("#modal-backdrop").hidden) { closeModal(); return; }
+            closeAllPopups();
+            if (state.selectedChapterIds.size > 0) {
+              state.selectedChapterIds.clear();
+              renderChapters();
+            }
+          }
+        });
+
+        // 隐藏 pane 自动暂停动画
+        const syncVisibility = () => {
+          document.body.classList.toggle("is-hidden-pane", document.hidden);
+        };
+        document.addEventListener("visibilitychange", syncVisibility);
+        syncVisibility();
+
+        // 同步 nbdev 上下文主题
+        if (window.nbdev) {
+          const ctx = window.nbdev.context;
+          if (ctx && (ctx.theme === "dark" || ctx.theme === "light")) {
+            applyTheme(ctx.theme);
+          }
+          if (typeof window.nbdev.onContextChange === "function") {
+            window.nbdev.onContextChange((next) => {
+              if (next && (next.theme === "dark" || next.theme === "light")) {
+                applyTheme(next.theme);
+              }
+            });
+          }
+        }
+      }
+
+      /* 启动渲染 */
+      initBindings();
+      renderChapters();
+      renderPlot();
+      renderEntries();
+      renderProject();
+      renderCanvas();
+      switchContainer("chapters");
+    })();
+  </script>
+</body>
+</html>
