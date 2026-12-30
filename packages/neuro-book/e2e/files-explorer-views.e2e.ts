@@ -21,7 +21,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {collapseAllButton, EXPLORER_VIEWS, expandRow, expandSection, explorerRow, rootsOf, sectionTitle, selectedIn, viewHead, viewRoot, viewTree, widenSidebar} from "./support/explorer";
+import {collapseAllButton, EXPLORER_VIEWS, expandRow, expandSection, explorerRow, rootsOf, sectionFold, sectionTitle, selectedIn, viewHead, viewRoot, viewTree, widenSidebar} from "./support/explorer";
 import type {ExplorerView} from "./support/explorer";
 import {sessionsEmpty} from "./support/sessions-view";
 
@@ -87,14 +87,20 @@ const exists = (path: string): Promise<boolean> => lstat(path).then(() => true, 
 async function expectDefaultSections(page: Page): Promise<void> {
     for (const view of VIEWS) {
         await expect(sectionTitle(page, view)).toHaveAccessibleName(EXPLORER_VIEWS[view].title);
-        await expect(sectionTitle(page, view)).toHaveAttribute("aria-expanded", String(view === "files" || view === "sessions"));
+        await expect(sectionFold(page, view)).toHaveAttribute("aria-expanded", String(view === "files" || view === "sessions"));
     }
     const titles = () => page.locator("[data-panel-head] [data-panel-tab^=\"view:nbook.explorer\"]").evaluateAll((nodes) => nodes
         .map((node) => ({id: node.getAttribute("data-panel-tab"), box: node.getBoundingClientRect()}))
         .sort((a, b) => a.box.top - b.box.top)
-        .map((entry) => ({id: entry.id, left: Math.round(entry.box.left)})));
-    await expect.poll(async () => (await titles()).map((entry) => entry.id)).toEqual(VIEWS.map((view) => `view:${EXPLORER_VIEWS[view].id}`));
-    expect(new Set((await titles()).map((entry) => entry.left)).size).toBe(1);
+        .map((entry) => entry.id));
+    // 四节的展开标记在同一条竖线上：“会话”的标记是单独的按钮，别的在标题按钮里，所以比中线，不比按钮的左缘。
+    const markers = () => page.locator("[data-panel-head]:has([data-panel-tab^=\"view:nbook.explorer\"]) [data-panel-fold]").evaluateAll((nodes) => nodes
+        .map((node) => node.getBoundingClientRect())
+        .map((box) => Math.round(box.left + box.width / 2)));
+    await expect.poll(titles).toEqual(VIEWS.map((view) => `view:${EXPLORER_VIEWS[view].id}`));
+    const lines = await markers();
+    expect(lines).toHaveLength(VIEWS.length);
+    expect(new Set(lines).size).toBe(1);
     const heightOf = async (view: ExplorerView): Promise<number> => (await page.locator(`[data-content="view:${EXPLORER_VIEWS[view].id}"]`).boundingBox())?.height ?? 0;
     const ratio = async (): Promise<number> => {
         const sessions = await heightOf("sessions");

@@ -95,6 +95,11 @@ const sectionBox = async (page: Page, view: string): Promise<Box> => box(page, a
 const headOf = (page: Page, view: string) => page.locator(`[data-panel-head]:has([data-panel-tab="view:${view}"]), [data-region-strip="panel"]:has([data-tool-view="${view}"][aria-pressed="true"]) [data-panel-head]`);
 /** 分节头里的框架按钮；`command` 是命令名（`nbook.view.` 之后的部分）。 */
 const frame = (page: Page, view: string, command: string) => headOf(page, view).locator(`[data-panel-action="nbook.view.${command}"]`);
+/** 点分节头里的框架按钮：头上另有视图自己的按钮时，它们指针进了卡片才接点击，所以先把指针移到头上，和真人一样。 */
+async function pressFrame(page: Page, view: string, command: string): Promise<void> {
+    await headOf(page, view).hover();
+    await frame(page, view, command).click();
+}
 /** 分节的标题行是展开、收起的开关（输出 20）：能收起时标题按钮带 `aria-expanded`。 */
 const fold = (page: Page, view: string) => headOf(page, view).locator("[data-panel-tab][aria-expanded]");
 const editorContent = (page: Page) => page.locator('[data-content="editor:g0"]');
@@ -221,7 +226,7 @@ test.describe("产品页", () => {
         const before = await leafRects(page);
         const others = [await sectionOf(page, SESSIONS), "g0", await sectionOf(page, CONVERSATION)];
         const record = await saved(page);
-        await frame(page, EXPLORER, "toggle-panel-maximized").click();
+        await pressFrame(page, EXPLORER, "toggle-panel-maximized");
         await expect(frame(page, EXPLORER, "toggle-panel-maximized")).toHaveAttribute("aria-pressed", "true");
         await expect.poll(async () => {
             const over = await box(page, explorer);
@@ -241,12 +246,12 @@ test.describe("产品页", () => {
         expect((await box(page, explorer)).height).toBe(expanded);
 
         // 最大化着标题前没有展开标记，点标题只激活、不收起（还原靠还原按钮，输出 20）；还原之后点标题收起，别的面板的内容恢复。
-        await frame(page, EXPLORER, "toggle-panel-maximized").click();
+        await pressFrame(page, EXPLORER, "toggle-panel-maximized");
         await parked(page, '[data-content="editor:g0"]');
         await expect(fold(page, EXPLORER)).toHaveCount(0);
         await headOf(page, EXPLORER).locator("[data-panel-tab]").click();
         await expect(frame(page, EXPLORER, "toggle-panel-maximized")).toHaveAttribute("aria-pressed", "true");
-        await frame(page, EXPLORER, "toggle-panel-maximized").click();
+        await pressFrame(page, EXPLORER, "toggle-panel-maximized");
         await unparked(page, '[data-content="editor:g0"]');
         await fold(page, EXPLORER).click();
         await expect.poll(async () => (await box(page, explorer)).height).toBe(36);
@@ -350,6 +355,8 @@ test.describe("产品页", () => {
     });
 
     test("拖动边界：一次手势只提交一次；越界停住、刷新恢复；键盘步长、Home/End；Escape 与拖动中改窗口零写入；拖到零留 1px，指针拉回与 Enter 恢复（输出 8、9、11、12；验收 5）", async ({page}) => {
+        // 编辑区至少 480、右栏 394：1440 宽时侧栏到不了自己的上限 560，换一个放得下的宽。
+        await page.setViewportSize({width: 1600, height: 900});
         await open(page);
         // 侧栏的宽量它的一个分节：两个分节同宽，就是区域的宽。
         const side = await sectionOf(page, EXPLORER);
@@ -401,8 +408,8 @@ test.describe("产品页", () => {
         await page.keyboard.press("Escape");
         await page.keyboard.up("ArrowLeft");
         await expect.poll(async () => (await box(page, side)).width).toBe(549);
-        await drag(-100, () => page.setViewportSize({width: 1400, height: 900}));
-        await page.setViewportSize({width: 1440, height: 900});
+        await drag(-100, () => page.setViewportSize({width: 1560, height: 900}));
+        await page.setViewportSize({width: 1600, height: 900});
         await expect.poll(async () => (await box(page, side)).width).toBe(549);
         expect(revisions()).toEqual(before);
 
@@ -427,7 +434,7 @@ test.describe("产品页", () => {
         await open(page);
         const side = await sectionOf(page, EXPLORER);
         // 最大化：被盖住的编辑组停放，Tab 走不进去。
-        await frame(page, EXPLORER, "toggle-panel-maximized").click();
+        await pressFrame(page, EXPLORER, "toggle-panel-maximized");
         await parked(page, '[data-content="editor:g0"]');
         await expect(editorContent(page)).toHaveCount(1);
         await frame(page, EXPLORER, "toggle-panel-maximized").focus();
@@ -435,7 +442,7 @@ test.describe("产品页", () => {
             await page.keyboard.press("Tab");
             expect(await page.evaluate(() => document.activeElement?.closest('[data-content="editor:g0"]') ?? null)).toBeNull();
         }
-        await frame(page, EXPLORER, "toggle-panel-maximized").click();
+        await pressFrame(page, EXPLORER, "toggle-panel-maximized");
         await unparked(page, '[data-content="editor:g0"]');
 
         // 侧栏拖到零：内容停放、保持实例；标题栏的侧栏按钮显示它。
