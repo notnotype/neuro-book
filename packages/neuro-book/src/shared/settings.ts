@@ -137,7 +137,8 @@ export interface SettingOptions<Schema extends TSchema> {
     readonly section?: string;
     readonly group?: string;
     readonly order?: number;
-    readonly choices?: ReadonlyArray<WrittenSettingChoice<Static<Schema>>> | SettingChoiceSource;
+    /** 多选（不许重复的字面量数组）写的是数组里每一项的选项。 */
+    readonly choices?: ReadonlyArray<WrittenSettingChoice<Static<Schema> extends ReadonlyArray<infer Item> ? Item : Static<Schema>>> | SettingChoiceSource;
     readonly ui?: SettingUiHints;
     /** 缺省 `now`。 */
     readonly applies?: SettingApplies;
@@ -195,7 +196,7 @@ export function defineSetting<Schema extends TSchema>(options: SettingOptions<Sc
         ...(options.section === undefined ? {} : {section: options.section}),
         ...(options.group === undefined ? {} : {group: options.group}),
         ...(options.order === undefined ? {} : {order: options.order}),
-        ...(options.choices === undefined ? {} : {choices: options.choices}),
+        ...(options.choices === undefined ? {} : {choices: options.choices as WrittenSettingDeclaration["choices"]}),
         ...(options.ui === undefined ? {} : {ui: options.ui}),
         applies: options.applies ?? "now",
     };
@@ -304,6 +305,12 @@ export function literalUnionValues(schema: unknown): ReadonlyArray<SettingLitera
     return values;
 }
 
+/** 多选的 schema：不许重复的、字面量联合的数组（`ui.forms` 的 `multi`）；取数组里的字面量，不是多选为 null。 */
+function multiChoiceValues(schema: TSchema): ReadonlyArray<SettingLiteral> | null {
+    const {type, uniqueItems, items} = schema as {readonly type?: unknown; readonly uniqueItems?: unknown; readonly items?: unknown};
+    return type === "array" && uniqueItems === true ? literalUnionValues(items) : null;
+}
+
 /**
  * `choices` 与 schema 的字面量一一对应：每个字面量恰好一个选项，没有多出的值。动态选项 `{from}` 只用在字符串 schema
  * 上（选项的值是字符串，`ui.forms` 输出 11）。
@@ -317,8 +324,9 @@ function choicesProblem(schema: TSchema, choices: unknown): string | null {
         if ((schema as {readonly type?: unknown}).type !== "string") return "的动态选项只能用在字符串的 schema 上";
         return null;
     }
-    const literals = literalUnionValues(schema);
-    if (literals === null) return "只能用在字面量联合的 schema 上";
+    const multi = multiChoiceValues(schema);
+    const literals = multi ?? literalUnionValues(schema);
+    if (literals === null) return "只能用在字面量联合、或不许重复的字面量联合数组的 schema 上";
     if (!Array.isArray(choices)) return "必须是数组";
     const seen: SettingLiteral[] = [];
     for (const choice of choices as ReadonlyArray<unknown>) {
@@ -329,6 +337,8 @@ function choicesProblem(schema: TSchema, choices: unknown): string | null {
         if (!Value.Check(TextSchema, fields.title)) return "的 title 必须是文字（字符串、语言映射或文字引用）";
         if (fields.description !== undefined && !Value.Check(TextSchema, fields.description)) return "的 description 必须是文字（字符串、语言映射或文字引用）";
         if (!literals.includes(fields.value as SettingLiteral)) return `里的 ${JSON.stringify(fields.value)} 不是 schema 的字面量`;
+        // 显示成替换项只对单个值做（`ui/settings/setting-form.ts`），多选里写了会没有效果。
+        if (multi !== null && fields.replacedBy !== undefined) return "的 replacedBy 不能用在多选上";
         if (seen.includes(fields.value as SettingLiteral)) return `里的 ${JSON.stringify(fields.value)} 出现了不止一次`;
         seen.push(fields.value as SettingLiteral);
     }
