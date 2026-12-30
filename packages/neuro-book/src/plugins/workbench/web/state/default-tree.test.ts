@@ -4,7 +4,7 @@
 import {describe, expect, it} from "bun:test";
 
 import {GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
-import {activateTab, applyLayoutDrop, floatTab, barRef, enumerateDropCandidates, layoutSeamsOf, previewPanelRects, findTab, findTreeNode, insertTab, isPanelShown, moveTabToEdge, openPanelAtEdge, panelRef, removeTab, setPanelCollapsed, setPanelHidden, stripDynamicTabs, tabKey, treeLeaves, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
+import {activateTab, applyLayoutDrop, floatTab, barRef, enumerateDropCandidates, layoutSeamsOf, previewPanelRects, findTab, findTreeNode, insertTab, isPanelShown, moveTabToEdge, openPanelAtEdge, panelRef, removeTab, setActiveContainer, setContainerEntries, setPanelCollapsed, setPanelHidden, stripDynamicTabs, tabKey, treeLeaves, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
 import type {GridSnapshotNode} from "@notnotype/nb-layout";
 import type {LayoutDoc, LayoutResult, PanelName, PanelRecord, TabRef} from "@notnotype/nb-workbench-layout";
 
@@ -228,6 +228,54 @@ describe("被取代的旧视图（views.md 输出 20）", () => {
         const after = reconcileViews(withA2, replacing(), CONTAINERS);
         expect(findTab(after, "view:a")).toBeNull();
         expect(findTab(after, "view:a2")).not.toBeNull();
+    });
+});
+
+describe("后来写了容器的内置视图：旧记录的隐式容器迁入声明的容器（views.md 输出 26）", () => {
+    const section = (title: string, order: number, container?: string) => ({title, icon: "i-lucide-book-open", location: "sidebar" as const, layout: "fill" as const, order, ...(container === undefined ? {} : {container})});
+    const others = [["t.files", section("文件", 0)], ["t.chapters", section("章节", 20)]] as const;
+    /** 升级前：“设定”自己一个入口。升级后：“故事”容器里上面“剧情”、下面“设定”。 */
+    const OLD: ViewCatalog = new Map([...others, ["nbook.canon.entries", section("故事", 10)]]);
+    const NEW: ViewCatalog = new Map([...others, ["nbook.canon.entries", section("设定", 10, "nbook.story")], ["nbook.plot.nav", section("剧情", 0, "nbook.story")]]);
+    const STORY: ContainerCatalog = new Map([["nbook.story", {title: "故事", icon: "i-lucide-book-open", location: "sidebar", order: 10}]]);
+    const upgraded = (old: LayoutDoc): LayoutDoc => {
+        const next = reconcileViews(old, NEW, STORY);
+        expect(validateLayoutDoc(next).ok).toBe(true);
+        expect(fitsSkeleton(next)).toBe(true);
+        // 存盘后再算一次不再变。
+        expect(reconcileViews(next, NEW, STORY)).toBe(next);
+        return next;
+    };
+
+    it("入口留在原来的位置、还是当前容器；“剧情”补在“设定”上面，只有一个“故事”入口", () => {
+        const old = must(setActiveContainer(must(setContainerEntries(defaultLayoutDoc(OLD, new Map()), "sidebar", ["view:t.chapters", "view:nbook.canon.entries", "view:t.files"])), "sidebar", "view:nbook.canon.entries"));
+        const next = upgraded(old);
+        expect(containersIn(next, "sidebar")).toEqual([["view:t.chapters", ["t.chapters"]], ["nbook.story", ["nbook.plot.nav", "nbook.canon.entries"]], ["view:t.files", ["t.files"]]]);
+        expect(next.panels.sidebar?.activeContainer).toBe("nbook.story");
+    });
+
+    it("用户并进这个入口的别的分节一起跟过去", () => {
+        const base = defaultLayoutDoc(OLD, new Map());
+        const old = settleContainers(must(moveTabToEdge(base, {tab: "view:t.chapters", target: {kind: "split", panel: viewSection(base, "nbook.canon.entries")!.panel, edge: "bottom"}, container: "view:nbook.canon.entries"}, createLayoutPolicy())));
+        expect(containersIn(upgraded(old), "sidebar")).toEqual([["view:t.files", ["t.files"]], ["nbook.story", ["nbook.plot.nav", "nbook.canon.entries", "t.chapters"]]]);
+    });
+
+    it("用户已经把“设定”拖进别的容器或浮出来：它留在那里，“故事”入口里只有“剧情”", () => {
+        const base = defaultLayoutDoc(OLD, new Map());
+        const merged = settleContainers(must(moveTabToEdge(base, {tab: "view:nbook.canon.entries", target: {kind: "split", panel: viewSection(base, "t.files")!.panel, edge: "bottom"}, container: "view:t.files"}, createLayoutPolicy())));
+        const inFiles = containersIn(upgraded(merged), "sidebar");
+        expect(inFiles.find(([container]) => container === "view:t.files")).toEqual(["view:t.files", ["t.files", "nbook.canon.entries"]]);
+        expect(inFiles.find(([container]) => container === "nbook.story")).toEqual(["nbook.story", ["nbook.plot.nav"]]);
+
+        const floated = settleContainers(must(floatTab(base, {tab: "view:nbook.canon.entries", rect: {x: 10, y: 10, width: 300, height: 200}}, createLayoutPolicy())));
+        const next = upgraded(floated);
+        expect(next.floats).toHaveLength(1);
+        expect(containersIn(next, "sidebar").find(([container]) => container === "nbook.story")).toEqual(["nbook.story", ["nbook.plot.nav"]]);
+    });
+
+    it("“故事”容器没有声明时不迁：还在自己的隐式容器里", () => {
+        const old = defaultLayoutDoc(OLD, new Map());
+        expect(containersIn(reconcileViews(old, NEW, new Map()), "sidebar")).toContainEqual(["view:nbook.canon.entries", ["nbook.canon.entries"]]);
     });
 });
 

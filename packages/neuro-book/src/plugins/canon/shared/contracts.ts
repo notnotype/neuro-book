@@ -25,8 +25,6 @@ import type {CanonReads} from "./reads";
 export {BUILTIN_COMPONENTS, CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, CANON_RECORDS_POINT, ORG_MAIN_PRESET, PERSON_COMPONENT, PERSON_MAIN_PRESET, REL_COMPONENT} from "./components";
 // 作者界面的贡献点（author-ui.md 输出 1、36，tags.md 的视图标签）：别的插件交界面时从这里取 id（跨插件只引对方的 shared/contracts.ts）。
 export {CANON_ENTRY_TABS_POINT} from "./entry-tabs";
-export {CANON_SIDEBAR_ITEMS_POINT} from "./sidebar-items";
-export type {SidebarItemDeclaration} from "./sidebar-items";
 export {CANON_TAG_VIEWS_POINT, CANON_TAGS_POINT} from "./tags";
 export type {TagContribution} from "./tags";
 // 条目种类的贡献点（author-ui.md 输入一节）：别的插件给一个种类追加默认的模块时用。
@@ -39,7 +37,12 @@ export const OPEN_ENTRY_COMMAND = "nbook.canon.open-entry";
 export const CANON_OPEN_CHAPTER_COMMAND = "nbook.canon.open-chapter";
 /** 新建一章并打开它（canon/author-ui.md 的命令表）；欢迎页的“新建章节”与命令面板都执行它。 */
 export const CANON_NEW_CHAPTER_COMMAND = "nbook.canon.new-chapter";
-/** 统一「故事」侧栏视图 id（原设定视图）；供剧情页面面包屑引用。 */
+/**
+ * 侧栏容器“故事”的 id（author-ui.md 输出 1）：上节“剧情”（`nbook.plot.nav`）与下节“设定”（`nbook.canon.entries`）的声明写 `container` 指向它。
+ * 声明在本插件的描述里：剧情插件没启用时容器照样在，里面只有“设定”。
+ */
+export const STORY_VIEW_CONTAINER = "nbook.story";
+/** 侧栏“设定”视图的 id。 */
 export const CANON_ENTRIES_VIEW_ID = "nbook.canon.entries";
 /** 侧栏“章节”视图的 id（目录：卷与章，点一章打开正文）。 */
 export const CANON_CHAPTERS_VIEW_ID = "nbook.canon.chapters";
@@ -647,11 +650,30 @@ export const canonClientKey: ServiceKey<CanonClient> = defineServiceKey<CanonCli
  */
 export const canonReadsKey: ServiceKey<CanonReads> = defineServiceKey<CanonReads>("nbook.canon/reads");
 
+/** 一拍在这一章正文里的原句：`paragraph` 从 1 数（去掉首尾空白仍不为空的行），`offset` 是去掉首尾空白后的段内位置。 */
+export interface ChapterBeatSpot {
+    readonly paragraph: number;
+    readonly offset: number;
+    readonly quote: string;
+}
+
+/** 目录里的一拍。 */
+export interface ChapterBeat {
+    /** 这次讲述的 id；同一拍在两章里讲是两个。 */
+    readonly id: string;
+    readonly text: string;
+    readonly written: boolean;
+    /** 正文里的原句；没写、来源没给时没有。 */
+    readonly spot?: ChapterBeatSpot;
+}
+
 /** 目录里一章的拍：`beats` 是这一章讲的拍数，`written` 是正文里找得到的拍数，`line` 是各拍连成的一行微摘。 */
 export interface ChapterDigest {
     readonly beats: number;
     readonly written: number;
     readonly line: string;
+    /** 逐拍的清单，按讲述先后；来源只给得出数时没有，目录就只画拍数。 */
+    readonly list?: readonly ChapterBeat[];
 }
 
 /** 微摘的来源（剧情插件）：`digests()` 按章 id 给，读得到响应式的状态；`want()` 是目录看得见了，来源据此开始读。 */

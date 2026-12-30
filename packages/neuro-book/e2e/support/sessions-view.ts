@@ -1,6 +1,6 @@
 /**
  * 资源管理器会话视图在浏览器测试里的定位与操作（docs/specs/workbench/files-explorer.md）。视图缺省只列开着的对话，
- * 标题行的“查看全部会话”切到全部。两个开关记在用户作用域，同一个服务端上的用例之间会带过去，要用哪一个先设好。
+ * 标题行里的“已打开 / 全部”切范围。两个开关记在用户作用域，同一个服务端上的用例之间会带过去，要用哪一个先设好。
  */
 
 import {expect} from "@playwright/test";
@@ -12,7 +12,9 @@ export type SessionScope = "open" | "all";
 
 export const sessionsView = (page: Page): Locator => viewRoot(page, "sessions");
 export const sessionRow = (page: Page, id: string): Locator => explorerRow(page, `sessions://${id}`);
-export const sessionsAction = (page: Page, name: "toggle-all-sessions" | "new-conversation" | "toggle-session-log"): Locator => viewHead(page, "sessions").locator(`[data-title-action="nbook.files.${name}"]`);
+export const sessionsAction = (page: Page, name: "new-conversation" | "toggle-session-log"): Locator => viewHead(page, "sessions").locator(`[data-title-action="nbook.files.${name}"]`);
+/** 标题行里“已打开 / 全部”中的一个。 */
+export const sessionsScope = (page: Page, scope: SessionScope): Locator => page.locator(`[data-session-scopes] [role="radio"][data-value="${scope}"]`);
 export const sessionsFooter = (page: Page): Locator => sessionsView(page).locator("[data-session-footer]");
 export const sessionsEmpty = (page: Page, kind: "open" | "all" | "search"): Locator => sessionsView(page).locator(`[data-session-empty="${kind}"]`);
 export const sessionsError = (page: Page, kind: "initial" | "search" | "more"): Locator => sessionsView(page).locator(`[data-session-error="${kind}"]`);
@@ -34,7 +36,7 @@ export const shownSessions = (page: Page): Promise<string[]> => sessionsView(pag
 export async function setSessionScope(page: Page, scope: SessionScope): Promise<void> {
     const view = sessionsView(page);
     await expect(view).toHaveAttribute("data-session-scope", /^(open|all)$/u);
-    if (await view.getAttribute("data-session-scope") !== scope) await sessionsAction(page, "toggle-all-sessions").click();
+    if (await view.getAttribute("data-session-scope") !== scope) await sessionsScope(page, scope).click();
     await expect(view).toHaveAttribute("data-session-scope", scope);
 }
 

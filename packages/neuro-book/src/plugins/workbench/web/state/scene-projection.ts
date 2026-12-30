@@ -68,7 +68,7 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     const declaredSidebar = decl.sidebarContainer ?? null;
     // 没有左岛的场景不借：它的 `visibleViews` 说的是主舞台（Agent 景的消息视图）。
     if (switchedSidebar || declaredSidebar !== null) for (const viewId of sidebarViews) borrow(viewId, "sidebar");
-    const desiredSidebarContainer = containerShowing(next, "sidebar", sidebarViews, declaredSidebar);
+    const desiredSidebarContainer = sceneSidebarContainer(next, sidebarViews, declaredSidebar);
     const sidebarHiddenOverride = ephemeral.sidebarHidden[scene.id];
     const narrowViewport = viewportWidth > 0 && viewportWidth < 640;
     const sidebarHidden = sidebarHiddenOverride !== undefined
@@ -164,6 +164,9 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
                         removed.add(section.panel);
                     }
                 }
+                // 只剩一节时没有展开标记可点：在 IDE 模式里收成标题行的，这里照展开画，不然左岛只有一行标题、打不开。
+                const kept = sections.filter((section) => !removed.has(section.panel));
+                if (kept.length === 1) next = applyResult(next, setPanelCollapsed(next, kept[0]!.panel, false));
             }
         }
     }
@@ -221,11 +224,17 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     };
 }
 
-/** `region` 里要看 `views` 时切到哪个容器：`declared` 里有它们就是它，否则是第一个装着它们的容器；一个都不在时仍是 `declared`。 */
-function containerShowing(doc: LayoutDoc, region: PanelName, views: ReadonlyArray<string>, declared: string | null): string | null {
+/**
+ * 场景的左岛看哪个容器（`views` 是这一刻要看的视图）：`declared` 里有它们就是它，否则跟到侧栏里第一个装着它们的容器。
+ * 侧栏里一个都没有（它们的插件没装，借不进来）而声明的容器里还有别的分节时，没有可看的：左岛缺省收着，不拿场景不要的分节顶上。
+ */
+function sceneSidebarContainer(doc: LayoutDoc, views: ReadonlyArray<string>, declared: string | null): string | null {
     const wanted = new Set(views);
-    const hosting = regionSections(doc, region).filter((section) => section.viewId !== null && wanted.has(section.viewId)).map((section) => section.container);
-    return declared !== null && hosting.includes(declared) ? declared : hosting[0] ?? declared;
+    const sections = regionSections(doc, "sidebar");
+    const hosting = sections.filter((section) => section.viewId !== null && wanted.has(section.viewId)).map((section) => section.container);
+    if (hosting.length > 0) return declared !== null && hosting.includes(declared) ? declared : hosting[0]!;
+    if (wanted.size === 0) return declared;
+    return sections.some((section) => section.container === declared) ? null : declared;
 }
 
 /**

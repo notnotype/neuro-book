@@ -102,8 +102,8 @@ async function openTimeline(page: Page, project = "book"): Promise<void> {
     }).toPass({timeout: 120_000});
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
-    const nav = page.locator("[data-sidebar-items]");
-    if (!(await nav.isVisible())) await page.locator('[data-tool-view="nbook.canon.entries"]').click();
+    const nav = page.locator("[data-plot-nav]");
+    if (!(await nav.isVisible())) await page.locator('[data-tool-entry="nbook.story"]').click();
     await nav.getByRole("button", {name: "时间轴", exact: true}).click();
     await expect(activeTab(page)).toHaveText("时间轴");
     await expect(timeline(page).locator("[data-tl-toolbar]")).toBeVisible({timeout: 20_000});
@@ -286,7 +286,7 @@ test("历法改到一半：去别的标签、关掉标签再回来都还在，�
     const tab = page.locator("[data-editor-tab]").filter({hasText: "时间轴"});
     await expect(tab).toHaveAttribute("data-editor-tab-dirty", "");
 
-    const nav = page.locator("[data-sidebar-items]");
+    const nav = page.locator("[data-plot-nav]");
     await nav.getByRole("button", {name: "章节编排", exact: true}).click();
     await expect(days).toHaveCount(0);
     await expect(tab).toHaveAttribute("data-editor-tab-dirty", "");
@@ -443,7 +443,7 @@ test("只有主线时没有世界线轨；上千拍只画看得到的；窄到 6
     }
 });
 
-test("场景里：因果景的第五个页签就是时间轴，工具条与历法的头都让开页签、保存按钮不被写作搭子盖住；编排景从左边的侧栏打开", async ({page}) => {
+test("场景里：因果景的第五个页签就是时间轴，工具条与历法的头都让开页签、保存按钮不被写作搭子盖住；编排景的左边只有“设定”，没有剧情页的入口", async ({page}) => {
     await page.goto(new URL("/?project=book", server.url).href);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true", {timeout: 60_000});
     const scene = (name: string): Promise<void> => page.locator(`[data-titlebar-scene-switch] [data-value="nbook.scene.${name}"]`).click();
@@ -474,6 +474,6 @@ test("场景里：因果景的第五个页签就是时间轴，工具条与历�
     await expect(hub).toHaveAttribute("data-causal-hub", "net");
 
     await scene("arrange");
-    await page.locator("[data-sidebar-items]").getByRole("button", {name: "时间轴", exact: true}).click();
-    await expect(page.locator("[data-tl-canvas]").filter({visible: true})).toHaveCount(1);
+    await expect(page.locator("[data-entries-panel]")).toBeVisible();
+    await expect(page.locator("[data-plot-nav]").filter({visible: true})).toHaveCount(0);
 });

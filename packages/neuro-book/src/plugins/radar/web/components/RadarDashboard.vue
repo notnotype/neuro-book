@@ -422,7 +422,7 @@ function handleKeydown(ev: KeyboardEvent): void {
                 <Splitter
                     direction="horizontal"
                     :panels="splitterPanels"
-                    :sash-sizes="[overlayMode ? 8 : 1]"
+                    :sash-sizes="[overlayMode ? 5 : 1]"
                     class="h-full w-full"
                     @gesture-end="handleSplitterGestureEnd"
                 >

@@ -19,7 +19,8 @@ import type {ProductServer} from "./fixtures";
 
 test.describe.configure({mode: "serial"});
 // 作者界面要宽版（侧栏、编辑区都开着时 1280 会落到窄版）；高度放得下展开的“人物”一组。
-test.use({viewport: {width: 1440, height: 1000}});
+// “设定”和上面的“剧情”分侧栏的高度：再矮一些，要拖的行就在树的视口外面。
+test.use({viewport: {width: 1440, height: 1600}});
 
 let tmp = "";
 let server: ProductServer;
@@ -60,7 +61,7 @@ const live = (page: Page): Locator => page.locator("[data-tree-drop-live]").filt
 /** 树上从上到下的行（分组行也算）：名字与层（`aria-level`）。行是绝对定位的，页面里的先后不一定是看到的先后，按行顶排。 */
 const lines = async (page: Page): Promise<Array<{name: string; level: number}>> => tree(page).evaluate((root) => [...root.querySelectorAll<HTMLElement>("[data-tree-id]")]
     .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-    .map((element) => ({name: (element.children[1]?.textContent ?? "").trim(), level: Number(element.getAttribute("aria-level"))})));
+    .map((element) => ({name: (element.querySelector(".entry-tree-row__name")?.textContent ?? "").trim(), level: Number(element.getAttribute("aria-level"))})));
 const names = async (page: Page): Promise<string[]> => (await lines(page)).map((line) => line.name);
 
 /** 打开作品、打开“设定”，把根下的分组都展开。 */
@@ -68,7 +69,7 @@ async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
-    if (!(await tree(page).isVisible())) await page.locator("[data-tool-view=\"nbook.canon.entries\"]").click();
+    if (!(await tree(page).isVisible())) await page.locator("[data-tool-entry=\"nbook.story\"]").click();
     await expect(row(page, "人物")).toBeVisible();
     const closed = tree(page).locator("[data-tree-id^=\"folder:\"][aria-expanded=\"false\"]");
     while ((await closed.count()) > 0) await closed.first().locator("[data-tree-toggle]").click();

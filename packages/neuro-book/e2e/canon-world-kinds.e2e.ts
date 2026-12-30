@@ -23,7 +23,8 @@ import type {ProductServer} from "./fixtures";
 import {selectTab} from "./support/entry-page";
 
 // 作者界面在 1280 宽时编辑区不到 640 像素，条目页落到窄版。
-test.use({viewport: {width: 1440, height: 900}});
+// “设定”和上面的“剧情”分侧栏的高度，树只渲染视口附近的行：再矮一些，展开以后要点的行可能没渲染。
+test.use({viewport: {width: 1440, height: 1600}});
 
 /** 带 `--modules` 的星瑕样本：每个用例一部，因为改存放地会写进作品。 */
 const BOOKS = ["org", "place", "relink", "terr", "species"] as const;
@@ -77,7 +78,7 @@ async function open(page: Page, project: string): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
-const tree = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
+const tree = (page: Page) => page.locator("[data-tool-entry=\"nbook.story\"]");
 /** 设定目录里的行：章节目录也是一棵树，停着不显示时它的行还在 DOM 里。 */
 const entryRows = (page: Page) => page.locator("[data-content=\"view:nbook.canon.entries\"] [data-tree-id]");
 const row = (page: Page, name: string): Locator => entryRows(page).filter({hasText: new RegExp(`^${name}`, "u")}).first();

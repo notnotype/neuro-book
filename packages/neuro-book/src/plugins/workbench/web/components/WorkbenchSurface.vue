@@ -16,6 +16,7 @@ import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT} from "../sh
 import {panelHeadHeights} from "../state/layout-constraints";
 import {layoutContents, panelTabDomId, panelTabpanelDomId, panelTitleDomId} from "../state/layout-present";
 import "./hover-actions.css";
+import "nbook/ui/sidebar/sidebar-paper.css";
 
 const ACTIVITY_BAR = "activitybar";
 const STATUS_BAR = "statusbar";
@@ -43,6 +44,8 @@ const props = withDefaults(defineProps<{
     ownHeads?: ReadonlyMap<string, number>;
     /** 实时布局预览里的空位：这块什么都不画，露出窗体底（输出 38）。 */
     slotPanel?: string | null;
+    /** 场景里不画的面板：分节的头高按剩下几节算（`panelHeadHeights`），和投影用的是同一份。 */
+    sceneHidden?: ReadonlySet<string>;
     /** 拿起的内容项（实时布局）：预览把来源摘掉时网格自己留住它（`NestedGrid` 的 `lifted`）。矩形由 `placeLifted` 写。 */
     lifted?: {readonly key: string} | null;
     /** 拖动进行中：网格不留着离开的叶缩回去（`NestedGrid` 的 `dragging`）。 */
@@ -58,7 +61,7 @@ const props = withDefaults(defineProps<{
      * 内容裁在这一列的卡片里，滑走的与换上来的之间隔一条缝。
      */
     swap?: Omit<GridSwap, "gap" | "window"> | null;
-}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, swap: null});
+}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, sceneHidden: () => new Set<string>(), lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, swap: null});
 
 const emit = defineEmits<{
     (event: "extent", extent: GridExtent | null): void;
@@ -232,7 +235,7 @@ const contents = computed(() => {
     // 垫底的分节（投影的 `fillers`，一列全部收起时最后一节，输出 11）外框拉到了底，内容层会按外框摆出它的内容：它仍是收起的，内容不显示、不可交互。
     // 只给垫底的：别的收起的分节外框只有标题行高，被拉开时内容在拖动中就出现（输出 12）。
     const fillers = props.projection.fillers;
-    const laid = layoutContents(props.doc, resolveEditorHeadHeight, headless.value, {auxiliaryStrip: hasAuxiliaryStrip.value});
+    const laid = layoutContents(props.doc, resolveEditorHeadHeight, headless.value, {auxiliaryStrip: hasAuxiliaryStrip.value, hidden: props.sceneHidden});
     // 编辑器标签切得勤、正文大：没选中时也留着排版，选中那一下不现排（`ui/nested-grid` 的停放）。
     return laid.map((item) => {
         const keepLaidOut = props.doc.panels[item.leaf]?.role === "editor" ? {keepLaidOut: true} : {};
@@ -242,11 +245,15 @@ const contents = computed(() => {
 /** 工具面板的头高（输出 52 的“岛顶行”）：右栏出现第一层区域切换栏时，右栏顶节退为第二层紧凑头高；头自己按 `--workbench-panel-head-height` 画。 */
 const headHeightOf = computed(() => panelHeadHeights(props.doc, {
     auxiliaryStrip: hasAuxiliaryStrip.value,
+    hidden: props.sceneHidden,
 }));
 /** 岛顶行（右栏有切换栏时是它下面那一行）的标题没有展开标记时，从标记的那条竖线起，和下面的内容对齐；别的头照旧从左内边距起。 */
 const headStyleOf = (id: string): Record<string, string> => {
     const height = headHeightOf.value(id);
-    return {"--workbench-panel-head-height": `${String(height)}px`, ...(height === SHELL_ISLAND_HEAD_HEIGHT || height === SHELL_AUXILIARY_TIER2_HEAD_HEIGHT ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
+    // 侧栏的头和下面的内容是同一张纸：标题靠左接管时也不画底边那条分隔线（那条线分的是白纸卡片里的消息流）。
+    // 视图自己写的标题跟着用分节标题的宋体（面板头写的那些见 WorkbenchPanelHead 的分节头样式），同一列里几节一个样。
+    const section = regionOf(props.doc, id) === "sidebar" ? {"--workbench-head-divider": "transparent", "--workbench-head-title-font": "var(--font-display)", "--workbench-title-inset-after": "var(--workbench-title-inset)"} : {};
+    return {...section, "--workbench-panel-head-height": `${String(height)}px`, ...(height === SHELL_ISLAND_HEAD_HEIGHT || height === SHELL_AUXILIARY_TIER2_HEAD_HEIGHT ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
 };
 /** 最大化盖住除条与侧轨以外的全部（输出 13、50）。 */
 const maximizedLeaf = computed(() => (props.maximized === null ? null : {leaf: props.maximized, exclude: [...BARS, ...props.projection.rails.map((rail) => rail.leaf)]}));

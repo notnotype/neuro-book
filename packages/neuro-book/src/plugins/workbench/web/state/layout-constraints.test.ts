@@ -3,12 +3,12 @@
  */
 import {describe, expect, it} from "bun:test";
 
-import {GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
-import {barRef, findTab, isPanelShown, layoutDropSectors, panelRef, presentationCollapse, previewPanelRects, resolveLayoutDrop, setActiveContainer, setPanelHidden} from "@notnotype/nb-workbench-layout";
+import {createGrid, createGridGestureSession, GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
+import {barRef, findTab, isPanelShown, layoutDropSectors, openPanelAtEdge, panelRef, presentationCollapse, previewPanelRects, projectLayoutDoc, regionNodeOf, resolveLayoutDrop, setActiveContainer, setPanelHidden, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutEdge, PanelName, PanelRecord} from "@notnotype/nb-workbench-layout";
 
 import {defaultLayoutDoc} from "./default-tree";
-import {collapseOrder, createLayoutPolicy, layoutAccepts, layoutEdgeTarget, layoutProjectionOptions, layoutSeamAccepts, panelConstraints, toolPanelAxis} from "./layout-constraints";
+import {collapseOrder, createLayoutPolicy, layoutAccepts, layoutEdgeTarget, layoutProjectionOptions, layoutSeamAccepts, panelConstraints, toolPanelAxis, yieldedAuxiliaryWidth} from "./layout-constraints";
 import type {DropSplit} from "./layout-constraints";
 import type {ViewCatalog} from "../views/registry";
 
@@ -24,7 +24,7 @@ describe("约束", () => {
     const SECTION: PanelRecord = {role: "tool", tabs: [{kind: "view", viewId: "a"}], active: "view:a", container: "view:a"};
 
     it("分节用所在区域那一行；不在区域里的工具面板（浮动窗）与编辑组按表", () => {
-        expect(panelConstraints(SECTION, "sidebar", new Map(), 1440)).toMatchObject({minimumSize: {width: 160, height: 80}, maximumSize: {width: 560}});
+        expect(panelConstraints(SECTION, "sidebar", new Map(), 1440)).toMatchObject({minimumSize: {width: 200, height: 80}, maximumSize: {width: 560}});
         expect(panelConstraints(SECTION, "auxiliarybar", new Map(), 1440).maximumSize.width).toBe(648);
         expect(panelConstraints(SECTION, "auxiliarybar", new Map(), 400).maximumSize.width).toBe(360);
         expect(panelConstraints(SECTION, "panel", new Map(), 1440)).toMatchObject({minimumSize: {width: 160, height: 80}});
@@ -32,6 +32,117 @@ describe("约束", () => {
         expect(panelConstraints(SECTION, null, new Map(), 1440)).toMatchObject({minimumSize: {width: 160, height: 80}});
         expect(panelConstraints(SECTION, null, new Map(), 1440).maximumSize.width).toBeGreaterThan(100000);
         expect(panelConstraints({role: "editor", tabs: [], active: null}, null, new Map(), 1440).minimumSize).toEqual({width: 220, height: 120});
+    });
+
+    const SIDES: ViewCatalog = new Map([["a", VIEW()], ["b", VIEW({location: "auxiliarybar", minimumSize: {width: 320}})]]);
+    /** 按布局 store 的做法求解一次：收走、让位、投影。窗口高 900，没有主题的缝，IDE 布局（没有右轨）。 */
+    const solve = (doc: LayoutDoc, width: number, catalog: ViewCatalog = SIDES) => {
+        const extent = {width, height: 900};
+        const input = {doc, catalog, viewportWidth: width, hideAuxiliaryRail: true};
+        const collapse = presentationCollapse(doc, extent, {...layoutProjectionOptions(input), order: collapseOrder(doc), focused: null});
+        const options = layoutProjectionOptions({...input, removed: collapse.removed, squeezed: collapse.squeezed});
+        const yielded = yieldedAuxiliaryWidth(doc, options, extent);
+        const projection = projectLayoutDoc(doc, yielded === null ? options : {...options, yieldedAuxiliaryWidth: yielded});
+        const grid = createGrid<string>(projection.input, {sashSize: projection.sashSize});
+        const {sizes} = grid.layout(extent);
+        return {projection, grid, extent, widthOf: (id: string) => Math.round(sizes[id]?.width ?? 0)};
+    };
+    /** 编辑组 `g0` 按 `edge` 分出第二组 `g1`。 */
+    const splitEditor = (doc: LayoutDoc, edge: LayoutEdge): LayoutDoc => {
+        const opened = openPanelAtEdge(doc, {id: "g1", panel: {role: "editor", tabs: [], active: null}, target: {kind: "split", panel: "g0", edge}}, createLayoutPolicy());
+        if (!opened.ok) throw new Error(opened.message);
+        return opened.doc;
+    };
+    /** 拖 `body` 里第 `index` 条分隔线 `dx` 像素，返回预览里各块的宽。 */
+    const drag = ({grid, extent, projection}: ReturnType<typeof solve>, index: number, dx: number): ((id: string) => number) => {
+        const session = createGridGestureSession<string>({
+            contextKey: "test", revision: 1, root: grid.root(), extent, layout: grid.layout(extent), sashSize: projection.sashSize, sessionId: "drag", source: "pointer",
+            sashes: [{branchId: "body", index, axis: "width"}],
+        });
+        const sizes = session.update({x: dx, y: 0})?.layout.sizes ?? grid.layout(extent).sizes;
+        return (id) => Math.round(sizes[id]?.width ?? 0);
+    };
+
+    it("编辑区最小宽：单列 480，左右分屏每列 360，上下分屏仍是 480；场景不画的组不算一列，陪衬的编辑区仍是 220（输出 6）", () => {
+        const doc = defaultLayoutDoc(SIDES);
+        const beside = splitEditor(doc, "right");
+        const minimum = (of: LayoutDoc, id: string, over: object = {}): number =>
+            layoutProjectionOptions({doc: of, catalog: SIDES, viewportWidth: 1440, ...over}).constraints(id, of.panels[id]!).minimumSize.width;
+        expect(minimum(doc, "g0")).toBe(480);
+        expect([minimum(beside, "g0"), minimum(beside, "g1")]).toEqual([360, 360]);
+        expect(minimum(splitEditor(doc, "bottom"), "g1")).toBe(480);
+        expect(minimum(beside, "g0", {removed: new Set(["g1"])})).toBe(480);
+        expect(minimum(doc, "g0", {auxiliaryLeading: true})).toBe(220);
+        expect(minimum(doc, "g0", {compactEditor: true})).toBe(220);
+    });
+
+    it("两栏往中间拖，编辑区到最小宽就停住，不去推、去收对面那一栏（输出 12）", () => {
+        const doc = defaultLayoutDoc(SIDES);
+        const [side, aux] = [panelOf(doc, "a"), panelOf(doc, "b")];
+        const solved = solve(doc, 1440);
+        for (const [index, dx, moved, other] of [[1, 900, side, aux], [2, -900, aux, side]] as const) {
+            const after = drag(solved, index, dx);
+            expect(after("g0")).toBe(480);
+            expect(after(other)).toBe(solved.widthOf(other));
+            expect(after(moved)).toBeGreaterThan(solved.widthOf(moved));
+        }
+        const split = drag(solve(splitEditor(doc, "right"), 1180), 1, 900);
+        expect([split("g0"), split("g1")]).toEqual([360, 360]);
+    });
+
+    it("放不下时先收窄右栏，右栏到最小了再收窄侧栏，然后收走右栏、侧栏；编辑区不小于最小宽、不横向溢出（输出 10）", () => {
+        const doc = defaultLayoutDoc(SIDES);
+        const [side, aux] = [panelOf(doc, "a"), panelOf(doc, "b")];
+        const at = (width: number): {readonly side: number; readonly editor: number; readonly aux: number} => {
+            const {widthOf} = solve(doc, width);
+            // 活动栏 48；挨着显示的两栏各有一条 1px 的分隔线。
+            expect(48 + widthOf(side) + widthOf("g0") + widthOf(aux)).toBeLessThanOrEqual(width);
+            return {side: widthOf(side), editor: widthOf("g0"), aux: widthOf(aux)};
+        };
+        expect(at(1440).editor).toBeGreaterThan(480);
+        const first = at(1180);
+        expect(first).toMatchObject({side: 275, editor: 480});
+        expect(first.aux).toBeLessThan(394);
+        const second = at(1080);
+        expect(second).toMatchObject({editor: 480, aux: 320});
+        expect(second.side).toBeLessThan(275);
+        expect(at(1000)).toMatchObject({side: 275, aux: 0});
+        expect(at(700)).toEqual({side: 0, editor: 652, aux: 0});
+    });
+
+    it("右栏按当前容器里视图声明的最小宽收：声明 320 的放不下就整个收走，没声明的还能收窄到 160；窗口变宽回到原来的宽，文档不改（输出 6、10）", () => {
+        // 1180 宽、左右分屏：活动栏、侧栏与两列编辑区之外不到 320。
+        const wide = splitEditor(defaultLayoutDoc(SIDES), "right");
+        const before = structuredClone(wide);
+        const aux = panelOf(wide, "b");
+        const original = solve(wide, 1600).widthOf(aux);
+        expect(original).toBe(394);
+        const narrow = solve(wide, 1180);
+        expect(narrow.widthOf(aux)).toBe(0);
+        expect(narrow.widthOf(panelOf(wide, "a"))).toBe(275);
+        expect(narrow.widthOf("g0") + narrow.widthOf("g1")).toBeGreaterThan(720);
+        for (let width = 1600; width >= 700; width -= 20) {
+            const shown = solve(wide, width).widthOf(aux);
+            expect(shown === 0 || shown >= 320).toBe(true);
+        }
+        expect(solve(wide, 1600).widthOf(aux)).toBe(original);
+        expect(wide).toEqual(before);
+
+        const plain: ViewCatalog = new Map([["a", VIEW()], ["b", VIEW({location: "auxiliarybar"})]]);
+        const loose = splitEditor(defaultLayoutDoc(plain), "right");
+        const shown = solve(loose, 1180, plain).widthOf(panelOf(loose, "b"));
+        expect(shown).toBeGreaterThanOrEqual(160);
+        expect(shown).toBeLessThan(320);
+    });
+
+    it("以前存的窄侧栏（160 到 199）读进来按 200 呈现，记录照旧合法、不改写（输出 6）", () => {
+        const doc = structuredClone(defaultLayoutDoc(SIDES)) as LayoutDoc;
+        const region = regionNodeOf(doc, "sidebar");
+        if (region === null) throw new Error("默认布局没有侧栏");
+        region.node.size.width = 170;
+        expect(validateLayoutDoc(doc).ok).toBe(true);
+        expect(solve(doc, 1440).widthOf(panelOf(doc, "a"))).toBe(200);
+        expect(regionNodeOf(doc, "sidebar")?.node.size.width).toBe(170);
     });
 
     it("视图声明的最小最大取所有标签的并：切标签不改布局", () => {
@@ -75,7 +186,7 @@ describe("约束", () => {
         const doc = defaultLayoutDoc(catalog);
         expect(collapseOrder(doc)).toEqual(["auxiliarybar", panelOf(doc, "b"), "panel", panelOf(doc, "c"), "sidebar", panelOf(doc, "a"), panelOf(doc, "a2")]);
         // 窄到只放得下编辑组与一栏：先收右栏的分节，侧栏的留着。
-        const narrow = {width: 520, height: 800};
+        const narrow = {width: 780, height: 800};
         const {removed} = presentationCollapse(doc, narrow, {...layoutProjectionOptions({doc, catalog, viewportWidth: narrow.width}), order: collapseOrder(doc), focused: null});
         expect(removed.has(panelOf(doc, "b"))).toBe(true);
         expect(removed.has(panelOf(doc, "a"))).toBe(false);

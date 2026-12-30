@@ -10,7 +10,7 @@ import type {ContainerCatalog} from "./containers";
 import type {VisibilityFacts} from "./layout-present";
 import {effectiveVisibleTabs, focusLandings, isSoleWindow, layoutContents, layoutStructureKey, moveTargetsOf, panelTitle, regionEntries, regionEntryIntent, regionVisible, standbyViews, titleOnlyPanels} from "./layout-present";
 import {createLayoutPolicy, PANEL_HEAD_HEIGHT} from "./layout-constraints";
-import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
+import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT, SHELL_SIDEBAR_SECTION_HEAD_HEIGHT} from "../shell/sizes";
 import type {ViewCatalog} from "../views/registry";
 
 const CATALOG: ViewCatalog = new Map([
@@ -99,6 +99,27 @@ describe("内容项", () => {
         if (!joined.ok) throw new Error(joined.message);
         expect(titleOnlyPanels(joined.doc).has(float)).toBe(false);
         expect(insetOf(joined.doc, new Set())).toEqual([PANEL_HEAD_HEIGHT, PANEL_HEAD_HEIGHT]);
+    });
+});
+
+describe("侧栏分节的头高（输出 20、52）", () => {
+    test("一个容器里上下叠着几节时每一节一样高；场景里只剩一节、或本来就只有一节时是岛顶行", () => {
+        const base = withPanel(doc(), OUTLINE, {container: doc().panels[FILES]!.container!});
+        const heights = (hidden: ReadonlySet<string>): number[] => [FILES, OUTLINE].map((id) => layoutContents(base, () => 0, new Set(), {hidden}).find((item) => item.leaf === id)!.insetTop);
+        expect(heights(new Set())).toEqual([SHELL_SIDEBAR_SECTION_HEAD_HEIGHT, SHELL_SIDEBAR_SECTION_HEAD_HEIGHT]);
+        expect(heights(new Set([FILES]))[1]).toBe(SHELL_ISLAND_HEAD_HEIGHT);
+        expect(layoutContents(doc()).find((item) => item.leaf === FILES)?.insetTop).toBe(SHELL_ISLAND_HEAD_HEIGHT);
+    });
+
+    test("收成标题行、头上仍有自己入口的视图不可见也加载；展开着、区域隐藏、没声明的不列", () => {
+        const headed = (viewId: string): boolean => viewId === "files";
+        // 容器里只有一节时收不成标题行：先放两节进去。
+        const pair = withPanel(doc(), OUTLINE, {container: doc().panels[FILES]!.container!});
+        const folded = withPanel(pair, FILES, {collapsed: true});
+        expect([...standbyViews(folded, () => false, () => false, headed)]).toEqual(["files"]);
+        expect([...standbyViews(folded, () => false)]).toEqual([]);
+        expect([...standbyViews(pair, () => false, () => false, headed)]).toEqual([]);
+        expect([...standbyViews(withPanel(folded, "sidebar", {hidden: true}), () => false, () => false, headed)]).toEqual([]);
     });
 });
 

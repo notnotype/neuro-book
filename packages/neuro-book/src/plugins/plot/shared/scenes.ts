@@ -3,6 +3,7 @@
  * 工作台的场景目录只收顶层声明。id 用工作台约定的 `nbook.scene.*`，与自带的三个场景排在一条场景条上；标题因此写明，补不了约定键。
  */
 
+import {CANON_ENTRIES_VIEW_ID, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
 import {SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
 import type {SceneDeclaration} from "nbook/plugins/workbench/shared/contracts";
 
@@ -15,13 +16,11 @@ export const ARRANGE_SCENE_ID = "nbook.scene.arrange";
 /** 编辑区前面是哪一页（`nbook.editor` 的公开状态）：动作的按下态读它。 */
 const ACTIVE_PAGE_STATE = "nbook.editor/activePageType";
 
-/** 设定插件的“故事”视图：剧情页的入口在它顶部（`canon.sidebar-items`），设定景里不画那几条。 */
-const STORY_VIEW = "nbook.canon.entries";
-
 const PLOT_SCENE = {
     primaryRegion: "editor",
-    sidebarContainer: `view:${STORY_VIEW}`,
-    visibleViews: [STORY_VIEW],
+    // 左岛只有“设定”：同一个容器里的“剧情”分节是 IDE 模式的入口，场景里剧情页各有场景。
+    sidebarContainer: STORY_VIEW_CONTAINER,
+    visibleViews: [CANON_ENTRIES_VIEW_ID],
     panel: "hidden",
     showActivityBar: false,
     showStatusBar: false,

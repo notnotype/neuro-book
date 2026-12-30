@@ -43,8 +43,8 @@ owners:
 | 页面（[`workbench.editor`](../workbench/editor.md) 输出 33，无参数） | `nbook.plot.timeline` | 时间轴，标签标题“时间轴”，刷新后恢复 |
 | 命令（域 `plot`，只改窗口布局） | `nbook.plot.open-timeline` | 打开或切到时间轴；参数可选 `{beat}`：打开后定位到这一拍；拍不存在或已撤销时只打开，状态行写“找不到这一拍” |
 | 命令（域 `plot`，只改窗口布局） | `nbook.plot.open-worldlines` | 打开时间轴并把世界线展开；参数可选 `{line}`：同时换到这条线 |
-| “故事”侧栏入口（贡献点 `canon.sidebar-items`） | `nbook.plot.timeline` | 排在“章节编排”与“伏笔账本”之间 |
-| 因果景主画布的“时间轴”页签；编排景左边“故事”侧栏的“时间轴” | `nbook.plot.open-timeline`（在因果景里是换到那个页签） | 打开时间轴 |
+| 侧栏“故事”里“剧情”分节的“时间轴”（[`plot.author-ui`](author-ui.md) 输出 1） | `nbook.plot.open-timeline` | 核查表的第一行 |
+| 因果景主画布的“时间轴”页签 | `nbook.plot.open-timeline`（在因果景里是换到那个页签） | 打开时间轴 |
 
 - 窗口绑定了项目才有内容，没有时写“打开作品后可用”。世界只读、别人独占写入、连接断开时，写入入口不可用并写原因（[`canon.author-ui`](../canon/author-ui.md) 输出 27、28）。
 - 按计划模式读（[`canon.time`](../canon/time.md) 输出 1）：已写的与定了的拍一起算。没有先后的拍不进时间网络，时间状态按“没有时间”显示，并写“没排先后”。

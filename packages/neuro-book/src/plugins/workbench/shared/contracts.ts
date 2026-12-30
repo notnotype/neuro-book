@@ -552,6 +552,17 @@ export interface ViewHeadOptIn {
 }
 
 /**
+ * 收成标题行时视图照样往面板头里送内容的标记（docs/specs/workbench/views.md 输出 19）：`const view: ViewImplementation & ViewHeadOptIn &
+ * ViewCollapsedHeadOptIn = {load, [VIEW_HEAD]: "start", [VIEW_HEAD_COLLAPSED]: true}`。收着的分节平时到展开那一刻才加载视图，头上就只有标题；
+ * 声明了它，这一节收着也加载、停放着。只给收起后的那一行自己有入口的视图用（“剧情”收成一条纸边，几个画布仍能直接点）。
+ */
+export const VIEW_HEAD_COLLAPSED: unique symbol = Symbol("nbook.workbench/view-head-collapsed");
+
+export interface ViewCollapsedHeadOptIn {
+    readonly [VIEW_HEAD_COLLAPSED]: true;
+}
+
+/**
  * 内置视图声明在浮动窗里自绘整个头（docs/specs/workbench/views.md 输出 19 的“自绘头”）：`band` 是视图画在内容顶上的那一条头有多高（CSS px），
  * 工作台把视图动作与框架按钮竖直居中盖在这一条的右端，别的视图拖到这一条上是添加到最后。只和 `VIEW_HEAD` 一起读：自绘时视图从 `ViewHead.ownHead` 得知。
  */
@@ -637,6 +648,16 @@ export interface ViewHead {
      * 视图把头画在内容顶上、给可拖的元素写 `data-window-drag`，右端按 CSS 变量 `--workbench-own-head-inset-end` 留出工作台盖上来的按钮。
      */
     readonly ownHead: Readonly<Ref<boolean>>;
+    /**
+     * 此刻面板头上有没有展开标记（工作台写，视图只读）：视图和同一容器里别的分节上下叠着、能收成标题行时为 true。不看 `claim`，所以视图可以据它
+     * 决定接不接管：叠着时那一行宜留给标记与标题。没给（工作台之外的替身）按 false。
+     */
+    readonly foldable?: Readonly<Ref<boolean>>;
+    /**
+     * 此刻收成了标题行（工作台写，视图只读）：头还在、内容不显示。不要拿 `context.visible` 代替：切到别的容器、被最大化盖住时视图同样不可见，头却在滑走。
+     * 没给按 false。
+     */
+    readonly collapsed?: Readonly<Ref<boolean>>;
 }
 
 /** 以上下文为键：视图手里只有 `context`，不另开一条注入通道。 */

@@ -37,7 +37,7 @@ function frame(initial: SessionsViewState) {
 describe("SessionsFrame", () => {
     it("“开着的”没有会话：新对话与查看全部各发事件；没有来源时只有句子", async () => {
         const {wrapper, action, show} = frame(state({scope: "open"}));
-        expect(wrapper.find("[data-session-empty='open']").text()).toContain("没有开着的对话");
+        expect(wrapper.find("[data-session-empty='open']").text()).toContain("暂无开着的对话");
         expect(wrapper.find("[data-session-search]").exists()).toBe(false);
         await action("new").trigger("click");
         await action("view-all").trigger("click");

@@ -45,6 +45,9 @@
         }
     },
     "views": {
+        "nav": {
+            "title": "剧情"
+        },
         "chapter-cheat": {
             "title": "本章剧情"
         }
@@ -135,25 +138,63 @@
         "herePartial": "本章半揭",
         "herePayoff": "本章回收"
     },
-    "sidebarItems": {
+    "nav": {
         "causal-net": {
-            "title": "因果网"
+            "title": "因果网",
+            "idle": "理清各拍的前因后果",
+            "beats": "{{count}} 拍的前因后果",
+            "short": "因果网"
         },
         "arrange": {
-            "title": "章节编排"
+            "title": "章节编排",
+            "idle": "把拍排进各章",
+            "short": "编排"
+        },
+        "openAside": "在右侧分屏打开{{name}}",
+        "join": "{{left}} · {{right}}",
+        "canvases": "画布",
+        "checks": "剧情核查",
+        "timeline": {
+            "title": "时间轴",
+            "idle": "按历法核对事件先后",
+            "nodes": "{{count}} 节点",
+            "loose": "{{count}} 拍待落格",
+            "conflicts": "{{count}} 处时间冲突",
+            "short": "时间轴"
         },
         "ledger": {
-            "title": "伏笔账本"
+            "title": "伏笔账本",
+            "idle": "记录埋下与回收的伏笔",
+            "unpaid": "{{count}} 条未回收",
+            "silent": "{{count}} 条久未提",
+            "settled": "没有未回收的伏笔",
+            "short": "伏笔"
         },
         "secrets": {
-            "title": "谁知道什么"
+            "title": "谁知道什么",
+            "idle": "核对角色知情范围与误信",
+            "all": "{{count}} 个秘密",
+            "misbelieves": "{{count}} 处角色误信",
+            "short": "秘密"
         },
         "decisions": {
-            "title": "待定与约束"
+            "title": "待定与约束",
+            "idle": "记下尚未拍板的剧情约束",
+            "pending": "{{count}} 条待定",
+            "overdue": "{{count}} 条已超期",
+            "decided": "{{count}} 条已拍板约束",
+            "short": "待定",
+            "shortCount": "待定 {{count}}"
         },
-        "timeline": {
-            "title": "时间轴"
-        }
+        "goals": {
+            "title": "目标表",
+            "idle": "汇总各人物当前行动目标",
+            "active": "{{count}} 项人物阶段目标",
+            "short": "目标"
+        },
+        "beatCount": "{{count}} 拍",
+        "chapterCount": "{{count}} 章",
+        "tileHint": "{{name}}：{{note}}"
     },
     "editorPages": {
         "chapter-cheat": {
@@ -203,7 +244,6 @@
         "failed": "剧情的数据读不出来：{{reason}}",
         "retry": "重试",
         "lineMissing": "这条线读不到",
-        "story": "故事",
         "plot": "剧情",
         "more": "再显示（还有 {{count}} 项）",
         "moreUnknown": "再显示",

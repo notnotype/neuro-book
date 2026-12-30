@@ -487,7 +487,7 @@ return JSON.stringify({outcome: result.outcome, clicked: result.clicked});`, {ti
     expect(luminance(dimmed.callout)).toBeGreaterThan(luminance(dimmed.far) + 20);
 
     // 点侧栏里的另一个控件：照常响应（它变成按下），结局 missed，带上被点的元素。
-    const other = page.locator("[data-nb-target='workbench.container'][data-nb-key='view:nbook.canon.entries']");
+    const other = page.locator("[data-nb-target='workbench.container'][data-nb-key='nbook.story']");
     await expect(other).not.toHaveAttribute("aria-pressed", "true");
     await other.click();
     await expect(other).toHaveAttribute("aria-pressed", "true");

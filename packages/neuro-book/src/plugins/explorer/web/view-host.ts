@@ -13,6 +13,7 @@ import {arrangeMenu, currentKeyPlatform} from "nbook/plugins/commands/shared/con
 import type {CommandService, MenuItemRegistry} from "nbook/plugins/commands/shared/contracts";
 import type {PublicStateService} from "nbook/plugins/state/shared/contracts";
 import {OPEN_PROJECT_COMMAND} from "nbook/plugins/projects/shared/contracts";
+import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 import {diagnosticText} from "nbook/shared/localized-text";
 import type {TextResolver} from "nbook/shared/localized-text";
@@ -21,12 +22,14 @@ import type {DropAction, DropOver} from "./actions/drop";
 import type {CollisionChoice} from "./actions/paste-plan";
 import {NEW_CONVERSATION_COMMAND} from "./commands";
 import type {Dialog, ExplorerController, KeyOutcome} from "./controller";
+import type {SessionScope} from "./sessions/session-list";
 import type {SessionsViewState} from "./sessions/view-state";
 import {nameErrorText} from "./feedback-text";
 import type {ExplorerContextItemDeclaration} from "../shared/contracts";
 import {menuEntries} from "./menu";
 import type {MenuEntry} from "./menu";
 import type {ExplorerSession} from "./session";
+import type {FileFind} from "./file-find";
 import {creatingId} from "./tree/rows";
 import type {Row} from "./tree/rows";
 import {EXPLORER_VIEW_IDS} from "./tree/views";
@@ -49,6 +52,8 @@ export interface ExplorerViewHostOptions {
     readonly projectTitle: string | null;
     /** 资源管理器的两个设置项（`shared/settings.ts`），改了即时生效。 */
     readonly display: ComputedRef<{readonly indentGuides: "none" | "hover" | "always"; readonly hideMarkdownExtension: boolean}>;
+    /** 按名称找文件；只有文件视图有。 */
+    readonly find?: FileFind;
     /** 命令执行失败（界面已经可用时不该发生）：记诊断。 */
     readonly report: (id: string, reason: string) => void;
 }
@@ -65,6 +70,8 @@ function dialogAddress(dialog: Dialog): string | undefined {
     if (dialog.kind === "display") return dialog.address;
     return dialog.kind === "dirty-copy" ? dialog.documents[0] : dialog.source;
 }
+
+const EDITOR_OPEN_COMMAND = "nbook.editor.open";
 
 /** 贡献项的 key 前缀：与固定动作的命令 id 分开，点了以后按贡献 id 找回菜单项、带上选择执行。 */
 const CONTRIBUTED = "menu:";
@@ -119,6 +126,7 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
              * 不是点下去时的选择）。
              */
             const menu = shallowRef<{readonly x: number; readonly y: number; readonly row: string; readonly targets: ReadonlyArray<MenuTarget>} | null>(null);
+            const head = viewHeadOf(props.context);
             /** 菜单原语先执行选中的项、再报关闭；这里留着最近一次打开时的对象，执行贡献项时不受关闭的先后影响。 */
             let lastTargets: ReadonlyArray<MenuTarget> = [];
             const runContributed = (id: string): void => {
@@ -164,6 +172,12 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                 return h(view, {
                     view: options.view ?? null,
                     sessions: scope === "sessions" && controller?.sessions !== undefined ? sessionsState(controller.sessions) : null,
+                    headSlots: head?.slots.value ?? null,
+                    find: options.find?.state.value ?? null,
+                    onFindToggle: (open: boolean) => options.find?.setOpen(open),
+                    onFindQuery: (query: string) => options.find?.setQuery(query),
+                    onFindOpen: (address: string, keep: boolean) => execute(EDITOR_OPEN_COMMAND, {address, mode: keep ? "permanent" : "preview"}),
+                    onSessionScope: (next: SessionScope) => session.setSessionsView({scope: next}),
                     onSessionSearch: (query: string) => controller?.sessions?.list.setQuery(query),
                     onSessionRetry: () => controller?.sessions?.list.retry(),
                     // 别的视图的树也发离底距离，只有会话视图的算数。

@@ -13,6 +13,7 @@ import {
     type GridHostIssueCode,
     type GridIssue,
     type GridIssueCode,
+    type GridLayoutResult,
     type GridLeafInput,
     type GridNodeInput,
     type GridOrientation,
@@ -2377,5 +2378,81 @@ describe("拆分树原语：实例之间（Spec ui/nested-grid 副作用与数�
         expect(untouched.serialize()).toEqual(snapshot);
         expect(untouched.layout(CONTAINER)).toEqual(layout);
         expect(JSON.stringify(input)).toBe(inputBefore);
+    });
+});
+
+/** 只跟着自己的分隔线变（Spec 输出 178）：编辑器两侧的栏标 `held`，拖一栏时中间到最小宽就停。 */
+describe("拆分树原语：只跟着自己的分隔线变的节点", () => {
+    const ROW: GridExtent = {width: 1008, height: 400};
+    const side = (id: string, intent: number, collapsed = false): GridLeafInput<string> => ({
+        ...leaf(id, "width", intent, 100, 600), sizing: "fixed", held: true, collapse: {collapsed, collapsedSize: 0, collapseThreshold: 24, expandThreshold: 24},
+    });
+    const build = (left: GridLeafInput<string>, right: GridLeafInput<string>, middleMin = 300) =>
+        createGrid(branch("root", "width", "horizontal", 0, [left, leaf("m", "width", 500, middleMin), right]), {sashSize: 4});
+    const session = (grid: ReturnType<typeof createGrid<string>>, index: number) => createGridGestureSession<string>({
+        contextKey: "test", revision: 1, root: grid.root(), extent: ROW, layout: grid.layout(ROW), sashSize: 4, sessionId: "s", source: "pointer",
+        sashes: [{branchId: "root", index, axis: "width"}],
+    });
+    const widths = (layout: GridLayoutResult): number[] => ["l", "m", "r"].map((id) => Math.round(extent(layout.sizes, id).width));
+
+    it("拖对面的分隔线推不动它、也不把它收起；自己的分隔线照常能拖、能收", () => {
+        const grid = build(side("l", 200), side("r", 250));
+        expect(widths(session(grid, 0).update({x: 800, y: 0})!.layout)).toEqual([450, 300, 250]);
+        expect(widths(session(grid, 1).update({x: -800, y: 0})!.layout)).toEqual([200, 300, 500]);
+        expect(widths(session(grid, 1).update({x: 60, y: 0})!.layout)).toEqual([200, 610, 190]);
+        expect(widths(session(grid, 1).update({x: 400, y: 0})!.layout)).toEqual([200, 800, 0]);
+    });
+
+    it("位移也不越过它去压更远的兄弟：近处的到了最小就停；反方向一样；它自己的分隔线照旧", () => {
+        const wide: GridExtent = {width: 1012, height: 400};
+        const held = (id: string): GridLeafInput<string> => ({...leaf(id, "width", 200, 100, 600), sizing: "fixed", held: true});
+        const drag = (children: GridNodeInput<string>[], index: number, dx: number): number[] => {
+            const grid = createGrid(branch("root", "width", "horizontal", 0, children), {sashSize: 4});
+            const {layout} = createGridGestureSession<string>({
+                contextKey: "test", revision: 1, root: grid.root(), extent: wide, layout: grid.layout(wide), sashSize: 4, sessionId: "s", source: "pointer",
+                sashes: [{branchId: "root", index, axis: "width"}],
+            }).update({x: dx, y: 0})!;
+            return children.map(({id}) => Math.round(extent(layout.sizes, id).width));
+        };
+        const plain = (id: string, size: number): GridLeafInput<string> => leaf(id, "width", size, 100);
+        expect(drag([plain("a", 300), plain("b", 300), held("h"), plain("c", 200)], 0, 400)).toEqual([500, 100, 200, 200]);
+        expect(drag([plain("c", 200), held("h"), plain("b", 300), plain("a", 300)], 2, -400)).toEqual([200, 200, 100, 500]);
+        // 更远的是能收起的，也不隔着它收起。
+        const far: GridLeafInput<string> = {...plain("c", 200), collapse: {collapsed: false, collapsedSize: 0, collapseThreshold: 24, expandThreshold: 24}};
+        expect(drag([plain("a", 300), plain("b", 300), held("h"), far], 0, 600)).toEqual([500, 100, 200, 200]);
+        // 挨着它拖它自己的分隔线：位移照常往更远处传。
+        expect(drag([plain("a", 300), held("h"), plain("b", 300), plain("c", 200)], 0, 400)).toEqual([700, 100, 100, 100]);
+    });
+
+    it("显式收起与展开不受影响", () => {
+        const grid = build(side("l", 200), side("r", 250, true));
+        expect(widths(session(grid, 1).toggleCollapsed()!.layout)).toEqual([200, 550, 250]);
+        expect(widths(session(build(side("l", 200), side("r", 250)), 1).toggleCollapsed()!.layout)).toEqual([200, 800, 0]);
+    });
+
+    it("分支也能标，按比例分的标了不起作用；随复制走、不进快照，恢复时解析结果优先、其次当前树", () => {
+        const grid = createGrid(branch("root", "width", "horizontal", 0, [
+            side("l", 200),
+            {...leaf("m", "width", 500, 300), held: true},
+            {...branch("r", "width", "vertical", 250, [leaf("top", "height", 1), leaf("bottom", "height", 1)]), minimumSize: {width: 100, height: 0}, sizing: "fixed", held: true},
+        ]), {sashSize: 4});
+        expect(widths(session(grid, 0).update({x: 800, y: 0})!.layout)).toEqual([450, 300, 250]);
+        expect(grid.find("m")).not.toHaveProperty("held");
+        expect([grid.clone().find("l")?.held, grid.clone().find("r")?.held]).toEqual([true, true]);
+
+        const snapshot = grid.serialize();
+        expect(JSON.stringify(snapshot)).not.toContain("held");
+        expect(grid.restore(snapshot, (ref) => ({ref})).ok).toBe(true);
+        expect([grid.find("l")?.held, grid.find("r")?.held]).toEqual([true, true]);
+        expect(grid.restore(snapshot, (ref) => ({ref, ...(ref === "l" ? {held: false} : {})})).ok).toBe(true);
+        expect(grid.find("l")).not.toHaveProperty("held");
+        const fresh = restoreGrid(snapshot, (ref) => ({ref, ...(ref === "l" ? {sizing: "fixed" as const, held: true} : {})}));
+        expect(fresh.ok && fresh.grid.find("l")?.held).toBe(true);
+    });
+
+    it("从收起处拉开：中间让不出最小宽时，对面的可以被压到最小，但不被收起", () => {
+        const grid = build(side("l", 200, true), side("r", 400), 550);
+        expect(widths(session(grid, 0).update({x: 150, y: 0})!.layout)).toEqual([150, 550, 300]);
+        expect(widths(session(grid, 0).update({x: 900, y: 0})!.layout)).toEqual([350, 550, 100]);
     });
 });

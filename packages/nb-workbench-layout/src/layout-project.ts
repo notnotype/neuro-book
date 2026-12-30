@@ -21,7 +21,7 @@
  */
 
 import {GRID_UNBOUNDED, UNBOUNDED_EXTENT} from "@notnotype/nb-layout";
-import {axisOf, barOfRef, hiddenRegionsAtZero, isBarLeaf, isContainerAnchor, isFixedChild, isPanelShown, isSectionCollapsed, REGION_ORIENTATION, regionHasSections, regionNodeOf, treeLeaves} from "./layout-doc";
+import {axisOf, barOfRef, hiddenRegionsAtZero, isBarLeaf, isContainerAnchor, isFixedChild, isPanelShown, isSectionCollapsed, REGION_ORIENTATION, regionHasSections, regionNodeOf, regionOf, treeLeaves} from "./layout-doc";
 import type {LayoutBar, LayoutDoc, PanelName, PanelRecord} from "./layout-doc";
 import {INNER_SECTIONS_SUFFIX, RAIL_LEAF_PREFIX, STRIP_LEAF_PREFIX} from "./presented-ids";
 import type {GridExtent, GridNodeInput, GridOrientation, GridSizing, GridSnapshotBranch, GridSnapshotNode, SashCollapseState} from "@notnotype/nb-layout";
@@ -49,6 +49,11 @@ export interface LayoutProjectionOptions {
     rail?(region: PanelName): number | null;
     /** 区域这一次的呈现宽度（侧轨展开的预算结果，输出 50 的“预算”）：不写意图。只对右栏起作用。 */
     readonly regionWidth?: Readonly<Partial<Record<PanelName, number>>>;
+    /**
+     * 窗口放不下时右栏让出一些之后的呈现宽。和 `regionWidth` 一样不写意图；不同的是手势动了右栏时按呈现的宽写（不进 `widthOverrides`）：
+     * 看到多宽、放手就是多宽。两个都给时取 `regionWidth`。
+     */
+    readonly yieldedAuxiliaryWidth?: number;
     /**
      * 侧栏收成窄轨时的叶宽（px，已含缝；docs/specs/ui/workbench-layout.md 输出 53）：给了它，侧栏拖到零、收起时停在这个宽度，内容照画；
      * 隐藏着的侧栏仍是零。不给、不是有限的正数时侧栏收到零。
@@ -176,6 +181,8 @@ function assignByParent(doc: LayoutDoc, node: GridNodeInput<string>, options: La
         const anchor = doc.panels[regionAnchors.get(child.id) ?? ""];
         if (anchor?.name !== undefined) {
             child.collapse = collapseOf(anchor.collapsed === true, anchor.name === "sidebar" ? sidebarRail : 0);
+            // 拖一栏的边界，编辑区到了最小宽就停住，不接着去推、去收对面那一栏（docs/specs/ui/workbench-layout.md 输出 12）。
+            if (anchor.name !== "panel") child.held = true;
             if (child.kind === "branch") assignByParent(doc, child, options, regionAnchors, fillers, sidebarRail, anchor.name);
             continue;
         }
@@ -264,9 +271,10 @@ export function projectLayoutDoc(recorded: LayoutDoc, options: LayoutProjectionO
         const anchor = regionRoots.get(node.id);
         if (anchor === undefined) return presented;
         let result = withStrip(node, anchor, presented);
-        if (auxiliaryWidth !== undefined && node.id === auxiliary?.node.id) {
-            result = {...result, size: {width: auxiliaryWidth, height: result.size?.height ?? node.size.height}};
-            widthOverrides.set(result.id, node.size.width);
+        const width = auxiliaryWidth ?? options.yieldedAuxiliaryWidth;
+        if (width !== undefined && node.id === auxiliary?.node.id) {
+            result = {...result, size: {width, height: result.size?.height ?? node.size.height}};
+            if (auxiliaryWidth !== undefined) widthOverrides.set(result.id, node.size.width);
         }
         regionAnchors.set(result.id, anchor);
         return result;
@@ -353,25 +361,44 @@ export interface PresentationCollapse {
 
 /**
  * 放不下时收走哪些工具面板（docs/specs/ui/workbench-layout.md 输出 10）。先由 grid 压到最小，这里只判最小值都放不下的情况：按 `order` 一块块收走，放得下就停；
- * 焦点所在的面板最后收。结果只影响呈现，不写文档。
+ * 焦点所在的面板最后收。侧栏、右栏里收走后省出了宽度的分节不再放回来：不然窗口再窄一点收走侧栏时，腾出的地方会让先收走的右栏分节又冒出来。
+ * 结果只影响呈现，不写文档。`options.removed` 是调用方本来就不画的（场景滤掉的）：不占最小值，也不在结果里。
  */
 export function presentationCollapse(doc: LayoutDoc, extent: GridExtent, options: LayoutProjectionOptions & {readonly order: ReadonlyArray<string>; readonly focused?: string | null}): PresentationCollapse {
-    /** 最小值超出窗口多少；0 是放得下。 */
-    const overflowOf = (removed: ReadonlySet<string>): number => {
-        const {input, sashSize} = projectLayoutDoc(doc, {...options, removed});
-        return Math.max(0, minimumOf(input, "width", null, sashSize) - extent.width) + Math.max(0, minimumOf(input, "height", null, sashSize) - extent.height);
+    const absent = options.removed ?? new Set<string>();
+    /** 最小值超出窗口多少：`width` 是宽上的，`total` 是两根轴加起来；0 是放得下。 */
+    const measure = (removed: ReadonlySet<string>): {readonly width: number; readonly total: number} => {
+        const {input, sashSize} = projectLayoutDoc(doc, {...options, removed: absent.size === 0 ? removed : new Set([...absent, ...removed])});
+        const width = Math.max(0, minimumOf(input, "width", null, sashSize) - extent.width);
+        return {width, total: width + Math.max(0, minimumOf(input, "height", null, sashSize) - extent.height)};
     };
     const removed = new Set<string>();
     // `overflow` 始终是 `removed` 当前这一份的结果：每一步只多算新的那一次，上一步算过的带到下一步。
-    let overflow = overflowOf(removed);
+    let {width, total: overflow} = measure(removed);
     if (overflow === 0) return {removed, squeezed: false};
-    const shown = new Set(treeLeaves(doc.tree.root).map((leaf) => leaf.id).filter((id) => doc.panels[id]?.role === "tool" && isPanelShown(doc, id)));
+    const shown = new Set(treeLeaves(doc.tree.root).map((leaf) => leaf.id).filter((id) => doc.panels[id]?.role === "tool" && !absent.has(id) && isPanelShown(doc, id)));
     const queue = [...options.order.filter((id) => shown.has(id)), ...[...shown].filter((id) => !options.order.includes(id))];
     const ordered = [...queue.filter((id) => id !== options.focused), ...queue.filter((id) => id === options.focused)];
+    /**
+     * 不再放回来的分节：侧栏、右栏里自己收走就省出了宽度的，以及整栏收走才省出宽度时那一栏的全部（几节一样宽时，单看哪一节都没省）。
+     * 底部面板和编辑区同一列，占不到单独的宽，照旧能放回来。
+     */
+    const yielded = new Set<string>();
+    const saving = new Set<PanelName>();
     let squeezed = true;
     for (const id of ordered) {
+        const region = regionOf(doc, id);
         removed.add(id);
-        overflow = overflowOf(removed);
+        const next = measure(removed);
+        if (region !== null && region !== "panel") {
+            if (next.width < width) {
+                saving.add(region);
+                yielded.add(id);
+            }
+            const column = [...shown].filter((other) => regionOf(doc, other) === region);
+            if (saving.has(region) && column.every((other) => removed.has(other))) column.forEach((other) => yielded.add(other));
+        }
+        ({width, total: overflow} = next);
         if (overflow === 0) {
             squeezed = false;
             break;
@@ -379,8 +406,9 @@ export function presentationCollapse(doc: LayoutDoc, extent: GridExtent, options
     }
     // 前面收走的不一定帮上了忙（窄的时候，收走纵向的那块不省宽度）：从后往前放回来，放回来不更挤的就不收。全收走还放不下时也一样，不然窗口再窄一点底部面板反而不见了。
     for (const back of [...removed].reverse()) {
+        if (yielded.has(back)) continue;
         removed.delete(back);
-        const after = overflowOf(removed);
+        const after = measure(removed).total;
         if (after > overflow) removed.add(back);
         else overflow = after;
     }

@@ -5,23 +5,11 @@
 
 import type {AuthorDecisionSegment} from "../core/author/decisions";
 import type {SecretSegment} from "../core/author/secrets";
-import {plotText} from "../shared/text";
 import type {StrandScale} from "./beats/arrange-axis";
 import type {TimelineLens} from "./foreshadow-timeline";
 
 export type PlotTable = "causalNet" | "arrange" | "secrets" | "ledger" | "decisions" | "goals" | "timeline";
 
-/** 剧情总览页标题（约定键），面包屑共用。 */
-export const TABLE_TITLES = {
-    causalNet: "editorPages.causal-net.title",
-    arrange: "editorPages.arrange.title",
-    secrets: "editorPages.secrets.title",
-    ledger: "editorPages.ledger.title",
-    decisions: "editorPages.decisions.title",
-    goals: "editorPages.goals.title",
-    timeline: "editorPages.timeline.title",
-} as const;
-export const tableTitle = (table: PlotTable) => plotText(TABLE_TITLES[table]);
 /** “谁知道什么”标签的状态。 */
 export interface SecretsPageState {
     /** 位置选择的值；空串是缺省位置。 */

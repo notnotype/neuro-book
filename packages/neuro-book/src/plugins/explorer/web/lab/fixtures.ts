@@ -5,6 +5,7 @@ import {withExplorerText} from "./explorer-text";
 import type ExplorerTree from "nbook/plugins/explorer/web/components/ExplorerTree.vue";
 import type ExplorerFeedback from "nbook/plugins/explorer/web/components/ExplorerFeedback.vue";
 import type FilesExplorerView from "nbook/plugins/explorer/web/components/FilesExplorerView.vue";
+import type FileMatches from "nbook/plugins/explorer/web/components/FileMatches.vue";
 import type SessionsFrame from "nbook/plugins/explorer/web/components/SessionsFrame.vue";
 import type ExplorerSettingsPage from "nbook/plugins/explorer/web/components/ExplorerSettingsPage.vue";
 import {explorerCatalogs} from "nbook/plugins/explorer/web/text";
@@ -78,6 +79,22 @@ export const fixtures: LabFixture[] = [
             {id: "none", label: "没有提示", input: {props: {notice: null}}},
         ],
         load: async () => withExplorerText(createSubjectFixture<typeof ExplorerFeedback>((await import("nbook/plugins/explorer/web/components/ExplorerFeedback.vue")).default, {events: ["dismiss"], class: "w-full"})),
+    }),
+    defineLabFixture<typeof FileMatches>({
+        component: "FileMatches",
+        scenes: (() => {
+            const file = (folder: string, name: string) => ({address: `project://${folder === "" ? "" : `${folder}/`}${name}`, name, folder});
+            const matches = [file("manuscripts.binder", "00001-好哥哥真难当.md"), file("notes", "哥哥的样子.md"), file("notes/一个名字很长的文件夹，窄侧栏里要截断", "怎么做一个好哥哥，这个文件名也很长.md")];
+            const base = {open: true, query: "哥哥", truncated: false, failed: false};
+            return [
+                {id: "found", label: "找到三个：命中的字标亮，右边是所在的文件夹", input: {props: {state: {...base, matches}}}},
+                {id: "truncated", label: "命中很多，只列前几个", input: {props: {state: {...base, matches, truncated: true}}}},
+                {id: "none", label: "没有找到", input: {props: {state: {...base, query: "姐姐", matches: []}}}},
+                {id: "failed", label: "文件没有读出来", input: {props: {state: {...base, matches: [], failed: true}}}},
+                {id: "found-english", label: "英文界面", input: {props: {state: {...base, matches}}}},
+            ];
+        })(),
+        load: async () => (await import("./FileMatchesFixture.vue")).default,
     }),
     defineLabFixture<typeof SessionsFrame>({
         component: "SessionsFrame",

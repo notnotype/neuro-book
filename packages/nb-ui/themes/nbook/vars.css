@@ -39,7 +39,7 @@
      * 拉丁在前、CJK 在后。PingFang SC 覆盖 macOS/iOS，Microsoft YaHei 覆盖 Windows 7+，
      * Noto Sans CJK SC 覆盖 Linux 与装了 Noto 的环境——三条合起来才算兜住三大平台。
      */
-    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans CN", "Microsoft YaHei", system-ui, sans-serif;
     /*
      * 稿面用宋。界面用黑体、正文用宋体是中文出版的默认分工，也是「器械 / 稿面」两种材质的字面证据。
      * 拉丁取品牌字标的 Fraunces（上面的 @font-face）；中文宋体按平台列全：Noto Serif CJK 在 Linux 常以 HK、TC、JP 的名字装，
@@ -337,7 +337,7 @@
      * 岛与标题栏、状态栏之间不另留缝（`--shell-gap-block`）：那两条自己的高度里已经有留白。
      * `--shell-card-shadow` 是别处当卡片用的投影（小说站），工作台的岛用 `--shell-island-shadow`。
      */
-    --shell-gap: 8px;
+    --shell-gap: 5px;
     --shell-gap-block: 0px;
     --shell-ground: var(--bg-main);
     --shell-tool-surface: var(--bg-sidebar);

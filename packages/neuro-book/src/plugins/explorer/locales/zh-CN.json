@@ -129,9 +129,6 @@
                         "collapse-all": {
                             "title": "全部收起"
                         },
-                        "toggle-all-sessions": {
-                            "title": "查看全部会话"
-                        },
                         "new-conversation": {
                             "title": "新对话"
                         },
@@ -320,7 +317,8 @@
         "temps": "临时文件",
         "justNow": "刚刚",
         "loadingSession": "正在加载",
-        "childSessions": "子会话"
+        "childSessions": "子会话",
+        "binderChapters_other": "{{count}} 章"
     },
     "view": {
         "openProject": "打开项目",
@@ -438,13 +436,12 @@
         "staleView": "资源管理器视图已重建"
     },
     "sessions": {
-        "allSuffix": "（全部）",
         "search": "搜索会话",
         "clearSearch": "清除搜索",
         "newConversation": "新对话",
         "viewAll": "查看全部",
         "retry": "重试",
-        "noneOpen": "没有开着的对话",
+        "noneOpen": "暂无开着的对话",
         "none": "还没有会话",
         "noMatch": "没有匹配的会话",
         "loading": "正在加载会话",
@@ -455,6 +452,20 @@
         "moreFailed": "未能加载更多会话",
         "progress": "已显示 {{loaded}} / {{total}}",
         "all": "已显示全部 {{total}} 个会话",
-        "recovered": "已加载"
+        "recovered": "已加载",
+        "scopeAll": "全部",
+        "scopeOpen": "已打开",
+        "scopes": "列哪些会话"
+    },
+    "find": {
+        "button": "按名称找文件（/）",
+        "label": "按名称找文件",
+        "placeholder": "文件名",
+        "close": "关闭查找",
+        "none": "没有叫“{{query}}”的文件",
+        "scope": "这里只找文件名与所在的文件夹。",
+        "failed": "文件没有读出来，检查作品是否还开着",
+        "count_other": "{{count}} 个文件",
+        "countMore": "命中很多，只列前 {{count}} 个"
     }
 }

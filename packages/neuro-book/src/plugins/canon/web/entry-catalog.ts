@@ -151,7 +151,7 @@ export interface CatalogTree {
 }
 
 const layer = (items: readonly EntryTreeItem[]): EntryTreeLayer => ({items, remaining: 0, loading: false});
-const treeItem = (item: CatalogItem, folder: string, hasChildren: boolean): EntryTreeItem => ({id: item.id, name: item.name, folder, hasChildren, appeared: item.appeared, deleted: false});
+const treeItem = (item: CatalogItem, folder: string, hasChildren: boolean): EntryTreeItem => ({id: item.id, name: item.name, type: item.kind, folder, hasChildren, appeared: item.appeared, deleted: false, ...(item.summary === "" ? {} : {brief: item.summary})});
 
 /** 按分类平铺：一个种类一组，组里不分上下级；`collapsed` 是收起的种类。 */
 export function kindTree(items: readonly CatalogItem[], registered: readonly string[], collapsed: readonly string[], unsorted: string): CatalogTree {

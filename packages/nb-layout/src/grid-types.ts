@@ -106,6 +106,11 @@ export type GridLeaf<T> = {
      * 只有保留像素（`sizing: "fixed"`）的节点会带；交叉轴不受影响。和 `sizing` 一样是运行期约束，不进快照。
      */
     rigid?: true;
+    /**
+     * 只跟着挨着自己的分隔线变：拖别的分隔线时级联补偿不推它，也不把它收起来，位移到前面的兄弟到了边界就停。例外见 Spec `ui/nested-grid` 输出 178。
+     * 只有保留像素（`sizing: "fixed"`）的节点会带；和 `rigid` 不同，它自己的分隔线照常能拖，窗口放不下时也照常被压。运行期约束，不进快照。
+     */
+    held?: true;
     /** 收起策略与状态；缺省不可收起。 */
     collapse?: SashCollapseState;
 };
@@ -127,6 +132,11 @@ export type GridBranch<T> = {
      * 只有保留像素（`sizing: "fixed"`）的节点会带；交叉轴不受影响。和 `sizing` 一样是运行期约束，不进快照。
      */
     rigid?: true;
+    /**
+     * 只跟着挨着自己的分隔线变：拖别的分隔线时级联补偿不推它，也不把它收起来，位移到前面的兄弟到了边界就停。例外见 Spec `ui/nested-grid` 输出 178。
+     * 只有保留像素（`sizing: "fixed"`）的节点会带；和 `rigid` 不同，它自己的分隔线照常能拖，窗口放不下时也照常被压。运行期约束，不进快照。
+     */
+    held?: true;
     /** 收起策略与状态；缺省不可收起。 */
     collapse?: SashCollapseState;
     children: GridNode<T>[];
@@ -149,6 +159,8 @@ export type GridLeafInput<T> = {
     sizing?: GridSizing;
     /** 刚性（见 `GridLeaf.rigid`）；只对 `sizing: "fixed"` 起作用，按比例分的节点标了不起作用。 */
     rigid?: boolean;
+    /** 只跟着挨着自己的分隔线变（见 `GridLeaf.held`）；只对 `sizing: "fixed"` 起作用。 */
+    held?: boolean;
     collapse?: SashCollapseState;
 };
 
@@ -166,6 +178,8 @@ export type GridBranchInput<T> = {
     sizing?: GridSizing;
     /** 刚性（见 `GridLeaf.rigid`）；只对 `sizing: "fixed"` 起作用，按比例分的节点标了不起作用。 */
     rigid?: boolean;
+    /** 只跟着挨着自己的分隔线变（见 `GridLeaf.held`）；只对 `sizing: "fixed"` 起作用。 */
+    held?: boolean;
     collapse?: SashCollapseState;
     children: GridNodeInput<T>[];
 };
@@ -239,6 +253,8 @@ export type GridRefResolution<T> = {
     sizing?: GridSizing;
     /** 刚性（运行期，见 `GridLeaf.rigid`）；缺省沿用当前树或不刚性。只对最后得到的 `sizing` 是 `fixed` 的叶起作用。 */
     rigid?: boolean;
+    /** 只跟着挨着自己的分隔线变（运行期，见 `GridLeaf.held`）；来源同 `rigid`。 */
+    held?: boolean;
     /** 收起策略与状态（运行期）；缺省沿用当前树或不可收起。 */
     collapse?: SashCollapseState;
 };

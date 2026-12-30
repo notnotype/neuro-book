@@ -24,7 +24,7 @@ const NO_PANELS: ReadonlySet<string> = new Set();
  * `headless` 是此刻叶里不画头的工具面板，内容从叶的上边开始：画成并成一行的分节（头在区域的入口条里，输出 47），以及视图自绘头的浮动窗
  * （docs/specs/workbench/views.md 输出 19 的“自绘头”，头是视图画在内容顶上的）。由表面给，它决定离开、最大化过渡里画成什么。
  */
-export function layoutContents(doc: LayoutDoc, editorHeadHeight: (panel: string) => number = () => 0, headless: ReadonlySet<string> = NO_PANELS, options?: {readonly auxiliaryStrip?: boolean}): GridContentInput[] {
+export function layoutContents(doc: LayoutDoc, editorHeadHeight: (panel: string) => number = () => 0, headless: ReadonlySet<string> = NO_PANELS, options?: {readonly auxiliaryStrip?: boolean; readonly hidden?: ReadonlySet<string>}): GridContentInput[] {
     const headHeight = panelHeadHeights(doc, options);
     return Object.entries(doc.panels).flatMap(([id, panel]): GridContentInput[] => {
         const insetTop = panel.role === "editor" ? editorHeadHeight(id) : headless.has(id) ? 0 : headHeight(id);
@@ -51,6 +51,8 @@ export interface VisibilityFacts {
     readonly railed?: ReadonlySet<PanelName>;
     /** 右栏出现第一层区域切换栏（投影的 `strips` 含 `auxiliarybar`）：右栏顶节退为第二层紧凑头高。 */
     readonly auxiliaryStrip?: boolean;
+    /** 场景里不画的面板：分节的头高按剩下几节算（`panelHeadHeights`）。 */
+    readonly sceneHidden?: ReadonlySet<string>;
 }
 
 /** 投影里并进入口条的分节（输出 47）：它们的头在区域的入口条里。 */
@@ -71,7 +73,7 @@ export function effectiveVisibleTabs(recorded: LayoutDoc, facts: VisibilityFacts
     const doc = hiddenRegionsAtZero(recorded);
     const visible = new Set<string>();
     const floating = new Set(doc.floats.map((float) => float.panel));
-    const headHeight = panelHeadHeights(doc, {auxiliaryStrip: facts.auxiliaryStrip});
+    const headHeight = panelHeadHeights(doc, {...(facts.auxiliaryStrip === undefined ? {} : {auxiliaryStrip: facts.auxiliaryStrip}), ...(facts.sceneHidden === undefined ? {} : {hidden: facts.sceneHidden})});
     for (const [id, panel] of Object.entries(doc.panels)) {
         // 浮动窗不在呈现尺寸里：活动标签就算可见，被别的窗盖住、别的面板最大化时也算（提案第 6 节）。
         if (panel.active !== null && floating.has(id)) {
@@ -97,8 +99,16 @@ export function effectiveVisibleTabs(recorded: LayoutDoc, facts: VisibilityFacts
  * 只列这一节：别的容器的分节此刻不显示，几节的容器借不出视图段（`railState` 同一个条件），都不为它们多加载；没声明视图段的视图加载了也没有东西借给侧轨，照旧第一次有效可见才加载。
  * `declaresRail` 不加载视图就能答（注册表的 `railOf`，看交付的声明）。放不下被收走、被最大化盖住的不算隐藏，不在此列。
  */
-export function standbyViews(doc: LayoutDoc, declaresRail: (viewId: string) => boolean, persistent: (viewId: string) => boolean = () => false): ReadonlySet<string> {
+export function standbyViews(doc: LayoutDoc, declaresRail: (viewId: string) => boolean, persistent: (viewId: string) => boolean = () => false, headsCollapsed: (viewId: string) => boolean = () => false): ReadonlySet<string> {
     const views = new Set<string>();
+    // 收成标题行、头上仍有自己的入口的视图（`VIEW_HEAD_COLLAPSED`）：当前容器里收着的那几节，区域没有隐藏时。
+    for (const region of VIEW_LOCATIONS) {
+        const anchor = doc.panels[regionAnchor(doc, region) ?? ""];
+        if (anchor === undefined || anchor.hidden === true || anchor.collapsed === true) continue;
+        for (const section of regionSections(doc, region)) {
+            if (section.container === anchor.activeContainer && section.viewId !== null && isSectionCollapsed(doc, section.panel) && headsCollapsed(section.viewId)) views.add(section.viewId);
+        }
+    }
     // 常驻的视图段（ui/workbench-layout.md 输出 50）：右栏当前容器借不出视图段时，侧轨借给常驻的那个视图，它不在当前容器也要加载。
     const right = doc.panels[regionAnchor(doc, "auxiliarybar") ?? ""];
     if (right !== undefined) {

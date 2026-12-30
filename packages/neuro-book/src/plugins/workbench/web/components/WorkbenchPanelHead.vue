@@ -150,6 +150,33 @@ const endExtent = useLayoutExtent(computed(() => (viewHeadShown.value ? endColum
 const sideWidth = computed(() => Math.ceil(Math.max(startExtent.value?.width ?? 0, endExtent.value?.width ?? 0)));
 
 /**
+ * 标题靠左与只交出右端的头：框架按钮脱离排版、浮在视图按钮左侧（样式见下），悬停才出现。它只能落在标题与视图按钮之间的空当里；空当放不下时
+ * 不画，它们仍在标题的右键菜单与命令面板里。视图放几枚按钮、标题多长都由视图定，所以量空当，不按“只有一枚按钮”假定。
+ * 空当按各段自己的宽算：标题、紧随的控件、右端这一格；框架按钮不占排版，出不出现都不改这几个数，不会来回翻。
+ */
+const HEAD_BUTTON = 24;
+const HEAD_BUTTON_GAP = 2;
+/** 头两侧的内边距、各段之间的间距与标题按钮自己的内边距，按最宽的一种算。 */
+const HEAD_SPARE = 24;
+const headElement = ref<HTMLElement | null>(null);
+const labelElement = ref<HTMLElement | null>(null);
+const floatingFrame = computed(() => (viewHeadShown.value && props.viewHead?.align === "start") || viewEndShown.value);
+const watchWhen = (element: () => HTMLElement | null) => useLayoutExtent(computed(() => (floatingFrame.value ? element() : null)));
+const headExtent = watchWhen(() => headElement.value);
+const labelExtent = watchWhen(() => (viewEndShown.value ? labelElement.value : headTitle.value));
+const afterExtent = watchWhen(() => headAfterTitle.value);
+const sideExtent = watchWhen(() => startColumn.value);
+const viewEndExtent = watchWhen(() => endColumn.value);
+const frameFits = computed(() => {
+    const total = headExtent.value?.width ?? 0;
+    // 没量到（还没排版、测试环境）时照画，样式仍让它悬停才出现。按下的（最大化着的还原）在常规流里，不受空当限制。
+    if (!floatingFrame.value || total === 0 || props.frameActions.some((action) => action.pressed === true)) return true;
+    const used = [labelExtent, afterExtent, sideExtent, viewEndExtent].reduce((sum, extent) => sum + (extent.value?.width ?? 0), 0);
+    const count = props.frameActions.length;
+    return total - used - HEAD_SPARE >= count * HEAD_BUTTON + count * HEAD_BUTTON_GAP;
+});
+
+/**
  * 自绘头右端让出的宽度：按钮一组的宽，加上它到窗口右缘的内边距与它和视图的“⋯”之间的间距（两个数与下面 `--own` 的样式同值）。
  * 动作透明时也占位，所以只在动作增减时变，缩放窗口不变。
  */
@@ -186,9 +213,10 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     <!-- 收着时悬停范围就是这一行（它下面可能是垫底拉长的空卡片，指针停在那里不显示按钮）；展开着时范围是整张卡片，由表面写。 -->
     <!-- 自绘头时这一条本身就是悬停范围：它不在卡片里，指针在内容上时由宿主给 `actionsShown`。 -->
     <header
+        ref="headElement"
         class="workbench-panel-head"
         :class="{'workbench-panel-head--view': viewHeadShown, 'workbench-panel-head--view-start': viewHeadShown && viewHead!.align === 'start', 'workbench-panel-head--view-end': viewEndShown, 'workbench-panel-head--own': ownHeadShown}"
-        :style="viewHeadShown ? {'--view-head-side': `${sideWidth}px`, '--view-head-start': `${Math.ceil(startExtent?.width ?? 0)}px`} : ownHeadShown ? {'--own-head-band': `${ownHead!.band}px`} : undefined"
+        :style="floatingFrame ? {'--view-head-end-width': `${Math.ceil(viewEndExtent?.width ?? 0)}px`} : viewHeadShown ? {'--view-head-side': `${sideWidth}px`, '--view-head-start': `${Math.ceil(startExtent?.width ?? 0)}px`} : ownHeadShown ? {'--own-head-band': `${ownHead!.band}px`} : undefined"
         :data-panel-head="panelId"
         :data-own-head="ownHeadShown ? '' : undefined"
         :data-collapsed="fold?.collapsed === true ? '' : undefined"
@@ -273,7 +301,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
                 >
                     <!-- 整行是开关：按钮铺满标题这一格，标记在按钮里（点它和点标题一样）。 -->
                     <span v-if="fold !== null" class="workbench-panel-head__chevron i-lucide-chevron-right" aria-hidden="true" data-panel-fold></span>
-                    <span class="workbench-panel-head__label">{{ activeTab.label }}</span>
+                    <span ref="labelElement" class="workbench-panel-head__label">{{ activeTab.label }}</span>
                 </button>
             </h2>
             <TabStrip
@@ -303,7 +331,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
                 <slot name="actions"></slot>
             </div>
             <!-- 框架按钮和视图动作同一个显示范围（悬停才出）；按下的（最大化着时的还原）一直显示，豁免只给这个容器（hover-actions.css）。 -->
-            <div v-if="frameActions.length > 0" class="workbench-panel-head__actions" data-no-drag :data-hover-actions="frameShown ? undefined : 'frame'">
+            <div v-if="frameActions.length > 0 && (frameFits || frameShown)" class="workbench-panel-head__actions" data-no-drag :data-hover-actions="frameShown ? undefined : 'frame'">
                 <IconButton
                     v-for="action in frameActions"
                     :key="action.id"
@@ -434,16 +462,13 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 }
 
 /*
- * 能收起的分节头是目录里的一行眉题：小一档、中等字重、次要字色，不和下面的正文抢。没有展开标记的头是整块面板的标题，照旧。
+ * 能收起的分节头压得住下面的一组：和名称同一档字号、宋体加粗，比它底下的分组头（小一号、中等字重）高一级。上下叠着的几节同高同字阶
+ * （高度由表面给，见 state/layout-constraints.ts 的 `panelHeadHeights`）。
  */
 .workbench-panel-head__title:has(> .workbench-panel-head__handle > .workbench-panel-head__chevron) {
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-}
-
-.workbench-panel-head[data-collapsed] .workbench-panel-head__title:has(> .workbench-panel-head__handle > .workbench-panel-head__chevron) {
-    color: var(--text-muted);
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
 }
 
 /* 收成标题行时标题退一档（输出 20）。 */
@@ -572,6 +597,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
  */
 .workbench-panel-head--view-start {
     position: relative;
+    isolation: isolate;
     container-type: inline-size;
     display: flex;
     align-items: center;
@@ -586,9 +612,19 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     bottom: 0;
     left: 12px;
     height: var(--border-w, 1px);
-    background: var(--divider);
+    background: var(--workbench-head-divider, var(--divider));
     content: "";
     pointer-events: none;
+}
+
+/* 收成标题行、头上仍有自己入口的分节（视图在送进来的那一组上写 `data-head-strip`）：画成一条纸边，看得出还能点。 */
+.workbench-panel-head--view-start[data-collapsed]:has([data-head-strip])::before {
+    position: absolute;
+    z-index: -1;
+    border-radius: 10px;
+    background: var(--side-tile);
+    content: "";
+    inset: 2px 8px;
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-side,
@@ -603,6 +639,17 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 
 .workbench-panel-head--view-start .workbench-panel-head__view-side:not(:has(.workbench-panel-head__fold)):not(:has(.workbench-panel-head__view-start:not(:empty))) {
     display: none;
+}
+
+/* 上下叠着的分节里，单独的展开标记和普通头的那一枚在同一条竖线上，标题从同一处起。 */
+.workbench-panel-head--view-start .workbench-panel-head__fold {
+    margin-inline: calc(var(--workbench-fold-inset) - var(--space-2) - 5px) calc(-2 * var(--space-1));
+}
+
+.workbench-panel-head--view-start .workbench-panel-head__fold > .workbench-panel-head__chevron {
+    width: 12px;
+    height: 12px;
+    color: var(--text-muted);
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-title {
@@ -630,6 +677,11 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 /* 左侧没有折叠箭头也没有视图起始按钮时，岛顶行的左内边距对齐到展开标记竖线。 */
 .workbench-panel-head--view-start:not(:has(.workbench-panel-head__view-after:not(:empty))) .workbench-panel-head__view-side:not(:has(.workbench-panel-head__fold)):not(:has(.workbench-panel-head__view-start:not(:empty))) + .workbench-panel-head__view-title .workbench-panel-head__view-handle {
     padding-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-2));
+}
+
+/* 标题后面有视图的控件时同样从那条竖线起（只有侧栏给这个变量）：控件出现、消失，标题不横移。 */
+.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-side:not(:has(.workbench-panel-head__fold)):not(:has(.workbench-panel-head__view-start:not(:empty))) + .workbench-panel-head__view-title .workbench-panel-head__view-handle {
+    padding-inline-start: calc(var(--workbench-title-inset-after, calc(var(--space-1) + var(--space-2))) - var(--space-2));
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-handle:not([aria-haspopup]):hover {
@@ -661,13 +713,18 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     position: relative;
 }
 
+/* 视图自己的按钮一直看得见，贴着右缘；随鼠标出现的视图动作排在它左边，平时不在它右边留一块空。 */
+.workbench-panel-head--view-end .workbench-panel-head__view-end {
+    order: 1;
+}
+
 .workbench-panel-head--view-end[data-collapsed] .workbench-panel-head__view-end {
     display: none;
 }
 
 /*
- * 标题靠左与只交出右端的头：平时看不见的框架按钮不占右端宽度，让视图的“⋯”紧贴面板最右缘；
- * 悬停或键盘聚焦时，框架按钮在“⋯”紧左侧原位淡入覆盖空白，不推动标题、切换控件或“⋯”。
+ * 标题靠左与只交出右端的头：平时看不见的框架按钮不占右端宽度，让视图的按钮紧贴面板最右缘；
+ * 悬停或键盘聚焦时，框架按钮在视图按钮紧左侧的空当里原位淡入，不推动、也不盖住标题与切换控件（空当放不下时不画，见 `frameFits`）。
  * 按下态（最大化后的还原）与触屏设备保持在常规流里常显。
  */
 @media (hover: hover) {
@@ -676,14 +733,10 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
         top: 50%;
         right: 0;
         z-index: 2;
-        padding-inline-start: var(--space-1);
-        border-radius: var(--radius-button-sm, var(--radius-control));
-        background: var(--panel-surface);
-        box-shadow: -8px 0 10px var(--panel-surface);
         transform: translateY(-50%);
     }
 
-    :is(.workbench-panel-head--view-start, .workbench-panel-head--view-end) .workbench-panel-head__end:has(> .workbench-panel-head__view-end:not(:empty)) > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
+    :is(.workbench-panel-head--view-start, .workbench-panel-head--view-end) .workbench-panel-head__end:has(> .workbench-panel-head__view-end:not(:empty), > .workbench-panel-head__actions[data-hover-actions=""]) > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
         right: calc(100% + var(--space-1));
     }
 }

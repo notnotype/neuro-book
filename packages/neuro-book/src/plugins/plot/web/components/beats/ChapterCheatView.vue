@@ -712,6 +712,7 @@ const headAt = computed(() => {
 }
 
 .ccv-head__title {
+    font-family: var(--workbench-head-title-font, inherit);
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     white-space: nowrap;
@@ -807,18 +808,18 @@ const headAt = computed(() => {
 }
 
 /*
- * 页签照定稿：标题之间 18px、选中的加重、下面一根 1.5px 的线，通栏的细线缩进到内容两侧。nb-ui 的 Tabs 没有这几档，在这里
+ * 页签照定稿：标题之间 18px、选中的加重、下面一根 1.5px 的短线。面板里不画通栏横线：停靠在侧栏时分节之间的线也是这个样子，
+ * 里面再画就分不清哪里是下一节；段落靠留白与标题字重分开，底栏靠底色。nb-ui 的 Tabs 没有这几档，在这里
  * 改它按钮的样式；加重用描边，切换时宽度不变、后面的页签不挪。
  */
 .ccv-tabs {
     flex: none;
     margin: 4px var(--ccv-inset) 0;
-    border-bottom: var(--border-w) solid var(--divider);
 }
 
 .ccv-tabs :deep([role="tablist"]) {
     gap: 18px;
-    padding-bottom: 10px;
+    padding-bottom: 4px;
 }
 
 .ccv-tabs :deep([role="tab"]) {
@@ -872,21 +873,29 @@ const headAt = computed(() => {
     overflow: hidden auto;
     overscroll-behavior: contain;
     outline: none;
+    /* 上下没有线，滚动中的内容在两头淡出，不在页签和底栏边上齐齐切断。两头的留白比淡出的一截高，滚到头时什么也不会变淡。 */
+    mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 16px), transparent);
 }
 
 .ccv-content {
-    padding: 4px var(--ccv-inset) var(--space-5);
+    padding: 8px var(--ccv-inset) 20px;
 }
 
 .ccv-section {
-    padding-block: 14px;
+    padding-block: 6px;
 }
 
+/* 段与段的距离明显大过标题与自己内容的距离（8px），不画线也看得出分组。 */
 .ccv-section + .ccv-section {
-    border-top: var(--border-w) solid var(--divider);
+    margin-top: 18px;
 }
 
-/* 写前简报与章节体检两行自带上下留白，上面不画线：面板的高度正好裁在这里时，这条线会和底栏的线叠成空着的两道。 */
+/* 写前简报与章节体检自带上下留白，它们之间的细线在这里也不画。 */
+.ccv-loop {
+    --cl-rule: 0;
+
+    margin-top: 12px;
+}
 
 .ccv-section__head {
     display: flex;
@@ -894,10 +903,10 @@ const headAt = computed(() => {
     justify-content: space-between;
     gap: var(--space-4);
     margin: 0 0 8px;
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
+    color: var(--text-main);
+    font-size: calc(var(--text-xs) + 1px);
     font-weight: var(--weight-strong);
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
     line-height: 20px;
 }
 
@@ -1395,21 +1404,26 @@ const headAt = computed(() => {
     display: flex;
     flex: none;
     align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
-    margin-inline: var(--ccv-inset);
-    padding-block: 10px 12px;
-    border-top: var(--border-w) solid var(--divider);
+    gap: 6px;
+    margin-inline: calc(var(--ccv-inset) - 4px);
+    padding-block: 6px 12px;
 }
 
 .ccv-foot__link {
-    border-radius: 4px;
-    color: var(--text-muted);
+    padding: 3px 9px;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--text-main) 4%, transparent);
+    color: var(--text-secondary);
     font-size: var(--text-xs);
     line-height: 20px;
-    transition: color var(--motion-fast) var(--ease-layout);
+    white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .ccv-foot__link:hover {
+    background: color-mix(in srgb, var(--text-main) 8%, transparent);
     color: var(--text-main);
 }
 

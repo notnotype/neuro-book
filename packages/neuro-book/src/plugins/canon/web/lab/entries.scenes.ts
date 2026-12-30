@@ -90,17 +90,17 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof EntryTree>({
         component: "EntryTree",
         scenes: (() => {
-            const item = (id: string, name: string, extra: Record<string, unknown> = {}) => ({id, name, folder: "", hasChildren: false, appeared: true, deleted: false, ...extra});
+            const item = (id: string, name: string, extra: Record<string, unknown> = {}) => ({id, name, type: "人物", folder: "", hasChildren: false, appeared: true, deleted: false, ...extra});
             const layer = (items: ReturnType<typeof item>[], remaining = 0, loading = false) => ({items, remaining, loading});
             const root = layer([
                 item("xingxia", "星瑕", {folder: "人物", hasChildren: true}),
                 item("baling", "白灵", {folder: "人物"}),
                 item("hui", "彗", {folder: "人物", appeared: false}),
-                item("federation", "联邦"),
-                item("academy", "第三魔法学院", {folder: "地点"}),
-                item("old", "被删掉的旧设定", {folder: "地点", deleted: true, hasChildren: true}),
+                item("federation", "联邦", {type: "组织"}),
+                item("academy", "第三魔法学院", {type: "地点", folder: "地点"}),
+                item("old", "被删掉的旧设定", {type: "地点", folder: "地点", deleted: true, hasChildren: true}),
             ], 12);
-            const xingxia = layer([item("gege", "哥哥", {appeared: false}), item("girl", "魔法少女星")], 0);
+            const xingxia = layer([item("gege", "哥哥", {appeared: false}), item("girl", "做过魔法少女", {type: "知识点"})], 0);
             const sample = {props: {layers: {"": root, xingxia}, selected: "gege"}, model: {expanded: ["folder:人物", "folder:地点", "xingxia"]}};
             return [
                 {id: "sample", label: "分组、未出场、已删除、还有 12 项", input: sample},

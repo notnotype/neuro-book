@@ -86,7 +86,7 @@ const exists = (path: string): Promise<boolean> => lstat(path).then(() => true, 
 /** 缺省的四个分节：从上到下同一列，名字对，文件与会话展开（正文高度约 3 : 2），另两个收起。 */
 async function expectDefaultSections(page: Page): Promise<void> {
     for (const view of VIEWS) {
-        await expect(sectionTitle(page, view).locator(".workbench-panel-head__label")).toHaveText(EXPLORER_VIEWS[view].title);
+        await expect(sectionTitle(page, view)).toHaveAccessibleName(EXPLORER_VIEWS[view].title);
         await expect(sectionTitle(page, view)).toHaveAttribute("aria-expanded", String(view === "files" || view === "sessions"));
     }
     const titles = () => page.locator("[data-panel-head] [data-panel-tab^=\"view:nbook.explorer\"]").evaluateAll((nodes) => nodes
@@ -114,7 +114,6 @@ test("打开作品：侧栏“项目”从上到下是文件、会话、Agent �
 
 for (const {view, order} of [
     {view: "files", order: ["新建文件", "全部收起", "新建文件夹", "刷新", "显示清单文件"]},
-    {view: "sessions", order: ["新对话", "查看全部会话", "全部收起", "显示会话日志"]},
 ] as const) test(`${EXPLORER_VIEWS[view].title}视图的标题动作：缺省宽度下放不下的收进“⋯”，键盘打得开，露出的与收着的合起来一个不少；露出来的是“${order[0]}”与“${order[1]}”；拉宽后都画得出`, async ({page}) => {
     await open(page);
     const head = viewHead(page, view);
@@ -137,6 +136,13 @@ for (const {view, order} of [
     await widenSidebar(page);
     expect(await shown()).toEqual(order);
     await expect(more).toHaveCount(0);
+});
+
+test("会话视图的标题动作：缺省宽度下三个都画得出，范围在标题旁边、不在动作里", async ({page}) => {
+    await open(page);
+    const head = viewHead(page, "sessions");
+    await expect.poll(() => head.locator("[data-title-action]").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")))).toEqual(["新对话", "全部收起", "显示会话日志"]);
+    await expect(head.getByRole("radiogroup").getByRole("radio")).toHaveText(["已打开", "全部"]);
 });
 
 test("每个视图只列自己的根：名字是中文（项目根是作品目录名），每个视图只有一组、没有组间分隔；参考资料的三个根只读带锁，别的没有；会话视图没有根行", async ({page}) => {

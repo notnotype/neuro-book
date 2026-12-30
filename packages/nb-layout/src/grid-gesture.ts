@@ -112,6 +112,8 @@ export interface GridGestureSession<T = unknown> extends SashGestureSessionCore<
 type Owner = {
     readonly sash: GridSashRef;
     readonly panels: readonly SashPanel[];
+    /** 按位移求解用的那份：`panels` 里标了 `held`、又不挨着这条分隔线的，和比它更远的都钉住（`holdPanels`）。显式收起与展开按意图重排，用 `panels`。 */
+    readonly dragPanels: readonly SashPanel[];
     /** 按下时该分支直接子节点的主轴呈现 px（顺序与 panels 一致）。 */
     readonly baseline: readonly number[];
     /** 该分支直接子节点的 id（顺序与 panels 一致）。 */
@@ -132,6 +134,27 @@ type Owner = {
 function findBranch<T>(node: GridNode<T> | null, id: string): GridBranch<T> | null {
     const hit = node ? findInTree(id, node) : null;
     return hit?.node.kind === "branch" ? hit.node : null;
+}
+
+/**
+ * 标了 `held` 的节点只跟着挨着自己的分隔线变（Spec `ui/nested-grid` 输出 178）：拖别的分隔线时钉在按下那一刻的呈现尺寸上，也不被收起或拉开。
+ * 它也挡住位移：比它更远的兄弟一并钉住，不隔着它被压、被收起。
+ * 挨着这条分隔线的面板收着时只锁它的收起、不钉尺寸，更远的也不钉：从零拉开要的空间可能只有它们让得出来。
+ */
+function holdPanels<T>(branch: GridBranch<T>, panels: readonly SashPanel[], baseline: readonly number[], sashIndex: number): readonly SashPanel[] {
+    const opening = [sashIndex, sashIndex + 1].some((index) => panels[index]?.collapse?.collapsed === true);
+    const held = (index: number): boolean => index !== sashIndex && index !== sashIndex + 1 && branch.children[index]?.held === true;
+    /** 从分隔线往 `index` 走，路上（含它自己）有没有标了 `held` 的。 */
+    const behind = (index: number): boolean => panels.some((_, at) => held(at) && (index < sashIndex ? at >= index && at < sashIndex : at <= index && at > sashIndex));
+    // 钉住要按保留像素算：刚性对按比例分的不起作用。这份只给位移求解用，不改节点自己的分配方式。
+    return panels.map((panel, index) => {
+        if (!(opening ? held(index) : behind(index))) return panel;
+        return {
+            ...panel,
+            ...(opening ? {} : {size: baseline[index] ?? panel.size, sizing: "fixed" as const, rigid: true as const}),
+            ...(panel.collapse === undefined ? {} : {collapse: {...panel.collapse, locked: true}}),
+        };
+    });
 }
 
 /**
@@ -184,10 +207,13 @@ export function createGridGestureSession<T>(input: GridGestureSessionInput<T>): 
         if (branch === null || branch.children.length < 2) {
             continue;
         }
+        const panels = branchSashPanels(branch, input.sashSize);
+        const baseline = branch.children.map((child) => Math.max(0, input.layout.sizes[child.id]?.[sash.axis] ?? 0));
         owners.push({
             sash,
-            panels: branchSashPanels(branch, input.sashSize),
-            baseline: branch.children.map((child) => Math.max(0, input.layout.sizes[child.id]?.[sash.axis] ?? 0)),
+            panels,
+            dragPanels: holdPanels(branch, panels, baseline, sash.index),
+            baseline,
             childIds: branch.children.map((child) => child.id),
             sizes: null,
             collapsed: {},
@@ -219,7 +245,7 @@ export function createGridGestureSession<T>(input: GridGestureSessionInput<T>): 
                 collapseIssues = collapse.issues;
             }
             const result = solveSashDrag({
-                panels: owner.panels,
+                panels: owner.dragPanels,
                 baselinePx: owner.baseline,
                 sashIndex: owner.sash.index,
                 deltaPx: owner.deltaOverride ?? (owner.sash.axis === "width" ? delta.x : delta.y),

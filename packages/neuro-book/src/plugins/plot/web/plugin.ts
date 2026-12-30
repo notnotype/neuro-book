@@ -1,5 +1,5 @@
 /**
- * `nbook.plot` 的浏览器入口：剧情侧的作者界面（docs/specs/plot/author-ui.md）。侧栏“剧情”、编辑区里的几张表、三个视图标签的界面
+ * `nbook.plot` 的浏览器入口：剧情侧的作者界面（docs/specs/plot/author-ui.md）。侧栏“故事”里的“剧情”分节、编辑区里的几张表、三个视图标签的界面
  * （知道什么、目标与态度、谁知道，模块的默认版式摆它们）与条目页的附加分页“经历”，读取都经 canon 浏览器入口交的读取服务（`canonReadsKey`）：剧情的远程读取挂进
  * 窗口的同一份读取层，世界变了、窗口换了线以后与 canon 的读取同一轮换上。
  * 视图、页面与命令的实现要在启动时交出，所以入口在启动时激活。
@@ -13,7 +13,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {computed, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
 import type {ComputedRef, PropType, Ref} from "vue";
 
-import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
 import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
@@ -31,8 +31,8 @@ import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
+import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation, WorkbenchMarginSheetImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {windowCloseKey} from "nbook/shared/host";
@@ -50,15 +50,18 @@ import {
     CHAPTER_CHEAT_VIEW,
     CHAPTER_VELLUM_SHEET,
     DECISIONS_PAGE,
+    GOALS_PAGE,
     LEDGER_PAGE,
     OPEN_ARRANGE_COMMAND,
     OPEN_CAUSAL_NET_COMMAND,
     OPEN_DECISIONS_COMMAND,
     OPEN_DUAL_VIEW_COMMAND,
+    OPEN_GOALS_COMMAND,
     OPEN_LEDGER_COMMAND,
     OPEN_SECRETS_COMMAND,
     OPEN_TIMELINE_COMMAND,
     OPEN_WORLDLINES_COMMAND,
+    PLOT_NAV_VIEW,
     SECRETS_PAGE,
     TIMELINE_PAGE,
     TOGGLE_DUAL_VIEW_COMMAND,
@@ -67,6 +70,8 @@ import {
 import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import type zhCN from "../locales/zh-CN.json";
 import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
+import {createAuditStats} from "./audit-stats";
+import {arrangeSketch} from "./nav-items";
 import {createPlotAuthorClient} from "./author";
 import type {PlotAuthorClient} from "./author";
 import {arrangeStrandsOf, arrangeStrandsStore, memoryArrangeStrands} from "./beats/arrange-strands-record";
@@ -79,16 +84,14 @@ import {entryForeshadowSource} from "./entry-foreshadows";
 import {provideBeatText} from "./beats/beat-text";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {createCausalHub} from "./beats/causal-hub";
-import {newGoalsState, newLedgerState, newSecretsState, newTimelineState, tableTitle} from "./pages";
+import {newGoalsState, newLedgerState, newSecretsState, newTimelineState} from "./pages";
 import type {CausalHubTab, CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState, TimelinePageState} from "./pages";
 import {guardCalendarDraft, newCalendarDraftSlot} from "./timeline/calendar-keep";
 import type {TimelineAsk, TimelineJumps} from "./timeline/jumps";
 
-export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_TIMELINE_COMMAND, OPEN_WORLDLINES_COMMAND, SECRETS_PAGE, TIMELINE_PAGE, TOGGLE_DUAL_VIEW_COMMAND};
+export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, GOALS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_GOALS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_TIMELINE_COMMAND, OPEN_WORLDLINES_COMMAND, PLOT_NAV_VIEW, SECRETS_PAGE, TIMELINE_PAGE, TOGGLE_DUAL_VIEW_COMMAND};
 /** 窗口不窄于这个宽度时，因果网与章节编排并排还放得下右岛。 */
 const DUAL_VIEW_ISLAND_MIN_WIDTH = 1520;
-export const GOALS_PAGE = "nbook.plot.goals";
-export const OPEN_GOALS_COMMAND = "nbook.plot.open-goals";
 /** 原生 nb-layout「本章剧情」视图与呼出命令。 */
 export const OPEN_CHAPTER_CHEAT_COMMAND = "nbook.plot.open-chapter-cheat";
 /** 开关按钮用：没在显示就打开，正在显示就收起。 */
@@ -153,6 +156,18 @@ const plotState = definePublicState("nbook.plot", {
     /** 因果网图与章节编排此刻都画在屏幕上。 */
     dualViewShown: {type: "boolean", unready: false},
 });
+
+/** 侧栏“故事”容器（canon 声明）里的上面一节，下面一节是 canon 的“设定”。 */
+const PLOT_NAV_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
+    icon: "i-lucide-waypoints",
+    container: STORY_VIEW_CONTAINER,
+    location: "sidebar",
+    order: 0,
+    // 与“设定”按 3.5:8 分：默认窗口（高 900）下画布、待定与四张表刚好放得下，其余的高度给条目树。
+    weight: 3.5,
+    collapsed: false,
+    layout: "scroll",
+};
 
 const CHAPTER_CHEAT_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
     icon: "i-lucide-scroll-text",
@@ -274,11 +289,8 @@ const COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandDeclaration>> 
     [OPEN_GOALS_COMMAND]: {category: plotText("commands.category"), description: "Open the goals table: each main character's goals, conflicts, progress and attitudes.", args: NO_ARGS, effect: "write", expose: {agent: "never"}},
 };
 
-/**
- * 一张剧情总览页：高亮由 `nbook.editor/activePageType` 统一驱动，面包屑回到统一「故事」侧栏。`crumbs` 为假时不要面包屑那一行：
- * 章节编排的标签与左栏已经写着在哪，那一行的高让给章列。
- */
-function tablePage<State extends object>(table: PlotTable, load: () => Promise<{default: unknown}>, initialState: () => State, extra: Record<string, unknown>, uncommitted?: () => boolean, crumbs = true): EditorPageImplementation<State> {
+/** 一张剧情总览页：高亮由 `nbook.editor/activePageType` 统一驱动。页面只有一级，不给面包屑：标签与侧栏“剧情”里亮着的那一项已经说清在哪。 */
+function tablePage<State extends object>(table: PlotTable, load: () => Promise<{default: unknown}>, initialState: () => State, extra: Record<string, unknown>, uncommitted?: () => boolean): EditorPageImplementation<State> {
     return {
         load: async () => {
             const Page = (await load()).default as Parameters<typeof h>[0];
@@ -290,7 +302,6 @@ function tablePage<State extends object>(table: PlotTable, load: () => Promise<{
         },
         initialState,
         ...(uncommitted === undefined ? {} : {uncommitted}),
-        ...(crumbs ? {breadcrumbs: () => [{label: plotText("page.story"), command: {id: OPEN_VIEW_COMMAND, args: {viewId: CANON_ENTRIES_VIEW_ID}}}, {label: tableTitle(table)}]} : {}),
     };
 }
 
@@ -341,6 +352,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             {capability: EDITOR_PAGES_POINT, id: LEDGER_PAGE, declaration: TABLE_PAGE},
             {capability: EDITOR_PAGES_POINT, id: DECISIONS_PAGE, declaration: DECISIONS_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: GOALS_PAGE, declaration: TABLE_PAGE},
+            {capability: WORKBENCH_VIEWS_POINT, id: PLOT_NAV_VIEW, declaration: PLOT_NAV_VIEW_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_CHEAT_PAGE, declaration: CHAPTER_CHEAT_PAGE_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: CHAPTER_CHEAT_VIEW, declaration: CHAPTER_CHEAT_VIEW_DECLARATION},
             {capability: WORKBENCH_MARGIN_SHEETS_POINT, id: CHAPTER_VELLUM_SHEET, declaration: {}},
@@ -374,9 +386,11 @@ export const plotBrowserPlugin: PluginDefinition = {
                 openRevision: (revision) => execute("nbook.canon.open-receipt", {revision}),
             });
             context.scope.register({kind: "plot-beats-store", label: `${descriptor.id} beats store`, value: beatsStore, release: (value) => value.dispose()});
+            /** 各章的拍：章节目录与“剧情”分节里章节编排的小图共用。 */
+            const digestSource = chapterDigestSource(beatsStore);
             const chapterDigests = await context.services.resolve(chapterDigestsKey);
             if (chapterDigests.status === "resolved") {
-                const release = chapterDigests.instance.register(chapterDigestSource(beatsStore));
+                const release = chapterDigests.instance.register(digestSource);
                 context.signal.addEventListener("abort", release, {once: true});
             }
             const chapterEdits = await context.services.resolve(chapterEditsKey);
@@ -679,6 +693,55 @@ export const plotBrowserPlugin: PluginDefinition = {
                 },
             };
 
+            /** “剧情”分节实例的上下文，做法同 `cheatContext`。 */
+            const navContext = shallowRef<ViewContext | null>(null);
+            const audit = createAuditStats({
+                reads,
+                client,
+                counting: () => stateText(WORKBENCH_MODE_STATE) !== "scene",
+                visible: () => navContext.value?.visible.value ?? false,
+                signal: context.signal,
+            });
+            const arrange = computed(() => {
+                const snapshot = beatsStore.snapshot.value;
+                return snapshot === null ? null : arrangeSketch(snapshot.chapters, digestSource.digests());
+            });
+            const plotNavView: ViewImplementation & ViewHeadOptIn & ViewCollapsedHeadOptIn = {
+                [VIEW_HEAD]: "start",
+                [VIEW_HEAD_COLLAPSED]: true,
+                // 收起、没加载时照样读：标题后的计数与活动栏“故事”入口的计数都是它。
+                badge: () => audit.pending.value,
+                load: async () => {
+                    const {default: View} = await import("./components/PlotNavView.vue");
+                    return defineComponent({
+                        name: "PlotNavViewHost",
+                        inheritAttrs: false,
+                        props: {context: {type: Object as PropType<ViewContext>, required: true}},
+                        setup(props) {
+                            navContext.value = props.context;
+                            onScopeDispose(() => {
+                                if (navContext.value === props.context) navContext.value = null;
+                            });
+                            const head = viewHeadOf(props.context);
+                            // 章节编排的小图要读全书的拍：看得见时才读，收着时不读。
+                            watch(() => props.context.visible.value && reads.connection.value !== "no-project", (now) => {
+                                if (now) digestSource.want();
+                            }, {immediate: true});
+                            return () => h(View, {
+                                stats: audit.stats.value,
+                                arrange: arrange.value,
+                                collapsed: head?.collapsed?.value === true,
+                                headSlots: head?.slots.value ?? null,
+                                bound: reads.connection.value !== "no-project",
+                                activePage: stateText(EDITOR_ACTIVE_PAGE_TYPE_KEY),
+                                onOpen: (command: string) => execute(command, {}),
+                                onOpenAside: (page: string) => execute(OPEN_PAGE_COMMAND, {id: page, group: "side"}),
+                            });
+                        },
+                    });
+                },
+            };
+
             /** IDE 模式下编辑区向右分屏打开的“本章剧情”页面：跟随当前或最近打开的活页夹章节正文，可自由拖宽窄、关闭或拖到别处。 */
             const chapterCheatPage: EditorPageImplementation<Record<string, never>> = {
                 load: async () => {
@@ -742,7 +805,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             chapterWords,
                             strands: arrangeStrands,
                             openEntry: open,
-                        }, undefined, false),
+                        }),
                         [TIMELINE_PAGE]: tablePage<TimelinePageState>("timeline", () => import("./components/timeline/TimelinePage.vue"), newTimelineState, {reads, client, beatsStore, jumps: timelineJumps, activeDocument: lastDocument, ask: timelineAsk, calendar: calendarDraft}, () => calendarDraft.draft !== null),
                         [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), newSecretsState, {reads, client, open, newEntry}),
                         [LEDGER_PAGE]: tablePage<LedgerPageState>("ledger", () => import("./components/LedgerPage.vue"), newLedgerState, {
@@ -754,7 +817,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         [DECISIONS_PAGE]: tablePage<DecisionsPageState>("decisions", () => import("./components/DecisionsPage.vue"), () => ({position: "", planned: false, segment: "pending", query: ""}), {reads, client, open}),
                         [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), newGoalsState, {reads, client, open}),
                     },
-                    [WORKBENCH_VIEWS_POINT]: {[CHAPTER_CHEAT_VIEW]: chapterCheatView},
+                    [WORKBENCH_VIEWS_POINT]: {[PLOT_NAV_VIEW]: plotNavView, [CHAPTER_CHEAT_VIEW]: chapterCheatView},
                     [WORKBENCH_MARGIN_SHEETS_POINT]: {[CHAPTER_VELLUM_SHEET]: chapterVellum},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publishedState.bindings),
                     [EDITOR_TITLE_POINT]: menuImplementations(EDITOR_TITLE_ITEMS),

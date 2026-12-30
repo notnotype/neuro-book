@@ -65,7 +65,7 @@ import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point"
 import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
 import type {SettingWriteResult} from "nbook/shared/settings";
-import {MESSAGES_FLOAT_SIZE, MESSAGES_HEAD_BAND, MESSAGES_RAIL_BOUNDS} from "./messages-head";
+import {MESSAGES_FLOAT_SIZE, MESSAGES_HEAD_BAND, MESSAGES_MINIMUM_WIDTH, MESSAGES_RAIL_BOUNDS} from "./messages-head";
 import {createStatusItems} from "./status-items";
 import {createToolCards, translatedApproval} from "./tool-cards";
 import {createStatusLineWriter} from "./status-line-writes";
@@ -204,7 +204,7 @@ const WORKBENCH_MAXIMIZED_STATE = "nbook.workbench/maximized";
  * （`replaces`，workbench/views.md 输出 20）。
  */
 // 对话视图只停右栏或单独浮动（workbench/views.md 输出 22 的“位置限制”，conversation.md 输出 57）；首次浮出默认展开为 840×620 QQ 式双栏独立沟通浮窗。
-const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", replaces: ["nbook.agent.sessions"], confinedTo: "auxiliarybar", floatSize: MESSAGES_FLOAT_SIZE};
+const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", replaces: ["nbook.agent.sessions"], confinedTo: "auxiliarybar", minimumSize: {width: MESSAGES_MINIMUM_WIDTH}, floatSize: MESSAGES_FLOAT_SIZE};
 /**
  * “会话”容器里的两个视图（conversation.md 输出 82）：上面 Bot 对话、下面普通会话，互不重复。默认都不占右栏席位，经搜索会话或打开视图命令按需唤出，
  * 打开一个时另一个一起落位（workbench/views.md 输出 26）。

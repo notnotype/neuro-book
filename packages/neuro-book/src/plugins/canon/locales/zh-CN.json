@@ -30,10 +30,14 @@
             "title": "选看哪条线"
         }
     },
+    "viewContainers": {
+        "story": {
+            "title": "故事"
+        }
+    },
     "views": {
         "entries": {
-            "title": "故事",
-            "overviewLabel": "故事总览"
+            "title": "设定"
         },
         "pending": {
             "title": "待处理"
@@ -64,12 +68,9 @@
         "failedNext": "检查作品是否还开着，再点重试",
         "openFailed": "没能打开这一章",
         "openFailedHint": "没有找到这一章的正文文件，检查它是否还在活页夹里",
-        "find": "查找章节",
-        "findPlaceholder": "章名或第几章",
-        "findEmpty": "没有名字里带“{{query}}”的章",
-        "findClear": "清除查找",
-        "showDigests": "显示细纲",
-        "hideDigests": "收起细纲",
+        "find": "查找章节与拍点",
+        "findPlaceholder": "章名、章号或拍点",
+        "findEmpty": "目录里没有“{{query}}”",
         "locate": "定位当前章",
         "locateNone": "现在没有打开章节",
         "volumeChapters": "{{count}} 章",
@@ -132,7 +133,45 @@
         "dropInto": "移到 {{name}}",
         "dropBefore": "放在 {{name}} 前面",
         "dropAfter": "放在 {{name}} 后面",
-        "versions": "版本历史"
+        "versions": "版本历史",
+        "findHint": "查找章名、章号和拍点（/）",
+        "findClose": "关闭查找",
+        "findScope": "这里找章名、章号和拍点。",
+        "findInBook": "在全书中查找",
+        "findInBookHint": "连正文和设定一起找",
+        "exportBook": "导出作品…",
+        "more": "更多",
+        "floatPanel": "浮动面板",
+        "maximizePanel": "最大化面板",
+        "restorePanel": "还原面板",
+        "collapseAll": "折叠全部卷",
+        "density": "显示方式：{{name}}",
+        "densityBeats": "当前章展拍",
+        "densityDigests": "展开全部摘要",
+        "densityLines": "单行目录",
+        "volumes": "按卷查看",
+        "allVolumes": "全部",
+        "volumeSearch": "按卷名找",
+        "volumeNone": "没有这个名字的卷",
+        "volumeClear": "回到全部",
+        "volumeDrafted": "{{drafted}}/{{chapters}} 章有正文",
+        "volumeEmpty": "这一卷还没有章节",
+        "beatsOf": "{{name}}的拍点，已写 {{written}} 拍，共 {{beats}} 拍",
+        "beatWritten": "已写",
+        "beatPlanned": "未写",
+        "beatHint": "第 {{index}} 拍，{{state}}：{{text}}",
+        "beatOpen": "打开第 {{index}} 章并跳到这一拍",
+        "beatGoWritten": "{{text}}，已写，跳到正文",
+        "beatGoPlanned": "{{text}}，未写，去文末续写",
+        "beatsAbove_other": "前面 {{count}} 拍",
+        "beatsAll_other": "展开全部 {{count}} 拍",
+        "beatsFold_other": "收成 {{count}} 行",
+        "hitsMore_other": "另 {{count}} 拍",
+        "foundBeats_other": "{{chapters}}，{{count}} 拍",
+        "rowMenu": "{{name}}的操作",
+        "selected_other": "已选 {{count}} 章",
+        "selectionActions": "移动或删除…",
+        "unselect": "取消选择"
     },
     "entries": {
         "label": "条目树",
@@ -159,7 +198,6 @@
         "byKind": "按分类",
         "modes": "设定怎么排",
         "find": "搜索设定",
-        "findClear": "清掉搜索词",
         "findPlaceholder": "名字、别名或简介",
         "filter": "筛选",
         "filterUsed": "筛选（已用 {{count}} 项）",
@@ -175,7 +213,10 @@
         "none": "没有找到“{{query}}”",
         "noneFiltered": "没有符合条件的设定",
         "unsorted": "未分类",
-        "gallery": "世界观图鉴墙"
+        "gallery": "世界观图鉴墙",
+        "findClose": "关闭搜索",
+        "more": "更多",
+        "galleryCount_other": "{{count}} 条设定"
     },
     "gallery": {
         "title": "世界观图鉴",

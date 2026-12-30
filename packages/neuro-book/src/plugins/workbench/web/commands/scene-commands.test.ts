@@ -68,7 +68,8 @@ afterAll(async () => {
 
 const TEST_VIEWS: ViewCatalog = new Map([
     ["nbook.explorer", {title: "文件", icon: "i-lucide-files", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 0, layout: "fill"}],
-    ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"}],
+    ["nbook.plot.nav", {title: "剧情", icon: "i-lucide-waypoints", location: "sidebar", container: "nbook.story", order: 0, layout: "scroll"}],
+    ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book-open", location: "sidebar", container: "nbook.story", order: 10, layout: "fill"}],
     ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list", location: "sidebar", order: 5, layout: "fill"}],
     ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
     [AGENT_CONVERSATION_VIEW_ID, {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
@@ -76,6 +77,7 @@ const TEST_VIEWS: ViewCatalog = new Map([
 
 const TEST_CONTAINERS: ContainerCatalog = new Map([
     [PROJECT_VIEW_CONTAINER, {title: "项目", icon: "i-lucide-folder-kanban", location: "sidebar", order: 0}],
+    ["nbook.story", {title: "故事", icon: "i-lucide-book-open", location: "sidebar", order: 10}],
 ]);
 
 async function openSceneWindow(world: StorageWorld, id: string, client = "c1") {
@@ -253,6 +255,10 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(scenes.state.ephemeral).toMatchObject({sidebarView: {[WRITING_SCENE_ID]: "nbook.canon.entries"}, auxView: {[WRITING_SCENE_ID]: "nbook.plot.chapter-cheat"}});
         expect(scenes.state.companion.mode).toBe("collapsed");
         expect(layout.actions.document()).toBe(before);
+        // “剧情”与设定参考同一个容器，但场景里不画它：换到 IDE 模式。
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.plot.nav"})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("ide");
+        scenes.actions.setMode("scene");
         // 资源管理器不在写作景的侧栏白名单里：换到 IDE 模式。
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.explorer"})).toEqual({ok: true, value: null});
         expect(scenes.state.mode).toBe("ide");

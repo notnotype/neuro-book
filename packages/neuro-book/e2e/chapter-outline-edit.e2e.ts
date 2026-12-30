@@ -206,8 +206,8 @@ test("拖动：同卷里排、挪到别的卷的两章之间、放进空卷、�
     await page.reload();
     await expectOrder(page, order);
     await enterIdeMode(page);
-    const nav = page.locator("[data-sidebar-items]");
-    if (!(await nav.isVisible())) await page.locator("[data-tool-view=\"nbook.canon.entries\"]").click();
+    const nav = page.locator("[data-plot-nav]");
+    if (!(await nav.isVisible())) await page.locator("[data-tool-entry=\"nbook.story\"]").click();
     await nav.getByRole("button", {name: "章节编排", exact: true}).click();
     await expect(page.locator("[data-story-beat-arrange]")).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
     await expect.poll(() => page.locator("[data-ba-chapter-col], [data-ba-v-chapter]").evaluateAll((columns) => columns.map((column) => column.getAttribute("data-ba-chapter-col") ?? column.getAttribute("data-ba-v-chapter")))).toEqual(order.filter((id) => /^\d+$/u.test(id)));

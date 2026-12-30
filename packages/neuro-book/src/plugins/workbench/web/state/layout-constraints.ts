@@ -2,9 +2,9 @@
  * 面板的约束（docs/specs/ui/workbench-layout.md 输出 5、6）：工作台给 nb-layout 的策略。库不知道角色与名字的含义。
  */
 
-import {clampFloatRect, GRID_UNBOUNDED} from "@notnotype/nb-layout";
-import {findTreeNode, railLeafId, REGION_ORIENTATION, regionNodeOf, regionOf, treeLeaves} from "@notnotype/nb-workbench-layout";
-import type {GridExtent, GridLayoutResult, GridNodeInput, GridOrientation} from "@notnotype/nb-layout";
+import {clampFloatRect, createGrid, GRID_UNBOUNDED} from "@notnotype/nb-layout";
+import {findTreeNode, projectLayoutDoc, railLeafId, REGION_ORIENTATION, regionNodeOf, regionOf, treeLeaves} from "@notnotype/nb-workbench-layout";
+import type {GridExtent, GridLayoutResult, GridNodeInput, GridOrientation, GridSnapshotNode} from "@notnotype/nb-layout";
 import type {LayoutDoc, LayoutEdge, LayoutEdgeTarget, LayoutFloatRect, LayoutPolicy, LayoutProjection, LayoutProjectionOptions, PanelName, PanelRecord, TabRef} from "@notnotype/nb-workbench-layout";
 
 import {
@@ -16,6 +16,8 @@ import {
     SHELL_AUXILIARYBAR_MAX_VIEWPORT_RATIO,
     SHELL_AUXILIARYBAR_MIN_WIDTH,
     SHELL_DRAG_COLLAPSE_THRESHOLD,
+    SHELL_EDITOR_MIN_WIDTH,
+    SHELL_EDITOR_SPLIT_MIN_WIDTH,
     SHELL_ISLAND_HEAD_HEIGHT,
     SHELL_PANEL_COLLAPSED_HEIGHT,
     SHELL_PANEL_MIN_HEIGHT,
@@ -24,6 +26,7 @@ import {
     SHELL_REGION_STRIP_HEIGHT,
     SHELL_SIDEBAR_MAX_WIDTH,
     SHELL_SIDEBAR_MIN_WIDTH,
+    SHELL_SIDEBAR_SECTION_HEAD_HEIGHT,
     SHELL_STATUSBAR_HEIGHT,
 } from "../shell/sizes";
 import type {ViewCatalog} from "../views/registry";
@@ -39,17 +42,36 @@ export function hasAuxiliaryHeaderStrip(doc: LayoutDoc, auxiliaryHeader?: boolea
 }
 
 /**
- * 每块工具面板的头多高（输出 20、52）：侧栏、右栏里每个容器最上面一节是岛顶行，别的节、底部面板与浮动窗是普通的头。
+ * 每块工具面板的头多高（输出 20、52）：侧栏里独占一栏的一节、右栏每个容器最上面一节是岛顶行；侧栏里上下叠着的几节一样高，不分上下
+ * （`SHELL_SIDEBAR_SECTION_HEAD_HEIGHT`）；别的节、底部面板与浮动窗是普通的头。
  * 右栏顶上出现第一层区域切换栏（`auxiliaryStrip`）时，右栏每个容器最上面一节退为第二层紧凑内头（34px），单视图无第一层时仍为 46px 岛顶行。
  * 按容器算、不看它是不是当前的：切换容器时换上来的那一列在滑进来之前就是对的高度。
+ * `hidden` 是场景里不画的面板（`sceneRemoved`）：场景的左岛只剩一节时，它是独占一栏的。
  */
-export function panelHeadHeights(doc: LayoutDoc, options: {readonly auxiliaryStrip?: boolean} = {}): (panel: string) => number {
-    const sidebarTops = new Set(regionContainers(doc, "sidebar").flatMap((container) => container.sections.slice(0, 1)));
-    const auxTops = new Set(regionContainers(doc, "auxiliarybar").flatMap((container) => container.sections.slice(0, 1)));
+export function panelHeadHeights(doc: LayoutDoc, options: {readonly auxiliaryStrip?: boolean; readonly hidden?: ReadonlySet<string>} = {}): (panel: string) => number {
+    const heights = new Map<string, number>();
+    for (const container of regionContainers(doc, "sidebar")) {
+        const shown = container.sections.filter((section) => options.hidden?.has(section) !== true);
+        for (const section of shown) heights.set(section, shown.length > 1 ? SHELL_SIDEBAR_SECTION_HEAD_HEIGHT : SHELL_ISLAND_HEAD_HEIGHT);
+    }
     const auxTopHeight = options.auxiliaryStrip === true ? SHELL_AUXILIARY_TIER2_HEAD_HEIGHT : SHELL_ISLAND_HEAD_HEIGHT;
-    return (panel) => (sidebarTops.has(panel) ? SHELL_ISLAND_HEAD_HEIGHT : auxTops.has(panel) ? auxTopHeight : PANEL_HEAD_HEIGHT);
+    for (const container of regionContainers(doc, "auxiliarybar")) for (const top of container.sections.slice(0, 1)) heights.set(top, auxTopHeight);
+    return (panel) => heights.get(panel) ?? PANEL_HEAD_HEIGHT;
 }
+/** 浮动编辑窗的最小尺寸；树里的编辑组高同它，宽按列数取 `editorColumnMinimum`。 */
 export const EDITOR_GROUP_MINIMUM: GridExtent = {width: 220, height: 120};
+
+/**
+ * 树里一个编辑组的最小宽（输出 6）：和别的编辑组左右并排时按分屏的，否则按单列的；上下分屏各占整宽，仍是单列。
+ * 只数画出来的组：场景不画的组（`removed`）不算并排。
+ */
+export function editorColumnMinimum(doc: LayoutDoc, panel: string, removed?: ReadonlySet<string>): number {
+    const holdsEditor = (node: GridSnapshotNode): boolean => treeLeaves(node).some((leaf) => doc.panels[leaf.id]?.role === "editor" && removed?.has(leaf.id) !== true);
+    for (let at = findTreeNode(doc.tree.root, panel)?.parent ?? null; at !== null; at = findTreeNode(doc.tree.root, at.id)?.parent ?? null) {
+        if (at.orientation === "horizontal" && at.children.filter(holdsEditor).length > 1) return SHELL_EDITOR_SPLIT_MIN_WIDTH;
+    }
+    return SHELL_EDITOR_MIN_WIDTH;
+}
 /** 新浮动窗的大小：不小于角色的最小尺寸，不大于树区域。 */
 export const FLOAT_DEFAULT: GridExtent = {width: 460, height: 340};
 /** 窗至少这么宽留在树区域里：加上头的高度，标签条总能抓到。 */
@@ -110,6 +132,25 @@ export function collapseOrder(doc: LayoutDoc): ReadonlyArray<string> {
 }
 
 /**
+ * 编辑区到了最小宽、两栏还放不下时，右栏先收窄、到最小了才轮到侧栏（输出 10）。求解器压保留像素的节点是按比例一起压的，所以先按它求一次：
+ * 侧栏被压掉多少，就由右栏多让多少。返回右栏该呈现的宽；侧栏没被压、右栏让无可让或两栏不同时在时是 null。
+ */
+export function yieldedAuxiliaryWidth(doc: LayoutDoc, options: LayoutProjectionOptions, extent: GridExtent): number | null {
+    const projection = projectLayoutDoc(doc, options);
+    const nodeOf = (region: PanelName): string | null => [...projection.regionAnchors].find(([, anchor]) => doc.panels[anchor]?.name === region)?.[0] ?? null;
+    const [sidebar, auxiliary] = [nodeOf("sidebar"), nodeOf("auxiliarybar")];
+    if (sidebar === null || auxiliary === null) return null;
+    const layout = createGrid<string>(projection.input, {sashSize: projection.sashSize}).layout(extent);
+    const [side, right] = [layout.sizes[sidebar]?.width ?? 0, layout.sizes[auxiliary]?.width ?? 0];
+    const bounds = layout.constraints[sidebar];
+    // 拖到零、收成窄轨的侧栏没有要保住的宽。
+    if (side <= 0 || right <= 0 || bounds === undefined || findNode(projection.input, sidebar)?.collapse?.collapsed === true) return null;
+    const wanted = Math.min(bounds.maximumSize.width, Math.max(bounds.minimumSize.width, findNode(projection.input, sidebar)?.size?.width ?? 0));
+    const give = Math.min(wanted - side, right - (layout.constraints[auxiliary]?.minimumSize.width ?? 0));
+    return give > 0.5 ? right - give : null;
+}
+
+/**
  * 一块面板的约束（输出 6）。`region` 是它所在的区域（`regionOf`），不在区域里（浮动窗）是 null，用“其它工具面板”那一行。
  * 区域里的分节各取“区域那一行与自己视图声明的并”；同一列（排）的分节共用交叉轴，求解器把它们并起来，就是区域实际的约束：当前容器里各视图声明的并。
  * 不显示的分节不进呈现树，所以别的容器的声明不参与。
@@ -120,10 +161,10 @@ export function panelConstraints(
     catalog: ViewCatalog,
     viewportWidth: number,
     squeezed = false,
-    options: {readonly unboundedAuxiliaryBar?: boolean} = {},
+    options: {readonly unboundedAuxiliaryBar?: boolean; /** 树里的编辑组的最小宽；不给是浮动窗的。 */ readonly editorMinimumWidth?: number} = {},
 ): {readonly minimumSize: GridExtent; readonly maximumSize: GridExtent} {
     // 工具面板全收走了还放不下：只压编辑组（输出 10）。它们的最小值还在的话约束解不出来，求解器会连条一起按比例压。
-    if (panel.role === "editor") return {minimumSize: squeezed ? {width: 0, height: 0} : EDITOR_GROUP_MINIMUM, maximumSize: {width: GRID_UNBOUNDED, height: GRID_UNBOUNDED}};
+    if (panel.role === "editor") return {minimumSize: squeezed ? {width: 0, height: 0} : {width: options.editorMinimumWidth ?? EDITOR_GROUP_MINIMUM.width, height: EDITOR_GROUP_MINIMUM.height}, maximumSize: {width: GRID_UNBOUNDED, height: GRID_UNBOUNDED}};
     if (squeezed && options.unboundedAuxiliaryBar === true && region === "auxiliarybar") {
         return {minimumSize: {width: 0, height: 0}, maximumSize: {width: GRID_UNBOUNDED, height: GRID_UNBOUNDED}};
     }
@@ -161,6 +202,8 @@ export function layoutProjectionOptions(input: {
     readonly catalog: ViewCatalog;
     readonly viewportWidth: number;
     readonly removed?: ReadonlySet<string>;
+    /** 场景里不画的面板：只影响头高（`panelHeadHeights`）。 */
+    readonly sceneHidden?: ReadonlySet<string>;
     /** 主题给卡片的缝与软边；不给是平铺。 */
     readonly cardSpacing?: CardSpacing;
     readonly squeezed?: boolean;
@@ -178,6 +221,11 @@ export function layoutProjectionOptions(input: {
     readonly collapsedRailWidth?: number;
     /** 场景把右栏升格成主舞台：右栏与它的侧轨排到编辑区前面；IDE 模式恒为 false。 */
     readonly auxiliaryLeading?: boolean;
+    /**
+     * 编辑区不是主角、只是一块陪衬：最小宽仍用 `EDITOR_GROUP_MINIMUM`。场景把右栏升格成主舞台时（`auxiliaryLeading`）自动如此，
+     * 那里的编辑区是对照文档，舞台与它的配比由 `scene-projection.ts` 定；官网首页嵌着的小工作台自己给。
+     */
+    readonly compactEditor?: boolean;
 }): LayoutProjectionOptions {
     // 一次投影里每块面板都问一遍，`regionOf` 要从根找祖先：同一份文档只算一次。
     const regions = new Map<string, PanelName | null>();
@@ -187,12 +235,16 @@ export function layoutProjectionOptions(input: {
     };
     const unboundedAuxiliaryBar = input.unboundedAuxiliaryBar === true;
     const spacing = input.cardSpacing ?? FLAT_CARDS;
+    const compactEditor = input.compactEditor ?? input.auxiliaryLeading === true;
     const auxiliaryStrip = hasAuxiliaryHeaderStrip(input.doc, input.auxiliaryHeader);
     return {
-        constraints: (id, panel) => panelConstraints(panel, regionFor(id), input.catalog, input.viewportWidth, input.squeezed, {unboundedAuxiliaryBar}),
+        constraints: (id, panel) => panelConstraints(panel, regionFor(id), input.catalog, input.viewportWidth, input.squeezed, {
+            unboundedAuxiliaryBar,
+            ...(panel.role === "editor" && !compactEditor ? {editorMinimumWidth: editorColumnMinimum(input.doc, id, input.removed)} : {}),
+        }),
         // 主题的缝进几何：活动栏的卡片宽不变，叶宽要加上它和窗体之间的缝与软边。
         barThickness: (bar) => (bar === "activitybar" ? SHELL_ACTIVITYBAR_WIDTH + railInset(spacing) : SHELL_STATUSBAR_HEIGHT),
-        headHeight: panelHeadHeights(input.doc, {auxiliaryStrip}),
+        headHeight: panelHeadHeights(input.doc, {auxiliaryStrip, ...(input.sceneHidden === undefined ? {} : {hidden: input.sceneHidden})}),
         collapseThreshold: SHELL_DRAG_COLLAPSE_THRESHOLD,
         sashSize: SASH_PX,
         // 底部面板卡片顶上一行是入口条，当前容器只有一节时那一节的头并进这一行（输出 47）；

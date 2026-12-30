@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "book-info-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "书籍信息与设置弹窗（三稿）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "4ea99f53b37b887c2a94bf45dcea3dcdded36c3c3790a0006ca3e301d2a97043",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "c/index.html",
+        "c/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-book-info",
+            "type": "single",
+            "label": "点书名打开的弹窗选哪份？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：扉页"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：左边目录，右边内容"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：摊开的护封（推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要或都不对，我在附言里说"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T15:22:13.498Z"
+}

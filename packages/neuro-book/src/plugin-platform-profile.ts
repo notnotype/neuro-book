@@ -64,7 +64,6 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "canon.entry-tabs",
     "canon.marks",
     "canon.records",
-    "canon.sidebar-items",
     "canon.tag-views",
     "canon.tags",
     "commands.definitions",

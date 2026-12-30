@@ -50,8 +50,8 @@ test.afterEach(() => {
     expect(errors).toEqual([]);
 });
 
-const storyEntry = (page: Page) => page.locator('[data-tool-view="nbook.canon.entries"]');
-const sidebarNav = (page: Page) => page.locator("[data-sidebar-items]");
+const storyEntry = (page: Page) => page.locator('[data-tool-entry="nbook.story"]');
+const sidebarNav = (page: Page) => page.locator("[data-plot-nav]");
 const activeTabLabel = (page: Page) => page.locator('[data-editor-tab][aria-selected="true"] [data-editor-tab-label]');
 const beatNet = (page: Page) => page.locator("[data-beat-net]");
 

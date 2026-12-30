@@ -67,7 +67,7 @@ async function open(page: Page, project: string): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
-const tree = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
+const tree = (page: Page) => page.locator("[data-tool-entry=\"nbook.story\"]");
 const row = (page: Page, name: string): Locator => page.locator("[data-tree-id]").filter({hasText: new RegExp(`^${name}`, "u")}).first();
 const entryPage = (page: Page) => page.locator("[data-entry-page]");
 /** 版式（阅读视图）：模块分页与文字分页画出来的块都在它里面。 */

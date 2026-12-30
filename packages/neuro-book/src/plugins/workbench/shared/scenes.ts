@@ -55,9 +55,11 @@ export const DEFAULT_SCENE_ID = WRITING_SCENE_ID;
 /** 书架建好作品后用来指定打开时先落在哪个场景的地址参数（`web/launch-scene.ts`）；值是名字，不是场景 id。 */
 export const LAUNCH_SCENE_PARAM = "scene";
 
-/** 内置插件的常用视图与隐式容器 id 常量，只作声明引用，不引入运行时跨插件依赖。 */
+/** 内置插件的常用视图与容器 id 常量，只作声明引用，不引入运行时跨插件依赖。 */
 const CANON_CHAPTERS_VIEW = "nbook.canon.chapters";
 const CANON_ENTRIES_VIEW = "nbook.canon.entries";
+/** 设定插件声明的侧栏容器“故事”：上节“剧情”、下节“设定”。 */
+const STORY_VIEW_CONTAINER = "nbook.story";
 const CANON_PENDING_VIEW = "nbook.canon.pending";
 const CANON_GALLERY_PAGE = "nbook.canon.gallery";
 const CANON_REVISIONS_VIEW = "nbook.canon.revisions";
@@ -251,7 +253,8 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             icon: "i-lucide-book-marked",
             order: 20,
             primaryRegion: "editor",
-            sidebarContainer: `view:${CANON_ENTRIES_VIEW}`,
+            // 左岛只有“设定”一节：同一个容器里的“剧情”由 `visibleViews` 拦在外面，剧情页各有场景。
+            sidebarContainer: STORY_VIEW_CONTAINER,
             visibleViews: [CANON_ENTRIES_VIEW],
             panel: "collapsed-on-demand",
             panelViews: [CANON_PENDING_VIEW, CANON_REVISIONS_VIEW],

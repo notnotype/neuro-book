@@ -7,7 +7,7 @@ import {describe, expect, it} from "bun:test";
 
 import {createGrid} from "@notnotype/nb-layout";
 import {applyGestureCommit, findTab, floatTab, insertTab, moveTabToEdge, projectLayoutDoc, regionOf, setActiveContainer, setPanelCollapsed, treeLeaves} from "@notnotype/nb-workbench-layout";
-import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
+import type {LayoutDoc, LayoutResult} from "@notnotype/nb-workbench-layout";
 
 import {
     AGENT_SCENE_ID,
@@ -33,7 +33,8 @@ const PRODUCT_VIEWS: ViewCatalog = new Map([
     ["nbook.explorer.sessions", {title: "会话", icon: "i-lucide-messages-square", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 1, layout: "fill", weight: 2}],
     ["nbook.explorer.agent", {title: "Agent 设定", icon: "i-lucide-bot", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 2, layout: "fill", collapsed: true}],
     ["nbook.explorer.reference", {title: "参考资料", icon: "i-lucide-library", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 3, layout: "fill", collapsed: true}],
-    ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"}],
+    ["nbook.plot.nav", {title: "剧情", icon: "i-lucide-waypoints", location: "sidebar", container: "nbook.story", order: 0, layout: "scroll", weight: 2, collapsed: false}],
+    ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book-open", location: "sidebar", container: "nbook.story", order: 10, layout: "fill", weight: 3, collapsed: false}],
     ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"}],
     ["nbook.canon.pending", {title: "待处理", icon: "i-lucide-circle-alert", location: "panel", order: 5, layout: "fill", revealRegion: false}],
     ["nbook.canon.revisions", {title: "改动记录", icon: "i-lucide-history", location: "panel", order: 6, layout: "fill", revealRegion: false}],
@@ -43,6 +44,7 @@ const PRODUCT_VIEWS: ViewCatalog = new Map([
 
 const PRODUCT_CONTAINERS: ContainerCatalog = new Map([
     [PROJECT_VIEW_CONTAINER, {title: "项目", icon: "i-lucide-folder-kanban", location: "sidebar", order: 0}],
+    ["nbook.story", {title: "故事", icon: "i-lucide-book-open", location: "sidebar", order: 10}],
 ]);
 
 const BASE_EPHEMERAL: SceneEphemeralState = {
@@ -112,8 +114,56 @@ describe("单树非破坏场景投影", () => {
 
         // 打开写作景“设定参考”后侧栏无缝切到设定条目树，不修改原文档
         const withRef = projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, sidebarView: {[WRITING_SCENE_ID]: "nbook.canon.entries"}}}, 1600);
-        expect(withRef.doc.panels.sidebar?.activeContainer).toBe("view:nbook.canon.entries");
+        expect(withRef.doc.panels.sidebar?.activeContainer).toBe("nbook.story");
         expect(withRef.removedPanels.has("section:nbook.canon.entries")).toBe(false);
+        expect(withRef.removedPanels.has("section:nbook.plot.nav")).toBe(true);
+    });
+
+    describe("“故事”容器里的上下两节，场景左岛只要“设定”", () => {
+        /** 场景左岛此刻展开画着哪些视图；左岛收着时没有。 */
+        const sidebarViews = (doc: LayoutDoc, scene: string, ephemeral: SceneEphemeralState = BASE_EPHEMERAL): Array<string | null> => {
+            const projected = projectSceneLayout(doc, {scene: sceneById(scene), ephemeral}, 1600);
+            const anchor = projected.doc.panels[regionAnchor(projected.doc, "sidebar")!]!;
+            if (anchor.hidden === true) return [];
+            return regionSections(projected.doc, "sidebar")
+                .filter((section) => section.container === anchor.activeContainer && !projected.removedPanels.has(section.panel) && projected.doc.panels[section.panel]?.collapsed !== true)
+                .map((section) => section.viewId);
+        };
+        const must = (result: LayoutResult): LayoutDoc => {
+            if (!result.ok) throw new Error(result.message);
+            return result.doc;
+        };
+        const sectionOf = (doc: LayoutDoc, viewId: string): string => regionSections(doc, "sidebar").find((section) => section.viewId === viewId)!.panel;
+        const withReference: SceneEphemeralState = {...BASE_EPHEMERAL, sidebarView: {[WRITING_SCENE_ID]: "nbook.canon.entries"}};
+
+        it("设定景与写作景的设定参考都只有“设定”，“剧情”不冒出来；底层文档两节都在", () => {
+            const doc = makeProductDoc();
+            expect(sidebarViews(doc, CANON_SCENE_ID)).toEqual(["nbook.canon.entries"]);
+            expect(sidebarViews(doc, WRITING_SCENE_ID, withReference)).toEqual(["nbook.canon.entries"]);
+            expect(regionSections(doc, "sidebar").filter((section) => section.container === "nbook.story").map((section) => section.viewId)).toEqual(["nbook.plot.nav", "nbook.canon.entries"]);
+        });
+
+        it("IDE 模式里把“设定”收成了标题行：场景里照样展开，回去还是收着", () => {
+            const base = makeProductDoc();
+            const section = sectionOf(base, "nbook.canon.entries");
+            const doc = must(setPanelCollapsed(base, section, true));
+            for (const [scene, ephemeral] of [[CANON_SCENE_ID, BASE_EPHEMERAL], [WRITING_SCENE_ID, withReference]] as const) {
+                expect(projectSceneLayout(doc, {scene: sceneById(scene), ephemeral}, 1600).doc.panels[section]?.collapsed).toBeFalsy();
+                expect(sidebarViews(doc, scene, ephemeral)).toEqual(["nbook.canon.entries"]);
+            }
+            expect(doc.panels[section]?.collapsed).toBe(true);
+        });
+
+        it("“设定”被拖进侧栏的别的容器：左岛跟到那里，也只画它", () => {
+            const base = makeProductDoc();
+            const doc = settleContainers(must(moveTabToEdge(base, {tab: "view:nbook.canon.entries", target: {kind: "split", panel: sectionOf(base, "nbook.explorer"), edge: "bottom"}, container: PROJECT_VIEW_CONTAINER}, createLayoutPolicy())));
+            expect(sidebarViews(doc, CANON_SCENE_ID)).toEqual(["nbook.canon.entries"]);
+        });
+
+        it("“设定”浮在外面：借回左岛，不拿“剧情”顶上", () => {
+            const doc = settleContainers(must(floatTab(makeProductDoc(), {tab: "view:nbook.canon.entries", rect: {x: 10, y: 10, width: 300, height: 200}}, createLayoutPolicy())));
+            expect(sidebarViews(doc, CANON_SCENE_ID)).toEqual(["nbook.canon.entries"]);
+        });
     });
 
     it("写作景按需打开右栏的视图：右岛只有它，消息视图不出现、右侧不留窄轨；场景没有备着的视图打不开", () => {
@@ -260,7 +310,7 @@ describe("单树非破坏场景投影", () => {
     it("设定景：侧栏切到真实设定目录树，底部面板默认按需隐藏、展开时聚焦待处理视图", () => {
         const doc = makeProductDoc();
         const collapsed = projectSceneLayout(doc, {scene: sceneById(CANON_SCENE_ID), ephemeral: BASE_EPHEMERAL}, 1600);
-        expect(collapsed.doc.panels.sidebar?.activeContainer).toBe("view:nbook.canon.entries");
+        expect(collapsed.doc.panels.sidebar?.activeContainer).toBe("nbook.story");
         expect(collapsed.doc.panels.panel?.hidden).toBe(true);
         expect(collapsed.hideAuxiliaryRail).toBe(true);
 
