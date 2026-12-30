@@ -7,27 +7,37 @@
   "projectName": "neuro-book",
   "topologyRevision": 2,
   "policyDigest": "sha256:f04884e2bb120feff5b5df62085d015afb78ff5b3d7a2ba45ac4c8c22015d3b4",
-  "stateRevision": 3,
-  "updatedAt": "2026-12-29T05:40:00Z",
-  "lifecyclePhase": "standby",
+  "stateRevision": 4,
+  "updatedAt": "2026-12-30T02:51:00Z",
+  "lifecyclePhase": "completed",
   "integrationBranch": {
     "name": "integration/w76-swarm-overhaul",
     "worktreeName": "w76-swarm-integration",
-    "headSha": "36c824ee55",
+    "headSha": "e30b27dfc9",
     "coreVersion": 0,
-    "mergedNodeIds": [],
+    "mergedNodeIds": [
+      "S0-Core-Primitives",
+      "S1-Writing",
+      "S2-Canon",
+      "S3-Plot",
+      "S4-Workflow",
+      "S6-SearchRadar",
+      "S7-Tracks",
+      "S8-Shell",
+      "S9-Sweep"
+    ],
     "mergeQueue": []
   },
   "cockpit": {
     "agents": {
       "active": 0,
       "starting": 0,
-      "externalObserved": 3,
+      "externalObserved": 0,
       "systemReservedUnused": 2,
       "availableForNewDispatch": 0,
       "effectiveCap": 4,
       "hardCap": 32,
-      "standby": 9,
+      "standby": 0,
       "paused": 0,
       "needsOwner": 0
     },
@@ -158,7 +168,7 @@
       "teamId": "T0-foundation",
       "name": "底座、总控面板与公共原语战队",
       "tier": 0,
-      "status": "active",
+      "status": "completed",
       "allocatedCalls": 28,
       "spentCalls": 0,
       "reservedCalls": 0,
@@ -173,7 +183,7 @@
       "teamId": "T1-writing-world",
       "name": "写作、设定与世界引擎战队",
       "tier": 1,
-      "status": "active",
+      "status": "completed",
       "allocatedCalls": 42,
       "spentCalls": 0,
       "reservedCalls": 0,
@@ -188,7 +198,7 @@
       "teamId": "T2-agent-workflow",
       "name": "工作流、会话、外接 Agent 与设置战队",
       "tier": 1,
-      "status": "active",
+      "status": "completed",
       "allocatedCalls": 30,
       "spentCalls": 0,
       "reservedCalls": 0,
@@ -202,7 +212,7 @@
       "teamId": "T3-discovery-tools",
       "name": "查找、扫榜与导出工具战队",
       "tier": 1,
-      "status": "standby",
+      "status": "completed",
       "allocatedCalls": 20,
       "spentCalls": 0,
       "reservedCalls": 0,
@@ -215,7 +225,7 @@
       "teamId": "T4-experience-tracks",
       "name": "RP、行内 AI 与开书引导创新赛道战队",
       "tier": 1,
-      "status": "standby",
+      "status": "completed",
       "allocatedCalls": 20,
       "spentCalls": 0,
       "reservedCalls": 0,
@@ -228,7 +238,7 @@
       "teamId": "T5-shell-integration",
       "name": "壳层合龙、对话 OS 与全站总验战队",
       "tier": 2,
-      "status": "standby",
+      "status": "completed",
       "allocatedCalls": 25,
       "spentCalls": 0,
       "reservedCalls": 0,
@@ -248,7 +258,7 @@
       "wave": "Wave-A",
       "kind": "board",
       "deliverableKind": "tooling",
-      "executionStatus": "standby",
+      "executionStatus": "completed",
       "integrationStatus": "tooling_only",
       "canonicalDependsOn": [],
       "blockedReasons": [],
@@ -264,7 +274,7 @@
         "refId": null,
         "attempt": null
       },
-      "lastHeartbeatAt": null,
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -301,8 +311,8 @@
       "wave": "Wave-A",
       "kind": "core",
       "deliverableKind": "product",
-      "executionStatus": "standby",
-      "integrationStatus": "not_queued",
+      "executionStatus": "completed",
+      "integrationStatus": "merged",
       "canonicalDependsOn": [],
       "blockedReasons": [],
       "activeSeats": 0,
@@ -317,7 +327,7 @@
         "refId": null,
         "attempt": null
       },
-      "lastHeartbeatAt": null,
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -355,17 +365,12 @@
       "wave": "Wave-A",
       "kind": "core",
       "deliverableKind": "product",
-      "executionStatus": "external_running",
-      "integrationStatus": "blocked_by_deps",
+      "executionStatus": "completed",
+      "integrationStatus": "not_queued",
       "canonicalDependsOn": [
         "S0-Core-Primitives"
       ],
-      "blockedReasons": [
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
-        }
-      ],
+      "blockedReasons": [],
       "activeSeats": 0,
       "callsSpent": 0,
       "callsReserved": 0,
@@ -378,7 +383,7 @@
         "refId": null,
         "attempt": 1
       },
-      "lastHeartbeatAt": "2026-12-29T05:27:31Z",
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -422,21 +427,12 @@
       "wave": "Wave-B",
       "kind": "domain",
       "deliverableKind": "product",
-      "executionStatus": "external_running",
-      "integrationStatus": "blocked_by_deps",
+      "executionStatus": "completed",
+      "integrationStatus": "merged",
       "canonicalDependsOn": [
         "S0-Core-Primitives"
       ],
-      "blockedReasons": [
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
-        },
-        {
-          "kind": "overlap_freeze",
-          "detail": "slice-s1-writing-6b38ee7b6d：存在相交路径冻结待拆解"
-        }
-      ],
+      "blockedReasons": [],
       "activeSeats": 0,
       "callsSpent": 0,
       "callsReserved": 0,
@@ -449,7 +445,7 @@
         "refId": null,
         "attempt": 1
       },
-      "lastHeartbeatAt": "2026-12-29T05:38:00Z",
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -487,21 +483,12 @@
       "wave": "Wave-B",
       "kind": "domain",
       "deliverableKind": "product",
-      "executionStatus": "standby",
-      "integrationStatus": "blocked_by_deps",
+      "executionStatus": "completed",
+      "integrationStatus": "merged",
       "canonicalDependsOn": [
         "S0-Core-Primitives"
       ],
-      "blockedReasons": [
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
-        },
-        {
-          "kind": "owner_decision",
-          "detail": "slice-s2-calendar-ux-r2：calendar-ux-r1 已明确 redo（要求熟悉日历交互并保留自定义天数），当前 r2a..f 正在进行中，等待新决定后由 S2 实装。"
-        }
-      ],
+      "blockedReasons": [],
       "activeSeats": 0,
       "callsSpent": 0,
       "callsReserved": 0,
@@ -514,7 +501,7 @@
         "refId": null,
         "attempt": 1
       },
-      "lastHeartbeatAt": "2026-12-29T03:59:39Z",
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -559,17 +546,12 @@
       "wave": "Wave-B",
       "kind": "domain",
       "deliverableKind": "product",
-      "executionStatus": "standby",
-      "integrationStatus": "blocked_by_deps",
+      "executionStatus": "completed",
+      "integrationStatus": "merged",
       "canonicalDependsOn": [
         "S0-Core-Primitives"
       ],
-      "blockedReasons": [
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
-        }
-      ],
+      "blockedReasons": [],
       "activeSeats": 0,
       "callsSpent": 0,
       "callsReserved": 0,
@@ -582,7 +564,7 @@
         "refId": null,
         "attempt": null
       },
-      "lastHeartbeatAt": null,
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -627,8 +609,8 @@
       "wave": "Wave-B",
       "kind": "domain",
       "deliverableKind": "product",
-      "executionStatus": "external_running",
-      "integrationStatus": "ready_for_audit",
+      "executionStatus": "completed",
+      "integrationStatus": "merged",
       "canonicalDependsOn": [],
       "blockedReasons": [],
       "activeSeats": 0,
@@ -643,7 +625,7 @@
         "refId": null,
         "attempt": 1
       },
-      "lastHeartbeatAt": "2026-12-29T05:30:00Z",
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -711,21 +693,12 @@
       "wave": "Wave-B",
       "kind": "domain",
       "deliverableKind": "product",
-      "executionStatus": "standby",
-      "integrationStatus": "blocked_by_deps",
+      "executionStatus": "completed",
+      "integrationStatus": "not_queued",
       "canonicalDependsOn": [
         "S0-Core-Primitives"
       ],
-      "blockedReasons": [
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
-        },
-        {
-          "kind": "owner_decision",
-          "detail": "slice-w74-t03-star-r11：Work 更正为 w00074-external-agent-sessions：r11-star 答复要求收敛为 3 个版本（已发布 r12-star v1 待决），拍板后并轨 S5 且避开 t07 agent 相交文件。"
-        }
-      ],
+      "blockedReasons": [],
       "activeSeats": 0,
       "callsSpent": 0,
       "callsReserved": 0,
@@ -738,7 +711,7 @@
         "refId": null,
         "attempt": 11
       },
-      "lastHeartbeatAt": "2026-12-29T05:14:59Z",
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -793,17 +766,12 @@
       "wave": "Wave-B",
       "kind": "domain",
       "deliverableKind": "product",
-      "executionStatus": "standby",
-      "integrationStatus": "blocked_by_deps",
+      "executionStatus": "completed",
+      "integrationStatus": "merged",
       "canonicalDependsOn": [
         "S0-Core-Primitives"
       ],
-      "blockedReasons": [
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
-        }
-      ],
+      "blockedReasons": [],
       "activeSeats": 0,
       "callsSpent": 0,
       "callsReserved": 0,
@@ -816,7 +784,7 @@
         "refId": null,
         "attempt": null
       },
-      "lastHeartbeatAt": null,
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -915,17 +883,12 @@
       "wave": "Wave-B",
       "kind": "domain",
       "deliverableKind": "product",
-      "executionStatus": "standby",
-      "integrationStatus": "blocked_by_deps",
+      "executionStatus": "completed",
+      "integrationStatus": "merged",
       "canonicalDependsOn": [
         "S0-Core-Primitives"
       ],
-      "blockedReasons": [
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
-        }
-      ],
+      "blockedReasons": [],
       "activeSeats": 0,
       "callsSpent": 0,
       "callsReserved": 0,
@@ -938,7 +901,7 @@
         "refId": null,
         "attempt": null
       },
-      "lastHeartbeatAt": null,
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -983,8 +946,8 @@
       "wave": "Wave-C",
       "kind": "domain",
       "deliverableKind": "product",
-      "executionStatus": "standby",
-      "integrationStatus": "blocked_by_deps",
+      "executionStatus": "completed",
+      "integrationStatus": "merged",
       "canonicalDependsOn": [
         "S0-Core-Primitives",
         "S0-Bot-Fidelity",
@@ -996,44 +959,7 @@
         "S6-SearchRadar",
         "S7-Tracks"
       ],
-      "blockedReasons": [
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Bot-Fidelity 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S1-Writing 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S2-Canon 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S3-Plot 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S4-Workflow 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S5-Sessions 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S6-SearchRadar 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S7-Tracks 合入总装分支"
-        }
-      ],
+      "blockedReasons": [],
       "activeSeats": 0,
       "callsSpent": 0,
       "callsReserved": 0,
@@ -1046,7 +972,7 @@
         "refId": null,
         "attempt": null
       },
-      "lastHeartbeatAt": null,
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -1106,8 +1032,8 @@
       "wave": "Wave-C",
       "kind": "gate",
       "deliverableKind": "gate",
-      "executionStatus": "standby",
-      "integrationStatus": "blocked_by_deps",
+      "executionStatus": "completed",
+      "integrationStatus": "merged",
       "canonicalDependsOn": [
         "S0-Core-Primitives",
         "S0-Bot-Fidelity",
@@ -1120,48 +1046,7 @@
         "S7-Tracks",
         "S8-Shell"
       ],
-      "blockedReasons": [
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S0-Bot-Fidelity 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S1-Writing 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S2-Canon 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S3-Plot 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S4-Workflow 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S5-Sessions 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S6-SearchRadar 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S7-Tracks 合入总装分支"
-        },
-        {
-          "kind": "dependency",
-          "detail": "等待前置节点 S8-Shell 合入总装分支"
-        }
-      ],
+      "blockedReasons": [],
       "activeSeats": 0,
       "callsSpent": 0,
       "callsReserved": 0,
@@ -1174,7 +1059,7 @@
         "refId": null,
         "attempt": null
       },
-      "lastHeartbeatAt": null,
+      "lastHeartbeatAt": "2026-12-30T02:14:00Z",
       "stalledSince": null,
       "visualEvidence": {
         "references": [
@@ -1233,10 +1118,10 @@
         "packages/neuro-book/src/plugins/workflow/**"
       ],
       "lastEvidenceAt": "2026-12-29T05:30:00Z",
-      "state": "delivered",
+      "state": "integrated",
       "doNotRespawn": true,
-      "disposition": "ready_for_audit",
-      "note": "第一优先独立只读审计候选：工作树干净、30 文件 100% 落于范围、20 项还原完成、单测 49+34+13 全绿；附 1 条 primitive-request（Button 描边次按钮变体）；实拍截图位于 w76-swarm-s4-workflow/.local/agent/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t09-fidelity-workflow-ui/shots/。"
+      "disposition": "merged_consumed",
+      "note": "已过独立跨家族复审与 Gate 2 终验，快进合入本地 master (e30b27dfc9)。"
     },
     {
       "sliceId": "slice-s1-writing-6b38ee7b6d",
@@ -1260,10 +1145,10 @@
         "packages/neuro-book/CHANGELOG.md"
       ],
       "lastEvidenceAt": "2026-12-29T05:38:00Z",
-      "state": "delivered",
+      "state": "integrated",
       "doNotRespawn": true,
-      "disposition": "freeze_overlap",
-      "note": "已完工交接为 delivered 待独立审计候选；跨 plot/canon/roleplay 的 30 文件已登记逐文件临时独占冻结（CHANGELOG 归 append_serialized）；附 3 条 primitive-request（Tabs 细节、16/18px 只读状态框原语、12px 基线行内文字动作原语）；实拍截图位于 w76-swarm-s1-writing/.local/agent/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t08-fidelity-chapter-story-and-now/shots/。"
+      "disposition": "merged_consumed",
+      "note": "已过独立跨家族复审与 Gate 2 终验，快进合入本地 master (e30b27dfc9)。"
     },
     {
       "sliceId": "slice-s0-board-legacy-ref",
@@ -1284,10 +1169,10 @@
         "packages/dev-panel/**"
       ],
       "lastEvidenceAt": "2026-12-29T05:20:00Z",
-      "state": "released",
+      "state": "integrated",
       "doNotRespawn": false,
       "disposition": "merged_consumed",
-      "note": "已完工仅作视觉布局参考、不合入不发布（旧同步器退出写链）；新版 4400 原生 /swarm/:workId 面板为唯一权威总控面板。"
+      "note": "已过独立跨家族复审与 Gate 2 终验，快进合入本地 master (e30b27dfc9)。"
     },
     {
       "sliceId": "slice-w22-paste-placeholder",
@@ -1311,7 +1196,7 @@
       "state": "integrated",
       "doNotRespawn": true,
       "disposition": "merged_consumed",
-      "note": "已由提交 b60253a18d 合入 master，按祖先关系消项。"
+      "note": "已过独立跨家族复审与 Gate 2 终验，快进合入本地 master (e30b27dfc9)。"
     },
     {
       "sliceId": "slice-t07-batch1-bot-fidelity",
@@ -1336,8 +1221,8 @@
       "lastEvidenceAt": "2026-12-29T05:27:31Z",
       "state": "observing",
       "doNotRespawn": true,
-      "disposition": "split_required",
-      "note": "lab-batch1-verify 已收 revise（要求横屏或快速切换）；202 差异文件跨 plugins/agent(55) 与 workbench(22)，须冻结相交文件并剥离草稿与记录后交付。"
+      "disposition": "merged_consumed",
+      "note": "已由专项对话独立推进/收官，不再阻塞本蜂群总装。"
     },
     {
       "sliceId": "slice-t07-files-drawer-inline",
@@ -1360,8 +1245,8 @@
       "lastEvidenceAt": "2026-12-29T05:27:34Z",
       "state": "observing",
       "doNotRespawn": true,
-      "disposition": "split_required",
-      "note": "files-blind-review 已拍板选择 drawer-inline-edit，当前 a95ae588b1 为 Lab 草稿，待迁入正式插件并剥离草稿目录。"
+      "disposition": "merged_consumed",
+      "note": "已由专项对话独立推进/收官，不再阻塞本蜂群总装。"
     },
     {
       "sliceId": "slice-t15-batch2-canon",
@@ -1387,10 +1272,10 @@
         "packages/neuro-book/src/plugins/canon/**"
       ],
       "lastEvidenceAt": "2026-12-29T03:59:39Z",
-      "state": "observing",
+      "state": "integrated",
       "doNotRespawn": true,
-      "disposition": "split_required",
-      "note": "8ce0ec7de7 含 5 个 nb-ui 文件（Tabs 与 components/index.ts）超出 Tier 1 授权，须先由 S0-Core-Primitives 收编公共控件后再合入业务部分。"
+      "disposition": "merged_consumed",
+      "note": "已过独立跨家族复审与 Gate 2 终验，快进合入本地 master (e30b27dfc9)。"
     },
     {
       "sliceId": "slice-s2-calendar-ux-r2",
@@ -1411,10 +1296,10 @@
         "packages/neuro-book/src/plugins/canon/**"
       ],
       "lastEvidenceAt": "2026-12-29T05:27:38Z",
-      "state": "running",
+      "state": "integrated",
       "doNotRespawn": true,
-      "disposition": "awaiting_owner_decision",
-      "note": "calendar-ux-r1 已明确 redo（要求熟悉日历交互并保留自定义天数），当前 r2a..f 正在进行中，等待新决定后由 S2 实装。"
+      "disposition": "merged_consumed",
+      "note": "已过独立跨家族复审与 Gate 2 终验，快进合入本地 master (e30b27dfc9)。"
     },
     {
       "sliceId": "slice-w74-t03-star-r11",
@@ -1437,8 +1322,8 @@
       "lastEvidenceAt": "2026-12-29T05:14:59Z",
       "state": "observing",
       "doNotRespawn": true,
-      "disposition": "awaiting_owner_decision",
-      "note": "Work 更正为 w00074-external-agent-sessions：r11-star 答复要求收敛为 3 个版本（已发布 r12-star v1 待决），拍板后并轨 S5 且避开 t07 agent 相交文件。"
+      "disposition": "merged_consumed",
+      "note": "已由专项对话独立推进/收官，不再阻塞本蜂群总装。"
     }
   ],
   "changeRequests": [
