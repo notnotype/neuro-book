@@ -3,7 +3,7 @@
 import {computed, nextTick, onMounted, ref} from "vue";
 
 import "@notnotype/nb-markdown/markdown.css";
-import {Badge, Button, IconButton, Input, Popover, SearchSelect, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Badge, Button, ChoiceGroup, IconButton, Input, Popover, SearchSelect} from "@notnotype/nb-ui/components";
 import type {SearchSelectOption} from "@notnotype/nb-ui/components";
 import {imageDress, imageHome, imageIdea, imageShy, imageThink, imageUniform, portraitSrc} from "./images";
 
@@ -104,7 +104,7 @@ const INTENTS = [{value: "setting", label: "一直是这样"}, {value: "plot", l
                     </ul>
                     <p class="look-view__path">{{ picked }}</p>
                     <Input v-model="caption" size="sm" placeholder="图片的说明" aria-label="图片的说明" />
-                    <SegmentedControl v-model="intent" size="sm" :options="INTENTS" aria-label="这次改的是什么" />
+                    <ChoiceGroup v-model="intent" size="sm" :options="INTENTS" aria-label="这次改的是什么" />
                     <div class="flex justify-end gap-2">
                         <Button size="sm" variant="ghost" @click="picking = false">取消</Button>
                         <Button size="sm" variant="primary" @click="picking = false">保存</Button>
@@ -156,7 +156,7 @@ const INTENTS = [{value: "setting", label: "一直是这样"}, {value: "plot", l
             <div class="look-view__picker" data-wearing-editor>
                 <p class="look-view__picker-title">现在穿的</p>
                 <SearchSelect v-model="wearDraft" size="sm" :filter="false" :options="wearOptions" :selected-label="wearDraft" aria-label="现在穿的" placeholder="从衣柜里选，或者直接写" @search="(word: string) => (wearQuery = word)" />
-                <SegmentedControl v-model="wearIntent" size="sm" :options="INTENTS" aria-label="这次改的是什么" />
+                <ChoiceGroup v-model="wearIntent" size="sm" :options="INTENTS" aria-label="这次改的是什么" />
                 <p class="look-view__route">{{ wearIntent === "setting" ? "改的是初值" : "在第 3 章末尾记一条变更" }}<br />{{ wearIntent === "setting" ? "" : "之后各章读到的都是新的值" }}</p>
                 <div class="flex justify-end gap-2">
                     <Button size="sm" variant="ghost" @click="wearAnchor = null">取消</Button>

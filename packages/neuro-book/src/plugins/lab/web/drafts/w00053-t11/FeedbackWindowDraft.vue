@@ -10,6 +10,7 @@ import {
     Badge,
     Button,
     Checkbox,
+    ChoiceGroup,
     CodeBlock,
     Collapsible,
     CollapsibleCard,
@@ -19,16 +20,15 @@ import {
     FloatingWindow,
     IconButton,
     Input,
-    SegmentedControl,
     Tabs,
     Textarea,
 } from "@notnotype/nb-ui/components";
 import type {
     BadgeTone,
+    ChoiceGroupOption,
+    ChoiceGroupValue,
     CodeBlockLine,
     DropdownMenuItemData,
-    SegmentedControlOption,
-    SegmentedControlValue,
     TabsItem,
 } from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
@@ -246,7 +246,7 @@ const tabItems = computed<TabsItem[]>(() => [
     {value: "issues", label: t.value.tabs.issues, count: props.state.issueReports.reports.length, id: `${baseId}-tab-issues`, controls: `${baseId}-panel-issues`, disabled: props.submitting},
 ]);
 
-const categoryOptions = computed<SegmentedControlOption[]>(() =>
+const categoryOptions = computed<ChoiceGroupOption[]>(() =>
     FEEDBACK_CATEGORIES.map((value) => ({value, label: t.value.categories[value]})),
 );
 
@@ -436,7 +436,7 @@ function patchActive(patch: DraftPatch, fromTextInput = false): void {
     emit("edit-draft", activeDraft.value.id, patch);
 }
 
-function onCategoryChange(value: SegmentedControlValue): void {
+function onCategoryChange(value: ChoiceGroupValue): void {
     if (value === "problem" || value === "suggestion" || value === "other") {
         patchActive({category: value as FeedbackCategory});
     }
@@ -605,7 +605,7 @@ function splitIssueSegments(message: string): TextSegment[] {
                             data-compose-view="edit"
                         >
                             <div class="fb-compose__top">
-                                <SegmentedControl
+                                <ChoiceGroup
                                     :model-value="activeDraft.category"
                                     :options="categoryOptions"
                                     size="sm"

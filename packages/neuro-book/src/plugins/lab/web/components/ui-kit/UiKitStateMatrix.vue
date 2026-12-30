@@ -7,7 +7,7 @@
  * 宽度不够五列时每一行折成一块、各格自带列名（按容器宽度，不按视口：这块会被放进 Lab 的窄画布）。
  */
 import {reactive} from "vue";
-import {Button, Checkbox, IconButton, Input, NumberInput, RadioGroup, SegmentedControl, Select, Slider, Switch} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, ChoiceGroup, IconButton, Input, NumberInput, RadioGroup, Select, Slider, Switch} from "@notnotype/nb-ui/components";
 import type {ButtonVariant, SelectOption} from "@notnotype/nb-ui/components";
 
 const buttonColumns = ["常态", "进行中", "停用"] as const;
@@ -39,7 +39,7 @@ const value = reactive({
     checkRest: false, checkOn: true, checkMixed: "indeterminate" as boolean | "indeterminate", checkInvalid: false,
     inputRest: "", inputOn: "钟楼未响", inputInvalid: "钟楼未响钟楼未响钟楼未响",
     selectRest: "", selectOn: "zh-CN", selectInvalid: "",
-    segmentRest: "song", segmentOn: "kai", segmentInvalid: "hei",
+    choiceRest: "" as string | null, choiceOn: "kai", choiceInvalid: "hei",
     numberRest: "14", numberOn: "16", numberInvalid: "130",
     sliderRest: 18, sliderOn: 22,
 });
@@ -129,13 +129,13 @@ const value = reactive({
                 <div class="kit-cell"><span class="kit-cap">出错</span><Select v-model="value.selectInvalid" :options="languages" placeholder="界面语言" invalid aria-label="下拉出错" /></div>
             </div>
 
-            <div class="kit-row" data-kit-row="segmented">
-                <span class="kit-label">分段</span>
-                <div class="kit-cell"><span class="kit-cap">常态</span><SegmentedControl v-model="value.segmentRest" :options="faces" size="md" aria-label="分段常态" /></div>
-                <div class="kit-cell"><span class="kit-cap">已选</span><SegmentedControl v-model="value.segmentOn" :options="faces" size="md" aria-label="分段已选" /></div>
-                <div class="kit-cell"><span class="kit-cap">停用</span><SegmentedControl model-value="song" :options="faces" size="md" disabled aria-label="分段停用" /></div>
-                <div class="kit-cell"><span class="kit-cap">只读</span><SegmentedControl model-value="song" :options="faces" size="md" readonly aria-label="分段只读" /></div>
-                <div class="kit-cell"><span class="kit-cap">出错</span><SegmentedControl v-model="value.segmentInvalid" :options="faces" size="md" invalid aria-label="分段出错" /></div>
+            <div class="kit-row" data-kit-row="choice">
+                <span class="kit-label">选块</span>
+                <div class="kit-cell"><span class="kit-cap">常态</span><ChoiceGroup v-model="value.choiceRest" :options="faces" size="md" aria-label="选块常态" /></div>
+                <div class="kit-cell"><span class="kit-cap">已选</span><ChoiceGroup v-model="value.choiceOn" :options="faces" size="md" aria-label="选块已选" /></div>
+                <div class="kit-cell"><span class="kit-cap">停用</span><ChoiceGroup model-value="song" :options="faces" size="md" disabled aria-label="选块停用" /></div>
+                <div class="kit-cell"><span class="kit-cap">只读</span><ChoiceGroup model-value="song" :options="faces" size="md" readonly aria-label="选块只读" /></div>
+                <div class="kit-cell"><span class="kit-cap">出错</span><ChoiceGroup v-model="value.choiceInvalid" :options="faces" size="md" invalid aria-label="选块出错" /></div>
             </div>
 
             <div class="kit-row" data-kit-row="number">

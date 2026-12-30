@@ -3,7 +3,7 @@
 import {computed, onMounted, ref} from "vue";
 
 import "@notnotype/nb-markdown/markdown.css";
-import {Button, IconButton, Input, Popover, SearchSelect, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, IconButton, Input, Popover, SearchSelect, Textarea} from "@notnotype/nb-ui/components";
 import type {SearchSelectOption} from "@notnotype/nb-ui/components";
 
 import EntryPicker from "nbook/plugins/canon/web/components/entries/EntryPicker.vue";
@@ -167,7 +167,7 @@ const REMOVED = ["身高"];
                                     />
                                     <EntryPicker v-else-if="fact.kind === 'ref'" v-model="refValue" :results="refResults" selected-name="对策委员会魔法少女部" :create-kind="fact.target" :aria-label="fact.label" @search="searchRef" />
                                     <Input v-else v-model="draft" size="sm" :aria-label="fact.label" />
-                                    <SegmentedControl v-model="intent" size="sm" :options="INTENTS" aria-label="这次改的是什么" />
+                                    <ChoiceGroup v-model="intent" size="sm" :options="INTENTS" aria-label="这次改的是什么" />
                                     <p class="character-view__route">{{ route }}<br />{{ impact }}</p>
                                     <div class="flex justify-end gap-2">
                                         <Button size="sm" variant="ghost" @click="close()">取消</Button>
@@ -228,7 +228,7 @@ const REMOVED = ["身高"];
                     <div v-if="editing === passage.id" class="character-view__lifted" :data-passage-editor="passage.id">
                         <Textarea v-model="draft" autosize :rows="3" :aria-label="passage.label" />
                         <div class="flex flex-wrap items-center gap-2">
-                            <SegmentedControl v-model="intent" size="sm" :options="INTENTS" aria-label="这次改的是什么" />
+                            <ChoiceGroup v-model="intent" size="sm" :options="INTENTS" aria-label="这次改的是什么" />
                             <span class="character-view__route flex-1">{{ route }}</span>
                             <Button size="sm" variant="ghost" @click="close()">取消</Button>
                             <Button size="sm" variant="primary" @click="close()">保存</Button>

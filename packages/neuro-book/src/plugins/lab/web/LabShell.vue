@@ -4,9 +4,9 @@ import {Value} from "typebox/value";
 import {useRouter} from "vue-router";
 import {
     Select as NbSelect,
-    SegmentedControl as NbSegmentedControl,
+    ViewSwitch as NbViewSwitch,
 } from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption, SegmentedControlValue, SelectOption} from "@notnotype/nb-ui/components";
+import type {SelectOption, ViewSwitchOption, ViewSwitchValue} from "@notnotype/nb-ui/components";
 import type {Component} from "vue";
 import LabNavPanel from "./LabNavPanel.vue";
 import LabToolbar from "./LabToolbar.vue";
@@ -128,17 +128,17 @@ const scene = computed(() => fixture.value?.scenes.find((item) => item.id === se
 const fixtureSlots = computed(() => fixture.value?.slots ?? []);
 
 /*
- * 场景摆在中栏工具条上，用 SegmentedControl；右栏的分区导航用 Tabs。两者不是同一件事：
+ * 场景摆在中栏工具条上，用 ViewSwitch；右栏的分区导航用 Tabs。两者不是同一件事：
  *
  *   Tabs 换的是「看哪一份内容」——下面接着一整块面板，选中项用底部指示线钉在那块面板上，
  *        条目数会变、可以带计数、放不下就横向滚。
- *   SegmentedControl 换的是「同一份内容的哪个状态」——一个自带底座的紧凑控件，
- *        选项固定等分、指示块滑动，放在工具条上和旁边的按钮同一档高度。
+ *   ViewSwitch 换的是「同一份内容的哪个状态」——无底槽浮起选块的紧凑控件，
+ *        放在工具条上和旁边的按钮同一档高度。
  *
  * 场景正是后者：画布还是那块画布，只是换一组假数据。原来它是右栏的一个 tab，
  * 于是「换场景」这个动作离它作用的画布隔着半个屏幕。
  */
-// 分段控件与下拉控件共用这一份：值一律是字符串 id，因此两种控件都能直接吃。
+// 视图切换与下拉控件共用这一份：值一律是字符串 id，因此两种控件都能直接吃。
 const sceneOptions = computed<Array<{value: string; label: string}>>(() =>
     (fixture.value?.scenes ?? []).map((item) => ({value: item.id, label: item.label})));
 
@@ -202,7 +202,7 @@ const zoomOptions: SelectOption[] = labZooms.map((value) => ({
 }));
 const zoomValue = computed(() => Number(canvasZoom.value) || 1);
 
-const presetOptions: SegmentedControlOption[] = [
+const presetOptions: ViewSwitchOption[] = [
     {value: "free", label: "随窗口"},
     {value: "tablet", label: "平板"},
     {value: "phone", label: "手机"},
@@ -479,7 +479,7 @@ onBeforeUnmount(() => {
 
 // ——— 场景 ———
 
-function applyPreset(value: SegmentedControlValue): void {
+function applyPreset(value: ViewSwitchValue): void {
     const size = typeof value === "string" ? presetSizes[value] : undefined;
     if (!size) {
         return;
@@ -735,7 +735,7 @@ watch([sceneInput, canvasWidth, canvasHeight], () => {
                                 aria-label="场景"
                             />
                         </label>
-                        <NbSegmentedControl
+                        <NbViewSwitch
                             v-else-if="sceneOptions.length > 1"
                             v-model="selectedScene"
                             :options="sceneOptions"
@@ -750,14 +750,14 @@ watch([sceneInput, canvasWidth, canvasHeight], () => {
                         **画布里**的（宽度、画布底、缩放）。视口预设原来在顶栏，可它只改画布，
                         于是看组件的四个旋钮分居两条栏，找一个要跳两个地方。
 
-                        SegmentedControl 自带边框与内衬底，外面不能再套 Toolbar：那是第二层容器，
+                        ViewSwitch 直接排开，外面不需要再套 Toolbar 容器，
                         而一个只装一件东西的工具栏也不是工具栏。
 
                         这几个是这条栏上唯一不可替代的东西，所以它们 shrink-0；空间不够时先牺牲
                         左边的名字与别名、再收窄场景下拉（见样式里的容器查询），它们不参与让位。
                     -->
                     <div class="lab-bar__controls flex min-w-0 flex-wrap items-center gap-2">
-                        <NbSegmentedControl
+                        <NbViewSwitch
                             size="xs"
                             :options="presetOptions"
                             :model-value="activePreset"

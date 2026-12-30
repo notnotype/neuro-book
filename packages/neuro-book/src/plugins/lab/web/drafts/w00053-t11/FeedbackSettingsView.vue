@@ -6,8 +6,8 @@
  * 2. 邀请我参加问卷（Switch）
  * 3. 当前问卷列表（照旧）
  */
-import {Badge, Button, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
-import type {BadgeTone, SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {Badge, Button, ChoiceGroup, Switch} from "@notnotype/nb-ui/components";
+import type {BadgeTone, ChoiceGroupOption, ChoiceGroupValue} from "@notnotype/nb-ui/components";
 import {computed, useId} from "vue";
 
 import type {SettingsService} from "nbook/shared/settings";
@@ -52,13 +52,13 @@ const surveysGroupId = useId();
 
 const {invites} = draftFeedbackSettings.settings;
 
-const issueOptions = computed<SegmentedControlOption[]>(() => [
+const issueOptions = computed<ChoiceGroupOption[]>(() => [
     {value: "auto", label: t.value.issues.autoSend},
     {value: "never", label: t.value.issues.neverSend},
 ]);
 
-/** 没问过时传 null，使 SegmentedControl 两个选项都不选中。 */
-const issueControlValue = computed<SegmentedControlValue>(() =>
+/** 没问过时传 null，使 ChoiceGroup 两个选项都不选中。 */
+const issueControlValue = computed<ChoiceGroupValue>(() =>
     props.issueSetting === "unasked" ? null : props.issueSetting,
 );
 
@@ -76,7 +76,7 @@ const surveyBadges: Record<Exclude<PrototypeSurveyState, "open">, {tone: BadgeTo
     unconfirmed: {tone: "neutral", key: "unconfirmed"},
 };
 
-function onIssueChange(value: SegmentedControlValue): void {
+function onIssueChange(value: ChoiceGroupValue): void {
     if (value === "auto" || value === "never") {
         emit("choose-issue-setting", value);
     }
@@ -103,7 +103,7 @@ function tailKey(item: PrototypeSurveyItem): string {
                 :title="t.settings.issueRowTitle"
                 :description="issueReasonText"
             >
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="issueControlValue"
                     :options="issueOptions"
                     size="sm"
