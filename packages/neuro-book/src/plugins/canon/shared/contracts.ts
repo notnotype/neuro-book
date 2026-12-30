@@ -650,11 +650,30 @@ export const canonClientKey: ServiceKey<CanonClient> = defineServiceKey<CanonCli
  */
 export const canonReadsKey: ServiceKey<CanonReads> = defineServiceKey<CanonReads>("nbook.canon/reads");
 
+/** 一拍在这一章正文里的原句：`paragraph` 从 1 数（去掉首尾空白仍不为空的行），`offset` 是去掉首尾空白后的段内位置。 */
+export interface ChapterBeatSpot {
+    readonly paragraph: number;
+    readonly offset: number;
+    readonly quote: string;
+}
+
+/** 目录里的一拍。 */
+export interface ChapterBeat {
+    /** 这次讲述的 id；同一拍在两章里讲是两个。 */
+    readonly id: string;
+    readonly text: string;
+    readonly written: boolean;
+    /** 正文里的原句；没写、来源没给时没有。 */
+    readonly spot?: ChapterBeatSpot;
+}
+
 /** 目录里一章的拍：`beats` 是这一章讲的拍数，`written` 是正文里找得到的拍数，`line` 是各拍连成的一行微摘。 */
 export interface ChapterDigest {
     readonly beats: number;
     readonly written: number;
     readonly line: string;
+    /** 逐拍的清单，按讲述先后；来源只给得出数时没有，目录就只画拍数。 */
+    readonly list?: readonly ChapterBeat[];
 }
 
 /** 微摘的来源（剧情插件）：`digests()` 按章 id 给，读得到响应式的状态；`want()` 是目录看得见了，来源据此开始读。 */

@@ -1,5 +1,5 @@
 /**
- * “剧情”分节的入口（docs/specs/plot/author-ui.md 输出 1）：上面两张画布，下面五张核查的表，都是一行一项，与每一行此刻写什么。
+ * “剧情”分节的入口（docs/specs/plot/author-ui.md 输出 1）：两张画布、一条待定、四张核查的表，与每一处此刻写什么。
  * 都是数据与纯函数，组件（`components/PlotNavView.vue`）只负责画，点了打开什么由浏览器入口接。
  */
 
@@ -62,6 +62,28 @@ export interface AuditLine {
     readonly warning: boolean;
     /** 行尾的数用警告色：只有它数的就是要处理的那件事时才用。 */
     readonly countWarning: boolean;
+}
+
+/** “章节编排”入口上的小图：前几章各一列，每列按这一章的拍数排格，写了的实、没写的淡。 */
+export interface ArrangeSketch {
+    readonly chapters: number;
+    readonly columns: readonly {readonly beats: number; readonly written: number}[];
+}
+
+/** 小图最多画几列、一列最多几格；两拍并一格。 */
+const SKETCH_COLUMNS = 5;
+const SKETCH_CELLS = 7;
+
+export function arrangeSketch(chapters: readonly {readonly id: string}[], digests: ReadonlyMap<string, {readonly beats: number; readonly written: number}>): ArrangeSketch {
+    return {chapters: chapters.length, columns: chapters.slice(0, SKETCH_COLUMNS).map(({id}) => ({beats: digests.get(id)?.beats ?? 0, written: digests.get(id)?.written ?? 0}))};
+}
+
+/** 一列画几格、几格是实的。 */
+export function sketchCells({beats, written}: ArrangeSketch["columns"][number]): readonly boolean[] {
+    const cells = Math.min(SKETCH_CELLS, Math.ceil(beats / 2));
+    // 全写完的一列都实：单数拍时最后半格也算。
+    const solid = written === beats ? cells : Math.floor(written / 2);
+    return Array.from({length: cells}, (_, at) => at < solid);
 }
 
 /** 画布一行名字下面的那一句：因果网写这条线上有几拍（没有时说它管什么），章节编排只说它管什么。 */

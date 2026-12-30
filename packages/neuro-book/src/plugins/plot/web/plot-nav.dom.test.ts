@@ -27,7 +27,7 @@ import {descriptor} from "../plugin";
 import {addRow, drafts} from "../testing/world";
 import PlotNavView from "./components/PlotNavView.vue";
 import type {AuditStats} from "./nav-items";
-import {CAUSAL_NET_PAGE, DECISIONS_PAGE, GOALS_PAGE, OPEN_CAUSAL_NET_COMMAND, OPEN_GOALS_COMMAND, PLOT_NAV_VIEW, plotBrowserPlugin} from "./plugin";
+import {CAUSAL_NET_PAGE, DECISIONS_PAGE, GOALS_PAGE, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_GOALS_COMMAND, PLOT_NAV_VIEW, plotBrowserPlugin} from "./plugin";
 import {plotCatalogs} from "./text";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
@@ -51,7 +51,7 @@ afterEach(async () => {
 });
 
 const notes = (wrapper: ReturnType<typeof mount>): string[] => wrapper.findAll("[data-plot-nav-note]").map((note) => note.text());
-const IDLE = ["理清各拍的前因后果", "把拍排进各章", "按历法核对事件先后", "记录埋下与回收的伏笔", "核对角色知情范围与误信", "记下尚未拍板的剧情约束", "汇总各人物当前行动目标"];
+const IDLE = ["理清各拍的前因后果", "把拍排进各章", "记下尚未拍板的剧情约束", "按历法核对事件先后", "记录埋下与回收的伏笔", "核对角色知情范围与误信", "汇总各人物当前行动目标"];
 
 describe("接在世界服务上", () => {
     it("新书都写说明句、没有计数；别处写入以后，看得见的分节换成现状，待定进标题的计数", async () => {
@@ -60,13 +60,13 @@ describe("接在世界服务上", () => {
         await venue.window("mine", [standIn.plugin, definitionAt("browser", descriptor, plotBrowserPlugin)]);
         const other = await venue.window("other");
         const {declaration, implementation} = standIn.view(PLOT_NAV_VIEW);
-        expect(declaration).toMatchObject({container: STORY_VIEW_CONTAINER, location: "sidebar", order: 0, weight: 5, collapsed: false, layout: "scroll"});
+        expect(declaration).toMatchObject({container: STORY_VIEW_CONTAINER, location: "sidebar", order: 0, weight: 3.5, collapsed: false, layout: "scroll"});
 
         const context: ViewContext = {id: PLOT_NAV_VIEW, generation: 1, visible: ref(true), location: ref("sidebar")};
         const wrapper = mount(await implementation.load(), {props: {context}, global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
         await waitUntil("入口出来", () => wrapper.findAll("[data-plot-nav-item]").length === 7);
-        expect(wrapper.findAll("[data-plot-nav-item] .plot-nav__name").map((name) => name.text())).toEqual(["因果网", "章节编排", "时间轴", "伏笔账本", "谁知道什么", "待定与约束", "目标表"]);
+        expect(wrapper.findAll("[data-plot-nav-item]").map((item) => item.attributes("aria-label"))).toEqual(["因果网", "章节编排", "待定与约束", "时间轴", "伏笔账本", "谁知道什么", "目标表"]);
         expect(notes(wrapper)).toEqual(IDLE);
         expect(implementation.badge!()).toBeNull();
 
@@ -79,14 +79,15 @@ describe("接在世界服务上", () => {
         await publish(other.canon, [{ref: {kind: "change", id: "tmp:c1"}, after: drafts.change("tmp:c1", {kind: "chapter", chapter: "1", key: 1}, {patches: [addRow(ids["tmp:xia"]!, ids["tmp:brother"]!, {程度: "misbelieves", 他以为的: "不是"})]})}]);
         await publish(other.canon, [{ref: {kind: "decision", id: "tmp:d"}, after: {id: "tmp:d", text: "父母什么时候回来", status: "pending", about: [{kind: "entry", id: ids["tmp:brother"]!}], hints: []}}]);
         await waitUntil("五行核查都是现状", () => notes(wrapper).slice(2).every((note) => /\d/u.test(note)), {timeoutMs: 10_000});
-        expect(notes(wrapper)).toEqual(["1 拍的前因后果", "把拍排进各章", "1 拍待落格", "1 条未回收", "1 个秘密 · 1 处角色误信", "1 条待定", "1 项人物阶段目标"]);
+        expect(notes(wrapper)).toEqual(["1 拍的前因后果", "把拍排进各章", "1 条待定", "1 拍待落格", "1 条未回收", "1 个秘密 · 1 处角色误信", "1 项人物阶段目标"]);
+        await waitUntil("章节编排写出真实章数", () => wrapper.findAll("[data-plot-nav-canvas-count]").map((count) => count.text()).join("|") === "1 拍|1 章");
         expect(implementation.badge!()).toBe(1);
     });
 });
 
 describe("分节的内容", () => {
     const stats: AuditStats = {timeline: null, ledger: null, secrets: null, goals: null, decisions: {pending: 3, overdue: 1, decided: 0}};
-    const show = (props: Partial<{stats: AuditStats; bound: boolean; activePage: string}> = {}) => {
+    const show = (props: Partial<InstanceType<typeof PlotNavView>["$props"]> = {}) => {
         const wrapper = mount(PlotNavView, {props: {stats, bound: true, activePage: "", ...props}, global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
         return wrapper;
@@ -114,10 +115,39 @@ describe("分节的内容", () => {
         expect(current()).toEqual([]);
     });
 
-    it("只有有数的行画行尾的数；超期的用警告色", () => {
-        const counts = show().findAll("[data-plot-nav-count]");
+    it("只有有数的画行尾的数；待定那一条直接写出超期几条，用警告色；没有超期时是常态", async () => {
+        const wrapper = show();
+        const counts = wrapper.findAll("[data-plot-nav-count]");
         expect(counts.map((count) => count.text())).toEqual(["3"]);
         expect(counts[0]!.attributes("data-warning")).toBe("");
+        const row = () => wrapper.get('[data-plot-nav-item="decisions"]').element.closest<HTMLElement>("[data-warning]");
+        expect(row()?.textContent).toContain("1 条已超期");
+        await wrapper.setProps({stats: {...stats, decisions: {pending: 0, overdue: 0, decided: 2}}});
+        expect(row()).toBeNull();
+        expect(wrapper.findAll("[data-plot-nav-count]")).toHaveLength(0);
+    });
+
+    it("章节编排的小图按各章真实的拍数排格，写了的是实的", () => {
+        const wrapper = show({arrange: {chapters: 149, columns: [{beats: 13, written: 9}, {beats: 2, written: 0}, {beats: 3, written: 3}]}});
+        const columns = new Map<string, boolean[]>();
+        for (const cell of wrapper.findAll('[data-plot-nav-item="arrange"] rect')) columns.set(cell.attributes("x")!, [...(columns.get(cell.attributes("x")!) ?? []), cell.classes().includes("plot-nav__cell--written")]);
+        expect([...columns.values()].map((cells) => [cells.length, cells.filter(Boolean).length])).toEqual([[7, 4], [1, 0], [2, 2]]);
+        expect(wrapper.findAll("[data-plot-nav-canvas-count]").map((count) => count.text())).toEqual(["", "149 章"]);
+    });
+
+    it("收成标题行：头上留“剧情”与三个直达入口，点了打开主画布；展开时没有这几个入口", async () => {
+        const title = document.createElement("span");
+        const end = document.createElement("div");
+        document.body.append(title, end);
+        const wrapper = show({headSlots: {title, end}, collapsed: true});
+        const quick = () => [...end.querySelectorAll<HTMLButtonElement>("[data-plot-nav-quick-item]")];
+        expect(title.textContent).toBe("剧情");
+        expect(quick().map((item) => item.textContent)).toEqual(["因果网", "编排", "待定 3"]);
+        quick()[0]!.click();
+        quick()[2]!.click();
+        expect(wrapper.emitted("open")).toEqual([[OPEN_CAUSAL_NET_COMMAND], [OPEN_DECISIONS_COMMAND]]);
+        await wrapper.setProps({collapsed: false});
+        expect(quick()).toHaveLength(0);
     });
 
     it("没有打开作品：只有一句话，没有点了没用的入口", () => {

@@ -12,7 +12,7 @@ const subject = useLabSubject<typeof PlotNavView>(() => props.input, ["open", "o
 </script>
 
 <template>
-    <div class="w-full max-w-[275px] bg-[var(--bg-sidebar)] py-2">
+    <div class="w-full bg-[var(--bg-sidebar)] py-2">
         <PlotNavView data-lab-subject v-bind="subject.bindings.value" />
     </div>
 </template>

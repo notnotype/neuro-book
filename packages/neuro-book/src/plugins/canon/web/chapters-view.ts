@@ -6,8 +6,8 @@
  * 改章与卷交给剧情插件登记的来源（`chapter-edits.ts`），没有来源时目录只读；改名、删除会动编辑器里开着的那一份，先与编辑器的文档
  * 协调器商量好再写（`DocumentCoordinator`），不然编辑器看见的是“文件没了”，下一次保存又把旧文件建回来。
  *
- * 字数不是世界的数据，来自正文文件（`chapter-words.ts`）；卷头与底栏要合计，所以每一章都读，当前章与展开着的卷先读。微摘由剧情插件
- * 经 `chapter-digests.ts` 给。用渲染函数写，同设定视图的宿主。
+ * 字数不是世界的数据，来自正文文件（`chapter-words.ts`）；卷头与底栏要合计，所以每一章都读，当前章与展开着的卷先读。拍点与微摘由剧情
+ * 插件经 `chapter-digests.ts` 给。用渲染函数写，同设定视图的宿主。
  */
 
 import {computed, defineComponent, h, shallowRef, watch} from "vue";
@@ -18,10 +18,12 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import type {DocumentCoordinator} from "nbook/plugins/editor/shared/contracts";
 import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 
-import type {ChapterDigest, ChapterEditOutcome} from "../shared/contracts";
+import type {ChapterBeat, ChapterDigest, ChapterEditOutcome} from "../shared/contracts";
 import type {ChapterEditRegistry} from "./chapter-edits";
 import type {ChaptersEditor} from "./components/chapters/chapters-edit";
 import {buildOutline, chapterOfAddress, chaptersToRead} from "./components/chapters/chapters-outline";
+import type {ChaptersTools} from "./components/chapters/chapters-tools";
+import type {ChaptersDensity} from "./components/chapters/chapters-tree";
 import type {ChapterDigestRegistry} from "./chapter-digests";
 import type {ChapterWords, WordCount} from "./chapter-words";
 import {useCanonText} from "./text";
@@ -34,12 +36,11 @@ import {writeBlocked} from "./writable";
 export interface ChaptersViewState {
     /** 收起的卷的键（`chapters-outline.ts` 的 `OutlineGroup.key`）；其余都展开。 */
     readonly collapsed: ShallowRef<readonly string[]>;
-    /** 每章都带一行微摘；为假是紧凑的书目，只有当前章带。 */
-    readonly outlined: ShallowRef<boolean>;
+    readonly density: ShallowRef<ChaptersDensity>;
 }
 
 export function chaptersViewState(): ChaptersViewState {
-    return {collapsed: shallowRef([]), outlined: shallowRef(false)};
+    return {collapsed: shallowRef([]), density: shallowRef("beats")};
 }
 
 export interface ChaptersViewHostOptions {
@@ -48,6 +49,10 @@ export interface ChaptersViewHostOptions {
     readonly state: ChaptersViewState;
     /** 打开这一章的正文（`web/plugin.ts` 的 `openChapter`）；`focus` 缺省为真，正文读出来后焦点交过去。找不到正文文件时为 false。 */
     readonly open: (chapter: string, aside?: boolean, focus?: boolean, mode?: "preview" | "permanent") => Promise<boolean>;
+    /** 打开这一章并跳到一拍：已写的定位到正文里的原句，没写的把光标放到末尾。不给时只打开这一章。 */
+    readonly openBeat?: (chapter: string, beat: ChapterBeat) => Promise<boolean>;
+    /** 全书查找、导出、浮动与最大化；在渲染里调，读公开状态会自动重算。 */
+    readonly tools?: () => ChaptersTools | null;
     /** 这一章的正文文件的地址；没有文件时为 null。 */
     readonly addressOf?: (chapter: string) => Promise<string | null>;
     /** 打开这份正文的版本历史；不给时章的菜单里没有这一项。 */
@@ -119,6 +124,12 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 options.failed?.(text("chapterOutline.openFailed"), text("chapterOutline.openFailedHint"));
             };
 
+            const openBeat = async (chapter: string, beat: ChapterBeat): Promise<void> => {
+                if (options.openBeat === undefined) return open(chapter, false, true, "preview");
+                if (await options.openBeat(chapter, beat)) return;
+                options.failed?.(text("chapterOutline.openFailed"), text("chapterOutline.openFailedHint"));
+            };
+
             const versions = async (chapter: string): Promise<void> => {
                 const address = await addressOf(chapter);
                 if (address === null) options.failed?.(text("chapterOutline.openFailed"), text("chapterOutline.openFailedHint"));
@@ -187,7 +198,8 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 collapsed: state.collapsed.value,
                 counts: counts.value,
                 digests: digests.value,
-                outlined: state.outlined.value,
+                density: state.density.value,
+                tools: options.tools?.() ?? null,
                 active: active.value,
                 todayAdded: options.todayAdded?.() ?? null,
                 headSlots: head?.slots.value ?? null,
@@ -204,8 +216,9 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 versions: options.versions !== undefined,
                 onVersions: (chapter: string) => void versions(chapter),
                 onRefused: (title: string, message: string) => options.failed?.(title, message),
-                "onUpdate:outlined": (value: boolean) => {
-                    state.outlined.value = value;
+                onBeat: (chapter: string, beat: ChapterBeat) => void openBeat(chapter, beat),
+                "onUpdate:density": (value: ChaptersDensity) => {
+                    state.density.value = value;
                 },
                 onRetry: retry,
             });

@@ -4,7 +4,7 @@
  * - 发布公开状态 `nbook.search/projectBound` 与 `nbook.search/hasSession`；
  * - 注册 `search` 命令域下的 4 条命令（`expose.agent: "never"`，`nbook.search.open` 默认键位 `Mod+Shift+F`，避开 `Mod+Shift+H`）；
  * - 挂载 `workbench.overlays` 居中双栏光学大浮窗（`SearchDialog`）与 `editor.pages` 独立侧边对照检索页（`SearchPage`，`nbook.search.page`），两者共享同一会话控制器；
- * - 向标题栏“编辑”菜单与写作景/IDE“章节”视图标题栏贡献检索入口。
+ * - 向标题栏“编辑”菜单贡献检索入口；章节目录的“更多”与查找底栏由 canon 执行这里的命令。
  */
 
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
@@ -12,7 +12,6 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {Type} from "typebox";
 import {computed, defineComponent, h} from "vue";
 
-import {CANON_CHAPTERS_VIEW_ID} from "nbook/plugins/canon/shared/contracts";
 import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {documentCoordinatorKey, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
@@ -24,12 +23,10 @@ import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {
     WORKBENCH_OVERLAYS_POINT,
     WORKBENCH_TITLEBAR_MENU_POINT,
-    WORKBENCH_VIEW_TITLE_POINT,
 } from "nbook/plugins/workbench/shared/contracts";
 import type {
     OverlayDeclaration,
     TitlebarMenuItemDeclaration,
-    ViewTitleItemDeclaration,
 } from "nbook/plugins/workbench/shared/contracts";
 import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
@@ -54,7 +51,6 @@ import {searchText} from "./text";
 export const SEARCH_DIALOG_OVERLAY = "nbook.search.dialog";
 export const SEARCH_MENU_FIND_ITEM = "nbook.search.menu.find";
 export const SEARCH_MENU_REPLACE_ITEM = "nbook.search.menu.replace";
-export const SEARCH_CHAPTERS_VIEW_ITEM = "nbook.search.view.chapters";
 
 const searchPublicState = definePublicState(descriptor.id, {
     projectBound: {type: "boolean", unready: false, reason: searchText("state.unbound")},
@@ -111,20 +107,6 @@ const TITLEBAR_MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declarat
     },
 ];
 
-const VIEW_TITLE_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: ViewTitleItemDeclaration}> = [
-    {
-        id: SEARCH_CHAPTERS_VIEW_ITEM,
-        declaration: {
-            view: CANON_CHAPTERS_VIEW_ID,
-            section: "1_search",
-            order: 1,
-            command: SEARCH_OPEN_COMMAND,
-            icon: "i-lucide-search",
-            placement: "inline",
-        },
-    },
-];
-
 const OVERLAY_DECLARATION: OverlayDeclaration = {};
 
 export const searchBrowserPlugin: PluginDefinition = {
@@ -150,7 +132,6 @@ export const searchBrowserPlugin: PluginDefinition = {
             {capability: COMMANDS_POINT, id: SEARCH_PREVIOUS_HIT_COMMAND, declaration: STEP_DECLARATION("Jump to the previous hit in the active book search session.")},
             {capability: EDITOR_PAGES_POINT, id: SEARCH_PAGE_ID, declaration: SEARCH_PAGE_DECLARATION},
             ...TITLEBAR_MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
-            ...VIEW_TITLE_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_VIEW_TITLE_POINT, id, declaration})),
             {capability: WORKBENCH_OVERLAYS_POINT, id: SEARCH_DIALOG_OVERLAY, declaration: OVERLAY_DECLARATION},
         ],
         activate: async (context) => {
@@ -225,7 +206,6 @@ export const searchBrowserPlugin: PluginDefinition = {
                     [EDITOR_PAGES_POINT]: {[SEARCH_PAGE_ID]: pageImpl},
                     [WORKBENCH_OVERLAYS_POINT]: {[SEARCH_DIALOG_OVERLAY]: overlayImpl},
                     [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(TITLEBAR_MENU_ITEMS),
-                    [WORKBENCH_VIEW_TITLE_POINT]: menuImplementations(VIEW_TITLE_ITEMS),
                     [COMMANDS_POINT]: {
                         [SEARCH_OPEN_COMMAND]: {
                             run: (args: unknown) => {

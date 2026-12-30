@@ -49,21 +49,20 @@ describe("EntryTree", () => {
         ]);
     });
 
-    it("图标：条目是它的种类，登记的优先；分组认名字、再认成员共同的种类，混着的是文件夹；“再显示”没有", async () => {
-        const root = layer([
-            item("a", "星瑕", {folder: "人物"}), item("s", "银狼", {folder: "人物", type: "物种"}),
-            item("b", "学院", {folder: "主角常去", type: "地点"}),
-            item("c", "魔杖", {folder: "物品与概念", type: "物品"}), item("d", "魔力潮汐", {folder: "物品与概念", type: "潮汐"}),
-        ], 2);
-        const {wrapper, row} = tree({"": root}, ["folder:人物", "folder:主角常去", "folder:物品与概念"]);
-        await wrapper.setProps({kindIcons: {物种: "i-lucide-dog"}});
-        const icon = (id: string) => row(id).find(".entry-tree-row__icon");
-        const cases = {"folder:人物": "i-lucide-user-round", a: "i-lucide-user-round", s: "i-lucide-dog", "folder:主角常去": "i-lucide-map-pin", "folder:物品与概念": "i-lucide-folder-open", c: "i-lucide-package", d: "i-lucide-bookmark"};
-        for (const [id, name] of Object.entries(cases)) expect({id, classes: icon(id).classes()}).toEqual({id, classes: expect.arrayContaining([name])});
-        expect(icon("a").attributes("aria-hidden")).toBe("true");
-        expect(icon("more:").exists()).toBe(false);
-        await wrapper.setProps({expanded: []});
-        expect(icon("folder:物品与概念").classes()).toContain("i-lucide-folder");
+    it("行首：人物是分得开的单字印章，别的条目与分组是分类的色点；根读全了分组写有几条；简介有就写、长名字不写", async () => {
+        const members = [
+            item("a", "星瑕", {folder: "人物", brief: "隐退的魔法少女"}), item("b", "星瑾", {folder: "人物"}), item("m", "魔法少女（代号未定）", {folder: "人物", brief: "变身形态"}),
+            item("c", "学院", {folder: "主角常去", type: "地点"}),
+        ];
+        const {wrapper, row} = tree({"": layer(members, 2)}, ["folder:人物", "folder:主角常去"]);
+        const stamp = (id: string) => row(id).find("[data-stamp]").attributes("data-stamp");
+        expect([stamp("a"), stamp("b")]).toEqual(["瑕", "瑾"]);
+        expect(row("c").find("[data-stamp]").exists()).toBe(false);
+        expect(["c", "folder:主角常去", "folder:人物"].map((id) => row(id).attributes("style")?.match(/--side-tone-(\w+)/u)?.[1])).toEqual(["place", "place", "person"]);
+        expect([row("a"), row("b"), row("m")].map((entry) => entry.find("[data-entry-brief]").exists())).toEqual([true, false, false]);
+        expect(row("folder:人物").find("[data-count]").exists()).toBe(false);
+        await wrapper.setProps({layers: {"": layer(members)}});
+        expect(row("folder:人物").get("[data-count]").attributes("data-count")).toBe("3");
     });
 
     it("读屏的同级位置：根下是分组与没分组的条目，分组下是它的成员；“再显示”不算", () => {

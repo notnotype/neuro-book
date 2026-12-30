@@ -1,7 +1,7 @@
 /**
  * `nbook.export` 浏览器入口（docs/specs/export/export.md 输出 8 到 11）：
  * - 贡献打开导出对话框的命令 `nbook.export.book`（支持 `{projectId?, chapterId?}`）；
- * - 向标题栏菜单“文件”组与写作景侧栏“章节”视图标题栏贡献“导出作品…”入口；
+ * - 向标题栏菜单“文件”组贡献“导出作品…”入口；章节目录的“更多”由 canon 执行这里的命令；
  * - 向 `workbench.overlays` 挂载页面级 `ExportDialog` 浮层，书架页与作品工作台均可用。
  */
 
@@ -12,7 +12,7 @@ import {computed} from "@vue/reactivity";
 import {Type} from "typebox";
 import {defineComponent, h} from "vue";
 
-import {BINDER_DIR, CANON_CHAPTERS_VIEW_ID, chapterOfFile} from "nbook/plugins/canon/shared/contracts";
+import {BINDER_DIR, chapterOfFile} from "nbook/plugins/canon/shared/contracts";
 import {COMMANDS_POINT, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY} from "nbook/plugins/editor/shared/contracts";
@@ -25,12 +25,10 @@ import {
     quickPickKey,
     WORKBENCH_OVERLAYS_POINT,
     WORKBENCH_TITLEBAR_MENU_POINT,
-    WORKBENCH_VIEW_TITLE_POINT,
 } from "nbook/plugins/workbench/shared/contracts";
 import type {
     OverlayDeclaration,
     TitlebarMenuItemDeclaration,
-    ViewTitleItemDeclaration,
 } from "nbook/plugins/workbench/shared/contracts";
 import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import {windowProjectKey} from "nbook/shared/projects";
@@ -47,7 +45,6 @@ import type {ExportPreferences, ExportPreferencesStore} from "./preferences";
 
 export const EXPORT_DIALOG_OVERLAY = "nbook.export.dialog";
 export const EXPORT_FILE_MENU_ITEM = "nbook.export.menu.file";
-export const EXPORT_CHAPTERS_VIEW_ITEM = "nbook.export.view.chapters";
 
 const EXPORT_COMMAND_DECLARATION: WrittenCommandDeclaration = {
     category: exportText("commands.category"),
@@ -64,19 +61,6 @@ const TITLEBAR_MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declarat
     {
         id: EXPORT_FILE_MENU_ITEM,
         declaration: {group: "file", section: "1_open", order: 2, command: EXPORT_BOOK_COMMAND},
-    },
-];
-
-const VIEW_TITLE_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: ViewTitleItemDeclaration}> = [
-    {
-        id: EXPORT_CHAPTERS_VIEW_ITEM,
-        declaration: {
-            view: CANON_CHAPTERS_VIEW_ID,
-            section: "2_export",
-            command: EXPORT_BOOK_COMMAND,
-            icon: "i-lucide-download",
-            placement: "inline",
-        },
     },
 ];
 
@@ -111,7 +95,6 @@ export const exportBrowserPlugin: PluginDefinition = {
             contributions: [
                 {capability: COMMANDS_POINT, id: EXPORT_BOOK_COMMAND, declaration: EXPORT_COMMAND_DECLARATION},
                 ...TITLEBAR_MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
-                ...VIEW_TITLE_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_VIEW_TITLE_POINT, id, declaration})),
                 {capability: WORKBENCH_OVERLAYS_POINT, id: EXPORT_DIALOG_OVERLAY, declaration: OVERLAY_DECLARATION},
             ],
             activate: async (context) => {
@@ -240,7 +223,6 @@ export const exportBrowserPlugin: PluginDefinition = {
                     contributions: {
                         [COMMANDS_POINT]: {[EXPORT_BOOK_COMMAND]: {run: runExportCommand}},
                         [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(TITLEBAR_MENU_ITEMS),
-                        [WORKBENCH_VIEW_TITLE_POINT]: menuImplementations(VIEW_TITLE_ITEMS),
                         [WORKBENCH_OVERLAYS_POINT]: {[EXPORT_DIALOG_OVERLAY]: overlay},
                     },
                 };

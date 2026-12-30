@@ -50,6 +50,9 @@ const auditStats: AuditStats = {
 const noStats: AuditStats = {timeline: null, ledger: null, secrets: null, decisions: null, goals: null};
 
 /** 剧情侧的几个零件（plot 插件，docs/specs/plot/author-ui.md 输出 1、8、12、14）：场景用带剧情数据的星瑕样本里的样子手写。 */
+/** 章节编排入口上的小图：五章，前两章写了大半。 */
+const arrangeSample = {chapters: 5, columns: [{beats: 13, written: 9}, {beats: 12, written: 10}, {beats: 2, written: 0}, {beats: 2, written: 0}, {beats: 1, written: 0}]};
+
 export const fixtures: LabFixture[] = [
     defineLabFixture<typeof SecretsMatrix>({
         component: "SecretsMatrix",
@@ -141,7 +144,7 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof PlotNavView>({
         component: "PlotNavView",
         scenes: [
-            {id: "sample", label: "有数：时间冲突与超期的待定是警告色，时间轴是当前页", input: {props: {stats: auditStats, bound: true, activePage: TIMELINE_PAGE}}},
+            {id: "sample", label: "有数：时间冲突与超期的待定是警告色，时间轴是当前页", input: {props: {stats: auditStats, arrange: arrangeSample, bound: true, activePage: TIMELINE_PAGE}}},
             {id: "loose", label: "时间轴一拍都没落格，没有要处理的", input: {props: {stats: {...auditStats, timeline: {nodes: 0, beats: 39, conflicts: 0}, decisions: {pending: 5, overdue: 0, decided: 9}}, bound: true, activePage: ""}}},
             {id: "empty", label: "新书：都写说明句，不画 0", input: {props: {stats: noStats, bound: true, activePage: ""}}},
             {id: "unbound", label: "没有打开作品", input: {props: {stats: noStats, bound: false, activePage: ""}}},

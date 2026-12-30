@@ -17,6 +17,11 @@ function moveMs(element: HTMLElement): number {
     return value > 0 ? value * (/[^m]s$/u.test(token) ? 1000 : 1) : 0;
 }
 
+/** 目录里位移动画的时长与曲线；减少动态效果时时长是 0。 */
+export function motionOf(element: HTMLElement): {readonly duration: number; readonly easing: string} {
+    return {duration: moveMs(element), easing: getComputedStyle(element).getPropertyValue("--ease-layout").trim() || "ease"};
+}
+
 /** 行的次序与归属：卷写成 `键(里面的)`，章写它的行 id。 */
 const shapeOf = (nodes: readonly OutlineNode[]): string =>
     nodes.map((node) => (node.kind === "chapter" ? nodeId(node) : `${nodeId(node)}(${shapeOf(node.children)})`)).join(",");
@@ -33,12 +38,11 @@ export function slideRows(scroller: ShallowRef<HTMLElement | null>, outline: () 
     watch(shape, () => {
         const root = scroller.value;
         if (root === null || before.size === 0) return;
-        const duration = moveMs(root);
-        const easing = getComputedStyle(root).getPropertyValue("--ease-layout").trim() || "ease";
+        const motion = motionOf(root);
         for (const [row, id, top] of tops(root)) {
             const from = before.get(id);
             if (from === undefined || Math.abs(from - top) < 1) continue;
-            row.animate([{transform: `translateY(${String(from - top)}px)`}, {transform: "none"}], {duration, easing});
+            row.animate([{transform: `translateY(${String(from - top)}px)`}, {transform: "none"}], motion);
         }
         before = new Map();
     }, {flush: "post"});

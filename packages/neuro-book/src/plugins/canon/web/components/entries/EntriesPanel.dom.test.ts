@@ -1,6 +1,6 @@
 /**
  * 设定侧栏（EntriesPanel.md；docs/specs/canon/author-ui.md 输出 63）：
- * 顶栏看法切换为无底槽浮纸 ViewSwitch，筛选浮层里分类与出场为单行带图标 FilterBar，卷次为 Select 下拉。
+ * 头是一行：标题、一排字的看法切换、三枚按钮；图鉴墙入口在树上面；筛选浮层里分类与出场为单行带图标 FilterBar，卷次为 Select 下拉。
  */
 
 import {mount} from "@vue/test-utils";
@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe("EntriesPanel 看法切换与筛选浮层", () => {
-    it("顶栏采用无底槽浮纸看法切换并带图标；筛选浮层内分类/出场带线条图标且卷次为下拉选单", async () => {
+    it("头上是一排字的看法切换，方向键也能换；筛选浮层内分类/出场带线条图标且卷次为下拉选单", async () => {
         const wrapper = mount(EntriesPanel, {
             attachTo: document.body,
             props: {
@@ -52,7 +52,6 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
 
         const modes = wrapper.get("[data-entries-modes]");
         expect(modes.attributes("role")).toBe("radiogroup");
-        expect(modes.classes()).not.toContain("nb-ui-trough");
         // 未接管面板头（回退到独立头）时，右端三枚操作按钮成组包裹，不拆散换行。
         const actions = wrapper.get("[data-entries-actions]");
         expect(actions.find("[data-entries-find]").exists()).toBe(true);
@@ -60,10 +59,10 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         expect(actions.find("[data-entries-create]").exists()).toBe(true);
         const modeButtons = modes.findAll("[role='radio']");
         expect(modeButtons).toHaveLength(2);
-        expect(modeButtons[0]!.find(".i-lucide-folder-tree").exists()).toBe(true);
-        expect(modeButtons[1]!.find(".i-lucide-layers").exists()).toBe(true);
+        expect(modeButtons.map((button) => [button.text(), button.attributes("aria-checked")])).toEqual([["目录树", "true"], ["按分类", "false"]]);
         await modeButtons[1]!.trigger("click");
-        expect(wrapper.emitted("update:mode")).toEqual([["kind"]]);
+        await modeButtons[0]!.trigger("keydown", {key: "ArrowRight"});
+        expect(wrapper.emitted("update:mode")).toEqual([["kind"], ["kind"]]);
 
         // 打开筛选浮层：触发按钮自身作为 PopoverTrigger 顶层元素承载 aria-haspopup 与 aria-expanded。
         const filterBtn = wrapper.get("[data-entries-filter]");
@@ -104,7 +103,7 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         await waitUntil("Escape 关闭筛选浮层并归还焦点", () => filterBtn.attributes("aria-expanded") === "false" && document.activeElement === filterBtn.element);
     });
 
-    it("接管 align=start 面板头时：看法切换与三枚按钮落入左右槽位、不重复显示独立头，且切换选项保留完整名称提示", async () => {
+    it("接管 align=start 面板头时：标题在标题按钮里，看法切换紧跟标题，三枚按钮在右端；不重复显示独立头，切换选项保留完整名称提示", async () => {
         const slots = shallowRef<PanelHeadSlots | null>(null);
         const modeUpdates: string[] = [];
         const findingUpdates: boolean[] = [];
@@ -143,17 +142,18 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         });
         cleanups.push(() => wrapper.unmount());
 
-        await waitUntil("面板头槽位就绪并承接切换与操作按钮", () => document.querySelector("[data-panel-head-start] [data-entries-modes]") !== null);
+        await waitUntil("面板头槽位就绪并承接切换与操作按钮", () => document.querySelector("[data-panel-head-after] [data-entries-modes]") !== null);
 
         const head = document.querySelector<HTMLElement>(".workbench-panel-head--view-start")!;
-        const viewStart = head.querySelector<HTMLElement>("[data-panel-head-start]")!;
+        const viewStart = head.querySelector<HTMLElement>("[data-panel-head-after]")!;
         const modes = viewStart.querySelector<HTMLElement>("[data-entries-modes]")!;
         const viewEnd = head.querySelector<HTMLElement>("[data-panel-head-end]")!;
         const ownHeader = document.querySelector<HTMLElement>(".entries-panel__head")!;
 
         // 接管后独立头隐藏，控件完整落入面板头左右槽位。
         expect(ownHeader.style.display).toBe("none");
-        expect(modes.closest(".workbench-panel-head__view-side")).not.toBeNull();
+        expect(head.querySelector("[data-panel-head-title]")?.textContent).toBe("设定");
+        expect(modes.closest("button")).toBeNull();
         expect(viewEnd.querySelector("[data-entries-find]")).not.toBeNull();
         expect(viewEnd.querySelector("[data-entries-filter]")).not.toBeNull();
         expect(viewEnd.querySelector("[data-entries-create]")).not.toBeNull();
@@ -174,7 +174,7 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         expect(findingUpdates).toEqual([true]);
     });
 
-    it("激活筛选时漏斗右上角显出圆点并在树上方展示已选条件摘要条，点清掉条件一键还原并将焦点归还筛选按钮；0 命中时不重复画摘要条", async () => {
+    it("激活筛选时漏斗右上角显出圆点并在树下面写出已选条件，点清掉条件一键还原并将焦点归还筛选按钮；0 命中时不重复画摘要条", async () => {
         const wrapper = mount(EntriesPanel, {
             attachTo: document.body,
             props: {
@@ -196,7 +196,11 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         const strip = wrapper.get("[data-entries-active-filter]");
         expect(strip.text()).toContain("人物 · 已出场");
         expect(strip.text()).toContain("4 / 10");
-        expect(wrapper.get("[data-entries-gallery]").text()).toContain("10");
+        expect(wrapper.get("[data-entries-gallery]").text()).toContain("10 条设定");
+        // 入口卡在树前面，条件条在树后面：条件条出现时树的上边不动。
+        const body = wrapper.get(".entries-panel__body").element;
+        expect(wrapper.get("[data-entries-gallery]").element.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(body.compareDocumentPosition(strip.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
         const resetButton = wrapper.get("[data-entries-filter-reset]").element as HTMLButtonElement;
         resetButton.focus();

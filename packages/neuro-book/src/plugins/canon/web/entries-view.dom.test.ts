@@ -81,7 +81,7 @@ async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS), broken:
     const opened: string[] = [];
     const notices = createNotices();
     const failures: string[][] = [];
-    const host = createEntriesViewHost(EntryTree, {world, state, open: (id) => opened.push(id), create: {dialog: NewEntryDialog, call: client.call, notices, kinds, failed: (title, message) => failures.push([title, message])}});
+    const host = createEntriesViewHost(EntryTree, {world, state, open: (id) => opened.push(id), gallery: {page: "nbook.canon.gallery", open: () => opened.push("gallery")}, create: {dialog: NewEntryDialog, call: client.call, notices, kinds, failed: (title, message) => failures.push([title, message])}});
     return {
         world, other, state, opened, failures, notices, parents,
         // 给了可见与否时按工作台的做法给一份 `context`；不给时宿主按可见算。
@@ -97,19 +97,26 @@ async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS), broken:
 const rowTexts = (wrapper: ReturnType<typeof mount>): string[] => wrapper.findAll("[role='treeitem']").map((row) => row.text());
 
 describe("设定视图", () => {
-    it("和别的分节上下叠着时不接管标题行（那一行留给展开标记与“设定”两个字），工具条画在树的上面；单独一节时接管", async () => {
+    it("和别的分节上下叠着、或单独一节，头都是同一行：标题、看法切换与三枚按钮由视图接管", async () => {
         const {view} = await setup();
         const context: ViewContext = {id: "nbook.canon.entries", generation: 2, visible: ref(true), location: ref("sidebar")};
         const control = createViewHead(context, "start");
         control.setFoldable(true);
         const wrapper = view(context);
-        expect(control.head.claim.value).toBe(false);
-        await waitUntil("工具条画在自己这边", () => wrapper.find("[data-entries-modes]").exists());
-        expect(wrapper.get("[data-entries-actions]").find("[data-entries-find]").exists()).toBe(true);
+        expect(control.head.claim.value).toBe(true);
+        await waitUntil("工具画出来", () => wrapper.find("[data-entries-modes]").exists());
         control.setFoldable(false);
         expect(control.head.claim.value).toBe(true);
-        control.setFoldable(true);
-        expect(control.head.claim.value).toBe(false);
+    });
+
+    it("图鉴墙入口上写整本书的条数，读到的简介补到条目旁边；目录树照旧只按展开的层读", async () => {
+        const {other, view, state} = await setup();
+        const star = person("星瑕");
+        await publish(other.canon, [{...star, init: {...star.init, summary: "隐退的魔法少女"}}, person("学院", {folder: "地点"})]);
+        const wrapper = view();
+        await waitUntil("条数", () => wrapper.find("[data-entries-gallery-count]").text() === "2 条设定");
+        expect(state.expanded.value).toEqual(["folder:人物"]);
+        await waitUntil("简介", () => wrapper.findAll("[data-entry-brief]").map((item) => item.text()).join("|") === "隐退的魔法少女");
     });
 
     it("根下按分组列出；有子条目的展开时才读那一层；别处发布以后原地更新，展开状态还在", async () => {

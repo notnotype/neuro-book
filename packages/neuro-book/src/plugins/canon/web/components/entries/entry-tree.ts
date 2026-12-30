@@ -14,6 +14,8 @@ export interface EntryTreeItem {
     /** 缺省位置上是否已出场。 */
     readonly appeared: boolean;
     readonly deleted: boolean;
+    /** 一句话简介；没写、还没读到时没有。 */
+    readonly brief?: string;
 }
 
 export interface EntryTreeLayer {

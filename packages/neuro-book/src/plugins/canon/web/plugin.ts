@@ -16,18 +16,20 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {computed, defineComponent, h, inject, shallowRef, watch} from "vue";
 import type {ComponentDeclaration} from "@notnotype/nb-canon";
 
-import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
+import {COMMANDS_POINT, commandServiceKey, currentKeyPlatform, formatKeybinding} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
 import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, editorTypingKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import {filesKey, formatResource} from "nbook/plugins/files/shared/contracts";
+import {EXPORT_BOOK_COMMAND} from "nbook/plugins/export/shared/contracts";
 import {OPEN_VERSIONS_COMMAND} from "nbook/plugins/history/shared/contracts";
+import {SEARCH_OPEN_COMMAND} from "nbook/plugins/search/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {EditorPageDeclaration, EditorTypingHold} from "nbook/plugins/editor/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {STATS_HAS_TODAY_STATE, STATS_TODAY_ADDED_STATE} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {notificationsKey, quickPickKey, VIEW_HEAD, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {notificationsKey, quickPickKey, VIEW_HEAD, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration, OverlayDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -47,7 +49,7 @@ import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
 import {CANON_COMPONENTS_POINT, componentsPoint} from "../shared/components";
 import {CANON_CHAPTERS_VIEW_ID, STORY_VIEW_CONTAINER, canonClientKey, chapterDigestsKey, chapterEditsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryForeshadowsKey} from "../shared/contracts";
-import type {CanonClient, ChapterWordCount} from "../shared/contracts";
+import type {CanonClient, ChapterBeat, ChapterWordCount} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
 import {chapterFileName, freeOrdinalName} from "../shared/binder-files";
@@ -66,7 +68,9 @@ import {createChapterEdits} from "./chapter-edits";
 import {createChapterWords} from "./chapter-words";
 import type {ChapterWords} from "./chapter-words";
 import {createChapterFileTitles} from "./chapter-file-titles";
+import {beatRange} from "./beat-spot";
 import {chaptersViewState, createChaptersViewHost} from "./chapters-view";
+import type {ChaptersTools} from "./components/chapters/chapters-tools";
 import {createEntriesViewHost, entriesViewState, startNewEntry} from "./entries-view";
 import {createEntryForeshadows} from "./entry-foreshadows";
 import {createGalleryPage} from "./gallery-page";
@@ -109,6 +113,11 @@ const REVERT_OVERLAY_DECLARATION: OverlayDeclaration = {};
 /** author-ui.md 输出 1：容器“故事”的下节，排在“剧情”（`nbook.plot.nav`，0）之后、分得高一些。标题由约定键补（`views.<id>.title`）。 */
 const ENTRIES_VIEW: WrittenViewDeclaration = {icon: "i-lucide-book-open", container: STORY_VIEW_CONTAINER, location: "sidebar", order: 10, weight: 8, collapsed: false, layout: "fill"};
 /** 侧栏“章节”视图：自己一个入口，排在“项目”（0）与“故事”（10）之后。标题由约定键补（`views.chapters.title`）。 */
+/** 工作台的命令与公开状态：浮动、最大化与此刻是不是最大化着。 */
+const VIEW_FLOAT_COMMAND = "nbook.view.float";
+const TOGGLE_PANEL_MAXIMIZED_COMMAND = "nbook.view.toggle-panel-maximized";
+const WORKBENCH_MAXIMIZED_STATE = "nbook.workbench/maximized";
+
 const CHAPTERS_VIEW: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"};
 /**
  * 底部面板的两个视图（author-ui.md 输出 33）：不写容器，各是一个隐式容器，入口条上各是一个入口；不因它们让底部面板默认显示，
@@ -416,6 +425,15 @@ export const canonBrowserPlugin: PluginDefinition = {
                     settled.resolve(null);
                 }
             };
+            /** 点目录里的一拍：已写的在正文里选中它的原句，没写的把光标放到文末接着写。原句在正文里找不到了就只打开这一章。 */
+            const openBeat = async (chapter: string, beat: ChapterBeat): Promise<boolean> => {
+                const address = await chapterAddress(chapter);
+                if (address === null || files.status !== "resolved") return false;
+                const read = beat.spot === undefined ? null : await files.instance.read(address);
+                const range = read?.ok === true && beat.spot !== undefined ? beatRange(read.value.text, beat.spot) : null;
+                const at = range !== null ? {revealHit: {...range, matchedText: beat.spot!.quote, matchCase: true}} : {reveal: beat.written ? "cursor" : "end"};
+                return (await commands?.execute(EDITOR_OPEN_COMMAND, {address, mode: "preview", ...at}))?.ok !== false;
+            };
             const changePage = createChangePage({world: worldOf, call, notices, revert, execute, openChapter, entriesView: ENTRIES_VIEW_ID});
             // 还原的对话框：第一次有人要还原时才挂上（才建读取层），之后留着，关的时候有收起的动画。
             const overlay: WorkbenchOverlayImplementation = {
@@ -476,12 +494,36 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const added = publicStateService.instance.read(STATS_TODAY_ADDED_STATE);
                 return has.status === "ready" && has.value === true && added.status === "ready" && typeof added.value === "number" ? added.value : null;
             };
+            /** 目录“更多”里属于别处的动作：没装那个插件、命令此刻用不了的不列。场景里没有浮动与最大化。 */
+            const chaptersTools = (): ChaptersTools => {
+                const usable = (id: string): boolean => {
+                    const enabled = commands?.isEnabled(id);
+                    return enabled?.ok === true && enabled.value;
+                };
+                const found = commands?.get(SEARCH_OPEN_COMMAND);
+                const binding = found?.ok === true ? found.value.keybinding : undefined;
+                const read = (key: string): unknown => {
+                    const value = publicStateService.status === "resolved" ? publicStateService.instance.read(key) : null;
+                    return value?.status === "ready" ? value.value : undefined;
+                };
+                return {
+                    find: usable(SEARCH_OPEN_COMMAND) ? {shortcut: binding === undefined ? "" : formatKeybinding(binding, currentKeyPlatform()), run: (query) => execute(SEARCH_OPEN_COMMAND, query === "" ? {} : {query})} : null,
+                    exportBook: usable(EXPORT_BOOK_COMMAND) ? () => execute(EXPORT_BOOK_COMMAND, {}) : null,
+                    panel: read(WORKBENCH_MODE_STATE) === "scene" ? null : {
+                        maximized: read(WORKBENCH_MAXIMIZED_STATE) === true,
+                        float: () => execute(VIEW_FLOAT_COMMAND, {tab: `view:${CHAPTERS_VIEW_ID}`}),
+                        toggleMaximized: (panelId) => execute(TOGGLE_PANEL_MAXIMIZED_COMMAND, panelId === null ? {} : {panelId}),
+                    },
+                };
+            };
             const chaptersView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
                 load: async () => createChaptersViewHost((await import("./components/chapters/ChaptersView.vue")).default, {
                     world: worldOf(),
                     state: chaptersState,
                     open: (chapter, aside, focus, mode) => openChapter(chapter, aside, focus, null, mode),
+                    openBeat,
+                    tools: chaptersTools,
                     addressOf: chapterAddress,
                     versions: (address) => execute(OPEN_VERSIONS_COMMAND, {address}),
                     edits: chapterEdits,

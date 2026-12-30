@@ -31,8 +31,8 @@ import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
+import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation, WorkbenchMarginSheetImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {windowCloseKey} from "nbook/shared/host";
@@ -71,6 +71,7 @@ import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import type zhCN from "../locales/zh-CN.json";
 import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
 import {createAuditStats} from "./audit-stats";
+import {arrangeSketch} from "./nav-items";
 import {createPlotAuthorClient} from "./author";
 import type {PlotAuthorClient} from "./author";
 import {arrangeStrandsOf, arrangeStrandsStore, memoryArrangeStrands} from "./beats/arrange-strands-record";
@@ -162,8 +163,8 @@ const PLOT_NAV_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
     container: STORY_VIEW_CONTAINER,
     location: "sidebar",
     order: 0,
-    // 与“设定”按 5:8 分：默认窗口（高 900）下七行刚好放得下，其余的高度给条目树。
-    weight: 5,
+    // 与“设定”按 3.5:8 分：默认窗口（高 900）下画布、待定与四张表刚好放得下，其余的高度给条目树。
+    weight: 3.5,
     collapsed: false,
     layout: "scroll",
 };
@@ -385,9 +386,11 @@ export const plotBrowserPlugin: PluginDefinition = {
                 openRevision: (revision) => execute("nbook.canon.open-receipt", {revision}),
             });
             context.scope.register({kind: "plot-beats-store", label: `${descriptor.id} beats store`, value: beatsStore, release: (value) => value.dispose()});
+            /** 各章的拍：章节目录与“剧情”分节里章节编排的小图共用。 */
+            const digestSource = chapterDigestSource(beatsStore);
             const chapterDigests = await context.services.resolve(chapterDigestsKey);
             if (chapterDigests.status === "resolved") {
-                const release = chapterDigests.instance.register(chapterDigestSource(beatsStore));
+                const release = chapterDigests.instance.register(digestSource);
                 context.signal.addEventListener("abort", release, {once: true});
             }
             const chapterEdits = await context.services.resolve(chapterEditsKey);
@@ -699,7 +702,13 @@ export const plotBrowserPlugin: PluginDefinition = {
                 visible: () => navContext.value?.visible.value ?? false,
                 signal: context.signal,
             });
-            const plotNavView: ViewImplementation = {
+            const arrange = computed(() => {
+                const snapshot = beatsStore.snapshot.value;
+                return snapshot === null ? null : arrangeSketch(snapshot.chapters, digestSource.digests());
+            });
+            const plotNavView: ViewImplementation & ViewHeadOptIn & ViewCollapsedHeadOptIn = {
+                [VIEW_HEAD]: "start",
+                [VIEW_HEAD_COLLAPSED]: true,
                 // 收起、没加载时照样读：标题后的计数与活动栏“故事”入口的计数都是它。
                 badge: () => audit.pending.value,
                 load: async () => {
@@ -713,8 +722,16 @@ export const plotBrowserPlugin: PluginDefinition = {
                             onScopeDispose(() => {
                                 if (navContext.value === props.context) navContext.value = null;
                             });
+                            const head = viewHeadOf(props.context);
+                            // 章节编排的小图要读全书的拍：看得见时才读，收着时不读。
+                            watch(() => props.context.visible.value && reads.connection.value !== "no-project", (now) => {
+                                if (now) digestSource.want();
+                            }, {immediate: true});
                             return () => h(View, {
                                 stats: audit.stats.value,
+                                arrange: arrange.value,
+                                collapsed: head?.collapsed?.value === true,
+                                headSlots: head?.slots.value ?? null,
                                 bound: reads.connection.value !== "no-project",
                                 activePage: stateText(EDITOR_ACTIVE_PAGE_TYPE_KEY),
                                 onOpen: (command: string) => execute(command, {}),

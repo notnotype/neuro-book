@@ -36,7 +36,7 @@ const open = (id: string): void => {
     if (approved) activeDocument.value = addressOf(id);
 };
 const collapsed = shallowRef<readonly string[]>(xingxiaOutline.outline.flatMap((node) => (node.kind === "group" && !node.title.startsWith("第三卷") ? [node.key] : [])));
-const outlined = shallowRef(false);
+const density = shallowRef<"beats" | "digests" | "lines">("beats");
 const nothing = (): void => undefined;
 
 // 停在哪一页是组件自己的状态：这两个场景替人点一下页签，读完之前页签还没画出来。
@@ -62,7 +62,7 @@ onUnmounted(() => {
 <template>
     <div ref="root" class="cheat-lab" :data-writing="writing ? '' : undefined">
         <aside v-if="writing" class="cheat-lab__island cheat-lab__toc">
-            <ChaptersView v-bind="xingxiaOutline" :editor="acceptingEditor" v-model:collapsed="collapsed" v-model:outlined="outlined" :active="activeDocument.replace(/^.*\/0*(\d+)-.*$/u, '$1')" @open="(id: string) => open(id)" />
+            <ChaptersView v-bind="xingxiaOutline" :editor="acceptingEditor" v-model:collapsed="collapsed" v-model:density="density" :active="activeDocument.replace(/^.*\/0*(\d+)-.*$/u, '$1')" @open="(id: string) => open(id)" />
         </aside>
         <article v-if="writing" class="cheat-lab__paper">
             <p class="cheat-lab__volume">第三卷 · 钟楼旧事</p>

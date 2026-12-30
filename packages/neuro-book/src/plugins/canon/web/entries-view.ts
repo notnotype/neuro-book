@@ -209,10 +209,13 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
 
             /* ---------- 按分类、搜索与筛选：读全了的平铺目录 ---------- */
 
-            // 目录树只按展开的层读；这几样要整本书的条目（连字段与主文字），所以用到时才读，每次写入以后的重读也只在用着时有。
+            // 目录树只按展开的层读。图鉴墙入口上的总数、条目旁的简介要整本书的条目表：根这一层先画出来以后再读。按卷筛选还要剧情变更（在哪几卷出过场），
+            // 用到时才翻。
             const filtering = shallowRef(false);
-            const wholeBook = computed(() => visible.value && (state.mode.value === "kind" || state.finding.value || filtering.value || filterCount(state.filter.value) > 0));
-            const catalog = useEntryCatalog(world, () => wholeBook.value, excludeKinds);
+            const rootShown = computed(() => handles.value.get(ROOT)?.list.state.value.loading === false);
+            const wholeBook = computed(() => state.mode.value === "kind" || state.finding.value || filtering.value || filterCount(state.filter.value) > 0);
+            const catalog = useEntryCatalog(world, () => visible.value && (wholeBook.value || rootShown.value), excludeKinds, () => wholeBook.value);
+            const briefs = computed<ReadonlyMap<string, string>>(() => new Map((catalog.items.value ?? []).filter((item) => item.summary !== "").map((item) => [item.id, item.summary])));
             watch(() => filtering.value || state.filter.value.foreshadowed, (now) => {
                 if (now) options.foreshadows?.want();
             }, {immediate: true});
@@ -232,7 +235,12 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 return hits.value === null ? null : hitTree(items.value, hits.value, rootFolders.value);
             });
             const plainTree = computed(() => state.mode.value === "tree" && !narrowing.value);
-            const shownLayers = computed<Readonly<Record<string, EntryTreeLayer>>>(() => (plainTree.value ? layers.value : (derived.value?.layers ?? {[ROOT]: {items: [], remaining: 0, loading: true}})));
+            /** 原样的目录树把读到的简介补到各条上；没读到时就没有这一句，行高不变。 */
+            const briefed = computed<Readonly<Record<string, EntryTreeLayer>>>(() => (briefs.value.size === 0 ? layers.value : Object.fromEntries(Object.entries(layers.value).map(([parent, layer]) => [parent, {...layer, items: layer.items.map((item): EntryTreeItem => {
+                const brief = briefs.value.get(item.id);
+                return brief === undefined ? item : {...item, brief};
+            })}]))));
+            const shownLayers = computed<Readonly<Record<string, EntryTreeLayer>>>(() => (plainTree.value ? briefed.value : (derived.value?.layers ?? {[ROOT]: {items: [], remaining: 0, loading: true}})));
             const shownExpanded = computed(() => (plainTree.value ? state.expanded.value : (derived.value?.expanded ?? [])));
             const setExpanded = (value: readonly string[]): void => {
                 if (plainTree.value) {
@@ -250,12 +258,6 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             };
 
             const head = props.context === undefined ? null : viewHeadOf(props.context);
-            // 和别的分节上下叠着时交还标题区：那一行要留给展开标记与“设定”两个字，看法切换与三枚按钮画在自己顶上、紧挨着树。
-            // 只剩它一节时（场景的左岛）接管，头和工具并成一行。
-            if (head !== null) watch(() => head.foldable?.value === true, (foldable) => {
-                head.claim.value = !foldable;
-            }, {immediate: true, flush: "sync"});
-
             const selected = computed(() => {
                 const id = state.selected.value;
                 return id !== undefined && Object.values(shownLayers.value).some((layer) => layer.items.some((item) => item.id === id)) ? id : undefined;
@@ -462,7 +464,6 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 }, {default: () => h(tree, {
                     class: "min-h-0 flex-1",
                     layers: shownLayers.value,
-                    kindIcons,
                     disconnected: world.connection.value === "ended",
                     onRetry: () => void world.retry(),
                     expanded: shownExpanded.value,

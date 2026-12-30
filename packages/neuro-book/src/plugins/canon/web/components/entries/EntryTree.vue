@@ -6,23 +6,23 @@
 import {computed, onBeforeUnmount, shallowRef, watch} from "vue";
 
 import {Button, ContextMenu, EmptyState} from "@notnotype/nb-ui/components";
-import {findByPrefix, navigate, prune, rowIndent, TYPEAHEAD_RESET} from "@notnotype/nb-tree";
+import {findByPrefix, navigate, prune, TYPEAHEAD_RESET} from "@notnotype/nb-tree";
 import type {MotionNote, TreeKey} from "@notnotype/nb-tree";
 import {VirtualTree} from "@notnotype/nb-tree/vue";
 import type {TreeDropFeedback, TreeDropTarget} from "@notnotype/nb-tree/vue";
 
-import {resolveFolderIcon, resolveKindIcon} from "../../kind-icons";
+import {ENTRY_KINDS} from "../../../shared/entry-kinds";
 import {useCanonText} from "../../text";
+import "nbook/ui/sidebar/sidebar-paper.css";
 import {entryDrop, entryDropKey, NO_DROP} from "./entry-drop";
 import type {EntryDropAction, EntryDropOver, EntryMove} from "./entry-drop";
-import {entryRows, ROOT_LAYER} from "./entry-tree";
+import {entryStamps, kindTone} from "./entry-look";
+import {entryRows, FOLDER_PREFIX, ROOT_LAYER} from "./entry-tree";
 import type {EntryTreeItem, EntryTreeLayer, EntryTreeRow} from "./entry-tree";
 
 const props = withDefaults(defineProps<{
     layers: Readonly<Record<string, EntryTreeLayer>>;
     expanded: readonly string[];
-    /** 种类登记的图标（`canon.entry-kinds` 的 `icon`），键是种类；没给的按 `kind-icons.ts` 的兜底表。 */
-    kindIcons?: Readonly<Record<string, string>>;
     selected?: string;
     disconnected?: boolean;
     /** 有右键菜单“在它下面新建”，空着时是带新建按钮的空状态；默认 false。 */
@@ -33,7 +33,7 @@ const props = withDefaults(defineProps<{
     createPerson?: boolean;
     /** 条目能拖（输出 61）；现在不能写时宿主给 false。默认 false。 */
     movable?: boolean;
-}>(), {createPerson: true, kindIcons: () => ({})});
+}>(), {createPerson: true});
 
 const emit = defineEmits<{
     (event: "open", id: string): void;
@@ -70,15 +70,43 @@ const titleOf = (row: EntryTreeRow): string => {
         case "loading": return text("entries.loading");
     }
 };
-/** 名字前的线条图标：条目是它的种类，分组见 `resolveFolderIcon`；“再显示”“读取中”没有。 */
-const iconOf = (row: EntryTreeRow): string | null => {
-    switch (row.kind) {
-        case "folder": return resolveFolderIcon(row.title, row.memberType, row.expanded, props.kindIcons);
-        case "entry": return resolveKindIcon(row.item.type, props.kindIcons[row.item.type.trim()]);
-        case "more":
-        case "loading": return null;
-    }
+const isPerson = (item: EntryTreeItem): boolean => item.type.trim() === ENTRY_KINDS.person;
+/** 人物的单字印章，按此刻读到的全部人物取分得开的字；展开更多以后同名字的可能换一个字。 */
+const stamps = computed(() => {
+    const people = new Map<string, EntryTreeItem>();
+    for (const layer of Object.values(props.layers)) for (const item of layer.items) if (isPerson(item)) people.set(item.id, item);
+    return entryStamps([...people.values()]);
+});
+const stampOf = (row: EntryTreeRow): string | undefined => (row.kind === "entry" && isPerson(row.item) ? stamps.value.get(row.item.id) : undefined);
+/** 行首的色点或印章用哪一档色相：条目按种类；分组名就是一个种类时用它的，否则看成员共同的种类。 */
+const toneOf = (row: EntryTreeRow): string | undefined => {
+    if (row.kind === "entry") return kindTone(row.item.type);
+    if (row.kind !== "folder") return undefined;
+    const byName = kindTone(row.title);
+    return byName === kindTone("") && row.memberType !== null ? kindTone(row.memberType) : byName;
 };
+/** 分组里有几条：根这一层读全了才写，读到一半的数会一截一截地变。 */
+const folderCounts = computed<ReadonlyMap<string, number>>(() => {
+    const root = props.layers[ROOT_LAYER];
+    const counts = new Map<string, number>();
+    if (root === undefined || root.remaining > 0) return counts;
+    for (const item of root.items) counts.set(item.folder, (counts.get(item.folder) ?? 0) + 1);
+    return counts;
+});
+const countOf = (row: EntryTreeRow): string | undefined => {
+    const count = row.kind === "folder" ? folderCounts.value.get(row.title) : undefined;
+    return count === undefined ? undefined : String(count);
+};
+/** 名字后面那一句简介：最上面一层的条目才写，名字长的不写（剩下的地方只够几个字，成了省略号）。 */
+const BRIEF_NAME_MAX = 7;
+const briefOf = (row: EntryTreeRow): string => (row.kind === "entry" && (row.parent === null || row.parent.startsWith(FOLDER_PREFIX)) && [...row.item.name].length <= BRIEF_NAME_MAX ? row.item.brief ?? "" : "");
+/** 行首留白：分组与它的条目齐头，下级条目往里缩一格。分组下的条目深一层是树的层级，不是视觉上的一格。 */
+const STEP = 20;
+const indents = computed<ReadonlyMap<string, number>>(() => {
+    const map = new Map<string, number>();
+    for (const row of rows.value) map.set(row.id, row.parent === null || row.parent.startsWith(FOLDER_PREFIX) ? 8 : (map.get(row.parent) ?? 8) + STEP);
+    return map;
+});
 /** 次级色：没出场、已删除的条目，“再显示”与“读取中”（选中的行上不用，见样式）。 */
 const mutedOf = (row: EntryTreeRow): boolean => (row.kind === "entry" ? !row.item.appeared || row.item.deleted : row.kind !== "folder");
 
@@ -322,7 +350,7 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
         </div>
         <VirtualTree
             v-else
-            class="min-h-0 flex-1"
+            class="entry-tree min-h-0 flex-1"
             :rows="rows"
             :selected="selected"
             :focus="focus"
@@ -356,7 +384,7 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
                     role="treeitem"
                     class="entry-tree-row"
                     :class="slot.row.kind === 'folder' ? 'entry-tree-row--folder' : ''"
-                    :style="{height: `${slot.height}px`, paddingLeft: `${rowIndent(slot.row.depth)}px`}"
+                    :style="{height: `${slot.height}px`, paddingLeft: `${indents.get(slot.row.id) ?? 8}px`, '--entry-tone': toneOf(slot.row)}"
                     :aria-level="slot.row.depth + 1"
                     :aria-setsize="slot.row.setsize"
                     :aria-posinset="slot.row.posinset"
@@ -367,12 +395,13 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
                     @click="slot.press($event, 'row')"
                     @contextmenu="onRowContext($event, slot.context)"
                 >
-                    <span class="entry-tree-row__twisty" data-tree-twisty :data-tree-toggle="slot.row.expandable ? '' : undefined" @click.stop="slot.press($event, slot.row.expandable ? 'twisty' : 'row')">
-                        <span v-if="slot.row.expandable" class="i-lucide-chevron-right size-3.5" :class="slot.row.expanded ? 'rotate-90' : ''" aria-hidden="true"></span>
-                    </span>
-                    <span v-if="iconOf(slot.row) !== null" class="entry-tree-row__icon" :class="iconOf(slot.row)" aria-hidden="true"></span>
-                    <span class="entry-tree-row__name min-w-0 truncate" :class="mutedOf(slot.row) ? 'entry-tree-row__muted' : ''">{{ titleOf(slot.row) }}</span>
+                    <span v-if="stampOf(slot.row) !== undefined" class="entry-tree-row__stamp" :data-stamp="stampOf(slot.row)" aria-hidden="true"></span>
+                    <span v-else-if="toneOf(slot.row) !== undefined" class="entry-tree-row__dot" aria-hidden="true"></span>
+                    <span class="entry-tree-row__name truncate" :class="mutedOf(slot.row) ? 'entry-tree-row__muted' : ''" :title="titleOf(slot.row)">{{ titleOf(slot.row) }}</span>
+                    <span v-if="briefOf(slot.row) !== ''" class="entry-tree-row__brief" :title="briefOf(slot.row)" data-entry-brief>{{ briefOf(slot.row) }}</span>
                     <span v-if="slot.row.kind === 'entry' && noteOf(slot.row.item) !== null" class="entry-tree-row__note">{{ noteOf(slot.row.item) }}</span>
+                    <span v-if="countOf(slot.row) !== undefined" class="entry-tree-row__count" :data-count="countOf(slot.row)" aria-hidden="true"></span>
+                    <span v-if="slot.row.expandable" class="entry-tree-row__twisty" data-tree-twisty data-tree-toggle @click.stop="slot.press($event, 'twisty')"><span class="i-lucide-chevron-right" :data-open="slot.row.expanded ? '' : undefined" aria-hidden="true"></span></span>
                 </div>
             </template>
         </VirtualTree>
@@ -389,114 +418,151 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
 </template>
 
 <style scoped>
-/* 行同资源管理器的行（docs/specs/workbench/files-explorer.md 的“行的样子”）：圆角底色，选中按树有没有焦点分两种，键盘焦点画内嵌线。 */
+/* 行高 32px：树按 `--control-h-sm` 量一行的高（VirtualTree 的探针），只在这棵树里改。 */
+.entry-tree {
+    --control-h-sm: 32px;
+}
+
+/* 当前条目是一张浮起的纸，别的行没有框；键盘焦点画内嵌线。 */
 .entry-tree-row {
     display: flex;
-    align-items: center;
-    gap: var(--space-2);
     min-width: 0;
-    padding-right: var(--space-2);
-    border-radius: var(--radius-control);
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
+    align-items: center;
+    gap: 8px;
+    padding-right: 6px;
+    border-radius: 9px;
+    color: var(--text-main);
     cursor: default;
+    font-size: var(--text-sm);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-base) var(--ease-layout);
     user-select: none;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .entry-tree-row:hover {
-    background: var(--bg-hover);
-    color: var(--text-main);
+    background: var(--side-hover);
 }
 
 .entry-tree-row[aria-selected="true"] {
-    background: var(--accent-bg);
-    color: var(--accent-text);
-    font-weight: var(--weight-medium);
-}
-
-[data-tree]:not(:focus-within) .entry-tree-row[aria-selected="true"] {
-    background: color-mix(in srgb, var(--text-main) 8%, var(--bg-hover));
-    color: var(--text-main);
+    background: var(--bg-panel);
+    box-shadow: var(--side-lift);
 }
 
 [data-tree]:focus-visible .entry-tree-row[data-active="true"] {
-    box-shadow: inset 0 0 0 1.5px var(--focus-outline);
+    outline: 2px solid var(--focus-outline);
+    outline-offset: -2px;
 }
 
-/* 分组行同资源管理器的根：分节标题，小一号、加粗、弱化色。 */
+/* 分组头：小一号、中等字重，压在分节头之下、条目之上。 */
 .entry-tree-row--folder {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.entry-tree-row__dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 3px;
+    background: var(--entry-tone);
+}
+
+/* 条目的色点占印章那么宽的一格：一列名字从同一处起。 */
+.entry-tree-row:not(.entry-tree-row--folder) > .entry-tree-row__dot {
+    margin-inline: 6px;
+}
+
+.entry-tree-row__stamp {
+    display: grid;
+    width: 20px;
+    height: 20px;
+    flex: none;
+    place-items: center;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--entry-tone) 15%, transparent);
+    color: var(--entry-tone);
+    font-family: var(--font-display);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    line-height: 1;
+}
+
+.entry-tree-row__stamp::before {
+    content: attr(data-stamp);
+}
+
+.entry-tree-row__name {
+    min-width: 0;
+    flex: 0 1 auto;
+}
+
+.entry-tree-row__stamp + .entry-tree-row__name {
+    font-weight: var(--weight-medium);
+}
+
+/* 简介只占名字剩下的地方：先截它，再截名字。 */
+.entry-tree-row__brief {
+    min-width: 0;
+    flex: 1 1 0;
+    overflow: hidden;
     color: var(--text-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-}
-
-.entry-tree-row--folder:hover {
-    color: var(--text-main);
-}
-
-/* 展开箭头：20 像素见方的点击目标（行内边距之外再往外扩），转动按位移的时长。 */
-.entry-tree-row__twisty {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 20px;
-    margin-inline: -2px;
-    padding-inline: 2px;
-    box-sizing: content-box;
-    border-radius: 4px;
-}
-
-.entry-tree-row__twisty[data-tree-toggle]:hover {
-    background: var(--bg-subtle);
-}
-
-.entry-tree-row__twisty > span {
-    transition: transform var(--motion-move) var(--ease-layout);
-}
-
-/* 图标比名字轻一档，一列名字仍先被读到；悬停、选中时和文字同色。 */
-.entry-tree-row__icon {
-    flex-shrink: 0;
-    width: 14px;
-    height: 14px;
-    color: var(--text-muted);
-    opacity: 0.78;
-    transition: color var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
-}
-
-.entry-tree-row:hover .entry-tree-row__icon,
-.entry-tree-row[aria-selected="true"] .entry-tree-row__icon {
-    color: inherit;
-    opacity: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .entry-tree-row__note {
-    flex-shrink: 0;
+    flex: none;
     margin-left: auto;
-    padding-left: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.entry-tree-row__count {
+    flex: none;
+    margin-left: auto;
     color: var(--text-muted);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-normal);
+}
+
+/* 数画在伪元素里：读屏已经报“共几项”，不再念一遍。 */
+.entry-tree-row__count::before {
+    content: attr(data-count);
 }
 
 .entry-tree-row__muted {
     color: var(--text-muted);
 }
 
-/* 选中的行底色深，次级色在上面不够 4.5:1：文字随行的颜色，“未出场”“已删除”仍由行尾的字说出来。 */
-.entry-tree-row[aria-selected="true"] .entry-tree-row__muted,
-.entry-tree-row[aria-selected="true"] .entry-tree-row__note {
-    color: inherit;
-    font-weight: var(--weight-normal);
+/* 展开标记在行尾，24px 见方的点击目标；转动按位移的时长。 */
+.entry-tree-row__twisty {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    flex: none;
+    place-items: center;
+    margin-left: auto;
+    margin-right: -4px;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .entry-tree-row__twisty > span {
-        transition: none;
-    }
+:is(.entry-tree-row__count, .entry-tree-row__note) + .entry-tree-row__twisty {
+    margin-left: -4px;
+}
+
+.entry-tree-row:not(.entry-tree-row--folder) > .entry-tree-row__twisty:hover {
+    background: var(--side-press);
+}
+
+.entry-tree-row__twisty > span {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.entry-tree-row__twisty > [data-open] {
+    transform: rotate(90deg);
 }
 </style>
