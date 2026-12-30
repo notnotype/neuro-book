@@ -211,19 +211,29 @@ const LEGACY_AUXILIARY_VIEWS: readonly string[] = [
     "nbook.agent.session-groups",
     "nbook.agent.external-chats",
 ];
-/** 两个会话视图声明的容器（`nbook.agent` 的 `SESSIONS_VIEW_CONTAINER`）。 */
+/** 两个会话视图声明的容器（`nbook.agent` 的 `SESSIONS_VIEW_CONTAINER`）与它们的 id。 */
 const LEGACY_SESSIONS_CONTAINER = "nbook.agent.sessions-hub";
+const LEGACY_SESSIONS_VIEWS: readonly string[] = ["nbook.agent.bot-sessions", "nbook.agent.session-groups"];
+
+/** 会话容器里有两个会话视图以外的视图：只能是用户自己拖进来的，这一组是用户摆过的。已退役的视图另行摘除，不算。 */
+function sessionsHubArranged(doc: LayoutDoc): boolean {
+    return Object.values(doc.panels).some((panel) => panel.container === LEGACY_SESSIONS_CONTAINER && panel.tabs.some((tab) => tab.kind === "view" && !LEGACY_SESSIONS_VIEWS.includes(tab.viewId) && !RETIRED_VIEWS.includes(tab.viewId)));
+}
 
 /**
- * 旧记录里停在右栏的上述视图从右栏拿掉，别的视图（对话、用户拖进来的）原样；浮动窗里的不动。拿掉以后缺省落位的照常由 `reconcileViews`
- * 补回声明的区域（工作流到底部面板），`defaultPlaced: false` 的不补。只对缺 `placement` 的记录调用。没有要拿的返回原对象。
+ * 旧记录里停在右栏的上述视图从右栏拿掉，别的视图（对话、用户拖进来的）原样；浮动窗里的不动。用户往会话容器里拖过别的视图时，那一组整个不动：
+ * 先摘掉两个会话视图的话，`placeContainerMates` 会按容器还有成员把它们补到末尾，顺序、高度与收起都丢了。拿掉以后缺省落位的照常由
+ * `reconcileViews` 补回声明的区域（工作流到底部面板），`defaultPlaced: false` 的不补。只对缺 `placement` 的记录调用。没有要拿的返回原对象。
  */
 export function moveLegacyAuxiliaryViews(doc: LayoutDoc): LayoutDoc {
+    const arranged = sessionsHubArranged(doc);
     let next = doc;
     for (const viewId of LEGACY_AUXILIARY_VIEWS) {
-        if (viewSection(next, viewId)?.region === "auxiliarybar") next = dropView(next, viewId);
+        const section = viewSection(next, viewId);
+        if (section?.region !== "auxiliarybar" || (arranged && (section.container === LEGACY_SESSIONS_CONTAINER || LEGACY_SESSIONS_VIEWS.includes(viewId)))) continue;
+        next = dropView(next, viewId);
     }
-    // 容器里没有成员了才删入口：用户拖进会话容器的别的视图仍留在那里。
+    // 容器里没有成员了才删入口。
     if (next !== doc && !Object.values(next.panels).some((panel) => panel.container === LEGACY_SESSIONS_CONTAINER)) next = dropEntry(next, LEGACY_SESSIONS_CONTAINER);
     return next === doc ? doc : settleContainers(next);
 }

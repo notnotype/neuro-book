@@ -241,7 +241,8 @@ function onKeydown(event: KeyboardEvent): void {
     background: var(--status-warning-accent, var(--status-warning));
 }
 
-/* 窄栏紧凑态：每个图标按钮固定 36×30px，角标外挂右上角加纸面色切口，与居中 14px 图标保持 0% 重叠（P0-2）。 */
+/* 窄栏紧凑态：点击区固定 36×30px，淡底只画中间的 32×26px，免得在 34px 高的头里贴着底线；
+   角标外挂右上角加纸面色切口，与居中 14px 图标保持 0% 重叠（P0-2）。 */
 .bf-switch.is-compact {
     gap: 5px;
 }
@@ -249,13 +250,14 @@ function onKeydown(event: KeyboardEvent): void {
 .bf-switch.is-compact .bf-switch__tab {
     width: 36px;
     height: 30px;
-    padding: 0;
+    padding: 2px;
+    background-clip: content-box;
     gap: 0;
 }
 
 .bf-switch.is-compact .bf-switch__count {
     position: absolute;
-    top: -3px;
+    top: -1px;
     right: -4px;
     min-width: 14px;
     height: 14px;

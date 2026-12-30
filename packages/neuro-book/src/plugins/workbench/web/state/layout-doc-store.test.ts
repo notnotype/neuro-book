@@ -1888,13 +1888,20 @@ describe("旧右栏视图的一次迁出（views 输出 26）", () => {
         expect(findTab(await savedDoc(next.storage, LAYOUT_TEMPLATE_RECORD), viewKey("nbook.plot.chapter-cheat"))).toBeNull();
     });
 
-    it("会话容器里还有用户拖进去的别的视图时，容器入口保留", async () => {
+    it("用户往会话容器里拖过别的视图时整组不动：顺序、高度与收起原样，别处的旧视图照常迁出", async () => {
         const w = await world();
+        let arranged: LayoutDoc | null = null;
         await seedOld(w, USER, (store) => {
             expect(store.actions.moveView("test.mine", {container: HUB}).ok).toBe(true);
+            const first = viewSection(store.actions.document(), "nbook.agent.bot-sessions");
+            expect(store.actions.setCollapsed(first?.panel ?? "", true).ok).toBe(true);
+            arranged = store.actions.document();
         });
         const next = await open(w, "b", NOW_DECLARED);
-        // 容器还有成员，入口保留；两个会话视图按“同容器一起落位”（输出 26）补回它身边。
-        expect(containersIn(next.store.state.doc, "auxiliarybar")).toContainEqual([HUB, ["test.mine", "nbook.agent.bot-sessions", "nbook.agent.session-groups"]]);
+        const group = (doc: LayoutDoc): unknown => regionContainers(doc, "auxiliarybar").filter((container) => container.id === HUB)
+            .map((container) => container.sections.map((id) => [id, doc.panels[id]?.tabs, doc.panels[id]?.collapsed ?? false, findTreeNode(doc.tree.root, id)?.node.size]));
+        expect(group(next.store.state.doc as LayoutDoc)).toEqual(group(arranged!));
+        expect(containersIn(next.store.state.doc, "auxiliarybar")).toContainEqual([HUB, ["nbook.agent.bot-sessions", "nbook.agent.session-groups", "test.mine"]]);
+        expect(findTab(next.store.state.doc as LayoutDoc, viewKey("nbook.plot.chapter-cheat"))).toBeNull();
     });
 });
