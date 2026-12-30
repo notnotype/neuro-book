@@ -84,7 +84,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const patchZen = (patch: Partial<ZenState>): void => {
         if (zen.value !== null) zen.value = {...zen.value, ...patch};
     };
-    const auxView = ref<Record<string, string | null>>({});
+    const auxView = ref<Record<string, string>>({});
     const activated: string[] = [];
     const baseDoc = shallowRef<LayoutDoc>(defaultLayoutDoc(CATALOG));
     const executed: Array<{id: string; args: unknown}> = [];
@@ -122,7 +122,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             get ready() { return true; },
             get catalog() { return CATALOG; },
             get containers() { return new Map(); },
-            get visibleTabs() { return new Set([...(sidebarVisible.value ? [`view:${CHAPTERS_VIEW}`] : []), ...Object.values(auxView.value).flatMap((id) => (id === null ? [] : [`view:${id}`]))]); },
+            get visibleTabs() { return new Set([...(sidebarVisible.value ? [`view:${CHAPTERS_VIEW}`] : []), ...Object.values(auxView.value).map((id) => `view:${id}`)]); },
             get collapse() { return {removed: new Set<string>(), squeezed: false}; },
             get sceneRemoved() { return sceneRemoved.value; },
             get maximized() { return null; },
@@ -251,12 +251,15 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         commandTitle: (id) => (id === TOGGLE_SETTINGS_COMMAND ? "设置" : null),
         statusEntries: () => [],
         titleEntries: () => [],
+        commandShortcut: () => null,
+        book: () => null,
+        runBook: () => false,
         activityEntries: () => [{id: "nbook.settings", title: "设置", icon: "i-lucide-settings", order: 1000, command: {id: TOGGLE_SETTINGS_COMMAND, args: {}}, pressed: settingsOpen.value, disabledReason: null}],
         sceneActions: () => [],
         isOn: (key) => (key === SETTINGS_WINDOW_OPEN_KEY ? settingsOpen.value : false),
         runSceneAction: () => undefined,
         runItem: () => undefined,
-        viewActions: (viewId) => ({buttons: viewId === CHEAT_VIEW ? [{key: "note", command: "nbook.plot.note", title: "记一拍", icon: "i-lucide-plus", disabled: false}] : [], menu: []}),
+        viewActions: (viewId) => ({buttons: viewId === CHEAT_VIEW ? [{key: "note", command: "nbook.plot.note", title: "记一拍", icon: "i-lucide-plus", disabledReason: null}] : [], menu: []}),
         runViewAction: () => undefined,
     };
 
