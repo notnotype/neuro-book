@@ -340,9 +340,9 @@
     --shell-gap: 5px;
     --shell-gap-block: 0px;
     --shell-ground: var(--bg-main);
-    /* 禅模式：只剩一张纸时桌面占大半个窗口，比平时的窗体底再沉一点；纸比面板暗一点点，长时间看不刺眼（w00076 t21 定稿）。 */
-    --zen-desk: #e5e0d5;
-    --zen-paper: #faf7f0;
+    /* 禅模式：只剩一张纸时桌面占大半个窗口，用窗体底；纸比面板暗一点点，长时间看不刺眼（w00076 t21 定稿）。 */
+    --zen-desk: var(--bg-main);
+    --zen-paper: color-mix(in srgb, var(--bg-panel) 80%, var(--bg-main));
     --zen-sheet-shadow:
         0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent),
         0 2px 6px color-mix(in srgb, var(--shadow-color) 4%, transparent),
@@ -455,8 +455,8 @@
  * 并且排在它后面。文件末尾那三个块就是这么写的，理由见那里。
  */
 :root[data-nb-theme="nbook"][data-nb-appearance="dark"] {
-    --zen-desk: #141210;
-    --zen-paper: #211e1b;
+    --zen-desk: color-mix(in srgb, var(--bg-main) 75%, var(--bg-panel));
+    --zen-paper: color-mix(in srgb, var(--bg-panel) 90%, var(--bg-main));
     --zen-sheet-shadow:
         0 0 0 1px color-mix(in srgb, var(--text-main) 5%, transparent),
         0 4px 12px color-mix(in srgb, var(--shadow-color) 32%, transparent),
