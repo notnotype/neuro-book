@@ -14,13 +14,8 @@ section{display:flex;flex-direction:column;gap:10px}
 .pane>[data-nbdev-embed]{width:100%;height:100%}
 .pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
 table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
-<section data-nbdev-question="t20-book-info" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：扉页|b:乙：左边目录，右边内容|c:丙：摊开的护封（推荐）|mix:混着要或都不对，我在附言里说" data-nbdev-recommend="c">
-<h2>点书名打开的弹窗选哪份？</h2><p data-nbdev-desc>打开就是弹窗开着的样子。最上面的深色条是演示用的，可以切到“刚建的空书”。每份都点一下故事时间、单独设置和导出，看里面的页。丙的弱点是两边折页窄，简介超过约 110 字要在框里滚动。</p><div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲 扉页</button><button type="button" class="tab" role="tab" aria-selected="false">乙 左目录右内容</button><button type="button" class="tab" role="tab" aria-selected="false">丙 摊开的护封</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 扉页"></div></div>
-<div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 左目录右内容"></div></div>
-<div class="pane" data-on="false"><div data-nbdev-embed="c/index.html" data-height="900" data-title="丙 摊开的护封"></div></div>
-</div></section>
-
+<section data-nbdev-question="t20-book-motion" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="go:可以，照这样做（推荐）|calm:动画再收一点，附言里写哪里|more:还可以更出彩，附言里写|redo:不对，我在附言里说" data-nbdev-recommend="go">
+<h2>乙加上翻书动画，可以照着做吗？</h2><p data-nbdev-desc>点左上角的书名，或点深色条里的“重播动画”；想细看就先开“慢放”。再从“书籍信息”换到别的页，看大封面怎么收进左栏。关掉时会原路收回。</p>
+<div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="merged/index.html" data-height="900" data-title="书籍信息弹窗，乙加翻书动画"></div></div></div></section>
 <details data-nbdev-archive><summary>附：要新加的功能（现在还没有后端）</summary><table><tr><td>在写作时改书籍信息</td><td>现在只能在书架改书名、简介、封面和主题色。</td></tr><tr><td>开书契约能读回来改</td><td>现在建完书就没有地方再看整份；已有的书也能补写。</td></tr><tr><td>在写作时开新书</td><td>用模板、和星璃一起、装示例书，建好后直接换过去。</td></tr><tr><td>软件设置里搜得到</td><td>搜“历法”“导出”这类词，直接跳到这本书的对应页。</td></tr></table></details>
-</main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
-const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
-tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
+</main></body></html>
