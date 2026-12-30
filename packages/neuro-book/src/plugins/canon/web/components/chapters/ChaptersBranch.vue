@@ -583,7 +583,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
 .chapters-row__menu::before {
     position: absolute;
     content: "";
-    inset: -4px -4px -4px 0;
+    inset: -4px -4px 0 0;
 }
 
 .chapters-row:is(:hover, [data-menu-open], [aria-current="true"]) .chapters-row__menu,
