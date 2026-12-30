@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "continuous-pages-r1",
+    "answerId": "20261230T162651580Z-b65208c1",
+    "artifactVersion": 1,
+    "contentHash": "e9a4e30ad1cab632bdce5308ec73e6b6e8cea26e61cc971f1522271f2ab2bc5e",
+    "submittedAt": "2026-12-30T16:26:40.870Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-continuous": "__other__"
+    },
+    "comments": {
+        "t20-continuous": "我感觉 乙好一些。不过让 gemini neon 重新设计"
+    },
+    "note": null
+}
