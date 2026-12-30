@@ -239,6 +239,9 @@ describe("书籍信息窗口", () => {
         }
         await flushPromises();
         expect(shownPage()).toBe("info");
+        // 契约读不到：第一页只说这里还没接上，不断言没立，也不摆按不动的按钮。
+        expect(need("[data-book-info-pact]").textContent).toMatch(/开书契约.*还没接上/u);
+        expect(need("[data-book-info-pact]").querySelector("button")).toBeNull();
         await click("[data-book-info-open-other]");
         expect(model.open.value).toBe(false);
         await vi.waitFor(() => expect(done.value).toEqual(["open"]));

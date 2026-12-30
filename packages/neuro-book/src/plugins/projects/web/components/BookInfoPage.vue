@@ -98,10 +98,9 @@ function writeTitle(value: string): void {
             </div>
         </div>
 
-        <BookGroup class="book-info-page__group" :title="text('bookInfo.pages.pact')">
-            <BookRow :title="text('bookInfo.pact.none')" :description="text('bookInfo.pactLater')" icon="i-lucide-scroll-text" data-book-info-pact>
-                <Button size="xs" variant="secondary" disabled>{{ text('bookInfo.pact.start') }}</Button>
-            </BookRow>
+        <!-- 契约现在读不到：只说这里还没接上，不替作者断言立没立。 -->
+        <BookGroup class="book-info-page__group">
+            <BookRow :title="text('bookInfo.pages.pact')" :description="text('bookInfo.pactLater')" icon="i-lucide-scroll-text" data-book-info-pact />
         </BookGroup>
 
         <BookGroup :title="text('bookInfo.settingsAndFiles')">

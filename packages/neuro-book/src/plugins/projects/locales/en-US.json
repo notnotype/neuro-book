@@ -423,12 +423,8 @@
             "files": "Files",
             "newBook": "New Book from Template"
         },
-        "pactLater": "Reading and editing the opening pact here is not available yet.",
+        "pactLater": "Viewing and editing it here is not available yet.",
         "newBookLater": "Starting a new book from the workbench is not available yet. Go back to the bookshelf to create one.",
-        "pact": {
-            "none": "No opening pact yet",
-            "start": "Write It Now"
-        },
         "guard": {
             "title": "“{{label}}” has unsaved changes",
             "discard": "Discard",
