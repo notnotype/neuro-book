@@ -13,6 +13,8 @@ import type NeuroBookLockup from "nbook/ui/brand/NeuroBookLockup.vue";
 import type NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
 import type NeuroBookMood from "nbook/ui/brand/NeuroBookMood.vue";
 import type JsonViewer from "nbook/ui/JsonViewer.vue";
+import type BookGroup from "nbook/ui/book-dialog/BookGroup.vue";
+import type BookRow from "nbook/ui/book-dialog/BookRow.vue";
 import type SidebarFind from "nbook/ui/sidebar/SidebarFind.vue";
 import type SidebarModes from "nbook/ui/sidebar/SidebarModes.vue";
 import type HighlightedText from "nbook/ui/settings/HighlightedText.vue";
@@ -245,6 +247,37 @@ export const labFixtures: LabFixture[] = [
             {id: "empty", label: "刚打开，还没输入", input: {props: {open: true, label: "Find a chapter", placeholder: "Title, number or beat", closeLabel: "Close search"}, model: {modelValue: ""}}},
             {id: "closed", label: "收着", input: {props: {open: false, label: "查找章节", placeholder: "章名、章号或拍点", closeLabel: "关闭查找"}, model: {modelValue: ""}}},
         ], load: async () => (await import("./SidebarFindFixture.vue")).default,
+    }),
+    defineLabFixture<typeof BookGroup>({
+        component: "BookGroup",
+        slots: ["default", "actions"],
+        scenes: [
+            {id: "titled", label: "标题、说明与两行", input: {props: {title: "历法与起始日", note: "只影响这本书"}, slots: {default: true}}},
+            {id: "actions", label: "标题右边有操作", input: {props: {title: "当前配置预览"}, slots: {default: true, actions: true}}},
+            {id: "bare", label: "自己画版面，不套卡片", input: {props: {title: "导出格式", bare: true}, slots: {default: true}}},
+        ],
+        load: async () => {
+            const BookRowView = (await import("nbook/ui/book-dialog/BookRow.vue")).default;
+            return createSubjectFixture<typeof BookGroup>((await import("nbook/ui/book-dialog/BookGroup.vue")).default, {
+                class: "w-full",
+                slotPresets: {
+                    default: () => [h(BookRowView, {title: "历法", value: "公历", link: true}), h(BookRowView, {title: "故事起始日", description: "设置后可识别“第 12 天”"})],
+                    actions: () => h("button", {type: "button"}, "展开"),
+                },
+            });
+        },
+    }),
+    defineLabFixture<typeof BookRow>({
+        component: "BookRow",
+        slots: ["default"],
+        scenes: [
+            {id: "link", label: "整行可点", input: {props: {title: "故事时间", value: "公历，未设起始日", link: true}}},
+            {id: "icon", label: "带图标，说明很长时值仍写全", input: {props: {title: "编辑器", description: "单击先看看，双击才留下标签、标签太多时换行、标签下面写出文件路径、排版工具栏、工具栏放在哪里", value: "跟随软件设置", icon: "i-lucide-square-pen", link: true}}},
+            {id: "marked", label: "这本书另设的一项", input: {props: {title: "正文字号", description: "软件设置：16", value: "20", accent: true, marked: true}}},
+            {id: "danger", label: "说明写出错的原因", input: {props: {title: "故事起始日", description: "日期无效：请按“年-月-日”填写", tone: "danger"}}},
+            {id: "control", label: "右边放控件", input: {props: {title: "保存位置", description: "/home/writer/Documents/NeuroBook/changyexing"}, slots: {default: true}}},
+        ],
+        load: async () => createSubjectFixture<typeof BookRow>((await import("nbook/ui/book-dialog/BookRow.vue")).default, {events: ["open"], class: "w-full", slotPresets: {default: () => h("button", {type: "button"}, "复制路径")}}),
     }),
     defineLabFixture<typeof SidebarModes>({
         component: "SidebarModes", scenes: [

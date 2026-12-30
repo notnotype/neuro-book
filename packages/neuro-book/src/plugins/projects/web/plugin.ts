@@ -5,7 +5,7 @@
  */
 
 import {Type} from "typebox";
-import {computed} from "vue";
+import {computed, defineComponent, h} from "vue";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
@@ -18,29 +18,31 @@ import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {filesKey} from "nbook/plugins/files/shared/contracts";
 import type {WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
-import {displayLocale, SETTINGS_PAGES_POINT, SETTINGS_WINDOW_OPEN_KEY, settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, SETTINGS_WINDOW_OPEN_KEY, settingsCatalogKey, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {SettingsPageImplementation} from "nbook/plugins/settings/web/contracts";
 import {publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {notificationsKey, quickPickKey, WORKBENCH_HOME_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
-import type {TitlebarMenuItemDeclaration} from "nbook/plugins/workbench/shared/contracts";
+import {notificationsKey, quickPickKey, WORKBENCH_HOME_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_TITLEBAR_BOOK_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {OverlayDeclaration, TitlebarBookDeclaration, TitlebarMenuItemDeclaration} from "nbook/plugins/workbench/shared/contracts";
 import type {HomeDeclaration} from "nbook/plugins/workbench/shared/contracts";
-import type {WorkbenchHomeImplementation} from "nbook/plugins/workbench/web/contracts";
+import type {TitlebarBookImplementation, WorkbenchHomeImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {clockKey, windowNavigationKey} from "nbook/shared/host";
 import {createComponentSlot} from "nbook/web/component-slot";
 import {windowProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
-import {BACK_TO_SHELF_COMMAND, projectsRemoteContract} from "../shared/contracts";
+import {BACK_TO_SHELF_COMMAND, BOOK_INFO_COMMAND, projectsRemoteContract} from "../shared/contracts";
 import {projectCoverUrl} from "../shared/cover";
 import {projectsText} from "../shared/text";
 import {projectUrl} from "../shared/project-url";
+import {bookPagesPoint, PROJECTS_BOOK_PAGES_POINT} from "../shared/book-pages";
 import {accountPoint, PROJECTS_ACCOUNT_POINT} from "../shared/account";
 import {openingPoint, PROJECTS_OPENING_POINT} from "../shared/opening";
 import {deskPoint, PROJECTS_DESK_POINT} from "../shared/desk";
 import {bookshelfKey, PROJECTS_SHELF_ENTRY_POINT, shelfEntryPoint} from "../shared/shelf-entry";
 import {createBookshelfHome} from "./bookshelf-home";
+import {createBookInfo} from "./book-info";
 import {createDeskSlot} from "./desk";
 import {browseDirectory} from "./browse";
 import {OPEN_PROJECT_COMMAND, OPEN_PROJECT_DECLARATION, openProject} from "./open-project";
@@ -61,6 +63,20 @@ const BACK_TO_SHELF_DECLARATION: WrittenCommandDeclaration = {
     effect: "read",
     expose: {agent: "never"},
 };
+
+/** 书籍信息窗口：只打开窗口，不改数据；它是给人看的窗口，不给 Agent。 */
+const BOOK_INFO_DECLARATION: WrittenCommandDeclaration = {
+    category: projectsText("commands.nbook.project.book-info.category"),
+    description: "Open the book info window of the work in this window, or ask it to close when it is already open: title, description, color, cover, story time, per-book settings, files and export.",
+    args: Type.Object({}, {additionalProperties: false}),
+    effect: "read",
+    expose: {agent: "never"},
+};
+export const BOOK_INFO_OVERLAY = "nbook.projects.book-info";
+const BOOK_INFO_OVERLAY_DECLARATION: OverlayDeclaration = {};
+const TITLEBAR_BOOK_DECLARATION: TitlebarBookDeclaration = {command: BOOK_INFO_COMMAND};
+/** 设置窗口里“设置文件”那一节。 */
+const SETTINGS_FILE_SECTION = "file";
 
 export const BOOKSHELF_HOME_ID = "nbook.projects.bookshelf";
 /** 标题省略，登记时补成约定键 `home.bookshelf.title`。 */
@@ -91,19 +107,22 @@ const OPEN_COMMANDS_ID = "nbook.quick-open.open-commands";
 
 export const projectsBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
-    contributionPoints: [deskPoint, accountPoint, openingPoint, shelfEntryPoint],
+    contributionPoints: [deskPoint, accountPoint, openingPoint, shelfEntryPoint, bookPagesPoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
         // 命令随贡献方入口激活才进命令表（还没有按命令触发的激活事件）：启动即激活，面板里才列得出“打开项目”。
         activationEvents: ["onStartup"],
-        receives: [PROJECTS_DESK_POINT, PROJECTS_ACCOUNT_POINT, PROJECTS_OPENING_POINT, PROJECTS_SHELF_ENTRY_POINT],
+        receives: [PROJECTS_DESK_POINT, PROJECTS_ACCOUNT_POINT, PROJECTS_OPENING_POINT, PROJECTS_SHELF_ENTRY_POINT, PROJECTS_BOOK_PAGES_POINT],
         provides: [bookshelfKey],
-        dependencies: [{key: diagnosticsKey}, {key: quickPickKey}, {key: windowNavigationKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: notificationsKey}, {key: commandServiceKey}, {key: publicStateKey}, {key: windowProjectKey}, {key: filesKey, required: false}, {key: windowTextKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: quickPickKey}, {key: windowNavigationKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: notificationsKey}, {key: commandServiceKey}, {key: publicStateKey}, {key: windowProjectKey}, {key: filesKey, required: false}, {key: settingsCatalogKey, required: false}, {key: windowTextKey, required: false}],
         contributions: [
             {capability: COMMANDS_POINT, id: OPEN_PROJECT_COMMAND, declaration: DECLARATION},
             {capability: COMMANDS_POINT, id: BACK_TO_SHELF_COMMAND, declaration: BACK_TO_SHELF_DECLARATION},
             {capability: COMMANDS_POINT, id: WELCOME_COMMAND, declaration: WELCOME_DECLARATION},
+            {capability: COMMANDS_POINT, id: BOOK_INFO_COMMAND, declaration: BOOK_INFO_DECLARATION},
+            {capability: WORKBENCH_OVERLAYS_POINT, id: BOOK_INFO_OVERLAY, declaration: BOOK_INFO_OVERLAY_DECLARATION},
+            {capability: WORKBENCH_TITLEBAR_BOOK_POINT, id: BOOK_INFO_OVERLAY, declaration: TITLEBAR_BOOK_DECLARATION},
             ...TITLEBAR_MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
             {capability: WORKBENCH_HOME_POINT, id: BOOKSHELF_HOME_ID, declaration: HOME_DECLARATION},
             {capability: SETTINGS_PAGES_POINT, id: WORKS_SECTION, declaration: WORKS_SECTION_DECLARATION},
@@ -205,6 +224,37 @@ export const projectsBrowserPlugin: PluginDefinition = {
                     if (!result.ok) diagnostics.record({level: "warn", event: "projects.opened-not-recorded", message: "没记上上次的作品", data: {code: result.code}, source: {plugin: descriptor.id}});
                 });
             }
+            // 没有绑定作品的窗口（书架）没有书可说：命令说明原因，标题栏不画书，浮层不画东西，交来的分区收下但没人画。
+            const bookInfo = createBookInfo({
+                project: project ?? {id: "", title: ""},
+                remote,
+                cover: coverTransport(),
+                text,
+                report: (event, message) => diagnostics.record({level: "warn", event, message, source: {plugin: descriptor.id}}),
+            });
+            // 标题栏的小书一画出来就要颜色。
+            if (project !== null) void bookInfo.refresh();
+            const run = (id: string, args: unknown = {}): void => {
+                void commands.execute(id, args, {source: "user"}).then((result) => {
+                    if (!result.ok) notifications.notify({tone: "warning", message: result.reason});
+                });
+            };
+            const catalog = await context.services.resolve(settingsCatalogKey);
+            const bookInfoOverlay: WorkbenchOverlayImplementation = {
+                load: async () => {
+                    const BookInfoDialog = (await import("./components/BookInfoDialog.vue")).default;
+                    return defineComponent({name: "BookInfoOverlay", setup: () => () => (project === null ? null : h(BookInfoDialog, {
+                        model: bookInfo,
+                        openSettingsFile: () => run(OPEN_SETTINGS_COMMAND, {layer: "project", section: SETTINGS_FILE_SECTION}),
+                        openProject: () => run(OPEN_PROJECT_COMMAND),
+                        backToShelf: () => run(BACK_TO_SHELF_COMMAND),
+                        readSettings: async () => (catalog.status === "resolved" ? catalog.instance.projectFile() : null),
+                    }))});
+                },
+            };
+            const titlebarBook: TitlebarBookImplementation = {
+                book: () => (project === null ? null : {title: bookInfo.title.value, color: bookInfo.color.value, open: bookInfo.open.value, out: bookInfo.out.value}),
+            };
             // 欢迎页的快捷入口与“新建章节”要文件服务；书架不要，没有装文件插件的窗口照样有书架。
             const files = await context.services.resolve(filesKey);
             const welcome: EditorPageImplementation = {
@@ -223,7 +273,7 @@ export const projectsBrowserPlugin: PluginDefinition = {
                     report: (message) => diagnostics.record({level: "warn", event: "projects.welcome", message, source: {plugin: descriptor.id}}),
                 }),
             };
-            return {receivers: {[PROJECTS_DESK_POINT]: desk.receiver, [PROJECTS_ACCOUNT_POINT]: account.receiver, [PROJECTS_OPENING_POINT]: opening.receiver, [PROJECTS_SHELF_ENTRY_POINT]: shelfEntry.receiver}, services: [provideService(bookshelfKey, {
+            return {receivers: {[PROJECTS_DESK_POINT]: desk.receiver, [PROJECTS_ACCOUNT_POINT]: account.receiver, [PROJECTS_OPENING_POINT]: opening.receiver, [PROJECTS_SHELF_ENTRY_POINT]: shelfEntry.receiver, [PROJECTS_BOOK_PAGES_POINT]: bookInfo.receiver(context.declarations)}, services: [provideService(bookshelfKey, {
                 refresh: () => {
                     for (const page of shelfPages) void page.refresh(true);
                 },
@@ -236,8 +286,15 @@ export const projectsBrowserPlugin: PluginDefinition = {
                         navigation.navigateDocument("/");
                         return {ok: true, value: null};
                     }},
+                    [BOOK_INFO_COMMAND]: {run: () => {
+                        if (project === null) return {ok: false, code: "unavailable", reason: projectsText("bookInfo.noBook")};
+                        bookInfo.toggle();
+                        return {ok: true, value: null};
+                    }},
                     [WELCOME_COMMAND]: {run: () => commands.execute(OPEN_PAGE_COMMAND, {id: WELCOME_PAGE_ID}, {source: "user"})},
                 },
+                [WORKBENCH_OVERLAYS_POINT]: {[BOOK_INFO_OVERLAY]: bookInfoOverlay},
+                [WORKBENCH_TITLEBAR_BOOK_POINT]: {[BOOK_INFO_OVERLAY]: titlebarBook},
                 [WORKBENCH_HOME_POINT]: {[BOOKSHELF_HOME_ID]: home},
                 [EDITOR_PAGES_POINT]: {[WELCOME_PAGE_ID]: welcome},
                 [SETTINGS_PAGES_POINT]: {[WORKS_SECTION]: works},
