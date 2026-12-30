@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>禅模式</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="zen-mode" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="go:可以，照这样做（推荐）|tweak:有几处要改，附言里写|redo:不对，我在附言里说" data-nbdev-recommend="go">
+<h2>改成禅模式，可以照着做吗？</h2><p data-nbdev-desc>四周全收掉，只剩稿纸，上文一直清楚；名字高亮、对话着色、行下提醒、批注都在，也能一键全收。鼠标移到最上面会出现一条，能换章、看字数、打开本章剧情和写作助手、退出。“只亮当前段”和“当前行居中”留在版面设置里，默认关。建议点“收起演示条”看真实样子。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">禅模式</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="v1/index.html" data-height="900" data-title="禅模式"></div></div></div></section>
+<details data-nbdev-archive><summary>附：Sonnet 模拟作者试用旧的专注模式，最烦的三处</summary><table><tr><td>忽明忽暗</td><td>通读和回改时整页明暗变来变去，变淡的段落里名字高亮、对话颜色、小卡全失效。</td></tr><tr><td>画面自己跳</td><td>点回上文打字跳两百多像素，退出时末段往下掉，Esc 退不出来。</td></tr><tr><td>回不到原处</td><td>改完找不到原来写的地方，“回到正在写的地方”还挡住正文。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
