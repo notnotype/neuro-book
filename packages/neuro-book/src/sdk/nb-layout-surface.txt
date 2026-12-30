@@ -67,6 +67,7 @@ type GridBranch<T> = {
     maximumSize: GridExtent;
     sizing: GridSizing;
     rigid?: true;
+    held?: true;
     collapse?: SashCollapseState;
     children: GridNode<T>[];
 };
@@ -220,6 +221,7 @@ type GridLeaf<T> = {
     maximumSize: GridExtent;
     sizing: GridSizing;
     rigid?: true;
+    held?: true;
     collapse?: SashCollapseState;
 };
 
