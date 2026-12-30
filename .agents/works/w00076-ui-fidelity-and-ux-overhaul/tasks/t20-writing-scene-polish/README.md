@@ -22,11 +22,11 @@ updated: 2026-12-30
 | 目录里每章的拍数 | 定：圆环加文字 |
 | 章节操作按钮 | 定：放在目录卡片右上角 |
 | 写作提醒 | 定：行下小字底注，不放在文字上方 |
-| 书籍信息弹窗 | 定乙；打开动画再出三种做法，左侧目录加选中块与悬停块（`artifacts/book-info-r1/`） |
+| 书籍信息弹窗 | 定乙；四种打开动画待选，左侧目录已加选中块与悬停块（`artifacts/book-info-r1/`） |
 | 动效规范 | 现有规范已覆盖左侧目录切换；补充草稿见 [motion-additions.md](motion-additions.md)，待确认 |
 | 本章剧情 | 第二轮三稿未过（信息都在一页上，注意力溃散），第三轮一屏只讲一件事，见 [chapter-plot-analysis.md](chapter-plot-analysis.md) |
-| 新建一章 | 否掉提示文字；改为连续往上往下滚的稿面，设计与可行性评估进行中 |
-| 选中浮条与改写卡 | 被批评草率，单独重新设计 |
+| 新建一章 | 否掉提示文字；连续滚动的稿面两稿待选（`artifacts/continuous-pages-r1/`），可行性见 [continuous-pages-feasibility.md](continuous-pages-feasibility.md) |
+| 选中浮条与改写卡 | 两份全新设计都不要，改为**优化现有的行内菜单** |
 | 真名契约 | 从本 Task 的稿子里拿掉；做成星璃调用的工具，用 `agent.toolCards` 登记卡片 |
 | 设置齿轮、选卷、章节设置、写作助手 | 开发者选了“其他”，没有写原因，未确认 |
 
