@@ -2268,7 +2268,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             @update:paper="(paper) => setZenPage?.({paper})"
             @update:focus-paragraph="(focusParagraph) => setZenPage?.({focusParagraph})"
             @update:center-line="(centerLine) => setZenPage?.({centerLine})"
-            @layout-closed="keepFocusInManuscript"
+            @layout-closed="focusManuscript"
             @set-appearance="(next) => run(SWITCH_APPEARANCE_COMMAND, {appearance: next})"
         />
         <component :is="editorArea.host" v-if="editorArea !== null" :key="editorArea.id" :attach-tab-drag="attachEditorDrag" />

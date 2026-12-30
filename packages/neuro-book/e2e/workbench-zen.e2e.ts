@@ -147,6 +147,8 @@ test("顶条与抽屉都盖在稿纸上：目录、剧情、助手、查找、�
     await stays(page, 15, top);
     await page.keyboard.press("Escape");
     await expect(page.locator("[data-zen-paper]")).toHaveCount(0);
+    // 焦点回正文：接着就能写，顶条也不因焦点停在按钮上而赖着。
+    await expect(prose(page)).toBeFocused();
     await expect(bar(page)).toHaveCount(1);
 
     await page.locator("[data-zen-directory-toggle]").click();
