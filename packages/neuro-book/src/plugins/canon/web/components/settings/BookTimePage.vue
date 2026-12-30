@@ -250,7 +250,7 @@ function onChoiceKey(event: KeyboardEvent): void {
                 </div>
             </BookGroup>
             <BookGroup>
-                <BookRow link :title="text('bookTime.detail')" :description="text('bookTime.detailNote')" data-book-time-detail @open="host.openSub('editor', text('bookTime.calendar'))" />
+                <BookRow link :title="text('bookTime.detail')" :description="text('bookTime.detailNote')" data-book-time-detail @open="host.openSub('editor', text('bookTime.detail'))" />
             </BookGroup>
         </template>
 
@@ -264,11 +264,11 @@ function onChoiceKey(event: KeyboardEvent): void {
                 </BookRow>
             </BookGroup>
             <BookGroup>
-                <BookRow link :title="text('bookTime.detail')" :description="text('bookTime.moreWords')" data-book-time-detail @open="host.openSub('editor', text('bookTime.words'))" />
+                <BookRow link :title="text('bookTime.detail')" :description="text('bookTime.moreWords')" data-book-time-detail @open="host.openSub('editor', text('bookTime.detail'))" />
             </BookGroup>
         </template>
 
-        <div v-else class="book-time__editor">
+        <div v-else class="book-time__editor" data-book-page-fill>
             <CalendarEditor ref="editor" :settings="settings" :world="world" :blocked="blocked ? text('bookTime.blocked') : null" @close="host.closeSub()" @saved="onEditorSaved" @update:dirty="(value: boolean) => (editorDirty = value)" />
         </div>
 
