@@ -20,6 +20,7 @@ import {
     type SelectOption,
 } from "@notnotype/nb-ui/components";
 
+import {BEAT_TEXT_MAX} from "../../../core/beats/beats";
 import {PERSPECTIVE_SWATCHES, type BeatCertainty, type BeatTime} from "../../beats/story-beat-model";
 import type {TimeCandidate} from "../../beats/story-beat-time-input";
 import StoryBeatNetTimeField, {type TimePreview, type TimeResult, type TimeRow} from "./StoryBeatNetTimeField.vue";
@@ -87,7 +88,7 @@ export interface EditTelling {
 export type OrderAction = "after" | "before" | "same" | "none" | "first";
 export type EditPickAt = "order" | "cause" | "effect" | "scene" | null;
 
-const MAX_TEXT_LEN = 200;
+const MAX_TEXT_LEN = BEAT_TEXT_MAX;
 const MAX_DESC_LEN = 20_000;
 
 const props = defineProps<{

@@ -228,7 +228,7 @@ export const fixtures: LabFixture[] = [
             {id: "no-game", label: "还没有局", input: {model: {tab: "lore"}, props: {game: null}}},
             {id: "english", label: "英文界面", input: {model: {tab: "lore"}, props: {game: GAME, project: {id: "p", title: "Star Flaw"}}}},
         ],
-        load: async () => withRoleplayText(createSubjectFixture<typeof LoreIsland>((await import("nbook/plugins/roleplay/web/components/LoreIsland.vue")).default, {class: "h-full w-full", events: ["switch", "use-project", "save", "load", "rename", "delete", "rules", "edit", "revert", "resettle", "auto", "unpick", "harvest", "mode", "ruleset"]})),
+        load: async () => withRoleplayText(createSubjectFixture<typeof LoreIsland>((await import("nbook/plugins/roleplay/web/components/LoreIsland.vue")).default, {class: "h-full w-full", frame: "mx-auto h-[min(1100px,calc(100dvh-16px))] w-[min(344px,100%)] overflow-hidden rounded-[var(--radius-panel)] border border-[color:var(--divider)] bg-[var(--bg-sidebar)]", events: ["switch", "use-project", "save", "load", "rename", "delete", "rules", "edit", "revert", "resettle", "auto", "unpick", "harvest", "mode", "ruleset"]})),
     }),
     defineLabFixture<typeof StatePanel>({
         component: "StatePanel",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 可以展开的一行（同名 .md）：名字、下面一行状态、右端一个动作，展开的内容在它下面。写前简报与章节体检共用。 */
+/** 可以展开的一行（同名 .md）：名字与状态在同一行、右端一个动作，展开的内容在它下面。写前简报与章节体检共用。 */
 import {useId} from "vue";
 
 import {Collapsible} from "@notnotype/nb-ui/components";
@@ -34,8 +34,8 @@ const id = useId();
             >
                 <span class="clr-label">{{ props.label }}<span v-if="props.expandable" class="clr-chevron i-lucide-chevron-right" aria-hidden="true" /></span>
             </button>
-            <span v-if="$slots.action" class="clr-action"><slot name="action" /></span>
             <p class="clr-status" role="status" :data-tone="props.tone" data-loop-status><span v-if="props.busy" class="clr-spinner i-lucide-loader-circle" aria-hidden="true" />{{ props.status }}</p>
+            <span v-if="$slots.action" class="clr-action"><slot name="action" /></span>
         </div>
         <Collapsible :open="props.open && props.expandable">
             <div :id="id" class="clr-body"><slot /></div>
@@ -46,18 +46,17 @@ const id = useId();
 <style scoped>
 .clr-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    column-gap: var(--space-4);
-    padding-block: 9px;
+    column-gap: 10px;
+    padding-block: 5px;
 }
 .clr-head {
-    justify-self: start;
     min-height: 24px;
     border-radius: var(--radius-control);
-    color: var(--text-main);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
     text-align: start;
 }
 .clr-head:disabled {
@@ -79,16 +78,16 @@ const id = useId();
 }
 .clr-action {
     display: inline-flex;
+    grid-column: 3;
     margin-inline-end: -8px;
 }
 .clr-status {
     display: flex;
-    grid-column: 1 / -1;
     align-items: center;
     gap: 5px;
     margin: 0;
     color: var(--text-muted);
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) - 0.5px);
     font-variant-numeric: tabular-nums;
     line-height: 18px;
     transition: color var(--motion-fast) var(--ease-layout);

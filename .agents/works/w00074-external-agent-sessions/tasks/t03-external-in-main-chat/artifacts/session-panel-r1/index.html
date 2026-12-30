@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>IDE 会话面板与右栏混排名单 · 3 席完整工作台盲评 R1</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1520px;margin:0 auto;padding:16px 20px 32px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 12px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.hint{font-size:12.5px;color:var(--muted)}
+.stage{position:relative;display:grid;min-height:840px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .06s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+.frame-wrap{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);box-shadow:0 4px 18px rgba(0,0,0,.06)}
+iframe{display:block;width:100%;height:820px;border:0;background:transparent}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="session-panel-r1-pick"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="opt1:方案一（极简书房编目 · 纯时间序）|opt2:方案二（现代静谧索引 · 活跃与时间分组）|opt3:方案三（头像状态环 + 今日两行/更早单行自适应）|fuse:融合几份的长处（我在附言写怎么合）"
+  data-nbdev-label="三套完整 5 区 IDE 工作台盲评原型都可直接点按（右栏「会话」与「对话」混排名单可互相切），定哪一套或怎么融合？">
+  <h2>IDE 会话面板与右栏统一混排名单 · 3 席完整工作台盲评 R1</h2>
+  <p class="desc" data-nbdev-desc>
+    三套方案全部直接放在<strong>完整 5 区 IDE 工作台</strong>中 1:1 实景呈现（不拆孤立窄条），并彻底根治上一轮的 5 个问题（去掉重复「会话」双标题头、消灭搜索粗蓝圈与冷灰选中块、统一内置/Bot/Codex/Antigravity 方圆徽章、未读点不再挤歪标题）。
+    三套都支持直接点开「会话」搜索/筛选/子代理展开/行菜单，以及切到「对话」点开混排名单与亮暗切换（按 <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> 0ms 瞬切对比）。
+  </p>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换盲评方案">
+    <button type="button" class="btn on" data-tab="opt1">方案一 · 极简书房编目 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="opt2">方案二 · 现代静谧索引 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="opt3">方案三 · 头像状态环与疏密自适应 <span class="kbd">3</span></button>
+  </div>
+  <span class="hint">每套右上角均可切换亮/暗色，右栏顶头直接点「对话 / 会话」互切体验</span>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="opt1">
+    <div class="pane-head">
+      <h3>方案一 · 极简书房编目（纯最近活动排序 + 统一 28×28 方圆徽章 + 底部可切右栏宽）</h3>
+      <span class="sub">严守纯时间序不置顶打乱记忆；未读点挂徽章角 0px 不挤标题；选中暖纸微抬；底栏可实时测 336/388/440 宽</span>
+    </div>
+    <div data-nbdev-embed="a.html" data-height="820" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="opt2">
+    <div class="pane-head">
+      <h3>方案二 · 现代静谧索引（活跃与时间轻分组 + 凹槽搜索与按需筛选轻片）</h3>
+      <span class="sub">按「进行中与待处理 / 今天 / 昨天」自然分节；筛选条件按需浮片可点清；「对话」混排名单共用同套 28×28 徽章</span>
+    </div>
+    <div data-nbdev-embed="b.html" data-height="820" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="opt3">
+    <div class="pane-head">
+      <h3>方案三 · 头像状态环与疏密自适应（等你处理置顶块 + 今日两行/更早单行 + 头像动效）</h3>
+      <span class="sub">状态画在头像外圈（旋转=运行中、琥珀圈=等你处理、虚线=已中断）；今天两行详看、昨天及更早自动收成单行；点开会话头像顺滑上移顶头</span>
+    </div>
+    <div data-nbdev-embed="c.html" data-height="820" data-min-height="760"></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = btns.map(b => b.dataset.tab);
+  function show(id) {
+    btns.forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+    panes.forEach(p => {
+      const front = p.dataset.pane === id;
+      p.classList.toggle('is-front', front);
+      p.classList.toggle('is-back', !front);
+    });
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) show(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

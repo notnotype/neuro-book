@@ -90,16 +90,16 @@ defineExpose({focus: () => root.value?.querySelector("textarea")?.focus()});
     height: 24px;
     padding: 0 8px;
     border: 0;
-    border-radius: 999px;
-    background: transparent;
+    border-radius: var(--radius-tag);
+    background: var(--accent-bg);
     color: var(--accent-text);
     font-size: var(--text-xs);
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-spring);
+    transition: color var(--motion-fast) var(--ease-spring);
 }
 
 .mine:hover {
-    background: var(--accent-bg);
+    color: var(--text-main);
 }
 
 .field :deep(textarea.words) {

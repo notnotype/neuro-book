@@ -10,6 +10,7 @@ import {
 
 import RadarDashboard from "../components/RadarDashboard.vue";
 import {createRadarDashboardController} from "../dashboard-controller";
+import {createDesignSampleRemote} from "./design-samples";
 import {createMockRadarRemote} from "./mock-remote";
 import {radarSceneLocale} from "./radar-text";
 
@@ -23,11 +24,15 @@ function buildSceneController(sceneId: string) {
     const isError = sceneId.startsWith("error");
     const isLoading = sceneId.startsWith("loading");
 
-    const remote = createMockRadarRemote({
+    const isDesign = sceneId.startsWith("design-");
+
+    const base = createMockRadarRemote({
         coldStart: isCold,
         day1Only: isDay1,
         ...(isError ? {failOverviewMessage: "SQLite snapshot file locked by external backup task"} : {}),
     });
+
+    const remote = isDesign ? createDesignSampleRemote(base) : base;
 
     const controller = createRadarDashboardController(remote, {
         getLocale: () => radarSceneLocale(sceneId),
@@ -39,6 +44,11 @@ function buildSceneController(sceneId: string) {
 
     if (isLoading) {
         controller.initialLoading.value = true;
+    } else if (isDesign) {
+        const platform = sceneId.startsWith("design-qidian") ? "qidian" : sceneId.startsWith("design-ciweimao") ? "ciweimao" : "fanqie";
+        void controller.bootstrap(platform)
+            .then(() => controller.selectWork(`${platform}:${platform === "qidian" ? "s2" : "s1"}`, {openDrawerOnMedium: false, switchNarrowPage: false}))
+            .then(() => (sceneId.startsWith("design-export") ? controller.openStyleLabDialog().then(() => controller.toggleStyleLabSampleRows()) : undefined));
     } else if (sceneId.startsWith("qidian-drilldown")) {
         void controller.bootstrap("qidian").then(() => controller.selectWork("qidian:101"));
     } else if (sceneId.startsWith("custom-sixth")) {

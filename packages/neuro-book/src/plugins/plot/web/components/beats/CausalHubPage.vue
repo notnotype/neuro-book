@@ -372,7 +372,7 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
     height: 100%;
     min-height: 0;
     flex-direction: column;
-    background: var(--bg-main);
+    background: var(--bg-panel);
 }
 /* 页签与各块自己的岛头同一条 46px：页签浮在上面，各块的岛头按 `--hub-start-pad` 让开 */
 .chp-bar {

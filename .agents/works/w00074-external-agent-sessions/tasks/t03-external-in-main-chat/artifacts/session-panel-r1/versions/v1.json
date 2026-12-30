@@ -1,0 +1,53 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "session-panel-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "IDE 会话面板与右栏混排名单 · 3 席完整工作台盲评 R1",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "c3a8b4c4f3522d2e22cc1efbd2b693ae5f1ca42e625a2b01727ab48e1a7b2cf4",
+    "files": [
+        "a.html",
+        "b.html",
+        "c.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "session-panel-r1-pick",
+            "type": "single",
+            "label": "三套完整 5 区 IDE 工作台盲评原型都可直接点按（右栏「会话」与「对话」混排名单可互相切），定哪一套或怎么融合？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "方案一（极简书房编目 · 纯时间序）"
+                },
+                {
+                    "value": "opt2",
+                    "label": "方案二（现代静谧索引 · 活跃与时间分组）"
+                },
+                {
+                    "value": "opt3",
+                    "label": "方案三（头像状态环 + 今日两行/更早单行自适应）"
+                },
+                {
+                    "value": "fuse",
+                    "label": "融合几份的长处（我在附言写怎么合）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T02:27:45.319Z"
+}

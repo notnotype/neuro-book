@@ -28,9 +28,9 @@ const text = useRoleplayText();
 .rp-tags__item {
     overflow: hidden;
     max-width: 140px;
-    height: 26px;
-    padding: 0 9px;
-    border-radius: var(--radius-control);
+    height: 24px;
+    padding: 0 8px;
+    border-radius: var(--radius-tag);
     font-size: var(--text-xs);
     color: var(--text-secondary);
     text-overflow: ellipsis;
@@ -40,6 +40,7 @@ const text = useRoleplayText();
 
 .rp-tags__item:hover {
     background: var(--bg-hover);
+    color: var(--text-main);
 }
 
 .rp-tags__item.is-on {

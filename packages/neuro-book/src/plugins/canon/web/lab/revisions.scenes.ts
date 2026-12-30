@@ -70,7 +70,11 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof RevisionsView>({
         component: "RevisionsView",
         scenes: (() => {
-            const row = (id: string, title: string, meta: string, summary: string, extra: {notRevertable?: boolean; note?: string} = {}) => ({id, title, meta, summary, notRevertable: extra.notRevertable ?? false, note: extra.note ?? ""});
+            const writerOf = {作者: "author", Author: "author", Agent: "agent", 系统: "system", System: "system"} as const;
+            const row = (id: string, title: string, meta: string, summary: string, extra: {notRevertable?: boolean; note?: string} = {}) => {
+                const [by, time] = meta.split(" · ") as [string, string];
+                return {id, title, writer: writerOf[by as keyof typeof writerOf] ?? ("task" as const), by, time, summary, notRevertable: extra.notRevertable ?? false, note: extra.note ?? ""};
+            };
             const rows = [
                 row("r7", "改存款", "作者 · 2026-11-13 14:12", "2 处值变了，少了 1 条待处理"),
                 row("r6", "第 3 章记账", "任务：第 3 章记账 · 2026-11-13 14:08", "4 处值变了，多了 1 条待处理"),

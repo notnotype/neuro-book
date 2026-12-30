@@ -3,7 +3,7 @@
 import {hasNotificationDetail} from "@notnotype/nb-ui/notifications";
 import {Button, CopyButton, IconButton, ModalDialog} from "@notnotype/nb-ui/components";
 import {useText, useUiText} from "@notnotype/nb-ui/text-port";
-import {computed, ref, useId} from "vue";
+import {computed, ref, TransitionGroup, useId} from "vue";
 
 import {fullTime, shortTime} from "nbook/shared/short-time";
 import {useForegroundVisibility} from "nbook/ui/foreground-visibility";
@@ -84,8 +84,11 @@ function openDetail(entry: CenterEntry): void {
 
 <template>
     <div class="notifications-view" data-notifications-view>
-        <p v-if="entries.length === 0" class="notifications-view__empty">{{ port.t(workbenchText("notificationCenter.empty")) }}</p>
-        <ul v-else class="notifications-view__list" :aria-label="port.t(workbenchText('views.notifications.title'))">
+        <div v-if="entries.length === 0" class="notifications-view__empty">
+            <span class="notifications-view__empty-icon i-lucide-bell" aria-hidden="true"></span>
+            <p class="notifications-view__empty-text">{{ port.t(workbenchText("notificationCenter.empty")) }}</p>
+        </div>
+        <TransitionGroup v-else tag="ul" name="notifications-motion" class="notifications-view__list" v-bind="{role: 'list', 'aria-label': port.t(workbenchText('views.notifications.title'))}">
             <li
                 v-for="entry in entries"
                 :key="entry.id"
@@ -97,19 +100,19 @@ function openDetail(entry: CenterEntry): void {
                 <span class="notifications-view__dot" :title="entry.unread ? port.t(workbenchText('notificationCenter.unread')) : undefined">
                     <span v-if="entry.unread" class="sr-only">{{ port.t(workbenchText("notificationCenter.unread")) }}</span>
                 </span>
-                <span class="notifications-view__icon" :class="TONE_ICON[entry.tone]" aria-hidden="true"></span>
+                <span class="notifications-view__icon"><span v-if="TONE_ICON[entry.tone] !== ''" :class="TONE_ICON[entry.tone]" aria-hidden="true"></span></span>
                 <span :id="textId(entry)" class="notifications-view__text" :title="whole(entry)">
                     <span v-if="titleOf(entry) !== ''" class="notifications-view__title">{{ titleOf(entry) }}</span>
                     <span class="notifications-view__message">{{ port.t(entry.message) }}</span>
                 </span>
                 <span class="notifications-view__time" :title="port.t(workbenchText('notificationCenter.sentAt', {time: fullTime(entry.at, port.locale.value)}))">{{ timeOf(entry) }}</span>
                 <span class="notifications-view__actions">
-                    <Button v-if="entry.action !== undefined" size="sm" variant="ghost" focus-ring="inset" :aria-describedby="textId(entry)" data-notification-action @click="center.run(entry.id)">{{ port.t(entry.action.label) }}</Button>
-                    <Button v-if="hasNotificationDetail(entry.detail)" size="sm" variant="ghost" focus-ring="inset" :aria-describedby="textId(entry)" data-notification-detail @click="openDetail(entry)">{{ port.t(workbenchText("notificationCenter.detail")) }}</Button>
+                    <Button v-if="entry.action !== undefined" size="xs" variant="accent" focus-ring="inset" :aria-describedby="textId(entry)" data-notification-action @click="center.run(entry.id)">{{ port.t(entry.action.label) }}</Button>
+                    <Button v-if="hasNotificationDetail(entry.detail)" size="xs" variant="ghost" focus-ring="inset" :aria-describedby="textId(entry)" data-notification-detail @click="openDetail(entry)">{{ port.t(workbenchText("notificationCenter.detail")) }}</Button>
                 </span>
-                <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" :aria-label="port.t(workbenchText('notificationCenter.remove'))" :title="port.t(workbenchText('notificationCenter.remove'))" :aria-describedby="textId(entry)" data-notification-remove @click="center.remove(entry.id)" />
+                <IconButton class="notifications-view__remove" size="xs" focus-ring="inset" icon-class="i-lucide-x" :aria-label="port.t(workbenchText('notificationCenter.remove'))" :title="port.t(workbenchText('notificationCenter.remove'))" :aria-describedby="textId(entry)" data-notification-remove @click="center.remove(entry.id)" />
             </li>
-        </ul>
+        </TransitionGroup>
         <!-- 挡页面：只看，查看单条通知的脱敏诊断原文与复制 -->
         <ModalDialog
             v-if="detail !== null"
@@ -133,32 +136,49 @@ function openDetail(entry: CenterEntry): void {
 
 <style scoped>
 .notifications-view {
+    /* 窄时换排法看的是视图自己的宽度，不是窗口宽度。 */
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     height: 100%;
     min-height: 0;
     overflow: auto;
-    padding: var(--space-1) var(--space-2);
+    padding: 6px 10px 8px;
+    background: var(--panel-surface);
 }
 
 /* 空的时候说明居中（docs/specs/workbench/notifications.md 输出 14）。 */
 .notifications-view__empty {
     display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    margin: 0;
-    padding: var(--space-3);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
+    gap: var(--space-2);
+    padding: var(--space-4);
+    color: var(--text-secondary);
     text-align: center;
+}
+
+.notifications-view__empty-icon {
+    width: 20px;
+    height: 20px;
+    color: var(--text-muted);
+}
+
+.notifications-view__empty-text {
+    margin: 0;
+    font-size: var(--text-xs);
 }
 
 /* 整个列表共用几列：长短不一的标题不推动后面的列。 */
 .notifications-view__list {
+    position: relative;
     display: grid;
-    grid-template-columns: 6px 16px minmax(0, 1fr) minmax(3.5em, max-content) max-content 24px;
-    column-gap: var(--space-3);
+    /* 行的左右内边距 10px 算在首尾两列里：子网格的内边距从这两列里扣，不加进去时点会贴到图标上。 */
+    grid-template-columns: 16px 18px minmax(0, 1fr) minmax(3.5em, max-content) max-content 34px;
+    column-gap: 8px;
+    row-gap: 2px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -169,21 +189,25 @@ function openDetail(entry: CenterEntry): void {
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
     align-items: center;
-    min-height: 28px;
-    padding-inline: var(--space-2);
-    border-radius: var(--radius-control);
+    min-height: 36px;
+    padding-inline: 10px;
+    border-radius: var(--radius-button-md);
     font-size: var(--text-sm);
     line-height: var(--leading-ui);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .notifications-view__row:hover {
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    background: var(--bg-hover);
 }
 
+/* 没看过的点：看过后在原处淡去，列宽不变。 */
 .notifications-view__dot {
     width: 6px;
     height: 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 [data-unread] .notifications-view__dot {
@@ -191,26 +215,39 @@ function openDetail(entry: CenterEntry): void {
 }
 
 .notifications-view__icon {
-    width: 16px;
-    height: 16px;
-    color: var(--text-secondary);
+    display: grid;
+    place-items: center;
+    height: 18px;
+    color: var(--text-muted);
 }
 
-[data-tone="success"] .notifications-view__icon { color: var(--status-success, var(--text-secondary)); }
+.notifications-view__icon > span {
+    width: 14px;
+    height: 14px;
+}
+
+[data-tone="info"] .notifications-view__icon { color: var(--status-info); }
+[data-tone="success"] .notifications-view__icon { color: var(--status-success); }
 [data-tone="warning"] .notifications-view__icon { color: var(--status-warning); }
 [data-tone="error"] .notifications-view__icon { color: var(--status-danger); }
 
 .notifications-view__text {
     display: flex;
-    gap: var(--space-2);
+    align-items: baseline;
+    gap: 7px;
     overflow: hidden;
     min-width: 0;
     white-space: nowrap;
 }
 
+/* 标题先占位、正文先截断；标题自己太长时至多占六成。 */
 .notifications-view__title {
     flex: 0 0 auto;
+    overflow: hidden;
+    max-width: 60%;
     color: var(--text-main);
+    font-weight: var(--weight-medium);
+    text-overflow: ellipsis;
 }
 
 [data-unread] .notifications-view__title {
@@ -221,6 +258,7 @@ function openDetail(entry: CenterEntry): void {
     overflow: hidden;
     min-width: 0;
     color: var(--text-secondary);
+    font-size: var(--text-xs);
     text-overflow: ellipsis;
 }
 
@@ -234,7 +272,52 @@ function openDetail(entry: CenterEntry): void {
 
 .notifications-view__actions {
     display: flex;
-    gap: var(--space-1);
+    gap: 2px;
+}
+
+/* 移除是收拾用的，平时退后一档；触屏没有悬停，所以不藏起来。 */
+.notifications-view__remove {
+    opacity: 0.6;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.notifications-view__row:hover .notifications-view__remove,
+.notifications-view__remove:focus-visible {
+    opacity: 1;
+}
+
+/* 来一条淡入；移除的立刻离开，其余滑过来补位。 */
+.notifications-view .notifications-motion-enter-active {
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+
+.notifications-view .notifications-motion-enter-from {
+    opacity: 0;
+}
+
+.notifications-view .notifications-motion-leave-active {
+    display: none;
+}
+
+.notifications-view .notifications-motion-move {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+/* 视图不到 500px 宽：正文移到标题下面，行高固定两行。 */
+@container (max-width: 500px) {
+    .notifications-view__row {
+        min-height: 48px;
+    }
+
+    .notifications-view__text {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+    }
+
+    .notifications-view__title {
+        max-width: none;
+    }
 }
 
 .notifications-view__detail-text {

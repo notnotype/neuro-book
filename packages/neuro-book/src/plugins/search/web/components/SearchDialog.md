@@ -9,7 +9,7 @@
 
 ## 布局
 
-外框宽度 `min(1120px, calc(100cqw - 32px))`、高度 `min(800px, calc(100cqh - 32px))`，启用 `flush`、`showHeader=false`、`showFooter=false`，关闭三段式头尾条，由 `SearchPanel` 统一管理内部纸墨分层与单层滚动权。
+外框宽度 `min(1120px, calc(100cqw - 32px))`、高度 `min(804px, calc(100cqh - 32px))`，启用 `flush`、`showHeader=false`、`showFooter=false`，关闭三段式头尾条，由 `SearchPanel` 统一管理内部纸墨分层与单层滚动权。
 
 ## 数据
 

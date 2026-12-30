@@ -54,9 +54,9 @@ const input = computed(() => (props.cache.last === null ? 0 : props.cache.last.i
 
 .rp-cache__title {
     margin: 0;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    color: var(--text-secondary);
+    font-size: calc(var(--text-xs) - 0.5px);
+    font-weight: var(--weight-strong);
+    color: var(--text-muted);
 }
 
 .rp-cache__rate {

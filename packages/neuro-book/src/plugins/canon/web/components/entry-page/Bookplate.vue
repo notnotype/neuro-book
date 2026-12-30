@@ -4,6 +4,7 @@ import {computed} from "vue";
 
 import {kindSeal, plateGlyph} from "../../telemetry";
 import {useCanonText} from "../../text";
+import "../../sheet-tone.css";
 import CanonImage from "../groups/CanonImage.vue";
 
 const props = withDefaults(defineProps<{
@@ -60,13 +61,20 @@ const disabled = computed(() => props.action === "add" && props.reason !== "");
     overflow: hidden;
     border: var(--border-w) solid var(--border-color);
     border-radius: 12px;
-    background: var(--bg-subtle);
+    background: var(--canon-inset-bg);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 8%, transparent);
     padding: 4px;
     text-align: center;
-    transition: border-color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
+    transition:
+        border-color var(--motion-fast) var(--ease-layout),
+        transform var(--motion-fast) var(--ease-layout),
+        outline-color var(--motion-fast) var(--ease-layout);
 }
 .bookplate--active:hover:not(:disabled) {
     border-color: var(--border-accent);
+}
+.bookplate--active:active:not(:disabled) {
+    transform: scale(0.985);
 }
 .bookplate:disabled {
     cursor: not-allowed;
@@ -181,6 +189,9 @@ const disabled = computed(() => props.action === "add" && props.reason !== "");
     transform: translate(-50%, 0);
 }
 @media (prefers-reduced-motion: reduce) {
+    .bookplate--active:active:not(:disabled) {
+        transform: none;
+    }
     .bookplate__hint {
         transform: translate(-50%, 0);
         transition-property: opacity;

@@ -307,7 +307,7 @@ function onTrackClick(rt: ResolvedTrack) {
                 :cy="nodeY"
                 :r="isSelected || selfNode.isFocused ? 4.4 : 3.6"
                 :fill="selfNode.isOverflow ? 'var(--bg-panel)' : selfNode.hue"
-                :stroke="selfNode.isOverflow ? selfNode.hue : 'var(--bg-main)'"
+                :stroke="selfNode.isOverflow ? selfNode.hue : 'var(--sba-canvas, var(--bg-main))'"
                 :stroke-width="selfNode.isOverflow ? 1.75 : 1.5"
             />
         </svg>

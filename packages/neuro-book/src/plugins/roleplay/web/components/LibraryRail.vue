@@ -97,6 +97,7 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
                     <ul v-if="open.has(card.id)" class="rp-rail__games">
                         <li v-for="game in gamesOf(card.id)" :key="game.id" class="rp-row is-game" :class="{'is-current': game.id === current}" :data-rp-game="game.id">
                             <button type="button" class="rp-row__main nb-ui-focus-ring" :aria-current="game.id === current ? 'true' : undefined" @click="emit('open', game.id)">
+                                <span class="rp-row__dot" aria-hidden="true" />
                                 <span class="rp-row__text">
                                     <span class="rp-row__name">{{ game.name }}</span>
                                     <span class="rp-row__sub">{{ game.excerpt }}</span>
@@ -188,7 +189,7 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
     position: relative;
     display: flex;
     align-items: center;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
@@ -204,15 +205,28 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
     background: var(--accent-bg);
 }
 
-.rp-row.is-game.is-current .rp-row__name {
+.rp-row.is-game.is-current .rp-row__name,
+.rp-row.is-game.is-current .rp-row__rounds {
     color: var(--accent-text);
+}
+
+.rp-row__dot {
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+
+.rp-row.is-game.is-current .rp-row__dot {
+    background: var(--accent-main);
 }
 
 .rp-row__main {
     display: flex;
     flex: 1;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     min-width: 0;
     padding: 7px 10px;
     border-radius: inherit;
@@ -220,10 +234,10 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
 }
 
 .rp-row__cover {
-    width: 34px;
-    height: 44px;
-    border-radius: 6px;
-    font-size: 16px;
+    width: 30px;
+    height: 38px;
+    border-radius: var(--radius-tag);
+    font-size: 15px;
 }
 
 .rp-row__text {
@@ -320,7 +334,7 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
     width: 100%;
     height: 30px;
     padding: 0 10px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     font-size: var(--text-xs);
     color: var(--text-secondary);
     transition: background-color var(--motion-fast) var(--ease-layout);

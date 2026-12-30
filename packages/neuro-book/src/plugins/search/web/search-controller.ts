@@ -101,6 +101,9 @@ export interface SearchController {
     readonly contextsByHitId: ShallowRef<ReadonlyMap<string, SearchHitContext>>;
     readonly contextLoadingHitId: ShallowRef<string | null>;
 
+    /** 最近查找词，最多 3 个；只留在内存里，新词排最前，已有的词保持原位以免快捷标签在点击时换位。 */
+    readonly recentQueries: ShallowRef<ReadonlyArray<string>>;
+
     // 选中与统计
     readonly activeHitId: ShallowRef<string | null>;
     readonly activeHit: ComputedRef<SearchHit | null>;
@@ -157,6 +160,8 @@ export interface SearchController {
     replaceSingleHit(hit: SearchHit): Promise<boolean>;
     undoLastReplace(options?: {readonly skipConflicts?: boolean}): Promise<RevertOutcome | null>;
     dismissReport(): void;
+    /** 把当前查找词记为最近查找；由回车、选中命中与跳转触发，不在逐字输入时调用，免得半截词进列表。 */
+    rememberQuery(): void;
     dispose(): void;
 }
 
@@ -174,6 +179,8 @@ function defaultRequestId(): string {
     return `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+const MAX_RECENT_QUERIES = 3;
+
 export function createSearchController(options: SearchControllerOptions): SearchController {
     const {
         client,
@@ -187,6 +194,7 @@ export function createSearchController(options: SearchControllerOptions): Search
     const splitOpen = shallowRef(false);
 
     const query = shallowRef("");
+    const recentQueries = shallowRef<ReadonlyArray<string>>([]);
     const replacement = shallowRef("");
     const replaceMode = shallowRef(false);
     const activeDomain = shallowRef<SearchDomainFilter>("all");
@@ -719,6 +727,12 @@ export function createSearchController(options: SearchControllerOptions): Search
         openSeq.value += 1;
     };
 
+    const rememberQuery = (): void => {
+        const term = query.value.trim();
+        if (term.length === 0 || recentQueries.value.includes(term)) return;
+        recentQueries.value = [term, ...recentQueries.value].slice(0, MAX_RECENT_QUERIES);
+    };
+
     const setQuery = (value: string, immediate = false): void => {
         if (query.value === value) return;
         query.value = value;
@@ -923,6 +937,7 @@ export function createSearchController(options: SearchControllerOptions): Search
         target: SearchOpenTarget,
         opts?: {readonly closeModal?: boolean},
     ): Promise<boolean> => {
+        rememberQuery();
         if (opts?.closeModal === true) {
             open.value = false;
         }
@@ -1201,6 +1216,7 @@ export function createSearchController(options: SearchControllerOptions): Search
         elapsedMs,
         contextsByHitId,
         contextLoadingHitId,
+        recentQueries,
         activeHitId,
         activeHit,
         activeHitIndex,
@@ -1247,6 +1263,7 @@ export function createSearchController(options: SearchControllerOptions): Search
         replaceSingleHit,
         undoLastReplace,
         dismissReport,
+        rememberQuery,
         dispose,
     };
 }

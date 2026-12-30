@@ -118,6 +118,11 @@ watch(() => [props.remaining, props.loading] as const, ([remaining, loading]) =>
     height: 11px;
     border: 2px solid var(--accent-main);
     border-radius: var(--radius-pill);
+    background: var(--panel-surface);
+}
+.origin-list__row:first-child:not([data-first-step]) .origin-list__bead {
+    background: var(--accent-main);
+    box-shadow: 0 0 0 3px var(--accent-bg);
 }
 .origin-list__row[data-first-step] .origin-list__bead {
     border-color: var(--border-strong);
@@ -146,10 +151,20 @@ watch(() => [props.remaining, props.loading] as const, ([remaining, loading]) =>
     grid-area: 1 / 3;
     font-weight: var(--weight-strong);
 }
+.origin-list__delta[data-trend] {
+    justify-self: end;
+    border-radius: var(--radius-pill);
+    padding: 0 7px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 19px;
+}
 .origin-list__delta[data-trend="up"] {
+    background: var(--status-success-bg);
     color: var(--status-success);
 }
 .origin-list__delta[data-trend="down"] {
+    background: var(--status-danger-bg);
     color: var(--status-danger);
 }
 .origin-list__result {

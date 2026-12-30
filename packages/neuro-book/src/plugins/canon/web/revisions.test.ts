@@ -83,7 +83,9 @@ describe("revisionRow", () => {
 
     it("谁写的与时间写成一行；章序调整不能还原并写原因，有依赖的写一句、照样能还原", () => {
         const ok = revisionRow(item({ok: true}), text);
-        expect(ok.meta).toMatch(/^任务：第 3 章记账 · \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/u);
+        expect(ok.writer).toBe("task");
+        expect(ok.by).toBe("任务：第 3 章记账");
+        expect(ok.time).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/u);
         expect(ok).toMatchObject({title: "记账", summary: "没有带来别的变化", notRevertable: false, note: ""});
         expect(revisionRow(item({ok: false, reason: "not-revertable"}), text)).toMatchObject({notRevertable: true, note: "调整章序的改动不能还原"});
         expect(revisionRow(item({ok: false, reason: "has-dependents", dependents: ["r2", "r3"]}), text)).toMatchObject({notRevertable: false, note: "后面有 2 次改动依赖它"});

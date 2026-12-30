@@ -201,6 +201,8 @@ describe("换版本", () => {
         await free.find("[data-rp-composer] textarea").trigger("keydown", {key: "ArrowRight"});
         await free.find("[data-rp-node]").trigger("keydown", {key: "ArrowRight", ctrlKey: true});
         expect(free.emitted("turn")).toEqual([[REPLY.previous], [REPLY.next]]);
+        await free.find("[data-rp-lore-whisper]").trigger("click");
+        expect(free.emitted("lore")).toHaveLength(1);
         const typing = stage({compose: "我推门。"});
         await typing.find("[data-rp-composer] textarea").trigger("keydown", {key: "ArrowLeft"});
         const writing = stage({game: {...GAME, run: {kind: "retry", text: "", folding: false, simulating: false, check: null}}});

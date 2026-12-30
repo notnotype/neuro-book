@@ -82,7 +82,7 @@ describe("拓扑图布局", () => {
         expect(find(layout, "z").column).toBe(2);
     });
 
-    it("循环的井包住它的全部成员、不包别的节点；回边从末尾的底边回到开头的底边，留在井里", () => {
+    it("循环的井包住它的全部成员、不包别的节点；回边从末尾的底边绕到井底下面、回到开头的底边", () => {
         const layout = layoutWorkflowGraph(CASES["循环旁边有并行的长支线"]!);
         const well = layout.loops[0]!;
         expect(overlap(find(layout, "l1"), well) && overlap(find(layout, "l2"), well)).toBe(true);
@@ -90,10 +90,25 @@ describe("拓扑图布局", () => {
         const numbers = [...well.back!.path.matchAll(/-?\d+(?:\.\d+)?/gu)].map(Number);
         const start = find(layout, "l2");
         expect(numbers.slice(0, 2)).toEqual([start.x + start.width / 2, start.y + start.height]);
-        const lowest = Math.max(...numbers.filter((_, index) => index % 2 === 1));
-        expect(lowest).toBeGreaterThan(start.y + start.height);
-        expect(lowest).toBeLessThan(well.y + well.height);
+        const depth = (index: number): number => numbers[index * 2 + 1]!;
+        const lowest = (depth(0) + 3 * depth(1) + 3 * depth(2) + depth(3)) / 8;
+        expect(lowest).toBeCloseTo(well.y + well.height + GRAPH_METRICS.loopArc, 0);
+        expect(lowest).toBeLessThan(layout.height);
+        // 旁边的支线让到弧的下面，不被弧穿过。
+        expect(find(layout, "side").y).toBeGreaterThan(lowest);
         expect(numbers.at(-2)).toBeLessThan(numbers[0]!);
+    });
+
+    it("回边从那一列最下面的一张接，不穿过下面的卡片；字落在井外", () => {
+        const layout = layoutWorkflowGraph(twoRoundLoop());
+        const well = layout.loops[0]!;
+        const lower = find(layout, "0:check:b1");
+        const numbers = [...well.back!.path.matchAll(/-?\d+(?:\.\d+)?/gu)].map(Number);
+        expect(numbers.at(-1)!).toBeGreaterThan(lower.y + lower.height);
+        const {label} = well.back!;
+        expect(label!.text).toBe("仍有问题");
+        expect(label!.y - GRAPH_METRICS.labelHeight / 2).toBeGreaterThan(well.y + well.height);
+        expect(label!.y + GRAPH_METRICS.labelHeight / 2).toBeLessThan(layout.height);
     });
 
     it("只有一个节点的循环，回边两头分开", () => {
@@ -107,7 +122,7 @@ describe("拓扑图布局", () => {
             const labelled = layout.edges.filter((item) => item.label !== null);
             expect(labelled.length).toBeGreaterThan(0);
             for (const {label} of labelled) {
-                const box = {x: label!.x - label!.width / 2, y: label!.y - 10, width: label!.width, height: 20};
+                const box = {x: label!.x - label!.width / 2, y: label!.y - GRAPH_METRICS.labelHeight / 2, width: label!.width, height: GRAPH_METRICS.labelHeight};
                 for (const item of layout.nodes) expect({label: label!.text, node: item.id, overlap: overlap(box, item)}).toEqual({label: label!.text, node: item.id, overlap: false});
                 for (const well of layout.loops) expect(overlap(box, well)).toBe(false);
             }

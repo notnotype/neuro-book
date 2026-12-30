@@ -59,7 +59,7 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-    <div ref="root" class="markdown-ai-prompt nb-surface-glass-elevated" role="group" :aria-label="text(rewriting ? 'ai.region' : 'ai.regionInsert')" data-inline-ai-prompt>
+    <div ref="root" class="markdown-ai-prompt markdown-ai-docked nb-surface-glass-elevated" role="group" :aria-label="text(rewriting ? 'ai.region' : 'ai.regionInsert')" data-inline-ai-prompt>
         <p v-if="props.beat !== null" class="markdown-ai-prompt__beat">{{ props.beat }}</p>
         <div class="markdown-ai-prompt__write">
             <Input v-model="instruction" class="min-w-0 flex-1" :placeholder="placeholder" :aria-label="placeholder" :maxlength="INLINE_INSTRUCTION_MAX" :invalid="props.tooLong" autocomplete="off" @keydown="onKeydown" />
@@ -89,19 +89,18 @@ function onKeydown(event: KeyboardEvent): void {
         </div>
         <MarkdownAiFailure v-if="props.failure !== null" :failure="props.failure" @settings="emit('settings', props.failure)" />
         <p v-else-if="props.tooLong" class="markdown-ai-prompt__note" role="alert">{{ text("ai.tooLong", {count: INLINE_SELECTION_MAX}) }}</p>
-        <p v-else-if="props.caution !== null" class="markdown-ai-prompt__note" data-inline-ai-caution>{{ text("ai.caution", {text: props.caution}) }}</p>
+        <p v-else-if="props.caution !== null" class="markdown-ai-prompt__note" data-inline-ai-caution><span class="markdown-ai-prompt__note-dot" aria-hidden="true" />{{ text("ai.caution", {text: props.caution}) }}</p>
     </div>
 </template>
 
+<style scoped src="./docked.css"></style>
 <style scoped>
-/* 停靠在正文里的一张薄笺：比浮层轻，只留一道近处的影子。 */
 .markdown-ai-prompt {
     display: flex;
     flex-direction: column;
     gap: 9px;
     padding: 12px 14px;
     border-radius: var(--radius-panel);
-    box-shadow: var(--glass-rim), 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 
 .markdown-ai-prompt__beat {
@@ -203,6 +202,17 @@ function onKeydown(event: KeyboardEvent): void {
     border-top: 1px solid var(--divider);
     color: var(--status-warning);
     font-size: var(--text-xs);
+    line-height: 18px;
+}
+
+.markdown-ai-prompt__note-dot {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-inline-end: 6px;
+    border-radius: 50%;
+    background: currentcolor;
+    vertical-align: middle;
 }
 
 @container (max-width: 520px) {

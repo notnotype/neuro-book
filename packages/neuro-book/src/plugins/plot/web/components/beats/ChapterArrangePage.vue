@@ -4,7 +4,7 @@
  * 承接工作台编辑器页生命周期、未开作品/初次读取失败/断线降级只读态与页签状态持久化，
  * 内部渲染真实数据驱动的 `StoryBeatArrange` 并与因果网共用窗口级 `PlotBeatsSharedStore`。
  *
- * 画布上沿的结构节奏带与底边的跨章伏笔也在这里配上数据：拍归画布，字数来自 canon 的共用缓存，伏笔来自作者账本（与伏笔页同一份
+ * 结构节奏带与跨章伏笔也在这里配上数据：拍归画布，字数来自 canon 的共用缓存，伏笔来自作者账本（与伏笔页同一份
  * 读法与编辑抽屉）。没有账本客户端时只画画布。编排景里把“未讲拍”“伏笔构想”两页的内容交给右岛（`beats/arrange-island.ts`）。
  */
 import {computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch} from "vue";
@@ -99,6 +99,8 @@ const roomy = shallowRef(true);
 const STRANDS_MIN_HEIGHT = 620;
 const STRANDS_MIN_WIDTH = 720;
 const strandsOpen = computed(() => props.state.strandsOpen ?? roomy.value);
+/** 编排景里伏笔贴画布底边；IDE 里编辑区下面是工作台自己的底部面板，伏笔改贴章列上边，底部只留那一条。 */
+const strandsEdge = computed(() => (props.island?.hosted.value === true ? "bottom" : "top"));
 let canvasObserver: ResizeObserver | null = null;
 // 画布要等第一次读到才有；优先从 ResizeObserver 读内容盒，避免挂载时同步强排。
 watch(canvas, (element) => {
@@ -192,6 +194,9 @@ onBeforeUnmount(() => {
                     :readonly="isReadonly"
                     :readonly-reason="readonlyReason"
                     :rhythm-open="rhythmOpen"
+                    :strands-edge="strandsEdge"
+                    :words="wordsOf"
+                    :now-chapter="nowChapter"
                     :island="props.island"
                     @update:direction="(d) => (props.state.direction = d)"
                     @update:layout="(l) => (props.state.layout = l)"
@@ -209,6 +214,7 @@ onBeforeUnmount(() => {
                             :now="ledger.now.value"
                             :scale="props.state.strandScale ?? 'coaxial'"
                             :open="strandsOpen"
+                            :edge="strandsEdge"
                             :name-of="desk.nameOf"
                             :status="desk.status"
                             :selected="desk.drawer.target.value?.row ?? null"
@@ -250,7 +256,7 @@ onBeforeUnmount(() => {
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    background: var(--bg-main);
+    background: var(--bg-panel);
     color: var(--text-main);
 }
 

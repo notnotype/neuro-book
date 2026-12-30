@@ -3,8 +3,10 @@
  * 零件从样本算（`beat-sample.ts`、`beat-parts.ts`），只收现成文字的小零件在这里直接写它们的数据。界面文字目前只有中文，除了页面
  * 的读取状态（走文案目录）不另登记英文场景。
  */
+import {h} from "vue";
+
 import {defineLabFixture, defineSubjectFixture} from "nbook/plugins/lab/web/scene-kit";
-import type {LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type {LabFixture, LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 
 import type ArrangeIsland from "../components/beats/ArrangeIsland.vue";
 import type ArrangeRhythm from "../components/beats/ArrangeRhythm.vue";
@@ -129,9 +131,16 @@ export const beatFixtures: LabFixture[] = [
                 {id: "read-only", label: "别的窗口占着：只读与原因", input},
                 {id: "offline", label: "断线：只读", input},
                 {id: "failed-english", label: "读不到、英文界面", input},
+                {id: "scene", label: "编排景：跨章伏笔贴画布底边", input},
+                {id: "ide", label: "IDE：跨章伏笔贴章列上边，底部不留条", input},
+                {id: "ide-english", label: "IDE、英文界面", input},
             ];
         })(),
-        load: async () => (await import("./beat-fixtures")).pageFixture((await import("../components/beats/ChapterArrangePage.vue")).default),
+        load: async () => {
+            const page = (await import("./beat-fixtures")).pageFixture((await import("../components/beats/ChapterArrangePage.vue")).default);
+            const wired = (await import("./ChapterArrangeFixture.vue")).default;
+            return (props: LabFixtureProps) => h(/^(?:scene|ide)/u.test(props.scene) ? wired : page, props);
+        },
     }),
     defineLabFixture<BeatPartOf<typeof StoryBeatNet, "store">>({
         component: "StoryBeatNet",
@@ -198,6 +207,10 @@ export const beatFixtures: LabFixture[] = [
         component: "ChapterCheatView",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
+            {id: "writing", label: "写作景整景：目录、稿纸与本章剧情（《星瑕》第 87 章）"},
+            {id: "story", label: "定稿第 87 章：细纲与拍卡"},
+            {id: "story-foreshadow", label: "定稿第 87 章：伏笔账本"},
+            {id: "story-people", label: "定稿第 87 章：人物与知情"},
             {id: "sample", label: "第 1 章的细纲与拍"},
             {id: "pick", label: "编辑的不是章：列前几章供选"},
             {id: "loading", label: "读取中"},

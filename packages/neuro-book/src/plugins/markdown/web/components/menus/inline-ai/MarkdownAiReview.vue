@@ -66,7 +66,7 @@ function send(): void {
 </script>
 
 <template>
-    <div ref="root" class="markdown-ai-review nb-surface-glass-elevated" role="group" :aria-label="text(props.kind === 'insert' ? 'ai.reviewInsert' : 'ai.review')" :data-inline-ai-review="props.streaming ? 'streaming' : 'ready'">
+    <div ref="root" class="markdown-ai-review markdown-ai-docked nb-surface-glass-elevated" role="group" :aria-label="text(props.kind === 'insert' ? 'ai.reviewInsert' : 'ai.review')" :data-inline-ai-review="props.streaming ? 'streaming' : 'ready'">
         <div class="markdown-ai-review__top">
             <p v-if="props.streaming" class="markdown-ai-review__stat" role="status">
                 <span class="markdown-ai-review__dot markdown-ai-review__dot--busy" aria-hidden="true" />{{ text("ai.writing") }}
@@ -86,7 +86,7 @@ function send(): void {
                 <Button v-if="props.streaming" size="sm" variant="secondary" data-inline-ai-stop @click="emit('stop')">{{ text("ai.stop") }}</Button>
                 <template v-else>
                     <Button size="sm" variant="ghost" data-inline-ai-reject @click="emit('reject')">{{ text("ai.reject") }}</Button>
-                    <Button size="sm" variant="ghost" data-inline-ai-again @click="emit('again')">{{ text("ai.again") }}</Button>
+                    <Button size="sm" variant="secondary" data-inline-ai-again @click="emit('again')">{{ text("ai.again") }}</Button>
                     <Button size="sm" variant="primary" :disabled="!acceptable" data-inline-ai-accept @click="emit('accept')">{{ text("ai.accept") }}</Button>
                 </template>
             </div>
@@ -100,14 +100,14 @@ function send(): void {
     </div>
 </template>
 
+<style scoped src="./docked.css"></style>
 <style scoped>
 .markdown-ai-review {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 9px 14px;
+    padding: 10px 14px;
     border-radius: var(--radius-menu);
-    box-shadow: var(--glass-rim), 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 
 .markdown-ai-review__top,
@@ -159,7 +159,7 @@ function send(): void {
 
 .markdown-ai-review__dot--busy {
     background: var(--accent-main);
-    animation: markdown-ai-busy 1.2s var(--ease-layout) infinite alternate;
+    animation: markdown-ai-busy calc(var(--motion-layout) * 2.5) var(--ease-loop) infinite alternate;
 }
 
 @keyframes markdown-ai-busy {
@@ -169,7 +169,7 @@ function send(): void {
 }
 
 .markdown-ai-review__actions {
-    gap: 4px;
+    gap: 6px;
     margin-inline-start: auto;
 }
 

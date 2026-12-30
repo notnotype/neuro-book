@@ -63,14 +63,17 @@ describe("本章的伏笔", () => {
     it("分成本章埋设、本章呼应、久未提起；久的排前面，了结与放弃的不提醒", () => {
         const items = chapterForeshadows("2", [
             row("埋", [{chapter: "2", role: "plant", written: false}]),
-            row("应", [{chapter: "1", role: "plant"}, {chapter: "2", role: "echo"}], {silence: {chapters: 9, long: true}}),
+            row("应", [{chapter: "1", role: "plant"}, {chapter: "2", role: "echo"}], {lastMentioned: "2", silence: {chapters: 9, long: true}}),
             row("久", [{chapter: "1", role: "plant"}], {silence: {chapters: 4, long: true}}),
-            row("更久", [{chapter: "1", role: "plant"}], {silence: {chapters: 7, long: true}}),
+            row("更久", [{chapter: "1", role: "plant"}], {lastMentioned: "1", silence: {chapters: 7, long: true}}),
             row("不久", [{chapter: "1", role: "plant"}], {silence: {chapters: 1, long: false}}),
             row("了结", [{chapter: "1", role: "payoff"}], {silence: {chapters: 9, long: true}, stage: "paidOff"}),
             row("放弃", [{chapter: "1", role: "plant"}], {silence: {chapters: 9, long: true}, dropped: true}),
         ], {埋: {name: "怀表"}});
         expect(items.map((item) => [item.name, item.group, item.silentChapters])).toEqual([["怀表", "planted", null], ["应", "echoed", null], ["更久", "silent", 7], ["久", "silent", 4]]);
         expect(items[0]!.written).toBe(false);
+        // 埋在哪、上次在哪提到只写别的章：就在本章的不重复说。
+        expect(items.map((item) => item.plantedIn)).toEqual([null, "1", "1", "1"]);
+        expect(items.map((item) => item.lastMentioned)).toEqual([null, null, "1", null]);
     });
 });

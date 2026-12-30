@@ -10,7 +10,7 @@ import {expect, test} from "@playwright/test";
 import type {Browser, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import type {ProbeServer} from "./fixtures";
 
 let tmp = "";
@@ -35,9 +35,11 @@ async function probe(path: string, body?: unknown): Promise<unknown> {
 
 const startTask = async (body: Record<string, unknown>): Promise<string> => ((await probe("/start", body)) as {id: string}).id;
 
+/** 状态栏与底部面板的开关在 IDE 模式里；书架页没有模式。 */
 async function open(page: Page, path = "/workbench"): Promise<void> {
     await page.goto(new URL(path, server.url).href);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    if (path === "/workbench") await enterIdeMode(page);
 }
 
 async function twoTabs(browser: Browser): Promise<readonly [Page, Page]> {

@@ -77,12 +77,16 @@ function toggle(group: PendingGroup): void {
 
 <template>
     <div class="pending-view" data-pending-view>
-        <WorldStatus class="px-2" :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
+        <WorldStatus class="pending-view__world" :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
         <div v-if="props.holder !== ''" class="pending-view__note pending-view__busy" data-pending-busy>
+            <span class="i-lucide-lock pending-view__note-icon" aria-hidden="true" />
             <span role="status">{{ text("pending.busy", {holder: props.holder}) }}</span>
-            <Button size="sm" variant="ghost" data-pending-break @click="emit('break-exclusive')">{{ text("pending.breakExclusive.action") }}</Button>
+            <Button size="xs" focus-ring="inset" variant="ghost" data-pending-break @click="emit('break-exclusive')">{{ text("pending.breakExclusive.action") }}</Button>
         </div>
-        <p v-for="(note, index) in props.notes" :key="index" class="pending-view__note" role="status" data-pending-incomplete>{{ note }}</p>
+        <p v-for="(note, index) in props.notes" :key="index" class="pending-view__note" role="status" data-pending-incomplete>
+            <span class="i-lucide-info pending-view__note-icon" aria-hidden="true" />
+            <span class="min-w-0">{{ note }}</span>
+        </p>
         <div class="pending-view__body">
             <div class="pending-view__pane pending-view__pane--list">
                 <div ref="listScroller" class="pending-view__scroll">
@@ -95,30 +99,37 @@ function toggle(group: PendingGroup): void {
                                 data-pending-toggle
                                 @click="toggle(group)"
                             >
-                                <span :class="props.expanded.includes(group) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="pending-view__chevron" aria-hidden="true" />
+                                <span class="i-lucide-chevron-down pending-view__chevron" aria-hidden="true" />
                                 <span>{{ text(`pending.groups.${group}`) }}</span>
                                 <span v-if="props.groups[group].count !== null" class="pending-view__count" data-pending-count>{{ props.groups[group].count }}</span>
                             </button>
                             <template v-if="props.expanded.includes(group)">
-                                <p v-if="props.groups[group].loading && props.groups[group].rows.length === 0" class="pending-view__state" aria-busy="true">{{ text("pending.loading") }}</p>
-                                <p v-else-if="props.groups[group].rows.length === 0" class="pending-view__state" data-pending-empty>{{ text(`pending.empty.${group}`) }}</p>
+                                <p v-if="props.groups[group].loading && props.groups[group].rows.length === 0" class="pending-view__grid pending-view__state" aria-busy="true">
+                                    <span class="pending-view__icon"><span class="i-lucide-loader-circle pending-view__spin" aria-hidden="true" /></span>
+                                    <span>{{ text("pending.loading") }}</span>
+                                </p>
+                                <p v-else-if="props.groups[group].rows.length === 0" class="pending-view__grid pending-view__state" data-pending-empty>
+                                    <span class="pending-view__icon"><span class="i-lucide-check pending-view__empty-mark" aria-hidden="true" /></span>
+                                    <span>{{ text(`pending.empty.${group}`) }}</span>
+                                </p>
                                 <ul v-else class="pending-view__rows" :aria-label="text(`pending.groups.${group}`)">
                                     <li
                                         v-for="row in props.groups[group].rows"
                                         :key="row.key"
-                                        class="pending-view__row nb-ui-focus-ring-inset"
+                                        class="pending-view__grid pending-view__row nb-ui-focus-ring-inset"
                                         :data-row="rowId(group, row.key)"
                                         :tabindex="tabbable === rowId(group, row.key) ? 0 : -1"
                                         :aria-current="isSelected(group, row.key) ? 'true' : undefined"
                                         data-pending-row
                                         @focusin="emit('select', group, row.key)"
                                     >
+                                        <span class="pending-view__icon"><span class="pending-view__dot" role="img" :aria-label="text(`pending.groups.${group}`)" :title="text(`pending.groups.${group}`)" data-pending-mark /></span>
                                         <span class="pending-view__row-text" :title="row.text" data-pending-row-text>{{ row.text }}</span>
                                         <span v-if="row.place !== ''" class="pending-view__row-place" :title="row.place" data-pending-row-place>{{ row.place }}</span>
                                     </li>
                                 </ul>
                                 <div v-if="props.groups[group].more" class="pending-view__more">
-                                    <Button size="sm" variant="ghost" data-pending-more @click="emit('more', group)">{{ text("pending.more") }}</Button>
+                                    <Button size="xs" variant="ghost" focus-ring="inset" data-pending-more @click="emit('more', group)">{{ text("pending.more") }}</Button>
                                 </div>
                             </template>
                         </section>
@@ -129,7 +140,10 @@ function toggle(group: PendingGroup): void {
             <div class="pending-view__pane pending-view__pane--detail" :aria-label="text('pending.detail.label')" role="region">
                 <div ref="detailScroller" class="pending-view__scroll pending-view__scroll--detail">
                     <PendingDetail v-if="props.detail !== null" :detail="props.detail" @open="emit('open', $event)" @open-chapter="emit('open-chapter', $event)" />
-                    <p v-else class="pending-view__state" data-pending-no-selection>{{ text("pending.noSelection") }}</p>
+                    <div v-else class="pending-view__blank" data-pending-no-selection>
+                        <span class="i-lucide-text-select pending-view__blank-icon" aria-hidden="true" />
+                        <p class="pending-view__blank-text">{{ text("pending.noSelection") }}</p>
+                    </div>
                 </div>
                 <OverlayScrollbar :target="detailScroller" />
             </div>
@@ -143,21 +157,36 @@ function toggle(group: PendingGroup): void {
     flex-direction: column;
     height: 100%;
     min-height: 0;
+    background: var(--panel-surface);
     container-type: inline-size;
+}
+
+.pending-view__world {
+    padding-inline: calc(var(--view-inset-inline, 10px) + 10px);
 }
 
 .pending-view__note {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: 8px;
+    min-height: 28px;
     margin: 0;
-    padding: var(--space-1) var(--view-inset-inline, 6px);
+    padding-inline: calc(var(--view-inset-inline, 10px) + 10px);
     color: var(--text-secondary);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
 }
 
-.pending-view__busy {
+.pending-view__note-icon {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    color: var(--text-muted);
+}
+
+.pending-view__busy .pending-view__note-icon {
     color: var(--status-warning);
 }
 
@@ -186,7 +215,7 @@ function toggle(group: PendingGroup): void {
     }
 
     .pending-view__pane--list {
-        flex: 0 0 40%;
+        flex: 0 0 44%;
         min-width: 240px;
     }
 
@@ -199,48 +228,104 @@ function toggle(group: PendingGroup): void {
 .pending-view__scroll {
     height: 100%;
     overflow-y: auto;
-    padding: var(--space-1) var(--view-inset-inline, 6px) var(--space-2);
+    padding: 0 var(--view-inset-inline, 10px) var(--space-2);
 }
 
 .pending-view__scroll--detail {
-    padding-top: var(--space-2);
-    padding-inline: var(--space-3);
+    padding: 6px 16px 10px;
 }
 
+.pending-view__group + .pending-view__group {
+    margin-top: var(--space-1);
+}
+
+/* 组头是一行小标题，比行矮一档，画法同“后台任务”的项目组头；箭头与行首的状态标记落在同一列。 */
 .pending-view__toggle {
-    display: flex;
+    display: grid;
+    grid-template-columns: 18px auto minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+    justify-items: start;
     width: 100%;
     min-height: 28px;
-    align-items: center;
-    gap: var(--space-1);
-    padding: 0 var(--space-1);
+    padding: 0 10px;
     border: 0;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-button-md);
     background: none;
     color: var(--text-secondary);
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
-    text-align: left;
+    text-align: start;
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .pending-view__toggle:hover {
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
 }
 
 .pending-view__chevron {
-    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+    justify-self: center;
+    color: var(--text-muted);
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.pending-view__toggle[aria-expanded="false"] .pending-view__chevron {
+    transform: rotate(-90deg);
 }
 
 .pending-view__count {
     color: var(--text-muted);
+    font-weight: var(--weight-normal);
+    font-variant-numeric: tabular-nums;
+}
+
+.pending-view__grid {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+    min-height: 36px;
+    padding-inline: 10px;
+    border-radius: var(--radius-button-md);
+    line-height: var(--leading-ui);
+}
+
+.pending-view__icon {
+    display: grid;
+    place-items: center;
 }
 
 .pending-view__state {
     margin: 0;
-    padding: var(--space-1) var(--space-2) var(--space-2) var(--space-5);
     color: var(--text-muted);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
+}
+
+.pending-view__empty-mark {
+    width: 13px;
+    height: 13px;
+}
+
+.pending-view__spin {
+    width: 13px;
+    height: 13px;
+    color: var(--status-info);
+    animation: pending-view-spin calc(var(--motion-enter) * 3.6) linear infinite;
+}
+
+@keyframes pending-view-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pending-view__spin {
+        animation: none;
+    }
 }
 
 .pending-view__rows {
@@ -249,48 +334,89 @@ function toggle(group: PendingGroup): void {
     list-style: none;
 }
 
+/* 位置可以是“「一句话」”（最多 16 字）：最多占行宽的 34%，再长就截断，全文在悬停提示里；不封顶它会挤掉行文字。 */
 .pending-view__row {
-    display: flex;
-    min-height: 28px;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-2) 0 var(--space-5);
-    border-radius: var(--radius-control);
+    grid-template-columns: 18px minmax(0, 1fr) fit-content(34%);
+    color: var(--text-main);
     font-size: var(--text-sm);
     cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .pending-view__row:hover {
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
 }
 
-/* 选中的一行同 nb-ui `Tree` 的选中项。 */
-.pending-view__row[aria-current="true"] {
-    background: color-mix(in srgb, var(--accent-main) 12%, transparent);
-    color: var(--accent-main);
+/* 选中的一行同工作流列表的选中项：微抬的纸面加一圈细描边。 */
+.pending-view__row[aria-current="true"],
+.pending-view__row[aria-current="true"]:hover {
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
+    box-shadow: inset 0 0 0 var(--border-w) color-mix(in srgb, var(--border-strong) 55%, transparent);
+}
+
+/* 状态标记与“后台任务”同一套：待处理是带晕的橙点，只是提示是空心圈，已处理是绿点；读屏与悬停另有组名。 */
+.pending-view__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-pill);
+    box-shadow: inset 0 0 0 1.5px var(--text-muted);
+}
+
+[data-pending-group="pending"] .pending-view__dot {
+    background: var(--status-warning);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-warning) 14%, transparent);
+}
+
+[data-pending-group="handled"] .pending-view__dot {
+    background: var(--status-success);
+    box-shadow: none;
+}
+
+.pending-view__row-text,
+.pending-view__row-place {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .pending-view__row-text {
-    min-width: 0;
-    flex: 1 1 auto;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
 }
 
-/* 位置可以是“「一句话」”（最多 16 字）：行文字先拿够自己的宽度，它占剩下的，放不下时截断，全文在悬停提示里；不然它撑出横向滚动。 */
 .pending-view__row-place {
-    flex: 100 1 0;
-    max-width: max-content;
-    min-width: 3rem;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
     color: var(--text-muted);
     font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
 }
 
 .pending-view__more {
-    padding-left: var(--space-4);
+    /* 按钮自己有 8px 内边距，减掉它文字才与行文字对齐。 */
+    padding-inline-start: 28px;
+}
+
+.pending-view__blank {
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.pending-view__blank-icon {
+    width: 20px;
+    height: 20px;
+    color: var(--text-muted);
+}
+
+.pending-view__blank-text {
+    margin: 0;
+    font-size: var(--text-xs);
 }
 </style>

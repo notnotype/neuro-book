@@ -72,10 +72,15 @@ async function openScene(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
-    // 实验性的场景排在最后：宽屏在“更多场景”里，窄屏在场景菜单里。
-    const scene = page.getByRole("menuitem", {name: "扮演"}).or(page.getByRole("menuitemcheckbox", {name: "扮演"}));
-    await (page.viewportSize()!.width < 600 ? page.locator("[data-titlebar-scene-dropdown]") : page.locator("[data-titlebar-scenes-more]")).click();
-    await scene.click();
+    // 宽屏六个场景全部平铺；放不下时整条收成“当前场景”下拉。
+    const flat = page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.roleplay"]');
+    const dropdown = page.locator("[data-titlebar-scene-dropdown]");
+    await expect(flat.or(dropdown).first()).toBeVisible();
+    if (await flat.isVisible()) await flat.click();
+    else {
+        await dropdown.click();
+        await page.getByRole("menuitem", {name: "扮演"}).or(page.getByRole("menuitemcheckbox", {name: "扮演"})).click();
+    }
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-scene", "nbook.scene.roleplay");
 }
 

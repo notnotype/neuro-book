@@ -12,6 +12,7 @@ import {FILTER_ALL_ICON, resolveKindIcon} from "../../kind-icons";
 import {chapterLabel} from "../../positions";
 import type {ChapterRef} from "../../positions";
 import {useCanonText} from "../../text";
+import "../../sheet-tone.css";
 import GalleryBars from "./GalleryBars.vue";
 import GalleryPlate from "./GalleryPlate.vue";
 import {galleryLayout, GALLERY_LOOK} from "./gallery";
@@ -164,6 +165,7 @@ watch(() => props.look, () => {
 .gallery {
     container-type: inline-size;
     min-height: 100%;
+    background-color: var(--canon-desk-bg);
     color: var(--text-main);
 }
 
@@ -313,20 +315,27 @@ watch(() => props.look, () => {
     font-size: var(--text-sm);
 }
 
-/* 每份不设框：几十份各框一张白卡会把页面切碎，悬停才显出浅底。 */
+/* 每份常态不设白卡框以免切碎画布；预留 1px 透明描边防止位移，悬停时浮出温润宣纸卡面与印章强调色。 */
 .gallery-card {
     display: flex;
     min-width: 0;
     flex-direction: column;
     gap: var(--space-3);
     padding: 12px;
-    border-radius: var(--radius-control);
+    border: var(--border-w) solid transparent;
+    border-radius: var(--radius-panel);
     text-align: left;
-    transition: background-color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout),
+        outline-color var(--motion-fast) var(--ease-layout);
 }
 
 .gallery-card:hover {
-    background: var(--bg-hover);
+    border-color: var(--canon-folio-border);
+    background: var(--canon-folio-bg);
+    box-shadow: var(--canon-folio-shadow);
 }
 
 .gallery-card__head {
@@ -344,8 +353,18 @@ watch(() => props.look, () => {
     justify-content: center;
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
-    background: var(--bg-subtle);
+    background: var(--canon-inset-bg);
     color: var(--text-secondary);
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+
+.gallery-card:hover .gallery-card__icon {
+    border-color: var(--border-accent);
+    background: var(--accent-bg);
+    color: var(--accent-text);
 }
 
 .gallery-card__name {

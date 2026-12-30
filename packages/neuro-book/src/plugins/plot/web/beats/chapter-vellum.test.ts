@@ -9,7 +9,7 @@ import type {VellumSource} from "./chapter-vellum";
 const knowing = (pointId: string, more: Partial<StageKnowing> = {}): StageKnowing => ({pointId, pointName: pointId, degree: "knows", belief: null, gap: null, redline: false, ...more});
 const person = (id: string, items: readonly StageKnowing[]): StagePerson => ({id, name: id, present: true, knowing: items});
 const beat = (id: string, orderIndex: number, status: CheatBeat["status"]): CheatBeat => ({beat: {id, text: `${id} 的一句话`}, telling: {id: `${id}-t`}, orderIndex, status, sceneTitle: null, perspectiveHue: "#456"} as unknown as CheatBeat);
-const foreshadow = (id: string, more: Partial<CheatForeshadow>): CheatForeshadow => ({id, name: id, group: "planted", role: "plant", written: false, note: null, silentChapters: null, ...more});
+const foreshadow = (id: string, more: Partial<CheatForeshadow>): CheatForeshadow => ({id, name: id, group: "planted", role: "plant", written: false, note: null, silentChapters: null, plantedIn: null, lastMentioned: null, ...more});
 const guard = (title: string, kind: CheatGuard["kind"]): CheatGuard => ({key: `${kind}:${title}`, kind, title, detail: ""});
 
 const source: VellumSource = {

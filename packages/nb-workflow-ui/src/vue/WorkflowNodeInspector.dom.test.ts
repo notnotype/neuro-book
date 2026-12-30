@@ -16,26 +16,28 @@ describe("WorkflowNodeInspector", () => {
     it("显示角色、轮次、状态、模型、耗时、用量与花费", () => {
         const wrapper = inspector({detail: detail({usage: {inputTokens: 12_400, cachedTokens: 8000, outputTokens: 310, costUsd: 0.011, costComplete: false}, inputPreview: "输入原文", outputPreview: "输出原文"})});
         const text = wrapper.text();
-        for (const part of ["检查甲", "甲尺", "第 2 轮", "已完成", "demo/model-1", "1.2s", "12.4k / 310", "含缓存 8.0k", "至少 $0.01", "输入原文", "输出原文"]) expect(text).toContain(part);
+        for (const part of ["检查甲", "甲尺", "第 2 轮", "已完成", "demo/model-1", "1.24s", "12,400 / 310", "含缓存 8,000", "至少 $0.011", "输入原文", "输出原文"]) expect(text).toContain(part);
         wrapper.unmount();
     });
 
-    it("叠卡的子项缺省全列，筛到“异常待核”只剩作了标记的与失败的；换节点回到全部", async () => {
+    it("叠卡有待核的子项时先只列作了标记的与失败的，能看全部；换到没有待核的节点就全列", async () => {
         const items: WorkflowGraphBatchItem[] = Array.from({length: 28}, (_, index) => ({index, key: `k${index}`, label: `第 ${index} 项`, status: index === 9 ? "failed" : "completed", ...(index === 3 ? {flagged: true, ioPreview: "两处说法对不上"} : {}), ...(index === 9 ? {error: "读不到来源"} : {})}));
         const batch = node("b", {kind: "batch", label: "逐项核对"});
         const wrapper = inspector({node: batch, detail: {runId: "run-1", node: batch, batchItems: items}});
         const keys = () => wrapper.findAll("[data-workflow-batch-item]").map((item) => item.attributes("data-workflow-batch-item"));
-        expect(keys()).toHaveLength(28);
+        expect(keys()).toEqual(["k3", "k9"]);
         const [all, flagged] = wrapper.get("[data-workflow-batch-filter]").findAll('[role="radio"]');
         expect(all!.text()).toContain("28");
         expect(flagged!.text()).toContain("2");
-        await flagged!.trigger("click");
-        expect(keys()).toEqual(["k3", "k9"]);
         expect(wrapper.text()).toContain("两处说法对不上");
         expect(wrapper.text()).toContain("读不到来源");
+        await all!.trigger("click");
+        expect(keys()).toHaveLength(28);
+        await flagged!.trigger("click");
+        expect(keys()).toEqual(["k3", "k9"]);
         const other = node("b2", {kind: "batch"});
-        await wrapper.setProps({node: other, detail: {runId: "run-1", node: other, batchItems: items.slice(0, 6)}});
-        expect(keys()).toHaveLength(6);
+        await wrapper.setProps({node: other, detail: {runId: "run-1", node: other, batchItems: items.slice(4, 9)}});
+        expect(keys()).toHaveLength(5);
         wrapper.unmount();
     });
 

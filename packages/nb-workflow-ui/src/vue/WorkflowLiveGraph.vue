@@ -12,10 +12,9 @@ import {formatDuration} from "../format";
 import {causalPath} from "../layout/causal";
 import {roundsOfNode} from "../layout/fold";
 import type {ShownRounds} from "../layout/fold";
-import {GRAPH_METRICS as M, GRAPH_TYPE as TYPE, layoutWorkflowGraph} from "../layout/graph";
+import {batchBadgeWidth, GRAPH_METRICS as M, GRAPH_TYPE as TYPE, layoutWorkflowGraph} from "../layout/graph";
 import type {LayoutEdge, LayoutLoop, LayoutNode} from "../layout/graph";
 import {nextReplayStep, replayStatus} from "../layout/replay";
-import {textWidth} from "../layout/text-metrics";
 import {useWorkflowText} from "./text";
 import {BOLT_PATH, elapsedOf, KIND_TEXT, nodeTone, TONE_TEXT} from "./types";
 import type {NodeTone} from "./types";
@@ -126,7 +125,7 @@ function footOf(item: LayoutNode): string {
     const elapsed = step.value === null || item.column < step.value ? elapsedOf(item.node, clock.value) : null;
     return elapsed === null || tone === "waiting" || tone === "failed" ? t(TONE_TEXT[tone]) : formatDuration(elapsed);
 }
-/** 第二行：有能读的摘要写摘要，没有写这是哪一类步骤。批处理固定写进度。 */
+/** 第二行：有能读的摘要写摘要，没有写这是哪一类步骤。批处理写进度。 */
 function subOf(item: LayoutNode): string {
     const batch = item.node.batchSummary;
     if (batch !== undefined) return t("batch.progress", {completed: batch.completed, total: batch.total});
@@ -142,14 +141,15 @@ function ariaOf(item: LayoutNode): string {
     const parts = [t("node.aria", {label: item.node.label, status: t(TONE_TEXT[tones.value.get(item.id)!])}), item.node.actorTag, flagText(item) ?? undefined, item.node.cacheHit === true ? t("node.cacheHit") : undefined];
     return parts.filter((part) => part !== undefined).join(" · ");
 }
-const countWidth = (item: LayoutNode): number => textWidth(t("batch.count", {total: item.node.batchSummary?.total ?? 0}), TYPE.meta) + 12;
-const progressOf = (item: LayoutNode): number => {
+/** 做完了的一批不画进度条：数字已经写在第二行。 */
+const progressOf = (item: LayoutNode): number | null => {
     const batch = item.node.batchSummary;
-    return batch === undefined || batch.total === 0 ? 0 : batch.completed / batch.total;
+    return batch === undefined || batch.total === 0 || batch.completed >= batch.total ? null : batch.completed / batch.total;
 };
 
 const loopText = (loop: LayoutLoop): string => t(loop.loopKind === "tick" ? "loop.tick" : "loop.reflect", {round: loop.shownRound, max: loop.maxRounds});
-const PIP = 20;
+const PIP = 18;
+const RADIUS = 10;
 
 function choose(id: string): void {
     emit("select", props.selected === id ? null : id);
@@ -160,15 +160,6 @@ function choose(id: string): void {
     <div class="live-graph" data-workflow-graph>
         <p v-if="layout.nodes.length === 0" class="live-graph__empty" data-workflow-graph-empty>{{ t("graph.empty") }}</p>
         <template v-else>
-            <div class="live-graph__controls nb-surface-glass-subtle" role="group" :aria-label="t('graph.label')">
-                <span v-if="step !== null" class="live-graph__step" role="status" data-workflow-replay>{{ t("graph.replaying", {step: step + 1, total: layout.columnCount}) }}</span>
-                <Button size="xs" variant="ghost" :aria-label="t('graph.stepAria')" data-workflow-step @click="advance">{{ t("graph.step") }}</Button>
-                <Button v-if="step !== null" size="xs" variant="ghost" data-workflow-live @click="step = null">{{ t("graph.live") }}</Button>
-                <span class="live-graph__rule" aria-hidden="true"></span>
-                <IconButton size="xs" icon-class="i-lucide-minus" :title="t('graph.zoomOut')" :disabled="zoom <= MIN_ZOOM" data-workflow-zoom="out" @click="zoomBy(-ZOOM_STEP)" />
-                <Button size="xs" variant="ghost" class="live-graph__zoom" :title="t('graph.fit')" :aria-label="t('graph.fit')" data-workflow-zoom="fit" @click="chosen = null">{{ Math.round(zoom * 100) }}%</Button>
-                <IconButton size="xs" icon-class="i-lucide-plus" :title="t('graph.zoomIn')" :disabled="zoom >= MAX_ZOOM" data-workflow-zoom="in" @click="zoomBy(ZOOM_STEP)" />
-            </div>
             <div ref="scroller" class="live-graph__scroller" @click.self="emit('select', null)">
                 <svg
                     class="live-graph__canvas"
@@ -181,8 +172,8 @@ function choose(id: string): void {
                     @click.self="emit('select', null)"
                 >
                     <g v-for="loop in layout.loops" :key="loop.id" class="loop" :data-workflow-loop="loop.id">
-                        <rect class="loop__well" :x="loop.x" :y="loop.y" :width="loop.width" :height="loop.height" rx="14" />
-                        <text class="loop__name" :x="loop.x + 16" :y="loop.y + 23" :font-size="TYPE.label">{{ loop.label }}<tspan class="loop__round" dx="8">{{ loopText(loop) }}</tspan></text>
+                        <rect class="loop__well" :x="loop.x" :y="loop.y" :width="loop.width" :height="loop.height" rx="12" />
+                        <text class="loop__name" :x="loop.x + 14" :y="loop.y + 19" :font-size="TYPE.label">{{ loop.label }}<tspan class="loop__round"> · {{ loopText(loop) }}</tspan></text>
                         <g v-if="loop.rounds.length > 1" role="group" :aria-label="t('loop.rounds', {label: loop.label})">
                             <g
                                 v-for="(round, index) in loop.rounds"
@@ -193,7 +184,7 @@ function choose(id: string): void {
                                 :aria-label="t('loop.show', {round})"
                                 :aria-pressed="round === loop.shownRound"
                                 :data-workflow-round="round"
-                                :transform="`translate(${loop.x + loop.width - 14 - (loop.rounds.length - index) * (PIP + 4)} ${loop.y + 8})`"
+                                :transform="`translate(${loop.x + loop.width - 8 - (loop.rounds.length - index) * (PIP + 2)} ${loop.y + 6})`"
                                 @click="rounds = {...rounds, [loop.id]: round}"
                                 @keydown.enter.prevent="rounds = {...rounds, [loop.id]: round}"
                                 @keydown.space.prevent="rounds = {...rounds, [loop.id]: round}"
@@ -202,7 +193,7 @@ function choose(id: string): void {
                                 <text class="pip__text" :x="PIP / 2" :y="PIP / 2 + 4" text-anchor="middle" :font-size="TYPE.meta">{{ round }}</text>
                             </g>
                         </g>
-                        <g v-if="loop.back !== null" class="edge edge--back" :class="{'edge--dashed': loop.back.dashed}" :data-state="loop.back.taken ? 'done' : 'idle'" :data-focus="edgeFocus(loop.back.id)" :data-workflow-edge="loop.back.id">
+                        <g v-if="loop.back !== null" class="edge edge--back edge--dashed" :data-state="loop.back.taken ? 'done' : 'idle'" :data-focus="edgeFocus(loop.back.id)" :data-workflow-edge="loop.back.id">
                             <path class="edge__line" :d="loop.back.path" />
                             <path class="edge__tip" :d="loop.back.arrow" />
                         </g>
@@ -222,7 +213,7 @@ function choose(id: string): void {
                     </g>
                     <template v-for="edge in allEdges" :key="`${edge.id}:label`">
                         <g v-if="edge.label !== null" class="tag" :data-focus="edgeFocus(edge.id)">
-                            <rect class="tag__box" :x="edge.label.x - edge.label.width / 2" :y="edge.label.y - 10" :width="edge.label.width" height="20" rx="10" />
+                            <rect class="tag__box" :x="edge.label.x - edge.label.width / 2" :y="edge.label.y - M.labelHeight / 2" :width="edge.label.width" :height="M.labelHeight" :rx="M.labelHeight / 2" />
                             <text class="tag__text" :x="edge.label.x" :y="edge.label.y + 4" text-anchor="middle" :font-size="TYPE.label">{{ edge.label.text }}</text>
                         </g>
                     </template>
@@ -238,6 +229,7 @@ function choose(id: string): void {
                         :aria-pressed="item.id === selected"
                         :data-tone="tones.get(item.id)"
                         :data-kind="item.node.kind"
+                        :data-flagged="flagText(item) === null ? undefined : ''"
                         :data-focus="nodeFocus(item.id)"
                         :data-workflow-node="item.id"
                         @click="choose(item.id)"
@@ -246,37 +238,47 @@ function choose(id: string): void {
                     >
                         <title>{{ item.node.label }}{{ item.node.ioPreview && item.sub !== null ? `\n${item.node.ioPreview}` : "" }}</title>
                         <template v-if="item.node.kind === 'batch'">
-                            <rect class="slip__sheet" :x="M.sheet * 2" :y="M.sheet * 2" :width="item.width" :height="item.height" rx="10" />
-                            <rect class="slip__sheet" :x="M.sheet" :y="M.sheet" :width="item.width" :height="item.height" rx="10" />
+                            <rect class="slip__sheet" :x="M.sheet * 2" :y="M.sheet * 2" :width="item.width" :height="item.height" :rx="RADIUS" />
+                            <rect class="slip__sheet" :x="M.sheet" :y="M.sheet" :width="item.width" :height="item.height" :rx="RADIUS" />
                         </template>
-                        <rect class="slip__paper" :width="item.width" :height="item.height" rx="10" />
-                        <rect v-if="item.node.kind === 'human_gate'" class="slip__inner" x="3.5" y="3.5" :width="item.width - 7" :height="item.height - 7" rx="7" />
+                        <rect class="slip__paper" :width="item.width" :height="item.height" :rx="RADIUS" />
+                        <!-- 字与记号单独一组：退后时只淡它们，纸仍不透明，底下的点阵与边不透出来。 -->
+                        <g class="slip__ink">
+                            <g :transform="`translate(${M.paddingX + 3.5} 18)`">
+                                <circle class="slip__halo" r="3.5" />
+                                <circle class="slip__dot" r="3.5" />
+                            </g>
+                            <text class="slip__title" :x="M.paddingX + M.lead" y="22.5" :font-size="TYPE.title">{{ item.title }}</text>
+                            <text class="slip__sub" :x="M.paddingX" y="38.5" :font-size="TYPE.sub">{{ subOf(item) }}</text>
+                            <text v-if="flagText(item) !== null" class="slip__flag" :x="M.paddingX" y="55" :font-size="TYPE.meta">{{ flagText(item) }}</text>
+                            <text v-else class="slip__actor" :x="M.paddingX" y="55" :font-size="TYPE.meta">{{ item.actor ?? "" }}</text>
+                            <text class="slip__time" :x="item.width - M.paddingX" y="55" text-anchor="end" :font-size="TYPE.meta">{{ footOf(item) }}</text>
 
-                        <g :transform="`translate(${M.paddingX + 4} 20)`">
-                            <circle class="slip__halo" r="4" />
-                            <path v-if="item.node.kind === 'human_gate'" class="slip__dot" d="M0 -5 5 0 0 5 -5 0Z" />
-                            <circle v-else class="slip__dot" r="4" />
-                        </g>
-                        <text class="slip__title" :x="M.paddingX + M.lead - 2" y="24.5" :font-size="TYPE.title">{{ item.title }}</text>
-                        <path v-if="item.node.cacheHit" class="slip__bolt" :d="BOLT_PATH" :transform="`translate(${item.width - M.paddingX - 13} ${item.height - 23}) scale(.82)`" data-workflow-bolt />
-
-                        <text class="slip__sub" :x="M.paddingX" y="43" :font-size="TYPE.sub">{{ subOf(item) }}<tspan v-if="flagText(item) !== null" class="slip__flag" dx="8">{{ flagText(item) }}</tspan></text>
-                        <text class="slip__actor" :x="M.paddingX" :y="item.height - (item.node.kind === 'batch' ? 15 : 12)" :font-size="TYPE.meta">{{ item.actor ?? "" }}</text>
-                        <text class="slip__time" :x="item.width - M.paddingX - (item.node.cacheHit ? 16 : 0)" :y="item.height - (item.node.kind === 'batch' ? 15 : 12)" text-anchor="end" :font-size="TYPE.meta">{{ footOf(item) }}</text>
-
-                        <template v-if="item.node.batchSummary !== undefined">
-                            <rect class="slip__count" :x="item.width - M.paddingX - countWidth(item) + 4" y="10" :width="countWidth(item)" height="18" rx="6" />
-                            <text class="slip__count-text" :x="item.width - M.paddingX - countWidth(item) / 2 + 4" y="23" text-anchor="middle" :font-size="TYPE.meta">{{ t("batch.count", {total: item.node.batchSummary.total}) }}</text>
-                            <rect class="slip__track" :x="M.paddingX" :y="item.height - 8" :width="item.width - M.paddingX * 2" height="2.5" rx="1.25" />
-                            <rect class="slip__fill" :x="M.paddingX" :y="item.height - 8" :width="(item.width - M.paddingX * 2) * progressOf(item)" height="2.5" rx="1.25" />
-                        </template>
-                        <g v-if="item.node.kind === 'human_gate'" class="seal" :transform="`translate(${item.width - M.paddingX - 23} 11) rotate(-3 12 12)`" aria-hidden="true" data-workflow-seal>
-                            <rect class="seal__box" width="24" height="24" rx="4" />
-                            <rect class="seal__rim" x="2.5" y="2.5" width="19" height="19" rx="2.5" />
-                            <text class="seal__text" x="12" y="16.6" text-anchor="middle" :font-size="TYPE.title">{{ t("gate.seal") }}</text>
+                            <path v-if="item.node.cacheHit" class="slip__bolt" aria-hidden="true" :d="BOLT_PATH" :transform="`translate(${item.width - M.paddingX - 13} 10)`" data-workflow-bolt />
+                            <template v-if="item.node.batchSummary !== undefined">
+                                <rect class="slip__count" :x="item.width - 8 - batchBadgeWidth(item.node.batchSummary.total)" y="9" :width="batchBadgeWidth(item.node.batchSummary.total)" height="17" rx="8.5" />
+                                <text class="slip__count-text" :x="item.width - 8 - batchBadgeWidth(item.node.batchSummary.total) / 2" y="21.5" text-anchor="middle" :font-size="TYPE.meta">{{ t("batch.count", {total: item.node.batchSummary.total}) }}</text>
+                            </template>
+                            <template v-if="progressOf(item) !== null">
+                                <rect class="slip__track" :x="M.paddingX" :y="item.height - 5" :width="item.width - M.paddingX * 2" height="2" rx="1" />
+                                <rect class="slip__fill" :x="M.paddingX" :y="item.height - 5" :width="(item.width - M.paddingX * 2) * progressOf(item)!" height="2" rx="1" />
+                            </template>
+                            <g v-if="item.node.kind === 'human_gate'" class="seal" :transform="`translate(${item.width - 28} 8)`" aria-hidden="true" data-workflow-seal>
+                                <rect class="seal__box" width="20" height="20" rx="4" />
+                                <text class="seal__text" x="10" y="14.4" text-anchor="middle" :font-size="12">{{ t("gate.seal") }}</text>
+                            </g>
                         </g>
                     </g>
                 </svg>
+            </div>
+            <div class="live-graph__controls nb-surface-glass-subtle" role="group" :aria-label="t('graph.label')">
+                <span v-if="step !== null" class="live-graph__step" role="status" data-workflow-replay>{{ t("graph.replaying", {step: step + 1, total: layout.columnCount}) }}</span>
+                <Button size="xs" variant="ghost" :aria-label="t('graph.stepAria')" data-workflow-step @click="advance">{{ t("graph.step") }}</Button>
+                <Button v-if="step !== null" size="xs" variant="ghost" data-workflow-live @click="step = null">{{ t("graph.live") }}</Button>
+                <span class="live-graph__rule" aria-hidden="true"></span>
+                <IconButton size="xs" icon-class="i-lucide-minus" :title="t('graph.zoomOut')" :disabled="zoom <= MIN_ZOOM" data-workflow-zoom="out" @click="zoomBy(-ZOOM_STEP)" />
+                <Button size="xs" variant="ghost" class="live-graph__zoom" :title="t('graph.fit')" :aria-label="t('graph.fit')" data-workflow-zoom="fit" @click="chosen = null">{{ Math.round(zoom * 100) }}%</Button>
+                <IconButton size="xs" icon-class="i-lucide-plus" :title="t('graph.zoomIn')" :disabled="zoom >= MAX_ZOOM" data-workflow-zoom="in" @click="zoomBy(ZOOM_STEP)" />
             </div>
         </template>
     </div>
@@ -298,9 +300,9 @@ function choose(id: string): void {
     flex: 1 1 auto;
     overflow: auto;
     min-height: 220px;
-    padding: 36px var(--space-4) var(--space-4);
+    padding: var(--space-4) var(--space-4) var(--space-8);
     background-color: var(--paper-surface);
-    background-image: radial-gradient(color-mix(in srgb, var(--text-main) 11%, transparent) 1px, transparent 1px);
+    background-image: radial-gradient(color-mix(in srgb, var(--text-main) 12%, transparent) 0.75px, transparent 1px);
     background-size: 18px 18px;
     background-attachment: local;
 }
@@ -312,11 +314,12 @@ function choose(id: string): void {
     font-family: var(--font-ui);
 }
 
+/* 停在右下角、下边留出的那一条里，不压卡片。 */
 .live-graph__controls {
     position: absolute;
     z-index: 1;
-    top: 10px;
-    right: 12px;
+    right: var(--space-5);
+    bottom: var(--space-5);
     display: flex;
     align-items: center;
     gap: 2px;
@@ -353,19 +356,16 @@ function choose(id: string): void {
 /* ---------- 循环 ---------- */
 
 .loop__well {
-    fill: color-mix(in srgb, var(--accent-main) 5%, transparent);
-    stroke: color-mix(in srgb, var(--accent-main) 38%, transparent);
-    stroke-dasharray: 5 4;
+    fill: color-mix(in srgb, var(--text-main) 4%, transparent);
+    stroke: color-mix(in srgb, var(--text-main) 22%, transparent);
+    stroke-dasharray: 4 4;
 }
 
 .loop__name {
     fill: var(--accent-text);
-    font-weight: var(--weight-medium);
 }
 
 .loop__round {
-    fill: var(--text-secondary);
-    font-weight: var(--weight-normal);
     font-variant-numeric: tabular-nums;
 }
 
@@ -408,20 +408,24 @@ function choose(id: string): void {
 /* ---------- 边 ---------- */
 
 .edge {
-    --edge-ink: color-mix(in srgb, var(--text-main) 34%, var(--bg-panel));
+    --edge-ink: color-mix(in srgb, var(--text-main) 32%, var(--bg-panel));
     transition: opacity var(--motion-base) var(--ease-layout);
 }
 
 .edge__line {
     fill: none;
     stroke: var(--edge-ink);
-    stroke-width: 1.5;
+    stroke-width: 1.25;
     transition: stroke var(--motion-base) var(--ease-layout);
 }
 
 .edge__tip {
-    fill: var(--edge-ink);
-    transition: fill var(--motion-base) var(--ease-layout);
+    fill: none;
+    stroke: var(--edge-ink);
+    stroke-width: 1.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: stroke var(--motion-base) var(--ease-layout);
 }
 
 .edge[data-state="idle"] {
@@ -438,6 +442,10 @@ function choose(id: string): void {
     --edge-ink: var(--accent-main);
 }
 
+.edge--back :is(.edge__line, .edge__tip) {
+    stroke-width: 1.5;
+}
+
 .edge--back[data-state="idle"] {
     --edge-ink: color-mix(in srgb, var(--accent-main) 45%, var(--bg-panel));
 }
@@ -446,17 +454,19 @@ function choose(id: string): void {
     stroke-dasharray: 5 4;
 }
 
-.edge[data-focus="near"] .edge__line {
-    stroke-width: 2.25;
+.edge[data-focus="near"] :is(.edge__line, .edge__tip) {
+    stroke-width: 2;
 }
 
-.edge[data-focus="far"],
-.tag[data-focus="far"],
-.slip[data-focus="far"] {
-    opacity: 0.5;
+/* 走过的回修弧不退后：它说明这一轮为什么存在。 */
+.edge[data-focus="far"]:not(.edge--back[data-state="done"]),
+.tag[data-focus="far"] .tag__text,
+.slip[data-focus="far"] .slip__ink {
+    opacity: 0.66;
 }
 
-.tag {
+/* 退后时只淡字：底一透明，压在下面的线就从字中间穿过去。 */
+.tag__text {
     transition: opacity var(--motion-base) var(--ease-layout);
 }
 
@@ -473,6 +483,9 @@ function choose(id: string): void {
 
 .slip {
     --tone: var(--status-success);
+}
+
+.slip__ink {
     transition: opacity var(--motion-base) var(--ease-layout);
 }
 
@@ -480,7 +493,8 @@ function choose(id: string): void {
     --tone: var(--accent-main);
 }
 
-.slip[data-tone="waiting"] {
+.slip[data-tone="waiting"],
+.slip[data-tone="completed"][data-flagged] {
     --tone: var(--status-warning);
 }
 
@@ -498,12 +512,12 @@ function choose(id: string): void {
 .slip__paper {
     fill: var(--bg-panel);
     stroke: var(--border-color);
-    filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent)) drop-shadow(0 4px 8px color-mix(in srgb, var(--shadow-color) 7%, transparent));
+    filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent)) drop-shadow(0 4px 8px color-mix(in srgb, var(--shadow-color) 6%, transparent));
     transition: stroke var(--motion-fast) var(--ease-layout), fill var(--motion-fast) var(--ease-layout);
 }
 
 .slip__sheet {
-    fill: color-mix(in srgb, var(--text-main) 4%, var(--bg-panel));
+    fill: color-mix(in srgb, var(--text-main) 3%, var(--bg-panel));
     stroke: var(--border-color);
 }
 
@@ -514,12 +528,12 @@ function choose(id: string): void {
 .slip[data-tone="running"] .slip__paper,
 .slip[data-tone="waiting"] .slip__paper,
 .slip[data-tone="failed"] .slip__paper {
-    stroke: color-mix(in srgb, var(--tone) 62%, var(--border-color));
+    stroke: color-mix(in srgb, var(--tone) 55%, var(--border-color));
 }
 
 .slip[data-tone="pending"] .slip__paper,
 .slip[data-tone="skipped"] .slip__paper {
-    fill: color-mix(in srgb, var(--bg-panel) 60%, transparent);
+    fill: color-mix(in srgb, var(--bg-panel) 55%, var(--bg-main));
     filter: none;
     stroke-dasharray: 4 3;
 }
@@ -542,11 +556,6 @@ function choose(id: string): void {
 .slip:focus-visible .slip__paper {
     stroke: var(--focus-outline);
     stroke-width: 2.5;
-}
-
-.slip__inner {
-    fill: none;
-    stroke: color-mix(in srgb, var(--tone) 40%, var(--border-color));
 }
 
 .slip__dot {
@@ -582,16 +591,19 @@ function choose(id: string): void {
     font-weight: var(--weight-strong);
 }
 
-.slip__sub,
+.slip__actor,
 .slip__time {
     fill: var(--text-secondary);
 }
 
-.slip__actor {
-    fill: var(--accent-text);
+.slip__sub {
+    fill: var(--text-muted);
 }
 
-.slip__time,
+.slip__time {
+    font-family: var(--font-mono);
+}
+
 .slip__count-text {
     font-variant-numeric: tabular-nums;
 }
@@ -616,11 +628,13 @@ function choose(id: string): void {
 }
 
 .slip__count {
-    fill: var(--bg-subtle);
+    fill: color-mix(in srgb, var(--status-warning) 12%, var(--bg-panel));
+    stroke: color-mix(in srgb, var(--status-warning) 34%, transparent);
 }
 
 .slip__count-text {
-    fill: var(--text-secondary);
+    fill: var(--status-warning);
+    font-weight: var(--weight-medium);
 }
 
 .slip__track {
@@ -635,13 +649,7 @@ function choose(id: string): void {
 /* 朱印只表示“这一步要人裁定”，与状态无关，所以颜色不跟状态走。 */
 .seal__box {
     fill: color-mix(in srgb, var(--status-danger) 10%, var(--bg-panel));
-    stroke: var(--status-danger);
-}
-
-.seal__rim {
-    fill: none;
-    stroke: color-mix(in srgb, var(--status-danger) 45%, transparent);
-    stroke-width: 0.75;
+    stroke: color-mix(in srgb, var(--status-danger) 42%, transparent);
 }
 
 .seal__text {

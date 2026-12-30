@@ -76,6 +76,7 @@ describe("WorkflowLiveGraph", () => {
         expect(wrapper.get('[data-workflow-node="g"] [data-workflow-seal]').text()).toBe("裁");
         expect(wrapper.get('[data-workflow-node="g"]').attributes("aria-label")).toContain("等待裁定");
         expect(wrapper.findAll("[data-workflow-bolt]")).toHaveLength(1);
+        expect(wrapper.get('[data-workflow-node="m"]').attributes("data-flagged")).toBe("");
         const batch = wrapper.get('[data-workflow-node="m"]').text();
         for (const text of ["×28", "26 / 28", "2 项待核"]) expect(batch).toContain(text);
     });

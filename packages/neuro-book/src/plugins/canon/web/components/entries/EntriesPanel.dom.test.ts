@@ -65,9 +65,13 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         await modeButtons[1]!.trigger("click");
         expect(wrapper.emitted("update:mode")).toEqual([["kind"]]);
 
-        // 打开筛选浮层。
-        await wrapper.get("[data-entries-filter]").trigger("click");
+        // 打开筛选浮层：触发按钮自身作为 PopoverTrigger 顶层元素承载 aria-haspopup 与 aria-expanded。
+        const filterBtn = wrapper.get("[data-entries-filter]");
+        expect(filterBtn.attributes("aria-haspopup")).toBe("dialog");
+        expect(filterBtn.attributes("aria-expanded")).toBe("false");
+        await filterBtn.trigger("click");
         await waitUntil("筛选浮层打开", () => document.body.querySelector("[data-entries-filters]") !== null);
+        expect(filterBtn.attributes("aria-expanded")).toBe("true");
 
         const filters = document.body.querySelector("[data-entries-filters]");
         expect(filters).not.toBeNull();
@@ -94,6 +98,10 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         appearedButtons[2]!.click();
         await nextTick();
         expect(wrapper.emitted("update:filter")?.[1]).toEqual([{...NO_FILTER, appeared: false}]);
+
+        // 按 Escape 关闭浮层后，aria-expanded 回到 false 且焦点归还到筛选按钮自身。
+        filters!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await waitUntil("Escape 关闭筛选浮层并归还焦点", () => filterBtn.attributes("aria-expanded") === "false" && document.activeElement === filterBtn.element);
     });
 
     it("接管 align=start 面板头时：看法切换与三枚按钮落入左右槽位、不重复显示独立头，且切换选项保留完整名称提示", async () => {
@@ -164,5 +172,42 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         viewEnd.querySelector<HTMLButtonElement>("[data-entries-find]")!.click();
         await nextTick();
         expect(findingUpdates).toEqual([true]);
+    });
+
+    it("激活筛选时漏斗右上角显出圆点并在树上方展示已选条件摘要条，点清掉条件一键还原并将焦点归还筛选按钮；0 命中时不重复画摘要条", async () => {
+        const wrapper = mount(EntriesPanel, {
+            attachTo: document.body,
+            props: {
+                mode: "tree",
+                finding: false,
+                query: "",
+                filter: {...NO_FILTER, kind: "人物", appeared: true},
+                kinds: [{kind: "人物", count: 6, iconClass: "i-lucide-user-round"}],
+                volumes: [{title: "第一卷 伪装日常"}],
+                hits: 4,
+                total: 10,
+                gallery: {active: false},
+            },
+            global: {provide: provideText(port)},
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        expect(wrapper.find(".entries-panel__filter-dot[data-active]").exists()).toBe(true);
+        const strip = wrapper.get("[data-entries-active-filter]");
+        expect(strip.text()).toContain("人物 · 已出场");
+        expect(strip.text()).toContain("4 / 10");
+        expect(wrapper.get("[data-entries-gallery]").text()).toContain("10");
+
+        const resetButton = wrapper.get("[data-entries-filter-reset]").element as HTMLButtonElement;
+        resetButton.focus();
+        await wrapper.get("[data-entries-filter-reset]").trigger("click");
+        expect(wrapper.emitted("update:filter")).toEqual([[NO_FILTER]]);
+        await wrapper.setProps({filter: NO_FILTER, hits: null});
+        await nextTick();
+        expect(document.activeElement).toBe(wrapper.get("[data-entries-filter]").element);
+
+        await wrapper.setProps({filter: {...NO_FILTER, kind: "人物"}, hits: 0});
+        expect(wrapper.find("[data-entries-active-filter]").exists()).toBe(false);
+        expect(wrapper.find("[data-entries-none]").exists()).toBe(true);
     });
 });

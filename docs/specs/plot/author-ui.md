@@ -149,7 +149,7 @@ owners:
 12. **矩阵与分段筛选。** 按主体分组列出保密以上知识点（行头与表头吸顶固定），列为选中的人物与组织（至多 12 列）、“别的人”、读者进度与“打算怎么揭”（揭示计划与关联决策）。秘密的名字下面写它的读者问题（写了才有）；人物的格子写程度，信错了的写他以为的那句，下面小字写从哪一章起、怎么知道的（一开始就知道的不写章）。分段筛选为“全部”“只有读者知道”“读者还不知道”“没打算怎么揭”及条数；作品里有秘密、这一类筛空时写“这一类里没有秘密”，不说成没有秘密。
     - **选要看的人**：页头的按钮写“选要看的人（选中数 / 候选数）”，点开是候选（[`plot.knowledge`](knowledge.md) 输出 14）的多选，人物在组织前、各按名字；多于 8 个时有搜索框，选满 12 个以后没选中的停用。一个候选都没有时写“到这里还没有人物出场”，能写时给“新建人物”。
     - **没选过时的缺省**：主要角色里按名字的前 3 个；没有主要角色时，取知情记录最多的前 3 个，一样多时人物在组织前、再按名字。列的先后只看人物在前与名字，不看记录多少，所以记一条不会让列挪位置。
-    - **“本章剧情”的“人物与知情”**：列本章的拍里写着的人；一个都没写时列上面的缺省几个。眼睛按钮选只看谁：“在场的人”（缺省），或到这一章为止出场的任意一个人物或组织。只看一个人时，他不知道的秘密也列出来。换章时留着选的人；他在那一章还没出场或已删除时回到“在场的人”。
+    - **“本章剧情”的“人物与知情”**：列本章的拍里写着的人；一个都没写时列上面的缺省几个。顶上一排名字换成只看谁：“在场的人”（缺省）与本章在场的每一个；“换个人看”的菜单能选到这一章为止出场的任意一个人物或组织，选了不在那一排里的，菜单按钮写他的名字。只看一个人时，他不知道的秘密也列出来。换章时留着选的人；他在那一章还没出场或已删除时回到“在场的人”。
 13. **就地写入。** 页头提供“+ 新建秘密”（在不挡页面的浮动窗口里填，关窗时有没保存的改动先问是否放弃）；点任一角色格子打开锚定浮层，可就地设置该角色的初始知情，或在所选读取位置上新增知情变更（讲述写在读取位置上，同 [`canon.revisions`](../canon/revisions.md) 输出 8）；填程度、误信内容、知情方式、传话人，不可写时写明原因；点“打算怎么揭”格可新建揭示计划（章 + 暗示/明说）或挂接待定决策。（planned：“揭示计划”改为带揭示标注、还没落到正文的讲述，[`plot.knowledge`](knowledge.md) 输出 14）
     - **按章头一次记这个人的知情**：他没有“知道什么”模块、模块停用或去掉过时，保存依次写两次，成功后改动记录里是两条：先开启模块（没有就补一个空的，停用或去掉过的开回来，里面原有的行留着），再从所选位置记这一条。所以最初与前面各章不受影响，只从所选位置起变。开回来的行已经与要写的一样时只有前一条。
     - **第二次没写成**：留下的是已经开启的模块，浮层不关、写明原因、输入留着；世界没有被别处改过时直接再点保存，只补第二次。
@@ -181,7 +181,7 @@ owners:
 
 ### 写前简报与章节体检
 
-“本章剧情”（“拍”那一页）与页边的硫酸纸内容最上面都有这两行，做法相同；不另开标签页或场景。每行有名字、一句现状与行尾动作，内容在原处展开；换章时两行都收起。
+“本章剧情”（“细纲与拍卡”那一页）与页边的硫酸纸都有这两行，做法相同：在“本章剧情”里排在细纲、拍卡与“要留意的事”下面，是那一页的最后一块，跟内容一起滚，和底栏之间只有一道分隔线；在硫酸纸里排在内容最上面。不另开标签页或场景。每行有名字、一句现状与行尾动作，内容在原处展开；换章时两行都收起。
 
 25. **写前简报。** 点“生成”拼好这一章的上下文（[`plot.brief`](brief.md)）并展开。每章的简报、改过的细纲与字数在这个窗口里一直留着：换章、掀开硫酸纸、关上“本章剧情”再回来都在，两处看到的是同一份；刷新窗口后重新生成。
     - 没拼过时展开能先改“本章细纲”（缺省是本章各拍连起来，一拍一行）与“目标字数”（缺省 3000，收 1 到 100000 的整数）；不改也能直接生成。拼好以后这两项收在“调整细纲与字数”里。
@@ -193,6 +193,13 @@ owners:
     - 结果有效时写“N 项待处理”“体检通过”，没有发现但没查全时单独写明。展开后按类列发现：穿帮、提前泄底、违反指示、新事实、疑似回溯、动了物件没记；每条写是什么，下面是正文原句。再写没查全的地方、已按决策处理的条数、模型调用次数与用量。
     - 正文或剧情变过的旧结果写“需要重新体检”，不能展开。
     - 没有可用的模型时写明原因，并多一个“去设置”，打开设置窗口的模型服务页。这一章没有正文、模型没有答完时各写各的原因；上一次有效的结果仍能展开。
+
+### 在本章剧情里记一拍
+
+27. **记一拍。** “本章剧情”的“细纲与拍卡”里，“记一拍”在原处展开表单：一句话（必填，最多 200 字，写着用了几个）与视角（缺省同本章最后一拍，可以不写）。存下是一次写入，新的一拍排在这一章末尾。没写成时原因留在表单里、字不丢；只读时按钮停用并写明原因。
+    - **草稿跟着章**：换章时表单收起，没存的字只留在原来那一章，不会记进换到的那一章；回到原来那一章再展开时还在。关掉面板后不留。
+    - **撤销**：存好以后表单收起，焦点回到“记一拍”，原处写已经记下并给“撤销”，点一次就收回这一拍。撤销与因果网、章节编排共用一份记录；别处又写了东西、最近一步不再是这一拍时，不给这个按钮。
+    - **键盘**：焦点在“本章剧情”里、不在输入框时，`Ctrl/Cmd+Z` 撤销最近一步，`Ctrl/Cmd+Shift+Z` 重做；在输入框里时是输入框自己的撤销。撤销了什么，或为什么撤不了，写在同一个地方。只读时不撤销，那一步留着。
 
 ## 状态与转换
 
@@ -232,8 +239,9 @@ owners:
 4. **三张可写总览页与决策授权。** When 在“伏笔账本”新建伏笔并排进第 N 章，Then 脉络轴上多一行，第 N 章有一颗打算写的珠子；打开抽屉改名并保存，脉络轴不让宽、收起后显示新名字；删掉它的节点后这一条进“待排章”，落轴到另一章后离开待排，刷新后仍是写进去的样子；在“谁知道什么”点击格子修改角色知情并刷新保持一致；在“待定与约束”新建待定后由作者拍板定稿，宿主签发浏览器来源并成功转为已定约束，改动记录可追溯授权。
 5. **换线与响应式。** Given 样本含回溯分叉，When 切换故事线，Then 故事编排（planned：去掉“故事编排”）、总览表与人物页按新线无缝刷新；在窄宽度下常规表页无横向滚动，伏笔账本只有脉络轴自己横向滚动。
 6. **写前简报与章节体检。** Given 星瑕样本、没有配模型，When 在第 2 章的“本章剧情”里生成简报，Then 原处展开这一章的秘密并能复制全文；点“体检本章”，Then 写明没有可用的模型，“去设置”打开模型服务页。Given 配好了模型，When 在硫酸纸里体检，Then 列出带正文原句的发现；改动正文后写“需要重新体检”，旧发现不再显示。
+7. **记一拍与撤销。** Given 正在看的一章有几拍，When 在“本章剧情”里记一拍并存下，Then 新的一拍排在末尾、表单收起、焦点在“记一拍”上；When 点“撤销”或按 `Ctrl/Cmd+Z`，Then 这一拍收回并写明撤销了什么。Given 在第 1 章写了半句没存，When 换到第 2 章展开“记一拍”，Then 输入框是空的；回到第 1 章，半句还在，两章都没有多出拍。
 
-Smoke：`bun run --cwd packages/neuro-book test:e2e -- e2e/plot-author.e2e.ts`（涵盖验收 1 到 5）、`e2e/plot-chapter-loop.e2e.ts`（验收 6，模型是本机假端点）与 `e2e/canon-write.e2e.ts`（涵盖 Agent `eval` `canon` 扩展编排）。
+Smoke：`bun run --cwd packages/neuro-book test:e2e -- e2e/plot-author.e2e.ts`（涵盖验收 1 到 5）、`e2e/plot-chapter-loop.e2e.ts`（验收 6，模型是本机假端点；验收 7 由 `ide-carriers.dom.test.ts` 在真实世界服务上守着）与 `e2e/canon-write.e2e.ts`（涵盖 Agent `eval` `canon` 扩展编排）。
 
 ## 实现合同
 
@@ -245,5 +253,5 @@ Smoke：`bun run --cwd packages/neuro-book test:e2e -- e2e/plot-author.e2e.ts`�
 
 - 批准依据：w00039/t48 三轮设计评审最终批准记录（`.agents/works/w00039-novel-writing-plugins/tasks/t48-plot-unify/artifacts/review/index.html` v1–v7，开发者 2026-12-03/12-04 确认范围、目标方案 B、统一侧栏、五核心分页、可写总览表与双树故事编排工作台）；原有 t16/t31 记录；输出 10、11 的脉络轴、抽屉、待排与新建：w00066/t17 `review` 评审板 v7 定稿，实装后的视觉与交互由开发者 2026-12-22 在事项 #87 批准（[Task 记录](../../../.agents/works/w00066-workbench-redesign/tasks/t17-ui-kit-and-plot-forms/README.md)）。
 - 实现入口：[`plot/web/plugin.ts`](../../../packages/neuro-book/src/plugins/plot/web/plugin.ts)、[`plot/backend/author.ts`](../../../packages/neuro-book/src/plugins/plot/backend/author.ts)、[`plot/backend/server.ts`](../../../packages/neuro-book/src/plugins/plot/backend/server.ts)、[`plot/shared/author.ts`](../../../packages/neuro-book/src/plugins/plot/shared/author.ts)、[`plot/core/author/`](../../../packages/neuro-book/src/plugins/plot/core/author/)、[`ForeshadowBoard.vue`](../../../packages/neuro-book/src/plugins/plot/web/components/ForeshadowBoard.vue)、[`foreshadow-timeline.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-timeline.ts)、[`foreshadow-writes.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-writes.ts)
-- 合同测试：[`foreshadow-timeline.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-timeline.test.ts)、[`decisions-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/decisions-page.dom.test.ts)、[`secrets-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/secrets-page.dom.test.ts)、[`tables-pages.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/tables-pages.dom.test.ts)、[`entry-views.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/entry-views.dom.test.ts)、[`node-world.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/node-world.dom.test.ts)、[`knowing.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/knowing.test.ts)、[`secrets.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/secrets.test.ts)、[`tables.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/tables.test.ts)、[`xingxia.test.ts`](../../../packages/neuro-book/src/server/dev/xingxia.test.ts)；输出 25、26：[`ChapterLoop.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/components/beats/ChapterLoop.dom.test.ts)、[`ide-carriers.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/ide-carriers.dom.test.ts)
+- 合同测试：[`foreshadow-timeline.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-timeline.test.ts)、[`decisions-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/decisions-page.dom.test.ts)、[`secrets-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/secrets-page.dom.test.ts)、[`tables-pages.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/tables-pages.dom.test.ts)、[`entry-views.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/entry-views.dom.test.ts)、[`node-world.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/node-world.dom.test.ts)、[`knowing.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/knowing.test.ts)、[`secrets.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/secrets.test.ts)、[`tables.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/tables.test.ts)、[`xingxia.test.ts`](../../../packages/neuro-book/src/server/dev/xingxia.test.ts)；输出 25 到 27：[`ChapterLoop.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/components/beats/ChapterLoop.dom.test.ts)、[`ide-carriers.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/ide-carriers.dom.test.ts)
 - Smoke：[`plot-author.e2e.ts`](../../../packages/neuro-book/e2e/plot-author.e2e.ts)、[`plot-chapter-loop.e2e.ts`](../../../packages/neuro-book/e2e/plot-chapter-loop.e2e.ts)

@@ -8,6 +8,7 @@ import {ref, shallowRef} from "vue";
 import {Button, DropdownMenu, IconButton, Input, Popover} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
+import "../../sheet-tone.css";
 import CanonImage from "./CanonImage.vue";
 import FieldCitations from "./FieldCitations.vue";
 import type {CardAddable, CardFact, CardOwnImage, CardPassage} from "./character-card";
@@ -302,12 +303,29 @@ defineExpose({clearOwn: () => (own.value = "")});
     align-items: center;
     gap: 0.75rem;
     min-width: 0;
-    min-height: 2.125rem;
-    border-bottom: var(--border-w) solid var(--divider);
+    min-height: 2.25rem;
+    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 85%, transparent);
 }
-.character-card__fact dt,
+.character-card__fact dt {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
 .character-card__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
     color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 600;
+}
+.character-card__label::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+    background: var(--accent-main);
 }
 .character-card__fact dd {
     display: flex;
@@ -321,11 +339,12 @@ defineExpose({clearOwn: () => (own.value = "")});
     padding: 0.125rem 0.25rem;
     margin-left: -0.25rem;
     border-radius: var(--radius-control);
+    font-weight: var(--weight-medium);
     text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: background var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 .character-card__value:not(:disabled):hover,
 .character-card__value[aria-expanded="true"] {
@@ -333,12 +352,13 @@ defineExpose({clearOwn: () => (own.value = "")});
 }
 .character-card__value--wrap {
     white-space: normal;
-    line-height: 1.6;
+    line-height: 1.65;
 }
 .character-card__value--link {
     color: var(--accent-text);
 }
 .character-card__value--empty {
+    font-weight: var(--weight-normal);
     color: var(--text-muted);
 }
 .character-card__portrait-slot {
@@ -354,7 +374,8 @@ defineExpose({clearOwn: () => (own.value = "")});
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-xs);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
     color: var(--text-muted);
 }
 /* 值先拿够自己的宽度，标记只占剩下的：两个一起按比例收缩时，值哪怕只少零点几像素也会出省略号，“女”就成了“女…”。 */
@@ -374,13 +395,20 @@ defineExpose({clearOwn: () => (own.value = "")});
     max-width: 45cqw;
 }
 .character-card__mark--button {
-    padding: 0 0.25rem;
-    border-radius: var(--radius-control);
-    transition: background var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    padding: 1px 0.4375rem;
+    border-radius: var(--radius-pill);
+    background: var(--canon-inset-bg);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 .character-card__mark--button:hover {
-    background: var(--bg-hover);
-    color: var(--text-secondary);
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+.character-card__condition .character-card__mark--button {
+    background: var(--canon-folio-bg);
+}
+.character-card__condition .character-card__mark--button:hover {
+    background: var(--accent-bg);
 }
 /* 自己加的项行尾的“更多”：常显、低对比度。 */
 :deep(.character-card__more) {
@@ -400,13 +428,25 @@ defineExpose({clearOwn: () => (own.value = "")});
     padding-top: 0.5rem;
     border-top: 1px solid var(--divider);
 }
+/* 语义档状态块（现在的状态 / 现状）：温和微凹纸笺底色 + 圆点指示，零左边框色条。 */
 .character-card__condition {
     position: relative;
     display: grid;
-    grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: baseline;
     gap: 0.75rem;
-    margin-top: 0.75rem;
+    margin-top: 0.875rem;
+    padding: 0.625rem 0.75rem;
+    border: var(--border-w) solid transparent;
+    border-radius: var(--radius-control-lg);
+    background: var(--canon-inset-bg);
+    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+.character-card__condition:hover {
+    border-color: var(--border-color);
+}
+.character-card__condition:has([aria-expanded="true"]) {
+    border-color: var(--border-accent);
 }
 /* 细节挂在这一行的下面、浮着，后面的内容不动。 */
 .character-card__detail {
@@ -417,23 +457,24 @@ defineExpose({clearOwn: () => (own.value = "")});
     left: 0;
     padding: 0.75rem;
     border-radius: var(--radius-panel);
-    background: var(--bg-panel);
-    box-shadow: var(--elevation-raised), 0 0 0 1px var(--divider);
+    background: var(--canon-folio-bg);
+    box-shadow: var(--elevation-raised), 0 0 0 1px var(--canon-folio-border);
 }
 .character-card__section {
-    margin-top: 1.5rem;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--divider);
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid color-mix(in srgb, var(--divider) 85%, transparent);
 }
 .character-card__section > header {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 0.75rem;
-    margin-bottom: 0.375rem;
+    margin-bottom: 0.25rem;
     padding: 0 0.5rem;
 }
 .character-card__section h3 {
     flex: 1;
+    margin: 0;
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-secondary);
@@ -442,18 +483,20 @@ defineExpose({clearOwn: () => (own.value = "")});
 .character-card__passage {
     display: block;
     width: 100%;
-    padding: 0.125rem 0.5rem;
+    padding: 0.25rem 0.5rem;
     border-radius: var(--radius-control);
     text-align: left;
-    font-size: 1rem;
-    line-height: 1.85;
+    font-family: var(--font-prose);
+    font-size: 0.9375rem;
+    line-height: 1.78;
     white-space: pre-wrap;
-    transition: background var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 .character-card__passage:not(:disabled):hover {
     background: var(--bg-hover);
 }
 .character-card__passage--empty {
+    font-family: var(--font-ui);
     font-size: var(--text-sm);
     line-height: 1.75rem;
     color: var(--text-muted);
