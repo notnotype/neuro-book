@@ -56,6 +56,7 @@ import {chapterFileName, freeOrdinalName} from "../shared/binder-files";
 import {binderAddress, listBinder} from "./binder-listing";
 import {createChangePage} from "./change-page";
 import {CANON_COMMAND_DECLARATIONS, canonCommands, CHANGE_PAGE, EDITOR_OPEN_COMMAND, ENTRY_PAGE, GALLERY_PAGE, NEW_ENTRY_COMMAND, OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND, PENDING_VIEW, PICK_LINE_COMMAND, RECEIPT_PAGE, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND} from "./commands";
+import {createChapterStep} from "./chapter-step";
 import {MODULE_CONTEXT_KEY} from "./component-views";
 import {ContributionViews} from "./contribution-views";
 import {createTagKit, TAG_VIEW_PROPS, TagViewRegistry} from "./tag-kit";
@@ -133,6 +134,9 @@ export const canonState = definePublicState("nbook.canon", {
     /** 窗口在看的线（输出 34）：空串是按章节自动。 */
     line: {type: "string", unready: ""},
     lineReady: {type: "boolean", unready: false, reason: canonText("state.lineReady.reason")},
+    /** 开着的这一章在目录里前后还有没有章：上一章、下一章的 `when`。 */
+    hasPreviousChapter: {type: "boolean", unready: false, reason: canonText("state.hasPreviousChapter.reason")},
+    hasNextChapter: {type: "boolean", unready: false, reason: canonText("state.hasNextChapter.reason")},
     /** 可选的线多于一条：标题栏的世界线胶囊据此出现。 */
     multiLine: {type: "boolean", unready: false, reason: canonText("state.multiLine.reason")},
     /** 待处理的条数：场景动作的计数读它。 */
@@ -270,7 +274,6 @@ export const canonBrowserPlugin: PluginDefinition = {
                 windowLine.release();
                 world?.dispose();
             }, {once: true});
-            const publicState = bindingsOf(canonState, {hasPending: computed(() => (pendingCount.count.value ?? 0) > 0), line: computed(() => windowLine.line.value), lineReady: windowLine.ready, multiLine: computed(() => windowLine.ready.value && windowLine.options.value.length > 1), pendingCount: computed(() => pendingCount.count.value ?? 0)});
             const lineItem: ItemImplementation = {
                 text: () => lineItemText(windowLine),
                 icon: () => ({name: "i-lucide-git-branch"}),
@@ -372,6 +375,9 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const read = publicStateService.instance.read(EDITOR_ACTIVE_DOCUMENT_KEY);
                 return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
             };
+            const chapterStep = createChapterStep(worldOf(), activeDocument);
+            context.signal.addEventListener("abort", () => chapterStep.release(), {once: true});
+            const publicState = bindingsOf(canonState, {hasNextChapter: computed(() => chapterStep.next.value !== null), hasPending: computed(() => (pendingCount.count.value ?? 0) > 0), hasPreviousChapter: computed(() => chapterStep.previous.value !== null), line: computed(() => windowLine.line.value), lineReady: windowLine.ready, multiLine: computed(() => windowLine.ready.value && windowLine.options.value.length > 1), pendingCount: computed(() => pendingCount.count.value ?? 0)});
             const images = createCanonImages(files.status === "resolved" ? files.instance : null, () => (settings.status === "resolved" ? settings.instance.get(imageFolderSetting) : IMAGE_FOLDER_DEFAULT));
             const page = createEntryPage({
                 drafts,
@@ -621,7 +627,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                         [SPECIES_FACTS_TAG]: moduleTagView(() => import("./components/groups/CharacterView.vue"), {shape: FACT_SHAPES.species}),
                         [FIELDS_TAG]: fieldsTagView,
                     },
-                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, openChapter, newChapter}),
+                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, openChapter, newChapter, neighbour: (step) => (step < 0 ? chapterStep.previous.value : chapterStep.next.value)}),
                 },
             };
         },

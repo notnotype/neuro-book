@@ -17,6 +17,9 @@ export const OPEN_RECEIPT_COMMAND = "nbook.canon.open-receipt";
 export const OPEN_CHANGE_COMMAND = "nbook.canon.open-change";
 /** 新建一章并打开它：命令面板、欢迎页的主按钮用同一条，都走章节目录的写入（bookshelf.md 输出 19）。 */
 export const NEW_CHAPTER_COMMAND = CANON_NEW_CHAPTER_COMMAND;
+/** 编辑器里开着的这一章的上一章、下一章，按目录从上到下的次序；写作景的禅模式经场景声明用它们换章（`workbench/shared/scenes.ts`）。 */
+export const PREVIOUS_CHAPTER_COMMAND = "nbook.canon.previous-chapter";
+export const NEXT_CHAPTER_COMMAND = "nbook.canon.next-chapter";
 export const NEW_ENTRY_COMMAND = "nbook.canon.new-entry";
 export const SHOW_PENDING_COMMAND = "nbook.canon.show-pending";
 export const SHOW_REVISIONS_COMMAND = "nbook.canon.show-revisions";
@@ -49,6 +52,9 @@ export const CANON_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandD
     [OPEN_CHANGE_COMMAND]: {category: canonText("commands.category"), description: "Open the detail page of one story change by its id: its text, placement, quotes, involved entries and each change it makes.", args: ID_ARGS, effect: "read"},
     // 新的一章接在最后一卷后面，用缺省的名字；不给 Agent（它经世界服务与文件工具写章节）。
     [NEW_CHAPTER_COMMAND]: {category: canonText("commands.chapterCategory"), description: "Create an empty chapter at the end of the last volume and open it in the editor.", args: NO_ARGS, effect: "write", expose: {agent: "never"}},
+    // 换的是人正在看的那一章；Agent 按章 id 打开。
+    [PREVIOUS_CHAPTER_COMMAND]: {category: canonText("commands.chapterCategory"), description: "Open the chapter before the one in the active editor, in table-of-contents order.", args: NO_ARGS, effect: "read", expose: {agent: "never"}, when: {requires: ["nbook.canon/hasPreviousChapter"]}},
+    [NEXT_CHAPTER_COMMAND]: {category: canonText("commands.chapterCategory"), description: "Open the chapter after the one in the active editor, in table-of-contents order.", args: NO_ARGS, effect: "read", expose: {agent: "never"}, when: {requires: ["nbook.canon/hasNextChapter"]}},
     // 只打开对话框，写入在作者确认以后；不给 Agent（它新建条目走世界服务的写入）。
     [NEW_ENTRY_COMMAND]: {category: canonText("commands.category"), description: "Show the Lore view and open the new-entry dialog, optionally under a parent entry.", args: NEW_ENTRY_ARGS, effect: "read", expose: {agent: "never"}},
     // 两个视图是给人看的，改的是布局（同后台任务的 `nbook.tasks.show`）；Agent 读待处理与修订走世界服务。
@@ -62,9 +68,19 @@ export const CANON_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandD
  * `commands` 为 null 时（窗口里没有命令服务，只在只装世界客户端的测试窗口里）命令照样登记，执行得到 `unavailable`：声明了的
  * 贡献必须交实现。
  */
-export function canonCommands(commands: Pick<CommandService, "execute"> | null, actions: {readonly newEntry: (parent: string | null) => void; readonly pendingShown: () => void; readonly pickLine: () => Promise<CommandResult<unknown>>; readonly openChapter?: (chapter: string) => Promise<boolean>; readonly newChapter?: () => Promise<CommandResult<unknown>>}): Record<string, CommandImplementation> {
+export function canonCommands(commands: Pick<CommandService, "execute"> | null, actions: {readonly newEntry: (parent: string | null) => void; readonly pendingShown: () => void; readonly pickLine: () => Promise<CommandResult<unknown>>; readonly openChapter?: (chapter: string) => Promise<boolean>; readonly newChapter?: () => Promise<CommandResult<unknown>>; readonly neighbour?: (step: -1 | 1) => string | null}): Record<string, CommandImplementation> {
     const missing: CommandResult<unknown> = {ok: false, code: "unavailable", reason: "no command service in this window"};
+    const step = (by: -1 | 1): CommandImplementation => ({
+        run: async (): Promise<CommandResult<unknown>> => {
+            if (commands === null || actions.openChapter === undefined) return missing;
+            const chapter = actions.neighbour?.(by) ?? null;
+            if (chapter === null) return {ok: true, value: {opened: false, reason: "no-chapter"}};
+            return await actions.openChapter(chapter) ? {ok: true, value: {opened: true}} : {ok: false, code: "execution-error", reason: canonText("chapterOutline.openFailedHint")};
+        },
+    });
     return {
+        [PREVIOUS_CHAPTER_COMMAND]: step(-1),
+        [NEXT_CHAPTER_COMMAND]: step(1),
         [OPEN_ENTRY_COMMAND]: {
             run: async (args): Promise<CommandResult<unknown>> => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: ENTRY_PAGE, arg: (args as {id: string}).id})),
         },

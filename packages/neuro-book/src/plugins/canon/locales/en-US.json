@@ -11,6 +11,12 @@
         "new-chapter": {
             "title": "New Chapter"
         },
+        "previous-chapter": {
+            "title": "Previous Chapter"
+        },
+        "next-chapter": {
+            "title": "Next Chapter"
+        },
         "new-entry": {
             "title": "New entry"
         },
@@ -804,6 +810,12 @@
         },
         "lineReady": {
             "reason": "The line table is not read yet"
+        },
+        "hasPreviousChapter": {
+            "reason": "There is no chapter before this one"
+        },
+        "hasNextChapter": {
+            "reason": "There is no chapter after this one"
         },
         "multiLine": {
             "reason": "The work has a single storyline"
