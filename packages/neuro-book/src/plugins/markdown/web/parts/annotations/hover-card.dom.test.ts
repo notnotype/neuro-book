@@ -150,7 +150,8 @@ it("迟到的内容不顶替现在这一处", async () => {
     replies.get("jin")!(cardFor("星瑾"));
     await ready(hover, "星瑾");
     replies.get("xia")!(cardFor("星瑕"));
-    await Promise.resolve();
+    // 迟到的那条要走完它自己的几层 Promise。
+    await new Promise((resolve) => setImmediate(resolve));
     expect(hover.shown.value?.card?.items[0]?.title).toBe("星瑾");
 });
 
