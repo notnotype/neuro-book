@@ -29,7 +29,8 @@ export const freshTabState = (): AnnotationTabState => ({shown: true, hidden: ne
 
 /** 随手开关里的一行。 */
 export interface AnnotationRow {
-    readonly kind: ActiveAnnotation;
+    readonly id: string;
+    readonly declaration: ActiveAnnotation["declaration"];
     /** 设置里打开了没有。 */
     readonly enabled: boolean;
     readonly hidden: boolean;
@@ -78,8 +79,14 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
 
     const rows = computed((): ReadonlyArray<AnnotationRow> => {
         void version.value;
-        return host.kinds.value.map((kind) => ({kind, enabled: host.enabled() && host.kindEnabled(kind), hidden: options.state.value.hidden.has(kind.id), status: session.status(kind.id), count: session.count(kind.id)}));
+        return host.kinds.value.map((kind) => ({id: kind.id, declaration: kind.declaration, enabled: host.enabled() && host.kindEnabled(kind), hidden: options.state.value.hidden.has(kind.id), status: session.status(kind.id), count: session.count(kind.id)}));
     });
+    const enableFailed = ref(false);
+    /** 打开一类；`null` 是总开关。写不进设置时弹层里写明，下一次操作再清掉。 */
+    const enable = async (id: string | null): Promise<void> => {
+        const kind = id === null ? null : host.kinds.value.find((item) => item.id === id);
+        if (kind !== undefined) enableFailed.value = !(await host.enableKind(kind));
+    };
     return {
         session,
         hover,
@@ -107,8 +114,10 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
                 rows: rows.value,
                 shown: options.state.value.shown,
                 enabled: host.enabled(),
-                enableKind: host.enableKind,
+                enableFailed: enableFailed.value,
+                onEnable: (id: string | null) => void enable(id),
                 onUpdate: (next: AnnotationTabState) => {
+                    enableFailed.value = false;
                     options.state.value = next;
                 },
                 onSettings: host.openSettings,

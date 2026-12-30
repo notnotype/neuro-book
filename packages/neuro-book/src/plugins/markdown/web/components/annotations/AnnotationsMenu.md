@@ -28,12 +28,14 @@ defineProps<{
     shown: boolean;
     /** 设置里的总开关。 */
     enabled: boolean;
-    /** 在设置里打开一类；`null` 是总开关。写不进返回 false。 */
-    enableKind: (kind: ActiveAnnotation | null) => Promise<boolean>;
+    /** 上一次在设置里打开时没写进去：提示行写明。 */
+    enableFailed: boolean;
 }>();
 defineEmits<{
     /** 这个标签页的开关换成这样。 */
     update: [next: AnnotationTabState];
+    /** 在设置里打开一类，交出它的 id；`null` 是总开关。 */
+    enable: [id: string | null];
     settings: [];
     /** 点了提示行里的去处，交出命令 id。 */
     execute: [command: string];

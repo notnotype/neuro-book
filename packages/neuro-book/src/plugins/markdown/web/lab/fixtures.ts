@@ -32,15 +32,15 @@ const REVIEW = {kind: "rewrite", streaming: false, version: 1, versions: 1, acce
 const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, deep: false, caution: "星瑾还不知道哥哥就是魔法少女", shortcut: "Ctrl+J"} as const;
 const SAFETY = {change: {title: "加强掏钱买单的僵硬感", at: "2026-12-23T14:22:00", others: 0}, reverted: false, busy: false, problem: null} as const;
 
-/** 随手开关的一行：开关那个设置项在这里用不到。 */
-const annotation = (id: string, title: string, declaration: Partial<AnnotationRow["kind"]["declaration"]>, row: Partial<Omit<AnnotationRow, "kind">> = {}): AnnotationRow => ({
-    kind: {id, declaration: {title, channel: "wash", setting: id, order: 1, sample: {text: "星瑕", tone: "rose"}, ...declaration}, setting: {} as AnnotationRow["kind"]["setting"], provider: () => ({scan: async () => ({ok: true, value: []})})},
+/** 随手开关的一行。 */
+const annotation = (id: string, title: string, declaration: Partial<AnnotationRow["declaration"]>, row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => ({
+    id, declaration: {title, channel: "wash", setting: id, order: 1, sample: {text: "星瑕", tone: "rose"}, ...declaration},
     enabled: true, hidden: false, status: "ready", count: 0, ...row,
 });
-const NAMES = (row: Partial<Omit<AnnotationRow, "kind">> = {}): AnnotationRow => annotation("names", "设定名词", {empty: {text: "这本书建了条目，名字才会标出来", action: {title: "去建条目", command: "new-entry"}}}, {count: 24, ...row});
-const DIALOGUE = (row: Partial<Omit<AnnotationRow, "kind">> = {}): AnnotationRow => annotation("dialogue", "对话", {channel: "ink", sample: {before: "“", text: "你好", after: "”", tone: "pine"}}, {count: 12, ...row});
-const TIME = (row: Partial<Omit<AnnotationRow, "kind">> = {}): AnnotationRow => annotation("time", "时间词", {sample: {text: "三更", tone: "teal"}}, {count: 3, ...row});
-const ANNOTATIONS = {shown: true, enabled: true, enableKind: async () => true} as const;
+const NAMES = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("names", "设定名词", {empty: {text: "这本书建了条目，名字才会标出来", action: {title: "去建条目", command: "new-entry"}}}, {count: 24, ...row});
+const DIALOGUE = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("dialogue", "对话", {channel: "ink", sample: {before: "“", text: "你好", after: "”", tone: "pine"}}, {count: 12, ...row});
+const TIME = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("time", "时间词", {sample: {text: "三更", tone: "teal"}}, {count: 3, ...row});
+const ANNOTATIONS = {shown: true, enabled: true, enableFailed: false} as const;
 
 const openEntry = {title: "打开条目", command: "open-entry"} as const;
 const STAR = {title: "星瑕", tone: "rose", kind: "高中生", lead: "替妹妹扛下一切、夜里变成魔法少女的哥哥", open: openEntry} as const;
@@ -69,10 +69,11 @@ export const fixtures: LabFixture[] = [
             {id: "default", label: "两类都开着，点按钮打开弹层", input: {props: {...ANNOTATIONS, rows: [NAMES(), DIALOGUE()]}}},
             {id: "mixed", label: "第三方多一行；藏起一类、一类没打开", input: {props: {...ANNOTATIONS, rows: [NAMES({hidden: true}), DIALOGUE(), TIME({enabled: false})]}}},
             {id: "empty", label: "这本书还没有条目，另一类标不出来", input: {props: {...ANNOTATIONS, rows: [NAMES({status: "empty", count: 0}), DIALOGUE({status: "failed", count: 0})]}}},
+            {id: "enable-failed", label: "打开时写不进设置", input: {props: {...ANNOTATIONS, enableFailed: true, rows: [NAMES({enabled: false}), DIALOGUE()]}}},
             {id: "off", label: "这个标签页全都不看", input: {props: {...ANNOTATIONS, shown: false, rows: [NAMES(), DIALOGUE()]}}},
             {id: "english", label: "英文界面", input: {props: {...ANNOTATIONS, rows: [NAMES(), DIALOGUE({hidden: true})]}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof AnnotationsMenu>((await import("nbook/plugins/markdown/web/components/annotations/AnnotationsMenu.vue")).default, {events: ["update", "settings", "execute"], frame: "flex h-[420px] w-[360px] justify-end p-2"})),
+        load: async () => withText(createSubjectFixture<typeof AnnotationsMenu>((await import("nbook/plugins/markdown/web/components/annotations/AnnotationsMenu.vue")).default, {events: ["update", "enable", "settings", "execute"], frame: "flex h-[420px] w-[360px] justify-end p-2"})),
     }),
     defineLabFixture<typeof MarkdownImageCard>({
         component: "MarkdownImageCard",

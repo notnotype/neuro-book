@@ -1,4 +1,5 @@
 ---
+验证入口: EditorGroup
 标签: [state:props, env:layout]
 别名: ["小卡片的位置"]
 ---

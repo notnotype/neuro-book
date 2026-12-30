@@ -7,7 +7,6 @@ import {computed, ref} from "vue";
 import {usePluginText} from "nbook/shared/use-plugin-text";
 
 import type zhCN from "../../../locales/zh-CN.json";
-import type {ActiveAnnotation} from "../../parts/annotations/catalog";
 import type {AnnotationRow, AnnotationTabState} from "../../parts/annotations/useAnnotations";
 import "../../parts/annotations/annotations.css";
 
@@ -17,50 +16,43 @@ const props = defineProps<{
     rows: ReadonlyArray<AnnotationRow>;
     shown: boolean;
     enabled: boolean;
-    enableKind: (kind: ActiveAnnotation | null) => Promise<boolean>;
+    /** 上一次打开没写进设置。 */
+    enableFailed: boolean;
 }>();
-const emit = defineEmits<{update: [next: AnnotationTabState]; settings: []; execute: [command: string]}>();
+const emit = defineEmits<{update: [next: AnnotationTabState]; enable: [id: string | null]; settings: []; execute: [command: string]}>();
 
 const port = useText();
 const t = usePluginText<typeof zhCN>("nbook.markdown");
 
 const open = ref(false);
-const failed = ref(false);
 const on = computed(() => props.enabled && props.shown);
-const hidden = computed(() => new Set(props.rows.filter((row) => row.hidden).map((row) => row.kind.id)));
+const hidden = computed(() => new Set(props.rows.filter((row) => row.hidden).map((row) => row.id)));
 const touched = computed(() => !props.shown || hidden.value.size > 0);
 /** 别的打开着的都藏着、只剩它一类。 */
 const isOnly = (row: AnnotationRow): boolean => hidden.value.size > 0 && !row.hidden && props.rows.every((other) => other === row || !other.enabled || other.hidden);
-const empty = computed(() => (on.value ? props.rows.find((row) => row.enabled && !row.hidden && row.status === "empty")?.kind.declaration.empty : undefined));
+const empty = computed(() => (on.value ? props.rows.find((row) => row.enabled && !row.hidden && row.status === "empty")?.declaration.empty : undefined));
 
 const set = (next: {readonly shown?: boolean; readonly hidden?: ReadonlySet<string>}): void => emit("update", {shown: next.shown ?? props.shown, hidden: next.hidden ?? hidden.value});
 
-async function enable(kind: ActiveAnnotation | null): Promise<void> {
-    failed.value = !(await props.enableKind(kind));
-}
-
 function toggleAll(value: boolean): void {
-    failed.value = false;
-    if (value && !props.enabled) void enable(null);
+    if (value && !props.enabled) emit("enable", null);
     set({shown: value});
 }
 
 function toggle(row: AnnotationRow): void {
-    failed.value = false;
     const next = new Set(hidden.value);
     if (!row.enabled) {
-        next.delete(row.kind.id);
-        void enable(row.kind);
+        next.delete(row.id);
+        emit("enable", row.id);
         set({shown: true, hidden: next});
         return;
     }
-    if (!next.delete(row.kind.id)) next.add(row.kind.id);
+    if (!next.delete(row.id)) next.add(row.id);
     set({hidden: next});
 }
 
 function only(row: AnnotationRow): void {
-    failed.value = false;
-    set({shown: true, hidden: isOnly(row) ? new Set() : new Set(props.rows.filter((other) => other !== row).map((other) => other.kind.id))});
+    set({shown: true, hidden: isOnly(row) ? new Set() : new Set(props.rows.filter((other) => other !== row).map((other) => other.id))});
 }
 
 function stateOf(row: AnnotationRow): string {
@@ -72,7 +64,7 @@ function stateOf(row: AnnotationRow): string {
 }
 
 const sampleClass = (row: AnnotationRow): string => {
-    const {channel, sample} = row.kind.declaration;
+    const {channel, sample} = row.declaration;
     return `nb-mark-${channel} nb-mark-${sample.tone}-${channel}${channel === "wash" ? " nb-mark-start nb-mark-end" : ""}`;
 };
 
@@ -92,16 +84,16 @@ function leave(action: () => void): void {
                 <span class="annotations-menu__title">{{ t("annotations.menu.title") }}</span>
                 <Switch size="sm" :model-value="on" :aria-label="t('annotations.menu.all')" data-annotations-all @update:model-value="toggleAll" />
             </div>
-            <div v-for="row in rows" :key="row.kind.id" class="annotations-menu__row group" :class="{'annotations-menu__row--dim': !on || !row.enabled || row.hidden}" :data-annotation-row="row.kind.id">
+            <div v-for="row in rows" :key="row.id" class="annotations-menu__row group" :class="{'annotations-menu__row--dim': !on || !row.enabled || row.hidden}" :data-annotation-row="row.id">
                 <button type="button" class="annotations-menu__toggle nb-ui-focus-ring-inset" :aria-pressed="on && row.enabled && !row.hidden" @click="toggle(row)">
-                    <span class="annotations-menu__sample" aria-hidden="true">{{ row.kind.declaration.sample.before === undefined ? "" : port.t(row.kind.declaration.sample.before) }}<span :class="sampleClass(row)">{{ port.t(row.kind.declaration.sample.text) }}</span>{{ row.kind.declaration.sample.after === undefined ? "" : port.t(row.kind.declaration.sample.after) }}</span>
-                    <span class="annotations-menu__name">{{ port.t(row.kind.declaration.title) }}</span>
+                    <span class="annotations-menu__sample" aria-hidden="true">{{ row.declaration.sample.before === undefined ? "" : port.t(row.declaration.sample.before) }}<span :class="sampleClass(row)">{{ port.t(row.declaration.sample.text) }}</span>{{ row.declaration.sample.after === undefined ? "" : port.t(row.declaration.sample.after) }}</span>
+                    <span class="annotations-menu__name">{{ port.t(row.declaration.title) }}</span>
                     <span class="annotations-menu__state" data-annotation-state>{{ stateOf(row) }}</span>
                 </button>
                 <button v-if="row.enabled && rows.length > 1" type="button" class="annotations-menu__only nb-ui-focus-ring-inset" :aria-pressed="isOnly(row)" data-annotation-only @click="only(row)">{{ t("annotations.menu.only") }}</button>
             </div>
             <div class="annotations-menu__hint" role="status" data-annotations-hint>
-                <span v-if="failed">{{ t("annotations.menu.saveFailed") }}</span>
+                <span v-if="enableFailed">{{ t("annotations.menu.saveFailed") }}</span>
                 <template v-else-if="touched">
                     <span>{{ t("annotations.menu.tabOnly") }}</span>
                     <button type="button" class="annotations-menu__link nb-ui-focus-ring-inset" data-annotations-reset @click="set({shown: true, hidden: new Set()})">{{ t("annotations.menu.reset") }}</button>
