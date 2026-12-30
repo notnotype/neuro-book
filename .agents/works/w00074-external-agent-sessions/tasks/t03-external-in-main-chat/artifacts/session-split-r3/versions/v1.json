@@ -1,0 +1,63 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "session-split-r3",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "右栏会话管理 · 5 个彻底不同的紧凑方向盲评 R3",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "993cb42299caf9cd17e95aa18171a5f6b9c775895a94cc1cccae21901b545316",
+    "files": [
+        "d1.html",
+        "d2.html",
+        "d3.html",
+        "d4.html",
+        "d5.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "session-split-r3-pick",
+            "type": "single",
+            "label": "彻底告别 56px 大块列表，重做了 5 个结构完全不同的高密度紧凑方向（均内置 0.3× 慢放与亮暗切换），你更喜欢哪个方向或怎么融合？",
+            "options": [
+                {
+                    "value": "d1",
+                    "label": "方向一（28px 极密单行目录树 · 一屏 23 行）"
+                },
+                {
+                    "value": "d2",
+                    "label": "方向二（顶部 52px Bot 头像微坞 + 30px 单行流）"
+                },
+                {
+                    "value": "d3",
+                    "label": "方向三（44px 侧窄轨 + 30px 扁平单行流）"
+                },
+                {
+                    "value": "d4",
+                    "label": "方向四（对话永驻 + 毛玻璃极密快切抽屉）"
+                },
+                {
+                    "value": "d5",
+                    "label": "方向五（书房竖排笺架 + 抽出展成对话页）"
+                },
+                {
+                    "value": "fuse",
+                    "label": "融合其中几个方向（我在附言写怎么合）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T05:15:17.266Z"
+}
