@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>w00074/t03 第 6 批终验（收官）：旧外部对话并入统一名单 + 彻底撤除旧视图</title>
+<title>w00074/t03 第 6 批终验 v2：完整 IDE 工作台 · Bot/普通会话上下双视图 + 方案三/一视觉</title>
 <style>
 :root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
 @media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
-main{max-width:1480px;margin:0 auto;padding:16px 20px 36px;display:grid;gap:12px}
+main{max-width:1520px;margin:0 auto;padding:16px 20px 36px;display:grid;gap:12px}
 h2{margin:0 0 6px;font-size:18px;font-weight:650}
 h3{margin:0;font-size:14.5px;font-weight:600}
 p.desc{margin:0;color:var(--muted)}
@@ -25,7 +25,7 @@ p.desc{margin:0;color:var(--muted)}
 .btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
 .btn:hover{background:var(--pill)}
 .btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
-.stage{position:relative;display:grid;min-height:800px}
+.stage{position:relative;display:grid;min-height:860px}
 .pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
 .pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
 .pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
@@ -36,89 +36,61 @@ p.desc{margin:0;color:var(--muted)}
 <body>
 <main>
 <section
-  data-nbdev-question="t03-b6-merge"
+  data-nbdev-question="t03-b6-merge-v2"
   data-nbdev-type="single"
   data-nbdev-layout="ribbon"
-  data-nbdev-options="merge:通过，合入本地 master 并结项外部 Agent 统一融合专项（全 6 批完工）|revise:还有要调的，我来写"
+  data-nbdev-options="merge:通过，合入本地 master 并结项外部 Agent 统一融合全 6 批|revise:还有要调的，我来写"
   data-nbdev-recommend="merge"
-  data-nbdev-label="w00074/t03 收官第 6 批（旧外部对话并入统一名单 + 彻底撤除旧独立视图 + 全插件分段条归零，已过跨家族 Neon 两轮静态安全复审 PASS）验收满意，可以合入本地 master 并结项吗？">
-  <h2>w00074/t03 第 6 批终验（收官）：旧外部对话并入统一名单 + 撤除旧视图</h2>
+  data-nbdev-label="v2 已按定案把「会话」拆成同容器上下双视图（Bot 对话 + 普通会话）、吸收方案三/一视觉并去掉「等你处理」改整行柔和亮起，下方 Tab 1 直接是完整 5 区可点 IDE 工作台，可以合入本地 master 并结项吗？">
+  <h2>w00074/t03 第 6 批终验 v2：完整 IDE 工作台 · Bot/普通会话上下双视图</h2>
   <p class="desc" data-nbdev-desc>
-    分支 <code>notnotype/w00074-t03-batch6-unify</code>（<code>665298d7d6</code>，与最新本地 <code>master</code> 零冲突；经独立跨家族 Neon 两轮静态安全与契约复审 <strong>PASS</strong>，<code>docs:check</code> 与 <code>governance:check</code> 均 <strong>0 错 0 警</strong>，顺手清零 <code>nb-agent-ui</code> 2 条 <code>style-tokens</code> 与全部 <code>plugins/</code> 生产代码最后一处分段切换条）：
-    ① <strong>旧外部对话正式并入统一名单</strong>：无承载旧 Codex / Antigravity 对话按最近活动自然混排进消息名单、会话面板、搜索与未读统计（含写作搭子与书房看板娘，列名单严格零冷启），原地支持续聊、改名、归档/恢复、删除与确认后才建承载会话的暖纸签换模型；
-    ② <strong>彻底撤掉旧独立视图与过渡入口</strong>：删除 <code>ExternalChatsHost</code> / <code>ExternalChatsPanel</code> / 旧额度浮层与 <code>nbook.agent.external-chats</code> 注册，老用户持久化布局静默剥离旧视图零报错；
-    ③ <strong>命令面板重定向与停用防冷启</strong>：「和 Codex / Antigravity 说话」在场景模式（写作搭子）与 IDE 模式均直接打开统一对话并聚焦输入框，已停用引擎由暖纸签拦住发送且服务端兜底 <code>engine-disabled</code>。
-    下方先看 6 张真机全工作台 2× 实拍，紧接着 Tab 1–4 为 <strong>1:1 可交互实景</strong>（按 <span class="kbd">1</span>–<span class="kbd">4</span> 0ms 瞬切）。
+    分支 <code>notnotype/w00074-t03-batch6-unify</code>（与最新本地 <code>master</code> 零冲突，全套单测/DOM、<code>docs:check</code>、<code>governance:check</code> 与跨家族静态审查全绿，全应用 <code>plugins/</code> 生产代码分段切换条清零为 0）：
+    ① <strong>原工作台壳层不动，右栏「会话」拆成同容器两个真实 <code>nb-layout</code> 视图上下分屏</strong>：上「Bot 对话」（星璃/阿砚/小满主副聊天）+ 下「普通会话」（内置写作会话 + 旧 Codex/Antigravity 对话 + 子代理树），可各自折叠、拖分割条调高或单独拖出；默认右栏仍保持极简单视图「对话」，老布局自动原地迁入新容器；
+    ② <strong>吸收方案三（为主）+ 方案一视觉</strong>：统一 <code>28×28</code> 方圆徽章、外圈微状态环（运行中旋转弧 / 已中断虚线）、固定左槽未读点（<code>0px</code> 标题齐直）、纯时间序 + 今日两行/更早自动收单行、暖宣纸选中浮片、无框暖凹槽搜索栏；
+    ③ <strong>去掉「等你处理」置顶块与文案</strong>：等待中的 Bot（如阿砚）或普通/外部会话（如霜渡旧地图上的纤道）改为<strong>整行柔和暖光亮起 + 徽章暖环</strong>。
+    <strong>直接看下方 Tab 1 完整 5 区可点 IDE 工作台</strong>（不再给孤立窄条），Tab 2 附 4 张 2× 亮/暗全工作台静图速览（按 <span class="kbd">1</span> / <span class="kbd">2</span> 0ms 切换）。
   </p>
 </section>
 
-<section class="cmp" aria-label="真机全工作台 2x 实拍总览">
-  <article class="cmp-card">
-    <header><span>IDE 右栏统一名单 · 亮色（含旧 Codex/Antigravity 混排与未读点）</span><span class="muted">状态栏同步计入「2 条新消息」，无过渡折叠组</span></header>
-    <img src="img/01-mixed-list-light.png" alt="IDE 右栏统一名单混排亮色 2x 实拍" />
-  </article>
-  <article class="cmp-card">
-    <header><span>IDE 右栏统一名单 · 暗色</span><span class="muted">暗色暖纸墨层次与引擎微标清晰无噪</span></header>
-    <img src="img/02-mixed-list-dark.png" alt="IDE 右栏统一名单混排暗色 2x 实拍" />
-  </article>
-  <article class="cmp-card">
-    <header><span>IDE「会话」面板 · 内置 + Codex + Antigravity 统一混排</span><span class="muted">只多克制引擎图标与未读点，支持搜索/筛选/归档/删除</span></header>
-    <img src="img/03-session-panel-mixed.png" alt="会话面板混排 2x 实拍" />
-  </article>
-  <article class="cmp-card">
-    <header><span>点开旧 Codex 对话 · 统一右栏原地直接续聊</span><span class="muted">无需切旧视图，顶头与输入框浑然一体</span></header>
-    <img src="img/04-legacy-open-continue.png" alt="旧 Codex 对话原地续聊 2x 实拍" />
-  </article>
-  <article class="cmp-card">
-    <header><span>旧 Antigravity 对话中途换回内置 · 弹出同款暖纸签</span><span class="muted">确认后才建承载会话，取消零残留、草稿图片完整保留</span></header>
-    <img src="img/05-legacy-switch-slip.png" alt="旧 Antigravity 对话弹出换模暖纸签 2x 实拍" />
-  </article>
-  <article class="cmp-card">
-    <header><span>场景模式执行「和 Codex 说话」· 写作搭子自动展开并预选 Codex</span><span class="muted">自动聚焦输入框，不再跳去已删除的旧视图</span></header>
-    <img src="img/07-command-codex-scene.png" alt="场景模式执行和 Codex 说话 2x 实拍" />
-  </article>
-</section>
-
 <div class="bar">
-  <div class="group" role="group" aria-label="切换可交互实景">
-    <button type="button" class="btn on" data-tab="messages">1 完整对话宿主 · 展开名单混排旧外部对话 <span class="kbd">1</span></button>
-    <button type="button" class="btn" data-tab="panel">2 会话面板 · 混排与行菜单（含删除） <span class="kbd">2</span></button>
-    <button type="button" class="btn" data-tab="handoff">3 旧外部对话切内置暖纸签 <span class="kbd">3</span></button>
-    <button type="button" class="btn" data-tab="narrow">4 极窄 200px 混排对照 <span class="kbd">4</span></button>
+  <div class="group" role="group" aria-label="切换完整工作台与静图速览">
+    <button type="button" class="btn on" data-tab="live">1 完整 5 区 IDE 工作台 · 1:1 实时可点实景 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="shots">2 四态 2× 实拍总览（亮/暗双视图 + 混排名单 + 换模浮签） <span class="kbd">2</span></button>
   </div>
 </div>
 
 <section class="stage">
-  <div class="pane is-front" data-pane="messages">
+  <div class="pane is-front" data-pane="live">
     <div class="pane-head">
-      <h3>完整对话宿主 · 展开名单与旧外部对话混排（AgentMessages · docked-expanded-mixed）</h3>
-      <span class="sub">可直接点击切换旧 Codex/Antigravity 对话与 Bot，体验统一行菜单（改名/归档/删除）与搜索；右上可切暗色</span>
+      <h3>完整 5 区 IDE 工作台实景（WorkbenchSurface · ide-unified-sessions）</h3>
+      <span class="sub">右栏直接体验上「Bot 对话」+ 下「普通会话」上下分屏（可折展/调高/搜/筛/展子代理），点任意会话回到「对话」页续聊、展开混排名单或触发换模暖纸签；右上可切亮/暗色</span>
     </div>
-    <div data-nbdev-lab="AgentMessages" data-scene="docked-expanded-mixed" data-checkout="hydra" data-height="780" data-min-height="700"></div>
+    <div data-nbdev-lab="WorkbenchSurface" data-scene="ide-unified-sessions" data-checkout="hydra" data-height="840" data-min-height="760"></div>
   </div>
 
-  <div class="pane is-back" data-pane="panel">
+  <div class="pane is-back" data-pane="shots">
     <div class="pane-head">
-      <h3>会话面板 · 内置、承载切出与无承载旧外部对话混排（AgentSessionPanel · mixed）</h3>
-      <span class="sub">可试搜关键词、按 Codex/Antigravity 筛选、切归档开关与展开无承载旧对话行菜单的「删除…」</span>
+      <h3>四态 2× 全工作台实拍速览</h3>
+      <span class="sub">全部在真实 5 区 IDE 工作台下拍摄</span>
     </div>
-    <div data-nbdev-lab="AgentSessionPanel" data-scene="mixed" data-checkout="hydra" data-height="580" data-min-height="520"></div>
-  </div>
-
-  <div class="pane is-back" data-pane="handoff">
-    <div class="pane-head">
-      <h3>旧外部对话切回内置 API · 独立呼吸暖纸签（AgentRoleModelPicker · handoff-to-builtin）</h3>
-      <span class="sub">验证点「换过去接着聊」流畅走完交接与流内轻痕，点「重选」无损退回选单</span>
-    </div>
-    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="handoff-to-builtin" data-checkout="hydra" data-height="780" data-min-height="700"></div>
-  </div>
-
-  <div class="pane is-back" data-pane="narrow">
-    <div class="pane-head">
-      <h3>极窄 200px 混排对照（AgentMessages · docked-expanded-200-mixed）</h3>
-      <span class="sub">核验极窄列下长标题截断、引擎图标与未读点均零裁边零溢出</span>
-    </div>
-    <div data-nbdev-lab="AgentMessages" data-scene="docked-expanded-200-mixed" data-checkout="hydra" data-height="740" data-min-height="660"></div>
+    <section class="cmp" aria-label="完整 IDE 工作台四态 2x 实拍">
+      <article class="cmp-card">
+        <header><span>IDE 右栏「会话」容器 · 亮色（Bot 对话 + 普通会话上下分屏）</span><span class="muted">阿砚与 Antigravity 行柔和亮起，无「等你处理」文字；昨日行自动收单行</span></header>
+        <img src="img/01-ide-sessions-split-light.png" alt="IDE 右栏上下分屏亮色 2x 实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>IDE 右栏「会话」容器 · 暗色</span><span class="muted">暖墨暗色柔和亮起与旋转状态环同样温润清晰</span></header>
+        <img src="img/02-ide-sessions-split-dark.png" alt="IDE 右栏上下分屏暗色 2x 实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>切回「对话」展开统一混排名单 · 共用同一套行与亮起样式</span><span class="muted">Bot、旧 Codex、旧 Antigravity 徽章等大对齐、零割裂</span></header>
+        <img src="img/03-ide-roster-mixed-light.png" alt="对话统一混排名单 2x 实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>点开旧 Codex 对话中途换回内置 · 输入框上方同款暖纸签</span><span class="muted">确认后才建承载会话，取消零残留、草稿完整保留</span></header>
+        <img src="img/04-ide-legacy-chat-slip-light.png" alt="旧 Codex 对话弹出暖纸签 2x 实拍" />
+      </article>
+    </section>
   </div>
 </section>
 </main>
