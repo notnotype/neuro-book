@@ -3,6 +3,7 @@ import type {Component} from "vue";
 
 import {provideEditorText} from "nbook/plugins/editor/web/lab/editor-text";
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type AnnotationCard from "nbook/plugins/markdown/web/components/annotations/AnnotationCard.vue";
 import type AnnotationsMenu from "nbook/plugins/markdown/web/components/annotations/AnnotationsMenu.vue";
 import type {AnnotationRow} from "nbook/plugins/markdown/web/parts/annotations/useAnnotations";
 import type MarkdownAiContinue from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue";
@@ -41,7 +42,27 @@ const DIALOGUE = (row: Partial<Omit<AnnotationRow, "kind">> = {}): AnnotationRow
 const TIME = (row: Partial<Omit<AnnotationRow, "kind">> = {}): AnnotationRow => annotation("time", "时间词", {sample: {text: "三更", tone: "teal"}}, {count: 3, ...row});
 const ANNOTATIONS = {shown: true, enabled: true, enableKind: async () => true} as const;
 
+const openEntry = {title: "打开条目", command: "open-entry"} as const;
+const STAR = {title: "星瑕", tone: "rose", kind: "高中生", lead: "替妹妹扛下一切、夜里变成魔法少女的哥哥", open: openEntry} as const;
+const CARD = {title: "星瑕", tone: "rose", state: "ready", card: null} as const;
+
 export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof AnnotationCard>({
+        component: "AnnotationCard",
+        scenes: [
+            {id: "default", label: "人物：一句话、称呼、提醒与外貌", input: {props: {...CARD, card: {items: [{...STAR, rows: [{label: "称呼", text: "叫星瑾“小瑾”，叫安雅“安医生”"}, {label: "误以为", text: "妹妹早就不在意他了", warn: true}, {label: "外貌", text: "银发，眼角有一颗痣，个子很高"}]}]}}}},
+            {id: "long", label: "名字、身份、一句话都很长：截断，不撑高", input: {props: {...CARD, card: {items: [{...STAR, title: "阿尔伯特·冯·施特劳斯", kind: "北境第三骑士团前副团长", lead: "从战场上捡回一条命之后再也不肯提剑，靠给人写信过日子，写到第三年收到了一封写给自己的信", rows: [{label: "称呼", text: "叫伊丽莎白·冯·霍恩海姆“我亲爱的伊丽莎白小姐”"}, {label: "不知道", text: "当年下令撤退的就是他一直敬重的那位老师", warn: true}, {label: "状态", text: "右手使不上力，天一冷就疼"}]}]}}}},
+            {id: "no-lead", label: "没写一句话：直接是下面几行", input: {props: {...CARD, card: {items: [{title: "星瑾", tone: "rose", kind: "人物", rows: [{label: "外貌", text: "短发"}, {label: "又叫", text: "小瑾"}], open: openEntry}]}}}},
+            {id: "bare", label: "什么都没写：只有名字", input: {props: {...CARD, card: {items: [{title: "路人甲", tone: "rose", kind: "人物", rows: [], open: openEntry}]}}}},
+            {id: "place", label: "地点", input: {props: {...CARD, title: "旧书店", card: {items: [{title: "旧书店", tone: "green", kind: "地点", lead: "兄妹常去的二手书店，老板从不赶人", rows: [{label: "现状", text: "正在盘点，提早打烊"}], open: openEntry}]}}}},
+            {id: "item", label: "物品", input: {props: {...CARD, title: "怀表", card: {items: [{title: "怀表", tone: "amber", kind: "物品", lead: "停在三点的旧怀表", rows: [{label: "在谁手里", text: "星瑾"}, {label: "现状", text: "表蒙碎了"}], open: openEntry}]}}}},
+            {id: "same", label: "两个同名", input: {props: {...CARD, title: "明月", card: {items: [{title: "明月", tone: "rose", kind: "人物", lead: "城里最红的歌女", rows: [], open: openEntry}, {title: "明月", tone: "green", kind: "地点", lead: "城南临河的酒楼，消息最灵通", rows: [], open: openEntry}]}}}},
+            {id: "loading", label: "正在读", input: {props: {...CARD, state: "loading"}}},
+            {id: "failed", label: "没读到：能再试", input: {props: {...CARD, state: "failed"}}},
+            {id: "english", label: "英文界面", input: {props: {...CARD, state: "failed"}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof AnnotationCard>((await import("nbook/plugins/markdown/web/components/annotations/AnnotationCard.vue")).default, {events: ["open", "retry"], frame: "p-6"})),
+    }),
     defineLabFixture<typeof AnnotationsMenu>({
         component: "AnnotationsMenu",
         scenes: [

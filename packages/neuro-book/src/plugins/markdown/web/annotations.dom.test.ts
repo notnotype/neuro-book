@@ -28,10 +28,10 @@ import type {EditorControlHandle} from "nbook/plugins/editor/shared/contracts";
 import {createMemoryFiles} from "nbook/plugins/explorer/web/lab/memory-files";
 import {filesKey} from "nbook/plugins/files/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
-import type {SettingsService} from "nbook/plugins/settings/shared/contracts";
 import {settingsWorld} from "nbook/plugins/settings/testing/world";
 import type {SettingsWorld, WorldWindow} from "nbook/plugins/settings/testing/world";
 import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
+import type {SettingsService} from "nbook/shared/settings";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {descriptor} from "../plugin";

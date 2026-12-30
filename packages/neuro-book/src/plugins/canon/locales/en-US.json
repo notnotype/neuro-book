@@ -1600,7 +1600,20 @@
             "title": "Lore names",
             "sample": "Vega",
             "empty": "Names are marked once this work has lore entries",
-            "create": "New entry"
+            "create": "New entry",
+            "card": {
+                "open": "Open entry",
+                "callsLabel": "Calls",
+                "call": "{{name}} “{{call}}”",
+                "calls": "{{name}} “{{call}}”, {{otherName}} “{{otherCall}}”",
+                "state": "State",
+                "wearing": "Wearing",
+                "look": "Looks",
+                "now": "Now",
+                "holder": "Held by",
+                "keptAt": "Kept at",
+                "aliases": "Also"
+            }
         }
     },
     "settings": {

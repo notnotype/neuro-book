@@ -15,8 +15,7 @@ import type {ContributionDeclaration, ContributionDescriptor} from "@notnotype/n
 import {conventionCompleter} from "nbook/shared/convention-keys";
 import type {Written} from "nbook/shared/convention-keys";
 import {defineSetting} from "nbook/shared/settings";
-import type {SettingDefinition, SettingItemOptions} from "nbook/shared/settings";
-import type {SettingsService} from "nbook/plugins/settings/shared/contracts";
+import type {SettingDefinition, SettingItemOptions, SettingsService} from "nbook/shared/settings";
 import {TextSchema} from "nbook/shared/text";
 
 export const MARKDOWN_ANNOTATIONS_POINT = "markdown.annotations";
@@ -63,6 +62,28 @@ export const AnnotationDeclarationSchema = Type.Object({
 }, {additionalProperties: false});
 
 export type AnnotationDeclaration = Static<typeof AnnotationDeclarationSchema>;
+
+/**
+ * 停在标记上的小卡片（`AnnotationProvider.describe` 的结果）。只有文字，摆法归编辑器：一项时最醒目的是 `lead`，下面几行很轻；几项时是
+ * 同名的几个，一项一行。
+ */
+export const AnnotationCardSchema = Type.Object({
+    items: Type.Array(Type.Object({
+        title: TextSchema,
+        tone: AnnotationToneSchema,
+        /** 是什么，跟在名字后面，几个字。 */
+        kind: Type.Optional(TextSchema),
+        /** 一句话说清它；至多显示两行。没有就不写，卡片直接从下面几行开始。 */
+        lead: Type.Optional(TextSchema),
+        /** 每行一条，写不下的截断；只画前三行。`warn` 是容易写错的那种，标题用提醒的颜色。 */
+        rows: Type.Array(Type.Object({label: TextSchema, text: TextSchema, warn: Type.Optional(Type.Boolean())}, {additionalProperties: false})),
+        /** 看全部的去处。 */
+        open: Type.Optional(Type.Object({title: TextSchema, command: Type.String({minLength: 1}), args: Type.Optional(Type.Record(Type.String(), Type.Unknown()))}, {additionalProperties: false})),
+    }, {additionalProperties: false}), {minItems: 1, maxItems: 20}),
+}, {additionalProperties: false});
+
+export type AnnotationCard = Static<typeof AnnotationCardSchema>;
+export type AnnotationCardItem = AnnotationCard["items"][number];
 export type WrittenAnnotationDeclaration = Written<AnnotationDeclaration, "title">;
 
 export const completeAnnotationDeclaration = conventionCompleter({name: "annotations", fields: ["title"]});

@@ -9,10 +9,12 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {AnnotationProvider, AnnotationResult} from "nbook/plugins/markdown/web/contracts";
 
-import type {CanonClient, CanonEvent, EntriesItem} from "../../shared/contracts";
+import type {CanonClient, CanonEvent, EntriesItem, EntryCautionSource} from "../../shared/contracts";
 import {chapterOfAddress} from "../components/chapters/chapters-outline";
+import {nameCard, sameNameItem} from "./name-card";
 import {buildNameIndex} from "./name-index";
 import type {NamedEntry, NameIndex, NameRules} from "./name-index";
+import {nameKindOf} from "../../shared/name-marks";
 
 const PAGE = 500;
 /** 一页页读的中途世界变了就从头来；一直在变时放弃这一次，等下一个变化。 */
@@ -26,6 +28,8 @@ export interface NameProviderOptions {
     readonly rules: () => NameRules;
     /** 剧情自己用的条目（不在设定树里列的种类）不算名字。 */
     readonly hiddenKinds: () => readonly string[];
+    /** 剧情给的提醒，小卡片里的一行。 */
+    readonly cautions: EntryCautionSource;
     /** 打开自己那个开关。 */
     readonly enable: () => Promise<boolean>;
     readonly onRulesChange: (listener: () => void) => () => void;
@@ -33,7 +37,11 @@ export interface NameProviderOptions {
     readonly signal: AbortSignal;
 }
 
+type ChapterStart = {readonly kind: "chapter"; readonly chapter: string; readonly edge: "start"; readonly line?: string};
+
 interface Names {
+    /** 名字取自哪里；这一章分不清时为 null。小卡片从同一处读。 */
+    readonly position: ChapterStart | null;
     /** 这部作品一个条目也没有。 */
     readonly empty: boolean;
     readonly entries: readonly NamedEntry[];
@@ -62,21 +70,21 @@ export function createNameProvider(options: NameProviderOptions): AnnotationProv
         if (!table.ok) return {ok: false, code: table.failure.code};
         const lines = table.value.items.find((item) => item.id === chapter)?.lines ?? [];
         // 写到一半换了世界线的章：前后两截的名字可能不同，分不清哪一截之前先不标。
-        if (new Set(lines.map(({line}) => line)).size > 1) return {ok: true, value: {empty: false, entries: [], digest: ""}};
-        const position = {kind: "chapter" as const, chapter, edge: "start" as const, ...(lines[0] === undefined ? {} : {line: lines[0].line})};
+        if (new Set(lines.map(({line}) => line)).size > 1) return {ok: true, value: {position: null, empty: false, entries: [], digest: ""}};
+        const position: ChapterStart = {kind: "chapter", chapter, edge: "start", ...(lines[0] === undefined ? {} : {line: lines[0].line})};
         for (let attempt = 0; attempt < MAX_RESTARTS; attempt += 1) {
             const read = await entriesAt(position);
             if (read === "stale") continue;
             if (!read.ok) return read;
             const hidden = new Set(options.hiddenKinds());
             const entries = read.value.filter((entry) => entry.appeared && !hidden.has(entry.kind)).map(({id, name, aliases, kind, sameAs}): NamedEntry => ({id, name, aliases, kind, ...(sameAs === undefined ? {} : {sameAs})}));
-            return {ok: true, value: {empty: read.value.every((entry) => hidden.has(entry.kind)), entries, digest: JSON.stringify([read.value.length, entries])}};
+            return {ok: true, value: {position, empty: read.value.every((entry) => hidden.has(entry.kind)), entries, digest: JSON.stringify([read.value.length, entries])}};
         }
         return {ok: false, code: "cursor-stale"};
     };
 
     /** 全部页属于同一个版本才算数，不把两个版本的名字拼在一起。 */
-    const entriesAt = async (position: {readonly kind: "chapter"; readonly chapter: string; readonly edge: "start"; readonly line?: string}): Promise<AnnotationResult<readonly EntriesItem[]> | "stale"> => {
+    const entriesAt = async (position: ChapterStart): Promise<AnnotationResult<readonly EntriesItem[]> | "stale"> => {
         const items: EntriesItem[] = [];
         let cursor: string | undefined;
         do {
@@ -157,6 +165,26 @@ export function createNameProvider(options: NameProviderOptions): AnnotationProv
             const index = bindings.get(binding)?.index ?? null;
             if (index === null || index.size === 0) return {ok: true, value: []};
             return {ok: true, value: blocks.flatMap(({key, text}) => index.find(text).map(({from, to, tone, entries}) => ({block: key, from, to, tone, detail: entries.join(" ")})))};
+        },
+        describe: async ({binding, detail}, closed) => {
+            const chapter = bindings.get(binding)?.chapter ?? null;
+            const names = chapter === null ? null : await namesOf(chapter);
+            if (names === null || !names.ok) return names ?? {ok: false, code: "gone"};
+            const {position, entries} = names.value;
+            const all = new Map(entries.map((entry) => [entry.id, entry]));
+            const wanted = detail.split(" ").flatMap((id) => all.get(id) ?? []);
+            if (position === null || wanted.length === 0) return {ok: false, code: "gone"};
+            const only = wanted.length === 1 ? wanted[0]! : null;
+            // 提醒读不到不耽误卡片：少一行，不写“没读到”。
+            const caution = only === null || only.sameAs !== undefined || nameKindOf(only.kind) !== "person" ? null : options.cautions.caution(only.id, position).catch(() => null);
+            const reads = await Promise.all(wanted.map(async (entry) => ({entry, read: await client.call("entry", {id: entry.id, position, mode: "actual"})})));
+            if (closed.aborted) return {ok: false, code: "aborted"};
+            const failed = reads.find(({read}) => !read.ok);
+            if (failed?.read.ok === false) return {ok: false, code: failed.read.failure.code};
+            const found = reads.flatMap(({entry, read}) => (read.ok && read.value.view !== null && !read.value.view.deleted ? [{entry, read: {view: read.value.view, refNames: read.value.refNames}}] : []));
+            if (found.length === 0) return {ok: false, code: "gone"};
+            const reminder = await caution;
+            return {ok: true, value: {items: found.length === 1 ? [nameCard(found[0]!.read, found[0]!.entry, all, reminder)] : found.map(({entry, read}) => sameNameItem(read, entry))}};
         },
         enable: options.enable,
         onDidInvalidate: (listener) => {

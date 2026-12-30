@@ -20,6 +20,7 @@ import {canonNodeWorld} from "../../testing/node-world";
 import type {CanonNodeWindow, CanonNodeWorld} from "../../testing/node-world";
 import {change, keyOf, person, publish, startOf} from "../../testing/world-fixtures";
 import {NAME_KINDS} from "../../shared/name-marks";
+import type {EntryCautionSource} from "../../shared/contracts";
 import type {NameRules} from "./name-index";
 import {createNameProvider} from "./name-provider";
 
@@ -48,11 +49,11 @@ afterEach(async () => {
     await rm(tmp, {recursive: true, force: true});
 });
 
-function provide(rules: Partial<NameRules> = {}) {
+function provide(rules: Partial<NameRules> = {}, caution: EntryCautionSource["caution"] = async () => null) {
     const clock = new ManualClock();
     const counted = countedClient(mine.canon);
     const held: NameRules = {aliases: true, kinds: NAME_KINDS, skipCommon: true, always: [], never: [], ...rules};
-    const provider = createNameProvider({client: counted.client, clock, rules: () => held, hiddenKinds: () => ["伏笔"], enable: async () => true, onRulesChange: () => () => undefined, signal: stop.signal});
+    const provider = createNameProvider({client: counted.client, clock, rules: () => held, hiddenKinds: () => ["伏笔"], cautions: {caution}, enable: async () => true, onRulesChange: () => () => undefined, signal: stop.signal});
     let invalidated = 0;
     provider.onDidInvalidate!(() => (invalidated += 1));
     const reads = (): number => counted.calls.filter(({method}) => method === "entries").length;
@@ -149,4 +150,43 @@ it("断线后打不开、说得出失败；连回来叫编辑器重标，又标�
         return invalidated() > 0;
     }, {timeoutMs: 10_000});
     expect((await marks(provider, CHAPTER_1, "星瑕与陆沉舟")).names).toEqual(["星瑕", "陆沉舟"]);
+});
+
+const written = (name: string, type: string, init: {readonly summary: string; readonly aliases?: readonly string[]}): ReturnType<typeof person> => {
+    const made = person(name, {type});
+    return {...made, init: {...made.init, summary: init.summary, aliases: [...(init.aliases ?? [])]}};
+};
+
+/** 停在正文里的这个名字上：打开、标、拿着那一处的引用问小卡片。 */
+async function cardOf(provider: AnnotationProvider, address: string, name: string) {
+    await provider.open!({binding: address, address}, new AbortController().signal);
+    const scanned = await provider.scan({binding: address, address, blocks: [{key: "0", text: name}]}, new AbortController().signal);
+    if (!scanned.ok || scanned.value[0]?.detail === undefined) throw new Error(`没有标出 ${name}`);
+    return provider.describe!({binding: address, address, text: name, detail: scanned.value[0].detail}, new AbortController().signal);
+}
+
+it("小卡片读的是这一章开头的样子：第 1 章里改的名，在第 2 章的卡片上才是新名", async () => {
+    const star = written("星瑕", "人物", {summary: "替妹妹扛下一切", aliases: ["阿瑕"]});
+    const id = (await publish(other.canon, [star]))[star.id]!;
+    const renamed = change(id, "1", "改了名", 0);
+    await publish(other.canon, [{ref: renamed.ref, after: {...(renamed.after as StoryChangeDraft), patches: [{op: "set", at: {entry: id, path: "entry.name"}, value: "沈星"}]}}]);
+    const {provider} = provide();
+    expect(await cardOf(provider, CHAPTER_1, "阿瑕")).toMatchObject({ok: true, value: {items: [{title: "星瑕", lead: "替妹妹扛下一切", rows: [{text: "阿瑕"}]}]}});
+    expect(await cardOf(provider, CHAPTER_2, "阿瑕")).toMatchObject({ok: true, value: {items: [{title: "沈星"}]}});
+});
+
+it("两个同名的条目：卡片上两项都在", async () => {
+    await publish(other.canon, [written("明月", "人物", {summary: "歌女"}), written("明月", "地点", {summary: "城南的酒楼"})]);
+    const {provider} = provide();
+    const card = await cardOf(provider, CHAPTER_1, "明月");
+    if (!card.ok) throw new Error(card.code);
+    expect(card.value.items.map(({kind, lead}) => [kind, lead]).sort()).toEqual([["人物", "歌女"], ["地点", "城南的酒楼"]].sort());
+});
+
+it("剧情的提醒抛错时卡片照出，只少那一行", async () => {
+    await publish(other.canon, [written("星瑕", "人物", {summary: "哥哥"})]);
+    const {provider} = provide({}, async () => {
+        throw new Error("剧情坏了");
+    });
+    expect(await cardOf(provider, CHAPTER_1, "星瑕")).toMatchObject({ok: true, value: {items: [{lead: "哥哥", rows: []}]}});
 });

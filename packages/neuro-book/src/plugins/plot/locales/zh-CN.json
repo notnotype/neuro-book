@@ -2509,5 +2509,9 @@
         "beats": {
             "title": "剧情与伏笔"
         }
+    },
+    "caution": {
+        "misbelieves": "误以为",
+        "unaware": "不知道"
     }
 }

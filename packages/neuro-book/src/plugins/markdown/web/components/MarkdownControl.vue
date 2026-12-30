@@ -33,6 +33,7 @@ import {usePropertiesOpen} from "../properties-open";
 import MarkdownFindBar from "./find/MarkdownFindBar.vue";
 import MarkdownMenus from "./menus/MarkdownMenus.vue";
 import MarkdownToolbar from "./menus/MarkdownToolbar.vue";
+import AnnotationCardLayer from "./annotations/AnnotationCardLayer.vue";
 import {MarkdownAnnotations} from "../parts/annotations/paint";
 import {freshTabState, useAnnotations} from "../parts/annotations/useAnnotations";
 import type {AnnotationTabState} from "../parts/annotations/useAnnotations";
@@ -417,6 +418,7 @@ const onScroll = (): void => {
 
 /** 正文标记（docs/specs/workbench/prose-marks.md）：随手开关的状态随标签的实例槽保留，挂上时取回。 */
 const marksState = shallowRef<AnnotationTabState>(freshTabState());
+const cardLayer = ref<InstanceType<typeof AnnotationCardLayer> | null>(null);
 const annotations = useAnnotations({state: marksState, readonly: () => props.readonly, visible: () => props.visible, viewport: () => {
     const box = scroller.value;
     if (editor === null || box === null || box.clientHeight === 0) return null;
@@ -424,7 +426,14 @@ const annotations = useAnnotations({state: marksState, readonly: () => props.rea
     let offset = 0;
     for (let index = 0; index < top - 1; index += 1) offset += editor.state.doc.child(index).nodeSize;
     return offset;
-}});
+}, onTheWay: (point) => cardLayer.value?.onTheWay(point) ?? false});
+/** 小卡片开着时 Escape 只收它。 */
+const onCardEscape = (event: KeyboardEvent): void => {
+    if (annotations === null || annotations.hover.shown.value === null || event.isComposing) return;
+    annotations.hover.close();
+    event.preventDefault();
+    event.stopPropagation();
+};
 
 const enter = (binding: TextEditorBinding): void => {
     if (editor === null) return;
@@ -1017,7 +1026,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="shell" @keydown="onFindKeys" class="markdown-control-root relative flex h-full w-full flex-col" :style="[paperStyle, annotations?.style.value]" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="lineWidth" :data-first-line-indent="firstLineIndent ? '' : undefined">
+    <div ref="shell" @keydown="onFindKeys" @keydown.esc.capture="onCardEscape" class="markdown-control-root relative flex h-full w-full flex-col" :style="[paperStyle, annotations?.style.value]" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="lineWidth" :data-first-line-indent="firstLineIndent ? '' : undefined">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
             <Transition name="nb-ui-expand" :css="toolbarMotion">
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
@@ -1032,7 +1041,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>
         <div class="markdown-control__margin markdown-control__margin--right" aria-hidden="true" data-markdown-margin="right"></div>
-        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @mousedown="onScrollerMouseDown" @scroll.passive="onScroll">
+        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @mousedown="onScrollerMouseDown" @pointerdown="annotations?.hover.mute()" @pointermove.passive="annotations?.hover.move($event)" @pointerleave="annotations?.hover.out()" @compositionstart="annotations?.hover.mute()" @scroll.passive="onScroll">
             <div ref="paper" class="markdown-control">
                 <div ref="head" class="markdown-control__anchor"></div>
                 <MarkdownProperties v-if="showProperties && frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
@@ -1040,6 +1049,7 @@ onBeforeUnmount(() => {
                 <div ref="foot" class="markdown-control__anchor"></div>
             </div>
         </div>
+        <AnnotationCardLayer v-if="annotations !== null" ref="cardLayer" :hover="annotations.hover" :editor="currentEditor" :scroller="scroller" :place="annotations.cardPlace.value" @execute="annotations.execute" />
         <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :sheet="sheet" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :foot="foot" :head="head" />
         <ImagePreviewDialog
             v-if="stickerPreview !== null"

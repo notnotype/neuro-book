@@ -2551,5 +2551,9 @@
         "beats": {
             "title": "Plot & Foreshadowing"
         }
+    },
+    "caution": {
+        "misbelieves": "Wrongly thinks",
+        "unaware": "Doesn't know"
     }
 }

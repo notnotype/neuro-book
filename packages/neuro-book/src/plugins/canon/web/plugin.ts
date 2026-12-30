@@ -52,7 +52,7 @@ import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
 import {CANON_COMPONENTS_POINT, componentsPoint} from "../shared/components";
-import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, chapterEditsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryForeshadowsKey} from "../shared/contracts";
+import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, chapterEditsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey} from "../shared/contracts";
 import type {CanonClient, ChapterWordCount} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
@@ -74,6 +74,7 @@ import type {ChapterWords} from "./chapter-words";
 import {createChapterFileTitles} from "./chapter-file-titles";
 import {chaptersViewState, createChaptersViewHost} from "./chapters-view";
 import {createEntriesViewHost, entriesViewState, startNewEntry} from "./entries-view";
+import {createEntryCautions} from "./entry-cautions";
 import {createEntryForeshadows} from "./entry-foreshadows";
 import {createGalleryPage} from "./gallery-page";
 import {componentIcon} from "./components/entry-page/entry-tabs";
@@ -222,7 +223,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // 编辑器的文档协调器可选：没有时在章节目录里改名、删章不用带着开着的标签。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
         dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: editorTypingKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}, {key: windowTextKey, required: false}],
-        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, chapterEditsKey, entryForeshadowsKey, chapterWordCountsKey],
+        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, chapterEditsKey, entryForeshadowsKey, entryCautionsKey, chapterWordCountsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
         contributions: [
@@ -543,6 +544,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 badge: () => pendingCount.count.value,
             };
             const entryForeshadows = createEntryForeshadows();
+            const entryCautions = createEntryCautions();
             const galleryPage = createGalleryPage({world: worldOf, kinds: entryKinds, foreshadows: entryForeshadows, execute});
             const view: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
@@ -580,6 +582,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     never: nameRule(nameSettings.settings["names.never"]),
                 }),
                 hiddenKinds: () => hiddenEntryKinds(entryKinds()),
+                cautions: entryCautions,
                 enable: async () => settings.status === "resolved" && turnOnAnnotation(settings.instance, nameMarks.setting),
                 onRulesChange: (listener) => (settings.status !== "resolved" ? () => undefined : settings.instance.onDidChange((keys) => {
                     if (Object.values(nameSettings.settings).some((setting) => keys.has(setting.key))) listener();
@@ -594,6 +597,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     provideService(chapterDigestsKey, chapterDigests),
                     provideService(chapterEditsKey, chapterEdits),
                     provideService(entryForeshadowsKey, entryForeshadows),
+                    provideService(entryCautionsKey, entryCautions),
                     provideServicePerConsumer(chapterWordCountsKey, (consumer) => ({
                         counts: () => chapterWords.value?.counts.value ?? NO_WORD_COUNTS,
                         want: (chapters) => wordsOf()?.want(chapters, consumer.plugin ?? "unknown"),

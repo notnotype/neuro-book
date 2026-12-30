@@ -16,6 +16,8 @@ import {annotationHostKey} from "./catalog";
 import type {ActiveAnnotation} from "./catalog";
 import {AnnotationSession} from "./session";
 import type {AnnotationStatus} from "./session";
+import type {CardPlace} from "./card-place";
+import {HoverCard} from "./hover-card";
 
 /** 随手开关：只管这个标签页，关掉标签就没了。和编辑器实例放在一起，拆分、移动标签时跟着走。 */
 export interface AnnotationTabState {
@@ -37,6 +39,10 @@ export interface AnnotationRow {
 
 export interface AnnotationControls {
     readonly session: AnnotationSession;
+    /** 停在标记上出的小卡片；由 `AnnotationCardLayer` 摆出来。 */
+    readonly hover: HoverCard;
+    readonly cardPlace: ComputedRef<CardPlace>;
+    execute(command: string, args?: Record<string, unknown>): void;
     attach(editor: Editor, binding: string, address: string): void;
     detach(): void;
     transaction(transaction: Transaction): void;
@@ -46,7 +52,7 @@ export interface AnnotationControls {
     readonly titleTool: Component;
 }
 
-export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTabState>; readonly readonly: () => boolean; readonly visible: () => boolean; readonly viewport: () => number | null}): AnnotationControls | null {
+export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTabState>; readonly readonly: () => boolean; readonly visible: () => boolean; readonly viewport: () => number | null; readonly onTheWay: (point: {readonly x: number; readonly y: number}) => boolean}): AnnotationControls | null {
     const host = inject(annotationHostKey, null);
     if (host === null) return null;
     const version = ref(0);
@@ -58,9 +64,17 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
     const wanted = computed(() => (host.enabled() && options.state.value.shown && !options.readonly() && options.visible()
         ? host.kinds.value.filter((kind) => host.kindEnabled(kind) && !options.state.value.hidden.has(kind.id))
         : []));
+    const hover = new HoverCard({clock: systemClock, report: host.report, kinds: () => wanted.value, onTheWay: options.onTheWay});
     // `sync`：插件停用的那一刻就撤掉，不等下一轮。
-    watch(wanted, (kinds) => session.use(kinds), {flush: "sync"});
-    onBeforeUnmount(() => session.detach());
+    watch(wanted, (kinds) => {
+        session.use(kinds);
+        const shown = hover.shown.value;
+        if (shown !== null && !kinds.includes(shown.target.kind)) hover.close();
+    }, {flush: "sync"});
+    onBeforeUnmount(() => {
+        hover.detach();
+        session.detach();
+    });
 
     const rows = computed((): ReadonlyArray<AnnotationRow> => {
         void version.value;
@@ -68,15 +82,24 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
     });
     return {
         session,
+        hover,
+        cardPlace: computed(() => host.cardPlace()),
+        execute: host.execute,
         attach: (editor, binding, address) => {
             attached.value = true;
             session.attach(editor, binding, address, wanted.value);
+            hover.attach(editor, binding, address);
         },
         detach: () => {
             attached.value = false;
+            hover.detach();
             session.detach();
         },
-        transaction: (transaction) => session.transaction(transaction),
+        transaction: (transaction) => {
+            session.transaction(transaction);
+            // 作者一写就收；别处改了这份正文，卡片挨着的字也挪了位。
+            if (transaction.docChanged) hover.mute();
+        },
         style: computed(() => ({"--nb-mark-wash-level": host.washLevel() === "light" ? "0.72" : "1", "--nb-mark-ink-mix": host.inkLevel() === "light" ? "78%" : "100%"})),
         titleTool: markRaw(defineComponent({
             name: "AnnotationsTitleTool",

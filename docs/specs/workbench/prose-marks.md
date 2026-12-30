@@ -12,19 +12,21 @@ owners:
 
 ## 目标与非目标
 
-作者在富文本里写正文时，编辑器自动把一些字标出来：设定里的名字垫一层淡底，引号里的对话换一种字色。标记只是显示，不进文件。编辑器只会“在一段文字的一截上画标记”，哪一截、哪一类由插件经贡献点 `markdown.annotations` 交来；内置的两类和第三方的走同一条路。
+作者在富文本里写正文时，编辑器自动把一些字标出来：设定里的名字垫一层淡底，引号里的对话换一种字色。标记只是显示，不进文件。鼠标停在名字上，出一张小卡片说这是谁。编辑器只会“在一段文字的一截上画标记”，哪一截、哪一类由插件经贡献点 `markdown.annotations` 交来；内置的两类和第三方的走同一条路。
 
 不承诺：
 
 - 重复用词、疑似写错的名字、伏笔与保密的行下提醒、禅模式。
 - 源码编辑器、只读预览与导出里的标记。
 - 认出对话是谁说的；跨段才闭合的引号；书名号。
+- 小卡片里的读音、上次出场，以及把穿着、伤、伪装合成一句“此刻的样子”；用键盘打开小卡片。
 - 章内才登场或改名的人在登场、改名的那一处起就换过来：名字按这一章开头算。
 
 ## 术语与参与者
 
 - **一类标记**：一条 `markdown.annotations` 贡献，例如“设定名词”“对话”。
 - **命中**：一段文字里要画的一截。
+- **小卡片**：停在一处命中上出的浮层，内容由贡献方给。
 - **随手开关**：编辑组标签条右侧的按钮与弹层，只管一个标签页。
 - **马甲**：条目写了 `sameAs`，是另一个条目的另一重身份（[`canon.model`](../canon/model.md)）。
 
@@ -47,8 +49,9 @@ owners:
 
 实现（类型在 `markdown/web/contracts.ts` 的 `AnnotationProvider`）只收发纯数据，拿不到编辑器与页面元素：
 
-- `scan({binding, address, blocks})` 收到要重算的几段，交回每一处命中：段的 `key`、起止（那一段 `text` 的 UTF-16 下标，半开区间）与颜色。没有命中的段就是清空。
+- `scan({binding, address, blocks})` 收到要重算的几段，交回每一处命中：段的 `key`、起止（那一段 `text` 的 UTF-16 下标，半开区间）与颜色，可带 `detail`（这一处指什么，由贡献方自己定）。没有命中的段就是清空。
 - `open` 可选，标一份文档之前与每次失效之后调一次，取好依据；交回 `ready` 或 `empty`。
+- `describe` 可选，作者停在一处带 `detail` 的命中上时调一次，交回小卡片的内容：一项，或同名的几项；每项有名字、颜色，可带种类、一句话、几行补充与打开它的命令。不给就不出小卡片。
 - `enable` 可选，把自己的开关打开。
 - `onDidInvalidate` 可选，依据变了时叫一声。
 
@@ -62,6 +65,7 @@ owners:
 |---|---|---|
 | `nbook.markdown/marks.enabled` 显示正文标记 | 开 | 用户 |
 | `nbook.markdown/marks.wash` 名字底色深浅 | 轻 | 用户 |
+| `nbook.markdown/marks.cardPlace` 小卡片出现的位置：名字旁边、稿纸右侧、稿纸左侧 | 名字旁边 | 用户 |
 | `nbook.canon/names.enabled` 标出设定名词 | 开 | 用户、作品 |
 | `nbook.canon/names.aliases` 别名也标 | 开 | 用户、作品 |
 | `nbook.canon/names.kinds` 标哪些种类 | 人物、地点、组织、物品、物种、其他全选 | 用户、作品 |
@@ -114,6 +118,15 @@ owners:
 24. **弹层**：每类一行，右端写有几处、“已隐藏”、“没有打开”、“还没有”或“暂时标不出来”。点一行藏起或显示；“只看”藏起别的，再点一次全部显示；顶上的总开关管全部。这些只影响这个标签页，关掉标签就恢复，藏了东西时有“恢复”。
 25. **没打开的**：点设置里没有打开的一类，就在设置里打开它。这本书单独关着的，写在这本书上。贡献方没有 `enable` 时改为打开设置窗口的“正文标记”。写不进时弹层里写明。
 
+### 小卡片
+
+26. **时机**：鼠标停在命中或它的读音上 500 毫秒后出。移开稍等再收，移进卡片不收。一打字、点正文、按 Escape、换文档或这一类被撤下时当场收；打字之后鼠标动过才重新计时。按着鼠标选字、选着字与触屏不出。
+27. **位置**：缺省在名字旁边，先下后上。选了稿纸一侧而那一侧放不下时退回名字旁边。不盖住正在写的那一行，放在上面时从这一行最高的读音顶上让开；没有合适的地方就不出。正文滚动时跟着走，名字滚出视野就收。
+28. **大小**：宽 276，高至多 160，不展开。一句话至多两行，补充至多三行、每行写不下就截断。
+29. **名字的卡片**：最醒目的是条目的一句话简介，没写就不出现这一行，也不拿别的顶上。头一行是名字与身份（人物）或种类；下面依次是：怎么称呼别人（至多两人，只写已经出场的）、一条提醒、此刻的样子。提醒来自剧情：先是信错了的，写他以为的，再是他不知道的。此刻的样子人物取状态、穿着、外貌里第一个有值的，地点与组织取现状，物品取在谁手里或放在哪、再加状态。还有空位时写别名。都取这一章开头的样子。“打开条目”打开条目页。
+30. **同名与马甲**：同名的几个一项一行，点哪项打开哪项。马甲的卡片只写它自己的，不写别名与提醒；本体的卡片不提它的马甲。
+31. **读取**：120 毫秒内读到的直接出内容，否则先出骨架。5 秒没读到、出错或内容不合格时写“没读到”，可以重试。提醒读不到时只少那一行。
+
 ## 状态与转换
 
 一类标记在一份文档上有四种状态：等第一批结果、`ready`、`empty`、停下（连着失败）。
@@ -138,7 +151,8 @@ owners:
 | `setting-missing` | `setting` 不是这个插件声明的布尔设置项 | 这一类不生效 |
 | `unavailable` | 取不到实现 | 这一类停下 |
 | `invalid-hit` | 交来的命中不合格 | 丢掉那几处 |
-| `timeout`、`threw` 或贡献方给的码 | 连着失败三次，停下；抛错另外当场记一条 | 见输出 12 |
+| `bad-card`、`card-timeout` | 小卡片的内容不合格，或 5 秒没读到 | 卡片写“没读到” |
+| `timeout`、`threw` 或贡献方给的码 | 连着失败三次，停下；抛错另外当场记一条。小卡片的失败每次记一条 | 见输出 12、31 |
 
 ## 边界与兼容
 
@@ -150,6 +164,8 @@ owners:
 2. Given 一段“他说：“她喊‘快走’”没说完的“话”，When 打开这一章，Then 只有前一对引号里的字换色，下一段照常。
 3. Given 一段有注音的正文，When 开关正文标记，Then 每一行的位置、高度与读音的位置都不变。
 4. Given 同一章开在两个分屏里，When 在左边藏起“设定名词”，Then 右边照旧；When 关掉左边再打开，Then 又都标出来。
+5. Given 光标在第二段，When 鼠标停在第三段的“星瑕”上半秒，Then 出现写着它一句话简介的小卡片，光标所在的那一行没有被盖住；When 接着打字，Then 卡片收起。
+6. Given 设置里选了“稿纸右侧”，When 右侧放得下，Then 卡片在正文右边；When 窗口变窄放不下，Then 卡片回到名字旁边。
 
 Smoke：`packages/neuro-book/e2e/prose-marks.e2e.ts`。
 
@@ -160,11 +176,12 @@ Smoke：`packages/neuro-book/e2e/prose-marks.e2e.ts`。
 - 不变量：标记只有 ProseMirror 装饰，派发的事务没有改动文档的步骤（`session.dom.test.ts`）。
 - 不变量：结果按段落节点记，节点不可变，所以改过的段一定重算，迟到的结果不会画错（`session.dom.test.ts`）。
 - 不变量：设置只由声明它的插件写，编辑器不代写（`annotations.dom.test.ts`）。
+- 不变量：提醒经 `entryCautionsKey` 由 `nbook.plot` 登记，`nbook.canon` 不认识知情，没有剧情插件时少一行（`name-provider.dom.test.ts`）。
 - 不变量：名字的全部分页属于同一个世界版本才一起替换（`name-provider.dom.test.ts`）。
 
 ## 证据
 
 - 批准依据：开发者 2026-12 的决定，记在主工作区 master 的 `.agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t21-prose-marks/`。
 - 实现入口：[`markdown/web/parts/annotations/`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/session.ts)、[`markdown/shared/annotations.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/annotations.ts)、[`canon/web/names/`](../../../packages/neuro-book/src/plugins/canon/web/names/name-provider.ts)
-- 合同测试：[`session.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/session.dom.test.ts)、[`annotations.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/annotations.dom.test.ts)、[`name-index.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-index.test.ts)、[`name-provider.dom.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-provider.dom.test.ts)
+- 合同测试：[`session.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/session.dom.test.ts)、[`annotations.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/annotations.dom.test.ts)、[`hover-card.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/hover-card.dom.test.ts)、[`card-place.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/card-place.test.ts)、[`name-card.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-card.test.ts)、[`entry-caution.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/entry-caution.test.ts)、[`name-index.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-index.test.ts)、[`name-provider.dom.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-provider.dom.test.ts)
 - Smoke：[`prose-marks.e2e.ts`](../../../packages/neuro-book/e2e/prose-marks.e2e.ts)

@@ -134,3 +134,62 @@ test("藏起一类只管这个标签页：关掉再打开又标出来；去设�
     await page.keyboard.press("Escape");
     await expect(washes(page)).toHaveCount(0);
 });
+
+const card = (page: Page): Locator => page.locator("[data-annotation-card]");
+
+/** 光标那一行与卡片在竖直方向上有没有压着；卡片在稿纸一侧时不会。 */
+const coversCaret = (page: Page): Promise<boolean> => page.evaluate(() => {
+    const range = getSelection()!.getRangeAt(0).cloneRange();
+    range.setStart(range.startContainer, Math.max(0, range.startOffset - 1));
+    const caret = range.getBoundingClientRect();
+    const box = document.querySelector("[data-annotation-card]")!.getBoundingClientRect();
+    return box.top < caret.bottom && box.bottom > caret.top && box.left < caret.right && box.right > caret.left;
+});
+
+test("停在名字上出小卡片：写着简介，不挡光标那一行与这一行的读音，一打字就收", async ({page}) => {
+    await openChapter(page, "4");
+    const second = editor(page).locator("p").nth(1);
+    await second.click();
+    await page.keyboard.press("End");
+    const name = editor(page).locator("p").nth(2).locator(".nb-mark-wash").first();
+    await name.hover();
+    await expect(card(page)).toHaveAttribute("data-state", "ready");
+    await expect(card(page)).toContainText("星瑕");
+    await expect(page.locator("[data-annotation-card-lead]")).not.toBeEmpty();
+    const box = (await card(page).boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(280);
+    expect(box.height).toBeLessThanOrEqual(160);
+    expect(await coversCaret(page)).toBe(false);
+    const readings = await editor(page).locator("p").nth(2).locator("rt").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON() as {top: number; bottom: number; left: number; right: number}));
+    expect(readings.some((rect) => rect.top < box.y + box.height && rect.bottom > box.y && rect.left < box.x + box.width && rect.right > box.x)).toBe(false);
+
+    await page.keyboard.type("嗯");
+    await expect(card(page)).toHaveCount(0);
+
+    // 从名字移到卡片上、点“打开条目”。
+    await editor(page).locator("p").nth(3).hover();
+    await name.hover();
+    await expect(card(page)).toHaveAttribute("data-state", "ready");
+    await page.locator("[data-annotation-card-open]").click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.locator("[data-editor-tab][aria-selected=\"true\"]")).toContainText("星瑕");
+});
+
+test("小卡片选在稿纸右侧：放得下就在正文右边，窗口窄了回到名字旁边", async ({page}) => {
+    await openChapter(page, "6");
+    await button(page).click();
+    await menu(page).locator("[data-annotations-settings]").click();
+    const setting = page.locator("[data-settings-row=\"nbook.markdown/marks.cardPlace\"]");
+    await setting.getByRole("combobox").or(setting.getByRole("radio", {name: "稿纸右侧"})).first().click();
+    const option = page.getByRole("option", {name: "稿纸右侧"});
+    if (await option.count() > 0) await option.click();
+    await page.keyboard.press("Escape");
+    const name = washes(page).first();
+    for (const [width, side] of [[1920, "right"], [1100, "below"]] as const) {
+        await page.setViewportSize({width, height: 900});
+        await editor(page).locator("p").first().hover({position: {x: 400, y: 5}});
+        await expect(card(page)).toHaveCount(0);
+        await name.hover();
+        await expect(page.locator("[data-placed]")).toHaveAttribute("data-placed", side);
+    }
+});

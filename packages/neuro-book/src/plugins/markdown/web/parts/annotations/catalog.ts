@@ -14,6 +14,7 @@ import type {SettingDeclaration, SettingDefinition} from "nbook/shared/settings"
 
 import type {AnnotationDeclaration} from "../../../shared/annotations";
 import type {AnnotationProvider} from "../../contracts";
+import type {CardPlace} from "./card-place";
 
 /** 一次交付得到一个新对象：插件停用再启用、重新加载之后，拿着旧对象的会话认得出这是另一份。 */
 export interface ActiveAnnotation {
@@ -35,7 +36,9 @@ export interface AnnotationHost {
     readonly washLevel: () => "light" | "standard";
     readonly inkLevel: () => "light" | "standard";
     readonly openSettings: () => void;
-    readonly execute: (command: string) => void;
+    readonly execute: (command: string, args?: Record<string, unknown>) => void;
+    /** 小卡片出现的位置。 */
+    readonly cardPlace: () => CardPlace;
     readonly report: AnnotationReport;
 }
 

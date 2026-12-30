@@ -22,12 +22,15 @@ export const ANNOTATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration 
 const Level = Type.Union([Type.Literal("light"), Type.Literal("standard")]);
 const LEVELS = [{value: "light"}, {value: "standard"}] as const;
 
+const CardPlaceSchema = Type.Union([Type.Literal("beside"), Type.Literal("right"), Type.Literal("left")]);
+
 const PLUGIN = "nbook.markdown";
 
-/** 看着舒服不舒服是作者自己的事，不跟着某一本书走，所以这三项只有用户层。 */
+/** 看着舒服不舒服是作者自己的事，不跟着某一本书走，所以这几项只有用户层。 */
 export const annotationSettings = defineSettings(PLUGIN, {
     "marks.enabled": {schema: Type.Boolean(), default: true, layers: ["user"], section: ANNOTATIONS_SECTION, order: 10},
     "marks.wash": {schema: Level, default: "light", layers: ["user"], section: ANNOTATIONS_SECTION, order: 20, choices: LEVELS},
+    "marks.cardPlace": {schema: CardPlaceSchema, default: "beside", layers: ["user"], section: ANNOTATIONS_SECTION, order: 30, choices: [{value: "beside"}, {value: "right"}, {value: "left"}]},
     "marks.ink": {schema: Level, default: "light", layers: ["user"], section: ANNOTATIONS_SECTION, order: 210, choices: LEVELS},
     "marks.straightQuotes": {schema: Type.Boolean(), default: true, section: ANNOTATIONS_SECTION, order: 220},
 });

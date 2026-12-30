@@ -127,6 +127,12 @@
             "reset": "Reset",
             "saveFailed": "Could not save the setting",
             "settings": "Text mark settings…"
+        },
+        "card": {
+            "loading": "Reading “{{title}}”",
+            "failed": "Couldn't read this",
+            "retry": "Try again",
+            "same": "{{count}} entries with this name"
         }
     },
     "settingsSections": {
@@ -148,6 +154,20 @@
                     },
                     "standard": {
                         "title": "Standard"
+                    }
+                }
+            },
+            "cardPlace": {
+                "title": "Where the card appears",
+                "choices": {
+                    "beside": {
+                        "title": "Next to the name"
+                    },
+                    "right": {
+                        "title": "Right of the page"
+                    },
+                    "left": {
+                        "title": "Left of the page"
                     }
                 }
             },

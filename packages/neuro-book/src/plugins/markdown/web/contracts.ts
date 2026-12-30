@@ -6,8 +6,9 @@
 
 import type {MarkdownSyntax} from "@notnotype/nb-markdown/language/types";
 
-import type {AnnotationTone} from "../shared/annotations";
+import type {AnnotationCard, AnnotationTone} from "../shared/annotations";
 
+export type {AnnotationCard, AnnotationCardItem} from "../shared/annotations";
 export type {MarkdownSyntax} from "@notnotype/nb-markdown/language/types";
 
 /** `markdown.syntaxes` 的实现：交付后由 `nbook.markdown` 调用一次 `load()`。 */
@@ -51,12 +52,6 @@ export interface AnnotationTarget {
     readonly detail: string;
 }
 
-/** 名字小卡的内容，都按纯文字显示。这一期还没有界面用它。 */
-export interface AnnotationCard {
-    readonly title: string;
-    readonly rows: ReadonlyArray<{readonly label: string; readonly text: string}>;
-}
-
 /** `open` 的结果里可以说明为什么一处也没有，随手开关照它写。 */
 export interface AnnotationReady {
     /** `empty`：这部作品还没有可标的东西（例如没有建过条目）。 */
@@ -74,6 +69,10 @@ export interface AnnotationProvider {
     open?(input: {readonly binding: string; readonly address: string}, signal: AbortSignal): Promise<AnnotationResult<AnnotationReady>>;
     /** 结果整段替换：请求里的每一段没有命中就是清空。要快，等数据的事放在 `open`。 */
     scan(request: AnnotationRequest, signal: AbortSignal): Promise<AnnotationResult<ReadonlyArray<AnnotationHit>>>;
+    /**
+     * 鼠标在一处带 `detail` 的标记上停住时调一次，结果放进小卡片；不给就不出卡片。作者移开、开始打字、换文档时 `signal` 触发。太慢、
+     * 抛错、不合格的都写“没读到”，作者能再试。
+     */
     describe?(target: AnnotationTarget, signal: AbortSignal): Promise<AnnotationResult<AnnotationCard>>;
     /**
      * 在随手开关里点了设置里关着的这一类：把自己声明的那个开关打开（`turnOnAnnotation`），写成了返回 true。设置只许声明它的插件写，

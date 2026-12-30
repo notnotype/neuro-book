@@ -1591,7 +1591,20 @@
             "title": "设定名词",
             "sample": "星瑕",
             "empty": "这本书建了条目，名字才会标出来",
-            "create": "去建条目"
+            "create": "去建条目",
+            "card": {
+                "open": "打开条目",
+                "callsLabel": "称呼",
+                "call": "叫{{name}}“{{call}}”",
+                "calls": "叫{{name}}“{{call}}”，叫{{otherName}}“{{otherCall}}”",
+                "state": "状态",
+                "wearing": "穿着",
+                "look": "外貌",
+                "now": "现状",
+                "holder": "在谁手里",
+                "keptAt": "放在",
+                "aliases": "又叫"
+            }
         }
     },
     "settings": {

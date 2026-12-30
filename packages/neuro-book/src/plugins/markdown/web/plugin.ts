@@ -191,6 +191,7 @@ export const markdownBrowserPlugin: PluginDefinition = {
                 },
                 washLevel: () => read(annotationSettings.settings["marks.wash"]),
                 inkLevel: () => read(annotationSettings.settings["marks.ink"]),
+                cardPlace: () => read(annotationSettings.settings["marks.cardPlace"]),
                 openSettings: () => execute(OPEN_SETTINGS_COMMAND, {section: ANNOTATIONS_SECTION}),
                 execute,
                 report: (kind, code, message, error) => diagnostics.record({level: "warn", event: "markdown.annotations.failed", message, ...(error === undefined ? {} : {error}), data: {kind, code}, source: {plugin: descriptor.id}}),

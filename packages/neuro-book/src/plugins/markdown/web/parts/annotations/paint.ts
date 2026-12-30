@@ -36,6 +36,10 @@ interface PaintSpec {
     readonly fresh: boolean;
     /** 是淡底：选区碰到时要收起。 */
     readonly wash: boolean;
+    readonly tone: AnnotationTone;
+    /** 一处标记按样式切成几片：这一片是不是它的头一片、最后一片。 */
+    readonly start: boolean;
+    readonly end: boolean;
     /** 贡献方给这一处的引用；开卡片时原样交回。 */
     readonly detail?: string;
 }
@@ -67,7 +71,7 @@ function piecesOf(block: PMNode, pos: number, kind: string, channel: AnnotationC
         const to = start + span.to;
         const look = [`nb-mark-${channel}`, `nb-mark-${hit.tone}-${channel}`, ...(channel === "wash" && span.from === hit.from ? ["nb-mark-start"] : []), ...(channel === "wash" && span.to === hit.to ? ["nb-mark-end"] : []), ...(ruby ? ["nb-mark-ruby"] : [])].join(" ");
         const fresh = freshAt(from, to);
-        return Decoration.inline(from, to, {class: fresh ? `${look} nb-mark-${channel}-fresh` : look}, {kind, look, fresh, wash: channel === "wash", ...(hit.detail === undefined ? {} : {detail: hit.detail})} satisfies PaintSpec);
+        return Decoration.inline(from, to, {class: fresh ? `${look} nb-mark-${channel}-fresh` : look}, {kind, look, fresh, wash: channel === "wash", tone: hit.tone, start: span.from === hit.from, end: span.to === hit.to, ...(hit.detail === undefined ? {} : {detail: hit.detail})} satisfies PaintSpec);
     });
 }
 
@@ -168,10 +172,29 @@ export function settleAnnotations(editor: Editor): void {
     if (painted?.find(undefined, undefined, (spec) => (spec as PaintSpec).fresh).length) dispatch(editor, {type: "settle"});
 }
 
-/** 某个文档位置上的标记：以后停在标记上开卡片，用它找到类别与贡献方给的引用（`AnnotationProvider.describe`）。 */
-export function annotationsAt(editor: Editor, pos: number): ReadonlyArray<{readonly kind: string; readonly from: number; readonly to: number; readonly detail?: string}> {
-    return (paintKey.getState(editor.state)?.find(pos, pos) ?? []).map((item) => {
-        const {kind, detail} = specOf(item);
-        return {kind, from: item.from, to: item.to, ...(detail === undefined ? {} : {detail})};
+/** 一处标记的整个范围。 */
+export interface PaintedAnnotation {
+    readonly kind: string;
+    readonly tone: AnnotationTone;
+    readonly from: number;
+    readonly to: number;
+    readonly detail?: string;
+}
+
+/** 盖着这个位置的标记，每处给整个范围：名字里有几个字带注音或加粗时，画上去的是几片。 */
+export function annotationsAt(editor: Editor, pos: number): ReadonlyArray<PaintedAnnotation> {
+    const painted = paintKey.getState(editor.state);
+    const {parent, depth} = editor.state.doc.resolve(pos);
+    if (painted === undefined || depth === 0) return [];
+    const start = editor.state.doc.resolve(pos).start();
+    return painted.find(pos, pos).filter((piece) => piece.from <= pos && pos < piece.to).map((piece) => {
+        const {kind, tone, detail} = specOf(piece);
+        const pieces = painted.find(start, start + parent.content.size, (spec) => (spec as PaintSpec).kind === kind).sort((a, b) => a.from - b.from);
+        // `find` 每次交回新的对象，按起止认。
+        let first = pieces.findIndex((item) => item.from === piece.from && item.to === piece.to);
+        let last = first;
+        while (first > 0 && !specOf(pieces[first]!).start) first -= 1;
+        while (last < pieces.length - 1 && !specOf(pieces[last]!).end) last += 1;
+        return {kind, tone, from: pieces[first]!.from, to: pieces[last]!.to, ...(detail === undefined ? {} : {detail})};
     });
 }

@@ -15,6 +15,7 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, PointSchema, ReadPositionSchema, StatementSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
 import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Point, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, LineSummary, NeededAuthorization, ObjectRef, PendingPage, PluginRecord, PreviewTime, PreviewWhen, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, TimelineRow, TimeProblems, TimeRepairRow, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
+import type {Text} from "@notnotype/nb-ui/text";
 import type {RegisteredTag, TagRegistryDiagnostic} from "@notnotype/nb-canon/grammar";
 import type {Calendar, DayOne, FuzzyTable} from "@notnotype/nb-time";
 import {Type} from "typebox";
@@ -725,6 +726,24 @@ export interface EntryForeshadows {
 }
 
 export const entryForeshadowsKey: ServiceKey<EntryForeshadows> = defineServiceKey<EntryForeshadows>("nbook.canon/entry-foreshadows");
+
+/** 写到一个条目时最容易写错的一条，例如他还不知道什么；`text` 是作者自己写的名字或话，不翻译。 */
+export interface EntryCaution {
+    readonly label: Text;
+    readonly text: string;
+}
+
+/** 提醒的来源（剧情插件）：按读取位置给一条，没有为 null。 */
+export interface EntryCautionSource {
+    caution(entry: string, position: ReadPosition): Promise<EntryCaution | null>;
+}
+
+/** 提醒的登记处：正文里停在名字上出的小卡片读它，canon 不认识知情。返回撤掉它的函数。 */
+export interface EntryCautions {
+    register(source: EntryCautionSource): () => void;
+}
+
+export const entryCautionsKey: ServiceKey<EntryCautions> = defineServiceKey<EntryCautions>("nbook.canon/entry-cautions");
 
 /** 一章正文的字数；`unavailable` 是这一章没有文件或读不出来，界面不写数。 */
 export type ChapterWordCount = {readonly kind: "ready"; readonly words: number} | {readonly kind: "unavailable"};
