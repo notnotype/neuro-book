@@ -27,7 +27,7 @@ import {descriptor} from "../plugin";
 import {addRow, drafts} from "../testing/world";
 import PlotNavView from "./components/PlotNavView.vue";
 import type {AuditStats} from "./nav-items";
-import {DECISIONS_PAGE, GOALS_PAGE, OPEN_CAUSAL_NET_COMMAND, OPEN_GOALS_COMMAND, PLOT_NAV_VIEW, plotBrowserPlugin} from "./plugin";
+import {CAUSAL_NET_PAGE, DECISIONS_PAGE, GOALS_PAGE, OPEN_CAUSAL_NET_COMMAND, OPEN_GOALS_COMMAND, PLOT_NAV_VIEW, plotBrowserPlugin} from "./plugin";
 import {plotCatalogs} from "./text";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
@@ -51,7 +51,7 @@ afterEach(async () => {
 });
 
 const notes = (wrapper: ReturnType<typeof mount>): string[] => wrapper.findAll("[data-plot-nav-note]").map((note) => note.text());
-const IDLE = ["按历法核对事件先后", "记录埋下与回收的伏笔", "核对角色知情范围与误信", "记下尚未拍板的剧情约束", "汇总各人物当前行动目标"];
+const IDLE = ["理清各拍的前因后果", "把拍排进各章", "按历法核对事件先后", "记录埋下与回收的伏笔", "核对角色知情范围与误信", "记下尚未拍板的剧情约束", "汇总各人物当前行动目标"];
 
 describe("接在世界服务上", () => {
     it("新书都写说明句、没有计数；别处写入以后，看得见的分节换成现状，待定进标题的计数", async () => {
@@ -60,7 +60,7 @@ describe("接在世界服务上", () => {
         await venue.window("mine", [standIn.plugin, definitionAt("browser", descriptor, plotBrowserPlugin)]);
         const other = await venue.window("other");
         const {declaration, implementation} = standIn.view(PLOT_NAV_VIEW);
-        expect(declaration).toMatchObject({container: STORY_VIEW_CONTAINER, location: "sidebar", order: 0, weight: 2, collapsed: false, layout: "scroll"});
+        expect(declaration).toMatchObject({container: STORY_VIEW_CONTAINER, location: "sidebar", order: 0, weight: 5, collapsed: false, layout: "scroll"});
 
         const context: ViewContext = {id: PLOT_NAV_VIEW, generation: 1, visible: ref(true), location: ref("sidebar")};
         const wrapper = mount(await implementation.load(), {props: {context}, global: {provide: provideText(port)}, attachTo: document.body});
@@ -78,8 +78,8 @@ describe("接在世界服务上", () => {
         ]);
         await publish(other.canon, [{ref: {kind: "change", id: "tmp:c1"}, after: drafts.change("tmp:c1", {kind: "chapter", chapter: "1", key: 1}, {patches: [addRow(ids["tmp:xia"]!, ids["tmp:brother"]!, {程度: "misbelieves", 他以为的: "不是"})]})}]);
         await publish(other.canon, [{ref: {kind: "decision", id: "tmp:d"}, after: {id: "tmp:d", text: "父母什么时候回来", status: "pending", about: [{kind: "entry", id: ids["tmp:brother"]!}], hints: []}}]);
-        await waitUntil("五行都是现状", () => notes(wrapper).every((note) => /\d/u.test(note)), {timeoutMs: 10_000});
-        expect(notes(wrapper)).toEqual(["1 拍待落格", "1 条未回收", "1 个秘密 · 1 处角色误信", "1 条待定", "1 项人物阶段目标"]);
+        await waitUntil("五行核查都是现状", () => notes(wrapper).slice(2).every((note) => /\d/u.test(note)), {timeoutMs: 10_000});
+        expect(notes(wrapper)).toEqual(["1 拍的前因后果", "把拍排进各章", "1 拍待落格", "1 条未回收", "1 个秘密 · 1 处角色误信", "1 条待定", "1 项人物阶段目标"]);
         expect(implementation.badge!()).toBe(1);
     });
 });
@@ -92,16 +92,17 @@ describe("分节的内容", () => {
         return wrapper;
     };
 
-    it("点入口交它的命令；核查行另有“在右侧分屏打开”，交页面 id，不连带打开那一行；画布没有这一枚", async () => {
+    it("点入口交它的命令；每一行另有“在右侧分屏打开”，交页面 id，不连带打开那一行", async () => {
         const wrapper = show();
         await wrapper.get('[data-plot-nav-item="causal-net"]').trigger("click");
         await wrapper.get('[data-plot-nav-item="goals"]').trigger("click");
         expect(wrapper.emitted("open")).toEqual([[OPEN_CAUSAL_NET_COMMAND], [OPEN_GOALS_COMMAND]]);
-        expect(wrapper.findAll("[data-plot-nav-aside]")).toHaveLength(5);
+        expect(wrapper.findAll("[data-plot-nav-aside]")).toHaveLength(7);
         const aside = wrapper.get('[data-plot-nav-aside="goals"]');
         expect(aside.attributes("aria-label") ?? aside.attributes("title")).toBe("在右侧分屏打开目标表");
         await aside.trigger("click");
-        expect(wrapper.emitted("open-aside")).toEqual([[GOALS_PAGE]]);
+        await wrapper.get('[data-plot-nav-aside="causal-net"]').trigger("click");
+        expect(wrapper.emitted("open-aside")).toEqual([[GOALS_PAGE], [CAUSAL_NET_PAGE]]);
         expect(wrapper.emitted("open")).toHaveLength(2);
     });
 

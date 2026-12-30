@@ -728,6 +728,11 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     border-bottom: var(--border-w) solid var(--border-color);
 }
 
+/* 横排的入口带上下只有 2px，又裁切溢出：角标往上只让 1px，连外圈刚好不被切掉。 */
+.workbench-tool-strip[data-rail-state="expanded"] .workbench-tool-strip__count {
+    translate: 4px -1px;
+}
+
 /* 顶行右端（输出 50）：与入口带同一行、同一条底线；入口带不出现（只有一个容器）时这一格照样在右端。 */
 .workbench-tool-strip[data-rail-state="expanded"] > .workbench-tool-strip__segment-head {
     display: flex;

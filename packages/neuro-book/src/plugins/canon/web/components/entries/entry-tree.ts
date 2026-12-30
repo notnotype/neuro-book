@@ -6,6 +6,8 @@ export interface EntryTreeItem {
     readonly id: string;
     /** 缺省位置上的名字。 */
     readonly name: string;
+    /** 种类；空字符串是未分类。 */
+    readonly type: string;
     /** 分组；空字符串是没有分组。只在根这一层用。 */
     readonly folder: string;
     readonly hasChildren: boolean;
@@ -28,7 +30,8 @@ export interface EntryTreeLayer {
  * 不含冒号前缀这种写法。分组与“再显示”能聚焦、能右键（右键算根这一层），“读取中”不能聚焦。
  */
 export type EntryTreeRow = TreeRow & {readonly posinset?: number; readonly setsize?: number} & (
-    | {readonly kind: "folder"; readonly title: string}
+    /** `memberType` 是读到的成员共同的种类，混着时为 null。 */
+    | {readonly kind: "folder"; readonly title: string; readonly memberType: string | null}
     | {readonly kind: "entry"; readonly item: EntryTreeItem}
     | {readonly kind: "more"; readonly layer: string; readonly count: number}
     | {readonly kind: "loading"}
@@ -90,8 +93,10 @@ export function entryRows(layers: Readonly<Record<string, EntryTreeLayer>>, expa
         }
         const id = `${FOLDER_PREFIX}${part.folder}`;
         const isOpen = open.has(id);
-        rows.push({kind: "folder", id, depth: 0, parent: null, expandable: true, expanded: isOpen, title: part.folder});
-        if (isOpen) for (const item of groups.get(part.folder) ?? []) pushEntry(item, 1, id);
+        const members = groups.get(part.folder) ?? [];
+        const types = new Set(members.map((item) => item.type));
+        rows.push({kind: "folder", id, depth: 0, parent: null, expandable: true, expanded: isOpen, title: part.folder, memberType: types.size === 1 ? members[0]!.type : null});
+        if (isOpen) for (const item of members) pushEntry(item, 1, id);
     }
     pushMore(ROOT_LAYER, root.remaining, 0, null);
     // 一个父的子行要么全可见、要么全收起，所以按可见的行数同级就是全部同级（只数已读到的）。

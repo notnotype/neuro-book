@@ -162,7 +162,8 @@ const PLOT_NAV_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
     container: STORY_VIEW_CONTAINER,
     location: "sidebar",
     order: 0,
-    weight: 2,
+    // 与“设定”按 5:8 分：默认窗口（高 900）下七行刚好放得下，其余的高度给条目树。
+    weight: 5,
     collapsed: false,
     layout: "scroll",
 };

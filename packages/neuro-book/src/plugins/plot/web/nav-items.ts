@@ -1,5 +1,5 @@
 /**
- * “剧情”分节的入口（docs/specs/plot/author-ui.md 输出 1）：上面两张画布，下面五张核查的表，与每一行此刻写什么。
+ * “剧情”分节的入口（docs/specs/plot/author-ui.md 输出 1）：上面两张画布，下面五张核查的表，都是一行一项，与每一行此刻写什么。
  * 都是数据与纯函数，组件（`components/PlotNavView.vue`）只负责画，点了打开什么由浏览器入口接。
  */
 
@@ -62,6 +62,12 @@ export interface AuditLine {
     readonly warning: boolean;
     /** 行尾的数用警告色：只有它数的就是要处理的那件事时才用。 */
     readonly countWarning: boolean;
+}
+
+/** 画布一行名字下面的那一句：因果网写这条线上有几拍（没有时说它管什么），章节编排只说它管什么。 */
+export function canvasNote(id: (typeof CANVAS_ITEMS)[number]["id"], stats: AuditStats, text: PlotText): string {
+    const beats = stats.timeline?.beats ?? 0;
+    return id === "causal-net" && beats > 0 ? text("nav.causal-net.beats", {count: beats}) : text(`nav.${id}.idle`);
 }
 
 /** 一行写什么。没读到与一条都没有写同一句说明，所以读的时候行里不跳。 */

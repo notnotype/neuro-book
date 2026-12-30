@@ -201,7 +201,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                     result[parent] = {
                         loading: page.loading,
                         remaining: page.data?.remaining ?? 0,
-                        items: page.items.map((item): EntryTreeItem => ({id: item.id, name: item.nameAt ?? item.name, folder: item.folder, hasChildren: item.hasChildren, appeared: item.appeared ?? true, deleted: item.deleted})),
+                        items: page.items.map((item): EntryTreeItem => ({id: item.id, name: item.nameAt ?? item.name, type: item.type, folder: item.folder, hasChildren: item.hasChildren, appeared: item.appeared ?? true, deleted: item.deleted})),
                     };
                 }
                 return result;
@@ -219,8 +219,8 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             const foreshadows = computed(() => options.foreshadows?.counts.value ?? null);
             const items = computed(() => catalog.items.value ?? []);
             const registeredKinds = registered.map((kind) => kind.kind);
-            const registeredKindIcons = new Map(registered.map((kind) => [kind.kind, kind.icon]));
-            const panelKinds = computed(() => catalogKinds(items.value, registeredKinds).map((kind) => ({...kind, iconClass: resolveKindIcon(kind.kind, registeredKindIcons.get(kind.kind))})));
+            const kindIcons = Object.fromEntries(registered.flatMap((kind) => (kind.icon === undefined ? [] : [[kind.kind, kind.icon]])));
+            const panelKinds = computed(() => catalogKinds(items.value, registeredKinds).map((kind) => ({...kind, iconClass: resolveKindIcon(kind.kind, kindIcons[kind.kind])})));
             const narrowing = computed(() => (state.finding.value && state.query.value.trim() !== "") || filterCount(state.filter.value) > 0);
             const hits = computed(() => (narrowing.value && catalog.items.value !== null ? matchCatalog(items.value, state.finding.value ? state.query.value : "", state.filter.value, foreshadows.value) : null));
             /** 树根这一层读到的分组，按读到的先后：命中的树照它分组与排列。 */
@@ -462,6 +462,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 }, {default: () => h(tree, {
                     class: "min-h-0 flex-1",
                     layers: shownLayers.value,
+                    kindIcons,
                     disconnected: world.connection.value === "ended",
                     onRetry: () => void world.retry(),
                     expanded: shownExpanded.value,

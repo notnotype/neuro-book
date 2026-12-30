@@ -11,6 +11,7 @@ import type {MotionNote, TreeKey} from "@notnotype/nb-tree";
 import {VirtualTree} from "@notnotype/nb-tree/vue";
 import type {TreeDropFeedback, TreeDropTarget} from "@notnotype/nb-tree/vue";
 
+import {resolveFolderIcon, resolveKindIcon} from "../../kind-icons";
 import {useCanonText} from "../../text";
 import {entryDrop, entryDropKey, NO_DROP} from "./entry-drop";
 import type {EntryDropAction, EntryDropOver, EntryMove} from "./entry-drop";
@@ -20,6 +21,8 @@ import type {EntryTreeItem, EntryTreeLayer, EntryTreeRow} from "./entry-tree";
 const props = withDefaults(defineProps<{
     layers: Readonly<Record<string, EntryTreeLayer>>;
     expanded: readonly string[];
+    /** 种类登记的图标（`canon.entry-kinds` 的 `icon`），键是种类；没给的按 `kind-icons.ts` 的兜底表。 */
+    kindIcons?: Readonly<Record<string, string>>;
     selected?: string;
     disconnected?: boolean;
     /** 有右键菜单“在它下面新建”，空着时是带新建按钮的空状态；默认 false。 */
@@ -30,7 +33,7 @@ const props = withDefaults(defineProps<{
     createPerson?: boolean;
     /** 条目能拖（输出 61）；现在不能写时宿主给 false。默认 false。 */
     movable?: boolean;
-}>(), {createPerson: true});
+}>(), {createPerson: true, kindIcons: () => ({})});
 
 const emit = defineEmits<{
     (event: "open", id: string): void;
@@ -65,6 +68,15 @@ const titleOf = (row: EntryTreeRow): string => {
         case "entry": return row.item.name;
         case "more": return text("entries.more", {count: row.count});
         case "loading": return text("entries.loading");
+    }
+};
+/** 名字前的线条图标：条目是它的种类，分组见 `resolveFolderIcon`；“再显示”“读取中”没有。 */
+const iconOf = (row: EntryTreeRow): string | null => {
+    switch (row.kind) {
+        case "folder": return resolveFolderIcon(row.title, row.memberType, row.expanded, props.kindIcons);
+        case "entry": return resolveKindIcon(row.item.type, props.kindIcons[row.item.type.trim()]);
+        case "more":
+        case "loading": return null;
     }
 };
 /** 次级色：没出场、已删除的条目，“再显示”与“读取中”（选中的行上不用，见样式）。 */
@@ -358,7 +370,8 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
                     <span class="entry-tree-row__twisty" data-tree-twisty :data-tree-toggle="slot.row.expandable ? '' : undefined" @click.stop="slot.press($event, slot.row.expandable ? 'twisty' : 'row')">
                         <span v-if="slot.row.expandable" class="i-lucide-chevron-right size-3.5" :class="slot.row.expanded ? 'rotate-90' : ''" aria-hidden="true"></span>
                     </span>
-                    <span class="min-w-0 truncate" :class="mutedOf(slot.row) ? 'entry-tree-row__muted' : ''">{{ titleOf(slot.row) }}</span>
+                    <span v-if="iconOf(slot.row) !== null" class="entry-tree-row__icon" :class="iconOf(slot.row)" aria-hidden="true"></span>
+                    <span class="entry-tree-row__name min-w-0 truncate" :class="mutedOf(slot.row) ? 'entry-tree-row__muted' : ''">{{ titleOf(slot.row) }}</span>
                     <span v-if="slot.row.kind === 'entry' && noteOf(slot.row.item) !== null" class="entry-tree-row__note">{{ noteOf(slot.row.item) }}</span>
                 </div>
             </template>
@@ -443,6 +456,22 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
 
 .entry-tree-row__twisty > span {
     transition: transform var(--motion-move) var(--ease-layout);
+}
+
+/* 图标比名字轻一档，一列名字仍先被读到；悬停、选中时和文字同色。 */
+.entry-tree-row__icon {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    color: var(--text-muted);
+    opacity: 0.78;
+    transition: color var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+}
+
+.entry-tree-row:hover .entry-tree-row__icon,
+.entry-tree-row[aria-selected="true"] .entry-tree-row__icon {
+    color: inherit;
+    opacity: 1;
 }
 
 .entry-tree-row__note {

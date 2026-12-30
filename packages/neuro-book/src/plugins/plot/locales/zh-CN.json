@@ -140,10 +140,13 @@
     },
     "nav": {
         "causal-net": {
-            "title": "因果网"
+            "title": "因果网",
+            "idle": "理清各拍的前因后果",
+            "beats": "{{count}} 拍的前因后果"
         },
         "arrange": {
-            "title": "章节编排"
+            "title": "章节编排",
+            "idle": "把拍排进各章"
         },
         "openAside": "在右侧分屏打开{{name}}",
         "join": "{{left}} · {{right}}",

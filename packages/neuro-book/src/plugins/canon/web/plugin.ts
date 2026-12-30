@@ -107,7 +107,7 @@ const REVERT_OVERLAY = "nbook.canon.revert";
 const REVERT_OVERLAY_DECLARATION: OverlayDeclaration = {};
 
 /** author-ui.md 输出 1：容器“故事”的下节，排在“剧情”（`nbook.plot.nav`，0）之后、分得高一些。标题由约定键补（`views.<id>.title`）。 */
-const ENTRIES_VIEW: WrittenViewDeclaration = {icon: "i-lucide-book-open", container: STORY_VIEW_CONTAINER, location: "sidebar", order: 10, weight: 3, collapsed: false, layout: "fill"};
+const ENTRIES_VIEW: WrittenViewDeclaration = {icon: "i-lucide-book-open", container: STORY_VIEW_CONTAINER, location: "sidebar", order: 10, weight: 8, collapsed: false, layout: "fill"};
 /** 侧栏“章节”视图：自己一个入口，排在“项目”（0）与“故事”（10）之后。标题由约定键补（`views.chapters.title`）。 */
 const CHAPTERS_VIEW: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"};
 /**

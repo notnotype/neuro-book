@@ -140,10 +140,14 @@
     },
     "nav": {
         "causal-net": {
-            "title": "Causal Net"
+            "title": "Causal Net",
+            "idle": "See what each beat leads to",
+            "beats_one": "Cause and effect of {{count}} beat",
+            "beats_other": "Cause and effect across {{count}} beats"
         },
         "arrange": {
-            "title": "Arrange"
+            "title": "Arrange",
+            "idle": "Place beats into chapters"
         },
         "openAside": "Open {{name}} in a split on the right",
         "join": "{{left}} · {{right}}",
@@ -153,8 +157,10 @@
             "title": "Timeline",
             "idle": "Check event order by calendar",
             "nodes": "{{count}} dated",
-            "loose": "{{count}} beats undated",
-            "conflicts": "{{count}} time conflicts"
+            "loose_one": "{{count}} beat undated",
+            "loose_other": "{{count}} beats undated",
+            "conflicts_one": "{{count}} time conflict",
+            "conflicts_other": "{{count}} time conflicts"
         },
         "ledger": {
             "title": "Foreshadowing",
@@ -166,8 +172,10 @@
         "secrets": {
             "title": "Who Knows What",
             "idle": "Check who knows or misbelieves",
-            "all": "{{count}} secrets",
-            "misbelieves": "{{count}} misbeliefs"
+            "all_one": "{{count}} secret",
+            "all_other": "{{count}} secrets",
+            "misbelieves_one": "{{count}} misbelief",
+            "misbelieves_other": "{{count}} misbeliefs"
         },
         "decisions": {
             "title": "Decisions & Constraints",
@@ -179,7 +187,8 @@
         "goals": {
             "title": "Goals",
             "idle": "See what each character is after",
-            "active": "{{count}} character goals"
+            "active_one": "{{count}} character goal",
+            "active_other": "{{count}} character goals"
         }
     },
     "editorPages": {

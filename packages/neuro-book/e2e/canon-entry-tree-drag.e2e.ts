@@ -61,7 +61,7 @@ const live = (page: Page): Locator => page.locator("[data-tree-drop-live]").filt
 /** 树上从上到下的行（分组行也算）：名字与层（`aria-level`）。行是绝对定位的，页面里的先后不一定是看到的先后，按行顶排。 */
 const lines = async (page: Page): Promise<Array<{name: string; level: number}>> => tree(page).evaluate((root) => [...root.querySelectorAll<HTMLElement>("[data-tree-id]")]
     .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-    .map((element) => ({name: (element.children[1]?.textContent ?? "").trim(), level: Number(element.getAttribute("aria-level"))})));
+    .map((element) => ({name: (element.querySelector(".entry-tree-row__name")?.textContent ?? "").trim(), level: Number(element.getAttribute("aria-level"))})));
 const names = async (page: Page): Promise<string[]> => (await lines(page)).map((line) => line.name);
 
 /** 打开作品、打开“设定”，把根下的分组都展开。 */

@@ -4,8 +4,8 @@ import {computed, useId} from "vue";
 
 import {IconButton} from "@notnotype/nb-ui/components";
 
-import {AUDIT_ITEMS, auditLine, CANVAS_ITEMS} from "../nav-items";
-import type {AuditStats} from "../nav-items";
+import {AUDIT_ITEMS, auditLine, CANVAS_ITEMS, canvasNote} from "../nav-items";
+import type {AuditLine, AuditStats} from "../nav-items";
 import {usePlotText} from "../text";
 
 const props = defineProps<{
@@ -24,7 +24,11 @@ const emit = defineEmits<{
 
 const text = usePlotText();
 const uid = useId();
-const audits = computed(() => AUDIT_ITEMS.map((item) => ({...item, name: text(`nav.${item.id}.title`), line: auditLine(item.id, props.stats, text)})));
+/** 两组画成同样的行：画布没有行尾的数，也没有警告。 */
+const groups = computed(() => [
+    {id: "canvases", label: text("nav.canvases"), items: CANVAS_ITEMS.map((item) => ({...item, name: text(`nav.${item.id}.title`), line: {note: canvasNote(item.id, props.stats, text), count: null, warning: false, countWarning: false} satisfies AuditLine}))},
+    {id: "checks", label: text("nav.checks"), items: AUDIT_ITEMS.map((item) => ({...item, name: text(`nav.${item.id}.title`), line: auditLine(item.id, props.stats, text)}))},
+]);
 const currentOf = (page: string): "page" | undefined => (props.activePage === page ? "page" : undefined);
 </script>
 
@@ -32,15 +36,9 @@ const currentOf = (page: string): "page" | undefined => (props.activePage === pa
     <div class="plot-nav" data-plot-nav>
         <p v-if="!props.bound" class="plot-nav__unbound">{{ text("page.unbound") }}</p>
         <template v-else>
-            <nav class="plot-nav__canvases" :aria-label="text('nav.canvases')">
-                <button v-for="item in CANVAS_ITEMS" :key="item.id" type="button" class="plot-nav__canvas nb-ui-focus-ring" :aria-current="currentOf(item.page)" :data-plot-nav-item="item.id" @click="emit('open', item.command)">
-                    <span :class="[item.icon, 'plot-nav__icon']" aria-hidden="true"></span>
-                    <span class="plot-nav__name">{{ text(`nav.${item.id}.title`) }}</span>
-                </button>
-            </nav>
-            <nav :aria-label="text('nav.checks')">
-                <ul class="plot-nav__checks">
-                    <li v-for="item in audits" :key="item.id" class="plot-nav__row" :data-current="currentOf(item.page) === undefined ? undefined : ''">
+            <nav v-for="group in groups" :key="group.id" class="plot-nav__group" :aria-label="group.label" :data-plot-nav-group="group.id">
+                <ul>
+                    <li v-for="item in group.items" :key="item.id" class="plot-nav__row" :data-current="currentOf(item.page) === undefined ? undefined : ''">
                         <button type="button" class="plot-nav__open nb-ui-focus-ring" :aria-label="item.name" :aria-describedby="`${uid}-${item.id}`" :aria-current="currentOf(item.page)" :data-plot-nav-item="item.id" @click="emit('open', item.command)">
                             <span :class="[item.icon, 'plot-nav__icon']" aria-hidden="true"></span>
                             <span class="plot-nav__words">
@@ -60,11 +58,8 @@ const currentOf = (page: string): "page" | undefined => (props.activePage === pa
 
 <style scoped>
 .plot-nav {
-    display: flex;
     min-width: 0;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-3) var(--space-3);
+    padding-inline: var(--space-3);
     color: var(--text-main);
 }
 
@@ -74,31 +69,13 @@ const currentOf = (page: string): "page" | undefined => (props.activePage === pa
     font-size: var(--text-sm);
 }
 
-.plot-nav__canvases {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
-}
-
-.plot-nav__canvas {
-    display: flex;
-    min-width: 0;
-    height: 40px;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-3);
-    padding-inline: var(--space-3);
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-control);
-    background: var(--bg-panel);
-    font-size: var(--text-sm);
-    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
-}
-
-.plot-nav__checks {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
+/* 画布与核查之间一条发丝线：两头缩进，不碰侧栏的边，也不和分节之间那条到边的线混成一种。 */
+.plot-nav__group + .plot-nav__group::before {
+    display: block;
+    height: 1px;
+    margin: var(--space-2) var(--space-6);
+    background: var(--divider);
+    content: "";
 }
 
 /* 底色画在整行上：行里有两个按钮，指针从名字移到右边的按钮时底不断。 */
@@ -112,7 +89,7 @@ const currentOf = (page: string): "page" | undefined => (props.activePage === pa
     display: flex;
     width: 100%;
     min-width: 0;
-    height: 40px;
+    height: 36px;
     align-items: center;
     gap: var(--space-4);
     padding-inline: var(--space-3);
@@ -133,13 +110,15 @@ const currentOf = (page: string): "page" | undefined => (props.activePage === pa
     min-width: 0;
     flex: 1;
     flex-direction: column;
+    /* 中文字形在行盒里偏下，往上让一点，两句才在底色里居中。 */
+    padding-bottom: 2px;
 }
 
 .plot-nav__name {
     min-width: 0;
     overflow: hidden;
     font-size: var(--text-sm);
-    line-height: 18px;
+    line-height: 17px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -148,7 +127,7 @@ const currentOf = (page: string): "page" | undefined => (props.activePage === pa
     overflow: hidden;
     color: var(--text-muted);
     font-size: var(--text-xs);
-    line-height: 15px;
+    line-height: 14px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -170,22 +149,16 @@ const currentOf = (page: string): "page" | undefined => (props.activePage === pa
 
 .plot-nav__aside {
     position: absolute;
-    top: 8px;
+    top: 6px;
     right: var(--space-2);
 }
 
-.plot-nav__canvas:hover,
 .plot-nav__row:hover {
     background: var(--bg-hover);
 }
 
-.plot-nav__canvas[aria-current="page"],
 .plot-nav__row[data-current] {
     background: var(--accent-bg);
-}
-
-.plot-nav__canvas[aria-current="page"] {
-    border-color: transparent;
 }
 
 [aria-current="page"] .plot-nav__name {
