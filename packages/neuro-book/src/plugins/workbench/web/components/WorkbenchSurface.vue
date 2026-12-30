@@ -12,7 +12,7 @@ import type {Directive} from "vue";
 
 import {cardInset, cardInsetPx, cardOutline, FLAT_CARDS, joinedToBar, layoutCardEdges, leafIdsOf, maximizedCardEdges, sashKindOf} from "../shell/adjacency";
 import type {CardBar, CardEdges, CardSide, CardSpacing} from "../shell/adjacency";
-import {SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
+import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
 import {panelHeadHeights} from "../state/layout-constraints";
 import {layoutContents, panelTabDomId, panelTabpanelDomId, panelTitleDomId} from "../state/layout-present";
 import "./hover-actions.css";
@@ -243,10 +243,10 @@ const contents = computed(() => {
 const headHeightOf = computed(() => panelHeadHeights(props.doc, {
     auxiliaryStrip: hasAuxiliaryStrip.value,
 }));
-/** 岛顶行的标题没有展开标记时，从标记的那条竖线起，和下面的内容对齐；别的头照旧从左内边距起。 */
+/** 岛顶行（右栏有切换栏时是它下面那一行）的标题没有展开标记时，从标记的那条竖线起，和下面的内容对齐；别的头照旧从左内边距起。 */
 const headStyleOf = (id: string): Record<string, string> => {
     const height = headHeightOf.value(id);
-    return {"--workbench-panel-head-height": `${String(height)}px`, ...(height === SHELL_ISLAND_HEAD_HEIGHT ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
+    return {"--workbench-panel-head-height": `${String(height)}px`, ...(height === SHELL_ISLAND_HEAD_HEIGHT || height === SHELL_AUXILIARY_TIER2_HEAD_HEIGHT ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
 };
 /** 最大化盖住除条与侧轨以外的全部（输出 13、50）。 */
 const maximizedLeaf = computed(() => (props.maximized === null ? null : {leaf: props.maximized, exclude: [...BARS, ...props.projection.rails.map((rail) => rail.leaf)]}));

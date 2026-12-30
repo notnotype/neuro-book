@@ -16,10 +16,12 @@ const props = defineProps<{
     host: SessionHost;
     /** 新建：Profile 多于一个时先让用户选；null 是取消，undefined 是用缺省。 */
     pickProfile: () => Promise<string | null | undefined>;
-    /** 列表上面的小标题（“会话”视图写“自己开的”）。 */
-    listTitle?: string | null;
+    /** 嵌在会话枢纽里（AgentSessionPanel.md）。 */
+    embedded?: boolean;
+    solo?: boolean;
+    toolsTarget?: HTMLElement | null;
 }>();
-defineSlots<{lead?: () => unknown}>();
+const sectionOpen = defineModel<boolean>("sectionOpen", {default: true});
 
 /**
  * 切到了一个会话（选中或新建）：下拉要关，“会话”视图要把对话带到前面。新建时带上新建之前开着的会话 id：宿主据此等聊天区换成新会话
@@ -31,6 +33,8 @@ const scope = computed(() => (props.store.canScope ? {value: props.store.scope.v
 const panel = ref<{$el: unknown} | null>(null);
 
 const manageRef = ref<InstanceType<typeof SessionManage> | null>(null);
+/** 枢纽窄轨上的“新会话”与名单自己的新建是同一条路。 */
+defineExpose({create: () => onAction({type: "session.create"})});
 const describe = (id: string) => {
     const item = props.store.items.value.find((entry) => entry.id === id);
     return item === undefined ? null : {title: item.title, source: item.iconTitle ?? ""};
@@ -84,17 +88,16 @@ async function onAction(action: AgentViewAction): Promise<void> {
         :loading="props.store.loading.value"
         :error="props.store.error.value"
         :expanded="props.store.expanded.value"
-        :list-title="props.listTitle ?? null"
+        v-model:section-open="sectionOpen"
+        :embedded="props.embedded"
+        :solo="props.solo"
+        :tools-target="props.toolsTarget ?? null"
         @update:expanded="props.store.expanded.value = $event"
         @action="onAction"
         @update:query="props.store.query.value = $event"
         @update:scope="props.store.setScope($event)"
         @update:show-archived="props.store.setShowArchived($event)"
         @toggle-profile="props.store.toggleProfile($event)"
-    >
-        <template v-if="$slots.lead" #lead>
-            <slot name="lead" />
-        </template>
-    </AgentSessionPanel>
+    />
     <SessionManage ref="manageRef" :host="props.host" :row-of="rowOf" :describe="describe" :renamed="props.store.refresh" />
 </template>

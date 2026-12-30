@@ -15,7 +15,7 @@
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 import type {ShallowRef} from "vue";
 
-import type {AgentViewAction, MessagesLooseChat, MessagesTreeAction} from "@notnotype/nb-agent-ui";
+import type {AgentHostView, AgentViewAction, MessagesLooseChat, MessagesTreeAction} from "@notnotype/nb-agent-ui";
 
 import {IconButton} from "@notnotype/nb-ui/components";
 import {AgentMessages, AgentMessagesList} from "@notnotype/nb-agent-ui/vue";
@@ -70,6 +70,8 @@ const props = defineProps<{
     listRequest: ShallowRef<boolean>;
     /** 联系人第二行的状态（`dispatch.ts` 的 `contactStatusOf` 写成文字）。 */
     statusOf: (sessionId: string | null) => {readonly kind: "waiting" | "running"; readonly text: string} | null;
+    /** 会话由谁托管（`host-marks.ts`）。 */
+    hostOf: (sessionId: string | null) => AgentHostView;
     /** 名单里联系人下面的一层（`chat-trees.ts`，插件级一份），与它要工作台做的两样。 */
     trees: ChatTrees;
     treesHost: Pick<ChatTreesHost, "showWork" | "stopWork" | "openFile">;
@@ -128,6 +130,7 @@ const model = createMessagesModel({
     selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
     statusOf: (sessionId) => props.statusOf(sessionId),
     externalUnread: (sessionId) => props.externalUnread(sessionId),
+    hostOf: (sessionId) => props.hostOf(sessionId),
     treeOf: (plugin, provider, contact) => props.trees.treeOf(plugin, provider, contact),
     texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
     notify: (message) => props.notify(message),

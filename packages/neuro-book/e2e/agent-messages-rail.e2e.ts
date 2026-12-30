@@ -86,11 +86,10 @@ const regionToggle = (page: Page) => page.locator('[data-titlebar-layout="auxili
 const band = (page: Page) => rail(page).locator("[data-tool-band]");
 const entryOf = (page: Page, view: string) => band(page).locator(`[data-tool-entry="view:${view}"]`);
 const sessionsEntry = (page: Page) => band(page).locator(`[data-tool-entry="${SESSIONS_CONTAINER}"]`);
-/** “普通会话”（输出 82）：会话面板的搜索、过滤、新对话与列表在它里面。 */
+/** “会话”视图（输出 82）：Bot 与普通会话两段、右缘的窄轨。 */
 const groupsView = (page: Page) => page.locator("[data-session-groups]");
-/** `data-panel-search` 是搜索框的外框（里面有过滤按钮），输入框在里面。 */
-const panelSearchBox = (page: Page) => groupsView(page).locator("[data-panel-search]");
-const panelSearch = (page: Page) => panelSearchBox(page).locator("input");
+/** 搜索框画在面板头上，从放大镜打开。 */
+const panelSearch = (page: Page) => page.locator("[data-hub-search] input");
 const createButton = (page: Page) => groupsView(page).locator("[data-panel-create]");
 const ownRow = (page: Page, title: string) => groupsView(page).locator("[data-panel-row]", {hasText: title});
 
@@ -498,22 +497,22 @@ test("展开收起按钮：收着与展开都是底段里同一个元素，焦�
     await expect(toggle).toHaveAttribute("data-rail-item", /.*/u);
 });
 
-// 覆盖 agent/conversation.md 输出 3、82：“会话”视图里会话面板的搜索行只有搜索框（提示“搜索”）与新建，过滤按钮在搜索框里的右端，没有作品范围按钮；
+// 覆盖 agent/conversation.md 输出 3、82：平时没有搜索框，放大镜打开、Esc 收起；过滤与新建在“普通会话”的段标题上，没有作品范围按钮；
 // 范围是过滤菜单最上面一组单选，“全部作品”计入过滤按钮上的条数，“清除过滤条件”回到当前作品。
-test("“会话”视图的搜索行：只有搜索与新建，过滤按钮在搜索框里；范围在过滤菜单里，选“全部作品”条数加一，清除后回到当前作品", async ({page}) => {
+test("“会话”视图：搜索从放大镜打开、Esc 收起；范围在过滤菜单里，选“全部作品”条数加一，清除后回到当前作品", async ({page}) => {
     await openWorkbench(page);
     await showSessionsView(page);
     const filter = groupsView(page).locator("[data-panel-filter]");
     const count = groupsView(page).locator("[data-panel-filter-count]");
-    await expect(panelSearch(page)).toHaveAttribute("placeholder", "搜索");
+    await expect(panelSearch(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(panelSearch(page)).toHaveCount(0);
+    await page.locator("[data-hub-search-open]").click();
+    await expect(panelSearch(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-hub-search-open]")).toBeFocused();
     await expect(createButton(page)).toBeVisible();
     await expect(groupsView(page).locator("[data-panel-scope]")).toHaveCount(0);
-    // 过滤按钮在搜索框里的右端：垂直上在搜索框的范围内，水平上在搜索框中线的右边、新建按钮的左边。
-    const [search, filterBox, create] = [await boxOf(panelSearchBox(page)), await boxOf(filter), await boxOf(createButton(page))];
-    expect(filterBox.y + filterBox.height / 2).toBeGreaterThanOrEqual(search.y);
-    expect(filterBox.y + filterBox.height / 2).toBeLessThanOrEqual(search.y + search.height);
-    expect(filterBox.x + filterBox.width / 2).toBeGreaterThan(search.x + search.width / 2);
-    expect(filterBox.x + filterBox.width).toBeLessThanOrEqual(create.x + 1);
     await expect(count).toHaveCount(0);
 
     const scope = (name: "当前作品" | "全部作品") => page.getByRole("menuitemradio", {name});

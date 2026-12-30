@@ -1,4 +1,7 @@
 {
+    "hosts": {
+        "label": "Hosted by {{name}}"
+    },
     "settings": {
         "statusLine": {
             "title": "Conversation status bar",
@@ -825,10 +828,7 @@
             "title": "Chat"
         },
         "session-groups": {
-            "title": "Other Sessions"
-        },
-        "bot-sessions": {
-            "title": "Bot Chats"
+            "title": "Sessions"
         }
     },
     "viewContainers": {

@@ -12,6 +12,7 @@ import {activeChain} from "../shared/external-chats";
 import type {ChatItem} from "../shared/external-chats";
 import type {ActivityItem} from "../shared/remote";
 import {EXTERNAL_RUNTIME_META} from "./external-chats";
+import type {HostMark} from "./host-marks";
 import type {RecentSession} from "./session-list";
 
 export interface ExternalConversations {
@@ -47,26 +48,31 @@ export function createExternalConversations(options: {
     };
 }
 
+/** 没有承载会话的外部对话的行首图标：是哪一家由托管标说，这里只说它是一场对话。 */
+export const EXTERNAL_CHAT_ICON = "i-lucide-message-circle";
+
 export const externalStatus = (chat: ChatItem): NonNullable<AgentSessionListItem["status"]> => (chat.waiting ? "waiting" : chat.running ? "running" : chat.outcome === "failed" ? "error" : chat.outcome === "interrupted" ? "interrupted" : "idle");
 
 /**
  * Bot 名单里的几行：没有承载会话的外部对话，与接过外部对话、又不归哪个 Bot 的会话。后一种换回内置模型后仍留在名单里，换一次模型不会让
  * 对话从眼前消失；标题、归档都以会话为准。
  */
-export function looseChats({external, project, sessions, activity, profile}: {
+export function looseChats({external, project, sessions, activity, profile, hostMark}: {
     readonly external: ExternalConversations;
     readonly project: string | null;
     /** 本作品范围里顶层、未归档的会话；有归属的（Bot 的聊天）不在其中。 */
     readonly sessions: readonly RecentSession[];
     readonly activity: readonly ActivityItem[];
     readonly profile: (key: string) => {readonly name: string; readonly icon?: string};
+    /** 由谁托管的小标；不给时没有。 */
+    readonly hostMark?: HostMark;
 }): readonly MessagesLooseChat[] {
-    const engine = (chat: ChatItem) => ({icon: EXTERNAL_RUNTIME_META[chat.runtime].icon, source: EXTERNAL_RUNTIME_META[chat.runtime].name});
+    const hosted = (tail: ChatItem | null) => (hostMark === undefined ? {} : {host: hostMark(tail?.runtime ?? null)});
     const busy = (...states: readonly (string | undefined)[]): MessagesLooseChat["activity"] => (states.some((state) => state === "waiting" || state === "held") ? "waiting" : states.includes("running") ? "running" : "idle");
     return [
         ...external.standalone.value
             .filter((chat) => !chat.archived && (project === null || chat.project?.id === project))
-            .map((chat): MessagesLooseChat => ({id: chat.id, title: chat.title, ...engine(chat), at: chat.updatedAt, activity: busy(externalStatus(chat)), unread: external.unread(chat), deletable: true})),
+            .map((chat): MessagesLooseChat => ({id: chat.id, title: chat.title, icon: EXTERNAL_CHAT_ICON, source: EXTERNAL_RUNTIME_META[chat.runtime].name, ...hosted(chat), at: chat.updatedAt, activity: busy(externalStatus(chat)), unread: external.unread(chat), deletable: true})),
         ...sessions
             .filter((session) => external.carries(session.id))
             .map((session): MessagesLooseChat => {
@@ -76,7 +82,9 @@ export function looseChats({external, project, sessions, activity, profile}: {
                 return {
                     id: session.id,
                     title: session.title,
-                    ...(tail === null ? {icon: native.icon ?? "i-lucide-bot", source: native.name} : engine(tail)),
+                    icon: native.icon ?? "i-lucide-bot",
+                    source: tail === null ? native.name : EXTERNAL_RUNTIME_META[tail.runtime].name,
+                    ...hosted(tail),
                     at: Math.max(session.at, tail?.updatedAt ?? 0),
                     activity: busy(...states, tail === null ? undefined : externalStatus(tail)),
                     unread: external.sessionUnread(session.id),

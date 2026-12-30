@@ -6,8 +6,9 @@
 import type {AgentSessionListItem, AgentWorkView, MessageView, ModelSwitchView} from "@notnotype/nb-agent-ui";
 
 import type {ExternalRuntime} from "nbook/plugins/agent/shared/external-chats";
-import {AVATAR_AYAN, AVATAR_XIAOMAN} from "nbook/plugins/agent/web/components/showcase-samples";
+import {AVATAR_AYAN, AVATAR_NOVA, AVATAR_XIAOMAN} from "nbook/plugins/agent/web/components/showcase-samples";
 import {EXTERNAL_RUNTIME_META} from "nbook/plugins/agent/web/external-chats";
+import {EXTERNAL_CHAT_ICON} from "nbook/plugins/agent/web/external-conversations";
 import type {EntryRow, RootRow, Row} from "nbook/plugins/explorer/web/tree/rows";
 
 export const NOW = new Date(2026, 11, 28, 10, 30, 0).getTime();
@@ -89,6 +90,8 @@ export interface DemoBotChat {
     readonly unread: number;
     readonly activity: "idle" | "running" | "waiting";
     readonly works: readonly AgentWorkView[];
+    /** 这一场接到了哪一家外部引擎；内置的没有。 */
+    readonly runtime?: ExternalRuntime;
 }
 export interface DemoBot {
     readonly key: string;
@@ -110,6 +113,7 @@ export const BOTS: readonly DemoBot[] = [
                 {id: "w-days", title: "数清雪夜到渡口隔了几天", state: "run", line: "正在读第 40 章", time: "2 分"},
                 {id: "w-moon", title: "核对月相", state: "done", line: "", time: "10:06"},
             ]},
+            {id: "lyra-prologue", main: false, title: "楔子改写", at: NOW - DAY - 3 * HOUR, unread: 0, activity: "idle", works: [], runtime: "codex"},
         ],
     },
     {
@@ -117,13 +121,22 @@ export const BOTS: readonly DemoBot[] = [
         last: {text: "第 41 章差了一天，改稿等你点头。", at: NOW - 6 * MINUTE},
         chats: [
             {id: "ayan-main", main: true, title: "主聊天", at: NOW - 6 * MINUTE, unread: 1, activity: "waiting", works: []},
-            {id: "ayan-place", main: false, title: "断霜津地名考据", at: NOW - 42 * MINUTE, unread: 0, activity: "idle", works: []},
+            {id: "ayan-place", main: false, title: "断霜津地名考据", at: NOW - 42 * MINUTE, unread: 0, activity: "idle", works: [], runtime: "antigravity"},
+            {id: "ayan-names", main: false, title: "称谓统一清单", at: NOW - DAY - 6 * HOUR, unread: 0, activity: "idle", works: []},
         ],
     },
     {
         key: "nbook.bots/xiaoman", name: "小满", summary: "采风选题与读者视角", avatar: AVATAR_XIAOMAN, status: null,
         last: {text: "双线收束大多落在第 45 到 50 章。", at: NOW - 28 * MINUTE},
         chats: [{id: "xiaoman-main", main: true, title: "主聊天", at: NOW - 28 * MINUTE, unread: 2, activity: "idle", works: []}],
+    },
+    {
+        key: "nbook.bots/nova", name: "诺娃", summary: "章末钩子与节奏", avatar: AVATAR_NOVA, status: null,
+        last: {text: "第 41 章的钩子换成了铃声。", at: NOW - 75 * MINUTE},
+        chats: [
+            {id: "nova-main", main: true, title: "主聊天", at: NOW - 75 * MINUTE, unread: 0, activity: "idle", works: [], runtime: "codex"},
+            {id: "nova-hooks", main: false, title: "第二卷章末钩子", at: NOW - 2 * DAY, unread: 0, activity: "idle", works: []},
+        ],
     },
 ];
 
@@ -142,7 +155,7 @@ export interface DemoSession extends AgentSessionListItem {
 }
 
 const builtin = (profile: typeof WRITING | typeof ASSISTANT) => ({kind: profile.id, icon: profile.icon, iconTitle: profile.label});
-const external = (runtime: ExternalRuntime) => ({kind: `engine:${runtime}`, runtime, icon: EXTERNAL_RUNTIME_META[runtime].icon, iconTitle: EXTERNAL_RUNTIME_META[runtime].name, deletable: true});
+const external = (runtime: ExternalRuntime) => ({kind: `engine:${runtime}`, runtime, icon: EXTERNAL_CHAT_ICON, iconTitle: EXTERNAL_RUNTIME_META[runtime].name, deletable: true});
 
 export const SESSIONS: readonly DemoSession[] = [
     {id: "s-volume2", title: "第二卷转折梳理", updatedAt: NOW - 1 * MINUTE, status: "running", childCount: 2, ...builtin(WRITING)},
@@ -150,10 +163,12 @@ export const SESSIONS: readonly DemoSession[] = [
     {id: "s-volume2-b", parentId: "s-volume2", title: "核对人物在场", updatedAt: NOW - 7 * MINUTE, status: "idle", ...external("codex")},
     {id: "x-place", title: "霜渡旧地图上的纤道", updatedAt: NOW - 12 * MINUTE, status: "waiting", ...external("antigravity")},
     {id: "x-opening", title: "渡口一场的三种开头", updatedAt: NOW - 47 * MINUTE, status: "idle", unread: true, ...external("codex")},
+    {id: "x-bell", title: "铜铃出现过的章节", updatedAt: NOW - 2 * HOUR, status: "idle", ...external("codex")},
     {id: "s-voice", title: "沈砚与陆霜的口吻", updatedAt: NOW - DAY - 4 * HOUR, status: "idle", ...builtin(ASSISTANT)},
     {id: "x-ledger", title: "旧账里的线索对照", updatedAt: NOW - DAY - 2 * HOUR, status: "interrupted", ...external("codex")},
     {id: "s-people", title: "第一卷人物小传", updatedAt: NOW - DAY - 5 * HOUR, status: "idle", ...builtin(WRITING)},
     {id: "x-smell", title: "雪夜渡口的气味素材", updatedAt: NOW - 3 * DAY, status: "idle", ...external("antigravity")},
+    {id: "x-terrain", title: "北岸地形与渡口里程，按旧志与地图逐段核对", updatedAt: NOW - 4 * DAY, status: "idle", ...external("antigravity")},
     {id: "s-names", title: "配角起名", updatedAt: NOW - 5 * DAY, status: "idle", ...builtin(ASSISTANT)},
     {id: "s-draft", title: "北岸开场的废稿", updatedAt: NOW - 9 * DAY, status: "idle", archived: true, ...builtin(WRITING)},
     {id: "s-tide", title: "潮汐档案的第一章", updatedAt: NOW - 4 * HOUR, status: "idle", elsewhere: true, ...builtin(WRITING)},

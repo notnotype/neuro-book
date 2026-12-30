@@ -48,6 +48,13 @@ export function formatListTime(timestamp: number, now: number, locale: AgentLoca
 }
 
 /** 是不是本地时间的今天（或更晚）：名单里今天的画两行，更早的画一行。 */
+/** 单行名单里的时间：今天写时刻，昨天写“昨天”，更早只写月日的数字，右端那一列才窄得下来。 */
+export function formatRowTime(timestamp: number, now: number, locale: AgentLocale): string {
+    if (localDayIndex(now) - localDayIndex(timestamp) <= 1) return formatListTime(timestamp, now, locale);
+    const sameYear = new Date(timestamp).getFullYear() === new Date(now).getFullYear();
+    return new Intl.DateTimeFormat(locale, {...(sameYear ? {} : {year: "2-digit"}), month: "numeric", day: "numeric"}).format(timestamp);
+}
+
 export const isToday = (timestamp: number, now: number): boolean => localDayIndex(timestamp) >= localDayIndex(now);
 
 /** 去掉首尾空白后的第一行，原样；原始视图与排队消息（用户的纯文字）只露出它。 */

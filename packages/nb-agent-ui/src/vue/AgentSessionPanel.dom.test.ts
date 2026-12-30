@@ -39,20 +39,37 @@ describe("AgentSessionPanel", () => {
         expect(view.findAll("[data-panel-row]").filter((row) => row.text().includes("已归档")).map((row) => row.attributes("data-session"))).toEqual(["d"]);
     });
 
-    it("在跑与中断写出来；等用户的不写字、不挪位置，整行亮起，读屏仍念得到", () => {
+    it("状态是右端的一枚灯，名字给读屏；等用户的不写字，那一行亮起", () => {
         const view = panel();
-        expect(view.findAll("[data-row-state]").map((node) => node.text())).toEqual(["运行中", "已中断"]);
+        expect(view.findAll("[data-row-state]").map((node) => node.attributes("aria-label"))).toEqual(["运行中", "等你处理", "已中断"]);
         const waiting = view.get("[data-session=b]");
         expect(waiting.text()).not.toContain("等你处理");
         expect(waiting.get("[role=img]").attributes("aria-label")).toBe("等你处理");
         expect(view.findAll(".is-waiting").map((row) => row.get("[data-panel-row]").attributes("data-session"))).toEqual(["b"]);
     });
 
-    it("今天的有第二行（说明，没有说明写来源），昨天及更早的只有一行", () => {
-        const view = panel();
-        const second = (id: string) => view.get(`[data-session=${id}]`).find("[data-row-summary]");
-        expect([second("a").text(), second("b").text()]).toEqual(["写作助手", "说明"]);
-        expect([second("c").exists(), second("d").exists()]).toEqual([false, false]);
+    it("每行右侧写由谁托管；没给的那一格空着", () => {
+        const host = (key: string, label: string) => ({key, label, icon: {kind: "class" as const, name: "i-lucide-terminal"}});
+        const view = panel({items: [{...items[0]!, host: host("neurobook", "NeuroBook 托管")}, {...items[1]!, host: host("codex", "Codex 托管")}, items[2]!]});
+        const hostOf = (id: string) => view.get(`[data-session=${id}]`).find("[data-session-host]");
+        expect(["a", "b"].map((id) => [hostOf(id).attributes("aria-label"), hostOf(id).attributes("title")])).toEqual([["NeuroBook 托管", "NeuroBook 托管"], ["Codex 托管", "Codex 托管"]]);
+        expect(hostOf("c").exists()).toBe(false);
+    });
+
+    it("嵌在枢纽里：没有搜索行，标题点了收起这一段；只看这一段时没有标题，过滤与新建送到外面给的地方", async () => {
+        const view = panel({embedded: true});
+        expect(view.find("[data-panel-search]").exists()).toBe(false);
+        expect(view.get("[data-section-toggle]").text()).toContain("普通会话");
+        await view.get("[data-section-toggle]").trigger("click");
+        expect(view.emitted("update:sectionOpen")).toEqual([[false]]);
+        view.unmount();
+
+        const outside = document.body.appendChild(document.createElement("div"));
+        const solo = panel({embedded: true, solo: true, toolsTarget: outside});
+        expect(solo.find("[data-section-toggle]").exists()).toBe(false);
+        outside.querySelector<HTMLElement>("[data-panel-create]")!.click();
+        expect([outside.querySelector("[data-panel-filter]") !== null, solo.emitted("action")]).toEqual([true, [[{type: "session.create"}]]]);
+        solo.unmount();
     });
 
     it("选中、新建发 action；搜索发 update:query", async () => {

@@ -1,15 +1,16 @@
 <script setup lang="ts">
 /**
- * “消息”视图的名单（同名 .md）：对照定稿 `bot-delegates` 侧栏，上方常驻圆角搜索框（搜 Bot 与聊天），
- * 旁边是加号，再下面是三层树（Bot → 聊天 → 派出去的活）。纯受控；搜索词宿主不绑时自己记。
+ * Bot 的名单（同名 .md）：三层树（Bot → 聊天 → 派出去的活），Bot 那一行就是它的主聊天。两种放法：浮层里自带常驻搜索框与滚动区；
+ * 嵌在会话枢纽里（`embedded`）时是可收起的一段，搜索、滚动都归枢纽。纯受控；搜索词宿主不绑时自己记。
  */
 import {computed, nextTick, onBeforeUpdate, onUpdated, ref, shallowRef, watch} from "vue";
 import {Button, Collapsible, ContextMenu, IconButton, Popover, Tooltip} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 
-import {formatListTime} from "../../format";
+import {formatRowTime} from "../../format";
 import type {AgentLocale, AgentViewAction, MessagesAddBot, MessagesContact, MessagesContactSection, MessagesLooseChat, MessagesTreeAction} from "../../types";
 import AgentListSearch from "../AgentListSearch.vue";
+import AgentListSection from "../AgentListSection.vue";
 import AgentSessionRow from "../AgentSessionRow.vue";
 import type {AgentSessionRowCrew} from "../AgentSessionRow.vue";
 import {useBrokenAvatars} from "../broken-avatar";
@@ -33,7 +34,13 @@ const props = withDefaults(defineProps<{
     addBot?: MessagesAddBot | null;
     /** 要标出来的那一件活（AgentChatTree）；它的联系人与聊天由宿主展开。 */
     highlightWork?: {readonly sessionId: string; readonly workId: string} | null;
-}>(), {highlightWork: null, chats: () => [], selectedSession: null, locale: undefined, headTarget: null, addBot: null});
+    /** 嵌在会话枢纽里：不画搜索行，自己不滚。 */
+    embedded?: boolean;
+    /** 只看这一位：树一直展开，段标题不画（枢纽的标题写着它的名字）。 */
+    focus?: string | null;
+    /** 只看一位时，这一段的操作（新聊天）送到哪里。 */
+    toolsTarget?: HTMLElement | null;
+}>(), {embedded: false, focus: null, toolsTarget: null, highlightWork: null, chats: () => [], selectedSession: null, locale: undefined, headTarget: null, addBot: null});
 
 const emit = defineEmits<{
     "open-contact": [key: string];
@@ -56,6 +63,8 @@ const emit = defineEmits<{
 
 /** bot 页的搜索词：宿主绑了就由宿主记（视图段收起时列表拿掉，搜索词不能跟着丢），不绑时这里记。 */
 const query = defineModel<string>("botQuery", {default: ""});
+/** 嵌着时这一段展开着没有。 */
+const sectionOpen = defineModel<boolean>("sectionOpen", {default: true});
 
 const {t, locale} = provideAgentText(() => props.locale);
 
@@ -66,7 +75,7 @@ watch(query, () => {
 });
 
 /** 按 Bot 名字或聊天标题筛（大小写不分）；命中 Bot 名时保留全量聊天与原展开态，仅靠聊天命中时自动展开且仍可手动收起。 */
-const shown = computed(() => {
+const matching = computed(() => {
     const needle = query.value.trim().toLocaleLowerCase();
     if (needle === "") return props.sections;
     return props.sections.map((section) => ({
@@ -86,7 +95,12 @@ const shown = computed(() => {
     }));
 });
 
+const shown = computed(() => (props.focus === null
+    ? matching.value
+    : matching.value.map((section) => ({...section, contacts: section.contacts.filter((contact) => contact.key === props.focus).map((contact) => (contact.tree == null ? contact : {...contact, tree: {...contact.tree, open: true}}))}))));
+
 const shownChats = computed(() => {
+    if (props.focus !== null) return [];
     const needle = query.value.trim().toLocaleLowerCase();
     return (needle === "" ? [...props.chats] : props.chats.filter((chat) => chat.title.toLocaleLowerCase().includes(needle))).sort((a, b) => b.at - a.at);
 });
@@ -117,23 +131,46 @@ function toggleTree(contact: MessagesContact): void {
     }
     emit("tree", contact.key, {type: "tree.toggle", open: nextOpen});
 }
-/** 展开钮写有几场聊天；还没读到的不写数，先写 0 会让人以为没有。 */
 function crewOf(contact: MessagesContact): AgentSessionRowCrew | null {
-    if (contact.tree == null) return null;
-    const {open, chats} = contact.tree;
-    return {count: chats.length === 0 ? null : chats.length, open, label: t(open ? "messages.tree.collapse" : "messages.tree.expand", {name: contact.name}), waiting: chats.some((chat) => chat.activity === "waiting"), attrs: {"data-messages-tree-toggle": contact.key}};
+    if (contact.tree == null || props.focus !== null) return null;
+    const {open} = contact.tree;
+    return {open, label: t(open ? "messages.tree.collapse" : "messages.tree.expand", {name: contact.name}), attrs: {"data-messages-tree-toggle": contact.key}};
 }
 const unreadOf = (contact: MessagesContact): number => contact.unread ?? 0;
 const unreadLabelOf = (contact: MessagesContact): string => (unreadOf(contact) > 0 ? t("messages.tree.unreadCount", {count: unreadOf(contact)}) : t("messages.tree.unread"));
-/** 展开着、下面看得到在等的那一场时由那一场自己亮，Bot 这一行只留头像外的圈：上下两块亮在一起分不清是哪一场在等。 */
-function litOf(contact: MessagesContact): boolean {
-    if (contact.status?.kind !== "waiting" && contact.activity !== "waiting") return false;
-    return contact.tree?.open !== true || !contact.tree.chats.some((chat) => chat.activity === "waiting" && chat.unavailable === null);
+
+/** Bot 那一行就是主聊天。展开着时只说主聊天自己的事，别的几场在下面各说各的；收着时把下面的一并说了。 */
+interface ContactFace {
+    readonly status: "idle" | "running" | "waiting" | "error";
+    readonly lit: boolean;
+    readonly unread: boolean;
+    readonly current: boolean;
+    readonly problem: string;
+}
+function faceOf(contact: MessagesContact): ContactFace {
+    const chosen = contact.key === props.selectedContact;
+    const main = contact.tree?.open === true ? contact.tree.chats.find((chat) => chat.main) : undefined;
+    if (main === undefined) {
+        const waiting = contact.status?.kind === "waiting" || contact.activity === "waiting";
+        return {status: waiting ? "waiting" : contact.activity, lit: waiting, unread: unreadOf(contact) > 0 || contact.othersUnread === true, current: chosen, problem: ""};
+    }
+    const below = (main.works ?? []).some((work) => work.state === "wait");
+    return {
+        status: main.unavailable !== null ? "error" : main.activity,
+        lit: main.unavailable === null && main.activity === "waiting" && !below,
+        unread: unreadOf(contact) > 0,
+        current: chosen && !contact.tree!.chats.some((chat) => !chat.main && chat.sessionId === props.selectedSession),
+        problem: main.unavailable ?? "",
+    };
 }
 
 const allReady = computed(() => props.sections.every((section) => section.state.kind === "ready"));
 const total = computed(() => props.sections.reduce((sum, section) => sum + section.contacts.length, props.chats.length));
 const matched = computed(() => shown.value.reduce((sum, section) => sum + section.contacts.length, shownChats.value.length));
+
+/** 嵌着、看全部时画成可收起的一段。 */
+const sectioned = computed(() => props.embedded && props.focus === null);
+const focused = computed(() => (props.focus === null ? null : contactsByKey.value.get(props.focus) ?? null));
 
 const rootRef = ref<HTMLElement | null>(null);
 const searchInputRef = ref<{focus(): void} | null>(null);
@@ -289,9 +326,13 @@ function motionMs(token: string): number {
 }
 
 function revealRow(key: string): void {
-    const scroller = rowsRef.value;
+    const scroller = props.embedded ? null : rowsRef.value;
     const item = partOf(key, "row")?.closest<HTMLElement>(".acv-messages-list__item") ?? null;
-    if (scroller === null || item === null) return;
+    if (item === null) return;
+    if (scroller === null) {
+        item.firstElementChild?.scrollIntoView({block: "nearest", behavior: motionMs("--motion-move") > 0 ? "smooth" : "auto"});
+        return;
+    }
     const top = item.offsetTop;
     const bottom = top + (item.firstElementChild as HTMLElement).offsetHeight;
     const padding = Number.parseFloat(getComputedStyle(scroller).paddingTop) || 0;
@@ -329,8 +370,8 @@ onUpdated(() => {
 </script>
 
 <template>
-    <div ref="rootRef" class="acv-messages-list" data-messages-list>
-        <div class="acv-messages-list__top" data-messages-head>
+    <div ref="rootRef" class="acv-messages-list" :class="{'is-embedded': props.embedded}" data-messages-list>
+        <div v-if="!props.embedded" class="acv-messages-list__top" data-messages-head>
             <AgentListSearch ref="searchInputRef" v-model="query" :placeholder="t('messages.searchAllHint')" :label="t('messages.searchAll')" data-messages-search @keydown="onSearchKeydown">
                 <template #suffix>
                     <IconButton v-if="query !== ''" icon-class="i-lucide-x" size="xs" :title="t('messages.searchClear')" :aria-label="t('messages.searchClear')" data-messages-search-close @click="clearSearch" />
@@ -343,7 +384,15 @@ onUpdated(() => {
                 <AgentAddBot :state="props.addBot" :locale="props.locale" @create="emit('add-bot', $event)" @retry="emit('add-bot-open', true)" />
             </Popover>
         </div>
-        <div class="acv-messages-list__page" data-messages-page="bot">
+        <component :is="sectioned ? AgentListSection : 'div'" v-bind="sectioned ? {title: t('hub.bots'), count: matched, open: sectionOpen, 'onUpdate:open': (open: boolean) => (sectionOpen = open)} : {class: 'acv-messages-list__page'}" data-messages-page="bot">
+            <template v-if="sectioned" #tools>
+            <Popover v-if="props.addBot !== null" :open="addOpen" side="bottom" align="end" :label="t('messages.addBot')" content-class="acv-add-bot" @update:open="onAddOpen">
+                <template #trigger>
+                    <IconButton icon-class="i-lucide-plus" size="xs" :aria-label="t('messages.addBot')" :title="t('messages.addBot')" aria-haspopup="dialog" :aria-expanded="addOpen" data-messages-add-bot />
+                </template>
+                <AgentAddBot :state="props.addBot" :locale="props.locale" @create="emit('add-bot', $event)" @retry="emit('add-bot-open', true)" />
+            </Popover>
+            </template>
             <div ref="rowsRef" class="acv-messages-list__rows">
                 <template v-for="section in shown" :key="section.key">
                     <p v-if="section.state.kind === 'loading'" class="acv-messages-list__empty" data-messages-loading>{{ t("messages.loading") }}</p>
@@ -365,19 +414,18 @@ onUpdated(() => {
                                 :class="{'is-menu': menuOpen && menu?.key === contact.key}"
                                 strong
                                 :title="contact.name"
-                                :time="contact.last === null ? '' : formatListTime(contact.last.at, props.now, locale)"
+                                :time="contact.last === null ? '' : formatRowTime(contact.last.at, props.now, locale)"
                                 :avatar="avatarOf(contact)"
                                 :initial="initial(contact)"
-                                :status="contact.activity"
-                                :lit="litOf(contact)"
-                                :stated="contact.status != null"
-                                :summary="contact.status?.text ?? contact.last?.text ?? t('messages.noMessage')"
-                                :unread="unreadOf(contact) > 0 || contact.othersUnread === true"
+                                :host="contact.host ?? null"
+                                :status="faceOf(contact).status"
+                                :lit="faceOf(contact).lit"
+                                :summary="faceOf(contact).problem || contact.status?.text || contact.last?.text || ''"
+                                :unread="faceOf(contact).unread"
                                 :unread-label="unreadLabelOf(contact)"
                                 :count="unreadOf(contact)"
-                                :current="contact.key === props.selectedContact && contact.tree?.open !== true"
+                                :current="faceOf(contact).current"
                                 :crew="crewOf(contact)"
-                                :aria-current="contact.key === props.selectedContact ? 'true' : undefined"
                                 :data-messages-contact="contact.key"
                                 :data-contact-pinned="isPinned(contact) ? '' : undefined"
                                 @click="emit('open-contact', contact.key)"
@@ -430,7 +478,18 @@ onUpdated(() => {
                 <p v-if="allReady && total === 0" class="acv-messages-list__empty" data-messages-empty>{{ t("messages.empty") }}</p>
                 <p v-else-if="total > 0 && matched === 0" class="acv-messages-list__empty" data-messages-no-match>{{ t("messages.noMatchAll") }}</p>
             </div>
-        </div>
+        </component>
+        <Teleport v-if="focused !== null && focused.tree != null && props.toolsTarget !== null" :to="props.toolsTarget">
+            <IconButton
+                :icon-class="focused.tree.creating ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-square-pen'"
+                size="xs"
+                :title="t('hub.newChatWith', {name: focused.name})"
+                :aria-label="t('hub.newChatWith', {name: focused.name})"
+                :disabled="focused.tree.creating"
+                data-focus-new-chat
+                @click="emit('tree', focused.key, {type: 'chat.create'})"
+            />
+        </Teleport>
         <ContextMenu :open="menuOpen" :x="menu?.x ?? 0" :y="menu?.y ?? 0" :items="menuItems" :anchor="menu?.anchor ?? null" @request-close="onMenuClose" @closed="onMenuClosed" />
     </div>
 </template>
@@ -470,7 +529,20 @@ onUpdated(() => {
 
 .acv-messages-list__item {
     position: relative;
-    margin-bottom: 4px;
+}
+
+/* 嵌在枢纽里：高度随内容，滚动、左右留白归外面。 */
+.acv-messages-list.is-embedded {
+    height: auto;
+}
+
+.is-embedded .acv-messages-list__page {
+    padding: 4px 8px 10px;
+}
+
+.is-embedded .acv-messages-list__rows {
+    overflow: visible;
+    padding: 0;
 }
 
 /* 行换位置的过渡（`TransitionGroup` 的 move-class）；减少动效时令牌为 0，直接换位。 */
@@ -482,6 +554,7 @@ onUpdated(() => {
     flex-shrink: 0;
     width: 11px;
     height: 11px;
+    margin-inline-start: 6px;
     color: var(--text-muted);
 }
 
@@ -496,7 +569,7 @@ onUpdated(() => {
 }
 
 .acv-messages-list__tree-problem {
-    margin: 2px 8px 4px 53px;
+    margin: 0 8px 4px 47px;
     color: var(--status-danger);
     font-size: var(--text-xs);
 }

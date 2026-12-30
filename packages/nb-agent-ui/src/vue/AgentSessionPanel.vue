@@ -12,11 +12,13 @@ import {computed, ref, watch} from "vue";
 import {Collapsible, DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
-import {formatListTime, isToday} from "../format";
+import {formatRowTime, isToday} from "../format";
 import {autoExpanded, nestSessions} from "../session-nesting";
 import type {SessionNode} from "../session-nesting";
 import type {AgentLocale, AgentSessionListItem, AgentViewAction, SessionPanelFilter} from "../types";
 import AgentListSearch from "./AgentListSearch.vue";
+import AgentListSection from "./AgentListSection.vue";
+import AgentPanelFilter from "./AgentPanelFilter.vue";
 import AgentSessionChildRows from "./AgentSessionChildRows.vue";
 import AgentSessionRow from "./AgentSessionRow.vue";
 import type {AgentSessionRowCrew} from "./AgentSessionRow.vue";
@@ -41,12 +43,18 @@ const props = withDefaults(defineProps<{
     expanded?: Readonly<Record<string, boolean>>;
     /** 要展开到能看见的会话（例如刚派出的子会话）：它们的祖先自动展开一次。 */
     expandFor?: readonly string[];
-    /** 列表上面的小标题（“会话”视图里写“自己开的”）；不给时没有。 */
-    listTitle?: string | null;
+    /** 嵌在会话枢纽里（同名 .md）：不画搜索行，自己不滚，画成可收起的一段。 */
+    embedded?: boolean;
+    /** 嵌着、只看这一段：段标题不画。 */
+    solo?: boolean;
+    /** 只看这一段时，过滤与新建送到哪里。 */
+    toolsTarget?: HTMLElement | null;
     /** 行菜单里有“删除…”：宿主收到 `session.delete` 后自己问一次再删。 */
     deletable?: boolean;
 }>(), {
-    listTitle: null,
+    embedded: false,
+    solo: false,
+    toolsTarget: null,
     query: "",
     scope: null,
     profiles: () => [],
@@ -66,6 +74,10 @@ const emit = defineEmits<{
     "update:show-archived": [show: boolean];
     "update:expanded": [expanded: Record<string, boolean>];
 }>();
+
+/** 嵌着时这一段展开着没有。 */
+const sectionOpen = defineModel<boolean>("sectionOpen", {default: true});
+const sectioned = computed(() => props.embedded && !props.solo);
 
 const {t, locale} = provideAgentText(() => props.locale);
 
@@ -121,11 +133,8 @@ function crewOf(node: SessionNode): AgentSessionRowCrew | null {
     if (node.children.length === 0) return null;
     const open = record.value[node.item.id] === true;
     return {
-        count: countOf(node),
         open,
         label: t("panel.children", {count: countOf(node)}),
-        icons: [...new Set(node.children.map((child) => child.item.icon ?? "i-lucide-bot"))],
-        waiting: node.item.childWaiting === true,
         attrs: {"data-panel-children": ""},
         ...(open ? {controls: listId(node.item.id)} : {}),
     };
@@ -188,24 +197,20 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
 </script>
 
 <template>
-    <div class="acv-panel" data-agent-session-panel>
-        <div class="acv-panel__search">
+    <div class="acv-panel" :class="{'is-embedded': props.embedded}" data-agent-session-panel>
+        <div v-if="!props.embedded" class="acv-panel__search">
             <AgentListSearch :model-value="props.query" :placeholder="t('panel.searchHint')" :label="t('panel.search')" data-panel-search @update:model-value="emit('update:query', $event)">
                 <template #suffix>
-                    <DropdownMenu :items="filterItems" align="end" @select="onFilter">
-                        <span class="acv-panel__filter">
-                            <IconButton icon-class="i-lucide-list-filter" size="xs" :class="{'acv-panel__filter-on': activeFilters.length > 0}" :title="t('panel.filter')" :aria-label="t('panel.filter')" data-panel-filter />
-                            <span v-if="activeFilters.length > 0" class="acv-panel__filter-count" data-panel-filter-count>{{ activeFilters.length }}</span>
-                        </span>
-                    </DropdownMenu>
+                    <AgentPanelFilter :items="filterItems" :active="activeFilters.length" @select="onFilter" />
                 </template>
             </AgentListSearch>
             <IconButton icon-class="i-lucide-square-pen" size="sm" :title="t('panel.create')" :aria-label="t('panel.create')" data-panel-create @click="emit('action', {type: 'session.create'})" />
         </div>
-        <div class="acv-panel__list">
-            <!-- 宿主放在会话列表前面的东西（“会话”视图的按 bot 分组），与列表一起滚。 -->
-            <slot name="lead" />
-            <h3 v-if="props.listTitle !== null" class="acv-panel__list-title" data-panel-list-title>{{ props.listTitle }}</h3>
+        <component :is="sectioned ? AgentListSection : 'div'" v-bind="sectioned ? {title: t('hub.plain'), count: rows.length, open: sectionOpen, 'onUpdate:open': (open: boolean) => (sectionOpen = open)} : {class: 'acv-panel__list'}">
+            <template v-if="sectioned" #tools>
+                <AgentPanelFilter :items="filterItems" :active="activeFilters.length" @select="onFilter" />
+                <IconButton icon-class="i-lucide-square-pen" size="xs" :title="t('panel.create')" :aria-label="t('panel.create')" data-panel-create @click="emit('action', {type: 'session.create'})" />
+            </template>
             <p v-if="props.error !== null" class="acv-panel__empty" role="alert">{{ props.error }}</p>
             <p v-if="props.error === null && props.items.length === 0" class="acv-panel__empty">{{ props.loading ? t("panel.loading") : t("panel.empty") }}</p>
             <template v-for="(node, index) in rows" :key="node.item.id">
@@ -213,17 +218,17 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
                     class="acv-panel__row"
                     :class="{'acv-panel__row--earlier': index > 0 && index === firstEarlier}"
                     :title="node.item.title || t('header.untitled')"
-                    :time="formatListTime(node.item.updatedAt, props.now, locale)"
+                    :time="formatRowTime(node.item.updatedAt, props.now, locale)"
                     :icon="node.item.icon"
                     :icon-title="node.item.iconTitle"
-                    :status="node.item.status"
-                    :lit="childLit(node) || undefined"
-                    :summary="node.item.description || node.item.iconTitle"
+                    :status="childLit(node) ? 'waiting' : node.item.status"
+                    strong
+                    :host="node.item.host ?? null"
+                    :summary="node.item.description"
                     :unread="node.item.unread"
                     :current="node.item.id === props.selectedId"
                     :archived="node.item.archived"
                     :dimmed="node.item.dimmed"
-                    :compact="!isToday(node.item.updatedAt, props.now)"
                     :crew="crewOf(node)"
                     data-panel-row
                     :data-session="node.item.id"
@@ -248,12 +253,18 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
                         :selected-id="props.selectedId"
                         :expanded="record"
                         :label="node.item.title || t('header.untitled')"
+                        :now="props.now"
+                        :level="1"
                         @select="emit('action', {type: 'session.select', sessionId: $event})"
                         @toggle="toggle"
                     />
                 </Collapsible>
             </template>
-        </div>
+        </component>
+        <Teleport v-if="props.embedded && props.solo && props.toolsTarget !== null" :to="props.toolsTarget">
+            <AgentPanelFilter :items="filterItems" :active="activeFilters.length" @select="onFilter" />
+            <IconButton icon-class="i-lucide-square-pen" size="xs" :title="t('panel.create')" :aria-label="t('panel.create')" data-panel-create @click="emit('action', {type: 'session.create'})" />
+        </Teleport>
     </div>
 </template>
 
@@ -274,55 +285,27 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
     padding: 6px 8px;
 }
 
-.acv-panel__filter-on {
-    color: var(--accent-text);
-}
-
-.acv-panel__filter {
-    position: relative;
-    display: inline-flex;
-}
-
-.acv-panel__filter-count {
-    position: absolute;
-    top: -3px;
-    right: -3px;
-    min-width: 14px;
-    height: 14px;
-    padding: 0 3px;
-    border-radius: 7px;
-    background: var(--accent-main);
-    color: var(--text-inverse);
-    font-size: var(--text-2xs);
-    line-height: 14px;
-    text-align: center;
-    pointer-events: none;
-}
-
 .acv-panel__list {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 2px;
     min-height: 0;
     overflow: auto;
     padding: 2px 8px 10px;
 }
 
-.acv-panel__row {
-    flex-shrink: 0;
+.acv-panel.is-embedded {
+    height: auto;
+}
+
+.is-embedded .acv-panel__list {
+    flex: none;
+    overflow: visible;
+    padding: 4px 8px 10px;
 }
 
 .acv-panel__row--earlier {
     margin-top: 8px;
-}
-
-.acv-panel__list-title {
-    margin: 0;
-    padding: 10px 8px 4px;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
 }
 
 .acv-panel__empty {

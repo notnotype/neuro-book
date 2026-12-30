@@ -30,16 +30,15 @@ describe("AgentSessionList 的行（验收 26）", () => {
         expect(rows[0]!.text()).toContain("这本书讲了什么？");
         expect(rows[0]!.text()).toContain("3 轮 · 图当目录");
         expect(rows[0]!.text()).toContain("09:07");
-        expect(rows[1]!.text()).toContain("运行中");
-        // 读屏只读一遍“运行中”：徽章外那一圈不另给名字。截断的标题悬停时看得到全文。
-        expect(rows[1]!.findAll("[role='img'], [aria-label]")).toHaveLength(0);
+        // 状态画成右端的一枚灯，名字给读屏，而且只读一遍。截断的标题悬停时看得到全文。
+        expect(rows[1]!.findAll("[role='img']").map((node) => node.attributes("aria-label"))).toEqual(["运行中"]);
         expect(rows[0]!.get("[data-row-title]").attributes("title")).toBe("这本书讲了什么？");
         expect(rows[2]!.text()).toContain("昨天");
-        expect(rows[2]!.text()).toContain("读到 38.12，早于你现在的位置");
+        expect(view.text()).toContain("读到 38.12，早于你现在的位置");
         expect(rows[3]!.text()).toContain("未命名会话");
-        expect(rows[3]!.text()).toContain("已中断");
+        expect(rows[3]!.get("[role='img']").attributes("aria-label")).toBe("已中断");
         expect(rows[4]!.text()).toContain("3月2日");
-        expect(rows[4]!.text()).toContain("出错");
+        expect(rows[4]!.get("[role='img']").attributes("aria-label")).toBe("出错");
         expect(view.get("ul").attributes("role")).toBe("list");
     });
 

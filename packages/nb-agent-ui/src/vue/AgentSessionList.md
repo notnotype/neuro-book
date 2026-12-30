@@ -12,8 +12,8 @@
 纵向排列，高度随父容器，宽度不设下限：260px 的左栏与 390px 手机上的下拉里都不横向溢出。
 
 - 标题行（`header` 为 true 时）：左边标题，右边“新建会话”图标按钮。
-- 列表：每行一个 [`AgentSessionRow`](AgentSessionRow.md)，按最近活动从新到旧。今天的两行：标题与时间，下面是宿主给的说明、提醒（`note`，提醒色小字，悬停看全文）与状态；更早的一行。
-- 等用户的整行亮起；选中的行是微微抬起的一张纸，标 `aria-current="true"`。
+- 列表：每行一个 [`AgentSessionRow`](AgentSessionRow.md)，按最近活动从新到旧。标题后面淡写宿主给的说明，右端是时间与状态灯；有提醒（`note`）时行下另起一句提醒色小字，悬停看全文。
+- 等用户的行亮起；选中的行是一片柔底，标 `aria-current="true"`。
 - 列表在 `ScrollArea` 里纵向滚动。
 
 ## 状态
@@ -42,7 +42,7 @@
 type AgentSessionListItem = {
     id: string;
     title: string;                 // 空串时显示“未命名会话”
-    description?: string;          // 第二行的补充说明
+    description?: string;          // 标题后面淡写的补充说明
     updatedAt: number;             // 最近活动的时刻（毫秒）
     status: "idle" | "running" | "waiting" | "interrupted" | "error";   // 宿主按自己的状态映射
     note?: {text: string; icon?: string};                   // 提醒，图标缺省 i-lucide-circle-alert

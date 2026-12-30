@@ -71,6 +71,8 @@ export interface ChatTrees {
     handle(contact: string, action: MessagesTreeAction, host: ChatTreesHost): void;
     /** 名单搜索框有字时临时跟踪全部有聊天的 Bot，清空后回到持久化展开态。画着两份名单时各搜各的，按 `surface` 分开记。 */
     setSearchQuery(query: string, surface?: string): void;
+    /** 哪一份名单只看着这一位（会话枢纽的窄轨）：她收着也照样跟着聊天与活，不改记住的展开状态；null 是不只看谁。 */
+    setFocus(contact: string | null, surface: string): void;
     dispose(): void;
 }
 
@@ -89,6 +91,9 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
          * 正在搜的名单：词，与搜索期间用户手动切换某 Bot 展开、收起的临时覆盖。换词或清空后覆盖作废，不污染持久化展开态（B3）。
          */
         const searches = ref<ReadonlyMap<string, {readonly needle: string; readonly open: ReadonlyMap<string, boolean>}>>(new Map());
+        const focuses = ref<ReadonlyMap<string, string>>(new Map());
+        /** 要跟着聊天与活的：展开着的，加上被只看着的。 */
+        const watched = computed(() => new Set([...open.value, ...focuses.value.values()]));
         const creating = ref<ReadonlySet<string>>(new Set());
         const problems = ref<ReadonlyMap<string, string>>(new Map());
         let disposed = false;
@@ -149,7 +154,7 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
         const following = new Map<string, () => void>();
         watch(() => {
             const keys = new Set<string>();
-            for (const key of open.value) if (find(key)?.provider.chatty === true) keys.add(key);
+            for (const key of watched.value) if (find(key)?.provider.chatty === true) keys.add(key);
             if (searches.value.size > 0) for (const key of allChattyKeys()) keys.add(key);
             return [...keys].sort().join("\n");
         }, (joined) => {
@@ -164,7 +169,7 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                 if (found !== null && !following.has(key)) following.set(key, found.provider.chats.follow(found.id));
             }
         }, {immediate: true});
-        const roots = computed(() => [...open.value].flatMap((key) => {
+        const roots = computed(() => [...watched.value].flatMap((key) => {
             const found = find(key);
             return found === null ? [] : found.provider.chats.of(found.id).items.map((chat) => chat.sessionId);
         }).join("\n"));
@@ -252,7 +257,7 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
             treeOf: (plugin, provider, contact, surface = MAIN_SURFACE) => {
                 if (!provider.chatty) return null;
                 const key = contactKey({plugin, id: contact.id});
-                const isOpen = open.value.has(key);
+                const isOpen = open.value.has(key) || focuses.value.get(surface) === key;
                 const search = searches.value.get(surface);
                 const needle = search?.needle ?? "";
                 // 收着且不在搜索时不读聊天：名单每次重画不必把每个联系人的树都算一遍。
@@ -369,6 +374,13 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                 if (needle === "") next.delete(surface);
                 else next.set(surface, {needle, open: new Map()});
                 searches.value = next;
+            },
+            setFocus: (contact, surface) => {
+                if ((focuses.value.get(surface) ?? null) === contact) return;
+                const next = new Map(focuses.value);
+                if (contact === null) next.delete(surface);
+                else next.set(surface, contact);
+                focuses.value = next;
             },
             dispose: () => {
                 disposed = true;

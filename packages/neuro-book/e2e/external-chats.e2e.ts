@@ -271,6 +271,10 @@ test("旧的外部对话和会话排在一起：只有引擎图标，列出来�
     };
     await expect(row("钟声的伏笔")).toHaveCount(1);
     await expect(row("雾港的航线")).toHaveCount(1);
+    // 每一行标出由谁托管，列出它们时两家的进程都没有收到开场或续接。
+    await expect(row("钟声的伏笔").getByRole("img", {name: "Codex 托管"})).toBeVisible();
+    await expect(row("雾港的航线").getByRole("img", {name: "Antigravity 托管"})).toBeVisible();
+    expect(await started()).toEqual(before);
     // 没有旧的独立入口。
     await expect(page.locator("[data-tool-view='nbook.agent.external-chats']")).toHaveCount(0);
 

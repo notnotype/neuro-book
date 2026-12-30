@@ -307,17 +307,17 @@ describe("AgentMessagesList", () => {
         await wrapper.get("[data-messages-search] input").setValue(value);
     };
 
-    it("一个 bot 一行：第二行有 status 写它，没有写最后一句话，都没有写还没有消息；等用户的整行亮；未读数；选中的行；没有“Bot / 会话”两个标签", () => {
+    it("一个 bot 一行：status 或最后一句话在悬停提示里；等用户的整行亮；未读数；选中的行；没有“Bot / 会话”两个标签", () => {
         const wrapper = list(SECTIONS);
         const rows = wrapper.findAll("[data-messages-contact]");
-        expect(rows.map((row) => row.find("[data-row-summary]").text())).toEqual(["这周的简报写好了。", "等你点头：查霜降的旧俗", "在做 3 件事"]);
+        expect(rows.map((row) => row.get("[data-row-title]").attributes("title")!.split("\n")[1])).toEqual(["这周的简报写好了。", "等你点头：查霜降的旧俗", "在做 3 件事"]);
         expect(wrapper.findAll(".is-waiting [data-messages-contact]").map((row) => row.attributes("data-messages-contact"))).toEqual(["nbook.bots/vega"]);
         expect(rows.map((row) => row.find("[data-row-count]").exists())).toEqual([true, false, false]);
         expect(rows[0]!.get("[data-row-unread]").text()).toMatch(/^\d+ 条未读$/u);
         expect(rows[0]!.attributes("aria-current")).toBe("true");
         expect(wrapper.find("[role='tablist'], [data-messages-tab], [data-messages-nav]").exists()).toBe(false);
         const quiet = list([{key: "a", state: {kind: "ready"}, contacts: [{key: "a/x", name: "安静", unread: null, activity: "idle", last: null}]}]);
-        expect(quiet.get("[data-row-summary]").text()).toBe("还没有消息");
+        expect(quiet.get("[data-row-title]").attributes("title")).toBe("安静");
     });
 
     it("bot 行的头像：取不出来时写名字的第一个字；换了地址再取，换回取不出来过的那个地址时也重新取", async () => {
@@ -326,7 +326,7 @@ describe("AgentMessagesList", () => {
         const row = () => wrapper.get("[data-messages-contact]");
         expect(row().get("img").attributes("src")).toBe("/avatar/lyra?v=p");
         await row().get("img").trigger("error");
-        expect([row().find("img").exists(), row().get(".acv-badge__initial").text()]).toEqual([false, "星"]);
+        expect([row().find("img").exists(), row().get(".acv-row__initial").text()]).toEqual([false, "星"]);
         await wrapper.setProps({sections: at("/avatar/lyra?v=u")});
         expect(row().get("img").attributes("src")).toBe("/avatar/lyra?v=u");
         await wrapper.setProps({sections: at("/avatar/lyra?v=p")});
@@ -848,7 +848,7 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
 
 describe("不归任何联系人的对话（AgentMessagesChatRow.md）", () => {
     const LOOSE: MessagesLooseChat[] = [
-        {id: "chat-old", title: "旧稿的伏笔", icon: "i-lucide-rocket", source: "Antigravity", at: NOW - 90_000, activity: "idle", unread: false, deletable: true},
+        {id: "chat-old", title: "旧稿的伏笔", icon: "i-lucide-rocket", source: "Antigravity", host: {key: "antigravity", label: "Antigravity 托管", icon: {kind: "class", name: "i-lucide-rocket"}}, at: NOW - 90_000, activity: "idle", unread: false, deletable: true},
         {id: "chat-new", title: "", icon: "i-lucide-square-terminal", source: "Codex", at: NOW - 10_000, activity: "waiting", unread: true},
     ];
     const pinned: MessagesContactSection[] = [{...SECTIONS[0]!, contacts: SECTIONS[0]!.contacts.map((contact, index) => (index === 0 ? {...contact, pinnedAt: 1} : contact))}];
@@ -864,11 +864,11 @@ describe("不归任何联系人的对话（AgentMessagesChatRow.md）", () => {
         other.unmount();
     });
 
-    it("一行写标题与来源，等用户的不写字只亮起，没看过的画一个点；开着的那一场标当前；搜索按标题筛", async () => {
+    it("一行写标题、标出由谁托管，等用户的不写字只亮起，没看过的画一个点；开着的那一场标当前；搜索按标题筛", async () => {
         const wrapper = open({selectedSession: "chat-old"});
         const row = (id: string): HTMLElement => $(`[data-messages-chat-row="${id}"]`)!;
         expect(row("chat-old").textContent).toContain("旧稿的伏笔");
-        expect(row("chat-old").textContent).toContain("Antigravity");
+        expect(row("chat-old").querySelector("[data-session-host]")!.getAttribute("aria-label")).toBe("Antigravity 托管");
         expect(row("chat-new").textContent).toContain("未命名会话");
         expect(row("chat-new").textContent).not.toContain("等你处理");
         expect(row("chat-new").querySelector("[role='img']")!.getAttribute("aria-label")).toBe("等你处理");

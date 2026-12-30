@@ -1,4 +1,7 @@
 {
+    "hosts": {
+        "label": "{{name}} 托管"
+    },
     "settings": {
         "statusLine": {
             "title": "对话状态栏",
@@ -825,10 +828,7 @@
             "title": "对话"
         },
         "session-groups": {
-            "title": "普通会话"
-        },
-        "bot-sessions": {
-            "title": "Bot 对话"
+            "title": "会话"
         }
     },
     "viewContainers": {

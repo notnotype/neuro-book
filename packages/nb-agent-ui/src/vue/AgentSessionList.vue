@@ -6,7 +6,7 @@
  */
 import {Button, EmptyState, IconButton, Spinner} from "@notnotype/nb-ui/components";
 
-import {formatListTime, isToday} from "../format";
+import {formatListTime} from "../format";
 import type {AgentLocale, AgentSessionListItem, AgentSessionListState, AgentViewAction} from "../types";
 import AgentSessionRow from "./AgentSessionRow.vue";
 import {provideAgentText} from "./text";
@@ -63,27 +63,24 @@ function label(key: LabelKey): string {
             <!-- list-style: none 时 Safari 会丢掉列表语义，role 写明。 -->
             <ul role="list" class="acv-sessions__list">
                 <li v-for="item in props.items" :key="item.id">
-                    <!-- 有提醒的不收成一行：提醒要看得到。 -->
                     <AgentSessionRow
                         :title="item.title === '' ? label('untitled') : item.title"
                         :time="formatListTime(item.updatedAt, props.now, locale)"
                         :icon="item.icon"
                         :icon-title="item.iconTitle"
                         :status="item.status"
-                        :summary="item.description || item.iconTitle"
+                        :aside="item.description"
+                        :host="item.host ?? null"
                         :unread="item.unread"
                         :current="item.id === props.selectedId"
                         :archived="item.archived"
-                        :compact="item.note === undefined && !isToday(item.updatedAt, props.now)"
                         :data-session="item.id"
                         @click="emit('action', {type: 'session.select', sessionId: item.id})"
                     >
-                        <template #note>
-                            <span v-if="item.note" class="acv-sessions__note" :title="item.note.text">
-                                <span :class="item.note.icon ?? 'i-lucide-circle-alert'" class="acv-sessions__note-icon" aria-hidden="true" /><span class="acv-sessions__note-text">{{ item.note.text }}</span>
-                            </span>
-                        </template>
                     </AgentSessionRow>
+                    <p v-if="item.note" class="acv-sessions__note" :title="item.note.text">
+                        <span :class="item.note.icon ?? 'i-lucide-circle-alert'" class="acv-sessions__note-icon" aria-hidden="true" /><span class="acv-sessions__note-text">{{ item.note.text }}</span>
+                    </p>
                 </li>
             </ul>
         </div>
@@ -127,14 +124,16 @@ function label(key: LabelKey): string {
     padding: 0 6px 8px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
 }
 
+/* 提醒另起一行，与标题对齐。 */
 .acv-sessions__note {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 4px;
     min-width: 0;
+    margin: 0;
+    padding: 0 8px 4px 47px;
     font-size: var(--text-2xs);
     color: var(--status-warning);
 }

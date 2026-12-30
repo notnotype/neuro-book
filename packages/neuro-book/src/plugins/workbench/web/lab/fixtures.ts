@@ -50,7 +50,7 @@ export const fixtures: LabFixture[] = [
                 {id: "view-head", label: "标题区：右栏的视图接管面板头（左、中、右三列）", input: {props: base}},
                 {id: "ide-right-ia", label: "完整 IDE 工作台实景：默认单视图极简右栏、本章剧情对称分屏、迁入多视图两层分离与底栏工作流 DAG", input: {props: base}},
                 {id: "ide-right-ia-english", label: "Full IDE Workbench (English): slim single-view right bar, chapter split, two-tier right header & workflow DAG", input: {props: base}},
-                {id: "ide-unified-sessions", label: "完整 IDE 工作台：右栏“会话”里上面是 Bot、下面是普通会话，点一场回到“对话”接着聊", input: {props: base}},
+                {id: "ide-unified-sessions", label: "完整 IDE 工作台：右栏“会话”是极密的一棵树，写着由谁托管，右缘窄轨换看哪些；旁边停着资源管理器", input: {props: base}},
                 {id: "scene-topbar-plan-a", label: "场景模式 · 顶栏方案 A：6 景含扮演全展、左岛收起钮与底栏设置、8px 按章节自动与无底槽浮纸切换", input: {props: base}},
                 {id: "scene-topbar-plan-a-collapsed", label: "场景模式 · 左栏收起：主区左上角自然露出展开钮，顶栏左上清爽留给《星瑕》", input: {props: base}},
                 {id: "scene-topbar-plan-a-ide", label: "IDE 模式 · 无底槽浮纸模式切换 + 完整三座岛与活动栏底设置齿轮", input: {props: base}},

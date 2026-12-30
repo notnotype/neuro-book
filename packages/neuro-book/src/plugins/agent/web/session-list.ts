@@ -16,8 +16,9 @@ import {externalRuntimes} from "../shared/external-chats";
 import type {ChatItem} from "../shared/external-chats";
 import type {ActivityItem, agentSessionsContract, ListedSession} from "../shared/remote";
 import {EXTERNAL_RUNTIME_META} from "./external-chats";
-import {externalStatus} from "./external-conversations";
+import {EXTERNAL_CHAT_ICON, externalStatus} from "./external-conversations";
 import type {ExternalConversations} from "./external-conversations";
+import type {HostMark} from "./host-marks";
 
 export interface SessionListStore {
     readonly items: ComputedRef<readonly AgentSessionListItem[]>;
@@ -53,6 +54,8 @@ export function createSessionList(options: {
     readonly now: () => number;
     /** 外部对话；不给时只有内置会话。 */
     readonly external?: ExternalConversations;
+    /** 由谁托管的小标；不给时没有。 */
+    readonly hostMark?: HostMark;
 }): SessionListStore {
     const entries = shallowRef<readonly ListedSession[]>([]);
     const query = ref("");
@@ -107,7 +110,8 @@ export function createSessionList(options: {
         const hidden = new Set(all
             .filter((entry) => entry.parent !== undefined && !byId.has(entry.parent))
             .flatMap((entry) => [entry.id, ...descendants(entry.id)]));
-        const {external} = options;
+        const {external, hostMark} = options;
+        const hosted = (tail: ChatItem | null) => (hostMark === undefined ? {} : {host: hostMark(tail?.runtime ?? null)});
         const kept = (...ids: readonly string[]) => selectedProfiles.value.size === 0 || ids.some((id) => selectedProfiles.value.has(id));
         const matches = (entry: SessionIndexEntry) => kept(entry.profile, ...engineFilter(external?.tailOf(entry.id)))
             && (needle === "" || `${entry.title ?? ""}\n${entry.description ?? ""}`.toLowerCase().includes(needle));
@@ -138,7 +142,8 @@ export function createSessionList(options: {
                     ...(entry.description === null ? {} : {description: entry.description}),
                     updatedAt: latest,
                     status: tail === null || activity.has(entry.id) ? listStatus(activity.get(entry.id)) : externalStatus(tail),
-                    ...(meta !== null ? {icon: meta.icon} : profile?.icon === undefined ? {} : {icon: profile.icon}),
+                    ...(profile?.icon === undefined ? {} : {icon: profile.icon}),
+                    ...hosted(tail),
                     iconTitle: meta?.name ?? profile?.name ?? entry.profile,
                     ...(external?.sessionUnread(entry.id) === true ? {unread: true} : {}),
                     ...(entry.archived ? {archived: true} : {}),
@@ -154,7 +159,8 @@ export function createSessionList(options: {
                 ...(scope.value === "all" && chat.project?.name != null ? {description: chat.project.name} : {}),
                 updatedAt: chat.updatedAt,
                 status: externalStatus(chat),
-                icon: EXTERNAL_RUNTIME_META[chat.runtime].icon,
+                icon: EXTERNAL_CHAT_ICON,
+                ...hosted(chat),
                 iconTitle: EXTERNAL_RUNTIME_META[chat.runtime].name,
                 deletable: true,
                 ...(chat.archived ? {archived: true} : {}),

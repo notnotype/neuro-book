@@ -1,16 +1,10 @@
 <script lang="ts">
-/** 第二行右端的展开钮：下面收着几项、是哪几家。 */
+/** 行首的展开箭头：下面收着什么、开着没有。 */
 export type AgentSessionRowCrew = {
-    /** 还没读到时为 null，不写数。 */
-    readonly count: number | null;
     readonly open: boolean;
-    /** 读屏名。 */
+    /** 读屏名，也是悬停提示。 */
     readonly label: string;
-    /** 至多画三枚小徽章。 */
-    readonly icons?: readonly string[];
     readonly controls?: string;
-    /** 下面有在等用户的。 */
-    readonly waiting?: boolean;
     /** 落在按钮上的 `data-*`。 */
     readonly attrs?: Readonly<Record<string, string>>;
 };
@@ -18,12 +12,13 @@ export type AgentSessionRowCrew = {
 
 <script setup lang="ts">
 /**
- * 名单里的一行（同名 .md）：会话面板、会话列表、Bot 与对话的混排名单都用它，徽章、标题、时间才在同一条纵轴上。纯展示，点击由调用方在打开按钮上接。
+ * 名单里的一行（同名 .md）：Bot、它名下的聊天与活、普通会话和子代理都用它，28px 一行。纯展示，点击由调用方在打开按钮上接。
  */
 import {computed, useAttrs} from "vue";
 
-import type {AgentSessionListItem} from "../types";
-import AgentSessionBadge from "./AgentSessionBadge.vue";
+import type {AgentHostView, AgentSessionListItem} from "../types";
+import AgentHostMark from "./AgentHostMark.vue";
+import AgentSessionLamp from "./AgentSessionLamp.vue";
 import {useAgentText} from "./text";
 
 defineOptions({inheritAttrs: false});
@@ -35,27 +30,31 @@ const props = withDefaults(defineProps<{
     icon?: string;
     avatar?: string | null;
     initial?: string | null;
-    /** 徽章的悬停说明（Profile、引擎的名字）。 */
+    /** 行首图标的悬停说明（Profile 的名字）。 */
     iconTitle?: string;
+    /** 由谁托管；不给时这一列空着。 */
+    host?: AgentHostView | null;
     status?: AgentSessionListItem["status"];
-    /** 整行亮起：自己或下面收着的在等用户。不给时按 `status`；下面展开着、由那一行自己亮时给 false，一次等待只亮一行。 */
+    /** 这一行亮起；不给时按 `status`。收着、下面有在等的给 true，下面展开着由那一行自己亮时给 false，一次等待只亮一行。 */
     lit?: boolean;
+    /** 补充说明：只进悬停提示，行上不写。 */
     summary?: string;
-    /** 第二行的话已经说了在做什么：不再写状态名。 */
-    stated?: boolean;
+    /** 标题后面淡写的一句；放不下就截掉。 */
+    aside?: string;
     unread?: boolean;
     unreadLabel?: string;
-    /** 未读几条：不写在行上，写在未读点的 `data-row-count` 上，读屏名由 `unreadLabel` 说。 */
     count?: number;
     current?: boolean;
     archived?: boolean;
     dimmed?: boolean;
-    /** 昨天及更早：只画一行。 */
-    compact?: boolean;
     crew?: AgentSessionRowCrew | null;
-    /** 名字加重（Bot）。 */
+    /** 第几层：每层往里缩一格。 */
+    level?: number;
+    /** 名字用正文色（Bot、父会话）。 */
     strong?: boolean;
-}>(), {icon: undefined, avatar: null, initial: null, iconTitle: undefined, status: "idle", lit: undefined, summary: "", stated: false, unread: false, unreadLabel: undefined, count: 0, current: false, archived: false, dimmed: false, compact: false, crew: null, strong: false});
+    /** 从别处指过来的那一行。 */
+    highlight?: boolean;
+}>(), {icon: "i-lucide-message-circle", avatar: null, initial: null, iconTitle: undefined, host: null, status: "idle", lit: undefined, summary: "", aside: "", unread: false, unreadLabel: undefined, count: 0, current: false, archived: false, dimmed: false, crew: null, level: 0, strong: false, highlight: false});
 
 const emit = defineEmits<{"toggle-crew": []; "avatar-error": [event: Event]}>();
 const slots = defineSlots<{
@@ -63,7 +62,7 @@ const slots = defineSlots<{
     mark?(): unknown;
     /** 打开按钮里只给读屏的补充。 */
     note?(): unknown;
-    /** 悬停时占时间位置的操作。 */
+    /** 悬停时占时间与灯那一段的操作。 */
     ops?(): unknown;
 }>();
 
@@ -72,57 +71,38 @@ const attrs = useAttrs();
 /** `class` 落在整行上，其余（`data-*`、事件）落在打开按钮上。 */
 const rowAttrs = computed(() => ({class: attrs.class, style: attrs.style as string | undefined}));
 const openAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([key]) => key !== "class" && key !== "style")));
-
-/** 等用户的那种不写字，由整行的亮与圈说；读屏名写在圈上。 */
-const word = computed(() => (props.status === "idle" || props.status === "waiting" || (props.stated && !props.compact) ? null : t(`panel.state.${props.status}`)));
-const badgeTitle = computed(() => [props.iconTitle, props.status === "waiting" ? t("panel.state.waiting") : ""].filter((part) => part !== undefined && part !== "").join(" · ") || undefined);
-const crewIcons = computed(() => (props.crew?.icons ?? []).slice(0, props.compact ? 2 : 3));
-/** 展开钮与打开按钮并列、盖在上面，所以要在行里给它留出同样宽的一块。 */
-const crewWidth = computed(() => (props.crew === null ? 0 : (props.crew.count === null ? 21 : 24 + String(props.crew.count).length * 8) + (crewIcons.value.length === 0 ? 0 : 5 + 11 * crewIcons.value.length)));
+const hint = computed(() => (props.summary === "" ? props.title : `${props.title}\n${props.summary}`));
 </script>
 
 <template>
     <div
         v-bind="rowAttrs"
         class="acv-row"
-        :class="{'is-current': props.current, 'is-waiting': props.lit ?? props.status === 'waiting', 'is-unread': props.unread, 'is-archived': props.archived, 'is-dimmed': props.dimmed, 'is-compact': props.compact, 'is-strong': props.strong, 'has-ops': slots.ops !== undefined}"
+        :class="{'is-current': props.current, 'is-waiting': props.lit ?? props.status === 'waiting', 'is-unread': props.unread, 'is-archived': props.archived, 'is-dimmed': props.dimmed, 'is-strong': props.strong, 'is-highlight': props.highlight, 'has-ops': slots.ops !== undefined}"
+        :style="{'--acv-row-level': props.level}"
         :data-row-status="props.status"
+        :data-row-level="props.level"
     >
         <button type="button" class="acv-row__open nb-ui-focus-ring-inset" :aria-current="props.current ? 'true' : undefined" v-bind="openAttrs">
-            <span class="acv-row__slot">
-                <Transition name="acv-row-fade">
-                    <span v-if="props.unread" class="acv-row__dot" data-row-unread :data-row-count="props.count > 0 ? props.count : undefined"><span class="sr-only">{{ props.unreadLabel ?? t("panel.unread") }}</span></span>
-                </Transition>
+            <span class="acv-row__lead" :title="props.iconTitle">
+                <img v-if="props.avatar !== null" :src="props.avatar" alt="" class="acv-row__avatar" @error="emit('avatar-error', $event)">
+                <span v-else-if="props.initial !== null" class="acv-row__avatar acv-row__initial" aria-hidden="true">{{ props.initial }}</span>
+                <span v-else :class="props.icon" class="acv-row__icon" aria-hidden="true" />
             </span>
-            <span class="acv-row__badge" :title="badgeTitle">
-                <AgentSessionBadge :icon="props.icon" :avatar="props.avatar" :initial="props.initial" :status="props.status" :status-label="props.status === 'waiting' ? t('panel.state.waiting') : null" :size="props.compact ? 'sm' : 'md'" @avatar-error="emit('avatar-error', $event)" />
-            </span>
-            <span class="acv-row__body">
-                <span class="acv-row__line">
-                    <span class="acv-row__title" :title="props.title" data-row-title>{{ props.title }}</span>
-                    <slot name="mark" />
-                    <template v-if="props.compact">
-                        <span v-if="word !== null" class="acv-row__state" data-row-state>{{ word }}</span>
-                        <span v-if="props.archived" class="acv-row__archived">{{ t("panel.archivedTag") }}</span>
-                        <span v-if="props.crew !== null" class="acv-row__crew-room" :style="{width: `${crewWidth}px`}" />
-                    </template>
-                    <span class="acv-row__time">{{ props.time }}</span>
-                </span>
-                <span v-if="!props.compact" class="acv-row__line acv-row__line--second">
-                    <span v-if="word !== null" class="acv-row__state" data-row-state>{{ word }}</span>
-                    <span class="acv-row__summary" data-row-summary>{{ props.summary }}</span>
-                    <span v-if="props.archived" class="acv-row__archived">{{ t("panel.archivedTag") }}</span>
-                    <span v-if="props.crew !== null" class="acv-row__crew-room" :style="{width: `${crewWidth}px`}" />
-                </span>
-                <slot name="note" />
-            </span>
+            <span class="acv-row__title" :title="hint" data-row-title>{{ props.title }}</span>
+            <slot name="mark" />
+            <span v-if="props.aside !== ''" class="acv-row__aside" data-row-summary>{{ props.aside }}</span>
+            <span v-if="props.archived" class="acv-row__archived">{{ t("panel.archivedTag") }}</span>
+            <slot name="note" />
+            <span class="acv-row__host"><AgentHostMark v-if="props.host !== null" :host="props.host" /></span>
+            <span class="acv-row__time">{{ props.time }}</span>
+            <AgentSessionLamp class="acv-row__lamp" :status="props.status" :unread="props.unread" :unread-label="props.unreadLabel" :count="props.count" />
         </button>
         <button
             v-if="props.crew !== null"
             type="button"
             class="acv-row__crew nb-ui-focus-ring-inset"
-            :class="{'is-open': props.crew.open, 'is-waiting': props.crew.waiting === true && !props.crew.open}"
-            :style="{width: `${crewWidth}px`}"
+            :class="{'is-open': props.crew.open}"
             :aria-expanded="props.crew.open"
             :aria-controls="props.crew.controls"
             :title="props.crew.label"
@@ -130,11 +110,7 @@ const crewWidth = computed(() => (props.crew === null ? 0 : (props.crew.count ==
             data-row-crew
             @click="emit('toggle-crew')"
         >
-            <span v-if="crewIcons.length > 0" class="acv-row__crew-icons" aria-hidden="true">
-                <AgentSessionBadge v-for="(crewIcon, index) in crewIcons" :key="index" :icon="crewIcon" size="2xs" />
-            </span>
-            <span v-if="props.crew.count !== null" class="acv-row__crew-count" aria-hidden="true">{{ props.crew.count }}</span>
-            <span class="i-lucide-chevron-down acv-row__crew-turn" aria-hidden="true" />
+            <span class="i-lucide-chevron-right acv-row__crew-turn" aria-hidden="true" />
             <span class="sr-only">{{ props.crew.label }}</span>
         </button>
         <span v-if="slots.ops !== undefined" class="acv-row__ops"><slot name="ops" /></span>
@@ -143,142 +119,108 @@ const crewWidth = computed(() => (props.crew === null ? 0 : (props.crew.count ==
 
 <style scoped>
 .acv-row {
-    /* 等用户的光：警示色往琥珀提亮，直接淡化警示色在纸面上会发粉发棕。各种底都按透明度叠，同一行放在纸面、浮层上都合适。 */
-    --acv-row-glow: oklch(from var(--status-warning-accent, var(--status-warning)) max(l, 0.72) c max(h, 68));
+    /* 等用户的光：警示色往琥珀提亮，直接淡化警示色在纸面上会发粉发棕。 */
+    --acv-row-glow: oklch(from var(--status-warning-accent, var(--status-warning)) max(l, 0.74) c max(h, 66));
+    --acv-row-inset: calc(var(--acv-row-level, 0) * 20px);
     position: relative;
-    border-radius: 9px;
-    transition: background-color var(--motion-base) var(--ease-layout), box-shadow var(--motion-base) var(--ease-layout);
+    flex-shrink: 0;
+    border-radius: var(--radius-control);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
-.acv-row:hover {
-    background: color-mix(in srgb, var(--text-main) 3.5%, transparent);
+/* 光从右端的灯那里漫出来，到标题前就散尽，整行不铺色。 */
+.acv-row::before {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(110px 32px at calc(100% - 14px) 50%, color-mix(in srgb, var(--acv-row-glow) 17%, transparent), transparent);
+    content: "";
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-base) var(--ease-layout);
 }
 
-/* 等用户：一层很淡的琥珀光，没有描边；不写字、不另占一行。 */
-.acv-row.is-waiting {
-    background: color-mix(in srgb, var(--acv-row-glow) 10%, transparent);
+.acv-row.is-waiting::before {
+    opacity: 1;
 }
 
-.acv-row.is-waiting:hover {
-    background: color-mix(in srgb, var(--acv-row-glow) 14%, transparent);
+.acv-row:not(.is-waiting):hover {
+    background: color-mix(in srgb, var(--text-main) 4%, transparent);
 }
 
-/* 选中：一片柔底，没有描边。 */
 .acv-row.is-current {
-    background: color-mix(in srgb, color-mix(in srgb, var(--status-warning) 30%, var(--text-main)) 6%, transparent);
+    background: color-mix(in srgb, var(--accent-main) 10%, color-mix(in srgb, var(--text-main) 3%, transparent));
 }
 
-.acv-row.is-current.is-waiting {
-    background: color-mix(in srgb, var(--acv-row-glow) 18%, transparent);
+.acv-row.is-highlight {
+    background: var(--accent-bg);
 }
 
 .acv-row__open {
+    position: relative;
     display: flex;
     align-items: center;
     width: 100%;
-    height: 52px;
-    padding: 0 10px 0 0;
+    height: 28px;
+    padding: 0 6px 0 calc(20px + var(--acv-row-inset));
     border: 0;
     border-radius: inherit;
     background: none;
-    color: inherit;
+    color: var(--text-secondary);
     font: inherit;
+    font-size: var(--text-sm);
     text-align: start;
     cursor: pointer;
 }
 
-.is-compact > .acv-row__open {
-    height: 34px;
-}
-
-/* 未读点的固定一格：有没有点，徽章与标题都在原地。 */
-.acv-row__slot {
+.acv-row__lead {
     display: inline-flex;
-    flex: 0 0 14px;
+    flex: 0 0 20px;
     align-items: center;
     justify-content: center;
-}
-
-.acv-row__dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent-main);
-}
-
-.acv-row-fade-enter-active,
-.acv-row-fade-leave-active {
-    transition: opacity var(--motion-fast) var(--ease-layout);
-}
-
-.acv-row-fade-enter-from,
-.acv-row-fade-leave-to {
-    opacity: 0;
-}
-
-/* 单行里的徽章小一号，仍居中在同一格里，标题的起点不变。 */
-.acv-row__badge {
-    display: inline-flex;
-    flex: 0 0 28px;
-    align-items: center;
-    justify-content: center;
-}
-
-.is-archived .acv-row__badge {
-    filter: grayscale(1);
-    opacity: 0.72;
-}
-
-.acv-row__body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-    padding-inline-start: 11px;
-}
-
-.acv-row__line {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
     height: 20px;
+    margin-inline-end: 7px;
 }
 
-.acv-row__line--second {
-    height: 18px;
-    font-size: var(--text-xs);
+.acv-row__icon {
+    width: 14px;
+    height: 14px;
+    color: var(--text-muted);
+}
+
+.acv-row__avatar {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    object-fit: cover;
+}
+
+.acv-row__initial {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-strong);
 }
 
 .acv-row__title {
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-    color: var(--text-main);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.is-compact .acv-row__title {
-    color: var(--text-secondary);
-    font-weight: var(--weight-normal);
-}
-
-.is-strong .acv-row__title {
+.is-strong .acv-row__title,
+.is-current .acv-row__title,
+.is-unread .acv-row__title {
     color: var(--text-main);
-    font-weight: var(--weight-medium);
 }
 
 .is-unread .acv-row__title {
-    color: var(--text-main);
     font-weight: var(--weight-strong);
-}
-
-.is-current .acv-row__title {
-    color: var(--text-main);
 }
 
 .is-archived .acv-row__title,
@@ -286,152 +228,112 @@ const crewWidth = computed(() => (props.crew === null ? 0 : (props.crew.count ==
     color: var(--text-muted);
 }
 
-.acv-row__time {
-    flex-shrink: 0;
-    margin-inline-start: auto;
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    transition: opacity var(--motion-fast) var(--ease-layout);
+.is-archived .acv-row__lead {
+    filter: grayscale(1);
+    opacity: 0.7;
 }
 
-/* 单行里的展开钮排在时间左边：时间占定宽，钮的位置不随日期长短变。 */
-.is-compact .acv-row__time {
-    min-width: 52px;
-    text-align: end;
-}
-
-.acv-row__summary {
-    flex: 1;
+.acv-row__aside {
+    flex: 1 1 0;
     min-width: 0;
+    margin-inline-start: 8px;
     overflow: hidden;
     color: var(--text-muted);
+    font-size: var(--text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.acv-row__state {
-    flex-shrink: 0;
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-}
-
-[data-row-status="running"] .acv-row__state {
-    color: var(--status-info);
-}
-
-[data-row-status="error"] .acv-row__state {
-    color: var(--status-danger);
-}
-
 .acv-row__archived {
     flex-shrink: 0;
-    padding: 0 5px;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--status-warning) 6%, color-mix(in srgb, var(--text-main) 5%, transparent));
+    margin-inline-start: 6px;
     color: var(--text-muted);
     font-size: var(--text-2xs);
-    line-height: 16px;
 }
 
-.acv-row__crew-room {
-    flex-shrink: 0;
-    margin-inline-end: -5px;
+/* 右端三列定宽：托管、时间、灯，上下各行都在同一条竖线上。 */
+.acv-row__host {
+    display: inline-flex;
+    flex: 0 0 16px;
+    margin-inline: auto 0;
+    padding-inline-start: 8px;
+    box-sizing: content-box;
 }
 
-.is-compact .acv-row__crew-room {
-    margin-inline-end: 0;
+.acv-row__time {
+    flex: 0 0 auto;
+    min-width: 42px;
+    padding-inline-start: 4px;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.acv-row__lamp {
+    margin-inline-start: 5px;
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .acv-row__crew {
     position: absolute;
-    right: 5px;
-    bottom: 6px;
+    top: 4px;
+    left: calc(1px + var(--acv-row-inset));
     display: inline-flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: 3px;
+    justify-content: center;
+    width: 20px;
     height: 20px;
-    padding: 0 5px;
+    padding: 0;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--radius-tag);
     background: none;
     color: var(--text-muted);
-    font: inherit;
-    font-size: var(--text-2xs);
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-.is-compact > .acv-row__crew {
-    right: 68px;
-    bottom: 7px;
-}
-
-/* 平时只是一个轻字加箭头，指到才浮出一点底。 */
 .acv-row__crew:hover {
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
-    color: var(--text-secondary);
-}
-
-.acv-row__crew.is-waiting {
-    color: var(--status-warning);
-}
-
-.acv-row__crew-icons {
-    display: inline-flex;
-    margin-inline-end: 2px;
-}
-
-.acv-row__crew-icons > * + * {
-    margin-inline-start: -5px;
-}
-
-.acv-row__crew-count {
-    font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    color: var(--text-main);
 }
 
 .acv-row__crew-turn {
-    flex-shrink: 0;
-    width: 11px;
-    height: 11px;
+    width: 12px;
+    height: 12px;
     transition: transform var(--motion-move) var(--ease-layout);
 }
 
 .acv-row__crew.is-open .acv-row__crew-turn {
-    transform: rotate(180deg);
+    transform: rotate(90deg);
 }
 
-/* 悬停、键盘走到或菜单开着时出现在时间的位置上，时间让位；触屏上一直露着。 */
+/* 悬停、键盘走到或菜单开着时盖在时间与灯的位置上，它们让位；触屏上一直露着。 */
 .acv-row__ops {
     position: absolute;
-    top: 3px;
-    right: 5px;
+    top: 2px;
+    right: 4px;
     display: inline-flex;
     align-items: center;
-    gap: 1px;
     height: 24px;
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
-.is-compact > .acv-row__ops {
-    top: 5px;
-}
-
 .acv-row:hover > .acv-row__ops,
-.acv-row:focus-within > .acv-row__ops,
+.acv-row:has(:focus-visible) > .acv-row__ops,
 .acv-row.is-menu > .acv-row__ops,
 .acv-row__ops:has([data-state="open"]) {
     opacity: 1;
     pointer-events: auto;
 }
 
-.has-ops:hover .acv-row__time,
-.has-ops:focus-within .acv-row__time,
-.has-ops.is-menu .acv-row__time,
-.has-ops:has(> .acv-row__ops [data-state="open"]) .acv-row__time {
+.has-ops:hover :is(.acv-row__time, .acv-row__lamp),
+.has-ops:has(:focus-visible) :is(.acv-row__time, .acv-row__lamp),
+.has-ops.is-menu :is(.acv-row__time, .acv-row__lamp),
+.has-ops:has(> .acv-row__ops [data-state="open"]) :is(.acv-row__time, .acv-row__lamp) {
     opacity: 0;
 }
 
@@ -441,7 +343,7 @@ const crewWidth = computed(() => (props.crew === null ? 0 : (props.crew.count ==
         pointer-events: auto;
     }
 
-    .has-ops .acv-row__time {
+    .has-ops :is(.acv-row__time, .acv-row__lamp) {
         opacity: 0;
     }
 }
