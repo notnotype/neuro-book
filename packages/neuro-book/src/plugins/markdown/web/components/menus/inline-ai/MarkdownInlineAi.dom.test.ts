@@ -244,6 +244,7 @@ describe("改写", () => {
         const {editor} = harness("他掏钱。\n");
         const scroller = document.querySelector<HTMLElement>("body > div")!;
         // happy-dom 没有布局：露出界面的那次滚动由替身挪滚动容器。
+        // test-lint-allow spy: 替身只代替 happy-dom 没有的那次滚动，断言的是滚动位置
         const reveal = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => void (scroller.scrollTop = 268));
         try {
             for (const [touched, after] of [[false, 100], [true, 268]] as const) {
