@@ -300,7 +300,7 @@ const inputLabel = computed(() => {
         <span v-if="row.kind === 'entry' && row.subtitle" class="min-w-0 shrink-[2] truncate text-xs text-[var(--text-muted)]" data-explorer-subtitle>{{ row.subtitle }}</span>
         <span v-if="rootNote" class="shrink-0 truncate text-xs font-normal" data-explorer-mark>{{ rootNote }}</span>
         <span class="ml-auto flex shrink-0 items-center gap-1 pl-1">
-            <span v-if="paper?.chapters != null" class="text-[length:var(--text-xs)] tabular-nums text-[var(--text-muted)]" data-explorer-binder-count>{{ text("tree.binderChapters", {count: paper.chapters}) }}</span>
+            <span v-if="paper?.chapters != null" class="text-[length:var(--text-xs)] font-normal tabular-nums text-[var(--text-muted)]" data-explorer-binder-count>{{ text("tree.binderChapters", {count: paper.chapters}) }}</span>
             <span v-if="age !== null" class="text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)]" data-explorer-meta>{{ age }}</span>
             <!-- 当前对话的会话、Profile：强调色圆点，悬停与读屏是“当前对话”。 -->
             <Tooltip v-if="row.kind === 'entry' && row.current" :text="text('tree.marks.current')">
@@ -400,6 +400,11 @@ const inputLabel = computed(() => {
 
 .explorer-row[data-paper]:is([data-paper="first"], [data-paper="only"]) {
     font-weight: var(--weight-medium);
+}
+
+/* 纸里的章文件比纸名小一号，读起来是“这叠稿子里的”。 */
+.explorer-row[data-paper]:is([data-paper="middle"], [data-paper="last"]) {
+    font-size: var(--text-xs);
 }
 
 .explorer-row[data-explorer-current] {

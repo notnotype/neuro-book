@@ -338,7 +338,7 @@ const headAt = computed(() => {
     color: var(--text-muted);
 }
 
-.plot-nav__tile[data-warning] :is(.plot-nav__icon, .plot-nav__sub),
+.plot-nav__tile[data-warning] .plot-nav__icon,
 .plot-nav__count[data-warning] {
     color: var(--status-warning);
 }
