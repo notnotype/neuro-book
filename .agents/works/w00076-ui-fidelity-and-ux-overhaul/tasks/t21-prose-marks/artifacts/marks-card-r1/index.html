@@ -14,7 +14,9 @@ section{display:flex;flex-direction:column;gap:10px}
 .pane>[data-nbdev-embed]{width:100%;height:100%}
 .pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
 table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
-<section data-nbdev-question="marks-card" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="go:可以，照这样做（推荐）|tweak:有几处要改，附言里写|redo:不对，我在附言里说" data-nbdev-recommend="go">
-<h2>停在名字上的小卡片，可以照着做吗？</h2><p data-nbdev-desc>把鼠标停在正文有浅底的名字上，或用深色条里的“看谁”切换。“此刻知道什么”要等能准确对到正文那一句才做，第一期先显示这一章开头时的情况。</p>
-<div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="proto/index.html" data-height="900" data-title="停在名字上的小卡片"></div></div></div></section>
-</main></body></html>
+<section data-nbdev-question="marks-card-2" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：分两段，先认人，再看此刻知道什么|b:乙：更紧凑，一眼看完（推荐）|mix:混着要或都不对，附言里写" data-nbdev-recommend="b">
+<h2>停在名字上的小卡片，选哪份？</h2><p data-nbdev-desc>把鼠标停在正文有浅底的名字上，或用深色条切不同的人、地点、同名、没填外貌。“此刻知道什么”要等能准确对到正文那一句才做，第一期先显示这一章开头时的情况。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲</button><button type="button" class="tab" role="tab" aria-selected="false">乙</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙"></div></div></div></section>
+</main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "focus-mode-r1",
+    "answerId": "20261230T160952124Z-13ae5095",
+    "artifactVersion": 1,
+    "contentHash": "2a000491daca6e8a0b52a16546f09974357f57d0e43ec939af3b43ebcb6f3af0",
+    "submittedAt": "2026-12-30T16:09:32.850Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "focus-mode": "__other__"
+    },
+    "comments": {
+        "focus-mode": "我感觉这个模式不好用啊。这个专注模式是这么做的吗？让sonnet去模拟用户体验一下。\n还有就是我甚至感觉不如一个禅模式啊。\n当然，无论是专注模式还是禅模式，我们提供给作者的这些功能，比如高亮，对话高亮，以及一些注释、行内注释之类的，都要有吧？"
+    },
+    "note": null
+}

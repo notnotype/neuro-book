@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>书籍信息与设置弹窗</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>书籍信息弹窗：打开动画与左侧目录</title>
 <script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
 <style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
 main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
@@ -14,8 +14,9 @@ section{display:flex;flex-direction:column;gap:10px}
 .pane>[data-nbdev-embed]{width:100%;height:100%}
 .pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
 table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
-<section data-nbdev-question="t20-book-motion" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="go:可以，照这样做（推荐）|calm:动画再收一点，附言里写哪里|more:还可以更出彩，附言里写|redo:不对，我在附言里说" data-nbdev-recommend="go">
-<h2>乙加上翻书动画，可以照着做吗？</h2><p data-nbdev-desc>点左上角的书名，或点深色条里的“重播动画”；想细看就先开“慢放”。再从“书籍信息”换到别的页，看大封面怎么收进左栏。关掉时会原路收回。</p>
-<div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="merged/index.html" data-height="900" data-title="书籍信息弹窗，乙加翻书动画"></div></div></div></section>
-<details data-nbdev-archive><summary>附：要新加的功能（现在还没有后端）</summary><table><tr><td>在写作时改书籍信息</td><td>现在只能在书架改书名、简介、封面和主题色。</td></tr><tr><td>开书契约能读回来改</td><td>现在建完书就没有地方再看整份；已有的书也能补写。</td></tr><tr><td>在写作时开新书</td><td>用模板、和星璃一起、装示例书，建好后直接换过去。</td></tr><tr><td>软件设置里搜得到</td><td>搜“历法”“导出”这类词，直接跳到这本书的对应页。</td></tr></table></details>
-</main></body></html>
+<section data-nbdev-question="t20-book-open" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="flip:翻书：封面翻开，背面就是左栏|letter:展信：折好的信展开|slide:抽书：内容从大封面身后抽出（推荐）|ink:墨染：一滴墨晕开|mix:都不对，附言里写" data-nbdev-recommend="slide">
+<h2>点书名的打开动画，选哪种？</h2><p data-nbdev-desc>在深色条里切翻书、展信、抽书、墨染，点“重播”，想细看先开“慢放”；关掉时原路收回。再把鼠标在左侧目录上下移动，看跟着走的悬停块，“悬停块”可以关掉比较；点“软件设置”看两处是不是一致。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">书籍信息弹窗</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="v3/index.html" data-height="900" data-title="书籍信息弹窗"></div></div></div></section>
+<details data-nbdev-archive><summary>附：左侧目录怎么动</summary><table><tr><td>选中块</td><td>从旧项滑到新项，和软件设置现在的做法一样。</td></tr><tr><td>右边内容</td><td>从选中块移动的方向淡入。</td></tr><tr><td>悬停块</td><td>跟着鼠标走，比选中块浅；刚进来时直接出现在那一项。</td></tr><tr><td>软件设置</td><td>选中项在稿子里从实心主题色换成了浅色块，这样两处才一致。不同意就在附言里说。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

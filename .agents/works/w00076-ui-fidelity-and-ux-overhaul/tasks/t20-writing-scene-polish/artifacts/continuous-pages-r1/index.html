@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>连续滚动的稿面</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-continuous" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：换卷像翻到新的一页（推荐）|b:乙：上下章之间更紧凑|mix:混着要，附言里写|no:不要连续滚动，还是一章一个标签" data-nbdev-recommend="a">
+<h2>正文改成一直往上往下滚，这样还慌吗？选哪份？</h2><p data-nbdev-desc>先在正文里往上往下滚，过章界、过卷界；再新建一章，看它怎么接在上一章后面；随便打几个字。两份都能切成只看一章，也能分屏。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲</button><button type="button" class="tab" role="tab" aria-selected="false">乙</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙"></div></div></div></section>
+<details data-nbdev-archive><summary>附：能不能做（GPT Astra 核对源码后的结论）</summary><table><tr><td>能做</td><td>每个分屏一条稿面，上下章都用现在的编辑器，每章仍是一个文件、各自保存。</td></tr><tr><td>第一期的限制</td><td>同一屏一次只有一章在编辑，点到哪章就写哪章；选中、替换、撤销都不跨章。</td></tr><tr><td>最大的风险</td><td>用中文输入法选字时正好换章，字可能丢或写错章。要先做原型把这一条测稳，再正式做。</td></tr><tr><td>工作量</td><td>按人估算：原型 3 到 5 天，第一期 3 到 5 周。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

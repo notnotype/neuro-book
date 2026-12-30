@@ -14,7 +14,9 @@ section{display:flex;flex-direction:column;gap:10px}
 .pane>[data-nbdev-embed]{width:100%;height:100%}
 .pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
 table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
-<section data-nbdev-question="marks-color" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="soft:淡彩（推荐）|ink:素墨，更安静|bright:彩笺，更鲜明|mix:都不对，我在附言里说" data-nbdev-recommend="soft">
-<h2>正文里的标记用哪种配色？</h2><p data-nbdev-desc>用深色条里的“配色”切三种，再切到“名字和对话很多”看会不会花；“默认、全开、全关”看平时露出多少。名字用浅底，对话用字色，要你看一眼的才画线。右上角的“A”是随手开关。</p>
-<div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="proto/index.html" data-height="900" data-title="正文自动标记的样子"></div></div></div></section>
-</main></body></html>
+<section data-nbdev-question="marks-style-2" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：底色更淡，光标所在那段才足（推荐）|b:乙：底色更明显，物品、地点分得更清|mix:混着要或都不对，附言里写" data-nbdev-recommend="a">
+<h2>正文里自动标记的样子，选哪份？</h2><p data-nbdev-desc>两份各带三种配色，用深色条切。先看“默认”，那是平时的样子；再切到“名字和对话很多”，看会不会花；“全开”会多出重复用词和疑似写错的名字。选了哪份，喜欢里面哪种配色就写在附言里，不写按推荐的那种做。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲</button><button type="button" class="tab" role="tab" aria-selected="false">乙</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙"></div></div></div></section>
+</main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
