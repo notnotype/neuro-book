@@ -22,8 +22,8 @@ updated: 2026-12-30
 | 目录里每章的拍数 | 定：圆环加文字 |
 | 章节操作按钮 | 定：放在目录卡片右上角 |
 | 写作提醒 | 定：行下小字底注，不放在文字上方 |
-| 书籍信息弹窗 | 定乙；四种打开动画待选，左侧目录已加选中块与悬停块（`artifacts/book-info-r1/`） |
-| 动效规范 | 现有规范已覆盖左侧目录切换；补充草稿见 [motion-additions.md](motion-additions.md)，待确认 |
+| 书籍信息弹窗 | **定稿**：乙版面，打开用“抽书”，关闭直接往左上角缩小，有封面用真封面（`artifacts/book-info-r1/v3/`）；真机还原进行中 |
+| 动效规范 | 补充条文 [motion-additions.md](motion-additions.md) 随书籍信息弹窗的实装并进 `design-language.md` |
 | 本章剧情 | 第二轮三稿未过（信息都在一页上，注意力溃散），第三轮一屏只讲一件事，见 [chapter-plot-analysis.md](chapter-plot-analysis.md) |
 | 新建一章 | 否掉提示文字；连续滚动的稿面两稿待选（`artifacts/continuous-pages-r1/`），可行性见 [continuous-pages-feasibility.md](continuous-pages-feasibility.md) |
 | 选中浮条与改写卡 | 两份全新设计都不要，改为**优化现有的行内菜单** |
