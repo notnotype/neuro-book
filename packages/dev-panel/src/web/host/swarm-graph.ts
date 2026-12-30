@@ -1119,10 +1119,14 @@ function makeSwarmTopologyNode(opts: {
         };
     }
 
-    // 5) 非终态下无实拍图的已合入节点 → merged；若执行已完成但尚未合入总装分支，则保留为待合入交付卡（不画合入实线、不收进“已完工”）
+    // 5) 非终态下无实拍图的已合入或工具链节点 → merged（tooling_only 不需合入总装分支，显示“已完成”且不计入待验收）；
+    // 其余已完成但尚未合入总装分支的产品节点保留为待合入交付卡（不画合入实线、不收进“已完工”）
     if (rawTone === "merged") {
         if (node.integrationStatus === "merged") {
             return makeMergedCard(true);
+        }
+        if (node.integrationStatus === "tooling_only") {
+            return makeMergedCard(false);
         }
         return {
             bucket: "colB",

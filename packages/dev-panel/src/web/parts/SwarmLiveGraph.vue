@@ -492,6 +492,16 @@ function shouldShowShortBadge(box: PlacedGraphNode): boolean {
         && !["antigravity", "agy", "claude", "codex", "omp", "gemini", "agent"].includes(sb.toLowerCase());
 }
 
+function onToggleCompletedSquad(ps: PlacedGraphSquad): void {
+    const wasExpanded = ps.squad.expanded;
+    const selectedInside = Boolean(props.selectedId && ps.memberIds.includes(props.selectedId));
+    emit("toggle-squad-standby", ps.id);
+    // N-S1：用户主动点击「收起 N 已完工」时，若当前选中节点属于该组，同步清掉选中态确保立即收起
+    if (wasExpanded && selectedInside) {
+        emit("select", null);
+    }
+}
+
 defineExpose({
     fitAndCenter,
     revealTarget,
@@ -661,7 +671,7 @@ defineExpose({
                             :title="ps.squad.expanded ? '收起本团已完工节点' : '展开本团已完工节点'"
                             :aria-expanded="ps.squad.expanded"
                             :data-toggle-squad-completed="ps.id"
-                            @click.stop="emit('toggle-squad-standby', ps.id)"
+                            @click.stop="onToggleCompletedSquad(ps)"
                         >
                             <span>{{ ps.squad.expanded ? `收起 ${ps.squad.foldedCompletedCount} 已完工` : `展开 ${ps.squad.foldedCompletedCount} 已完工` }}</span>
                         </button>

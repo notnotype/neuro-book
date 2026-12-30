@@ -506,10 +506,23 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
     }
 
     function toggleSquadStandby(squadId: string): void {
+        const targetSquad = layout.value.placedSquads.find((ps) => ps.id === squadId);
+        const isCurrentlyOpen = expandedSquadIds.value.has(squadId) || Boolean(targetSquad?.squad.expanded);
+        const selectedInside = Boolean(selectedId.value && targetSquad?.memberIds.includes(selectedId.value));
         runUserLayoutChange(() => {
             const next = new Set(expandedSquadIds.value);
-            if (next.has(squadId)) next.delete(squadId);
-            else next.add(squadId);
+            if (isCurrentlyOpen) {
+                next.delete(squadId);
+                if (targetSquad) next.delete(targetSquad.squad.baseId);
+                // N-S1：用户主动收起含选中节点的已完工组时，同步清空选中态避免 S4 保护机制阻止收起
+                if (selectedInside && (targetSquad?.squad.foldedCompletedCount ?? 0) > 0) {
+                    selectedId.value = null;
+                    lastSelectedMeta = null;
+                    endedTargetNotice.value = null;
+                }
+            } else {
+                next.add(squadId);
+            }
             expandedSquadIds.value = next;
         });
     }

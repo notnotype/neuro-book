@@ -734,4 +734,134 @@ describe("此刻页（默认活态图谱 + 无遮罩 L2 监视窗 + 清单视图
         await nextTick();
         expect(host.querySelector('[data-testid="swarm-active-strip-count"]')?.textContent).toContain("此刻在动 2 席");
     });
+
+    test("N-S1：选中已完工组内节点后，用户主动点击「收起 N 已完工」应清选中并立即收起该组且不误报结束", async () => {
+        const w76Id = "w00076-ui-fidelity-and-ux-overhaul";
+        const w76State = {
+            workId: w76Id,
+            source: "standby-config",
+            snapshot: {
+                runId: "run-w76-fold",
+                stateRevision: 1,
+                updatedAt: "2026-12-30T03:00:00.000Z",
+                lifecyclePhase: "completed",
+                title: "UI 还原蜂群",
+                integrationBranch: {name: "integration/w76", headSha: "e30b27df", mergedNodeIds: ["S1-Writing"], mergeQueue: []},
+                nodes: [
+                    {
+                        nodeId: "S1-Writing",
+                        title: "写作景定案",
+                        parentTeamId: "T1-writing",
+                        tier: "tier1_vertical",
+                        wave: "W1",
+                        kind: "product_track",
+                        deliverableKind: "ui_surface",
+                        canonicalDependsOn: [],
+                        blockedReasons: [],
+                        executionStatus: "completed",
+                        integrationStatus: "merged",
+                        attempts: 1,
+                        budgetUsed: 1,
+                        lastHeartbeatAt: "2026-12-30T02:40:00.000Z",
+                    },
+                ],
+                handoffSlices: [],
+                notifications: [],
+                changeRequests: [],
+                ownerCommands: [],
+                recentEvents: [],
+                cockpit: {
+                    agents: {active: 0, effectiveCap: 4, hardCap: 16, needsOwner: 0},
+                    budget: {availableCalls: 242, totalCalls: 256, auditBudget: {available: 14, allocated: 14}},
+                    hostTelemetry: {limitingGate: "none", cpuCores: 8, availableMemoryGiB: 7, totalMemoryGiB: 15, load1m: 1, swapUsedGiB: 0, swapTotalGiB: 8, swapGrowthMiBPerMin: 0},
+                    quotas: [],
+                    permits: {buildTypecheck: {inUse: 0, limit: 1}, browserPreview: {inUse: 0, limit: 1}},
+                },
+            },
+            topology: {
+                swarmId: "w76",
+                topologyRevision: 2,
+                title: "UI 还原蜂群",
+                description: null,
+                integrationBranch: "integration/w76",
+                integrationWorktreeName: null,
+                workRef: {system: "nbdev", workId: w76Id},
+                organization: {
+                    owner: {label: "主人"},
+                    l0Chief: {name: "Chief"},
+                    auditGroup: {teamId: "C-Audit", name: "独立验收", subBudget: {allocatedCalls: 14, maxParallelAgents: 2}},
+                    l1DomainTeams: [
+                        {teamId: "T1-writing", name: "写作与世界", ownedPaths: [], subBudget: {allocatedCalls: 10, maxParallelAgents: 2}},
+                    ],
+                    mergeTrain: {mode: "single-channel", gate1: {name: "G1"}, gate2: {name: "G2"}},
+                },
+                ownershipPolicy: {pathSyntax: "exact-or-dir-glob", appendSerializedPaths: [], tier0OnlyPaths: [], frozenOverlapGrants: []},
+                nodes: [
+                    {id: "S1-Writing", title: "写作景定案", parentTeamId: "T1-writing", tier: "tier1_vertical", wave: "W1", kind: "product_track", deliverableKind: "ui_surface", dependsOn: [], ownedPaths: []},
+                ],
+            },
+            policy: {activeMode: "normal", modes: {}},
+            evidenceUrls: {references: {}, captures: {}, captureCategories: {}},
+            changeRequestDetails: [],
+        };
+
+        ctx.env.respond((call) => {
+            if (call.url === `/api/swarm/${w76Id}/state`) return {data: w76State};
+            return undefined;
+        });
+
+        const host = await mountNow(nowData({
+            swarms: [{
+                workId: w76Id,
+                workNumber: "w00076",
+                title: "UI 还原蜂群",
+                lifecyclePhase: "completed",
+                source: "standby-config",
+                isolatedWritable: true,
+                activeAgents: 0,
+                externalObserved: 0,
+                hardCap: 16,
+                totalNodes: 1,
+                mergedNodes: 1,
+                trainTotal: 1,
+                deliveredNodes: 1,
+                budgetAvailable: 242,
+                budgetTotal: 256,
+                readyCrCount: 0,
+                auditCrCount: 0,
+                needsOwnerCount: 0,
+                ownerItems: [],
+                awaitingFinalMerge: false,
+                updatedAt: "2026-12-30T03:00:00.000Z",
+                liveAgentCount: 0,
+            }],
+        }));
+
+        const squadId = `${w76Id}::T1-writing`;
+        await waitUntil(
+            "纯已完工分组默认收折",
+            () => host.querySelector(`[data-toggle-squad-completed="${squadId}"]`) !== null,
+            {timeoutMs: 3_000},
+        );
+        const toggleBtn = () => host.querySelector<HTMLButtonElement>(`[data-toggle-squad-completed="${squadId}"]`)!;
+        expect(toggleBtn().textContent).toContain("展开 1 已完工");
+
+        // 1) 展开该组并选中组内节点 S1-Writing
+        toggleBtn().click();
+        await nextTick();
+        const nodeBtn = host.querySelector<HTMLButtonElement>(`[data-node-id="${w76Id}::S1-Writing"]`)!;
+        expect(nodeBtn).not.toBeNull();
+        nodeBtn.click();
+        await nextTick();
+        expect(host.querySelector('[data-testid="swarm-live-inspector"]')?.getAttribute("data-open")).toBe("true");
+        expect(toggleBtn().textContent).toContain("收起 1 已完工");
+
+        // 2) 主动点击「收起 1 已完工」：应清掉选中、关闭监视窗并立刻收折该组，绝不误报“已结束”
+        toggleBtn().click();
+        await nextTick();
+        expect(host.querySelector(`[data-node-id="${w76Id}::S1-Writing"]`)).toBeNull();
+        expect(toggleBtn().textContent).toContain("展开 1 已完工");
+        expect(host.querySelector('[data-testid="swarm-live-inspector"]')?.getAttribute("data-open")).toBe("false");
+        expect(host.textContent).not.toContain("已结束");
+    });
 });

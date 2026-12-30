@@ -1209,4 +1209,59 @@ describe("SwarmLiveGraph 四层裂变几何与分组引擎", () => {
         expect(repoT1Protected?.folded).toBe(false);
         expect(repoProtected.placedNodes.has("w00076-ui-fidelity-and-ux-overhaul::S1-Writing")).toBe(true);
     });
+
+    test("N-S2：未收官蜂群里 integrationStatus === 'tooling_only' 的已完成节点呈现已完成卡且不计入待验收", () => {
+        const baseSwarm = makeSwarmFixture();
+        const runningToolingSwarm: SwarmApiStateData = {
+            ...baseSwarm,
+            snapshot: {
+                ...baseSwarm.snapshot,
+                lifecyclePhase: "running",
+                handoffSlices: [],
+                nodes: baseSwarm.snapshot.nodes.map((n) => {
+                    if (n.nodeId === "S0-Core") {
+                        return {
+                            ...n,
+                            executionStatus: "completed",
+                            integrationStatus: "tooling_only",
+                            visualEvidence: n.visualEvidence ? {...n.visualEvidence, latestCaptures: []} : null,
+                        };
+                    }
+                    return {
+                        ...n,
+                        executionStatus: "standby",
+                        integrationStatus: "not_queued",
+                        blockedReasons: [],
+                        visualEvidence: n.visualEvidence ? {...n.visualEvidence, latestCaptures: []} : null,
+                    };
+                }),
+            },
+        };
+        const layout = buildSwarmLiveGraph({
+            scope: {kind: "work", workId: "w00076-ui-fidelity-and-ux-overhaul"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmData: runningToolingSwarm,
+            expandedSquadIds: new Set(["T0-base"]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(layout);
+        const s0Node = layout.placedNodes.get("S0-Core")?.node;
+        expect(s0Node?.kind).toBe("merged");
+        expect(s0Node?.footRightText).toBe("已完成");
+        expect(s0Node?.actionText).not.toContain("待合入总装分支");
+        const gate3Node = layout.placedNodes.get("gate-3")?.node;
+        expect(gate3Node?.actionText).toContain("暂无待验收稿件");
+    });
 });
