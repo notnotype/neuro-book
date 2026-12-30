@@ -6,6 +6,8 @@ import {fileURLToPath} from "node:url";
 
 import {defineConfig, mergeConfig} from "vitest/config";
 
+import {vitestMaxWorkers} from "@notnotype/neuro-book-test-support/vitest";
+
 import viteConfig from "./vite.config";
 
 const packageRoot = fileURLToPath(new URL(".", import.meta.url));
@@ -15,6 +17,7 @@ export default mergeConfig(viteConfig, defineConfig({
     root: packageRoot,
     test: {
         environment: "happy-dom",
+        maxWorkers: vitestMaxWorkers(),
         testTimeout: 30_000,
         execArgv: ["--no-experimental-webstorage"],
         include: ["src/**/*.dom.test.ts"],
