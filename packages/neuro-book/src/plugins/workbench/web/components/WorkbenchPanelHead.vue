@@ -679,6 +679,11 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     padding-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-2));
 }
 
+/* 标题后面有视图的控件时同样从那条竖线起（只有侧栏给这个变量）：控件出现、消失，标题不横移。 */
+.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-side:not(:has(.workbench-panel-head__fold)):not(:has(.workbench-panel-head__view-start:not(:empty))) + .workbench-panel-head__view-title .workbench-panel-head__view-handle {
+    padding-inline-start: calc(var(--workbench-title-inset-after, calc(var(--space-1) + var(--space-2))) - var(--space-2));
+}
+
 .workbench-panel-head--view-start .workbench-panel-head__view-handle:not([aria-haspopup]):hover {
     background: transparent;
 }

@@ -6,12 +6,14 @@ import "./sidebar-paper.css";
 
 defineOptions({name: "SidebarFind", inheritAttrs: false});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     open: boolean;
+    /** 往右多盖住这么宽（px）：栏窄时连右边头几枚按钮一起盖住，它们由使用方藏起来。 */
+    cover?: number;
     label: string;
     placeholder: string;
     closeLabel: string;
-}>();
+}>(), {cover: 0});
 const query = defineModel<string>({required: true});
 const emit = defineEmits<{
     (event: "close"): void;
@@ -37,7 +39,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 <template>
     <Transition name="sidebar-find">
-        <div v-if="props.open" class="sidebar-find" role="search" data-no-drag @keydown="onKeydown">
+        <div v-if="props.open" class="sidebar-find" :style="{'--sidebar-find-cover': `${String(props.cover)}px`}" role="search" data-no-drag @keydown="onKeydown">
             <input ref="input" v-model="query" type="text" class="sidebar-find__input nb-ui-native-input" autocomplete="off" spellcheck="false" :placeholder="props.placeholder" :aria-label="props.label" v-bind="$attrs" />
             <button type="button" class="sidebar-find__close" :aria-label="props.closeLabel" :title="props.closeLabel" data-sidebar-find-close @click="emit('close')"><span class="i-lucide-x" aria-hidden="true"></span></button>
         </div>
@@ -54,9 +56,9 @@ function onKeydown(event: KeyboardEvent): void {
     position: absolute;
     z-index: 4;
     top: 50%;
-    right: var(--sidebar-find-right, calc(100% + 6px));
+    right: calc(var(--sidebar-find-right, 100% + 6px) - var(--sidebar-find-cover));
     display: flex;
-    width: calc(100cqw - var(--sidebar-find-gap, calc(var(--view-head-end-width, 76px) + 12px)));
+    width: calc(100cqw - var(--sidebar-find-gap, calc(var(--view-head-end-width, 76px) + 12px)) + var(--sidebar-find-cover));
     height: 30px;
     align-items: center;
     gap: 6px;

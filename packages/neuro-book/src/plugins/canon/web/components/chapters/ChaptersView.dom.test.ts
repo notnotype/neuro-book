@@ -4,7 +4,7 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
@@ -20,9 +20,16 @@ const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs});
 const portEn = testTextPort("en-US", {"nbook.canon": canonCatalogs});
 
 const mounted: Array<{unmount(): void}> = [];
+/** happy-dom 不排版，测窄栏的用例自己报宽度；每条用例之后还原。 */
+const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth") ?? {configurable: true, get: () => 0};
+const resizeObserver = globalThis.ResizeObserver;
+
 afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
     document.body.innerHTML = "";
+    vi.restoreAllMocks();
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", clientWidth);
+    globalThis.ResizeObserver = resizeObserver;
 });
 
 const chapters = (count: number, title = (index: number): string | null => `第${String(index)}回`) => Array.from({length: count}, (_, at) => ({id: String(at + 1), index: at + 1, title: title(at + 1), lines: []}));
@@ -36,6 +43,31 @@ const beats = {
     "1": {beats: 4, written: 1, line: "煎蛋焦了；星瑾出门", list: [{id: "a", text: "煎蛋焦了", written: true, spot: {paragraph: 1, offset: 0, quote: "煎得有点焦"}}, {id: "b", text: "星瑾出门", written: false}, {id: "c", text: "星瑾说过不吃煎蛋", written: false}, {id: "d", text: "替星瑾热牛奶", written: false}]},
     "2": {beats: 1, written: 0, line: "用钱说话", list: [{id: "e", text: "用钱说话", written: false}]},
 };
+
+const headButtons = (root: Element): (string | null)[] => [...root.querySelectorAll("header button")].map((button) => button.getAttribute("aria-label"));
+
+/** happy-dom 不排版：给所有元素报这个宽，返回的函数改宽并通知观察者。 */
+function measured(width: number): (next: number) => Promise<void> {
+    let now = width;
+    const observers = new Set<() => void>();
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {configurable: true, get: () => now});
+    globalThis.ResizeObserver = class {
+        readonly #targets = new Set<Element>();
+        readonly #tell: () => void;
+        constructor(callback: ResizeObserverCallback) {
+            this.#tell = () => callback([...this.#targets].map((target) => ({target, contentRect: {width: now, height: 400}}) as unknown as ResizeObserverEntry), this as unknown as ResizeObserver);
+            observers.add(this.#tell);
+        }
+        observe(target: Element): void { this.#targets.add(target); }
+        unobserve(target: Element): void { this.#targets.delete(target); }
+        disconnect(): void { this.#targets.clear(); observers.delete(this.#tell); }
+    };
+    return async (next) => {
+        now = next;
+        for (const tell of [...observers]) tell();
+        await flushPromises();
+    };
+}
 
 type Props = Partial<InstanceType<typeof ChaptersView>["$props"]>;
 
@@ -365,14 +397,19 @@ describe("ChaptersView", () => {
         expect(wrapper.find("[data-chapters-find-book]").exists()).toBe(false);
     });
 
-    it("头上只有三枚按钮，没有放大镜；全书查找、导出、折叠与面板的动作都在“更多”里，没有的不列", async () => {
+    it("头上从左到右是筛选、全书查找、新建、更多；导出、折叠与面板的动作在“更多”里，没有的不列", async () => {
         const ran: string[] = [];
-        const tools = {find: {shortcut: "Ctrl+Shift+F", run: () => ran.push("find")}, exportBook: () => void ran.push("export"), panel: {maximized: false, float: () => void ran.push("float"), toggleMaximized: () => void ran.push("max")}};
+        const tools = {find: {shortcut: "Ctrl+Shift+F", run: (query: string) => ran.push(`find:${query}`)}, exportBook: () => void ran.push("export"), panel: {maximized: false, float: () => void ran.push("float"), toggleMaximized: () => void ran.push("max")}};
         const {wrapper} = view({tools, editor: editor().given});
-        expect(wrapper.findAll("header button").map((button) => button.attributes("aria-label"))).toEqual(["查找章节与拍点", "新建", "更多"]);
-        expect(wrapper.find("header .i-lucide-search").exists()).toBe(false);
+        expect(headButtons(wrapper.element)).toEqual(["查找章节与拍点", "在全书中查找", "新建", "更多"]);
+        await wrapper.get("[data-chapters-search]").trigger("click");
+        await wrapper.get("[data-chapters-find]").trigger("click");
+        await wrapper.get("input[data-chapters-find-input]").setValue("煎蛋");
+        await wrapper.get("[data-chapters-search]").trigger("click");
+        expect(ran.splice(0)).toEqual(["find:", "find:煎蛋"]);
+        await wrapper.get("input[data-chapters-find-input]").trigger("keydown", {key: "Escape"});
         await wrapper.get("[data-chapters-more]").trigger("click");
-        expect(menuLabels()).toEqual(["折叠全部卷", "在全书中查找", "导出作品…", "浮动面板", "最大化面板"]);
+        expect(menuLabels()).toEqual(["折叠全部卷", "导出作品…", "浮动面板", "最大化面板"]);
         await pick("导出作品");
         expect(ran).toEqual(["export"]);
         await wrapper.get("[data-chapters-more]").trigger("click");
@@ -381,6 +418,29 @@ describe("ChaptersView", () => {
         await wrapper.setProps({tools: null});
         await wrapper.get("[data-chapters-more]").trigger("click");
         expect(menuLabels()).toEqual(["折叠全部卷"]);
+    });
+
+    it("窄于 240：头上只剩“更多”，筛选、全书查找与新建在它最前面；从那里开始的查找收起后焦点回到“更多”；拖宽就回到头上", async () => {
+        const ran: string[] = [];
+        const tools = {find: {shortcut: "", run: (query: string) => ran.push(query)}, exportBook: null, panel: null};
+        const resize = measured(239);
+        const {wrapper} = view({tools, editor: editor().given});
+        await flushPromises();
+        expect(headButtons(wrapper.element)).toEqual(["更多"]);
+        const more = wrapper.get("[data-chapters-more]");
+        await more.trigger("click");
+        expect(menuLabels()).toEqual(["查找章节与拍点", "在全书中查找", "新建章", "新建卷", "折叠全部卷"]);
+        await pick("在全书中查找");
+        expect(ran).toEqual([""]);
+        await more.trigger("click");
+        await pick("查找章节与拍点");
+        const input = wrapper.get("input[data-chapters-find-input]");
+        expect(document.activeElement).toBe(input.element);
+        await input.trigger("keydown", {key: "Escape"});
+        await flushPromises();
+        expect(document.activeElement).toBe(more.element);
+        await resize(240);
+        expect(headButtons(wrapper.element)).toEqual(["查找章节与拍点", "在全书中查找", "新建", "更多"]);
     });
 
     it("定位：当前章在收起的卷里时展开那一卷，不动别的卷；没有当前章时不可用", async () => {
@@ -395,9 +455,10 @@ describe("ChaptersView", () => {
 
     it("面板头给了位置时，标题与按钮送进去，自己顶上不再画一份", async () => {
         const title = document.createElement("span");
+        const afterTitle = document.createElement("div");
         const end = document.createElement("div");
-        document.body.append(title, end);
-        const {wrapper} = view({headSlots: {title, end}});
+        document.body.append(title, afterTitle, end);
+        const {wrapper} = view({headSlots: {title, afterTitle, end, handle: title}});
         expect(title.textContent).toBe("目录3 章");
         expect([...end.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["查找章节与拍点", "更多"]);
         expect(wrapper.get("header").text()).toBe("");
@@ -518,40 +579,63 @@ describe("拍点", () => {
     });
 });
 
-describe("卷签", () => {
+describe("选卷", () => {
     const three = buildOutline(chapters(4), [{kind: "group", title: "起", children: [{kind: "chapter", id: "1"}, {kind: "chapter", id: "2"}]}, {kind: "group", title: "承", children: [{kind: "chapter", id: "3"}]}, {kind: "chapter", id: "4"}]);
+    const many = (count: number) => buildOutline(chapters(count), Array.from({length: count}, (_, at) => ({kind: "group" as const, title: `卷名${String(at + 1)}`, children: [{kind: "chapter" as const, id: String(at + 1)}]})));
+    const options = () => [...document.querySelectorAll<HTMLElement>("[data-chapters-volume]")];
+    const openPicker = async (wrapper: ReturnType<typeof view>["wrapper"]) => {
+        await wrapper.get("[data-chapters-heading]").trigger("click");
+        await expect.poll(() => options().length).toBeGreaterThan(0);
+    };
 
-    it("两卷以上才有；选了一卷只画这一卷（收着的先展开），回到“全部”又都在；散章只在“全部”里", async () => {
-        expect(view().wrapper.find("[data-chapters-volumes]").exists()).toBe(false);
-        const {wrapper, rows} = view({outline: three, collapsed: ["group:/承"]});
-        const tabs = wrapper.findAll("[data-chapters-volume]");
-        expect(tabs.map((tab) => tab.text())).toEqual(["全部4", "卷一2", "卷二1"]);
-        await tabs[2]!.trigger("click");
-        expect(rows().map((item) => item.attributes("data-tree-id"))).toEqual(["group:/承", "chapter:3"]);
-        expect(wrapper.emitted("update:collapsed")).toEqual([[[]]]);
-        expect(tabs.map((tab) => tab.attributes("aria-pressed"))).toEqual(["false", "false", "true"]);
-        await tabs[0]!.trigger("click");
-        expect(rows().map((item) => item.attributes("data-tree-id"))).toContain("chapter:4");
-        expect(wrapper.find("[data-chapters-volume-menu]").exists()).toBe(false);
+    it("只有一卷时标题不能点", () => {
+        const {wrapper} = view();
+        expect(wrapper.get("[data-chapters-heading]").element.tagName).toBe("SPAN");
+        expect(wrapper.get("[data-chapters-heading]").text()).toBe("目录3 章");
     });
 
-    it("开始查找时回到全书，查完回到原来那一卷；超过五卷右端有列全的菜单", async () => {
-        const six = buildOutline(chapters(6), Array.from({length: 6}, (_, at) => ({kind: "group" as const, title: `卷名${String(at + 1)}`, children: [{kind: "chapter" as const, id: String(at + 1)}]})));
-        const {wrapper, rows} = view({outline: six});
-        await wrapper.get("[data-chapters-volume-menu]").trigger("click");
-        const items = [...document.querySelectorAll<HTMLElement>("[role='menuitemradio']")];
-        expect(items).toHaveLength(7);
-        items[2]!.click();
+    it("点标题列出全部与每一卷的章数；选了一卷只画这一卷（收着的先展开）、标题写卷名；一步回到全部，散章又在", async () => {
+        const {wrapper, rows} = view({outline: three, collapsed: ["group:/承"]});
+        await openPicker(wrapper);
+        expect(options().map((item) => item.textContent!.trim())).toEqual(["全部4 章", "起2 章", "承1 章"]);
+        expect(options().map((item) => item.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
+        options()[2]!.click();
+        await flushPromises();
+        expect(rows().map((item) => item.attributes("data-tree-id"))).toEqual(["group:/承", "chapter:3"]);
+        expect(wrapper.emitted("update:collapsed")).toEqual([[[]]]);
+        expect(wrapper.get("[data-chapters-title]").text()).toBe("承");
+        await wrapper.get("[data-chapters-volume-clear]").trigger("click");
+        expect(rows().map((item) => item.attributes("data-tree-id"))).toContain("chapter:4");
+        expect(wrapper.get("[data-chapters-heading]").text()).toBe("目录4 章");
+        expect(wrapper.find("[data-chapters-volume-clear]").exists()).toBe(false);
+    });
+
+    it("卷多时能按卷名搜，方向键与回车选；开始查找时回到全书，查完回到原来那一卷", async () => {
+        const {wrapper, rows} = view({outline: many(20)});
+        await openPicker(wrapper);
+        const search = document.querySelector<HTMLInputElement>("[data-chapters-volume-search]")!;
+        search.value = "卷名1";
+        search.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        expect(options()).toHaveLength(11);
+        search.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
+        search.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
         await flushPromises();
         const ids = () => rows().map((item) => item.attributes("data-tree-id"));
-        expect(ids()).toEqual(["group:/卷名2", "chapter:2"]);
+        expect(ids()).toEqual(["group:/卷名10", "chapter:10"]);
         await wrapper.get("[data-chapters-find]").trigger("click");
         const input = wrapper.get<HTMLInputElement>("input[data-chapters-find-input]");
         await input.setValue("第5章");
         expect(ids()).toEqual(["group:/卷名5", "chapter:5"]);
         await input.trigger("keydown", {key: "Escape"});
         await flushPromises();
-        expect(ids()).toEqual(["group:/卷名2", "chapter:2"]);
+        expect(ids()).toEqual(["group:/卷名10", "chapter:10"]);
+    });
+
+    it("只有几卷时没有搜索框", async () => {
+        const {wrapper} = view({outline: many(3)});
+        await openPicker(wrapper);
+        expect(document.querySelector("[data-chapters-volume-search]")).toBeNull();
     });
 });
 

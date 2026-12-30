@@ -127,6 +127,7 @@ const headAt = computed(() => {
 <style scoped>
 .plot-nav {
     display: grid;
+    container-type: inline-size;
     min-width: 0;
     gap: 6px;
     padding-inline: 4px;
@@ -239,6 +240,13 @@ const headAt = computed(() => {
     font-variant-numeric: tabular-nums;
     line-height: 16px;
     text-align: right;
+}
+
+/* 窄栏里名字比数要紧：放不下两样时只留名字，数在悬停提示与读屏里。“待定与约束”占整行，照旧写着。 */
+@container (max-width: 250px) {
+    .plot-nav__tile:not(.plot-nav__row--wide) .plot-nav__count {
+        display: none;
+    }
 }
 
 /* 两张画布：上面是小图，名字与数压在下沿。 */

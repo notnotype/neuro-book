@@ -898,8 +898,8 @@ function headOfPanel(panelId: string) {
  * 只看布局给的宽度，不看视图送进来的内容，所以不会自己来回翻。按对话视图两侧列的实际宽度定；有第二个接管标题区的视图时改成视图声明。
  */
 const VIEW_HEAD_MIN_PX = 220;
-/** 标题靠左与只交出右端的头（`ViewHeadAlign` 的 `"start"`、`"end"`）只要放得下短标题加三枚按钮。 */
-const VIEW_HEAD_START_MIN_PX = 160;
+/** 标题靠左与只交出右端的头（`ViewHeadAlign` 的 `"start"`、`"end"`）只要放得下短标题加一两枚按钮：更窄时视图自己把按钮收进“⋯”。侧栏最窄 200 时照样接管。 */
+const VIEW_HEAD_START_MIN_PX = 140;
 /**
  * 面板最近一次不为零的布局宽：区域隐藏、拖到零的那段过渡里它的宽是 0，接管与否照显示着的时候判，头不在收起过程中换画法（同 `stripWidthOf`）。
  * 浮动窗不在呈现尺寸里，按记录的矩形：不读画出来的那份，缩放时它每帧变，所有面板头都要跟着重算。只是缓存，读它的地方同时读了 `presented`；
@@ -926,7 +926,8 @@ function panelViewHead(panelId: string): PanelViewHead | null {
     const key = `${found.viewId}:${String(instances.generations.value.get(found.viewId) ?? 0)}`;
     const room = region === null ? headWidthOf(panelId) : stripWidthOf(region) === null ? null : (stripWidthOf(region) as number) - stripEntriesReserve(region);
     const align = found.control.align === true ? null : found.control.align;
-    const frame = align !== null && workbenchMode.value === "scene" ? (isSceneSidebarTop(panelId) ? FRAME_BUTTON_PX : 0) : FRAME_BUTTON_PX * 2;
+    // 标题靠左与只交出右端的头，框架按钮浮在空当里、放不下就不画（WorkbenchPanelHead 的 `frameFits`），不用给它们留宽；场景左岛的“收起”常驻，要留。
+    const frame = align === null ? FRAME_BUTTON_PX * 2 : isSceneSidebarTop(panelId) ? FRAME_BUTTON_PX : 0;
     if (room !== null && room - frame - HEAD_PADDING_PX < (align !== null ? VIEW_HEAD_START_MIN_PX : VIEW_HEAD_MIN_PX)) return null;
     return {key, popup: found.control.head.titlePopup.value, ...(align === null ? {} : {align})};
 }

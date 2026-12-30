@@ -712,6 +712,7 @@ const headAt = computed(() => {
 }
 
 .ccv-head__title {
+    font-family: var(--workbench-head-title-font, inherit);
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     white-space: nowrap;

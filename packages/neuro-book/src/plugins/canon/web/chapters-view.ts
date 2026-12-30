@@ -10,7 +10,7 @@
  * 插件经 `chapter-digests.ts` 给。用渲染函数写，同设定视图的宿主。
  */
 
-import {computed, defineComponent, h, shallowRef, watch} from "vue";
+import {computed, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
 import type {Component, ShallowRef} from "vue";
 
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -116,7 +116,22 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
             const counts = computed<Readonly<Record<string, WordCount>>>((shown) => (visible.value || shown === undefined ? Object.fromEntries(words?.counts.value ?? []) : shown));
             const digests = computed<Readonly<Record<string, ChapterDigest>>>((shown) => (visible.value || shown === undefined ? Object.fromEntries(options.digests?.digests.value ?? []) : shown));
 
+            // 面板头的标题按钮是工作台的：有几卷可选时告诉它点了会弹东西，点下去它来通知，菜单由目录画（贴着这枚按钮）。
             const head = props.context === undefined ? null : viewHeadOf(props.context);
+            const picking = shallowRef(false);
+            if (head !== null) {
+                const pickable = computed(() => status.value === "ready" && outline.value.filter((node) => node.kind === "group").length > 1);
+                watch([pickable, picking], ([can, expanded]) => {
+                    head.titlePopup.value = can ? {expanded} : null;
+                }, {immediate: true});
+                const stop = head.onTitlePress(() => {
+                    if (pickable.value) picking.value = !picking.value;
+                });
+                onScopeDispose(() => {
+                    stop();
+                    head.titlePopup.value = null;
+                });
+            }
 
             // 点一章就是要写它，焦点去正文；点的已经是当前章时没有东西要打开，焦点留在目录（接着按 F2 改名、Delete 删除）。
             const open = async (chapter: string, aside = false, focus = aside || chapter !== active.value, mode: "preview" | "permanent" = "permanent"): Promise<void> => {
@@ -203,6 +218,10 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 active: active.value,
                 todayAdded: options.todayAdded?.() ?? null,
                 headSlots: head?.slots.value ?? null,
+                picking: picking.value,
+                "onUpdate:picking": (value: boolean) => {
+                    picking.value = value;
+                },
                 // 世界断开但还有旧的可显示：目录照常，底部边缘叠一条“重试”；没有旧的则是失败状态自己带重试。
                 disconnected: world.connection.value === "ended" && status.value !== "failed",
                 "onUpdate:collapsed": (value: string[]) => {

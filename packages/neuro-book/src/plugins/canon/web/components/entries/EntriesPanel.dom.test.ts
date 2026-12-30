@@ -4,7 +4,7 @@
  */
 
 import {mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {defineComponent, h, nextTick, shallowRef} from "vue";
 
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -20,9 +20,14 @@ import EntriesPanel from "./EntriesPanel.vue";
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs});
 const cleanups: Array<() => void> = [];
 
+/** happy-dom 不排版，测窄栏的用例自己报宽度；每条用例之后还原。 */
+const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth") ?? {configurable: true, get: () => 0};
+
 afterEach(() => {
     for (const cleanup of cleanups.splice(0)) cleanup();
     document.body.innerHTML = "";
+    vi.restoreAllMocks();
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", clientWidth);
 });
 
 describe("EntriesPanel 看法切换与筛选浮层", () => {
@@ -101,6 +106,29 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         // 按 Escape 关闭浮层后，aria-expanded 回到 false 且焦点归还到筛选按钮自身。
         filters!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
         await waitUntil("Escape 关闭筛选浮层并归还焦点", () => filterBtn.attributes("aria-expanded") === "false" && document.activeElement === filterBtn.element);
+    });
+
+    it("窄栏：三枚按钮收进“更多”，从菜单里能搜索、打开筛选浮层、新建；关掉浮层焦点回到“更多”", async () => {
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", {configurable: true, get: () => 220});
+        const wrapper = mount(EntriesPanel, {attachTo: document.body, props: {mode: "tree", finding: false, query: "", filter: NO_FILTER, kinds: [], volumes: [], hits: null, total: 3, creatable: true}, global: {provide: provideText(port)}});
+        cleanups.push(() => wrapper.unmount());
+        await nextTick();
+        expect(["find", "filter", "create"].map((name) => wrapper.find(`[data-entries-${name}]`).exists())).toEqual([false, false, false]);
+        const more = wrapper.get("[data-entries-more]");
+        const choose = async (at: number): Promise<void> => {
+            await more.trigger("click");
+            document.querySelectorAll<HTMLElement>("[role='menuitem']")[at]!.click();
+            await nextTick();
+            await nextTick();
+        };
+        await choose(0);
+        expect(wrapper.emitted("update:finding")).toEqual([[true]]);
+        await choose(2);
+        expect(wrapper.emitted("create")).toHaveLength(1);
+        await choose(1);
+        await waitUntil("筛选浮层打开", () => document.querySelector("[data-entries-filters]") !== null);
+        document.querySelector("[data-entries-filters]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await waitUntil("焦点回到更多", () => document.querySelector("[data-entries-filters]") === null && document.activeElement === more.element);
     });
 
     it("接管 align=start 面板头时：标题在标题按钮里，看法切换紧跟标题，三枚按钮在右端；不重复显示独立头，切换选项保留完整名称提示", async () => {

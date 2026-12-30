@@ -150,11 +150,10 @@
         "densityDigests": "展开全部摘要",
         "densityLines": "单行目录",
         "volumes": "按卷查看",
-        "volume": "卷",
-        "volumeMenu": "全部卷册",
         "allVolumes": "全部",
-        "volumeTab": "卷{{index}}",
-        "numerals": "一二三四五六七八九十",
+        "volumeSearch": "按卷名找",
+        "volumeNone": "没有这个名字的卷",
+        "volumeClear": "回到全部",
         "volumeDrafted": "{{drafted}}/{{chapters}} 章有正文",
         "volumeEmpty": "这一卷还没有章节",
         "beatsOf": "{{name}}的拍点，已写 {{written}} 拍，共 {{beats}} 拍",
@@ -216,6 +215,7 @@
         "unsorted": "未分类",
         "gallery": "世界观图鉴墙",
         "findClose": "关闭搜索",
+        "more": "更多",
         "galleryCount_other": "{{count}} 条设定"
     },
     "gallery": {

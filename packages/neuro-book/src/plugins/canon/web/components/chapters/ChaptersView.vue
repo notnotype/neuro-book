@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 侧栏“章节”目录（同名 .md）：卷与章的树。章表、折叠、字数、拍点、当前章都由宿主给，这里只管键盘焦点、卷签、查找、定位与换章时的滚动。
+ * 侧栏“章节”目录（同名 .md）：卷与章的树。章表、折叠、字数、拍点、当前章都由宿主给，这里只管键盘焦点、选卷、查找、定位与换章时的滚动。
  *
  * 不用共用的 `VirtualTree`：它要求行高相同，而这里卷头、当前章的纸片、点开的章、空白章高度都不同，还要展开收起。几百章全画出来，
  * 没进视野的行由 `content-visibility` 免掉排版。
@@ -15,13 +15,13 @@ import {modifiersOf, TreeDragGhost, useTreeSelection} from "@notnotype/nb-tree/v
 
 import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 import "nbook/ui/sidebar/sidebar-paper.css";
-import SidebarFind from "nbook/ui/sidebar/SidebarFind.vue";
+import {useSidebarWidth} from "nbook/ui/sidebar/use-sidebar-width";
 
 import type {ChapterBeat, ChapterDigest} from "../../../shared/contracts";
 import type {WordCount} from "../../chapter-words";
 import {useCanonText} from "../../text";
 import ChaptersBranch from "./ChaptersBranch.vue";
-import ChaptersVolumes from "./ChaptersVolumes.vue";
+import ChaptersHead from "./ChaptersHead.vue";
 import {orderedChaptersIn, spotOf} from "./chapters-edit";
 import type {ChaptersEditor, OutlineDrop} from "./chapters-edit";
 import {chapterRowId, countChapters, formatCount, outlineRows, outlineTotals} from "./chapters-outline";
@@ -52,8 +52,8 @@ const props = withDefaults(defineProps<{
     versions?: boolean;
     /** 目录之外的动作：全书查找、导出、浮动与最大化面板。没有的不出现。 */
     tools?: ChaptersTools | null;
-    /** 面板头给的位置；没有时头画在自己里面。 */
-    headSlots?: Pick<ViewHeadSlots, "title" | "end"> | null;
+    /** 面板头给的位置；没有时头画在自己里面。标题按钮（`handle`）是面板头的，点它由宿主翻转 `picking`。 */
+    headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end" | "handle"> | null;
 }>(), {digests: () => ({}), density: "beats", active: null, todayAdded: null, disconnected: false, editor: null, versions: false, tools: null, headSlots: null});
 
 const emit = defineEmits<{
@@ -71,6 +71,8 @@ const emit = defineEmits<{
     (event: "update:density", value: ChaptersDensity): void;
     (event: "retry"): void;
 }>();
+/** 选卷的菜单开着没有；不受控时自己记。 */
+const picking = defineModel<boolean>("picking", {default: false});
 
 const text = useCanonText();
 const uid = useId();
@@ -81,22 +83,13 @@ const digests = computed<Readonly<Record<string, ChapterDigest>>>((before) => Ob
     return [chapter, old !== undefined && (old === digest || JSON.stringify(old) === JSON.stringify(digest)) ? old : digest];
 })));
 
-/* ---------- 卷签：两卷以上才有；选了一卷只画这一卷，拖动与新建照旧按整本书算。 ---------- */
+/* ---------- 选卷：两卷以上才有；选了一卷只画这一卷，拖动与新建照旧按整本书算。 ---------- */
 
-/** 超过这么多卷时右端多一个列全的菜单：一排签放不下，靠横滑不容易发现。 */
-const VOLUME_MENU_FROM = 6;
 const volumeGroups = computed<readonly OutlineGroup[]>(() => props.outline.filter((node) => node.kind === "group"));
 const pickedVolume = shallowRef<string | null>(null);
-/** 选中的卷改了名、删掉了就回到全部。 */
-const volume = computed(() => (pickedVolume.value !== null && volumeGroups.value.some((group) => group.key === pickedVolume.value) ? pickedVolume.value : null));
-const volumeLabel = (at: number): string => {
-    const numerals = text("chapterOutline.numerals");
-    return text("chapterOutline.volumeTab", {index: numerals[at] ?? String(at + 1)});
-};
-const volumeTabs = computed(() => (volumeGroups.value.length < 2 ? [] : [
-    {key: null, label: text("chapterOutline.allVolumes"), count: countChapters(props.outline), title: undefined},
-    ...volumeGroups.value.map((group, at) => ({key: group.key as string | null, label: volumeLabel(at), count: group.chapters, title: group.title as string | undefined})),
-]));
+/** 选中的卷；它改了名、删掉了就回到全部。 */
+const volume = computed(() => volumeGroups.value.find((group) => group.key === pickedVolume.value)?.key ?? null);
+const volumeOptions = computed(() => volumeGroups.value.map((group) => ({key: group.key, title: group.title, count: group.chapters})));
 const inVolume = computed<readonly OutlineNode[]>(() => (volume.value === null ? props.outline : volumeGroups.value.filter((group) => group.key === volume.value)));
 
 /* ---------- 查找：命中的章所在的卷一律展开，不改作者自己收起的状态。 ---------- */
@@ -350,9 +343,9 @@ const dropText = (drop: OutlineDrop): string => text(DROP_TEXT[drop.how], {name:
 
 slideRows(scroller, () => props.outline);
 
-/* ---------- 菜单：右键、行尾“⋯”、头上的“新建”“更多”、卷签与底栏的“显示方式”共用一个浮层 ---------- */
+/* ---------- 菜单：右键、行尾“⋯”、头上的“新建”“更多”与底栏的“显示方式”共用一个浮层 ---------- */
 
-type MenuOwner = "create" | "more" | "volumes" | "density";
+type MenuOwner = "create" | "more" | "density";
 const menu = shallowRef<{readonly x: number; readonly y: number; readonly items: ContextMenuItem[]; readonly anchor: Element | null; readonly row: string | null; readonly owner: MenuOwner | null} | null>(null);
 watch(menu, (open) => {
     menuShown.value = open !== null;
@@ -426,17 +419,13 @@ const densityNow = computed(() => DENSITIES.find((item) => item.id === props.den
 const densityMenu = (): ContextMenuItem[] => densityItems(text, props.density, (value) => emit("update:density", value));
 const collapsible = computed(() => volumeGroups.value.map((group) => group.key).filter((key) => !props.collapsed.includes(key)));
 const moreMenu = (): ContextMenuItem[] => moreItems(text, {
+    // 窄到头上放不下时，前三枚按钮在这里。
+    folded: compact.value ? {find: props.status === "ready" ? () => setFinding(true) : null, create: canCreate.value ? editing.menuItems(null) : []} : null,
     tools: props.tools,
     // 面板 id 在分节换位、重建以后会变，点的那一刻从面板头上读。
     panelId: () => headAt.value?.end.closest("[data-panel-head]")?.getAttribute("data-panel-head") ?? null,
     outline: props.status === "ready" ? {density: densityMenu(), collapseAll: collapsible.value.length === 0 ? null : () => emit("update:collapsed", [...props.collapsed, ...collapsible.value])} : null,
 });
-const volumeItems = (): ContextMenuItem[] => [
-    {label: text("chapterOutline.allVolumes"), type: "radio", checked: volume.value === null, shortcut: text("chapterOutline.volumeChapters", {count: total.value}), action: () => pickVolume(null)},
-    {separator: true},
-    ...volumeGroups.value.map((group): ContextMenuItem => ({label: group.title, type: "radio", checked: volume.value === group.key, shortcut: text("chapterOutline.volumeChapters", {count: group.chapters}), action: () => pickVolume(group.key)})),
-];
-
 /** 改动的按键，同资源管理器：F2 改名、Delete 删除、Alt+↑ 与 Alt+↓ 挪一格、Ctrl+Enter 在侧边打开。认得就返回 true。 */
 function editKey(event: KeyboardEvent, id: string): boolean {
     const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
@@ -553,8 +542,7 @@ function alignTo(anchor: ScrollAnchor, frames = 6): void {
     if (frames > 0) requestAnimationFrame(() => alignTo(anchor, frames - 1));
 }
 
-const findBox = useTemplateRef<InstanceType<typeof SidebarFind>>("findBox");
-const findButton = useTemplateRef<{$el: HTMLElement}>("findButton");
+const head = useTemplateRef<InstanceType<typeof ChaptersHead>>("head");
 /** 开始查找之前在看哪一卷、滚到哪、当前是哪章；查找完回到原处。 */
 let before: {readonly volume: string | null; readonly top: number; readonly anchor: ScrollAnchor | null; readonly active: string | null} | null = null;
 watch(searching, (now) => {
@@ -590,14 +578,10 @@ function setFinding(open: boolean): void {
     finding.value = open;
     if (open) {
         treeSelection.clearSelection();
-        void nextTick(() => findBox.value?.focus());
+        void nextTick(() => head.value?.focusFind());
     } else {
         query.value = "";
     }
-}
-function closeFind(): void {
-    setFinding(false);
-    findButton.value?.$el.focus({preventScroll: true});
 }
 /** 查找框里回车去第一处命中：命中的是拍就跳到那一拍，是章就打开它；一处都没有时转去全书里找。 */
 function openFirst(): void {
@@ -612,7 +596,7 @@ function openFirst(): void {
     else emit("keep", first.chapter);
 }
 
-/** 点一个卷签：只留这一卷、从头看；回到“全部”时定位当前章。 */
+/** 选一卷：只留这一卷、从头看；回到全部（null）时定位当前章。 */
 function pickVolume(key: string | null): void {
     if (key === volume.value) return;
     pickedVolume.value = key;
@@ -701,77 +685,43 @@ provide(chaptersTreeKey, {
     cancelName: editing.cancelName,
 });
 
+/* ---------- 头 ---------- */
+
 /** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
 const headAt = computed(() => {
-    const slots = props.headSlots;
-    return slots && slots.title instanceof HTMLElement && slots.end instanceof HTMLElement ? {title: slots.title, end: slots.end} : null;
+    const {title, afterTitle, end, handle} = props.headSlots ?? {};
+    return title instanceof HTMLElement && afterTitle instanceof HTMLElement && end instanceof HTMLElement ? {title, after: afterTitle, end, handle: handle instanceof HTMLElement ? handle : title} : null;
 });
+const canCreate = computed(() => (props.status === "ready" || props.status === "empty") && editing.editable.value);
+const {width, compact} = useSidebarWidth(useTemplateRef<HTMLElement>("root"));
 </script>
 
 <template>
-    <div class="chapters-view" :aria-busy="loading ? 'true' : undefined" data-chapters-view :data-density="props.density">
-        <!-- 面板头给了位置就送进去，没有（并成标签条、Lab）时画在自己顶上；同一份内容，两处不会同时在。 -->
-        <header v-show="headAt === null" class="chapters-view__head">
-            <Teleport :to="headAt?.title ?? 'body'" :disabled="headAt === null">
-                <span class="chapters-view__title" data-chapters-title>{{ text("chapterOutline.title") }}</span>
-                <span v-if="props.status === 'ready'" class="chapters-view__count" data-chapters-count>{{ text("chapterOutline.count", {count: total}) }}</span>
-            </Teleport>
-            <span class="flex-1"></span>
-            <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
-                <IconButton
-                    v-if="props.status === 'ready'"
-                    ref="findButton"
-                    size="xs"
-                    icon-class="i-lucide-list-filter"
-                    :aria-pressed="finding"
-                    :aria-label="text('chapterOutline.find')"
-                    :title="text('chapterOutline.findHint')"
-                    class="nbook-toggle chapters-view__tool" data-chapters-find
-                    @click="finding ? closeFind() : setFinding(true)"
-                />
-                <!-- 空书也留着“新建”：可以先建卷。 -->
-                <IconButton
-                    v-if="(props.status === 'ready' || props.status === 'empty') && editing.editable.value"
-                    size="xs"
-                    icon-class="i-lucide-plus"
-                    aria-haspopup="menu"
-                    :aria-expanded="menu?.owner === 'create'"
-                    :disabled="editing.blocked.value !== null"
-                    :aria-label="text('chapterOutline.create')"
-                    :title="editing.blocked.value ?? text('chapterOutline.create')"
-                    class="chapters-view__tool"
-                    data-chapters-create
-                    @click="toggleMenu($event, 'create', editing.menuItems(null))"
-                />
-                <IconButton
-                    v-if="props.status === 'ready' || props.tools !== null"
-                    size="xs"
-                    icon-class="i-lucide-ellipsis"
-                    aria-haspopup="menu"
-                    :aria-expanded="menu?.owner === 'more'"
-                    :aria-label="text('chapterOutline.more')"
-                    :title="text('chapterOutline.more')"
-                    class="chapters-view__tool"
-                    data-chapters-more
-                    @click="toggleMenu($event, 'more', moreMenu())"
-                />
-            </Teleport>
-            <!-- 查找框盖在标题的位置上，右边的按钮不动。送进面板头时挂在右端那一格，按整行头的宽往左铺。 -->
-            <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
-                <SidebarFind
-                    ref="findBox"
-                    v-model="query"
-                    :open="finding"
-                    :label="text('chapterOutline.find')"
-                    :placeholder="text('chapterOutline.findPlaceholder')"
-                    :close-label="text('chapterOutline.findClose')"
-                    data-chapters-find-input
-                    @close="closeFind"
-                    @submit="openFirst"
-                    @down="focusTree(); onFocus()"
-                />
-            </Teleport>
-        </header>
+    <div ref="root" class="chapters-view" :aria-busy="loading ? 'true' : undefined" data-chapters-view :data-density="props.density">
+        <ChaptersHead
+            ref="head"
+            v-model:query="query"
+            v-model:picking="picking"
+            :at="headAt"
+            :ready="props.status === 'ready'"
+            :total="total"
+            :volumes="volumeOptions"
+            :volume="volume"
+            :search="props.tools?.find ?? null"
+            :create="canCreate ? {reason: editing.blocked.value} : null"
+            :more="props.status === 'ready' || props.tools !== null || (compact && canCreate)"
+            :menu="menu?.owner === 'create' || menu?.owner === 'more' ? menu.owner : null"
+            :finding="finding"
+            :width="width"
+            :compact="compact"
+            @pick="pickVolume"
+            @find="setFinding"
+            @submit="openFirst"
+            @down="focusTree(); onFocus()"
+            @search="props.tools?.find?.run(finding ? query.trim() : '')"
+            @create="(event) => toggleMenu(event, 'create', editing.menuItems(null))"
+            @more="(event) => toggleMenu(event, 'more', moreMenu())"
+        />
 
         <div v-if="props.status === 'loading'" class="chapters-view__state">
             <!-- 延迟出现：读得快的不闪；根上的 aria-busy 一直在。 -->
@@ -798,15 +748,6 @@ const headAt = computed(() => {
             <Button v-if="editing.editable.value" variant="primary" size="md" :disabled="editing.blocked.value !== null" :title="editing.blocked.value ?? undefined" data-chapters-create-first @click="editing.createChapter(null)">{{ text("chapterOutline.newChapter") }}</Button>
         </div>
         <template v-else>
-            <ChaptersVolumes
-                v-if="volumeTabs.length > 0"
-                :tabs="volumeTabs"
-                :picked="volume"
-                :menu="volumeGroups.length >= VOLUME_MENU_FROM"
-                :menu-open="menu?.owner === 'volumes'"
-                @pick="pickVolume"
-                @menu="(event) => toggleMenu(event, 'volumes', volumeItems())"
-            />
             <div class="chapters-view__main">
                 <div
                     ref="scroller"
@@ -916,43 +857,8 @@ const headAt = computed(() => {
     color: var(--text-main);
 }
 
-.chapters-view__head {
-    position: relative;
-    display: flex;
-    height: 48px;
-    flex-shrink: 0;
-    align-items: center;
-    gap: var(--space-1);
-    padding-inline: 16px var(--space-4);
-    container-type: inline-size;
-    /* 画在自己顶上时，查找框的左右留白按这一行头算（SidebarFind.md）。 */
-    --sidebar-find-right: 90px;
-    --sidebar-find-gap: 76px;
-}
-
-.chapters-view__title {
-    flex: none;
-    color: var(--text-main);
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
-    line-height: 24px;
-}
-
-/* 窄到放不下时先截它，标题与右端按钮不动。 */
-.chapters-view__count {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    font-weight: var(--weight-normal);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* 头与底栏的图标比章名退后一档；按下的开关用它自己的强调色。 */
-.chapters-view__tool:not([aria-pressed="true"], :hover) {
+/* 底栏的图标比章名退后一档。 */
+.chapters-view__tool:not(:hover) {
     color: var(--text-muted);
 }
 

@@ -1,15 +1,17 @@
 <script setup lang="ts">
 /** 侧栏“设定”的外框（同名 .md）：一行头（标题、看法切换、搜索、筛选、新建）、图鉴墙入口卡与条目树的位置；树由宿主放进默认插槽，命中也由宿主算。 */
 import {computed, nextTick, shallowRef, useTemplateRef, watch} from "vue";
+import type {Ref} from "vue";
 
-import {Button, FilterBar, IconButton, Popover, Select, Switch} from "@notnotype/nb-ui/components";
-import type {FilterBarOption, SelectOption} from "@notnotype/nb-ui/components";
+import {Button, ContextMenu, FilterBar, IconButton, Popover, Select, Switch} from "@notnotype/nb-ui/components";
+import type {ContextMenuCloseReason, ContextMenuItem, FilterBarOption, SelectOption} from "@notnotype/nb-ui/components";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 
 import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 import "nbook/ui/sidebar/sidebar-paper.css";
 import SidebarFind from "nbook/ui/sidebar/SidebarFind.vue";
 import SidebarModes from "nbook/ui/sidebar/SidebarModes.vue";
+import {useSidebarWidth} from "nbook/ui/sidebar/use-sidebar-width";
 
 import {filterCount, NO_FILTER} from "../../entry-catalog";
 import type {EntriesMode, EntryFilter} from "../../entry-catalog";
@@ -62,6 +64,34 @@ watch(() => props.mode, (mode) => {
     if (body.value !== null) playContentEnter(body.value, {x: mode === "kind" ? 1 : -1});
 }, {flush: "post"});
 
+/* ---------- 窄栏：三枚按钮收进“更多” ---------- */
+
+/** 标题后面还有看法切换，叠着时又有展开标记：比别的头早一点收。 */
+const COMPACT_BELOW = 264;
+const {compact} = useSidebarWidth(useTemplateRef<HTMLElement>("root"), COMPACT_BELOW);
+const moreButton = useTemplateRef<{$el: HTMLElement}>("moreButton");
+/** 一枚按钮的元素；它收进“更多”时是“更多”。 */
+const toolOf = (button: Readonly<Ref<{$el: HTMLElement} | null>>): HTMLElement | null => (button.value ?? moreButton.value)?.$el ?? null;
+const menu = shallowRef<{readonly x: number; readonly y: number} | null>(null);
+function toggleMenu(): void {
+    const box = moreButton.value?.$el.getBoundingClientRect();
+    menu.value = menu.value !== null || box === undefined ? null : {x: box.left, y: box.bottom + 4};
+}
+/** 菜单里选的事等菜单收起以后再做：搜索框与筛选的浮层要自己拿焦点。 */
+let chosen: (() => void) | null = null;
+const menuItems = computed<ContextMenuItem[]>(() => [
+    {label: text("entriesPanel.find"), iconClass: "i-lucide-search", action: () => { chosen = toggleFind; }},
+    {label: filterTitle.value, iconClass: "i-lucide-funnel", action: () => { chosen = () => { filtering.value = true; }; }},
+    ...(props.creatable ? [{label: text("entries.createEntry"), iconClass: "i-lucide-plus", ...(props.blockedReason === "" ? {} : {disabled: true, title: props.blockedReason}), action: () => { chosen = () => emit("create"); }}] : []),
+]);
+function closeMenu(reason: ContextMenuCloseReason): void {
+    menu.value = null;
+    if (reason !== "outside") moreButton.value?.$el.focus({preventScroll: true});
+    const next = chosen;
+    chosen = null;
+    if (next !== null) void nextTick(next);
+}
+
 /* ---------- 搜索 ---------- */
 
 const findBox = useTemplateRef<InstanceType<typeof SidebarFind>>("findBox");
@@ -73,7 +103,7 @@ function toggleFind(): void {
 }
 function closeFind(): void {
     emit("update:finding", false);
-    findButton.value?.$el.focus({preventScroll: true});
+    toolOf(findButton)?.focus({preventScroll: true});
 }
 
 /* ---------- 筛选 ---------- */
@@ -85,8 +115,8 @@ const used = computed(() => filterCount(props.filter));
 const change = (part: Partial<EntryFilter>): void => emit("update:filter", {...props.filter, ...part});
 function clearFilterFromStrip(): void {
     emit("update:filter", NO_FILTER);
-    filterButton.value?.$el.focus({preventScroll: true});
-    void nextTick(() => filterButton.value?.$el.focus({preventScroll: true}));
+    toolOf(filterButton)?.focus({preventScroll: true});
+    void nextTick(() => toolOf(filterButton)?.focus({preventScroll: true}));
 }
 const kindOptions = computed<FilterBarOption[]>(() => [
     {value: null, label: text("entriesPanel.any"), iconClass: FILTER_ALL_ICON, ...(props.total === null ? {} : {count: props.total})},
@@ -139,7 +169,7 @@ const headAt = computed(() => {
 </script>
 
 <template>
-    <div class="entries-panel" data-entries-panel :data-mode="props.mode">
+    <div ref="root" class="entries-panel" data-entries-panel :data-mode="props.mode">
         <!-- 面板头给了位置就送进去，没有时画在自己顶上；同一份内容，两处不会同时在。 -->
         <header v-show="headAt === null" class="entries-panel__head">
             <Teleport :to="headAt?.title ?? 'body'" :disabled="headAt === null">
@@ -151,9 +181,10 @@ const headAt = computed(() => {
             <span class="min-w-0 flex-1"></span>
             <div class="entries-panel__actions" data-entries-actions>
                 <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
-                    <IconButton ref="findButton" size="xs" icon-class="i-lucide-search" :aria-pressed="props.finding" :aria-label="text('entriesPanel.find')" :title="text('entriesPanel.find')" class="nbook-toggle entries-panel__tool" data-entries-find @click="props.finding ? closeFind() : toggleFind()" />
+                    <IconButton v-if="!compact" ref="findButton" size="xs" icon-class="i-lucide-search" :aria-pressed="props.finding" :aria-label="text('entriesPanel.find')" :title="text('entriesPanel.find')" class="nbook-toggle entries-panel__tool" data-entries-find @click="props.finding ? closeFind() : toggleFind()" />
                     <span class="entries-panel__filter-trigger">
-                        <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[min(22rem,calc(100vw-24px))]">
+                        <!-- 窄栏里没有筛选按钮，浮层贴着“更多”。 -->
+                        <Popover v-model:open="filtering" align="start" :anchor="compact ? moreButton?.$el ?? null : undefined" :title="text('entriesPanel.filterTitle')" content-class="w-[min(22rem,calc(100vw-24px))]">
                             <template #trigger>
                                 <IconButton ref="filterButton" size="xs" icon-class="i-lucide-funnel" :aria-pressed="used > 0" :aria-label="filterTitle" :title="filterTitle" class="nbook-toggle entries-panel__tool" data-entries-filter />
                             </template>
@@ -179,9 +210,10 @@ const headAt = computed(() => {
                                 <Button size="sm" variant="ghost" :disabled="used === 0" data-filter-clear @click="emit('update:filter', NO_FILTER)">{{ text("entriesPanel.clear") }}</Button>
                             </template>
                         </Popover>
+                        <IconButton v-if="compact" ref="moreButton" size="xs" icon-class="i-lucide-ellipsis" aria-haspopup="menu" :aria-expanded="menu !== null" :aria-label="text('entriesPanel.more')" :title="text('entriesPanel.more')" class="entries-panel__tool" data-entries-more @click="toggleMenu" />
                         <span class="entries-panel__filter-dot" :data-active="used > 0 ? '' : undefined" aria-hidden="true" />
                     </span>
-                    <IconButton v-if="props.creatable" size="xs" icon-class="i-lucide-plus" :disabled="props.blockedReason !== ''" :aria-label="text('entries.createEntry')" :title="props.blockedReason || text('entries.createEntry')" class="entries-panel__tool" data-entries-create @click="emit('create')" />
+                    <IconButton v-if="props.creatable && !compact" size="xs" icon-class="i-lucide-plus" :disabled="props.blockedReason !== ''" :aria-label="text('entries.createEntry')" :title="props.blockedReason || text('entries.createEntry')" class="entries-panel__tool" data-entries-create @click="emit('create')" />
                     <!-- 搜索框盖在标题与看法切换上，右边的按钮不动。 -->
                     <SidebarFind
                         ref="findBox"
@@ -198,6 +230,7 @@ const headAt = computed(() => {
                 </Teleport>
             </div>
         </header>
+        <ContextMenu v-if="menu !== null" :open="true" :x="menu.x" :y="menu.y" :items="menuItems" :anchor="moreButton?.$el ?? null" @request-close="closeMenu" />
         <!-- 图鉴墙：设定区顶上的一枚入口卡。 -->
         <button v-if="props.gallery !== null" type="button" class="entries-panel__gallery nb-ui-focus-ring" :aria-current="props.gallery.active ? 'page' : undefined" data-collage-scope data-entries-gallery @click="emit('open-gallery')">
             <EntryCollage />
