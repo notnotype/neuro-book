@@ -20,7 +20,7 @@ import type {ContributionViewImplementation} from "nbook/plugins/canon/web/contr
 import type {TagViewImplementation} from "nbook/plugins/canon/web/tag-kit";
 import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
-import {CLOSE_PAGE_COMMAND, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import {CLOSE_PAGE_COMMAND, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_VISIBLE_DOCUMENT_KEY, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageDeclaration, EditorTitleItemDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
@@ -121,6 +121,7 @@ const CHAPTER_CHEAT_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
 const CHAPTER_CHEAT_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {
     icon: "i-lucide-scroll-text",
     restore: true,
+    companion: true,
 };
 
 const EDITOR_TITLE_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: EditorTitleItemDeclaration}> = [
@@ -356,15 +357,17 @@ export const plotBrowserPlugin: PluginDefinition = {
                 return read.status === "ready" && typeof read.value === "string" ? read.value : "";
             };
             const activeDocument = computed(() => stateText("nbook.editor/activeDocument"));
+            const visibleDocument = computed(() => stateText(EDITOR_VISIBLE_DOCUMENT_KEY) || activeDocument.value);
             // 时间轴在前面时编辑器没有开着的文件：记住最近开着的那一篇，才说得出它讲的是哪条线。
             const lastDocument = shallowRef("");
-            // 向右分屏打开“本章剧情”页时新编辑组会成为活动组，`activeDocument` 变成空串：记住最近开着的那一章活页夹正文，确保首帧与切章都稳稳跟随。
+            // 向右分屏打开“本章剧情”页或刷新恢复后活动组在分屏页上时，`activeDocument` 为空串：优先读并排可见的正文文件
+            // （`EDITOR_VISIBLE_DOCUMENT_KEY`）并记住最近开着的那一章活页夹正文，确保首帧、刷新与切章都稳稳跟随。
             const lastChapterDocument = shallowRef("");
-            context.signal.addEventListener("abort", watch(activeDocument, (address) => {
+            context.signal.addEventListener("abort", watch(visibleDocument, (address) => {
                 if (address !== "") lastDocument.value = address;
                 if (parseBinderChapterId(address) !== null) lastChapterDocument.value = address;
             }, {immediate: true, flush: "sync"}), {once: true});
-            const followedChapterDocument = computed(() => (parseBinderChapterId(activeDocument.value) !== null ? activeDocument.value : lastChapterDocument.value));
+            const followedChapterDocument = computed(() => (parseBinderChapterId(visibleDocument.value) !== null ? visibleDocument.value : lastChapterDocument.value));
             const timelineAsk = shallowRef<TimelineAsk | null>(null);
             const calendarDraft = newCalendarDraftSlot();
             const timelineJumps: TimelineJumps = {

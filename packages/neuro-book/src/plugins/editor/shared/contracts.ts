@@ -153,6 +153,8 @@ export const EDITOR_PAGES_POINT = "editor.pages";
 export const EDITOR_ACTIVE_PAGE_TYPE_KEY = "nbook.editor/activePageType";
 /** 公开状态键：当前活动组正在编辑的文档地址（`project://…`；没有文档时为空串）。声明在 `editor/web/state.ts`。 */
 export const EDITOR_ACTIVE_DOCUMENT_KEY = "nbook.editor/activeDocument";
+/** 公开状态键：当前活动组的文件地址；活动组是页面或空组时回退到最近或相邻可见编辑组的活动文件地址（没有时为空串）。 */
+export const EDITOR_VISIBLE_DOCUMENT_KEY = "nbook.editor/visibleDocument";
 
 /**
  * 编辑区标题的菜单位置（docs/specs/workbench/editor.md 输出 34，菜单项的共同规则见 docs/specs/workbench/menus.md）：活动编辑组
@@ -316,6 +318,8 @@ export const EditorPageDeclarationSchema = Type.Object({
     restore: Type.Optional(Type.Boolean()),
     /** 铺主题的场景图（docs/specs/theme/skins.md 输出 4）：欢迎页这类内容少的页面才写；表单页不写，字不能叠在图上。 */
     scene: Type.Optional(Type.Boolean()),
+    /** 随正文并排对照的辅助页（例如 IDE 模式向右分屏的“本章剧情”）：未指定目标组打开文件或页面时，若活动组正显示此类页且存在其它非对照编辑组，则落到非对照编辑组而不盖住本页。 */
+    companion: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 
 export type EditorPageDeclaration = Static<typeof EditorPageDeclarationSchema>;

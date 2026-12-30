@@ -36,7 +36,8 @@ import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import type {MemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import {editorStateValues} from "./web/state";
-import type {SavedTab, TabsSnapshot} from "./web/groups/groups";
+import {pageIdOf} from "./web/pages";
+import type {PageTab, SavedTab, TabsSnapshot} from "./web/groups/groups";
 import type {EditorPosition} from "./web/positions-record";
 
 /** 组的文本绑定（这些用例里的标签都是文本编辑器）；字节绑定或没有绑定为 null。 */
@@ -80,7 +81,14 @@ interface World {
     readonly positions: Map<string, EditorPosition>;
 }
 
-async function world(initial: TabsSnapshot | null = null, editors?: EditorCatalog, panels: MemoryEditorPanels = createMemoryEditorPanels(), mountedControlsPerEditor?: number, serverPlugins?: ReadonlyArray<PluginDefinition>): Promise<World> {
+async function world(
+    initial: TabsSnapshot | null = null,
+    editors?: EditorCatalog,
+    panels: MemoryEditorPanels = createMemoryEditorPanels(),
+    mountedControlsPerEditor?: number,
+    serverPlugins?: ReadonlyArray<PluginDefinition>,
+    pageCompanion?: (tab: PageTab) => boolean,
+): Promise<World> {
     counter += 1;
     const tap = createLinkTap();
     const scene = await filesScene(join(tmp, `case-${String(counter)}`), {project: {"a.md": "A", "b.md": "B", "c.json": "{}", "a.html": "<p>A</p>", "a.pdf": "%PDF-1.7", "img/a.png": "PNG"}}, {wrapLink: tap.wrap, ...(serverPlugins === undefined ? {} : {serverPlugins})});
@@ -90,7 +98,7 @@ async function world(initial: TabsSnapshot | null = null, editors?: EditorCatalo
     const positions = new Map<string, EditorPosition>();
     const area = createEditorArea({files: files(scene.window), clock, workspaceKey: "p1", generation: 1, panels, initial, persist: (snapshot) => saved.push(snapshot), opened: (address) => opened.push(address), positions: {get: (address) => positions.get(address) ?? null, put: (position) => void positions.set(position.address, position)}, report: (error) => {
         throw error;
-    }, ...(editors === undefined ? {} : {editors}), ...(mountedControlsPerEditor === undefined ? {} : {mountedControlsPerEditor})});
+    }, ...(editors === undefined ? {} : {editors}), ...(mountedControlsPerEditor === undefined ? {} : {mountedControlsPerEditor}), ...(pageCompanion === undefined ? {} : {pageCompanion})});
     closers.push(async () => {
         area.dispose();
         await scene.world.close();
@@ -852,6 +860,95 @@ describe("Spec workbench.editor 输出 33：页面标签", () => {
         // 不存在的组 id 拒绝
         const bad = at.area.openPage("nbook.test.welcome", {group: "g-missing"});
         expect(bad).toMatchObject({ok: false});
+    });
+
+    it("伴随对照页（companion）在右侧分屏活动时，未指定组打开文件或普通页落回正文组不盖住对照页；显式指定组或无其它组时仍照常落入", async () => {
+        const isCompanion = (tab: PageTab): boolean => pageIdOf(tab.address) === "nbook.test.companion";
+        const at = await world(null, undefined, createMemoryEditorPanels(), undefined, undefined, isCompanion);
+        at.area.open("project://a.md", {mode: "preview"});
+        await ready(at);
+        const leftGroup = at.area.groups.activeGroup.value;
+
+        const opened = at.area.openPage("nbook.test.companion", {group: "side", restore: true});
+        expect(opened).toMatchObject({ok: true});
+        if (!opened.ok) throw new Error("伴随页分屏打开失败");
+        const rightGroup = at.area.groups.activeGroup.value;
+        expect(rightGroup).not.toBe(leftGroup);
+
+        // 在伴随页活动时（如刚打开或点击其中控件后）从外部打开另一文件：应开回左侧正文组，右侧伴随页保持可见。
+        expect(at.area.open("project://b.md", {mode: "preview"})).toMatchObject({ok: true});
+        expect(at.area.groups.activeGroup.value).toBe(leftGroup);
+        expect(at.area.groups.groups.value.find((g) => g.id === leftGroup)?.tabs.map((t) => t.address)).toEqual(["project://b.md"]);
+        expect(at.area.groups.groups.value.find((g) => g.id === rightGroup)?.tabs.map((t) => t.address)).toEqual(["page://nbook.test.companion"]);
+        expect(at.area.groups.activeTabOf(rightGroup)?.address).toBe("page://nbook.test.companion");
+
+        // 再次聚焦伴随页后，未指定组打开普通页面同样落回正文组，不盖住伴随页。
+        at.area.focusGroup(rightGroup);
+        expect(at.area.openPage("nbook.test.welcome")).toMatchObject({ok: true});
+        expect(at.area.groups.activeGroup.value).toBe(leftGroup);
+        expect(at.area.groups.activeTabOf(rightGroup)?.address).toBe("page://nbook.test.companion");
+
+        // 恢复会话后（活动组停在伴随页上、尚无内存最近组记录），未指定组打开文件仍落回有文件的左侧正文组。
+        at.area.open("project://a.md", {mode: "permanent", group: leftGroup});
+        at.area.focusGroup(rightGroup);
+        await until(at, "伴随页记录已存", () => at.saved.at(-1)?.tabs[opened.tabId] !== undefined);
+        const restored = await world(at.saved.at(-1) ?? null, undefined, createMemoryEditorPanels(at.panels.document()), undefined, undefined, isCompanion);
+        expect(restored.area.groups.activeGroup.value).toBe(rightGroup);
+        expect(restored.area.open("project://b.md", {mode: "preview"})).toMatchObject({ok: true});
+        expect(restored.area.groups.activeGroup.value).toBe(leftGroup);
+        expect(restored.area.groups.activeTabOf(rightGroup)?.address).toBe("page://nbook.test.companion");
+
+        // 显式指定目标组仍直接落入该组。
+        expect(restored.area.open("project://c.json", {mode: "permanent", group: rightGroup})).toMatchObject({ok: true});
+        expect(restored.area.groups.activeGroup.value).toBe(rightGroup);
+        expect(restored.area.groups.activeTabOf(rightGroup)?.address).toBe("project://c.json");
+    });
+
+    it("visibleDocument 在活动组是页面（含刷新恢复后）回退到最近或左侧相邻可见编辑组的活动文件，隐藏标签不泄露", async () => {
+        const isCompanion = (tab: PageTab): boolean => pageIdOf(tab.address) === "nbook.test.companion";
+        const at = await world(null, undefined, createMemoryEditorPanels(), undefined, undefined, isCompanion);
+        const state = editorStateValues(shallowRef(at.area));
+        at.area.open("project://a.md", {mode: "permanent"});
+        await ready(at);
+        const g0 = at.area.groups.activeGroup.value;
+        expect(state.activeDocument.value).toBe("project://a.md");
+        expect(state.visibleDocument.value).toBe("project://a.md");
+
+        // 向右分屏打开伴随页：activeDocument 为空串，但 visibleDocument 仍跟随左侧正文文件。
+        const companion = at.area.openPage("nbook.test.companion", {group: "side", restore: true});
+        if (!companion.ok) throw new Error("伴随页打开失败");
+        const g1 = at.area.groups.activeGroup.value;
+        expect(state.activeDocument.value).toBe("");
+        expect(state.visibleDocument.value).toBe("project://a.md");
+
+        // 模拟刷新恢复：活动组仍停在伴随页 g1，activeDocument 为空串，visibleDocument 立即给出左侧 g0 的活动文件。
+        await until(at, "会话记录已存", () => at.saved.at(-1)?.tabs[companion.tabId] !== undefined);
+        const restored = await world(at.saved.at(-1) ?? null, undefined, createMemoryEditorPanels(at.panels.document()), undefined, undefined, isCompanion);
+        const restoredState = editorStateValues(shallowRef(restored.area));
+        expect(restored.area.groups.activeGroup.value).toBe(g1);
+        expect(restoredState.activeDocument.value).toBe("");
+        expect(restoredState.visibleDocument.value).toBe("project://a.md");
+
+        // 三组（g0=a.md, gMid=b.md, g1=companion）：刷新恢复后优先取左侧紧邻的 gMid；点过 g0 再回到 g1 则跟随最近活动的 g0。
+        restored.area.focusGroup(g0);
+        expect(restored.area.split("right")).toMatchObject({ok: true});
+        const gMid = restored.area.groups.activeGroup.value;
+        restored.area.open("project://b.md", {mode: "permanent", group: gMid});
+        restored.area.focusGroup(g1);
+        await until(restored, "三组记录已存", () => fileTabs(restored.saved.at(-1)).some((tab) => tab.address === "project://b.md"));
+        const three = await world(restored.saved.at(-1) ?? null, undefined, createMemoryEditorPanels(restored.panels.document()), undefined, undefined, isCompanion);
+        const threeState = editorStateValues(shallowRef(three.area));
+        expect(three.area.groups.activeGroup.value).toBe(g1);
+        expect(threeState.visibleDocument.value).toBe("project://b.md");
+        three.area.focusGroup(g0);
+        three.area.focusGroup(g1);
+        expect(threeState.visibleDocument.value).toBe("project://a.md");
+
+        // 场景隐藏其它组的文件标签时，visibleDocument 不泄露不可见的标签。
+        const hiddenPanels = createMemoryEditorPanels(at.panels.document());
+        const scopedPanels: MemoryEditorPanels = {...hiddenPanels, tabs: {...hiddenPanels.tabs, visible: (tabId) => tabId === companion.tabId}};
+        const scoped = await world(at.saved.at(-1) ?? null, undefined, scopedPanels, undefined, undefined, isCompanion);
+        expect(editorStateValues(shallowRef(scoped.area)).visibleDocument.value).toBe("");
     });
 });
 

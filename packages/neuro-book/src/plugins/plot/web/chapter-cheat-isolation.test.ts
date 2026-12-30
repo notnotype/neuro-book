@@ -23,11 +23,11 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import {COMMANDS_POINT, commandServiceKey, MenuItemRegistry} from "nbook/plugins/commands/shared/contracts";
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
-import {CLOSE_PAGE_COMMAND, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_TITLE_POINT, OPEN_PAGE_COMMAND, validateEditorTitleItem} from "nbook/plugins/editor/shared/contracts";
-import type {EditorTitleItemDeclaration} from "nbook/plugins/editor/shared/contracts";
+import {CLOSE_PAGE_COMMAND, completeEditorPageDeclaration, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_VISIBLE_DOCUMENT_KEY, OPEN_PAGE_COMMAND, validateEditorPageContribution, validateEditorTitleItem} from "nbook/plugins/editor/shared/contracts";
+import type {EditorPageDeclaration, EditorTitleItemDeclaration} from "nbook/plugins/editor/shared/contracts";
 import {standaloneSettings} from "nbook/plugins/settings/testing/standalone";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
-import type {PublicState} from "nbook/plugins/state/shared/contracts";
+import type {PublicStateService} from "nbook/plugins/state/shared/contracts";
 import {statePlugin} from "nbook/plugins/state/shared/plugin";
 import {CANON_SCENE_ID, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
 
@@ -64,13 +64,15 @@ async function startHarness() {
     const activeScene = ref<string>(WRITING_SCENE_ID);
     const sceneAuxView = ref<string>("");
     const activeDocument = ref<string>("");
+    const visibleDocument = ref<string>("");
     const activePageType = ref<string>("");
     const executed: Array<{readonly id: string; readonly args: unknown}> = [];
     const holder: {
         commands: CommandService | null;
-        state: PublicState | null;
+        state: PublicStateService | null;
         titleRegistry: MenuItemRegistry<EditorTitleItemDeclaration> | null;
-    } = {commands: null, state: null, titleRegistry: null};
+        pageDeclarations: ReadonlyMap<string, EditorPageDeclaration> | null;
+    } = {commands: null, state: null, titleRegistry: null, pageDeclarations: null};
 
     const recordCommand = (id: string) => ({
         run: (args: unknown) => {
@@ -116,15 +118,19 @@ async function startHarness() {
 
     const editorStub: PluginDefinition = {
         id: "nbook.editor",
-        contributionPoints: [{id: EDITOR_TITLE_POINT, implementation: "required", validate: validateEditorTitleItem}],
+        contributionPoints: [
+            {id: EDITOR_TITLE_POINT, implementation: "required", validate: validateEditorTitleItem},
+            {id: EDITOR_PAGES_POINT, implementation: "required", complete: completeEditorPageDeclaration, validate: validateEditorPageContribution},
+        ],
         entries: [{
             id: "browser",
             location: "browser",
             activationEvents: ["onStartup"],
             dependencies: [{key: commandServiceKey}, {key: publicStateKey}],
-            receives: [EDITOR_TITLE_POINT],
+            receives: [EDITOR_TITLE_POINT, EDITOR_PAGES_POINT],
             contributions: [
                 {capability: PUBLIC_STATE_POINT, id: EDITOR_ACTIVE_DOCUMENT_KEY, declaration: {type: "string", unready: ""}},
+                {capability: PUBLIC_STATE_POINT, id: EDITOR_VISIBLE_DOCUMENT_KEY, declaration: {type: "string", unready: ""}},
                 {capability: PUBLIC_STATE_POINT, id: EDITOR_ACTIVE_PAGE_TYPE_KEY, declaration: {type: "string", unready: ""}},
                 {capability: COMMANDS_POINT, id: OPEN_PAGE_COMMAND, declaration: cmdDecl("Open Page", pageArgs)},
                 {capability: COMMANDS_POINT, id: CLOSE_PAGE_COMMAND, declaration: cmdDecl("Close Page", pageArgs)},
@@ -134,11 +140,16 @@ async function startHarness() {
                 holder.commands = context.services.require(commandServiceKey);
                 holder.state = context.services.require(publicStateKey);
                 holder.titleRegistry = new MenuItemRegistry(context.declarations.list<EditorTitleItemDeclaration>(EDITOR_TITLE_POINT), context.signal);
+                holder.pageDeclarations = new Map(context.declarations.list<EditorPageDeclaration>(EDITOR_PAGES_POINT).map((item) => [item.id, item.declaration]));
                 return {
-                    receivers: {[EDITOR_TITLE_POINT]: holder.titleRegistry.receiver()},
+                    receivers: {
+                        [EDITOR_TITLE_POINT]: holder.titleRegistry.receiver(),
+                        [EDITOR_PAGES_POINT]: {published: () => undefined, revoke: () => undefined},
+                    },
                     contributions: {
                         [PUBLIC_STATE_POINT]: {
                             [EDITOR_ACTIVE_DOCUMENT_KEY]: {kind: "bound", read: () => activeDocument.value},
+                            [EDITOR_VISIBLE_DOCUMENT_KEY]: {kind: "bound", read: () => visibleDocument.value},
                             [EDITOR_ACTIVE_PAGE_TYPE_KEY]: {kind: "bound", read: () => activePageType.value},
                         },
                         [COMMANDS_POINT]: {
@@ -160,7 +171,7 @@ async function startHarness() {
         {identity, stopSignal: new AbortController().signal, emergency: () => undefined},
         {
             plugins: [diagnostics, statePlugin, ...settings.plugins, commandsPlugin, workbenchStub, editorStub, plotBrowserPlugin],
-            capabilities: [...settings.capabilities, {key: canonReadsKey, create: () => stubReads()}],
+            capabilities: [...settings.capabilities, {id: "test.canon-reads", key: canonReadsKey, create: () => stubReads()}],
             requiredPlugins: [diagnostics.id, commandsPlugin.id, plotBrowserPlugin.id],
             gates: [],
         },
@@ -185,11 +196,13 @@ async function startHarness() {
         activeScene,
         sceneAuxView,
         activeDocument,
+        visibleDocument,
         activePageType,
         executed,
         commands: holder.commands!,
         readBool,
         cheatTitleVisible,
+        pageDeclaration: (id: string) => holder.pageDeclarations?.get(id) ?? null,
     };
 }
 
@@ -273,5 +286,17 @@ describe("本章剧情编辑器标题动作与命令的场景隔离", () => {
             {id: CLOSE_PAGE_COMMAND, args: {id: CHAPTER_CHEAT_PAGE}},
             {id: "nbook.editor.focus", args: {}},
         ]);
+    });
+
+    it("IDE 本章剧情页声明为可恢复伴随页（restore + companion），刷新后活动组在分屏页时借 visibleDocument 保持可用", async () => {
+        const h = await startHarness();
+        expect(h.pageDeclaration(CHAPTER_CHEAT_PAGE)).toMatchObject({restore: true, companion: true});
+
+        // 模拟刷新恢复后：活动组停在分屏页，activeDocument 为空串，但并排正文通过 visibleDocument 暴露出来
+        h.mode.value = "scene";
+        h.activeScene.value = WRITING_SCENE_ID;
+        h.activeDocument.value = "";
+        h.visibleDocument.value = "project://manuscripts.binder/00002-用钱说话.md";
+        expect(h.readBool("nbook.plot/canToggleCheat")).toBe(true);
     });
 });

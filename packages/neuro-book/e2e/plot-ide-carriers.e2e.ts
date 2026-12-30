@@ -19,8 +19,6 @@ import type {ProductServer} from "./fixtures";
 test.describe.configure({mode: "serial"});
 test.use({viewport: {width: 1440, height: 900}});
 
-const CONVERSATION = "nbook.agent.conversation";
-
 let tmp = "";
 let server: ProductServer;
 let projectId = "";
@@ -90,17 +88,22 @@ test("IDE 写正文顶栏入口：本章剧情随章同步、对称开关、全�
 
     await openChapterProse(page, "00001");
     await expect(cheatView).toHaveAttribute("data-cheat-chapter", "1", {timeout: 10_000});
+    await expect(page.locator("[data-editor-group]")).toHaveCount(2);
     await openChapterProse(page, "00003");
     await expect(cheatView).toHaveAttribute("data-cheat-chapter", "3", {timeout: 10_000});
+    await expect(page.locator("[data-editor-group]")).toHaveCount(2);
 
-    // 2. 再点关闭；打开后切到右栏别的视图，按钮弹起；再点切回；再点关闭
-    await cheatBtn.click();
+    // 2. 对称开关：点按钮关闭分屏回到正文、再开、手动关闭分屏标签页后按钮弹起、再开再关
+    const splitCheatBtn = page.locator("[data-editor-title-actions]").getByRole("button", {name: "本章剧情"});
+    await expect(splitCheatBtn).toHaveAttribute("aria-pressed", "true");
+    await splitCheatBtn.click();
     await expect(cheatView).toBeHidden();
     await expect(cheatBtn).toHaveAttribute("aria-pressed", "false");
 
     await cheatBtn.click();
     await expect(cheatView).toBeVisible();
-    await page.locator(`[data-rail="auxiliarybar"] [data-tool-entry="view:${CONVERSATION}"]`).click();
+    await expect(cheatBtn).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", {name: "关闭 本章剧情"}).click();
     await expect(cheatView).toBeHidden();
     await expect(cheatBtn).toHaveAttribute("aria-pressed", "false");
     await cheatBtn.click();

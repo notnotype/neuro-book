@@ -50,6 +50,8 @@ export interface EditorSessionOptions {
     /** 页面标签的未提交内容与提交（见 `EditorAreaOptions.pageUncommitted`、`pageCommit`）。 */
     readonly pageUncommitted?: (tab: PageTab) => boolean;
     readonly pageCommit?: (tab: PageTab) => (() => Promise<void>) | null;
+    /** 页面标签是否并排对照辅助页（见 `EditorAreaOptions.pageCompanion`）。 */
+    readonly pageCompanion?: (tab: PageTab) => boolean;
 }
 
 export interface EditorSession {
@@ -101,6 +103,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
             ...(options.pageHasBreadcrumbs === undefined ? {} : {pageHasBreadcrumbs: options.pageHasBreadcrumbs}),
             ...(options.pageUncommitted === undefined ? {} : {pageUncommitted: options.pageUncommitted}),
             ...(options.pageCommit === undefined ? {} : {pageCommit: options.pageCommit}),
+            ...(options.pageCompanion === undefined ? {} : {pageCompanion: options.pageCompanion}),
         });
     };
 

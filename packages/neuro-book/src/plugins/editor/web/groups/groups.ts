@@ -142,6 +142,8 @@ export interface EditorGroups {
     readonly attributes: Readonly<ShallowRef<ReadonlyMap<string, EditorTab>>>;
     /** 活动组的活动标签。 */
     activeTab(): EditorTab | null;
+    /** 指定组的活动标签；在当前场景里不可见时为 null。 */
+    activeTabOf(groupId: string): EditorTab | null;
     /** 场景的首页标签，此刻关不掉（`PanelTabs.fixed`）。响应式。 */
     fixed(tabId: string): boolean;
     find(tabId: string): {readonly group: EditorGroup; readonly tab: EditorTab} | null;
@@ -298,16 +300,19 @@ export function createEditorGroups(panels: EditorPanels, initial: TabsSnapshot |
         moveWith(found, placed(found.tab, pinned), found.group.id, pinnedCount(rest), {activate: false});
     };
 
+    const activeTabOf = (groupId: string): EditorTab | null => {
+        const group = groupOf(groupId);
+        const tab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
+        return tab !== null && panelTabs.visible(tab.id) ? tab : null;
+    };
+
     return {
         groups,
         shown,
         activeGroup: tree.current,
         attributes,
-        activeTab: () => {
-            const group = groupOf(tree.current.value);
-            const tab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
-            return tab !== null && panelTabs.visible(tab.id) ? tab : null;
-        },
+        activeTab: () => activeTabOf(tree.current.value),
+        activeTabOf,
         fixed: (tabId) => panelTabs.fixed(tabId),
         find: (tabId) => {
             const found = locate(tabId);
