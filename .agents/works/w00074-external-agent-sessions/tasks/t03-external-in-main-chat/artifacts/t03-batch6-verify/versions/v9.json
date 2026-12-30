@@ -1,0 +1,180 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "t03-batch6-verify",
+    "version": 9,
+    "supersedes": 8,
+    "action": "supersede",
+    "kind": "review",
+    "title": "w00074/t03 第 6 批终验 v5：恢复双独立可拖视图 + 28px 极密行 + 托管方图标",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "bbfbaedb559ec863e15ee2ff1f3db1a67ebdb51af6ac9bbc8495450a87eb0291",
+    "files": [
+        "img/01-ide-2views-light.webp",
+        "img/02-ide-2views-dark.webp",
+        "img/03-ide-chat-light.webp",
+        "img/04-ide-narrow-360-light.webp",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t03-b6-merge",
+            "type": "single",
+            "label": "w00074/t03 收官第 6 批（旧外部对话并入统一名单 + 彻底撤除旧独立视图 + 全插件分段条归零，已过跨家族 Neon 两轮静态安全复审 PASS）验收满意，可以合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并结项外部 Agent 统一融合专项（全 6 批完工）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00074-external-agent-sessions",
+                    "taskId": "t03-external-in-main-chat",
+                    "artifactId": "t03-batch6-verify",
+                    "questionId": "t03-b6-merge-v2"
+                }
+            }
+        },
+        {
+            "id": "t03-b6-merge-v2",
+            "type": "single",
+            "label": "v2 已按定案把「会话」拆成同容器上下双视图（Bot 对话 + 普通会话）、吸收方案三/一视觉并去掉「等你处理」改整行柔和亮起，下方 Tab 1 直接是完整 5 区可点 IDE 工作台，可以合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并结项外部 Agent 统一融合全 6 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "superseded",
+                "in": 5,
+                "by": {
+                    "workId": "w00074-external-agent-sessions",
+                    "taskId": "t03-external-in-main-chat",
+                    "artifactId": "t03-batch6-verify",
+                    "questionId": "t03-b6-merge-v3"
+                }
+            }
+        },
+        {
+            "id": "t03-b6-merge-v3",
+            "type": "single",
+            "label": "v3 已对照你的红框图根治 3 处丑点（轻盈 12px 分节眉、洁净白纸底、去泥棕双层硬边框改通透轻亮起、全域去套框），下方 Tab 1 直接是完整 5 区可点 IDE 工作台，可以合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并结项外部 Agent 统一融合全 6 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 4,
+            "outcome": {
+                "kind": "superseded",
+                "in": 7,
+                "by": {
+                    "workId": "w00074-external-agent-sessions",
+                    "taskId": "t03-external-in-main-chat",
+                    "artifactId": "t03-batch6-verify",
+                    "questionId": "t03-b6-merge-v4"
+                }
+            }
+        },
+        {
+            "id": "t03-b6-merge-v4",
+            "type": "single",
+            "label": "v4 已按 R3 定案完整实装（28px Bot/普通分离单行树 + NeuroBook/Codex/Antigravity 托管方图标 + 右缘 44px 窄导轨 + 右栏兼容资源管理器等任意 IDE 视图），Tab 1 可直接点按真机 IDE，可以合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "真机实装满意，合入本地 master 并结项外部 Agent 统一融合全 6 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 6,
+            "outcome": {
+                "kind": "superseded",
+                "in": 9,
+                "by": {
+                    "workId": "w00074-external-agent-sessions",
+                    "taskId": "t03-external-in-main-chat",
+                    "artifactId": "t03-batch6-verify",
+                    "questionId": "t03-b6-merge-v5"
+                }
+            }
+        },
+        {
+            "id": "t03-b6-merge-v5",
+            "type": "single",
+            "label": "已恢复「Bot 对话」「普通会话」两个真正独立可拖拽的 nb-layout 视图，彻底撤掉丑窄轨与「全部会话」横线，保留 28px 极密行与托管方图标（暗色 Codex 白底已去掉）。可以直接合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "可以，直接合入本地 master 并结项，后续在真机里继续微调"
+                },
+                {
+                    "value": "revise",
+                    "label": "先别合，还要再改（我来写）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 8,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T07:11:40.935Z"
+}
