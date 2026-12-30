@@ -24,7 +24,7 @@ updated: 2026-12-30
 | 写作提醒 | 定：行下小字底注，不放在文字上方 |
 | 书籍信息弹窗 | **定稿**：乙版面，打开用“抽书”，关闭直接往左上角缩小，有封面用真封面（`artifacts/book-info-r1/v3/`）；真机还原进行中 |
 | 动效规范 | 补充条文 [motion-additions.md](motion-additions.md) 随书籍信息弹窗的实装并进 `design-language.md` |
-| 本章剧情 | 三轮未过：第二轮太散，第三轮太空、丢功能；第四轮每页一个主题并做满，见 [chapter-plot-analysis.md](chapter-plot-analysis.md) |
+| 本章剧情 | 四轮未过，甲淘汰。根因是没吃透剧情模型：拍被画成待办，因果与变化都没了。新骨架见 [chapter-plot-analysis.md](chapter-plot-analysis.md) 末节，待开发者确认后再画 |
 | 新建一章 | 连续滚动的方向已定，第一轮偏向乙，由 Gemini 再设计一轮；可行性见 [continuous-pages-feasibility.md](continuous-pages-feasibility.md) |
 | 选中菜单与改写卡 | 三轮未过；定死两条：菜单合成一行，改写框浮在正文上面不挤字。由 Gemini 重画 |
 | 真名契约 | 从本 Task 的稿子里拿掉；做成星璃调用的工具，用 `agent.toolCards` 登记卡片 |
