@@ -76,6 +76,8 @@ export interface SettingsCatalogView {
 /** 只读：别的插件据此找“某项设置在哪”，改设置仍经 `settingsKey`。 */
 export interface SettingsCatalog {
     read(): SettingsCatalogView;
+    /** 这本书的设置文件全文，原样；还没有这个文件时为空串，没有绑定作品或读不到时为 null。 */
+    projectFile(): Promise<string | null>;
 }
 
 export const settingsCatalogKey: ServiceKey<SettingsCatalog> = defineServiceKey<SettingsCatalog>("nbook.settings/catalog");

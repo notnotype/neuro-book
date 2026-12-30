@@ -30,6 +30,7 @@ import {SettingsSectionRegistry} from "nbook/plugins/settings/web/sections";
 import {createSettingsWindow} from "nbook/plugins/settings/web/settings-window";
 import type {RememberedSettingsWindowSize, SettingsWindow} from "nbook/plugins/settings/web/settings-window";
 import {choiceReferences, createSettingsWindowSource} from "nbook/plugins/settings/web/window-source";
+import type {SettingsWindowSource} from "nbook/plugins/settings/web/window-source";
 import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
 import type {WindowPluginRetry, WindowPlugins} from "nbook/shared/host";
 import {resolverFor} from "nbook/shared/localized-text";
@@ -87,6 +88,7 @@ export type HostEntryStatus = "registered" | "activating" | "blocked" | "failed"
 
 export interface SettingsHost {
     readonly window: SettingsWindow;
+    readonly source: SettingsWindowSource;
     readonly instance: SettingsInstance;
     readonly user: MemoryLayer;
     readonly project: MemoryLayer | null;
@@ -250,6 +252,7 @@ export function createSettingsHost(options: SettingsHostOptions): SettingsHost {
 
     return {
         window: settingsWindow,
+        source,
         instance,
         user,
         project,

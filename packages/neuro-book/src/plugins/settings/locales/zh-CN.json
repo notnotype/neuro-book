@@ -356,5 +356,27 @@
             "update": "检查更新",
             "license": "开源协议"
         }
+    },
+    "book": {
+        "title": "单独设置",
+        "scope": "只改《{{title}}》，未另设的项自动沿用软件设置",
+        "openApp": "打开软件设置",
+        "own_other": "已在这本书里另设（{{count, number}}）",
+        "restoreAll": "全部还原",
+        "byCategory": "按类别设置",
+        "countNote_other": "共另设 {{count, number}} 项",
+        "same": "全部与软件设置一致",
+        "follow": "跟随软件设置",
+        "categoryOwn_other": "另设 {{count, number}} 项",
+        "badge_other": "{{count, number}} 项",
+        "line_other": "已另设 {{count, number}} 项",
+        "default": "软件设置：{{value}}",
+        "edit": "修改",
+        "restore": "还原",
+        "subScope": "以下修改只作用于《{{title}}》，不影响软件默认设置",
+        "restoreGroup_other": "还原本组（{{count, number}}）",
+        "invalid": "这本书的设置文件格式有误，修好之前不能在这里另设",
+        "unavailable": "暂时无法连接，不能另设",
+        "openFile": "打开文件"
     }
 }

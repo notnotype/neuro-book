@@ -13,11 +13,14 @@ import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {Type} from "typebox";
 
-import {computed, effect, shallowRef} from "@vue/reactivity";
+import {computed, effect, ref, shallowRef} from "@vue/reactivity";
 import {defineComponent, h} from "vue";
+import type {PropType} from "vue";
 
 import {COMMANDS_POINT, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
+import {PROJECTS_BOOK_PAGES_POINT} from "nbook/plugins/projects/shared/contracts";
+import type {BookPageDeclaration, BookPageHost, BookPageImplementation} from "nbook/plugins/projects/shared/contracts";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {notificationsKey, quickPickKey, WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
@@ -45,8 +48,9 @@ import {remoteLayerEditor, remoteLayerFile, remoteLayerLink} from "../shared/rem
 import {createDesktopAboutUpdater, readAboutEnvironment} from "./about-environment";
 import {ChoiceSourceRegistry} from "./choices";
 import {SettingsSectionRegistry} from "./sections";
-import {createSettingsWindow} from "./settings-window";
-import type {SettingsWindowSizeStore} from "./settings-window";
+import {createBookSettings} from "./book-settings";
+import {createSettingsWindow, FILE_SECTION_ID} from "./settings-window";
+import type {SettingsWindowOptions, SettingsWindowSizeStore} from "./settings-window";
 import {settingsWindowSizeStore, sizeStorePort} from "./window-size";
 import {choiceReferences, createSettingsWindowSource, provideSettingsWindowSource, settingsWindowSourceKey} from "./window-source";
 
@@ -144,6 +148,10 @@ const GEAR: ActivityBarItemImplementation = Object.freeze({});
 export const SETTINGS_WINDOW_OVERLAY = "nbook.settings.window";
 const OVERLAY_DECLARATION: OverlayDeclaration = {};
 
+/** 书籍信息窗口里的“单独设置”（settings-window.md 的“单独设置页”）。 */
+export const BOOK_SETTINGS_PAGE = "nbook.settings.book";
+const BOOK_SETTINGS_DECLARATION: BookPageDeclaration = {title: settingsText("book.title"), icon: "i-lucide-sliders-horizontal", group: "book", order: 20, listed: true};
+
 /**
  * 设置窗口的入口（settings-window.md）：持有窗口模型（开着与否、分区、标签、尺寸），贡献 `nbook.settings.open` 与公开键
  * `windowOpen`，向工作台贡献活动栏的齿轮与挂窗口的页面浮层。依赖工作台的通知，所以不能是配置核心入口；命令随入口激活才进
@@ -162,6 +170,7 @@ export const settingsWindowEntry = defineEntry({
         ...ABOUT_MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
         {capability: WORKBENCH_ACTIVITYBAR_ITEMS_POINT, id: SETTINGS_GEAR_ITEM, declaration: GEAR_DECLARATION},
         {capability: WORKBENCH_OVERLAYS_POINT, id: SETTINGS_WINDOW_OVERLAY, declaration: OVERLAY_DECLARATION},
+        {capability: PROJECTS_BOOK_PAGES_POINT, id: BOOK_SETTINGS_PAGE, declaration: BOOK_SETTINGS_DECLARATION},
         ...settingsWindowState.contributions,
     ],
     activate: async (context) => {
@@ -173,8 +182,9 @@ export const settingsWindowEntry = defineEntry({
         let sizePort: SettingsWindowSizeStore | null = null;
         const size = (): SettingsWindowSizeStore => (sizePort ??= sizeStorePort(settingsWindowSizeStore.create(context, {storage, diagnostics})));
         const remembered = computed(() => size().remembered.value);
-        const settingsWindow = createSettingsWindow({
-            source: context.services.require(settingsWindowSourceKey),
+        const source = context.services.require(settingsWindowSourceKey);
+        const windowOptions: SettingsWindowOptions = {
+            source,
             settings,
             bound: project !== null,
             // 窗口的显示名：书名，没有书名时是目录原名（nbook/shared/projects 的 WindowProject）。
@@ -184,8 +194,32 @@ export const settingsWindowEntry = defineEntry({
             size: {remembered, remember: (next) => size().remember(next)},
             notify: (input) => void notifications.notify(input),
             report: (message) => diagnostics.record({level: "warn", event: "settings.window", message, source: {plugin: descriptor.id}}),
-        });
+        };
+        const settingsWindow = createSettingsWindow(windowOptions);
         context.scope.register({kind: "settings-window", label: `${descriptor.id} window`, value: settingsWindow, release: (value) => value.dispose()});
+        // 书籍信息窗口那一页固定在本作品这一层，不跟着设置窗口切换的范围走，所以另有一份模型；它从不打开，没有尺寸可记。
+        const bookWindow = createSettingsWindow({...windowOptions, size: {remembered: ref({}), remember: () => undefined}});
+        context.scope.register({kind: "settings-window", label: `${descriptor.id} book settings`, value: bookWindow, release: (value) => value.dispose()});
+        const bookSettings = createBookSettings({window: bookWindow, source: windowOptions.source, settings});
+        const bookPage: BookPageImplementation = {
+            load: async () => {
+                const BookSettingsPage = (await import("./components/BookSettingsPage.vue")).default;
+                return defineComponent({
+                    name: "BookSettingsHost",
+                    props: {host: {type: Object as PropType<BookPageHost>, required: true}},
+                    setup: (props) => () => h(BookSettingsPage, {
+                        host: props.host,
+                        model: bookSettings,
+                        openApp: () => void settingsWindow.openWindow({layer: "user"}),
+                        openFile: () => void settingsWindow.openWindow({layer: "project", section: FILE_SECTION_ID}),
+                    }),
+                });
+            },
+            summary: () => {
+                const count = bookSettings.own.value.length;
+                return {badge: count === 0 ? "" : windowOptions.text.t(settingsText("book.badge", {count})), line: windowOptions.text.t(count === 0 ? settingsText("book.follow") : settingsText("book.line", {count})), accent: count > 0};
+            },
+        };
         const published = bindingsOf(settingsWindowState, {windowOpen: settingsWindow.open});
         const run = (args: unknown) => settingsWindow.openWindow(args as {readonly section?: string; readonly layer?: SettingLayer; readonly focus?: string});
         const overlay: WorkbenchOverlayImplementation = {
@@ -196,7 +230,13 @@ export const settingsWindowEntry = defineEntry({
             },
         };
         return {
-            services: [provideService(settingsCatalogKey, {read: () => settingsWindow.catalogView()})],
+            services: [provideService(settingsCatalogKey, {
+                read: () => settingsWindow.catalogView(),
+                projectFile: async () => {
+                    const read = await source.file("project")?.read();
+                    return read?.ok === true ? read.text : null;
+                },
+            })],
             contributions: {
                 [COMMANDS_POINT]: {
                     [OPEN_SETTINGS_COMMAND]: {run},
@@ -207,6 +247,7 @@ export const settingsWindowEntry = defineEntry({
                 [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),
                 [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: {[SETTINGS_GEAR_ITEM]: GEAR},
                 [WORKBENCH_OVERLAYS_POINT]: {[SETTINGS_WINDOW_OVERLAY]: overlay},
+                [PROJECTS_BOOK_PAGES_POINT]: {[BOOK_SETTINGS_PAGE]: bookPage},
             },
         };
     },

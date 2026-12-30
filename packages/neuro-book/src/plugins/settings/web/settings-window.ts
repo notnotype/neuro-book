@@ -561,7 +561,7 @@ function choiceHit(setting: WindowSetting, words: ReadonlyArray<string>, resolve
  * “全部还原”管得着的设置：一项一个值的。值是对象或列表的（服务商、规则、角色）是用户攒下的内容，不是调过的偏好，不能跟着
  * 一键删掉。
  */
-function resettable(setting: WindowSetting): boolean {
+export function resettable(setting: WindowSetting): boolean {
     const {declaration} = setting.definition;
     const type = "type" in declaration.schema ? declaration.schema.type : undefined;
     return !isReadOnlySetting(declaration) && type !== "object" && type !== "array";
