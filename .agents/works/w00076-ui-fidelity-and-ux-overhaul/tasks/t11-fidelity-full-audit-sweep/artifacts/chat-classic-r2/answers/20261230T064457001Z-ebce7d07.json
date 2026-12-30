@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "chat-classic-r2",
+    "answerId": "20261230T064457001Z-ebce7d07",
+    "artifactVersion": 2,
+    "contentHash": "44fddc7a8e49529fa51fe3dc4ec093fcbf404ebe39ada00f1af3f8f23cc4dc57",
+    "submittedAt": "2026-12-30T06:44:56.662Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "chat-classic-r2-pick": "opt1"
+    },
+    "comments": {
+        "chat-classic-r2-pick": "为什么这里会有两个一样的ui稿呢？是不是你这里双向开工了呀？对齐一下吧。好像会冲突吧，如果接下来继续的话。"
+    },
+    "note": null
+}
