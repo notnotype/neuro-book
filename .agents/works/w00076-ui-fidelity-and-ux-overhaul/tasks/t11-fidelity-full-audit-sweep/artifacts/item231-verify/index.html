@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Item 231 终验 v2：s3 定案 + 星光思考统一真机实装 + 全站主视图暖白底色统一</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1520px;margin:0 auto;padding:16px 20px 36px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:960px){.cmp{grid-template-columns:1fr}}
+.cmp-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px;align-content:start}
+.cmp-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
+.cmp-card header span.muted{font-weight:400;color:var(--muted)}
+.cmp-card img{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.stage{position:relative;display:grid;min-height:860px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="item231-merge-v2"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="merge:验收满意，两条分支（主视图暖白底色 + s3 星光对话终版）一并合入本地 master 并结项|revise:还有要调的，我来写"
+  data-nbdev-recommend="merge"
+  data-nbdev-label="轨道 B 已按 s3.html 定案实装并统一现行四芒星星光思考视觉（消息头铭牌 / 选模型浮层 / 思考滑杆 / 输入框触发器四处一致），Tab 1 直接是完整 5 区可点 IDE。验收满意可将轨道 A+B 一并合入本地 master 并结项吗？">
+  <h2>Item 231 终验 v2：<code>s3</code> 经典双左齐 + 四芒星星光思考统一真机实装 &amp; 全站暖白底色</h2>
+  <p class="desc" data-nbdev-desc>
+    两条分支均与最新本地 <code>master</code> 零冲突、定向 DOM/单测与 <code>docs/governance</code> 全绿：
+    ① <strong>轨道 B（<code>notnotype/slim-chat-header-restore</code> @ <code>3b7716bb40</code>）</strong>：12-15 经典双气泡 36px 左齐 + 右上角常驻操作钮 + 1px 过程竖线 + 新建 <code>AgentThinkingMark</code> 复用 <code>AgentThinkingSky</code> 四芒星与 <code>--sky-*</code> 色彩，消息头双腔微铭牌读取每条日志自带 <code>effort</code> + 气泡外单行文件胶囊与点击原位展开用量构成条 + 暖红 400 恢复气泡 + 瘦身顶头与 28px 齐平 Composer，360/380/420/920 宽 0 溢出 0 截断（已知微差：头像沿用全站圆角方、出错气泡合并单颗「换模型」、用量明细不拆单项单价）；
+    ② <strong>轨道 A（<code>notnotype/unify-editor-warm-white</code> @ <code>88efe8a1cd</code>，上轮已点头）</strong>：图鉴墙、因果网、章节编排、历法、扫榜等主视图暖白底色统一。
+    按 <span class="kbd">1</span>–<span class="kbd">4</span> 瞬切完整 5 区可点 IDE、400 出错实景、图鉴墙与 2× 实拍总览。
+  </p>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换完整工作台实景与 2x 实拍">
+    <button type="button" class="btn on" data-tab="ide">1 完整 5 区 IDE · 经典双左齐 + 星光铭牌 + 可展用量 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="error">2 完整 5 区 IDE · 400 报错恢复气泡实景 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="gallery">3 图鉴墙 · 暖白底色实景（轨道 A） <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="shots">4 全态 2× 真机实拍总览（7 张） <span class="kbd">4</span></button>
+  </div>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="ide">
+    <div class="pane-head">
+      <h3>完整 5 区 IDE 实景（WorkbenchSurface · ide-classic-chat）</h3>
+      <span class="sub">点气泡下方 <code>0:41 | 31.9k tok | $0.01 ∨</code> 展开本轮用量明细，点右下角模型键看四芒星星光思考滑杆与消息头铭牌四处统一；右上可切亮/暗色</span>
+    </div>
+    <div data-nbdev-lab="WorkbenchSurface" data-scene="ide-classic-chat" data-checkout="seanettle" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="error">
+    <div class="pane-head">
+      <h3>完整 5 区 IDE 实景 · 400 出错恢复气泡（WorkbenchSurface · ide-classic-chat-error）</h3>
+      <span class="sub">完整暖红报错恢复气泡（重试 / 换模型 / 可折详情），不再是灰字红点</span>
+    </div>
+    <div data-nbdev-lab="WorkbenchSurface" data-scene="ide-classic-chat-error" data-checkout="seanettle" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="gallery">
+    <div class="pane-head">
+      <h3>世界观图鉴墙 · 暖白纸面统一（GalleryPage · sample，轨道 A）</h3>
+      <span class="sub">活动白标签下 0px 无缝融入暖白纸面，亮/暗层次清晰</span>
+    </div>
+    <div data-nbdev-lab="GalleryPage" data-scene="sample" data-checkout="merganser" data-height="760" data-min-height="680"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="shots">
+    <div class="pane-head">
+      <h3>全态 2× 真机实拍（420 亮/暗、380 窄栏、920 宽栏、400 出错、展开用量与过程、四芒星星光统一）</h3>
+      <span class="sub">全 4 档宽度 0 溢出 0 截断 0 报错</span>
+    </div>
+    <section class="cmp" aria-label="Item 231 v2 全态 2x 实拍">
+      <article class="cmp-card">
+        <header><span>1. 420px 亮色 · 经典双左齐 + 星光双腔铭牌 + 文件胶囊与指标</span><span class="muted">常规态</span></header>
+        <img src="img-v2/01-ide-chat-420-light.webp" alt="420px 亮色实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>2. 420px 暗色 · 纸墨夜与白热高档星标</span><span class="muted">暗色态</span></header>
+        <img src="img-v2/02-ide-chat-420-dark.webp" alt="420px 暗色实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>3. 380px 窄栏压测 · 0 截断 0 溢出</span><span class="muted">顶头自动收图标</span></header>
+        <img src="img-v2/03-ide-chat-380-light.webp" alt="380px 窄栏实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>4. 920px 宽栏 · 时间与宽栏舒展排版</span><span class="muted">宽栏态</span></header>
+        <img src="img-v2/04-ide-chat-920-light.webp" alt="920px 宽栏实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>5. 400 报错恢复气泡 · 重试 / 换模型 / 可折技术详情</span><span class="muted">报错态</span></header>
+        <img src="img-v2/05-ide-chat-error-light.webp" alt="400 报错气泡实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>6. 过程 1px 竖线 + 气泡下展开本轮用量明细与三色构成条</span><span class="muted">展开态</span></header>
+        <img src="img-v2/06-ide-chat-usage-open-light.webp" alt="展开用量与过程竖线实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>7. 四芒星星光思考四处统一（滑杆 / 角色名单 / 铭牌 / 触发器）</span><span class="muted">UI 风格完全一致</span></header>
+        <img src="img-v2/08-ide-chat-picker-light.webp" alt="四芒星星光思考统一实拍" />
+      </article>
+    </section>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = btns.map(b => b.dataset.tab);
+  function show(id) {
+    btns.forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+    panes.forEach(p => {
+      const front = p.dataset.pane === id;
+      p.classList.toggle('is-front', front);
+      p.classList.toggle('is-back', !front);
+    });
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) show(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

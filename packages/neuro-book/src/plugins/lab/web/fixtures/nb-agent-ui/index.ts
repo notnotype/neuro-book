@@ -121,7 +121,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
     defineSubjectFixture<typeof AgentMessagesList>({
         component: "AgentMessagesList", scenes: agentMessagesListScenes, class: "h-[480px] w-[300px]",
         subject: async () => ({default: (await import("./agent-text")).withAgentSceneText((await import("@notnotype/nb-agent-ui/vue")).AgentMessagesList)}),
-        events: ["open-contact", "retry-contacts", "pin-contact"],
+        events: ["open-contact", "retry-contacts", "pin-contact", "chat"],
     }),
     defineSubjectFixture<typeof AgentChatTree>({
         component: "AgentChatTree", scenes: agentChatTreeScenes, class: "w-[300px]",
@@ -260,7 +260,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
     defineSubjectFixture<typeof AgentQuestionWizard>({component: "AgentQuestionWizard", scenes: agentQuestionWizardScenes, subject: agentSubject("AgentQuestionWizard"), events: ["update:state", "submit", "stop", "collapse"], class: "w-full"}),
     defineSubjectFixture<typeof PlainForm>({component: "PlainForm", scenes: [{id: "empty", label: "JSON 文本框", input: {props: {schema: {type: "object"}}, model: {modelValue: {name: "苏晴"}}}}], subject: agentSubject("PlainForm"), events: ["update:modelValue", "update:valid"], class: "w-full"}),
     defineSubjectFixture<typeof AgentQueuedMessages>({component: "AgentQueuedMessages", scenes: agentQueuedMessagesScenes, subject: agentSubject("AgentQueuedMessages"), class: "w-full"}),
-    defineSubjectFixture<typeof AgentNoticeCard>({component: "AgentNoticeCard", scenes: agentNoticeCardScenes, subject: agentSubject("AgentNoticeCard"), events: ["act"], class: "w-full"}),
+    defineSubjectFixture<typeof AgentNoticeCard>({component: "AgentNoticeCard", scenes: agentNoticeCardScenes, subject: agentSubject("AgentNoticeCard"), events: ["act", "select-model"], class: "w-full"}),
     defineSubjectFixture<typeof AgentConversationHead>({component: "AgentConversationHead", scenes: agentConversationHeadScenes, subject: agentSubject("AgentConversationHead"), events: ["select", "create", "update:sessionsOpen", "header-action", "overflow"], writeBack: {"update:sessionsOpen": {layer: "model", key: "sessionsOpen"}}, class: "w-full"}),
     defineSubjectFixture<typeof AgentWelcome>({component: "AgentWelcome", scenes: agentWelcomeScenes, subject: agentSubject("AgentWelcome"), events: ["select", "open-sessions", "starter"], class: "w-full"}),
     defineSubjectFixture<typeof AgentDeliveryNotice>({

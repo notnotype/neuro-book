@@ -280,6 +280,23 @@ export interface ToolFailureNotice {
     readonly at: number;
 }
 
+/**
+ * 归属插件为外部引擎的对话提供的上下文：外部引擎不经内核装扩展，人设与常驻记忆要由归属插件写成一段文字交进系统说明
+ * （docs/specs/agent/external-sessions.md“Bot 的外部对话”）。
+ */
+export interface OwnerContextProvider {
+    has(ownerId: string): Promise<boolean>;
+    /** 此刻的人设与常驻记忆；归属不在了为 null。 */
+    instructions(ownerId: string): Promise<string | null>;
+    /**
+     * 会话 `sessionId` 是归属 `ownerId` 的外部对话：归属插件据此放行它写自己的目录。`nbook.agent` 在每次工具调用之前调，
+     * 归属取自这场对话自己的记录，不取外部引擎传来的任何东西。
+     */
+    attach(ownerId: string, sessionId: string): void;
+    /** 外部对话的工具调用做完了，`details` 是工具的结构化值；交回要接在工具结果后面的提示，没有为 null。 */
+    wrote(ownerId: string, sessionId: string, details: unknown): Promise<string | null>;
+}
+
 /** 别的插件经 `agentKey` 拿到的门面：按调用方生成，视图的发出者见 `SessionViewOptions`。 */
 export interface AgentService extends OwnedSessionsAccess {
     /** 建会话；交回的是视图（sessions.md 输出 6）。`owner` 见 `AgentCreateOptions`。 */
@@ -305,6 +322,8 @@ export interface AgentService extends OwnedSessionsAccess {
      * 输出 33）。交回退订函数；调用方停止（门面作废）时一并取消。监听者抛错只写诊断，不影响别的监听者。
      */
     onProfilesChanged(listener: () => void): () => void;
+    /** 登记调用方名下会话的外部上下文，每个插件一份，后登记的顶掉先前的；交回撤回函数，调用方停止时一并撤回。 */
+    provideOwnerContext(provider: OwnerContextProvider): () => void;
     /** 打开着、正在运行的会话。 */
     running(): readonly string[];
     /**
@@ -326,6 +345,8 @@ export interface AgentRuntimeService {
     onToolFailed(listener: (event: ToolFailureNotice) => void): () => void;
     onProfilesChanged: AgentService["onProfilesChanged"];
     running: AgentService["running"];
+    provideOwnerContext(plugin: string, provider: OwnerContextProvider): () => void;
+    ownerContext(plugin: string): OwnerContextProvider | null;
     /** 一个归属插件看得到的那一份；门面按调用方取。 */
     owned(plugin: string): OwnedSessionsAccess;
     startTask(options: StartTaskOptions, issuer?: Issuer): Promise<StartTaskResult & {readonly result?: Promise<RunResult>}>;

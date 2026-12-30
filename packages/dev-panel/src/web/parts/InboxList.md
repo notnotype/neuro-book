@@ -22,6 +22,8 @@ interface InboxListProps {
     sessionTitles: Readonly<Record<string, SessionTitle>>;
     /** 本机未提交草稿摘要（由宿主经 `host/prefs.ts` 读出并按 `workId/taskId/artifactId` 索引）；可选 */
     drafts?: Readonly<Record<string, AnswerDraftSummary>>;
+    /** 第一行给实心主按钮；一页只有一个主按钮，前面已经有别的待办时传 false；可选，默认 false */
+    lead?: boolean;
 }
 interface InboxListEmits {
     /** 普通左键点了一个入口；参数是面板内的地址，由页面 `router.push`。中键与带修饰键的点击交给浏览器（新标签页） */

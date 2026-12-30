@@ -1,4 +1,7 @@
 {
+    "hosts": {
+        "label": "{{name}} 托管"
+    },
     "settings": {
         "statusLine": {
             "title": "对话状态栏",
@@ -173,6 +176,10 @@
                     "title": "日冕望渊"
                 }
             }
+        },
+        "thinkingAuraLush": {
+            "title": "思考满档华丽星辉",
+            "description": "在高、极高与 Max 档让星辉漫过整个选模型浮层；关闭时保持列表文字区清爽高可读"
         }
     },
     "settingsSections": {
@@ -209,7 +216,7 @@
                 "resume": "继续时怎么发暂停的待发消息、待发消息",
                 "subagents": "子代理最多几层、每个会话同时的子代理",
                 "jobs": "同时在跑的任务、后台任务、命令自动转后台",
-                "thinkingStyle": "思考、星空、动画样式"
+                "thinkingStyle": "思考、星空、动画样式、华丽星辉"
             }
         }
     },
@@ -292,7 +299,38 @@
                 "bodyRole": "“{{role}}”选的模型要先登录 {{provider}}。",
                 "bodyModel": "{{model}} 要先登录 {{provider}}。",
                 "action": "去登录"
-            }
+            },
+            "signInExpired": {
+                "title": "{{provider}} 登录已过期",
+                "bodyRole": "“{{role}}”选的模型需要重新登录 {{provider}}。",
+                "bodyModel": "{{model}} 需要重新登录 {{provider}}。",
+                "runtimeBody": "重新登录后点“已恢复，继续”，或在下方换用其他模型。",
+                "action": "去重新登录"
+            },
+            "modelDisabled": {
+                "title": "当前模型 {{model}} 已停用",
+                "body": "重新启用该模型，或在下方换用其他可用模型。",
+                "action": "重新启用"
+            },
+            "providerRemoved": {
+                "title": "服务商“{{provider}}”已移除",
+                "body": "重新选一个可用模型，或打开设置管理服务商。",
+                "action": "管理服务商"
+            },
+            "keyRejected": {
+                "titleStatus": "{{provider}} 密钥被拒（{{status}}）",
+                "title": "{{provider}} 密钥无效或被拒",
+                "titleGeneric": "当前模型服务的密钥无效或被拒",
+                "body": "换好密钥后点“已恢复，继续”，或在下方换用其他模型。",
+                "action": "去换密钥"
+            },
+            "quotaExhausted": {
+                "title": "{{provider}} 额度或余额已用完",
+                "titleGeneric": "当前模型服务的额度或余额已用完",
+                "body": "充值后点“已恢复，继续”，或在下方换用其他模型。",
+                "action": "去查看服务商"
+            },
+            "dismissFault": "已恢复，继续"
         },
         "mode": {
             "unknown": "没有这个模式，可选：{{options}}",
@@ -556,6 +594,15 @@
             "expand": "展开{{name}}"
         },
         "messages": {
+            "newChat": "新开一场对话",
+            "quickSwitch": "高频搭子快切",
+            "float": "在独立窗口打开",
+            "maximize": "最大化",
+            "restore": "还原",
+            "floatSidebarTitle": "搭子与聊天",
+            "openRoster": "展开搭子名单",
+            "closeRoster": "收起搭子名单",
+            "dockToRight": "停靠回右栏",
             "noModel": {
                 "title": "现在就能写",
                 "body": "接上一个 AI 模型，\n{{name}}就能陪你聊剧情、看稿子。",
@@ -583,7 +630,6 @@
             "status": {
                 "waitingOne": "等你点头：{{title}}",
                 "waitingMany": "等你点头 {{count}} 件",
-                "waitingSelf": "等你点头",
                 "runningMany": "在做 {{count}} 件事",
                 "replying": "正在回复…"
             }
@@ -605,7 +651,8 @@
         "delegates": {
             "chat": "聊天",
             "delegates": "委托单",
-            "files": "记忆与文件",
+            "files": "记忆",
+            "filesTitle": "记忆与文件",
             "switch": "聊天与委托单",
             "failed": "读不到委托单（{{code}}）。"
         },
@@ -682,8 +729,6 @@
         },
         "dispatch": {
             "untitled": "没起名的活",
-            "own": "自己开的",
-            "groupFailed": "读不到派出去的活",
             "line": {
                 "pending": "等你点头：{{what}}",
                 "pendingQuestion": "等你回答：{{what}}",
@@ -784,13 +829,18 @@
     },
     "views": {
         "conversation": {
-            "title": "消息"
+            "title": "对话"
         },
         "session-groups": {
-            "title": "会话"
+            "title": "普通会话"
         },
-        "external-chats": {
-            "title": "外部 Agent"
+        "bot-sessions": {
+            "title": "Bot 对话"
+        }
+    },
+    "viewContainers": {
+        "sessions-hub": {
+            "title": "会话"
         }
     },
     "editorPages": {
@@ -1466,13 +1516,6 @@
         }
     },
     "externalChats": {
-        "welcome": "和 {{agent}} 说话",
-        "runtimeSwitch": "选择外部 Agent",
-        "starters": {
-            "read": "读一下最近写的一章，说说节奏",
-            "fix": "找出最近一章里前后不一致的地方",
-            "list": "列出这本书里还没收回的伏笔"
-        },
         "loadFailed": "这场对话没有读出来",
         "listFailed": "对话列表没有取到（{{code}}）",
         "sendFailed": "没有发出去（{{code}}）",
@@ -1497,7 +1540,6 @@
         "remove": "删除",
         "retry": "重试",
         "guide": "查看安装说明",
-        "locate": "填写程序位置",
         "approval": {
             "expired": "没等到批准，没有执行",
             "disabled": "外部 Agent 的调用已关掉，没有执行"
@@ -1547,6 +1589,10 @@
                 "title": "当前引擎或模型不支持看图",
                 "message": "换一个支持看图的模型，或移除图片后再发。"
             },
+            "persona-unavailable": {
+                "title": "这次没能带上 Bot 的人设与记忆",
+                "message": "这句话没有交给 {{agent}}。确认这个 Bot 还在，更新 {{agent}} 后再试。"
+            },
             "project-unavailable": {
                 "title": "找不到这场对话绑定的作品文件夹",
                 "message": "作品文件夹已不在原处。到书架更新作品位置后再试，或新开一场对话。"
@@ -1558,11 +1604,8 @@
         },
         "resetsAt": "{{time}} 恢复。",
         "usage": {
-            "title": "{{agent}} 额度",
-            "refresh": "刷新额度",
             "loading": "正在取额度",
             "updatedAt": "{{time}} 更新",
-            "used": "已用 {{percent}}%",
             "none": "{{agent}} 没有给出这个账号的额度",
             "failed": "这次没有取到额度，刷新再试",
             "window": {
@@ -1581,6 +1624,78 @@
             },
             "noneApiKey": "API 密钥按用量计费，没有套餐额度",
             "noneGcp": "Google Cloud 按用量计费，没有套餐额度"
+        },
+        "noSession": "没有建成新对话，请再发一次",
+        "picker": {
+            "included": "订阅含",
+            "ownConfig": "照 {{agent}} 自己的配置",
+            "loggingIn": "在打开的浏览器页面里登录，完成后这里会自己更新",
+            "loading": "正在获取模型",
+            "installing": "装好以后回来重新检测",
+            "notInstalled": "这台电脑上没找到 {{agent}}",
+            "notLoggedIn": "还没登录，或登录已过期",
+            "usedUp": "额度用完了",
+            "usedUpUntil": "额度用完了，{{time}} 恢复",
+            "allOff": "模型都关着",
+            "noCatalog": "还没取到模型清单",
+            "loginHint": "登录后就能接着发，写好的话都还在。",
+            "disabledHint": "在设置里开启它，就能接着发。",
+            "orSwitch": "也可以在下方换一个模型接着发。",
+            "filesStay": "外部 Agent 只收图片，拿掉草稿里的其它文件再换",
+            "imageStays": "草稿里的图片没有搬过去，所以没有换模型，请再试一次",
+            "stillUploading": "图片还在上传，传完再换",
+            "action": {
+                "install": "去安装",
+                "retry": "重试获取",
+                "recheck": "重新检测",
+                "login": "去登录",
+                "usage": "看额度",
+                "manage": "去设置"
+            }
+        },
+        "handoff": {
+            "tagBuiltin": "自己接的服务商",
+            "tagExternal": "外部 Agent",
+            "tagBot": "还是{{name}}",
+            "noteBuiltin": "前面的原话、回复和图片完整带过去，随时能换回",
+            "noteExternal": "前面的记录留在原地，带前情摘要接着聊（随时能换回）",
+            "noteExternalBot": "{{name}}的人设、记忆和原记录留在原地，带前情摘要接着聊（随时能换回）",
+            "running": "{{name}}还在说这一条",
+            "approval": "对话里还有一处等你点头",
+            "settling": {
+                "running": "正在停下这一条…",
+                "approval": "正在撤下，文件不会改动…"
+            },
+            "stage": {
+                "draft": "正在带上写了一半的话…",
+                "checking": "正在核对 {{model}}…",
+                "digest": "正在整理前情…",
+                "importing": "正在把前面的对话搬过去…",
+                "creating": "正在为 {{model}} 开好新会话…"
+            },
+            "checkConnection": "检查工具连接",
+            "disabled": {
+                "title": "{{agent}} 停用着",
+                "reason": "在设置里开启它，再回来换。",
+                "enable": "去设置开启"
+            },
+            "noImages": "这个模型看不了图。换一个能看图的，或者拿掉草稿里的图片再发",
+            "traceNote": "已带前情摘要，前面的记录留在原地",
+            "traceNoteBot": "已带前情摘要，人设与记忆留在原地",
+            "failed": {
+                "title": "没有换成",
+                "unreachable": "没等到 NeuroBook 的回应。",
+                "busy": "这场对话正在另一处换模型，等它换完再试。",
+                "running": "对话又说起来了，等这一条说完再换。",
+                "queued": "还有待发的话没发出去，先发出去或拿掉。",
+                "changed": "整理的时候对话里又多了新内容。",
+                "session-gone": "这场对话已经打不开了。",
+                "archived": "这场对话归档了，恢复之后再换。",
+                "builtin-model": "这个模型现在用不了，核对一下它的服务商和密钥。",
+                "import-failed": "前面的对话没能搬过去。",
+                "write-failed": "没能写进磁盘，看看剩余空间和文件夹权限。",
+                "agent-stopping": "NeuroBook 正在关闭。"
+            }
         }
     },
     "externalUsage": {
@@ -1631,8 +1746,7 @@
             "meta": "来自已接通的服务商或另一家空闲外部程序",
             "builtinOrigin": "{{provider}} · 自己接的服务商",
             "externalOrigin": "本机外部程序 · 余量充足",
-            "openRoles": "去设为默认",
-            "openExternalChat": "去开启对话"
+            "useNow": "现在换用"
         }
     },
     "externalQuota": {

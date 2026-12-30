@@ -59,13 +59,15 @@ export function describeChildren(count: number, files: {read: number; changed: n
     return [agentRef("process.children.called", {count}), ...(phrase === null ? [] : [phrase])];
 }
 
-/** 整轮过程：以“过程”开头，写总操作次数、模型请求次数与读改文件数，让人判断值不值得展开。 */
-export function describeTurn(metrics: TurnMetrics): ProcessDescription {
+/** 整轮过程：以“过程”开头，写总操作次数、模型请求次数与读改文件数，让人判断值不值得展开。`minorIndex` 是放不下时先省的那一段（模型调用次数）。 */
+export function describeTurn(metrics: TurnMetrics): ProcessDescription & {readonly minorIndex: number | null} {
     const parts: Text[] = [agentRef("process.fallback")];
+    let minorIndex: number | null = null;
     if (metrics.steps > 0) {
         parts.push(agentRef("process.actions", {count: metrics.steps}));
     }
     if (metrics.requests > 0) {
+        minorIndex = parts.length;
         parts.push(agentRef("process.requests", {count: metrics.requests}));
     }
     const files = filesPhrase(metrics.filesRead, metrics.filesChanged);
@@ -73,17 +75,10 @@ export function describeTurn(metrics: TurnMetrics): ProcessDescription {
         parts.push(files);
     }
     parts.push(...metrics.phrases);
-    return {parts, alert: failedAlert(metrics.failed)};
+    return {parts, minorIndex, alert: failedAlert(metrics.failed)};
 }
 
 // ─── 轮末用量 ───────────────────────────────────────────────────────────
-
-/** 轮末用量行：每项一个图标加文字，另有悬停时看的完整构成。 */
-export type UsageDescription = {
-    parts: Array<{icon: string; text: Text}>;
-    /** 输入、输出与缓存读写的完整数字；没有用量数据时为 null。 */
-    detail: Text | null;
-};
 
 export function formatDuration(ms: number): string {
     const seconds = Math.round(ms / 1000);
@@ -99,36 +94,4 @@ export function formatCost(value: number, currency: "USD" | "CNY"): string {
     const symbol = currency === "CNY" ? "¥" : "$";
     if (value === 0) return `${symbol}0`;
     return `${symbol}${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}`;
-}
-
-/**
- * 一轮的用时、tokens、输入输出、缓存读取与费用。缺哪项省哪项，缓存读取为 0 时省略；`showDuration` 为假时不写用时
- * （例如这一轮还没有 Agent 一侧的内容）。
- */
-export function describeUsage(metrics: TurnMetrics, currency: "USD" | "CNY", options: {showDuration: boolean}): UsageDescription {
-    const {durationMs, tokens, cost, usage} = metrics;
-    const parts: UsageDescription["parts"] = [];
-    if (durationMs !== null && options.showDuration) {
-        parts.push({icon: "i-lucide-timer", text: formatDuration(durationMs)});
-    }
-    if (tokens !== null) {
-        parts.push({icon: "i-lucide-zap", text: agentRef("metrics.tokens", {value: formatTokens(tokens)})});
-    }
-    if (usage !== null) {
-        parts.push({icon: "i-lucide-arrow-down", text: formatTokens(usage.input)});
-        parts.push({icon: "i-lucide-arrow-up", text: formatTokens(usage.output)});
-        if (usage.cacheRead > 0) {
-            parts.push({icon: "i-lucide-database-zap", text: formatTokens(usage.cacheRead)});
-        }
-    }
-    if (cost !== null) {
-        parts.push({icon: "i-lucide-circle-dollar-sign", text: formatCost(cost, currency)});
-    }
-    const detail: Text | null = usage === null ? null : agentRef("usage.detail", {
-        input: formatTokens(usage.input),
-        output: formatTokens(usage.output),
-        cacheRead: formatTokens(usage.cacheRead),
-        cacheWrite: formatTokens(usage.cacheWrite),
-    });
-    return {parts, detail};
 }

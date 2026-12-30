@@ -42,23 +42,24 @@ export function matchRecords(records: Pick<ProjectRecords, "works">, q: string):
     return matches;
 }
 
-/** 面板搜索里能排序的一条记录类命中：`matchRecords` 的结果，加上面板另找的会话（`key` 与 `label`）。 */
+/** 面板搜索里能排序的一条记录类命中：`matchRecords` 的结果，加上面板另找的蜂群（`workId` 与 `title`）与会话（`key` 与 `label`）。 */
 export type RankableRecord = {kind: string; workId?: string; taskId?: string | null; artifactId?: string; key?: string; title?: string | null; label?: string | null};
 
-const KIND_ORDER: Record<string, number> = {work: 0, task: 1, artifact: 2, session: 3};
+const KIND_ORDER: Record<string, number> = {work: 0, swarm: 1, task: 2, artifact: 3, session: 4};
 
 /**
- * 一条记录类命中与搜索词的相关度，越小越相关（t15 阶段 4 第 5 批）：标题或编号与搜索词相同（编号也认 `w00022`、`t15` 这样的短号）、
- * 标题以它开头、编号以它开头、标题包含它、编号包含它。不分大小写。
+ * 一条记录类命中与搜索词的相关度，越小越相关（t15 阶段 4 第 5 批）：标题或编号与搜索词相同（编号也认 `w00022`、`t15` 这样的短号，
+ * 蜂群另认 `swarm` 与 `蜂群` 直达词）、标题以它开头、编号以它开头、标题包含它、编号包含它。不分大小写。
  */
 export function recordRelevance(match: RankableRecord, q: string): number {
     const lower = q.toLowerCase();
+    if (match.kind === "swarm" && (lower === "swarm" || lower === "蜂群")) return 0;
     const title = (match.title ?? match.label ?? "").toLowerCase();
-    const id = (match.kind === "work" ? match.workId : match.kind === "task" ? match.taskId : match.kind === "artifact" ? match.artifactId : match.key ?? "")?.toLowerCase() ?? "";
-    // 短号只给 Work 与 Task（`w00022`、`t15`）。产物编号可以长得像（`t15-review`、`w00022-report`），按种类判断，不按形状。
-    const shortId = match.kind === "work" || match.kind === "task" ? /^(?:w\d{5}|t\d{2,3})-/u.exec(id)?.[0].slice(0, -1) ?? null : null;
+    const id = (match.kind === "work" || match.kind === "swarm" ? match.workId : match.kind === "task" ? match.taskId : match.kind === "artifact" ? match.artifactId : match.key ?? "")?.toLowerCase() ?? "";
+    // 短号只给 Work、蜂群与 Task（`w00022`、`t15`）。产物编号可以长得像（`t15-review`、`w00022-report`），按种类判断，不按形状。
+    const shortId = match.kind === "work" || match.kind === "swarm" || match.kind === "task" ? /^(?:w\d{5}|t\d{2,3})-/u.exec(id)?.[0].slice(0, -1) ?? null : null;
     if (title === lower || id === lower || shortId === lower) return 0;
-    if (title.startsWith(lower)) return 1;
+    if (title.startsWith(lower) || (match.kind === "swarm" && "swarm".startsWith(lower))) return 1;
     if (id.startsWith(lower)) return 2;
     if (title.includes(lower)) return 3;
     return 4;

@@ -64,7 +64,12 @@ const groups = computed(() => [
     {id: "idle", title: text("island.idle"), rows: rows("idle")},
     {id: "off", title: text("island.off"), rows: rows("off")},
 ].filter((group) => group.rows.length > 0 || group.id === "active"));
-const noteOf = (row: LoreRow): string => (row.state === "constant" ? text("island.constant") : row.state === "pinned" ? text("island.pinned") : row.words.length > 0 ? text("island.words", {words: row.words.slice(0, 6).join("、")}) : "");
+/** 名字下面的一排小签：为什么带着（每轮都带、临时启用）与触发词。带着的那几条，触发词就是文字里出现了的。 */
+const WORDS_MAX = 6;
+const chipsOf = (row: LoreRow): readonly {readonly kind: "why" | "word"; readonly text: string; readonly hit: boolean}[] => [
+    ...(row.state === "constant" || row.state === "pinned" ? [{kind: "why", text: text(`island.${row.state}`), hit: true} as const] : []),
+    ...row.words.slice(0, WORDS_MAX).map((word) => ({kind: "word" as const, text: word, hit: row.state === "key"})),
+];
 const share = computed(() => (props.game === null || props.game.lore.limit === 0 ? 0 : Math.min(1, props.game.lore.chars / props.game.lore.limit)));
 const defaultName = computed(() => text("island.defaultSave", {count: props.game?.rounds ?? 0}));
 const locked = computed(() => props.game === null || props.game.run !== null || props.game.check !== null);
@@ -95,8 +100,11 @@ function save(): void {
             <div v-else-if="tab === 'lore'" class="rp-island__page" role="tabpanel" :aria-label="text('island.lore')">
                 <CardSettings v-if="game.frontend !== null" :view="game.frontend" @toggle="(on) => emit('card', on)" @grant="(grants) => emit('card-grant', grants)" @compat="(on) => emit('card-compat', on)" />
                 <div class="rp-budget">
-                    <span class="rp-budget__text">{{ text("island.budget", {chars: game.lore.chars, limit: game.lore.limit}) }}</span>
+                    <span class="rp-budget__label">{{ text("island.budgetLabel") }}</span>
+                    <strong class="rp-budget__text">{{ text("island.budget", {chars: game.lore.chars.toLocaleString("en-US"), limit: game.lore.limit.toLocaleString("en-US")}) }}</strong>
                     <span class="rp-budget__track" aria-hidden="true"><span class="rp-budget__fill" :style="{width: `${share * 100}%`}" /></span>
+                    <span class="rp-budget__note">{{ text("island.budgetCount", {count: groups[0]!.rows.length}) }}</span>
+                    <span class="rp-budget__share">{{ Math.round(share * 100) }}%</span>
                 </div>
                 <Switch v-if="project !== null" size="sm" :model-value="game.project === project.id" :label="text('island.project', {title: project.title})" label-position="start" class="rp-island__project" data-rp-use-project @update:model-value="(on: boolean) => emit('use-project', on)" />
                 <section v-for="group in groups" :key="group.id" class="rp-group" :data-rp-lore-group="group.id">
@@ -105,12 +113,15 @@ function save(): void {
                     <ul>
                         <li v-for="row in group.rows" :key="row.id" class="rp-lore" :class="`is-${row.state}`" :data-rp-lore="row.name">
                             <div class="rp-lore__head">
-                                <span class="rp-lore__name">{{ row.name }}</span>
+                                <i class="rp-lore__dot" aria-hidden="true" />
+                                <span class="rp-lore__name" :title="row.name">{{ row.name }}</span>
                                 <IconButton v-if="row.state === 'pinned' || row.state === 'off'" size="xs" icon-class="i-lucide-undo-2" :title="text('island.restore', {name: row.name})" @click="emit('switch', row.id, null)" />
                                 <Switch v-if="row.state !== 'project'" size="sm" :model-value="group.id === 'active'" :aria-label="group.id === 'active' ? text('island.disable', {name: row.name}) : text('island.enable', {name: row.name})" @update:model-value="(on: boolean) => emit('switch', row.id, on ? 'on' : 'off')" />
                             </div>
                             <p v-if="group.id === 'active' || group.id === 'dropped'" class="rp-lore__text">{{ row.text }}</p>
-                            <p v-if="noteOf(row) !== ''" class="rp-lore__note">{{ noteOf(row) }}</p>
+                            <div class="rp-lore__foot"><p class="rp-lore__words">
+                                <span v-for="(chip, index) in chipsOf(row)" :key="`${index}:${chip.kind}:${chip.text}`" class="rp-lore__word" :data-hit="chip.hit ? '' : undefined">{{ chip.text }}</span>
+                            </p><span class="rp-lore__size">{{ text("island.chars", {count: row.chars}) }}</span></div>
                         </li>
                     </ul>
                     <p v-if="group.id === 'idle' && game.lore.more > 0" class="rp-island__note">{{ text("island.moreIdle", {count: game.lore.more}) }}</p>
@@ -175,14 +186,14 @@ function save(): void {
 
 .rp-island__tabs {
     flex: none;
-    padding: 8px 14px 0;
+    padding: 8px 16px 0;
 }
 
 .rp-island__scroll {
     flex: 1;
     overflow: hidden auto;
     min-height: 0;
-    padding: 10px 14px 20px;
+    padding: 12px 16px 20px;
     outline: none;
     scrollbar-width: none;
 }
@@ -200,31 +211,44 @@ function save(): void {
     color: var(--text-muted);
 }
 
+/* 预算一节照雷达的定稿：名目在左、数在右，下面一条细轨，再下面是条数与占比。 */
 .rp-budget {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.rp-budget__text {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    padding-bottom: 12px;
+    border-bottom: var(--border-w) solid var(--divider);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     color: var(--text-secondary);
 }
 
+.rp-budget__text {
+    font-weight: var(--weight-strong);
+    color: var(--text-main);
+}
+
 .rp-budget__track {
+    grid-column: 1 / -1;
     overflow: hidden;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--bg-subtle);
+    height: 5px;
+    margin: 7px 0 6px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--text-main) 8%, transparent);
 }
 
 .rp-budget__fill {
     display: block;
     height: 100%;
-    border-radius: 2px;
+    border-radius: inherit;
     background: var(--status-warning);
     transition: width var(--motion-base) var(--ease-layout);
+}
+
+.rp-budget__note,
+.rp-budget__share {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
 }
 
 .rp-island__rules {
@@ -237,23 +261,28 @@ function save(): void {
     width: 100%;
 }
 
+.rp-budget__share {
+    justify-self: end;
+}
+
 .rp-group__title {
     display: flex;
     align-items: baseline;
+    justify-content: space-between;
     gap: 6px;
-    margin: 0 0 6px;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    color: var(--text-secondary);
+    margin: 0 0 2px;
+    font-size: calc(var(--text-xs) - 0.5px);
+    font-weight: var(--weight-strong);
+    line-height: 20px;
+    color: var(--text-muted);
 }
 
 .rp-group__count {
     font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
 }
 
 .rp-lore {
-    padding: 9px 0;
+    padding: 8px 0 10px;
     border-bottom: var(--border-w) solid var(--divider);
 }
 
@@ -264,42 +293,86 @@ function save(): void {
 .rp-lore__head {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     min-height: 24px;
+}
+
+/* 带进这一轮的点亮；放不下、等触发与停用的是素色。 */
+.rp-lore__dot {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--status-warning);
+}
+
+:is(.is-dropped, .is-idle, .is-off) .rp-lore__dot {
+    background: color-mix(in srgb, var(--text-muted) 60%, transparent);
 }
 
 .rp-lore__name {
     flex: 1;
     overflow: hidden;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+    font-size: calc(var(--text-xs) + 0.5px);
+    font-weight: var(--weight-strong);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.is-idle .rp-lore__name,
 .is-off .rp-lore__name {
-    font-weight: var(--weight-normal);
     color: var(--text-secondary);
 }
 
 .rp-lore__text {
     display: -webkit-box;
     overflow: hidden;
-    margin: 4px 0 0;
+    margin: 2px 0 0 13px;
     -webkit-box-orient: vertical;
-    font-size: var(--text-xs);
-    -webkit-line-clamp: 3;
-    line-height: 1.7;
+    font-size: calc(var(--text-xs) - 0.5px);
+    -webkit-line-clamp: 2;
+    line-height: 1.5;
     color: var(--text-secondary);
 }
 
-.rp-lore__note {
-    margin: 4px 0 0;
-    font-size: var(--text-2xs);
-    line-height: 1.6;
+.rp-lore__foot {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 6px 0 0 13px;
+}
+
+.rp-lore__words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+}
+
+.rp-lore__size {
+    flex: none;
+    font-size: calc(var(--text-xs) - 0.5px);
+    font-variant-numeric: tabular-nums;
     color: var(--text-muted);
-    overflow-wrap: anywhere;
+}
+
+.rp-lore__word {
+    overflow: hidden;
+    max-width: 100%;
+    padding: 0 7px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    font-size: calc(var(--text-xs) - 0.5px);
+    line-height: 22px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+}
+
+.rp-lore__word[data-hit] {
+    background: color-mix(in srgb, var(--status-warning) 13%, transparent);
+    color: color-mix(in srgb, var(--status-warning) 88%, var(--text-main));
 }
 
 .rp-save {

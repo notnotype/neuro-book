@@ -27,6 +27,8 @@ type AgentMessagesProps = {
     /** 视图段此刻生效的展开状态（工作台给）。 */
     expanded: boolean;
     sections: readonly MessagesContactSection[];
+    /** 不归任何联系人的对话，画在展开的名单里（AgentMessagesList）；收着的一列不画。默认空。 */
+    chats?: readonly MessagesLooseChat[];
     selected: {kind: "contact"; key: string} | {kind: "session"; id: string} | null;
     /** 聊天区开着的会话，交给名单（见 AgentMessagesList）。默认 null。 */
     selectedSession?: string | null;
@@ -46,6 +48,8 @@ type AgentMessagesEmits = {
     /** 收着时点了“+N”：宿主请求展开，成功后调 `focusSearch`。 */
     (e: "show-list"): void;
     (e: "retry-contacts", sectionKey: string): void;
+    /** 那几行的动作，见 AgentMessagesList。 */
+    (e: "chat", action: AgentViewAction): void;
     /** 搜索框已空时按了 `Esc`：宿主把焦点交回聊天输入框。 */
     (e: "escape-search"): void;
     /** 视图段底段的展开、收起按钮：宿主向工作台请求。 */

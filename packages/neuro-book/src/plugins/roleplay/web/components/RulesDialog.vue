@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {Button, Checkbox, Collapsible, Field, FloatingWindow, IconButton, Input, SegmentedControl, Switch, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, ChoiceGroup, Collapsible, Field, FloatingWindow, IconButton, Input, Switch, Textarea} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption} from "@notnotype/nb-ui/components";
 import {computed, ref, shallowRef, useId, useTemplateRef, watch} from "vue";
 
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -63,7 +64,7 @@ const editor = useTemplateRef<HTMLFormElement>("editor");
 /** 保存按钮在窗口页脚里、表单外面，靠它提交这张表单。 */
 const formId = useId();
 const dirty = computed(() => editing.value !== null && JSON.stringify(editing.value) !== JSON.stringify(original.value));
-const stages = computed(() => (["reply", "input", "display"] as const).map((value) => ({value, label: text(`rules.stage.${value}`)})));
+const stages = computed<ChoiceGroupOption[]>(() => (["reply", "input", "display"] as const).map((value) => ({value, label: text(`rules.stage.${value}`)})));
 const problem = computed(() => (trial.value?.problem ?? null) === null ? "" : text(`rules.problem.${trial.value!.problem!}`));
 const ready = computed(() => editing.value !== null && editing.value.name.trim() !== "" && editing.value.pattern !== "" && problem.value === "" && !saving.value);
 
@@ -163,7 +164,7 @@ watch(() => props.open, (open) => {
                         <form v-if="editing !== null" :id="formId" ref="editor" class="rp-rules__editor" data-rp-rule-editor @submit.prevent="keep">
                             <div class="rp-rules__pair">
                                 <Field :label="text('rules.name')"><Input v-model="editing.name" size="sm" :maxlength="80" data-rp-rule-name /></Field>
-                                <Field :label="text('rules.when')"><SegmentedControl :model-value="editing.stage" :options="stages" size="sm" :aria-label="text('rules.when')" @update:model-value="(value) => editing !== null && (editing.stage = value as RuleStage)" /></Field>
+                                <Field group :label="text('rules.when')"><ChoiceGroup :model-value="editing.stage" :options="stages" size="sm" :aria-label="text('rules.when')" @update:model-value="(value) => editing !== null && (editing.stage = value as RuleStage)" /></Field>
                             </div>
                             <div class="rp-rules__pair">
                                 <Field :label="text('rules.pattern')" :error="problem"><Input v-model="editing.pattern" size="sm" class="rp-rules__code" :maxlength="PATTERN_MAX" spellcheck="false" data-rp-rule-pattern /></Field>

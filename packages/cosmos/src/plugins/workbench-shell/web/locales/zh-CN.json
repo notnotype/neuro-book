@@ -239,6 +239,7 @@
         "consensus": "共识",
         "chat": "脱敏原群对话",
         "allGroups": "全部群",
+        "moreGroups": "更多",
         "filter": "按群筛选",
         "askAbout": "关于《{{title}}》：",
         "navigated": "这份简报已离开原页面，已停止显示。",

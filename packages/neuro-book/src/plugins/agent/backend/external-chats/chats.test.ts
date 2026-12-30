@@ -29,6 +29,7 @@ let chats: ExternalChats;
 let endpoint: string | null = null;
 let executable = "";
 let defaults: RuntimePick = {model: null, effort: null};
+let personas: ReadonlyMap<string, string> = new Map();
 let codexModelOverrides: Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>> = {};
 let mcp: ReturnType<typeof Bun.serve>;
 const reports: string[] = [];
@@ -45,6 +46,7 @@ const open = (): Promise<ExternalChats> => ExternalChats.open({
     projectNames: async () => new Map([["p1", "长夜"]]),
     projectPath: async (project) => (project === "p1" ? join(root, "book") : null),
     cancelApprovals: () => undefined,
+    persona: async (botId) => personas.get(botId) ?? null,
     waiting: () => false,
     report: (code) => void reports.push(code),
 });
@@ -58,6 +60,7 @@ beforeEach(async () => {
     executable = codex.executable;
     defaults = {model: null, effort: null};
     codexModelOverrides = {};
+    personas = new Map();
     // 真的 MCP 入口，凭据由被测的对话服务认；工具不在这一层测。
     const handle = createMcpEndpoint({clock: systemClock, report: () => undefined, agent: {
         project: async () => null,
@@ -165,6 +168,25 @@ describe("一轮", () => {
         }
         // 每条线程都关一次记忆，在第一句话之前。
         expect((await codex.requests("thread/memoryMode/set")).map(({params}) => (params as {mode: string}).mode)).toEqual(["disabled", "disabled", "disabled", "disabled"]);
+    }, 30_000);
+
+    test("Bot 的对话每次开与续都带着此刻的人设；人设读不出时这句话不交给引擎；普通对话不带", async () => {
+        personas = new Map([["lyra", "<persona>星璃</persona>"]]);
+        const [bot, plain] = [await chats.create(null, undefined, "codex", {botId: "lyra"}), await chats.create(null)];
+        await say(bot, "你好");
+        await say(plain, "你好");
+        await chats.stopAll();
+        chats = await open();
+        personas = new Map([["lyra", "<persona>改过的星璃</persona>"]]);
+        await say(bot, "接着说");
+        const instructions = [...await codex.requests("thread/start"), ...await codex.requests("thread/resume")].map(({params}) => String(params["developerInstructions"]));
+        expect(instructions.map((text) => /<persona>.*<\/persona>/u.exec(text)?.[0] ?? null)).toEqual(["<persona>星璃</persona>", null, "<persona>改过的星璃</persona>"]);
+        expect((await codex.requests("thread/memoryMode/set")).every(({params}) => params["mode"] === "disabled")).toBe(true);
+
+        const turns = (await codex.requests("turn/start")).length;
+        personas = new Map();
+        expect(await say(bot, "还在吗")).toMatchObject({outcome: "failed", failure: {code: "persona-unavailable"}});
+        expect(await codex.requests("turn/start")).toHaveLength(turns);
     }, 30_000);
 
     test("Codex 来问命令、补丁时都同意；要用户填写的问不了，回拒绝；认不出的不冒充同意", () => {

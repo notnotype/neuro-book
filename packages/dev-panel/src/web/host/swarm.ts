@@ -16,6 +16,7 @@ import type {
     SwarmTopology,
     VisualCapture,
 } from "../../swarm/types.js";
+import {isSwarmNodeWaitingForOwner} from "../../swarm/owner-wait.js";
 
 /**
  * 4400 蜂群实时视觉总控面板前端视图模型与纯函数辅助。
@@ -110,6 +111,8 @@ export type SwarmCommandResponse = {
 };
 
 export type ChangeDecisionReceipt = {
+    /** 收件成功时记下指令号；收件箱里这条指令有了结果，回执就过期。 */
+    commandId?: string;
     status: "ok" | "conflict" | "error";
     httpStatus: number;
     message: string;
@@ -286,6 +289,83 @@ export function isNodeEligibleForFinalMerge(node: NodeLiveState, snap: SwarmStat
     }
     const merged = snap.integrationBranch.mergedNodeIds;
     return merged.length > 0 && merged[merged.length - 1] === node.nodeId;
+}
+
+/**
+ * R2-3：为检视抽屉挑选当前节点关联的组件与范围变更申请：
+ * 1) 第一遍优先返回尚未拍板（无 `ok` 回执且无在途 `accepted/routed` 审批指令）且已核对可立即批准的提案，避免拍完第 1 条挡住同节点第 2 条；
+ * 2) 第二遍回退返回带近期回执或在途指令的提案，确保刚拍完时原地回执依然可见。
+ */
+export function pickRelatedNodeChangeRequest(
+    nodeId: string,
+    changeRequests: SwarmStateSnapshot["changeRequests"],
+    changeRequestDetails: readonly SwarmChangeRequest[],
+    ownerCommands: readonly OwnerCommandRecord[],
+    receipts: Readonly<Record<string, ChangeDecisionReceipt>> = {},
+): SwarmStateSnapshot["changeRequests"][number] | null {
+    const detailMap = new Map(changeRequestDetails.map((d) => [d.requestId, d]));
+    const belongsToNode = (cr: SwarmStateSnapshot["changeRequests"][number]): boolean => {
+        const detail = detailMap.get(cr.requestId);
+        const fromNode = detail?.kind === "agent_primitive_request"
+            ? detail.primitiveRequestDetail.requestingNodeId
+            : cr.submittedBy;
+        return fromNode === nodeId;
+    };
+
+    for (const cr of changeRequests) {
+        if (!belongsToNode(cr)) continue;
+        if (isTerminalChangeStatus(cr.status)) continue;
+        const detail = detailMap.get(cr.requestId);
+        if (!getChangeApprovalGate(cr, detail).canApprove) continue;
+        if (findPendingChangeDecision(cr.requestId, ownerCommands, receipts)) continue;
+        return cr;
+    }
+
+    for (const cr of changeRequests) {
+        if (!belongsToNode(cr)) continue;
+        if (receipts[cr.requestId]) return cr;
+        if (!isTerminalChangeStatus(cr.status) && findPendingChangeDecision(cr.requestId, ownerCommands, receipts)) {
+            return cr;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * R2-2：每接受一份快照就清理已失效的本机决策回执。`ok` 回执会锁住按钮，下面任一情况要放开：
+ * - 回执对应的指令已是 `applied`、`rejected` 或 `stale`（指令有结果时 `stateRevision` 不一定推进）；
+ * - 提案已进入终态或不再存在于快照中（`crReceipts`）；
+ * - 生命周期已离开 `awaiting_owner_merge`（`finalMergeReceipt`）。
+ */
+export function pruneStaleDecisionReceipts(
+    snap: SwarmStateSnapshot,
+    crReceipts: Readonly<Record<string, ChangeDecisionReceipt>>,
+    finalMergeReceipt: ChangeDecisionReceipt | null,
+): {
+    crReceipts: Record<string, ChangeDecisionReceipt>;
+    finalMergeReceipt: ChangeDecisionReceipt | null;
+} {
+    const settled = new Set(snap.ownerCommands
+        .filter((cmd) => cmd.status === "applied" || cmd.status === "rejected" || cmd.status === "stale")
+        .map((cmd) => cmd.commandId));
+    const isSettled = (receipt: ChangeDecisionReceipt) => receipt.commandId !== undefined && settled.has(receipt.commandId);
+    const crMap = new Map(snap.changeRequests.map((cr) => [cr.requestId, cr]));
+    const nextCrReceipts: Record<string, ChangeDecisionReceipt> = {};
+    for (const [reqId, receipt] of Object.entries(crReceipts)) {
+        const cr = crMap.get(reqId);
+        if (!cr || isTerminalChangeStatus(cr.status) || isSettled(receipt)) continue;
+        nextCrReceipts[reqId] = receipt;
+    }
+
+    let nextFinalMerge = finalMergeReceipt;
+    if (nextFinalMerge && (snap.lifecyclePhase !== "awaiting_owner_merge" || isSettled(nextFinalMerge))) {
+        nextFinalMerge = null;
+    }
+    return {
+        crReceipts: nextCrReceipts,
+        finalMergeReceipt: nextFinalMerge,
+    };
 }
 
 /** S5：将 HTTP 状态码与接口报错转换为说人话的下一步指引，不裸露 HTTP 0/202/409。 */
@@ -529,7 +609,7 @@ function extractSemanticTokensFromLabel(label: string): string[] {
 }
 
 /**
- * M4：为 0ms 瞬切与并排对照在目标候选列表中寻找同场景配对项：
+ * M4：为原地切图与并排对照在目标候选列表中寻找同场景配对项：
  * 1) 归一化场景键精确相等（同主题优先 → 跨主题回退）；
  * 2) 复合文件名词元或图集语义词元完整命中（同主题优先 → 跨主题回退）；
  * 3) 无同场景项时返回 `{index: -1, exactScene: false}`，供界面显式提示「无同场景定案原稿」。
@@ -572,6 +652,30 @@ export function findPairedEvidenceIndex(
     return {index: -1, exactScene: false};
 }
 
+/**
+ * R2-1：当前选中的真机图与定案原稿是否同场景。两个方向任一配上就算：配对优先同主题，
+ * 只查一个方向时，一边只有单一主题、另一边亮暗两张，点选另一主题那张会被误判为不同场景。
+ */
+export function isCurrentEvidencePairExact(
+    realCandidates: readonly VisualEvidenceItem[],
+    selectedRealIndex: number,
+    designCandidates: readonly VisualEvidenceItem[],
+    selectedDesignIndex: number,
+): {hasBothSides: boolean; exactScene: boolean} {
+    if (realCandidates.length === 0 || designCandidates.length === 0) {
+        return {hasBothSides: false, exactScene: true};
+    }
+    const pairsWith = (source: VisualEvidenceItem | undefined, candidates: readonly VisualEvidenceItem[], index: number) => {
+        const match = findPairedEvidenceIndex(source ?? null, candidates);
+        return match.exactScene && match.index === index;
+    };
+    return {
+        hasBothSides: true,
+        exactScene: pairsWith(realCandidates[selectedRealIndex], designCandidates, selectedDesignIndex)
+            || pairsWith(designCandidates[selectedDesignIndex], realCandidates, selectedRealIndex),
+    };
+}
+
 export function formatShortTime(iso: string | null | undefined): string {
     if (!iso) return "—";
     const d = new Date(iso);
@@ -586,14 +690,12 @@ export function teamForNode(nodeId: string, teams: readonly DomainTeam[], nodes:
     return teams.find((t) => t.teamId === meta.parentTeamId) ?? null;
 }
 
-export type SwarmMainViewMode = "swimlane" | "gallery" | "org";
+export type SwarmMainViewMode = "graph" | "gallery" | "org" | "list";
 export type SwarmVisualTone = "running" | "review" | "decision" | "merged" | "paused" | "standby" | "external";
 
 export type SwimlaneBarLayout = {
     left: number;
     width: number;
-    fillPct: number;
-    pctLabel: string;
     actionText: string;
     tone: SwarmVisualTone;
     badgeLabel: string;
@@ -655,11 +757,11 @@ export function groupNodesIntoSwimlanes(data: SwarmApiStateData): SwimlaneTeamRo
         rows.push({
             teamId: "dyn-pool",
             shortCode: "DYN",
-            displayName: "动态热插席位",
+            displayName: "运行中新增席位",
             allocatedCalls: snap.cockpit.budget.pools.dynamicReserve.allocated,
             spentCalls: snap.cockpit.budget.pools.dynamicReserve.spent,
             maxParallelAgents: Math.max(1, unassigned.length),
-            roleSummary: "运行期动态注入任务",
+            roleSummary: "运行期新增编排任务",
             nodes: unassigned,
         });
     }
@@ -673,11 +775,7 @@ export function resolveNodeVisualTone(
 ): SwarmVisualTone {
     if (node.executionStatus === "paused") return "paused";
     if (node.integrationStatus === "merged" || node.executionStatus === "completed") return "merged";
-    if (
-        node.executionStatus === "needs_owner"
-        || node.integrationStatus === "conflict_bounced"
-        || node.blockedReasons.some((b) => b.kind === "owner_decision")
-    ) {
+    if (node.integrationStatus === "conflict_bounced" || isSwarmNodeWaitingForOwner(node, slices)) {
         return "decision";
     }
     const activeSlices = slices.filter((s) => s.nodeId === node.nodeId && s.state !== "released" && s.disposition !== "merged_consumed");
@@ -708,10 +806,9 @@ export function resolveNodeBadgeLabel(
     if (node.executionStatus === "paused") return "已暂停";
     if (node.integrationStatus === "merged") return "已合入";
     if (node.executionStatus === "completed") return "已完成";
+    // 排在“冲突退回”之前：两样都占时，角标与首页把它算作等你，画布上也得看得出来。
+    if (isSwarmNodeWaitingForOwner(node, slices)) return "待拍板";
     if (node.integrationStatus === "conflict_bounced") return "冲突退回";
-    if (node.executionStatus === "needs_owner" || node.blockedReasons.some((b) => b.kind === "owner_decision")) {
-        return "待拍板";
-    }
     if (node.integrationStatus === "queued_merge") return "排队总装";
     if (node.integrationStatus === "ready_for_audit" || node.executionStatus === "auditing") {
         return "已交稿·待审";
@@ -760,30 +857,6 @@ export function computeSwimlaneBarLayout(node: NodeLiveState, data: SwarmApiStat
     };
     sameTierDepth = walkSameTier(node);
 
-    let fillPct = 0;
-    let pctLabel = "";
-    const maxCalls = topoMeta?.subBudget.maxCalls ?? 0;
-    if (node.integrationStatus === "merged" || node.executionStatus === "completed") {
-        fillPct = 100;
-        pctLabel = "100%";
-    } else if (tone === "review") {
-        fillPct = 100;
-        pctLabel = "";
-    } else if (node.executionStatus === "running" || node.executionStatus === "reflecting" || node.executionStatus === "auditing") {
-        if (maxCalls > 0 && node.callsSpent > 0) {
-            fillPct = Math.min(94, Math.max(18, Math.round((node.callsSpent / maxCalls) * 100)));
-        } else {
-            fillPct = node.executionStatus === "auditing" ? 85 : node.executionStatus === "reflecting" ? 60 : 45;
-        }
-        pctLabel = `${fillPct}%`;
-    } else if (tone === "decision") {
-        fillPct = 56;
-        pctLabel = "";
-    } else if (tone === "external") {
-        fillPct = 24;
-        pctLabel = "";
-    }
-
     let left = 28.2;
     let width = 34.8;
     if (node.tier === 0) {
@@ -794,8 +867,6 @@ export function computeSwimlaneBarLayout(node: NodeLiveState, data: SwarmApiStat
         left = 28.2;
         if (tone === "review" || tone === "merged") {
             width = 70.2;
-        } else if (fillPct > 0) {
-            width = Number((31.5 + (fillPct / 100) * 7.5).toFixed(1));
         } else if (node.canonicalDependsOn.length === 0) {
             width = 36.2;
         } else {
@@ -819,11 +890,16 @@ export function computeSwimlaneBarLayout(node: NodeLiveState, data: SwarmApiStat
     ).length;
 
     const parts: string[] = [];
+    // 节点没有“做完了百分之几”这种数据，只写账本里真实记下的调用次数。
+    if (node.callsSpent > 0) {
+        const maxCalls = topoMeta?.subBudget.maxCalls ?? 0;
+        parts.push(maxCalls > 0 ? `已用 ${node.callsSpent}/${maxCalls} 次调用` : `已用 ${node.callsSpent} 次调用`);
+    }
     if (realShotCount > 0) {
         parts.push(`${realShotCount} 张 2× 实拍已就绪`);
     }
     if (primCount > 0) {
-        parts.push(`${primCount} 项原语申购`);
+        parts.push(`${primCount} 项变更申请`);
     }
     if (activeSlices.length > 0) {
         const primary = activeSlices[0]!;
@@ -847,8 +923,6 @@ export function computeSwimlaneBarLayout(node: NodeLiveState, data: SwarmApiStat
     return {
         left,
         width,
-        fillPct,
-        pctLabel,
         actionText: parts.join(" · "),
         tone,
         badgeLabel,
@@ -950,7 +1024,6 @@ export function buildPlainPostureText(options: {
     focusNodeId: string | null;
     connectionHealth: "live" | "paused_hidden" | "stale" | "error";
     pollError: string | null;
-    writeDisabledReason: string | null;
 }): string {
     const {data, focusNodeId, pollError} = options;
     const snap = data.snapshot;
@@ -987,14 +1060,14 @@ export function buildPlainPostureText(options: {
     }
 
     if (pollError) {
-        return `轮询连接异常（已锁定控制并保留最后画面）：${pollError}`;
+        return `轮询连接异常，显示的是上次的内容：${pollError}`;
     }
 
     if (snap.lifecyclePhase === "paused") {
-        return "全局调度已暂停：当前保留各席位状态与视觉交稿，点击底部指挥条「恢复调度」可继续派发席位。";
+        return "全局调度已暂停：各节点停在暂停前的状态，已交的稿照常可看。";
     }
     if (snap.lifecyclePhase === "awaiting_owner_merge") {
-        return "全部前置校验已就绪：总装站台终审合入闸门已开放，请复核视觉实拍后批准终审合入。";
+        return "全部前置校验已就绪，等你看过实拍后终审。";
     }
 
     const detailById = new Map(data.changeRequestDetails.map((d) => [d.requestId, d]));
@@ -1007,26 +1080,28 @@ export function buildPlainPostureText(options: {
 
     if (snap.lifecyclePhase === "standby" && snap.cockpit.agents.active === 0) {
         const ext = snap.cockpit.agents.externalObserved;
-        const wait = snap.cockpit.agents.standby;
+        // 不用配置里手填的待命数：它与节点的实际状态对不上。
+        const wait = snap.nodes.filter((n) => n.executionStatus === "standby").length;
         const parts = [
-            `就绪待命：共 ${snap.nodes.length} 个席位已登记（${wait} 项待命${ext > 0 ? `、${ext} 项外部交接` : ""}）`,
+            `配置里共 ${snap.nodes.length} 个节点已登记（${wait} 项待命${ext > 0 ? `、${ext} 项外部交接` : ""}）`,
         ];
         if (visualNodeCount > 0) parts.push(`${visualNodeCount} 项已有 2× 实拍可审阅`);
+        const waiting = snap.nodes.filter((n) => isSwarmNodeWaitingForOwner(n, snap.handoffSlices)).length;
+        if (waiting > 0) parts.push(`${waiting} 个节点等你拍板`);
         if (readyCrs > 0) parts.push(`${readyCrs} 项提案待拍板`);
-        if (!data.isolatedWritable) parts.push("当前未接入隔离工作区（只读浏览）");
         return `${parts.join("，")}。`;
     }
 
     const active = snap.cockpit.agents.active;
     const auditReady = snap.nodes.filter((n) => n.integrationStatus === "ready_for_audit").length;
-    const needsOwner = snap.cockpit.agents.needsOwner;
+    const needsOwner = snap.nodes.filter((n) => isSwarmNodeWaitingForOwner(n, snap.handoffSlices)).length;
     const summaryParts = [
         `${active} 个代理正在推进`,
         `${Math.max(auditReady, visualNodeCount)} 项交稿可审阅`,
     ];
     if (readyCrs > 0 || needsOwner > 0) {
         const pending: string[] = [];
-        if (readyCrs > 0) pending.push(`${readyCrs} 项变更申购`);
+        if (readyCrs > 0) pending.push(`${readyCrs} 项变更申请`);
         if (needsOwner > 0) pending.push(`${needsOwner} 项节点决策`);
         summaryParts.push(`${pending.join("与")}待你拍板`);
     }

@@ -5,7 +5,8 @@
  */
 import {computed, nextTick, ref, useTemplateRef, watch} from "vue";
 
-import {Button, EmptyState, FloatingWindow, IconButton, OverlayScrollbar, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, EmptyState, FloatingWindow, IconButton, OverlayScrollbar, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {ViewSwitchOption, ViewSwitchValue} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {FileVersion} from "../../shared/contracts";
@@ -32,7 +33,13 @@ watch(() => session.open.value, (open) => {
     if (open) pane.value = "list";
 });
 
-const modes = computed(() => [{value: "compare", label: text("window.compare")}, {value: "read", label: text("window.read")}]);
+const modes = computed<ViewSwitchOption[]>(() => [
+    {value: "compare", label: text("window.compare"), iconClass: "i-lucide-file-diff"},
+    {value: "read", label: text("window.read"), iconClass: "i-lucide-file-text"},
+]);
+function onMode(value: ViewSwitchValue): void {
+    if (value === "compare" || value === "read") mode.value = value;
+}
 const days = computed(() => versionDays(session.versions.value));
 
 const clock = computed(() => new Intl.DateTimeFormat(port.locale.value, {hour: "2-digit", minute: "2-digit", hour12: false}));
@@ -132,7 +139,7 @@ function onKeydown(event: KeyboardEvent): void {
                 <header class="version-window__bar">
                     <IconButton class="version-window__back" size="sm" icon-class="i-lucide-arrow-left" :title="text('window.back')" @click="pane = 'list'" />
                     <span class="version-window__heading" data-version-heading>{{ heading }}</span>
-                    <SegmentedControl v-model="mode" size="sm" :options="modes" :aria-label="text('window.view')" data-version-mode />
+                    <ViewSwitch :model-value="mode" size="sm" :options="modes" :aria-label="text('window.view')" data-version-mode @update:model-value="onMode" />
                 </header>
                 <div class="version-window__reading">
                     <div ref="reading" class="version-window__text nb-ui-focus-ring-inset" tabindex="0" :aria-label="heading" role="region" :aria-busy="session.textStatus.value === 'loading'">

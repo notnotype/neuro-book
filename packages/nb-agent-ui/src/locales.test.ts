@@ -47,7 +47,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "turn.waiting": {"zh-CN": "等你处理", "en-US": "Needs you"},
     "turn.error": {"zh-CN": "出错", "en-US": "Failed"},
     "turn.stopped": {"zh-CN": "已停止", "en-US": "Stopped"},
-    "metrics.tokens": {"zh-CN": "{value} tokens", "en-US": "{value} tokens"},
     "process.fallback": {"zh-CN": "过程", "en-US": "Process"},
     "process.thinking": {"zh-CN": "思考", "en-US": "Thinking"},
     "process.actions": {"zh-CN": "{count} 次操作", "en-US": {"one":"{count} action","other":"{count} actions"}},

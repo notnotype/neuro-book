@@ -1,0 +1,1343 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>声台</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+:root{
+  --serif:"Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC","Songti SC",STSong,serif;
+  --serif-ja:"Noto Serif JP","Noto Serif CJK JP","Hiragino Mincho ProN","Yu Mincho",serif;
+  --kai:"LXGW WenKai","Kaiti SC",KaiTi,STKaiti,"AR PL UKai CN",serif;
+  --sans:"Noto Sans SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+  /* 角色矿物色：花青、石绿、朱橙、墨、黛紫、赭黄 */
+  --c-fu:#2f6690;--c-na:#47755a;--c-xu:#ad4f2b;--c-pb:#665f54;--c-jk:#66567a;--c-zg:#8a6522;--c-new:#5b6b70;
+  --line:color-mix(in srgb,var(--border-color) 70%,transparent);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+:root[data-nb-appearance="dark"]{
+  --c-fu:#7fb4d8;--c-na:#8fc0a0;--c-xu:#e39a74;--c-pb:#b8aea0;--c-jk:#b5a3cc;--c-zg:#d3ad66;--c-new:#a3b4ba;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg-main);color:var(--text-main);font:13px/1.5 var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:2px solid var(--focus-outline,var(--accent-main));outline-offset:2px}
+i,em{font-style:normal}
+em{font-family:var(--kai)}
+.num{font-variant-numeric:tabular-nums}
+.paused *{animation-play-state:paused!important}
+
+/* 骨架 */
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);height:100dvh;padding:8px;gap:8px}
+.rail{display:flex;flex-direction:column;min-height:0;padding:6px 6px 4px}
+.brand{display:flex;align-items:center;gap:8px;height:40px;padding:0 6px 0 10px}
+.brand b{font:600 19px/1 var(--serif);letter-spacing:.08em;flex:1}
+.nav{display:grid;gap:2px;margin:6px 0 18px}
+.navi{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:9px;color:var(--text-secondary);text-align:left}
+.navi:hover{background:color-mix(in srgb,var(--bg-hover) 60%,transparent)}
+.navi[aria-current=page]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 2px color-mix(in srgb,var(--shadow-color) 12%,transparent)}
+.navi svg{font-size:16px}
+.rhead{display:flex;align-items:center;justify-content:space-between;padding:0 4px 4px 10px;color:var(--text-muted);font-size:12px}
+.roles{display:grid;gap:1px;overflow:auto;min-height:0;align-content:start;flex:1;scrollbar-width:thin}
+.role{display:grid;grid-template-columns:36px minmax(0,1fr);gap:9px;align-items:center;padding:6px 8px;border-radius:10px;text-align:left;width:100%}
+.role:hover{background:color-mix(in srgb,var(--bg-hover) 60%,transparent)}
+.role[aria-pressed=true]{background:var(--bg-hover)}
+.role b{display:block;font-weight:600;font-size:13.5px;line-height:1.4}
+.role small{display:block;font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.warn-t{color:var(--status-warning)!important}
+.print{width:36px;height:36px;display:block}
+.gpu{display:block;text-align:left;padding:10px;border-radius:12px;margin-top:8px;width:100%}
+.gpu:hover{background:color-mix(in srgb,var(--bg-hover) 60%,transparent)}
+.gpu .l1{display:flex;justify-content:space-between;font-size:12.5px}
+.gpu .l2{color:var(--text-muted);font-size:12px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meter{height:3px;border-radius:3px;background:var(--border-color);margin-top:7px;overflow:hidden}
+.meter i{display:block;height:100%;width:100%;background:var(--accent-main);transform-origin:left;transition:transform 420ms var(--ease);border-radius:3px}
+
+.main{background:var(--bg-panel);border-radius:16px;min-width:0;min-height:0;position:relative;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb,var(--border-color) 75%,transparent),0 10px 30px -18px color-mix(in srgb,var(--shadow-color) 40%,transparent)}
+.page{position:absolute;inset:0;display:flex;flex-direction:column;visibility:hidden;opacity:0;transition:opacity 160ms;pointer-events:none}
+.page.on{visibility:visible;opacity:1;pointer-events:auto}
+
+/* 通用控件 */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border-radius:10px;font-size:13px;white-space:nowrap;color:var(--text-main);background:var(--bg-input);box-shadow:inset 0 0 0 1px var(--border-color);transition:background 120ms,color 120ms,box-shadow 120ms}
+.btn:hover:not(:disabled){background:var(--bg-hover)}
+.btn:active:not(:disabled){transform:translateY(.5px)}
+.btn:disabled{color:var(--text-muted);opacity:.62}
+.btn.pri{background:var(--accent-main);color:var(--text-inverse);box-shadow:none;font-weight:600}
+.btn.pri:hover:not(:disabled){background:color-mix(in srgb,var(--accent-main) 88%,var(--text-main))}
+.btn.flat{background:none;box-shadow:none;color:var(--text-secondary);padding:0 9px}
+.btn.flat:hover:not(:disabled){background:var(--bg-hover);color:var(--text-main)}
+.btn.sm{height:28px;padding:0 10px;font-size:12.5px;border-radius:8px}
+.ib{width:30px;height:30px;display:inline-grid;place-items:center;border-radius:8px;color:var(--text-secondary);font-size:16px;flex:none}
+.ib:hover:not(:disabled){background:var(--bg-hover);color:var(--text-main)}
+.ib:disabled{opacity:.35}
+.ib[aria-pressed=true]{color:var(--status-success)}
+/* 切换：无底槽，粗体宽度预留 */
+.vs{display:inline-flex;gap:2px;align-items:center}
+.vs button{height:30px;padding:0 11px;border-radius:9px;color:var(--text-muted);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:background 140ms,color 140ms}
+.vs button:hover{color:var(--text-main)}
+.vs button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent-text)}
+.chip{height:28px;padding:0 10px;border-radius:8px;background:color-mix(in srgb,var(--bg-hover) 48%,var(--bg-panel));display:inline-flex;align-items:center;gap:6px;font-size:12.5px;white-space:nowrap;transition:background 120ms,color 120ms}
+.chip:hover:not(:disabled){background:var(--bg-hover)}
+.chip:active:not(:disabled){transform:translateY(.5px)}
+.chip:disabled{opacity:.45}
+.chip[aria-pressed=true]{background:var(--accent-bg);color:var(--accent-text)}
+.chip small{font:11px var(--mono);color:var(--text-muted)}
+.chip[aria-pressed=true] small{color:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.lab{font-size:12px;color:var(--text-muted);margin:0 0 6px;display:block}
+input[type=range]{appearance:none;width:100%;height:22px;background:none;margin:0;cursor:pointer;--p:0%}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:linear-gradient(90deg,var(--accent-main) var(--p),var(--border-color) var(--p))}
+input[type=range]::-moz-range-track{height:3px;border-radius:3px;background:linear-gradient(90deg,var(--accent-main) var(--p),var(--border-color) var(--p))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:var(--bg-input);box-shadow:0 0 0 1.5px var(--accent-main),0 1px 3px color-mix(in srgb,var(--shadow-color) 30%,transparent)}
+input[type=range]::-moz-range-thumb{width:11px;height:11px;border:1.5px solid var(--accent-main);border-radius:50%;background:var(--bg-input)}
+.fld{width:100%;background:var(--bg-input);border:0;box-shadow:inset 0 0 0 1px var(--border-color);border-radius:9px;padding:0 10px;height:32px;font-size:13px}
+textarea.fld{height:auto;padding:8px 10px;resize:none;line-height:1.65;display:block}
+.fld::placeholder{color:var(--text-muted)}
+.sw{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px;color:var(--text-secondary);white-space:nowrap}
+.sw i{width:30px;height:18px;border-radius:9px;background:var(--border-strong);position:relative;transition:background 160ms}
+.sw i::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--bg-input);transition:transform 180ms var(--ease)}
+.sw[aria-checked=true]{color:var(--text-main)}
+.sw[aria-checked=true] i{background:var(--accent-main)}
+.sw[aria-checked=true] i::after{transform:translateX(12px)}
+
+/* 试音 */
+.phead{display:flex;align-items:center;gap:14px;padding:12px 18px 0 28px;min-height:50px;flex:none}
+.phead h1{font:600 20px/1.3 var(--serif);margin:0;white-space:nowrap}
+.stage .phead h1{min-width:122px}
+.phead .grow{flex:1;min-width:0}
+.scroll{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;display:flex;flex-direction:column}
+.scorewrap{padding:4px 28px 0;position:relative;flex:1 0 auto;display:flex;flex-direction:column;min-height:178px}
+#scorebox{padding-top:clamp(0px,2.2vh,24px)}
+.scfoot{margin-top:auto}
+.score{font:500 clamp(23px,2.15vw,31px)/1 var(--serif);user-select:none;-webkit-user-select:none;touch-action:pan-y;outline-offset:6px;border-radius:8px;cursor:text;max-width:36em;min-height:70px}
+.score[lang=ja]{font-family:var(--serif-ja)}
+.grp{display:inline-block;white-space:nowrap}
+.g{display:inline-block;position:relative;padding:.72em .025em .58em;transition:color 90ms}
+.g.p{color:var(--text-muted)}
+.g::before{content:"";position:absolute;inset:.56em 0 .4em;background:transparent;z-index:0;pointer-events:none}
+.g.sel::before{background:var(--selection-bg)}
+.g.now{color:var(--accent-main)}
+.g>span{position:relative}
+.g .rb{position:absolute;left:50%;top:.1em;transform:translateX(-50%);font:500 12px/1 var(--sans);color:var(--accent-text);white-space:nowrap}
+.g .rb.off{color:var(--text-muted);opacity:.55;text-decoration:line-through}
+.g.sc::after{content:"";position:absolute;left:0;right:0;bottom:.34em;height:2px;background:var(--rc)}
+.g.sc.conv::after{background:repeating-linear-gradient(90deg,var(--rc) 0 5px,transparent 5px 9px)}
+.g.sc.off::after{background:repeating-linear-gradient(90deg,var(--border-strong) 0 2px,transparent 2px 6px)}
+.g .sl{position:absolute;left:0;bottom:0;font:500 11.5px/1 var(--sans);color:var(--rc);white-space:nowrap;transform:translateY(20%)}
+.g.off .sl{color:var(--text-muted)}
+.seal{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;font:600 14px/1 var(--serif);vertical-align:.2em;margin:0 5px 0 3px;position:relative;background:var(--rc);color:var(--bg-panel);cursor:pointer}
+.seal.conv{background:transparent;color:var(--rc);box-shadow:inset 0 0 0 1.4px var(--rc)}
+.seal.off{background:transparent;color:var(--text-muted);outline:1.2px dashed var(--border-strong);outline-offset:-1px}
+.seal u{position:absolute;left:0;top:-15px;font:500 11px/1 var(--sans);text-decoration:none;color:var(--text-secondary);white-space:nowrap}
+.caret{display:inline-block;width:0;position:relative;height:1em;vertical-align:-.12em}
+.caret::after{content:"";position:absolute;left:-1px;top:-.05em;width:2px;height:1.1em;background:var(--accent-main);animation:bl 1.1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+.scfoot{display:flex;align-items:center;gap:10px;height:32px;color:var(--text-muted);font-size:12.5px}
+.scfoot .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scedit{font:500 20px/1.8 var(--serif);width:100%;max-width:40em;min-height:112px}
+
+.tracks{flex:none;padding:4px 14px 8px 18px}
+.thead{display:flex;align-items:center;gap:8px;height:44px;padding-left:4px}
+.thead .grow{flex:1}
+.playb{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--accent-bg);color:var(--accent-text);font-size:16px;flex:none}
+.playb:hover{background:color-mix(in srgb,var(--accent-main) 22%,transparent)}
+.ttime{width:86px;color:var(--text-muted);font-size:12.5px}
+.trow{display:grid;grid-template-columns:30px 158px minmax(0,1fr) 52px 30px 30px;align-items:center;gap:8px;height:var(--rh,46px);border-radius:10px;padding:0 6px;position:relative}
+.trow:hover{background:color-mix(in srgb,var(--bg-hover) 34%,transparent)}
+.trow.cur{background:color-mix(in srgb,var(--bg-hover) 62%,transparent)}
+.key{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font:600 14px/1 var(--serif);color:var(--text-secondary);box-shadow:inset 0 0 0 1px var(--border-color);background:var(--bg-input)}
+.cur .key{background:var(--accent-main);color:var(--text-inverse);box-shadow:none}
+.tname{text-align:left;min-width:0;display:block;height:42px;padding-top:2px}
+.tname b{display:block;font-weight:600;font-size:13px;line-height:19px;white-space:nowrap}
+.tname small{display:block;font-size:12px;line-height:17px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv{position:relative;height:42px;cursor:pointer}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%}
+.cv span{position:absolute;inset:0;display:flex;align-items:center;color:var(--text-muted);font-size:12.5px;pointer-events:none}
+.tdur{text-align:right;color:var(--text-muted);font-size:12.5px}
+.ruler{height:20px;cursor:pointer}
+.ruler .cv{height:20px}
+
+/* 控制台 */
+.con{flex:none;height:272px;background:var(--bg-sidebar);display:grid;grid-template-columns:minmax(0,1fr) 348px;box-shadow:0 -1px 0 var(--line);position:relative}
+.conL{position:relative;min-width:0;overflow:hidden}
+.pane{position:absolute;inset:0;padding:12px 24px 14px 28px;display:flex;flex-direction:column;transition:opacity 200ms var(--ease),transform 280ms var(--ease)}
+.pane.enter{opacity:0;transform:translateY(8px)}
+.pane.leave{opacity:0;transform:translateY(-6px);pointer-events:none;transition-duration:130ms}
+.ptop{display:flex;align-items:baseline;gap:10px;height:28px;flex:none}
+.ptop h2{font:600 16px/1.5 var(--serif);margin:0;white-space:nowrap}
+.ptop p{margin:0;color:var(--text-muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.pbody{flex:1;min-height:0;display:grid;gap:20px 24px;align-items:start;align-content:start;padding-top:8px}
+.conR{padding:12px 18px 12px 20px;min-width:0;display:flex;flex-direction:column;min-height:0;background:color-mix(in srgb,var(--bg-main) 42%,var(--bg-sidebar))}
+.idx{grid-template-columns:196px minmax(0,1.35fr) minmax(150px,1fr)}
+.radar{width:196px;height:192px;touch-action:none;margin-top:-6px;display:block}
+.radar text{font:12px var(--sans);fill:var(--text-secondary)}
+.sls{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+.sl8{display:grid;grid-template-columns:28px minmax(0,1fr) 28px;gap:6px;align-items:center;height:31px;font-size:12.5px}
+.sl8 span:last-child{text-align:right;color:var(--text-muted);font-size:12px}
+.hint{display:flex;gap:7px;align-items:flex-start;font-size:12.5px;line-height:1.5;color:var(--text-secondary);margin:6px 0 0}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--status-success);flex:none;margin-top:6px}
+.dot.w{background:var(--status-warning)}.dot.e{background:var(--status-danger)}.dot.a{background:var(--accent-main)}.dot.n{background:var(--border-strong)}
+.prs{display:grid;gap:4px;max-height:168px;overflow:auto;scrollbar-width:thin}
+.pr{display:grid;grid-template-columns:26px 1fr;align-items:center;gap:6px}
+.pr b{font:600 19px/1 var(--serif)}
+.pr .chip{height:26px;padding:0 8px}
+.two{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
+.stack{display:grid;gap:12px;align-content:start;min-width:0}
+.ln{display:grid;grid-template-columns:44px minmax(0,1fr) 46px;gap:8px;align-items:center;font-size:12.5px}
+.ln span:last-child{text-align:right;color:var(--text-muted)}
+.cmp-h{display:flex;justify-content:space-between;align-items:center;height:28px;flex:none}
+.cmp-h h3{margin:0;font-size:13px;font-weight:600}
+.cmpb{overflow:auto;min-height:0;flex:1;scrollbar-width:thin;padding-top:6px}
+.code{font:12.5px/1.75 var(--mono),var(--sans);word-break:break-all;margin:0 0 8px;white-space:pre-wrap}
+.code mark{background:var(--accent-bg);color:var(--accent-text);border-radius:4px;padding:1px 2px}
+.kv{display:grid;grid-template-columns:72px minmax(0,1fr);gap:3px 8px;font-size:12.5px;margin:0 0 8px}
+.kv dt{color:var(--text-muted)}.kv dd{margin:0;word-break:break-word}
+.kv dd.ch{animation:fl 900ms ease-out}
+@keyframes fl{0%{background:var(--accent-bg)}100%{background:transparent}}
+.blind{grid-template-columns:minmax(0,1fr)}
+.ballot{display:flex;gap:12px;flex-wrap:wrap}
+.vote{width:104px;height:92px;border-radius:14px;background:var(--bg-panel);box-shadow:inset 0 0 0 1px var(--border-color);display:grid;place-content:center;justify-items:center;gap:4px;transition:box-shadow 140ms,background 140ms}
+.vote b{font:600 28px/1 var(--serif)}
+.vote small{font-size:12px;color:var(--text-muted)}
+.vote:hover{background:var(--bg-hover)}
+.vote[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent-main);background:var(--accent-bg)}
+.vote[aria-pressed=true] small{color:var(--accent-text)}
+.won{animation:won 520ms var(--ease)}
+@keyframes won{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* 导演 */
+.dwrap{flex:1;min-height:0;display:flex;flex-direction:column}
+.article{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:20px 28px 28px;overflow:auto}
+.article textarea{width:100%;max-width:43em;flex:1;min-height:260px;border:0;background:none;font:400 17px/2.05 var(--serif);resize:none;outline-offset:10px;border-radius:6px}
+.article[hidden],.arr[hidden]{display:none}
+.arr{flex:1;min-height:0;display:flex;flex-direction:column}
+.tl{flex:none;padding:6px 24px 10px;background:var(--bg-sidebar);box-shadow:0 1px 0 var(--line),0 -1px 0 var(--line);margin-top:10px;overflow:hidden}
+.tlh{display:flex;align-items:center;gap:10px;height:46px}
+.loads{display:flex;align-items:baseline;gap:7px;margin-left:8px;color:var(--text-secondary);white-space:nowrap}
+.loads b{font:600 25px/1 var(--serif);color:var(--text-main);display:inline-block;width:.72em;text-align:center}
+.lanes{display:grid;grid-template-columns:138px minmax(0,1fr);position:relative}
+.lh{height:60px;display:grid;grid-template-columns:30px 1fr;gap:8px;align-items:center;font-size:13px}
+.lh .print{width:30px;height:30px}
+.lh small{display:block;color:var(--text-muted);font-size:12px;white-space:nowrap}
+.lsc{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.field{position:relative;min-width:680px}
+.field>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.laneline{position:absolute;left:0;right:0;height:1px;background:var(--line)}
+.cap{position:absolute;left:0;top:0;height:42px;border-radius:12px;background:color-mix(in srgb,var(--rc) 15%,var(--bg-panel));will-change:transform;overflow:hidden;transition:background 140ms,box-shadow 140ms,opacity 160ms}
+.cap:hover{background:color-mix(in srgb,var(--rc) 26%,var(--bg-panel))}
+.cap.now,.cap.open{box-shadow:inset 0 0 0 2px var(--rc)}
+.cap.dim,.li.dim{opacity:.32}
+.cap canvas{position:absolute;left:17px;top:0;width:calc(100% - 23px);height:100%}
+.cap b{position:absolute;left:0;width:18px;text-align:center;top:0;font:600 12px/42px var(--serif);color:var(--rc)}
+.ph{position:absolute;top:0;bottom:0;width:1.5px;background:var(--accent-main);left:0;pointer-events:none}
+.tk{position:relative;height:18px;min-width:680px;color:var(--text-muted);font-size:11px}
+.tk span{position:absolute;top:2px;transform:translateX(-50%)}
+.tk span:first-child{transform:none}
+.list{flex:1;min-height:0;overflow:auto;padding:8px 18px 20px;scrollbar-width:thin}
+.li{display:grid;grid-template-columns:26px 78px minmax(0,1fr) 150px 92px 62px;align-items:center;gap:10px;min-height:42px;padding:4px 8px;border-radius:10px;max-width:1120px}
+.li:hover{background:color-mix(in srgb,var(--bg-hover) 34%,transparent)}
+.li.now,.li.open{background:color-mix(in srgb,var(--bg-hover) 62%,transparent)}
+.li .n{color:var(--text-muted);text-align:right;font-size:12px}
+.li .w{color:var(--rc);font-weight:600;white-space:nowrap}
+.li .t{font:500 15px/1.6 var(--serif);text-align:left}
+.li .t .seal{width:19px;height:19px;font-size:11.5px;border-radius:5px;margin:0 3px;vertical-align:.08em}
+.li .m{color:var(--text-secondary);font-size:12.5px;text-align:left;white-space:nowrap}
+.li .s{font-size:12.5px;color:var(--text-muted);display:flex;gap:6px;align-items:center;white-space:nowrap}
+.li .s .dot{margin:0}
+
+/* 工作室 */
+.studio{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr);gap:8px 36px;padding:14px 28px 36px;max-width:1160px;align-items:start}
+.sec h2{font:600 15px/1.5 var(--serif);margin:12px 0 8px}
+.grpc{background:var(--bg-input);border-radius:14px;box-shadow:0 0 0 1px var(--line);padding:4px 16px}
+:root[data-nb-appearance="dark"] .grpc{background:color-mix(in srgb,var(--bg-input) 55%,var(--bg-panel))}
+.rw{padding:12px 0;position:relative}
+.rw+.rw::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;background:var(--line)}
+.refl{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center}
+.refl .cv{height:46px}
+.src{display:grid;grid-template-columns:1fr 1fr;gap:4px 6px}
+.srcb{text-align:left;border-radius:10px;padding:8px 10px;display:grid;grid-template-columns:18px 1fr;gap:9px;align-items:start}
+.srcb:hover{background:color-mix(in srgb,var(--bg-hover) 50%,transparent)}
+.srcb i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--border-strong);margin-top:2px}
+.srcb[aria-checked=true] i{box-shadow:inset 0 0 0 5px var(--accent-main)}
+.srcb small{display:block;color:var(--text-muted);font-size:12px}
+.cand{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;padding:6px 0}
+.cand .cv{height:40px}
+.bind{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto 18px;gap:8px;align-items:center;text-align:left;min-height:46px;padding:5px 0}
+.bind b{font-weight:600}.bind small{display:block;color:var(--text-muted);font-size:12px}
+.bind .st{font-size:12.5px;color:var(--text-secondary)}
+.bind .chev{color:var(--text-muted);transition:transform 180ms var(--ease)}
+.bind[aria-expanded=true] .chev{transform:rotate(90deg)}
+.fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows 220ms var(--ease)}
+.fold.on{grid-template-rows:1fr}
+.fold>div{overflow:hidden;min-height:0;visibility:hidden;transition:visibility 220ms}
+.fold.on>div{visibility:visible}
+.fold .in{padding:2px 2px 14px;display:grid;gap:10px}
+
+/* 浮层 */
+.pop{position:fixed;inset:auto;margin:0;border:0;padding:6px;border-radius:14px;background:var(--bg-panel);color:var(--text-main);box-shadow:var(--elevation-popover);min-width:220px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto}
+.pop:popover-open{animation:pi 150ms var(--ease)}
+@keyframes pi{from{opacity:0;transform:translateY(4px)}}
+.mi{display:grid;grid-template-columns:18px 1fr auto;gap:10px;align-items:center;width:100%;min-height:42px;padding:4px 10px;border-radius:9px;text-align:left}
+.mi:hover:not(:disabled){background:var(--bg-hover)}
+.mi small{display:block;color:var(--text-muted);font-size:12px}
+.mi .st{font-size:12px;color:var(--text-muted)}
+.mi .ck{color:var(--accent-main);font-size:15px}
+dialog{border:0;padding:0;margin:auto;border-radius:20px;background:var(--bg-panel);color:var(--text-main);box-shadow:var(--elevation-popover);width:min(1120px,calc(100vw - 32px));max-height:min(760px,calc(100dvh - 32px));overflow:hidden}
+dialog[open]{display:flex;flex-direction:column;animation:di 220ms var(--ease)}
+dialog::backdrop{background:var(--overlay-bg)}
+@keyframes di{from{opacity:0;transform:translateY(10px)}}
+.dh{display:flex;align-items:center;gap:14px;padding:16px 16px 10px 24px;flex:none}
+.dh h2{font:600 18px/1.4 var(--serif);margin:0;white-space:nowrap}
+.dh .grow{flex:1}
+.db{overflow:auto;min-height:0;padding:4px 24px 24px;scrollbar-width:thin}
+#dlg.narrow{width:min(620px,calc(100vw - 32px))}
+table.cap8{border-collapse:separate;border-spacing:0;width:100%;min-width:980px;font-size:12.5px;line-height:1.55}
+.cap8 th{font-weight:600;text-align:left;color:var(--text-muted);padding:8px 10px;position:sticky;top:0;background:var(--bg-panel);z-index:1;white-space:nowrap}
+.cap8 td{padding:10px;vertical-align:top;border-top:1px solid var(--line)}
+.cap8 td:first-child,.cap8 th:first-child{position:sticky;left:0;background:var(--bg-panel);z-index:1;min-width:128px}
+.cap8 th:first-child{z-index:2}
+.cap8 td:first-child b{display:block}.cap8 td:first-child small{color:var(--text-muted)}
+.cap8 tr.cur td{background:color-mix(in srgb,var(--accent-main) 9%,var(--bg-panel))}
+.cap8 .no{color:var(--text-muted)}
+.pgrid{display:grid;grid-template-columns:180px minmax(0,1fr);gap:20px}
+.plist{display:grid;gap:2px;align-content:start}
+.plist button{text-align:left;height:34px;padding:0 10px;border-radius:9px;color:var(--text-secondary)}
+.plist button:hover{background:color-mix(in srgb,var(--bg-hover) 60%,transparent)}
+.plist button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent-text)}
+.prompt{font:12.5px/1.8 var(--mono),var(--sans);white-space:pre-wrap;margin:0;word-break:break-word;height:480px;overflow:auto}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:24px 28px}
+.cols h3{font:600 15px/1.5 var(--serif);margin:0 0 8px}
+.gm{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-height:48px}
+.gm small{display:block;font-size:12px;color:var(--text-muted)}
+.big{display:flex;align-items:baseline;gap:8px;margin:2px 0 10px}
+.big b{font:600 26px/1.1 var(--serif)}
+.tune{width:352px;padding:14px 16px 16px;display:grid;gap:12px}
+.tune .q{font:500 16px/1.65 var(--serif);margin:0}
+.tune .hd{display:flex;align-items:center;gap:8px;color:var(--text-muted);font-size:12.5px}
+.tune .hd b{color:var(--rc);font-size:13px}
+.tune .ft{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+details.raw{margin-top:4px}
+details.raw summary{cursor:pointer;color:var(--accent-text);font-size:12.5px;list-style:none;height:24px}
+details.raw pre{font:12px/1.65 var(--mono);white-space:pre-wrap;word-break:break-all;margin:4px 0 0;color:var(--text-secondary)}
+.sr{position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.only-m{display:none!important}
+
+@media (max-width:1330px){.idx{grid-template-columns:176px minmax(0,1.4fr) minmax(136px,.9fr);gap:0 16px}.radar{width:176px;height:180px}.con{grid-template-columns:minmax(0,1fr) 308px}.sls{gap:0 12px}.phead .vs button{padding:0 9px}.scorewrap{min-height:158px}}
+@media (max-height:840px) and (min-width:1061px){.con{height:256px}.app{--rh:44px}.pane{padding-top:9px}.conR{padding-top:9px}}
+@media (max-width:1060px){
+  .con{height:auto;grid-template-columns:1fr}.conL{height:300px}.conR{min-height:200px}
+  .page.stage .scroll{overflow:auto}.studio{grid-template-columns:minmax(0,1fr)}
+  .li{grid-template-columns:22px 68px minmax(0,1fr) 92px 62px}.li .m{display:none}
+}
+@media (max-width:760px){
+  body{overflow:auto}
+  .only-m{display:inline-flex!important}.no-m{display:none!important}
+  .app{display:flex;flex-direction:column;height:auto;min-height:100dvh;padding:0 0 62px;gap:0}
+  .rail{padding:0;display:grid;grid-template-columns:auto minmax(0,1fr);position:relative}
+  .brand{grid-column:1;height:48px;padding-left:16px}
+  .gpu{grid-column:2;grid-row:1;margin:4px 6px 0 auto;width:auto;max-width:100%;padding:6px 10px;height:40px}
+  .gpu .l1 span:last-child,.gpu .meter,.ttime{display:none!important}.gpu .l1{justify-content:flex-end}.gpu .l2{text-align:right;margin-top:-2px}
+  .rhead{display:none}
+  .roles{grid-column:1/-1;display:flex;overflow-x:auto;padding:4px 10px 8px;gap:2px;scrollbar-width:none}
+  .role{grid-template-columns:auto;justify-content:center;justify-items:center;width:80px;flex:none;padding:6px 2px;text-align:center;gap:3px}
+  .role b{font-size:12px;font-weight:500;white-space:nowrap}.role small{display:none}
+  .nav{position:fixed;left:0;right:0;bottom:0;z-index:20;margin:0;grid-template-columns:repeat(3,1fr);background:var(--bg-sidebar);box-shadow:0 -1px 0 var(--border-color);padding:5px 8px 7px}
+  .navi{flex-direction:column;height:44px;gap:1px;justify-content:center;font-size:12px;padding:0}
+  .main{border-radius:18px 18px 0 0;flex:1;overflow:visible}
+  .page{position:static;display:none}.page.on{display:flex}
+  .phead{flex-wrap:wrap;padding:14px 16px 0;gap:4px 10px}
+  .phead .vs{order:5;width:100%;overflow-x:auto;scrollbar-width:none}
+  .scroll,.list,.article{overflow:visible}
+  .scorewrap{padding:6px 16px 0;min-height:200px}
+  .score{font-size:23px}
+  .tracks{padding:4px 8px}
+  .thead{height:auto;flex-wrap:wrap;gap:4px 6px;padding:4px}
+  .thead .grow{flex-basis:auto}
+  .trow{grid-template-columns:28px minmax(0,1fr) 28px 28px;height:78px;grid-template-rows:38px 34px;row-gap:0;margin-bottom:2px}
+  .trow .cv{grid-row:2;grid-column:1/-1;height:34px}.trow .tdur{display:none}
+  .ruler{display:none}
+  .conL{height:auto}.pane{position:relative;padding:14px 16px}.pane.leave{position:absolute;inset:0}
+  .ptop{height:auto;flex-wrap:wrap}.ptop p{white-space:normal;flex-basis:100%;order:3}
+  .idx,.two{grid-template-columns:minmax(0,1fr)!important;gap:18px}.radar{width:240px;height:236px;margin:0 auto}
+  .prs{max-height:none}.conR{padding:14px 16px 20px}.cmpb{overflow:visible}
+  .vote{width:calc(33.3% - 8px)}
+  .article{padding:12px 18px 24px}.article textarea{min-height:400px;font-size:16px}
+  .tl{padding:6px 12px 10px}.tlh{height:auto;flex-wrap:wrap;padding-bottom:6px}.lanes{grid-template-columns:86px minmax(0,1fr)}.lh{grid-template-columns:24px 1fr;gap:5px}.lh .print{width:24px;height:24px}.lh small{display:none}
+  .list{padding:8px 8px 20px}.li{grid-template-columns:20px minmax(0,1fr) 62px;gap:2px 8px;padding:8px}.li .w{grid-column:2}.li .t{grid-column:1/-1;grid-row:2;padding-left:28px}.li .s{display:none}.li .a{grid-column:3;grid-row:1}
+  .studio{padding:8px 16px 28px}.src{grid-template-columns:1fr}
+  .pgrid{grid-template-columns:1fr}.plist{display:flex;overflow-x:auto}.plist button{white-space:nowrap}.prompt{height:auto}
+  .dh{padding:14px 10px 8px 18px;flex-wrap:wrap}.db{padding:4px 18px 20px}
+  .refl,.cand{grid-template-columns:34px minmax(0,1fr)}.refl>.acts,.cand>.acts{grid-column:1/-1}
+}
+@media (prefers-reduced-motion:reduce){*{animation-duration:1ms!important;transition-duration:1ms!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail" aria-label="导航与角色">
+    <div class="brand"><b>声台</b><button class="ib" data-act="theme" id="themeBtn" aria-label="切换明暗" title="切换明暗"><span data-nb-icon="moon"></span></button></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="rhead"><span>角色</span><button class="ib" data-act="newRole" aria-label="新建角色" title="新建角色"><span data-nb-icon="plus"></span></button></div>
+    <div class="roles" id="roles"></div>
+    <button class="gpu" id="gpu" data-act="gpu"></button>
+  </aside>
+  <main class="main">
+    <section class="page stage" data-page="stage" aria-label="试音">
+      <header class="phead" id="shead"></header>
+      <div class="scroll">
+        <div class="scorewrap"><div id="scorebox"></div><div class="scfoot" id="scfoot"></div></div>
+        <div class="tracks" id="tracks"></div>
+      </div>
+      <div class="con"><div class="conL" id="conL"></div><div class="conR"><div class="cmp-h"><h3 id="cmph">引擎收到的内容</h3><button class="btn flat sm" data-act="compare" id="cmpBtn">对比全部引擎</button></div><div class="cmpb" id="cmpb" tabindex="0" aria-labelledby="cmph"></div></div></div>
+    </section>
+    <section class="page" data-page="director" aria-label="声音导演"><header class="phead" id="dhead"></header>
+      <div class="dwrap">
+        <div class="article" id="article"><textarea id="arttext" spellcheck="false" aria-label="小说原文"></textarea></div>
+        <div class="arr" id="arr" hidden><div class="tl" id="tl"></div><div class="list" id="dlist"></div></div>
+      </div>
+    </section>
+    <section class="page" data-page="studio" aria-label="声线工作室"><header class="phead" id="uhead"></header><div class="scroll"><div class="studio" id="studio"></div></div></section>
+  </main>
+</div>
+<div class="pop" id="pop" popover="auto"></div>
+<dialog id="dlg" aria-labelledby="dlgT"></dialog>
+<div class="sr" role="status" id="live"></div>
+<input type="file" id="file" accept="audio/*" class="sr" tabindex="-1" aria-label="选择参考音文件">
+<script>
+/* ───────── 数据 ───────── */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ico=(n,s)=>`<span data-nb-icon="${n}"${s?` data-nb-icon-size="${s}"`:""}></span>`;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const hash=s=>{let h=2166136261;for(const c of String(s)){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const rnd=(...k)=>{let h=hash(k.join("|"));h=Math.imul(h^h>>>15,2246822507);h=Math.imul(h^h>>>13,3266489909);return((h^h>>>16)>>>0)/4294967296};
+
+const EMO=["开心","生气","悲伤","害怕","厌恶","忧郁","惊讶","平静"];
+/* 语气标记：印章字、名称，以及各引擎自己的写法 */
+const CUE={
+  chuckle:{z:"笑",n:"轻笑",ir:"soft breathy giggle",cv:"laughter",mm:"chuckle",ix:[0,.15]},
+  laugh:{z:"哈",n:"大笑",ir:"laughing",cv:"laughter",mm:"laughs",ix:[0,.22]},
+  sigh:{z:"叹",n:"叹气",ir:"breathy sigh",cv:"sigh",mm:"sighs",ix:[5,.22]},
+  breath:{z:"吸",n:"吸气",ir:"soft inhalation",cv:"breath",mm:"breath"},
+  exhale:{z:"呼",n:"呼气",ir:"soft breathy exhale",cv:"breath",mm:"breath",ix:[7,.12]},
+  gasp:{z:"惊",n:"倒吸气",ir:"sharp gasp",cv:"gasp",mm:"gasps",ix:[6,.25]},
+  cough:{z:"咳",n:"咳嗽",ir:"coughing",cv:"cough",mm:"coughs"},
+  throat:{z:"嗓",n:"清嗓",ir:"coughing",cv:"cough",mm:"clear-throat"},
+  pause:{z:"停",n:"停顿",ir:"pause",sec:.5},
+};
+const SCOPE={soft:"轻声",whisper:"耳语",slow:"放慢",fast:"加快",forceful:"强音",emphasis:"强调",stress:"重读",laughter:"笑着说"};
+const IR7=["whisper","soft","forceful","emphasis","stress","slow","fast"];
+const DELIV=[["","不指定"],["playful, teasing","俏皮逗弄"],["shy, breathy","害羞气声"],["tearful, trembling","含泪颤抖"],["furious, shouting","愤怒喊叫"],["calm, measured narration","平稳叙述"]];
+const MMEMO=[["","不指定"],["happy","开心"],["sad","悲伤"],["angry","生气"],["fearful","害怕"],["disgusted","厌恶"],["surprised","惊讶"],["calm","平静"],["fluent","流畅"],["whisper","耳语"]];
+const DIAL=["普通话","四川话","粤语","东北话","陕西话","上海话","闽南话"];
+const TRAIT=["沙哑低沉","清亮少年感","温柔气声","语速偏慢","句尾带叹息","四川话口音"];
+
+const ENG={
+  index:{n:"IndexTTS 2.5",s:"8 维情绪与多音字注音",where:"gpu",mem:10.1,rate:1,f:1,br:1500,q:.9},
+  irodori:{n:"Irodori-TTS v5",s:"日语表演，7 种范围标签",where:"gpu",mem:3.8,rate:1.07,f:1.05,br:2300,q:1.2,ja:true},
+  cosy:{n:"CosyVoice 3",s:"原生语气词与 18 种方言",where:"gpu",mem:4.6,rate:.93,f:.96,br:1900,q:.7},
+  qwen:{n:"Qwen3-TTS",s:"用一段话描述音色",where:"gpu",mem:7.6,rate:1.03,f:1.02,br:1250,q:1},
+  minimax:{n:"MiniMax Speech 2.8",s:"情绪档位与停顿秒数",where:"cloud",rate:.98,f:1.03,br:2050,q:1.1},
+  studio:{n:"TTS-Studio 网关",s:"接入局域网里的其他引擎",where:"lan",rate:1.05,f:.98,br:1350,q:.8},
+  openai:{n:"OpenAI 兼容接口",s:"只送正文、音色与语速",where:"cloud",rate:.95,f:1,br:1700,q:.8},
+  mock:{n:"离线演示",s:"不联网，用于检查流程",where:"local",rate:1,f:.9,br:900,q:.5},
+};
+const EIDS=Object.keys(ENG);
+const LET="ABCDEFGH";
+
+let ROLES=[
+  {id:"fu",n:"芙宁娜",lang:"中文",d:"戏剧型少女主役",f:285,src:"ref",ref:"芙宁娜参考音.wav",len:8.4,reft:"聚光灯已经亮起来了，诸位，请把掌声留到最后。",eng:"index"},
+  {id:"na",n:"纳西妲",lang:"中文",d:"温润哲理型少女",f:265,src:"ref",ref:"纳西妲参考音.wav",len:7.2,reft:"每一片叶子都记得自己被风吹过的方向。",eng:"index"},
+  {id:"xu",n:"橘雪莉",lang:"日语，也说中文",d:"日语音色，日中双轨",f:305,src:"ref",ref:"橘雪莉参考音（日语）.wav",len:6.8,reft:"夕暮れの教室って、なんだか秘密の匂いがするね。",refJa:true,eng:"irodori"},
+  {id:"pb",n:"旁白",lang:"中文",d:"长篇说书人",f:172,src:"ref",ref:"旁白参考音.wav",len:9.1,reft:"话说那年入冬早，长街上的灯笼一夜之间全换了新纸。",eng:"cosy"},
+  {id:"jk",n:"沧桑老剑客",lang:"中文",d:"捏声龙套",f:108,src:"design",pend:true,desc:"六十岁上下的男声，嗓音沙哑低沉，语速偏慢，句尾带一点叹息。",eng:"qwen"},
+  {id:"zg",n:"客栈账房掌柜",lang:"中文，可用方言",d:"捏声与方言龙套",f:150,src:"design",pend:true,desc:"四十多岁的男声，圆滑热络，带四川话口音，语速偏快，喜欢拖长句尾。",eng:"cosy"},
+];
+const role=id=>ROLES.find(r=>r.id===id);
+
+/* 台词的内部记法：<字|读音>、{语气}、<范围>…</范围> */
+const SAMPLES=[
+  {id:"s1",n:"傲娇转委屈",role:"fu",lang:"zh",src:"{chuckle}区区一场茶会排练，怎么可能难得倒我呢？……{sigh}不过，要是你真打算先走的话，至少把那块小蛋糕留给我嘛。",vec:[.46,.1,.24,0,0,.14,.1,0]},
+  {id:"s2",n:"多音字纠音",role:"na",lang:"zh",src:"穿过雨林之前，先在银<行|HANG2>旁边的长椅歇一歇吧，哪怕走得慢一点也完全<行|XING2>。",vec:[.16,0,0,0,0,.08,0,.6]},
+  {id:"s3",n:"日语耳语",role:"xu",lang:"ja",src:"{chuckle}そんなこと、<whisper>誰にも言わないでね</whisper>。",vec:[.34,0,0,.1,0,.06,0,.2]},
+  {id:"s4",n:"日语音色说中文",role:"xu",lang:"zh",src:"夕阳把钟楼染成橘色的时候，你可不许提前溜走哦。",vec:[.5,.06,0,0,0,.08,.1,0]},
+  {id:"s5",n:"捏声龙套",role:"jk",lang:"zh",src:"这把剑，老夫埋了二十年。{sigh}你若执意要看，先陪我喝完这一壶。",vec:[0,0,.18,0,0,.42,0,.3]},
+];
+const DEFTXT={
+  pb:{lang:"zh",src:"钟楼敲过三下，长桌尽头的那张椅子仍然空着。",vec:[0,0,0,0,0,.18,0,.55]},
+  zg:{lang:"zh",src:"{chuckle}客官里边请，楼上还剩最后一间，就是隔壁那位爷夜里爱唱两句。",vec:[.55,0,0,0,0,0,.08,.1]},
+  new:{lang:"zh",src:"夕阳把钟楼染成橘色的时候，你可不许提前溜走哦。",vec:[.2,0,0,0,0,0,0,.4]},
+};
+const POLY={行:["HANG2","XING2"],难:["NAN2","NAN4"],得:["DE5","DEI3"],倒:["DAO3","DAO4"],长:["CHANG2","ZHANG3"],还:["HAI2","HUAN2"],重:["ZHONG4","CHONG2"],了:["LE5","LIAO3"],把:["BA3","BA4"],为:["WEI4","WEI2"]};
+const PUNC=/[，。？！、；：…—「」“”‘’,.?!~～\s]/u;
+
+function py(r){
+  const m=/^([A-ZÜ]+)([1-5])$/i.exec(r);if(!m)return r;
+  const s=m[1].toLowerCase(),t=+m[2];if(t===5)return s;
+  const T={a:"āáǎà",e:"ēéěè",i:"īíǐì",o:"ōóǒò",u:"ūúǔù"};
+  const k=s.includes("a")?"a":s.includes("e")?"e":s.includes("ou")?"o":[...s].reverse().find(c=>T[c]);
+  return k?s.replace(k,T[k][t-1]):s;
+}
+function parse(src){
+  const m={ch:[],cues:[],sc:[],pr:{}};let open=[],id=0;
+  const re=/<([^<>|/])\|([^<>|]+)>|\{(\w+)(?::([\d.]+))?\}|<(\/?)(\w+)>|([\s\S])/gu;let x;
+  while((x=re.exec(src))){
+    if(x[1]){m.pr[m.ch.length]=x[2].toUpperCase();m.ch.push(x[1])}
+    else if(x[3]){if(CUE[x[3]])m.cues.push({id:++id,at:m.ch.length,t:x[3],sec:x[4]?+x[4]:CUE[x[3]].sec})}
+    else if(x[6]){if(!x[5])open.push({t:x[6],a:m.ch.length});else{const o=open.pop();if(o&&SCOPE[o.t]&&m.ch.length>o.a)m.sc.push({t:o.t,a:o.a,b:m.ch.length-1})}}
+    else if(x[7]&&x[7]!=="\n")m.ch.push(x[7]);
+  }
+  return m;
+}
+/* 给人编辑用的记法：语气写成【轻笑】，范围写成〔耳语：…〕，注音写成 <行|HANG2> */
+function toEdit(m){
+  let o="";for(let i=0;i<=m.ch.length;i++){
+    m.sc.filter(s=>s.b===i-1).forEach(()=>o+="〕");
+    m.sc.filter(s=>s.a===i).forEach(s=>o+=`〔${SCOPE[s.t]}：`);
+    m.cues.filter(c=>c.at===i).forEach(c=>o+=`【${CUE[c.t].n}${c.t==="pause"?" "+c.sec:""}】`);
+    if(i<m.ch.length)o+=m.pr[i]?`<${m.ch[i]}|${m.pr[i]}>`:m.ch[i];
+  }return o;
+}
+function fromEdit(s){
+  const st=[];
+  s=s.replace(/【([^】\s]+)\s*([\d.]*)】/g,(a,n,v)=>{const k=Object.keys(CUE).find(k=>CUE[k].n===n);return k?`{${k}${v?":"+v:""}}`:""});
+  s=s.replace(/〔([^：〕]{1,4})：|〕/g,(a,n)=>{if(n){const k=Object.keys(SCOPE).find(k=>SCOPE[k]===n);st.push(k);return k?`<${k}>`:""}const k=st.pop();return k?`</${k}>`:""});
+  return parse(s);
+}
+
+/* 导演台示范剧本 */
+const SCRIPTS={
+  tea:{n:"茶会风波",sum:"3 个角色，9 句",art:`钟楼敲过三下，长桌尽头的那张椅子仍然空着。
+“区区一场茶会排练，怎么可能难得倒我呢？”芙宁娜说。
+“可是你把请柬上的时间写成了昨天。”纳西妲说。
+“……那、那是为了考验大家的应变能力！”芙宁娜说。
+她把请柬悄悄翻了过去，指尖压着那个写错的日期。
+“别担心，先歇一歇吧，哪怕走得慢一点也完全行。”纳西妲说。
+“哼，我才没有担心。”芙宁娜说。
+“不过，要是你真打算先走的话，至少把那块小蛋糕留给我嘛。”芙宁娜说。
+茶还温着，窗外的云慢慢散开了。`,lines:[
+    ["pb","钟楼敲过三下，长桌尽头的那张椅子仍然空着。",7,.5,[]],
+    ["fu","区区一场茶会排练，怎么可能难得倒我呢？",0,.6,[["chuckle",0]]],
+    ["na","可是你把请柬上的时间写成了昨天。",7,.55,[]],
+    ["fu","……那、那是为了考验大家的应变能力！",6,.65,[["gasp",0]]],
+    ["pb","她把请柬悄悄翻了过去，指尖压着那个写错的日期。",7,.4,[]],
+    ["na","别担心，先歇一歇吧，哪怕走得慢一点也完全行。",7,.6,[["exhale",4]]],
+    ["fu","哼，我才没有担心。",1,.35,[]],
+    ["fu","不过，要是你真打算先走的话，至少把那块小蛋糕留给我嘛。",2,.5,[["sigh",0]]],
+    ["pb","茶还温着，窗外的云慢慢散开了。",5,.35,[]]]},
+  dusk:{n:"黄昏的秘密",sum:"日语短剧，2 个角色，6 句",ja:true,art:`夕暮れの鐘が、三つ鳴った。
+「ねえ、まだ帰らないで。」と橘雪莉。
+彼女は窓辺で、小さく笑った。
+「そんなこと、誰にも言わないでね。」と橘雪莉。
+「約束だよ。」と橘雪莉。
+茜色の光が、ゆっくりと消えていった。`,lines:[
+    ["pb","夕暮れの鐘が、三つ鳴った。",7,.5,[]],
+    ["xu","ねえ、まだ帰らないで。",3,.4,[["breath",0]]],
+    ["pb","彼女は窓辺で、小さく笑った。",7,.4,[]],
+    ["xu","そんなこと、誰にも言わないでね。",0,.4,[["chuckle",0]]],
+    ["xu","約束だよ。",7,.4,[]],
+    ["pb","茜色の光が、ゆっくりと消えていった。",5,.45,[["sigh",0]]]]},
+};
+
+/* 能力全景 */
+const CAPS=[
+  ["index","中、英、日、西、阿","8 维情绪强度，单项上限 0.8","不支持，自动转为情绪强度","不支持","拼音、英文音标、假名","不支持，需要参考音","0.5 到 2.0 倍","整句生成","正文里写任何笑声或叹气标签"],
+  ["irodori","仅日语","英文短语描述整体语气","英文事件标签，放在句首、句尾或标点后","7 种：耳语、轻声、强音、强调、重读、放慢、加快","不支持","支持，用日语或英文描述","0.9 到 1.1 倍","可接续前文，最长 59 秒","送入中文，或使用日文标签"],
+  ["cosy","9 种语言，18 种中文方言","一句话说明情绪与方言","10 种，如笑声、叹气、吸气","笑着说、强调","拼音、英文音标","不支持，需要参考音","0.6 到 1.6 倍","约 150 毫秒","使用官方词表之外的标签"],
+  ["qwen","10 种语言，7 种中文方言","捏声与预设音色可描述情绪；克隆不接受","不支持，靠正文里的语气词","不支持","不支持","支持，可固化为参考音","用描述调节","约 97 毫秒","日语参考音说中文时附带参考原文"],
+  ["minimax","11 种语言","9 个情绪档位","7 种，如轻笑、叹气、清嗓","仅整句耳语","拼音","支持","0.5 到 2.0 倍，停顿可精确到秒","约 250 毫秒","使用方括号或尖括号标签"],
+  ["studio","取决于接入的引擎","默认不支持","默认移除","不支持","不支持","取决于接入的引擎","0.5 到 2.0 倍","整句生成","假定扩展参数一定可用"],
+  ["openai","取决于服务方","不支持","默认移除","不支持","不支持","不支持","0.25 到 4.0 倍","取决于服务方","写入任何私有标签"],
+  ["mock","不限","不支持","移除","不支持","不支持","不支持","固定","即时","当作真实音质参考"],
+];
+const CAPH=["引擎","语言","情绪","语气词","范围标记","注音","捏声","语速","响应方式","避免"];
+function promptOf(e){
+  const c=CAPS.find(x=>x[0]===e);
+  return `你是声音导演。把给定的小说片段拆成逐句台本，并为每一句标注说话人、情绪、语气与停顿。
+
+目标引擎：${ENG[e].n}
+
+可以使用
+- 语言：${c[1]}
+- 情绪：${c[2]}
+- 语气词：${c[3]}
+- 范围标记：${c[4]}
+- 注音：${c[5]}
+- 捏声：${c[6]}
+- 语速：${c[7]}
+
+不要这样做
+- ${c[9]}
+- 不要改写原文用词，只拆句和标注
+- 不要把舞台提示写进台词正文
+
+当前角色
+${ROLES.filter(r=>r.n).map(r=>`- ${r.n}：${r.lang}，${r.d}${r.pend?"，声音尚未固化":""}`).join("\n")}
+
+逐句输出
+- 说话人、台词正文、主要情绪与强度（0 到 1）
+- 语气词的类型与所在位置
+- 需要注音的字与读音
+- 建议语速`;
+}
+/* ───────── 编译：同一份台词，译成各引擎自己的写法 ───────── */
+function mark(e,kind,t){ /* on 原样送出 / conv 转换后送出 / off 不会送出 */
+  if(kind==="cue"){
+    if(e==="irodori")return"on";
+    if(e==="cosy")return t==="pause"?"off":"on";
+    if(e==="minimax")return"on";
+    if(e==="index")return CUE[t].ix?"conv":"off";
+    return"off";
+  }
+  if(kind==="scope"){
+    if(e==="irodori")return t==="laughter"?"off":"on";
+    if(e==="cosy")return ["laughter","emphasis","stress","forceful"].includes(t)?"on":"conv";
+    if(e==="minimax")return t==="whisper"?"conv":"off";
+    return"off";
+  }
+  return ["index","cosy","minimax"].includes(e)?"on":"off";
+}
+function nudged(vec,cues){
+  const v=[...vec];cues.forEach(c=>{const x=CUE[c.t].ix;if(x)v[x[0]]=Math.min(.8,v[x[0]]+x[1])});return v.map(x=>+x.toFixed(2));
+}
+const topEmo=v=>{const i=v.indexOf(Math.max(...v));return v[i]>.05?i:-1};
+const EMOTXT=["明快愉悦","愤怒、略微提高音量","低落委屈、略带哽咽","紧张不安、微微发颤","嫌弃冷淡","轻柔惆怅","惊讶、语调上扬","从容温和"];
+function initial(p){const m=/^(ZH|CH|SH|[BPMFDTNLGKHJQXRZCSYW])?(.+)$/.exec(p);return [(m[1]||"").toLowerCase(),m[2].toLowerCase()]}
+
+function compile(e,m,o){ /* o:{r 角色,lang,vec,p 引擎参数} */
+  const w=[],kv=[],r=o.r,p=o.p,cn=c=>CUE[c.t].n;let ok=true,why="";const raw={};
+  const isJa=o.lang==="ja";
+  const srcLab=r.src==="ref"?(r.ref||"未上传参考音"):r.src==="design"?(r.pend?"捏声描述（未固化）":r.ref):r.src==="lora"?(r.lora||"未选择音色文件"):(r.preset||"引擎预设音色");
+  const build=(cue,scO,scC,pr)=>{let s="";for(let i=0;i<=m.ch.length;i++){
+      m.sc.filter(x=>x.b===i-1).forEach(x=>s+=scC(x)||"");
+      m.cues.filter(c=>c.at===i).forEach(c=>s+=cue(c)||"");
+      m.sc.filter(x=>x.a===i).forEach(x=>s+=scO(x)||"");
+      if(i<m.ch.length)s+=pr&&m.pr[i]?pr(m.ch[i],m.pr[i]):m.ch[i];}return s.trim()};
+  const non=()=>"";let text="";
+  const dropC=cs=>[...new Set(cs.map(cn))].join("、");
+  if(e==="index"){
+    text=build(non,non,non,(c,x)=>`<${c}|${x}>`);
+    const v=nudged(o.vec,m.cues),conv=m.cues.filter(c=>CUE[c.t].ix),off=m.cues.filter(c=>!CUE[c.t].ix);
+    kv.push(["音色",srcLab],["情绪强度",v.map((x,i)=>x?`${EMO[i]} ${x.toFixed(2)}`:"").filter(Boolean).join("，")||"全部为 0"],["时长倍率",p.speed.toFixed(2)]);
+    if(conv.length)w.push(["a",`${dropC(conv)}已转为情绪强度，正文不带标签`]);
+    if(off.length)w.push(["w",`${dropC(off)}没有对应的情绪，已移除`]);
+    if(m.sc.length)w.push(["w",`不支持${m.sc.map(s=>SCOPE[s.t]).join("、")}范围，已忽略`]);
+    if(r.src==="design"&&r.pend)w.push(["w","不支持捏声，需先固化出参考音"]);
+    if(r.refJa&&!isJa)w.push(["a","日语参考音可以直接说中文"]);
+    Object.assign(raw,{text,lang:o.lang,spk_audio_prompt:srcLab,emo_vector:v,emo_alpha:1,duration_factor:p.speed});
+  }else if(e==="irodori"){
+    if(!isJa){ok=false;why="只支持日语，这句中文不会送出"}
+    const whole=m.sc.find(s=>["soft","whisper"].includes(s.t)&&s.a<=0&&s.b>=m.ch.length-2);
+    text=build(c=>`[${CUE[c.t].ir}]`,s=>s.t==="laughter"?"":`<${s.t}>${s===whole&&p.deliv?`[${p.deliv}]`:""}`,s=>s.t==="laughter"?"":`</${s.t}>`);
+    if(p.deliv&&!whole){const lead=/^(\[[^\]]+\])*/.exec(text)[0];text=lead+`[${p.deliv}]`+text.slice(lead.length)}
+    kv.push(["音色",srcLab],["整体语气",p.deliv?DELIV.find(d=>d[0]===p.deliv)[1]:"不指定"],["时长倍率",clamp(p.speed,.9,1.1).toFixed(2)]);
+    if(m.sc.some(s=>s.t==="laughter"))w.push(["w","没有“笑着说”范围，已忽略"]);
+    if(Object.keys(m.pr).length)w.push(["w","不支持注音，已按普通文字送出"]);
+    Object.assign(raw,{text,ref_wav:srcLab,duration_scale:clamp(p.speed,.9,1.1),cfg:{text:3,speaker:5,voice:3,style:5,tag:2}});
+  }else if(e==="cosy"){
+    const smap=t=>t==="laughter"?"laughter":["emphasis","stress","forceful"].includes(t)?"strong":"";
+    text=build(c=>CUE[c.t].cv?`[${CUE[c.t].cv}]`:"",s=>smap(s.t)?`<${smap(s.t)}>`:"",s=>smap(s.t)?`</${smap(s.t)}>`:"",(c,x)=>initial(x).filter(Boolean).map(t=>`[${t}]`).join(""));
+    const t=topEmo(o.vec),soft=m.sc.filter(s=>!smap(s.t));
+    const ins=[p.dial!=="普通话"&&!isJa?`用${p.dial}`:"",t>=0?`带着${EMOTXT[t]}的语气`:"",...soft.map(s=>`“${m.ch.slice(s.a,s.b+1).join("")}”处${SCOPE[s.t]}`)].filter(Boolean).join("，");
+    kv.push(["音色",srcLab],["说话方式",ins?ins+"说":"不指定"],["语速",p.speed.toFixed(2)]);
+    if(m.cues.some(c=>c.t==="pause"))w.push(["w","不支持指定停顿秒数，已移除"]);
+    if(soft.length)w.push(["a",`${soft.map(s=>SCOPE[s.t]).join("、")}没有专用标签，已写进说话方式`]);
+    if(r.src==="design"&&r.pend)w.push(["w","不支持捏声，需先固化出参考音"]);
+    Object.assign(raw,{text,prompt_audio:srcLab,instruct:`You are a helpful assistant. ${ins}<|endofprompt|>`,speed:p.speed});
+  }else if(e==="qwen"){
+    text=build(non,non,non);const des=r.src==="design",x=r.refJa&&!isJa;
+    kv.push(["音色",srcLab]);
+    if(des)kv.push(["音色描述",r.desc||"未填写"]);
+    else kv.push(["参考原文",x?"不送出":r.reft?"随参考音送出":"未填写"]);
+    if(m.cues.length)w.push(["w",`不识别${dropC(m.cues)}，已移除；可在正文里写“哼”“唉”`]);
+    if(m.sc.length)w.push(["w",`不支持${m.sc.map(s=>SCOPE[s.t]).join("、")}范围，已忽略`]);
+    if(Object.keys(m.pr).length)w.push(["w","不支持注音，多音字由引擎判断"]);
+    if(x)w.push(["a","日语参考音说中文：不送参考原文，避免汉字误读"]);
+    if(!des)w.push(["w","克隆音色时不接受情绪描述"]);
+    Object.assign(raw,des?{text,instruct:r.desc}:{text,ref_audio:srcLab,...(x?{x_vector_only_mode:true}:{ref_text:r.reft})});
+  }else if(e==="minimax"){
+    text=build(c=>c.t==="pause"?`<#${c.sec}#>`:`(${CUE[c.t].mm})`,non,non);
+    const wh=m.sc.some(s=>s.t==="whisper"),emo=wh?"whisper":p.mm;
+    kv.push(["音色","云端音色："+r.n],["情绪档位",(MMEMO.find(x=>x[0]===emo)||MMEMO[0])[1]],["语速",p.speed.toFixed(2)]);
+    const pr=Object.keys(m.pr);if(pr.length)kv.push(["注音",pr.map(i=>`${m.ch[i]} ${py(m.pr[i])}`).join("，")]);
+    if(wh)w.push(["a","耳语只能作用于整句，已改用耳语档位"]);
+    const bad=m.sc.filter(s=>s.t!=="whisper");if(bad.length)w.push(["w",`不支持${bad.map(s=>SCOPE[s.t]).join("、")}范围，已移除`]);
+    Object.assign(raw,{text,voice:r.n,...(emo?{emotion:emo}:{}),speed:p.speed,...(pr.length?{pronunciation_dict:pr.map(i=>`${m.ch[i]}/(${m.pr[i].toLowerCase()})`)}:{})});
+  }else{
+    text=build(non,non,non);kv.push(["音色",e==="mock"?"示意音":srcLab],["语速",e==="mock"?"固定":p.speed.toFixed(2)]);
+    if(m.cues.length+m.sc.length)w.push(["w","不识别语气与范围标记，已移除"]);
+    if(Object.keys(m.pr).length)w.push(["w","不支持注音，已按普通文字送出"]);
+    Object.assign(raw,{text,voice:srcLab,speed:p.speed});
+  }
+  return{ok,why,text,kv,w,raw,sig:JSON.stringify(raw)+e};
+}
+
+/* ───────── 时间单元：字、语气、停顿。各引擎单元序号一致，切换引擎时停在同一个字上 ───────── */
+function units(m,e,o){
+  const E=ENG[e],u=[],spd=e==="index"||e==="irodori"?1/o.speed:o.speed,v=o.vec,energy=.62+.3*(v[0]+v[1]+v[6])-.18*(v[2]+v[5]);
+  for(let i=0;i<=m.ch.length;i++){
+    m.cues.filter(c=>c.at===i).forEach(c=>{const on=mark(e,"cue",c.t)==="on";
+      u.push({k:"q",t:c.t,i,d:on?(c.t==="pause"?c.sec:.42):0,a:on&&c.t!=="pause"?.45:0,base:c.t==="pause"?.5:.36})});
+    if(i===m.ch.length)break;
+    const c=m.ch[i],p=PUNC.test(c);
+    const sc=m.sc.find(s=>i>=s.a&&i<=s.b),st=sc&&mark(e,"scope",sc.t)!=="off"?sc.t:null;
+    const j=rnd(e,i,c,o.seed||0);
+    let d=p?(/[。？！…?!]/.test(c)?.3:.2):.145+.07*j,a=p?0:clamp(energy*(.34+.86*rnd(e,i,c,"a")),.14,1);
+    if(st==="whisper"||st==="soft"){a*=.45;d*=1.12}if(st==="slow")d*=1.4;if(st==="fast")d*=.7;if(["forceful","emphasis","stress"].includes(st))a=Math.min(1,a*1.4);
+    u.push({k:p?"p":"c",c,i,d:d*E.rate/spd,a,wh:st==="whisper",base:p?.2:.18,j});
+  }
+  return u;
+}
+
+/* ───────── 示意音：柔和的共振峰合成 ───────── */
+const SND={ac:null,out:null,cur:null};
+function ensureAC(){
+  if(!SND.ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;SND.ac=new A();SND.out=wire(SND.ac)}
+  if(SND.ac.state==="suspended"&&LIVE())SND.ac.resume().catch(()=>{});return SND.ac;
+}
+function wire(ac){
+  const g=ac.createGain();g.gain.value=.5;const lp=ac.createBiquadFilter();lp.type="lowpass";lp.frequency.value=4200;
+  const dl=ac.createDelay(.3);dl.delayTime.value=.085;const fb=ac.createGain();fb.gain.value=.16;
+  g.connect(lp);lp.connect(ac.destination);lp.connect(dl);dl.connect(fb);fb.connect(ac.destination);
+  const n=ac.createBuffer(1,ac.sampleRate*1,ac.sampleRate),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  g._noise=n;return g;
+}
+function voice(ac,out,t0,u,dur,e,f0,k){
+  if(!u||dur<.03||!u.a)return null;
+  const E=ENG[e],env=ac.createGain(),amp=.2*u.a;env.gain.setValueAtTime(.0001,t0);
+  const nodes=[];
+  const noise=(fr,q,gain,s,d)=>{const b=ac.createBufferSource();b.buffer=out._noise;b.loop=true;const f=ac.createBiquadFilter();f.type="bandpass";f.frequency.value=fr;f.Q.value=q;const g=ac.createGain();g.gain.setValueAtTime(.0001,s);g.gain.linearRampToValueAtTime(gain,s+d*.3);g.gain.linearRampToValueAtTime(.0001,s+d);b.connect(f);f.connect(g);g.connect(env);b.start(s);b.stop(s+d+.02);nodes.push(b)};
+  env.connect(out);
+  env.gain.linearRampToValueAtTime(1,t0+.018);env.gain.setValueAtTime(1,t0+Math.max(.02,dur-.035));env.gain.linearRampToValueAtTime(.0001,t0+dur+.03);
+  if(u.k==="q"){
+    if(u.t==="chuckle"||u.t==="laugh"){for(let i=0;i<3;i++)noise(E.br*.7,1.2,amp*1.5,t0+i*dur/3.2,dur/4.5)}
+    else noise(u.t==="sigh"||u.t==="exhale"?900:1800,.6,amp*1.3,t0,dur*.95);
+    return{env,nodes};
+  }
+  const vow=[[760,1250],[420,2100],[330,2500],[480,980],[360,800]][hash(u.c)%5];
+  if(u.wh){vow.forEach((f,i)=>noise(f*E.f,3,amp*(i?1.2:1.8),t0,dur));return{env,nodes}}
+  const tone=[1.08,1.0,.94,1.05][hash(u.c+"t")%4],f=f0*E.f*tone*(1-.0022*k);
+  const os=ac.createOscillator();os.type="sawtooth";os.frequency.setValueAtTime(f*1.02,t0);os.frequency.linearRampToValueAtTime(f*(.95+.1*u.j),t0+dur);
+  const sine=ac.createOscillator();sine.type="sine";sine.frequency.value=f;const sg=ac.createGain();sg.gain.value=amp*.5;sine.connect(sg);sg.connect(env);
+  vow.forEach((fr,i)=>{const b=ac.createBiquadFilter();b.type="bandpass";b.frequency.value=fr*E.f;b.Q.value=5*E.q;const g=ac.createGain();g.gain.value=amp*(i?1.1*E.br/1700:1.9);os.connect(b);b.connect(g);g.connect(env)});
+  [os,sine].forEach(o=>{o.start(t0);o.stop(t0+dur+.05);nodes.push(o)});
+  return{env,nodes};
+}
+function hush(){const c=SND.cur;SND.cur=null;if(!c||!SND.ac)return;const t=SND.ac.currentTime;try{c.env.gain.cancelScheduledValues(t);c.env.gain.setTargetAtTime(.0001,t,.012)}catch{}c.nodes.forEach(n=>{try{n.stop(t+.08)}catch{}})}
+function say(u,dur,e,f0,k){const ac=ensureAC();if(!ac)return;hush();SND.cur=voice(ac,SND.out,ac.currentTime+.004,u,dur,e,f0,k)}
+async function toWav(us,e,f0){
+  const rate=24000,len=us.reduce((s,u)=>s+u.d,0)+.4,ac=new OfflineAudioContext(1,Math.ceil(rate*len),rate),out=wire(ac);let t=.02;
+  us.forEach((u,k)=>{voice(ac,out,t,u,u.d,e,f0,k);t+=u.d});
+  const b=(await ac.startRendering()).getChannelData(0),v=new DataView(new ArrayBuffer(44+b.length*2)),s=(o,x)=>[...x].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  s(0,"RIFF");v.setUint32(4,36+b.length*2,true);s(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,"data");v.setUint32(40,b.length*2,true);
+  for(let i=0;i<b.length;i++)v.setInt16(44+i*2,clamp(b[i],-1,1)*32767,true);
+  return new Blob([v],{type:"audio/wav"});
+}
+
+/* ───────── 主循环：隐藏时整体停下 ───────── */
+let paneOn=true;const LIVE=()=>paneOn&&!document.hidden;
+const calm=()=>matchMedia("(prefers-reduced-motion:reduce)").matches;
+const jobs=new Set();let raf=0,last=0;
+function kick(){if(!raf&&LIVE()&&(jobs.size||P)){last=performance.now();raf=requestAnimationFrame(tick)}}
+function tick(t){raf=0;if(!LIVE())return;const dt=Math.min(.1,(t-last)/1000);last=t;
+  for(const j of [...jobs]){j.t+=dt*1000;const x=Math.min(1,j.t/j.ms);j.fn&&j.fn(x);if(x>=1){jobs.delete(j);j.done()}}
+  if(P)P.step(dt);
+  if(jobs.size||P)raf=requestAnimationFrame(tick);
+}
+const run=(ms,fn)=>new Promise(done=>{jobs.add({t:0,ms:Math.max(1,ms),fn,done});kick()});
+const easeO=x=>1-Math.pow(1-x,3),easeIO=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+function syncLive(){const l=LIVE();document.body.classList.toggle("paused",!l);if(l){if(SND.ac&&P)SND.ac.resume().catch(()=>{});kick()}else{if(raf)cancelAnimationFrame(raf);raf=0;if(SND.ac)SND.ac.suspend().catch(()=>{})}}
+document.addEventListener("visibilitychange",syncLive);
+addEventListener("nbdev:pane-active",ev=>{const d=ev.detail;paneOn=typeof d==="boolean"?d:d&&"active"in d?!!d.active:true;syncLive()});
+
+/* 播放器：units 随时可换，位置以“第几个单元、走了多少”表示 */
+let P=null;
+function play(o){stop();P=o;o.last=-1;ensureAC();o.step=dt=>{
+    let us=o.units(),left=dt,g=0;
+    while(left>0&&g++<200){
+      const u=us[o.k];if(!u){const f=o.onend;stop();f&&f();return}
+      if(o.last!==o.k){o.last=o.k;say(u,u.d*(1-o.f),o.eng(),o.f0(),o.k);o.onunit&&o.onunit(u)}
+      const rem=u.d*(1-o.f);if(left<rem){o.f+=left/u.d;left=0}else{left-=rem;o.k++;o.f=0}
+    }
+    o.draw();
+  };kick();o.onstate&&o.onstate()}
+function stop(){if(!P)return;const o=P;P=null;hush();o.draw&&o.draw();o.onstate&&o.onstate()}
+/* 换声：保留位置，当前字立即用新声音接上 */
+function relay(){if(P)P.last=-1}
+
+/* ───────── 墨迹声波 ───────── */
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let COL={};function readCol(){COL={ink:css("--text-secondary"),mut:css("--text-muted"),acc:css("--accent-main"),line:css("--border-strong"),bg:css("--bg-panel")};for(const r of["fu","na","xu","pb","jk","zg","new"])COL[r]=css("--c-"+r)}
+const mk=(w,h)=>{const c=document.createElement("canvas");c.width=Math.max(1,w);c.height=Math.max(1,h);return c};
+function ink(env,w,h,color,seed){ /* w、h 为设备像素；边缘毛糙加飞白 */
+  const c=mk(w,h),x=c.getContext("2d"),mid=h/2,S=(devicePixelRatio||1);x.fillStyle=color;
+  let n1=0,n2=0;
+  for(let i=0;i<w;i++){const a=env(i/w);n1=n1*.86+(rnd(seed,i,1)-.5)*.16;n2=n2*.86+(rnd(seed,i,2)-.5)*.16;
+    const half=a*h*.45;x.globalAlpha=a<.02?.4:.94;x.fillRect(i,mid-Math.max(.5*S,half*(1+n1*.9)),1,Math.max(.5*S,half*(1+n1*.9))+Math.max(.5*S,half*(.92+n2*.9)))}
+  x.globalCompositeOperation="destination-out";
+  const n=Math.round(w/S/4.5);for(let i=0;i<n;i++){const y=rnd(seed,i,3),l=(14+60*rnd(seed,i,4))*S;x.globalAlpha=.3+.6*rnd(seed,i,5);x.fillRect(rnd(seed,i,6)*w,h*(.12+.76*y),l,(.5+.7*rnd(seed,i,7))*S)}
+  return c;
+}
+const envAt=(u,f)=>u.a?u.a*Math.pow(Math.sin(Math.PI*clamp(f,.02,.98)),.55)*(.9+.1*Math.sin(f*11+(u.j||.3)*20)):0;
+/* 简单声波（参考音、候选、导演胶囊共用）：n 个音节 */
+function simpleEnv(seed,n){return x=>{const k=Math.floor(x*n),f=x*n-k,a=rnd(seed,k)<.14?0:.3+.65*rnd(seed,k,9);return a*Math.pow(Math.sin(Math.PI*clamp(f,.02,.98)),.55)}}
+const inkCache=new Map();
+function drawSimple(cv,seed,n,color,prog){
+  const S=devicePixelRatio||1,w=Math.round(cv.clientWidth*S),h=Math.round(cv.clientHeight*S);if(!w||!h)return;
+  const key=[seed,n,w,h].join();const get=c=>{const k=key+c;if(!inkCache.has(k)){if(inkCache.size>160)inkCache.clear();inkCache.set(k,ink(simpleEnv(seed,n),w,h,c,seed))}return inkCache.get(k)};
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  const x=cv.getContext("2d");x.clearRect(0,0,w,h);const a=get(color);
+  if(prog==null){x.drawImage(a,0,0);return}
+  const p=Math.round(prog*w);x.globalAlpha=.34;x.drawImage(a,0,0);x.globalAlpha=1;if(p>0)x.drawImage(a,0,0,p,h,0,0,p,h);
+}
+const simpleUnits=(seed,n,len)=>Array.from({length:n},(_,k)=>{const a=rnd(seed,k)<.14?0:.3+.65*rnd(seed,k,9);return{k:a?"c":"p",c:String.fromCharCode(0x4e00+hash(seed+k)%5000),d:len/n,a,j:rnd(seed,k,3)}});
+/* 声印：由角色声音参数生成的环形墨纹 */
+function print(r){
+  const c=`var(--c-${r.color||r.id})`,N=44;let s="";
+  for(let i=0;i<N;i++){const t=i/N*Math.PI*2-Math.PI/2,q=.5+.3*Math.sin(i*(r.f/60))+.4*(rnd(r.id,i)-.5),a=9.5,b=a+(r.pend?1.4:1.5+6*clamp(q,.05,1));
+    s+=`M${(18+a*Math.cos(t)).toFixed(2)} ${(18+a*Math.sin(t)).toFixed(2)}L${(18+b*Math.cos(t)).toFixed(2)} ${(18+b*Math.sin(t)).toFixed(2)}`}
+  return `<svg class="print" viewBox="0 0 36 36" aria-hidden="true"><path d="${s}" stroke="${c}" stroke-width="1.5" stroke-linecap="round" fill="none"/>${r.pend?`<circle cx="18" cy="18" r="6" fill="none" stroke="${c}" stroke-width="1.2" stroke-dasharray="2 2.4"/>`:`<circle cx="18" cy="18" r="${(3+290/r.f).toFixed(1)}" fill="${c}"/>`}</svg>`;
+}
+/* ───────── 状态 ───────── */
+const S={page:"stage",role:"fu",sample:"s1",lang:"zh",m:parse(SAMPLES[0].src),vec:[...SAMPLES[0].vec],
+  par:{deliv:"",mm:"happy",dial:"普通话"},speed:{},qsrc:null,preset:"Vivian",
+  stage:["index","irodori","cosy","qwen","minimax"],cur:"index",takes:{},busy:false,
+  blind:null,fav:null,sel:null,caret:0,mor:0,edit:false,pos:{k:0,f:0},seed:1,tally:{},
+  gpu:{on:"index",busy:null},url:{},addr:"https://voice-gpu.example.net",keys:{minimax:true,openai:false,studio:false,remote:true}};
+const R=()=>role(S.role);
+const spd=e=>S.speed[e]??1;
+function opt(e){let r=R();if(e==="qwen"&&S.qsrc)r={...r,src:S.qsrc,preset:S.preset};return{r,lang:S.lang,vec:S.vec,speed:spd(e),seed:S.takes[e]?.seed,p:{...S.par,speed:spd(e)}}}
+const comp=e=>compile(e,S.m,opt(e));
+const U=e=>units(S.m,e,opt(e));
+const T=e=>S.takes[e];
+const ready=e=>T(e)&&T(e).st==="ok";
+const stale=e=>ready(e)&&T(e).sig!==comp(e).sig;
+const hid=()=>S.blind&&!S.blind.shown;
+const order=()=>S.blind?S.blind.order:S.stage;
+const say2=t=>{$("#live").textContent=t};
+
+function put(el,html){ /* 内容相同不动；更新后把焦点还给同一个控件 */
+  if(!el||el._h===html)return false;
+  const a=document.activeElement,k=a&&el.contains(a)?a.dataset.k||(a.dataset.act&&a.dataset.act+"|"+(a.dataset.v??"")):null;
+  el._h=html;el.innerHTML=html;window.nbdevIcons?.render?.(el);
+  if(k){const n=$$("[data-k],[data-act]",el).find(x=>(x.dataset.k||x.dataset.act+"|"+(x.dataset.v??""))===k);n&&n.focus({preventScroll:true})}
+  return true;
+}
+const rng=(k,v,a,b,s,lab)=>`<input type="range" data-in="${k}" data-k="${k}" min="${a}" max="${b}" step="${s}" value="${v}" aria-label="${lab}" style="--p:${(v-a)/(b-a)*100}%">`;
+const chip=(act,v,txt,on,sub,dis)=>`<button class="chip" data-act="${act}" data-v="${esc(v)}"${on==null?"":` aria-pressed="${!!on}"`}${dis?" disabled":""}>${txt}${sub?`<small>${esc(sub)}</small>`:""}</button>`;
+
+/* ───────── 侧栏 ───────── */
+function rail(){
+  put($("#nav"),[["stage","试音","audio-lines"],["director","声音导演","clapperboard"],["studio","声线工作室","mic-vocal"]].map(([p,n,i])=>`<button class="navi" data-act="page" data-v="${p}"${S.page===p?' aria-current="page"':""}>${ico(i)}${n}</button>`).join(""));
+  put($("#roles"),ROLES.map(r=>`<button class="role" data-act="role" data-v="${r.id}" aria-pressed="${S.page==="director"?D.filter===r.id:S.role===r.id}">${print(r)}<span><b>${esc(r.n||"未命名角色")}</b><small${r.pend?' class="warn-t"':""}>${r.pend?"声音待固化":esc(r.d)}</small></span></button>`).join("")+`<button class="role only-m" data-act="newRole" style="flex-direction:column;align-items:center">${ico("plus",24)}<b>新建角色</b></button>`);
+  const g=S.gpu,e=g.busy||g.on,mem=e?ENG[e].mem:0;
+  if(!$("#gpu .meter"))$("#gpu").innerHTML=`<span class="l1"><span>Tesla T4</span><span class="num" id="gm"></span></span><span class="l2" id="gs" style="display:block"></span><span class="meter" style="display:block"><i></i></span>`;
+  $("#gm").textContent=(g.on&&!g.busy?mem.toFixed(1):g.busy?"…":"0")+" / 15 GiB";
+  $("#gs").textContent=hid()&&S.busy?"正在生成候选":g.busy?`正在装载 ${ENG[g.busy].n}`:g.on?(hid()?"引擎已就绪":`${ENG[g.on].n} 已就绪`):"显存已释放";
+  $("#gpu .meter i").style.transform=`scaleX(${g.busy?.06:mem/15})`;
+}
+
+/* ───────── 试音：谱面 ───────── */
+function shead(){
+  const s=SAMPLES.find(x=>x.id===S.sample);
+  put($("#shead"),`<h1>${esc(R().n||"未命名角色")}</h1><div class="vs" role="group" aria-label="试音样例">${SAMPLES.map(x=>`<button data-act="sample" data-v="${x.id}" aria-pressed="${s===x}">${x.n}</button>`).join("")}</div><span class="grow"></span><button class="btn flat" data-act="caps">${ico("table-2")}引擎能力</button>`);
+}
+function scoreHTML(){
+  const m=S.m,e=hid()?null:S.cur,ok=e?comp(e).ok:true;let h=`<span style="--rc:var(--c-${R().color||R().id})">`;
+  const n=m.ch.length,st=(k,t)=>!e?"on":!ok?"off":mark(e,k,t);
+  const cueH=c=>{const s=st("cue",c.t),x=e==="index"&&s==="conv"?`<u>${EMO[CUE[c.t].ix[0]]} +${CUE[c.t].ix[1].toFixed(2)}</u>`:c.t==="pause"?`<u>${c.sec} 秒</u>`:"";
+    return `<span class="seal ${s==="on"?"":s}" role="button" tabindex="-1" data-act="cueMenu" data-v="${c.id}" data-at="${c.at}" title="${CUE[c.t].n}">${CUE[c.t].z}${x}</span>`};
+  for(let i=0;i<=n;){
+    h+='<span class="grp">';let first=true;
+    do{
+      if(S.caret===i&&!S.sel)h+='<span class="caret"></span>';
+      m.cues.filter(c=>c.at===i).forEach(c=>h+=cueH(c));
+      if(i<n){const c=m.ch[i],p=PUNC.test(c),sc=m.sc.find(x=>i>=x.a&&i<=x.b),ss=sc?st("scope",sc.t):"",sel=S.sel&&i>=S.sel[0]&&i<=S.sel[1];
+        h+=`<span class="g${p?" p":""}${sel?" sel":""}${sc?" sc "+(ss==="on"?"":ss):""}" data-i="${i}">${m.pr[i]?`<span class="rb${st("pron")==="off"?" off":""}">${py(m.pr[i])}</span>`:""}<span>${esc(c)}</span>${sc&&sc.a===i?`<span class="sl">${SCOPE[sc.t]}</span>`:""}</span>`}
+      i++;first=false;
+    }while(i<n&&PUNC.test(m.ch[i])&&!m.cues.some(c=>c.at===i));
+    h+="</span>";
+  }
+  return h+"</span>";
+}
+function score(){
+  const box=$("#scorebox");
+  if(S.edit){if(!$("#sedit"))put(box,`<textarea class="fld scedit" id="sedit" data-k="sedit" spellcheck="false" aria-label="台词">${esc(toEdit(S.m))}</textarea>`)}
+  else{
+    if(!$("#score"))put(box,`<div class="score" id="score" tabindex="0" role="textbox" aria-readonly="true" aria-label="台词，方向键移动光标，按住 Shift 选字"></div>`);
+    const el=$("#score");el.lang=S.lang==="ja"?"ja":"zh-CN";put(el,scoreHTML());paintNow();
+  }
+  const c=S.sel?`已选“${S.m.ch.slice(S.sel[0],S.sel[1]+1).join("")}”`:S.edit?"【轻笑】为语气，〔耳语：…〕为范围，<行|HANG2> 为注音":scoreNote();
+  put($("#scfoot"),`<span class="grow">${esc(c)}</span>${S.sel?`<button class="btn flat sm" data-act="unsel">取消选择</button>`:""}<button class="btn flat sm" data-act="edit" style="min-width:92px">${S.edit?ico("check")+"完成":ico("pencil")+"编辑台词"}</button>`);
+}
+function scoreNote(){
+  const m=S.m,e=S.cur,q=m.cues.length,s=m.sc.length,p=Object.keys(m.pr).length;if(hid())return "";
+  if(!comp(e).ok)return `${ENG[e].n} ${comp(e).why}`;
+  if(!(q+s+p))return "没有语气、范围或注音标记";
+  const cnt={on:0,conv:0,off:0};m.cues.forEach(c=>cnt[mark(e,"cue",c.t)]++);m.sc.forEach(c=>cnt[mark(e,"scope",c.t)]++);for(let i=0;i<p;i++)cnt[mark(e,"pron")]++;
+  return [cnt.on&&`${cnt.on} 处标记原样送出`,cnt.conv&&`${cnt.conv} 处转换后送出`,cnt.off&&`${cnt.off} 处不会送出`].filter(Boolean).join("，");
+}
+let nowI=-1;
+function paintNow(){const el=$("#score");if(!el)return;const i=P&&P.kind==="stage"?nowI:-1;$$(".g.now",el).forEach(g=>+g.dataset.i!==i&&g.classList.remove("now"));if(i>=0)$(`.g[data-i="${i}"]`,el)?.classList.add("now")}
+
+/* ───────── 试音：声轨 ───────── */
+function subOf(e){
+  const t=T(e),c=comp(e);
+  if(t&&t.st!=="ok")return[{wait:"排队中",load:"正在装载模型",gen:"正在生成"}[t.st],""];
+  if(hid())return[S.blind.heard.has(e)?"已听过":"还没听",""];
+  if(!c.ok)return["不支持中文，已跳过",""];
+  if(!t)return["尚未生成",""];
+  if(stale(e))return["内容已改，需重新生成","warn-t"];
+  const n=c.w.filter(x=>x[0]==="w").length;return[n?`${n} 项要求未送出`:"所有要求已送出",""];
+}
+const needGen=()=>S.stage.some(e=>comp(e).ok&&(!ready(e)||stale(e)));
+function tracks(){
+  const os=order(),h=hid(),playing=P&&P.kind==="stage",any=os.some(ready),ng=needGen(),rows=Math.max(5,S.stage.length);
+  const html=`<div class="thead">
+    <button class="playb" data-act="play" aria-label="${playing?"停止":"播放"}" title="${playing?"停止":"播放"}（空格）"${any?"":" disabled"}>${ico(playing?"square":"play")}</button>
+    <span class="ttime num" id="ttime"></span>
+    <div class="vs no-m" role="group" aria-label="声轨对齐方式"><button data-act="align" data-v="0" aria-pressed="${!S.alignT}">按字对齐</button><button data-act="align" data-v="1" aria-pressed="${!!S.alignT}">按时长</button></div>
+    <span class="grow"></span>
+    <button class="sw" role="switch" aria-checked="${!!S.blind}" data-act="blind"${S.busy||(!S.blind&&os.filter(ready).length<2)?" disabled":""}><i></i>盲听</button>
+    <button class="btn flat" data-act="engMenu"${S.blind||S.busy?" disabled":""} aria-haspopup="true">${ico("sliders-horizontal")}引擎 <span class="num">${S.stage.length}</span></button>
+    <button class="btn${ng&&!S.busy?" pri":""}" data-act="gen" style="min-width:104px"${S.busy||h?" disabled":""}>${S.busy?"生成中":ng?"同台生成":"重新生成"}</button></div>
+   <div class="trow ruler" style="height:20px;background:none"><span></span><span></span><div class="cv" data-seek="ruler"><canvas id="ruler"></canvas></div></div>
+   <div style="min-height:calc(var(--rh,46px)*${rows})">${os.map((e,i)=>{const [s,cl]=subOf(e),on=S.cur===e,c=comp(e);
+     return `<div class="trow${on?" cur":""}"><button class="key" data-act="pick" data-v="${i}" aria-label="切到 ${LET[i]}" aria-pressed="${on}">${LET[i]}</button>
+      <button class="tname" data-act="pick" data-v="${i}" data-k="tn${i}"><b class="${S.blind?.shown?"won":""}">${h?`候选 ${LET[i]}`:ENG[e].n}</b><small class="${cl}">${s}</small></button>
+      <div class="cv" data-seek="${i}"><canvas data-trk="${i}"></canvas></div><span class="tdur num">${ready(e)?U(e).reduce((a,u)=>a+u.d,0).toFixed(1)+" 秒":""}</span>
+      <button class="ib" data-act="fav" data-v="${i}" aria-pressed="${S.fav===e}" aria-label="设为本句最满意" title="本句最满意"${ready(e)?"":" disabled"}>${ico(S.fav===e?"badge-check":"thumbs-up")}</button>
+      <button class="ib" data-act="wav" data-v="${i}" aria-label="下载 WAV" title="下载 WAV"${ready(e)&&c.ok?"":" disabled"}>${ico("download")}</button></div>`}).join("")}</div>`;
+  put($("#tracks"),html);drawStage();
+}
+/* 横向布局：字宽取平均（对齐）与各自时长（按时长）之间插值 */
+function layout(){
+  const os=order().filter(e=>comp(e).ok),us=Object.fromEntries(os.map(e=>[e,U(e)])),any=us[os[0]]||U("index");
+  const base=any.map(u=>u.base),bs=base.reduce((a,b)=>a+b,0),tot=Math.max(1,...os.map(e=>us[e].reduce((a,u)=>a+u.d,0)));
+  const xa=[0];base.forEach((b,i)=>xa.push(xa[i]+b/bs));
+  const X={};for(const e of os){let t=0;const xb=[0];us[e].forEach(u=>xb.push((t+=u.d)/tot));X[e]=xa.map((a,i)=>a+(xb[i]-a)*S.mor)}
+  return{us,X,xa,any,tot};
+}
+const tInk=new Map();
+function drawStage(full=true){
+  if(S.page!=="stage")return;const L=drawStage.L=full||!drawStage.L?layout():drawStage.L,dpr=devicePixelRatio||1,os=order();
+  const pos=P&&P.kind==="stage"?P:S.pos;
+  os.forEach((e,i)=>{const cv=$(`canvas[data-trk="${i}"]`);if(!cv)return;const w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);if(!w)return;
+    if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}const c=cv.getContext("2d");c.clearRect(0,0,w,h);
+    const t=T(e),us=L.us[e],X=L.X[e],cur=S.cur===e;
+    if(!t||!us||t.p<=0){c.globalAlpha=.7;c.fillStyle=COL.line;for(let x=0;x<w;x+=8*dpr)c.fillRect(x,h/2,3*dpr,dpr);c.globalAlpha=1;return}
+    const col=cur?COL.acc:COL.ink,key=[us.map(u=>u.a.toFixed(2)).join(""),w,h,S.mor.toFixed(3),col].join();
+    let im=tInk.get(key);if(!im){let k=0;const env=x=>{while(k<us.length&&x>=X[k+1])k++;return k<us.length?envAt(us[k],(x-X[k])/Math.max(1e-6,X[k+1]-X[k])):0};im=ink(env,w,h,col,S.mor>0&&S.mor<1?1:hash(e+i));if(tInk.size>60)tInk.clear();tInk.set(key,im)}
+    const px=Math.round((X[pos.k]!=null?X[pos.k]+(X[pos.k+1]-X[pos.k]||0)*pos.f:0)*w),dim=stale(e)?.38:1,end=Math.round(w*(t.p??1));
+    if(cur&&(P&&P.kind==="stage"||pos.k||pos.f)){c.globalAlpha=.32*dim;c.drawImage(im,0,0,end,h,0,0,end,h);c.globalAlpha=dim;if(px)c.drawImage(im,0,0,px,h,0,0,px,h)}
+    else{c.globalAlpha=(cur?1:.62)*dim;c.drawImage(im,0,0,end,h,0,0,end,h)}
+    c.globalAlpha=1;if(pos.k||pos.f||P){c.fillStyle=cur?COL.acc:COL.line;c.fillRect(Math.min(w-dpr*2,px),cur?0:h*.2,(cur?2:1)*dpr,cur?h:h*.6)}
+  });
+  const rc=$("#ruler");if(rc&&rc.clientWidth){const w=Math.round(rc.clientWidth*dpr),h=Math.round(rc.clientHeight*dpr);rc.width=w;rc.height=h;const c=rc.getContext("2d");c.textAlign="center";c.textBaseline="middle";
+    if(S.mor<1){c.globalAlpha=1-S.mor;c.font=`${(w/dpr/L.any.length<13.5?11:12)*dpr}px ${css("--serif")}`;let lx=-99;L.any.forEach((u,k)=>{if(u.k!=="c")return;const x=(L.xa[k]+L.xa[k+1])/2*w;if(x-lx<11.4*dpr)return;lx=x;c.fillStyle=k===pos.k&&P?COL.acc:COL.mut;c.fillText(u.c,x,h/2)})}
+    if(S.mor>0){c.globalAlpha=S.mor;c.font=`${11*dpr}px ${css("--sans")}`;c.fillStyle=COL.mut;for(let s=0;s<L.tot-.4;s++){c.textAlign=s?"center":"left";c.fillText(s+" 秒",s/L.tot*w,h/2)}}c.globalAlpha=1}
+  const us=L.us[S.cur];if(us&&$("#ttime")){let t=0;for(let i=0;i<Math.min(pos.k,us.length);i++)t+=us[i].d;if(us[pos.k])t+=us[pos.k].d*pos.f;$("#ttime").textContent=ready(S.cur)?`${t.toFixed(1)} / ${us.reduce((a,u)=>a+u.d,0).toFixed(1)} 秒`:""}
+}
+function playStage(k=0,f=0){
+  if(!ready(S.cur)){const e=order().find(ready);if(!e)return;S.cur=e;focusEng()}
+  S.blind&&S.blind.heard.add(S.cur);
+  play({kind:"stage",k,f,units:()=>U(S.cur),eng:()=>S.cur,f0:()=>R().f,draw:()=>{if(P)S.pos={k:P.k,f:P.f};drawStage(false)},onunit:u=>{nowI=u.k==="c"||u.k==="p"?u.i:-1;paintNow()},
+    onend:()=>{S.pos={k:0,f:0};drawStage(false)},onstate:()=>{nowI=-1;tracks();if(!P)paintNow();if(S.blind)con()}});
+}
+function pick(e){
+  if(S.cur===e)return;S.cur=e;
+  if(P&&P.kind==="stage"){if(ready(e)){relay();S.blind&&S.blind.heard.add(e)}else stop()}
+  focusEng();
+}
+function focusEng(){score();tracks();con()}
+
+async function generate(){
+  if(S.busy)return;stop();S.busy=true;S.pos={k:0,f:0};const all=!needGen();S.seed++;
+  let q=S.stage.filter(e=>comp(e).ok&&(all||!ready(e)||stale(e)));q.sort((a,b)=>(b===S.gpu.on)-(a===S.gpu.on));
+  q.forEach(e=>S.takes[e]={st:"wait",p:0,seed:all?S.seed:T(e)?.seed});tracks();rail();con();say2("开始生成");
+  for(const e of q){const t=T(e);
+    if(ENG[e].where==="gpu"&&S.gpu.on!==e){t.st="load";S.gpu.busy=e;tracks();rail();await run(650);S.gpu.on=e;S.gpu.busy=null;rail()}
+    if(S.takes[e]!==t)continue;
+    t.st="gen";tracks();await run(520,x=>{t.p=easeO(x);drawStage()});
+    t.p=1;t.st="ok";t.sig=comp(e).sig;tracks();
+  }
+  S.busy=false;tracks();rail();con();say2("全部生成完成");
+}
+const shuffle=a=>{const b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b};
+function setBlind(on){
+  stop();S.pos={k:0,f:0};S.fav=null;S.sel=null;
+  S.blind=on?{order:shuffle(S.stage.filter(e=>ready(e)&&comp(e).ok)),shown:false,heard:new Set()}:null;
+  if(on)S.cur=S.blind.order[0];else if(!S.stage.includes(S.cur))S.cur=S.stage[0];
+  shead();focusEng();rail();
+}
+
+/* ───────── 试音：控制台 ───────── */
+let paneKey="";
+function con(){
+  const k=S.blind?(S.blind.shown?"result":"vote"):S.cur,box=$("#conL");
+  const html=S.blind?paneBlind():PANE[S.cur]?PANE[S.cur]():paneGeneric(S.cur);
+  let cur=$(".pane:not(.leave)",box);
+  if(k!==paneKey){
+    paneKey=k;$$(".pane.leave",box).forEach(x=>x.remove());
+    if(cur){cur.classList.add("leave");cur.inert=true;const o=cur;setTimeout(()=>o.remove(),calm()?0:160)}
+    const n=document.createElement("div");n.className="pane"+(cur?" enter":"");box.append(n);put(n,html);if(cur){n.getBoundingClientRect();n.classList.remove("enter")}
+  }else put(cur,html);
+  drawRadar();compiled();
+}
+const ptop=(e,tail)=>`<div class="ptop"><h2>${ENG[e].n}</h2><p>${tail||ENG[e].s}</p></div>`;
+const speedLn=(e,a,b,l)=>`<div class="ln"><span>${l||"语速"}</span>${rng("speed",clamp(spd(e),a,b),a,b,.01,l||"语速")}<span class="num" id="spv">${clamp(spd(e),a,b).toFixed(2)}</span></div>`;
+const target=()=>S.sel?`作用于“${S.m.ch.slice(S.sel[0],S.sel[1]+1).join("").slice(0,9)}”`:"未选文字时作用于整句";
+const cueChips=(e,ks)=>`<div class="chips">${ks.map(k=>chip("cue",k,CUE[k].n)).join("")}</div>`;
+const scOn=t=>{const [a,b]=S.sel||[0,S.m.ch.length-1];return S.m.sc.some(s=>s.t===t&&s.a<=a&&s.b>=b)};
+const cueLab=()=>`<span class="lab">语气词，插入到光标处</span>`;
+const PANE={
+  index(){
+    const list=S.m.ch.map((c,i)=>[c,i]).filter(([c,i])=>POLY[c]||S.m.pr[i]);const s=S.sel&&S.sel[0]===S.sel[1]?S.sel[0]:null;
+    if(s!=null&&/\p{Script=Han}/u.test(S.m.ch[s])&&!list.some(x=>x[1]===s))list.unshift([S.m.ch[s],s]);
+    const conv=S.m.cues.filter(c=>CUE[c.t].ix);
+    return ptop("index")+`<div class="pbody idx"><svg class="radar" id="radar" viewBox="-98 -96 196 192" role="img" aria-label="8 维情绪雷达，可拖动顶点"></svg>
+      <div><div class="sls">${EMO.map((n,i)=>`<label class="sl8"><span>${n}</span>${rng("v"+i,S.vec[i],0,.8,.01,n)}<span class="num" id="vv${i}">${S.vec[i].toFixed(2)}</span></label>`).join("")}</div>
+      <div style="margin-top:4px">${speedLn("index",.5,2,"时长")}</div>
+      <p class="hint" style="margin-top:4px;min-height:19px">${conv.length?`<i class="dot a"></i><span>${[...new Set(conv.map(c=>CUE[c.t].n))].join("、")}自动转为情绪强度，不写进正文</span>`:""}</p></div>
+      <div><span class="lab">多音字注音</span><div class="prs">${list.length?list.map(([c,i])=>`<div class="pr"><b>${esc(c)}</b><span class="chips">${(POLY[c]||[]).map(x=>chip("pron",i+":"+x,py(x),S.m.pr[i]===x)).join("")||`<input class="fld" style="height:28px" data-in="pron${i}" data-k="pron${i}" value="${esc(S.m.pr[i]||"")}" placeholder="如 HANG2" aria-label="${c}的读音">`}</span></div>`).join(""):`<span class="lab">${S.lang==="ja"?"日语用假名注音，选中汉字后填写":"没有常见多音字，选中任意汉字可注音"}</span>`}</div></div></div>`},
+  irodori(){
+    const bad=S.lang!=="ja";
+    return ptop("irodori",bad?`只支持日语，这句中文不会送出`:"")+`<div class="pbody two"><div class="stack"><div><span class="lab">范围标签，${target()}</span><div class="chips">${IR7.map(t=>chip("scope",t,SCOPE[t],scOn(t),t)).join("")}</div></div>
+      ${bad?`<p class="hint"><i class="dot w"></i><span>换成日语台词后可用。<button class="btn sm" data-act="sample" data-v="s3" style="margin-left:6px">载入日语样例</button></span></p>`:speedLn("irodori",.9,1.1,"时长")}</div>
+      <div class="stack"><div><span class="lab">整体语气</span><div class="chips">${DELIV.map(([v,n])=>chip("deliv",v,n,S.par.deliv===v,v)).join("")}</div></div>
+      <div>${cueLab()}${cueChips("irodori",["breath","chuckle","laugh","sigh","gasp","pause"])}</div></div></div>`},
+  cosy(){
+    return ptop("cosy")+`<div class="pbody two"><div class="stack"><div>${cueLab()}${cueChips("cosy",["chuckle","sigh","breath","gasp","cough","throat"])}</div><div><span class="lab">范围标签，${target()}</span><div class="chips">${["laughter","emphasis"].map(t=>chip("scope",t,SCOPE[t],scOn(t))).join("")}</div></div></div>
+      <div class="stack"><div><span class="lab">方言</span><div class="chips">${DIAL.map(d=>chip("dial",d,d,S.par.dial===d,"",S.lang==="ja")).join("")}</div></div>${speedLn("cosy",.6,1.6)}</div></div>`},
+  minimax(){
+    const p=S.m.cues.filter(c=>c.t==="pause").at(-1),sec=S.pause??p?.sec??.5;
+    return ptop("minimax")+`<div class="pbody two"><div class="stack"><div>${cueLab()}${cueChips("minimax",["chuckle","laugh","sigh","breath","gasp","throat"])}</div><div class="ln" style="grid-template-columns:44px minmax(0,1fr) 46px auto"><span>停顿</span>${rng("pause",sec,.1,3,.1,"停顿秒数")}<span class="num" id="pav">${(+sec).toFixed(1)} 秒</span><button class="btn sm" data-act="addPause">插入停顿</button></div>${speedLn("minimax",.5,2)}</div>
+      <div class="stack"><div><span class="lab">情绪档位</span><div class="chips">${MMEMO.map(([v,n])=>chip("mm",v,n,S.par.mm===v)).join("")}</div></div></div></div>`},
+  qwen(){
+    const r=R(),src=S.qsrc||(r.src==="lora"?"ref":r.src),x=r.refJa&&S.lang==="zh";
+    return ptop("qwen")+`<div class="pbody two" style="grid-template-columns:200px minmax(0,1fr)"><div role="radiogroup" aria-label="音色来源">${[["ref","克隆参考音","不接受情绪描述"],["design","描述音色","可描述情绪与方言"],["preset","预设音色","9 个内置音色"]].map(([v,n,d])=>`<button class="srcb" style="width:100%;padding:6px 10px" role="radio" aria-checked="${src===v}" data-act="qsrc" data-v="${v}"><i></i><span>${n}<small>${d}</small></span></button>`).join("")}</div>
+      <div>${src==="design"?`<span class="lab">音色描述</span><textarea class="fld" rows="3" data-in="desc" data-k="desc" placeholder="例如：六十岁男声，沙哑低沉，语速偏慢">${esc(r.desc||"")}</textarea><div class="chips" style="margin-top:8px">${TRAIT.map(t=>chip("trait",t,t,(r.desc||"").includes(t))).join("")}</div>`
+      :src==="preset"?`<span class="lab">预设音色</span><div class="chips">${["Vivian","Serena","Uncle Fu","Dylan","Eric","Ryan","Aiden","Ono Anna","Sohee"].map(v=>chip("preset",v,v,S.preset===v)).join("")}</div>`
+      :`<span class="lab">参考原文</span><textarea class="fld" rows="3" data-in="reft" data-k="reft" placeholder="填写参考音里说的内容，克隆更稳定"${x?" disabled":""}>${esc(r.reft||"")}</textarea>${x?`<p class="hint"><i class="dot a"></i><span>参考音是日语、台词是中文，参考原文不送出，避免汉字误读</span></p>`:""}`}</div></div>`},
+};
+function paneGeneric(e){const k=e==="studio"||e==="openai";
+  return ptop(e)+`<div class="pbody two"><div class="stack">${e==="mock"?`<p class="hint" style="margin:0"><i class="dot n"></i><span>使用示意音，不代表真实音质</span></p>`:speedLn(e,.5,2)}${k?`<p class="hint"><i class="dot ${S.keys[e]?"":"w"}"></i><span>${S.keys[e]?"已连接":"还没有填写地址"}<button class="btn sm" style="margin-left:10px" data-act="gpu">连接设置</button></span></p>`:""}</div><div><span class="lab">语气、范围与注音标记会在送出前移除</span></div></div>`}
+function paneBlind(){
+  const b=S.blind,os=b.order;
+  if(!b.shown)return `<div class="ptop"><h2>选出本句最满意的一版</h2><p class="num">已听 ${b.heard.size} / ${os.length}</p></div><div class="pbody blind"><div class="ballot">${os.map((e,i)=>`<button class="vote" data-act="fav" data-v="${i}" data-k="vote${i}" aria-pressed="${S.fav===e}"><b>${LET[i]}</b><small>${S.fav===e?"最满意":b.heard.has(e)?"已听过":"还没听"}</small></button>`).join("")}</div>
+    <div style="display:flex;gap:10px;align-items:center"><button class="btn pri" data-act="reveal"${S.fav?"":" disabled"}>揭晓引擎</button><button class="btn flat" data-act="reshuffle">${ico("shuffle")}重新洗牌</button><span class="lab" style="margin:0">${S.fav?"":"选出一版后可揭晓"}</span></div></div>`;
+  const i=os.indexOf(S.fav),n=S.tally[S.role]||{};
+  return `<div class="ptop won"><h2>你选的 ${LET[i]} 是 ${ENG[S.fav].n}</h2></div><div class="pbody blind"><div class="won"><dl class="kv" style="grid-template-columns:auto 1fr;gap:6px 16px;max-width:420px">${os.map((e,j)=>`<dt>${LET[j]}</dt><dd style="${e===S.fav?"font-weight:600;color:var(--status-success)":""}">${ENG[e].n}${n[e]?`，${esc(R().n)}累计选中 ${n[e]} 次`:""}</dd>`).join("")}</dl></div>
+    <div style="display:flex;gap:10px"><button class="btn pri" data-act="adopt"${R().eng===S.fav?" disabled":""}>${R().eng===S.fav?`已是${esc(R().n)}的默认引擎`:`设为${esc(R().n)}的默认引擎`}</button><button class="btn" data-act="reshuffle">再盲听一轮</button><button class="btn flat" data-act="blind">退出盲听</button></div></div>`;
+}
+let kvOld={};
+function hi(t){return esc(t).replace(/(\[[^\]]+\]|&lt;\/?[a-z]+&gt;|&lt;#[\d.]+#&gt;|\([a-z-]+\)|&lt;[^&|]\|[^&]+&gt;)/g,"<mark>$1</mark>")}
+const cmpHTML=(e,old)=>{const c=comp(e);if(!c.ok)return `<p class="hint" style="margin-top:0"><i class="dot w"></i><span>${c.why}</span></p>`;
+  return `<p class="code">${hi(c.text)}</p><dl class="kv">${c.kv.map(([k,v])=>`<dt>${k}</dt><dd class="num${old&&old[k]!==undefined&&old[k]!==v?" ch":""}">${esc(v)}</dd>`).join("")}</dl>${c.w.map(([l,t])=>`<p class="hint" style="margin-top:4px"><i class="dot ${l}"></i><span>${esc(t)}</span></p>`).join("")}`};
+function compiled(){
+  $("#cmpBtn").disabled=!!hid();$("#cmpBtn").title=hid()?"揭晓后可查看":"";
+  if(hid()){put($("#cmpb"),`<p class="hint" style="margin-top:0"><i class="dot n"></i><span>引擎名称、送出内容与转换记录在揭晓后显示</span></p>`);return}
+  const c=comp(S.cur),same=kvOld.e===S.cur&&kvOld.m;put($("#cmpb"),cmpHTML(S.cur,same||null));kvOld={e:S.cur,m:Object.fromEntries(c.kv)};
+}
+function drawRadar(){
+  const el=$("#radar");if(!el)return;const RR=64,pt=(i,v)=>{const a=i/8*Math.PI*2-Math.PI/2;return[Math.cos(a)*v,Math.sin(a)*v]},f=vs=>vs.map((v,i)=>pt(i,Math.max(3,v/.8*RR)).map(x=>x.toFixed(1)).join()).join(" "),nv=nudged(S.vec,S.m.cues);
+  el.innerHTML=[1,.66,.33].map(k=>`<polygon points="${EMO.map((_,i)=>pt(i,RR*k).join()).join(" ")}" fill="none" stroke="var(--border-color)"/>`).join("")
+   +(nv.some((x,i)=>x!==S.vec[i])?`<polygon points="${f(nv)}" fill="none" stroke="var(--accent-main)" stroke-width="1.3" stroke-dasharray="3 3"/>`:"")
+   +`<polygon points="${f(S.vec)}" fill="var(--accent-bg)" stroke="var(--accent-main)" stroke-width="1.6" stroke-linejoin="round"/>`
+   +EMO.map((n,i)=>{const [x,y]=pt(i,RR+14),[a,b]=pt(i,Math.max(3,S.vec[i]/.8*RR));return `<text x="${x*1.02}" y="${y+4}" text-anchor="middle">${n}</text><circle cx="${a}" cy="${b}" r="3.6" fill="var(--bg-input)" stroke="var(--accent-main)" stroke-width="1.5"/>`}).join("");
+}
+function vecChanged(i){const inp=$(`[data-in="v${i}"]`);if(inp){inp.value=S.vec[i];inp.style.setProperty("--p",S.vec[i]/.8*100+"%")}const t=$("#vv"+i);if(t)t.textContent=S.vec[i].toFixed(2);const pn=$("#conL .pane:not(.leave)");if(pn)pn._h="";drawRadar();compiled();tracks()}
+/* ───────── 声音导演 ───────── */
+const D={sid:"tea",phase:"raw",mode:"story",lines:[],mor:0,open:null,filter:null,cap:null,raw:{}};
+const EMOL=["开心","生气","悲伤","害怕","厌恶","忧郁","惊讶","平静"];
+const lineDur=l=>([...l.t].filter(c=>!PUNC.test(c)).length*.19+[...l.t].filter(c=>PUNC.test(c)).length*.22+l.cues.length*.35)/(l.sp||1);
+function mkLines(a){return a.map(([r,t,e,v,c],i)=>({i,r,t,emo:e,v,cues:c.map(([k,at])=>({id:rnd(i,k,at),t:k,at})),sp:1,ver:1,st:"wait"}))}
+/* 贴入的文章：引号内归给提到的角色，其余归旁白 */
+function split(txt){
+  const out=[];for(const p of txt.split(/\n+/).map(s=>s.trim()).filter(Boolean)){
+    const who=ROLES.find(r=>r.n&&p.includes(r.n)),lab=/^([^：:“「]{1,8})[：:](.+)$/.exec(p),lr=lab&&ROLES.find(r=>r.n===lab[1]);
+    if(lr){out.push([lr.id,lab[2].replace(/[“”「」]/g,"")]);continue}
+    const parts=p.split(/([“「][^”」]+[”」])/).filter(s=>s.trim());
+    for(const s of parts)if(/^[“「]/.test(s))out.push([(who&&who.id!=="pb"?who:ROLES[0]).id,s.slice(1,-1)]);else if([...s].filter(c=>!PUNC.test(c)).length>1&&!(parts.length>1&&/^(?:.{0,8}(?:说|道|问|答)|と.{0,8})[。，：]?$/u.test(s.trim())))out.push(["pb",s.trim()]);
+  }
+  return out.slice(0,40).map(([r,t])=>[r,t,/！/.test(t)?6:/？/.test(t)?0:7,.5,[]]);
+}
+const cfg=l=>l.r+role(l.r).eng;
+const runs=ls=>ls.reduce((n,l,i)=>n+(i===0||cfg(ls[i-1])!==cfg(l)?1:0),0);
+const lanesOf=()=>[...new Set(D.lines.map(l=>l.r))];
+const batched=()=>{const k=[...new Set(D.lines.map(cfg))];return [...D.lines].sort((a,b)=>k.indexOf(cfg(a))-k.indexOf(cfg(b))||a.i-b.i)};
+function starts(ls){let t=0;const o={};ls.forEach(l=>{o[l.i]=t;t+=lineDur(l)+.35});return{o,tot:Math.max(1,t-.35)}}
+const dplay=()=>P&&P.kind==="director"?P:null;
+
+function dhead(){
+  const w=D.lines.filter(l=>l.st!=="ok").length,n=D.lines.length,pl=!!dplay();
+  const b=D.phase==="raw"?["arrange","AI 编排并预览批调度"]:D.phase==="busy"?["","正在编排"]:D.phase==="gen"?["",`生成中 ${n-w} / ${n}`]:w?["dgen",w===n?"生成整场":`生成其余 ${w} 句`]:["dplay",pl?"停止":"整轨连播"];
+  put($("#dhead"),`<h1>声音导演</h1><div class="vs" role="group" aria-label="剧本">${Object.entries(SCRIPTS).map(([k,s])=>`<button data-act="script" data-v="${k}" aria-pressed="${D.sid===k}">${s.n}</button>`).join("")}<button data-act="script" data-v="own" aria-pressed="${D.sid==="own"}">${ico("clipboard-paste")}贴入文章</button></div><span class="grow"></span>
+   ${D.phase==="raw"?"":`<button class="btn flat" data-act="toRaw"${["busy","gen"].includes(D.phase)?" disabled":""}>${ico("file-text")}原文</button>`}<button class="btn flat" data-act="prompt" data-v="${role(D.lines[0]?.r||"fu").eng}">${ico("scroll-text")}导演提示词</button><button class="btn pri num" style="min-width:178px" data-act="${b[0]}"${b[0]&&(D.phase!=="raw"||$("#arttext").value.trim())?"":" disabled"}>${b[0]==="dplay"?ico(pl?"square":"play"):""}${b[1]}</button>`);
+  $("#article").hidden=D.phase!=="raw";$("#arr").hidden=D.phase==="raw";
+}
+function tl(){
+  if(D.phase==="raw")return;const ls=lanesOf(),L=60;
+  put($("#tl"),`<div class="tlh"><div class="vs" role="group" aria-label="排列方式"><button data-act="dmode" data-v="story" aria-pressed="${D.mode==="story"}">按剧情顺序</button><button data-act="dmode" data-v="batch" aria-pressed="${D.mode==="batch"}">按角色分批</button></div><span class="loads num">切换模型配置 <b id="ldn"></b> 次</span><span class="hint no-m" style="margin:0" id="ldh"></span></div>
+   <div class="lanes"><div><div style="height:18px"></div>${ls.map(r=>`<div class="lh">${print(role(r))}<span>${esc(role(r).n)}<small>${ENG[role(r).eng].n}</small></span></div>`).join("")}</div>
+   <div class="lsc"><div class="tk" id="tk"></div><div class="field" id="field" style="height:${ls.length*L}px">${ls.map((r,i)=>`<i class="laneline" style="top:${i*L+L/2}px"></i>`).join("")}<svg id="thread"></svg>${D.lines.map(l=>`<button class="cap" data-act="line" data-v="${l.i}" data-cap="${l.i}" style="--rc:var(--c-${role(l.r).color||l.r})" aria-label="第 ${l.i+1} 句，${esc(role(l.r).n)}"><canvas></canvas><b>${l.i+1}</b></button>`).join("")}<i class="ph" id="ph" hidden></i></div></div></div>`);
+  $("#field")._ls=ls;place();
+}
+/* 胶囊在两种排列之间滑动；走线按当前处理次序穿过每一句 */
+function place(){
+  const f=$("#field");if(!f||!f.clientWidth)return;const W=f.clientWidth-10,ls=f._ls,bs=batched(),A=starts(D.lines),B=starts(bs),m=D.mor,pts=[];
+  D.lines.forEach(l=>{const w=lineDur(l)/A.tot*W,x=(A.o[l.i]*(1-m)+B.o[l.i]*m)/A.tot*W+5,y=ls.indexOf(l.r)*60+9,c=$(`[data-cap="${l.i}"]`,f);
+    if(!c)return;c.style.width=Math.max(20,w)+"px";c.style.transform=`translate(${x}px,${y}px)`;c.style.opacity=l.vis===0?0:"";l._x=x;l._w=w;l._y=y+21;pts.push(l)});
+  const seq=m<.5?D.lines:bs,op=Math.abs(m-.5)*2;let d="",sw="";
+  seq.forEach((l,i)=>{if(l.vis===0)return;const p=seq[i-1];if(p&&p.vis!==0&&p.r!==l.r){const x1=p._x+p._w-3,x2=l._x+3,mx=(x1+x2)/2;d+=`M${x1} ${p._y}C${mx+8} ${p._y} ${mx-8} ${l._y} ${x2} ${l._y}`;}
+    if(!p||cfg(p)!==cfg(l))sw+=`<circle cx="${l._x+3}" cy="${l._y-21}" r="4.5" fill="var(--bg-sidebar)" stroke="var(--accent-main)" stroke-width="2"/>`});
+  $("#thread").innerHTML=`<g opacity="${op}"><path d="${d}" fill="none" stroke="var(--border-strong)" stroke-width="1.5"/></g>`;
+  let s2=$("#sw2");if(!s2){f.insertAdjacentHTML("beforeend",'<svg id="sw2" style="z-index:2"></svg>');s2=$("#sw2")}s2.innerHTML=`<g opacity="${op}">${sw}</g>`;
+  const a=runs(D.lines),b=runs(bs),n=m<.5?a:b;$("#ldn").textContent=D.phase==="busy"&&D.lines.some(l=>l.vis===0)?"…":n;
+  $("#ldh").innerHTML=D.phase==="busy"?"":m>.5&&a>b?`<i class="dot"></i><span>比按剧情顺序少 ${a-b} 次</span>`:m<=.5&&a>b?`<i class="dot w"></i><span>分批后只需 ${b} 次</span>`:"";
+  let tk="";if(m<.5){for(let s=0;s<A.tot-1;s+=5)tk+=`<span class="num" style="left:${5+s/A.tot*W}px">${s} 秒</span>`}else{const seen=new Set();bs.forEach(l=>{if(!seen.has(cfg(l))){seen.add(cfg(l));tk+=`<span style="left:${l._x+4}px;transform:none">第 ${seen.size} 批</span>`}})}$("#tk").innerHTML=tk;$("#tk").style.opacity=op;
+}
+function caps(){$$(".cap").forEach(c=>{const l=D.lines[+c.dataset.cap];if(!l)return;c.classList.toggle("dim",!!D.filter&&D.filter!==l.r);c.classList.toggle("open",D.open===l.i);c.classList.toggle("now",dplay()?.li===l.i);
+  drawSimple($("canvas",c),"L"+l.i+l.t+l.ver+l.emo,Math.max(4,[...l.t].length),COL[role(l.r).color||l.r],l.st==="ok"?(dplay()?.li===l.i?dplay().prog:1):l.p||0)})}
+function lineText(l){const ch=[...l.t];let h="";for(let i=0;i<=ch.length;i++){l.cues.filter(c=>c.at===i).forEach(c=>{const s=mark(role(l.r).eng,"cue",c.t);h+=`<span class="seal ${s==="on"?"":s}" title="${CUE[c.t].n}">${CUE[c.t].z}</span>`});if(i<ch.length)h+=esc(ch[i])}return h}
+function dlist(){
+  const cur=dplay()?.li;
+  put($("#dlist"),D.lines.map(l=>l.vis===0?`<div class="li" aria-hidden="true"></div>`:`<div class="li${cur===l.i?" now":""}${D.open===l.i?" open":""}${D.filter&&D.filter!==l.r?" dim":""}" style="--rc:var(--c-${role(l.r).color||l.r})" data-li="${l.i}"><span class="n num">${l.i+1}</span><span class="w">${esc(role(l.r).n)}</span><button class="t" data-act="line" data-v="${l.i}" lang="${SCRIPTS[D.sid]?.ja?"ja":"zh-CN"}">${lineText(l)}</button><button class="m" data-act="line" data-v="${l.i}" tabindex="-1">${EMOL[l.emo]} ${Math.round(l.v*100)}%${l.cues.length?"，"+l.cues.map(c=>CUE[c.t].n).join("、"):""}</button>
+    <span class="s">${{wait:'<i class="dot n"></i>待生成',gen:'<i class="dot a"></i>生成中',ok:`<i class="dot"></i>第 ${l.ver} 版`}[l.st]}</span><span class="a" style="display:flex"><button class="ib" data-act="dline" data-v="${l.i}" aria-label="试听第 ${l.i+1} 句" title="试听"${l.st==="ok"?"":" disabled"}>${ico(cur===l.i?"square":"play")}</button><button class="ib" data-act="redraw" data-v="${l.i}" aria-label="重绘第 ${l.i+1} 句" title="重绘本句"${l.st==="ok"?"":" disabled"}>${ico("refresh-cw")}</button></span></div>`).join(""));
+}
+function director(){dhead();tl();dlist();caps()}
+let artId=null;
+function loadScript(k){stop();D.sid=k;D.phase="raw";D.lines=[];D.filter=null;D.mor=0;D.mode="story";const a=$("#arttext");a.value=D.raw[k]??(SCRIPTS[k]?.art||"");a.lang=SCRIPTS[k]?.ja?"ja":"zh-CN";a.placeholder="把小说片段贴到这里。引号里的对话会归给提到的角色，其余归旁白。";director();if(k==="own"&&S.page==="director")a.focus()}
+async function arrange(){
+  const s=SCRIPTS[D.sid],txt=$("#arttext").value;D.raw[D.sid]=txt;
+  D.lines=mkLines(s&&txt===s.art?s.lines:split(txt));if(!D.lines.length)return;
+  const tok=D.tok={};D.lines.forEach(l=>l.vis=0);D.phase="busy";D.mor=0;D.mode="story";director();
+  for(const l of D.lines){await run(calm()?1:95);if(D.tok!==tok)return;l.vis=1;dlist();place();caps()}
+  D.phase="ready";director();say2(`已编排 ${D.lines.length} 句`);
+  await run(750);if(D.tok!==tok||D.mode!=="story")return;setMode("batch");
+}
+function setMode(m){D.mode=m;stop();tl();const a=D.mor,b=m==="batch"?1:0,tok=D.mt={};run(calm()?1:760,x=>{if(D.mt!==tok)return;D.mor=a+(b-a)*easeIO(x);place()})}
+async function dgen(){
+  const tok=D.tok={};D.phase="gen";if(D.mode!=="batch")setMode("batch");dhead();let prev=S.gpu.on;
+  for(const l of batched()){if(l.st==="ok")continue;const e=role(l.r).eng;l.st="gen";l.p=0;dlist();
+    if(e!==prev&&ENG[e].where==="gpu"){S.gpu.busy=e;rail();await run(420);S.gpu.on=e;S.gpu.busy=null;rail();prev=e}
+    await run(330,x=>{l.p=x;caps()});if(D.tok!==tok)return;l.st="ok";l.p=1;dhead();dlist();caps()}
+  D.phase="ready";director();say2("整场生成完成");
+}
+async function redraw(i){const l=D.lines[i];if(!l||l.st==="gen")return;if(dplay())stop();l.st="gen";l.p=0;l.ver++;dlist();dhead();tunePane();await run(620,x=>{l.p=x;caps()});l.st="ok";l.p=1;dlist();dhead();place();caps();tunePane();say2(`第 ${i+1} 句已重绘`)}
+function lineUnits(l){const n=[...l.t].length,m={ch:[...l.t],cues:l.cues,sc:[],pr:{}},v=[0,0,0,0,0,0,0,0];v[l.emo]=l.v*.8;const e=role(l.r).eng;return units(m,e,{speed:e==="index"?1/l.sp:l.sp,vec:v,seed:l.ver})}
+function playD(from=0,only=false){
+  if(D.mode==="batch"&&!only)setMode("story");
+  const ls=only?[D.lines[from]]:D.lines.slice(from).filter(l=>l.st==="ok"),us=[],own=[];ls.forEach((l,j)=>{const u=lineUnits(l);u.forEach(x=>{us.push(x);own.push(j)});us.push({k:"p",c:"。",d:.32,a:0,i:-1});own.push(j)});
+  const span=ls.map((_,j)=>{let a=-1,t=0;own.forEach((o,k)=>{if(o===j){if(a<0)a=k;t+=us[k].d}});return{a,t}});
+  const o={kind:"director",k:0,f:0,li:ls[0].i,prog:0,units:()=>us,eng:()=>role(D.lines[o.li].r).eng,f0:()=>role(D.lines[o.li].r).f,
+    draw(){const ph=$("#ph");if(P!==o){if(ph)ph.hidden=true;dlist();caps();return}
+      const j=own[Math.min(o.k,own.length-1)],li=ls[j].i,ch=li!==o.li;let t=0;for(let k=span[j].a;k<o.k;k++)t+=us[k].d;t+=(us[o.k]?.d||0)*o.f;o.li=li;o.prog=clamp(t/span[j].t,0,1);
+      const l=D.lines[li];if(ph){ph.hidden=false;ph.style.transform=`translateX(${l._x+17+Math.max(0,l._w-23)*o.prog}px)`}
+      if(ch){dlist();$(`[data-li="${li}"]`)?.scrollIntoView({block:"nearest"})}
+      if(ch)caps();else{const c=$(`[data-cap="${li}"]`);if(c){c.classList.add("now");drawSimple($("canvas",c),"L"+l.i+l.t+l.ver+l.emo,Math.max(4,[...l.t].length),COL[role(l.r).color||l.r],o.prog)}}},
+    onunit(){const j=own[Math.min(o.k,own.length-1)];o.li!==ls[j].i&&o.draw()},onstate(){dhead();dlist();caps()}};
+  play(o);
+}
+/* 单句微调 */
+function tuneHTML(){const l=D.lines[D.open],r=role(l.r),e=r.eng,ks=["chuckle","sigh","breath","exhale","gasp","pause"].filter(k=>mark(e,"cue",k)!=="off");
+  return `<div class="tune" style="--rc:var(--c-${r.color||r.id})"><div class="hd"><b>${esc(r.n)}</b><span>第 ${l.i+1} 句，${ENG[e].n}</span></div><p class="q" lang="${SCRIPTS[D.sid]?.ja?"ja":"zh-CN"}">${lineText(l)}</p>
+  <div><span class="lab">情绪</span><div class="chips">${EMOL.map((n,i)=>chip("temo",i,n,l.emo===i)).join("")}</div></div>
+  <div class="ln"><span>强度</span>${rng("tv",l.v,0,1,.01,"强度")}<span class="num" id="tvv">${Math.round(l.v*100)}%</span></div>
+  <div><span class="lab">${e==="index"?"句首语气，自动转为情绪强度":"句首语气"}</span><div class="chips">${ks.map(k=>chip("tcue",k,CUE[k].n,l.cues.some(c=>c.t===k))).join("")}</div></div>
+  <div class="ln"><span>语速</span>${rng("tsp",l.sp,.7,1.4,.01,"语速")}<span class="num" id="tsv">${l.sp.toFixed(2)}</span></div>
+  <div class="ft"><span class="lab num" style="margin:0 auto 0 0">${l.st==="wait"?"待生成":l.st==="gen"?"正在重绘":`当前第 ${l.ver} 版`}</span><button class="btn" data-act="dline" data-v="${l.i}"${l.st==="ok"?"":" disabled"}>${ico("play")}试听</button><button class="btn pri" data-act="redraw" data-v="${l.i}"${l.st==="ok"?"":" disabled"}>重绘本句</button></div></div>`}
+function tunePane(){if(D.open!=null&&$("#pop").matches(":popover-open"))put($("#pop"),tuneHTML())}
+
+/* ───────── 声线工作室 ───────── */
+const C={};/* 每个角色的捏声候选 */
+function studio(){
+  const r=R(),col=`--c-${r.color||r.id}`,cand=C[r.id],pl=P&&P.kind==="simple"?P.id:null;
+  put($("#uhead"),`<h1>${r.custom?`<input class="fld" style="font:600 19px var(--serif);height:36px;width:210px" data-in="rname" data-k="rname" value="${esc(r.n)}" placeholder="角色名" aria-label="角色名">`:esc(r.n)}</h1><span style="color:var(--text-muted)">${esc(r.lang)}，${esc(r.d)}</span><span class="grow"></span><button class="btn flat" data-act="gpu">${ico("server")}显卡与连接</button><button class="btn" data-act="tryRole">用这个声音试音</button>`);
+  const wave=(id,seed)=>`<div class="cv"><canvas data-sw="${id}" data-seed="${seed}" data-col="${r.color||r.id}"></canvas></div>`;
+  const pb=(id,dis)=>`<button class="playb" data-act="splay" data-v="${id}" aria-label="${pl===id?"停止":"试听"}"${dis?" disabled":""}>${ico(pl===id?"square":"play")}</button>`;
+  const has=!!r.ref;
+  const binds=[["index","参考音",has],["irodori",r.src==="design"&&!has?"音色描述":"参考音",has||!!r.desc],["qwen",r.src==="design"&&!has?"音色描述":"参考音",has||!!r.desc],["cosy","参考音",has],["minimax","云端音色",S.keys.minimax],["studio","网关音色",S.keys.studio],["openai","接口音色",S.keys.openai]];
+  put($("#studio"),`<div>
+   <section class="sec"><h2>参考音</h2><div class="grpc"><div class="rw refl">${pb("ref",!has)}${has?wave("ref","ref"+r.ref):`<span style="color:var(--text-muted)">${r.src==="design"?"声音待固化：先描述音色、生成候选，再选一版固化":"还没有参考音，上传一段 5 到 15 秒的干声"}</span>`}<span class="acts"><button class="btn sm" data-act="upload">${ico("upload")}${has?"替换":"上传"}</button></span></div>
+    ${has?`<div class="rw"><span class="lab">${esc(r.ref)}，${r.len.toFixed(1)} 秒</span><textarea class="fld" rows="2" data-in="reft" data-k="reft" lang="${r.refJa?"ja":"zh-CN"}" placeholder="参考音里说的原文" aria-label="参考原文">${esc(r.reft||"")}</textarea></div>`:""}</div></section>
+   <section class="sec"><h2>声音来源</h2><div class="grpc"><div class="rw src" role="radiogroup" aria-label="声音来源">${[["ref","参考音频克隆","用一段干声复刻音色"],["design","自然语言捏声","用文字描述，再固化"],["lora","LoRA 或说话人嵌入","使用训练好的音色文件"],["preset","引擎预设","直接使用内置音色"]].map(([v,n,d])=>`<button class="srcb" role="radio" aria-checked="${r.src===v}" data-act="src" data-v="${v}"><i></i><span>${n}<small>${d}</small></span></button>`).join("")}</div>
+    ${r.src==="design"?`<div class="rw"><span class="lab">音色描述</span><textarea class="fld" rows="3" data-in="desc" data-k="desc" aria-label="音色描述" placeholder="年龄、性别、音色、语速、口音">${esc(r.desc||"")}</textarea><div class="chips" style="margin:8px 0 12px">${TRAIT.map(t=>chip("trait",t,t,(r.desc||"").includes(t))).join("")}</div><button class="btn${cand?.ok?"":" pri"}" data-act="cands"${(r.desc||"").trim()&&!(cand&&!cand.ok)?"":" disabled"}>${cand&&!cand.ok?"正在生成候选":cand?"重新生成 3 个候选":"生成 3 个候选"}</button></div>
+      ${cand?`<div class="rw">${[0,1,2].map(i=>`<div class="cand">${pb("cand"+i,!cand.ok)}${wave("cand"+i,"cand"+r.id+cand.seed+i)}<span class="acts"><button class="btn sm${cand.fix===i?"":""}" data-act="fix" data-v="${i}" style="min-width:104px"${cand.ok&&cand.fix!==i?"":" disabled"}>${cand.fix===i?ico("check")+"已固化":"固化为参考音"}</button></span></div>`).join("")}</div>`:""}`
+     :r.src==="lora"?`<div class="rw"><span class="lab">音色文件</span><div style="display:flex;gap:8px"><input class="fld" data-in="lora" data-k="lora" value="${esc(r.lora||"")}" placeholder="从远端目录选择或填写文件名" aria-label="音色文件"></div><p class="hint"><i class="dot a"></i><span>LoRA 可用于 Irodori-TTS v5 与 Qwen3-TTS；说话人嵌入仅用于 Irodori-TTS v5</span></p></div>`
+     :r.src==="preset"?`<div class="rw"><span class="lab">Qwen3-TTS 内置音色</span><div class="chips">${["Vivian","Serena","Uncle Fu","Dylan","Eric","Ryan","Aiden","Ono Anna","Sohee"].map(v=>chip("rpreset",v,v,(r.preset||"Vivian")===v)).join("")}</div></div>`:""}</div></section></div>
+   <section class="sec"><h2>各引擎使用的声音</h2><div class="grpc">${binds.map(([e,s,ok])=>`<div class="rw" style="padding:0"><button class="bind" data-act="bind" data-v="${e}" aria-expanded="${r.open===e}"><span><b>${ENG[e].n}</b><small>${ok?s:["minimax","studio","openai"].includes(e)?"需要先填写连接":"需要参考音"}</small></span><span class="st">${r.eng===e?"默认引擎":""}</span><span class="chev">${ico("chevron-right")}</span></button><div class="fold${r.open===e?" on":""}"><div><div class="in"><div class="ln"><span>${e==="index"||e==="irodori"?"时长":"语速"}</span>${rng("bs_"+e,r["sp_"+e]||1,e==="irodori"?.9:.5,e==="irodori"?1.1:e==="cosy"?1.6:2,.01,"语速")}<span class="num" id="bs_${e}">${(r["sp_"+e]||1).toFixed(2)}</span></div>
+     <div style="display:flex;gap:8px">${!ok&&["minimax","studio","openai"].includes(e)?`<button class="btn sm" data-act="gpu">填写连接</button>`:`<button class="btn sm" data-act="defEng" data-v="${e}"${r.eng===e||!ok?" disabled":""}>设为默认引擎</button>`}</div></div></div></div></div>`).join("")}</div></section>`);
+  sdraw();
+}
+function sdraw(){$$("canvas[data-sw]").forEach(c=>{const id=c.dataset.sw,cd=C[S.role],on=P&&P.kind==="simple"&&P.id===id;drawSimple(c,c.dataset.seed,26,COL[c.dataset.col],id.startsWith("cand")&&cd&&!cd.ok?cd.p:on?P.prog:1)})}
+let userAudio=null;
+function splay(id){
+  if(P&&P.kind==="simple"&&P.id===id){stop();return}
+  const c=$(`canvas[data-sw="${id}"]`),r=R(),i=+id.at(-1)||0;if(!c)return;
+  if(id==="ref"&&r.url){stop();if(userAudio){userAudio.pause();userAudio=null;return}userAudio=new Audio(r.url);userAudio.onended=()=>userAudio=null;userAudio.play().catch(()=>{});return}
+  const us=simpleUnits(c.dataset.seed,26,5.2),o={kind:"simple",id,k:0,f:0,prog:0,units:()=>us,eng:()=>id==="ref"?r.eng:"qwen",f0:()=>r.f*(id==="ref"?1:[1,.92,1.08][i]),draw(){let t=0;for(let k=0;k<Math.min(o.k,us.length);k++)t+=us[k].d;o.prog=clamp((t+(us[o.k]?.d||0)*o.f)/5.2,0,1);sdraw()},onstate:studio};
+  play(o);
+}
+async function cands(){const r=R(),c=C[r.id]={ok:false,p:0,seed:Date.now()%9973,fix:null};stop();if(S.gpu.on!=="qwen"){S.gpu.busy="qwen";rail()}studio();if(S.gpu.busy){await run(600);S.gpu.on="qwen";S.gpu.busy=null;rail()}await run(900,x=>{c.p=x;if(S.page==="studio")sdraw()});c.ok=true;c.p=1;if(S.page==="studio")studio();say2("3 个候选已生成")}
+
+/* ───────── 浮层 ───────── */
+const pop=$("#pop"),dlg=$("#dlg");let popAt=null,popClosed=0;
+function openPop(a,html,key){
+  if(popAt===key&&performance.now()-popClosed<250){popAt=null;return}
+  pop.hidePopover?.();popAt=key;put(pop,html);pop.showPopover();
+  const b=a.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight,vw=innerWidth,vh=innerHeight;let x=clamp(b.left+b.width/2-w/2,8,vw-w-8),y=b.bottom+8;
+  if(y+h>vh-8)y=b.top-h-8>=8?b.top-h-8:Math.max(8,vh-h-8);if(key.startsWith("line")&&vw>1060){const r=$("#tl").getBoundingClientRect();y=clamp(r.bottom+8,8,Math.max(8,vh-h-8));if(b.width>300)x=$(".main").getBoundingClientRect().right-w-20}
+  pop.style.left=x+"px";pop.style.top=y+"px";
+}
+pop.addEventListener("toggle",e=>{if(e.newState==="closed"){popClosed=performance.now();if(D.open!=null){D.open=null;if(D.phase!=="raw"){dlist();caps()}}}});
+const engMenu=()=>EIDS.map(e=>{const on=S.stage.includes(e),need=["studio","openai"].includes(e)&&!S.keys[e];return `<button class="mi" role="menuitemcheckbox" aria-checked="${on}" data-act="togEng" data-v="${e}"${on&&S.stage.length<3?' disabled title="至少保留 2 个引擎"':""}><span class="ck">${on?ico("check"):""}</span><span>${ENG[e].n}<small>${ENG[e].s}</small></span><span class="st">${need?"未连接":ENG[e].where==="gpu"?(S.gpu.on===e?"已装载":""):ENG[e].where==="cloud"?"云端":""}</span></button>`}).join("");
+function showDlg(html,narrow){dlg.className=narrow?"narrow":"";put(dlg,html);if(!dlg.open)dlg.showModal()}
+const dhd=(t,mid="")=>`<div class="dh"><h2 id="dlgT">${t}</h2>${mid}<span class="grow"></span><button class="ib" data-act="closeDlg" aria-label="关闭">${ico("x")}</button></div>`;
+let pE="index";
+function capDlg(tab,e){
+  if(e)pE=e;const vs=`<div class="vs" role="group"><button data-act="capTab" data-v="table" aria-pressed="${tab==="table"}">能力对照</button><button data-act="capTab" data-v="prompt" aria-pressed="${tab==="prompt"}">导演提示词</button></div>`;
+  showDlg(dhd("引擎能力",vs)+`<div class="db" style="height:620px">${tab==="table"?`<table class="cap8"><thead><tr>${CAPH.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${CAPS.map(c=>`<tr class="${c[0]===S.cur&&!hid()?"cur":""}"><td><b>${ENG[c[0]].n}</b><small>${{gpu:"自有显卡",cloud:"云端",lan:"局域网",local:"本机"}[ENG[c[0]].where]}</small></td>${c.slice(1).map(x=>`<td class="${/^(不支持|移除|默认移除|默认不支持)/.test(x)?"no":""}">${x}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+   :`<div class="pgrid"><div><div class="plist">${EIDS.map(x=>`<button data-act="pEng" data-v="${x}" aria-pressed="${pE===x}">${ENG[x].n}</button>`).join("")}</div></div><div><div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btn sm" data-act="copyP" style="min-width:104px">${ico("copy")}复制提示词</button></div><pre class="prompt" id="ptxt" tabindex="0">${esc(promptOf(pE))}</pre></div></div>`}</div>`);
+}
+function cmpDlg(){showDlg(dhd("各引擎收到的内容")+`<div class="db"><div class="cols">${order().map(e=>`<section><h3>${ENG[e].n}</h3>${cmpHTML(e)}${comp(e).ok?`<details class="raw"><summary>查看原始请求</summary><pre>${esc(JSON.stringify(comp(e).raw,null,2))}</pre></details>`:""}</section>`).join("")}</div></div>`)}
+function gpuDlg(){
+  const g=S.gpu,mem=g.on&&!g.busy?ENG[g.on].mem:0,key=(k,n,ph)=>`<div class="rw"><span class="lab">${n}</span><input class="fld" type="password" autocomplete="off" data-in="key_${k}" data-k="key_${k}" placeholder="${S.keys[k]?"已保存，输入新密钥可替换":ph}" aria-label="${n}"></div>`;
+  const adr=(k,n)=>`<div class="rw"><span class="lab">${n}</span><input class="fld" data-in="url_${k}" data-k="url_${k}" value="${esc(S.url[k]||"")}" placeholder="http://" aria-label="${n}"></div>`;
+  showDlg(dhd("显卡与连接")+`<div class="db"><div class="big num"><b>${mem.toFixed(1)}</b><span>/ 15 GiB</span><span style="color:var(--text-muted)">Tesla T4，同一时间装载 1 个引擎</span><span style="flex:1"></span><button class="btn sm" data-act="unload"${g.on&&!g.busy&&!S.busy?"":" disabled"}>释放显存</button></div>
+   <div class="grpc">${EIDS.filter(e=>ENG[e].where==="gpu").map(e=>`<div class="rw gm" style="padding:2px 0"><span>${ENG[e].n}<small class="num">${g.on===e&&!g.busy?`已装载，占用 ${ENG[e].mem} GiB`:g.busy===e?"正在装载":"已就绪，未装载"}</small></span><button class="btn sm" style="min-width:64px" data-act="warm" data-v="${e}"${g.on===e||g.busy||S.busy?" disabled":""}>预热</button></div>`).join("")}</div>
+   <section class="sec"><h2>远端服务</h2><div class="grpc"><div class="rw"><span class="lab">显卡服务地址</span><input class="fld" data-in="addr" data-k="addr" value="${esc(S.addr)}" aria-label="显卡服务地址"></div>${key("remote","访问口令","填写访问口令")}${key("minimax","MiniMax API 密钥","填写密钥")}${adr("openai","OpenAI 兼容接口地址")}${key("openai","OpenAI 兼容接口密钥","填写密钥")}${adr("studio","TTS-Studio 网关地址")}${key("studio","TTS-Studio 网关口令","填写口令")}</div></section></div>
+   <div style="display:flex;justify-content:flex-end;padding:12px 24px 18px;flex:none;box-shadow:0 -1px 0 var(--line)"><button class="btn pri" data-act="saveConn">保存连接</button></div>`,true);
+}
+async function warm(e){const g=S.gpu;g.busy=e;rail();gpuDlg();await run(900);g.on=e;g.busy=null;rail();if(dlg.open&&$("#dlgT")?.textContent==="显卡与连接")gpuDlg();if(S.page==="stage")tracks()}
+
+/* ───────── 编辑台词标记 ───────── */
+let cid=100;
+function edited(){score();tracks();con()}
+function addCue(t,sec){S.m.cues.push({id:++cid,at:S.sel?S.sel[0]:clamp(S.caret,0,S.m.ch.length),t,sec:t==="pause"?sec??.5:undefined});S.pos={k:0,f:0};if(P)stop();edited()}
+function scope(t){const n=S.m.ch.length;let [a,b]=S.sel||[0,n-1];while(b>a&&PUNC.test(S.m.ch[b]))b--;while(a<b&&PUNC.test(S.m.ch[a]))a++;
+  const had=S.m.sc.some(s=>s.t===t&&s.a<=a&&s.b>=b);
+  S.m.sc=S.m.sc.flatMap(s=>{if(s.b<a||s.a>b)return[s];const o=[];if(s.a<a)o.push({...s,b:a-1});if(s.b>b)o.push({...s,a:b+1});return o});
+  if(!had)S.m.sc.push({t,a,b});S.m.sc.sort((x,y)=>x.a-y.a);edited()}
+function load(x,rid,sid){stop();Object.assign(S,{role:rid,sample:sid,lang:x.lang,m:parse(x.src),vec:[...x.vec],takes:{},blind:null,fav:null,sel:null,caret:0,edit:false,pos:{k:0,f:0},qsrc:null});if(!S.stage.includes(S.cur))S.cur=S.stage[0];S.par.deliv="";kvOld={};S.par.mm=["happy","angry","sad","fearful","disgusted","sad","surprised","calm"][Math.max(0,topEmo(S.vec))]}
+function page(p){if(S.page===p&&$(".page.on"))return;stop();S.page=p;$$(".page").forEach(x=>{const on=x.dataset.page===p;x.classList.toggle("on",on);x.inert=!on});rail();({stage:()=>{shead();focusEng()},director:()=>{D.phase==="raw"&&!D.lines.length&&!$("#arttext").value?loadScript(D.sid):director()},studio})[p]()}
+
+const ACT={
+  page:v=>page(v),
+  theme(){manual=true;theme(document.documentElement.dataset.nbAppearance==="dark"?"light":"dark")},
+  role(v){if(S.busy&&S.page==="stage")return;if(S.page==="director"){D.filter=D.filter===v?null:v;rail();if(D.phase!=="raw"){dlist();caps()}return}
+    const s=SAMPLES.find(x=>x.role===v);load(s||DEFTXT[v]||DEFTXT.new,v,s?.id||null);rail();S.page==="studio"?studio():(shead(),focusEng())},
+  newRole(){const id="n"+(++cid);ROLES.push({id,color:"new",n:"",lang:"中文",d:"新角色",f:200+cid%60,src:"design",pend:true,desc:"",eng:"qwen",custom:true});load(DEFTXT.new,id,null);S.page==="studio"?(rail(),studio()):page("studio");$('[data-in="rname"]')?.focus()},
+  sample(v){if(S.busy)return;const s=SAMPLES.find(x=>x.id===v);load(s,s.role,v);if(s.id==="s3")S.cur=S.stage.includes("irodori")?"irodori":S.cur;rail();shead();focusEng()},
+  caps:()=>capDlg("table"),prompt:v=>capDlg("prompt",v),capTab:v=>capDlg(v,v==="prompt"&&!hid()?S.cur:null),pEng:v=>capDlg("prompt",v),compare:cmpDlg,gpu:gpuDlg,closeDlg:()=>dlg.close(),
+  async copyP(v,el){const t=promptOf(pE);let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch{const r=document.createRange();r.selectNodeContents($("#ptxt"));const s=getSelection();s.removeAllRanges();s.addRange(r);try{ok=document.execCommand("copy")}catch{}}el.innerHTML=ok?ico("check")+"已复制":"已选中，请手动复制";el.closest("dialog")._h=""},
+  play(){P&&P.kind==="stage"?stop():playStage(S.pos.k,S.pos.f)},
+  align(v){S.alignT=+v;tracks();const a=S.mor,b=+v,tok=S.at={};run(calm()?1:420,x=>{if(S.at===tok){S.mor=a+(b-a)*easeO(x);drawStage()}})},
+  blind(){setBlind(!S.blind)},reshuffle(){setBlind(true)},gen:generate,
+  engMenu(v,el){openPop(el,engMenu(),"eng")},
+  togEng(v){S.stage=S.stage.includes(v)?S.stage.filter(e=>e!==v):EIDS.filter(e=>e===v||S.stage.includes(e));if(!S.stage.includes(S.cur)){S.cur=S.stage[0]}put(pop,engMenu());focusEng()},
+  pick:v=>pick(order()[v]),
+  fav(v){const e=order()[v];if(S.blind?.shown)return;S.fav=S.fav===e?null:e;tracks();con()},
+  reveal(){if(!S.fav)return;const t=S.tally[S.role]??={};t[S.fav]=(t[S.fav]||0)+1;S.blind.shown=true;S.cur=S.fav;if(P)relay();focusEng();rail();say2(`你选的是 ${ENG[S.fav].n}`)},
+  adopt(){R().eng=S.fav;con()},
+  async wav(v){const e=order()[v],b=await toWav(U(e),e,R().f),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`${R().n||"角色"} ${hid()?"候选 "+LET[v]:ENG[e].n}.wav`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},
+  edit(){if(S.edit){S.m=fromEdit($("#sedit").value);S.edit=false;S.caret=0;S.pos={k:0,f:0};S.lang=/[ぁ-んァ-ヶ]/.test(S.m.ch.join(""))?"ja":"zh"}else{stop();S.sel=null;S.edit=true}focusEng();S.edit?$("#sedit").focus():$("#score").focus()},
+  unsel(){S.sel=null;score();con()},
+  cueMenu(v,el){const c=S.m.cues.find(x=>x.id===+v);if(!c)return;openPop(el,`<div style="padding:8px 10px;display:grid;gap:10px"><b style="font-weight:600">${CUE[c.t].n}</b>${c.t==="pause"?`<div class="ln" style="width:240px"><span>时长</span>${rng("csec_"+c.id,c.sec,.1,3,.1,"停顿时长")}<span class="num" id="csv">${c.sec.toFixed(1)} 秒</span></div>`:""}<button class="btn sm" data-act="delCue" data-v="${c.id}">移除</button></div>`,"cue"+v)},
+  delCue(v){S.m.cues=S.m.cues.filter(c=>c.id!==+v);if(P)stop();S.pos={k:0,f:0};pop.hidePopover();edited()},
+  cue:v=>addCue(v),addPause:()=>addCue("pause",+(S.pause??S.m.cues.filter(c=>c.t==="pause").at(-1)?.sec??.5)),scope,
+  deliv(v){S.par.deliv=v;tracks();con()},mm(v){S.par.mm=v;tracks();con()},dial(v){S.par.dial=v;tracks();con()},
+  pron(v){const [i,x]=v.split(":");if(S.m.pr[i]===x)delete S.m.pr[i];else S.m.pr[i]=x;edited()},
+  qsrc(v){S.qsrc=v;tracks();con()},preset(v){S.preset=v;tracks();con()},
+  trait(v){const r=R(),d=r.desc||"";r.desc=d.includes(v)?d.replace(new RegExp(`[，,]?${v}`),"").replace(/^[，,]/,""):(d.replace(/。$/,"")+(d?"，":"")+v+"。");S.page==="studio"?studio():(tracks(),con())},
+  script:loadScript,arrange,dgen,dmode:setMode,toRaw(){stop();D.phase="raw";D.tok=null;director()},
+  dplay(){dplay()?stop():playD()},dline(v){const p=dplay();if(p&&p.li===+v)stop();else playD(+v,true)},redraw:v=>redraw(+v),
+  line(v,el){const i=+v;if(D.phase!=="ready")return;const was=D.open;D.open=i;openPop(el,tuneHTML(),"line"+i);if(!pop.matches(":popover-open"))D.open=null;else D.open=i;dlist();caps()},
+  temo(v){const l=D.lines[D.open];l.emo=+v;tunePane();dlist();caps()},
+  tcue(v){const l=D.lines[D.open];l.cues=l.cues.some(c=>c.t===v)?l.cues.filter(c=>c.t!==v):[...l.cues,{id:++cid,t:v,at:0,sec:.5}];tunePane();dlist();place();caps()},
+  src(v){const r=R();r.src=v;studio()},upload:()=>$("#file").click(),splay,cands,
+  fix(v){const r=R(),c=C[r.id];c.fix=+v;r.ref=`${r.n||"新角色"}参考音.wav`;r.len=5.2;r.reft="夕阳把钟楼染成橘色的时候，你可不许提前溜走哦。";r.pend=false;r.f=Math.round(r.f*[1,.92,1.08][v]);stop();rail();studio();say2("已固化为参考音")},
+  rpreset(v){R().preset=v;studio()},bind(v){const r=R();r.open=r.open===v?null:v;const box=$("#studio");$$(".bind",box).forEach(b=>{const on=b.dataset.v===r.open;b.setAttribute("aria-expanded",on);b.nextElementSibling.classList.toggle("on",on)});box._h=""},
+  defEng(v){R().eng=v;studio()},tryRole:()=>page("stage"),
+  warm,unload(){S.gpu.on=null;rail();gpuDlg()},
+  saveConn(){for(const k of["remote","minimax","openai","studio"]){const i=$(`[data-in="key_${k}"]`);if(i.value||S.url[k])S.keys[k]=true;i.value=""}dlg.close();if(S.page==="stage")focusEng();if(S.page==="studio")studio()},
+};
+document.addEventListener("click",ev=>{const b=ev.target.closest?.("[data-act]");if(b&&!b.disabled&&b.dataset.act)ACT[b.dataset.act]?.(b.dataset.v,b,ev);if(ev.target===dlg)dlg.close();
+  const s=ev.target.closest?.("[data-seek]");if(s)seek(s,ev)});
+function seek(s,ev){const b=s.getBoundingClientRect(),x=(ev.clientX-b.left)/b.width;if(s.dataset.seek!=="ruler"){const e=order()[s.dataset.seek];if(e!==S.cur){pick(e);if(!ready(e))return}}
+  if(!ready(S.cur))return;const L=layout(),X=L.X[S.cur];if(!X)return;let k=0;while(k<X.length-2&&x>=X[k+1])k++;const us=L.us[S.cur];while(us[k]&&us[k].d===0&&k<us.length-1)k++;const f=clamp((x-X[k])/Math.max(1e-6,X[k+1]-X[k]),0,.95);
+  if(P&&P.kind==="stage"){P.k=k;P.f=f;relay()}else{S.pos={k,f};drawStage()}}
+document.addEventListener("input",ev=>{const i=ev.target,k=i.dataset?.in;if(!k){if(i.id==="arttext")dhead();return}
+  if(i.type==="range")i.style.setProperty("--p",(i.value-i.min)/(i.max-i.min)*100+"%");const v=+i.value,pn=$("#conL .pane:not(.leave)");
+  if(/^v\d$/.test(k)){S.vec[+k[1]]=v;vecChanged(+k[1])}
+  else if(k==="speed"){S.speed[S.cur]=v;$("#spv").textContent=v.toFixed(2);pn._h="";tracks();compiled()}
+  else if(k==="pause"){S.pause=v;$("#pav").textContent=v.toFixed(1)+" 秒";pn._h=""}
+  else if(k.startsWith("csec_")){const c=S.m.cues.find(c=>c.id===+k.slice(5));c.sec=v;$("#csv").textContent=v.toFixed(1)+" 秒";score();tracks();compiled()}
+  else if(k.startsWith("pron")){const n=+k.slice(4),x=i.value.trim().toUpperCase();if(/^[A-ZÜ]+[1-5]$/.test(x)||/^[ぁ-んァ-ヶー]+$/.test(x))S.m.pr[n]=x;else delete S.m.pr[n];pn._h="";score();tracks();compiled()}
+  else if(k==="desc"){R().desc=i.value;if(S.page==="studio"){$("#studio")._h="";const b=$('[data-act="cands"]');if(b&&!(C[S.role]&&!C[S.role].ok))b.disabled=!i.value.trim()}else{pn._h="";compiled();tracks()}}
+  else if(k==="reft"){R().reft=i.value;if(S.page==="stage"){pn._h="";compiled();tracks()}else $("#studio")._h=""}
+  else if(k==="lora")R().lora=i.value;
+  else if(k==="rname"){R().n=i.value;rail();$("#uhead")._h=""}
+  else if(k==="addr")S.addr=i.value;
+  else if(k.startsWith("url_"))S.url[k.slice(4)]=i.value.trim();
+  else if(k.startsWith("bs_")){R()["sp_"+k.slice(3)]=v;$("#"+k).textContent=v.toFixed(2);$("#studio")._h=""}
+  else if(k==="tv"){D.lines[D.open].v=v;$("#tvv").textContent=Math.round(v*100)+"%";pop._h="";dlist()}
+  else if(k==="tsp"){D.lines[D.open].sp=v;$("#tsv").textContent=v.toFixed(2);pop._h="";place();caps()}
+});
+$("#file").addEventListener("change",ev=>{const f=ev.target.files[0];if(!f)return;const r=R();if(r.url)URL.revokeObjectURL(r.url);r.url=URL.createObjectURL(f);r.ref=f.name;r.src="ref";r.pend=false;r.reft="";r.len=0;const a=new Audio(r.url);a.onloadedmetadata=()=>{r.len=a.duration||0;S.page==="studio"&&studio()};ev.target.value="";rail();studio()});
+
+/* 谱面选字与光标 */
+let dragI=null,moved=false;
+const gAt=ev=>document.elementFromPoint(ev.clientX,ev.clientY)?.closest?.("#score .g");
+document.addEventListener("pointerdown",ev=>{const g=ev.target.closest?.("#score .g");if(!g)return;dragI=+g.dataset.i;moved=false});
+document.addEventListener("pointermove",ev=>{if(dragI==null)return;const g=gAt(ev);if(!g)return;const i=+g.dataset.i;if(i!==dragI||moved){moved=true;const s=[Math.min(i,dragI),Math.max(i,dragI)];if(!S.sel||S.sel[0]!==s[0]||S.sel[1]!==s[1]){S.sel=s;score()}}});
+document.addEventListener("pointerup",ev=>{if(dragI==null)return;const i=dragI;dragI=null;if(moved){con();return}const g=gAt(ev);if(!g)return;const b=g.getBoundingClientRect();S.sel=null;S.caret=i+(ev.clientX>b.left+b.width/2?1:0);score();con()});
+document.addEventListener("dblclick",ev=>{const g=ev.target.closest?.("#score .g");if(g){S.sel=[+g.dataset.i,+g.dataset.i];score();con()}});
+document.addEventListener("pointercancel",()=>dragI=null);
+
+/* 雷达顶点拖动 */
+let rad=null;
+function radMove(ev){const b=$("#radar").getBoundingClientRect(),x=(ev.clientX-b.left)/b.width*196-98,y=(ev.clientY-b.top)/b.height*192-96;
+  if(rad===-1)rad=(Math.round((Math.atan2(y,x)+Math.PI/2)/(Math.PI/4))+8)%8;const a=rad/8*Math.PI*2-Math.PI/2;S.vec[rad]=+clamp((x*Math.cos(a)+y*Math.sin(a))/64*.8,0,.8).toFixed(2);vecChanged(rad)}
+document.addEventListener("pointerdown",ev=>{const r=ev.target.closest?.("#radar");if(!r)return;ev.preventDefault();rad=-1;r.setPointerCapture(ev.pointerId);radMove(ev)});
+document.addEventListener("pointermove",ev=>{if(rad!=null)radMove(ev)});
+document.addEventListener("pointerup",()=>rad=null);document.addEventListener("pointercancel",()=>rad=null);
+
+document.addEventListener("keydown",ev=>{
+  if(ev.ctrlKey||ev.metaKey||ev.altKey||dlg.open)return;const t=ev.target,typing=t.matches?.("input:not([type=range]),textarea,select");if(typing)return;
+  if(t.id==="score"){const n=S.m.ch.length,d={ArrowLeft:-1,ArrowRight:1}[ev.key];
+    if(d){ev.preventDefault();if(ev.shiftKey){if(!S.sel){const c=d>0?S.caret:S.caret-1;if(c<0||c>=n)return;S.sel=[c,c];S.anchor=c;S.head=c}else{S.head=clamp((S.head??S.sel[1])+d,0,n-1);const a=S.anchor??S.sel[0];S.sel=[Math.min(a,S.head),Math.max(a,S.head)]}}else{S.caret=clamp(S.sel?(d>0?S.sel[1]+1:S.sel[0]):S.caret+d,0,n);S.sel=null}score();con();return}
+    if(ev.key==="Escape"&&S.sel){S.sel=null;score();con();return}}
+  if(S.page==="stage"&&!S.edit){
+    if(!ev.shiftKey&&/^[a-h1-8]$/i.test(ev.key)){const i=/\d/.test(ev.key)?+ev.key-1:ev.key.toLowerCase().charCodeAt(0)-97,e=order()[i];if(e){ev.preventDefault();pick(e)}}
+    if(ev.key===" "&&!t.closest("button")){ev.preventDefault();ACT.play()}
+  }else if(S.page==="director"&&ev.key===" "&&!t.closest("button")&&D.phase==="ready"&&D.lines.every(l=>l.st==="ok")){ev.preventDefault();ACT.dplay()}
+});
+
+/* ───────── 明暗 ───────── */
+let manual=false;const mq=matchMedia("(prefers-color-scheme:dark)");
+function theme(t){t=t==="dark"?"dark":"light";const h=document.documentElement;if(h.dataset.nbAppearance!==t)h.dataset.nbAppearance=t;themed()}
+let shown="";
+function themed(){const t=document.documentElement.dataset.nbAppearance||"light";if(t===shown)return;shown=t;readCol();tInk.clear();inkCache.clear();put($("#themeBtn"),ico(t==="dark"?"sun":"moon"));if(S.page==="stage")drawStage();else if(S.page==="director")caps();else sdraw()}
+const host=()=>window.nbdev?.context?.theme;
+new MutationObserver(themed).observe(document.documentElement,{attributes:true,attributeFilter:["data-nb-appearance"]});
+function hook(){if(hook.ok||!window.nbdev?.onContextChange)return;hook.ok=true;window.nbdev.onContextChange(c=>{c=c||window.nbdev.context;if(c?.theme){manual=false;theme(c.theme)}});if(host())theme(host())}
+mq.addEventListener("change",e=>{if(!manual&&!host())theme(e.matches?"dark":"light")});
+
+let rz=0;new ResizeObserver(()=>{cancelAnimationFrame(rz);rz=requestAnimationFrame(()=>{if(S.page==="stage")drawStage();else if(S.page==="director"){place();caps()}else sdraw()})}).observe($(".main"));
+
+/* 起始：第一句样例已有上一次的生成结果 */
+theme(host()||document.documentElement.dataset.nbAppearance||(mq.matches?"dark":"light"));hook();addEventListener("load",()=>{hook();themed()});
+load(SAMPLES[0],"fu","s1");S.stage.forEach(e=>{if(comp(e).ok)S.takes[e]={st:"ok",p:1,sig:comp(e).sig,seed:0}});
+S.page="";page({"#director":"director","#studio":"studio"}[location.hash]||"stage");syncLive();
+document.fonts?.ready.then(()=>{if(S.page==="stage")drawStage()});
+</script>
+</body>
+</html>

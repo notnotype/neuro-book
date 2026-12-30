@@ -150,13 +150,16 @@ test("生成简报、复制全文、跑体检看到发现与原句；硫酸纸�
 
     const release = Promise.withResolvers<void>();
     gate = release.promise;
-    await check.locator("[data-check-run]").click();
-    await expect(check).toHaveAttribute("data-check-phase", "running");
-    // 刷新页面不打断它：检查在项目进程里跑，回来以后接着显示体检中。
-    await page.reload();
-    await expect(check).toHaveAttribute("data-check-phase", "running");
-    await expect(check.locator("[data-check-cancel]")).toBeVisible();
-    release.resolve();
+    try {
+        await check.locator("[data-check-run]").click();
+        await expect(check).toHaveAttribute("data-check-phase", "running");
+        // 刷新页面不打断它：检查在项目进程里跑，回来以后接着显示体检中。
+        await page.reload();
+        await expect(check).toHaveAttribute("data-check-phase", "running");
+        await expect(check.locator("[data-check-cancel]")).toBeVisible();
+    } finally {
+        release.resolve();
+    }
     await expect(check).toHaveAttribute("data-check-phase", "valid");
     await expect(check.locator("[data-loop-status]")).toHaveText("1 项待处理");
     await check.locator("[data-loop-toggle]").click();

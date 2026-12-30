@@ -3,6 +3,7 @@ import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import type {Component} from "vue";
 import {AnchoredPopover, Button, DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
+import {layoutEase, motionMs, playContentEnter} from "@notnotype/nb-ui/composables";
 import type {
     PromptAttachmentKind,
     PromptEditorPortExpose,
@@ -10,13 +11,15 @@ import type {
     PromptMenuContext,
     PromptToken,
 } from "../../ports";
-import type {AgentConversationContext, AgentConversationServices} from "../../types";
+import type {AgentConversationContext, AgentConversationServices, ComposerHandoffChoice} from "../../types";
 import {visibleEntries, type AgentViewRegistry, type ToolbarButtonEntry, type ToolbarPopoverProps} from "../../registry";
 import {commandMenu, nextMode, resolveSubmission, sendBlockedReason} from "../../composer-actions";
+import AgentIcon from "./AgentIcon.vue";
 import AgentContextMeter from "./AgentContextMeter.vue";
 import AgentModelPicker from "./AgentModelPicker.vue";
 import AgentRoleModelPicker from "./AgentRoleModelPicker.vue";
 import AgentQueuedMessages from "./AgentQueuedMessages.vue";
+import AgentModelHandoff from "./AgentModelHandoff.vue";
 import AgentNoticeCard from "./AgentNoticeCard.vue";
 import {useAgentRenderers, useAgentText} from "../host";
 import {useEditorHandle} from "./use-editor-handle";
@@ -51,12 +54,70 @@ const composer = computed(() => props.ctx.composer);
 /** 在追问一件派出去的活：发出的字走 `work.followUp`，不按主对话的运行状态换停止、继续与排队。 */
 const followingUp = computed(() => props.followUp !== null);
 const running = computed(() => !followingUp.value && props.ctx.run.status !== "idle");
-const readonly = computed(() => props.ctx.availability.status !== "ready" || !props.ctx.interaction.canSend);
+/** 模型用不了（`profile-unavailable`）时不锁死输入框：草稿与附件保留可改，只拦住发送并在输入框正上方悬停独立故障纸签。 */
+const editableAvailability = computed(() => props.ctx.availability.status === "ready" || props.ctx.availability.status === "profile-unavailable");
+const readonly = computed(() => !editableAvailability.value || !props.ctx.interaction.canSend);
+const faultView = computed(() => (props.ctx.availability.status === "profile-unavailable" ? props.ctx.availability : composer.value.fault ?? null));
+const faultTone = computed<"warning" | "danger" | null>(() => (faultView.value === null ? null : faultView.value.tone ?? "warning"));
+const faultBlockedReason = computed(() => {
+    if (faultView.value === null) return null;
+    const reason = faultView.value.title ?? faultView.value.message;
+    return reason !== "" ? reason : t("composer.model.unavailable");
+});
+// ─── 输入框上方的浮签 ───────────────────────────────────────────────────
+
+const handoff = computed(() => composer.value.handoff ?? null);
+const handoffBusy = computed(() => handoff.value?.step.kind === "moving" || handoff.value?.step.kind === "settling");
+const queuedSwitch = computed(() => composer.value.handoffQueued ?? null);
+/** 此刻画着什么；变了就把高度从旧的接到新的。 */
+const slip = computed(() => (handoff.value !== null ? `handoff:${handoff.value.step.kind}` : queuedSwitch.value !== null ? "queued" : faultView.value !== null ? "fault" : null));
+const slipRef = ref<HTMLElement | null>(null);
+const handoffRef = ref<InstanceType<typeof AgentModelHandoff> | null>(null);
 const frameRef = ref<HTMLElement | null>(null);
 const rolePickerRef = ref<InstanceType<typeof AgentRoleModelPicker> | null>(null);
+
+function chooseHandoff(choice: ComposerHandoffChoice): void {
+    emit("action", {type: "model.handoff", choice});
+}
+/** “重选”“返回选单”回到选模型；回复中、等批准时的“先不换”只收起。“先去处理”的焦点由对话视图带到审批上。 */
+function onHandoffChoice(choice: ComposerHandoffChoice): void {
+    const reselect = choice === "back" && (handoff.value?.step.kind === "confirm" || handoff.value?.step.kind === "failed");
+    if (reselect || choice === "review") focusTaken = true;
+    chooseHandoff(choice);
+    void nextTick(() => {
+        focusTaken = false;
+        if (reselect && handoff.value === null) rolePickerRef.value?.reopen();
+    });
+}
+/** 另去选模型：这次还没定的就作罢。 */
+function onPickerOpen(): void {
+    if (handoff.value !== null && !handoffBusy.value) chooseHandoff("back");
+}
+let focusTaken = false;
+watch(() => handoff.value?.step.kind ?? null, (now, before) => {
+    // 刚出现时用户才点过模型，焦点跟过来；之后换步骤只在焦点还在签上时跟，用户可能已经在接着打字。
+    const held = before === null || handoffRef.value?.hasFocus() === true;
+    if (!held) return;
+    const taken = focusTaken;
+    void nextTick(() => {
+        if (now !== null) handoffRef.value?.focusMain();
+        else if (!taken) rolePickerRef.value?.focusTrigger();
+    });
+});
+watch(slip, (now, before) => {
+    const element = slipRef.value;
+    if (now === null || before === null || element === null || typeof element.animate !== "function") return;
+    const from = element.offsetHeight;
+    void nextTick(() => {
+        const duration = motionMs(element, "--motion-move");
+        if (duration > 0 && element.offsetHeight !== from) element.animate([{height: `${String(from)}px`, overflow: "hidden"}, {height: `${String(element.offsetHeight)}px`, overflow: "hidden"}], {duration, easing: layoutEase(element)});
+        // 换的是另一张签时整张淡入；同一张里换步骤由它自己淡入里面的字。
+        if (now.split(":")[0] !== before.split(":")[0]) playContentEnter(element);
+    });
+});
 /** 模型解析不了（`profile-unavailable`）时还得能在这里改模型，否则走不出来；别的不可用都不能改。 */
-const runtimeDisabled = computed(() => !props.ctx.interaction.canChangeRuntime || !props.ctx.interaction.canSend || !["ready", "profile-unavailable"].includes(props.ctx.availability.status));
-const modeDisabled = computed(() => !(props.ctx.interaction.canChangeMode ?? props.ctx.interaction.canChangeRuntime) || !props.ctx.interaction.canSend || !["ready", "profile-unavailable"].includes(props.ctx.availability.status));
+const runtimeDisabled = computed(() => !props.ctx.interaction.canChangeRuntime || !props.ctx.interaction.canSend || !editableAvailability.value);
+const modeDisabled = computed(() => !(props.ctx.interaction.canChangeMode ?? props.ctx.interaction.canChangeRuntime) || !props.ctx.interaction.canSend || !editableAvailability.value);
 
 // ─── 登记项 ─────────────────────────────────────────────────────────────
 
@@ -202,12 +263,24 @@ watch(attachmentStates, (states) => {
     }
 });
 
-const blockedReason = computed(() => {
+/** 不依赖当前故障模型推理的内置命令：在模型故障眉区展示期间照常允许按回车或点发送键执行。 */
+const FAULT_SAFE_COMMANDS = new Set(["model", "new", "clear", "reload", "fork", "rename", "mode"]);
+function isFaultSafeCommand(submission: ReturnType<typeof resolve>): boolean {
+    if (submission?.kind !== "command") return false;
+    return FAULT_SAFE_COMMANDS.has(submission.name) || (submission.name === "plan" && submission.argsText === "");
+}
+
+const attachmentOrHostBlockedReason = computed(() => {
     switch (sendBlockedReason(liveAttachments.value, attachmentStates.value)) {
         case "failed": return t("composer.blockedFailed");
         case "uploading": return t("composer.blockedUploading");
         case null: return composer.value.sendBlockedReason === undefined ? null : text(composer.value.sendBlockedReason);
     }
+});
+
+const blockedReason = computed(() => {
+    if (!isFaultSafeCommand(resolve(false)) && faultBlockedReason.value !== null) return faultBlockedReason.value;
+    return attachmentOrHostBlockedReason.value;
 });
 
 const deliveries = computed(() => ({steer: props.ctx.interaction.canSteer, followup: props.ctx.interaction.canQueue}));
@@ -244,6 +317,7 @@ const resuming = computed(() => !followingUp.value && (composer.value.resume != 
 const continueDisabled = computed(() => {
     if (props.ctx.run.status === "stopping") return t("status.stopping");
     if (continuing.value) return t("composer.continuing");
+    if (faultBlockedReason.value !== null) return faultBlockedReason.value;
     if (props.ctx.availability.status !== "ready") return props.ctx.availability.title ?? props.ctx.availability.message;
     return props.ctx.interaction.canSend ? null : t("composer.sendAfterRun");
 });
@@ -288,10 +362,10 @@ function onContinue(): void {
     withEditor((editor) => editor.focus("keep"));
 }
 
-/** 不可用的原因优先于别的占位（ui/agent-conversation-view.md 的“输入框与待处理区”）：输入框只读，写打字的提示没有意义。 */
+/** 只读的不可用状态（如已归档、打开失败）原因优先于别的占位；模型故障态下输入框可编辑、原因已在顶部眉区写明，保留正常输入占位。 */
 const placeholder = computed(() => {
     const availability = props.ctx.availability;
-    const reason = availability.status === "ready" ? "" : availability.title ?? availability.message;
+    const reason = editableAvailability.value ? "" : availability.title ?? availability.message;
     if (reason !== "") return reason;
     if (followingUp.value) return t("work.followUpPlaceholder");
     const resume = composer.value.resume ?? null;
@@ -320,7 +394,18 @@ function onChange(value: string): void {
 
 /** 发送后不清空：宿主受理后给出新版本的空草稿，发送失败时文字就不会丢。 */
 function submit(mod: boolean): void {
-    if (readonly.value || continuing.value || blockedReason.value !== null) {
+    if (readonly.value || continuing.value) {
+        return;
+    }
+    const result = followingUp.value ? null : resolve(mod && !(expanded.value && !deliveries.value.followup));
+    // 模型故障时 `/model` 本地打开选模型浮层仍放行；`/new`、`/clear` 等不依赖当前故障模型推理的命令同样放行；其余发话与命令被故障拦下，草稿与附件不动。
+    if (result?.kind === "command" && result.name === "model" && rolePickerRef.value !== null) {
+        rejectNotice.value = null;
+        rolePickerRef.value.openPicker(result.argsText);
+        emit("action", {type: "composer.commandHandled"});
+        return;
+    }
+    if ((!isFaultSafeCommand(result) && faultBlockedReason.value !== null) || attachmentOrHostBlockedReason.value !== null) {
         return;
     }
     if (followingUp.value) {
@@ -333,17 +418,10 @@ function submit(mod: boolean): void {
         emit("action", {type: "run.continue"});
         return;
     }
-    const result = resolve(mod && !(expanded.value && !deliveries.value.followup));
     if (result !== null) {
         rejectNotice.value = null;
     }
     if (result?.kind === "command") {
-        // 选择器的开关本来就在输入框手里：`/model` 不绕宿主，也不用加一份受控的打开状态。参数填进它的搜索。
-        if (result.name === "model" && rolePickerRef.value !== null) {
-            rolePickerRef.value.openPicker(result.argsText);
-            emit("action", {type: "composer.commandHandled"});
-            return;
-        }
         emit("action", {type: "command.run", name: result.name, argsText: result.argsText});
     }
     else if (result?.kind === "message") {
@@ -417,8 +495,8 @@ const fileInputAccept = computed(() => (acceptFiles.value ? undefined : acceptIm
 
 // ─── 单行版式 ───────────────────────────────────────────────────────────
 
-/** 单行版式没有附件条的位置：宿主收附件或收图片时退回两层。 */
-const inline = computed(() => props.layout === "inline" && !acceptFiles.value && !acceptImages.value);
+/** 单行版式没有附件条与框顶眉区的位置：宿主收附件、收图片或出现模型故障眉区时退回两层。 */
+const inline = computed(() => props.layout === "inline" && !acceptFiles.value && !acceptImages.value && faultView.value === null);
 /** 上下文大小只在单行版式里画（两层版式的宿主由状态栏显示用量）；不知道窗口或还没有用量时不画。 */
 const contextMeter = computed(() => {
     const {contextTokens, contextLimit} = props.ctx.usage;
@@ -475,7 +553,8 @@ function onTokenActivate(token: PromptToken): void {
 // ─── 展开 ───────────────────────────────────────────────────────────────
 
 const expanded = ref(false);
-/** 正文多行或较长时才常显右上角放大按钮；空输入静息时收起，悬停或聚焦输入框再淡入，减少顶部空白角噪音。 */
+/** 有草稿正文时轻显右上角展开按钮（多行或展开后常显），完全空输入静息时收起、悬停或聚焦输入框再淡入。 */
+const hasDraft = computed(() => currentText.value.trim() !== "");
 const hasLongDraft = computed(() => currentText.value.includes("\n") || currentText.value.length > 60);
 
 async function toggleExpanded(): Promise<void> {
@@ -520,6 +599,11 @@ onBeforeUnmount(() => {
 onBeforeUnmount(dropPendingFocus);
 
 defineExpose({
+    /** 打开选模型（出错气泡的“换模型”）：有角色时是浮层，没有时把焦点放到下拉的按钮上。 */
+    openModelPicker(): void {
+        if (rolePickerRef.value !== null) rolePickerRef.value.openPicker("");
+        else frameRef.value?.querySelector<HTMLElement>("[data-model-picker]")?.focus();
+    },
     focus(): void {
         if (readonly.value) {
             if (!focusWhenWritable) {
@@ -553,8 +637,7 @@ defineExpose({
 <template>
     <footer class="acv-composer" :class="{'is-expanded': expanded}" data-agent-composer :data-readonly="readonly ? '' : undefined" :data-resume="composer.resume ?? undefined">
         <AgentQueuedMessages :queued="composer.queued" :continue-disabled="continueDisabled" @edit="emit('action', {type: 'queued.edit', id: $event})" @remove="emit('action', {type: 'queued.remove', id: $event})" @continue="onContinue" />
-        <AgentNoticeCard v-if="props.ctx.availability.status === 'profile-unavailable'" :notice="props.ctx.availability" @act="emit('action', {type: 'availability.act', action: $event})" />
-        <p v-else-if="props.ctx.availability.message !== ''" class="acv-composer__notice" role="status" data-composer-availability>
+        <p v-if="props.ctx.availability.status !== 'profile-unavailable' && props.ctx.availability.message !== ''" class="acv-composer__notice" role="status" data-composer-availability>
             <span class="i-lucide-info acv-composer__notice-icon" aria-hidden="true" />
             <span class="acv-composer__notice-text">{{ props.ctx.availability.message }}</span>
             <Button v-for="item in props.ctx.availability.actions" :key="item.id" size="sm" variant="subtle" :data-availability-action="item.id" @click="emit('action', {type: 'availability.act', action: item.id})">{{ item.label }}</Button>
@@ -579,7 +662,27 @@ defineExpose({
             <span class="acv-composer__follow-text">{{ t("work.followUp", {title: props.followUp.title}) }}</span>
             <IconButton size="xs" icon-class="i-lucide-x" :title="t('work.followUpEnd')" :aria-label="t('work.followUpEnd')" data-composer-follow-up-end @click="emit('action', {type: 'work.followUpEnd'})" />
         </div>
-        <div ref="frameRef" class="acv-composer__frame" :class="{'is-readonly': readonly, 'is-inline': inline}" :data-composer-layout="inline ? 'inline' : 'stacked'">
+        <!-- 换模型的确认、说完后自动换用与模型故障共用这一处；换模型时只画它一张。 -->
+        <Transition name="nb-ui-expand">
+            <div v-if="slip !== null" class="nb-ui-expand acv-composer__slip-wrap" :data-fault-brow="handoff === null && faultView !== null ? '' : undefined">
+                <div ref="slipRef" class="acv-composer__slip-inner">
+                    <AgentModelHandoff v-if="handoff !== null" ref="handoffRef" :handoff="handoff" @choose="onHandoffChoice" @dismiss="chooseHandoff('back')" />
+                    <template v-else>
+                        <p v-if="queuedSwitch !== null" class="acv-composer__switch" role="status" data-model-handoff-queued>
+                            <AgentIcon :icon="queuedSwitch.icon ?? null" :size="14" />
+                            <span class="acv-composer__switch-text">{{ t("composer.handoff.queued", {model: queuedSwitch.model}) }}</span>
+                            <button type="button" class="acv-composer__switch-cancel nb-ui-focus-ring" data-model-handoff-unqueue @click="chooseHandoff('unqueue')">{{ t("composer.handoff.cancel") }}</button>
+                        </p>
+                        <AgentNoticeCard
+                            v-if="faultView !== null"
+                            :notice="faultView"
+                            @act="emit('action', {type: 'availability.act', action: $event})"
+                        />
+                    </template>
+                </div>
+            </div>
+        </Transition>
+        <div ref="frameRef" class="acv-composer__frame" :class="{'is-readonly': readonly, 'is-inline': inline, 'has-fault': faultView !== null}" :data-composer-layout="inline ? 'inline' : 'stacked'">
             <div v-if="inline && leadingButtons.length > 0" class="acv-composer__leading">
                 <IconButton
                     v-for="button in leadingButtons"
@@ -627,19 +730,19 @@ defineExpose({
                     @attachment-remove="onAttachmentRemove"
                     @attachment-reject="onAttachmentReject"
                 />
+                <IconButton
+                    v-if="!inline"
+                    class="acv-composer__expand"
+                    :class="{'is-idle': !expanded && !hasDraft, 'is-quiet': !expanded && hasDraft && !hasLongDraft}"
+                    size="sm"
+                    :icon-class="expanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+                    :title="expanded ? t('composer.collapse') : t('composer.expand')"
+                    :aria-label="expanded ? t('composer.collapse') : t('composer.expand')"
+                    :aria-pressed="expanded"
+                    data-composer-action="expand"
+                    @click="toggleExpanded"
+                />
             </div>
-            <IconButton
-                v-if="!inline"
-                class="acv-composer__expand"
-                :class="{'is-idle': !expanded && !hasLongDraft}"
-                size="sm"
-                :icon-class="expanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
-                :title="expanded ? t('composer.collapse') : t('composer.expand')"
-                :aria-label="expanded ? t('composer.collapse') : t('composer.expand')"
-                :aria-pressed="expanded"
-                data-composer-action="expand"
-                @click="toggleExpanded"
-            />
             <div class="acv-composer__toolbar">
                 <div class="acv-composer__tools">
                     <template v-if="!inline">
@@ -755,15 +858,21 @@ defineExpose({
                         :groups="composer.groups ?? []"
                         :handy="composer.handy ?? null"
                         :thinking-style="composer.thinkingStyle ?? 'armillary'"
+                        :thinking-lush="composer.thinkingLush ?? false"
                         :anchor="frameRef"
-                        :disabled="runtimeDisabled"
+                        :disabled="runtimeDisabled || handoffBusy"
                         :show-image-support="acceptFiles || acceptImages"
                         :can-manage="props.ctx.interaction.canManageModels"
+                        :can-manage-external="props.ctx.interaction.canManageExternal ?? false"
+                        :fault-tone="faultTone"
+                        @open="onPickerOpen"
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
                         @select-thinking="emit('action', {type: 'thinking.set', level: $event})"
                         @reset-thinking="emit('action', {type: 'thinking.reset'})"
                         @star-model="(modelKey, starred) => emit('action', {type: 'model.star', modelKey, starred})"
                         @manage="emit('action', {type: 'model.manage'})"
+                        @manage-external="emit('action', {type: 'model.manageExternal'})"
+                        @group-act="(groupId, action) => emit('action', {type: 'model.groupAct', groupId, action})"
                     />
                     <AgentModelPicker
                         v-else-if="composer.models.length > 0 || composer.thinkingLevels.length > 0 || !props.ctx.interaction.canChangeRuntime"
@@ -775,6 +884,7 @@ defineExpose({
                         :disabled-reason="props.ctx.availability.title ?? null"
                         :show-image-support="acceptFiles || acceptImages"
                         :can-manage="props.ctx.interaction.canManageModels"
+                        :fault-tone="faultTone"
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
                         @select-thinking="emit('action', {type: 'thinking.set', level: $event})"
                         @manage="emit('action', {type: 'model.manage'})"
@@ -857,17 +967,6 @@ defineExpose({
     font-size: var(--text-2xs);
 }
 
-/*
- * 继续按钮的 >>>：lucide 没有三个的箭头，用同样的线宽画一个遮罩，宽高和别的图标相同（IconButton 把图标放在按钮正中），所以和发送的箭头
- * 同一个中心。开发者看过盖上去的版本没居中，这里是按钮自己的图标。
- */
-:global(.acv-composer__resume-icon) {
-    display: inline-block;
-    background: currentColor;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7l5 5-5 5M10 7l5 5-5 5M17 7l5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7l5 5-5 5M10 7l5 5-5 5M17 7l5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-
 /* 追问的标签：一枚贴在输入框上沿的小签，强调色底，右端的叉回到对主对话说。 */
 .acv-composer__follow {
     display: inline-flex;
@@ -922,20 +1021,21 @@ defineExpose({
     display: flex;
     min-height: 0;
     flex-direction: column;
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-panel);
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 74%, transparent);
+    /* 外框 14px、框内控件 8px：差值就是工具栏的内边距减去一点视觉余量，内外弧线才同心。 */
+    border-radius: var(--radius-window);
     background: var(--surface-elevated, var(--bg-input));
     box-shadow:
-        0 6px 22px color-mix(in srgb, var(--shadow-color) 6%, transparent),
-        0 1px 3px color-mix(in srgb, var(--shadow-color) 4%, transparent);
+        0 12px 28px -10px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 6%, transparent);
     transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 :root[data-nb-appearance="dark"] .acv-composer__frame {
     box-shadow:
         inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
-        0 6px 22px color-mix(in srgb, var(--shadow-color) 32%, transparent),
-        0 1px 3px color-mix(in srgb, var(--shadow-color) 22%, transparent);
+        0 12px 28px -10px color-mix(in srgb, var(--shadow-color) 48%, transparent),
+        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 26%, transparent);
 }
 
 .acv-composer.is-expanded .acv-composer__frame {
@@ -943,10 +1043,10 @@ defineExpose({
 }
 
 .acv-composer__frame:focus-within {
-    border-color: color-mix(in srgb, var(--accent-main) 34%, var(--border-color));
+    border-color: color-mix(in srgb, var(--accent-main) 30%, var(--border-color));
     box-shadow:
-        0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent),
-        0 0 0 3px color-mix(in srgb, var(--accent-main) 10%, transparent);
+        0 12px 28px -10px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--accent-main) 8%, transparent);
 }
 
 .acv-composer__frame.is-readonly {
@@ -961,9 +1061,76 @@ defineExpose({
     background-color: color-mix(in srgb, var(--accent-main) 12%, var(--bg-input));
 }
 
+/* 独立悬停于输入框外框正上方的轻浮纸签容器：抵消外层 gap 后由内部留出精确 10px（窄栏 8px）呼吸间隙，同时留 2px 余量防止 overflow:hidden 裁切卡片四边柔影。 */
+.acv-composer__slip-wrap {
+    min-width: 0;
+    margin: -2px -2px -6px;
+}
+
+.acv-composer__slip-inner {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 8px;
+    padding: 2px 6px 10px;
+}
+
+@container (max-width: 460px) {
+    .acv-composer__slip-inner {
+        padding: 2px 2px 8px;
+    }
+}
+
+/* 说完后自动换用：与上面的浮签同一张纸，收成一行。 */
+.acv-composer__switch {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 4px 5px 4px 13px;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-panel);
+    background-color: var(--surface-elevated, var(--bg-panel));
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+}
+
+:root[data-nb-appearance="dark"] .acv-composer__switch {
+    border-color: color-mix(in srgb, var(--text-main) 12%, var(--border-color));
+    background-color: color-mix(in srgb, var(--text-main) 3%, var(--surface-elevated, var(--bg-input)));
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 28%, transparent);
+}
+
+.acv-composer__switch-text {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.acv-composer__switch-cancel {
+    flex: none;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: var(--radius-button-sm);
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-composer__switch-cancel:hover {
+    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+
 .acv-composer__editor {
+    position: relative;
     min-height: 0;
-    padding: 4px 4px 0;
+    padding: 7px 6px 2px;
 }
 
 .acv-composer.is-expanded .acv-composer__editor {
@@ -975,8 +1142,8 @@ defineExpose({
     min-width: 0;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
-    padding: 2px 6px 6px;
+    gap: 6px;
+    padding: 4px 8px 8px;
 }
 
 /* 左边的按钮不收缩：窄时让出宽度的是右边的模型名（省略号）。它跟着缩的话，缩的只是这个盒子，里面的按钮溢出来压在模型名上。 */
@@ -999,8 +1166,14 @@ defineExpose({
     opacity: 0;
 }
 
+.acv-composer__expand.is-quiet {
+    opacity: 0.55;
+}
+
 .acv-composer__frame:hover .acv-composer__expand.is-idle,
-.acv-composer__expand.is-idle:focus-visible {
+.acv-composer__frame:hover .acv-composer__expand.is-quiet,
+.acv-composer__expand.is-idle:focus-visible,
+.acv-composer__expand.is-quiet:focus-visible {
     opacity: 1;
 }
 
@@ -1027,20 +1200,22 @@ defineExpose({
     gap: 4px;
 }
 
-/* 发送是这一行唯一的主操作：28×28 独立圆键，禁用态留清晰淡框与轮廓，不融进白底；停止用危险色。 */
+/* 发送是这一行唯一的主操作：与旁边 28px 的触发器齐平、同一档圆角。没字可发时退成浅底细边，有字才亮成强调色；停止用危险色。 */
 .acv-composer__primary {
     width: 28px;
     height: 28px;
     border: var(--border-w) solid transparent;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-control);
     background: var(--accent-main);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 16%, transparent);
     color: var(--text-inverse);
 }
 
 .acv-composer__primary:disabled {
-    border-color: color-mix(in srgb, var(--text-main) 12%, transparent);
-    background: color-mix(in srgb, var(--text-main) 9%, transparent);
+    border-color: var(--divider);
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
     color: var(--text-muted);
+    box-shadow: none;
     opacity: 1;
 }
 
@@ -1051,6 +1226,7 @@ defineExpose({
 
 .acv-composer__primary.is-stop {
     background: var(--status-danger);
+    box-shadow: none;
 }
 
 .acv-composer__primary.is-stop.has-split {
@@ -1067,7 +1243,7 @@ defineExpose({
     margin-left: -4px;
     padding: 0;
     border: 0;
-    border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
     background: var(--status-danger);
     box-shadow: inset 1px 0 0 color-mix(in srgb, var(--text-inverse) 32%, transparent);
     color: var(--text-inverse);
@@ -1096,22 +1272,23 @@ defineExpose({
     display: none;
 }
 
+/* 模式、审批平时没有底色，悬停才浮出淡底：一排灰块会和模型名抢眼。 */
 .acv-composer__chip {
     display: inline-flex;
     flex: none;
-    height: 26px;
+    height: 28px;
     align-items: center;
     gap: 5px;
-    padding: 0 9px;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
+    padding: 0 8px;
+    border-radius: var(--radius-control);
+    background: transparent;
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .acv-composer__chip:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-main);
 }
 
@@ -1139,8 +1316,8 @@ defineExpose({
 }
 
 .acv-composer__chip-icon {
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
 }
 
 /*
@@ -1209,10 +1386,52 @@ defineExpose({
     }
 }
 
-/* 窄屏时模式按钮只留图标，给模型名留出位置。 */
-@container (max-width: 420px) {
+/* 右栏宽度下模式、审批只留图标（名称在悬停提示与读屏名里），省出的宽度给模型名。 */
+@container (max-width: 460px) {
     .acv-composer__mode-label {
         display: none;
     }
+
+    .acv-composer__mode {
+        justify-content: center;
+        width: 28px;
+        padding: 0;
+    }
+
+    .acv-composer__tools {
+        gap: 2px;
+    }
+}
+
+/* 更窄（380px 及以下的右栏）时把按钮之间的空也收掉，模型名仍完整。 */
+@container (max-width: 360px) {
+    .acv-composer__toolbar {
+        gap: 2px;
+        padding-inline: 5px;
+    }
+
+    .acv-composer__tools {
+        gap: 0;
+    }
+}
+
+@container (max-width: 340px) {
+    .acv-composer__toolbar {
+        gap: 0;
+        padding-inline: 3px;
+    }
+}
+</style>
+
+<style>
+/*
+ * 继续按钮的 >>>：lucide 没有三个的箭头，用同样的线宽画一个遮罩，宽高和别的图标相同（IconButton 把图标放在按钮正中），所以和发送的箭头
+ * 同一个中心。放在非 scoped 样式块里，供 IconButton 的内部图标节点直接命中。
+ */
+.acv-composer__resume-icon {
+    display: inline-block;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7l5 5-5 5M10 7l5 5-5 5M17 7l5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7l5 5-5 5M10 7l5 5-5 5M17 7l5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 </style>

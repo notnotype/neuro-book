@@ -1,0 +1,324 @@
+/**
+ * WorkbenchShell 顶栏方案 A 行为测试（w00076/t16）：
+ * - 场景模式有左岛（写作景）：左岛头右端常显收起钮，左岛底部保留设置入口，顶栏左上与右段不摆侧栏开关和设置齿轮；
+ * - 点击左岛头收起钮后左栏收起，主区左上角自然露出展开钮；点击展开钮后左栏恢复、展开钮消失；
+ * - 无左岛场景（因果景）：彻底不渲染左岛收起钮、左岛底设置入口或主区展开钮；
+ * - IDE 模式：保留活动栏底部的设置齿轮，不出现场景左岛收起钮与场景左栏底设置条。
+ */
+
+import {mount} from "@vue/test-utils";
+import {projectLayoutDoc, setPanelHidden} from "@notnotype/nb-workbench-layout";
+import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
+import {afterEach, describe, expect, it} from "vitest";
+import {computed, defineComponent, h, nextTick, ref, shallowRef} from "vue";
+
+import type {CommandService} from "nbook/plugins/commands/shared/contracts";
+import {SETTINGS_WINDOW_OPEN_KEY, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
+import {provideText} from "nbook/shared/testing/text-port";
+
+import {BUILTIN_SCENE_CONTRIBUTIONS, WRITING_SCENE_ID} from "../../shared/scenes";
+import type {WorkbenchMode} from "../../shared/scenes";
+import {workbenchTestText} from "../../testing/text";
+import {SET_PART_HIDDEN_COMMAND} from "../commands/part-commands";
+import type {LayoutDocStore} from "../state/layout-doc-store";
+import {defaultLayoutDoc} from "../state/default-tree";
+import {layoutProjectionOptions} from "../state/layout-constraints";
+import {projectSceneLayout} from "../state/scene-projection";
+import type {SceneEntry, SceneEphemeralState, SceneStore} from "../state/scene-store";
+import type {ShellChrome} from "../titlebar/titlebar-source";
+import type {ViewCatalog, ViewSource} from "../views/registry";
+import WorkbenchShell from "./WorkbenchShell.vue";
+
+const mounted: Array<{unmount(): void}> = [];
+afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    document.body.innerHTML = "";
+});
+
+const CHAPTERS_VIEW = "nbook.canon.chapters";
+
+const CATALOG: ViewCatalog = new Map([
+    [CHAPTERS_VIEW, {title: "章节", icon: "i-lucide-list-tree", location: "sidebar", order: 10, layout: "fill"}],
+]);
+
+const SCENES: ReadonlyArray<SceneEntry> = [
+    ...BUILTIN_SCENE_CONTRIBUTIONS.map((item) => ({
+        id: item.id,
+        plugin: "nbook.workbench",
+        order: item.declaration.order ?? 0,
+        custom: false,
+        declaration: item.declaration,
+    })),
+    {
+        id: "nbook.scene.causal",
+        plugin: "nbook.plot",
+        order: 25,
+        custom: false,
+        declaration: {
+            title: "因果",
+            icon: "i-lucide-network",
+            order: 25,
+            primaryRegion: "editor",
+            sidebarContainer: null,
+            visibleViews: [],
+            panel: "hidden",
+            showActivityBar: false,
+            showStatusBar: false,
+            agentMode: "floating",
+            hideEditorTabs: true,
+        },
+    },
+].sort((a, b) => a.order - b.order);
+
+function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WRITING_SCENE_ID) {
+    const mode = ref<WorkbenchMode>(initialMode);
+    const activeSceneId = ref(initialSceneId);
+    const sidebarHidden = ref<Record<string, boolean>>({});
+    const settingsOpen = ref(false);
+    const baseDoc = shallowRef<LayoutDoc>(defaultLayoutDoc(CATALOG));
+    const executed: Array<{id: string; args: unknown}> = [];
+
+    const activeScene = computed(() => SCENES.find((entry) => entry.id === activeSceneId.value) ?? SCENES[0]!);
+    const ephemeral = computed<SceneEphemeralState>(() => ({
+        sidebarView: {},
+        auxView: {},
+        auxFloating: {},
+        auxPosition: null,
+        marginSheet: {},
+        stageEditorOpen: false,
+        panelOpen: {},
+        sidebarHidden: sidebarHidden.value,
+        agentRailCollapsed: false,
+        stageContainer: {},
+    }));
+    const projected = computed(() => (mode.value === "scene"
+        ? projectSceneLayout(baseDoc.value, {scene: activeScene.value, ephemeral: ephemeral.value}, 1440, CATALOG)
+        : null));
+    const effectiveDoc = computed(() => projected.value?.doc ?? baseDoc.value);
+    const sceneRemoved = computed(() => projected.value?.removedPanels ?? new Set<string>());
+    const projection = computed(() => projectLayoutDoc(effectiveDoc.value, layoutProjectionOptions({
+        doc: effectiveDoc.value,
+        catalog: CATALOG,
+        viewportWidth: 1440,
+        removed: sceneRemoved.value,
+        hideAuxiliaryRail: projected.value?.hideAuxiliaryRail,
+    })));
+    const sidebarVisible = computed(() => effectiveDoc.value.panels.sidebar?.hidden !== true);
+
+    const layout = {
+        state: {
+            get ready() { return true; },
+            get catalog() { return CATALOG; },
+            get containers() { return new Map(); },
+            get visibleTabs() { return new Set(sidebarVisible.value ? [`view:${CHAPTERS_VIEW}`] : []); },
+            get collapse() { return {removed: new Set<string>(), squeezed: false}; },
+            get sceneRemoved() { return sceneRemoved.value; },
+            get maximized() { return null; },
+            get overlayPanel() { return null; },
+            get presented() { return {}; },
+            get rail() { return null; },
+            get railPreview() { return null; },
+            get floatRails() { return new Map(); },
+            get problems() { return []; },
+            get outsideSkeleton() { return false; },
+            get recordRepairs() { return []; },
+        },
+        actions: {
+            document: () => baseDoc.value,
+            effectiveDocument: () => effectiveDoc.value,
+            rendered: () => effectiveDoc.value,
+            renderedPresentation: () => projection.value,
+            projectionOptions: () => layoutProjectionOptions({doc: effectiveDoc.value, catalog: CATALOG, viewportWidth: 1440}),
+            floats: () => [],
+            partVisible: (part: string) => (part === "sidebar" ? sidebarVisible.value : false),
+            acceptRailBounds: () => undefined,
+            acceptEditorDrag: () => undefined,
+            acceptExtent: () => undefined,
+            acceptCardSpacing: () => undefined,
+            acceptPresented: () => undefined,
+            acceptPreview: () => undefined,
+            commitGesture: () => null,
+            focusPanel: () => undefined,
+            raiseFloat: () => undefined,
+            activate: () => undefined,
+            reorderTab: () => undefined,
+            closeTab: () => undefined,
+            toggleMaximized: () => undefined,
+            showContainer: () => undefined,
+            moveContainer: () => undefined,
+            resetContainer: () => undefined,
+            permitsMoveContainer: () => true,
+            moveEntryBefore: () => undefined,
+            railWidthOf: () => 0,
+            floatRailHandle: () => null,
+            floatBounds: () => ({min: {width: 240, height: 180}, max: {width: 800, height: 600}}),
+            previewFloat: () => undefined,
+            resizeFloat: () => undefined,
+            moveFloat: () => undefined,
+            previewRailWidth: () => undefined,
+            commitRailWidth: () => undefined,
+            previewFloatRailWidth: () => undefined,
+            commitFloatRailWidth: () => undefined,
+            requestRailExpanded: () => ({ok: false as const}),
+            requestFloatRailExpanded: () => ({ok: false as const}),
+            retry: () => undefined,
+            discard: () => undefined,
+        },
+    } as unknown as LayoutDocStore;
+
+    const scenes = {
+        state: {
+            get mode() { return mode.value; },
+            get activeSceneId() { return activeSceneId.value; },
+            get activeScene() { return activeScene.value; },
+            get scenes() { return SCENES; },
+            get ready() { return true; },
+            get ephemeral() { return ephemeral.value; },
+            get companion() { return {mode: "collapsed" as const, restore: "float" as const, position: null}; },
+            get companionHidden() { return true; },
+            get rightEdgeTaken() { return false; },
+        },
+        actions: {
+            setSceneSidebarHidden: (sceneId: string, hidden: boolean) => {
+                sidebarHidden.value = {...sidebarHidden.value, [sceneId]: hidden};
+            },
+            setCompanionNarrow: () => undefined,
+            setAuxView: () => undefined,
+            setMarginSheet: () => undefined,
+            yieldRightEdge: () => undefined,
+            setAuxPosition: () => undefined,
+            setStageEditorOpen: () => undefined,
+            setCompanionMode: () => undefined,
+            setCompanionPosition: () => undefined,
+            expandCompanion: () => undefined,
+            showStageContainer: () => undefined,
+            setAgentRailCollapsed: () => undefined,
+        },
+    } as unknown as SceneStore;
+
+    const commands = {
+        execute: async (id: string, args: Record<string, unknown> = {}) => {
+            executed.push({id, args});
+            if (id === SET_PART_HIDDEN_COMMAND && args.part === "sidebar") {
+                const nextHidden = typeof args.hidden === "boolean" ? args.hidden : sidebarVisible.value;
+                if (mode.value === "scene") {
+                    sidebarHidden.value = {...sidebarHidden.value, [activeSceneId.value]: nextHidden};
+                } else {
+                    const updated = setPanelHidden(baseDoc.value, "sidebar", nextHidden);
+                    if (updated.ok) baseDoc.value = updated.doc;
+                }
+            }
+            if (id === TOGGLE_SETTINGS_COMMAND) {
+                settingsOpen.value = !settingsOpen.value;
+            }
+            return {ok: true as const, value: null};
+        },
+        isEnabled: () => ({ok: true as const, value: true}),
+        onDidExecute: () => () => undefined,
+    } as unknown as CommandService;
+
+    const DummySidebarView = defineComponent({
+        name: "DummySidebarView",
+        setup: () => () => h("div", {"data-dummy-chapters": ""}, "章节目录"),
+    });
+
+    const views: ViewSource = {
+        delivery: () => ({kind: "available"}),
+        load: async () => ({status: "loaded", component: DummySidebarView}),
+        retry: async () => ({ok: true}),
+    };
+
+    const chrome: ShellChrome = {
+        menus: () => [],
+        searchShortcut: () => "Ctrl+Shift+P",
+        commandTitle: (id) => (id === TOGGLE_SETTINGS_COMMAND ? "设置" : null),
+        statusEntries: () => [],
+        titleEntries: () => [],
+        activityEntries: () => [{id: "nbook.settings", title: "设置", icon: "i-lucide-settings", order: 1000, command: {id: TOGGLE_SETTINGS_COMMAND, args: {}}, pressed: settingsOpen.value, disabledReason: null}],
+        sceneActions: () => [],
+        isOn: (key) => (key === SETTINGS_WINDOW_OPEN_KEY ? settingsOpen.value : false),
+        runSceneAction: () => undefined,
+        runItem: () => undefined,
+        viewActions: () => ({buttons: [], menu: []}),
+        runViewAction: () => undefined,
+    };
+
+    const wrapper = mount(WorkbenchShell, {
+        props: {
+            layout,
+            scenes,
+            commands,
+            views,
+            chrome,
+            project: "星瑕",
+            appearance: "light",
+            reportGridIssues: () => undefined,
+        },
+        global: {provide: provideText(workbenchTestText("zh-CN"))},
+        attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    return {wrapper, mode, activeSceneId, sidebarHidden, settingsOpen, executed};
+}
+
+describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展开钮 + 左栏底设置入口）", () => {
+    it("写作景（有左岛）：左岛头右端常显收起钮，左栏底有设置入口，收起后主区左上露出展开钮并可对称展开", async () => {
+        const {wrapper, settingsOpen} = createFixture("scene", WRITING_SCENE_ID);
+        await nextTick();
+        await nextTick();
+
+        // 顶栏不再有侧栏开关与设置齿轮
+        expect(wrapper.find("[data-titlebar-scene-sidebar]").exists()).toBe(false);
+        expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
+
+        // 左岛头右端常显收起钮，无主区展开钮
+        const collapseBtn = wrapper.get('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]');
+        expect(collapseBtn.attributes("aria-label")).toBe("收起侧栏");
+        expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
+
+        // 左栏底保留设置齿轮入口，点击触发切换设置并反映 aria-pressed
+        const sidebarSettings = wrapper.get("[data-scene-sidebar-settings]");
+        expect(sidebarSettings.attributes("aria-pressed")).toBe("false");
+        await sidebarSettings.trigger("click");
+        await nextTick();
+        expect(settingsOpen.value).toBe(true);
+        expect(wrapper.get("[data-scene-sidebar-settings]").attributes("aria-pressed")).toBe("true");
+
+        // 点击左岛头收起钮 -> 左栏收起，主区左上角自然露出展开钮
+        await collapseBtn.trigger("click");
+        await nextTick();
+        await nextTick();
+        const expandBtn = wrapper.get("[data-scene-sidebar-expand]");
+        expect(expandBtn.attributes("aria-label")).toBe("展开侧栏");
+
+        // 点击主区左上角展开钮 -> 左栏恢复，展开钮消失，收起钮回到左岛头
+        await expandBtn.trigger("click");
+        await nextTick();
+        await nextTick();
+        expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
+        expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(true);
+    });
+
+    it("无左岛场景（因果景）：彻底不显示左岛收起钮、左栏底设置入口或主区展开钮", async () => {
+        const {wrapper} = createFixture("scene", "nbook.scene.causal");
+        await nextTick();
+        await nextTick();
+
+        expect(wrapper.find("[data-titlebar-scene-sidebar]").exists()).toBe(false);
+        expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(false);
+        expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
+        expect(wrapper.find("[data-scene-sidebar-settings]").exists()).toBe(false);
+    });
+
+    it("IDE 模式：保留活动栏底部的设置齿轮，不出现场景左岛收起钮、主区展开钮或场景左栏底设置条", async () => {
+        const {wrapper} = createFixture("ide", WRITING_SCENE_ID);
+        await nextTick();
+        await nextTick();
+
+        expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(false);
+        expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
+        expect(wrapper.find("[data-scene-sidebar-settings]").exists()).toBe(false);
+        // IDE 模式活动栏底部的设置入口完好保留
+        expect(wrapper.find('[data-activity-item="nbook.settings"]').exists()).toBe(true);
+    });
+});

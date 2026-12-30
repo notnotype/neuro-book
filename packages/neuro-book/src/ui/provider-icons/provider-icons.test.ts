@@ -13,27 +13,34 @@ import {BUILTIN_ROLE_ICONS, DEFAULT_ROLE_ICON, roleIconClass, ROLE_ICON_KEYS, RO
 import type {RoleIconKey} from "../role-icons";
 
 const icons = join(dirname(createRequire(import.meta.url).resolve("@lobehub/icons-static-svg/package.json")), "icons");
+/** 图标包里的，或本目录里改过的那一份。 */
+const pathOf = (file: string): string => [join(import.meta.dir, file), join(icons, file)].find((path) => existsSync(path)) ?? join(icons, file);
 const entries = Object.entries(PROVIDER_ICON_FILES);
 
 describe("服务商图标表", () => {
-    test("登记的文件都在图标包里", () => {
-        expect(entries.filter(([, entry]) => !existsSync(join(icons, entry.file))).map(([id]) => id)).toEqual([]);
+    test("登记的文件都在图标包或本目录里", () => {
+        expect(entries.filter(([, entry]) => !existsSync(pathOf(entry.file))).map(([id]) => id)).toEqual([]);
     });
 
     test("多色图里没有 currentColor 与黑色填充；单色图才用 mask", () => {
         const offenders = entries
             .filter(([, entry]) => entry.kind === "image")
             .filter(([, entry]) => {
-                const svg = readFileSync(join(icons, entry.file), "utf8");
+                const svg = readFileSync(pathOf(entry.file), "utf8");
                 return svg.includes("currentColor") || /fill="#000(?:000)?"/iu.test(svg);
             })
             .map(([id, entry]) => `${id}: ${entry.file}`);
         expect(offenders).toEqual([]);
     });
 
+    test("多色图没有铺满整格的白底：暗色下会是一个白方块", () => {
+        const plated = entries.filter(([, entry]) => entry.kind === "image" && /<path d="M19\.503 0[^>]*fill="#fff"/u.test(readFileSync(pathOf(entry.file), "utf8")));
+        expect(plated.map(([id]) => id)).toEqual([]);
+    });
+
     test("地址表与登记表的文件名一致", () => {
         const source = readFileSync(join(import.meta.dir, "urls.ts"), "utf8");
-        const imported = [...source.matchAll(/icons\/([\w-]+\.svg)\?url/gu)].map((match) => match[1]!);
+        const imported = [...source.matchAll(/\/([\w-]+\.svg)\?url/gu)].map((match) => match[1]!);
         expect(imported.sort()).toEqual([...new Set(entries.map(([, entry]) => entry.file))].sort());
     });
 });

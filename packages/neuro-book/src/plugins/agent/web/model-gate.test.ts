@@ -8,7 +8,7 @@ import type {ModelsSnapshot} from "nbook/plugins/models/shared/contracts";
 
 import {nextTick, shallowRef} from "vue";
 
-import {createModelConnect, hasModelOf} from "./model-gate";
+import {createModelConnect, hasAnyModel, hasModelOf, noModelDoorOf} from "./model-gate";
 
 const role = (id: string, model: string | null) => ({id, model}) as ModelsSnapshot["roles"][number];
 const snapshot = (roles: ReturnType<typeof role>[], providers: string[] = []) => ({roles, providers: providers.map((id) => ({id}))}) as unknown as ModelsSnapshot;
@@ -28,6 +28,20 @@ describe("还没有模型", () => {
     it("读不到模型服务当成有，还没读到为 null", () => {
         expect(hasModelOf({snapshot: null, failed: true, profileModels: []})).toBe(true);
         expect(hasModelOf({snapshot: null, failed: false, profileModels: []})).toBeNull();
+    });
+
+    it("只连着外部 Agent 也算有；内置没有、外部的缓存还没读完时先不下结论", () => {
+        expect(hasAnyModel(false, {connected: true, settled: true})).toBe(true);
+        expect(hasAnyModel(false, {connected: false, settled: true})).toBe(false);
+        expect(hasAnyModel(false, {connected: false, settled: false})).toBeNull();
+        expect(hasAnyModel(null, {connected: true, settled: true})).toBeNull();
+        expect(hasAnyModel(true, {connected: false, settled: false})).toBe(true);
+    });
+
+    it("统一第一屏身份：星璃用内置立绘（avatar 为 null），其他 Bot 保留其头像，无联系人回落空名字（显示“AI”）", () => {
+        expect(noModelDoorOf({key: "nbook.bots/lyra", name: "星璃", avatar: "/lyra.png"})).toEqual({kind: "no-model", name: "星璃", avatar: null});
+        expect(noModelDoorOf({key: "nbook.bots/vega", name: "织女", avatar: "/vega.png"})).toEqual({kind: "no-model", name: "织女", avatar: "/vega.png"});
+        expect(noModelDoorOf(null)).toEqual({kind: "no-model", name: "", avatar: null});
     });
 });
 
@@ -57,6 +71,11 @@ describe("窗口里的接上模型", () => {
         await nextTick();
         expect(calls).toEqual(["connected:view:notice", "reset"]);
         expect(connect.panelAt("view")).toBeNull();
+        // 用外部 Agent 开始聊走同一条路，不等内置模型。
+        connect.open("view");
+        connect.finish();
+        expect(calls.slice(2)).toEqual(["connected:view:door", "reset"]);
+        expect(connect.position()).toBeNull();
         connect.dispose();
     });
 

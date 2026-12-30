@@ -1,0 +1,55 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "left-story-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "左栏「故事」一级入口与设定树拆分 R1（三席盲评）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "4d686a99cb92bc373a337cdfcc3dc4521eb305a3861941f88417fb7aca8904b4",
+    "files": [
+        "index.html",
+        "s01/index.html",
+        "s02/index.html",
+        "s03/index.html"
+    ],
+    "questions": [
+        {
+            "id": "t05-left-story-r1-pick",
+            "type": "single",
+            "label": "左栏「故事」拆分（解决因果网/章节编排与设定树混堆）：选哪套空间方案或如何融合？",
+            "options": [
+                {
+                    "value": "s01",
+                    "label": "方案甲：活动栏一级拆岛（剧情与设定各占一座岛，零改壳）"
+                },
+                {
+                    "value": "s02",
+                    "label": "方案乙：左轨上段一级直达画布 + 纯净设定侧栏（左树中图同屏免切，推荐）"
+                },
+                {
+                    "value": "s03",
+                    "label": "方案丙：活动栏不增项，故事岛原生上下双分节（可折叠可拖高，零改壳）"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合多席（我在附言写怎么合）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "s02"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T02:42:20.527Z"
+}

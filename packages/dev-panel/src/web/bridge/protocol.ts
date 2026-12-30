@@ -170,6 +170,8 @@ export type ShellMessage =
     | {type: "nbdev:lightbox-closed"}
     /** 宿主收下页面贴图并插入 `[图 N]` 占位符后，把最新文本与光标落点同步回页面输入框（Item 206）。 */
     | {type: "nbdev:attach-inserted"; id: string | null; field: "value" | "comment" | "note"; value: string; caret: number}
+    /** 宿主（如 TaskPage 速览并排阅读 Markdown 时）请求产物页对匹配的组件引用执行聚光高亮或清除。 */
+    | {type: "nbdev:ref-highlight"; ref: string | null; label?: string; tab?: string | null; pinned?: boolean; scrollIntoView?: boolean}
     /** 宿主回推 Lab 开发服务状态（`nbdev:lab-ensure` 响应与轮询更新，t30）。 */
     | LabStatusMessage;
 

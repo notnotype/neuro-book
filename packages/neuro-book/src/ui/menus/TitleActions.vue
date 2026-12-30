@@ -57,21 +57,45 @@ function select(key: string): void {
 
 <template>
     <span class="title-actions">
-        <IconButton
+        <span
             v-for="entry in model.buttons"
             :key="entry.key"
-            size="xs"
-            :icon-class="entry.icon ?? ''"
-            :aria-label="entry.title"
-            :title="entry.disabledReason ?? entry.title"
-            :aria-pressed="entry.pressed"
-            :disabled="entry.disabledReason !== null"
-            :data-title-action="entry.command"
-            v-bind="nbTarget('command', entry.command)"
-            :data-title-action-key="entry.key"
-            :class="{'title-actions__badged': entry.badge !== undefined, 'nbook-toggle': entry.pressed !== undefined}"
-            @click="emit('run', entry.key)"
-        >{{ entry.badge }}</IconButton>
+            class="title-actions__item"
+            :title="entry.disabledReason ?? undefined"
+        >
+            <button
+                v-if="entry.showLabel === true"
+                type="button"
+                class="title-actions__labeled nb-ui-focus-ring-inset"
+                :class="{'is-pressed': entry.pressed === true, 'nbook-toggle': entry.pressed !== undefined}"
+                :aria-label="entry.title"
+                :title="entry.disabledReason ?? entry.title"
+                :aria-pressed="entry.pressed"
+                :disabled="entry.disabledReason !== null"
+                :data-title-action="entry.command"
+                v-bind="nbTarget('command', entry.command)"
+                :data-title-action-key="entry.key"
+                @click="emit('run', entry.key)"
+            >
+                <span v-if="entry.icon !== null" class="title-actions__labeled-icon" :class="entry.icon" aria-hidden="true"></span>
+                <span class="title-actions__labeled-text" :data-label="entry.title"><span>{{ entry.title }}</span></span>
+                <span v-if="entry.badge !== undefined" class="title-actions__labeled-badge">{{ entry.badge }}</span>
+            </button>
+            <IconButton
+                v-else
+                size="xs"
+                :icon-class="entry.icon ?? ''"
+                :aria-label="entry.title"
+                :title="entry.disabledReason ?? entry.title"
+                :aria-pressed="entry.pressed"
+                :disabled="entry.disabledReason !== null"
+                :data-title-action="entry.command"
+                v-bind="nbTarget('command', entry.command)"
+                :data-title-action-key="entry.key"
+                :class="{'title-actions__badged': entry.badge !== undefined, 'nbook-toggle': entry.pressed !== undefined}"
+                @click="emit('run', entry.key)"
+            >{{ entry.badge }}</IconButton>
+        </span>
         <DropdownMenu v-if="model.menu.length > 0" :items="items" :open="open" align="end" :return-focus="returnFocus" @update:open="setOpen" @select="select">
             <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="moreLabel" :title="moreLabel" data-title-actions-more />
         </DropdownMenu>
@@ -84,6 +108,67 @@ function select(key: string): void {
     flex: 0 0 auto;
     align-items: center;
     gap: var(--space-1);
+}
+
+.title-actions__item {
+    display: inline-flex;
+    align-items: center;
+}
+
+.title-actions__labeled {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding-inline: 7px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.title-actions__labeled:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.title-actions__labeled.is-pressed {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-weight: var(--weight-strong);
+}
+
+.title-actions__labeled:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.title-actions__labeled-icon {
+    flex: none;
+    width: 13px;
+    height: 13px;
+}
+
+.title-actions__labeled-text {
+    display: inline-grid;
+}
+
+.title-actions__labeled-text::after {
+    height: 0;
+    overflow: hidden;
+    font-weight: var(--weight-strong);
+    visibility: hidden;
+    content: attr(data-label);
+}
+
+.title-actions__labeled-badge {
+    font-variant-numeric: tabular-nums;
 }
 
 /* 图标后面跟着数字的按钮：比 24px 宽，宽度的预算见 `title-actions.ts` 的 `BADGE_EXTRA_PX`。 */

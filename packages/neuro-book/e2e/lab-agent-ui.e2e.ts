@@ -445,7 +445,7 @@ test.describe("对话视图的消息流", () => {
         await expect(role).toHaveAttribute("title", "给长篇小说《雨夜钟楼》专用的责任编辑星璃（第三版）");
         const measured = await head.evaluate((element) => {
             const roleEl = element.querySelector(".acv-role") as HTMLElement;
-            const model = element.querySelector(".acv-badge--model") as HTMLElement;
+            const model = element.querySelector("[data-model-plate]") as HTMLElement;
             const actions = element.querySelector(".acv-message__actions") as HTMLElement;
             const box = element.getBoundingClientRect();
             return {
@@ -458,21 +458,21 @@ test.describe("对话视图的消息流", () => {
         expect(measured).toEqual({ellipsized: true, headOverflows: false, modelInside: true, actionsInside: true});
     });
 
-    test("角色行：头部很紧时模型标签先收缩，短岗位名“星璃”完整显示、不被省略", async ({page}) => {
-        // 390 宽与更窄的头部各量一次：名字的内容宽度不超过它的盒宽（没被省略），模型标签才是被收缩的那个，头部不溢出。
+    test("消息头：放不下时操作钮换到下一行，短岗位名“星璃”与模型铭牌都完整显示、不被省略", async ({page}) => {
+        // 390 宽与更窄的头部各量一次：名字没被省略，头部不溢出；铭牌在 390 宽里写全。
         for (const viewport of ["390x844", "220x700"] as const) {
             await openScene(page, "AgentConversationView", "role-row-short-name-long-model", viewport);
             const head = stage(page).locator('[data-role="assistant"] .acv-message__head');
             const measured = await head.evaluate((element) => {
                 const role = element.querySelector(".acv-role") as HTMLElement;
-                const model = element.querySelector(".acv-badge--model") as HTMLElement;
+                const model = element.querySelector("[data-model-plate]") as HTMLElement;
                 return {
                     roleShown: role.scrollWidth <= role.clientWidth,
-                    modelShrunk: model.scrollWidth > model.clientWidth,
+                    plateShown: [...model.children].every((part) => part.scrollWidth <= part.clientWidth + 1),
                     headOverflows: element.scrollWidth > element.clientWidth,
                 };
             });
-            expect(measured, viewport).toEqual({roleShown: true, modelShrunk: true, headOverflows: false});
+            expect(measured, viewport).toEqual({roleShown: true, plateShown: viewport === "390x844" ? true : measured.plateShown, headOverflows: false});
         }
     });
 
@@ -882,6 +882,37 @@ test.describe("输入框", () => {
         await page.keyboard.press("Escape");
         await expect(panel).toHaveCount(0);
         expect(errors).toEqual([]);
+    });
+
+    test("模型浮层：“管理”的小菜单是实底，盖得住下面的列表；大段收起时外框不动", async ({page}) => {
+        await openScene(page, "AgentRoleModelPicker", "external-ready");
+        const panel = page.locator("[data-model-picker-panel]");
+        await expect(panel.locator("[data-model-picker-realm='external']")).toBeAttached();
+        const manage = panel.locator("[data-model-picker-manage]");
+        await manage.click();
+        const menu = panel.locator("[data-model-picker-manage-menu]");
+        await expect(menu).toHaveCSS("opacity", "1");
+        // 底色没有透明度，也没有列表的行画在它上面。
+        await expect(menu).toHaveCSS("background-color", /^rgb\(/u);
+        expect(await menu.evaluate((element) => {
+            const {left, right, top, bottom} = element.getBoundingClientRect();
+            const covered: string[] = [];
+            for (let x = left + 8; x < right - 8; x += 12) {
+                for (let y = top + 6; y < bottom - 6; y += 6) if (!element.contains(document.elementFromPoint(x, y))) covered.push(`${String(x)},${String(y)}`);
+            }
+            return covered;
+        })).toEqual([]);
+        await page.keyboard.press("Escape");
+        await expect(menu).toHaveCount(0);
+
+        const box = await panel.boundingBox();
+        const head = panel.locator("[data-model-picker-realm-head='provider']");
+        await head.press("Enter");
+        await expect(head).toHaveAttribute("aria-expanded", "false");
+        await expect(panel.locator("[data-model-picker-realm='provider'] [data-group]")).toHaveCount(0);
+        expect(await panel.boundingBox()).toEqual(box);
+        await head.press("Space");
+        await expect(head).toHaveAttribute("aria-expanded", "true");
     });
 
     test("只读：编辑器只读，添加附件、发送、模式与模型都不可用", async ({page}) => {

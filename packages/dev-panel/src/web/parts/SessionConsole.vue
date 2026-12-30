@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {Badge, Button, Textarea} from "@notnotype/nb-ui/components";
 import {computed, ref, useId, watch} from "vue";
+import {isApplePlatform} from "../host/shortcuts.js";
 import {HERDR_STATUS_LABEL, relativeTime, shortSession} from "../host/format.js";
 
 /** 一个会话的屏幕与贴在它下面的输入区（投递结果、能不能发、输入框、按键）；契约见同名 .md。 */
@@ -20,7 +21,7 @@ const props = withDefaults(defineProps<{
 }>(), {live: false, controlling: false, sessionChange: null});
 const emit = defineEmits<{refresh: []; prompt: [text: string]; key: [key: string]}>();
 /** 输入框里 Ctrl+Enter（Mac 上 ⌘+Enter）发送，Enter 换行。 */
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.platform);
+const isMac = isApplePlatform();
 const sendShortcut = isMac ? "⌘+Enter" : "Ctrl+Enter";
 function onKeydown(event: KeyboardEvent): void {
     if (event.key !== "Enter" || event.isComposing || !(event.ctrlKey || event.metaKey)) return;

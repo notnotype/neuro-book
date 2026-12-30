@@ -20,7 +20,7 @@
 
 1. **补齐 Gate 2 三件套**：对照草稿与现行插件代码核实能力缺口与入口融合，完成下文第三节的「实测数值锚定表」「封闭式状态转移表（以 Vue 原型与 [`design-language.md#状态切换总表`](../../../packages/nb-ui/docs/design-language.md#状态切换总表) 为源）」与「逐项还原清单」。
 2. **视图直迁（`git mv`）与逐类换件**：将纯受控 `*View.vue` 直接 `git mv` 至目标插件 `packages/neuro-book/src/plugins/<domain>/web/components/`，补齐正式组件同名 `.md` 与能力标签；草稿中尚用裸标签的控件按“先搬后换”逐类替换为 `nb-ui` 原语并每次对照质感，高分组合反哺进 [`visual-recipes.md`](../../../packages/nb-ui/docs/visual-recipes.md)。
-3. **接线替换与真机复核（Gate 3）**：保持 `*View.vue` 纯受控，把 `mock.ts` 换为真实 store / service / contract 外层薄容器；确定性场景迁入插件 `web/lab/fixtures.ts`（由 `defineDraftFixture` 升为 `defineLabFixture` 或 `defineSubjectFixture`）。在 `nbdev` 验收板用 `<div data-nbdev-lab="<正式组件名>" data-scene="<场景>" data-checkout="<实装 checkout>">` 整页/整容器大画布横屏对照，完成完整 Gate 3 双轨终审（对比旧版可左放 `data-checkout="main"`、右放实装分支）。
+3. **接线替换与真机复核（Gate 3）**：保持 `*View.vue` 纯受控，把 `mock.ts` 换为真实 store / service / contract 外层薄容器；确定性场景迁入插件 `web/lab/fixtures.ts`（由 `defineDraftFixture` 升为 `defineLabFixture` 或 `defineSubjectFixture`）。在 `nbdev` 验收板严格遵循**先大组件整页实景，再单组件细看**：首屏（第 1 号主签）必须用 `<div data-nbdev-lab="<完整宿主大组件或整页>" data-scene="<场景>" data-checkout="<实装 checkout>">` 嵌真实完整宿主大组件 / 整页 / 整工作台实景做横屏对照，单组件细看与窄宽态仅作第 2+ 号补充页签，完成完整 Gate 3 双轨终审（对比旧版可左放 `data-checkout="main"`、右放实装分支）。
 4. **合入前清退草稿**：开发者点头确认后、合入 `master` 前执行 `git rm -rf` 删除 `drafts/<work>-<task>/`，不留历史草稿滞留主干。
 
 > 下文第一、二节用于**路径 A 纯 HTML 定稿**、历史存量 HTML 定稿（如 `w00066`）或非 Vue 外部原型的落真机还原；第三、四节适用于**全部路径（含 Vue Fast-Track）**。
@@ -91,7 +91,7 @@ nbdev artifact publish <work> <task> gap-board --kind review --title '<面板名
 
 ## 四、交回与验收（Gate 3 双重终审）
 
-1. **同内容横屏对照 + 每个状态留图证据**：真机灌入与定稿**相同条数、状态与长短文案**，优先在 `nbdev` 验收板做**全宽横屏 `0ms` 瞬切对照（配可选横屏等比缩放并排），严禁强拆成窄竖屏半栏**；明暗双态及**清单里的每个状态都要留下并排/对照图证据**。
+1. **先大组件整页实景，再单组件细看 + 同内容横屏对照 + 每个状态留图证据（硬禁令）**：上 `nbdev` 验收板**严禁只拉孤立小组件单摆**；首屏（第 1 号主签）**必须**嵌入目标改动所处的**真实完整宿主大组件 / 整页 / 整工作台实景**（让开发者在全局比例、周边元素与真实联动上下文中验收），单组件细看与临界窄宽态只能作为第 2+ 号补充页签并存，不可替代大组件实景。真机灌入与定稿**相同条数、状态与长短文案**，优先做**全宽横屏 `0ms` 瞬切对照（配可选横屏等比缩放并排），严禁强拆成窄竖屏半栏**；明暗双态及**清单里的每个状态都要留下并排/对照图证据**。
 2. **逐行诚实记账**：验收列只填「一致 / 不一致 / 没做」，严禁写“基本一致”。
 3. **独立 Gate 3 双轨终审**：由**未参与实装的独立审查者**（按 `~/.agents/MODELS.md` 选模，走 Orca 原生 Chat）执行 `~/.agents/skills/ui-design-workflow/checklist.md#gate-3-pre-delivery-dual-review`，包含四项必查硬抓手：
    - **12 锚点 `getComputedStyle` 差异表**：抽样约 12 个关键元素（画布、侧栏、主卡片、页头、选中项、主/次按钮、输入框、浮层、正文、次要字、分割线）核对底色、投影、圆角、高度、内边距、间距、字号、字重、行高，超过 `1px` 或底色/投影变化逐条写理由；

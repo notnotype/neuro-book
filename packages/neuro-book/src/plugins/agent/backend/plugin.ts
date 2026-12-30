@@ -17,6 +17,7 @@ import {provideRemote} from "@notnotype/nb-runtime/remote";
 import type {PluginDefinition, TriggerActivationResult} from "@notnotype/nb-runtime/plugins";
 
 import {createDialects} from "@notnotype/nb-harness/kit/commands";
+import {createJsonlStore} from "@notnotype/nb-harness/kernel";
 import type {ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 import {sessionMetaExtension} from "@notnotype/nb-harness/kit/sessions";
 import {SessionEditStores} from "@notnotype/nb-harness/kit/tools";
@@ -33,10 +34,12 @@ import {stickersServiceKey} from "nbook/plugins/stickers/shared/contracts";
 import type {StickerPackEntry} from "nbook/plugins/stickers/shared/contracts";
 
 import {descriptor} from "../plugin";
-import {agentKey, EXTERNAL_PROFILE, externalAgentKey, RULES_EXTENSION} from "../shared/contracts";
+import {agentKey, EXTERNAL_PROFILE, externalAgentKey, MAIN_PROFILE, RULES_EXTENSION} from "../shared/contracts";
 import {agentExternalContract} from "../shared/external";
 import {externalApprovalsContract} from "../shared/external-approvals";
-import {externalChatsContract} from "../shared/external-chats";
+import {BOT_OWNER_PLUGIN, externalChatsContract} from "../shared/external-chats";
+import type {ExternalRuntime} from "../shared/external-chats";
+import {modelSwitchContract} from "../shared/model-switch";
 import {agentSessionsContract} from "../shared/remote";
 import {agentRequestsContract} from "../shared/requests";
 import {profileAgents} from "../shared/profile-agents";
@@ -78,7 +81,8 @@ import {externalRemote} from "./external/remote";
 import {ExternalSessions} from "./external/sessions";
 import {ExternalChats} from "./external-chats/chats";
 import {createExternalChatMediaRoutes} from "./external-chats/media";
-import {externalChatsRemote} from "./external-chats/remote";
+import {externalChatsRemote, modelSwitchRemote} from "./external-chats/remote";
+import {ModelSwitcher} from "./external-chats/switch";
 import {agentRemote, PreviewTokens} from "./remote";
 import type {AgentRemoteOptions} from "./remote";
 import {requestsRemote} from "./requests";
@@ -101,7 +105,7 @@ export const agentBackendPlugin: PluginDefinition = {
         location: "server",
         dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: stateRootKey}, {key: clockKey}, {key: workspaceFilesKey}, {key: modelsKey, required: false}, {key: tasksKey, required: false}, {key: runningWorkKey, required: false}, {key: serverStoppingKey, required: false}, {key: serverAddressKey, required: false}, {key: pluginPackagesKey, required: false}, {key: stickersServiceKey, required: false}, {key: projectsKey, required: false}],
         provides: [agentKey, externalAgentKey],
-        remoteProvides: [agentSessionsContract, agentExternalContract, externalApprovalsContract, externalChatsContract, agentRequestsContract],
+        remoteProvides: [agentSessionsContract, agentExternalContract, externalApprovalsContract, externalChatsContract, modelSwitchContract, agentRequestsContract],
         receives: [EXTENSIONS_POINT, TOOLS_POINT, PROFILES_POINT, COMPACTION_METHODS_POINT, SKILLS_POINT],
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, ...AGENT_SCHEMES.map((id) => ({capability: SCHEMES_POINT, id, declaration: {}})), ...BUILTIN_TOOL_CONTRIBUTIONS, ...JOB_TOOL_CONTRIBUTIONS, ...SUBAGENT_TOOL_CONTRIBUTIONS, ...BUILTIN_COMPACTION_CONTRIBUTIONS, ...BUILTIN_PROFILE_CONTRIBUTIONS, ...GUARD_CONTRIBUTIONS, ...MODES_CONTRIBUTIONS, RULES_CONTRIBUTION, SESSION_META_CONTRIBUTION, {capability: TOOLS_POINT, id: EVAL_TOOL, declaration: evalDeclaration}, {capability: EXTENSIONS_POINT, id: EVAL_STATE_EXTENSION, declaration: {}}, {capability: EXTENSIONS_POINT, id: SUBAGENTS_EXTENSION, declaration: {}}, {capability: EXTENSIONS_POINT, id: SKILLS_EXTENSION, declaration: {}}, {capability: EXTENSIONS_POINT, id: STICKERS_EXTENSION, declaration: {}}],
         activate: async (context) => {
@@ -302,6 +306,7 @@ export const agentBackendPlugin: PluginDefinition = {
                     return {kind: "bound", path: real};
                 },
                 cancelApprovals: (chat) => approvals.cancelChat(chat),
+                persona: async (botId) => await runtime.service.ownerContext(BOT_OWNER_PLUGIN)?.instructions(botId) ?? null,
                 waiting: (chat) => approvals.list().some((item) => item.chat?.id === chat),
                 report,
             });
@@ -311,7 +316,50 @@ export const agentBackendPlugin: PluginDefinition = {
                 canUploadToChat: (id) => chats.canUploadToChat(id),
             }));
             approvals.onChanged(() => chats.approvalsChanged());
-            const externalAgent = new ExternalAgent({chats, sessions: externalSessions, calls: externalCalls, tools: runtime.tools, files: context.services.require(workspaceFilesKey), ownerRoots, projectNames: runtime.projectNames});
+            const isRuntimeEnabled = (runtime: ExternalRuntime): boolean => settings.get(runtime === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled);
+            const switcher = new ModelSwitcher({
+                chats,
+                chatsRoot: externalChatsRoot,
+                sessionsRoot: runtime.sessionsRoot,
+                session: (id) => runtime.service.session(id),
+                readLog: async (id) => {
+                    const store = createJsonlStore({root: runtime.sessionsRoot});
+                    const opened = await store.open(id);
+                    if (!opened.ok) return opened.code === "session-not-found" ? [] : null;
+                    const {events} = opened.value;
+                    await store.close(opened.value);
+                    return events;
+                },
+                header: (id) => runtime.service.header(id),
+                createSession: async (project, title) => {
+                    const created = await runtime.service.create({profile: MAIN_PROFILE, ...(project === null ? {} : {project})});
+                    if (!created.ok) return {ok: false, code: created.code};
+                    // 标题没写上不影响接住它：窗口打开没有名字的会话时会照外部对话的标题补上。
+                    if (title !== "") await created.value.setTitle({commandId: crypto.randomUUID(), title});
+                    return {ok: true, id: created.value.id};
+                },
+                discardSession: async (id) => void await runtime.service.session(id).archive({commandId: crypto.randomUUID(), archived: true}),
+                models: runtime.models,
+                isRuntimeEnabled,
+                files: context.services.require(workspaceFilesKey),
+                clock,
+                report,
+            });
+            await switcher.recover();
+            const externalAgent = new ExternalAgent({chats, sessions: externalSessions, calls: externalCalls, tools: runtime.tools, files: context.services.require(workspaceFilesKey), ownerRoots, projectNames: runtime.projectNames, attach: (owner, session) => runtime.service.ownerContext(owner.plugin)?.attach(owner.id, session), wrote: async (owner, session, details) => {
+                try {
+                    return await runtime.service.ownerContext(owner.plugin)?.wrote(owner.id, session, details) ?? null;
+                } catch (error) {
+                    // 文件已经写成了：提醒没送到只记诊断，不把这次调用改成失败。
+                    report("external-owner-notice-failed", "the owner of an external chat could not be told about a write", {owner: owner.id, message: error instanceof Error ? error.message : String(error)});
+                    return null;
+                }
+            }});
+            /** 审批卡上的预览与写前核对也按 Bot 的归属认 `bot://`，否则批准之后读到的不是同一个文件。 */
+            const approvalContext = (item: {readonly session: string; readonly project: {readonly id: string} | null}): ToolSessionContext => {
+                const owner = externalSessions.ownerOf(item.session);
+                return {sessionId: item.session, profile: EXTERNAL_PROFILE, ...(item.project === null ? {} : {project: item.project.id}), ...(owner === null ? {} : {owner})};
+            };
             // 总开关关掉时，在等批准的外部调用立即结束（agent/external.md 输出 17）。
             const unwatchSettings = settings.onDidChange(() => {
                 if (!settings.get(agentSettings.settings.externalCalls)) approvals.disable();
@@ -342,7 +390,7 @@ export const agentBackendPlugin: PluginDefinition = {
                 remote: [provideRemote(agentSessionsContract, () => agentRemote({service: runtime.service, profileAdmin: runtime.profileAdmin, sessions: runtime.sessions, clock, catalog: runtime.catalog, hasTemps: async (sessionId) => tempContainer !== null && (await lstat(join(tempContainer, sessionId)).then((stats) => stats.isDirectory(), () => false)), skills: skillCatalog, skillInstaller: installer, skillsFolder: {path: userSkills, open: () => openFolder(userSkills, process.env, process.platform)}, previewApproval, subagents: {relations: runtime.relations, jobs: runtime.jobs, tree: runtime.tree, entry: (id) => runtime.sessionEntry(id), sessionsRoot: runtime.sessionsRoot, report}}, previews)), provideRemote(agentExternalContract, () => externalRemote({sessions: externalSessions, calls: externalCalls, agent: externalAgent, files: context.services.require(workspaceFilesKey), ownerRoots, projectNames: runtime.projectNames})), provideRemote(externalApprovalsContract, () => externalApprovalsRemote({approvals, previews, titleOf: async (id) => {
                     const read = projects.status === "resolved" ? await projects.instance.readMetadata(id).catch(() => null) : null;
                     return read?.ok === true ? read.metadata.title : null;
-                }, preview: (item, signal) => previewApproval({sessionId: item.session, profile: EXTERNAL_PROFILE, ...(item.project === null ? {} : {project: item.project.id})}, item.tool, item.args, signal), captureBaseline: (item, signal) => captureFileBaseline({sessionId: item.session, profile: EXTERNAL_PROFILE, ...(item.project === null ? {} : {project: item.project.id})}, item.tool, item.args, signal)})), provideRemote(externalChatsContract, () => externalChatsRemote({chats, findProject: async (reference) => (await externalSessions.project(reference))?.id ?? null})), provideRemote(agentRequestsContract, () => requestsRemote({recorder: runtime.requests, owners: runtime.requestOwners, titles: runtime.titles, sessionEntry: (id) => runtime.sessionEntry(id)}))],
+                }, preview: (item, signal) => previewApproval(approvalContext(item), item.tool, item.args, signal), captureBaseline: (item, signal) => captureFileBaseline(approvalContext(item), item.tool, item.args, signal)})), provideRemote(externalChatsContract, () => externalChatsRemote({chats, isRuntimeEnabled, findProject: async (reference) => (await externalSessions.project(reference))?.id ?? null, hasBot: async (botId) => await runtime.service.ownerContext(BOT_OWNER_PLUGIN)?.has(botId) ?? false})), provideRemote(modelSwitchContract, () => modelSwitchRemote(switcher)), provideRemote(agentRequestsContract, () => requestsRemote({recorder: runtime.requests, owners: runtime.requestOwners, titles: runtime.titles, sessionEntry: (id) => runtime.sessionEntry(id)}))],
                 contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: attachmentRoutes}, [SCHEMES_POINT]: schemes, [TOOLS_POINT]: {...builtinTools(editStores, ownerRoots, (sessionId, patch) => runtime.service.session(sessionId).changeSettings({commandId: crypto.randomUUID(), patch}), shellBackground(runtime.jobs, clock), shellAutoBackground(runtime.jobs, runtime.kernelClock, {seconds: () => settings.get(agentSettings.settings.shellAutoBackground), isChild: (id) => runtime.relations.parentOf(id) !== null, report})), ...jobTools(runtime.jobs, runtime.sessions, runtime.kernelClock, report), ...subagentToolImplementations, [EVAL_TOOL]: evalTools.implementation}, [COMPACTION_METHODS_POINT]: builtinCompactionMethods(), [PROFILES_POINT]: builtinProfiles(report), [EXTENSIONS_POINT]: {...runGuards(settings, runtime.treeSpend), ...modesImplementations, [RULES_EXTENSION]: rulesOpening(report), [SESSION_META_EXTENSION]: sessionMetaExtension({id: SESSION_META_EXTENSION, tag: SESSION_META_TAG, notify: (session, trigger) => runtime.meta.notify(session, trigger)}), [SUBAGENTS_EXTENSION]: subagents, [SKILLS_EXTENSION]: skillsExtension({catalog: skillCatalog, allowed: allowedSkills}), [STICKERS_EXTENSION]: stickersExtension({stickers: {list: stickerPacks}, allowed: allowedStickers}), [EVAL_STATE_EXTENSION]: evalStateExtension}},
                 receivers: {
                     [EXTENSIONS_POINT]: extensionReceiver(runtime.host, (message, cause) => report("extension-revoke-failed", message, {message: cause instanceof Error ? cause.message : String(cause)}), () => runtime.profiles.extensionsChanged()),

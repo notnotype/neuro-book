@@ -1,17 +1,19 @@
 <script setup lang="ts">
 /**
- * 伏笔脉络轴的右侧悬浮编辑抽屉（docs/specs/plot/author-ui.md 输出 11）：两页，“伏笔属性”改名字、种类、重要程度、追踪、参考间隔、答案、
- * 敏感物件与一般关联；“节点编排”列这条伏笔的节点，点一个改它的角色、提示与章，或新建一个。保存一次写属性、再写节点。
+ * 伏笔脉络轴的右侧悬浮编辑抽屉（docs/specs/plot/author-ui.md 输出 11）：首屏展示“伏笔属性”（改名字、种类、重要程度、追踪、参考间隔、答案、
+ * 敏感物件与一般关联）并提供“节点编排（N）”子层入口；钻入“节点编排”子层后顶部带返回页头，列出这条伏笔的节点，点一个改它的角色、提示与章，
+ * 或新建一个。保存一次写属性、再写节点。
  *
  * 浮在画布上：用 nb-ui 的 `SidePanel`（悬浮外观、宽度恒定 468px、只用位移滑出），左边的脉络轴不让宽；背衬（点空白收起）由页面画在
  * 画布上，抽屉只管自己。草稿在抽屉里，打开或换了伏笔时从行重新取；有没保存的改动时收起先问。
  *
  * 写入经页面给的 `writer`（`foreshadow-writes.ts`），这里只收集意图；失败原因写在底部状态行，不挤动表单。
  */
-import {computed, shallowRef, watch} from "vue";
+import {computed, nextTick, shallowRef, useTemplateRef, watch} from "vue";
 
 import type {ChapterItem, StoryChange, Telling} from "@notnotype/nb-canon/schema";
-import {AlertDialog, Button, Field, IconButton, Input, NumberInput, SearchSelect, SegmentedControl, Select, SidePanel, Textarea} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, ChoiceGroup, Field, IconButton, Input, NumberInput, SearchSelect, Select, SidePanel, Switch, Textarea} from "@notnotype/nb-ui/components";
+import {playContentEnter} from "@notnotype/nb-ui/composables";
 
 import type {AuthorName} from "../../core/author/knowing";
 import type {AuthorLedgerNode, AuthorLedgerRow} from "../../core/author/ledger";
@@ -179,13 +181,20 @@ const canSave = computed(() => !readOnly.value && !saving.value && !nameMissing.
 /* ---------- 选项 ---------- */
 const kindOptions = computed(() => FORESHADOW_KINDS.map((value) => ({value, label: text(`ledger.kind.${value}`)})));
 const importanceOptions = computed(() => FORESHADOW_IMPORTANCE.map((value) => ({value, label: text(`ledger.importance.${value}`)})));
-const intentOptions = computed(() => [{value: false, label: text("timeline.drawer.intentActive")}, {value: true, label: text("timeline.drawer.intentDropped")}]);
 const roleOptions = computed(() => FORESHADOW_ROLES.map((value) => ({value, label: text(`ledger.role.${value}`).trim()})));
 const answerOptions = computed(() => [{value: NONE, label: text("timeline.drawer.answerNone")}, ...props.entries.filter((item) => item.kind === "知识点").map((item) => ({value: item.id, label: item.name}))]);
 const pickable = (taken: readonly string[]) => props.entries.filter((item) => item.id !== props.row?.id && !taken.includes(item.id)).map((item) => ({value: item.id, label: item.name, description: item.kind}));
 const objectOptions = computed(() => pickable(draft.value?.objects ?? []));
 const relatedOptions = computed(() => pickable((draft.value?.related ?? []).map((item) => item.id)));
-const mountOptions = computed(() => [{value: "outline", label: text("timeline.drawer.mountOutline")}, {value: "beat", label: text("timeline.drawer.mountBeat"), disabled: beats.value.length === 0}]);
+const mountOptions = computed(() => [
+    {value: "outline", label: text("timeline.drawer.mountOutline")},
+    {
+        value: "beat",
+        label: text("timeline.drawer.mountBeat"),
+        disabled: beats.value.length === 0,
+        ...(beats.value.length === 0 ? {title: text("timeline.drawer.noBeats")} : {}),
+    },
+]);
 const beatOptions = computed(() => beats.value.map((beat) => ({value: beat.id, label: beat.text.slice(0, 32) || beat.id})));
 const isStoryTelling = (telling: Telling): boolean => telling.edge === undefined && (telling.source === "chapter" || telling.source === "outline");
 const tellingOptions = computed(() => {
@@ -218,11 +227,27 @@ const subtitle = computed(() => {
     const kind = text(`ledger.kind.${(row.kind ?? "setupPayoff") as "mystery"}`);
     return [importance, kind, stageLabel(row.stage, row.dropped, text)].join(text("fmt.dot"));
 });
-const nodeTabOptions = computed(() => [
-    {value: "props", label: text("timeline.drawer.tabProps")},
-    {value: "nodes", label: text("timeline.drawer.tabNodes"), count: props.row?.nodes.length ?? 0},
-]);
-const nodeLabel = (node: AuthorLedgerNode): string => `${text("chapter.of", {index: chapterIndexOf(node.chapter)})}${text(`ledger.role.${node.role}`).trim()}`;
+const nodeLabel = (node: AuthorLedgerNode): string =>
+    text("timeline.drawer.nodeItem", {
+        chapter: text("chapter.of", {index: chapterIndexOf(node.chapter)}),
+        role: text(`ledger.role.${node.role}`).trim(),
+    });
+const nodesSummary = computed(() => (sortedNodes.value.length === 0 ? text("timeline.drawer.noNodes") : sortedNodes.value.map(nodeLabel).join(text("fmt.dot"))));
+const propsPaneRef = useTemplateRef<HTMLElement>("propsPane");
+const nodesPaneRef = useTemplateRef<HTMLElement>("nodesPane");
+const goTab = (next: Tab, moveFocus = false): void => {
+    if (tab.value === next) return;
+    tab.value = next;
+    void nextTick(() => {
+        const el = next === "nodes" ? nodesPaneRef.value : propsPaneRef.value;
+        if (el !== null) {
+            playContentEnter(el);
+            if (moveFocus) {
+                el.querySelector<HTMLElement>(next === "nodes" ? "[data-fs-back-props]" : "[data-fs-enter-nodes]")?.focus({preventScroll: true});
+            }
+        }
+    });
+};
 
 /* ---------- 关闭 ---------- */
 const discardOpen = shallowRef(false);
@@ -311,15 +336,12 @@ const addRelated = (id: string): void => {
 <template>
     <SidePanel :open="shown" floating :inset="12" width="468px" :label="text('timeline.drawer.label')" @closed="emit('closed')" @update:open="(value: boolean) => { if (!value) requestClose(); }">
         <div v-if="row !== null && draft !== null" class="flex h-full min-h-0 flex-col" data-fs-drawer :data-fs-drawer-id="row.id">
-            <header class="flex shrink-0 flex-col gap-3 border-b border-[var(--divider)] px-5 pb-3.5 pt-[18px]">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0 flex-1">
-                        <h2 class="truncate text-[length:var(--text-md)] font-semibold leading-[23px] text-[var(--text-main)]" data-fs-drawer-title>{{ nameOf(row.id) }}</h2>
-                        <p class="mt-0.5 truncate text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ subtitle }}</p>
-                    </div>
-                    <IconButton size="sm" icon-class="i-lucide-x" :aria-label="text('timeline.drawer.close')" :title="text('timeline.drawer.close')" data-fs-drawer-close @click="requestClose" />
+            <header class="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--divider)] px-5 pb-3.5 pt-[18px]">
+                <div class="min-w-0 flex-1">
+                    <h2 class="truncate text-[length:var(--text-md)] font-semibold leading-[23px] text-[var(--text-main)]" data-fs-drawer-title>{{ nameOf(row.id) }}</h2>
+                    <p class="mt-0.5 truncate text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ subtitle }}</p>
                 </div>
-                <SegmentedControl full-width :aria-label="text('timeline.drawer.tabs')" :options="nodeTabOptions" :model-value="tab" data-fs-drawer-tabs @update:model-value="(value) => (tab = value as Tab)" />
+                <IconButton size="sm" icon-class="i-lucide-x" :aria-label="text('timeline.drawer.close')" :title="text('timeline.drawer.close')" data-fs-drawer-close @click="requestClose" />
             </header>
 
             <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-4">
@@ -327,7 +349,27 @@ const addRelated = (id: string): void => {
                 <p v-else-if="stale" role="status" class="mb-4 text-[length:var(--text-xs)] text-[var(--status-warning)]" data-fs-drawer-stale>{{ text("timeline.drawer.stale") }}</p>
 
                 <!-- 属性 -->
-                <div v-show="tab === 'props'" class="flex flex-col gap-4" data-fs-pane="props">
+                <div ref="propsPane" v-show="tab === 'props'" class="flex flex-col gap-4" data-fs-pane="props">
+                    <button
+                        type="button"
+                        class="fs-drill-card nb-ui-focus-ring"
+                        data-fs-enter-nodes
+                        @click="goTab('nodes', true)"
+                    >
+                        <span class="fs-drill-icon" aria-hidden="true">
+                            <span class="i-lucide-waypoints size-4" />
+                        </span>
+                        <span class="min-w-0 flex-1 text-left">
+                            <span class="flex items-center gap-2">
+                                <span class="text-[length:var(--text-sm)] font-[var(--weight-strong)] text-[var(--text-main)]">{{ text("timeline.drawer.tabNodes") }}</span>
+                                <span class="fs-drill-count tabular-nums">{{ sortedNodes.length }}</span>
+                                <span v-if="nodeDirty || addingNode" class="size-1.5 rounded-full bg-[var(--accent-main)]" aria-hidden="true" />
+                            </span>
+                            <span class="mt-0.5 block truncate text-[length:var(--text-xs)] text-[var(--text-secondary)]">{{ nodesSummary }}</span>
+                        </span>
+                        <span class="i-lucide-chevron-right size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                    </button>
+
                     <Field :label="text('timeline.drawer.name')" :error="nameMissing ? text('ledger.nameRequired') : ''">
                         <Input :model-value="draft.name" :disabled="readOnly || saving" :invalid="nameMissing" data-fs-field="name" @update:model-value="(value: string) => update({name: value})" />
                     </Field>
@@ -336,12 +378,19 @@ const addRelated = (id: string): void => {
                             <Select :options="kindOptions" :model-value="draft.kind" :disabled="readOnly || saving" data-fs-field="kind" @update:model-value="(value: string) => update({kind: value})" />
                         </Field>
                         <Field :label="text('timeline.drawer.importance')" group>
-                            <SegmentedControl full-width :options="importanceOptions" :model-value="draft.importance" :disabled="readOnly || saving" data-fs-field="importance" @update:model-value="(value) => update({importance: String(value)})" />
+                            <ChoiceGroup full-width item-class="px-2" :options="importanceOptions" :model-value="draft.importance" :disabled="readOnly || saving" data-fs-field="importance" @update:model-value="(value) => update({importance: String(value)})" />
                         </Field>
                     </div>
                     <div class="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1">
                         <Field :label="text('timeline.drawer.intent')" group>
-                            <SegmentedControl full-width :options="intentOptions" :model-value="draft.dropped" :disabled="readOnly || saving" data-fs-field="intent" @update:model-value="(value) => update({dropped: value === true})" />
+                            <div class="flex min-h-[var(--control-h-md)] items-center" data-fs-field="intent">
+                                <Switch
+                                    :model-value="!draft.dropped"
+                                    :label="text('timeline.drawer.keepTracking')"
+                                    :disabled="readOnly || saving"
+                                    @update:model-value="(active: boolean) => update({dropped: !active})"
+                                />
+                            </div>
                         </Field>
                         <Field :label="text('timeline.drawer.interval')" :error="parsedInterval === 'invalid' ? text('ledger.intervalPlaceholder') : ''">
                             <div class="flex items-center gap-2">
@@ -387,7 +436,22 @@ const addRelated = (id: string): void => {
                 </div>
 
                 <!-- 节点 -->
-                <div v-show="tab === 'nodes'" class="flex flex-col gap-4" data-fs-pane="nodes">
+                <div ref="nodesPane" v-show="tab === 'nodes'" class="flex flex-col gap-4" data-fs-pane="nodes">
+                    <div class="fs-subhead" data-fs-nodes-head>
+                        <button
+                            type="button"
+                            class="fs-back nb-ui-focus-ring"
+                            data-fs-back-props
+                            @click="goTab('props', true)"
+                        >
+                            <span class="i-lucide-arrow-left size-3.5 shrink-0" aria-hidden="true" />
+                            <span>{{ text("timeline.drawer.tabProps") }}</span>
+                        </button>
+                        <span class="text-[length:var(--text-xs)] text-[var(--text-muted)]" aria-hidden="true">/</span>
+                        <span class="text-[length:var(--text-sm)] font-[var(--weight-strong)] text-[var(--text-main)]">{{ text("timeline.drawer.tabNodes") }}</span>
+                        <span class="fs-drill-count tabular-nums">{{ sortedNodes.length }}</span>
+                    </div>
+
                     <div class="flex flex-wrap items-center gap-1.5" role="listbox" :aria-label="text('timeline.drawer.tabNodes')" data-fs-node-strip>
                         <button
                             v-for="node in sortedNodes"
@@ -421,8 +485,8 @@ const addRelated = (id: string): void => {
                             <span class="min-w-0 flex-1">{{ text("timeline.drawer.derived") }}</span>
                             <Button v-if="currentNode.editableTarget.ownerKind === 'entry'" size="xs" variant="secondary" data-fs-open-source @click="emit('open-entry', currentNode.editableTarget.ownerId)">{{ text("timeline.drawer.openSource") }}</Button>
                         </div>
-                        <Field v-if="selectedNode === NEW" :label="text('timeline.drawer.mount')" group>
-                            <SegmentedControl full-width :options="mountOptions" :model-value="nodeDraft.mount" :disabled="saving" data-fs-node-mount @update:model-value="(value) => updateNode({mount: value as 'beat' | 'outline'})" />
+                        <Field v-if="selectedNode === NEW" :label="text('timeline.drawer.mount')" :description="beats.length === 0 ? text('timeline.drawer.noBeats') : ''" group>
+                            <ChoiceGroup full-width :options="mountOptions" :model-value="nodeDraft.mount" :disabled="saving" data-fs-node-mount @update:model-value="(value) => updateNode({mount: value as 'beat' | 'outline'})" />
                         </Field>
                         <template v-if="selectedNode === NEW && nodeDraft.mount === 'beat'">
                             <Field :label="text('timeline.drawer.beat')">
@@ -501,6 +565,77 @@ const addRelated = (id: string): void => {
 </template>
 
 <style scoped>
+.fs-drill-card {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-panel);
+    background: var(--panel-surface);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout);
+}
+.fs-drill-card:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-hover);
+}
+.fs-drill-icon {
+    display: flex;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+}
+.fs-drill-count {
+    display: inline-flex;
+    min-width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+}
+.fs-subhead {
+    display: flex;
+    min-height: 30px;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 8px;
+    border-bottom: var(--border-w) solid var(--divider);
+}
+.fs-back {
+    display: inline-flex;
+    min-height: 28px;
+    align-items: center;
+    gap: 4px;
+    margin-left: -6px;
+    padding: 2px 6px;
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+.fs-back:hover,
+.fs-back:focus-visible {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
 .fs-chip {
     display: inline-flex;
     max-width: 100%;

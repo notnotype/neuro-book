@@ -3,7 +3,7 @@
  */
 
 import {GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
-import {barOfRef, barRef, findTreeNode, isContainerAnchor, openPanelAtEdge, panelRef, REGION_ORIENTATION, removeTab, setActiveContainer, setContainerEntries, setSiblingShares, tabKey, treeLeaves} from "@notnotype/nb-workbench-layout";
+import {barOfRef, barRef, findTab, findTreeNode, isContainerAnchor, openPanelAtEdge, panelRef, REGION_ORIENTATION, removeTab, setActiveContainer, setContainerEntries, setSiblingShares, tabKey, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {GridExtent, GridOrientation} from "@notnotype/nb-layout";
 import type {LayoutBar, LayoutDoc, LayoutEdgeTarget, PanelName, PanelRecord} from "@notnotype/nb-workbench-layout";
 
@@ -57,16 +57,43 @@ function homesOf(viewIds: ReadonlyArray<string>, catalog: ViewCatalog, container
         .sort(byOrder);
 }
 
-/** 一个区域第一次生成时的容器：入口顺序按容器的 (order, key)，容器里的视图按 (order, id)。 */
+/** 一个区域第一次生成时的容器：入口顺序按容器的 (order, key)，容器里的视图按 (order, id)。声明 `defaultPlaced: false` 的视图默认不占席位。 */
 function regionPlan(region: PanelName, catalog: ViewCatalog, containers: ContainerCatalog): ReadonlyArray<{readonly container: string; readonly views: ReadonlyArray<string>}> {
     const groups = new Map<string, {readonly home: ViewHome; readonly views: string[]}>();
-    for (const {viewId, home} of homesOf([...catalog.keys()], catalog, containers)) {
+    const defaultIds = [...catalog.keys()].filter((id) => catalog.get(id)?.defaultPlaced !== false);
+    for (const {viewId, home} of homesOf(defaultIds, catalog, containers)) {
         if (home.location !== region) continue;
         const group = groups.get(home.container) ?? {home, views: []};
         group.views.push(viewId);
         groups.set(home.container, group);
     }
     return [...groups.values()].sort((left, right) => byOrder(left.home, right.home)).map((group) => ({container: group.home.container, views: group.views}));
+}
+
+/**
+ * 把尚未放进文档的一个视图新建为 `region` 里 `container` 的最后一个分节（按需打开 `defaultPlaced: false` 的视图，或场景模式临时投影）。
+ * 容器若是第一次进入这个区域，同步挂到区域锚 `entries` 的末尾；不切换当前容器也不改区域显隐，由调用方按需揭示。
+ * 给了 `before`（同一个容器里一个分节的面板 id）时插在它前面。
+ */
+export function openNewViewSection(doc: LayoutDoc, viewId: string, region: PanelName, container: string, catalog?: ViewCatalog, before?: string): {readonly ok: true; readonly doc: LayoutDoc; readonly panel: string} | {readonly ok: false; readonly code: "not-found" | "rejected"; readonly message: string} {
+    const last = sectionLanding(doc, region, container);
+    const target = last === null || before === undefined ? last : {kind: "split" as const, panel: before, edge: REGION_ORIENTATION[region] === "vertical" ? "top" as const : "left" as const};
+    const anchor = regionAnchor(doc, region);
+    if (target === null || anchor === null) return {ok: false, code: "not-found", message: `Not found: ${region}`};
+    const policy = {...createLayoutPolicy(), newId: (kind: "panel" | "branch"): string => freeId(doc, kind === "branch" ? regionBranchBase(region) : sectionIdBase(viewId))};
+    const id = freeId(doc, sectionIdBase(viewId));
+    const tab = {kind: "view" as const, viewId};
+    const collapsed = catalog !== undefined && startsCollapsed(catalog, viewId, region);
+    const panel: PanelRecord = {role: "tool", tabs: [tab], active: tabKey(tab), container, ...(collapsed ? {collapsed: true} : {})};
+    const opened = openPanelAtEdge(doc, {id, panel, target}, policy);
+    if (!opened.ok) return {ok: false, code: "rejected", message: opened.message};
+    let next = catalog === undefined ? opened.doc : weighSection(doc, opened.doc, id, catalog);
+    const entries = next.panels[anchor]?.entries ?? [];
+    if (!entries.includes(container)) {
+        const listed = setContainerEntries(next, anchor, [...entries, container]);
+        if (listed.ok) next = listed.doc;
+    }
+    return {ok: true, doc: settleContainers(next), panel: id};
 }
 
 /**
@@ -136,6 +163,8 @@ const RETIRED_VIEWS: readonly string[] = [
     "nbook.bots.chat",
     // 并进消息视图的会话列表；消息视图也用 `replaces` 点名它，这里兜住 Agent 插件没启用的窗口。
     "nbook.agent.sessions",
+    // 并进消息视图的“外部 Agent”视图。
+    "nbook.agent.external-chats",
 ];
 
 function retireReplacedViews(doc: LayoutDoc, catalog: ViewCatalog): LayoutDoc {
@@ -182,16 +211,8 @@ function rehomeViews(doc: LayoutDoc, catalog: ViewCatalog, containers: Container
         const used = Object.values(doc.panels).some((panel) => panel.container === old || panel.entries?.includes(old) === true);
         return home === null || home.container === old || !used ? [] : [[old, home.container] as const];
     }));
-    if (renamed.size === 0) return {doc, rehomed: new Set()};
-    const nameOf = (container: string): string => renamed.get(container) ?? container;
-    const panels = Object.fromEntries(Object.entries(doc.panels).map(([id, panel]): [string, PanelRecord] => [id, {
-        ...panel,
-        ...(panel.container === undefined ? {} : {container: nameOf(panel.container)}),
-        ...(panel.entries === undefined ? {} : {entries: [...new Set(panel.entries.map(nameOf))]}),
-        ...(panel.activeContainer === undefined || panel.activeContainer === null ? {} : {activeContainer: nameOf(panel.activeContainer)}),
-        ...(panel.rail === undefined ? {} : {rail: Object.fromEntries(Object.entries(panel.rail).map(([container, intent]) => [nameOf(container), intent]))}),
-    }]));
-    return {doc: {...doc, panels}, rehomed: new Set(renamed.values())};
+    const next = [...renamed].reduce((current, [from, to]) => renameContainer(current, from, to), doc);
+    return {doc: next, rehomed: new Set(renamed.values())};
 }
 
 /**
@@ -205,6 +226,45 @@ function landingOf(doc: LayoutDoc, region: PanelName, container: string, viewId:
         if (after !== undefined) return {kind: "split", panel: after.panel, edge: REGION_ORIENTATION[region] === "vertical" ? "top" : "left"};
     }
     return sectionLanding(doc, region, container);
+}
+
+/**
+ * 声明 `defaultPlaced: false` 的视图写了同一个声明的容器时，容器一有成员就一起落位（views.md 输出 26）：打开其中一个，看到的是整个容器。
+ * 按 `order` 插进容器，不是一律排在最后。先开的那个比容器的声明早（旧布局里在自己的隐式容器里）时，那个隐式容器原地改成声明的：
+ * 入口、大小、一起待着的视图都不动。没有改动时返回原对象。
+ */
+export function placeContainerMates(original: LayoutDoc, catalog: ViewCatalog, containers: ContainerCatalog): LayoutDoc {
+    let doc = original;
+    const onDemand = homesOf([...catalog.keys()].filter((id) => catalog.get(id)?.defaultPlaced === false && containers.has(catalog.get(id)?.container ?? "")), catalog, containers);
+    for (const {viewId, home} of onDemand) {
+        const implicit = `${IMPLICIT_CONTAINER_PREFIX}${viewId}`;
+        if (containerRegion(doc, home.container) === null && containerRegion(doc, implicit) !== null) doc = renameContainer(doc, implicit, home.container);
+    }
+    for (const {viewId, home, order} of onDemand) {
+        if (findTab(doc, viewKey(viewId)) !== null) continue;
+        const region = containerRegion(doc, home.container);
+        if (region === null) continue;
+        const after = regionSections(doc, region).find((section) => section.container === home.container && section.viewId !== null && catalog.get(section.viewId)?.container === home.container && (catalog.get(section.viewId)?.order ?? 0) > order);
+        const placed = openNewViewSection(doc, viewId, region, home.container, catalog, after?.panel);
+        if (placed.ok) doc = placed.doc;
+    }
+    return doc;
+}
+
+/** 把一个容器换成另一个 id：分节、入口的位置、当前容器与侧轨意图都跟着改，只剩入口顺序里的 id 时也换。 */
+function renameContainer(doc: LayoutDoc, from: string, to: string): LayoutDoc {
+    const panels = Object.fromEntries(Object.entries(doc.panels).map(([id, panel]) => {
+        if (panel.container === from) return [id, {...panel, container: to}];
+        if (panel.entries?.includes(from) !== true) return [id, panel];
+        const {[from]: intent, ...rail} = panel.rail ?? {};
+        return [id, {
+            ...panel,
+            entries: panel.entries.filter((entry) => entry !== to).map((entry) => (entry === from ? to : entry)),
+            ...(panel.activeContainer === from ? {activeContainer: to} : {}),
+            ...(panel.rail === undefined ? {} : {rail: intent === undefined ? rail : {...rail, [to]: intent}}),
+        }];
+    }));
+    return {...doc, panels};
 }
 
 /** 读入归整搬受限视图时新建的面板与分支：id 和补位一样由视图与区域定（`freeId`），每次重算同一个。 */
@@ -245,11 +305,11 @@ function weighSection(before: LayoutDoc, after: LayoutDoc, added: string, catalo
  * 区域不用容器（锚上有标签）的文档不补：那种记录读不进来（`fitsSkeleton`），这里只会遇到默认布局与合骨架的记录。
  */
 export function reconcileViews(original: LayoutDoc, catalog: ViewCatalog, containers: ContainerCatalog = NO_CONTAINERS): LayoutDoc {
-    // 先摘掉被取代的旧视图、把旧记录里违反位置限制的受限视图分离出来（views.md 输出 22），再补缺的：不然没有缺失视图时直接返回，这两样永远留着。
+    // 先摘掉被取代的旧视图、把旧记录里违反位置限制的受限视图分离出来（views.md 输出 22）、把后来写了容器的迁过去、同容器按需落位的补齐（输出 26），再补缺的：不然没有缺失视图时直接返回，这几样永远不做。
     const {doc: homed, rehomed} = rehomeViews(retireReplacedViews(original, catalog), catalog, containers);
-    const doc = settlePlacements(homed, catalog, placementPolicy);
+    const doc = placeContainerMates(settlePlacements(homed, catalog, placementPolicy), catalog, containers);
     const present = new Set(Object.values(doc.panels).flatMap((panel) => panel.tabs.map(tabKey)));
-    const missing = homesOf([...catalog.keys()].filter((id) => !present.has(viewKey(id))), catalog, containers);
+    const missing = homesOf([...catalog.keys()].filter((id) => !present.has(viewKey(id)) && catalog.get(id)?.defaultPlaced !== false), catalog, containers);
     if (missing.length === 0) return doc === original ? doc : settleContainers(doc);
     let next = doc;
     /** 这一次才出现的容器，按区域：补完分节之后按 (order, key) 排进入口顺序。 */

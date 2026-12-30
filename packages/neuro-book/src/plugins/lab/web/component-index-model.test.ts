@@ -5,7 +5,7 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {buildLabIndex, matchesLabQuery} from "./component-index-model";
+import {buildLabIndex, deriveDisplayMode, matchesLabQuery} from "./component-index-model";
 import type {LabComponentEntry} from "./component-index-model";
 
 const doc = (frontmatter: string, body = "") => `---\n${frontmatter}\n---\n${body}`;
@@ -156,6 +156,10 @@ describe("Lab 组件索引", () => {
         expect(warnings[0]).toContain("ModelPicker 重名");
         expect(warnings[1]).toContain("SharedArmDraft 重名");
         expect(warnings[1]).toContain("drafts/w00076-t14/r1-b/SharedArmDraft");
+    });
+
+    it("主画布工作流运行页 WorkflowRunPage 推导为 fill 撑满画布模式", () => {
+        expect(deriveDisplayMode("WorkflowRunPage")).toBe("fill");
     });
 });
 

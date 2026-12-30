@@ -5,7 +5,7 @@
  */
 import {ref} from "vue";
 
-import {Badge, Button, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Badge, Button, ChoiceGroup, FilterBar, Input} from "@notnotype/nb-ui/components";
 
 import {DECISIONS, LEDGER_ROWS, SECRET_MATRIX} from "./samples";
 
@@ -44,13 +44,20 @@ const PEOPLE = ["彗", "星瑕", "星瑾"] as const;
             </header>
             <div class="tb-body">
                 <div class="tb-filters">
-                    <SegmentedControl
-                        size="sm"
-                        aria-label="伏笔状态"
-                        :model-value="ledgerSeg"
-                        :options="[{value: 'active', label: '进行中', count: 4}, {value: 'attention', label: '需关注', count: 2}, {value: 'dropped', label: '已放弃', count: 1}, {value: 'all', label: '全部', count: 6}]"
-                        @update:model-value="(v) => (ledgerSeg = String(v))"
-                    />
+                    <div class="min-w-0 flex-1">
+                        <FilterBar
+                            size="sm"
+                            aria-label="伏笔状态"
+                            :model-value="ledgerSeg"
+                            :options="[
+                                {value: 'active', label: '进行中', count: 4, iconClass: 'i-lucide-flame'},
+                                {value: 'attention', label: '需关注', count: 2, iconClass: 'i-lucide-alert-circle'},
+                                {value: 'dropped', label: '已放弃', count: 1, iconClass: 'i-lucide-archive'},
+                                {value: 'all', label: '全部', count: 6, iconClass: 'i-lucide-layers'},
+                            ]"
+                            @update:model-value="(v) => (ledgerSeg = String(v))"
+                        />
+                    </div>
                 </div>
                 <div class="tb-ledger">
                     <div class="tb-ledger__head">
@@ -89,7 +96,7 @@ const PEOPLE = ["彗", "星瑕", "星瑾"] as const;
                                         <span>关联：{{ row.linkedRefs.join("、") }}</span>
                                         <span v-if="row.monitoredObjects.length"> · 敏感物件：{{ row.monitoredObjects.join("、") }}</span>
                                     </div>
-                                    <SegmentedControl
+                                    <ChoiceGroup
                                         size="sm"
                                         aria-label="节点角色"
                                         :model-value="nodeRole"
@@ -120,13 +127,20 @@ const PEOPLE = ["彗", "星瑕", "星瑾"] as const;
             </header>
             <div class="tb-body">
                 <div class="tb-filters">
-                    <SegmentedControl
-                        size="sm"
-                        aria-label="秘密筛选"
-                        :model-value="secretSeg"
-                        :options="[{value: 'all', label: '全部', count: 4}, {value: 'readerOnly', label: '只有读者知道', count: 0}, {value: 'readerUnaware', label: '读者还不知道', count: 2}, {value: 'unplanned', label: '没排怎么揭', count: 1}]"
-                        @update:model-value="(v) => (secretSeg = String(v))"
-                    />
+                    <div class="min-w-0 flex-1">
+                        <FilterBar
+                            size="sm"
+                            aria-label="秘密筛选"
+                            :model-value="secretSeg"
+                            :options="[
+                                {value: 'all', label: '全部', count: 4, iconClass: 'i-lucide-layers'},
+                                {value: 'readerOnly', label: '只有读者知道', count: 0, iconClass: 'i-lucide-eye'},
+                                {value: 'readerUnaware', label: '读者还不知道', count: 2, iconClass: 'i-lucide-eye-off'},
+                                {value: 'unplanned', label: '没排怎么揭', count: 1, iconClass: 'i-lucide-help-circle'},
+                            ]"
+                            @update:model-value="(v) => (secretSeg = String(v))"
+                        />
+                    </div>
                     <Button size="sm" variant="ghost">选要看的人 (3/5)</Button>
                 </div>
                 <div class="tb-matrix">
@@ -153,7 +167,7 @@ const PEOPLE = ["彗", "星瑕", "星瑾"] as const;
                             </button>
                             <div v-if="activePop === `${row.id}:${p}`" class="tb-popover tb-popover--left nb-ui-popover-surface">
                                 <div class="tb-pop-title">{{ p }} × {{ row.name }}</div>
-                                <SegmentedControl
+                                <ChoiceGroup
                                     size="sm"
                                     aria-label="知情程度"
                                     :model-value="knowDegree"

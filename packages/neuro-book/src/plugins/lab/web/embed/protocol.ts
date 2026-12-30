@@ -23,6 +23,22 @@ export type LabEmbedCommand =
         readonly embedId: string;
         readonly x: number;
         readonly y: number;
+    }
+    | {
+        /** 评审板组件引用小芯片触发或更新内部元素聚光高亮；selector 为空串或 null 时清除高亮。 */
+        readonly type: "nb-lab:highlight";
+        readonly embedId?: string;
+        readonly requestId?: string;
+        readonly selector: string | null;
+        readonly label?: string;
+        readonly pinned?: boolean;
+        readonly scrollIntoView?: boolean;
+        readonly scale?: number;
+    }
+    | {
+        /** 清除当前聚光高亮层。 */
+        readonly type: "nb-lab:clear-highlight";
+        readonly embedId?: string;
     };
 
 export type LabEmbedErrorKind = "not-found" | "blocked" | "no-fixture" | "load-failed" | "runtime-error";
@@ -73,4 +89,11 @@ export type LabEmbedEvent =
         readonly type: "nb-lab:probe-result";
         readonly embedId: string;
         readonly node: LabEmbedProbeNode | null;
+    }
+    | {
+        /** 响应父页 `nb-lab:highlight` 的选择器匹配计数（0 表示当前舞台未找到匹配可见元素）。 */
+        readonly type: "nb-lab:highlight-result";
+        readonly embedId: string;
+        readonly requestId?: string;
+        readonly matchedCount: number;
     };

@@ -96,6 +96,17 @@ async function pickFilter(testId: string): Promise<void> {
         click("[data-discover-filter-trigger]");
         await vi.waitFor(() => expect(one("[data-discover-filter-panel]")).not.toBeNull());
     }
+    if (testId.startsWith("discover-sort-")) {
+        const value = testId.slice("discover-sort-".length);
+        const trigger = one<HTMLElement>("[data-discover-sort]");
+        expect(trigger, "[data-discover-sort]").not.toBeNull();
+        trigger!.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await vi.waitFor(() => expect(one(`[role="option"][data-value="${value}"]`)).not.toBeNull());
+        const option = one<HTMLElement>(`[role="option"][data-value="${value}"]`)!;
+        option.focus();
+        option.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        return;
+    }
     click(`[data-testid="${testId}"]`);
 }
 
@@ -190,7 +201,10 @@ describe("条件芯片", () => {
         const ids = (prefix: string): string[] => all(`[data-testid^="${prefix}"]`).map((option) => option.getAttribute("data-testid")!.slice(prefix.length));
         expect(ids("discover-serial-")).toEqual(["__all__", "ongoing", "completed", "hiatus", "dropped"]);
         expect(ids("discover-ai-")).toEqual(["__all__", "human", "ai_assisted", "ai_generated"]);
-        expect(ids("discover-sort-")).toEqual(["updated", "newest", "words"]);
+        const sortTrigger = one<HTMLElement>("[data-discover-sort]")!;
+        sortTrigger.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await vi.waitFor(() => expect(all('[role="option"]')).toHaveLength(3));
+        expect(all('[role="option"]').map((option) => option.getAttribute("data-value"))).toEqual(["updated", "newest", "words"]);
     });
 
     it("窄屏用抽屉装同一份筛选，页脚的“查看 N 部”收起它", async () => {

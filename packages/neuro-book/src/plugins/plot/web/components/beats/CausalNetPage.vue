@@ -177,7 +177,7 @@ const isReadonly = computed(() => readonlyReason.value !== null);
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    background: var(--bg-main);
+    background: var(--panel-surface);
     color: var(--text-main);
 }
 

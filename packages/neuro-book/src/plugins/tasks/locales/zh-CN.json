@@ -2,6 +2,7 @@
     "views": {
         "list": {
             "title": "后台任务",
+            "stripRunning": "{{count}} 运行中",
             "actions": {
                 "nbook": {
                     "tasks": {
@@ -68,12 +69,17 @@
         "stop": "停止",
         "stopping": "正在停止",
         "more": "另有 {{count}} 件没有列出",
-        "elsewhere": "其他项目还有 {{count}} 件在运行"
+        "elsewhere": "其他项目还有 {{count}} 件在运行",
+        "loading": "正在读取后台任务",
+        "loadFailed": "无法读取后台任务",
+        "reload": "重试",
+        "showAll": "显示全部项目"
     },
     "outcome": {
         "succeeded": "完成",
         "cancelled": "已取消",
-        "interrupted": "已中断"
+        "interrupted": "已中断",
+        "failed": "失败"
     },
     "time": {
         "yesterday": "昨天"

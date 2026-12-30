@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>方案一底座 · 2 红框 2 橙框局部精雕自由设计 4 席盲评 R3</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1520px;margin:0 auto;padding:16px 20px 32px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 12px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.hint{font-size:12.5px;color:var(--muted)}
+.stage{position:relative;display:grid;min-height:860px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .06s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="chat-classic-r3-pick"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="s1:方案一（书房纸签印章模型标 + 气泡底单行轻脚条与原位展开）|s2:方案二（三格刻度模型标 + 气泡内双行零图标全量脚栏）|s3:方案三（双腔微铭牌模型标 + 气泡外单行文件胶囊与可展抽屉）|s4:方案四（微铭牌 + 5 格改动定位折页 + 三色 Token 构成微条）|fuse:融合几份局部长处（我在附言写哪块用哪份）"
+  data-nbdev-label="四套全部锁定「方案一经典双左齐」底座，集中重做你标注的 2 处红框（模型标 + 改动文件/用量区）并精雕 2 处橙框（顶头 + Composer），定哪一套或怎么挑块融合？">
+  <h2>方案一底座 · 2 红框 2 橙框局部精雕自由设计 · 4 席盲评 R3</h2>
+  <p class="desc" data-nbdev-desc>
+    严格守住你锁定的<strong>方案一双气泡左齐底座</strong>，集中火力重做两处红框（<strong>红框 1 模型与思考档呈现</strong>、<strong>红框 2 改动文件与用量区彻底告别图标汤与贴边裁切</strong>）并打磨两处橙框（<strong>顶头与 Composer 质感</strong>）。
+    四套均在 <code>srcdoc</code> 沙箱 0 报错验证、支持 <code>380/420/520/920</code> 宽与亮暗色，按 <span class="kbd">1</span>–<span class="kbd">4</span> 0ms 瞬切对比（可点击用量区体验展开明细）。
+  </p>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换盲评方案">
+    <button type="button" class="btn on" data-tab="s1">方案一 · 纸签印章与单行脚条 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="s2">方案二 · 气泡内双行零图标脚栏 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="s3">方案三 · 双腔微铭牌与外置胶囊 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="s4">方案四 · 定位折页与三色构成条 <span class="kbd">4</span></button>
+  </div>
+  <span class="hint">按 1–4 瞬切；建议重点点开各版用量明细、对比 380/420 窄栏与暗色表现</span>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="s1">
+    <div class="pane-head">
+      <h3>方案一 · 书房纸签印章模型标 + 气泡底单行轻脚条（点开原位展开缓存/输入/输出占比）</h3>
+      <span class="sub">模型名改为浅底小纸签配「低/中/高」印章；文件增减与耗时/总 token/费用一行收齐在气泡底沿，380 宽零裁切</span>
+    </div>
+    <div data-nbdev-embed="s1.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="s2">
+    <div class="pane-head">
+      <h3>方案二 · 三格思考刻度模型标 + 气泡内双行零图标全量脚栏（六项指标直显无图标汤）</h3>
+      <span class="sub">模型标可点换模重答；气泡底上行可点文件条、下行纯文字左右对仗常驻全部六项指标，与 Composer 底栏同构</span>
+    </div>
+    <div data-nbdev-embed="s2.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="s3">
+    <div class="pane-head">
+      <h3>方案三 · 双腔微铭牌模型标 + 气泡外单行文件胶囊与零噪可展抽屉</h3>
+      <span class="sub">现代工具级精密双腔铭牌（模型名 | 3 格思考表）；气泡外独立轻量文件胶囊配极简指标，点开看明细抽屉</span>
+    </div>
+    <div data-nbdev-embed="s3.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="s4">
+    <div class="pane-head">
+      <h3>方案四 · 印章微铭牌 + 5 格增删比例定位折页 + 三色 Token 构成微条</h3>
+      <span class="sub">改动条自带 5 点增删比例与「定位 ↗」，下方三色微条一眼看清缓存/输入/输出构成，点开看完整账单</span>
+    </div>
+    <div data-nbdev-embed="s4.html" data-height="840" data-min-height="760"></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = btns.map(b => b.dataset.tab);
+  function show(id) {
+    btns.forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+    panes.forEach(p => {
+      const front = p.dataset.pane === id;
+      p.classList.toggle('is-front', front);
+      p.classList.toggle('is-back', !front);
+    });
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) show(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

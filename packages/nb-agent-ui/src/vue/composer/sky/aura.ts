@@ -1,8 +1,9 @@
 /**
  * 思考星空漫出底部的那一层：垫在整张浮层的字下面，和滑杆背后的仪器（三套场景）共用一个时钟、同一颗主星。
  *
- * 逐级递进：关与低什么都不画；中只有主星上方一抹微光；高的星云漫上来，边上有几枚细星；极高整张浮层在星图里，星尘沿四缘慢慢走；
- * 最高档全开，落位时一道发丝光波从主星荡过整张浮层。字在上面，所以亮的东西都放在四缘和字够不着的空处，中间只留极淡的底。
+ * 逐级递进：关与低什么都不画；中只有主星上方一抹微光；高的边上有几枚细星；极高起星尘沿四缘慢慢走；最高档全开，落位时一道发丝光波从
+ * 主星荡过整张浮层。缺省华丽的都收在滑杆底座与窄窄的四缘，列表的字底下最后统一再擦淡一遍（`paintHush`），三套画都不用各自躲字；
+ * 用户打开“华丽漫溢”（`lush`）时星云漫过整张浮层、不擦淡。两种只差 `SPREADS` 里的数，何时画、何时停都一样。
  */
 
 import {TAU, clamp, css, lerp, mask, mix, mod, ramp, seeded, tiledNoise} from "./math";
@@ -34,12 +35,17 @@ const WAVE_LIFE = 2.1;
 /** 星轨聚能的能量先沿轨道冲过来再炸开，光波跟着晚。 */
 const WAVE_DELAY: Readonly<Record<ComposerThinkingStyle, number>> = {armillary: 0, "star-river": 0.24, eclipse: 0.05};
 
+/** 漫出多少：`side` 是两侧星云的宽，`rise` 是贴底那张的高，`base` 是中间的底。 */
+type Spread = {readonly base: number; readonly side: number; readonly rise: number; readonly lift: number; readonly horizon: number; readonly dust: readonly [number, number, number]; readonly motes: readonly [number, number]; readonly quiet: number; readonly hush: boolean};
+const TIDY: Spread = {base: 0.06, side: 26, rise: 44, lift: 10, horizon: 18, dust: [14, 12, 8], motes: [50, 84], quiet: 18, hush: true};
+const LUSH: Spread = {base: 0.16, side: 52, rise: 92, lift: 22, horizon: 52, dust: [18, 46, 30], motes: [70, 120], quiet: 38, hush: false};
+
 type Star = {readonly x: number; readonly y: number; readonly radius: number; readonly need: number; readonly phase: number; readonly four: boolean; readonly gold: boolean};
 type Mote = {readonly at: number; readonly inset: number; readonly radius: number; readonly pace: number; readonly phase: number; readonly need: number};
 type Wave = {readonly radius: number; readonly alpha: number; readonly squash: number};
 
 /** 星云：低的一张只贴着底部往上化开；高的一张沿两侧与顶边漫上去，中间让给字。低分辨率画，放大后正好是柔的。 */
-function paintVeil(inks: Inks, width: number, height: number, rail: number, tall: boolean): HTMLCanvasElement {
+function paintVeil(inks: Inks, width: number, height: number, rail: number, tall: boolean, spread: Spread): HTMLCanvasElement {
     const scale = 1 / 3;
     const w = Math.round(width * scale);
     const h = Math.round(height * scale);
@@ -58,8 +64,8 @@ function paintVeil(inks: Inks, width: number, height: number, rail: number, tall
                 let share: number;
                 if (tall) {
                     const side = Math.min(px, width - px) + warp * 34;
-                    share = clamp(0.16 + 0.84 * Math.exp(-((Math.max(0, side) / 52) ** 2)) + 0.12 * Math.exp(-((py / 46) ** 2)), 0, 1) * ramp(up, -34, 40);
-                } else share = Math.exp(-((Math.max(0, up + warp * 60) / 92) ** 1.7)) * ramp(up, -44, 6);
+                    share = clamp(spread.base + (1 - spread.base) * Math.exp(-((Math.max(0, side) / spread.side) ** 2)) + 0.12 * Math.exp(-((py / 46) ** 2)), 0, 1) * ramp(up, -34, 40);
+                } else share = Math.exp(-((Math.max(0, up + warp * 60) / spread.rise) ** 1.7)) * ramp(up, -44, 6);
                 // 山脊噪声拧出细丝：只有团块的话，亮底上看着像水渍。
                 const thread = (1 - Math.abs(noise(nx * 1.7 + warp * 2.6, ny * 2.1 + 17, 64, 3) * 2 - 1)) ** 5;
                 const density = share * (inks.dark ? 0.72 * ramp(body, 0.32, 0.8) + 0.4 * thread * ramp(body, 0.28, 0.6) : 0.5 * ramp(body, 0.24, 0.9) + 0.3 * thread * ramp(body, 0.3, 0.66));
@@ -74,6 +80,19 @@ function paintVeil(inks: Inks, width: number, height: number, rail: number, tall
     });
 }
 
+/** 列表的下沿离控件顶边多远：浮层底舱的上内边距。 */
+const FOOT_PAD = 12;
+/** 擦淡列表底下那一片的蒙版：两侧各留一条窄边，底部在滑杆底座上方化开。 */
+function paintHush(width: number, height: number, floor: number): HTMLCanvasElement {
+    return sheet(width, height, (context) => {
+        context.fillStyle = addStops(context.createLinearGradient(0, 0, width, 0), [[4 / width, mask(0)], [14 / width, mask(1)], [1 - 14 / width, mask(1)], [1 - 4 / width, mask(0)]]);
+        context.fillRect(0, 0, width, height);
+        context.globalCompositeOperation = "destination-in";
+        context.fillStyle = addStops(context.createLinearGradient(0, 0, 0, height), [[0, mask(0)], [4 / height, mask(1)], [floor / height, mask(1)], [(floor + 16) / height, mask(0)]]);
+        context.fillRect(0, 0, width, height);
+    });
+}
+
 /** 四芒星：腰细，尖端自己收得住。 */
 function star4(context: Context, x: number, y: number, radius: number): void {
     const w = radius * 0.16;
@@ -85,7 +104,7 @@ function star4(context: Context, x: number, y: number, radius: number): void {
 }
 
 /** 亮星只落在四缘和底部上方的空处：左右各让出一条窄边，行里的字碰不到。 */
-function strewStars(width: number, rail: number): Star[] {
+function strewStars(width: number, rail: number, spread: Spread): Star[] {
     const random = seeded(5209);
     const stars: Star[] = [];
     const put = (count: number, need: number, small: number, large: number, place: () => readonly [number, number], four: boolean): void => {
@@ -98,16 +117,16 @@ function strewStars(width: number, rail: number): Star[] {
         }
     };
     const margin = (from: number, to: number) => (): readonly [number, number] => [random() < 0.5 ? lerp(3.5, 9, random()) : width - lerp(3.5, 9, random()), lerp(from, to, random())];
-    const horizon = (rise: number) => (): readonly [number, number] => [lerp(10, width - 10, random()), rail - 22 - random() * rise];
+    const horizon = (rise: number) => (): readonly [number, number] => [lerp(10, width - 10, random()), rail - spread.lift - random() * rise];
     const anywhere = (): readonly [number, number] => [lerp(6, width - 6, random()), lerp(8, rail - 40, random())];
     put(4, 2, 0.45, 0.7, horizon(10), false);
     put(5, 3, 2.4, 3.6, horizon(12), true);
     put(4, 3, 1.9, 2.8, margin(rail * 0.45, rail - 40), true);
-    put(18, 3, 0.4, 0.8, horizon(52), false);
+    put(spread.dust[0], 3, 0.4, 0.8, horizon(spread.horizon), false);
     put(8, 4, 2, 3.4, margin(56, rail - 40), true);
-    put(46, 4, 0.35, 0.7, anywhere, false);
+    put(spread.dust[1], 4, 0.35, 0.7, anywhere, false);
     put(4, 5, 2.6, 4, margin(50, rail - 40), true);
-    put(30, 5, 0.35, 0.75, anywhere, false);
+    put(spread.dust[2], 5, 0.35, 0.75, anywhere, false);
     return stars;
 }
 
@@ -137,24 +156,26 @@ export type SkyAura = {
     draw(): void;
 };
 
-export function createAura(context: Context, host: Element, layout: AuraLayout, style: ComposerThinkingStyle): SkyAura {
+export function createAura(context: Context, host: Element, layout: AuraLayout, style: ComposerThinkingStyle, lush = false): SkyAura {
+    const spread = lush ? LUSH : TIDY;
     const {panelWidth: W, panelHeight: H, ratio} = layout;
     const inks = readSkyInks(host, TOKENS[style]);
     const Y = layout.top + RAIL;
     const stage = levelCurve(layout.levels, STAGE);
     const xAt = (place: number): number => layout.left + layout.start + layout.column * place;
     const key = `${style} ${String(W)} ${String(H)} ${String(Y)} ${JSON.stringify(inks)}`;
-    const veil = (tall: boolean): HTMLCanvasElement => keptSheet(`aura ${String(tall)} ${key}`, () => paintVeil(inks, W, H, Y, tall));
-    const stars = strewStars(W, Y);
+    const veil = (tall: boolean): HTMLCanvasElement => keptSheet(`aura ${String(tall)} ${String(lush)} ${key}`, () => paintVeil(inks, W, H, Y, tall, spread));
+    const hush = !spread.hush ? null : keptSheet(`hush ${String(W)} ${String(H)} ${String(Y)}`, () => paintHush(W, H, layout.top - FOOT_PAD));
+    const stars = strewStars(W, Y, spread);
     const rim = rimPath(W, H);
     const random = seeded(887);
-    const motes = Array.from({length: 120}, (_, index): Mote => ({at: random(), inset: 3 + (random() + random()) * 8, radius: 0.32 + random() ** 3 * 0.75, pace: 0.7 + random() * 0.6, phase: random() * TAU, need: index < 70 ? 4 : 5}));
+    const motes = Array.from({length: spread.motes[1]}, (_, index): Mote => ({at: random(), inset: 3 + (random() + random()) * 8, radius: 0.32 + random() ** 3 * 0.75, pace: 0.7 + random() * 0.6, phase: random() * TAU, need: index < spread.motes[0] ? 4 : 5}));
     const light: GlobalCompositeOperation = inks.dark ? "lighter" : "source-over";
     /** 亮色靠颜料，暗色靠光：同一笔在两边要的浓淡不同。 */
     const tone = (onLight: number, onDark: number): number => (inks.dark ? onDark : onLight);
 
     /** 会走动的亮星经过字底下时自己隐去：只在两侧窄边与底部上方的空处亮。 */
-    const quiet = (x: number, y: number): number => Math.max(ramp(Math.abs(x - W / 2), W / 2 - 18, W / 2 - 10), ramp(y, Y - 46, Y - 38));
+    const quiet = (x: number, y: number): number => Math.max(ramp(Math.abs(x - W / 2), W / 2 - 18, W / 2 - 10), ramp(y, Y - spread.quiet - 8, Y - spread.quiet));
 
     let position = 0;
     let time = 3.1;
@@ -424,6 +445,14 @@ export function createAura(context: Context, host: Element, layout: AuraLayout, 
                     circle(context, mx, my, mote.radius);
                     context.fill();
                 }
+            }
+            // 列表底下擦淡；光波荡过的那两秒放开一点，过去就收回来。
+            if (hush !== null) {
+                context.globalCompositeOperation = "destination-out";
+                context.globalAlpha = 0.88 - 0.4 * spark;
+                context.drawImage(hush, 0, 0, W, H);
+                context.globalAlpha = 1;
+                context.globalCompositeOperation = light;
             }
             drawRim(x, grown(3), grown(4), spark);
             if (front !== null && wave !== null) drawWave(wave.x, front);

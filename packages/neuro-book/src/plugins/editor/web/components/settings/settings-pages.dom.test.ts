@@ -43,10 +43,18 @@ async function open(page: Component, options: Partial<SettingsPageSceneOptions> 
 type Opened = Awaited<ReturnType<typeof open>>;
 
 const row = ({wrapper}: Opened, key: string) => wrapper.get(`[data-settings-row="${key}"]`);
-/** 分段控件里选着的那一项、和点名字对得上的那一项。 */
+/** 选块组里选着的那一项、和点名字对得上的那一项。 */
 const chosen = (scope: {findAll: Opened["wrapper"]["findAll"]}) => scope.findAll("[role='radio']").find((item) => item.attributes("aria-checked") === "true")?.text();
 async function choose(scope: {findAll: Opened["wrapper"]["findAll"]}, label: string): Promise<void> {
     await scope.findAll("[role='radio']").find((item) => item.text() === label)!.trigger("click");
+    await flushPromises();
+}
+async function chooseSelect(trigger: HTMLElement, label: string): Promise<void> {
+    trigger.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+    await flushPromises();
+    const option = [...document.querySelectorAll<HTMLElement>("[role='option']")].find((item) => item.textContent?.trim() === label)!;
+    option.focus();
+    option.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
     await flushPromises();
 }
 
@@ -132,7 +140,7 @@ describe("写作与编辑", () => {
 
     it("自动保存：选法与停多久都写进设置；圆点按方向键一次半秒，不停在线外", async () => {
         const page = await open(WritingPage);
-        await choose(page.wrapper.get("[data-auto-save-mode]"), "停手以后");
+        await chooseSelect(page.wrapper.get<HTMLElement>("[data-auto-save-mode]").element, "停手以后");
         expect(page.user()).toEqual({[autoSaveSetting.key]: "afterDelay"});
         const knob = () => page.wrapper.get("[data-auto-save-knob]");
         const from = page.settings.get(autoSaveDelaySetting);
@@ -140,7 +148,7 @@ describe("写作与编辑", () => {
         await flushPromises();
         expect(page.user()).toMatchObject({[autoSaveDelaySetting.key]: from + 500});
         expect(knob().attributes("aria-valuenow")).toBe(String(from + 500));
-        await choose(page.wrapper.get("[data-auto-save-mode]"), "离开编辑器");
+        await chooseSelect(page.wrapper.get<HTMLElement>("[data-auto-save-mode]").element, "离开编辑器");
         expect(page.wrapper.find("[data-auto-save-knob]").exists()).toBe(false);
     });
 

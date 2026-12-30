@@ -13,6 +13,7 @@ import type {ComponentViewContext} from "../../component-views";
 import {failureText} from "../../failures";
 import type {TagKit} from "../../tag-kit";
 import {useCanonText} from "../../text";
+import "../../sheet-tone.css";
 import {useWorldRead} from "../../use-reads";
 import type {CanonWorld} from "../../world";
 import EntryText from "../text/EntryText.vue";
@@ -104,27 +105,32 @@ const headingId = `module-card-${props.namespace}`;
 </template>
 
 <style scoped>
-/* 一节 = 一个模块：直接写在纸面上，不套框、不叠白卡片；节与节之间靠留白，节头下面一条发丝线。 */
+/* 一节 = 一张温润宣纸活页设定卡：浮在暖宣舞台衬底上，带柔和描边与轻纸影；卡内排布保持纯排版无嵌套卡片。 */
 .module-card {
     min-width: 0;
+    border: var(--border-w) solid var(--canon-folio-border);
+    border-radius: calc(var(--radius-panel) + 2px);
+    background: var(--canon-folio-bg);
+    box-shadow: var(--canon-folio-shadow);
+    padding: 14px 20px 18px;
 }
 .module-card__head {
     display: flex;
     min-height: 36px;
     align-items: center;
     gap: 9px;
-    border-bottom: var(--border-w) solid var(--border-color);
-    padding-bottom: 6px;
+    border-bottom: var(--border-w) solid var(--divider);
+    padding-bottom: 10px;
 }
 .module-card__seal {
     display: inline-flex;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
     border: var(--border-w) solid var(--border-accent);
-    border-radius: 5px;
+    border-radius: 6px;
     background: var(--accent-bg);
     color: var(--accent-text);
     font-family: var(--font-display);
@@ -138,7 +144,7 @@ const headingId = `module-card-${props.namespace}`;
     overflow: hidden;
     color: var(--text-main);
     font-family: var(--font-display);
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 700;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -155,6 +161,11 @@ const headingId = `module-card-${props.namespace}`;
 }
 .module-card__body {
     padding-top: 12px;
+}
+@media (max-width: 480px) {
+    .module-card {
+        padding: 12px 16px 16px;
+    }
 }
 /* 总览是拿来扫读的：版式里的字比单独看这个模块时小一号，段距收紧。 */
 .module-card__body :deep(.nb-markdown) {

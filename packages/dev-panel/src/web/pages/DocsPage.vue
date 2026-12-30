@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Badge, Button, Drawer, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Badge, Button, Drawer, ViewSwitch, type ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {relativeDay} from "../host/format.js";
@@ -18,6 +18,7 @@ import TruncatedText from "../parts/TruncatedText.vue";
 /**
  * 文档页（t03 第二轮文档页）：左边按类型的树，顶部切 checkout（缺省主工作区；从 Task 进入时是它的执行 checkout，`prefer` 带上候选），
  * 不是主工作区时标出来并列出与 master 的差异；右边渲染 Markdown，frontmatter 变成徽章，带最近的改动与哪些分支改了它。
+ * 路由带 `focus`：进来时外壳收起工作树，一屏只有文档树这一棵。
  * t15 阶段 4 第 4 批：在差异里的文档可以切到“与 master 的差异”（`?view=diff`，与文档树同口径，删去的与 master 才有的只有差异）；
  * “只看有差异的”写进网址（`?changed=1`）；手机上文档树收进抽屉。
  */
@@ -33,7 +34,10 @@ const diffOnly = computed(() => change.value === "deleted" || change.value === "
 const showDiff = computed(() => change.value !== null && (diffOnly.value || route.query.view === "diff"));
 const file = useResource<DocFileData>(() => (path.value && !diffOnly.value && tree.data.value ? `/api/docs/file?checkout=${encodeURIComponent(checkout.value)}&path=${encodeURIComponent(path.value)}` : null), ["records"]);
 const diff = useResource<DocDiffData>(() => (path.value && showDiff.value ? `/api/docs/diff?checkout=${encodeURIComponent(checkout.value)}&path=${encodeURIComponent(path.value)}` : null), ["records"]);
-const viewOptions = computed(() => [{value: "render", label: "渲染", disabled: diffOnly.value}, {value: "diff", label: "与 master 的差异"}]);
+const viewOptions = computed<ViewSwitchOption[]>(() => [
+    {value: "render", label: "渲染", iconClass: "i-lucide-file-text", disabled: diffOnly.value},
+    {value: "diff", label: "与 master 的差异", iconClass: "i-lucide-git-compare-arrows"},
+]);
 const CHANGE_NOTE: Record<string, string> = {added: "这个分支新增的", modified: "这个分支改过的", deleted: "这个分支删去的", master_only: "分支分出之后 master 新增的（这个 checkout 里没有）"};
 const diffBase = computed(() => {
     const data = diff.data.value;
@@ -104,7 +108,7 @@ function switchCheckout(key: string): void {
             <PageShell width="reading" :crumbs="crumbs" :title="docTitle" @navigate="navigate">
                 <template v-if="file.data.value || change !== null || phone" #actions>
                     <Button v-if="phone" size="sm" variant="secondary" icon-class="i-lucide-folder-tree" @click="treeOpen = true">文档树</Button>
-                    <SegmentedControl v-if="change !== null" :model-value="showDiff ? 'diff' : 'render'" :options="viewOptions" aria-label="渲染还是与 master 的差异" @update:model-value="(value) => go({view: value === 'diff' ? 'diff' : undefined}, true)" />
+                    <ViewSwitch v-if="change !== null" :model-value="showDiff ? 'diff' : 'render'" :options="viewOptions" aria-label="渲染还是与 master 的差异" @update:model-value="(value) => go({view: value === 'diff' ? 'diff' : undefined}, true)" />
                     <!-- 只编辑主工作区的文件：worktree 的暂存区与分支属于别的会话，面板的写事务管不到。能不能改以编辑页的判定为准。 -->
                     <ActionLink v-if="file.data.value && file.data.value.checkout.isMain && meta.data.value?.mainWritable.ok" :href="editHref(file.data.value.path)" icon="i-lucide-pencil" @navigate="navigate">编辑</ActionLink>
                 </template>

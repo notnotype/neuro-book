@@ -129,8 +129,9 @@ describe("改动记录视图", () => {
         // 世界打开时记下活页夹的章序：系统写的第一次修订。
         await waitUntil("四次修订", () => titles(view).length === 4);
         expect(titles(view)).toEqual(["删除星瑕", "改外观", "写入", "章序调整"]);
-        expect(rowOf(view, "改外观").get("[data-revision-meta]").text()).toMatch(/^作者 · \d{4}-\d{2}-\d{2} \d{2}:\d{2} · \d+ 处值变了$/u);
-        expect(rowOf(view, "章序调整").get("[data-revision-meta]").text()).toMatch(/^系统 · /u);
+        expect(rowOf(view, "改外观").get("[data-revision-meta]").text()).toMatch(/^作者·\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/u);
+        expect(rowOf(view, "改外观").get("[data-revision-summary]").text()).toMatch(/^\d+ 处值变了$/u);
+        expect(rowOf(view, "章序调整").get("[data-revision-meta]").text()).toMatch(/^系统·/u);
         expect(rowOf(view, "章序调整").get("[data-revision-revert]").attributes("disabled")).toBeDefined();
         expect(rowOf(view, "章序调整").get("[data-revision-note]").text()).toBe("调整章序的改动不能还原");
         expect(rowOf(view, "写入").get("[data-revision-note]").text()).toBe("后面有 2 次改动依赖它");

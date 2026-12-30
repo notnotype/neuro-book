@@ -35,6 +35,8 @@ type AgentMessagesSegmentProps = {
     /** 侧轨给的位置（`head` 只在展开时给）；不给（null）时画在自己的位置上。 */
     targets?: {main: HTMLElement; foot: HTMLElement; head?: HTMLElement | null} | null;
     sections: readonly MessagesContactSection[];
+    /** 不归任何联系人的对话，画在展开的名单里（AgentMessagesList）；收着的一列不画。默认空。 */
+    chats?: readonly MessagesLooseChat[];
     selected: {kind: "contact"; key: string} | {kind: "session"; id: string} | null;
     /** 聊天区开着的会话，交给名单（见 AgentMessagesList）。默认 null。 */
     selectedSession?: string | null;
@@ -60,6 +62,8 @@ type AgentMessagesSegmentEmits = {
     /** 收着时点了“+N”：宿主请求展开。 */
     (e: "show-list"): void;
     (e: "retry-contacts", sectionKey: string): void;
+    /** 那几行的动作，见 AgentMessagesList。 */
+    (e: "chat", action: AgentViewAction): void;
     /** 搜索框已空时按了 `Esc`。 */
     (e: "escape-search"): void;
     /** 点了展开收起按钮：宿主向工作台请求。 */

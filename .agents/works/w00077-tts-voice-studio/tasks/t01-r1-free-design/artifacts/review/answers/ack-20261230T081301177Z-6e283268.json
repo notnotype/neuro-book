@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00077-tts-voice-studio",
+    "taskId": "t01-r1-free-design",
+    "artifactId": "review",
+    "ackId": "20261230T081301177Z-6e283268",
+    "answers": [
+        "20261230T081119675Z-461197de"
+    ],
+    "through": "20261230T081119675Z-461197de",
+    "included": [
+        ".agents/works/w00077-tts-voice-studio/tasks/t01-r1-free-design/README.md"
+    ],
+    "ackedAt": "2026-12-30T08:13:01.177Z"
+}

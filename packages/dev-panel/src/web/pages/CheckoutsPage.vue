@@ -22,7 +22,7 @@ const REFETCH_MS = 10_000;
 const route = useRoute();
 const router = useRouter();
 const navigate = (href: string) => void router.push(href);
-const checkouts = useResource<CheckoutsData>(() => "/api/checkouts", ["records", "activity"]);
+const checkouts = useResource<CheckoutsData>(() => "/api/checkouts?wait=0", ["records", "activity"]);
 const filesKey = computed(() => (typeof route.query.files === "string" ? route.query.files : null));
 const focusKey = computed(() => (typeof route.query.focus === "string" ? route.query.focus : null));
 const files = useResource<CheckoutFilesData>(() => (filesKey.value ? `/api/checkouts/${encodeURIComponent(filesKey.value)}/files` : null), ["records", "activity"]);
@@ -30,6 +30,13 @@ const refetch = setInterval(() => {
     checkouts.reload();
     if (filesKey.value) files.reload();
 }, REFETCH_MS);
+/** 列表先出来，状态还没算完的那几行一秒取一次，算完就停。 */
+const pending = computed(() => checkouts.data.value?.pending ?? 0);
+let fillTimer: ReturnType<typeof setTimeout> | null = null;
+watch(() => checkouts.data.value, () => {
+    if (fillTimer) clearTimeout(fillTimer);
+    fillTimer = pending.value > 0 ? setTimeout(() => checkouts.reload(), 1_000) : null;
+}, {immediate: true});
 const now = ref(Date.now());
 const clock = setInterval(() => {
     now.value = Date.now();
@@ -37,10 +44,11 @@ const clock = setInterval(() => {
 onBeforeUnmount(() => {
     clearInterval(refetch);
     clearInterval(clock);
+    if (fillTimer) clearTimeout(fillTimer);
 });
 type Row = {key: string; branch: string; head: string; dirty: string; sync: string; runs: string; tasks: string; root: string; checkout: CheckoutRow};
 const rows = computed<Row[]>(() => (checkouts.data.value?.checkouts ?? []).map((checkout) => ({key: checkout.key, branch: "", head: "", dirty: "", sync: "", runs: "", tasks: "", root: "", checkout})));
-const computedAt = computed(() => checkouts.data.value?.checkouts.map((row) => row.at).sort()[0] ?? null);
+const computedAt = computed(() => checkouts.data.value?.checkouts.flatMap((row) => row.at ?? []).sort()[0] ?? null);
 const computedAgo = computed(() => {
     if (!computedAt.value) return null;
     const seconds = Math.max(0, Math.floor((now.value - Date.parse(computedAt.value)) / 1000));
@@ -118,10 +126,11 @@ const STATUS_LABEL: Record<string, string> = {M: "改", A: "新增", D: "删", T
 
 <template>
     <PageShell :crumbs="[{label: '首页', href: '/'}, {label: 'checkout'}]" title="checkout" @navigate="navigate">
-        <template v-if="computedAgo" #meta><span>未提交与领先落后是 {{ computedAgo }}算的</span></template>
+        <template v-if="pending > 0 || computedAgo" #meta><span v-if="pending > 0">还有 {{ pending }} 个在算未提交与领先落后</span><span v-else>未提交与领先落后是 {{ computedAgo }}算的</span></template>
         <LoadState v-bind="loadStateOf(checkouts)" label="正在读取 checkout" @retry="checkouts.reload()" />
-        <!-- 列多：中等宽度时整张表横向滚动，不把每列挤成一字一行；路径截断（悬停看全文、点一下复制），宽屏不必横向滚动。手机上换成下面的卡片。 -->
-        <div v-if="checkouts.data.value" class="relative hidden overflow-x-auto md:block" @click="onTableClick">
+        <!-- 按纸面的实际宽度选：放得下整张表（56rem）才用表格，放不下换成卡片，不出横向滚动。路径截断（悬停看全文、点一下复制）。 -->
+        <div v-if="checkouts.data.value" class="@container">
+        <div class="relative hidden overflow-x-auto @4xl:block" @click="onTableClick">
             <div class="min-w-[56rem]">
             <Table class="nbdev-table nbdev-checkout-table" :columns="columns" :rows="rows" row-key="key" density="compact" hoverable>
                 <template #cell-key="{row}">
@@ -137,6 +146,7 @@ const STATUS_LABEL: Record<string, string> = {M: "改", A: "新增", D: "删", T
                 <template #cell-dirty="{row}">
                     <span v-if="row.checkout.error" class="nbdev-warn" :title="row.checkout.error">读不出</span>
                     <span v-else-if="row.checkout.timedOut" class="nbdev-empty" title="git 3 秒内没算完（冷的大 worktree），下一轮再算">没算完</span>
+                    <span v-else-if="row.checkout.at === null" class="nbdev-empty">在算</span>
                     <button v-else-if="hasChanges(row.checkout)" type="button" class="nbdev-warn nbdev-num whitespace-nowrap underline-offset-2 hover:underline" :aria-expanded="filesKey === row.checkout.key" :aria-label="`改 ${row.checkout.tracked} · 新 ${row.checkout.untracked}：${row.checkout.key} 的未提交文件`" @click="toggleFiles(row.checkout.key)">改 {{ row.checkout.tracked }} · 新 {{ row.checkout.untracked }}</button>
                     <span v-else class="nbdev-empty">干净</span>
                 </template>
@@ -162,8 +172,8 @@ const STATUS_LABEL: Record<string, string> = {M: "改", A: "新增", D: "删", T
             </Table>
             </div>
         </div>
-        <!-- 手机上一项一张卡片（t22，开发者定）：名称、分支、未提交、领先落后、跑着的服务、Task；路径不放（表格里有，这里点名称去 Task）。 -->
-        <ul v-if="checkouts.data.value" class="flex flex-col gap-2 md:hidden">
+        <!-- 窄处一项一张卡片（t22，开发者定）：名称、分支、未提交、领先落后、跑着的服务、Task；路径不放（表格里有，这里点名称去 Task）。 -->
+        <ul class="grid grid-cols-1 gap-2 @2xl:grid-cols-2 @4xl:hidden">
             <li v-for="row in rows" :id="`checkout-card-${row.checkout.key}`" :key="row.checkout.key" class="nbdev-surface nbdev-stack-tight p-3" :class="{'nbdev-checkout-focus': focusKey === row.checkout.key}">
                 <div class="flex min-w-0 items-center gap-1.5">
                     <span class="nbdev-attention-dot" :class="{'nbdev-attention-on': attention(row.checkout).length > 0}" aria-hidden="true" />
@@ -175,6 +185,7 @@ const STATUS_LABEL: Record<string, string> = {M: "改", A: "新增", D: "删", T
                     <span class="block max-w-[12rem]"><TruncatedText :text="row.checkout.branch ?? '分离 HEAD'" mono :copyable="row.checkout.branch !== null" /></span>
                     <span v-if="row.checkout.error" class="nbdev-warn">读不出</span>
                     <span v-else-if="row.checkout.timedOut" class="nbdev-empty">没算完</span>
+                    <span v-else-if="row.checkout.at === null" class="nbdev-empty">在算</span>
                     <button v-else-if="hasChanges(row.checkout)" type="button" class="nbdev-warn nbdev-num nbdev-hit whitespace-nowrap underline underline-offset-2" :aria-expanded="filesKey === row.checkout.key" :aria-label="`改 ${row.checkout.tracked} · 新 ${row.checkout.untracked}：${row.checkout.key} 的未提交文件`" @click="toggleFiles(row.checkout.key)">改 {{ row.checkout.tracked }} · 新 {{ row.checkout.untracked }}</button>
                     <span v-else class="nbdev-empty">干净</span>
                     <span v-if="row.checkout.ahead !== null" class="nbdev-num whitespace-nowrap">领先 {{ row.checkout.ahead }} · <span :class="{'nbdev-warn': (row.checkout.behind ?? 0) > 0}">落后 {{ row.checkout.behind }}</span></span>
@@ -186,6 +197,7 @@ const STATUS_LABEL: Record<string, string> = {M: "改", A: "新增", D: "删", T
                 </span>
             </li>
         </ul>
+        </div>
         <section v-if="filesKey" ref="filesSection" class="nbdev-surface nbdev-stack relative p-4" :aria-label="`${filesKey} 的未提交文件`">
             <div class="flex items-center gap-2">
                 <h2 class="nbdev-card-title flex-1">{{ filesKey }} 的未提交文件</h2>

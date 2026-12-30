@@ -1,0 +1,65 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t17-swarm-command-center",
+    "artifactId": "nbdev-shell-redesign-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "nbdev 整套应用外壳重塑 R1（基于 S03 图标轨 · 5 席自由设计）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "4bb06140bbc72d1d9d409d493f2db4cfbab4b6b4d84d8e8e6b26b56f7a11b486",
+    "files": [
+        "assets/s1-real-scene-light.webp",
+        "assets/s4-real-agents-dark.webp",
+        "assets/s4-real-agents-light.webp",
+        "assets/s4-real-world-light.webp",
+        "index.html",
+        "s01/index.html",
+        "s02/index.html",
+        "s03/index.html",
+        "s04/index.html",
+        "s05/index.html"
+    ],
+    "questions": [
+        {
+            "id": "nbdev-shell-redesign-r1-pick",
+            "type": "single",
+            "label": "nbdev 整套外壳重塑（基于 S03 图标轨 · 5 席自由设计）：选哪一套外壳为主骨架进入 R2 定稿与真机实装？",
+            "options": [
+                {
+                    "value": "s01",
+                    "label": "S01 宣纸浮岛双层壳"
+                },
+                {
+                    "value": "s02",
+                    "label": "S02 瑞士精装无框画布"
+                },
+                {
+                    "value": "s03",
+                    "label": "S03 暖墨对比轻轨"
+                },
+                {
+                    "value": "s04",
+                    "label": "S04 原生窗口与两态轨"
+                },
+                {
+                    "value": "s05",
+                    "label": "S05 顶部轻标签工作台"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "s01"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T12:47:25.706Z"
+}

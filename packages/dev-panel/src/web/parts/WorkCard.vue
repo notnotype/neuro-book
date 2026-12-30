@@ -5,7 +5,6 @@ import {inlineMarkdownText} from "../host/markdown.js";
 import {isPlainClick, sessionHref, swarmHref, workHref} from "../host/routes.js";
 import type {OverviewWork, SessionTitle} from "../host/types.js";
 import BranchNote from "./BranchNote.vue";
-import EphemeralFrame from "./EphemeralFrame.vue";
 import LeaseChip from "./LeaseChip.vue";
 import StatusBar from "./StatusBar.vue";
 import StatusChip from "./StatusChip.vue";
@@ -39,16 +38,15 @@ function follow(event: MouseEvent, href: string): void {
         <StatusBar :counts="work.taskCounts" />
         <div class="flex flex-wrap items-center gap-2 nbdev-note">
             <Badge v-if="work.waiting > 0" tone="warning" variant="soft" size="sm" icon-class="i-lucide-message-circle-question">待答 {{ work.waiting }}</Badge>
-            <a v-if="work.hasSwarm" :href="swarmHref(work.workId)" class="inline-flex items-center gap-1 nbdev-accent hover:underline focus-visible:underline" @click="follow($event, swarmHref(work.workId))"><span class="i-lucide-network size-3.5" aria-hidden="true" />蜂群总控面板</a>
+            <a v-if="work.hasSwarm" :href="swarmHref(work.workId)" class="inline-flex items-center gap-1 nbdev-accent hover:underline focus-visible:underline" @click="follow($event, swarmHref(work.workId))"><span class="i-lucide-network size-3.5" aria-hidden="true" />蜂群</a>
             <span v-if="work.updated.value">最近更新 {{ relativeDay(work.updated.value) }}</span>
             <span class="nbdev-empty" v-else>最近更新：未标</span>
             <span v-if="work.uncommitted">· 有未提交的改动</span>
         </div>
         <BranchNote v-if="work.source === 'branch'" :branch="work.branch" :checkout-key="work.checkoutKey" />
-        <EphemeralFrame v-if="work.activeLeases.length > 0" title="谁在动">
-            <div class="flex flex-wrap gap-1.5">
-                <LeaseChip v-for="lease in work.activeLeases" :key="`${lease.sessionKey}/${lease.taskId}`" :href="sessionHref(lease.sessionKey)" @navigate="(href) => emit('navigate', href)" :session="sessionName(lease.sessionKey, lease.label, sessionTitles)" :task="taskLabel(lease.taskId)" :stale="lease.stale" />
-            </div>
-        </EphemeralFrame>
+        <div v-if="work.activeLeases.length > 0" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="谁在动">
+            <span class="size-1.5 shrink-0 rounded-full bg-[var(--status-success)]" aria-hidden="true" />
+            <LeaseChip v-for="lease in work.activeLeases" :key="`${lease.sessionKey}/${lease.taskId}`" :href="sessionHref(lease.sessionKey)" @navigate="(href) => emit('navigate', href)" :session="sessionName(lease.sessionKey, lease.label, sessionTitles)" :task="taskLabel(lease.taskId)" :stale="lease.stale" />
+        </div>
     </article>
 </template>

@@ -16,51 +16,36 @@ import {
     findPairedEvidenceIndex,
     findPendingChangeDecision,
     findPendingFinalMerge,
-    getChangeApprovalGate,
+    isCurrentEvidencePairExact,
     isNodeEligibleForFinalMerge,
-    isTerminalChangeStatus,
     pickLeadRealCaptureIndex,
+    pickRelatedNodeChangeRequest,
     resolveNodeVisualTone,
-    SWARM_BTN_APPROVE_SM,
     SWARM_BTN_PAPER_SM,
     SWARM_BTN_QUIET_SM,
     teamForNode,
-    type ChangeDecisionReceipt,
     type SwarmApiStateData,
     type SwarmVisualTone,
     type VisualEvidenceItem,
 } from "../host/swarm.js";
 
 /**
- * R2 右侧滑出宽幅实景检视抽屉（690px ⇄ 1060px 扩宽审片 + ↑/↓ 免关抽屉连翻 + 16:10 0ms 瞬切舞台 + 底部 L2 工程详情标签）。
+ * R2 右侧滑出宽幅实景检视抽屉（690px ⇄ 1060px 扩宽审片 + ↑/↓ 免关抽屉切换 + 16:10 原地切图舞台 + 底部 L2 工程详情标签）。
  * 契约见同名 .md（受控零件 state:local，耦合度 0）。
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     data: SwarmApiStateData;
     open: boolean;
     nodeId: string | null;
-    canControl: boolean;
-    disabledReason?: string | null;
-    busyIntent: string | null;
-    busyRequestId: string | null;
-    receipts?: Readonly<Record<string, ChangeDecisionReceipt>>;
-    finalMergeReceipt?: ChangeDecisionReceipt | null;
-}>();
+    embedded?: boolean;
+}>(), {
+    embedded: false,
+});
 
 const emit = defineEmits<{
     close: [];
     "select-node": [nodeId: string];
-    "node-pause": [nodeId: string];
-    "node-resume": [nodeId: string];
-    "approve-cr": [payload: {
-        requestId: string;
-        action: "approve";
-        baseTopologyRevision: number;
-        payloadDigest: string;
-        title: string;
-    }];
     "open-all-crs": [];
-    "approve-final-merge": [];
 }>();
 
 const drawerAsideRef = ref<HTMLElement | null>(null);
@@ -187,18 +172,12 @@ const activeStageItem = computed<VisualEvidenceItem | null>(() => {
     return activeDesign.value;
 });
 
-/** M4：检查当前选中的真机图与原稿是否属于同一配对场景，不匹配时在底注与并排栏诚实写明。 */
-const currentPairMatch = computed(() => {
-    if (realCandidates.value.length === 0 || designCandidates.value.length === 0) {
-        return {hasBothSides: false, exactScene: true};
-    }
-    if (activeSide.value === "design") {
-        const m = findPairedEvidenceIndex(activeDesign.value, realCandidates.value);
-        return {hasBothSides: true, exactScene: m.exactScene && m.index === selectedRealIndex.value};
-    }
-    const m = findPairedEvidenceIndex(activeReal.value, designCandidates.value);
-    return {hasBothSides: true, exactScene: m.exactScene && m.index === selectedDesignIndex.value};
-});
+const currentPairMatch = computed(() => isCurrentEvidencePairExact(
+    realCandidates.value,
+    selectedRealIndex.value,
+    designCandidates.value,
+    selectedDesignIndex.value,
+));
 
 function selectRealAt(idx: number): void {
     if (idx < 0 || idx >= realCandidates.value.length) return;
@@ -248,7 +227,7 @@ const stageCaptionText = computed(() => {
         && currentPairMatch.value.hasBothSides
         && !currentPairMatch.value.exactScene
     ) {
-        return `${base} · 无同场景定案原稿，当前为关联对照稿`;
+        return `${base} · 暂无同场景定案原稿，当前保留上一张参照`;
     }
     return base;
 });
@@ -286,7 +265,7 @@ const evidenceSideOptions = computed<ViewSwitchOption[]>(() => {
 
 const compareModeOptions = computed<ViewSwitchOption[]>(() => {
     const opts: ViewSwitchOption[] = [
-        {value: "flip", label: "0ms 瞬切", iconClass: "i-lucide-layers", testId: "compare-mode-instant"},
+        {value: "flip", label: "原地切图", iconClass: "i-lucide-layers", testId: "compare-mode-instant"},
         {value: "split", label: "并排对照", iconClass: "i-lucide-columns-2", testId: "compare-mode-side"},
     ];
     if (protoCandidates.value.length > 0) {
@@ -321,89 +300,31 @@ function onSelectL2Tab(val: ViewSwitchValue): void {
     }
 }
 
-/** 关联该节点的已就绪待拍板（或刚在本次会话提交回执）原语申购（M2：防重锁 + 原地回执反馈）。 */
+/** R2-3：关联该节点的变更申请（优先返回尚未拍板的待批申请，避免拍完第 1 条挡住同节点第 2 条）。 */
 const relatedReadyCr = computed(() => {
     if (!node.value) return null;
-    const detailMap = new Map(props.data.changeRequestDetails.map((d) => [d.requestId, d]));
-    for (const cr of snap.value.changeRequests) {
-        const detail = detailMap.get(cr.requestId);
-        const fromNode = detail?.kind === "agent_primitive_request"
-            ? detail.primitiveRequestDetail.requestingNodeId
-            : cr.submittedBy;
-        if (fromNode !== node.value.nodeId) continue;
-        const hasReceipt = Boolean(props.receipts?.[cr.requestId]);
-        if (hasReceipt) return cr;
-        if (isTerminalChangeStatus(cr.status)) continue;
-        if (getChangeApprovalGate(cr, detail).canApprove) {
-            return cr;
-        }
-    }
-    return null;
+    return pickRelatedNodeChangeRequest(
+        node.value.nodeId,
+        snap.value.changeRequests,
+        props.data.changeRequestDetails,
+        snap.value.ownerCommands,
+        {},
+    );
 });
-
-const relatedCrReceipt = computed(() =>
-    relatedReadyCr.value ? props.receipts?.[relatedReadyCr.value.requestId] ?? null : null,
-);
 
 const relatedCrPendingLock = computed(() =>
     relatedReadyCr.value
-        ? findPendingChangeDecision(relatedReadyCr.value.requestId, snap.value.ownerCommands, props.receipts)
+        ? findPendingChangeDecision(relatedReadyCr.value.requestId, snap.value.ownerCommands, {})
         : null,
 );
-
-const relatedCrBusy = computed(() =>
-    Boolean(relatedReadyCr.value && props.busyRequestId?.startsWith(`${relatedReadyCr.value.requestId}:`)),
-);
-
-const relatedCrApproveDisabled = computed(() => {
-    if (!relatedReadyCr.value) return true;
-    if (!props.canControl || relatedCrBusy.value || Boolean(relatedCrPendingLock.value)) return true;
-    if (isTerminalChangeStatus(relatedReadyCr.value.status)) return true;
-    const detail = props.data.changeRequestDetails.find((d) => d.requestId === relatedReadyCr.value!.requestId);
-    return !getChangeApprovalGate(relatedReadyCr.value, detail).canApprove;
-});
 
 const showFinalMergeRow = computed(() =>
     Boolean(node.value && isNodeEligibleForFinalMerge(node.value, snap.value)),
 );
 
 const pendingFinalMerge = computed(() =>
-    findPendingFinalMerge(snap.value.ownerCommands, props.finalMergeReceipt),
+    findPendingFinalMerge(snap.value.ownerCommands, null),
 );
-
-const pauseDisabledReason = computed(() => {
-    if (!props.canControl) return props.disabledReason ?? "当前只读或连接异常，已锁定控制";
-    if (isNodeMerged.value) return "该节点已合入或已完成，无需暂停";
-    return null;
-});
-
-/** 预挂载在抽屉进展卡底部的可见状态与停用说明（闭合 M2 与 S5 / Checklist #5）。 */
-const drawerActionStatus = computed<{tone: string; text: string}>(() => {
-    if (relatedCrReceipt.value) {
-        const tone = relatedCrReceipt.value.status === "ok"
-            ? "text-[var(--status-success)]"
-            : relatedCrReceipt.value.status === "conflict"
-                ? "text-[var(--status-warning)]"
-                : "text-[var(--status-danger)]";
-        return {tone, text: relatedCrReceipt.value.message};
-    }
-    if (relatedCrPendingLock.value) {
-        return {tone: "text-[var(--status-success)]", text: relatedCrPendingLock.value};
-    }
-    if (showFinalMergeRow.value && props.finalMergeReceipt) {
-        const tone = props.finalMergeReceipt.status === "ok"
-            ? "text-[var(--status-success)]"
-            : "text-[var(--status-danger)]";
-        return {tone, text: props.finalMergeReceipt.message};
-    }
-    if (showFinalMergeRow.value && pendingFinalMerge.value) {
-        return {tone: "text-[var(--status-success)]", text: pendingFinalMerge.value};
-    }
-    if (pauseDisabledReason.value) {
-        return {tone: "text-[var(--text-muted)]", text: pauseDisabledReason.value};
-    }
-    return {tone: "text-[var(--text-muted)]", text: ""};
-});
 
 const upstreamNodes = computed(() => {
     if (!node.value) return [];
@@ -416,10 +337,6 @@ const downstreamNodes = computed(() => {
     return nodes.value.filter((n) => n.canonicalDependsOn.includes(node.value!.nodeId));
 });
 
-const isNodePaused = computed(() => node.value?.executionStatus === "paused");
-const isNodeMerged = computed(() =>
-    Boolean(node.value && (node.value.integrationStatus === "merged" || node.value.executionStatus === "completed")),
-);
 
 const trainStatusText = computed(() => {
     if (!node.value) return "尚未进入总装队列";
@@ -491,7 +408,7 @@ function stepNode(delta: -1 | 1): void {
     emit("select-node", nodes.value[nextIdx]!.nodeId);
 }
 
-/** S04：0ms 瞬切（仅翻转预挂载图像的 visibility，零闪烁零过渡）。 */
+/** S04：原地切图（仅翻转预挂载图像的 visibility，零闪烁零过渡）。 */
 function flipInstant(): void {
     if (!hasVisualStage.value) return;
     if (compareMode.value !== "flip") {
@@ -535,33 +452,35 @@ function focusDrawer(): void {
     drawerAsideRef.value?.focus({preventScroll: true});
 }
 
-defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
+defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage});
 </script>
 
 <template>
-    <div>
-        <!-- 半透明轻遮罩（让出顶栏与眉栏 88px） -->
+    <div :class="embedded ? 'embedded-compare-root' : ''">
+        <!-- 半透明轻遮罩（独立抽屉模式下启用；嵌入无遮罩 L2 监视窗时不渲染） -->
         <div
+            v-if="!embedded"
             class="drawer-scrim"
             :data-open="open"
             aria-hidden="true"
             @click="emit('close')"
         />
 
-        <!-- 右侧滑出宽幅实景检视抽屉（tabindex="-1" 承接打开时焦点，确保 Space 与方向键直接生效） -->
-        <aside
+        <!-- 检视容器：独立抽屉模式或嵌入无遮罩 L2 监视窗的舞台内容体 -->
+        <component
+            :is="embedded ? 'div' : 'aside'"
             ref="drawerAsideRef"
-            tabindex="-1"
-            class="inspector-drawer focus:outline-none"
+            :tabindex="embedded ? undefined : '-1'"
+            :class="embedded ? 'embedded-compare-stack' : 'inspector-drawer focus:outline-none'"
             :data-open="open"
-            :data-wide="drawerWide"
+            :data-wide="embedded ? undefined : drawerWide"
             :inert="!open || undefined"
-            aria-label="代理工作实景检视台"
+            :aria-label="embedded ? undefined : '代理工作实景检视台'"
             data-testid="swarm-visual-compare"
         >
             <template v-if="node && topoNode && nodeLayout">
-                <!-- 抽屉顶栏 -->
-                <header class="drawer-header">
+                <!-- 抽屉顶栏（嵌入 L2 监视窗时由外层统一承载头部） -->
+                <header v-if="!embedded" class="drawer-header">
                     <div class="flex min-w-0 items-center gap-2.5">
                         <span class="status-dot" :class="dotOfTone(nodeLayout.tone)" aria-hidden="true" />
                         <div class="min-w-0">
@@ -616,29 +535,6 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                             {{ drawerWide ? "标准宽度" : "扩宽审片" }}
                         </Button>
 
-                        <span class="inline-flex" :title="pauseDisabledReason ?? undefined">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                :icon-class="isNodeMerged ? 'i-lucide-check' : isNodePaused ? 'i-lucide-play' : 'i-lucide-pause'"
-                                :class="SWARM_BTN_PAPER_SM"
-                                :disabled="!canControl || Boolean(busyIntent) || isNodeMerged"
-                                :aria-describedby="pauseDisabledReason ? 'swarm-drawer-action-status' : undefined"
-                                data-testid="swarm-node-pause-btn"
-                                @click="isNodePaused ? emit('node-resume', node.nodeId) : emit('node-pause', node.nodeId)"
-                            >
-                                {{
-                                    isNodeMerged
-                                        ? "已合入"
-                                        : (busyIntent === `node-pause:${node.nodeId}` || busyIntent === `node-resume:${node.nodeId}`)
-                                            ? "提交中…"
-                                            : isNodePaused
-                                                ? "恢复代理"
-                                                : "暂停代理"
-                                }}
-                            </Button>
-                        </span>
-
                         <IconButton
                             size="sm"
                             icon-class="i-lucide-x"
@@ -650,48 +546,20 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                     </div>
                 </header>
 
-                <!-- 抽屉单层滚动主体（带 relative） -->
-                <div class="drawer-body nb-scroll relative">
+                <!-- 抽屉或内嵌舞台主体（独立模式自带 relative 滚动，内嵌模式交给外层 L2 单层滚动） -->
+                <div :class="embedded ? 'embedded-compare-body' : 'drawer-body nb-scroll relative'">
                     <!-- 1. 当前进展摘要与上下文快捷拍板条 -->
                     <div class="flex flex-col gap-2 rounded-[var(--radius-button-lg)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
-                        <div class="flex items-center justify-between gap-3 text-[12.5px]">
-                            <span class="text-[var(--text-main)]">{{ nodeLayout.actionText }}</span>
-                            <span v-if="nodeLayout.pctLabel" class="tabular shrink-0 font-mono font-semibold text-[var(--text-secondary)]">
-                                {{ nodeLayout.pctLabel }}
-                            </span>
-                        </div>
+                        <p class="text-[12.5px] text-[var(--text-main)]">{{ nodeLayout.actionText }}</p>
 
                         <div
                             v-if="relatedReadyCr"
                             class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--divider)] pt-2"
                         >
                             <span class="text-[12px] text-[var(--text-main)]">
-                                关联原语申购 <strong class="font-mono">{{ relatedReadyCr.requestId }}</strong>（{{ relatedReadyCr.title }}）{{ relatedCrPendingLock ? "已提交收件" : "已过查重待拍板" }}
+                                关联变更申请 <strong class="font-mono">{{ relatedReadyCr.requestId }}</strong>（{{ relatedReadyCr.title }}）{{ relatedCrPendingLock ? "已提交收件" : "已核对待拍板" }}
                             </span>
                             <div class="flex shrink-0 items-center gap-1.5">
-                                <span
-                                    class="inline-flex"
-                                    :title="!canControl ? (disabledReason ?? undefined) : relatedCrPendingLock ?? undefined"
-                                >
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        icon-class="i-lucide-check"
-                                        :class="SWARM_BTN_APPROVE_SM"
-                                        :disabled="relatedCrApproveDisabled"
-                                        aria-describedby="swarm-drawer-action-status"
-                                        data-testid="swarm-drawer-approve-cr"
-                                        @click="emit('approve-cr', {requestId: relatedReadyCr.requestId, action: 'approve', baseTopologyRevision: relatedReadyCr.baseTopologyRevision, payloadDigest: relatedReadyCr.payloadDigest, title: relatedReadyCr.title})"
-                                    >
-                                        {{
-                                            relatedCrBusy
-                                                ? "提交中…"
-                                                : relatedCrPendingLock
-                                                    ? "已收件"
-                                                    : "批准申购"
-                                        }}
-                                    </Button>
-                                </span>
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -707,47 +575,12 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                             v-if="showFinalMergeRow"
                             class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--divider)] pt-2"
                         >
-                            <span class="text-[12px] text-[var(--text-main)]">
-                                总装分支终审门禁校验已全部通过，等待最终合入放行
-                            </span>
-                            <span
-                                class="inline-flex shrink-0"
-                                :title="!canControl ? (disabledReason ?? undefined) : pendingFinalMerge ?? undefined"
-                            >
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    icon-class="i-lucide-git-merge"
-                                    :class="SWARM_BTN_APPROVE_SM"
-                                    :disabled="!canControl || busyIntent === 'approve_final_merge' || Boolean(pendingFinalMerge)"
-                                    aria-describedby="swarm-drawer-action-status"
-                                    data-testid="swarm-drawer-approve-final-merge"
-                                    @click="emit('approve-final-merge')"
-                                >
-                                    {{
-                                        busyIntent === "approve_final_merge"
-                                            ? "提交中…"
-                                            : pendingFinalMerge
-                                                ? "已收件待合入"
-                                                : "批准终审合入"
-                                    }}
-                                </Button>
-                            </span>
+                            <span class="text-[12px] text-[var(--text-main)]">{{ pendingFinalMerge ?? "总装分支校验已通过，等你终审" }}</span>
                         </div>
 
-                        <!-- 预挂载状态与停用原因行：读屏不丢事件、停用原因可见（闭合 M2 与 S5） -->
-                        <div
-                            id="swarm-drawer-action-status"
-                            role="status"
-                            class="tabular text-[11.5px]"
-                            :class="[drawerActionStatus.tone, drawerActionStatus.text ? '' : 'sr-only']"
-                            data-testid="swarm-drawer-action-status"
-                        >
-                            {{ drawerActionStatus.text }}
-                        </div>
                     </div>
 
-                    <!-- 2A. S04 16:10 宽幅审片级 0ms 瞬切视觉舞台（有视觉证据时显示） -->
+                    <!-- 2A. S04 16:10 宽幅审片级原地切图视觉舞台（有视觉证据时显示） -->
                     <div v-if="hasVisualStage" class="flex flex-col gap-2.5" data-testid="swarm-visual-stage">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <!-- L2 ViewSwitch：面切换（2× 真机实拍 / 定案原稿 / 改造前基线，严格分离） -->
@@ -760,7 +593,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                                 @update:model-value="onSelectEvidenceSide"
                             />
 
-                            <!-- L2 ViewSwitch：叠图瞬切 / 并排对照 / 4401 活原型（相邻项 0.00px 挪位） -->
+                            <!-- L2 ViewSwitch：原地切图 / 并排对照 / 4401 活原型（相邻项 0.00px 挪位） -->
                             <ViewSwitch
                                 :model-value="compareMode"
                                 size="xs"
@@ -772,11 +605,11 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                             />
                         </div>
 
-                        <!-- 模式 1：刻意 0ms 瞬切叠图视口（预挂载图像层，仅切 visibility，零 transition） -->
+                        <!-- 模式 1：原地切图叠图视口（预挂载图像层，仅切 visibility，零 transition） -->
                         <div
                             v-if="compareMode === 'flip'"
                             class="stage-flip-viewport"
-                            title="点击画面或按 Space 键 0ms 切换定案原稿与 2× 真机实拍"
+                            title="点击画面或按 Space 键原地切换定案原稿与 2× 真机实拍"
                             data-testid="swarm-stage-instant"
                             @click="flipInstant"
                         >
@@ -894,7 +727,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                         <div v-else-if="compareMode === 'split'" class="stage-split-grid" data-testid="swarm-stage-side">
                             <div class="stage-split-pane">
                                 <div class="stage-split-head">
-                                    <span>定案原稿{{ currentPairMatch.hasBothSides && !currentPairMatch.exactScene ? "（关联对照稿）" : "" }}</span>
+                                    <span>定案原稿{{ currentPairMatch.hasBothSides && !currentPairMatch.exactScene ? "（暂无同场景，保留上一张参照）" : "" }}</span>
                                     <span class="truncate text-[11px] text-[var(--text-muted)]">{{ activeDesign?.label ?? "无" }}</span>
                                 </div>
                                 <div class="stage-split-frame">
@@ -945,7 +778,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                                     </button>
                                 </div>
                                 <Button variant="ghost" size="sm" :class="SWARM_BTN_QUIET_SM" @click="compareMode = 'flip'">
-                                    卸载原型返回瞬切
+                                    卸载原型返回原地切图
                                 </Button>
                             </div>
                             <iframe
@@ -957,7 +790,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                             />
                         </div>
 
-                        <!-- 舞台底注与一键 0ms 瞬切按钮 -->
+                        <!-- 舞台底注与一键原地切图按钮 -->
                         <div v-if="compareMode === 'flip'" class="flex items-center justify-between gap-3">
                             <div class="truncate text-[12px] text-[var(--text-muted)]" :title="stageCaptionText" data-testid="swarm-active-evidence-label">
                                 {{ stageCaptionText }}
@@ -968,7 +801,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                                 icon-class="i-lucide-repeat"
                                 :class="`${SWARM_BTN_PAPER_SM} shrink-0 tabular-nums`"
                                 :disabled="!activeReal && !activeDesign"
-                                title="按空格键 Space 或点击画面 0ms 瞬切原稿与实拍"
+                                title="按空格键 Space 或点击画面原地切换原稿与实拍"
                                 data-testid="swarm-flip-toggle"
                                 @click="flipInstant"
                             >
@@ -1043,7 +876,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
 
                             <div class="space-y-1.5 rounded-[var(--radius-button-md)] bg-[var(--bg-subtle)] p-2.5">
                                 <div class="tabular text-[11.5px] font-medium text-[var(--text-muted)]">
-                                    下游解锁席位（{{ downstreamNodes.length }}）
+                                    下游解锁节点（{{ downstreamNodes.length }}）
                                 </div>
                                 <div class="flex flex-wrap gap-1.5">
                                     <template v-if="downstreamNodes.length > 0">
@@ -1059,7 +892,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                                             <span>{{ dn.nodeId }}</span>
                                         </Button>
                                         <span v-if="downstreamNodes.length > 6" class="tabular self-center text-[11.5px] text-[var(--text-muted)]">
-                                            等 {{ downstreamNodes.length }} 席
+                                            等 {{ downstreamNodes.length }} 个节点
                                         </span>
                                     </template>
                                     <span v-else class="text-[12px] text-[var(--text-secondary)]">终验出口门禁</span>
@@ -1217,11 +1050,19 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                     </div>
                 </div>
             </template>
-        </aside>
+        </component>
     </div>
 </template>
 
 <style scoped>
+.embedded-compare-root,
+.embedded-compare-stack,
+.embedded-compare-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
 .font-serif-title {
     font-family: var(--font-display);
 }
@@ -1235,11 +1076,8 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
 }
 
 .drawer-scrim {
-    position: fixed;
-    top: 88px;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    position: absolute;
+    inset: 0;
     z-index: 43;
     background-color: var(--overlay-bg);
     opacity: 0;
@@ -1252,11 +1090,11 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
 }
 
 .inspector-drawer {
-    position: fixed;
-    top: 94px;
-    right: 14px;
-    bottom: 72px;
-    width: min(690px, calc(100vw - 28px));
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    bottom: 10px;
+    width: min(690px, calc(100% - 24px));
     z-index: 44;
     background-color: var(--bg-panel);
     border-radius: var(--radius-dialog);
@@ -1265,18 +1103,34 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
     display: flex;
     flex-direction: column;
     transform: translateX(calc(100% + 24px));
+    /* 收起时移到画布外，投影仍会漏进右缘：退场动画放完再隐藏。 */
+    visibility: hidden;
     transition:
+        visibility 0s linear var(--motion-dialog-leave),
         transform var(--motion-dialog-leave) var(--ease-dialog-leave),
         width var(--motion-move) var(--ease-layout);
 }
 .inspector-drawer[data-open="true"] {
     transform: translateX(0);
+    visibility: visible;
     transition:
         transform var(--motion-move) var(--ease-layout),
         width var(--motion-move) var(--ease-layout);
 }
 .inspector-drawer[data-wide="true"] {
-    width: min(1060px, calc(100vw - 28px));
+    width: min(1060px, calc(100% - 24px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .inspector-drawer,
+    .inspector-drawer[data-open="true"] {
+        transform: none;
+        transition: opacity var(--motion-fast) var(--ease-layout);
+    }
+    .inspector-drawer[data-open="false"] {
+        opacity: 0;
+        pointer-events: none;
+    }
 }
 
 .drawer-header {
@@ -1301,7 +1155,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
     gap: 14px;
 }
 
-/* 刻意 0ms 瞬切叠图画幅：严禁任何 transition，仅切换预挂 img 的 visibility */
+/* 原地切图叠图画幅：严禁任何 transition，仅切换预挂 img 的 visibility */
 .stage-flip-viewport {
     position: relative;
     width: 100%;

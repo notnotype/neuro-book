@@ -4,19 +4,22 @@ import {computed, ref} from "vue";
 import type {Template} from "@notnotype/nb-models/contract";
 
 import {guideOf} from "../../../shared/contracts";
+import type {ExternalAgentRow} from "../../../shared/contracts";
 import ProviderIcon from "../ProviderIcon.vue";
 import {useModelsText} from "../../text";
-import {CHATGPT_TARGET, LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
+import {CHATGPT_TARGET, EXTERNAL_TARGET, LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
 
 /**
- * 别的接法（同名 .md，connect.md 输出 3）：自己填的三种在上，其余模板按分组列，能用的在前，不能添加的停用并写原因。搜索按显示名、
+ * 别的接法（同名 .md，connect.md 输出 3、18）：宿主给了外部 Agent 时它们单独一组排最前；接进 NeuroBook 的里，自己填的三种在上，其余模板按分组列，能用的在前，不能添加的停用并写原因。搜索按显示名、
  * 别名、模板名与 id 匹配。
  */
 const props = withDefaults(defineProps<{
     templates: readonly Template[];
     /** ChatGPT 账号那一行：宿主能带用户去登录时给，`added` 是已经添加过；为 null 时停用，写“还没做好”。 */
     chatgpt?: {readonly added: boolean} | null;
-}>(), {chatgpt: null});
+    /** 本机的外部 Agent；宿主不管它们时为空，不分组。 */
+    external?: readonly ExternalAgentRow[];
+}>(), {chatgpt: null, external: () => []});
 const emit = defineEmits<{(e: "choose", target: string): void}>();
 const text = useModelsText();
 const query = ref("");
@@ -28,6 +31,9 @@ const nameOf = (template: Template): string => guideOf(template.id)?.name ?? tem
 const needle = computed(() => query.value.trim().toLowerCase());
 const hit = (words: string): boolean => needle.value === "" || words.toLowerCase().includes(needle.value);
 
+const agents = computed(() => props.external
+    .map((row) => ({...row, end: row.state === "ready" ? text("connect.all.externalReady") : text("connect.all.externalHint")}))
+    .filter((row) => hit(`${row.name} ${row.id} ${text("connect.all.externalGroup")} external agent google openai`)));
 const own = computed(() => [
     {id: LOCAL_TARGET, name: text("connect.all.local"), end: text("connect.all.localHint"), words: `${text("connect.all.local")} ollama lm studio vllm 本机 电脑 local`, disabled: false},
     {id: RELAY_TARGET, name: text("connect.all.relay"), end: "", words: `${text("connect.all.relay")} 中转站 地址 relay proxy openai compatible`, disabled: false},
@@ -40,7 +46,7 @@ const groups = computed(() => GROUPS.map((group) => ({
         .filter((template) => template.group === group && !HIDDEN.has(template.id) && hit(`${nameOf(template)} ${template.name} ${template.id} ${(guideOf(template.id)?.aliases ?? []).join(" ")}`))
         .sort((a, b) => Number(!a.addable) - Number(!b.addable)),
 })).filter((entry) => entry.rows.length > 0));
-const empty = computed(() => own.value.length === 0 && groups.value.length === 0);
+const empty = computed(() => agents.value.length === 0 && own.value.length === 0 && groups.value.length === 0);
 </script>
 
 <template>
@@ -49,6 +55,17 @@ const empty = computed(() => own.value.length === 0 && groups.value.length === 0
             <span class="i-lucide-search size-3.5" aria-hidden="true" />
             <input v-model="query" :placeholder="text('connect.all.search')" :aria-label="text('connect.all.search')" autocomplete="off" spellcheck="false" data-connect-search>
         </label>
+        <template v-if="agents.length > 0">
+            <div class="all__group all__group--first">{{ text("connect.all.externalGroup") }}</div>
+            <div class="all__rows">
+                <button v-for="row in agents" :key="row.id" type="button" class="connect-row nb-focus-ring" :data-connect-provider="`${EXTERNAL_TARGET}${row.id}`" @click="emit('choose', `${EXTERNAL_TARGET}${row.id}`)">
+                    <ProviderIcon :template="row.template" :name="row.name" :size="20" />
+                    <span class="connect-row__name">{{ row.name }}</span>
+                    <span class="connect-row__end">{{ row.end }}</span>
+                </button>
+            </div>
+        </template>
+        <div v-if="props.external.length > 0 && own.length > 0" class="all__group">{{ text("connect.all.builtinGroup") }}</div>
         <div v-if="own.length > 0" class="all__rows">
             <button v-for="row in own" :key="row.id" type="button" class="connect-row nb-focus-ring" :disabled="row.disabled" :data-connect-provider="row.id" @click="emit('choose', row.id)">
                 <ProviderIcon :template="row.id === LOCAL_TARGET ? 'ollama' : row.id === RELAY_TARGET ? 'blank-openai' : 'openai'" :name="row.name" :size="20" />
@@ -115,6 +132,9 @@ const empty = computed(() => own.value.length === 0 && groups.value.length === 0
     margin: 11px 0 1px;
     font-size: var(--text-xs);
     color: var(--text-muted);
+}
+.all__group--first {
+    margin-top: 4px;
 }
 .all__none {
     padding: 12px 0 8px;

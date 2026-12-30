@@ -307,7 +307,7 @@ test.describe("扫榜融合采风看板 E2E 验收", () => {
         await expect(page.getByTestId("radar-triptych-control-para").first()).toBeVisible();
 
         await page.getByTestId("radar-triptych-export-brief-btn").click();
-        await expect(page.locator('[data-testid="radar-export-preview-text"] textarea, textarea[data-testid="radar-export-preview-text"]').first()).toHaveValue(/引用切片 ID|sliceIds/u);
+        await expect(page.locator('[data-testid="radar-export-preview-text"] textarea, textarea[data-testid="radar-export-preview-text"]').first()).toHaveValue(/引用快照：sl_/u);
         await page.keyboard.press("Escape");
 
         // 零竞品污染立项开书交接：新建作品并核验磁盘双轨便签物理隔离与 project.json 公开简介零泄漏（M1）

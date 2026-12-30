@@ -1,0 +1,113 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "t03-batch2-3-verify",
+    "version": 4,
+    "supersedes": 3,
+    "action": "supersede",
+    "kind": "review",
+    "title": "w00074/t03 第 2 批终验（v3）：独立呼吸故障轻浮纸签 + 满血对话",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "86280924deadab587a9a78c8f97dc230eb1e264fed295b1d23257e890b9cdf67",
+    "files": [
+        "img/after-quota-light.png",
+        "img/before-quota.png",
+        "img/real-quota-light.png",
+        "img/ref-b-trimmed.png",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t03-b23-merge",
+            "type": "single",
+            "label": "w00074/t03 第 2 批（选模型切页动画 + 第一屏统一 + 不锁输入框故障眉区）与第 3 批（外部 Agent 三栏设置页 + 状态栏额度胶囊）验收满意，可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge-both",
+                    "label": "全部通过，合入第 2 + 3 批并开第 4 批（Codex/Antigravity 并入统一选模型与对话）"
+                },
+                {
+                    "value": "merge-b2-only",
+                    "label": "只合第 2 批，第 3 批还要调"
+                },
+                {
+                    "value": "merge-b3-only",
+                    "label": "只合第 3 批，第 2 批还要调"
+                },
+                {
+                    "value": "revise",
+                    "label": "两批还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge-both"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 4,
+                "by": {
+                    "workId": "w00074-external-agent-sessions",
+                    "taskId": "t03-external-in-main-chat",
+                    "artifactId": "t03-batch2-3-verify",
+                    "questionId": "t03-b2-v3-merge"
+                }
+            }
+        },
+        {
+            "id": "t03-b2-v2-merge",
+            "type": "single",
+            "label": "第 2 批故障眉区已重塑为单条紧凑纸墨横条、收紧对话/错误条/眉区圆角（第 3 批已合入 master）；验收满意，可以合入本地 master 并开第 4 批吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "满意，合入第 2 批并立刻开第 4 批（Codex/Antigravity 并入统一选模型与对话）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t03-b2-v3-merge",
+            "type": "single",
+            "label": "第 2 批按 R1 定案（方案二去底行极简轻浮纸签 + 方案三/四模型键语义点 + 满血对话与低噪错误行）真机实装完成；验收满意，可以合入本地 master 并启动第 4 批吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并立刻启动第 4 批（外部 Agent 并入统一选模型与对话）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T13:15:15.776Z"
+}

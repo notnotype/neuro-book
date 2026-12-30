@@ -440,6 +440,26 @@ const headAt = computed(() => {
             </Teleport>
             <span class="flex-1"></span>
             <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
+                <template v-if="props.status === 'ready'">
+                    <IconButton
+                        size="xs"
+                        icon-class="i-lucide-text"
+                        :aria-pressed="props.outlined"
+                        :aria-label="text(props.outlined ? 'chapterOutline.hideDigests' : 'chapterOutline.showDigests')"
+                        :title="text(props.outlined ? 'chapterOutline.hideDigests' : 'chapterOutline.showDigests')"
+                        class="nbook-toggle chapters-view__tool" data-chapters-density
+                        @click="emit('update:outlined', !props.outlined)"
+                    />
+                    <IconButton
+                        size="xs"
+                        icon-class="i-lucide-search"
+                        :aria-pressed="finding"
+                        :aria-label="text('chapterOutline.find')"
+                        :title="text('chapterOutline.find')"
+                        class="nbook-toggle chapters-view__tool" data-chapters-find
+                        @click="finding ? closeFind() : setFinding(true)"
+                    />
+                </template>
                 <!-- 空书也留着“新建”：可以先建卷。 -->
                 <template v-if="props.status === 'ready' || props.status === 'empty'">
                     <IconButton
@@ -451,28 +471,9 @@ const headAt = computed(() => {
                         :disabled="editing.blocked.value !== null"
                         :aria-label="text('chapterOutline.create')"
                         :title="editing.blocked.value ?? text('chapterOutline.create')"
+                        class="chapters-view__tool"
                         data-chapters-create
                         @click="toggleCreate"
-                    />
-                </template>
-                <template v-if="props.status === 'ready'">
-                    <IconButton
-                        size="xs"
-                        icon-class="i-lucide-text"
-                        :aria-pressed="props.outlined"
-                        :aria-label="text(props.outlined ? 'chapterOutline.hideDigests' : 'chapterOutline.showDigests')"
-                        :title="text(props.outlined ? 'chapterOutline.hideDigests' : 'chapterOutline.showDigests')"
-                        class="nbook-toggle" data-chapters-density
-                        @click="emit('update:outlined', !props.outlined)"
-                    />
-                    <IconButton
-                        size="xs"
-                        icon-class="i-lucide-search"
-                        :aria-pressed="finding"
-                        :aria-label="text('chapterOutline.find')"
-                        :title="text('chapterOutline.find')"
-                        class="nbook-toggle" data-chapters-find
-                        @click="finding ? closeFind() : setFinding(true)"
                     />
                 </template>
             </Teleport>
@@ -552,11 +553,12 @@ const headAt = computed(() => {
                     <span v-if="today !== null" :title="text('chapterOutline.todayHint')" data-chapters-today>{{ today }}</span>
                 </span>
                 <IconButton
-                    size="sm"
+                    size="xs"
                     icon-class="i-lucide-locate"
                     :disabled="!locatable"
                     :aria-label="text('chapterOutline.locate')"
                     :title="text(locatable ? 'chapterOutline.locate' : 'chapterOutline.locateNone')"
+                    class="chapters-view__tool"
                     data-chapters-locate
                     @click="locate"
                 />
@@ -606,20 +608,30 @@ const headAt = computed(() => {
     flex-shrink: 0;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-2) var(--space-1) var(--space-3);
+    padding: 10px var(--space-4) 6px 17px;
 }
 
 .chapters-view__title {
     color: var(--text-main);
+    align-self: baseline;
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
+    line-height: 24px;
 }
 
+/* 与标题同一条基线：两处的头都是弹性行，字号不同时居中对齐会差一像素。 */
 .chapters-view__count {
+    align-self: baseline;
+    margin-inline-start: 3px;
     color: var(--text-muted);
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) - 0.5px);
     font-weight: var(--weight-normal, 400);
     font-variant-numeric: tabular-nums;
+}
+
+/* 头与底栏的图标比章名退后一档；按下的开关用它自己的强调色。 */
+.chapters-view__tool:not([aria-pressed="true"], :hover) {
+    color: var(--text-muted);
 }
 
 .chapters-view__find {
@@ -642,7 +654,7 @@ const headAt = computed(() => {
     flex: 1;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 2px var(--space-2) var(--space-4);
+    padding: 2px 10px var(--space-4);
     outline: none;
 }
 
@@ -701,21 +713,25 @@ const headAt = computed(() => {
     justify-content: space-between;
     gap: var(--space-2);
     min-height: 40px;
-    margin-inline: var(--space-3);
+    margin-inline: 16px;
     /* 读数与卷头的文字、面板头的标题同一条竖线。 */
-    padding: var(--space-1) 0 var(--space-1) 9px;
+    padding: var(--space-2) 0;
     border-top: var(--border-w) solid var(--divider);
     color: var(--text-muted);
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) - 0.5px);
     font-variant-numeric: tabular-nums;
 }
 
 .chapters-view__sums {
     display: flex;
     min-width: 0;
-    gap: var(--space-3);
     overflow: hidden;
     white-space: nowrap;
+}
+
+.chapters-view__sums > * + *::before {
+    margin-inline: 8px;
+    content: "·";
 }
 
 .chapters-view__state {

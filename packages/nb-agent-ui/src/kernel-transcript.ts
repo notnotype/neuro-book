@@ -20,7 +20,7 @@ import {causeLine} from "./cause";
 import {errorResumeState} from "./continue-codes";
 import {agentRef} from "./text";
 import type {AgentTextKey} from "./text";
-import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
+import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, ErrorDetailView, JsonValue, MessageView, ModelSwitchView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
 
 export type KernelTranscriptProblem = {readonly source: string; readonly reason: string};
 
@@ -177,6 +177,13 @@ export type KernelTranscript = {
      * 判据照内核 `start` 能不能接着跑（`kernel-state.ts` 的 `lastChat`）写，两者的对照由测试守着；用户停止的，内核接、这里不给。
      */
     continuable(): ResumeState | null;
+    /** 叶子上最后一次对话运行说完了没有：停下、出错、中断都不算；还没说过话的算。运行收口之后读。 */
+    turnCompleted(): boolean;
+    /**
+     * 叶子上最后一次对话运行在空闲收口时的错误原因（含运行编号与最后一条对话模型请求的状态码），供宿主对密钥被拒、额度用完等模型故障
+     * 在输入框顶部展示内嵌修复与一键换模型眉区；最后一轮正常结束、已被清空或仍在运行时为 null。
+     */
+    turnError(): {readonly runId: unknown; readonly cause: Cause} | null;
     problems(): readonly KernelTranscriptProblem[];
 };
 
@@ -222,6 +229,16 @@ const RETRYABLE_KINDS = new Set(["network", "rate_limit", "provider"]);
 const IGNORED = new Set(["sessionCreated", "turnStarted", "toolsAnnounced", "modelEnded", "profileChanged", "approvalRemembered", "extensionFailed", "reactionLimit"]);
 const USAGE_EVENTS = new Set(["assistant", "modelEnded", "modelFailed"]);
 
+/** `modelFailed` 里给排查的人看的几样，原样交出；都没有时没有详情。 */
+function failureDetail(data: JsonRecord): ErrorDetailView | null {
+    const status = numberField(data, "status");
+    const code = stringField(data, "code");
+    const message = stringField(data, "message");
+    if (status === null && code === null && message === null) return null;
+    const request = numberField(data, "request");
+    return {...(status === null ? {} : {status}), ...(code === null ? {} : {code}), ...(message === null ? {} : {message}), ...(request === null ? {} : {request})};
+}
+
 /**
  * 运行收口的错误块文字：内核与守卫写的码用自己的说法；其余按原因写（`cause.ts`），状态码是这次运行最后一条对话请求失败时带的
  * （`status`，调用方按请求号对上），码比类别说得更清楚。
@@ -235,7 +252,7 @@ function errorText(error: JsonRecord, pinned: boolean, status?: number): Text {
 }
 
 /** 内核 `lastChat` 的界面镜像（`kernel-state.ts`）：叶子上最后一次对话运行的收口方式与最后一轮有没有正常结束。 */
-type LastChat = {readonly runId: unknown; readonly end: string | null; readonly lastTurnCompleted: boolean; readonly error: {readonly kind: string | null; readonly code: string | null} | null};
+type LastChat = {readonly runId: unknown; readonly end: string | null; readonly lastTurnCompleted: boolean; readonly error: {readonly kind: string | null; readonly code: string | null; readonly status?: number} | null};
 
 /** 状态帧里的重发：`attempt`、`max` 必须是数字（日志与帧是不可信输入），`resumeAt` 是等待到的时刻。 */
 type StatusRetry = {readonly attempt: number; readonly max: number; readonly resumeAt: number | null};
@@ -290,6 +307,8 @@ function usageView(usage: unknown): UsageView | null {
     if (!isRecord(usage)) return null;
     const [input, output, cacheRead, cacheWrite] = ["input", "output", "cacheRead", "cacheWrite"].map((key) => numberField(usage, key));
     if (input === null || output === null || cacheRead === null || cacheWrite === null) return null;
+    // 不完整又全是 0 是没有用量记录（内核的 `hasUsage`）：迁入的历史都是这样，当成 0 会把上下文清零、把每条都数成单价未知。
+    if (usage.complete === false && [input, output, cacheRead, cacheWrite, numberField(usage, "totalTokens")].every((count) => count === null || count === 0)) return null;
     return {input: input!, output: output!, cacheRead: cacheRead!, cacheWrite: cacheWrite!, cost: usage.cost === null ? null : numberField(usage, "cost")};
 }
 
@@ -441,6 +460,11 @@ export type KernelTranscriptOptions = {
      * 本包不认识也不拼键（docs/specs/agent/conversation.md 输出 77）。
      */
     readonly toolFailureTextOf?: (failure: KernelToolFailure) => Text | undefined;
+    /**
+     * 宿主迁入历史时留在路径上的记号（`hostMarked`，harness/runtime.md 输出 147）认成一次换模型；`data` 的形状由宿主认。交回 `null`
+     * 或不给时这个记号不画。
+     */
+    readonly switchOf?: (data: JsonValue) => ModelSwitchView | null;
 };
 
 /**
@@ -512,6 +536,8 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
      * 只有紧挨着收口的那一条才算，上下文溢出先写一条不带 `retry` 的失败再压缩续跑，不是收口原因。
      */
     let lastFailure: Cause | null = null;
+    /** 与 `lastFailure` 同一条失败的技术细节，错误气泡的“详情”用。只在 `lastFailure` 不为 null 时有意义，所以不另外清。 */
+    let lastFailureDetail: ErrorDetailView | null = null;
     /** “重发中”这一段（带 `retry` 的对话请求失败起，到这一轮有结果止）；`run().retry` 读时与状态帧的等待时刻合并。 */
     let retrySegment: RetrySegment | null = null;
     /** 状态帧里的重发等待；与路径事件是两路输入，到达先后不定。 */
@@ -642,7 +668,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         // 只有记过 `modelStarted` 的序号才是真发出去的请求（拦截层直接交回的回复也带序号，但没有请求）。
         const request = numberField(data, "request");
         const sent = request !== null && purposes.has(request);
-        return {kind: "assistant", id, timestamp, status, text, thinking, model: stringField(data, "model") ?? "", toolCalls, contentOmitted: false, ...(view === null ? {} : {usage: view}), ...(sent ? {request} : {})};
+        return {kind: "assistant", id, timestamp, status, text, thinking, model: stringField(data, "model") ?? "", toolCalls, contentOmitted: false, ...(view === null ? {} : {usage: view}), ...(sent ? {request} : {}), ...(stringField(data, "effort") === null ? {} : {effort: stringField(data, "effort")!})};
     };
 
     const contextOf = (data: JsonRecord): void => {
@@ -817,6 +843,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 settleRequest(request);
                 // 原因按请求号对上：`modelFailed` 不带用途，上面按 `modelStarted` 回查；压缩与审批请求的失败不进来，原因为 null。
                 lastFailure = causeOf(data);
+                lastFailureDetail = failureDetail(data);
                 const retry = isRecord(data.retry) ? statusRetryOf(data.retry) : null;
                 // 不带 retry 的失败（上下文溢出转去压缩续跑，或收口前的最后一次）：这条请求已经落定，不再重发，上一次 503 留下的重发段到此为止，
                 // 否则压缩期间气泡与状态栏还写“正在重发”。
@@ -853,13 +880,20 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 const reason = stringField(data, "reason");
                 const compactRun = runKind === "compact";
                 const failure = lastFailure;
+                const detail = lastFailureDetail;
                 lastFailure = null;
                 retrySegment = null;
                 openRun = null;
                 // 只压缩的运行不碰 `lastChat`（内核同样）：它被打断时没有可继续的东西，“继续”会续跑已经完成的上一轮。
                 if (lastChat !== null && lastChat.runId === data.runId) {
                     const ended = isRecord(data.error) ? data.error : null;
-                    lastChat = {...lastChat, end: reason, error: ended === null ? null : {kind: stringField(ended, "kind"), code: stringField(ended, "code")}};
+                    const endedKind = ended === null ? null : stringField(ended, "kind");
+                    const status = endedKind !== null && failure !== null && failure.kind === endedKind ? failure.status : undefined;
+                    lastChat = {
+                        ...lastChat,
+                        end: reason,
+                        error: ended === null ? null : {kind: endedKind, code: stringField(ended, "code"), ...(status === undefined ? {} : {status})},
+                    };
                 }
                 if (spanFrom !== null) {
                     // 被打断的收口批整批是重开（或关闭）那一刻的时间，取时间戳严格早于它的最后一个路径事件；没有更早的取这一段的起点。
@@ -881,7 +915,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                     const error = isRecord(data.error) ? data.error : {};
                     // 状态码只借这次运行自己最后一条对话请求的失败，类别对不上（运行不是死在模型请求上）时不借。
                     const status = failure !== null && failure.kind === (stringField(error, "kind") ?? "local") ? failure.status : undefined;
-                    logged.push({kind: "error", id, timestamp: at, message: errorText(error, pinned(), status), retryable: RETRYABLE_KINDS.has(stringField(error, "kind") ?? "")});
+                    logged.push({kind: "error", id, timestamp: at, message: errorText(error, pinned(), status), retryable: RETRYABLE_KINDS.has(stringField(error, "kind") ?? ""), ...(detail !== null && failure !== null && failure.kind === (stringField(error, "kind") ?? "local") ? {detail} : {})});
                 }
                 return;
             }
@@ -917,6 +951,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 // 宿主没给 `authorOf`（或给的是文案引用）时按发出者自己的名字。
                 const name = typeof author === "string" ? author : by === null ? "" : by.kind === "host" ? by.source.label : by.id;
                 logged.push({kind: "system", id, timestamp: at, source: "custom", label: agentRef("kernel.hostNotice", {name}), text: stringField(data, "text") ?? "", modelVisible: true});
+                return;
+            }
+            case "hostMarked": {
+                const change = options.switchOf?.(toJsonValue(data.data ?? null)) ?? null;
+                if (change !== null) logged.push({kind: "system", id, timestamp: at, source: "model_switch", label: agentRef("stream.switchedTo", {model: change.model}), text: "", modelSwitch: change});
                 return;
             }
             case "notice":
@@ -1347,6 +1386,19 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             // 出错的还要会话空闲：收口事件与空闲状态帧到达先后不定，没落定时先不给。
             if (last.end !== "error" || run.status !== "idle") return null;
             return errorResumeState(last.error ?? {});
+        },
+        turnCompleted: () => lastChat === null || lastChat.lastTurnCompleted && lastChat.end !== "aborted" && lastChat.end !== "error" && lastChat.end !== "interrupted",
+        turnError: () => {
+            const last = lastChat;
+            if (last === null || last.lastTurnCompleted || last.end !== "error" || run.status !== "idle" || last.error?.kind === null || last.error?.kind === undefined) return null;
+            return {
+                runId: last.runId,
+                cause: {
+                    kind: last.error.kind,
+                    ...(last.error.code === null ? {} : {code: last.error.code}),
+                    ...(last.error.status === undefined ? {} : {status: last.error.status}),
+                },
+            };
         },
         problems: () => problems,
     };

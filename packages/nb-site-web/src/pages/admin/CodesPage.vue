@@ -9,9 +9,9 @@
  */
 
 import {REGISTRATION_CODE_FILTERS} from "@notnotype/nb-site-identity-contract/constants";
-import type {AdminInviteCodeItem, RegistrationCodeItem, RegistrationCodeListResponse} from "@notnotype/nb-site-identity-contract/constants";
-import {Button, CopyButton, DataTable, DropdownMenu, IconButton, SegmentedControl, Tabs} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData, SegmentedControlValue, TableColumn} from "@notnotype/nb-ui/components";
+import type {AdminInviteCodeItem, RegistrationCodeFilter, RegistrationCodeItem, RegistrationCodeListResponse} from "@notnotype/nb-site-identity-contract/constants";
+import {Button, CopyButton, DataTable, DropdownMenu, FilterBar, IconButton, Tabs} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData, FilterBarOption, FilterBarValue, TableColumn} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, watch} from "vue";
 
 import {useSite} from "../../context";
@@ -99,14 +99,21 @@ function setKind(value: string): void {
     void listRoute.go(firstPage(next), "push");
 }
 
-const filterOptions = computed(() =>
+const FILTER_ICONS: Readonly<Record<RegistrationCodeFilter, string>> = {
+    all: "i-lucide-layers",
+    usable: "i-lucide-circle-check",
+    exhausted_or_expired: "i-lucide-clock",
+    disabled: "i-lucide-ban",
+};
+
+const filterOptions = computed<FilterBarOption[]>(() =>
     REGISTRATION_CODE_FILTERS.map((filter) => {
-        const count = formatCount(registrations.counts.value?.[filter]);
-        return {value: filter, label: t(`admin.codes.filters.${filter}`), ...(count === undefined ? {} : {count})};
+        const count = registrations.counts.value?.[filter];
+        return {value: filter, label: t(`admin.codes.filters.${filter}`), iconClass: FILTER_ICONS[filter], ...(count === undefined ? {} : {count})};
     }),
 );
 
-function setFilter(value: SegmentedControlValue): void {
+function setFilter(value: FilterBarValue): void {
     if (typeof value !== "string" || value === registrationState.value.fields.filter) return;
     void listRoute.go(withField(registrationState.value, "filter", value), "push");
 }
@@ -197,11 +204,20 @@ const disableRun = computed(() => {
             :loading="registrations.loading.value"
             :error="registrations.error.value"
             :empty-text="t('admin.codes.emptyRegistration')"
+            class="codes-list"
             data-site-admin-list="registration-codes"
             @retry="registrations.reload()"
         >
             <template #filters>
-                <SegmentedControl :model-value="registrationState.fields.filter" :options="filterOptions" :aria-label="t('admin.codes.filterLabel')" data-site-admin-filter @update:model-value="setFilter" />
+                <FilterBar
+                    size="sm"
+                    hide-empty
+                    :model-value="registrationState.fields.filter"
+                    :options="filterOptions"
+                    :aria-label="t('admin.codes.filterLabel')"
+                    data-site-admin-filter
+                    @update:model-value="setFilter"
+                />
             </template>
             <template #actions>
                 <Button variant="primary" size="sm" data-site-admin-issue @click="issueOpen = true">{{ t("admin.codes.issue.open") }}</Button>
@@ -277,3 +293,9 @@ const disableRun = computed(() => {
         />
     </AdminListFrame>
 </template>
+
+<style scoped>
+.codes-list :deep(.nb-data-table-bar-start) {
+    flex: 1 1 280px;
+}
+</style>

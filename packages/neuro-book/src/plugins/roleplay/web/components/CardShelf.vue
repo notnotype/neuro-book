@@ -223,17 +223,20 @@ const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(
 .rp-plate {
     padding: 7px;
     border: var(--border-w) solid var(--divider);
-    border-radius: 16px;
-    background: var(--bg-panel);
-    transition: border-color var(--motion-fast) var(--ease-layout);
+    border-radius: calc(var(--radius-panel) + 2px);
+    background: var(--bg-sidebar);
+    transition: transform var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .rp-plate:hover {
+    transform: translateY(-2px);
     border-color: var(--border-strong);
+    box-shadow: var(--paper-shadow);
 }
 
 .rp-plate.is-current {
     border-color: var(--accent-main);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 22%, transparent);
 }
 
 .rp-plate__inner {
@@ -242,14 +245,14 @@ const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(
     height: 100%;
     padding: 14px;
     border: var(--border-w) solid var(--divider);
-    border-radius: 9px;
+    border-radius: max(2px, calc(var(--radius-panel) + 2px - 7px - var(--border-w)));
     background: var(--paper-surface);
 }
 
 .rp-plate__cover {
     width: 100%;
     aspect-ratio: 5 / 3;
-    border-radius: 6px;
+    border-radius: var(--radius-tag);
 }
 
 .rp-plate__title {
@@ -309,6 +312,12 @@ const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(
     flex-wrap: wrap;
     gap: 6px;
     margin-top: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rp-plate:hover {
+        transform: none;
+    }
 }
 
 @container rp-shelf (max-width: 560px) {

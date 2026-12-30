@@ -9,8 +9,13 @@ import type {Static} from "typebox";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 
 export const CHAT_ID_PATTERN = "^chat-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
+const CHAT_ID = new RegExp(CHAT_ID_PATTERN, "u");
+/** 是外部对话的 id，不是内置会话的：两种 id 的写法不重叠，会话名单、最近记录与“打开一场对话”的入口据此认出是哪一种。 */
+export const isChatId = (id: string): boolean => CHAT_ID.test(id);
 export const DRAFT_SCOPE_PATTERN = "^draft-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
 export const EXTERNAL_MEDIA_SCHEME = "extchat-media";
+/** 登记 `bot://` 的插件（docs/specs/bots/memory.md）：Bot 的外部对话里，工具按这个归属改写单数地址。 */
+export const BOT_OWNER_PLUGIN = "nbook.bots";
 export const CHAT_TEXT_LIMIT = 200_000;
 export const CHAT_TITLE_LIMIT = 200;
 export const CHAT_IMAGE_LIMIT = 8;
@@ -39,6 +44,8 @@ export const chatFailures = [
     "failed",
     "image-unsupported",
     "project-unavailable",
+    /** 这场对话归一个 Bot，但人设与常驻记忆读不出或交不给引擎：不带着空白人设继续说话。 */
+    "persona-unavailable",
 ] as const;
 export type ChatFailureCode = (typeof chatFailures)[number];
 
@@ -183,24 +190,69 @@ export interface ChatRecordItem {
     readonly event: ChatEvent;
 }
 
+/** 一场外部对话是从别的模型换过来接着聊的：从谁换到谁、什么时候，前一段若也是外部对话则是它的 id。 */
+const SwitchedSchema = Type.Object({
+    from: Type.Object({key: Type.String(), name: Type.String()}, {additionalProperties: false}),
+    to: Type.Object({key: Type.String(), name: Type.String()}, {additionalProperties: false}),
+    at: Type.Number(),
+    previous: Type.Optional(Type.String()),
+}, {additionalProperties: false});
+
 const ChatItemSchema = Type.Object({
     id: Type.String(),
     runtime: ExternalRuntimeSchema,
     title: Type.String(),
     /** 绑定的作品：`name` 是短名，登记表里已没有时为 null。 */
     project: Type.Union([Type.Null(), Type.Object({id: Type.String(), name: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false})]),
+    /** 承载它的内置会话：在那个会话里选了外部模型开的，重开那个会话时据此接回。 */
     caller: Type.Optional(Type.String()),
+    /** 以哪个 Bot 的身份说话；没有时是普通对话。 */
+    botId: Type.Optional(Type.String()),
     running: Type.Boolean(),
     waiting: Type.Boolean(),
     /** 最近一轮的结局；还没有完过一轮时为 null。 */
     outcome: Type.Union([Type.Null(), Type.Literal("completed"), Type.Literal("stopped"), Type.Literal("failed"), Type.Literal("interrupted")]),
+    /** 引擎回过话、想过或动过工具；一个字没回就失败或停掉的是 false。 */
+    answered: Type.Boolean(),
     unread: Type.Boolean(),
     archived: Type.Boolean(),
+    createdAt: Type.Number(),
     updatedAt: Type.Number(),
     /** 这场对话选的模型与思考等级；还没有定下时为 null。 */
     pick: RuntimePickSchema,
+    switched: Type.Optional(SwitchedSchema),
+    /** 内容已经迁回承载它的内置会话：那个会话不再接着它。 */
+    returned: Type.Optional(Type.Literal(true)),
 }, {additionalProperties: false});
 export type ChatItem = Static<typeof ChatItemSchema>;
+
+type ChainLink = {readonly id: string; readonly caller?: string; readonly returned?: boolean; readonly archived: boolean; readonly answered: boolean; readonly createdAt: number; readonly switched?: {readonly previous?: string}};
+
+/**
+ * 一个内置会话此刻接着哪几场外部对话，从早到晚。最新的一场是末尾，再沿 `switched.previous` 往前；迁回去的（`returned`）不算，归了档又没答过话的
+ * 是换模型时丢下的空场，也不算。服务端交接与窗口画时间线用同一份算法。
+ */
+export function activeChain<T extends ChainLink>(chats: readonly T[], caller: string): T[] {
+    const mine = chats.filter((chat) => chat.caller === caller && chat.returned !== true && (!chat.archived || chat.answered));
+    const chain: T[] = [];
+    let next: T | undefined = mine.toSorted((a, b) => b.createdAt - a.createdAt)[0];
+    while (next !== undefined && !chain.includes(next)) {
+        chain.unshift(next);
+        const earlier: string | undefined = next.switched?.previous;
+        next = mine.find((chat) => chat.id === earlier);
+    }
+    return chain;
+}
+
+const KEY_PREFIX = "external:";
+
+/** 选模型时外部模型的键：`external:<引擎>/<模型 id>`。模型 id 为空是“照引擎自己的配置”。 */
+export const externalModelKey = (runtime: ExternalRuntime, model: string | null): string => `${KEY_PREFIX}${runtime}/${model ?? ""}`;
+
+export function parseExternalModelKey(key: string): {readonly runtime: ExternalRuntime; readonly model: string | null} | null {
+    const found = /^external:(codex|antigravity)\/(.*)$/su.exec(key);
+    return found === null ? null : {runtime: found[1] as ExternalRuntime, model: found[2] === "" ? null : found[2]!};
+}
 
 const NoDetail = Type.Undefined();
 const None = Type.Object({}, {additionalProperties: false});
@@ -211,6 +263,7 @@ const Stopping = {"agent-stopping": NoDetail} as const;
 const WriteFailed = {"write-failed": NoDetail} as const;
 /** 模型与等级的名字以后会有新的，只限长度；有没有、支不支持在用的时候按清单核对。 */
 const PickName = Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 200})]);
+const OwnerName = Type.String({minLength: 1, maxLength: 200});
 const PickInput = Type.Object({model: PickName, effort: PickName}, {additionalProperties: false});
 const RecordItem = Type.Unsafe<ChatRecordItem>(Type.Object({}, {additionalProperties: true}));
 
@@ -240,16 +293,16 @@ const methods = {
     },
     list: {input: None, output: Type.Object({items: Type.Array(ChatItemSchema)}, {additionalProperties: false}), effect: "read"},
     create: {
-        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput)}, {additionalProperties: false}),
+        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput), botId: Type.Optional(OwnerName), caller: Type.Optional(OwnerName)}, {additionalProperties: false}),
         output: ById,
         effect: "write",
-        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail},
+        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail, "bot-not-found": NoDetail, "engine-disabled": NoDetail},
     },
     send: {
         input: SendInput,
         output: None,
         effect: "write",
-        errors: {...NotFound, ...Stopping, ...WriteFailed, "running": NoDetail, "archived": NoDetail, "invalid-attachment": NoDetail},
+        errors: {...NotFound, ...Stopping, ...WriteFailed, "running": NoDetail, "archived": NoDetail, "invalid-attachment": NoDetail, "engine-disabled": NoDetail},
     },
     /** 换这场对话的模型与思考等级，下一轮起用；在跑时也能换。 */
     configure: {input: Type.Object({...Chat, pick: PickInput}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, ...WriteFailed}},
@@ -278,4 +331,4 @@ const events = {
     log: {filter: ById, payload: RecordItem},
 } as const;
 
-export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 2, provider: "server", callers: ["browser"], methods, events});
+export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 4, provider: "server", callers: ["browser"], methods, events});

@@ -36,13 +36,14 @@ async function pick(view: ReturnType<typeof mountTree>, sessionId: string, label
 }
 
 describe("AgentChatTree 列出什么", () => {
-    it("聊天再多也全部列出；主聊天的未读写数字、副聊天的只画一点；开着的那一场是当前", () => {
+    it("副聊天再多也全部列出，主聊天不另占一行；未读只画一点；开着的那一场是当前", () => {
         const many = Array.from({length: 24}, (_, index) => chat(`s${index}`));
         const view = mountTree(tree({chats: [MAIN, chat("side", {unread: 87}), ...many]}));
-        expect(view.findAll("[data-chat]")).toHaveLength(26);
-        expect(view.get("[data-chat='main']").text()).toContain("3");
+        expect(view.findAll("[data-chat]")).toHaveLength(25);
+        expect(view.find("[data-chat='main']").exists()).toBe(false);
         expect(view.get("[data-chat='side']").attributes("data-chat-unread")).toBe("");
         expect(view.get("[data-chat='side']").text()).not.toContain("87");
+        expect(view.get("[data-chat='side']").attributes("aria-label")).toContain("有新话");
         expect(view.findAll("[aria-current]").map((row) => row.attributes("data-chat"))).toEqual(["side"]);
     });
 
@@ -62,8 +63,10 @@ describe("AgentChatTree 列出什么", () => {
         expect(actionsOf(view).at(-1)).toEqual({type: "memory.retry"});
     });
 
-    it("派出去的活展开后全部列出，在跑的能停、做完的没有停", async () => {
+    it("主聊天派出去的：在跑的一直列着、能停，做完的收在一行后面，展开才列出、没有停", async () => {
         const view = mountTree(tree());
+        expect(view.findAll("[data-tree-work]").map((row) => row.attributes("data-tree-work"))).toEqual(["a"]);
+        expect(view.get("[data-chat-toggle='main']").text()).toBe("做完的 1 件");
         await view.get("[data-chat-toggle='main']").trigger("click");
         expect(actionsOf(view)).toEqual([{type: "chat.toggle", sessionId: "main", open: true}]);
         await view.setProps({tree: tree({chats: [{...MAIN, open: true}]})});
@@ -75,10 +78,29 @@ describe("AgentChatTree 列出什么", () => {
         expect(actionsOf(view).slice(1)).toEqual([{type: "work.stop", sessionId: "main", id: "a"}, {type: "work.show", sessionId: "main", id: "b"}]);
     });
 
+    it("宿主要标出的那一件在它展开时标出、滚进可见处，别的不标", async () => {
+        const scrolled: (string | undefined)[] = [];
+        const original = HTMLElement.prototype.scrollIntoView;
+        HTMLElement.prototype.scrollIntoView = function scroll(this: HTMLElement) {
+            scrolled.push(this.outerHTML.match(/data-tree-work="([^"]*)"/u)?.[1]);
+        };
+        try {
+            const view = mountTree(tree());
+            await view.setProps({highlightWork: {sessionId: "main", workId: "b"}, tree: tree({chats: [{...MAIN, open: true}]})});
+            await flushPromises();
+            expect(view.findAll("[data-work-highlight]").map((row) => row.html().match(/data-tree-work="([^"]*)"/u)?.[1])).toEqual(["b"]);
+            expect(scrolled).toEqual(["b"]);
+            await view.setProps({highlightWork: null});
+            expect(view.find("[data-work-highlight]").exists()).toBe(false);
+        } finally {
+            HTMLElement.prototype.scrollIntoView = original;
+        }
+    });
+
     it("读失败写原因与重试，上次读到的照列；树底部不再画独占一行的“+ 新聊天”，错误原因仍显示", async () => {
         const view = mountTree(tree({state: {kind: "failed", message: "读不到聊天（disconnected）。"}}));
         expect(view.get("[data-chat-tree-failed]").text()).toContain("读不到聊天");
-        expect(view.findAll("[data-chat]")).toHaveLength(2);
+        expect(view.findAll("[data-chat]")).toHaveLength(1);
         await view.get("[data-chat-tree-failed] button").trigger("click");
         expect(actionsOf(view)).toEqual([{type: "tree.retry"}]);
 
@@ -89,9 +111,8 @@ describe("AgentChatTree 列出什么", () => {
 });
 
 describe("AgentChatTree 改名与删除", () => {
-    it("主聊天没有菜单；改名按 Enter 存下、按 Esc 与没改过都不发，焦点回到那一行", async () => {
+    it("改名按 Enter 存下、按 Esc 与没改过都不发，焦点回到那一行", async () => {
         const view = mountTree(tree());
-        expect(view.find("[data-chat-more='main']").exists()).toBe(false);
         const input = () => document.querySelector<HTMLInputElement>("[data-chat-rename] input, input[data-chat-rename]")!;
         const type = async (text: string, key: string): Promise<void> => {
             await pick(view, "side", "改名");
@@ -142,23 +163,51 @@ describe("AgentChatTree 改名与删除", () => {
 });
 
 describe("名单里的入口", () => {
+    it("有一场在等用户：收着时 Bot 那一行亮；展开后只亮那一场，再展开它派出去的活就只亮在等的那一件", async () => {
+        const waiting = (open: boolean, worksOpen: boolean): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts: [
+            {key: "nbook.bots/lyra", name: "星璃", unread: 0, activity: "waiting", status: {kind: "waiting", text: "想改一处"}, last: null, tree: tree({open, chats: [chat("main", {main: true, title: "主聊天"}), chat("side", {activity: "waiting", open: worksOpen, works: [work("a", "wait"), work("b", "done")]})]})},
+        ]}];
+        const view = mount(AgentMessagesList, {props: {sections: waiting(false, false), selectedContact: null, now: NOW, locale: "zh-CN"}, attachTo: document.body});
+        const lit = (): string[] => view.findAll(".is-waiting :is([data-messages-contact], [data-chat], [data-tree-work])").map((row) => row.attributes("data-messages-contact") ?? row.attributes("data-chat") ?? row.attributes("data-tree-work")!);
+        expect(lit()).toEqual(["nbook.bots/lyra"]);
+        await view.setProps({sections: waiting(true, false)});
+        await flushPromises();
+        expect(lit()).toEqual(["side"]);
+        await view.setProps({sections: waiting(true, true)});
+        await flushPromises();
+        expect(lit()).toEqual(["a"]);
+        view.unmount();
+    });
+
     const sections = (open: boolean): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts: [
         {key: "nbook.bots/lyra", name: "星璃", unread: 0, activity: "idle", last: null, othersUnread: true, tree: tree({open})},
         {key: "nbook.bots/vega", name: "织女", unread: 0, activity: "idle", last: null, tree: null},
     ]}];
 
-    it("箭头只展开、不打开聊天；展开后当前标在里面那一场，联系人行不再是底色；没有几场聊天的没有箭头", async () => {
+    it("箭头只展开、不打开聊天；展开后当前标在里面那一场，主聊天开着时当前是联系人行；没有几场聊天的没有箭头", async () => {
         const view = mount(AgentMessagesList, {props: {sections: sections(false), selectedContact: "nbook.bots/lyra", selectedSession: "side", now: NOW, locale: "zh-CN"}, attachTo: document.body});
         expect(view.findAll("[data-messages-tree-toggle]").map((button) => button.attributes("data-messages-tree-toggle"))).toEqual(["nbook.bots/lyra"]);
-        expect(view.find("[data-messages-others-unread]").exists()).toBe(true);
+        expect(view.find("[data-row-unread]").exists()).toBe(true);
         await view.get("[data-messages-tree-toggle]").trigger("click");
         expect(view.emitted("tree")).toEqual([["nbook.bots/lyra", {type: "tree.toggle", open: true}]]);
         expect(view.emitted("open-contact")).toBeUndefined();
         await view.setProps({sections: sections(true)});
         await flushPromises();
         expect(view.get("[data-chat='side']").attributes("aria-current")).toBe("true");
-        await view.get("[data-chat='main']").trigger("click");
-        expect(view.emitted("tree")!.at(-1)).toEqual(["nbook.bots/lyra", {type: "chat.open", sessionId: "main"}]);
+        const currents = () => view.findAll("[aria-current]").map((row) => row.attributes("data-chat") ?? row.attributes("data-messages-contact"));
+        expect(currents()).toEqual(["side"]);
+        await view.setProps({selectedSession: "main"});
+        expect(currents()).toEqual(["nbook.bots/lyra"]);
+        await view.get("[data-messages-contact='nbook.bots/lyra']").trigger("click");
+        expect(view.emitted("open-contact")).toEqual([["nbook.bots/lyra"]]);
+    });
+
+    it("宿主给了标题行里的位置：自己不画搜索行，放大镜与加号在那里；没给加号的数据时只有放大镜", async () => {
+        const outside = document.body.appendChild(document.createElement("div"));
+        const view = mount(AgentMessagesList, {props: {sections: sections(false), toolsTarget: outside, addBot: {open: false, presets: {kind: "loading"}, creating: null, problem: null}, selectedContact: null, now: NOW, locale: "zh-CN"}, attachTo: document.body});
+        expect([view.find("[data-messages-head]").exists(), outside.querySelector("[data-list-search-open]") !== null, outside.querySelector("[data-messages-add-bot]") !== null]).toEqual([false, true, true]);
+        await view.setProps({addBot: null});
+        expect([outside.querySelector("[data-list-search-open]") !== null, outside.querySelector("[data-messages-add-bot]") !== null]).toEqual([true, false]);
     });
 
     it("Bot 行右端轻量“+”新建聊天按钮发 chat.create；正在新开时禁点不重复发，且树内没有独占行", async () => {

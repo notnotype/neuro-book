@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 
-import {Button, IconButton, ModalDialog, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, IconButton, ModalDialog, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {ViewSwitchOption, ViewSwitchValue} from "@notnotype/nb-ui/components";
 
 import {READING_LINE_HEIGHT_VALUES, READING_WIDTH_VALUES} from "cosmos/shared/preferences";
 import {feedCardKey, feedCardTitle} from "cosmos/plugins/workbench-shell/shared/dto";
@@ -56,7 +57,15 @@ const readingStyle = computed(() => {
         maxWidth: READING_WIDTH_VALUES[prefs.readingWidth],
     };
 });
-const sizeOptions = computed(() => [{value: "sm", label: text.t("sheet.sizeSm")}, {value: "md", label: text.t("sheet.sizeMd")}, {value: "lg", label: text.t("sheet.sizeLg")}]);
+const sizeOptions = computed<readonly ViewSwitchOption[]>(() => [
+    {value: "sm", label: text.t("sheet.sizeSm")},
+    {value: "md", label: text.t("sheet.sizeMd")},
+    {value: "lg", label: text.t("sheet.sizeLg")},
+]);
+
+function selectSize(value: ViewSwitchValue): void {
+    if (value === "sm" || value === "md" || value === "lg") size.value = value;
+}
 
 const researchOpen = ref(false);
 const scroller = ref<HTMLElement | null>(null);
@@ -338,7 +347,7 @@ function onUpdateOpen(value: boolean): void {
                 <span v-if="card !== null" class="cosmos-pill cosmos-pill-pine font-semibold">{{ categoryLabel }}</span>
                 <span class="min-w-0 truncate text-xs" style="color: var(--text-muted);">{{ sourceLabel }}</span>
                 <div class="ml-auto flex items-center gap-2">
-                    <SegmentedControl v-model="size" size="xs" variant="raised" :options="sizeOptions" :aria-label="text.t('sheet.size')" data-cosmos-sheet-size />
+                    <ViewSwitch :model-value="size" size="sm" :options="sizeOptions" :aria-label="text.t('sheet.size')" data-cosmos-sheet-size @update:model-value="selectSize" />
                     <IconButton
                         size="sm"
                         :icon-class="props.workbench.appearance.value === 'light' ? 'i-lucide-moon' : 'i-lucide-sun'"

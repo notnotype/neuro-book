@@ -32,6 +32,7 @@ import type {BarEntryRect, ContainerSource, EntryDropAction, WorkbenchDragSource
 import {EDITOR_TAB_TYPE, editorTabIdOf} from "../shared/editor-panels";
 import {CUSTOM_CONTAINER_PREFIX} from "../shared/views";
 import type {EditorTabDrag} from "./contracts";
+import {containerRegion, regionAnchor} from "./state/containers";
 import {defaultFloatRect, EDITOR_GROUP_MINIMUM, floatRectAt, wholeInTree} from "./state/layout-constraints";
 import {guardPlacement, hasConfinedViews} from "./state/placement";
 import {isSoleWindow, layoutStructureKey, viewIdOf, viewKey} from "./state/layout-present";
@@ -95,8 +96,8 @@ export interface LayoutDragOptions {
     doc(): LayoutDoc;
     catalog(): ViewCatalog;
     policy(): LayoutPolicy;
-    /** 投影选项，含此刻放不下被收走的面板：预览要和真实结果同一个呈现树。 */
-    projection(): LayoutProjectionOptions;
+    /** 投影选项，含此刻放不下被收走的面板：预览要和真实结果同一个呈现树；传文档时按该文档重算自适应顶头等呈现事实。 */
+    projection(of?: LayoutDoc): LayoutProjectionOptions;
     extent(): GridExtent | null;
     maximized(): string | null;
     /** 布局可写时为真；否则不起拖。 */
@@ -376,7 +377,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         collapsed: (source, before) => {
             // 来源不在文档里是拖动中被命令关掉了：下一次判定看到结构变了，整场取消。
             const result = removeTab(options.doc(), source.tab);
-            return result.ok ? collapsedGeometry(before, options.doc(), result.doc, {extent: options.extent(), projection: options.projection(), dpr: dpr()}) : null;
+            return result.ok ? collapsedGeometry(before, options.doc(), result.doc, {extent: options.extent(), projection: (of) => options.projection(of), dpr: dpr()}) : null;
         },
         staysWithoutSource: (source) => homeStays(options.doc(), source.tab),
         card: {
@@ -656,8 +657,8 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
     /**
      * 明确的无落点：标签在松手处浮动打开（输出 39），反馈画这个矩形。不进预览缓存，矩形每帧变。键盘没有指针，矩形按树区域居中。
      */
-    function floatDrop(doc: LayoutDoc, minimum: GridExtent, point: GridDropPoint | null, seen: DragGeometry): LayoutDragDrop<LayoutDropAction> {
-        const rect = point === null ? defaultFloatRect(options.extent(), minimum, doc.floats.length) : wholeInTree(floatRectAt(toGrid(point, seen), options.extent(), minimum), options.extent());
+    function floatDrop(doc: LayoutDoc, minimum: GridExtent, point: GridDropPoint | null, seen: DragGeometry, preferred?: {readonly width?: number; readonly height?: number}): LayoutDragDrop<LayoutDropAction> {
+        const rect = point === null ? defaultFloatRect(options.extent(), minimum, doc.floats.length, preferred) : wholeInTree(floatRectAt(toGrid(point, seen), options.extent(), minimum, preferred), options.extent());
         const areaRect = offset({left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height}, seen.origin);
         return {action: {kind: "float", rect}, inPlace: false, preview: {areaRect, indicator: null, orientation: "horizontal"}};
     }
@@ -705,9 +706,39 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         return drop === null ? moved : sectored(drop, resolved, input);
     }
 
+    /**
+     * 右栏单视图极简态下第一层区域切换栏隐藏、场上只有受限容器（如“对话”）的分节卡片：
+     * 把别的工具视图拖到这张卡片上时，无法并入受限容器，改按“在右栏作为独立容器落位”（与拖到区域切换栏空位同一操作），
+     * 松手后右栏变为 ≥2 个容器并自动浮现第一层区域切换栏。
+     */
+    function confinedAuxiliaryDrop(doc: LayoutDoc, source: LayoutTabSource, resolved: LayoutDropAction, panels: ReadonlyArray<LayoutDropPanelGeometry>, seen: DragGeometry): LayoutDragDrop<EntryDropAction> | null {
+        if (viewIdOf(source.tab) === null || seen.bands.some((band) => band.region === "auxiliarybar")) return null;
+        const targetPanel = resolved.kind === "strip" || resolved.kind === "center"
+            ? resolved.panel
+            : resolved.kind === "edge" && resolved.target.kind !== "between"
+                ? resolved.target.panel
+                : null;
+        const targetContainer = targetPanel === null ? undefined : doc.panels[targetPanel]?.container;
+        if (targetPanel === null || targetContainer === undefined || containerRegion(doc, targetContainer) !== "auxiliarybar") return null;
+        const before = resolved.kind === "edge" && resolved.target.kind !== "between" && (resolved.target.edge === "top" || resolved.target.edge === "left")
+            ? targetContainer
+            : null;
+        const anchor = regionAnchor(doc, "auxiliarybar");
+        const entries = anchor === null ? [] : doc.panels[anchor]?.entries ?? [];
+        const placeBefore = before !== null && entries.includes(before) ? before : null;
+        const action = entryDropAt(doc, source, {kind: "between", before: placeBefore}, run.newContainer, "auxiliarybar");
+        if (action === null) return null;
+        const result = guardPlacement(doc, applyEntryDrop(doc, source, action, options.policy(), {commit: true}), options.catalog());
+        if (!result.ok) return null;
+        const areaRect = panels.find((geometry) => geometry.id === targetPanel)?.frame ?? null;
+        return {action, inPlace: result.doc === doc, preview: {areaRect, indicator: null, orientation: "horizontal"}};
+    }
+
     function dropAt(source: LayoutTabSource, point: GridDropPoint, region: KeyboardRegion | null): Judgement {
         const doc = options.doc();
-        if (region?.id === FLOAT_REGION) return judgementOf(canFloat(doc, source) ? floatDrop(doc, options.floatMinimum(source), null, geometry(doc)) : null);
+        const sourceViewId = viewIdOf(source.tab);
+        const preferredFloatSize = sourceViewId === null ? undefined : options.catalog().get(sourceViewId)?.floatSize;
+        if (region?.id === FLOAT_REGION) return judgementOf(canFloat(doc, source) ? floatDrop(doc, options.floatMinimum(source), null, geometry(doc), preferredFloatSize) : null);
         // 实时布局拿起后、引擎量到之前：这一次现量一份，判定完丢掉（`resolveDrop`）。
         if (live.state().active && frozen() === null) run.transient = freeze(doc, source);
         const seen = geometry(doc);
@@ -726,16 +757,19 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         if (resolved === null) {
             if (region !== null) return NOT_JUDGED;
             if (layoutDropOverPanel(input)) return {drop: null, rejected: true, refusal: null};
-            return judgementOf(canFloat(doc, source) ? floatDrop(doc, options.floatMinimum(source), point, seen) : null);
+            return judgementOf(canFloat(doc, source) ? floatDrop(doc, options.floatMinimum(source), point, seen, preferredFloatSize) : null);
         }
         // 中央与原位的预览画在落点那块的正文上：落点可能是浮动窗。
         const reachable = [...panels, ...floats];
-        const drop = dropFor(doc, source, resolved, point, reachable, seen);
-        if (drop === null) return NOT_JUDGED;
-        const answered = answeredByEditor(doc, source, drop, point, reachable, seen);
+        const direct = dropFor(doc, source, resolved, point, reachable, seen);
+        if (direct === null) {
+            const fallback = confinedAuxiliaryDrop(doc, source, resolved, reachable, seen);
+            return fallback === null ? NOT_JUDGED : judgementOf(fallback);
+        }
+        const answered = answeredByEditor(doc, source, direct, point, reachable, seen);
         if (answered === "refuse") {
             const tab = editorTabIdOf(source.tab);
-            return {drop: null, rejected: true, refusal: tab === null ? null : {tab, drop}};
+            return {drop: null, rejected: true, refusal: tab === null ? null : {tab, drop: direct}};
         }
         // 分区按指针下的落点算：并入改成了中央，指针在标签条上时照旧不画分区。
         return judgementOf(sectored(answered, resolved, input));
@@ -793,7 +827,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         const float = doc.floats.find((item) => item.panel === panel);
         if (float !== undefined) return {left: float.rect.x, top: float.rect.y, right: float.rect.x + float.rect.width, bottom: float.rect.y + float.rect.height};
         const extent = options.extent();
-        return extent === null ? null : previewPanelRects(doc, [panel], options.projection(), extent, dpr())[panel] ?? null;
+        return extent === null ? null : previewPanelRects(doc, [panel], options.projection(doc), extent, dpr())[panel] ?? null;
     }
 
     /** 区域里能停的位置。来源那块面板只剩原位时停在它的中央：放下去还是原样。 */
@@ -991,7 +1025,17 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
                 for (const candidate of candidates) byRegion.set(candidate.region, [...(byRegion.get(candidate.region) ?? []), candidate]);
                 // 按树序。来源所在的面板就算没有候选也要有一个区域：拿起时停在原位。
                 const home = findTab(doc, source.tab)?.panel;
-                const panels = [...treeLeaves(doc.tree.root).map((leaf) => leaf.id), ...doc.floats.map((float) => float.panel)].filter((id) => byRegion.has(id) || id === home);
+                const auxFallback = !bars.includes(entryStripOf("auxiliarybar")) && viewIdOf(source.tab) !== null
+                    ? treeLeaves(doc.tree.root)
+                        .map((leaf) => leaf.id)
+                        .filter((id) => {
+                            const container = doc.panels[id]?.container;
+                            if (container === undefined || containerRegion(doc, container) !== "auxiliarybar") return false;
+                            const action = entryDropAt(doc, source, {kind: "between", before: null}, run.newContainer, "auxiliarybar");
+                            return action !== null && guardPlacement(doc, applyEntryDrop(doc, source, action, options.policy(), {commit: true}), options.catalog()).ok;
+                        })
+                    : [];
+                const panels = [...treeLeaves(doc.tree.root).map((leaf) => leaf.id), ...doc.floats.map((float) => float.panel)].filter((id) => byRegion.has(id) || id === home || auxFallback.includes(id));
                 // 工具视图的第一站是入口条，活动栏在前（输出 31）；最大化时它们不接收（`barAccepts`）。
                 const bar = barAccepts(source) ? bars : [];
                 // 无落点没有指针可以指，排在最后明确选。已经独占一个窗的标签浮出来还是原样，不列。

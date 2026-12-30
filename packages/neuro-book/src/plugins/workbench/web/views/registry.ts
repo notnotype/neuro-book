@@ -24,8 +24,8 @@ import {TextSchema} from "nbook/shared/text";
 import {entryBlockedText, entryFailureDetail} from "nbook/web/entry-failure";
 
 import type {ViewContainerDeclaration, ViewDeclaration} from "../../shared/views";
-import {VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE} from "../../shared/contracts";
-import type {ViewHeadAlign, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailBounds, ViewRailOptIn, ViewSurface, ViewSurfaceOptIn} from "../../shared/contracts";
+import {VIEW_ENTRY, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE} from "../../shared/contracts";
+import type {ViewEntryFace, ViewEntryOptIn, ViewHeadAlign, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailBounds, ViewRailOptIn, ViewSurface, ViewSurfaceOptIn} from "../../shared/contracts";
 import type {ViewImplementation} from "../contracts";
 
 /** 视图声明目录：视图 id 到声明。布局模型靠它决定视图的默认位置、尺寸约束与顺序。 */
@@ -62,6 +62,10 @@ export interface ViewSource {
     railOf?(viewId: string): ViewRailBounds | null;
     /** 实现声明的卡片底色（`"paper"` 时整张卡片用白纸底 `--panel-surface`），响应式，不加载视图；没声明时是 null。 */
     surfaceOf?(viewId: string): ViewSurface | null;
+    /** 视图写的顶头样子（`VIEW_ENTRY`），响应式，不加载视图；没声明时是 null。 */
+    entryOf?(viewId: string): ViewEntryFace | null;
+    /** 贡献这个视图的第三方插件的 id；内置的是 null。 */
+    pluginOf?(viewId: string): string | null;
 }
 
 /** 实现上的 `VIEW_RAIL`：形状合格才算声明了（都是有限正数，下限不高于上限，缺省在范围里）。 */
@@ -71,7 +75,14 @@ function railBoundsOf(implementation: ViewImplementation): ViewRailBounds | null
     const {width, minimum, maximum, chatMinimum} = bounds;
     const positive = [width, minimum, maximum, chatMinimum].every((value) => typeof value === "number" && Number.isFinite(value) && value > 0);
     if (!positive || minimum > maximum || width < minimum || width > maximum) return null;
-    return bounds.persistent === true ? {width, minimum, maximum, chatMinimum, persistent: true} : {width, minimum, maximum, chatMinimum};
+    return {
+        width,
+        minimum,
+        maximum,
+        chatMinimum,
+        ...(bounds.persistent === true ? {persistent: true} : {}),
+        ...(bounds.floatingEdge === false ? {floatingEdge: false} : {}),
+    };
 }
 
 /**
@@ -82,7 +93,7 @@ export const THIRD_PARTY_VIEW_ORDER = 1000;
 
 function catalogDeclaration(descriptor: ContributionDescriptor<ViewDeclaration>): ViewDeclaration {
     if (manifestFormat.isBuiltinId(descriptor.plugin)) return descriptor.declaration;
-    const {collapsed: _collapsed, weight: _weight, ...declaration} = descriptor.declaration;
+    const {collapsed: _collapsed, weight: _weight, defaultPlaced: _defaultPlaced, floatSize: _floatSize, ...declaration} = descriptor.declaration;
     return {...declaration, order: declaration.order ?? THIRD_PARTY_VIEW_ORDER};
 }
 
@@ -104,6 +115,7 @@ export class ViewRegistry implements ViewSource {
     /** `badge()`、`titleSuffix()` 抛过错的句柄：同一个句柄各记一次诊断。 */
     readonly #badgeReported = new WeakSet<ViewHandle>();
     readonly #suffixReported = new WeakSet<ViewHandle>();
+    readonly #entryReported = new WeakSet<ViewHandle>();
     /** 交付状态的响应式版本号：句柄或入口状态变了就加一，读交付状态的 computed 因此重算。 */
     readonly #version = shallowRef(0);
     #stopped = false;
@@ -189,6 +201,27 @@ export class ViewRegistry implements ViewSource {
         } catch {
             return null;
         }
+    }
+
+    /** 视图写的顶头样子（`VIEW_ENTRY`）：同步从句柄读，不加载视图；抛错按没声明并记一次诊断。 */
+    entryOf(viewId: string): ViewEntryFace | null {
+        void this.#version.value;
+        const handle = this.#handles.get(viewId);
+        if (handle === undefined || !handle.published || this.#stopped) return null;
+        try {
+            return (handle.implementation() as Partial<ViewEntryOptIn>)[VIEW_ENTRY]?.() ?? null;
+        } catch (error) {
+            if (!this.#entryReported.has(handle)) {
+                this.#entryReported.add(handle);
+                this.#report(`view ${viewId}: entry face failed: ${error instanceof Error ? error.message : String(error)}`);
+            }
+            return null;
+        }
+    }
+
+    pluginOf(viewId: string): string | null {
+        const plugin = this.#owners.get(viewId)?.plugin;
+        return plugin === undefined || manifestFormat.isBuiltinId(plugin) ? null : plugin;
     }
 
     receiver(): ContributionReceiver<ViewDeclaration, ViewImplementation> {

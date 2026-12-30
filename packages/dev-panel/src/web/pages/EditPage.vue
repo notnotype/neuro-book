@@ -8,6 +8,7 @@ import {taskLabel, workLabel} from "../host/format.js";
 import {loadStateOf, useResource} from "../host/panel-data.js";
 import {docHref, taskHref, workHref} from "../host/routes.js";
 import type {Meta} from "../host/types.js";
+import {isApplePlatform} from "../host/shortcuts.js";
 import ActionLink from "../parts/ActionLink.vue";
 import DiffView from "../parts/DiffView.vue";
 import FileEditor from "../parts/FileEditor.vue";
@@ -137,7 +138,7 @@ onBeforeUnmount(() => {
 });
 
 /** Ctrl+S（Mac 上 ⌘+S）保存；不能保存时也拦下浏览器的“另存网页”，在操作栏写原因（保存在途时按钮已在转圈，不另写）。 */
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.platform);
+const isMac = isApplePlatform();
 const saveShortcut = isMac ? "⌘+S" : "Ctrl+S";
 const shortcutNote = ref<string | null>(null);
 watch(draft, () => {
@@ -219,7 +220,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", guardUnload));
 <style scoped>
 .nbdev-edit-bar {
     border-color: var(--divider);
-    background: var(--bg-main);
+    background: var(--bg-panel);
 }
 .nbdev-save-kbd {
     margin-left: 0.25em;

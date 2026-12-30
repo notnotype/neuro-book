@@ -109,6 +109,8 @@ export interface EditorAreaOptions {
     readonly pageUncommitted?: (tab: PageTab) => boolean;
     /** 提交这个页面标签的内容（输出 68）；页面不接保存时为 null。 */
     readonly pageCommit?: (tab: PageTab) => (() => Promise<void>) | null;
+    /** 这个页面标签是并排对照的辅助页（`EditorPageDeclaration.companion`）：未指定目标组打开文件或页面时不落入它所在的组，免得盖住对照页。 */
+    readonly pageCompanion?: (tab: PageTab) => boolean;
 }
 
 /**
@@ -185,6 +187,8 @@ export interface EditorArea {
     progress(groupId: string): boolean;
     /** 活动组的活动文档。 */
     readonly activeDocument: ComputedRef<TextDocument | null>;
+    /** 活动组的文件地址；活动组是页面或空组时回退到最近或相邻可见编辑组的活动文件地址（没有时为空串）。 */
+    readonly visibleFileAddress: ComputedRef<string>;
     /** 本窗口打开着的文档，按文档去重：同一文件在几个组里打开只算一份。 */
     readonly openDocuments: ComputedRef<ReadonlyArray<TextDocument>>;
     readonly activeHandle: ComputedRef<EditorControlHandle | null>;
@@ -604,6 +608,62 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
 
     // 活动标签在当前场景里没画出来时两者都是 null（`PanelTabs.visible`）：保存、撤销不作用在看不见的文档上。
     const activeDocument = computed(() => (groups.activeTab() === null ? null : documentOf(groups.activeGroup.value)));
+    const isCompanionGroup = (groupId: string): boolean => {
+        const tab = groups.activeTabOf(groupId);
+        return tab !== null && tab.kind === "page" && options.pageCompanion?.(tab) === true;
+    };
+    /** 最近一次活动着的非对照编辑组：在伴随对照页上触发打开文件或页面时，把新内容送回这里。 */
+    let lastMainGroup: string | null = null;
+    stops.push(watch(() => {
+        const id = groups.activeGroup.value;
+        return groups.groups.value.some((candidate) => candidate.id === id) && !isCompanionGroup(id) ? id : null;
+    }, (id) => {
+        if (id !== null) lastMainGroup = id;
+    }, {immediate: true}));
+    /** 最近一次活动着文件标签的编辑组：活动组切到页面（如右侧分屏“本章剧情”）时，伴随页据此继续跟随刚才那份文件。 */
+    const lastFileGroup = shallowRef<string | null>(null);
+    stops.push(watch(() => {
+        const tab = groups.activeTab();
+        return tab !== null && tab.kind === "file" ? groups.activeGroup.value : null;
+    }, (id) => {
+        if (id !== null) lastFileGroup.value = id;
+    }, {immediate: true}));
+    /** 从活动组出发，先向左邻回溯、再向右邻查找的其它编辑组顺序（树序）。 */
+    const siblingGroups = (activeId: string): ReadonlyArray<string> => {
+        const ids = groups.groups.value.map((candidate) => candidate.id);
+        const index = ids.indexOf(activeId);
+        if (index < 0) return ids;
+        return [...ids.slice(0, index).reverse(), ...ids.slice(index + 1)];
+    };
+    /**
+     * 未指定目标组打开文件或页面时的落组：普通情况即活动组；活动组正显示伴随对照页（如右侧分屏“本章剧情”）且存在其它
+     * 非对照编辑组时，回到最近使用或相邻的非对照编辑组，避免新打开的正文盖住对照页。
+     */
+    const resolveDefaultOpenGroup = (): string => {
+        const activeId = groups.activeGroup.value;
+        if (!isCompanionGroup(activeId)) return activeId;
+        if (lastMainGroup !== null && lastMainGroup !== activeId && groups.groups.value.some((candidate) => candidate.id === lastMainGroup) && !isCompanionGroup(lastMainGroup)) {
+            return lastMainGroup;
+        }
+        const others = siblingGroups(activeId).filter((id) => !isCompanionGroup(id));
+        const withFile = others.find((id) => groups.activeTabOf(id)?.kind === "file");
+        return withFile ?? others[0] ?? activeId;
+    };
+    /** 活动组的文件地址；活动组是页面或空组时回退到最近或相邻可见编辑组的活动文件地址（刷新恢复后同样生效）。 */
+    const visibleFileAddress = computed(() => {
+        const active = groups.activeTab();
+        if (active !== null && active.kind === "file") return active.address;
+        const remembered = lastFileGroup.value;
+        if (remembered !== null) {
+            const tab = groups.activeTabOf(remembered);
+            if (tab !== null && tab.kind === "file") return tab.address;
+        }
+        for (const id of siblingGroups(groups.activeGroup.value)) {
+            const tab = groups.activeTabOf(id);
+            if (tab !== null && tab.kind === "file") return tab.address;
+        }
+        return "";
+    });
     // 文档在标签打开时同步取得（`acquire`），所以跟着组与标签的变化重算就够了。
     const openDocuments = computed(() => {
         const open = new Set<TextDocument>();
@@ -1066,7 +1126,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         if (parsed.address.kind === "mounted" && mountedSchemes !== null && !mountedSchemes.has(parsed.address.scheme)) return {ok: false, reason: editorText("refusal.unknownScheme", {address, scheme: parsed.address.scheme})};
         if (request.group !== undefined && request.group !== "side" && !groups.groups.value.some((candidate) => candidate.id === request.group)) return {ok: false, reason: editorText("refusal.groupClosed")};
         // 只结算活动标签要换掉的那一组（同 `activate`）：目标组；侧边还没有组时要新建，没有要结算的。
-        const target = request.group === "side" ? groups.rightOf(groups.activeGroup.value) : (request.group ?? groups.activeGroup.value);
+        const target = request.group === "side" ? groups.rightOf(groups.activeGroup.value) : (request.group ?? resolveDefaultOpenGroup());
         if (target !== null && !leave(target, {leaving: !opensActive(target, address, request.editor)})) return {ok: false, reason: refusal(target, target === groups.activeGroup.value ? "current" : "target")};
         if (request.editor !== undefined) {
             const refusal = editorRefusal(catalog, request.editor, address);
@@ -1144,6 +1204,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         mountedControls,
         progress: (groupId) => progress.value.has(groupId),
         activeDocument,
+        visibleFileAddress,
         openDocuments,
         activeHandle,
         handleOf,
@@ -1185,17 +1246,39 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
                 return {ok: false, reason: editorText("refusal.groupClosed")};
             }
             const address = pageAddress(id, pageOptions.arg);
+            const openingCompanion = options.pageCompanion?.({kind: "page", id: "", address, preview: false}) === true;
+            const prevActive = groups.activeGroup.value;
+            const prevMain = groups.groups.value.some((candidate) => candidate.id === prevActive) && !isCompanionGroup(prevActive) ? prevActive : lastMainGroup;
+            const prevFile = groups.activeTab()?.kind === "file" ? prevActive : lastFileGroup.value;
+            /**
+             * `@vue/reactivity` 的 `watch` 同步执行：`openPage`/`sideGroup`/`moveTab` 会先切换 `activeGroup` 再插入伴随页标签，
+             * 中间瞬间目标组尚未成为伴随组（可能是新建空组，或嵌套布局里右侧已有正文的组），会污染 `lastMainGroup` 与 `lastFileGroup`。
+             * 打开或移入伴随页完成后若最终落组与原非伴随组不同，显式写回打开前的记忆。
+             */
+            const restoreCompanionMemory = (): void => {
+                if (!openingCompanion) return;
+                const current = groups.activeGroup.value;
+                if (prevMain !== null && prevMain !== current && groups.groups.value.some((candidate) => candidate.id === prevMain) && !isCompanionGroup(prevMain)) {
+                    lastMainGroup = prevMain;
+                }
+                if (prevFile !== null && prevFile !== current && groups.activeTabOf(prevFile)?.kind === "file") {
+                    lastFileGroup.value = prevFile;
+                }
+            };
             const existing = groups.groups.value.flatMap((group) => group.tabs).find((tab) => tab.address === address);
             if (pageOptions.group === undefined) {
                 if (existing !== undefined) {
                     const found = groups.find(existing.id);
                     if (found !== null && found.group.active !== existing.id && !leave(found.group.id)) return {ok: false, reason: refusal(found.group.id, "current")};
                     groups.activate(existing.id);
+                    restoreCompanionMemory();
                     return {ok: true, tabId: existing.id};
                 }
-                if (!leave(groups.activeGroup.value)) return {ok: false, reason: refusal(groups.activeGroup.value, "current")};
+                const dest = resolveDefaultOpenGroup();
+                if (!leave(dest)) return {ok: false, reason: refusal(dest, dest === groups.activeGroup.value ? "current" : "target")};
                 pendingReveal.value = null;
-                const tab = groups.openPage(address, {restore: pageOptions.restore === true});
+                const tab = groups.openPage(address, {restore: pageOptions.restore === true, group: dest});
+                restoreCompanionMemory();
                 return {ok: true, tabId: tab.id};
             }
             const target = pageOptions.group === "side" ? groups.rightOf(groups.activeGroup.value) : pageOptions.group;
@@ -1205,11 +1288,13 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
                     if (target !== null && found.group.id === target) {
                         if (found.group.active !== existing.id && !leave(found.group.id)) return {ok: false, reason: refusal(found.group.id, "target")};
                         groups.activate(existing.id);
+                        restoreCompanionMemory();
                         return {ok: true, tabId: existing.id};
                     }
                     // 源组仅剩这一个页面标签且要求放到右侧空位时，不自己拆出空源组，保持原地激活。
                     if (target === null && pageOptions.group === "side" && found.group.id === groups.activeGroup.value && found.group.tabs.length === 1) {
                         groups.activate(existing.id);
+                        restoreCompanionMemory();
                         return {ok: true, tabId: existing.id};
                     }
                     if (found.group.active === existing.id && !leave(found.group.id)) return {ok: false, reason: refusal(found.group.id, "current")};
@@ -1220,6 +1305,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
                     } else {
                         groups.moveTab(existing.id, {group: dest, partition: "normal", before: null});
                     }
+                    restoreCompanionMemory();
                     return {ok: true, tabId: existing.id};
                 }
             }
@@ -1227,6 +1313,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             pendingReveal.value = null;
             const dest = target ?? groups.sideGroup();
             const tab = groups.openPage(address, {restore: pageOptions.restore === true, group: dest});
+            restoreCompanionMemory();
             return {ok: true, tabId: tab.id};
         },
         activate: (tabId, activateOptions = {}) => {

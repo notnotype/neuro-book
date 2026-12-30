@@ -9,7 +9,7 @@
 
 ## 布局
 
-两行 [`SettingsRow`](../../../../../ui/settings/SettingsRow.md)（标签列加控件列）。第一行标题“新作品放在”；控件是文件夹图标与路径文字（至多 320px 宽，长路径在任意处折行）加“更改…”按钮；没设时路径的位置是服务端实际会用的缺省目录，后面跟淡色的“（缺省）”（例如 `/home/writer/Documents/NeuroBook（缺省）`），取不到时写一句淡色的“取不到缺省目录”。改过（用户层写了这个键）时行上有“还原”，由 `SettingsRow` 画。第二行标题“打开 NeuroBook 时”，控件是两段的 nb-ui `SegmentedControl`（“接着写上次的作品”“先到书架”，`size="sm"`），没写过时选中“接着写上次的作品”。窄于约 450px 时控件换到标题下面。
+两行 [`SettingsRow`](../../../../../ui/settings/SettingsRow.md)（标签列加控件列）。第一行标题“新作品放在”；控件是文件夹图标与路径文字（至多 320px 宽，长路径在任意处折行）加“更改…”按钮；没设时路径的位置是服务端实际会用的缺省目录，后面跟淡色的“（缺省）”（例如 `/home/writer/Documents/NeuroBook（缺省）`），取不到时写一句淡色的“取不到缺省目录”。改过（用户层写了这个键）时行上有“还原”，由 `SettingsRow` 画。第二行标题“打开 NeuroBook 时”，控件是两项的 nb-ui `ChoiceGroup`（“接着写上次的作品”“先到书架”，`size="sm"`），没写过时选中“接着写上次的作品”。窄于约 450px 时控件换到标题下面。
 
 ## 交互
 
@@ -48,7 +48,7 @@ type Emits = {
 };
 ```
 
-没有 slots、expose；attrs 落在根上。根带 `data-works-settings`，路径文字带 `data-works-library`（没设、显示缺省目录时另带 `data-works-library-default`，取不到缺省目录时另带 `data-works-library-default-unknown`），“更改…”带 `data-works-library-change`，“启动时打开”的分段控件带 `data-works-startup`。
+没有 slots、expose；attrs 落在根上。根带 `data-works-settings`，路径文字带 `data-works-library`（没设、显示缺省目录时另带 `data-works-library-default`，取不到缺省目录时另带 `data-works-library-default-unknown`），“更改…”带 `data-works-library-change`，“启动时打开”的选块带 `data-works-startup`。
 
 ## 状态
 

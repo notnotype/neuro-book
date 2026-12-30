@@ -15,7 +15,8 @@ import {Type} from "typebox";
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
-import {notificationsKey, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {notificationsKey, VIEW_ENTRY, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewEntryOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -141,11 +142,20 @@ export const tasksBrowserPlugin: PluginDefinition = {
                     return defineComponent({name: "TasksHoverBound", setup: () => () => h(TasksHover, {store})});
                 }},
             };
-            const view: ViewImplementation = boundComponent("TasksView", () => import("./components/TasksView.vue"), () => ({store, rows}));
+            const view: ViewImplementation & ViewEntryOptIn = {
+                ...boundComponent("TasksView", () => import("./components/TasksView.vue"), () => ({store, rows})),
+                [VIEW_ENTRY]: () => (store.background.value.count > 0
+                    ? {stripBadge: {text: tasksText("views.list.stripRunning", {count: store.background.value.count}), tone: "info"}}
+                    : {}),
+            };
             const show: CommandImplementation = {
                 run: async () => {
+                    // 视图一显示，画着的失败就算看过：要找什么在打开之前定。
+                    const target = store.background.value.count > 0 ? "running" : store.unseenFailure.value ? "failed" : null;
                     const opened = await commands.execute(OPEN_VIEW_COMMAND, {viewId: TASKS_VIEW}, {source: "user"});
-                    return opened.ok ? {ok: true, value: null} : opened;
+                    if (!opened.ok) return opened;
+                    if (target !== null) rows.locate(target);
+                    return {ok: true, value: null};
                 },
             };
             const toggleAllProjects: CommandImplementation = {

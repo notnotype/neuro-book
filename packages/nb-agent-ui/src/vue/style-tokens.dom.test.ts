@@ -54,9 +54,9 @@ describe("渲染层的样式 token", () => {
             declaringTexts: ["theme.css", "tokens.css", "styles.css"].map((name) => stripStyleComments(readFileSync(join(nbUiSource, name), "utf8"))),
             declared: nbColorwayVarKeys,
             // 宿主给的，读的地方都带缺省值：自绘窗口头时的头高与右端让位（AgentConversationHead.md），视图段画在右边缘时顶上的让位（AgentMessages.md），
-            // 视图段送进工作台侧轨时跟着侧轨的皮肤变量画（AgentMessagesSegment.md），停靠区单独挂时的限高与外边距（AgentDock.md）。
+            // 视图段送进工作台侧轨时跟着侧轨的皮肤变量画（AgentMessagesSegment.md），停靠区单独挂时的限高与外边距（AgentDock.md），标题行里搜索框的宽（AgentListTools.md）。
             // 浮层放得下多高由 nb-ui 的定位原语逐帧写在外框上（AgentRoleModelPicker.vue）。
-            hostVars: new Set(["--reka-popover-content-available-height", "--acv-dock-max-height", "--acv-dock-margin", "--acv-head-height", "--acv-head-inset-end", "--acv-segment-inset-top", "--skin-activitybar-foreground", "--skin-activitybar-hover", "--skin-activitybar-active", "--skin-activitybar-surface"]),
+            hostVars: new Set(["--reka-popover-content-available-height", "--acv-dock-max-height", "--acv-dock-margin", "--acv-head-height", "--acv-head-inset-end", "--acv-segment-inset-top", "--acv-list-search-width", "--skin-activitybar-foreground", "--skin-activitybar-hover", "--skin-activitybar-active", "--skin-activitybar-surface"]),
             runtimePrefixes: ["--tw-"],
         })).toEqual([]);
     });
@@ -65,10 +65,10 @@ describe("渲染层的样式 token", () => {
         expect(findStaleExemptions(RULES, sources, EXEMPTIONS)).toEqual([]);
     });
 
-    it("F11：消息操作条隐去时不可误点（pointer-events: none），无悬停触屏设备上模型、用量与操作条常显可点", () => {
-        const turn = stripStyleComments(readFileSync(join(import.meta.dirname, "stream/AgentConversationTurn.vue"), "utf8"));
-        expect(turn).toMatch(/\.acv-message__actions\s*\{[^}]*pointer-events:\s*none/u);
-        expect(turn).toMatch(/pointer-events:\s*auto/u);
-        expect(turn).toMatch(/@media\s*\(hover:\s*none\)/u);
+    it("消息操作、模型铭牌与轮末用量不靠悬停才出现：触屏、键盘与截图看到的是同一份", () => {
+        for (const file of ["stream/AgentConversationTurn.vue", "stream/AgentModelPlate.vue", "stream/AgentTurnFoot.vue", "stream/AgentMessageActions.vue"]) {
+            const styles = stripStyleComments(readFileSync(join(import.meta.dirname, file), "utf8").split("<style scoped>")[1]!);
+            expect([file, /opacity:\s*0\s*;/u.test(styles), /pointer-events:\s*none/u.test(styles)]).toEqual([file, false, false]);
+        }
     });
 });

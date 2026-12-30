@@ -38,6 +38,8 @@ export type ThinkingSkyOptions = {
     /** 档名那一排：档位的横坐标从它量。 */
     readonly stops: () => HTMLElement | null;
     readonly style: () => ComposerThinkingStyle;
+    /** 星辉漫过整张浮层，不躲列表的字。 */
+    readonly lush: () => boolean;
     readonly levels: () => readonly string[];
     readonly home: () => number;
     readonly index: () => number;
@@ -109,13 +111,14 @@ export function useThinkingSky(options: ThinkingSkyOptions): ThinkingSky {
             canvas.width = Math.round(bounds.width * layout.ratio);
             canvas.height = Math.round(bounds.height * layout.ratio);
             Object.assign(canvas.style, {left: `${String(bounds.left)}px`, top: `${String(bounds.top)}px`, width: `${String(bounds.width)}px`, height: `${String(bounds.height)}px`});
+            canvas.style.setProperty("--sky-rise", `${String(-bounds.top)}px`);
             const context = column > 0 ? canvas.getContext("2d") : null;
             const scene = context === null ? blankScene() : painter.create(context, root, layout);
             const aura = options.aura();
             const auraContext = context === null ? null : aura?.getContext("2d") ?? null;
             const auraLayout = aura === null || auraContext === null ? null : sizeAura(aura, root, layout);
             clock = createSkyClock({
-                scene: auraContext === null || auraLayout === null ? scene : withAura(scene, createAura(auraContext, root, auraLayout, options.style())),
+                scene: auraContext === null || auraLayout === null ? scene : withAura(scene, createAura(auraContext, root, auraLayout, options.style(), options.lush())),
                 levels,
                 index: options.index(),
                 own: options.own(),
@@ -167,7 +170,7 @@ export function useThinkingSky(options: ThinkingSkyOptions): ThinkingSky {
     watch(options.aura, (aura) => {
         if (aura !== null) auraKept = aura;
     }, {flush: "post", immediate: true});
-    watch([options.style, options.active, options.home, options.aura, () => options.levels().join(" ")], build, {flush: "post"});
+    watch([options.style, options.lush, options.active, options.home, options.aura, () => options.levels().join(" ")], build, {flush: "post"});
     onBeforeUnmount(() => {
         for (const cleanup of cleanups.splice(0)) cleanup();
         stop();

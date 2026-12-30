@@ -5,8 +5,8 @@
  * - 严格遵守 L1 语义令牌与双轴表面模型：内部全部为纯不透明纸墨色阶，零嵌套模糊、零左边框色条、零中文斜体、零 Tab 彩色上边框；
  * - 窄屏（容器宽 `<= 720px`，含 `600px` 与 `390px`）自动收折为「单栏列表 ⇄ 单栏三段语境详情（带返回按钮）」。
  */
-import {Button, DropdownMenu, SegmentedControl} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData, SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {Button, DropdownMenu, FilterBar} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData, FilterBarOption} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onMounted, ref, useId, watch} from "vue";
 
 import {
@@ -81,17 +81,17 @@ watch(() => c.value.replaceMode.value, (enabled) => {
     }
 });
 
-const domainOptions = computed<SegmentedControlOption[]>(() => [
-    {value: "all", label: text("ui.domainAll"), count: c.value.domainCounts.value.all, testId: "search-domain-all"},
-    {value: SEARCH_DOMAIN_CHAPTERS, label: text("ui.domainChapters"), count: c.value.domainCounts.value.chapters, testId: "search-domain-chapters"},
-    {value: SEARCH_DOMAIN_ENTITIES, label: text("ui.domainEntities"), count: c.value.domainCounts.value.entities, testId: "search-domain-entities"},
-    {value: SEARCH_DOMAIN_BEATS, label: text("ui.domainBeats"), count: c.value.domainCounts.value.beats, testId: "search-domain-beats"},
+const domainOptions = computed<FilterBarOption[]>(() => [
+    {value: "all", label: text("ui.domainAll"), iconClass: "i-lucide-layout-grid", count: c.value.domainCounts.value.all, testId: "search-domain-all"},
+    {value: SEARCH_DOMAIN_CHAPTERS, label: text("ui.domainChapters"), iconClass: "i-lucide-book-open", count: c.value.domainCounts.value.chapters, testId: "search-domain-chapters"},
+    {value: SEARCH_DOMAIN_ENTITIES, label: text("ui.domainEntities"), iconClass: "i-lucide-library", count: c.value.domainCounts.value.entities, testId: "search-domain-entities"},
+    {value: SEARCH_DOMAIN_BEATS, label: text("ui.domainBeats"), iconClass: "i-lucide-git-branch", count: c.value.domainCounts.value.beats, testId: "search-domain-beats"},
 ]);
 
-const quoteOptions = computed<SegmentedControlOption[]>(() => [
-    {value: "all", label: text("ui.quoteAll"), testId: "search-quote-all"},
-    {value: "inside-quotes", label: text("ui.quoteInside"), testId: "search-quote-inside"},
-    {value: "outside-quotes", label: text("ui.quoteOutside"), testId: "search-quote-outside"},
+const quoteOptions = computed<FilterBarOption[]>(() => [
+    {value: "all", label: text("ui.quoteAll"), iconClass: "i-lucide-align-left", testId: "search-quote-all"},
+    {value: "inside-quotes", label: text("ui.quoteInside"), iconClass: "i-lucide-quote", testId: "search-quote-inside"},
+    {value: "outside-quotes", label: text("ui.quoteOutside"), iconClass: "i-lucide-book-open-text", testId: "search-quote-outside"},
 ]);
 
 const matchOptionItems = computed<DropdownMenuItemData[]>(() => [
@@ -126,8 +126,20 @@ const volumeMenuItems = computed<DropdownMenuItemData[]>(() => {
 
 const activeVolumeLabel = computed(() => {
     const current = c.value.scopeGroupPath.value;
-    if (current === null || current.length === 0) return text("ui.scopeAllVolumes");
+    if (current === null || current.length === 0) {
+        const count = c.value.availableVolumes.value.length;
+        return count > 1 ? text("ui.scopeAllVolumesCount", {count}) : text("ui.scopeAllVolumes");
+    }
     return current.join(" · ");
+});
+
+/** 预览里弱标的称呼：仍勾选着的本名与别名；没有命中设定时没有。 */
+const relatedTerms = computed<ReadonlyArray<string>>(() => {
+    const entity = c.value.entityCard.value;
+    if (entity === null) return [];
+    return [entity.entryName, ...entity.aliases.map((alias) => alias.term)].filter(
+        (term) => !c.value.excludedAliases.value.has(term),
+    );
 });
 
 const hasActiveFilters = computed(
@@ -305,6 +317,20 @@ function volumeChapterIds(vol: GroupedVolumeBucket): ReadonlyArray<string> {
     return [...ids];
 }
 
+/** 列表分页载入，卷眉写全卷总数，与上方热力谱的同一卷对得上。 */
+function volumeHitTotal(vol: GroupedVolumeBucket): number {
+    if (vol.unarranged) return vol.totalHits;
+    const group = c.value.distribution.value?.groups.find(
+        (item) => item.groupPath.length === vol.groupPath.length && item.groupPath.every((seg, idx) => seg === vol.groupPath[idx]),
+    );
+    return Math.max(vol.totalHits, group?.hitCount ?? 0);
+}
+
+/** 已载入的命中全是只读时，计划里仍可能有本章尚未载入的可替换处，两边都没有才停用勾选。 */
+function hasPlannedEdits(chapterIds: ReadonlyArray<string>): boolean {
+    return c.value.replacePlan.value?.chapters.some((ch) => ch.editCount > 0 && chapterIds.includes(ch.chapterId)) ?? false;
+}
+
 function volumeCheck(vol: GroupedVolumeBucket) {
     const allHits = vol.chapters.flatMap((ch) => ch.hits);
     const loadedState = chapterReplaceCheckState(allHits, c.value.excludedChapterIds.value, c.value.excludedHitIds.value);
@@ -370,6 +396,7 @@ function snippetSegmentsForHit(hit: SearchHit) {
 }
 
 async function onHitClick(hit: SearchHit): Promise<void> {
+    c.value.rememberQuery();
     await c.value.selectHit(hit.hitId);
     if (props.mode === "split") {
         await c.value.openHitTarget(hit.target, {closeModal: false});
@@ -409,6 +436,7 @@ function onPanelKeydown(event: KeyboardEvent): void {
     if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
         if (target === queryInputRef.value) {
             event.preventDefault();
+            c.value.rememberQuery();
             void c.value.runSearch({keepActive: false});
         } else if (!inInput && c.value.activeHit.value !== null) {
             event.preventDefault();
@@ -469,6 +497,27 @@ function onJumpChapter(chapterId: string): void {
                             <span class="i-lucide-x h-3 w-3" aria-hidden="true" />
                         </button>
                     </div>
+                    <!-- 最近查找：占的是输入框右侧空位，条件标签多或容器窄时让位给输入 -->
+                    <div
+                        v-if="c.recentQueries.value.length > 0 && activeFlagChips.length < 2"
+                        class="search-panel__recents"
+                        role="group"
+                        :aria-label="text('ui.recentQueries')"
+                        data-search-recents
+                    >
+                        <button
+                            v-for="term in c.recentQueries.value"
+                            :key="term"
+                            type="button"
+                            class="search-panel__recent-chip nb-ui-focus-ring"
+                            :aria-pressed="c.query.value.trim() === term"
+                            :title="term"
+                            :data-search-recent="term"
+                            @click="c.setQuery(term, true)"
+                        >
+                            {{ term }}
+                        </button>
+                    </div>
                     <button
                         v-if="c.query.value.length > 0"
                         type="button"
@@ -490,7 +539,7 @@ function onJumpChapter(chapterId: string): void {
                         data-search-replace-toggle
                         @click="c.setReplaceMode(!c.replaceMode.value)"
                     >
-                        <span class="i-lucide-replace h-3.5 w-3.5" aria-hidden="true" />
+                        <span class="i-lucide-arrow-right-left h-3.5 w-3.5" aria-hidden="true" />
                         <span>{{ text("ui.replaceToggle") }}</span>
                     </button>
 
@@ -513,7 +562,7 @@ function onJumpChapter(chapterId: string): void {
                         data-search-expand-side
                         @click="void c.expandToSidePage()"
                     >
-                        <span class="i-lucide-panel-left-open h-3.5 w-3.5" aria-hidden="true" />
+                        <span class="i-lucide-arrow-up-right h-3.5 w-3.5" aria-hidden="true" />
                         <span>{{ text("ui.expandToSide") }}</span>
                     </button>
 
@@ -541,7 +590,12 @@ function onJumpChapter(chapterId: string): void {
             </div>
 
             <!-- 安全替换展开区（网格高度过渡，零抖动） -->
-            <div class="search-panel__expand" :class="{'search-panel__expand--open': c.replaceMode.value}">
+            <!-- 收起时只是高度为 0，用 inert 把里面的输入框和按钮移出 Tab 顺序与读屏 -->
+            <div
+                class="search-panel__expand"
+                :class="{'search-panel__expand--open': c.replaceMode.value}"
+                :inert="!c.replaceMode.value"
+            >
                 <div class="search-panel__expand-inner">
                     <div class="search-panel__replace-row">
                         <div class="search-panel__input-box">
@@ -859,28 +913,31 @@ function onJumpChapter(chapterId: string): void {
                 </div>
             </div>
 
-            <!-- 第二行：三域分段胶囊 + 平铺式引号语境切换（方案乙吸收项） + 分卷筛选 -->
+            <!-- 第二行：命中域单行浮纸筛选（0 条隐藏）+ 引号语境单行筛选 + 分卷筛选 -->
             <div class="search-panel__filter-row">
-                <SegmentedControl
-                    size="sm"
-                    :wrap="true"
-                    :aria-label="text('ui.domainsLabel')"
-                    :model-value="c.activeDomain.value"
-                    :options="domainOptions"
-                    data-search-domain-tabs
-                    @update:model-value="onDomainUpdate"
-                />
+                <div class="search-panel__domain-wrap">
+                    <FilterBar
+                        size="sm"
+                        hide-empty
+                        :aria-label="text('ui.domainsLabel')"
+                        :model-value="c.activeDomain.value"
+                        :options="domainOptions"
+                        data-search-domain-tabs
+                        @update:model-value="onDomainUpdate"
+                    />
+                </div>
 
                 <div class="search-panel__scope-group">
-                    <SegmentedControl
-                        size="sm"
-                        :wrap="true"
-                        :aria-label="text('ui.quoteModeLabel')"
-                        :model-value="c.quoteMode.value"
-                        :options="quoteOptions"
-                        data-search-quote-tabs
-                        @update:model-value="onQuoteUpdate"
-                    />
+                    <div class="search-panel__quote-wrap">
+                        <FilterBar
+                            size="sm"
+                            :aria-label="text('ui.quoteModeLabel')"
+                            :model-value="c.quoteMode.value"
+                            :options="quoteOptions"
+                            data-search-quote-tabs
+                            @update:model-value="onQuoteUpdate"
+                        />
+                    </div>
 
                     <DropdownMenu
                         v-if="c.availableVolumes.value.length > 0"
@@ -917,9 +974,10 @@ function onJumpChapter(chapterId: string): void {
         <div class="search-panel__body">
             <section class="search-panel__left" data-search-results-pane>
                 <div class="search-panel__results-scroll nb-ui-scrollbar-thin">
-                    <!-- 设定实体智能卡（带别名勾选与各自计数、马甲语境标注） -->
+                    <!-- 设定实体智能卡：替换态按字面查找、别名不参与，卡片收起让出列表；设定卡入口改由上方提醒里的「直达设定卡改名」给 -->
                     <SearchEntityCard
                         v-if="
+                            !c.replaceMode.value &&
                             c.entityCard.value !== null &&
                             (c.activeDomain.value === 'all' ||
                                 c.activeDomain.value === SEARCH_DOMAIN_CHAPTERS ||
@@ -928,7 +986,6 @@ function onJumpChapter(chapterId: string): void {
                         :entity="c.entityCard.value"
                         :excluded-aliases="c.excludedAliases.value"
                         :alias-counts="c.aliasCounts.value"
-                        :replace-mode="c.replaceMode.value"
                         @toggle-alias="(term) => c.toggleAliasTerm(term)"
                         @open-entry="(entryId) => void c.openHitTarget({kind: 'canon-entry', entryId}, {closeModal: mode === 'modal'})"
                     />
@@ -1001,6 +1058,7 @@ function onJumpChapter(chapterId: string): void {
                                         class="search-panel__checkbox"
                                         :checked="volumeCheck(vol).state === 'checked'"
                                         :indeterminate="volumeCheck(vol).state === 'indeterminate'"
+                                        :disabled="volumeCheck(vol).replaceable === 0 && !hasPlannedEdits(volumeChapterIds(vol))"
                                         :data-search-vol-check="vol.title ?? vol.key"
                                         @change="
                                             c.toggleVolumeExclusion(
@@ -1019,7 +1077,7 @@ function onJumpChapter(chapterId: string): void {
                                         {{ text("ui.volumeSelectedCount", {selected: volumeCheck(vol).selected, total: volumeCheck(vol).replaceable}) }}
                                     </template>
                                     <template v-else>
-                                        {{ text("ui.chapterCount", {count: vol.totalHits}) }}
+                                        {{ text("ui.chapterCount", {count: volumeHitTotal(vol)}) }}
                                     </template>
                                 </span>
                             </div>
@@ -1040,19 +1098,20 @@ function onJumpChapter(chapterId: string): void {
                                             class="search-panel__checkbox"
                                             :checked="chapterCheck(ch.hits).state === 'checked'"
                                             :indeterminate="chapterCheck(ch.hits).state === 'indeterminate'"
+                                            :disabled="chapterCheck(ch.hits).replaceable === 0 && !hasPlannedEdits([ch.chapterId])"
                                             :data-search-chapter-check="ch.chapterId"
                                             @change="c.toggleChapterExclusion(ch.chapterId, ch.hits)"
                                         />
                                         <span class="search-panel__chap-title">
                                             <template v-if="ch.chapterNumber !== null">
-                                                第 {{ String(ch.chapterNumber).padStart(2, "0") }} 章 ·
+                                                {{ text("ui.chapterNumber", {num: String(ch.chapterNumber).padStart(2, "0")}) }} ·
                                             </template>
                                             {{ ch.chapterTitle }}
                                         </span>
                                     </label>
                                     <span v-else class="search-panel__chap-title">
                                         <template v-if="ch.chapterNumber !== null">
-                                            第 {{ String(ch.chapterNumber).padStart(2, "0") }} 章 ·
+                                            {{ text("ui.chapterNumber", {num: String(ch.chapterNumber).padStart(2, "0")}) }} ·
                                         </template>
                                         {{ ch.chapterTitle }}
                                     </span>
@@ -1090,6 +1149,15 @@ function onJumpChapter(chapterId: string): void {
                                             :data-search-hit-check="hit.hitId"
                                             @click.stop
                                             @change="c.toggleHitExclusion(hit)"
+                                        />
+                                        <!-- 不可替换的命中保留停用勾选框，列表左缘对齐，原因写在同行标签里 -->
+                                        <input
+                                            v-else-if="c.replaceMode.value"
+                                            type="checkbox"
+                                            class="search-panel__checkbox"
+                                            disabled
+                                            :aria-label="text('ui.hitNotReplaceable')"
+                                            @click.stop
                                         />
                                         <span v-else class="search-panel__hit-dot" aria-hidden="true" />
                                     </span>
@@ -1147,6 +1215,12 @@ function onJumpChapter(chapterId: string): void {
                                                 class="search-panel__meta-tag"
                                             >
                                                 {{ text("ui.tagReadOnlyUnarranged") }}
+                                            </span>
+                                            <span
+                                                v-else-if="c.replaceMode.value && !hit.replaceable && hit.meta.nonReplaceableReason === 'alias-expansion'"
+                                                class="search-panel__meta-tag"
+                                            >
+                                                {{ text("ui.tagReadOnlyAlias") }}
                                             </span>
                                         </div>
 
@@ -1312,6 +1386,7 @@ function onJumpChapter(chapterId: string): void {
                     :planned-edit="activePlannedEdit"
                     :exempted="activeHitExempted"
                     :executing-replace="c.executingReplace.value"
+                    :related-terms="relatedTerms"
                     :narrow-back-visible="narrowDetailOpen"
                     @step="(delta) => void c.stepActiveHit(delta)"
                     @open-target="(target) => void c.openHitTarget(target, {closeModal: true})"
@@ -1338,6 +1413,14 @@ function onJumpChapter(chapterId: string): void {
 
 <style scoped>
 .search-panel {
+    /*
+     * 命中标亮用的暖金：配色里没有这一色，由警示色向成功色取中间色相得到，换配色时跟着变。
+     * 暗色的警示色本身就是金黄，再混会发绿，直接用。
+     */
+    --search-gold: color-mix(in oklch, var(--status-warning-accent) 76%, var(--status-success));
+    /* 面板里的控件统一大一档圆角。不取 `--radius-control-lg`：macOS 主题把它设成胶囊，多行命中行会变成椭圆。 */
+    --radius-control: var(--radius-button-lg);
+
     container-name: search-panel;
     container-type: inline-size;
     display: flex;
@@ -1353,6 +1436,10 @@ function onJumpChapter(chapterId: string): void {
     line-height: var(--leading-ui);
     user-select: none;
     overflow: hidden;
+}
+
+:root[data-nb-appearance="dark"] .search-panel {
+    --search-gold: var(--status-warning);
 }
 
 .search-panel--modal {
@@ -1460,6 +1547,42 @@ function onJumpChapter(chapterId: string): void {
     cursor: pointer;
 }
 
+.search-panel__recents {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.search-panel__recent-chip {
+    max-width: 8em;
+    height: 24px;
+    padding: 0 8px;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--radius-tag);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+
+.search-panel__recent-chip:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.search-panel__recent-chip[aria-pressed="true"] {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+
 .search-panel__clear-btn {
     display: inline-flex;
     align-items: center;
@@ -1563,8 +1686,8 @@ function onJumpChapter(chapterId: string): void {
     flex-direction: column;
     gap: 7px;
     padding: 8px 12px;
-    border-radius: var(--radius-control);
-    background: var(--bg-sidebar);
+    border-radius: var(--radius-panel);
+    background: var(--bg-panel);
     border: var(--border-w) solid var(--border-color);
 }
 
@@ -1657,7 +1780,7 @@ function onJumpChapter(chapterId: string): void {
     gap: var(--space-4);
     padding: 5px 8px;
     border-radius: var(--radius-tag);
-    background: var(--bg-panel);
+    background: var(--bg-sidebar);
     font-size: var(--text-xs);
 }
 
@@ -1787,15 +1910,28 @@ function onJumpChapter(chapterId: string): void {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 6px 12px;
     flex-wrap: wrap;
+}
+
+.search-panel__domain-wrap {
+    flex: 1 1 380px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .search-panel__scope-group {
     display: flex;
+    flex: 1 1 460px;
     align-items: center;
     gap: var(--space-3);
-    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.search-panel__quote-wrap {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 .search-panel__scope-btn {
@@ -1845,6 +1981,10 @@ function onJumpChapter(chapterId: string): void {
     flex-shrink: 0;
     min-width: 0;
     min-height: 0;
+    background: var(--bg-sidebar);
+}
+
+.search-panel--split :deep(.search-entity-card) {
     background: var(--bg-sidebar);
 }
 
@@ -1909,7 +2049,7 @@ function onJumpChapter(chapterId: string): void {
     gap: var(--space-4);
     min-height: 28px;
     padding: 4px 6px;
-    color: var(--text-secondary);
+    color: var(--text-main);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
 }
@@ -1923,9 +2063,9 @@ function onJumpChapter(chapterId: string): void {
 
 .search-panel__vol-count {
     flex-shrink: 0;
-    font-size: var(--text-2xs);
-    font-weight: var(--weight-medium);
-    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+    color: var(--text-main);
 }
 
 .search-panel__chap-group {
@@ -1943,7 +2083,7 @@ function onJumpChapter(chapterId: string): void {
     color: var(--text-main);
     font-family: var(--font-display);
     font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-normal);
 }
 
 .search-panel__chap-title {
@@ -1960,6 +2100,10 @@ function onJumpChapter(chapterId: string): void {
     min-height: 24px;
     min-width: 0;
     cursor: pointer;
+}
+
+.search-panel__check-label:has(:disabled) {
+    cursor: default;
 }
 
 .search-panel__checkbox {
@@ -1982,7 +2126,12 @@ function onJumpChapter(chapterId: string): void {
         border-color var(--motion-fast) var(--ease-layout);
 }
 
-.search-panel__checkbox:hover {
+.search-panel__checkbox:disabled {
+    border-color: var(--border-color);
+    cursor: not-allowed;
+}
+
+.search-panel__checkbox:hover:not(:disabled) {
     border-color: var(--accent-main);
 }
 
@@ -2033,7 +2182,7 @@ function onJumpChapter(chapterId: string): void {
     gap: var(--space-4);
     padding: 8px 10px;
     margin: 2px 0;
-    border-radius: var(--radius-tag);
+    border-radius: var(--radius-control);
     cursor: pointer;
     transition:
         background-color var(--motion-fast) var(--ease-layout),
@@ -2140,7 +2289,7 @@ function onJumpChapter(chapterId: string): void {
 .search-panel__mark {
     padding: 0 2px;
     border-radius: var(--radius-inline);
-    background: color-mix(in srgb, var(--status-warning) 24%, transparent);
+    background: color-mix(in srgb, var(--search-gold) 27%, transparent);
     color: inherit;
 }
 
@@ -2231,9 +2380,22 @@ function onJumpChapter(chapterId: string): void {
         padding: 0 10px;
     }
 
+    .search-panel__recents,
     .search-panel__divider,
-    .search-panel__footer {
+    .search-panel--modal .search-panel__footer {
         display: none;
+    }
+
+    /* 分屏页约 510px 时输入框与三个动作仍在一行，更窄才折行。 */
+    .search-panel--split .search-panel__search-row,
+    .search-panel--split .search-panel__row-actions {
+        gap: var(--space-3);
+    }
+
+    .search-panel--split .search-panel__search-row > .search-panel__input-box {
+        flex-basis: 130px;
+        min-height: 32px;
+        height: 32px;
     }
 
     .search-panel--modal .search-panel__left {
@@ -2263,7 +2425,14 @@ function onJumpChapter(chapterId: string): void {
     }
 }
 
+@container search-panel (max-width: 460px) {
+    .search-panel__footer {
+        display: none;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .search-panel__recent-chip,
     .search-panel__input-box,
     .search-panel__clear-btn,
     .search-panel__ctrl-btn,

@@ -2,6 +2,7 @@
  * 服务商图标的登记表（纯数据）：服务商 id（模型目录或模板的 id，以及网页工具的搜索服务 id）→ `@lobehub/icons-static-svg`（MIT）的文件与画法。
  * `kind` 显式登记，不按文件名推：`mask` 是单色图、用文字色着色；`image` 是多色图、原样显示。`image` 的文件不能含 `currentColor`
  * 与黑色填充，作 `<img>` 加载时它们解析成黑色、暗色下看不见（`provider-icons.test.ts` 逐个检查，不合格的改选同名单色文件用 `mask`）。
+ * Codex 的多色图自带一整块白底，暗色下是一个刺眼的白方块：用本目录去掉白底的 `codex-plain.svg`，亮色下和原图一样。
  * 没有登记的服务商（含全部自定义的）画首字母块。品牌标志的商标归各厂商，只用于标识服务商。
  */
 export type ProviderIconKind = "mask" | "image";
@@ -50,7 +51,7 @@ export const PROVIDER_ICON_FILES: Readonly<Record<string, ProviderIconEntry>> = 
     "ollama": {file: "ollama.svg", kind: "mask"},
     "ollama-cloud": {file: "ollama.svg", kind: "mask"},
     "openai": {file: "openai.svg", kind: "mask"},
-    "openai-codex": {file: "codex-color.svg", kind: "image"},
+    "openai-codex": {file: "codex-plain.svg", kind: "image"},
     "opencode-go": {file: "opencode.svg", kind: "mask"},
     "opencode-zen": {file: "opencode.svg", kind: "mask"},
     "openrouter": {file: "openrouter-color.svg", kind: "image"},

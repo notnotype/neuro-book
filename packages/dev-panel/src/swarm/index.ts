@@ -4,6 +4,7 @@
  */
 
 export * from "./types.js";
+export * from "./owner-wait.js";
 export * from "./paths.js";
 export * from "./validator.js";
 export * from "./change-reducer.js";

@@ -1,5 +1,7 @@
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type DecisionsPage from "nbook/plugins/plot/web/components/DecisionsPage.vue";
 import type SecretsMatrix from "nbook/plugins/plot/web/components/SecretsMatrix.vue";
+import type SecretsPage from "nbook/plugins/plot/web/components/SecretsPage.vue";
 import type PeoplePicker from "nbook/plugins/plot/web/components/PeoplePicker.vue";
 import type ForeshadowBoard from "nbook/plugins/plot/web/components/ForeshadowBoard.vue";
 import type ForeshadowTimeline from "nbook/plugins/plot/web/components/ForeshadowTimeline.vue";
@@ -15,6 +17,7 @@ import type KnowingMark from "nbook/plugins/plot/web/components/KnowingMark.vue"
 import type ReadFailure from "nbook/plugins/plot/web/components/ReadFailure.vue";
 
 import {beatFixtures} from "./beats.scenes";
+import type {BeatPartOf} from "./beat-fixtures";
 import {longSample, thousandSample} from "./foreshadow-sample";
 import type {ForeshadowSample} from "./foreshadow-sample";
 import {timelineFixtures} from "./timeline.scenes";
@@ -75,10 +78,12 @@ export const fixtures: LabFixture[] = [
             {id: "object", label: "按物件看：按敏感物件分组", input: board({lens: "object"})},
             {id: "attention", label: "需留心：久没提的高亮，其余压淡", input: board({attention: true})},
             {id: "volume", label: "只看第二卷", input: board({volume: 1})},
-            {id: "drawer", label: "打开抽屉：伏笔属性", input: board()},
-            {id: "drawer-node", label: "打开抽屉：点珠子停在节点编排", input: board()},
+            {id: "drawer", label: "打开抽屉：伏笔属性（主层 + 节点编排入口卡）", input: board()},
+            {id: "drawer-node", label: "打开抽屉：点珠子进节点编排子层（带返回头）", input: board()},
+            {id: "drawer-add-node", label: "打开抽屉：新建节点（节点挂载 ChoiceGroup）", input: board()},
             {id: "unplaced", label: "待排构想浮笺展开", input: board()},
-            {id: "create", label: "新建伏笔窗口", input: board()},
+            {id: "create", label: "新建伏笔窗口（重要程度与落点 ChoiceGroup）", input: board()},
+            {id: "create-no-chapters", label: "新建伏笔窗口：无章节时排入章节停用", input: board({}, {chapters: [], binder: [], rows: []})},
             {id: "read-only", label: "不能写：按计划读", input: board({}, {blockedReason: "按计划视图下不能修改伏笔，请切回实际视图"})},
             {id: "filtered", label: "搜索筛空", input: board({query: "没有这样的线"})},
             {id: "thousand", label: "千章十卷：横向滚动，所选位置滚进视野", input: board({}, {}, thousandSample())},
@@ -161,6 +166,36 @@ export const fixtures: LabFixture[] = [
             {id: "thrown-english", label: "英文界面", input: {props: {failure: {code: "external-failed", detail: "The plot plugin has not started"}}}},
         ],
         load: async () => (await import("./ReadFailureFixture.vue")).default,
+    }),
+    defineLabFixture<BeatPartOf<typeof SecretsPage, "reads" | "client" | "state" | "open" | "newEntry" | "reveal">>({
+        component: "SecretsPage",
+        noInput: "读取服务与页面状态由夹具从星瑕样本构建",
+        scenes: [
+            {id: "sample", label: "知情矩阵与单行筛选（0 条分段自动隐藏）"},
+            {id: "all-segments", label: "四段均有数据（窄屏超出收进“更多”）"},
+            {id: "popover-reveal", label: "计划格浮层首屏：新建揭示与待定子层入口"},
+            {id: "popover-decision", label: "计划格浮层子层：挂接待定决策（带返回头）"},
+            {id: "popover-cell", label: "角色知情格浮层：编辑知情程度"},
+            {id: "empty", label: "还没有秘密"},
+            {id: "sample-english", label: "英文界面"},
+        ],
+        load: async () => (await import("./SecretsPageFixture.vue")).default,
+    }),
+    defineLabFixture<BeatPartOf<typeof DecisionsPage, "reads" | "client" | "state" | "open">>({
+        component: "DecisionsPage",
+        noInput: "读取服务与页面状态由夹具从星瑕样本构建",
+        scenes: [
+            {id: "sample", label: "待定、已定与已结束单行筛选（可即时搜索）"},
+            {id: "no-closed", label: "无已结束项（0 条分段自动隐藏）"},
+            {id: "decided", label: "已定约束列表"},
+            {id: "popover-decide", label: "拍板浮层首屏：主动作定案与次级子层入口"},
+            {id: "popover-drop", label: "拍板浮层子层：放弃待定（带返回头）"},
+            {id: "popover-supersede", label: "已定浮层子层：新决策取代（带返回头）"},
+            {id: "create", label: "新建待定浮动窗口"},
+            {id: "empty", label: "还没有待定与约束"},
+            {id: "sample-english", label: "英文界面"},
+        ],
+        load: async () => (await import("./DecisionsPageFixture.vue")).default,
     }),
     ...beatFixtures,
     ...timelineFixtures,

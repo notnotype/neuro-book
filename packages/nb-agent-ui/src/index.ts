@@ -9,9 +9,9 @@
 // 公开类型逐个列出：新增类型默认是包内的，要给宿主用时在这里加一行。
 export type {
     AgentConversationContext, AgentConversationServices, AgentLocale, AgentViewAction, AgentViewMode, AssistantMessageStatus,
-    AgentSessionListItem, AgentSessionListState, MessagesAddBot, MessagesChat, MessagesChatTree, MessagesMemoryList, MessagesTreeAction, MessagesContact, AgentDelegateView, AgentDelegatesAction, AgentDelegatesView, MessagesContactSection, AgentWorkDetailView, AgentWorkGroup, AgentWorkState, AgentWorkStepView, AgentWorkTrayView, AgentWorkView, ApprovalPreviewView, AssistantMessageView, AvailabilityStatus, AvailabilityView, BranchView, BuiltinAgentViewAction, ComposerAttachmentView,
-    SessionPanelFilter, ComposerApprovalOption, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, ComposerModeView, ComposerRoleView, ComposerThinkingStyle, SessionTreeView, ContextInspectionView, SystemPromptView, ComposerView, ConnectionView, HostReminderView, ContentBlockView, EditingView, ErrorMessageView, HistoryView,
-    DividersView, InteractionView, JsonValue, LocalizedText, MessageAnnotationView, MessageView, PanelsView, PendingApprovalView, PendingInputCommon, PendingInputView, PendingQuestionsView,
+    AgentHostView, AgentSessionListItem, AgentSessionListState, MessagesAddBot, MessagesChat, MessagesChatTree, MessagesMemoryList, MessagesTreeAction, MessagesContact, AgentDelegateView, AgentDelegatesAction, AgentDelegatesView, MessagesContactSection, MessagesLooseChat, AgentWorkDetailView, AgentWorkGroup, AgentWorkState, AgentWorkStepView, AgentWorkTrayView, AgentWorkView, ApprovalPreviewView, AssistantMessageView, AvailabilityStatus, AvailabilityView, BranchView, BuiltinAgentViewAction, ComposerAttachmentView,
+    SessionPanelFilter, ComposerApprovalOption, ComposerEffortView, ComposerGroupView, ComposerHandoffChoice, ComposerHandoffStep, ComposerHandoffView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, ComposerModeView, ComposerRoleView, ComposerThinkingStyle, SessionTreeView, ContextInspectionView, SystemPromptView, ComposerView, ConnectionView, HostReminderView, ContentBlockView, EditingView, ErrorDetailView, ErrorMessageView, HistoryView,
+    DividersView, InteractionView, JsonValue, LocalizedText, MessageAnnotationView, MessageView, ModelSwitchView, PanelsView, PendingApprovalView, PendingInputCommon, PendingInputView, PendingQuestionsView,
     PendingModeSwitchView, RunSpanView,
     CompactionView, PendingQuestionView, PluginAgentViewAction,
     Cause, ResumeState, RunStatus, RunView, SessionView, SubmitDelivery, SystemMessageSource, SystemMessageView, ToolCallStatus, ToolCallView,
@@ -48,6 +48,8 @@ export type {ResolvedStatusItem, StatusLineItem, StatusLineSetting, StatusLineSi
 export type {AgentContextPatch} from "./context";
 export {createKernelTranscript, NOTICE_SUMMARY_CHARS} from "./kernel-transcript";
 export type {KernelAnchor, KernelApproval, KernelIssuer, KernelMeta, KernelNotice, KernelPending, KernelQueued, KernelRun, KernelToolFailure, KernelTranscript, KernelTranscriptOptions, KernelTranscriptProblem, KernelUsage} from "./kernel-transcript";
+export {modelFaceOf} from "./model-face";
+export type {ModelFace} from "./model-face";
 export {catalogRef, providerSelectable} from "./model-catalog";
 export type {CatalogAccess, CatalogModelView, CatalogProviderView} from "./model-catalog";
 export {graphEdgePath, graphPosition, graphSize, SESSION_TREE_GRAPH_LIMIT, SESSION_TREE_NODE_SIZE, sessionTreeGraph, sessionTreeRows} from "./session-tree";

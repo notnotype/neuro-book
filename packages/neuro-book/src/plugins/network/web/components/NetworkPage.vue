@@ -6,7 +6,7 @@
  * 动效：代理地址一行随方式出现与消失，经 `Collapsible`（高度与透明度，`--motion-move`）；路线图经代理时虚线往外走，不经时中间
  * 那一站让开；说明换内容时淡入淡出（`--motion-fast`）；按钮换文字时宽度不变（两种文字叠在同一格里）。
  */
-import {Button, Collapsible, Input, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, Collapsible, Input, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onMounted, onUnmounted, ref, useId, watch} from "vue";
 
@@ -230,11 +230,12 @@ async function update(): Promise<void> {
     <div class="network-page" data-network-page>
         <SettingsRow :settings="settings" :setting="proxyMode" layer="user" variant="heading">
             <template #default="row">
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="row.value as string"
                     :options="modeOptions"
                     size="sm"
                     :aria-label="row.label"
+                    :describedby="row.describedby"
                     :disabled="row.disabled || !writable"
                     data-network-mode
                     @pointerdown.capture="markPointer"

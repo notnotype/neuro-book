@@ -8,13 +8,10 @@ const props = withDefaults(defineProps<{
     disabled?: boolean;
     /** 分支切换不可点（运行中），别的操作照常。 */
     branchDisabled?: boolean;
-    /** 紧凑模式（用户气泡底行用，20×20 避免把时间戳向下撑开断层）。 */
-    compact?: boolean;
 }>(), {
     actions: () => [],
     branch: null,
     disabled: false,
-    compact: false,
 });
 
 const emit = defineEmits<{
@@ -26,22 +23,20 @@ const {t} = useAgentText();
 </script>
 
 <template>
-    <div class="agent-message-actions" :class="{'is-compact': props.compact}">
+    <div class="agent-message-actions">
         <div v-if="props.branch && props.branch.total > 1" class="agent-message-actions__branch">
             <IconButton
                 icon-class="i-lucide-chevron-left"
-                :size="props.compact ? 'xs' : 'sm'"
+                size="xs"
                 :disabled="props.disabled || props.branchDisabled || props.branch.index <= 1"
                 :title="t('messageAction.previousBranch')"
                 :aria-label="t('messageAction.previousBranch')"
                 @click="emit('branch', 'previous')"
             />
-            <span class="agent-message-actions__branch-label">
-                <span class="i-lucide-git-branch agent-message-actions__branch-icon" aria-hidden="true" />{{ props.branch.index }}/{{ props.branch.total }}
-            </span>
+            <span class="agent-message-actions__branch-label">{{ props.branch.index }}/{{ props.branch.total }}</span>
             <IconButton
                 icon-class="i-lucide-chevron-right"
-                :size="props.compact ? 'xs' : 'sm'"
+                size="xs"
                 :disabled="props.disabled || props.branchDisabled || props.branch.index >= props.branch.total"
                 :title="t('messageAction.nextBranch')"
                 :aria-label="t('messageAction.nextBranch')"
@@ -52,7 +47,7 @@ const {t} = useAgentText();
             v-for="action in props.actions"
             :key="action.id"
             :icon-class="action.icon"
-            :size="props.compact ? 'xs' : 'sm'"
+            size="xs"
             :disabled="props.disabled"
             :title="action.label"
             :aria-label="action.label"
@@ -65,22 +60,18 @@ const {t} = useAgentText();
 .agent-message-actions {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 1px;
 }
 
-.agent-message-actions.is-compact :deep(button) {
-    width: 20px;
-    height: 20px;
-}
-
-/* 分支切换装在一个描边小框里，和旁边的单个操作按钮区分开。 */
 .agent-message-actions__branch {
     display: inline-flex;
     align-items: center;
-    margin-right: 4px;
-    border: var(--border-w, 1px) solid var(--border-color);
-    border-radius: var(--radius-control);
-    background: var(--bg-subtle);
+    margin-right: 2px;
+}
+
+/* 两个箭头夹着数字：收窄一点，不用描边也看得出是一组。 */
+.agent-message-actions__branch :deep(button) {
+    width: 18px;
 }
 
 .agent-message-actions__branch-label {
@@ -91,11 +82,5 @@ const {t} = useAgentText();
     color: var(--text-secondary);
     font-size: calc(var(--text-2xs) - 1px);
     font-variant-numeric: tabular-nums;
-}
-
-.agent-message-actions__branch-icon {
-    width: 12px;
-    height: 12px;
-    color: var(--accent-text);
 }
 </style>

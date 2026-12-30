@@ -41,7 +41,7 @@ function onKey(event: KeyboardEvent): void {
     <div v-if="mode === 'overlay'" class="nbdev-peek-scrim fixed z-30" :style="scrimStyle" aria-hidden="true" @click="emit('close')" />
     <!-- 层级低于外壳的阻挡层（登录失效）与 nb-ui 的抽屉、对话框：整屏用 z-40，盖住顶栏但不盖住它们。
          只有整屏是模态：浮层时左栏、顶栏仍能操作，按非模态对话框读（遮罩下面的正文由宿主设 inert）。 -->
-    <section class="nbdev-peek nbdev-divider fixed flex flex-col" :class="mode === 'full' ? 'z-40' : 'z-30 border-l'" :style="panelStyle" role="dialog" :aria-modal="mode === 'full' ? 'true' : undefined" :aria-label="title" @keydown="onKey">
+    <section class="nbdev-peek nbdev-divider fixed flex flex-col" :class="mode === 'full' ? 'z-40' : 'nbdev-peek-docked z-30 border-l'" :style="panelStyle" role="dialog" :aria-modal="mode === 'full' ? 'true' : undefined" :aria-label="title" @keydown="onKey">
         <header class="nbdev-divider flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
             <h2 ref="heading" tabindex="-1" class="nbdev-card-title min-w-0 flex-1 truncate outline-none" :title="title">{{ title }}</h2>
             <slot name="actions" />
@@ -59,8 +59,15 @@ function onKey(event: KeyboardEvent): void {
 
 <style scoped>
 .nbdev-peek {
-    background: var(--bg-main);
+    background: var(--bg-panel);
     box-shadow: -8px 0 24px color-mix(in srgb, var(--text-main) 12%, transparent);
+}
+/* 面板是 fixed 的，主浮岛的圆角裁不到它：右下角自己收圆，不盖住浮岛的边。 */
+@media (min-width: 1024px) {
+    .nbdev-peek-docked {
+        border-bottom-right-radius: var(--radius-panel);
+        overflow: hidden;
+    }
 }
 .nbdev-peek-scrim {
     background: color-mix(in srgb, var(--bg-main) 55%, transparent);

@@ -6,7 +6,7 @@
  */
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
-import type {AgentLocale, MessagesAddBot, MessagesContactSection, MessagesTreeAction} from "../../types";
+import type {AgentLocale, AgentViewAction, MessagesAddBot, MessagesContactSection, MessagesLooseChat, MessagesTreeAction} from "../../types";
 import type {MessagesSegmentPlacement} from "./placement";
 import AgentMessagesSegment from "./AgentMessagesSegment.vue";
 
@@ -14,6 +14,8 @@ const props = withDefaults(defineProps<{
     placement: MessagesSegmentPlacement;
     expanded: boolean;
     sections: readonly MessagesContactSection[];
+    /** 不归任何联系人的对话，在名单里与联系人混排（同 AgentMessagesList）；收着时不画。 */
+    chats?: readonly MessagesLooseChat[];
     selected: {readonly kind: "contact"; readonly key: string} | {readonly kind: "session"; readonly id: string} | null;
     /** 聊天区开着的会话：名单里展开着的联系人标它下面的那一场。 */
     selectedSession?: string | null;
@@ -22,7 +24,7 @@ const props = withDefaults(defineProps<{
     locale?: AgentLocale;
     /** “添一位 Bot”（AgentAddBot.md）；不给时名单上没有加号。 */
     addBot?: MessagesAddBot | null;
-}>(), {selectedSession: null, weak: false, locale: undefined, addBot: null});
+}>(), {chats: () => [], selectedSession: null, weak: false, locale: undefined, addBot: null});
 
 const emit = defineEmits<{
     "open-contact": [key: string];
@@ -36,6 +38,8 @@ const emit = defineEmits<{
     "pin-contact": [key: string, pinned: boolean, settled: () => void];
     /** 名单里联系人下面那一层的动作（AgentChatTree）。 */
     tree: [key: string, action: MessagesTreeAction];
+    /** 名单里一场不归联系人的对话的动作（AgentMessagesChatRow）。 */
+    chat: [action: AgentViewAction];
 }>();
 
 defineSlots<{default(): unknown}>();
@@ -162,6 +166,7 @@ defineExpose({focusSearch: () => segmentRef.value?.focusSearch()});
                     :targets="targets"
                     :expanded="props.expanded"
                     :sections="props.sections"
+                    :chats="props.chats"
                     :selected="props.selected"
                     :selected-session="props.selectedSession"
                     :weak="props.weak"
@@ -181,6 +186,7 @@ defineExpose({focusSearch: () => segmentRef.value?.focusSearch()});
                     @toggle-expanded="emit('toggle-expanded')"
                     @pin-contact="(key, pinned, settled) => emit('pin-contact', key, pinned, settled)"
                     @tree="(key, action) => emit('tree', key, action)"
+                    @chat="emit('chat', $event)"
                 />
             </div>
         </aside>
@@ -189,12 +195,12 @@ defineExpose({focusSearch: () => segmentRef.value?.focusSearch()});
 
 <style scoped>
 .acv-messages {
-    --radius-panel: 16px;
-    --radius-menu: 14px;
-    --radius-control: 12px;
-    --radius-button-md: 12px;
-    --radius-button-sm: 10px;
-    --radius-window: 16px;
+    --radius-panel: 12px;
+    --radius-menu: 10px;
+    --radius-control: 8px;
+    --radius-button-md: 8px;
+    --radius-button-sm: 6px;
+    --radius-window: 14px;
     display: flex;
     width: 100%;
     height: 100%;

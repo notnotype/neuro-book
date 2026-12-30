@@ -27,6 +27,8 @@ import {CheckoutStatusCache, checkoutsView, githubView, runsView} from "./live-v
 import {PanelDevPool, type PanelDevPoolOptions} from "./dev-pool.js";
 import {createSessionTitles} from "./session-titles.js";
 import {createSwarmApiHandler} from "./swarm-api.js";
+import {createOrcaLive} from "./orca-live.js";
+import {NowView} from "./now-view.js";
 
 /**
  * 面板服务：两个来源（`Bun.serve` 各一个）。
@@ -96,7 +98,8 @@ function equalSecret(given: string | null, expected: string): boolean {
 
 export async function startPanelServer(options: PanelServerOptions): Promise<PanelServer> {
     const {context, host, log} = options;
-    const state = new PanelState(context, options.herdr, log, createSessionTitles(options.env, log));
+    const state = new PanelState(context, options.herdr, log, createSessionTitles(options.env, log), createOrcaLive(options.env));
+    const now = new NowView(state, options.env, log);
     // cookie 名带上面板端口：cookie 不按端口区分，同一个浏览器登录第二个面板时同名 cookie 会把第一个踢下线。
     const auth = createPanelAuth(options.token, () => `nbdev_panel_${panelPort()}`);
     const csrf = randomBytes(24).toString("base64url");
@@ -155,9 +158,9 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
         log,
     });
     const terminals = new TerminalHub({state, client: options.herdr, tools: terminalTools, audit, notifier, locks, controls, log, timings: options.terminalTimings});
-    // 记录、活动、会话变了就重算通知（通知自己的变化不再触发，免得打转；GitHub 的数据与通知无关）。
+    // 记录、活动、会话变了就重算通知（通知自己的变化不再触发，免得打转；GitHub 与 Orca 的数据与通知无关）。
     const stopNotifyTrigger = state.onChange((part) => {
-        if (part !== "notify" && part !== "github" && ready) void notifier.tick();
+        if (part !== "notify" && part !== "github" && part !== "now" && ready) void notifier.tick();
     });
     const serviceUnit = options.env.NBDEV_PANEL_UNIT && /^[A-Za-z0-9@._-]{1,128}$/u.test(options.env.NBDEV_PANEL_UNIT) ? options.env.NBDEV_PANEL_UNIT : null;
 
@@ -325,11 +328,23 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
             }
             if (!ready) return envelope(null, [], {code: "warming_up", message: "面板正在启动"}, 503);
             if (route === "overview" && rest.length === 0) {
-                const {data, warnings} = overviewView(state);
+                const {data, warnings} = overviewView(state, options.env);
                 return envelope(data, warnings, null);
             }
+            if (route === "now" && rest.length === 0) return envelope(await now.view(), [], null);
+            if (route === "now" && rest.length === 3 && rest[0] === "agents" && rest[2] === "tail") {
+                const tail = await now.tail(rest[1]!);
+                return tail ? envelope(tail, [], null) : notFound();
+            }
+            if (route === "now" && rest.length === 3 && rest[0] === "checkouts" && rest[2] === "diff-stat") {
+                const checkout = state.checkoutByKey(rest[1]!);
+                return checkout ? envelope({key: rest[1], ...await checkoutStatuses.diffStat(checkout.root)}, [], null) : notFound();
+            }
+            if (route === "swarms" && rest.length === 0) {
+                return swarmApi.handleList();
+            }
             if (route === "work" && rest.length === 1) {
-                const view = await workView(state, rest[0]!);
+                const view = await workView(state, rest[0]!, options.env);
                 return view ? envelope(view.data, view.warnings, null) : notFound();
             }
             if (route === "task" && rest.length === 2) {
@@ -390,7 +405,7 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
                 return envelope(data, warnings, null);
             }
             if (route === "checkouts" && rest.length === 0) {
-                const {data, warnings} = await checkoutsView(state, checkoutStatuses);
+                const {data, warnings} = await checkoutsView(state, checkoutStatuses, {wait: url.searchParams.get("wait") !== "0"});
                 return envelope(data, warnings, null);
             }
             if (route === "checkouts" && rest.length === 2 && rest[1] === "files") {
@@ -447,7 +462,7 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
                 };
                 let truncated = false;
                 try {
-                    for (const match of recordMatches(state, q)) send({type: "record", ...match});
+                    for (const match of recordMatches(state, q, options.env)) send({type: "record", ...match});
                     await searchCheckouts({
                         q,
                         checkouts: targets.map((checkout) => ({key: state.keyOf(checkout.root)!, root: checkout.root, head: checkout.head})),

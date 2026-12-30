@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 标题栏（同名 .md）：IDE 模式画品牌标志、项目切换、应用菜单、命令搜索、布局按钮与条目区，场景模式画 `WorkbenchSceneBar`；菜单会话两种模式共用。只发事件。 */
-import {Button, DropdownMenu, IconButton, Menubar, SegmentedControl} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData, MenubarItemData, MenubarMenuData, SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {Button, DropdownMenu, IconButton, Menubar, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData, MenubarItemData, MenubarMenuData, ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {useElementSize} from "@vueuse/core";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
@@ -46,11 +46,9 @@ const props = defineProps<{
     activeSceneId?: string;
     /** 当前场景在右侧的动作（`titlebarActions`），外壳算好按下态、计数与可用性。 */
     sceneActions?: ReadonlyArray<ShownSceneAction>;
-    /** 当前场景有左岛时它开着没有；没有左岛的场景为 null。 */
-    sceneSidebar?: {readonly open: boolean} | null;
     /** 此刻生效的明暗：场景模式的明暗按钮画相反的那一个。 */
     appearance?: "light" | "dark";
-    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，场景模式不画入口。 */
+    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，作品菜单不画“设置”项。 */
     settings?: {readonly open: boolean} | null;
     /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名。 */
     botWaiting?: boolean;
@@ -98,7 +96,7 @@ const hasModeSwitch = computed(() => props.mode !== undefined);
 const leadingItems = computed(() => props.items.filter((item) => item.alignment === "left"));
 const trailingItems = computed(() => props.items.filter((item) => item.alignment === "right"));
 
-const modeOptions = computed<SegmentedControlOption[]>(() => [
+const modeOptions = computed<ViewSwitchOption[]>(() => [
     {value: "scene", label: text("titlebar.modes.scene"), title: text("titlebar.modes.sceneTitle"), testId: "mode-scene"},
     {value: "ide", label: text("titlebar.modes.ide"), title: text("titlebar.modes.ideTitle"), testId: "mode-ide"},
 ]);
@@ -450,21 +448,17 @@ onBeforeUnmount(() => {
             :project="project"
             :scenes="scenes ?? []"
             :active-scene-id="activeSceneId"
-            :sidebar="sceneSidebar == null ? null : {open: sceneSidebar.open, disabled: layout.sidebar.disabled}"
             :actions="sceneActions ?? []"
             :leading="leadingItems"
             :appearance="appearance ?? 'light'"
-            :settings="settings ?? null"
             :bot-waiting="botWaiting === true"
             :menu-items="sceneMenuItems"
             @select-menu="select"
             @menu-open="(open) => { dropdownOpen = open; }"
             @select-scene="(id) => emit('select-scene', id)"
             @set-mode="(next) => emit('set-mode', next)"
-            @toggle-sidebar="emit('toggle-part', 'sidebar')"
             @run-action="(id) => emit('run-scene-action', id)"
             @run-item="(id) => emit('run-item', id)"
-            @toggle-settings="emit('toggle-settings')"
             @toggle-appearance="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')"
             @focus-waiting-bot="emit('focus-waiting-bot')"
         />
@@ -567,11 +561,12 @@ onBeforeUnmount(() => {
                         >
                             <span>{{ text('titlebar.modes.scene') }}</span>
                         </Button>
-                        <SegmentedControl
+                        <ViewSwitch
                             v-else
                             class="workbench-titlebar__mode-control"
-                            size="xs"
-                            item-class="h-[22px] px-[9px] text-[length:var(--text-xs)]"
+                            size="sm"
+                            focus-ring="inset"
+                            item-class="h-[28px] px-[9px] rounded-[var(--radius-button-md)] text-[length:var(--text-xs)]"
                             :aria-label="text('titlebar.modes.label')"
                             :model-value="mode ?? 'ide'"
                             :options="modeOptions"
@@ -609,7 +604,7 @@ onBeforeUnmount(() => {
             <span class="workbench-titlebar__measure-group" data-measure="layout"><IconButton v-for="part in PARTS" :key="part" size="sm" :icon-class="PART_ICONS[part]" aria-label="" /></span>
             <span v-if="hasModeSwitch" class="workbench-titlebar__measure-group" data-measure="mode-switch">
                 <span class="workbench-titlebar__measure-divider"></span>
-                <SegmentedControl class="workbench-titlebar__mode-control" size="xs" item-class="h-[22px] px-[9px] text-[length:var(--text-xs)]" :model-value="mode ?? 'ide'" :options="modeOptions" />
+                <ViewSwitch class="workbench-titlebar__mode-control" size="sm" item-class="h-[28px] px-[9px] rounded-[var(--radius-button-md)] text-[length:var(--text-xs)]" :model-value="mode ?? 'ide'" :options="modeOptions" />
             </span>
         </div>
     </header>
@@ -776,6 +771,7 @@ onBeforeUnmount(() => {
     min-width: 0;
     height: 28px;
     justify-content: flex-start;
+    border-radius: var(--radius-button-md);
     background: var(--workbench-wash-hover);
     border-color: transparent;
     box-shadow: none;
@@ -884,14 +880,14 @@ onBeforeUnmount(() => {
 
 /* 与场景顶栏的那一枚同一个样子（`scene-bar__modes`）：换模式时它不变形。 */
 .workbench-titlebar__mode-control {
-    --radius-control: var(--radius-button-sm);
     flex: 0 0 auto;
 }
 
 .workbench-titlebar__mode-compact {
     flex: 0 0 auto;
-    height: 24px;
+    height: 28px;
     padding-inline: var(--space-2);
+    border-radius: var(--radius-button-md);
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
 }

@@ -1,0 +1,30 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "classic-chat-archive",
+    "answerId": "20261230T052429783Z-c9dbccf3",
+    "artifactVersion": 1,
+    "contentHash": "d2e10ade0693e69b7214ef4d2ece24d69cbf63c5a698ffaed330ca91136292c6",
+    "submittedAt": "2026-12-30T05:24:29.446Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "classic-chat-restore-plan": "cherry-pick"
+    },
+    "comments": {},
+    "note": "老款这里做得比较好的一点是：用户和Agent两个都在左侧，我觉得这个做得比较好。\n\n还有就是，我直接截张图给你吧：绿色的表示做得好的地方，红色的表示做得不好的地方。橙色表示做得并不是很好的一些地方，大体上我能接受。它虽然有一点小瑕疵，但是我大概已经大部分接受了这个设计。蓝色的话，表示我接受这个设计，但是我还想看你会不会有更好的设计。如果有，我没有提的话，就说明你接下来做的那个没有这个蓝色好。还是不要动，继续用这个蓝色的。 [图 1]\n---\n就以这个东西为底座吧。你之前那一版、之前几版的设计稿，应该有一些做得比较好的地方，比如颜色、配色之类的地方，或者整体外形设计里的一些小设计，可能有一些做得比较好的地方，你就可以融合过来。然后接下来的话，出3版给我看看。",
+    "attachments": [
+        {
+            "key": "20261230T052429783Z-c9dbccf3/1.png",
+            "questionId": null,
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 435963,
+            "width": 1245,
+            "height": 1216
+        }
+    ]
+}

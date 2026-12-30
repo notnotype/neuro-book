@@ -63,14 +63,18 @@ function makeShell(otherBoards: ShellHeaderContext["inboxArtifacts"]["value"] = 
     return {
         narrow: computed(() => false),
         navFolded: computed(() => false),
+        sidebarMode: computed(() => "docked" as const),
         openDrawer: () => {},
         expandNav: () => {},
+        toggleSidebar: () => {},
+        openGlobalSearch: () => {},
         query: ref(""),
         submitSearch: () => {},
-        searchShortcutTick: ref(0),
         appearance: ref("light"),
         appearanceLabel: computed(() => "浅色"),
-        cycleAppearance: () => {},
+        toggleAppearance: () => {},
+        crumbsInHeader: computed(() => false),
+        registerCrumbs: () => {},
         statusLines: computed(() => []),
         notices: computed(() => []),
         labPool: computed(() => null),
@@ -78,6 +82,8 @@ function makeShell(otherBoards: ShellHeaderContext["inboxArtifacts"]["value"] = 
         sleepLabPool: () => {},
         attention: computed(() => 0),
         inboxArtifacts: computed(() => otherBoards),
+        swarms: computed(() => []),
+        registerSwarmBridge: () => {},
     };
 }
 
@@ -390,7 +396,7 @@ describe("ReviewSheet 交互（M7、S1–S5、S7、N3、S11）", () => {
 });
 
 describe("RecentSubmittedList 交互（S9、S11）", () => {
-    test("按精简后的字段渲染最近交过列表，超过 6 条折叠展开并正确触发 navigate", async () => {
+    test("按精简后的字段渲染最近交过列表，超过 5 条折叠展开并正确触发 navigate", async () => {
         const RecentSubmittedList = (await import("../src/web/parts/RecentSubmittedList.vue")).default;
         const items: RecentSubmittedItem[] = Array.from({length: 8}, (_, idx) => ({
             workId: "w00022-dev-panel",
@@ -415,7 +421,7 @@ describe("RecentSubmittedList 交互（S9、S11）", () => {
         const host = mountApp(defineComponent({
             render: () => h(RecentSubmittedList, {items, onNavigate: (href: string) => void navigated.push(href)}),
         }));
-        expect(host.querySelectorAll("[data-recent-submitted]").length).toBe(6);
+        expect(host.querySelectorAll("[data-recent-submitted]").length).toBe(5);
         host.querySelector<HTMLButtonElement>("button")!.click();
         await nextTick();
         expect(host.querySelectorAll("[data-recent-submitted]").length).toBe(8);
@@ -635,7 +641,7 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         let rev = 1;
         const {host} = await mountArtifactPage({
             artifact: () => current,
-            revisions: () => ({records: rev, activity: 1, sessions: 1, notify: 1, github: 1}),
+            revisions: () => ({records: rev, activity: 1, sessions: 1, notify: 1, github: 1, now: 1}),
             onAnswerPost: () => {
                 rev = 2;
                 current = artifactFixture({
@@ -668,8 +674,8 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         });
         const ws = ctx.env.sockets().at(-1);
         ws?.open();
-        ws?.push({type: "hello", instance: "i1", revisions: {records: 2, activity: 1, sessions: 1, notify: 1, github: 1}});
-        ws?.push({type: "changed", instance: "i1", parts: ["records"], revisions: {records: 3, activity: 1, sessions: 1, notify: 1, github: 1}});
+        ws?.push({type: "hello", instance: "i1", revisions: {records: 2, activity: 1, sessions: 1, notify: 1, github: 1, now: 1}});
+        ws?.push({type: "changed", instance: "i1", parts: ["records"], revisions: {records: 3, activity: 1, sessions: 1, notify: 1, github: 1, now: 1}});
         await waitUntil("新版 v2 载入后底条切回核对提交", () => host.querySelector('[data-dock-action="open-sheet"]')?.textContent?.trim() === "核对提交", {timeoutMs: 2_000});
     });
 

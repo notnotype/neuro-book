@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00077-tts-voice-studio",
+    "taskId": "t01-r1-free-design",
+    "artifactId": "review",
+    "answerId": "20261230T081119675Z-461197de",
+    "artifactVersion": 1,
+    "contentHash": "23e06aa88e595dd5d70d5f202043530877fc7719250056d1ca77f4d8dced3aed",
+    "submittedAt": "2026-12-30T08:11:18.728Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "tts-workbench-r1-pick": "seat-a"
+    },
+    "comments": {
+        "tts-workbench-r1-pick": "要把这个功能完善一点啊，可以检查一下。。你这里虽然好看是好看了，但是这个功能不能少。"
+    },
+    "note": null
+}

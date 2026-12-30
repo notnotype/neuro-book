@@ -1,4 +1,5 @@
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import {xingxiaOutline} from "./xingxia-outline";
 import type ChaptersView from "nbook/plugins/canon/web/components/chapters/ChaptersView.vue";
 
 /** 章节目录（docs/specs/canon/author-ui.md，组件文档 `ChaptersView.md`）：场景手写一本小书的卷与章。 */
@@ -47,6 +48,8 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof ChaptersView>({
         component: "ChaptersView",
         scenes: [
+            {id: "book", label: "定稿目录：《星瑕》，当前在第 87 章", input: {props: xingxiaOutline, model: {collapsed: ["group:/第一卷 · 认知滤镜", "group:/第二卷 · 银发旧影", "group:/第四卷 · 归墟星尘"], outlined: false}}},
+            {id: "book-outlined", label: "定稿目录：显示细纲", input: {props: xingxiaOutline, model: {collapsed: ["group:/第一卷 · 认知滤镜", "group:/第二卷 · 银发旧影", "group:/第四卷 · 归墟星尘"], outlined: true}}},
             {id: "sample", label: "两卷与一章：当前在第 2 章；字数读到了、读不出来、还没读", input: sample},
             {id: "compact", label: "紧凑：全部读到，只有当前章带微摘，底栏有全书与今日", input: {props: full, model: {collapsed: [], outlined: false}}},
             {id: "outlined", label: "显示细纲：每章一行微摘", input: {props: full, model: {collapsed: [], outlined: true}}},

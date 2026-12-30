@@ -11,7 +11,7 @@ afterEach(() => {
 const OPTIONS = [
     {value: "chat", label: "聊天", iconClass: "i-lucide-message-square"},
     {value: "delegates", label: "委托单", iconClass: "i-lucide-clipboard-list", count: 2},
-    {value: "files", label: "记忆与文件", iconClass: "i-lucide-folder-open", attention: true},
+    {value: "files", label: "记忆", title: "记忆与文件", iconClass: "i-lucide-folder-open", attention: true},
 ];
 
 describe("BotFaceSwitch", () => {
@@ -43,7 +43,8 @@ describe("BotFaceSwitch", () => {
         expect(wrapper.find("[data-segmented-indicator]").exists()).toBe(false);
         expect(wrapper.get("[data-value='chat'] .bf-switch__label").attributes("data-label")).toBe("聊天");
         expect(wrapper.get("[data-value='delegates'] .bf-switch__label").attributes("data-label")).toBe("委托单");
-        expect(wrapper.get("[data-value='files'] .bf-switch__label").attributes("data-label")).toBe("记忆与文件");
+        expect(wrapper.get("[data-value='files'] .bf-switch__label").attributes("data-label")).toBe("记忆");
+        expect(wrapper.get("[data-value='files']").attributes("aria-label")).toBe("记忆与文件");
 
         // 切到 delegates 选中态后，橙色计数徽标继续占位不消失
         await wrapper.setProps({modelValue: "delegates"});

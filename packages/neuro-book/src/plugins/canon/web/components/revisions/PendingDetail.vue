@@ -44,12 +44,12 @@ const text = useCanonText();
                         <span v-if="suspect.place !== ''" class="pending-detail__muted">{{ suspect.place }}</span>
                         <span v-if="suspect.estimate" class="pending-detail__estimate" data-suspect-estimate>{{ text("pending.detail.estimate") }}</span>
                     </span>
-                    <Button size="sm" variant="ghost" data-suspect-open @click="emit('open', suspect.target)">{{ text(suspect.initial ? "pending.detail.openEntry" : "origin.editStep") }}</Button>
+                    <Button size="xs" variant="ghost" focus-ring="inset" data-suspect-open @click="emit('open', suspect.target)">{{ text(suspect.initial ? "pending.detail.openEntry" : "origin.editStep") }}</Button>
                 </li>
             </ul>
         </section>
         <div v-if="props.detail.links.length > 0" class="pending-detail__links" data-pending-detail-links>
-            <Button v-for="link in props.detail.links" :key="`${link.target.kind}:${link.target.id}`" size="sm" variant="ghost" class="max-w-full" :title="link.label" data-pending-detail-link @click="emit('open', link.target)">
+            <Button v-for="link in props.detail.links" :key="`${link.target.kind}:${link.target.id}`" size="xs" variant="ghost" focus-ring="inset" class="max-w-full" :title="link.label" data-pending-detail-link @click="emit('open', link.target)">
                 <span class="min-w-0 truncate">{{ link.label }}</span>
             </Button>
         </div>
@@ -82,26 +82,37 @@ const text = useCanonText();
     overflow-wrap: anywhere;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: var(--space-2);
-    padding-left: var(--space-3);
-    border-left: 2px solid var(--divider);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
     color: var(--text-secondary);
+}
+
+.pending-detail__quote blockquote {
+    font-family: var(--font-emphasis);
+    font-size: 15px;
+    line-height: 1.65;
 }
 
 .pending-detail__facts {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
+    align-items: baseline;
     gap: var(--space-1) var(--space-3);
     margin: 0;
 }
 
 .pending-detail__facts dt {
     color: var(--text-muted);
+    font-size: var(--text-xs);
 }
 
 .pending-detail__facts dd {
     margin: 0;
     overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
 }
 
 .pending-detail__subtitle {
@@ -119,7 +130,7 @@ const text = useCanonText();
 
 .pending-detail__suspect {
     display: flex;
-    min-height: 32px;
+    min-height: 36px;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
@@ -145,5 +156,7 @@ const text = useCanonText();
     min-width: 0;
     flex-wrap: wrap;
     gap: var(--space-1);
+    /* 无底按钮自己有 8px 内边距，往回让，文字与上面几段左边对齐。 */
+    margin-inline-start: -8px;
 }
 </style>

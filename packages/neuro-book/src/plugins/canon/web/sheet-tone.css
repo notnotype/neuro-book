@@ -1,8 +1,43 @@
 /*
- * 档案页的器物配色：条目页、它的抽屉与浮层里，强调色一律换成古铜。全局的强调色是青黛，落在宣纸与朱印之间会跳出来（w00066 t17）。
- * 只在这几处改写强调色这一组变量，里面的 nb-ui 组件（开关、分段、主按钮、焦点环）跟着变；全局主题不动。
- * 古铜取主题的警示色阶：它就是这套配色里的暖棕，明暗两档都压得住字。
+ * 设定景与档案页的宣纸层级与器物配色：
+ * 1. 三层暖宣纸表面（统一洁净暖白画布 --canon-desk-bg → 温润暖微底活页卡 --canon-folio-bg → 卡内微凹状态槽 --canon-inset-bg）全部由 nb-ui 配色令牌
+ *    经 color-mix 派生，挂在 :root 与明暗分档上，使单组件在 Component Lab 独立挂载时也吃得到完整层级，并与编辑区活动标签页零断层衔接。
+ * 2. 条目页、它的抽屉与浮层挂 `.canon-sheet-tone`，把强调色换成古铜（取主题警示色阶），与宣纸及朱印协调（w00066 t17）；全局主题不动。
  */
+:root {
+    --canon-desk-bg: var(--panel-surface);
+    --canon-folio-bg: color-mix(in srgb, var(--bg-subtle) 44%, var(--paper-surface));
+    --canon-folio-border: color-mix(in srgb, var(--border-color) 86%, transparent);
+    --canon-folio-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent),
+        0 8px 20px -10px color-mix(in srgb, var(--shadow-color) 9%, transparent);
+    --canon-folio-shadow-hover:
+        0 2px 6px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+        0 12px 26px -10px color-mix(in srgb, var(--shadow-color) 13%, transparent);
+    --canon-inset-bg: color-mix(in srgb, var(--bg-subtle) 86%, var(--paper-surface));
+}
+
+:root[data-nb-appearance="dark"] {
+    /* 纸墨夜分层：窗体底 < 侧栏 < 统一纸面画布(--canon-desk-bg，与活动标签齐平) < 浮起活页卡(--canon-folio-bg)；卡内微凹槽(--canon-inset-bg)较卡片微沉但仍亮于侧栏。 */
+    --canon-desk-bg: var(--panel-surface);
+    --canon-folio-bg: color-mix(in srgb, var(--text-main) 4.5%, var(--paper-surface));
+    --canon-folio-border: color-mix(in srgb, var(--text-main) 12%, var(--border-color));
+    --canon-folio-shadow:
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 42%, transparent),
+        0 14px 30px -12px color-mix(in srgb, var(--shadow-color) 56%, transparent);
+    --canon-folio-shadow-hover:
+        0 2px 6px color-mix(in srgb, var(--shadow-color) 48%, transparent),
+        0 18px 36px -12px color-mix(in srgb, var(--shadow-color) 64%, transparent);
+    --canon-inset-bg: color-mix(in srgb, var(--bg-sidebar) 55%, var(--paper-surface));
+}
+
+@media (prefers-contrast: more) {
+    :root,
+    :root[data-nb-appearance="dark"] {
+        --canon-folio-border: var(--border-strong);
+    }
+}
+
 .canon-sheet-tone {
     --accent-main: var(--status-warning);
     --accent-text: var(--status-warning);

@@ -5,7 +5,7 @@ import {computed, ref, shallowRef, watch} from "vue";
 import {Button, EmptyState, Spinner} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {WorkflowRunShell} from "@notnotype/nb-workflow-ui/vue";
-import type {WorkflowDetailState} from "@notnotype/nb-workflow-ui/vue";
+import type {WorkflowDetailState, WorkflowRunView} from "@notnotype/nb-workflow-ui/vue";
 
 import {useSecondClock} from "nbook/ui/second-clock";
 
@@ -17,8 +17,11 @@ const props = defineProps<{
     handle: WorkflowRunHandle;
     parts: WorkflowRunParts | null;
     selected: string | null;
+    /** 打开时先看哪种视图；之后跟着用户点的走。 */
+    initialView?: WorkflowRunView;
 }>();
 const emit = defineEmits<{(event: "update:selected", nodeId: string | null): void}>();
+const view = ref<WorkflowRunView>(props.initialView ?? "graph");
 
 const text = useWorkflowRunText();
 const port = useText();
@@ -68,9 +71,14 @@ const title = computed(() => {
     return current.title === null ? current.flow : port.t(current.title);
 });
 /** 等人处理、而流程主人没给动作时写一句去哪里处理，不留一个没有出口的“等你处理”。 */
-const orphanGate = computed(() => summary.value?.state === "waiting" && props.parts?.actions === undefined);
+const orphanGate = computed(() => summary.value?.state === "waiting" && props.parts?.actions === undefined && props.parts?.inspectorActions === undefined);
 const failure = computed(() => (summary.value === null ? null : failureText(summary.value)));
 const resumable = computed(() => summary.value !== null && canResume(summary.value));
+const resolvedStageLabels = computed<Readonly<Record<string, string>> | undefined>(() => {
+    const map = props.parts?.stageLabels;
+    if (map === undefined) return undefined;
+    return Object.fromEntries(Object.entries(map).map(([id, label]) => [id, port.t(label)]));
+});
 </script>
 
 <template>
@@ -86,17 +94,23 @@ const resumable = computed(() => summary.value !== null && canResume(summary.val
             :tokens="summary.spend.input + summary.spend.output"
             :cost-usd="summary.spend.cost > 0 ? summary.spend.cost : null"
             :selected="selected"
+            :view="view"
             :detail="shownDetail"
             :detail-state="detailState"
             :stoppable="summary.state === 'running'"
             :stopping="handle.stopping.value"
+            :stage-labels="resolvedStageLabels"
             @update:selected="(id: string | null) => emit('update:selected', id)"
+            @update:view="(next: WorkflowRunView) => (view = next)"
             @stop="handle.stop()"
             @retry-detail="selected !== null && readDetail(selected)"
         >
             <template #lead><slot name="lead" /></template>
             <template v-if="parts?.dock !== undefined" #inline-dock><component :is="parts.dock" :handle="handle" /></template>
             <template v-if="parts?.artifact !== undefined" #artifact><component :is="parts.artifact" :handle="handle" /></template>
+            <template v-if="parts?.inspectorActions !== undefined" #inspector-actions="{node: currentNode, detail: currentDetail}">
+                <component :is="parts.inspectorActions" :handle="handle" :node="currentNode" :detail="currentDetail" />
+            </template>
             <template v-if="parts?.actions !== undefined || resumable || orphanGate || failure !== null" #actions>
                 <p v-if="orphanGate" class="run-panel__gate">{{ text("run.gateElsewhere") }}</p>
                 <p v-if="failure !== null" class="run-panel__gate" data-workflow-failure>{{ port.t(failure) }}</p>

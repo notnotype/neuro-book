@@ -16,14 +16,29 @@ export function isNeurobookMcpServer(name: unknown): boolean {
     return name === EMBEDDED_MCP_SERVER || name === LEGACY_MCP_SERVER;
 }
 
-export function externalInstructions(cwdKind: "project" | "home" = "project"): string {
-    return [
+/**
+ * `persona`：Bot 的人设与常驻记忆（归属插件写好的整段文字），接在引擎说明之后；普通对话没有。`history`：从别的模型换过来接着聊时的
+ * 前情，放在最后。
+ */
+export function externalInstructions(cwdKind: "project" | "home" = "project", persona?: string, history?: string): string {
+    const base = [
         "你在 NeuroBook 里和作者对话，用中文回答。帮他写小说，也帮他做别的事：写代码、给出并运行终端命令、操作这台电脑、读写作品里的文件，都直接做。",
         cwdKind === "project"
             ? `开工前先调一次 ${EMBEDDED_MCP_SERVER} 的 guide。当前对话绑定了作品，你的工作目录就是这本作品的根目录。`
             : `开工前先调一次 ${EMBEDDED_MCP_SERVER} 的 guide。当前对话未绑定在架作品，你的工作目录是用户主目录。`,
         `世界设定与剧情账是结构化的数据，优先用 ${EMBEDDED_MCP_SERVER} 这组工具读写，账本才前后一致，改动的来源也记得下来。`,
         "不要直接修改作品的 `.nbook/` 目录：里面是 NeuroBook 的控制数据，改坏了作品可能打不开。",
+    ];
+    const before = history === undefined ? [] : ["", history];
+    if (persona === undefined) return [...base, ...before].join("\n");
+    return [
+        ...base,
+        `bot:// 开头的地址只有 ${EMBEDDED_MCP_SERVER} 这组文件工具认得，你自带的命令与补丁工具读写不到。`,
+        "",
+        "下面是你在这场对话里的身份与记忆，始终按它说话：",
+        "",
+        persona,
+        ...before,
     ].join("\n");
 }
 
@@ -43,12 +58,17 @@ export interface OpenSessionInput {
     /** 用户在设置页对本引擎配置的逐模型启用开关与单模型默认思考档覆盖。 */
     readonly modelOverrides?: Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>>;
     readonly toolTimeoutSeconds: number;
+    /** Bot 的人设与常驻记忆；新建、恢复会话时都要交给引擎，交不了就报 `persona-unavailable`。 */
+    readonly persona?: string;
+    /** 从别的模型换过来接着聊时的前情；同人设一样，新建、恢复会话时都带着。 */
+    readonly history?: string;
     /** 仅在驱动确认需要新建或重开远端会话时当场签发新的 MCP 地址与凭据；缓存命中时绝不调用。 */
     readonly acquireMcpAccess: () => {readonly endpoint: string; readonly credential: string} | null;
 }
 
 export type OpenSessionResult =
-    | {readonly ok: true; readonly sessionId: string; readonly catalog: CodexCatalog; readonly pick: RuntimePick}
+    /** `instructed: false`：引擎没有收系统说明的地方，前情要由第一句话带过去。 */
+    | {readonly ok: true; readonly sessionId: string; readonly catalog: CodexCatalog; readonly pick: RuntimePick; readonly instructed?: false}
     | {readonly ok: false; readonly failure: ChatFailure};
 
 /** 驱动把一轮里的流式增量、工具条目与收口交回编排层的回调。 */

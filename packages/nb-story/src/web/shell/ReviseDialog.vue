@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {Button, FloatingWindow, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, FloatingWindow, Input, Select} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption, SelectOption} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {parseAt, useBook} from "../host/book";
@@ -19,6 +20,23 @@ const search = ref("");
 const target = ref<{id: string; label: string} | null>(null);
 const certainty = ref<"candidate" | "certain">("candidate");
 const newKind = ref<EntityKind | null>(null);
+const KIND_ICON: Record<EntityKind, string> = {
+    person: "i-lucide-user",
+    persona: "i-lucide-venetian-mask",
+    group: "i-lucide-users",
+    place: "i-lucide-map-pin",
+    item: "i-lucide-package",
+    concept: "i-lucide-lightbulb",
+    task: "i-lucide-list-checks",
+    other: "i-lucide-shapes",
+};
+const kindOptions = computed<SelectOption[]>(() =>
+    ALL_KINDS.filter(item => item !== props.kind).map(item => ({value: item, label: KIND_LABEL[item], iconClass: KIND_ICON[item]})),
+);
+const CERTAINTY_OPTIONS: ChoiceGroupOption[] = [
+    {value: "candidate", label: "可能是（候选）", iconClass: "i-lucide-circle-help"},
+    {value: "certain", label: "就是（确定）", iconClass: "i-lucide-circle-check"},
+];
 const name = ref(props.names[0] ?? "");
 const evidence = ref<string | null>(null);
 const typed = ref("");
@@ -115,7 +133,17 @@ async function submit(): Promise<void> {
             </template>
             <template v-if="mode === 'kind'">
                 <p id="revise-kind-label" class="lab">现在是{{ KIND_LABEL[kind] }}，改成</p>
-                <SegmentedControl v-model="newKind" size="xs" :options="ALL_KINDS.filter(item => item !== kind).map(item => ({value: item, label: KIND_LABEL[item]}))" aria-label="新种类" />
+                <Select
+                    class="w-48 max-w-full"
+                    size="sm"
+                    :model-value="newKind ?? ''"
+                    :options="kindOptions"
+                    placeholder="选择新种类"
+                    aria-label="新种类"
+                    aria-labelledby="revise-kind-label"
+                    data-testid="revise-kind-select"
+                    @update:model-value="value => (newKind = (value || null) as EntityKind | null)"
+                />
             </template>
             <p id="revise-evidence-label" class="lab">哪一句话说明了这件事 <span class="muted">必选：修订从这一段起生效，读到它之前看不到</span></p>
             <ul class="list" data-testid="revise-evidence" aria-labelledby="revise-evidence-label">
@@ -127,7 +155,14 @@ async function submit(): Promise<void> {
             <div class="flex items-center gap-2"><span class="muted">或直接写章.段</span><div class="w-28"><Input v-model="typed" size="sm" placeholder="例如 5.75" aria-label="依据位置" /></div></div>
             <template v-if="mode === 'link'">
                 <p id="revise-certainty-label" class="lab">这是一条</p>
-                <SegmentedControl v-model="certainty" size="xs" :options="[{value: 'candidate', label: '可能是（候选）'}, {value: 'certain', label: '就是（确定）'}]" aria-label="把握" />
+                <ChoiceGroup
+                    size="sm"
+                    :model-value="certainty"
+                    :options="CERTAINTY_OPTIONS"
+                    aria-label="把握"
+                    data-testid="revise-certainty"
+                    @update:model-value="value => (certainty = value as 'candidate' | 'certain')"
+                />
             </template>
             <div class="effect" data-testid="revise-effects"><b>改完会怎样</b><ul><li v-for="line in effects" :key="line">{{ line }}</li></ul></div>
         </div>

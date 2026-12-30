@@ -6839,7 +6839,9 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    background: var(--bg-main);
+    /* 画布与编辑区正文纸面统一，点阵压在纸面上，拍卡靠暖微底/抬起纸面与微影拉开层次。 */
+    --bn-canvas-bg: var(--panel-surface);
+    background: var(--panel-surface);
     color: var(--text-main);
     font-family: var(--font-ui);
 }
@@ -6853,7 +6855,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     height: 44px;
     min-height: 44px;
     padding: 0 12px;
-    background: var(--shell-tool-surface, var(--bg-panel));
+    background: var(--panel-surface);
     border-bottom: var(--border-w) solid var(--divider);
     flex-shrink: 0;
 }
@@ -7113,7 +7115,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     cursor: grab;
     touch-action: none;
     user-select: none;
-    background-color: var(--bg-main);
+    background-color: var(--bn-canvas-bg);
     background-image: radial-gradient(circle, color-mix(in srgb, var(--text-muted) 16%, transparent) 1px, transparent 1px);
     background-size: 20px 20px;
 }
@@ -8505,7 +8507,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     padding: 0 4px;
     border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-inline);
-    background: var(--bg-main);
+    background: var(--bg-subtle);
     font-family: var(--font-ui);
     font-size: var(--text-2xs);
     line-height: 16px;

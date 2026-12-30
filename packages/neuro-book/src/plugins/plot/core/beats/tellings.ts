@@ -7,10 +7,11 @@
  */
 
 import {resolveRecord} from "@notnotype/nb-canon/schema";
-import type {Mark, RelativeAt, TellingDraft} from "@notnotype/nb-canon/schema";
+import type {Mark, RelativeAt, StoryChange, TellingDraft} from "@notnotype/nb-canon/schema";
 
 import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
 import {effectiveTellings} from "../change-index";
+import {composeCreateBeat} from "./beats";
 import {beatSceneIdOf} from "./checks";
 import {
     changeAtFromRevision,
@@ -51,6 +52,32 @@ function orderForInsert(chapterList: ReturnType<typeof chapterTellingsView>, ins
     }
     const target = chapterList[Math.max(0, insertIndex)]!;
     return target.telling.order ?? Math.max(1, insertIndex + 1);
+}
+
+/**
+ * 在一章末尾记一拍：新建一拍并排进这一章的细纲，合成一次写入，撤销也是一步。先后排在这一章最后一条讲述的那一拍后面；
+ * 章里还没有拍时不排先后，由内核按讲述落点。视角不传时照 `composeTellInChapter` 的缺省。
+ */
+export function composeCreateBeatInChapter(
+    ctx: BeatWriteContext,
+    cmd: {readonly text: string; readonly chapter: string; readonly perspective?: string | null},
+): BeatComposeResult {
+    if (!chaptersOf(ctx).includes(cmd.chapter)) return failCompose("not-found", {chapter: cmd.chapter});
+    const chapterList = chapterTellingsView(ctx.view, cmd.chapter);
+    const last = chapterList.at(-1);
+    const built = composeCreateBeat(ctx, {text: cmd.text, ...(last === undefined ? {} : {relativeTo: {beatId: last.changeId, direction: "after" as const}})});
+    if (!built.ok || built.createdId === undefined) return built;
+    const perspective = cmd.perspective === undefined
+        ? defaultPerspectiveForInsert(ctx, chapterList, chapterList.length)
+        : cmd.perspective === null ? null : resolveLiveRecordId(ctx.view, RECORD_IDS.perspective, cmd.perspective);
+    const telling: TellingDraft = {
+        source: "outline",
+        chapter: cmd.chapter,
+        order: orderForInsert(chapterList, chapterList.length),
+        anchor: truncateUtf16(cmd.text.trim(), 80),
+        ...(perspective === null ? {} : {marks: [{kind: MARK_IDS.tellingPerspective, version: 1, perspective}]}),
+    };
+    return {...built, puts: built.puts.map((put) => (put.ref.id === built.createdId ? {...put, after: {...(put.after as StoryChange), told: [telling]}} : put))};
 }
 
 /** 讲进一章 / 再讲一次（输出 12、13）。 */

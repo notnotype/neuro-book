@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, ref} from "vue";
-import {Button, DataTable, IconButton, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, DataTable, FilterBar, IconButton, Input} from "@notnotype/nb-ui/components";
+import type {FilterBarOption} from "@notnotype/nb-ui/components";
 
 import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
@@ -103,7 +104,11 @@ onBeforeUnmount(cancelFetch);
 
 // 工具条里的筛选与搜索只是样子，不参与取数：DataTable 不管筛选，场景只看三块的版式。
 const filter = ref("all");
-const FILTERS = [{label: "全部", value: "all"}, {label: "草稿", value: "draft"}, {label: "已定稿", value: "final"}];
+const FILTERS: FilterBarOption[] = [
+    {label: "全部", value: "all", iconClass: "i-lucide-layers"},
+    {label: "草稿", value: "draft", iconClass: "i-lucide-file-pen"},
+    {label: "已定稿", value: "final", iconClass: "i-lucide-check-circle-2"},
+];
 const query = ref("");
 </script>
 
@@ -111,7 +116,7 @@ const query = ref("");
     <div class="lab-data-table-frame" :class="{'is-short': short, 'is-row': inRow}">
         <DataTable v-bind="bindings" data-lab-subject>
             <template #filters>
-                <SegmentedControl v-model="filter" size="sm" :options="FILTERS" />
+                <FilterBar v-model="filter" size="sm" :options="FILTERS" aria-label="筛选状态" />
             </template>
             <template #actions>
                 <Input v-model="query" size="sm" placeholder="搜索章节" class="lab-data-table-search" />

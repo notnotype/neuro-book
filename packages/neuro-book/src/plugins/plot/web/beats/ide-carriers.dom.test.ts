@@ -228,6 +228,48 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
         expect(netCalls).toEqual([beat]);
         expect(arrangeCalls).toEqual(["2"]);
 
+        // 记一拍：排进这一章的末尾；空着时存不了
+        await wrapper.get("[data-cheat-add-beat]").trigger("click");
+        expect(wrapper.get("[data-cheat-add-save]").attributes("disabled")).toBeDefined();
+        await wrapper.get("[data-cheat-add-form] textarea").setValue("钟停在十一点五十九分");
+        await wrapper.get("[data-cheat-add-form]").trigger("submit");
+        await waitUntil("新的一拍排在末尾", () => wrapper.findAll("[data-cheat-beat]").length === 3, {timeoutMs: 10_000});
+        expect(wrapper.findAll("[data-cheat-beat]").at(-1)!.text()).toContain("钟停在十一点五十九分");
+        await waitUntil("存好以后表单收起", () => !wrapper.find("[data-cheat-add-form]").exists());
+        const addButton = wrapper.get("[data-cheat-add-beat]").element;
+        await waitUntil("焦点回到“记一拍”", () => document.activeElement === addButton);
+
+        // 撤销：点“撤销”收回这一拍，写明撤销了什么；键盘重做、再撤销也走同一份记录
+        const count = (): number => wrapper.findAll("[data-cheat-beat]").length;
+        const press = (target: Element, shiftKey = false): boolean => target.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, shiftKey, bubbles: true, cancelable: true}));
+        await waitUntil("给出撤销", () => wrapper.find("[data-cheat-undo]").exists());
+        await wrapper.get("[data-cheat-undo]").trigger("click");
+        await waitUntil("这一拍收回了", () => count() === 2, {timeoutMs: 10_000});
+        await waitUntil("写明撤销了什么", () => wrapper.find("[data-cheat-undo-notice]").exists());
+        expect(wrapper.get("[data-cheat-undo-notice]").text()).toBe("已撤销：记一拍");
+        expect(wrapper.find("[data-cheat-undo]").exists()).toBe(false);
+        press(addButton, true);
+        await waitUntil("重做回来", () => count() === 3, {timeoutMs: 10_000});
+        press(addButton);
+        await waitUntil("按键撤销", () => count() === 2, {timeoutMs: 10_000});
+        // 在输入框里是输入框自己的撤销，不拦
+        await wrapper.get("[data-cheat-add-beat]").trigger("click");
+        expect(press(wrapper.get("[data-cheat-add-form] textarea").element)).toBe(true);
+
+        // 草稿跟着章：写了半句换章，新的章是空的，回来还在；哪一章都没有多出拍
+        expect(wrapper.get("[data-cheat-add-form] textarea").attributes("maxlength")).toBe("200");
+        await wrapper.get("[data-cheat-add-form] textarea").setValue("只属于第 2 章的半句");
+        activeDocument.value = "project://manuscripts.binder/00001-雨夜初遇.md";
+        await waitUntil("换到第 1 章", () => wrapper.get("[data-plot-chapter-cheat]").attributes("data-cheat-chapter") === "1" && !wrapper.find("[data-cheat-add-form]").exists());
+        await wrapper.get("[data-cheat-add-beat]").trigger("click");
+        expect((wrapper.get("[data-cheat-add-form] textarea").element as HTMLTextAreaElement).value).toBe("");
+        await wrapper.get("[data-cheat-add-form]").trigger("submit");
+        expect(count()).toBe(1);
+        activeDocument.value = "project://manuscripts.binder/00002-旧信浮现.md";
+        await waitUntil("回到第 2 章", () => count() === 2 && !wrapper.find("[data-cheat-add-form]").exists());
+        await wrapper.get("[data-cheat-add-beat]").trigger("click");
+        expect((wrapper.get("[data-cheat-add-form] textarea").element as HTMLTextAreaElement).value).toBe("只属于第 2 章的半句");
+
         // 5. 换页签：本章的拍没写人物，人物一页说清楚，不留空白
         await wrapper.find("[data-tab-value='people']").trigger("click");
         await waitUntil("人物一页", () => wrapper.find("[data-cheat-pane='people']").exists());
@@ -313,7 +355,8 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
         await choose("星瑕");
         await waitUntil("只剩星瑕", () => wrapper.findAll("[data-cheat-stage-person]").map((item) => item.attributes("data-cheat-stage-person")).join() === xiaId, {timeoutMs: 12_000});
         expect(wrapper.get("[data-cheat-stage-item]").attributes("data-cheat-stage-degree")).toBe("unaware");
-        expect(wrapper.get("[data-cheat-actor]").text()).toBe("星瑕");
+        const strip = wrapper.get("[data-cheat-pane='people'] [role='radiogroup']");
+        expect(strip.findAll("[role='radio']").map((item) => [item.text(), item.attributes("aria-checked")])).toEqual([["在场的人", "false"], ["星瑾", "false"], ["星瑕", "true"]]);
         await choose("在场的人");
         await waitUntil("在场的人回来", () => wrapper.find(`[data-cheat-stage-person="${jinId}"]`).exists(), {timeoutMs: 12_000});
     });

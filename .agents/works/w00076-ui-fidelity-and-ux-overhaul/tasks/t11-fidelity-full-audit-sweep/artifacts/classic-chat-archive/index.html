@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>经典老版对话组件（12-15 实拍）vs 当前 master 并排考古对照</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df;--soft:#f0ede6}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823;--soft:#27231e}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1440px;margin:0 auto;padding:18px 22px 48px;display:grid;gap:18px}
+h2{margin:0 0 6px;font-size:19px;font-weight:650}
+h3{margin:0 0 8px;font-size:15px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:grid;gap:12px}
+.shot-full{width:100%;max-width:1280px;border-radius:10px;border:1px solid var(--line);display:block;margin:0 auto;background:#fff}
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px;align-items:start}
+figure{margin:0;display:grid;gap:6px}
+figcaption{font-size:12.5px;color:var(--muted)}
+figure img{width:100%;border-radius:10px;border:1px solid var(--line);display:block}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);background:var(--soft)}
+code{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--pill);padding:1px 5px;border-radius:5px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:6px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.tab{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 12px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer}
+.tab:hover{background:var(--pill)}
+.tab.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.panel{display:none;gap:16px}
+.panel.on{display:grid}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="classic-chat-restore-plan"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="restore-classic-right-user:以 12-15 经典老版为底全量回归 + 用户气泡保留靠右（换回老版蓝灰底/边线/微投影），保留全部新能力与浮起 Composer 外壳（推荐）|restore-classic-exact:100% 回归 12-15 经典老版布局（含用户与助手同列左齐双气泡），嫁接新能力与浮起 Composer 外壳|cherry-pick:保留经典老版的大部分细致处，局部微调（我在附言里逐条说）"
+  data-nbdev-label="这就是 10-22 定型、12-15 稳定、12-29 早上才被改掉的原版对话组件实拍（左老右新同内容 2× 渲染）。确认按哪一档把老版的细致手艺接回现行真机？">
+  <h2>经典老版对话组件（<code>9bcc484411</code> · 12-15）vs 当前 <code>master</code> 真实代码并排实拍</h2>
+  <p class="desc" data-nbdev-desc>
+    已精准定位到你怀念的那一版：<strong>10-22 定型、12-14 最后小修、12-28 被 <code>w00076/t07</code> 第 1 批（<code>6f68617471</code>）改掉、12-29 早上随 <code>71be2beb76</code> 合入 master 后消失的「经典双气泡版」</strong>。
+    下面全是用老版原代码与现行 <code>master</code> 原代码在同内容下实拍的 2× 真图，不是手绘复原。
+  </p>
+</section>
+
+<div class="tabs" role="tablist">
+  <button type="button" class="tab on" data-t="p1">1. 核心同屏对照（亮色 + 报错态）</button>
+  <button type="button" class="tab" data-t="p2">2. 暗色 + 宽屏并排对照</button>
+  <button type="button" class="tab" data-t="p3">3. 经典老版更多细致态（富文本 / 批准卡 / 顶底特写）</button>
+  <button type="button" class="tab" data-t="p4">4. 老版细致在哪：逐项像素与规范清单</button>
+</div>
+
+<section class="panel on" data-p="p1">
+  <div class="card">
+    <h3>左：经典老版（12-15 <code>9bcc484411</code>） · 右：当前 <code>master</code>（420px 窄栏亮色同内容）</h3>
+    <img class="shot-full" src="assets/compare-01-classic-vs-master.webp" alt="经典老版 vs 当前 master 亮色窄栏对照" />
+  </div>
+  <div class="card">
+    <h3>左：经典老版出错态（完整淡红气泡 + 展开过程竖线） · 右：当前 <code>master</code>（灰字红点）</h3>
+    <img class="shot-full" src="assets/compare-04-error-classic-vs-master.webp" alt="经典老版 vs 当前 master 出错态对照" />
+  </div>
+</section>
+
+<section class="panel" data-p="p2">
+  <div class="card">
+    <h3>暗色 420px 窄栏对照（左老版 / 右现版）</h3>
+    <div class="grid-2">
+      <figure>
+        <figcaption>经典老版 · 暗色窄栏（双气泡 + 清晰边线 + 常驻模型标签与用量 + 底栏全量指标）</figcaption>
+        <img src="assets/classic-03-dark-narrow.webp" alt="经典老版暗色窄栏" />
+      </figure>
+      <figure>
+        <figcaption>当前 master · 暗色窄栏（无气泡、信息全隐藏、底栏只剩 13%）</figcaption>
+        <img src="assets/master-03-dark-narrow.webp" alt="现版暗色窄栏" />
+      </figure>
+    </div>
+  </div>
+  <div class="card">
+    <h3>宽屏对照（左老版 / 右现版）</h3>
+    <div class="grid-2">
+      <figure>
+        <figcaption>经典老版 · 宽栏</figcaption>
+        <img src="assets/classic-02-light-wide.webp" alt="经典老版宽栏" />
+      </figure>
+      <figure>
+        <figcaption>当前 master · 宽栏</figcaption>
+        <img src="assets/master-02-light-wide.webp" alt="现版宽栏" />
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="panel" data-p="p3">
+  <div class="card">
+    <h3>经典老版的富文本表格/代码块 &amp; 批准卡/分支切换细节</h3>
+    <div class="grid-2">
+      <figure>
+        <figcaption>经典老版 · 表格 + 引文 + 代码块稳稳收在气泡纸面里</figcaption>
+        <img src="assets/classic-04-rich.webp" alt="经典老版富文本" />
+      </figure>
+      <figure>
+        <figcaption>经典老版 · 出错气泡 + 分支切换 2/2 + 修改文件批准卡</figcaption>
+        <img src="assets/classic-04-approval.webp" alt="经典老版批准卡" />
+      </figure>
+    </div>
+  </div>
+  <div class="card">
+    <h3>顶栏与 Composer 底部特写对照（左老版 / 右现版）</h3>
+    <div class="grid-2">
+      <figure>
+        <figcaption>经典老版 · 平放无底色控件 + 方形圆角蓝发送键 + 常驻展开角 + 完整 Token/费用底栏</figcaption>
+        <img src="assets/classic-05-header-composer-closeup.webp" alt="经典老版顶底特写" />
+      </figure>
+      <figure>
+        <figcaption>当前 master · 白纸浮起投影外壳更好看，但按钮重灰底且底栏信息被藏掉</figcaption>
+        <img src="assets/master-05-header-composer-closeup.webp" alt="现版顶底特写" />
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="panel" data-p="p4">
+  <div class="card">
+    <h3>为什么老版看起来更细致？逐项像素与交互差距</h3>
+    <table>
+      <thead>
+        <tr><th>维度</th><th>经典老版（12-15 <code>9bcc484411</code>）</th><th>当前 <code>master</code></th><th>建议嫁接方式</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>助手回复气泡</strong></td><td>米纸底 + 1px 细边 + 10px 圆角 + <code>0 1px 2px</code> 微投影 + 12/16 内边距</td><td>无底、无边、无投影，表格/代码散在背景上</td><td><strong>全量恢复</strong>（适配现行亮暗纸墨变量）</td></tr>
+        <tr><td><strong>左缘对齐线</strong></td><td>名字、过程行、气泡、改动文件严守同一条 <code>36px</code> 左缘纵轴</td><td>窄栏正文退到 <code>12px</code> 与头像齐，对齐线断掉</td><td><strong>全量恢复</strong>统一左缘对齐线</td></tr>
+        <tr><td><strong>模型名标签</strong></td><td>带 1px 细边的小圆角标签，<strong>常驻显示</strong>（不截成 <code>80px</code>）</td><td>平时透明 0，悬停才出且窄栏被截成 <code>claude-sonne…</code></td><td><strong>恢复常驻带边小标签</strong>（撤回 t07 悬停隐藏决定）</td></tr>
+        <tr><td><strong>耗时 / Token / 费用</strong></td><td>气泡右下角常驻显示图标与数值；420 宽底栏也完整显示总 Token/输入输出/缓存/费用</td><td>平时透明隐藏；440 宽以下底栏全藏只剩 13%</td><td><strong>恢复常驻显示</strong>与窄栏底栏核心用量</td></tr>
+        <tr><td><strong>出错态</strong></td><td>完整淡红底、红边、红字气泡，与正常回复同宽</td><td>6px 小红点 + 一行 13px 灰字</td><td><strong>消息流恢复淡红气泡</strong>，输入框上方故障浮签专管“怎么恢复/换模”</td></tr>
+        <tr><td><strong>过程展开线</strong></td><td>展开后从箭头垂下 1px 细竖线，步骤归属一目了然</td><td>去掉竖线，只剩缩进</td><td><strong>恢复 1px 归属细竖线</strong>（在规范中注明非装饰色条例外）</td></tr>
+        <tr><td><strong>用户消息气泡</strong></td><td>与助手同列左齐，淡蓝灰底 + 蓝灰边 + 微投影</td><td>靠右、无明显边线与投影</td><td><strong>请你拍板</strong>：靠右+换回老版蓝灰底/边/投影，或 100% 恢复同列左齐</td></tr>
+        <tr><td><strong>Composer 与新能力</strong></td><td>平放无灰底控件 + 完整底栏；但外框无浮起阴影</td><td>白纸两层浮起投影外壳更好看；且新增了 Bot 委托单/记忆、外部 Agent 选模/换模浮签、新版改稿批准卡</td><td><strong>保留现版白纸浮起外壳 + 全部新能力</strong>，把按钮退回老版平放轻质感、并配合已做好的右栏顶头瘦身</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const tabs = [...document.querySelectorAll('.tab[data-t]')];
+  const panels = [...document.querySelectorAll('.panel[data-p]')];
+  tabs.forEach(t => t.addEventListener('click', () => {
+    tabs.forEach(b => b.classList.toggle('on', b === t));
+    panels.forEach(p => p.classList.toggle('on', p.dataset.p === t.dataset.t));
+  }));
+})();
+</script>
+</body>
+</html>

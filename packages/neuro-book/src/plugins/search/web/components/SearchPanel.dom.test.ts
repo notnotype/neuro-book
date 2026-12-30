@@ -34,6 +34,7 @@ import {
     analyzeSearchDistribution,
     buildTextSegments,
     chapterReplaceCheckState,
+    markRelatedTerms,
     parseAliasTerm,
 } from "../search-model";
 import {searchCatalogs} from "../text";
@@ -125,6 +126,22 @@ describe("search-model 纯视图模型", () => {
         ]);
     });
 
+    it("同一设定的其他称呼取最长词弱标，当前命中与增删片段原样保留", () => {
+        const text = "清寒师姐回头，苏清寒三字与清寒二字都落进雪里。";
+        const hit = buildTextSegments(text, [{start: 7, end: 10}], {active: true, replacement: "苏清歌"});
+        const marked = markRelatedTerms(hit, ["清寒", "清寒师姐", "苏清寒"]);
+        expect(marked.map((seg) => [seg.kind, seg.text])).toEqual([
+            ["related", "清寒师姐"],
+            ["plain", "回头，"],
+            ["del", "苏清寒"],
+            ["ins", "苏清歌"],
+            ["plain", "三字与"],
+            ["related", "清寒"],
+            ["plain", "二字都落进雪里。"],
+        ]);
+        expect(markRelatedTerms(hit, [" "])).toEqual(hit);
+    });
+
     it("正确计算章级复选框的全选、半选与未选三态", () => {
         const hitA = {
             hitId: "ch:1",
@@ -204,6 +221,33 @@ describe("SearchDialog 与 SearchPanel 核心交互", () => {
         insideBtn!.click();
         await flushPromises();
         expect(controller.quoteMode.value).toBe("inside-quotes");
+
+        // 收起的替换区不进 Tab 顺序，展开后恢复可用
+        const replaceArea = document.body.querySelector("[data-search-replace-input]")!.closest(".search-panel__expand")!;
+        expect(replaceArea.hasAttribute("inert")).toBe(true);
+        controller.setReplaceMode(true);
+        await flushPromises();
+        expect(replaceArea.hasAttribute("inert")).toBe(false);
+        controller.setReplaceMode(false);
+        await flushPromises();
+
+        // 最近查找：点一个词立即改查，逐字输入的半截词不进列表，回车才记下并最多留 3 个
+        const recents = () =>
+            [...document.body.querySelectorAll<HTMLElement>("[data-search-recent]")].map((chip) => chip.dataset.searchRecent);
+        expect(recents()).toEqual(["苏清寒", "星瑕残玉", "寒渊"]);
+        document.body.querySelector<HTMLButtonElement>('[data-search-recent="寒渊"]')!.click();
+        await flushPromises();
+        expect(controller.query.value).toBe("寒渊");
+        const input = document.body.querySelector<HTMLInputElement>("[data-search-query-input]")!;
+        input.value = "竹伞";
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        expect(recents()).not.toContain("竹伞");
+        input.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+        await flushPromises();
+        expect(recents()).toEqual(["竹伞", "苏清寒", "星瑕残玉"]);
+        controller.setQuery("苏清寒", true);
+        await flushPromises();
 
         controller.closeOverlay();
         await flushPromises();
@@ -532,6 +576,34 @@ describe("SearchDialog 与 SearchPanel 核心交互", () => {
         expect((pageWrapper.get("[data-search-query-input]").element as HTMLInputElement).value).toBe("苏清寒");
         expect(queriedRequests.length).toBeGreaterThan(0);
 
+        controller.dispose();
+    });
+
+    it("整章只剩只读别名命中且计划里也没有可替换处时停用章勾选，计划里还有未载入的替换处则保持可用", async () => {
+        const controller = createLabSearchController("replace-diff");
+        const wrapper = mount(SearchPanel, {
+            global: globalZh,
+            props: {controller, mode: "modal"},
+            attachTo: document.body,
+        });
+        mounted.push(wrapper);
+        await expect.poll(() => controller.replacePlan.value).not.toBeNull();
+        const disabled = (chapterId: string) =>
+            wrapper.get<HTMLInputElement>(`[data-search-chapter-check="${chapterId}"]`).element.disabled;
+        // 第 42 章只载入了一条别名命中，计划里仍有 2 处
+        expect(disabled("42")).toBe(false);
+
+        const plan = controller.replacePlan.value!;
+        controller.replacePlan.value = {...plan, chapters: plan.chapters.filter((ch) => ch.chapterId !== "42")};
+        await flushPromises();
+        expect(disabled("42")).toBe(true);
+        expect(disabled("2")).toBe(false);
+
+        controller.replacePlan.value = {...plan, chapters: []};
+        controller.distribution.value = null;
+        await flushPromises();
+        expect(wrapper.get<HTMLInputElement>('[data-search-vol-check="卷三 · 天阙补天"]').element.disabled).toBe(true);
+        expect(wrapper.get<HTMLInputElement>('[data-search-vol-check="卷一 · 寒渊拾烬"]').element.disabled).toBe(false);
         controller.dispose();
     });
 

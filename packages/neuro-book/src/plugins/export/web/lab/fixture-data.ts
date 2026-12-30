@@ -44,6 +44,38 @@ export const LAB_EXPORT_VOLUMES: ReadonlyArray<ExportVolumeOutline> = [
     },
 ];
 
+/** 完成态样本：短书，产物体积与完成提示里的 10.0 KB 相称。 */
+export const LAB_EXPORT_BOOK_COMPLETED: ExportBookSummary = {
+    ...LAB_EXPORT_BOOK,
+    totalChapters: 6,
+    totalWords: 440,
+};
+
+export const LAB_EXPORT_VOLUMES_COMPLETED: ReadonlyArray<ExportVolumeOutline> = [
+    {
+        key: "root",
+        title: null,
+        chapters: [{id: "1", bookIndex: 1, title: "序幕 裂天之夜", words: 70, hasFile: true}],
+    },
+    {
+        key: "vol:0",
+        title: "第一卷 起风破晓",
+        chapters: [
+            {id: "2", bookIndex: 2, title: "第一章 灰烬铜灯", words: 93, hasFile: true},
+            {id: "3", bookIndex: 3, title: "第二章 观星台残历", words: 75, hasFile: true},
+            {id: "4", bookIndex: 4, title: "第三章 北境雪线", words: 69, hasFile: true},
+        ],
+    },
+    {
+        key: "vol:1",
+        title: "第二卷 远岸潮声",
+        chapters: [
+            {id: "5", bookIndex: 5, title: "第四章 碎星灯塔", words: 73, hasFile: true},
+            {id: "6", bookIndex: 6, title: "第五章 旧港归帆", words: 60, hasFile: true},
+        ],
+    },
+];
+
 export const LAB_EXPORT_FORMATS: ReadonlyArray<ExportFormatInfo> = [
     {
         id: "nbook.export.epub",

@@ -1,24 +1,30 @@
 <script setup lang="ts">
 /**
  * 顶栏的状态槽（同名 .md）：默认槽宽固定并显示最要紧的一条提示；`compact` 模式收成单个图标按钮，
- * 把待处理通知、“代码已更新”与状态详情合并进同一气泡（产物页单条顶栏）。
+ * 把待处理通知、“代码已更新”与状态详情合并进同一气泡（左轨、窄屏顶栏）；
+ * `alert` 模式只在有告警或状态不正常时出现一枚带短句的胶囊（主浮岛岛头），正常时不渲染、不占位。
  */
 import {Button, IconButton, Popover, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 import type {LabPoolMeta} from "../host/types.js";
 
-export type StatusLine = {label: string; text: string; ok: boolean};
-export type ShellNotice = {key: string; tone: "info" | "warning" | "danger"; icon: string; text: string; dismiss?: () => void; action?: {label: string; run: () => void}};
+export type StatusLine = {label: string; text: string; ok: boolean; short?: string};
+export type ShellNotice = {key: string; tone: "info" | "warning" | "danger"; icon: string; text: string; short?: string; dismiss?: () => void; action?: {label: string; run: () => void}};
 
 const props = withDefaults(defineProps<{
     lines: readonly StatusLine[];
     notices: readonly ShellNotice[];
     compact?: boolean;
+    alert?: boolean;
+    /** 气泡朝哪边开；左轨贴着屏幕左缘，要朝右。 */
+    side?: "bottom" | "right";
+    /** 同屏挂两份时只让一份播报，否则读屏把同一条提示读两遍。 */
+    announce?: boolean;
     attention?: number;
     suppressTooltip?: boolean;
     labPool?: LabPoolMeta | null;
     labSleeping?: boolean;
-}>(), {compact: false, attention: 0, suppressTooltip: false, labPool: null, labSleeping: false});
+}>(), {compact: false, alert: false, side: "bottom", announce: true, attention: 0, suppressTooltip: false, labPool: null, labSleeping: false});
 
 const emit = defineEmits<{navigate: [href: string]; "sleep-lab": []}>();
 
@@ -42,7 +48,18 @@ const compactDot = computed(() => {
     if (top.value) return "bg-[var(--status-info)]";
     return null;
 });
+/** 告警胶囊的短句：危险或警告提示优先，其次不正常的状态项；都没有就是 null，胶囊不出现。 */
+const brief = computed(() => {
+    const urgent = top.value && top.value.tone !== "info" ? top.value : null;
+    if (urgent) return urgent.short ?? urgent.text;
+    return problem.value ? problem.value.short ?? `${problem.value.label}不正常` : null;
+});
 const label = computed(() => {
+    if (props.alert) {
+        const parts = [brief.value ?? "正常", headline.value];
+        if (sorted.value.length > 1) parts.push(`共 ${sorted.value.length} 条提示`);
+        return `状态：${parts.join("；")}`;
+    }
     if (props.compact) {
         const parts: string[] = [];
         if (props.attention > 0) parts.push(`${props.attention} 条待处理通知`);
@@ -85,13 +102,20 @@ function goNotify(): void {
 </script>
 
 <template>
-    <div :class="compact ? 'inline-flex shrink-0 items-center' : 'shell-status flex w-12 shrink-0 justify-end xl:w-72'" data-shell="status">
+    <div v-if="!alert || brief !== null || open" :class="compact || alert ? 'inline-flex shrink-0 items-center' : 'shell-status flex w-12 shrink-0 justify-end xl:w-72'" data-shell="status">
         <!-- 两个播报区一直挂着：出错立即播报，其余等当前朗读完。 -->
-        <span class="sr-only" role="alert">{{ top?.tone === "danger" ? top.text : "" }}</span>
-        <span class="sr-only" role="status">{{ top !== null && top.tone !== "danger" ? top.text : "" }}</span>
-        <Popover v-model:open="open" side="bottom" align="end" content-class="relative w-[min(28rem,92vw)] max-h-[70vh] overflow-y-auto">
+        <template v-if="announce">
+            <span class="sr-only" role="alert">{{ top?.tone === "danger" ? top.text : "" }}</span>
+            <span class="sr-only" role="status">{{ top !== null && top.tone !== "danger" ? top.text : "" }}</span>
+        </template>
+        <Popover v-model:open="open" :side="side" align="end" content-class="relative w-[min(28rem,92vw)] max-h-[70vh] overflow-y-auto">
             <template #trigger>
-                <Tooltip v-if="compact" :text="label" :disabled="open || suppressTooltip">
+                <button v-if="alert" type="button" class="status-pill nbdev-hit" :aria-label="label">
+                    <span class="size-2 shrink-0 rounded-full" :class="dot" aria-hidden="true" />
+                    <span class="status-pill-text" :class="top?.tone === 'danger' ? 'nbdev-danger' : 'nbdev-warn'">{{ brief ?? "已恢复" }}</span>
+                    <span class="status-pill-icon i-lucide-triangle-alert size-3.5 shrink-0" aria-hidden="true" />
+                </button>
+                <Tooltip v-else-if="compact" :text="label" :disabled="open || suppressTooltip">
                     <IconButton size="sm" icon-class="i-lucide-bell" :aria-label="label" class="relative">
                         <span v-if="compactDot" class="pointer-events-none absolute right-1 top-1 size-2 rounded-full ring-2 ring-[var(--toolbar-surface,var(--bg-main))]" :class="compactDot" aria-hidden="true" />
                     </IconButton>
@@ -102,7 +126,7 @@ function goNotify(): void {
                     <span v-if="sorted.length > 1" class="shrink-0 tabular-nums nbdev-secondary">+{{ sorted.length - 1 }}</span>
                 </button>
             </template>
-            <div v-if="compact && attention > 0" class="mb-2 flex items-center justify-between gap-2 border-b border-[var(--divider)] pb-2 nbdev-small">
+            <div v-if="(compact || alert) && attention > 0" class="mb-2 flex items-center justify-between gap-2 border-b border-[var(--divider)] pb-2 nbdev-small">
                 <span class="nbdev-warn flex items-center gap-1.5 font-medium"><span class="i-lucide-bell size-3.5 shrink-0" aria-hidden="true" />{{ attention }} 条通知待处理</span>
                 <Button size="sm" variant="secondary" @click="goNotify">去会话页</Button>
             </div>
@@ -144,3 +168,40 @@ function goNotify(): void {
         </Popover>
     </div>
 </template>
+
+<style scoped>
+.status-pill {
+    display: inline-flex;
+    height: 28px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    border-radius: var(--radius-control);
+    border: var(--border-w, 1px) solid var(--nbdev-island-border);
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.status-pill-text {
+    max-width: 16em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.status-pill:hover {
+    background: var(--bg-hover);
+}
+.status-pill-icon {
+    display: none;
+}
+@container nbdev-main (max-width: 920px) {
+    .status-pill-text {
+        display: none;
+    }
+    .status-pill-icon {
+        display: inline-block;
+    }
+}
+</style>

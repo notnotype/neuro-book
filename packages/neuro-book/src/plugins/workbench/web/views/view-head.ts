@@ -11,17 +11,17 @@ import type {ViewContext} from "../contracts";
 
 /** 面板头画出的几个位置：工作台自己按元素用；交给视图时就是共用合同的 `ViewHeadSlots`。 */
 export interface PanelHeadSlots extends ViewHeadSlots {
-    readonly start: HTMLElement;
-    readonly title: HTMLElement;
+    readonly start: HTMLElement | null;
+    readonly title: HTMLElement | null;
     readonly afterTitle?: HTMLElement;
     readonly end: HTMLElement;
-    readonly handle: HTMLElement;
+    readonly handle: HTMLElement | null;
 }
 
 /** 外壳持有的一端：面板头画出或拆掉位置时写 `slots`，按下标题时 `press`，自绘头开始、结束时 `setOwnHead`，能不能收成标题行变了时 `setFoldable`。 */
 export interface ViewHeadControl {
     readonly head: ViewHead;
-    /** 标题居中的三列，还是标题靠左（`ViewHeadAlign`）。 */
+    /** 标题居中的三列、标题靠左，还是只交出右端（`ViewHeadAlign`）。 */
     readonly align: ViewHeadAlign;
     setSlots(slots: PanelHeadSlots | null): void;
     press(): void;

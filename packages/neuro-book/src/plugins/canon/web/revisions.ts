@@ -27,8 +27,11 @@ export interface FilterOption {
 export interface RevisionRow {
     readonly id: string;
     readonly title: string;
-    /** “作者 · 2026-11-13 14:03”。 */
-    readonly meta: string;
+    readonly writer: RevisionWriter;
+    /** 谁写的：“作者”“任务：第 3 章记账”。 */
+    readonly by: string;
+    /** “2026-11-13 14:03”。 */
+    readonly time: string;
     /** 带来的变化的一句摘要。 */
     readonly summary: string;
     /** 章序调整：还原不可用。 */
@@ -44,7 +47,9 @@ export function revisionRow(item: RevisionListItem, text: CanonBoundText): Revis
     return {
         id: item.id,
         title: item.title,
-        meta: text("revisions.meta", {by: actorText(item.by, text), time: timeText(item.time)}),
+        writer: item.by.kind,
+        by: actorText(item.by, text),
+        time: timeText(item.time),
         summary: impactSummary(item.impact, text),
         notRevertable,
         note,

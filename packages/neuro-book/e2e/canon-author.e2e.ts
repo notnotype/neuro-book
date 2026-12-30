@@ -562,10 +562,10 @@ test("分页的排法（author-ui 输出 9）：分页在内容上面横排一�
     const panelTab = strip.getByRole("tab", {name: /^数值/u});
     // 页头的名字（按钮带负外边距的浅底）一行写得下就是一行（workbench/editor 输出 53 的标签图标也在这一页上看）。
     const nameHeight = async () => (await entryPage(page).locator("[data-edit='entry.name']").boundingBox())!.height;
-    // 分页在内容上面排成一行，内容从分页条的左缘开始：没有竖栏占走左边的宽度。
+    // 分页在内容上面排成一行，装内容的活页卡从分页条的左缘开始：没有竖栏占走左边的宽度。分页条为了给悬停底色留位置，比版心往外多出 4 像素。
     const layout = async () => {
-        const [first, second, list, panel] = [await strip.getByRole("tab").nth(0).boundingBox(), await strip.getByRole("tab").nth(1).boundingBox(), await strip.boundingBox(), await entryPage(page).getByRole("tabpanel").boundingBox()];
-        return {oneRow: Math.abs(first!.y - second!.y) < 1, above: list!.y + list!.height <= panel!.y + 1, sameLeft: Math.abs(list!.x - panel!.x) < 1};
+        const [first, second, list, panel] = [await strip.getByRole("tab").nth(0).boundingBox(), await strip.getByRole("tab").nth(1).boundingBox(), await strip.boundingBox(), await entryPage(page).getByRole("tabpanel").locator("xpath=..").boundingBox()];
+        return {oneRow: Math.abs(first!.y - second!.y) < 1, above: list!.y + list!.height <= panel!.y + 1, sameLeft: Math.abs(list!.x - panel!.x) < 5};
     };
     await selectTab(entryPage(page), "数值");
     await panelTab.focus();
@@ -599,7 +599,8 @@ test("分页的排法（author-ui 输出 9）：分页在内容上面横排一�
     await expect.poll(() => page.evaluate(() => [...(window as unknown as {tabTransitions: Set<string>}).tabTransitions].sort())).toEqual(expect.arrayContaining(["entry-page-tab-enter-active", "entry-page-tab-leave-active"]));
     await expect(entryPage(page).locator("[data-character-card]")).toBeVisible();
     const gap = () => entryPage(page).evaluate((root) => {
-        const panel = root.querySelector("[role='tabpanel']")!.getBoundingClientRect().top;
+        // 量装内容的活页卡，不算卡自己的内边距。
+        const panel = root.querySelector("[role='tabpanel']")!.parentElement!.getBoundingClientRect().top;
         const strip = root.querySelector("[role='tablist']")!.getBoundingClientRect().bottom;
         return Math.round(panel - strip);
     });

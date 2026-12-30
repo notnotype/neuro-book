@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {AlertDialog, Button, DropdownMenu, IconButton, Input, Popover, SegmentedControl, Select, Tooltip, type DropdownMenuItemData, type SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {AlertDialog, DropdownMenu, IconButton, Select, Tooltip, ViewSwitch, type DropdownMenuItemData, type ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import type {AnswerAnnotation} from "../../core/annotations.js";
@@ -20,7 +20,7 @@ import {answerText, cancelEditDraftQuestion, groupQuestions, hasDraftContent, in
 import {planAttachmentSeqs} from "../host/attachment-placeholders.js";
 import {readAnswerDraftSummary} from "../host/prefs.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
-import {isEditableTarget} from "../host/shortcuts.js";
+import {isEditableTarget, shortcutLabel} from "../host/shortcuts.js";
 import {useTopbarTooltips} from "../host/topbar-tooltips.js";
 import {failureNotice, successNotice, useWrite, type Notice} from "../host/writes.js";
 import ArtifactFrame from "../parts/ArtifactFrame.vue";
@@ -51,8 +51,6 @@ const viewport = ref<ArtifactViewport>("auto");
 const fullscreen = ref(false);
 const annotateMode = ref(false);
 const annotateOpenedByKeyboard = ref(false);
-const searchOpen = ref(false);
-const searchInputWrap = ref<HTMLElement | null>(null);
 const topbarEl = ref<HTMLElement | null>(null);
 const topbarTooltips = useTopbarTooltips(topbarEl);
 
@@ -279,15 +277,6 @@ watch(() => route.query.sheet, (value) => {
         sheetInitialized.value = true;
     }
 }, {immediate: true});
-
-// 外壳收到 `/` 或 `Ctrl+K` 时展开搜索浮层并聚焦输入框。
-watch(() => shell?.searchShortcutTick.value ?? 0, (tick, prev) => {
-    if (tick === prev || tick === 0) return;
-    searchOpen.value = true;
-});
-watch(searchInputWrap, (el) => {
-    if (el) el.querySelector("input")?.focus();
-});
 
 const artifact = useResource<ArtifactPageData>(() => `/api/artifact/${encodeURIComponent(props.workId)}/${encodeURIComponent(props.taskId)}/${encodeURIComponent(props.artifactId)}${version.value === null ? "" : `?version=${version.value}`}`, ["records"]);
 const data = computed(() => artifact.data.value);
@@ -786,7 +775,7 @@ const onCompactChange = (event: MediaQueryListEvent) => (compactViewport.value =
 compactQuery.addEventListener("change", onCompactChange);
 onBeforeUnmount(() => compactQuery.removeEventListener("change", onCompactChange));
 
-const viewportOptions: SegmentedControlOption[] = ARTIFACT_VIEWPORTS.map((item) => ({
+const viewportOptions: ViewSwitchOption[] = ARTIFACT_VIEWPORTS.map((item) => ({
     value: item.id,
     iconClass: item.icon,
     title: item.id === "auto" ? "自适应宽度" : `模拟 ${item.label} 宽度`,
@@ -812,7 +801,7 @@ const moreItems = computed<DropdownMenuItemData[]>(() => {
             if (items.length > 0) items.push({id: "sep-shell", label: "", separator: true});
             items.push({id: "shell-search", label: "全局搜索", iconClass: "i-lucide-search"});
             if (shell.attention.value > 0) items.push({id: "shell-notify", label: `待处理通知 (${shell.attention.value})`, iconClass: "i-lucide-bell"});
-            items.push({id: "shell-appearance", label: shell.appearanceLabel.value, iconClass: shell.appearance.value === "dark" ? "i-lucide-moon" : shell.appearance.value === "light" ? "i-lucide-sun" : "i-lucide-sun-moon"});
+            items.push({id: "shell-appearance", label: currentTheme.value === "dark" ? "切到亮色" : "切到暗色", iconClass: currentTheme.value === "dark" ? "i-lucide-moon" : "i-lucide-sun"});
         }
     }
     return items;
@@ -836,7 +825,7 @@ function onMoreSelect(id: string): void {
         return;
     }
     if (id === "shell-search") {
-        searchOpen.value = true;
+        shell?.openGlobalSearch();
         return;
     }
     if (id === "shell-notify") {
@@ -844,16 +833,8 @@ function onMoreSelect(id: string): void {
         return;
     }
     if (id === "shell-appearance") {
-        shell?.cycleAppearance();
+        shell?.toggleAppearance();
     }
-}
-
-function submitHeaderSearch(): void {
-    if (!shell) return;
-    const q = shell.query.value.trim();
-    if (q.length < 2) return;
-    searchOpen.value = false;
-    shell.submitSearch();
 }
 
 const isOldVersion = computed(() => data.value !== null && data.value !== undefined && data.value.version !== data.value.latestVersion);
@@ -915,11 +896,6 @@ function onKeydown(event: KeyboardEvent): void {
     }
     if (fullscreenSubpage.value) return;
     if (hasTopOverlayOpen()) return;
-    if (compactViewport.value && searchOpen.value) {
-        event.preventDefault();
-        searchOpen.value = false;
-        return;
-    }
     // 按打开倒序先关最上面一层（核对单与全屏谁后开先关谁），与返回键一致。
     const top = layerOrder.value.at(-1);
     if (top === "fullscreen" && fullscreen.value) {
@@ -1059,7 +1035,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
             <div class="flex shrink-0 items-center gap-1">
                 <template v-if="data?.pageUrl">
-                    <SegmentedControl
+                    <ViewSwitch
                         v-if="!compactViewport"
                         :model-value="viewport"
                         size="xs"
@@ -1089,19 +1065,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             </div>
 
             <div v-if="shell && !compactViewport" class="nbdev-divider ml-0.5 flex shrink-0 items-center gap-0.5 border-l pl-1.5">
-                <Popover v-model:open="searchOpen" side="bottom" align="end" content-class="w-80 p-2">
-                    <template #trigger>
-                        <Tooltip text="全局搜索（/ 或 Ctrl+K）" :disabled="searchOpen || topbarTooltips.suppressed.value">
-                            <IconButton size="sm" icon-class="i-lucide-search" aria-label="全局搜索（/ 或 Ctrl+K）" data-canvas-action="search" />
-                        </Tooltip>
-                    </template>
-                    <form ref="searchInputWrap" role="search" class="flex items-center gap-1.5" @submit.prevent="submitHeaderSearch">
-                        <Input v-model="shell.query.value" size="sm" placeholder="搜索 Work、Task、产物与文件" aria-label="全局搜索" />
-                        <Button size="sm" variant="primary" type="submit" :disabled="shell.query.value.trim().length < 2">搜</Button>
-                    </form>
-                </Popover>
+                <Tooltip :text="`全局搜索（${shortcutLabel('K')} 或 /）`" :disabled="topbarTooltips.suppressed.value">
+                    <IconButton size="sm" icon-class="i-lucide-search" aria-label="全局搜索" data-canvas-action="search" @click="shell.openGlobalSearch()" />
+                </Tooltip>
 
+                <!-- 有左轨时状态与明暗在左轨，这里不重复。 -->
                 <ShellStatus
+                    v-if="shell.narrow.value"
                     compact
                     :lines="shell.statusLines.value"
                     :notices="shell.notices.value"
@@ -1113,26 +1083,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                     @sleep-lab="shell.sleepLabPool()"
                 />
 
-                <Tooltip :text="shell.appearanceLabel.value" :disabled="topbarTooltips.suppressed.value">
+                <Tooltip v-if="shell.narrow.value" :text="currentTheme === 'dark' ? '切到亮色' : '切到暗色'" :disabled="topbarTooltips.suppressed.value">
                     <IconButton
                         size="sm"
-                        :icon-class="shell.appearance.value === 'dark' ? 'i-lucide-moon' : shell.appearance.value === 'light' ? 'i-lucide-sun' : 'i-lucide-sun-moon'"
-                        :aria-label="shell.appearanceLabel.value"
+                        :icon-class="currentTheme === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun'"
+                        :aria-label="currentTheme === 'dark' ? '切到亮色' : '切到暗色'"
                         data-canvas-action="appearance"
-                        @click="shell.cycleAppearance()"
+                        @click="shell.toggleAppearance()"
                     />
                 </Tooltip>
             </div>
         </header>
-
-        <!-- 移动端搜索浮层（由“更多 → 全局搜索”或快捷键打开）。 -->
-        <div v-if="shell && compactViewport && searchOpen" class="nbdev-canvas-bar nbdev-divider flex shrink-0 items-center gap-1.5 border-b px-2 py-1.5">
-            <form ref="searchInputWrap" role="search" class="flex min-w-0 flex-1 items-center gap-1.5" @submit.prevent="submitHeaderSearch">
-                <Input v-model="shell.query.value" size="sm" placeholder="搜索 Work、Task、产物与文件" aria-label="全局搜索" />
-                <Button size="sm" variant="primary" type="submit" :disabled="shell.query.value.trim().length < 2">搜</Button>
-                <IconButton size="sm" icon-class="i-lucide-x" aria-label="关闭搜索" @click="searchOpen = false" />
-            </form>
-        </div>
 
         <LoadState v-if="!data" class="p-4" v-bind="loadStateOf(artifact)" label="正在读取产物" :subject="`${props.artifactId} 这个产物`" :up-href="upHref" up-label="回到上一级" @navigate="navigate" @retry="artifact.reload()" />
 
@@ -1304,10 +1265,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
 <style scoped>
 .nbdev-canvas-page {
-    background: var(--bg-main);
+    background: var(--bg-panel);
 }
 .nbdev-canvas-bar {
-    background: var(--toolbar-surface, var(--bg-main));
+    background: var(--bg-panel);
 }
 .nbdev-title-switch {
     border: 0;

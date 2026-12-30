@@ -767,7 +767,6 @@
     },
     "revisions": {
         "label": "Change History",
-        "meta": "{{by}} · {{time}}",
         "values": "{{count}} values changed",
         "noImpact": "Nothing else changed",
         "separator": ", ",

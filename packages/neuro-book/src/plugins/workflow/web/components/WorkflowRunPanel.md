@@ -1,12 +1,11 @@
 ---
-验证入口: WorkflowRunsView
 标签: [state:local, state:inject, env:timer]
 别名: ["运行面板"]
 ---
 
 # WorkflowRunPanel
 
-一次运行的完整视图（[`workflow/host.md`](../../../../../../../docs/specs/workflow/host.md) 的“窗口里的运行视图”）：把运行句柄的活数据接到 nb-workflow-ui 的 `WorkflowRunShell`，三个插槽放流程主人给的组件。本组件不认识任何一条流程。
+一次运行的完整视图（[`workflow/host.md`](../../../../../../../docs/specs/workflow/host.md) 的“窗口里的运行视图”）：把运行句柄的活数据接到 nb-workflow-ui 的 `WorkflowRunShell`（40px 单层工作流页头 + 活态拓扑图/耗时时间线 + 右侧节点检视器），插槽放流程主人给的顶栏动作、产物、底边或检视器动作。本组件不认识任何一条流程。
 
 ## 数据
 
@@ -17,6 +16,8 @@ type Props = {
     /** 流程主人放进来的几块；没有为 null。 */
     parts: WorkflowRunParts | null;
     selected: string | null;
+    /** 打开时先看哪种视图，缺省是图；之后由用户切换 */
+    initialView?: WorkflowRunView;
 };
 
 type Emits = {

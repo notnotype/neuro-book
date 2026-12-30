@@ -6,7 +6,8 @@
 import {computed, nextTick, onBeforeUnmount, shallowRef, watch} from "vue";
 import type {Component} from "vue";
 
-import {AlertDialog, Button, FloatingWindow, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, FilterBar, FloatingWindow, Field, Input, Select} from "@notnotype/nb-ui/components";
+import type {FilterBarOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {Entry, EntryOp} from "@notnotype/nb-canon/schema";
@@ -70,8 +71,18 @@ const rows = computed(() => listState.value?.items ?? []);
 const people = computed(() => state.people ?? [...(data.value?.people ?? [])]);
 const names = computed(() => pagedNames(listState.value));
 const candidates = computed(() => peopleOptions(data.value?.candidates ?? [], names.value));
-const SEGMENT_LABELS = {all: "secrets.segments.all", readerOnly: "secrets.segments.readerOnly", readerUnaware: "secrets.segments.readerUnaware", noPlan: "secrets.segments.noPlan"} as const;
-const segments = computed(() => (["all", "readerOnly", "readerUnaware", "noPlan"] as const).map((value) => ({value, label: text(SEGMENT_LABELS[value]), count: data.value?.counts[value] ?? 0})));
+const SEGMENT_META: Readonly<Record<SecretSegment, {readonly label: "secrets.segments.all" | "secrets.segments.readerOnly" | "secrets.segments.readerUnaware" | "secrets.segments.noPlan"; readonly iconClass: string}>> = {
+    all: {label: "secrets.segments.all", iconClass: "i-lucide-layout-grid"},
+    readerOnly: {label: "secrets.segments.readerOnly", iconClass: "i-lucide-eye"},
+    readerUnaware: {label: "secrets.segments.readerUnaware", iconClass: "i-lucide-eye-off"},
+    noPlan: {label: "secrets.segments.noPlan", iconClass: "i-lucide-circle-dashed"},
+};
+const segments = computed<FilterBarOption[]>(() => (["all", "readerOnly", "readerUnaware", "noPlan"] as const).map((value) => ({
+    value,
+    label: text(SEGMENT_META[value].label),
+    iconClass: SEGMENT_META[value].iconClass,
+    count: data.value?.counts[value] ?? 0,
+})));
 const now = computed(() => {
     const at = position.value?.position;
     return at === undefined || at.kind !== "chapter" ? 0 : (chapters.value.get(at.chapter) ?? 0);
@@ -412,8 +423,17 @@ const confirmDelete = async (): Promise<string | null> => {
     <div ref="root" class="sp" :class="props.hub ? 'is-hub' : 'min-h-full'" data-plot-page="secrets">
         <component :is="head.is" v-bind="head.props">
             <template #toolbar>
-                <div v-if="data !== undefined" class="sp-tools">
-                    <SegmentedControl size="sm" :wrap="width < 560" :aria-label="text('secrets.segments.label')" :options="segments" :model-value="state.segment" @update:model-value="(value) => (state.segment = value as SecretSegment)" />
+                <div v-if="data !== undefined" class="sp-tools" :class="{'is-compact': width < 560}">
+                    <FilterBar
+                        class="sp-filter"
+                        size="sm"
+                        hide-empty
+                        :aria-label="text('secrets.segments.label')"
+                        :options="segments"
+                        :model-value="state.segment"
+                        data-secrets-filter
+                        @update:model-value="(value) => (state.segment = value as SecretSegment)"
+                    />
                     <span class="sp-tools-end">
                         <PeoplePicker :candidates="candidates" :model-value="people" :creatable="canWrite && props.newEntry !== undefined" @create="props.newEntry?.()" @update:model-value="(value: string[]) => (state.people = value)" />
                         <Button size="sm" variant="primary" icon-class="i-lucide-plus" :disabled="!canWrite" :title="blockedReason || undefined" data-secrets-create @click="openCreate">{{ text("secrets.create") }}</Button>
@@ -535,7 +555,8 @@ const confirmDelete = async (): Promise<string | null> => {
 
 <style scoped>
 .sp {
-    background: var(--bg-main);
+    min-height: 100%;
+    background: var(--panel-surface);
 }
 /* 因果景里：岛头不动，表格在自己的纸里滚，列表在下面整块滚 */
 .sp.is-hub {
@@ -544,19 +565,34 @@ const confirmDelete = async (): Promise<string | null> => {
     min-height: 0;
     flex-direction: column;
 }
-.sp-tools,
-.sp-tools-end {
+.sp-tools {
     display: flex;
     min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+}
+.sp-filter {
+    flex: 1 1 0;
+    min-width: 0;
+}
+.sp-tools-end {
+    display: flex;
+    flex: none;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 8px;
 }
-.sp-tools {
-    flex: 1 1 auto;
-    justify-content: space-between;
+.sp-tools.is-compact {
+    flex-direction: column;
+    align-items: stretch;
 }
-.is-hub .sp-tools {
+.sp-tools.is-compact .sp-filter {
+    flex: none;
+    width: 100%;
+}
+.sp-tools.is-compact .sp-tools-end {
     justify-content: flex-end;
 }
 .sp-body {

@@ -5,14 +5,14 @@ import type {BoardCoverageKind, ContractV1MainGenre, GenderChannel} from "@notno
 import {
     Button,
     Checkbox,
+    ChoiceGroup,
     Field,
     FloatingWindow,
     Input,
-    SegmentedControl,
     Select,
     Switch,
     Textarea,
-    type SegmentedControlOption,
+    type ChoiceGroupOption,
     type SelectOption,
 } from "@notnotype/nb-ui/components";
 
@@ -74,25 +74,25 @@ const manualBoardOptions = computed<SelectOption[]>(() => {
     }));
 });
 
-const manualChannelOptions = computed<SegmentedControlOption[]>(() => [
+const manualChannelOptions = computed<ChoiceGroupOption[]>(() => [
     {value: "male", label: t("masthead.channelMale")},
     {value: "female", label: t("masthead.channelFemale")},
     {value: "mixed", label: t("masthead.channelAll")},
 ]);
 
-const manualCoverageOptions = computed<SegmentedControlOption[]>(() => [
+const manualCoverageOptions = computed<ChoiceGroupOption[]>(() => [
     {value: "full_board", label: t("dialogs.manualCoverageFull")},
     {value: "manual_excerpt", label: t("dialogs.manualCoverageExcerpt")},
 ]);
 
 // 导出类型与范围切换
-const exportKindOptions = computed<SegmentedControlOption[]>(() => [
+const exportKindOptions = computed<ChoiceGroupOption[]>(() => [
     {value: "markdown_brief", label: t("dialogs.exportKindBrief")},
     {value: "csv_table", label: t("dialogs.exportKindCsv")},
     {value: "json_table", label: t("dialogs.exportKindJson")},
 ]);
 
-const exportScopeOptions = computed<SegmentedControlOption[]>(() => [
+const exportScopeOptions = computed<ChoiceGroupOption[]>(() => [
     {
         value: "current_page",
         label: t("dialogs.exportScopeCurrentPageOption", {page: props.controller.pageIndex.value + 1}),
@@ -150,6 +150,17 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
     }
     void props.controller.refreshGenesisHandoffPackage();
 }
+
+const stylelabCells = computed(() => {
+    const preview = props.controller.stylelabPreview.value;
+    if (preview === null) return [];
+    return [
+        {label: t("dialogs.stylelabWorks"), value: preview.eligibleWorks},
+        {label: t("dialogs.stylelabChapters"), value: preview.eligibleChapters},
+        {label: t("dialogs.stylelabParas"), value: preview.eligibleParagraphRows},
+        {label: t("dialogs.stylelabReviews"), value: preview.eligibleBookReviews},
+    ].map((cell) => ({label: cell.label, value: cell.value.toLocaleString("en-US")}));
+});
 </script>
 
 <template>
@@ -177,8 +188,10 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                         :options="manualBoardOptions"
                         @update:model-value="(val) => (controller.manualDraft.boardId = val)"
                     />
-                    <SegmentedControl
+                    <ChoiceGroup
                         size="sm"
+                        full-width
+                        item-class="px-2"
                         :model-value="controller.manualDraft.genderChannel"
                         :options="manualChannelOptions"
                         :aria-label="t('masthead.channelMale')"
@@ -191,7 +204,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                     />
                 </div>
 
-                <SegmentedControl
+                <ChoiceGroup
                     size="sm"
                     :model-value="controller.manualDraft.coverageKind"
                     :options="manualCoverageOptions"
@@ -336,7 +349,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                     {{ controller.stylelabError.value }}
                 </div>
 
-                <div v-if="controller.stylelabPreview.value" class="space-y-2 rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3.5">
+                <div v-if="controller.stylelabPreview.value" class="space-y-2.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="font-semibold text-[var(--text-main)]">
                             {{ t("dialogs.stylelabSummaryHeading") }}
@@ -354,16 +367,15 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                             }}
                         </span>
                     </div>
-                    <p class="tabular-nums text-[var(--text-main)]" data-testid="radar-stylelab-summary">
-                        {{
-                            t("dialogs.stylelabEligible", {
-                                works: controller.stylelabPreview.value.eligibleWorks,
-                                chapters: controller.stylelabPreview.value.eligibleChapters,
-                                paras: controller.stylelabPreview.value.eligibleParagraphRows,
-                                reviews: controller.stylelabPreview.value.eligibleBookReviews,
-                            })
-                        }}
-                    </p>
+                    <dl
+                        class="grid grid-cols-2 gap-3 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[color-mix(in_srgb,var(--bg-input)_45%,var(--bg-panel))] px-3 py-2.5 sm:grid-cols-4"
+                        data-testid="radar-stylelab-summary"
+                    >
+                        <div v-for="cell in stylelabCells" :key="cell.label">
+                            <dt class="text-[var(--text-secondary)]">{{ cell.label }}</dt>
+                            <dd class="text-[length:var(--text-md)] font-bold tabular-nums text-[var(--text-main)]">{{ cell.value }}</dd>
+                        </div>
+                    </dl>
                     <p class="tabular-nums text-[var(--text-secondary)]">
                         {{
                             t("dialogs.stylelabExcluded", {
@@ -416,7 +428,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                 <pre
                     v-if="controller.stylelabShowSample.value && controller.stylelabPreview.value?.sampleFirstRows"
                     data-testid="radar-stylelab-sample-json"
-                    class="max-h-[240px] overflow-auto rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3 font-[family-name:var(--font-mono)] text-[length:var(--text-2xs)] text-[var(--text-secondary)] select-text nb-ui-scrollbar-thin"
+                    class="max-h-[280px] overflow-auto rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3.5 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] leading-relaxed text-[var(--text-secondary)] select-text nb-ui-scrollbar-thin"
                 >{{ JSON.stringify(controller.stylelabPreview.value.sampleFirstRows, null, 2) }}</pre>
 
                 <div
@@ -456,16 +468,16 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
         >
             <div data-testid="radar-export-dialog" class="flex flex-col gap-3 text-[length:var(--text-xs)]">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <SegmentedControl
+                    <ChoiceGroup
                         size="sm"
                         :model-value="controller.exportKind.value"
                         :options="exportKindOptions"
                         :aria-label="t('dialogs.exportKindBrief')"
                         @update:model-value="(val) => handleExportKindChange(String(val))"
                     />
-                    <SegmentedControl
+                    <ChoiceGroup
                         v-if="controller.exportKind.value !== 'markdown_brief'"
-                        size="xs"
+                        size="sm"
                         :model-value="controller.exportScope.value"
                         :options="exportScopeOptions"
                         :aria-label="t('dialogs.exportScopeCurrentPage')"

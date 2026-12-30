@@ -38,8 +38,8 @@ const PRODUCT_VIEWS: ViewCatalog = new Map([
     ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"}],
     ["nbook.canon.pending", {title: "待处理", icon: "i-lucide-circle-alert", location: "panel", order: 5, layout: "fill", revealRegion: false}],
     ["nbook.canon.revisions", {title: "改动记录", icon: "i-lucide-history", location: "panel", order: 6, layout: "fill", revealRegion: false}],
-    ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
-    ["nbook.agent.conversation", {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
+    ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false, defaultPlaced: false}],
+    ["nbook.agent.conversation", {title: "对话", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
 ]);
 
 const PRODUCT_CONTAINERS: ContainerCatalog = new Map([
@@ -212,15 +212,19 @@ describe("单树非破坏场景投影", () => {
         expect(expanded.doc.panels.panel?.activeContainer).toBe("view:nbook.canon.pending");
     });
 
-    it("Agent 景：舞台换看右栏里的另一个视图，底层布局不变；那个视图不在右栏时回到消息视图", () => {
-        const doc = makeProductDoc();
-        const before = doc.panels.auxiliarybar?.activeContainer;
-        const plot = projectSceneLayout(doc, {scene: sceneById(AGENT_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, stageContainer: {[AGENT_SCENE_ID]: "view:nbook.plot.chapter-cheat"}}}, 1600);
+    it("Agent 景：舞台换看右栏里已有的另一个视图，底层布局不变；那个视图不在右栏时回到对话视图", () => {
+        const legacyDoc = defaultLayoutDoc(
+            new Map([...PRODUCT_VIEWS, ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}]]),
+            PRODUCT_CONTAINERS,
+        );
+        const before = legacyDoc.panels.auxiliarybar?.activeContainer;
+        const plot = projectSceneLayout(legacyDoc, {scene: sceneById(AGENT_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, stageContainer: {[AGENT_SCENE_ID]: "view:nbook.plot.chapter-cheat"}}}, 1600);
         expect(plot.doc.panels.auxiliarybar?.activeContainer).toBe("view:nbook.plot.chapter-cheat");
-        expect(doc.panels.auxiliarybar?.activeContainer).toBe(before);
+        expect(legacyDoc.panels.auxiliarybar?.activeContainer).toBe(before);
 
-        const gone = projectSceneLayout(doc, {scene: sceneById(AGENT_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, stageContainer: {[AGENT_SCENE_ID]: "view:removed"}}}, 1600);
-        expect(gone.doc.panels.auxiliarybar?.activeContainer).toBe("view:nbook.agent.conversation");
+        const defaultDoc = makeProductDoc();
+        const unplaced = projectSceneLayout(defaultDoc, {scene: sceneById(AGENT_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, stageContainer: {[AGENT_SCENE_ID]: "view:nbook.plot.chapter-cheat"}}}, 1600);
+        expect(unplaced.doc.panels.auxiliarybar?.activeContainer).toBe("view:nbook.agent.conversation");
     });
 
     it("Agent 景：消息视图升格为宽敞主舞台并展开右轨预算，按需可开启对照文档，且 IDE 原有右栏宽度不被破坏", () => {

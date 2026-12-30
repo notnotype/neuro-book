@@ -49,8 +49,8 @@ description: NeuroBook 新界面或界面大改需要开发者拍板时使用：
 - **默认亮色 + 暗色联动顶栏**：评审板与内嵌原型默认亮色显示，监听 `window.nbdev.context` / `onContextChange` 跟随顶栏明暗开关实时切换，双色板均须打磨。
 - **多方案 Tab 切换板 `0ms` 秒切与后台暂停（硬规）**：严禁使用 `hidden` 或 `display: none`；必须后台预加载全部面板，以绝对定位叠层 `visibility: hidden; pointer-events: none`（激活态 `visibility: visible; pointer-events: auto`）实现 `0ms` 瞬切，并**对隐藏 pane 暂停持续动画与轮询计时器**（避免多席原型并发跑动画拖卡评审板）。
 - **实装验收板横屏对照（硬规）**：定案设计稿与真机必须在**同页横屏对照**——优先全宽横屏 `0ms` 瞬切，辅以可选横屏等比缩放并排；严禁强拆成窄竖屏半栏。
-- **`<div data-nbdev-lab>` 整体大画布直嵌（硬规，2026-12-28 定）**：
-  - 优先嵌入**完整页面或整体容器大画布（含完整上下文）**，严禁把批准卡、提问卡、托盘、单条菜单项拆成孤立碎片小框单摆。
+- **`<div data-nbdev-lab>` 完整宿主大组件首屏直嵌（硬禁令，2026-12-29 升级）**：
+  - 上 `nbdev` 验收板**严禁只拉孤立小组件单摆**；**首屏（第 1 号主签）必须嵌入目标改动所处的真实完整宿主大组件 / 整页 / 整工作台实景**（让开发者在全局比例、周边元素与联动上下文里验收），同时严禁把批准卡、提问卡、托盘、单条菜单项拆成孤立碎片小框单摆；单组件多态细看与临界窄宽态只能作为**第 2+ 号补充页签**并存，不可替代首屏大组件实景。
   - 写法：`<div data-nbdev-lab="<组件名>" data-scene="<场景>" data-checkout="<草稿或实装 checkout>" data-min-height="360"></div>`（禁止硬编码端口号；右上角自带全屏、宽度预设与「在 Lab 打开」）。Before/After 对比可左放 `data-checkout="main"`、右放实装分支；清理 worktree 前运行 `nbdev artifact freeze`（或 `close --freeze`）冻结 `_posters/` 海报。
 - **`dev-panel` 与非 Lab 独立页的 Stage 2 验收办法**：不在 Component Lab 内或受常驻面板端口锁（如 `4400`）制约的页面，将新视图实现为纯数据驱动组件，配固定样本（覆盖待命/稀疏/丰富态）构建独立预览页，用 `<div data-nbdev-embed="...">` 直接嵌进评审板与定稿横屏 `0ms` 瞬切对照；通过 Gate 3 并获主人点头后，再短暂切换 `4400` 实机核验真实接口与轮询行为。
 - **纯 HTML 活原型与离线库**：路径 A 原型用 `<div data-nbdev-embed="r1/a.html" data-height="640"></div>`（配合 `window.nbdev.stage.openFullscreen`），不手写裸 `<iframe>`。页面消费内置离线库（不拷 vendor）：

@@ -262,6 +262,10 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
         const prepared = await this.#connect();
         if (!prepared.ok) return prepared;
         const {connection} = prepared;
+        const instructed = connection.capabilities.standardSystemPrompt || connection.capabilities.metaSystemPromptAppend ? {} : {instructed: false as const};
+        if (input.persona !== undefined && instructed.instructed === false) {
+            return {ok: false, failure: {code: "persona-unavailable", detail: "This Antigravity version did not declare a way to receive system instructions"}};
+        }
         const overrides = input.modelOverrides ?? {};
         const initialCatalog = applyExternalModelSettings(connection.catalog, overrides);
         if (connection.catalog.models.length > 0 && initialCatalog.models.length === 0) {
@@ -277,7 +281,7 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
 
             if (existingId !== null && existingEntry?.chatId === input.chatId && !needsReopen) {
                 const pick = resolveRuntime(initialCatalog, [input.chatPick, input.defaults]);
-                return {ok: true, sessionId: existingId, catalog: initialCatalog, pick};
+                return {ok: true, sessionId: existingId, catalog: initialCatalog, pick, ...instructed};
             }
 
             if (existingId !== null && needsReopen) {
@@ -331,6 +335,8 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
                 endpoint: mcp.endpoint,
                 credential: mcp.credential,
                 capabilities: connection.capabilities,
+                persona: input.persona,
+                history: input.history,
             });
             const startNew = (): Promise<JsonObject> => connection.process.rpc.request("session/new", baseParams, SESSION_MS);
             const loadExisting = async (targetId: string): Promise<JsonObject> => {
@@ -413,7 +419,7 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
                 connection.sessionConfigs.set(sessionId, acpSessionConfigState(opened));
             }
             const pick = resolveRuntime(effectiveCatalog, [input.chatPick, input.defaults]);
-            return {ok: true, sessionId, catalog: effectiveCatalog, pick};
+            return {ok: true, sessionId, catalog: effectiveCatalog, pick, ...instructed};
         } finally {
             connection.openingCount = Math.max(0, connection.openingCount - 1);
         }

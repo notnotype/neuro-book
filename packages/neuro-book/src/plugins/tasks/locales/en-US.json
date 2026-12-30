@@ -2,6 +2,7 @@
     "views": {
         "list": {
             "title": "Background Tasks",
+            "stripRunning": "{{count}} running",
             "actions": {
                 "nbook": {
                     "tasks": {
@@ -68,12 +69,17 @@
         "stop": "Stop",
         "stopping": "Stopping",
         "more": "{{count}} more not listed",
-        "elsewhere": "{{count}} more running in other projects"
+        "elsewhere": "{{count}} more running in other projects",
+        "loading": "Loading background tasks",
+        "loadFailed": "Couldn't load background tasks",
+        "reload": "Retry",
+        "showAll": "Show all projects"
     },
     "outcome": {
         "succeeded": "Done",
         "cancelled": "Cancelled",
-        "interrupted": "Interrupted"
+        "interrupted": "Interrupted",
+        "failed": "Failed"
     },
     "time": {
         "yesterday": "Yesterday"

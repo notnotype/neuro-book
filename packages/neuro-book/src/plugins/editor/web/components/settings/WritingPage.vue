@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 设置窗口“写作与编辑”页（同名 .md）：编辑器的样子、自动保存、代码编辑器与插图，每组上面一张按当前设置画的图。 */
-import {SegmentedControl} from "@notnotype/nb-ui/components";
+import {Select} from "@notnotype/nb-ui/components";
+import type {SelectOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref} from "vue";
 
@@ -54,7 +55,7 @@ const glow = ref<MockPart | null>(null);
 /** 指着哪一行，图里对应的那块描一圈。 */
 const pointing = (part: MockPart) => ({onPointerenter: () => (glow.value = part), onPointerleave: () => (glow.value = null)});
 
-const saveOptions = computed(() => (["afterDelay", "onFocusChange", "onWindowChange", "off"] as const).map((value) => ({value, label: text(`settings.autoSave.choices.${value}.title`)})));
+const saveOptions = computed<SelectOption[]>(() => (["afterDelay", "onFocusChange", "onWindowChange", "off"] as const).map((value) => ({value, label: text(`settings.autoSave.choices.${value}.title`)})));
 
 const {"code.fontSize": codeFontSize, "code.tabSize": codeTabSize, "code.lineNumbers": codeLineNumbers, "code.wordWrap": codeWordWrap} = codeSettings;
 /** 样张当作光标停在第 3 行：相对行号数的是离它几行。 */
@@ -105,15 +106,19 @@ const imagePath = computed(() => {
 
         <section>
             <SettingsFieldRow v-slot="row" :context="context" :settings="settings" :setting="autoSaveSetting" variant="heading">
-                <SegmentedControl
-                    :model-value="row.value"
-                    :options="saveOptions"
-                    :aria-label="row.label"
-                    :describedby="row.describedby"
-                    :disabled="row.disabled"
-                    data-auto-save-mode
-                    @update:model-value="(value) => row.write(value as AutoSaveMode)"
-                />
+                <div class="writing-page__save-mode">
+                    <Select
+                        :id="row.id"
+                        :model-value="row.value"
+                        :options="saveOptions"
+                        size="sm"
+                        :aria-label="row.label"
+                        :aria-describedby="row.describedby"
+                        :disabled="row.disabled"
+                        data-auto-save-mode
+                        @update:model-value="(value) => row.write(value as AutoSaveMode)"
+                    />
+                </div>
             </SettingsFieldRow>
             <SettingsGroup>
                 <AutoSaveBeat class="writing-page__beat" :mode="autoSave" :delay="autoSaveDelay" :disabled="locked" @update:delay="(value) => write(autoSaveDelaySetting, value)" />
@@ -158,6 +163,12 @@ const imagePath = computed(() => {
 
 .writing-page__beat {
     margin-inline: calc(-1 * var(--space-6));
+}
+
+.writing-page__save-mode {
+    flex: none;
+    min-width: 148px;
+    max-width: 100%;
 }
 
 .writing-page__code {

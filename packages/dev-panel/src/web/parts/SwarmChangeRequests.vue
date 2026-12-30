@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import {Button} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import type {SwarmChangeRequest} from "../../swarm/types.js";
 import {
@@ -8,36 +7,17 @@ import {
     formatShortTime,
     getChangeApprovalGate,
     isTerminalChangeStatus,
-    SWARM_BTN_APPROVE_SM,
-    SWARM_BTN_PAPER_SM,
     teamForNode,
-    type ChangeDecisionReceipt,
     type SwarmApiStateData,
 } from "../host/swarm.js";
 
-export type {ChangeDecisionReceipt};
-
-/**
- * R2 顶栏右锚定「原语申购与变更审批」双分组毛玻璃轻浮层（S06 部件）。
- * 契约见同名 .md（纯零件，耦合度 0）。
- */
+/** 蜂群页右上角的“组件与范围变更申请”浮层：只列出每条变更走到哪一步，不提供批准、暂缓、拒绝。契约见同名 .md。 */
 const props = defineProps<{
     data: SwarmApiStateData;
     open: boolean;
-    canDecide: boolean;
-    disabledReason?: string | null;
-    busyRequestId: string | null;
-    receipts: Readonly<Record<string, ChangeDecisionReceipt>>;
 }>();
 
 const emit = defineEmits<{
-    decide: [payload: {
-        requestId: string;
-        action: "approve" | "defer" | "reject";
-        baseTopologyRevision: number;
-        payloadDigest: string;
-        title: string;
-    }];
     "inspect-node": [nodeId: string];
 }>();
 
@@ -56,8 +36,8 @@ const readyGroup = computed(() => items.value.filter((cr) => isReadyToApprove(cr
 const waitOrDoneGroup = computed(() => items.value.filter((cr) => !isReadyToApprove(cr)));
 
 const STATUS_PILL_MAP: Record<string, {label: string; cls: string}> = {
-    submitted: {label: "待独立审计验重", cls: "pill-standby"},
-    validating: {label: "已试算待批", cls: "pill-review"},
+    submitted: {label: "待核对", cls: "pill-standby"},
+    validating: {label: "已试算待拍板", cls: "pill-review"},
     pending_owner: {label: "待你拍板", cls: "pill-review"},
     approved: {label: "已批准入库", cls: "pill-merged"},
     approved_promoted: {label: "已批准转化", cls: "pill-merged"},
@@ -102,82 +82,35 @@ function impactSummary(requestId: string): string {
     return detail.description;
 }
 
-function rowBusy(requestId: string): boolean {
-    return Boolean(props.busyRequestId && props.busyRequestId.startsWith(`${requestId}:`));
-}
-
-function hasPendingDecision(requestId: string): string | null {
-    return findPendingChangeDecision(requestId, props.data.snapshot.ownerCommands, props.receipts);
-}
-
-function approveGate(cr: SwarmApiStateData["snapshot"]["changeRequests"][number]): {disabled: boolean; reason: string | null} {
-    if (!props.canDecide) {
-        return {disabled: true, reason: props.disabledReason ?? "当前为只读或连接异常态"};
-    }
-    const pending = hasPendingDecision(cr.requestId);
-    if (pending) return {disabled: true, reason: pending};
-    if (rowBusy(cr.requestId)) return {disabled: true, reason: "正在提交决策"};
-    const gate = getChangeApprovalGate(cr, detailById.value.get(cr.requestId));
-    return {disabled: !gate.canApprove, reason: gate.reason};
-}
-
-function secondaryGate(cr: SwarmApiStateData["snapshot"]["changeRequests"][number]): {disabled: boolean; reason: string | null} {
-    if (!props.canDecide) {
-        return {disabled: true, reason: props.disabledReason ?? "当前为只读或连接异常态"};
-    }
-    const pending = hasPendingDecision(cr.requestId);
-    if (pending) return {disabled: true, reason: pending};
-    if (rowBusy(cr.requestId)) return {disabled: true, reason: "正在提交决策"};
-    if (isTerminalChangeStatus(cr.status)) {
-        return {disabled: true, reason: "该提案已完成决策"};
-    }
-    return {disabled: false, reason: null};
-}
-
+/** 只写账本里真实有的：已收下的决定，或还差哪一步才能拍板。 */
 function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][number]): {tone: string; text: string} {
-    const receipt = props.receipts[cr.requestId];
-    if (receipt) {
-        const tone = receipt.status === "ok"
-            ? "text-[var(--status-success)]"
-            : receipt.status === "conflict"
-                ? "text-[var(--status-warning)]"
-                : "text-[var(--status-danger)]";
-        return {tone, text: receipt.message};
-    }
-    const pending = hasPendingDecision(cr.requestId);
-    if (pending) {
-        return {tone: "text-[var(--status-success)]", text: pending};
-    }
+    const pending = findPendingChangeDecision(cr.requestId, props.data.snapshot.ownerCommands, {});
+    if (pending) return {tone: "text-[var(--status-success)]", text: pending};
+    if (isTerminalChangeStatus(cr.status)) return {tone: "text-[var(--text-muted)]", text: "已完成决策"};
     const gate = getChangeApprovalGate(cr, detailById.value.get(cr.requestId));
-    if (!gate.canApprove && gate.reason && !isTerminalChangeStatus(cr.status)) {
-        return {tone: "text-[var(--text-muted)]", text: gate.reason};
-    }
-    if (!props.canDecide && props.disabledReason) {
-        return {tone: "text-[var(--status-warning)]", text: props.disabledReason};
-    }
-    return {tone: "text-[var(--text-muted)]", text: ""};
+    return {tone: "text-[var(--text-muted)]", text: gate.canApprove ? "" : gate.reason ?? ""};
 }
 </script>
 
 <template>
     <section
         id="swarm-popover-cr"
-        class="top-anchored-popover glass-popover w-[min(490px,calc(100vw-28px))] p-4"
+        class="top-anchored-popover glass-popover w-[min(490px,calc(100%-24px))] p-4"
         :data-open="open"
         :inert="!open || undefined"
-        aria-label="原语申购与变更审批"
+        aria-label="组件与范围变更申请"
         data-testid="swarm-change-requests"
         @click.stop
     >
         <div class="flex items-baseline justify-between gap-2 border-b border-[var(--divider)] pb-3">
-            <h2 class="font-serif-title m-0 text-[15.5px] font-semibold text-[var(--text-main)]">原语申购与变更审批</h2>
+            <h2 class="font-serif-title m-0 text-[15.5px] font-semibold text-[var(--text-main)]">组件与范围变更申请</h2>
             <span class="tabular text-[12px] text-[var(--text-muted)]">
-                {{ readyGroup.length }} 项待你拍板 · {{ waitOrDoneGroup.length }} 项待验重/已决
+                {{ readyGroup.length }} 项待你拍板 · {{ waitOrDoneGroup.length }} 项待核对/已处理
             </span>
         </div>
 
         <div v-if="items.length === 0" class="py-8 text-center text-[12.5px] text-[var(--text-secondary)]">
-            当前暂无原语申购或范围变更提案
+            当前暂无组件或范围变更申请
         </div>
 
         <div v-else class="nb-scroll relative max-h-[64vh] space-y-3 overflow-y-auto px-0.5 py-2.5">
@@ -216,58 +149,16 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
 
                     <p class="m-0 mt-1 text-[12px] text-[var(--text-secondary)]">{{ impactSummary(cr.requestId) }}</p>
 
-                    <div class="mt-2.5 flex flex-col gap-1.5">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                icon-class="i-lucide-check"
-                                :class="SWARM_BTN_APPROVE_SM"
-                                :disabled="approveGate(cr).disabled"
-                                :aria-describedby="rowStatusNote(cr).text ? `cr-why-${cr.requestId}` : undefined"
-                                :data-testid="`swarm-cr-approve-${cr.requestId}`"
-                                @click="emit('decide', {requestId: cr.requestId, action: 'approve', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
-                            >
-                                {{ busyRequestId === `${cr.requestId}:approve` ? "提交中…" : "批准" }}
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                :class="SWARM_BTN_PAPER_SM"
-                                :disabled="secondaryGate(cr).disabled"
-                                :data-testid="`swarm-cr-defer-${cr.requestId}`"
-                                @click="emit('decide', {requestId: cr.requestId, action: 'defer', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
-                            >
-                                {{ busyRequestId === `${cr.requestId}:defer` ? "提交中…" : "暂缓" }}
-                            </Button>
-                            <Button
-                                variant="danger-ghost"
-                                size="sm"
-                                class="h-[calc(var(--control-h-sm)-1px)] rounded-[var(--radius-button-sm)] px-2.5 text-[length:12px]"
-                                :disabled="secondaryGate(cr).disabled"
-                                :data-testid="`swarm-cr-reject-${cr.requestId}`"
-                                @click="emit('decide', {requestId: cr.requestId, action: 'reject', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
-                            >
-                                {{ busyRequestId === `${cr.requestId}:reject` ? "提交中…" : "拒绝" }}
-                            </Button>
-                        </div>
-                        <p
-                            :id="`cr-why-${cr.requestId}`"
-                            class="tabular m-0 min-h-4 text-[11.5px]"
-                            :class="rowStatusNote(cr).tone"
-                            role="status"
-                            :data-testid="`swarm-cr-receipt-${cr.requestId}`"
-                        >
-                            {{ rowStatusNote(cr).text }}
-                        </p>
-                    </div>
+                    <p v-if="rowStatusNote(cr).text" class="tabular m-0 mt-2 text-[11.5px]" :class="rowStatusNote(cr).tone" :data-testid="`swarm-cr-note-${cr.requestId}`">
+                        {{ rowStatusNote(cr).text }}
+                    </p>
                 </article>
             </div>
 
-            <!-- 分组 2：待独立审计验重 / 已处理 -->
+            <!-- 分组 2：待核对 / 已处理 -->
             <div v-if="waitOrDoneGroup.length > 0" class="space-y-2">
                 <div class="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                    待独立审计验重 / 已处理（{{ waitOrDoneGroup.length }}）
+                    待核对 / 已处理（{{ waitOrDoneGroup.length }}）
                 </div>
                 <article
                     v-for="cr in waitOrDoneGroup"
@@ -299,59 +190,8 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
 
                     <p class="m-0 mt-1 text-[12px] text-[var(--text-secondary)]">{{ impactSummary(cr.requestId) }}</p>
 
-                    <div v-if="!isTerminalChangeStatus(cr.status)" class="mt-2.5 flex flex-col gap-1.5">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                icon-class="i-lucide-check"
-                                :class="SWARM_BTN_PAPER_SM"
-                                :disabled="approveGate(cr).disabled"
-                                :aria-describedby="`cr-why-${cr.requestId}`"
-                                :data-testid="`swarm-cr-approve-${cr.requestId}`"
-                                @click="emit('decide', {requestId: cr.requestId, action: 'approve', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
-                            >
-                                批准
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                :class="SWARM_BTN_PAPER_SM"
-                                :disabled="secondaryGate(cr).disabled"
-                                :data-testid="`swarm-cr-defer-${cr.requestId}`"
-                                @click="emit('decide', {requestId: cr.requestId, action: 'defer', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
-                            >
-                                {{ busyRequestId === `${cr.requestId}:defer` ? "提交中…" : "暂缓" }}
-                            </Button>
-                            <Button
-                                variant="danger-ghost"
-                                size="sm"
-                                class="h-[calc(var(--control-h-sm)-1px)] rounded-[var(--radius-button-sm)] px-2.5 text-[length:12px]"
-                                :disabled="secondaryGate(cr).disabled"
-                                :data-testid="`swarm-cr-reject-${cr.requestId}`"
-                                @click="emit('decide', {requestId: cr.requestId, action: 'reject', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
-                            >
-                                {{ busyRequestId === `${cr.requestId}:reject` ? "提交中…" : "拒绝" }}
-                            </Button>
-                        </div>
-                        <p
-                            :id="`cr-why-${cr.requestId}`"
-                            class="tabular m-0 min-h-4 text-[11.5px]"
-                            :class="rowStatusNote(cr).tone"
-                            role="status"
-                            :data-testid="`swarm-cr-receipt-${cr.requestId}`"
-                        >
-                            {{ rowStatusNote(cr).text }}
-                        </p>
-                    </div>
-                    <p
-                        v-else
-                        class="tabular m-0 mt-2 min-h-4 text-[11.5px]"
-                        :class="rowStatusNote(cr).tone"
-                        role="status"
-                        :data-testid="`swarm-cr-receipt-${cr.requestId}`"
-                    >
-                        {{ rowStatusNote(cr).text || "该提案已完成决策" }}
+                    <p v-if="rowStatusNote(cr).text" class="tabular m-0 mt-2 text-[11.5px]" :class="rowStatusNote(cr).tone" :data-testid="`swarm-cr-note-${cr.requestId}`">
+                        {{ rowStatusNote(cr).text }}
                     </p>
                 </article>
             </div>
@@ -381,9 +221,9 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
 }
 
 .top-anchored-popover {
-    position: fixed;
-    top: 58px;
-    right: 20px;
+    position: absolute;
+    top: 8px;
+    right: 14px;
     z-index: 48;
     transform-origin: top right;
     opacity: 1;

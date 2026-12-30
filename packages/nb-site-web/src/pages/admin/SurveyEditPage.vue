@@ -16,8 +16,8 @@
 import {MAX_PUBLISHED, QUESTIONS, TEXT_BUDGET, CLOSES_WITHIN_DAYS, surveyIssues} from "@notnotype/nb-site-feedback-contract/constants";
 import type {Issue, Question, SurveyContent, SurveyDetail} from "@notnotype/nb-site-feedback-contract/constants";
 import {PageHeader} from "@notnotype/nb-site-shell/shell";
-import {Button, Drawer, DropdownMenu, IconButton, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {Button, Drawer, DropdownMenu, IconButton, Input, Textarea, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData, ViewSwitchOption, ViewSwitchValue} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch} from "vue";
 import {NavigationFailureType, RouterLink, isNavigationFailure, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter} from "vue-router";
@@ -451,12 +451,12 @@ watch(wide, (isWide) => {
     if (isWide) previewOpen.value = false;
 });
 
-const stepOptions = computed(() => [
-    {value: "answer", label: t("admin.surveys.editor.steps.answer")},
-    {value: "send", label: t("admin.surveys.editor.steps.send")},
+const stepOptions = computed<ViewSwitchOption[]>(() => [
+    {value: "answer", label: t("admin.surveys.editor.steps.answer"), iconClass: "i-lucide-list-checks"},
+    {value: "send", label: t("admin.surveys.editor.steps.send"), iconClass: "i-lucide-send"},
 ]);
 
-function setStep(value: SegmentedControlValue): void {
+function setStep(value: ViewSwitchValue): void {
     if (value === "answer" || value === "send") previewStep.value = value;
 }
 
@@ -612,7 +612,7 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
                 </div>
 
                 <aside v-if="wide" class="survey-edit__preview" :aria-label="t('admin.surveys.editor.previewLabel')">
-                    <SegmentedControl :model-value="previewStep" :options="stepOptions" size="sm" :aria-label="t('admin.surveys.editor.previewStep')" @update:model-value="setStep" />
+                    <ViewSwitch :model-value="previewStep" :options="stepOptions" size="sm" :aria-label="t('admin.surveys.editor.previewStep')" data-survey-preview-step @update:model-value="setStep" />
                     <SurveyPreview :survey="previewSurvey" :step="previewStep" />
                 </aside>
             </div>
@@ -620,7 +620,7 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
 
         <Drawer v-if="!wide" v-model:open="previewOpen" direction="right" :title="t('admin.surveys.editor.previewLabel')">
             <div class="survey-edit__drawer">
-                <SegmentedControl :model-value="previewStep" :options="stepOptions" size="sm" :aria-label="t('admin.surveys.editor.previewStep')" @update:model-value="setStep" />
+                <ViewSwitch :model-value="previewStep" :options="stepOptions" size="sm" :aria-label="t('admin.surveys.editor.previewStep')" data-survey-preview-step @update:model-value="setStep" />
                 <SurveyPreview :survey="previewSurvey" :step="previewStep" />
             </div>
         </Drawer>

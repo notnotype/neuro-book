@@ -21,7 +21,7 @@ const emit = defineEmits<{
     replaced: [job: NotifyJob];
 }>();
 
-const INITIAL_LIMIT = 6;
+const INITIAL_LIMIT = 5;
 const expanded = ref(false);
 const visible = computed(() => (expanded.value ? props.items : props.items.slice(0, INITIAL_LIMIT)));
 

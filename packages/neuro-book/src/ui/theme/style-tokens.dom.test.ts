@@ -66,6 +66,8 @@ describe("应用前端的 CSS 变量声明", () => {
                 "--shell-sash-shadow-start", // WorkbenchSurface.vue 以 style["--shell-sash-*"] 赋值
                 "--shell-sash-shadow-end",
                 "--shell-sash-cap",
+                "--shell-sash-fill",
+                "--bot-float-head-inset-start", // BotFloatShell.vue 以 vars["--bot-float-*"] 赋值
             ]),
             runtimePrefixes: [
                 "--tw-", // Tailwind v4 内部变量

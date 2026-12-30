@@ -63,7 +63,7 @@ const VEGA: OwnerContact = {id: "vega", name: "织女", unread: 0, seenSeq: 0, l
 
 type Mode = "float" | "dock" | "collapsed";
 
-function setup(options: {contacts?: OwnerContact[]; mode?: Mode; hasModel?: boolean | null; locale?: "zh-CN" | "en-US"} = {}) {
+function setup(options: {externalUnread?: (sessionId: string) => boolean; contacts?: OwnerContact[]; mode?: Mode; hasModel?: boolean | null; locale?: "zh-CN" | "en-US"} = {}) {
     const contactList = shallowRef<readonly OwnerContact[]>(options.contacts ?? [LYRA, VEGA]);
     const state = shallowRef<OwnerContactsState>({kind: "ready"});
     const opens: string[] = [];
@@ -107,16 +107,19 @@ function setup(options: {contacts?: OwnerContact[]; mode?: Mode; hasModel?: bool
     let restore: Mode = "float";
     const reveals: number[] = [];
     let modelSettings = 0;
+    const companion = ref<InstanceType<typeof WritingCompanion> | null>(null);
     const Host = defineComponent({
         setup() {
             return () => h(WritingCompanion, {
+                ref: companion,
+                externalUnread: options.externalUnread,
                 conversation: {} as never,
                 conversationView: Conversation,
                 host: host as never,
                 opener,
                 providers: providers.value,
                 hasModel: hasModel.value,
-                modelConnect: {panelAt: () => null, open: () => void (modelSettings += 1), leave: () => undefined},
+                modelConnect: {panelAt: () => null, position: () => null, open: () => void (modelSettings += 1), finish: () => undefined, leave: () => undefined},
                 reveal: async () => {
                     reveals.push(1);
                     return true;
@@ -141,7 +144,7 @@ function setup(options: {contacts?: OwnerContact[]; mode?: Mode; hasModel?: bool
     });
     const wrapper = mount(Host, {global: textOf(options.locale ?? "zh-CN"), attachTo: document.body});
     mounted.push(wrapper);
-    return {wrapper, contactList, state, providers, activity, hasModel, host, mode, modes, opens, seen, reveals, reloads: () => reloads, modelSettings: () => modelSettings, answer: (next: typeof answer) => {
+    return {wrapper, companion, contactList, state, providers, activity, hasModel, host, mode, modes, opens, seen, reveals, reloads: () => reloads, modelSettings: () => modelSettings, answer: (next: typeof answer) => {
         answer = next;
     }};
 }
@@ -190,6 +193,30 @@ describe("写作搭子", () => {
         expect(reveals.length).toBeGreaterThan(0);
         expect(document.body.dataset.composerFocused).toBe("yes");
         expect(document.querySelector("[role=tabpanel]")?.getAttribute("aria-labelledby")).toBe(chip("vega").id);
+    });
+
+    it("命令要焦点（`revealAndFocus`）：本来就展开着也给；盖着时等盖层撤掉", async () => {
+        const {companion, reveals, host, answer} = setup();
+        await flushPromises();
+        host.sessionId.value = "plain";
+        expect(document.body.dataset.composerFocused).toBeUndefined();
+        companion.value!.revealAndFocus();
+        await flushPromises();
+        expect(reveals).toHaveLength(1);
+        expect(document.body.dataset.composerFocused).toBe("yes");
+
+        delete document.body.dataset.composerFocused;
+        let opened: (() => void) | null = null;
+        answer(() => new Promise((resolve) => {
+            opened = () => resolve({ok: true, sessionId: "bot-vega"});
+        }) as never);
+        chip("vega").click();
+        companion.value!.revealAndFocus();
+        await flushPromises();
+        expect(document.body.dataset.composerFocused).toBeUndefined();
+        opened!();
+        await flushPromises();
+        expect(document.body.dataset.composerFocused).toBe("yes");
     });
 
     it("别处（focus-session、命令）换了宿主的会话：选中的 chip 跟着变，不用点", async () => {
@@ -241,6 +268,15 @@ describe("写作搭子", () => {
         expect(badgeOf(capsule())).toBe("!");
         expect(chip("vega").getAttribute("aria-label")).toBe("织女，等你处理");
         expect(badgeOf(chip("vega"))).toBe("!");
+    });
+
+    it("Bot 主对话在外部模型上的未读也算：chip 与胶囊各加一条", async () => {
+        const {mode} = setup({contacts: [{...LYRA, unread: 2}, VEGA], externalUnread: (id) => id === "bot-lyra" || id === "bot-vega"});
+        await flushPromises();
+        expect([badgeOf(chip("lyra")), badgeOf(chip("vega"))]).toEqual(["3", "1"]);
+        mode.value = "collapsed";
+        await flushPromises();
+        expect(badgeOf(capsule())).toBe("4");
     });
 
     it("停靠按钮在 float 与 dock 之间切换、收起按钮发 collapsed；对话自己头里的“关闭”也是收起；胶囊点一下回到收起前的形态", async () => {

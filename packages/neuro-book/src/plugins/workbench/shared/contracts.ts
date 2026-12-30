@@ -543,8 +543,9 @@ export const VIEW_HEAD: unique symbol = Symbol("nbook.workbench/view-head");
 /**
  * `true` 是三列、标题按整行居中（对话视图）；`"start"` 是标题靠左、右端放视图自己的几枚按钮，和普通标题在同一条竖线上：
  * 点标题照普通头的规则走（能收起就收起），不通知视图；场景模式里这种头不画“浮动”“最大化”，右端留给视图，它们仍在标题的右键菜单与命令面板里。
+ * `"end"` 是标题一点不动（工作台写声明标题、画展开标记、整行是开关），只把右端交给视图放几枚按钮：和别的分节叠在一列里的名单用它。框架按钮同 `"start"`。
  */
-export type ViewHeadAlign = true | "start";
+export type ViewHeadAlign = true | "start" | "end";
 
 export interface ViewHeadOptIn {
     readonly [VIEW_HEAD]: ViewHeadAlign;
@@ -565,14 +566,15 @@ export interface ViewOwnHeadOptIn {
  * 视图在自己的组件里用 `instanceof HTMLElement` 取（类型守卫，不是断言）。
  */
 export interface ViewHeadSlots {
-    readonly start: object;
-    /** 在标题按钮里面：只放文字与图标，不放可交互的元素。 */
-    readonly title: object;
+    /** `ViewHeadAlign` 为 `"end"` 时是 null。 */
+    readonly start: object | null;
+    /** 在标题按钮里面：只放文字与图标，不放可交互的元素。`ViewHeadAlign` 为 `"end"` 时是 null。 */
+    readonly title: object | null;
     /** 紧挨在靠左标题后面的位置（`ViewHeadAlign` 为 `"start"` 时给出，不在按钮里面，可放切换器等交互控件）。 */
     readonly afterTitle?: object;
     readonly end: object;
-    /** 标题按钮本身：浮层锚在它上面，关掉后焦点回到它。 */
-    readonly handle: object;
+    /** 标题按钮本身：浮层锚在它上面，关掉后焦点回到它。只交出右端、标题又写在区域的入口上时是 null。 */
+    readonly handle: object | null;
 }
 
 /**
@@ -586,6 +588,31 @@ export type ViewSurface = "tool" | "paper";
 
 export interface ViewSurfaceOptIn {
     readonly [VIEW_SURFACE]: ViewSurface;
+}
+
+/**
+ * 内置视图写自己在右栏顶头里的样子（docs/specs/ui/workbench-layout.md 输出 50 的“右栏的顶头”）：
+ * `const view: ViewImplementation & ViewEntryOptIn = {load, [VIEW_ENTRY]: () => ({...})}`。外壳响应式读它，不加载视图，所以从贡献方自己的状态算。
+ * 不经插件 SDK 导出；没声明的视图按声明的标题与图标画。
+ */
+export const VIEW_ENTRY: unique symbol = Symbol("nbook.workbench/view-entry");
+
+/** 都可以不给：不给的按视图的声明画。 */
+export interface ViewEntryFace {
+    /** 预留给后续批次的视图摘要标题（如当前对话对象）；当前 IDE 右栏第一层区域切换栏严格只用容器/工具声明名，不消费此项。 */
+    readonly title?: DisplayText;
+    /** 预留给后续批次（Batch 2 高频 Bot 快切槽等）的头像地址；当前 IDE 右栏第一层区域切换栏不消费此项。 */
+    readonly avatar?: string | null;
+    /** “更多”菜单里的第二行：此刻的状况。 */
+    readonly detail?: DisplayText | null;
+    /** 几件事等用户处理。只有新消息不算。 */
+    readonly waiting?: number;
+    /** 底部面板入口条页签上的柔和语义状态角标（如“1 待裁”“1 运行中”）；不给时退回数字计数 `badge()`。 */
+    readonly stripBadge?: {readonly text: DisplayText; readonly tone: "warn" | "info" | "neutral"} | null;
+}
+
+export interface ViewEntryOptIn {
+    readonly [VIEW_ENTRY]: () => ViewEntryFace;
 }
 
 /**
@@ -650,6 +677,11 @@ export interface ViewRailBounds {
      * 消息视图用它让 bot 头像一直在侧轨上。
      */
     readonly persistent?: boolean;
+    /**
+     * 浮成单标签窗时是否继续由工作台挂右缘视图段与轨宽手柄（ui/workbench-layout.md 输出 51）；缺省 true。
+     * 为 false 时视图在浮窗内自持响应式双栏布局（例如对话视图的 QQ 式双栏独立浮窗）。
+     */
+    readonly floatingEdge?: boolean;
 }
 
 export interface ViewRailOptIn {
@@ -674,6 +706,8 @@ export type ViewRailPlacement =
         readonly side: "start" | "end";
         readonly width: number;
         readonly tooNarrow: boolean;
+        /** 画在顶头的浮层里（IDE 布局的右栏）：盖着内容，视图里打开了一场就请求收起。 */
+        readonly overlay?: boolean;
     }
     | {readonly kind: "window"; readonly width: number; readonly tooNarrow: boolean}
     | {readonly kind: "none"};

@@ -2,7 +2,8 @@
 /** “写这一章”窗口（同名 .md）：这一章写什么、怎么写、写多长。大纲缺省取剧情里这一章还没写的拍。 */
 import {computed, onScopeDispose, ref, shallowRef, watch} from "vue";
 
-import {Field, FloatingWindow, NumberInput, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {ChoiceGroup, Field, FloatingWindow, NumberInput, Textarea} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption, ChoiceGroupValue} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import type {TextRef} from "@notnotype/nb-ui/text";
 
@@ -63,7 +64,13 @@ watch([suggested, opened], () => {
     if (opened.value !== null && !touched.value) outline.value = suggested.value;
 }, {immediate: true});
 
-const presets = computed(() => [{value: "fast_single", label: text("start.fast")}, {value: "quality_review", label: text("start.quality")}]);
+const presets = computed<ChoiceGroupOption[]>(() => [
+    {value: "fast_single", label: text("start.fast"), iconClass: "i-lucide-zap"},
+    {value: "quality_review", label: text("start.quality"), iconClass: "i-lucide-sparkles"},
+]);
+function pickPreset(value: ChoiceGroupValue): void {
+    if (value === "fast_single" || value === "quality_review") preset.value = value;
+}
 const wordCount = computed(() => (words.value.trim() === "" ? Number.NaN : Number(words.value)));
 const wordsValid = computed(() => Number.isInteger(wordCount.value) && wordCount.value >= WORDS.min && wordCount.value <= WORDS.max);
 
@@ -115,7 +122,7 @@ function close(): void {
             </Field>
             <div class="start-draft__row">
                 <Field :label="text('start.tier')" group>
-                    <SegmentedControl :model-value="preset" :options="presets" :aria-label="text('start.tier')" data-writing-preset @update:model-value="(value: unknown) => (preset = value as WritingPresetId)" />
+                    <ChoiceGroup :model-value="preset" :options="presets" :aria-label="text('start.tier')" data-writing-preset @update:model-value="pickPreset" />
                 </Field>
                 <Field class="start-draft__words" :label="text('start.words')">
                     <NumberInput v-model="words" :min="String(WORDS.min)" :max="String(WORDS.max)" step="500" :invalid="!wordsValid" data-writing-words />

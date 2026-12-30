@@ -1,6 +1,6 @@
 /**
  * 活态拓扑图的确定性布局：同一份快照与选项永远得到同一组坐标，不量 DOM。横向一条主轴，一列是一批同时进行的节点；循环画成一口凹进去的井，
- * 回边从井底绕回开头。坐标单位是 100% 缩放下的 CSS 像素。
+ * 回边是一条弧，从井底下面绕回开头。坐标单位是 100% 缩放下的 CSS 像素。
  */
 
 import type {WorkflowGraphEdgeKind, WorkflowGraphNode, WorkflowGraphSnapshot, WorkflowLoopKind} from "@notnotype/nb-workflow/protocol";
@@ -12,30 +12,31 @@ import {layerGraph} from "./layers";
 import {fitText, textWidth} from "./text-metrics";
 
 /** 渲染层按同一套字号画，改这里要同时看 `WorkflowLiveGraph.vue` 的样式。 */
-export const GRAPH_TYPE = {title: 13, sub: 11.5, meta: 11, label: 11.5} as const;
+export const GRAPH_TYPE = {title: 13, sub: 11.5, meta: 11, label: 11} as const;
 
 export const GRAPH_METRICS = {
-    margin: 28,
-    nodeHeight: 72,
-    batchHeight: 78,
-    gateHeight: 78,
-    minWidth: 152,
-    maxWidth: 236,
-    paddingX: 14,
+    margin: 24,
+    nodeHeight: 66,
+    minWidth: 128,
+    maxWidth: 220,
+    paddingX: 12,
     /** 标题左边的状态点占的宽度。 */
-    lead: 18,
-    laneGap: 22,
-    columnGap: 52,
+    lead: 14,
+    laneGap: 16,
+    columnGap: 30,
     viaHeight: 18,
-    loopSide: 20,
-    loopTop: 40,
-    loopBottom: 20,
-    /** 有回边时井底多留的高度。 */
-    loopArc: 40,
+    loopSide: 14,
+    loopTop: 30,
+    loopBottom: 14,
+    /** 回边的弧底到井底的距离：弧上的字压在弧底，整个落在井外。 */
+    loopArc: 26,
+    /** 边上的字的高度。 */
+    labelHeight: 18,
     /** 叠卡露出的后两层各偏移多少。 */
-    sheet: 5,
-    /** 人工门的印章占的宽度。 */
-    seal: 30,
+    sheet: 4,
+    /** 标题右边的印章、闪电各占的宽度。 */
+    seal: 26,
+    bolt: 18,
 } as const;
 
 export interface LayoutNode {
@@ -67,7 +68,7 @@ export interface LayoutEdge {
     readonly kind: WorkflowGraphEdgeKind;
     readonly path: string;
     readonly arrow: string;
-    /** 回退、跳过这类没有产出的去向画虚线。 */
+    /** 回边，以及回退、跳过这类没有产出的去向画虚线。 */
     readonly dashed: boolean;
     readonly label: LayoutLabel | null;
 }
@@ -116,17 +117,26 @@ interface Point {
 const round = (value: number): number => Math.round(value * 10) / 10;
 const at = (point: Point): string => `${round(point.x)} ${round(point.y)}`;
 
+/** 叠卡右上角那枚“×28”的宽度；渲染层画它也用这个数。 */
+export const batchBadgeWidth = (total: number): number => Math.ceil(textWidth(`×${String(total)}`, GRAPH_TYPE.meta)) + 12;
+
+/** 标题右边要让出多少：印章、叠卡的数目，或命中缓存的闪电。 */
+function badgeRoom(node: WorkflowGraphNode): number {
+    if (node.kind === "human_gate") return GRAPH_METRICS.seal;
+    if (node.batchSummary !== undefined) return batchBadgeWidth(node.batchSummary.total) + 6;
+    return node.cacheHit === true ? GRAPH_METRICS.bolt : 0;
+}
+
 function nodeSize(node: WorkflowGraphNode): {width: number; height: number; room: number} {
     const M = GRAPH_METRICS;
-    const extra = node.kind === "human_gate" ? M.seal : 0;
-    const chrome = M.paddingX * 2 + extra;
+    const badge = badgeRoom(node);
+    const chrome = M.paddingX * 2;
     const sub = isReadablePreview(node.ioPreview) ? Math.min(textWidth(node.ioPreview, GRAPH_TYPE.sub), 180) : 0;
     // 第三行一头是角色、一头是耗时，中间至少隔开一点。
-    const meta = textWidth(node.actorTag ?? "", GRAPH_TYPE.meta) + 64;
-    const wanted = Math.max(textWidth(node.label, GRAPH_TYPE.title) + M.lead, sub, meta) + chrome;
+    const meta = textWidth(node.actorTag ?? "", GRAPH_TYPE.meta) + 56;
+    const wanted = Math.max(textWidth(node.label, GRAPH_TYPE.title) + M.lead + badge, sub, meta) + chrome;
     const width = Math.ceil(Math.min(M.maxWidth, Math.max(M.minWidth, wanted)));
-    const height = node.kind === "batch" ? M.batchHeight : node.kind === "human_gate" ? M.gateHeight : M.nodeHeight;
-    return {width, height, room: width - chrome};
+    return {width, height: M.nodeHeight, room: width - chrome};
 }
 
 /** 水平进出的一段三次贝塞尔：控制点都在两端的中线上，首尾都是水平的，接成长线时不折角。 */
@@ -152,7 +162,7 @@ function curveY(from: Point, to: Point, x: number): number {
     return (u ** 3 + 3 * u * u * t) * from.y + (3 * u * t * t + t ** 3) * to.y;
 }
 
-const labelWidth = (text: string): number => Math.ceil(textWidth(text, GRAPH_TYPE.label)) + 16;
+const labelWidth = (text: string): number => Math.ceil(textWidth(text, GRAPH_TYPE.label)) + 18;
 
 const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
@@ -177,7 +187,7 @@ export function layoutWorkflowGraph(snapshot: WorkflowGraphSnapshot, options: La
         cursor += opening * M.loopSide;
         columnX.push(cursor);
         const closing = loops.filter((loop) => loop.last === index).length;
-        const labels = graph.edges.filter((edge) => edge.label !== undefined && columnOf.get(edge.from) === index).map((edge) => labelWidth(edge.label!) + 28);
+        const labels = graph.edges.filter((edge) => edge.label !== undefined && columnOf.get(edge.from) === index).map((edge) => labelWidth(edge.label!) + 24);
         cursor += columnWidth[index]! + closing * M.loopSide + Math.max(M.columnGap, ...labels);
     });
 
@@ -199,12 +209,17 @@ export function layoutWorkflowGraph(snapshot: WorkflowGraphSnapshot, options: La
         const left = columnX[loop.first]! - M.loopSide;
         const right = columnX[loop.last]! + columnWidth[loop.last]! + M.loopSide;
         const top = Math.min(...inside.map((box) => box.y)) - M.loopTop;
-        const bottom = Math.max(...inside.map((box) => box.y + box.height)) + M.loopBottom + (loop.back === null ? 0 : M.loopArc);
+        const bottom = Math.max(...inside.map((box) => box.y + box.height)) + M.loopBottom;
         return {x: left, y: top, width: right - left, height: bottom - top};
+    };
+    /** 井加上井底下面的弧与它的字。 */
+    const reachOf = (loop: (typeof loops)[number]): Box => {
+        const well = wellOf(loop);
+        return loop.back === null ? well : {...well, height: well.height + M.loopArc + M.labelHeight / 2};
     };
     // 和循环并行的节点与途经点会落进井的范围里：挪到井下面，同一列后面的跟着往下排。
     for (const loop of loops) {
-        const well = wellOf(loop);
+        const well = reachOf(loop);
         const members = new Set(loop.members);
         for (let index = loop.first; index <= loop.last; index += 1) {
             let floor = well.y + well.height + M.laneGap;
@@ -221,7 +236,7 @@ export function layoutWorkflowGraph(snapshot: WorkflowGraphSnapshot, options: La
     }
 
     const wells = loops.map(wellOf);
-    const all = [...boxes.values(), ...wells];
+    const all = [...boxes.values(), ...loops.map(reachOf)];
     // 叠卡往右下露出两层，算进画布的范围。
     const top = Math.min(...all.map((box) => box.y));
     const bottom = Math.max(...all.map((box) => box.y + box.height)) + M.sheet * 2;
@@ -242,9 +257,9 @@ export function layoutWorkflowGraph(snapshot: WorkflowGraphSnapshot, options: La
             y: round(box.y),
             width: box.width,
             height: box.height,
-            title: fitText(node.label, room - M.lead, GRAPH_TYPE.title),
+            title: fitText(node.label, room - M.lead - badgeRoom(node), GRAPH_TYPE.title),
             sub: isReadablePreview(node.ioPreview) ? fitText(node.ioPreview, room, GRAPH_TYPE.sub) : null,
-            actor: node.actorTag === undefined ? null : fitText(node.actorTag, room - 56, GRAPH_TYPE.meta),
+            actor: node.actorTag === undefined ? null : fitText(node.actorTag, room - 48, GRAPH_TYPE.meta),
         }];
     }));
 
@@ -260,7 +275,7 @@ export function layoutWorkflowGraph(snapshot: WorkflowGraphSnapshot, options: La
             points.push({x: via.x, y}, {x: via.x + via.width, y});
         }
         const tip = {x: end.x - 2, y: end.y + end.height / 2};
-        points.push({x: tip.x - 5, y: tip.y});
+        points.push(tip);
         const path = `M ${at(points[0]!)} ${points.slice(1).map((point, index) => (index % 2 === 0 ? curve(points[index]!, point) : `L ${at(point)}`)).join(" ")}`;
 
         let label: LayoutLabel | null = null;
@@ -282,7 +297,7 @@ export function layoutWorkflowGraph(snapshot: WorkflowGraphSnapshot, options: La
             to: edge.to,
             kind: edge.kind,
             path,
-            arrow: `M ${at({x: tip.x - 7, y: tip.y - 4.5})} L ${at(tip)} L ${at({x: tip.x - 7, y: tip.y + 4.5})} Z`,
+            arrow: `M ${at({x: tip.x - 5.5, y: tip.y - 4})} L ${at(tip)} L ${at({x: tip.x - 5.5, y: tip.y + 4})}`,
             dashed: quiet || regressed,
             label,
         };
@@ -292,15 +307,21 @@ export function layoutWorkflowGraph(snapshot: WorkflowGraphSnapshot, options: La
         const well = wells[index]!;
         let back: LayoutLoop["back"] = null;
         if (loop.back !== null) {
-            const from = boxes.get(loop.back.from)!;
-            const to = boxes.get(loop.back.to)!;
+            // 从那一列最下面的一张接：弧从井底绕，不穿过同一列排在下面的卡片。
+            const lowest = (id: string): {readonly id: string; readonly box: Box} => loop.members
+                .filter((member) => columnOf.get(member) === columnOf.get(id))
+                .map((member) => ({id: member, box: boxes.get(member)!}))
+                .reduce((low, item) => (item.box.y > low.box.y ? item : low));
+            const from = lowest(loop.back.from);
+            const to = lowest(loop.back.to);
             const self = loop.back.from === loop.back.to;
-            const x1 = from.x + from.width * (self ? 0.76 : 0.5);
-            const x0 = to.x + to.width * (self ? 0.24 : 0.5);
-            const floor = well.y + well.height - 22;
-            const bend = Math.min(40, Math.abs(x1 - x0) / 2);
-            const lift = nodeById.get(loop.back.from)!.kind === "batch" ? M.sheet * 2 : 0;
-            const headY = to.y + to.height + (nodeById.get(loop.back.to)!.kind === "batch" ? M.sheet * 2 : 0) + 2;
+            const lift = (id: string): number => (nodeById.get(id)!.kind === "batch" ? M.sheet * 2 : 0);
+            const tail = {x: from.box.x + from.box.width * (self ? 0.76 : 0.5), y: from.box.y + from.box.height + lift(from.id)};
+            const head = {x: to.box.x + to.box.width * (self ? 0.24 : 0.5), y: to.box.y + to.box.height + lift(to.id) + 3};
+            // 三次贝塞尔的中点是 (P0 + 3·P1 + 3·P2 + P3) / 8：反推控制点的深度，弧底正好落在井底下面。
+            const floor = well.y + well.height + M.loopArc;
+            const depth = (floor * 8 - tail.y - head.y) / 6;
+            const lean = (tail.x - head.x) * 0.12;
             const id = `${loop.state.stageId}:back`;
             const text = loop.back.label;
             back = {
@@ -308,10 +329,10 @@ export function layoutWorkflowGraph(snapshot: WorkflowGraphSnapshot, options: La
                 from: loop.back.from,
                 to: loop.back.to,
                 kind: "loop_back",
-                path: `M ${at({x: x1, y: from.y + from.height + lift})} C ${at({x: x1, y: floor})} ${at({x: x1, y: floor})} ${at({x: x1 - bend, y: floor})} L ${at({x: x0 + bend, y: floor})} C ${at({x: x0, y: floor})} ${at({x: x0, y: floor})} ${at({x: x0, y: headY + 5})}`,
-                arrow: `M ${at({x: x0 - 4.5, y: headY + 7})} L ${at({x: x0, y: headY})} L ${at({x: x0 + 4.5, y: headY + 7})} Z`,
-                dashed: !loop.back.taken,
-                label: text === undefined ? null : {text, x: round((x0 + x1) / 2), y: round(floor), width: labelWidth(text)},
+                path: `M ${at(tail)} C ${at({x: tail.x - lean, y: depth})} ${at({x: head.x + lean, y: depth})} ${at(head)}`,
+                arrow: `M ${at({x: head.x - 4, y: head.y + 5.5})} L ${at(head)} L ${at({x: head.x + 4, y: head.y + 5.5})}`,
+                dashed: true,
+                label: text === undefined ? null : {text, x: round((tail.x + head.x) / 2), y: round(floor), width: labelWidth(text)},
                 taken: loop.back.taken,
             };
         }

@@ -3,8 +3,8 @@
  * 设置窗口的左栏（同名 .md，docs/specs/settings/settings-window.md 输出 1、7、21）：搜索、改谁的设置、目录；搜索时目录让位给
  * 搜索结果。全部读窗口模型，操作交回模型。
  */
-import {Input, SegmentedControl, Tooltip} from "@notnotype/nb-ui/components";
-import type {SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {Input, Tooltip, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {ViewSwitchValue} from "@notnotype/nb-ui/components";
 import {useActiveSlide} from "@notnotype/nb-ui/composables";
 import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
@@ -176,19 +176,20 @@ defineExpose({
                 @keydown="onSearchKeydown"
                 @clear="clearSearch"
             />
-            <SegmentedControl
+            <ViewSwitch
                 v-if="model.bound.value && !searching"
                 class="settings-side__scope"
                 data-settings-tabs
                 v-bind="nbTarget('settings.layers')"
                 full-width
+                size="sm"
                 :model-value="model.layer.value"
                 :options="scopes"
                 :aria-label="text('window.tabs')"
-                @update:model-value="(value: SegmentedControlValue) => model.setLayer(value as SettingLayer)"
+                @update:model-value="(value: ViewSwitchValue) => model.setLayer(value as SettingLayer)"
             >
                 <template #option-prefix="{option}"><SettingsScopeCover :layer="option.value as SettingLayer" /></template>
-            </SegmentedControl>
+            </ViewSwitch>
         </div>
         <nav v-show="!searching" ref="navRef" class="settings-side__nav" :aria-label="text('window.nav')" @keydown="onNavKeydown">
             <div v-for="group in model.nav.value" :key="group.id" class="settings-side__group" :data-settings-nav-group="group.id">
@@ -270,13 +271,13 @@ defineExpose({
 }
 
 /*
- * 改谁的设置：两块严格等宽（`fullWidth` 的等分列），不画槽，选中的那块是一张纸，换的时候滑过去。段比常规的高，放得下封面。
+ * 改谁的设置：两块严格等宽（`fullWidth` 的等分列），无底槽，选中的那块单独浮起为亮纸片（`ViewSwitch`），
+ * 高度放得下小封面，切换时零跳动。
  */
 .settings-side .settings-side__scope {
     --radius-control: var(--radius-button-lg);
 
-    border-color: transparent;
-    background: transparent;
+    gap: var(--space-2);
 }
 
 .settings-side__scope :deep([role="radio"]) {
@@ -284,14 +285,8 @@ defineExpose({
     justify-content: flex-start;
     /* 那摞书斜着，两侧各画出去几个像素，间距要连它一起让开。 */
     gap: 7px;
-    padding: 0 2px 0 7px;
+    padding: 0 6px 0 7px;
     font-size: var(--text-sm);
-    color: var(--text-muted);
-}
-
-.settings-side__scope :deep([role="radio"][aria-checked="true"]),
-.settings-side__scope :deep([role="radio"]:hover) {
-    color: var(--text-main);
 }
 
 .settings-side__scope :deep(.settings-scope-cover) {
@@ -495,7 +490,8 @@ defineExpose({
     .settings-side__tools {
         flex-direction: row;
         align-items: center;
-        padding: 6px 40px 0 6px;
+        gap: 6px;
+        padding: 6px 38px 0 6px;
     }
 
     .settings-side__search {
@@ -506,12 +502,15 @@ defineExpose({
 
     .settings-side .settings-side__scope {
         min-width: 0;
-        flex: 1.3 1 0;
+        flex: 1.55 1 0;
+        gap: var(--space-1);
     }
 
     .settings-side__scope :deep([role="radio"]) {
         height: 30px;
         justify-content: center;
+        padding-inline: 4px;
+        font-size: var(--text-xs);
     }
 
     .settings-side__scope :deep(.settings-scope-cover) {

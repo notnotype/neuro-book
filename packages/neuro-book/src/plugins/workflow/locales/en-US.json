@@ -4,8 +4,18 @@
             "title": "Open workflow run"
         }
     },
+    "editorPages": {
+        "run": {
+            "title": "Workflow run"
+        }
+    },
     "views": {
         "runs": {
+            "running": "{{running}} running",
+            "waiting": "{{waiting}} waiting for you",
+            "both": "{{running}} running · {{waiting}} waiting for you",
+            "stripWaiting": "{{waiting}} waiting",
+            "stripRunning": "{{running}} running",
             "title": "Workflows"
         }
     },
@@ -38,7 +48,10 @@
         "label": "All runs",
         "empty": "No workflow runs in this work yet",
         "noProject": "Open a work to see its workflow runs here",
-        "yesterday": "Yesterday"
+        "yesterday": "Yesterday",
+        "justNow": "Just now",
+        "decide": "Decide",
+        "view": "Inspect"
     },
     "card": {
         "run": "Run workflow",

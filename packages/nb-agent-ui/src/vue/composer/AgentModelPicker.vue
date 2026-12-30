@@ -5,6 +5,7 @@ import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {THINKING_LEVEL_KEYS} from "../../composer-actions";
 import type {ComposerModelView} from "../../types";
 import {useAgentText} from "../host";
+import AgentThinkingMark from "./AgentThinkingMark.vue";
 
 const props = withDefaults(defineProps<{
     models: readonly ComposerModelView[];
@@ -18,11 +19,14 @@ const props = withDefaults(defineProps<{
     showImageSupport?: boolean;
     /** 末尾有“管理模型…”。 */
     canManage?: boolean;
+    /** 当前会话存在模型故障时透传语调，在触发器左侧点亮克制语义小圆点与淡描边。 */
+    faultTone?: "warning" | "danger" | null;
 }>(), {
     disabled: false,
     disabledReason: null,
     showImageSupport: true,
     canManage: false,
+    faultTone: null,
 });
 
 const emit = defineEmits<{
@@ -106,13 +110,18 @@ function onSelect(value: string): void {
         <button
             type="button"
             class="acv-model-picker__trigger"
+            :data-fault-tone="props.faultTone ?? undefined"
             :disabled="props.disabled"
             :title="props.disabled && props.disabledReason !== null ? props.disabledReason : modelText"
             v-bind="$attrs"
             data-model-picker
         >
+            <span v-if="props.faultTone !== null" class="acv-model-picker__fault-dot" data-model-picker-fault-dot aria-hidden="true" />
             <span class="acv-model-picker__model">{{ modelText }}</span>
-            <span v-if="currentThinking !== null" class="acv-model-picker__thinking">· <b>{{ currentThinking }}</b></span>
+            <template v-if="currentThinking !== null">
+                <span class="acv-model-picker__sep" aria-hidden="true" />
+                <span class="acv-model-picker__thinking"><AgentThinkingMark v-if="props.thinking !== null" :level="props.thinking" :size="13" /><b>{{ currentThinking }}</b></span>
+            </template>
             <span class="i-lucide-chevron-down acv-model-picker__chevron" aria-hidden="true" />
         </button>
         <!-- 不支持图片的模型在右侧标一个图标；DropdownMenu 的 rightIconClass 目前不渲染，所以用插槽画。 -->
@@ -123,30 +132,65 @@ function onSelect(value: string): void {
 </template>
 
 <style scoped>
-:global(.acv-model-picker) {
-    display: inline-flex;
-    min-width: 0;
-}
-
 .acv-model-picker__trigger {
     /* 原生按钮，没有 nb-ui 按钮自带的不可选（nb-ui 规范的“文字能否选中”）。 */
     user-select: none;
     display: inline-flex;
     min-width: 0;
-    height: 26px;
+    height: 28px;
     align-items: center;
     gap: 4px;
-    padding: 0 8px;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
+    padding: 0 7px;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 88%, transparent);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-subtle) 40%, var(--surface-elevated, var(--bg-input)));
     color: var(--text-secondary);
     font-size: var(--text-xs);
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
 }
 
 .acv-model-picker__trigger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+    border-color: var(--border-strong);
+    background: color-mix(in srgb, var(--bg-subtle) 78%, var(--surface-elevated, var(--bg-input)));
     color: var(--text-main);
+}
+
+.acv-model-picker__trigger[data-fault-tone="warning"] {
+    border-color: color-mix(in srgb, var(--status-warning) 22%, var(--border-color));
+    background: color-mix(in srgb, var(--status-warning) 5%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+    color: var(--text-main);
+}
+
+.acv-model-picker__trigger[data-fault-tone="warning"]:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--status-warning) 36%, var(--border-color));
+    background: color-mix(in srgb, var(--status-warning) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+}
+
+.acv-model-picker__trigger[data-fault-tone="danger"] {
+    border-color: color-mix(in srgb, var(--status-danger) 22%, var(--border-color));
+    background: color-mix(in srgb, var(--status-danger) 5%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+    color: var(--text-main);
+}
+
+.acv-model-picker__trigger[data-fault-tone="danger"]:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--status-danger) 36%, var(--border-color));
+    background: color-mix(in srgb, var(--status-danger) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+}
+
+.acv-model-picker__fault-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-right: 1px;
+    border-radius: 50%;
+    background: var(--status-warning);
+}
+
+.acv-model-picker__trigger[data-fault-tone="danger"] .acv-model-picker__fault-dot {
+    background: var(--status-danger);
 }
 
 .acv-model-picker__trigger:focus-visible {
@@ -184,14 +228,34 @@ function onSelect(value: string): void {
     white-space: nowrap;
 }
 
-.acv-model-picker__thinking {
+.acv-model-picker__sep {
     flex: none;
-    color: var(--text-muted);
+    width: 1px;
+    height: 11px;
+    background: color-mix(in srgb, var(--text-main) 14%, transparent);
+}
+
+.acv-model-picker__thinking {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+}
+
+.acv-model-picker__trigger[data-fault-tone] .acv-model-picker__model {
+    color: var(--text-main);
 }
 
 /* 和 AgentRoleModelPicker 的触发器同样的颜色。 */
 .acv-model-picker__thinking b {
-    color: var(--accent-text);
+    color: var(--sky-text);
     font-weight: inherit;
+}
+</style>
+
+<style>
+.acv-model-picker {
+    display: inline-flex;
+    min-width: 0;
 }
 </style>

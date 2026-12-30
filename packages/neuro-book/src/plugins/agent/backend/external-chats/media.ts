@@ -541,6 +541,19 @@ export async function snapshotToolImages(
     return savedList;
 }
 
+/** 对话媒体目录里的一张图片：原图字节，与能随工具结果给模型看的缩放版。不在了、读不懂为 null。 */
+export async function readChatImage(chatsRoot: string, uri: string): Promise<{readonly file: string; readonly bytes: Uint8Array; readonly tool: ToolImage} | null> {
+    const parsed = parseMediaUri(uri);
+    if (parsed === null) return null;
+    const path = join(scopeDirectory(chatsRoot, parsed.kind, parsed.scope), parsed.file);
+    try {
+        const [bytes, {data, mimeType}] = await Promise.all([readFile(path), readPreparedPromptImage(path)]);
+        return {file: parsed.file, bytes, tool: {data, mime: mimeType}};
+    } catch {
+        return null;
+    }
+}
+
 /** 读取已存入对话媒体目录的图片并按模型上限归一化为纯 base64，供 Antigravity ACP `session/prompt` 发送。 */
 export async function readPreparedPromptImage(path: string): Promise<{readonly data: string; readonly mimeType: string}> {
     const bytes = await readFile(path);

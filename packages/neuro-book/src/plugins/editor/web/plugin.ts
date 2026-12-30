@@ -40,7 +40,7 @@ import {codeEditorOptionsKey} from "./code/options";
 import type {CodeEditorOptions} from "./code/options";
 import {MONACO_LANGUAGES} from "./code/monaco-languages";
 import {CLOSE_COMMAND, copyTabPath, EDITOR_COMMAND_DECLARATIONS, editorCommands, reopenTabWith, SAVE_COMMAND, SPLIT_RIGHT_COMMAND} from "./commands";
-import {EditorPageRegistry} from "./pages";
+import {EditorPageRegistry, pageIdOf} from "./pages";
 import {editorWheelZoomKey} from "./wheel-zoom";
 import type {EditorWheelZoom} from "./wheel-zoom";
 import {continueRequestOf, withoutContinueParams} from "./continue-writing";
@@ -204,6 +204,10 @@ export const editorBrowserPlugin: PluginDefinition = {
                 pageHasBreadcrumbs: (tab) => pageSource.crumbs(tab, text).length > 0,
                 pageUncommitted: (tab) => pageSource.uncommitted(tab),
                 pageCommit: (tab) => pageSource.commit(tab),
+                pageCompanion: (tab) => {
+                    const id = pageIdOf(tab.address);
+                    return id !== null && pages.declaration(id)?.companion === true;
+                },
                 report,
             });
             context.signal.addEventListener("abort", () => session.dispose(), {once: true});
@@ -454,7 +458,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                         }),
                         head: defineComponent({
                             name: "EditorGroupHeadPart",
-                            props: {panelId: {type: String, required: true}, draggingTab: {type: String as PropType<string | null>, default: null}, frameActions: {type: Array as PropType<ReadonlyArray<PanelFrameControl>>, default: () => []}, focus: {type: Boolean, default: false}, strip: {type: Boolean, default: true}, tabShown: {type: Function as PropType<(tabId: string) => boolean>, default: undefined}},
+                            props: {panelId: {type: String, required: true}, draggingTab: {type: String as PropType<string | null>, default: null}, leadingAction: {type: Object as PropType<PanelFrameControl | null>, default: null}, frameActions: {type: Array as PropType<ReadonlyArray<PanelFrameControl>>, default: () => []}, focus: {type: Boolean, default: false}, strip: {type: Boolean, default: true}, tabShown: {type: Function as PropType<(tabId: string) => boolean>, default: undefined}},
                             setup: (props) => () => {
                                 const currentArea = session.area.value;
                                 if (currentArea === null) return null;
@@ -463,7 +467,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 const activeTab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
                                 const isMarkdown = !props.focus && activeTab !== null && activeTab.kind === "file" && activeTab.editor === MARKDOWN_EDITOR;
                                 const toolbarToggle = isMarkdown ? {active: toolbarVisible.value, label: text.t(editorText("commands.nbook.view.toggle-editor-toolbar.title"))} : null;
-                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
+                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, leadingAction: props.leadingAction, frameActions: props.frameActions, pages: pageSource, titleActions: title, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
                                     session.area.value?.activeHandle.value?.flushPendingChange();
                                     tabMenuModel.run(tabId, key);
                                 }, onTitleAction: (key: string) => {

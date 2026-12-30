@@ -94,7 +94,7 @@ export interface TimelinePageState {
     sideHeight?: number;
     railOpen: boolean;
 }
-export const newTimelineState = (): TimelinePageState => ({scale: "day", naming: "date", day: null, people: [], side: "loose", sideOpen: null, railOpen: true});
+export const newTimelineState = (): TimelinePageState => ({scale: "day", naming: "date", day: null, people: [], side: "beat", sideOpen: null, railOpen: true});
 
 /** 因果景的五个页签：网图、伏笔轴、知情表、目标表、时间轴。 */
 export const CAUSAL_HUB_TABS = ["net", "ledger", "secrets", "goals", "timeline"] as const;

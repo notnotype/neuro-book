@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref} from "vue";
-import {Button, Checkbox, Field, FloatingWindow, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, ChoiceGroup, Field, FloatingWindow, Input, Textarea} from "@notnotype/nb-ui/components";
 import ColorSwatches from "nbook/ui/color/ColorSwatches.vue";
 
 import LabFixtureControls from "../../LabFixtureControls.vue";
@@ -35,7 +35,7 @@ const HUES = [
             <div v-if="objectWindow()" class="text-sm">
                 <div class="space-y-2 border-y-[length:var(--border-w)] border-[var(--divider)] bg-[color-mix(in_srgb,var(--text-main)_4%,transparent)] px-[var(--nb-dialog-pad-inline)] py-3" data-lab-flush-band>
                     <Field label="层级" size="sm" layout="inline" label-width="3.5em" group>
-                        <SegmentedControl v-model="tier" size="sm" variant="raised" :options="[{value: 'main', label: '主线'}, {value: 'side', label: '支线'}]" />
+                        <ChoiceGroup v-model="tier" size="sm" :options="[{value: 'main', label: '主线'}, {value: 'side', label: '支线'}]" />
                     </Field>
                     <Field label="颜色" size="sm" layout="inline" label-width="3.5em" group data-lab-swatch-field>
                         <ColorSwatches v-model="hue" :colors="HUES" size="sm" label="颜色" />

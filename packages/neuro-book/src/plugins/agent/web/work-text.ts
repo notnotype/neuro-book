@@ -69,7 +69,8 @@ export function contactStatusText(status: ContactStatus | null, t: AgentT): {rea
     if (status.kind === "waiting") {
         if (status.count === 1) return {kind: "waiting", text: t("conversation.messages.status.waitingOne", {title: status.title?.trim() || t("conversation.dispatch.untitled")})};
         if (status.count > 1) return {kind: "waiting", text: t("conversation.messages.status.waitingMany", {count: status.count})};
-        return {kind: "waiting", text: t("conversation.messages.status.waitingSelf")};
+        // 说不出在等什么：照写最近一句，行亮起就够了。
+        return null;
     }
     if (status.count === 1 && status.step !== null && status.step.kind === "step" && status.step.step !== null) {
         const step = status.step.step;

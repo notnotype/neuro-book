@@ -28,8 +28,8 @@ export const REWIND_LINE = "line-rewind";
 const PEOPLE: Readonly<Record<string, string>> = {shen: "沈砚", lu: "陆停", zhou: "老周", wu: "阿芜"};
 const PLACES: Readonly<Record<string, string>> = {dock: "旧码头", tower: "钟楼", archive: "档案馆", attic: "阿芜家阁楼"};
 
-type Told = {
-    readonly chapter: "c1" | "c2" | "c3" | "c4";
+export type Told = {
+    readonly chapter: string;
     readonly order: number;
     readonly pov?: string;
     /** 写进正文的那一句；没有时是细纲。 */
@@ -38,7 +38,7 @@ type Told = {
     readonly breakBefore?: boolean;
 };
 
-type SampleBeat = {
+export type SampleBeat = {
     readonly id: string;
     readonly text: string;
     readonly description?: string;
@@ -118,7 +118,7 @@ const BEATS: readonly SampleBeat[] = [
 const BY = {kind: "author"} as const;
 const dateOfDay = (day: number): NonNullable<StoryChange["when"]>[number] => ({kind: "date", year: 1934, month: "m11", day: 2 + day, basis: {kind: "author"}});
 
-function toChange(beat: SampleBeat): StoryChange {
+export function toChange(beat: SampleBeat): StoryChange {
     const has = (flag: NonNullable<SampleBeat["flags"]>[number]): boolean => beat.flags?.includes(flag) === true;
     const when = beat.when ?? (beat.day === undefined ? undefined : [dateOfDay(beat.day)]);
     return {

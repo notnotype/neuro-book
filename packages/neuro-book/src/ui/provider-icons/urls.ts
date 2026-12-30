@@ -12,7 +12,6 @@ import icon6 from "@lobehub/icons-static-svg/icons/cerebras.svg?url";
 import icon7 from "@lobehub/icons-static-svg/icons/claude-color.svg?url";
 import icon8 from "@lobehub/icons-static-svg/icons/cline.svg?url";
 import icon9 from "@lobehub/icons-static-svg/icons/cloudflare-color.svg?url";
-import icon10 from "@lobehub/icons-static-svg/icons/codex-color.svg?url";
 import icon11 from "@lobehub/icons-static-svg/icons/commandcode.svg?url";
 import icon12 from "@lobehub/icons-static-svg/icons/cursor.svg?url";
 import icon13 from "@lobehub/icons-static-svg/icons/deepinfra-color.svg?url";
@@ -59,6 +58,8 @@ import icon53 from "@lobehub/icons-static-svg/icons/zenmux.svg?url";
 import icon54 from "@lobehub/icons-static-svg/icons/zhipu-color.svg?url";
 import icon55 from "@lobehub/icons-static-svg/icons/tavily-color.svg?url";
 
+import icon10 from "./codex-plain.svg?url";
+
 export const ICON_URLS: Readonly<Record<string, string>> = {
     "aimlapi.svg": icon0,
     "alibabacloud-color.svg": icon1,
@@ -70,7 +71,7 @@ export const ICON_URLS: Readonly<Record<string, string>> = {
     "claude-color.svg": icon7,
     "cline.svg": icon8,
     "cloudflare-color.svg": icon9,
-    "codex-color.svg": icon10,
+    "codex-plain.svg": icon10,
     "commandcode.svg": icon11,
     "cursor.svg": icon12,
     "deepinfra-color.svg": icon13,

@@ -61,6 +61,8 @@ const props = withDefaults(defineProps<{
     statusBar?: boolean;
     /** 头的右列最前面放“分轮 / 原始”两个图标，一按就换；缺省只在“⋯”里换。`covered` 时不画：盖着的那一页不跟着换。 */
     viewSwitch?: boolean;
+    /** 宿主放进“⋯”的菜单项（浮出窗口、最大化这类不值得常驻的），排在内置项后面、隔一条线；选了发 `hostMenu`。没选会话时“⋯”里只有它们。 */
+    hostMenu?: ReadonlyArray<DropdownMenuItemData>;
     /** 顶层会话时头的左边放新建按钮。 */
     newSession?: boolean;
     /** 把头的各段送到视图之外（工作台面板头的标题区，同名 .md 的“顶栏”）；不给时画在内容顶上。 */
@@ -100,6 +102,7 @@ const props = withDefaults(defineProps<{
     composerLayout: "stacked",
     statusBar: false,
     viewSwitch: false,
+    hostMenu: () => [],
     newSession: false,
     headTargets: null,
     headAlign: "center",
@@ -132,6 +135,8 @@ const emit = defineEmits<{
     (e: "action", action: AgentViewAction): void;
     (e: "update:viewMode", mode: AgentViewMode): void;
     (e: "update:sessionsOpen", open: boolean): void;
+    /** 选了 `hostMenu` 里的一项，值是那一项的 id。 */
+    (e: "hostMenu", id: string): void;
     /** 点了头上的“关闭”（`closable` 时才有）。 */
     (e: "close"): void;
     /** 输入框里按了 Esc（补全菜单开着、输入法组字时不发）：宿主可以拿它关掉放对话的面板。 */
@@ -184,8 +189,10 @@ function onHeaderAction(id: string): void {
 
 /** 溢出菜单里登记项的 id 加前缀，不与内置项撞名。 */
 const HEADER_PREFIX = "header:";
+/** 宿主的菜单项同样加前缀。 */
+const HOST_PREFIX = "host:";
 
-const overflowItems = computed<DropdownMenuItemData[]>(() => [
+const sessionItems = computed<DropdownMenuItemData[]>(() => (props.ctx.session === null ? [] : [
     ...(props.ctx.interaction.canInspectContext === true ? [{id: "context", label: t("panel.context.title"), iconClass: "i-lucide-gauge"}] : []),
     ...(props.ctx.interaction.canOpenTree === true ? [{id: "tree", label: t("panel.tree.open"), iconClass: "i-lucide-git-fork"}] : []),
     ...menuActions.value.map((entry) => ({id: `${HEADER_PREFIX}${entry.id}`, label: headerLabel(entry), iconClass: entry.icon})),
@@ -194,6 +201,11 @@ const overflowItems = computed<DropdownMenuItemData[]>(() => [
         label: currentViewMode.value === "raw" ? t("header.turnsView") : t("header.rawView"),
         iconClass: currentViewMode.value === "raw" ? "i-lucide-list-collapse" : "i-lucide-list",
     },
+]));
+const overflowItems = computed<DropdownMenuItemData[]>(() => [
+    ...sessionItems.value,
+    ...(sessionItems.value.length > 0 && props.hostMenu.length > 0 ? [{id: "host-separator", label: "", separator: true}] : []),
+    ...props.hostMenu.map((item) => ({...item, id: `${HOST_PREFIX}${item.id}`})),
 ]);
 
 function selectSession(sessionId: string): void {
@@ -204,6 +216,9 @@ function onOverflowSelect(value: string) {
     if (value.startsWith(HEADER_PREFIX)) {
         const entry = menuActions.value.find((item) => `${HEADER_PREFIX}${item.id}` === value);
         if (entry !== undefined) runHeaderAction(entry);
+    }
+    else if (value.startsWith(HOST_PREFIX)) {
+        emit("hostMenu", value.slice(HOST_PREFIX.length));
     }
     else if (value === "toggle-view-mode") {
         setViewMode(currentViewMode.value === "raw" ? "turns" : "raw");
@@ -443,6 +458,30 @@ function pendingPreviewText(item: PendingInputView): string {
     return item.source === undefined ? what : sourceLine(t, item.source, what);
 }
 
+/** 等批准的向导在时输入框让位；换模型的浮签长在输入框上，它在时两样都画。 */
+const composerShown = computed(() => !waitingForUser.value || (props.ctx.composer.handoff ?? null) !== null);
+
+/**
+ * “先去处理”：带到等批准的地方、亮一下。停靠区收着时先展开。向导在消息流末尾，停靠区在输入框上方，两处同时只有一处有事项。
+ */
+function reviewPending(): void {
+    const dock = waitingForUser.value ? null : readDockState(props.ctx.dockState, placement.value === "dock");
+    if (dock?.collapsed === true) onAction({type: "dock.state", state: {...dock, collapsed: false} as unknown as typeof props.ctx.dockState & object});
+    void nextTick(() => {
+        if (waitingForUser.value) scrollToLatest();
+        const target = waitingForUser.value ? contentRef.value?.querySelector<HTMLElement>("[data-agent-wizard]") ?? null : dockRef.value?.$el as HTMLElement | undefined ?? null;
+        if (target === null) return;
+        target.scrollIntoView({block: "nearest"});
+        // 焦点只到容器，不落在某个按钮上：接着按回车不会替用户作答。
+        target.focus({preventScroll: true});
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true || typeof target.animate !== "function") return;
+        const glow = "0 0 0 3px color-mix(in srgb, var(--accent-main) 45%, transparent)";
+        // 亮的是外层容器，它自己没有圆角：借里面那张卡片的。
+        const borderRadius = getComputedStyle(target.querySelector(".acv-wizard-frame") ?? target).borderRadius;
+        target.animate([{boxShadow: "0 0 0 0 transparent", borderRadius}, {boxShadow: glow, borderRadius, offset: 0.25}, {boxShadow: glow, borderRadius, offset: 0.6}, {boxShadow: "0 0 0 0 transparent", borderRadius}], {duration: 1400, easing: "ease-out"});
+    });
+}
+
 const trayPreview = computed(() => {
     const first = inlineDockedInputs.value[0];
     if (first !== undefined) return pendingPreviewText(first);
@@ -491,6 +530,10 @@ function onAction(action: ViewAction) {
         openPreview(action.image);
         return;
     }
+    if (action.type === "model.pick") {
+        composerRef.value?.openModelPicker();
+        return;
+    }
     if (action.type === "work.toggle" && trayShown.value && trayInlineExpandable.value) {
         trayInlineOpen.value = action.open;
         const nextDock = {...readDockState(props.ctx.dockState, true), collapsed: !action.open};
@@ -506,6 +549,7 @@ function onAction(action: ViewAction) {
     }
     if (action.type === "composer.submit" || action.type === "command.run") scrollToLatest();
     emit("action", action);
+    if (action.type === "model.handoff" && action.choice === "review") reviewPending();
     if (placement.value === "dock" && action.type === "input.submit") rememberAlongside(action);
 }
 
@@ -786,7 +830,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                     <slot name="composer-top" />
                 </div>
                 <AgentConversationComposer
-                    v-show="!waitingForUser"
+                    v-show="composerShown"
                     ref="composerRef"
                     @escape="emit('escape')"
                     :ctx="props.ctx"
@@ -794,7 +838,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                     :registry="props.registry"
                     :layout="props.composerLayout"
                     :follow-up="props.followUp"
-                    v-bind="{inert: waitingForUser}"
+                    v-bind="{inert: !composerShown}"
                     @action="onAction"
                 />
                 <AgentStatusBar
@@ -866,16 +910,16 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 </template>
 
 <style scoped>
-/* 尺寸容器：停靠区的 60cqh 相对这里（它不在 `.acv-body` 里）。白纸表面 + 780px 统一内容与输入框列宽；仅在本界面作用域内分层放大圆角，不动全局 nb-ui 令牌。 */
+/* 尺寸容器：停靠区的 60cqh 相对这里（它不在 `.acv-body` 里）。白纸表面 + 780px 统一内容与输入框列宽；在本界面作用域内采用克制分层的器物圆角。 */
 .agent-conversation-view {
     --acv-column-max: 780px;
     --acv-dock-max-height: 60cqh;
-    --radius-panel: 16px;
-    --radius-menu: 14px;
-    --radius-control: 12px;
-    --radius-button-md: 10px;
-    --radius-button-sm: 8px;
-    --radius-window: 16px;
+    --radius-panel: 12px;
+    --radius-menu: 10px;
+    --radius-control: 8px;
+    --radius-button-md: 8px;
+    --radius-button-sm: 6px;
+    --radius-window: 14px;
     container-type: size;
     display: flex;
     flex-direction: column;

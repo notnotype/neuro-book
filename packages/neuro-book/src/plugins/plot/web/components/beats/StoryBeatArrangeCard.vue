@@ -489,7 +489,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     position: relative;
     display: flex;
     flex-direction: column;
-    background: var(--bg-panel);
+    background: var(--panel-surface);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-panel);
     box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
@@ -498,6 +498,11 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
         box-shadow var(--motion-fast) var(--ease-layout),
         background-color var(--motion-fast) var(--ease-layout),
         opacity var(--motion-fast) var(--ease-layout);
+}
+:root[data-nb-appearance="dark"] .sbac {
+    border-color: color-mix(in srgb, var(--text-main) 10%, var(--border-color));
+    background: color-mix(in srgb, var(--text-main) 4.5%, var(--panel-surface));
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 32%, transparent);
 }
 .sbac:hover:not(.is-selected):not(.is-hole) {
     border-color: var(--border-strong);

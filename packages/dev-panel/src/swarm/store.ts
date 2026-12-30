@@ -45,6 +45,7 @@ import {
     type VisualCapture,
     type VisualEvidence,
 } from "./types.js";
+import {isSwarmNodeWaitingForOwner, ownerDecisionSlices} from "./owner-wait.js";
 import {computePolicyDigest, stableSha256, validateSwarmBundle} from "./validator.js";
 
 /**
@@ -466,6 +467,84 @@ export class SwarmStore {
                 )
                 .get();
         return row?.run_id ?? null;
+    }
+
+    /** 查询最近一次 Run（优先活动 Run，否则取最近更新的已完成/已中止 Run，供概览摘要展示终态）。 */
+    getLatestRunId(swarmId?: string): string | null {
+        const active = this.getActiveRunId(swarmId);
+        if (active) return active;
+        const row = swarmId
+            ? this.db
+                .query<{run_id: string}, [string]>(
+                    "SELECT run_id FROM runs WHERE swarm_id = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+                )
+                .get(swarmId)
+            : this.db
+                .query<{run_id: string}, []>(
+                    "SELECT run_id FROM runs ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+                )
+                .get();
+        return row?.run_id ?? null;
+    }
+
+    /**
+     * 极快只读摘要投影（供 `GET /api/swarms`、`/api/overview` 与 `/api/work/:workId` 使用）：
+     * 不查 200 条 `audit_events`、不构建 `GateBLeaseManager`、不采样外部配额或磁盘图片，单次读取 < 1ms。
+     */
+    readRunSummary(runId: string): {
+        runId: string;
+        lifecyclePhase: SwarmStateSnapshot["lifecyclePhase"];
+        updatedAt: string;
+        topology: SwarmTopology;
+        policy: SwarmBudgetPolicy;
+        runtimeRows: Array<{
+            nodeId: string;
+            executionStatus: NodeExecutionStatus;
+            integrationStatus: NodeIntegrationStatus;
+            activeSeats: number;
+        }>;
+        mergedNodeIds: string[];
+        budgetAvailable: number;
+        budgetTotal: number;
+        changeRequests: SwarmChangeRequest[];
+    } {
+        const run = this.loadRunRow(runId);
+        const topology = JSON.parse(run.topology_json) as SwarmTopology;
+        const policy = JSON.parse(run.policy_json) as SwarmBudgetPolicy;
+        const attempts = this.listAttempts(runId);
+        const ledger = computeLedgerSummary(
+            policy,
+            topology.organization.auditGroup.subBudget.allocatedCalls,
+            run.historical_spent,
+            attempts,
+        );
+        const rawRuntime = this.db
+            .query<{node_id: string; execution_status: string; integration_status: string; active_seats: number}, [string]>(
+                "SELECT node_id, execution_status, integration_status, active_seats FROM node_runtime WHERE run_id = ?",
+            )
+            .all(runId);
+        const mergedRows = this.db
+            .query<{node_id: string}, [string]>(
+                "SELECT DISTINCT node_id FROM merge_tickets WHERE run_id = ? AND ticket_state = 'merged'",
+            )
+            .all(runId);
+        return {
+            runId,
+            lifecyclePhase: run.lifecycle_phase as SwarmStateSnapshot["lifecyclePhase"],
+            updatedAt: run.updated_at,
+            topology,
+            policy,
+            runtimeRows: rawRuntime.map((row) => ({
+                nodeId: row.node_id,
+                executionStatus: row.execution_status as NodeExecutionStatus,
+                integrationStatus: row.integration_status as NodeIntegrationStatus,
+                activeSeats: Number(row.active_seats ?? 0),
+            })),
+            mergedNodeIds: mergedRows.map((row) => row.node_id),
+            budgetAvailable: ledger.availableCalls,
+            budgetTotal: ledger.totalCalls,
+            changeRequests: this.listChangeRequests(runId),
+        };
     }
 
     /** 只读取出当前 Run 的拓扑、预算策略与完整变更请求详情（供 4400 状态端点与 UI 展示）。 */
@@ -1210,7 +1289,6 @@ export class SwarmStore {
             activeAgents += activeSeats;
             if (execStatus === "standby") standbyCount += 1;
             if (execStatus === "paused") pausedCount += 1;
-            if (execStatus === "needs_owner") needsOwnerCount += 1;
             if (execStatus === "external_running") externalObserved += 1;
 
             const blockedReasons: NodeLiveState["blockedReasons"] = [];
@@ -1219,13 +1297,16 @@ export class SwarmStore {
                     blockedReasons.push({kind: "dependency", detail: `等待前置节点 ${dep} 合入总装分支`});
                 }
             }
+            for (const slice of ownerDecisionSlices(node.id, topology.handoffSlices)) {
+                blockedReasons.push({kind: "owner_decision", detail: `${slice.sliceId}：${slice.note}`});
+            }
             for (const slice of topology.handoffSlices) {
-                if (slice.nodeId === node.id && slice.disposition === "awaiting_owner_decision") {
-                    blockedReasons.push({kind: "owner_decision", detail: `${slice.sliceId}：${slice.note}`});
-                }
                 if (slice.nodeId === node.id && slice.disposition === "freeze_overlap") {
                     blockedReasons.push({kind: "overlap_freeze", detail: `${slice.sliceId}：存在相交路径冻结待拆解`});
                 }
+            }
+            if (isSwarmNodeWaitingForOwner({nodeId: node.id, executionStatus: execStatus, integrationStatus: intStatus, blockedReasons}, topology.handoffSlices)) {
+                needsOwnerCount += 1;
             }
 
             const visual = rt?.visual_json ? (JSON.parse(String(rt.visual_json)) as VisualEvidence) : null;

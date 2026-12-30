@@ -1,10 +1,13 @@
 import {closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync} from "node:fs";
 import {basename, extname, isAbsolute, relative, resolve} from "node:path";
 import {isNbdevError, type Warning} from "../core/errors.js";
+import type {AttributionSlice} from "../core/live-attribution.js";
 import {
     allocateBudgetPools,
     buildSeededChangeRequest,
     evaluateGateA,
+    isSwarmNodeWaitingForOwner,
+    ownerDecisionSlices,
     resolveIsolatedSwarmPaths,
     sampleHostTelemetry,
     sampleOrcaQuotas,
@@ -12,8 +15,10 @@ import {
     SwarmStore,
     SWARM_SCHEMA_VERSIONS,
     validateSwarmBundle,
+    type HandoffSlice,
     type HostTelemetrySnapshot,
     type OwnerCommandIntent,
+    type OwnerWaitNode,
     type QuotaSnapshot,
     type ReadOnlyRef,
     type SwarmBudgetPolicy,
@@ -24,6 +29,7 @@ import {
     type VisualCapture,
     type VisualEvidence,
 } from "../swarm/index.js";
+import {trainProgress} from "../swarm/train.js";
 import {contentType} from "./guard.js";
 import type {PanelState} from "./state.js";
 import {readFields, statusOf, type Envelope, type Schema} from "./writes.js";
@@ -95,7 +101,42 @@ type LoadedConfigBundle = {
     topology: SwarmTopology;
     policy: SwarmBudgetPolicy;
     seedState: SwarmStateSnapshot | null;
+    updatedAtIso: string;
 };
+
+/**
+ * 轻量只读蜂群聚合摘要（供 `GET /api/swarms`、`GET /api/overview` 与 `GET /api/work/:workId` 使用）：
+ * 零外部子进程调用、零截图目录遍历与文件头扫描，单 Work 读取 < 5ms。
+ */
+export type SwarmSummary = {
+    workId: string;
+    workNumber: string;
+    title: string;
+    lifecyclePhase: SwarmStateSnapshot["lifecyclePhase"];
+    source: "live-ledger" | "standby-config";
+    isolatedWritable: boolean;
+    activeAgents: number;
+    externalObserved: number;
+    /** 预算策略里的并发硬上限。动态上限要实时采样才算得出，摘要里不给。 */
+    hardCap: number;
+    totalNodes: number;
+    /** 总装进度，口径见 `trainProgress`：分子、分母都只数产品交付节点。 */
+    mergedNodes: number;
+    trainTotal: number;
+    deliveredNodes: number;
+    budgetAvailable: number;
+    budgetTotal: number;
+    readyCrCount: number;
+    auditCrCount: number;
+    /** 恒等于 `ownerItems.length`。 */
+    needsOwnerCount: number;
+    ownerItems: SwarmOwnerItem[];
+    awaitingFinalMerge: boolean;
+    updatedAt: string;
+};
+
+/** 等主人拍板的一件事：节点待定夺、变更请求待批，或总装待终审。首页、「此刻」与角标都列这一份。 */
+export type SwarmOwnerItem = {kind: "node" | "change" | "final"; id: string; title: string; detail: string | null};
 
 type RegisteredCaptureEntry = {
     capture: VisualCapture;
@@ -139,16 +180,21 @@ function isRegularFile(path: string): boolean {
     }
 }
 
-function candidateConfigRoots(state: PanelState, workId: string, preferredRoot?: string | null): string[] {
+/**
+ * 解析读取 `.agents/works/<workId>/swarm/` 配置包的候选根目录优先级：
+ * 显式 `preferredRoot` > 主工作区 `mainRoot`（`master` 单一真相源）> `callerRoot` > `knownWork?.checkout` > 其余非 prunable checkouts。
+ * 绝不让过期的孤枝工作树（如旧分支上的陈旧 state.json）覆盖主工作区已更新的账本。
+ */
+export function candidateConfigRoots(state: PanelState, workId: string, preferredRoot?: string | null): string[] {
     const roots: string[] = [];
     const push = (root: string | null | undefined) => {
         if (root && !roots.includes(root)) roots.push(root);
     };
     push(preferredRoot);
+    push(state.context.mainRoot);
+    push(state.context.callerRoot);
     const knownWork = state.records.part.value?.records.works.find((w) => w.workId === workId);
     push(knownWork?.checkout);
-    push(state.context.callerRoot);
-    push(state.context.mainRoot);
     for (const checkout of state.checkouts) {
         if (!checkout.prunable) push(checkout.root);
     }
@@ -167,17 +213,39 @@ export function hasSwarmConfig(state: PanelState, workId: string, preferredRoot?
     return false;
 }
 
-function loadConfigBundle(state: PanelState, workId: string): LoadedConfigBundle | null {
-    for (const root of candidateConfigRoots(state, workId)) {
+const jsonFileCache = new Map<string, {mtimeMs: number; size: number; parsed: unknown; mtimeIso: string}>();
+
+function readCachedJsonFile<T>(filePath: string): {parsed: T; mtimeIso: string} {
+    const stat = statSync(filePath);
+    const cached = jsonFileCache.get(filePath);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+        return {parsed: cached.parsed as T, mtimeIso: cached.mtimeIso};
+    }
+    const parsed = JSON.parse(readFileSync(filePath, "utf8")) as T;
+    const mtimeIso = stat.mtime.toISOString();
+    if (jsonFileCache.size > 256) jsonFileCache.clear();
+    jsonFileCache.set(filePath, {mtimeMs: stat.mtimeMs, size: stat.size, parsed, mtimeIso});
+    return {parsed, mtimeIso};
+}
+
+function loadConfigBundle(state: PanelState, workId: string, preferredRoot?: string | null): LoadedConfigBundle | null {
+    for (const root of candidateConfigRoots(state, workId, preferredRoot)) {
         const dir = resolve(root, ".agents", "works", workId, "swarm");
         const topoPath = resolve(dir, "topology.json");
         const policyPath = resolve(dir, "budget-policy.json");
         if (!isRegularFile(topoPath) || !isRegularFile(policyPath)) continue;
-        const topology = JSON.parse(readFileSync(topoPath, "utf8")) as SwarmTopology;
-        const policy = JSON.parse(readFileSync(policyPath, "utf8")) as SwarmBudgetPolicy;
+        const topoLoaded = readCachedJsonFile<SwarmTopology>(topoPath);
+        const policyLoaded = readCachedJsonFile<SwarmBudgetPolicy>(policyPath);
         const statePath = resolve(dir, "state.json");
-        const seedState = isRegularFile(statePath) ? (JSON.parse(readFileSync(statePath, "utf8")) as SwarmStateSnapshot) : null;
-        return {configRoot: root, configDir: dir, topology, policy, seedState};
+        const seedLoaded = isRegularFile(statePath) ? readCachedJsonFile<SwarmStateSnapshot>(statePath) : null;
+        return {
+            configRoot: root,
+            configDir: dir,
+            topology: topoLoaded.parsed,
+            policy: policyLoaded.parsed,
+            seedState: seedLoaded?.parsed ?? null,
+            updatedAtIso: seedLoaded?.mtimeIso ?? topoLoaded.mtimeIso,
+        };
     }
     return null;
 }
@@ -660,14 +728,22 @@ function buildStandbySnapshot(options: {
         : (seedState?.cockpit.quotas ?? []).map((q) => ({...q, stale: true, status: "unknown"}));
 
     if (seedState) {
+        const isTerminalPhase = seedState.lifecyclePhase === "completed" || seedState.lifecyclePhase === "aborted";
+        const effectiveSlices = seedState.handoffSlices;
+        const computedNeedsOwner = isTerminalPhase
+            ? 0
+            : seedState.nodes.filter((node) => isSwarmNodeWaitingForOwner(node, effectiveSlices)).length;
         return {
             ...seedState,
             cockpit: {
                 ...seedState.cockpit,
                 agents: {
                     ...seedState.cockpit.agents,
+                    active: isTerminalPhase ? 0 : seedState.cockpit.agents.active,
+                    externalObserved: isTerminalPhase ? 0 : seedState.cockpit.agents.externalObserved,
+                    needsOwner: computedNeedsOwner,
                     effectiveCap: gateA.effectiveCap,
-                    availableForNewDispatch: gateA.availableForNewDispatch,
+                    availableForNewDispatch: isTerminalPhase ? 0 : gateA.availableForNewDispatch,
                 },
                 hostTelemetry: {
                     ...telemetry,
@@ -677,6 +753,7 @@ function buildStandbySnapshot(options: {
             },
             nodes: seedState.nodes.map((node) => ({
                 ...node,
+                blockedReasons: isTerminalPhase ? [] : node.blockedReasons,
                 visualEvidence: node.visualEvidence
                     ? {
                         ...node.visualEvidence,
@@ -720,7 +797,7 @@ function buildStandbySnapshot(options: {
                 hardCap: policy.concurrency.maxParallelAgents,
                 standby: topology.nodes.length - externalObserved,
                 paused: 0,
-                needsOwner: 0,
+                needsOwner: standbyOwnerNodes(topology).filter((node) => isSwarmNodeWaitingForOwner(node, topology.handoffSlices)).length,
             },
             budget: {
                 totalCalls: policy.callBudget.totalCallBudget,
@@ -864,6 +941,325 @@ function validateOwnerProposal(
         ...(intent === "inject_core" ? [`向后兼容：${backwardCompatible ? "是" : `否（迁移：${breakingMigrationPlan}）`}`] : []),
     ];
     return {ok: true, summary: parts.join(" | ").slice(0, MAX_MESSAGE_LEN)};
+}
+
+const SUMMARY_TERMINAL_CR_STATUSES = new Set([
+    "applied",
+    "rejected",
+    "approved_promoted",
+    "approved",
+    "deferred_to_backlog",
+]);
+
+function extractWorkNumber(workId: string): string {
+    return /^w\d+/iu.exec(workId)?.[0].toLowerCase() ?? workId;
+}
+
+/** 等主人拍板的节点；切片的说明就是要拍板的事。 */
+function ownerNodeItems(nodes: ReadonlyArray<OwnerWaitNode & {title: string}>, slices: readonly HandoffSlice[]): SwarmOwnerItem[] {
+    return nodes.filter((node) => isSwarmNodeWaitingForOwner(node, slices)).map((node) => ({
+        kind: "node",
+        id: node.nodeId,
+        title: node.title,
+        detail: ownerDecisionSlices(node.nodeId, slices)[0]?.note
+            ?? node.blockedReasons?.find((reason) => reason.kind === "owner_decision")?.detail
+            ?? null,
+    }));
+}
+
+function finalMergeItems(awaiting: boolean, workId: string): SwarmOwnerItem[] {
+    return awaiting ? [{kind: "final", id: workId, title: "总装完成，等你终审放行", detail: null}] : [];
+}
+
+function summarizeChangeRequests(changeRequests: readonly SwarmChangeRequest[]): {readyCrCount: number; auditCrCount: number; items: SwarmOwnerItem[]} {
+    const items: SwarmOwnerItem[] = [];
+    let auditCrCount = 0;
+    for (const cr of changeRequests) {
+        if (SUMMARY_TERMINAL_CR_STATUSES.has(cr.status)) continue;
+        let canApprove = false;
+        if (cr.kind === "agent_scope_rfc") {
+            canApprove = cr.status === "pending_owner";
+        } else if (cr.kind === "agent_primitive_request") {
+            canApprove = cr.status === "validating" && cr.primitiveRequestDetail.deduplication.auditDecision !== "pending";
+        } else {
+            canApprove = cr.status === "validating";
+        }
+        if (canApprove) items.push({kind: "change", id: cr.requestId, title: cr.title, detail: null});
+        else auditCrCount += 1;
+    }
+    return {readyCrCount: items.length, auditCrCount, items};
+}
+
+/** 没有种子状态时，节点的状态只有配置里的初始值。 */
+function standbyOwnerNodes(topology: SwarmTopology): Array<OwnerWaitNode & {title: string}> {
+    return topology.nodes.map((node) => ({nodeId: node.id, title: node.title, executionStatus: node.initialStatus ?? "standby", integrationStatus: "not_queued"}));
+}
+
+/**
+ * 各蜂群登记的交接切片，供实时会话与分支认出自己属于哪个节点。只读配置包（有内存缓存）；
+ * 运行中的账本可能改过拓扑，但切片的分支与 worktree 登记在配置里。
+ */
+export function listSwarmAttributionSlices(state: PanelState): AttributionSlice[] {
+    return (state.records.part.value?.records.works ?? []).flatMap((work) => {
+        if (!hasSwarmConfig(state, work.workId)) return [];
+        const bundle = loadConfigBundle(state, work.workId);
+        const slices = bundle?.seedState?.handoffSlices ?? bundle?.topology.handoffSlices;
+        // 配置是手写的，形状不对时这个蜂群不参与归属，不让整页出错。
+        if (!Array.isArray(slices)) return [];
+        return slices.filter((slice) => slice.state !== "released").map((slice) => ({
+            swarmWorkId: work.workId,
+            nodeId: slice.nodeId,
+            branch: slice.branch ?? null,
+            worktreeName: slice.worktreeName ?? null,
+            sourceWorkId: slice.sourceWorkId ?? null,
+            sourceTaskId: slice.sourceTaskId ?? null,
+        }));
+    });
+}
+
+function summaryText(value: unknown, fallback: string): string {
+    return typeof value === "string" && value.trim() !== "" ? value : fallback;
+}
+
+/**
+ * 极快只读读取单个 Work 的蜂群聚合摘要（单 Work < 5ms）：
+ * 仅读配置包 JSON（带 mtime 内存缓存）及存在时的只读 SQLite 账本摘要；
+ * 绝不调用 `orca account list` 外部进程、绝不扫描磁盘截图目录或读图片头。
+ *
+ * 不抛异常：配置是各 checkout 里手写或正在写的文件，JSON 合法但形状不对时返回 `null` 并记一条告警。
+ * 首页、蜂群页、Work 页和搜索都直接调用它，抛出去会让整页出错。
+ */
+export function summarizeSwarm(
+    state: PanelState,
+    env: NodeJS.ProcessEnv,
+    workId: string,
+    preferredRoot?: string | null,
+): SwarmSummary | null {
+    if (!WORK_ID_RE.test(workId)) return null;
+    try {
+        return computeSwarmSummary(state, env, workId, preferredRoot);
+    } catch (error) {
+        console.warn(`蜂群摘要读取失败，跳过 ${workId}：${error instanceof Error ? error.message : String(error)}`);
+        return null;
+    }
+}
+
+function computeSwarmSummary(
+    state: PanelState,
+    env: NodeJS.ProcessEnv,
+    workId: string,
+    preferredRoot?: string | null,
+): SwarmSummary | null {
+    const bundle = loadConfigBundle(state, workId, preferredRoot);
+    if (!bundle) return null;
+
+    const workNumber = extractWorkNumber(workId);
+    const isolated = resolveTrustedIsolatedPaths(state, env, workId, bundle.topology);
+    const isolatedWritable = isolated !== null;
+
+    if (isolated && existsSync(isolated.paths.dbPath)) {
+        try {
+            const store = new SwarmStore(isolated.paths, {readonly: true});
+            try {
+                const runId = store.getActiveRunId(bundle.topology.swarmId) ?? store.getLatestRunId(bundle.topology.swarmId);
+                if (runId) {
+                    const live = store.readRunSummary(runId);
+                    const mergedSet = new Set(live.mergedNodeIds);
+                    const runtimeByNode = new Map(live.runtimeRows.map((r) => [r.nodeId, r]));
+                    let activeAgents = 0;
+                    let externalObserved = 0;
+                    let deliveredNodes = 0;
+                    const liveNodes: Array<OwnerWaitNode & {title: string}> = [];
+                    const isTerminalRun = live.lifecyclePhase === "completed" || live.lifecyclePhase === "aborted";
+
+                    const deliveredSliceNodes = new Set(
+                        live.topology.handoffSlices
+                            .filter((s) => s.state === "delivered" || s.state === "integrated")
+                            .map((s) => s.nodeId),
+                    );
+
+                    for (const node of live.topology.nodes) {
+                        const rt = runtimeByNode.get(node.id);
+                        const execStatus = rt?.executionStatus ?? node.initialStatus ?? "standby";
+                        const intStatus = rt?.integrationStatus ?? "not_queued";
+                        activeAgents += isTerminalRun ? 0 : (rt?.activeSeats ?? 0);
+                        if (!isTerminalRun && execStatus === "external_running") externalObserved += 1;
+                        liveNodes.push({
+                            nodeId: node.id,
+                            title: node.title,
+                            executionStatus: execStatus,
+                            integrationStatus: mergedSet.has(node.id) ? "merged" : intStatus,
+                        });
+                        if (
+                            mergedSet.has(node.id)
+                            || intStatus === "merged"
+                            || intStatus === "queued_merge"
+                            || intStatus === "ready_for_audit"
+                            || execStatus === "completed"
+                            || deliveredSliceNodes.has(node.id)
+                        ) {
+                            deliveredNodes += 1;
+                        }
+                    }
+
+                    const {readyCrCount, auditCrCount, items: changeItems} = summarizeChangeRequests(isTerminalRun ? [] : live.changeRequests);
+                    const awaitingFinalMerge = live.lifecyclePhase === "awaiting_owner_merge";
+                    const ownerItems = isTerminalRun
+                        ? []
+                        : [...finalMergeItems(awaitingFinalMerge, workId), ...ownerNodeItems(liveNodes, live.topology.handoffSlices), ...changeItems];
+
+                    const train = trainProgress(
+                        live.topology.nodes.filter((n) => n.deliverableKind === "product").map((n) => n.id),
+                        mergedSet,
+                    );
+
+                    return {
+                        workId,
+                        workNumber,
+                        title: summaryText(live.topology.title, workId),
+                        lifecyclePhase: live.lifecyclePhase,
+                        source: "live-ledger",
+                        isolatedWritable,
+                        activeAgents,
+                        externalObserved,
+                        hardCap: live.policy.concurrency.maxParallelAgents,
+                        totalNodes: live.topology.nodes.length,
+                        mergedNodes: train.merged,
+                        trainTotal: train.total,
+                        deliveredNodes,
+                        budgetAvailable: live.budgetAvailable,
+                        budgetTotal: live.budgetTotal,
+                        readyCrCount,
+                        auditCrCount,
+                        needsOwnerCount: ownerItems.length,
+                        ownerItems,
+                        awaitingFinalMerge,
+                        updatedAt: live.updatedAt,
+                    };
+                }
+            } finally {
+                store.close();
+            }
+        } catch (error) {
+            // 回退出来的是待命配置，运行中的蜂群会显示成待命，所以要留下原因。
+            console.warn(`蜂群账本读取失败，${workId} 回退为待命配置摘要：${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+
+    const {topology, policy, seedState} = bundle;
+    const lifecyclePhase = seedState?.lifecyclePhase ?? "standby";
+    const isTerminalPhase = lifecyclePhase === "completed" || lifecyclePhase === "aborted";
+    const mergedSet = new Set(seedState?.integrationBranch.mergedNodeIds ?? []);
+    const slices = seedState?.handoffSlices ?? topology.handoffSlices;
+    const deliveredSliceNodes = new Set(
+        slices.filter((s) => s.state === "delivered" || s.state === "integrated").map((s) => s.nodeId),
+    );
+
+    let deliveredNodes = 0;
+    if (seedState) {
+        for (const node of seedState.nodes) {
+            if (
+                mergedSet.has(node.nodeId)
+                || node.integrationStatus === "merged"
+                || node.integrationStatus === "queued_merge"
+                || node.integrationStatus === "ready_for_audit"
+                || node.executionStatus === "completed"
+                || deliveredSliceNodes.has(node.nodeId)
+            ) {
+                deliveredNodes += 1;
+            }
+        }
+    } else {
+        for (const node of topology.nodes) {
+            if (node.initialStatus === "completed" || deliveredSliceNodes.has(node.id)) {
+                deliveredNodes += 1;
+            }
+        }
+    }
+
+    const seededCrs = isTerminalPhase
+        ? []
+        : (seedState?.changeRequests ?? []).map((cr) => buildSeededChangeRequest(topology, cr));
+    const {readyCrCount, auditCrCount, items: changeItems} = summarizeChangeRequests(seededCrs);
+    const awaitingFinalMerge = lifecyclePhase === "awaiting_owner_merge";
+    // 种子里的 `cockpit.agents.needsOwner` 是写配置时手填的数，与节点对不上，不用它。
+    const ownerItems = isTerminalPhase
+        ? []
+        : [...finalMergeItems(awaitingFinalMerge, workId), ...ownerNodeItems(seedState?.nodes ?? standbyOwnerNodes(topology), slices), ...changeItems];
+    const activeAgents = isTerminalPhase ? 0 : (seedState?.cockpit.agents.active ?? 0);
+    const externalObserved = isTerminalPhase
+        ? 0
+        : (seedState?.cockpit.agents.externalObserved
+            ?? topology.nodes.filter((n) => n.initialStatus === "external_running").length);
+
+    const train = trainProgress(
+        topology.nodes.filter((n) => n.deliverableKind === "product").map((n) => n.id),
+        mergedSet,
+    );
+
+    return {
+        workId,
+        workNumber,
+        title: summaryText(topology.title, workId),
+        lifecyclePhase,
+        source: "standby-config",
+        isolatedWritable,
+        activeAgents,
+        externalObserved,
+        hardCap: policy.concurrency.maxParallelAgents,
+        totalNodes: seedState?.nodes.length ?? topology.nodes.length,
+        mergedNodes: train.merged,
+        trainTotal: train.total,
+        deliveredNodes,
+        budgetAvailable: seedState?.cockpit.budget.availableCalls ?? policy.callBudget.totalCallBudget,
+        budgetTotal: seedState?.cockpit.budget.totalCalls ?? policy.callBudget.totalCallBudget,
+        readyCrCount,
+        auditCrCount,
+        needsOwnerCount: ownerItems.length,
+        ownerItems,
+        awaitingFinalMerge,
+        updatedAt: summaryText(seedState?.updatedAt, bundle.updatedAtIso),
+    };
+}
+
+function swarmSummaryPriority(item: SwarmSummary): number {
+    if (item.lifecyclePhase === "completed" || item.lifecyclePhase === "aborted") {
+        return 3;
+    }
+    if (
+        item.needsOwnerCount > 0
+        || item.awaitingFinalMerge
+        || item.lifecyclePhase === "running"
+        || item.lifecyclePhase === "draining"
+    ) {
+        return 0;
+    }
+    if (item.lifecyclePhase === "paused") return 1;
+    return 2;
+}
+
+/**
+ * 扫描仓库所有已配置蜂群的 Work 并返回按优先级（运行中/待主人拍板 → 暂停 → 待命 → 完成）稳定排序的只读摘要列表。
+ */
+export function listSwarmSummaries(state: PanelState, env: NodeJS.ProcessEnv): SwarmSummary[] {
+    const works = state.records.part.value?.records.works ?? [];
+    const items: Array<{summary: SwarmSummary; index: number}> = [];
+    for (let i = 0; i < works.length; i += 1) {
+        const work = works[i]!;
+        if (!hasSwarmConfig(state, work.workId)) continue;
+        const summary = summarizeSwarm(state, env, work.workId);
+        if (summary) items.push({summary, index: i});
+    }
+    items.sort((left, right) => {
+        const rankDiff = swarmSummaryPriority(left.summary) - swarmSummaryPriority(right.summary);
+        if (rankDiff !== 0) return rankDiff;
+        const ownerDiff = right.summary.needsOwnerCount - left.summary.needsOwnerCount;
+        if (ownerDiff !== 0) return ownerDiff;
+        const timeDiff = right.summary.updatedAt.localeCompare(left.summary.updatedAt);
+        if (timeDiff !== 0) return timeDiff;
+        return left.index - right.index;
+    });
+    return items.map((entry) => entry.summary);
 }
 
 export function createSwarmApiHandler(deps: SwarmApiDeps) {
@@ -1334,5 +1730,11 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
         });
     }
 
-    return {handleState, handleCommand, handleCapture};
+    /** `GET /api/swarms`：返回全仓轻量只读蜂群聚合摘要列表。 */
+    function handleList(): Response {
+        const swarms = listSwarmSummaries(deps.state, deps.env);
+        return deps.envelope({swarms}, [], null);
+    }
+
+    return {handleList, handleState, handleCommand, handleCapture};
 }

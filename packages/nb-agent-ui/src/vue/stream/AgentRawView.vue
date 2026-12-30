@@ -159,7 +159,7 @@ function usageLine(message: AssistantMessageView): string {
                 <p v-if="message.usage" class="acv-raw__usage">{{ usageLine(message) }}</p>
             </div>
 
-            <p v-else-if="message.kind === 'system'" class="acv-raw__text">{{ message.text }}</p>
+            <p v-else-if="message.kind === 'system'" class="acv-raw__text">{{ message.modelSwitch === undefined ? message.text : text(message.label) }}</p>
 
             <p v-else class="acv-raw__text acv-raw__text--danger">{{ text(message.message) }}</p>
         </article>

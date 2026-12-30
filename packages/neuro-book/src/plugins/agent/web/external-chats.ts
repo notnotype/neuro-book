@@ -1,15 +1,16 @@
 /**
- * 外部对话视图的数据与动作（docs/specs/agent/external-sessions.md）：列表、眼前这一场的记录、发话与停止、审批、草稿、各官方引擎（Codex、
- * Antigravity）能不能用与新对话引擎切换。整个窗口一份，视图卸载再挂上还在原处。画在页面上的是 `ExternalChatsHost.vue`。
+ * 外部对话的数据与动作（docs/specs/agent/external-sessions.md）：列表、眼前这一场的记录、发话与停止、审批、草稿、各官方引擎（Codex、
+ * Antigravity）能不能用。每个对话位置一条通道（给了 `lane`），经 `unified-host.ts` 画进主对话；窗口另有一份不画的，管列表、引擎状态与
+ * 说完一轮之后重取额度。
  *
  * 用 `bun test` 能导入，所以不碰 `.vue` 与 DOM。
  */
 
 import {computed, effectScope, shallowRef, watch} from "vue";
-import type {ComputedRef, Ref, ShallowRef} from "vue";
+import type {ComputedRef, ShallowRef} from "vue";
 
 import {createAgentContext} from "@notnotype/nb-agent-ui";
-import type {AgentConversationContext, AgentSessionListItem, AgentViewAction, AgentWelcomeView, AvailabilityView, JsonValue, MessageView, PromptAttachment, SessionPanelFilter} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, AvailabilityView, JsonValue, MessageView, PromptAttachment} from "@notnotype/nb-agent-ui";
 import {findPromptLinks} from "@notnotype/nb-markdown";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {TextRef} from "@notnotype/nb-ui/text";
@@ -18,11 +19,12 @@ import type {TextResolver} from "nbook/shared/localized-text";
 
 import {ATTACHMENT_LIMIT_BYTES} from "../shared/attachments";
 import {applyExternalModelSettings, CHAT_IMAGE_LIMIT, CHAT_TEXT_LIMIT, EXTERNAL_MEDIA_SCHEME, externalRuntimes, resolveRuntime} from "../shared/external-chats";
-import type {ChatFailure, ChatFailureCode, ChatImageAttachment, ChatItem, ChatRecordItem, externalChatsContract, ExternalRuntime, RuntimePick} from "../shared/external-chats";
+import type {ChatFailure, ChatImageAttachment, ChatItem, ChatRecordItem, externalChatsContract, ExternalRuntime, RuntimePick} from "../shared/external-chats";
 import type {ExternalModelsMap} from "../shared/settings";
 import {agentText} from "../shared/text";
 import {createCodexStatus} from "./codex-status";
 import type {CodexStatus} from "./codex-status";
+import {faultCodes} from "./external-models";
 import type {ExternalRuntimeCache} from "./external-runtime-cache";
 import type {ExternalAnswer, ExternalApprovals} from "./external-approvals";
 import {createChatTranscript} from "./external-chat-messages";
@@ -52,22 +54,13 @@ export const EXTERNAL_RUNTIME_META: Readonly<Record<ExternalRuntime, ExternalRun
 
 const TICK_MS = 1000;
 const DRAFT_SAVE_DELAY_MS = 500;
-const RECENT_LIMIT = 3;
 const RECALL_LIMIT = 50;
 /** 还没有对话时写的草稿存在这个名字下。 */
 const NEW_DRAFT = "chat-new";
 const NO_PICK: RuntimePick = {model: null, effort: null};
-/** 改程序位置能解决的失败：提示里给“填写程序位置”。 */
-const LOCATABLE: ReadonlySet<ChatFailureCode> = new Set(["not-installed", "invalid-path", "start-failed"]);
 
 const DRAFT_SCOPE_CHECK = /^draft-[A-Za-z0-9_-]{8,80}$/u;
 const MEDIA_PREFIX = `${EXTERNAL_MEDIA_SCHEME}://`;
-
-export interface ExternalDraftState {
-    readonly runtime: ExternalRuntime;
-    readonly picks: Partial<Record<ExternalRuntime, RuntimePick>>;
-    readonly draftScope?: string;
-}
 
 export interface ExternalChatsDeps {
     readonly remote: RemoteClient<typeof externalChatsContract>;
@@ -80,11 +73,6 @@ export interface ExternalChatsDeps {
     /** 时刻写成人看的样子（额度几点恢复）。 */
     readonly formatTime: (at: number) => string;
     readonly drafts: {read(chat: string): Promise<string | null>; write(chat: string, text: string): void};
-    readonly recent: {read(): Promise<string | null>; write(chat: string | null): void};
-    /** 单引擎旧入口：新对话选好、还没发出去的 Codex 模型与思考等级；提供 `draftState` 时以 `draftState` 为准。 */
-    readonly pick: {read(): Promise<RuntimePick | null>; write(pick: RuntimePick | null): void};
-    /** 双引擎新对话状态：记住上次选中的引擎、各引擎未发出去的模型与思考等级、以及新对话图片暂存域。 */
-    readonly draftState?: {read(): Promise<Partial<ExternalDraftState> | null>; write(state: ExternalDraftState): void};
     /** 上传与清理外部对话的图片附件；未提供时添加图片按不可用报错。 */
     readonly attachments?: {
         upload(scope: string, file: File): Promise<{readonly ok: true; readonly value: ChatImageAttachment} | {readonly ok: false; readonly code: string}>;
@@ -107,28 +95,32 @@ export interface ExternalChatsDeps {
     readonly modelOverridesFor?: (runtime: ExternalRuntime) => ExternalModelsMap;
     /** 本机脱敏缓存：用于启动零冷启额度与设置页首屏清单水合。 */
     readonly runtimeCache?: ExternalRuntimeCache | null;
+    /** 几份对话数据共用的引擎状态；不给就自建。刷新与换程序位置由窗口那一份管，各条通道只读。 */
+    readonly runtimes?: Readonly<Record<ExternalRuntime, CodexStatus>>;
+    /** 承载在内置对话位置里（`unified-host.ts`）时给。 */
+    readonly lane?: ExternalLane;
     readonly notify: (message: TextRef) => void;
     readonly report: (code: string, message: string) => void;
 }
 
+/**
+ * 内置对话位置里的外部通道。画出来时不起外部进程（读缓存，发话或用户点重试才起）；新对话的引擎与模型由选择器定，不另存；
+ * 用不了的原因由 `problem` 交给输入框上方的故障纸签。
+ */
+export interface ExternalLane {
+    /** 没有对话时草稿存在哪个名字下；承载的内置会话有了就是它的 id，回到那个会话时字还在。 */
+    draftKey(): string;
+    /** 发出第一句时承载它的内置会话与 Bot；没有会话时先建一个。交回 null 是没建成，字留在输入框里。 */
+    carrier(): Promise<{readonly caller: string; readonly botId: string | null} | null>;
+}
+
 export interface ExternalChats {
     readonly ctx: ComputedRef<AgentConversationContext>;
-    readonly welcome: ComputedRef<AgentWelcomeView>;
     /** 正开着的那一场；还没有选（新对话）时为 null。 */
     readonly selected: Readonly<ShallowRef<string | null>>;
-    /** 新对话当前选中的外部引擎。 */
-    readonly draftRuntime: Readonly<ShallowRef<ExternalRuntime>>;
     /** 当前视图实际对应的外部引擎：已选对话取对话的 `runtime`，新对话取 `draftRuntime`。 */
     readonly activeRuntime: ComputedRef<ExternalRuntime>;
     readonly list: {
-        readonly items: ComputedRef<readonly AgentSessionListItem[]>;
-        readonly query: Ref<string>;
-        /** 没有打开作品时为 null：没有范围可选。 */
-        readonly scope: ComputedRef<{value: "project" | "all"} | null>;
-        setScope(scope: "project" | "all"): void;
-        readonly profiles: ComputedRef<readonly SessionPanelFilter[]>;
-        toggleProfile(runtime: string): void;
-        readonly showArchived: Ref<boolean>;
         readonly loading: Readonly<ShallowRef<boolean>>;
         readonly error: Readonly<ShallowRef<string | null>>;
     };
@@ -136,20 +128,44 @@ export interface ExternalChats {
     readonly codex: CodexStatus;
     readonly antigravity: CodexStatus;
     readonly runtimes: Readonly<Record<ExternalRuntime, CodexStatus>>;
-    /** 有几场有没看过的回复：视图入口的角标。 */
-    readonly unread: ComputedRef<number>;
-    /** 视图此刻是否正在绘制。 */
-    readonly drawn: Readonly<ShallowRef<boolean>>;
     /** 视图正画着哪一场；没画着时为 null。底部的审批卡据此让开。 */
     readonly shown: ComputedRef<string | null>;
     /** 视图此刻看不看得见（页面切到后台不算看得见）。 */
     setVisible(state: {readonly drawn: boolean; readonly watched: boolean}): void;
     /** 在新对话下切换引擎。 */
     selectRuntime(runtime: ExternalRuntime): void;
-    /** 命令“和 Codex / Antigravity 说话”调用：当前开着别的引擎时切到目标引擎的新对话。 */
-    openFor(runtime: ExternalRuntime): void;
-    runtimeOf(chat: string): ExternalRuntime;
     act(action: AgentViewAction): void;
+    /** 全部外部对话；承载它的内置会话在 `caller` 里。 */
+    readonly items: Readonly<ShallowRef<readonly ChatItem[]>>;
+    /** 下一轮实际用的模型与思考等级。 */
+    readonly picked: ComputedRef<RuntimePick>;
+    /** 这场对话明确选的思考等级；跟着默认时为 null。 */
+    readonly chosenEffort: ComputedRef<string | null>;
+    /** 此刻拦着这场对话的原因：已知用不了，或上一轮因此失败；换过模型、重试成功后撤下。 */
+    readonly problem: ComputedRef<ChatFailure | null>;
+    /** 不写引擎就是眼前这个。 */
+    failureTitle(failure: ChatFailure, runtime?: ExternalRuntime): string;
+    failureMessage(failure: ChatFailure, runtime?: ExternalRuntime): string;
+    /** 新对话，或发过话但引擎一个字都没回就失败了：这时还换得到别处的模型。 */
+    readonly fresh: ComputedRef<boolean>;
+    choose(patch: Partial<RuntimePick>): Promise<void>;
+    /** 重取一次列表；取到之后才交回。 */
+    refresh(): Promise<void>;
+    /** 换模型带过来的图片：存进一个新的草稿名下，和眼前的草稿无关；有一张没成就整批清掉、交回 null。 */
+    stash(files: readonly File[]): Promise<{readonly uris: readonly string[]; readonly drop: () => void} | null>;
+    /** 换到这一场，输入框里放上这些字。 */
+    adopt(chat: string, text: string): void;
+    readDraft(key: string): Promise<string | null>;
+    writeDraft(key: string, text: string): void;
+    /** 开始一段还没发出去的新对话。 */
+    begin(runtime: ExternalRuntime, pick: RuntimePick, text: string): void;
+    /** 离开眼前这一场（没发的字先存下）。 */
+    leave(): void;
+    /** 清掉存在这个名字（对话 id 或新对话的草稿名）下的草稿。 */
+    forgetDraft(key: string): void;
+    /** 输入框里此刻的字。 */
+    draftText(): string;
+    archive(chat: string): Promise<void>;
     remove(chat: string): Promise<void>;
     start(signal: AbortSignal): Promise<void>;
 }
@@ -167,8 +183,6 @@ interface Open {
     readonly version: ShallowRef<number>;
 }
 
-const isRuntime = (value: unknown): value is ExternalRuntime => value === "codex" || value === "antigravity";
-
 export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     const {remote, text} = deps;
     const say = (key: Parameters<typeof agentText>[0], params?: Parameters<typeof agentText>[1]): string => text.t(agentText(key, params));
@@ -185,26 +199,6 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     const chats = shallowRef<readonly ChatItem[]>([]);
     const loading = shallowRef(true);
     const listError = shallowRef<string | null>(null);
-    const query = shallowRef("");
-    const showArchived = shallowRef(false);
-    const runtimeFilters = shallowRef<ReadonlySet<ExternalRuntime>>(new Set());
-    const scope = shallowRef<"project" | "all">(deps.project === null ? "all" : "project");
-    const inScope = computed(() => (scope.value === "all" ? chats.value : chats.value.filter((chat) => chat.project?.id === deps.project)));
-
-    const profileFilters = computed((): readonly SessionPanelFilter[] => externalRuntimes.map((id) => ({
-        id,
-        label: EXTERNAL_RUNTIME_META[id].name,
-        icon: EXTERNAL_RUNTIME_META[id].icon,
-        active: runtimeFilters.value.has(id),
-    })));
-    const toggleProfile = (id: string): void => {
-        if (!isRuntime(id)) return;
-        const next = new Set(runtimeFilters.value);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        runtimeFilters.value = next;
-    };
-
     let stopped = false;
     let asked = 0;
     let adopted = 0;
@@ -231,41 +225,23 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         for (const [id, engine] of nextRunning) runningChats.set(id, engine);
         chats.value = result.value.items;
         // 某个外部程序刚说完一轮：此时引擎进程正温热在线，静默刷一次额度与本机缓存。
-        for (const engine of finishedRuntimes) {
-            void runtimes[engine].load();
+        if (lane === undefined) {
+            for (const engine of finishedRuntimes) void runtimes[engine].load();
         }
         // 别的窗口删掉了眼前这一场：回到新对话。
         if (open.value !== null && !result.value.items.some((chat) => chat.id === open.value?.id)) select(null);
     };
 
-    const items = computed((): readonly AgentSessionListItem[] => {
-        const needle = query.value.trim().toLowerCase();
-        const activeFilter = runtimeFilters.value;
-        return inScope.value
-            .filter((chat) => (showArchived.value || !chat.archived) && (activeFilter.size === 0 || activeFilter.has(chat.runtime)) && (needle === "" || chat.title.toLowerCase().includes(needle)))
-            .map((chat) => {
-                const meta = EXTERNAL_RUNTIME_META[chat.runtime];
-                return {
-                    id: chat.id,
-                    title: chat.title,
-                    ...(scope.value === "all" && chat.project?.name != null ? {description: chat.project.name} : {}),
-                    updatedAt: chat.updatedAt,
-                    status: chat.waiting ? "waiting" as const : chat.running ? "running" as const : chat.outcome === "failed" ? "error" as const : chat.outcome === "interrupted" ? "interrupted" as const : "idle" as const,
-                    icon: meta.icon,
-                    iconTitle: meta.name,
-                    ...(chat.archived ? {archived: true} : {}),
-                    ...(chat.unread && chat.id !== shown.value ? {unread: true} : {}),
-                };
-            })
-            .sort((a, b) => b.updatedAt - a.updatedAt);
-    });
-
     // ─── 各引擎能不能用 ─────────────────────────────────────────────────
 
     const statusOpts = {cache: deps.runtimeCache ?? null, now: deps.now};
-    const codex = createCodexStatus(remote, deps.report, "codex", statusOpts);
-    const antigravity = createCodexStatus(remote, deps.report, "antigravity", statusOpts);
-    const runtimes: Readonly<Record<ExternalRuntime, CodexStatus>> = {codex, antigravity};
+    const runtimes: Readonly<Record<ExternalRuntime, CodexStatus>> = deps.runtimes ?? {
+        codex: createCodexStatus(remote, deps.report, "codex", statusOpts),
+        antigravity: createCodexStatus(remote, deps.report, "antigravity", statusOpts),
+    };
+    const {codex, antigravity} = runtimes;
+    const {lane} = deps;
+    const newDraftKey = (): string => lane?.draftKey() ?? NEW_DRAFT;
 
     const failureTitle = (failure: ChatFailure, engine: ExternalRuntime): string => say(`externalChats.failure.${failure.code}.title`, {agent: EXTERNAL_RUNTIME_META[engine].name});
     const failureMessage = (failure: ChatFailure, engine: ExternalRuntime): string => (failure.code === "usage-limit" && failure.resetsAt !== undefined
@@ -301,8 +277,6 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     const liveDraftText = shallowRef("");
     const wizardState = shallowRef<JsonValue | undefined>(undefined);
     let draftText = "";
-    /** 用户选过或写过：晚到的“上次开着的那一场”与存着的草稿不再盖上来。 */
-    let touched = false;
     const newId = deps.newId ?? (() => crypto.randomUUID());
     const makeDraftScope = (): string => `draft-${newId()}`;
     let draftScope = makeDraftScope();
@@ -317,7 +291,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     }
     const uploads = shallowRef<ReadonlyMap<string, Uploading>>(new Map());
 
-    const runtimeOf = (chatId: string): ExternalRuntime => chats.value.find((chat) => chat.id === chatId)?.runtime ?? "codex";
+    // 正在删的对话：请求发出后、答复回来前，还在路上的读取与订阅会先看到它不存在，这不是读取出了错。
+    const removing = new Set<string>();
+    const deleted = (id: string, code: string): boolean => code === "not-found" && removing.has(id);
 
     const catchUp = async (target: Open): Promise<void> => {
         target.waiting ??= [];
@@ -333,6 +309,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                     const page = await remote.read({chat: target.id, after: target.transcript.lastSeq()});
                     if (stopped || open.value !== target) return;
                     if (!page.ok) {
+                        if (deleted(target.id, page.code)) return;
                         target.state.value = "failed";
                         deps.report("external-chat-read-failed", `${target.id}: ${page.code}`);
                         return;
@@ -388,7 +365,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             },
         });
         if (!subscription.ok) {
-            if (stopped) return;
+            if (stopped || deleted(target.id, subscription.code)) return;
             if (open.value === target) target.state.value = "failed";
             deps.report("external-chat-subscribe-failed", `${target.id}: ${subscription.code}`);
             return;
@@ -413,26 +390,13 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     const noteDraft = (value: string): void => {
         draftText = value;
         liveDraftText.value = value;
-        unsaved = {chat: selected.value ?? NEW_DRAFT, text: value};
+        unsaved = {chat: selected.value ?? newDraftKey(), text: value};
         cancelSave ??= deps.schedule(flushDraft, DRAFT_SAVE_DELAY_MS);
     };
     const setDraft = (value: string): void => {
         draftText = value;
         liveDraftText.value = value;
         draft.value = {text: value, version: draft.value.version + 1};
-    };
-
-    const adoptDraftScopeFromText = (value: string): void => {
-        for (const link of findPromptLinks(value)) {
-            if (!link.image || !link.destination.startsWith(MEDIA_PREFIX)) continue;
-            const rest = link.destination.slice(MEDIA_PREFIX.length);
-            const slash = rest.indexOf("/");
-            const candidate = slash < 0 ? "" : rest.slice(0, slash);
-            if (DRAFT_SCOPE_CHECK.test(candidate)) {
-                draftScope = candidate;
-                return;
-            }
-        }
     };
 
     /** 换到一场对话；null 是新对话。`keepDraft`：刚从新对话里发出第一句，输入框里的字还没交出去。 */
@@ -455,20 +419,15 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             version: shallowRef(0),
         };
         open.value = target;
-        deps.recent.write(id);
         if (target !== null) {
-            if (drawn.value) runtimes[runtimeOf(target.id)].ensure();
             void load(target);
-        } else if (drawn.value) {
-            runtimes[draftRuntime.value].ensure();
         }
         if (keepDraft) return;
         setDraft("");
+        // 通道的新对话由 `begin` 给字。
+        if (id === null && lane !== undefined) return;
         void deps.drafts.read(id ?? NEW_DRAFT).then((value) => {
-            if (value !== null && value !== "" && open.value === target && draftText === "") {
-                if (id === null) adoptDraftScopeFromText(value);
-                setDraft(value);
-            }
+            if (value !== null && value !== "" && open.value === target && draftText === "") setDraft(value);
         });
     }
 
@@ -486,49 +445,14 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
 
     /** 每个引擎在新对话里还没建对话时选的；建的时候带过去。 */
     const draftPicks = shallowRef<Readonly<Record<ExternalRuntime, RuntimePick>>>({codex: NO_PICK, antigravity: NO_PICK});
-    const pickDecided: Record<ExternalRuntime, boolean> = {codex: false, antigravity: false};
-    let runtimeDecided = false;
-
-    const persistDraftState = (): void => {
-        const current = draftPicks.value;
-        const codexPick = current.codex.model === null && current.codex.effort === null ? null : current.codex;
-        deps.pick.write(codexPick);
-        if (deps.draftState !== undefined) {
-            const picks: Partial<Record<ExternalRuntime, RuntimePick>> = {};
-            for (const engine of externalRuntimes) {
-                const value = current[engine];
-                if (value.model !== null || value.effort !== null) picks[engine] = value;
-            }
-            deps.draftState.write({runtime: draftRuntime.value, picks, draftScope});
-        }
-    };
-
     const setDraftPick = (engine: ExternalRuntime, next: RuntimePick): void => {
-        pickDecided[engine] = true;
         draftPicks.value = {...draftPicks.value, [engine]: next};
-        persistDraftState();
     };
 
     const selectRuntime = (next: ExternalRuntime): void => {
-        runtimeDecided = true;
-        touched = true;
         if (draftRuntime.value === next) return;
         draftRuntime.value = next;
         notice.value = null;
-        persistDraftState();
-        if (drawn.value && selected.value === null) runtimes[next].ensure();
-    };
-
-    const openFor = (targetRuntime: ExternalRuntime): void => {
-        runtimeDecided = true;
-        draftRuntime.value = targetRuntime;
-        persistDraftState();
-        if (selected.value !== null && item.value?.runtime !== targetRuntime) {
-            touched = true;
-            select(null);
-        } else if (drawn.value) {
-            runtimes[targetRuntime].ensure();
-        }
     };
 
     /** 刚换、列表里还没看到的：先按新的显示，接着再换也从它算起。 */
@@ -550,7 +474,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     });
     const models = computed(() => effectiveCatalog.value?.models ?? []);
     const choose = async (patch: Partial<RuntimePick>): Promise<void> => {
-        touched = true;
+        settledFailure.value = open.value?.transcript.failure() ?? null;
         const next = {...pick.value, ...patch};
         const chat = selected.value;
         if (chat === null) {
@@ -564,6 +488,25 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         else deps.notify(failed("externalChats.actionFailed", result.code));
         if (changing.value === mine) changing.value = null;
     };
+
+    /** 上一轮的失败已经处理过（换了模型、重试成功）：同一次失败不再提。 */
+    const settledFailure = shallowRef<ChatFailure | null>(null);
+    const problem = computed((): ChatFailure | null => {
+        if (blocked.value !== null) return blocked.value;
+        const target = open.value;
+        if (target === null || target.version.value === 0 || running.value !== null) return null;
+        const failure = target.transcript.failure();
+        if (failure === null || failure === settledFailure.value || !faultCodes.has(failure.code)) return null;
+        // 过了官方说的恢复时刻就不再拦着发送。
+        return failure.code === "usage-limit" && failure.resetsAt !== undefined && failure.resetsAt <= now.value ? null : failure;
+    });
+    const fresh = computed(() => {
+        if (open.value === null) return true;
+        if (open.value.state.value !== "ready" || running.value !== null || open.value.version.value === 0) return false;
+        // 说了一句就被停下的不算新对话：那句话没有放回输入框，只在这一场里。
+        const {transcript} = open.value;
+        return !transcript.answered() && (transcript.failure() !== null || !transcript.messages().some((message) => message.kind === "user"));
+    });
 
     // ─── 图片附件与发图门禁 ─────────────────────────────────────────────
 
@@ -605,7 +548,6 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     };
 
     const startUpload = async (localId: string, file: File): Promise<void> => {
-        touched = true;
         const targetChat = selected.value;
         const targetScope = targetChat ?? draftScope;
         const inTextLinks = findPromptLinks(draftText).filter((link) => link.image && link.destination.startsWith(MEDIA_PREFIX));
@@ -638,7 +580,6 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         }
         if (result.ok) {
             setUpload({...pending, state: "ready", uploaded: result.value});
-            if (targetChat === null) persistDraftState();
         } else {
             setUpload({...pending, state: "failed", error: attachmentErrorText(result.code)});
         }
@@ -660,6 +601,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
 
     const failed = (key: "externalChats.sendFailed" | "externalChats.actionFailed", code: string): TextRef => {
         if (code === "agent-stopping") return agentText("externalChats.stopping");
+        if (code === "engine-disabled") return agentText("externalChats.handoff.disabled.title", {agent: EXTERNAL_RUNTIME_META[activeRuntime.value].name});
         if (code === "project-not-found") return agentText("externalChats.projectGone");
         if (code === "invalid-attachment") return agentText("externalChats.invalidAttachment");
         if (code === "write-failed") return agentText("externalChats.writeFailed");
@@ -708,10 +650,21 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             const startedFromNew = selected.value === null;
             const usedDraftScope = attachments.some((item) => item.uri.startsWith(`${MEDIA_PREFIX}${draftScope}/`));
             let chat = selected.value;
+            const draftKey = newDraftKey();
             if (chat === null) {
                 const engine = draftRuntime.value;
                 const chosen = draftPicks.value[engine];
-                const created = await remote.create({project: deps.project, ...(engine === "codex" ? {} : {runtime: engine}), pick: chosen});
+                const carrier = await lane?.carrier();
+                if (carrier === null) {
+                    notice.value = agentText("externalChats.noSession");
+                    return;
+                }
+                const created = await remote.create({
+                    project: deps.project,
+                    ...(engine === "codex" ? {} : {runtime: engine}),
+                    pick: chosen,
+                    ...(carrier === undefined ? {} : {caller: carrier.caller, ...(carrier.botId === null ? {} : {botId: carrier.botId})}),
+                });
                 if (!created.ok) {
                     notice.value = failed("externalChats.sendFailed", created.code);
                     return;
@@ -724,25 +677,28 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                     select(chat, {keepDraft: true});
                 }
             }
+            const saidBefore = open.value?.transcript.messages().filter((message) => message.kind === "user").length ?? 0;
             const sent = await remote.send({chat, text: value, ...(attachments.length === 0 ? {} : {attachments})});
             if (!sent.ok) {
                 if (startedFromNew && selected.value === chat) {
                     deps.drafts.write(chat, value);
-                    deps.drafts.write(NEW_DRAFT, "");
+                    deps.drafts.write(draftKey, "");
                 }
                 if (selected.value === chat) notice.value = failed("externalChats.sendFailed", sent.code);
                 return;
             }
-            if (startedFromNew) deps.drafts.write(NEW_DRAFT, "");
+            if (startedFromNew) deps.drafts.write(draftKey, "");
             if (usedDraftScope) {
                 draftScope = makeDraftScope();
-                persistDraftState();
-            }
+                    }
             if (selected.value !== chat) return;
             uploads.value = new Map();
             setDraft("");
             noteDraft("");
             flushDraft();
+            // 失败可能比发送的回应先到：那时输入框里还是这句话，没有放回，到这里补上。只认这次发出去的那一轮。
+            const saidNow = open.value?.transcript.messages().filter((message) => message.kind === "user").length ?? 0;
+            if (lane !== undefined && saidNow > saidBefore && running.value === null) giveBack();
         } finally {
             sending = false;
         }
@@ -771,18 +727,17 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
 
     const act = (action: AgentViewAction): void => {
         switch (action.type) {
-            case "session.create": touched = true; select(null); return;
-            case "session.select": touched = true; select(action.sessionId); return;
+            case "session.create": select(null); return;
+            case "session.select": select(action.sessionId); return;
             case "session.rename": void run(remote.rename({chat: action.sessionId, title: action.title})); return;
             case "session.archive": void run(remote.archive({chat: action.sessionId, archived: true})); return;
             case "session.restore": void run(remote.archive({chat: action.sessionId, archived: false})); return;
             case "composer.draftChanged":
-                if (action.text !== "") touched = true;
                 // 原地改、版本不变：已挂着的输入框不重载，之后新挂的从这里取到最新的字。
                 draft.value.text = action.text;
                 noteDraft(action.text);
                 return;
-            case "composer.fill": touched = true; setDraft(action.text); noteDraft(action.text); return;
+            case "composer.fill": setDraft(action.text); noteDraft(action.text); return;
             case "composer.attachmentAdded": void startUpload(action.localId, action.file); return;
             case "composer.attachmentRetry": {
                 const entry = uploads.value.get(action.localId);
@@ -790,7 +745,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                 return;
             }
             case "composer.attachmentRemoved": removeUpload(action.localId); return;
-            case "composer.submit": touched = true; void send(action.text); return;
+            case "composer.submit": void send(action.text); return;
             case "composer.stop":
                 if (selected.value === null || stopRequestedAt.value !== null) return;
                 stopRequestedAt.value = deps.now();
@@ -807,10 +762,23 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                 const engine = activeRuntime.value;
                 if (action.action === "retry") {
                     if (open.value?.state.value === "failed") void load(open.value);
-                    else void runtimes[engine].prepare();
-                } else if (action.action === "guide") deps.openLink(EXTERNAL_RUNTIME_META[engine].guideUrl);
-                else if (action.action === "locate") openManagerOf(engine);
-                else if (action.action === "restore" && selected.value !== null) act({type: "session.restore", sessionId: selected.value});
+                    else {
+                        const failure = open.value?.transcript.failure() ?? null;
+                        const status = runtimes[engine];
+                        if (failure?.code === "usage-limit") {
+                            void status.prepare().then(() => {
+                                if (status.failure.value === null) settledFailure.value = failure;
+                            });
+                            return;
+                        }
+                        // 重连着查：装好、登录都发生在程序外面，温着的旧进程不知道。查过了由 `verified` 放开；没过就说一声，否则点了像没反应。
+                        void status.load({reconnect: true}).then(() => {
+                            if (stopped || lane === undefined) return;
+                            if (status.unreachable.value !== null) deps.notify(failed("externalChats.actionFailed", status.unreachable.value));
+                            else if (status.failure.value !== null) deps.notify(agentText(`externalChats.failure.${status.failure.value.code}.title`, {agent: EXTERNAL_RUNTIME_META[engine].name}));
+                        });
+                    }
+                } else if (action.action === "restore" && selected.value !== null) act({type: "session.restore", sessionId: selected.value});
                 return;
             }
             case "model.set": void choose({model: action.modelKey}); return;
@@ -834,16 +802,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         if (target?.state.value === "loading" && messages.value.length === 0) return {status: "loading"};
         if (target?.state.value === "failed") return {status: "load-error", message: say("externalChats.loadFailed"), actions: [retry]};
         if (item.value?.archived === true) return {status: "archived", message: say("externalChats.archived"), actions: [{id: "restore", label: say("externalChats.restore")}]};
-        const failure = blocked.value;
-        if (failure === null) return {};
-        const engine = activeRuntime.value;
-        return {
-            status: "profile-unavailable",
-            title: failureTitle(failure, engine),
-            message: failureMessage(failure, engine),
-            icon: "i-lucide-plug-zap",
-            actions: [retry, ...(failure.code === "not-installed" ? [{id: "guide", label: say("externalChats.guide")}] : []), ...(LOCATABLE.has(failure.code) ? [{id: "locate", label: say("externalChats.locate")}] : [])],
-        };
+        return {};
     });
     const phaseText = computed(() => {
         const phase = open.value?.version.value === undefined ? "requesting" : open.value.transcript.phase();
@@ -914,99 +873,104 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         });
     });
 
-    const welcome = computed((): AgentWelcomeView => {
-        const recent = inScope.value.filter((chat) => !chat.archived).toSorted((a, b) => b.updatedAt - a.updatedAt);
-        const meta = EXTERNAL_RUNTIME_META[activeRuntime.value];
-        return {
-            title: say("externalChats.welcome", {agent: meta.name}),
-            recent: recent.slice(0, RECENT_LIMIT).map((chat) => ({id: chat.id, title: chat.title, at: chat.updatedAt})),
-            total: recent.length,
-            // 指令都是对着作品说的；用不了时不摆。
-            starters: deps.project === null || blocked.value !== null ? [] : [
-                {text: say("externalChats.starters.read"), icon: "i-lucide-book-open-text"},
-                {text: say("externalChats.starters.fix"), icon: "i-lucide-search-check"},
-                {text: say("externalChats.starters.list"), icon: "i-lucide-list-checks"},
-            ],
-        };
-    });
-
-    let restoring = false;
-    /** 视图第一次画出来：恢复上次选着的引擎与对话，只对当前活动引擎问能不能用（不平白启动没用的另一个进程）。 */
-    const enter = async (): Promise<void> => {
-        if (restoring) {
-            currentStatus.value.ensure();
-            return;
-        }
-        restoring = true;
-        const [last, saved, legacyPicked, savedState] = await Promise.all([
-            deps.recent.read(),
-            deps.drafts.read(NEW_DRAFT),
-            deps.pick.read(),
-            deps.draftState?.read() ?? Promise.resolve(null),
-            refresh(),
-        ]);
-        if (!runtimeDecided && isRuntime(savedState?.runtime)) draftRuntime.value = savedState.runtime;
-        if (!touched && typeof savedState?.draftScope === "string" && DRAFT_SCOPE_CHECK.test(savedState.draftScope)) {
-            draftScope = savedState.draftScope;
-        }
-        const nextPicks = {...draftPicks.value};
-        if (!pickDecided.codex) {
-            const storedCodex = savedState?.picks?.codex ?? legacyPicked;
-            if (storedCodex != null) nextPicks.codex = storedCodex;
-        }
-        if (!pickDecided.antigravity && savedState?.picks?.antigravity != null) {
-            nextPicks.antigravity = savedState.picks.antigravity;
-        }
-        draftPicks.value = nextPicks;
-        if (!touched) {
-            const matched = last === null ? undefined : chats.value.find((chat) => chat.id === last);
-            if (matched !== undefined) select(matched.id);
-            else if (saved !== null && saved !== "") {
-                adoptDraftScopeFromText(saved);
-                setDraft(saved);
-            }
-        }
-        currentStatus.value.ensure();
+    /** 一轮失败、一个字都没回：把那句话放回输入框，改好原因就能再发。用户已经在写别的时不动。 */
+    const giveBack = (): void => {
+        const target = open.value;
+        if (target === null || target.transcript.failure() === null || target.transcript.answered("last") || draftText !== "") return;
+        const said = target.transcript.messages().findLast((message) => message.kind === "user");
+        const value = said === undefined ? "" : textOfUserMessage(said);
+        if (value === "") return;
+        setDraft(value);
+        noteDraft(value);
     };
 
     return {
         ctx,
-        welcome,
         selected: selected as Readonly<ShallowRef<string | null>>,
-        draftRuntime: draftRuntime as Readonly<ShallowRef<ExternalRuntime>>,
         activeRuntime,
         list: {
-            items, query, showArchived, loading, error: listError,
-            scope: computed(() => (deps.project === null ? null : {value: scope.value})),
-            setScope: (value) => {
-                scope.value = value;
-            },
-            profiles: profileFilters,
-            toggleProfile,
+            loading, error: listError,
         },
         codex,
         antigravity,
         runtimes,
-        unread: computed(() => inScope.value.filter((chat) => chat.unread && !chat.archived && chat.id !== shown.value).length),
-        drawn,
         shown,
         setVisible(state) {
-            const entering = state.drawn && !drawn.value;
             drawn.value = state.drawn;
             watched.value = state.drawn && state.watched;
-            if (entering) void enter();
         },
         selectRuntime,
-        openFor,
-        runtimeOf,
         act,
+        items: chats,
+        picked: resolvedPick,
+        chosenEffort: computed(() => pick.value.effort),
+        problem,
+        failureTitle: (failure, engine = activeRuntime.value) => failureTitle(failure, engine),
+        failureMessage: (failure, engine = activeRuntime.value) => failureMessage(failure, engine),
+        fresh,
+        choose,
+        refresh,
+        async stash(files) {
+            if (files.length === 0) return {uris: [], drop: () => undefined};
+            const upload = deps.attachments?.upload;
+            if (upload === undefined) return null;
+            const place = makeDraftScope();
+            const saved = await Promise.all(files.map((file) => upload(place, file)));
+            const uris = saved.flatMap((entry) => (entry.ok ? [entry.value.uri] : []));
+            const drop = (): void => {
+                for (const target of new Set(uris).values()) {
+                    const found = draftTargetOfUri(target);
+                    if (found !== null) void deps.attachments?.removeDraft?.(found.scope, found.name);
+                }
+            };
+            if (uris.length === files.length) return {uris, drop};
+            drop();
+            return null;
+        },
+        adopt(chat, value) {
+            select(chat);
+            uploads.value = new Map();
+            setDraft(value);
+            noteDraft(value);
+        },
+        readDraft: (key) => deps.drafts.read(key),
+        writeDraft: (key, value) => deps.drafts.write(key, value),
+        begin(runtime, next, value) {
+            if (selected.value !== null) select(null);
+            else flushDraft();
+            uploads.value = new Map();
+            notice.value = null;
+            draftScope = makeDraftScope();
+            draftRuntime.value = runtime;
+            draftPicks.value = {...draftPicks.value, [runtime]: next};
+            setDraft(value);
+            noteDraft(value);
+        },
+        leave() {
+            if (selected.value !== null) select(null);
+            flushDraft();
+            setDraft("");
+            uploads.value = new Map();
+            notice.value = null;
+        },
+        forgetDraft: (key) => deps.drafts.write(key, ""),
+        draftText: () => draftText,
+        async archive(chat) {
+            await run(remote.archive({chat, archived: true}));
+            await refresh();
+        },
         async remove(chat) {
-            const result = await remote.remove({chat});
-            if (!result.ok) {
-                deps.notify(failed("externalChats.actionFailed", result.code));
-                return;
+            removing.add(chat);
+            try {
+                const result = await remote.remove({chat});
+                if (!result.ok) {
+                    deps.notify(failed("externalChats.actionFailed", result.code));
+                    return;
+                }
+                if (selected.value === chat) select(null);
+            } finally {
+                removing.delete(chat);
             }
-            if (selected.value === chat) select(null);
             await refresh();
         },
         async start(signal) {
@@ -1015,7 +979,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             effects.run(() => {
                 // 一轮收口：停止的等待结束。
                 watch(running, (since) => {
-                    if (since === null) stopRequestedAt.value = null;
+                    if (since !== null) return;
+                    stopRequestedAt.value = null;
+                    if (lane !== undefined && open.value?.state.value === "ready") giveBack();
                 });
                 // 眼前这场看到哪里了。在跑时不用报：没看过只按一轮结束算。
                 const seq = computed(() => (watched.value && running.value === null && open.value?.state.value === "ready" ? {chat: open.value.id, seq: open.value.version.value === 0 ? 0 : open.value.transcript.lastSeq()} : null));
@@ -1023,11 +989,18 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                     if (seq.value !== null && seq.value.seq > 0) void remote.seen(seq.value);
                 });
                 // 换了某个引擎的程序位置：问过该引擎的就接着问新的那个，设置页与对话里看到的一起变；没问过的不为这个去起子进程。
-                for (const engine of externalRuntimes) {
+                for (const engine of lane === undefined ? externalRuntimes : []) {
                     watch(() => executableOf(engine), () => {
                         if (runtimes[engine].asked()) void runtimes[engine].load();
                     });
                 }
+                // 登录好了、程序又能用了：上一轮因为它没成的不再拦着发送。额度不在此列，能登录不等于有额度。
+                // 没装、位置无效是核对本身就能断定的，通过一次就是好了；别的要看 `recovered`，否则每轮说完的自动刷新会把刚出的纸签收走。
+                watch(() => [activeRuntime.value, currentStatus.value.verified.value] as const, ([engine, passed], [lastEngine]) => {
+                    const failure = open.value?.transcript.failure() ?? null;
+                    if (engine !== lastEngine || passed === null || failure === null || failure.code === "usage-limit") return;
+                    if (passed.recovered || failure.code === "not-installed" || failure.code === "invalid-path") settledFailure.value = failure;
+                });
                 // 用时与列表的时间跟着走；没有画着、没有在跑时不走。
                 watch([drawn, running] as const, ([visible, since]) => {
                     cancelTick?.();

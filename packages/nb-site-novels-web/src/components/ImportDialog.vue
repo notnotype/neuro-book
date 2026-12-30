@@ -3,14 +3,14 @@ import {
     Badge,
     Button,
     Checkbox,
+    ChoiceGroup,
     ModalDialog,
     EmptyState,
     IconButton,
     Input,
-    SegmentedControl,
     Select,
 } from "@notnotype/nb-ui/components";
-import type {BadgeTone, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import type {BadgeTone, ChoiceGroupOption, ChoiceGroupValue} from "@notnotype/nb-ui/components";
 import {
     NOVELS_LIMITS,
     type ImportPreviewItem,
@@ -98,7 +98,7 @@ const includedWords = computed(() => includedRows.value.reduce((s, r) => s + r.w
 
 const over200Limit = computed(() => includedCount.value > NOVELS_LIMITS.importMaxDirectPublishChapters);
 
-const initialStatusOptions = computed(() => [
+const initialStatusOptions = computed<ChoiceGroupOption[]>(() => [
     {value: "draft", label: "先存草稿"},
     {
         value: "published",
@@ -169,7 +169,7 @@ function splitGarbledSegments(text: string): Array<{text: string; garbled: boole
     return parts.map((seg) => ({text: seg, garbled: seg.startsWith("\uFFFD")}));
 }
 
-function onInitialStatusUpdate(v: SegmentedControlValue): void {
+function onInitialStatusUpdate(v: ChoiceGroupValue): void {
     if (v === "draft" || (v === "published" && !over200Limit.value)) {
         initialStatus.value = v;
     }
@@ -638,7 +638,7 @@ watch(
                                 aria-label="目标分卷"
                             />
                         </div>
-                        <SegmentedControl
+                        <ChoiceGroup
                             :model-value="initialStatus"
                             :options="initialStatusOptions"
                             size="sm"
@@ -713,7 +713,6 @@ watch(
 .nid-top-rail--warning {
     background: var(--status-warning-bg);
     border-bottom-color: var(--status-warning-border);
-    box-shadow: inset 3px 0 0 var(--status-warning);
     color: var(--text-main);
 }
 
@@ -1039,7 +1038,7 @@ watch(
 .nid-footer--danger {
     padding: 6px 10px;
     background: var(--status-danger-bg);
-    box-shadow: inset 3px 0 0 var(--status-danger);
+    border: 1px solid var(--status-danger-border);
 }
 
 .nid-footer__conflict {

@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "item231-verify",
+    "answerId": "20261230T073042349Z-e1875361",
+    "artifactVersion": 3,
+    "contentHash": "5c66f29ffe73a902fca452b3c27b122306d639caa01a29e2d12360bbdf0054a2",
+    "submittedAt": "2026-12-30T07:30:41.820Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "item231-merge-v2": "merge"
+    },
+    "comments": {},
+    "note": null
+}

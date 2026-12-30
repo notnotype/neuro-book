@@ -1,4 +1,7 @@
 {
+    "hosts": {
+        "label": "Hosted by {{name}}"
+    },
     "settings": {
         "statusLine": {
             "title": "Conversation status bar",
@@ -173,6 +176,10 @@
                     "title": "Eclipse"
                 }
             }
+        },
+        "thinkingAuraLush": {
+            "title": "Lush starlight at high thinking levels",
+            "description": "At High, Extra high and Max, starlight spreads across the whole model picker. When off, the list area stays clear and easy to read"
         }
     },
     "settingsSections": {
@@ -209,7 +216,7 @@
                 "resume": "sending paused messages when you continue",
                 "subagents": "sub-agent depth, sub-agents per session, delegation",
                 "jobs": "running jobs, background jobs, move commands to the background",
-                "thinkingStyle": "thinking, starry sky, animation style"
+                "thinkingStyle": "thinking, starry sky, animation style, lush starlight"
             }
         }
     },
@@ -292,7 +299,38 @@
                 "bodyRole": "The model chosen for “{{role}}” needs you to sign in to {{provider}}.",
                 "bodyModel": "{{model}} needs you to sign in to {{provider}}.",
                 "action": "Sign in"
-            }
+            },
+            "signInExpired": {
+                "title": "{{provider}} sign-in expired",
+                "bodyRole": "The model chosen for “{{role}}” needs you to sign in to {{provider}} again.",
+                "bodyModel": "{{model}} needs you to sign in to {{provider}} again.",
+                "runtimeBody": "Sign in again and click “Fixed, continue”, or switch models below.",
+                "action": "Sign in again"
+            },
+            "modelDisabled": {
+                "title": "Model {{model}} is turned off",
+                "body": "Turn this model back on, or switch to another model below.",
+                "action": "Turn back on"
+            },
+            "providerRemoved": {
+                "title": "Provider “{{provider}}” was removed",
+                "body": "Choose another available model, or manage providers in settings.",
+                "action": "Manage providers"
+            },
+            "keyRejected": {
+                "titleStatus": "{{provider}} rejected the API key ({{status}})",
+                "title": "{{provider}} API key is invalid or rejected",
+                "titleGeneric": "The current model service rejected the API key",
+                "body": "Update the key and click “Fixed, continue”, or switch models below.",
+                "action": "Update key"
+            },
+            "quotaExhausted": {
+                "title": "{{provider}} quota or balance is used up",
+                "titleGeneric": "The current model service quota or balance is used up",
+                "body": "Top up and click “Fixed, continue”, or switch models below.",
+                "action": "Check provider"
+            },
+            "dismissFault": "Fixed, continue"
         },
         "mode": {
             "unknown": "No such mode. Options: {{options}}",
@@ -556,6 +594,15 @@
             "expand": "Expand {{name}}"
         },
         "messages": {
+            "newChat": "New chat",
+            "quickSwitch": "Quick switch bots",
+            "float": "Open in Window",
+            "maximize": "Maximize",
+            "restore": "Restore",
+            "floatSidebarTitle": "Bots & Chats",
+            "openRoster": "Show bots list",
+            "closeRoster": "Hide bots list",
+            "dockToRight": "Dock to right sidebar",
             "noModel": {
                 "title": "Ready to write",
                 "body": "Connect an AI model and\n{{name}} can talk through the plot and read your pages.",
@@ -583,7 +630,6 @@
             "status": {
                 "waitingOne": "Needs your OK: {{title}}",
                 "waitingMany": "Needs your OK on {{count}}",
-                "waitingSelf": "Needs your OK",
                 "runningMany": "Working on {{count}} things",
                 "replying": "Replying…"
             }
@@ -605,7 +651,8 @@
         "delegates": {
             "chat": "Chat",
             "delegates": "Delegated",
-            "files": "Memory & Files",
+            "files": "Memory",
+            "filesTitle": "Memory & Files",
             "switch": "Chat and delegated work",
             "failed": "Could not load the delegated work ({{code}})."
         },
@@ -682,8 +729,6 @@
         },
         "dispatch": {
             "untitled": "Untitled task",
-            "own": "Started by you",
-            "groupFailed": "Couldn't load the sent-out tasks",
             "line": {
                 "pending": "Needs your OK: {{what}}",
                 "pendingQuestion": "Asking you: {{what}}",
@@ -784,13 +829,18 @@
     },
     "views": {
         "conversation": {
-            "title": "Messages"
+            "title": "Chat"
         },
         "session-groups": {
-            "title": "Sessions"
+            "title": "Other Sessions"
         },
-        "external-chats": {
-            "title": "External Agents"
+        "bot-sessions": {
+            "title": "Bot Chats"
+        }
+    },
+    "viewContainers": {
+        "sessions-hub": {
+            "title": "Sessions"
         }
     },
     "editorPages": {
@@ -1466,13 +1516,6 @@
         }
     },
     "externalChats": {
-        "welcome": "Chat with {{agent}}",
-        "runtimeSwitch": "Choose external agent",
-        "starters": {
-            "read": "Read the latest chapter and comment on its pacing",
-            "fix": "Find inconsistencies in the latest chapter",
-            "list": "List the foreshadowing in this book that hasn't paid off yet"
-        },
         "loadFailed": "This conversation could not be loaded",
         "listFailed": "The conversation list could not be loaded ({{code}})",
         "sendFailed": "Not sent ({{code}})",
@@ -1497,7 +1540,6 @@
         "remove": "Delete",
         "retry": "Try again",
         "guide": "Installation guide",
-        "locate": "Set program location",
         "approval": {
             "expired": "Not approved in time, so it did not run",
             "disabled": "External agent calls are turned off, so it did not run"
@@ -1547,6 +1589,10 @@
                 "title": "This engine or model can't view images",
                 "message": "Pick a model that supports images, or remove the images before sending."
             },
+            "persona-unavailable": {
+                "title": "Couldn't bring along the bot's persona and memory",
+                "message": "This message was not sent to {{agent}}. Check that the bot still exists, update {{agent}}, then try again."
+            },
             "project-unavailable": {
                 "title": "The work folder for this conversation wasn't found",
                 "message": "The folder is no longer there. Update its location on the bookshelf and try again, or start a new conversation."
@@ -1558,11 +1604,8 @@
         },
         "resetsAt": "It resets at {{time}}.",
         "usage": {
-            "title": "{{agent}} usage",
-            "refresh": "Refresh usage",
             "loading": "Loading usage",
             "updatedAt": "Updated {{time}}",
-            "used": "{{percent}}% used",
             "none": "{{agent}} didn't report any limits for this account",
             "failed": "Couldn't load your usage. Refresh to try again",
             "window": {
@@ -1581,6 +1624,78 @@
             },
             "noneApiKey": "API keys are billed by usage; there are no plan limits",
             "noneGcp": "Google Cloud is billed by usage; there are no plan limits"
+        },
+        "noSession": "The new chat was not created. Send it again.",
+        "picker": {
+            "included": "Included in plan",
+            "ownConfig": "Use {{agent}}'s own settings",
+            "loggingIn": "Sign in on the page that opened. This updates when you finish.",
+            "loading": "Getting models",
+            "installing": "Check again once it is installed",
+            "notInstalled": "{{agent}} was not found on this computer",
+            "notLoggedIn": "Signed out, or the sign-in expired",
+            "usedUp": "Out of usage",
+            "usedUpUntil": "Out of usage until {{time}}",
+            "allOff": "Every model is turned off",
+            "noCatalog": "No model list yet",
+            "loginHint": "Sign in to continue. What you wrote is still here.",
+            "disabledHint": "Turn it on in Settings to keep chatting.",
+            "orSwitch": " Or switch models below and send again.",
+            "filesStay": "External agents only take images. Remove the other files from your draft, then switch.",
+            "imageStays": "The images in your draft could not be moved, so the model was not switched. Try again.",
+            "stillUploading": "Images are still uploading. Switch when they finish.",
+            "action": {
+                "install": "Install",
+                "retry": "Try again",
+                "recheck": "Check again",
+                "login": "Sign in",
+                "usage": "See usage",
+                "manage": "Settings"
+            }
+        },
+        "handoff": {
+            "tagBuiltin": "your provider",
+            "tagExternal": "external agent",
+            "tagBot": "still {{name}}",
+            "noteBuiltin": "Every earlier message, reply and image comes along. Switch back any time.",
+            "noteExternal": "The record stays here and a summary goes along. Switch back any time.",
+            "noteExternalBot": "{{name}}'s persona, memory and record stay here; a summary goes along. Switch back any time.",
+            "running": "{{name}} is still replying",
+            "approval": "Something is waiting for your approval",
+            "settling": {
+                "running": "Stopping this reply…",
+                "approval": "Withdrawing the request; no files change…"
+            },
+            "stage": {
+                "draft": "Bringing your draft along…",
+                "checking": "Checking {{model}}…",
+                "digest": "Summarizing the conversation…",
+                "importing": "Moving the conversation over…",
+                "creating": "Opening a session for {{model}}…"
+            },
+            "checkConnection": "Check connection",
+            "disabled": {
+                "title": "{{agent}} is turned off",
+                "reason": "Turn it on in Settings, then switch.",
+                "enable": "Turn on in Settings"
+            },
+            "noImages": "This model can't see images. Pick one that can, or remove the images from your draft",
+            "traceNote": "Summary carried over; the earlier record stays in place",
+            "traceNoteBot": "Summary carried over; persona and memory stay in place",
+            "failed": {
+                "title": "Couldn't switch",
+                "unreachable": "NeuroBook didn't respond.",
+                "busy": "This conversation is being switched somewhere else. Try again when that finishes.",
+                "running": "The conversation started up again. Switch when this reply is done.",
+                "queued": "Some messages are still waiting to be sent. Send or remove them first.",
+                "changed": "New content arrived while the summary was being made.",
+                "session-gone": "This conversation can no longer be opened.",
+                "archived": "This conversation is archived. Restore it, then switch.",
+                "builtin-model": "This model isn't available right now. Check its provider and key.",
+                "import-failed": "The earlier conversation couldn't be moved over.",
+                "write-failed": "Couldn't write to disk. Check free space and folder permissions.",
+                "agent-stopping": "NeuroBook is shutting down."
+            }
         }
     },
     "externalUsage": {
@@ -1631,8 +1746,7 @@
             "meta": "From connected providers or another ready external agent",
             "builtinOrigin": "{{provider}} · Connected provider",
             "externalOrigin": "Local external agent · Available",
-            "openRoles": "Set in Default Models",
-            "openExternalChat": "Open chat"
+            "useNow": "Use now"
         }
     },
     "externalQuota": {

@@ -758,7 +758,6 @@
     },
     "revisions": {
         "label": "改动记录",
-        "meta": "{{by}} · {{time}}",
         "values": "{{count}} 处值变了",
         "noImpact": "没有带来别的变化",
         "separator": "，",

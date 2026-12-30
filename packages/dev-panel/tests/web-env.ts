@@ -14,7 +14,7 @@ export type FetchCall = {url: string; method: string; body: unknown; aborted: ()
 export type Reply = {status?: number; data?: unknown; errors?: Array<{code: string; message: string; details?: Record<string, unknown>}>; instance?: string; revisions?: Record<string, number>; raw?: string; wait?: Promise<unknown>};
 type Handler = (call: FetchCall) => Reply | undefined;
 
-const REVISIONS = {records: 1, activity: 1, sessions: 1, notify: 1, github: 1};
+const REVISIONS = {records: 1, activity: 1, sessions: 1, notify: 1, github: 1, now: 1};
 
 type Listener = (event: {type: string; data?: unknown; code?: number; reason?: string}) => void;
 

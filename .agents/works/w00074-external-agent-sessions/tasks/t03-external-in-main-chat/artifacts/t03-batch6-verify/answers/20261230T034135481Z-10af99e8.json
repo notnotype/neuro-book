@@ -1,0 +1,32 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "t03-batch6-verify",
+    "answerId": "20261230T034135481Z-10af99e8",
+    "artifactVersion": 3,
+    "contentHash": "92971ed3cacf097894a45ac0346537f91f6d2d6891d1437f5890f9b4469e141b",
+    "submittedAt": "2026-12-30T03:41:35.186Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t03-b6-merge-v2": "revise"
+    },
+    "comments": {
+        "t03-b6-merge-v2": "结构没有太大问题，就是太丑了。 [图 1]"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261230T034135481Z-10af99e8/1.png",
+            "questionId": "t03-b6-merge-v2",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 59219,
+            "width": 512,
+            "height": 965
+        }
+    ]
+}

@@ -21,8 +21,8 @@ import {createWindowPlugins} from "nbook/web/host/window-plugins";
 
 import {viewsPoint, WORKBENCH_VIEWS_POINT} from "../../shared/views";
 import type {ViewDeclaration} from "../../shared/views";
-import {VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL} from "../../shared/contracts";
-import type {ViewRailBounds} from "../../shared/contracts";
+import {VIEW_ENTRY, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL} from "../../shared/contracts";
+import type {ViewEntryFace, ViewRailBounds} from "../../shared/contracts";
 import type {ViewImplementation} from "../contracts";
 import {regionContainers} from "../state/containers";
 import {defaultLayoutDoc} from "../state/default-tree";
@@ -78,6 +78,8 @@ interface ContributorControl {
     ownHead?: {readonly band: number};
     /** 实现声明的视图段（输出 21）。 */
     rail?: unknown;
+    /** 右栏顶头里的样子（输出 27）。 */
+    entry?: () => ViewEntryFace;
 }
 
 const Sample = defineComponent({name: "SampleView", render: () => null});
@@ -95,7 +97,7 @@ function contributor(id: string, views: ReadonlyArray<string>, control: Contribu
                 if (control.fail) throw new Error("样例入口按开关激活失败");
                 control.context = context;
                 const badge = control.badge;
-                const implementation: ViewImplementation = {load: () => control.load(), ...(badge === undefined ? {} : {badge: () => badge()}), ...(control.titleSuffix === undefined ? {} : {titleSuffix: control.titleSuffix}), ...(control.head === true ? {[VIEW_HEAD]: true as const} : {}), ...(control.ownHead === undefined ? {} : {[VIEW_OWN_HEAD]: control.ownHead}), ...(control.rail === undefined ? {} : {[VIEW_RAIL]: control.rail as ViewRailBounds})};
+                const implementation: ViewImplementation = {load: () => control.load(), ...(badge === undefined ? {} : {badge: () => badge()}), ...(control.titleSuffix === undefined ? {} : {titleSuffix: control.titleSuffix}), ...(control.head === true ? {[VIEW_HEAD]: true as const} : {}), ...(control.ownHead === undefined ? {} : {[VIEW_OWN_HEAD]: control.ownHead}), ...(control.rail === undefined ? {} : {[VIEW_RAIL]: control.rail as ViewRailBounds}), ...(control.entry === undefined ? {} : {[VIEW_ENTRY]: control.entry})};
                 return {contributions: {[WORKBENCH_VIEWS_POINT]: Object.fromEntries(views.map((view) => [view, implementation]))}};
             },
             ...extra,
@@ -157,6 +159,28 @@ describe("视图注册表", () => {
         expect(owner.reports.filter((report) => report.includes("badge()"))).toHaveLength(1);
         expect(loads).toBe(0);
         expect(registry.badge("test.missing")).toBeNull();
+    });
+
+    it("右栏顶头里的样子：不加载视图就能读、随贡献方的状态重算；抛错按没声明并只记一次诊断；第三方视图读得出是哪个插件的（views.md 输出 27）", async () => {
+        const waiting = shallowRef(1);
+        let broken = false;
+        const {registry, owner} = await start([
+            contributor("test.entry", ["test.entry.view"], control({entry: () => {
+                if (broken) throw new Error("entry failed");
+                return {title: "星璃", waiting: waiting.value};
+            }})),
+            contributor("test.plain", ["test.plain.view"], control()),
+        ]);
+        const shown = computed(() => registry.entryOf("test.entry.view"));
+        expect(shown.value).toEqual({title: "星璃", waiting: 1});
+        waiting.value = 3;
+        expect(shown.value?.waiting).toBe(3);
+        broken = true;
+        expect(registry.entryOf("test.entry.view")).toBeNull();
+        expect(registry.entryOf("test.entry.view")).toBeNull();
+        expect(owner.reports.filter((report) => report.includes("entry face failed"))).toHaveLength(1);
+        expect([registry.entryOf("test.plain.view"), registry.entryOf("test.missing")]).toEqual([null, null]);
+        expect([registry.pluginOf("test.plain.view"), registry.pluginOf("test.missing")]).toEqual(["test.plain", null]);
     });
 
     it("标题后的文字：不加载视图就能读、随贡献方的状态重算；不是文字的、抛错的按没有（views.md 输出 17）", async () => {

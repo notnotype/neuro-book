@@ -10,8 +10,8 @@ AI 扫榜系统（`nbook.radar`）统一数据驱动融合看板根视图：以�
 
 ## 布局
 
-根容器填满宿主编辑页、独立全屏叠层或 Component Lab 画布（`h-full w-full flex flex-col overflow-hidden`），通过 `ResizeObserver` 监听自身容器宽度（而非浏览器整窗宽度）：
-1. **宽容器双栏态（`≥ 1040px`）**：主岛（顶栏刊头 → 一尺一图双联 → 复合筛选榜单表）与右侧单书伴读岛经 `@notnotype/nb-layout/vue` 可折叠 `Splitter` 左右并排；收起伴读岛后右缘保留展开入口。
+根容器填满宿主编辑页、独立全屏叠层或 Component Lab 画布（`h-full w-full flex flex-col overflow-hidden`）：挂在编辑区标签页时（`overlayMode = false`）底色统一消费与正文一致的洁净纸面 `--panel-surface`，刊头下方以发丝线分隔，主表与伴读栏靠可折叠发丝线平铺分栏，避免浮岛套浮岛与白标签下灰底断层；作为无作品书架全屏叠层挂载时（`overlayMode = true`）铺在案台底 `--bg-main` 上，主岛与伴读岛各自以 `--bg-panel` 圆角纸岛浮起，四周与中缝为 `--shell-gap`。通过 `ResizeObserver` 监听自身容器宽度（而非浏览器整窗宽度）：
+1. **宽容器双栏态（`≥ 1040px`）**：顶栏刊头通栏；下方主岛（`RadarBoardBar` → 双联画布 → 复合筛选榜单表）与右侧单书伴读岛经 `@notnotype/nb-layout/vue` 可折叠 `Splitter` 左右并排；收起伴读岛后，展开入口在 `RadarBoardBar` 行尾。
 2. **中宽防四栏挤压抽屉态（`640px .. 1039px`）**：当工作台同时打开左文件树与右 Agent 对话栏使看板变窄时，主岛保持 100% 宽度，单书伴读岛平滑转为看板容器内的右侧叠层滑出抽屉，杜绝四栏挤压主表书名。
 3. **窄屏双页导航态（`< 640px`，覆盖 `600px` 与 `390×844`）**：自动切换为「榜单列表 ↔ 单书案卷」单栏双页，列表切换为零横向溢出双行条目；从案卷点击返回时原位恢复列表纵向滚动偏移与触发行键盘焦点。
 

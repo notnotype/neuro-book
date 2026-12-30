@@ -33,4 +33,4 @@ type AgentChainSummaryEmits = {
 };
 ```
 
-没有插槽和 expose。未声明的 attribute、`class` 与 `style` 落到根按钮。
+默认插槽是摘要的文字，缺省写 `label`（整轮摘要用它让“N 次模型调用”在窄栏里先省）；没有 expose。未声明的 attribute、`class` 与 `style` 落到根按钮。

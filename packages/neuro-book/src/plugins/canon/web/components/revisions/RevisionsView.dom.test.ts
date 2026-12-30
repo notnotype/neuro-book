@@ -14,9 +14,9 @@ const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs});
 const global = {provide: provideText(port)};
 
 const rows: RevisionRow[] = [
-    {id: "r3", title: "调整章序", meta: "作者 · 2026-11-13 14:05", summary: "没有带来别的变化", notRevertable: true, note: "调整章序的改动不能还原"},
-    {id: "r2", title: "改存款", meta: "Agent · 2026-11-13 14:03", summary: "1 处值变了，少了 1 条待处理", notRevertable: false, note: ""},
-    {id: "r1", title: "新建“星瑕”", meta: "作者 · 2026-11-13 14:01", summary: "没有带来别的变化", notRevertable: false, note: "后面有 1 次改动依赖它"},
+    {id: "r3", title: "调整章序", writer: "author", by: "作者", time: "2026-11-13 14:05", summary: "没有带来别的变化", notRevertable: true, note: "调整章序的改动不能还原"},
+    {id: "r2", title: "改存款", writer: "agent", by: "Agent", time: "2026-11-13 14:03", summary: "1 处值变了，少了 1 条待处理", notRevertable: false, note: ""},
+    {id: "r1", title: "新建“星瑕”", writer: "author", by: "作者", time: "2026-11-13 14:01", summary: "没有带来别的变化", notRevertable: false, note: "后面有 1 次改动依赖它"},
 ];
 const filters = {chapters: [{value: ALL, label: "全部章"}], writers: [{value: ALL, label: "全部写入者"}], chapter: ALL, writer: ALL};
 
@@ -30,7 +30,11 @@ describe("RevisionsView", () => {
     it("一行写标题、谁、什么时候与摘要；“查看详情”“还原”发出修订 id；章序调整不能还原、写原因；有依赖的写一句、照样能点", async () => {
         const wrapper = mount(RevisionsView, {props: {status: "normal", rows, ...filters}, global});
         expect(wrapper.findAll("[data-revision-title]").map((title) => title.text())).toEqual(["调整章序", "改存款", "新建“星瑕”"]);
-        expect(rowOf(wrapper, "r2").get("[data-revision-meta]").text()).toBe("Agent · 2026-11-13 14:03 · 1 处值变了，少了 1 条待处理");
+        expect(rowOf(wrapper, "r2").get("[data-revision-meta]").text()).toBe("Agent·2026-11-13 14:03");
+        expect(rowOf(wrapper, "r2").get("[data-revision-summary]").text()).toBe("1 处值变了，少了 1 条待处理");
+        // 行首的标记写出是哪一种写入者，不只靠图形分辨。
+        expect(rowOf(wrapper, "r2").get("[role='img']").attributes("aria-label")).toBe("Agent");
+        expect(rowOf(wrapper, "r3").get("[role='img']").attributes("aria-label")).toBe("作者");
 
         expect(rowOf(wrapper, "r3").get("[data-revision-revert]").attributes("disabled")).toBeDefined();
         expect(rowOf(wrapper, "r3").get("[data-revision-note]").text()).toBe("调整章序的改动不能还原");

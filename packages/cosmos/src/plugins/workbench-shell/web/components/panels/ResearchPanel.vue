@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, watch} from "vue";
 
-import {Button, IconButton, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Button, IconButton, Textarea, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {ViewSwitchOption, ViewSwitchValue} from "@notnotype/nb-ui/components";
 
 import {MEMORY_FILES} from "../../state/memory-editor";
 import type {MemoryEditor, MemoryFileName} from "../../state/memory-editor";
@@ -25,10 +26,14 @@ const emit = defineEmits<{
 const text = useCosmosText();
 
 const tab = ref<"chat" | "memory">("chat");
-const tabs = computed(() => [
-    {value: "chat", label: text.t("research.chat")},
-    {value: "memory", label: props.editor.dirty.value ? `${text.t("research.memory")} •` : text.t("research.memory")},
+const tabs = computed<readonly ViewSwitchOption[]>(() => [
+    {value: "chat", label: text.t("research.chat"), iconClass: "i-lucide-message-square"},
+    {value: "memory", label: props.editor.dirty.value ? `${text.t("research.memory")} •` : text.t("research.memory"), iconClass: "i-lucide-folder-open"},
 ]);
+
+function selectTab(value: ViewSwitchValue): void {
+    if (value === "chat" || value === "memory") tab.value = value;
+}
 const transcript = ref<HTMLElement | null>(null);
 
 watch(() => props.session.messages.value.length, async () => {
@@ -83,7 +88,7 @@ function onEnter(event: KeyboardEvent): void {
             <h2 class="cosmos-serif mr-auto text-base">{{ text.t("research.title") }}</h2>
             <IconButton size="sm" icon-class="i-lucide-x" :title="text.t('research.close')" data-cosmos-research-close @click="emit('close')" />
         </header>
-        <SegmentedControl v-model="tab" size="sm" variant="raised" full-width :options="tabs" :aria-label="text.t('research.tabs')" />
+        <ViewSwitch :model-value="tab" size="sm" full-width :options="tabs" :aria-label="text.t('research.tabs')" @update:model-value="selectTab" />
 
         <template v-if="tab === 'chat'">
             <div ref="transcript" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto" aria-live="polite">

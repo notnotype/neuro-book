@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import {computed, ref} from "vue";
 
-import type {BoardWorkRowView, InlineSparklinePoint, MetricDescriptor, SerialStatus} from "@notnotype/nb-radar/contracts";
+import type {BoardWorkRowView, MetricDescriptor, SerialStatus} from "@notnotype/nb-radar/contracts";
 import {
     Button,
     Checkbox,
     IconButton,
     Input,
     Popover,
-    SegmentedControl,
     Select,
     Switch,
     TagInput,
     Tooltip,
-    type SegmentedControlOption,
+    ViewSwitch,
     type SelectOption,
+    type ViewSwitchOption,
 } from "@notnotype/nb-ui/components";
 
 import type {RadarDashboardController, WordSegmentKey} from "../dashboard-controller";
@@ -28,6 +28,7 @@ import {
     resolveMetricLabel,
 } from "../formatters";
 import {useRadarText} from "../text";
+import {buildSparklinePath} from "./RadarWorksTable";
 
 defineOptions({name: "RadarWorksTable"});
 
@@ -68,7 +69,7 @@ defineExpose({
     focusWorkRow,
 });
 
-const wordOptions = computed<SegmentedControlOption[]>(() => [
+const wordOptions = computed<ViewSwitchOption[]>(() => [
     {value: "all", label: t("table.wordsAll")},
     {value: "seedling", label: t("table.wordsSeedling")},
     {value: "growing", label: t("table.wordsGrowing")},
@@ -117,6 +118,17 @@ const activeFilterChips = computed(() => {
     }
     if (filter.keyword.trim() !== "") add("keyword", t("table.chipKeyword", {keyword: filter.keyword.trim()}), update({keyword: ""}));
     return chips;
+});
+
+/** 收在“更多筛选”里的条件有几类在起作用。 */
+const secondaryFilterCount = computed(() => {
+    const {filter} = props.controller;
+    return [
+        filter.serialStatus !== "",
+        filter.updatedWithinDays !== 0,
+        filter.onlyWithSampledChapters,
+        filter.tagsAll.length > 0 || filter.tagsExclude.length > 0,
+    ].filter(Boolean).length;
 });
 
 const literal = computed(() => props.controller.overviewData.value?.literalSnapshot ?? null);
@@ -182,11 +194,6 @@ function deltaDisplayOf(row: BoardWorkRowView): {readonly text: string; readonly
             : "";
         return {text: `${resetLabel}${rk}`, tone: "reset"};
     }
-    if (row.rankDelta !== null && row.rankDelta !== 0) {
-        return row.rankDelta > 0
-            ? {text: `▲${row.rankDelta}`, tone: "up"}
-            : {text: `▼${Math.abs(row.rankDelta)}`, tone: "down"};
-    }
     if (row.metricDeltaPct !== null && Number.isFinite(row.metricDeltaPct)) {
         const pct = row.metricDeltaPct;
         if (Math.abs(pct) >= 0.1) {
@@ -197,87 +204,32 @@ function deltaDisplayOf(row: BoardWorkRowView): {readonly text: string; readonly
             };
         }
     }
+    if (row.rankDelta !== null && row.rankDelta !== 0) {
+        return row.rankDelta > 0
+            ? {text: `▲${row.rankDelta}`, tone: "up"}
+            : {text: `▼${Math.abs(row.rankDelta)}`, tone: "down"};
+    }
     return {text: "—", tone: "neutral"};
 }
 
-function daysBetweenDates(a: string, b: string): number {
-    const msA = Date.parse(`${a}T00:00:00Z`);
-    const msB = Date.parse(`${b}T00:00:00Z`);
-    if (Number.isNaN(msA) || Number.isNaN(msB)) return 1;
-    return Math.round((msB - msA) / 86_400_000);
+/** 单榜名次补成两位，一列数字对得齐。 */
+function rankText(rank: number): string {
+    return String(rank).padStart(2, "0");
 }
 
-/** 56×18 行内迷你走势线 SVG 路径：rank 轴 `#1` 在顶，metric 轴大值在顶；缺失值或跨 >1 日断口立即以 `M` 断开。 */
-function buildSparklinePath(points: readonly InlineSparklinePoint[], axis: "rank" | "metric"): string | null {
-    if (points.length < 2) return null;
-    const rawValues = points.map((pt) => (axis === "rank" ? pt.rankPos : pt.metricValue));
-    const numericVals = rawValues.filter((v): v is number => v !== null && Number.isFinite(v));
-    if (numericVals.length < 2) return null;
+/** 名次下方的升降；换榜期与新入榜都不画成持平。 */
+function rankMoveOf(row: BoardWorkRowView): {readonly text: string; readonly tone: "up" | "down" | "flat"} | null {
+    if (!trendAvailable.value || row.periodResetCrossed || row.rankDelta === null) return null;
+    if (row.rankDelta === 0) return {text: "—", tone: "flat"};
+    return row.rankDelta > 0
+        ? {text: `▲${row.rankDelta}`, tone: "up"}
+        : {text: `▼${Math.abs(row.rankDelta)}`, tone: "down"};
+}
 
-    let minV = Number.POSITIVE_INFINITY;
-    let maxV = Number.NEGATIVE_INFINITY;
-    for (const v of numericVals) {
-        if (v < minV) minV = v;
-        if (v > maxV) maxV = v;
-    }
-    const span = maxV - minV;
-    const W = 56;
-    const H = 16;
-    const pad = 2;
-
-    const firstMs = Date.parse(`${points[0]!.date}T00:00:00Z`);
-    const lastMs = Date.parse(`${points[points.length - 1]!.date}T00:00:00Z`);
-    const useTimeAxis = !Number.isNaN(firstMs) && !Number.isNaN(lastMs) && lastMs > firstMs;
-    const totalIdx = Math.max(1, points.length - 1);
-
-    const runs: Array<Array<{readonly x: number; readonly y: number}>> = [];
-    let currentRun: Array<{readonly x: number; readonly y: number}> = [];
-    let prevDate: string | null = null;
-
-    points.forEach((pt, idx) => {
-        const val = rawValues[idx] ?? null;
-        if (val === null || !Number.isFinite(val)) {
-            if (currentRun.length > 0) {
-                runs.push(currentRun);
-                currentRun = [];
-            }
-            prevDate = null;
-            return;
-        }
-        const ptMs = Date.parse(`${pt.date}T00:00:00Z`);
-        const ratioX = useTimeAxis && !Number.isNaN(ptMs)
-            ? (ptMs - firstMs) / (lastMs - firstMs)
-            : idx / totalIdx;
-        const x = Number((pad + Math.min(1, Math.max(0, ratioX)) * (W - pad * 2)).toFixed(1));
-        let norm = span === 0 ? 0.5 : (val - minV) / span;
-        // 名次越小越靠顶（#1 在顶），热度越大越靠顶
-        if (axis === "rank") norm = 1 - norm;
-        const y = Number((H - pad - norm * (H - pad * 2)).toFixed(1));
-
-        if (prevDate !== null && daysBetweenDates(prevDate, pt.date) > 1) {
-            if (currentRun.length > 0) {
-                runs.push(currentRun);
-            }
-            currentRun = [{x, y}];
-        } else {
-            currentRun.push({x, y});
-        }
-        prevDate = pt.date;
-    });
-    if (currentRun.length > 0) {
-        runs.push(currentRun);
-    }
-    if (runs.length === 0) return null;
-
-    return runs
-        .map((run) => {
-            if (run.length === 1) {
-                const p = run[0]!;
-                return `M ${p.x} ${p.y} L ${p.x} ${p.y}`;
-            }
-            return run.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
-        })
-        .join(" ");
+function rowMetaText(row: BoardWorkRowView): string {
+    const author = row.authorTier ? `${row.author}（${row.authorTier}）` : row.author;
+    const genre = [row.mainCategory, row.subCategory].filter(Boolean).join(" / ");
+    return [author, genre, row.tags.slice(0, 3).join("、")].filter(Boolean).join(" · ");
 }
 
 const visibleColumns = computed(() =>
@@ -291,6 +243,17 @@ const visibleColumns = computed(() =>
         };
     }),
 );
+
+function ariaSortOf(field: string): "ascending" | "descending" | "none" {
+    if (props.controller.filter.sortField !== field) return "none";
+    return props.controller.filter.sortDir === "asc" ? "ascending" : "descending";
+}
+
+function moveClass(tone: "up" | "down" | "flat"): string {
+    if (tone === "up") return "text-[var(--status-success)]";
+    if (tone === "down") return "text-[var(--status-danger)]";
+    return "text-[var(--text-muted)]";
+}
 
 const rowViewModels = computed(() => {
     const cols = visibleColumns.value;
@@ -306,8 +269,8 @@ const rowViewModels = computed(() => {
         const delta = deltaDisplayOf(row);
         const sparkPath = trendAvailable.value ? buildSparklinePath(row.sparkline, row.sparklineAxis) : null;
         const sparkAxisTitle = row.sparklineAxis === "rank"
-            ? t("table.sparkAxisRank")
-            : t("table.sparkAxisMetric");
+            ? t("table.sparkAxisRankHint")
+            : t("table.sparkAxisMetricHint");
         const cells = cols.map((col) => {
             const separated = hasSeparatedLastValidHeat(row, col.desc);
             const valueText = separated ? dash : cellMetricValueOf(row, col.desc);
@@ -316,6 +279,7 @@ const rowViewModels = computed(() => {
                 separated,
                 valueText,
                 isMissing: valueText === dash,
+                unit: col.unit,
                 lastValidText: separated ? formatLastValidHeat(row, col.desc) : "",
             };
         });
@@ -328,6 +292,8 @@ const rowViewModels = computed(() => {
                 ? t("table.dailyWords", {words: Math.round(row.dailyWordsAvg).toLocaleString("en-US")})
                 : "",
             delta,
+            move: rankMoveOf(row),
+            metaText: rowMetaText(row),
             sparkPath,
             sparkAxisTitle,
             cells,
@@ -341,9 +307,11 @@ const sparkAxisCaption = computed(() => {
             .filter((vm) => vm.sparkPath !== null)
             .map((vm) => vm.row.sparklineAxis),
     );
-    if (axes.size === 0) return "";
-    if (axes.size > 1) return t("table.sparkAxisMixed");
-    return axes.has("rank") ? t("table.sparkAxisRank") : t("table.sparkAxisMetric");
+    if (axes.size === 0) return {label: t("table.colTrendSpark"), hint: undefined};
+    if (axes.size > 1) return {label: t("table.colTrendSpark"), hint: t("table.sparkAxisMixed")};
+    return axes.has("rank")
+        ? {label: t("table.sparkAxisRank"), hint: t("table.sparkAxisRankHint")}
+        : {label: t("table.sparkAxisMetric"), hint: t("table.sparkAxisMetricHint")};
 });
 
 async function handleSavePreset(): Promise<void> {
@@ -355,11 +323,11 @@ async function handleSavePreset(): Promise<void> {
 </script>
 
 <template>
-    <div class="flex min-h-0 flex-1 flex-col bg-[var(--bg-panel)]">
+    <div class="@container flex min-h-0 flex-1 flex-col border-t border-[var(--divider)]">
         <!-- 复合筛选栏 -->
         <div
             data-testid="radar-filter-bar"
-            class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--divider)] bg-[var(--panel-surface)] px-3.5 py-2 select-none"
+            class="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pt-2.5 pb-2 select-none @max-[640px]:px-3.5"
         >
             <div class="flex flex-wrap items-center gap-1.5">
                 <!-- 首项固定：★ 盯盘池 (N) -->
@@ -367,7 +335,7 @@ async function handleSavePreset(): Promise<void> {
                     type="button"
                     data-testid="radar-watchlist-toggle"
                     :aria-pressed="controller.filter.watchlistOnly"
-                    class="nb-focus-ring inline-flex h-[var(--control-h-sm)] items-center gap-1 rounded-[var(--radius-button-sm)] border px-2.5 text-[length:var(--text-xs)] font-medium tabular-nums"
+                    class="nb-focus-ring inline-flex h-[var(--control-h-sm)] items-center gap-1 cursor-pointer rounded-[var(--radius-control)] border px-2.5 text-[length:var(--text-xs)] font-medium tabular-nums"
                     :class="controller.filter.watchlistOnly
                         ? 'border-[var(--border-accent)] bg-[var(--accent-bg)] text-[var(--accent-text)]'
                         : 'border-[var(--control-outline)] bg-[var(--control-surface)] text-[var(--text-secondary)] hover:text-[var(--text-main)]'"
@@ -385,9 +353,13 @@ async function handleSavePreset(): Promise<void> {
                     content-class="w-[280px]"
                 >
                     <template #trigger>
-                        <Button size="sm" variant="secondary" icon-class="i-lucide-bookmark" data-testid="radar-saved-filters-btn">
-                            {{ t("table.savedFilters") }}
-                        </Button>
+                        <IconButton
+                            size="sm"
+                            icon-class="i-lucide-bookmark"
+                            :aria-label="t('table.savedFilters')"
+                            :title="t('table.savedFilters')"
+                            data-testid="radar-saved-filters-btn"
+                        />
                     </template>
                     <div class="flex flex-col gap-2.5 px-3.5 py-3 text-[length:var(--text-xs)]">
                         <div class="flex items-center gap-1.5">
@@ -440,73 +412,80 @@ async function handleSavePreset(): Promise<void> {
                     </div>
                 </Popover>
 
-                <!-- 字数分段胶囊 -->
-                <SegmentedControl
+                <!-- 字数分段 -->
+                <ViewSwitch
                     v-if="!compact"
                     size="sm"
                     :model-value="controller.filter.wordSegment"
                     :options="wordOptions"
                     :aria-label="t('table.wordsAll')"
+                    data-testid="radar-word-filter"
                     @update:model-value="(val) => controller.updateFilter({wordSegment: val as WordSegmentKey})"
                 />
 
-                <!-- 连载状态 -->
-                <div class="w-[112px] shrink-0">
-                    <Select
-                        size="sm"
-                        :model-value="controller.filter.serialStatus"
-                        :options="statusOptions"
-                        @update:model-value="(val) => controller.updateFilter({serialStatus: val as '' | SerialStatus})"
-                    />
-                </div>
-
-                <!-- 仅看已采样章 -->
-                <Switch
-                    v-if="!compact"
-                    size="sm"
-                    :model-value="controller.filter.onlyWithSampledChapters"
-                    :label="t('table.onlySampled')"
-                    label-tone="secondary"
-                    @update:model-value="(val) => controller.updateFilter({onlyWithSampledChapters: val})"
-                />
-
-                <!-- 更新时间 -->
-                <div class="w-[132px] shrink-0">
-                    <Select
-                        size="sm"
-                        :model-value="String(controller.filter.updatedWithinDays)"
-                        :options="updatedOptions"
-                        data-testid="radar-filter-updated"
-                        @update:model-value="(val) => controller.updateFilter({updatedWithinDays: Number(val) as 0 | 7 | 14})"
-                    />
-                </div>
-
-                <!-- 标签包含与排除 -->
-                <Popover :title="t('table.tagFilterTitle')" content-class="w-[280px] max-w-[calc(100vw-24px)]">
+                <!-- 次要条件收在一处；生效的条件在旁边逐个列出，不会藏着起作用 -->
+                <Popover :title="t('table.moreFilters')" align="start" content-class="w-[300px] max-w-[calc(100vw-24px)]">
                     <template #trigger>
-                        <Button size="sm" variant="secondary" icon-class="i-lucide-tags" data-testid="radar-filter-tags-btn">
-                            {{ t("table.tagFilter") }}
+                        <Button size="sm" variant="subtle" icon-class="i-lucide-sliders-horizontal" data-testid="radar-more-filters-btn">
+                            {{ secondaryFilterCount > 0 ? t("table.moreFiltersActive", {count: secondaryFilterCount}) : t("table.moreFilters") }}
                         </Button>
                     </template>
-                    <div class="flex flex-col gap-2 px-4 py-3 text-[length:var(--text-xs)]">
-                        <span class="text-[var(--text-secondary)]">{{ t("table.tagsInclude") }}</span>
-                        <TagInput
+                    <div class="flex flex-col gap-3 px-4 py-3 text-[length:var(--text-xs)]">
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="shrink-0 text-[var(--text-secondary)]">{{ t("table.filterStatus") }}</span>
+                            <div class="w-[168px]">
+                                <Select
+                                    size="sm"
+                                    :model-value="controller.filter.serialStatus"
+                                    :options="statusOptions"
+                                    :aria-label="t('table.filterStatus')"
+                                    data-testid="radar-filter-status"
+                                    @update:model-value="(val) => controller.updateFilter({serialStatus: val as '' | SerialStatus})"
+                                />
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="shrink-0 text-[var(--text-secondary)]">{{ t("table.filterUpdated") }}</span>
+                            <div class="w-[168px]">
+                                <Select
+                                    size="sm"
+                                    :model-value="String(controller.filter.updatedWithinDays)"
+                                    :options="updatedOptions"
+                                    :aria-label="t('table.filterUpdated')"
+                                    data-testid="radar-filter-updated"
+                                    @update:model-value="(val) => controller.updateFilter({updatedWithinDays: Number(val) as 0 | 7 | 14})"
+                                />
+                            </div>
+                        </div>
+                        <Switch
                             size="sm"
-                            :model-value="controller.filter.tagsAll"
-                            :suggestions="tagSuggestions"
-                            :aria-label="t('table.tagsInclude')"
-                            data-testid="radar-filter-tags-include"
-                            @update:model-value="(val) => controller.updateFilter({tagsAll: val})"
+                            :model-value="controller.filter.onlyWithSampledChapters"
+                            :label="t('table.onlySampled')"
+                            label-tone="secondary"
+                            @update:model-value="(val) => controller.updateFilter({onlyWithSampledChapters: val})"
                         />
-                        <span class="text-[var(--text-secondary)]">{{ t("table.tagsExclude") }}</span>
-                        <TagInput
-                            size="sm"
-                            :model-value="controller.filter.tagsExclude"
-                            :suggestions="tagSuggestions"
-                            :aria-label="t('table.tagsExclude')"
-                            data-testid="radar-filter-tags-exclude"
-                            @update:model-value="(val) => controller.updateFilter({tagsExclude: val})"
-                        />
+                        <div class="flex flex-col gap-1.5">
+                            <span class="text-[var(--text-secondary)]">{{ t("table.tagsInclude") }}</span>
+                            <TagInput
+                                size="sm"
+                                :model-value="controller.filter.tagsAll"
+                                :suggestions="tagSuggestions"
+                                :aria-label="t('table.tagsInclude')"
+                                data-testid="radar-filter-tags-include"
+                                @update:model-value="(val) => controller.updateFilter({tagsAll: val})"
+                            />
+                        </div>
+                        <div class="flex flex-col gap-1.5">
+                            <span class="text-[var(--text-secondary)]">{{ t("table.tagsExclude") }}</span>
+                            <TagInput
+                                size="sm"
+                                :model-value="controller.filter.tagsExclude"
+                                :suggestions="tagSuggestions"
+                                :aria-label="t('table.tagsExclude')"
+                                data-testid="radar-filter-tags-exclude"
+                                @update:model-value="(val) => controller.updateFilter({tagsExclude: val})"
+                            />
+                        </div>
                     </div>
                 </Popover>
             </div>
@@ -532,8 +511,8 @@ async function handleSavePreset(): Promise<void> {
                 </button>
             </TransitionGroup>
 
-            <div class="flex flex-wrap items-center gap-1.5">
-                <div class="w-[184px] max-w-full">
+            <div class="ml-auto flex min-w-0 items-center gap-1.5 @max-[640px]:ml-0 @max-[640px]:grow">
+                <div class="w-[184px] min-w-[96px] shrink @max-[920px]:w-[136px] @max-[640px]:grow">
                     <Input
                         size="sm"
                         clearable
@@ -545,7 +524,7 @@ async function handleSavePreset(): Promise<void> {
                     />
                 </div>
 
-                <span class="text-[length:var(--text-xs)] tabular-nums text-[var(--text-muted)]" data-testid="radar-matched-count">
+                <span class="text-[length:var(--text-xs)] whitespace-nowrap tabular-nums text-[var(--text-muted)]" data-testid="radar-matched-count">
                     {{ t("table.matchedCount", {count: totalMatched}) }}
                 </span>
 
@@ -570,7 +549,7 @@ async function handleSavePreset(): Promise<void> {
                     <template #trigger>
                         <Button
                             size="sm"
-                            variant="subtle"
+                            variant="ghost"
                             icon-class="i-lucide-columns-3"
                             data-testid="radar-column-picker-btn"
                         >
@@ -599,7 +578,7 @@ async function handleSavePreset(): Promise<void> {
         <div
             ref="scrollContainerRef"
             data-testid="radar-works-scroll"
-            class="min-h-0 flex-1 overflow-y-auto nb-ui-scrollbar-stable nb-ui-scrollbar-thin"
+            class="min-h-0 flex-1 overflow-y-auto px-3 nb-ui-scrollbar-thin @max-[640px]:px-0"
         >
             <!-- 筛选无结果空态 -->
             <div
@@ -631,8 +610,8 @@ async function handleSavePreset(): Promise<void> {
                 >
                     <div class="flex shrink-0 flex-col items-center gap-1 pt-0.5">
                         <template v-if="vm.row.rankPos !== null && !isMergedOverview">
-                            <span class="text-[length:var(--text-xs)] font-semibold tabular-nums text-[var(--text-muted)]">
-                                #{{ vm.row.rankPos }}
+                            <span class="font-[family-name:var(--font-display)] text-[length:var(--text-lg)] leading-6 font-bold tabular-nums text-[var(--text-main)]">
+                                {{ rankText(vm.row.rankPos) }}
                             </span>
                         </template>
                         <template v-else-if="vm.row.rankPos !== null && isMergedOverview">
@@ -671,7 +650,7 @@ async function handleSavePreset(): Promise<void> {
                         @click="controller.selectWork(vm.row.workUid)"
                     >
                         <div class="flex items-baseline justify-between gap-2">
-                            <span class="truncate font-[family-name:var(--font-display)] text-[length:var(--text-sm)] font-semibold text-[var(--text-main)]">
+                            <span class="truncate font-[family-name:var(--font-display)] text-[length:var(--text-lg)] leading-6 font-semibold" :class="controller.selectedWorkUid.value === vm.row.workUid ? 'text-[var(--accent-text)]' : 'text-[var(--text-main)]'">
                                 {{ vm.row.title }}
                             </span>
                             <span
@@ -701,103 +680,104 @@ async function handleSavePreset(): Promise<void> {
             </div>
 
             <!-- 桌面声明驱动数据表 -->
-            <table v-else class="w-full border-collapse text-left text-[length:var(--text-xs)]" data-testid="radar-works-table">
-                <thead class="sticky top-0 z-10 bg-[var(--panel-surface)] text-[length:var(--text-2xs)] text-[var(--text-muted)] shadow-[0_1px_0_var(--divider)] select-none">
+            <table v-else class="radar-table w-full table-fixed text-left text-[length:var(--text-xs)]" data-testid="radar-works-table">
+                <colgroup>
+                    <col class="w-[34px]" />
+                    <col :class="isMergedOverview ? 'w-[92px]' : 'w-[58px]'" />
+                    <col />
+                    <col v-for="col in visibleColumns" :key="col.desc.key" :class="col.desc.derivedRatio ? 'w-[112px]' : visibleColumns.length > 2 ? 'w-[88px]' : 'w-[98px]'" />
+                    <col class="w-[136px]" />
+                    <col v-if="trendAvailable" class="w-[98px]" />
+                </colgroup>
+                <thead class="sticky top-0 z-10 text-[length:var(--text-xs)] text-[var(--text-secondary)] select-none">
                     <tr>
-                        <th class="w-9 px-2.5 py-2 text-center font-medium">
+                        <th class="py-2 pl-3 font-medium">
                             <span class="sr-only">{{ t("table.compareCheck") }}</span>
                         </th>
-                        <th :class="isMergedOverview ? 'w-24' : 'w-14'" class="px-2 py-2 font-medium">
+                        <th class="px-2 py-2 font-medium" :aria-sort="ariaSortOf('rankPos')">
                             <button
                                 type="button"
-                                class="nb-focus-ring inline-flex items-center gap-0.5 hover:text-[var(--text-main)]"
+                                class="nb-ui-focus-ring-inset inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-inline)] hover:text-[var(--text-main)]"
+                                :class="controller.filter.sortField === 'rankPos' ? 'font-semibold text-[var(--accent-text)]' : ''"
                                 @click="controller.toggleSort('rankPos')"
                             >
                                 <span>{{ t("table.colRank") }}</span>
                                 <span
-                                    v-if="controller.filter.sortField === 'rankPos'"
-                                    :class="controller.filter.sortDir === 'asc' ? 'i-lucide-arrow-up' : 'i-lucide-arrow-down'"
-                                    class="h-3 w-3"
+                                    class="h-3 w-3 shrink-0"
+                                    :class="controller.filter.sortField === 'rankPos'
+                                        ? (controller.filter.sortDir === 'asc' ? 'i-lucide-arrow-up' : 'i-lucide-arrow-down')
+                                        : 'i-lucide-chevrons-up-down opacity-50'"
+                                    aria-hidden="true"
                                 />
                             </button>
                         </th>
-                        <th class="min-w-[220px] px-2.5 py-2 font-medium">
+                        <th class="truncate px-2 py-2 font-medium">
                             {{ t("table.colWork") }}
                         </th>
-                        <th class="w-[116px] px-2.5 py-2 text-right font-medium">
-                            <button
-                                type="button"
-                                class="nb-focus-ring inline-flex items-center justify-end gap-0.5 hover:text-[var(--text-main)]"
-                                @click="controller.toggleSort('wordCount')"
-                            >
-                                <span>{{ t("table.colWordsStatus") }}</span>
-                                <span
-                                    v-if="controller.filter.sortField === 'wordCount'"
-                                    :class="controller.filter.sortDir === 'asc' ? 'i-lucide-arrow-up' : 'i-lucide-arrow-down'"
-                                    class="h-3 w-3"
-                                />
-                            </button>
-                        </th>
-                        <!-- 合并「周期涨跌 + 56px 行内迷你走势线」单列（Day-1 无对比基线时自动隐藏，绝不画 0% 假涨跌） -->
-                        <th v-if="trendAvailable" class="w-[104px] px-2.5 py-2 text-right font-medium" data-testid="radar-col-trend-spark">
-                            <div class="flex flex-col items-end leading-tight">
-                                <span>{{ t("table.colTrendSpark") }}</span>
-                                <span v-if="sparkAxisCaption" class="text-[10px] font-normal text-[var(--text-muted)]">
-                                    {{ sparkAxisCaption }}
-                                </span>
-                            </div>
-                        </th>
-                        <!-- 100% MetricDescriptor 声明驱动指标列（含 derivedRatio 安全派生列） -->
+                        <!-- 指标列由 MetricDescriptor 声明驱动（含 derivedRatio 派生列）；单位写在每格第二行 -->
                         <th
                             v-for="col in visibleColumns"
                             :key="col.desc.key"
                             :data-testid="`radar-col-metric-${col.desc.key}`"
-                            class="w-[112px] px-2.5 py-2 text-right font-medium"
+                            class="px-2 py-2 text-right font-medium"
+                            :aria-sort="col.sortable ? ariaSortOf(col.desc.key) : undefined"
                         >
                             <button
                                 v-if="col.sortable"
                                 type="button"
-                                class="nb-focus-ring inline-flex flex-col items-end leading-tight hover:text-[var(--text-main)]"
+                                class="nb-ui-focus-ring-inset inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-inline)] hover:text-[var(--text-main)] justify-end text-right"
+                                :class="controller.filter.sortField === col.desc.key ? 'font-semibold text-[var(--accent-text)]' : ''"
                                 @click="controller.toggleSort(col.desc.key)"
                             >
-                                <span class="inline-flex items-center gap-0.5">
-                                    <span>{{ col.label }}</span>
-                                    <span
-                                        v-if="controller.filter.sortField === col.desc.key"
-                                        :class="controller.filter.sortDir === 'asc' ? 'i-lucide-arrow-up' : 'i-lucide-arrow-down'"
-                                        class="h-3 w-3"
-                                    />
-                                </span>
-                                <span v-if="col.unit" class="text-[10px] font-normal text-[var(--text-muted)]">
-                                    {{ col.unit }}
-                                </span>
+                                <span class="whitespace-nowrap">{{ col.label }}</span>
+                                <span
+                                    class="h-3 w-3 shrink-0"
+                                    :class="controller.filter.sortField === col.desc.key
+                                        ? (controller.filter.sortDir === 'asc' ? 'i-lucide-arrow-up' : 'i-lucide-arrow-down')
+                                        : 'i-lucide-chevrons-up-down opacity-50'"
+                                    aria-hidden="true"
+                                />
                             </button>
-                            <div v-else class="flex flex-col items-end leading-tight">
-                                <span>{{ col.label }}</span>
-                                <span v-if="col.unit" class="text-[10px] font-normal text-[var(--text-muted)]">
-                                    {{ col.unit }}
-                                </span>
-                            </div>
+                            <span v-else>{{ col.label }}</span>
+                        </th>
+                        <th class="px-2 py-2 text-right font-medium" :aria-sort="ariaSortOf('wordCount')">
+                            <button
+                                type="button"
+                                class="nb-ui-focus-ring-inset inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-inline)] hover:text-[var(--text-main)] justify-end text-right"
+                                :class="controller.filter.sortField === 'wordCount' ? 'font-semibold text-[var(--accent-text)]' : ''"
+                                @click="controller.toggleSort('wordCount')"
+                            >
+                                <span>{{ t("table.colWordsStatus") }}</span>
+                                <span
+                                    class="h-3 w-3 shrink-0"
+                                    :class="controller.filter.sortField === 'wordCount'
+                                        ? (controller.filter.sortDir === 'asc' ? 'i-lucide-arrow-up' : 'i-lucide-arrow-down')
+                                        : 'i-lucide-chevrons-up-down opacity-50'"
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        </th>
+                        <!-- 单日快照没有对比基线时整列不出现，不画 0% 假涨跌 -->
+                        <th v-if="trendAvailable" class="py-2 pr-3 pl-2 text-right font-medium" data-testid="radar-col-trend-spark">
+                            <span class="whitespace-nowrap" :title="sparkAxisCaption.hint">{{ sparkAxisCaption.label }}</span>
                         </th>
                     </tr>
                 </thead>
 
-                <tbody class="divide-y divide-[var(--divider)]">
+                <tbody>
                     <tr
                         v-for="vm in rowViewModels"
                         :key="vm.row.workUid"
                         :data-testid="`radar-work-row-${vm.row.workUid}`"
-                        class="group cursor-pointer"
-                        :class="controller.selectedWorkUid.value === vm.row.workUid
-                            ? 'bg-[var(--accent-bg)]'
-                            : 'hover:bg-[var(--bg-hover)]'"
-                        style="transition: background-color var(--motion-fast) var(--ease-layout);"
+                        :data-selected="controller.selectedWorkUid.value === vm.row.workUid || undefined"
+                        class="radar-row cursor-pointer"
                         @click="controller.selectWork(vm.row.workUid)"
                     >
                         <!-- 勾选并排对照 -->
-                        <td class="px-2.5 py-2 text-center" @click.stop>
+                        <td class="pl-3" @click.stop>
                             <Checkbox
                                 size="sm"
+                                class="align-middle"
                                 :model-value="compareSelectedSet.has(vm.row.workUid)"
                                 :aria-label="t('table.compareCheck')"
                                 :data-testid="`radar-compare-check-${vm.row.workUid}`"
@@ -805,49 +785,40 @@ async function handleSavePreset(): Promise<void> {
                             />
                         </td>
 
-                        <!-- 名次（多榜合并总览必须带来源子榜标识，绝不渲染无来源裸 #1） -->
-                        <td class="px-2 py-2 align-middle tabular-nums select-none" :data-testid="`radar-rank-cell-${vm.row.workUid}`">
-                            <span
-                                v-if="!isMergedOverview && vm.row.rankPos !== null"
-                                class="font-semibold"
-                                :class="vm.row.rankPos <= 3 ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'"
-                            >
-                                #{{ vm.row.rankPos }}
-                            </span>
-                            <div
-                                v-else-if="isMergedOverview && vm.row.rankPos !== null"
-                                class="flex flex-col items-start gap-0.5 leading-tight"
-                            >
-                                <span
-                                    class="max-w-[82px] truncate rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-muted)]"
-                                    :title="vm.boardBadge"
-                                >
-                                    {{ vm.boardBadge }}
-                                </span>
-                                <span
-                                    class="text-[length:var(--text-xs)] font-semibold"
-                                    :class="vm.row.rankPos <= 3 ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'"
-                                >
-                                    #{{ vm.row.rankPos }}
+                        <!-- 名次：多榜合并时必须带来源榜名，不给没有出处的名次 -->
+                        <td class="px-2 tabular-nums select-none" :data-testid="`radar-rank-cell-${vm.row.workUid}`">
+                            <div class="flex flex-col items-start leading-tight">
+                                <template v-if="vm.row.rankPos !== null">
+                                    <span
+                                        v-if="isMergedOverview"
+                                        class="max-w-full truncate text-[length:var(--text-2xs)] text-[var(--text-muted)]"
+                                        :title="vm.boardBadge"
+                                    >
+                                        {{ vm.boardBadge }}
+                                    </span>
+                                    <span class="flex items-baseline gap-1.5">
+                                        <span class="font-[family-name:var(--font-display)] text-[length:var(--text-lg)] leading-6 font-bold text-[var(--text-main)]">
+                                            {{ isMergedOverview ? `#${vm.row.rankPos}` : rankText(vm.row.rankPos) }}
+                                        </span>
+                                        <span v-if="isMergedOverview && vm.move" class="text-[length:var(--text-2xs)]" :class="moveClass(vm.move.tone)">{{ vm.move.text }}</span>
+                                    </span>
+                                    <span v-if="!isMergedOverview && vm.move" class="text-[length:var(--text-2xs)]" :class="moveClass(vm.move.tone)">{{ vm.move.text }}</span>
+                                </template>
+                                <span v-else class="text-[var(--text-muted)]">
+                                    {{ isMergedOverview ? t("table.mergedRankMark") : t("table.missingMetricDash") }}
                                 </span>
                             </div>
-                            <span
-                                v-else
-                                class="rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-muted)]"
-                            >
-                                {{ isMergedOverview ? t("table.mergedRankMark") : t("table.missingMetricDash") }}
-                            </span>
                         </td>
 
-                        <!-- 星标 + 宋体书名 + 曾用名 + 分类/标签/盯盘跨日状态 -->
-                        <td class="px-2.5 py-2 align-middle">
-                            <div class="flex items-start gap-1.5">
+                        <!-- 星标 + 宋体书名 + 标记 + 作者、题材与标签 -->
+                        <td class="px-2">
+                            <div class="flex items-center gap-1.5">
                                 <button
                                     type="button"
                                     :data-testid="`radar-star-btn-${vm.row.workUid}`"
                                     :aria-label="vm.row.isStarred ? t('table.starRemove') : t('table.starAdd')"
                                     :aria-pressed="vm.row.isStarred"
-                                    class="nb-focus-ring mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-inline)] hover:bg-[var(--bg-subtle)]"
+                                    class="nb-focus-ring -ml-1 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-inline)] hover:bg-[var(--bg-hover)]"
                                     :class="vm.row.isStarred ? 'text-[var(--status-warning)]' : 'text-[var(--text-muted)]'"
                                     @click.stop="controller.toggleWorkStar(vm.row.workUid, !vm.row.isStarred)"
                                 >
@@ -855,102 +826,102 @@ async function handleSavePreset(): Promise<void> {
                                 </button>
 
                                 <div class="min-w-0 flex-1">
-                                    <div class="flex flex-wrap items-center gap-1.5">
+                                    <div class="flex min-w-0 items-center gap-1.5">
                                         <button
                                             type="button"
                                             :data-work-row-btn="vm.row.workUid"
-                                            class="nb-focus-ring max-w-[260px] truncate text-left font-[family-name:var(--font-display)] text-[length:var(--text-sm)] font-semibold text-[var(--text-main)] hover:text-[var(--accent-text)]"
+                                            :title="vm.row.title"
+                                            class="radar-row-title nb-focus-ring min-w-[96px] cursor-pointer truncate rounded-[var(--radius-inline)] text-left font-[family-name:var(--font-display)] text-[length:var(--text-lg)] leading-6 font-semibold"
                                             @click.stop="controller.selectWork(vm.row.workUid)"
                                         >
                                             {{ vm.row.title }}
                                         </button>
-
+                                        <span
+                                            v-if="vm.row.sampledChapterCount > 0"
+                                            class="shrink-0 rounded-[var(--radius-tag)] bg-[var(--accent-bg)] px-1.5 text-[length:var(--text-2xs)] leading-[18px] tabular-nums text-[var(--accent-text)]"
+                                        >
+                                            {{ t("table.sampledChaptersBadge", {count: vm.row.sampledChapterCount}) }}
+                                        </span>
+                                        <span
+                                            v-for="hb in vm.row.honorBadges.slice(0, 1)"
+                                            :key="hb"
+                                            class="shrink-0 rounded-[var(--radius-tag)] bg-[var(--status-success-bg)] px-1.5 text-[length:var(--text-2xs)] leading-[18px] text-[var(--status-success)]"
+                                        >
+                                            {{ hb }}
+                                        </span>
+                                        <span
+                                            v-if="vm.row.watchlistStatusBadge"
+                                            data-testid="radar-watchlist-status-badge"
+                                            class="min-w-0 truncate rounded-[var(--radius-tag)] bg-[var(--status-warning-bg)] px-1.5 text-[length:var(--text-2xs)] leading-[18px] text-[var(--status-warning)]"
+                                            :title="vm.row.watchlistStatusBadge"
+                                        >
+                                            {{ vm.row.watchlistStatusBadge }}
+                                        </span>
                                         <Tooltip
                                             v-if="distinctFormerTitles(vm.row.formerTitles, [vm.row.title]).length > 0"
                                             :text="t('table.formerTitleBadge', {titles: distinctFormerTitles(vm.row.formerTitles, [vm.row.title]).join(' / ')})"
                                         >
                                             <span
                                                 data-testid="radar-former-title-badge"
-                                                class="rounded-[var(--radius-inline)] border border-[var(--border-color)] bg-[var(--bg-subtle)] px-1 text-[length:var(--text-2xs)] text-[var(--text-secondary)]"
+                                                class="min-w-0 truncate rounded-[var(--radius-tag)] border border-[var(--border-color)] px-1.5 text-[length:var(--text-2xs)] leading-[16px] text-[var(--text-secondary)]"
                                             >
                                                 {{ t("table.formerTitleBadge", {titles: distinctFormerTitles(vm.row.formerTitles, [vm.row.title])[0]!}) }}
                                             </span>
                                         </Tooltip>
-
-                                        <span
-                                            v-if="vm.row.watchlistStatusBadge"
-                                            data-testid="radar-watchlist-status-badge"
-                                            class="rounded-[var(--radius-inline)] bg-[var(--status-warning-bg)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--status-warning)]"
-                                        >
-                                            {{ vm.row.watchlistStatusBadge }}
-                                        </span>
-
-                                        <span
-                                            v-if="vm.row.sampledChapterCount > 0"
-                                            class="rounded-[var(--radius-inline)] bg-[var(--status-info-bg)] px-1.5 py-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--status-info)]"
-                                        >
-                                            {{ t("table.sampledChaptersBadge", {count: vm.row.sampledChapterCount}) }}
-                                        </span>
                                     </div>
-
-                                    <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[length:var(--text-2xs)] text-[var(--text-secondary)]">
-                                        <span class="truncate">{{ vm.row.author }}</span>
-                                        <span v-if="vm.row.authorTier" class="text-[var(--text-muted)]">({{ vm.row.authorTier }})</span>
-                                        <span v-if="vm.row.mainCategory" class="text-[var(--text-muted)]">· {{ vm.row.mainCategory }}</span>
-                                        <span
-                                            v-for="tag in vm.row.tags.slice(0, 3)"
-                                            :key="tag"
-                                            class="rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1 text-[var(--text-muted)]"
-                                        >
-                                            {{ tag }}
-                                        </span>
-                                        <span
-                                            v-for="hb in vm.row.honorBadges.slice(0, 1)"
-                                            :key="hb"
-                                            class="rounded-[var(--radius-inline)] border border-[var(--border-accent)] px-1 text-[var(--accent-text)]"
-                                        >
-                                            {{ hb }}
-                                        </span>
+                                    <div class="truncate leading-[18px] text-[var(--text-secondary)]" :title="vm.metaText">
+                                        {{ vm.metaText }}
                                     </div>
                                 </div>
                             </div>
                         </td>
 
-                        <!-- 字数 · 连载节律 -->
-                        <td class="px-2.5 py-2 text-right align-middle tabular-nums select-none">
-                            <div class="font-medium text-[var(--text-main)]">
-                                {{ vm.wordsText }}
+                        <!-- 指标：数值一行、单位一行；今天没取到而昨天有的，只在第二行写明是哪天的 -->
+                        <td v-for="cell in vm.cells" :key="cell.key" class="px-2 text-right tabular-nums">
+                            <div
+                                class="text-[length:var(--text-sm)] font-semibold"
+                                :class="cell.isMissing ? 'text-[var(--text-muted)]' : 'text-[var(--text-main)]'"
+                                :title="cell.isMissing ? t('table.missingMetricReason') : undefined"
+                            >
+                                {{ cell.valueText }}
                             </div>
-                            <div class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
-                                <span>{{ vm.serialText }}</span>
-                                <span v-if="vm.dailyWordsText">
-                                    · {{ vm.dailyWordsText }}
-                                </span>
+                            <div
+                                v-if="cell.separated"
+                                data-testid="radar-separated-yesterday-heat"
+                                class="text-[length:var(--text-2xs)] text-[var(--status-warning)]"
+                            >
+                                {{ cell.lastValidText }}
+                            </div>
+                            <div v-else-if="cell.unit" class="truncate text-[length:var(--text-2xs)] text-[var(--text-muted)]">
+                                {{ cell.unit }}
                             </div>
                         </td>
 
-                        <!-- 合并「周期涨跌 + 56px 行内迷你走势线」单列 -->
-                        <td v-if="trendAvailable" class="px-2.5 py-2 text-right align-middle tabular-nums select-none">
+                        <!-- 字数与连载节律 -->
+                        <td class="px-2 text-right tabular-nums">
+                            <div class="text-[length:var(--text-sm)] text-[var(--text-main)]">
+                                {{ vm.wordsText }}
+                            </div>
+                            <div class="truncate text-[length:var(--text-2xs)] text-[var(--text-muted)]">
+                                {{ [vm.serialText, vm.dailyWordsText].filter(Boolean).join(" · ") }}
+                            </div>
+                        </td>
+
+                        <!-- 涨跌读数与 56px 走势线叠在一列 -->
+                        <td v-if="trendAvailable" class="pr-3 pl-2 text-right tabular-nums">
                             <div class="flex flex-col items-end gap-0.5" :title="vm.sparkPath ? vm.sparkAxisTitle : undefined">
                                 <span
-                                    class="text-[length:var(--text-2xs)] font-medium"
+                                    class="font-medium"
                                     :class="{
-                                        'text-[var(--status-success)]': vm.delta.tone === 'up',
-                                        'text-[var(--text-secondary)]': vm.delta.tone === 'down',
-                                        'text-[var(--status-warning)]': vm.delta.tone === 'reset',
-                                        'text-[var(--text-muted)]': vm.delta.tone === 'neutral',
+                                        'text-[length:var(--text-sm)] text-[var(--status-success)]': vm.delta.tone === 'up',
+                                        'text-[length:var(--text-sm)] text-[var(--text-secondary)]': vm.delta.tone === 'down',
+                                        'text-[length:var(--text-2xs)] leading-tight text-[var(--status-warning)]': vm.delta.tone === 'reset',
+                                        'text-[length:var(--text-sm)] text-[var(--text-muted)]': vm.delta.tone === 'neutral',
                                     }"
                                 >
                                     {{ vm.delta.text }}
                                 </span>
-                                <svg
-                                    v-if="vm.sparkPath"
-                                    width="56"
-                                    height="16"
-                                    viewBox="0 0 56 16"
-                                    class="overflow-visible"
-                                    aria-hidden="true"
-                                >
+                                <svg v-if="vm.sparkPath" width="56" height="16" viewBox="0 0 56 16" class="overflow-visible" aria-hidden="true">
                                     <path
                                         :d="vm.sparkPath"
                                         fill="none"
@@ -961,34 +932,6 @@ async function handleSavePreset(): Promise<void> {
                                     />
                                 </svg>
                             </div>
-                        </td>
-
-                        <!-- 动态声明指标列（含昨日最后有效热度严格分离展示） -->
-                        <td
-                            v-for="cell in vm.cells"
-                            :key="cell.key"
-                            class="px-2.5 py-2 text-right align-middle tabular-nums"
-                        >
-                            <template v-if="cell.separated">
-                                <div class="font-medium text-[var(--text-muted)]">
-                                    {{ t("table.missingMetricDash") }}
-                                </div>
-                                <div
-                                    data-testid="radar-separated-yesterday-heat"
-                                    class="text-[length:var(--text-2xs)] text-[var(--status-warning)]"
-                                >
-                                    {{ cell.lastValidText }}
-                                </div>
-                            </template>
-                            <template v-else>
-                                <span
-                                    class="font-medium"
-                                    :class="cell.isMissing ? 'text-[var(--text-muted)]' : 'text-[var(--text-main)]'"
-                                    :title="cell.isMissing ? t('table.missingMetricReason') : undefined"
-                                >
-                                    {{ cell.valueText }}
-                                </span>
-                            </template>
                         </td>
                     </tr>
                 </tbody>
@@ -1042,7 +985,7 @@ async function handleSavePreset(): Promise<void> {
         </div>
 
         <!-- 服务端稳定游标翻页底栏 -->
-        <div class="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--divider)] bg-[var(--panel-surface)] px-3.5 py-1.5 text-[length:var(--text-xs)] select-none">
+        <div class="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--divider)] px-5 py-1.5 text-[length:var(--text-xs)] select-none @max-[640px]:px-3.5">
             <span class="tabular-nums text-[var(--text-muted)]">
                 {{ t("table.pageIndicator", {page: controller.pageIndex.value + 1, size: controller.filter.pageSize}) }}
             </span>
@@ -1071,6 +1014,51 @@ async function handleSavePreset(): Promise<void> {
 </template>
 
 <style scoped>
+/* 圆角软色带要落在单元格上：`tr` 不认圆角，`collapse` 边框模型下 `td` 的圆角也不生效。 */
+.radar-table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.radar-table th {
+    background-color: color-mix(in srgb, var(--bg-subtle) 82%, var(--bg-panel));
+}
+
+.radar-table :is(th, td):first-child {
+    border-start-start-radius: var(--radius-control);
+    border-end-start-radius: var(--radius-control);
+}
+
+.radar-table :is(th, td):last-child {
+    border-start-end-radius: var(--radius-control);
+    border-end-end-radius: var(--radius-control);
+}
+
+.radar-row td {
+    height: 55px;
+    border-bottom: 1px solid var(--divider);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.radar-row:hover td {
+    background-color: color-mix(in srgb, var(--text-main) 4%, transparent);
+}
+
+.radar-row[data-selected] td {
+    border-bottom-color: transparent;
+    background-color: var(--accent-bg);
+}
+
+.radar-row-title {
+    color: var(--text-main);
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.radar-row-title:hover,
+.radar-row[data-selected] .radar-row-title {
+    color: var(--accent-text);
+}
+
 .radar-chip-enter-active,
 .radar-chip-leave-active {
     transition: opacity var(--motion-fast) var(--ease-layout);

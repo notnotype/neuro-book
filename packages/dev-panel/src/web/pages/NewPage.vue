@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {ApiError, sendJson} from "../host/api.js";
@@ -81,7 +81,7 @@ const created = ref<{workId: string; taskId: string; previewed: string | null} |
  * 开发者看过左栏或首页、确认之后才解锁。
  */
 const unconfirmed = ref(false);
-/** nb-ui 的 SegmentedControl 只能按选项禁用：提交在途时禁用另一项，当前这项保持选中的样子。 */
+/** 提交在途时按选项禁用另一项，当前这项保持选中的样子。 */
 const modeOptions = computed(() => MODES.map((option) => ({...option, disabled: write.pending.value && option.value !== mode.value})));
 /** 这次提交的是 Work 还是 Task：回包与“结果未知”的确认都按它处理，不按提交之后的模式（t15）。提交在途时也不让切换。 */
 const submittedMode = ref<"work" | "task">(mode.value);
@@ -140,13 +140,15 @@ const actualId = computed(() => (created.value ? (submittedMode.value === "work"
 
 <template>
     <PageShell :crumbs="[{label: '首页', href: '/'}, ...(presetWork ? [{label: workLabel(presetWork), href: workHref(presetWork)}] : []), {label: '新建'}]" title="新建" @navigate="navigate">
-        <SegmentedControl class="self-start" :model-value="mode" :options="modeOptions" aria-label="新建什么" @update:model-value="(value) => (mode = value as 'work' | 'task')" />
+        <ChoiceGroup class="self-start" size="sm" :model-value="mode" :options="modeOptions" aria-label="新建什么" @update:model-value="(value) => (mode = value as 'work' | 'task')" />
         <section v-if="unconfirmed" class="nbdev-surface nbdev-surface-warn flex flex-wrap items-center gap-2 p-3">
             <span>表单已锁住：确认上一次建好了没有再继续。</span>
             <Button size="sm" variant="secondary" @click="confirmUnknown(true)">已经建好了，清空表单</Button>
             <Button size="sm" variant="ghost" @click="confirmUnknown(false)">没有建成，还要再建</Button>
         </section>
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_28rem]">
+        <!-- 按纸面的实际宽度分栏：侧栏展开时视口够宽、纸面未必够。 -->
+        <div class="@container">
+        <div class="grid grid-cols-1 gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem] @5xl:grid-cols-[minmax(0,1fr)_28rem]">
             <NewWorkForm v-if="mode === 'work'" v-model="workForm" :problems="formProblems" :pending="write.pending.value" :slow-text="write.slowText.value" :disabled-reason="formBlocked" @submit="submit" />
             <NewTaskForm v-else v-model="taskForm" :works="works" :problems="formProblems" :pending="write.pending.value" :slow-text="write.slowText.value" :disabled-reason="formBlocked" @submit="submit" />
             <!-- 结果放在右栏顶上：出现时不推动左边的表单（t15 阶段 3c）。 -->
@@ -165,6 +167,7 @@ const actualId = computed(() => (created.value ? (submittedMode.value === "work"
                     <CreatePreview :preview="preview" :loading="previewLoading" />
                 </div>
             </aside>
+        </div>
         </div>
     </PageShell>
 </template>

@@ -10,7 +10,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {computed, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
-import type {PropType} from "vue";
+import type {ComputedRef, PropType, Ref} from "vue";
 
 import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
 import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
@@ -20,7 +20,7 @@ import type {ContributionViewImplementation} from "nbook/plugins/canon/web/contr
 import type {TagViewImplementation} from "nbook/plugins/canon/web/tag-kit";
 import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
-import {CLOSE_PAGE_COMMAND, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import {CLOSE_PAGE_COMMAND, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_VISIBLE_DOCUMENT_KEY, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageDeclaration, EditorTitleItemDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
@@ -29,7 +29,7 @@ import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
-import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation, WorkbenchMarginSheetImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
@@ -43,6 +43,7 @@ import {MARK_IDS, VIEW_TAG_IDS} from "../shared/declarations";
 import {
     CAUSAL_NET_PAGE,
     CHAPTER_ARRANGE_PAGE,
+    CHAPTER_CHEAT_PAGE,
     CHAPTER_CHEAT_VIEW,
     CHAPTER_VELLUM_SHEET,
     DECISIONS_PAGE,
@@ -70,7 +71,7 @@ import {createAuditStats} from "./audit-stats";
 import {createPlotAuthorClient} from "./author";
 import type {PlotAuthorClient} from "./author";
 import {createArrangeIsland} from "./beats/arrange-island";
-import {firstBinderChapterId} from "./beats/chapter-address";
+import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-address";
 import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {inlineChapterSource} from "./beats/inline-chapter";
@@ -83,7 +84,7 @@ import type {CausalHubTab, CausalNetPageState, ChapterArrangePageState, Decision
 import {guardCalendarDraft, newCalendarDraftSlot} from "./timeline/calendar-keep";
 import type {TimelineAsk, TimelineJumps} from "./timeline/jumps";
 
-export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, GOALS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_GOALS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_TIMELINE_COMMAND, OPEN_WORLDLINES_COMMAND, PLOT_NAV_VIEW, SECRETS_PAGE, TIMELINE_PAGE, TOGGLE_DUAL_VIEW_COMMAND};
+export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, GOALS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_GOALS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_TIMELINE_COMMAND, OPEN_WORLDLINES_COMMAND, PLOT_NAV_VIEW, SECRETS_PAGE, TIMELINE_PAGE, TOGGLE_DUAL_VIEW_COMMAND};
 /** 窗口不窄于这个宽度时，因果网与章节编排并排还放得下右岛。 */
 const DUAL_VIEW_ISLAND_MIN_WIDTH = 1520;
 /** 原生 nb-layout「本章剧情」视图与呼出命令。 */
@@ -98,9 +99,54 @@ export const GOALS_TAB = "nbook.plot.goals";
 /** 人物页的附加分页“经历”（输出 18；不再受 `needsChanges` 隐藏，无章作品可看/加前史）。 */
 export const EXPERIENCE_TAB = "nbook.plot.experience";
 
+/**
+ * 追踪剧情总览页与分屏「本章剧情」各自跟随的文档地址：
+ * - `lastDocument`（供时间轴与因果网时间轴页签）只跟 `activeDocument`，仅在会话首帧尚未记录过任何文档时
+ *   借 `visibleDocument` 补一次（刷新恢复），避免双组同组打开普通页面时误跳到另一组的文件；
+ * - `followedChapterDocument`（供「本章剧情」）优先跟 `activeDocument`，仅在活动组无文件且正显示
+ *   「本章剧情」伴随页（或刷新首帧尚未见过任何文件）时回退到并排可见的正文章节（`visibleDocument`）。
+ */
+export function createPlotDocumentFollow(sources: {
+    readonly activeDocument: Readonly<Ref<string>>;
+    readonly visibleDocument: Readonly<Ref<string>>;
+    readonly activePageType: Readonly<Ref<string>>;
+}): {
+    readonly lastDocument: Readonly<Ref<string>>;
+    readonly followedChapterDocument: ComputedRef<string>;
+    readonly dispose: () => void;
+} {
+    const lastDocument = shallowRef("");
+    const lastChapterDocument = shallowRef("");
+    const stop = watch([sources.activeDocument, sources.visibleDocument, sources.activePageType], ([active, visible, pageType]) => {
+        if (active !== "") {
+            lastDocument.value = active;
+            if (parseBinderChapterId(active) !== null) lastChapterDocument.value = active;
+            return;
+        }
+        const initialRestore = lastDocument.value === "";
+        if (initialRestore && visible !== "") lastDocument.value = visible;
+        if ((pageType === CHAPTER_CHEAT_PAGE || (initialRestore && lastChapterDocument.value === "")) && parseBinderChapterId(visible) !== null) {
+            lastChapterDocument.value = visible;
+        }
+    }, {immediate: true, flush: "sync"});
+    const followedChapterDocument = computed(() => {
+        const active = sources.activeDocument.value;
+        if (parseBinderChapterId(active) !== null) return active;
+        if (active === "" && sources.activePageType.value === CHAPTER_CHEAT_PAGE && parseBinderChapterId(sources.visibleDocument.value) !== null) {
+            return sources.visibleDocument.value;
+        }
+        return lastChapterDocument.value;
+    });
+    return {lastDocument, followedChapterDocument, dispose: stop};
+}
+
 const plotState = definePublicState("nbook.plot", {
     hasProject: {type: "boolean", unready: false, reason: plotText("page.unbound")},
-    /** “本章剧情”视图此刻画在屏幕上。 */
+    /** 工作台处于 IDE 模式（场景模式下“本章剧情”由对应场景顶栏动作承接，不重复露出编辑器标题按钮）。 */
+    inIdeMode: {type: "boolean", unready: false},
+    /** 当前已打开活页夹章节正文，或本章剧情已开着可对称收起。 */
+    canToggleCheat: {type: "boolean", unready: false, reason: plotText("cheat.needOpenChapter")},
+    /** “本章剧情”此刻画在屏幕上（IDE 向右分屏页或场景右岛/浮窗）。 */
     cheatShown: {type: "boolean", unready: false},
     /** 因果网图与章节编排此刻都画在屏幕上。 */
     dualViewShown: {type: "boolean", unready: false},
@@ -123,7 +169,13 @@ const CHAPTER_CHEAT_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
     order: 20,
     layout: "fill",
     revealRegion: false,
+    defaultPlaced: false,
     minimumSize: {width: 240, height: 160},
+};
+const CHAPTER_CHEAT_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {
+    icon: "i-lucide-scroll-text",
+    restore: true,
+    companion: true,
 };
 
 const EDITOR_TITLE_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: EditorTitleItemDeclaration}> = [
@@ -135,8 +187,9 @@ const EDITOR_TITLE_ITEMS: ReadonlyArray<{readonly id: string; readonly declarati
             command: TOGGLE_CHAPTER_CHEAT_COMMAND,
             icon: "i-lucide-scroll-text",
             label: plotText("titleItems.cheat"),
+            showLabel: true,
             toggled: plotState.key("cheatShown"),
-            when: {requires: [plotState.key("hasProject"), "nbook.editor/active"]},
+            when: {requires: [plotState.key("hasProject"), plotState.key("inIdeMode")]},
         },
     },
     {
@@ -216,7 +269,7 @@ const REVEAL_CHAPTER_ARGS = Type.Object({
 const COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [OPEN_CHAPTER_CHEAT_COMMAND]: {category: plotText("commands.category"), description: "Open and focus the native Chapter Plot Cheat Sheet view following the active prose chapter.", args: NO_ARGS, effect: "write", keybinding: "Mod+Shift+H", when: {requires: [plotState.key("hasProject")]}, expose: {agent: "never"}},
     [OPEN_DUAL_VIEW_COMMAND]: {category: plotText("commands.category"), description: "Open the native side-by-side full-book Dual Plot View (Causal Net on the left, Chapter Arrange on the right).", args: OPEN_DUAL_VIEW_ARGS, effect: "write", when: {requires: [plotState.key("hasProject")]}, expose: {agent: "never"}},
-    [TOGGLE_CHAPTER_CHEAT_COMMAND]: {category: plotText("commands.category"), description: "Show the Chapter Plot view, or hide it when it is already showing.", args: NO_ARGS, effect: "write", when: {requires: [plotState.key("hasProject")]}, expose: {human: false, agent: "never"}},
+    [TOGGLE_CHAPTER_CHEAT_COMMAND]: {category: plotText("commands.category"), description: "Show the Chapter Plot split beside the active chapter manuscript, or close it when it is already showing.", args: NO_ARGS, effect: "write", when: {requires: [plotState.key("hasProject"), plotState.key("canToggleCheat")]}, expose: {human: false, agent: "never"}},
     [TOGGLE_DUAL_VIEW_COMMAND]: {category: plotText("commands.category"), description: "Open the side-by-side Dual Plot View, or close its second canvas when both are showing.", args: NO_ARGS, effect: "write", when: {requires: [plotState.key("hasProject")]}, expose: {human: false, agent: "never"}},
     [REVEAL_IN_ARRANGE_COMMAND]: {category: plotText("commands.category"), description: "Reveal the selected binder chapter in Chapter Arrange.", args: REVEAL_CHAPTER_ARGS, effect: "write", when: {requires: [plotState.key("hasProject")]}, expose: {human: false, agent: "never"}},
     [REVEAL_IN_CAUSAL_NET_COMMAND]: {category: plotText("commands.category"), description: "Reveal the selected binder chapter in Causal Net.", args: REVEAL_CHAPTER_ARGS, effect: "write", when: {requires: [plotState.key("hasProject")]}, expose: {human: false, agent: "never"}},
@@ -294,6 +347,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             {capability: EDITOR_PAGES_POINT, id: DECISIONS_PAGE, declaration: DECISIONS_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: GOALS_PAGE, declaration: TABLE_PAGE},
             {capability: WORKBENCH_VIEWS_POINT, id: PLOT_NAV_VIEW, declaration: PLOT_NAV_VIEW_DECLARATION},
+            {capability: EDITOR_PAGES_POINT, id: CHAPTER_CHEAT_PAGE, declaration: CHAPTER_CHEAT_PAGE_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: CHAPTER_CHEAT_VIEW, declaration: CHAPTER_CHEAT_VIEW_DECLARATION},
             {capability: WORKBENCH_MARGIN_SHEETS_POINT, id: CHAPTER_VELLUM_SHEET, declaration: {}},
             ...plotState.contributions,
@@ -357,11 +411,10 @@ export const plotBrowserPlugin: PluginDefinition = {
                 return read.status === "ready" && typeof read.value === "string" ? read.value : "";
             };
             const activeDocument = computed(() => stateText("nbook.editor/activeDocument"));
-            // 时间轴在前面时编辑器没有开着的文件：记住最近开着的那一篇，才说得出它讲的是哪条线。
-            const lastDocument = shallowRef("");
-            context.signal.addEventListener("abort", watch(activeDocument, (address) => {
-                if (address !== "") lastDocument.value = address;
-            }, {immediate: true, flush: "sync"}), {once: true});
+            const visibleDocument = computed(() => stateText(EDITOR_VISIBLE_DOCUMENT_KEY) || activeDocument.value);
+            const activePageType = computed(() => stateText(EDITOR_ACTIVE_PAGE_TYPE_KEY));
+            const {lastDocument, followedChapterDocument, dispose: stopDocumentFollow} = createPlotDocumentFollow({activeDocument, visibleDocument, activePageType});
+            context.signal.addEventListener("abort", stopDocumentFollow, {once: true});
             const timelineAsk = shallowRef<TimelineAsk | null>(null);
             const calendarDraft = newCalendarDraftSlot();
             const timelineJumps: TimelineJumps = {
@@ -392,13 +445,24 @@ export const plotBrowserPlugin: PluginDefinition = {
                 const viewId = stateText(SCENE_AUX_VIEW_STATE);
                 if (viewId !== "" && (globalThis as {readonly innerWidth?: number}).innerWidth! < DUAL_VIEW_ISLAND_MIN_WIDTH) await commands?.execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId});
             };
-            /** “本章剧情”视图实例的上下文，视图挂上时交来：它的 `visible` 就是视图有没有画在屏幕上。 */
+            /** “本章剧情”视图实例（场景模式右岛/轻浮窗，或老用户留在右栏的视图）与编辑区分屏页的可见态。 */
             const cheatContext = shallowRef<ViewContext | null>(null);
-            const cheatShown = computed(() => cheatContext.value?.visible.value ?? false);
+            let cheatPagesMounted = 0;
+            const cheatPageMounted = shallowRef(false);
+            const inSceneMode = computed(() => stateText(WORKBENCH_MODE_STATE) === "scene");
+            const inIdeMode = computed(() => !inSceneMode.value);
+            const hostedInSceneAux = computed(() => inSceneMode.value && (stateText(WORKBENCH_ACTIVE_SCENE_STATE) === WRITING_SCENE_ID || stateText(WORKBENCH_ACTIVE_SCENE_STATE) === ARRANGE_SCENE_ID));
+            // 活动页面已经是本章剧情时即视为已打开，消除首次冷点击动态加载组件期间的一帧灰置闪烁。
+            const cheatPageOpen = computed(() => cheatPageMounted.value || activePageType.value === CHAPTER_CHEAT_PAGE);
+            const cheatViewVisible = computed(() => cheatContext.value?.visible.value ?? false);
+            const cheatShown = computed(() => (inSceneMode.value ? (hostedInSceneAux.value && (stateText(SCENE_AUX_VIEW_STATE) === CHAPTER_CHEAT_VIEW || cheatViewVisible.value)) : (cheatPageOpen.value || cheatViewVisible.value)));
+            const canToggleCheat = computed(() => arrangeIsland.hosted.value || parseBinderChapterId(activeDocument.value) !== null || (hostedInSceneAux.value && followedChapterDocument.value !== "") || cheatShown.value);
             // 网图要在前面（因果景里换到别的页签就不算），编排页挂着时才向右岛登记自己。
             const dualViewShown = computed(() => causalHub.front.value === "net" && arrangeIsland.page.value !== null);
             const publishedState = bindingsOf(plotState, {
                 hasProject: computed(() => reads.connection.value !== "no-project"),
+                inIdeMode,
+                canToggleCheat,
                 cheatShown,
                 dualViewShown,
             });
@@ -427,12 +491,39 @@ export const plotBrowserPlugin: PluginDefinition = {
             };
 
             const missing: CommandResult<unknown> = {ok: false, code: "unavailable", reason: "no command service in this window"};
+            const openCheatInIde = async (): Promise<CommandResult<unknown>> => {
+                if (commands === null) return missing;
+                if (cheatViewVisible.value) return commands.execute(OPEN_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW});
+                return commands.execute(OPEN_PAGE_COMMAND, {id: CHAPTER_CHEAT_PAGE, group: "side"});
+            };
+            const closeCheatInIde = async (): Promise<CommandResult<unknown>> => {
+                if (commands === null) return missing;
+                if (cheatPageOpen.value) {
+                    const closed = await commands.execute(CLOSE_PAGE_COMMAND, {id: CHAPTER_CHEAT_PAGE});
+                    if (closed.ok) await commands.execute("nbook.editor.focus", {});
+                    return closed;
+                }
+                return commands.execute(HIDE_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW});
+            };
             const commandImplementations: Record<string, CommandImplementation> = {
                 [OPEN_CHAPTER_CHEAT_COMMAND]: {
-                    run: async () => (commands === null ? missing : commands.execute(OPEN_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW})),
+                    run: async () => {
+                        if (commands === null) return missing;
+                        if (hostedInSceneAux.value) {
+                            if (stateText(SCENE_AUX_VIEW_STATE) === CHAPTER_CHEAT_VIEW || cheatViewVisible.value) return {ok: true, value: null};
+                            return commands.execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW});
+                        }
+                        if (inSceneMode.value) return {ok: false, code: "unavailable", reason: plotText("cheat.needOpenChapter")};
+                        return openCheatInIde();
+                    },
                 },
                 [TOGGLE_CHAPTER_CHEAT_COMMAND]: {
-                    run: async () => (commands === null ? missing : commands.execute(cheatShown.value ? HIDE_VIEW_COMMAND : OPEN_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW})),
+                    run: async () => {
+                        if (commands === null) return missing;
+                        if (hostedInSceneAux.value) return commands.execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW});
+                        if (inSceneMode.value) return {ok: false, code: "unavailable", reason: plotText("cheat.needOpenChapter")};
+                        return cheatShown.value ? closeCheatInIde() : openCheatInIde();
+                    },
                 },
                 [TOGGLE_DUAL_VIEW_COMMAND]: {
                     run: async () => {
@@ -623,9 +714,50 @@ export const plotBrowserPlugin: PluginDefinition = {
                 },
             };
 
+            /** IDE 模式下编辑区向右分屏打开的“本章剧情”页面：跟随当前或最近打开的活页夹章节正文，可自由拖宽窄、关闭或拖到别处。 */
+            const chapterCheatPage: EditorPageImplementation<Record<string, never>> = {
+                load: async () => {
+                    const {default: View} = await import("./components/beats/ChapterCheatView.vue");
+                    return defineComponent({
+                        name: "ChapterCheatPageHost",
+                        inheritAttrs: false,
+                        props: {context: {type: Object as PropType<EditorPageContext<Record<string, never>>>, required: true}},
+                        setup() {
+                            cheatPagesMounted += 1;
+                            cheatPageMounted.value = true;
+                            onScopeDispose(() => {
+                                cheatPagesMounted = Math.max(0, cheatPagesMounted - 1);
+                                cheatPageMounted.value = cheatPagesMounted > 0;
+                            });
+                            const openArrange = (chapter?: string): void => execute(OPEN_ARRANGE_COMMAND, chapter ? {chapter} : {});
+                            const openBeside = async (command: string, args: Readonly<Record<string, string>>, chapterId?: string): Promise<void> => {
+                                if (chapterId) await commands?.execute(CANON_OPEN_CHAPTER_COMMAND, {chapter: chapterId});
+                                execute(command, {group: "side", ...args});
+                            };
+                            return () => h(View, {
+                                reads,
+                                client,
+                                beatsStore,
+                                activeDocument: followedChapterDocument,
+                                onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
+                                onOpenArrange: (chapterId: string) => openArrange(chapterId),
+                                onOpenArrangeSplit: (chapterId?: string) => void openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
+                                onOpenChapter: (chapter: string) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter}),
+                                onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
+                                onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
+                                onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
+                                onOpenModels: openModels,
+                            });
+                        },
+                    });
+                },
+                initialState: () => ({}),
+            };
+
             return {
                 contributions: {
                     [EDITOR_PAGES_POINT]: {
+                        [CHAPTER_CHEAT_PAGE]: chapterCheatPage,
                         [CAUSAL_NET_PAGE]: tablePage<CausalNetPageState>("causalNet", () => import("./components/beats/CausalHubPage.vue"), () => ({worldId: "", direction: "auto"}), {
                             reads,
                             client,

@@ -15,7 +15,7 @@ import {parse as parseJsonc} from "jsonc-parser";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {choosePickedProfile, openConversationAt, openSessionsView, sessionIdsIn} from "./agent-chat";
+import {choosePickedProfile, openConversationAt, openSessionsView, sessionIdsIn, sessionsHead} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {openProfile, openProfiles, profileRow} from "./support/profiles";
@@ -169,7 +169,8 @@ test("验收：新建会话先弹选择框（conversation.md 输出 1）：写�
             await page.keyboard.press("Enter");
         }],
         ["“会话”视图的新对话", async () => {
-            await (await openSessionsView(page)).locator("[data-panel-create]").click();
+            await openSessionsView(page);
+            await sessionsHead(page).locator("[data-panel-create]").click();
         }],
     ];
     for (const [entry, open] of entries) {

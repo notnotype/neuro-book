@@ -45,4 +45,15 @@ describe("记录类命中的相关度", () => {
         const top = topRecordMatches([...artifacts, work], "t15");
         expect([top.length, top[0]]).toEqual([50, work]);
     });
+
+    test("蜂群记录（kind: swarm）认短号、swarm 与 蜂群 直达词，同分排在 Work 之后、Task 之前", () => {
+        const swarm = {kind: "swarm", workId: "w00076-ui-fidelity-and-ux-overhaul", title: "UI 评审稿 1:1 还原蜂群编排"};
+        const work = {kind: "work", workId: "w00076-ui-fidelity-and-ux-overhaul", title: "UI 评审稿 1:1 还原专项"};
+        const task = {kind: "task", workId: "w00076-ui-fidelity-and-ux-overhaul", taskId: "t17-swarm", title: "蜂群总控台"};
+        expect(recordRelevance(swarm, "蜂群")).toBe(0);
+        expect(recordRelevance(swarm, "Swarm")).toBe(0);
+        expect(recordRelevance(swarm, "w00076")).toBe(0);
+        expect(rankRecordMatches([task, swarm, work], "w00076").map((m) => m.kind)).toEqual(["work", "swarm", "task"]);
+        expect(rankRecordMatches([task, swarm], "蜂群")[0]).toEqual(swarm);
+    });
 });

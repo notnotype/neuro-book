@@ -11,9 +11,9 @@
  */
 
 import {LOGIN_IDENTIFIER, USER_FILTERS} from "@notnotype/nb-site-identity-contract/constants";
-import type {AdminUserItem, UserListResponse} from "@notnotype/nb-site-identity-contract/constants";
-import {Badge, DataTable, DropdownMenu, IconButton, Input, SegmentedControl} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData, SegmentedControlValue, TableColumn} from "@notnotype/nb-ui/components";
+import type {AdminUserItem, UserFilter, UserListResponse} from "@notnotype/nb-site-identity-contract/constants";
+import {Badge, DataTable, DropdownMenu, FilterBar, IconButton, Input} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData, FilterBarOption, FilterBarValue, TableColumn} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, watch} from "vue";
 
 import {useSite} from "../../context";
@@ -62,16 +62,21 @@ const list = useAdminList<Field, UserRow, UserListResponse["counts"]>({
     onPastEnd: pager.pastEnd,
 });
 
-const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
+const FILTER_ICONS: Readonly<Record<UserFilter, string>> = {
+    all: "i-lucide-users",
+    admin: "i-lucide-shield",
+    banned: "i-lucide-ban",
+    email_pending: "i-lucide-mail-warning",
+};
 
-const filterOptions = computed(() =>
+const filterOptions = computed<FilterBarOption[]>(() =>
     USER_FILTERS.map((filter) => {
         const count = list.counts.value?.[filter];
-        return {value: filter, label: t(`admin.users.filters.${filter}`), ...(count === undefined ? {} : {count: numberFormat.value.format(count)})};
+        return {value: filter, label: t(`admin.users.filters.${filter}`), iconClass: FILTER_ICONS[filter], ...(count === undefined ? {} : {count})};
     }),
 );
 
-function setFilter(value: SegmentedControlValue): void {
+function setFilter(value: FilterBarValue): void {
     if (state.value === undefined || typeof value !== "string" || value === state.value.fields.filter) return;
     void listRoute.go(withField(state.value, "filter", value), "push");
 }
@@ -168,11 +173,20 @@ function rowActionsLabel(user: AdminUserItem): string {
             :loading="list.loading.value"
             :error="list.error.value"
             :empty-text="t('admin.users.empty')"
+            class="admin-users-list"
             data-site-admin-list="users"
             @retry="list.reload()"
         >
             <template #filters>
-                <SegmentedControl :model-value="state?.fields.filter ?? 'all'" :options="filterOptions" :aria-label="t('admin.users.filterLabel')" data-site-admin-filter @update:model-value="setFilter" />
+                <FilterBar
+                    size="sm"
+                    hide-empty
+                    :model-value="state?.fields.filter ?? 'all'"
+                    :options="filterOptions"
+                    :aria-label="t('admin.users.filterLabel')"
+                    data-site-admin-filter
+                    @update:model-value="setFilter"
+                />
             </template>
             <template #actions>
                 <div class="admin-users__search">
@@ -220,6 +234,10 @@ function rowActionsLabel(user: AdminUserItem): string {
 </template>
 
 <style scoped>
+.admin-users-list :deep(.nb-data-table-bar-start) {
+    flex: 1 1 280px;
+}
+
 .admin-users__search {
     width: 260px;
     max-width: 100%;

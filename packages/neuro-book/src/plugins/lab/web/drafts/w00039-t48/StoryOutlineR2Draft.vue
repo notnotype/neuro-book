@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, ref} from "vue";
 
-import {Badge, Button, IconButton, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, ChoiceGroup, IconButton, Input, Select, ViewSwitch} from "@notnotype/nb-ui/components";
 import {BEATS, PLOTLINES, UNSCHEDULED_BEATS, type BeatSample} from "./samples";
 
 export type OutlineModeR2 = "docflow" | "master-detail" | "matrix";
@@ -232,14 +232,14 @@ function stepBeat(delta: -1 | 1) {
         <header class="r2-header">
             <div class="r2-header__left">
                 <h2 class="r2-title">故事编排</h2>
-                <SegmentedControl
+                <ViewSwitch
                     v-model="currentMode"
                     size="sm"
                     aria-label="编排视图"
                     :options="[
-                        {value: 'docflow', label: 'A 文档流'},
-                        {value: 'master-detail', label: 'B 双栏编辑'},
-                        {value: 'matrix', label: 'C 矩阵画板'},
+                        {value: 'docflow', label: 'A 文档流', iconClass: 'i-lucide-file-text'},
+                        {value: 'master-detail', label: 'B 双栏编辑', iconClass: 'i-lucide-columns-2'},
+                        {value: 'matrix', label: 'C 矩阵画板', iconClass: 'i-lucide-grid-3x3'},
                     ]"
                 />
                 <div v-if="currentMode !== 'matrix'" class="r2-line-select">
@@ -476,7 +476,7 @@ function stepBeat(delta: -1 | 1) {
                     <span class="r2-editor__loc">
                         {{ selectedBeat.at === "backstory" ? "前史" : selectedBeat.at === "unscheduled" ? "未排章" : `第 ${selectedBeat.chapter} 章 · ${selectedBeat.chapterTitle ?? ""}` }}
                     </span>
-                    <SegmentedControl
+                    <ChoiceGroup
                         v-model="selectedBeat.status"
                         size="sm"
                         aria-label="节拍状态"

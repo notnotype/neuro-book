@@ -1,0 +1,32 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t11-fidelity-full-audit-sweep",
+    "artifactId": "item231-verify",
+    "answerId": "20261230T041626671Z-14f36444",
+    "artifactVersion": 1,
+    "contentHash": "cb2198d8767601867333cffb470ccbbe34d6f823dbfd813f63ee782d495eec2c",
+    "submittedAt": "2026-12-30T04:16:26.434Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "item231-merge": "revise"
+    },
+    "comments": {
+        "item231-merge": "模型服务出错（400）。很丑之前我不是出过几版UI稿吗？很久以前我没让你改之前，那一版好看一些。这版还是感觉有些地方太丑了。特别是我不喜欢的一点是：我hover的时候，它才会显示这个模型。 [图 1]重新派子代理，派3个子代理去自由设计一轮吧。底座这个底座我觉得是可以的。自由设计的话你注意：功能可以多，但功能不能少。\n---"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261230T041626671Z-14f36444/1.png",
+            "questionId": "item231-merge",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 86074,
+            "width": 588,
+            "height": 948
+        }
+    ]
+}

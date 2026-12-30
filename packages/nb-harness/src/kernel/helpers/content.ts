@@ -111,6 +111,7 @@ const CONTENT_FIELDS: Record<KernelEventName, Mapper | null> = {
     }),
     reloaded: null,
     contextCleared: null,
+    hostMarked: async (data, map, type) => ({...data, data: await map.data(data.data as JsonValue, {type, field: "data"})}),
     extensionFailed: null,
     reactionLimit: null,
 };

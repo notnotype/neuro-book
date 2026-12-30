@@ -32,6 +32,7 @@ import {
 } from "../lab-theme";
 import {parseLabViewport} from "../lab-url";
 import {LAB_DEFAULT_BACKDROP, labBackdrops} from "../stage-backdrops";
+import {createLabHighlightOverlay} from "./highlight-overlay";
 import type {LabEmbedCommand, LabEmbedErrorKind, LabEmbedEvent, LabEmbedProbeNode} from "./protocol";
 
 /**
@@ -101,6 +102,10 @@ const stageRef = ref<HTMLElement | null>(null);
 const overlayRootRef = ref<HTMLElement | null>(null);
 const overlayReady = ref(false);
 const hasContainedOverlay = ref(false);
+const highlightOverlay = createLabHighlightOverlay({
+    getStageRoot: () => stageRef.value,
+    getOverlayRoot: () => overlayRootRef.value,
+});
 
 const fixtureComponent = shallowRef<Component | null>(null);
 const fixtureLoading = ref(false);
@@ -180,6 +185,7 @@ provide(LAB_INPUT_SINK, (layer, key, value) => {
 
 watch([themeId, colorwayId], ([nextTheme, nextColorway]) => {
     applyLabTheme(nextTheme, nextColorway, {immediate: true});
+    highlightOverlay.syncAppearance();
 });
 
 let loadToken = 0;
@@ -270,6 +276,7 @@ watch([activeSceneId, reloadNonce], () => {
         void nextTick(() => {
             notifyReady();
             scheduleMeasure();
+            highlightOverlay.reapply();
         });
     }
 });
@@ -453,6 +460,33 @@ function onParentMessage(event: MessageEvent): void {
     if (typeof window !== "undefined" && window.parent !== window && event.source !== window.parent) return;
     const data = event.data as LabEmbedCommand | null;
     if (typeof data !== "object" || data === null) return;
+
+    if (data.type === "nb-lab:clear-highlight") {
+        if (embedId.value !== "" && typeof data.embedId === "string" && data.embedId !== "" && data.embedId !== embedId.value) return;
+        highlightOverlay.clear();
+        return;
+    }
+
+    if (data.type === "nb-lab:highlight") {
+        if (embedId.value !== "" && typeof data.embedId === "string" && data.embedId !== "" && data.embedId !== embedId.value) return;
+        const matchedCount = highlightOverlay.highlight({
+            selector: data.selector,
+            label: data.label,
+            pinned: data.pinned,
+            scrollIntoView: data.scrollIntoView,
+            scale: data.scale,
+        });
+        if (data.selector !== null && data.selector.trim() !== "") {
+            postToParent({
+                type: "nb-lab:highlight-result",
+                embedId: embedId.value,
+                ...(typeof data.requestId === "string" ? {requestId: data.requestId} : {}),
+                matchedCount,
+            });
+        }
+        return;
+    }
+
     if (embedId.value !== "" && data.embedId !== embedId.value) return;
 
     if (data.type === "nb-lab:set-state") {
@@ -550,6 +584,7 @@ onBeforeUnmount(() => {
     resizeObserver?.disconnect();
     overlayObserver?.disconnect();
     bodyObserver?.disconnect();
+    highlightOverlay.destroy();
     uninstallDebugApi?.();
     clearLabTheme();
 });

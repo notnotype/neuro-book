@@ -293,7 +293,7 @@ const alignPanel = (): void => {
 </script>
 
 <template>
-    <article ref="root" class="canon-sheet-tone min-h-full" :style="stickyStyle" data-entry-page>
+    <article ref="root" class="entry-page canon-sheet-tone min-h-full" :style="stickyStyle" data-entry-page>
         <!-- 有页头时状态槽在页头里（跟着吸顶）；没有页头的几种状态单独占顶上一行。 -->
         <WorldStatus v-if="!headed" class="px-8" :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
         <p v-if="props.status === 'loading'" class="px-8 py-6 text-[length:var(--text-sm)] text-[var(--text-muted)]" role="status" aria-busy="true">{{ text("entries.loading") }}</p>
@@ -306,7 +306,7 @@ const alignPanel = (): void => {
             <slot name="deleted" />
         </div>
         <template v-else>
-            <!-- 页头跟着内容滚走，只有轻轨吸顶：页头高，吸顶会占掉小半个视口。 -->
+            <!-- 页头跟着内容滚走，只有轻轨吸顶：页头高，吸顶会占掉小半个视口。WorldStatus 自身常驻 28px 固定高度，不再叠 pt-4 造成 44px 空带。 -->
             <header class="entry-page__column mx-auto">
                 <WorldStatus :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
                 <div class="entry-head">
@@ -452,28 +452,40 @@ const alignPanel = (): void => {
 </template>
 
 <style scoped>
-/* 页头、轻轨与内容同一个版心：净宽 1160，内边距放在列里面，三处左缘对齐。一栏的内容收在 760 的阅读宽度里。 */
+.entry-page {
+    background-color: var(--canon-desk-bg);
+}
+/* 页头、轻轨与内容同一个版心：净宽 1160，内边距放在列里面，三处左缘对齐。一栏的内容收在阅读活页卡里。 */
 .entry-page__column {
     max-width: calc(1160px + 64px);
     padding-inline: 32px;
 }
 .entry-page__reading {
-    max-width: 760px;
+    max-width: 820px;
+    border: var(--border-w) solid var(--canon-folio-border);
+    border-radius: calc(var(--radius-panel) + 2px);
+    background: var(--canon-folio-bg);
+    box-shadow: var(--canon-folio-shadow);
+    padding: 20px 24px;
 }
 .entry-page__strip {
     position: sticky;
     z-index: 1;
     top: 0;
-    margin-top: 10px;
-    border-bottom: var(--border-w) solid var(--divider);
-    background: var(--panel-surface);
+    margin-top: 12px;
+    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 85%, transparent);
+    background: var(--canon-desk-bg);
 }
 /*
  * 页头的四块（输出 6）：上层左边藏书票与右边身份、时间、简介顶底齐平；下层仪带（有数据时）通栏铺满并与藏书票左缘、动作右缘对齐。
- * 按页头自己的宽度（容器查询）换排法，跟着编辑区宽度走，不加过渡。
+ * 整块是浮在暖宣衬底上的精装封面卡，按页头自己的宽度（容器查询）换排法，跟着编辑区宽度走，不加过渡。
  */
 .entry-head {
     container-type: inline-size;
+    border: var(--border-w) solid var(--canon-folio-border);
+    border-radius: calc(var(--radius-panel) + 2px);
+    background: var(--canon-folio-bg);
+    box-shadow: var(--canon-folio-shadow);
 }
 .entry-head__grid {
     display: grid;
@@ -485,6 +497,7 @@ const alignPanel = (): void => {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 6px 20px;
+    padding: 18px 22px;
 }
 .entry-head__grid--bare {
     grid-template-areas:
@@ -494,7 +507,7 @@ const alignPanel = (): void => {
 }
 .entry-head__plate {
     grid-area: plate;
-    width: 88px;
+    width: 100px;
 }
 .entry-head__who {
     display: flex;
@@ -630,7 +643,7 @@ button.entry-head__stamp:hover:not(:disabled) {
         margin-top: 0;
     }
 }
-/* 手机宽：藏书票缩小、只陪着身份，时间、简介、仪带各占满一行。 */
+/* 手机宽：藏书票缩小、只陪着身份，时间、简介、仪带各占满一行；由子元素 .entry-head__grid 承接窄屏内边距收紧（查询容器不能查自身）。 */
 @container (max-width: 560px) {
     .entry-head__grid,
     .entry-head__grid--bare {
@@ -640,7 +653,8 @@ button.entry-head__stamp:hover:not(:disabled) {
             "summary summary"
             "telemetry telemetry";
         grid-template-rows: none;
-        gap: 10px 14px;
+        gap: 10px 12px;
+        padding: 12px 10px;
     }
     .entry-head__plate {
         width: 76px;
@@ -649,7 +663,9 @@ button.entry-head__stamp:hover:not(:disabled) {
         gap: 6px;
     }
     .entry-head__compare {
-        padding-inline: 9px;
+        height: 30px;
+        padding-inline: 8px;
+        font-size: var(--text-xs);
     }
 }
 /* 展开的时光书签带：收起时高度为 0，展开把下面的内容平滑推开。 */
@@ -672,11 +688,12 @@ button.entry-head__stamp:hover:not(:disabled) {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin-top: 14px;
-    border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-panel);
-    background: var(--bg-subtle);
-    padding: 12px 14px;
+    margin-top: 12px;
+    border: var(--border-w) solid var(--canon-folio-border);
+    border-radius: calc(var(--radius-panel) + 2px);
+    background: var(--canon-folio-bg);
+    box-shadow: var(--canon-folio-shadow);
+    padding: 12px 16px;
 }
 .entry-time__tools {
     display: flex;
@@ -708,7 +725,10 @@ button.entry-head__stamp:hover:not(:disabled) {
 }
 @media (max-width: 480px) {
     .entry-page__column {
-        padding-inline: 16px;
+        padding-inline: 10px;
+    }
+    .entry-page__reading {
+        padding: 14px 12px;
     }
 }
 .entry-editable {

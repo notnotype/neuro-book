@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 
-import {IconButton, SegmentedControl} from "@notnotype/nb-ui/components";
+import {FilterBar, IconButton} from "@notnotype/nb-ui/components";
+import type {FilterBarOption, FilterBarValue} from "@notnotype/nb-ui/components";
 
 import type {TopicView} from "cosmos/plugins/workbench-shell/shared/dto";
 
@@ -20,8 +21,32 @@ const text = useCosmosText();
 const ALL = "";
 const group = ref(ALL);
 
-const options = computed(() => [{value: ALL, label: text.t("sheet.allGroups")}, ...props.view.groups.map((name) => ({value: name, label: name}))]);
+watch(() => props.view.groups, (groups) => {
+    if (group.value !== ALL && !groups.includes(group.value)) group.value = ALL;
+});
+
+const groupCounts = computed(() => {
+    const counts = new Map<string, number>();
+    for (const entry of props.view.provenance) {
+        counts.set(entry.group, (counts.get(entry.group) ?? 0) + 1);
+    }
+    return counts;
+});
+
+const options = computed<readonly FilterBarOption[]>(() => [
+    {value: ALL, label: text.t("sheet.allGroups"), iconClass: "i-lucide-layers", count: props.view.provenance.length},
+    ...props.view.groups.map((name): FilterBarOption => ({
+        value: name,
+        label: name,
+        iconClass: "i-lucide-messages-square",
+        count: groupCounts.value.get(name) ?? 0,
+    })),
+]);
 const messages = computed(() => (group.value === ALL ? props.view.provenance : props.view.provenance.filter((entry) => entry.group === group.value)));
+
+function selectGroup(value: FilterBarValue): void {
+    group.value = typeof value === "string" ? value : ALL;
+}
 </script>
 
 <template>
@@ -42,9 +67,18 @@ const messages = computed(() => (group.value === ALL ? props.view.provenance : p
         </section>
 
         <section class="flex flex-col gap-3" data-toc-section="chat">
-            <div class="flex flex-wrap items-center gap-3">
+            <div class="flex flex-col gap-2">
                 <h3 class="cosmos-serif text-[19px]">{{ text.t("sheet.chat") }}</h3>
-                <SegmentedControl v-model="group" class="ml-auto" size="sm" variant="raised" :options="options" :aria-label="text.t('sheet.filter')" data-cosmos-group-filter />
+                <FilterBar
+                    v-if="props.view.groups.length > 1"
+                    :model-value="group"
+                    size="sm"
+                    :options="options"
+                    :aria-label="text.t('sheet.filter')"
+                    :more-label="text.t('sheet.moreGroups')"
+                    data-cosmos-group-filter
+                    @update:model-value="selectGroup"
+                />
             </div>
             <TransitionGroup name="cosmos-feed" tag="ul" class="flex flex-col gap-2">
                 <li v-for="entry in messages" :key="entry.itemId" class="flex items-start gap-3 rounded-[var(--radius-panel)] p-3" style="background: var(--bg-subtle);" data-cosmos-message>

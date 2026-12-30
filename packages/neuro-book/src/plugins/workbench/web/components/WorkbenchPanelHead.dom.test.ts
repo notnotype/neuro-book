@@ -32,7 +32,7 @@ const ProbeView = defineComponent({
 
 const TAB = {id: "view:nbook.agent.conversation", label: "对话", icon: "i-lucide-message-square"};
 
-function mountHead(initial: PanelViewHead | null) {
+function mountHead(initial: PanelViewHead | null, over: Readonly<Record<string, unknown>> = {}) {
     const viewHead = ref<PanelViewHead | null>(initial);
     const slots = shallowRef<PanelHeadSlots | null>(null);
     const given: Array<PanelHeadSlots | null> = [];
@@ -50,6 +50,7 @@ function mountHead(initial: PanelViewHead | null) {
                 titleOnly: true,
                 frameActions: [{id: "maximize", label: "最大化", icon: "i-lucide-maximize-2", disabled: false}],
                 viewHead: viewHead.value,
+                ...over,
                 onActivate: (id: string) => activated.push(id),
                 onHeadSlots: (next: PanelHeadSlots | null) => {
                     given.push(next);
@@ -222,6 +223,33 @@ describe("WorkbenchPanelHead 的展开标记（ui/workbench-layout.md 输出 20�
         const hidden = document.getElementById(panelTitleDomId("probe", TAB.id));
         expect([hidden?.hidden, hidden?.textContent]).toEqual([true, TAB.label]);
         expect(document.querySelector("[data-panel-action='maximize']")).not.toBeNull();
+    });
+
+    it("视图只要右端时：标题、展开标记与整行开关照普通头，视图的按钮在右端、排在框架按钮前；标题写在入口上时右端照样给", async () => {
+        const given: Array<PanelHeadSlots | null> = [];
+        const activated: string[] = [];
+        const props = {
+            panelId: "right", label: "右栏", tabs: [TAB], active: TAB.id, moreLabel: "更多", idPrefix: "probe", titleOnly: true, fold: {collapsed: false},
+            frameActions: [{id: "maximize", label: "最大化", icon: "i-lucide-maximize-2", disabled: false}],
+            viewHead: {key: "nbook.agent.bot-sessions:1", popup: null, align: "end" as const},
+            onActivate: (id: string) => activated.push(id), onHeadSlots: (slots: PanelHeadSlots | null) => given.push(slots),
+        };
+        const wrapper = mount(WorkbenchPanelHead, {attachTo: document.body, props});
+        mounted.push(wrapper);
+        expect(shown()).toBe("对话");
+        expect(handle().getAttribute("aria-expanded")).toBe("true");
+        expect(handle().querySelector("[data-panel-fold]")).not.toBeNull();
+        handle().click();
+        expect(activated).toEqual([TAB.id]);
+        await waitUntil("交出右端", () => given.length === 1);
+        const {start, title, end} = given[0]!;
+        expect([start, title, end]).toEqual([null, null, document.querySelector("[data-panel-head-end]")]);
+        expect(end.closest("[data-no-drag]")).not.toBeNull();
+        expect(end.compareDocumentPosition(document.querySelector("[data-panel-action='maximize']")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        mounted.push(mount(WorkbenchPanelHead, {attachTo: document.body, props: {...props, panelId: "bottom", titleInEntry: true}}));
+        await waitUntil("入口上写标题时也交出右端", () => given.length === 2);
+        expect(given[1]).toMatchObject({handle: null, end: document.querySelector("[data-panel-head='bottom'] [data-panel-head-end]")});
     });
 
     it("不能收起时没有标记、没有 aria-expanded；框架按钮在悬停才出的容器里（frame）", () => {

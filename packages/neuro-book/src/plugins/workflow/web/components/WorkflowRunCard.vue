@@ -56,6 +56,7 @@ const tone = computed<WorkflowRunTone>(() => {
 });
 /** 清扫掉的运行没有图可看；没连上的仍能打开，视图里有重试。 */
 const openable = computed(() => here.value && (summary.value !== null || handle.value?.state.value !== "missing"));
+const active = computed(() => run.value !== null && env?.opened?.value?.run === run.value);
 const status = computed(() => {
     if (summary.value !== null) return port.t(stateText(summary.value.state));
     if (refused.value) return text("card.refused");
@@ -75,6 +76,7 @@ const status = computed(() => {
         :duration-ms="summary === null ? null : runDuration(summary, now)"
         :note="refused ? (call.error ?? '') : ''"
         :openable="openable"
+        :active="active"
         :data-run="run ?? undefined"
         @open="(node: string | null) => run !== null && env?.open(run, node)"
     />

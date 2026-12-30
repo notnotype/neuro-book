@@ -127,6 +127,8 @@
             "switchToScene": "切换回场景模式"
         },
         "noSidebar": "这个场景没有侧栏",
+        "collapseSidebar": "收起侧栏",
+        "expandSidebar": "展开侧栏",
         "settings": "设置",
         "botWaiting": "有别的 Bot 在等你处理",
         "appearance": {
@@ -354,6 +356,26 @@
         },
         "regionStrip": {
             "panel": "底部面板的视图容器"
+        },
+        "auxiliaryHeader": {
+            "label": "右栏的视图",
+            "more": "更多",
+            "moreCurrent": "{{name}}，更多视图",
+            "waiting": "{{name}}，{{count}} 件等你处理",
+            "moreWaiting": "更多，有事等你处理",
+            "roster": "打开全部 Bot 与会话",
+            "menu": "更多视图",
+            "search": "筛选工具与插件…",
+            "clear": "清除筛选",
+            "builtin": "内置工具",
+            "plugins": "扩展插件",
+            "empty": "没有找到匹配视图",
+            "pin": "钉到顶头",
+            "unpin": "取消钉住",
+            "rowMenu": "{{name}}的更多操作",
+            "short": {
+                "plot": "剧情"
+            }
         },
         "sceneFloat": {
             "float": "改成浮窗",

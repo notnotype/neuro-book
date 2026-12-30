@@ -6,6 +6,7 @@ import {join, resolve} from "node:path";
 import {locateRepository} from "../core/repo.js";
 import {createLoginTicket} from "./auth.js";
 import {startPanelServer, type PanelServer} from "./serve.js";
+import {candidateConfigRoots, listSwarmSummaries, summarizeSwarm, type SwarmSummary} from "./swarm-api.js";
 import {cleanupFixtures, createFixture, git, panelEnv, workReadme, type Fixture} from "../../tests/git-fixture.js";
 
 /**
@@ -518,5 +519,326 @@ describe("Swarm 4400 HTTP API", () => {
         expect(caps.get("s4-workflow--design-board")).toMatchObject({width: 1600, height: 1000, viewport: "desktop"});
         expect(caps.get("s4-workflow--real-sheet-dark")).toMatchObject({width: 780, height: 1688, viewport: "mobile"});
         expect(caps.get("s4-workflow--corrupt-header")).toMatchObject({width: 1440, height: 900, viewport: "desktop"});
+    });
+
+    test("蜂群配置 JSON 合法但形状不对时跳过那一个蜂群，列表、首页、搜索照常返回 200", async () => {
+        const panel = await createSwarmPanel("swarm-api-bad-shape");
+        const topology = JSON.parse(await readFile(resolve(W76_SWARM_DIR, "topology.json"), "utf8")) as Record<string, unknown>;
+        const policy = await readFile(resolve(W76_SWARM_DIR, "budget-policy.json"), "utf8");
+        const seed = async (workId: string, files: Record<string, string>) => {
+            await panel.fixture.write(`.agents/works/${workId}/README.md`, workReadme(workId, "status: active\n"));
+            for (const [name, text] of Object.entries(files)) await panel.fixture.write(`.agents/works/${workId}/swarm/${name}`, text);
+        };
+        const topologyFor = (workId: string, title?: string) => JSON.stringify({
+            ...topology,
+            swarmId: `${workId}-swarm`,
+            title,
+            workRef: {...(topology.workRef as Record<string, unknown>), workId},
+        });
+        await seed("w00081-empty-objects", {"topology.json": "{}", "budget-policy.json": "{}"});
+        await seed("w00082-partial-state", {
+            "topology.json": topologyFor("w00082-partial-state", "半成品状态"),
+            "budget-policy.json": policy,
+            "state.json": JSON.stringify({lifecyclePhase: "standby"}),
+        });
+        await seed("w00083-no-title", {"topology.json": topologyFor("w00083-no-title"), "budget-policy.json": policy});
+        await panel.fixture.commit("seed malformed swarms");
+        await panel.server.state.records.run();
+
+        const listRes = await panel.get("/api/swarms");
+        expect(listRes.status).toBe(200);
+        const swarms = (await listRes.json() as {data: {swarms: SwarmSummary[]}}).data.swarms;
+        expect(swarms.map((s) => s.workId).sort()).toEqual([WORK_ID, "w00083-no-title"]);
+        expect(swarms.find((s) => s.workId === "w00083-no-title")!.title).toBe("w00083-no-title");
+
+        const overview = await panel.get("/api/overview");
+        expect(overview.status).toBe(200);
+        expect((await overview.json() as {data: {swarms: SwarmSummary[]}}).data.swarms).toHaveLength(2);
+        expect((await panel.get("/api/work/w00081-empty-objects")).status).toBe(200);
+        expect((await panel.get("/api/work/w00082-partial-state")).status).toBe(200);
+        const search = await panel.get(`/api/search?q=${encodeURIComponent("蜂群")}&checkout=main`);
+        expect(search.status).toBe(200);
+        expect(await search.text()).toContain(WORK_ID);
+    });
+
+    test("GET /api/swarms、overview.swarms、work.swarm 轻量只读聚合、优先级排序与 GET /api/search kind=swarm 命中", async () => {
+        const panel = await createSwarmPanel("swarm-api-summaries");
+
+        // 再造 4 个不同阶段的蜂群（running、paused、standby 含待拍板、completed）核验优先级稳定排序（运行中/待拍板 → 暂停 → 待命 → 完成）
+        const topoBase = JSON.parse(await readFile(resolve(W76_SWARM_DIR, "topology.json"), "utf8")) as Record<string, unknown>;
+        const policyRaw = await readFile(resolve(W76_SWARM_DIR, "budget-policy.json"), "utf8");
+        const stateBase = JSON.parse(await readFile(resolve(W76_SWARM_DIR, "state.json"), "utf8")) as Record<string, unknown>;
+
+        const seedExtraSwarm = async (
+            workId: string,
+            title: string,
+            phase: string,
+            updatedAt: string,
+            options: {pendingOwnerSlices?: boolean} = {},
+        ) => {
+            const baseNodes = (stateBase.nodes as Array<Record<string, unknown>>).map((n) => ({
+                ...n,
+                executionStatus: phase === "completed" ? "completed" : "standby",
+                integrationStatus: phase === "completed" ? n.integrationStatus : "not_queued",
+                blockedReasons: [],
+            }));
+            const baseSlices = (stateBase.handoffSlices as Array<Record<string, unknown>>).map((s) => {
+                if (options.pendingOwnerSlices && (s.nodeId === "S2-Canon" || s.nodeId === "S5-Sessions")) {
+                    return {...s, state: "observing", disposition: "awaiting_owner_decision"};
+                }
+                return s;
+            });
+            await panel.fixture.write(`.agents/works/${workId}/README.md`, workReadme(workId, "status: active\n"));
+            await panel.fixture.write(`.agents/works/${workId}/swarm/topology.json`, JSON.stringify({
+                ...topoBase,
+                swarmId: `${workId}-swarm`,
+                title,
+                workRef: {...(topoBase.workRef as Record<string, unknown>), workId},
+            }));
+            await panel.fixture.write(`.agents/works/${workId}/swarm/budget-policy.json`, policyRaw);
+            await panel.fixture.write(`.agents/works/${workId}/swarm/state.json`, JSON.stringify({
+                ...stateBase,
+                swarmId: `${workId}-swarm`,
+                title,
+                lifecyclePhase: phase,
+                updatedAt,
+                nodes: baseNodes,
+                handoffSlices: baseSlices,
+            }));
+        };
+
+        await seedExtraSwarm("w00060-done", "已收口历史蜂群", "completed", "2026-12-29T06:00:00Z");
+        await seedExtraSwarm("w00072-paused", "暂停整顿蜂群", "paused", "2026-12-29T07:00:00Z");
+        await seedExtraSwarm("w00073-standby", "待命蜂群", "standby", "2026-12-29T07:30:00Z");
+        await seedExtraSwarm("w00074-running", "外部 Agent 并行实装蜂群", "running", "2026-12-29T08:00:00Z", {pendingOwnerSlices: true});
+        await panel.fixture.commit("seed extra swarms for priority sort");
+        await panel.server.state.records.run();
+
+        // 1) GET /api/swarms 按 running/待拍板 → paused → standby → completed（同优先级按 updatedAt 倒序）稳定排序
+        const listRes = await panel.get("/api/swarms");
+        expect(listRes.status).toBe(200);
+        const listBody = await listRes.json() as {ok: boolean; data: {swarms: SwarmSummary[]}};
+        expect(listBody.ok).toBe(true);
+        expect(listBody.data.swarms.map((s) => s.workId)).toEqual([
+            "w00074-running",
+            "w00072-paused",
+            "w00073-standby",
+            WORK_ID,
+            "w00060-done",
+        ]);
+
+        // 已完工的 w00076 首页待拍板计数必须实打实归零，已合入计数真实准确
+        const w76Summary = listBody.data.swarms.find((s) => s.workId === WORK_ID)!;
+        expect(w76Summary).toMatchObject({
+            workId: WORK_ID,
+            workNumber: "w00076",
+            lifecyclePhase: "completed",
+            source: "standby-config",
+            isolatedWritable: true,
+            totalNodes: 12,
+            hardCap: 32,
+            mergedNodes: 8,
+            trainTotal: 10,
+            budgetAvailable: 242,
+            budgetTotal: 256,
+            readyCrCount: 0,
+            auditCrCount: 0,
+            needsOwnerCount: 0,
+            ownerItems: [],
+            awaitingFinalMerge: false,
+        });
+        expect(w76Summary.deliveredNodes).toBe(12);
+
+        // 含 awaiting_owner_decision 切片的运行中蜂群如实列出待拍板节点
+        const w74Summary = listBody.data.swarms.find((s) => s.workId === "w00074-running")!;
+        expect(w74Summary.needsOwnerCount).toBe(2);
+        expect(w74Summary.ownerItems.map((item) => [item.kind, item.id])).toEqual([["node", "S2-Canon"], ["node", "S5-Sessions"]]);
+
+        // 2) 单 Work 摘要耗时 < 5ms（连续热读 20 次取平均，确保零外部进程阻塞）
+        const envForBench = {...panelEnv(panel.fixture), NBDEV_SWARM_CHECKOUT_MAP: JSON.stringify({[WORK_ID]: panel.isolatedDir})};
+        summarizeSwarm(panel.server.state, envForBench, WORK_ID);
+        const t0 = performance.now();
+        for (let i = 0; i < 20; i += 1) {
+            const s = summarizeSwarm(panel.server.state, envForBench, WORK_ID);
+            expect(s?.workNumber).toBe("w00076");
+        }
+        const avgMs = (performance.now() - t0) / 20;
+        expect(avgMs).toBeLessThan(5);
+        expect(listSwarmSummaries(panel.server.state, envForBench).length).toBe(5);
+
+        // 3) GET /api/overview 同时保留 works[i].hasSwarm 并附带顶层 swarms[]
+        const ovRes = await panel.get("/api/overview");
+        expect(ovRes.status).toBe(200);
+        const ovBody = await ovRes.json() as {
+            data: {
+                works: Array<{workId: string; hasSwarm: boolean}>;
+                swarms: SwarmSummary[];
+            };
+        };
+        expect(ovBody.data.works.find((w) => w.workId === WORK_ID)?.hasSwarm).toBe(true);
+        expect(ovBody.data.works.find((w) => w.workId === "w00001-plain")?.hasSwarm).toBe(false);
+        expect(ovBody.data.swarms.map((s) => s.workId)).toEqual([
+            "w00074-running",
+            "w00072-paused",
+            "w00073-standby",
+            WORK_ID,
+            "w00060-done",
+        ]);
+
+        // 4) GET /api/work/:workId 附带 swarm: SwarmSummary | null
+        const work76Res = await panel.get(`/api/work/${WORK_ID}`);
+        expect(work76Res.status).toBe(200);
+        const work76Body = await work76Res.json() as {data: {hasSwarm: boolean; swarm: SwarmSummary | null}};
+        expect(work76Body.data.hasSwarm).toBe(true);
+        expect(work76Body.data.swarm?.workNumber).toBe("w00076");
+
+        const work01Res = await panel.get("/api/work/w00001-plain");
+        expect(work01Res.status).toBe(200);
+        const work01Body = await work01Res.json() as {data: {hasSwarm: boolean; swarm: SwarmSummary | null}};
+        expect(work01Body.data.hasSwarm).toBe(false);
+        expect(work01Body.data.swarm).toBeNull();
+
+        // 5) 写入一条命令切入 live-ledger 后，summarizeSwarm 自动反映 source = "live-ledger"
+        const cmdRes = await panel.post(`/api/swarm/${WORK_ID}/command`, {
+            commandId: "cmd-summary-live-1",
+            intent: "feedback",
+            message: "切入实时账本",
+        });
+        expect(cmdRes.status).toBe(202);
+        const work76LiveBody = await (await panel.get(`/api/work/${WORK_ID}`)).json() as {data: {swarm: SwarmSummary | null}};
+        expect(work76LiveBody.data.swarm?.source).toBe("live-ledger");
+
+        // 6) GET /api/search 搜 "蜂群"、"swarm"、"w00076" 均产出 kind="swarm" 记录类命中
+        for (const query of ["蜂群", "swarm", "w00076"]) {
+            const searchRes = await panel.get(`/api/search?q=${encodeURIComponent(query)}&checkout=main`);
+            expect(searchRes.status).toBe(200);
+            const lines = (await searchRes.text())
+                .trim()
+                .split("\n")
+                .filter(Boolean)
+                .map((line) => JSON.parse(line) as {type: string; kind?: string; workId?: string; title?: string});
+            const swarmRecords = lines.filter((line) => line.type === "record" && line.kind === "swarm");
+            expect(swarmRecords.some((item) => item.workId === WORK_ID)).toBe(true);
+        }
+
+        // 只是“swarm”里一段字母的查询词不算蜂群关键词
+        for (const query of ["ar", "wa"]) {
+            const text = await (await panel.get(`/api/search?q=${query}&checkout=main`)).text();
+            const hits = text.trim().split("\n").map((line) => JSON.parse(line) as {type: string; kind?: string; workId?: string});
+            expect(hits.filter((hit) => hit.kind === "swarm" && hit.workId === "w00072-paused")).toEqual([]);
+        }
+    });
+
+    test("candidateConfigRoots 优先主工作区 mainRoot（免疫旧分支陈旧 state.json 串读红点）且 completed 态零残留红点", async () => {
+        const panel = await createSwarmPanel("swarm-api-main-priority");
+
+        // 1) 模拟 21 小时前的陈旧孤枝工作树（w76-fork-r1c）：写一份过期 standby + 2 项待拍板的 state.json，并让分支上的 Work README 较新，使 knownWork.checkout 落到旧工作树！
+        const staleBranchDir = await panel.fixture.addWorktree("w76-fork-r1c", "notnotype/w76-fork-r1c");
+        const mainState = JSON.parse(await readFile(resolve(W76_SWARM_DIR, "state.json"), "utf8")) as Record<string, unknown>;
+        const mainTopo = JSON.parse(await readFile(resolve(W76_SWARM_DIR, "topology.json"), "utf8")) as Record<string, unknown>;
+
+        const staleNodes = (mainState.nodes as Array<Record<string, unknown>>).map((n) => ({
+            ...n,
+            executionStatus: "standby",
+            integrationStatus: "not_queued",
+            blockedReasons: n.nodeId === "S2-Canon" ? [{kind: "owner_decision", detail: "旧分支 21 小时前待拍板"}] : [],
+        }));
+        const staleSlices = (mainState.handoffSlices as Array<Record<string, unknown>>).map((s) =>
+            s.nodeId === "S2-Canon" || s.nodeId === "S5-Sessions"
+                ? {...s, state: "observing", disposition: "awaiting_owner_decision"}
+                : s,
+        );
+        await panel.fixture.write(
+            `.agents/works/${WORK_ID}/swarm/state.json`,
+            JSON.stringify({
+                ...mainState,
+                lifecyclePhase: "standby",
+                updatedAt: "2026-12-29T05:40:00Z",
+                nodes: staleNodes,
+                handoffSlices: staleSlices,
+            }),
+            staleBranchDir,
+        );
+        // 在旧分支改写 README 使 records 扫描把 knownWork.checkout 绑定到该分支工作树
+        await panel.fixture.write(
+            `.agents/works/${WORK_ID}/README.md`,
+            workReadme(WORK_ID, "status: active\nupdated: 2026-12-30\n"),
+            staleBranchDir,
+        );
+        await panel.fixture.commit("stale branch readme and old swarm state", staleBranchDir);
+
+        // 同时在主工作区构造一个“topology.json 仍残余旧 awaiting_owner_decision 切片、但 state.json 已标记 completed”的场景
+        await panel.fixture.write(
+            `.agents/works/${WORK_ID}/swarm/topology.json`,
+            JSON.stringify({
+                ...mainTopo,
+                handoffSlices: staleSlices,
+            }),
+        );
+        await panel.fixture.commit("main completed state with leftover topology slices");
+        await panel.server.state.records.run();
+
+        // 2) 直接核验 candidateConfigRoots 优先级：显式 preferredRoot > mainRoot > callerRoot > knownWork.checkout
+        const rootsDefault = candidateConfigRoots(panel.server.state, WORK_ID);
+        expect(rootsDefault[0]).toBe(panel.server.state.context.mainRoot);
+        const staleIdx = rootsDefault.indexOf(staleBranchDir);
+        if (staleIdx >= 0) {
+            expect(staleIdx).toBeGreaterThan(0);
+        }
+        const rootsExplicit = candidateConfigRoots(panel.server.state, WORK_ID, staleBranchDir);
+        expect(rootsExplicit[0]).toBe(staleBranchDir);
+        expect(rootsExplicit[1]).toBe(panel.server.state.context.mainRoot);
+
+        // 3) 即使 knownWork.checkout 指向旧工作树且 topology.json 残余旧切片，首页 /api/overview、/api/swarms、/api/work 与 /api/swarm/:workId/state 必须读主区 completed 态且零红点！
+        const ovRes = await panel.get("/api/overview");
+        expect(ovRes.status).toBe(200);
+        const ovData = (await ovRes.json() as {data: {swarms: SwarmSummary[]}}).data;
+        const ovW76 = ovData.swarms.find((s) => s.workId === WORK_ID)!;
+        expect(ovW76.lifecyclePhase).toBe("completed");
+        expect(ovW76.needsOwnerCount).toBe(0);
+        expect(ovW76.ownerItems).toEqual([]);
+        expect(ovW76.mergedNodes).toBe(8);
+
+        const stateRes = await panel.get(`/api/swarm/${WORK_ID}/state`);
+        expect(stateRes.status).toBe(200);
+        const stData = (await stateRes.json() as {
+            data: {snapshot: {lifecyclePhase: string; cockpit: {agents: {needsOwner: number; active: number}}}};
+        }).data;
+        expect(stData.snapshot.lifecyclePhase).toBe("completed");
+        expect(stData.snapshot.cockpit.agents.needsOwner).toBe(0);
+        expect(stData.snapshot.cockpit.agents.active).toBe(0);
+
+        // 4) 回退路径：若主工作区无该蜂群配置、仅在分支 worktree 上存在配置，必须平滑回退读取分支 worktree
+        const branchOnlyWorkId = "w00091-branch-only-swarm";
+        const branchOnlyDir = await panel.fixture.addWorktree("w91-branch-only", "notnotype/w91-branch-only");
+        await panel.fixture.write(
+            `.agents/works/${branchOnlyWorkId}/README.md`,
+            workReadme(branchOnlyWorkId, "status: active\n"),
+            branchOnlyDir,
+        );
+        await panel.fixture.write(
+            `.agents/works/${branchOnlyWorkId}/swarm/topology.json`,
+            JSON.stringify({...mainTopo, workId: branchOnlyWorkId, title: "仅分支存在的蜂群"}),
+            branchOnlyDir,
+        );
+        await panel.fixture.write(
+            `.agents/works/${branchOnlyWorkId}/swarm/budget-policy.json`,
+            await readFile(resolve(W76_SWARM_DIR, "budget-policy.json"), "utf8"),
+            branchOnlyDir,
+        );
+        await panel.fixture.write(
+            `.agents/works/${branchOnlyWorkId}/swarm/state.json`,
+            JSON.stringify({...mainState, workId: branchOnlyWorkId, title: "仅分支存在的蜂群", lifecyclePhase: "running"}),
+            branchOnlyDir,
+        );
+        await panel.fixture.commit("add branch-only swarm config", branchOnlyDir);
+        await panel.server.state.records.run();
+
+        const branchOnlyRes = await panel.get(`/api/swarm/${branchOnlyWorkId}/state`);
+        expect(branchOnlyRes.status).toBe(200);
+        const branchOnlyBody = await branchOnlyRes.json() as {data: {workId: string; snapshot: {title: string; lifecyclePhase: string}}};
+        expect(branchOnlyBody.data.workId).toBe(branchOnlyWorkId);
+        expect(branchOnlyBody.data.snapshot.title).toBe("仅分支存在的蜂群");
+        expect(branchOnlyBody.data.snapshot.lifecyclePhase).toBe("running");
     });
 });

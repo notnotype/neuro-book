@@ -8,7 +8,7 @@
  */
 import {computed, ref} from "vue";
 
-import {Button, IconButton, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, IconButton, Input, Select, ViewSwitch} from "@notnotype/nb-ui/components";
 
 import {PLOTLINES} from "./samples";
 import {BEATS_R3, CHAPTER_BY_ID, VOLUMES_R3, carrierLabel, carrierRank, type StoryBeatR3} from "./samples-r3";
@@ -626,23 +626,23 @@ const canvasLayout = computed(() => {
         <header class="ws-bar">
             <div class="ws-bar__left">
                 <h2 class="ws-title">故事编排</h2>
-                <SegmentedControl
+                <ViewSwitch
                     v-model="mode"
                     size="sm"
                     aria-label="编排模式"
                     :options="[
-                        {value: 'chapter', label: '写章编排'},
-                        {value: 'causal', label: '因果梳理'},
+                        {value: 'chapter', label: '写章编排', iconClass: 'i-lucide-book-open'},
+                        {value: 'causal', label: '因果梳理', iconClass: 'i-lucide-git-fork'},
                     ]"
                 />
                 <template v-if="mode === 'causal'">
-                    <SegmentedControl
+                    <ViewSwitch
                         v-model="causalView"
                         size="sm"
                         aria-label="因果树载体"
                         :options="[
-                            {value: 'outline', label: '大纲树'},
-                            {value: 'canvas', label: '连线画布'},
+                            {value: 'outline', label: '大纲树', iconClass: 'i-lucide-list-tree'},
+                            {value: 'canvas', label: '连线画布', iconClass: 'i-lucide-workflow'},
                         ]"
                     />
                     <div class="ws-line-filter">

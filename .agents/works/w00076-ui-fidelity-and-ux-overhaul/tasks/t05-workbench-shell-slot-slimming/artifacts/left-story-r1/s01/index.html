@@ -1,0 +1,3760 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NeuroBook · 范式甲：活动栏一级拆岛（剧情 / 设定）</title>
+  <script src="/_nbdev/libs/tailwind.js"></script>
+  <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+  <script src="/_nbdev/libs/icons.js" defer></script>
+  <style>
+    /* 米黄宣纸（默认亮色）与墨案夜纸（暗色）精准令牌，严格对齐 inventory.md 4.2 & 4.3 */
+    :root,
+    :root[data-nb-appearance="light"] {
+      color-scheme: light;
+      --bg-main: #e6e1d5;
+      --shell-ground: #e6e1d5;
+      --bg-sidebar: #f5f2ea;
+      --shell-tool-surface: #f5f2ea;
+      --bg-panel: #fffdf7;
+      --panel-surface: #fffdf7;
+      --bg-subtle: #ece7dc;
+      --bg-hover: #e8e5dd;
+      --card-rest: #fbf8f1;
+      --workbench-wash-hover: rgba(31, 28, 23, 0.06);
+      --workbench-wash-selected: rgba(31, 28, 23, 0.10);
+      --workbench-wash-pressed: rgba(31, 28, 23, 0.16);
+      --text-main: #1f1c17;
+      --text-secondary: #423f39;
+      --text-muted: #595650;
+      --border-color: #dbd6cb;
+      --border-strong: #bcb4a5;
+      --divider: rgba(31, 28, 23, 0.08);
+      --shell-pane-divider: rgba(31, 28, 23, 0.09);
+      --shell-join-divider: rgba(31, 28, 23, 0.11);
+      --accent-main: #32577d;
+      --accent-bg: rgba(50, 87, 125, 0.11);
+      --accent-ring: rgba(50, 87, 125, 0.32);
+      --accent-text: #32577d;
+      --accent-fg: #fffdf7;
+      --status-info: #1d637d;
+      --status-info-bg: rgba(29, 99, 125, 0.10);
+      --status-success: #27693c;
+      --status-success-bg: rgba(39, 105, 60, 0.10);
+      --status-warning: #85500f;
+      --status-warning-bg: rgba(133, 80, 15, 0.11);
+      --status-danger: #a8352b;
+      --status-danger-bg: rgba(168, 53, 43, 0.10);
+      --shell-island-shadow: 0 0 0 1px #dbd6cb, 0 1px 3px rgba(74, 58, 28, 0.12);
+      --card-active-shadow: 0 1px 3px rgba(74, 58, 28, 0.10), 0 0 0 1px rgba(50, 87, 125, 0.32);
+      --chip-shadow: 0 1px 2px rgba(74, 58, 28, 0.10), 0 0 0 1px rgba(31, 28, 23, 0.08);
+      --popover-shadow: 0 8px 26px rgba(42, 33, 18, 0.14), 0 0 0 1px #dbd6cb;
+    }
+
+    :root[data-nb-appearance="dark"] {
+      color-scheme: dark;
+      --bg-main: #0e0e0c;
+      --shell-ground: #0e0e0c;
+      --bg-sidebar: #191815;
+      --shell-tool-surface: #191815;
+      --bg-panel: #23221d;
+      --panel-surface: #23221d;
+      --bg-subtle: #1e1d19;
+      --bg-hover: #312f2a;
+      --card-rest: #1f1e1a;
+      --workbench-wash-hover: rgba(230, 226, 216, 0.07);
+      --workbench-wash-selected: rgba(230, 226, 216, 0.12);
+      --workbench-wash-pressed: rgba(230, 226, 216, 0.18);
+      --text-main: #e6e2d8;
+      --text-secondary: #cdc9c0;
+      --text-muted: #aba79f;
+      --border-color: #2e2c25;
+      --border-strong: #524e41;
+      --divider: rgba(230, 226, 216, 0.07);
+      --shell-pane-divider: rgba(230, 226, 216, 0.08);
+      --shell-join-divider: rgba(230, 226, 216, 0.10);
+      --accent-main: #93b5da;
+      --accent-bg: rgba(147, 181, 218, 0.16);
+      --accent-ring: rgba(147, 181, 218, 0.36);
+      --accent-text: #93b5da;
+      --accent-fg: #14171a;
+      --status-info: #6bc4d8;
+      --status-info-bg: rgba(107, 196, 216, 0.14);
+      --status-success: #74c48e;
+      --status-success-bg: rgba(116, 196, 142, 0.14);
+      --status-warning: #dfa552;
+      --status-warning-bg: rgba(223, 165, 82, 0.15);
+      --status-danger: #ee8f84;
+      --status-danger-bg: rgba(238, 143, 132, 0.14);
+      --shell-island-shadow: 0 0 0 1px #2e2c25, 0 1px 3px rgba(0, 0, 0, 0.40);
+      --card-active-shadow: 0 1px 4px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(147, 181, 218, 0.38);
+      --chip-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(230, 226, 216, 0.10);
+      --popover-shadow: 0 10px 30px rgba(0, 0, 0, 0.50), 0 0 0 1px #3a372e;
+    }
+
+    :root {
+      --font-sans: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --font-display: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", Georgia, serif;
+      --font-prose: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", Georgia, serif;
+      --font-emphasis: "Kaiti SC", "STKaiti", "LXGW WenKai", "BiauKai", serif;
+      --shell-gap: 8px;
+      --shell-card-radius: 12px;
+      --radius-control: 7px;
+      --radius-button-sm: 7px;
+      --radius-button-md: 8px;
+      --radius-button-lg: 10px;
+      --radius-menu: 10px;
+      --radius-tooltip: 6px;
+      --radius-dialog: 14px;
+      --titlebar-h: 44px;
+      --statusbar-h: 28px;
+      --activity-w: 48px;
+      --island-head-h: 46px;
+      --left-width: 275px;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      font-style: normal;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--shell-ground);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kai-quote {
+      font-family: var(--font-emphasis);
+      font-style: normal;
+    }
+
+    /* 暂停态（页面隐藏或非活跃 pane） */
+    .nb-paused *,
+    .nb-paused *::before,
+    .nb-paused *::after {
+      animation-play-state: paused !important;
+      transition-duration: 0ms !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 1ms !important;
+        transition-duration: 1ms !important;
+      }
+    }
+
+    /* 细滚动条 */
+    .nb-scroll {
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+    .nb-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .nb-scroll::-webkit-scrollbar-thumb {
+      background: transparent;
+      border-radius: 4px;
+    }
+    .nb-scroll:hover::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+    }
+
+    /* 整工作台外壳 */
+    .nb-shell {
+      display: grid;
+      grid-template-rows: var(--titlebar-h) 1fr var(--statusbar-h);
+      height: 100vh;
+      width: 100vw;
+      background: var(--shell-ground);
+    }
+    .nb-shell.mode-scene {
+      grid-template-rows: var(--titlebar-h) 1fr 0px;
+    }
+
+    /* 44px 顶部标题栏 */
+    .nb-titlebar {
+      height: var(--titlebar-h);
+      display: grid;
+      grid-template-columns: minmax(140px, 1fr) auto minmax(240px, 1fr);
+      align-items: center;
+      padding: 0 10px;
+      gap: 8px;
+      background: var(--shell-ground);
+    }
+    @media (max-width: 1120px) {
+      .nb-book-sub,
+      .nb-search-trigger {
+        display: none;
+      }
+    }
+
+    .nb-titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .nb-book-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: var(--radius-button-md);
+      color: var(--text-main);
+      font-weight: 600;
+      font-size: 13px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: background 120ms ease;
+    }
+    .nb-book-pill:hover {
+      background: var(--workbench-wash-hover);
+    }
+    .nb-book-title {
+      font-family: var(--font-display);
+      font-size: 14px;
+      letter-spacing: 0.02em;
+    }
+    .nb-book-sub {
+      font-size: 11.5px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    .nb-search-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: var(--radius-button-md);
+      border: 1px solid var(--border-color);
+      background: var(--bg-sidebar);
+      color: var(--text-muted);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+    .nb-search-trigger:hover {
+      background: var(--bg-panel);
+      color: var(--text-main);
+    }
+
+    /* 无底槽浮纸 ViewSwitch（0px 零挪位核心组件，严禁灰底槽） */
+    .nb-view-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: transparent;
+      padding: 0;
+    }
+    .nb-vs-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: var(--radius-control);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 400;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 130ms var(--ease-out), color 130ms var(--ease-out), box-shadow 130ms var(--ease-out), border-color 130ms var(--ease-out);
+    }
+    .nb-vs-btn:hover:not([aria-selected="true"]) {
+      background: var(--workbench-wash-hover);
+      color: var(--text-main);
+    }
+    .nb-vs-btn[aria-selected="true"] {
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-weight: 600;
+      box-shadow: var(--chip-shadow);
+    }
+    /* 粗体预留宽：选中加粗时水平 0px 零挪位 */
+    .nb-vs-label {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1.25;
+    }
+    .nb-vs-label::after {
+      content: attr(data-label);
+      font-weight: 600;
+      height: 0;
+      overflow: hidden;
+      visibility: hidden;
+      pointer-events: none;
+      user-select: none;
+    }
+    .nb-vs-xs .nb-vs-btn {
+      height: 26px;
+      padding: 0 8px;
+      font-size: 12px;
+    }
+
+    .nb-titlebar-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .nb-demo-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--border-color);
+      flex-shrink: 0;
+    }
+
+    .nb-icon-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-button-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 110ms ease, color 110ms ease;
+    }
+    .nb-icon-btn:hover {
+      background: var(--workbench-wash-hover);
+      color: var(--text-main);
+    }
+    .nb-icon-btn[aria-pressed="true"],
+    .nb-icon-btn.is-active {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+    }
+    .nb-icon-btn:focus-visible,
+    .nb-vs-btn:focus-visible,
+    button:focus-visible {
+      outline: 2px solid var(--accent-main);
+      outline-offset: 1px;
+    }
+
+    /* 主工作区三岛舞台 */
+    .nb-stage {
+      display: flex;
+      align-items: stretch;
+      padding: 0 var(--shell-gap) 0 var(--shell-gap);
+      min-height: 0;
+      min-width: 0;
+      gap: 0;
+    }
+    .nb-shell.mode-scene .nb-stage {
+      padding-bottom: var(--shell-gap);
+    }
+
+    /* 左侧复合岛：48px 活动栏 + 可拖宽左岛 */
+    .nb-left-cluster {
+      display: flex;
+      align-items: stretch;
+      flex-shrink: 0;
+      min-height: 0;
+      position: relative;
+    }
+
+    /* 48px 活动栏 */
+    .nb-activity-bar {
+      position: relative;
+      width: var(--activity-w);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 0 8px 0;
+      background: var(--shell-tool-surface);
+      border-radius: var(--shell-card-radius) 0 0 var(--shell-card-radius);
+      box-shadow: var(--shell-island-shadow);
+      flex-shrink: 0;
+      z-index: 2;
+      transition: border-radius 150ms var(--ease-out);
+    }
+    .nb-left-cluster.is-collapsed .nb-activity-bar {
+      border-radius: var(--shell-card-radius);
+    }
+    /* 相连侧去重描边，只保留中间短发丝线 */
+    .nb-left-cluster:not(.is-collapsed) .nb-activity-bar {
+      box-shadow: -1px 0 0 0 var(--border-color), 0 -1px 0 0 var(--border-color), 0 1px 0 0 var(--border-color), 0 1px 3px rgba(74, 58, 28, 0.10);
+    }
+    .nb-left-cluster:not(.is-collapsed) .nb-activity-bar::after {
+      content: "";
+      position: absolute;
+      top: 10px;
+      bottom: 10px;
+      right: 0;
+      width: 1px;
+      background: var(--shell-join-divider);
+      pointer-events: none;
+    }
+
+    .nb-shell.mode-scene .nb-activity-bar {
+      display: none;
+    }
+
+    .nb-act-group {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      width: 100%;
+    }
+
+    /* 活动栏滑动指示块（140ms cubic-bezier(0.22, 1, 0.36, 1)） */
+    .nb-act-indicator {
+      position: absolute;
+      top: 0;
+      left: 8px;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-button-md);
+      background: var(--bg-panel);
+      box-shadow: var(--chip-shadow);
+      pointer-events: none;
+      transition: transform 140ms var(--ease-out), opacity 120ms ease;
+      z-index: 0;
+    }
+    .nb-left-cluster.is-collapsed .nb-act-indicator {
+      opacity: 0.45;
+      background: var(--workbench-wash-selected);
+      box-shadow: none;
+    }
+
+    .nb-act-btn {
+      position: relative;
+      z-index: 1;
+      width: 32px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-button-md);
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: color 120ms ease, background 120ms ease;
+    }
+    .nb-act-btn:hover:not(:disabled):not(.is-active) {
+      background: var(--workbench-wash-hover);
+      color: var(--text-main);
+    }
+    .nb-act-btn.is-active {
+      color: var(--accent-text);
+    }
+    .nb-act-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+    /* 纯 CSS 优雅文字气泡提示 */
+    .nb-act-btn::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      left: 44px;
+      top: 50%;
+      transform: translateY(-50%) translateX(-4px);
+      padding: 4px 8px;
+      border-radius: var(--radius-tooltip);
+      background: var(--text-main);
+      color: var(--bg-panel);
+      font-size: 11.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 60;
+      transition: opacity 110ms ease, transform 110ms ease;
+    }
+    .nb-act-btn:hover::after {
+      opacity: 1;
+      transform: translateY(-50%) translateX(0);
+    }
+
+    /* 左岛主体（默认 275px，可拖宽 220–360px） */
+    .nb-left-island {
+      width: var(--left-width);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--bg-sidebar);
+      border-radius: 0 var(--shell-card-radius) var(--shell-card-radius) 0;
+      box-shadow: 1px 0 0 0 var(--border-color), 0 -1px 0 0 var(--border-color), 0 1px 0 0 var(--border-color), 0 1px 3px rgba(74, 58, 28, 0.10);
+      overflow: hidden;
+      position: relative;
+      z-index: 1;
+      transition: width 150ms var(--ease-out), opacity 130ms ease;
+    }
+    .nb-left-island.is-resizing {
+      transition: none;
+    }
+    .nb-shell.mode-scene .nb-left-island {
+      border-radius: var(--shell-card-radius);
+      box-shadow: var(--shell-island-shadow);
+    }
+    .nb-left-cluster.is-collapsed .nb-left-island {
+      width: 0 !important;
+      opacity: 0;
+      box-shadow: none;
+      pointer-events: none;
+    }
+
+    /* 左岛换景轻柔淡入 */
+    @keyframes nbPaneFadeIn {
+      from { opacity: 0; transform: translateY(2px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .nb-pane-enter {
+      animation: nbPaneFadeIn 130ms var(--ease-out);
+    }
+
+    /* 设定树切看法 6px 横向挪入 */
+    @keyframes nbTreeSlide {
+      from { opacity: 0; transform: translateX(6px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .nb-tree-enter {
+      animation: nbTreeSlide 140ms var(--ease-out);
+    }
+
+    /* 左岛 46px 顶行 */
+    .nb-island-head {
+      height: var(--island-head-h);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px 0 14px;
+      gap: 6px;
+    }
+
+    /* 设定岛顶行容器查询：<= 280px 自动收图标保三字完整，<= 216px 进一步收紧 */
+    .nb-lore-head {
+      container-type: inline-size;
+      container-name: lore-head;
+      padding: 0 8px 0 10px;
+    }
+    @container lore-head (max-width: 280px) {
+      .nb-lore-head .nb-vs-icon {
+        display: none;
+      }
+      .nb-lore-head .nb-vs-btn {
+        padding: 0 6px;
+        gap: 0;
+      }
+    }
+    @container lore-head (max-width: 216px) {
+      .nb-lore-head .nb-vs-btn {
+        padding: 0 4px;
+        font-size: 11.5px;
+      }
+    }
+
+    .nb-island-title {
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+      letter-spacing: 0.02em;
+    }
+    .nb-island-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      padding: 2px 7px;
+      border-radius: var(--radius-tooltip);
+      background: var(--workbench-wash-hover);
+    }
+
+    /* 拖宽把手（位于 8px 岛间隙中） */
+    .nb-resizer {
+      width: var(--shell-gap);
+      flex-shrink: 0;
+      cursor: col-resize;
+      position: relative;
+      z-index: 5;
+    }
+    .nb-resizer::after {
+      content: "";
+      position: absolute;
+      top: 14px;
+      bottom: 14px;
+      left: 3px;
+      width: 2px;
+      border-radius: 2px;
+      background: transparent;
+      transition: background 120ms ease;
+    }
+    .nb-resizer:hover::after,
+    .nb-resizer.is-dragging::after {
+      background: var(--accent-main);
+    }
+    .nb-left-cluster.is-collapsed + .nb-resizer {
+      width: var(--shell-gap);
+      pointer-events: none;
+    }
+
+    /* ========== 剧情左岛：双层纸墨层级 ========== */
+    .nb-plot-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 2px 10px 8px 10px;
+    }
+
+    /* 第一层：核心创作画布（纸面器物卡，无左边框色条） */
+    .nb-primary-canvases {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 2px 0 12px 0;
+    }
+
+    .nb-canvas-plate {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 11px 10px 11px;
+      border-radius: var(--radius-button-lg);
+      border: 1px solid var(--border-color);
+      background: var(--card-rest);
+      text-align: left;
+      cursor: pointer;
+      transition: background 130ms var(--ease-out), border-color 130ms var(--ease-out), box-shadow 130ms var(--ease-out), transform 130ms var(--ease-out);
+    }
+    .nb-canvas-plate:hover {
+      background: var(--bg-panel);
+      border-color: var(--border-strong);
+    }
+    .nb-canvas-plate.is-active {
+      background: var(--bg-panel);
+      border-color: transparent;
+      box-shadow: var(--card-active-shadow);
+    }
+
+    .nb-plate-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: var(--radius-button-md);
+      background: var(--workbench-wash-hover);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+      transition: background 130ms ease, color 130ms ease;
+    }
+    .nb-canvas-plate.is-active .nb-plate-icon {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+    }
+
+    .nb-plate-text {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .nb-plate-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .nb-plate-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      line-height: 1.25;
+      transition: color 120ms ease;
+    }
+    .nb-canvas-plate.is-active .nb-plate-title {
+      color: var(--accent-text);
+    }
+    .nb-plate-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.35;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .nb-plate-active-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 6px;
+      background: var(--accent-main);
+      opacity: 0;
+      flex-shrink: 0;
+      transition: opacity 130ms ease;
+    }
+    .nb-canvas-plate.is-active .nb-plate-active-dot {
+      opacity: 1;
+    }
+
+    /* 开放式发丝分隔线（两端缩进 16px，不碰卡边） */
+    .nb-open-divider {
+      height: 1px;
+      margin: 0 6px;
+      background: var(--shell-pane-divider);
+      flex-shrink: 0;
+    }
+
+    /* 第二层：故事核查簿（38–40px 精致紧凑行） */
+    .nb-ledger-section {
+      display: flex;
+      flex-direction: column;
+      padding-top: 10px;
+      gap: 2px;
+    }
+    .nb-section-caption {
+      padding: 0 6px 5px 6px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    .nb-check-row {
+      width: 100%;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 9px;
+      border-radius: var(--radius-button-md);
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      cursor: pointer;
+      text-align: left;
+      transition: background 120ms ease, color 120ms ease;
+    }
+    .nb-check-row:hover {
+      background: var(--workbench-wash-hover);
+    }
+    .nb-check-row.is-active {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+    }
+    .nb-check-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .nb-check-icon {
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .nb-check-row.is-active .nb-check-icon {
+      color: var(--accent-text);
+    }
+    .nb-check-title {
+      font-size: 13px;
+      font-weight: 400;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .nb-check-row.is-active .nb-check-title {
+      font-weight: 600;
+    }
+    .nb-check-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .nb-check-row.is-active .nb-check-right {
+      color: var(--accent-text);
+    }
+
+    .nb-tag-warn {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: var(--radius-control);
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1.45;
+    }
+    .nb-tag-conflict {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 5px;
+      border-radius: var(--radius-control);
+      background: var(--status-danger-bg);
+      color: var(--status-danger);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1.45;
+    }
+
+    /* 底部安静收尾栏（目标表 / 双视图，或 设定岛的世界观图鉴墙） */
+    .nb-island-footer {
+      flex-shrink: 0;
+      padding: 6px 10px 8px 10px;
+      position: relative;
+    }
+    .nb-island-footer::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 12px;
+      right: 12px;
+      height: 1px;
+      background: var(--divider);
+    }
+    .nb-plot-footer-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+    .nb-quiet-foot-btn {
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 8px;
+      border-radius: var(--radius-control);
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 110ms ease, color 110ms ease;
+    }
+    .nb-quiet-foot-btn:hover {
+      background: var(--workbench-wash-hover);
+      color: var(--text-main);
+    }
+    .nb-quiet-foot-btn.is-active {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+
+    .nb-gallery-foot-btn {
+      width: 100%;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 9px;
+      border-radius: var(--radius-button-md);
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: background 110ms ease, color 110ms ease;
+    }
+    .nb-gallery-foot-btn:hover {
+      background: var(--workbench-wash-hover);
+      color: var(--text-main);
+    }
+    .nb-gallery-foot-btn.is-active {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+
+    /* ========== 设定左岛：搜索、筛选浮层与目录树 ========== */
+    .nb-filter-dot {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 6px;
+      height: 6px;
+      border-radius: 6px;
+      background: var(--accent-main);
+      pointer-events: none;
+    }
+
+    .nb-search-bar {
+      padding: 0 10px 8px 10px;
+      flex-shrink: 0;
+    }
+    .nb-input-wrap {
+      display: flex;
+      align-items: center;
+      height: 30px;
+      padding: 0 8px;
+      gap: 6px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-color);
+      background: var(--bg-panel);
+      transition: border-color 120ms ease;
+    }
+    .nb-input-wrap:focus-within {
+      border-color: var(--accent-main);
+    }
+    .nb-input-wrap input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    .nb-input-wrap input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .nb-filter-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin: 0 10px 6px 10px;
+      padding: 4px 8px;
+      border-radius: var(--radius-control);
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      font-size: 11.5px;
+      flex-shrink: 0;
+    }
+    .nb-filter-summary-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 1;
+    }
+    .nb-filter-clear-mini {
+      border: none;
+      background: transparent;
+      color: var(--accent-text);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+    .nb-filter-clear-mini:hover {
+      background: var(--workbench-wash-hover);
+    }
+
+    /* 设定树 */
+    .nb-tree-wrap {
+      flex: 1;
+      min-height: 0;
+      padding: 2px 8px 8px 8px;
+    }
+    .nb-tree-folder {
+      width: 100%;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 6px;
+      border: none;
+      background: transparent;
+      border-radius: var(--radius-control);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      margin-top: 3px;
+    }
+    .nb-tree-folder:first-child {
+      margin-top: 0;
+    }
+    .nb-tree-folder:hover {
+      background: var(--workbench-wash-hover);
+      color: var(--text-main);
+    }
+    .nb-tree-folder-count {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    .nb-tree-row {
+      width: 100%;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-right: 8px;
+      border: none;
+      background: transparent;
+      border-radius: var(--radius-control);
+      color: var(--text-main);
+      font-size: 12.5px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 100ms ease, color 100ms ease;
+    }
+    .nb-tree-row:hover {
+      background: var(--workbench-wash-hover);
+    }
+    .nb-tree-row.is-active {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+    .nb-tree-row.is-unappeared:not(.is-active) {
+      color: var(--text-muted);
+    }
+    .nb-tree-chevron {
+      width: 18px;
+      height: 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .nb-tree-chevron:hover {
+      background: var(--workbench-wash-hover);
+      color: var(--text-main);
+    }
+    .nb-tree-name {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .nb-tree-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .nb-tree-row.is-active .nb-tree-hint {
+      color: var(--accent-text);
+    }
+
+    /* 空态 */
+    .nb-empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 36px 18px;
+      gap: 8px;
+      color: var(--text-muted);
+    }
+    .nb-empty-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      margin-top: 2px;
+    }
+    .nb-empty-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      max-width: 210px;
+    }
+    .nb-empty-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 8px;
+      width: 100%;
+    }
+
+    /* 实心主按钮（每区至多一个）与次按钮 */
+    .nb-btn-primary {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: var(--radius-button-md);
+      border: none;
+      background: var(--accent-main);
+      color: var(--accent-fg);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: filter 120ms ease;
+    }
+    .nb-btn-primary:hover {
+      filter: brightness(1.07);
+    }
+    .nb-btn-secondary {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: var(--radius-button-md);
+      border: 1px solid var(--border-color);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background 120ms ease;
+    }
+    .nb-btn-secondary:hover {
+      background: var(--bg-hover);
+    }
+
+    /* 筛选 Popover（固定宽 312px，切条件外框 0 跳变） */
+    .nb-popover {
+      position: fixed;
+      width: 312px;
+      max-width: calc(100vw - 24px);
+      border-radius: var(--radius-menu);
+      background: var(--bg-panel);
+      box-shadow: var(--popover-shadow);
+      padding: 12px 14px;
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .nb-popover-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .nb-popover-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+    .nb-filter-group-label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .nb-filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .nb-filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-color);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+    }
+    .nb-filter-chip:hover {
+      background: var(--workbench-wash-hover);
+      color: var(--text-main);
+    }
+    .nb-filter-chip[aria-pressed="true"] {
+      background: var(--accent-bg);
+      border-color: var(--accent-ring);
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+    .nb-select {
+      width: 100%;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-color);
+      background: var(--bg-sidebar);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    .nb-switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .nb-switch {
+      width: 34px;
+      height: 19px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      position: relative;
+      transition: background 140ms ease, border-color 140ms ease;
+      flex-shrink: 0;
+    }
+    .nb-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 13px;
+      height: 13px;
+      border-radius: 7px;
+      background: var(--bg-panel);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+      transition: transform 140ms var(--ease-out);
+    }
+    .nb-switch[aria-checked="true"] {
+      background: var(--accent-main);
+      border-color: var(--accent-main);
+    }
+    .nb-switch[aria-checked="true"]::after {
+      transform: translateX(15px);
+    }
+
+    /* ========== 中间主编辑区（纸面浮岛） ========== */
+    .nb-main-island {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border-radius: var(--shell-card-radius);
+      box-shadow: var(--shell-island-shadow);
+      overflow: hidden;
+    }
+
+    .nb-editor-tabs {
+      height: var(--island-head-h);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px 0 10px;
+      gap: 8px;
+      border-bottom: 1px solid var(--divider);
+      background: var(--bg-panel);
+    }
+    .nb-tabs-list {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      overflow-x: auto;
+      min-width: 0;
+      scrollbar-width: none;
+    }
+    .nb-tabs-list::-webkit-scrollbar {
+      display: none;
+    }
+
+    .nb-tab {
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px 0 10px;
+      border-radius: var(--radius-button-md);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+    }
+    .nb-tab:hover {
+      background: var(--workbench-wash-hover);
+      color: var(--text-main);
+    }
+    .nb-tab.is-active {
+      background: var(--bg-sidebar);
+      border-color: var(--border-color);
+      color: var(--text-main);
+      font-weight: 500;
+    }
+    .nb-tab-close {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      opacity: 0.65;
+    }
+    .nb-tab-close:hover {
+      background: var(--workbench-wash-selected);
+      color: var(--text-main);
+      opacity: 1;
+    }
+
+    .nb-editor-canvas {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 22px 28px 32px 28px;
+    }
+
+    /* 主区画布内通用排版 */
+    .nb-stage-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .nb-stage-h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text-main);
+      line-height: 1.25;
+    }
+    .nb-stage-sub {
+      margin: 4px 0 0 0;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    /* 因果网画布节点 */
+    .nb-causal-board {
+      position: relative;
+      border-radius: var(--radius-button-lg);
+      border: 1px solid var(--border-color);
+      background: var(--bg-sidebar);
+      padding: 18px;
+      overflow-x: auto;
+    }
+    .nb-beat-node {
+      padding: 9px 11px;
+      border-radius: var(--radius-button-md);
+      border: 1px solid var(--border-color);
+      background: var(--bg-panel);
+      cursor: pointer;
+      transition: border-color 120ms ease, box-shadow 120ms ease;
+    }
+    .nb-beat-node:hover {
+      border-color: var(--border-strong);
+    }
+    .nb-beat-node.is-selected {
+      border-color: var(--accent-main);
+      box-shadow: var(--card-active-shadow);
+    }
+    .nb-beat-node.is-warn {
+      border-color: var(--status-warning);
+    }
+
+    /* 编排板列 */
+    .nb-arrange-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 12px;
+      align-items: start;
+    }
+    .nb-arrange-col {
+      border-radius: var(--radius-button-lg);
+      background: var(--bg-sidebar);
+      border: 1px solid var(--border-color);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .nb-arrange-item {
+      padding: 8px 10px;
+      border-radius: var(--radius-control);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      font-size: 12.5px;
+    }
+
+    /* 干净表格（伏笔账本 / 知情表 / 目标表） */
+    .nb-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .nb-table th {
+      text-align: left;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 12px;
+    }
+    .nb-table td {
+      padding: 10px 10px;
+      border-bottom: 1px solid var(--divider);
+      color: var(--text-main);
+      vertical-align: top;
+    }
+    .nb-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* 正文沉浸稿面 */
+    .nb-prose-sheet {
+      max-width: 62ch;
+      margin: 4px auto 0 auto;
+      user-select: text;
+    }
+    .nb-prose-title {
+      font-family: var(--font-prose);
+      font-size: 22px;
+      font-weight: 600;
+      margin: 0 0 6px 0;
+      color: var(--text-main);
+    }
+    .nb-prose-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 22px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .nb-prose-body p {
+      font-family: var(--font-prose);
+      font-size: 15.5px;
+      line-height: 1.95;
+      color: var(--text-main);
+      margin: 0 0 16px 0;
+      text-indent: 2em;
+    }
+
+    /* 右缘克制示意的 46px 单层 Bot 对话栏 */
+    .nb-right-rail {
+      width: 224px;
+      margin-left: var(--shell-gap);
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-sidebar);
+      border-radius: var(--shell-card-radius);
+      box-shadow: var(--shell-island-shadow);
+      overflow: hidden;
+      min-height: 0;
+    }
+    @media (max-width: 1180px) {
+      .nb-right-rail {
+        display: none;
+      }
+    }
+    .nb-bot-avatar {
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-control);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      background: var(--workbench-wash-hover);
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .nb-bot-avatar.is-active {
+      background: var(--bg-panel);
+      border-color: var(--border-color);
+      color: var(--accent-text);
+    }
+
+    /* 项目容器：多节折叠（46px 首节 + 32px 下节） */
+    .nb-proj-section-head {
+      width: 100%;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 10px 0 12px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .nb-proj-section-head.is-first {
+      height: var(--island-head-h);
+      font-size: 13px;
+      color: var(--text-main);
+    }
+    .nb-proj-section-head:hover {
+      background: var(--workbench-wash-hover);
+    }
+
+    /* 28px 底部状态栏 */
+    .nb-statusbar {
+      height: var(--statusbar-h);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      background: var(--shell-ground);
+      overflow: hidden;
+    }
+    .nb-shell.mode-scene .nb-statusbar {
+      display: none;
+    }
+    .nb-status-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .nb-status-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    /* 右键菜单与模态对话框 */
+    .nb-ctx-menu {
+      position: fixed;
+      min-width: 150px;
+      padding: 4px;
+      border-radius: var(--radius-menu);
+      background: var(--bg-panel);
+      box-shadow: var(--popover-shadow);
+      z-index: 90;
+    }
+    .nb-ctx-item {
+      width: 100%;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 9px;
+      border: none;
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--text-main);
+      font-size: 12.5px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .nb-ctx-item:hover {
+      background: var(--workbench-wash-hover);
+    }
+
+    .nb-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 13, 10, 0.34);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .nb-modal {
+      width: 380px;
+      max-width: 100%;
+      border-radius: var(--radius-dialog);
+      background: var(--bg-panel);
+      box-shadow: var(--popover-shadow);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .nb-modal-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+    .nb-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .nb-field label {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .nb-field input,
+    .nb-field select,
+    .nb-field textarea {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-color);
+      background: var(--bg-sidebar);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-family: inherit;
+      outline: none;
+    }
+    .nb-field input:focus,
+    .nb-field select:focus,
+    .nb-field textarea:focus {
+      border-color: var(--accent-main);
+    }
+
+    .nb-scene-expand-btn {
+      position: fixed;
+      top: 52px;
+      left: 16px;
+      z-index: 30;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="shell" class="nb-shell">
+    <!-- 44px 顶部标题栏 -->
+    <header class="nb-titlebar">
+      <div class="nb-titlebar-left">
+        <button class="nb-book-pill" type="button" id="btn-book-home" title="回到正在写的章节">
+          <span data-nb-icon="book" data-nb-icon-size="15"></span>
+          <span class="nb-book-title">星瑕</span>
+          <span class="nb-book-sub tabular" id="titlebar-book-sub">4 卷 · 第 87 章</span>
+        </button>
+        <button class="nb-search-trigger" type="button" id="btn-quick-search" title="定位设定条目">
+          <span data-nb-icon="search" data-nb-icon-size="13"></span>
+          <span>查找设定</span>
+        </button>
+      </div>
+
+      <!-- 编排景中央 6 景平铺 ViewSwitch（IDE 模式保持清爽留白） -->
+      <div id="titlebar-center" class="flex items-center justify-center">
+        <div id="scene-switch-bar" class="nb-view-switch hidden" role="tablist" aria-label="工作场景">
+          <button class="nb-vs-btn" type="button" role="tab" data-scene="writing" aria-selected="false">
+            <span data-nb-icon="feather" data-nb-icon-size="13"></span>
+            <span class="nb-vs-label" data-label="写作">写作</span>
+          </button>
+          <button class="nb-vs-btn" type="button" role="tab" data-scene="canon" aria-selected="false">
+            <span data-nb-icon="book-marked" data-nb-icon-size="13"></span>
+            <span class="nb-vs-label" data-label="设定">设定</span>
+          </button>
+          <button class="nb-vs-btn" type="button" role="tab" data-scene="causal" aria-selected="false">
+            <span data-nb-icon="network" data-nb-icon-size="13"></span>
+            <span class="nb-vs-label" data-label="因果">因果</span>
+          </button>
+          <button class="nb-vs-btn" type="button" role="tab" data-scene="arrange" aria-selected="true">
+            <span data-nb-icon="columns-3" data-nb-icon-size="13"></span>
+            <span class="nb-vs-label" data-label="编排">编排</span>
+          </button>
+          <button class="nb-vs-btn" type="button" role="tab" data-scene="agent" aria-selected="false">
+            <span data-nb-icon="sparkles" data-nb-icon-size="13"></span>
+            <span class="nb-vs-label" data-label="Agent">Agent</span>
+          </button>
+          <button class="nb-vs-btn" type="button" role="tab" data-scene="roleplay" aria-selected="false">
+            <span data-nb-icon="drama" data-nb-icon-size="13"></span>
+            <span class="nb-vs-label" data-label="扮演">扮演</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 演示态与宽度预设控制（安静融于顶栏右侧） -->
+      <div class="nb-titlebar-right">
+        <div class="nb-view-switch nb-vs-xs" id="demo-mode-switch" role="tablist" aria-label="演示场景">
+          <button class="nb-vs-btn" type="button" role="tab" data-demo="ide-rich" aria-selected="true">
+            <span class="nb-vs-label" data-label="IDE 丰富态">IDE 丰富态</span>
+          </button>
+          <button class="nb-vs-btn" type="button" role="tab" data-demo="scene-arrange" aria-selected="false">
+            <span class="nb-vs-label" data-label="编排景">编排景</span>
+          </button>
+          <button class="nb-vs-btn" type="button" role="tab" data-demo="ide-sparse" aria-selected="false">
+            <span class="nb-vs-label" data-label="新书稀疏态">新书稀疏态</span>
+          </button>
+        </div>
+
+        <span class="nb-demo-sep" aria-hidden="true"></span>
+
+        <div class="nb-view-switch nb-vs-xs" id="width-preset-switch" role="tablist" aria-label="左岛宽度预设">
+          <button class="nb-vs-btn tabular" type="button" role="tab" data-width="240" aria-selected="false">
+            <span class="nb-vs-label" data-label="240">240</span>
+          </button>
+          <button class="nb-vs-btn tabular" type="button" role="tab" data-width="275" aria-selected="true">
+            <span class="nb-vs-label" data-label="275">275</span>
+          </button>
+          <button class="nb-vs-btn tabular" type="button" role="tab" data-width="320" aria-selected="false">
+            <span class="nb-vs-label" data-label="320">320</span>
+          </button>
+        </div>
+
+        <button class="nb-icon-btn" type="button" id="btn-theme-toggle" title="切换米黄宣纸 / 墨案夜纸" aria-label="切换明暗主题">
+          <span id="theme-icon" data-nb-icon="moon" data-nb-icon-size="15"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主三岛区域 -->
+    <div class="nb-stage">
+      <!-- 左侧复合岛：48px 活动栏 + 275px 左岛 -->
+      <aside class="nb-left-cluster" id="left-cluster" aria-label="工作台左侧导航">
+        <nav class="nb-activity-bar" aria-label="活动栏">
+          <div class="nb-act-group" id="act-top-group">
+            <div class="nb-act-indicator" id="act-indicator" aria-hidden="true"></div>
+            <button class="nb-act-btn" type="button" data-container="project" data-index="0" data-tooltip="项目" aria-label="项目">
+              <span data-nb-icon="folder-kanban" data-nb-icon-size="17"></span>
+            </button>
+            <button class="nb-act-btn is-active" type="button" data-container="plot" data-index="1" data-tooltip="剧情" aria-label="剧情">
+              <span data-nb-icon="compass" data-nb-icon-size="17"></span>
+            </button>
+            <button class="nb-act-btn" type="button" data-container="lore" data-index="2" data-tooltip="设定" aria-label="设定">
+              <span data-nb-icon="book-open" data-nb-icon-size="17"></span>
+            </button>
+            <button class="nb-act-btn" type="button" data-container="chapters" data-index="3" data-tooltip="章节" aria-label="章节">
+              <span data-nb-icon="list-tree" data-nb-icon-size="17"></span>
+            </button>
+            <button class="nb-act-btn" type="button" data-container="roleplay" data-index="4" data-tooltip="卡库与局" aria-label="卡库与局">
+              <span data-nb-icon="library" data-nb-icon-size="17"></span>
+            </button>
+            <button class="nb-act-btn" type="button" data-container="radar" data-index="5" data-tooltip="扫榜采风" aria-label="扫榜采风">
+              <span data-nb-icon="radar" data-nb-icon-size="17"></span>
+            </button>
+          </div>
+
+          <div class="nb-act-group">
+            <button class="nb-act-btn" type="button" id="act-stats" data-tooltip="统计" aria-label="统计">
+              <span data-nb-icon="chart-column" data-nb-icon-size="17"></span>
+            </button>
+            <button class="nb-act-btn" type="button" disabled data-tooltip="个人资料尚未开放" aria-label="个人资料尚未开放">
+              <span data-nb-icon="user-round" data-nb-icon-size="17"></span>
+            </button>
+            <button class="nb-act-btn" type="button" id="act-settings" data-tooltip="设置" aria-label="设置">
+              <span data-nb-icon="settings" data-nb-icon-size="17"></span>
+            </button>
+          </div>
+        </nav>
+
+        <!-- 左岛面板容器 -->
+        <section class="nb-left-island" id="left-island" aria-label="侧栏内容"></section>
+      </aside>
+
+      <!-- 拖拽调宽把手 -->
+      <div class="nb-resizer" id="left-resizer" role="separator" aria-orientation="vertical" aria-label="调整左岛宽度" title="拖动调整左岛宽度（220–360px）"></div>
+
+      <!-- 场景模式左岛收起时的展开钮 -->
+      <button class="nb-icon-btn nb-scene-expand-btn hidden" type="button" id="btn-scene-expand" title="展开设定栏" aria-label="展开设定栏" style="background: var(--bg-sidebar); box-shadow: var(--shell-island-shadow);">
+        <span data-nb-icon="panel-left-open" data-nb-icon-size="15"></span>
+      </button>
+
+      <!-- 中央主编辑区 -->
+      <main class="nb-main-island" aria-label="主工作区">
+        <div class="nb-editor-tabs">
+          <div class="nb-tabs-list" id="editor-tabs" role="tablist"></div>
+          <div class="flex items-center gap-1.5 flex-shrink-0" id="editor-head-actions"></div>
+        </div>
+        <div class="nb-editor-canvas nb-scroll" id="editor-canvas"></div>
+      </main>
+
+      <!-- 右缘克制示意：46px 单层 Bot 对话栏一角 -->
+      <aside class="nb-right-rail" id="right-rail" aria-label="对话搭子栏">
+        <div class="nb-island-head" style="padding: 0 10px 0 12px; border-bottom: 1px solid var(--divider);">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span data-nb-icon="messages-square" data-nb-icon-size="15" style="color: var(--accent-text);"></span>
+            <span style="font-size: 13px; font-weight: 600; color: var(--text-main);">剧情搭子</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button class="nb-bot-avatar is-active" type="button" data-bot="plot" title="剧情搭子">
+              <span data-nb-icon="compass" data-nb-icon-size="13"></span>
+            </button>
+            <button class="nb-bot-avatar" type="button" data-bot="editor" title="润色编辑">
+              <span data-nb-icon="feather" data-nb-icon-size="13"></span>
+            </button>
+          </div>
+        </div>
+        <div class="flex-1 min-h-0 p-3 flex flex-col gap-3 nb-scroll" id="bot-body"></div>
+        <div class="p-2.5" style="border-top: 1px solid var(--divider);">
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5" style="border-radius: var(--radius-button-md); border: 1px solid var(--border-color); background: var(--bg-panel);">
+            <input type="text" id="bot-input" placeholder="问剧情或核对设定…" style="flex:1; min-width:0; border:none; outline:none; background:transparent; font-size:12px; color: var(--text-main);">
+            <button class="nb-icon-btn" type="button" id="bot-send" style="width:22px; height:22px;" aria-label="发送">
+              <span data-nb-icon="send" data-nb-icon-size="12"></span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 28px 底部状态栏（仅 IDE 模式显示） -->
+    <footer class="nb-statusbar">
+      <div class="nb-status-group tabular" id="status-left"></div>
+      <div class="nb-status-group tabular" id="status-right">
+        <span class="nb-status-item"><span data-nb-icon="circle-alert" data-nb-icon-size="12"></span> 待处理 3</span>
+        <span class="nb-status-item">改动记录</span>
+        <span class="nb-status-item">通知 2</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 设定筛选 Popover -->
+  <div id="filter-popover" class="nb-popover hidden" role="dialog" aria-label="筛选设定"></div>
+
+  <!-- 右键菜单 -->
+  <div id="ctx-menu" class="nb-ctx-menu hidden" role="menu"></div>
+
+  <!-- 新建设定 / 设置 居中对话框 -->
+  <div id="modal-root" class="nb-modal-backdrop hidden"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ===================== 1. 真实《星瑕》样本数据（严照 inventory.md 第六节） ===================== */
+      const KIND_META = {
+        "人物":   { icon: "user-round", order: 0 },
+        "组织":   { icon: "building-2", order: 1 },
+        "地点":   { icon: "map-pin", order: 2 },
+        "物品":   { icon: "package", order: 3 },
+        "物种":   { icon: "paw-print", order: 4 },
+        "伏笔":   { icon: "bookmark", order: 10 },
+        "知识点": { icon: "key-round", order: 11 },
+        "概念":   { icon: "sparkles", order: 12 },
+        "剧情线": { icon: "git-branch", order: 13 },
+        "身份":   { icon: "user-round", order: 14 },
+      };
+
+      const INITIAL_ENTRIES = [
+        // 人物（默认展开，8 条主体 + 子条目）
+        { id: "e-xingxia", name: "星瑕", aliases: ["林瑕"], kind: "人物", folder: "人物", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "双面主角，曾在暗处担任魔法少女，如今以哥哥的身份照看星瑾并追查父母失踪真相。" },
+        { id: "e-gege", name: "哥哥", aliases: ["好哥哥"], kind: "身份", folder: "人物", parentId: "e-xingxia", volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "星瑕在星家日常里维持的伪装身份，照着《如何做个好哥哥》逐条演练。" },
+        { id: "e-magical-girl", name: "魔法少女（代号未定）", aliases: ["白银代号"], kind: "身份", folder: "人物", parentId: "e-xingxia", volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "星瑕的变身战斗形态，淡金色发梢会在能量过载时显露。" },
+        { id: "e-know-gege", name: "哥哥就是星瑕", aliases: [], kind: "知识点", folder: "人物", parentId: "e-xingxia", volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "核心秘密之一，星瑾至今蒙在鼓里，仅彗与极少数旧部知情。" },
+        { id: "e-know-mg", name: "星瑕做过魔法少女", aliases: [], kind: "知识点", folder: "人物", parentId: "e-xingxia", volume: "第二卷 · 穹顶之下", appeared: true, hasForeshadow: true, summary: "对策委员会档案室封存了三年前的那次收尾行动记录。" },
+        { id: "e-know-house-arrest", name: "那几年哥哥是被软禁", aliases: [], kind: "知识点", folder: "人物", parentId: "e-xingxia", volume: "第二卷 · 穹顶之下", appeared: true, hasForeshadow: true, summary: "星瑾一直误信哥哥当年是自己不想回家，实则被软禁在旧钟楼偏院。" },
+        { id: "e-know-doll", name: "软禁处留着的是魔偶", aliases: [], kind: "知识点", folder: "人物", parentId: "e-xingxia", volume: "第三卷 · 钟楼旧事", appeared: true, hasForeshadow: true, summary: "彗悄悄替星瑕制成的替身魔偶，用来瞒过软禁看守的周期点名。" },
+        { id: "e-xingjin", name: "星瑾", aliases: ["妹妹"], kind: "人物", folder: "人物", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "星瑕的妹妹，敏锐固执，因三年前的变故与哥哥存有未解心结，不吃煎蛋。" },
+        { id: "e-hui", name: "彗", aliases: ["旧识"], kind: "人物", folder: "人物", parentId: null, volume: "第二卷 · 穹顶之下", appeared: false, hasForeshadow: true, summary: "前史关键人物，留下五条建议与替身魔偶，行踪与旧钟楼账本直接相关。" },
+        { id: "e-parents", name: "父母", aliases: ["星父星母"], kind: "人物", folder: "人物", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "明面登记为失踪后宣告身亡，实际卷入联邦与对策委员会的旧案。" },
+        { id: "e-parents-alive", name: "父母没有死", aliases: ["绝密真相"], kind: "知识点", folder: "人物", parentId: "e-parents", volume: "第三卷 · 钟楼旧事", appeared: false, hasForeshadow: true, summary: "全书最高级秘密，失踪当晚后门被反锁另有其人。" },
+        { id: "e-fairy", name: "魔法精灵（名字未定）", aliases: ["契约使魔"], kind: "人物", folder: "人物", parentId: null, volume: "第三卷 · 钟楼旧事", appeared: false, hasForeshadow: true, summary: "尚未正式登场，知晓星瑕首次缔结契约时的真实代价。" },
+        // 组织（3 条）
+        { id: "e-committee", name: "对策委员会", aliases: ["委员会"], kind: "组织", folder: "组织", parentId: null, volume: "第二卷 · 穹顶之下", appeared: true, hasForeshadow: true, summary: "统筹超凡事件善后与记忆遮蔽的官方机构，内部存在账目黑洞。" },
+        { id: "e-mg-dept", name: "魔法少女部（暂名）", aliases: ["少女部"], kind: "组织", folder: "组织", parentId: null, volume: "第二卷 · 穹顶之下", appeared: true, hasForeshadow: false, summary: "隶属于联邦防务体系的特别外勤编制，执行高危收容任务。" },
+        { id: "e-federation", name: "联邦", aliases: ["蓝星联邦"], kind: "组织", folder: "组织", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: false, summary: "蓝星表层秩序的最高行政联合体。" },
+        // 地点（3 条）
+        { id: "e-bluestar", name: "蓝星", aliases: [], kind: "地点", folder: "地点", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: false, summary: "故事发生的主舞台世界，现代都市表面下藏着超凡与滤镜规矩。" },
+        { id: "e-xinghome", name: "星家", aliases: ["旧宅"], kind: "地点", folder: "地点", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "兄妹俩共同居住的两层老宅，后门锁芯留有当年撬动痕迹。" },
+        { id: "e-clocktower", name: "旧钟楼二层", aliases: ["钟楼阁楼"], kind: "地点", folder: "地点", parentId: null, volume: "第三卷 · 钟楼旧事", appeared: false, hasForeshadow: true, summary: "铜摆早已停摆的废弃钟楼，第 87 章雨夜在此翻出缺了第 7 页的旧账本。" },
+        // 物品与概念（4 条）
+        { id: "e-filter", name: "认知滤镜", aliases: ["遮蔽层"], kind: "概念", folder: "物品与概念", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "让普通人对超凡波动自动合理化的场域规则，对近亲血缘存在衰减漏洞。" },
+        { id: "e-super-types", name: "超凡者的种类", aliases: ["体系划分"], kind: "概念", folder: "物品与概念", parentId: null, volume: "第二卷 · 穹顶之下", appeared: true, hasForeshadow: false, summary: "按源流分为契约系、遗物系与共振系，魔法少女属于特例契约系。" },
+        { id: "e-doll", name: "魔偶", aliases: ["替身偶"], kind: "物品", folder: "物品与概念", parentId: null, volume: "第二卷 · 穹顶之下", appeared: true, hasForeshadow: true, summary: "可维持 72 小时体温与呼吸节律的炼金造物，核心刻有彗的署名。" },
+        { id: "e-book-brother", name: "《如何做个好哥哥》", aliases: ["手抄笔记"], kind: "物品", folder: "物品与概念", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "第 1 章出场，扉页夹着彗写下的五条建议，其中第五条被人用力划掉。" },
+        // 剧情线（4 条）
+        { id: "e-arc-brother", name: "做个好哥哥", aliases: [], kind: "剧情线", folder: "剧情线", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: false, summary: "伪装日常下的情感主线，星瑕试图补回错过的三年陪伴。" },
+        { id: "e-arc-knot", name: "兄妹的心结", aliases: [], kind: "剧情线", folder: "剧情线", parentId: null, volume: "第二卷 · 穹顶之下", appeared: true, hasForeshadow: true, summary: "星瑾对哥哥当年缺席的怨怼与隐秘依赖，将在真相揭开时迎来决裂与和解。" },
+        { id: "e-arc-corrupt", name: "官方的腐败", aliases: [], kind: "剧情线", folder: "剧情线", parentId: null, volume: "第三卷 · 钟楼旧事", appeared: true, hasForeshadow: true, summary: "围绕对策委员会旧账本与失踪夜后门展开的暗线调查。" },
+        // 伏笔（6 条）
+        { id: "e-fs-card", name: "那张卡", aliases: [], kind: "伏笔", folder: "伏笔", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "主线伏笔 · 呼应中。第 2 章用于解围的不记名黑卡，流水号出现在旧账本第 6 页。" },
+        { id: "e-fs-doll", name: "彗做的魔偶", aliases: [], kind: "伏笔", folder: "伏笔", parentId: null, volume: "第二卷 · 穹顶之下", appeared: false, hasForeshadow: true, summary: "主线伏笔 · 未埋带计划。计划在第三卷揭示软禁期间的替身手法。" },
+        { id: "e-fs-egg", name: "星瑾不吃煎蛋", aliases: [], kind: "伏笔", folder: "伏笔", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "次要伏笔 · 久未提及（超 18 章未提）。与失踪前最后一顿早饭有关。" },
+        { id: "e-fs-five", name: "彗的五条建议", aliases: [], kind: "伏笔", folder: "伏笔", parentId: null, volume: "第一卷 · 伪装日常", appeared: true, hasForeshadow: true, summary: "支线伏笔 · 已回收。前四条已在第一卷家长会风波中应验。" },
+        { id: "e-fs-hair", name: "淡金色的头发", aliases: [], kind: "伏笔", folder: "伏笔", parentId: null, volume: "第三卷 · 钟楼旧事", appeared: true, hasForeshadow: true, summary: "悬念伏笔 · 刚埋下。暴雨夜灯影下被星瑾瞥见的一缕异色发丝。" },
+        { id: "e-fs-fifth", name: "被划掉的第五条", aliases: [], kind: "伏笔", folder: "伏笔", parentId: null, volume: "第二卷 · 穹顶之下", appeared: true, hasForeshadow: true, summary: "已放弃的旧线索，转入人物内心的隐性约束。" },
+        // 物种（1 条，演示全种类）
+        { id: "e-crow", name: "听风鸦", aliases: ["灰羽寒鸦"], kind: "物种", folder: "物种", parentId: null, volume: "第三卷 · 钟楼旧事", appeared: false, hasForeshadow: false, summary: "双月大潮前夜聚集于旧钟楼檐角鸣叫的灰羽寒鸦，对认知滤镜天然免疫。" },
+      ];
+
+      const CHAPTERS_RICH = [
+        { id: "ch-84", num: "第 84 章", title: "停摆的铜摆", words: 3210, status: "已完稿" },
+        { id: "ch-85", num: "第 85 章", title: "阁楼里的半截钥匙", words: 3340, status: "已完稿" },
+        { id: "ch-86", num: "第 86 章", title: "暴雨前的晚饭", words: 2910, status: "已完稿" },
+        { id: "ch-87", num: "第 87 章", title: "雨夜钟楼与旧账本", words: 3140, status: "写作中 · 2/4 拍" },
+        { id: "ch-88", num: "第 88 章", title: "第 7 页的下落", words: 1280, status: "草稿" },
+        { id: "ch-89", num: "第 89 章", title: "旧制银扣的来历", words: 0, status: "细纲拟写" },
+      ];
+
+      const PLOT_PRIMARY = [
+        { id: "causal-net", title: "因果网", icon: "network", richSub: "29 拍 · 2 未接因 · 1 分叉", sparseSub: "梳理事件因果与分叉" },
+        { id: "arrange", title: "章节编排", icon: "columns-3", richSub: "第 87 章进行中 · 3 未排拍", sparseSub: "按卷章排布剧情拍" },
+      ];
+
+      const PLOT_CHECKS = [
+        { id: "timeline", title: "时间轴", icon: "calendar-days", richMeta: "12 节点", richAlert: "2 冲突", alertTone: "conflict" },
+        { id: "ledger", title: "伏笔账本", icon: "bookmark", richMeta: "4 未回收", richAlert: null },
+        { id: "secrets", title: "谁知道什么", icon: "eye-off", richMeta: "5 秘密", richAlert: null },
+        { id: "decisions", title: "待定与约束", icon: "circle-help", richMeta: null, richAlert: "3 待定", alertTone: "warn" },
+      ];
+
+      const FORESHADOW_ROWS = [
+        { name: "那张卡", track: "主线", status: "呼应中", tone: "info", note: "第 2 章埋下 → 第 87 章旧账本第 6 页再现流水号" },
+        { name: "彗做的魔偶", track: "主线", status: "未埋带计划", tone: "muted", note: "计划在第 88 章揭露软禁替身细节" },
+        { name: "星瑾不吃煎蛋", track: "次要", status: "久未提及", tone: "warn", note: "已超 18 章未呼应，建议在晚饭或早餐场景轻点" },
+        { name: "淡金色的头发", track: "悬念", status: "刚埋下", tone: "info", note: "第 87 章雨夜钟楼微光中闪现" },
+        { name: "彗的五条建议", track: "支线", status: "已回收", tone: "success", note: "家长会风波内完成回收" },
+        { name: "被划掉的第五条", track: "支线", status: "已放弃", tone: "muted", note: "保留文本痕迹，不再另起分支" },
+      ];
+
+      const SECRETS_MATRIX = [
+        { secret: "父母没有死", level: "绝密", xingxia: "怀疑", xingjin: "未知", hui: "知晓", committee: "知晓" },
+        { secret: "哥哥就是星瑕", level: "核心", xingxia: "知晓", xingjin: "未知", hui: "知晓", committee: "未知" },
+        { secret: "星瑕做过魔法少女", level: "核心", xingxia: "知晓", xingjin: "未知", hui: "知晓", committee: "档案封存" },
+        { secret: "那几年哥哥是被软禁", level: "关键", xingxia: "知晓", xingjin: "误信不想回家", hui: "知晓", committee: "知晓" },
+        { secret: "软禁处留着的是魔偶", level: "暗线", xingxia: "知晓", xingjin: "未知", hui: "知晓", committee: "被瞒过" },
+      ];
+
+      const DECISIONS_LIST = [
+        { id: "d1", title: "什么时候让星瑾知道那几年的事", due: "第 3 章原定到期 · 已延至卷三", status: "待定", urgent: true, constraint: "必须在兄妹心结彻底爆发前铺完魔偶线索，不能靠旁白直接告知。" },
+        { id: "d2", title: "谁锁了失踪当晚的后门", due: "已超期", status: "超期提醒", urgent: true, constraint: "锁芯撬痕朝内，意味着当晚屋里还有第四人在场；需在旧账本第 7 页下落前定案。" },
+        { id: "d3", title: "旧制银扣是否刻有委员会编号", due: "第 89 章前决定", status: "待定", urgent: false, constraint: "若刻有编号，星瑕可直接追查到少女部旧仓库；否则需借彗的旧线人转手。" },
+      ];
+
+      const GOALS_LIST = [
+        { actor: "星瑕", goal: "保住哥哥日常，同时查清旧账本第 7 页去向", progress: "推进中", blocker: "星瑾对雨夜外出的起疑" },
+        { actor: "星瑾", goal: "弄清哥哥三年前失联的真实原因", progress: "逼近真相", blocker: "认知滤镜与哥哥的刻意隐瞒" },
+        { actor: "彗", goal: "在不暴露行踪的前提下把线索递给星瑕", progress: "暗中布局", blocker: "委员会持续清查旧魔偶残片" },
+        { actor: "对策委员会", goal: "封口旧账目，维持蓝星表层平静", progress: "压制中", blocker: "旧钟楼失窃引起内部派系互疑" },
+        { actor: "魔法少女部", goal: "回收遗失的高阶契约档案", progress: "检索中", blocker: "三年前经手人全部调离" },
+      ];
+
+      /* ===================== 2. 状态中心 ===================== */
+      const state = {
+        demoMode: "ide-rich",          // "ide-rich" | "scene-arrange" | "ide-sparse"
+        activeScene: "arrange",        // 场景模式下的当前景
+        leftWidth: 275,
+        leftCollapsed: false,
+        activeContainer: "plot",       // "project" | "plot" | "lore" | "chapters" | "roleplay" | "radar"
+        // 设定树状态
+        loreMode: "tree",              // "tree" | "kind"
+        searchOpen: false,
+        searchQuery: "",
+        filterOpen: false,
+        filters: { kind: null, volume: "all", appearance: "all", foreshadowOnly: false },
+        expandedFolders: new Set(["人物"]),
+        expandedNodes: new Set(["e-xingxia"]),
+        collapsedKinds: new Set(),
+        entries: INITIAL_ENTRIES.map((e) => ({ ...e })),
+        selectedEntryId: null,
+        // 项目容器折叠节状态
+        projectSections: { files: true, sessions: true, agent: false, ref: false },
+        // 主编辑区页签与当前画布
+        tabs: [
+          { id: "chapter-87", title: "第 87 章 · 雨夜钟楼与旧账本", icon: "file-text", pinned: false },
+          { id: "causal-net", title: "因果网", icon: "network", pinned: false },
+        ],
+        activePage: "causal-net",
+        selectedBeat: "b3",
+        selectedBot: "plot",
+        chapterCheatOpen: false,
+      };
+
+      const CONTAINER_INDEX = { project: 0, plot: 1, lore: 2, chapters: 3, roleplay: 4, radar: 5 };
+
+      /* ===================== 3. 工具函数 ===================== */
+      const $ = (id) => document.getElementById(id);
+
+      function esc(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function iconHtml(name, size = 15, cls = "") {
+        return `<span data-nb-icon="${esc(name)}" data-nb-icon-size="${size}"${cls ? ` class="${cls}"` : ""}></span>`;
+      }
+
+      function renderIcons(root) {
+        if (window.nbdevIcons && typeof window.nbdevIcons.render === "function") {
+          window.nbdevIcons.render(root || document);
+        }
+      }
+
+      function isSparse() {
+        return state.demoMode === "ide-sparse";
+      }
+
+      function activeEntries() {
+        return isSparse() ? [] : state.entries;
+      }
+
+      function hasActiveFilters() {
+        const f = state.filters;
+        return Boolean(f.kind || f.volume !== "all" || f.appearance !== "all" || f.foreshadowOnly);
+      }
+
+      function matchesFilters(entry) {
+        const f = state.filters;
+        if (f.kind && entry.kind !== f.kind) return false;
+        if (f.volume !== "all" && entry.volume !== f.volume) return false;
+        if (f.appearance === "appeared" && !entry.appeared) return false;
+        if (f.appearance === "unappeared" && entry.appeared) return false;
+        if (f.foreshadowOnly && !entry.hasForeshadow) return false;
+        const q = state.searchQuery.trim().toLowerCase();
+        if (q) {
+          const hay = [entry.name, ...(entry.aliases || []), entry.summary || ""].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }
+
+      /* hitTree 剪枝：保留命中条目及所有祖先链 */
+      function computeVisibleEntryIds(list) {
+        const byId = new Map(list.map((e) => [e.id, e]));
+        const directHits = new Set();
+        for (const e of list) {
+          if (matchesFilters(e)) directHits.add(e.id);
+        }
+        const keep = new Set(directHits);
+        for (const id of directHits) {
+          let cur = byId.get(id);
+          while (cur && cur.parentId) {
+            keep.add(cur.parentId);
+            cur = byId.get(cur.parentId);
+          }
+        }
+        return { directHits, keep };
+      }
+
+      function openPage(pageId, title, icon) {
+        const existing = state.tabs.find((t) => t.id === pageId);
+        if (!existing) {
+          state.tabs.push({ id: pageId, title, icon });
+          if (state.tabs.length > 7) state.tabs.splice(1, 1);
+        } else {
+          existing.title = title;
+        }
+        state.activePage = pageId;
+        if (pageId.startsWith("entry:")) {
+          state.selectedEntryId = pageId.slice(6);
+        }
+        renderAll();
+      }
+
+      function closeTab(pageId) {
+        if (state.tabs.length <= 1) return;
+        const idx = state.tabs.findIndex((t) => t.id === pageId);
+        if (idx === -1) return;
+        state.tabs.splice(idx, 1);
+        if (state.activePage === pageId) {
+          const next = state.tabs[Math.max(0, idx - 1)] || state.tabs[0];
+          state.activePage = next.id;
+        }
+        renderAll();
+      }
+
+      /* ===================== 4. 活动栏 & 左岛渲染 ===================== */
+      function updateActivityBar() {
+        const idx = CONTAINER_INDEX[state.activeContainer] ?? 1;
+        const indicator = $("act-indicator");
+        // 每个按钮 32px + 间距 4px = 36px 步长
+        indicator.style.transform = `translateY(${idx * 36}px)`;
+
+        document.querySelectorAll("#act-top-group .nb-act-btn").forEach((btn) => {
+          const isCur = btn.dataset.container === state.activeContainer;
+          btn.classList.toggle("is-active", isCur);
+          btn.setAttribute("aria-pressed", String(isCur && !state.leftCollapsed));
+        });
+
+        $("left-cluster").classList.toggle("is-collapsed", state.leftCollapsed);
+        $("btn-scene-expand").classList.toggle("hidden", !(state.demoMode === "scene-arrange" && state.leftCollapsed));
+      }
+
+      function renderLeftIsland(animatePane = false) {
+        const el = $("left-island");
+        let html = "";
+        const container = state.demoMode === "scene-arrange"
+          ? (state.activeScene === "writing" ? "chapters" : "lore")
+          : state.activeContainer;
+
+        if (container === "plot") html = buildPlotIslandHtml();
+        else if (container === "lore") html = buildLoreIslandHtml();
+        else if (container === "chapters") html = buildChaptersIslandHtml();
+        else if (container === "project") html = buildProjectIslandHtml();
+        else if (container === "roleplay") html = buildSimpleIslandHtml("卡库与局", "library", [
+          { title: "雨夜钟楼试戏局", sub: "2 角色 · 14 轮对话", active: false },
+          { title: "星瑕 · 日常伪装卡", sub: "角色卡 · 已同步设定", active: false },
+          { title: "星瑾 · 心结对谈卡", sub: "角色卡 · 已同步设定", active: false },
+        ]);
+        else if (container === "radar") html = buildSimpleIslandHtml("扫榜采风", "radar", [
+          { title: "奇幻都市 · 本周风向", sub: "18 本样本已归档", active: false },
+          { title: "双面身份开篇拆解", sub: "采风笔记 · 6 条摘录", active: false },
+        ]);
+
+        el.innerHTML = `<div class="flex flex-col h-full min-h-0${animatePane ? " nb-pane-enter" : ""}">${html}</div>`;
+        bindLeftIslandEvents();
+        renderIcons(el);
+      }
+
+      function buildPlotIslandHtml() {
+        const sparse = isSparse();
+        const progressMeta = sparse ? "第 1 章" : "第 87 章";
+
+        const primaryHtml = PLOT_PRIMARY.map((item) => {
+          const active = state.activePage === item.id;
+          const sub = sparse ? item.sparseSub : item.richSub;
+          return `
+            <button type="button" class="nb-canvas-plate${active ? " is-active" : ""}" data-open-plot="${item.id}" aria-current="${active ? "page" : "false"}">
+              <span class="nb-plate-icon">${iconHtml(item.icon, 16)}</span>
+              <span class="nb-plate-text">
+                <span class="nb-plate-head">
+                  <span class="nb-plate-title">${esc(item.title)}</span>
+                  <span class="nb-plate-active-dot" aria-hidden="true"></span>
+                </span>
+                <span class="nb-plate-sub tabular">${esc(sub)}</span>
+              </span>
+            </button>
+          `;
+        }).join("");
+
+        const checksHtml = PLOT_CHECKS.map((item) => {
+          const active = state.activePage === item.id;
+          let rightParts = "";
+          if (!sparse) {
+            if (item.richMeta) {
+              rightParts += `<span class="tabular">${esc(item.richMeta)}</span>`;
+            }
+            if (item.richAlert) {
+              const tagCls = item.alertTone === "conflict" ? "nb-tag-conflict" : "nb-tag-warn";
+              rightParts += `<span class="${tagCls} tabular">${esc(item.richAlert)}</span>`;
+            }
+          }
+          return `
+            <button type="button" class="nb-check-row${active ? " is-active" : ""}" data-open-plot="${item.id}" aria-current="${active ? "page" : "false"}">
+              <span class="nb-check-left">
+                <span class="nb-check-icon">${iconHtml(item.icon, 15)}</span>
+                <span class="nb-check-title">${esc(item.title)}</span>
+              </span>
+              <span class="nb-check-right">${rightParts}</span>
+            </button>
+          `;
+        }).join("");
+
+        const goalsActive = state.activePage === "goals";
+        const dualActive = state.activePage === "dual-view";
+
+        return `
+          <div class="nb-island-head">
+            <span class="nb-island-title">剧情</span>
+            <span class="nb-island-meta tabular">${esc(progressMeta)}</span>
+          </div>
+          <div class="nb-plot-body nb-scroll">
+            <div class="nb-primary-canvases">${primaryHtml}</div>
+            <div class="nb-open-divider" aria-hidden="true"></div>
+            <div class="nb-ledger-section">
+              <div class="nb-section-caption">故事核查簿</div>
+              ${checksHtml}
+            </div>
+          </div>
+          <div class="nb-island-footer">
+            <div class="nb-plot-footer-grid">
+              <button type="button" class="nb-quiet-foot-btn${goalsActive ? " is-active" : ""}" data-open-plot="goals">
+                ${iconHtml("target", 14)}
+                <span>目标表</span>
+              </button>
+              <button type="button" class="nb-quiet-foot-btn${dualActive ? " is-active" : ""}" data-open-plot="dual-view">
+                ${iconHtml("split", 14)}
+                <span>双视图</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      function buildLoreIslandHtml() {
+        const list = activeEntries();
+        const filtering = hasActiveFilters() || state.searchQuery.trim().length > 0;
+        const { directHits, keep } = computeVisibleEntryIds(list);
+        const total = list.length;
+        const showSceneCollapse = state.demoMode === "scene-arrange";
+
+        // 顶部 46px 设定专用头
+        const headHtml = `
+          <div class="nb-island-head nb-lore-head">
+            <div class="nb-view-switch nb-vs-xs" role="tablist" aria-label="设定视图方式">
+              <button type="button" class="nb-vs-btn" role="tab" data-lore-mode="tree" aria-selected="${state.loreMode === "tree"}">
+                <span class="nb-vs-icon">${iconHtml("folder-tree", 13)}</span>
+                <span class="nb-vs-label" data-label="目录树">目录树</span>
+              </button>
+              <button type="button" class="nb-vs-btn" role="tab" data-lore-mode="kind" aria-selected="${state.loreMode === "kind"}">
+                <span class="nb-vs-icon">${iconHtml("layers", 13)}</span>
+                <span class="nb-vs-label" data-label="按分类">按分类</span>
+              </button>
+            </div>
+            <div class="flex items-center gap-0.5 flex-shrink-0">
+              <button type="button" class="nb-icon-btn" id="btn-lore-search" aria-pressed="${state.searchOpen}" title="搜索设定" aria-label="搜索设定">
+                ${iconHtml("search", 14)}
+              </button>
+              <button type="button" class="nb-icon-btn" id="btn-lore-filter" aria-pressed="${state.filterOpen}" title="筛选设定" aria-label="筛选设定">
+                ${iconHtml("list-filter", 14)}
+                ${hasActiveFilters() ? `<span class="nb-filter-dot" aria-hidden="true"></span>` : ""}
+              </button>
+              <button type="button" class="nb-icon-btn" id="btn-lore-new" title="新建设定" aria-label="新建设定">
+                ${iconHtml("plus", 15)}
+              </button>
+              ${showSceneCollapse ? `
+                <button type="button" class="nb-icon-btn" id="btn-lore-collapse" title="收起左岛" aria-label="收起左岛">
+                  ${iconHtml("panel-left-close", 14)}
+                </button>
+              ` : ""}
+            </div>
+          </div>
+        `;
+
+        // 搜索输入行
+        const searchBarHtml = state.searchOpen ? `
+          <div class="nb-search-bar">
+            <div class="nb-input-wrap">
+              ${iconHtml("search", 13)}
+              <input id="lore-search-input" type="text" value="${esc(state.searchQuery)}" placeholder="名字、别名或简介" autocomplete="off">
+              ${state.searchQuery ? `<button type="button" id="btn-clear-search" class="nb-icon-btn" style="width:20px;height:20px;" aria-label="清空搜索">${iconHtml("x", 12)}</button>` : ""}
+            </div>
+          </div>
+        ` : "";
+
+        // 筛选摘要条（有筛选条件且命中 > 0）
+        let summaryHtml = "";
+        if (hasActiveFilters() && directHits.size > 0 && total > 0) {
+          const parts = [];
+          if (state.filters.kind) parts.push(state.filters.kind);
+          if (state.filters.volume !== "all") parts.push(state.filters.volume.split(" · ")[0]);
+          if (state.filters.appearance === "appeared") parts.push("已出场");
+          if (state.filters.appearance === "unappeared") parts.push("未出场");
+          if (state.filters.foreshadowOnly) parts.push("牵着伏笔");
+          summaryHtml = `
+            <div class="nb-filter-summary">
+              <span class="nb-filter-summary-text">${esc(parts.join(" · "))}</span>
+              <span class="tabular flex-shrink-0">${directHits.size} / ${total}</span>
+              <button type="button" class="nb-filter-clear-mini" id="btn-clear-filters-strip">清掉条件</button>
+            </div>
+          `;
+        }
+
+        // 设定树主体
+        let bodyHtml = "";
+        if (total === 0) {
+          bodyHtml = `
+            <div class="nb-empty-state">
+              ${iconHtml("book-open", 24)}
+              <div class="nb-empty-title">还没有设定</div>
+              <div class="nb-empty-desc">人物、地点、物品、规矩，都可以建成设定。</div>
+              <div class="nb-empty-actions">
+                <button type="button" class="nb-btn-primary" id="btn-empty-new-char">新建人物</button>
+                <button type="button" class="nb-btn-secondary" id="btn-empty-new-any">新建条目</button>
+              </div>
+            </div>
+          `;
+        } else if (filtering && directHits.size === 0) {
+          const emptyMsg = state.searchQuery.trim()
+            ? `没有找到“${esc(state.searchQuery.trim())}”`
+            : "没有符合条件的设定";
+          bodyHtml = `
+            <div class="nb-empty-state">
+              ${iconHtml("search", 22)}
+              <div class="nb-empty-title">${emptyMsg}</div>
+              <div class="nb-empty-actions">
+                <button type="button" class="nb-btn-secondary" id="btn-clear-all-empty">清掉条件</button>
+              </div>
+            </div>
+          `;
+        } else if (state.loreMode === "tree") {
+          bodyHtml = `<div class="nb-tree-wrap nb-scroll nb-tree-enter" id="lore-tree-list">${buildFolderTreeHtml(list, keep, filtering)}</div>`;
+        } else {
+          bodyHtml = `<div class="nb-tree-wrap nb-scroll nb-tree-enter" id="lore-tree-list">${buildKindListHtml(list, directHits, filtering)}</div>`;
+        }
+
+        // 底部常驻：世界观图鉴墙（稀疏态 0 条时不画 0）
+        const galleryActive = state.activePage === "gallery";
+        const countBadge = total > 0 ? `<span class="tabular" style="font-size:11.5px; color: inherit; opacity: 0.8;">${total}</span>` : "";
+        const footerHtml = `
+          <div class="nb-island-footer">
+            <button type="button" class="nb-gallery-foot-btn${galleryActive ? " is-active" : ""}" id="btn-open-gallery" aria-current="${galleryActive ? "page" : "false"}">
+              <span class="flex items-center gap-2">
+                ${iconHtml("layout-grid", 14)}
+                <span>世界观图鉴墙</span>
+              </span>
+              ${countBadge}
+            </button>
+          </div>
+        `;
+
+        return headHtml + searchBarHtml + summaryHtml + bodyHtml + footerHtml;
+      }
+
+      function buildFolderTreeHtml(list, keep, filtering) {
+        const visibleList = filtering ? list.filter((e) => keep.has(e.id)) : list;
+        const childrenMap = new Map();
+        const roots = [];
+        for (const e of visibleList) {
+          if (e.parentId) {
+            if (!childrenMap.has(e.parentId)) childrenMap.set(e.parentId, []);
+            childrenMap.get(e.parentId).push(e);
+          } else {
+            roots.push(e);
+          }
+        }
+        // 按首次出现顺序聚合 folder
+        const folderOrder = [];
+        const folderBuckets = new Map();
+        for (const e of roots) {
+          const folder = e.folder || "未分组";
+          if (!folderBuckets.has(folder)) {
+            folderBuckets.set(folder, []);
+            folderOrder.push(folder);
+          }
+          folderBuckets.get(folder).push(e);
+        }
+
+        function countBranch(entry) {
+          const kids = childrenMap.get(entry.id) || [];
+          let n = 1;
+          for (const k of kids) n += countBranch(k);
+          return n;
+        }
+
+        function renderNode(entry, depth) {
+          const kids = childrenMap.get(entry.id) || [];
+          const hasKids = kids.length > 0;
+          const isExpanded = filtering || state.expandedNodes.has(entry.id);
+          const isActive = state.activePage === `entry:${entry.id}`;
+          const padLeft = 10 + depth * 15;
+          const chevronHtml = hasKids
+            ? `<span class="nb-tree-chevron" data-toggle-node="${entry.id}">${iconHtml(isExpanded ? "chevron-down" : "chevron-right", 13)}</span>`
+            : `<span style="width:18px;flex-shrink:0;"></span>`;
+          const unappearedHint = !entry.appeared ? `<span class="nb-tree-hint">未出场</span>` : "";
+
+          let out = `
+            <button type="button" class="nb-tree-row${isActive ? " is-active" : ""}${!entry.appeared ? " is-unappeared" : ""}"
+              style="padding-left:${padLeft}px" data-entry-id="${entry.id}" data-ctx-entry="${entry.id}">
+              ${chevronHtml}
+              <span class="nb-tree-name">${esc(entry.name)}</span>
+              ${unappearedHint}
+            </button>
+          `;
+          if (hasKids && isExpanded) {
+            for (const kid of kids) out += renderNode(kid, depth + 1);
+          }
+          return out;
+        }
+
+        let html = "";
+        for (const folder of folderOrder) {
+          const items = folderBuckets.get(folder);
+          const isOpen = filtering || state.expandedFolders.has(folder);
+          let totalInFolder = 0;
+          for (const it of items) totalInFolder += countBranch(it);
+          html += `
+            <button type="button" class="nb-tree-folder" data-toggle-folder="${esc(folder)}" data-ctx-root="1">
+              ${iconHtml(isOpen ? "chevron-down" : "chevron-right", 13)}
+              <span>${esc(folder)}</span>
+              <span class="nb-tree-folder-count tabular">${totalInFolder}</span>
+            </button>
+          `;
+          if (isOpen) {
+            for (const item of items) html += renderNode(item, 0);
+          }
+        }
+        return html;
+      }
+
+      function buildKindListHtml(list, directHits, filtering) {
+        const filtered = filtering ? list.filter((e) => directHits.has(e.id)) : list;
+        const groups = new Map();
+        for (const e of filtered) {
+          if (!groups.has(e.kind)) groups.set(e.kind, []);
+          groups.get(e.kind).push(e);
+        }
+        const sortedKinds = [...groups.keys()].sort((a, b) => (KIND_META[a]?.order ?? 99) - (KIND_META[b]?.order ?? 99));
+
+        let html = "";
+        for (const kind of sortedKinds) {
+          const items = groups.get(kind);
+          const isOpen = filtering || !state.collapsedKinds.has(kind);
+          html += `
+            <button type="button" class="nb-tree-folder" data-toggle-kind="${esc(kind)}">
+              ${iconHtml(isOpen ? "chevron-down" : "chevron-right", 13)}
+              <span>${esc(kind)}</span>
+              <span class="nb-tree-folder-count tabular">${items.length}</span>
+            </button>
+          `;
+          if (isOpen) {
+            for (const entry of items) {
+              const isActive = state.activePage === `entry:${entry.id}`;
+              html += `
+                <button type="button" class="nb-tree-row${isActive ? " is-active" : ""}${!entry.appeared ? " is-unappeared" : ""}"
+                  style="padding-left: 24px" data-entry-id="${entry.id}" data-ctx-entry="${entry.id}">
+                  <span class="nb-tree-name">${esc(entry.name)}</span>
+                  ${!entry.appeared ? `<span class="nb-tree-hint">未出场</span>` : ""}
+                </button>
+              `;
+            }
+          }
+        }
+        return html;
+      }
+
+      function buildChaptersIslandHtml() {
+        const sparse = isSparse();
+        const rows = sparse
+          ? [{ id: "chapter-87", num: "第 1 章", title: "未命名章节", words: 0, status: "空白" }]
+          : CHAPTERS_RICH;
+
+        const volTitle = sparse ? "第一卷" : "第三卷 · 钟楼旧事";
+        const itemsHtml = rows.map((ch) => {
+          const active = state.activePage === "chapter-87" && (sparse || ch.id === "ch-87");
+          return `
+            <button type="button" class="nb-check-row${active ? " is-active" : ""}" style="height:auto; padding: 8px 9px; align-items:flex-start;" data-open-chapter="${ch.id}">
+              <span class="flex flex-col min-w-0 flex-1 gap-0.5">
+                <span class="text-[12.5px] ${active ? "font-semibold" : "font-medium"} truncate">${esc(ch.num)} · ${esc(ch.title)}</span>
+                <span class="text-[11px] tabular" style="color: var(--text-muted);">${ch.words > 0 ? ch.words.toLocaleString() + " 字 · " : ""}${esc(ch.status)}</span>
+              </span>
+            </button>
+          `;
+        }).join("");
+
+        return `
+          <div class="nb-island-head">
+            <span class="nb-island-title">章节</span>
+            <span class="nb-island-meta tabular">${sparse ? "1 章" : "93 章"}</span>
+          </div>
+          <div class="nb-tree-wrap nb-scroll">
+            <div class="nb-section-caption">${esc(volTitle)}</div>
+            <div class="flex flex-col gap-0.5">${itemsHtml}</div>
+          </div>
+        `;
+      }
+
+      function buildProjectIslandHtml() {
+        const sec = state.projectSections;
+        const headBtn = (key, label, first) => `
+          <button type="button" class="nb-proj-section-head${first ? " is-first" : ""}" data-proj-sec="${key}">
+            ${iconHtml(sec[key] ? "chevron-down" : "chevron-right", 13)}
+            <span>${label}</span>
+          </button>
+        `;
+        return `
+          <div class="flex flex-col h-full min-h-0 nb-scroll">
+            ${headBtn("files", "文件", true)}
+            ${sec.files ? `
+              <div class="px-2 pb-2 flex flex-col gap-0.5">
+                <button type="button" class="nb-tree-row" style="padding-left:20px" data-open-chapter="ch-87"><span class="nb-tree-name">manuscript/v3/ch87.md</span></button>
+                <button type="button" class="nb-tree-row" style="padding-left:20px" data-open-plot="causal-net"><span class="nb-tree-name">plot/xingxia.causal.json</span></button>
+                <button type="button" class="nb-tree-row" style="padding-left:20px" data-open-plot="decisions"><span class="nb-tree-name">canon/decisions.md</span></button>
+              </div>
+            ` : ""}
+            <div class="nb-open-divider" style="margin: 0 16px;"></div>
+            ${headBtn("sessions", "会话", false)}
+            ${sec.sessions ? `
+              <div class="px-2 pb-2 flex flex-col gap-0.5">
+                <div class="nb-tree-row" style="padding-left:20px; cursor:default;"><span class="nb-tree-name">核查第 87 章雨夜时间线</span></div>
+                <div class="nb-tree-row" style="padding-left:20px; cursor:default;"><span class="nb-tree-name">梳理星瑾心结伏笔</span></div>
+              </div>
+            ` : ""}
+            <div class="nb-open-divider" style="margin: 0 16px;"></div>
+            ${headBtn("agent", "Agent 设定", false)}
+            ${sec.agent ? `<div class="px-5 pb-2 text-[12px]" style="color:var(--text-muted);">剧情搭子 · 润色编辑（2 个角色）</div>` : ""}
+            <div class="nb-open-divider" style="margin: 0 16px;"></div>
+            ${headBtn("ref", "参考资料", false)}
+            ${sec.ref ? `<div class="px-5 pb-2 text-[12px]" style="color:var(--text-muted);">旧钟楼机械结构摘录.md</div>` : ""}
+          </div>
+        `;
+      }
+
+      function buildSimpleIslandHtml(title, icon, rows) {
+        return `
+          <div class="nb-island-head">
+            <span class="nb-island-title">${esc(title)}</span>
+          </div>
+          <div class="nb-tree-wrap nb-scroll flex flex-col gap-1 px-2.5">
+            ${rows.map((r) => `
+              <div class="nb-canvas-plate" style="cursor:default; padding: 9px 10px;">
+                <span class="nb-plate-icon" style="width:26px;height:26px;">${iconHtml(icon, 14)}</span>
+                <span class="nb-plate-text">
+                  <span class="nb-plate-title" style="font-size:12.5px;">${esc(r.title)}</span>
+                  <span class="nb-plate-sub">${esc(r.sub)}</span>
+                </span>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+
+      function bindLeftIslandEvents() {
+        const el = $("left-island");
+
+        // 剧情岛点击 6 大画布 + 目标表 + 双视图
+        el.querySelectorAll("[data-open-plot]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.openPlot;
+            const meta = {
+              "causal-net": ["因果网", "network"],
+              "arrange": ["章节编排", "columns-3"],
+              "timeline": ["时间轴", "calendar-days"],
+              "ledger": ["伏笔账本", "bookmark"],
+              "secrets": ["谁知道什么", "eye-off"],
+              "decisions": ["待定与约束", "circle-help"],
+              "goals": ["目标表", "target"],
+              "dual-view": ["全书剧情双视图", "split"],
+            }[id];
+            if (meta) openPage(id, meta[0], meta[1]);
+          });
+        });
+
+        // 设定岛看法切换（目录树 ↔ 按分类）
+        el.querySelectorAll("[data-lore-mode]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const mode = btn.dataset.loreMode;
+            if (state.loreMode === mode) return;
+            state.loreMode = mode;
+            renderLeftIsland(false);
+          });
+        });
+
+        // 搜索开关
+        const btnSearch = el.querySelector("#btn-lore-search");
+        if (btnSearch) {
+          btnSearch.addEventListener("click", () => {
+            state.searchOpen = !state.searchOpen;
+            if (!state.searchOpen) state.searchQuery = "";
+            renderLeftIsland(false);
+            if (state.searchOpen) {
+              const inp = $("lore-search-input");
+              if (inp) inp.focus();
+            }
+          });
+        }
+
+        const searchInp = el.querySelector("#lore-search-input");
+        if (searchInp) {
+          searchInp.addEventListener("input", (e) => {
+            state.searchQuery = e.target.value;
+            const pos = searchInp.selectionStart;
+            renderLeftIsland(false);
+            const nextInp = $("lore-search-input");
+            if (nextInp) {
+              nextInp.focus();
+              nextInp.setSelectionRange(pos, pos);
+            }
+          });
+          searchInp.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") {
+              state.searchOpen = false;
+              state.searchQuery = "";
+              renderLeftIsland(false);
+              const sBtn = $("btn-lore-search");
+              if (sBtn) sBtn.focus();
+            } else if (e.key === "Enter") {
+              const firstRow = el.querySelector("[data-entry-id]");
+              if (firstRow) firstRow.click();
+            }
+          });
+        }
+
+        const btnClearSearch = el.querySelector("#btn-clear-search");
+        if (btnClearSearch) {
+          btnClearSearch.addEventListener("click", () => {
+            state.searchQuery = "";
+            renderLeftIsland(false);
+            const inp = $("lore-search-input");
+            if (inp) inp.focus();
+          });
+        }
+
+        // 筛选浮层
+        const btnFilter = el.querySelector("#btn-lore-filter");
+        if (btnFilter) {
+          btnFilter.addEventListener("click", (e) => {
+            e.stopPropagation();
+            state.filterOpen = !state.filterOpen;
+            renderFilterPopover(btnFilter);
+            btnFilter.setAttribute("aria-pressed", String(state.filterOpen));
+          });
+        }
+
+        // 清掉条件按钮
+        ["#btn-clear-filters-strip", "#btn-clear-all-empty"].forEach((sel) => {
+          const b = el.querySelector(sel);
+          if (b) {
+            b.addEventListener("click", () => {
+              state.filters = { kind: null, volume: "all", appearance: "all", foreshadowOnly: false };
+              state.searchQuery = "";
+              renderLeftIsland(false);
+              if (state.filterOpen) renderFilterPopover($("btn-lore-filter"));
+            });
+          }
+        });
+
+        // 新建设定按钮
+        const btnNew = el.querySelector("#btn-lore-new");
+        if (btnNew) btnNew.addEventListener("click", () => openNewEntryModal(null, "人物"));
+        const btnEmptyChar = el.querySelector("#btn-empty-new-char");
+        if (btnEmptyChar) btnEmptyChar.addEventListener("click", () => openNewEntryModal(null, "人物"));
+        const btnEmptyAny = el.querySelector("#btn-empty-new-any");
+        if (btnEmptyAny) btnEmptyAny.addEventListener("click", () => openNewEntryModal(null, "地点"));
+
+        // 场景模式收起左岛
+        const btnCollapse = el.querySelector("#btn-lore-collapse");
+        if (btnCollapse) {
+          btnCollapse.addEventListener("click", () => {
+            state.leftCollapsed = true;
+            updateActivityBar();
+          });
+        }
+
+        // 分组折叠
+        el.querySelectorAll("[data-toggle-folder]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const f = btn.dataset.toggleFolder;
+            if (state.expandedFolders.has(f)) state.expandedFolders.delete(f);
+            else state.expandedFolders.add(f);
+            renderLeftIsland(false);
+          });
+        });
+
+        el.querySelectorAll("[data-toggle-kind]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const k = btn.dataset.toggleKind;
+            if (state.collapsedKinds.has(k)) state.collapsedKinds.delete(k);
+            else state.collapsedKinds.add(k);
+            renderLeftIsland(false);
+          });
+        });
+
+        // 条目展开箭头
+        el.querySelectorAll("[data-toggle-node]").forEach((chev) => {
+          chev.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const id = chev.dataset.toggleNode;
+            if (state.expandedNodes.has(id)) state.expandedNodes.delete(id);
+            else state.expandedNodes.add(id);
+            renderLeftIsland(false);
+          });
+        });
+
+        // 点击设定条目打开活页卡
+        el.querySelectorAll("[data-entry-id]").forEach((row) => {
+          row.addEventListener("click", () => {
+            const id = row.dataset.entryId;
+            const entry = state.entries.find((x) => x.id === id);
+            if (!entry) return;
+            openPage(`entry:${entry.id}`, entry.name, KIND_META[entry.kind]?.icon || "book-open");
+          });
+          row.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            showContextMenu(e.clientX, e.clientY, row.dataset.entryId);
+          });
+        });
+
+        // 图鉴墙底部入口
+        const btnGallery = el.querySelector("#btn-open-gallery");
+        if (btnGallery) {
+          btnGallery.addEventListener("click", () => openPage("gallery", "世界观图鉴墙", "layout-grid"));
+        }
+
+        // 章节点击
+        el.querySelectorAll("[data-open-chapter]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const title = isSparse() ? "第 1 章 · 未命名章节" : "第 87 章 · 雨夜钟楼与旧账本";
+            openPage("chapter-87", title, "file-text");
+          });
+        });
+
+        // 项目分节折叠
+        el.querySelectorAll("[data-proj-sec]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const k = btn.dataset.projSec;
+            state.projectSections[k] = !state.projectSections[k];
+            renderLeftIsland(false);
+          });
+        });
+      }
+
+      /* ===================== 5. 筛选 Popover（4 组条件 + 外框零跳变） ===================== */
+      function renderFilterPopover(anchorEl) {
+        const pop = $("filter-popover");
+        if (!state.filterOpen || !anchorEl) {
+          pop.classList.add("hidden");
+          return;
+        }
+        const list = activeEntries();
+        const { directHits } = computeVisibleEntryIds(list);
+        const kindCounts = new Map();
+        for (const e of list) kindCounts.set(e.kind, (kindCounts.get(e.kind) || 0) + 1);
+        const kinds = [...kindCounts.keys()].sort((a, b) => (KIND_META[a]?.order ?? 99) - (KIND_META[b]?.order ?? 99));
+
+        pop.innerHTML = `
+          <div class="nb-popover-head">
+            <span class="nb-popover-title">筛选设定</span>
+            <span class="tabular text-[12px]" style="color: var(--text-muted);">${directHits.size} / ${list.length}</span>
+          </div>
+          <div>
+            <div class="nb-filter-group-label">分类</div>
+            <div class="nb-filter-bar">
+              ${kinds.length === 0 ? `<span class="text-[12px]" style="color:var(--text-muted);">暂无可筛分类</span>` : kinds.map((k) => `
+                <button type="button" class="nb-filter-chip" data-f-kind="${esc(k)}" aria-pressed="${state.filters.kind === k}">
+                  ${iconHtml(KIND_META[k]?.icon || "book-open", 12)}
+                  <span>${esc(k)}</span>
+                  <span class="tabular opacity-70">${kindCounts.get(k)}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+          <div>
+            <div class="nb-filter-group-label">卷次</div>
+            <select id="f-volume-select" class="nb-select">
+              <option value="all" ${state.filters.volume === "all" ? "selected" : ""}>全部卷次</option>
+              <option value="第一卷 · 伪装日常" ${state.filters.volume === "第一卷 · 伪装日常" ? "selected" : ""}>第一卷 · 伪装日常</option>
+              <option value="第二卷 · 穹顶之下" ${state.filters.volume === "第二卷 · 穹顶之下" ? "selected" : ""}>第二卷 · 穹顶之下</option>
+              <option value="第三卷 · 钟楼旧事" ${state.filters.volume === "第三卷 · 钟楼旧事" ? "selected" : ""}>第三卷 · 钟楼旧事</option>
+            </select>
+          </div>
+          <div>
+            <div class="nb-filter-group-label">出场</div>
+            <div class="nb-filter-bar">
+              <button type="button" class="nb-filter-chip" data-f-app="all" aria-pressed="${state.filters.appearance === "all"}">
+                ${iconHtml("layers", 12)}<span>全部</span>
+              </button>
+              <button type="button" class="nb-filter-chip" data-f-app="appeared" aria-pressed="${state.filters.appearance === "appeared"}">
+                ${iconHtml("eye", 12)}<span>已出场</span>
+              </button>
+              <button type="button" class="nb-filter-chip" data-f-app="unappeared" aria-pressed="${state.filters.appearance === "unappeared"}">
+                ${iconHtml("eye-off", 12)}<span>未出场</span>
+              </button>
+            </div>
+          </div>
+          <label class="nb-switch-row" id="f-foreshadow-toggle">
+            <span class="text-[12.5px]">只看牵着伏笔的</span>
+            <button type="button" role="switch" class="nb-switch" aria-checked="${state.filters.foreshadowOnly}" aria-label="只看牵着伏笔的"></button>
+          </label>
+          <div class="flex items-center justify-between pt-1" style="border-top: 1px solid var(--divider);">
+            <button type="button" class="nb-btn-secondary" id="f-clear-btn" style="height:27px; font-size:12px;">清掉条件</button>
+            <button type="button" class="nb-btn-primary" id="f-done-btn" style="height:27px; font-size:12px;">完成</button>
+          </div>
+        `;
+
+        const rect = anchorEl.getBoundingClientRect();
+        pop.style.top = `${rect.bottom + 6}px`;
+        pop.style.left = `${Math.min(window.innerWidth - 324, Math.max(12, rect.left - 180))}px`;
+        pop.classList.remove("hidden");
+        renderIcons(pop);
+
+        pop.querySelectorAll("[data-f-kind]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const k = b.dataset.fKind;
+            state.filters.kind = state.filters.kind === k ? null : k;
+            renderLeftIsland(false);
+            renderFilterPopover($("btn-lore-filter"));
+          });
+        });
+        pop.querySelector("#f-volume-select").addEventListener("change", (e) => {
+          state.filters.volume = e.target.value;
+          renderLeftIsland(false);
+          renderFilterPopover($("btn-lore-filter"));
+        });
+        pop.querySelectorAll("[data-f-app]").forEach((b) => {
+          b.addEventListener("click", () => {
+            state.filters.appearance = b.dataset.fApp;
+            renderLeftIsland(false);
+            renderFilterPopover($("btn-lore-filter"));
+          });
+        });
+        pop.querySelector("#f-foreshadow-toggle").addEventListener("click", (e) => {
+          e.preventDefault();
+          state.filters.foreshadowOnly = !state.filters.foreshadowOnly;
+          renderLeftIsland(false);
+          renderFilterPopover($("btn-lore-filter"));
+        });
+        pop.querySelector("#f-clear-btn").addEventListener("click", () => {
+          state.filters = { kind: null, volume: "all", appearance: "all", foreshadowOnly: false };
+          renderLeftIsland(false);
+          renderFilterPopover($("btn-lore-filter"));
+        });
+        pop.querySelector("#f-done-btn").addEventListener("click", () => {
+          state.filterOpen = false;
+          pop.classList.add("hidden");
+          const fBtn = $("btn-lore-filter");
+          if (fBtn) fBtn.setAttribute("aria-pressed", "false");
+        });
+      }
+
+      /* ===================== 6. 主编辑区（真实画布 0ms 切换） ===================== */
+      function renderEditorTabs() {
+        const listEl = $("editor-tabs");
+        listEl.innerHTML = state.tabs.map((t) => {
+          const active = t.id === state.activePage;
+          return `
+            <div class="nb-tab${active ? " is-active" : ""}" role="tab" aria-selected="${active}" data-tab-id="${esc(t.id)}">
+              ${iconHtml(t.icon, 13)}
+              <span>${esc(t.title)}</span>
+              ${state.tabs.length > 1 ? `<span class="nb-tab-close" data-close-tab="${esc(t.id)}" title="关闭页签">${iconHtml("x", 11)}</span>` : ""}
+            </div>
+          `;
+        }).join("");
+
+        listEl.querySelectorAll("[data-tab-id]").forEach((tab) => {
+          tab.addEventListener("click", (e) => {
+            if (e.target.closest("[data-close-tab]")) return;
+            state.activePage = tab.dataset.tabId;
+            renderAll();
+          });
+        });
+        listEl.querySelectorAll("[data-close-tab]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            closeTab(btn.dataset.closeTab);
+          });
+        });
+
+        // 页签栏右侧上下文动作（正文页展示真实对称开关「本章剧情」）
+        const actionsEl = $("editor-head-actions");
+        if (state.activePage === "chapter-87") {
+          actionsEl.innerHTML = `
+            <button type="button" class="nb-vs-btn" id="btn-toggle-cheat" aria-selected="${state.chapterCheatOpen}" style="height:26px; font-size:12px;">
+              ${iconHtml("scroll-text", 13)}
+              <span class="nb-vs-label" data-label="本章剧情">本章剧情</span>
+            </button>
+          `;
+          actionsEl.querySelector("#btn-toggle-cheat").addEventListener("click", () => {
+            state.chapterCheatOpen = !state.chapterCheatOpen;
+            renderEditorTabs();
+            renderEditorCanvas();
+          });
+        } else if (state.demoMode === "scene-arrange") {
+          actionsEl.innerHTML = `
+            <button type="button" class="nb-vs-btn" id="btn-scene-dual" aria-selected="${state.activePage === "dual-view"}" style="height:26px; font-size:12px;">
+              ${iconHtml("split", 13)}
+              <span class="nb-vs-label" data-label="全书剧情双视图">全书剧情双视图</span>
+            </button>
+          `;
+          actionsEl.querySelector("#btn-scene-dual").addEventListener("click", () => {
+            openPage("dual-view", "全书剧情双视图", "split");
+          });
+        } else {
+          actionsEl.innerHTML = "";
+        }
+        renderIcons(listEl);
+        renderIcons(actionsEl);
+      }
+
+      function renderEditorCanvas() {
+        const el = $("editor-canvas");
+        const p = state.activePage;
+        const sparse = isSparse();
+
+        if (p === "causal-net") el.innerHTML = buildCausalNetCanvas(sparse);
+        else if (p === "arrange") el.innerHTML = buildArrangeCanvas(sparse);
+        else if (p === "timeline") el.innerHTML = buildTimelineCanvas(sparse);
+        else if (p === "ledger") el.innerHTML = buildLedgerCanvas(sparse);
+        else if (p === "secrets") el.innerHTML = buildSecretsCanvas(sparse);
+        else if (p === "decisions") el.innerHTML = buildDecisionsCanvas(sparse);
+        else if (p === "goals") el.innerHTML = buildGoalsCanvas(sparse);
+        else if (p === "dual-view") el.innerHTML = buildDualViewCanvas(sparse);
+        else if (p === "gallery") el.innerHTML = buildGalleryCanvas(sparse);
+        else if (p === "stats") el.innerHTML = buildStatsCanvas(sparse);
+        else if (p.startsWith("entry:")) el.innerHTML = buildEntryDossierCanvas(p.slice(6));
+        else el.innerHTML = buildChapterCanvas(sparse);
+
+        bindCanvasEvents(el);
+        renderIcons(el);
+      }
+
+      function buildCausalNetCanvas(sparse) {
+        if (sparse) {
+          return `
+            <div class="nb-stage-header">
+              <div>
+                <h1 class="nb-stage-h1">因果网</h1>
+                <p class="nb-stage-sub">新书尚未添加剧情拍，可从第一个引子事件开始连线。</p>
+              </div>
+              <button type="button" class="nb-btn-primary" data-jump-chapter="1">${iconHtml("plus", 14)} 新建第一个剧情拍</button>
+            </div>
+            <div class="nb-empty-state" style="padding: 64px 20px;">
+              ${iconHtml("network", 28)}
+              <div class="nb-empty-title">空白因果画布</div>
+              <div class="nb-empty-desc">把推动故事的事件摆上画布，连接它们的因果与分叉，随时对照章节编排。</div>
+            </div>
+          `;
+        }
+        const beats = [
+          { id: "b1", col: 1, title: "星家失踪夜后门反锁", meta: "前史 · 已写", warn: true, note: "未接因：锁芯撬痕朝内，第四人身份尚未在因果链上游落位。" },
+          { id: "b2", col: 2, title: "彗留魔偶替星瑕顶班", meta: "卷二 · 已写", warn: false, note: "支撑软禁期不在场证明，下游牵出《如何做个好哥哥》扉页线索。" },
+          { id: "b3", col: 3, title: "雨夜钟楼翻出旧账本", meta: "第 87 章 · 进行中", warn: false, note: "当前主线支点：第 6 页黑卡流水号呼应第 2 章，第 7 页被撕走。" },
+          { id: "b4", col: 4, title: "星瑾瞥见淡金色发梢", meta: "第 87 章 · 计划拍", warn: false, note: "悬念刚埋下，将直接触发兄妹心结摊牌。" },
+          { id: "b5", col: 4, title: "分叉：第 7 页在委员会旧档", meta: "回溯分叉 · 计划拍", warn: true, note: "未接因：若旧制银扣未刻编号，需另起彗的旧线人支路。" },
+        ];
+        const cur = beats.find((b) => b.id === state.selectedBeat) || beats[2];
+
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <h1 class="nb-stage-h1">因果网</h1>
+              <p class="nb-stage-sub tabular">29 个剧情拍 · 3 条计划拍 · 2 条未接因 · 1 条回溯分叉</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" class="nb-btn-secondary" data-open-direct="arrange">${iconHtml("columns-3", 14)} 去章节编排</button>
+              <button type="button" class="nb-btn-primary" data-open-direct="dual-view">${iconHtml("split", 14)} 双视图对照</button>
+            </div>
+          </div>
+
+          <div class="nb-causal-board">
+            <div class="grid gap-3" style="grid-template-columns: repeat(4, minmax(150px, 1fr)); align-items: start;">
+              <div class="flex flex-col gap-2">
+                <div class="text-[11.5px]" style="color: var(--text-muted);">前史引子</div>
+                ${renderBeatNode(beats[0])}
+              </div>
+              <div class="flex flex-col gap-2">
+                <div class="text-[11.5px]" style="color: var(--text-muted);">卷二伏脉</div>
+                ${renderBeatNode(beats[1])}
+              </div>
+              <div class="flex flex-col gap-2">
+                <div class="text-[11.5px]" style="color: var(--accent-text); font-weight: 500;">当前支点 · 第 87 章</div>
+                ${renderBeatNode(beats[2])}
+              </div>
+              <div class="flex flex-col gap-2">
+                <div class="text-[11.5px]" style="color: var(--text-muted);">下游走向与分叉</div>
+                ${renderBeatNode(beats[3])}
+                ${renderBeatNode(beats[4])}
+              </div>
+            </div>
+
+            <div class="mt-4 pt-3 flex items-start justify-between gap-4" style="border-top: 1px solid var(--divider);">
+              <div>
+                <div class="text-[13px] font-semibold" style="color: var(--text-main);">${esc(cur.title)}</div>
+                <div class="text-[12.5px] mt-1" style="color: var(--text-secondary);">${esc(cur.note)}</div>
+              </div>
+              <span class="tabular text-[11.5px] flex-shrink-0" style="color: var(--text-muted);">${esc(cur.meta)}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderBeatNode(b) {
+        const sel = state.selectedBeat === b.id;
+        return `
+          <div class="nb-beat-node${sel ? " is-selected" : ""}${b.warn ? " is-warn" : ""}" data-select-beat="${b.id}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[12.5px] font-medium" style="color: var(--text-main);">${esc(b.title)}</span>
+              ${b.warn ? `<span class="nb-tag-warn">未接因</span>` : ""}
+            </div>
+            <div class="text-[11.5px] mt-1 tabular" style="color: var(--text-muted);">${esc(b.meta)}</div>
+          </div>
+        `;
+      }
+
+      function buildArrangeCanvas(sparse) {
+        if (sparse) {
+          return `
+            <div class="nb-stage-header">
+              <div>
+                <h1 class="nb-stage-h1">章节编排</h1>
+                <p class="nb-stage-sub">第一卷 · 第 1 章尚未排入剧情拍</p>
+              </div>
+            </div>
+            <div class="nb-arrange-grid">
+              <div class="nb-arrange-col">
+                <div class="font-semibold text-[13px]">第 1 章 · 未命名章节</div>
+                <div class="text-[12px]" style="color: var(--text-muted);">从因果网或右侧直接拖入剧情拍</div>
+              </div>
+              <div class="nb-arrange-col">
+                <div class="font-semibold text-[13px]">未排拍</div>
+                <div class="text-[12px]" style="color: var(--text-muted);">暂无未排剧情拍</div>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <h1 class="nb-stage-h1">章节编排</h1>
+              <p class="nb-stage-sub tabular">第三卷 · 钟楼旧事 · 第 87 章进行中 · 3 条未排拍</p>
+            </div>
+            <button type="button" class="nb-btn-primary" data-jump-chapter="1">${iconHtml("feather", 14)} 回到第 87 章写作</button>
+          </div>
+          <div class="nb-arrange-grid">
+            <div class="nb-arrange-col">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-[13px]">第 86 章 · 暴雨前的晚饭</span>
+                <span class="text-[11px] tabular" style="color: var(--status-success);">已完稿</span>
+              </div>
+              <div class="nb-arrange-item">晚饭桌上星瑾追问旧宅后门钥匙</div>
+              <div class="nb-arrange-item">雷声前星瑕借口取伞离开星家</div>
+            </div>
+            <div class="nb-arrange-col" style="border-color: var(--accent-ring);">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-[13px]" style="color: var(--accent-text);">第 87 章 · 雨夜钟楼与旧账本</span>
+                <span class="text-[11px] tabular" style="color: var(--accent-text);">2 / 4 拍</span>
+              </div>
+              <div class="nb-arrange-item">潜入旧钟楼二层，铜摆暗格开锁（已写）</div>
+              <div class="nb-arrange-item">核对账本第 6 页黑卡流水（已写）</div>
+              <div class="nb-arrange-item" style="opacity: 0.78;">发现第 7 页被撕，楼下传来脚步声（待写）</div>
+              <div class="nb-arrange-item" style="opacity: 0.78;">微光下淡金色发丝一闪而过（待写）</div>
+            </div>
+            <div class="nb-arrange-col">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-[13px]">第 88 章 · 第 7 页的下落</span>
+                <span class="text-[11px] tabular" style="color: var(--text-muted);">草稿</span>
+              </div>
+              <div class="nb-arrange-item">顺银扣线索摸向委员会档案室</div>
+              <div class="nb-arrange-item">听风鸦在钟楼檐角集群示警</div>
+            </div>
+            <div class="nb-arrange-col">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-[13px]">未排拍</span>
+                <span class="nb-tag-warn tabular">3 条</span>
+              </div>
+              <div class="nb-arrange-item">揭示软禁期间的替身魔偶手法</div>
+              <div class="nb-arrange-item">星瑾不吃煎蛋的早餐回闪</div>
+              <div class="nb-arrange-item">魔法精灵首次现身回收契约代价</div>
+            </div>
+          </div>
+        `;
+      }
+
+      function buildTimelineCanvas(sparse) {
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <h1 class="nb-stage-h1">时间轴</h1>
+              <p class="nb-stage-sub tabular">${sparse ? "尚未建立故事时间节点" : "12 个节点 · 2 条时间线（主线 / 重来的那个晚上） · 2 处时间冲突"}</p>
+            </div>
+            <button type="button" class="nb-btn-secondary" id="btn-open-calendar-settings">${iconHtml("settings", 14)} 故事历法设置</button>
+          </div>
+          ${sparse ? `<div class="nb-empty-state">${iconHtml("calendar-days", 26)}<div class="nb-empty-title">暂无时间节点</div></div>` : `
+            <div class="flex flex-col gap-3">
+              <div class="p-3.5" style="border-radius: var(--radius-button-lg); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="font-semibold text-[13px]">时间线一 · 主线</span>
+                  <span class="text-[11.5px] tabular" style="color: var(--text-muted);">8 节点</span>
+                </div>
+                <div class="grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));">
+                  <div class="nb-arrange-item"><div class="text-[11px]" style="color:var(--text-muted);">三年前 · 秋</div>父母宣告失踪</div>
+                  <div class="nb-arrange-item"><div class="text-[11px]" style="color:var(--text-muted);">第一卷 · 第 1 天</div>星瑕以哥哥身份归来</div>
+                  <div class="nb-arrange-item" style="border-color: var(--status-danger);"><div class="flex items-center justify-between"><span class="text-[11px]" style="color:var(--status-danger);">冲突 1</span><span class="nb-tag-conflict">日期倒置</span></div>家长会早于账本签收日</div>
+                  <div class="nb-arrange-item"><div class="text-[11px]" style="color:var(--accent-text);">第 87 章 · 雨夜</div>钟楼二层翻出旧账本</div>
+                </div>
+              </div>
+              <div class="p-3.5" style="border-radius: var(--radius-button-lg); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="font-semibold text-[13px]">时间线二 · 重来的那个晚上</span>
+                  <span class="text-[11.5px] tabular" style="color: var(--text-muted);">4 节点</span>
+                </div>
+                <div class="grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
+                  <div class="nb-arrange-item"><div class="text-[11px]" style="color:var(--text-muted);">22:15</div>星家后门锁芯被从内反锁</div>
+                  <div class="nb-arrange-item" style="border-color: var(--status-danger);"><div class="flex items-center justify-between"><span class="text-[11px]" style="color:var(--status-danger);">冲突 2</span><span class="nb-tag-conflict">重叠</span></div>魔偶启动时刻早于彗抵达时间</div>
+                </div>
+              </div>
+            </div>
+          `}
+        `;
+      }
+
+      function buildLedgerCanvas(sparse) {
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <h1 class="nb-stage-h1">伏笔账本</h1>
+              <p class="nb-stage-sub tabular">${sparse ? "暂无伏笔登记" : "共 6 条伏笔 · 4 条未回收（含 1 条超 18 章久未提及）"}</p>
+            </div>
+          </div>
+          ${sparse ? `<div class="nb-empty-state">${iconHtml("bookmark", 26)}<div class="nb-empty-title">还没有伏笔</div></div>` : `
+            <table class="nb-table">
+              <thead><tr><th>伏笔</th><th>脉络</th><th>状态</th><th>推进备注</th></tr></thead>
+              <tbody>
+                ${FORESHADOW_ROWS.map((r) => {
+                  const badge = r.tone === "warn" ? `<span class="nb-tag-warn">${esc(r.status)}</span>`
+                    : r.tone === "success" ? `<span style="color:var(--status-success);font-weight:500;">${esc(r.status)}</span>`
+                    : `<span style="color:var(--text-secondary);">${esc(r.status)}</span>`;
+                  return `<tr><td class="font-medium">${esc(r.name)}</td><td>${esc(r.track)}</td><td>${badge}</td><td style="color:var(--text-secondary);">${esc(r.note)}</td></tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          `}
+        `;
+      }
+
+      function buildSecretsCanvas(sparse) {
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <h1 class="nb-stage-h1">谁知道什么</h1>
+              <p class="nb-stage-sub tabular">${sparse ? "暂无秘密与角色认知矩阵" : "5 个核心秘密 · 1 个绝密 · 1 处角色误信"}</p>
+            </div>
+          </div>
+          ${sparse ? `<div class="nb-empty-state">${iconHtml("eye-off", 26)}<div class="nb-empty-title">暂无秘密记录</div></div>` : `
+            <table class="nb-table">
+              <thead><tr><th>秘密</th><th>级别</th><th>星瑕</th><th>星瑾</th><th>彗</th><th>对策委员会</th></tr></thead>
+              <tbody>
+                ${SECRETS_MATRIX.map((r) => `
+                  <tr>
+                    <td class="font-medium">${esc(r.secret)}</td>
+                    <td>${r.level === "绝密" ? `<span class="nb-tag-conflict">绝密</span>` : esc(r.level)}</td>
+                    <td>${esc(r.xingxia)}</td>
+                    <td>${r.xingjin.startsWith("误信") ? `<span class="nb-tag-warn">${esc(r.xingjin)}</span>` : esc(r.xingjin)}</td>
+                    <td>${esc(r.hui)}</td>
+                    <td style="color:var(--text-secondary);">${esc(r.committee)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          `}
+        `;
+      }
+
+      function buildDecisionsCanvas(sparse) {
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <h1 class="nb-stage-h1">待定与约束</h1>
+              <p class="nb-stage-sub tabular">${sparse ? "暂无待定事项" : "3 条待定事项 · 其中 2 条已到期或超期"}</p>
+            </div>
+          </div>
+          ${sparse ? `<div class="nb-empty-state">${iconHtml("circle-help", 26)}<div class="nb-empty-title">没有未决决策</div></div>` : `
+            <div class="flex flex-col gap-3">
+              ${DECISIONS_LIST.map((d) => `
+                <div class="p-3.5" style="border-radius: var(--radius-button-lg); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-[13.5px]">${esc(d.title)}</span>
+                    <span class="${d.urgent ? "nb-tag-warn" : ""}" style="${d.urgent ? "" : "font-size:11.5px;color:var(--text-muted);"}">${esc(d.status)}</span>
+                  </div>
+                  <div class="text-[12px] mt-1 tabular" style="color: var(--text-muted);">${esc(d.due)}</div>
+                  <div class="text-[12.5px] mt-2" style="color: var(--text-secondary);">${esc(d.constraint)}</div>
+                </div>
+              `).join("")}
+            </div>
+          `}
+        `;
+      }
+
+      function buildGoalsCanvas(sparse) {
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <h1 class="nb-stage-h1">目标表</h1>
+              <p class="nb-stage-sub">${sparse ? "暂无人物目标" : "5 条核心角色与势力目标（从「剧情」左岛底栏一步可达）"}</p>
+            </div>
+          </div>
+          ${sparse ? `<div class="nb-empty-state">${iconHtml("target", 26)}<div class="nb-empty-title">暂无目标记录</div></div>` : `
+            <table class="nb-table">
+              <thead><tr><th>主体</th><th>核心目标</th><th>当前进度</th><th>主要阻碍</th></tr></thead>
+              <tbody>
+                ${GOALS_LIST.map((g) => `<tr><td class="font-medium">${esc(g.actor)}</td><td>${esc(g.goal)}</td><td style="color:var(--accent-text);">${esc(g.progress)}</td><td style="color:var(--text-secondary);">${esc(g.blocker)}</td></tr>`).join("")}
+              </tbody>
+            </table>
+          `}
+        `;
+      }
+
+      function buildDualViewCanvas(sparse) {
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <h1 class="nb-stage-h1">全书剧情双视图</h1>
+              <p class="nb-stage-sub">左侧因果脉络与右侧章节排布同屏对照</p>
+            </div>
+          </div>
+          <div class="grid gap-3" style="grid-template-columns: 1fr 1fr;">
+            <div class="p-3.5" style="border-radius: var(--radius-button-lg); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+              <div class="font-semibold text-[13px] mb-2">因果主链</div>
+              <div class="text-[12.5px] flex flex-col gap-2" style="color: var(--text-secondary);">
+                ${sparse ? "暂无事件链" : `
+                  <div>1. 星家失踪夜后门反锁 → <span style="color:var(--status-warning);">待接上游</span></div>
+                  <div>2. 彗造魔偶替星瑕顶班 → 瞒过软禁看守</div>
+                  <div>3. 第 87 章旧钟楼翻出旧账本 → 呼应黑卡流水</div>
+                `}
+              </div>
+            </div>
+            <div class="p-3.5" style="border-radius: var(--radius-button-lg); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+              <div class="font-semibold text-[13px] mb-2">对应章节落点</div>
+              <div class="text-[12.5px] flex flex-col gap-2" style="color: var(--text-secondary);">
+                ${sparse ? "第一卷 · 第 1 章（空）" : `
+                  <div>第 86 章 · 暴雨前的晚饭（完稿）</div>
+                  <div style="color:var(--accent-text); font-weight:500;">第 87 章 · 雨夜钟楼与旧账本（进行中 2/4 拍）</div>
+                  <div>第 88 章 · 第 7 页的下落（草稿）</div>
+                `}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function buildEntryDossierCanvas(id) {
+        const entry = state.entries.find((e) => e.id === id);
+        if (!entry) return `<div class="nb-empty-state"><div class="nb-empty-title">未找到该设定条目</div></div>`;
+        const kids = state.entries.filter((e) => e.parentId === entry.id);
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <div class="flex items-center gap-2 mb-1">
+                <span class="nb-filter-chip" style="cursor:default; height:23px;">${iconHtml(KIND_META[entry.kind]?.icon || "book-open", 12)} ${esc(entry.kind)}</span>
+                <span class="text-[12px]" style="color: var(--text-muted);">${esc(entry.volume)}</span>
+                ${!entry.appeared ? `<span class="nb-tag-warn">未出场</span>` : `<span class="text-[12px]" style="color:var(--status-success);">已出场</span>`}
+              </div>
+              <h1 class="nb-stage-h1">${esc(entry.name)}</h1>
+              ${entry.aliases?.length ? `<p class="nb-stage-sub">别名：${esc(entry.aliases.join("、"))}</p>` : ""}
+            </div>
+            <button type="button" class="nb-btn-secondary" data-new-child="${entry.id}">${iconHtml("plus", 14)} 在它下面新建</button>
+          </div>
+
+          <div class="max-w-[60ch] flex flex-col gap-5">
+            <div>
+              <div class="text-[12px] mb-1.5" style="color: var(--text-muted);">设定摘要</div>
+              <p class="m-0 text-[14px] leading-7" style="color: var(--text-main);">${esc(entry.summary || "暂无摘要描述。")}</p>
+            </div>
+            ${entry.hasForeshadow ? `
+              <div class="p-3" style="border-radius: var(--radius-button-md); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+                <div class="text-[12px] font-medium mb-1" style="color: var(--accent-text);">关联伏笔</div>
+                <div class="text-[12.5px]" style="color: var(--text-secondary);">此条目牵连主线伏笔与秘密矩阵，可在「剧情 → 伏笔账本」核查呼应进度。</div>
+              </div>
+            ` : ""}
+            ${kids.length > 0 ? `
+              <div>
+                <div class="text-[12px] mb-2" style="color: var(--text-muted);">下属子条目（${kids.length}）</div>
+                <div class="flex flex-wrap gap-2">
+                  ${kids.map((k) => `<button type="button" class="nb-filter-chip" data-open-entry="${k.id}">${iconHtml(KIND_META[k.kind]?.icon || "book-open", 12)} ${esc(k.name)}</button>`).join("")}
+                </div>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }
+
+      function buildGalleryCanvas(sparse) {
+        const list = activeEntries();
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <h1 class="nb-stage-h1">世界观图鉴墙</h1>
+              <p class="nb-stage-sub tabular">${sparse ? "暂无设定条目" : `共收录 ${list.length} 条《星瑕》设定，点击卡片打开活页档案`}</p>
+            </div>
+            <button type="button" class="nb-btn-primary" id="btn-gallery-new">${iconHtml("plus", 14)} 新建设定</button>
+          </div>
+          ${sparse ? `
+            <div class="nb-empty-state" style="padding:56px 20px;">
+              ${iconHtml("layout-grid", 28)}
+              <div class="nb-empty-title">图鉴墙还是空的</div>
+              <div class="nb-empty-desc">在左侧「设定」新建第一条人物或地点后，会自动收录进图鉴墙。</div>
+            </div>
+          ` : `
+            <div class="grid gap-2.5" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));">
+              ${list.filter((e) => !e.parentId).map((e) => `
+                <button type="button" class="nb-beat-node text-left" data-open-entry="${e.id}" style="background: var(--bg-sidebar);">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-[13px]" style="color: var(--text-main);">${esc(e.name)}</span>
+                    <span class="text-[11px]" style="color: var(--text-muted);">${esc(e.kind)}</span>
+                  </div>
+                  <div class="text-[12px] mt-1.5 line-clamp-2" style="color: var(--text-secondary);">${esc(e.summary)}</div>
+                </button>
+              `).join("")}
+            </div>
+          `}
+        `;
+      }
+
+      function buildChapterCanvas(sparse) {
+        if (sparse) {
+          return `
+            <div class="nb-prose-sheet">
+              <h1 class="nb-prose-title">第 1 章</h1>
+              <div class="nb-prose-meta tabular">第一卷 · 0 字</div>
+              <p class="kai-quote" style="color: var(--text-muted); font-size: 14.5px; text-indent: 0;">在这里落笔写下第一段，或从左侧「剧情」「设定」先搭骨架。</p>
+            </div>
+          `;
+        }
+        return `
+          <div class="flex gap-6 items-start">
+            <article class="nb-prose-sheet flex-1 min-w-0">
+              <h1 class="nb-prose-title">第 87 章 · 雨夜钟楼与旧账本</h1>
+              <div class="nb-prose-meta tabular">第三卷 钟楼旧事 · 3,140 字 · 今日净增 +2,480 字</div>
+              <div class="nb-prose-body">
+                <p>雨点斜打在二层弧形百叶窗上，停摆多年的铜摆在黑暗里垂着，像一截早已被人遗忘的铁锚。星瑕收起手里的半截黄铜钥匙，指尖顺着账本微潮的封脊摸下去，直到触到那道被刻意裁齐的纸口。</p>
+                <p>第六页右下角有一串淡蓝色的不记名黑卡流水号——正是去年秋天他在商场里替星瑾解围时刷过的那一张。翻过这一页，原本该记着签收人姓名的第七页却只剩半寸毛边。</p>
+                <p class="kai-quote" style="text-indent: 0; padding: 10px 14px; border-radius: var(--radius-button-md); background: var(--bg-sidebar); color: var(--text-secondary); font-size: 14px; line-height: 1.75;">「如果连对策委员会的旧账都在替某个人遮雨，那当年反锁星家后门的，一定早就坐在屋里了。」</p>
+                <p>楼下木梯忽然轻响了一声。星瑕合上账本塞进风衣内袋，檐角几只灰羽听风鸦受惊掠过雨幕，窗缝漏进来的冷白街灯光，恰好掠过他耳后那一缕尚未压下去的淡金色发丝。</p>
+              </div>
+            </article>
+            ${state.chapterCheatOpen ? `
+              <aside style="width: 220px; flex-shrink:0; padding: 12px; border-radius: var(--radius-button-lg); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+                <div class="font-semibold text-[13px] mb-2">本章剧情</div>
+                <div class="text-[12px] flex flex-col gap-2" style="color: var(--text-secondary);">
+                  <div>• 已写 2 / 4 拍：开暗格、核对第 6 页流水</div>
+                  <div>• 待写：楼下脚步声逼近、发梢异色闪现</div>
+                  <div style="color: var(--status-warning);">• 提醒：「星瑾不吃煎蛋」已超 18 章未提</div>
+                </div>
+              </aside>
+            ` : ""}
+          </div>
+        `;
+      }
+
+      function buildStatsCanvas(sparse) {
+        return `
+          <div class="nb-stage-header">
+            <div>
+              <h1 class="nb-stage-h1">写作统计</h1>
+              <p class="nb-stage-sub tabular">${sparse ? "《星瑕》刚开书 · 今日 0 字" : "《星瑕》连载统计 · 4 卷 93 章 · 累计 284,600 字"}</p>
+            </div>
+          </div>
+          <div class="grid gap-3" style="grid-template-columns: repeat(3, minmax(140px, 1fr));">
+            <div class="p-3.5" style="border-radius: var(--radius-button-lg); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+              <div class="text-[12px]" style="color: var(--text-muted);">今日净增</div>
+              <div class="text-[22px] font-semibold tabular mt-1">${sparse ? "0 字" : "+2,480 字"}</div>
+            </div>
+            <div class="p-3.5" style="border-radius: var(--radius-button-lg); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+              <div class="text-[12px]" style="color: var(--text-muted);">活跃设定</div>
+              <div class="text-[22px] font-semibold tabular mt-1">${activeEntries().length} 条</div>
+            </div>
+            <div class="p-3.5" style="border-radius: var(--radius-button-lg); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+              <div class="text-[12px]" style="color: var(--text-muted);">待回收伏笔</div>
+              <div class="text-[22px] font-semibold tabular mt-1">${sparse ? "0 条" : "4 条"}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      function bindCanvasEvents(el) {
+        el.querySelectorAll("[data-select-beat]").forEach((node) => {
+          node.addEventListener("click", () => {
+            state.selectedBeat = node.dataset.selectBeat;
+            renderEditorCanvas();
+          });
+        });
+        el.querySelectorAll("[data-open-direct]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.openDirect;
+            const map = { arrange: ["章节编排", "columns-3"], "dual-view": ["全书剧情双视图", "split"] };
+            if (map[id]) openPage(id, map[id][0], map[id][1]);
+          });
+        });
+        el.querySelectorAll("[data-jump-chapter]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            openPage("chapter-87", isSparse() ? "第 1 章 · 未命名章节" : "第 87 章 · 雨夜钟楼与旧账本", "file-text");
+          });
+        });
+        el.querySelectorAll("[data-open-entry]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const entry = state.entries.find((e) => e.id === btn.dataset.openEntry);
+            if (entry) openPage(`entry:${entry.id}`, entry.name, KIND_META[entry.kind]?.icon || "book-open");
+          });
+        });
+        el.querySelectorAll("[data-new-child]").forEach((btn) => {
+          btn.addEventListener("click", () => openNewEntryModal(btn.dataset.newChild, "知识点"));
+        });
+        const btnGalNew = el.querySelector("#btn-gallery-new");
+        if (btnGalNew) btnGalNew.addEventListener("click", () => openNewEntryModal(null, "人物"));
+        const btnCalSet = el.querySelector("#btn-open-calendar-settings");
+        if (btnCalSet) btnCalSet.addEventListener("click", openSettingsModal);
+      }
+
+      /* ===================== 7. 右侧克制 Bot 对话栏 & 状态栏 ===================== */
+      function renderBotRail() {
+        const body = $("bot-body");
+        const sparse = isSparse();
+        const note = state.selectedBot === "plot"
+          ? (sparse
+              ? "刚开书可以先在左侧「剧情」定下第一个引子拍，或切到「设定」建主角档案。"
+              : "第 87 章雨夜钟楼已呼应「那张卡」，另有 2 处时间轴冲突与 3 条待定约束可随手核对。")
+          : "当前正文节奏稳健，如需对照「星瑕」设定，直接点左侧「设定」即可打开活页卡。";
+
+        body.innerHTML = `
+          <div class="p-2.5 text-[12px] leading-relaxed" style="border-radius: var(--radius-button-md); background: var(--bg-panel); border: 1px solid var(--border-color); color: var(--text-secondary);">
+            ${esc(note)}
+          </div>
+        `;
+      }
+
+      function renderStatusBar() {
+        const sparse = isSparse();
+        $("titlebar-book-sub").textContent = sparse ? "新书 · 第 1 章" : "4 卷 · 第 87 章";
+        $("status-left").innerHTML = sparse
+          ? `<span class="nb-status-item">星瑕 · 新书</span><span class="nb-status-item">第 1 章 · 0 字</span>`
+          : `<span class="nb-status-item">星瑕 · 连载中</span><span class="nb-status-item">第 87 章 · 3,140 字</span><span class="nb-status-item">今日 +2,480 字</span><span class="nb-status-item">左岛 ${Math.round(state.leftWidth)}px</span>`;
+      }
+
+      /* ===================== 8. 右键菜单 & 居中模态框 ===================== */
+      function showContextMenu(x, y, parentEntryId) {
+        const menu = $("ctx-menu");
+        menu.innerHTML = `
+          <button type="button" class="nb-ctx-item" id="ctx-new-under">
+            ${iconHtml("plus", 14)}
+            <span>在它下面新建</span>
+          </button>
+        `;
+        menu.style.left = `${Math.min(window.innerWidth - 170, x)}px`;
+        menu.style.top = `${Math.min(window.innerHeight - 48, y)}px`;
+        menu.classList.remove("hidden");
+        renderIcons(menu);
+        menu.querySelector("#ctx-new-under").addEventListener("click", () => {
+          menu.classList.add("hidden");
+          openNewEntryModal(parentEntryId, "知识点");
+        });
+      }
+
+      function openNewEntryModal(parentId, defaultKind) {
+        const parent = parentId ? state.entries.find((e) => e.id === parentId) : null;
+        const root = $("modal-root");
+        root.innerHTML = `
+          <div class="nb-modal" role="dialog" aria-modal="true" aria-label="新建设定">
+            <h2 class="nb-modal-title">${parent ? `在「${esc(parent.name)}」下面新建` : "新建设定"}</h2>
+            <div class="nb-field">
+              <label for="new-entry-name">名称</label>
+              <input id="new-entry-name" type="text" placeholder="例如：旧制银扣" autocomplete="off">
+            </div>
+            <div class="nb-field">
+              <label for="new-entry-kind">分类</label>
+              <select id="new-entry-kind">
+                ${["人物", "组织", "地点", "物品", "概念", "伏笔", "知识点", "物种"].map((k) => `<option value="${k}" ${k === defaultKind ? "selected" : ""}>${k}</option>`).join("")}
+              </select>
+            </div>
+            <div class="nb-field">
+              <label for="new-entry-summary">一句话简介</label>
+              <textarea id="new-entry-summary" rows="2" placeholder="写明核心特征或剧情作用"></textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" class="nb-btn-secondary" id="modal-cancel">取消</button>
+              <button type="button" class="nb-btn-primary" id="modal-submit">创建条目</button>
+            </div>
+          </div>
+        `;
+        root.classList.remove("hidden");
+        const nameInp = $("new-entry-name");
+        nameInp.focus();
+
+        const close = () => root.classList.add("hidden");
+        $("modal-cancel").addEventListener("click", close);
+        $("modal-submit").addEventListener("click", () => {
+          const name = nameInp.value.trim();
+          if (!name) { nameInp.focus(); return; }
+          const kind = $("new-entry-kind").value;
+          const summary = $("new-entry-summary").value.trim() || "新建设定条目。";
+          const folder = parent ? parent.folder : (kind === "物品" || kind === "概念" ? "物品与概念" : kind);
+          const id = `e-custom-${Date.now()}`;
+          if (isSparse()) {
+            state.demoMode = "ide-rich";
+            syncDemoSwitchUI();
+          }
+          state.entries.unshift({
+            id, name, aliases: [], kind, folder,
+            parentId: parent ? parent.id : null,
+            volume: "第三卷 · 钟楼旧事", appeared: false, hasForeshadow: false, summary,
+          });
+          state.expandedFolders.add(folder);
+          if (parent) state.expandedNodes.add(parent.id);
+          close();
+          openPage(`entry:${id}`, name, KIND_META[kind]?.icon || "book-open");
+        });
+      }
+
+      function openSettingsModal() {
+        const root = $("modal-root");
+        root.innerHTML = `
+          <div class="nb-modal" role="dialog" aria-modal="true" aria-label="设置">
+            <h2 class="nb-modal-title">作品设置 · 故事时间</h2>
+            <p class="m-0 text-[12.5px]" style="color: var(--text-secondary);">故事历法、时间精度与起始偏移归于设置窗口与时间轴内管理，不挤占左侧「设定」顶栏空间。</p>
+            <div class="p-3 flex flex-col gap-2 text-[12.5px]" style="border-radius: var(--radius-button-md); background: var(--bg-sidebar); border: 1px solid var(--border-color);">
+              <div class="flex justify-between"><span style="color:var(--text-muted);">当前历法</span><span>蓝星公历</span></div>
+              <div class="flex justify-between"><span style="color:var(--text-muted);">时间精度</span><span>精确到时分</span></div>
+              <div class="flex justify-between"><span style="color:var(--text-muted);">起始偏移</span><span>三年前 · 秋</span></div>
+            </div>
+            <div class="flex justify-end">
+              <button type="button" class="nb-btn-primary" id="settings-close">关闭</button>
+            </div>
+          </div>
+        `;
+        root.classList.remove("hidden");
+        $("settings-close").addEventListener("click", () => root.classList.add("hidden"));
+      }
+
+      /* ===================== 9. 模式、宽度与明暗同步 ===================== */
+      function setLeftWidth(px) {
+        const clamped = Math.max(220, Math.min(360, Math.round(px)));
+        state.leftWidth = clamped;
+        document.documentElement.style.setProperty("--left-width", `${clamped}px`);
+        document.querySelectorAll("#width-preset-switch .nb-vs-btn").forEach((b) => {
+          b.setAttribute("aria-selected", String(Number(b.dataset.width) === clamped));
+        });
+        renderStatusBar();
+      }
+
+      function syncDemoSwitchUI() {
+        const isScene = state.demoMode === "scene-arrange";
+        $("shell").classList.toggle("mode-scene", isScene);
+        $("scene-switch-bar").classList.toggle("hidden", !isScene);
+        document.querySelectorAll("#demo-mode-switch .nb-vs-btn").forEach((b) => {
+          b.setAttribute("aria-selected", String(b.dataset.demo === state.demoMode));
+        });
+        document.querySelectorAll("#scene-switch-bar .nb-vs-btn").forEach((b) => {
+          b.setAttribute("aria-selected", String(b.dataset.scene === state.activeScene));
+        });
+      }
+
+      function applyDemoMode(mode) {
+        state.demoMode = mode;
+        state.leftCollapsed = false;
+        state.filterOpen = false;
+        $("filter-popover").classList.add("hidden");
+
+        if (mode === "scene-arrange") {
+          state.activeScene = "arrange";
+          openPage("arrange", "章节编排", "columns-3");
+        } else if (mode === "ide-sparse") {
+          state.activeContainer = "plot";
+          state.tabs = [
+            { id: "chapter-87", title: "第 1 章 · 未命名章节", icon: "file-text" },
+            { id: "causal-net", title: "因果网", icon: "network" },
+          ];
+          state.activePage = "causal-net";
+        } else {
+          state.activeContainer = "plot";
+          state.tabs = [
+            { id: "chapter-87", title: "第 87 章 · 雨夜钟楼与旧账本", icon: "file-text" },
+            { id: "causal-net", title: "因果网", icon: "network" },
+          ];
+          state.activePage = "causal-net";
+        }
+        syncDemoSwitchUI();
+        renderAll(true);
+      }
+
+      function applyAppearance(appearance) {
+        const mode = appearance === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-nb-appearance", mode);
+        const iconEl = $("theme-icon");
+        if (iconEl) {
+          iconEl.setAttribute("data-nb-icon", mode === "dark" ? "sun" : "moon");
+          renderIcons(iconEl);
+        }
+      }
+
+      function syncThemeFromHost(ctx) {
+        if (!ctx || typeof ctx !== "object") return;
+        const t = ctx.theme || ctx.appearance || ctx.colorScheme;
+        if (t === "dark" || t === "light") applyAppearance(t);
+      }
+
+      function renderAll(animatePane = false) {
+        updateActivityBar();
+        renderLeftIsland(animatePane);
+        renderEditorTabs();
+        renderEditorCanvas();
+        renderBotRail();
+        renderStatusBar();
+      }
+
+      /* ===================== 10. 全局事件绑定与宿主通信 ===================== */
+      function bindGlobalEvents() {
+        // 活动栏上段 6 容器切换（再次点击已激活容器收起/展开左岛）
+        document.querySelectorAll("#act-top-group .nb-act-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const target = btn.dataset.container;
+            state.filterOpen = false;
+            $("filter-popover").classList.add("hidden");
+            if (state.activeContainer === target) {
+              state.leftCollapsed = !state.leftCollapsed;
+              updateActivityBar();
+              return;
+            }
+            state.activeContainer = target;
+            state.leftCollapsed = false;
+            updateActivityBar();
+            renderLeftIsland(true);
+          });
+        });
+
+        // 活动栏底段：统计 & 设置
+        $("act-stats").addEventListener("click", () => openPage("stats", "写作统计", "chart-column"));
+        $("act-settings").addEventListener("click", openSettingsModal);
+
+        // 顶部演示模式切换
+        document.querySelectorAll("#demo-mode-switch .nb-vs-btn").forEach((b) => {
+          b.addEventListener("click", () => applyDemoMode(b.dataset.demo));
+        });
+
+        // 编排景中央 6 景切换（演示纯粹「设定」岛跨景复用）
+        document.querySelectorAll("#scene-switch-bar .nb-vs-btn").forEach((b) => {
+          b.addEventListener("click", () => {
+            state.activeScene = b.dataset.scene;
+            state.leftCollapsed = state.activeScene === "causal" || state.activeScene === "agent";
+            syncDemoSwitchUI();
+            if (state.activeScene === "writing") openPage("chapter-87", "第 87 章 · 雨夜钟楼与旧账本", "file-text");
+            else if (state.activeScene === "canon") openPage("gallery", "世界观图鉴墙", "layout-grid");
+            else if (state.activeScene === "causal") openPage("causal-net", "因果网", "network");
+            else if (state.activeScene === "arrange") openPage("arrange", "章节编排", "columns-3");
+            else renderAll(true);
+          });
+        });
+
+        // 场景模式左岛展开按钮
+        $("btn-scene-expand").addEventListener("click", () => {
+          state.leftCollapsed = false;
+          updateActivityBar();
+        });
+
+        // 宽度预设按钮
+        document.querySelectorAll("#width-preset-switch .nb-vs-btn").forEach((b) => {
+          b.addEventListener("click", () => {
+            state.leftCollapsed = false;
+            setLeftWidth(Number(b.dataset.width));
+            updateActivityBar();
+          });
+        });
+
+        // 鼠标直接拖动左岛右边缘调整宽度（220–360px）
+        const resizer = $("left-resizer");
+        const island = $("left-island");
+        resizer.addEventListener("mousedown", (startEvt) => {
+          startEvt.preventDefault();
+          const startX = startEvt.clientX;
+          const startW = state.leftWidth;
+          resizer.classList.add("is-dragging");
+          island.classList.add("is-resizing");
+          const onMove = (ev) => setLeftWidth(startW + (ev.clientX - startX));
+          const onUp = () => {
+            resizer.classList.remove("is-dragging");
+            island.classList.remove("is-resizing");
+            window.removeEventListener("mousemove", onMove);
+            window.removeEventListener("mouseup", onUp);
+          };
+          window.addEventListener("mousemove", onMove);
+          window.addEventListener("mouseup", onUp);
+        });
+
+        // 顶部书名 / 快速查找设定
+        $("btn-book-home").addEventListener("click", () => {
+          openPage("chapter-87", isSparse() ? "第 1 章 · 未命名章节" : "第 87 章 · 雨夜钟楼与旧账本", "file-text");
+        });
+        $("btn-quick-search").addEventListener("click", () => {
+          state.activeContainer = "lore";
+          state.leftCollapsed = false;
+          state.searchOpen = true;
+          updateActivityBar();
+          renderLeftIsland(true);
+          const inp = $("lore-search-input");
+          if (inp) inp.focus();
+        });
+
+        // 明暗主题切换
+        $("btn-theme-toggle").addEventListener("click", () => {
+          const cur = document.documentElement.getAttribute("data-nb-appearance");
+          applyAppearance(cur === "dark" ? "light" : "dark");
+        });
+
+        // 右栏 Bot 快切与轻量回复
+        document.querySelectorAll(".nb-bot-avatar").forEach((b) => {
+          b.addEventListener("click", () => {
+            state.selectedBot = b.dataset.bot;
+            document.querySelectorAll(".nb-bot-avatar").forEach((x) => x.classList.toggle("is-active", x === b));
+            renderBotRail();
+          });
+        });
+        const sendBotMsg = () => {
+          const inp = $("bot-input");
+          const text = inp.value.trim();
+          if (!text) return;
+          inp.value = "";
+          const body = $("bot-body");
+          const userEl = document.createElement("div");
+          userEl.className = "p-2 text-[12px] self-end";
+          userEl.style.cssText = "border-radius: var(--radius-button-md); background: var(--accent-bg); color: var(--accent-text); max-width: 92%;";
+          userEl.textContent = text;
+          const replyEl = document.createElement("div");
+          replyEl.className = "p-2.5 text-[12px] leading-relaxed";
+          replyEl.style.cssText = "border-radius: var(--radius-button-md); background: var(--bg-panel); border: 1px solid var(--border-color); color: var(--text-secondary);";
+          replyEl.textContent = "已收到。可直接在左侧「剧情」切到对应核查簿，或在「设定」里查关联条目。";
+          body.appendChild(userEl);
+          body.appendChild(replyEl);
+          body.scrollTop = body.scrollHeight;
+        };
+        $("bot-send").addEventListener("click", sendBotMsg);
+        $("bot-input").addEventListener("keydown", (e) => {
+          if (e.key === "Enter") sendBotMsg();
+        });
+
+        // 点击空白处收起浮层与右键菜单
+        document.addEventListener("click", (e) => {
+          const pop = $("filter-popover");
+          if (state.filterOpen && !pop.contains(e.target) && !e.target.closest("#btn-lore-filter")) {
+            state.filterOpen = false;
+            pop.classList.add("hidden");
+            const fBtn = $("btn-lore-filter");
+            if (fBtn) fBtn.setAttribute("aria-pressed", "false");
+          }
+          const menu = $("ctx-menu");
+          if (!menu.classList.contains("hidden") && !menu.contains(e.target)) {
+            menu.classList.add("hidden");
+          }
+          const modal = $("modal-root");
+          if (!modal.classList.contains("hidden") && e.target === modal) {
+            modal.classList.add("hidden");
+          }
+        });
+
+        // nbdev 宿主明暗同步 & 活跃态暂停动画
+        if (window.nbdev) {
+          syncThemeFromHost(window.nbdev.context);
+          if (typeof window.nbdev.onContextChange === "function") {
+            window.nbdev.onContextChange((ctx) => syncThemeFromHost(ctx));
+          }
+        }
+        window.addEventListener("message", (ev) => {
+          const d = ev.data;
+          if (!d || typeof d !== "object") return;
+          if (d.type === "nbdev-theme" || d.kind === "nbdev-theme") {
+            syncThemeFromHost(d);
+          }
+        });
+        window.addEventListener("nbdev:pane-active", (ev) => {
+          const active = ev.detail && typeof ev.detail.active === "boolean" ? ev.detail.active : true;
+          document.documentElement.classList.toggle("nb-paused", !active);
+        });
+        document.addEventListener("visibilitychange", () => {
+          document.documentElement.classList.toggle("nb-paused", document.hidden);
+        });
+      }
+
+      // 初始化
+      setLeftWidth(275);
+      syncDemoSwitchUI();
+      bindGlobalEvents();
+      renderAll(false);
+    })();
+  </script>
+</body>
+</html>

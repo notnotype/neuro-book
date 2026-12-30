@@ -11,7 +11,7 @@
  * 搭子里的“揭示”就是确保展开：`reveal` 走 `OPEN_VIEW_COMMAND`，工作台在写作景里把它处理成展开搭子。对话组件不随收起卸载（保留输入框与
  * 滚动位置，引用到对话也要有地方插），收起时 `FloatingShell` 把它置为 `inert`。
  */
-import type {ModelConnect} from "../model-gate";
+import {noModelDoorOf, type ModelConnect} from "../model-gate";
 import {computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch} from "vue";
 import type {Component} from "vue";
 
@@ -43,6 +43,8 @@ const props = defineProps<{
     host: SessionHost;
     opener: ContactOpener;
     providers: readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
+    /** 主对话接着的外部对话有没有没看过的回复，同消息视图；不给就只数归属插件的。 */
+    externalUnread?: (sessionId: string) => boolean;
     /** 有没有可用的模型：没有为 false，还没读到为 null。 */
     hasModel: boolean | null;
     /** 窗口的“接上模型”（`model-gate.ts`）：第一屏的按钮打开面板，面板画在盖层里。 */
@@ -77,6 +79,7 @@ const model = createMessagesModel({
     host: props.host,
     opener: props.opener,
     providers: () => props.providers,
+    externalUnread: (sessionId) => props.externalUnread?.(sessionId) === true,
     selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
     texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
     notify: (message) => props.notify(message),
@@ -128,8 +131,13 @@ model.watchSeen(() => expanded.value && focused.value);
 // ─── 盖层、空态与焦点 ───────────────────────────────────────────────────────
 
 const cover = computed((): ContactCoverState | null => {
+    if (pending.value?.step === "no-model") {
+        const key = pending.value.key;
+        return noModelDoorOf(contacts.value.find((contact) => contact.key === key) ?? {key, name: pending.value.name});
+    }
+    if (props.modelConnect.panelAt("view") !== null && pending.value === null) return noModelDoorOf(represented.value);
     // 还没有模型、没有打开的会话、也没有在途的联系人：第一屏（conversation.md 输出 79），与消息视图同一画法。
-    if (props.hasModel === false && props.host.sessionId.value === null && pending.value === null) return {kind: "no-model", name: contacts.value[0]?.name ?? ""};
+    if (props.hasModel === false && props.host.sessionId.value === null && pending.value === null) return noModelDoorOf(represented.value);
     if (pickBot.value) return {kind: "pick-bot"};
     return pending.value === null ? null : {kind: "pending", pending: pending.value};
 });
@@ -181,10 +189,12 @@ let reveals = 0;
 /** 胶囊出现时的缩放入场：首次挂载（页面一加载就是收起的）不播，之后收起出现的才播。 */
 const popIn = ref(false);
 const focusWanted = ref(false);
-async function revealAndFocus(): Promise<void> {
+/** `settled`：还要等它落定再给焦点，同消息视图（`MessagesHost.vue`）。 */
+async function revealAndFocus(settled: Promise<unknown> = Promise.resolve()): Promise<void> {
     const seq = ++reveals;
     focusWanted.value = false;
-    if (await props.reveal() && seq === reveals) focusWanted.value = true;
+    const [shown] = await Promise.all([props.reveal(), settled]);
+    if (shown && seq === reveals) focusWanted.value = true;
 }
 watch([focusWanted, cover], ([wanted, covering]) => {
     if (!wanted) return;
@@ -256,8 +266,11 @@ const collapse = (): void => {
 const noTitleAction = (): void => undefined;
 onBeforeUnmount(() => void (focusWanted.value = false));
 
-/** 把引用插进对话的输入框；对话被盖住（选 bot、主对话还在取）、没有对话时交回 false。`composerReady` 是此刻插不插得进，响应式。 */
-defineExpose({composerReady: (): boolean => !empty.value && cover.value === null && conversationRef.value !== null, insertIntoComposer: (text: string): boolean => !empty.value && cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false)});
+/**
+ * 把引用插进对话的输入框；对话被盖住（选 bot、主对话还在取）、没有对话时交回 false。`composerReady` 是此刻插不插得进，响应式。
+ * `revealAndFocus` 给插件的命令用：搭子本来就展开着时没有“从收起展开”可跟，焦点要经它给。
+ */
+defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealAndFocus(settled), composerReady: (): boolean => !empty.value && cover.value === null && conversationRef.value !== null, insertIntoComposer: (text: string): boolean => !empty.value && cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false)});
 </script>
 
 <template>

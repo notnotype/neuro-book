@@ -399,6 +399,7 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
 .entry-tree-row[aria-selected="true"] {
     background: var(--accent-bg);
     color: var(--accent-text);
+    font-weight: var(--weight-medium);
 }
 
 [data-tree]:not(:focus-within) .entry-tree-row[aria-selected="true"] {
@@ -416,6 +417,10 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
     font-size: var(--text-xs);
     font-weight: 600;
     letter-spacing: 0.02em;
+}
+
+.entry-tree-row--folder:hover {
+    color: var(--text-main);
 }
 
 /* 展开箭头：20 像素见方的点击目标（行内边距之外再往外扩），转动按位移的时长。 */
@@ -446,6 +451,7 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
     padding-left: var(--space-1);
     color: var(--text-muted);
     font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
 }
 
 .entry-tree-row__muted {
@@ -456,5 +462,12 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
 .entry-tree-row[aria-selected="true"] .entry-tree-row__muted,
 .entry-tree-row[aria-selected="true"] .entry-tree-row__note {
     color: inherit;
+    font-weight: var(--weight-normal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .entry-tree-row__twisty > span {
+        transition: none;
+    }
 }
 </style>

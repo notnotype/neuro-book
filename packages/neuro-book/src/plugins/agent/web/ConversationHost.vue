@@ -4,6 +4,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch} from "vue";
 
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {AgentConversationView, AgentDelegates} from "@notnotype/nb-agent-ui/vue";
 import type {AgentConversationServices, AgentViewAction, AgentViewRegistry, AgentWelcomeView, StatusLineSetting} from "@notnotype/nb-agent-ui";
 import type {AgentViewRenderers} from "@notnotype/nb-agent-ui/vue";
@@ -46,7 +47,6 @@ const props = defineProps<{
     renderers: AgentViewRenderers;
     services: AgentConversationServices;
     pickProfile: () => Promise<string | null | undefined>;
-    labels: {readonly renameTitle: string; readonly rename: string; readonly cancel: string};
     /** 选了未初始化的 Skill 时的确认框（skills.md 输出 27）。 */
     skillInit: SkillInit;
     /** 子代理入口要的（conversation.md 输出 43）：Profile 名、插件作用域的出错看过没有与收口结果。 */
@@ -68,6 +68,8 @@ const props = defineProps<{
     escape?: (() => void) | null;
     /** 不放会话列表（头的标题下拉）：书房的面板里只开 bot 的主对话。没传的布尔属性 Vue 当成 false，所以写成反向的。 */
     noSessionList?: boolean;
+    /** 这个位置放进头上“⋯”的几项（消息视图的浮出窗口、最大化）。 */
+    hostMenu?: {readonly items: readonly DropdownMenuItemData[]; select(id: string): void} | null;
     /** 头的左列不画“新建”：消息视图把新对话挪进了视图段（conversation.md 输出 44、57）。写成反向的，理由同上。 */
     noNewSession?: boolean;
     /** 首屏指标（conversation.md 输出 56）：这个位置叫什么、记到哪。 */
@@ -97,18 +99,6 @@ const botFilesShown = computed(() => props.botFiles?.shown.value === true);
 const subchatView = computed(() => props.subchat?.view.value ?? null);
 const activeFace = computed(() => (delegatesShown.value ? "delegates" : botFilesShown.value ? "files" : "chat"));
 const covered = computed(() => delegatesShown.value || botFilesShown.value);
-/**
- * 普通「会话」页保留完整状态栏；Bot 聊天页（含委托单或派活托盘）默认收起常驻工程遥测状态栏，
- * 仅在断连、费用告警、宿主提醒或运行中按需浮现，避免窄栏与书房聊天出现双层底栏噪音（P0-8）。
- */
-const showStatusBar = computed(() => {
-    if (props.delegates == null && props.workTray == null) return true;
-    const ctx = props.host.ctx.value;
-    return ctx.connection.status !== "connected"
-        || ctx.usage.costState === "warned"
-        || (ctx.reminders?.length ?? 0) > 0
-        || ctx.run.status !== "idle";
-});
 const faces = computed<readonly BotFaceOption[]>(() => {
     const waiting = props.delegates?.waiting.value ?? 0;
     const list: BotFaceOption[] = [
@@ -119,6 +109,7 @@ const faces = computed<readonly BotFaceOption[]>(() => {
         list.push({
             value: "files",
             label: t("conversation.delegates.files"),
+            title: t("conversation.delegates.filesTitle"),
             iconClass: "i-lucide-book-open",
             ...(props.botFiles?.attention.value === true ? {attention: true} : {}),
         });
@@ -292,8 +283,8 @@ defineExpose({
         :services="props.services"
         :registry="props.registry"
         :renderers="props.renderers"
-        :status-bar="showStatusBar"
-        :view-switch="ownedChat"
+        status-bar
+        :host-menu="props.hostMenu?.items ?? []"
         :new-session="!props.noNewSession"
         :welcome="props.welcome"
         :draft-profile="props.draftProfile"
@@ -308,11 +299,12 @@ defineExpose({
         :covered="covered"
         @update:sessions-open="(open: boolean) => (sessionsOpen = open)"
         @action="onAction"
+        @host-menu="(id: string) => props.hostMenu?.select(id)"
         @close="props.close?.()"
         @escape="(props.escape ?? props.close)?.()"
     >
         <template v-if="ownList" #sessions="{close}">
-            <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" :labels="props.labels" @opened="close()" />
+            <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" @opened="close()" />
         </template>
         <template v-if="subchatView !== null" #stream-top>
             <SubchatBar

@@ -17,7 +17,9 @@ import AgentToolDetail from "../tools/AgentToolDetail.vue";
 import AgentChainBlock from "./AgentChainBlock.vue";
 import AgentCompactionDetail from "./AgentCompactionDetail.vue";
 import AgentDeliveryNotice from "./AgentDeliveryNotice.vue";
+import AgentErrorBubble from "./AgentErrorBubble.vue";
 import AgentMessageAnnotations from "./AgentMessageAnnotations.vue";
+import AgentModelSwitchTrace from "./AgentModelSwitchTrace.vue";
 import AgentUserContent from "./AgentUserContent.vue";
 import {useAgentRenderers, useAgentText} from "../host";
 import {useOpenSet} from "../use-open-set";
@@ -32,6 +34,8 @@ const props = defineProps<{
     last: boolean;
     /** 运行中逐步展开（processDisclosure 为 live 且这一轮在运行）；交给思维链作为默认展开。 */
     live?: boolean;
+    /** 所在的一轮是最新一轮：出错气泡据此决定给不给重试与换模型。 */
+    latest?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -122,10 +126,10 @@ function isProseNode(step: ToolStep): boolean {
         @action="emit('action', $event)"
     />
 
-    <!-- Agent 说出的 content：直接排在白纸正文上，不套灰气泡盒（fusion.md 第 1 批） -->
+    <!-- Agent 说出的 content：暖纸气泡，附注在同一个气泡里；轻痕、审批卡各有自己的形态，不进气泡 -->
     <div
         v-else-if="props.block.kind === 'content'"
-        class="acv-block acv-prose"
+        class="acv-block acv-reply"
         :data-final-reply="props.block.final || undefined"
         :data-intermediate="!props.block.final || undefined"
     >
@@ -214,6 +218,13 @@ function isProseNode(step: ToolStep): boolean {
     </div>
 
     <!-- 分隔线：上下文压缩、分支摘要、重取开场、清空上下文；带摘要正文时标签可点开 -->
+    <AgentModelSwitchTrace
+        v-else-if="props.block.kind === 'divider' && props.block.message.modelSwitch !== undefined"
+        :trace="props.block.message.modelSwitch"
+        :enabled="(props.ctx.composer.handoff ?? null) === null && (props.ctx.composer.handoffQueued ?? null) === null && props.ctx.interaction.canChangeRuntime"
+        @back="emit('action', {type: 'model.set', modelKey: $event})"
+    />
+
     <div v-else-if="props.block.kind === 'divider'" class="acv-divider-block" data-divider>
         <p class="acv-divider">
             <button
@@ -248,7 +259,7 @@ function isProseNode(step: ToolStep): boolean {
         />
     </div>
 
-    <p v-else class="acv-block acv-bubble" data-error>{{ text(props.block.message) }}</p>
+    <AgentErrorBubble v-else class="acv-block" :message="props.block.message" :detail="props.block.detail ?? null" :ctx="props.ctx" :latest="props.latest" @action="emit('action', $event)" />
 </template>
 
 <style scoped>
@@ -267,26 +278,51 @@ function isProseNode(step: ToolStep): boolean {
     font-size: var(--text-xs);
 }
 
-.acv-prose {
+/*
+ * 助手的回复气泡：温润暖米的纸，细边加一层薄影，与用户气泡同一个形状、同一条左缘，只靠纸色分你我。铺满这一列；上限减掉左缩进，
+ * 代码块、表格自己横向滚动，但它们的最小内容宽仍会把气泡撑出列外。
+ */
+.acv-reply {
+    box-sizing: border-box;
+    max-width: calc(100% - var(--nb-agent-block-indent, 24px));
+    padding: 10px 15px;
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--border-color) 82%, transparent);
+    border-radius: var(--nb-agent-bubble-radius, var(--radius-panel));
+    background: color-mix(in srgb, var(--bg-subtle) 52%, var(--panel-surface));
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent);
     color: var(--text-main);
     font-size: var(--text-md);
-    line-height: 1.72;
+    line-height: 1.68;
 }
 
-.acv-prose[data-intermediate] {
-    color: var(--text-secondary);
+:root[data-nb-appearance="dark"] .acv-reply {
+    background: color-mix(in srgb, var(--surface-elevated) 72%, var(--panel-surface));
 }
 
-.acv-bubble[data-error] {
-    padding: 10px 14px;
-    border: var(--border-w, 1px) solid var(--status-danger-border);
-    border-radius: var(--nb-agent-bubble-radius, var(--radius-panel));
-    background: var(--status-danger-bg);
-    color: var(--status-danger);
+/* Markdown 引擎第一次用时才加载，加载前正文是空的：不先露出一个只有内边距的小空泡。 */
+.acv-reply:has(> .agent-markdown > :empty:only-child) {
+    visibility: hidden;
+}
+
+/* 代码底色按气泡的底淡淡压一层：缺省那档是给白纸正文用的，放进暖底里会成一块重灰。 */
+.acv-reply :deep(.nb-markdown :is(pre, :not(pre) > code)) {
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+
+/* 代码块里的 code 不再套行内代码的底与内边距：叠成两层底，首行还会被顶进去一截。 */
+.acv-reply :deep(.nb-markdown pre code) {
+    padding: 0;
+    background: none;
+}
+
+/* 运行中的中间 content：比最终回复轻一级，结束后并入思维链。 */
+.acv-reply[data-intermediate] {
+    padding: 6px 11px;
+    border-color: var(--divider);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-subtle) 26%, var(--panel-surface));
+    box-shadow: none;
     font-size: var(--text-sm);
-    line-height: 1.6;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
 }
 
 .acv-notice__row {

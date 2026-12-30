@@ -28,19 +28,26 @@ const emit = defineEmits<{
 
 const text = useSearchText();
 
-const headingText = computed(() =>
-    text(props.analysis.hasCappedChapter ? "ui.heatmapHeadingCapped" : "ui.heatmapHeading", {
-        matched: props.analysis.matchedChapters,
-        hits: props.analysis.totalBinderHits,
-    }),
-);
+const headingText = computed(() => {
+    const {hasCappedChapter, matchedChapters, totalBinderHits, volumes} = props.analysis;
+    const counts = {matched: matchedChapters, hits: totalBinderHits};
+    // 没有分卷的书只有一条无名谱带，不说「跨 N 卷」。
+    if (volumes.every((vol) => vol.groupPath.length === 0)) {
+        return text(hasCappedChapter ? "ui.heatmapHeadingCapped" : "ui.heatmapHeading", counts);
+    }
+    return text(hasCappedChapter ? "ui.heatmapHeadingVolumesCapped" : "ui.heatmapHeadingVolumes", {
+        ...counts,
+        volumes: volumes.filter((vol) => vol.totalHits > 0).length,
+    });
+});
 
 const gapText = computed(() => {
     const gap = props.analysis.gap;
     if (gap === null) return null;
     if (gap.volumeTitle !== null && gap.volumeTitle.length > 0) {
         return text("ui.heatmapGapNotice", {
-            volume: `${gap.volumeTitle} `,
+            // 卷眉就在正下方写着全名，提醒里只留「 · 」前的卷序。
+            volume: `${gap.volumeTitle.split(" · ")[0]!} `,
             start: gap.startChapterNumber,
             end: gap.endChapterNumber,
             count: gap.length,
@@ -221,6 +228,7 @@ function barAriaLabel(bar: HeatmapChapterBar): string {
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
     line-height: var(--leading-tight);
+    white-space: nowrap;
 }
 
 .search-heatmap__volumes {
@@ -380,8 +388,14 @@ function barAriaLabel(bar: HeatmapChapterBar): string {
     }
 
     .search-heatmap__volumes {
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) !important;
         gap: 8px;
+    }
+}
+
+/* 侧边分屏约 510px 时三卷仍并排，好按阅读序从左到右看；再窄才折行。 */
+@container search-panel (max-width: 460px) {
+    .search-heatmap__volumes {
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) !important;
     }
 }
 

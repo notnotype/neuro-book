@@ -167,7 +167,7 @@ export function analyzeSearchDistribution(distribution: SearchDistribution | nul
     const densityOf = (count: number): HeatmapDensity => {
         if (count <= 0 || maxCount <= 0) return "zero";
         const ratio = count / maxCount;
-        if (ratio >= 0.72 && count >= 3) return "high";
+        if (ratio >= 0.6 && count >= 3) return "high";
         if (ratio >= 0.36) return "mid";
         return "low";
     };
@@ -431,7 +431,7 @@ export function countActivePlanEdits(
 }
 
 export interface TextSegment {
-    readonly kind: "plain" | "mark" | "del" | "ins";
+    readonly kind: "plain" | "mark" | "related" | "del" | "ins";
     readonly text: string;
 }
 
@@ -478,6 +478,40 @@ export function buildTextSegments(
         out.push({kind: "plain", text: text.slice(cursor)});
     }
     return out;
+}
+
+/**
+ * 在已切分的普通文本里再标出同一设定的其他称呼（弱一档的 `related`），当前命中与增删片段原样保留。
+ * 同一起点取最长的称呼，与正文别名扩展的匹配规则一致。
+ */
+export function markRelatedTerms(
+    segments: ReadonlyArray<TextSegment>,
+    terms: ReadonlyArray<string>,
+): ReadonlyArray<TextSegment> {
+    const fold = (value: string): string => foldText1To1(value, {matchCase: false, strictPunctuation: false});
+    const folded = [...new Set(terms.map((term) => fold(term.trim())).filter((term) => term.length > 0))]
+        .sort((a, b) => b.length - a.length);
+    if (folded.length === 0) return segments;
+    return segments.flatMap((segment): TextSegment[] => {
+        if (segment.kind !== "plain") return [segment];
+        const haystack = fold(segment.text);
+        const out: TextSegment[] = [];
+        let plainStart = 0;
+        let index = 0;
+        while (index < haystack.length) {
+            const term = folded.find((candidate) => haystack.startsWith(candidate, index));
+            if (term === undefined) {
+                index += 1;
+                continue;
+            }
+            if (index > plainStart) out.push({kind: "plain", text: segment.text.slice(plainStart, index)});
+            index += term.length;
+            out.push({kind: "related", text: segment.text.slice(index - term.length, index)});
+            plainStart = index;
+        }
+        if (plainStart < segment.text.length) out.push({kind: "plain", text: segment.text.slice(plainStart)});
+        return out;
+    });
 }
 
 /** 判断某条命中对应的文本是否是当前设定实体的某条别名（返回解析后的别名与语境标注，非别名命中返回 null）。 */

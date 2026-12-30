@@ -11,22 +11,25 @@ import ChaptersView from "nbook/plugins/canon/web/components/chapters/ChaptersVi
 
 import {type LabFixtureProps, useLabSubject} from "nbook/plugins/lab/web/scene-kit";
 import {provideCanonText} from "./canon-text";
+import {acceptingEditor as editable} from "./xingxia-outline";
 
 const props = defineProps<LabFixtureProps>();
 provideCanonText(props.scene);
 
 const subject = useLabSubject<typeof ChaptersView>(() => props.input, ["open", "open-aside", "refused", "retry"]);
 
-const accept = () => Promise.resolve({ok: true as const});
-const editable: ChaptersEditor = {blocked: null, createChapter: accept, renameChapter: accept, moveChapter: accept, moveChapters: accept, deleteChapter: accept, createVolume: accept, renameVolume: accept, moveVolume: accept, deleteVolume: accept, undo: accept, redo: accept};
 const EDITORS: Readonly<Record<string, ChaptersEditor>> = {
     "editable": editable,
     "editable-blocked": {...editable, blocked: "世界只读"},
     "empty-editable": editable,
+    "book": editable,
+    "book-outlined": editable,
 };
 const editor = computed(() => EDITORS[props.scene] ?? null);
+/** 定稿的两个场景画成左岛：与设计稿同宽、同底色，占满画布高。 */
+const island = computed(() => props.scene.startsWith("book"));
 </script>
 
 <template>
-    <ChaptersView data-lab-subject class="h-96 w-[min(20rem,100%)]" v-bind="subject.bindings.value" :editor="editor" />
+    <ChaptersView data-lab-subject v-bind="subject.bindings.value" :style="island ? {height: 'min(848px, calc(100dvh - 16px))'} : undefined" :class="island ? 'w-[min(274px,100%)] rounded-[var(--radius-panel)] border border-[color:var(--divider)] bg-[var(--bg-sidebar)]' : 'h-96 w-[min(20rem,100%)]'" :editor="editor" />
 </template>
