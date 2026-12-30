@@ -522,10 +522,22 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     grid-area: 1 / 1;
 }
 
-/* 角标压在图标右上角，不挡点击（点它就是点入口）。 */
-.workbench-tool-strip__count {
+/*
+ * 角标压在图标右上角，不挡点击（点它就是点入口）。图标用 `mask` 画，自成层叠上下文，不写 `z-index` 时它盖住角标；网格项不用定位就能写。
+ * 往外让一点靠 `translate`，不占位，按钮的中线不动；让出的不超过条目区的内边距与条目的间距，不会被滚动区裁掉。
+ * 比 `Badge` 的小号再收小一档：图标只有 20px，照原大小会遮住它的一半。外圈是条的底色，按下的块与图标从角标边上断开。
+ */
+.workbench-tool-strip .workbench-tool-strip__count {
+    z-index: 1;
     align-self: start;
     justify-self: end;
+    justify-content: center;
+    min-width: 14px;
+    height: 14px;
+    padding-inline: 3px;
+    line-height: 1;
+    translate: 4px -3px;
+    box-shadow: 0 0 0 1px var(--skin-activitybar-surface, var(--shell-tool-surface, var(--panel-surface)));
     pointer-events: none;
 }
 

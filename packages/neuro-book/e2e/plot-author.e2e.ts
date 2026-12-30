@@ -109,6 +109,20 @@ test("验收 1：活动栏只有一个“故事”入口，里面上面一节“
     await open(page);
     await expect(legacyPlotEntry(page)).toHaveCount(0);
     await expect(storyEntry(page)).toBeVisible();
+    // 待定数写在入口的角标上：画在图标上面、不出活动栏，也不挪动按钮（和没有角标的入口同一条中线）。
+    const badge = page.locator("[data-tool-count=\"nbook.story\"]");
+    await expect(badge).toHaveText(/^\d+$/u);
+    expect(await badge.evaluate((mark: HTMLElement) => {
+        const button = document.querySelector("[data-tool-entry=\"nbook.story\"]")!;
+        const other = document.querySelector("[data-tool-entry=\"nbook.workbench.project\"]")!;
+        const [face, icon, own, plain, strip] = [mark, button.firstElementChild!, button, other, button.closest("nav")!].map((element) => element.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect, DOMRect, DOMRect];
+        const [x, y] = [(Math.max(face.left, icon.left) + Math.min(face.right, icon.right)) / 2, (Math.max(face.top, icon.top) + Math.min(face.bottom, icon.bottom)) / 2];
+        // 角标不接指针，命中测试看不到它：量的这一下打开。
+        mark.style.pointerEvents = "auto";
+        const top = document.elementFromPoint(x, y);
+        mark.style.pointerEvents = "";
+        return {onTop: mark.contains(top), inside: face.left >= strip.left && face.right <= strip.right, aligned: own.left === plain.left};
+    })).toEqual({onTop: true, inside: true, aligned: true});
     await openTable(page, "谁知道什么");
     await expect(sidebarNav(page).locator(".plot-nav__name")).toHaveText(["因果网", "章节编排", "时间轴", "伏笔账本", "谁知道什么", "待定与约束", "目标表"]);
     await expect(sidebarNav(page).locator("[aria-current=\"page\"]")).toHaveAttribute("data-plot-nav-item", "secrets");
