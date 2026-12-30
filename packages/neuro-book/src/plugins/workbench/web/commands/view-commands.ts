@@ -164,13 +164,14 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
         if (hit === null || !isFloating(doc, hit.panel)) {
             const declaredLocation = store.state.catalog.get(viewId)?.location ?? null;
             const region = hit === null ? declaredLocation : regionOf(doc, hit.panel);
-            // 场景自己备着的视图：左岛换看、右岛按需打开，都只改场景的临时状态，不动 IDE 的布局。
-            if (region === "sidebar" && (scene.declaration.sidebarTabs ?? []).includes(viewId)) {
+            // 场景自己备着的视图：左岛换看、右岛按需打开，都只改场景的临时状态，不动 IDE 的布局。作者在 IDE 里把它移到了别处也一样，
+            // 由投影借过来（`scene-projection.ts`）。
+            if ((scene.declaration.sidebarTabs ?? []).includes(viewId)) {
                 scenes.actions.showSidebarView(scene.id, viewId);
-                await presentInScene(store, region);
+                await presentInScene(store, "sidebar");
                 return DONE;
             }
-            if (region === "auxiliarybar" && (scene.declaration.onDemandAuxViews ?? []).includes(viewId)) {
+            if ((scene.declaration.onDemandAuxViews ?? []).includes(viewId)) {
                 scenes.actions.setAuxView(scene.id, viewId);
                 return DONE;
             }
@@ -214,11 +215,14 @@ async function hideView(store: LayoutDocStore, quickPick: QuickPick, viewId: str
     if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
     const scene = scenes != null && scenes.state.mode === "scene" ? scenes.state.activeScene : null;
     const wasAux = scene !== null && sceneAuxView(scene, scenes!.state.ephemeral) === viewId;
-    if (wasAux) scenes!.actions.setAuxView(scene!.id, null);
+    // 右岛收回只改场景状态：那个视图在 IDE 布局里可能是浮着的（场景借过来画），不能顺手把它停靠回去。
+    if (wasAux) {
+        scenes!.actions.setAuxView(scene!.id, null);
+        return DONE;
+    }
     const hit = findTab(store.actions.document(), viewKey(viewId));
     if (hit === null) return DONE;
     if (isFloating(store.actions.document(), hit.panel)) return closeFloating(store, quickPick, hit.panel, viewId, scenes);
-    if (wasAux) return DONE;
     const region = regionOf(store.actions.document(), hit.panel);
     if (region === null) return DONE;
     return partCommands(() => store, quickPick, scenes)[SET_PART_HIDDEN_COMMAND].run({part: region, hidden: true});

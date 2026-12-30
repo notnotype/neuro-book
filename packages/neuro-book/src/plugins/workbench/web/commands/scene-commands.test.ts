@@ -247,6 +247,31 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(scenes.state.mode).toBe("ide");
     });
 
+    it("本章剧情在 IDE 里被移到侧栏时，写作景打开与收起它都只动场景的临时状态（views.md 输出 14）", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes} = await openSceneWindow(world, "w1");
+        const views = viewCommands(() => layout, {pick: async () => ({kind: "cancelled"})}, scenes);
+        const viewId = "nbook.plot.chapter-cheat";
+        expect(layout.actions.moveView(viewId, {container: PROJECT_VIEW_CONTAINER})).toMatchObject({ok: true});
+        const before = JSON.stringify(layout.actions.document());
+
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("scene");
+        expect(sceneAuxView(scenes.state.activeScene!, scenes.state.ephemeral)).toBe(viewId);
+        expect(await views[HIDE_VIEW_COMMAND].run({viewId})).toEqual({ok: true, value: null});
+        expect(sceneAuxView(scenes.state.activeScene!, scenes.state.ephemeral)).toBeNull();
+        expect(JSON.stringify(layout.actions.document())).toBe(before);
+
+        // 浮着的也一样：收起右岛不把浮动窗停靠回去。
+        await layout.actions.floatTab(`view:${viewId}`);
+        const floated = JSON.stringify(layout.actions.document());
+        scenes.actions.setAuxView(scenes.state.activeScene!.id, viewId);
+        expect(await views[HIDE_VIEW_COMMAND].run({viewId})).toEqual({ok: true, value: null});
+        expect(JSON.stringify(layout.actions.document())).toBe(floated);
+    });
+
     it("Agent 景里打开右栏的视图：舞台换看它，留在场景里、IDE 的布局不变；打开消息视图就换回来", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);

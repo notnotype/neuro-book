@@ -6,7 +6,7 @@
 import {describe, expect, it} from "bun:test";
 
 import {createGrid} from "@notnotype/nb-layout";
-import {insertTab, projectLayoutDoc} from "@notnotype/nb-workbench-layout";
+import {applyGestureCommit, findTab, floatTab, insertTab, projectLayoutDoc, regionOf, setPanelCollapsed, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
 
 import {
@@ -20,8 +20,8 @@ import {PROJECT_VIEW_CONTAINER} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
 import {regionAnchor} from "./containers";
 import type {ContainerCatalog} from "./containers";
-import {defaultLayoutDoc, INITIAL_EDITOR_PANEL} from "./default-tree";
-import {layoutProjectionOptions, railBaseline, railBudget} from "./layout-constraints";
+import {defaultLayoutDoc, INITIAL_EDITOR_PANEL, openNewViewSection} from "./default-tree";
+import {createLayoutPolicy, layoutProjectionOptions, railBaseline, railBudget} from "./layout-constraints";
 import {effectiveVisibleTabs} from "./layout-present";
 import {sceneAuxFloat} from "./scene-store";
 import {projectSceneLayout} from "./scene-projection";
@@ -128,6 +128,64 @@ describe("单树非破坏场景投影", () => {
 
         const refused = projectSceneLayout(doc, {scene: sceneById(CANON_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, auxView: {[CANON_SCENE_ID]: cheat}}}, 1440);
         expect(refused.doc.panels.auxiliarybar?.hidden).toBe(true);
+    });
+
+    it("按需打开的视图在 IDE 布局里被放到别处时，场景临时借到右岛，底层布局原样（输出 46）", () => {
+        const cheat = "nbook.plot.chapter-cheat";
+        const scene = sceneById(WRITING_SCENE_ID);
+        const open = {scene, ephemeral: {...BASE_EPHEMERAL, auxView: {[WRITING_SCENE_ID]: cheat}}};
+        for (const [region, container] of [["sidebar", PROJECT_VIEW_CONTAINER], ["sidebar", `view:${cheat}`], ["panel", `view:${cheat}`]] as const) {
+            const placed = openNewViewSection(makeProductDoc(), cheat, region, container, PRODUCT_VIEWS);
+            if (!placed.ok) throw new Error(placed.message);
+            const folded = region === "sidebar" ? setPanelCollapsed(placed.doc, placed.panel, true) : {ok: true as const, doc: placed.doc};
+            if (!folded.ok) throw new Error(folded.message);
+            const doc = folded.doc;
+            const before = structuredClone(doc);
+
+            const projected = projectSceneLayout(doc, open, 1440, PRODUCT_VIEWS);
+            const hit = findTab(projected.doc, `view:${cheat}`)!;
+            expect(regionOf(projected.doc, hit.panel)).toBe("auxiliarybar");
+            expect(projected.doc.panels.auxiliarybar?.hidden).toBeFalsy();
+            expect(projected.doc.panels[hit.panel]?.collapsed).toBeFalsy();
+            expect(doc).toEqual(before);
+
+            // 场景里的尺寸会写回底层文档（拖右岛、结构操作之前），临时那一节不能和原来的那一节撞 id，否则原来的高度被改掉。
+            const shown = projectLayoutDoc(projected.doc, layoutProjectionOptions({doc: projected.doc, catalog: PRODUCT_VIEWS, viewportWidth: 1440, removed: projected.removedPanels, hideAuxiliaryRail: true}));
+            const sizes = createGrid<string>(shown.input, {sashSize: shown.sashSize}).layout({width: 1440, height: 900}).sizes;
+            const visible = effectiveVisibleTabs(projected.doc, {sizes, preview: null, removed: projected.removedPanels, maximized: null, fillers: shown.fillers});
+            expect(visible.has(`view:${cheat}`)).toBe(true);
+            const original = (of: LayoutDoc) => treeLeaves(of.tree.root).find((leaf) => leaf.id === placed.panel)?.size;
+            // 拖右岛左缘：右岛里的节点都宽出 40。
+            const dragged = Object.fromEntries(Object.entries(sizes).map(([id, size]) => [id, size.width === sizes[hit.panel]?.width ? {...size, width: size.width + 40} : size]));
+            expect(original(applyGestureCommit(doc, shown, {before: sizes, after: dragged, collapsed: {}}).doc)).toEqual(original(doc));
+        }
+    });
+
+    it("浮出去的按需视图同样借到右岛", () => {
+        const cheat = "nbook.plot.chapter-cheat";
+        const placed = openNewViewSection(makeProductDoc(), cheat, "sidebar", PROJECT_VIEW_CONTAINER, PRODUCT_VIEWS);
+        if (!placed.ok) throw new Error(placed.message);
+        const floated = floatTab(placed.doc, {tab: `view:${cheat}`, rect: {x: 100, y: 100, width: 320, height: 400}}, createLayoutPolicy());
+        if (!floated.ok) throw new Error(floated.message);
+        const projected = projectSceneLayout(floated.doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, auxView: {[WRITING_SCENE_ID]: cheat}}}, 1440, PRODUCT_VIEWS);
+        expect(regionOf(projected.doc, findTab(projected.doc, `view:${cheat}`)!.panel)).toBe("auxiliarybar");
+        expect(projected.doc.floats).toEqual([]);
+    });
+
+    it("场景自己的侧栏视图与底部面板视图被放到别处时，也借回场景声明的区域", () => {
+        const move = (viewId: string, region: "auxiliarybar" | "sidebar"): LayoutDoc => {
+            const doc = defaultLayoutDoc(new Map([...PRODUCT_VIEWS].filter(([id]) => id !== viewId)), PRODUCT_CONTAINERS);
+            const placed = openNewViewSection(doc, viewId, region, `view:${viewId}`, PRODUCT_VIEWS);
+            if (!placed.ok) throw new Error(placed.message);
+            return placed.doc;
+        };
+        const regionIn = (doc: LayoutDoc, scene: string, viewId: string, ephemeral: Partial<SceneEphemeralState>): string | null => {
+            const projected = projectSceneLayout(doc, {scene: sceneById(scene), ephemeral: {...BASE_EPHEMERAL, ...ephemeral}}, 1440, PRODUCT_VIEWS);
+            return regionOf(projected.doc, findTab(projected.doc, `view:${viewId}`)!.panel);
+        };
+        const entries = "nbook.canon.entries";
+        expect(regionIn(move(entries, "auxiliarybar"), WRITING_SCENE_ID, entries, {sidebarView: {[WRITING_SCENE_ID]: entries}})).toBe("sidebar");
+        expect(regionIn(move("nbook.canon.pending", "sidebar"), CANON_SCENE_ID, "nbook.canon.pending", {panelOpen: {[CANON_SCENE_ID]: true}})).toBe("panel");
     });
 
     it("右侧视图画成轻浮窗：右栏收着、不留窄轨，正文不让宽；窄屏不管选没选浮窗都这样", () => {
