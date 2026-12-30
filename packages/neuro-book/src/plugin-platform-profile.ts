@@ -84,6 +84,7 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "export.formats",
     "files.ledger",
     "files.schemes",
+    "markdown.annotations",
     "markdown.dialects",
     "markdown.properties",
     "markdown.syntaxes",
