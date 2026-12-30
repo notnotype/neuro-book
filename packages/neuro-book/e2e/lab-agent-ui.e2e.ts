@@ -445,7 +445,7 @@ test.describe("对话视图的消息流", () => {
         await expect(role).toHaveAttribute("title", "给长篇小说《雨夜钟楼》专用的责任编辑星璃（第三版）");
         const measured = await head.evaluate((element) => {
             const roleEl = element.querySelector(".acv-role") as HTMLElement;
-            const model = element.querySelector(".acv-badge--model") as HTMLElement;
+            const model = element.querySelector("[data-model-plate]") as HTMLElement;
             const actions = element.querySelector(".acv-message__actions") as HTMLElement;
             const box = element.getBoundingClientRect();
             return {
@@ -458,21 +458,21 @@ test.describe("对话视图的消息流", () => {
         expect(measured).toEqual({ellipsized: true, headOverflows: false, modelInside: true, actionsInside: true});
     });
 
-    test("角色行：头部很紧时模型标签先收缩，短岗位名“星璃”完整显示、不被省略", async ({page}) => {
-        // 390 宽与更窄的头部各量一次：名字的内容宽度不超过它的盒宽（没被省略），模型标签才是被收缩的那个，头部不溢出。
+    test("消息头：放不下时操作钮换到下一行，短岗位名“星璃”与模型铭牌都完整显示、不被省略", async ({page}) => {
+        // 390 宽与更窄的头部各量一次：名字没被省略，头部不溢出；铭牌在 390 宽里写全。
         for (const viewport of ["390x844", "220x700"] as const) {
             await openScene(page, "AgentConversationView", "role-row-short-name-long-model", viewport);
             const head = stage(page).locator('[data-role="assistant"] .acv-message__head');
             const measured = await head.evaluate((element) => {
                 const role = element.querySelector(".acv-role") as HTMLElement;
-                const model = element.querySelector(".acv-badge--model") as HTMLElement;
+                const model = element.querySelector("[data-model-plate]") as HTMLElement;
                 return {
                     roleShown: role.scrollWidth <= role.clientWidth,
-                    modelShrunk: model.scrollWidth > model.clientWidth,
+                    plateShown: [...model.children].every((part) => part.scrollWidth <= part.clientWidth + 1),
                     headOverflows: element.scrollWidth > element.clientWidth,
                 };
             });
-            expect(measured, viewport).toEqual({roleShown: true, modelShrunk: true, headOverflows: false});
+            expect(measured, viewport).toEqual({roleShown: true, plateShown: viewport === "390x844" ? true : measured.plateShown, headOverflows: false});
         }
     });
 

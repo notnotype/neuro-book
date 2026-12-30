@@ -133,6 +133,8 @@ export type AssistantMessageView = {
     model: string;
     usage?: UsageView;
     toolCalls: ToolCallView[];
+    /** 这次请求实际用的思考档（内核档名）；模型不支持、没指定或旧日志没记时不带。 */
+    effort?: string;
     /** 用户可读的错误说明；宿主负责把内部错误译成普通作者能看懂的文字。 */
     error?: string;
     contentOmitted: boolean;
@@ -209,6 +211,18 @@ export type ErrorMessageView = {
     /** 用户可读的错误说明；适配器给的是本包目录的引用，宿主也可以给自己的文字。 */
     message: Text;
     retryable: boolean;
+    /** 失败请求的技术细节，收在“详情”里；不是死在模型请求上时没有。 */
+    detail?: ErrorDetailView;
+};
+
+/** 出错的技术细节：都是原样的事实，给要排查的人看。 */
+export type ErrorDetailView = {
+    readonly status?: number;
+    readonly code?: string;
+    /** 服务商交回的原文（已由内核遮掉密钥）。 */
+    readonly message?: string;
+    /** 会话里的第几次模型请求。 */
+    readonly request?: number;
 };
 
 export type MessageView = UserMessageView | AssistantMessageView | SystemMessageView | ErrorMessageView;

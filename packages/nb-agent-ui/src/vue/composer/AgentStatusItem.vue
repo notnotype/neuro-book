@@ -3,14 +3,15 @@
  * 状态栏的一项（内部零件，`AgentStatusBar` 用）：上下文、用量、费用、模型或宿主的项，画在左边右边都一样。画不画由状态栏按
  * `useStatusData` 的 `presentBuiltin` 定，这里只管画。
  */
+import {computed} from "vue";
 import type {Component} from "vue";
-import {Tooltip} from "@notnotype/nb-ui/components";
 
 import {formatTokens} from "../../process-summary";
 import type {AgentConversationContext} from "../../types";
 import {useAgentText} from "../host";
 import RenderGuard from "../parts/RenderGuard.vue";
 import AgentContextMeter from "./AgentContextMeter.vue";
+import AgentUsageTrigger from "./AgentUsageTrigger.vue";
 import {useStatusData} from "./status-data";
 
 const props = defineProps<{
@@ -24,6 +25,9 @@ const emit = defineEmits<{(e: "inspect"): void}>();
 
 const {t} = useAgentText();
 const {usage, hasContextLimit, costText, costTitle, detail, cachePercent, modelText} = useStatusData(() => props.ctx);
+/** 看得见的只有数字：读屏名写全是什么。 */
+const usageLabel = computed(() => `${t("usage.session")}：${detail.value}`);
+const costLabel = computed(() => `${t("usage.cost")}：${costText.value ?? ""}`);
 const inspectable = () => props.ctx.interaction.canInspectContext === true;
 </script>
 
@@ -32,25 +36,18 @@ const inspectable = () => props.ctx.interaction.canInspectContext === true;
         <AgentContextMeter v-if="hasContextLimit" :used="usage.contextTokens" :limit="usage.contextLimit!" :interactive="inspectable()" @inspect="emit('inspect')" />
         <span v-else class="acv-status-item__context">{{ formatTokens(usage.contextTokens) }}</span>
     </template>
-    <Tooltip v-else-if="props.id === 'usage'" :text="detail" side="top">
-        <span class="acv-status-item__usage" tabindex="0" :aria-label="detail" data-status-usage>
-            <span class="acv-status-item__metric"><span class="i-lucide-zap" aria-hidden="true" />{{ formatTokens(usage.totalTokens) }}</span>
-            <span class="acv-status-item__metric"><span class="i-lucide-arrow-down" aria-hidden="true" />{{ formatTokens(usage.input ?? 0) }}</span>
-            <span class="acv-status-item__metric"><span class="i-lucide-arrow-up" aria-hidden="true" />{{ formatTokens(usage.output ?? 0) }}</span>
-            <component
-                :is="inspectable() ? 'button' : 'span'"
-                v-if="cachePercent !== null"
-                v-bind="inspectable() ? {type: 'button', 'aria-haspopup': 'dialog', 'aria-label': t('panel.context.open')} : {}"
-                class="acv-status-item__metric"
-                :class="{'is-button': inspectable()}"
-                data-status-cache
-                @click="inspectable() && emit('inspect')"
-            ><span class="i-lucide-database-zap" aria-hidden="true" />{{ cachePercent }}</component>
-        </span>
-    </Tooltip>
-    <span v-else-if="props.id === 'cost'" class="acv-status-item__metric" :class="{'is-warn': usage.costState === 'warned'}" :title="costTitle" data-status-cost>
-        <span class="i-lucide-circle-dollar-sign" aria-hidden="true" />{{ costText }}
-    </span>
+    <!-- 用量与费用点开是同一张明细；箭头画在这一组的最后一项上（有费用就是费用）。 -->
+    <AgentUsageTrigger v-else-if="props.id === 'usage'" :ctx="props.ctx" :label="usageLabel" data-status-usage>
+        <span>{{ formatTokens(usage.totalTokens) }}<span class="acv-status-item__unit">{{ ` ${t("usage.unit")}` }}</span></span>
+        <template v-if="cachePercent !== null">
+            <span class="acv-status-item__sep" aria-hidden="true" />
+            <span data-status-cache>{{ t("status.cache", {percent: cachePercent}) }}</span>
+        </template>
+        <span v-if="costText === null" class="i-lucide-chevron-down acv-status-item__chevron" aria-hidden="true" />
+    </AgentUsageTrigger>
+    <AgentUsageTrigger v-else-if="props.id === 'cost'" :ctx="props.ctx" :label="costLabel" :class="{'is-warn': usage.costState === 'warned'}" :title="costTitle" data-status-cost>
+        {{ costText }}<span class="i-lucide-chevron-down acv-status-item__chevron" aria-hidden="true" />
+    </AgentUsageTrigger>
     <span v-else-if="props.id === 'model'" class="acv-status-item__metric" data-status-model>{{ modelText }}</span>
     <RenderGuard v-else :source="`statusItem:${props.id}`">
         <component :is="props.host" :ctx="props.ctx" />
@@ -59,45 +56,35 @@ const inspectable = () => props.ctx.interaction.canInspectContext === true;
 </template>
 
 <style scoped>
-.acv-status-item__usage {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 8px;
-    border-radius: 3px;
-}
-
-.acv-status-item__usage:focus-visible {
-    outline: 2px solid var(--focus-outline);
-    outline-offset: 1px;
-}
-
 .acv-status-item__metric {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 2px;
     font-variant-numeric: tabular-nums;
 }
 
-.acv-status-item__metric.is-warn {
+.is-warn {
     color: var(--status-warning);
 }
 
-.acv-status-item__metric.is-button {
-    border-radius: 3px;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
+.acv-status-item__sep {
+    flex: none;
+    width: 1px;
+    height: 9px;
+    background: color-mix(in srgb, var(--text-main) 14%, transparent);
 }
 
-.acv-status-item__metric.is-button:hover {
-    background: var(--bg-hover);
-    color: var(--text-main);
+.acv-status-item__chevron {
+    flex: none;
+    width: 11px;
+    height: 11px;
+    margin-left: -2px;
 }
 
-.acv-status-item__metric.is-button:focus-visible {
-    outline: 2px solid var(--focus-outline);
-    outline-offset: 1px;
+/* 容器是状态栏自己。 */
+@container (max-width: 340px) {
+    .acv-status-item__unit {
+        display: none;
+    }
 }
 </style>

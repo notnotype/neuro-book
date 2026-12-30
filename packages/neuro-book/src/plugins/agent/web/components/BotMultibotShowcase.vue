@@ -7,6 +7,7 @@
  */
 import {computed, nextTick, ref, shallowRef, watch} from "vue";
 import {IconButton, Popover, Tooltip} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {
     createAgentContext,
     createAgentViewRegistry,
@@ -29,7 +30,6 @@ import type {ViewHead, ViewHeadSlots} from "nbook/plugins/workbench/shared/contr
 import type {AuxiliaryHeaderEntry} from "nbook/plugins/workbench/web/auxiliary-header";
 import WorkbenchAuxiliaryHeader from "nbook/plugins/workbench/web/components/WorkbenchAuxiliaryHeader.vue";
 import WorkbenchPanelHead from "nbook/plugins/workbench/web/components/WorkbenchPanelHead.vue";
-import type {PanelFrameAction} from "nbook/plugins/workbench/web/components/WorkbenchPanelHead.vue";
 
 import {AGENT_MODE_NAMES} from "../../shared/permissions";
 import {APPROVAL_OPTIONS} from "../session-settings";
@@ -41,7 +41,7 @@ import {pickQuickSwitchContacts} from "./quick-switch";
 import {useShowcaseConversation} from "./showcase-conversation";
 import {AVATAR_AYAN, AVATAR_LYRA, AVATAR_NOVA, AVATAR_XIAOMAN, NOW, RUNTIME, triggerMenu} from "./showcase-samples";
 
-export type BotMultibotScene = "quick-switch" | "quick-switch-320" | "qq-float-wide" | "qq-float-narrow" | "quick-switch-english";
+export type BotMultibotScene = "quick-switch" | "quick-switch-320" | "rich" | "rich-360" | "rich-wide" | "fault" | "qq-float-wide" | "qq-float-narrow" | "quick-switch-english";
 
 const props = withDefaults(defineProps<{
     scene?: BotMultibotScene;
@@ -54,7 +54,11 @@ const props = withDefaults(defineProps<{
 const t = useAgentPageText();
 const english = computed(() => props.scene === "quick-switch-english");
 
-const registry = createAgentViewRegistry([...builtinContributions]);
+/** 真机的表情按钮由表情插件登记，占着工具栏一格；这里放一个同样大小的，量模型名放不放得下才作数。 */
+const registry = createAgentViewRegistry([...builtinContributions, {
+    source: "showcase",
+    toolbarButtons: [{id: "showcase.sticker", icon: "i-lucide-smile-plus", label: "表情", placement: "after-add", action: {type: "showcase:sticker"}}],
+}]);
 
 // ─── 4 位搭子各自独立的真实会话状态（切换 Bot 完整保留各自草稿与发送记录） ───
 
@@ -189,10 +193,12 @@ const activeFace = ref<"chat" | "delegates" | "files">("chat");
 const botQuery = ref("");
 const rosterOpen = ref(false);
 const floatDrawerOpen = ref(false);
-const quickSwitchCollapsed = ref(false);
+const quickSwitchLimit = ref(0);
 const twoTierDemo = ref(false);
 const isFloating = ref(false);
 const floatWidth = ref(840);
+/** 右栏拉到最大化那么宽时的宽度。 */
+const WIDE_RAIL = 920;
 const railWidth = ref(420);
 const addBotOpen = ref(false);
 const treeOpen = ref<Record<string, boolean>>({"nbook.bots/lyra": true, "nbook.bots/ayan": true});
@@ -217,6 +223,9 @@ function syncFromScene(scene: BotMultibotScene): void {
     } else if (scene === "quick-switch-320") {
         isFloating.value = false;
         railWidth.value = 320;
+    } else if (scene === "rich-360" || scene === "rich-wide") {
+        isFloating.value = false;
+        railWidth.value = scene === "rich-360" ? 360 : WIDE_RAIL;
     } else {
         isFloating.value = false;
         railWidth.value = 420;
@@ -275,10 +284,10 @@ const allContacts = computed(() => sections.value.flatMap((section) => section.c
 const waitingTotal = computed(() => allContacts.value.reduce((sum, item) => sum + (item.activity === "waiting" ? 1 : 0), 0));
 const otherBotWaiting = computed(() => allContacts.value.some((item) => item.key !== activeBotKey.value && item.activity === "waiting"));
 const quickSwitchVisibleKeys = computed(() => {
-    if (quickSwitchCollapsed.value) return new Set<string>();
-    return new Set(pickQuickSwitchContacts(allContacts.value, activeBotKey.value, 4, {includeCurrent: true}).map((item) => item.key));
+    if (quickSwitchLimit.value === 0) return new Set<string>();
+    return new Set(pickQuickSwitchContacts(allContacts.value, activeBotKey.value, quickSwitchLimit.value, {includeCurrent: true}).map((item) => item.key));
 });
-const showNameplateWaiting = computed(() => waitingTotal.value > 0 && (quickSwitchCollapsed.value || allContacts.value.some((item) => item.activity === "waiting" && !quickSwitchVisibleKeys.value.has(item.key))));
+const showNameplateWaiting = computed(() => waitingTotal.value > 0 && (quickSwitchLimit.value === 0 || allContacts.value.some((item) => item.activity === "waiting" && !quickSwitchVisibleKeys.value.has(item.key))));
 
 const addBotState = computed<MessagesAddBot>(() => ({
     open: addBotOpen.value,
@@ -290,8 +299,41 @@ const addBotState = computed<MessagesAddBot>(() => ({
 const faces = computed<readonly BotFaceOption[]>(() => [
     {value: "chat", label: english.value ? "Chat" : "聊天", iconClass: "i-lucide-message-square"},
     {value: "delegates", label: english.value ? "Tasks" : "委托单", iconClass: "i-lucide-clipboard-list", ...(activeBot.value.activity === "waiting" ? {count: 1} : {})},
-    {value: "files", label: english.value ? "Files" : "记忆", iconClass: "i-lucide-book-open"},
+    {value: "files", label: t("conversation.delegates.files"), title: t("conversation.delegates.filesTitle"), iconClass: "i-lucide-book-open"},
 ]);
+
+/** 长短不一的真实对话：代码、表格、列表、出错与换模型轻痕同屏，看回复气泡与各种不进气泡的行怎么相处。 */
+const rich = computed(() => props.scene.startsWith("rich") || props.scene === "fault");
+const LONG_MODEL = {
+    modelKey: "google/gemini-hydrogen",
+    effectiveModel: null,
+    models: [...RUNTIME.models, {key: "google/gemini-hydrogen", label: "Gemini 4 Hydrogen", supportsImages: true, group: "Google", groupId: "google", contextWindow: 1_000_000, reasoning: true}],
+    groups: [...(RUNTIME.groups ?? []), {id: "google", name: "Google", icon: {kind: "key" as const, set: "provider" as const, key: "google", fallback: "Google"}}],
+    effort: {kind: "levels" as const, levels: ["low", "medium", "high"], canOff: true, verified: true, value: "low", source: "session" as const},
+};
+const FAULT: NonNullable<AgentConversationContext["composer"]["fault"]> = {title: "Gemini 4 Hydrogen 暂时用不了", message: "密钥被拒绝，换一个模型或检查密钥。", tone: "warning", actions: [{id: "fix", label: "检查密钥"}, {id: "switch", label: "换模型"}]};
+const RICH_MESSAGES: readonly MessageView[] = [
+    {kind: "user", id: "r-u0", timestamp: NOW - 16 * 60_000, intent: "normal", blocks: [{kind: "text", text: "你好"}], contentOmitted: false},
+    {kind: "assistant", id: "r-a0", timestamp: NOW - 15 * 60_000, status: "done", text: "你好呀，茶刚沏好。", thinking: "", model: "gemini-4-hydrogen", toolCalls: [], contentOmitted: false},
+    {kind: "user", id: "r-u1", timestamp: NOW - 12 * 60_000, intent: "normal", blocks: [{kind: "text", text: "你能看到这本书现在有哪些设定吗？"}], contentOmitted: false},
+    {
+        kind: "assistant", id: "r-a1", timestamp: NOW - 11.5 * 60_000, status: "done", text: "", thinking: "先列目录，再看人物与地点。", model: "gemini-4-hydrogen",
+        toolCalls: [{id: "r-t1", name: "read", status: "success", args: {path: "projects://xingxia/manuscripts.binder/binder.xml"}, result: {text: "<binder/>", truncated: false}}],
+        contentOmitted: false,
+    },
+    {
+        kind: "assistant", id: "r-a1b", timestamp: NOW - 11 * 60_000, status: "done",
+        text: "目录在 `projects://xingxia`，目前翻到这几份：\n\n| 设定 | 类别 | 牵涉剧情 |\n| --- | --- | --- |\n| 星瑕 | 人物 | 24 处 |\n| 对策委员会 | 组织 | 8 处 |\n\n**断霜津**只在正文里提过，还没有单独的条目。要补的话，可以先记成这样：\n\n```yaml\nname: 断霜津\nkind: 地点\nfirst: 第 38 章\n```",
+        thinking: "", model: "gemini-4-hydrogen",
+        usage: {input: 14200, output: 680, cacheRead: 11800, cacheWrite: 0, cost: 0.0086},
+        toolCalls: [],
+        contentOmitted: false,
+    },
+    {kind: "user", id: "r-u2", timestamp: NOW - 6 * 60_000, intent: "normal", blocks: [{kind: "text", text: "那就先补上断霜津。"}], contentOmitted: false},
+    {kind: "assistant", id: "r-a2", timestamp: NOW - 5 * 60_000, status: "error", text: "", error: "模型服务出错（400）。", thinking: "", model: "gemini-4-hydrogen", toolCalls: [], contentOmitted: false},
+    {kind: "user", id: "r-u3", timestamp: NOW - 3 * 60_000, intent: "normal", blocks: [{kind: "text", text: "再试一次"}], contentOmitted: false},
+    {kind: "assistant", id: "r-a3", timestamp: NOW - 2 * 60_000, status: "done", text: "补好了。**断霜津**现在是一条地点设定，第一次出现写在第 38 章。\n\n第 41 章结尾还写着“四日未眠”，和前面的三天两夜对不上，要我一起改掉吗？", thinking: "", model: "gemini-4-hydrogen", usage: {input: 15100, output: 240, cacheRead: 13900, cacheWrite: 0, cost: 0.0041}, toolCalls: [], contentOmitted: false},
+];
 
 const conversationCtx = computed<AgentConversationContext>(() => {
     const bot = activeBot.value;
@@ -328,11 +370,11 @@ const conversationCtx = computed<AgentConversationContext>(() => {
             commands: ["compact", "model", "plan", "mode"],
         },
         run: conv.run.value,
-        messages: [...bot.messages, ...conv.sent.value],
+        messages: [...(rich.value && bot.id === "lyra" ? RICH_MESSAGES : bot.messages), ...conv.sent.value],
         pendingInputs: [],
         dockState: {collapsed: false, index: 0, wizard: {collapsed: false, step: 0, approvals: {}, notes: {}, answers: {}}},
         activeCalls: [],
-        composer: conv.composer.value,
+        composer: rich.value ? {...conv.composer.value, ...LONG_MODEL, ...(props.scene === "fault" ? {fault: FAULT} : {})} : conv.composer.value,
         panels: {},
         usage: {contextTokens: 18_400, contextLimit: 200_000, totalTokens: 32_100, input: 24_200, output: 1_800, cacheRead: 11_200, cacheWrite: 0, cacheHitRate: 0.71, cost: 0.02, currency: "USD"},
         now: NOW,
@@ -355,8 +397,12 @@ const dockedHeadTargets = computed(() => {
         : null;
 });
 
-const frameActions = computed<readonly PanelFrameAction[]>(() => [
-    {id: "nbook.view.float", icon: "i-lucide-picture-in-picture-2", label: english.value ? "Float" : "独立浮窗打开", disabled: false},
+/** 与真机同一组“⋯”菜单项（MessagesHost 的 `hostMenu`）；展示台没有整个工作台，最大化用把右栏拉到 920px 代替。 */
+const hostMenu = computed<readonly DropdownMenuItemData[]>(() => [
+    {id: "float", label: t("conversation.messages.float"), iconClass: "i-lucide-picture-in-picture-2"},
+    railWidth.value >= WIDE_RAIL
+        ? {id: "maximize", label: t("conversation.messages.restore"), iconClass: "i-lucide-minimize-2"}
+        : {id: "maximize", label: t("conversation.messages.maximize"), iconClass: "i-lucide-maximize-2"},
 ]);
 
 const auxiliaryEntries = computed<readonly AuxiliaryHeaderEntry[]>(() => [
@@ -418,11 +464,10 @@ function onTree(key: string, action: MessagesTreeAction): void {
     }
 }
 
-function onHeadAction(id: string): void {
-    if (id === "nbook.view.float") {
-        rosterOpen.value = false;
-        isFloating.value = true;
-    }
+function onHostMenu(id: string): void {
+    rosterOpen.value = false;
+    if (id === "float") isFloating.value = true;
+    else railWidth.value = railWidth.value >= WIDE_RAIL ? 420 : WIDE_RAIL;
 }
 
 function dockBack(): void {
@@ -517,9 +562,7 @@ void _headShape;
                         more-label="更多"
                         title-only
                         :view-head="{key: 'chat-head', popup: {expanded: rosterOpen}, align: 'start'}"
-                        :frame-actions="frameActions"
                         @activate="rosterOpen = !rosterOpen"
-                        @action="onHeadAction"
                         @head-slots="(slots) => (headSlots = slots)"
                     />
                 </div>
@@ -534,6 +577,8 @@ void _headShape;
                         :renderers="props.renderers"
                         head-align="start"
                         :head-targets="dockedHeadTargets"
+                        :host-menu="hostMenu"
+                        @host-menu="onHostMenu"
                         @action="onAction"
                     >
                         <template #head-after>
@@ -561,7 +606,7 @@ void _headShape;
                             :container-width="railWidth"
                             :label="t('conversation.messages.quickSwitch')"
                             @select="openContact"
-                            @update:collapsed="(v: boolean) => (quickSwitchCollapsed = v)"
+                            @update:limit="(limit: number) => (quickSwitchLimit = limit)"
                         />
                     </Teleport>
                     <Teleport v-if="headEndSlot !== null" :to="headEndSlot">
@@ -641,7 +686,6 @@ void _headShape;
                         :renderers="props.renderers"
                         head-align="start"
                         head-window-drag
-                        view-switch
                         @action="onAction"
                     >
                         <template #head-after>
@@ -922,18 +966,19 @@ void _headShape;
     overflow: hidden;
 }
 
-/* 同步 MessagesHost 的第二层对话头名牌微抬高亮样式，让 Lab 与真机 100% 同款。 */
-.mb-host [data-panel-head]:has([data-bot-quick-switch]) [data-panel-tab] {
-    border: var(--border-w, 1px) solid color-mix(in srgb, var(--text-main) 10%, transparent);
-    background: var(--surface-elevated, var(--panel-surface));
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+/* 与 MessagesHost 同样的几条：分区推到右边，细线挪到分区之后；名牌头像与快切头像同一档圆角。 */
+.mb-host [data-panel-head-after] {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
-:root[data-nb-appearance="dark"] .mb-host [data-panel-head]:has([data-bot-quick-switch]) [data-panel-tab] {
-    border-color: color-mix(in srgb, var(--text-main) 14%, transparent);
-    box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
-        0 1px 3px color-mix(in srgb, var(--shadow-color) 32%, transparent);
+.mb-host [data-panel-head-after] [data-delegates-switch] {
+    margin-left: auto;
+}
+
+.mb-host [data-panel-head-after] .acv-head__sep {
+    order: 1;
+    height: 14px;
 }
 
 .mb-host [data-panel-head]:has([data-bot-quick-switch]) [data-header-avatar] {

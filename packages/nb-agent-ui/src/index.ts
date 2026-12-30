@@ -10,7 +10,7 @@
 export type {
     AgentConversationContext, AgentConversationServices, AgentLocale, AgentViewAction, AgentViewMode, AssistantMessageStatus,
     AgentHostView, AgentSessionListItem, AgentSessionListState, MessagesAddBot, MessagesChat, MessagesChatTree, MessagesMemoryList, MessagesTreeAction, MessagesContact, AgentDelegateView, AgentDelegatesAction, AgentDelegatesView, MessagesContactSection, MessagesLooseChat, AgentWorkDetailView, AgentWorkGroup, AgentWorkState, AgentWorkStepView, AgentWorkTrayView, AgentWorkView, ApprovalPreviewView, AssistantMessageView, AvailabilityStatus, AvailabilityView, BranchView, BuiltinAgentViewAction, ComposerAttachmentView,
-    SessionPanelFilter, ComposerApprovalOption, ComposerEffortView, ComposerGroupView, ComposerHandoffChoice, ComposerHandoffStep, ComposerHandoffView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, ComposerModeView, ComposerRoleView, ComposerThinkingStyle, SessionTreeView, ContextInspectionView, SystemPromptView, ComposerView, ConnectionView, HostReminderView, ContentBlockView, EditingView, ErrorMessageView, HistoryView,
+    SessionPanelFilter, ComposerApprovalOption, ComposerEffortView, ComposerGroupView, ComposerHandoffChoice, ComposerHandoffStep, ComposerHandoffView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, ComposerModeView, ComposerRoleView, ComposerThinkingStyle, SessionTreeView, ContextInspectionView, SystemPromptView, ComposerView, ConnectionView, HostReminderView, ContentBlockView, EditingView, ErrorDetailView, ErrorMessageView, HistoryView,
     DividersView, InteractionView, JsonValue, LocalizedText, MessageAnnotationView, MessageView, ModelSwitchView, PanelsView, PendingApprovalView, PendingInputCommon, PendingInputView, PendingQuestionsView,
     PendingModeSwitchView, RunSpanView,
     CompactionView, PendingQuestionView, PluginAgentViewAction,
@@ -48,6 +48,8 @@ export type {ResolvedStatusItem, StatusLineItem, StatusLineSetting, StatusLineSi
 export type {AgentContextPatch} from "./context";
 export {createKernelTranscript, NOTICE_SUMMARY_CHARS} from "./kernel-transcript";
 export type {KernelAnchor, KernelApproval, KernelIssuer, KernelMeta, KernelNotice, KernelPending, KernelQueued, KernelRun, KernelToolFailure, KernelTranscript, KernelTranscriptOptions, KernelTranscriptProblem, KernelUsage} from "./kernel-transcript";
+export {modelFaceOf} from "./model-face";
+export type {ModelFace} from "./model-face";
 export {catalogRef, providerSelectable} from "./model-catalog";
 export type {CatalogAccess, CatalogModelView, CatalogProviderView} from "./model-catalog";
 export {graphEdgePath, graphPosition, graphSize, SESSION_TREE_GRAPH_LIMIT, SESSION_TREE_NODE_SIZE, sessionTreeGraph, sessionTreeRows} from "./session-tree";

@@ -86,23 +86,31 @@ describe("AgentStatusBar", () => {
         expect(view.get("[data-status-connection]").text()).toBe("连接断开");
     });
 
-    it("宿主能给上下文详情时圆环与缓存命中能点；不能给时只是显示", async () => {
+    it("宿主能给上下文详情时圆环能点；不能给时只是显示", async () => {
         const inspectable = bar(createAgentContext({usage, interaction: {canInspectContext: true}}));
         await inspectable.get("button[data-context-meter]").trigger("click");
-        await inspectable.get("button[data-status-cache]").trigger("click");
-        expect(inspectable.emitted("inspect")).toHaveLength(2);
+        expect(inspectable.emitted("inspect")).toHaveLength(1);
 
         const plain = bar(createAgentContext({usage}));
         expect(plain.find("button[data-context-meter]").exists()).toBe(false);
-        expect(plain.find("button[data-status-cache]").exists()).toBe(false);
-        expect(plain.get("[data-status-cache]").text()).toBe("62%");
     });
 
-    it("左边圆环与百分比，右边累计、输入、输出、命中与费用", () => {
+    it("左边圆环与百分比，右边累计、命中与费用；点用量或费用都打开同一张明细，写输入与输出", async () => {
         const view = bar(createAgentContext({usage}));
         expect(view.find("[data-context-meter]").text()).toBe("13%");
-        expect(view.get("[data-status-usage]").text()).toBe("162.4k101.2k3.1k62%");
+        expect(view.get("[data-status-usage]").text()).toBe("162.4k tok缓存 62%");
         expect(view.get("[data-status-cost]").text()).toBe("$0.07");
+        for (const item of ["[data-status-usage]", "[data-status-cost]"]) {
+            await view.get(item).trigger("click");
+            await flushPromises();
+            expect(view.get(item).attributes("aria-expanded")).toBe("true");
+            const card = document.querySelector("[data-usage-card]");
+            expect(card?.querySelector("[data-usage-cell='input'] dd")?.textContent).toBe("101.2k");
+            expect(card?.querySelector("[data-usage-cell='output'] dd")?.textContent).toBe("3.1k");
+            await view.get(item).trigger("click");
+            await flushPromises();
+        }
+        view.unmount();
     });
 
     it("输出 15：不知道窗口时只显示绝对数；90% 起变红；没有用量时右边空着", () => {
@@ -151,7 +159,7 @@ describe("AgentStatusBar", () => {
 });
 
 describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输出 45、contributions.md 输出 22）", () => {
-    // jsdom 没有布局：用按 data-status-item 给宽度的假布局代替（提醒那一块按 data-status-reminders），状态栏宽 200（可用 200 - 24 = 176）。
+    // jsdom 没有布局：用按 data-status-item 给宽度的假布局代替（提醒那一块按 data-status-reminders），状态栏宽 200（可用 200 - 4 = 196）。
     const DEFAULT_WIDTHS: Record<string, number> = {usage: 120, cost: 40, "x.empty": 0, "x.w": 30};
     let WIDTHS = DEFAULT_WIDTHS;
     /** 提醒块里断线、等重发这类提醒的宽（含它们与宿主提醒那一组之间的间距）。 */
@@ -223,7 +231,7 @@ describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输
 
     it("放不下从前往后收进“…”，放宽后回来；最后一项也放不下时全收", async () => {
         const view = await open([plugin("x.w", Words)]);
-        // 右边 120 + 40 + 30 + 间距 12 + 与左边的间距 6 = 208 > 176：收用量，剩“…”16 + 40 + 30 + 间距 18 = 104。
+        // 右边 120 + 40 + 30 + 间距 16 + 与左边的间距 8 = 214 > 196：收用量，剩“…”16 + 40 + 30 + 间距 24 = 110。
         expect(collapsed(view)).toEqual(["usage"]);
         expect(view.find("[data-status-more]").exists()).toBe(true);
 
@@ -242,7 +250,7 @@ describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输
         remindersWidth = 60;
         const ctx = createAgentContext({usage, now: 12_000, run: {status: "running", phase: "生成中", startedAt: 0}});
         const line = {side: {usage: "left"}} as const;
-        // 左边 40 + 120 + 提醒 60 + 间距 12；右边 40 与间距 6，共 278 > 176。收费用、再收用量：40 + 60 + 6，右边“…”16 + 6，共 128。
+        // 左边 40 + 120 + 提醒 60 + 间距 16；右边 40 与间距 8，共 284 > 196。收费用、再收用量：40 + 60 + 8，右边“…”16 + 8，共 132。
         barWidth = 200;
         const view = withLine(ctx, line);
         await settle();
@@ -250,7 +258,7 @@ describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输
         expect(view.get("[data-status-more]").attributes("aria-label")).toBe("162.4k · 输入 101.2k，输出 3.1k，缓存读 58.1k，缓存写 0 · $0.07");
         expect(view.find("[data-status-phase]").exists()).toBe(true);
         // 再窄：上下文也收，只剩提醒与“…”；悬停里上下文写百分比。
-        barWidth = 150;
+        barWidth = 130;
         const narrow = withLine(ctx, line);
         await settle();
         expect(collapsed(narrow)).toEqual(["context", "usage", "cost"]);
@@ -260,16 +268,16 @@ describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输
 
     it("挂着时把一项从右边换到左边：新位置照样量宽，之后变窄了收起跟着变", async () => {
         install();
-        WIDTHS = {context: 40, usage: 120, cost: 40};
+        WIDTHS = {context: 40, usage: 126, cost: 40};
         const view = withLine(createAgentContext({usage}), {});
         await settle();
         expect(collapsed(view)).toEqual(["usage"]);
         await view.setProps({statusLine: {side: {usage: "left"}}});
         await settle();
-        // 左边 40 + 120 + 间距 6，右边 40 与间距 6，共 212 > 176：先收费用，再收用量。
+        // 左边 40 + 126 + 间距 8，右边 40 与间距 8，共 222 > 196：先收费用（剩 198，还是放不下），再收用量。
         expect(collapsed(view)).toEqual(["usage", "cost"]);
         expect(observed.has(view.get(".acv-status__left [data-status-item='usage']").element)).toBe(true);
-        // 用量变窄到 60：40 + 60 + 6 + 40 + 6 = 152，都放得下。
+        // 用量变窄到 60：40 + 60 + 8 + 40 + 8 = 156，都放得下。
         WIDTHS = {context: 40, usage: 60, cost: 40};
         resize();
         await settle();
@@ -295,26 +303,26 @@ describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输
         const maxWidthOf = (view: Awaited<ReturnType<typeof openWithHost>>) => (view.get("[data-status-host-reminders]").element as HTMLElement).style.maxWidth;
 
         it("放不下时右边的数据项先收，宿主提醒拿剩下的宽度（上限写在组上）；放得下就不设上限", async () => {
-            // 300 - 24 - 间距 6 - “…”16 - 上下文 60 与间距 6 = 188：右边的用量、费用收进“…”，宿主提醒截到 188。
-            const narrow = await openWithHost(300, {context: 60, usage: 120, cost: 40}, {natural: 200});
+            // 300 - 4 - 间距 8 - “…”16 - 上下文 60 与间距 8 = 204：右边的用量、费用收进“…”，宿主提醒截到 204。
+            const narrow = await openWithHost(300, {context: 60, usage: 120, cost: 40}, {natural: 220});
             expect(collapsed(narrow)).toEqual(["usage", "cost"]);
-            expect(maxWidthOf(narrow)).toBe("188px");
-            const wide = await openWithHost(600, {context: 60, usage: 120, cost: 40}, {natural: 200});
+            expect(maxWidthOf(narrow)).toBe("204px");
+            const wide = await openWithHost(600, {context: 60, usage: 120, cost: 40}, {natural: 220});
             expect(collapsed(wide)).toEqual([]);
             expect(maxWidthOf(wide)).toBe("");
         });
 
         it("断线这类提醒按自然宽度先留出，宿主提醒只拿剩下的；它们不被压", async () => {
             const view = await openWithHost(300, {context: 60, usage: 120, cost: 40}, {natural: 200, fixed: 50, connection: true});
-            // 300 - 24 - 6 - 16 - 断线等 50 - 上下文 60 与间距 6 = 138。
-            expect(maxWidthOf(view)).toBe("138px");
+            // 300 - 4 - 8 - 16 - 断线等 50 - 上下文 60 与间距 8 = 154。
+            expect(maxWidthOf(view)).toBe("154px");
             expect(view.find("[data-status-connection]").exists()).toBe(true);
         });
 
         it("左边第一项很宽：宿主提醒不被挤成 0 宽，那一项连同右边的项一起收起，提醒拿回整行剩下的宽度", async () => {
             const view = await openWithHost(300, {context: 150, usage: 120, cost: 40}, {natural: 200});
             expect(collapsed(view)).toEqual(["context", "usage", "cost"]);
-            // 数据项都收了：300 - 24 - 间距 6 - “…”16 = 254，够放自然宽度，不设上限。
+            // 数据项都收了：300 - 4 - 间距 8 - “…”16 = 272，够放自然宽度，不设上限。
             expect(maxWidthOf(view)).toBe("");
             expect(view.find("[data-status-reminder-action]").exists()).toBe(true);
         });

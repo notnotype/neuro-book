@@ -596,6 +596,9 @@
         "messages": {
             "newChat": "新开一场对话",
             "quickSwitch": "高频搭子快切",
+            "float": "在独立窗口打开",
+            "maximize": "最大化",
+            "restore": "还原",
             "floatSidebarTitle": "搭子与聊天",
             "openRoster": "展开搭子名单",
             "closeRoster": "收起搭子名单",
@@ -648,7 +651,8 @@
         "delegates": {
             "chat": "聊天",
             "delegates": "委托单",
-            "files": "记忆与文件",
+            "files": "记忆",
+            "filesTitle": "记忆与文件",
             "switch": "聊天与委托单",
             "failed": "读不到委托单（{{code}}）。"
         },

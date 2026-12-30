@@ -5,6 +5,7 @@ import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {THINKING_LEVEL_KEYS} from "../../composer-actions";
 import type {ComposerModelView} from "../../types";
 import {useAgentText} from "../host";
+import AgentThinkingMark from "./AgentThinkingMark.vue";
 
 const props = withDefaults(defineProps<{
     models: readonly ComposerModelView[];
@@ -117,7 +118,10 @@ function onSelect(value: string): void {
         >
             <span v-if="props.faultTone !== null" class="acv-model-picker__fault-dot" data-model-picker-fault-dot aria-hidden="true" />
             <span class="acv-model-picker__model">{{ modelText }}</span>
-            <span v-if="currentThinking !== null" class="acv-model-picker__thinking">· <b>{{ currentThinking }}</b></span>
+            <template v-if="currentThinking !== null">
+                <span class="acv-model-picker__sep" aria-hidden="true" />
+                <span class="acv-model-picker__thinking"><AgentThinkingMark v-if="props.thinking !== null" :level="props.thinking" :size="13" /><b>{{ currentThinking }}</b></span>
+            </template>
             <span class="i-lucide-chevron-down acv-model-picker__chevron" aria-hidden="true" />
         </button>
         <!-- 不支持图片的模型在右侧标一个图标；DropdownMenu 的 rightIconClass 目前不渲染，所以用插槽画。 -->
@@ -133,13 +137,13 @@ function onSelect(value: string): void {
     user-select: none;
     display: inline-flex;
     min-width: 0;
-    height: 26px;
+    height: 28px;
     align-items: center;
     gap: 4px;
-    padding: 0 8px;
-    border: var(--border-w) solid transparent;
-    border-radius: var(--radius-button-sm);
-    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
+    padding: 0 7px;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 88%, transparent);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-subtle) 40%, var(--surface-elevated, var(--bg-input)));
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition:
@@ -149,7 +153,8 @@ function onSelect(value: string): void {
 }
 
 .acv-model-picker__trigger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+    border-color: var(--border-strong);
+    background: color-mix(in srgb, var(--bg-subtle) 78%, var(--surface-elevated, var(--bg-input)));
     color: var(--text-main);
 }
 
@@ -223,9 +228,18 @@ function onSelect(value: string): void {
     white-space: nowrap;
 }
 
-.acv-model-picker__thinking {
+.acv-model-picker__sep {
     flex: none;
-    color: var(--text-muted);
+    width: 1px;
+    height: 11px;
+    background: color-mix(in srgb, var(--text-main) 14%, transparent);
+}
+
+.acv-model-picker__thinking {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
 }
 
 .acv-model-picker__trigger[data-fault-tone] .acv-model-picker__model {
@@ -234,7 +248,7 @@ function onSelect(value: string): void {
 
 /* 和 AgentRoleModelPicker 的触发器同样的颜色。 */
 .acv-model-picker__thinking b {
-    color: var(--accent-text);
+    color: var(--sky-text);
     font-weight: inherit;
 }
 </style>

@@ -208,7 +208,11 @@ test("浮动窗里自绘头（workbench/views.md 输出 19 的“自绘头”，
     await page.keyboard.type("头搬家前写的字");
     const node = await page.locator(`[data-content="view:${CONVERSATION_VIEW}"]`).elementHandle();
 
-    await panelHeadOf(page, CONVERSATION_VIEW).locator("[data-panel-action=\"nbook.view.float\"]").click();
+    // 浮出窗口收在“⋯”里，面板头上不再另有一颗随鼠标出现的按钮（它与“⋯”里的是同一件事）。
+    const head = panelHeadOf(page, CONVERSATION_VIEW);
+    await expect(head.locator("[data-panel-action=\"nbook.view.float\"]")).toBeHidden();
+    await head.locator("[data-header-more]").click();
+    await page.getByRole("menuitem", {name: "在独立窗口打开"}).click();
     const chrome = page.locator("[data-float-chrome]");
     await expect(chrome).toHaveCount(1);
     const target = (await chrome.getAttribute("data-float-chrome"))!;

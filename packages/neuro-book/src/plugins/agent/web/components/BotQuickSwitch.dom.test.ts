@@ -20,12 +20,12 @@ afterEach(() => {
 });
 
 describe("quick-switch 挑选逻辑", () => {
-    it("按容器宽度返回 0（≤340）、最多 3 位（341–399）、最多 4 位（≥400）", () => {
+    it("按容器宽度返回 0（<380）、最多 3 位（380–519）、最多 4 位（≥520）", () => {
         expect(quickSwitchMaxVisible(320)).toBe(0);
-        expect(quickSwitchMaxVisible(340)).toBe(0);
-        expect(quickSwitchMaxVisible(341)).toBe(3);
+        expect(quickSwitchMaxVisible(379)).toBe(0);
         expect(quickSwitchMaxVisible(380)).toBe(3);
-        expect(quickSwitchMaxVisible(400)).toBe(4);
+        expect(quickSwitchMaxVisible(519)).toBe(3);
+        expect(quickSwitchMaxVisible(520)).toBe(4);
         expect(quickSwitchMaxVisible(600)).toBe(4);
     });
 
@@ -53,7 +53,7 @@ describe("BotQuickSwitch", () => {
             props: {
                 contacts: CONTACTS,
                 currentKey: "nbook.bots/lyra",
-                containerWidth: 460,
+                containerWidth: 560,
                 label: "高频搭子快切",
             },
             attachTo: document.body,
@@ -70,7 +70,7 @@ describe("BotQuickSwitch", () => {
         expect(wrapper.emitted("select")).toEqual([["nbook.bots/ayan"]]);
     });
 
-    it("窄栏 ≤ 340px 自动收起全部快切头像并发出 update:collapsed(true)，拉宽后恢复", async () => {
+    it("窄栏自动收起全部快切头像、把名额 0 告诉宿主，拉宽后恢复", async () => {
         const wrapper = mount(BotQuickSwitch, {
             props: {
                 contacts: CONTACTS,
@@ -83,13 +83,13 @@ describe("BotQuickSwitch", () => {
         mounted.push(wrapper);
 
         expect(wrapper.find("[data-bot-quick-switch]").exists()).toBe(false);
-        expect(wrapper.emitted("update:collapsed")?.at(-1)).toEqual([true]);
+        expect(wrapper.emitted("update:limit")?.at(-1)).toEqual([0]);
 
         await wrapper.setProps({containerWidth: 380});
         await nextTick();
         expect(wrapper.find("[data-bot-quick-switch]").exists()).toBe(true);
         expect(wrapper.findAll("[data-quick-switch-contact]")).toHaveLength(3);
-        expect(wrapper.emitted("update:collapsed")?.at(-1)).toEqual([false]);
+        expect(wrapper.emitted("update:limit")?.at(-1)).toEqual([3]);
     });
 
     it("支持键盘左右方向键、Home 与 End 在快切头像间移动焦点", async () => {
@@ -97,7 +97,7 @@ describe("BotQuickSwitch", () => {
             props: {
                 contacts: CONTACTS,
                 currentKey: "nbook.bots/lyra",
-                containerWidth: 480,
+                containerWidth: 560,
                 label: "高频搭子快切",
             },
             attachTo: document.body,

@@ -1230,6 +1230,14 @@ describe("原因按请求号对应，错误块写原因（输出 18）", () => {
         expect(lastError(pathOf(erroredRun("network", {status: 503})))).toMatchObject({message: {key: "harness.causeLine.overloaded", params: {status: 503}}, retryable: true});
     });
 
+    test("错误块带失败请求的技术细节（状态码、第几次请求、服务商原文）；回复带它实际用的思考档，没记的不带", () => {
+        const events = [runStarted("r"), turnStarted(), modelStarted(4), failed(4, "provider", {status: 400, message: "invalid argument"}), turnEnded("error"), runEnded("error", "r", {kind: "provider"})];
+        expect(lastError(pathOf(events))).toMatchObject({detail: {status: 400, request: 4, message: "invalid argument"}});
+        const withEffort = answered(2);
+        const transcript = pathOf([answered(1), {...withEffort, data: {...withEffort.data, effort: "high"}}]);
+        expect(assistants(transcript.messages()).map((message) => message.effort)).toEqual([undefined, "high"]);
+    });
+
     test("运行 A 以 503 收口、运行 B 以不经过对话请求的 network 码出错：B 读不到 A 的 503", () => {
         const second = [runStarted("r2"), turnStarted(), turnEnded("error"), runEnded("error", "r2", {kind: "network"})];
         const transcript = pathOf([...erroredRun("network", {status: 503}), ...second]);

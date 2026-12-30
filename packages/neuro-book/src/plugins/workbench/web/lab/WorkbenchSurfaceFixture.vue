@@ -53,7 +53,7 @@ import WorkbenchIdeSessionsFixture from "./WorkbenchIdeSessionsFixture.vue";
 import WorkbenchTopbarPlanAFixture from "./WorkbenchTopbarPlanAFixture.vue";
 
 const props = defineProps<LabFixtureProps>();
-const isIdeRightIa = computed(() => props.scene === "ide-right-ia" || props.scene === "ide-right-ia-english");
+const isIdeRightIa = computed(() => props.scene === "ide-right-ia" || props.scene === "ide-right-ia-english" || props.scene.startsWith("ide-classic-chat"));
 const isTopbarPlanA = computed(() => props.scene.startsWith("scene-topbar-plan-a"));
 
 const VIEWS = [
