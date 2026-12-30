@@ -555,7 +555,8 @@ const confirmDelete = async (): Promise<string | null> => {
 
 <style scoped>
 .sp {
-    background: var(--bg-main);
+    min-height: 100%;
+    background: var(--panel-surface);
 }
 /* 因果景里：岛头不动，表格在自己的纸里滚，列表在下面整块滚 */
 .sp.is-hub {

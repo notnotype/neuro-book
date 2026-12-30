@@ -1320,11 +1320,7 @@ defineExpose({
     justify-content: space-between;
     gap: 6px;
     padding: 8px 12px;
-    background-color: var(--bg-main);
-    background-image: linear-gradient(
-        color-mix(in srgb, var(--bg-panel) 28%, transparent),
-        color-mix(in srgb, var(--bg-panel) 28%, transparent)
-    );
+    background-color: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
     border-right: var(--border-w) solid var(--divider);
     border-bottom: var(--border-w) solid var(--divider);
     user-select: none;
@@ -1345,11 +1341,7 @@ defineExpose({
     position: sticky;
     top: 0;
     z-index: 12;
-    background-color: var(--bg-main);
-    background-image: linear-gradient(
-        color-mix(in srgb, var(--bg-panel) 28%, transparent),
-        color-mix(in srgb, var(--bg-panel) 28%, transparent)
-    );
+    background-color: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
     border-bottom: var(--border-w) solid var(--divider);
 }
 
@@ -1364,11 +1356,7 @@ defineExpose({
     gap: 2px;
     min-width: 0;
     padding: 5px 6px 6px 8px;
-    background-color: var(--bg-main);
-    background-image: linear-gradient(
-        color-mix(in srgb, var(--bg-panel) 28%, transparent),
-        color-mix(in srgb, var(--bg-panel) 28%, transparent)
-    );
+    background-color: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
     border-bottom: var(--border-w) solid var(--divider);
     outline: none;
     cursor: pointer;
@@ -1415,7 +1403,7 @@ defineExpose({
 }
 
 .sbahl-ch-head.is-drop-target {
-    background-color: var(--bg-main);
+    background-color: var(--panel-surface);
     background-image: linear-gradient(var(--drop-area-fill), var(--drop-area-fill));
     border-bottom-color: var(--drop-area-border);
 }
@@ -1597,7 +1585,7 @@ defineExpose({
     position: sticky;
     top: 0;
     z-index: 12;
-    background: color-mix(in srgb, var(--bg-main) 96%, var(--bg-panel));
+    background: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
     border-bottom: var(--border-w) solid var(--divider);
 }
 
@@ -1627,11 +1615,7 @@ defineExpose({
     justify-content: space-between;
     gap: 2px;
     padding: 8px 4px 8px 8px;
-    background-color: var(--bg-main);
-    background-image: linear-gradient(
-        color-mix(in srgb, var(--bg-panel) 28%, transparent),
-        color-mix(in srgb, var(--bg-panel) 28%, transparent)
-    );
+    background-color: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
     border-right: var(--border-w) solid var(--divider);
     border-bottom: var(--border-w) solid var(--divider);
     transition: background-color var(--motion-fast) var(--ease-layout);

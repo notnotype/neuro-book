@@ -525,9 +525,12 @@ const filteredPovs = computed(() => {
     width: 100%;
     height: 100%;
     min-height: 0;
-    background: var(--sidebar-surface, var(--bg-panel));
+    background: color-mix(in srgb, var(--bg-subtle) 42%, var(--panel-surface));
     border-left: 1px solid var(--divider);
     overflow: hidden;
+}
+:root[data-nb-appearance="dark"] .sbas {
+    background: color-mix(in srgb, var(--bg-sidebar) 50%, var(--panel-surface));
 }
 .sbas-split {
     flex: 1 1 auto;
@@ -552,7 +555,7 @@ const filteredPovs = computed(() => {
     min-height: 34px;
     padding: 4px 8px 4px 4px;
     border-bottom: 1px solid var(--divider);
-    background: var(--sidebar-surface, var(--bg-panel));
+    background: transparent;
 }
 .sbas-sec-toggle {
     flex: 1 1 auto;

@@ -15,7 +15,7 @@
 - 年历：同一条年，下面一月一张小月历（`CalendarAlmanac`）。
 - 原始 JSON：浮起纸卡里的三项合并 JSON。
 
-整页铺在案台底色（`--bg-main`）上，各功能模块各自浮起为纸卡（`--paper-surface`）。容器不到 560 像素时三种看法自己占第二行。模板那一架（`CalendarStarter`）在最上面展开，下面照样能改；面板与抽屉展开收起消费 `nb-ui-expand` 过渡，按钮悬停与展开图标旋转消费 `--motion-fast` 与 `--ease-layout`。
+整页铺在洁净纸面（`--panel-surface`）上，与编辑区活动标签页零断层衔接，各功能模块各自浮起为温润微底纸卡（`.cal-card`）。容器不到 560 像素时三种看法自己占第二行。模板那一架（`CalendarStarter`）在最上面展开，下面照样能改；面板与抽屉展开收起消费 `nb-ui-expand` 过渡，按钮悬停与展开图标旋转消费 `--motion-fast` 与 `--ease-layout`。
 
 ## 状态与交互
 

@@ -5044,8 +5044,8 @@ function onChapterHeadClick(chapterId: string) {
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    /* 亮色：画布是纸面，章列深一档，拍卡回到纸面。暗色只往亮里叠：画布最暗，章列、拍卡依次亮起来。穿线与视角轨的描边取同一个底色。 */
-    --sba-canvas: var(--bg-panel);
+    /* 画布统一消费与编辑区正文一致的洁净纸面（--panel-surface），章列微沉一档，拍卡在列内清晰浮出；穿线与视角轨描边取同一个底色。 */
+    --sba-canvas: var(--panel-surface);
     /* 写到的那一章用朱砂，口径同节奏带与伏笔脉络轴。 */
     --sba-now: var(--status-danger);
     background: var(--sba-canvas);
@@ -5054,9 +5054,6 @@ function onChapterHeadClick(chapterId: string) {
 }
 .sba:focus {
     outline: none;
-}
-:root[data-nb-appearance="dark"] .sba {
-    --sba-canvas: var(--bg-main);
 }
 /* 挂载时才量得到宽度、定下侧栏开不开；那一次直接就位，不播收起的过渡。 */
 .sba[data-ba-ready="false"] {
@@ -5073,7 +5070,7 @@ function onChapterHeadClick(chapterId: string) {
     height: 44px;
     padding: 0 12px;
     overflow: hidden;
-    background: var(--shell-tool-surface, var(--bg-panel));
+    background: var(--panel-surface);
     border-bottom: var(--border-w) solid var(--divider);
     z-index: 10;
 }
@@ -5325,9 +5322,9 @@ function onChapterHeadClick(chapterId: string) {
     min-width: 0;
     overflow: hidden;
 }
-/* 侧栏里的拍行是纸面，底比它深一档。 */
+/* 侧栏贴着纸面，靠细线与微温底区分。 */
 .sba-side-pane {
-    background: var(--bg-main);
+    background: var(--panel-surface);
 }
 .sba-island-side {
     height: 100%;
@@ -5367,13 +5364,16 @@ function onChapterHeadClick(chapterId: string) {
     display: flex;
     flex-direction: column;
     contain: layout style;
-    background: var(--bg-subtle);
+    background: color-mix(in srgb, var(--bg-subtle) 64%, var(--panel-surface));
     border: 1px solid var(--border-color);
     border-radius: var(--radius-panel);
     transition:
         border-color var(--motion-fast) var(--ease-layout),
         box-shadow var(--motion-fast) var(--ease-layout),
         background-color var(--motion-fast) var(--ease-layout);
+}
+:root[data-nb-appearance="dark"] .sba-h-col {
+    background: color-mix(in srgb, var(--bg-sidebar) 76%, var(--panel-surface));
 }
 /* 整章选中覆层常驻以平滑过渡；列身不设 overflow:hidden，免得描边与键盘光晕在圆角处被裁 */
 .sba-h-col::after,
