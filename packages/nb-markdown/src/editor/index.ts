@@ -16,6 +16,7 @@ export {addBlockComment, canCommentBlockAt, commentsAt, commentsAtPos, commentsE
 export type {CommentInfo, CommentRef} from "./comments";
 export {clearFind, FIND_CLASS, FIND_CURRENT_CLASS, findState, moveFind, placeCaretAtFound, replaceAllFound, replaceFound, selectFound, setFind} from "./find";
 export type {FindMatch, FindState} from "./find";
+export {PARAGRAPH_HERE_CLASS, PARAGRAPH_NEAR_CLASS, setParagraphFocus} from "./paragraph-focus";
 export {holdBlock, holdCaret, holdSelection, releaseSelection} from "./held-selection";
 export {applyInlineDraft, closeInlineDraft, DRAFT_ATOM, inlineDraft, inlineDraftSource, openInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
 export type {InlineDraftKind, InlineDraftLabels, InlineDraftSource, InlineDraftView} from "./inline-draft";

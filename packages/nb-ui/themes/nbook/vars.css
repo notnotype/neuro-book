@@ -340,6 +340,13 @@
     --shell-gap: 5px;
     --shell-gap-block: 0px;
     --shell-ground: var(--bg-main);
+    /* 禅模式：只剩一张纸时桌面占大半个窗口，比平时的窗体底再沉一点；纸比面板暗一点点，长时间看不刺眼（w00076 t21 定稿）。 */
+    --zen-desk: #e5e0d5;
+    --zen-paper: #faf7f0;
+    --zen-sheet-shadow:
+        0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 2px 6px color-mix(in srgb, var(--shadow-color) 4%, transparent),
+        0 18px 48px -18px color-mix(in srgb, var(--shadow-color) 14%, transparent);
     --shell-tool-surface: var(--bg-sidebar);
     --shell-card-radius: 12px;
     --shell-card-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
@@ -448,6 +455,12 @@
  * 并且排在它后面。文件末尾那三个块就是这么写的，理由见那里。
  */
 :root[data-nb-theme="nbook"][data-nb-appearance="dark"] {
+    --zen-desk: #141210;
+    --zen-paper: #211e1b;
+    --zen-sheet-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 5%, transparent),
+        0 4px 12px color-mix(in srgb, var(--shadow-color) 32%, transparent),
+        0 24px 60px -16px color-mix(in srgb, var(--shadow-color) 56%, transparent);
     --shell-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 6%, transparent);
     /* 暗色的窗体底已经很暗：投影要重才看得见；次要的字不用再提亮，淡一档仍够对比。 */
     --shell-island-shadow:

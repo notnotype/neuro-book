@@ -232,6 +232,25 @@ export interface EditorMarginSheet {
 }
 export const editorMarginSheetKey: InjectionKey<Readonly<Ref<EditorMarginSheet | null>>> = Symbol("nbook.editor/margin-sheet");
 
+/**
+ * 禅模式（docs/specs/ui/workbench-shell.md）里稿纸的样子：编辑器区把工作台的 `context.zen` 原样注入，Markdown 控件按它换纸。
+ * 不在禅模式里是 null。控件要在它变的那一刻同步量位置，所以一路传的是同一个 ref，不经组件属性。
+ */
+export interface EditorZen {
+    /** 纸的宽窄，与平时的“正文行宽”分开记。 */
+    readonly paper: "narrow" | "standard" | "wide";
+    readonly focusParagraph: boolean;
+    readonly centerLine: boolean;
+    /**
+     * 暂时不画正文里的全部标记（批注，以及别的插件画在正文上的名字、对话、行下提醒）：控件根上有 `data-marks-hidden`，
+     * 画标记的样式按它收起，字一个不动。
+     */
+    readonly marksHidden: boolean;
+    /** 平时稿面顶边离窗口顶多少像素：禅模式的纸从窗口顶开始，上面多留这么多，同一个滚动位置上每一行仍在原处。 */
+    readonly lead: number;
+}
+export const editorZenKey: InjectionKey<Readonly<Ref<EditorZen | null>>> = Symbol("nbook.editor/zen");
+
 /** 稿面右缘被场景里别的东西占着（右岛、薄纸、展开的搭子）：控件自己的页边先不画，占着的收起后照原样回来。没有注入时按没占。 */
 export const editorEdgeTakenKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("nbook.editor/edge-taken");
 
@@ -556,6 +575,13 @@ export interface EditorControlHandle {
     };
     /** 把光标放到文档末尾并聚焦（继续写作，输出 29）。 */
     revealEnd?(): void;
+    /** 作者刚才真正输入的位置（点过、看过的不算）；只有 Markdown 控件记着。 */
+    readonly writing?: {
+        /** 这个文档里打过字。 */
+        readonly known: Readonly<Ref<boolean>>;
+        /** 光标放回那里并滚过去。 */
+        reveal(): void;
+    };
     /** 定位到源码 UTF-16 半开区间对应的正文位置并聚焦（全书查找跳章，输出 81）。 */
     revealHit?(target: Omit<EditorHitReveal, "kind">): void;
     /** 状态栏的编辑器状态条目显示的一行（输出 42）；没有为 null。 */
