@@ -188,6 +188,20 @@ describe("单树非破坏场景投影", () => {
         expect(regionIn(move("nbook.canon.pending", "sidebar"), CANON_SCENE_ID, "nbook.canon.pending", {panelOpen: {[CANON_SCENE_ID]: true}})).toBe("panel");
     });
 
+    it("IDE 里浮着的按需视图在场景里画成轻浮窗时（窄屏或改为浮窗），它的浮动窗原样留着", () => {
+        const floated = floatTab(makeProductDoc(), {tab: "view:nbook.plot.chapter-cheat", rect: {x: 40, y: 40, width: 300, height: 400}}, createLayoutPolicy());
+        const opened = floated.ok ? floated : openNewViewSection(makeProductDoc(), "nbook.plot.chapter-cheat", "sidebar", "view:nbook.plot.chapter-cheat", PRODUCT_VIEWS);
+        if (!opened.ok) throw new Error(opened.message);
+        const float = floated.ok ? floated : floatTab(opened.doc, {tab: "view:nbook.plot.chapter-cheat", rect: {x: 40, y: 40, width: 300, height: 400}}, createLayoutPolicy());
+        if (!float.ok) throw new Error(float.message);
+        const open = {...BASE_EPHEMERAL, auxView: {[WRITING_SCENE_ID]: "nbook.plot.chapter-cheat"}};
+        for (const [ephemeral, width] of [[open, 500], [{...open, auxFloating: {[WRITING_SCENE_ID]: true}}, 1600]] as const) {
+            const projected = projectSceneLayout(float.doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral}, width, PRODUCT_VIEWS);
+            expect(projected.doc.floats).toEqual(float.doc.floats);
+            expect(findTab(projected.doc, "view:nbook.plot.chapter-cheat")).toEqual(findTab(float.doc, "view:nbook.plot.chapter-cheat"));
+        }
+    });
+
     it("右侧视图画成轻浮窗：右栏收着、不留窄轨，正文不让宽；窄屏不管选没选浮窗都这样", () => {
         const doc = makeProductDoc();
         const cheat = "nbook.plot.chapter-cheat";

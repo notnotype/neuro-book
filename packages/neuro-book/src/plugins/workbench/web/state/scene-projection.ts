@@ -111,9 +111,14 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     // 4. 右栏（Agent 呈现：floating / stage / docked）。floating 只把消息视图拿出右栏，右栏本身留给按需打开的视图：没有打开时整个收着。
     const agentMode = decl.agentMode ?? "floating";
     const requestedAuxView = sceneAuxView(scene, ephemeral);
-    if (requestedAuxView !== null) borrow(requestedAuxView, "auxiliarybar");
+    const auxFloat = sceneAuxFloat(scene, ephemeral, viewportWidth);
+    if (requestedAuxView !== null) {
+        const at = findTab(next, viewKey(requestedAuxView));
+        // 要画成轻浮窗、而它在 IDE 里本来就浮着：外壳不再另画一层，那个浮动窗要原样留着。别的情况轻浮窗的内容也来自右栏这一节。
+        if (auxFloat === null || at === null || !isFloating(next, at.panel)) borrow(requestedAuxView, "auxiliarybar");
+    }
     // 画成轻浮窗时视图由外壳另外画（`WorkbenchSceneFloat`），右栏照收着的画。
-    const auxView = sceneAuxFloat(scene, ephemeral, viewportWidth) === null ? requestedAuxView : null;
+    const auxView = auxFloat === null ? requestedAuxView : null;
     const auxSection = auxView === null ? undefined : regionSections(next, "auxiliarybar").find((section) => section.viewId === auxView);
     const auxAnchor = regionAnchor(next, "auxiliarybar");
     if (auxAnchor !== null) {
