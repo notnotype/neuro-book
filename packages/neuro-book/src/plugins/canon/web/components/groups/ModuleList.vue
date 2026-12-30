@@ -357,6 +357,14 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
     display: flex;
     justify-content: flex-end;
 }
+/* 窄了两边没有空地，悬停的底色不再往外伸，否则整页横着能滚 6 像素。 */
+@container (max-width: 640px) {
+    .module-list__rel-head,
+    .module-list__rel-row {
+        padding-inline: 0;
+        margin-inline: 0;
+    }
+}
 @container (max-width: 480px) {
     .module-list__rel-head {
         display: none;
