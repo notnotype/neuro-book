@@ -1,0 +1,45 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "left-sidebar-craft-r3",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "左侧栏三大视图唯一融合定稿 R3（方向甲主骨架 + 方向乙交互 · Sonnet 三轮审过）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "a5a94f9a186361e2949b74c5da2c3358d06bdd441b24688153cf4112091f129b",
+    "files": [
+        "index.html",
+        "r3/index.html"
+    ],
+    "questions": [
+        {
+            "id": "t05-sidebar-craft-r3-approve",
+            "type": "single",
+            "label": "左侧栏三大视图唯一融合定稿 R3（方向甲主骨架 + 方向乙创意交互，已通过 Sonnet 5.6 独立审查）：是否批准进入真机实装？",
+            "options": [
+                {
+                    "value": "approve",
+                    "label": "定稿通过！按这一版进入真机实装（连同全局思源黑体字体顺序一并落盘）"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体满意，局部微调后再进真机（在附言写要改哪几处）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "approve"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-30T13:28:24.203Z"
+}
