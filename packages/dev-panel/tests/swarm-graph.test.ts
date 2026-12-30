@@ -4,6 +4,7 @@ import type {SwarmApiStateData} from "../src/web/host/swarm.js";
 import {
     buildSwarmLiveGraph,
     computeGraphFocusSets,
+    formatAgentRunnerLabel,
     type SwarmGraphLayout,
 } from "../src/web/host/swarm-graph.js";
 import type {LiveAgent, NowData, OverviewWork, RecordedValue} from "../src/web/host/types.js";
@@ -971,5 +972,113 @@ describe("SwarmLiveGraph 四层裂变几何与分组引擎", () => {
         expect(dualSwarmLayout.placedNodes.has("w00088-second-swarm::S1-Writing")).toBe(true);
         expect(dualSwarmLayout.placedSquads.some((s) => s.id === "w00076-ui-fidelity-and-ux-overhaul::T1-writing")).toBe(true);
         expect(dualSwarmLayout.placedSquads.some((s) => s.id === "w00088-second-swarm::T1-writing")).toBe(true);
+    });
+
+    test("在动分组确定性置顶 + 已完工分组柔和退后折叠 + 模型/运行器格式化 + 零「未经调度」黑话残留", () => {
+        // 1) 模型/运行器短标格式化与缺失回退
+        expect(formatAgentRunnerLabel("antigravity", "gemini-4-carbon")).toBe("Gemini Carbon");
+        expect(formatAgentRunnerLabel("claude", "claude-sonnet-5-6")).toBe("Claude Sonnet 5.6");
+        expect(formatAgentRunnerLabel("claude", "claude-opus-5-6")).toBe("Claude Opus 5.6");
+        expect(formatAgentRunnerLabel("antigravity", null)).toBe("Antigravity");
+        expect(formatAgentRunnerLabel("claude", undefined)).toBe("Claude");
+        expect(formatAgentRunnerLabel("codex", "")).toBe("Codex");
+
+        // 2) 构造 T0..T2 均已完工、唯有最末战队 T3 有 1 席实时在动代理的单项目图谱
+        const baseSwarm = makeSwarmFixture();
+        const completedSwarm: SwarmApiStateData = {
+            ...baseSwarm,
+            snapshot: {
+                ...baseSwarm.snapshot,
+                lifecyclePhase: "completed",
+                handoffSlices: [],
+                nodes: baseSwarm.snapshot.nodes.map((n) => ({
+                    ...n,
+                    executionStatus: "completed",
+                    integrationStatus: "merged",
+                    blockedReasons: [],
+                })),
+            },
+        };
+        const liveInLastTeam = makeLiveAgent("ag-last-team", {
+            agentType: "antigravity",
+            model: "gemini-4-carbon",
+            title: "Stage 2 真机实装：左侧剧情与设定条",
+            action: "在读 panel-metrics.css",
+            runningMinutes: 14,
+            quietMinutes: 0,
+            workId: "w00076-ui-fidelity-and-ux-overhaul",
+            swarmWorkId: "w00076-ui-fidelity-and-ux-overhaul",
+            nodeId: "S6-Search",
+            rule: "swarm",
+            checkoutRoot: "/repo/.worktree/w76-t05-left-story-s02",
+        });
+        const layout = buildSwarmLiveGraph({
+            scope: {kind: "work", workId: "w00076-ui-fidelity-and-ux-overhaul"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [liveInLastTeam],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmData: completedSwarm,
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(layout);
+
+        // T3-explore（原本在拓扑最末行）因拥有在动代理，自动置顶为第 1 个分组！
+        expect(layout.placedSquads[0]!.id).toBe("T3-explore");
+        expect(layout.placedSquads[0]!.activeCount).toBe(1);
+        expect(layout.placedSquads[0]!.receded).toBe(false);
+
+        // 其余 T0/T1/T2 纯已完工分组自动退后半阶并收紧为单行摘要（48px）
+        const recededSquads = layout.placedSquads.slice(1);
+        expect(recededSquads.length).toBe(3);
+        for (const sq of recededSquads) {
+            expect(sq.receded).toBe(true);
+            expect(sq.folded).toBe(true);
+            expect(sq.h).toBe(48);
+            expect(sq.squad.foldedCompletedCount).toBeGreaterThan(0);
+        }
+
+        // 展开某个已完工分组后，节点恢复呈现且 0 重叠
+        const expandedOne = buildSwarmLiveGraph({
+            scope: {kind: "work", workId: "w00076-ui-fidelity-and-ux-overhaul"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [liveInLastTeam],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmData: completedSwarm,
+            expandedSquadIds: new Set(["T1-writing"]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(expandedOne);
+        expect(expandedOne.placedNodes.has("S1-Writing")).toBe(true);
+
+        // 顶部直达条数据含完整模型短标、动作与已跑时长；整图零「未经调度」黑话
+        expect(layout.activeAgents).toHaveLength(1);
+        expect(layout.activeAgents[0]).toMatchObject({
+            nodeId: "S6-Search",
+            runnerLabel: "Gemini Carbon",
+            actionText: "在读 panel-metrics.css",
+            elapsedText: "已跑 14m",
+        });
+        expect(JSON.stringify(layout.nodeList)).not.toContain("未经调度");
+        expect(JSON.stringify(layout.placedSquads)).not.toContain("未经调度");
     });
 });

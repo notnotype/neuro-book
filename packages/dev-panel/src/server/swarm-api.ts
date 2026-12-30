@@ -180,16 +180,21 @@ function isRegularFile(path: string): boolean {
     }
 }
 
-function candidateConfigRoots(state: PanelState, workId: string, preferredRoot?: string | null): string[] {
+/**
+ * 解析读取 `.agents/works/<workId>/swarm/` 配置包的候选根目录优先级：
+ * 显式 `preferredRoot` > 主工作区 `mainRoot`（`master` 单一真相源）> `callerRoot` > `knownWork?.checkout` > 其余非 prunable checkouts。
+ * 绝不让过期的孤枝工作树（如旧分支上的陈旧 state.json）覆盖主工作区已更新的账本。
+ */
+export function candidateConfigRoots(state: PanelState, workId: string, preferredRoot?: string | null): string[] {
     const roots: string[] = [];
     const push = (root: string | null | undefined) => {
         if (root && !roots.includes(root)) roots.push(root);
     };
     push(preferredRoot);
+    push(state.context.mainRoot);
+    push(state.context.callerRoot);
     const knownWork = state.records.part.value?.records.works.find((w) => w.workId === workId);
     push(knownWork?.checkout);
-    push(state.context.callerRoot);
-    push(state.context.mainRoot);
     for (const checkout of state.checkouts) {
         if (!checkout.prunable) push(checkout.root);
     }
@@ -723,15 +728,22 @@ function buildStandbySnapshot(options: {
         : (seedState?.cockpit.quotas ?? []).map((q) => ({...q, stale: true, status: "unknown"}));
 
     if (seedState) {
+        const isTerminalPhase = seedState.lifecyclePhase === "completed" || seedState.lifecyclePhase === "aborted";
+        const effectiveSlices = seedState.handoffSlices;
+        const computedNeedsOwner = isTerminalPhase
+            ? 0
+            : seedState.nodes.filter((node) => isSwarmNodeWaitingForOwner(node, effectiveSlices)).length;
         return {
             ...seedState,
             cockpit: {
                 ...seedState.cockpit,
                 agents: {
                     ...seedState.cockpit.agents,
-                    needsOwner: seedState.nodes.filter((node) => isSwarmNodeWaitingForOwner(node, seedState.handoffSlices)).length,
+                    active: isTerminalPhase ? 0 : seedState.cockpit.agents.active,
+                    externalObserved: isTerminalPhase ? 0 : seedState.cockpit.agents.externalObserved,
+                    needsOwner: computedNeedsOwner,
                     effectiveCap: gateA.effectiveCap,
-                    availableForNewDispatch: gateA.availableForNewDispatch,
+                    availableForNewDispatch: isTerminalPhase ? 0 : gateA.availableForNewDispatch,
                 },
                 hostTelemetry: {
                     ...telemetry,
@@ -741,6 +753,7 @@ function buildStandbySnapshot(options: {
             },
             nodes: seedState.nodes.map((node) => ({
                 ...node,
+                blockedReasons: isTerminalPhase ? [] : node.blockedReasons,
                 visualEvidence: node.visualEvidence
                     ? {
                         ...node.visualEvidence,
@@ -988,8 +1001,8 @@ function standbyOwnerNodes(topology: SwarmTopology): Array<OwnerWaitNode & {titl
  */
 export function listSwarmAttributionSlices(state: PanelState): AttributionSlice[] {
     return (state.records.part.value?.records.works ?? []).flatMap((work) => {
-        if (!hasSwarmConfig(state, work.workId, work.checkout)) return [];
-        const bundle = loadConfigBundle(state, work.workId, work.checkout);
+        if (!hasSwarmConfig(state, work.workId)) return [];
+        const bundle = loadConfigBundle(state, work.workId);
         const slices = bundle?.seedState?.handoffSlices ?? bundle?.topology.handoffSlices;
         // 配置是手写的，形状不对时这个蜂群不参与归属，不让整页出错。
         if (!Array.isArray(slices)) return [];
@@ -1233,8 +1246,8 @@ export function listSwarmSummaries(state: PanelState, env: NodeJS.ProcessEnv): S
     const items: Array<{summary: SwarmSummary; index: number}> = [];
     for (let i = 0; i < works.length; i += 1) {
         const work = works[i]!;
-        if (!hasSwarmConfig(state, work.workId, work.checkout)) continue;
-        const summary = summarizeSwarm(state, env, work.workId, work.checkout);
+        if (!hasSwarmConfig(state, work.workId)) continue;
+        const summary = summarizeSwarm(state, env, work.workId);
         if (summary) items.push({summary, index: i});
     }
     items.sort((left, right) => {

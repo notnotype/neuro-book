@@ -592,4 +592,146 @@ describe("此刻页（默认活态图谱 + 无遮罩 L2 监视窗 + 清单视图
         expect(host.querySelector('[data-live-agent-detail="a"]')).toBeNull();
         expect(host.textContent).not.toContain("甲的输出");
     });
+
+    test("顶部「此刻在动」实时直达条：0 席在动时自动收隐不占位", async () => {
+        const emptyHost = await mountNow(nowData({}));
+        expect(emptyHost.querySelector('[data-testid="swarm-active-strip"]')).toBeNull();
+    });
+
+    test("顶部「此刻在动 N 席」实时直达条：有在动显模型短标且点卡展开 L2、单项目显示跨项目直达链接且零「未经调度」", async () => {
+        // 全仓 2 席在动（1 席在 w00076、1 席在 w00074），其中 1 席携带 model 字段、1 席回退 agentType
+        const w76Id = "w00076-ui-fidelity-and-ux-overhaul";
+        const w74Id = "w00074-external-agent-sessions";
+        const agW76: LiveAgent = {
+            ...agent("s-w76"),
+            agentType: "antigravity",
+            model: "gemini-4-carbon",
+            title: "Stage 2 真机实装：左侧剧情与设定条",
+            action: "在读 panel-metrics.css",
+            runningMinutes: 14,
+            workId: w76Id,
+            checkoutRoot: "/repo/.worktree/w76-t05-left-story-s02",
+        };
+        const agW74: LiveAgent = {
+            ...agent("s-w74"),
+            agentType: "claude",
+            model: null,
+            title: "外接 Agent 会话融合",
+            action: "在改 session-panel.vue",
+            runningMinutes: 6,
+            workId: w74Id,
+            checkoutRoot: "/repo/.worktree/w74-t03-star",
+        };
+        const w76State = {
+            workId: w76Id,
+            source: "standby-config",
+            snapshot: {
+                runId: "run-w76-strip",
+                stateRevision: 1,
+                updatedAt: "2026-12-30T02:51:00.000Z",
+                lifecyclePhase: "completed",
+                title: "UI 还原蜂群",
+                integrationBranch: {name: "integration/w76", headSha: "e30b27df", mergedNodeIds: ["S1-Writing"], mergeQueue: []},
+                nodes: [],
+                handoffSlices: [],
+                notifications: [],
+                changeRequests: [],
+                ownerCommands: [],
+                recentEvents: [],
+                cockpit: {
+                    agents: {active: 0, effectiveCap: 4, hardCap: 16, needsOwner: 0},
+                    budget: {availableCalls: 242, totalCalls: 256, auditBudget: {available: 14, allocated: 14}},
+                    hostTelemetry: {limitingGate: "none", cpuCores: 8, availableMemoryGiB: 7, totalMemoryGiB: 15, load1m: 1, swapUsedGiB: 0, swapTotalGiB: 8, swapGrowthMiBPerMin: 0},
+                    quotas: [],
+                    permits: {buildTypecheck: {inUse: 0, limit: 1}, browserPreview: {inUse: 0, limit: 1}},
+                },
+            },
+            topology: {
+                swarmId: "w76",
+                topologyRevision: 2,
+                title: "UI 还原蜂群",
+                description: null,
+                integrationBranch: "integration/w76",
+                integrationWorktreeName: null,
+                workRef: {system: "nbdev", workId: w76Id},
+                organization: {
+                    owner: {label: "主人"},
+                    l0Chief: {name: "Chief"},
+                    auditGroup: {teamId: "C-Audit", name: "独立验收", subBudget: {allocatedCalls: 14, maxParallelAgents: 2}},
+                    l1DomainTeams: [],
+                    mergeTrain: {mode: "single-channel", gate1: {name: "G1"}, gate2: {name: "G2"}},
+                },
+                ownershipPolicy: {pathSyntax: "exact-or-dir-glob", appendSerializedPaths: [], tier0OnlyPaths: [], frozenOverlapGrants: []},
+                nodes: [],
+            },
+            policy: {activeMode: "normal", modes: {}},
+            evidenceUrls: {references: {}, captures: {}, captureCategories: {}},
+            changeRequestDetails: [],
+        };
+
+        ctx.env.respond((call) => {
+            if (call.url === `/api/swarm/${w76Id}/state`) return {data: w76State};
+            return undefined;
+        });
+
+        const host = await mountNow(nowData({
+            workingNow: [agW76, agW74],
+            swarms: [{
+                workId: w76Id,
+                workNumber: "w00076",
+                title: "UI 还原蜂群",
+                lifecyclePhase: "completed",
+                source: "standby-config",
+                isolatedWritable: true,
+                activeAgents: 0,
+                externalObserved: 0,
+                hardCap: 16,
+                totalNodes: 0,
+                mergedNodes: 0,
+                trainTotal: 0,
+                deliveredNodes: 0,
+                budgetAvailable: 242,
+                budgetTotal: 256,
+                readyCrCount: 0,
+                auditCrCount: 0,
+                needsOwnerCount: 0,
+                ownerItems: [],
+                awaitingFinalMerge: false,
+                updatedAt: "2026-12-30T02:51:00.000Z",
+                liveAgentCount: 1,
+            }],
+        }));
+
+        const strip = host.querySelector('[data-testid="swarm-active-strip"]');
+        expect(strip).not.toBeNull();
+        expect(strip!.textContent).toContain("此刻在动 2 席");
+        expect(strip!.textContent).toContain("Gemini Carbon");
+        expect(strip!.textContent).toContain("Claude");
+        expect(strip!.textContent).toContain("在读 panel-metrics.css");
+        expect(host.textContent).not.toContain("未经调度");
+
+        // 点击直达条中的活跃卡，展开右侧 L2 实况监视窗并高亮对应按钮
+        const cardBtn = host.querySelector<HTMLButtonElement>('[data-active-strip-node="agent:s-w76"]')!;
+        expect(cardBtn).not.toBeNull();
+        cardBtn.click();
+        await nextTick();
+        expect(cardBtn.getAttribute("aria-pressed")).toBe("true");
+        expect(host.querySelector('[data-testid="swarm-live-inspector"]')?.getAttribute("data-open")).toBe("true");
+        expect(host.querySelector('[data-testid="swarm-l2-title"]')?.textContent).toContain("Stage 2 真机实装");
+        expect(host.querySelector('[data-testid="swarm-l2-runner"]')?.textContent?.trim()).toBe("Gemini Carbon");
+
+        // 切到单项目 w00076 编排全景：直达条展示本项目的 1 席在动 + 右端温和提示「另有 1 席在其他项目 · 去看此刻 →」
+        host.querySelector<HTMLButtonElement>('[data-testid="now-view-swarm-w00076"]')!.click();
+        await waitUntil(
+            "单项目编排全景直达条展示跨项目提示",
+            () => host.querySelector('[data-testid="swarm-active-strip-other"]') !== null,
+            {timeoutMs: 3_000},
+        );
+        const otherLink = host.querySelector<HTMLAnchorElement>('[data-testid="swarm-active-strip-other"]')!;
+        expect(otherLink.textContent).toContain("另有 1 席在其他项目");
+        expect(otherLink.textContent).toContain("去看此刻");
+        otherLink.click();
+        await nextTick();
+        expect(host.querySelector('[data-testid="swarm-active-strip-count"]')?.textContent).toContain("此刻在动 2 席");
+    });
 });

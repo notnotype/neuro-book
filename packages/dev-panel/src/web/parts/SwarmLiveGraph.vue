@@ -44,11 +44,13 @@ const panX = ref(16);
 const panY = ref(16);
 const isPanning = ref(false);
 const isMovingViewport = ref(false);
+const isSmoothCentering = ref(false);
 const hoveredId = ref<string | null>(null);
 const brokenThumbs = ref<Record<string, boolean>>({});
 const hasFittedOnce = ref(false);
 
 let settleWillChangeTimer: ReturnType<typeof setTimeout> | null = null;
+let smoothCenterTimer: ReturnType<typeof setTimeout> | null = null;
 let suppressHoverTimer: ReturnType<typeof setTimeout> | null = null;
 let resizeObserver: ResizeObserver | null = null;
 let suppressHoverUntilPointerMove = false;
@@ -89,7 +91,9 @@ function fitAndCenter(resetUserZoom = false): void {
         userZoom.value = null;
         userMovedViewport.value = false;
         pendingRevealId = null;
+        pendingCenterId = null;
     }
+    isSmoothCentering.value = false;
     const el = viewportEl.value;
     if (!el) return;
     const vw = el.clientWidth;
@@ -104,6 +108,47 @@ function fitAndCenter(resetUserZoom = false): void {
     panX.value = snapToDpr((vw - props.layout.worldW * nextZoom) / 2);
     panY.value = snapToDpr(Math.max(10, (vh - 36 - props.layout.worldH * nextZoom) / 2));
     hasFittedOnce.value = true;
+}
+
+/** 将指定节点或专家团丝滑居中至画布视口中央（用于点击顶部在动代理直达条定位）。 */
+function centerTarget(targetId: string | null, animate = true): void {
+    if (!targetId) return;
+    const el = viewportEl.value;
+    if (!el) return;
+    const vw = el.clientWidth;
+    const vh = el.clientHeight;
+    if (vw <= 0 || vh <= 0) return;
+
+    let box: {x: number; y: number; w: number; h: number} | undefined = props.layout.placedNodes.get(targetId);
+    if (!box && targetId.startsWith("squad:")) {
+        const sqId = targetId.slice(6);
+        box = props.layout.placedSquads.find((s) => s.id === sqId);
+    }
+    if (!box) return;
+
+    userMovedViewport.value = true;
+    pendingCenterId = targetId;
+    pendingRevealId = null;
+
+    const nextZoom = Math.max(zoom.value, 0.92);
+    if (nextZoom !== zoom.value) {
+        zoom.value = clampZoom(nextZoom);
+        userZoom.value = zoom.value;
+    }
+    const z = zoom.value;
+    const targetPanX = snapToDpr(vw / 2 - (box.x + box.w / 2) * z);
+    const targetPanY = snapToDpr(Math.max(24, (vh - 36) / 2 - (box.y + box.h / 2) * z));
+
+    if (animate) {
+        isSmoothCentering.value = true;
+        if (smoothCenterTimer) clearTimeout(smoothCenterTimer);
+        smoothCenterTimer = setTimeout(() => {
+            smoothCenterTimer = null;
+            isSmoothCentering.value = false;
+        }, 260);
+    }
+    panX.value = targetPanX;
+    panY.value = targetPanY;
 }
 
 /** 当选中节点或专家团落在可视区边缘之外时，微调平移将其纳入视野（不重置用户缩放倍率）。 */
@@ -172,11 +217,13 @@ function resetTo100(): void {
 }
 
 let pendingRevealId: string | null = null;
+let pendingCenterId: string | null = null;
 
 // 仅在切换作用域（repo <-> work）时重置缩放居中；轮询数据刷新绝不重置 zoom / panX / panY！
 watch(() => props.scopeKey, () => {
     armHoverSuppression();
     pendingRevealId = null;
+    pendingCenterId = null;
     void nextTick(() => fitAndCenter(true));
 });
 
@@ -194,6 +241,9 @@ watch([() => props.layout.worldW, () => props.layout.worldH], ([w, h], [prevW, p
 watch(() => props.selectedId, (nextId) => {
     armHoverSuppression();
     pendingRevealId = nextId ?? null;
+    if (pendingCenterId && pendingCenterId !== nextId) {
+        pendingCenterId = null;
+    }
 });
 
 onMounted(() => {
@@ -206,6 +256,10 @@ onMounted(() => {
             if (!hasFittedOnce.value) {
                 fitAndCenter(true);
                 if (props.selectedId) revealTarget(props.selectedId);
+                return;
+            }
+            if (pendingCenterId && pendingCenterId === props.selectedId) {
+                centerTarget(pendingCenterId, false);
                 return;
             }
             // M1：userMovedViewport === false 时随容器可用宽度自适应居中，保证开窗后整图（含最右终站）不被遮挡；
@@ -227,6 +281,7 @@ onBeforeUnmount(() => {
     resizeObserver?.disconnect();
     resizeObserver = null;
     if (settleWillChangeTimer) clearTimeout(settleWillChangeTimer);
+    if (smoothCenterTimer) clearTimeout(smoothCenterTimer);
     if (suppressHoverTimer) clearTimeout(suppressHoverTimer);
 });
 
@@ -333,8 +388,10 @@ function onViewportPointerMove(event: PointerEvent): void {
     if (!dragSession.moved && Math.hypot(dx, dy) >= 4) {
         dragSession.moved = true;
         isPanning.value = true;
+        isSmoothCentering.value = false;
         userMovedViewport.value = true;
         pendingRevealId = null;
+        pendingCenterId = null;
     }
     if (dragSession.moved) {
         pulseMovingViewport();
@@ -365,8 +422,10 @@ function onViewportWheel(event: WheelEvent): void {
     const el = viewportEl.value;
     if (!el) return;
     pulseMovingViewport();
+    isSmoothCentering.value = false;
     userMovedViewport.value = true;
     pendingRevealId = null;
+    pendingCenterId = null;
     if (event.ctrlKey || event.metaKey) {
         const rect = el.getBoundingClientRect();
         const mx = event.clientX - rect.left;
@@ -387,9 +446,18 @@ function onViewportWheel(event: WheelEvent): void {
 
 const zoomPercentLabel = computed(() => `${Math.round(zoom.value * 100)}%`);
 
+function shouldShowShortBadge(box: PlacedGraphNode): boolean {
+    const sb = box.node.shortBadge;
+    if (!sb) return false;
+    if (!box.node.runnerLabel) return true;
+    return sb.toLowerCase() !== box.node.runnerLabel.toLowerCase()
+        && !["antigravity", "agy", "claude", "codex", "omp", "gemini", "agent"].includes(sb.toLowerCase());
+}
+
 defineExpose({
     fitAndCenter,
     revealTarget,
+    centerTarget,
     stepZoom,
 });
 </script>
@@ -438,6 +506,7 @@ defineExpose({
         <!-- 四层可平移与缩放世界坐标层 -->
         <div
             class="graph-world"
+            :class="{'graph-world--centering': isSmoothCentering}"
             :data-has-focus="focusSets !== null ? 'true' : 'false'"
             :data-gate-spotlight="gateSpotlight && !hoveredId ? 'true' : 'false'"
             :style="{
@@ -482,8 +551,12 @@ defineExpose({
                 :class="{
                     'squad-frame--folded': ps.folded,
                     'squad-frame--standby-only': ps.standbyOnly,
+                    'squad-frame--receded': ps.receded,
+                    'squad-frame--active': ps.activeCount > 0,
                 }"
                 :data-squad-box="ps.id"
+                :data-squad-active="ps.activeCount > 0 ? 'true' : 'false'"
+                :data-squad-receded="ps.receded ? 'true' : 'false'"
                 :data-focus="squadFocusAttr(ps)"
                 :style="{
                     left: `${ps.x}px`,
@@ -508,6 +581,10 @@ defineExpose({
                     @blur="clearHover(`squad:${ps.id}`)"
                 >
                     <div class="squad-frame__title-group">
+                        <span v-if="ps.activeCount > 0" class="status-dot-wrap" aria-hidden="true">
+                            <span class="status-halo" />
+                            <span class="status-dot status-dot--running" />
+                        </span>
                         <span class="squad-frame__name">{{ ps.squad.name }}</span>
                         <span class="work-tag">{{ ps.squad.workTag }}</span>
                         <span class="squad-frame__counts tabular">{{ ps.squad.summaryText }}</span>
@@ -536,6 +613,18 @@ defineExpose({
                             @click.stop="emit('toggle-squad-standby', ps.id)"
                         >
                             <span>{{ ps.squad.expanded ? `收起 ${ps.squad.standbyCount} 待命` : `+${ps.squad.standbyCount} 待命` }}</span>
+                        </button>
+
+                        <button
+                            v-else-if="ps.squad.foldedCompletedCount > 0"
+                            type="button"
+                            class="standby-chip standby-chip--quiet tabular"
+                            :title="ps.squad.expanded ? '收起本团已完工节点' : '展开本团已完工节点'"
+                            :aria-expanded="ps.squad.expanded"
+                            :data-toggle-squad-completed="ps.id"
+                            @click.stop="emit('toggle-squad-standby', ps.id)"
+                        >
+                            <span>{{ ps.squad.expanded ? `收起 ${ps.squad.foldedCompletedCount} 已完工` : `展开 ${ps.squad.foldedCompletedCount} 已完工` }}</span>
                         </button>
                     </div>
                 </div>
@@ -709,13 +798,14 @@ defineExpose({
                     </div>
                 </button>
 
-                <!-- 3D. 第 3 层：调度中的会话 / 静默提醒 / 未经调度的会话 / 等你拍板 / 已合入 / 待命计划节点 -->
+                <!-- 3D. 第 3 层：实时在跑会话 / 静默提醒 / 等你拍板 / 已合入 / 待命计划节点 -->
                 <button
                     v-else
                     type="button"
                     class="graph-node"
                     :data-node-id="box.id"
                     :data-tone="box.node.tone"
+                    :data-live-working="box.node.kind === 'worker' && box.node.tone === 'running' ? 'true' : undefined"
                     :data-focus="nodeFocusAttr(box)"
                     :aria-pressed="selectedId === box.id"
                     :style="{
@@ -730,21 +820,37 @@ defineExpose({
                     @focus="setFocusHover(box.id)"
                     @blur="clearHover(box.id)"
                 >
-                    <div class="node-head">
-                        <span class="status-dot-wrap" aria-hidden="true">
+                    <div class="node-head node-head--top">
+                        <span class="status-dot-wrap mt-[3px]" aria-hidden="true">
                             <span v-if="box.node.kind === 'gate'" class="status-diamond" />
                             <template v-else>
                                 <span v-if="box.node.tone === 'running'" class="status-halo" />
                                 <span class="status-dot" :class="`status-dot--${box.node.tone}`" />
                             </template>
                         </span>
-                        <span class="node-title">{{ box.node.title }}</span>
-                        <span v-if="box.node.untracked" class="node-badge node-badge--untracked">未经调度</span>
-                        <span v-else-if="box.node.kind === 'gate'" class="node-badge node-badge--seal">拍板</span>
-                        <span v-if="box.node.shortBadge" class="node-badge font-mono">{{ box.node.shortBadge }}</span>
+                        <span class="node-title node-title--wrap" :title="box.node.title">{{ box.node.title }}</span>
+                        <div class="node-badges">
+                            <span
+                                v-if="box.node.runnerLabel"
+                                class="node-badge node-badge--runner"
+                                :class="box.node.tone === 'quiet' ? 'node-badge--runner-quiet' : ''"
+                                data-testid="node-runner-badge"
+                            >
+                                {{ box.node.runnerLabel }}
+                            </span>
+                            <span v-else-if="box.node.kind === 'gate'" class="node-badge node-badge--seal">拍板</span>
+                            <span v-if="shouldShowShortBadge(box)" class="node-badge font-mono">{{ box.node.shortBadge }}</span>
+                        </div>
                     </div>
 
-                    <div class="node-action" :class="{'node-action--warn': box.node.warnAction}">
+                    <div
+                        class="node-action"
+                        :class="{
+                            'node-action--warn': box.node.warnAction,
+                            'node-action--live': box.node.tone === 'running' && !box.node.warnAction,
+                        }"
+                        :title="box.node.actionText"
+                    >
                         {{ box.node.actionText }}
                     </div>
 
@@ -757,10 +863,12 @@ defineExpose({
                             <span class="diff-plus">+{{ box.node.diffCounts.added }}</span>
                             <span class="diff-minus">-{{ box.node.diffCounts.removed }}</span>
                         </span>
-                        <span v-else class="truncate font-mono text-[10.5px]">
+                        <span v-else class="truncate font-mono text-[10.5px]" :title="box.node.footLeftText">
                             {{ box.node.footLeftText }}
                         </span>
-                        <span class="shrink-0">{{ box.node.footRightText }}</span>
+                        <span class="shrink-0" :class="box.node.tone === 'running' ? 'node-foot__live' : ''">
+                            {{ box.node.footRightText }}
+                        </span>
                     </div>
                 </button>
             </template>
@@ -771,11 +879,11 @@ defineExpose({
             <div class="hud-island hud-legend" aria-hidden="true">
                 <span class="legend-item">
                     <span class="status-dot status-dot--running" />
-                    <span>调度中的会话</span>
+                    <span>实时在跑</span>
                 </span>
                 <span class="legend-item">
                     <span class="legend-line legend-line--dashed" />
-                    <span>未经调度的会话</span>
+                    <span>独立工作树在跑</span>
                 </span>
                 <span class="legend-item">
                     <span class="status-diamond" />
@@ -915,6 +1023,9 @@ defineExpose({
     left: 0;
     transform-origin: 0 0;
 }
+.graph-world--centering {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
 
 .graph-svg {
     position: absolute;
@@ -926,32 +1037,32 @@ defineExpose({
 
 /* SVG 三次贝塞尔曲线与活态流光 */
 .swarm-edge {
-    --edge-color: color-mix(in srgb, var(--text-main) 26%, var(--bg-panel));
+    --edge-color: color-mix(in srgb, var(--text-main) 24%, var(--bg-panel));
     transition: opacity var(--motion-base) var(--ease-layout);
 }
 .swarm-edge[data-kind="live"] {
-    --edge-color: color-mix(in srgb, var(--accent-main) 68%, var(--bg-panel));
+    --edge-color: color-mix(in srgb, var(--status-success) 74%, var(--bg-panel));
 }
 .swarm-edge[data-kind="untracked"] {
-    --edge-color: color-mix(in srgb, var(--status-info) 66%, var(--bg-panel));
+    --edge-color: color-mix(in srgb, var(--status-success) 68%, var(--bg-panel));
 }
 .swarm-edge[data-kind="delivered"] {
     --edge-color: color-mix(in srgb, var(--status-info) 58%, var(--bg-panel));
 }
 .swarm-edge[data-kind="merged"] {
-    --edge-color: color-mix(in srgb, var(--status-success) 62%, var(--bg-panel));
+    --edge-color: color-mix(in srgb, var(--status-success) 42%, var(--bg-panel));
 }
 .swarm-edge[data-kind="gate"] {
     --edge-color: color-mix(in srgb, var(--status-warning) 62%, var(--bg-panel));
 }
 .swarm-edge[data-kind="standby"] {
-    --edge-color: color-mix(in srgb, var(--text-main) 18%, var(--bg-panel));
+    --edge-color: color-mix(in srgb, var(--text-main) 16%, var(--bg-panel));
 }
 
 .swarm-edge__base {
     fill: none;
     stroke: var(--edge-color);
-    stroke-width: 1.6;
+    stroke-width: 1.5;
     stroke-linecap: round;
     transition:
         stroke var(--motion-base) var(--ease-layout),
@@ -959,6 +1070,14 @@ defineExpose({
 }
 .swarm-edge--trunk .swarm-edge__base {
     stroke-width: 1.9;
+}
+.swarm-edge[data-kind="live"] .swarm-edge__base,
+.swarm-edge[data-kind="untracked"] .swarm-edge__base {
+    stroke-width: 2.2;
+}
+.swarm-edge--trunk[data-kind="live"] .swarm-edge__base,
+.swarm-edge--trunk[data-kind="untracked"] .swarm-edge__base {
+    stroke-width: 2.6;
 }
 .swarm-edge--dashed .swarm-edge__base {
     stroke-dasharray: 5 4;
@@ -970,15 +1089,12 @@ defineExpose({
 
 .swarm-edge__flow {
     fill: none;
-    stroke: var(--accent-main);
-    stroke-width: 2.1;
+    stroke: var(--status-success);
+    stroke-width: 2.8;
     stroke-linecap: round;
-    stroke-dasharray: 7 34;
-    opacity: 0.85;
-    animation: swarm-flow 2.4s linear infinite;
-}
-.swarm-edge[data-kind="untracked"] .swarm-edge__flow {
-    stroke: var(--status-info);
+    stroke-dasharray: 9 30;
+    opacity: 0.9;
+    animation: swarm-flow 2.1s linear infinite;
 }
 
 @keyframes swarm-flow {
@@ -1028,6 +1144,32 @@ defineExpose({
     background-color: color-mix(in srgb, var(--bg-subtle) 36%, transparent);
     border-style: dashed;
     border-color: color-mix(in srgb, var(--text-main) 14%, transparent);
+}
+.squad-frame--active {
+    background-color: color-mix(in srgb, var(--status-success) 4%, var(--bg-subtle));
+    border-color: color-mix(in srgb, var(--status-success) 34%, var(--divider));
+    box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--status-success) 14%, transparent);
+}
+.squad-frame--receded {
+    background-color: color-mix(in srgb, var(--bg-subtle) 42%, transparent);
+    border-color: color-mix(in srgb, var(--text-main) 9%, transparent);
+}
+.squad-frame--receded .squad-frame__name {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+.squad-frame--receded .work-tag {
+    opacity: 0.8;
+}
+.standby-chip--quiet {
+    border-style: solid;
+    border-color: var(--divider);
+    color: var(--text-secondary);
+}
+.standby-chip--quiet:hover {
+    color: var(--text-main);
+    border-color: var(--graph-border-strong);
+    background-color: var(--bg-hover);
 }
 .squad-frame[data-focus="near"],
 .squad-frame[data-focus="self"] {
@@ -1134,7 +1276,20 @@ defineExpose({
     border-color: color-mix(in srgb, var(--text-main) 32%, transparent);
 }
 .graph-node[data-tone="running"] {
-    border-color: color-mix(in srgb, var(--status-success) 38%, var(--graph-border-strong));
+    background-color: var(--bg-panel);
+    border-color: color-mix(in srgb, var(--status-success) 64%, var(--graph-border-strong));
+    box-shadow:
+        0 0 0 0.5px color-mix(in srgb, var(--status-success) 48%, transparent),
+        0 5px 16px -3px color-mix(in srgb, var(--status-success) 18%, transparent),
+        var(--graph-card-shadow);
+}
+:root[data-nb-appearance="dark"] .graph-node[data-tone="running"] {
+    background-color: color-mix(in srgb, var(--bg-panel) 84%, var(--text-main) 6%);
+    border-color: color-mix(in srgb, var(--status-success) 68%, var(--graph-border-strong));
+    box-shadow:
+        0 0 0 0.5px color-mix(in srgb, var(--status-success) 46%, transparent),
+        0 6px 20px -4px color-mix(in srgb, var(--shadow-color) 52%, transparent),
+        var(--graph-card-shadow);
 }
 .graph-node[data-tone="quiet"] {
     border-color: color-mix(in srgb, var(--status-warning) 44%, var(--graph-border-strong));
@@ -1301,6 +1456,9 @@ defineExpose({
     gap: 6px;
     min-width: 0;
 }
+.node-head--top {
+    align-items: flex-start;
+}
 .node-title {
     font-size: 13px;
     font-weight: 600;
@@ -1310,6 +1468,20 @@ defineExpose({
     text-overflow: ellipsis;
     flex: 1 1 0%;
     min-width: 0;
+}
+.node-title--wrap {
+    white-space: normal;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.node-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
 }
 .graph-node[data-tone="standby"] .node-title {
     color: var(--text-secondary);
@@ -1324,10 +1496,14 @@ defineExpose({
     white-space: nowrap;
     flex-shrink: 0;
 }
-.node-badge--untracked {
-    background-color: color-mix(in srgb, var(--status-info) 12%, transparent);
-    color: var(--status-info);
-    border: 1px dashed color-mix(in srgb, var(--status-info) 38%, transparent);
+.node-badge--runner {
+    background-color: color-mix(in srgb, var(--status-success) 12%, transparent);
+    color: color-mix(in srgb, var(--status-success) 88%, var(--text-main));
+    font-weight: 500;
+}
+.node-badge--runner-quiet {
+    background-color: color-mix(in srgb, var(--status-warning) 13%, transparent);
+    color: color-mix(in srgb, var(--status-warning) 88%, var(--text-main));
 }
 .node-badge--seal {
     font-family: var(--font-emphasis);
@@ -1346,6 +1522,10 @@ defineExpose({
     text-overflow: ellipsis;
     margin-top: 2px;
 }
+.node-action--live {
+    color: var(--text-main);
+    font-weight: 500;
+}
 .node-action--warn {
     color: color-mix(in srgb, var(--status-warning) 88%, var(--text-main));
     font-weight: 500;
@@ -1358,6 +1538,10 @@ defineExpose({
     font-size: 11px;
     color: var(--text-muted);
     margin-top: 3px;
+}
+.node-foot__live {
+    color: color-mix(in srgb, var(--status-success) 82%, var(--text-secondary));
+    font-weight: 500;
 }
 .diff-plus {
     color: var(--status-success);
@@ -1465,7 +1649,7 @@ defineExpose({
     display: inline-block;
 }
 .legend-line--dashed {
-    background: repeating-linear-gradient(90deg, var(--status-info) 0 4px, transparent 4px 7px);
+    background: repeating-linear-gradient(90deg, var(--status-success) 0 4px, transparent 4px 7px);
 }
 .hud-sep {
     width: 1px;
@@ -1525,6 +1709,9 @@ defineExpose({
     }
     .swarm-edge__flow {
         opacity: 0;
+    }
+    .graph-world--centering {
+        transition: none;
     }
 }
 </style>

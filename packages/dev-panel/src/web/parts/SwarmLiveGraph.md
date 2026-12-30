@@ -4,15 +4,15 @@
 
 # SwarmLiveGraph
 
-左→右四层活态蜂群树状裂变图谱画布（S01 定稿还原，致敬 `nb-workflow-ui` 精装宣纸点阵画布）。在单一视口内将总调度中枢、专家团职责分组框、组内并行在跑代理（含未经调度的会话虚线挂接与待拍板决策闸）、已交稿 `2×` 真实缩略图卡以及独立验收 / 合入 `master` 终站用平滑三次贝塞尔走廊连接起来，替代平铺表格泳道。
+左→右四层活态蜂群树状裂变图谱画布（S01 定稿还原，致敬 `nb-workflow-ui` 精装宣纸点阵画布）。在单一视口内将总调度中枢、专家团职责分组框（在动分组自动置顶，已完工/待命分组柔和退后半阶）、组内实时在跑代理（高明度纸底 + 翡翠绿活态细描边 + 2 行可读标题 + 模型/运行器短标）与待拍板决策闸、已交稿 `2×` 真实缩略图卡以及独立验收 / 合入 `master` 终站用平滑三次贝塞尔走廊连接起来，替代平铺表格泳道。
 
 ## 布局
 
 - **单根画布视口（`.graph-viewport`）**：占满父级舞台剩余宽高（`flex: 1; min-width: 0; height: 100%`），使用 `overflow: clip` 裁切世界层（避免内部节点聚焦时意外触发容器滚动偏移），背景铺 `18px × 18px` 宣纸点阵（全部由 `--bg-subtle`、`--bg-panel`、`--text-main` 派生）。
 - **四层世界坐标层（`.graph-world`）**：宽高由 `layout.worldW × layout.worldH` 给出，通过 `transform: translate(panX, panY) scale(zoom)` 平移缩放：
   1. **第 1 层（最左）**：`NeuroBook Chief` 总调度根卡（`228×176`），展示当前作用域一句话统筹状态、数据源新鲜度（`Orca Xs 前 · git Ys 前`），以及可点击的「等你拍板 (N)」与静默超时代理定位芯片；
-  2. **第 2 层（中部）**：专家团宣纸分组容器（`.squad-frame`，圆角 `--radius-dialog`），头部展示团名、Work 标签、组内状态计数、可选 `+N 条` 更多分支展开胶囊与可选 `+N 待命` 虚线展开胶囊；
-  3. **第 3 层（框内双列）**：左列排布调度中的会话（绿呼吸圆点）、静默提醒（琥珀圆点）、未经调度的会话（虚线徽标）与等你拍板（旋转 45° 琥珀菱形 + 楷体「拍板」印章），右列并排排布已交稿 `2×` 实拍卡（含 `104×76` 左上对齐缩略图帧，无图或破图时自动退化为无图交付卡，零空图框）与近期分支记录（每团默认最多显示 2 条、左列仅 1 卡时默认配 1 条以保持单行紧凑，超出收进 `+N 条` 可点胶囊；全仓图谱对无在动会话与无未合入分支的纯历史已合入 Work 团最多保留最近 2 组以控制画布信噪比，全量近 24 小时交付记录可在「清单视图」查看）；
+  2. **第 2 层（中部）**：专家团宣纸分组容器（`.squad-frame`，圆角 `--radius-dialog`），按「在动分组置顶（活跃席数降序 + 原序）→ 待拍板分组 → 推进中/已交稿分组 → 已完工/待命分组」确定性排序；已完工或纯待命分组柔和退后半阶，单项目纯已完工组收紧为安静单行摘要并带「展开 N 已完工」按钮；头部展示团名、Work 标签、组内状态计数、可选 `+N 条` 更多分支展开胶囊与可选 `+N 待命` / `展开 N 已完工` 展开胶囊；
+  3. **第 3 层（框内双列）**：左列排布实时在跑会话（高明度宣纸/深墨抬升底 + 翡翠绿活态细描边 + 呼吸绿点 + 最多 2 行可读标题 + 模型/运行器短标）、静默提醒（琥珀圆点）与等你拍板（旋转 45° 琥珀菱形 + 楷体「拍板」印章），右列并排排布已交稿 `2×` 实拍卡（含 `104×76` 左上对齐缩略图帧，无图或破图时自动退化为无图交付卡，零空图框）与近期分支记录（每团默认最多显示 2 条、左列仅 1 卡时默认配 1 条以保持单行紧凑，超出收进 `+N 条` 可点胶囊；全仓图谱对无在动会话与无未合入分支的纯历史已合入 Work 团最多保留最近 2 组以控制画布信噪比，全量近 24 小时交付记录可在「清单视图」查看）；
   4. **第 4 层（最右）**：上方固定锚定「独立验收与待确认」终站承接已交稿与在跑会话，下方「合入 master」终站承接分支提交并形成垂直合流闭环。
 - **顶部离线诚实浮条（`.offline-toast`）**：仅当 `!layout.orcaOnline` 时浮于左上角，不挤压画布高度，如实告知「连不上 Orca（保留上次快照）」并根据 `layout.gitAvailable` 动态说明本地 git 与评审板状态，提供「重连探测」按钮。
 - **底部悬浮控制栏（`.canvas-hud-bottom`）**：左下角为语义图例胶囊，右下角为 `65%–130%` 缩放与「复位」胶囊（采用 `var(--overlay-blur)` 薄磨砂，减少透明度偏好下退回实心 `--bg-panel`）。
@@ -59,7 +59,7 @@ interface SwarmLiveGraphEmits {
 ```
 
 - **插槽（slots）**：没有插槽。
-- **暴露方法（expose）**：`defineExpose({fitAndCenter, revealTarget, stepZoom})`，供宿主在全局展开待命节点或键盘 `↑/↓` 巡检跨出可视区时平滑校准视野。
+- **暴露方法（expose）**：`defineExpose({fitAndCenter, revealTarget, centerTarget, stepZoom})`，供宿主在点击顶部在动代理直达条时丝滑居中目标节点，以及在全局展开待命节点或键盘 `↑/↓` 巡检跨出可视区时平滑校准视野。
 - **属性透传（attrs）**：组件为单根 `<section>`，未声明的 HTML 属性与 `class` 透传至根元素。
 
 ## 状态
@@ -71,8 +71,8 @@ interface SwarmLiveGraphEmits {
 - **状态间过渡**：
   - 节点与专家团因果聚焦切换（常态 ↔ `self / near / far`）：卡片与分组框过渡 `opacity, border-color, box-shadow`，时长 `var(--motion-base)`（边色 `var(--motion-fast)`）、缓动 `var(--ease-layout)`；SVG 连线过渡 `opacity, stroke, stroke-width`，时长 `var(--motion-base)`、缓动 `var(--ease-layout)`。
   - 胶囊与缩放按钮悬停/按压：过渡 `background-color, border-color, color`，时长 `var(--motion-fast)`、缓动 `var(--ease-layout)`。
-  - 画布拖拽平移与滚轮缩放：`0ms` 直接跟手更新 `transform`，仅在交互进行中临时挂载 `will-change: transform`，停止 `140ms` 后恢复 `auto` 并按 `devicePixelRatio` 对齐整数设备像素（防卡片文字发虚）。
-  - `prefers-reduced-motion: reduce`：`.swarm-edge__flow` 与 `.status-halo` 关闭循环动画并隐藏流光层，靠实色绿点、虚实线型与菱形印章保持完整可辨识性。
+  - 画布拖拽平移与滚轮缩放：`0ms` 直接跟手更新 `transform`，仅在交互进行中临时挂载 `will-change: transform`，停止 `140ms` 后恢复 `auto` 并按 `devicePixelRatio` 对齐整数设备像素（防卡片文字发虚）；经 `centerTarget` 居中定位时启用 `var(--motion-move)` / `var(--ease-layout)` 平滑过渡 `transform`。
+  - `prefers-reduced-motion: reduce`：`.swarm-edge__flow` 与 `.status-halo` 关闭循环动画并隐藏流光层，`.graph-world--centering` 取消位移动画，靠实色绿点、翡翠绿描边、虚实线型与菱形印章保持完整可辨识性。
 
 ## 不支持
 
