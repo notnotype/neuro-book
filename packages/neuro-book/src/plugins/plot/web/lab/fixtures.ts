@@ -167,7 +167,7 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ReadFailureFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof SecretsPage, "reads" | "client" | "state" | "open" | "newEntry" | "reveal">>({
+    defineLabFixture<BeatPartOf<typeof SecretsPage, "reads" | "client" | "state" | "open" | "newEntry" | "reveal" | "hub">>({
         component: "SecretsPage",
         noInput: "读取服务与页面状态由夹具从星瑕样本构建",
         scenes: [

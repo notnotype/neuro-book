@@ -48,7 +48,7 @@ const weightOf = (catalog: ViewCatalog, viewId: string | null): number => (viewI
 const startsCollapsed = (catalog: ViewCatalog, viewId: string, region: PanelName): boolean => REGION_ORIENTATION[region] === "vertical" && catalog.get(viewId)?.collapsed === true;
 
 /** 目录里的视图按声明该在哪，按视图的 (order, id) 排好：容器里分节的先后（docs/specs/workbench/views.md 输出 13）。 */
-function homesOf(viewIds: ReadonlyArray<string>, catalog: ViewCatalog, containers: ContainerCatalog): ReadonlyArray<{readonly viewId: string; readonly home: ViewHome}> {
+function homesOf(viewIds: ReadonlyArray<string>, catalog: ViewCatalog, containers: ContainerCatalog): ReadonlyArray<{readonly viewId: string; readonly home: ViewHome; readonly order: number}> {
     return viewIds
         .flatMap((viewId) => {
             const home = viewHome(viewId, catalog, containers);

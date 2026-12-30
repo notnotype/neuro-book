@@ -178,16 +178,20 @@ test("设定树（输出 2、3）：内容比侧栏高时在树自己里面滚�
     // 根下的分组全展开，让树明显比侧栏高。
     const closed = page.locator("[data-tree-id^=\"folder:\"][aria-expanded=\"false\"]");
     while ((await closed.count()) > 0) await closed.first().locator("[data-tree-toggle]").click();
-    // 展开时点到下面的分组会把树往下滚，滚出去的行还在退场：等它们走完，第一行才是留下来的那一行。
+    // 展开时点到下面的分组会把树往下滚，滚出去的行还在退场：等它们走完再量。
     await expect(page.locator(".nb-virtual-tree-row-leave-active")).toHaveCount(0);
-    const rows = page.locator("[data-tree-id]:visible");
-    const first = rows.first();
-    const last = rows.last();
-    const before = (await first.boundingBox())!.y;
+    const last = page.locator("[data-tree-id]:visible").last();
+    // 盯住“人物”这一行：树只渲染视口附近的行，按“第一行”取的话滚完就换成了另一行。展开时树可能已经往下滚了，先滚回顶。
+    const people = row(page, "人物");
+    const panel = (await page.locator("[data-entries-panel]").boundingBox())!;
+    await page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
+    await page.mouse.wheel(0, -4000);
+    await expect.poll(async () => (await people.boundingBox())?.y ?? Number.NEGATIVE_INFINITY).toBeGreaterThan(panel.y);
+    const before = (await people.boundingBox())!.y;
     // 不用 click 判断：click 会先把 overflow:hidden 的祖先滚过去，滚不动时也照样点得到。
-    await first.hover();
     await page.mouse.wheel(0, 4000);
-    await expect.poll(async () => (await first.boundingBox())!.y).toBeLessThan(before);
+    // 滚得够远时这一行已经不渲染，也算滚走了。
+    await expect.poll(async () => (await people.boundingBox())?.y ?? Number.NEGATIVE_INFINITY).toBeLessThan(before);
     const hit = await last.evaluate((element) => {
         const box = element.getBoundingClientRect();
         const found = document.elementFromPoint(box.left + 24, box.top + box.height / 2);

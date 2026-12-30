@@ -19,7 +19,8 @@ import type {ProductServer} from "./fixtures";
 
 test.describe.configure({mode: "serial"});
 // 作者界面要宽版（侧栏、编辑区都开着时 1280 会落到窄版）；高度放得下展开的“人物”一组。
-test.use({viewport: {width: 1440, height: 1000}});
+// “设定”和上面的“剧情”分侧栏的高度：再矮一些，要拖的行就在树的视口外面。
+test.use({viewport: {width: 1440, height: 1600}});
 
 let tmp = "";
 let server: ProductServer;

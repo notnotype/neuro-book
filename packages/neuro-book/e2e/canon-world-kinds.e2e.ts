@@ -23,7 +23,8 @@ import type {ProductServer} from "./fixtures";
 import {selectTab} from "./support/entry-page";
 
 // 作者界面在 1280 宽时编辑区不到 640 像素，条目页落到窄版。
-test.use({viewport: {width: 1440, height: 900}});
+// “设定”和上面的“剧情”分侧栏的高度，树只渲染视口附近的行：再矮一些，展开以后要点的行可能没渲染。
+test.use({viewport: {width: 1440, height: 1600}});
 
 /** 带 `--modules` 的星瑕样本：每个用例一部，因为改存放地会写进作品。 */
 const BOOKS = ["org", "place", "relink", "terr", "species"] as const;
