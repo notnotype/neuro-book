@@ -263,7 +263,7 @@ export type GithubData = {state: "idle" | "ok" | "stale" | "unavailable" | "not_
 /** “此刻”（`GET /api/now`）：形状与服务端 `now-view.ts` 对应。 */
 export type NowCounts = {workingCount: number; waitingTotal: number; orcaAvailable: boolean};
 export type LiveAgent = {
-    sessionId: string; agentType: string; title: string | null; state: "working" | "waiting" | "idle"; action: string | null;
+    sessionId: string; agentType: string; model?: string | null; title: string | null; state: "working" | "waiting" | "idle"; action: string | null;
     startedAt: string | null; updatedAt: string | null; checkoutRoot: string; branch: string | null; quietMinutes: number | null; runningMinutes: number | null;
 } & NowPlacement;
 export type NowPlacement = {rule: "swarm" | "task-number" | "work-number" | "unassigned"; workId: string | null; taskId: string | null; swarmWorkId: string | null; nodeId: string | null; checkoutKey: string | null};

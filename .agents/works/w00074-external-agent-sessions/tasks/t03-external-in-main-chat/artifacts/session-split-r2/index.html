@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>右栏「Bot 对话 / 普通会话」双视图与切页动效 · 3 席完整工作台盲评 R2</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1520px;margin:0 auto;padding:16px 20px 32px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 12px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.hint{font-size:12.5px;color:var(--muted)}
+.stage{position:relative;display:grid;min-height:860px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .06s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="session-split-r2-pick"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="opt1:方案一（透明缩进子项 + 柔和纸灯亮起 + 同步滑板切页）|opt2:方案二（细导引线子项 + 暖纸浮签选中 + 触感切页）|opt3:方案三（头像列圆点无缩进 + 纸页从原行展开收拢 + 底纸拖拉）|fuse:融合几份的长处（我在附言写怎么合）"
+  data-nbdev-label="三套完整 5 区 IDE 活原型都已内置 0.3× 动效慢放开关，请直接点「对话 ↔ 会话」、收展双视图与拖分界体验，定哪一套或怎么融合？">
+  <h2>右栏「Bot 对话 / 普通会话」双视图美学与切页动效 · 3 席完整工作台盲评 R2</h2>
+  <p class="desc" data-nbdev-desc>
+    三套方案全部直接放在<strong>完整 5 区 IDE 工作台</strong>中，专治上一轮红框与橙框问题：彻底消灭 Bot 子聊天的发灰/发黄块、去掉重复双搜索条（收进放大镜按需展开）、收紧右栏顶部堆叠，并重点重做「对话 ↔ 会话」切页与视图折展动效。
+    按 <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> 0ms 瞬切对比；每套都带<strong>动效 0.3× 慢放</strong>与<strong>亮/暗色</strong>切换。
+  </p>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换盲评方案">
+    <button type="button" class="btn on" data-tab="opt1">方案一 · 极简纸墨留白 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="opt2">方案二 · 现代触感工艺 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="opt3">方案三 · 原行展开纸页 <span class="kbd">3</span></button>
+  </div>
+  <span class="hint">建议操作：连点右栏顶头「对话 / 会话」感受切页动效（可开 0.3× 慢放），并点标题收展/拖中线/点放大镜</span>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="opt1">
+    <div class="pane-head">
+      <h3>方案一 · 极简纸墨留白（透明缩进子聊天 + 纸灯柔亮等待态 + 同向纵深滑切）</h3>
+      <span class="sub">无灰块黄块、按需展开搜索抽屉、底栏/顶栏可切 0.3× 慢放与 396/340/440 宽及亮暗色</span>
+    </div>
+    <div data-nbdev-embed="a.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="opt2">
+    <div class="pane-head">
+      <h3>方案二 · 现代触感工艺（轻盈导引线子聊天 + 浮纸主聊天卡 + 弹簧过渡切页）</h3>
+      <span class="sub">层次清透克制、搜索图标原地滑出、双视图可收展与拖动分界、右上角可切 0.3× 慢放与亮暗色</span>
+    </div>
+    <div data-nbdev-embed="b.html" data-height="840" data-min-height="760"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="opt3">
+    <div class="pane-head">
+      <h3>方案三 · 原行展开纸页（头像正下方状态圆点零缩进 + 对话从原行长成整页与卷回原行）</h3>
+      <span class="sub">彻底取消子项缩进色块；点任意会话从该行平滑长成对话页、退回时卷落回原行；底栏右侧可切 0.3× 慢放与亮暗色</span>
+    </div>
+    <div data-nbdev-embed="c.html" data-height="840" data-min-height="760"></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = btns.map(b => b.dataset.tab);
+  function show(id) {
+    btns.forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+    panes.forEach(p => {
+      const front = p.dataset.pane === id;
+      p.classList.toggle('is-front', front);
+      p.classList.toggle('is-back', !front);
+    });
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) show(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

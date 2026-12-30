@@ -16,6 +16,7 @@ import type {LiveAgent, NowData, NowDeliveredItem, NowWaitingItem} from "../host
 import {useSwarmLiveController} from "../host/use-swarm-live.js";
 import LiveAgentList from "../parts/LiveAgentList.vue";
 import LoadState from "../parts/LoadState.vue";
+import SwarmActiveStrip from "../parts/SwarmActiveStrip.vue";
 import SwarmLiveGraph from "../parts/SwarmLiveGraph.vue";
 import SwarmLiveInspector from "../parts/SwarmLiveInspector.vue";
 
@@ -198,7 +199,7 @@ const currentWorkSwarmLoading = computed<boolean>(() =>
 );
 
 const liveCtrl = useSwarmLiveController({
-    buildLayout: ({expandedSquadIds, expandedBranchSquadIds, diffByCheckoutKey}) => {
+    buildLayout: ({expandedSquadIds, expandedBranchSquadIds, selectedId, diffByCheckoutKey}) => {
         const scope = graphScope.value;
         const targetSwarm = scope.kind === "work" ? currentWorkSwarmData.value : null;
         return buildSwarmLiveGraph({
@@ -209,6 +210,7 @@ const liveCtrl = useSwarmLiveController({
             works: shellHeader?.overviewWorks?.value ?? null,
             expandedSquadIds,
             expandedBranchSquadIds,
+            selectedId,
             diffByCheckoutKey,
             theme: currentTheme.value,
         });
@@ -221,6 +223,29 @@ const liveCtrl = useSwarmLiveController({
 });
 
 const graphLayout = liveCtrl.layout;
+
+/** 单项目编排全景下，全仓其他项目此刻正在干活的代理席数（避免首页与项目页在动数字错愕）。 */
+const otherProjectActiveCount = computed(() => {
+    if (graphScope.value.kind !== "work") return 0;
+    const wid = graphScope.value.workId;
+    if (!data.value?.sources.orca.available) return 0;
+    return data.value.workingNow.filter(
+        (ag) => ag.swarmWorkId !== wid && ag.workId !== wid,
+    ).length;
+});
+
+function onSelectActiveStripAgent(nodeId: string): void {
+    liveCtrl.selectTarget(nodeId);
+    void nextTick(() => graphRef.value?.centerTarget(nodeId, true));
+}
+
+function onNavigateFromActiveStrip(href: string): void {
+    if (href === "/now") {
+        onSelectMode("repo");
+        return;
+    }
+    navigate(href);
+}
 
 const inspectorSwarmData = computed<SwarmApiStateData | null>(() => {
     if (graphScope.value.kind === "work") {
@@ -571,6 +596,17 @@ const navigate = (href: string) => void router.push(href);
                         @retry="refreshSwarmStates([graphScope.workId], true)"
                     />
                 </div>
+
+                <!-- 顶部「此刻在动 N 席」实时直达条（0 席且无跨项目在动时自动收隐） -->
+                <SwarmActiveStrip
+                    v-if="graphScope.kind === 'repo' || Boolean(currentWorkSwarmData)"
+                    :agents="graphLayout.activeAgents"
+                    :selected-id="liveCtrl.selectedId.value"
+                    :orca-online="graphLayout.orcaOnline"
+                    :other-active-count="otherProjectActiveCount"
+                    @select="onSelectActiveStripAgent"
+                    @navigate="onNavigateFromActiveStrip"
+                />
 
                 <!-- 主模式 A：S01 左→右活态树状裂变图谱（v-show 切到清单再切回时 100% 保留平移与缩放） -->
                 <SwarmLiveGraph

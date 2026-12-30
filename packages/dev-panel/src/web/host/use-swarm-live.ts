@@ -32,6 +32,7 @@ export type EndedTargetNotice = {
 export type SwarmLiveLayoutState = {
     expandedSquadIds: ReadonlySet<string>;
     expandedBranchSquadIds: ReadonlySet<string>;
+    selectedId: string | null;
     diffByCheckoutKey: ReadonlyMap<string, DiffStatData>;
 };
 
@@ -112,6 +113,7 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
         options.buildLayout({
             expandedSquadIds: expandedSquadIds.value,
             expandedBranchSquadIds: expandedBranchSquadIds.value,
+            selectedId: selectedId.value,
             diffByCheckoutKey: diffByCheckoutKey.value,
         }),
     );
@@ -504,10 +506,23 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
     }
 
     function toggleSquadStandby(squadId: string): void {
+        const targetSquad = layout.value.placedSquads.find((ps) => ps.id === squadId);
+        const isCurrentlyOpen = expandedSquadIds.value.has(squadId) || Boolean(targetSquad?.squad.expanded);
+        const selectedInside = Boolean(selectedId.value && targetSquad?.memberIds.includes(selectedId.value));
         runUserLayoutChange(() => {
             const next = new Set(expandedSquadIds.value);
-            if (next.has(squadId)) next.delete(squadId);
-            else next.add(squadId);
+            if (isCurrentlyOpen) {
+                next.delete(squadId);
+                if (targetSquad) next.delete(targetSquad.squad.baseId);
+                // N-S1：用户主动收起含选中节点的已完工组时，同步清空选中态避免 S4 保护机制阻止收起
+                if (selectedInside && (targetSquad?.squad.foldedCompletedCount ?? 0) > 0) {
+                    selectedId.value = null;
+                    lastSelectedMeta = null;
+                    endedTargetNotice.value = null;
+                }
+            } else {
+                next.add(squadId);
+            }
             expandedSquadIds.value = next;
         });
     }
@@ -528,7 +543,14 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
         if (expandable.length === 0) return;
         const allOpen = expandable.every((id) => expandedSquadIds.value.has(id));
         runUserLayoutChange(() => {
-            expandedSquadIds.value = allOpen ? new Set() : new Set(expandable);
+            // 只切换含待命节点的分组，不误收用户手动展开的已完工分组
+            const next = new Set(expandedSquadIds.value);
+            if (allOpen) {
+                for (const id of expandable) next.delete(id);
+            } else {
+                for (const id of expandable) next.add(id);
+            }
+            expandedSquadIds.value = next;
         });
         options.onFitAndCenter?.();
     }

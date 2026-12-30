@@ -86,12 +86,19 @@ describe("Orca 实时会话", () => {
         expect(agents.map((item) => [item.sessionId, item.title])).toEqual([["a", null]]);
     });
 
-    test("等人的会话标成 waiting，做完的标成 idle 且没有当前动作", async () => {
+    test("等人的会话标成 waiting，做完的标成 idle 且没有当前动作；白名单提取 model 并过滤非法值", async () => {
         const w = await world();
-        await w.reply(ps({hostId: "local", path: w.repo, agents: [agent("blocked", {state: "blocked"}), agent("asks", {activity: {status: "waiting"}}), agent("done", {state: "done"})]}));
+        await w.reply(ps({hostId: "local", path: w.repo, agents: [
+            agent("blocked", {state: "blocked", model: "claude-sonnet-5-6"}),
+            agent("asks", {activity: {status: "waiting"}, mainAgent: {model: "gemini-4-carbon"}}),
+            agent("done", {state: "done", model: "sk-ant-secretkey1234567890"}),
+        ]}));
         const {agents} = await w.live.sample([checkout(w.repo)]);
         expect(Object.fromEntries(agents.map((item) => [item.sessionId, item.state]))).toEqual({blocked: "waiting", asks: "waiting", done: "idle"});
         expect(agents.find((item) => item.sessionId === "done")!.action).toBeNull();
+        expect(agents.find((item) => item.sessionId === "blocked")!.model).toBe("claude-sonnet-5-6");
+        expect(agents.find((item) => item.sessionId === "asks")!.model).toBe("gemini-4-carbon");
+        expect(agents.find((item) => item.sessionId === "done")!.model).toBeNull();
     });
 
     test("Orca 失败、回了坏数据时保留上一份并说明原因，恢复后清掉；原因里没有输出原文", async () => {

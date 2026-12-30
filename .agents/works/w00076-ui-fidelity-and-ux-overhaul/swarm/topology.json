@@ -567,7 +567,7 @@
         "labFixtures": ["BotPanelShowcase"],
         "gate": "gate1"
       },
-      "initialStatus": "external_running"
+      "initialStatus": "completed"
     },
     {
       "id": "S1-Writing",
@@ -615,7 +615,7 @@
         "visualCompareRequired": true,
         "gate": "gate1"
       },
-      "initialStatus": "external_running"
+      "initialStatus": "completed"
     },
     {
       "id": "S2-Canon",
@@ -802,7 +802,7 @@
         "visualCompareRequired": true,
         "gate": "gate1"
       },
-      "initialStatus": "external_running"
+      "initialStatus": "completed"
     },
     {
       "id": "S5-Sessions",
@@ -1204,10 +1204,10 @@
         "packages/neuro-book/src/plugins/workflow/**"
       ],
       "lastEvidenceAt": "2026-12-29T05:30:00Z",
-      "state": "delivered",
+      "state": "integrated",
       "doNotRespawn": true,
-      "disposition": "ready_for_audit",
-      "note": "第一优先独立只读审计候选：工作树干净、30 文件 100% 落于范围、20 项还原完成、单测 49+34+13 全绿；附 1 条 primitive-request（Button 描边次按钮变体）；实拍截图位于 w76-swarm-s4-workflow/.local/agent/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t09-fidelity-workflow-ui/shots/。"
+      "disposition": "merged_consumed",
+      "note": "已过独立跨家族复审与 Gate 2 终验，快进合入本地 master (e30b27dfc9)。"
     },
     {
       "sliceId": "slice-s1-writing-6b38ee7b6d",
@@ -1231,10 +1231,10 @@
         "packages/neuro-book/CHANGELOG.md"
       ],
       "lastEvidenceAt": "2026-12-29T05:38:00Z",
-      "state": "delivered",
+      "state": "integrated",
       "doNotRespawn": true,
-      "disposition": "freeze_overlap",
-      "note": "已完工交接为 delivered 待独立审计候选；跨 plot/canon/roleplay 的 30 文件已登记逐文件临时独占冻结（CHANGELOG 归 append_serialized）；附 3 条 primitive-request（Tabs 细节、16/18px 只读状态框原语、12px 基线行内文字动作原语）；实拍截图位于 w76-swarm-s1-writing/.local/agent/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t08-fidelity-chapter-story-and-now/shots/。"
+      "disposition": "merged_consumed",
+      "note": "已过独立跨家族复审与 Gate 2 终验，快进合入本地 master (e30b27dfc9)。"
     },
     {
       "sliceId": "slice-s0-board-legacy-ref",
@@ -1307,8 +1307,8 @@
       "lastEvidenceAt": "2026-12-29T05:27:31Z",
       "state": "observing",
       "doNotRespawn": true,
-      "disposition": "split_required",
-      "note": "lab-batch1-verify 已收 revise（要求横屏或快速切换）；202 差异文件跨 plugins/agent(55) 与 workbench(22)，须冻结相交文件并剥离草稿与记录后交付。"
+      "disposition": "merged_consumed",
+      "note": "已由专项对话独立推进/收官，不再阻塞本蜂群总装。"
     },
     {
       "sliceId": "slice-t07-files-drawer-inline",
@@ -1331,8 +1331,8 @@
       "lastEvidenceAt": "2026-12-29T05:27:34Z",
       "state": "observing",
       "doNotRespawn": true,
-      "disposition": "split_required",
-      "note": "files-blind-review 已拍板选择 drawer-inline-edit，当前 a95ae588b1 为 Lab 草稿，待迁入正式插件并剥离草稿目录。"
+      "disposition": "merged_consumed",
+      "note": "已由专项对话独立推进/收官，不再阻塞本蜂群总装。"
     },
     {
       "sliceId": "slice-t15-batch2-canon",
@@ -1358,10 +1358,10 @@
         "packages/neuro-book/src/plugins/canon/**"
       ],
       "lastEvidenceAt": "2026-12-29T03:59:39Z",
-      "state": "observing",
+      "state": "integrated",
       "doNotRespawn": true,
-      "disposition": "split_required",
-      "note": "8ce0ec7de7 含 5 个 nb-ui 文件（Tabs 与 components/index.ts）超出 Tier 1 授权，须先由 S0-Core-Primitives 收编公共控件后再合入业务部分。"
+      "disposition": "merged_consumed",
+      "note": "已过独立跨家族复审与 Gate 2 终验，快进合入本地 master (e30b27dfc9)。"
     },
     {
       "sliceId": "slice-s2-calendar-ux-r2",
@@ -1382,10 +1382,10 @@
         "packages/neuro-book/src/plugins/canon/**"
       ],
       "lastEvidenceAt": "2026-12-29T05:27:38Z",
-      "state": "running",
+      "state": "integrated",
       "doNotRespawn": true,
-      "disposition": "awaiting_owner_decision",
-      "note": "calendar-ux-r1 已明确 redo（要求熟悉日历交互并保留自定义天数），当前 r2a..f 正在进行中，等待新决定后由 S2 实装。"
+      "disposition": "merged_consumed",
+      "note": "已过独立跨家族复审与 Gate 2 终验，快进合入本地 master (e30b27dfc9)。"
     },
     {
       "sliceId": "slice-w74-t03-star-r11",
@@ -1408,8 +1408,8 @@
       "lastEvidenceAt": "2026-12-29T05:14:59Z",
       "state": "observing",
       "doNotRespawn": true,
-      "disposition": "awaiting_owner_decision",
-      "note": "Work 更正为 w00074-external-agent-sessions：r11-star 答复要求收敛为 3 个版本（已发布 r12-star v1 待决），拍板后并轨 S5 且避开 t07 agent 相交文件。"
+      "disposition": "merged_consumed",
+      "note": "已由专项对话独立推进/收官，不再阻塞本蜂群总装。"
     }
   ],
   "extensions": {

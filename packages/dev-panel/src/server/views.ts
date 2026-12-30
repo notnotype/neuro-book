@@ -109,7 +109,7 @@ export function overviewView(state: PanelState, env: NodeJS.ProcessEnv = process
                 uncommitted: work.uncommitted,
                 taskCounts: work.taskCounts,
                 waiting: waitingOf(work),
-                hasSwarm: hasSwarmConfig(state, work.workId, work.checkout),
+                hasSwarm: hasSwarmConfig(state, work.workId),
                 activeLeases: work.activeLeases,
                 liveAgents: live === null ? null : live.get(work.workId) ?? {inSwarm: 0, outside: 0},
                 tasks: work.tasks.map((task) => ({
@@ -162,7 +162,7 @@ export async function workView(state: PanelState, workId: string, env: NodeJS.Pr
     if (!work) return null;
     const activity = state.activity.part.value?.activity ?? EMPTY_ACTIVITY;
     const sessions = activity.sessions.filter((session) => session.leases.some((lease) => lease.workId === workId));
-    const hasSwarm = hasSwarmConfig(state, work.workId, work.checkout);
+    const hasSwarm = hasSwarmConfig(state, work.workId);
     const live = liveAgentTallies(state);
     return {
         data: {
@@ -172,7 +172,7 @@ export async function workView(state: PanelState, workId: string, env: NodeJS.Pr
             waiting: waitingOf(work),
             hasSwarm,
             liveAgents: live === null ? null : live.get(work.workId) ?? {inSwarm: 0, outside: 0},
-            swarm: hasSwarm ? summarizeSwarm(state, env, work.workId, work.checkout) : null,
+            swarm: hasSwarm ? summarizeSwarm(state, env, work.workId) : null,
             tasks: work.tasks.map((task) => ({...task, checkoutKey: state.keyOf(task.checkout), waiting: taskWaiting(task)})),
             sessions: sessions.map((session) => ({key: session.key, agent: session.agent, label: session.label, alive: session.alive, herdr: session.herdr, leases: session.leases.filter((lease) => lease.workId === workId), runs: session.runs.length})),
             sessionTitles: state.titlesFor([...work.activeLeases.map((lease) => lease.sessionKey), ...sessions.map((session) => session.key)]),
@@ -421,8 +421,8 @@ export function recordMatches(state: PanelState, q: string, env: NodeJS.ProcessE
     const matches: RankableRecord[] = [...matchRecords({works}, q)];
     const keywordHitsSwarm = lower.includes("swarm") || lower.includes("蜂群");
     for (const work of works) {
-        if (!hasSwarmConfig(state, work.workId, work.checkout)) continue;
-        const summary = summarizeSwarm(state, env, work.workId, work.checkout);
+        if (!hasSwarmConfig(state, work.workId)) continue;
+        const summary = summarizeSwarm(state, env, work.workId);
         const swarmTitle = summary?.title ?? work.title ?? "蜂群总控台";
         const workNumber = summary?.workNumber ?? (/^w\d+/iu.exec(work.workId)?.[0].toLowerCase() ?? work.workId);
         if (keywordHitsSwarm || has(swarmTitle) || has(work.title) || has(work.workId) || has(workNumber)) {

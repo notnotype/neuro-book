@@ -4,6 +4,7 @@ import type {SwarmApiStateData} from "../src/web/host/swarm.js";
 import {
     buildSwarmLiveGraph,
     computeGraphFocusSets,
+    formatAgentRunnerLabel,
     type SwarmGraphLayout,
 } from "../src/web/host/swarm-graph.js";
 import type {LiveAgent, NowData, OverviewWork, RecordedValue} from "../src/web/host/types.js";
@@ -971,5 +972,296 @@ describe("SwarmLiveGraph 四层裂变几何与分组引擎", () => {
         expect(dualSwarmLayout.placedNodes.has("w00088-second-swarm::S1-Writing")).toBe(true);
         expect(dualSwarmLayout.placedSquads.some((s) => s.id === "w00076-ui-fidelity-and-ux-overhaul::T1-writing")).toBe(true);
         expect(dualSwarmLayout.placedSquads.some((s) => s.id === "w00088-second-swarm::T1-writing")).toBe(true);
+    });
+
+    test("在动分组确定性置顶 + 已完工分组柔和退后折叠 + 模型/运行器格式化 + 零「未经调度」黑话残留", () => {
+        // 1) 模型/运行器短标格式化与缺失回退（含版本号保留与原型键防护）
+        expect(formatAgentRunnerLabel("antigravity", "gemini-4-carbon")).toBe("Gemini Carbon");
+        expect(formatAgentRunnerLabel("antigravity", "gemini-2.5-pro")).toBe("Gemini 2.5 Pro");
+        expect(formatAgentRunnerLabel("antigravity", "gemini-2.0-flash")).toBe("Gemini 2.0 Flash");
+        expect(formatAgentRunnerLabel("claude", "claude-sonnet-5-6")).toBe("Claude Sonnet 5.6");
+        expect(formatAgentRunnerLabel("claude", "claude-opus-5-6")).toBe("Claude Opus 5.6");
+        expect(formatAgentRunnerLabel("antigravity", null)).toBe("Antigravity");
+        expect(formatAgentRunnerLabel("claude", undefined)).toBe("Claude");
+        expect(formatAgentRunnerLabel("codex", "")).toBe("Codex");
+        expect(formatAgentRunnerLabel("constructor", null)).toBe("Constructor");
+
+        // 2) 构造 T0..T2 均已完工、唯有最末战队 T3 有 1 席实时在动代理的单项目图谱
+        const baseSwarm = makeSwarmFixture();
+        const completedSwarm: SwarmApiStateData = {
+            ...baseSwarm,
+            snapshot: {
+                ...baseSwarm.snapshot,
+                lifecyclePhase: "completed",
+                handoffSlices: [],
+                nodes: baseSwarm.snapshot.nodes.map((n) => ({
+                    ...n,
+                    executionStatus: "completed",
+                    integrationStatus: "merged",
+                    blockedReasons: [],
+                })),
+            },
+        };
+        const liveInLastTeam = makeLiveAgent("ag-last-team", {
+            agentType: "antigravity",
+            model: "gemini-4-carbon",
+            title: "Stage 2 真机实装：左侧剧情与设定条",
+            action: "在读 panel-metrics.css",
+            runningMinutes: 14,
+            quietMinutes: 0,
+            workId: "w00076-ui-fidelity-and-ux-overhaul",
+            swarmWorkId: "w00076-ui-fidelity-and-ux-overhaul",
+            nodeId: "S6-Search",
+            rule: "swarm",
+            checkoutRoot: "/repo/.worktree/w76-t05-left-story-s02",
+        });
+        const layout = buildSwarmLiveGraph({
+            scope: {kind: "work", workId: "w00076-ui-fidelity-and-ux-overhaul"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [liveInLastTeam],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmData: completedSwarm,
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(layout);
+
+        // T3-explore（原本在拓扑最末行）因拥有在动代理，自动置顶为第 1 个分组！
+        expect(layout.placedSquads[0]!.id).toBe("T3-explore");
+        expect(layout.placedSquads[0]!.activeCount).toBe(1);
+        expect(layout.placedSquads[0]!.receded).toBe(false);
+
+        // 其余 T0/T1/T2 纯已完工分组自动退后半阶并收紧为单行摘要（48px）
+        const recededSquads = layout.placedSquads.slice(1);
+        expect(recededSquads.length).toBe(3);
+        for (const sq of recededSquads) {
+            expect(sq.receded).toBe(true);
+            expect(sq.folded).toBe(true);
+            expect(sq.h).toBe(48);
+            expect(sq.squad.foldedCompletedCount).toBeGreaterThan(0);
+        }
+
+        // 展开某个已完工分组后，节点恢复呈现且 0 重叠
+        const expandedOne = buildSwarmLiveGraph({
+            scope: {kind: "work", workId: "w00076-ui-fidelity-and-ux-overhaul"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [liveInLastTeam],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmData: completedSwarm,
+            expandedSquadIds: new Set(["T1-writing"]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(expandedOne);
+        expect(expandedOne.placedNodes.has("S1-Writing")).toBe(true);
+
+        // 顶部直达条数据含完整模型短标、动作与已跑时长；整图零「未经调度」黑话
+        expect(layout.activeAgents).toHaveLength(1);
+        expect(layout.activeAgents[0]).toMatchObject({
+            nodeId: "S6-Search",
+            runnerLabel: "Gemini Carbon",
+            actionText: "在读 panel-metrics.css",
+            elapsedText: "已跑 14m",
+        });
+        expect(JSON.stringify(layout.nodeList)).not.toContain("未经调度");
+        expect(JSON.stringify(layout.placedSquads)).not.toContain("未经调度");
+    });
+
+    test("Gate 3 回归（M1 / S3 / S4）：非终态已完成未合入带实拍保留交付卡、全仓收折纯已合入组、selectedId 保护正在看的节点不被轮询收折", () => {
+        // M1：running 蜂群中 executionStatus === "completed"、未合入、有 2× 实拍图的节点必须保持 delivered 交付卡并计入独立验收
+        const baseSwarm = makeSwarmFixture();
+        const runningWithCompletedShot: SwarmApiStateData = {
+            ...baseSwarm,
+            snapshot: {
+                ...baseSwarm.snapshot,
+                lifecyclePhase: "running",
+                nodes: baseSwarm.snapshot.nodes.map((n) => {
+                    if (n.nodeId === "S1-Writing") {
+                        return {
+                            ...n,
+                            executionStatus: "completed",
+                            integrationStatus: "not_queued",
+                        };
+                    }
+                    if (n.nodeId === "S2-Canon") {
+                        return {
+                            ...n,
+                            executionStatus: "completed",
+                            integrationStatus: "not_queued",
+                            visualEvidence: n.visualEvidence
+                                ? {...n.visualEvidence, latestCaptures: []}
+                                : undefined,
+                        };
+                    }
+                    return n;
+                }),
+            },
+        };
+        const m1Layout = buildSwarmLiveGraph({
+            scope: {kind: "work", workId: "w00076-ui-fidelity-and-ux-overhaul"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmData: runningWithCompletedShot,
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(m1Layout);
+        const s1Node = m1Layout.placedNodes.get("S1-Writing")?.node;
+        expect(s1Node?.kind).toBe("delivered");
+        expect(s1Node?.thumbUrl).toBeTruthy();
+        const s2Node = m1Layout.placedNodes.get("S2-Canon")?.node;
+        expect(s2Node?.kind).toBe("delivered");
+        expect(s2Node?.footRightText).toBe("待合入");
+        // 未合入已完成节点绝不能画合入实线连向 master-merge，且“独立验收与待确认”必须计入它
+        const s1OutEdge = m1Layout.edges.find((e) => e.from === "S1-Writing" && (e.to === "gate-3" || e.to === "master-merge"));
+        expect(s1OutEdge?.to).toBe("gate-3");
+        const gate3Node = m1Layout.placedNodes.get("gate-3")?.node;
+        expect(gate3Node?.actionText).toContain("份已交稿待验收");
+
+        // S3 + S4：全仓 `/now` 中纯已完工/已合入组默认收折为单行；但当 selectedId 命中组内节点时自动保持展开不被轮询收折
+        const completedSwarm: SwarmApiStateData = {
+            ...baseSwarm,
+            snapshot: {
+                ...baseSwarm.snapshot,
+                lifecyclePhase: "completed",
+                handoffSlices: [],
+                nodes: baseSwarm.snapshot.nodes.map((n) => ({
+                    ...n,
+                    executionStatus: "completed",
+                    integrationStatus: "merged",
+                    blockedReasons: [],
+                })),
+            },
+        };
+        const repoFolded = buildSwarmLiveGraph({
+            scope: {kind: "repo"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmStatesByWork: new Map([["w00076-ui-fidelity-and-ux-overhaul", completedSwarm]]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(repoFolded);
+        const repoT1 = repoFolded.placedSquads.find((s) => s.id === "w00076-ui-fidelity-and-ux-overhaul::T1-writing");
+        expect(repoT1?.folded).toBe(true);
+        expect(repoT1?.h).toBe(48);
+
+        // 传入 selectedId 命中 T1 内的 S1-Writing 时，该组自动保持展开，避免轮询关闭正在看的 L2 监视窗
+        const repoProtected = buildSwarmLiveGraph({
+            scope: {kind: "repo"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmStatesByWork: new Map([["w00076-ui-fidelity-and-ux-overhaul", completedSwarm]]),
+            selectedId: "w00076-ui-fidelity-and-ux-overhaul::S1-Writing",
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(repoProtected);
+        const repoT1Protected = repoProtected.placedSquads.find((s) => s.id === "w00076-ui-fidelity-and-ux-overhaul::T1-writing");
+        expect(repoT1Protected?.folded).toBe(false);
+        expect(repoProtected.placedNodes.has("w00076-ui-fidelity-and-ux-overhaul::S1-Writing")).toBe(true);
+    });
+
+    test("N-S2：未收官蜂群里 integrationStatus === 'tooling_only' 的已完成节点呈现已完成卡且不计入待验收", () => {
+        const baseSwarm = makeSwarmFixture();
+        const runningToolingSwarm: SwarmApiStateData = {
+            ...baseSwarm,
+            snapshot: {
+                ...baseSwarm.snapshot,
+                lifecyclePhase: "running",
+                handoffSlices: [],
+                nodes: baseSwarm.snapshot.nodes.map((n) => {
+                    if (n.nodeId === "S0-Core") {
+                        return {
+                            ...n,
+                            executionStatus: "completed",
+                            integrationStatus: "tooling_only",
+                            visualEvidence: n.visualEvidence ? {...n.visualEvidence, latestCaptures: []} : null,
+                        };
+                    }
+                    return {
+                        ...n,
+                        executionStatus: "standby",
+                        integrationStatus: "not_queued",
+                        blockedReasons: [],
+                        visualEvidence: n.visualEvidence ? {...n.visualEvidence, latestCaptures: []} : null,
+                    };
+                }),
+            },
+        };
+        const layout = buildSwarmLiveGraph({
+            scope: {kind: "work", workId: "w00076-ui-fidelity-and-ux-overhaul"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmData: runningToolingSwarm,
+            expandedSquadIds: new Set(["T0-base"]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(layout);
+        const s0Node = layout.placedNodes.get("S0-Core")?.node;
+        expect(s0Node?.kind).toBe("merged");
+        expect(s0Node?.footRightText).toBe("已完成");
+        expect(s0Node?.actionText).not.toContain("待合入总装分支");
+        const gate3Node = layout.placedNodes.get("gate-3")?.node;
+        expect(gate3Node?.actionText).toContain("暂无待验收稿件");
     });
 });

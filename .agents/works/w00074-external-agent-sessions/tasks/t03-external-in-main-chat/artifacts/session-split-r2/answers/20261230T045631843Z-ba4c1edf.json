@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "session-split-r2",
+    "answerId": "20261230T045631843Z-ba4c1edf",
+    "artifactVersion": 1,
+    "contentHash": "3800e37c2da58f082d4b19e0d1ce10daefdab0bc6e45d7fde09435b79e2f8da1",
+    "submittedAt": "2026-12-30T04:56:31.545Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "session-split-r2-pick": "__other__"
+    },
+    "comments": {
+        "session-split-r2-pick": "都不太行啊，换多几个不同的方向，你这个方向不太行。我感觉你这三个方向差异都不大，而且我甚至觉得你这里这个item可能有点太大了。"
+    },
+    "note": null
+}
