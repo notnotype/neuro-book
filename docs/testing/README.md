@@ -167,8 +167,10 @@ e2e 打开文件时等到活动标签真是这个文件，不凭一次 `aria-exp
    | `NB_SITE_SERVER_COMMAND` | `nb-site-contract-tests`：被测的官方站程序，JSON 数组形式的 argv（例如 `["bun","--no-env-file","/abs/server.js"]`）；没设时用本仓库 `nb-site-server` 的源码入口，设错时测试报错、不退回缺省 |
    | `NB_SITE_PREVIOUS_SERVER_COMMAND` | `nb-site-contract-tests`：上一个发布版本的程序，形式同上；只给相邻版本测试用，没设时那一组跳过并在组名里写明 |
    | `NB_SITE_PREVIOUS_WITHOUT_INGEST`、`NB_SITE_PREVIOUS_WITHOUT_TELEMETRY_JOBS` | `nb-site-contract-tests`：上一个版本还没有统计的写入口、还没有统计的两个定时任务；`1` 时相邻版本测试跳过那一项并在用例名里写明，没设、空或 `0` 时照测，别的值报错。由 `nb-site-server` 的 `build:previous` 按基准提交的源码给出 |
-   | `NBOOK_HEAVY_SLOTS` | `scripts/cli/heavy.ts`：重任务锁的槽数，缺省 2；`0` 不限。`--slots` 优先；不是非负整数时拒绝运行 |
-   | `NBOOK_HEAVY_HELD` | `scripts/cli/heavy.ts`：为 `1` 时命令直接运行、不抢槽；持有槽的进程给子进程环境自动带上，不手动设（绕过用法见“重任务锁”） |
+   | `NBOOK_HEAVY_SLOTS` | `scripts/cli/heavy.ts` 与 `neuro-book-test-support/heavy-lock`：重任务锁的槽数，本机缺省 2、CI 缺省 0（不占槽）；`0` 不限。`--slots` 优先；不是非负整数时拒绝运行 |
+   | `NBOOK_HEAVY_HELD` | `scripts/cli/heavy.ts` 与 `neuro-book-test-support/heavy-lock`：为 `1` 时命令或测试运行器直接运行、不抢槽；持有槽的进程给子进程环境自动带上，不手动设（绕过用法见“重任务锁”） |
+   | `NBOOK_VITEST_MAX_WORKERS`、`VITEST_MAX_WORKERS` | `neuro-book-test-support/runner-limits`：Vitest `maxWorkers` 上限，本机缺省 2、CI 缺省不限；前者优先。正整数、1%–100% 百分比或 `0`（不限）；非法值拒绝运行 |
+   | `NBOOK_PLAYWRIGHT_WORKERS`、`PLAYWRIGHT_WORKERS` | `neuro-book-test-support/runner-limits`：Playwright `workers` 上限，本机缺省 1、CI 缺省不限；前者优先。正整数、1%–100% 百分比或 `0`（不限）；非法值拒绝运行 |
 
 ## 测试文件组织
 
@@ -230,14 +232,22 @@ e2e 打开文件时等到活动标签真是这个文件，不凭一次 `aria-exp
 
 ### 重任务锁
 
-本机常有几个会话同时跑类型检查、构建、e2e 与整批测试，每个 tsc 或 vue-tsc 程序约 2.5 GB，负载到 20 以上时用例因超时、等不到页面首行而误报。重命令经 `scripts/cli/heavy.ts` 运行：它在系统临时根的 `neuro-book/heavy-lock/` 下放槽文件，抢到一个槽才开跑，命令结束或进程退出（包括被 SIGKILL）时系统放锁，不判旧、不需要清理。
+本机常有几个会话同时跑类型检查、构建、e2e 与整批测试，每个 tsc 或 vue-tsc 程序约 2.5 GB，叠起来容易把机器压到高负载导致超时误报。重命令与直接运行的 Vitest / Playwright 统一按槽排队，不再手工看负载空等：它们共用系统临时根 `neuro-book/heavy-lock/` 下的同一组槽文件（与本机 `~/.agents/bin/heavy` 互相算数），抢到一个槽才开跑，结束或进程退出（包括被 SIGKILL）时立即放锁，不判旧、不需要清理。
 
-- **哪些命令走它**：`bun run test:affected` 运行的每条命令（类型检查、`bun test`、`vitest`、构建、e2e 都算；`--dry-run` 列出的仍是原命令）；`packages/neuro-book` 的 `typecheck`（三个检查各占一次槽）与 `test:e2e`（构建加 Playwright 整段占一个槽）。秒级的轻命令（`governance:check`、`docs:check`）不走。其它包的 `typecheck` 不改，经 `test:affected` 间接受限。
-- **缺省两个槽**：同时最多跑两条重命令，第三条等。`NBOOK_HEAVY_SLOTS=3` 或 `--slots 3` 改槽数，`--slots` 优先。
+- **默认进程数限制**：各包的 Vitest 与 Playwright 配置集中引用 `@notnotype/neuro-book-test-support/runner-limits`（经 `./vitest` 与 `./playwright` 转出）。本机默认 Vitest `maxWorkers = 2`、Playwright `workers = 1`；可用 `NBOOK_VITEST_MAX_WORKERS`（或 `VITEST_MAX_WORKERS`）与 `NBOOK_PLAYWRIGHT_WORKERS`（或 `PLAYWRIGHT_WORKERS`）放宽（`0` 不限）。CI 环境缺省返回 `undefined`，保持运行器原有并发不变慢。
+- **哪些命令自动占槽**：
+  - `bun run test:affected` 运行的每条命令（类型检查、`bun test`、`vitest`、构建、e2e；`--dry-run` 列出的仍是原命令）；`packages/neuro-book` 与 `packages/cosmos` 的 `typecheck`、`packages/neuro-book` 的 `test:e2e`（经 `scripts/cli/heavy.ts`）。秒级的轻命令（`governance:check`、`docs:check`）不走。
+  - **直接起的 Vitest 与 Playwright**：各包配置的 `globalSetup`（`@notnotype/neuro-book-test-support/vitest` 与 `@notnotype/neuro-book-test-support/playwright`）经 `@notnotype/neuro-book-test-support/heavy-lock` 自动抢同一组槽。Node 进程不原生支持 `flock`，由一条随 `stdin` 管道绑定的轻量 Bun 持锁子进程持有 OS 文件锁；主进程正常结束或被 SIGKILL 时管道写端关闭，子进程随即清理展示文件并放锁退出。
+- **不卡交互与单用例**：
+  - Vitest 跳过占槽：监听/UI 模式（`watch` / `ui`）、`list`、单用例过滤（`-t` / `--testNamePattern`、`file:line`）及 VS Code Vitest 扩展（`VITEST_VSCODE`）。不带单用例过滤的整包或整文件 `vitest run` 会占槽。
+  - Playwright 跳过占槽：`--list`、`--ui`、`--debug`、`--watch`、`PWDEBUG`、VS Code 复用上下文（`PW_TEST_REUSE_CONTEXT=1`）、显式 `-g` / `--grep` 及 `file:line` 单用例定位。整文件或整包 `playwright test` 会占槽。
+  - CI 环境未显式设 `NBOOK_HEAVY_SLOTS` 时，Vitest / Playwright 的自动重任务锁跳过（零额外开销）。
+- **缺省两个槽**：本机同时最多跑两条重任务，第三条等。`NBOOK_HEAVY_SLOTS=3` 或 `--slots 3` 改槽数，`--slots` 优先。
 - **怎么看谁占着**：等待的一方立刻、之后每 30 秒向标准错误写一行 `等重任务槽：<自己的标签>，占着的：<标签>（pid <pid>）、…`；槽文件旁的 `slot-<i>.json` 记着持有者的标签、pid 与开始时间，只作展示，不据此判断锁是否有效。
-- **绕过**：`NBOOK_HEAVY_SLOTS=0` 不限；`NBOOK_HEAVY_HELD=1` 让这一条直接运行。持有槽的进程会给子进程环境带上 `NBOOK_HEAVY_HELD=1`，所以命令里再调 heavy（例如 `test:affected` 包着的 `bun run typecheck`）不会死锁。
+- **绕过与防死锁**：`NBOOK_HEAVY_SLOTS=0` 不限；`NBOOK_HEAVY_HELD=1` 让这一条直接运行。持有槽的进程（含 `heavy.ts`、本机 `heavy`、Vitest / Playwright `globalSetup`）会自动给本进程及子进程环境带上 `NBOOK_HEAVY_HELD=1`，嵌套调用不会死锁。
 - **直接用**：`bun scripts/cli/heavy.ts [--label <名字>] [--slots <N>] -- <命令 参数…>`。
-- **已知限制**：只限制走了 heavy 的命令，别人直接跑 `tsc` 不受限；槽不排队，谁先抢到谁跑，轮到的次序不保证；heavy 进程被 SIGKILL 时槽立刻放掉，但它起的命令成了孤儿还会跑到结束，这段时间不占槽；信号只转发给命令本身，命令再起的孙进程是否收到由命令决定。
+- **为什么直接 `bun test` 不走 `bunfig.toml` preload 占槽**：实测 Bun 1.4.4 没有运行器级 `globalSetup`：`bunfig.toml` 只读当前工作目录而不向上继承（子包和子目录直接跑会漏）；`preload` 内 `process.argv` 与 `Bun.argv` 均被改写成当前测试文件，无法跨平台区分 `--watch` 与 `-t` 单用例；`--isolate`（`dev-panel` 已使用）在每个测试文件间重置 `process.env` 与 `globalThis` 并重跑 `preload`，同进程重入 `flock` 会死锁，`--parallel` 也会让每个 worker 各自抢槽。默认 `bun test` 本身是单进程顺序执行；整批或重包 `bun test` 请经 `bun run test:affected` 或外包 `scripts/cli/heavy.ts` / 本机 `heavy` 排队。
+- **已知限制**：直接跑 `tsc`、`bun test` 等未接入重任务锁的命令不受限；槽不保证先来先得；Playwright 内置 `webServer` 在 `globalSetup` 之前启动；`heavy.ts` 进程被 SIGKILL 时槽立刻放掉，但它起的命令成了孤儿还会跑到结束，这段时间不占槽；信号只转发给命令本身，孙进程是否收到由命令决定。
 
 ## 浏览器工具
 
