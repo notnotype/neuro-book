@@ -65,7 +65,7 @@ const decrementText = computed(() => props.decrementLabel ?? text("numberInput.d
 const isInvalid = computed(() => props.invalid || field?.invalid.value === true);
 /*
  * 左右是减与加，中间是槽里那张纸上的数字（w00066 t17 定稿，原来是右边上下两个小箭头）：仍能直接打字、用上下键。
- * 槽高取控件高度档，纸与两颗按钮都比槽矮 2×(描边 + 2px 内边距)，圆角从槽推出（同 SegmentedControl）。
+ * 槽高取控件高度档，纸与两颗按钮都比槽矮 2×(描边 + 2px 内边距)，圆角从槽推出。
  */
 const controlSizeClass = computed(() => props.size === "sm" ? "nb-ui-control-h-sm text-[length:var(--text-xs)]" : "nb-ui-control-h-md text-[length:var(--text-sm)]");
 const innerSizeClass = computed(() => props.size === "sm"

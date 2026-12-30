@@ -10,7 +10,6 @@ import type {
     FilterBar,
     IconButton,
     Menubar,
-    SegmentedControl,
     Switch,
     Tabs,
     ViewSwitch,
@@ -85,33 +84,6 @@ const TABS = [
     {value: "data", label: "数据"},
     {value: "disabled", label: "不可用", disabled: true},
 ];
-
-const SEGMENTS = [
-    {value: "free", label: "随窗口"},
-    {value: "tablet", label: "平板"},
-    {value: "phone", label: "手机"},
-];
-
-/** 标签长短不一：宽度随内容时最长的“跟随系统”也要完整显示。 */
-const APPEARANCES = [
-    {value: "light", label: "浅色"},
-    {value: "dark", label: "深色"},
-    {value: "system", label: "跟随系统"},
-];
-
-const THINKING_FIVE = [{value: "off", label: "关闭"}, {value: "low", label: "低"}, {value: "medium", label: "中"}, {value: "high", label: "高"}, {value: "xhigh", label: "极高"}];
-/** 七档的缩写标签（全名放 title）：窄面板里全名会被截成读不出的样子。 */
-const THINKING_SEVEN = [
-    {value: "off", label: "Off", title: "Off"}, {value: "minimal", label: "Min", title: "Minimal"}, {value: "low", label: "Low", title: "Low"}, {value: "medium", label: "Med", title: "Medium"},
-    {value: "high", label: "High", title: "High"}, {value: "xhigh", label: "XHigh", title: "Extra high"}, {value: "max", label: "Max", title: "Max"},
-];
-
-
-/** 阅读主题三选一：前缀是各主题纸面色的圆点（浅、深、跟随系统是一半一半）。 */
-const READER_THEMES = [{value: "light", label: "浅色"}, {value: "dark", label: "深色"}, {value: "system", label: "跟随系统"}];
-const READER_THEMES_EN = [{value: "light", label: "Light"}, {value: "dark", label: "Dark"}, {value: "system", label: "System"}];
-/** 评分按键的样本：1 到 5（w00053 t04 的问卷评分）。 */
-const RATING_KEYS = [1, 2, 3, 4, 5].map((value) => ({value, label: String(value)}));
 
 /** 换看法（ViewSwitch）的样本：设定侧栏看法与图谱排布。 */
 const VIEW_MODES = [
@@ -250,37 +222,6 @@ export const controlsFixtures: LabFixture[] = [
             {id: "flat", label: "嵌进标题栏（flat）", input: {props: {menus: MENUBAR_MENUS, size: "sm", variant: "flat"}, model: {modelValue: ""}}},
         ],
         subject: nbUiSubject("Menubar"),
-    }),
-    defineSubjectFixture<typeof SegmentedControl>({
-        component: "SegmentedControl",
-        scenes: [
-            {id: "default", label: "三档", input: {props: {options: SEGMENTS, ariaLabel: "画布尺寸", size: "sm"}, model: {modelValue: "free"}}},
-            {id: "counts", label: "带计数", input: {props: {options: [{value: "all", label: "全部", count: 128}, {value: "dirty", label: "未保存", count: 3}, {value: "conflict", label: "冲突", count: 0, disabled: true}], ariaLabel: "筛选", size: "sm"}, model: {modelValue: "all"}}},
-            {id: "uneven", label: "长短不一：段宽取最长一项", input: {props: {options: APPEARANCES, ariaLabel: "外观", size: "sm"}, model: {modelValue: "system"}}},
-            {id: "full-width", label: "撑满等分", input: {props: {options: SEGMENTS, ariaLabel: "画布尺寸", size: "sm", fullWidth: true}, model: {modelValue: "phone"}}},
-            {id: "xs", label: "最小号", input: {props: {options: SEGMENTS, ariaLabel: "画布尺寸", size: "xs"}, model: {modelValue: "tablet"}}},
-            {id: "touch", label: "触控档（44px）", input: {props: {options: SEGMENTS, ariaLabel: "画布尺寸", size: "touch", fullWidth: true}, model: {modelValue: "tablet"}}},
-            {id: "readonly", label: "只读（可聚焦，不改值）", input: {props: {options: APPEARANCES, ariaLabel: "外观", size: "sm", readonly: true}, model: {modelValue: "system"}}},
-            {id: "disabled", label: "整组停用", input: {props: {options: APPEARANCES, ariaLabel: "外观", size: "sm", disabled: true}, model: {modelValue: "system"}}},
-            {id: "invalid", label: "出错", input: {props: {options: APPEARANCES, ariaLabel: "外观", size: "sm", invalid: true}, model: {modelValue: "system"}}},
-            // 浮起的外观与跟随来的当前值：思考档用；英文标签与 7 档在窄面板里的样子见 raised-seven。
-            {id: "keys", label: "分开的等宽按键（1 到 5 分）", input: {props: {options: RATING_KEYS, ariaLabel: "整体用下来怎么样", variant: "keys"}, model: {modelValue: 4}}},
-            {id: "keys-empty", label: "分开的等宽按键，还没选", input: {props: {options: RATING_KEYS, ariaLabel: "整体用下来怎么样", variant: "keys"}, model: {modelValue: null}}},
-            {id: "raised", label: "浮起的外观", input: {props: {options: THINKING_FIVE, ariaLabel: "思考档", size: "xs", variant: "raised"}, model: {modelValue: "high"}}},
-            {id: "raised-inherited", label: "浮起的外观，跟随来的当前值（只画细框）", input: {props: {options: THINKING_FIVE, ariaLabel: "思考档", size: "xs", variant: "raised", inherited: true}, model: {modelValue: "high"}}},
-            {id: "inherited-solid", label: "默认外观，跟随来的当前值", input: {props: {options: THINKING_FIVE, ariaLabel: "思考档", size: "xs", inherited: true}, model: {modelValue: "medium"}}},
-            {id: "raised-seven", label: "七档英文，撑满一行（窄面板里标签用缩写）", input: {props: {options: THINKING_SEVEN, ariaLabel: "Thinking level", size: "xs", variant: "raised", fullWidth: true}, model: {modelValue: "xhigh"}}},
-            {id: "raised-disabled", label: "浮起的外观，整组停用", input: {props: {options: THINKING_FIVE, ariaLabel: "思考档", size: "xs", variant: "raised", disabled: true}, model: {modelValue: "high"}}},
-            // 选项前缀插槽：色块、头像这类 iconClass 画不了的前缀；没给前缀的选项仍画 iconClass 的图标。
-            {id: "prefix-swatch", label: "前缀插槽：主题纸面色块（阅读主题三选一）", input: {props: {options: READER_THEMES, ariaLabel: "阅读主题", size: "sm", fullWidth: true}, model: {modelValue: "dark"}, slots: {"option-prefix": true}}},
-            {id: "prefix-fallback", label: "没给前缀插槽：仍画 iconClass 的图标", input: {props: {options: [{value: "list", label: "列表", iconClass: "i-lucide-list"}, {value: "grid", label: "网格", iconClass: "i-lucide-layout-grid"}], ariaLabel: "视图", size: "sm"}, model: {modelValue: "list"}}},
-            {id: "prefix-english", label: "前缀插槽，英文", input: {props: {options: READER_THEMES_EN, ariaLabel: "Reading theme", size: "sm", fullWidth: true}, model: {modelValue: "light"}, slots: {"option-prefix": true}}},
-            // 换行：拖窄画布（或选手机尺寸）看整段换到下一行；选中第二行的那一段，它自己画实底。
-            {id: "wrap", label: "换行（选中第二行的一段）", input: {props: {options: [{value: "all", label: "全部", count: 5}, {value: "readerOnly", label: "只有读者知道", count: 0}, {value: "readerUnaware", label: "读者还不知道", count: 2}, {value: "noPlan", label: "没打算怎么揭", count: 1}], ariaLabel: "分段", size: "sm", wrap: true}, model: {modelValue: "noPlan"}}},
-        ],
-        // 前缀的内容按选项现画（见 segmented-control-swatch-subject.ts）；预设只负责让场景能打开 option-prefix 这个插槽。
-        slotPresets: {"option-prefix": () => null},
-        subject: async () => (await import("./segmented-control-swatch-subject")),
     }),
     defineSubjectFixture<typeof Switch>({
         component: "Switch",

@@ -1,5 +1,5 @@
 /**
- * L2 8 个核心交互原语的 shadcn `cn()` 合并与外观扩展合同测试：
+ * L2 核心交互原语的 shadcn `cn()` 合并与外观扩展合同测试：
  * 验证调用方通过 `class`（及各组件内容覆写入口）可以经 `tailwind-merge` 安全覆盖圆角、高度、内边距与底色，
  * 而不被旧默认值或 scoped CSS 锁死。
  */
@@ -9,11 +9,11 @@ import {defineComponent, h, nextTick, ref} from "vue";
 
 import Button from "./controls/Button.vue";
 import IconButton from "./controls/IconButton.vue";
-import SegmentedControl from "./controls/SegmentedControl.vue";
 import Switch from "./controls/Switch.vue";
 import ModalDialog from "./feedback/ModalDialog.vue";
 import Popover from "./feedback/Popover.vue";
 import SidePanel from "./feedback/SidePanel.vue";
+import ChoiceGroup from "./form/ChoiceGroup.vue";
 import Input from "./form/Input.vue";
 
 const mounted: Array<{unmount(): void}> = [];
@@ -47,35 +47,6 @@ describe("L2 核心交互原语 cn() 样式覆盖", () => {
         expect(classes).not.toContain("rounded-[var(--radius-button-md)]");
         expect(classes).not.toContain("h-[var(--control-h-md)]");
         expect(classes).not.toContain("w-[var(--control-h-md)]");
-    });
-
-    it("SegmentedControl：支持 pill 极简胶囊外观及 class / indicatorClass / itemClass / activeItemClass 覆盖", () => {
-        const wrapper = mount(SegmentedControl, {
-            props: {
-                modelValue: "write",
-                variant: "pill",
-                options: [
-                    {label: "写作", value: "write"},
-                    {label: "设定", value: "lore"},
-                ],
-                indicatorClass: "bg-[var(--glass-bg)] shadow-none",
-                itemClass: "px-4",
-                activeItemClass: "text-[var(--accent-text)]",
-            },
-            attrs: {class: "p-1 bg-transparent"},
-        });
-        const root = wrapper.get("[role='radiogroup']");
-        expect(root.classes()).toEqual(expect.arrayContaining(["rounded-[var(--radius-pill)]", "p-1", "bg-transparent"]));
-        expect(root.classes()).not.toContain("p-[2px]");
-
-        const indicator = wrapper.get("[data-segmented-indicator]");
-        expect(indicator.classes()).toContain("bg-[var(--glass-bg)]");
-        expect(indicator.classes()).not.toContain("bg-[var(--accent-main)]");
-
-        const [first, second] = wrapper.findAll("button[role='radio']");
-        expect(first!.classes()).toEqual(expect.arrayContaining(["px-4", "text-[var(--accent-text)]"]));
-        expect(first!.classes()).not.toContain("text-[var(--text-inverse)]");
-        expect(second!.classes()).toContain("px-4");
     });
 
     it("Input：裸输入框与装饰容器均经 cn() 合并外部 class", () => {
@@ -189,7 +160,7 @@ describe("L2 核心交互原语 cn() 样式覆盖", () => {
                             },
                             {default: () => "检测"},
                         ),
-                        h(SegmentedControl, {
+                        h(ChoiceGroup, {
                             modelValue: "a",
                             options: [
                                 {label: "甲", value: "a"},

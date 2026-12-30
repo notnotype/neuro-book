@@ -1,13 +1,12 @@
 /**
- * 选项框外观（`RadioGroup`、`CheckboxGroup` 的 `variant="tile"`）与评分按键（`SegmentedControl` 的 `variant="keys"`），
- * 各自同名 .md 的“选项框外观”与 keys 一段：选中标记、两列、出错只写 aria-invalid、键盘、按键没有滑块。
+ * 选项框外观（`RadioGroup`、`CheckboxGroup` 的 `variant="tile"`），
+ * 各自同名 .md 的“选项框外观”一段：选中标记、两列、出错只写 aria-invalid。
  */
 
 import {mount} from "@vue/test-utils";
 import {nextTick} from "vue";
 import {describe, expect, it} from "vitest";
 
-import SegmentedControl from "../controls/SegmentedControl.vue";
 import CheckboxGroup from "./CheckboxGroup.vue";
 import RadioGroup from "./RadioGroup.vue";
 
@@ -77,33 +76,5 @@ describe("CheckboxGroup 的选项框", () => {
         const plain = mount(CheckboxGroup, {props: {options: OPTIONS, invalid: true}});
         await nextTick();
         expect(plain.html()).toContain("status-danger");
-    });
-});
-
-describe("SegmentedControl 的按键外观", () => {
-    const KEYS = [1, 2, 3, 4, 5].map((value) => ({value, label: String(value)}));
-
-    it("五个键各自是单选项，没有滑块与分隔线；选中的 aria-checked", () => {
-        const wrapper = mount(SegmentedControl, {props: {options: KEYS, modelValue: 4, variant: "keys", ariaLabel: "整体"}});
-        const radios = wrapper.findAll("[role='radio']");
-        expect(radios.map((radio) => radio.attributes("aria-checked"))).toEqual(["false", "false", "false", "true", "false"]);
-        // 滑块与分隔线都是 pointer-events-none 的装饰块；keys 下一个都没有。
-        expect(wrapper.findAll(".pointer-events-none")).toHaveLength(0);
-        const solid = mount(SegmentedControl, {props: {options: KEYS, modelValue: 4, ariaLabel: "整体"}});
-        expect(solid.findAll(".pointer-events-none").length).toBeGreaterThan(0);
-    });
-
-    it("还没选时没有选中项，键盘从第一个键进组；方向键改值", async () => {
-        const wrapper = mount(SegmentedControl, {props: {options: KEYS, modelValue: null, variant: "keys", ariaLabel: "整体"}, attachTo: document.body});
-        const radios = wrapper.findAll("[role='radio']");
-        expect(radios.map((radio) => radio.attributes("tabindex"))).toEqual(["0", "-1", "-1", "-1", "-1"]);
-        await wrapper.get("[role='radiogroup']").trigger("keydown", {key: "ArrowRight"});
-        expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([1]);
-        wrapper.unmount();
-    });
-
-    it("同时给 wrap 时退回 solid（有滑块之外的画法，不画按键）", () => {
-        const wrapper = mount(SegmentedControl, {props: {options: KEYS, modelValue: 2, variant: "keys", wrap: true, ariaLabel: "整体"}});
-        expect(wrapper.get("[role='radiogroup']").classes()).not.toContain("gap-2");
     });
 });

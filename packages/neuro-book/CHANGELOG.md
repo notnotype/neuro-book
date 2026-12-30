@@ -4,6 +4,10 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ## [Unreleased]
 
+### 不兼容的改动
+
+- 插件 SDK 不再转出 nb-ui 的 `SegmentedControl` 组件与相关类型（`SegmentedControlOption`、`SegmentedControlSize`、`SegmentedControlValue`、`SegmentedControlVariant`）：该组件已从 nb-ui 正式删除，用到它的插件请按用途改用 `ViewSwitch`、`FilterBar`、`ChoiceGroup` 或 `Select` 后重新构建。
+
 ### 新增
 
 - 对话视图内容头内新增高频 Bot 小头像一键快切：紧挨当前微抬名牌展示最多 3–4 位最近活跃搭子的 24×24 圆角方小头像，其他搭子等你处理时角标亮一颗克制提示点；点击任意小头像直接切换至该搭子主聊天并保留原草稿与滚动位，右栏窄于等于 340px 时自动收起其余快切头像仅留当前名牌与未读点，点击名牌仍可展开完整三层名单。

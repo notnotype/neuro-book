@@ -3,7 +3,6 @@ import {describe, expect, it, vi} from "vitest";
 import {defineComponent, h, nextTick, ref} from "vue";
 import Button from "./controls/Button.vue";
 import IconButton from "./controls/IconButton.vue";
-import SegmentedControl from "./controls/SegmentedControl.vue";
 import Switch from "./controls/Switch.vue";
 import Tabs from "./controls/Tabs.vue";
 import Badge from "./display/Badge.vue";
@@ -329,127 +328,6 @@ describe("nb-ui components", () => {
     it("code block: empty lines stay empty so a selected copy has empty lines, not spaces", () => {
         const block = mount(CodeBlock, {props: {lines: [{text: "first"}, {text: ""}, {text: "third"}]}});
         expect(block.findAll(".nb-code-block__text").map((cell) => cell.element.textContent)).toEqual(["first", "", "third"]);
-    });
-
-    it("renders segmented control as a labelled radio group: one item checked, no toggle-button state", () => {
-        const wrapper = mount(SegmentedControl, {
-            props: {
-                modelValue: "list",
-                ariaLabel: "视图",
-                options: [
-                    {label: "列表", value: "list"},
-                    {label: "网格", value: "grid"},
-                ],
-            },
-        });
-        const group = wrapper.get("[role='radiogroup']");
-
-        expect(group.attributes("aria-label")).toBe("视图");
-        const items = wrapper.findAll("button");
-        expect(items.map((item) => [item.attributes("role"), item.attributes("aria-checked")])).toEqual([["radio", "true"], ["radio", "false"]]);
-        expect(items.some((item) => item.attributes("aria-pressed") !== undefined)).toBe(false);
-    });
-
-    it("segmented control option-prefix slot gets option and selected, replaces iconClass, and falls back to it when empty", async () => {
-        const options = [
-            {label: "浅色", value: "light"},
-            {label: "深色", value: "dark", iconClass: "i-lucide-moon"},
-        ];
-        const wrapper = mount(SegmentedControl, {
-            props: {modelValue: "light", options},
-            slots: {
-                "option-prefix": ({option, selected}: {option: {value: unknown}; selected: boolean}) =>
-                    option.value === "light" ? h("i", {"data-swatch": String(option.value), "data-selected": String(selected)}) : undefined,
-            },
-        });
-        const [light, dark] = wrapper.findAll("button");
-
-        expect(light!.get("[data-swatch='light']").attributes("data-selected")).toBe("true");
-        // 插槽对这一项没有内容：退回 iconClass 的图标。
-        expect(dark!.find("[data-swatch]").exists()).toBe(false);
-        expect(dark!.find(".i-lucide-moon").exists()).toBe(true);
-        // 前缀不进可访问名称：名称仍取 label。
-        expect(light!.attributes("aria-label")).toBe("浅色");
-
-        await wrapper.setProps({modelValue: "dark"});
-        expect(light!.get("[data-swatch='light']").attributes("data-selected")).toBe("false");
-        wrapper.unmount();
-    });
-
-    it("segmented control without a matching value still has one tab stop and arrows start from the ends", async () => {
-        const options = [
-            {label: "随窗口", value: "free"},
-            {label: "平板", value: "tablet"},
-            {label: "手机", value: "phone"},
-        ];
-        const wrapper = mount(SegmentedControl, {props: {modelValue: null, options}});
-        const buttons = wrapper.findAll("button");
-
-        expect(buttons.map((button) => button.attributes("aria-checked"))).toEqual(["false", "false", "false"]);
-        expect(buttons.map((button) => button.attributes("tabindex"))).toEqual(["0", "-1", "-1"]);
-
-        await buttons[0]!.trigger("keydown", {key: "ArrowLeft"});
-        await buttons[0]!.trigger("keydown", {key: "ArrowRight"});
-        expect(wrapper.emitted("update:modelValue")).toEqual([["phone"], ["free"]]);
-        wrapper.unmount();
-    });
-
-    it("segmented control: 上下键与左右键一样移动，Home、End 到首末项，跳过停用项并循环", async () => {
-        const options = [
-            {label: "随窗口", value: "free"},
-            {label: "平板", value: "tablet", disabled: true},
-            {label: "手机", value: "phone"},
-            {label: "桌面", value: "desktop"},
-        ];
-        const wrapper = mount(SegmentedControl, {props: {modelValue: "free", options}});
-        const root = wrapper.get("[role='radiogroup']");
-        for (const key of ["ArrowDown", "ArrowRight", "ArrowUp", "End", "Home", "ArrowLeft"]) {
-            await root.trigger("keydown", {key});
-            await wrapper.setProps({modelValue: wrapper.emitted<[string]>("update:modelValue")!.at(-1)![0]});
-        }
-        expect(wrapper.emitted("update:modelValue")).toEqual([["phone"], ["desktop"], ["phone"], ["desktop"], ["free"], ["desktop"]]);
-        wrapper.unmount();
-    });
-
-    it("segmented control takes icon-only options named by title", () => {
-        const wrapper = mount(SegmentedControl, {
-            props: {modelValue: "tree", options: [{value: "text", iconClass: "i-lucide-file-json-2", title: "文本"}, {value: "tree", iconClass: "i-lucide-git-branch", title: "树形"}]},
-        });
-        const buttons = wrapper.findAll("button");
-
-        expect(buttons.map((button) => button.attributes("aria-label"))).toEqual(["文本", "树形"]);
-        expect(buttons.map((button) => button.text())).toEqual(["", ""]);
-        expect(buttons[1]!.attributes("aria-checked")).toBe("true");
-        wrapper.unmount();
-    });
-
-    it("segmented control, inherited: the followed value stays checked for assistive tech, and choosing it (click or arrow key) still emits so the caller can pin it", async () => {
-        const options = [{label: "低", value: "low"}, {label: "中", value: "medium"}, {label: "高", value: "high"}];
-        const wrapper = mount(SegmentedControl, {props: {modelValue: "medium", options, inherited: true, variant: "raised", describedby: "follow-note"}, attachTo: document.body});
-        const buttons = wrapper.findAll("button");
-
-        expect(buttons.map((button) => button.attributes("aria-checked"))).toEqual(["false", "true", "false"]);
-        expect(wrapper.get("[role='radiogroup']").attributes("aria-describedby")).toBe("follow-note");
-        await buttons[1]!.trigger("click");
-        await wrapper.get("[role='radiogroup']").trigger("keydown", {key: "ArrowRight"});
-        expect(wrapper.emitted("update:modelValue")).toEqual([["medium"], ["high"]]);
-        wrapper.unmount();
-    });
-
-    it("segmented control: the caller's description joins the Field's description in aria-describedby; raised variant keeps the radio group contract", () => {
-        const options = [{label: "低", value: "low"}, {label: "高", value: "high"}];
-        const wrapper = mount(Field, {
-            attachTo: document.body,
-            props: {label: "思考", description: "越高越慢", group: true},
-            slots: {default: () => h(SegmentedControl, {options, modelValue: "low", variant: "raised", describedby: "follow-note"})},
-        });
-        const group = wrapper.get("[role='radiogroup']");
-        const ids = (group.attributes("aria-describedby") ?? "").split(/\s+/u);
-        expect(ids).toHaveLength(2);
-        expect(ids.at(-1)).toBe("follow-note");
-        expect(wrapper.element.querySelector(`[id="${ids[0]}"]`)?.textContent).toBe("越高越慢");
-        expect(wrapper.findAll("button").map((button) => button.attributes("aria-checked"))).toEqual(["true", "false"]);
-        wrapper.unmount();
     });
 
     it("renders notifications with theme tone classes", () => {

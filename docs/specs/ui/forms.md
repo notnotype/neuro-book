@@ -164,14 +164,14 @@ describeIssues(schema, value, issues, text: FormTextApi, hints?): string[]   // 
 
 ### nb-ui 控件合同
 
-26. **统一的属性**：`Input`、`Textarea`、`NumberInput`、`Checkbox`、`CheckboxGroup`、`ChoiceGroup`、`RadioGroup`、`SegmentedControl`、`Select`、`Switch`、`SearchSelect` 都满足（`SecretInput` 随输出 31 以后做）：`modelValue` 可选，`undefined` 有安全的显示；`disabled`；`readonly`；`invalid` 时输出 `aria-invalid` 与出错外观；从 `Field` 的上下文取 `id`、`aria-describedby`、`required`、`invalid`，也接受同名属性。
-27. **组合控件的名字**：`Field` 有“组”形态（根不是 `<label>`，标签是带 id 的元素），上下文给出 `labelId`；单选组、定值小块组（`ChoiceGroup`）、分段控件、复选组读 `labelId` 写 `aria-labelledby`。组里的单个复选框不读字段上下文，id 不重复，字段出错只标在组上。`Switch` 没有缺省的 `aria-label`，名字来自字段标签或调用方。`useFieldContext`、上下文类型与键从 `@notnotype/nb-ui/components` 导出。
+26. **统一的属性**：`Input`、`Textarea`、`NumberInput`、`Checkbox`、`CheckboxGroup`、`ChoiceGroup`、`RadioGroup`、`Select`、`Switch`、`SearchSelect` 都满足（`SecretInput` 随输出 31 以后做）：`modelValue` 可选，`undefined` 有安全的显示；`disabled`；`readonly`；`invalid` 时输出 `aria-invalid` 与出错外观；从 `Field` 的上下文取 `id`、`aria-describedby`、`required`、`invalid`，也接受同名属性。
+27. **组合控件的名字**：`Field` 有“组”形态（根不是 `<label>`，标签是带 id 的元素），上下文给出 `labelId`；单选组、定值小块组（`ChoiceGroup`）、复选组读 `labelId` 写 `aria-labelledby`。组里的单个复选框不读字段上下文，id 不重复，字段出错只标在组上。`Switch` 没有缺省的 `aria-label`，名字来自字段标签或调用方。`useFieldContext`、上下文类型与键从 `@notnotype/nb-ui/components` 导出。
 28. **只读的语义**：只读的控件可以聚焦，写 `aria-readonly`，点击、空格、方向键都不改值；下拉不打开浮层；文字可以选中复制。每种控件在“停用”“只读”下的键盘、指针与 Tab 顺序按下表：
 
 | 控件 | 只读时 |
 |---|---|
 | 开关、复选 | 可聚焦；点击与空格不切换 |
-| 单选组、定值小块组、分段控件 | 可聚焦当前项；方向键不移动选中 |
+| 单选组、定值小块组 | 可聚焦当前项；方向键不移动选中 |
 | 下拉、可搜索下拉 | 触发器可聚焦；不打开浮层 |
 | 单行、多行、数字 | 原生 `readonly` |
 | 密钥 | 只显示状态，没有替换与清除 |

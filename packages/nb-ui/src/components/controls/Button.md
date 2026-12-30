@@ -8,7 +8,7 @@
 
 ## 布局
 
-按钮是 `inline-flex`，内容水平居中并保持单行。`xs` 是定值 24px、字号 `--text-xs`（同 `IconButton`、`SegmentedControl` 的 `xs`），用在列表行与分区标题行里的小操作，不随主题变；`sm`、`md`、`lg` 的高度取主题的 `--control-h-sm`、`--control-h-md`、`--control-h-lg`，字号取 `--text-xs`、`--text-sm`、`--text-md`；`touch` 是触控档，定值 44px，字号、间距同 `lg`，圆角取 `--radius-button-lg`：44px 是手指的约束，不是密度偏好，不取主题令牌（任何主题的 `lg` 都不到 44px），手机与触控场景用它，调用方不再覆写高度或加一层 44px 的外壳；按钮内的图标和文字按间距排列。圆角取主题的 `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg`（缺省 6、8、10px，nbook 是 10、12、12px），与同档的 `IconButton` 一致。按钮带 1px 透明边框，边框占位，各变体与状态之间尺寸不抖动。`block` 为 `true` 时按钮占满父容器宽度，否则宽度由插槽和图标内容决定。内容变长时按钮不会换行，父级负责提供可用宽度；组件自身不提供横向滚动。
+按钮是 `inline-flex`，内容水平居中并保持单行。`xs` 是定值 24px、字号 `--text-xs`（同 `IconButton`、`ViewSwitch` 的 `xs`），用在列表行与分区标题行里的小操作，不随主题变；`sm`、`md`、`lg` 的高度取主题的 `--control-h-sm`、`--control-h-md`、`--control-h-lg`，字号取 `--text-xs`、`--text-sm`、`--text-md`；`touch` 是触控档，定值 44px，字号、间距同 `lg`，圆角取 `--radius-button-lg`：44px 是手指的约束，不是密度偏好，不取主题令牌（任何主题的 `lg` 都不到 44px），手机与触控场景用它，调用方不再覆写高度或加一层 44px 的外壳；按钮内的图标和文字按间距排列。圆角取主题的 `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg`（缺省 6、8、10px，nbook 是 10、12、12px），与同档的 `IconButton` 一致。按钮带 1px 透明边框，边框占位，各变体与状态之间尺寸不抖动。`block` 为 `true` 时按钮占满父容器宽度，否则宽度由插槽和图标内容决定。内容变长时按钮不会换行，父级负责提供可用宽度；组件自身不提供横向滚动。
 
 `as` 渲染成链接时外观不变，另加 `no-underline`，不显示下划线。
 

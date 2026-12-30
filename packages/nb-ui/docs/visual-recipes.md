@@ -46,7 +46,7 @@
 
 ## 2. 无底槽切换与单行筛选（`ViewSwitch` / `ChoiceGroup` / `FilterBar`）
 
-- **适用场景**：替代已停用的灰底槽 `SegmentedControl`——同一内容换看法用 [`ViewSwitch`](../src/components/controls/ViewSwitch.md)，表单/设置里离散单选用 [`ChoiceGroup`](../src/components/form/ChoiceGroup.md)，带图标单行筛选且超出收进“更多”用 [`FilterBar`](../src/components/controls/FilterBar.md)。
+- **适用场景**：替代已删除的灰底槽 `SegmentedControl`——同一内容换看法用 [`ViewSwitch`](../src/components/controls/ViewSwitch.md)，表单/设置里离散单选用 [`ChoiceGroup`](../src/components/form/ChoiceGroup.md)，带图标单行筛选且超出收进“更多”用 [`FilterBar`](../src/components/controls/FilterBar.md)。
 - **可复制代码片段**：
   ```vue
   <script setup lang="ts">

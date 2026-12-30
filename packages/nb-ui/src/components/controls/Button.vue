@@ -83,7 +83,7 @@ function sizeClass(): string {
     if (props.size === "touch") {
         return "h-[44px] px-4.5 text-[length:var(--text-md)] gap-2 rounded-[var(--radius-button-lg)]";
     }
-    // xs 是定值 24px，同 IconButton、SegmentedControl 的 xs：放在列表行、分区标题行里的小操作，不随主题的控件高度变。
+    // xs 是定值 24px，同 IconButton、ViewSwitch 的 xs：放在列表行、分区标题行里的小操作，不随主题的控件高度变。
     if (props.size === "xs") {
         return "h-[24px] px-2 text-[length:var(--text-xs)] gap-1 rounded-[var(--radius-button-sm)]";
     }
