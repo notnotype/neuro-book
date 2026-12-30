@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Item 231 终验：全站主视图暖白底色统一 + 对话顶头瘦身、Composer 质感与 Agent 柔和气泡</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1520px;margin:0 auto;padding:16px 20px 36px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:960px){.cmp{grid-template-columns:1fr}}
+.cmp-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px;align-content:start}
+.cmp-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
+.cmp-card header span.muted{font-weight:400;color:var(--muted)}
+.cmp-card img{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.stage{position:relative;display:grid;min-height:840px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="item231-merge"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="merge:通过，两条分支一并合入本地 master 并结项|revise:还有要调的，我来写"
+  data-nbdev-recommend="merge"
+  data-nbdev-label="四项视觉修复（全站主视图暖白底色统一 + 对话顶头瘦身 + Composer 质感回春 + 恢复 Agent 柔和气泡）验收满意，可以合入本地 master 并结项吗？">
+  <h2>Item 231 终验：全站主视图暖白底色 + 对话顶头瘦身、Composer 质感与 Agent 柔和气泡</h2>
+  <p class="desc" data-nbdev-desc>
+    两条零冲突分支均已与最新本地 <code>master</code> 核验零冲突、定向 DOM 与 <code>docs/governance</code> 全绿：
+    ① <strong>轨道 A（<code>notnotype/unify-editor-warm-white</code> @ <code>88efe8a1cd</code>，20 文件）</strong>：图鉴墙、设定条目、历法、因果网、章节编排、秘密/待定/时间轴、扫榜看板全部统一为正文同款洁净暖白纸面（<code>--panel-surface</code>），彻底消除白标签下断层灰底，并优化亮/暗卡片层级；
+    ② <strong>轨道 B（<code>notnotype/slim-chat-header-restore</code> @ <code>65b47c289b</code>，36 文件）</strong>：右栏顶头从 11 控件瘦身至名牌 + 快切头像 + 3 分区 + <code>+</code> + <code>⋯</code>（浮窗/最大化/轮次原文切换收进 <code>⋯</code>）；Composer 升级 <code>14px</code> 轻纸卡 + 无底色轻控件，420/360px 下完整显示 <code>Gemini 4 Hydrogen · 低</code> 不再截断；<strong>正式恢复 Agent 助手柔和暖纸气泡</strong>。
+    下方按 <span class="kbd">1</span>–<span class="kbd">4</span> 0ms 切换实时可点完整工作台与 2× 全站实拍。
+  </p>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换可点实景与实拍总览">
+    <button type="button" class="btn on" data-tab="chat">1 完整工作台 · 顶头瘦身 + Composer + Agent 柔和气泡 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="gallery">2 图鉴墙 · 暖白纸面实景（可点切亮/暗） <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="slip">3 完整工作台 · 故障浮卡 + 新 Composer 同屏 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="shots">4 全站真机 2× 实拍对比（6 张） <span class="kbd">4</span></button>
+  </div>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="chat">
+    <div class="pane-head">
+      <h3>完整工作台 · 右栏对话顶头瘦身 + 14px 轻纸卡 Composer + Agent 柔和气泡（BotMultibotShowcase · rich）</h3>
+      <span class="sub">直接点右上 ⋯ 查看收进去的「上下文详情 / 原始视图 / 在独立窗口打开 / 最大化」，看 420px 宽下完整模型名与助手柔和暖纸气泡；右上可切暗色</span>
+    </div>
+    <div data-nbdev-lab="BotMultibotShowcase" data-scene="rich" data-checkout="seanettle" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="gallery">
+    <div class="pane-head">
+      <h3>世界观图鉴墙 · 暖白纸面统一（GalleryPage · sample）</h3>
+      <span class="sub">对比旧版灰底断层，现已与正文白纸一致且保留温润展签卡片层次；右上可切暗色</span>
+    </div>
+    <div data-nbdev-lab="GalleryPage" data-scene="sample" data-checkout="merganser" data-height="760" data-min-height="680"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="slip">
+    <div class="pane-head">
+      <h3>完整工作台 · 新 Composer 与上方浮卡同屏协调度（BotMultibotShowcase · fault）</h3>
+      <span class="sub">验证 14px 轻纸卡输入框与上方独立暖纸签间距、圆角与投影同族呼应</span>
+    </div>
+    <div data-nbdev-lab="BotMultibotShowcase" data-scene="fault" data-checkout="seanettle" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="shots">
+    <div class="pane-head">
+      <h3>全站真机 2× 实拍总览（图鉴墙/章节编排亮暗 + 对话 420px 亮暗与 ⋯ 菜单）</h3>
+      <span class="sub">活动白标签与页面画布 0px 无缝衔接，右栏顶头与底栏呼吸通透</span>
+    </div>
+    <section class="cmp" aria-label="Item 231 全站 2x 实拍">
+      <article class="cmp-card">
+        <header><span>世界观图鉴墙 · 亮色（活动标签与白纸画布 0px 融合）</span><span class="muted">彻底消除旧版发灰断层</span></header>
+        <img src="img/gallery-light.png" alt="世界观图鉴墙暖白底色亮色 2x 实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>世界观图鉴墙 · 暗色</span><span class="muted">暗色暖墨背景与展签卡片层次清晰</span></header>
+        <img src="img/gallery-dark.png" alt="世界观图鉴墙暗色 2x 实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>章节编排 · 亮色（暖白画布 + 暖宣卡片）</span><span class="muted">同步覆盖因果网、秘密、时间轴、扫榜等主视图</span></header>
+        <img src="img/plot-arrange-light.png" alt="章节编排暖白画布亮色 2x 实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>右栏对话 420px · 亮色（顶头瘦身 + 轻纸卡 Composer + Agent 气泡）</span><span class="muted">Gemini 4 Hydrogen · 低 完整显示零截断</span></header>
+        <img src="img/01-right-rail-420-light.png" alt="右栏对话 420px 亮色 2x 实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>右栏对话 420px · 暗色</span><span class="muted">暗色助手气泡、代码块与 Composer 层次温润</span></header>
+        <img src="img/02-right-rail-420-dark.png" alt="右栏对话 420px 暗色 2x 实拍" />
+      </article>
+      <article class="cmp-card">
+        <header><span>点开 ⋯ 菜单 · 全部低频功能整齐收拢零阉割</span><span class="muted">上下文详情 / 原始视图 / 独立窗口打开 / 最大化</span></header>
+        <img src="img/03-right-rail-more-menu-light.png" alt="右栏对话更多菜单 2x 实拍" />
+      </article>
+    </section>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = btns.map(b => b.dataset.tab);
+  function show(id) {
+    btns.forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+    panes.forEach(p => {
+      const front = p.dataset.pane === id;
+      p.classList.toggle('is-front', front);
+      p.classList.toggle('is-back', !front);
+    });
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) show(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>
