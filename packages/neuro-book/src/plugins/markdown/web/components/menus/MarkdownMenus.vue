@@ -93,8 +93,10 @@ const {change: safetyChange, reverted: safetyReverted, busy: safetyBusy, problem
     editor: () => props.editor,
     address: computed(() => (props.immersive === true && !props.readonly ? props.address : null)),
 });
-/** 稿纸底下同时只有一样：正在改稿、起稿菜单开着、撤回条还在时，续写入口让开。 */
-const footShown = computed(() => aiEnabled.value && props.immersive === true && !aiActive.value && !slashOpen.value && !aiUndoable.value);
+/**
+ * 文末带子上摆的拍；不画时为 null。只有深度共创画。稿纸底下同时只有一样：正在改稿、起稿菜单开着、撤回条还在时，带子让开。
+ */
+const footBeat = computed(() => (deep.value && aiEnabled.value && props.immersive === true && !aiActive.value && !slashOpen.value && !aiUndoable.value ? unwritten.value[0] ?? null : null));
 const aiEntries = computed(() => (inlineAi === null || inlineAi.assist.value === "manual" ? null : {shortcut: props.menus.keyLabel(INLINE_AI_KEY), handoff: props.menus.has(HANDOFF_COMMAND), ownRow: props.immersive === true}));
 /** 光标在链接里的卡片：有没有“去掉链接”、碰到的几条地址是否不同（不同时不预填、不能确认）。 */
 const linkMixed = ref(false);
@@ -271,11 +273,11 @@ function caretToEnd(editor: Editor): void {
     }
     editor.view.dispatch(tr.setSelection(TextSelection.atEnd(tr.doc)));
 }
-function continueAtEnd(beat: InlineBeat | null): void {
+function continueAtEnd(beat: InlineBeat): void {
     const {editor} = props;
     if (editor === null) return;
     caretToEnd(editor);
-    if (aiLayer.value?.open(beat === null ? {task: "continue"} : {task: "beat", beat, start: true}) !== true) removeBlank();
+    if (aiLayer.value?.open({task: "beat", beat, start: true}) !== true) removeBlank();
 }
 /** 按批注改写：选中它批注的文字，意见填进要求里；发不发、改不改要求由作者决定。 */
 function rewriteFromComment(info: CommentInfo): void {
@@ -511,16 +513,8 @@ defineExpose({
     </Teleport>
     <Teleport v-if="props.foot != null" :to="props.foot">
         <Transition name="markdown-ai-foot">
-            <div v-if="footShown" class="markdown-ai-foot">
-                <MarkdownAiContinue
-                    :beat="unwritten[0] ?? null"
-                    :deep="deep"
-                    :caution="chapter?.knowing.value[0]?.text ?? null"
-                    :shortcut="props.menus.keyLabel(INLINE_AI_KEY)"
-                    @continue="continueAtEnd(null)"
-                    @beat="continueAtEnd(unwritten[0] ?? null)"
-                    @pick="pickBeat"
-                />
+            <div v-if="footBeat !== null" class="markdown-ai-foot">
+                <MarkdownAiContinue :beat="footBeat" :caution="chapter?.knowing.value[0]?.text ?? null" @beat="continueAtEnd(footBeat)" @pick="pickBeat" />
             </div>
         </Transition>
         <MarkdownAiBeats v-if="deep && aiEnabled && props.immersive === true && props.editor !== null && props.scroller !== null" :editor="props.editor" :beats="beats" :origin="props.foot" :scroller="props.scroller" />

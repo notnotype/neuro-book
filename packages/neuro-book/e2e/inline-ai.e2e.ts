@@ -177,19 +177,19 @@ async function footOf(browser: Browser, assist: Assist): Promise<{foot: string |
     const page = await (await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: "reduce"})).newPage();
     await openChapter(page);
     const foot = page.locator("[data-inline-ai-continue]");
-    if (assist === "manual") await expect(foot).toHaveCount(0);
-    else await expect(foot).toBeVisible();
-    const kind = assist === "manual" ? null : await foot.getAttribute("data-inline-ai-continue");
+    if (assist === "deep") await expect(foot).toBeVisible();
     await select(page, "星瑕决定从第二条开始。");
     await expect(page.getByRole("toolbar").filter({visible: true}).first()).toBeVisible();
+    // 选区菜单画出来时章节内容早已到了，这时再读文末，“没有带子”才算数。
+    const kind = await foot.count() === 0 ? null : await foot.getAttribute("data-inline-ai-continue");
     const menu = await page.locator("[data-inline-ai-entry]").count() > 0;
     await page.context().close();
     return {foot: kind, menu};
 }
 
-test("三档：纯手搓什么入口都没有，轻量协作一枚胶囊，深度共创摆着下一拍", async ({browser}) => {
+test("三档：纯手搓什么入口都没有，轻量协作只有选区菜单的入口，深度共创在文末摆着下一拍", async ({browser}) => {
     expect(await footOf(browser, "manual")).toEqual({foot: null, menu: false});
-    expect(await footOf(browser, "light")).toEqual({foot: "plain", menu: true});
+    expect(await footOf(browser, "light")).toEqual({foot: null, menu: true});
     expect(await footOf(browser, "deep")).toEqual({foot: "beat", menu: true});
 });
 

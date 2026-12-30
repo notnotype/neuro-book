@@ -426,14 +426,29 @@ describe("写新稿", () => {
         expect(plain(editor)).toEqual(["他掏钱。"]);
     });
 
-    it("轻量协作：文末只有一枚胶囊，“继续写”先问想写什么；纯手搓、不在写作景时什么都没有", async () => {
-        const light = harness("他掏钱。\n", {immersive: true});
+    it("轻量协作：文末什么都不摆，Ctrl+J 与斜杠菜单里的没写的拍、续写下一段照常能写", async () => {
+        const {editor, generations} = harness("他掏钱。\n", {immersive: true});
         await flushPromises();
-        expect(find("[data-inline-ai-continue]").dataset.inlineAiContinue).toBe("plain");
-        await click("[data-inline-ai-write]");
-        expect(document.querySelector("[data-inline-ai-prompt]")).not.toBeNull();
-        expect(light.generations).toEqual([]);
-        for (const off of [{assist: "manual", immersive: true}, {assist: "deep", immersive: false}] as const) {
+        expect(document.querySelector("[data-inline-ai-continue]")).toBeNull();
+        editor.commands.setTextSelection(3);
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        expect(generations[0]!.request.task).toBe("continue");
+        generations[0]!.finish({outcome: "text", text: "雨落下来。", cut: false});
+        await flushPromises();
+        await click("[data-inline-ai-reject]");
+
+        editor.commands.focus("end");
+        editor.commands.splitBlock();
+        await typeSlash(editor, "/");
+        expect(options().slice(0, 3)).toEqual([expect.stringContaining("拍 2"), expect.stringContaining("拍 3"), expect.stringContaining("续写下一段")]);
+        key(editor.view.dom, {key: "Enter"});
+        await flushPromises();
+        expect(generations[1]!.request).toMatchObject({task: "beat", beat: "雨檐下僵持 · 星瑕、星瑾"});
+    });
+
+    it("文末的带子只在深度共创的写作景里、本章还有没写的拍时出现", async () => {
+        for (const off of [{assist: "manual", immersive: true}, {assist: "light", immersive: true}, {assist: "deep", immersive: false}] as const) {
             cleanups.splice(0).reverse().forEach((cleanup) => cleanup());
             const {editor} = harness("他掏钱。\n", off);
             await flushPromises();

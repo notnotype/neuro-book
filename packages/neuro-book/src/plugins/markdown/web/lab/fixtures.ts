@@ -26,7 +26,7 @@ const CONTEXTS = [{id: "beats", count: 5, on: true}, {id: "knowing", count: 3, o
 const PROMPT = {task: "rewrite", beat: null, contexts: CONTEXTS, caution: "星瑾还不知道哥哥就是魔法少女", failure: null, tooLong: false, handoff: true} as const;
 const INSTRUCTION = "加强掏钱的笨拙感，补星瑾指尖一僵";
 const REVIEW = {kind: "rewrite", streaming: false, version: 1, versions: 1, accepted: 3, total: 3, length: 86, cut: false, failure: null, handoff: true} as const;
-const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, deep: false, caution: "星瑾还不知道哥哥就是魔法少女", shortcut: "Ctrl+J"} as const;
+const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, caution: "星瑾还不知道哥哥就是魔法少女"} as const;
 const SAFETY = {change: {title: "加强掏钱买单的僵硬感", at: "2026-12-23T14:22:00", others: 0}, reverted: false, busy: false, problem: null} as const;
 
 export const fixtures: LabFixture[] = [
@@ -74,13 +74,11 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof MarkdownAiContinue>({
         component: "MarkdownAiContinue",
         scenes: [
-            {id: "light", label: "轻量协作：很淡的胶囊", input: {props: NEXT}},
-            {id: "deep", label: "深度共创：摆着下一拍", input: {props: {...NEXT, deep: true}}},
-            {id: "deep-done", label: "深度共创，拍都写了：退回胶囊", input: {props: {...NEXT, deep: true, beat: null}}},
-            {id: "no-caution", label: "没有要留意的事", input: {props: {...NEXT, deep: true, caution: null}}},
-            {id: "english", label: "英文界面", input: {props: {...NEXT, deep: true, caution: "Jin doesn't know who her brother is"}}},
+            {id: "deep", label: "摆着下一拍", input: {props: NEXT}},
+            {id: "no-caution", label: "没有要留意的事", input: {props: {...NEXT, caution: null}}},
+            {id: "english", label: "英文界面", input: {props: {...NEXT, caution: "Jin doesn't know who her brother is"}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiContinue>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue")).default, {events: ["continue", "beat", "pick"], frame: PAPER})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiContinue>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue")).default, {events: ["beat", "pick"], frame: PAPER})),
     }),
     defineLabFixture<typeof MarkdownAiFailure>({
         component: "MarkdownAiFailure",
