@@ -544,9 +544,9 @@ const onBeadFocus = (item: StrandBead): void => {
     min-height: 0;
     overflow: hidden;
 }
-/* 弦铺在比标题条深一点的纸上，刻度再深一点。 */
+/* 弦、刻度与标题条同一张纸，用细线分开。 */
 .ast-body {
-    --ast-paper: color-mix(in srgb, var(--bg-subtle) 45%, var(--bg-panel));
+    --ast-paper: var(--panel-surface);
     position: relative;
     background: var(--ast-paper);
     border-top: var(--border-w) solid var(--divider);
@@ -576,7 +576,7 @@ const onBeadFocus = (item: StrandBead): void => {
     height: 24px;
     overflow: hidden;
     border-bottom: var(--border-w) solid var(--divider);
-    background: color-mix(in srgb, var(--bg-subtle) 85%, var(--bg-panel));
+    background: var(--ast-paper);
 }
 .ast-tick,
 .ast-now {

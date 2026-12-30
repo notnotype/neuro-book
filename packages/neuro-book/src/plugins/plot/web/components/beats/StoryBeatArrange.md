@@ -16,6 +16,6 @@
 - **双页联动**：挂载时登记 `store.setArrangeOpen(true)`，卸载时复位 `false`；讲述修改与章卷写均标记 `shapeSafe: true` 不触发因果网重排；选中拍与因果网双向跟随但不抢焦点、不污染返回栈。
 - **横轴上的两条**：`#rhythm`（作用域 `axis`、`beats(章 id)`、`written(章 id)`）画在章列上面，只在横排单轴、`rhythmOpen` 为真时有，开关发 `update:rhythm-open`；`#strands`（作用域 `axis`）贴画布底边，`strandsShown` 为假时不画，开关发 `update:strands-shown`。两处各在自己的裁切容器里，平移层在滚动事件里直接写 `transform`，与章列同一帧平移；在它们上面横着滚，滚的是章列。`axis` 是章列在画布内容坐标里的位置（`beats/arrange-axis.ts`），`stageH` 是画布舞台的高，伏笔抽屉按它定最多几行。它的身份不变、各项现读：横滚时只有 `scrollX` 变，`chapters` 仍是同一个数组，画布自己不因横滚重画（单轴）。
 - **横排单轴的列头**：每卷第一章上面一行小字卷名（书里没有卷时整行不占地方）；章号与章名，操作按钮悬停、聚焦才现；段数、已写几段（一段都没写时不写）与正文字数（`words`，没读到时不写）。`nowChapter` 是写到的那一章，章号前画朱砂小圆点；当前章画强调色小圆点，整列不染色。纵排的章头写同样的三个数。
-- **底色**：顶栏与活动标签页同一张纸面（`--panel-surface`）；章列铺开的地方（`--sba-canvas`）比它沉一档，拍卡用纸面色浮在上面，暗色下三层拉得更开。列不画框，列间一道发丝线，底边渐隐。`island.hosted` 为真时顶栏底线两端缩进。
+- **底色**：活动标签、顶栏、章列铺开的地方（`--sba-canvas`）、侧栏与跨章伏笔是同一张纸面（`--panel-surface`），与正文、图鉴墙一致，中间不另起底色；层次只靠拍卡：比纸面差一丝暖色，加细描边与浮影，暗色下比纸面亮一档。列不画框，列间一道发丝线，底边渐隐。`island.hosted` 为真时顶栏底线两端缩进。
 - **侧栏放进右岛**：`island.hosted` 为真时标签页不留侧栏与它的开关，`StoryBeatArrangeSide` 经 `Teleport` 放进 `island.poolHost`，拖动另起一场会话、影子挂到 `body` 上；`side-open` 在这时读写的是右岛，不改作者存下的侧栏选择。
 - **expose**：`goChapter(章 id)`、`scrollToChapter(章 id)`、`activeChapterId`、`untoldCount`，页面用来登记右岛与响应弦上的跳转。

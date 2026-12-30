@@ -717,7 +717,7 @@ defineExpose({scheduleMeasure});
     opacity: 0.65;
 }
 .sbat-thread-casing {
-    stroke: var(--sba-canvas, var(--bg-main));
+    stroke: var(--sba-canvas, var(--panel-surface));
     stroke-width: 3;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -730,11 +730,11 @@ defineExpose({scheduleMeasure});
     opacity: 0.82;
 }
 .sbat-node-dot {
-    stroke: var(--sba-canvas, var(--bg-main));
+    stroke: var(--sba-canvas, var(--panel-surface));
     stroke-width: 1.5;
 }
 .sbat-cause-casing {
-    stroke: var(--sba-canvas, var(--bg-main));
+    stroke: var(--sba-canvas, var(--panel-surface));
     stroke-width: 4.4;
     stroke-linecap: round;
     stroke-linejoin: round;

@@ -4860,16 +4860,13 @@ function onChapterHeadClick(chapterId: string) {
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    /* 顶栏与编辑区正文同一张纸（--panel-surface）；章列铺开的地方微沉一档，不画框，纸片只有拍卡。穿线与视角轨的描边取 --sba-canvas。 */
-    --sba-canvas: color-mix(in srgb, var(--bg-subtle) 52%, var(--panel-surface));
+    /* 活动标签、顶栏、章列、跨章伏笔是同一张纸，与正文、图鉴墙一样：章列不另起底色，层次只靠拍卡。穿线与视角轨的描边、列底的渐隐也取它。 */
+    --sba-canvas: var(--panel-surface);
     /* 写到的那一章用朱砂，口径同节奏带与伏笔脉络轴。 */
     --sba-now: var(--status-danger);
     background: var(--panel-surface);
     color: var(--text-main);
     font-family: var(--font-ui);
-}
-:root[data-nb-appearance="dark"] .sba {
-    --sba-canvas: color-mix(in srgb, var(--bg-main) 72%, var(--panel-surface));
 }
 .sba:focus {
     outline: none;
@@ -5142,7 +5139,7 @@ function onChapterHeadClick(chapterId: string) {
     min-width: 0;
     overflow: hidden;
 }
-/* 侧栏贴着纸面，靠细线与微温底区分。 */
+/* 侧栏也在这张纸上，靠细线区分。 */
 .sba-side-pane {
     background: var(--panel-surface);
 }
@@ -5486,7 +5483,6 @@ function onChapterHeadClick(chapterId: string) {
     flex-direction: column;
     border: 1px dashed var(--border-color);
     border-radius: var(--radius-panel);
-    background: color-mix(in srgb, var(--bg-subtle) 60%, transparent);
 }
 .sba-empty-vol-head {
     display: flex;

@@ -494,17 +494,17 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     opacity: 0.2;
 }
 
-/* ---- 白底圆角卡片（承袭旧版 .sac） ---- */
+/* ---- 圆角纸片：画布是同一色的纸，卡比它差一丝暖色，主要靠细描边与浮影立起来 ---- */
 .sbac {
     position: relative;
     display: flex;
     flex-direction: column;
-    background: var(--panel-surface);
+    background: color-mix(in srgb, var(--bg-subtle) 14%, var(--panel-surface));
     border: 1px solid var(--border-color);
     border-radius: var(--radius-panel);
     box-shadow:
-        0 1px 1px color-mix(in srgb, var(--shadow-color) 5%, transparent),
-        0 2px 6px -2px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 6px 14px -8px color-mix(in srgb, var(--shadow-color) 16%, transparent);
     transition:
         border-color var(--motion-fast) var(--ease-layout),
         box-shadow var(--motion-fast) var(--ease-layout),
@@ -512,9 +512,11 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
         opacity var(--motion-fast) var(--ease-layout);
 }
 :root[data-nb-appearance="dark"] .sbac {
-    border-color: color-mix(in srgb, var(--text-main) 10%, var(--border-color));
-    background: color-mix(in srgb, var(--text-main) 6%, var(--panel-surface));
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 32%, transparent);
+    border-color: color-mix(in srgb, var(--text-main) 13%, var(--border-color));
+    background: color-mix(in srgb, var(--text-main) 5%, var(--panel-surface));
+    box-shadow:
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 36%, transparent),
+        0 8px 18px -10px color-mix(in srgb, var(--shadow-color) 50%, transparent);
 }
 .sbac:hover:not(.is-selected):not(.is-hole) {
     border-color: var(--border-strong);
@@ -716,6 +718,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     gap: 8px;
     padding: 7px 10px 6px;
     border-bottom: 1px solid var(--divider);
+    background: color-mix(in srgb, var(--text-main) 2%, transparent);
     cursor: grab;
     outline: none;
     border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;

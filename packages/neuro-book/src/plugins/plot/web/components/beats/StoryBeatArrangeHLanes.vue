@@ -1318,7 +1318,7 @@ defineExpose({
     justify-content: space-between;
     gap: 6px;
     padding: 8px 12px;
-    background-color: var(--sba-canvas, color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface)));
+    background-color: var(--sba-canvas, var(--panel-surface));
     border-right: var(--border-w) solid var(--divider);
     border-bottom: var(--border-w) solid var(--divider);
     user-select: none;
@@ -1339,7 +1339,7 @@ defineExpose({
     position: sticky;
     top: 0;
     z-index: 12;
-    background-color: var(--sba-canvas, color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface)));
+    background-color: var(--sba-canvas, var(--panel-surface));
     border-bottom: var(--border-w) solid var(--divider);
 }
 
@@ -1354,7 +1354,7 @@ defineExpose({
     gap: 2px;
     min-width: 0;
     padding: 5px 6px 6px 8px;
-    background-color: var(--sba-canvas, color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface)));
+    background-color: var(--sba-canvas, var(--panel-surface));
     border-bottom: var(--border-w) solid var(--divider);
     outline: none;
     cursor: pointer;
@@ -1376,7 +1376,7 @@ defineExpose({
 }
 
 .sbahl-ch-head:hover {
-    background-color: var(--bg-subtle);
+    background-color: color-mix(in srgb, var(--text-main) 3%, var(--sba-canvas, var(--panel-surface)));
 }
 
 .sbahl-ch-head.is-current:not(.is-head-selected):not(.is-drop-target) {
@@ -1587,7 +1587,7 @@ defineExpose({
     position: sticky;
     top: 0;
     z-index: 12;
-    background: var(--sba-canvas, color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface)));
+    background: var(--sba-canvas, var(--panel-surface));
     border-bottom: var(--border-w) solid var(--divider);
 }
 
@@ -1617,7 +1617,7 @@ defineExpose({
     justify-content: space-between;
     gap: 2px;
     padding: 8px 4px 8px 8px;
-    background-color: var(--sba-canvas, color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface)));
+    background-color: var(--sba-canvas, var(--panel-surface));
     border-right: var(--border-w) solid var(--divider);
     border-bottom: var(--border-w) solid var(--divider);
     transition: background-color var(--motion-fast) var(--ease-layout);
@@ -1882,7 +1882,7 @@ defineExpose({
 }
 
 .sbahl-cut-casing {
-    stroke: var(--sba-canvas, var(--bg-main));
+    stroke: var(--sba-canvas, var(--panel-surface));
     stroke-width: 4;
     stroke-linecap: round;
     stroke-linejoin: round;
