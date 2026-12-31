@@ -165,6 +165,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .annotation-notes {
     position: relative;
+    /* 正文也是定位的、又排在后面：不抬高的话，段落里还有下一行时小字压在正文底下，点不到。 */
+    z-index: 1;
     height: 0;
     font-family: var(--font-ui);
     font-size: 11.5px;

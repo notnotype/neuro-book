@@ -308,4 +308,7 @@ test("行下的小字跟着打字走；点它出说明、不动光标", async ({
     expect(await page.evaluate(() => getSelection()!.focusOffset)).toBe(caret);
     await page.keyboard.press("Escape");
     await expect(card(page)).toHaveCount(0);
+    // 段落里还有下一行的那一条也点得到。
+    await notes(page).filter({hasText: "以为"}).first().click();
+    await expect(card(page)).toHaveAttribute("data-state", "ready");
 });
