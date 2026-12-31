@@ -1,0 +1,119 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r4",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "行内编辑器三块的样子",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "fa1c3ba3463bacdaed663c9d63a74558b0939401ccd2c8b402d18b159f6b4327",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "c/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-ia4-bar",
+            "type": "single",
+            "label": "收退小条，用哪种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：小白条，收下淡蓝，少用的收进“⋯”"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：没有框，跟在句尾"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：句尾一个勾一个叉（推荐）"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好看，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-ia4-queue",
+            "type": "single",
+            "label": "排队，用哪种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：框里一小句“1 在改 · 1 排着”"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：框上面轻轻一行，写着在改什么"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：框里几个小点（推荐）"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好看，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-ia4-note",
+            "type": "single",
+            "label": "批注，用哪种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：小卡片，贴在那句下面"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：小卡片，放在右边页边"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：右边页边一行楷体小字，没有卡片（推荐）"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好看，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T11:28:37.213Z"
+}
