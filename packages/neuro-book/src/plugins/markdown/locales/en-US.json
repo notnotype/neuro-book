@@ -93,7 +93,8 @@
             "copyDraft": "Copy rewrite",
             "copyRequest": "Copy request",
             "copied": "Copied",
-            "failed": "Could not copy, try again"
+            "failed": "Could not copy, try again",
+            "place": "One place changed elsewhere, so it was dropped"
         },
         "settings": "Open settings",
         "continueRegion": "Continue writing",
@@ -135,7 +136,22 @@
         "byPlan": "Following the chapter plan",
         "byPlanInsert": "Continuing the text",
         "refineLabel": "Further changes",
-        "showPlain": "Clean"
+        "showPlain": "Clean",
+        "placeholderMany": "How should these change? Enter to write",
+        "missing": "This place was not written",
+        "writeMissing": "Write it",
+        "appliedMany": "{{count}} places accepted",
+        "places": {
+            "label": "Circled places",
+            "add": "Change together",
+            "go": "Place {{number}}: {{quote}}",
+            "drop": "Remove this place",
+            "left": "{{count}} left",
+            "next": "Next place",
+            "acceptAll": "Accept all",
+            "rejectAll": "Revert all",
+            "full": "Circle at most {{count}} places at a time"
+        }
     },
     "measure": {
         "label": "Characters per line",

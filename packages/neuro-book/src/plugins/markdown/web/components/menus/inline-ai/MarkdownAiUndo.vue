@@ -8,6 +8,8 @@ import type zhCN from "../../../../locales/zh-CN.json";
 
 const props = defineProps<{
     kind: "rewrite" | "insert";
+    /** 收下了几处；一次撤回全部。 */
+    places: number;
     /** 撤销的按键写法，按平台写好。 */
     shortcut: string;
 }>();
@@ -23,7 +25,7 @@ const text = usePluginText<typeof zhCN>("nbook.markdown");
 <template>
     <div class="markdown-ai-undo nb-surface-glass-elevated" role="status" data-inline-ai-undo @pointerenter="emit('hold', true)" @pointerleave="emit('hold', false)">
         <span class="markdown-ai-undo__dot" aria-hidden="true" />
-        <span>{{ text(props.kind === "insert" ? "ai.appliedInsert" : "ai.applied") }}</span>
+        <span>{{ props.kind === "insert" ? text("ai.appliedInsert") : props.places > 1 ? text("ai.appliedMany", {count: props.places}) : text("ai.applied") }}</span>
         <Button size="xs" variant="secondary" :kbd="props.shortcut" data-inline-ai-undo-action @mousedown.prevent @click="emit('undo')">{{ text("ai.undo") }}</Button>
         <IconButton size="xs" icon-class="i-lucide-x" :title="text('ai.dismiss')" :aria-label="text('ai.dismiss')" @mousedown.prevent @click="emit('close')" />
     </div>

@@ -93,7 +93,8 @@
             "copyDraft": "复制改稿",
             "copyRequest": "复制要求",
             "copied": "已复制",
-            "failed": "没能复制，再试一次"
+            "failed": "没能复制，再试一次",
+            "place": "有一处在别处改过，这一处不改了"
         },
         "settings": "去设置",
         "continueRegion": "继续写",
@@ -135,7 +136,22 @@
         "byPlan": "按本章安排改写",
         "byPlanInsert": "接着往下写",
         "refineLabel": "接着改的要求",
-        "showPlain": "只看新稿"
+        "showPlain": "只看新稿",
+        "placeholderMany": "这几处想怎么改，回车生成",
+        "missing": "这一处没写出来",
+        "writeMissing": "写这一处",
+        "appliedMany": "已收下 {{count}} 处",
+        "places": {
+            "label": "圈了哪几处",
+            "add": "圈上一起改",
+            "go": "第 {{number}} 处：{{quote}}",
+            "drop": "不圈这一处",
+            "left": "还剩 {{count}} 处",
+            "next": "下一处",
+            "acceptAll": "全部收下",
+            "rejectAll": "全部退回",
+            "full": "一次最多圈 {{count}} 处"
+        }
     },
     "measure": {
         "label": "每行字数",

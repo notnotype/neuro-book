@@ -641,7 +641,8 @@
  * 笔色从主题里表示“成了”的绿来，提亮一点、艳一点，隔着一行字也跳得出来，淡底上仍有 4.6:1。跟着主题与明暗走。不用蓝（留给选中与链接），也不用红褐、
  * 琥珀、紫：设定名、对白与行下小字的几套配色占着。不加粗：和作者自己加粗的字分不开；描边只有一丝，补上字色变浅后显得细下去的笔画。
  */
-.nb-markdown {
+.nb-markdown,
+.nb-inline-draft-pen {
     --nb-inline-draft-pen: oklch(from var(--status-success) calc(l + 0.03) calc(c * 1.25) h);
 }
 
@@ -740,6 +741,44 @@
 /* 并段：记号上划一道，与划掉的字一样。 */
 .nb-markdown .nb-inline-draft-removed[data-accepted="true"]:has(> .nb-inline-draft-return) {
     background: linear-gradient(var(--nb-inline-draft-pen) 0 0) 50% 52% / 100% 0.09em no-repeat;
+}
+
+/* 接着写的稿占着光标所在的空段：那一段先让开，收下以后就是这样。 */
+.nb-markdown .nb-inline-draft-blank {
+    display: none;
+}
+
+/*
+ * 几处一起改时，每一处开头的号：挂在头一个字的左上角，不占位，正文不因为圈了几处而挪动。纸色的一圈把它和压着的字隔开。
+ */
+.nb-markdown .nb-inline-draft-number {
+    position: relative;
+}
+
+.nb-markdown .nb-inline-draft-number::before {
+    position: absolute;
+    z-index: 1;
+    bottom: 0.72em;
+    left: -0.42em;
+    display: grid;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--nb-inline-draft-pen) 20%, var(--bg-main));
+    box-shadow: 0 0 0 1.5px var(--bg-main);
+    color: var(--nb-inline-draft-pen);
+    content: attr(data-number);
+    font: 600 10px/1 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    place-items: center;
+    pointer-events: none;
+    text-indent: 0;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.nb-markdown .nb-inline-draft-number[data-current]::before {
+    background: var(--nb-inline-draft-pen);
+    color: var(--bg-main);
 }
 
 .nb-markdown .nb-inline-draft-break {

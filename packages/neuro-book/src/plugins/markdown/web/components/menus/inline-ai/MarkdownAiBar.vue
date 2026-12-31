@@ -13,6 +13,10 @@ import MarkdownAiFailure from "./MarkdownAiFailure.vue";
 const props = defineProps<{
     kind: "rewrite" | "insert";
     streaming: boolean;
+    /** 说的是哪一处：换了一处，回车重新等一会儿才算收下。 */
+    place: number | null;
+    /** 几处一起写时，这一处模型没写出来（或停在它前面）。 */
+    missing: boolean;
     /** 正在写时写在这一行里的要求。 */
     request: string;
     /** 此刻是第几版，从 1 起。 */
@@ -46,8 +50,8 @@ const emit = defineEmits<{
 const refinement = defineModel<string>("refinement", {required: true});
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
-const same = computed(() => props.kind === "rewrite" && props.total === 0);
-const acceptable = computed(() => props.kind === "insert" || props.accepted > 0);
+const same = computed(() => props.kind === "rewrite" && !props.missing && props.total === 0);
+const acceptable = computed(() => !props.missing && (props.kind === "insert" || props.accepted > 0));
 const writing = computed(() => refinement.value.trim() !== "");
 const partial = computed(() => props.kind === "rewrite" && props.accepted > 0 && props.accepted < props.total);
 const acceptLabel = computed(() => (partial.value ? text("ai.acceptSome", {count: props.accepted}) : text("ai.accept")));
@@ -63,6 +67,7 @@ function focus(): void {
     target?.focus({preventScroll: true});
 }
 defineExpose({focus});
+watch(() => props.place, () => void (readyAt = performance.now()));
 /** 焦点在这一行里、或随着换掉的那一张没了时接过来；作者已经点到别处时不抢。 */
 watch(() => props.streaming, async (streaming) => {
     if (!streaming) readyAt = performance.now();
@@ -121,15 +126,17 @@ function onKeydown(event: KeyboardEvent): void {
                         <span data-inline-ai-version>{{ props.version }}/{{ props.versions }}</span>
                         <IconButton size="xs" icon-class="i-lucide-chevron-right" :title="text('ai.next')" :aria-label="text('ai.next')" :disabled="props.version >= props.versions" @click="emit('step', 1)" />
                     </div>
-                    <IconButton v-if="props.kind === 'rewrite' && props.total > 0" size="sm" icon-class="i-lucide-eye" :variant="props.plain ? 'secondary' : 'default'" :aria-pressed="props.plain" :title="text('ai.showPlain')" :aria-label="text('ai.showPlain')" data-inline-ai-plain @click="emit('plain', !props.plain)" />
-                    <IconButton size="sm" icon-class="i-lucide-refresh-cw" :title="text('ai.again')" :aria-label="text('ai.again')" data-inline-ai-again @click="emit('again')" />
+                    <IconButton v-if="!props.missing && (props.kind === 'insert' || props.total > 0)" size="sm" icon-class="i-lucide-eye" :variant="props.plain ? 'secondary' : 'default'" :aria-pressed="props.plain" :title="text('ai.showPlain')" :aria-label="text('ai.showPlain')" data-inline-ai-plain @click="emit('plain', !props.plain)" />
+                    <IconButton v-if="!props.missing" size="sm" icon-class="i-lucide-refresh-cw" :title="text('ai.again')" :aria-label="text('ai.again')" data-inline-ai-again @click="emit('again')" />
                     <Button size="sm" variant="secondary" kbd="Esc" class="markdown-ai-bar__button markdown-ai-bar__reject" data-inline-ai-reject @click="emit('reject')">{{ text("ai.reject") }}</Button>
                     <Button v-if="writing" size="sm" variant="primary" kbd="↵" class="markdown-ai-bar__button markdown-ai-bar__main" data-inline-ai-send @click="emit('refine')">{{ text("ai.refineSend") }}</Button>
+                    <Button v-else-if="props.missing" size="sm" variant="primary" class="markdown-ai-bar__button markdown-ai-bar__main" data-inline-ai-write @click="emit('again')">{{ text("ai.writeMissing") }}</Button>
                     <Button v-else size="sm" variant="primary" kbd="↵" class="markdown-ai-bar__button markdown-ai-bar__main" :disabled="!acceptable" data-inline-ai-accept @click="emit('accept')">{{ acceptLabel }}</Button>
                 </div>
             </div>
-            <p v-if="same || props.cut || props.kind === 'insert'" class="markdown-ai-bar__note" role="status" data-inline-ai-stat>
-                <span v-if="same">{{ text("ai.same") }}</span>
+            <p v-if="same || props.missing || props.cut || props.kind === 'insert'" class="markdown-ai-bar__note" role="status" data-inline-ai-stat>
+                <span v-if="props.missing" class="markdown-ai-bar__cut">{{ text("ai.missing") }}</span>
+                <span v-else-if="same">{{ text("ai.same") }}</span>
                 <span v-else-if="props.kind === 'insert'">{{ text("ai.statInsert", {count: props.length}) }}</span>
                 <span v-if="props.cut" class="markdown-ai-bar__cut" data-inline-ai-cut>{{ text("ai.cut") }}</span>
             </p>
@@ -238,7 +245,7 @@ function onKeydown(event: KeyboardEvent): void {
     line-height: 18px;
 }
 
-.markdown-ai-bar__cut {
+.markdown-ai-bar__note .markdown-ai-bar__cut {
     color: color-mix(in srgb, var(--status-warning) 70%, var(--text-main));
 }
 

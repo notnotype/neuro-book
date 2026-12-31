@@ -5,7 +5,8 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import {codecFor, defaultMarkdownLanguage} from "../language";
 import type {SourceMap} from "../language";
-import {applyInlineDraft, closeInlineDraft, decideInlineDraft, findInlineDraftPlace, inlineDraft, inlineDraftPlace, inlineDraftSource, MarkdownInlineDraft, openInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
+import * as drafts from "./inline-draft";
+import type {InlineDraftView} from "./inline-draft";
 
 const editors: Editor[] = [];
 afterEach(() => {
@@ -19,7 +20,7 @@ const maps = new WeakMap<Editor, SourceMap>();
 function open(markdown: string): Editor {
     const element = document.createElement("div");
     document.body.append(element);
-    const editor = new Editor({element, extensions: [...language.extensions, MarkdownInlineDraft]});
+    const editor = new Editor({element, extensions: [...language.extensions, drafts.MarkdownInlineDraft]});
     editors.push(editor);
     // 建好时的内容不进历史：撤销到底就是这份原文。
     const {doc, map} = codecFor(editor.schema, language).read(markdown);
@@ -27,8 +28,20 @@ function open(markdown: string): Editor {
     editor.view.dispatch(editor.state.tr.replaceWith(0, editor.state.doc.content.size, doc.content).setMeta("addToHistory", false));
     return editor;
 }
-/** 交给宿主画的新稿，一段一行，心声用 `*` 包着。 */
-const lines = (editor: Editor): string[] => inlineDraft(editor.state)!.lines.map((line) => line.map((part) => (part.emphasis ? `*${part.text}*` : part.text)).join(""));
+
+// 大多数用例只开一处：下面几个不写是哪一处，指此刻开着的第一处。
+const {findInlineDraftPlace} = drafts;
+const inlineDraft = (state: Editor["state"]): InlineDraftView | null => drafts.inlineDrafts(state)[0] ?? null;
+const only = (editor: Editor): number => inlineDraft(editor.state)?.id ?? -1;
+const openInlineDraft = (editor: Editor, options: Parameters<typeof drafts.openInlineDraft>[1] = {}): boolean => drafts.openInlineDraft(editor, options) !== null;
+const streamInlineDraft = (editor: Editor, text: string): void => drafts.streamInlineDraft(editor, only(editor), text);
+const reviewInlineDraft = (editor: Editor, text: string, options: {readonly cut?: boolean} = {}): boolean => drafts.reviewInlineDraft(editor, only(editor), text, options);
+const decideInlineDraft = (editor: Editor, hunk: number, accepted: boolean): void => drafts.decideInlineDraft(editor, only(editor), hunk, accepted);
+const applyInlineDraft = (editor: Editor): boolean => drafts.applyInlineDraft(editor, [only(editor)]);
+const closeInlineDraft = (editor: Editor): void => drafts.closeInlineDraft(editor, [only(editor)]);
+const inlineDraftPlace = (state: Editor["state"]) => drafts.inlineDraftPlace(state, inlineDraft(state)!.id);
+const inlineDraftSource = (editor: Editor, limits: {before: number; between?: number; after: number}) => drafts.inlineDraftSource(editor.state, drafts.inlineDrafts(editor.state).map((draft) => draft.id), {between: 600, ...limits});
+
 /** 正文里看得见的字，一段一行：换上的字写成 `+字+`，划掉的写成 `-字-`，不收的前面加 `!`；光标处的竖线是 `|`。 */
 const page = (editor: Editor): string[] => {
     const say = (node: Node): string => {
@@ -184,7 +197,7 @@ describe("改写选中的一段", () => {
         const editor = open("雨停了。\n\n第一段*想着*。\n\n第二段。\n\n门关上了。\n");
         select(editor, "第一段", "第二段。");
         openInlineDraft(editor);
-        expect(inlineDraftSource(editor.state, {before: 100, after: 100})).toEqual({selection: "第一段想着。\n第二段。", before: "雨停了。", after: "门关上了。"});
+        expect(inlineDraftSource(editor, {before: 100, after: 100})).toEqual({places: [{selection: "第一段想着。\n第二段。", before: "雨停了。"}], after: "门关上了。"});
         reviewInlineDraft(editor, "第一段想着，改了。\n第二段。\n第三段。");
         expect(page(editor)).toEqual(["雨停了。", "第一段想着+，改了+。", "第二段。", "+第三段。+", "门关上了。"]);
         applyInlineDraft(editor);
@@ -399,15 +412,21 @@ describe("换走再回来", () => {
 });
 
 describe("写新稿", () => {
-    it("空段落：光标处一条竖线标出接在哪，收下后替掉它；星号里的心声成了强调；撤销一步退回", () => {
+    it("空段落：稿画在它的位置，一个个出字；收下后替掉它，星号里的心声成了强调；撤销一步退回", () => {
         const editor = open("门关上了。\n");
         editor.commands.setTextSelection(editor.state.doc.content.size - 1);
         editor.commands.splitBlock();
         expect(openInlineDraft(editor)).toBe(true);
-        expect(inlineDraftSource(editor.state, {before: 3, after: 9})).toEqual({selection: "", before: "上了。", after: ""});
-        reviewInlineDraft(editor, "雨檐在滴水。\n\n*别看我。*他想。");
         expect(drawn(editor, "p:last-child .nb-markdown-held-caret")).toHaveLength(1);
-        expect(lines(editor)).toEqual(["雨檐在滴水。", "*别看我。*他想。"]);
+        expect(inlineDraftSource(editor, {before: 3, after: 9})).toEqual({places: [{selection: "", before: "上了。"}], after: ""});
+        streamInlineDraft(editor, "");
+        expect(page(editor)).toEqual(["门关上了。", "", "+|+"]);
+        expect(drawn(editor, ".nb-inline-draft-blank")).toHaveLength(1);
+        streamInlineDraft(editor, "雨檐在滴水。\n*别看");
+        expect(page(editor).slice(2)).toEqual(["+雨檐在滴水。+", "+别看|+"]);
+        reviewInlineDraft(editor, "雨檐在滴水。\n\n*别看我。*他想。");
+        expect(page(editor).slice(2)).toEqual(["+雨檐在滴水。+", "+别看我。他想。+"]);
+        expect(drawn(editor, "ins em")).toEqual(["别看我。"]);
         expect(paragraphs(editor)).toEqual(["门关上了。", ""]);
         applyInlineDraft(editor);
         expect(paragraphs(editor)).toEqual(["门关上了。", "雨檐在滴水。", "别看我。他想。"]);
@@ -420,12 +439,128 @@ describe("写新稿", () => {
         const editor = open("雨停了。\n\n门关上了。\n");
         cursorAfter(editor, "雨");
         openInlineDraft(editor);
-        expect(inlineDraftSource(editor.state, {before: 99, after: 99})).toEqual({selection: "", before: "雨停了。", after: "门关上了。"});
+        expect(inlineDraftSource(editor, {before: 99, after: 99})).toEqual({places: [{selection: "", before: "雨停了。"}], after: "门关上了。"});
         reviewInlineDraft(editor, "风还在。");
         applyInlineDraft(editor);
         expect(paragraphs(editor)).toEqual(["雨停了。", "风还在。", "门关上了。"]);
+        expect(drawn(editor, ".nb-inline-draft-blank")).toEqual([]);
         const code = open("```\nx\n```\n");
         code.commands.setTextSelection(2);
         expect(openInlineDraft(code)).toBe(false);
+    });
+});
+
+describe("几处一起改", () => {
+    const THREE = `雨停了，**谁**也没动。\n\n<ruby text="xīng xiá">星瑕</ruby>先开口。门开着。\n\n门关上了，灯灭了。\n`;
+    /** 圈上三处，各自交一份稿；返回各处的 id。 */
+    const three = (editor: Editor): number[] => {
+        // 故意不按先后圈：排序由编辑器管。
+        const ids = ["灯灭了。", "雨停了，", "先开口。"].map((text) => {
+            select(editor, text);
+            return drafts.openInlineDraft(editor)!;
+        });
+        const [last, first, middle] = ids as [number, number, number];
+        drafts.reviewInlineDraft(editor, first, "雨停了，屋檐还在滴水。\n");
+        drafts.reviewInlineDraft(editor, middle, "先开口，\n声音很轻。");
+        drafts.reviewInlineDraft(editor, last, "灯灭了。\n*没人说话。*");
+        return [first, middle, last];
+    };
+
+    it("按正文里的先后排；要改的原文与夹在中间的正文一起交出去，中间太长时去掉一截", () => {
+        const editor = open(THREE);
+        const ids = three(editor);
+        expect(drafts.inlineDrafts(editor.state).map((draft) => draft.id)).toEqual(ids);
+        expect(inlineDraftSource(editor, {before: 99, after: 99})).toEqual({places: [{before: "", selection: "雨停了，"}, {before: "谁也没动。\n星瑕", selection: "先开口。"}, {before: "门开着。\n门关上了，", selection: "灯灭了。"}], after: ""});
+        expect(inlineDraftSource(editor, {before: 99, between: 9, after: 99})!.places[2]!.before).toBe("门开\n……\n了，");
+    });
+
+    it("收下一处：只写这一处，别处的稿还画在各自的字上，再收照样落对；各退各的一步", () => {
+        const editor = open(THREE);
+        const [first, middle, last] = three(editor) as [number, number, number];
+        const steps: string[] = [file(editor)];
+        for (const id of [middle, first, last]) {
+            expect(drafts.applyInlineDraft(editor, [id])).toBe(true);
+            steps.push(save(editor));
+        }
+        expect(steps.slice(1)).toEqual([
+            `雨停了，**谁**也没动。\n\n<ruby text="xīng xiá">星瑕</ruby>先开口，\n\n声音很轻。门开着。\n\n门关上了，灯灭了。\n`,
+            `雨停了，屋檐还在滴水。**谁**也没动。\n\n<ruby text="xīng xiá">星瑕</ruby>先开口，\n\n声音很轻。门开着。\n\n门关上了，灯灭了。\n`,
+            `雨停了，屋檐还在滴水。**谁**也没动。\n\n<ruby text="xīng xiá">星瑕</ruby>先开口，\n\n声音很轻。门开着。\n\n门关上了，灯灭了。\n\n*没人说话。*\n`,
+        ]);
+        for (const before of [steps[2], steps[1], steps[0]]) {
+            editor.commands.undo();
+            expect(file(editor)).toBe(before);
+        }
+    });
+
+    it("整轮收下是一步撤销，与一处一处收写出来的一样；退掉的一处原文不动", () => {
+        const one = open(THREE);
+        for (const id of three(one)) drafts.applyInlineDraft(one, [id]);
+        const all = open(THREE);
+        expect(drafts.applyInlineDraft(all, three(all))).toBe(true);
+        expect(drafts.inlineDrafts(all.state)).toEqual([]);
+        expect(save(all)).toBe(save(one));
+        all.commands.undo();
+        expect(file(all)).toBe(file(open(THREE)));
+        const some = open(THREE);
+        const [first, middle, last] = three(some) as [number, number, number];
+        drafts.closeInlineDraft(some, [middle]);
+        drafts.applyInlineDraft(some, [first, last]);
+        expect(save(some)).toBe(`雨停了，屋檐还在滴水。**谁**也没动。\n\n<ruby text="xīng xiá">星瑕</ruby>先开口。门开着。\n\n门关上了，灯灭了。\n\n*没人说话。*\n`);
+    });
+
+    it("同一段里挨着的两处：先收哪一处都不错位", () => {
+        for (const order of [[0, 1], [1, 0]]) {
+            const editor = open("他走过去，推开门。\n");
+            const ids = ["他走过去，", "推开门。"].map((text) => {
+                select(editor, text);
+                return drafts.openInlineDraft(editor)!;
+            });
+            drafts.reviewInlineDraft(editor, ids[0]!, "他慢慢走过去，站了一会儿，");
+            drafts.reviewInlineDraft(editor, ids[1]!, "才推开那扇门。");
+            for (const at of order) drafts.applyInlineDraft(editor, [ids[at]!]);
+            expect(save(editor)).toBe("他慢慢走过去，站了一会儿，才推开那扇门。\n");
+        }
+    });
+
+    it("其中一处的原文被别处改了：只作废那一处，别的照收", () => {
+        const editor = open(THREE);
+        const [first, middle, last] = three(editor) as [number, number, number];
+        select(editor, "先开口");
+        editor.view.dispatch(editor.state.tr.insertText("没开口").setMeta("addToHistory", false));
+        expect(drafts.inlineDrafts(editor.state).map((draft) => draft.id)).toEqual([first, last]);
+        expect(drafts.applyInlineDraft(editor, [middle])).toBe(false);
+        drafts.applyInlineDraft(editor, [first, last]);
+        expect(paragraphs(editor)).toEqual(["雨停了，屋檐还在滴水。谁也没动。", "星瑕没开口。门开着。", "门关上了，灯灭了。", "没人说话。"]);
+    });
+
+    it("往哪一处打字都打不进去，说得出是哪一处；圈在同一个字上的换成后圈的", () => {
+        const editor = open(STORY);
+        const blocked: number[] = [];
+        const onBlocked = (id: number): void => void blocked.push(id);
+        select(editor, "两秒");
+        drafts.openInlineDraft(editor, {onBlocked});
+        select(editor, "语气平板");
+        const second = drafts.openInlineDraft(editor, {onBlocked});
+        type(editor, "坏");
+        expect(blocked).toEqual([second]);
+        select(editor, "只停了两秒，便上前");
+        drafts.openInlineDraft(editor, {onBlocked});
+        expect(drafts.inlineDrafts(editor.state).map((draft) => editor.state.doc.textBetween(draft.from, draft.to))).toEqual(["只停了两秒，便上前", "语气平板"]);
+    });
+
+    it("标了号的几处各有一个号，正看着的那一处认得出；号不混进正文的字", () => {
+        const editor = open(STORY);
+        const ids = ["两秒", "语气平板"].map((text) => {
+            select(editor, text);
+            return drafts.openInlineDraft(editor)!;
+        });
+        const numbers = (): string[] => [...editor.view.dom.querySelectorAll<HTMLElement>(".nb-inline-draft-number")].map((item) => `${item.dataset.number!}${item.dataset.current === undefined ? "" : "*"}`);
+        expect(numbers()).toEqual([]);
+        drafts.markInlineDrafts(editor, new Map([[ids[0]!, 1], [ids[1]!, 2]]), ids[1]!);
+        expect(numbers()).toEqual(["1", "2*"]);
+        expect(page(editor)[1]).toBe("他只停了两秒，便上前。“包起来。”他语气平板。");
+        drafts.closeInlineDraft(editor, [ids[0]!]);
+        expect(numbers()).toEqual(["2*"]);
     });
 });

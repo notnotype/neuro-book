@@ -94,8 +94,29 @@ export function cardTop(anchor: Anchor, area: Area, side: Side, height: number):
 /** 那一段一点都看不见了：改写框收起来，换成稿纸底缘的一条提醒。露出不到半行也算看不见。稿面还没排出高度时说不上。 */
 export const outOfSight = (anchor: Anchor, area: Area): boolean => area.height > 0 && (anchor.bottom < EDGE || anchor.top > area.height - EDGE);
 
-/** 正在写的那一行要露在改写框（放在下面时）与底缘之上：还要往下滚多少，不用滚时为 0。 */
-export function scrollForCaret(bottom: number, area: Area, side: Side, height: number): number {
-    const limit = area.height - EDGE_BLOCK - (side === "below" ? height + CARD_GAP : CARD_GAP);
+/** 正在写的那一行要露在改写框（放在下面、停在底部时）与底缘之上：还要往下滚多少，不用滚时为 0。 */
+export function scrollForCaret(bottom: number, area: Area, side: Side | "docked", height: number): number {
+    const limit = side === "docked" ? dockClear(area, height).height : area.height - EDGE_BLOCK - (side === "below" ? height + CARD_GAP : CARD_GAP);
     return Math.max(0, bottom - limit);
+}
+
+/** 停在底部时离稿面底缘多远：与撤回条、下一拍带子同一条线。 */
+const DOCK_GAP = 16;
+
+/** 停在底部时放在版心正中；宽度同浮在旁边时。 */
+export function dockSpan(column: {readonly left: number; readonly width: number}, area: Area): {readonly left: number; readonly width: number} {
+    const {width} = cardSpan({left: column.left, top: 0, bottom: 0}, column, area);
+    return {left: inset(column.left + (column.width - width) / 2, width, area), width};
+}
+export const dockTop = (area: Area, height: number): number => Math.round(area.height - DOCK_GAP - height);
+/** 预设清单展开时也留出上面一截正文。 */
+export const dockRoom = (area: Area): number => Math.max(CARD_MIN, Math.floor(area.height * 0.6));
+/** 停在底部的框上面还露着多少稿面。 */
+export const dockClear = (area: Area, height: number): Area => ({width: area.width, height: Math.max(0, dockTop(area, height) - CARD_GAP)});
+
+/** 把那一处整个露出来要往下滚多少（负数是往上），已经露全时为 0：放到上部三分之一；比露出来的还高时从头看起。 */
+export function scrollToShow(anchor: Anchor, area: Area): number {
+    if (anchor.top >= EDGE && anchor.bottom <= area.height) return 0;
+    const third = Math.round(area.height / 3);
+    return Math.round(anchor.top - Math.max(EDGE, Math.min(third, area.height - (anchor.bottom - anchor.top))));
 }
