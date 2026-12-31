@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "rewrite-presets-r1",
+    "answerId": "20261231T024625397Z-63c9009a",
+    "artifactVersion": 1,
+    "contentHash": "00a8140fc4cb357bdec8c10b1e0f94192ac8cbc7743b9772973c2c8f50d82fc7",
+    "submittedAt": "2026-12-31T02:46:11.677Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {},
+    "comments": {
+        "t20-presets-1": "这个预设，你留一组内置的就行了，其他的都不要了，这个新增预设整理顺序，这里也不要了。。包括“留意”这里的，还有这个预设按钮右边的图标，也可以删掉。"
+    },
+    "note": null
+}
