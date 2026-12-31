@@ -245,7 +245,8 @@ test("写作助手浮窗里按 Escape 收成胶囊，焦点在输入框里也一
     await open(page);
     await capsule(page).click();
     await expect(companionWindow(page)).toHaveAttribute("data-mode", "float");
-    await companionWindow(page).locator("[contenteditable='true'], textarea").first().click();
+    // 首启通知可能盖着输入框，直接聚焦。
+    await companionWindow(page).locator("[contenteditable='true'], textarea").first().focus();
     await page.keyboard.press("Escape");
     await expect(companionWindow(page)).toHaveAttribute("data-mode", "collapsed");
 });
