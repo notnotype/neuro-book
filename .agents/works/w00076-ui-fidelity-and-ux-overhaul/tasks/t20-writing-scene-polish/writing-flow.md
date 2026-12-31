@@ -1,6 +1,6 @@
 # 从粗纲到校对：整条流程与行内编辑器的位置
 
-状态：待开发者点头（2026-12-31）。依据：[现状与别家做法](flow-research.md)、[作者走查](flow-walk.md)、[feedback.md](feedback.md) 第 45 条。
+状态：开发者已点头“可以，去画”（2026-12-31）。依据：[现状与别家做法](flow-research.md)、[作者走查](flow-walk.md)、[feedback.md](feedback.md) 第 45 条。
 
 ## 流程
 
