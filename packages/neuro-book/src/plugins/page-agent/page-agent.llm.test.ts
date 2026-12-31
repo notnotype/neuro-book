@@ -62,7 +62,7 @@ const THEME: FindEntry = {
     description: "界面的配色与字体",
     id: "nbook.workbench/theme",
     path: [
-        {at: {target: "workbench.activity", key: "settings"}, appears: {role: "dialog", name: "设置"}},
+        {at: {target: "workbench.titlebar", key: "settings"}, appears: {role: "dialog", name: "设置"}},
         {at: {target: "settings.section", key: "appearance"}, appears: {target: "settings.row", key: "nbook.workbench/theme"}},
         {at: {target: "settings.row", key: "nbook.workbench/theme"}, appears: null},
     ],

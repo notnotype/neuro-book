@@ -25,8 +25,7 @@ const withText = (fixture: Component): Component => defineComponent({
 /** 这几张排在正文上面或稿纸底下，窄了靠容器查询换排法：框替版心，宽 606 是写作景稿纸的一行 34 字加两边各宽出的一点。 */
 const PAPER = "mx-auto w-full max-w-[606px] [container-type:inline-size]";
 
-const CONTEXTS = [{id: "beats", count: 5, on: true}, {id: "knowing", count: 3, on: true}, {id: "foreshadows", count: 2, on: false}] as const;
-const PROMPT = {task: "rewrite", beat: null, contexts: CONTEXTS, caution: "星瑾还不知道哥哥就是魔法少女", failure: null, tooLong: false, handoff: true} as const;
+const PROMPT = {task: "rewrite", beat: null, failure: null, tooLong: false} as const;
 const INSTRUCTION = "加强掏钱的笨拙感，补星瑾指尖一僵";
 /** 两处改动：一处换了几个字，一处是加的；写新稿时整段没有对照。 */
 const CHANGES = [[
@@ -38,7 +37,7 @@ const CHANGES = [[
 ]] as const;
 const KEPT = [CHANGES[0].map((run) => (run.hunk === 0 ? {...run, accepted: false} : run))];
 const FRESH = [[{hunk: null, parts: [{text: "雨檐很窄，两个人并排站着，谁也没有先开口。", emphasis: false}]}], [{hunk: null, parts: [{text: "“走吗？”星瑾问。", emphasis: false}]}]];
-const REVIEW = {request: INSTRUCTION, lines: CHANGES, prose: false, kind: "rewrite", streaming: false, version: 1, versions: 1, accepted: 2, total: 2, length: 86, cut: false, failure: null, handoff: true} as const;
+const REVIEW = {request: INSTRUCTION, lines: CHANGES, prose: false, kind: "rewrite", streaming: false, version: 1, versions: 1, accepted: 2, total: 2, length: 86, cut: false, failure: null} as const;
 const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, caution: "星瑾还不知道哥哥就是魔法少女"} as const;
 const SAFETY = {change: {title: "加强掏钱买单的僵硬感", at: "2026-12-23T14:22:00", others: 0}, reverted: false, busy: false, problem: null} as const;
 
@@ -103,15 +102,15 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof MarkdownAiPrompt>({
         component: "MarkdownAiPrompt",
         scenes: [
-            {id: "rewrite", label: "改写：参考收成一个入口，一句提醒", input: {props: PROMPT, model: {instruction: INSTRUCTION, contextsOpen: false}}},
-            {id: "contexts", label: "展开三类参考", input: {props: PROMPT, model: {instruction: INSTRUCTION, contextsOpen: true}}},
-            {id: "continue", label: "接着写：还没有要求，不是一章所以没有参考", input: {props: {...PROMPT, task: "continue", contexts: [], caution: null}, model: {instruction: "", contextsOpen: false}}},
-            {id: "beat", label: "按一拍写", input: {props: {...PROMPT, task: "beat", beat: "离开书店，兄妹在雨檐下短暂僵持"}, model: {instruction: "", contextsOpen: false}}},
-            {id: "unconfigured", label: "还没选好模型：能去设置", input: {props: {...PROMPT, failure: "unconfigured"}, model: {instruction: INSTRUCTION, contextsOpen: false}}},
-            {id: "too-long", label: "选得太长：不能生成", input: {props: {...PROMPT, tooLong: true}, model: {instruction: INSTRUCTION, contextsOpen: false}}},
-            {id: "english", label: "英文界面", input: {props: {...PROMPT, caution: "Jin doesn't know who her brother is"}, model: {instruction: "", contextsOpen: false}}},
+            {id: "rewrite", label: "改写：一行，预设收着", input: {props: PROMPT, model: {instruction: INSTRUCTION, presetsOpen: false}}},
+            {id: "presets", label: "预设展开", input: {props: PROMPT, model: {instruction: "", presetsOpen: true}}},
+            {id: "continue", label: "接着写：没有预设", input: {props: {...PROMPT, task: "continue"}, model: {instruction: "", presetsOpen: false}}},
+            {id: "beat", label: "按一拍写", input: {props: {...PROMPT, task: "beat", beat: "离开书店，兄妹在雨檐下短暂僵持"}, model: {instruction: "", presetsOpen: false}}},
+            {id: "unconfigured", label: "还没选好模型：能去设置", input: {props: {...PROMPT, failure: "unconfigured"}, model: {instruction: INSTRUCTION, presetsOpen: false}}},
+            {id: "too-long", label: "选得太长：不能生成", input: {props: {...PROMPT, tooLong: true}, model: {instruction: INSTRUCTION, presetsOpen: false}}},
+            {id: "english", label: "英文界面", input: {props: PROMPT, model: {instruction: "", presetsOpen: true}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiPrompt>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue")).default, {events: ["submit", "cancel", "toggle", "handoff", "settings"], frame: PAPER})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiPrompt>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue")).default, {events: ["submit", "cancel", "preset", "settings"], frame: PAPER})),
     }),
     defineLabFixture<typeof MarkdownAiReview>({
         component: "MarkdownAiReview",
@@ -125,7 +124,7 @@ export const fixtures: LabFixture[] = [
             {id: "failed", label: "换一版时没写成：上一版还在", input: {props: {...REVIEW, failure: "rate-limit"}}},
             {id: "english", label: "英文界面", input: {props: {...REVIEW, versions: 2}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiReview>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue")).default, {events: ["stop", "accept", "reject", "again", "refine", "step", "decide", "handoff", "settings"], frame: PAPER})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiReview>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue")).default, {events: ["stop", "accept", "reject", "again", "refine", "step", "decide", "settings"], frame: PAPER})),
     }),
     defineLabFixture<typeof MarkdownAiContinue>({
         component: "MarkdownAiContinue",

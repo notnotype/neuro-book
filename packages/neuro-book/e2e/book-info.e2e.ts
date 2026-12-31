@@ -104,6 +104,31 @@ test("换了历法模板没保存：点遮罩、按 Esc 都停下来问；继续
     await expect(page.locator("[data-book-time-calendar]")).toContainText("公历");
 });
 
+test("有活页夹、没立过契约的书：写出卷数；现在立契约，写一句话存下，目录与预览跟着变，刷新后仍在", async ({page}) => {
+    const binder = join(projectDir, "manuscripts.binder");
+    await mkdir(binder, {recursive: true});
+    await writeFile(join(binder, "binder.xml"), '<binder nextId="4"><group title="第一卷"><chapter id="1"/><chapter id="2"/></group><group title="第二卷"><chapter id="3"/></group></binder>');
+    for (const name of ["00001-起雾.md", "00002-熄灯.md", "00003-潮声.md"]) await writeFile(join(binder, name), "潮声。\n");
+    await open(page);
+    await bookButton(page).click();
+    await expect(page.locator("[data-book-info-meta]")).toContainText("2 卷，3 章");
+
+    const entry = info(page).locator('[data-book-info-page="nbook.book-opening.pact"]');
+    await expect(entry).toContainText("未立");
+    await page.locator("[data-pact-preview] [data-pact-start]").click();
+    const words = page.locator("[data-pact-page] [data-pact-text]");
+    await expect(words).toHaveValue("灯塔熄灭的那一夜。");
+    await words.fill("守灯人替所有人记着那一夜。");
+    await page.locator("[data-pact-save]").click();
+    await expect(page.locator('[data-pact-edit="premise"]')).toContainText("守灯人替所有人记着那一夜。");
+    await expect(entry).toContainText("已立");
+
+    await page.reload();
+    await bookButton(page).click();
+    await info(page).locator('[data-book-info-page="info"]').click();
+    await expect(page.locator("[data-pact-preview]")).toContainText("守灯人替所有人记着那一夜。");
+});
+
 test("六个场景与 IDE 里点书名都打开同一扇窗；☰ 里有四组菜单与软件设置", async ({page}) => {
     await open(page);
     const scenes = titlebar(page).locator("[data-titlebar-scene-switch] [data-value]");

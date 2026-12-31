@@ -64,6 +64,7 @@ const HIT_REVEAL_ARGS = Type.Object({
     rawEnd: Type.Integer({minimum: 0, maximum: Number.MAX_SAFE_INTEGER}),
     matchedText: Type.Optional(Type.String()),
     matchCase: Type.Optional(Type.Boolean()),
+    glow: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 
 const OPEN_ARGS = Type.Object({

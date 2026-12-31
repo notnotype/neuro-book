@@ -61,6 +61,8 @@
         "causalNet": "Reveal in Causal Net"
     },
     "cheat": {
+        "line": "Storyline: {{line}}",
+        "lineFollow": "By chapter",
         "beatCount": "{{written}} / {{total}} written",
         "noChapterTitle": "Pick a chapter",
         "beatsHeading": "Beats in this chapter",
@@ -965,9 +967,9 @@
         }
     },
     "vellum": {
-        "title": "Vellum",
-        "titleOf": "Vellum · {{chapter}}",
-        "close": "Lift the vellum",
+        "title": "Writing Reminders",
+        "titleOf": "Writing Reminders · {{chapter}}",
+        "close": "Close writing reminders",
         "people": "Only what concerns",
         "everyone": "All",
         "redline": "Keep secret",

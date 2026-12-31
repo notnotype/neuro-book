@@ -61,6 +61,8 @@ export interface EditorHitReveal {
     readonly rawEnd: number;
     readonly matchedText?: string;
     readonly matchCase?: boolean;
+    /** 只滚过去、让那一处亮一下再淡掉：不选中，也不点亮查找（目录里点一拍）。 */
+    readonly glow?: boolean;
 }
 
 export type EditorOpenReveal = "end" | "cursor" | EditorHitReveal;

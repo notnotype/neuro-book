@@ -19,8 +19,10 @@ export const SHELL_PANEL_MIN_HEIGHT = 80;
 export const SHELL_PANEL_COLLAPSED_HEIGHT = 32;
 /** 底部面板卡片顶上的 34px 暖纸入口条高（无底槽浮纸页签）。 */
 export const SHELL_REGION_STRIP_HEIGHT = 34;
-/** 侧栏里独占一栏的一节、右栏最上面一节的头：标题的中线和编辑区标签的文字同高（docs/specs/ui/workbench-layout.md 输出 52 的“岛顶行”）。 */
+/** 右栏最上面一节的头：标题的中线和编辑区标签的文字同高（docs/specs/ui/workbench-layout.md 输出 52 的“岛顶行”）。 */
 export const SHELL_ISLAND_HEAD_HEIGHT = 46;
+/** 侧栏里独占一栏的一节的头：标题 17px，比右栏的高 2px（定稿）。 */
+export const SHELL_SIDEBAR_ISLAND_HEAD_HEIGHT = 48;
 
 /** 侧栏一个容器里上下叠着几节时每一节的头：几节同高，收起的一节就是这么高的一行。 */
 export const SHELL_SIDEBAR_SECTION_HEAD_HEIGHT = 36;

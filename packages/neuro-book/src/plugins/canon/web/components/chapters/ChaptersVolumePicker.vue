@@ -4,6 +4,7 @@ import {OverlayScrollbar, Popover} from "@notnotype/nb-ui/components";
 import {computed, nextTick, shallowRef, useId, useTemplateRef, watch} from "vue";
 
 import {useCanonText} from "../../text";
+import {volumeLabel} from "./chapters-outline";
 
 const props = defineProps<{
     volumes: readonly {readonly key: string; readonly title: string; readonly count: number}[];
@@ -29,7 +30,7 @@ const query = shallowRef("");
 const searchable = computed(() => props.volumes.length >= SEARCH_FROM);
 const options = computed<readonly {readonly key: string | null; readonly title: string; readonly count: number}[]>(() => {
     const asked = searchable.value ? query.value.trim().toLowerCase() : "";
-    const volumes = props.volumes.filter((volume) => volume.title.toLowerCase().includes(asked));
+    const volumes = props.volumes.map((volume) => ({...volume, title: volumeLabel(volume.title), raw: volume.title})).filter((volume) => [volume.title, volume.raw].some((title) => title.toLowerCase().includes(asked)));
     return asked === "" ? [{key: null, title: text("chapterOutline.allVolumes"), count: props.total}, ...volumes] : volumes;
 });
 

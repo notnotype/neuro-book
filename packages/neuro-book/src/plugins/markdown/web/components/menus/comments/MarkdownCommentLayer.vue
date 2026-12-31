@@ -37,6 +37,8 @@ const props = withDefaults(defineProps<{
 }>(), {sheet: null, rewriteLabel: null, closeDelay: 250});
 const emit = defineEmits<{
     (event: "writing", writing: boolean): void;
+    /** 新批注存下了：这段选区的事办完了。 */
+    (event: "added"): void;
     /** 按这条批注的意见改写它批注的文字；卡片已经收起。 */
     (event: "rewrite", info: CommentInfo): void;
 }>();
@@ -577,7 +579,10 @@ function submit(text: string): void {
         // 经控件句柄同步执行：加不上（选区折了、所在的块不再允许批注、块已经不是打开时那一块）时留在“写”里，字还在，不关成“已保存”（输出 28）。
         const block = target.block;
         const ok = block === null ? props.editing.run("comment", {text}) : editor.state.doc.nodeAt(block.pos) === block.node && props.editing.run("comment-block", {pos: block.pos, text});
-        if (ok) endWriting(true);
+        if (ok) {
+            endWriting(true);
+            emit("added");
+        }
         return;
     }
     const ok = props.editing.run("comment-edit", {...target.ref, text});

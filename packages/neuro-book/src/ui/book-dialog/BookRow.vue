@@ -41,14 +41,14 @@ const tag = computed(() => (props.link ? "button" : "div"));
     <component
         :is="tag"
         class="book-row"
-        :class="{'book-row--link nb-ui-focus-ring-inset': link, 'book-row--stack': stack, 'book-row--marked': marked}"
+        :class="{'book-row--link nb-ui-focus-ring-inset': link, 'book-row--stack': stack, 'book-row--marked': marked, 'book-row--field': props.for !== undefined}"
         :type="link ? 'button' : undefined"
         @click="link && emit('open')"
     >
         <span v-if="icon !== ''" class="book-row__icon" :style="iconColor === '' ? undefined : {'--book-row-icon': iconColor}" aria-hidden="true"><span :class="icon"></span></span>
         <span class="book-row__text">
             <component :is="props.for === undefined ? 'span' : 'label'" v-if="title !== ''" class="book-row__title" :for="props.for">{{ title }}</component>
-            <span v-if="description !== ''" class="book-row__description" :data-tone="tone">{{ description }}</span>
+            <span v-if="description !== ''" class="book-row__description" :data-tone="tone" :title="link ? description : undefined">{{ description }}</span>
         </span>
         <span v-if="value !== '' || link || $slots.default !== undefined" class="book-row__side">
             <span v-if="value !== ''" class="book-row__value" :class="{'book-row__value--accent': accent}" :title="value">{{ value }}</span>
@@ -165,12 +165,26 @@ const tag = computed(() => (props.link ? "button" : "div"));
     overflow-wrap: anywhere;
 }
 
+/* 能点进去的行，说明只是提示里面有什么：写不下就截断，各行一样高。 */
+.book-row--link .book-row__description {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .book-row__description[data-tone="danger"] {
     color: var(--status-danger);
 }
 
 .book-row__description[data-tone="success"] {
     color: var(--status-success);
+}
+
+/* 右边是输入框的行：标题与说明各占一整行正文高，和 32px 的输入框对得上。 */
+.book-row--field .book-row__title,
+.book-row--field .book-row__description {
+    margin-top: 0;
+    line-height: 21px;
 }
 
 /* 不让：说明长时折行，值照样写全。 */

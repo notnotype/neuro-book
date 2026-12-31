@@ -265,7 +265,7 @@ describe("WorkbenchTitleBar", () => {
             {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"},
         ];
         const action = {id: "pending", title: "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 3, dot: false, disabledReason: null};
-        const line: StripEntry = {id: "nbook.canon.line", title: "故事线", alignment: "left", order: 10, priority: 50, command: {id: "nbook.canon.pick-line", args: {}}, text: "按章节自动", tooltip: null, state: "warning", icon: null, hover: null, disabledReason: null};
+        const line: StripEntry = {id: "nbook.canon.pinned-line", title: "故事线", alignment: "left", order: 10, priority: 50, command: {id: "nbook.canon.unpin-line", args: {}}, dismisses: true, text: "在看「回溯以后」", tooltip: null, state: "warning", icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null, disabledReason: null};
         const mountScene = (extra: Record<string, unknown> = {}) => mount(WorkbenchTitleBar, {
             props: {project: "星瑕", menus, searchShortcut: null, layout, items: [line], shelf: "回到书架", mode: "scene" as const, scenes, activeSceneId: "nbook.scene.writing", sceneActions: [action], appearance: "light" as const, settings: {open: false}, ...extra},
             global: {provide: provideText(workbenchTestText("zh-CN"))},
@@ -285,17 +285,38 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("方案 A：场景顶栏左上不摆侧栏开关、右段不摆设置齿轮；软件设置在 ☰ 里", async () => {
+        it("场景顶栏左上不摆侧栏开关；齿轮挨着明暗按钮，跟着窗口按下；☰ 里也有软件设置", async () => {
             const wrapper = mountScene();
             expect(wrapper.find("[data-titlebar-scene-sidebar]").exists()).toBe(false);
-            expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
+            const gear = wrapper.get("[data-titlebar-settings]");
+            expect(wrapper.get("[data-titlebar-appearance]").element.nextElementSibling).toBe(gear.element);
+            expect(gear.attributes()).toMatchObject({"aria-label": "软件设置", "aria-pressed": "false", "data-nb-target": "workbench.titlebar", "data-nb-key": "settings"});
+            await gear.trigger("click");
+            expect(wrapper.emitted("toggle-settings")).toHaveLength(1);
+            await wrapper.setProps({settings: {open: true}});
+            expect(gear.attributes("aria-pressed")).toBe("true");
             const entry = wrapper.get("[data-titlebar-menu-entry]");
             await entry.trigger("keydown", {key: "Enter"});
             await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull());
             const items = [...document.querySelectorAll<HTMLElement>("[role=menu] [role=menuitem]")];
             expect(items.map((item) => item.textContent?.trim())).toEqual(["编辑", "视图", "软件设置"]);
             items.find((item) => item.textContent?.trim() === "软件设置")!.click();
-            await vi.waitFor(() => expect(wrapper.emitted("toggle-settings")).toHaveLength(1));
+            await vi.waitFor(() => expect(wrapper.emitted("toggle-settings")).toHaveLength(2));
+            wrapper.unmount();
+        });
+
+        it("IDE 模式的标题栏同样有明暗与齿轮；没有设置插件时没有齿轮", async () => {
+            const wrapper = mountScene({mode: "ide"});
+            const gear = wrapper.get("[data-titlebar-settings]");
+            expect(wrapper.get("[data-titlebar-appearance]").element.nextElementSibling).toBe(gear.element);
+            await gear.trigger("click");
+            expect(wrapper.emitted("toggle-settings")).toHaveLength(1);
+            await wrapper.get("[data-titlebar-appearance]").trigger("click");
+            expect(wrapper.emitted("set-appearance")).toEqual([["dark"]]);
+            for (const mode of ["ide", "scene"] as const) {
+                await wrapper.setProps({mode, settings: null});
+                expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
+            }
             wrapper.unmount();
         });
 
@@ -323,7 +344,7 @@ describe("WorkbenchTitleBar", () => {
             const dropdown = wrapper.get("[data-titlebar-scene-dropdown]");
             expect(dropdown.text()).toContain("写作");
             expect(wrapper.get("[data-titlebar-project]").text()).toContain("星瑕");
-            expect(wrapper.get('[data-titlebar-leading="nbook.canon.line"]').text()).toContain("按章节自动");
+            expect(wrapper.get('[data-titlebar-leading="nbook.canon.pinned-line"]').text()).toContain("回溯以后");
 
             // 放宽到 1020px：6 景完整平铺展开
             await wrapper.setProps({width: 1020});
@@ -360,15 +381,15 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("左侧：作品名干净置首，故事线入口「按章节自动」点了发 run-item，换到 IDE 模式后不画", async () => {
+        it("左侧：作品名干净置首，固定看着的线写出线名、点了发 run-item，换到 IDE 模式后不画", async () => {
             const wrapper = mountScene();
-            const capsule = wrapper.get('[data-titlebar-leading="nbook.canon.line"]');
-            expect(capsule.attributes("aria-label")).toBe("故事线：按章节自动");
+            const capsule = wrapper.get('[data-titlebar-leading="nbook.canon.pinned-line"]');
+            expect(capsule.attributes("aria-label")).toBe("故事线：在看「回溯以后」");
             await capsule.trigger("click");
-            expect(wrapper.emitted("run-item")).toEqual([["nbook.canon.line"]]);
+            expect(wrapper.emitted("run-item")).toEqual([["nbook.canon.pinned-line"]]);
             await wrapper.setProps({mode: "ide"});
             expect(wrapper.find("[data-titlebar-leading]").exists()).toBe(false);
-            expect(wrapper.text()).not.toContain("按章节自动");
+            expect(wrapper.text()).not.toContain("回溯以后");
             wrapper.unmount();
         });
 

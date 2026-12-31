@@ -15,6 +15,7 @@ import type {StorageService} from "nbook/shared/storage";
 
 import type {ProjectMetadata, ProjectStatsSnapshot, ShelfFreshness, ShelfItem, ShelfStats} from "../shared/contracts";
 import {PROJECT_STATS_RECORD} from "../shared/stats-record";
+import {binderOutline} from "./binder-outline";
 import {coverVersion} from "./cover-routes";
 
 /** 运行中项目实例 `nbook.projects/stats` 的 `current()` 结果。 */
@@ -60,13 +61,14 @@ async function shelfItem(sources: ShelfSources, project: ProjectState, today: st
         sources.record({level: "warn", event, message, error, data: {project: project.id}});
         return null;
     };
-    const [metadata, stats] = await Promise.all([
+    const [metadata, stats, outline] = await Promise.all([
         metadataOf(sources, project).catch(failed("projects.shelf.metadata-failed", "取作品信息时出错，书架上这部作品不带作品信息")),
         statsOf(sources, project, today).catch(failed("projects.shelf.stats-failed", "取统计时出错，书架上这部作品按没有统计显示")),
+        binderOutline(project.path).catch(failed("projects.shelf.outline-failed", "读不出活页夹清单，书架上这部作品不带卷数与章数")),
     ]);
     const {cover: coverPath, ...info} = metadata ?? NO_METADATA;
     const cover = coverPath === null ? null : await coverOf(sources, project, coverPath).catch(failed("projects.shelf.cover-failed", "取封面时出错，书架上这部作品不带封面"));
-    return {id: project.id, name: project.name, path: project.path, state: project.state, ...info, cover, stats: stats ?? NO_STATS};
+    return {id: project.id, name: project.name, path: project.path, state: project.state, ...info, cover, stats: stats ?? NO_STATS, ...(outline === null ? {} : {outline})};
 }
 
 /** 身份文件记了封面但文件不在：按没有封面显示并记诊断，不隐藏作品。 */

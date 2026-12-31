@@ -34,6 +34,8 @@ export const ItemDeclarationSchema = Type.Object({
     priority: Rank,
     command: Type.Optional(CommandReference),
     when: Type.Optional(When),
+    /** 点它是取消它说的那个状态（如“在看「某条线」”）：场景顶栏在末尾画一个 ×。 */
+    dismisses: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 
 export type ItemDeclaration = Static<typeof ItemDeclarationSchema>;

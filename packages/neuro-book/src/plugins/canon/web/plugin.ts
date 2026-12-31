@@ -59,7 +59,7 @@ import {createCanonClient} from "./client";
 import {chapterFileName, freeOrdinalName} from "../shared/binder-files";
 import {binderAddress, listBinder} from "./binder-listing";
 import {createChangePage} from "./change-page";
-import {CANON_COMMAND_DECLARATIONS, canonCommands, CHANGE_PAGE, EDITOR_OPEN_COMMAND, ENTRY_PAGE, GALLERY_PAGE, NEW_ENTRY_COMMAND, OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND, PENDING_VIEW, PICK_LINE_COMMAND, RECEIPT_PAGE, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND} from "./commands";
+import {CANON_COMMAND_DECLARATIONS, canonCommands, CHANGE_PAGE, EDITOR_OPEN_COMMAND, ENTRY_PAGE, GALLERY_PAGE, NEW_ENTRY_COMMAND, OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND, PENDING_VIEW, PICK_LINE_COMMAND, RECEIPT_PAGE, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND, UNPIN_LINE_COMMAND} from "./commands";
 import {createChapterStep} from "./chapter-step";
 import {MODULE_CONTEXT_KEY} from "./component-views";
 import {ContributionViews} from "./contribution-views";
@@ -111,6 +111,8 @@ export const REVISIONS_VIEW_ID = REVISIONS_VIEW;
 export const PENDING_COUNT_ITEM = "nbook.canon.pending-count";
 /** 状态栏的“故事线：……”（输出 34）。 */
 export const LINE_ITEM = "nbook.canon.line";
+/** 标题栏的“在看「线名」”：点了做的事与状态栏那一条不同，id 不能相同（外壳按 id 找条目的命令）。 */
+export const PINNED_LINE_ITEM = "nbook.canon.pinned-line";
 /** 选线时“按章节自动”那一项的 id；线的项是 `line:<线 id>`，不会与它撞。 */
 const FOLLOW_ITEM = "follow";
 /** 挂还原对话框的页面浮层。 */
@@ -143,8 +145,8 @@ export const canonState = definePublicState("nbook.canon", {
     /** 开着的这一章在目录里前后还有没有章：上一章、下一章的 `when`。 */
     hasPreviousChapter: {type: "boolean", unready: false, reason: canonText("state.hasPreviousChapter.reason")},
     hasNextChapter: {type: "boolean", unready: false, reason: canonText("state.hasNextChapter.reason")},
-    /** 可选的线多于一条：标题栏的世界线胶囊据此出现。 */
-    multiLine: {type: "boolean", unready: false, reason: canonText("state.multiLine.reason")},
+    /** 作者把窗口固定在主线以外的一条线上：标题栏的条目据此出现。 */
+    linePinned: {type: "boolean", unready: false, reason: canonText("state.linePinned.reason")},
     /** 待处理的条数：场景动作的计数读它。 */
     pendingCount: {type: "number", unready: 0},
 });
@@ -153,8 +155,8 @@ const PENDING_COUNT_DECLARATION: Written<ItemDeclaration, "title"> = {alignment:
 /** 状态栏右侧；标题由约定键补（`statusItems.line.title`）。线表读到以后才显示。 */
 const LINE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "right", order: 50, priority: 30, command: {id: PICK_LINE_COMMAND}, when: {requires: [canonState.key("lineReady")]}};
 
-/** 场景顶栏作品名右边的胶囊：场景里没有状态栏，看哪条线只有这里说。只有一条线时不出现；标题由约定键补（`titlebarItems.line.title`）。 */
-const LINE_CAPSULE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "left", order: 10, priority: 50, command: {id: PICK_LINE_COMMAND}, when: {requires: [canonState.key("multiLine")]}};
+/** 场景顶栏书名右边的条目：平时不占位，固定看着主线以外的一条线时才写出线名，点它就不再固定；标题由约定键补（`titlebarItems.pinned-line.title`）。 */
+const LINE_CAPSULE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "left", order: 10, priority: 50, command: {id: UNPIN_LINE_COMMAND}, when: {requires: [canonState.key("linePinned")]}, dismisses: true};
 
 /** 状态栏上的“故事线：……”（输出 34）：只有主线时说主线；有几条线时按章节自动就说按章节自动，选了线说线名。 */
 function lineItemText(line: WindowLine) {
@@ -244,7 +246,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             {capability: WORKBENCH_VIEWS_POINT, id: REVISIONS_VIEW_ID, declaration: REVISIONS_VIEW_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: PENDING_COUNT_ITEM, declaration: PENDING_COUNT_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: LINE_ITEM, declaration: LINE_DECLARATION},
-            {capability: WORKBENCH_TITLEBAR_ITEMS_POINT, id: LINE_ITEM, declaration: LINE_CAPSULE_DECLARATION},
+            {capability: WORKBENCH_TITLEBAR_ITEMS_POINT, id: PINNED_LINE_ITEM, declaration: LINE_CAPSULE_DECLARATION},
             ...canonState.contributions,
             {capability: EDITOR_PAGES_POINT, id: ENTRY_PAGE, declaration: ENTRY_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: RECEIPT_PAGE, declaration: RECEIPT_PAGE_DECLARATION},
@@ -285,18 +287,14 @@ export const canonBrowserPlugin: PluginDefinition = {
                 text: () => lineItemText(windowLine),
                 icon: () => ({name: "i-lucide-git-branch"}),
             };
+            /** 固定看着的、主线以外的那条线的名字；没有固定或固定在主线时为 null。 */
+            const pinnedLine = computed(() => windowLine.options.value.find((option) => option.id === windowLine.line.value)?.name ?? null);
             const lineCapsule: ItemImplementation = {
-                text: () => {
-                    const chosen = windowLine.options.value.find((option) => option.id === windowLine.line.value);
-                    if (chosen === undefined) return canonText("titlebarItems.line.follow");
-                    return chosen.name === null ? canonText("titlebarItems.line.main") : chosen.name;
-                },
-                tooltip: () => canonText("titlebarItems.line.tooltip"),
+                text: () => canonText("titlebarItems.pinned-line.text", {name: pinnedLine.value ?? ""}),
+                tooltip: () => canonText("titlebarItems.pinned-line.tooltip"),
+                icon: () => ({name: "i-lucide-git-branch"}),
                 // 看着支线时用提醒色：写进去的东西算在支线上，要一眼看得出不在主线。
-                state: () => {
-                    const chosen = windowLine.options.value.find((option) => option.id === windowLine.line.value);
-                    return chosen === undefined || chosen.name === null ? "normal" : "warning";
-                },
+                state: () => "warning",
             };
             const quickPick = await context.services.resolve(quickPickKey);
             const pickLine = async (): Promise<CommandResult<unknown>> => {
@@ -384,7 +382,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             };
             const chapterStep = createChapterStep(worldOf(), activeDocument);
             context.signal.addEventListener("abort", () => chapterStep.release(), {once: true});
-            const publicState = bindingsOf(canonState, {hasNextChapter: computed(() => chapterStep.next.value !== null), hasPending: computed(() => (pendingCount.count.value ?? 0) > 0), hasPreviousChapter: computed(() => chapterStep.previous.value !== null), line: computed(() => windowLine.line.value), lineReady: windowLine.ready, multiLine: computed(() => windowLine.ready.value && windowLine.options.value.length > 1), pendingCount: computed(() => pendingCount.count.value ?? 0)});
+            const publicState = bindingsOf(canonState, {hasNextChapter: computed(() => chapterStep.next.value !== null), hasPending: computed(() => (pendingCount.count.value ?? 0) > 0), hasPreviousChapter: computed(() => chapterStep.previous.value !== null), line: computed(() => windowLine.line.value), lineReady: windowLine.ready, linePinned: computed(() => pinnedLine.value !== null), pendingCount: computed(() => pendingCount.count.value ?? 0)});
             const images = createCanonImages(files.status === "resolved" ? files.instance : null, () => (settings.status === "resolved" ? settings.instance.get(imageFolderSetting) : IMAGE_FOLDER_DEFAULT));
             const page = createEntryPage({
                 drafts,
@@ -438,13 +436,13 @@ export const canonBrowserPlugin: PluginDefinition = {
                     settled.resolve(null);
                 }
             };
-            /** 点目录里的一拍：已写的在正文里选中它的原句，没写的把光标放到文末接着写。原句在正文里找不到了就只打开这一章。 */
+            /** 点目录里的一拍：已写的滚到正文里它的原句、让那一处亮一下，没写的把光标放到文末接着写。原句在正文里找不到了就只打开这一章。 */
             const openBeat = async (chapter: string, beat: ChapterBeat): Promise<boolean> => {
                 const address = await chapterAddress(chapter);
                 if (address === null || files.status !== "resolved") return false;
                 const read = beat.spot === undefined ? null : await files.instance.read(address);
                 const range = read?.ok === true && beat.spot !== undefined ? beatRange(read.value.text, beat.spot) : null;
-                const at = range !== null ? {revealHit: {...range, matchedText: beat.spot!.quote, matchCase: true}} : {reveal: beat.written ? "cursor" : "end"};
+                const at = range !== null ? {revealHit: {...range, matchedText: beat.spot!.quote, matchCase: true, glow: true}} : {reveal: beat.written ? "cursor" : "end"};
                 return (await commands?.execute(EDITOR_OPEN_COMMAND, {address, mode: "preview", ...at}))?.ok !== false;
             };
             const changePage = createChangePage({world: worldOf, call, notices, revert, execute, openChapter, entriesView: ENTRIES_VIEW_ID});
@@ -628,7 +626,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     [MARKDOWN_ANNOTATIONS_POINT]: {[nameMarks.id]: nameProvider},
                     [WORKBENCH_VIEWS_POINT]: {[ENTRIES_VIEW_ID]: view, [CHAPTERS_VIEW_ID]: chaptersView, [PENDING_VIEW_ID]: pendingView, [REVISIONS_VIEW_ID]: revisionsView},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[PENDING_COUNT_ITEM]: pendingItem, [LINE_ITEM]: lineItem},
-                    [WORKBENCH_TITLEBAR_ITEMS_POINT]: {[LINE_ITEM]: lineCapsule},
+                    [WORKBENCH_TITLEBAR_ITEMS_POINT]: {[PINNED_LINE_ITEM]: lineCapsule},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publicState.bindings),
                     [EDITOR_PAGES_POINT]: {[ENTRY_PAGE]: page, [RECEIPT_PAGE]: receiptPage, [CHANGE_PAGE]: changePage, [GALLERY_PAGE]: galleryPage},
                     [EDITOR_LANGUAGES_POINT]: {[ENTRY_LANGUAGE]: {load: () => Promise.resolve(entryLanguageDefinition)}},
@@ -656,7 +654,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                         [SPECIES_FACTS_TAG]: moduleTagView(() => import("./components/groups/CharacterView.vue"), {shape: FACT_SHAPES.species}),
                         [FIELDS_TAG]: fieldsTagView,
                     },
-                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, openChapter, newChapter, neighbour: (step) => (step < 0 ? chapterStep.previous.value : chapterStep.next.value)}),
+                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, unpinLine: () => windowLine.set(""), openChapter, newChapter, neighbour: (step) => (step < 0 ? chapterStep.previous.value : chapterStep.next.value)}),
                 },
             };
         },

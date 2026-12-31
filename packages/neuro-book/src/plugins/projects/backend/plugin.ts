@@ -1,5 +1,5 @@
 /**
- * `nbook.projects` 服务端入口：把宿主能力 `projectsKey` 包成远程服务 `nbook.projects/projects`（版本 8）：列出、登记、作品模板（输出 30 到 34）、
+ * `nbook.projects` 服务端入口：把宿主能力 `projectsKey` 包成远程服务 `nbook.projects/projects`（版本 9）：列出、登记、作品模板（输出 30 到 34）、
  * 书架、新建、修改作品信息、移出书架、作品目录与列目录、记下上次的作品（docs/specs/runtime/projects.md 输出第 10、13 到 15、17 到 20 条）；
  * 封面与启动时打开经 `http.routes` 的路由（第 21 条与“启动时打开”）；作品管理的 Agent 工具经 `agent.tools`（第 24 条，`agent-tools.ts`），作品检查经贡献点 `projects.checks`（第 27、28 条，`check/`）。
  * 不管生命周期：打开项目经客户端握手的绑定，不经这里；书架也不为显示统计打开项目（见 `shelf.ts`）。

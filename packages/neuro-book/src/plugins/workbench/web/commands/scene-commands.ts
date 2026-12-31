@@ -3,7 +3,7 @@
  * - `nbook.view.set-mode`：在场景模式与 IDE 全功能模式之间切换（省略参数时直接反转）；
  * - `nbook.view.select-scene`：切换到指定场景（省略参数时打开命令面板选择器列出全部已注册场景）；
  * - `nbook.view.toggle-scene-view`：把当前场景左岛可换看的视图、右栏按需打开的视图换上或收回（场景动作用）；
- * - `nbook.view.toggle-margin-sheet`：盖上或掀开场景的页边薄纸（写作景的硫酸纸）；
+ * - `nbook.view.toggle-margin-sheet`：盖上或掀开场景的页边薄纸（写作景的写作提醒）；
  * - `nbook.view.toggle-zen`、`nbook.view.toggle-zen-marks`：进出禅模式，在里面暂时不画正文的标记；
  * - `nbook.view.toggle-stage-editor`：Agent 景的对照文档；
  * - `nbook.view.toggle-companion`：在写作/设定等场景下展开或收起写作搭子浮层（`workbench.companions`），展开回到收起前的形态。

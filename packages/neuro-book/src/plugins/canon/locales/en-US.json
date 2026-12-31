@@ -34,6 +34,9 @@
         },
         "pick-line": {
             "title": "Pick World Line"
+        },
+        "unpin-line": {
+            "title": "Unpin World Line"
         }
     },
     "viewContainers": {
@@ -177,12 +180,6 @@
         "beatOpen": "Open chapter {{index}} at this beat",
         "beatGoWritten": "{{text}}, written, go to the text",
         "beatGoPlanned": "{{text}}, not written, continue at the end",
-        "beatsAbove_one": "{{count}} beat above",
-        "beatsAbove_other": "{{count}} beats above",
-        "beatsAll_one": "Show all {{count}} beat",
-        "beatsAll_other": "Show all {{count}} beats",
-        "beatsFold_one": "Fold to {{count}} row",
-        "beatsFold_other": "Fold to {{count}} rows",
         "hitsMore_one": "{{count}} more beat",
         "hitsMore_other": "{{count}} more beats",
         "foundBeats_one": "{{chapters}}, {{count}} beat",
@@ -796,11 +793,10 @@
         }
     },
     "titlebarItems": {
-        "line": {
+        "pinned-line": {
             "title": "Story line",
-            "main": "Main line",
-            "follow": "By chapter",
-            "tooltip": "Choose the storyline you are viewing"
+            "text": "Viewing “{{name}}”",
+            "tooltip": "Click to stop viewing this storyline"
         }
     },
     "state": {
@@ -816,8 +812,8 @@
         "hasNextChapter": {
             "reason": "There is no chapter after this one"
         },
-        "multiLine": {
-            "reason": "The work has a single storyline"
+        "linePinned": {
+            "reason": "No storyline is pinned"
         }
     },
     "revisions": {
@@ -1658,6 +1654,7 @@
         "title": "Story Time",
         "calendarGroup": "Calendar and Start Date",
         "calendar": "Calendar",
+        "calendarPage": "Edit Calendar",
         "calendarNote": "The years, months and days used in volumes, chapters and the timeline",
         "dayOne": "Story start date",
         "dayOneHint": "Lets phrases like “day 12” in your text be understood",

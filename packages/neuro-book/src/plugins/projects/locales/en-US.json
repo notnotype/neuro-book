@@ -419,11 +419,9 @@
         "retry": "Try Again",
         "pages": {
             "info": "Book Info",
-            "pact": "Opening Pact",
             "files": "Files",
             "newBook": "New Book from Template"
         },
-        "pactLater": "Viewing and editing it here is not available yet.",
         "newBookLater": "Starting a new book from the workbench is not available yet. Go back to the bookshelf to create one.",
         "guard": {
             "title": "“{{label}}” has unsaved changes",
@@ -435,7 +433,7 @@
         "replaceCover": "Replace cover",
         "removeCover": "Remove",
         "coverHint": "PNG, JPEG or WebP up to 5 MB",
-        "descriptionPlaceholder": "A sentence or two, shown on the shelf",
+        "descriptionPlaceholder": "A sentence or two, shown on the shelf and the exported title page",
         "notCounted": "Not counted yet",
         "blank": "{{files}}, nothing written yet",
         "settingsAndFiles": "Setup and Files",
@@ -450,16 +448,20 @@
             "reveal": "Show in Folder",
             "revealLater": "Showing the book folder in the file manager is not available yet.",
             "settings": "This book’s settings file",
-            "settingsHint": "Holds only what this book sets for itself, separate from app settings",
+            "settingsHint": "Edit this book's own JSON settings file (.nbook/settings.json)",
             "openJson": "Open JSON",
             "preview": "Current Settings File",
             "previewHint": "Collapsed by default. Expand it to check what this book overrides.",
-            "expand": "Expand",
+            "expand": "Show Read-Only JSON",
             "collapse": "Collapse",
             "none": "This book sets nothing for itself yet. The file is created the first time it does.",
             "unreadable": "Could not read this book’s settings file"
         },
         "meta_one": "{{files}}, {{count, number}} word",
-        "meta_other": "{{files}}, {{count, number}} words"
+        "meta_other": "{{files}}, {{count, number}} words",
+        "chapters_one": "{{count, number}} chapter",
+        "chapters_other": "{{count, number}} chapters",
+        "volumes_one": "{{count, number}} volume, {{chapters}}",
+        "volumes_other": "{{count, number}} volumes, {{chapters}}"
     }
 }

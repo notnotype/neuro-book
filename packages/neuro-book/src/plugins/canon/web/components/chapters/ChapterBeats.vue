@@ -2,9 +2,9 @@
 /**
  * 章卡的第二行（`ChaptersView.md` 的“拍点”）：前面是字数，后面是小圆环与“还差 N 拍”，点它就地展开下面的拍点清单。没有拍的章只有字数。
  *
- * 清单默认露五行，停在写到的那一拍附近；上面藏着几拍由“前面 N 拍”说出来。它压在五行窗口的第一行上，出现与消失都不改卡高。
+ * 展开就是全部拍。清单自己不滚动，跟着目录滚；组件不替作者把写到的那一拍拉进视野。
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch} from "vue";
+import {computed} from "vue";
 
 import type {ChapterBeat, ChapterDigest} from "../../../shared/contracts";
 import type {WordCount} from "../../chapter-words";
@@ -29,73 +29,7 @@ const emit = defineEmits<{
 
 const text = useCanonText();
 
-/** 清单一行的高；五行加起来就是窗口的高。样式里的同名数跟着它走。 */
-const ROW = 24;
-const WINDOW_ROWS = 5;
-
 const beats = computed<readonly ChapterBeat[]>(() => props.digest?.list ?? []);
-const long = computed(() => beats.value.length > WINDOW_ROWS);
-const list = useTemplateRef<HTMLElement>("list");
-const full = shallowRef(false);
-const above = shallowRef(0);
-/** 作者自己滚过清单：断点挪动时不再跟过去。 */
-let scrolledByUser = false;
-const userScrolled = (): void => {
-    scrolledByUser = true;
-};
-
-/** 写到的那一拍排在窗口第三行上下；第一行留给“前面 N 拍”。 */
-function homeOf(): number {
-    const last = beats.value.findLastIndex((beat) => beat.written);
-    return Math.max(0, Math.max(0, last - 2) * ROW - ROW);
-}
-function measure(): void {
-    const box = list.value;
-    if (box === null) return;
-    const top = box.scrollTop;
-    above.value = top < 4 || full.value ? 0 : Math.min(beats.value.length, Math.floor((top + ROW) / ROW + 0.5));
-}
-function settle(): void {
-    const box = list.value;
-    if (box === null || full.value) return;
-    box.scrollTop = homeOf();
-    measure();
-}
-
-let frame = 0;
-function toggleAll(): void {
-    full.value = !full.value;
-    scrolledByUser = false;
-    if (full.value) {
-        above.value = 0;
-        return;
-    }
-    // 收回的过程里窗口越来越矮，逐帧对准断点，收完正好停在那里。
-    const start = performance.now();
-    const follow = (): void => {
-        if (full.value || scrolledByUser || list.value === null) return;
-        settle();
-        if (performance.now() - start < 420) frame = requestAnimationFrame(follow);
-    };
-    void nextTick(follow);
-}
-onBeforeUnmount(() => cancelAnimationFrame(frame));
-
-onMounted(() => {
-    if (props.open) settle();
-});
-watch(() => props.open, (open) => {
-    if (open) {
-        void nextTick(settle);
-        return;
-    }
-    full.value = false;
-    scrolledByUser = false;
-}, {flush: "post"});
-// 写进一拍、增删几拍以后断点挪了：没在看别处时跟过去。
-watch(() => `${String(beats.value.length)}:${String(beats.value.findLastIndex((beat) => beat.written))}`, () => {
-    if (props.open && !scrolledByUser) settle();
-}, {flush: "post"});
 
 /** 别章的拍说明点下去会换章；当前章的一行文字已经完整，不提示。 */
 const rowTitle = computed(() => (props.current ? undefined : text("chapterOutline.beatOpen", {index: props.index})));
@@ -143,33 +77,20 @@ function pressMark(event: MouseEvent): void {
         <Transition name="nb-ui-expand">
             <div v-if="props.open && listed" class="nb-ui-expand">
                 <div>
-                    <div class="chapter-beats__box">
-                        <button v-if="long" type="button" class="chapter-beats__more chapter-beats__more--above" :data-shown="above > 0 ? '' : undefined" :tabindex="above > 0 ? 0 : -1" :aria-hidden="above > 0 ? undefined : 'true'" data-chapter-beats-above @click.stop="toggleAll">{{ text("chapterOutline.beatsAbove", {count: above}) }}</button>
-                        <ul
-                            ref="list"
-                            class="chapter-beats__list"
-                            :data-full="full ? '' : undefined"
-                            :style="full ? {maxHeight: `${String(beats.length * ROW + 200)}px`} : undefined"
-                            data-chapter-beats-list
-                            @scroll.passive="measure"
-                            @wheel.passive="userScrolled"
-                            @touchmove.passive="userScrolled"
-                        >
-                            <li v-for="(beat, at) in beats" :key="beat.id">
-                                <button
-                                    type="button"
-                                    class="chapter-beats__row"
-                                    :data-written="beat.written ? '' : undefined"
-                                    :title="rowTitle"
-                                    :aria-label="text(beat.written ? 'chapterOutline.beatGoWritten' : 'chapterOutline.beatGoPlanned', {text: beat.text})"
-                                    data-chapter-beat
-                                    @click.stop="emit('pick', at)"
-                                    @dblclick.stop
-                                ><span class="chapter-beats__text">{{ beat.text }}</span></button>
-                            </li>
-                        </ul>
-                        <button v-if="long" type="button" class="chapter-beats__more" :aria-expanded="full" data-chapter-beats-all @click.stop="toggleAll">{{ full ? text("chapterOutline.beatsFold", {count: WINDOW_ROWS}) : text("chapterOutline.beatsAll", {count: beats.length}) }}</button>
-                    </div>
+                    <ul class="chapter-beats__list" data-chapter-beats-list>
+                        <li v-for="(beat, at) in beats" :key="beat.id">
+                            <button
+                                type="button"
+                                class="chapter-beats__row"
+                                :data-written="beat.written ? '' : undefined"
+                                :title="rowTitle"
+                                :aria-label="text(beat.written ? 'chapterOutline.beatGoWritten' : 'chapterOutline.beatGoPlanned', {text: beat.text})"
+                                data-chapter-beat
+                                @click.stop="emit('pick', at)"
+                                @dblclick.stop
+                            ><span class="chapter-beats__text">{{ beat.text }}</span></button>
+                        </li>
+                    </ul>
                 </div>
             </div>
         </Transition>
@@ -216,18 +137,17 @@ function pressMark(event: MouseEvent): void {
     min-width: 0;
     height: 18px;
     align-items: center;
-    margin-inline-start: auto;
     gap: 5px;
     border-radius: 6px;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
 }
 
 /*
- * 点卡的别处是打开这一章，所以能展开拍的只有这一小块：宽只有内容那么宽、靠在行尾，不扩大可点范围，卡的正中间不落在它上面。
- * 悬停底往外让 4px，箭头与右上角的“更多”停在同一条线上。
+ * 点卡的别处是打开这一章，所以能展开拍的只有这一小块：宽只有内容那么宽、紧跟在字数后面，行尾空着的地方仍是打开这一章。
+ * 悬停底往外让 6px，圆环离字数的距离和不能按时一样。
  */
 .chapter-beats__mark--button {
-    margin-inline-end: -4px;
+    margin-inline-start: -6px;
     padding-inline: 6px 4px;
 }
 
@@ -274,30 +194,10 @@ function pressMark(event: MouseEvent): void {
     }
 }
 
-.chapter-beats__box {
-    position: relative;
-    margin: 7px -6px 0;
-}
-
 .chapter-beats__list {
-    position: relative;
-    max-height: 120px;
-    overflow-y: auto;
-    margin: 0;
+    margin: 7px -6px 0;
     padding: 0;
     list-style: none;
-    scroll-padding-top: 24px;
-    scroll-snap-type: y proximity;
-    scrollbar-width: none;
-    transition: max-height var(--motion-move) var(--ease-layout);
-}
-
-.chapter-beats__list::-webkit-scrollbar {
-    display: none;
-}
-
-.chapter-beats__list > li {
-    scroll-snap-align: start;
 }
 
 .chapter-beats__row {
@@ -352,48 +252,5 @@ function pressMark(event: MouseEvent): void {
 .chapter-beats__row:hover {
     background: var(--side-hover);
     color: var(--text-main);
-}
-
-.chapter-beats__more {
-    display: flex;
-    width: 100%;
-    height: 24px;
-    align-items: center;
-    margin-bottom: -4px;
-    padding: 0 6px 0 21px;
-    border-radius: var(--radius-control);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    transition: color var(--motion-fast) var(--ease-layout);
-}
-
-.chapter-beats__more:hover {
-    color: var(--text-main);
-}
-
-.chapter-beats__more:focus-visible {
-    outline: 2px solid var(--focus-outline);
-    outline-offset: -2px;
-}
-
-/* 底色由所在的卡给（`--chapter-paper`），盖住后面滚过去的那一行。 */
-.chapter-beats__more--above {
-    position: absolute;
-    z-index: 1;
-    top: 0;
-    right: 0;
-    left: 0;
-    margin: 0;
-    border-radius: 0;
-    background: var(--chapter-paper, var(--side-tile));
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity var(--motion-fast) var(--ease-layout), visibility var(--motion-fast) linear, color var(--motion-fast) var(--ease-layout);
-}
-
-.chapter-beats__more--above[data-shown] {
-    opacity: 1;
-    visibility: visible;
 }
 </style>

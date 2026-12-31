@@ -19,6 +19,7 @@ import {
     SHELL_EDITOR_MIN_WIDTH,
     SHELL_EDITOR_SPLIT_MIN_WIDTH,
     SHELL_ISLAND_HEAD_HEIGHT,
+    SHELL_SIDEBAR_ISLAND_HEAD_HEIGHT,
     SHELL_PANEL_COLLAPSED_HEIGHT,
     SHELL_PANEL_MIN_HEIGHT,
     SHELL_PANEL_MIN_WIDTH,
@@ -42,7 +43,7 @@ export function hasAuxiliaryHeaderStrip(doc: LayoutDoc, auxiliaryHeader?: boolea
 }
 
 /**
- * 每块工具面板的头多高（输出 20、52）：侧栏里独占一栏的一节、右栏每个容器最上面一节是岛顶行；侧栏里上下叠着的几节一样高，不分上下
+ * 每块工具面板的头多高（输出 20、52）：侧栏里独占一栏的一节（48px）、右栏每个容器最上面一节（46px）是岛顶行；侧栏里上下叠着的几节一样高，不分上下
  * （`SHELL_SIDEBAR_SECTION_HEAD_HEIGHT`）；别的节、底部面板与浮动窗是普通的头。
  * 右栏顶上出现第一层区域切换栏（`auxiliaryStrip`）时，右栏每个容器最上面一节退为第二层紧凑内头（34px），单视图无第一层时仍为 46px 岛顶行。
  * 按容器算、不看它是不是当前的：切换容器时换上来的那一列在滑进来之前就是对的高度。
@@ -52,7 +53,7 @@ export function panelHeadHeights(doc: LayoutDoc, options: {readonly auxiliaryStr
     const heights = new Map<string, number>();
     for (const container of regionContainers(doc, "sidebar")) {
         const shown = container.sections.filter((section) => options.hidden?.has(section) !== true);
-        for (const section of shown) heights.set(section, shown.length > 1 ? SHELL_SIDEBAR_SECTION_HEAD_HEIGHT : SHELL_ISLAND_HEAD_HEIGHT);
+        for (const section of shown) heights.set(section, shown.length > 1 ? SHELL_SIDEBAR_SECTION_HEAD_HEIGHT : SHELL_SIDEBAR_ISLAND_HEAD_HEIGHT);
     }
     const auxTopHeight = options.auxiliaryStrip === true ? SHELL_AUXILIARY_TIER2_HEAD_HEIGHT : SHELL_ISLAND_HEAD_HEIGHT;
     for (const container of regionContainers(doc, "auxiliarybar")) for (const top of container.sections.slice(0, 1)) heights.set(top, auxTopHeight);
