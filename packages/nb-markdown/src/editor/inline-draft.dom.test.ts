@@ -5,7 +5,7 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import {codecFor, defaultMarkdownLanguage} from "../language";
 import type {SourceMap} from "../language";
-import {applyInlineDraft, closeInlineDraft, decideInlineDraft, findInlineDraftPlace, inlineDraft, inlineDraftPlace, inlineDraftSource, MarkdownInlineDraft, openInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
+import {applyInlineDraft, closeInlineDraft, decideInlineDraft, findInlineDraftPlace, inlineDraft, inlineDraftPlace, inlineDraftSource, MarkdownInlineDraft, openInlineDraft, plainInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
 
 const editors: Editor[] = [];
 afterEach(() => {
@@ -51,6 +51,14 @@ const paragraphs = (editor: Editor): string[] => {
 };
 /** 存盘时写进文件的全文。 */
 const file = (editor: Editor): string => codecFor(editor.schema, language).write(editor.state.doc, maps.get(editor)!).text;
+/** 真的存一次盘：写出全文，再像宿主那样把读回的写法（`**` 还是 `__`）填回编辑器，不进历史。 */
+const save = (editor: Editor): string => {
+    const result = codecFor(editor.schema, language).write(editor.state.doc, maps.get(editor)!);
+    const {tr} = editor.state;
+    result.accept(tr);
+    editor.view.dispatch(tr.setMeta("addToHistory", false));
+    return result.text;
+};
 const select = (editor: Editor, text: string, end = text): void => {
     let from = -1;
     let to = -1;
@@ -155,17 +163,23 @@ describe("改写选中的一段", () => {
         expect(paragraphs(editor)[1]).toBe("他只停了两秒，便上前。“包起来。”他垂眼核对钞票。");
     });
 
-    it("刚写进去的字亮一下：只标换上、加上的，动画放完就撤掉", () => {
+    it("稿盖着的几段退淡；收下后没换掉的字转浓，新写的不动，放完就撤掉", () => {
         const editor = open(STORY);
         select(editor, "他只停了两秒", "门关上了。");
         openInlineDraft(editor);
         reviewInlineDraft(editor, `${DRAFT}\n门关上了。\n灯灭了。`);
+        expect(editor.view.dom.querySelectorAll(".nb-inline-draft-block").length).toBe(2);
+        plainInlineDraft(editor, true);
+        expect(editor.view.dom.querySelectorAll(".nb-inline-draft-block").length).toBe(0);
+        plainInlineDraft(editor, false);
         applyInlineDraft(editor);
         expect(paragraphs(editor)).toEqual(["雨停了。", DRAFT, "门关上了。", "灯灭了。"]);
-        expect(drawn(editor, ".nb-inline-draft-accepted")).toEqual(["才停了半拍", "垂眼核对钞票", "灯灭了。"]);
+        expect(editor.view.dom.querySelectorAll(".nb-inline-draft-block").length).toBe(0);
+        const old = ["他", "，便上前。“包起来。”他", "。", "门关上了。"];
+        expect(drawn(editor, ".nb-inline-draft-accepted")).toEqual(old);
         cursorAfter(editor, "雨停了");
         type(editor, "又下");
-        expect(drawn(editor, ".nb-inline-draft-accepted")).toEqual(["才停了半拍", "垂眼核对钞票", "灯灭了。"]);
+        expect(drawn(editor, ".nb-inline-draft-accepted")).toEqual(old);
         const ended = Object.assign(new Event("animationend", {bubbles: true}), {animationName: "nb-inline-draft-accepted"});
         editor.view.dom.querySelector(".nb-inline-draft-accepted")!.dispatchEvent(ended);
         expect(drawn(editor, ".nb-inline-draft-accepted")).toEqual([]);
@@ -235,7 +249,7 @@ function rewritten(markdown: string, draft: string, options: {readonly from?: st
     expect(openInlineDraft(editor, {kind: "rewrite"})).toBe(true);
     reviewInlineDraft(editor, draft, {cut: options.cut === true});
     expect(applyInlineDraft(editor)).toBe(true);
-    const out = file(editor);
+    const out = save(editor);
     editor.commands.undo();
     expect(file(editor)).toBe(file(open(markdown)));
     return out;
@@ -307,6 +321,8 @@ describe("写进文件的全文", () => {
         expect(rewritten("他想，*她在等我先开口。*\n", "他想，*她在等我开口。*")).toBe("他想，*她在等我开口。*\n");
         expect(rewritten("他想，她在等。门开了。\n", "他想，*她在等我。***门**开了。")).toBe("他想，*她在等我。***门**开了。\n");
         expect(rewritten("别看我。他想。\n", "*别看我。*他想。")).toBe("*别看我。*他想。\n");
+        // 只给注音里的一个字加粗：注音不拆开。
+        expect(rewritten(`<ruby text="xīng xiá">星瑕</ruby>没说话。\n`, "**星**瑕没说话。")).toBe(`**<ruby text="xīng xiá">星瑕</ruby>**没说话。\n`);
         const literal = "纸上写着\\*保密\\*两个字，他没动。\n";
         expect(rewritten(literal, "纸上写着*保密*两个字，他没有动。")).toBe("纸上写着\\*保密*两个字，他没有动。\n");
         expect(rewritten(literal, "纸上写着*保密*两个字，*他没有动。*")).toBe("纸上写着\\*保密\\*两个字，*他没有动。*\n");

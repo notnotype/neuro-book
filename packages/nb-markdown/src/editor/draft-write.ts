@@ -3,6 +3,7 @@
  * 加粗。拆段、合段只动那一个分界，两边的注音、批注、加粗跟着各自的字走。
  */
 
+import {Fragment} from "@tiptap/pm/model";
 import type {Mark, Node as PMNode, Schema} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
 
@@ -178,10 +179,30 @@ export function writeDraft(tr: Transaction, doc: PMNode, write: DraftWrite): num
 }
 const merged = (base: readonly Mark[], more: readonly Mark[] = []): readonly Mark[] => more.reduce((set, mark) => mark.addToSet(set), base);
 
-/** 字没变，只加写法：盖住注音的一部分时由注音自己补到整段。 */
+/**
+ * 字没变，只加写法。注音是一个整体，只盖住其中几个字时整段都加。
+ *
+ * 换节点，不用加标记的步：存盘后编辑器会把标记换成记着 `**` 还是 `__` 的那一个（`codec/write.ts` 的 `restyleInline`，不进历史），历史里“去掉
+ * 原来那个标记”的步就认不出它，撤销后字还是粗的。
+ */
 export function styleDraft(tr: Transaction, from: number, styles: readonly number[]): void {
     const {schema} = tr.doc.type;
+    const ruby = schema.marks.markdownRuby;
+    const wanted = new Map<number, number>();
     styles.forEach((style, index) => {
-        for (const mark of withStyle(schema, [], style)) tr.addMark(from + index, from + index + 1, mark);
+        const mark = style === 0 ? undefined : ruby?.isInSet(tr.doc.nodeAt(from + index)?.marks ?? []);
+        const whole = mark === undefined ? {from: from + index, to: from + index + 1} : reach(tr.doc, from + index, mark);
+        for (let at = whole.from; at < whole.to; at += 1) wanted.set(at, (wanted.get(at) ?? 0) | style);
     });
+    const start = Math.min(...wanted.keys());
+    const end = Math.max(...wanted.keys()) + 1;
+    const nodes: PMNode[] = [];
+    tr.doc.nodesBetween(start, end, (node, pos) => {
+        if (!node.isInline) return;
+        for (let at = Math.max(start, pos); at < Math.min(end, pos + node.nodeSize); at += 1) {
+            const piece = node.isText ? node.cut(at - pos, at - pos + 1) : node;
+            nodes.push(piece.mark(withStyle(schema, node.marks, wanted.get(at) ?? 0)));
+        }
+    });
+    tr.replaceWith(start, end, Fragment.from(nodes));
 }
