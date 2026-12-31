@@ -11,7 +11,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 
 import {enterIdeMode} from "./fixtures";
-import {BEAT, box, CARD, CHAPTER, goChapter, matchButton, openOutline, paper, PARENTS, pickWay, progress, prose, showOutline, writeButton, writingVenue, writtenBeats} from "./support/chapter-writing";
+import {BEAT, box, CARD, CHAPTER, goChapter, openOutline, paper, PARENTS, progress, prose, showOutline, writeButton, writeMore, writingVenue, writtenBeats} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.use({viewport: {width: 1440, height: 900}});
@@ -186,11 +186,9 @@ test("作者自己写过一部分、写的时候又打了字、收下之前文�
     const own = "作者自己写的开头。\n";
     await writeFile(join(venue.book, CHAPTER), own);
     await openOutline(page, venue);
-    // 作者自己写的字还没对过：先请他对，直接接着写在旁边的菜单里。
-    await expect(matchButton(page)).toHaveText("对上正文");
     const before = (await venue.asked()).length;
     await venue.reply({chunks: PARTS, pause: {after: 2, name: "打字"}});
-    await pickWay(page, "继续写正文");
+    await writeMore(page);
     await expect.poll(() => paper(page)).toEqual(["作者自己写的开头。", LINES[0]]);
     expect((await venue.asked())[before]).toContain("作者自己写的开头。");
     await prose(page).locator("p").first().click();
@@ -222,7 +220,7 @@ test("写长了：正在写的那一行一直露在框上面；滚开以后收�
     await openOutline(page, venue);
     const long = Array.from({length: 24}, (_, index) => filler(index));
     await venue.reply({chunks: long.map((text, index) => (index === 0 ? text : `\n\n${text}`)), pause: {after: 12, name: "一半"}});
-    await pickWay(page, "继续写正文");
+    await writeMore(page);
     const caret = prose(page).locator(".nb-inline-draft-caret");
     /** 正在写的那一行的底边到框的上边。 */
     const clear = async (): Promise<number> => (await box(page).boundingBox())!.y - await caret.evaluate((element) => element.getBoundingClientRect().bottom);

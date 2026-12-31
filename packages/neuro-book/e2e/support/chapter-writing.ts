@@ -83,6 +83,12 @@ export async function pickWay(page: Page, name: string): Promise<void> {
     await cheat(page).locator("[data-cheat-write-ways]").click();
     await page.getByRole("menuitem", {name}).click();
 }
+/** 正文不空时接着写：这一章对没对过由前面的用例定，按钮在外面还是在菜单里都行。 */
+export async function writeMore(page: Page): Promise<void> {
+    await expect(matchButton(page).or(writeButton(page))).toBeVisible();
+    if (await matchButton(page).isVisible()) await pickWay(page, "继续写正文");
+    else await writeButton(page).click();
+}
 /** 细纲页上画成已写的几条节拍。 */
 export const writtenBeats = (page: Page): Locator => cheat(page).locator("[data-cheat-outline-beat]").filter({has: page.locator("[data-written]")});
 /** 底栏左边写着写到了哪一步；换一句话时旧的那句淡出，不算。 */
