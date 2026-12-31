@@ -11,7 +11,8 @@ import {flushPromises, mount} from "@vue/test-utils";
 import {projectLayoutDoc, setPanelCollapsed, setPanelHidden} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
 import {afterEach, describe, expect, it} from "vitest";
-import {computed, defineComponent, h, nextTick, ref, shallowRef} from "vue";
+import {computed, defineComponent, h, markRaw, nextTick, ref, shallowRef} from "vue";
+import type {Component} from "vue";
 
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import {SETTINGS_WINDOW_OPEN_KEY, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
@@ -75,9 +76,10 @@ const SCENES: ReadonlyArray<SceneEntry> = [
     },
 ].sort((a, b) => a.order - b.order);
 
-function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WRITING_SCENE_ID) {
+function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WRITING_SCENE_ID, initialAccount: Component | null = null) {
     const mode = ref<WorkbenchMode>(initialMode);
     const activeSceneId = ref(initialSceneId);
+    const account = shallowRef<Component | null>(initialAccount);
     const sidebarHidden = ref<Record<string, boolean>>({});
     const settingsOpen = ref(false);
     const zen = shallowRef<ZenState | null>(null);
@@ -252,6 +254,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         titleEntries: () => [],
         commandShortcut: () => null,
         book: () => null,
+        account: () => account.value,
         runBook: () => false,
         activityEntries: () => [],
         sceneActions: () => [],
@@ -277,7 +280,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         attachTo: document.body,
     });
     mounted.push(wrapper);
-    return {wrapper, commands, zen, mode, activeSceneId, sidebarHidden, settingsOpen, executed, baseDoc, auxView, activated};
+    return {wrapper, commands, zen, mode, activeSceneId, sidebarHidden, settingsOpen, account, executed, baseDoc, auxView, activated};
 }
 
 describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展开钮 + 标题栏的齿轮）", () => {
@@ -339,6 +342,32 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         // 齿轮与场景模式在同一个地方，点了执行同一条命令。
         await wrapper.get("[data-titlebar-settings]").trigger("click");
         expect(settingsOpen.value).toBe(true);
+    });
+
+    it("账号头像位：场景模式只在标题栏最右、IDE 模式只在活动栏底部，同一屏不重复；账户未启用时不画头像", async () => {
+        const MockAvatar = markRaw(defineComponent({
+            name: "ShellMockAvatar",
+            props: {placement: {type: String, default: "header"}},
+            setup: (props) => () => h("button", {type: "button", "data-account-avatar": "", "data-placement": props.placement}, "夏"),
+        }));
+        const {wrapper, mode, account} = createFixture("scene", WRITING_SCENE_ID, MockAvatar);
+        await nextTick();
+        await nextTick();
+        expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(1);
+        expect(wrapper.get("[data-workbench-titlebar] [data-account-avatar]").attributes("data-placement")).toBe("titlebar");
+        expect(wrapper.find("[data-activity-account] [data-account-avatar]").exists()).toBe(false);
+
+        mode.value = "ide";
+        await nextTick();
+        await nextTick();
+        expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(1);
+        expect(wrapper.find("[data-workbench-titlebar] [data-account-avatar]").exists()).toBe(false);
+        expect(wrapper.get("[data-activity-account] [data-account-avatar]").attributes("data-placement")).toBe("rail");
+
+        account.value = null;
+        await nextTick();
+        expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(0);
+        expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(true);
     });
 });
 

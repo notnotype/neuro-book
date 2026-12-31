@@ -5,11 +5,14 @@
 
 # AccountAvatar
 
-书架右上角的账号头像：一枚 30 像素的圆形按钮，点开一块贴着它的浮层，里面是 [`AccountPanel`](AccountPanel.md)。未登录是人形图标，已登录是显示名首字的强调色圆块，登录过期是灰色首字加一个警示色小点。
+书架右上角、工作台场景模式标题栏最右与 IDE 模式活动栏底部的账号头像：一枚圆形按钮，点开一块贴着它的浮层，里面是 [`AccountPanel`](AccountPanel.md)。未登录是人形图标，已登录是显示名首字的强调色圆块，登录过期是灰色首字加一个警示色小点。
 
 ## 布局
 
-圆形按钮 30×30，紧挨在齿轮按钮右边；浮层向下展开、右对齐，宽 18rem 且不超过视口宽的 92%。
+- `header`（缺省，书架右上角）：圆形按钮 30×30，紧挨在齿轮按钮右边；浮层向下展开、右对齐，间距 6px。
+- `titlebar`（工作台场景模式标题栏最右）：圆形按钮 28×28，与标题栏同排 28px 控件等高齐平，紧挨在齿轮按钮右边；浮层向下展开、右对齐，间距 8px。
+- `rail`（工作台 IDE 模式活动栏底部）：圆形按钮 28×28，居中落进活动栏 32px 格位，挂 `data-rail-item` 接入侧轨方向键漫游；浮层向右侧展开、底对齐，间距 10px，避免在左下角被裁切。
+- 浮层宽 18rem 且不超过视口宽的 92%。警示色小点外圈色取 `--account-avatar-cutout`（缺省 `--bg-main`），由所在表面给出底色以利明暗双态清晰切边。
 
 ## 交互
 
@@ -18,7 +21,11 @@
 ## 数据
 
 ```ts
-type Props = {view: AccountView};   // 账号窗口服务的视图，受控
+type AccountAvatarPlacement = "header" | "titlebar" | "rail";
+type Props = {
+    view: AccountView;                      // 账号窗口服务的视图，受控
+    placement?: AccountAvatarPlacement;     // 所在位置，缺省 "header"
+};
 type Emits = {(event: "login"): void; (event: "cancel"): void; (event: "logout"): void};
 ```
 
@@ -26,7 +33,7 @@ type Emits = {(event: "login"): void; (event: "cancel"): void; (event: "logout")
 
 ## 状态
 
-浮层的开合用 `Popover` 自带的入退场；按钮的底色与文字颜色随状态用 `--motion-fast` 过渡。
+浮层的开合用 `Popover` 自带的入退场；按钮的底色、描边与文字颜色随悬停与状态用 `--motion-fast`（`--ease-layout`）过渡，减弱动效时取消过渡。
 
 ## 隐藏通道理由
 

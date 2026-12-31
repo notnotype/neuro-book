@@ -124,4 +124,18 @@ describe("AccountAvatar", () => {
         login?.click();
         expect(wrapper.emitted("login")).toHaveLength(1);
     });
+
+    it("titlebar 与 rail 位置：尺寸为 28px 档；rail 位置挂 data-rail-item 接入侧轨方向键，且三种登录态都正常显示", () => {
+        const bar = mount(AccountAvatar, {global, props: {view: view({status: status({phase: "signed-in", account: ME})}), placement: "titlebar"}, attachTo: document.body});
+        mounted.push(bar);
+        expect(bar.get("[data-account-avatar]").classes()).toContain("account-avatar--titlebar");
+        expect(bar.get("[data-account-avatar]").attributes("data-rail-item")).toBeUndefined();
+        expect(bar.get("[data-account-avatar]").text()).toBe("林");
+
+        const rail = mount(AccountAvatar, {global, props: {view: view({status: status({phase: "expired", account: ME})}), placement: "rail"}, attachTo: document.body});
+        mounted.push(rail);
+        expect(rail.get("[data-account-avatar]").classes()).toContain("account-avatar--rail");
+        expect(rail.get("[data-account-avatar]").attributes("data-rail-item")).toBe("");
+        expect(rail.find(".account-avatar__dot").exists()).toBe(true);
+    });
 });

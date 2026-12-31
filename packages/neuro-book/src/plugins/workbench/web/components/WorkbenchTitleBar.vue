@@ -5,6 +5,7 @@ import {Button, DropdownMenu, IconButton, Menubar, ViewSwitch} from "@notnotype/
 import type {DropdownMenuItemData, MenubarItemData, MenubarMenuData, ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {useElementSize} from "@vueuse/core";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import type {Component} from "vue";
 
 import NeuroBookLockup from "nbook/ui/brand/NeuroBookLockup.vue";
 import NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
@@ -55,6 +56,8 @@ const props = defineProps<{
     appearance?: "light" | "dark";
     /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，不画齿轮，应用菜单里也没有“软件设置”。 */
     settings?: {readonly open: boolean; readonly shortcut?: string | null} | null;
+    /** 账号头像组件（`workbench.account`）；仅在场景模式标题栏最右渲染，IDE 模式由活动栏底部渲染，同一屏不重复。 */
+    account?: Component | null;
     /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名。 */
     botWaiting?: boolean;
 }>();
@@ -157,7 +160,8 @@ function measuredWidths(): TitlebarWidths | null {
         menuIcon: part("menu-icon"),
         shortcut,
         layout: part("layout"),
-        tools: hasTools.value ? part("tools") : 0,
+        tools: props.appearance !== undefined ? part("tools") : 0,
+        settings: props.settings != null ? part("settings") : 0,
         items: trailingItems.value.length > 0 ? ITEMS_MORE : 0,
         modeSwitch: hasModeSwitch.value ? part("mode-switch") : 0,
         gap,
@@ -175,8 +179,8 @@ const showLockup = computed(() => level.value < 1);
 const showMenubar = computed(() => level.value < 2);
 const showShortcut = computed(() => level.value < 3);
 const showLayout = computed(() => level.value < 4);
-/** 明暗与设置两枚；放不下时与布局按钮一起收，“软件设置”进 ☰。 */
-const hasTools = computed(() => props.appearance !== undefined || props.settings != null);
+/** 明暗按钮随布局按钮一起收（视图菜单里有“切换明暗”）；设置齿轮留着，窗口变窄时优先收别的。 */
+const showAppearance = computed(() => showLayout.value && props.appearance !== undefined);
 const appearanceTitle = computed(() => text(props.appearance === "dark" ? "titlebar.appearance.toLight" : "titlebar.appearance.toDark"));
 const settingsTitle = computed(() => (props.settings?.shortcut == null ? text("titlebar.appSettings") : `${text("titlebar.appSettings")} (${props.settings.shortcut})`));
 const showProjectName = computed(() => level.value < 5);
@@ -457,6 +461,7 @@ onBeforeUnmount(() => {
             :bot-waiting="botWaiting === true"
             :menu-items="fullMenuItems"
             :settings="settings ?? null"
+            :account="account ?? null"
             @select-menu="select"
             @open-book="emit('open-book')"
             @open-project="emit('open-project')"
@@ -556,14 +561,9 @@ onBeforeUnmount(() => {
 
                     <WorkbenchItemStrip v-if="trailingItems.length > 0" class="workbench-titlebar__items" :entries="trailingItems" :item-height="28" align="end" @run="(id) => emit('run-item', id)" />
 
-                    <template v-if="showLayout && hasTools">
-                        <IconButton v-if="appearance !== undefined" size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="workbench-titlebar__tool" data-titlebar-appearance @click="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')" />
-                        <IconButton v-if="settings != null" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.appSettings')" :title="settingsTitle" :aria-pressed="settings.open" class="workbench-titlebar__tool nbook-toggle" data-titlebar-settings v-bind="nbTarget('workbench.titlebar', 'settings')" @click="emit('toggle-settings')" />
-                    </template>
-
-                    <!-- 场景 | IDE 双维切换 -->
+                    <!-- 场景 | IDE 双维切换：与场景模式同位，排在布局/条目与明暗/齿轮之间 -->
                     <template v-if="hasModeSwitch">
-                        <span v-if="!compactModeSwitch" class="workbench-titlebar__divider" aria-hidden="true"></span>
+                        <span v-if="!compactModeSwitch && (showLayout || trailingItems.length > 0 || props.botWaiting)" class="workbench-titlebar__divider" aria-hidden="true"></span>
                         <Button
                             v-if="compactModeSwitch"
                             variant="secondary"
@@ -588,6 +588,14 @@ onBeforeUnmount(() => {
                             data-titlebar-mode-switch
                             @update:model-value="onModeModelUpdate"
                         />
+                    </template>
+
+                    <template v-if="showAppearance || settings != null">
+                        <span v-if="!compactModeSwitch && (hasModeSwitch || showLayout || trailingItems.length > 0 || props.botWaiting)" class="workbench-titlebar__divider" aria-hidden="true"></span>
+                        <span class="workbench-titlebar__tools">
+                            <IconButton v-if="showAppearance" size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="workbench-titlebar__tool" data-titlebar-appearance @click="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')" />
+                            <IconButton v-if="settings != null" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.appSettings')" :title="settingsTitle" :aria-pressed="settings.open" class="workbench-titlebar__tool nbook-toggle" data-titlebar-settings v-bind="nbTarget('workbench.titlebar', 'settings')" @click="emit('toggle-settings')" />
+                        </span>
                     </template>
                 </div>
             </div>
@@ -616,7 +624,11 @@ onBeforeUnmount(() => {
             <IconButton size="sm" icon-class="i-lucide-menu" aria-label="" class="workbench-titlebar__button" data-measure="menu-icon" />
             <kbd class="workbench-titlebar__kbd" data-measure="shortcut">{{ searchShortcut }}</kbd>
             <span class="workbench-titlebar__measure-group" data-measure="layout"><IconButton v-for="part in PARTS" :key="part" size="sm" :icon-class="PART_ICONS[part]" aria-label="" /></span>
-            <span v-if="hasTools" class="workbench-titlebar__measure-group" data-measure="tools"><IconButton v-if="appearance !== undefined" size="sm" icon-class="i-lucide-moon" aria-label="" class="workbench-titlebar__tool" /><IconButton v-if="settings != null" size="sm" icon-class="i-lucide-settings" aria-label="" class="workbench-titlebar__tool" /></span>
+            <span v-if="appearance !== undefined" class="workbench-titlebar__measure-group" data-measure="tools"><IconButton size="sm" icon-class="i-lucide-moon" aria-label="" class="workbench-titlebar__tool" /></span>
+            <span v-if="settings != null" class="workbench-titlebar__measure-group" data-measure="settings">
+                <span class="workbench-titlebar__measure-divider"></span>
+                <IconButton size="sm" icon-class="i-lucide-settings" aria-label="" class="workbench-titlebar__tool" />
+            </span>
             <span v-if="hasModeSwitch" class="workbench-titlebar__measure-group" data-measure="mode-switch">
                 <span class="workbench-titlebar__measure-divider"></span>
                 <ViewSwitch class="workbench-titlebar__mode-control" size="sm" item-class="h-[28px] px-[10px] rounded-[var(--radius-button-md)] text-[length:13px]" :model-value="mode ?? 'ide'" :options="modeOptions" />
@@ -827,7 +839,14 @@ onBeforeUnmount(() => {
     font-size: var(--text-xs);
 }
 
-/* 明暗与设置：同场景顶栏的那两枚。 */
+/* 明暗与设置：同场景顶栏的那一组（IDE 模式下头像在活动栏底部，这里不重复）。 */
+.workbench-titlebar__tools {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+}
+
 .workbench-titlebar__tool {
     flex: none;
     width: 28px;
@@ -883,8 +902,8 @@ onBeforeUnmount(() => {
 }
 
 .workbench-titlebar--scene {
-    /* 两侧等分剩下的：中间五景在窗口正中，换场景时一个像素都不动。 */
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    /* 两侧宽够时等分剩下的，中间场景条在窗口正中、换场景 0px 挪位；右段超出一半（极窄屏或桌面窗口按钮占宽）时按 max-content 保住头像与设置不被裁切或叠字。 */
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
 }
 
 /* 与场景顶栏的那一枚同一个样子（`scene-bar__modes`）：换模式时它不变形。 */

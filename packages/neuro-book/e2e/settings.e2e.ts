@@ -377,11 +377,12 @@ test("工作台标题栏的齿轮、书架的齿轮与 Ctrl+, 打开同一个窗
     const problems: string[] = [];
     watchConsole(page, problems);
     await open(page, "/?project=book");
-    // 活动栏最下面只有统计与头像占位，设置不在这里。
+    // 活动栏最下面依次是统计与账户插件贡献的可点头像（设置不在活动栏里，原不可点头像占位已删去）。
     const bottom = page.locator("[data-activity-items] [data-activity-item]");
-    await expect(bottom).toHaveCount(2);
-    expect(await bottom.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-activity-item")))).toEqual(["nbook.stats.dashboard", "nbook.workbench.profile"]);
-    await expect(page.locator("[data-activity-item='nbook.workbench.profile']")).toHaveAttribute("aria-label", "个人资料尚未开放");
+    await expect(bottom).toHaveCount(1);
+    expect(await bottom.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-activity-item")))).toEqual(["nbook.stats.dashboard"]);
+    await expect(page.locator("[data-activity-account] [data-account-avatar]")).toBeVisible();
+    await expect(page.locator("[data-workbench-titlebar] [data-account-avatar]")).toHaveCount(0);
     await expect(workbenchGear(page)).toHaveAttribute("aria-pressed", "false");
 
     await workbenchGear(page).click();

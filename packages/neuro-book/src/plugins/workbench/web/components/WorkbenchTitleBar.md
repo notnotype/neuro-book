@@ -9,8 +9,8 @@
 
 ## 布局
 
-- 一行 44px，左右留 8px，文字 14px；面取 `--shell-chrome-surface`（缺省 `--bg-panel`），底部分隔线取 `--shell-chrome-line`（缺省 `--divider`）：卡片外壳的主题把两者设成透明，标题栏落在窗体底上（[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 输出 38）。左组依次是横排标志（`NeuroBookLockup`，高 17px，墨色跟随文字色，图形比悬停面的中线提高 1px，让字标的基线贴近菜单文字）、书名按钮（[`TitlebarBookButton`](TitlebarBookButton.md)；没有打开作品时是“打开项目…”）、一道 16px 高的短分隔与菜单入口；中间是搜索按钮（高 28px，最宽 360px，只有一层浅底、没有边框）；右组是布局按钮、条目区、明暗按钮与设置的齿轮。左右两栏等分时搜索在正中；左组放不进一半时左栏按内容撑开、搜索往右让。
-- 逐级让位按根元素的实测宽度与各部件的实测宽度（`titlebar/yield.ts`，[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 外壳四输出 30），放不下就收下一项、往回展开多留 40px：横排标志换成图形标志（`NeuroBookMark`，18px）；完整菜单栏（nb-ui `Menubar`，`variant="flat"`）收成 ≡ 图标按钮，点开一组一行、悬停或方向键展开子菜单；收起搜索里的快捷键提示；布局按钮、明暗与齿轮不画（视图菜单里有布局的勾选项，≡ 里多一项“软件设置”）；书名只留小书。各部件的宽度从一层不可见、不占位、`inert` 的测量层量（复本：两种标志、两种书名按钮、菜单栏、≡、快捷键提示、布局按钮、双维开关），语言、项目名与快捷键变了随之重算。根上带 `data-titlebar-level`（0 到 5）与 `data-workbench-mode`（`scene` / `ide`）。搜索取中间剩下的宽度，最宽 360px、最窄 120px。
+- 一行 44px，左右留 8px，文字 14px；面取 `--shell-chrome-surface`（缺省 `--bg-panel`），底部分隔线取 `--shell-chrome-line`（缺省 `--divider`）：卡片外壳的主题把两者设成透明，标题栏落在窗体底上（[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 输出 38）。左组依次是横排标志（`NeuroBookLockup`，高 17px，墨色跟随文字色，图形比悬停面的中线提高 1px，让字标的基线贴近菜单文字）、书名按钮（[`TitlebarBookButton`](TitlebarBookButton.md)；没有打开作品时是“打开项目…”）、一道 16px 高的短分隔与菜单入口；中间是搜索按钮（高 28px，最宽 360px，只有一层浅底、没有边框）；右组是布局按钮、条目区、细分隔与「场景 / IDE」切换、细分隔、明暗按钮与设置的齿轮（IDE 模式下头像在活动栏底部，标题栏不重复画头像）。左右两栏等分时搜索在正中；左组放不进一半时左栏按内容撑开、搜索往右让。
+- 逐级让位按根元素的实测宽度与各部件的实测宽度（`titlebar/yield.ts`，[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 外壳四输出 30），放不下就收下一项、往回展开多留 40px：横排标志换成图形标志（`NeuroBookMark`，18px）；完整菜单栏（nb-ui `Menubar`，`variant="flat"`）收成 ≡ 图标按钮，点开一组一行、悬停或方向键展开子菜单；收起搜索里的快捷键提示；布局按钮与明暗不画（视图菜单里有布局与明暗项，≡ 里仍保留“软件设置”，设置齿轮始终留着）；书名只留小书。各部件的宽度从一层不可见、不占位、`inert` 的测量层量（复本：两种标志、两种书名按钮、菜单栏、≡、快捷键提示、布局按钮、明暗、设置、双维开关），语言、项目名与快捷键变了随之重算。根上带 `data-titlebar-level`（0 到 5）与 `data-workbench-mode`（`scene` / `ide`）。搜索取中间剩下的宽度，最宽 360px、最窄 120px。
 - 下面的分组与逐级让位都说 IDE 模式。`alignment: "left"` 的条目只在场景模式里画，IDE 模式由状态栏说同样的事；根的上内边距是一道线宽，抵掉底部分隔线，里面的控件落在整像素上。
 - 桌面窗口里（没有系统标题栏）它就是窗口的拖动区域（[`runtime.browser-host`](../../../../../../../docs/specs/runtime/browser-host.md) 的“窗口外框”）：根带 `data-desktop-titlebar`，向宿主声明“页面自己画了标题栏”，宿主据此不画后备标题栏；这是宿主的合同，`data-workbench-titlebar` 是工作台自己的钩子，两者并存。空白处 `app-region: drag`，左右两栏的控件各装在一个 `data-desktop-nodrag` 容器里、搜索那一栏自己带这个属性，三组整组 `no-drag`（场景模式的左、中、右同样）；没进组的按钮、链接、输入框、菜单触发器、可聚焦元素与条目由兜底规则 `no-drag`。其余后代写 `initial`，每个盒子才只报一个拖动区域矩形（issue #291，原因见 `styles.css`）。这组规则写在 `src/web/styles.css`（不在组件里：书架首页没有加载工作台的样式；也不是 scoped，才命中得了 nb-ui `Menubar` 内部渲染的触发器）。右栏末尾留出窗口按钮的宽度（`--nb-window-controls-width`，普通浏览器里是 0），逐级让位把它算进 `chrome`；三栏仍左右等分，两侧够宽时搜索在窗口正中。双击空白处最大化由系统做，组件不处理。
 - 菜单项禁用时以原因作提示（`title` 与 `aria-description`）；勾选项显示勾。
@@ -54,6 +54,8 @@ type Props = {
     appearance?: "light" | "dark";
     /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，不画齿轮，应用菜单里也没有“软件设置”。 */
     settings?: {open: boolean; shortcut?: string | null} | null;
+    /** 账号头像组件（`workbench.account`）；仅交由场景顶栏在最右端渲染，IDE 模式由活动栏底部渲染。 */
+    account?: Component | null;
     /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名，点它发 `focus-waiting-bot`。 */
     botWaiting?: boolean;
 };
