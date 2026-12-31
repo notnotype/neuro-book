@@ -86,6 +86,14 @@ export interface ZenState {
 
 const INITIAL_ZEN: ZenState = {directory: false, auxView: null, auxRect: null, parts: {}, companion: false, companionPosition: null, marksHidden: false};
 
+export interface LiftedPart {
+    readonly viewId: string;
+    /** 从主视图里拿起来的，窗从哪里起；拖的是已经浮着的窗时为 null。 */
+    readonly rect: LayoutFloatRect | null;
+    /** 此刻停在主视图上面，松手就叠回去。 */
+    readonly returning: boolean;
+}
+
 /** 场景内的临时交互覆写，除了 `arrangement` 都只在内存里；都不改写用户 IDE 布局记录。 */
 export interface SceneEphemeralState {
     /** 正在禅模式里；null 是普通工作台。换场景、换模式时回到 null。 */
@@ -94,6 +102,8 @@ export interface SceneEphemeralState {
     readonly sidebarView: Readonly<Record<string, string>>;
     /** 右栏按需打开着的视图（键为场景 id，值是场景 `onDemandAuxViews` 里的一个）；没有这一键就是收着。 */
     readonly auxView: Readonly<Record<string, string>>;
+    /** 正拿在手里、还没放下的一面：按浮着画，跟着指针。放下才记成摆法，取消就当没发生过。 */
+    readonly lifted: LiftedPart | null;
     /** 场景自己的摆法（键为场景 id），存着的那份读入后放在这里；没有这一键就是缺省的摆法。读它经 `sceneAuxPlacement`。 */
     readonly arrangement: Readonly<Record<string, SceneArrangement>>;
     /** Agent 景按需打开的对照编辑区。 */
@@ -112,6 +122,7 @@ const INITIAL_EPHEMERAL: SceneEphemeralState = {
     zen: null,
     sidebarView: {},
     auxView: {},
+    lifted: null,
     arrangement: {},
     stageEditorOpen: false,
     panelOpen: {},
@@ -170,24 +181,26 @@ export interface ScenePiece {
     readonly viewId: string;
     readonly from: string | null;
     readonly form: SceneViewForm;
+    /** 能停进右岛（主视图总能）。 */
+    readonly dockable: boolean;
     readonly placement: Omit<ScenePartPlacement, "form">;
 }
 
 /**
- * 场景右侧此刻的每一块，主视图在前；主视图收着时一块都没有。叠着的那几面也在里面：它们能单独摆，只是还没有。
+ * 场景右侧此刻的每一块，主视图在前。叠着的那几面也在里面：它们能单独摆，只是还没有。主视图收着时只剩浮着的那几面：它们各是一扇窗，不跟着它收。
  * `width` 是画布或窗口的宽，0 是还没量到；窄窗口里只有主视图的浮窗，那几面不能单独摆、不在里面。
  */
 export function scenePieces(scene: SceneEntry, ephemeral: SceneEphemeralState, width: number): ReadonlyArray<ScenePiece> {
     const main = sceneAuxView(scene, ephemeral);
-    if (main === null) return [];
     const narrow = width > 0 && width < SCENE_NARROW_WIDTH;
     const parts = partsOf(scene.id, ephemeral);
+    const {lifted} = ephemeral;
     return [
-        {viewId: main, from: null, form: sceneAuxFloat(scene, ephemeral, width) === null ? "island" : "float", placement: sceneAuxPlacement(scene, ephemeral)},
-        ...(narrow ? [] : (scene.declaration.detachableViews ?? [])).filter(({from}) => from === main).map(({view, from}): ScenePiece => {
-            const placement = parts[view] ?? DEFAULT_PART;
-            const form = ephemeral.zen !== null && placement.form === "island" ? "stacked" : placement.form;
-            return {viewId: view, from, form, placement};
+        ...(main === null ? [] : [{viewId: main, from: null, form: sceneAuxFloat(scene, ephemeral, width) === null ? "island" : "float", dockable: true, placement: sceneAuxPlacement(scene, ephemeral)} satisfies ScenePiece]),
+        ...(narrow ? [] : (scene.declaration.detachableViews ?? [])).flatMap(({view, from, dockable = true}): ScenePiece[] => {
+            const placement = lifted?.viewId === view && lifted.rect !== null ? {form: "float" as const, ...placementOf(lifted.rect)} : (parts[view] ?? DEFAULT_PART);
+            const form = placement.form === "island" && (ephemeral.zen !== null || !dockable) ? "stacked" : placement.form;
+            return from === main || (main === null && form === "float") ? [{viewId: view, from, form, dockable, placement}] : [];
         }),
     ];
 }
@@ -274,8 +287,13 @@ function defineSceneStore(bound: boolean) {
             return true;
         }
 
+        function setLifted(next: LiftedPart | null): void {
+            if (ephemeral.value.lifted !== next) ephemeral.value = {...ephemeral.value, lifted: next};
+        }
+
         function commitState(next: SceneStateRecord): void {
             setZen(null);
+            setLifted(null);
             if (next.mode === current.value.mode && next.activeSceneId === current.value.activeSceneId) return;
             local.value = next;
             void field.commit(() => next);
@@ -306,8 +324,10 @@ function defineSceneStore(bound: boolean) {
             const previous = parts[viewId] ?? DEFAULT_PART;
             const part = {...previous, ...patch};
             if (samePlacement(part, previous) && part.ratio === previous.ratio) return;
-            const next = {...parts, [viewId]: part};
-            if (!patchZen({parts: next})) commitArrangement(sceneId, {aux: ephemeral.value.arrangement[sceneId]?.aux ?? DEFAULT_AUX_PLACEMENT, parts: next});
+            commitParts(sceneId, {...parts, [viewId]: part});
+        }
+        function commitParts(sceneId: string, parts: Readonly<Record<string, ScenePartPlacement>>): void {
+            if (!patchZen({parts})) commitArrangement(sceneId, {aux: ephemeral.value.arrangement[sceneId]?.aux ?? DEFAULT_AUX_PLACEMENT, parts});
         }
         /** 窗口窄到浮窗会盖住整页（由外壳告知）。 */
         const companionNarrow = shallowRef(false);
@@ -448,10 +468,23 @@ function defineSceneStore(bound: boolean) {
                     if (form === "island" && zen.value !== null) return;
                     commitPart(sceneId, viewId, {form});
                 },
-                /** 分出来的一面浮在这个地方、这么大。 */
+                /** 分出来的一面浮在这个地方、这么大（缩放落账）。 */
                 setPartRect(sceneId: string, viewId: string, rect: LayoutFloatRect): void {
                     commitPart(sceneId, viewId, {form: "float", ...placementOf(rect)});
                 },
+                /** 分出来的一面浮在这个地方。没缩放过的不记大小：它跟着内容长。 */
+                movePart(sceneId: string, viewId: string, placement: Pick<ScenePartPlacement, "position" | "size">): void {
+                    commitPart(sceneId, viewId, {form: "float", ...placement});
+                },
+                /** 浮着的几面全部叠回去；停在右岛的不动。交回叠了几面。 */
+                stackParts(sceneId: string): number {
+                    const parts = partsOf(sceneId, ephemeral.value);
+                    const floating = Object.values(parts).filter((part) => part.form === "float").length;
+                    if (floating > 0) commitParts(sceneId, Object.fromEntries(Object.entries(parts).map(([viewId, part]) => [viewId, part.form === "float" ? {...part, form: "stacked" as const} : part])));
+                    return floating;
+                },
+                /** 拿起、挪动中的一面；null 是放下或取消。 */
+                setLifted,
                 /** 上下摆时它占右岛多高（0 到 1）。 */
                 setPartRatio(sceneId: string, viewId: string, ratio: number): void {
                     commitPart(sceneId, viewId, {ratio});

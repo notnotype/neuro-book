@@ -269,7 +269,7 @@ async function pickAndOpen(store: LayoutDocStore, quickPick: QuickPick, scenes?:
         title: TEXT.pickOpen,
         placeholder: TEXT.pickOpen,
         empty: TEXT.noOpenable,
-        items: [...catalog.keys()].map((viewId) => ({id: viewId, label: catalog.get(viewId)!.title})),
+        items: [...catalog].filter(([, view]) => view.sceneOnly !== true).map(([viewId, view]) => ({id: viewId, label: view.title})),
     });
     if (picked.kind === "unavailable") return {ok: false, code: "unavailable", reason: picked.reason};
     if (picked.kind !== "item") return DONE;

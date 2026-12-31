@@ -2,7 +2,7 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {layoutSceneFloat, layoutSceneFloats, spotForCompanion} from "./scene-floats";
+import {layoutSceneFloat, layoutSceneFloats, spotForCompanion, spotForPart} from "./scene-floats";
 import type {SceneFloatInput} from "./scene-floats";
 
 const UNTOUCHED = {form: "float", position: null} as const;
@@ -64,43 +64,80 @@ describe("没动过的浮窗", () => {
     });
 });
 
-describe("两扇浮窗一起排", () => {
-    const windows = (main: SceneFloatInput["placement"], part: SceneFloatInput["placement"]) => [{viewId: "main", placement: main}, {viewId: "part", placement: part}];
-    it("都没动过：各种窗口大小下两扇互不盖住，也不盖展开的搭子，都在画布里，稿纸不窄于 480", () => {
-        for (const width of [1280, 1440, 1920]) for (const height of [560, 676, 856, 1036]) for (const companion of [false, true]) {
-            const at = input({area: {width, height}, companion, corner: companion ? 0 : 70});
-            const {rects, companionSize, reserve} = layoutSceneFloats(windows(UNTOUCHED, UNTOUCHED), at);
-            const [main, part] = [boxOf(rects.main!), boxOf(rects.part!)];
-            const label = `${String(width)}x${String(height)} ${String(companion)}`;
-            expect(overlap(main, part), label).toBe(false);
-            if (companion) for (const box of [main, part]) expect(overlap(box, companionBox(at, companionSize)), label).toBe(false);
-            for (const box of [main, part]) {
-                expect(Math.min(box.left, box.top), label).toBeGreaterThanOrEqual(0);
-                expect(box.right, label).toBeLessThanOrEqual(width);
-                expect(box.bottom, label).toBeLessThanOrEqual(height);
-                expect(box.bottom - box.top, label).toBeGreaterThanOrEqual(180);
-            }
-            expect(width - reserve - at.paperStart, label).toBeGreaterThanOrEqual(480);
+describe("从主视图里分出来的几面（输出 46 的“拆出来的卡”）", () => {
+    const part = (viewId: string, placement: SceneFloatInput["placement"], fit: number | null = 260) => ({viewId, from: "main", placement, fit});
+    const main = {viewId: "main", from: null, placement: UNTOUCHED} as const;
+    const at = (x: number, y: number, size?: {width: number; height: number}) => ({position: {x, y}, ...(size === undefined ? {} : {size})});
+
+    it("只有主视图让稿纸让位：再浮出几面，稿纸不挪", () => {
+        const room = input({corner: 70});
+        expect(layoutSceneFloats([part("a", at(700, 80)), part("b", at(600, 80))], room).reserve).toBe(0);
+        expect(layoutSceneFloats([main, part("a", at(700, 80))], room).reserve).toBe(layoutSceneFloats([main], room).reserve);
+    });
+
+    it("主视图也浮着：没定过地方的停到它左边，不压着它", () => {
+        const {rects} = layoutSceneFloats([main, part("a", UNTOUCHED)], input({}));
+        expect(rects.a!.x + rects.a!.width).toBeLessThanOrEqual(rects.main!.x);
+    });
+
+    it("没缩放过的跟着内容长、有上限；缩放过的照记下的", () => {
+        const {rects} = layoutSceneFloats([part("short", at(100, 60), 180), part("tall", at(500, 60), 2000), part("sized", at(900, 60, {width: 300, height: 520}), 180)], input({}));
+        expect(rects.short!.height).toBe(180);
+        expect(rects.tall!.height).toBeLessThan(500);
+        expect(rects.sized).toMatchObject({width: 300, height: 520});
+    });
+
+    it("窗口变小：整扇挪回画布里；变大又回到记着的地方", () => {
+        const card = part("a", at(1300, 700, {width: 400, height: 500}));
+        const small = layoutSceneFloats([card], input({area: {width: 900, height: 420}})).rects.a!;
+        expect(Math.min(small.x, small.y)).toBeGreaterThanOrEqual(0);
+        expect(small.x + small.width).toBeLessThanOrEqual(900);
+        expect(small.y + small.height).toBeLessThanOrEqual(420);
+        expect(layoutSceneFloats([card], input({area: {width: 2400, height: 1400}})).rects.a).toEqual({x: 1300, y: 700, width: 400, height: 500});
+    });
+
+    it("右岛开着时也能拖到岛上面", () => {
+        const room = input({area: {width: 1060, height: 856}});
+        expect(layoutSceneFloats([part("a", at(1080, 100))], room, {width: 1440, height: 856}).rects.a).toMatchObject({x: 1072, y: 100});
+    });
+});
+
+describe("从菜单里浮出来的一面停在哪", () => {
+    const area = {width: 1060, height: 856};
+    /** 一扇接一扇浮出来。 */
+    const cascade = (count: number, over: Partial<Parameters<typeof spotForPart>[0]> = {}) => {
+        const boxes: Array<{readonly x: number; readonly y: number; readonly width: number; readonly height: number}> = [];
+        for (let i = 0; i < count; i++) {
+            const {position, size} = spotForPart({area, fit: 260, taken: boxes, avoid: [], clear: null, ...over});
+            boxes.push({...position!, width: size?.width ?? 368, height: size?.height ?? Math.min(over.fit === undefined ? 260 : (over.fit ?? 420), 420)});
+        }
+        return boxes;
+    };
+
+    it("九扇依次错开：都在画布里，每一扇的头都露得出来", () => {
+        const boxes = cascade(9);
+        for (const [i, a] of boxes.entries()) {
+            expect(Math.min(a.x, a.y)).toBeGreaterThanOrEqual(0);
+            expect(a.x + a.width).toBeLessThanOrEqual(area.width);
+            expect(a.y + a.height).toBeLessThanOrEqual(area.height);
+            for (const b of boxes.slice(i + 1)) expect(Math.abs(a.x - b.x) >= 28 || Math.abs(a.y - b.y) >= 40).toBe(true);
+        }
+        expect(area.width - boxes[0]!.x - boxes[0]!.width).toBeLessThan(40);
+    });
+
+    it("正在写的那一行在哪都不压住", () => {
+        for (let top = 40; top < 816; top += 20) for (const fit of [180, 420, null]) {
+            const [box] = cascade(1, {clear: {top, bottom: top + 30}, fit});
+            expect(box!.y < top + 30 && box!.y + box!.height > top, String(top)).toBe(false);
+            expect(box!.height).toBeGreaterThanOrEqual(180);
         }
     });
 
-    it("右边放得下时排成一列，主视图在上", () => {
-        const {rects} = layoutSceneFloats(windows(UNTOUCHED, UNTOUCHED), input({corner: 70}));
-        expect(rects.part!.x).toBe(rects.main!.x);
-        expect(rects.main!.y + rects.main!.height).toBeLessThan(rects.part!.y);
-    });
-
-    it("分出来的一面自己一扇时比主视图矮", () => {
-        const heightOf = (from: string | null) => layoutSceneFloat({...input({}), from}).rect.height;
-        expect(heightOf("main")).toBeLessThan(heightOf(null));
-    });
-
-    it("动过一扇：它停在记下的地方，没动过的那扇让开它；稿纸按没动过的让", () => {
-        const moved = {position: {x: 1040, y: 60}, size: {width: 368, height: 600}};
-        for (const [list, at, free] of [[windows(moved, UNTOUCHED), "main", "part"], [windows(UNTOUCHED, moved), "part", "main"]] as const) {
-            const {rects} = layoutSceneFloats(list, input({}));
-            expect(rects[at]).toEqual({x: 1040, y: 60, width: 368, height: 600});
-            expect(overlap(boxOf(rects[at]!), boxOf(rects[free]!))).toBe(false);
+    it("展开的搭子占着右边：停到它上面或左边，不压它，也不压那一行", () => {
+        for (const companion of [{x: 638, y: 198, width: 400, height: 640}, {x: 638, y: 470, width: 400, height: 368}, {x: 638, y: 56, width: 400, height: 400}]) for (const clear of [null, {top: 420, bottom: 450}]) {
+            const [box] = cascade(1, {avoid: [companion], clear});
+            expect(overlap(boxOf(box!), boxOf(companion))).toBe(false);
+            if (clear !== null) expect(box!.y < clear.bottom && box!.y + box!.height > clear.top).toBe(false);
         }
     });
 });

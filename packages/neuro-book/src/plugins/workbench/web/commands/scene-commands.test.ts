@@ -25,7 +25,7 @@ import {partCommands, SET_PART_HIDDEN_COMMAND} from "./part-commands";
 import {OPEN_VIEW_COMMAND, viewCommands} from "./view-commands";
 import {
     AGENT_SCENE_ID,
-    ARRANGE_SCENE_VIEW_COMMAND,
+    ARRANGE_SCENE_VIEW_COMMAND, STACK_SCENE_VIEWS_COMMAND,
     TOGGLE_SCENE_VIEW_COMMAND,
     TOGGLE_SCENE_VIEW_FLOAT_COMMAND,
     TOGGLE_ZEN_COMMAND,
@@ -280,6 +280,39 @@ describe("场景与双维命令与 Storage 持久化", () => {
         second.scenes.actions.setAuxView(WRITING_SCENE_ID, cheat);
         await waitUntil("读到摆法", () => piece(second.scenes)?.placement.ratio === 0.3);
         expect(piece(second.scenes)).toMatchObject({form: "stacked", placement: {position: {x: 40, y: 60}, size: {width: 420, height: 300}}});
+    });
+
+    it("单独摆着的卡：关了主视图还在，再打开也不动它们；全部收回一次叠回去；没缩放过的不记大小；不能停进右岛", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {scenes, commands} = await openSceneWindow(world, "w1");
+        const [cheat, draft, beats] = ["nbook.plot.chapter-cheat", "nbook.plot.chapter-draft", "nbook.plot.chapter-beats"];
+        const floating = (store: SceneStore) => scenePieces(store.state.activeScene!, store.state.ephemeral, 1440).filter(({from, form}) => from !== null && form === "float").map(({viewId}) => viewId).sort();
+        const toggle = () => commands[TOGGLE_SCENE_VIEW_COMMAND].run({viewId: cheat});
+        const stackAll = async () => (await commands[STACK_SCENE_VIEWS_COMMAND].run({})).ok;
+
+        await toggle();
+        expect(await stackAll()).toBe(false);
+        expect((await commands[ARRANGE_SCENE_VIEW_COMMAND].run({viewId: beats, form: "island"})).ok).toBe(false);
+        scenes.actions.movePart(WRITING_SCENE_ID, beats, {position: {x: 100, y: 90}});
+        scenes.actions.setPartRect(WRITING_SCENE_ID, draft, {x: 500, y: 90, width: 420, height: 300});
+        expect(scenes.state.ephemeral.arrangement[WRITING_SCENE_ID]!.parts![beats]).toEqual({form: "float", position: {x: 100, y: 90}});
+
+        await toggle();
+        expect(sceneAuxView(scenes.state.activeScene!, scenes.state.ephemeral)).toBeNull();
+        expect(floating(scenes)).toEqual([beats, draft]);
+        const second = await openSceneWindow(world, "w2");
+        await waitUntil("读到摆法", () => floating(second.scenes).length === 2);
+
+        await toggle();
+        expect(floating(scenes)).toEqual([beats, draft]);
+        // 主视图收着时也收得回来。
+        await toggle();
+        expect(await stackAll()).toBe(true);
+        expect(floating(scenes)).toEqual([]);
+        // 位置还记着，下次从菜单浮出来回到那里。
+        expect(scenes.state.ephemeral.arrangement[WRITING_SCENE_ID]!.parts![draft]).toMatchObject({form: "stacked", position: {x: 500, y: 90}});
     });
 
     it("收起视图：场景按需打开的右岛收回，浮着时也一样，布局文档不动（views.md 输出 14）", async () => {
