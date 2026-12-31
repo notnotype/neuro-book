@@ -155,21 +155,24 @@ function onRow(event: MouseEvent): void {
             </DropdownMenu>
         </div>
 
-        <div v-if="props.item.cast.length + props.patches.length + props.item.marks.length > 0 || before !== null || after !== null" class="cir-strip" data-cheat-strip>
-            <button v-for="person in props.item.cast" :key="person.id" type="button" class="cir-person nb-ui-focus-ring" :style="hueOf(person.id)" :data-cheat-person="person.id" @pointerenter="lit = person.id" @pointerleave="lit = null" @click="emit('open-person', person.id)"><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(person.id)?.seal ?? person.name.slice(-1) }}</i><span>{{ person.name }}</span></button>
-            <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
-                <template v-if="patch.chip !== null">{{ patch.chip }}</template>
-                <template v-else-if="patch.bars !== null">
-                    <i class="cir-spark" aria-hidden="true"><b :style="{height: `${patch.bars[0]}px`}" /><b :data-trend="patch.trend" :style="{height: `${patch.bars[1]}px`}" /></i>{{ patch.field }} <span class="cir-to" :data-trend="patch.trend">{{ patch.before }}{{ patch.trend === "down" ? "↘" : "↗" }}{{ patch.after }}</span>
-                </template>
-                <template v-else>{{ chipValue(patch.before) }} ▸ <span class="cir-to">{{ chipValue(patch.after) }}</span></template>
-            </span>
-            <button v-for="mark in props.item.marks" :key="`${mark.kind}:${mark.id}`" type="button" class="cir-mark nb-ui-focus-ring" :data-kind="mark.kind" :data-done="mark.kind === 'seed' && mark.role === 'payoff' && props.item.state === 'written' ? '' : undefined" :title="mark.name" :data-cheat-mark="mark.id" @pointerenter="lit = mark.id" @pointerleave="lit = null" @click="emit('open-mark', mark)">
-                <span :class="mark.kind === 'seed' ? 'i-lucide-flag' : 'i-lucide-eye-off'" aria-hidden="true" /><span class="cir-mark__name">{{ mark.kind === "seed" ? text("cheat.seedChip", {role: text(SEED[mark.role]), name: mark.name}) : mark.name }}</span>
-            </button>
-            <span v-if="before !== null" class="cir-away" :title="before.title" data-cheat-cause>← {{ before.label }}</span>
-            <span v-if="after !== null" class="cir-away" :title="after.title" data-cheat-effect>→ {{ after.label }}</span>
-        </div>
+        <!-- 改了设定的什么比条目晚一点读到：原来没有小片的那一条，这一行是展开出来的。 -->
+        <Transition name="nb-ui-expand">
+            <div v-if="props.item.cast.length + props.patches.length + props.item.marks.length > 0 || before !== null || after !== null" class="nb-ui-expand"><div><div class="cir-strip" data-cheat-strip>
+                <button v-for="person in props.item.cast" :key="person.id" type="button" class="cir-person nb-ui-focus-ring" :style="hueOf(person.id)" :data-cheat-person="person.id" @pointerenter="lit = person.id" @pointerleave="lit = null" @click="emit('open-person', person.id)"><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(person.id)?.seal ?? person.name.slice(-1) }}</i><span>{{ person.name }}</span></button>
+                <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
+                    <template v-if="patch.chip !== null">{{ patch.chip }}</template>
+                    <template v-else-if="patch.bars !== null">
+                        <i class="cir-spark" aria-hidden="true"><b :style="{height: `${patch.bars[0]}px`}" /><b :data-trend="patch.trend" :style="{height: `${patch.bars[1]}px`}" /></i>{{ patch.field }} <span class="cir-to" :data-trend="patch.trend">{{ patch.before }}{{ patch.trend === "down" ? "↘" : "↗" }}{{ patch.after }}</span>
+                    </template>
+                    <template v-else>{{ chipValue(patch.before) }} ▸ <span class="cir-to">{{ chipValue(patch.after) }}</span></template>
+                </span>
+                <button v-for="mark in props.item.marks" :key="`${mark.kind}:${mark.id}`" type="button" class="cir-mark nb-ui-focus-ring" :data-kind="mark.kind" :data-done="mark.kind === 'seed' && mark.role === 'payoff' && props.item.state === 'written' ? '' : undefined" :title="mark.name" :data-cheat-mark="mark.id" @pointerenter="lit = mark.id" @pointerleave="lit = null" @click="emit('open-mark', mark)">
+                    <span :class="mark.kind === 'seed' ? 'i-lucide-flag' : 'i-lucide-eye-off'" aria-hidden="true" /><span class="cir-mark__name">{{ mark.kind === "seed" ? text("cheat.seedChip", {role: text(SEED[mark.role]), name: mark.name}) : mark.name }}</span>
+                </button>
+                <span v-if="before !== null" class="cir-away" :title="before.title" data-cheat-cause>← {{ before.label }}</span>
+                <span v-if="after !== null" class="cir-away" :title="after.title" data-cheat-effect>→ {{ after.label }}</span>
+            </div></div></div>
+        </Transition>
 
         <Transition name="nb-ui-expand">
             <div v-if="props.expanded && props.editing === null" class="nb-ui-expand">
@@ -221,11 +224,14 @@ function onRow(event: MouseEvent): void {
     background: color-mix(in srgb, var(--accent-main) 8%, transparent);
 }
 
-.cir[data-cheat-spot="dim"] > * {
+.cir[data-cheat-spot="dim"] > :not(.nb-ui-expand),
+.cir[data-cheat-spot="dim"] > .nb-ui-expand > * {
     opacity: 0.38;
 }
 
-.cir > * {
+/* 展开的那两块自己有过渡，这里不能盖掉它。 */
+.cir > :not(.nb-ui-expand),
+.cir > .nb-ui-expand > * {
     transition: opacity var(--motion-base);
 }
 
@@ -417,7 +423,13 @@ function onRow(event: MouseEvent): void {
     color: var(--text-secondary);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
+    transition: opacity var(--motion-base) var(--ease-layout);
     white-space: nowrap;
+
+    /* 这一枚比条目晚读到时淡入。 */
+    @starting-style {
+        opacity: 0;
+    }
 }
 
 .cir-delta[data-warn] {

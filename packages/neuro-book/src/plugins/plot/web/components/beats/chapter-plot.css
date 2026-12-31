@@ -87,8 +87,9 @@
     box-shadow: var(--shell-card-shadow, none);
 }
 
-.cp-card + .cp-card {
-    margin-top: 10px;
+/* 间隔跟着每一张自己：一张收走时它的间隔一起收，不等元素拿掉才跳一下。 */
+.cp-stack > .cp-card {
+    margin-bottom: 10px;
 }
 
 .cp-row {
@@ -162,6 +163,7 @@
 
 /* 底栏：三页同一行高。条目的计数与回话，草稿的存储状态，两页的去处。 */
 .cp-dock {
+    position: relative;
     display: flex;
     min-height: 42px;
     flex: none;
@@ -171,7 +173,25 @@
     font-size: 12px;
 }
 
+.cp-dock__line {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+}
+
+.cp-dock > .cp-fade-leave-active {
+    right: 18px;
+    left: 18px;
+}
+
+.cp-dock__go.cp-fade-leave-active {
+    right: 18px;
+}
+
 .cp-dock__state {
+    position: relative;
     display: inline-flex;
     min-width: 0;
     align-items: center;
@@ -187,6 +207,13 @@
     flex: none;
     border-radius: 50%;
     background: var(--border-strong);
+    transition: background-color var(--motion-base);
+}
+
+/* 点后面那一格里换字，旧的从点右边原处淡出。 */
+.cp-dock__state > .cp-fade-leave-active {
+    left: 20px;
+    white-space: nowrap;
 }
 
 .cp-dock__state[data-tone="ok"] i {
@@ -265,12 +292,112 @@
     background: var(--cp-wash-2);
 }
 
-/* 正在写草稿的那张纸描一圈。 */
-.cp-card:has([data-cheat-draft-text]) {
+/* 正在写草稿的那张纸描一圈。平时就有一圈透明的：翻过去那一下才加的话，会从文字的颜色淡下来，闪出一道黑边。 */
+.cp-card {
     outline: 1.5px solid transparent;
     transition: outline-color var(--motion-base);
 }
 
 .cp-card:has([data-cheat-draft-text]:focus) {
     outline-color: color-mix(in srgb, var(--accent-main) 34%, transparent);
+}
+
+/*
+ * 同一块地方换一份内容：旧的淡出、新的淡入，同时进行，中间没有空着的一下。外层自己定位、只放这一份内容，往哪边挪写在外层上：
+ * `--cp-dx`、`--cp-dy` 是新的从哪边来（像素，不写是只淡）。旧的浮起来不占位置；它原来滚到的地方由 `--cp-scrolled` 补回来，滚动归零时它不跳。
+ */
+.cp-swap-enter-active {
+    /* 晚一点点进来：主曲线前四分之一就淡掉大半，等它过去，两份字不叠成一团，也没有空着的一下。 */
+    transition: opacity var(--motion-base) var(--ease-layout) calc(var(--motion-fast) / 4), transform var(--motion-move) var(--ease-layout);
+}
+
+.cp-swap-leave-active {
+    position: absolute;
+    z-index: 0;
+    top: calc(var(--cp-scrolled, 0) * -1px);
+    right: 0;
+    left: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+
+.cp-swap-enter-from {
+    opacity: 0;
+    transform: translate(calc(var(--cp-dx, 0) * 1px), calc(var(--cp-dy, 0) * 1px));
+}
+
+.cp-swap-leave-to {
+    opacity: 0;
+    transform: translate(calc(var(--cp-dx, 0) * -1px), calc(var(--cp-dy, 0) * -1px));
+}
+
+/* 一格里换字、换按钮：旧的淡完新的才来，两行字不叠在一起。 */
+.cp-fade-enter-active {
+    transition: opacity var(--motion-fast) var(--ease-layout) var(--motion-fast);
+}
+
+.cp-fade-leave-active {
+    position: absolute;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.cp-fade-enter-from,
+.cp-fade-leave-to {
+    opacity: 0;
+}
+
+/* 提醒用的点：从中心长出、缩回，不占位置的变化。 */
+.cp-pop-enter-active,
+.cp-pop-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-move) var(--ease-layout);
+}
+
+.cp-pop-enter-from,
+.cp-pop-leave-to {
+    opacity: 0;
+    transform: scale(0);
+}
+
+/* 手头还是上一章的：变淡，这一章的读到再换。快的读取不到这一步。 */
+.cp-held {
+    opacity: 0.45;
+    transition: opacity var(--motion-move) var(--ease-layout);
+}
+
+/* 等得久了：几张空的纸卡，和真的在同一处起，静止不闪。 */
+.cp-wait .cp-card {
+    height: 116px;
+    padding: 14px;
+}
+
+.cp-wait .cp-card:first-child {
+    height: 212px;
+}
+
+.cp-wait .cp-card::before {
+    display: block;
+    width: 34%;
+    height: 10px;
+    border-radius: 5px;
+    background: var(--cp-wash-2);
+    content: "";
+}
+
+.cp-wait .cp-card::after {
+    display: block;
+    height: calc(100% - 26px);
+    margin-top: 16px;
+    background: repeating-linear-gradient(to bottom, var(--cp-wash) 0 8px, transparent 8px 26px);
+    border-radius: 4px;
+    content: "";
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cp-swap-enter-from,
+    .cp-swap-leave-to,
+    .cp-pop-enter-from,
+    .cp-pop-leave-to {
+        transform: none;
+    }
 }

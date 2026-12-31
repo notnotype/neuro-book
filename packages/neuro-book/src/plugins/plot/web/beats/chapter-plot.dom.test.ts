@@ -7,8 +7,8 @@ import {mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {mount} from "@vue/test-utils";
-import {afterEach, beforeEach, describe, expect, it} from "vitest";
-import {defineComponent, Fragment, h, ref} from "vue";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {defineComponent, Fragment, h, reactive, ref} from "vue";
 import type {Ref} from "vue";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -34,8 +34,12 @@ import {createPlotAuthorClient} from "../author";
 import type {PlotAuthorClient} from "../author";
 import {plotCatalogs} from "../text";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
+import ChapterDraftDock from "../components/beats/ChapterDraftDock.vue";
 import ChapterDraftView from "../components/beats/ChapterDraftView.vue";
+import {EMPTY_CHAPTER_DRAFT} from "../../shared/chapter-draft";
 import {chapterDigestSource} from "./chapter-digest";
+import {chapterDraftsOf} from "./chapter-draft-store";
+import type {DraftSlot} from "./chapter-draft-store";
 import type {DraftPlace} from "./draft-place";
 import {createPlotBeatsSharedStore} from "./shared-store";
 
@@ -418,9 +422,12 @@ describe("写这章：草稿", () => {
         await box().setValue("星瑕先上楼，\n饭卡掉在台阶上");
         expect(shown.wrapper.findAll("[data-cheat-draft-name]").map((item) => item.text())).toEqual(["星瑕", "饭卡"]);
 
-        // 还没到自动存的时候就换章：字留在第 3 章，第 2 章是空的。
+        // 还没到自动存的时候就换章：字和选区留在第 3 章，第 2 章是空的。
+        (box().element as HTMLTextAreaElement).setSelectionRange(2, 4);
         shown.activeDocument.value = chapterFile("2");
         await itemsAre(shown, ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱"]);
+        expect(chapterDraftsOf(world.client).slot("3")?.caret).toEqual({start: 2, end: 4});
+        expect(chapterDraftsOf(world.client).slot("2")?.caret).toBeNull();
         await shown.wrapper.get("[data-cheat-turn='draft']").trigger("click");
         await waitUntil("第 2 章的草稿", () => shown.wrapper.find("[data-cheat-draft-text]").exists() && box().attributes("disabled") === undefined, WAIT);
         expect(words()).toBe("");
@@ -581,6 +588,39 @@ describe("人物与伏笔", () => {
         expect(shown.calls).toEqual([["secrets"]]);
     });
 
+    it("人物页换章：还没读到时上一章的留着、点不了，读到了整份换成这一章的；回到读过的一章马上就是它的", async () => {
+        const world = await setupWorld();
+        const seeded = await seed(world.other);
+        const [jin, xia] = [seeded["tmp:jin"]!, seeded["tmp:xia"]!];
+        let release: (() => void) | null = null;
+        const call: PlotAuthorClient["call"] = async (method, input) => {
+            if (method === "secrets" && JSON.stringify(input).includes('"chapter":"1"')) await new Promise<void>((resolve) => (release = resolve));
+            return world.client.call(method, input);
+        };
+        const shown = show({...world, client: {...world.client, call}}, "2");
+        await itemsAre(shown, ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱"]);
+        const cards = (): string => shown.wrapper.findAll("[data-cheat-person-card]").map((item) => item.attributes("data-cheat-person-card")).sort().join();
+        const both = [jin, xia].sort().join();
+        await shown.go("people");
+        await waitUntil("第 2 章两个人", () => cards() === both, WAIT);
+        const inert = (): boolean => shown.wrapper.get("[data-cheat-people]").element.closest("[inert]") !== null;
+        expect(inert()).toBe(false);
+
+        shown.activeDocument.value = chapterFile("1");
+        await waitUntil("在读第 1 章", () => release !== null, WAIT);
+        expect([cards(), inert()]).toEqual([both, true]);
+        // 等得久了不留着上一章的：换成占位，不写成第 1 章的人。
+        await waitUntil("换成占位", () => shown.wrapper.find("[data-cheat-people] [aria-busy='true']").exists(), WAIT);
+        expect(cards()).toBe("");
+        release!();
+        await waitUntil("第 1 章只有星瑾", () => cards() === jin, WAIT);
+        expect(inert()).toBe(false);
+
+        shown.activeDocument.value = chapterFile("2");
+        await waitUntil("换回第 2 章", () => shown.wrapper.get("[data-plot-chapter-cheat]").attributes("data-cheat-chapter") === "2");
+        expect([cards(), inert()]).toEqual([both, false]);
+    });
+
     it("“本章有 N 条”回到条目，他的亮着、别的变淡；点别处或换章恢复；不在这一章的人没有这一行", async () => {
         const world = await setupWorld();
         const seeded = await seed(world.other);
@@ -694,3 +734,39 @@ describe("写前简报与体检", () => {
         await waitUntil("写明原因", () => check.attributes("data-check-failure") === "chapter-empty", {timeoutMs: 12_000});
         expect(wrapper.get("[data-chapter-check] [data-loop-status]").text()).toBe("这一章还没有正文，写完再体检");
     });});
+
+describe("草稿底栏", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("存得快不写“正在存”，一直写着时不来回换字，没存上马上写明", async () => {
+        vi.useFakeTimers();
+        const slot = reactive({phase: "ready", draft: {...EMPTY_CHAPTER_DRAFT, text: "星瑕先上楼"}, saving: "idle", failure: null, saved: true, theirs: null, wants: "", avoid: [], leaf: null, caret: null}) as DraftSlot;
+        const dock = mount(ChapterDraftDock, {props: {drafts: {slot: () => slot, flush: () => Promise.resolve(), open: () => Promise.resolve()}, chapterId: "2", reason: () => "连不上"}, global: {provide: provideText(port)}});
+        cleanups.push(() => dock.unmount());
+        const seen: string[] = [];
+        const pass = async (saving: DraftSlot["saving"], ms: number): Promise<void> => {
+            slot.saving = saving;
+            await vi.advanceTimersByTimeAsync(ms);
+            const now = dock.get("[data-cheat-draft-state]").text();
+            if (now !== seen.at(-1)) seen.push(now);
+        };
+        await pass("idle", 0);
+        await pass("waiting", 300);
+        await pass("saving", 100);
+        await pass("idle", 1000);
+        expect(seen).toEqual(["草稿已存"]);
+        // 一直写：每两秒存一次，中间停几十毫秒。
+        for (let round = 0; round < 3; round += 1) {
+            await pass("waiting", 1900);
+            await pass("saving", 60);
+            await pass("idle", 40);
+        }
+        await pass("idle", 1000);
+        expect(seen).toEqual(["草稿已存", "正在存", "草稿已存"]);
+        slot.failure = {code: "unavailable"};
+        await pass("failed", 0);
+        expect(seen.at(-1)).toContain("连不上");
+    });
+});

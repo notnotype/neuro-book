@@ -164,6 +164,7 @@ const nodes = computed(() => props.people.map((item) => {
     fill: var(--bg-panel);
     stroke: color-mix(in srgb, var(--text-main) 10%, transparent);
     stroke-width: 0.8;
+    transition: stroke var(--motion-fast), stroke-width var(--motion-fast);
 }
 
 .rmap-label text {

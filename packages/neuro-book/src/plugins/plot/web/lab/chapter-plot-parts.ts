@@ -78,6 +78,7 @@ export const chapterPlotParts = {
             aims: new Map(Object.entries(ABOUT).map(([id, about]) => [id, about.goals[0]!.name])),
             candidates: Object.keys(PEOPLE).map(person),
             reads: readsOf(3).filter((read) => present.includes(read.id)),
+            columns: present,
         } satisfies PeopleReads;
         return {data, people, present, itemsOf: (id: string) => ITEMS.filter((entry) => entry.cast.some((member) => member.id === id)).length};
     },

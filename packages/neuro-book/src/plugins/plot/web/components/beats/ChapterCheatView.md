@@ -11,12 +11,21 @@
 
 - **头**：三个页签与“更多”，合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 33 到 38。面板头给了位置（`headSlots`）时，标题送进 `title`（只给读屏念）、页签进 `afterTitle`、“更多”进 `end`；没有时画在自己顶上。
 - **版面**：三页都是一摞纸卡，标题写在卡里，头、底栏与内容之间不画线，滚动时两头淡出。第一张卡在同一个高度起，左缘和选中页签的浮纸对齐，卡里的字和页签、底栏的字对齐；换页时头与底栏不动。纸卡只有一种边与投影（`chapter-plot.css` 的 `.cp-card`，投影取 `--shell-card-shadow`），单独摆着的草稿与草稿冲突的两块也用它；选中的页签与人名是 `nb-ui-plate`。
-- **写这章**：一张纸卡，两面是条目（[`ChapterMetaStrip`](ChapterMetaStrip.md)、[`ChapterItemList`](ChapterItemList.md)）与草稿（[`ChapterDraftLeaf`](ChapterDraftLeaf.md)）。章名是菜单，换章与换故事线都在里面；换章时章名亮一下。翻面点右上角或露出的纸边，动画只在减弱动效关着时有。草稿能单独摆（`draftPlace`）时，“更多”里有“草稿的摆法”，草稿面的卡头能拖出去；拿出去以后（[`ChapterDraftView`](ChapterDraftView.md)）纸卡只有条目，右上角换成“收回草稿”。下面是写前简报与体检（[`ChapterLoop`](ChapterLoop.md)），从“更多”打开，收起时只藏着。
+- **写这章**：一张纸卡，两面是条目（[`ChapterMetaStrip`](ChapterMetaStrip.md)、[`ChapterItemList`](ChapterItemList.md)）与草稿（[`ChapterDraftLeaf`](ChapterDraftLeaf.md)）。章名是菜单，换章与换故事线都在里面；翻面点右上角或露出的纸边。草稿能单独摆（`draftPlace`）时，“更多”里有“草稿的摆法”，草稿面的卡头能拖出去；拿出去以后（[`ChapterDraftView`](ChapterDraftView.md)）纸卡只有条目，右上角换成“收回草稿”。下面是写前简报与体检（[`ChapterLoop`](ChapterLoop.md)），从“更多”打开，收起时只藏着。
 - **人物**（[`ChapterPeoplePane`](ChapterPeoplePane.md)）、**伏笔**（[`ChapterSeedsPane`](ChapterSeedsPane.md)）。
 - 从人物卡点“本章有 N 条”回到条目，他的亮着、别的变淡；点亮着的以外任何地方、换页或换章就恢复。
 - **底栏**写着手头这一面的状态：条目写几条、写了几条，刚改过时写做了什么与“撤回”；草稿写存了没有、没存上的原因（[`ChapterDraftDock`](ChapterDraftDock.md)）；草稿在别处也改过时，底栏上面列出两边不一样的那一段等作者选（[`ChapterDraftClash`](ChapterDraftClash.md)），哪一页、哪一面都在；草稿单独摆着时这两样都跟着草稿走，这里不再写；先收起要改设定时在这里列出来等作者确认。另两页的底栏是去编排、保密表或账本的入口。
 - 焦点在面板里、不在输入框时，Ctrl/Cmd+Z 撤回、加 Shift 重做。撤销栈是几处共用的，栈顶还是刚做的那一步时才有“撤回”。
 - 编辑的不是章、也没有看过哪一章时，列前几章供选。编辑的文档换成不是章的标签时留着上一次的章；这时在因果网或编排里选中一拍，换到讲这一拍的章。换页、换章时各页的滚动位置与展开的条目留着。
+
+## 动效
+
+时长与缓动都取令牌，减弱动效时只淡不挪、高度直接到位。都能从半路接上，连着点时停在最后点的那一页、那一章。
+
+- **换一份内容**（`chapter-plot.css` 的 `cp-swap`）：旧的淡出、新的晚一点点淡入，按方向挪几像素。三页按页签的左右，翻面按条目在左、草稿在右，换章按先后（往后翻从下面来）。纸卡的高跟着内容走（`useHeightFollow`）。
+- **要读的先等一下**：点了“人物”“伏笔”先把手头这一页留着，读到就换，超过 160 毫秒换成占位的纸卡；指着“人物”页签时就开始读。换章时上一章的人物、伏笔变淡、不可点，超过 450 毫秒换成占位。读过的章留着八章，回去时马上出来、同时重读。
+- 页签与人名的选中块滑过去、悬停块跟着鼠标（nb-ui 的 `useActiveSlide`、`useHoverSlide`）；提醒的点从中心长出、缩回；作用与字数、收起前核对、简报与体检、草稿冲突按高度展开（`nb-ui-expand`）；底栏换一件事说时先淡出再淡入，条数变了直接改。
+- 打开关上、停靠与浮窗互换由工作台的壳做。
 
 宽 300 像素起内容不横向溢出。写入与撤回在 `web/beats/use-chapter-writes.ts`，读取在 `web/beats/chapter-plot-reads.ts`，条目、人物、伏笔的推导在 `chapter-items.ts`、`chapter-people.ts`、`chapter-seeds.ts`。
 
@@ -55,8 +64,8 @@ type Props = {
 
 ## 状态
 
-- 没有作品、读取中、读不出来（带重试）各一句话。
-- 伏笔与人物按章另读：换了章还没读到时写“读取中…”，不拿上一章的当这一章的；断开时留着读到过的。
+- 没有作品、读不出来（带重试）各一句话；第一次读取时是占位的纸卡，很快读到就不画。
+- 伏笔与人物按章另读：换了章还没读到时上一章的变淡、不可点，不拿它当这一章的；断开时留着读到过的。
 - 本章没有条目时先看草稿；没有伏笔、没有要定的事各写一句，没有保密的事时整块不出现。
 
 ## 不支持

@@ -52,10 +52,6 @@ const sides = computed(() => (["mine", "theirs"] as const).map((side) => ({
     line-height: 1.5;
 }
 
-.cdc .cdc-side {
-    margin: 0;
-}
-
 .cdc-head {
     padding-inline: 14px;
     color: var(--status-warning);

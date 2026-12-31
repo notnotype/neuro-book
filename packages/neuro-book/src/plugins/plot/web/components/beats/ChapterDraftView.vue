@@ -81,7 +81,7 @@ const headAt = computed(() => {
     <div class="cdv-root cp-scope" data-plot-chapter-draft :data-cheat-chapter="chapterId ?? ''">
         <template v-if="headAt !== null">
             <Teleport :to="headAt.title"><span>{{ text("cheat.draft") }}</span></Teleport>
-            <Teleport :to="headAt.after"><span v-if="chapterId !== null && loaded" class="cdv-chapter cp-scope" data-cheat-draft-chapter>{{ titleOf(chapterId) }}</span></Teleport>
+            <Teleport :to="headAt.after"><Transition name="cp-fade"><span v-if="chapterId !== null && loaded" :key="chapterId" class="cdv-chapter cp-scope" data-cheat-draft-chapter>{{ titleOf(chapterId) }}</span></Transition></Teleport>
             <Teleport :to="headAt.end">
                 <DropdownMenu v-if="props.place !== null" :items="placeItems" align="end" @select="(id) => props.place !== null && pickDraftPlace(props.place, id)">
                     <button type="button" class="cp-icon cp-scope nb-ui-focus-ring" :aria-label="text('cheat.place')" :title="text('cheat.place')" data-cheat-place><span class="i-lucide-layout-panel-top" aria-hidden="true" /></button>
@@ -96,25 +96,28 @@ const headAt = computed(() => {
             <div class="cdv-main">
                 <div ref="scroller" class="cdv-scroll cp-scroll" data-cheat-draft-scroll>
                     <section class="cdv-sheet cp-card">
-                        <ChapterDraftLeaf
-                            :key="chapterId"
+                        <Transition name="cp-swap"><div :key="chapterId" class="cdv-leaf"><ChapterDraftLeaf
+                            v-for="id in [chapterId]"
+                            :key="id"
                             :model-value="slot?.draft.text ?? ''"
                             :caret="slot?.caret ?? null"
                             :names="names"
                             :people="people"
                             :disabled="slot?.phase !== 'ready'"
                             :highlight="quote"
-                            @update:model-value="(words) => drafts.edit(chapterId!, {text: words})"
-                            @leave="(caret) => drafts.keepCaret(chapterId!, caret)"
-                            @blur="drafts.flush(chapterId!)"
+                            @update:model-value="(words) => drafts.edit(id, {text: words})"
+                            @leave="(caret) => drafts.keepCaret(id, caret)"
+                            @blur="drafts.flush(id)"
                             @open-name="openName"
-                        />
+                        /></div></Transition>
                     </section>
                 </div>
                 <OverlayScrollbar :target="scroller" />
             </div>
-            <ChapterDraftClash v-if="slot !== null && slot.theirs !== null" :mine="slot.draft" :theirs="slot.theirs" @keep="(choice) => drafts.resolve(chapterId!, choice)" />
-            <footer class="cp-dock" role="status"><ChapterDraftDock :drafts="drafts" :chapter-id="chapterId" :reason="(failure) => formatBeatFailure(failure, props.beatsStore.snapshot.value)" /></footer>
+            <Transition name="nb-ui-expand">
+                <div v-if="slot !== null && slot.theirs !== null" class="cdv-clash nb-ui-expand"><ChapterDraftClash :mine="slot.draft" :theirs="slot.theirs" @keep="(choice) => drafts.resolve(chapterId!, choice)" /></div>
+            </Transition>
+            <footer class="cp-dock" role="status"><ChapterDraftDock :key="chapterId" :drafts="drafts" :chapter-id="chapterId" :reason="(failure) => formatBeatFailure(failure, props.beatsStore.snapshot.value)" /></footer>
         </template>
     </div>
 </template>
@@ -166,7 +169,16 @@ const headAt = computed(() => {
     flex-direction: column;
 }
 
-.cdv-sheet > :deep(.cdl) {
+.cdv-sheet {
+    position: relative;
+}
+
+.cdv-clash {
+    flex: none;
+}
+
+.cdv-leaf,
+.cdv-leaf > :deep(.cdl) {
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;

@@ -3,12 +3,14 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
 
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
+import {motionMs} from "@notnotype/nb-ui/composables";
 
 import {BEAT_TEXT_MAX} from "../../../core/beats/beats";
 import {itemEdges} from "../../beats/chapter-items";
 import type {ChapterItem, ItemMark, KnownName} from "../../beats/chapter-items";
 import type {PlotPerson} from "../../beats/chapter-people";
 import type {PatchLook} from "../../beats/item-patch";
+import {ROW_MOTION} from "../../beats/pane-motion";
 import {useItemDrag} from "../../beats/use-item-drag";
 import {usePlotText} from "../../text";
 import ChapterItemRow from "./ChapterItemRow.vue";
@@ -55,11 +57,16 @@ const text = usePlotText();
 const list = useTemplateRef<HTMLElement>("list");
 
 const order = computed(() => props.items.map((item) => item.beatId));
+/** 作者刚挪的那一条：滑过去时画在别的上面。 */
+const mover = ref<string | null>(null);
 const {dragged, line} = useItemDrag({
     list,
     order: () => order.value,
     movable: () => props.blocked === null && props.editing === null && props.items.length > 1,
-    commit: (beat, before) => emit("reorder", beat, before),
+    commit: (beat, before) => {
+        mover.value = beat;
+        emit("reorder", beat, before);
+    },
 });
 
 function menuOf(item: ChapterItem, at: number): readonly DropdownMenuItemData[] {
@@ -98,6 +105,7 @@ function step(beat: string, by: -1 | 1): void {
     const to = at + by;
     if (props.blocked !== null || at < 0 || to < 0 || to >= order.value.length) return;
     moved = beat;
+    mover.value = beat;
     emit("reorder", beat, by < 0 ? order.value[to]! : (order.value[to + 1] ?? null));
 }
 function onAction(action: string, beat: string): void {
@@ -164,6 +172,21 @@ function measure(): void {
     });
 }
 watch([edges, () => props.expanded, () => props.editing], () => void nextTick(measure), {immediate: true, flush: "post"});
+/** 换次序时行要滑一会儿才到位，线按到位以后的位置量：滑着的时候线先隐去，到了再现出来，不指着空处。 */
+const sliding = ref(false);
+let slid: ReturnType<typeof setTimeout> | undefined;
+watch(order, (now, before) => {
+    const kept = before.filter((beat) => now.includes(beat));
+    if (list.value === null || now.filter((beat) => before.includes(beat)).join("\n") === kept.join("\n")) return;
+    clearTimeout(slid);
+    sliding.value = true;
+    slid = setTimeout(() => (sliding.value = false), motionMs(list.value, "--motion-move"));
+});
+onBeforeUnmount(() => clearTimeout(slid));
+/** 设为重点时节点长大，长完圆心挪了一点：再量一次。 */
+function onSettled(event: TransitionEvent): void {
+    if (event.propertyName === "width" && event.target instanceof Element && event.target.matches("[data-cheat-node]")) measure();
+}
 // 展开、折行、面板变宽都会挪动节点：跟着列表的盒子量。
 let resized: ResizeObserver | null = null;
 onMounted(() => {
@@ -191,11 +214,11 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
 
 <template>
     <div class="cil cp-scope">
-        <div ref="list" class="cil-list" data-cheat-beats @keydown="onKey">
-            <svg class="cil-wires" aria-hidden="true">
+        <div ref="list" class="cil-list" data-cheat-beats @keydown="onKey" @transitionend="onSettled">
+            <svg class="cil-wires" aria-hidden="true" :data-sliding="sliding ? '' : undefined">
                 <g v-for="wire in wires" :key="wire.key" :data-tone="wire.tone" data-cheat-wire><path :d="wire.path" /><polygon :points="wire.arrow" /></g>
             </svg>
-            <TransitionGroup tag="ol" name="cil-row" class="cil-rows">
+            <TransitionGroup tag="ol" name="cil-row" class="cil-rows" :css="false" v-bind="ROW_MOTION">
                 <ChapterItemRow
                     v-for="(item, at) in props.items"
                     :key="item.beatId"
@@ -209,6 +232,7 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
                     :editing="props.editing?.beat === item.beatId ? props.editing.text : null"
                     :blocked="props.blocked"
                     :has-next="props.hasNext"
+                    :data-mover="mover === item.beatId ? '' : undefined"
                     :dragging="dragged === item.beatId"
                     :spot="props.spotlight === null ? null : item.cast.some((person) => person.id === props.spotlight) ? 'lit' : 'dim'"
                     :menu="menuOf(item, at)"
@@ -241,8 +265,8 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
                 @focus="focused = true"
                 @blur="focused = false"
             />
-            <button v-if="props.adding.trim() !== ''" type="button" class="cil-add__save nb-ui-focus-ring" :disabled="props.blocked !== null || props.addBusy" :aria-busy="props.addBusy || undefined" data-cheat-add-save @click="emit('add')">{{ text("cheat.addBeatSave") }}</button>
-            <p v-if="props.addFailure !== null" class="cil-add__failure" role="alert" data-cheat-add-failure>{{ props.addFailure }}</p>
+            <Transition name="cp-fade"><button v-if="props.adding.trim() !== ''" type="button" class="cil-add__save nb-ui-focus-ring" :disabled="props.blocked !== null || props.addBusy" :aria-busy="props.addBusy || undefined" data-cheat-add-save @click="emit('add')">{{ text("cheat.addBeatSave") }}</button></Transition>
+            <Transition name="nb-ui-expand"><div v-if="props.addFailure !== null" class="cil-add__failure nb-ui-expand"><div><p role="alert" data-cheat-add-failure>{{ props.addFailure }}</p></div></div></Transition>
             <span v-if="focused && props.adding.length > BEAT_TEXT_MAX * 0.8" class="cil-add__count" data-cheat-add-count>{{ props.adding.length }}/{{ BEAT_TEXT_MAX }}</span>
         </div>
     </div>
@@ -274,6 +298,11 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
     height: 100%;
     overflow: visible;
     pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.cil-wires[data-sliding] {
+    opacity: 0;
 }
 
 .cil-wires path {
@@ -320,17 +349,14 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
     pointer-events: none;
 }
 
-.cil-row-move {
+/* 两条交错而过时各是一张不透的纸，挪的那条在上面：透着的话两行字叠成一团。 */
+.cil-rows > .cil-row-move {
+    background-color: var(--bg-panel);
     transition: transform var(--motion-move) var(--ease-layout);
 }
 
-.cil-row-enter-active {
-    transition: opacity var(--motion-move) var(--ease-layout), transform var(--motion-move) var(--ease-layout);
-}
-
-.cil-row-enter-from {
-    opacity: 0;
-    transform: translateY(-4px);
+.cil-rows > .cil-row-move[data-mover] {
+    z-index: 1;
 }
 
 .cil-add {
@@ -404,9 +430,19 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
     opacity: 0.5;
 }
 
+/* 按钮淡出时停在原来那一格，不盖到输入框上。 */
+.cil-add__save.cp-fade-leave-active {
+    top: 6px;
+    right: 10px;
+}
+
+.cil-add__failure p {
+    padding-top: 4px;
+}
+
 .cil-add__failure,
 .cil-add__count {
-    margin: 4px 0 0 6px;
+    margin: 0 0 0 6px;
     font-size: 11.5px;
     grid-column: 2 / -1;
 }
@@ -416,13 +452,13 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
 }
 
 .cil-add__count {
+    margin-top: 4px;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .cil-row-move,
-    .cil-row-enter-active {
+    .cil-rows > .cil-row-move {
         transition: none;
     }
 }

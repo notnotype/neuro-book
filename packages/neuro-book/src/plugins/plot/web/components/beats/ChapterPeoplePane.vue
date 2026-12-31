@@ -9,6 +9,7 @@ import {useActiveSlide, useHoverSlide} from "@notnotype/nb-ui/composables";
 import {knowingMatrix, MATRIX_PEOPLE_MAX, personCard, relationsAmong, UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {CardGoalStatus, MatrixDegree, PlotPerson} from "../../beats/chapter-people";
 import type {PeopleReads, ReadPhase} from "../../beats/chapter-plot-reads";
+import {ROW_MOTION, useHeightFollow} from "../../beats/pane-motion";
 import {usePlotText} from "../../text";
 import RelationMap from "./RelationMap.vue";
 import "./chapter-plot.css";
@@ -47,7 +48,12 @@ const readOf = computed(() => new Map((props.data?.reads ?? []).map((read) => [r
 
 // ── 关系 ──
 
-const drawn = computed(() => (props.wholeBook ? (props.data?.main ?? []) : props.present).filter((id) => readOf.value.has(id)));
+const drawn = computed<readonly string[]>((before) => {
+    const ids = props.wholeBook ? (props.data?.main ?? []) : props.present;
+    const read = ids.filter((id) => readOf.value.has(id));
+    // 点了“看全书”、那些人还在读：先留着手头这张图，不先画一半再换一次。
+    return before !== undefined && before.length > 0 && props.wholeBook && read.length < ids.length ? before : read;
+});
 const relations = computed(() => relationsAmong(drawn.value.map((id) => readOf.value.get(id)!)));
 const pair = ref<{readonly a: string; readonly b: string} | null>(null);
 const pairRelations = computed(() => (pair.value === null ? [] : relations.value.filter((item) => (item.from === pair.value!.a && item.to === pair.value!.b) || (item.from === pair.value!.b && item.to === pair.value!.a))));
@@ -60,8 +66,15 @@ function togglePair(a: string, b: string): void {
 
 // ── 谁知道什么 ──
 
-const columns = computed(() => (props.actor !== null ? [props.actor] : props.present.slice(0, MATRIX_PEOPLE_MAX)));
-const matrix = computed(() => (props.data === null ? {rows: [], more: 0} : knowingMatrix(props.data.secrets, columns.value)));
+const wanted = computed(() => (props.actor !== null ? [props.actor] : props.present.slice(0, MATRIX_PEOPLE_MAX)));
+/** 换成看另一个人、他的还没读到时留着手头的表：没读的人画成“不知道”就错了。 */
+const matrix = computed<ReturnType<typeof knowingMatrix> & {readonly columns: readonly string[]}>((before) => {
+    const {data} = props;
+    if (data === null) return {rows: [], more: 0, columns: []};
+    if (before !== undefined && props.phase === "ready" && !wanted.value.every((id) => data.columns.includes(id))) return before;
+    return {...knowingMatrix(data.secrets, wanted.value), columns: wanted.value};
+});
+const columns = computed(() => matrix.value.columns);
 const opened = ref<string | null>(null);
 watch(() => props.secret, (point) => {
     if (point !== null) opened.value = point;
@@ -69,10 +82,23 @@ watch(() => props.secret, (point) => {
 
 // ── 人物卡 ──
 
-const cards = computed(() => (props.actor !== null ? [props.actor] : props.present).flatMap((id) => {
-    const read = readOf.value.get(id);
-    return read === undefined ? [] : [personCard(read, (other) => props.people.get(other)?.name ?? null)];
-}));
+const cards = computed<readonly ReturnType<typeof personCard>[]>((before) => {
+    const ids = props.actor !== null ? [props.actor] : props.present;
+    if (before !== undefined && before.length > 0 && ids.length > 0 && !ids.some((id) => readOf.value.has(id))) return before;
+    return ids.flatMap((id) => {
+        const read = readOf.value.get(id);
+        return read === undefined ? [] : [personCard(read, (other) => props.people.get(other)?.name ?? null)];
+    });
+});
+
+// ── 换一批人时：图与表各自在原处淡过去，卡的高跟着走 ──
+
+const drawnKey = computed(() => drawn.value.join("\n"));
+const columnsKey = computed(() => columns.value.join("\n"));
+const mapInner = useTemplateRef<HTMLElement>("mapInner");
+const matrixInner = useTemplateRef<HTMLElement>("matrixInner");
+useHeightFollow(drawnKey, () => mapInner.value);
+useHeightFollow(columnsKey, () => matrixInner.value);
 const elsewhere = computed(() => (props.actor !== null && !props.present.includes(props.actor) ? personOf(props.actor).name : null));
 const EVERYONE = "everyone";
 const actorItems = computed<DropdownMenuItemData[]>(() => [
@@ -88,8 +114,9 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 </script>
 
 <template>
-    <div class="cpp cp-scope" data-cheat-people>
-        <p v-if="props.data === null" class="cp-none cpp-wait" role="status" :aria-busy="props.phase === 'reading'">{{ text(props.phase === "failed" ? "cheat.readFailed" : "page.loading") }}</p>
+    <div class="cpp cp-stack cp-scope" data-cheat-people>
+        <p v-if="props.data === null && props.phase === 'failed'" class="cp-none cpp-wait" role="status">{{ text("cheat.readFailed") }}</p>
+        <div v-else-if="props.data === null" class="cp-wait cp-stack" role="status" aria-busy="true"><span class="sr-only">{{ text("page.loading") }}</span><div class="cp-card" aria-hidden="true" /><div class="cp-card" aria-hidden="true" /></div>
 
         <!-- 一个在场的都没有：不画图，列全书主要人物 -->
         <template v-else-if="props.present.length === 0 && props.actor === null">
@@ -105,7 +132,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
         <template v-else>
             <section v-if="drawn.length > 1" class="cpp-map cp-card" data-cheat-relations>
                 <h3 class="cp-head"><span>{{ text("cheat.relations") }}</span><span class="cp-head__count">{{ text("cheat.peopleCount", {count: drawn.length}) }}</span><button v-if="props.wholeBook || props.data.main.length > 0" type="button" class="cp-head__act nb-ui-focus-ring" data-cheat-whole-book :aria-pressed="props.wholeBook" @click="emit('update:wholeBook', !props.wholeBook)">{{ text(props.wholeBook ? "cheat.onlyChapter" : "cheat.wholeBook") }}</button></h3>
-                <div class="cpp-map__draw"><RelationMap :people="drawn.map(personOf)" :relations="relations" :person="props.actor" :pair="pair" @person="(id) => emit('update:actor', props.actor === id ? null : id)" @pair="togglePair" /></div>
+                <div class="cpp-map__draw"><div ref="mapInner" class="cpp-swap"><Transition name="cp-swap"><div :key="drawnKey" class="cpp-map__sheet"><RelationMap :people="drawn.map(personOf)" :relations="relations" :person="props.actor" :pair="pair" @person="(id) => emit('update:actor', props.actor === id ? null : id)" @pair="togglePair" /></div></Transition></div></div>
                 <Transition name="nb-ui-expand">
                     <div v-if="pair !== null" class="nb-ui-expand"><div>
                         <div class="cpp-pair" data-cheat-pair>
@@ -118,23 +145,25 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 
             <section v-if="matrix.rows.length > 0" class="cpp-matrix cp-card">
                 <h3 class="cp-head"><span>{{ text("cheat.whoKnows") }}</span><span class="cp-head__count">{{ matrix.rows.length + matrix.more }}</span><span class="cpp-when" data-cheat-knowing-when>{{ text("cheat.asOfStart") }}</span></h3>
-                <table :aria-label="text('cheat.whoKnows')" data-cheat-matrix>
-                    <thead><tr><th scope="col">{{ text("cheat.secret") }}</th><th scope="col">{{ text("cheat.reader") }}</th><th v-for="id in columns" :key="id" scope="col" class="cpp-matrix__who" :style="hueOf(id)" :title="personOf(id).name" :aria-label="personOf(id).name">{{ personOf(id).seal }}</th></tr></thead>
-                    <tbody>
-                        <template v-for="row in matrix.rows" :key="row.point">
-                            <tr class="cpp-matrix__row" :data-cheat-secret="row.point" :data-redline="row.redline ? '' : undefined" @click="opened = opened === row.point ? null : row.point">
-                                <td><button type="button" class="cpp-matrix__name nb-ui-focus-ring" :aria-expanded="opened === row.point" @click.stop="opened = opened === row.point ? null : row.point"><span v-if="row.topSecret || row.redline" class="i-lucide-lock" role="img" :aria-label="text(row.redline ? 'cheat.stageRedline' : 'secrecy.topSecret')" :title="text(row.redline ? 'cheat.stageRedline' : 'secrecy.topSecret')" />{{ row.name }}</button></td>
-                                <td v-for="cell in [{person: '', degree: row.reader}, ...row.cells]" :key="cell.person"><span class="cpp-dot" role="img" :data-degree="cell.degree" :aria-label="text(DEGREE[cell.degree])" :title="text(DEGREE[cell.degree])" /></td>
-                            </tr>
-                            <tr v-if="opened === row.point" class="cpp-matrix__more"><td :colspan="2 + columns.length">
-                                <p v-for="cell in row.cells.filter((item) => item.belief !== null)" :key="cell.person" class="cpp-belief" data-cheat-belief>{{ text("cheat.believes", {name: personOf(cell.person).name, belief: cell.belief!}) }}</p>
-                                <button type="button" class="cpp-matrix__open nb-ui-focus-ring" @click="emit('open-entry', row.point)">{{ text("cheat.openEntry") }}</button>
-                            </td></tr>
-                        </template>
-                    </tbody>
-                </table>
-                <p v-if="matrix.more > 0" class="cpp-matrix__rest" data-cheat-matrix-more>{{ text("cheat.moreSecrets", {count: matrix.more}) }}</p>
-                <p class="cpp-legend"><span v-for="degree in LEGEND" :key="degree"><i class="cpp-dot" :data-degree="degree" aria-hidden="true" />{{ text(DEGREE[degree]) }}</span></p>
+                <div ref="matrixInner" class="cpp-swap">
+                    <Transition name="cp-swap"><table :key="columnsKey" :aria-label="text('cheat.whoKnows')" data-cheat-matrix>
+                        <thead><tr><th scope="col">{{ text("cheat.secret") }}</th><th scope="col">{{ text("cheat.reader") }}</th><th v-for="id in columns" :key="id" scope="col" class="cpp-matrix__who" :style="hueOf(id)" :title="personOf(id).name" :aria-label="personOf(id).name">{{ personOf(id).seal }}</th></tr></thead>
+                        <tbody>
+                            <template v-for="row in matrix.rows" :key="row.point">
+                                <tr class="cpp-matrix__row" :data-cheat-secret="row.point" :data-redline="row.redline ? '' : undefined" @click="opened = opened === row.point ? null : row.point">
+                                    <td><button type="button" class="cpp-matrix__name nb-ui-focus-ring" :aria-expanded="opened === row.point" @click.stop="opened = opened === row.point ? null : row.point"><span v-if="row.topSecret || row.redline" class="i-lucide-lock" role="img" :aria-label="text(row.redline ? 'cheat.stageRedline' : 'secrecy.topSecret')" :title="text(row.redline ? 'cheat.stageRedline' : 'secrecy.topSecret')" />{{ row.name }}</button></td>
+                                    <td v-for="cell in [{person: '', degree: row.reader}, ...row.cells]" :key="cell.person"><span class="cpp-dot" role="img" :data-degree="cell.degree" :aria-label="text(DEGREE[cell.degree])" :title="text(DEGREE[cell.degree])" /></td>
+                                </tr>
+                                <tr class="cpp-matrix__more" :aria-hidden="opened === row.point ? undefined : true"><td :colspan="2 + columns.length"><Transition name="nb-ui-expand"><div v-if="opened === row.point" class="nb-ui-expand"><div><div class="cpp-matrix__detail">
+                                    <p v-for="cell in row.cells.filter((item) => item.belief !== null)" :key="cell.person" class="cpp-belief" data-cheat-belief>{{ text("cheat.believes", {name: personOf(cell.person).name, belief: cell.belief!}) }}</p>
+                                    <button type="button" class="cpp-matrix__open nb-ui-focus-ring" @click="emit('open-entry', row.point)">{{ text("cheat.openEntry") }}</button>
+                                </div></div></div></Transition></td></tr>
+                            </template>
+                        </tbody>
+                    </table></Transition>
+                    <p v-if="matrix.more > 0" class="cpp-matrix__rest" data-cheat-matrix-more>{{ text("cheat.moreSecrets", {count: matrix.more}) }}</p>
+                    <p class="cpp-legend"><span v-for="degree in LEGEND" :key="degree"><i class="cpp-dot" :data-degree="degree" aria-hidden="true" />{{ text(DEGREE[degree]) }}</span></p>
+                </div>
             </section>
 
             <div ref="actors" class="cpp-actors" role="group" :aria-label="text('hub.actor.label')">
@@ -146,15 +175,17 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
                 <span ref="actorHover" class="nb-ui-hover-slide" aria-hidden="true" />
             </div>
 
-            <section v-for="card in cards" :key="card.id" class="cpp-card cp-card" :data-cheat-person-card="card.id">
-                <h4 class="cpp-card__head"><span class="cp-seal cpp-card__seal" :style="hueOf(card.id)" aria-hidden="true">{{ personOf(card.id).seal }}</span><b>{{ personOf(card.id).name }}</b><button type="button" class="cpp-card__go nb-ui-focus-ring" @click="emit('open-entry', card.id)"><span class="i-lucide-external-link" aria-hidden="true" />{{ text("cheat.openEntry") }}</button></h4>
-                <ul v-if="card.goals.length > 0" class="cpp-goals">
-                    <li v-for="goal in card.goals" :key="goal.id" :data-status="goal.status" data-cheat-goal><i aria-hidden="true" /><span class="cpp-goals__name">{{ goal.name }}</span><span class="cpp-goals__tag" :data-clash="goal.conflictWith === null ? undefined : ''">{{ goal.conflictWith === null ? text(GOAL[goal.status]) : text("cheat.clashWith", {name: goal.conflictWith}) }}</span></li>
-                </ul>
-                <p v-else class="cp-none">{{ text("cheat.noGoals") }}</p>
-                <p v-for="mistake in card.mistakes" :key="mistake.point" class="cpp-belief" data-cheat-misbelief>{{ text("cheat.mistaken", {belief: mistake.belief}) }}</p>
-                <button v-if="props.itemsOf(card.id) > 0" type="button" class="cpp-card__items nb-ui-focus-ring" data-cheat-his-items @click="emit('show-items', card.id)">{{ text("cheat.hisItems", {count: props.itemsOf(card.id)}) }}<span class="i-lucide-arrow-right" aria-hidden="true" /></button>
-            </section>
+            <TransitionGroup :css="false" v-bind="ROW_MOTION">
+                <section v-for="card in cards" :key="card.id" class="cpp-card cp-card" :data-cheat-person-card="card.id">
+                    <h4 class="cpp-card__head"><span class="cp-seal cpp-card__seal" :style="hueOf(card.id)" aria-hidden="true">{{ personOf(card.id).seal }}</span><b>{{ personOf(card.id).name }}</b><button type="button" class="cpp-card__go nb-ui-focus-ring" @click="emit('open-entry', card.id)"><span class="i-lucide-external-link" aria-hidden="true" />{{ text("cheat.openEntry") }}</button></h4>
+                    <ul v-if="card.goals.length > 0" class="cpp-goals">
+                        <li v-for="goal in card.goals" :key="goal.id" :data-status="goal.status" data-cheat-goal><i aria-hidden="true" /><span class="cpp-goals__name">{{ goal.name }}</span><span class="cpp-goals__tag" :data-clash="goal.conflictWith === null ? undefined : ''">{{ goal.conflictWith === null ? text(GOAL[goal.status]) : text("cheat.clashWith", {name: goal.conflictWith}) }}</span></li>
+                    </ul>
+                    <p v-else class="cp-none">{{ text("cheat.noGoals") }}</p>
+                    <p v-for="mistake in card.mistakes" :key="mistake.point" class="cpp-belief" data-cheat-misbelief>{{ text("cheat.mistaken", {belief: mistake.belief}) }}</p>
+                    <button v-if="props.itemsOf(card.id) > 0" type="button" class="cpp-card__items nb-ui-focus-ring" data-cheat-his-items @click="emit('show-items', card.id)">{{ text("cheat.hisItems", {count: props.itemsOf(card.id)}) }}<span class="i-lucide-arrow-right" aria-hidden="true" /></button>
+                </section>
+            </TransitionGroup>
         </template>
     </div>
 </template>
@@ -168,6 +199,14 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 .cpp-matrix,
 .cpp-list {
     overflow: hidden;
+}
+
+/* 换人时旧的浮着淡出：图和表各在自己这一格里，不跟着整页挪。 */
+.cpp-swap {
+    --cp-dx: 0;
+    --cp-dy: 0;
+    --cp-scrolled: 0;
+    position: relative;
 }
 
 .cpp-map__draw {
@@ -291,8 +330,12 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 }
 
 .cpp-matrix tr.cpp-matrix__more td {
-    padding: 0 14px 7px;
+    padding: 0;
     border-top: 0;
+}
+
+.cpp-matrix__detail {
+    padding: 0 14px 7px;
 }
 
 .cpp-matrix__open {
@@ -388,7 +431,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     flex-wrap: wrap;
     align-items: center;
     gap: 2px;
-    margin-block: 12px 8px;
+    margin-block: 12px 10px;
     isolation: isolate;
 }
 

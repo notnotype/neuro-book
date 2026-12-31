@@ -6,6 +6,7 @@ import type {AuthorDecisionItem} from "../../../core/author/decisions";
 import {SEED_STEPS} from "../../beats/chapter-seeds";
 import type {SeedRow, SilentSeed} from "../../beats/chapter-seeds";
 import type {ReadPhase, SeedReads} from "../../beats/chapter-plot-reads";
+import {ROW_MOTION} from "../../beats/pane-motion";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
 
@@ -81,7 +82,7 @@ const waiting = computed(() => props.decisions.length + (props.data?.guards.leng
 </script>
 
 <template>
-    <div class="csp cp-scope" data-cheat-seeds>
+    <div class="csp cp-stack cp-scope" data-cheat-seeds>
         <template v-if="props.wants !== null">
             <section class="cp-card">
                 <h3 class="cp-head"><span>{{ text("cheat.wants") }}</span><template v-if="editing"><button type="button" class="cp-head__act nb-ui-focus-ring" data-quiet @click="editing = false">{{ text("cheat.addBeatCancel") }}</button><button type="button" class="cp-head__act nb-ui-focus-ring" :disabled="saving" data-cheat-wants-save @click="save">{{ text("cheat.save") }}</button></template><button v-else type="button" class="cp-head__act nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-wants-edit @click="edit">{{ text(props.wants === "" ? "cheat.wantsWrite" : "cheat.edit") }}</button></h3>
@@ -96,18 +97,21 @@ const waiting = computed(() => props.decisions.length + (props.data?.guards.leng
             </section>
         </template>
 
-        <p v-if="props.data === null" class="cp-none csp-wait" role="status" :aria-busy="props.phase === 'reading'">{{ text(props.phase === "failed" ? "cheat.readFailed" : "page.loading") }}</p>
+        <p v-if="props.data === null && props.phase === 'failed'" class="cp-none csp-wait" role="status">{{ text("cheat.readFailed") }}</p>
+        <div v-else-if="props.data === null" class="cp-wait cp-stack" role="status" aria-busy="true"><span class="sr-only">{{ text("page.loading") }}</span><div class="cp-card" aria-hidden="true" /><div class="cp-card" aria-hidden="true" /></div>
         <template v-else>
             <section class="cp-card">
                 <h3 class="cp-head"><span>{{ text("cheat.seedsHere") }}</span><span class="cp-head__count">{{ props.data.seeds.here.length }}</span><button v-if="total > props.data.seeds.here.length" type="button" class="cp-head__act nb-ui-focus-ring" :aria-pressed="all" data-cheat-all-seeds @click="all = !all">{{ all ? text("cheat.onlyChapter") : text("cheat.allSeeds", {count: total}) }}</button></h3>
                 <div v-if="props.data.seeds.here.length === 0" class="cp-row"><p class="cp-none" data-cheat-no-foreshadow>{{ text("cheat.noForeshadow") }}</p></div>
-                <div v-for="row in rows" :key="row.id" class="cp-row" :data-cheat-seed="row.id">
-                    <p class="csp-top"><b>{{ row.name }}</b><span class="csp-badge" :data-tone="badge(row).tone">{{ badge(row).label }}</span><button type="button" class="csp-go nb-ui-focus-ring" @click="emit('open-ledger')">{{ text("cheat.ledgerShort") }}</button></p>
-                    <p class="csp-track">
-                        <template v-for="(step, nth) in SEED_STEPS" :key="step"><i v-if="nth > 0" class="csp-track__line" :data-done="row.steps[SEED_STEPS[nth - 1]!]?.written ? '' : undefined" aria-hidden="true" /><span class="csp-step" :data-state="row.steps[step] === null ? undefined : row.steps[step]!.written ? 'done' : 'plan'"><i aria-hidden="true" />{{ row.steps[step] === null ? text(STEP[step]) : text("cheat.stepAt", {step: text(STEP[step]), index: props.chapterNo(row.steps[step]!.chapter)}) }}<span v-if="row.steps[step] !== null" class="sr-only">{{ text(row.steps[step]!.written ? "cheat.statusWritten" : "cheat.statusPlanned") }}</span></span></template>
-                    </p>
-                    <p v-if="row.note !== null" class="csp-note">{{ row.note }}</p>
-                </div>
+                <TransitionGroup :css="false" v-bind="ROW_MOTION">
+                    <div v-for="row in rows" :key="row.id" class="cp-row" :data-cheat-seed="row.id">
+                        <p class="csp-top"><b>{{ row.name }}</b><span class="csp-badge" :data-tone="badge(row).tone">{{ badge(row).label }}</span><button type="button" class="csp-go nb-ui-focus-ring" @click="emit('open-ledger')">{{ text("cheat.ledgerShort") }}</button></p>
+                        <p class="csp-track">
+                            <template v-for="(step, nth) in SEED_STEPS" :key="step"><i v-if="nth > 0" class="csp-track__line" :data-done="row.steps[SEED_STEPS[nth - 1]!]?.written ? '' : undefined" aria-hidden="true" /><span class="csp-step" :data-state="row.steps[step] === null ? undefined : row.steps[step]!.written ? 'done' : 'plan'"><i aria-hidden="true" />{{ row.steps[step] === null ? text(STEP[step]) : text("cheat.stepAt", {step: text(STEP[step]), index: props.chapterNo(row.steps[step]!.chapter)}) }}<span v-if="row.steps[step] !== null" class="sr-only">{{ text(row.steps[step]!.written ? "cheat.statusWritten" : "cheat.statusPlanned") }}</span></span></template>
+                        </p>
+                        <p v-if="row.note !== null" class="csp-note">{{ row.note }}</p>
+                    </div>
+                </TransitionGroup>
             </section>
 
             <section v-if="props.data.seeds.silent.length > 0" class="cp-card">
