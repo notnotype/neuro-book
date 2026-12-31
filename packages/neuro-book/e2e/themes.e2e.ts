@@ -589,7 +589,7 @@ test.describe("可读性", () => {
                     report.push(`${title} ${appearance} ${selector}: ${result.worst.toFixed(2)}`);
                     expect(result.worst, selector).toBeGreaterThanOrEqual(4.5);
                 };
-                for (const selector of ["[data-welcome-title]", "[data-welcome-stats]", ".welcome-page__description", "[data-welcome-shelf]", "[data-activity-item=\"nbook.settings\"]", "[data-explorer-row=\"project://notes\"] [data-explorer-label]", "[data-status-project]", "[data-titlebar-menu-entry]"]) await check(selector);
+                for (const selector of ["[data-welcome-title]", "[data-welcome-stats]", ".welcome-page__description", "[data-welcome-shelf]", "[data-titlebar-settings]", "[data-explorer-row=\"project://notes\"] [data-explorer-label]", "[data-status-project]", "[data-titlebar-menu-entry]"]) await check(selector);
                 await openFile(page, "contrast.md");
                 await expect(prose(page)).toBeVisible();
                 // 展开融合单行工具条以同时核验面包屑文字对比度。
@@ -636,7 +636,7 @@ test.describe("可读性", () => {
             };
             // 正向对照：欢迎页的字落在场景图上，底色不止一种。
             expect((await check("[data-welcome-title]")).distinct).toBeGreaterThan(20);
-            for (const selector of ["[data-welcome-stats]", ".welcome-page__description", "[data-welcome-shelf]", "[data-activity-item=\"nbook.settings\"]", "[data-explorer-row=\"project://notes\"] [data-explorer-label]", "[data-status-project]", "[data-titlebar-menu-entry]"]) await check(selector);
+            for (const selector of ["[data-welcome-stats]", ".welcome-page__description", "[data-welcome-shelf]", "[data-titlebar-settings]", "[data-explorer-row=\"project://notes\"] [data-explorer-label]", "[data-status-project]", "[data-titlebar-menu-entry]"]) await check(selector);
             await openFile(page, "contrast.md");
             await expect(prose(page)).toBeVisible();
             for (const selector of ["[data-editor-group-active] [data-editor-prose] p", "[data-editor-group-active] [data-editor-prose] blockquote p", "[data-editor-group-active] [data-editor-prose] a", "[data-editor-group-active] [data-editor-prose] mark", "[data-editor-breadcrumbs] .editor-crumbs__segment"]) await check(selector);

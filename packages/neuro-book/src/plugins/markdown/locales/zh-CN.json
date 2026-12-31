@@ -27,11 +27,31 @@
         "region": "改稿要求",
         "regionInsert": "续写要求",
         "rewrite": "改写",
-        "expand": "扩写",
-        "tone": "换语气",
+        "presets": "预设",
+        "preset": {
+            "expand": {
+                "name": "扩写",
+                "text": "写得更展开，补上动作、神态与感官，情节不变"
+            },
+            "shorter": {
+                "name": "短一点",
+                "text": "删掉多余修饰与解释，句子收短，节奏更紧"
+            },
+            "plain": {
+                "name": "去 AI 味",
+                "text": "去掉书面腔、排比和总结句，换成具体动作与日常口吻"
+            },
+            "colder": {
+                "name": "冷一点",
+                "text": "压低情绪温度，克制留白，不直接点破心理"
+            },
+            "tone": {
+                "name": "换语气",
+                "text": "换一种语气："
+            },
+            "needsWords": "补词"
+        },
         "handoff": "转交写作搭子",
-        "expandPreset": "写得更展开，补上动作、神态与感官，情节不变",
-        "tonePreset": "换一种语气：",
         "placeholder": "想怎么改这一段，回车生成",
         "placeholderInsert": "接下来写什么，回车开始",
         "placeholderBeat": "这一拍有什么要求，回车开始",
@@ -39,12 +59,6 @@
         "generateInsert": "开始写",
         "cancel": "取消",
         "stop": "停下",
-        "contexts": "写的时候带上",
-        "context": {
-            "beats": "本章拍卡",
-            "knowing": "人物知情",
-            "foreshadows": "伏笔"
-        },
         "caution": "留意：{{text}}",
         "tooLong": "一次最多改 {{count}} 字，少选一些再试",
         "writing": "正在写",
@@ -106,7 +120,6 @@
             "provider": "模型这次没写出来，再试一次"
         },
         "moreWays": "更多改写方式",
-        "contextsCount": "参考 {{count}}",
         "byPlan": "按本章安排改写",
         "byPlanInsert": "接着往下写",
         "statKept": "已保留原文",

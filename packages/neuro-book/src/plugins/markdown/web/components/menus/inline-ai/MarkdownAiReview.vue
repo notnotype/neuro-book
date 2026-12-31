@@ -33,7 +33,6 @@ const props = defineProps<{
     length: number;
     cut: boolean;
     failure: InlineFailure | null;
-    handoff: boolean;
 }>();
 const emit = defineEmits<{
     (event: "stop"): void;
@@ -44,7 +43,6 @@ const emit = defineEmits<{
     (event: "step", by: 1 | -1): void;
     /** 改一处的取舍；`accepted` 为假是保留原文。 */
     (event: "decide", hunk: number, accepted: boolean): void;
-    (event: "handoff"): void;
     (event: "settings", failure: InlineFailure): void;
 }>();
 
@@ -83,8 +81,18 @@ watch(() => props.streaming, async (streaming) => {
     await nextTick();
     if (mine) grab(streaming);
 }, {flush: "pre"});
+/** 替作者放过去的焦点不画圈（`data-quiet-focus`）：框刚变成结果，圈看着像已经按下。按了任何键或焦点走开就撤，键盘走回来照常画。 */
 function grab(streaming: boolean): void {
-    root.value?.querySelector<HTMLElement>(streaming ? "[data-inline-ai-stop]" : "[data-inline-ai-accept]:not(:disabled)")?.focus({preventScroll: true});
+    const button = root.value?.querySelector<HTMLElement>(streaming ? "[data-inline-ai-stop]" : "[data-inline-ai-accept]:not(:disabled)");
+    if (button == null) return;
+    const done = new AbortController();
+    const loud = (): void => {
+        button.removeAttribute("data-quiet-focus");
+        done.abort();
+    };
+    button.setAttribute("data-quiet-focus", "");
+    for (const name of ["keydown", "blur"]) button.addEventListener(name, loud, {signal: done.signal});
+    button.focus({preventScroll: true});
 }
 // 从写要求的那一张换过来：输入框随它没了，焦点接到“停下”。
 onMounted(() => {
@@ -167,7 +175,6 @@ function send(): void {
                     <IconButton size="xs" icon-class="i-lucide-chevron-right" :title="text('ai.next')" :aria-label="text('ai.next')" :disabled="props.version >= props.versions" @click="emit('step', 1)" />
                 </div>
                 <div class="markdown-ai-review__actions">
-                    <IconButton v-if="props.handoff" size="sm" icon-class="i-lucide-message-circle" :title="text('ai.handoff')" :aria-label="text('ai.handoff')" data-inline-ai-handoff @click="emit('handoff')" />
                     <Button size="sm" variant="ghost" data-inline-ai-reject @click="emit('reject')">{{ text("ai.reject") }}</Button>
                     <Button size="sm" variant="secondary" data-inline-ai-again @click="emit('again')">{{ text("ai.again") }}</Button>
                     <Button size="sm" variant="primary" :disabled="!acceptable" data-inline-ai-accept @click="emit('accept')">{{ text("ai.accept") }}</Button>
@@ -179,6 +186,10 @@ function send(): void {
 </template>
 
 <style scoped>
+.markdown-ai-review :deep([data-quiet-focus]) {
+    outline-color: transparent !important;
+}
+
 .markdown-ai-review {
     display: flex;
     min-height: 0;

@@ -1,6 +1,6 @@
 /**
  * 写前简报与章节体检在真实 Chrome 与生产构建上的验收（docs/specs/plot/author-ui.md 输出 25、26）：没有模型时体检写明原因并能去设置；
- * 有模型时（本机假端点）从“本章剧情”生成简报、跑体检、看到发现与原句，硫酸纸上是同一份结果，改了正文结果过期。
+ * 有模型时（本机假端点）从“本章剧情”生成简报、跑体检、看到发现与原句，写作提醒上是同一份结果，改了正文结果过期。
  */
 
 import {execFile} from "node:child_process";
@@ -134,7 +134,7 @@ test("没有模型：简报照样能拼，体检写明原因、不报错，“�
     await expect(page.locator("[data-settings-window]")).toBeVisible();
 });
 
-test("生成简报、复制全文、跑体检看到发现与原句；硫酸纸上是同一份；改了正文结果过期", async ({page}) => {
+test("生成简报、复制全文、跑体检看到发现与原句；写作提醒上是同一份；改了正文结果过期", async ({page}) => {
     const {brief, check} = await openChapterTwo(page, wired);
 
     await brief.locator("[data-brief-generate]").click();
@@ -175,7 +175,7 @@ test("生成简报、复制全文、跑体检看到发现与原句；硫酸纸�
     await expect(check.locator("[data-check-usage]")).toContainText("调用");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
 
-    // 写作景的硫酸纸：同一章、同一份结果。
+    // 写作景的写作提醒：同一章、同一份结果。
     await page.locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
     await page.getByRole("tab", {name: "用钱说话"}).first().click();
     await page.locator('[data-titlebar-scene-action="vellum"]').click();

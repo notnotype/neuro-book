@@ -1444,6 +1444,36 @@ describe("章内查找与替换", () => {
         expect((await press(editor.view.dom, "Escape")).defaultPrevented).toBe(true);
         expect(editor.view.dom.querySelector(".nb-markdown-find")).toBeNull();
     });
+
+    it("输出 81：带 glow 时只滚动加一次柔光，不选中、不点亮查找；光淡完或正文改动后撤掉", async () => {
+        // happy-dom 不排版：给 Range 一行的框，柔光才有得画。
+        const original = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
+        Object.defineProperty(Range.prototype, "getClientRects", {configurable: true, value: () => [new DOMRect(40, 100, 60, 20)]});
+        cleanups.push(() => {
+            if (original === undefined) Reflect.deleteProperty(Range.prototype, "getClientRects");
+            else Object.defineProperty(Range.prototype, "getClientRects", original);
+        });
+        const raw = "雾起了，灯塔亮了。\n";
+        const {editor, handle, wrapper} = await opened(raw);
+        const at = raw.indexOf("灯塔");
+        const reveal = async (): Promise<void> => {
+            handle.revealHit?.({rawStart: at, rawEnd: at + 2, matchedText: "灯塔", matchCase: false, glow: true});
+            await nextTick();
+        };
+        await reveal();
+        expect(editor.state.selection.empty).toBe(true);
+        expect(editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.from + 2)).toBe("灯塔");
+        expect(editor.view.dom.querySelector(".nb-markdown-find")).toBeNull();
+        expect(wrapper.findAll("[data-reveal-glow] > span")).toHaveLength(1);
+        await wrapper.find("[data-reveal-glow]").trigger("animationend");
+        expect(wrapper.find("[data-reveal-glow]").exists()).toBe(false);
+
+        await reveal();
+        expect(wrapper.find("[data-reveal-glow]").exists()).toBe(true);
+        editor.commands.insertContentAt(1, "晨");
+        await nextTick();
+        expect(wrapper.find("[data-reveal-glow]").exists()).toBe(false);
+    });
 });
 
 describe("MarkdownControl：空白文档与空白章节占位", () => {

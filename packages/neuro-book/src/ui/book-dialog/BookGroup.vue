@@ -34,6 +34,10 @@ defineSlots<{
     margin-top: 16px;
 }
 
+.book-group:first-child {
+    margin-top: 2px;
+}
+
 .book-group__head {
     display: flex;
     align-items: baseline;
@@ -47,7 +51,7 @@ defineSlots<{
     color: var(--text-secondary);
     font-size: 12.5px;
     font-weight: var(--weight-strong);
-    line-height: 19px;
+    line-height: 1.5;
     user-select: none;
 }
 

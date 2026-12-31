@@ -204,5 +204,66 @@
             "want": "最想要：{{text}}",
             "secret": "不肯说：{{text}}"
         }
+    },
+    "bookPact": {
+        "title": "开书契约",
+        "openAndEdit": "查看与编辑 ›",
+        "made": "已立",
+        "unmade": "未立",
+        "undecided": "未定",
+        "unfilled": "尚未填写",
+        "noPremise": "尚未写下一句话梗概",
+        "brief": {
+            "tone": "题材基调",
+            "hero": "主角所求",
+            "foe": "主要阻力"
+        },
+        "none": {
+            "title": "尚未立下开书契约",
+            "hint": "记下主角要什么、谁在挡路、失败会失去什么，随时可改",
+            "start": "现在立契约"
+        },
+        "blank": {
+            "title": "《{{title}}》还没有开书契约",
+            "hint": "写下一句话梗概、基调、主角与所求、谁在挡路，以及失败会失去什么。立好之后随时可以在这里查看和修改。",
+            "start": "开始立契约"
+        },
+        "core": "核心契约",
+        "coreNote": "点击任意一行直接修改",
+        "by": "开书时与星璃定下，同步存为《{{title}}》的设定底稿",
+        "fields": {
+            "premise": "一句话",
+            "tone": "题材与基调",
+            "hero": "主角与所求",
+            "foe": "谁在挡路",
+            "stakes": "失败会失去什么"
+        },
+        "edit": "编辑{{label}}",
+        "fill": "点击填写",
+        "genre": "题材",
+        "genreHint": "题材，如现代都市",
+        "keywords": "基调关键词",
+        "keywordsHint": "基调关键词，用顿号分隔",
+        "rules": "世界规矩与代价",
+        "noRules": "还没有记录世界规矩与代价",
+        "addRule": "+ 添加规矩",
+        "newRule": "新规矩",
+        "editRule": "编辑规矩",
+        "ruleName": "规矩名称",
+        "ruleNameHint": "规矩名称，例如：认知滤镜",
+        "ruleText": "规矩内容",
+        "ruleCost": "代价",
+        "ruleCostHint": "代价（选填）",
+        "cancel": "取消",
+        "save": "保存",
+        "remove": "删除",
+        "failed": "没读到这本书的开书契约。",
+        "retry": "再试一次",
+        "notSaved": "没有保存，再试一次。",
+        "conflict": "别处刚改过这一处。再点一次保存会换成你写的。",
+        "revision": {
+            "start": "立下开书契约",
+            "edit": "改开书契约"
+        }
     }
 }

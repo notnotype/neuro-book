@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 选区菜单与改写框那一块浮层，连同刚采纳后的撤回条（同名 .md）。 */
 import type {Editor} from "@tiptap/core";
-import {computed, onBeforeUnmount, ref, toRef, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, toRef, useTemplateRef, watch} from "vue";
 
 import type {EditorMenus} from "nbook/plugins/editor/shared/contracts";
 import type {InlineAiService, InlineChapter, InlineFailure} from "nbook/plugins/inline-ai/shared/contracts";
@@ -16,6 +16,8 @@ import type {InlineAiAction} from "./entries";
 import MarkdownAiPrompt from "./MarkdownAiPrompt.vue";
 import MarkdownAiReview from "./MarkdownAiReview.vue";
 import MarkdownAiUndo from "./MarkdownAiUndo.vue";
+import {INLINE_PRESETS, isInlinePreset} from "./presets";
+import type {InlinePresetId} from "./presets";
 import {createInlineAiSession} from "./session";
 import type {OpenInline} from "./session";
 
@@ -49,8 +51,9 @@ defineSlots<{menu?: (props: {room: number}) => unknown}>();
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 
 const session = createInlineAiSession({editor: () => props.editor, service: props.service, chapter: toRef(props, "chapter")});
-const {phase, task, beat, instruction, contexts, caution, failure, tooLong, view, applied, current, version, versions} = session;
-const contextsOpen = ref(false);
+const {phase, task, beat, instruction, failure, tooLong, view, applied, current, version, versions} = session;
+/** 改写框里的预设清单开着没有。 */
+const presetsOpen = ref(false);
 
 /**
  * 上下都放不下、稿面被滚开了时，滚之前停在哪：不要了就滚回去；作者自己滚过（滚轮、触摸、拖滚动条、翻页键）就留在他看的地方。
@@ -61,7 +64,7 @@ let origin: number | null = null;
 let accepting = false;
 const active = computed(() => phase.value !== "idle");
 watch(active, (now) => {
-    contextsOpen.value = false;
+    presetsOpen.value = false;
     origin = null;
     emit("active", now);
     if (!now) emit("done", accepting);
@@ -94,7 +97,6 @@ watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanu
 const kind = computed(() => (task.value === "rewrite" ? "rewrite" as const : "insert" as const));
 const accepted = computed(() => view.value?.hunks.filter((hunk) => hunk.accepted).length ?? 0);
 const length = computed(() => [...(current.value?.text ?? "").replace(/\s+/gu, "")].length);
-const handoff = computed(() => props.menus.has(HANDOFF_COMMAND));
 
 // 换文档、变只读、改成纯手搓：这一次作废。控件在存下编辑状态之前已经收掉草稿，这里再收一次不改什么。
 watch(() => [props.binding, props.enabled] as const, () => {
@@ -108,7 +110,7 @@ const promptCard = useTemplateRef<InstanceType<typeof MarkdownAiPrompt>>("prompt
 const mode = computed(() => (active.value ? "card" as const : props.menuOpen ? "menu" as const : null));
 const target = computed(() => (view.value === null ? null : {from: view.value.from, to: view.value.to}));
 /** 改写框此刻是哪一副样子：变了就从现在的大小变形过去。边写边长、打字折行不在里面，当即到位。 */
-const face = computed(() => [phase.value, contextsOpen.value, failure.value, caution.value !== null, version.value].join());
+const face = computed(() => [phase.value, presetsOpen.value, failure.value, version.value].join());
 
 /**
  * 同步聚焦：退回选区菜单的那一刻菜单要认得出焦点已在正文，两块才是同一块在变形。编辑器自带的 `focus` 命令晚一帧，中间会先收起再出现。
@@ -145,11 +147,16 @@ function undo(): void {
     session.undo();
     focusBody();
 }
-/** 只把这一章作为引用放进写作搭子的输入框，说什么、发不发由作者决定。写好的要求跟着一起交过去；选区菜单直接转交时没有要求。 */
+/** 只把这一章作为引用放进写作搭子的输入框，说什么、发不发由作者决定。 */
 function toCompanion(): void {
-    const typed = phase.value === "idle" ? "" : instruction.value.trim();
-    discard();
-    if (props.address !== null) props.menus.execute(HANDOFF_COMMAND, {addresses: [props.address], ...(typed === "" ? {} : {text: typed})});
+    if (props.address !== null) props.menus.execute(HANDOFF_COMMAND, {addresses: [props.address]});
+}
+/** 点了一条预设：话说全了的直接生成；要补几个字的只填进输入框，光标停在末尾。写不成时话留在框里，原因照常写在下面。 */
+function applyPreset(id: InlinePresetId): void {
+    presetsOpen.value = false;
+    instruction.value = text(`ai.preset.${id}.text`);
+    if (INLINE_PRESETS.some((preset) => preset.id === id && preset.completes)) void nextTick(() => promptCard.value?.focus());
+    else void session.generate();
 }
 function openSettings(reason: InlineFailure): void {
     props.menus.execute(OPEN_SETTINGS_COMMAND, {section: reason === "unconfigured" ? ROLES_SECTION : PROVIDERS_SECTION});
@@ -158,7 +165,10 @@ function openSettings(reason: InlineFailure): void {
 function onCardKeydown(event: KeyboardEvent): void {
     if (event.isComposing) return;
     if (event.key === "Escape") {
-        if (phase.value === "streaming") session.stop();
+        if (presetsOpen.value) {
+            presetsOpen.value = false;
+            promptCard.value?.focus();
+        } else if (phase.value === "streaming") session.stop();
         else cancel();
     } else if (props.menus.keyMatches(INLINE_AI_KEY, event)) promptCard.value?.focus();
     else return;
@@ -179,7 +189,9 @@ defineExpose({
     /** 选区菜单里点了一项。 */
     act: (action: InlineAiAction): void => {
         if (action === "handoff") toCompanion();
-        else if (props.enabled) session.open({task: "rewrite", instruction: action === "expand" ? text("ai.expandPreset") : action === "tone" ? text("ai.tonePreset") : ""});
+        else if (!props.enabled) return;
+        else if (!isInlinePreset(action)) session.open({task: "rewrite"});
+        else session.open({task: "rewrite", instruction: text(`ai.preset.${action}.text`), start: !INLINE_PRESETS.some((preset) => preset.id === action && preset.completes)});
     },
 });
 </script>
@@ -193,18 +205,14 @@ defineExpose({
                     v-if="phase === 'prompt'"
                     ref="promptCard"
                     v-model:instruction="instruction"
-                    v-model:contexts-open="contextsOpen"
+                    v-model:presets-open="presetsOpen"
                     :task="task"
                     :beat="beat?.text ?? null"
-                    :contexts="contexts"
-                    :caution="caution"
                     :failure="failure"
                     :too-long="tooLong"
-                    :handoff="handoff"
                     @submit="session.generate()"
                     @cancel="cancel"
-                    @toggle="session.toggle"
-                    @handoff="toCompanion"
+                    @preset="applyPreset"
                     @settings="openSettings"
                 />
                 <MarkdownAiReview
@@ -221,7 +229,6 @@ defineExpose({
                     :length="length"
                     :cut="current?.cut ?? false"
                     :failure="failure"
-                    :handoff="handoff"
                     @stop="session.stop()"
                     @accept="accept"
                     @reject="cancel"
@@ -229,7 +236,6 @@ defineExpose({
                     @refine="session.generate"
                     @step="session.step"
                     @decide="session.decide"
-                    @handoff="toCompanion"
                     @settings="openSettings"
                 />
             </div>

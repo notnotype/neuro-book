@@ -10,6 +10,8 @@ import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {validateCalendar} from "@notnotype/nb-time";
 
+import {sniffCoverType} from "nbook/plugins/projects/shared/cover";
+
 import {BUILTIN_COMPONENTS} from "./shared/components";
 import {canonTemplateSections, SAMPLE_XINGXIA_SECTION_ID, WORLD_SECTION_ID} from "./backend/template-sections";
 import {createWorldHost} from "./backend/world-host";
@@ -86,12 +88,16 @@ describe("Spec projects 输出 31：world 段", () => {
 });
 
 describe("Spec projects 输出 33：sample-xingxia 段", () => {
-    it("写进已有身份文件的目录：正文三章、世界条目都在，身份文件原样保留", async () => {
+    it("写进已有身份文件的目录：正文三章、世界条目都在，封面与简介补上，书名、id 与作者填过的不动", async () => {
         const root = await freshProject();
-        const identity = await readFile(join(root, ".nbook", "project.json"), "utf8");
+        const identity = {...JSON.parse(await readFile(join(root, ".nbook", "project.json"), "utf8")) as Record<string, unknown>, color: "#b4376c"};
+        await writeFile(join(root, ".nbook", "project.json"), JSON.stringify(identity));
         await run(SAMPLE_XINGXIA_SECTION_ID, root, {});
 
-        expect(await readFile(join(root, ".nbook", "project.json"), "utf8")).toBe(identity);
+        const dressed = JSON.parse(await readFile(join(root, ".nbook", "project.json"), "utf8")) as Record<string, unknown>;
+        expect(dressed).toMatchObject(identity);
+        expect(dressed.description).toBeString();
+        expect(sniffCoverType(await readFile(join(root, String(dressed.cover))))).toBe("image/jpeg");
         const chapters = (await readdir(join(root, BINDER_DIR))).filter((name) => name.endsWith(".md"));
         expect(chapters.length).toBe(3);
         expect((await entryNames(root)).length).toBeGreaterThan(5);

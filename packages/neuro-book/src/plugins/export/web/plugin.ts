@@ -71,7 +71,7 @@ const OVERLAY_DECLARATION: OverlayDeclaration = {};
 
 /** 书籍信息窗口里的“导出作品”。 */
 export const EXPORT_BOOK_PAGE = "nbook.export.book-page";
-const BOOK_PAGE_DECLARATION: BookPageDeclaration = {title: exportText("bookPage.title"), icon: "i-lucide-download", group: "actions", order: 10};
+const BOOK_PAGE_DECLARATION: BookPageDeclaration = {title: exportText("bookPage.title"), icon: "i-lucide-book-down", group: "actions", order: 10};
 
 /** 控制器此刻的状态，对话框与书籍信息窗口里的那一页收同一组属性。 */
 const formProps = (controller: ExportController) => ({

@@ -13,7 +13,7 @@ import {TITLEBAR_BOOK_SELECTOR} from "nbook/plugins/workbench/shared/contracts";
 
 import type {BookPageHost} from "../../shared/book-pages";
 import {projectCoverUrl} from "../../shared/cover";
-import {FILES_PAGE, INFO_PAGE, NEW_BOOK_PAGE, PACT_PAGE} from "../book-info";
+import {FILES_PAGE, INFO_PAGE, NEW_BOOK_PAGE} from "../book-info";
 import type {BookInfo, BookPageEntry} from "../book-info";
 import {playBookPull} from "../book-pull";
 import {useProjectsText} from "../text";
@@ -49,12 +49,11 @@ const contributed = (entry: BookPageEntry): RailItem => {
     const summary = entry.handle.implementation().summary?.() ?? null;
     return {id: entry.id, title: port.t(entry.declaration.title), icon: entry.declaration.icon, badge: summary?.badge ?? "", accent: summary?.accent === true};
 };
-const own = (id: string, key: "info" | "pact" | "files" | "newBook", icon: string, blocked?: string): RailItem => ({
+const own = (id: string, key: "info" | "files" | "newBook", icon: string, blocked?: string): RailItem => ({
     id, title: text(`bookInfo.pages.${key}`), icon, badge: "", accent: false, ...(blocked === undefined ? {} : {blocked}),
 });
 const bookItems = computed<readonly RailItem[]>(() => [
     own(INFO_PAGE, "info", "i-lucide-book-open"),
-    own(PACT_PAGE, "pact", "i-lucide-scroll-text", text("bookInfo.pactLater")),
     ...model.pages.value.filter((entry) => entry.declaration.group === "book").map(contributed),
     own(FILES_PAGE, "files", "i-lucide-folder"),
 ]);
@@ -102,10 +101,12 @@ const pageComponent = computed(() => (entry.value !== null && loaded.value?.entr
 const host: BookPageHost = {
     projectId: model.projectId,
     title: model.title,
+    description: model.description,
     sub: computed(() => model.sub.value?.id ?? null),
     openSub: (id, title) => model.openSub(id, title),
     closeSub: () => model.closeSub(),
     draft: (value) => model.draft(value),
+    settle: (run) => model.settle(run),
     saved: () => model.flashSaved(),
     leave: (run) => model.leave(run),
     foot,
@@ -240,7 +241,7 @@ onBeforeUnmount(() => {
                         <component :is="pageComponent" v-else-if="pageComponent !== null" :key="current.id" :host="host" />
                         <p v-else-if="loadProblem !== ''" class="book-info__problem" role="alert">
                             {{ text('bookInfo.pageFailed') }}
-                            <Button size="xs" variant="secondary" @click="attempt += 1">{{ text('bookInfo.retry') }}</Button>
+                            <Button size="sm" variant="paper" @click="attempt += 1">{{ text('bookInfo.retry') }}</Button>
                         </p>
                     </div>
                 </div>
@@ -248,7 +249,7 @@ onBeforeUnmount(() => {
                 <div ref="guardBar" class="book-info__guard" :data-on="model.guard.value !== null ? '' : undefined" :inert="model.guard.value === null || undefined" role="alertdialog" :aria-label="text('bookInfo.guard.title', {label: guardLabel})" data-book-info-guard>
                     <span class="book-info__guard-text">{{ text('bookInfo.guard.title', {label: guardLabel}) }}</span>
                     <Button size="sm" variant="ghost" data-book-info-guard-discard @click="model.guardDiscard()">{{ text('bookInfo.guard.discard') }}</Button>
-                    <Button size="sm" :variant="model.guard.value?.canSave === false ? 'primary' : 'secondary'" :data-book-info-guard-primary="model.guard.value?.canSave === false ? '' : undefined" data-book-info-guard-stay @click="model.guardStay()">{{ text('bookInfo.guard.stay') }}</Button>
+                    <Button size="sm" :variant="model.guard.value?.canSave === false ? 'primary' : 'paper'" :data-book-info-guard-primary="model.guard.value?.canSave === false ? '' : undefined" data-book-info-guard-stay @click="model.guardStay()">{{ text('bookInfo.guard.stay') }}</Button>
                     <Button v-if="model.guard.value?.canSave !== false" size="sm" variant="primary" :loading="model.guard.value?.busy === true" data-book-info-guard-primary data-book-info-guard-save @click="model.guardSave()">{{ text('bookInfo.guard.save') }}</Button>
                 </div>
             </div>
@@ -282,7 +283,7 @@ onBeforeUnmount(() => {
     padding: 14px 10px 12px;
     overflow: hidden auto;
     border-inline-end: 1px solid color-mix(in srgb, var(--text-main) 7%, transparent);
-    background: var(--bg-main);
+    background: var(--book-info-rail);
     isolation: isolate;
     scrollbar-width: none;
 }
@@ -519,14 +520,62 @@ onBeforeUnmount(() => {
     opacity: 1;
 }
 
-/* 定位的参照：自己滚动的页（历法编辑）用绝对定位铺满它。 */
+/* 定位的参照：自己滚动的页（历法编辑）用绝对定位铺满它。各页里 `md` 的输入框都是 32px 高、圆角 8px、13.5px 的字。 */
 .book-info__body {
+    --control-h-md: 32px;
+    --radius-control: 8px;
+    --text-sm: 13.5px;
+    --control-px: 10px;
     position: relative;
     min-height: 0;
     flex: 1;
     padding: 2px 26px 24px;
     overflow: hidden auto;
     scrollbar-gutter: stable;
+}
+
+/* 几选一的小块：平的细边，选中的描强调色。比别处的浮起的样子轻，和这扇窗的纸卡放在一起不抢眼。 */
+.book-info__body :deep([role="radio"][data-option-key]) {
+    height: 29px;
+    padding: 0 10px;
+    border-color: color-mix(in srgb, var(--text-main) 15%, transparent);
+    border-radius: 7px;
+    background: transparent;
+    box-shadow: none;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.book-info__body :deep([role="radio"][data-option-key]:not(:disabled):hover) {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+}
+
+.book-info__body :deep([role="radio"][data-option-key][aria-checked="true"]) {
+    border-color: var(--accent-main);
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 0.5px var(--accent-main);
+    color: var(--accent-text);
+}
+
+/* 开关 36×21、球 17：和 13.5px 的行题配得上，比 `sm` 大一档。 */
+.book-info__body :deep([role="switch"]) {
+    width: 36px;
+    height: 21px;
+    padding: 1px;
+}
+
+.book-info__body :deep([role="switch"] > [data-state]) {
+    width: 17px;
+    height: 17px;
+}
+
+.book-info__body :deep([role="switch"] > [data-state="checked"]) {
+    translate: 15px 0;
+}
+
+.book-info__foot :deep(button),
+.book-info__guard > button {
+    padding-inline: 11px;
 }
 
 .book-info__body:has([data-book-page-fill]) {
@@ -541,6 +590,14 @@ onBeforeUnmount(() => {
     margin: 0;
     color: var(--text-secondary);
     font-size: 13px;
+}
+
+/* 这两条里的按钮比页面里的大一圈。 */
+.book-info__foot,
+.book-info__guard {
+    --control-h-sm: 30px;
+    --text-xs: 12.5px;
+    --radius-button-sm: 8px;
 }
 
 .book-info__foot {
@@ -559,6 +616,11 @@ onBeforeUnmount(() => {
 
 .book-info[data-guarded] .book-info__foot {
     visibility: hidden;
+}
+
+.book-info[data-guarded] .book-info__page :deep([data-book-page-actions]) {
+    opacity: 0.35;
+    pointer-events: none;
 }
 
 .book-info__guard {

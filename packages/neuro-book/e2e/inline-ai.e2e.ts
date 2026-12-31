@@ -144,6 +144,14 @@ test("Ctrl+K 仍是链接、Ctrl+J 是改稿；改写框浮着不挤正文、不
     const before = await lines(page);
     await expect(prompt.getByRole("textbox")).toBeFocused();
     expect(await selected(page)).toBe(ORIGINAL);
+    // 预设清单撑高浮层，正文照样不动；Escape 只收清单，焦点留在输入框。
+    await page.keyboard.press("ArrowDown");
+    await expect(prompt.locator("[data-inline-ai-preset]")).toHaveCount(5);
+    await expect(prompt.locator("[data-inline-ai-preset]").last()).toBeInViewport();
+    expect(await lines(page)).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(prompt.locator("[data-inline-ai-preset]")).toHaveCount(0);
+    await expect(prompt.getByRole("textbox")).toBeFocused();
     await page.keyboard.type("补一个指尖的动作");
 
     await endpointControl(endpoint.control).script({chunks: [REWRITTEN.slice(0, 9), REWRITTEN.slice(9)]});
@@ -263,7 +271,7 @@ test("三档：纯手搓什么入口都没有，轻量协作只有选区菜单�
     expect(await footOf(browser, "deep")).toEqual({foot: "beat", menu: true});
 });
 
-test("右缘同时只开一样：批注页边、本章剧情、硫酸纸、搭子；哪样开着都不盖住稿纸，页边也不压着收起的搭子", async ({page}) => {
+test("批注页边给本章剧情、写作提醒、搭子让位；哪样开着都不盖住稿纸，页边也不压着收起的搭子", async ({page}) => {
     await setAssist("light");
     await openChapter(page);
     const cards = page.locator("[data-markdown-comment-margin] [data-markdown-comment-card]");
@@ -279,7 +287,7 @@ test("右缘同时只开一样：批注页边、本章剧情、硫酸纸、搭�
     const capsule = (await page.locator("[data-companion-capsule]").boundingBox())!;
     expect(card.x + card.width).toBeLessThan(capsule.x);
 
-    for (const name of ["本章剧情", "硫酸纸"]) {
+    for (const name of ["本章剧情", "写作提醒"]) {
         await page.getByRole("button", {name, exact: true}).first().click();
         await expect(cards).toHaveCount(0);
         // 开关没动：按批注页边，占着的让开，页边回来。

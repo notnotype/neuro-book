@@ -118,7 +118,7 @@ test("模板建书台：三步里外框宽高不变；按分类筛选；书封�
     // 换一档作品色：书封的底色随之变。
     const cover = page.locator("[data-studio-cover] [data-book-cover]");
     const before = await cover.evaluate((element) => getComputedStyle(element).backgroundColor);
-    await page.locator("[data-project-color] [data-color-swatch='#b8423a']").click();
+    await page.locator("[data-project-color] [data-color-swatch='#b4376c']").click();
     await expect.poll(() => cover.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(before);
     await page.locator("[data-studio-next]").click();
     await expect(page.locator("[data-studio-pane='start']")).toBeVisible();

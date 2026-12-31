@@ -61,6 +61,8 @@
         "causalNet": "在因果网中查看本章"
     },
     "cheat": {
+        "line": "故事线：{{line}}",
+        "lineFollow": "按章节自动",
         "beatCount": "{{written}} / {{total}} 已写",
         "noChapterTitle": "选一章",
         "beatsHeading": "本章故事拍卡",
@@ -958,9 +960,9 @@
         }
     },
     "vellum": {
-        "title": "硫酸纸",
-        "titleOf": "硫酸纸 · {{chapter}}",
-        "close": "掀开硫酸纸",
+        "title": "写作提醒",
+        "titleOf": "写作提醒 · {{chapter}}",
+        "close": "收起写作提醒",
         "people": "只看与谁有关的",
         "everyone": "全部",
         "redline": "保密红线",

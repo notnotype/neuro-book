@@ -17,7 +17,7 @@ const LONG = "雪线以北的守灯人与那封永远不会寄到的信以及他
 const EMPTY_STATS = {...WRITTEN.stats, files: 0, words: 0};
 
 const BOOKS: Readonly<Record<string, ShelfItem>> = {
-    written: WRITTEN,
+    written: {...WRITTEN, outline: {volumes: 2, chapters: 5}},
     empty: {...WRITTEN, title: "未命名", description: null, color: null, cover: null, stats: EMPTY_STATS},
     long: {...WRITTEN, title: LONG, description: `${LONG}。`.repeat(6)},
     english: {...WRITTEN, title: "The Lamplighter North of the Snow Line", description: "A lamplighter waits for a letter that never comes."},

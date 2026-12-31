@@ -17,7 +17,7 @@ export interface SelectionMenuSource {
 }
 
 /** 在 `setup` 里调用。`suspended`：别的弹层（注音的输入框、写批注）开着时不显示。 */
-export function useSelectionMenu(props: SelectionMenuSource, suspended: () => boolean): {readonly visible: ComputedRef<boolean>; readonly resume: () => void} {
+export function useSelectionMenu(props: SelectionMenuSource, suspended: () => boolean): {readonly visible: ComputedRef<boolean>; readonly resume: () => void; readonly dismiss: () => void; readonly recheck: () => void} {
     /**
      * 这些状态只由指针、键盘与编辑器事件推进，不写 ProseMirror 插件视图：换文档时 `plugins` 数组换了，插件视图会全部重建
      * （`MarkdownControl.md`）。`settled` 是“用户选完了”：按下指针或按键时为假，松开时为真，所以拖选中不出现。
@@ -43,7 +43,8 @@ export function useSelectionMenu(props: SelectionMenuSource, suspended: () => bo
             return;
         }
         // Ctrl、⌘ 的组合键不是打字：加粗以后菜单接着用，Ctrl+J 时菜单要留到改写框接手，先收了就只能另起一块。真的删掉了字时选区已空，自会收起。
-        if (event.ctrlKey || event.metaKey) return;
+        // Alt+F10 是进菜单，同样留着。
+        if (event.ctrlKey || event.metaKey || (event.altKey && event.key === "F10")) return;
         settled.value = false;
     };
     const onKeyUp = (): void => {
@@ -110,7 +111,7 @@ export function useSelectionMenu(props: SelectionMenuSource, suspended: () => bo
         const editor = props.editor;
         if (editor === null || props.readonly || suspended()) return false;
         if (!settled.value || dismissed.value || composing.value) return false;
-        // 焦点在菜单自己的色板、下拉上时也算（它们传送到 body，按钮按下不夺焦，所以这里只差打开的那一层）。
+        // 焦点在菜单自己的色板、下拉上时也算（它们传送到 body；按钮按下不夺焦，键盘走进来的焦点在这一行自己身上）。
         const inMenu = document.activeElement?.closest("[data-markdown-menu-layer]") != null;
         if (!focused.value && !inMenu) return false;
         // 节点选区是块菜单选中的一整块，不是用户选的文字。
@@ -124,6 +125,16 @@ export function useSelectionMenu(props: SelectionMenuSource, suspended: () => bo
         resume: () => {
             settled.value = true;
             dismissed.value = false;
+        },
+        /** 这段选区的事办完了（批注存下了）：收起，重新选才再出来。 */
+        dismiss: () => {
+            dismissed.value = true;
+        },
+        /** 焦点在菜单里挪动了：浏览器先移走再落下，等它落下再看还在不在菜单里。 */
+        recheck: () => {
+            queueMicrotask(() => {
+                selectionTick.value += 1;
+            });
         },
     };
 }

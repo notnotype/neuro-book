@@ -27,11 +27,31 @@
         "region": "Rewrite request",
         "regionInsert": "Continue writing",
         "rewrite": "Rewrite",
-        "expand": "Expand",
-        "tone": "Change tone",
+        "presets": "Presets",
+        "preset": {
+            "expand": {
+                "name": "Expand",
+                "text": "Develop it further with action, expression and sensory detail; keep the plot"
+            },
+            "shorter": {
+                "name": "Shorter",
+                "text": "Cut extra description and explanation, shorten sentences, tighten the pace"
+            },
+            "plain": {
+                "name": "Less AI",
+                "text": "Drop bookish phrasing, parallel lists and summing-up lines; use concrete action and everyday speech"
+            },
+            "colder": {
+                "name": "Colder",
+                "text": "Lower the emotional temperature; hold back and do not spell out feelings"
+            },
+            "tone": {
+                "name": "New tone",
+                "text": "Rewrite in a different tone: "
+            },
+            "needsWords": "fill in"
+        },
         "handoff": "Hand to companion",
-        "expandPreset": "Expand this with action, expression and sensory detail; keep the plot",
-        "tonePreset": "Change the tone to: ",
         "placeholder": "How should this change? Enter to write",
         "placeholderInsert": "What happens next? Enter to write",
         "placeholderBeat": "Anything to add for this beat? Enter to write",
@@ -39,12 +59,6 @@
         "generateInsert": "Write",
         "cancel": "Cancel",
         "stop": "Stop",
-        "contexts": "Include while writing",
-        "context": {
-            "beats": "Chapter beats",
-            "knowing": "Who knows what",
-            "foreshadows": "Foreshadowing"
-        },
         "caution": "Keep in mind: {{text}}",
         "tooLong": "Select at most {{count}} characters at a time",
         "writing": "Writing",
@@ -106,7 +120,6 @@
             "provider": "The model returned nothing this time; try again"
         },
         "moreWays": "More ways to rewrite",
-        "contextsCount": "Context {{count}}",
         "byPlan": "Following the chapter plan",
         "byPlanInsert": "Continuing the text",
         "statKept": "Original kept",

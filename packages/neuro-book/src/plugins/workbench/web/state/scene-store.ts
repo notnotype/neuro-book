@@ -351,7 +351,7 @@ function defineSceneStore(bound: boolean) {
                         sidebarHidden: {...ephemeral.value.sidebarHidden, [sceneId]: false},
                     };
                 },
-                /** 在右栏按需打开 `viewId`（要在场景的 `onDemandAuxViews` 里）；null 收起。右岛、薄纸与展开的搭子都在右缘，打开时收起另外两样。 */
+                /** 在右栏按需打开 `viewId`（要在场景的 `onDemandAuxViews` 里）；null 收起。与页边薄纸各开各的；两者都和展开的搭子抢右缘，打开时收起搭子。 */
                 setAuxView(sceneId: string, viewId: string | null): void {
                     if (viewId === null) {
                         if (patchZen({auxView: null})) return;
@@ -362,10 +362,10 @@ function defineSceneStore(bound: boolean) {
                     const scene = scenes.value.find((entry) => entry.id === sceneId);
                     if (scene === undefined || !(scene.declaration.onDemandAuxViews ?? []).includes(viewId)) return;
                     if (patchZen({auxView: viewId, companion: false})) return;
-                    ephemeral.value = {...ephemeral.value, auxView: {...ephemeral.value.auxView, [sceneId]: viewId}, marginSheet: without(ephemeral.value.marginSheet, sceneId)};
+                    ephemeral.value = {...ephemeral.value, auxView: {...ephemeral.value.auxView, [sceneId]: viewId}};
                     collapseCompanion();
                 },
-                /** 盖上或掀开场景的页边薄纸（场景要声明了 `marginSheet`）；盖上时收起右岛与展开的搭子。 */
+                /** 盖上或掀开场景的页边薄纸（场景要声明了 `marginSheet`）；盖上时收起展开的搭子，右岛不动。 */
                 setMarginSheet(sceneId: string, open: boolean): void {
                     if (!open) {
                         const marginSheet = without(ephemeral.value.marginSheet, sceneId);
@@ -375,7 +375,7 @@ function defineSceneStore(bound: boolean) {
                     if (scenes.value.find((entry) => entry.id === sceneId)?.declaration.marginSheet === undefined) return;
                     // 薄纸盖在稿面右缘，禅模式里不画：要看它就回普通工作台。
                     setZen(null);
-                    ephemeral.value = {...ephemeral.value, marginSheet: {...ephemeral.value.marginSheet, [sceneId]: true}, auxView: without(ephemeral.value.auxView, sceneId)};
+                    ephemeral.value = {...ephemeral.value, marginSheet: {...ephemeral.value.marginSheet, [sceneId]: true}};
                     collapseCompanion();
                 },
                 /** 批注页边要用右缘：收起右岛、薄纸与展开的搭子。 */

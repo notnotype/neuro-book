@@ -2,15 +2,17 @@
 /** 书籍信息窗口的第一页（同名 .md）：封面、书名、简介、主题色，下面是开书契约与几处设定的现状。 */
 import {Button, Textarea} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, ref} from "vue";
+import {computed, defineAsyncComponent, ref} from "vue";
+import type {Component} from "vue";
 
 import BookGroup from "nbook/ui/book-dialog/BookGroup.vue";
 import BookRow from "nbook/ui/book-dialog/BookRow.vue";
 import ColorSwatches from "nbook/ui/color/ColorSwatches.vue";
 
 import {PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_TITLE_MAX_LENGTH} from "../../shared/contracts";
+import type {BookPagePreviewHost} from "../../shared/book-pages";
 import {FILES_PAGE} from "../book-info";
-import type {BookInfo} from "../book-info";
+import type {BookInfo, BookPageEntry} from "../book-info";
 import {BOOK_PALETTE, formatFiles} from "../shelf-format";
 import {useProjectsText} from "../text";
 import BookVolume from "./BookVolume.vue";
@@ -39,15 +41,37 @@ function onCoverFile(event: Event): void {
 }
 
 const meta = computed(() => {
-    const stats = model.item.value?.stats;
+    const {stats, outline} = model.item.value ?? {};
     if (stats === undefined || stats.freshness === "none") return text("bookInfo.notCounted");
-    const files = formatFiles(stats.files, port);
+    // 有活页夹的按卷与章写；没有的只数得出文件。
+    const chapters = outline === undefined ? formatFiles(stats.files, port) : text("bookInfo.chapters", {count: outline.chapters});
+    const files = outline === undefined || outline.volumes === 0 ? chapters : text("bookInfo.volumes", {count: outline.volumes, chapters});
     return stats.words === 0 ? text("bookInfo.blank", {files}) : text("bookInfo.meta", {files, count: stats.words});
+});
+
+/** 模板的预设色或改过的旧色板给的颜色不在八色里：补在末尾，选中圈才有地方落。 */
+const swatches = computed(() => {
+    const color = model.color.value;
+    return BOOK_PALETTE.some((swatch) => swatch === color.toLowerCase()) ? BOOK_PALETTE : [...BOOK_PALETTE, color];
 });
 
 const listed = computed(() => model.pages.value.filter((entry) => entry.declaration.listed === true).map((entry) => {
     const summary = entry.handle.implementation().summary?.() ?? null;
     return {id: entry.id, title: port.t(entry.declaration.title), line: summary?.line ?? "", accent: summary?.accent === true};
+}));
+
+/** 分区在这一页上的预览。组件按分区记着：目录重排时不重新加载。 */
+const previewed = new Map<BookPageEntry, {readonly id: string; readonly component: Component; readonly host: BookPagePreviewHost}>();
+const previews = computed(() => model.pages.value.flatMap((entry) => {
+    const load = entry.handle.implementation().preview;
+    if (load === undefined) return [];
+    const known = previewed.get(entry) ?? {
+        id: entry.id,
+        component: defineAsyncComponent(load),
+        host: {title: model.title, description: model.description, open: () => model.select(entry.id)},
+    };
+    previewed.set(entry, known);
+    return [known];
 }));
 
 /** 目录很长时只留最后两级：认得出是哪一个就够，全文在“作品文件”里。 */
@@ -89,21 +113,20 @@ function writeTitle(value: string): void {
                 </div>
                 <div class="book-info-page__bar">
                     <span class="book-info-page__label">{{ text('projectInfo.color') }}</span>
-                    <ColorSwatches :model-value="model.color.value" :colors="BOOK_PALETTE" size="sm" :label="text('projectInfo.color')" class="book-info-page__swatches" data-book-info-color @update:model-value="(value: string | null) => model.setColor(value)" />
+                    <ColorSwatches :model-value="model.color.value" :colors="swatches" size="sm" ring="own" :label="text('projectInfo.color')" class="book-info-page__swatches" data-book-info-color @update:model-value="(value: string | null) => model.setColor(value)" />
                     <span class="book-info-page__cover-actions">
-                        <Button size="xs" variant="secondary" :disabled="model.busy.value" :title="text('bookInfo.coverHint')" data-book-info-cover-pick @click="chooseCover">{{ text(cover === null ? 'projectInfo.uploadCover' : 'projectInfo.replaceCover') }}</Button>
-                        <Button v-if="cover !== null" size="xs" variant="ghost" :disabled="model.busy.value" data-book-info-cover-remove @click="model.removeCover()">{{ text('bookInfo.removeCover') }}</Button>
+                        <Button size="sm" variant="paper" :disabled="model.busy.value" :title="text('bookInfo.coverHint')" data-book-info-cover-pick @click="chooseCover">{{ text(cover === null ? 'projectInfo.uploadCover' : 'projectInfo.replaceCover') }}</Button>
+                        <Button v-if="cover !== null" size="sm" variant="ghost" :disabled="model.busy.value" data-book-info-cover-remove @click="model.removeCover()">{{ text('bookInfo.removeCover') }}</Button>
                     </span>
                 </div>
             </div>
         </div>
 
-        <!-- 契约现在读不到：只说这里还没接上，不替作者断言立没立。 -->
-        <BookGroup class="book-info-page__group">
-            <BookRow :title="text('bookInfo.pages.pact')" :description="text('bookInfo.pactLater')" icon="i-lucide-scroll-text" data-book-info-pact />
-        </BookGroup>
+        <div v-for="preview in previews" :key="preview.id" class="book-info-page__group" :data-book-info-preview="preview.id">
+            <component :is="preview.component" :host="preview.host" />
+        </div>
 
-        <BookGroup :title="text('bookInfo.settingsAndFiles')">
+        <BookGroup class="book-info-page__group" :title="text('bookInfo.settingsAndFiles')">
             <BookRow v-for="row in listed" :key="row.id" link :title="row.title" :value="row.line" :accent="row.accent" :data-book-info-row="row.id" @open="model.select(row.id)" />
             <BookRow link :title="text('bookInfo.pages.files')" :value="folder" :data-book-info-row="FILES_PAGE" @open="model.select(FILES_PAGE)" />
         </BookGroup>
@@ -176,6 +199,26 @@ function writeTitle(value: string): void {
     color: var(--status-danger);
 }
 
+/* 输入框照着正文摆：各边比字宽出 8px（1px 是边框），框本身不占行尾的空隙。 */
+.book-info-page :is(.book-info-page__title, .book-info-page__description) :deep(textarea) {
+    --control-inline-px: 7px;
+    display: block;
+    border-radius: 8px;
+}
+
+.book-info-page__title :deep(textarea) {
+    padding-block: 2px;
+}
+
+.book-info-page__description :deep(textarea) {
+    padding-block: 4px;
+}
+
+/* 简介平时是次要字色，写的时候才是正文色。 */
+.book-info-page__description:not(:focus-within) :deep(textarea) {
+    color: var(--text-secondary);
+}
+
 .book-info-page__description {
     margin-bottom: 8px;
     color: var(--text-secondary);
@@ -197,6 +240,7 @@ function writeTitle(value: string): void {
 }
 
 .book-info-page__swatches {
+    --nb-swatch-gap-color: var(--bg-sidebar);
     flex: none;
 }
 

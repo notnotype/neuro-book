@@ -92,11 +92,11 @@ describe("ProjectInfoDialog", () => {
         expect(textOf("[data-project-folder]")).toBe("/长夜行");
         query<HTMLButtonElement>("[data-project-browse]").click();
         expect(wrapper.emitted("browse-location")).toHaveLength(1);
-        query<HTMLElement>("[data-project-color] [data-color-swatch='#b8423a']").click();
+        query<HTMLElement>("[data-project-color] [data-color-swatch='#b4376c']").click();
         await flushPromises();
         query<HTMLButtonElement>("[data-project-confirm]").click();
         await flushPromises();
-        expect(wrapper.emitted("submit")?.[0]).toEqual([{title: "长夜行", description: "", color: "#b8423a", parent: "/home/writer/Documents/NeuroBook", cover: {kind: "keep"}}]);
+        expect(wrapper.emitted("submit")?.[0]).toEqual([{title: "长夜行", description: "", color: "#b4376c", parent: "/home/writer/Documents/NeuroBook", cover: {kind: "keep"}}]);
     });
 
     it("书名空着时确认不可用、回车也不提交；服务端的字段错误把字段标红并聚焦，原因只在页脚状态行；编辑时没有位置行", async () => {

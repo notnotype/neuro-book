@@ -8,7 +8,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {defineComponent, h, onBeforeUnmount, ref} from "vue";
 import type {PropType} from "vue";
 
-import type {BookPageDraft, BookPageHost, BookPageImplementation} from "nbook/plugins/projects/shared/contracts";
+import type {BookPageDraft, BookPageHost, BookPageImplementation, BookPagePreviewHost} from "nbook/plugins/projects/shared/contracts";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {createBookInfo} from "../book-info";
@@ -70,7 +70,7 @@ function pageImplementation(draft: () => BookPageDraft): BookPageImplementation 
     };
 }
 
-async function open(options: {readonly draft?: () => BookPageDraft; readonly refuse?: () => boolean} = {}) {
+async function open(options: {readonly draft?: () => BookPageDraft; readonly preview?: BookPageImplementation["preview"]; readonly refuse?: () => boolean} = {}) {
     let stored = {...SHELF_ITEMS[0]!, id: "book", title: "长夜行", description: "守灯人"};
     const patches: unknown[] = [];
     const remote = {
@@ -84,7 +84,7 @@ async function open(options: {readonly draft?: () => BookPageDraft; readonly ref
     } as unknown as BookInfoOptions["remote"];
     const model = createBookInfo({project: {id: "book", title: "长夜行"}, remote, cover: {upload: async () => ({ok: true}), remove: async () => ({ok: true})} as BookInfoOptions["cover"], text: port, report: () => undefined});
     const declaration = {title: {"zh-CN": "笔记", "en-US": "Notes"}, icon: "i-lucide-book", group: "book" as const, order: 1, listed: true};
-    const handle = {id: PAGE, implementation: () => pageImplementation(options.draft ?? (() => ({label: "笔记", discard: () => undefined})))};
+    const handle = {id: PAGE, implementation: () => ({...pageImplementation(options.draft ?? (() => ({label: "笔记", discard: () => undefined}))), ...(options.preview === undefined ? {} : {preview: options.preview})})};
     model.receiver({get: () => ({declaration})} as never).published?.(handle as never, undefined as never);
     const done = ref<string[]>([]);
     const wrapper = mount(BookInfoDialog, {
@@ -229,23 +229,42 @@ describe("书籍信息窗口", () => {
         expect(model.open.value).toBe(false);
     });
 
-    it("还做不了的两页列着、点不动并说明原因；“打开别的作品”等窗口关完才做", async () => {
+    it("还做不了的一页列着、点不动并说明原因；“打开别的作品”等窗口关完才做", async () => {
         const {model, done} = await open();
-        for (const id of ["pact", "new-book"]) {
-            const item = need(`[data-book-info-page="${id}"]`);
-            expect(item.getAttribute("aria-disabled")).toBe("true");
-            expect(item.querySelector(".sr-only")?.textContent ?? "").not.toBe("");
-            item.click();
-        }
+        const item = need('[data-book-info-page="new-book"]');
+        expect(item.getAttribute("aria-disabled")).toBe("true");
+        expect(item.querySelector(".sr-only")?.textContent ?? "").not.toBe("");
+        item.click();
         await flushPromises();
         expect(shownPage()).toBe("info");
-        // 契约读不到：第一页只说这里还没接上，不断言没立，也不摆按不动的按钮。
-        expect(need("[data-book-info-pact]").textContent).toMatch(/开书契约.*还没接上/u);
-        expect(need("[data-book-info-pact]").querySelector("button")).toBeNull();
         await click("[data-book-info-open-other]");
         expect(model.open.value).toBe(false);
         await vi.waitFor(() => expect(done.value).toEqual(["open"]));
         expect(model.out.value).toBe(false);
+    });
+
+    it("分区给了预览时画在第一页上，拿得到书名与简介，从预览能进到那一页", async () => {
+        await open({preview: async () => defineComponent({
+            props: {host: {type: Object as PropType<BookPagePreviewHost>, required: true}},
+            setup: (props) => () => h("button", {type: "button", "data-test-preview": "", onClick: () => props.host.open()}, `${props.host.title.value}：${props.host.description.value}`),
+        })});
+        await vi.waitFor(() => expect(need("[data-test-preview]").textContent).toBe("长夜行：守灯人"));
+        need("[data-test-preview]").click();
+        await vi.waitFor(() => expect(shownPage()).toBe(PAGE));
+        expect(find("[data-test-preview]")).toBeNull();
+    });
+
+    it("书现在的颜色不在色板里：补一颗，选中的就是它", async () => {
+        const {model} = await open();
+        const checked = (): string[] => [...document.querySelectorAll<HTMLElement>("[data-book-info-color] [data-color-swatch][data-state='checked']")].map((item) => item.dataset.colorSwatch!);
+        const count = (): number => document.querySelectorAll("[data-book-info-color] [data-color-swatch]").length;
+        await model.setColor("#123456");
+        await flushPromises();
+        expect(checked()).toEqual(["#123456"]);
+        const extra = count();
+        await click("[data-book-info-color] [data-color-swatch='#b4376c']");
+        expect(checked()).toEqual(["#b4376c"]);
+        expect(count()).toBe(extra - 1);
     });
 
     it("贡献的分区列进目录与“设定与文件”，右边写它的现状；点那一行就进去", async () => {

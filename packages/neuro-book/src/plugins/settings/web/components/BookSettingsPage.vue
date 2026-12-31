@@ -37,6 +37,8 @@ const port = useText();
 
 /** 一类里先举几项的名字当说明。 */
 const LISTED_TITLES = 5;
+/** 各类图标的颜色，按先后取：只帮着扫读，不表示什么。亮暗两色下都够清楚，不跟主题的强调色走。 */
+const CATEGORY_COLORS = ["#3b6ea5", "#6c5f53", "#2f7a5b", "#9b6432", "#5a6d85", "#6b5b95"] as const;
 
 const optionLabel: SettingOptionLabel = (provider, value) => {
     const source = toValue(model.window.options()[provider]);
@@ -84,22 +86,22 @@ watch(() => JSON.stringify(own.value.map(({setting}) => [setting.definition.key,
     <div class="book-settings" :data-book-settings="category === null ? 'categories' : category.id">
         <p v-if="notice !== null" class="book-settings__notice" role="alert">
             {{ notice.text }}
-            <Button v-if="notice.file" size="xs" variant="secondary" @click="host.leave(openFile)">{{ text('book.openFile') }}</Button>
+            <Button v-if="notice.file" size="sm" variant="paper" @click="host.leave(openFile)">{{ text('book.openFile') }}</Button>
         </p>
         <template v-if="category === null">
             <div class="book-settings__scope">
                 <span>{{ text('book.scope', {title: host.title.value}) }}</span>
-                <button type="button" class="book-settings__link nb-ui-focus-ring" data-book-settings-open-app @click="host.leave(openApp)">{{ text('book.openApp') }}<span class="i-lucide-chevron-right" aria-hidden="true"></span></button>
+                <button type="button" class="book-settings__link nb-ui-focus-ring" data-book-settings-open-app @click="host.leave(openApp)">{{ text('book.openApp') }}<span aria-hidden="true"> ›</span></button>
             </div>
             <BookGroup v-if="own.length > 0" :title="text('book.own', {count: own.length})" data-book-settings-own>
                 <template v-if="resettable.length > 0" #actions><button type="button" class="book-settings__link nb-ui-focus-ring" :disabled="notice !== null" data-book-settings-restore-all @click="model.restore(resettable)">{{ text('book.restoreAll') }}</button></template>
                 <BookRow v-for="row in own" :key="row.setting.definition.key" marked accent :title="row.title" :description="text('book.default', {value: row.everywhere})" :value="row.value" :data-book-settings-item="row.setting.definition.key">
-                    <Button size="xs" variant="ghost" :aria-label="`${text('book.edit')} ${row.title}`" @click="host.openSub(row.category.id, row.category.title)">{{ text('book.edit') }}</Button>
-                    <Button size="xs" variant="secondary" :disabled="notice !== null" :aria-label="`${text('book.restore')} ${row.title}`" data-book-settings-restore @click="model.restore([row.setting])">{{ text('book.restore') }}</Button>
+                    <Button size="sm" variant="ghost" :aria-label="`${text('book.edit')} ${row.title}`" @click="host.openSub(row.category.id, row.category.title)">{{ text('book.edit') }}</Button>
+                    <Button size="sm" variant="paper" :disabled="notice !== null" :aria-label="`${text('book.restore')} ${row.title}`" data-book-settings-restore @click="model.restore([row.setting])">{{ text('book.restore') }}</Button>
                 </BookRow>
             </BookGroup>
             <BookGroup :title="text('book.byCategory')" :note="own.length === 0 ? text('book.same') : text('book.countNote', {count: own.length})">
-                <BookRow v-for="entry in model.categories.value" :key="entry.id" link :icon="entry.icon" :title="entry.title" :description="describe(entry)" :value="entry.own.length === 0 ? text('book.follow') : text('book.categoryOwn', {count: entry.own.length})" :accent="entry.own.length > 0" :data-book-settings-category="entry.id" @open="host.openSub(entry.id, entry.title)" />
+                <BookRow v-for="(entry, index) in model.categories.value" :key="entry.id" link :icon="entry.icon" :icon-color="CATEGORY_COLORS[index % CATEGORY_COLORS.length]" :title="entry.title" :description="describe(entry)" :value="entry.own.length === 0 ? text('book.follow') : text('book.categoryOwn', {count: entry.own.length})" :accent="entry.own.length > 0" :data-book-settings-category="entry.id" @open="host.openSub(entry.id, entry.title)" />
             </BookGroup>
         </template>
         <template v-else>
@@ -125,18 +127,19 @@ watch(() => JSON.stringify(own.value.map(({setting}) => [setting.definition.key,
     font-size: 12.5px;
 }
 
+.book-settings__scope + .book-group {
+    margin-top: 16px;
+}
+
 .book-settings__notice {
     color: var(--status-danger);
 }
 
 .book-settings__link {
-    display: inline-flex;
     flex: none;
-    align-items: center;
-    gap: 2px;
-    padding: 0;
+    padding: 2px 4px;
     border: 0;
-    border-radius: 4px;
+    border-radius: 5px;
     background: none;
     color: var(--accent-text);
     font: inherit;

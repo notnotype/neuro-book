@@ -9,7 +9,7 @@ import type zhCN from "../../locales/zh-CN.json";
 import {MARK_IDS} from "../../shared/declarations";
 import {plotCatalogs} from "../text";
 import type {CheatBeat, StageKnowing, StagePerson} from "./chapter-cheat";
-import {inlineBeats, inlineKnowing, pointPassages} from "./inline-chapter";
+import {inlineBeats, inlineKnowing, pointTellings} from "./inline-chapter";
 
 const text = boundText<typeof zhCN>(testTextPort("zh-CN", {"nbook.plot": plotCatalogs}), "nbook.plot");
 const beat = (id: string, orderIndex: number, status: CheatBeat["status"], more: object = {}): CheatBeat =>
@@ -43,12 +43,12 @@ describe("在场的人还不知道的事", () => {
         ]);
     });
 
-    it("带上正文里露出它的原句与讲到它的拍：讲述标了揭示的，或那一拍让在场的人知道了的；没标的不带", () => {
-        const passages = pointPassages([
+    it("带上讲到它的拍：讲述标了揭示的，或那一拍让在场的人知道了的；没标的不带", () => {
+        const tellings = pointTellings([
             {told: [{id: "t1", source: "chapter", quote: " 镜子里那个少年散开了 ", marks: [{kind: MARK_IDS.reveal, version: 1, point: "身世", mode: "hint"}]}, {id: "t2", source: "chapter", quote: "他关上门"}]},
             {marks: [{kind: MARK_IDS.presentLearns, version: 1, point: "旧信"}], told: [{id: "t3", source: "outline"}]},
-        ] as unknown as Parameters<typeof pointPassages>[0]);
-        const items = inlineKnowing([person("星瑾", [knowing("身世", {degree: "unaware"}), knowing("旧信", {degree: "unaware"}), knowing("灯塔", {degree: "unaware"})])], passages, text);
-        expect(items.map((item) => [item.passages, item.beats])).toEqual([[["身世", "镜子里那个少年散开了"], ["t1"]], [["旧信"], ["t3"]], [["灯塔"], []]]);
+        ] as unknown as Parameters<typeof pointTellings>[0]);
+        const items = inlineKnowing([person("星瑾", [knowing("身世", {degree: "unaware"}), knowing("旧信", {degree: "unaware"}), knowing("灯塔", {degree: "unaware"})])], tellings, text);
+        expect(items.map((item) => item.beats)).toEqual([["t1"], ["t3"], []]);
     });
 });

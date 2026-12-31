@@ -34,6 +34,9 @@
         },
         "pick-line": {
             "title": "选看哪条线"
+        },
+        "unpin-line": {
+            "title": "不再固定看一条线"
         }
     },
     "viewContainers": {
@@ -167,9 +170,6 @@
         "beatOpen": "打开第 {{index}} 章并跳到这一拍",
         "beatGoWritten": "{{text}}，已写，跳到正文",
         "beatGoPlanned": "{{text}}，未写，去文末续写",
-        "beatsAbove_other": "前面 {{count}} 拍",
-        "beatsAll_other": "展开全部 {{count}} 拍",
-        "beatsFold_other": "收成 {{count}} 行",
         "hitsMore_other": "另 {{count}} 拍",
         "foundBeats_other": "{{chapters}}，{{count}} 拍",
         "rowMenu": "{{name}}的操作",
@@ -779,11 +779,10 @@
         }
     },
     "titlebarItems": {
-        "line": {
+        "pinned-line": {
             "title": "故事线",
-            "main": "主线",
-            "follow": "按章节自动",
-            "tooltip": "选正在看的故事线"
+            "text": "在看「{{name}}」",
+            "tooltip": "点一下，不再固定看这条线"
         }
     },
     "state": {
@@ -799,8 +798,8 @@
         "hasNextChapter": {
             "reason": "后面没有章节了"
         },
-        "multiLine": {
-            "reason": "作品只有一条故事线"
+        "linePinned": {
+            "reason": "没有固定看哪条线"
         }
     },
     "revisions": {
@@ -1641,6 +1640,7 @@
         "title": "故事时间",
         "calendarGroup": "历法与起始日",
         "calendar": "历法",
+        "calendarPage": "编辑历法",
         "calendarNote": "决定卷章与时间线里的年月历制",
         "dayOne": "故事起始日",
         "dayOneHint": "设置后，可识别正文里的“第 12 天”等表述",

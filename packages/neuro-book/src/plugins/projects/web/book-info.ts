@@ -27,7 +27,6 @@ import type {CoverTransport} from "./shelf-page";
 
 /** 窗口自己画的几页；别的分区是贡献，id 带点。 */
 export const INFO_PAGE = "info";
-export const PACT_PAGE = "pact";
 export const FILES_PAGE = "files";
 export const NEW_BOOK_PAGE = "new-book";
 
@@ -55,6 +54,8 @@ export interface BookInfo {
     /** 书架上的这一条；还没取到、或取失败时为 null。 */
     readonly item: Readonly<ShallowRef<ShelfItem | null>>;
     readonly title: ComputedRef<string>;
+    /** 存着的简介；没有为空串。 */
+    readonly description: ComputedRef<string>;
     readonly color: ComputedRef<string>;
     /** 贡献进来的分区，排好序。 */
     readonly pages: ComputedRef<ReadonlyArray<BookPageEntry>>;
@@ -80,6 +81,8 @@ export interface BookInfo {
     openSub(id: string, title: string): void;
     closeSub(): void;
     leave(run: () => void): void;
+    /** 不离开这一页，先处理掉没保存的改动再做 `run`。 */
+    settle(run: () => void): void;
     draft(value: BookPageDraft | null): void;
     flashSaved(): void;
     commit(field: BookField): Promise<boolean>;
@@ -237,6 +240,7 @@ export function createBookInfo(options: BookInfoOptions): BookInfo {
         out,
         item,
         title,
+        description: computed(() => stored("description")),
         color: computed(() => item.value?.color ?? autoBookColor(project.id)),
         pages: computed(() => entries.value),
         page,
@@ -283,6 +287,9 @@ export function createBookInfo(options: BookInfoOptions): BookInfo {
                 afterClose = run;
                 shut();
             });
+        },
+        settle: (run) => {
+            void guarded(run);
         },
         draft: (value) => {
             draft.value = value;

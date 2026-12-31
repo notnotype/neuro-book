@@ -242,7 +242,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                 {
                     id: "vellum",
                     title: workbenchText("scenes.writing.actions.vellum"),
-                    icon: "i-lucide-sticky-note",
+                    icon: "i-lucide-layers",
                     command: {id: TOGGLE_MARGIN_SHEET_COMMAND, args: {sheetId: CHAPTER_VELLUM_SHEET}},
                     toggled: {key: SCENE_MARGIN_SHEET_STATE, value: CHAPTER_VELLUM_SHEET},
                     // 薄纸盖在有批注页边的稿面上；停在欢迎页或别的编辑器时没有地方放。

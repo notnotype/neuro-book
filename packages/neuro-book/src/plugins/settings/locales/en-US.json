@@ -65,13 +65,6 @@
             "reason": "The settings window is not open"
         }
     },
-    "activityItems": {
-        "nbook": {
-            "settings": {
-                "title": "Settings"
-            }
-        }
-    },
     "model": {
         "otherTitle": "Other Plugin Settings",
         "otherDescription": "Settings from plugins that have no page of their own",
@@ -369,10 +362,12 @@
         "countNote": "{{count, number}} set for this book",
         "same": "Same as app settings",
         "follow": "Follows app settings",
+        "followAll": "Everything follows app settings",
         "categoryOwn": "{{count, number}} set",
         "badge": "{{count, number}} set",
-        "line": "{{count, number}} set for this book",
-        "default": "App setting: {{value}}",
+        "line": "{{count, number}} set here ({{names}})",
+        "lineMore": "{{count, number}} set here ({{names}} and more)",
+        "default": "App default: {{value}}",
         "edit": "Edit",
         "restore": "Reset",
         "subScope": "These changes apply to “{{title}}” only, not to app defaults.",

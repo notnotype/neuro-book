@@ -240,7 +240,7 @@ test("五个场景来回换：顶栏三段都不移动，写作景仍停在第�
     await expect(editorTab(page, "a")).toBeVisible();
 });
 
-test("写作景的硫酸纸：没打开正文时按不了；盖上时稿纸让开、宽度不变；与本章剧情、搭子同时只开一样；Escape 掀开并还焦点（输出 46）", async ({page}) => {
+test("写作景的写作提醒：没打开正文时按不了；盖上时稿纸让开、宽度不变；与本章剧情能一起开着，搭子展开时两样都收；Escape 掀开并还焦点（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
     const vellum = titlebar(page).locator('[data-titlebar-scene-action="vellum"]');
@@ -275,9 +275,11 @@ test("写作景的硫酸纸：没打开正文时按不了；盖上时稿纸让�
         ...(await companionWindow(page).getAttribute("data-mode") === "collapsed" ? [] : ["companion"]),
     ];
     await cheat.click();
+    await expect.poll(shown).toEqual(["sheet", "cheat"]);
+    await vellum.click();
     await expect.poll(shown).toEqual(["cheat"]);
     await vellum.click();
-    await expect.poll(shown).toEqual(["sheet"]);
+    await expect.poll(shown).toEqual(["sheet", "cheat"]);
     await capsule(page).click();
     await expect.poll(shown).toEqual(["companion"]);
     await vellum.click();

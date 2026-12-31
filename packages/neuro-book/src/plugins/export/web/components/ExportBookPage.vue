@@ -62,7 +62,7 @@ const status = computed(() => {
         <p v-if="phase === 'loading'" class="export-page__state" role="status">{{ text('dialog.loading') }}</p>
         <p v-else-if="phase === 'error'" class="export-page__state" role="alert" data-export-error>
             {{ error }}
-            <Button size="xs" variant="secondary" data-export-retry @click="emit('retry')">{{ text('dialog.retry') }}</Button>
+            <Button size="sm" variant="paper" data-export-retry @click="emit('retry')">{{ text('dialog.retry') }}</Button>
         </p>
         <template v-else>
             <BookGroup bare :title="text('dialog.formatsLabel')">
@@ -109,7 +109,7 @@ const status = computed(() => {
                     </template>
                 </div>
                 <BookRow :title="text('dialog.authorLabel')" :for="`${uid}-author`">
-                    <Input :id="`${uid}-author`" size="sm" class="export-page__author" :model-value="author" :maxlength="EXPORT_AUTHOR_MAX_LENGTH" :placeholder="text('dialog.authorPlaceholder')" :disabled="busy" data-export-author @update:model-value="onAuthorUpdate" @blur="onAuthorBlur" />
+                    <Input :id="`${uid}-author`" class="export-page__author" :model-value="author" :maxlength="EXPORT_AUTHOR_MAX_LENGTH" :placeholder="text('dialog.authorPlaceholder')" :disabled="busy" data-export-author @update:model-value="onAuthorUpdate" @blur="onAuthorBlur" />
                 </BookRow>
             </BookGroup>
 
@@ -122,10 +122,10 @@ const status = computed(() => {
                         <ChoiceGroup size="sm" :aria-label="localized(option.title)" :model-value="String(activeOptionValues[option.key] ?? option.default)" :options="choiceSegmentsOf(option)!" :disabled="busy" @update:model-value="(value) => setOption(option.key, String(value))" />
                     </BookRow>
                     <BookRow v-else-if="option.kind === 'choice'" :title="localized(option.title)" :for="`${uid}-${option.key}`" :data-export-option="option.key">
-                        <Select :id="`${uid}-${option.key}`" size="sm" class="export-page__select" :model-value="String(activeOptionValues[option.key] ?? option.default)" :options="option.choices.map((choice) => ({value: choice.value, label: localized(choice.title)}))" :disabled="busy" @update:model-value="(value: string) => setOption(option.key, value)" />
+                        <Select :id="`${uid}-${option.key}`" class="export-page__select" :model-value="String(activeOptionValues[option.key] ?? option.default)" :options="option.choices.map((choice) => ({value: choice.value, label: localized(choice.title)}))" :disabled="busy" @update:model-value="(value: string) => setOption(option.key, value)" />
                     </BookRow>
                     <BookRow v-else :title="localized(option.title)" :for="`${uid}-${option.key}`" :data-export-option="option.key">
-                        <Input :id="`${uid}-${option.key}`" size="sm" class="export-page__author" :model-value="String(activeOptionValues[option.key] ?? option.default)" :placeholder="option.placeholder === undefined ? '' : localized(option.placeholder)" :maxlength="option.maxLength" :disabled="busy" @update:model-value="(value: string) => setOption(option.key, value)" />
+                        <Input :id="`${uid}-${option.key}`" class="export-page__author" :model-value="String(activeOptionValues[option.key] ?? option.default)" :placeholder="option.placeholder === undefined ? '' : localized(option.placeholder)" :maxlength="option.maxLength" :disabled="busy" @update:model-value="(value: string) => setOption(option.key, value)" />
                     </BookRow>
                 </template>
             </BookGroup>

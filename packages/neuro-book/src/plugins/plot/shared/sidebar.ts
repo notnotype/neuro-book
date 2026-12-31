@@ -22,7 +22,7 @@ export const PLOT_NAV_VIEW = "nbook.plot.nav";
 /** 场景模式的“本章剧情”按需右岛/浮窗视图，以及 IDE 模式向右分屏的“本章剧情”编辑区页面。 */
 export const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
 export const CHAPTER_CHEAT_PAGE = "nbook.plot.chapter-cheat";
-/** 写作景盖在稿面右缘的硫酸纸（`workbench.margin-sheets`）。 */
+/** 写作景盖在稿面右缘的写作提醒（`workbench.margin-sheets`）。 */
 export const CHAPTER_VELLUM_SHEET = "nbook.plot.chapter-vellum";
 export const OPEN_DUAL_VIEW_COMMAND = "nbook.plot.open-dual-view";
 /** 开关按钮用：没开着就打开，开着就收起。命令面板里仍是上面的“打开”。 */
