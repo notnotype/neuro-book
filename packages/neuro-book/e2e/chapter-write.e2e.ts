@@ -280,7 +280,7 @@ test("没额度、写出来不成样子、写到一半断了：原因和下一�
     await taken(page);
 });
 
-test("点了收下马上接着打字：字和稿都在，不弹磁盘冲突；撤回只退掉稿", async ({page}) => {
+test("点了收下马上接着打字：字和稿都在，稿只有一份，不弹磁盘冲突", async ({page}) => {
     const own = "作者自己写的开头。\n";
     await writeFile(join(venue.book, CHAPTER), own);
     await openOutline(page, venue);
