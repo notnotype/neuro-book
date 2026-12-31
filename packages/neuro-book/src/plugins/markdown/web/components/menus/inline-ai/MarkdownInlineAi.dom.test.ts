@@ -547,7 +547,10 @@ describe("改写", () => {
         await click("[data-inline-ai-submit]");
         generations[0]!.finish({outcome: "text", text: "他慌忙掏钱。", cut: false});
         await flushPromises();
-        await new Promise((resolve) => setTimeout(resolve, 450));
+        // 对照刚出来那一瞬间的回车本来就不算：拨过去，才看得出是藏着才不算。
+        const now = performance.now;
+        cleanups.push(() => void (performance.now = now));
+        performance.now = () => now.call(performance) + 1000;
         refine().focus();
         for (const name of ["Enter", "Escape"]) {
             scroller.scrollTop = 900;

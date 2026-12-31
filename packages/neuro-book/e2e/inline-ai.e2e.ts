@@ -26,6 +26,18 @@ const ORIGINAL = "星瑾没去碰那张卡。";
 const REWRITTEN = "星瑾没去碰那张卡，指尖在桌沿上停了一下。";
 const ASSISTANT = "她的声音很平，像在念一张收据，";
 const COMMENTED = "她看着蛋糕上的字";
+/** 各种格式都有的一章：看收下以后写进文件的全文。 */
+const MARKED = "manuscripts.binder/00003-.md";
+const MARKED_TEXT = `雨檐很窄，<ruby text="shuí">谁</ruby>也没有先开口，水从檐角落下来。
+
+星瑕<comment body="补一个小动作">看着地上的水洼，半天没动</comment>，然后点了点头。
+
+他想起**很久以前的那个夏天**，也是这样的雨。
+
+门上写着\\*请勿打扰\\*四个字，她敲了两下。
+
+*她在等我先开口。*
+`;
 
 let tmp = "";
 let book = "";
@@ -47,6 +59,7 @@ test.beforeAll(async () => {
     const file = join(book, CHAPTER);
     const text = await readFile(file, "utf8");
     await writeFile(file, text.replace(COMMENTED, `<comment body="补一个小动作">${COMMENTED}</comment>`));
+    await writeFile(join(book, MARKED), MARKED_TEXT);
     // 服务起来以前写进账本的一轮助手改动：之后账本由打开作品的进程独占。
     await run("bun", [join("e2e", "support", "seed-agent-edit.ts"), book, CHAPTER, "她的声音很平，", ASSISTANT, "加强质问的冷淡"], {cwd: PACKAGE_ROOT});
 
@@ -416,4 +429,103 @@ test("禅模式里改稿照常：小卡、选中菜单、改写框各在各的�
     await prose(page).press("Control+z");
     await expect(prose(page)).not.toContainText(REWRITTEN);
     await expect(bar).toHaveCount(1);
+});
+
+/** 选中 `chosen`（某一段里的字）改一版，等它写完。在编辑器里选，不在页面上选：注音的读音画在字旁边，页面上的文字里夹着它。 */
+async function rewrite(page: Page, chosen: string, reply: string, cut = false): Promise<void> {
+    await prose(page).evaluate((root, wanted) => {
+        interface TextBlock {readonly isTextblock: boolean; readonly textContent: string}
+        const {editor} = root as HTMLElement & {editor: {state: {doc: {descendants(visit: (node: TextBlock, pos: number) => boolean): void}}; commands: {focus(): void; setTextSelection(range: {from: number; to: number}): void}}};
+        let from = -1;
+        editor.state.doc.descendants((node, pos) => {
+            if (!node.isTextblock) return true;
+            const at = node.textContent.indexOf(wanted);
+            if (at >= 0) from = pos + 1 + at;
+            return false;
+        });
+        if (from < 0) throw new Error(`正文里没有 ${wanted}`);
+        editor.commands.focus();
+        editor.commands.setTextSelection({from, to: from + wanted.length});
+    }, chosen);
+    await expect.poll(() => selected(page)).toBe(chosen);
+    await page.keyboard.press("Control+j");
+    await expect(page.locator("[data-inline-ai-prompt]").getByRole("textbox")).toBeFocused();
+    await page.keyboard.type("改一下");
+    await endpointControl(endpoint.control).script({chunks: [reply], cut});
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
+}
+
+test("写进文件的全文：拆段、停在半截、星号写法都不丢格式、不重字，Ctrl+Z 存盘后逐字回原样", async ({page}) => {
+    await setAssist("light");
+    await openChapter(page);
+    await page.locator("[data-workbench-shell]").getByText("第 3 章").first().click();
+    await expect(prose(page)).toContainText("雨檐很窄");
+    const file = (): Promise<string> => readFile(join(book, MARKED), "utf8");
+    const written = async (chosen: string, reply: string, was: string, now: string, cut = false): Promise<void> => {
+        await rewrite(page, chosen, reply, cut);
+        expect(await file()).toBe(MARKED_TEXT);
+        await page.locator("[data-inline-ai-accept]").click();
+        await page.keyboard.press("Control+s");
+        await expect.poll(file).toBe(MARKED_TEXT.replace(was, now));
+        await prose(page).press("Control+z");
+        await page.keyboard.press("Control+s");
+        await expect.poll(file).toBe(MARKED_TEXT);
+    };
+    const ruby = `<ruby text="shuí">谁</ruby>也没有先开口，水从檐角落下来。`;
+    await written("雨檐很窄，谁也没有先开口，水从檐角落下来。", "雨檐很窄，\n谁也没有先开口，水从檐角落下来。", `雨檐很窄，${ruby}`, `雨檐很窄，\n\n${ruby}`);
+    await written("他想起很久以前的那个夏天，也是这样的雨。", "他想起很久以前的\n那个夏天，也是这样的雨。", "**很久以前的那个夏天**", "**很久以前的**\n\n**那个夏天**");
+    // 写到上限停在“，水”：停下的地方正好也是原文的字。
+    await written("雨檐很窄，谁也没有先开口，水从檐角落下来。", "雨檐很窄，两个人站着，谁也没有先开口，水", "雨檐很窄，", "雨檐很窄，两个人站着，", true);
+    await written("她在等我先开口。", "*她在等我开口。*", "*她在等我先开口。*", "*她在等我开口。*");
+    // 作者写的星号还是字：重写这一段时只转义用得着的那一个，另一个单独一颗星本来就是字。
+    await written("门上写着*请勿打扰*四个字，她敲了两下。", "门上写着*请勿打扰*四个字，她**只**敲了一下。", "打扰\\*四个字，她敲了两下。", "打扰*四个字，她**只**敲了一下。");
+});
+
+test("没定的稿不会不声不响地没了：切去设定再回来还在；框滚出视野后回车、Esc 只滚回来；往改着的字里打字时框晃一下；另一栏改到那一句时能拿回文字", async ({page, context}) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await setAssist("light");
+    await openChapter(page);
+    const before = await disk();
+    await rewrite(page, ORIGINAL, REWRITTEN);
+    const scene = (name: string): Locator => page.locator("[data-titlebar-scenes]").getByText(name, {exact: true}).first();
+    await scene("设定").click();
+    await expect(added(page)).toHaveCount(0);
+    await scene("写作").click();
+    await expect(added(page)).toContainText("指尖在桌沿上停了一下");
+
+    const box = page.locator("[data-inline-ai-review]").getByRole("textbox");
+    const away = page.locator("[data-inline-ai-away]");
+    await page.setViewportSize({width: 1440, height: 450});
+    for (const key of ["Enter", "Escape"]) {
+        await box.focus();
+        await prose(page).hover({position: {x: 80, y: 20}, force: true});
+        await page.mouse.wheel(0, -4000);
+        await expect(away).toBeVisible();
+        await page.keyboard.press(key);
+        await expect(away).toHaveCount(0);
+        await expect(added(page)).toContainText("指尖在桌沿上停了一下");
+        await expect(added(page).first()).toBeInViewport();
+    }
+    await page.setViewportSize({width: 1440, height: 900});
+
+    const changing = prose(page).locator("p", {hasText: COMMENTED});
+    await changing.click({position: {x: 60, y: 10}});
+    await page.keyboard.type("坏");
+    await expect(page.locator("[data-markdown-float]")).toHaveAttribute("data-nudged", "");
+    await expect(prose(page)).not.toContainText("坏");
+    expect(await disk()).toBe(before);
+
+    await page.locator('[data-editor-group-head-active] [data-title-action-key="own:split-right"]').click();
+    const second = page.locator("[data-editor-prose]:visible").nth(1);
+    await second.locator("p", {hasText: COMMENTED}).click({position: {x: 60, y: 10}});
+    await page.keyboard.type("又");
+    const lost = page.locator("[data-inline-ai-lost]");
+    await expect(lost).toBeVisible();
+    await expect(added(page)).toHaveCount(0);
+    await lost.locator("[data-inline-ai-lost-copy]").click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(REWRITTEN);
+    await second.press("Control+z");
+    await page.keyboard.press("Control+s");
+    await expect.poll(disk).toBe(before);
 });
