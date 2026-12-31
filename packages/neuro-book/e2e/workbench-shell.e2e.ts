@@ -952,7 +952,8 @@ test.describe("Lab", () => {
         expect(auxiliary).not.toBeNull();
         // 焦点所在的面板最后收（输出 10）。点入口不把焦点带进分节（输出 42），上面最后聚焦的是右栏的头：把焦点放回 A 里，收的先后才是右栏、侧栏。
         await input.focus();
-        await resizeTo(720);
+        // 编辑区分了两列，每列最窄 360，加侧栏最窄 200 与两侧各 48 的轨，要 1030 上下：1080 时只收右栏。
+        await resizeTo(1080);
         await expect(page.locator(`[data-leaf="${auxiliary}"]`)).toHaveCount(0);
         expect(await visibleTabs()).toContain("view:a");
         await settled(true);
