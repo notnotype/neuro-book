@@ -4,6 +4,7 @@
  */
 
 import type {Role} from "../../core/foreshadowing";
+import type {ChapterNotes} from "../../core/author/chapter-notes";
 import type {CheatBeat, CheatForeshadow, CheatGuard, StageDegree, StagePerson} from "./chapter-cheat";
 
 /** `redline` 有保密要求的秘密，`gap` 读者与人物知道得不一样，`guard` 开写前要留意的事，`silent` 很久没提的伏笔。 */
@@ -35,6 +36,8 @@ export interface VellumNote {
 
 const BLANK = {detail: null, knowing: [], role: null, silentChapters: null, status: null, order: null, hue: null} as const satisfies Partial<VellumNote>;
 
+const SECRET_KEY = "secret:";
+
 /** 秘密一条一个，在场的人知道多少并在里面：有保密要求的在前。选了人时只留那个人的一行。 */
 function secretNotes(people: readonly StagePerson[]): readonly VellumNote[] {
     const notes = new Map<string, {title: string; redline: boolean; gaps: Set<string>; knowing: VellumKnowing[]}>();
@@ -48,8 +51,32 @@ function secretNotes(people: readonly StagePerson[]): readonly VellumNote[] {
         }
     }
     return [...notes]
-        .map(([id, note]): VellumNote => ({...BLANK, key: `secret:${id}`, kind: note.redline ? "redline" : "gap", title: note.title, detail: note.gaps.size === 1 ? [...note.gaps][0]! : null, knowing: note.knowing}))
+        .map(([id, note]): VellumNote => ({...BLANK, key: `${SECRET_KEY}${id}`, kind: note.redline ? "redline" : "gap", title: note.title, detail: note.gaps.size === 1 ? [...note.gaps][0]! : null, knowing: note.knowing}))
         .sort((a, b) => Number(b.kind === "redline") - Number(a.kind === "redline"));
+}
+
+/** 哪几类此刻画在正文行下。 */
+export interface VellumInline {
+    readonly knowing: boolean;
+    readonly foreshadow: boolean;
+}
+
+/** 正文行下已经写出来的：谁不知道哪件事（`knowingKey`）、哪条写进正文的伏笔（条目 id）。 */
+export interface VellumSaid {
+    readonly knowing: ReadonlySet<string>;
+    readonly foreshadows: ReadonlySet<string>;
+}
+
+const knowingKey = (person: string, point: string): string => `${person}|${point}`;
+
+export const NOTHING_SAID: VellumSaid = {knowing: new Set(), foreshadows: new Set()};
+
+/** 从行下小字用的那一份读取里，按此刻画着的几类取出已经说过的。 */
+export function saidInline(notes: Pick<ChapterNotes, "knowing" | "foreshadows">, inline: VellumInline): VellumSaid {
+    return {
+        knowing: new Set(inline.knowing ? notes.knowing.flatMap((note) => note.people.map((person) => knowingKey(person, note.point))) : []),
+        foreshadows: new Set(inline.foreshadow ? notes.foreshadows.map((note) => note.foreshadow) : []),
+    };
 }
 
 export interface VellumSource {
@@ -63,15 +90,21 @@ export interface VellumSource {
 
 /**
  * `who` 是只看与谁有关的（条目 id），null 是全部。选了人时秘密只留那个人知道多少，拍只留有那个人的；伏笔与要留意的事说的是整章，不属于谁，一直在。
+ * `said` 里的正文行下已经写了，这里不再说；一件秘密只剩知道它的人时整条不列。
  */
-export function vellumNotes(source: VellumSource, who: string | null): readonly VellumNote[] {
-    const secrets = secretNotes(who === null ? source.people : source.people.filter((person) => person.id === who));
-    const named = new Set(secrets.map((note) => note.title));
+export function vellumNotes(source: VellumSource, who: string | null, said: VellumSaid = NOTHING_SAID): readonly VellumNote[] {
+    const known = secretNotes(who === null ? source.people : source.people.filter((person) => person.id === who));
+    const named = new Set(known.map((note) => note.title));
+    const secrets = known.flatMap((note): VellumNote[] => {
+        const left = note.knowing.filter((item) => !said.knowing.has(knowingKey(item.person, note.key.slice(SECRET_KEY.length))));
+        if (left.length === note.knowing.length) return [note];
+        return left.every((item) => item.degree === "knows") ? [] : [{...note, knowing: left}];
+    });
     return [
         ...secrets,
         // 保密的事已经按秘密列过一条时不再说一遍。
         ...source.guards.filter((item) => item.kind !== "guard" || !named.has(item.title)).map((item): VellumNote => ({...BLANK, key: item.key, kind: "guard", title: item.title, detail: item.detail})),
-        ...source.foreshadows.map((item): VellumNote => ({
+        ...source.foreshadows.filter((item) => item.group === "silent" || !item.written || !said.foreshadows.has(item.id)).map((item): VellumNote => ({
             ...BLANK,
             key: `foreshadow:${item.id}`,
             kind: item.group === "silent" ? "silent" : "foreshadow",

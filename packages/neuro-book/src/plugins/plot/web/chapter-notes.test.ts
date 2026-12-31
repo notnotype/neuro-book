@@ -55,7 +55,7 @@ function setup(notes: Partial<Notes> = {}) {
         asked.push(input());
         return computed(() => state.value);
     }} as unknown as Pick<CanonReads, "useExternal">;
-    const providers = createChapterNoteProviders({reads, client: {call: async () => ({ok: false, failure: {code: "unused"}})}, text, enableKnowing: async () => true, enableForeshadow: async () => true});
+    const providers = createChapterNoteProviders({reads, client: {call: async () => ({ok: false, failure: {code: "unused"}})}, text, switchKnowing: async () => true, switchForeshadow: async () => true});
     const load = (over: Partial<Notes>): void => {
         state.value = {data: answer(over), error: null, loading: false, stale: false};
     };

@@ -6,9 +6,8 @@
 import {Type} from "typebox";
 
 import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
-import type {SettingsService} from "nbook/plugins/settings/shared/contracts";
 import {defineSettings} from "nbook/shared/settings";
-import type {SettingDefinition} from "nbook/shared/settings";
+import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
 
 import {ANNOTATIONS_SECTION, defineAnnotationKind} from "./annotations";
 import {markdownRef} from "./text";

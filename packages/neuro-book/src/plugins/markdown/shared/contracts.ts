@@ -17,6 +17,7 @@ export {ANNOTATIONS_SECTION, defineAnnotationKind, MARKDOWN_ANNOTATIONS_POINT, t
 export type {AnnotationKind, AnnotationTone} from "./annotations";
 export {MARKDOWN_DIALECTS_POINT, MARKDOWN_SYNTAXES_POINT, validateDialectDeclaration, validateSyntaxContribution} from "./dialects";
 export type {DialectDeclaration} from "./dialects";
+export {annotationShown} from "./settings";
 export {MARKDOWN_PROPERTIES_POINT} from "./properties";
 export type {PropertyDeclaration, PropertyKind} from "./properties";
 export {encodeFileTarget} from "./targets";

@@ -18,8 +18,8 @@ import type {PlotAuthorClient} from "../../author";
 import {parseBinderChapterId} from "../../beats/chapter-address";
 import {chapterBeats, chapterOutline} from "../../beats/chapter-cheat";
 import {snapshotName, useChapterReads} from "../../beats/chapter-reads";
-import {vellumNotes} from "../../beats/chapter-vellum";
-import type {VellumNote} from "../../beats/chapter-vellum";
+import {NOTHING_SAID, saidInline, vellumNotes} from "../../beats/chapter-vellum";
+import type {VellumInline, VellumNote} from "../../beats/chapter-vellum";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {buildBeatIndex} from "../../beats/story-beat-model";
 import {usePlotText} from "../../text";
@@ -35,6 +35,8 @@ const props = defineProps<{
     beatsStore: PlotBeatsSharedStore;
     /** 当前活动编辑器文件地址（来自 `nbook.editor/activeDocument`）。 */
     activeDocument: Readonly<Ref<string>>;
+    /** 哪几类提醒此刻画在正文行下：画着的这里不再说一遍。不给就全列。 */
+    inlineNotes?: Readonly<Ref<VellumInline>>;
     /** 去设置里配模型（章节体检没有可用的模型时）。 */
     onOpenModels: () => void;
 }>();
@@ -66,6 +68,14 @@ onMounted(() => {
 
 const {foreshadows, guards, people, read, failed} = useChapterReads({reads: props.reads, client: props.client, beatsStore: props.beatsStore, chapterId, beats, text});
 
+// ── 正文行下已经写出来的 ──
+
+/** 与行下小字是同一份读取（同一个方法、同一份输入）；读不出来时全列，不能因此少一条提醒。 */
+const inline = computed(() => props.inlineNotes?.value ?? {knowing: false, foreshadow: false});
+const written = props.reads.useExternal("chapterNotes", () => (chapterId.value === null || (!inline.value.knowing && !inline.value.foreshadow) ? null : {chapter: chapterId.value}), (input) => props.client.call("chapterNotes", input));
+const saidRead = computed(() => written.value === null || written.value.data !== undefined || written.value.error !== null);
+const said = computed(() => (written.value?.data === undefined ? NOTHING_SAID : saidInline(written.value.data, inline.value)));
+
 // ── 只看与谁有关 ──
 
 const ALL = "";
@@ -75,7 +85,7 @@ const who = computed(() => (people.value.some((person) => person.id === chosen.v
 const tabs = computed(() => [{value: ALL, label: text("vellum.everyone")}, ...people.value.map((person) => ({value: person.id, label: person.name}))]);
 
 const cast = computed(() => new Map((props.beatsStore.snapshot.value?.changes ?? []).map((change) => [change.id, (change.cast ?? []).flatMap((member) => member.who || [])])));
-const notes = computed(() => vellumNotes({beats: beats.value, guards: guards.value, foreshadows: foreshadows.value, people: people.value, castOfBeat: (id) => cast.value.get(id) ?? []}, who.value === ALL ? null : who.value));
+const notes = computed(() => vellumNotes({beats: beats.value, guards: guards.value, foreshadows: foreshadows.value, people: people.value, castOfBeat: (id) => cast.value.get(id) ?? []}, who.value === ALL ? null : who.value, said.value));
 
 const KIND_KEY = {redline: "vellum.redline", gap: "vellum.gap", guard: "vellum.guard", foreshadow: "vellum.foreshadow", silent: "cheat.foreshadowSilent"} as const;
 const ROLE_KEY = {plant: "ledger.role.plant", echo: "ledger.role.echo", mislead: "ledger.role.mislead", partial: "ledger.role.partial", payoff: "ledger.role.payoff"} as const satisfies Readonly<Record<Role, string>>;
@@ -125,7 +135,7 @@ watch([chapterId, who], () => void nextTick(() => {
                             :name-of="(target) => snapshotName(props.beatsStore, target)"
                             :on-open-models="props.onOpenModels"
                         />
-                        <p v-if="!read" class="cv-state" role="status" :aria-busy="!failed">{{ text(failed ? "cheat.readFailed" : "page.loading") }}</p>
+                        <p v-if="!read || !saidRead" class="cv-state" role="status" :aria-busy="!failed">{{ text(failed ? "cheat.readFailed" : "page.loading") }}</p>
                         <p v-else-if="notes.length === 0" class="cv-state" data-vellum-nothing>{{ text("cheat.nothingToWatch") }}</p>
                         <ul v-else class="cv-notes">
                             <li v-for="note in notes" :key="note.key" class="cv-note" :data-vellum-note="note.kind" :data-vellum-status="note.status ?? undefined">

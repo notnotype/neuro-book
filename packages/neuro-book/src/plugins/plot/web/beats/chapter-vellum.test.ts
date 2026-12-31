@@ -3,7 +3,7 @@
 import {describe, expect, it} from "bun:test";
 
 import type {CheatBeat, CheatForeshadow, CheatGuard, StageKnowing, StagePerson} from "./chapter-cheat";
-import {vellumNotes} from "./chapter-vellum";
+import {saidInline, vellumNotes} from "./chapter-vellum";
 import type {VellumSource} from "./chapter-vellum";
 
 const knowing = (pointId: string, more: Partial<StageKnowing> = {}): StageKnowing => ({pointId, pointName: pointId, degree: "knows", belief: null, gap: null, redline: false, ...more});
@@ -34,6 +34,22 @@ describe("页边写作提醒的条目", () => {
     it("只看一个人：秘密只留他知道多少，拍只留有他的；伏笔与要留意的事说的是整章，仍在", () => {
         expect(lines("星瑾")).toEqual(["redline:旧信", "guard:寄信人是谁", "foreshadow:碎片", "silent:红绳", "beat:b 的一句话"]);
         expect(vellumNotes(source, "星瑾")[0]!.knowing.map((item) => item.name)).toEqual(["星瑾"]);
+    });
+
+    it("正文行下已经写出来的不再说：只去掉那几个人与写进正文的伏笔，剩下的只有知道的人时整条不列；关掉那一类就照旧全列", () => {
+        const anchor = {quote: "句子", context: null};
+        const said = {
+            knowing: [{anchor, point: "旧信", degree: "misbelieves" as const, people: ["星瑾"], belief: "是别人写的"}],
+            foreshadows: [{anchor, foreshadow: "碎片", role: "plant" as const, dropped: false, next: null, planted: null, note: null}],
+        };
+        const both = saidInline(said, {knowing: true, foreshadow: true});
+        const shown = (at: VellumSource): readonly string[] => vellumNotes(at, null, both).map((note) => `${note.kind}:${note.title}`);
+        // 碎片还没写进正文，行下不可能写着它：仍列。旧信不会改从“要留意的事”里再冒出来。
+        expect(shown(source)).toEqual(["gap:身世", "guard:寄信人是谁", "foreshadow:碎片", "silent:红绳", "beat:a 的一句话", "beat:b 的一句话"]);
+        expect(shown({...source, foreshadows: [foreshadow("碎片", {written: true})]})).not.toContain("foreshadow:碎片");
+        const third = {...source, people: [...source.people, person("彗", [knowing("旧信", {redline: true, degree: "unaware"})])]};
+        expect(vellumNotes(third, null, both)[0]!.knowing.map((item) => item.name)).toEqual(["星瑕", "彗"]);
+        expect(vellumNotes(source, null, saidInline(said, {knowing: false, foreshadow: false}))).toEqual(vellumNotes(source, null));
     });
 
     it("伏笔与拍各带写了没有；很久没提的带隔了几章、不说写没写", () => {

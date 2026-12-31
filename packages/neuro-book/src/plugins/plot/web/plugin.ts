@@ -27,7 +27,7 @@ import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/ed
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
-import {MARKDOWN_ANNOTATIONS_POINT, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
+import {annotationShown, MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
 import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
@@ -82,6 +82,7 @@ import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-addres
 import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {inlineChapterSource} from "./beats/inline-chapter";
+import type {VellumInline} from "./beats/chapter-vellum";
 import {createChapterNoteProviders} from "./chapter-notes";
 import {entryCautionSource} from "./entry-caution";
 import {entryForeshadowSource} from "./entry-foreshadows";
@@ -418,8 +419,12 @@ export const plotBrowserPlugin: PluginDefinition = {
             const inlineAi = await context.services.resolve(inlineAiKey);
             const text = boundText<typeof zhCN>(await windowTextPort(context.services, () => "zh-CN"), PLOT_TEXT_NAMESPACE);
             const settings = await context.services.resolve(settingsKey);
-            const enable = (setting: typeof knowingMarks.setting) => async (): Promise<boolean> => settings.status === "resolved" && turnOnAnnotation(settings.instance, setting);
-            const chapterNotes = createChapterNoteProviders({reads, client, text, enableKnowing: enable(knowingMarks.setting), enableForeshadow: enable(foreshadowMarks.setting)});
+            const turn = (setting: typeof knowingMarks.setting) => async (on: boolean): Promise<boolean> => settings.status === "resolved" && (on ? turnOnAnnotation : turnOffAnnotation)(settings.instance, setting);
+            /** 行下此刻画着哪几类：写作提醒不再说一遍。 */
+            const notesDrawn = (): VellumInline => (settings.status === "resolved" ? {knowing: annotationShown(settings.instance, knowingMarks.setting), foreshadow: annotationShown(settings.instance, foreshadowMarks.setting)} : {knowing: false, foreshadow: false});
+            const inlineNotes = shallowRef(notesDrawn());
+            if (settings.status === "resolved" && !context.signal.aborted) context.signal.addEventListener("abort", settings.instance.onDidChange(() => { inlineNotes.value = notesDrawn(); }), {once: true});
+            const chapterNotes = createChapterNoteProviders({reads, client, text, switchKnowing: turn(knowingMarks.setting), switchForeshadow: turn(foreshadowMarks.setting)});
             context.signal.addEventListener("abort", () => chapterNotes.dispose(), {once: true});
             if (inlineAi.status === "resolved" && !context.signal.aborted) {
                 const release = inlineAi.instance.registerChapterSource(inlineChapterSource({reads, client, beatsStore, text}));
@@ -647,7 +652,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                     return defineComponent({
                         name: "ChapterVellumHost",
                         emits: ["close"],
-                        setup: (_props, {emit}) => () => h(Vellum, {reads, client, beatsStore, activeDocument, onOpenModels: openModels, onClose: () => emit("close")}),
+                        setup: (_props, {emit}) => () => h(Vellum, {reads, client, beatsStore, activeDocument, inlineNotes, onOpenModels: openModels, onClose: () => emit("close")}),
                     });
                 },
             };

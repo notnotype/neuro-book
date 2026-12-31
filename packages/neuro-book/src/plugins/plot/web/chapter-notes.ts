@@ -27,8 +27,9 @@ export interface ChapterNoteOptions {
     readonly reads: Pick<CanonReads, "useExternal">;
     readonly client: Pick<PlotAuthorClient, "call">;
     readonly text: Text;
-    readonly enableKnowing: () => Promise<boolean>;
-    readonly enableForeshadow: () => Promise<boolean>;
+    /** 两类各自的开关：写进设置。 */
+    readonly switchKnowing: (on: boolean) => Promise<boolean>;
+    readonly switchForeshadow: (on: boolean) => Promise<boolean>;
 }
 
 /** 开着的一章：几个分屏、两类提醒共用，最后一个放开时停掉读取。 */
@@ -83,7 +84,7 @@ export function createChapterNoteProviders(options: ChapterNoteOptions): {readon
         return held;
     };
 
-    const providerOf = (linesOf: (notes: Notes) => ReadonlyArray<Line>, tone: AnnotationHit["tone"], describe: NonNullable<AnnotationProvider["describe"]>, enable: () => Promise<boolean>): AnnotationProvider => {
+    const providerOf = (linesOf: (notes: Notes) => ReadonlyArray<Line>, tone: AnnotationHit["tone"], describe: NonNullable<AnnotationProvider["describe"]>, turn: (on: boolean) => Promise<boolean>): AnnotationProvider => {
         /** 开着的文档：代号到它的章；不是章节的文件为 null。 */
         const bindings = new Map<string, string | null>();
         return {
@@ -117,7 +118,8 @@ export function createChapterNoteProviders(options: ChapterNoteOptions): {readon
                 }))))};
             },
             describe,
-            enable,
+            enable: () => turn(true),
+            disable: () => turn(false),
             onDidInvalidate: (listener) => {
                 listeners.add(listener);
                 return () => listeners.delete(listener);
@@ -135,12 +137,12 @@ export function createChapterNoteProviders(options: ChapterNoteOptions): {readon
             const read = await client.call("point", {point: note.point, position: {kind: "chapter", chapter, edge: "end"}, mode: "actual"});
             if (signal.aborted) return {ok: false, code: "aborted"};
             return read.ok ? {ok: true, value: {items: [knowingCard(note, notes, read.value, text)]}} : {ok: false, code: read.failure.code};
-        }, options.enableKnowing),
+        }, options.switchKnowing),
         foreshadow: providerOf((notes) => notes.foreshadows.map((note, index) => foreshadowLine(note, index, nameIn(notes), text)), "blue", async ({address, detail}) => {
             const notes = notesAt(address);
             const note = notes?.foreshadows[Number(detail)];
             return notes === null || note === undefined ? {ok: false, code: "gone"} : {ok: true, value: {items: [foreshadowCard(note, nameIn(notes), text)]}};
-        }, options.enableForeshadow),
+        }, options.switchForeshadow),
         dispose: () => {
             language.stop();
             for (const held of chapters.values()) held.scope.stop();
