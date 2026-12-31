@@ -24,7 +24,7 @@ updated: 2026-12-30
 | 写作提醒 | 定：行下小字底注，不放在文字上方 |
 | 书籍信息弹窗 | 真机打回：还原度不够（字体没跟主题、按钮不够圆、没有默认封面、契约那块是空的），原因见 [feedback.md](feedback.md) 第 33 条，返修中 |
 | 动效规范 | 补充条文 [motion-additions.md](motion-additions.md) 随书籍信息弹窗的实装并进 `design-language.md` |
-| 本章剧情 | 第九轮（`artifacts/chapter-plot-r9/`，顶头一行两种）：开发者要先由 Sonnet 审可实施性、拉远看整体，尤其内容少时太空；审查中 |
+| 本章剧情 | Sonnet 审过（[chapter-plot-review.md](chapter-plot-review.md)）；第十轮收敛成一张能直接写的纸，依据 [chapter-model.md](chapter-model.md) 末节，进行中 |
 | 连续滚动的稿面 | 换章样式定稿（`artifacts/chapter-break-final/v1/`）；小原型证明能做，开发者用真输入法试过（2026-12-31）：“没问题，可以做进真机”。分四批：① 护住没上屏的字（进行中）② 单屏连着翻、点哪写哪 ③ 写下一章、两屏、目录与剧情跟随、定稿的换章样式 ④ 接回查找、批注、改写、专注 |
 | 选中菜单与改写框 | 真机看过。改写框定：去掉“参考”“留意”和聊天图标，换成一枚“预设”，只有内置五条（样子照 `artifacts/rewrite-presets-r1/a/`，不做新增、编辑、排序、保存）。真机改动进行中 |
 | 真名契约 | 从本 Task 的稿子里拿掉；做成星璃调用的工具，用 `agent.toolCards` 登记卡片 |
