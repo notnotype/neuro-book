@@ -53,6 +53,10 @@ export interface ChapterItem {
     readonly effects: readonly ItemLink[];
     readonly patches: readonly ChapterPatch[];
     readonly marks: readonly ItemMark[];
+    /** 哪一场戏；没归场为 null。 */
+    readonly scene: string | null;
+    /** 谁的视角；没写、或就是唯一在场的那个人时为 null：不用再说一遍。 */
+    readonly pov: string | null;
     /** 本章里承上启下的一条：节点画大、字加重。 */
     readonly hub: boolean;
 }
@@ -101,17 +105,21 @@ export function chapterItems(chapter: string, source: ItemSource): readonly Chap
         const patches = patchesOf.get(beatId) ?? [];
         const out = effects.filter((item) => item.here).length;
         const mineIds = new Set(mine.map((telling) => telling.id));
+        const cast = castOfChange(change).flatMap((id) => (nameOf(id) === null ? [] : [{id, name: nameOf(id)!}]));
+        const pov = index.perspectiveById.get(mine[0]!.perspectiveId)?.name ?? null;
         return {
             beatId,
             tellingId: mine[0]!.id,
             text: beat.text,
             state: written !== undefined ? "written" : mine.some((telling) => telling.lostReason !== undefined) ? "lost" : "planned",
             spot: occurrence === null || quote === undefined ? null : {paragraph: occurrence.paragraph, offset: occurrence.offset, quote},
-            cast: castOfChange(change).flatMap((id) => (nameOf(id) === null ? [] : [{id, name: nameOf(id)!}])),
+            cast,
             causes,
             effects,
             patches,
             marks: marksOf(change, mineIds, nameOf),
+            scene: beat.sceneId === undefined ? null : (index.sceneById.get(beat.sceneId)?.title ?? null),
+            pov: cast.length === 1 && cast[0]!.name === pov ? null : pov,
             hub: out >= 2 || (out >= 1 && causes.some((item) => item.here)) || patches.some(isAttitude),
         };
     });

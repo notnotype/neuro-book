@@ -31,6 +31,8 @@ type Props = {
     adding?: string;
     addBusy?: boolean;
     addFailure?: string | null;
+    /** 只看这个人的条目：他在场的亮着，别的变淡。 */
+    spotlight?: string | null;
 };
 type Emits = {
     toggle: [beat: string]; action: [action: string, beat: string]; save: [beat: string, text: string]; "cancel-edit": [];

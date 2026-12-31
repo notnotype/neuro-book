@@ -25,7 +25,6 @@ import {partCommands, SET_PART_HIDDEN_COMMAND} from "./part-commands";
 import {OPEN_VIEW_COMMAND, viewCommands} from "./view-commands";
 import {
     AGENT_SCENE_ID,
-    TOGGLE_MARGIN_SHEET_COMMAND,
     TOGGLE_SCENE_VIEW_COMMAND,
     TOGGLE_SCENE_VIEW_FLOAT_COMMAND,
     TOGGLE_ZEN_COMMAND,
@@ -39,7 +38,7 @@ import {layoutDocStoreFor} from "../state/layout-doc-store";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
 import {COMPANION_STATE_RECORDS} from "../state/records";
-import {buildSceneCatalog, sceneAuxFloat, sceneAuxView, sceneMarginSheet, sceneStoreFor} from "../state/scene-store";
+import {buildSceneCatalog, sceneAuxFloat, sceneAuxView, sceneStoreFor} from "../state/scene-store";
 import type {SceneEntry, SceneStore} from "../state/scene-store";
 import type {ContainerCatalog} from "../state/containers";
 import type {ViewCatalog} from "../views/registry";
@@ -350,28 +349,24 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)).toMatchObject({ok: false, code: "unavailable"});
     });
 
-    it("薄纸与右岛各开各的，和展开的搭子互斥：开任一样收起搭子，展开搭子收起两样；没有这张纸时说明原因", async () => {
+    it("右岛和展开的搭子互斥：打开右岛收起搭子，展开搭子收起右岛", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
         worlds.push(world);
         const {layout, scenes, commands} = await openSceneWindow(world, "w1");
         layout.actions.acceptSceneProjection({scene: scenes.state.activeScene!, ephemeral: scenes.state.ephemeral});
         const cheat = {viewId: "nbook.plot.chapter-cheat"};
-        const sheet = {sheetId: "nbook.plot.chapter-vellum"};
         /** 右缘此刻开着哪几样。 */
         const open = (): string[] => [
-            ...(sceneMarginSheet(scenes.state.activeScene!, scenes.state.ephemeral) === null ? [] : ["sheet"]),
             ...(scenes.state.ephemeral.auxView[WRITING_SCENE_ID] === undefined ? [] : ["aux"]),
             ...(scenes.state.companion.mode === "collapsed" ? [] : ["companion"]),
         ];
         expect(open()).toEqual([]);
         const steps = [
-            ["sheet", () => commands[TOGGLE_MARGIN_SHEET_COMMAND].run(sheet)],
             ["aux", () => commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)],
             ["companion", () => commands[TOGGLE_COMPANION_COMMAND].run({})],
         ] as const;
-        // 薄纸与右岛两种先后都能一起开着；搭子展开时两样都收，再开任一样时搭子收起。
-        const together = [["sheet", ["sheet"]], ["aux", ["sheet", "aux"]], ["companion", ["companion"]], ["aux", ["aux"]], ["sheet", ["sheet", "aux"]], ["aux", ["sheet"]], ["sheet", []]] as const;
+        const together = [["aux", ["aux"]], ["companion", ["companion"]], ["aux", ["aux"]], ["aux", []]] as const;
         for (const [name, expected] of together) {
             expect(await steps.find((step) => step[0] === name)![1]()).toEqual({ok: true, value: null});
             expect(open()).toEqual([...expected]);
@@ -394,10 +389,6 @@ describe("场景与双维命令与 Storage 持久化", () => {
         await commands[SELECT_SCENE_COMMAND].run({sceneId: CANON_SCENE_ID});
         expect(scenes.state.rightEdgeTaken).toBe(false);
         await commands[SELECT_SCENE_COMMAND].run({sceneId: WRITING_SCENE_ID});
-
-        expect(await commands[TOGGLE_MARGIN_SHEET_COMMAND].run({sheetId: "nbook.plot.other"})).toMatchObject({ok: false, code: "unavailable"});
-        await commands[SELECT_SCENE_COMMAND].run({sceneId: CANON_SCENE_ID});
-        expect(await commands[TOGGLE_MARGIN_SHEET_COMMAND].run(sheet)).toMatchObject({ok: false, code: "unavailable"});
     });
 
     it("禅模式：进去时全收着，里面的开合与位置另记一份，退出后剧情、写作助手、目录照原样", async () => {
@@ -457,7 +448,7 @@ describe("场景与双维命令与 Storage 持久化", () => {
             expect(scenes.state.zen).not.toBeNull();
         };
 
-        const closed = sceneCommands(() => layout, scenes, {} as never, () => true, () => true, () => false);
+        const closed = sceneCommands(() => layout, scenes, {} as never, () => true, () => false);
         expect(await closed[TOGGLE_ZEN_COMMAND].run({})).toMatchObject({ok: false, code: "unavailable"});
         expect(scenes.state.zen).toBeNull();
         await commands[SELECT_SCENE_COMMAND].run({sceneId: CANON_SCENE_ID});
@@ -469,10 +460,6 @@ describe("场景与双维命令与 Storage 持久化", () => {
         await enter();
         await commands[SET_MODE_COMMAND].run({mode: "ide"});
         expect(scenes.state.zen).toBeNull();
-        await enter();
-        await commands[TOGGLE_MARGIN_SHEET_COMMAND].run({});
-        expect(scenes.state.zen).toBeNull();
-        expect(sceneMarginSheet(scenes.state.activeScene!, scenes.state.ephemeral)).not.toBeNull();
         // 目录留在禅模式里开抽屉；设定没有地方画，回写作景的侧栏看。
         await enter();
         await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.canon.chapters"});

@@ -363,6 +363,37 @@ describe("人物与伏笔", () => {
         expect(shown.calls).toEqual([["secrets"]]);
     });
 
+    it("“本章有 N 条”回到条目，他的亮着、别的变淡；点别处或换章恢复；不在这一章的人没有这一行", async () => {
+        const world = await setupWorld();
+        const seeded = await seed(world.other);
+        const [jin, xia] = [seeded["tmp:jin"]!, seeded["tmp:xia"]!];
+        const shown = show(world, "2");
+        await itemsAre(shown, ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱"]);
+        const spots = (): (string | undefined)[] => shown.wrapper.findAll("[data-cheat-beat]").map((item) => item.attributes("data-cheat-spot"));
+        const follow = async (): Promise<void> => {
+            await shown.go("people");
+            await waitUntil("星瑾的卡", () => shown.wrapper.find(`[data-cheat-person-card="${jin}"] [data-cheat-his-items]`).exists(), WAIT);
+            await shown.wrapper.get(`[data-cheat-person-card="${jin}"] [data-cheat-his-items]`).trigger("click");
+            await waitUntil("亮着一条", () => spots().join() === "dim,lit,dim");
+        };
+        await follow();
+        // 点亮着的那条是在用它；点别的地方才恢复。
+        shown.row("钟楼对峙").element.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
+        expect(spots()).toEqual(["dim", "lit", "dim"]);
+        document.body.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
+        await waitUntil("都恢复", () => spots().every((spot) => spot === undefined));
+        await follow();
+        shown.activeDocument.value = chapterFile("1");
+        await itemsAre(shown, ["星瑾枯等多年"]);
+        expect(spots()).toEqual([undefined]);
+
+        await shown.go("people");
+        await waitUntil("读出人物", () => shown.wrapper.find("[data-cheat-actor-menu]").exists(), WAIT);
+        await pickMenu(shown.wrapper.get("[data-cheat-actor-menu]").element, "星瑕");
+        await waitUntil("只看星瑕", () => shown.wrapper.find(`[data-cheat-person-card="${xia}"]`).exists(), WAIT);
+        expect(shown.wrapper.find("[data-cheat-his-items]").exists()).toBe(false);
+    });
+
     it("没有人在场：不画图、知情表和人物卡，列人名，点了打开设定", async () => {
         const world = await setupWorld();
         const seeded = await seed(world.other);

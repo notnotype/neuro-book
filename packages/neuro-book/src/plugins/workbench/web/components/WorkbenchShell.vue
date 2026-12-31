@@ -38,9 +38,8 @@ import {OPEN_VIEW_COMMAND} from "../../shared/views";
 import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
-import type {MarginSheetSource} from "../margin-sheets";
 import {AGENT_CONVERSATION_CONTAINER, zenEditorPanel} from "../state/scene-projection";
-import {sceneAuxFloat, sceneAuxView, sceneMarginSheet} from "../state/scene-store";
+import {sceneAuxFloat, sceneAuxView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 import type {SceneTabs} from "../state/scene-tabs";
 import {canResetContainer, containerHomeRegion, containerMoveTargets, containerRegion, regionContainers, regionSections, viewSection} from "../state/containers";
@@ -56,7 +55,7 @@ import {dropKeyOf} from "../entry-drop";
 import type {WorkbenchDragSource} from "../entry-drop";
 import type {ViewSource} from "../views/registry";
 import {useViewInstances} from "../views/view-instances";
-import type {EditorAreaContext, EditorTabDrag, ItemMeasure, MarginSheetSlot, RightEdge, PanelFrameControl, ZenPageSettings} from "../contracts";
+import type {EditorAreaContext, EditorTabDrag, ItemMeasure, RightEdge, PanelFrameControl, ZenPageSettings} from "../contracts";
 import {sceneSwitchingKey} from "../contracts";
 import type {PanelHeadSlots} from "../views/view-head";
 import {mountEditorArea} from "../editor-area";
@@ -108,8 +107,6 @@ const props = defineProps<{
     companions?: CompanionSource;
     /** 搭子的承载组件（`createCompanionHost`），与 `companions` 成对给。 */
     companionHost?: Component;
-    /** 页边薄纸（`workbench.margin-sheets`）：场景声明了 `marginSheet` 时交给编辑区盖在稿面右缘。 */
-    marginSheets?: MarginSheetSource;
     /** 收起的搭子在右下角占的高度（含离底边的距离，没有时为 0）变了时交出：页面根上的通知整列抬到它上面，不盖住胶囊。 */
     reportCompanionCorner?: (reserve: number) => void;
     commands: CommandService;
@@ -406,7 +403,7 @@ watch(() => windowWidth.value < COMPANION_NARROW_WINDOW, (narrow) => props.scene
 onBeforeUnmount(() => window.removeEventListener("resize", onWindowResize));
 /** 当前场景在顶栏右侧的动作；IDE 模式里没有。 */
 const sceneActionDecls = computed(() => (workbenchMode.value === "scene" ? (activeScene.value?.declaration.titlebarActions ?? []) : []));
-const sceneActions = computed(() => props.chrome?.sceneActions(sceneActionDecls.value, resolver, (kind, id) => (kind === "view" ? catalog.value.has(id) : props.marginSheets?.component(id) != null)) ?? []);
+const sceneActions = computed(() => props.chrome?.sceneActions(sceneActionDecls.value, resolver, (id) => catalog.value.has(id)) ?? []);
 /** 场景模式是否拥有左岛：没有左岛的场景（如因果、Agent）不显示左岛收起钮、左岛底设置入口或主区展开钮（方案 A）。 */
 const sceneHasSidebar = computed(() => workbenchMode.value === "scene" && activeScene.value?.declaration.sidebarContainer != null);
 const sceneSidebarPanels = computed<ReadonlyArray<string>>(() => {
@@ -513,7 +510,7 @@ const zenCounts = computed(() => {
         today: today === undefined || props.chrome?.statusEntries(resolver).some((entry) => entry.id === today) !== true ? null : (zenMeasure(today)?.count ?? 0),
     };
 });
-/** 顶条里的场景动作只留“开合一个视图”的：薄纸盖在稿面上，禅模式里没有它；进出禅模式另有退出。 */
+/** 顶条里的场景动作只留“开合一个视图”的：进出禅模式另有退出。 */
 const zenActions = computed(() => {
     const kept = new Set(sceneActionDecls.value.filter((action) => action.command.id === TOGGLE_SCENE_VIEW_COMMAND).map((action) => action.id));
     return sceneActions.value.filter((action) => kept.has(action.id));
@@ -662,18 +659,6 @@ function attachEditorDrag(next: EditorTabDrag | null): void {
     props.layout.actions.acceptEditorDrag(next);
 }
 
-/** 当前场景的页边薄纸；场景没有声明、贡献它的插件不在或已出错时为 null。 */
-const marginSheet = computed<MarginSheetSlot | null>(() => {
-    const scene = activeScene.value;
-    const scenes = props.scenes;
-    if (workbenchMode.value !== "scene" || scene === null || scenes === undefined || scene.declaration.marginSheet === undefined) return null;
-    const component = props.marginSheets?.component(scene.declaration.marginSheet) ?? null;
-    return component === null ? null : {component, open: sceneMarginSheet(scene, scenes.state.ephemeral) !== null, close: () => {
-        refocusSceneAction("[data-margin-sheet]");
-        scenes.actions.setMarginSheet(scene.id, false);
-    }};
-});
-
 const rightEdge: RightEdge = {taken: computed(() => props.scenes?.state.rightEdgeTaken === true), yield: () => props.scenes?.actions.yieldRightEdge()};
 
 /** 每块编辑组一份：别的面板最大化时盖住它，对提供者就是不可见。 */
@@ -682,7 +667,7 @@ function editorContextOf(panelId: string): EditorAreaContext {
     let context = editorContexts.get(panelId);
     if (context === undefined) {
         // 浮动窗盖在最大化的面板上面，不算被盖住。
-        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: computed(() => focusEditor.value || stagePanel.value === panelId), marginSheet, rightEdge, zen: zenPage};
+        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: computed(() => focusEditor.value || stagePanel.value === panelId), rightEdge, zen: zenPage};
         editorContexts.set(panelId, context);
     }
     return context;

@@ -72,11 +72,6 @@
         "reminderOverdue": "Overdue decision",
         "reminderPremise": "Premise changed",
         "reminderGuard": "Secrecy redline",
-        "stageMisbelieves": "Misbelieves",
-        "stageKnows": "Knows",
-        "stageSuspects": "Suspects",
-        "stageUnaware": "Unaware",
-        "stageForgot": "Forgot",
         "stageReaderKnowsUnaware": "Reader knows · character unaware",
         "stageReaderKnowsMisbelieves": "Reader knows · character misbelieves",
         "stageReaderKnowsSuspects": "Reader knows · character suspects",
@@ -94,7 +89,6 @@
         "foreshadowSilent": "Long unmentioned",
         "noForeshadow": "No foreshadowing to mind in this chapter",
         "noPeople": "No characters have appeared by this chapter",
-        "nothingToWatch": "Nothing to watch for",
         "readFailed": "Couldn't be read",
         "actorEveryone": "Everyone present",
         "offlineReadonly": "World service unavailable; read-only",
@@ -279,7 +273,10 @@
             "payoff": "Payoff",
             "climax": "Climax",
             "wrapUp": "Wrap-up"
-        }
+        },
+        "scene": "Scene",
+        "pov": "POV",
+        "hisItems": "{{count}} in this chapter"
     },
     "nav": {
         "causal-net": {
@@ -1106,18 +1103,6 @@
             "calls": "{{count}} calls",
             "tokens": "{{input}} in, {{output}} out"
         }
-    },
-    "vellum": {
-        "title": "Writing Reminders",
-        "titleOf": "Writing Reminders · {{chapter}}",
-        "close": "Close writing reminders",
-        "people": "Only what concerns",
-        "everyone": "All",
-        "redline": "Keep secret",
-        "gap": "Reader and character differ",
-        "guard": "Watch",
-        "foreshadow": "Foreshadowing",
-        "beat": "Beat {{index}}"
     },
     "inline": {
         "unaware": "{{person}} doesn't know yet: {{point}}",

@@ -72,11 +72,6 @@
         "reminderOverdue": "到期未定",
         "reminderPremise": "前提已变",
         "reminderGuard": "保密红线",
-        "stageMisbelieves": "误信",
-        "stageKnows": "知道",
-        "stageSuspects": "怀疑",
-        "stageUnaware": "蒙在鼓里",
-        "stageForgot": "已遗忘",
         "stageReaderKnowsUnaware": "读者已知 · 角色蒙在鼓里",
         "stageReaderKnowsMisbelieves": "读者已知 · 角色误信",
         "stageReaderKnowsSuspects": "读者已知 · 角色尚怀疑",
@@ -94,7 +89,6 @@
         "foreshadowSilent": "久未提起",
         "noForeshadow": "本章没有要顾的伏笔",
         "noPeople": "到这一章还没有人物出场",
-        "nothingToWatch": "没有要留意的",
         "readFailed": "没有读出来",
         "actorEveryone": "在场的人",
         "offlineReadonly": "世界服务暂不可用，当前只读",
@@ -279,7 +273,10 @@
             "payoff": "爽点",
             "climax": "高潮",
             "wrapUp": "收尾"
-        }
+        },
+        "scene": "场",
+        "pov": "视角",
+        "hisItems": "本章有 {{count}} 条"
     },
     "nav": {
         "causal-net": {
@@ -1099,18 +1096,6 @@
             "calls": "调用 {{count}} 次",
             "tokens": "输入 {{input}}，输出 {{output}}"
         }
-    },
-    "vellum": {
-        "title": "写作提醒",
-        "titleOf": "写作提醒 · {{chapter}}",
-        "close": "收起写作提醒",
-        "people": "只看与谁有关的",
-        "everyone": "全部",
-        "redline": "保密红线",
-        "gap": "知情不一",
-        "guard": "要留意",
-        "foreshadow": "伏笔",
-        "beat": "第 {{index}} 拍"
     },
     "inline": {
         "unaware": "{{person}}还不知道{{point}}",

@@ -26,7 +26,6 @@ import type ChapterLoopRow from "../components/beats/ChapterLoopRow.vue";
 import type ChapterMetaStrip from "../components/beats/ChapterMetaStrip.vue";
 import type ChapterPeoplePane from "../components/beats/ChapterPeoplePane.vue";
 import type ChapterSeedsPane from "../components/beats/ChapterSeedsPane.vue";
-import type ChapterVellum from "../components/beats/ChapterVellum.vue";
 import type RelationMap from "../components/beats/RelationMap.vue";
 import type StoryBeatArrange from "../components/beats/StoryBeatArrange.vue";
 import type StoryBeatArrangeCard from "../components/beats/StoryBeatArrangeCard.vue";
@@ -250,6 +249,7 @@ export const beatFixtures: LabFixture[] = [
         scenes: [
             {id: "sample", label: "写了、没写、找不到了；左侧连着因果", input: {props: {expanded: null}, model: {adding: ""}}},
             {id: "expanded", label: "点开第二条", input: {props: {expanded: "x-filter"}, model: {adding: ""}}},
+            {id: "spotlight", label: "只亮星瑕在场的几条", input: {props: {expanded: null, spotlight: "xia"}, model: {adding: ""}}},
             {id: "blocked", label: "不能改", input: {props: {expanded: null, blocked: "别的窗口正在改这个世界"}, model: {adding: ""}}},
             {id: "add-failed", label: "记一条没记上", input: {model: {adding: "钟停在十一点五十九分"}, props: {expanded: null, addFailure: "世界服务还没启动"}}},
             {id: "sample-english", label: "英文界面", input: {props: {expanded: null}, model: {adding: ""}}},
@@ -285,7 +285,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => chapterPart((await import("../components/beats/RelationMap.vue")).default, (parts, _, scene) => parts.map(scene === "five" ? 5 : 3), ["person", "pair"]),
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterPeoplePane, "data" | "people" | "present">>({
+    defineLabFixture<BeatPartOf<typeof ChapterPeoplePane, "data" | "people" | "present" | "itemsOf">>({
         component: "ChapterPeoplePane",
         scenes: [
             {id: "three", label: "三个人在场", input: {props: {phase: "ready"}, model: {actor: null, wholeBook: false}}},
@@ -294,7 +294,7 @@ export const beatFixtures: LabFixture[] = [
             {id: "actor", label: "只看一个人", input: {props: {phase: "ready"}, model: {actor: "jin", wholeBook: false}}},
             {id: "three-english", label: "英文界面", input: {props: {phase: "ready"}, model: {actor: null, wholeBook: false}}},
         ],
-        load: async () => chapterPart((await import("../components/beats/ChapterPeoplePane.vue")).default, (parts, _, scene) => parts.people(scene === "two" || scene === "none" ? scene : "three"), ["open-entry"]),
+        load: async () => chapterPart((await import("../components/beats/ChapterPeoplePane.vue")).default, (parts, _, scene) => parts.people(scene === "two" || scene === "none" ? scene : "three"), ["open-entry", "show-items"]),
     }),
     defineLabFixture<BeatPartOf<typeof ChapterSeedsPane, "data" | "saveWants" | "chapterNo" | "here">>({
         component: "ChapterSeedsPane",
@@ -360,18 +360,6 @@ export const beatFixtures: LabFixture[] = [
             {id: "no-model-english", label: "英文界面：没有可用的模型", input: {props: {...check, failure: {code: "plot-check-unavailable"}}, model: {open: false}}},
         ],
         load: async () => (await import("./beat-fixtures")).partFixture((await import("../components/beats/ChapterCheck.vue")).default, {events: ["run", "cancel", "openModels"], class: "max-w-[300px]"}),
-    }),
-    defineLabFixture<BeatPartOf<typeof ChapterVellum, "reads" | "client" | "beatsStore" | "activeDocument" | "onOpenModels">>({
-        component: "ChapterVellum",
-        noInput: "内容全部来自共享 store 与世界的读取",
-        scenes: [
-            {id: "sample", label: "第 1 章：保密、伏笔与拍"},
-            {id: "not-chapter", label: "编辑的不是章"},
-            {id: "loading", label: "读取中"},
-            {id: "failed", label: "读不出来，可以重试"},
-            {id: "sample-english", label: "英文界面"},
-        ],
-        load: async () => (await import("./ChapterVellumFixture.vue")).default,
     }),
 
     defineLabFixture<BeatPartOf<typeof StoryBeatArrangeCard, CardRuntime>>({

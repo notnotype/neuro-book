@@ -18,7 +18,7 @@ import ImagePreviewDialog from "nbook/ui/media/ImagePreviewDialog.vue";
 import {codecFor, frontmatterOf, isWholeFrontmatter} from "@notnotype/nb-markdown/language";
 import type {MarkdownCodec, MarkdownLanguage, SourceMap} from "@notnotype/nb-markdown/language";
 
-import {editorEdgeTakenKey, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, editorZenKey, markdownEditorOptionsKey} from "nbook/plugins/editor/shared/contracts";
+import {editorEdgeTakenKey, editorImmersiveKey, editorMenusKey, editorToolbarSlotKey, editorZenKey, markdownEditorOptionsKey} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlHandle, EditorEditing, EditorZen, EditorOutline, TextEditorBinding, ViewStateSlot} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlEmits} from "nbook/plugins/editor/web/control";
 import type {DisplayLocale} from "nbook/shared/localized-text";
@@ -62,12 +62,6 @@ const menus = inject(editorMenusKey, null);
 /** 工具栏并入面包屑那一行时传送到这里；传送出去后它不在控件里，这个控件不可见时要自己不画。 */
 const toolbarSlot = inject(editorToolbarSlotKey, null);
 const immersiveState = inject(editorImmersiveKey, null);
-/** 盖在稿面右缘的薄纸；没有菜单层就没有页边，也没有它。 */
-const sheetSource = inject(editorMarginSheetKey, null);
-const sheet = computed(() => {
-    const current = menus === null ? null : (sheetSource?.value ?? null);
-    return current === null || props.visible ? current : {...current, open: false};
-});
 /** 右缘被场景里别的东西占着时页边先不画。 */
 const edgeTaken = inject(editorEdgeTakenKey, null);
 const immersive = computed(() => immersiveState?.value === true);
@@ -847,8 +841,8 @@ watch(() => props.visible, (visible) => {
     });
 }, {immediate: true});
 const toolbarMotion = computed(() => props.visible && toolbarSettled.value);
-/** 薄纸、右岛或展开的搭子占着右缘时批注退回浮层，收起以后页边照原来的开关回来。 */
-const marginDrawn = computed(() => menus !== null && commentsShown.value && props.visible && menus.commentMargin.value && wide.value && sheet.value?.open !== true && edgeTaken?.value !== true);
+/** 右岛或展开的搭子占着右缘时批注退回浮层，收起以后页边照原来的开关回来。 */
+const marginDrawn = computed(() => menus !== null && commentsShown.value && props.visible && menus.commentMargin.value && wide.value && edgeTaken?.value !== true);
 // 换行宽不改控件宽度，观察器不会响，自己重算一次。进出禅模式时各处的 DOM 正在一起变，当场去量会让浏览器多排一遍版，等到下一帧。
 let widthFrame = 0;
 watch([lineWidth, () => zen.value?.paper], () => {
@@ -1184,7 +1178,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="shell" @keydown="onFindKeys" @keydown.esc.capture="onCardEscape" class="markdown-control-root relative flex h-full w-full flex-col" :style="[paperStyle, annotations?.style.value, zen === null ? undefined : {'--zen-lead': `${String(zen.lead)}px`}]" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="zen === null ? lineWidth : undefined" :data-first-line-indent="firstLineIndent ? '' : undefined" :data-zen="zen === null ? undefined : zen.paper" :data-zen-center="zen?.centerLine ? '' : undefined" :data-paragraph-focus="paragraphFocus" :data-sight="zen?.centerLine && !zenPage.browsing.value && !severalParagraphs ? '' : undefined" :data-marks-hidden="zen?.marksHidden ? '' : undefined" :data-comments-hidden="commentsShown ? undefined : ''">
+    <div ref="shell" @keydown="onFindKeys" @keydown.esc.capture="onCardEscape" class="markdown-control-root relative flex h-full w-full flex-col" :style="[paperStyle, annotations?.style.value, zen === null ? undefined : {'--zen-lead': `${String(zen.lead)}px`}]" :data-comment-margin="marginDrawn ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="zen === null ? lineWidth : undefined" :data-first-line-indent="firstLineIndent ? '' : undefined" :data-zen="zen === null ? undefined : zen.paper" :data-zen-center="zen?.centerLine ? '' : undefined" :data-paragraph-focus="paragraphFocus" :data-sight="zen?.centerLine && !zenPage.browsing.value && !severalParagraphs ? '' : undefined" :data-marks-hidden="zen?.marksHidden ? '' : undefined" :data-comments-hidden="commentsShown ? undefined : ''">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
             <Transition name="nb-ui-expand" :css="toolbarMotion">
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
@@ -1215,7 +1209,7 @@ onBeforeUnmount(() => {
             </div>
         </div>
         <AnnotationCardLayer v-if="annotations !== null" ref="cardLayer" :hover="annotations.hover" :editor="currentEditor" :scroller="scroller" :place="annotations.cardPlace.value" @execute="annotations.execute" />
-        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :comments-shown="commentsShown" :sheet="sheet" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :zen="zen !== null" :foot="foot" :head="head" />
+        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :comments-shown="commentsShown" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :zen="zen !== null" :foot="foot" :head="head" />
         <Transition name="markdown-control-return">
             <button v-if="menus !== null && zenPage.away.value" type="button" class="markdown-control__return nb-ui-focus-ring" :title="menus.label('returnToWriting')" :aria-label="menus.label('returnToWriting')" data-return-to-writing @mousedown.prevent @click="zenPage.returnToWriting()">
                 <span class="i-lucide-corner-down-left" aria-hidden="true"></span>
@@ -1248,7 +1242,6 @@ onBeforeUnmount(() => {
     --markdown-font-size: 17px;
     --markdown-line-height: 1.95;
     --markdown-block-gap: 1.1em;
-    --markdown-sheet-width: 268px;
 }
 
 /*
@@ -1296,18 +1289,9 @@ onBeforeUnmount(() => {
     padding-inline-end: min(var(--workbench-float-reserve, 0px), max(0px, 100% - var(--markdown-measure)));
 }
 
-/* 铺满时版心是 100%，上面那条恒为 0：照薄纸的铺满规则，让出浮窗宽、至少给正文留 480px。 */
+/* 铺满时版心是 100%，上面那条恒为 0：让出浮窗宽、至少给正文留 480px。 */
 .markdown-control-root[data-manuscript-paper][data-line-width="full"] .markdown-control__scroller {
     padding-inline-end: min(var(--workbench-float-reserve, 0px), max(0px, 100% - 480px));
-}
-
-/*
- * 盖着薄纸时让出整张纸宽：版心放得下就不变窄，放不下时稿纸收窄到 480px 为止（一行字少几个，也不让薄纸压住行尾），再不够才由薄纸
- * 盖在上面（`MarkdownCommentMargin`）。同时开着轻浮窗时薄纸在窗的左边，两份宽一起让。
- */
-.markdown-control-root[data-sheet-open] .markdown-control__scroller,
-.markdown-control-root[data-line-width][data-sheet-open] .markdown-control__scroller {
-    padding-inline-end: min(calc(var(--markdown-sheet-width) + var(--workbench-float-reserve, 0px)), max(0px, 100% - 480px));
 }
 
 .markdown-control__margin {
@@ -1346,8 +1330,7 @@ onBeforeUnmount(() => {
 }
 
 /* 页边画出来时版心左移、右边是批注卡片：场景图会压在正文与卡片底下，不画（正文底下始终是干净的面，theme/skins.md 输出 5）。 */
-:global([data-nb-skin-scene] .markdown-control-root[data-comment-margin] .markdown-control__margin),
-:global([data-nb-skin-scene] .markdown-control-root[data-sheet-open] .markdown-control__margin) {
+:global([data-nb-skin-scene] .markdown-control-root[data-comment-margin] .markdown-control__margin) {
     display: none;
 }
 

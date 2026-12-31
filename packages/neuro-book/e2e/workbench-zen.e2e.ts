@@ -90,7 +90,7 @@ async function clickInto(page: Page, index: number): Promise<void> {
     }).toPass();
 }
 
-test("平时稿纸变窄重新折行，正在看的那一行停在原来的高度：同时打开写作提醒与本章剧情，再都关上", async ({page}) => {
+test("平时稿纸变窄重新折行，正在看的那一行停在原来的高度：打开本章剧情，再关上", async ({page}) => {
     await page.setViewportSize({width: 1280, height: 900});
     await open(page, "4");
     await scrollTo(page, 20);
@@ -99,11 +99,11 @@ test("平时稿纸变窄重新折行，正在看的那一行停在原来的高�
     const top = await topOf(page, 20);
     const width = async (): Promise<number> => (await prose(page).boundingBox())!.width;
     const before = await width();
-    const action = (id: string) => page.locator(`[data-titlebar-scene-action="${id}"]`);
-    for (const id of ["vellum", "cheat"]) await action(id).click();
+    const cheat = page.locator('[data-titlebar-scene-action="cheat"]');
+    await cheat.click();
     await expect.poll(width).toBeLessThan(before - 40);
     await expect.poll(async () => Math.abs(await topOf(page, 20) - top)).toBeLessThanOrEqual(2);
-    for (const id of ["cheat", "vellum"]) await action(id).click();
+    await cheat.click();
     await expect.poll(width).toBe(before);
     await expect.poll(async () => Math.abs(await topOf(page, 20) - top)).toBeLessThanOrEqual(2);
 });

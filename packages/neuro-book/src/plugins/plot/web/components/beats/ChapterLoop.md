@@ -5,7 +5,7 @@
 
 # ChapterLoop
 
-写之前与写之后要做的两件事：上面一行写前简报（[`ChapterBrief`](ChapterBrief.md)），下面一行章节体检（[`ChapterCheck`](ChapterCheck.md)），中间一道细线。“本章剧情”（[`ChapterCheatView`](ChapterCheatView.md)）与页边的写作提醒（[`ChapterVellum`](ChapterVellum.md)）都放它，一样地用。
+写之前与写之后要做的两件事：上面一行写前简报（[`ChapterBrief`](ChapterBrief.md)），下面一行章节体检（[`ChapterCheck`](ChapterCheck.md)），中间一道细线。放在“本章剧情”（[`ChapterCheatView`](ChapterCheatView.md)）里。
 
 ## 布局与交互
 

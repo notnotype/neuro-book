@@ -9,7 +9,7 @@ import type {Node as PMNode} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
 import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 
-import type {EditorEditing, EditorMarginSheet, EditorMenus} from "nbook/plugins/editor/shared/contracts";
+import type {EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 
 import {blockAnchor, commentLineAnchor, selectionAnchor} from "../selection-anchor";
 import {commentTime} from "./comment-time";
@@ -32,13 +32,11 @@ const props = withDefaults(defineProps<{
     marginDrawn: boolean;
     /** 正文上此刻不画批注：悬停、点击都不出“看”的卡片；加批注照常。 */
     hidden?: boolean;
-    /** 盖在稿面右缘的薄纸（输出 63）：和批注卡片用同一个页边，开着时 `marginDrawn` 恒为假。 */
-    sheet?: EditorMarginSheet | null;
     /** “按批注改写”的文字；正文里的 AI 用不了时为 null，卡片上没有这颗按钮。 */
     rewriteLabel?: string | null;
     /** 按住 Ctrl 悬停出来的卡片：指针离开批注文字、又没进卡片多久（毫秒）收起；测试传小值，不用假计时器。 */
     closeDelay?: number;
-}>(), {hidden: false, sheet: null, rewriteLabel: null, closeDelay: 250});
+}>(), {hidden: false, rewriteLabel: null, closeDelay: 250});
 const emit = defineEmits<{
     (event: "writing", writing: boolean): void;
     /** 新批注存下了：这段选区的事办完了。 */
@@ -715,9 +713,7 @@ defineExpose({
     <Teleport v-if="props.editor !== null && props.scroller !== null" :to="props.scroller">
         <Transition name="markdown-comment-margin">
             <MarkdownCommentMargin
-                v-if="props.marginDrawn || props.sheet !== null"
-                :drawn="props.marginDrawn"
-                :sheet-open="props.sheet?.open === true"
+                v-if="props.marginDrawn"
                 :editor="props.editor"
                 :scroller="props.scroller"
                 :slots="marginSlots"
@@ -736,12 +732,7 @@ defineExpose({
                 @submit="submit"
                 @cancel="endWriting(true)"
                 @dismiss="endWriting(false)"
-                @close-sheet="props.sheet?.close()"
-            >
-                <template #sheet>
-                    <component :is="props.sheet.component" v-if="props.sheet !== null" @close="props.sheet.close()" />
-                </template>
-            </MarkdownCommentMargin>
+            />
         </Transition>
     </Teleport>
 </template>

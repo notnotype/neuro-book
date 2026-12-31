@@ -35,7 +35,9 @@ const props = withDefaults(defineProps<{
     adding?: string;
     addBusy?: boolean;
     addFailure?: string | null;
-}>(), {editing: null, blocked: null, hasNext: true, moveTargets: () => [], adding: "", addBusy: false, addFailure: null});
+    /** 只看这个人的条目：他在场的亮着，别的变淡。 */
+    spotlight?: string | null;
+}>(), {editing: null, blocked: null, hasNext: true, moveTargets: () => [], adding: "", addBusy: false, addFailure: null, spotlight: null});
 
 const emit = defineEmits<{
     toggle: [beat: string];
@@ -199,6 +201,7 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
                     :blocked="props.blocked"
                     :has-next="props.hasNext"
                     :dragging="dragged === item.beatId"
+                    :spot="props.spotlight === null ? null : item.cast.some((person) => person.id === props.spotlight) ? 'lit' : 'dim'"
                     :menu="menuOf(item, at)"
                     @toggle="emit('toggle', item.beatId)"
                     @menu="(action) => onAction(action, item.beatId)"

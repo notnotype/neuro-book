@@ -17,8 +17,8 @@ const ENTRIES = [entry("xia", "星瑕", "人物", ["哥哥"]), entry("jin", "星
 const beat = (id: string, causes: readonly string[] = []): Beat => ({id, text: `${id}的一句话`, certainty: "certain", worldId: "", at: 1, when: [], causes: causes.map((beatId) => ({beatId})), tags: [], participants: [], canonChanges: []}) as unknown as Beat;
 const telling = (id: string, beatId: string, chapterId: string, order: number, over: Partial<Telling> = {}): Telling => ({id, beatId, chapterId, order, perspectiveId: "", written: false, breakBefore: false, ...over});
 
-function source(beats: readonly Beat[], tellings: readonly Telling[], over: Partial<ItemSource> = {}): ItemSource {
-    const state: BeatState = {bookTitle: "", worlds: [], volumes: [], chapters: ["1", "2", "3"].map((id) => ({id, volumeId: "", order: Number(id), label: id, shortLabel: id, title: ""})), perspectives: [], tags: [], scenes: [], beats, tellings, decisions: [], time: {calendar: GREGORIAN}};
+function source(beats: readonly Beat[], tellings: readonly Telling[], over: Partial<ItemSource> = {}, more: Partial<BeatState> = {}): ItemSource {
+    const state: BeatState = {bookTitle: "", worlds: [], volumes: [], chapters: ["1", "2", "3"].map((id) => ({id, volumeId: "", order: Number(id), label: id, shortLabel: id, title: ""})), perspectives: [], tags: [], scenes: [], beats, tellings, decisions: [], time: {calendar: GREGORIAN}, ...more};
     return {state, index: buildBeatIndex(state), changes: [], tellings: [], entries: new Map(ENTRIES.map((item) => [item.id, item])), patches: [], ...over};
 }
 
@@ -35,6 +35,14 @@ describe("条目", () => {
         expect(items[2]!.effects).toEqual([{beatId: "next", text: "next的一句话", chapter: "3", here: false}]);
         expect(items.map((item) => item.hub)).toEqual([false, true, false]);
         expect(itemEdges(items)).toEqual([{from: 0, to: 1}, {from: 1, to: 2}]);
+    });
+
+    test("哪一场、谁的视角：写了才有；视角就是唯一在场的那个人时不再说一遍", () => {
+        const cast = (id: string, ...who: string[]): StoryChange => ({id, text: "", cast: who.map((person) => ({who: person, role: "present"})), told: []}) as unknown as StoryChange;
+        const state = {perspectives: [{id: "p", name: "星瑕", hue: ""}], scenes: [{id: "s", title: "雨夜钟楼"}]} as unknown as Partial<BeatState>;
+        const pov = {perspectiveId: "p"};
+        const items = chapterItems("2", source([{...beat("a"), sceneId: "s"}, beat("b"), beat("c")], [telling("t1", "a", "2", 1, pov), telling("t2", "b", "2", 2, pov), telling("t3", "c", "2", 3)], {changes: [cast("a", "xia", "jin"), cast("b", "xia")]}, state));
+        expect(items.map((item) => [item.scene, item.pov])).toEqual([["雨夜钟楼", "星瑕"], [null, null], [null, null]]);
     });
 
     test("写没写与原句的位置取写进正文的那一次；写过又找不到了是另一种", () => {

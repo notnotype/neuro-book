@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 写之前与写之后（同名 .md）：一章的写前简报与章节体检，“本章剧情”与页边的写作提醒都放它。读取与运行见 `beats/chapter-loop.ts`。 */
+/** 写之前与写之后（同名 .md）：一章的写前简报与章节体检，放在“本章剧情”里。读取与运行见 `beats/chapter-loop.ts`。 */
 import {computed, ref, toRef, watch} from "vue";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";

@@ -271,7 +271,7 @@ test("三档：纯手搓什么入口都没有，轻量协作只有选区菜单�
     expect(await footOf(browser, "deep")).toEqual({foot: "beat", menu: true});
 });
 
-test("批注页边给本章剧情、写作提醒、搭子让位；哪样开着都不盖住稿纸，页边也不压着收起的搭子", async ({page}) => {
+test("批注页边给本章剧情、搭子让位；哪样开着都不盖住稿纸，页边也不压着收起的搭子", async ({page}) => {
     await setAssist("light");
     await openChapter(page);
     const cards = page.locator("[data-markdown-comment-margin] [data-markdown-comment-card]");
@@ -287,13 +287,11 @@ test("批注页边给本章剧情、写作提醒、搭子让位；哪样开着�
     const capsule = (await page.locator("[data-companion-capsule]").boundingBox())!;
     expect(card.x + card.width).toBeLessThan(capsule.x);
 
-    for (const name of ["本章剧情", "写作提醒"]) {
-        await page.getByRole("button", {name, exact: true}).first().click();
-        await expect(cards).toHaveCount(0);
-        // 开关没动：按批注页边，占着的让开，页边回来。
-        await margin.click();
-        await expect(cards.first()).toBeVisible();
-    }
+    await page.getByRole("button", {name: "本章剧情", exact: true}).first().click();
+    await expect(cards).toHaveCount(0);
+    // 开关没动：按批注页边，占着的让开，页边回来。
+    await margin.click();
+    await expect(cards.first()).toBeVisible();
 });
 
 test("批注转入改写：选中它批注的字、意见填进要求；纸顶撤回助手落盘的一轮，能重做，磁盘跟着变", async ({page}) => {

@@ -33,8 +33,10 @@ const props = withDefaults(defineProps<{
     /** 本章最后一章没有“下一章”。 */
     hasNext?: boolean;
     dragging?: boolean;
+    /** 从人物卡过来只看他的条目：是他的亮着，不是的变淡。 */
+    spot?: "lit" | "dim" | null;
     menu: readonly DropdownMenuItemData[];
-}>(), {quote: null, blocked: null, hasNext: true, dragging: false});
+}>(), {quote: null, blocked: null, hasNext: true, dragging: false, spot: null});
 
 const emit = defineEmits<{
     toggle: [];
@@ -61,6 +63,8 @@ function elsewhere(links: readonly ItemLink[], untold: "cheat.causeUntold" | "ch
 const before = computed(() => elsewhere(props.item.causes, "cheat.causeUntold"));
 const after = computed(() => elsewhere(props.item.effects, "cheat.effectUntold"));
 const facts = computed(() => [
+    ...(props.item.scene === null ? [] : [{key: "scene", label: text("cheat.scene"), at: null, text: props.item.scene}]),
+    ...(props.item.pov === null ? [] : [{key: "pov", label: text("cheat.pov"), at: null, text: props.item.pov}]),
     ...props.item.causes.map((link) => ({key: `c:${link.beatId}`, label: text("cheat.from"), at: link.chapter === null ? text("cheat.causeUntold") : props.chapterLabel(link.chapter), text: link.text})),
     ...props.item.effects.map((link) => ({key: `e:${link.beatId}`, label: text("cheat.leadsTo"), at: link.chapter === null ? text("cheat.effectUntold") : props.chapterLabel(link.chapter), text: link.text})),
     ...props.patches.map((patch, at) => ({key: `p:${String(at)}`, label: text("cheat.change"), at: null, text: patchLine(patch)})),
@@ -123,6 +127,7 @@ function onRow(event: MouseEvent): void {
         :data-expanded="props.expanded ? '' : undefined"
         :data-hub="props.item.hub ? '' : undefined"
         :data-dragging="props.dragging ? '' : undefined"
+        :data-cheat-spot="props.spot ?? undefined"
     >
         <div class="cir-head" @click="onRow">
             <span class="cir-rail" :title="props.blocked ?? text('cheat.dragHint')" data-cheat-grip>
@@ -209,6 +214,18 @@ function onRow(event: MouseEvent): void {
 
 .cir[data-expanded] {
     background: color-mix(in srgb, var(--accent-main) 4.5%, transparent);
+}
+
+.cir[data-cheat-spot="lit"] {
+    background: color-mix(in srgb, var(--accent-main) 8%, transparent);
+}
+
+.cir[data-cheat-spot="dim"] > * {
+    opacity: 0.38;
+}
+
+.cir > * {
+    transition: opacity var(--motion-base);
 }
 
 .cir[data-dragging] {

@@ -223,17 +223,6 @@ export const editorToolbarSlotKey: InjectionKey<Readonly<Ref<object | null>>> = 
 export const editorImmersiveKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("nbook.editor/immersive");
 
 /**
- * 别的插件交来、盖在稿面右缘的一张只读薄纸（docs/specs/workbench/markdown-editing.md 输出 63）：编辑器区从工作台的 `context.marginSheet` 转成注入，
- * Markdown 控件放在页边里。`component` 发 `close`；没有注入或为 null 时这里没有薄纸。只有活动的编辑组里 `open` 会为真。
- */
-export interface EditorMarginSheet {
-    readonly component: Component;
-    readonly open: boolean;
-    close(): void;
-}
-export const editorMarginSheetKey: InjectionKey<Readonly<Ref<EditorMarginSheet | null>>> = Symbol("nbook.editor/margin-sheet");
-
-/**
  * 禅模式（docs/specs/ui/workbench-shell.md）里稿纸的样子：编辑器区把工作台的 `context.zen` 原样注入，Markdown 控件按它换纸。
  * 不在禅模式里是 null。控件要在它变的那一刻同步量位置，所以一路传的是同一个 ref，不经组件属性。
  */
@@ -252,7 +241,7 @@ export interface EditorZen {
 }
 export const editorZenKey: InjectionKey<Readonly<Ref<EditorZen | null>>> = Symbol("nbook.editor/zen");
 
-/** 稿面右缘被场景里别的东西占着（右岛、薄纸、展开的搭子）：控件自己的页边先不画，占着的收起后照原样回来。没有注入时按没占。 */
+/** 稿面右缘被场景里别的东西占着（右岛、展开的搭子）：控件自己的页边先不画，占着的收起后照原样回来。没有注入时按没占。 */
 export const editorEdgeTakenKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("nbook.editor/edge-taken");
 
 /**

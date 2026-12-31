@@ -5,7 +5,7 @@
 
 # ChapterItemRow
 
-“写这章”里的一条：一句话与它的几枚小片，点开写清前因、后果与会改的设定。给 [`ChapterItemList`](ChapterItemList.md) 用。
+“写这章”里的一条：一句话与它的几枚小片，点开写清哪一场、谁的视角、前因、后果与会改的设定。给 [`ChapterItemList`](ChapterItemList.md) 用。
 
 ## 布局与交互
 
@@ -30,6 +30,8 @@ type Props = {
     blocked?: string | null;
     hasNext?: boolean;
     dragging?: boolean;
+    /** 从人物卡过来只看他的条目：亮着或变淡。 */
+    spot?: "lit" | "dim" | null;
     menu: readonly DropdownMenuItemData[];
 };
 type Emits = {

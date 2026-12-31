@@ -27,14 +27,14 @@ import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/ed
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
-import {annotationShown, MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
+import {MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
 import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
+import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewContext, ViewImplementation, WorkbenchMarginSheetImplementation} from "nbook/plugins/workbench/web/contracts";
+import type {ViewContext, ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {windowCloseKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
@@ -50,7 +50,6 @@ import {
     CHAPTER_ARRANGE_PAGE,
     CHAPTER_CHEAT_PAGE,
     CHAPTER_CHEAT_VIEW,
-    CHAPTER_VELLUM_SHEET,
     DECISIONS_PAGE,
     GOALS_PAGE,
     LEDGER_PAGE,
@@ -83,7 +82,6 @@ import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {inlineChapterSource} from "./beats/inline-chapter";
 import type {ProseSpot} from "./beats/chapter-items";
-import type {VellumInline} from "./beats/chapter-vellum";
 import {createChapterNoteProviders} from "./chapter-notes";
 import {entryCautionSource} from "./entry-caution";
 import {entryForeshadowSource} from "./entry-foreshadows";
@@ -363,7 +361,6 @@ export const plotBrowserPlugin: PluginDefinition = {
             {capability: WORKBENCH_VIEWS_POINT, id: PLOT_NAV_VIEW, declaration: PLOT_NAV_VIEW_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_CHEAT_PAGE, declaration: CHAPTER_CHEAT_PAGE_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: CHAPTER_CHEAT_VIEW, declaration: CHAPTER_CHEAT_VIEW_DECLARATION},
-            {capability: WORKBENCH_MARGIN_SHEETS_POINT, id: CHAPTER_VELLUM_SHEET, declaration: {}},
             ...plotState.contributions,
             ...EDITOR_TITLE_ITEMS.map(({id, declaration}) => ({capability: EDITOR_TITLE_POINT, id, declaration})),
             ...EXPLORER_CONTEXT_ITEMS.map(({id, declaration}) => ({capability: EXPLORER_CONTEXT_POINT, id, declaration})),
@@ -421,10 +418,6 @@ export const plotBrowserPlugin: PluginDefinition = {
             const text = boundText<typeof zhCN>(await windowTextPort(context.services, () => "zh-CN"), PLOT_TEXT_NAMESPACE);
             const settings = await context.services.resolve(settingsKey);
             const turn = (setting: typeof knowingMarks.setting) => async (on: boolean): Promise<boolean> => settings.status === "resolved" && (on ? turnOnAnnotation : turnOffAnnotation)(settings.instance, setting);
-            /** 行下此刻画着哪几类：写作提醒不再说一遍。 */
-            const notesDrawn = (): VellumInline => (settings.status === "resolved" ? {knowing: annotationShown(settings.instance, knowingMarks.setting), foreshadow: annotationShown(settings.instance, foreshadowMarks.setting)} : {knowing: false, foreshadow: false});
-            const inlineNotes = shallowRef(notesDrawn());
-            if (settings.status === "resolved" && !context.signal.aborted) context.signal.addEventListener("abort", settings.instance.onDidChange(() => { inlineNotes.value = notesDrawn(); }), {once: true});
             const chapterNotes = createChapterNoteProviders({reads, client, text, switchKnowing: turn(knowingMarks.setting), switchForeshadow: turn(foreshadowMarks.setting)});
             context.signal.addEventListener("abort", () => chapterNotes.dispose(), {once: true});
             if (inlineAi.status === "resolved" && !context.signal.aborted) {
@@ -646,18 +639,6 @@ export const plotBrowserPlugin: PluginDefinition = {
             if (context.signal.aborted) stopGuarding();
             else context.signal.addEventListener("abort", stopGuarding, {once: true});
 
-            /** 写作景的写作提醒：盖在稿面右缘，跟着正在编辑的章。 */
-            const chapterVellum: WorkbenchMarginSheetImplementation = {
-                load: async () => {
-                    const {default: Vellum} = await import("./components/beats/ChapterVellum.vue");
-                    return defineComponent({
-                        name: "ChapterVellumHost",
-                        emits: ["close"],
-                        setup: (_props, {emit}) => () => h(Vellum, {reads, client, beatsStore, activeDocument, inlineNotes, onOpenModels: openModels, onClose: () => emit("close")}),
-                    });
-                },
-            };
-
             const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
                 load: async () => {
@@ -839,7 +820,6 @@ export const plotBrowserPlugin: PluginDefinition = {
                     },
                     [MARKDOWN_ANNOTATIONS_POINT]: {[knowingMarks.id]: chapterNotes.knowing, [foreshadowMarks.id]: chapterNotes.foreshadow},
                     [WORKBENCH_VIEWS_POINT]: {[PLOT_NAV_VIEW]: plotNavView, [CHAPTER_CHEAT_VIEW]: chapterCheatView},
-                    [WORKBENCH_MARGIN_SHEETS_POINT]: {[CHAPTER_VELLUM_SHEET]: chapterVellum},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publishedState.bindings),
                     [EDITOR_TITLE_POINT]: menuImplementations(EDITOR_TITLE_ITEMS),
                     [EXPLORER_CONTEXT_POINT]: menuImplementations(EXPLORER_CONTEXT_ITEMS),

@@ -26,8 +26,10 @@ const props = withDefaults(defineProps<{
     wholeBook: boolean;
     /** 刚从草稿或条目里点过来的秘密：打开它那一行。 */
     secret?: string | null;
-}>(), {secret: null});
-const emit = defineEmits<{"update:actor": [id: string | null]; "update:wholeBook": [on: boolean]; "open-entry": [id: string]}>();
+    /** 这一章写着他在场的条目有几条。 */
+    itemsOf?: (person: string) => number;
+}>(), {secret: null, itemsOf: () => 0});
+const emit = defineEmits<{"update:actor": [id: string | null]; "update:wholeBook": [on: boolean]; "open-entry": [id: string]; "show-items": [person: string]}>();
 
 const text = usePlotText();
 const DEGREE = {knows: "cheat.degree.knows", suspects: "cheat.degree.suspects", unaware: "cheat.degree.unaware", misbelieves: "cheat.degree.misbelieves", forgot: "cheat.degree.forgot"} as const satisfies Readonly<Record<MatrixDegree, string>>;
@@ -156,6 +158,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
                 </ul>
                 <p v-else class="cp-none">{{ text("cheat.noGoals") }}</p>
                 <p v-for="mistake in card.mistakes" :key="mistake.point" class="cpp-belief" data-cheat-misbelief>{{ text("cheat.mistaken", {belief: mistake.belief}) }}</p>
+                <button v-if="props.itemsOf(card.id) > 0" type="button" class="cpp-card__items nb-ui-focus-ring" data-cheat-his-items @click="emit('show-items', card.id)">{{ text("cheat.hisItems", {count: props.itemsOf(card.id)}) }}<span class="i-lucide-arrow-right" aria-hidden="true" /></button>
             </section>
         </template>
     </div>
@@ -603,6 +606,29 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     color: var(--text-secondary);
     font-family: var(--font-emphasis, "KaiTi", "STKaiti", "Kaiti SC", serif);
     font-size: 12.5px;
+}
+
+.cpp-card__items {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 6px 0 0 -4px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--accent-text);
+    font-size: 11.5px;
+    cursor: pointer;
+}
+
+.cpp-card__items:hover {
+    background: var(--cp-hover);
+}
+
+.cpp-card__items [class^="i-"] {
+    width: 11.5px;
+    height: 11.5px;
 }
 
 .cpp-matrix__more .cpp-belief {

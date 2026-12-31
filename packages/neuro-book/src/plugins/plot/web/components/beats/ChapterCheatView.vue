@@ -231,6 +231,27 @@ function openPerson(id: string | null): void {
     wholeBook.value = false;
     showPane("people");
 }
+/** 从人物卡过来只看他的条目；点别处、换页或换章就恢复。 */
+const spotlight = ref<string | null>(null);
+const itemsOf = (person: string): number => items.value.filter((item) => item.cast.some((member) => member.id === person)).length;
+function showItemsOf(person: string): void {
+    if (chapterId.value !== null) drafts.turn(chapterId.value, "items");
+    showPane("write");
+    spotlight.value = person;
+    void nextTick(() => root.value?.querySelector('[data-cheat-spot="lit"]')?.scrollIntoView({block: "nearest"}));
+}
+function endSpotlight(event: Event): void {
+    if (event.target instanceof Element && event.target.closest('[data-cheat-spot="lit"]') !== null) return;
+    spotlight.value = null;
+}
+watch(spotlight, (on, was) => {
+    if (on !== null && was === null) document.addEventListener("pointerdown", endSpotlight, true);
+    if (on === null && was !== null) document.removeEventListener("pointerdown", endSpotlight, true);
+});
+watch([chapterId, pane], ([chapter], [before]) => {
+    if (chapter !== before || pane.value !== "write") spotlight.value = null;
+});
+onBeforeUnmount(() => document.removeEventListener("pointerdown", endSpotlight, true));
 function openMark(mark: ItemMark): void {
     if (mark.kind === "seed") showPane("seeds");
     else {
@@ -588,6 +609,7 @@ const headAt = computed(() => {
                                         :adding="adding"
                                         :add-busy="addBusy"
                                         :add-failure="addFailure"
+                                        :spotlight="spotlight"
                                         @toggle="toggle"
                                         @action="onAction"
                                         @save="writes.saveText"
@@ -624,7 +646,7 @@ const headAt = computed(() => {
                                 <ChapterLoop :reads="props.reads" :client="props.client" :chapter-id="chapter.id" :outline="items.map((item) => item.text)" :planned-words="slot?.draft.target ?? null" :name-of="(target) => snapshotName(props.beatsStore, target)" :on-open-models="props.onOpenModels" />
                             </div>
                         </div>
-                        <ChapterPeoplePane v-if="pane === 'people'" v-model:actor="actor" v-model:whole-book="wholeBook" :data="peopleReads.value.value" :phase="peopleReads.phase.value" :people="people" :present="present" :secret="secret" @open-entry="(id) => props.onOpenEntry?.(id)" />
+                        <ChapterPeoplePane v-if="pane === 'people'" v-model:actor="actor" v-model:whole-book="wholeBook" :data="peopleReads.value.value" :phase="peopleReads.phase.value" :people="people" :present="present" :secret="secret" :items-of="itemsOf" @show-items="showItemsOf" @open-entry="(id) => props.onOpenEntry?.(id)" />
                         <ChapterSeedsPane v-if="pane === 'seeds'" :key="chapter.id" :data="seeds.value.value" :phase="seeds.phase.value" :decisions="due" :wants="slot?.phase === 'ready' ? slot.wants : null" :save-wants="(words) => instruct({readerChange: words})" :blocked="readonlyReason" :chapter-no="chapterNo" :here="chapter.id" @open-ledger="props.onOpenLedger()" @open-decisions="props.onOpenDecisions()" />
                     </div>
                 </div>

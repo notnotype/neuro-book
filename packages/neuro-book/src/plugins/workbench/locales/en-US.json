@@ -227,9 +227,6 @@
                 "toggle-scene-view-float": {
                     "title": "Scene Side View: Dock or Float"
                 },
-                "toggle-margin-sheet": {
-                    "title": "Show or Hide Writing Reminders"
-                },
                 "toggle-stage-editor": {
                     "title": "Toggle Documents Beside Conversation"
                 },
@@ -877,12 +874,11 @@
     "scenes": {
         "writing": {
             "title": "Writing",
-            "description": "Focused prose editor and chapter outline, with the writing assistant, writing reminders and chapter plot on demand",
+            "description": "Focused prose editor and chapter outline, with the writing assistant and chapter plot on demand",
             "actions": {
-                "vellum": "Reminders",
-                "vellumNeeds": "Open a chapter first",
                 "cheat": "Chapter plot",
-                "zen": "Zen mode"
+                "zen": "Zen mode",
+                "needsChapter": "Open a chapter first"
             }
         },
         "canon": {

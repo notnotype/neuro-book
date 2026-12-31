@@ -82,7 +82,6 @@ const mode = ref<WorkbenchMode>(props.scene === "scene-topbar-plan-a-ide" ? "ide
 const activeSceneId = ref("nbook.scene.writing");
 const sidebarCollapsed = ref(props.scene === "scene-topbar-plan-a-collapsed");
 const settingsOpen = ref(false);
-const vellumOpen = ref(false);
 const cheatOpen = ref(false);
 const appearance = ref<"light" | "dark">(typeof document !== "undefined" && document.documentElement.dataset.nbAppearance === "dark" ? "dark" : "light");
 
@@ -190,7 +189,6 @@ const LEADING_ITEMS = computed<StripEntry[]>(() => [{
 const SCENE_ACTIONS = computed<ShownSceneAction[]>(() => {
     if (activeSceneId.value === "nbook.scene.writing") {
         return [
-            {id: "vellum", title: english ? "Writing Reminders" : "写作提醒", icon: "i-lucide-layers", pressed: vellumOpen.value, badge: null, dot: false, disabledReason: null},
             {id: "cheat", title: english ? "Chapter Plot" : "本章剧情", icon: "i-lucide-scroll-text", pressed: cheatOpen.value, badge: null, dot: false, disabledReason: null},
         ];
     }
@@ -266,7 +264,6 @@ function onPanelAction(actionId: string): void {
 }
 
 function onSceneAction(actionId: string): void {
-    if (actionId === "vellum") vellumOpen.value = !vellumOpen.value;
     if (actionId === "cheat" || actionId === "radar") cheatOpen.value = !cheatOpen.value;
 }
 

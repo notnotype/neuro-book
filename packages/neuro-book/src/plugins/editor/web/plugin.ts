@@ -455,7 +455,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 if (props.context.zen !== undefined) provideToChildren(editorZenKey, props.context.zen);
                                 return () => {
                                     if (session.area.value === null) return null;
-                                    return h(EditorGroup, {area: session.area.value, groupId: props.panelId, tabId: props.tabId, control, pages: pageSource, emptyTips: tips(), breadcrumbs: settings.get(breadcrumbsSetting), focus: props.context.focus?.value === true, marginSheet: props.context.marginSheet?.value ?? null, edgeTaken: props.context.rightEdge?.taken.value === true, workTitle: project?.title ?? null, onRunTip: execute, onIntent});
+                                    return h(EditorGroup, {area: session.area.value, groupId: props.panelId, tabId: props.tabId, control, pages: pageSource, emptyTips: tips(), breadcrumbs: settings.get(breadcrumbsSetting), focus: props.context.focus?.value === true, edgeTaken: props.context.rightEdge?.taken.value === true, workTitle: project?.title ?? null, onRunTip: execute, onIntent});
                                 };
                             },
                         }),

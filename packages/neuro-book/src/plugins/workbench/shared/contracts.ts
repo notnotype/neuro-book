@@ -32,7 +32,6 @@ export {WORKBENCH_OVERLAYS_POINT} from "./overlays";
 export {TITLEBAR_BOOK_SELECTOR, WORKBENCH_TITLEBAR_BOOK_POINT} from "./titlebar-book";
 export type {TitlebarBookDeclaration} from "./titlebar-book";
 export {WORKBENCH_COMPANIONS_POINT} from "./companions";
-export {WORKBENCH_MARGIN_SHEETS_POINT} from "./margin-sheets";
 export type {CompanionMode, CompanionPosition} from "./companions";
 export type {OverlayDeclaration} from "./overlays";
 export {WORKBENCH_HOME_POINT, WORKBENCH_PATH} from "./home";

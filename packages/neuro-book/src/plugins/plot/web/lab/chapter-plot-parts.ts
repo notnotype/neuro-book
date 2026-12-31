@@ -22,7 +22,7 @@ const known: readonly KnownName[] = [
     {word: "小瓶", entry: "f-bottle", kind: "seed"},
 ];
 const person = (id: string) => ({id, name: PEOPLE[id]!});
-const item = (beatId: string, text: string, over: Partial<ChapterItem> = {}): ChapterItem => ({beatId, tellingId: `${beatId}-t1`, text, state: "planned", spot: null, cast: [], causes: [], effects: [], patches: [], marks: [], hub: false, ...over});
+const item = (beatId: string, text: string, over: Partial<ChapterItem> = {}): ChapterItem => ({beatId, tellingId: `${beatId}-t1`, text, state: "planned", spot: null, cast: [], causes: [], effects: [], patches: [], marks: [], scene: "雨夜钟楼", pov: null, hub: false, ...over});
 const ITEMS: readonly ChapterItem[] = [
     item("x-box", "星瑾暴雨夜独闯旧钟楼，在二层樟木箱翻出旧账本", {state: "written", cast: [person("jin")], causes: [{beatId: "x-letter", text: "星瑾收到没有署名的信", chapter: "86", here: false}], effects: [{beatId: "x-filter", text: "星瑕赶到阻拦", chapter: XINGXIA_CHAPTER, here: true}]}),
     item("x-filter", "星瑕赶到阻拦，滤镜因魔力透支短暂泛起水面波纹", {hub: true, cast: [person("xia"), person("jin")], causes: [{beatId: "x-box", text: "星瑾翻出旧账本", chapter: XINGXIA_CHAPTER, here: true}], effects: [{beatId: "x-bottle", text: "小瓶滑落石阶", chapter: XINGXIA_CHAPTER, here: true}]}),
@@ -63,7 +63,7 @@ export const chapterPlotParts = {
             candidates: Object.keys(PEOPLE).map(person),
             reads: readsOf(3).filter((read) => present.includes(read.id)),
         } satisfies PeopleReads;
-        return {data, people, present};
+        return {data, people, present, itemsOf: (id: string) => ITEMS.filter((entry) => entry.cast.some((member) => member.id === id)).length};
     },
     seeds: (empty: boolean) => {
         const data: SeedReads = {seeds: empty ? {here: [], others: [], silent: []} : chapterSeeds(XINGXIA_CHAPTER, LEDGER, {}), decisions: [], guards: empty ? [] : [{key: "g", kind: "guard", title: "三年前东区汇款的来路", detail: "第 90 章以前不能说破"}]};
