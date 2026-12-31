@@ -38,19 +38,26 @@ export function useHeightFollow(source: WatchSource<unknown>, inner: () => HTMLE
  * 时候按格子的宽裁：旧字被收掉的那一头和后面的东西一起走。在组件的 `setup` 里调用。
  */
 export function useWidthFollow(source: WatchSource<unknown>, box: () => HTMLElement | null): void {
-    let running: Animation | null = null;
+    let running: Animation[] = [];
     watch(source, () => {
         // `pre` 时还是旧字的宽；正走着时就是此刻的宽。
-        const from = box()?.getBoundingClientRect().width ?? 0;
+        const before = box();
+        const from = before?.getBoundingClientRect().width ?? 0;
+        const widths = new Map(Array.from(before?.children ?? [], (child) => [child, child.getBoundingClientRect().width]));
         void nextTick(() => {
-            running?.cancel();
-            running = null;
+            for (const animation of running) animation.cancel();
+            running = [];
             const element = box();
             if (element === null || from === 0 || typeof element.animate !== "function") return;
             const to = element.getBoundingClientRect().width;
             const timing = {duration: motionMs(element, "--motion-move"), easing: layoutEase(element)};
             if (to === 0 || Math.abs(from - to) < 1 || timing.duration <= 0) return;
-            running = element.animate([{width: `${String(from)}px`, overflowX: "clip"}, {width: `${String(to)}px`, overflowX: "clip"}], timing);
+            // 里面的字不跟着变窄，否则走动途中会先显示成省略号、到头才跳成全名：旧的守住换之前的宽，新的一开始就是换完的宽。
+            for (const child of element.children) {
+                const minWidth = `${String(widths.get(child) ?? child.getBoundingClientRect().width)}px`;
+                running.push(child.animate([{minWidth}, {minWidth}], timing));
+            }
+            running.push(element.animate([{width: `${String(from)}px`, overflowX: "clip"}, {width: `${String(to)}px`, overflowX: "clip"}], timing));
         });
     }, {flush: "pre"});
 }
