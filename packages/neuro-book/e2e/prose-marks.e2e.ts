@@ -19,8 +19,8 @@ import type {ProductServer} from "./fixtures";
 test.use({viewport: {width: 1440, height: 900}});
 
 const CHAPTERS = {
-    // 第 2 章换掉样本的正文，留下样本里标过的几句原话：挤在一行的、下一行全是读音的、带粗体又折行的。
-    2: `她说完就走。压在蛋糕旁边的那张卡，星瑾没去碰那张卡。淡金色的长发拢进帽子，第二条，好像也不太对。\n\n${"<ruby>灯<rt>dēng</rt></ruby>影在墙上晃，".repeat(9)}“你走的那几年，一个电话都没有。”${"<ruby>雨<rt>yǔ</rt></ruby>声大起来，".repeat(9)}\n`,
+    // 第 2 章换掉样本的正文，留下样本里标过的几句原话：挤在一行的、下一行是对话的、下一行全是读音的、带粗体又折行的。
+    2: `她说完就走。压在蛋糕旁边的那张卡，星瑾没去碰那张卡。淡金色的长发拢进帽子，第二条，好像也不太对。“${"现在回来了，给我两万块，就当什么都没发生过？".repeat(4)}”\n\n${"<ruby>灯<rt>dēng</rt></ruby>影在墙上晃，".repeat(9)}“你走的那几年，一个电话都没有。”${"<ruby>雨<rt>yǔ</rt></ruby>声大起来，".repeat(9)}\n`,
     4: "**星**瑕推开门，星瑾没有抬头。\n\n“你回来了。”星瑾说：“我以为‘明天’才到。”\n\n<ruby>星<rt>xīng</rt></ruby><ruby>瑕<rt>xiá</rt></ruby>把<ruby>彗<rt>huì</rt></ruby>星<ruby>徽章<rt>huīzhāng</rt></ruby>放在桌上，又看了一眼星瑾，灯影在墙上晃了晃，两个人谁也没有先开口，雨声一点一点大起来。\n\n他说：“半句没说完\n\n“好。”她应了一声。\n",
     5: "星瑕走了。\n",
     6: "星瑕与星瑾。\n",
@@ -304,7 +304,10 @@ test("长章里视口附近的标记画得精细，别处从简：跳到末尾�
     await button(page).click();
     await expect(menu(page)).toContainText("801 处");
     await page.keyboard.press("Escape");
-    expect(await editor(page).locator(".nb-mark-speech-open").count()).toBeLessThan(400);
+    expect(await editor(page).locator(".nb-mark-speech-fold").count()).toBeLessThan(400);
+    // 从简的只少折行断口那一层：对话的底照样从开引号铺到闭引号。
+    expect(await editor(page).locator(".nb-mark-speech-open").count()).toBe(801);
+    expect(await editor(page).locator(".nb-mark-speech-close").count()).toBe(801);
     // 每一段都标着；滚动以后画出来的头一帧里，看得见的那几段就是精细的：不等着重试。
     const jump = (end: boolean): Promise<{height: number; bare: number; fine: ReadonlyArray<boolean>; lefts: ReadonlyArray<number>}> => editor(page).evaluate(async (root, down) => {
         let box: HTMLElement | null = root.parentElement;
@@ -317,7 +320,7 @@ test("长章里视口附近的标记画得精细，别处从简：跳到末尾�
             text.selectNodeContents(item);
             return Math.round(Math.max(...[...text.getClientRects()].map((rect) => rect.right)) * 10) / 10;
         });
-        return {height: root.getBoundingClientRect().height, bare: all.filter((item) => item.querySelector(".nb-mark-speech") === null || item.querySelector(".nb-mark-name") === null).length, fine: [all[0]!, all.at(-1)!].map((item) => item.querySelector(".nb-mark-speech-open") !== null), lefts};
+        return {height: root.getBoundingClientRect().height, bare: all.filter((item) => item.querySelector(".nb-mark-speech") === null || item.querySelector(".nb-mark-name") === null).length, fine: [all[0]!, all.at(-1)!].map((item) => item.querySelector(".nb-mark-speech-fold") !== null), lefts};
     }, end);
     const top = await jump(false);
     const bottom = await jump(true);
@@ -358,9 +361,18 @@ test("设置里的“正文配色”和弹层是同一份：改名字的颜色�
     await page.keyboard.press("Escape");
     await expect(picker).toHaveCount(0);
 
+    await palette.locator("[data-mark-row=\"speech\"] [role=\"slider\"]").press("ArrowRight");
     await palette.locator("[data-mark-save]").click();
     await page.locator("[data-mark-save-name] input, input[data-mark-save-name]").fill("松烟");
     await page.keyboard.press("Enter");
+    await expect(palette.locator("[data-mark-using]")).toHaveText("松烟");
+    // 浓淡跟着配色走：存下时 105%，换到朱批是 100%，换回来又是 105%。
+    const strength = palette.locator("[data-mark-row=\"speech\"] output");
+    await expect(strength).toHaveText("105%");
+    await palette.locator("[data-mark-card=\"cinnabar\"]").click();
+    await expect(strength).toHaveText("100%");
+    await palette.locator("[data-mark-card=\"own-1\"]").click();
+    await expect(strength).toHaveText("105%");
     await expect(palette.locator("[data-mark-using]")).toHaveText("松烟");
     await palette.locator("[data-mark-by-kind] [role=\"switch\"]").click();
     await expect(palette.locator("[data-mark-kinds] [data-mark-row]")).toHaveCount(4);
@@ -396,13 +408,22 @@ const misplaced = (page: Page): Promise<string[]> => page.locator("[data-editor-
     const column = control.querySelector(".ProseMirror")!.getBoundingClientRect();
     const readings = [...control.querySelectorAll("rt")].map((item) => item.getBoundingClientRect());
     const lines = [...control.querySelectorAll(".nb-mark-note")].flatMap((item) => [...item.getClientRects()]);
-    const boxes = [...control.querySelectorAll<HTMLElement>("[data-prose-note]")].map((item) => ({text: item.textContent ?? "", box: item.getBoundingClientRect()}));
+    const boxes = [...control.querySelectorAll<HTMLElement>("[data-prose-note]")].map((item) => ({text: item.textContent ?? "", box: item.getBoundingClientRect(), size: Number.parseFloat(getComputedStyle(item).fontSize)}));
+    // 对话的底在字框里上下各空出一截，写在背景的位置与大小里。
+    const washes = [...control.querySelectorAll<HTMLElement>(".nb-mark-speech-fold")].flatMap((item) => {
+        const {backgroundPositionY, backgroundSize} = getComputedStyle(item);
+        const [above, spare] = [Number.parseFloat(backgroundPositionY), Number(/100% - ([\d.]+)px/u.exec(backgroundSize)?.[1] ?? 0)];
+        return [...item.getClientRects()].map((box) => new DOMRect(box.left, box.top + above, box.width, box.height - spare));
+    });
     const crosses = (a: DOMRect, b: DOMRect): boolean => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
-    for (const [index, {text, box}] of boxes.entries()) {
+    for (const [index, {text, box, size}] of boxes.entries()) {
         if (box.left < column.left - 5 || box.right > column.right + 5) problems.push(`出栏：${text}`);
         if (!lines.some((line) => box.top > (line.top + line.bottom) / 2 && box.top < line.bottom + 6)) problems.push(`不在画线的那一行下面：${text}`);
         if (boxes.some((other, at) => at > index && crosses(box, other.box))) problems.push(`压着别的小字：${text}`);
         if (readings.some((reading) => crosses(box, reading))) problems.push(`压着读音：${text}`);
+        // 小字的墨迹比行框矮：约 0.92 个字高，在行框正中。
+        const ink = new DOMRect(box.left, (box.top + box.bottom) / 2 - size * 0.46, box.width, size * 0.92);
+        if (washes.some((wash) => crosses(ink, wash))) problems.push(`压着对话的底：${text}`);
     }
     return problems;
 });
@@ -427,7 +448,7 @@ test("行下的小字：伏笔与信错了的写在自己那一行下面，开�
     await page.keyboard.press("Escape");
     await expect(notes(page).first()).toBeVisible();
 
-    for (const settings of [{"nbook.editor/markdown.firstLineIndent": false}, {"nbook.editor/markdown.fontSize": 22}, {}]) {
+    for (const settings of [{"nbook.editor/markdown.firstLineIndent": false}, {"nbook.editor/markdown.fontSize": 22}, {"nbook.editor/markdown.fontSize": 15}, {}]) {
         await writeFile(settingsFile, JSON.stringify(settings));
         for (const width of [1440, 900, 700]) {
             await page.setViewportSize({width, height: 900});

@@ -131,6 +131,26 @@ describe("画法", () => {
         expect(name.closest(".nb-mark-speech") ?? name.querySelector(".nb-mark-speech")).not.toBeNull();
     });
 
+    it("长章里离视口远的段落从简：对话的底照样从开引号铺到闭引号，圆头也在，只有折行的断口不淡", async () => {
+        // happy-dom 不排版：每段高 100，窗口高 768，前一段在视口里、后面的都在很远的下面。
+        const measured = HTMLElement.prototype.getBoundingClientRect;
+        HTMLElement.prototype.getBoundingClientRect = function () {
+            const at = [...(this.parentElement?.children ?? [])].indexOf(this);
+            return this.matches(".ProseMirror") ? new DOMRect(0, 0, 600, 9000) : this.matches(".ProseMirror > p") ? new DOMRect(0, at * 3000, 600, 3000) : new DOMRect(0, 0, 600, 20);
+        };
+        cleanups.push(() => void (HTMLElement.prototype.getBoundingClientRect = measured));
+        const {host, settledTo} = open("“走吧。”她说\n\n雨停了。\n\n“给星瑾**留**着。”她说\n", [kindOf("a", "name", wordProvider(["星瑾"]).provider), dialogue()]);
+        await settledTo(["“走吧。”", "“给星瑾留着。”"], "speech");
+        // 滚一下，停下来以后量出视口在哪。
+        document.dispatchEvent(new Event("scroll"));
+        await waitUntil("后面的段落从简", () => (host.querySelector("p:last-child .nb-mark-speech .nb-mark-speech") === null ? true : null));
+        const [near, far] = speechOf(host);
+        const shape = (pieces: HTMLElement[]): string[] => pieces.map((piece) => `${piece.textContent ?? ""}${piece.classList.contains("nb-mark-speech-open") ? " 左圆头" : ""}${piece.classList.contains("nb-mark-speech-close") ? " 右圆头" : ""}${piece.querySelector(".nb-mark-speech") === null ? "" : " 断口淡"}`);
+        expect(shape(near!)).toEqual(["“ 左圆头", "走吧。 断口淡", "” 右圆头"]);
+        expect(shape(far!)).toEqual(["“ 左圆头", "给", "星瑾", "留", "着。", "” 右圆头"]);
+        expect(far!.map((piece) => piece.querySelectorAll("span").length)).toEqual([0, 0, 0, 0, 0, 0]);
+    });
+
     it("手写了底色、字色的字各有记号，轮到哪样就让哪样；行内代码与链接里的名字不认，对话照样穿过去", async () => {
         const {host, settledTo, marked} = open("<mark style=\"background-color: #ffee00\">星瑕</mark>与星瑕，`星瑕`，[星瑕](https://a.b)。“<span style=\"color: #ff0000\">红</span>[链](https://a.b)”\n", [kindOf("a", "name", wordProvider(["星瑕"]).provider), dialogue()]);
         await settledTo(["“红链”"], "speech");

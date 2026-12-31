@@ -29,6 +29,20 @@
     initial-value: 1;
 }
 
+/* 折行的断口淡下去多少，1 是足量。不继承：里外两层各走各的。 */
+@property --nb-mark-break {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 1;
+}
+
+/* 尺寸凑整用的一格：在屏幕上正好是整数个像素。系统缩放是整数倍时就是 1px，其余几档常见的各算各的。 */
+:root { --nb-mark-pixel: 1px; }
+@media (min-resolution: 1.2dppx) and (max-resolution: 1.3dppx) { :root { --nb-mark-pixel: 0.8px; } }
+@media (min-resolution: 1.45dppx) and (max-resolution: 1.55dppx) { :root { --nb-mark-pixel: calc(2px / 3); } }
+@media (min-resolution: 1.7dppx) and (max-resolution: 1.8dppx) { :root { --nb-mark-pixel: calc(4px / 7); } }
+@media (min-resolution: 2.45dppx) and (max-resolution: 2.55dppx) { :root { --nb-mark-pixel: 0.8px; } }
+
 /* 放进 base 层：不分层的规则压过所有分层的声明，`:where()` 压低的特异性就没用了（ADR 0028，`check:dist` 在产物上查）。 */
 @layer base {
     /* 配色里没有的颜色名落在名字上时，当成说不清是哪一类。 */
@@ -70,45 +84,56 @@
     :where(.nb-mark-yield, .nb-mark-own-wash) { --nb-mark-on: 0; }
 
     /*
-     * 对话。底色不高过一行：行距调得很小时，上下两行的底不会叠出一道深的。含注音的整句从读音下沿画起（读音小字压在正文字框的顶上）。
+     * 底有多高。行距到 2.02 倍时和字框一样高；行距收紧时底也收，把行与行之间留给行下的小字（`note-layout.ts`），收到 1.15 倍字高为止，再紧就
+     * 不高过一行，上下两行的底不会叠出一道深的。字的墨迹在字框里偏下，所以上面收得多、下面收得少，收完四周还是匀的。
+     *
+     * 上下各空出 `--nb-mark-top`、`--nb-mark-bottom`，都凑成整像素：引号的圆头与中间的底是两种画法，各自对齐像素，差半个像素圆头旁边就露出
+     * 一个台阶。字框多高由 `paint-range.ts` 照正文的字体量出来；没量的地方（设置页的样张）按中文字体常见的 1.448em 算。`over`、`under` 是
+     * 同样两截折成几个字高：圆头要按比例画，CSS 里长度不能相除，用 `tan(atan2())` 换成数。
      */
+    :where(.nb-mark-speech, .nb-mark-name, .nb-mark-wash) {
+        --nb-mark-spare: max(0px, var(--nb-mark-box, 1.448em) - max(min(1.15em, 1lh), 1.5lh - 1.55em));
+        --nb-mark-top: round(0.68 * var(--nb-mark-spare), var(--nb-mark-pixel));
+        --nb-mark-bottom: round(0.32 * var(--nb-mark-spare), var(--nb-mark-pixel));
+        --nb-mark-over: tan(atan2(var(--nb-mark-top), 1em));
+        --nb-mark-under: tan(atan2(var(--nb-mark-bottom), 1em));
+    }
+    /* 含注音的整处从读音下沿画起：读音小字压在正文字框的顶上。 */
+    :where(.nb-mark-ruby) { --nb-mark-top: round(max(0.27em, 0.68 * var(--nb-mark-spare)), var(--nb-mark-pixel)); }
+
+    /* 对话。 */
     :where(.nb-mark-speech) {
         --nb-mark-paint: color-mix(in srgb, var(--nb-mark-speech-fill) calc(var(--nb-mark-speech-amount) * var(--nb-mark-focus) * var(--nb-mark-on) * var(--nb-mark-fresh)), transparent);
-        --nb-mark-top: max(0px, (100% - 1lh) / 2);
-        --nb-mark-bottom: var(--nb-mark-top);
         background-repeat: no-repeat;
-        background-position: 0% 50%;
-        background-size: 100% min(100%, 1lh);
-    }
-    :where(.nb-mark-speech.nb-mark-ruby) {
-        --nb-mark-top: 0.27em;
-        --nb-mark-bottom: 0px;
-        background-position: 0% 100%;
-        background-size: 100% calc(100% - 0.27em);
+        background-position: 0 var(--nb-mark-top);
+        background-size: 100% calc(100% - var(--nb-mark-top) - var(--nb-mark-bottom));
     }
 
     /*
      * 中间的字套了两层。一层每一行各画各的，两头淡到 45%；一片的头尾要是不在折行处（旁边挨着名词、引号），另一层在那里补上差的那一截，
      * 合起来是匀的。所以淡下去的只有折行的断口，不用量行在哪里断。0.58 不是 0.55：两层半透明叠起来比相加少一点。
      *
+     * 长章里滚动停下来才从平的底换成这两层（`paint-range.ts`），断口从平的慢慢淡下去，看不出换过。两个比例一起走，途中合起来也是匀的。
+     *
      * 底都铺满整个框、深浅写在渐变里，不拿几小块去拼：小块各自对齐像素，字落在不足一像素的位置上时，接缝处会露出一条线。
      */
     :where(.nb-mark-speech-body, .nb-mark-speech-fold) {
         --nb-mark-fade: min(0.7em, 50%);
+        animation: nb-mark-break 600ms ease-out;
         color: var(--nb-mark-speech-text, inherit);
     }
     :where(.nb-mark-speech-body) {
-        --nb-mark-mend: color-mix(in srgb, var(--nb-mark-paint) 58%, transparent);
+        --nb-mark-mend: color-mix(in srgb, var(--nb-mark-paint) calc(58% * var(--nb-mark-break)), transparent);
         background-image: linear-gradient(to right, var(--nb-mark-mend), transparent var(--nb-mark-fade), transparent calc(100% - var(--nb-mark-fade)), var(--nb-mark-mend));
     }
     :where(.nb-mark-speech-fold) {
-        --nb-mark-thin: color-mix(in srgb, var(--nb-mark-paint) 45%, transparent);
+        --nb-mark-thin: color-mix(in srgb, var(--nb-mark-paint) calc(100% - 55% * var(--nb-mark-break)), transparent);
         -webkit-box-decoration-break: clone;
         box-decoration-break: clone;
         background-image: linear-gradient(to right, var(--nb-mark-thin), var(--nb-mark-paint) var(--nb-mark-fade), var(--nb-mark-paint) calc(100% - var(--nb-mark-fade)), var(--nb-mark-thin));
     }
 
-    /* 长章里离视口远的段落：一截字一个元素，名字也在这个元素上，两样的底叠着画。 */
+    /* 长章里离视口远的段落：中间的字只有一层，名字也在这个元素上，两样的底叠着画。 */
     :where(.nb-mark-speech-plain) {
         color: var(--nb-mark-speech-text, inherit);
         background-image: linear-gradient(var(--nb-mark-paint) 0 0);
@@ -121,31 +146,26 @@
      * 铺满。它不占位，各格由浏览器一起对齐像素，不露缝。不要换成定位的伪元素或 `clip-path`：那样每个引号各开一层叠放，三万字的一章
      * 有上千个，滚动时主线程的活多出好几倍。
      *
-     * 椭圆画到 0.51em 处为止：横向拉过以后，框宽 1em（全角）与 0.5em（半格）时都是 0.35em 的圆角，差不到 0.01em。行距比字框矮时上下
-     * 要各让出一截，椭圆的横径按让出的多少放大，等于把停下的地方往里收。这里的字框高按中文字体常见的 1.448em 算（CSS 不许半径里混用
-     * 长度与百分比），字框矮的字体配最小的行距时，两头会比中间矮不到 0.1em。
+     * 椭圆横着画到 0.51em 处为止：拉过以后，框宽 1em（全角）与 0.5em（半格）时都是 0.35em 的圆角，差不到 0.01em。竖着的圆心把框分成上下
+     * 两段，每段是空出的那一截加圆角；圆角也凑成整像素，不然这一段的边又落不到整像素上。
      */
     .nb-mark-speech-open, .nb-mark-speech-close {
         --nb-mark-cap-side: max(0.35em, 100% - 0.33em);
-        --nb-mark-cap-size: calc(0.51em + 1.457 * max(0em, (1.448em - 1lh) / 2)) 50%;
-        --nb-mark-cap-middle: 50%;
-        --nb-mark-cap-above: 49.9%;
-        --nb-mark-cap-below: 49.9%;
+        --nb-mark-cap: round(0.35em, var(--nb-mark-pixel));
+        --nb-mark-cap-round: tan(atan2(var(--nb-mark-cap), 1em));
+        --nb-mark-cap-tall: calc(var(--nb-mark-over) + var(--nb-mark-under) + 2 * var(--nb-mark-cap-round));
+        --nb-mark-cap-size: 0.51em calc(102% * var(--nb-mark-cap-round) / var(--nb-mark-cap-tall));
+        --nb-mark-cap-middle: calc((var(--nb-mark-over) + var(--nb-mark-cap-round)) / var(--nb-mark-cap-tall) * 100%);
+        --nb-mark-cap-above: calc(var(--nb-mark-cap-middle) - 0.1%);
+        --nb-mark-cap-below: calc(99.9% - var(--nb-mark-cap-middle));
         --nb-mark-cap-stops: var(--nb-mark-paint) 0.5em, transparent 0.51em;
         border: 0 solid transparent;
     }
-    /* 上面空出读音，下面不空：椭圆的中心往下挪，上下两格各按自己的比例拉。 */
-    .nb-mark-speech-open.nb-mark-ruby, .nb-mark-speech-close.nb-mark-ruby {
-        --nb-mark-cap-size: 0.51em 36.1%;
-        --nb-mark-cap-middle: 63.9%;
-        --nb-mark-cap-above: 63.8%;
-        --nb-mark-cap-below: 36%;
-    }
     .nb-mark-speech-open {
-        border-image: radial-gradient(ellipse var(--nb-mark-cap-size) at 100% var(--nb-mark-cap-middle), var(--nb-mark-cap-stops)) var(--nb-mark-cap-above) 0 var(--nb-mark-cap-below) 99% fill / calc(var(--nb-mark-top) + 0.35em) 0 calc(var(--nb-mark-bottom) + 0.35em) var(--nb-mark-cap-side);
+        border-image: radial-gradient(ellipse var(--nb-mark-cap-size) at 100% var(--nb-mark-cap-middle), var(--nb-mark-cap-stops)) var(--nb-mark-cap-above) 0 var(--nb-mark-cap-below) 99% fill / calc(var(--nb-mark-top) + var(--nb-mark-cap)) 0 calc(var(--nb-mark-bottom) + var(--nb-mark-cap)) var(--nb-mark-cap-side);
     }
     .nb-mark-speech-close {
-        border-image: radial-gradient(ellipse var(--nb-mark-cap-size) at 0% var(--nb-mark-cap-middle), var(--nb-mark-cap-stops)) var(--nb-mark-cap-above) 99% var(--nb-mark-cap-below) 0 fill / calc(var(--nb-mark-top) + 0.35em) var(--nb-mark-cap-side) calc(var(--nb-mark-bottom) + 0.35em) 0;
+        border-image: radial-gradient(ellipse var(--nb-mark-cap-size) at 0% var(--nb-mark-cap-middle), var(--nb-mark-cap-stops)) var(--nb-mark-cap-above) 99% var(--nb-mark-cap-below) 0 fill / calc(var(--nb-mark-top) + var(--nb-mark-cap)) var(--nb-mark-cap-side) calc(var(--nb-mark-bottom) + var(--nb-mark-cap)) 0;
     }
     :where(.nb-mark-speech-open, .nb-mark-speech-close) { color: var(--nb-mark-quote-text, inherit); }
 
@@ -157,37 +177,29 @@
     :where(.nb-mark-wash) {
         --nb-mark-block: color-mix(in srgb, var(--nb-mark-wash-of) calc(16% * var(--nb-mark-focus) * var(--nb-mark-on) * var(--nb-mark-fresh)), transparent);
     }
+    /*
+     * 圆角画在字框上，底收窄以后只露出弧的一段，所以圆角跟着空出的那一截放大。`--nb-mark-round` 是 0 的不圆：对话铺底时，名字的圆角会把
+     * 同一个元素上对话的底也切掉一角。
+     */
     :where(.nb-mark-name, .nb-mark-wash) {
         -webkit-box-decoration-break: clone;
         box-decoration-break: clone;
-        background-color: var(--nb-mark-block);
+        background: linear-gradient(var(--nb-mark-block) 0 0) 0 var(--nb-mark-top) / 100% calc(100% - var(--nb-mark-top) - var(--nb-mark-bottom)) no-repeat;
     }
-    /* 底是背景图时从读音下沿画起，读音那一截空着。 */
-    :where(.nb-mark-name.nb-mark-ruby, .nb-mark-wash.nb-mark-ruby) {
-        background: linear-gradient(var(--nb-mark-block) 0 0) bottom / 100% calc(100% - 0.27em) no-repeat;
-    }
-    :where(.nb-mark-name.nb-mark-speech-plain) {
+    :where(.nb-mark-speech-plain:is(.nb-mark-name, .nb-mark-wash)) {
         color: var(--nb-mark-name-text-of, var(--nb-mark-speech-text, inherit));
-        background: linear-gradient(var(--nb-mark-block) 0 0), linear-gradient(var(--nb-mark-paint) 0 0);
-        background-repeat: no-repeat;
-        background-position: 0% 50%;
-        background-size: 100% min(100%, 1lh);
+        background-image: linear-gradient(var(--nb-mark-block) 0 0), linear-gradient(var(--nb-mark-paint) 0 0);
     }
-    :where(.nb-mark-name.nb-mark-speech-plain.nb-mark-ruby) {
-        background-position: 0% 100%;
-        background-size: 100% calc(100% - 0.27em);
-    }
+    :where(.nb-mark-name.nb-mark-speech-plain) { --nb-mark-round: var(--nb-mark-name-round, 0); }
+    :where(.nb-mark-wash.nb-mark-speech-plain) { --nb-mark-round: 0; }
     :where(.nb-mark-start) {
-        border-start-start-radius: 0.3em;
-        border-end-start-radius: 0.3em;
+        border-start-start-radius: calc((0.3em + var(--nb-mark-top)) * var(--nb-mark-round, 1));
+        border-end-start-radius: calc((0.3em + var(--nb-mark-bottom)) * var(--nb-mark-round, 1));
     }
     :where(.nb-mark-end) {
-        border-start-end-radius: 0.3em;
-        border-end-end-radius: 0.3em;
+        border-start-end-radius: calc((0.3em + var(--nb-mark-top)) * var(--nb-mark-round, 1));
+        border-end-end-radius: calc((0.3em + var(--nb-mark-bottom)) * var(--nb-mark-round, 1));
     }
-
-    /* 名字的圆角会把同一个元素上对话的底也切掉一角。 */
-    :where(.nb-mark-speech-plain) { border-radius: 0; }
 
     :where(.nb-mark-ink) { color: var(--nb-mark-ink-of); }
     /* 作者手写了字色的字、链接与行内代码：不换色。 */
@@ -212,6 +224,8 @@
     :where(.nb-mark-here .nb-mark-note) { --nb-mark-note-strength: 90%; }
 
     :where(.nb-mark-fresh) { animation: nb-mark-in 260ms ease-out; }
+    /* 两段都列着：摘掉“新标出来”的记号时，断口那一段不会从头再走一遍。 */
+    :where(.nb-mark-fresh.nb-mark-speech-body, .nb-mark-fresh.nb-mark-speech-fold) { animation: nb-mark-in 260ms ease-out, nb-mark-break 600ms ease-out; }
 }
 
 @keyframes nb-mark-in {
@@ -220,11 +234,14 @@
         color: var(--text-main);
     }
 }
+@keyframes nb-mark-break {
+    from { --nb-mark-break: 0; }
+}
 
 @layer base {
     @media (prefers-reduced-motion: reduce) {
         :where(.ProseMirror p, .nb-mark-note) { transition: none; }
-        :where(.nb-mark-fresh) { animation: none; }
+        :where(.nb-mark-fresh, .nb-mark-speech-body, .nb-mark-speech-fold) { animation: none; }
     }
 
     /* 高对比与强制配色下淡底看不清也不可靠，字色由系统定：都不画。 */

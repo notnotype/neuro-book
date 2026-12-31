@@ -72,7 +72,7 @@ type PaintMeta =
 interface Painted {
     /** 精细的：引号有圆头，折行的断口淡下去。 */
     readonly fine: DecorationSet;
-    /** 省元素的：一截字一个元素，底是平的，引号不垫底。长章里离视口远的段落用它。 */
+    /** 省元素的：和精细的只差折行的断口不淡下去，中间的字少一层元素。长章里离视口远的段落用它。 */
     readonly plain: DecorationSet;
 }
 
@@ -150,10 +150,10 @@ function piecesOf(block: PMNode, pos: number, kind: string, {channel, warning}: 
 const decorate = (from: number, to: number, spec: PaintSpec): Decoration =>
     Decoration.inline(from, to, {class: spec.fresh ? `${spec.look} nb-mark-fresh` : spec.look, ...(spec.nested ? {nodeName: "span"} : {})}, spec);
 
-/** 同一片的省元素画法。名字不另占一层，和对话落在同一个元素上。 */
+/** 同一片的省元素画法：引号照旧（底要一直盖住它们），中间的字从两层并成一层，名字也不另占一层，和对话落在同一个元素上。 */
 function plainly(item: Decoration): ReadonlyArray<Decoration> {
     const spec = specOf(item);
-    if (/nb-mark-speech-(?:open|close|body)/u.test(spec.look)) return [];
+    if (spec.look.includes("nb-mark-speech-body")) return [];
     return [spec.nested ? decorate(item.from, item.to, {...spec, look: spec.look.replace("nb-mark-speech-fold", "nb-mark-speech-plain"), nested: false}) : item];
 }
 
