@@ -148,6 +148,8 @@
         "asideHeading": "收起会改回这些设定",
         "asideCancel": "先不收",
         "asideConfirm": "收起",
+        "asideReading": "正在看它改了哪些设定",
+        "asideUnread": "没读出它改了哪些设定，先没收，再点一次试试",
         "asideField": "的{{field}}",
         "asideGone": "不再有“{{value}}”",
         "from": "来自",

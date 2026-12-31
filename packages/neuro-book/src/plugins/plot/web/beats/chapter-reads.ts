@@ -33,6 +33,8 @@ export function useChapterReads(options: {
     readonly client: PlotAuthorClient;
     readonly beatsStore: PlotBeatsSharedStore;
     readonly chapterId: Readonly<Ref<string | null>>;
+    /** 这一章按哪条线算；还没定时为 null。 */
+    readonly line: Readonly<Ref<string | null>>;
     /** 本章讲的拍：谁在场从它们算。 */
     readonly beats: Readonly<Ref<readonly CheatBeat[]>>;
     readonly text: PlotText;
@@ -59,7 +61,7 @@ export function useChapterReads(options: {
         if (connection !== "online") return;
         const current = ++sequence;
         if (readFor !== id) clear();
-        const position = {kind: "chapter" as const, chapter: id, edge: "end" as const};
+        const position = {kind: "chapter" as const, chapter: id, edge: "end" as const, ...(options.line.value === null ? {} : {line: options.line.value})};
         const present = castOf(beatsStore.snapshot.value?.changes ?? [], beats.value);
         try {
             const [ledger, secrets] = await Promise.all([
@@ -74,7 +76,7 @@ export function useChapterReads(options: {
             // 读不出来就没有这一章的剧情可用，下次变动时再读。
         }
     }
-    watch(() => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value] as const, ([id]) => void readChapter(id), {immediate: true});
+    watch(() => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value, options.line.value] as const, ([id]) => void readChapter(id), {immediate: true});
 
     return {foreshadows, people};
 }

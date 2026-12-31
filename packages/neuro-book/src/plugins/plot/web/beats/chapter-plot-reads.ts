@@ -1,5 +1,5 @@
 /**
- * “本章剧情”三页按章从剧情服务读的东西（docs/specs/plot/author-ui.md 输出 34、37、38）。换章、数据变了、重新连上时重读；晚到的旧结果
+ * “本章剧情”三页按章从剧情服务读的东西（docs/specs/plot/author-ui.md 输出 34、37、38）。换章、换线、数据变了、重新连上时重读；晚到的旧结果
  * 丢弃。断开时留着读到过的；换了章还没读到时是空的，不拿上一章的当这一章的。
  */
 
@@ -26,6 +26,8 @@ export type ReadPhase = "reading" | "ready" | "failed";
 export interface Reading<T> {
     readonly value: Readonly<ShallowRef<T | null>>;
     readonly phase: Readonly<Ref<ReadPhase>>;
+    /** 现在的：手上的就是最新的直接给，不是（还在读、读失败了、刚换了线）就再读一次；读不出来为 null。 */
+    fresh(): Promise<T | null>;
 }
 
 export interface SeedReads {
@@ -56,6 +58,8 @@ export function useChapterPlotReads(options: {
     readonly chapterId: Readonly<Ref<string | null>>;
     readonly nameOf: NameOfRef;
     readonly text: PlotText;
+    /** 这一章按哪条线算；拍还没读到时为 null，等它定了再读。 */
+    readonly line: Readonly<Ref<string | null>>;
     /** 停在“人物”页时才读人物：一个人一次读取，别的两页用不着。 */
     readonly peopleShown: Readonly<Ref<boolean>>;
     /** 这一章在场的人，按出现先后。 */
@@ -68,29 +72,37 @@ export function useChapterPlotReads(options: {
     const {reads, client, beatsStore, chapterId, nameOf, text} = options;
 
     /** 读不出来时抛失败；`again` 变了就重读，返回 null 时不读、留着读到过的。 */
-    function reading<T>(load: (chapter: string) => Promise<T>, again: () => string | null): Reading<T> {
+    function reading<T>(load: (chapter: string, line: string) => Promise<T>, again: () => string | null): Reading<T> {
         const value = shallowRef<T | null>(null);
         const phase = shallowRef<ReadPhase>("reading");
         let readFor: string | null = null;
         let sequence = 0;
-        watch(() => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value, again()] as const, async ([chapter, , connection, wanted]) => {
+        let settled = false;
+        watch(() => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value, again(), options.line.value] as const, async ([chapter, , connection, wanted, line]) => {
             const current = ++sequence;
+            settled = false;
             if (chapter !== readFor || connection === "no-project") {
                 value.value = null;
                 phase.value = "reading";
                 readFor = chapter;
             }
-            if (chapter === null || wanted === null || connection !== "online") return;
+            if (chapter === null || line === null || wanted === null || connection !== "online") return;
             try {
-                const result = await load(chapter);
+                const result = await load(chapter, line);
                 if (current !== sequence) return;
                 value.value = result;
                 phase.value = "ready";
+                settled = true;
             } catch {
                 if (current === sequence && value.value === null) phase.value = "failed";
             }
         }, {immediate: true});
-        return {value, phase};
+        return {value, phase, fresh: async () => {
+            if (settled) return value.value;
+            const [chapter, line] = [chapterId.value, options.line.value];
+            if (chapter === null || line === null) return null;
+            return load(chapter, line).catch(() => null);
+        }};
     }
     const taken = <T>(result: CanonResult<T>): T => {
         if (!result.ok) throw new Error(result.failure.code);
@@ -109,10 +121,10 @@ export function useChapterPlotReads(options: {
         return {...first, items};
     }
 
-    const changes = reading(async (chapter) => taken(await client.call("chapterChanges", {chapter})).items, () => "");
+    const changes = reading(async (chapter, line) => taken(await client.call("chapterChanges", {chapter, line})).items, () => "");
 
-    const seeds = reading(async (chapter): Promise<SeedReads> => {
-        const position = {kind: "chapter", chapter, edge: "end"} as const;
+    const seeds = reading(async (chapter, line): Promise<SeedReads> => {
+        const position = {kind: "chapter", chapter, edge: "end", line} as const;
         const [rows, decisions, before] = await Promise.all([
             every((cursor) => client.call("ledger", {position, mode: "planned", segment: "all", limit: 200, ...cursor})),
             every((cursor) => client.call("decisions", {position, mode: "planned", segment: "pending", limit: 200, ...cursor})),
@@ -121,12 +133,12 @@ export function useChapterPlotReads(options: {
         return {
             seeds: chapterSeeds(chapter, rows.items, rows.names),
             decisions: decisions.items,
-            guards: before?.ok === true ? chapterGuards(before.value, nameOf, text).filter((guard) => guard.kind !== "overdue-decision") : [],
+            guards: before?.ok === true ? chapterGuards({...before.value, lines: before.value.lines.filter((item) => item.line === line)}, nameOf, text).filter((guard) => guard.kind !== "overdue-decision") : [],
         };
     }, () => "");
 
-    const people = reading(async (chapter): Promise<PeopleReads> => {
-        const at = {position: {kind: "chapter", chapter, edge: "start"}, mode: "planned"} as const;
+    const people = reading(async (chapter, line): Promise<PeopleReads> => {
+        const at = {position: {kind: "chapter", chapter, edge: "start", line}, mode: "planned"} as const;
         const actor = options.actor.value;
         const present = options.present.value.slice(0, PEOPLE_MAX);
         const columns = actor === null ? present.slice(0, MATRIX_PEOPLE_MAX) : [actor];

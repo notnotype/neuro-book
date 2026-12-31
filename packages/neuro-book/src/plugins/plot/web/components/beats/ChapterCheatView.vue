@@ -27,6 +27,7 @@ import {chapterItems, knownNames} from "../../beats/chapter-items";
 import type {ItemMark, KnownName, ProseSpot} from "../../beats/chapter-items";
 import {sealsOf, tintsOf, UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {PlotPerson} from "../../beats/chapter-people";
+import {beatsSeen, chapterLineOf, stateSeen} from "../../beats/chapter-line";
 import {useChapterPlotReads} from "../../beats/chapter-plot-reads";
 import {snapshotName} from "../../beats/chapter-reads";
 import {dueDecisions, seedsWaiting} from "../../beats/chapter-seeds";
@@ -111,6 +112,14 @@ const beatState = computed<BeatState>(() => {
     return props.beatsStore.beatState(MAIN_LINE) ?? EMPTY_BEAT_STATE;
 });
 const idx = computed(() => buildBeatIndex(beatState.value));
+/** 这一章按哪条线算：条目、条数、关系、知情与写入都用它。拍还没读到时为 null。 */
+const viewLine = computed(() => (snapshot.value === null || chapterId.value === null ? null : chapterLineOf(snapshot.value, chapterId.value, props.reads.line.value)));
+/** 这条线上看得到的拍；`beatState` 是全书各条线的，给换章、编辑更多用。 */
+const lineState = computed<BeatState>(() => {
+    const view = viewLine.value === null ? null : props.beatsStore.canonView(viewLine.value);
+    return view === null ? EMPTY_BEAT_STATE : stateSeen(beatState.value, beatsSeen(view));
+});
+const lineIdx = computed(() => (lineState.value === beatState.value ? idx.value : buildBeatIndex(lineState.value)));
 
 watch(() => props.beatsStore.selection.value.tellingId, (id) => {
     if (id === null || activeChapter.value !== null) return;
@@ -175,20 +184,20 @@ const wholeBook = ref(false);
 const secret = ref<string | null>(null);
 const present = computed(() => [...new Set(items.value.flatMap((item) => item.cast.map((person) => person.id)))]);
 const {changes, seeds, people: peopleReads} = useChapterPlotReads({
-    reads: props.reads, client: props.client, beatsStore: props.beatsStore, chapterId, text, actor, wholeBook,
+    reads: props.reads, client: props.client, beatsStore: props.beatsStore, chapterId, line: viewLine, text, actor, wholeBook,
     nameOf: (target) => snapshotName(props.beatsStore, target),
     peopleShown: computed(() => pane.value === "people"),
     present: computed(() => present.value),
 });
 
-const writes = useChapterWrites({store: props.beatsStore, chapterId, blocked: readonlyReason, changes: () => changes.value.value ?? [], text});
+const writes = useChapterWrites({store: props.beatsStore, chapterId, line: viewLine, blocked: readonlyReason, changes: () => changes.fresh(), text});
 const {reply, editing, aside, adding, addBusy, addFailure} = writes;
 
 const items = computed(() => {
     const now = snapshot.value;
     if (now === null || chapterId.value === null) return [];
     const saving = writes.saving.value;
-    return chapterItems(chapterId.value, {state: beatState.value, index: idx.value, changes: now.changes, tellings: now.tellings, entries: now.entryById, patches: changes.value.value ?? []})
+    return chapterItems(chapterId.value, {state: lineState.value, index: lineIdx.value, changes: now.changes, tellings: now.tellings, entries: now.entryById, patches: changes.value.value ?? []})
         .map((item) => (saving?.beat === item.beatId ? {...item, text: saving.text} : item));
 });
 const looks = computed(() => new Map((changes.value.value ?? []).map((item) => [item.change, item.patches.map((patch) => patchLook(patch, entryName, text))])));

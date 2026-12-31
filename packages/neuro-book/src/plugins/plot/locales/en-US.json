@@ -148,6 +148,8 @@
         "asideHeading": "Setting this aside reverts",
         "asideCancel": "Keep it",
         "asideConfirm": "Set aside",
+        "asideReading": "Checking what it changes",
+        "asideUnread": "Couldn’t read what it changes, so it was left in place. Try again",
         "asideField": " {{field}}",
         "asideGone": "no longer “{{value}}”",
         "from": "From",

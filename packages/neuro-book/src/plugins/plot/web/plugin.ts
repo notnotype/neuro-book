@@ -82,6 +82,7 @@ import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterDraftsOf} from "./beats/chapter-draft-store";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
+import {chapterBeatFilter} from "./beats/chapter-line";
 import {inlineChapterSource} from "./beats/inline-chapter";
 import type {ProseSpot} from "./beats/chapter-items";
 import {createChapterNoteProviders} from "./chapter-notes";
@@ -394,7 +395,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             });
             context.scope.register({kind: "plot-beats-store", label: `${descriptor.id} beats store`, value: beatsStore, release: (value) => value.dispose()});
             /** 各章的拍：章节目录与“剧情”分节里章节编排的小图共用。 */
-            const digestSource = chapterDigestSource(beatsStore);
+            const digestSource = chapterDigestSource(beatsStore, () => reads.line.value);
             const chapterDigests = await context.services.resolve(chapterDigestsKey);
             if (chapterDigests.status === "resolved") {
                 const release = chapterDigests.instance.register(digestSource);
@@ -510,8 +511,9 @@ export const plotBrowserPlugin: PluginDefinition = {
                 if (!loaded.ok) return null;
                 const state = beatsStore.beatState();
                 if (state === null) return null;
+                const seen = chapterBeatFilter(beatsStore, reads.line.value);
                 const telling = state.tellings
-                    .filter((t) => t.chapterId === chapterId)
+                    .filter((t) => t.chapterId === chapterId && seen(chapterId, t.beatId))
                     .slice()
                     .sort((a, b) => a.order - b.order)[0];
                 return telling?.beatId ?? null;

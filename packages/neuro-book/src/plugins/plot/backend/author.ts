@@ -229,7 +229,7 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
                 for (const note of notes.foreshadows) names.add(note.foreshadow);
                 return {...notes};
             }),
-            chapterChanges: ({chapter}) => read({position: {kind: "chapter", chapter, edge: "end"}, mode: "planned"}, ({view}, names) => {
+            chapterChanges: ({chapter, line}) => read({position: {kind: "chapter", chapter, edge: "end", ...(line === undefined ? {} : {line})}, mode: "planned"}, ({view}, names) => {
                 const items = chapterChanges(view, chapter);
                 for (const {patches} of items) {
                     for (const patch of patches) {

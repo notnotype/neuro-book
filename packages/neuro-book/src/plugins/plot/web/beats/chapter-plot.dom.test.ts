@@ -33,6 +33,7 @@ import {createPlotAuthorClient} from "../author";
 import type {PlotAuthorClient} from "../author";
 import {plotCatalogs} from "../text";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
+import {chapterDigestSource} from "./chapter-digest";
 import {createPlotBeatsSharedStore} from "./shared-store";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
@@ -266,6 +267,78 @@ describe("写这章：条目", () => {
         shown.activeDocument.value = chapterFile("2");
         await waitUntil("回到第 2 章", () => shown.items().length === 4, WAIT);
         expect((box().element as HTMLTextAreaElement).value).toBe("只属于第 2 章的半句");
+    });
+});
+
+describe("写这章：哪条线", () => {
+    it("只列正在看的那条线讲的，目录的数与它一样；看着回溯线时改字、记一条都落在回溯线上，主线不变", async () => {
+        const world = await setupWorld();
+        const ids = await seed(world.other);
+        // 回溯线从第 2 章第一拍后面岔开；它在第 2 章讲的那一拍排在主线的几拍后面。
+        const fork = await publish(world.other.canon, [
+            {ref: {kind: "change", id: "tmp:fork"}, after: {...drafts.change("tmp:fork", {kind: "chapter", chapter: "2", key: 4}, {text: "星瑕倒回那个晚上", told: [], cast: present(ids["tmp:xia"]!)}), nature: "fork", fork: {line: "tmp:line", name: "重来的晚上", parent: "main", cut: ids["tmp:b2"]!, type: "rollback"}}},
+        ]);
+        const line = fork["tmp:line"]!;
+        await publish(world.other.canon, [
+            {ref: {kind: "change", id: "tmp:other"}, after: {...drafts.change("tmp:other", {kind: "chapter", chapter: "2", key: 5}, {text: "这一次先说了那几年的事", cast: present(ids["tmp:jin"]!), told: [told("2", 4)]}), line}},
+        ]);
+        const shown = show(world, "2");
+        const main = ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱"];
+        await itemsAre(shown, main);
+        const digests = chapterDigestSource(shown.store, () => world.reads.line.value);
+        const listed = (): readonly string[] => digests.digests().get("2")?.list?.map((beat) => beat.text) ?? [];
+        expect(shown.wrapper.get("[data-cheat-count]").text()).toBe("3 条 · 正文里还没有");
+        expect(listed()).toEqual(main);
+
+        await waitUntil("有这条线", () => world.reads.lineOptions.value.some((option) => option.id === line), WAIT);
+        world.reads.setLine(line);
+        const branch = ["星瑕拆开旧信", "这一次先说了那几年的事"];
+        await itemsAre(shown, branch);
+        expect(listed()).toEqual(branch);
+        await pickMenu(lineMenu(shown, "先说了"), "改这句");
+        await waitUntil("框开了", () => shown.wrapper.find("[data-cheat-edit-text]").exists());
+        await shown.wrapper.get("[data-cheat-edit-text]").setValue("这一次先道了歉");
+        await shown.wrapper.get("[data-cheat-edit-text]").trigger("keydown", {key: "Enter"});
+        await itemsAre(shown, [branch[0]!, "这一次先道了歉"]);
+        await shown.wrapper.get("[data-cheat-add-text]").setValue("星瑾没有回房间");
+        await shown.wrapper.get("[data-cheat-add-text]").trigger("keydown", {key: "Enter"});
+        await itemsAre(shown, [branch[0]!, "这一次先道了歉", "星瑾没有回房间"]);
+        const written = shown.store.snapshot.value!.changes.filter((change) => ["这一次先道了歉", "星瑾没有回房间"].includes(change.text));
+        expect(written.map((change) => change.line)).toEqual([line, line]);
+
+        world.reads.setLine("");
+        await itemsAre(shown, main);
+    });
+
+    it("先收起：它改了什么还没读到就等，读到了先列出来；读不出来就不收，写明原因", async () => {
+        const world = await setupWorld();
+        await seed(world.other);
+        let release: () => void = () => undefined;
+        let answer: "hold" | "fail" | "real" = "hold";
+        const call: PlotAuthorClient["call"] = async (method, input) => {
+            if (method === "chapterChanges" && answer === "fail") throw new Error("连不上");
+            if (method === "chapterChanges" && answer === "hold") await new Promise<void>((resolve) => (release = resolve));
+            return world.client.call(method, input);
+        };
+        const shown = show({...world, client: {...world.client, call}}, "2");
+        const before = ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱"];
+        await itemsAre(shown, before);
+        await waitUntil("在读", () => release !== undefined);
+        answer = "fail";
+        await pickMenu(lineMenu(shown, "花光了钱"), "先收起");
+        await waitUntil("写明没收", () => shown.wrapper.find("[data-cheat-undo-notice]").exists() && shown.wrapper.get("[data-cheat-undo-notice]").text().startsWith("没读出它改了哪些设定"), WAIT);
+        expect(shown.items()).toEqual(before);
+        expect(shown.wrapper.find("[data-cheat-aside]").exists()).toBe(false);
+
+        answer = "hold";
+        await pickMenu(lineMenu(shown, "花光了钱"), "先收起");
+        await waitUntil("正在看", () => shown.wrapper.get("[data-cheat-undo-notice]").text() === "正在看它改了哪些设定", WAIT);
+        expect(shown.items()).toEqual(before);
+        answer = "real";
+        release();
+        await waitUntil("列出来", () => shown.wrapper.find("[data-cheat-aside-line]").exists(), WAIT);
+        expect(shown.wrapper.get("[data-cheat-aside-line]").text()).toContain("星瑕的金钱");
+        expect(shown.items()).toEqual(before);
     });
 });
 

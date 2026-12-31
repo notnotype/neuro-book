@@ -6,8 +6,6 @@
 import {computed, nextTick, ref, shallowRef} from "vue";
 import type {Ref} from "vue";
 
-import {MAIN_LINE} from "@notnotype/nb-canon/schema";
-
 import type {ChapterChange} from "../../core/author/chapter-changes";
 import {composeSetBeatText} from "../../core/beats/beats";
 import {becomesIdea, composeMoveItemToChapter, composeReorderItem, composeSetAsideItem} from "../../core/beats/chapter-items";
@@ -47,7 +45,10 @@ export function useChapterWrites(options: {
     readonly store: PlotBeatsSharedStore;
     readonly chapterId: Readonly<Ref<string | null>>;
     readonly blocked: Readonly<Ref<string | null>>;
-    readonly changes: () => readonly ChapterChange[];
+    /** 这一章按哪条线算：写入落在这条线上。拍还没读到时为 null，这时没有条目可改。 */
+    readonly line: Readonly<Ref<string | null>>;
+    /** 最新的改动；读不出来为 null。 */
+    readonly changes: () => Promise<readonly ChapterChange[] | null>;
     readonly text: PlotText;
 }): ChapterWrites {
     const {store, chapterId, blocked, text} = options;
@@ -61,14 +62,18 @@ export function useChapterWrites(options: {
     /** 正在收回：store 先出栈、写完才给提示，中间留着原来那句，底栏不闪。 */
     const stepping = shallowRef<string | null>(null);
 
+    /** 先收起之前正在看它改了什么设定；换章、又点了别的一条时作废。 */
+    const waiting = shallowRef<{readonly chapter: string; readonly text: string} | null>(null);
+    let asking = 0;
+
     /** 写一次；写成时底栏说 `said`，写不成时说原因。返回写没写成。 */
     async function write(label: string, said: string, compose: WorldWriteRequest["compose"]): Promise<{readonly ok: true} | {readonly ok: false; readonly reason: string}> {
-        const chapter = chapterId.value;
-        if (chapter === null) return {ok: false, reason: ""};
+        const [chapter, line] = [chapterId.value, options.line.value];
+        if (chapter === null || line === null) return {ok: false, reason: ""};
         if (blocked.value !== null) return {ok: false, reason: blocked.value};
         failure.value = null;
         noticeId.value = null;
-        const outcome = await store.runWorldWrite({label, origin: "chapter-cheat", line: MAIN_LINE, compose});
+        const outcome = await store.runWorldWrite({label, origin: "chapter-cheat", line, compose});
         if (!outcome.ok) {
             failure.value = {chapter, text: outcome.reason};
             return {ok: false, reason: outcome.reason};
@@ -83,6 +88,7 @@ export function useChapterWrites(options: {
     });
     const reply = computed(() => {
         if (stepping.value !== null) return {text: stepping.value, tone: "info" as const, canUndo: false};
+        if (waiting.value !== null && waiting.value.chapter === chapterId.value) return {text: waiting.value.text, tone: "info" as const, canUndo: false};
         if (failure.value !== null && failure.value.chapter === chapterId.value) return {text: failure.value.text, tone: "warn" as const, canUndo: false};
         const notice = store.notice.value;
         if (notice !== null && notice.id === noticeId.value) return {text: notice.text, tone: notice.tone, canUndo: false};
@@ -107,12 +113,24 @@ export function useChapterWrites(options: {
         const chapter = chapterId.value;
         const change = store.snapshot.value?.changes.find((item) => item.id === beat);
         if (chapter === null || change === undefined) return;
-        const touched = options.changes().find((item) => item.change === beat);
-        if (touched !== undefined && touched.patches.length > 0 && becomesIdea(change, chapter)) {
-            aside.value = touched;
-            return;
-        }
         aside.value = null;
+        if (becomesIdea(change, chapter)) {
+            // 收起会改回设定：先知道改了什么再收，还没读到就等，读不出来就不收。
+            const asked = ++asking;
+            waiting.value = {chapter, text: text("cheat.asideReading")};
+            const changes = await options.changes();
+            if (asked !== asking) return;
+            waiting.value = null;
+            if (changes === null) {
+                failure.value = {chapter, text: text("cheat.asideUnread")};
+                return;
+            }
+            const touched = changes.find((item) => item.change === beat);
+            if (touched !== undefined && touched.patches.length > 0) {
+                aside.value = touched;
+                return;
+            }
+        }
         await setAsideNow(beat);
     }
 
@@ -129,7 +147,7 @@ export function useChapterWrites(options: {
         const words = current.value?.text.trim() ?? "";
         if (chapter === null || words === "" || addBusy.value) return;
         // 视角同这一章最后一条：换人讲的时候在“编辑更多”里改。
-        const state = store.beatState(MAIN_LINE);
+        const state = store.beatState(options.line.value ?? undefined);
         const perspective = state?.tellings.filter((telling) => telling.chapterId === chapter).sort((a, b) => a.order - b.order).at(-1)?.perspectiveId || null;
         addBusy.value = true;
         patchNew(chapter, {failure: null});
@@ -165,6 +183,8 @@ export function useChapterWrites(options: {
     function leave(): void {
         editing.value = null;
         aside.value = null;
+        asking += 1;
+        waiting.value = null;
         failure.value = null;
         noticeId.value = null;
     }
