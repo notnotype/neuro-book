@@ -65,13 +65,6 @@
             "reason": "The settings window is not open"
         }
     },
-    "activityItems": {
-        "nbook": {
-            "settings": {
-                "title": "Settings"
-            }
-        }
-    },
     "model": {
         "otherTitle": "Other Plugin Settings",
         "otherDescription": "Settings from plugins that have no page of their own",

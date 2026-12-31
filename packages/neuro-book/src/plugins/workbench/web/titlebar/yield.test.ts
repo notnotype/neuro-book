@@ -37,6 +37,12 @@ describe("标题栏逐级让位", () => {
         expect(titlebarLevel(widths, edge + TITLEBAR_HYSTERESIS_PX, collapsed)).toBe(1);
     });
 
+    it("明暗与设置两枚跟布局按钮一起收", () => {
+        const tools = {...widths, tools: 60};
+        expect(titlebarRequired(tools, 3) - titlebarRequired(widths, 3)).toBe(60 + widths.gap);
+        expect(titlebarRequired(tools, 4)).toBe(titlebarRequired(widths, 4));
+    });
+
     it("有条目时条目区的最小宽度也算进去；没有快捷键时第 3 档不省宽度", () => {
         expect(titlebarRequired({...widths, items: 28}, 0) - titlebarRequired(widths, 0)).toBe(28 + widths.gap);
         const plain = {...widths, shortcut: 0};

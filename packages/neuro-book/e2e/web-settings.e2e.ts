@@ -140,7 +140,7 @@ test("验收 3、4：DeepSeek 有密钥在用时把 Tavily 设为使用中，先
     await expect(detail(page).locator("[data-key-row] [data-settings-action-status]")).toHaveText("");
 
     // 关掉设置窗口再打开：显示的是使用中的 Tavily。
-    await page.locator("[data-activity-item='nbook.settings']").click();
+    await page.locator("[data-titlebar-settings]").click();
     await expect(page.locator("[data-search-settings]")).toHaveCount(0);
     await openSettingsAt(page, "skills");
     await expect(detail(page)).toHaveAttribute("data-search-detail", "tavily");

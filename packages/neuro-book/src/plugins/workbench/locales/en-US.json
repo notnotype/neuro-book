@@ -153,7 +153,6 @@
         "noSidebar": "This scene has no sidebar",
         "collapseSidebar": "Collapse Sidebar",
         "expandSidebar": "Expand Sidebar",
-        "settings": "Settings",
         "botWaiting": "Another bot is waiting for you",
         "appearance": {
             "toLight": "Switch to light",
@@ -229,7 +228,7 @@
                     "title": "Scene Side View: Dock or Float"
                 },
                 "toggle-margin-sheet": {
-                    "title": "Lay or Lift the Margin Sheet"
+                    "title": "Show or Hide Writing Reminders"
                 },
                 "toggle-stage-editor": {
                     "title": "Toggle Documents Beside Conversation"
@@ -873,9 +872,9 @@
     "scenes": {
         "writing": {
             "title": "Writing",
-            "description": "Focused prose editor and chapter outline, with the writing assistant, margin vellum and chapter plot on demand",
+            "description": "Focused prose editor and chapter outline, with the writing assistant, writing reminders and chapter plot on demand",
             "actions": {
-                "vellum": "Vellum",
+                "vellum": "Writing Reminders",
                 "vellumNeeds": "Open a chapter first",
                 "cheat": "Chapter plot",
                 "zen": "Zen mode"

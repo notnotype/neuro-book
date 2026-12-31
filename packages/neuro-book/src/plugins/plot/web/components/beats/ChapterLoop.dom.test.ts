@@ -66,7 +66,7 @@ function open(service: ReturnType<typeof checkService>, onOpenModels: () => void
 }
 
 describe("写前简报", () => {
-    it("生成以后换章、掀开硫酸纸再回来都还在，别的章各是各的", async () => {
+    it("生成以后换章、收起写作提醒再回来都还在，别的章各是各的", async () => {
         const {reads} = sampleReads();
         const client = {...sampleClient("sample"), brief: sampleLoop("none").brief, check: checkService().check};
         const show = (chapterId: string) => {

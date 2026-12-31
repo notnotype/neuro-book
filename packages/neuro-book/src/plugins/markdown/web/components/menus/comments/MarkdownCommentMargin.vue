@@ -156,7 +156,8 @@ function layout(): void {
     const paper = scroller.querySelector<HTMLElement>(".markdown-control");
     scrollbar.value = scroller.offsetWidth - scroller.clientWidth;
     // 稿纸的宽度不因让位变（`MarkdownControl` 只让出版心以外的地方），所以过渡中途量也算得准。
-    covering.value = paper !== null && scroller.clientWidth - paper.offsetWidth < (sheetElement.value?.offsetWidth ?? 0);
+    const sheet = sheetElement.value;
+    covering.value = paper !== null && sheet !== null && scroller.clientWidth - paper.offsetWidth < sheet.offsetWidth + px(getComputedStyle(sheet).marginRight);
     left.value = paper === null ? 0 : Math.round(paper.getBoundingClientRect().right - base.left + scroller.scrollLeft + MARGIN_GAP);
     const metrics = measureCard();
     const before = layouts.value;
@@ -377,6 +378,8 @@ defineExpose({
     bottom: 0;
     box-sizing: border-box;
     width: min(100%, var(--markdown-sheet-width));
+    /* 没拖动过的轻浮窗在它右边：放得下时停在窗的左边，不被盖住。 */
+    margin-right: min(var(--workbench-float-reserve, 0px), max(0px, 100% - var(--markdown-sheet-width)));
     padding-bottom: var(--workbench-corner-reserve, 0px);
     background: color-mix(in srgb, var(--bg-subtle) 72%, transparent);
     backdrop-filter: blur(6px);

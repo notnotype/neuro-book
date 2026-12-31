@@ -57,9 +57,9 @@ export const fixtures: LabFixture[] = [
                 {id: "ide-classic-chat-error", label: "完整 IDE 实景 · 400 出错气泡：重试、换模型、详情", input: {props: base}},
                 {id: "ide-classic-chat-fault", label: "完整 IDE 实景 · 出错气泡与故障浮签的分工", input: {props: base}},
                 {id: "ide-unified-sessions", label: "完整 IDE 工作台：右栏“会话”里上下叠着“Bot 对话”“普通会话”两个能分开拖走的视图，写着由谁托管；旁边停着资源管理器", input: {props: base}},
-                {id: "scene-topbar-plan-a", label: "场景模式 · 顶栏方案 A：6 景含扮演全展、左岛收起钮与底栏设置、8px 按章节自动与无底槽浮纸切换", input: {props: base}},
+                {id: "scene-topbar-plan-a", label: "场景模式 · 顶栏方案 A：6 景含扮演全展、左岛收起钮、齿轮挨着明暗、无底槽浮纸切换", input: {props: base}},
                 {id: "scene-topbar-plan-a-collapsed", label: "场景模式 · 左栏收起：主区左上角自然露出展开钮，顶栏左上清爽留给《星瑕》", input: {props: base}},
-                {id: "scene-topbar-plan-a-ide", label: "IDE 模式 · 无底槽浮纸模式切换 + 完整三座岛与活动栏底设置齿轮", input: {props: base}},
+                {id: "scene-topbar-plan-a-ide", label: "IDE 模式 · 无底槽浮纸模式切换 + 完整三座岛、标题栏的明暗与齿轮", input: {props: base}},
                 {id: "scene-topbar-plan-a-english", label: "Scene Mode · Topbar Plan A (English): 6 scenes inline / dropdown, left-island collapse & expand", input: {props: base}},
             ];
         })(),
@@ -451,7 +451,7 @@ export const fixtures: LabFixture[] = [
                 {id: "no-shelf", label: "没有书架插件：标志不可点", input: {props: {...base, project: "雾港"}}},
                 {id: "items", label: "带条目", input: {props: {...base, project: "雾港", items: [{id: "test.items.sync", text: "已同步", title: "同步状态", alignment: "right" as const, order: 0, priority: 0, command: null, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}]}}},
                 {id: "long", label: "长英文项目名、英文界面与条目（窄宽度验收 35）", input: {props: {...base, project: "The Lighthouse Keeper's Chronicle, Volume Two", items: [{id: "test.items.sync", text: "Synced", title: "Sync status", alignment: "right" as const, order: 0, priority: 0, command: null, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}]}}},
-                {id: "scene", label: "场景模式：6 景含扮演全展、无底槽浮纸切换、8px 故事线", input: {props: {...base, project: "星瑕", book: {title: "星瑕", color: "#2f63a8", open: false, out: false}, shelf: "回到书架", mode: "scene" as const, settings: {open: false, shortcut: "Ctrl+,"}, appearance: "light" as const, activeSceneId: "nbook.scene.writing", scenes: [{id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"}, {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"}, {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"}, {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"}, {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"}, {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"}], sceneActions: [{id: "vellum", title: "硫酸纸", icon: "i-lucide-sticky-note", pressed: false, badge: null, dot: false, disabledReason: null}, {id: "cheat", title: "本章剧情", icon: "i-lucide-scroll-text", pressed: false, badge: null, dot: false, disabledReason: null}], items: [{id: "test.items.line", text: "按章节自动", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.pick", args: {}}, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}]}}},
+                {id: "scene", label: "场景模式：6 景含扮演全展、无底槽浮纸切换、固定看着一条线", input: {props: {...base, project: "星瑕", book: {title: "星瑕", color: "#2f63a8", open: false, out: false}, shelf: "回到书架", mode: "scene" as const, settings: {open: false, shortcut: "Ctrl+,"}, appearance: "light" as const, activeSceneId: "nbook.scene.writing", scenes: [{id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"}, {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"}, {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"}, {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"}, {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"}, {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"}], sceneActions: [{id: "vellum", title: "写作提醒", icon: "i-lucide-layers", pressed: false, badge: null, dot: false, disabledReason: null}, {id: "cheat", title: "本章剧情", icon: "i-lucide-scroll-text", pressed: false, badge: null, dot: false, disabledReason: null}], items: [{id: "test.items.line", text: "在看「回溯以后」", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.unpin", args: {}}, dismisses: true, tooltip: null, state: "warning" as const, disabledReason: null, icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null}]}}},
             ];
         })(),
         // 场景 `long` 一直是英文界面，id 被 e2e 引用，所以点名。
@@ -481,11 +481,11 @@ export const fixtures: LabFixture[] = [
                     {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"},
                     {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"},
                 ],
-                actions: [{id: "vellum", title: "硫酸纸", icon: "i-lucide-sticky-note", pressed: false, badge: null, dot: false, disabledReason: null}, {id: "cheat", title: "本章剧情", icon: "i-lucide-scroll-text", pressed: false, badge: null, dot: false, disabledReason: null}],
-                leading: [{id: "test.items.line", text: "按章节自动", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.pick", args: {}}, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}],
+                actions: [{id: "vellum", title: "写作提醒", icon: "i-lucide-layers", pressed: false, badge: null, dot: false, disabledReason: null}, {id: "cheat", title: "本章剧情", icon: "i-lucide-scroll-text", pressed: false, badge: null, dot: false, disabledReason: null}],
+                leading: [{id: "test.items.line", text: "在看「回溯以后」", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.unpin", args: {}}, dismisses: true, tooltip: null, state: "warning" as const, disabledReason: null, icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null}],
             };
             return [
-                {id: "wide", label: "宽屏 1440：6 景含扮演全展、8px 按章节自动、无侧栏钮与齿轮", input: {props: base}},
+                {id: "wide", label: "宽屏 1440：6 景含扮演全展、固定看着一条线、齿轮挨着明暗", input: {props: base}},
                 {id: "medium", label: "中等宽 1080：动作纯图标、6 景含扮演仍完整平铺", input: {props: {...base, width: 1080}}},
                 {id: "compact", label: "紧凑宽 920：整排场景优雅收为「当前场景 ▾」下拉", input: {props: {...base, width: 920}}},
                 {id: "narrow", label: "窄屏 390：场景下拉、动作与前置进应用菜单", input: {props: {...base, width: 390}}},

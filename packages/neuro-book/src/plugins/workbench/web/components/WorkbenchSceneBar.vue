@@ -2,9 +2,10 @@
 /**
  * 场景模式的顶栏三段（同名 .md，w00076 t16 方案 A）：
  * 应用菜单、书名与前置条目｜无底槽浮纸场景条（宽够全展含扮演，不够整收下拉）｜场景动作、明暗与无底槽「场景 / IDE」。
- * 侧栏收起钮下沉到左岛头右端（收起后在主区左上角露出轻盈展开钮），设置齿轮移出顶栏右段（保留应用菜单、左栏底与快捷键）；
+ * 侧栏收起钮在左岛头右端（收起后在主区左上角露出展开钮），设置的齿轮挨着明暗按钮；
  * 本组件画在 `WorkbenchTitleBar` 的三栏网格里，只发事件。
  */
+import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {DropdownMenu, IconButton, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
@@ -36,9 +37,11 @@ const props = defineProps<{
     activeSceneId: string | undefined;
     /** 当前场景声明的动作，外壳已算好按下态、计数与可用性。 */
     actions: ReadonlyArray<ShownSceneAction>;
-    /** 作品名右边的条目（`workbench.titlebar-items` 里 `alignment: "left"` 的），如故事线「按章节自动」。 */
+    /** 作品名右边的条目（`workbench.titlebar-items` 里 `alignment: "left"` 的），如固定看着的故事线。 */
     leading: ReadonlyArray<StripEntry>;
     appearance: "light" | "dark";
+    /** 设置窗口此刻开着没有与它的快捷键；没有设置插件时为 null，不画齿轮。 */
+    settings?: {readonly open: boolean; readonly shortcut?: string | null} | null;
     /** 是否有其它 Bot 正在等你处理：只在为真时于顶栏右端亮一枚安静的状态点（fusion.md 规则 5）。 */
     botWaiting?: boolean;
     /** 应用菜单：四组菜单与软件设置。 */
@@ -58,6 +61,7 @@ const emit = defineEmits<{
     (event: "run-action", actionId: string): void;
     (event: "run-item", itemId: string): void;
     (event: "toggle-appearance"): void;
+    (event: "toggle-settings"): void;
     (event: "focus-waiting-bot"): void;
 }>();
 
@@ -123,6 +127,7 @@ const menuItems = computed<DropdownMenuItemData[]>(() => {
 });
 
 const appearanceTitle = computed(() => text(props.appearance === "dark" ? "titlebar.appearance.toLight" : "titlebar.appearance.toDark"));
+const settingsTitle = computed(() => (props.settings?.shortcut == null ? text("titlebar.appSettings") : `${text("titlebar.appSettings")} (${props.settings.shortcut})`));
 const actionTitle = (action: ShownSceneAction): string => action.disabledReason ?? (action.badge === null ? action.title : `${action.title} ${String(action.badge)}`);
 
 function onScene(value: unknown): void {
@@ -167,8 +172,9 @@ function onMode(value: unknown): void {
                     :data-titlebar-leading="item.id"
                     @click="emit('run-item', item.id)"
                 >
-                    <span class="scene-bar__dot" aria-hidden="true"></span>
+                    <span v-if="item.icon !== null" :class="item.icon.name" class="scene-bar__action-icon" aria-hidden="true"></span>
                     <span class="scene-bar__capsule-text">{{ item.text }}</span>
+                    <span v-if="item.dismisses === true" class="scene-bar__capsule-close" aria-hidden="true"><span class="i-lucide-x"></span></span>
                 </button>
             </template>
         </div>
@@ -200,7 +206,7 @@ function onMode(value: unknown): void {
         </DropdownMenu>
     </div>
 
-    <div ref="endEl" class="scene-bar__end">
+    <div ref="endEl" class="scene-bar__end" :data-tier="tier">
         <div class="scene-bar__group" data-desktop-nodrag>
             <button
                 v-if="props.botWaiting"
@@ -233,7 +239,11 @@ function onMode(value: unknown): void {
                     <span v-else-if="action.dot" class="scene-bar__reminder" data-scene-action-dot aria-hidden="true"></span>
                 </button>
             </template>
-            <IconButton size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="scene-bar__icon" data-titlebar-appearance @click="emit('toggle-appearance')" />
+            <span class="scene-bar__tools">
+                <IconButton size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="scene-bar__icon" data-titlebar-appearance @click="emit('toggle-appearance')" />
+                <!-- 最窄一档放不下，走应用菜单里的“软件设置”。 -->
+                <IconButton v-if="settings != null && tier !== 'narrow'" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.appSettings')" :title="settingsTitle" :aria-pressed="settings.open" class="scene-bar__icon nbook-toggle" data-titlebar-settings v-bind="nbTarget('workbench.titlebar', 'settings')" @click="emit('toggle-settings')" />
+            </span>
             <button v-if="tier === 'narrow'" type="button" class="scene-bar__ide nb-ui-focus-ring" :aria-label="text('titlebar.modes.switchToIde')" :title="text('titlebar.modes.switchToIde')" data-titlebar-mode-switch @click="emit('set-mode', 'ide')">
                 {{ text("titlebar.modes.ide") }}
             </button>
@@ -262,6 +272,22 @@ function onMode(value: unknown): void {
     align-items: center;
     gap: 6px;
     min-width: 0;
+}
+
+/* 明暗与设置是应用的，不是这个场景的：和两边各隔开一段。 */
+.scene-bar__tools {
+    display: flex;
+    flex: none;
+    gap: 2px;
+    margin-inline: 16px;
+}
+
+:is([data-tier="medium"], [data-tier="compact"]) .scene-bar__tools {
+    margin-inline: 10px;
+}
+
+[data-tier="narrow"] .scene-bar__tools {
+    margin-inline: 0;
 }
 
 /* 桌面窗口的红绿灯与窗口按钮各占一头，变量由宿主写在 `<html>` 上，浏览器里是 0；留在栏里，中间那组仍在窗口正中。 */
@@ -351,43 +377,44 @@ function onMode(value: unknown): void {
     transform: rotate(180deg);
 }
 
-/* 前置条目（如故事线「按章节自动」）：与顶栏同排按钮统一 28px 高度与 8px 圆角（--radius-button-md），不再画 999px 过圆胶囊。 */
+/* 前置条目（如固定看着的故事线）：与同排按钮一样高、一样的圆角，平时没有底；`warning` 是淡淡一层提醒色。 */
 .scene-bar__capsule {
     flex: 0 1 auto;
     gap: 6px;
     min-width: 44px;
-    max-width: 160px;
-    height: 28px;
-    padding: 0 10px;
-    border-radius: var(--radius-button-md);
-    background: color-mix(in srgb, var(--panel-surface) 58%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-color) 70%, transparent);
-    font-size: var(--text-xs);
+    max-width: 200px;
+    padding: 0 9px;
+    font-size: 12.5px;
     font-weight: var(--weight-medium);
 }
 
 .scene-bar__capsule:hover:not(:disabled) {
-    background: var(--panel-surface);
+    background: var(--workbench-wash-hover);
     color: var(--text-main);
 }
 
-.scene-bar__dot {
+.scene-bar__capsule:has(> .scene-bar__capsule-close) {
+    padding-inline-end: 4px;
+}
+
+.scene-bar__capsule-close {
+    display: grid;
     flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent-main);
-    transition: background-color var(--motion-fast) var(--ease-layout);
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    font-size: 12px;
 }
 
 .scene-bar__capsule[data-state="warning"] {
-    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 34%, transparent);
-    color: var(--text-main);
+    background: color-mix(in srgb, var(--status-warning) 11%, transparent);
+    color: var(--status-warning);
 }
 
-.scene-bar__capsule[data-state="warning"] > .scene-bar__dot {
-    background: var(--status-warning);
+.scene-bar__capsule[data-state="warning"]:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--status-warning) 17%, transparent);
+    color: var(--status-warning);
 }
 
 .scene-bar__scenes {

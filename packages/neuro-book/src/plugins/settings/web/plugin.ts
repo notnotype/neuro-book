@@ -23,9 +23,9 @@ import {PROJECTS_BOOK_PAGES_POINT} from "nbook/plugins/projects/shared/contracts
 import type {BookPageDeclaration, BookPageHost, BookPageImplementation} from "nbook/plugins/projects/shared/contracts";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {notificationsKey, quickPickKey, WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
-import type {ActivityBarItemDeclaration, OverlayDeclaration, TitlebarMenuItemDeclaration} from "nbook/plugins/workbench/shared/contracts";
-import type {ActivityBarItemImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
+import {notificationsKey, quickPickKey, WORKBENCH_OVERLAYS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {OverlayDeclaration, TitlebarMenuItemDeclaration} from "nbook/plugins/workbench/shared/contracts";
+import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 
 import {clockKey, windowConnectionKey, windowDesktopKey, windowPluginsKey} from "nbook/shared/host";
 import type {Written} from "nbook/shared/convention-keys";
@@ -131,19 +131,6 @@ export const settingsWindowState = definePublicState(descriptor.id, {
     windowOpen: {type: "boolean", unready: false, reason: settingsText("state.windowOpen.reason")},
 });
 
-/**
- * 工作台活动栏最下面的齿轮（docs/specs/ui/workbench-shell.md 输出 40）：在头像占位（900）之下；窗口开着时画成按下。
- * 书架右上角的齿轮是书架自己画的，执行同一条命令、读同一个公开键。
- */
-export const SETTINGS_GEAR_ITEM = "nbook.settings";
-const GEAR_DECLARATION: Written<ActivityBarItemDeclaration, "title"> = {
-    icon: "i-lucide-settings",
-    order: 1000,
-    command: {id: TOGGLE_SETTINGS_COMMAND},
-    toggled: SETTINGS_WINDOW_OPEN_KEY,
-};
-const GEAR: ActivityBarItemImplementation = Object.freeze({});
-
 /** 设置窗口经工作台的页面浮层挂在页面根上（settings-window.md“时序与寿命”）：首页与工作台页都有，每个页面一份。 */
 export const SETTINGS_WINDOW_OVERLAY = "nbook.settings.window";
 const OVERLAY_DECLARATION: OverlayDeclaration = {};
@@ -154,7 +141,7 @@ const BOOK_SETTINGS_DECLARATION: BookPageDeclaration = {title: settingsText("boo
 
 /**
  * 设置窗口的入口（settings-window.md）：持有窗口模型（开着与否、分区、标签、尺寸），贡献 `nbook.settings.open` 与公开键
- * `windowOpen`，向工作台贡献活动栏的齿轮与挂窗口的页面浮层。依赖工作台的通知，所以不能是配置核心入口；命令随入口激活才进
+ * `windowOpen`，向工作台贡献挂窗口的页面浮层（标题栏的齿轮由工作台画）。依赖工作台的通知，所以不能是配置核心入口；命令随入口激活才进
  * 命令表，启动即激活。尺寸记录在窗口第一次读尺寸时才打开：没打开过设置的页面不读它。
  */
 export const settingsWindowEntry = defineEntry({
@@ -168,7 +155,6 @@ export const settingsWindowEntry = defineEntry({
         {capability: COMMANDS_POINT, id: TOGGLE_SETTINGS_COMMAND, declaration: TOGGLE_SETTINGS_DECLARATION},
         {capability: COMMANDS_POINT, id: OPEN_ABOUT_COMMAND, declaration: OPEN_ABOUT_DECLARATION},
         ...ABOUT_MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
-        {capability: WORKBENCH_ACTIVITYBAR_ITEMS_POINT, id: SETTINGS_GEAR_ITEM, declaration: GEAR_DECLARATION},
         {capability: WORKBENCH_OVERLAYS_POINT, id: SETTINGS_WINDOW_OVERLAY, declaration: OVERLAY_DECLARATION},
         {capability: PROJECTS_BOOK_PAGES_POINT, id: BOOK_SETTINGS_PAGE, declaration: BOOK_SETTINGS_DECLARATION},
         ...settingsWindowState.contributions,
@@ -245,7 +231,6 @@ export const settingsWindowEntry = defineEntry({
                 },
                 [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(ABOUT_MENU_ITEMS),
                 [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),
-                [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: {[SETTINGS_GEAR_ITEM]: GEAR},
                 [WORKBENCH_OVERLAYS_POINT]: {[SETTINGS_WINDOW_OVERLAY]: overlay},
                 [PROJECTS_BOOK_PAGES_POINT]: {[BOOK_SETTINGS_PAGE]: bookPage},
             },

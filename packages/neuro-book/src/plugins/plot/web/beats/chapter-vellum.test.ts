@@ -1,4 +1,4 @@
-/** 页边硫酸纸的条目：排列、去重与只看某个人（docs/specs/ui/workbench-shell.md 输出 46）。读取跟着真实服务测，在 `ide-carriers.dom.test.ts`。 */
+/** 页边写作提醒的条目：排列、去重与只看某个人（docs/specs/ui/workbench-shell.md 输出 46）。读取跟着真实服务测，在 `ide-carriers.dom.test.ts`。 */
 
 import {describe, expect, it} from "bun:test";
 
@@ -24,7 +24,7 @@ const source: VellumSource = {
 };
 const lines = (who: string | null): readonly string[] => vellumNotes(source, who).map((note) => `${note.kind}:${note.title}`);
 
-describe("页边硫酸纸的条目", () => {
+describe("页边写作提醒的条目", () => {
     it("保密的在最前，随后是知道得不一样的、要留意的、伏笔与拍；人人都知道的不列，已经按秘密列过的不再提醒一遍", () => {
         expect(lines(null)).toEqual(["redline:旧信", "gap:身世", "guard:寄信人是谁", "foreshadow:碎片", "silent:红绳", "beat:a 的一句话", "beat:b 的一句话"]);
         const [secret] = vellumNotes(source, null);

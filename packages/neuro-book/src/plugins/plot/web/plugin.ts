@@ -631,7 +631,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             if (context.signal.aborted) stopGuarding();
             else context.signal.addEventListener("abort", stopGuarding, {once: true});
 
-            /** 写作景的硫酸纸：盖在稿面右缘，跟着正在编辑的章。 */
+            /** 写作景的写作提醒：盖在稿面右缘，跟着正在编辑的章。 */
             const chapterVellum: WorkbenchMarginSheetImplementation = {
                 load: async () => {
                     const {default: Vellum} = await import("./components/beats/ChapterVellum.vue");

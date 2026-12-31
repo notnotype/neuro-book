@@ -140,7 +140,7 @@ defineExpose({focusShelf, focusOpening});
                 </p>
                 <div class="bookshelf-page__tools-right">
                     <component :is="entry" v-if="entry !== null" />
-                    <!-- 设置窗口开着时按下：灰底、正文色，同工作台活动栏的齿轮（docs/specs/workbench/bookshelf.md 输出 1）。 -->
+                    <!-- 设置窗口开着时按下：灰底、正文色，同工作台标题栏的齿轮（docs/specs/workbench/bookshelf.md 输出 1）。 -->
                     <IconButton
                         size="sm"
                         icon-class="i-lucide-settings"

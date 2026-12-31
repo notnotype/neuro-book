@@ -7,7 +7,7 @@
 
 import type {Locator} from "@notnotype/nb-page-agent/api";
 
-import {OPEN_SETTINGS_COMMAND, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
+import {TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import type {SettingsCatalogView} from "nbook/plugins/settings/shared/contracts";
 import type {SettingLayer} from "nbook/shared/settings";
 import {matchCommandText} from "nbook/plugins/workbench/shared/contracts";
@@ -44,6 +44,9 @@ interface Candidate {
 
 const KIND_ORDER: Readonly<Record<FindKind, number>> = {setting: 0, section: 1, view: 2, command: 3};
 
+/** 标题栏上的齿轮：工作台画的，装着设置插件时两种模式都有。 */
+const SETTINGS_BUTTON: Locator = {target: "workbench.titlebar", key: "settings"};
+
 const target = (name: string, key?: string): Locator => (key === undefined ? {target: name} : {target: name, key});
 
 /** 从第一个还没完成的步骤给起：最后一个已完成的步骤之后的都留下；终点那一步总留着。 */
@@ -56,7 +59,7 @@ function remaining(steps: readonly Step[], present: (locator: Locator) => boolea
 }
 
 /**
- * 设置窗口里的路径：活动栏的设置项 → 层（当前层不支持时）→ 左栏里它所在的一项 → 那一页里的入口行（节只是一行入口时）→ 行
+ * 设置窗口里的路径：标题栏的齿轮 → 层（当前层不支持时）→ 左栏里它所在的一项 → 那一页里的入口行（节只是一行入口时）→ 行
  * （`row` 为 null 时止于节）。
  */
 function settingsSteps(sources: CatalogSources, settings: SettingsCatalogView, id: string, layers: ReadonlyArray<SettingLayer>, row: string | null): Step[] {
@@ -65,8 +68,7 @@ function settingsSteps(sources: CatalogSources, settings: SettingsCatalogView, i
     const nav = target("settings.section", section?.nav ?? id);
     const inner = section?.entry === true ? target("settings.entry", id) : null;
     const last = row === null ? null : target("settings.row", row);
-    const entry = sources.workbench?.activityItems.find((item) => item.command === TOGGLE_SETTINGS_COMMAND || item.command === OPEN_SETTINGS_COMMAND);
-    if (entry !== undefined) steps.push({at: target("workbench.activity", entry.id), appears: nav});
+    if (sources.workbench !== null) steps.push({at: SETTINGS_BUTTON, appears: nav});
     // 层沿用设置窗口当前的层，当前层不支持这一项时走另一层；没打开作品的窗口只有用户层，没有层切换。
     if (settings.bound && !layers.includes(settings.layer)) {
         steps.push({at: {role: "radio", name: settings.layerTitles[layers[0]!], exact: true, within: target("settings.layers")}, appears: null});
@@ -114,7 +116,7 @@ function candidates(sources: CatalogSources): Candidate[] {
                 texts: [view.title, ...(container === undefined ? [] : [container.title])],
             });
         }
-        // 命令：只收活动栏与视图标题栏上画成按钮的（界面目录不收菜单）。同一命令在几处都有时取第一处。
+        // 命令：只收标题栏的齿轮、活动栏与视图标题栏上画成按钮的（界面目录不收菜单）。同一命令在几处都有时取第一处。
         const seen = new Set<string>();
         const addCommand = (id: string, steps: Step[]): void => {
             if (seen.has(id)) return;
@@ -127,6 +129,7 @@ function candidates(sources: CatalogSources): Candidate[] {
                 texts: [command.title, id],
             });
         };
+        if (settings !== null) addCommand(TOGGLE_SETTINGS_COMMAND, [{at: SETTINGS_BUTTON, appears: null}]);
         for (const item of workbench.activityItems) {
             if (item.command !== null) addCommand(item.command, [{at: target("workbench.activity", item.id), appears: null}]);
         }

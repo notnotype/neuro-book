@@ -65,13 +65,6 @@
             "reason": "设置窗口没有打开"
         }
     },
-    "activityItems": {
-        "nbook": {
-            "settings": {
-                "title": "设置"
-            }
-        }
-    },
     "model": {
         "otherTitle": "插件自己的设置",
         "otherDescription": "没有自己一页的插件设置",

@@ -106,7 +106,7 @@ const Notifications = defineAsyncComponent(() => import("./components/WorkbenchN
 
 /**
  * 头像占位（docs/specs/ui/workbench-shell.md 输出 40）：账户插件迁回前不可点，样子同书架右上角的头像位；账户插件迁回时由它
- * 贡献真正的头像，这一条随之删去。排在设置齿轮（1000）之上。
+ * 贡献真正的头像，这一条随之删去。
  */
 const PROFILE_ITEM = "nbook.workbench.profile";
 /** 换主题与明暗，排在“外观”页最上面；两项设置各自一行，所以小标题也由页面画。 */

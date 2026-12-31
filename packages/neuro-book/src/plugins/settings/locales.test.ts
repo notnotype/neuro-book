@@ -32,7 +32,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "commands.open.title": {"zh-CN": "打开设置", "en-US": "Open Settings"},
     "commands.toggle.title": {"zh-CN": "打开或关闭设置", "en-US": "Toggle Settings"},
     "state.windowOpen.reason": {"zh-CN": "设置窗口没有打开", "en-US": "The settings window is not open"},
-    "activityItems.nbook.settings.title": {"zh-CN": "设置", "en-US": "Settings"},
     "model.emptySection": {"zh-CN": "这个分区还没有设置项", "en-US": "This section has no settings yet"},
     "model.unknownSection": {"zh-CN": "设置里没有分区 {section}", "en-US": "There is no settings section {section}"},
     "model.noProject": {"zh-CN": "这个窗口没有打开作品，没有本作品的设置", "en-US": "No book is open in this window, so there are no book settings"},

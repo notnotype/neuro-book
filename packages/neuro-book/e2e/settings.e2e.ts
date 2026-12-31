@@ -227,7 +227,7 @@ test("Lab 显示期间改产品主题：Lab 的文档根不变；回到产品页
 
 /** 左栏的“所有作品”与书名两块：换到其中一块。 */
 const chooseScope = (page: Page, which: "everywhere" | "book") => page.locator("[data-settings-tabs]").getByRole("radio").nth(which === "book" ? 1 : 0).click();
-const workbenchGear = (page: Page) => page.locator("[data-activity-item='nbook.settings']");
+const workbenchGear = (page: Page) => page.locator("[data-titlebar-settings]");
 const shelfGear = (page: Page) => page.locator("[data-shelf-settings]");
 const row = (page: Page, key: string) => page.locator(`[data-settings-row="${key}"]`);
 /** 设置文件按 JSONC 读：删掉一个键时写入路径保留注释，可能留下合法的尾随逗号。 */
@@ -244,14 +244,14 @@ async function pressOpenSettings(page: Page): Promise<void> {
 /** 设置窗口的面：`data-settings-window` 是面板里的内容。 */
 const settingsSurface = (page: Page) => page.locator("[data-dialog-surface]:has([data-settings-window])");
 
-test("点活动栏齿轮打开设置窗口：面从齿轮的方向展开（页面载入后第一次打开也是），关闭时看得见它收回去；减少动态效果时不长出来、只淡入", async ({page}) => {
+test("点标题栏齿轮打开设置窗口：面从齿轮的方向展开（页面载入后第一次打开也是），关闭时看得见它收回去；减少动态效果时不长出来、只淡入", async ({page}) => {
     await page.setViewportSize({width: 1600, height: 900});
     await page.emulateMedia({reducedMotion: "no-preference"});
     await open(page, "/?project=book");
     // 放慢入场令牌：动画停在起点读矩形，不依赖时序。（Vue 的 scoped 样式会给关键帧名加哈希后缀，所以按前缀找动画。）
     await page.addStyleTag({content: ":root { --motion-dialog: 4000ms !important; --motion-dialog-leave: 3000ms !important; }"});
     const gear = await workbenchGear(page).boundingBox();
-    if (gear === null) throw new Error("活动栏的设置齿轮不可见");
+    if (gear === null) throw new Error("标题栏的设置齿轮不可见");
     const gearCenter = {x: gear.x + gear.width / 2, y: gear.y + gear.height / 2};
 
     await workbenchGear(page).click();
@@ -373,14 +373,14 @@ test("浏览器窗口变化：没拖过的保持居中；拖过的放得下不�
     expect((await box()).height).toBe(dragged.height);
 });
 
-test("工作台活动栏的齿轮、书架的齿轮与 Ctrl+, 打开同一个窗口；再按 Ctrl+, 只聚焦，再点齿轮关闭；窗口开着时齿轮按下", async ({page}) => {
+test("工作台标题栏的齿轮、书架的齿轮与 Ctrl+, 打开同一个窗口；再按 Ctrl+, 只聚焦，再点齿轮关闭；窗口开着时齿轮按下", async ({page}) => {
     const problems: string[] = [];
     watchConsole(page, problems);
     await open(page, "/?project=book");
-    // 活动栏最下面：统计、头像占位、齿轮，齿轮在最下。
+    // 活动栏最下面只有统计与头像占位，设置不在这里。
     const bottom = page.locator("[data-activity-items] [data-activity-item]");
-    await expect(bottom).toHaveCount(3);
-    expect(await bottom.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-activity-item")))).toEqual(["nbook.stats.dashboard", "nbook.workbench.profile", "nbook.settings"]);
+    await expect(bottom).toHaveCount(2);
+    expect(await bottom.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-activity-item")))).toEqual(["nbook.stats.dashboard", "nbook.workbench.profile"]);
     await expect(page.locator("[data-activity-item='nbook.workbench.profile']")).toHaveAttribute("aria-label", "个人资料尚未开放");
     await expect(workbenchGear(page)).toHaveAttribute("aria-pressed", "false");
 

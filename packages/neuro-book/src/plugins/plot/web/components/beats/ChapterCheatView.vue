@@ -27,6 +27,7 @@ import type {CheatBeat, CheatForeshadow, ForeshadowGroup} from "../../beats/chap
 import {snapshotName, useChapterReads} from "../../beats/chapter-reads";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {buildBeatIndex, buildWorldView, solveBeatTimes, type BeatState} from "../../beats/story-beat-model";
+import {lineNameOf} from "../../labels";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
 import ChapterLoop from "./ChapterLoop.vue";
@@ -398,6 +399,16 @@ function onKeydown(event: KeyboardEvent): void {
 /** 没有章可看时给几章直接选。 */
 const quickChapters = computed(() => beatState.value.chapters.filter((item) => item.order > 0).slice(0, 8));
 
+/** 菜单项的 id 不能是空串（跟着章走的线是空串），一律加前缀。 */
+const LINE_ITEM_PREFIX = "line:";
+/** 换整个窗口在看的线：场景里平时不写线名，多于一条线时从这里换（命令面板里也有）。 */
+const lineItems = computed<DropdownMenuItemData[]>(() => {
+    const current = props.reads.line.value;
+    const item = (id: string, label: string): DropdownMenuItemData => ({id: `${LINE_ITEM_PREFIX}${id}`, label, type: "checkbox", checked: id === current});
+    return [item("", text("cheat.lineFollow")), ...props.reads.lineOptions.value.map((option) => item(option.id, `${"\u3000".repeat(option.depth)}${lineNameOf(option.id, props.reads.lineOptions.value, text)}`))];
+});
+const lineLabel = computed(() => text("cheat.line", {line: props.reads.line.value === "" ? text("cheat.lineFollow") : lineNameOf(props.reads.line.value, props.reads.lineOptions.value, text)}));
+
 /** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
 const headAt = computed(() => {
     const slots = props.headSlots;
@@ -441,6 +452,9 @@ const headAt = computed(() => {
             <div class="ccv-context" data-cheat-head>
                 <span class="ccv-context__name" :title="chapter.title"><span v-if="props.follow !== null" class="ccv-num" data-cheat-label>{{ chapter.label }}</span> {{ chapter.title || (props.follow === null ? chapter.label : "") }}</span>
                 <span class="ccv-context__nav">
+                    <DropdownMenu v-if="props.reads.lineOptions.value.length > 1" :items="lineItems" align="end" @select="(id: string) => props.reads.setLine(id.slice(LINE_ITEM_PREFIX.length))">
+                        <IconButton size="xs" icon-class="i-lucide-git-branch" :aria-label="lineLabel" :title="lineLabel" data-cheat-line />
+                    </DropdownMenu>
                     <IconButton size="xs" icon-class="i-lucide-chevron-left" :disabled="place?.previous == null" :aria-label="text('cheat.previousChapter')" :title="text('cheat.previousChapter')" data-cheat-previous @click="goChapter(place?.previous ?? null)" />
                     <IconButton size="xs" icon-class="i-lucide-chevron-right" :disabled="place?.next == null" :aria-label="text('cheat.nextChapter')" :title="text('cheat.nextChapter')" data-cheat-next @click="goChapter(place?.next ?? null)" />
                 </span>

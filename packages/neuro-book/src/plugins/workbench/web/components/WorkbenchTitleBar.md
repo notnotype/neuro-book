@@ -9,8 +9,8 @@
 
 ## 布局
 
-- 一行 44px，左右留 8px，文字 14px；面取 `--shell-chrome-surface`（缺省 `--bg-panel`），底部分隔线取 `--shell-chrome-line`（缺省 `--divider`）：卡片外壳的主题把两者设成透明，标题栏落在窗体底上（[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 输出 38）。左组依次是横排标志（`NeuroBookLockup`，高 17px，墨色跟随文字色，图形比悬停面的中线提高 1px，让字标的基线贴近菜单文字）、书名按钮（[`TitlebarBookButton`](TitlebarBookButton.md)；没有打开作品时是“打开项目…”）、一道 16px 高的短分隔与菜单入口；中间是搜索按钮（高 28px，最宽 360px，只有一层浅底、没有边框）；右组是布局按钮与条目区。左右两栏等分时搜索在正中；左组放不进一半时左栏按内容撑开、搜索往右让。
-- 逐级让位按根元素的实测宽度与各部件的实测宽度（`titlebar/yield.ts`，[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 外壳四输出 30），放不下就收下一项、往回展开多留 40px：横排标志换成图形标志（`NeuroBookMark`，18px）；完整菜单栏（nb-ui `Menubar`，`variant="flat"`）收成 ≡ 图标按钮，点开一组一行、悬停或方向键展开子菜单；收起搜索里的快捷键提示；布局按钮不画（视图菜单里有对应的勾选项）；书名只留小书。各部件的宽度从一层不可见、不占位、`inert` 的测量层量（复本：两种标志、两种书名按钮、菜单栏、≡、快捷键提示、布局按钮、双维开关），语言、项目名与快捷键变了随之重算。根上带 `data-titlebar-level`（0 到 5）与 `data-workbench-mode`（`scene` / `ide`）。搜索取中间剩下的宽度，最宽 360px、最窄 120px。
+- 一行 44px，左右留 8px，文字 14px；面取 `--shell-chrome-surface`（缺省 `--bg-panel`），底部分隔线取 `--shell-chrome-line`（缺省 `--divider`）：卡片外壳的主题把两者设成透明，标题栏落在窗体底上（[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 输出 38）。左组依次是横排标志（`NeuroBookLockup`，高 17px，墨色跟随文字色，图形比悬停面的中线提高 1px，让字标的基线贴近菜单文字）、书名按钮（[`TitlebarBookButton`](TitlebarBookButton.md)；没有打开作品时是“打开项目…”）、一道 16px 高的短分隔与菜单入口；中间是搜索按钮（高 28px，最宽 360px，只有一层浅底、没有边框）；右组是布局按钮、条目区、明暗按钮与设置的齿轮。左右两栏等分时搜索在正中；左组放不进一半时左栏按内容撑开、搜索往右让。
+- 逐级让位按根元素的实测宽度与各部件的实测宽度（`titlebar/yield.ts`，[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 外壳四输出 30），放不下就收下一项、往回展开多留 40px：横排标志换成图形标志（`NeuroBookMark`，18px）；完整菜单栏（nb-ui `Menubar`，`variant="flat"`）收成 ≡ 图标按钮，点开一组一行、悬停或方向键展开子菜单；收起搜索里的快捷键提示；布局按钮、明暗与齿轮不画（视图菜单里有布局的勾选项，≡ 里多一项“软件设置”）；书名只留小书。各部件的宽度从一层不可见、不占位、`inert` 的测量层量（复本：两种标志、两种书名按钮、菜单栏、≡、快捷键提示、布局按钮、双维开关），语言、项目名与快捷键变了随之重算。根上带 `data-titlebar-level`（0 到 5）与 `data-workbench-mode`（`scene` / `ide`）。搜索取中间剩下的宽度，最宽 360px、最窄 120px。
 - 下面的分组与逐级让位都说 IDE 模式。`alignment: "left"` 的条目只在场景模式里画，IDE 模式由状态栏说同样的事；根的上内边距是一道线宽，抵掉底部分隔线，里面的控件落在整像素上。
 - 桌面窗口里（没有系统标题栏）它就是窗口的拖动区域（[`runtime.browser-host`](../../../../../../../docs/specs/runtime/browser-host.md) 的“窗口外框”）：根带 `data-desktop-titlebar`，向宿主声明“页面自己画了标题栏”，宿主据此不画后备标题栏；这是宿主的合同，`data-workbench-titlebar` 是工作台自己的钩子，两者并存。空白处 `app-region: drag`，左右两栏的控件各装在一个 `data-desktop-nodrag` 容器里、搜索那一栏自己带这个属性，三组整组 `no-drag`（场景模式的左、中、右同样）；没进组的按钮、链接、输入框、菜单触发器、可聚焦元素与条目由兜底规则 `no-drag`。其余后代写 `initial`，每个盒子才只报一个拖动区域矩形（issue #291，原因见 `styles.css`）。这组规则写在 `src/web/styles.css`（不在组件里：书架首页没有加载工作台的样式；也不是 scoped，才命中得了 nb-ui `Menubar` 内部渲染的触发器）。右栏末尾留出窗口按钮的宽度（`--nb-window-controls-width`，普通浏览器里是 0），逐级让位把它算进 `chrome`；三栏仍左右等分，两侧够宽时搜索在窗口正中。双击空白处最大化由系统做，组件不处理。
 - 菜单项禁用时以原因作提示（`title` 与 `aria-description`）；勾选项显示勾。
@@ -22,7 +22,7 @@
 - 会话开始时焦点在原生输入框里（`input`、`textarea`；编辑器区里的除外）：菜单里的撤销、重做禁用并说明原因，根上带 `data-titlebar-native-editing`。
 - 菜单里的键盘由 nb-ui `Menubar`、`DropdownMenu` 负责（上下键、Home、End、Enter、Escape）。
 - 搜索按钮发 `search`；布局按钮发 `toggle-part`；点书名发 `open-book`（两种模式一样），没有打开作品时发 `open-project`。“打开项目…”“回到书架”在“文件”菜单与书籍信息窗口里。
-- 双维切换器发 `set-mode`（IDE 与场景模式均采用无底槽浮纸 `ViewSwitch`，`28px` 高、`8px` 圆角）。场景模式里换场景发 `select-scene`，场景动作发 `run-scene-action`，明暗按钮发 `set-appearance`（换成哪一态），☰ 里的“软件设置”发 `toggle-settings`；它与应用菜单项仍等菜单收完、焦点交还以后才发出。场景模式左岛收起/展开下沉至左岛头与主区左上角，不再经顶栏。
+- 双维切换器发 `set-mode`（IDE 与场景模式均采用无底槽浮纸 `ViewSwitch`，`28px` 高、`8px` 圆角）。场景模式里换场景发 `select-scene`，场景动作发 `run-scene-action`，明暗按钮发 `set-appearance`（换成哪一态），齿轮与 ☰ 里的“软件设置”发 `toggle-settings`；菜单里的这一项与应用菜单项仍等菜单收完、焦点交还以后才发出。场景模式左岛收起/展开下沉至左岛头与主区左上角，不再经顶栏。
 - 标志按钮发 `back-to-shelf`；按下后指针移动超过 4px 再松开不算点击（想拖窗口却按在了标志上），键盘触发的照常。
 
 ## 数据
@@ -50,9 +50,9 @@ type Props = {
     activeSceneId?: string;
     /** 当前场景在右侧的动作（`titlebarActions`），外壳算好按下态、计数与可用性。 */
     sceneActions?: ReadonlyArray<ShownSceneAction>;
-    /** 此刻生效的明暗：场景模式的明暗按钮画相反的那一个。 */
+    /** 此刻生效的明暗：明暗按钮画相反的那一个；不给时 IDE 模式不画它。 */
     appearance?: "light" | "dark";
-    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，应用菜单不画“软件设置”。 */
+    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，不画齿轮，应用菜单里也没有“软件设置”。 */
     settings?: {open: boolean; shortcut?: string | null} | null;
     /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名，点它发 `focus-waiting-bot`。 */
     botWaiting?: boolean;

@@ -34,6 +34,9 @@
         },
         "pick-line": {
             "title": "选看哪条线"
+        },
+        "unpin-line": {
+            "title": "不再固定看一条线"
         }
     },
     "viewContainers": {
@@ -778,9 +781,8 @@
     "titlebarItems": {
         "line": {
             "title": "故事线",
-            "main": "主线",
-            "follow": "按章节自动",
-            "tooltip": "选正在看的故事线"
+            "text": "在看「{{name}}」",
+            "tooltip": "点一下，不再固定看这条线"
         }
     },
     "state": {
@@ -796,8 +798,8 @@
         "hasNextChapter": {
             "reason": "后面没有章节了"
         },
-        "multiLine": {
-            "reason": "作品只有一条故事线"
+        "linePinned": {
+            "reason": "没有固定看哪条线"
         }
     },
     "revisions": {
