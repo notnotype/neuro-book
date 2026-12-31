@@ -1,0 +1,616 @@
+<script setup lang="ts">
+/** “写这章”纸卡里的一条（同名 .md）：节点、一句话、一行小片，点开是前因后果与能做的事。 */
+import {computed, nextTick, ref, useTemplateRef, watch} from "vue";
+
+import {DropdownMenu} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
+
+import {BEAT_TEXT_MAX} from "../../../core/beats/beats";
+import {splitNames} from "../../beats/chapter-items";
+import type {ChapterItem, ItemLink, ItemMark, KnownName} from "../../beats/chapter-items";
+import type {PlotPerson} from "../../beats/chapter-people";
+import {chipValue} from "../../beats/item-patch";
+import type {PatchLook} from "../../beats/item-patch";
+import {usePlotText} from "../../text";
+import "./chapter-plot.css";
+
+defineOptions({name: "ChapterItemRow"});
+
+const props = withDefaults(defineProps<{
+    item: ChapterItem;
+    names: readonly KnownName[];
+    /** 印章与颜色；没有的人只写名字。 */
+    people: ReadonlyMap<string, PlotPerson>;
+    patches: readonly PatchLook[];
+    /** 这一条是从草稿的哪几个字来的。 */
+    quote?: string | null;
+    chapterLabel: (chapter: string) => string;
+    expanded: boolean;
+    /** 正在原处改这句：框里起头的字（没存上时是作者刚写的那句）；没在改为 null。 */
+    editing: string | null;
+    /** 有值时不能改，写原因。 */
+    blocked?: string | null;
+    /** 本章最后一章没有“下一章”。 */
+    hasNext?: boolean;
+    dragging?: boolean;
+    menu: readonly DropdownMenuItemData[];
+}>(), {quote: null, blocked: null, hasNext: true, dragging: false});
+
+const emit = defineEmits<{
+    toggle: [];
+    menu: [action: string];
+    save: [text: string];
+    cancel: [];
+    "open-person": [person: string];
+    "open-mark": [mark: ItemMark];
+}>();
+
+const text = usePlotText();
+const STATE = {written: "cheat.statusWritten", planned: "cheat.statusPlanned", lost: "cheat.statusLost"} as const;
+const SEED = {plant: "cheat.seed.plant", echo: "cheat.seed.echo", mislead: "cheat.seed.mislead", partial: "cheat.seed.partial", payoff: "cheat.seed.payoff"} as const;
+
+const pieces = computed(() => splitNames(props.item.text, props.names));
+const secret = computed(() => props.item.state !== "written" && props.item.marks.some((mark) => mark.kind === "secret"));
+
+/** 别的章里的前因、后果：小片上只写章号，同一章只写一次；悬停写是哪件事。 */
+function elsewhere(links: readonly ItemLink[], untold: "cheat.causeUntold" | "cheat.effectUntold"): {readonly label: string; readonly title: string} | null {
+    const away = links.filter((link) => !link.here);
+    if (away.length === 0) return null;
+    return {label: [...new Set(away.map((link) => (link.chapter === null ? text(untold) : props.chapterLabel(link.chapter))))].join(text("fmt.list")), title: away.map((link) => link.text).join("\n")};
+}
+const before = computed(() => elsewhere(props.item.causes, "cheat.causeUntold"));
+const after = computed(() => elsewhere(props.item.effects, "cheat.effectUntold"));
+const facts = computed(() => [
+    ...props.item.causes.map((link) => ({key: `c:${link.beatId}`, label: text("cheat.from"), at: link.chapter === null ? text("cheat.causeUntold") : props.chapterLabel(link.chapter), text: link.text})),
+    ...props.item.effects.map((link) => ({key: `e:${link.beatId}`, label: text("cheat.leadsTo"), at: link.chapter === null ? text("cheat.effectUntold") : props.chapterLabel(link.chapter), text: link.text})),
+    ...props.patches.map((patch, at) => ({key: `p:${String(at)}`, label: text("cheat.change"), at: null, text: patchLine(patch)})),
+]);
+function patchLine(patch: PatchLook): string {
+    const head = `${patch.who}${text("fmt.dot")}${patch.field}`;
+    if (patch.after === null) return head;
+    return text("fmt.labeled", {label: head, value: patch.before === null ? patch.after : text("cheat.fromTo", {before: patch.before, after: patch.after})});
+}
+
+/** 指着一枚小片时，句子里同一个名字亮起来。 */
+const lit = ref<string | null>(null);
+
+// ── 原处改这句 ──
+
+const draft = ref("");
+const box = useTemplateRef<HTMLTextAreaElement>("box");
+watch(() => props.editing, (editing) => {
+    if (editing === null) return;
+    draft.value = editing;
+    void nextTick(() => {
+        box.value?.focus({preventScroll: true});
+        box.value?.setSelectionRange(draft.value.length, draft.value.length);
+    });
+}, {immediate: true});
+/** 换行没有地方放：一条就是一句话。 */
+function save(): void {
+    if (props.editing === null) return;
+    const words = draft.value.replace(/\s*\n\s*/gu, " ").trim();
+    if (words === "" || words === props.item.text) emit("cancel");
+    else emit("save", words);
+}
+/** 输入法选字时的回车是选字，不是存。 */
+function onEditKey(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+        event.preventDefault();
+        save();
+    } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        emit("cancel");
+    }
+}
+
+const hueOf = (id: string): Record<string, string> => {
+    const person = props.people.get(id);
+    return {"--cp-person": person?.hue ?? `var(--cp-tint-${String(person?.tint ?? 6)})`};
+};
+function onRow(event: MouseEvent): void {
+    if ((event.target as Element).closest("button, textarea") === null) emit("toggle");
+}
+</script>
+
+<template>
+    <li
+        class="cir cp-scope"
+        :data-cheat-beat="props.item.beatId"
+        :data-cheat-status="props.item.state"
+        :data-expanded="props.expanded ? '' : undefined"
+        :data-hub="props.item.hub ? '' : undefined"
+        :data-dragging="props.dragging ? '' : undefined"
+    >
+        <div class="cir-head" @click="onRow">
+            <span class="cir-rail" :title="props.blocked ?? text('cheat.dragHint')" data-cheat-grip>
+                <span class="cir-node" role="img" :data-written="props.item.state === 'written' ? '' : undefined" :data-lost="props.item.state === 'lost' ? '' : undefined" :data-secret="secret ? '' : undefined" :aria-label="text(STATE[props.item.state])" :title="text(STATE[props.item.state])" data-cheat-node />
+            </span>
+            <div class="cir-body">
+                <textarea
+                    v-if="props.editing !== null"
+                    ref="box"
+                    v-model="draft"
+                    class="cir-edit"
+                    rows="1"
+                    :maxlength="BEAT_TEXT_MAX"
+                    :aria-label="text('cheat.editLine')"
+                    data-cheat-edit-text
+                    @keydown="onEditKey"
+                    @blur="save"
+                />
+                <!-- 整行都能点开；这枚按钮给键盘与读屏用，名字就是这一句。 -->
+                <button v-else type="button" class="cir-text nb-ui-focus-ring" :aria-expanded="props.expanded" data-cheat-toggle @click="emit('toggle')"><template v-for="(piece, at) in pieces" :key="at"><span v-if="piece.name !== null" class="cir-name" :data-kind="piece.name.kind" :data-lit="lit === piece.name.entry ? '' : undefined">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></button>
+            </div>
+            <DropdownMenu :items="[...props.menu]" align="end" @select="(id: string) => emit('menu', id)">
+                <button type="button" class="cir-more nb-ui-focus-ring" :aria-label="text('cheat.lineMenu')" :title="text('cheat.lineMenu')" data-cheat-line-menu><span class="i-lucide-ellipsis" aria-hidden="true" /></button>
+            </DropdownMenu>
+        </div>
+
+        <div v-if="props.item.cast.length + props.patches.length + props.item.marks.length > 0 || before !== null || after !== null" class="cir-strip" data-cheat-strip>
+            <button v-for="person in props.item.cast" :key="person.id" type="button" class="cir-person nb-ui-focus-ring" :style="hueOf(person.id)" :data-cheat-person="person.id" @pointerenter="lit = person.id" @pointerleave="lit = null" @click="emit('open-person', person.id)"><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(person.id)?.seal ?? person.name.slice(-1) }}</i><span>{{ person.name }}</span></button>
+            <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
+                <template v-if="patch.chip !== null">{{ patch.chip }}</template>
+                <template v-else-if="patch.bars !== null">
+                    <i class="cir-spark" aria-hidden="true"><b :style="{height: `${patch.bars[0]}px`}" /><b :data-trend="patch.trend" :style="{height: `${patch.bars[1]}px`}" /></i>{{ patch.field }} <span class="cir-to" :data-trend="patch.trend">{{ patch.before }}{{ patch.trend === "down" ? "↘" : "↗" }}{{ patch.after }}</span>
+                </template>
+                <template v-else>{{ chipValue(patch.before) }} ▸ <span class="cir-to">{{ chipValue(patch.after) }}</span></template>
+            </span>
+            <button v-for="mark in props.item.marks" :key="`${mark.kind}:${mark.id}`" type="button" class="cir-mark nb-ui-focus-ring" :data-kind="mark.kind" :data-done="mark.kind === 'seed' && mark.role === 'payoff' && props.item.state === 'written' ? '' : undefined" :title="mark.name" :data-cheat-mark="mark.id" @pointerenter="lit = mark.id" @pointerleave="lit = null" @click="emit('open-mark', mark)">
+                <span :class="mark.kind === 'seed' ? 'i-lucide-flag' : 'i-lucide-eye-off'" aria-hidden="true" /><span class="cir-mark__name">{{ mark.kind === "seed" ? text("cheat.seedChip", {role: text(SEED[mark.role]), name: mark.name}) : mark.name }}</span>
+            </button>
+            <span v-if="before !== null" class="cir-away" :title="before.title" data-cheat-cause>← {{ before.label }}</span>
+            <span v-if="after !== null" class="cir-away" :title="after.title" data-cheat-effect>→ {{ after.label }}</span>
+        </div>
+
+        <Transition name="nb-ui-expand">
+            <div v-if="props.expanded && props.editing === null" class="nb-ui-expand">
+                <div>
+                    <div class="cir-detail" data-cheat-detail>
+                        <button v-if="props.quote !== null" type="button" class="cir-quote nb-ui-focus-ring" data-cheat-quote @click="emit('menu', 'quote')"><b>{{ text("cheat.quote") }}</b><span class="cir-quote__text">“{{ props.quote }}”</span><span class="cir-quote__go">{{ text("cheat.toDraft") }}</span></button>
+                        <dl v-if="facts.length > 0" class="cir-facts">
+                            <template v-for="fact in facts" :key="fact.key"><dt>{{ fact.label }}</dt><dd><span v-if="fact.at !== null" class="cir-facts__at">{{ fact.at }}</span>{{ fact.text }}</dd></template>
+                        </dl>
+                        <div class="cir-acts">
+                            <button type="button" class="nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="edit" @click="emit('menu', 'edit')"><span class="i-lucide-pencil" aria-hidden="true" />{{ text("cheat.editLineShort") }}</button>
+                            <button v-if="props.item.state === 'written'" type="button" class="nb-ui-focus-ring" data-cheat-act="prose" @click="emit('menu', 'prose')"><span class="i-lucide-arrow-right" aria-hidden="true" />{{ text("cheat.toProse") }}</button>
+                            <button v-else-if="props.hasNext" type="button" class="nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="next" @click="emit('menu', 'next')"><span class="i-lucide-move-right" aria-hidden="true" />{{ text("cheat.toNextChapterShort") }}</button>
+                            <button type="button" class="nb-ui-focus-ring" data-cheat-act="net" @click="emit('menu', 'net')"><span class="i-lucide-network" aria-hidden="true" />{{ text("cheat.netShort") }}</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Transition>
+    </li>
+</template>
+
+<style scoped>
+.cir {
+    position: relative;
+    padding: 7px 9px 7px 6px;
+    transition: background-color var(--motion-fast);
+}
+
+.cir + .cir::before {
+    position: absolute;
+    top: 0;
+    right: 12px;
+    left: 38px;
+    height: 1px;
+    background: var(--cp-line);
+    content: "";
+}
+
+.cir:hover {
+    background: color-mix(in srgb, var(--text-main) 3%, transparent);
+}
+
+.cir[data-expanded] {
+    background: color-mix(in srgb, var(--accent-main) 4.5%, transparent);
+}
+
+.cir[data-dragging] {
+    opacity: 0.42;
+}
+
+.cir-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    cursor: pointer;
+}
+
+.cir-rail {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    width: 32px;
+    height: 22px;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 1px;
+    padding-right: 5px;
+    cursor: grab;
+    touch-action: none;
+}
+
+.cir-node {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--bg-panel);
+    box-shadow: inset 0 0 0 1.8px var(--accent-main);
+    transition: background-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.cir-node[data-lost] {
+    box-shadow: inset 0 0 0 1.8px var(--status-danger);
+}
+
+.cir[data-hub] .cir-node {
+    width: 10px;
+    height: 10px;
+    background: var(--accent-main);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-main) 16%, transparent);
+}
+
+.cir-node[data-written] {
+    background: var(--status-success);
+    box-shadow: none;
+}
+
+.cir[data-hub] .cir-node[data-written] {
+    background: var(--status-success);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-success) 18%, transparent);
+}
+
+.cir .cir-node[data-secret] {
+    background: var(--bg-panel);
+    box-shadow: inset 0 0 0 2px var(--status-warning), 0 0 0 3px color-mix(in srgb, var(--status-warning) 14%, transparent);
+}
+
+.cir-body {
+    min-width: 0;
+    flex: 1;
+    padding: 1px 2px;
+}
+
+.cir-text {
+    display: block;
+    width: calc(100% + 6px);
+    margin: -1px -3px;
+    padding: 1px 3px;
+    border-radius: 6px;
+    color: var(--text-main);
+    font-size: 13.5px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+
+.cir[data-hub] .cir-text {
+    font-weight: 600;
+}
+
+.cir-name {
+    border-bottom: 1.5px dotted color-mix(in srgb, var(--accent-main) 50%, transparent);
+    border-radius: 2px;
+    transition: background-color var(--motion-fast);
+}
+
+.cir-name[data-kind="seed"] {
+    border-bottom-color: color-mix(in srgb, #35696d 56%, transparent);
+}
+
+.cir-name[data-kind="secret"] {
+    border-bottom-color: color-mix(in srgb, var(--status-warning) 56%, transparent);
+}
+
+.cir-name[data-lit] {
+    background: color-mix(in srgb, var(--accent-main) 22%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 14%, transparent);
+}
+
+.cir-name[data-lit][data-kind="secret"] {
+    background: color-mix(in srgb, var(--status-warning) 22%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-warning) 14%, transparent);
+}
+
+.cir-edit {
+    display: block;
+    width: calc(100% + 12px);
+    margin: -3px -6px;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: 7px;
+    outline: 0;
+    background: var(--bg-input);
+    box-shadow: 0 0 0 1.5px var(--accent-main);
+    color: var(--text-main);
+    field-sizing: content;
+    font: 14px/1.6 var(--font-ui);
+    overflow: hidden;
+    resize: none;
+}
+
+.cir-more {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    flex: none;
+    place-items: center;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 13px;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cir-more:hover,
+.cir-more[data-state="open"] {
+    background: var(--cp-wash);
+    color: var(--text-main);
+}
+
+.cir-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 5px;
+    padding: 4px 2px 1px 36px;
+}
+
+.cir-person {
+    display: inline-flex;
+    height: 20px;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px 0 2px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--cp-person) 11%, transparent);
+    color: var(--text-main);
+    font-size: 11.5px;
+    line-height: 1;
+    transition: background-color var(--motion-fast);
+}
+
+.cir-person:hover {
+    background: color-mix(in srgb, var(--cp-person) 19%, transparent);
+}
+
+.cir-person__seal {
+    width: 16px;
+    height: 16px;
+    font-size: 10px;
+    font-style: normal;
+}
+
+.cir-delta {
+    display: inline-flex;
+    height: 20px;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.cir-delta[data-warn] {
+    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+    color: var(--status-warning);
+    font-weight: 500;
+}
+
+.cir-spark {
+    display: inline-flex;
+    width: 12px;
+    height: 10px;
+    align-items: flex-end;
+    gap: 1.5px;
+}
+
+.cir-spark b {
+    display: block;
+    width: 4px;
+    border-radius: 1px;
+    background: var(--border-strong);
+}
+
+.cir-spark b[data-trend="down"] {
+    background: var(--status-warning);
+}
+
+.cir-spark b[data-trend="up"] {
+    background: var(--status-success);
+}
+
+.cir-to {
+    color: var(--text-main);
+    font-weight: 600;
+}
+
+.cir-to[data-trend="down"] {
+    color: var(--status-warning);
+}
+
+.cir-mark {
+    display: inline-flex;
+    max-width: 100%;
+    height: 20px;
+    align-items: center;
+    gap: 3px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1;
+}
+
+.cir-mark > [class^="i-"] {
+    width: 11px;
+    height: 11px;
+    flex: none;
+}
+
+.cir-mark__name {
+    max-width: 11em;
+    overflow: hidden;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cir-mark[data-kind="seed"] {
+    background: color-mix(in srgb, var(--accent-main) 10%, transparent);
+    color: var(--accent-text);
+}
+
+.cir-mark[data-kind="seed"][data-done] {
+    background: color-mix(in srgb, var(--status-success) 11%, transparent);
+    color: var(--status-success);
+}
+
+.cir-mark[data-kind="secret"] {
+    background: color-mix(in srgb, var(--status-warning) 11%, transparent);
+    color: var(--status-warning);
+}
+
+.cir-away {
+    display: inline-flex;
+    height: 20px;
+    align-items: center;
+    padding: 0 5px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    color: var(--text-muted);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.cir-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 6px 4px 2px 36px;
+    padding-top: 6px;
+    border-top: 1px dashed color-mix(in srgb, var(--text-main) 9%, transparent);
+}
+
+.cir-quote {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--bg-subtle) 75%, transparent);
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: start;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cir-quote:hover {
+    background: var(--accent-bg);
+    color: var(--text-main);
+}
+
+.cir-quote b {
+    flex: none;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.cir-quote__text {
+    min-width: 0;
+    flex: 1;
+}
+
+.cir-quote__go {
+    flex: none;
+    color: var(--accent-text);
+    font-size: 11px;
+}
+
+.cir-facts {
+    display: grid;
+    margin: 0;
+    font-size: 12px;
+    gap: 3px 6px;
+    grid-template-columns: minmax(36px, max-content) minmax(0, 1fr);
+    line-height: 1.5;
+}
+
+.cir-facts dt {
+    color: var(--text-muted);
+    font-size: 11.5px;
+}
+
+.cir-facts dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.cir-facts__at {
+    display: inline-block;
+    margin-inline-end: 4px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    font-size: 10.5px;
+}
+
+.cir-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-top: 2px;
+}
+
+.cir-acts button {
+    display: inline-flex;
+    height: 24px;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cir-acts button:hover:not(:disabled) {
+    background: var(--cp-wash-2);
+    color: var(--text-main);
+}
+
+.cir-acts button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.cir-acts [class^="i-"] {
+    width: 12px;
+    height: 12px;
+}
+
+@container chapter-plot (max-width: 336px) {
+    .cir-strip {
+        padding-left: 32px;
+    }
+
+    .cir-detail {
+        margin-left: 28px;
+    }
+}
+</style>

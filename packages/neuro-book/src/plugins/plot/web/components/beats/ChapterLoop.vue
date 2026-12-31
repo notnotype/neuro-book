@@ -12,7 +12,7 @@ import ChapterCheck from "./ChapterCheck.vue";
 
 defineOptions({name: "ChapterLoop"});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     reads: CanonReads;
     client: PlotAuthorClient;
     chapterId: string;
@@ -20,10 +20,12 @@ const props = defineProps<{
     outline: readonly string[];
     nameOf: NameOf;
     onOpenModels: () => void;
-}>();
+    /** 作者给这一章定的目标字数；没定时用缺省的。 */
+    plannedWords?: number | null;
+}>(), {plannedWords: null});
 
 const chapterId = toRef(props, "chapterId");
-const brief = useChapterBrief({reads: props.reads, client: props.client, chapterId, derivedOutline: computed(() => props.outline.join("\n")), nameOf: (target) => props.nameOf(target)});
+const brief = useChapterBrief({reads: props.reads, client: props.client, chapterId, derivedOutline: computed(() => props.outline.join("\n")), nameOf: (target) => props.nameOf(target), plannedWords: toRef(props, "plannedWords")});
 const check = useChapterCheck({reads: props.reads, client: props.client, chapterId});
 
 const briefOpen = ref(false);
@@ -83,6 +85,6 @@ function run(): void {
 
 <style scoped>
 .cl > * + * {
-    border-top: var(--cl-rule, var(--border-w) solid color-mix(in srgb, var(--divider) 80%, transparent));
+    border-top: var(--border-w) solid color-mix(in srgb, var(--divider) 80%, transparent);
 }
 </style>

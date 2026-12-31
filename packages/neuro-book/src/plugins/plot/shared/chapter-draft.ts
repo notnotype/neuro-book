@@ -17,7 +17,7 @@ export const TARGET_WORDS_MAX = 100_000;
 
 const fields = {
     text: Type.String({maxLength: DRAFT_TEXT_MAX}),
-    roles: Type.Array(Type.Union(CHAPTER_ROLES.map((role) => Type.Literal(role))), {maxItems: CHAPTER_ROLES.length, uniqueItems: true}),
+    roles: Type.Array(Type.Union([Type.Literal("setup"), Type.Literal("transition"), Type.Literal("advance"), Type.Literal("payoff"), Type.Literal("climax"), Type.Literal("wrapUp")]), {maxItems: CHAPTER_ROLES.length, uniqueItems: true}),
     target: Type.Union([Type.Integer({minimum: 1, maximum: TARGET_WORDS_MAX}), Type.Null()]),
     /** 每条是从草稿的哪几个字来的：`quote` 是原话，`at` 是它当时在草稿里从第几个字起。草稿改了以后靠 `quote` 找。 */
     sources: Type.Array(Type.Object({beat: Type.String({minLength: 1}), quote: Type.String({minLength: 1, maxLength: 2_000}), at: Type.Integer({minimum: 0})}, {additionalProperties: false}), {maxItems: 500}),

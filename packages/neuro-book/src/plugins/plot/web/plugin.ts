@@ -82,6 +82,7 @@ import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-addres
 import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {inlineChapterSource} from "./beats/inline-chapter";
+import type {ProseSpot} from "./beats/chapter-items";
 import type {VellumInline} from "./beats/chapter-vellum";
 import {createChapterNoteProviders} from "./chapter-notes";
 import {entryCautionSource} from "./entry-caution";
@@ -686,7 +687,8 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
                                 onOpenArrange: (chapterId: string) => openArrange(chapterId),
                                 onOpenArrangeSplit: (chapterId?: string) => openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
-                                onOpenChapter: (chapter: string) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter}),
+                                onOpenChapter: (chapter: string, spot?: ProseSpot) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter, ...(spot === undefined ? {} : {spot})}),
+                                onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
                                 onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
                                 onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
@@ -787,7 +789,8 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
                                 onOpenArrange: (chapterId: string) => openArrange(chapterId),
                                 onOpenArrangeSplit: (chapterId?: string) => void openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
-                                onOpenChapter: (chapter: string) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter}),
+                                onOpenChapter: (chapter: string, spot?: ProseSpot) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter, ...(spot === undefined ? {} : {spot})}),
+                                onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
                                 onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
                                 onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),

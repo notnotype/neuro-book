@@ -71,6 +71,7 @@ owners:
 | `nbook.canon.open-entry` | `{id}` | 打开或切到这个条目的条目页 |
 | `nbook.canon.open-receipt` | `{revision}` | 打开或切到这次修订的回执页 |
 | `nbook.canon.open-change` | `{id}` | 打开或切到这条剧情变更的详情页 |
+| `nbook.canon.open-chapter` | `{chapter, spot?}` | 打开这一章的正文；给了 `spot`（正文里一句的段、位置与原文，来自讲述的定位）时停在那一句并亮一下，那一句对不上时只打开这一章；找不到正文文件时回 `{opened: false, reason: "no-file"}` |
 | `nbook.canon.new-entry` | `{parent?}` | 打开新建条目的窗口 |
 | `nbook.canon.show-pending` | 无 | 显示底部面板并切到待处理视图，选中“待处理”的第一条 |
 | `nbook.canon.show-revisions` | 无 | 显示底部面板并切到改动记录视图 |

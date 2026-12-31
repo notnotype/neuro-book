@@ -8,16 +8,22 @@ import type {Decision, PluginRecord} from "@notnotype/nb-canon/schema";
 import {xingxiaVolumes} from "nbook/plugins/canon/web/lab/xingxia-outline";
 import type {PlotAuthorClient} from "nbook/plugins/plot/web/author";
 
+import type {ChapterChange, ChapterPatch} from "../../core/author/chapter-changes";
+import type {AuthorAttitude, AuthorGoal} from "../../core/author/goals";
+import type {AuthorKnowing} from "../../core/author/knowing";
 import type {AuthorLedgerNode, AuthorLedgerRow} from "../../core/author/ledger";
 import type {Role} from "../../core/foreshadowing";
 import {emptyCanvasPlacement} from "../../shared/beats";
+import {EMPTY_CHAPTER_DRAFT} from "../../shared/chapter-draft";
+import type {ChapterDraft, ChapterDraftInput, ChapterDraftMethod} from "../../shared/chapter-draft";
 import {RECORD_IDS} from "../../shared/declarations";
+import type {InstructionSnapshot} from "../../shared/instructions";
 import {sampleClient, toChange} from "./beat-sample";
 import type {SampleBeat} from "./beat-sample";
 
 export const XINGXIA_CHAPTER = "87";
 
-const PEOPLE: Readonly<Record<string, string>> = {xia: "星瑕", jin: "星瑾", hui: "彗"};
+export const PEOPLE: Readonly<Record<string, string>> = {xia: "星瑕", jin: "星瑾", hui: "彗"};
 const told = (order: number, pov: string, quote?: string): SampleBeat["told"] => [{chapter: XINGXIA_CHAPTER, order, pov, ...(quote === undefined ? {} : {quote})}];
 const BEATS: readonly SampleBeat[] = [
     {id: "x-box", at: "a0", text: "星瑾暴雨夜独闯旧钟楼，在二层樟木箱翻出旧账本", scene: "x-tower", cast: ["xia", "jin"], flags: ["booked"], told: told(1, "p-xia", "箱盖掀开时，灰里躺着一本账。")},
@@ -34,7 +40,7 @@ const RECORDS: Readonly<Record<string, readonly PluginRecord[]>> = {
 
 const node = (role: Role, chapter: string, written: boolean, note: string | null = null): AuthorLedgerNode => ({role, chapter, written, note, ownerKind: "entry", ownerId: "x", tellingId: `${role}-${chapter}`, markIndex: 0, source: "node", editableTarget: {} as AuthorLedgerNode["editableTarget"]});
 const row = (id: string, name: string, nodes: readonly AuthorLedgerNode[], over: Partial<AuthorLedgerRow> = {}): AuthorLedgerRow => ({id, name, kind: null, importance: null, stage: "planted", dropped: false, answer: null, objects: [], related: [], interval: null, lastMentioned: null, silence: null, next: null, unplanned: false, nodes, ...over});
-const LEDGER: readonly AuthorLedgerRow[] = [
+export const LEDGER: readonly AuthorLedgerRow[] = [
     row("f-bottle", "残破小瓶的星芒刻痕", [node("plant", "14", true), node("payoff", XINGXIA_CHAPTER, false, "需与瓶内银霜、母亲松脂封蜡并证父母当年亲赴钟楼。")], {lastMentioned: "14"}),
     row("f-pendulum", "停摆的钟楼铜摆", [node("plant", "31", true), node("echo", XINGXIA_CHAPTER, true, "小瓶滚落磕在铜摆底座，带出十一点五十九分的停摆质感。")], {lastMentioned: "84"}),
     row("f-page", "旧账本缺失的第 7 页", [node("plant", "52", true)], {lastMentioned: "69", silence: {chapters: 18, long: true}}),
@@ -44,13 +50,38 @@ const LEDGER: readonly AuthorLedgerRow[] = [
 const DECISION: Decision = {id: "d-door", text: "谁锁了失踪当晚的后门", status: "pending", due: "85", options: [], by: {kind: "author"}} as unknown as Decision;
 
 type Degree = "knows" | "suspects" | "misbelieves" | "none";
-const SECRETS: readonly {readonly id: string; readonly name: string; readonly reader: "knows" | "unaware"; readonly guarded?: true; readonly people: Readonly<Record<string, readonly [Degree, string?]>>}[] = [
+export const SECRETS: readonly {readonly id: string; readonly name: string; readonly reader: "knows" | "unaware"; readonly guarded?: true; readonly people: Readonly<Record<string, readonly [Degree, string?]>>}[] = [
     {id: "k-key", name: "旧账本封底藏着父母留下的钟楼密钥", reader: "unaware", people: {xia: ["knows"], jin: ["none"], hui: ["knows"]}},
     {id: "k-hair", name: "认知滤镜撤去后星瑕是银白长发", reader: "knows", guarded: true, people: {xia: ["knows"], jin: ["none"], hui: ["knows"]}},
     {id: "k-money", name: "三年前东区汇款的来路", reader: "knows", people: {xia: ["knows"], jin: ["misbelieves", "哥哥那几年只是在外面打工，不想回家"], hui: ["suspects"]}},
 ];
 
-/** 作者客户端：读取都答，写入同 `sampleClient` 一律拒绝。 */
+/** 三个人此刻的目标与态度；星瑕与星瑾的目标相撞。 */
+const goal = (holder: string, name: string, 状态: "active" | "blocked", against: string | null = null): AuthorGoal => ({
+    id: `g-${holder}`, holder, name, 状态, 轻重: "major", 层次: "want", 为什么: null, 基于: [], 冲突: [], 后继: null, 隐秘: null,
+    conflicts: against === null ? [] : [{id: `g-${against}`, writtenOn: "both", holder: against}], last: {chapter: "84"}, quiet: 3, stalled: false,
+});
+const attitude = (object: string, 称呼: string, 态度: string, 关系: string | null = null): AuthorAttitude => ({object, 态度, notReduced: false, 起因: null, 称呼, 关系, 备注: null});
+export const ABOUT: Readonly<Record<string, {readonly goals: readonly AuthorGoal[]; readonly attitudes: readonly AuthorAttitude[]}>> = {
+    xia: {goals: [goal("xia", "拦住星瑾，别让她翻到最后一页", "active", "jin")], attitudes: [attitude("jin", "小瑾", "想护着她", "兄妹"), attitude("hui", "彗", "信得过")]},
+    jin: {goals: [goal("jin", "弄清爸妈为什么来钟楼", "blocked", "xia")], attitudes: [attitude("xia", "哥", "起了疑心", "兄妹"), attitude("hui", "你", "戒备")]},
+    hui: {goals: [goal("hui", "把两个人都带出钟楼", "active")], attitudes: [attitude("xia", "星瑕", "替她兜底"), attitude("jin", "妹妹", "好奇")]},
+};
+export const knowingOf = (person: string): readonly AuthorKnowing[] => SECRETS.map(({id, people}) => ({point: id, degree: people[person]?.[0] ?? "none", belief: people[person]?.[1] ?? null, how: null, from: null, origin: null}));
+
+/** 每一拍改了设定里的什么。 */
+const patch = (over: Partial<ChapterPatch>): ChapterPatch => ({entry: "xia", path: "panel.魔力", namespace: "panel", field: "魔力", label: "魔力", op: "set", element: null, before: null, after: null, degree: null, belief: null, ...over});
+export const CHANGES: readonly ChapterChange[] = [
+    {change: "x-filter", patches: [patch({before: 40, after: 12})]},
+    {change: "x-bottle", patches: [patch({entry: "jin", path: "know.知情", namespace: "know", field: "知情", label: "知情", op: "listAdd", element: "k-key", degree: "suspects"})]},
+];
+/** 这一章的草稿：条目就是照它记下的。 */
+export const DRAFT: ChapterDraft = {
+    text: "雨夜，星瑾自己上了旧钟楼，翻出那本旧账本。星瑕赶过去拦，滤镜快撑不住了。\n小瓶滚下去，露出刻痕。\n彗出来解围，说缺的那一页在城南老当铺。",
+    roles: ["advance", "climax"], target: 3000, sources: [],
+};
+
+/** 作者客户端：读取都答，写世界同 `sampleClient` 一律拒绝；草稿与写作指示留在内存里，能写能读回。 */
 export function xingxiaClient(): PlotAuthorClient {
     const changes = BEATS.map(toChange);
     const client = sampleClient("sample", (_, stamp) => {
@@ -85,7 +116,25 @@ export function xingxiaClient(): PlotAuthorClient {
                 names: named([...Object.entries(PEOPLE), ...SECRETS.map((item) => [item.id, item.name] as const)]),
             }),
             getPlacement: () => ({placement: emptyCanvasPlacement()}),
+            chapterChanges: (input) => page(input.chapter === XINGXIA_CHAPTER ? CHANGES : []),
+            person: (input) => ({...stamp, person: input.person, secrets: knowingOf(String(input.person)), others: [], ...(ABOUT[String(input.person)] ?? {goals: [], attitudes: []})}),
+            goals: () => ({...page(Object.entries(ABOUT).map(([holder, about]) => ({holder, ...about}))), names: named(Object.entries(PEOPLE))}),
         };
     });
-    return {...client, beforeWriting: (chapter) => Promise.resolve({ok: true, value: {version: 1, inputDigest: "lab", chapter, lines: [{line: MAIN_LINE, overdue: chapter === XINGXIA_CHAPTER ? [DECISION.id] : [], premiseChanged: [], guards: []}]}})};
+    const drafts = new Map<string, ChapterDraft>([[XINGXIA_CHAPTER, DRAFT]]);
+    const instructions = new Map<string, InstructionSnapshot>([[XINGXIA_CHAPTER, {chapter: XINGXIA_CHAPTER, version: "lab", readerChange: "账本缺的那一页写着谁的名字", avoid: ["父母的事先别说破"]}]]);
+    const draft = (method: ChapterDraftMethod, input: ChapterDraftInput<ChapterDraftMethod>) => {
+        const known = drafts.get(input.chapter);
+        if (method === "read" || !("patch" in input)) return Promise.resolve({ok: true, value: {version: known === undefined ? null : "lab", draft: known ?? EMPTY_CHAPTER_DRAFT}});
+        drafts.set(input.chapter, {...(known ?? EMPTY_CHAPTER_DRAFT), ...input.patch});
+        return Promise.resolve({ok: true, value: {version: "lab"}});
+    };
+    return {...client, draft: draft as unknown as NonNullable<PlotAuthorClient["draft"]>, instructions: {
+        get: (chapter) => Promise.resolve({ok: true, value: {snapshot: instructions.get(chapter) ?? null, dataVersion: "lab"}}),
+        put: (chapter, snapshot) => {
+            if (snapshot === null) instructions.delete(chapter);
+            else instructions.set(chapter, snapshot);
+            return Promise.resolve({ok: true, value: {dataVersion: "lab"}});
+        },
+    }, beforeWriting: (chapter) => Promise.resolve({ok: true, value: {version: 1, inputDigest: "lab", chapter, lines: [{line: MAIN_LINE, overdue: chapter === XINGXIA_CHAPTER ? [DECISION.id] : [], premiseChanged: [], guards: []}]}})};
 }

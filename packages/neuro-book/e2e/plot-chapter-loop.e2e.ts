@@ -117,6 +117,9 @@ async function openChapterTwo(page: Page, server: ProductServer) {
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
     const cheat = page.locator("[data-plot-chapter-cheat]");
     await expect(cheat).toHaveAttribute("data-cheat-chapter", "2");
+    // “更多”在面板头那一行，不在视图里面。
+    await page.locator("[data-cheat-more]").click();
+    await page.getByRole("menuitem", {name: "写前简报与体检"}).click();
     return {cheat, brief: cheat.locator("[data-chapter-brief]"), check: cheat.locator("[data-chapter-check]")};
 }
 

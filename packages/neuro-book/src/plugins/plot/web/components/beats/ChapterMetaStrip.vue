@@ -1,0 +1,240 @@
+<script setup lang="ts">
+/** 纸卡章名下面的一条（同名 .md）：不能说破的、这一章的作用与目标字数。没填的不出现；点“改”或从“更多”里打开时能填。 */
+import {computed, nextTick, ref, useTemplateRef, watch} from "vue";
+
+import {CHAPTER_ROLES, TARGET_WORDS_MAX} from "../../../shared/chapter-draft";
+import type {ChapterRole} from "../../../shared/chapter-draft";
+import {usePlotText} from "../../text";
+import "./chapter-plot.css";
+
+defineOptions({name: "ChapterMetaStrip"});
+
+const props = withDefaults(defineProps<{
+    open: boolean;
+    roles: readonly ChapterRole[];
+    target: number | null;
+    avoid: readonly string[];
+    /** 存不能说破的：返回没写成的原因。 */
+    saveAvoid: (avoid: readonly string[]) => Promise<string | null>;
+    blocked?: string | null;
+}>(), {blocked: null});
+const emit = defineEmits<{"update:open": [open: boolean]; "update:roles": [roles: readonly ChapterRole[]]; "update:target": [target: number | null]}>();
+
+const text = usePlotText();
+const ROLE = {setup: "cheat.role.setup", transition: "cheat.role.transition", advance: "cheat.role.advance", payoff: "cheat.role.payoff", climax: "cheat.role.climax", wrapUp: "cheat.role.wrapUp"} as const satisfies Readonly<Record<ChapterRole, string>>;
+const filled = computed(() => props.roles.length > 0 || props.target !== null || props.avoid.length > 0);
+const box = useTemplateRef<HTMLElement>("box");
+watch(() => props.open, (open) => {
+    if (open) void nextTick(() => box.value?.querySelector<HTMLElement>("button[aria-pressed]")?.focus({preventScroll: true}));
+}, {immediate: true});
+
+/** 按固定的先后存，点的先后不算。 */
+const toggle = (role: ChapterRole): void => emit("update:roles", CHAPTER_ROLES.filter((item) => (item === role ? !props.roles.includes(item) : props.roles.includes(item))));
+
+/** 填到一半、超出范围时先留在框里不存；离开时换回存着的那个数。 */
+const words = ref<string | null>(null);
+const wrong = computed(() => words.value !== null && words.value.trim() !== "" && parsed(words.value) === undefined);
+function parsed(value: string): number | null | undefined {
+    if (value.trim() === "") return null;
+    const count = Number(value);
+    return Number.isInteger(count) && count >= 1 && count <= TARGET_WORDS_MAX ? count : undefined;
+}
+function typeWords(value: string): void {
+    words.value = value;
+    const next = parsed(value);
+    if (next !== undefined && next !== props.target) emit("update:target", next);
+}
+
+const rule = ref("");
+const busy = ref(false);
+const failure = ref<string | null>(null);
+async function putAvoid(next: readonly string[]): Promise<boolean> {
+    if (busy.value) return false;
+    busy.value = true;
+    failure.value = await props.saveAvoid(next);
+    busy.value = false;
+    return failure.value === null;
+}
+async function addRule(event: KeyboardEvent): Promise<void> {
+    if (event.isComposing) return;
+    event.preventDefault();
+    const next = rule.value.trim();
+    if (next !== "" && (props.avoid.includes(next) || await putAvoid([...props.avoid, next]))) rule.value = "";
+}
+</script>
+
+<template>
+    <div v-if="props.open || filled" ref="box" class="cms cp-scope" data-cheat-meta @keydown.esc.stop="emit('update:open', false)">
+        <div class="cms-row">
+            <span v-for="item in props.avoid" :key="item" class="cms-rule" data-cheat-avoid><span class="i-lucide-eye-off" aria-hidden="true" /><span class="sr-only">{{ text("cheat.avoid") }}</span>{{ item }}<button v-if="props.open" type="button" class="nb-ui-focus-ring" :disabled="props.blocked !== null || busy" :aria-label="text('cheat.avoidRemove', {text: item})" @click="putAvoid(props.avoid.filter((other) => other !== item))"><span class="i-lucide-x" aria-hidden="true" /></button></span>
+            <span v-if="props.roles.length > 0 && !props.open" class="cms-roles"><span class="cms-key">{{ text("cheat.roles") }}</span><span v-for="role in props.roles" :key="role" class="cms-chip" data-cheat-role>{{ text(ROLE[role]) }}</span></span>
+            <button type="button" class="cms-edit nb-ui-focus-ring" :aria-expanded="props.open" data-cheat-meta-edit @click="emit('update:open', !props.open)">{{ text(props.open ? "cheat.done" : "cheat.edit") }}</button>
+            <span v-if="props.target !== null && !props.open" class="cms-target" data-cheat-target>{{ text("cheat.words", {count: props.target}) }}</span>
+        </div>
+        <template v-if="props.open">
+            <div class="cms-row" role="group" :aria-label="text('cheat.roles')">
+                <span class="cms-key">{{ text("cheat.roles") }}</span>
+                <button v-for="role in CHAPTER_ROLES" :key="role" type="button" class="cms-pick nb-ui-focus-ring" :aria-pressed="props.roles.includes(role)" :disabled="props.blocked !== null" :data-cheat-pick-role="role" @click="toggle(role)">{{ text(ROLE[role]) }}</button>
+            </div>
+            <label class="cms-row"><span class="cms-key">{{ text("cheat.targetWords") }}</span><input class="cms-input cms-input--number" inputmode="numeric" :value="words ?? props.target ?? ''" :aria-invalid="wrong || undefined" :disabled="props.blocked !== null" data-cheat-target-input @input="typeWords(($event.target as HTMLInputElement).value)" @blur="words = null"><span v-if="wrong" class="cms-failure">{{ text("cheat.targetRange", {max: TARGET_WORDS_MAX}) }}</span></label>
+            <label class="cms-row"><span class="cms-key">{{ text("cheat.avoid") }}</span><input v-model="rule" class="cms-input" maxlength="200" :placeholder="text('cheat.avoidPlaceholder')" :disabled="props.blocked !== null || busy" data-cheat-avoid-input @keydown.enter="addRule"></label>
+            <p v-if="failure !== null" class="cms-failure" role="alert">{{ failure }}</p>
+        </template>
+    </div>
+</template>
+
+<style scoped>
+.cms {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 12px 8px 14px;
+    border-bottom: 1px solid var(--cp-line);
+    background: color-mix(in srgb, var(--bg-subtle) 45%, transparent);
+}
+
+.cms-row {
+    display: flex;
+    min-height: 22px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.cms-key {
+    flex: none;
+    color: var(--text-muted);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.cms-rule {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+    color: var(--status-warning);
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
+}
+
+.cms-rule [class^="i-"] {
+    width: 11.5px;
+    height: 11.5px;
+    flex: none;
+}
+
+.cms-rule button {
+    display: grid;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    place-items: center;
+    margin-inline-end: -4px;
+    border-radius: 4px;
+}
+
+.cms-rule button:hover {
+    background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+}
+
+.cms-roles {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.cms-chip {
+    display: inline-flex;
+    height: 20px;
+    align-items: center;
+    padding: 0 7px;
+    border-radius: 6px;
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.cms-edit {
+    height: 20px;
+    flex: none;
+    padding: 0 5px;
+    border-radius: 5px;
+    color: var(--text-muted);
+    font-size: 11px;
+    white-space: nowrap;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cms-edit:hover {
+    background: var(--cp-wash);
+    color: var(--text-main);
+}
+
+.cms-target {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.cms-pick {
+    height: 21px;
+    padding: 0 7px;
+    border-radius: 6px;
+    background: var(--bg-panel);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent);
+    color: var(--text-secondary);
+    font-size: 11px;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cms-pick:hover:not(:disabled) {
+    background: var(--cp-wash);
+}
+
+.cms-pick[aria-pressed="true"] {
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-main) 45%, transparent);
+    color: var(--accent-text);
+}
+
+.cms-input {
+    min-width: 0;
+    height: 24px;
+    flex: 1;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 6px;
+    outline: 0;
+    background: var(--bg-input);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 12%, transparent);
+    color: var(--text-main);
+    font-size: 12px;
+}
+
+.cms-input:focus {
+    box-shadow: 0 0 0 1.5px var(--accent-main);
+}
+
+.cms-input[aria-invalid] {
+    box-shadow: 0 0 0 1.5px var(--status-danger);
+}
+
+.cms-input--number {
+    max-width: 84px;
+    font-variant-numeric: tabular-nums;
+}
+
+.cms-failure {
+    color: var(--status-danger);
+    font-size: 11.5px;
+}
+</style>

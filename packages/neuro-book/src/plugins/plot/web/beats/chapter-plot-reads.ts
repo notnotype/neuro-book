@@ -1,0 +1,148 @@
+/**
+ * “本章剧情”三页按章从剧情服务读的东西（docs/specs/plot/author-ui.md 输出 34、37、38）。换章、数据变了、重新连上时重读；晚到的旧结果
+ * 丢弃。断开时留着读到过的；换了章还没读到时是空的，不拿上一章的当这一章的。
+ */
+
+import {shallowRef, watch} from "vue";
+import type {Ref, ShallowRef} from "vue";
+
+import type {CanonResult} from "nbook/plugins/canon/shared/contracts";
+import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+
+import type {ChapterChange} from "../../core/author/chapter-changes";
+import type {AuthorDecisionItem} from "../../core/author/decisions";
+import type {AuthorOutputs, PlotAuthorClient} from "../author";
+import {peopleOptions} from "../labels";
+import type {PlotText} from "../text";
+import {chapterGuards} from "./chapter-cheat";
+import type {CheatGuard, NameOfRef} from "./chapter-cheat";
+import {MATRIX_PEOPLE_MAX, PEOPLE_MAX} from "./chapter-people";
+import type {PersonRead} from "./chapter-people";
+import {chapterSeeds} from "./chapter-seeds";
+import type {ChapterSeeds} from "./chapter-seeds";
+import type {PlotBeatsSharedStore} from "./shared-store";
+
+export type ReadPhase = "reading" | "ready" | "failed";
+export interface Reading<T> {
+    readonly value: Readonly<ShallowRef<T | null>>;
+    readonly phase: Readonly<Ref<ReadPhase>>;
+}
+
+export interface SeedReads {
+    readonly seeds: ChapterSeeds;
+    /** 待定的全部；哪些要在这一章列出由条目定（`dueDecisions`）。 */
+    readonly decisions: readonly AuthorDecisionItem[];
+    /** 前提变了的目标与保密红线。 */
+    readonly guards: readonly CheatGuard[];
+}
+
+export interface PeopleReads {
+    readonly secrets: AuthorOutputs["secrets"];
+    /** 全书主要人物；没有时是这一章为止出场的人。 */
+    readonly main: readonly string[];
+    /** 没有人在场、列全书主要人物时，每人此刻的一个目标。 */
+    readonly aims: ReadonlyMap<string, string>;
+    /** 能换成谁看：这一章为止出场的人物与组织。 */
+    readonly candidates: readonly {readonly id: string; readonly name: string}[];
+    /** 图上与卡上要用的每一个人，按要的先后。 */
+    readonly reads: readonly PersonRead[];
+}
+
+/** 在组件的 `setup` 里调用：监听跟着组件一起停。 */
+export function useChapterPlotReads(options: {
+    readonly reads: CanonReads;
+    readonly client: PlotAuthorClient;
+    readonly beatsStore: PlotBeatsSharedStore;
+    readonly chapterId: Readonly<Ref<string | null>>;
+    readonly nameOf: NameOfRef;
+    readonly text: PlotText;
+    /** 停在“人物”页时才读人物：一个人一次读取，别的两页用不着。 */
+    readonly peopleShown: Readonly<Ref<boolean>>;
+    /** 这一章在场的人，按出现先后。 */
+    readonly present: Readonly<Ref<readonly string[]>>;
+    /** 只看这一个人；null 是在场的人。 */
+    readonly actor: Readonly<Ref<string | null>>;
+    /** 关系图画全书主要人物。 */
+    readonly wholeBook: Readonly<Ref<boolean>>;
+}): {readonly changes: Reading<readonly ChapterChange[]>; readonly seeds: Reading<SeedReads>; readonly people: Reading<PeopleReads>} {
+    const {reads, client, beatsStore, chapterId, nameOf, text} = options;
+
+    /** 读不出来时抛失败；`again` 变了就重读，返回 null 时不读、留着读到过的。 */
+    function reading<T>(load: (chapter: string) => Promise<T>, again: () => string | null): Reading<T> {
+        const value = shallowRef<T | null>(null);
+        const phase = shallowRef<ReadPhase>("reading");
+        let readFor: string | null = null;
+        let sequence = 0;
+        watch(() => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value, again()] as const, async ([chapter, , connection, wanted]) => {
+            const current = ++sequence;
+            if (chapter !== readFor || connection === "no-project") {
+                value.value = null;
+                phase.value = "reading";
+                readFor = chapter;
+            }
+            if (chapter === null || wanted === null || connection !== "online") return;
+            try {
+                const result = await load(chapter);
+                if (current !== sequence) return;
+                value.value = result;
+                phase.value = "ready";
+            } catch {
+                if (current === sequence && value.value === null) phase.value = "failed";
+            }
+        }, {immediate: true});
+        return {value, phase};
+    }
+    const taken = <T>(result: CanonResult<T>): T => {
+        if (!result.ok) throw new Error(result.failure.code);
+        return result.value;
+    };
+
+    /** 一页一页读完：伏笔或待定多过一页时，这一章的那几条可能在后面的页里。 */
+    async function every<T extends {readonly items: readonly unknown[]; readonly cursor?: string}>(page: (cursor: {readonly cursor?: string}) => Promise<CanonResult<T>>): Promise<T> {
+        const first = taken(await page({}));
+        const items = [...first.items];
+        for (let cursor = first.cursor; cursor !== undefined;) {
+            const next = taken(await page({cursor}));
+            items.push(...next.items);
+            cursor = next.cursor;
+        }
+        return {...first, items};
+    }
+
+    const changes = reading(async (chapter) => taken(await client.call("chapterChanges", {chapter})).items, () => "");
+
+    const seeds = reading(async (chapter): Promise<SeedReads> => {
+        const position = {kind: "chapter", chapter, edge: "end"} as const;
+        const [rows, decisions, before] = await Promise.all([
+            every((cursor) => client.call("ledger", {position, mode: "planned", segment: "all", limit: 200, ...cursor})),
+            every((cursor) => client.call("decisions", {position, mode: "planned", segment: "pending", limit: 200, ...cursor})),
+            client.beforeWriting?.(chapter) ?? null,
+        ]);
+        return {
+            seeds: chapterSeeds(chapter, rows.items, rows.names),
+            decisions: decisions.items,
+            guards: before?.ok === true ? chapterGuards(before.value, nameOf, text).filter((guard) => guard.kind !== "overdue-decision") : [],
+        };
+    }, () => "");
+
+    const people = reading(async (chapter): Promise<PeopleReads> => {
+        const at = {position: {kind: "chapter", chapter, edge: "start"}, mode: "planned"} as const;
+        const actor = options.actor.value;
+        const present = options.present.value.slice(0, PEOPLE_MAX);
+        const columns = actor === null ? present.slice(0, MATRIX_PEOPLE_MAX) : [actor];
+        const secrets = await every((cursor) => client.call("secrets", {...at, segment: "all", ...(columns.length > 0 ? {people: columns} : {}), limit: 200, ...cursor}));
+        const candidates = peopleOptions(secrets.candidates, secrets.names);
+        const main = (secrets.main.length > 0 ? secrets.main : candidates.map((item) => item.id)).slice(0, options.wholeBook.value ? PEOPLE_MAX : undefined);
+        const wanted = [...new Set([...present, ...(actor === null ? [] : [actor]), ...(options.wholeBook.value ? main : [])])];
+        const answers = await Promise.all(wanted.map(async (person): Promise<PersonRead> => {
+            const read = await client.call("person", {...at, person});
+            // 这一章才第一次出场的人，在这一章开头还读不到：没有目标与态度，照样列出来。
+            return read.ok ? {id: person, goals: read.value.goals, attitudes: read.value.attitudes, knowing: [...read.value.secrets, ...read.value.others]} : {id: person, goals: [], attitudes: [], knowing: []};
+        }));
+        const holders = wanted.length > 0 ? [] : (await every((cursor) => client.call("goals", {...at, limit: 200, ...cursor}))).items;
+        const aims = new Map(holders.flatMap((holder) => (holder.goals[0] === undefined ? [] : [[holder.holder, holder.goals[0].name] as const])));
+        return {secrets, main, aims, candidates, reads: answers};
+    }, () => (options.peopleShown.value ? JSON.stringify([options.present.value, options.actor.value, options.wholeBook.value]) : null));
+
+    return {changes, seeds, people};
+}

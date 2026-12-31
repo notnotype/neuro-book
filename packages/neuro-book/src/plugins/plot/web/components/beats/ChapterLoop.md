@@ -5,7 +5,7 @@
 
 # ChapterLoop
 
-写之前与写之后要做的两件事：上面一行写前简报（[`ChapterBrief`](ChapterBrief.md)），下面一行章节体检（[`ChapterCheck`](ChapterCheck.md)），中间一道细线（宿主设 `--cl-rule: 0` 时不画，“本章剧情”就这样）。“本章剧情”（[`ChapterCheatView`](ChapterCheatView.md)）与页边的写作提醒（[`ChapterVellum`](ChapterVellum.md)）都放它，一样地用。
+写之前与写之后要做的两件事：上面一行写前简报（[`ChapterBrief`](ChapterBrief.md)），下面一行章节体检（[`ChapterCheck`](ChapterCheck.md)），中间一道细线。“本章剧情”（[`ChapterCheatView`](ChapterCheatView.md)）与页边的写作提醒（[`ChapterVellum`](ChapterVellum.md)）都放它，一样地用。
 
 ## 布局与交互
 
@@ -23,6 +23,8 @@ type Props = {
     chapterId: string;
     /** 从拍归纳的细纲，一行一拍。 */
     outline: readonly string[];
+    /** 作者定过的目标字数，作写前简报字数一格的缺省。 */
+    plannedWords?: number | null;
     nameOf: (ref: {kind: string; id: string}) => string | null;
     onOpenModels: () => void;
 };

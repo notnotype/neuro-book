@@ -37,6 +37,8 @@ export interface DraftSlot {
     /** 读者惦记的、不能说破的，在写作指示里。 */
     wants: string;
     avoid: readonly string[];
+    /** 纸卡停在哪一面；没翻过为 null，由这一章有没有条目定。 */
+    leaf: "items" | "draft" | null;
 }
 
 /** 不给界面看的那一半。 */
@@ -54,6 +56,8 @@ interface Backing {
 export interface ChapterDrafts {
     readonly available: boolean;
     slot(chapter: string): DraftSlot | null;
+    /** 把纸卡翻到这一面；只在这个窗口里记着。 */
+    turn(chapter: string, leaf: "items" | "draft"): void;
     /** 读这一章；读过的再读一次看别处改没改，有没存的改动时不换。 */
     open(chapter: string): Promise<void>;
     edit(chapter: string, patch: ChapterDraftPatch): void;
@@ -88,7 +92,7 @@ export function createChapterDrafts(client: PlotAuthorClient): ChapterDrafts {
     let backings = new Map<string, Backing>();
 
     function ensure(chapter: string): {readonly slot: DraftSlot; readonly back: Backing} {
-        if (!slots.has(chapter)) slots.set(chapter, {phase: "reading", draft: EMPTY_CHAPTER_DRAFT, saving: "idle", failure: null, saved: false, wants: "", avoid: []});
+        if (!slots.has(chapter)) slots.set(chapter, {phase: "reading", draft: EMPTY_CHAPTER_DRAFT, saving: "idle", failure: null, saved: false, wants: "", avoid: [], leaf: null});
         let back = backings.get(chapter);
         if (back === undefined) backings.set(chapter, back = {version: null, stored: EMPTY_CHAPTER_DRAFT, pending: {}, theirs: null, timer: null, writing: null, reading: 0});
         return {slot: slots.get(chapter)!, back};
@@ -245,6 +249,7 @@ export function createChapterDrafts(client: PlotAuthorClient): ChapterDrafts {
     return {
         available: client.draft !== undefined,
         slot: (chapter) => slots.get(chapter) ?? null,
+        turn: (chapter, leaf) => void (ensure(chapter).slot.leaf = leaf),
         open,
         edit,
         flush,

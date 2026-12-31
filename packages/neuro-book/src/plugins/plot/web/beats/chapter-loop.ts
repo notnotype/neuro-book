@@ -92,7 +92,8 @@ export interface ChapterBriefState {
 
 interface BriefDraft {
     outline?: string;
-    targetWords: number;
+    /** 在简报里单独改过的字数；没改过时跟着这一章定的。 */
+    targetWords?: number;
     result?: {readonly view: BriefView; readonly version: number; readonly outline: string; readonly targetWords: number};
     failure: CanonFailure | null;
     busy: boolean;
@@ -111,18 +112,20 @@ export function useChapterBrief(options: {
     /** 从这一章的拍归纳的细纲；作者没动过细纲时用它。 */
     readonly derivedOutline: Readonly<Ref<string>>;
     readonly nameOf: NameOf;
+    /** 作者给这一章定的目标字数；没定时按 {@link DEFAULT_TARGET_WORDS}。 */
+    readonly plannedWords?: Readonly<Ref<number | null>>;
 }): ChapterBriefState {
     const {reads, client, chapterId, derivedOutline, nameOf} = options;
     const kept = draftsOf.get(client) ?? reactive(new Map<string, BriefDraft>());
     draftsOf.set(client, kept);
     const drafts = kept;
     const draftOf = (id: string): BriefDraft => {
-        if (!drafts.has(id)) drafts.set(id, {targetWords: DEFAULT_TARGET_WORDS, failure: null, busy: false});
+        if (!drafts.has(id)) drafts.set(id, {failure: null, busy: false});
         return drafts.get(id)!;
     };
     const current = computed(() => (chapterId.value === null ? undefined : drafts.get(chapterId.value)));
     const outline = computed(() => current.value?.outline ?? derivedOutline.value);
-    const targetWords = computed(() => current.value?.targetWords ?? DEFAULT_TARGET_WORDS);
+    const targetWords = computed(() => current.value?.targetWords ?? options.plannedWords?.value ?? DEFAULT_TARGET_WORDS);
 
     async function generate(): Promise<void> {
         const id = chapterId.value;

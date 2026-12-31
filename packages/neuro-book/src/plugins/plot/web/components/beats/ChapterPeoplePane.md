@@ -1,0 +1,35 @@
+---
+标签: [state:local, state:inject]
+别名: ["人物页", "谁知道什么"]
+---
+
+# ChapterPeoplePane
+
+“本章剧情”的“人物”页：在场的人之间的关系、到这一章开头谁知道什么、每个人此刻的目标与信错的事。
+
+## 布局与交互
+
+- 关系：三个人以上画 [`RelationMap`](RelationMap.md)，点一条线在图下写全两边的称呼、关系与态度；两个人写成两行字；一个人时没有这一块。`wholeBook` 时画全书主要人物。
+- 知情：一行一件保密的事，列是读者与在场的人（至多 5 个）；有话可写的行能点开，写信错的人以为的那句。一件都没有时整块不出现。
+- 人物卡：一排人名换成只看谁，右端菜单能选这一章为止出场的任意一个。目标点了写为什么。
+- 在场的一个都没有时，上面三块都不画，列主要人物的名字，点了报 `open-entry`。
+
+## 数据
+
+```ts
+type Props = {
+    data: PeopleReads | null;
+    phase: ReadPhase;
+    people: ReadonlyMap<string, PlotPerson>;
+    present: readonly string[];
+    actor: string | null;
+    wholeBook: boolean;
+    secret?: string | null;
+};
+type Emits = {"update:actor": [id: string | null]; "update:wholeBook": [on: boolean]; "open-entry": [id: string]};
+```
+
+## 隐藏通道理由
+
+- `state:local`：展开着哪件秘密、哪条关系、哪个目标。
+- `state:inject`：经 `usePlotText()` 取翻译端口。

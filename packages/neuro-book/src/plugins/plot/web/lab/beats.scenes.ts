@@ -4,6 +4,7 @@
  * 的读取状态（走文案目录）不另登记英文场景。
  */
 import {h} from "vue";
+import type {Component} from "vue";
 
 import {defineLabFixture, defineSubjectFixture} from "nbook/plugins/lab/web/scene-kit";
 import type {LabFixture, LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
@@ -17,9 +18,16 @@ import type ChapterArrangePage from "../components/beats/ChapterArrangePage.vue"
 import type ChapterBrief from "../components/beats/ChapterBrief.vue";
 import type ChapterCheatView from "../components/beats/ChapterCheatView.vue";
 import type ChapterCheck from "../components/beats/ChapterCheck.vue";
+import type ChapterDraftLeaf from "../components/beats/ChapterDraftLeaf.vue";
+import type ChapterItemList from "../components/beats/ChapterItemList.vue";
+import type ChapterItemRow from "../components/beats/ChapterItemRow.vue";
 import type ChapterLoop from "../components/beats/ChapterLoop.vue";
 import type ChapterLoopRow from "../components/beats/ChapterLoopRow.vue";
+import type ChapterMetaStrip from "../components/beats/ChapterMetaStrip.vue";
+import type ChapterPeoplePane from "../components/beats/ChapterPeoplePane.vue";
+import type ChapterSeedsPane from "../components/beats/ChapterSeedsPane.vue";
 import type ChapterVellum from "../components/beats/ChapterVellum.vue";
+import type RelationMap from "../components/beats/RelationMap.vue";
 import type StoryBeatArrange from "../components/beats/StoryBeatArrange.vue";
 import type StoryBeatArrangeCard from "../components/beats/StoryBeatArrangeCard.vue";
 import type StoryBeatArrangeDock from "../components/beats/StoryBeatArrangeDock.vue";
@@ -42,6 +50,7 @@ import type StoryBeatNetSide from "../components/beats/StoryBeatNetSide.vue";
 import type {CheckRow} from "../components/beats/StoryBeatNetSide.vue";
 import type StoryBeatNetTimeField from "../components/beats/StoryBeatNetTimeField.vue";
 import type {Beat} from "../beats/story-beat-model";
+import type {PlotText} from "../text";
 import {sampleAxis, sampleStrands} from "./arrange-sample";
 import type {BeatPartOf} from "./beat-fixtures";
 import {SAMPLE_BRIEF_VIEW, SAMPLE_OUTLINE, SAMPLE_REPORT} from "./loop-sample";
@@ -83,6 +92,13 @@ type EditRuntime = "data" | "dock" | "width" | "maxHeight" | "parse" | "preview"
 const CARD_TELLING: Readonly<Record<string, string>> = {flashback: "b-box-t1", untold: "b-confess-t1", retold: "b-chart-t2", outline: "b-salt-t1", thread: "b-warn-t1"};
 /** 窄槽场景画第 3 章的第几张卡。 */
 const GUTTER_CHAPTER = {id: "c3", order: 3} as const;
+
+type ChapterParts = typeof import("./chapter-plot-parts").chapterPlotParts;
+/** “本章剧情”的零件：运行期属性从样本算，场景只登记能改的那些。宽度同右岛里的内容区。 */
+async function chapterPart(component: Component, runtime: (parts: ChapterParts, text: PlotText, scene: string) => Record<string, unknown>, events: readonly string[]): Promise<Component> {
+    const [{partFixture}, {chapterPlotParts}] = await Promise.all([import("./beat-fixtures"), import("./chapter-plot-parts")]);
+    return partFixture(component, {events, class: "max-w-[340px]", runtime: (scene, text) => runtime(chapterPlotParts, text, scene)});
+}
 
 export const beatFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof CausalNetPage, "reads" | "beatsStore" | "openArrange">>({
@@ -207,10 +223,11 @@ export const beatFixtures: LabFixture[] = [
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
             {id: "writing", label: "写作景整景：目录、稿纸与本章剧情（《星瑕》第 87 章）"},
-            {id: "story", label: "定稿第 87 章：细纲与拍卡"},
-            {id: "story-foreshadow", label: "定稿第 87 章：伏笔账本"},
-            {id: "story-people", label: "定稿第 87 章：人物与知情"},
-            {id: "sample", label: "第 1 章的细纲与拍"},
+            {id: "story", label: "第 87 章：条目"},
+            {id: "story-draft", label: "第 87 章：草稿"},
+            {id: "story-foreshadow", label: "第 87 章：伏笔"},
+            {id: "story-people", label: "第 87 章：人物"},
+            {id: "sample", label: "第 1 章的条目，读不到草稿"},
             {id: "pick", label: "编辑的不是章：列前几章供选"},
             {id: "loading", label: "读取中"},
             {id: "failed", label: "读不出来，可以重试"},
@@ -218,7 +235,77 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ChapterCheatViewFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterLoop, "reads" | "client" | "nameOf" | "onOpenModels" | "chapterId" | "outline">>({
+    defineLabFixture<BeatPartOf<typeof ChapterItemRow, "item" | "names" | "people" | "patches" | "chapterLabel" | "menu">>({
+        component: "ChapterItemRow",
+        scenes: [
+            {id: "planned", label: "还没写：在场、伏笔、保密的事", input: {props: {expanded: false, editing: null}}},
+            {id: "expanded", label: "点开", input: {props: {expanded: true, editing: null, quote: "小瓶滚下去，露出刻痕"}}},
+            {id: "editing", label: "正在原处改", input: {props: {expanded: false, editing: "小瓶滑落石阶"}}},
+            {id: "expanded-english", label: "英文界面", input: {props: {expanded: true, editing: null}}},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterItemRow.vue")).default, (parts, text) => parts.row(text), ["toggle", "menu", "save", "cancel", "open-person", "open-mark"]),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterItemList, "items" | "names" | "people" | "patches" | "quotes" | "chapterLabel">>({
+        component: "ChapterItemList",
+        scenes: [
+            {id: "sample", label: "写了、没写、找不到了；左侧连着因果", input: {props: {expanded: null}, model: {adding: ""}}},
+            {id: "expanded", label: "点开第二条", input: {props: {expanded: "x-filter"}, model: {adding: ""}}},
+            {id: "blocked", label: "不能改", input: {props: {expanded: null, blocked: "别的窗口正在改这个世界"}, model: {adding: ""}}},
+            {id: "add-failed", label: "记一条没记上", input: {model: {adding: "钟停在十一点五十九分"}, props: {expanded: null, addFailure: "世界服务还没启动"}}},
+            {id: "sample-english", label: "英文界面", input: {props: {expanded: null}, model: {adding: ""}}},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterItemList.vue")).default, (parts, text) => parts.list(text), ["toggle", "action", "save", "cancel-edit", "reorder", "open-person", "open-mark", "add"]),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterDraftLeaf, "names" | "people">>({
+        component: "ChapterDraftLeaf",
+        scenes: [
+            {id: "sample", label: "写着，认出几个名字", input: {props: {}, model: {modelValue: "雨夜，星瑾自己上了旧钟楼，翻出那本旧账本。\n星瑕赶过去拦。"}}},
+            {id: "empty", label: "还没写", input: {props: {}, model: {modelValue: ""}}},
+            {id: "disabled", label: "不能写", input: {props: {disabled: true}, model: {modelValue: "雨夜，星瑾自己上了旧钟楼。"}}},
+            {id: "sample-english", label: "英文界面", input: {props: {}, model: {modelValue: "雨夜，星瑾自己上了旧钟楼。"}}},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterDraftLeaf.vue")).default, (parts) => parts.draft(), ["open-name", "blur"]),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterMetaStrip, "saveAvoid">>({
+        component: "ChapterMetaStrip",
+        scenes: [
+            {id: "filled", label: "填了", input: {props: {avoid: ["父母的事先别说破"]}, model: {open: false, roles: ["setup", "advance"], target: 3000}}},
+            {id: "open", label: "正在填", input: {props: {avoid: ["父母的事先别说破"]}, model: {open: true, roles: ["setup"], target: 3000}}},
+            {id: "open-english", label: "英文界面", input: {props: {avoid: []}, model: {open: true, roles: ["setup"], target: null}}},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterMetaStrip.vue")).default, (parts) => parts.meta(), []),
+    }),
+    defineLabFixture<BeatPartOf<typeof RelationMap, "people" | "relations">>({
+        component: "RelationMap",
+        scenes: [
+            {id: "three", label: "三个人", input: {props: {person: null, pair: null}}},
+            {id: "five", label: "五个人：线上的字只在选中时写", input: {props: {person: null, pair: null}}},
+            {id: "person", label: "只看一个人", input: {props: {person: "xia", pair: null}}},
+            {id: "three-english", label: "英文界面", input: {props: {person: null, pair: null}}},
+        ],
+        load: async () => chapterPart((await import("../components/beats/RelationMap.vue")).default, (parts, _, scene) => parts.map(scene === "five" ? 5 : 3), ["person", "pair"]),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterPeoplePane, "data" | "people" | "present">>({
+        component: "ChapterPeoplePane",
+        scenes: [
+            {id: "three", label: "三个人在场", input: {props: {phase: "ready"}, model: {actor: null, wholeBook: false}}},
+            {id: "two", label: "两个人：写成字，不画图", input: {props: {phase: "ready"}, model: {actor: null, wholeBook: false}}},
+            {id: "none", label: "没有人在场：列主要人物", input: {props: {phase: "ready"}, model: {actor: null, wholeBook: false}}},
+            {id: "actor", label: "只看一个人", input: {props: {phase: "ready"}, model: {actor: "jin", wholeBook: false}}},
+            {id: "three-english", label: "英文界面", input: {props: {phase: "ready"}, model: {actor: null, wholeBook: false}}},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterPeoplePane.vue")).default, (parts, _, scene) => parts.people(scene === "two" || scene === "none" ? scene : "three"), ["open-entry"]),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterSeedsPane, "data" | "saveWants" | "chapterNo" | "here">>({
+        component: "ChapterSeedsPane",
+        scenes: [
+            {id: "sample", label: "有伏笔、久未提起与保密红线", input: {props: {phase: "ready", decisions: [], wants: "账本缺的那一页写着谁的名字"}}},
+            {id: "empty", label: "都没有", input: {props: {phase: "ready", decisions: [], wants: ""}}},
+            {id: "sample-english", label: "英文界面", input: {props: {phase: "ready", decisions: [], wants: ""}}},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterSeedsPane.vue")).default, (parts, _, scene) => parts.seeds(scene === "empty"), ["open-ledger", "open-decisions"]),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterLoop, "reads" | "client" | "nameOf" | "onOpenModels" | "chapterId" | "outline" | "plannedWords">>({
         component: "ChapterLoop",
         noInput: "读取与远程调用由夹具按场景给，两行的样子在 ChapterBrief 与 ChapterCheck 的场景里改",
         scenes: [

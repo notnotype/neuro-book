@@ -437,7 +437,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 }
             };
             /** 点目录里的一拍：已写的滚到正文里它的原句、让那一处亮一下，没写的把光标放到文末接着写。原句在正文里找不到了就只打开这一章。 */
-            const openBeat = async (chapter: string, beat: ChapterBeat): Promise<boolean> => {
+            const openBeat = async (chapter: string, beat: Pick<ChapterBeat, "written" | "spot">): Promise<boolean> => {
                 const address = await chapterAddress(chapter);
                 if (address === null || files.status !== "resolved") return false;
                 const read = beat.spot === undefined ? null : await files.instance.read(address);
@@ -655,7 +655,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                         [SPECIES_FACTS_TAG]: moduleTagView(() => import("./components/groups/CharacterView.vue"), {shape: FACT_SHAPES.species}),
                         [FIELDS_TAG]: fieldsTagView,
                     },
-                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, unpinLine: () => windowLine.set(""), openChapter, newChapter, neighbour: (step) => (step < 0 ? chapterStep.previous.value : chapterStep.next.value)}),
+                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, unpinLine: () => windowLine.set(""), openChapter: (chapter, spot) => (spot === undefined ? openChapter(chapter) : openBeat(chapter, {written: true, spot})), newChapter, neighbour: (step) => (step < 0 ? chapterStep.previous.value : chapterStep.next.value)}),
                 },
             };
         },
