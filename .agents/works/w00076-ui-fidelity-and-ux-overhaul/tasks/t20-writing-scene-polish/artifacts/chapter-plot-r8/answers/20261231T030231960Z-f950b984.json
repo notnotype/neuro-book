@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r8",
+    "answerId": "20261231T030231960Z-f950b984",
+    "artifactVersion": 1,
+    "contentHash": "e99261dca8701f76cec41803b16e4b95c4c93712c0925b08c8afd7ea93c6a5a9",
+    "submittedAt": "2026-12-31T03:02:25.782Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-plot-panel-8-wait": "a"
+    },
+    "comments": {
+        "t20-plot-panel-8-head": "感觉这3种顶头都不太行。主要是这个排版的问题啊。\n"
+    },
+    "note": null
+}
