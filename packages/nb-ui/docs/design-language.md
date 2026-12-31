@@ -655,6 +655,7 @@ Apple 自己给 Liquid Glass 配了 Reduce Transparency / Increase Contrast 两�
 | 设置窗、对话框 | 按钮、菜单项、命令 | 从触发处长出，收回同一处 | 进 `--motion-dialog` 布局；出 `--motion-dialog-leave` 收回 | 来处与去处一致 | `FloatingWindow`、`ModalDialog` |
 | 菜单、命令面板 | 点按钮、右键、快捷键 | 原地缩放加淡入 | `--motion-fast` | 慢了会像卡顿 | `.nb-ui-popover-motion` |
 | 一块浮层换成另一张 | 选区菜单点“改写”、取消退回，改写框写要求、生成、对照之间 | 同一块浮层的位置、大小、圆角变过去，里面的内容一出一进地淡；逐字长高不在内 | 外框 `--motion-move`，布局；内容出 `--motion-fast`、进 `--motion-base` | 看得出是手边那一块变的，不是另弹一块 | 应用的 `MarkdownFloat`；终点先量好，隔两帧起步 |
+| 正文里一个字一个字出来 | 改稿的新字写在正文原处 | 新字逐个出现，末尾三个字由淡到实，不位移；浮在旁边的框随新增的一行往下让 | 出字按每秒至少 45 字、积压半秒内放完；框 `--motion-base`，布局 | 看得见写到哪、跟得上读；点一下全部出完，减弱动效时直接给结果 | 应用的 `inline-ai/session.ts` 与 nb-markdown 的 `inline-draft.ts` |
 | 通知 | 事件 | 从边缘滑入，原路退出 | 进 `--motion-enter` 布局；出 `--motion-fast` 收回 | 不挡下一步，也看得出来处 | `NotificationStack` |
 | 控件自己变 | 开关、分段、勾选、单选 | 滑块移动、勾与点出现 | `--motion-move`（位移）、`--motion-fast`（颜色），布局 | 看清从哪一档到哪一档 | 对应组件 |
 | 换主题、换明暗 | 设置、命令、系统 | 整页交叉淡入 | 浏览器的缺省（约 250ms） | 一次换完，不逐块变色 | `document-theme.ts`（[合同](../../../docs/specs/theme/system.md)） |

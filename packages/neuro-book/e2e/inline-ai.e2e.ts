@@ -1,6 +1,6 @@
 /**
  * 稿纸上的 AI（docs/specs/workbench/inline-ai.md）在真实 Chrome 与生产构建上：样例作品《星瑕》的第二章，模型是本机的假端点。看真实浏览器才看得到的：
- * 选区保活、改写框浮在字上而正文一行不动、流式出字、逐字对照、采纳写进磁盘、`Ctrl+Z` 一次退回，拍卡起稿，三档 AI 协助程度，右缘同时只开一样，纸顶撤回助手落盘的改动。
+ * 选区保活、改写框贴着选中的字而不盖住它、新稿画在正文原处、收下写进磁盘、换章回来稿子还在、`Ctrl+Z` 一次退回，拍卡起稿，三档 AI 协助程度，右缘同时只开一样，纸顶撤回助手落盘的改动。
  */
 
 import {execFile, spawn} from "node:child_process";
@@ -9,7 +9,7 @@ import {join} from "node:path";
 import {promisify} from "node:util";
 
 import {expect, test} from "@playwright/test";
-import type {Browser, Page} from "@playwright/test";
+import type {Browser, Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
@@ -83,7 +83,14 @@ test.afterEach(() => {
 const prose = (page: Page) => page.locator("[data-editor-prose]:visible").first();
 const disk = (): Promise<string> => readFile(join(book, CHAPTER), "utf8");
 
-const draft = (page: Page) => page.locator("[data-inline-ai-draft]");
+/** 画在正文原处、还没写进文档的新字。 */
+const added = (page: Page) => prose(page).locator("ins");
+/** 改写框不压着这几行。 */
+async function expectClear(page: Page, rows: Locator): Promise<void> {
+    const row = (await rows.first().boundingBox())!;
+    const card = (await page.locator("[data-markdown-float]").boundingBox())!;
+    expect(card.y >= row.y + row.height || card.y + card.height <= row.y).toBe(true);
+}
 /** 正文每一段此刻在屏幕上的高度位置。 */
 const lines = (page: Page): Promise<number[]> => prose(page).evaluate((root) => [...root.children].map((element) => Math.round(element.getBoundingClientRect().top)));
 
@@ -130,7 +137,7 @@ const selected = (page: Page): Promise<string> => prose(page).evaluate((root) =>
     return state.doc.textBetween(state.selection.from, state.selection.to);
 });
 
-test("Ctrl+K 仍是链接、Ctrl+J 是改稿；改写框浮着不挤正文、不盖住选中的字，边写边出，逐字对照，采纳写进磁盘，Ctrl+Z 一次退回", async ({page}) => {
+test("Ctrl+K 仍是链接、Ctrl+J 是改稿；改写框浮着不盖住选中的字，新稿画在原处，回车收下写进磁盘，Ctrl+Z 一次退回", async ({page}) => {
     await openChapter(page);
     await select(page, ORIGINAL);
     await page.keyboard.press("Control+k");
@@ -174,16 +181,19 @@ test("Ctrl+K 仍是链接、Ctrl+J 是改稿；改写框浮着不挤正文、不
     await endpointControl(endpoint.control).script({chunks: [REWRITTEN.slice(0, 9), REWRITTEN.slice(9)]});
     await page.keyboard.press("Enter");
     await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
-    await expect(draft(page).locator("ins")).toContainText("指尖在桌沿上停了一下");
-    // 从打开到对照，正文一行都没动，框不压着选中的字。
-    expect(await lines(page)).toEqual(before);
-    const held = (await prose(page).locator(".nb-markdown-held-selection").first().boundingBox())!;
-    const card = (await page.locator("[data-markdown-float]").boundingBox())!;
-    expect(card.y >= held.y + held.height || card.y + card.height <= held.y).toBe(true);
-    // 还没采纳：正文文件一个字没动。
+    await expect(added(page)).toContainText("指尖在桌沿上停了一下");
+    // 新字就在那一句里，它和它前面的各段都没挪。
+    const at = await prose(page).evaluate((root) => [...root.children].findIndex((block) => block.querySelector("ins") !== null));
+    expect((await lines(page)).slice(0, at + 1)).toEqual(before.slice(0, at + 1));
+    await expectClear(page, added(page));
+    // 还没收下：正文文件一个字没动。
     expect(await disk()).toContain(ORIGINAL);
 
-    await page.locator("[data-inline-ai-accept]").click();
+    // 读完直接回车。刚写完那一下的回车不算，所以按到收下为止。
+    await expect(async () => {
+        await page.keyboard.press("Enter");
+        await expect(page.locator("[data-inline-ai-undo]")).toBeVisible({timeout: 300});
+    }).toPass();
     await page.keyboard.press("Control+s");
     await expect.poll(disk).toContain(REWRITTEN);
     await expect(page.locator("[data-inline-ai-undo]")).toBeVisible();
@@ -193,7 +203,32 @@ test("Ctrl+K 仍是链接、Ctrl+J 是改稿；改写框浮着不挤正文、不
     await expect.poll(disk).not.toContain(REWRITTEN);
 });
 
-test("深度共创：`/` 把没写的拍排在最前，选它就在原地写，菜单开着时文末入口让开；拒绝后正文不变", async ({page}) => {
+test("改稿没定就换章：正文照旧，回来还在原处；开着时别处按 Ctrl+J 回到框里，打的字不落进正文", async ({page}) => {
+    await openChapter(page);
+    await select(page, ORIGINAL);
+    await page.keyboard.press("Control+j");
+    await endpointControl(endpoint.control).script(REWRITTEN);
+    await page.keyboard.press("Enter");
+    await expect(added(page)).toContainText("指尖在桌沿上停了一下");
+    await page.locator("[data-workbench-shell]").getByText("好哥哥真难当").first().click();
+    await expect(prose(page)).not.toContainText(ORIGINAL);
+    await expect(page.locator("[data-inline-ai-review]")).toHaveCount(0);
+    await page.locator("[data-workbench-shell]").getByText("用钱说话").first().click();
+    await expect(added(page)).toContainText("指尖在桌沿上停了一下");
+    expect(await disk()).toContain(ORIGINAL);
+
+    await prose(page).locator("p").last().click();
+    await page.keyboard.press("Control+j");
+    const box = page.locator("[data-inline-ai-review]").getByRole("textbox");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("再短一点");
+    await expect(box).toHaveValue("再短一点");
+    await page.locator("[data-inline-ai-reject]").click();
+    await expect(prose(page)).not.toContainText("再短一点");
+    await expect(added(page)).toHaveCount(0);
+});
+
+test("深度共创：`/` 把没写的拍排在最前，选它就在原地写，菜单开着时文末入口让开；退回后正文不变", async ({page}) => {
     await setAssist("deep");
     await openChapter(page);
     const before = await disk();
@@ -260,9 +295,8 @@ test("近底时改写框在选区上面、往上长，正文不动；菜单放�
     await page.keyboard.press("Enter");
     await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
     const card = (await float.boundingBox())!;
-    const held = (await prose(page).locator(".nb-markdown-held-selection").first().boundingBox())!;
-    expect(card.y + card.height).toBeLessThanOrEqual(held.y);
-    expect(await lines(page)).toEqual(before);
+    const row = (await prose(page).locator("[data-draft-hunk]").first().boundingBox())!;
+    expect(card.y + card.height).toBeLessThanOrEqual(row.y);
     await page.keyboard.press("Escape");
     await expect(float).toHaveAttribute("data-mode", "menu");
 });
@@ -337,7 +371,7 @@ test("批注转入改写：选中它批注的字、意见填进要求；纸顶�
     await expect(prose(page)).toContainText("像在念一张收据");
 });
 
-test("禅模式里改稿照常：小卡、选中菜单、改写框各在各的位置，Escape 一次收一层，采纳与撤回不离开禅模式", async ({page}) => {
+test("禅模式里改稿照常：小卡、选中菜单、改写框各在各的位置，Escape 一次收一层，收下与撤回不离开禅模式", async ({page}) => {
     await setAssist("light");
     await openChapter(page);
     await page.keyboard.press("F9");

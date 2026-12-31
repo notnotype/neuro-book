@@ -42,8 +42,8 @@ const emit = defineEmits<{
     (event: "active", active: boolean): void;
     /** 撤回条出现、收起。 */
     (event: "undoable", undoable: boolean): void;
-    /** 一次改稿收尾了；`wrote` 是写进了正文。 */
-    (event: "done", wrote: boolean): void;
+    /** 一次改稿收尾了；`kept` 是写进了正文、或换文档时存了起来，不是不要了。 */
+    (event: "done", kept: boolean): void;
     /** 不要这次改写了：选区还在，改写框变回选区菜单。 */
     (event: "resume"): void;
 }>();

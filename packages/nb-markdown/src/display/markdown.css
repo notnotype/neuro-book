@@ -647,9 +647,13 @@
     box-decoration-break: clone;
 }
 
+/*
+ * 新字用强调色，不用增删对照的绿：正文里人物、物件的浅底与对白的字色已经占了红绿，混在里面认不出哪几个字是刚改的。“收下”也是这个颜色。
+ */
 .nb-markdown .nb-inline-draft-added {
     outline: none;
-    background: var(--diff-add-bg);
+    background: color-mix(in srgb, var(--accent-main) 15%, transparent);
+    color: color-mix(in srgb, var(--accent-text) 82%, var(--text-main));
 }
 
 .nb-markdown .nb-inline-draft-removed {
@@ -675,7 +679,7 @@
 
 /* 只深一点，不描边：选完字指针多半就停在这句上，描边看着像已经点了它。 */
 .nb-markdown .nb-inline-draft-added[title][data-accepted="true"]:hover {
-    background: color-mix(in srgb, var(--status-success) 12%, var(--diff-add-bg));
+    background: color-mix(in srgb, var(--accent-main) 24%, transparent);
 }
 
 .nb-markdown :is(.nb-inline-draft-removed[data-accepted="true"], .nb-inline-draft-added[data-accepted="false"])[title]:hover {
@@ -695,6 +699,7 @@
 
 .nb-markdown .nb-inline-draft-added[data-plain] {
     background: transparent;
+    color: inherit;
 }
 
 /* 新加的几段照正文的段落排，外面这层不占盒子。 */
@@ -731,6 +736,6 @@
 
 @keyframes nb-inline-draft-accepted {
     from {
-        background-color: var(--diff-add-bg);
+        background-color: color-mix(in srgb, var(--accent-main) 15%, transparent);
     }
 }
