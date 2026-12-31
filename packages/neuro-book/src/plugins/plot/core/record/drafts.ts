@@ -10,13 +10,14 @@ import type {CanonReadView, Mark, Patch, StoryChange, StoryChangeDraft, TellingD
 
 import {MARK_IDS} from "../../shared/declarations";
 import type {Yield} from "../../shared/record";
-import type {Spot} from "./quotes";
+import type {Traced} from "./quotes";
 
 interface MatchedMark {
     booked?: boolean;
     dropped?: {at: number; patch: Patch}[];
     held?: boolean;
-    off?: {chapter: string; quote: string; nth?: number};
+    was?: NonNullable<Traced["was"]>;
+    off?: {chapter: string; quote: string; nth?: number; at: number};
 }
 
 type Marked = {marks?: readonly Mark[]};
@@ -50,23 +51,23 @@ export class RecordDrafts {
     }
 
     /** 这次讲述写在正文的这一句。 */
-    write(change: string, telling: string, {quote, nth}: Spot): void {
+    write(change: string, telling: string, {quote, nth, was}: Traced): void {
         const draft = this.of(change);
         const at = draft.told.findIndex((item) => item.id === telling);
         const {nth: _nth, ...old} = draft.told[at]!;
         const known = matchedOf(old);
-        const {off: _off, ...mark} = known ?? (old.source === "outline" && draft.booked === true ? {booked: true} : {});
-        draft.told[at] = withMatched({...old, source: "chapter", quote, ...(nth === undefined ? {} : {nth})}, mark);
+        const {off: _off, was: _was, ...mark} = known ?? (old.source === "outline" && draft.booked === true ? {booked: true} : {});
+        draft.told[at] = withMatched({...old, source: "chapter", quote, ...(nth === undefined ? {} : {nth})}, {...mark, ...(was === undefined ? {} : {was})});
     }
 
-    /** 那句不在正文里了：退回细纲，记着它，回来时照旧标上。 */
-    erase(change: string, telling: string): void {
+    /** 那句不在正文里了：退回细纲，记着它与这一阵改动以前的写法，回来时照旧标上。 */
+    erase(change: string, telling: string, was: NonNullable<Traced["was"]>, now: number): void {
         const draft = this.of(change);
         const at = draft.told.findIndex((item) => item.id === telling);
         const {id: _id, quote, nth, ...old} = draft.told[at]!;
         const {dropped = [], held, ...mark} = matchedOf(old) ?? {};
         this.#restore(draft, dropped, held === true);
-        draft.told[at] = withMatched({...old, source: "outline", anchor: old.anchor ?? MARK_IDS.matched}, {...mark, off: {chapter: old.chapter!, quote: quote!, ...(nth === undefined ? {} : {nth})}});
+        draft.told[at] = withMatched({...old, source: "outline", anchor: old.anchor ?? MARK_IDS.matched}, {...mark, was: {...was}, off: {chapter: old.chapter!, quote: quote!, ...(nth === undefined ? {} : {nth}), at: now}});
         // 时间说法拿这次讲述作依据的，改指换上来的这一条。
         if (draft.when !== undefined) draft.when = draft.when.map((item) => (item.basis.kind === "telling" && "id" in item.basis && item.basis.id === telling ? {...item, basis: {kind: "telling", told: at}} : item)) as Draft["when"];
         if (mark.booked !== true && !draft.told.some((item) => item.source === "chapter")) delete draft.booked;
@@ -109,8 +110,13 @@ export class RecordDrafts {
         }
     }
 
-    get stuck(): readonly string[] {
-        return [...this.#stuck];
+    /** 写完以后的讲述。 */
+    told(change: StoryChange): readonly TellingDraft[] {
+        return this.#drafts.get(change.id)?.told ?? change.told;
+    }
+
+    get stuck(): {change: string; text: string}[] {
+        return [...this.#stuck].map((change) => ({change, text: this.of(change).text}));
     }
 
     /** 真的变了的几条。 */

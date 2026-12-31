@@ -15,7 +15,7 @@ import type {Static} from "typebox";
 /** 别的插件经这里取章与拍的合同（跨插件只引 `shared/contracts.ts`）：扮演整理成章时建章用。 */
 export {plotBeatsContract} from "./beats";
 export {FOLLOW_TASK, plotRecordContract, RECORD_TASK} from "./record";
-export type {Earlier, Matched, RecordComposed, RecordPrompt, RecordRefs, Yield} from "./record";
+export type {Known, MarkedChapter, Matched, PastText, RecordComposed, RecordFollowed, RecordPrompt, RecordRefs, Yield} from "./record";
 export {OPEN_CAUSAL_NET_COMMAND, OPEN_LEDGER_COMMAND} from "./sidebar";
 
 export const PipelineInvariantKindSchema = Type.Union([

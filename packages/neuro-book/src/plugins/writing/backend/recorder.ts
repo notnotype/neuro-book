@@ -10,10 +10,11 @@ import type {ModelPort} from "@notnotype/nb-harness/kernel/contracts";
 import type {WriteRequest} from "@notnotype/nb-canon/schema";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
+import {BINDER_DIR} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CanonResult} from "nbook/plugins/canon/shared/contracts";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import {FOLLOW_TASK, RECORD_TASK} from "nbook/plugins/plot/shared/contracts";
-import type {Earlier, RecordPrompt, RecordRefs, Yield} from "nbook/plugins/plot/shared/contracts";
+import type {Known, RecordComposed, RecordFollowed, RecordPrompt, RecordRefs, Yield} from "nbook/plugins/plot/shared/contracts";
 import {FlowError} from "nbook/plugins/workflow/shared/contracts";
 import type {FlowDefinition, FlowOutcome, FlowRunSummary, JsonValue, StepContext, WorkflowHost} from "nbook/plugins/workflow/shared/contracts";
 
@@ -22,7 +23,7 @@ import {draftMarkdown, splitChapter} from "../shared/landing";
 import {RECORD_FAILURES, RECORD_FLOW_ID, RECORD_KEY, sentenceKeys} from "../shared/match";
 import type {ChapterMatch, MatchResult} from "../shared/match";
 import {chapterFile} from "./chapter-file";
-import {MatchStore} from "./match-store";
+import {MatchStore, withText} from "./match-store";
 import type {StoredMatch} from "./match-store";
 import type {RecordWorld} from "./record-world";
 
@@ -34,6 +35,8 @@ const STALE_MS = 100;
 const STALE_TRIES = 50;
 /** 一次写入最多重来这么多次：世界在这期间变了，或又有一处变化套不上。 */
 const LAND_TRIES = 40;
+/** 跟到的与合成时读到的不是同一份正文时重来这么多次；还不一样就照后读到的写，早先记着的等下次再跟。 */
+const SETTLE_TRIES = 5;
 /** 正文停下这么久才跟：打字、剪切再粘贴时不一下一下地改节拍。 */
 export const QUIET_MS = 4_000;
 /** 跟的时候世界正被占着、连不上：隔这么久再试几次。 */
@@ -74,6 +77,15 @@ export interface RecorderOptions {
     readonly accepted: (project: string) => Promise<readonly DraftCommittedReceipt[]>;
     readonly report: (message: string) => void;
 }
+
+interface ChapterText {
+    readonly text: string;
+    readonly body: string;
+    /** 全文的 SHA-256；文件不在时为 null。 */
+    readonly digest: string | null;
+}
+const NO_TEXT: ChapterText = {text: "", body: "", digest: null};
+const digestOf = (text: string): string => createHash("sha256").update(text).digest("hex");
 
 /** 合同里的值都是可序列化的 JSON；只是类型上没有索引签名。 */
 const json = (value: unknown): JsonValue => value as JsonValue;
@@ -178,6 +190,8 @@ export class ChapterRecorder {
         return this.#oneByOne<UndoOutcome>(this.#writing, project, async () => {
             const {world} = this.options;
             const revert = (withDependents: boolean) => world.revert(project, {revision, withDependents, requestId: `nbook-record-undo:${run}`});
+            // 退掉的是此刻正文里的写法：对上以后作者改过的字也算在内。只算不写。
+            const now = await this.#followed(project, chapter, `nbook-record-undo-look:${run}`, []);
             let gone: readonly string[] = [];
             let done = await revert(false);
             if (!done.ok && done.failure.code === "has-dependents") {
@@ -189,14 +203,25 @@ export class ChapterRecorder {
                 done = await revert(true);
             }
             if (!done.ok) return {ok: false, code: "write-failed", detail: done.failure.code};
-            for (const match of this.#store.byRevision(project, chapter, [revision, ...gone])) {
+            const undone = this.#store.byRevision(project, chapter, [revision, ...gone]);
+            this.#refuse(project, chapter, now.ok ? now.value.known : null, new Set(undone.flatMap((match) => match.matched.map((item) => item.change))));
+            for (const match of undone) {
                 this.#store.save({...match, undone: true});
                 this.#tell({...match, undone: true});
             }
-            // 一起退掉的那几次跟随里也有别的节拍，照此刻的正文再跟一遍。
-            if (gone.length > 0) this.#touch(project, chapter, 0);
+            // 一起退掉的那几次跟随里也有别的节拍，也可能在别的章：照此刻的正文再跟一遍。
+            if (gone.length > 0) {
+                this.#touch(project, chapter, 0);
+                this.#touch(project, null, 0);
+            }
             return {ok: true};
         });
+    }
+
+    /** 这几条节拍记着的那几句是作者退掉的，不自动再记。 */
+    #refuse(project: string, chapter: string, known: readonly Known[] | null, changes: ReadonlySet<string>): void {
+        const trail = this.#store.trail(project, chapter);
+        this.#store.saveTrail(project, chapter, {...trail, known: (known ?? trail.known).map((item) => (changes.has(item.change) ? {...item, refused: true} : item))});
     }
 
     /** 有窗口开着这部作品：正文变了节拍跟着走。返回关上的函数。 */
@@ -292,7 +317,8 @@ export class ChapterRecorder {
     }
 
     async #read(project: string, {chapter, path}: RecordInput): Promise<Prepared> {
-        const ask = async (): Promise<RecordPrompt | null> => valueOf(await this.#onText(project, chapter, path, (text) => this.options.world.prompt(project, {chapter, text})));
+        const ask = async (): Promise<RecordPrompt | null> => valueOf(await this.#onText(project, chapter, path, ({digest}) => this.options.world.prompt(project, {chapter, text: digest})));
+        this.#store.saveTrail(project, chapter, {...this.#store.trail(project, chapter), path});
         // 问一遍是等世界读到刚写进去的正文。再让早先对上的跟上它：改过几个字的换成新的原句，整章换掉的退回没写到、跟着一起问。
         await ask();
         await this.#follow(project, chapter);
@@ -305,35 +331,44 @@ export class ChapterRecorder {
         const requestId = `nbook-record:${run}`;
         const {world, clock} = this.options;
         return this.#oneByOne(this.#writing, project, async () => {
-            const known = this.#store.get(run);
-            if (known !== null) {
+            const started = this.#store.get(run);
+            if (started !== null) {
                 // 上次走到写进世界那一步断了：写成了就补上，不写第二遍。
-                const revision = known.landed ? known.revision : valueOf(await world.outcome(project, requestId));
-                if (known.landed || revision !== null) return this.#keep({...known, revision, landed: true});
+                const revision = started.landed ? started.revision : valueOf(await world.outcome(project, requestId));
+                if (started.landed || revision !== null) return this.#keep({...started, revision, landed: true});
             }
-            const before = draft === null ? [] : await this.#withdrawnBefore(project, chapter, draft);
+            const fresh = draft === null ? null : draftMarkdown(await this.options.draftText(project, draft.run, draft.snapshotId));
             let match: StoredMatch | null = null;
+            let known: readonly Known[] = [];
             const revision = await this.#land(project, context.signal, async (yields) => {
-                const composed = await this.#onText(project, chapter, path, (text) => world.compose(project, {chapter, text, requestId, refs, reply: reply ?? "", before, yields}));
+                const composed = await this.#composed(project, {chapter, path, requestId, refs, reply: reply ?? "", draft: fresh, yields});
                 if (!composed.ok) return composed;
                 const {readable, request, matched, stuck, missing, written} = composed.value;
                 if (reply !== null && !readable) throw new FlowError(RECORD_FAILURES.unreadable, "no line of the reply could be read");
-                const names = new Map(refs.map((ref) => [ref.change, ref.text]));
-                match = {run, project, chapter, at: clock.now(), seen: [...seen], beats: [...written], undone: false, matched, missing, stuck: stuck.map((id) => names.get(id) ?? "").filter((name) => name !== ""), cut, revision: null, landed: false};
+                match = {run, project, chapter, at: clock.now(), seen: [...seen], beats: [...written], undone: false, matched, missing, stuck: stuck.map((beat) => beat.text), cut, revision: null, landed: false};
+                known = composed.value.known;
                 if (request !== null) this.#store.save(match);
                 return {ok: true, value: request};
             });
-            if (match !== null) this.#keep({...match as StoredMatch, revision, landed: true});
+            if (match === null) return;
+            this.#store.saveTrail(project, chapter, {...this.#store.trail(project, chapter), known});
+            this.#keep({...match as StoredMatch, revision, landed: true});
         });
     }
 
-    /** 以前对上过、作者又退掉的，同一句不自动再记；这一稿里又写了一遍的不算。 */
-    async #withdrawnBefore(project: string, chapter: string, draft: {readonly run: string; readonly snapshotId: string}): Promise<readonly Earlier[]> {
-        // 同一句对上过几回的，看最近一回撤没撤。
-        const matched = new Map(this.#store.of(project, chapter).flatMap(({matched, undone}) => matched.map((item) => [`${item.change}\n${item.quote}`, {...item, undone}] as const)));
-        if (matched.size === 0) return [];
-        const text = draftMarkdown(await this.options.draftText(project, draft.run, draft.snapshotId));
-        return [...matched.values()].filter((item) => !text.includes(item.quote));
+    /** 先让早先记着的跟到此刻的正文，再照同一份正文合成新的：等模型回话的时候作者又改过。 */
+    async #composed(project: string, {path, ...input}: Omit<Parameters<RecordWorld["compose"]>[1], "text" | "known"> & {readonly path: string}): Promise<CanonResult<RecordComposed>> {
+        const {chapter} = input;
+        for (let tries = 1; ; tries += 1) {
+            await this.#followNow(project, chapter);
+            const {past, known} = this.#store.trail(project, chapter);
+            let read: string | null = null;
+            const composed = await this.#onText(project, chapter, path, ({digest, text}) => {
+                read = digest === null ? null : text;
+                return this.options.world.compose(project, {...input, text: digest, known});
+            });
+            if (!composed.ok || read === null || read === past.at(-1)?.text || tries >= SETTLE_TRIES) return composed;
+        }
     }
 
     #keep(match: StoredMatch): void {
@@ -361,9 +396,42 @@ export class ChapterRecorder {
         }, wait));
     }
 
-    #follow(project: string, chapter: string | null): Promise<unknown> {
+    async #follow(project: string, chapter: string | null): Promise<void> {
+        if (chapter !== null) return this.#oneByOne(this.#writing, project, () => this.#followNow(project, chapter));
+        // 说不出是哪一章变了：和上次跟到的不一样的、记着的原句对不上的，一章一章来。
+        const due = new Set(this.#store.refusedChapters(project));
+        for (const {chapter: marked, text, loose} of valueOf(await this.options.world.marked(project))) {
+            const last = this.#store.trail(project, marked).past.at(-1);
+            if (loose || last === undefined || digestOf(last.text) !== text) due.add(marked);
+        }
+        for (const one of due) await this.#follow(project, one);
+    }
+
+    /** 已经排到队了才调。 */
+    async #followNow(project: string, chapter: string): Promise<void> {
         const requestId = `nbook-record-follow:${randomUUID()}`;
-        return this.#oneByOne(this.#writing, project, () => this.#land(project, null, (yields) => this.options.world.follow(project, {chapter, requestId, yields})));
+        let known: readonly Known[] | null = null;
+        await this.#land(project, null, async (yields) => {
+            const followed = await this.#followed(project, chapter, requestId, yields);
+            if (!followed.ok) return followed;
+            const {request, text} = followed.value;
+            known = followed.value.known;
+            // 先记下照的是哪一份再写世界：写成了、正好断电，重来时新的原句在它里面找得到。
+            if (text !== null) this.#store.saveTrail(project, chapter, withText(this.#store.trail(project, chapter), text, this.options.clock.now(), request !== null));
+            return {ok: true, value: request};
+        });
+        if (known !== null) this.#store.saveTrail(project, chapter, {...this.#store.trail(project, chapter), known});
+    }
+
+    /** 照此刻的正文算这一章记着的都在哪，只算不写；`text` 是照的哪一份，说不准时为 null。 */
+    #followed(project: string, chapter: string, requestId: string, yields: readonly Yield[]): Promise<CanonResult<RecordFollowed & {readonly text: string | null}>> {
+        const {past, known, path} = this.#store.trail(project, chapter);
+        return this.#onText(project, chapter, path ?? `${BINDER_DIR}/${chapter}-.md`, async ({digest, text}) => {
+            const result = await this.options.world.follow(project, {chapter, text: digest, requestId, past, known, now: this.options.clock.now(), yields});
+            // 这一章删掉了：没有要跟的，记着的留着。
+            if (!result.ok) return result.failure.code === "chapter-not-found" ? {ok: true, value: {request: null, known, text: null}} : result;
+            return {ok: true, value: {...result.value, text: digest === null ? null : text}};
+        });
     }
 
     /* ---------- 写进世界 ---------- */
@@ -396,24 +464,24 @@ export class ChapterRecorder {
     }
 
     /** 章认章号：开始以后改了名、挪了卷，读它此刻的文件。 */
-    async #chapterText(project: string, chapter: string, known: string): Promise<{readonly body: string; readonly digest: string | null}> {
+    async #chapterText(project: string, chapter: string, known: string): Promise<ChapterText> {
         const {files} = this.options;
         const path = files === null ? null : await chapterFile(files, project, chapter, [known]);
         const found = path === null ? null : await files!.read(`projects://${project}/${path}`);
-        if (found?.ok !== true) return {body: "", digest: null};
+        if (found?.ok !== true) return NO_TEXT;
         const text = new TextDecoder("utf-8", {ignoreBOM: true}).decode(found.value.bytes);
-        return {body: splitChapter(text).body, digest: createHash("sha256").update(text).digest("hex")};
+        return {text, body: splitChapter(text).body, digest: digestOf(text)};
     }
 
     /** 对着磁盘上此刻的正文算：世界还没读到时等一等。 */
-    async #onText<T>(project: string, chapter: string, path: string, ask: (digest: string | null) => Promise<CanonResult<T>>): Promise<CanonResult<T>> {
+    async #onText<T>(project: string, chapter: string, path: string, ask: (read: ChapterText) => Promise<CanonResult<T>>): Promise<CanonResult<T>> {
         for (let attempt = 0; attempt < STALE_TRIES; attempt += 1) {
-            const answer = await ask((await this.#chapterText(project, chapter, path)).digest);
+            const answer = await ask(await this.#chapterText(project, chapter, path));
             // 刚新建的章，世界连它的文件都还没看见。
             if (answer.ok || (answer.failure.code !== "stale-text" && answer.failure.code !== "chapter-not-found")) return answer;
             await this.#wait();
         }
-        return ask(null);
+        return ask(NO_TEXT);
     }
 
     #wait(): Promise<void> {

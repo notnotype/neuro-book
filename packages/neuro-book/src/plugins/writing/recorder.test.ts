@@ -128,6 +128,13 @@ describe("收下一稿以后", () => {
         const run = await app.accept("1", SMASH);
         expect(app.recorder.result(run.run)).toMatchObject({matched: 1, stuck: ["星瑾摔碎盒子"]});
         expect([book.written(), book.change(a).status, book.fieldAt("1", box)]).toEqual([[a], "held", "原样"]);
+
+        // 节拍都写到了也能再试：不问模型，还不行照旧说是哪条，行了就生效。
+        book.refuseOnce = {code: "validation-failed", problems: [{code: "causal-inverted", message: "somewhere else"}]};
+        expect(app.recorder.result((await app.match("1")).run)).toMatchObject({matched: 0, stuck: ["星瑾摔碎盒子"]});
+        expect(book.change(a).status).toBe("held");
+        expect(app.recorder.result((await app.match("1")).run)).toMatchObject({matched: 0, stuck: []});
+        expect([app.model.requests.length, book.written(), book.change(a).status, book.fieldAt("1", box)]).toEqual([1, [a], "active", "碎了"]);
     });
 });
 
@@ -167,6 +174,44 @@ describe("撤回", () => {
         await app.accept("1", LEAVE);
         expect(book.written()).toEqual([b]);
         expect(book.change(a).told[0]!.source).toBe("outline");
+    });
+
+    test("撤回前后改了字、换了标点，再收一稿无关的，模型又指着它：不记", async () => {
+        const [a, b] = [book.beat("1", "星瑾摔碎盒子", 1), book.beat("2", "星瑾摔碎盒子", 1)];
+        app.recorder.open(PROJECT);
+        for (const [chapter, before, after] of [["1", SMASH.replace("一地", "满地"), null], ["2", null, SMASH.replace("碎了一地。", "碎了一地！")]] as const) {
+            app.model.queue(reply([1, SMASH]));
+            const {run} = await app.accept(chapter, SMASH);
+            if (before !== null) book.write(chapter, `${before}\n`);
+            await app.quiet();
+            await app.recorder.undo(run);
+            if (after !== null) book.write(chapter, `${after}\n`);
+            app.model.queue(reply([1, before ?? after]));
+            await app.accept(chapter, "第二天，她什么也没有提。");
+            await app.quiet();
+            expect([chapter, book.written()]).toEqual([chapter, []]);
+        }
+        app.model.queue(reply([1, SMASH.replace("一地", "满地")]));
+        await app.match("1");
+        expect([book.written(), b]).toEqual([[a], b]);
+    });
+
+    test("一次跟了两章，撤一章：另一章也照此刻的正文重跟", async () => {
+        const [a, b] = [book.beat("1", "星瑾摔碎盒子", 1), book.beat("2", "星瑾离家", 1)];
+        const close = app.recorder.open(PROJECT);
+        app.model.queue(reply([1, SMASH]), reply([1, LEAVE]));
+        const first = await app.accept("1", SMASH);
+        await app.accept("2", LEAVE);
+        close();
+        for (const chapter of ["1", "2"]) book.write(chapter, "");
+        await app.quiet();
+        expect(book.written()).toEqual([a, b].sort());
+        app.recorder.open(PROJECT);
+        await app.quiet();
+        expect(book.written()).toEqual([]);
+        await app.recorder.undo(first.run);
+        await app.quiet();
+        expect(book.written()).toEqual([]);
     });
 
     test("撤回以后又收下另写的一稿：同一条记在新写的那句上；再撤回，正文里差不多的一句不会自己被认回去", async () => {

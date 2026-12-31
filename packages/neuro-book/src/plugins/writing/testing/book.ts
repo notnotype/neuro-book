@@ -12,7 +12,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 
 import type {CanonFailure, CanonResult} from "nbook/plugins/canon/shared/contracts";
 import {writtenBeatIdSet} from "nbook/plugins/plot/core/beats/read";
-import {composeFollow, composeRecord} from "nbook/plugins/plot/core/record/compose";
+import {composeFollow, composeRecord, markedChapters} from "nbook/plugins/plot/core/record/compose";
 import {recordPrompt} from "nbook/plugins/plot/core/record/material";
 import {chapter as inChapter, end, PlotWorld} from "nbook/plugins/plot/testing/world";
 import type {ChangeOptions} from "nbook/plugins/plot/testing/world";
@@ -116,7 +116,8 @@ export class Book {
         return {
             prompt: async (_project, {chapter, text}) => on(chapter, text, () => recordPrompt(plot.view(), chapter)),
             compose: async (_project, {text, ...input}) => on(input.chapter, text, () => composeRecord(plot.view(), input)),
-            follow: async (_project, input) => ({ok: true, value: composeFollow(plot.view(), input)}),
+            marked: async () => ({ok: true, value: markedChapters(plot.view()).map((item) => ({...item, text: digest(plot.texts.get(item.chapter)!)}))}),
+            follow: async (_project, {text, ...input}) => on(input.chapter, text, () => composeFollow(plot.view(), input)),
             publish: async (_project, request: WriteRequest) => {
                 const before = this.beforePublish;
                 this.beforePublish = null;
@@ -190,7 +191,7 @@ export async function openApp(book: Book, root: string): Promise<App> {
     const matches: ChapterMatch[] = [];
     const recorder = new ChapterRecorder({
         workflow, models: host.model.service.port(), clock, world: book.remote(), storePath: join(root, "matches.sqlite"),
-        files: {read: async (address: string) => {
+        files: {list: async () => ({ok: true, value: {entries: book.chapters.map((chapter) => ({name: pathOf(chapter).split("/").at(-1)!, kind: "file"}))}}), read: async (address: string) => {
             const text = book.read(address);
             return text === null ? {ok: false, code: "not-found", detail: address} : {ok: true, value: {bytes: new TextEncoder().encode(text), baseline: {hash: digest(text)}}};
         }} as unknown as ConstructorParameters<typeof ChapterRecorder>[0]["files"],

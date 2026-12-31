@@ -31,23 +31,31 @@ function generator(seed: number): () => number {
 }
 
 /** 一句话：写的是哪条节拍（没有就是闲笔），改过几次字。`copy` 分开同一条节拍先后写的几遍；`half` 是又写了一遍那一份、断在一半，
- * 写几回都是同样的字，算同一句。 */
+ * 写几回都是同样的字，算同一句；`twin` 是本来就和那一份像得只差一两个字的闲笔，不讲那条节拍。 */
 interface Line {
     readonly beat: number | null;
     readonly copy: number;
     readonly edits: number;
     readonly half?: number;
+    readonly twin?: Line;
 }
 /** 写到节拍的句子里都带着它的这一串字：模型靠它认。 */
 const NAMES = ["甲乙丙丁戊己庚辛", "子丑寅卯辰巳午未", "乾坤震巽坎离艮兑", "金木水火土日月星"] as const;
-const EDITS = ["忽然", "慢慢", "轻轻"] as const;
+/** 改几个字：中间添一处、换掉句末的标点、再换两个字。 */
+const EDITS: readonly ((text: string) => string)[] = [
+    (text) => `${text.slice(0, 12)}忽然${text.slice(12)}`,
+    (text) => text.replace("。", "！"),
+    (text) => `${text.slice(0, 16)}慢慢${text.slice(18)}`,
+];
 const WORDS = "风云雷电霜雪雾露江河湖海溪涧泉瀑松柏桃李杏梅兰菊门窗桥井灯船楼巷院塔檐廊帘席琴棋书画茶酒刀剑弓箭旗鼓钟铃灰尘沙石泥草叶花果枝根藤苔鹤雁燕雀鸦鹰狐狼虎豹鹿马牛羊";
 /** 先后写的几遍各说各的：相差不多的两句本来就会被当成改过几个字的同一句。 */
-function say({beat, copy, edits, half}: Line): string {
-    if (half !== undefined) return EDITS.slice(0, edits).join("") + say({beat, copy: half, edits: 0}).slice(0, 16);
+function say({beat, copy, edits, half, twin}: Line): string {
+    if (half !== undefined) return say({beat, copy: half, edits: 0}).slice(0, 16);
+    // 名字里换一个字：模型不会拿它当那条节拍，光看字面却几乎一样。
+    if (twin !== undefined) return EDITS.slice(0, edits).reduce((text, change) => change(text), `${say(twin).slice(0, 7)}另${say(twin).slice(8)}`);
     const next = generator(copy * 7919);
     const own = Array.from({length: 16}, () => WORDS[Math.floor(next() * WORDS.length)]!).join("");
-    return `${EDITS.slice(0, edits).join("")}${beat === null ? "" : NAMES[beat]!}${own}。`;
+    return EDITS.slice(0, edits).reduce((text, change) => change(text), `${beat === null ? "" : NAMES[beat]!}${own}。`);
 }
 const bodyOf = (lines: readonly Line[]): string => lines.map((line) => `${say(line)}\n`).join("\n");
 
@@ -75,6 +83,8 @@ class Game {
     readonly windows: (() => void)[] = [];
     app!: App;
     #copies = 0;
+    /** 三种专挑的玩法各来过几回：一回都没来就等于没测。 */
+    static readonly tried = {twin: 0, pause: 0, refusedEdit: 0};
     readonly #wrote = new Map<string, Line[]>(CHAPTERS.map((chapter) => [chapter, []]));
 
     constructor(private readonly root: string, private readonly next: () => number) {
@@ -165,17 +175,17 @@ class Game {
         const lines = this.typed.get(chapter)!;
         const roll = this.next();
         const say = (what: string): void => void this.log.push(`${chapter} ${what}`);
-        if (roll < 0.3) return this.#accept(chapter);
-        if (roll < 0.62) return this.#type(chapter, lines);
-        if (roll < 0.72) {
+        if (roll < 0.25) return this.#accept(chapter);
+        if (roll < 0.52) return this.#type(chapter, lines);
+        if (roll < 0.6) {
             // 换章：没停下来就去改另一章，两章都要跟上。
             for (const other of CHAPTERS) await this.#type(other, this.typed.get(other)!, false);
             say("换着章改");
             await this.app.quiet();
             return;
         }
-        if (roll < 0.82) return this.#undo();
-        if (roll < 0.9) {
+        if (roll < 0.7) return this.#undo();
+        if (roll < 0.76) {
             say("作者点了对上正文");
             await this.app.quiet();
             const run = await this.app.match(chapter);
@@ -183,7 +193,10 @@ class Game {
             this.#matched(chapter, run.run, true);
             return;
         }
-        if (roll < 0.95) {
+        if (roll < 0.82) return this.#twin(chapter);
+        if (roll < 0.88) return this.#pause(chapter);
+        if (roll < 0.94) return this.#editRefused(chapter);
+        if (roll < 0.97) {
             say("另开一个窗口");
             this.windows.push(this.app.recorder.open(PROJECT));
             if (this.windows.length > 2) this.windows.shift()!();
@@ -211,6 +224,9 @@ class Game {
         this.#wrote.get(chapter)!.push(...added.filter((line) => line.beat !== null && line.half === undefined));
         if (added.length === 0) added.push({beat: null, copy: ++this.#copies, edits: 0});
         this.log.push(`${chapter} 收下${cut ? "半截" : ""}：${added.map((line) => `${String(line.beat)}${line.half === undefined ? "" : "（又写了一半）"}`).join("、")}`);
+        await this.#take(chapter, added, cut);
+    }
+    async #take(chapter: string, added: readonly Line[], cut: boolean): Promise<void> {
         this.typed.set(chapter, [...this.typed.get(chapter)!, ...added]);
         const {run, state} = await this.app.accept(chapter, added.map((line) => say(line)).join("\n"), cut);
         expect(state).toBe("completed");
@@ -238,6 +254,64 @@ class Game {
         this.log.push(`${chapter} 打字：${goal.map((line) => `${String(line.beat)}${"'".repeat(line.edits)}`).join(" ") || "空"}`);
         if (stop) await this.app.quiet();
     }
+    async #put(chapter: string, lines: readonly Line[] | string): Promise<void> {
+        if (typeof lines === "string") this.book.write(chapter, lines);
+        else {
+            this.typed.set(chapter, lines);
+            this.save(chapter);
+        }
+        await this.app.quiet();
+    }
+
+    /** 旁边本来就有一句几乎一样的，把记着的那句删掉；有时那一句同时也改了字。认成它就是记错了。 */
+    async #twin(chapter: string): Promise<void> {
+        const lines = this.typed.get(chapter)!;
+        const mine = lines.filter((line) => line.beat !== null && line.half === undefined && this.fates.get(chapter)![line.beat]!.line?.copy === line.copy);
+        if (mine.length === 0) return;
+        const line = this.pick(mine);
+        const twin: Line = {beat: null, copy: ++this.#copies, edits: 0, twin: line};
+        this.log.push(`${chapter} 删掉 ${String(line.beat)}，像的那句还在`);
+        Game.tried.twin += 1;
+        await this.#put(chapter, this.chance(0.5) ? [twin, ...lines] : [...lines, twin]);
+        this.check("旁边多了一句像的");
+        const without = this.typed.get(chapter)!.filter((item) => item !== line);
+        await this.#put(chapter, this.chance(0.3) ? without.map((item) => (item === twin ? {...twin, edits: 1} : item)) : without);
+        this.check("删掉了记着的那句");
+        // 剪贴回来的一字不差，照样认得。
+        if (this.chance(0.5)) await this.#put(chapter, [...this.typed.get(chapter)!, line]);
+        else await this.#put(chapter, this.typed.get(chapter)!.filter((item) => item.twin === undefined));
+    }
+
+    /** 改一句，改到一半停下来存过几次盘，再改完：和一口气改完一样。 */
+    async #pause(chapter: string): Promise<void> {
+        const lines = this.typed.get(chapter)!;
+        const able = lines.filter((line) => line.beat !== null && line.half === undefined && line.edits < EDITS.length);
+        if (able.length === 0) return;
+        const line = this.pick(able);
+        const [text, goal] = [say(line), say({...line, edits: line.edits + 1})];
+        this.log.push(`${chapter} 改 ${String(line.beat)}，中途停下`);
+        Game.tried.pause += 1;
+        for (const cut of [text.slice(0, 4 + Math.floor(this.next() * 16)), this.chance(0.5) ? "" : goal.slice(0, 20)]) {
+            await this.#put(chapter, lines.map((item) => (item === line ? cut : say(item))).join("\n\n"));
+        }
+        await this.#put(chapter, lines.map((item) => (item === line ? {...line, edits: line.edits + 1} : item)));
+    }
+
+    /** 作者退掉的那句改了几个字，再收下一稿无关的，模型又指着它：不许记回来。 */
+    async #editRefused(chapter: string): Promise<void> {
+        const lines = this.typed.get(chapter)!;
+        const able = lines.filter((line) => line.beat !== null && line.half === undefined && line.edits < EDITS.length && this.fates.get(chapter)![line.beat]!.refused.has(line.copy));
+        if (able.length === 0) return;
+        const line = this.pick(able);
+        Game.tried.refusedEdit += 1;
+        this.log.push(`${chapter} 改退掉的 ${String(line.beat)}，再收下一段闲笔`);
+        const next = lines.map((item) => (item === line ? {...line, edits: line.edits + 1} : item));
+        this.typed.set(chapter, next);
+        this.save(chapter);
+        if (this.chance(0.5)) await this.app.quiet();
+        await this.#take(chapter, [{beat: null, copy: ++this.#copies, edits: 0}], false);
+    }
+
     #rewrite(lines: readonly Line[]): readonly Line[] {
         const idle = (): Line => ({beat: null, copy: ++this.#copies, edits: 0});
         const at = Math.floor(this.next() * Math.max(1, lines.length));
@@ -277,6 +351,10 @@ class Game {
             fate.line = line;
         }
         await this.app.quiet();
+        if (this.chance(0.5)) {
+            this.check("撤回以后");
+            await this.#editRefused(match.chapter);
+        }
     }
 }
 
@@ -303,5 +381,7 @@ async function play(seed: number): Promise<void> {
 
 const only = process.env["NB_RECORD_SEED"];
 test(`随便怎么写、撤、关了再开：节拍、设定变化与正文总是一致，${only === undefined ? `${String(GAMES)} 局` : `第 ${only} 局`}`, async () => {
+    Object.assign(Game.tried, {twin: 0, pause: 0, refusedEdit: 0});
     for (const seed of only === undefined ? Array.from({length: GAMES}, (_, index) => FIRST + index) : [Number(only)]) await play(seed);
+    if (only === undefined) for (const [what, times] of Object.entries(Game.tried)) expect({what, enough: times >= GAMES / 6}).toEqual({what, enough: true});
 }, 300_000);

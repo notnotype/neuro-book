@@ -24,9 +24,19 @@ const Code = Type.Object({code: Type.String()});
 export const MatchedSchema = Type.Object({change: Id, quote: Type.String({minLength: 1})});
 export type Matched = Static<typeof MatchedSchema>;
 
-/** 以前对上过的一条；`undone` 是最近一次对上它的那回被作者撤回了。 */
-export const EarlierSchema = Type.Object({...MatchedSchema.properties, undone: Type.Boolean()});
-export type Earlier = Static<typeof EarlierSchema>;
+const Nth = Type.Optional(Type.Integer({minimum: 1}));
+/** 这一章记着的一句，跟着正文走到此刻的写法：对上了的、句子没了还记着的，与作者退掉的（`refused`，不自动再记）。 */
+export const KnownSchema = Type.Object({
+    ...MatchedSchema.properties,
+    nth: Nth,
+    /** 这一阵改动以前的写法。 */
+    was: Type.Optional(Type.Object({quote: Type.String({minLength: 1}), nth: Nth, at: Type.Integer()})),
+    refused: Type.Boolean(),
+});
+export type Known = Static<typeof KnownSchema>;
+/** 早先某一刻的一章全文：拿它和此刻的对照，才分得清一句是改了几个字，还是删了、另有一句本来就像。 */
+export const PastTextSchema = Type.Object({at: Type.Integer(), text: Type.String()});
+export type PastText = Static<typeof PastTextSchema>;
 
 /** 发出去那一刻的编号各指哪条节拍，与当时的话：等回话时作者改过的不算数。 */
 export const RecordRefsSchema = Type.Array(Type.Object({change: Id, text: Type.String()}));
@@ -62,8 +72,9 @@ export const plotRecordContract = defineRemoteService({
                 requestId: Id,
                 refs: RecordRefsSchema,
                 reply: Type.String(),
-                /** 以前对上过的：作者退掉的那几句不再自动记。 */
-                before: Type.Array(EarlierSchema),
+                known: Type.Array(KnownSchema),
+                /** 收下的那一稿，里面又写了一遍的照记；作者自己点的为 null，退掉过的也重新算。 */
+                draft: Type.Union([Type.String(), Type.Null()]),
                 yields: Type.Array(YieldSchema),
             }),
             output: Type.Object({
@@ -71,19 +82,23 @@ export const plotRecordContract = defineRemoteService({
                 request: Type.Union([WriteRequestSchema, Type.Null()]),
                 matched: Type.Array(MatchedSchema),
                 /** 对上了、但有设定变化先没生效的节拍。 */
-                stuck: Type.Array(Id),
+                stuck: Type.Array(Type.Object({change: Id, text: Type.String()})),
                 /** 问过、没对上的有几条。 */
                 missing: Type.Integer({minimum: 0}),
                 /** 写完以后这一章写进了正文的节拍。 */
                 written: Type.Array(Id),
+                /** 写成以后记着的。 */
+                known: Type.Array(KnownSchema),
             }),
             effect: "read",
             errors: {plot: Code},
         },
-        /** 正文改了：对上过的换成新的原句，不在了的退回细纲，回来了的照旧标上。不给章就是全书。 */
+        /** 有对上过的节拍的几章，与此刻正文的 SHA-256；`loose` 是记着的原句和正文已经对不上的。 */
+        marked: {input: Type.Object({}), output: Type.Object({chapters: Type.Array(Type.Object({chapter: Id, text: Type.Union([Type.String(), Type.Null()]), loose: Type.Boolean()}))}), effect: "read", errors: {plot: Code}},
+        /** 正文改了：对上过的换成新的原句，不在了的退回细纲，回来了的照旧标上。 */
         follow: {
-            input: Type.Object({chapter: Type.Union([Id, Type.Null()]), text: Where.text, requestId: Id, yields: Type.Array(YieldSchema)}),
-            output: Type.Object({request: Type.Union([WriteRequestSchema, Type.Null()])}),
+            input: Type.Object({...Where, requestId: Id, past: Type.Array(PastTextSchema), known: Type.Array(KnownSchema), now: Type.Integer(), yields: Type.Array(YieldSchema)}),
+            output: Type.Object({request: Type.Union([WriteRequestSchema, Type.Null()]), known: Type.Array(KnownSchema)}),
             effect: "read",
             errors: {plot: Code},
         },
@@ -94,7 +109,10 @@ export type RecordComposed = {
     readonly readable: boolean;
     readonly request: WriteRequest | null;
     readonly matched: readonly Matched[];
-    readonly stuck: readonly string[];
+    readonly stuck: readonly {readonly change: string; readonly text: string}[];
     readonly missing: number;
     readonly written: readonly string[];
+    readonly known: readonly Known[];
 };
+export type RecordFollowed = {readonly request: WriteRequest | null; readonly known: readonly Known[]};
+export type MarkedChapter = {readonly chapter: string; readonly text: string | null; readonly loose: boolean};

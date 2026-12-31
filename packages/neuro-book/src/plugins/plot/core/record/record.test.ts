@@ -4,10 +4,10 @@ import {beforeEach, describe, expect, test} from "bun:test";
 
 import type {StoryChange, WriteRequest} from "@notnotype/nb-canon/schema";
 
-import type {Earlier, Yield} from "../../shared/record";
+import type {Known, PastText, Yield} from "../../shared/record";
 import {addRow, chapter, end, PlotWorld, setSub} from "../../testing/world";
 import {writtenBeatIdSet} from "../beats/read";
-import {composeFollow, composeRecord} from "./compose";
+import {composeFollow, composeRecord, markedChapters} from "./compose";
 import {recordPrompt} from "./material";
 
 const CHAPTER = "2";
@@ -16,6 +16,10 @@ let box: string;
 let person: string;
 let secret: string;
 let sequence: number;
+/** 服务端替这一章记着的：早先几份全文与每一句。 */
+let past: PastText[];
+let known: Known[];
+let now: number;
 
 beforeEach(() => {
     w = new PlotWorld(["1", CHAPTER, "3"]);
@@ -23,6 +27,7 @@ beforeEach(() => {
     person = w.person("星瑾");
     secret = w.point("盒子里有信", null);
     sequence = 0;
+    [past, known, now] = [[], [], 1_000_000];
 });
 
 const state = (value: string) => ({op: "set" as const, at: {entry: box, path: "character.状态"}, value});
@@ -51,17 +56,33 @@ function settle(compose: (yields: readonly Yield[]) => WriteRequest | null): str
         yields.push({change: problem.ref.id, patch: patch === undefined ? null : Number(patch)});
     }
 }
-function record(rows: readonly object[] | string, options: {readonly before?: readonly Earlier[]} = {}) {
+function record(rows: readonly object[] | string, options: {readonly draft?: string} = {}) {
+    follow();
     const prompt = recordPrompt(w.view(), CHAPTER)!;
     const reply = typeof rows === "string" ? rows : rows.map((row) => JSON.stringify(row)).join("\n");
     let last!: ReturnType<typeof composeRecord>;
     const revision = settle((yields) => {
-        last = composeRecord(w.view(), {chapter: CHAPTER, requestId: `r${String(++sequence)}`, refs: prompt.refs, reply, before: options.before ?? [], yields});
+        last = composeRecord(w.view(), {chapter: CHAPTER, requestId: `r${String(++sequence)}`, refs: prompt.refs, reply, known, draft: options.draft ?? null, yields});
         return last.request;
     });
+    known = last.known.map((item) => ({...item}));
     return {...last, revision};
 }
-const follow = (chapterId: string | null = CHAPTER) => settle((yields) => composeFollow(w.view(), {chapter: chapterId, requestId: `f${String(++sequence)}`, yields}));
+/** 正文停下、跟一遍；`after` 是离上一次多久。 */
+function follow(after = 4_000): string | null {
+    now += after;
+    let last!: ReturnType<typeof composeFollow>;
+    const revision = settle((yields) => {
+        last = composeFollow(w.view(), {chapter: CHAPTER, requestId: `f${String(++sequence)}`, past, known, now, yields});
+        return last.request;
+    });
+    known = last.known.map((item) => ({...item}));
+    const text = w.texts.get(CHAPTER);
+    if (text !== undefined && past.at(-1)?.text !== text) past.push({at: now, text});
+    return revision;
+}
+/** 作者退掉了记着的这几句。 */
+const refuse = (): void => void (known = known.map((item) => ({...item, refused: true})));
 function revert(revision: string): void {
     const result = w.world.revert(revision, true, {requestId: `v${String(++sequence)}`, by: {kind: "author"}}, "t");
     if (!result.ok) throw new Error(JSON.stringify(result.failure));
@@ -89,6 +110,14 @@ describe("对上正文", () => {
         expect(record([{beat: "B1", at: 1, quote: "她把盒子摔在地上。"}]).request).toBeNull();
         expect(record([{beat: "B1", at: 1, quote: "她把盒子放回柜子上。"}]).request).toBeNull();
         expect(written()).toEqual([]);
+    });
+
+    test("回来的原句只有一两个字的不认；本来就是一整句的除外", () => {
+        beat("登基", 1);
+        beat("皇后病逝", 2);
+        const go = beat("她让他走", 3);
+        prose("她看着窗外的雨。", "“走。”");
+        expect(record([{beat: "B1", at: 1, quote: "。"}, {beat: "B1", at: 1, quote: "的"}, {beat: "B2", at: 1, quote: "她看着"}, {beat: "B3", at: 2, quote: "走"}]).matched).toEqual([{change: go, quote: "“走。”"}]);
     });
 
     test("一条散在几处取先说的一句；一句里两条各自标上；同一行回两遍不重复写", () => {
@@ -150,7 +179,7 @@ describe("对上正文", () => {
         prose("她把盒子摔在地上。");
         const {refs} = recordPrompt(w.view(), CHAPTER)!;
         const reply = JSON.stringify({beat: "B1", at: 1, quote: "她把盒子摔在地上。"});
-        const compose = () => composeRecord(w.view(), {chapter: CHAPTER, requestId: "x", refs, reply, before: [], yields: []}).request;
+        const compose = () => composeRecord(w.view(), {chapter: CHAPTER, requestId: "x", refs, reply, known: [], draft: null, yields: []}).request;
         expect(compose()).not.toBeNull();
         const before = structuredClone(stored(a));
         w.publish([{ref: {kind: "change", id: a}, after: {...before, text: "星瑾把盒子还回去"}}]);
@@ -178,7 +207,7 @@ describe("设定变化套不上", () => {
         const a = beat("星瑾读信", 1, {patches: [state("打开了"), broken(), {...state("空了")}]});
         prose("她打开盒子，读完了那封信。");
         const {stuck} = record([{beat: "B1", at: 1, quote: "她打开盒子，读完了那封信。"}]);
-        expect([stuck, written(), boxState()]).toEqual([[a], [a], "空了"]);
+        expect([stuck, written(), boxState()]).toEqual([[{change: a, text: "星瑾读信"}], [a], "空了"]);
         expect(stored(a).patches).toHaveLength(2);
         w.change(chapter("1"), {patches: [addRow(person, secret, {程度: "suspects"})]});
         beat("别的事", 2);
@@ -202,7 +231,11 @@ describe("设定变化套不上", () => {
         const newcomer = w.person("后来的人", {appears: {kind: "after", change: later}});
         const a = beat("后来的人敲门", 1, {cast: [{who: newcomer, role: "present"}]});
         prose("有人敲了三下门。");
-        expect(record([{beat: "B1", at: 1, quote: "有人敲了三下门。"}]).stuck).toEqual([a]);
+        expect(record([{beat: "B1", at: 1, quote: "有人敲了三下门。"}]).stuck).toEqual([{change: a, text: "后来的人敲门"}]);
+        expect([written(), stored(a).status]).toEqual([[a], "held"]);
+        // 再对一次还是不行：照旧待定，说得出是哪条。
+        beat("别的事", 2);
+        expect(record([{beat: "B1", written: false}]).stuck).toEqual([{change: a, text: "后来的人敲门"}]);
         expect([written(), stored(a).status]).toEqual([[a], "held"]);
         prose("没有人来。");
         follow();
@@ -231,12 +264,72 @@ describe("跟着正文走", () => {
         expect([written(), boxState()]).toEqual([[smash], "碎了"]);
     });
 
-    test("没了以后又写了差不多的一句：不当作它回来了，留着未写", () => {
+    test("没了好一阵以后又写了差不多的一句：不当作它回来了，留着未写", () => {
         prose("夜里很静。");
         follow();
         prose("夜里很静。", "她把那只盒子摔在地上，碎了一地。");
-        follow();
+        follow(6 * 60_000);
         expect([written(), boxState()]).toEqual([[], "原样"]);
+    });
+
+    test("改到一半停下来存过盘，再改完：和一口气改完一样", () => {
+        const final = "她把盒子重重砸在地上，碎了一地。";
+        for (const paused of [["她把盒子"], ["她把盒子摔在地"], [], ["她把盒子重重摔在地上，碎了一地。"]]) {
+            prose("夜里很静。", ...paused);
+            follow();
+            prose("夜里很静。", final);
+            follow();
+            expect([paused, written(), stored(smash).told[0]!.quote]).toEqual([paused, [smash], final]);
+            prose("夜里很静。", LINE);
+            follow();
+            expect([written(), stored(smash).told[0]!.quote]).toEqual([[smash], LINE]);
+        }
+    });
+
+    test("删掉的正是记着的那句，本来就在的另一句再像也不认；它自己改了几个字，像的那句不碍事", () => {
+        const twin = "他把盒子摔在地上，碎了一地。";
+        prose("夜里很静。", LINE, "灯灭了。", twin);
+        follow();
+        expect(written()).toEqual([smash]);
+        prose("夜里很静。", "灯灭了。", twin);
+        follow();
+        expect(written()).toEqual([]);
+        // 像的那句这时也改了几个字：还是它自己，不是没了的那句。
+        prose("夜里很静。", "灯灭了。", twin.replace("一地", "满地"));
+        follow();
+        expect(written()).toEqual([]);
+
+        prose("夜里很静。", LINE, "灯灭了。", twin);
+        follow();
+        expect(written()).toEqual([smash]);
+        prose("夜里很静。", "她把盒子狠狠摔在地上，碎了一地。", "灯灭了。", twin);
+        follow();
+        expect([written(), stored(smash).told[0]!.quote]).toEqual([[smash], "她把盒子狠狠摔在地上，碎了一地。"]);
+    });
+
+    test("一起删一句、改一句，看不出剩下的是哪一句改来的：退回未写", () => {
+        const twin = "他把盒子摔在地上，碎了一地。";
+        prose("夜里很静。", LINE, twin);
+        follow();
+        prose("夜里很静。", "盒子摔在地上，碎了一地。");
+        follow();
+        expect(written()).toEqual([]);
+    });
+
+    test("一字不差的两句删掉一句：看前后是哪一句，记着的那句没了就退回", () => {
+        prose("夜里很静。", LINE, "灯灭了。", LINE, "天亮了。");
+        follow();
+        expect(stored(smash).told[0]).toMatchObject({quote: LINE});
+        prose("夜里很静。", LINE, "灯灭了。", "天亮了。");
+        follow();
+        expect(written()).toEqual([smash]);
+        prose("夜里很静。", LINE, "灯灭了。", LINE, "天亮了。");
+        follow();
+        prose("夜里很静。", "灯灭了。", LINE, "天亮了。");
+        follow();
+        expect(written()).toEqual([]);
+        follow();
+        expect(written()).toEqual([]);
     });
 
     test("改几个字：换成新的原句，一直是已写", () => {
@@ -259,9 +352,11 @@ describe("跟着正文走", () => {
 
     test("没变时不写；别的章不受影响", () => {
         expect(follow()).toBeNull();
+        expect(markedChapters(w.view())).toEqual([{chapter: CHAPTER, loose: false}]);
         prose("夜里很静。");
-        expect(follow("3")).toBeNull();
-        expect(follow(null)).not.toBeNull();
+        expect(markedChapters(w.view())).toEqual([{chapter: CHAPTER, loose: true}]);
+        expect(follow()).not.toBeNull();
+        expect(markedChapters(w.view())).toEqual([{chapter: CHAPTER, loose: false}]);
     });
 
     test("不是程序对上的讲述，正文没了也不动它", () => {
@@ -283,7 +378,7 @@ describe("跟着正文走", () => {
 
     test("章不在了、正文读不到：不动", () => {
         w.texts.delete(CHAPTER);
-        expect(follow(null)).toBeNull();
+        expect([follow(), markedChapters(w.view())]).toEqual([null, []]);
     });
 
     test("撤回：连同后面自动跟着的一起退干净，和对上以前一样", () => {
@@ -303,18 +398,36 @@ describe("跟着正文走", () => {
         follow();
         const half = LINE.slice(0, 11);
         prose("夜里很静。", half);
-        record([{beat: "B1", at: 2, quote: half}], {before: [{change: smash, quote: LINE, undone: true}]});
+        follow(6 * 60_000);
+        const before = known;
+        refuse();
+        record([{beat: "B1", at: 2, quote: half}], {draft: "别的一段。"});
         expect(written()).toEqual([]);
-        record([{beat: "B1", at: 2, quote: half}], {before: [{change: smash, quote: LINE, undone: false}]});
+        known = before;
+        record([{beat: "B1", at: 2, quote: half}], {draft: "别的一段。"});
         expect(written()).toEqual([smash]);
     });
 
     test("作者撤回以后再收下别的稿：退掉的那句不自动记回来，新写的那句能记", () => {
         revert(revision);
-        prose("夜里很静。", LINE, "第二天，她又摔了一次盒子。");
-        const before = [{change: smash, quote: LINE, undone: true}];
-        expect(record([{beat: "B1", at: 2, quote: LINE}], {before}).request).toBeNull();
-        record([{beat: "B1", at: 3, quote: "第二天，她又摔了一次盒子。"}], {before});
+        refuse();
+        const again = "第二天，她又摔了一次盒子。";
+        prose("夜里很静。", LINE, again);
+        expect(record([{beat: "B1", at: 2, quote: LINE}], {draft: again}).request).toBeNull();
+        record([{beat: "B1", at: 3, quote: again}], {draft: again});
         expect(written()).toEqual([smash]);
+    });
+
+    test("退掉的那句后来改了字、换了标点，隔多久都还是退掉的那句；在改动记录里退掉的也一样；作者自己点了才重新算", () => {
+        const edits = ["她把盒子猛地摔在地上，碎了一地！", "她把盒子猛地砸在地上，碎了满地！", "她把木盒猛地砸在桌上，碎了满地！"];
+        revert(revision);
+        for (const [at, line] of edits.entries()) {
+            prose("夜里很静。", line, "别的一段。");
+            expect([at, record([{beat: "B1", at: 2, quote: line}], {draft: "别的一段。"}).request]).toEqual([at, null]);
+            follow(60 * 60_000);
+        }
+        expect(known).toMatchObject([{change: smash, quote: edits[2], refused: true}]);
+        record([{beat: "B1", at: 2, quote: edits[2]!}]);
+        expect([written(), known.map((item) => item.refused)]).toEqual([[smash], [false]]);
     });
 });

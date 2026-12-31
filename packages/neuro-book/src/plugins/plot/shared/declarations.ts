@@ -387,7 +387,10 @@ export const PLOT_MARKS: readonly MarkDeclaration[] = [
                 dropped: {type: "array", items: {type: "object", properties: {at: {type: "integer", minimum: 0}, patch: {type: "object"}}, required: ["at", "patch"], additionalProperties: false}},
                 /** 不是哪一处变化的问题（人物还没出场）：整条先待定。 */
                 held: {type: "boolean"},
-                off: {type: "object", properties: {chapter: {type: "string", minLength: 1}, quote: {type: "string", minLength: 1}, nth: {type: "integer", minimum: 1}}, required: ["chapter", "quote"], additionalProperties: false},
+                /** 这一阵改动以前的写法，与从什么时候改起的：停在一半存过盘，结果也和一口气改完一样。 */
+                was: {type: "object", properties: {quote: {type: "string", minLength: 1}, nth: {type: "integer", minimum: 1}, at: {type: "integer"}}, required: ["quote", "at"], additionalProperties: false},
+                /** 从正文里没了的那句；`at` 是哪一刻没的。 */
+                off: {type: "object", properties: {chapter: {type: "string", minLength: 1}, quote: {type: "string", minLength: 1}, nth: {type: "integer", minimum: 1}, at: {type: "integer"}}, required: ["chapter", "quote", "at"], additionalProperties: false},
             },
             additionalProperties: false,
         },

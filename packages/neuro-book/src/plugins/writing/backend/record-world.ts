@@ -6,13 +6,15 @@ import type {WriteRequest} from "@notnotype/nb-canon/schema";
 import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CanonResult, CanonOutputs, Published, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
 import {plotRecordContract} from "nbook/plugins/plot/shared/contracts";
-import type {Earlier, RecordComposed, RecordPrompt, RecordRefs, Yield} from "nbook/plugins/plot/shared/contracts";
+import type {Known, MarkedChapter, PastText, RecordComposed, RecordFollowed, RecordPrompt, RecordRefs, Yield} from "nbook/plugins/plot/shared/contracts";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 export interface RecordWorld {
     prompt(project: string, input: {readonly chapter: string; readonly text: string | null}): Promise<CanonResult<RecordPrompt | null>>;
-    compose(project: string, input: {readonly chapter: string; readonly text: string | null; readonly requestId: string; readonly refs: RecordRefs; readonly reply: string; readonly before: readonly Earlier[]; readonly yields: readonly Yield[]}): Promise<CanonResult<RecordComposed>>;
-    follow(project: string, input: {readonly chapter: string | null; readonly requestId: string; readonly yields: readonly Yield[]}): Promise<CanonResult<WriteRequest | null>>;
+    compose(project: string, input: {readonly chapter: string; readonly text: string | null; readonly requestId: string; readonly refs: RecordRefs; readonly reply: string; readonly known: readonly Known[]; readonly draft: string | null; readonly yields: readonly Yield[]}): Promise<CanonResult<RecordComposed>>;
+    /** 有对上过的节拍的几章。 */
+    marked(project: string): Promise<CanonResult<readonly MarkedChapter[]>>;
+    follow(project: string, input: {readonly chapter: string; readonly text: string | null; readonly requestId: string; readonly past: readonly PastText[]; readonly known: readonly Known[]; readonly now: number; readonly yields: readonly Yield[]}): Promise<CanonResult<RecordFollowed>>;
     publish(project: string, request: WriteRequest): Promise<CanonResult<{readonly revision: string}>>;
     /** 这次写入写成了没有；写成了交回修订。 */
     outcome(project: string, requestId: string): Promise<CanonResult<string | null>>;
@@ -38,8 +40,9 @@ export function remoteRecordWorld(remote: ActivationContext["remote"], clock: Ru
     const canon = (project: string) => remote.use(canonWorldContract).at({project});
     return {
         prompt: async (project, input) => plain(await plot(project).prompt(input)),
-        compose: async (project, input) => plain(await plot(project).compose({...input, refs: [...input.refs], before: [...input.before], yields: [...input.yields]})),
-        follow: async (project, input) => then(plain<{request: WriteRequest | null}>(await plot(project).follow({...input, text: null, yields: [...input.yields]})), ({request}) => ({ok: true, value: request})),
+        compose: async (project, input) => plain(await plot(project).compose({...input, refs: [...input.refs], known: [...input.known], yields: [...input.yields]})),
+        marked: async (project) => then(plain<{chapters: MarkedChapter[]}>(await plot(project).marked({})), ({chapters}) => ({ok: true, value: chapters})),
+        follow: async (project, input) => plain(await plot(project).follow({...input, past: input.past.map(({at, text}) => ({at, text})), known: [...input.known], yields: [...input.yields]})),
         publish: async (project, request) => plain<Published>(await canon(project).publish({request})),
         outcome: async (project, requestId) => then(plain<CanonOutputs["outcome"]>(await canon(project).outcome({requestId})), (found) => ({ok: true, value: found.published ? found.revision : null})),
         revert: async (project, input) => then(plain<Published>(await canon(project).revert({...input, by: {kind: "author"}})), () => ({ok: true, value: null})),
