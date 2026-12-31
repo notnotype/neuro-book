@@ -252,7 +252,7 @@ function onMode(value: unknown): void {
                 class="scene-bar__modes"
                 size="sm"
                 focus-ring="inset"
-                item-class="h-[28px] px-[9px] rounded-[var(--radius-button-md)] text-[length:var(--text-xs)]"
+                item-class="h-[28px] px-[10px] rounded-[var(--radius-button-md)] text-[length:13px]"
                 :aria-label="text('titlebar.modes.label')"
                 model-value="scene"
                 :options="modeOptions"
@@ -282,7 +282,12 @@ function onMode(value: unknown): void {
     margin-inline: 16px;
 }
 
-:is([data-tier="medium"], [data-tier="compact"]) .scene-bar__tools {
+/* 图标 13px，比左边的动作（14px）轻一点；`IconButton` 的图标是字号的 1.25 倍。 */
+.scene-bar__tools > .scene-bar__icon {
+    font-size: 10.4px;
+}
+
+:is([data-tier="medium", [data-tier="compact"]) .scene-bar__tools {
     margin-inline: 10px;
 }
 
@@ -485,7 +490,7 @@ function onMode(value: unknown): void {
     flex: 0 1 auto;
     gap: 5px;
     min-width: 28px;
-    padding: 0 10px;
+    padding: 0 11px;
     font-size: 12.5px;
     font-weight: var(--weight-medium);
 }

@@ -111,6 +111,8 @@ export const REVISIONS_VIEW_ID = REVISIONS_VIEW;
 export const PENDING_COUNT_ITEM = "nbook.canon.pending-count";
 /** 状态栏的“故事线：……”（输出 34）。 */
 export const LINE_ITEM = "nbook.canon.line";
+/** 标题栏的“在看「线名」”：点了做的事与状态栏那一条不同，id 不能相同（外壳按 id 找条目的命令）。 */
+export const PINNED_LINE_ITEM = "nbook.canon.pinned-line";
 /** 选线时“按章节自动”那一项的 id；线的项是 `line:<线 id>`，不会与它撞。 */
 const FOLLOW_ITEM = "follow";
 /** 挂还原对话框的页面浮层。 */
@@ -153,7 +155,7 @@ const PENDING_COUNT_DECLARATION: Written<ItemDeclaration, "title"> = {alignment:
 /** 状态栏右侧；标题由约定键补（`statusItems.line.title`）。线表读到以后才显示。 */
 const LINE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "right", order: 50, priority: 30, command: {id: PICK_LINE_COMMAND}, when: {requires: [canonState.key("lineReady")]}};
 
-/** 场景顶栏书名右边的条目：平时不占位，固定看着主线以外的一条线时才写出线名，点它就不再固定；标题由约定键补（`titlebarItems.line.title`）。 */
+/** 场景顶栏书名右边的条目：平时不占位，固定看着主线以外的一条线时才写出线名，点它就不再固定；标题由约定键补（`titlebarItems.pinned-line.title`）。 */
 const LINE_CAPSULE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "left", order: 10, priority: 50, command: {id: UNPIN_LINE_COMMAND}, when: {requires: [canonState.key("linePinned")]}, dismisses: true};
 
 /** 状态栏上的“故事线：……”（输出 34）：只有主线时说主线；有几条线时按章节自动就说按章节自动，选了线说线名。 */
@@ -244,7 +246,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             {capability: WORKBENCH_VIEWS_POINT, id: REVISIONS_VIEW_ID, declaration: REVISIONS_VIEW_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: PENDING_COUNT_ITEM, declaration: PENDING_COUNT_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: LINE_ITEM, declaration: LINE_DECLARATION},
-            {capability: WORKBENCH_TITLEBAR_ITEMS_POINT, id: LINE_ITEM, declaration: LINE_CAPSULE_DECLARATION},
+            {capability: WORKBENCH_TITLEBAR_ITEMS_POINT, id: PINNED_LINE_ITEM, declaration: LINE_CAPSULE_DECLARATION},
             ...canonState.contributions,
             {capability: EDITOR_PAGES_POINT, id: ENTRY_PAGE, declaration: ENTRY_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: RECEIPT_PAGE, declaration: RECEIPT_PAGE_DECLARATION},
@@ -288,8 +290,8 @@ export const canonBrowserPlugin: PluginDefinition = {
             /** 固定看着的、主线以外的那条线的名字；没有固定或固定在主线时为 null。 */
             const pinnedLine = computed(() => windowLine.options.value.find((option) => option.id === windowLine.line.value)?.name ?? null);
             const lineCapsule: ItemImplementation = {
-                text: () => canonText("titlebarItems.line.text", {name: pinnedLine.value ?? ""}),
-                tooltip: () => canonText("titlebarItems.line.tooltip"),
+                text: () => canonText("titlebarItems.pinned-line.text", {name: pinnedLine.value ?? ""}),
+                tooltip: () => canonText("titlebarItems.pinned-line.tooltip"),
                 icon: () => ({name: "i-lucide-git-branch"}),
                 // 看着支线时用提醒色：写进去的东西算在支线上，要一眼看得出不在主线。
                 state: () => "warning",
@@ -624,7 +626,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     [MARKDOWN_ANNOTATIONS_POINT]: {[nameMarks.id]: nameProvider},
                     [WORKBENCH_VIEWS_POINT]: {[ENTRIES_VIEW_ID]: view, [CHAPTERS_VIEW_ID]: chaptersView, [PENDING_VIEW_ID]: pendingView, [REVISIONS_VIEW_ID]: revisionsView},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[PENDING_COUNT_ITEM]: pendingItem, [LINE_ITEM]: lineItem},
-                    [WORKBENCH_TITLEBAR_ITEMS_POINT]: {[LINE_ITEM]: lineCapsule},
+                    [WORKBENCH_TITLEBAR_ITEMS_POINT]: {[PINNED_LINE_ITEM]: lineCapsule},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publicState.bindings),
                     [EDITOR_PAGES_POINT]: {[ENTRY_PAGE]: page, [RECEIPT_PAGE]: receiptPage, [CHANGE_PAGE]: changePage, [GALLERY_PAGE]: galleryPage},
                     [EDITOR_LANGUAGES_POINT]: {[ENTRY_LANGUAGE]: {load: () => Promise.resolve(entryLanguageDefinition)}},

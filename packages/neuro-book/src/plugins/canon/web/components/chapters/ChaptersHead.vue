@@ -240,7 +240,6 @@ function closeFind(): void {
     width: 27px;
     height: 27px;
     border-radius: 8px;
-    font-size: 15px;
 }
 
 .chapters-head__tool + .chapters-head__tool {

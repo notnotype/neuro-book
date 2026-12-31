@@ -155,9 +155,9 @@ function layout(): void {
     const base = scroller.getBoundingClientRect();
     const paper = scroller.querySelector<HTMLElement>(".markdown-control");
     scrollbar.value = scroller.offsetWidth - scroller.clientWidth;
-    // 稿纸的宽度不因让位变（`MarkdownControl` 只让出版心以外的地方），所以过渡中途量也算得准。
+    // 稿纸最多收到 480px（`MarkdownControl`），再放不下就是盖着；过渡中途量到的会偏，过渡每一帧与结束后都会再量。留 1px 给取整。
     const sheet = sheetElement.value;
-    covering.value = paper !== null && sheet !== null && scroller.clientWidth - paper.offsetWidth < sheet.offsetWidth + px(getComputedStyle(sheet).marginRight);
+    covering.value = paper !== null && sheet !== null && scroller.clientWidth - paper.offsetWidth < sheet.offsetWidth + px(getComputedStyle(sheet).marginRight) - 1;
     left.value = paper === null ? 0 : Math.round(paper.getBoundingClientRect().right - base.left + scroller.scrollLeft + MARGIN_GAP);
     const metrics = measureCard();
     const before = layouts.value;

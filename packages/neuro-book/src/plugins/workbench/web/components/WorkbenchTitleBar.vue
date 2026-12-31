@@ -581,7 +581,7 @@ onBeforeUnmount(() => {
                             class="workbench-titlebar__mode-control"
                             size="sm"
                             focus-ring="inset"
-                            item-class="h-[28px] px-[9px] rounded-[var(--radius-button-md)] text-[length:var(--text-xs)]"
+                            item-class="h-[28px] px-[10px] rounded-[var(--radius-button-md)] text-[length:13px]"
                             :aria-label="text('titlebar.modes.label')"
                             :model-value="mode ?? 'ide'"
                             :options="modeOptions"
@@ -619,7 +619,7 @@ onBeforeUnmount(() => {
             <span v-if="hasTools" class="workbench-titlebar__measure-group" data-measure="tools"><IconButton v-if="appearance !== undefined" size="sm" icon-class="i-lucide-moon" aria-label="" class="workbench-titlebar__tool" /><IconButton v-if="settings != null" size="sm" icon-class="i-lucide-settings" aria-label="" class="workbench-titlebar__tool" /></span>
             <span v-if="hasModeSwitch" class="workbench-titlebar__measure-group" data-measure="mode-switch">
                 <span class="workbench-titlebar__measure-divider"></span>
-                <ViewSwitch class="workbench-titlebar__mode-control" size="sm" item-class="h-[28px] px-[9px] rounded-[var(--radius-button-md)] text-[length:var(--text-xs)]" :model-value="mode ?? 'ide'" :options="modeOptions" />
+                <ViewSwitch class="workbench-titlebar__mode-control" size="sm" item-class="h-[28px] px-[10px] rounded-[var(--radius-button-md)] text-[length:13px]" :model-value="mode ?? 'ide'" :options="modeOptions" />
             </span>
         </div>
     </header>
@@ -834,6 +834,7 @@ onBeforeUnmount(() => {
     height: 28px;
     border-radius: var(--radius-button-md);
     color: inherit;
+    font-size: 10.4px;
 }
 
 /*
