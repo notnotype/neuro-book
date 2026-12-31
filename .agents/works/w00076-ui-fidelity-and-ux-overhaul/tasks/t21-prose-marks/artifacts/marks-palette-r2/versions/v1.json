@@ -1,0 +1,143 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-palette-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "正文配色（双色与两法对照）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "98c6d9fe0734be792286b2759fb3b7d4ae38592087d18d6e0ade1ce44b54bbd6",
+    "files": [
+        "app/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t21-palette2-default",
+            "type": "single",
+            "label": "画法与默认配色：选哪一种？",
+            "options": [
+                {
+                    "value": "m2-xuanying",
+                    "label": "画法二（对话铺底，设定换字）· 宣影（素，推荐）"
+                },
+                {
+                    "value": "m2-qingchuang",
+                    "label": "画法二 · 晴窗（暖）"
+                },
+                {
+                    "value": "m2-qinglan",
+                    "label": "画法二 · 青岚（冷）"
+                },
+                {
+                    "value": "m2-danxia",
+                    "label": "画法二 · 丹霞（胆）"
+                },
+                {
+                    "value": "m1-mosha",
+                    "label": "画法一（对话换字，设定铺底）· 墨砂（素）"
+                },
+                {
+                    "value": "m1-zhujian",
+                    "label": "画法一 · 朱笺（暖）"
+                },
+                {
+                    "value": "m1-songlan",
+                    "label": "画法一 · 松岚（冷）"
+                },
+                {
+                    "value": "m1-jiangjin",
+                    "label": "画法一 · 绛金（胆）"
+                },
+                {
+                    "value": "other",
+                    "label": "还要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "m2-xuanying"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t21-palette2-keep-both",
+            "type": "single",
+            "label": "另一种画法要不要留着？",
+            "options": [
+                {
+                    "value": "both",
+                    "label": "两种画法都留，A 弹层和设置里都能切（推荐）"
+                },
+                {
+                    "value": "only-chosen",
+                    "label": "只留我选定的那一种画法"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "both"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t21-palette2-presets",
+            "type": "multi",
+            "label": "内置预设留哪几套？（可多选）",
+            "options": [
+                {
+                    "value": "m2-xuanying",
+                    "label": "宣影（画法二·素）"
+                },
+                {
+                    "value": "m2-qingchuang",
+                    "label": "晴窗（画法二·暖）"
+                },
+                {
+                    "value": "m2-qinglan",
+                    "label": "青岚（画法二·冷）"
+                },
+                {
+                    "value": "m2-danxia",
+                    "label": "丹霞（画法二·胆）"
+                },
+                {
+                    "value": "m1-mosha",
+                    "label": "墨砂（画法一·素）"
+                },
+                {
+                    "value": "m1-zhujian",
+                    "label": "朱笺（画法一·暖）"
+                },
+                {
+                    "value": "m1-songlan",
+                    "label": "松岚（画法一·冷）"
+                },
+                {
+                    "value": "m1-jiangjin",
+                    "label": "绛金（画法一·胆）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T07:53:37.299Z"
+}
