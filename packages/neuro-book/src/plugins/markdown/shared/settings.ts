@@ -39,12 +39,14 @@ export const PALETTE_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
 const Hex = Type.String({pattern: "^#[0-9a-f]{6}$"});
 const slots = <Value,>(value: (slot: MarkSlot) => Value): Record<MarkSlot, Value> => Object.fromEntries(MARK_SLOTS.map((slot) => [slot, value(slot)])) as Record<MarkSlot, Value>;
 const ColorsSchema = Type.Object(slots(() => Hex), {additionalProperties: false});
+const Percent = Type.Integer({minimum: STRENGTH_MIN, maximum: STRENGTH_MAX});
+const StrengthPairSchema = Type.Object({speech: Percent, name: Percent}, {additionalProperties: false});
 const TweakSchema = Type.Object(slots(() => Type.Optional(Hex)), {additionalProperties: false});
 const SchemeId = Type.String({minLength: 1, maxLength: 40});
 /**
  * 浓淡的百分数。以前这两项存的是“轻”“标准”两个词：照旧收下，读的时候换成数（`strengthOf`），免得作者自己选过的“标准”在升级后被当成写错的值丢掉。
  */
-const Strength = Type.Union([Type.Integer({minimum: STRENGTH_MIN, maximum: STRENGTH_MAX}), Type.Literal("light"), Type.Literal("standard")]);
+const Strength = Type.Union([Percent, Type.Literal("light"), Type.Literal("standard")]);
 export const strengthOf = (value: Static<typeof Strength>): number => (value === "light" ? 100 : value === "standard" ? 120 : value);
 
 const CardPlaceSchema = Type.Union([Type.Literal("beside"), Type.Literal("right"), Type.Literal("left")]);
@@ -67,8 +69,8 @@ const PALETTE = {layers: ["user"], section: PALETTE_SECTION} as const;
 export const lookSettings = defineSettings(PLUGIN, {
     "marks.method": {...PALETTE, schema: MethodSchema, default: DEFAULT_LOOK.method, order: 10, choices: MARK_METHODS.map((value) => ({value}))},
     "marks.scheme": {...PALETTE, schema: SchemeId, default: DEFAULT_LOOK.scheme, order: 20},
-    "marks.colors": {...PALETTE, schema: Type.Record(SchemeId, Type.Object({light: Type.Optional(TweakSchema), dark: Type.Optional(TweakSchema)}, {additionalProperties: false})), default: {}, order: 30},
-    "marks.schemes": {...PALETTE, schema: Type.Array(Type.Object({id: SchemeId, name: Type.String({minLength: 1, maxLength: MAX_SCHEME_NAME * 2}), light: ColorsSchema, dark: ColorsSchema}, {additionalProperties: false}), {maxItems: MAX_OWN_SCHEMES}), default: [], order: 40},
+    "marks.colors": {...PALETTE, schema: Type.Record(SchemeId, Type.Object({light: Type.Optional(TweakSchema), dark: Type.Optional(TweakSchema), strength: Type.Optional(StrengthPairSchema)}, {additionalProperties: false})), default: {}, order: 30},
+    "marks.schemes": {...PALETTE, schema: Type.Array(Type.Object({id: SchemeId, name: Type.String({minLength: 1, maxLength: MAX_SCHEME_NAME * 2}), light: ColorsSchema, dark: ColorsSchema, strength: Type.Optional(StrengthPairSchema)}, {additionalProperties: false}), {maxItems: MAX_OWN_SCHEMES}), default: [], order: 40},
     "marks.ink": {...PALETTE, schema: Strength, default: DEFAULT_LOOK.speech, order: 50},
     "marks.wash": {...PALETTE, schema: Strength, default: DEFAULT_LOOK.name, order: 60},
     "marks.byKind": {...PALETTE, schema: Type.Boolean(), default: DEFAULT_LOOK.byKind, order: 70},

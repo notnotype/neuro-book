@@ -21,7 +21,13 @@ export const MARK_KINDS = ["person", "place", "organization", "thing"] as const;
 export const MARK_SLOTS = ["speechWash", "nameInk", "speechInk", "nameWash", ...MARK_KINDS] as const;
 export type MarkSlot = (typeof MARK_SLOTS)[number];
 export type MarkColors = Readonly<Record<MarkSlot, string>>;
-export type MarkTweaks = Readonly<Partial<Record<MarkSide, Readonly<Partial<Record<MarkSlot, string>>>>>>;
+/** 对话与设定名词各有多浓，百分数。 */
+export interface MarkStrength {
+    readonly speech: number;
+    readonly name: number;
+}
+/** 在一套配色上改过的颜色；`strength` 只在换走以后才有，记着离开时调到多浓，正在用的那一套看 `MarkLook` 的两个数。 */
+export type MarkTweaks = Readonly<Partial<Record<MarkSide, Readonly<Partial<Record<MarkSlot, string>>>>>> & {readonly strength?: MarkStrength};
 
 export interface MarkScheme {
     readonly id: string;
@@ -29,17 +35,19 @@ export interface MarkScheme {
     readonly name?: string;
     readonly light: MarkColors;
     readonly dark: MarkColors;
+    /** 存下时的浓淡；没有的（内置的）是 100。 */
+    readonly strength?: MarkStrength;
 }
 
 /** 设置里存着的全部外观。 */
 export interface MarkLook {
     readonly method: MarkMethod;
     readonly scheme: string;
-    /** 在哪套配色上改过哪几种颜色，按配色的 id 记：换走再换回来，改过的还在。 */
+    /** 在哪套配色上改过什么，按配色的 id 记：换走再换回来，改过的还在。 */
     readonly tweaks: Readonly<Record<string, MarkTweaks>>;
     /** 作者存下的几套。 */
     readonly own: ReadonlyArray<MarkScheme & {readonly name: string}>;
-    /** 浓淡，百分数。 */
+    /** 正在用的这一套的浓淡，百分数。 */
     readonly speech: number;
     readonly name: number;
     readonly byKind: boolean;
@@ -93,7 +101,14 @@ export const schemesOf = (look: MarkLook): ReadonlyArray<MarkScheme> => [...BUIL
 /** 指着的那一套不在了（删掉了、手改设置写错了）时退回缺省的。 */
 export const activeScheme = (look: MarkLook): MarkScheme => schemesOf(look).find(({id}) => id === look.scheme) ?? BUILTIN_SCHEMES[0]!;
 export const colorsOf = (look: MarkLook, side: MarkSide, scheme: MarkScheme = activeScheme(look)): MarkColors => ({...scheme[side], ...look.tweaks[scheme.id]?.[side]});
-export const isTweaked = (look: MarkLook, scheme: MarkScheme = activeScheme(look)): boolean => MARK_SIDES.some((side) => Object.keys(look.tweaks[scheme.id]?.[side] ?? {}).length > 0);
+const FULL: MarkStrength = {speech: 100, name: 100};
+/** 一套配色没调过时的浓淡：自己存的是存下时的那样，内置的是 100。 */
+export const strengthOfScheme = (scheme: MarkScheme): MarkStrength => scheme.strength ?? FULL;
+/** 一套配色此刻的浓淡：正在用的看设置里的两个数，别的看上次离开时调到哪。 */
+const strengthIn = (look: MarkLook, scheme: MarkScheme): MarkStrength => (scheme.id === activeScheme(look).id ? {speech: look.speech, name: look.name} : look.tweaks[scheme.id]?.strength ?? strengthOfScheme(scheme));
+const sameStrength = (a: MarkStrength, b: MarkStrength): boolean => a.speech === b.speech && a.name === b.name;
+/** 颜色或浓淡和这套配色本来的不一样。 */
+export const isTweaked = (look: MarkLook, scheme: MarkScheme = activeScheme(look)): boolean => MARK_SIDES.some((side) => Object.keys(look.tweaks[scheme.id]?.[side] ?? {}).length > 0) || !sameStrength(strengthIn(look, scheme), strengthOfScheme(scheme));
 /** 此刻的画法里，对话与设定名词各用哪个颜色。 */
 export const slotsOf = (method: MarkMethod): {readonly speech: MarkSlot; readonly name: MarkSlot} => (method === "speechWash" ? {speech: "speechWash", name: "nameInk"} : {speech: "speechInk", name: "nameWash"});
 /** 这个颜色此刻是不是当底色用。 */
@@ -120,14 +135,17 @@ const washAt = (percent: number, strength: number, max: number): string => `${St
  */
 export function markVars(look: MarkLook, side: MarkSide, scheme: MarkScheme = activeScheme(look), text = "var(--text-main)"): Readonly<Record<string, string>> {
     const colors = colorsOf(look, side, scheme);
+    const strength = strengthIn(look, scheme);
     const wash = WASH[side];
     const speechWash = look.method === "speechWash";
     const vars: Record<string, string> = {
         "--nb-mark-focus": String(REST[look.rest]),
         "--nb-mark-speech": colors.speechInk,
         "--nb-mark-speech-fill": colors.speechWash,
-        "--nb-mark-speech-amount": speechWash ? washAt(wash.speech, look.speech, wash.max) : "0%",
-        "--nb-mark-name-amount": speechWash ? "0%" : washAt(look.byKind ? wash.kind : wash.name, look.name, wash.max),
+        "--nb-mark-speech-amount": speechWash ? washAt(wash.speech, strength.speech, wash.max) : "0%",
+        "--nb-mark-name-amount": speechWash ? "0%" : washAt(look.byKind ? wash.kind : wash.name, strength.name, wash.max),
+        // 长章里从简画时，名字和对话在同一个元素上：对话铺着底就不能给名字圆角。
+        "--nb-mark-name-round": speechWash ? "0" : "1",
         "--nb-mark-quiet": QUIET[side],
         "--nb-mark-caution": formatColor(mix(colorOf(colors.nameInk), colorOf(QUIET[side]), 0.58)),
     };
@@ -135,10 +153,10 @@ export function markVars(look: MarkLook, side: MarkSide, scheme: MarkScheme = ac
         const kind = look.byKind && tone !== "name" ? colors[tone] : null;
         vars[`--nb-mark-${tone}`] = kind ?? colors.nameInk;
         vars[`--nb-mark-${tone}-fill`] = kind ?? colors.nameWash;
-        if (speechWash) vars[`--nb-mark-${tone}-text`] = inkAt(kind ?? colors.nameInk, look.name, text);
+        if (speechWash) vars[`--nb-mark-${tone}-text`] = inkAt(kind ?? colors.nameInk, strength.name, text);
     }
     if (speechWash) vars["--nb-mark-quote-text"] = `color-mix(in srgb, ${text} ${side === "light" ? "68%" : "72%"}, ${colors.speechWash})`;
-    else vars["--nb-mark-speech-text"] = inkAt(colors.speechInk, look.speech, text);
+    else vars["--nb-mark-speech-text"] = inkAt(colors.speechInk, strength.speech, text);
     return vars;
 }
 
@@ -170,11 +188,24 @@ export function withColor(look: MarkLook, side: MarkSide, slot: MarkSlot, hex: s
     return {tweaks: withTweaks(look, scheme.id, {...look.tweaks[scheme.id], [side]: next})};
 }
 
-/** 这套配色上改过的颜色全部还原。 */
-export const withoutTweaks = (look: MarkLook): Pick<MarkLook, "tweaks"> => ({tweaks: withTweaks(look, activeScheme(look).id, {})});
+/** 正在用的这套配色还原成本来的样子，颜色与浓淡一起。 */
+export const withoutTweaks = (look: MarkLook): Pick<MarkLook, "tweaks" | "speech" | "name"> => ({tweaks: withTweaks(look, activeScheme(look).id, {}), ...strengthOfScheme(activeScheme(look))});
+
+/**
+ * 换用另一套。浓淡跟着配色走：离开的那一套记下调到了哪，换到的那一套拿回自己的。配色不在单子里时按缺省的算，不写进去。
+ */
+export function switchScheme(look: MarkLook, id: string): Pick<MarkLook, "scheme" | "tweaks" | "speech" | "name"> {
+    const [from, to] = [activeScheme(look), activeScheme({...look, scheme: id})];
+    if (from.id === to.id) return {scheme: to.id, tweaks: look.tweaks, speech: look.speech, name: look.name};
+    const {strength: _left, ...colors} = look.tweaks[from.id] ?? {};
+    const now = strengthIn(look, from);
+    const tweaks = withTweaks(look, from.id, sameStrength(now, strengthOfScheme(from)) ? colors : {...colors, strength: now});
+    const {strength: _back, ...rest} = tweaks[to.id] ?? {};
+    return {scheme: to.id, tweaks: withTweaks({...look, tweaks}, to.id, rest), ...strengthIn(look, to)};
+}
 
 /** 空的不留：设置文件里只写真的改过的。 */
-function withTweaks(look: MarkLook, id: string, tweaks: MarkTweaks): MarkLook["tweaks"] {
+function withTweaks(look: Pick<MarkLook, "tweaks">, id: string, tweaks: MarkTweaks): MarkLook["tweaks"] {
     const {[id]: _old, ...others} = look.tweaks;
     const kept = Object.fromEntries(Object.entries(tweaks).filter(([, colors]) => Object.keys(colors).length > 0));
     return Object.keys(kept).length === 0 ? others : {...others, [id]: kept};
@@ -188,16 +219,17 @@ export function schemeNameProblem(name: string, taken: ReadonlyArray<string>): "
     return taken.includes(trimmed) ? "taken" : null;
 }
 
-/** 把此刻的颜色存成一套并换用它；原来那套上的改动撤掉。 */
+/** 把此刻的颜色与浓淡存成一套并换用它；原来那套上的改动撤掉。 */
 export function saveScheme(look: MarkLook, name: string): Pick<MarkLook, "own" | "scheme" | "tweaks"> {
     const used = new Set(schemesOf(look).map(({id}) => id));
     let number = look.own.length + 1;
     while (used.has(`own-${String(number)}`)) number += 1;
     const id = `own-${String(number)}`;
-    return {own: [...look.own, {id, name: name.trim(), light: colorsOf(look, "light"), dark: colorsOf(look, "dark")}], scheme: id, tweaks: withoutTweaks(look).tweaks};
+    return {own: [...look.own, {id, name: name.trim(), light: colorsOf(look, "light"), dark: colorsOf(look, "dark"), strength: {speech: look.speech, name: look.name}}], scheme: id, tweaks: withoutTweaks(look).tweaks};
 }
 
 /** 删掉自己存的一套；正在用的就是它时换回缺省的。 */
-export function deleteScheme(look: MarkLook, id: string): Pick<MarkLook, "own" | "scheme" | "tweaks"> {
-    return {own: look.own.filter((scheme) => scheme.id !== id), scheme: look.scheme === id ? DEFAULT_LOOK.scheme : look.scheme, tweaks: withTweaks(look, id, {})};
+export function deleteScheme(look: MarkLook, id: string): Pick<MarkLook, "own" | "scheme" | "tweaks" | "speech" | "name"> {
+    const next = look.scheme === id ? switchScheme(look, DEFAULT_LOOK.scheme) : {scheme: look.scheme, tweaks: look.tweaks, speech: look.speech, name: look.name};
+    return {...next, own: look.own.filter((scheme) => scheme.id !== id), tweaks: withTweaks(next, id, {})};
 }

@@ -125,6 +125,27 @@ it("存成一套：没写名字、重名不让存；存下就换用它，改动�
     expect(page.user()).toEqual({});
 });
 
+it("存成一套连浓淡一起记：换到朱批回到 100%，换回来又是存下时的；拖过以后“还原”回到存下时的", async () => {
+    const page = await open({user: {values: {[key("marks.ink")]: 130}}});
+    const strengths = (): string[] => page.wrapper.findAll("[data-mark-row=\"speech\"] output, [data-mark-row=\"name\"] output").map((item) => item.text());
+    await page.click("[data-mark-save]");
+    const input = document.querySelector<HTMLInputElement>("[data-mark-save-form] input")!;
+    input.value = "浓墨";
+    input.dispatchEvent(new Event("input", {bubbles: true}));
+    document.querySelector<HTMLFormElement>("[data-mark-save-form]")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+    await flushPromises();
+    expect([page.using(), strengths()]).toEqual(["浓墨", ["130%", "100%"]]);
+    await page.click("[data-mark-card=\"cinnabar\"]");
+    expect([page.using(), strengths(), page.user()[key("marks.ink")]]).toEqual(["朱批", ["100%", "100%"], undefined]);
+    await page.click("[data-mark-card=\"own-1\"]");
+    expect([page.using(), strengths(), page.wrapper.find("[data-mark-restore]").exists()]).toEqual(["浓墨", ["130%", "100%"], false]);
+    page.wrapper.get("[data-mark-row=\"speech\"] [role='slider']").element.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}));
+    await flushPromises();
+    expect([page.using(), strengths()[0]]).toEqual(["浓墨（改过）", "135%"]);
+    await page.click("[data-mark-row=\"speech\"] [data-mark-restore]");
+    expect([page.using(), strengths()[0]]).toEqual(["浓墨", "130%"]);
+});
+
 it("老设置里的“标准”照样读；改得看不清时在那一行写明", async () => {
     const page = await open({user: {values: {[key("marks.wash")]: "standard", [key("marks.colors")]: {cinnabar: {light: {nameInk: "#e9b7ae"}}}}}});
     expect(page.wrapper.get("[data-mark-row=\"name\"] output").text()).toBe("120%");

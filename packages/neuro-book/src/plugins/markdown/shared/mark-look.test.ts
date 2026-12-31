@@ -4,7 +4,7 @@ import {describe, expect, it} from "bun:test";
 
 import {luminance, parseColor, toOklch} from "nbook/ui/theme/color";
 
-import {activeScheme, BUILTIN_SCHEMES, colorsOf, DEFAULT_LOOK, deleteScheme, isReadable, isTweaked, MARK_KINDS, MARK_METHODS, MARK_SIDES, MARK_SLOTS, markStyleText, markVars, saveScheme, schemeNameProblem, withColor, withoutTweaks} from "./mark-look";
+import {activeScheme, BUILTIN_SCHEMES, colorsOf, DEFAULT_LOOK, deleteScheme, isReadable, isTweaked, MARK_KINDS, MARK_METHODS, MARK_SIDES, MARK_SLOTS, markStyleText, markVars, saveScheme, schemeNameProblem, switchScheme, withColor, withoutTweaks} from "./mark-look";
 import type {MarkLook} from "./mark-look";
 
 const look = (change: Partial<MarkLook> = {}): MarkLook => ({...DEFAULT_LOOK, ...change});
@@ -82,6 +82,28 @@ describe("自己存的配色", () => {
         expect([activeScheme(saved).name, saved.tweaks]).toEqual(["旧信纸", {}]);
         expect(colorsOf(saved, "dark").speechWash).toBe("#445566");
         expect(colorsOf(saved, "light")).toEqual(colorsOf(look(), "light"));
+    });
+
+    it("浓淡跟着配色走：存下时记住，换走再换回来还是那么浓；在哪一套上调过也各记各的", () => {
+        const plain = look({speech: 120, name: 80});
+        const saved = look({...plain, ...saveScheme(plain, "旧信纸")});
+        const strength = ({speech, name}: MarkLook): number[] => [speech, name];
+        expect([strength(saved), isTweaked(saved)]).toEqual([[120, 80], false]);
+        // 原来那套上的改动连浓淡一起撤掉。
+        const cinnabar = look({...saved, ...switchScheme(saved, "cinnabar")});
+        expect([cinnabar.scheme, strength(cinnabar), cinnabar.tweaks]).toEqual(["cinnabar", [100, 100], {}]);
+        const back = look({...cinnabar, ...switchScheme({...cinnabar, speech: 65}, saved.scheme)});
+        expect([strength(back), isTweaked(back), isTweaked(back, BUILTIN_SCHEMES[0]!)]).toEqual([[120, 80], false, true]);
+        expect(strength(look({...back, ...switchScheme(back, "cinnabar")}))).toEqual([65, 100]);
+        // 别的配色的小样按它自己的浓淡画；没换用以前就看得出。
+        expect(markVars(cinnabar, "light", saved.own[0])["--nb-mark-speech-amount"]).toBe("22.8%");
+
+        const dragged = look({...back, speech: 90});
+        expect(isTweaked(dragged)).toBe(true);
+        expect(strength(look({...dragged, ...withoutTweaks(dragged)}))).toEqual([120, 80]);
+        expect(strength(look({...dragged, ...deleteScheme(dragged, dragged.scheme)}))).toEqual([65, 100]);
+        // 以前存下的没有浓淡：按 100 算。
+        expect(strength(look(switchScheme(look({own: [{...saved.own[0]!, strength: undefined}], speech: 130}), saved.scheme)))).toEqual([100, 100]);
     });
 
     it("删掉正在用的换回缺省；删掉以后编号不和留着的撞", () => {

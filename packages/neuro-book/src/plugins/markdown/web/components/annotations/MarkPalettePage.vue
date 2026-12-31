@@ -15,7 +15,7 @@ import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import {usePageDark} from "nbook/ui/theme/use-page-dark";
 
 import type zhCN from "../../../locales/zh-CN.json";
-import {activeScheme, BUILTIN_SCHEMES, colorsOf, deleteScheme, isReadable, isTweaked, MARK_KINDS, MARK_METHODS, MARK_RESTS, markVars, MAX_OWN_SCHEMES, MAX_SCHEME_NAME, PAPER, saveScheme, schemeNameProblem, schemesOf, slotsOf, STRENGTH_MAX, STRENGTH_MIN, STRENGTH_STEP, withColor, withoutTweaks} from "../../../shared/mark-look";
+import {activeScheme, BUILTIN_SCHEMES, colorsOf, deleteScheme, isReadable, isTweaked, MARK_KINDS, MARK_METHODS, MARK_RESTS, markVars, MAX_OWN_SCHEMES, MAX_SCHEME_NAME, PAPER, saveScheme, schemeNameProblem, schemesOf, slotsOf, STRENGTH_MAX, STRENGTH_MIN, STRENGTH_STEP, strengthOfScheme, switchScheme, withColor, withoutTweaks} from "../../../shared/mark-look";
 import type {MarkRest, MarkScheme, MarkSide, MarkSlot} from "../../../shared/mark-look";
 import {lookSettings} from "../../../shared/settings";
 import {createMarkLookPort} from "../../parts/annotations/look-port";
@@ -83,20 +83,21 @@ interface ColorRow {
     readonly changed: boolean;
     readonly readable: boolean;
 }
+/** 这套配色本来的浓淡：还原时回到它。 */
+const original = computed(() => strengthOfScheme(active.value));
 const isChanged = (slot: MarkSlot): boolean => look.value.tweaks[active.value.id]?.[side.value]?.[slot] !== undefined;
 const rows = computed(() => (["speech", "name"] as const).map((key): ColorRow => {
     const slot = key === "name" && look.value.byKind ? null : slots.value[key];
-    return {key, title: t(`palette.row.${key}`), sample: t(`palette.sample.${key}`), slot, strength: look.value[key], changed: look.value[key] !== 100 || (slot !== null && isChanged(slot)), readable: slot === null || isReadable(look.value, side.value, slot)};
+    return {key, title: t(`palette.row.${key}`), sample: t(`palette.sample.${key}`), slot, strength: look.value[key], changed: look.value[key] !== original.value[key] || (slot !== null && isChanged(slot)), readable: slot === null || isReadable(look.value, side.value, slot)};
 }));
 const kindRows = computed(() => MARK_KINDS.map((key): ColorRow => ({key, title: t(`palette.row.${key}`), sample: t(`palette.sample.${key}`), slot: key, strength: null, changed: isChanged(key), readable: isReadable(look.value, side.value, key)})));
 const hexOf = (slot: MarkSlot): string => colorsOf(look.value, side.value)[slot];
-const anyChanged = computed(() => tweaked.value || look.value.speech !== 100 || look.value.name !== 100);
 
 function restoreRow(row: ColorRow): void {
     const color = row.slot === null ? {} : withColor(look.value, side.value, row.slot, null);
-    void write({...color, ...(row.key === "speech" ? {speech: 100} : row.key === "name" ? {name: 100} : {})}, row.title);
+    void write({...color, ...(row.key === "speech" ? {speech: original.value.speech} : row.key === "name" ? {name: original.value.name} : {})}, row.title);
 }
-const restoreAll = (): void => void write({...withoutTweaks(look.value), speech: 100, name: 100}, t("palette.colors"));
+const restoreAll = (): void => void write(withoutTweaks(look.value), t("palette.colors"));
 const drag = (row: ColorRow, value: number | number[]): void => access.preview(row.key === "speech" ? {speech: value as number} : {name: value as number});
 const drop = (row: ColorRow, value: number | number[]): void => void write(row.key === "speech" ? {speech: value as number} : {name: value as number}, row.title);
 
@@ -206,12 +207,12 @@ const PARAGRAPHS = ["here", "rest"] as const;
         </SettingsGroup>
 
         <SettingsGroup :title="t('palette.schemes.title')" bare>
-            <MarkCards class="mark-palette__cards" :cards="schemes" :selected="active.id" :label="t('palette.schemes.title')" :paper="paper" :disabled="locked" data-mark-schemes @select="(id) => write({scheme: id}, t('palette.schemes.title'))" @remove="askRemove" />
+            <MarkCards class="mark-palette__cards" :cards="schemes" :selected="active.id" :label="t('palette.schemes.title')" :paper="paper" :disabled="locked" data-mark-schemes @select="(id) => write(switchScheme(look, id), t('palette.schemes.title'))" @remove="askRemove" />
         </SettingsGroup>
 
         <SettingsGroup :title="t('palette.colors')">
             <template #actions>
-                <Button v-if="anyChanged" size="sm" variant="ghost" :disabled="locked" data-mark-restore-all @click="restoreAll">{{ t("palette.restoreTo", {name: nameOf(active)}) }}</Button>
+                <Button v-if="tweaked" size="sm" variant="ghost" :disabled="locked" data-mark-restore-all @click="restoreAll">{{ t("palette.restoreTo", {name: nameOf(active)}) }}</Button>
             </template>
             <div v-for="row in rows" :key="row.key" class="mark-palette__row" :data-mark-row="row.key">
                 <span class="mark-palette__name-cell">

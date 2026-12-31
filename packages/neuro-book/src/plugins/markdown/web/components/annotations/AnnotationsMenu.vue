@@ -10,7 +10,7 @@ import LineCharsInput from "nbook/ui/LineCharsInput.vue";
 import {usePageDark} from "nbook/ui/theme/use-page-dark";
 
 import type zhCN from "../../../locales/zh-CN.json";
-import {activeScheme, isTweaked, MARK_METHODS, markVars, schemesOf, STRENGTH_MAX, STRENGTH_MIN, STRENGTH_STEP, withoutTweaks} from "../../../shared/mark-look";
+import {activeScheme, isTweaked, MARK_METHODS, markVars, schemesOf, STRENGTH_MAX, STRENGTH_MIN, STRENGTH_STEP, switchScheme, withoutTweaks} from "../../../shared/mark-look";
 import type {MarkLook, MarkScheme} from "../../../shared/mark-look";
 import type {LookChange} from "../../parts/annotations/look-port";
 import type {AnnotationRow, AnnotationTabState} from "../../parts/annotations/useAnnotations";
@@ -121,7 +121,7 @@ function leave(action: () => void): void {
                     <span>{{ t("palette.schemes.title") }}</span>
                     <button v-if="isTweaked(look)" type="button" class="annotations-menu__link nb-ui-focus-ring-inset" data-mark-restore @click="emit('look', withoutTweaks(look))">{{ t("palette.restoreTo", {name: nameOf(activeScheme(look))}) }}</button>
                 </div>
-                <MarkCards compact :cards="schemes" :selected="activeScheme(look).id" :label="t('palette.schemes.title')" data-mark-schemes @select="(id) => emit('look', {scheme: id})" />
+                <MarkCards compact :cards="schemes" :selected="activeScheme(look).id" :label="t('palette.schemes.title')" data-mark-schemes @select="(id) => emit('look', switchScheme(look, id))" />
                 <div class="annotations-menu__setting" data-mark-strength>
                     <span>{{ t("palette.strength") }}</span>
                     <span class="annotations-menu__slider"><Slider :model-value="strength" :min="STRENGTH_MIN" :max="STRENGTH_MAX" :step="STRENGTH_STEP" :marks="[100]" :aria-label="t('palette.strength')" @update:model-value="(value) => emit('lookPreview', both(value))" @value-commit="(value) => emit('look', both(value))" /></span>
@@ -293,6 +293,8 @@ function leave(action: () => void): void {
     align-items: center;
     gap: 10px;
     height: 40px;
+    /* 上面几组管标记，这一行管版面：隔开一点。 */
+    margin-top: 6px;
     padding-inline: 11px;
     font-size: 13px;
 }
