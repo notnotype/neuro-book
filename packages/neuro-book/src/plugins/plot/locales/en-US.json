@@ -486,6 +486,7 @@
             "goneOne": "The draft no longer mentions this",
             "goneMany": "The draft no longer mentions these",
             "shoulderWorking": "Splitting…",
+            "shoulderChanged": "Changed",
             "runHeading": "Draft of {{chapter}}",
             "runBeats": "{{count}} beats",
             "runTook": "Took {{time}}",

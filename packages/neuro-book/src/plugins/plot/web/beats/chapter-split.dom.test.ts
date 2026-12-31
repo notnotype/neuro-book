@@ -423,12 +423,16 @@ it("看着节拍时粗纲有了新内容：底栏当场给“更新节拍”", a
     stand.ready(pay(ids));
     await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
     await waitUntil("说拆了几条", () => shown.wrapper.find("[data-cheat-split-done]").exists());
+    expect(shown.wrapper.find("[data-cheat-back-badge]").exists()).toBe(false);
     clock.advance(60_000);
     drafts.edit(CHAPTER, {text: `${DRAFT}。月亮升起来了`});
     await dockSays("粗纲有新内容");
     expect(leaf(shown)).toBe("items");
+    const badge = () => shown.wrapper.find('[data-cheat-turn="draft"] [data-cheat-back-badge]');
+    expect(badge().text()).toBe("有新改动");
     await click('[data-cheat-split="split"]');
     await waitUntil("又开始了", () => stand.started.length === 2);
+    await waitUntil("拆着就不带小标", () => !badge().exists());
 });
 
 it("自己记过节拍、没拆过的章：看着节拍时不催着拆", async () => {

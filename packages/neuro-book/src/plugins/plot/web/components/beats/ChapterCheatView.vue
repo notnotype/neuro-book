@@ -530,7 +530,7 @@ const headAt = computed(() => {
                             <div v-show="shown === 'write'" class="ccv-pane">
                                 <div class="ccv-stack">
                                     <Transition :css="false" v-bind="ROW_MOTION">
-                                        <ChapterSheetBack v-if="back !== null" :icon="back.icon" :label="back.label" :preview="back.preview" :hint="back.hint" :face="`${chapter.id}:${back.turn}:${back.away}`" :from="backFrom" :detach="back.away ? undefined : backDetach(back.turn)" :data-cheat-turn="back.away ? 'stack' : back.turn" :data-returning="back.away && back.turn === 'items' && props.places?.returning === 'beats' ? '' : undefined" @turn="onBack" />
+                                        <ChapterSheetBack v-if="back !== null" :icon="back.icon" :label="back.label" :preview="back.preview" :badge="back.turn === 'draft' && splitPanel.outdated.value && !live.splitting.value ? text('cheat.split.shoulderChanged') : null" :hint="back.hint" :face="`${chapter.id}:${back.turn}:${back.away}`" :from="backFrom" :detach="back.away ? undefined : backDetach(back.turn)" :data-cheat-turn="back.away ? 'stack' : back.turn" :data-returning="back.away && back.turn === 'items' && props.places?.returning === 'beats' ? '' : undefined" @turn="onBack" />
                                     </Transition>
                                     <!-- 两张都单独摆着：原处各留一行。 -->
                                     <template v-if="leaf === null"><button type="button" class="ccv-away nb-ui-focus-ring" data-cheat-turn="stack" @click="props.draftPlace?.arrange('stacked')"><b>{{ text("cheat.draft") }}</b><span>{{ text("cheat.draftAway") }}</span></button><ChapterCardAway card="beats" /></template>

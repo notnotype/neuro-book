@@ -486,6 +486,7 @@
             "goneOne": "粗纲里没再提这件事",
             "goneMany": "粗纲里没再提这几件事",
             "shoulderWorking": "正在拆…",
+            "shoulderChanged": "有新改动",
             "runHeading": "{{chapter}}的粗纲",
             "runBeats": "拆出 {{count}} 条",
             "runTook": "用了 {{time}}",

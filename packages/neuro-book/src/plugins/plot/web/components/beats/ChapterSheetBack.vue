@@ -10,6 +10,8 @@ const props = defineProps<{
     label: string;
     /** 里面有什么，一行。 */
     preview: string;
+    /** 里面有还没处理的，写在右端：几个字。 */
+    badge?: string | null;
     /** 变了就是换了另一张；里面的字改了不算。 */
     face: string;
     hint: string;
@@ -29,6 +31,7 @@ const emit = defineEmits<{turn: []}>();
                     <span class="csb-icon" :class="props.icon" aria-hidden="true" />
                     <span class="csb-label">{{ props.label }}</span>
                     <span class="csb-preview">{{ props.preview }}</span>
+                    <Transition name="cp-pop"><span v-if="props.badge" class="csb-badge" data-cheat-back-badge><i aria-hidden="true" />{{ props.badge }}</span></Transition>
                 </span>
             </Transition>
         </span>
@@ -134,6 +137,27 @@ const emit = defineEmits<{turn: []}>();
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.csb-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--status-warning) 13%, transparent);
+    color: var(--status-warning);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+}
+
+.csb-badge i {
+    width: 5.5px;
+    height: 5.5px;
+    border-radius: 50%;
+    background: var(--status-warning);
 }
 
 .csb-pull {
