@@ -1773,7 +1773,7 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
     const RAW_BEAT = "旅人其实是勇者，他在门洞里认出了卫兵";
     /** 简报给写手的是过了保密的细纲，另带没过保密的节拍原话。 */
     const plotBrief: PlotPipelineBriefPort = {
-        fetchPipelineBrief: async ({outline}) => ({text: `## 细纲\n${outline ?? "旅人在门洞里认出了卫兵（注释：别写穿身份）"}`, invariants: [], beats: [{id: "beat-1", text: RAW_BEAT}]}),
+        fetchPipelineBrief: async ({outline, title}) => ({text: `章名：${title ?? "（没给）"}\n### 这一场的秘密\n守住：旅人的来历\n## 细纲\n${outline ?? "旅人在门洞里认出了卫兵（注释：别写穿身份）"}`, invariants: [{id: "s", kind: "secrecy_gate", statement: "守住：旅人的来历"}], beats: [{id: "beat-1", text: RAW_BEAT}]}),
     };
 
     /** 写出这些字以后一直等到被停下。 */
@@ -1828,6 +1828,9 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         // 现算的细纲带着注释给写手；没有大纲可传，也不带节拍作用。
         expect(w.prompt()).toContain("别写穿身份");
         expect(w.prompt()).not.toContain("BEAT_ROLE");
+        expect(w.prompt()).toContain("章名：雪夜");
+        // 秘密只讲一遍，不在“不可违背”里再列一次。
+        expect(w.prompt().split("旅人的来历")).toHaveLength(2);
         expect(await w.accept(first)).toMatchObject({ok: true, value: {cut: true, placement: "append"}});
         expect(await w.text()).toBe("---\ntitle: 雪夜\n---\n\n雪落了一夜。\n\n旅人停在门洞里，抬头看见\n");
 

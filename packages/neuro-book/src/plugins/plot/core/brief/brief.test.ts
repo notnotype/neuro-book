@@ -795,6 +795,35 @@ describe("plot.brief（审查补二）：线、冲突写名字、已删除的条
 });
 
 describe("composePipelineBrief：敏捷写作管线无自陈投影与已遮挡 ChapterInvariant[]", () => {
+    test("开头写章名与视角，没有的不写；没定视角时不拿它限制心理描写；秘密一段说清是要守住的、名字就是真相的只写一遍", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const [guard, hero] = [w.person("卫兵"), w.person("勇者")];
+        const trait = w.point("勇者手背有疤", hero, {保密: "secret"});
+        w.change(chapter("ch2"), {patches: [addRow(hero, trait, {程度: "knows"})]});
+        const cast = [{who: guard, role: "present" as const}, {who: hero, role: "present" as const}];
+        w.change(chapter("ch4"), {kind: "plan", text: "卫兵盘问勇者", cast});
+        const input = {view: w.view(), chapter: "ch4", targetWords: 2000, pluginVersion: "test", digest} as const;
+        const compose = (more: Partial<Parameters<typeof composePipelineBrief>[0]> = {}) => {
+            const result = composePipelineBrief({...input, ...more});
+            if (typeof result === "string") throw new Error(result);
+            return result;
+        };
+        const plain = compose();
+        expect(plain.text).not.toContain(`## ${fixed.TITLES.chapter}`);
+        expect(plain.text).toContain(fixed.PEOPLE_HEADER_NO_POV);
+        expect(plain.text).not.toContain("非视角人物");
+        expect(plain.text).toContain(`### ${fixed.BRIEF_PARTS.secrets}\n${fixed.SECRETS_HEADER}\n`);
+        expect(plain.text).not.toContain("真相：勇者手背有疤");
+        expect(plain.text).toContain("勇者手背有疤\n写手知道；知道的：勇者");
+        const secrets = plain.invariants.filter((inv) => inv.kind === "secrecy_gate");
+        expect(secrets).toHaveLength(1);
+        expect(secrets[0]!.statement).not.toContain(fixed.SECRETS_HEADER);
+
+        const named = compose({title: "城门夜查", instruction: instruction("ch4", {pov: {kind: "entry", id: guard}, povMode: "limited"})});
+        expect(named.text.startsWith(`## ${fixed.TITLES.chapter}\n章名：城门夜查\n视角人物：卫兵\n视角方式：有限视角\n`)).toBe(true);
+        expect(named.text).toContain(fixed.PEOPLE_HEADER);
+    });
+
     test("剥离三栏自陈与重复指示/目标字数段，并在同一 Gate 遮挡下导出称谓禁直呼、绝密遮挡、结尾锚点与禁写话题不变量", () => {
         const w = new PlotWorld(CHAPTERS);
         const [guard, hero, butler] = [w.person("卫兵"), w.person("勇者"), w.person("管家")];

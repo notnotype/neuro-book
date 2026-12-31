@@ -70,7 +70,7 @@ describe("细纲页写正文", () => {
         await waitUntil("在审", () => line() === "reviewing");
         venue.state.value = {...STATE, phase: "ready", text: "雨停了。"};
         await waitUntil("写好了", () => line() === "ready" && !button().exists());
-        venue.state.value = {...STATE, phase: "ready", failure: {text: {kind: "text", ns: "nbook.plot", key: "cheat.write.failed"}, settings: null}};
+        venue.state.value = {...STATE, phase: "ready", failure: {text: {kind: "text", ns: "nbook.plot", key: "cheat.write.failed"}, settings: null, copy: false}};
         await waitUntil("没写成", () => line() === "failed");
 
         venue.state.value = null;

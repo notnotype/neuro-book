@@ -2098,8 +2098,10 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
     });
 
     it("换掉整章的稿收下以后、新正文读进来之前不收键入，读进来以后照常能打；没收成立刻放开", async () => {
-        const venue = desk({...WRITTEN, replaces: true});
+        const venue = desk(WRITTEN);
         const {editor, memory} = await lay("甲\n", venue);
+        venue.state.value = {...WRITTEN, id: "run-2", replaces: true};
+        await waitUntil("只写在框里", () => box()?.querySelector("[data-chapter-draft-read]") != null);
         const swallowed = (): boolean => !editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", {key: "x", bubbles: true, cancelable: true}));
         const during: boolean[] = [];
         venue.accepting.run = async () => {
@@ -2132,6 +2134,25 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         expect(placeholder()).toBe("再说一句，接着改");
         venue.state.value = {...WRITTEN, text: "", failure: {...failure, copy: false}};
         await waitUntil("占位", () => placeholder() === "想补一句要求就写在这里");
+    });
+
+    it("行内改稿没定时：底下留一条，说写到哪了、点得到停下，写好了说先定这一处；行内的框往上让，定完那一条收走、整章的框回来", async () => {
+        const venue = desk({...WRITTEN, phase: "writing"});
+        const {editor} = await lay("甲\n", venue);
+        const strip = (): HTMLElement | null => document.querySelector("[data-chapter-draft-strip]");
+        expect(strip()).toBeNull();
+        editor.commands.setTextSelection({from: 1, to: 2});
+        editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", {key: "j", code: "KeyJ", ctrlKey: true, bubbles: true, cancelable: true}));
+        await waitUntil("行内的框开了", () => document.querySelector(".markdown-inline-ai__card") !== null);
+        await waitUntil("那一条", () => strip()?.textContent?.includes("正在写整章") === true);
+        expect(box()).toBeNull();
+        strip()!.querySelector<HTMLElement>("[data-chapter-draft-strip-stop]")!.click();
+        expect(venue.calls).toEqual(["stop"]);
+        venue.state.value = WRITTEN;
+        await waitUntil("写好了", () => strip()?.textContent?.includes("先定好这一处") === true);
+        expect(strip()!.querySelector("button")).toBeNull();
+        document.querySelector(".markdown-inline-ai__card textarea")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await waitUntil("整章的框回来", () => box() !== null && strip() === null);
     });
 
     it("文件在别处删掉或改名：画着的稿从旧稿纸上收掉，不留在那里", async () => {

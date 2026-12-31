@@ -106,6 +106,7 @@ export interface PlotPipelineBriefPort {
     fetchPipelineBrief(input: {
         readonly project: string;
         readonly chapter: string;
+        readonly title?: string;
         /** 不给时从节拍现算，带作者的注释。 */
         readonly outline?: string;
         readonly targetWords: number;
@@ -458,6 +459,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         // 精修的是同一稿，放的地方跟着它。
         const source = await this.options.workflow.get(input.sourceRunId);
         const landing = source.ok ? boundLanding(source.value.input) : boundLanding(null);
+        if (source.ok && source.value.summary.project !== null) await this.#clearStuck(source.value.summary.project, input.chapterId, undefined);
 
         // 仅写入轻量来源快照引用，不在运行入参或步骤入参中内联拷贝整章正文。
         const started = await this.options.workflow.start({
@@ -826,12 +828,14 @@ export class WritingPipelineCore implements WritingPipelineService {
             chapterId: input.chapterId,
             renderTarget: input.contractOverrides?.renderTarget,
         });
+        const title = chapterNameOf(input.chapterPath);
         const plotBrief =
             this.options.plotBrief === null
                 ? null
                 : await this.options.plotBrief.fetchPipelineBrief({
                     project: projectId,
                     chapter: input.chapterId,
+                    ...(title === undefined ? {} : {title}),
                     ...(input.outline === undefined ? {} : {outline: input.outline}),
                     targetWords: input.targetWords,
                 });

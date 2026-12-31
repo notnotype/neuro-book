@@ -96,11 +96,11 @@ export const writingBackendPlugin: PluginDefinition = {
                 ]);
 
                 const plotBrief: PlotPipelineBriefPort = {
-                    fetchPipelineBrief: async ({project, chapter, outline, targetWords}) => {
+                    fetchPipelineBrief: async ({project, chapter, title, outline, targetWords}) => {
                         const res = await context.remote
                             .use(plotWorldContract)
                             .at({project})
-                            .pipelineBrief({chapter, ...(outline === undefined ? {} : {outline}), targetWords});
+                            .pipelineBrief({chapter, ...(title === undefined ? {} : {title}), ...(outline === undefined ? {} : {outline}), targetWords});
                         if (!res.ok || res.value === null || typeof res.value !== "object") return null;
                         const payload = res.value as {text?: unknown; invariants?: unknown; beats?: unknown};
                         if (typeof payload.text !== "string") return null;
