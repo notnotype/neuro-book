@@ -16,6 +16,7 @@ import {join} from "node:path";
 import type {ModelPort} from "@notnotype/nb-harness/kernel/contracts";
 import {Value} from "typebox/value";
 
+import {baselineOf} from "nbook/plugins/files/shared/contracts";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {PipelineInvariant} from "nbook/plugins/plot/shared/contracts";
 import {FlowError} from "nbook/plugins/workflow/shared/contracts";
@@ -65,7 +66,7 @@ import type {
     WritingToolReceipt,
 } from "../shared/contracts";
 import {buildParagraphSpans, evaluateDeterministicHardGate} from "../shared/hard-gate";
-import {cutSnapshotId, draftMarkdown, draftPresent, draftProbes, draftTail, landDraft, splitChapter, stopsAt} from "../shared/landing";
+import {cutSnapshotId, draftKnown, draftLeft, draftMarkdown, draftProbes, draftTail, landDraft, splitChapter, stopsAt} from "../shared/landing";
 import {
     applyWindowPatchesReverse,
     buildAuthoritativeReviewVerdict,
@@ -74,7 +75,9 @@ import {
     verifyWindowKeepSpans,
 } from "../shared/patcher";
 import type {AcceptedWindowPatch, RawRulerOutput, TuneWindow} from "../shared/patcher";
+import {chapterFile, namesChapter} from "./chapter-file";
 import {WritingCommitStore} from "./commit-store";
+import type {StoredCommit, WritingIntent} from "./commit-store";
 import {readNarrowWritingAssets} from "./context-reader";
 import type {AiWritingNote} from "./context-reader";
 import {
@@ -241,6 +244,9 @@ export class WritingPipelineCore implements WritingPipelineService {
     readonly #acceptedListeners = new Set<(receipt: DraftCommittedReceipt) => void>();
     /** 一章同时只收一稿：后来的等前一个写完、记完，再看还要不要写。 */
     readonly #committing = new Map<string, Promise<unknown>>();
+    /** 正在写文件的运行：它们的意图还没结，不算断了。 */
+    readonly #landing = new Set<string>();
+    readonly #recovering = new Map<string, Promise<void>>();
 
     constructor(private readonly options: WritingPipelineCoreOptions) {
         const dbPath = options.stateRoot === undefined ? null : join(options.stateRoot, "writing", "commits.sqlite");
@@ -282,20 +288,64 @@ export class WritingPipelineCore implements WritingPipelineService {
     async acceptedDrafts(project: string, options: {readonly since?: number} = {}): Promise<WritingOutcome<readonly DraftCommittedReceipt[]>> {
         const resolved = await this.#resolveProjectId(project);
         if (!resolved.ok) return resolved;
+        await this.recover(resolved.value);
         return okWriting(this.#commitStore.commits(resolved.value).filter((item) => item.at > (options.since ?? -Infinity)).map((item) => item.receipt));
     }
 
     /** 这一章此刻的正文；没有文件服务或没有这个文件时为空串。 */
-    async #bodyOf(projectId: string, path: string): Promise<string> {
-        const found = await this.options.files?.read(`projects://${projectId}/${path}`);
+    async #bodyOf(projectId: string, chapterId: string, known: string): Promise<string> {
+        const {files} = this.options;
+        const path = files === null ? null : await chapterFile(files, projectId, chapterId, [known]);
+        const found = path === null ? null : await files!.read(`projects://${projectId}/${path}`);
         return found?.ok === true ? splitChapter(decode(found.value.bytes)).body : "";
+    }
+
+    /**
+     * 上一次写文件写到一半断了（断电、进程没了）的，看文件里有没有那一稿：有就补上收下的记录，没有就当没写过。每部作品开头做一次，赶在窗口
+     * 打开、作者接着改之前；同一次运行再收下时也先做。
+     */
+    async recover(projectId: string): Promise<void> {
+        const running = this.#recovering.get(projectId) ?? this.#recoverAll(projectId).finally(() => this.#recovering.delete(projectId));
+        this.#recovering.set(projectId, running);
+        await running;
+    }
+
+    async #recoverAll(projectId: string): Promise<void> {
+        const {files} = this.options;
+        if (files === null) return;
+        for (const intent of this.#commitStore.intents(projectId)) {
+            const {receipt} = intent.commit;
+            // 正在写的那一次不算断了。
+            if (this.#landing.has(receipt.runId)) continue;
+            const path = await chapterFile(files, projectId, receipt.chapterId, [receipt.chapterPath]);
+            const found = path === null ? null : await files.read(`projects://${projectId}/${path}`);
+            if (found?.ok === false && found.code !== "not-found") continue;
+            if (found?.ok === true && await this.#landedAs(intent, found.value)) this.#record(projectId, {...intent.commit, receipt: {...receipt, chapterPath: path!}});
+            else this.#commitStore.forget(receipt.runId);
+        }
+    }
+
+    async #landedAs({commit, beforeHash, beforeBody}: WritingIntent, now: {readonly bytes: Uint8Array; readonly baseline: {readonly hash: string}}): Promise<boolean> {
+        const {hash} = now.baseline;
+        if (hash === commit.receipt.savedBytesHash) return true;
+        if (hash === beforeHash) return false;
+        // 之后又被改过，两个哈希都对不上：看这一稿带来的句子还有没有。
+        const loaded = await this.inspectSnapshot(commit.receipt.project, commit.receipt.runId, commit.receipt.snapshotId);
+        return loaded.ok && draftLeft(loaded.value.snapshot.text, splitChapter(decode(now.bytes)).body, beforeBody) !== "none";
+    }
+
+    /** 收下的这一条算数了：记下来，告诉订阅者。 */
+    #record(projectId: string, commit: StoredCommit): void {
+        this.#commitStore.save(commit);
+        for (const listener of this.#settledListeners) listener(projectId);
+        for (const listener of this.#acceptedListeners) listener(commit.receipt);
     }
 
     /**
      * 稿子放在哪。接在后面时，正文还停在上一稿断掉的那一句，就接在同一段里，从断的地方往下写。
      */
     async #landingFor(projectId: string, chapterId: string, path: string, wanted: DraftPlacement | undefined): Promise<{readonly placement: DraftPlacement; readonly join: DraftJoin}> {
-        const body = await this.#bodyOf(projectId, path);
+        const body = await this.#bodyOf(projectId, chapterId, path);
         const placement = wanted ?? (body.trim() === "" ? "append" : "replace");
         return {placement, join: placement === "append" ? this.#joinAt(projectId, chapterId, body) : "paragraph"};
     }
@@ -305,7 +355,10 @@ export class WritingPipelineCore implements WritingPipelineService {
         return last !== undefined && last.receipt.cut && stopsAt(body, last.tail) ? "sentence" : "paragraph";
     }
 
-    /** 开始之前腾出这一章：停着的运行，作者说不要了或已经退回的，放弃掉。别的留给 `already-active`。 */
+    /**
+     * 开始之前腾出这一章：停着的运行，作者要另写一版或已经退回的，不再接着做。别的留给 `already-active`。只是这次运行到头了，写出来的那份半截稿
+     * 还等作者定，照样能收下。
+     */
     async #clearStuck(projectId: string, chapterId: string, supersede: string | undefined): Promise<void> {
         const listed = await this.options.workflow.list(projectId);
         const stuck = listed.ok ? listed.value.find((run) => run.concurrencyKey === chapterKey(chapterId) && STUCK.has(run.state)) : undefined;
@@ -434,7 +487,8 @@ export class WritingPipelineCore implements WritingPipelineService {
     }
 
     commitDraft(input: CommitDraftInput): Promise<WritingOutcome<DraftCommittedReceipt>> {
-        const key = normalizeChapterRelativePath(input.chapterPath) ?? input.chapterPath;
+        // 按章排队：章会改名，不按路径。
+        const key = `${input.project} ${input.chapterId}`;
         const before = this.#committing.get(key) ?? Promise.resolve();
         const mine = before.then(() => this.#commit(input));
         const settled = mine.catch(() => undefined).then(() => {
@@ -447,7 +501,7 @@ export class WritingPipelineCore implements WritingPipelineService {
     async #commit(input: CommitDraftInput): Promise<WritingOutcome<DraftCommittedReceipt>> {
         const found = await this.#boundRun(input);
         if (!found.ok) return found;
-        const {projectId, path, summary, landing} = found.value;
+        const {projectId, summary, landing} = found.value;
         const files = this.options.files;
         if (files === null) return failWriting("write-failed", "workspaceFiles service is not available");
         if (summary.selectedSnapshotId !== null && summary.selectedSnapshotId !== input.snapshotId) {
@@ -459,15 +513,24 @@ export class WritingPipelineCore implements WritingPipelineService {
         if (!acceptable(ref, snapshot)) return failWriting("hard-gate-failed", `snapshot "${input.snapshotId}" failed the hard gate or was rolled back (${ref.status})`);
         if (input.contentHash !== undefined && input.contentHash !== ref.contentHash) return failWriting("baseline-changed", "the snapshot is not the one the author was looking at");
 
+        // 章认章号：写的时候、写完以后改了名、挪了卷，写到它此刻的文件里。开写时本来就没有文件的，照作者看着的路径新建。
+        const wanted = normalizeChapterRelativePath(input.chapterPath);
+        if (wanted === null || (wanted !== found.value.path && !namesChapter(wanted, input.chapterId))) {
+            return failWriting("unknown-run", `run ${input.runId} writes ${found.value.path}, not ${input.chapterPath}`);
+        }
+        await this.recover(projectId);
+        const path = await chapterFile(files, projectId, input.chapterId, [wanted, found.value.path]) ?? wanted;
         const address = `projects://${projectId}/${path}`;
         const current = await files.read(address);
         if (!current.ok && current.code !== "not-found") return failWriting("write-failed", `${current.code}: ${current.detail}`);
         if (!current.ok && input.expectedBaselineHash !== "absent") return failWriting("chapter-missing", `${path} is not there any more`);
         const {head, body} = splitChapter(current.ok ? decode(current.value.bytes) : "");
 
-        // 收下过、还在正文里：重复点、丢了回执重发，都交回原来那条。撤回或删掉以后再收下，照常再写一次。
+        // 收下过、还在正文里：重复点、丢了回执重发，都交回原来那条。撤回或删掉以后再收下，照常再写一次；作者只删改了一部分的，说清楚，不写第二份。
         const earlier = this.#commitStore.commits(projectId).findLast((item) => item.receipt.runId === input.runId && item.receipt.snapshotId === input.snapshotId);
-        if (earlier !== undefined && draftPresent(earlier.probes, body)) return okWriting(earlier.receipt);
+        const left = earlier === undefined ? "none" : draftLeft(snapshot.text, body, earlier.known);
+        if (left === "whole") return okWriting(earlier!.receipt);
+        if (left === "some") return failWriting("partly-there", "the draft was accepted before and part of it is still in the chapter");
 
         const {placement} = landing;
         if (input.expectedBaselineHash === undefined) {
@@ -486,48 +549,54 @@ export class WritingPipelineCore implements WritingPipelineService {
         const join = landing.join === "sentence" ? this.#joinAt(projectId, input.chapterId, body) : "paragraph";
         const text = placement === "replace" && splitChapter(snapshot.text).head !== "" ? snapshot.text
             : head + (polished === null ? landDraft(body, snapshot.text, {placement, join}) : body.replace(polished, () => draftMarkdown(snapshot.text)));
-        // 早就选定了这一稿、正文里也已经有它，只是没有记录：上次写成以后断了电，补上记录，不写第二遍。
-        const landed = current.ok && summary.selectedSnapshotId !== null && earlier === undefined && body.replace(/\r\n?/gu, "\n").trimEnd().endsWith(draftMarkdown(snapshot.text));
-        let savedBytesHash = current.ok ? current.value.baseline.hash : "";
-        let historyGroupId: string | null = null;
-        if (!landed) {
-            const title = input.groupTitle ?? `写作管线定稿（${snapshot.label}）`;
-            const written = await files.group({title}, async (scoped, group) => ({
-                result: await scoped.write(address, text, {expect: current.ok ? {hash: current.value.baseline.hash} : "absent", createParents: true}),
-                group: group.id,
-            }));
-            if (!written.result.ok) {
-                const {code, detail} = written.result;
-                return failWriting(code === "conflict" ? "baseline-changed" : "write-failed", `${code}: ${detail}`);
-            }
-            savedBytesHash = written.result.value.baseline.hash;
-            historyGroupId = written.group;
-        }
-
         const at = this.options.now();
-        const receipt: DraftCommittedReceipt = {
+        const cut = snapshot.cut === true;
+        const planned: DraftCommittedReceipt = {
             commitId: `commit_${randomUUID()}`,
             project: projectId,
             runId: input.runId,
             chapterId: input.chapterId,
             chapterPath: path,
             snapshotId: snapshot.snapshotId,
-            savedBytesHash,
-            historyGroupId,
+            savedBytesHash: (await baselineOf(new TextEncoder().encode(text))).hash,
+            historyGroupId: null,
             committedAt: new Date(at).toISOString(),
             placement,
-            cut: snapshot.cut === true,
+            cut,
             beats: [...snapshot.beats ?? []],
         };
-        this.#commitStore.save({receipt, at, probes: draftProbes(snapshot.text), tail: receipt.cut && !/\n\s*$/u.test(snapshot.text) ? draftTail(snapshot.text) : ""});
-        for (const listener of this.#settledListeners) listener(projectId);
-        for (const listener of this.#acceptedListeners) listener(receipt);
-        return okWriting(receipt);
+        const commit: StoredCommit = {receipt: planned, at, probes: draftProbes(snapshot.text), tail: cut && !/\n\s*$/u.test(snapshot.text) ? draftTail(snapshot.text) : "", known: draftKnown(snapshot.text, body)};
+        // 先记下正要写什么：写成以后没来得及记（断电），照它补，不写第二遍。这一条都记不下就不动文件。
+        this.#landing.add(input.runId);
+        try {
+            this.#commitStore.intend({commit, beforeHash: current.ok ? current.value.baseline.hash : null, beforeBody: body});
+        } catch (error) {
+            this.#landing.delete(input.runId);
+            return failWriting("write-failed", `cannot record the pending write: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        try {
+            const title = input.groupTitle ?? `写作管线定稿（${snapshot.label}）`;
+            const written = await files.group({title}, async (scoped, group) => ({
+                result: await scoped.write(address, text, {expect: current.ok ? {hash: current.value.baseline.hash} : "absent", createParents: true}),
+                group: group.id,
+            }));
+            if (!written.result.ok) {
+                this.#commitStore.forget(input.runId);
+                const {code, detail} = written.result;
+                return failWriting(code === "conflict" ? "baseline-changed" : "write-failed", `${code}: ${detail}`);
+            }
+            const receipt: DraftCommittedReceipt = {...planned, savedBytesHash: written.result.value.baseline.hash, historyGroupId: written.group};
+            this.#record(projectId, {...commit, receipt});
+            return okWriting(receipt);
+        } finally {
+            this.#landing.delete(input.runId);
+        }
     }
 
     /** 运行、它绑定的章与请求里说的是同一处。 */
-    async #boundRun(input: {readonly project: string; readonly runId: string; readonly chapterId: string; readonly chapterPath?: string}): Promise<WritingOutcome<{
+    async #boundRun(input: {readonly project: string; readonly runId: string; readonly chapterId: string}): Promise<WritingOutcome<{
         readonly projectId: string;
+        /** 开写时这一章的文件在哪。 */
         readonly path: string;
         readonly summary: FlowRunSummary;
         readonly landing: {readonly placement: DraftPlacement; readonly join: DraftJoin};
@@ -539,9 +608,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         const found = await this.options.workflow.get(input.runId);
         if (!found.ok || found.value.summary.project !== project.value) return failWriting("unknown-run", `no run ${input.runId} in project`);
         const bound = extractBoundChapter(found.value.input);
-        if (bound === null || bound.chapterId !== input.chapterId || (input.chapterPath !== undefined && bound.chapterPath !== normalizeChapterRelativePath(input.chapterPath))) {
-            return failWriting("unknown-run", `run ${input.runId} writes ${String(bound?.chapterId)} / ${String(bound?.chapterPath)}, not ${input.chapterId} / ${String(input.chapterPath)}`);
-        }
+        if (bound === null || bound.chapterId !== input.chapterId) return failWriting("unknown-run", `run ${input.runId} writes ${String(bound?.chapterId)}, not ${input.chapterId}`);
         return okWriting({projectId: project.value, path: bound.chapterPath, summary: found.value.summary, landing: boundLanding(found.value.input), source: boundSource(found.value.input)});
     }
 
@@ -551,21 +618,23 @@ export class WritingPipelineCore implements WritingPipelineService {
      */
     async #polishedIn(projectId: string, source: {readonly run: string; readonly snapshotId: string} | null, body: string): Promise<string | "edited" | null> {
         if (source === null) return null;
-        let accepted: DraftCommittedReceipt | null = null;
-        for (const {receipt, probes} of this.#commitStore.commits(projectId)) {
-            if (!draftPresent(probes, body)) continue;
+        let found: string | "edited" | null = null;
+        for (const {receipt, known} of this.#commitStore.commits(projectId)) {
             const run = receipt.runId === source.run ? null : await this.options.workflow.get(receipt.runId);
-            if (run === null || (run.ok && boundSource(run.value.input)?.run === source.run)) accepted = receipt;
+            if (run !== null && (!run.ok || boundSource(run.value.input)?.run !== source.run)) continue;
+            const loaded = await this.inspectSnapshot(projectId, receipt.runId, receipt.snapshotId);
+            if (!loaded.ok) continue;
+            const left = draftLeft(loaded.value.snapshot.text, body, known);
+            const text = draftMarkdown(loaded.value.snapshot.text);
+            if (left !== "none") found = left === "whole" && body.split(text).length === 2 ? text : "edited";
         }
-        if (accepted === null) return null;
-        const loaded = await this.inspectSnapshot(projectId, accepted.runId, accepted.snapshotId);
-        const text = loaded.ok ? draftMarkdown(loaded.value.snapshot.text) : "";
-        return text !== "" && body.split(text).length === 2 ? text : "edited";
+        return found;
     }
 
     /** 锁定作者要收的那一稿；还在写的运行到此停下。已经锁定过它的不用再锁。 */
     async #lockSelection(summary: FlowRunSummary, ref: WorkflowCandidateSnapshotRef): Promise<WritingOutcome<null>> {
-        if (summary.selectedSnapshotId === ref.snapshotId) return okWriting(null);
+        // 让位给下一版的运行已经到头，没有要停下的；收没收下以这里的记录为准，不靠运行上的选定。
+        if (summary.selectedSnapshotId === ref.snapshotId || summary.state === "abandoned") return okWriting(null);
         let revision = summary.revision;
         for (let attempt = 0; ; attempt += 1) {
             const selected = await this.options.workflow.select({run: summary.run, snapshotId: ref.snapshotId, contentHash: ref.contentHash, expectedRevision: revision, commandId: `writing:commit:${ref.snapshotId}`});
@@ -768,7 +837,7 @@ export class WritingPipelineCore implements WritingPipelineService {
 
         // 没给细纲又拼不出来时不开写：空手写出来的稿与这一章无关。
         if (plotBrief === null && input.outline === undefined) throw new FlowError("outline-missing", `no brief for chapter ${input.chapterId}`);
-        const written = input.placement === "append" ? await this.#bodyOf(projectId, input.chapterPath) : "";
+        const written = input.placement === "append" ? await this.#bodyOf(projectId, input.chapterId, input.chapterPath) : "";
         const previous = input.revises === undefined ? null : await this.inspectSnapshot(projectId, input.revises.run, input.revises.snapshotId);
 
         const styleTags = normalizeAndValidateStyleSlots(
@@ -1977,9 +2046,9 @@ export class WritingPipelineCore implements WritingPipelineService {
     async #isCommitStale(commit: DraftCommittedReceipt): Promise<boolean> {
         const files = this.options.files;
         if (files === null) return false;
-        const address = `projects://${commit.project}/${commit.chapterPath}`;
-        const read = await files.read(address);
-        if (!read.ok) return true;
+        const path = await chapterFile(files, commit.project, commit.chapterId, [commit.chapterPath]);
+        const read = path === null ? null : await files.read(`projects://${commit.project}/${path}`);
+        if (read?.ok !== true) return true;
         return read.value.baseline.hash !== commit.savedBytesHash;
     }
 

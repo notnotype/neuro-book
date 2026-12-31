@@ -41,7 +41,9 @@ function createRemote(core: WritingPipelineCore): RemoteImplementation<typeof wr
             dismissDraft: async (input) => toRemoteResult(await core.dismissDraft(input)),
             listSettled: async ({project}) => {
                 const resolved = await core.projectIdOf(project);
-                return toRemoteResult(resolved.ok ? {ok: true, value: [...core.settledDrafts(resolved.value)]} : resolved);
+                if (!resolved.ok) return toRemoteResult(resolved);
+                await core.recover(resolved.value);
+                return ok([...core.settledDrafts(resolved.value)]);
             },
             verifyCommitStatus: async ({project, commitId}) => toRemoteResult(await core.verifyCommitStatus(project, commitId)),
             triggerPostVerify: async (input) => toRemoteResult(await core.triggerPostVerify(input)),
@@ -50,6 +52,7 @@ function createRemote(core: WritingPipelineCore): RemoteImplementation<typeof wr
             settled: {
                 async subscribe({project}, sink, context) {
                     const resolved = await core.projectIdOf(project);
+                    if (resolved.ok) await core.recover(resolved.value);
                     if (context.signal.aborted || !resolved.ok) return;
                     const push = (): void => void sink.next([...core.settledDrafts(resolved.value)]);
                     // 先挂监听再交第一份：两者之间收下、退回的不会漏。

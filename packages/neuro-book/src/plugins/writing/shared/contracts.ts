@@ -461,6 +461,7 @@ export type WritingFailureCode =
     | "patch-conflict"
     | "baseline-changed"
     | "chapter-missing"
+    | "partly-there"
     | "outline-missing"
     | "commit-stale"
     | "unknown-commit"
@@ -571,6 +572,7 @@ export const writingPipelineContract = defineRemoteService({
                 "hard-gate-failed": Detail,
                 "baseline-changed": Detail,
                 "chapter-missing": Detail,
+                "partly-there": Detail,
                 "project-unavailable": Detail,
                 "store-unavailable": Detail,
                 "write-failed": Detail,

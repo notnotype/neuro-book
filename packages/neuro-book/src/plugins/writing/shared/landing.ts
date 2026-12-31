@@ -43,6 +43,29 @@ export function landDraft(body: string, draft: string, {placement, join}: {reado
 
 const fitLineEndings = (text: string, like: string): string => (like.includes("\r\n") ? text.replaceAll("\n", "\r\n") : text);
 
+const plain = (text: string): string => text.replace(/\r\n?/gu, "\n");
+const countOf = (text: string, part: string): number => text.split(part).length - 1;
+const clausesOf = (text: string): string[] => text.split(/[，。！？!?…、；：“”「」\n]+/u).map((part) => part.trim()).filter((part) => part !== "");
+const lengthOf = (text: string): number => [...text].length;
+/** 短过前一个数的小截到处都有，不看；够后一个数的，一处就认得出；中间的要有两处，免得作者自己写的一句碰巧撞上。 */
+const CLAUSE = {telling: 6, alone: 8};
+
+/** 写进去以前正文里就有的那几截（稿子写了一样的话）：以后认这一稿还在不在，不看它们。 */
+export const draftKnown = (draft: string, before: string): string => clausesOf(draftMarkdown(draft)).filter((part) => plain(before).includes(part)).join("\n");
+
+/**
+ * 这一稿在正文里还剩多少：整份原样连着都在；只剩一部分；没有了。`known` 是写进去以前的正文，或 `draftKnown` 记下的那几截，里面有的不作数。
+ */
+export function draftLeft(draft: string, body: string, known: string): "whole" | "some" | "none" {
+    const [text, here, old] = [draftMarkdown(draft), plain(body), plain(known)];
+    if (text === "") return "none";
+    if (countOf(here, text) > countOf(old, text)) return "whole";
+    const own = clausesOf(text).filter((part) => !old.includes(part));
+    const telling = own.filter((part) => lengthOf(part) >= CLAUSE.telling);
+    const left = new Set((telling.length > 0 ? telling : own).filter((part) => here.includes(part)));
+    return left.size >= Math.min(2, telling.length) && left.size > 0 || [...left].some((part) => lengthOf(part) >= CLAUSE.alone) ? "some" : "none";
+}
+
 const PROBES = 8;
 const PROBE_CHARS = 24;
 /** 这么多还在就算在：作者收下以后改过几句不算退掉。 */
