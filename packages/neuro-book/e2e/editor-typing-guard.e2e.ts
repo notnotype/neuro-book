@@ -178,25 +178,56 @@ for (const [kind, name] of [["稿纸", "save.md"], ["源码", "save.txt"]] as co
     });
 }
 
-test("选字的那一行滚出视野后点别处：光标落在点的那一段，稿面不被拉回去", async ({page}) => {
-    const cdp = await open(page, "click.md", `${Array.from({length: 80}, (_unused, index) => `第${String(index)}段，她抬头看了一眼窗外的雨。`).join("\n\n")}\n`);
-    await caretAtEnd(page, 0, 2);
-    await spell(cdp, "zhong");
-    const box = page.locator("[data-editor-control=markdown]:visible");
-    await box.evaluate((element) => {
-        element.scrollTop = 2400;
+test.describe("选字的那一行滚出视野后点别处", () => {
+    const LONG = `${Array.from({length: 80}, (_unused, index) => `第${String(index)}段，她抬头看了一眼窗外的雨。`).join("\n\n")}\n`;
+    const holding = async (page: Page, index: number, text: string): Promise<string[]> => (await paragraphs(page, index)).filter((paragraph) => paragraph.includes(text));
+
+    async function scrollAway(page: Page, cdp: CDPSession): Promise<Locator> {
+        await caretAtEnd(page, 0, 2);
+        await spell(cdp, "zhong");
+        const box = page.locator("[data-editor-group]").first().locator("[data-editor-control=markdown]:visible");
+        await box.evaluate((element) => {
+            element.scrollTop = 2400;
+        });
+        await expect.poll(() => box.evaluate((element) => element.scrollTop)).toBe(2400);
+        return box;
+    }
+    /** 正看着的那一段（第 60 段）离滚动容器顶边多远：上面的段落多折一行时滚动位置跟着变，看着的字不该动。 */
+    const sight = (box: Locator): Promise<number> => box.evaluate((element) => {
+        const paragraph = [...element.querySelectorAll("p")].find((candidate) => candidate.textContent?.startsWith("第60段"));
+        return Math.round(paragraph!.getBoundingClientRect().top - element.getBoundingClientRect().top);
     });
-    await expect.poll(() => box.evaluate((element) => element.scrollTop)).toBe(2400);
-    const target = await pane(page, 0).evaluate((element) => {
-        const paragraph = [...element.children].find((child) => child.getBoundingClientRect().top > 400);
-        const rect = paragraph!.getBoundingClientRect();
-        return {text: paragraph!.textContent ?? "", x: rect.left + 90, y: rect.top + rect.height / 2};
+
+    test("点另一屏：光标落在点到的那一段，原来那一屏停在滚到的地方", async ({page}) => {
+        const cdp = await open(page, "click-pane.md", LONG, true);
+        const box = await scrollAway(page, cdp);
+        const before = await sight(box);
+        await pane(page, 1).locator("p").nth(4).click();
+        await page.keyboard.type("【点】");
+        await expect.poll(() => holding(page, 1, "【点】")).toHaveLength(1);
+        expect((await holding(page, 1, "【点】"))[0]).toContain("第4段");
+        // 左屏换成并好的正文之后再看：右屏的字到了左屏，说明选字结束引起的滚动早该发生了。
+        await expect.poll(() => holding(page, 0, "【点】")).toHaveLength(1);
+        expect(Math.abs(await sight(box) - before)).toBeLessThanOrEqual(2);
+        expect((await paragraphs(page, 0))[2]).toContain("zhong");
     });
-    await page.mouse.click(target.x, target.y);
-    await page.keyboard.type("【点】");
-    const written = async (): Promise<string[]> => (await paragraphs(page, 0)).filter((text) => text.includes("【点】"));
-    await expect.poll(async () => (await written()).map((text) => text.replace("【点】", ""))).toEqual([target.text]);
-    expect(await box.evaluate((element) => element.scrollTop)).toBe(2400);
-    // 没选完的拼音由浏览器落成字，留在原来那一段。
-    expect((await paragraphs(page, 0))[2]).toContain("zhong");
+
+    test("点同一份稿面：光标落在点到的那一段，稿面不动", async ({page}) => {
+        const cdp = await open(page, "click-same.md", LONG);
+        const box = await scrollAway(page, cdp);
+        const before = await sight(box);
+        const target = await pane(page, 0).evaluate((element) => {
+            const paragraph = [...element.children].find((child) => child.getBoundingClientRect().top > 400);
+            const rect = paragraph!.getBoundingClientRect();
+            return {text: paragraph!.textContent ?? "", x: rect.left + 90, y: rect.top + rect.height / 2};
+        });
+        // 真实的 Chrome 收到鼠标按下时先让输入法结束选字、再把按下交给页面；协议发的鼠标不经过那一步，这里照那个次序自己发。
+        await page.mouse.move(target.x, target.y);
+        const mouse = (type: "mousePressed" | "mouseReleased"): Promise<unknown> => cdp.send("Input.dispatchMouseEvent", {type, x: target.x, y: target.y, button: "left", clickCount: 1});
+        await Promise.all([choose(cdp, "zhong"), mouse("mousePressed"), mouse("mouseReleased")]);
+        await page.keyboard.type("【点】");
+        await expect.poll(async () => (await holding(page, 0, "【点】")).map((text) => text.replace("【点】", ""))).toEqual([target.text]);
+        expect(Math.abs(await sight(box) - before)).toBeLessThanOrEqual(2);
+        expect((await paragraphs(page, 0))[2]).toContain("zhong");
+    });
 });

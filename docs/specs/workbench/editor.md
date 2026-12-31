@@ -186,7 +186,7 @@ owners:
 
 **编辑器**
 
-19. `.md` 缺省用 Markdown 富文本编辑器（输出 37 的选择顺序里，它是 `.md`、`.markdown` 的默认编辑器）。打开后不编辑，切走、关闭或保存都不改变磁盘字节。读写规则由 [workspace.markdown-dialect](../workspace/markdown-dialect.md) 规定：未编辑的块字节不变（含换行符、列表标记、方言写法），被编辑的块按原写法写出且必须读得回来；写不出读得回来的内容时进入输出 61 的写不出状态。frontmatter 不进入富文本的正文，原样保留，在正文上方的属性面板里编辑（[`workbench.markdown-editing`](markdown-editing.md) 输出 39）；工作区与领域链接按普通链接保留源码。Markdown 控件由 `nbook.markdown` 的服务交出，编辑器区把它当内置编辑器直接持有。生效的方言由 `nbook.markdown` 决定（[workspace.markdown-syntaxes](../workspace/markdown-syntaxes.md)）：一个 Markdown 编辑器实例在建立时取定语言，整个寿命都用这一份；之后建立的实例用当时的语言。作品里的文件链接显示为引用小块、图片按作品里的文件显示（[workspace.markdown-dialect](../workspace/markdown-dialect.md) 输出 18、27），写回的源码不变。用输入法组字时写字的那一行已滚出视野、这时点别处：稿面不滚回去，光标落在点到的字上，没选完的拼音由浏览器落成字、留在原处。
+19. `.md` 缺省用 Markdown 富文本编辑器（输出 37 的选择顺序里，它是 `.md`、`.markdown` 的默认编辑器）。打开后不编辑，切走、关闭或保存都不改变磁盘字节。读写规则由 [workspace.markdown-dialect](../workspace/markdown-dialect.md) 规定：未编辑的块字节不变（含换行符、列表标记、方言写法），被编辑的块按原写法写出且必须读得回来；写不出读得回来的内容时进入输出 61 的写不出状态。frontmatter 不进入富文本的正文，原样保留，在正文上方的属性面板里编辑（[`workbench.markdown-editing`](markdown-editing.md) 输出 39）；工作区与领域链接按普通链接保留源码。Markdown 控件由 `nbook.markdown` 的服务交出，编辑器区把它当内置编辑器直接持有。生效的方言由 `nbook.markdown` 决定（[workspace.markdown-syntaxes](../workspace/markdown-syntaxes.md)）：一个 Markdown 编辑器实例在建立时取定语言，整个寿命都用这一份；之后建立的实例用当时的语言。作品里的文件链接显示为引用小块、图片按作品里的文件显示（[workspace.markdown-dialect](../workspace/markdown-dialect.md) 输出 18、27），写回的源码不变。用输入法组字时写字的那一行已滚出视野、这时点别处（这份稿面、另一屏或别的面板）：稿面不滚回写字的那一行，光标落在点到的字上，没选完的拼音由浏览器落成字、留在原处。
 20. 其余可编辑文本用源码编辑器；Markdown 也可以“用源码编辑器重新打开”，选择记在标签上（经输出 39 的“用其它编辑器重新打开”）。只读文档的视图不接受输入；撤销、重做、跳转到行按命令目录作用于活动视图。
 
 **离开与终态**
@@ -467,7 +467,7 @@ dirty、saving（有在途保存）、unresolved（有未裁决输入）、confl
 
 35. Given 缺省设置下打开的 Markdown 文件，When 输入后点资源管理器，Then 磁盘上是新正文、标签的未保存圆点消失；When 输入后用键盘换到同组另一个标签，Then 换下的文件已保存；When 输入后关闭标签，Then 不询问、磁盘上是新正文。
 36. Given 自动保存设为“关闭”，When 输入后点资源管理器，Then 文档仍未保存；关闭标签时照第 4 条询问。
-37. Given 正在用输入法组字，When 按 Ctrl+S，Then 磁盘不变，上屏后自己存下、文件里没有拼音；Given 组字的那一行已滚出视野，When 点另一段，Then 光标在点到的那一段、稿面不滚回去。Given 自动保存设为“停手后”、延迟 500 毫秒，When 输入后不动，Then 到点后磁盘更新；When 用输入法组字、迟迟不上屏，Then 组字期间磁盘不变，上屏并停手后保存。
+37. Given 正在用输入法组字，When 按 Ctrl+S，Then 磁盘不变，上屏后自己存下、文件里没有拼音；Given 组字的那一行已滚出视野，When 点同一份稿面的另一段，Then 光标在点到的那一段；When 点另一屏，Then 光标在另一屏点到的那一段；两种情形原来的稿面都不滚回去。Given 自动保存设为“停手后”、延迟 500 毫秒，When 输入后不动，Then 到点后磁盘更新；When 用输入法组字、迟迟不上屏，Then 组字期间磁盘不变，上屏并停手后保存。
 38. Given 源码编辑器里输入后按 Ctrl+F 进查找框，Then 文档仍未保存；When 再点资源管理器，Then 已保存。Given 自动保存设为“窗口失焦时”，When 输入后点资源管理器，Then 未保存；When 窗口失去焦点，Then 已保存；焦点进入 HTML 预览的内嵌页面时不保存。
 39. Given dirty 的文档在磁盘上被别的程序改了，When 焦点离开，Then 不保存，提示“磁盘已变化”；Given 保存会失败（目录不可写），When 焦点离开，Then 组底部提示保存失败并有“重试保存”，再输入、再离开不重复尝试；恢复可写后点“重试保存”，Then 磁盘更新，之后离开视图又会自动保存。
 40. Given 源码编辑器里打开的 `a.json`，When 右击正文，Then 出现应用的菜单，有剪切、复制、粘贴、全选、查找、替换、更改所有匹配项、格式化文档；When 选中一个词点“剪切”，Then 正文里没有它、剪贴板里是它；When 光标在一行里不选中、点“复制”再到另一行点“粘贴”，Then 多出完整的一行；When 点“格式化文档”，Then 正文被格式化；When 先点别的面板再右击正文选“更改所有匹配项”，Then 同名的词都被选中。

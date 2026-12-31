@@ -301,14 +301,16 @@ const startComposing = (): void => {
 const isComposing = (): boolean => composing.value || editor?.view.composing === true;
 
 /**
- * 指针按下到抬起之间稿面不自己滚。组字时按下别处，浏览器先结束组字，浏览器与 ProseMirror 都会把写字的那一行滚回视野，按下的那一点于是换成了
- * 别的字，光标落错地方。浏览器那次滚动发生在组字结束的事件之前，按下时的位置记着，事件里放回去；ProseMirror 的由 `handleScrollToSelection`
- * 拦下。抬起后多等一会儿：ProseMirror 读入上屏的字比抬起晚。
+ * 组字时按下别处（这份稿面、另一屏、别的面板），稿面不自己滚：焦点换走时浏览器先结束组字、把写字的那一行滚回视野，ProseMirror 读入上屏的字时
+ * 也会滚，用户正看着的地方就跳走了，按下的那一点还可能换成别的内容。浏览器那次滚动在组字结束的事件之前，按下时的位置记着，事件里放回去；
+ * ProseMirror 的由 `handleScrollToSelection` 拦下。只在组字还没收尾时拦：按下的如果是大纲、查找这类会跳到某处的按钮，它的跳转照常。
+ * 抬起后多等一会儿：ProseMirror 读入上屏的字可能比抬起晚。
  */
 const POINTER_SETTLE_MS = 60;
 let pressedAt: number | null = null;
 let pressTimer: ReturnType<typeof setTimeout> | null = null;
 const onPress = (): void => {
+    if (!isComposing()) return;
     if (pressTimer !== null) clearTimeout(pressTimer);
     pressTimer = null;
     pressedAt = scroller.value?.scrollTop ?? null;
@@ -325,7 +327,7 @@ const onComposed = (): void => {
     else zenPage.composed();
     endComposing(COMPOSE_SETTLE_MS);
 };
-const editorProps = (): EditorProps => ({attributes: attributes(), handleScrollToSelection: () => pressedAt !== null});
+const editorProps = (): EditorProps => ({attributes: attributes(), handleScrollToSelection: () => pressedAt !== null && isComposing()});
 
 /**
  * 编辑器里的正文交给文档（docs/specs/workspace/markdown-dialect.md 输出 1–3）：没编辑的块写原文，编辑过的块重新写出并读回校验。
@@ -1096,7 +1098,7 @@ onMounted(() => {
     editor.on("focus", onFocus);
     editor.on("blur", onBlur);
     currentEditor.value = editor;
-    // 指针可能在稿面外抬起。
+    window.addEventListener("pointerdown", onPress, true);
     window.addEventListener("pointerup", onRelease, true);
     window.addEventListener("pointercancel", onRelease, true);
     if (props.binding !== null) enter(props.binding);
@@ -1114,6 +1116,7 @@ watch(() => props.binding?.address.value, (address, previous) => {
 watch(() => props.label, () => editor?.setOptions({editorProps: editorProps()}));
 
 onBeforeUnmount(() => {
+    window.removeEventListener("pointerdown", onPress, true);
     window.removeEventListener("pointerup", onRelease, true);
     window.removeEventListener("pointercancel", onRelease, true);
     if (pressTimer !== null) clearTimeout(pressTimer);
@@ -1155,7 +1158,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>
         <div class="markdown-control__margin markdown-control__margin--right" aria-hidden="true" data-markdown-margin="right"></div>
-        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @mousedown="onScrollerMouseDown" @pointerdown.capture="onPress" @pointerdown="onScrollerPointerDown" @pointermove.passive="annotations?.hover.move($event)" @pointerleave="annotations?.hover.out()" @wheel.passive="zenPage.browse()" @touchmove.passive="zenPage.browse()" @compositionstart.capture="startComposing" @compositionstart="annotations?.hover.mute()" @compositionend.capture="onComposed" @focusout="endComposing(COMPOSE_SETTLE_MS)" @scroll.passive="onScroll">
+        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @mousedown="onScrollerMouseDown" @pointerdown="onScrollerPointerDown" @pointermove.passive="annotations?.hover.move($event)" @pointerleave="annotations?.hover.out()" @wheel.passive="zenPage.browse()" @touchmove.passive="zenPage.browse()" @compositionstart.capture="startComposing" @compositionstart="annotations?.hover.mute()" @compositionend.capture="onComposed" @focusout="endComposing(COMPOSE_SETTLE_MS)" @scroll.passive="onScroll">
             <div ref="paper" class="markdown-control">
                 <div v-if="zen !== null" class="markdown-control__fade markdown-control__fade--top" aria-hidden="true"></div>
                 <div ref="head" class="markdown-control__anchor"></div>
