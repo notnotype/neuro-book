@@ -1,0 +1,18 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r12",
+    "ackId": "20261231T061820243Z-7abde085",
+    "answers": [
+        "20261231T061645594Z-3aa36b77"
+    ],
+    "through": "20261231T061645594Z-3aa36b77",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/README.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/feedback.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/chapter-model.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/plot-look-regression.png"
+    ],
+    "ackedAt": "2026-12-31T06:18:20.243Z"
+}
