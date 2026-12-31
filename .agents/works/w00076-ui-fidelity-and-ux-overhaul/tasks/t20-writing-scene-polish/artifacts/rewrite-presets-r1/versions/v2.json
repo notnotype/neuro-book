@@ -1,0 +1,60 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "rewrite-presets-r1",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "改写框的预设",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "00a8140fc4cb357bdec8c10b1e0f94192ac8cbc7743b9772973c2c8f50d82fc7",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-presets-1",
+            "type": "single",
+            "label": "改写框的“预设”，用哪种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：平时只有一枚“预设”，点开是清单"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：还没打字时，常用的几条直接露在输入框下面"
+                },
+                {
+                    "value": "mix",
+                    "label": "乙露一行，点“全部”时用甲那张一行一条的清单（推荐）"
+                },
+                {
+                    "value": "no",
+                    "label": "都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "mix"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 2,
+                "reason": "closed"
+            }
+        }
+    ],
+    "publishedAt": "2026-12-31T02:47:57.397Z"
+}
