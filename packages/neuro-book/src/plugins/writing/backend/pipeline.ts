@@ -581,7 +581,7 @@ export class WritingPipelineCore implements WritingPipelineService {
     async dismissDraft(input: DismissDraftInput): Promise<WritingOutcome<SettledDraft>> {
         const found = await this.#boundRun(input);
         if (!found.ok) return found;
-        const settled: SettledDraft = {run: input.runId, chapterId: input.chapterId, snapshotId: null, at: this.options.now(), cut: false, beats: [], probes: []};
+        const settled: SettledDraft = {run: input.runId, chapterId: input.chapterId, snapshotId: null, at: this.options.now(), cut: false};
         this.#commitStore.dismiss(found.value.projectId, settled);
         for (const listener of this.#settledListeners) listener(found.value.projectId);
         return okWriting(settled);

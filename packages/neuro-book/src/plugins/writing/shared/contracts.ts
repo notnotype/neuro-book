@@ -326,10 +326,6 @@ export const SettledDraftSchema = Type.Object({
     /** 毫秒。比它早结束的运行都不再等作者决定。 */
     at: Type.Number(),
     cut: Type.Boolean(),
-    /** 写稿时的节拍 id。 */
-    beats: Type.Array(Type.String()),
-    /** 从那一稿里取的几句，用 `draftPresent` 看它还在不在正文里；早先的记录没有，为空。 */
-    probes: Type.Array(Type.String()),
 }, {additionalProperties: false});
 export type SettledDraft = Static<typeof SettledDraftSchema>;
 

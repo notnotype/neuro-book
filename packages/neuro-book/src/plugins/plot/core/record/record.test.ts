@@ -30,7 +30,7 @@ const state = (value: string) => ({op: "set" as const, at: {entry: box, path: "c
 const beat = (text: string, order: number, patches: Parameters<PlotWorld["change"]>[1] = {}): string => w.change(chapter(CHAPTER, order), {kind: "plan", text, told: [{source: "outline", chapter: CHAPTER, anchor: "手记", order}], ...patches});
 const stored = (id: string): StoryChange => w.world.data.changes.get(id)!;
 const written = (): string[] => [...writtenBeatIdSet(w.view())].sort();
-const boxState = (mode: "actual" | "planned" = "actual"): unknown => (w.view().entry(box, end(CHAPTER), mode) as {namespaces: {character: {fields: {状态: {value: unknown}}}}}).namespaces.character.fields.状态.value;
+const boxState = (mode: "actual" | "planned" = "actual"): unknown => (w.view().entry(box, end(CHAPTER), mode) as unknown as {namespaces: {character: {fields: {状态: {value: unknown}}}}}).namespaces.character.fields.状态.value;
 
 function publish(request: WriteRequest): ReturnType<PlotWorld["world"]["publish"]> {
     const result = w.world.publish(request, "t");
@@ -45,7 +45,7 @@ function settle(compose: (yields: readonly Yield[]) => WriteRequest | null): str
         if (request === null) return null;
         const result = publish(request);
         if (result.ok) return result.revision.id;
-        const problem = (result.failure as {problems: {ref: {id: string}; path?: string}[]}).problems[0]!;
+        const problem = (result.failure as unknown as {problems: {ref: {id: string}; path?: string}[]}).problems[0]!;
         const patch = /^patches\[(\d+)\]/u.exec(problem.path ?? "")?.[1];
         if (yields.length > 9) throw new Error(JSON.stringify(result.failure));
         yields.push({change: problem.ref.id, patch: patch === undefined ? null : Number(patch)});

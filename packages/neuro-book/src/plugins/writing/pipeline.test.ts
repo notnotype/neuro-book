@@ -58,7 +58,6 @@ import {descriptor as writingDescriptor} from "./plugin";
 import {writingPipelineContract, writingPipelineKey} from "./shared/contracts";
 import type {DraftCommittedReceipt, StartWritingInput, WritingPipelineService} from "./shared/contracts";
 import {buildParagraphSpans, evaluateDeterministicHardGate} from "./shared/hard-gate";
-import {draftPresent} from "./shared/landing";
 import {buildAuthoritativeReviewVerdict, clusterTuneWindows} from "./shared/patcher";
 
 let tmpRoot = "";
@@ -1859,10 +1858,7 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         expect(receipts).toEqual([first!, first!, first!]);
         expect({writes: w.disk.writes, signals, text: await w.text()}).toEqual({writes: 1, signals: 1, text: "雪停了，城门还没开。\n"});
 
-        const [settled] = w.pipeline.settledDrafts("P");
-        expect(draftPresent(settled!.probes, await w.text())).toBe(true);
         await w.edit("");
-        expect(draftPresent(settled!.probes, await w.text())).toBe(false);
         expect(await w.accept(run)).toMatchObject({ok: true});
         expect({writes: w.disk.writes, text: await w.text()}).toEqual({writes: 2, text: "雪停了，城门还没开。\n"});
     });
