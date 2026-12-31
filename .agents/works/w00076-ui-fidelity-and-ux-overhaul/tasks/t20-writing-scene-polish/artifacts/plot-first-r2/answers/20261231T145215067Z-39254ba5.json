@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "plot-first-r2",
+    "answerId": "20261231T145215067Z-39254ba5",
+    "artifactVersion": 1,
+    "contentHash": "413459fa970b06032ffba93f57185bfa620b88cdea9c961dd1d2d764825babcd",
+    "submittedAt": "2026-12-31T14:52:14.431Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-pf2-flow": "b"
+    },
+    "comments": {
+        "t20-pf2-flow": "拖拽动画，这里要改啊。以后的话，这种拖拽动画都要做那种实时卡片的。\n---\n目前剩下的问题是交互方面和布局方面的。比如粗纲、细纲，这里要不要放到一起？因为它不是做成了卡片的样子吗？还有，粗纲和节拍要不要分开？\n还有就是自由组合，这里不要抢正文的位置。"
+    },
+    "note": null
+}
