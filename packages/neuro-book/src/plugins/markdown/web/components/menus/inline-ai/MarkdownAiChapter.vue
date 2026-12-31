@@ -116,6 +116,8 @@ let chase: number | null = null;
 watch(() => state.value?.id, (now, before) => {
     if (now === "starting") chasing.value = true;
     else if (before !== "starting") chasing.value = false;
+    // 又有一稿了：上一稿的撤回条不等它让开以后再冒出来。
+    if (now !== undefined) forgetApplied();
 }, {flush: "sync", immediate: true});
 function follow(): void {
     chase = null;

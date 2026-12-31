@@ -95,6 +95,7 @@ test("空章：写的字直接出现在稿纸上，换章、刷新、切禅模�
     await taken(page);
     await expect.poll(venue.disk).toBe(`${DRAFT}\n`);
     await sees(LINES);
+    await showOutline(page);
     await expect(writeButton(page)).toHaveCount(0);
     await expect(progress(page)).toHaveAttribute("data-cheat-write", "done");
 
@@ -176,7 +177,7 @@ test("写长了：正在写的那一行一直露在框上面；滚开以后收�
     const long = Array.from({length: 24}, (_, index) => `新写的第${String(index + 1)}段。${"她又往前走了一步，灯影跟着晃。".repeat(4)}`);
     await venue.reply({chunks: long.map((text, index) => (index === 0 ? text : `\n\n${text}`)), pause: {after: 12, name: "一半"}});
     await writeButton(page).click();
-    const caret = page.locator(".nb-inline-draft-caret:visible");
+    const caret = prose(page).locator(".nb-inline-draft-caret");
     /** 正在写的那一行的底边到框的上边。 */
     const clear = async (): Promise<number> => (await box(page).boundingBox())!.y - await caret.evaluate((element) => element.getBoundingClientRect().bottom);
     await expect.poll(async () => (await paper(page)).at(-1)).toBe(long[11]);

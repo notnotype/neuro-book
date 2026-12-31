@@ -95,7 +95,8 @@ export function createChapterPaper(options: ChapterPaperOptions) {
         const editor = options.editor();
         const now = options.paper();
         if (now !== paper) {
-            forget();
+            // 稿纸还在、只是不能写了（文件在别处删掉、改名）：画着的也收掉，不留一份谁都管不到的字。
+            erase();
             paper = now;
             landedId = null;
         }

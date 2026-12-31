@@ -3,7 +3,7 @@
  * Chrome 与生产构建上：样例作品《星瑕》，模型是本机的假端点。直出、停下、换章与逐字核对在 `chapter-write.e2e.ts`。
  */
 
-import {access, chmod, rename, writeFile} from "node:fs/promises";
+import {access, chmod, readFile, rename, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {expect, test} from "@playwright/test";
@@ -12,7 +12,7 @@ import type {Page} from "@playwright/test";
 import {buildParagraphSpans} from "nbook/plugins/writing/shared/hard-gate";
 
 import {newAgentSession, openConversationAt, sendMessage} from "./agent-chat";
-import {box, CHAPTER, cheat, openOutline, prose, showOutline, writeButton, writingVenue} from "./support/chapter-writing";
+import {box, CHAPTER, cheat, goChapter, openOutline, prose, showOutline, writeButton, writingVenue} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.describe.configure({mode: "serial"});
@@ -133,8 +133,14 @@ test("没写进磁盘：稿还在，刷新后再收下写进同一稿；这一�
     const renamed = join(folder, "00003-改过的名字.md");
     await rename(join(venue.book, CHAPTER), renamed);
     try {
+        // 旧稿纸上没有这份稿了；从目录打开改过名的这一章，稿在那里等着。
+        await expect(box(page)).toHaveCount(0);
+        await expect(prose(page)).not.toContainText("你留着交电费");
+        await goChapter(page, "3");
+        await expect(prose(page)).toContainText("你留着交电费");
         await accept.click();
         await expect(box(page).getByRole("alert")).toContainText("已经改名或删掉");
+        expect(await readFile(renamed, "utf8")).toBe(before);
         expect(await access(join(venue.book, CHAPTER)).then(() => "在", () => "不在")).toBe("不在");
     } finally {
         await rename(renamed, join(venue.book, CHAPTER));

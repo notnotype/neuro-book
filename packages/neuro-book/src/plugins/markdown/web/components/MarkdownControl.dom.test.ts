@@ -2052,4 +2052,30 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         await waitUntil("只写在框里", () => box()?.querySelector("[data-chapter-draft-read]") != null);
         expect(paper(editor)).toEqual(["甲"]);
     });
+
+    it("文件在别处删掉或改名：画着的稿从旧稿纸上收掉，不留在那里", async () => {
+        const venue = desk(WRITTEN);
+        const {editor, memory} = await lay("甲\n", venue);
+        memory.externalDelete("project://a.md");
+        await waitUntil("框没了", () => box() === null);
+        expect(paper(editor)).toEqual(["甲"]);
+    });
+
+    it("上一稿的撤回条还在时又写了一稿：收掉它，新稿让开、收走以后也不再出来", async () => {
+        const venue = desk(WRITTEN);
+        const {memory, editor} = await lay("甲\n", venue);
+        const undoBar = (): Element | null => document.querySelector(".markdown-ai-chapter__undo");
+        venue.accepting.run = async () => {
+            venue.state.value = null;
+            memory.externalWrite("project://a.md", `甲\n\n${DRAFT}\n`);
+            return true;
+        };
+        await press("[data-inline-ai-accept]");
+        await waitUntil("撤回条出来", () => undoBar() !== null);
+        venue.state.value = {...WRITTEN, id: "run-2", text: "另一稿。"};
+        await waitUntil("新稿画上了", () => paper(editor).includes("另一稿。"));
+        await press("[data-inline-ai-reject]");
+        await waitUntil("收掉了", () => box() === null);
+        expect(undoBar()).toBeNull();
+    });
 });
