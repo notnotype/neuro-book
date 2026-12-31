@@ -287,21 +287,18 @@ function onKeydown(event: KeyboardEvent): void {
     align-items: center;
     align-self: center;
     height: 22px;
+    /* 只变透明，不藏掉：键盘走得到、读屏念得出，焦点进来就显现。 */
     opacity: 0;
-    visibility: hidden;
-    transition: opacity var(--motion-fast) var(--ease-layout), visibility 0s linear var(--motion-fast);
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .markdown-comment-card:is(:hover, :focus-within) .markdown-comment-card__tools {
     opacity: 1;
-    visibility: visible;
-    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 @media (hover: none) {
     .markdown-comment-card__tools {
         opacity: 1;
-        visibility: visible;
     }
 }
 

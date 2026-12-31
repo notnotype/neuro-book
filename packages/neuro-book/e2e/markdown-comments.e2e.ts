@@ -1098,10 +1098,12 @@ test.describe("批注的显示（验收 20）", () => {
             };
             return {two: chainAt("同一段文字"), three: chainAt("他一眼"), inBlock: chainAt("这一句另有批注")};
         });
-        expect(layers.two).toEqual([0.3, 0.6].map((value) => expect.closeTo(value, 2)));
-        expect(layers.three).toEqual([0.3, 0.6, 0.9].map((value) => expect.closeTo(value, 2)));
+        // 第 1 层照禅模式定稿离字 3 像素（正文 17 像素）。
+        const first = 3 / 17;
+        expect(layers.two).toEqual([first, 0.6].map((value) => expect.closeTo(value, 2)));
+        expect(layers.three).toEqual([first, 0.6, 0.9].map((value) => expect.closeTo(value, 2)));
         // 块批注里的行内批注：块是第 1 层，行内是第 2 层。
-        expect(layers.inBlock).toEqual([0.3, 0.6].map((value) => expect.closeTo(value, 2)));
+        expect(layers.inBlock).toEqual([first, 0.6].map((value) => expect.closeTo(value, 2)));
         const block = prose(page).locator(".nb-comment-block");
         const style = await block.evaluate((element) => ({borderLeft: getComputedStyle(element).borderLeftWidth, paddingLeft: getComputedStyle(element).paddingLeft}));
         expect(style).toEqual({borderLeft: "0px", paddingLeft: "0px"});
