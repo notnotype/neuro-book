@@ -472,6 +472,59 @@ describe("page 页面的寿命（输出 6）", () => {
         expect(document.activeElement?.getAttribute("data-target")).toBe("c");
     });
 
+    it("打开时指定的分区画得晚：先滚到现在滚得到的地方，内容出来以后滚到它的顶上；用户自己动过滚轮就不再动（输出 15）", async () => {
+        const text = (value: string) => ({"zh-CN": value, "en-US": value});
+        const open = async (): Promise<{readonly scroller: HTMLElement; readonly arrive: () => Promise<void>}> => {
+            const created = createSettingsHost({
+                settings: [],
+                sections: ["x.first", "x.late"].map((id, order) => ({id, plugin: "x.page", kind: "page", declaration: {title: text(id), icon: "i-lucide-square", category: "app", place: "writing", order}})),
+                project: {},
+                notify: () => undefined,
+                report: () => undefined,
+            });
+            cleanup.push(() => created.dispose());
+            const late = Promise.withResolvers<void>();
+            created.publish("x.first", async () => defineComponent(() => () => h("p", "前一个分区")));
+            created.publish("x.late", async () => {
+                await late.promise;
+                return defineComponent(() => () => h("p", {"data-late": ""}, "晚到的内容"));
+            });
+            created.window.openWindow({section: "x.late"});
+            // happy-dom 不排版：晚到的分区排在 1000 处，窗口高 700；它还空着时整页只有 1100 高，浏览器最多滚到 400。
+            const measured = HTMLElement.prototype.getBoundingClientRect;
+            HTMLElement.prototype.getBoundingClientRect = function () {
+                return new DOMRect(0, this.matches("[data-settings-section='x.late']") ? 1000 - (document.querySelector(".settings-window__scroll")?.scrollTop ?? 0) : 0, 760, 700);
+            };
+            let top = 0;
+            const scrolling = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+            Object.defineProperty(Element.prototype, "scrollTop", {configurable: true, get: () => top, set: (value: number) => void (top = Math.min(value, document.querySelector("[data-late]") === null ? 400 : 2000))});
+            cleanup.push(() => {
+                HTMLElement.prototype.getBoundingClientRect = measured;
+                Object.defineProperty(Element.prototype, "scrollTop", scrolling);
+            });
+            render(created.window);
+            await flushPromises();
+            return {scroller: one(".settings-window__scroll"), arrive: async () => {
+                late.resolve();
+                await flushPromises();
+                await flushPromises();
+                expect(all("[data-late]").length).toBe(1);
+            }};
+        };
+        const first = await open();
+        expect(first.scroller.scrollTop).toBe(400);
+        await first.arrive();
+        // 停在标题区下面 8 像素。
+        expect(first.scroller.scrollTop).toBe(992);
+        for (const dispose of cleanup.splice(0).reverse()) dispose();
+        document.body.innerHTML = "";
+
+        const second = await open();
+        second.scroller.dispatchEvent(new WheelEvent("wheel", {bubbles: true}));
+        await second.arrive();
+        expect(second.scroller.scrollTop).toBe(400);
+    });
+
     it("交付状态原位呈现：入口失败给“重试”，重试后交付并显示页面；渲染出错给“重试”重建", async () => {
         let crash = true;
         const Fragile = defineComponent({name: "FragilePage", setup: () => () => {
