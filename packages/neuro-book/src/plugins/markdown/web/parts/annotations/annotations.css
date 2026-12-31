@@ -4,8 +4,8 @@
  * 颜色不在这里：`shared/mark-look.ts` 照作者选的配色、画法与浓淡算好一组变量，`mark-style.ts` 写到页面根上。`speech`（对话）与
  * `name`（设定名词）谁铺底、谁换字色也由那组变量定，这里两样都写着：不铺底的浓度是 0%，不换字色的没有字色变量、照旧继承。
  *
- * 标记只改背景与字色，不加边距、内边距、边框，伪元素不占位：开关标记、换画法时字不挪位，行也不变高。尺寸都按 em，跟着字号走。
- * 选择器都用 `:where()` 压到最低，查找、保持的选区与改稿落在同一截字上时，它们自己的样式直接盖过来，不用逐个排除。
+ * 标记只改背景与字色，不加边距、内边距与有宽度的边框：开关标记、换画法时字不挪位，行也不变高。尺寸都按 em，跟着字号走。
+ * 底色与字色的选择器都用 `:where()` 压到最低，查找、保持的选区与改稿落在同一截字上时，它们自己的样式直接盖过来，不用逐个排除。
  */
 
 /* 光标所在的段是 1，别的段由设置定；登记成数，进出一段时能过渡。 */
@@ -108,40 +108,46 @@
         background-image: linear-gradient(to right, var(--nb-mark-thin), var(--nb-mark-paint) var(--nb-mark-fade), var(--nb-mark-paint) calc(100% - var(--nb-mark-fade)), var(--nb-mark-thin));
     }
 
+    /* 长章里离视口远的段落：一截字一个元素，名字也在这个元素上，两样的底叠着画。 */
+    :where(.nb-mark-speech-plain) {
+        color: var(--nb-mark-speech-text, inherit);
+        background-image: linear-gradient(var(--nb-mark-paint) 0 0);
+    }
+
     /*
-     * 首尾的引号。全角引号的墨迹只占靠里的半格，底色从墨迹外一点点起；挨着别的标点被排成半格、或者是直引号时，框本来就窄，整个铺满。
-     * 圆角要画在框里面，只能由一个定位的伪元素画，可它和正文的框差着不到一像素，硬接会裂一道缝：所以引号自己的底由外往里渐渐满起来，
-     * 伪元素由外往里渐渐淡下去，两样叠着正好是匀的，错开一点也看不出。
+     * 首尾的引号。全角引号的墨迹只占靠里的半格，底色从墨迹外 0.33em 起；挨着别的标点被排成半格、或者是直引号时，框本来就窄，整个铺满。
+     *
+     * 圆角要画在框里面，用 `border-image` 切九格来画：图是一个椭圆，左右（上下）那几格各装着四分之一个，放进框里正好是圆角，其余几格
+     * 铺满。它不占位，各格由浏览器一起对齐像素，不露缝。不要换成定位的伪元素或 `clip-path`：那样每个引号各开一层叠放，三万字的一章
+     * 有上千个，滚动时主线程的活多出好几倍。
+     *
+     * 椭圆画到 0.51em 处为止：横向拉过以后，框宽 1em（全角）与 0.5em（半格）时都是 0.35em 的圆角，差不到 0.01em。行距比字框矮时上下
+     * 要各让出一截，椭圆的横径按让出的多少放大，等于把停下的地方往里收。这里的字框高按中文字体常见的 1.448em 算（CSS 不许半径里混用
+     * 长度与百分比），字框矮的字体配最小的行距时，两头会比中间矮不到 0.1em。
      */
-    :where(.nb-mark-speech-open, .nb-mark-speech-close) {
-        --nb-mark-ink-side: min(100%, 0.68em);
-        position: relative;
-        z-index: 0;
-        color: var(--nb-mark-quote-text, inherit);
+    .nb-mark-speech-open, .nb-mark-speech-close {
+        --nb-mark-cap-side: max(0.35em, 100% - 0.33em);
+        --nb-mark-cap-size: calc(0.51em + 1.457 * max(0em, (1.448em - 1lh) / 2)) 50%;
+        --nb-mark-cap-middle: 50%;
+        --nb-mark-cap-above: 49.9%;
+        --nb-mark-cap-below: 49.9%;
+        --nb-mark-cap-stops: var(--nb-mark-paint) 0.5em, transparent 0.51em;
+        border: 0 solid transparent;
     }
-    :where(.nb-mark-speech-open) { background-image: linear-gradient(to left, var(--nb-mark-paint), transparent var(--nb-mark-ink-side)); }
-    :where(.nb-mark-speech-close) { background-image: linear-gradient(to right, var(--nb-mark-paint), transparent var(--nb-mark-ink-side)); }
-    :where(.nb-mark-speech-open, .nb-mark-speech-close)::before {
-        content: "";
-        position: absolute;
-        z-index: -1;
-        top: var(--nb-mark-top);
-        bottom: var(--nb-mark-bottom);
-        width: var(--nb-mark-ink-side);
-        pointer-events: none;
+    /* 上面空出读音，下面不空：椭圆的中心往下挪，上下两格各按自己的比例拉。 */
+    .nb-mark-speech-open.nb-mark-ruby, .nb-mark-speech-close.nb-mark-ruby {
+        --nb-mark-cap-size: 0.51em 36.1%;
+        --nb-mark-cap-middle: 63.9%;
+        --nb-mark-cap-above: 63.8%;
+        --nb-mark-cap-below: 36%;
     }
-    :where(.nb-mark-speech-open)::before {
-        right: 0;
-        border-start-start-radius: 0.35em;
-        border-end-start-radius: 0.35em;
-        background: linear-gradient(to right, var(--nb-mark-paint), transparent);
+    .nb-mark-speech-open {
+        border-image: radial-gradient(ellipse var(--nb-mark-cap-size) at 100% var(--nb-mark-cap-middle), var(--nb-mark-cap-stops)) var(--nb-mark-cap-above) 0 var(--nb-mark-cap-below) 99% fill / calc(var(--nb-mark-top) + 0.35em) 0 calc(var(--nb-mark-bottom) + 0.35em) var(--nb-mark-cap-side);
     }
-    :where(.nb-mark-speech-close)::before {
-        left: 0;
-        border-start-end-radius: 0.35em;
-        border-end-end-radius: 0.35em;
-        background: linear-gradient(to left, var(--nb-mark-paint), transparent);
+    .nb-mark-speech-close {
+        border-image: radial-gradient(ellipse var(--nb-mark-cap-size) at 0% var(--nb-mark-cap-middle), var(--nb-mark-cap-stops)) var(--nb-mark-cap-above) 99% var(--nb-mark-cap-below) 0 fill / calc(var(--nb-mark-top) + 0.35em) var(--nb-mark-cap-side) calc(var(--nb-mark-bottom) + 0.35em) 0;
     }
+    :where(.nb-mark-speech-open, .nb-mark-speech-close) { color: var(--nb-mark-quote-text, inherit); }
 
     /* 设定名词，与不跟着画法变的淡底：一处一块，折行时每行各有圆角。 */
     :where(.nb-mark-name) {
@@ -160,6 +166,17 @@
     :where(.nb-mark-name.nb-mark-ruby, .nb-mark-wash.nb-mark-ruby) {
         background: linear-gradient(var(--nb-mark-block) 0 0) bottom / 100% calc(100% - 0.27em) no-repeat;
     }
+    :where(.nb-mark-name.nb-mark-speech-plain) {
+        color: var(--nb-mark-name-text-of, var(--nb-mark-speech-text, inherit));
+        background: linear-gradient(var(--nb-mark-block) 0 0), linear-gradient(var(--nb-mark-paint) 0 0);
+        background-repeat: no-repeat;
+        background-position: 0% 50%;
+        background-size: 100% min(100%, 1lh);
+    }
+    :where(.nb-mark-name.nb-mark-speech-plain.nb-mark-ruby) {
+        background-position: 0% 100%;
+        background-size: 100% calc(100% - 0.27em);
+    }
     :where(.nb-mark-start) {
         border-start-start-radius: 0.3em;
         border-end-start-radius: 0.3em;
@@ -168,6 +185,9 @@
         border-start-end-radius: 0.3em;
         border-end-end-radius: 0.3em;
     }
+
+    /* 名字的圆角会把同一个元素上对话的底也切掉一角。 */
+    :where(.nb-mark-speech-plain) { border-radius: 0; }
 
     :where(.nb-mark-ink) { color: var(--nb-mark-ink-of); }
     /* 作者手写了字色的字、链接与行内代码：不换色。 */
@@ -208,6 +228,6 @@
     /* 高对比与强制配色下淡底看不清也不可靠，字色由系统定：都不画。 */
     @media (forced-colors: active) {
         :where(.nb-mark-speech, .nb-mark-name, .nb-mark-wash) { background: none; }
-        :where(.nb-mark-speech)::before { display: none; }
+        .nb-mark-speech-open, .nb-mark-speech-close { border-image: none; }
     }
 }

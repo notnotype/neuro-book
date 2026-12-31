@@ -14,6 +14,8 @@ import {Decoration, DecorationSet} from "@tiptap/pm/view";
 
 import type {AnnotationChannel, AnnotationTone} from "../../../shared/annotations";
 import {SKIPPED_MARKS} from "./blocks";
+import {trackPaintRange} from "./paint-range";
+import type {PaintRange} from "./paint-range";
 
 /** 一段里要画的一截：`from`、`to` 是段内文字的下标。 */
 export interface PaintedHit {
@@ -66,8 +68,18 @@ type PaintMeta =
     | {readonly type: "clear"; readonly kind: string | null}
     | {readonly type: "settle"};
 
-const paintKey = new PluginKey<DecorationSet>("markdownAnnotations");
-const contextKey = new PluginKey<SelectionContext>("markdownAnnotationContext");
+/** 全部标记的两份画法，处处一起改。 */
+interface Painted {
+    /** 精细的：引号有圆头，折行的断口淡下去。 */
+    readonly fine: DecorationSet;
+    /** 省元素的：一截字一个元素，底是平的，引号不垫底。长章里离视口远的段落用它。 */
+    readonly plain: DecorationSet;
+}
+
+const NOTHING: Painted = {fine: DecorationSet.empty, plain: DecorationSet.empty};
+
+const paintKey = new PluginKey<Painted>("markdownAnnotations");
+const contextKey = new PluginKey<PaintContext>("markdownAnnotationContext");
 
 const OWN_INK = "markdownTextColor";
 const OWN_WASH = "markdownHighlight";
@@ -138,17 +150,24 @@ function piecesOf(block: PMNode, pos: number, kind: string, {channel, warning}: 
 const decorate = (from: number, to: number, spec: PaintSpec): Decoration =>
     Decoration.inline(from, to, {class: spec.fresh ? `${spec.look} nb-mark-fresh` : spec.look, ...(spec.nested ? {nodeName: "span"} : {})}, spec);
 
+/** 同一片的省元素画法。名字不另占一层，和对话落在同一个元素上。 */
+function plainly(item: Decoration): ReadonlyArray<Decoration> {
+    const spec = specOf(item);
+    if (/nb-mark-speech-(?:open|close|body)/u.test(spec.look)) return [];
+    return [spec.nested ? decorate(item.from, item.to, {...spec, look: spec.look.replace("nb-mark-speech-fold", "nb-mark-speech-plain"), nested: false}) : item];
+}
+
 const specOf = (decoration: Decoration): PaintSpec => decoration.spec as PaintSpec;
 /** 同一类里几处重叠时（只有行下的小字会），按说的是什么分开。 */
 const sameHit = (a: PaintSpec, b: PaintSpec): boolean => a.detail === b.detail && a.note?.text === b.note?.text && a.note?.short === b.note?.short && (a.note?.topics.join("\n") ?? "") === (b.note?.topics.join("\n") ?? "");
 
-function repaint(set: DecorationSet, doc: PMNode, meta: Extract<PaintMeta, {type: "paint"}>): DecorationSet {
+function repaint({fine, plain}: Painted, doc: PMNode, meta: Extract<PaintMeta, {type: "paint"}>): Painted {
     const stale: Decoration[] = [];
     const added: Decoration[] = [];
     for (const {pos, hits} of meta.blocks) {
         const block = doc.nodeAt(pos);
         if (block === null || !block.isTextblock) continue;
-        const existing = set.find(pos + 1, pos + 1 + block.content.size, (spec) => (spec as PaintSpec).kind === meta.kind);
+        const existing = fine.find(pos + 1, pos + 1 + block.content.size, (spec) => (spec as PaintSpec).kind === meta.kind);
         // 原来就盖着这里的（名字长了一个字、对话多打了几个字）不算新标出来的，不再淡入一次。
         const wanted = hits.flatMap((hit) => piecesOf(block, pos, meta.kind, meta.style, hit, (from, to) => !existing.some((item) => item.from < to && item.to > from)));
         const kept = new Set<Decoration>();
@@ -159,24 +178,29 @@ function repaint(set: DecorationSet, doc: PMNode, meta: Extract<PaintMeta, {type
         }
         stale.push(...existing.filter((item) => !kept.has(item)));
     }
-    return (stale.length === 0 ? set : set.remove(stale)).add(doc, added);
+    return swap({fine, plain}, doc, stale, added);
 }
 
-function settle(set: DecorationSet, doc: PMNode): DecorationSet {
-    const fresh = set.find(undefined, undefined, (spec) => (spec as PaintSpec).fresh);
-    if (fresh.length === 0) return set;
-    // `remove` 会把传进去的数组逐项清空，交副本。
-    return set.remove([...fresh]).add(doc, fresh.map((item) => decorate(item.from, item.to, {...specOf(item), fresh: false})));
+/** 拿掉几片、换上几片，两份一起。`remove` 会把传进去的数组逐项清空，交副本。 */
+const swap = ({fine, plain}: Painted, doc: PMNode, stale: ReadonlyArray<Decoration>, added: ReadonlyArray<Decoration>): Painted => ({
+    fine: (stale.length === 0 ? fine : fine.remove([...stale])).add(doc, [...added]),
+    plain: (stale.length === 0 ? plain : plain.remove(stale.flatMap(plainly))).add(doc, added.flatMap(plainly)),
+});
+
+function settle(painted: Painted, doc: PMNode): Painted {
+    const fresh = painted.fine.find(undefined, undefined, (spec) => (spec as PaintSpec).fresh);
+    return fresh.length === 0 ? painted : swap(painted, doc, fresh, fresh.map((item) => decorate(item.from, item.to, {...specOf(item), fresh: false})));
 }
 
-function applyPaint(tr: Transaction, value: DecorationSet): DecorationSet {
-    const moved = tr.docChanged ? value.map(tr.mapping, tr.doc) : value;
+function applyPaint(tr: Transaction, value: Painted): Painted {
+    const moved = tr.docChanged ? {fine: value.fine.map(tr.mapping, tr.doc), plain: value.plain.map(tr.mapping, tr.doc)} : value;
     const meta = tr.getMeta(paintKey) as PaintMeta | undefined;
     if (meta === undefined) return moved;
     if (meta.type === "settle") return settle(moved, tr.doc);
     if (meta.type === "paint") return repaint(moved, tr.doc, meta);
-    if (meta.kind === null) return DecorationSet.empty;
-    return moved.remove(moved.find(undefined, undefined, (spec) => (spec as PaintSpec).kind === meta.kind));
+    if (meta.kind === null) return NOTHING;
+    const mine = (set: DecorationSet): DecorationSet => set.remove(set.find(undefined, undefined, (spec) => (spec as PaintSpec).kind === meta.kind));
+    return {fine: mine(moved.fine), plain: mine(moved.plain)};
 }
 
 /** 选区碰到的几处标记的全部小片。一处切成几片时按整处算：只收起碰到的那一片，一句话的底色会缺一块。 */
@@ -202,45 +226,73 @@ function touched(painted: DecorationSet, {doc, selection: {from, to}}: EditorSta
     return whole.filter((hit) => hit.some((piece) => piece.from < to && piece.to > from)).flat();
 }
 
-/** 跟着选区走的两样：光标所在的段底色是足色（`here`）；选区碰到的标记收起底色，`shown` 是收起以后要画的全部标记。 */
-interface SelectionContext {
-    readonly here: DecorationSet;
+/** 从全部标记里得出此刻画成什么样。 */
+interface PaintContext {
+    /** 长章里画得精细的一截（`paint-range.ts`）；`null` 是整篇。 */
+    readonly range: PaintRange | null;
+    /** 这一截是精细的、别处省元素。打字时跟着正文移，只换重标的那几段：每次重拼的话，编辑内核要把附近几屏逐段比一遍。 */
+    readonly mixed: DecorationSet;
+    /** 真正交出去的：`mixed` 里选区碰到的几处收起了底色。 */
     readonly shown: DecorationSet;
+    /** 光标所在的段，底色是足色。没有标记时不画。 */
+    readonly here: DecorationSet;
 }
 
-const NO_CONTEXT: SelectionContext = {here: DecorationSet.empty, shown: DecorationSet.empty};
+const BLANK: PaintContext = {range: null, mixed: DecorationSet.empty, shown: DecorationSet.empty, here: DecorationSet.empty};
 
-/** 没有标记时什么都不画。 */
-function contextOf(state: EditorState): SelectionContext {
-    const painted = paintKey.getState(state);
-    if (painted === undefined || painted === DecorationSet.empty) return NO_CONTEXT;
+const mix = ({fine, plain}: Painted, doc: PMNode, range: PaintRange | null): DecorationSet =>
+    range === null ? fine : plain.remove(plain.find(range.from, range.to)).add(doc, fine.find(range.from, range.to));
+
+/** 换掉重标的那几段，别的段原样留着。 */
+function remix(mixed: DecorationSet, painted: Painted, doc: PMNode, range: PaintRange | null, blocks: ReadonlyArray<BlockPaint>): DecorationSet {
+    if (range === null) return painted.fine;
+    const spans = blocks.flatMap(({pos}) => {
+        const block = doc.nodeAt(pos);
+        return block === null ? [] : [{from: pos + 1, to: pos + 1 + block.content.size, near: pos >= range.from && pos < range.to}];
+    });
+    return mixed.remove(spans.flatMap(({from, to}) => mixed.find(from, to))).add(doc, spans.flatMap(({from, to, near}) => (near ? painted.fine : painted.plain).find(from, to)));
+}
+
+function applyContext(tr: Transaction, value: PaintContext, state: EditorState): PaintContext {
+    const moved = tr.getMeta(contextKey) as {readonly range: PaintRange | null} | undefined;
+    const meta = tr.getMeta(paintKey) as PaintMeta | undefined;
+    if (moved === undefined && meta === undefined && !tr.docChanged && !tr.selectionSet) return value;
+    const painted = paintKey.getState(state) ?? NOTHING;
+    const range = moved !== undefined ? moved.range : value.range === null || !tr.docChanged ? value.range : {from: tr.mapping.map(value.range.from, -1), to: tr.mapping.map(value.range.to, 1)};
+    if (painted === NOTHING) return {...BLANK, range};
+    const {doc} = state;
+    const carried = (): DecorationSet => (range === null ? painted.fine : tr.docChanged ? value.mixed.map(tr.mapping, doc) : value.mixed);
+    const mixed = moved !== undefined || meta?.type === "clear" || meta?.type === "settle" ? mix(painted, doc, range) : meta?.type === "paint" ? remix(carried(), painted, doc, range, meta.blocks) : carried();
     const {$head, empty} = state.selection;
-    const here = $head.parent.isTextblock && $head.depth > 0 ? DecorationSet.create(state.doc, [Decoration.node($head.before(), $head.after(), {class: "nb-mark-here"})]) : DecorationSet.empty;
-    const yielding = empty ? [] : touched(painted, state);
-    if (yielding.length === 0) return {here, shown: painted};
+    const here = $head.parent.isTextblock && $head.depth > 0 ? DecorationSet.create(doc, [Decoration.node($head.before(), $head.after(), {class: "nb-mark-here"})]) : DecorationSet.empty;
+    const yielding = empty ? [] : touched(mixed, state);
+    if (yielding.length === 0) return {range, mixed, shown: mixed, here};
     // 类名写在那一片自己身上，不另盖一个装饰：名词把一句对话切开以后，编辑内核排里外几层的先后会变，另盖的那个可能落到里层，
     // 名词底下就留着一块对话的底色。`remove` 会把传进去的数组逐项清空，交副本。
     const quiet = yielding.map((item) => decorate(item.from, item.to, {...specOf(item), look: `${specOf(item).look} nb-mark-yield`}));
-    return {here, shown: painted.remove([...yielding]).add(state.doc, quiet)};
+    return {range, mixed, shown: mixed.remove([...yielding]).add(doc, quiet), here};
 }
 
 export const MarkdownAnnotations = Extension.create({
     name: "markdownAnnotations",
     addProseMirrorPlugins() {
         return [
-            new Plugin<DecorationSet>({
+            new Plugin<Painted>({
                 key: paintKey,
-                state: {init: () => DecorationSet.empty, apply: applyPaint},
+                state: {init: () => NOTHING, apply: applyPaint},
                 props: {decorations: (state) => contextKey.getState(state)?.shown},
             }),
             // 排在后面：它的 `apply` 读得到上面那个插件刚算好的状态。
-            new Plugin<SelectionContext>({
+            new Plugin<PaintContext>({
                 key: contextKey,
                 state: {
-                    init: () => NO_CONTEXT,
-                    apply: (tr, value, _before, state) => (tr.docChanged || tr.selectionSet || tr.getMeta(paintKey) !== undefined ? contextOf(state) : value),
+                    init: () => BLANK,
+                    apply: (tr, value, _before, state) => applyContext(tr, value, state),
                 },
                 props: {decorations: (state) => contextKey.getState(state)?.here},
+                view: (view) => ({
+                    destroy: trackPaintRange(view, () => contextKey.getState(view.state)?.range ?? null, (range) => view.dispatch(view.state.tr.setMeta(contextKey, {range}).setMeta("addToHistory", false))),
+                }),
             }),
         ];
     },
@@ -256,14 +308,14 @@ export function paintAnnotations(editor: Editor, kind: string, style: PaintStyle
 
 /** 清掉一类；`null` 是全部。本来就没有时不派发事务。 */
 export function clearAnnotations(editor: Editor, kind: string | null): void {
-    const painted = paintKey.getState(editor.state);
+    const painted = paintKey.getState(editor.state)?.fine;
     if (painted === undefined || painted.find(undefined, undefined, (spec) => kind === null || (spec as PaintSpec).kind === kind).length === 0) return;
     dispatch(editor, {type: "clear", kind});
 }
 
 /** 淡入放完以后摘掉记号：留着的话，这一段重画元素时会再淡入一次。 */
 export function settleAnnotations(editor: Editor): void {
-    const painted = paintKey.getState(editor.state);
+    const painted = paintKey.getState(editor.state)?.fine;
     if (painted?.find(undefined, undefined, (spec) => (spec as PaintSpec).fresh).length) dispatch(editor, {type: "settle"});
 }
 
@@ -278,7 +330,7 @@ export interface PaintedAnnotation {
 
 /** 盖着这个位置的标记，每处给整个范围：名字里有几个字带注音或加粗时，画上去的是几片。 */
 export function annotationsAt(editor: Editor, pos: number): ReadonlyArray<PaintedAnnotation> {
-    const painted = paintKey.getState(editor.state);
+    const painted = paintKey.getState(editor.state)?.fine;
     const {parent, depth} = editor.state.doc.resolve(pos);
     if (painted === undefined || depth === 0) return [];
     const start = editor.state.doc.resolve(pos).start();
@@ -302,7 +354,7 @@ export interface PaintedNote extends PaintedAnnotation {
 
 /** 画着的全部小字，按正文的先后。一处被样式切成几片时合成一处。 */
 export function paintedNotes(editor: Editor): ReadonlyArray<PaintedNote> {
-    const pieces = paintKey.getState(editor.state)?.find(undefined, undefined, (spec) => (spec as PaintSpec).note !== undefined).sort((a, b) => a.from - b.from) ?? [];
+    const pieces = paintKey.getState(editor.state)?.fine.find(undefined, undefined, (spec) => (spec as PaintSpec).note !== undefined).sort((a, b) => a.from - b.from) ?? [];
     const notes: Array<PaintedNote & {to: number}> = [];
     // 还没等到最后一片的那几处。
     const open: Array<{readonly spec: PaintSpec; readonly at: number}> = [];

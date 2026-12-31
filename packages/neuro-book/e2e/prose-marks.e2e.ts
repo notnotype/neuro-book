@@ -25,6 +25,8 @@ const CHAPTERS = {
     5: "星瑕走了。\n",
     6: "星瑕与星瑾。\n",
     7: "他端来一小碟<ruby>榨菜<rt>zhà cài</rt></ruby>放下。**再添一碗<ruby>粥<rt>zhōu</rt></ruby>吧。**\n",
+    // 长章：远不止八屏。
+    8: `${"“星瑾，你先回去。”星瑕说，“雨停了我就来，钥匙还在老地方，别等我，也别去问店里的人。”\n\n".repeat(400)}“到头了。”星瑾说。\n`,
 } as const;
 
 let tmp = "";
@@ -39,7 +41,7 @@ test.beforeAll(async () => {
     const {projectId} = JSON.parse(stdout) as {projectId: string};
     const binder = join(projectDir, "manuscripts.binder");
     for (const [id, text] of Object.entries(CHAPTERS)) await writeFile(join(binder, id === "2" ? "00002-用钱说话.md" : `0000${id}-第${id}章.md`), text);
-    await writeFile(join(binder, "binder.xml"), "<binder nextId=\"8\">\n<group title=\"卷一 入学\"><chapter id=\"1\"/><chapter id=\"2\"/><chapter id=\"3\"/></group>\n<group title=\"卷二 回家\"><chapter id=\"4\"/><chapter id=\"5\"/><chapter id=\"6\"/><chapter id=\"7\"/></group>\n</binder>\n");
+    await writeFile(join(binder, "binder.xml"), "<binder nextId=\"9\">\n<group title=\"卷一 入学\"><chapter id=\"1\"/><chapter id=\"2\"/><chapter id=\"3\"/></group>\n<group title=\"卷二 回家\"><chapter id=\"4\"/><chapter id=\"5\"/><chapter id=\"6\"/><chapter id=\"7\"/><chapter id=\"8\"/></group>\n</binder>\n");
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: projectDir}]}));
     settingsFile = join(stateRoot, "settings.json");
@@ -294,6 +296,39 @@ test("换画法、换配色、调浓淡、按类分色：在弹层里点一下�
     await expect.poll(async () => (await colors()).every((color) => color !== strong)).toBe(true);
     expect(new Set(await colors()).size).toBe(1);
     await rm(settingsFile, {force: true});
+});
+
+test("长章里视口附近的标记画得精细，别处从简：跳到末尾当场换好，正文一样高、字不动，条数按整章算；编辑一处照样重标", async ({page}) => {
+    await openChapter(page, "8");
+    await expect.poll(() => names(page).count()).toBeGreaterThan(20);
+    await button(page).click();
+    await expect(menu(page)).toContainText("801 处");
+    await page.keyboard.press("Escape");
+    expect(await editor(page).locator(".nb-mark-speech-open").count()).toBeLessThan(400);
+    // 每一段都标着；滚动以后画出来的头一帧里，看得见的那几段就是精细的：不等着重试。
+    const jump = (end: boolean): Promise<{height: number; bare: number; fine: ReadonlyArray<boolean>; lefts: ReadonlyArray<number>}> => editor(page).evaluate(async (root, down) => {
+        let box: HTMLElement | null = root.parentElement;
+        while (box !== null && !(box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY !== "visible")) box = box.parentElement;
+        box!.scrollTop = down ? box!.scrollHeight : 0;
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const all = [...root.querySelectorAll("p")];
+        const lefts = [all[0]!, all[200]!, all.at(-1)!].map((item) => {
+            const text = document.createRange();
+            text.selectNodeContents(item);
+            return Math.round(Math.max(...[...text.getClientRects()].map((rect) => rect.right)) * 10) / 10;
+        });
+        return {height: root.getBoundingClientRect().height, bare: all.filter((item) => item.querySelector(".nb-mark-speech") === null || item.querySelector(".nb-mark-name") === null).length, fine: [all[0]!, all.at(-1)!].map((item) => item.querySelector(".nb-mark-speech-open") !== null), lefts};
+    }, end);
+    const top = await jump(false);
+    const bottom = await jump(true);
+    expect(top).toEqual({...bottom, fine: [true, false]});
+    expect({bare: bottom.bare, fine: bottom.fine}).toEqual({bare: 0, fine: [false, true]});
+    await editor(page).locator("p").last().click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("“星瑕？”");
+    await expect(editor(page).locator("p").last().locator(".nb-mark-speech-open")).toHaveCount(2);
+    await expect(editor(page).locator("p").last().locator(".nb-mark-name")).toHaveCount(2);
+    expect((await jump(false)).fine).toEqual([true, false]);
 });
 
 test("老设置照样读：浓淡存的是“标准”“轻”两个词的，按原来的深浅画，不报错；调过以后写成数", async ({page}) => {

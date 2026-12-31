@@ -229,6 +229,7 @@ Smoke：`packages/neuro-book/e2e/prose-marks.e2e.ts`；禅模式在 `workbench-z
 - owner 与依赖方向：贡献点、画法、调度与随手开关归 `nbook.markdown`；设定名词归 `nbook.canon`，知情与伏笔归 `nbook.plot`，都只引前者的公开入口；编辑区只认 `titleTool`。
 - 不变量：换画法、配色、浓淡只换页面根上的一组样式变量（`mark-look.ts` 算、`mark-style.ts` 写），不重新标、不派发事务（`mark-look.test.ts`、`prose-marks.e2e.ts`）。
 - 不变量：标记只有 ProseMirror 装饰，派发的事务没有改动文档的步骤（`session.dom.test.ts`）。
+- 不变量：正文超过八屏时只有视口前后各一屏画得精细（引号圆头、折行淡出），别处底是平的，一截字只占一个元素（`paint-range.ts`）；滚动停下才换，一次跳过一屏以上当场换，正文高度与字的位置不变（`prose-marks.e2e.ts`）。
 - 不变量：行下的小字画在可编辑区域外面的一层里，高度为 0；细线是文字装饰，不占位（`prose-marks.e2e.ts`）。
 - 不变量：结果按段落节点记，节点不可变，所以改过的段一定重算，迟到的结果不会画错（`session.dom.test.ts`）。
 - 不变量：设置只由声明它的插件写，编辑器不代写（`annotations.dom.test.ts`）。
