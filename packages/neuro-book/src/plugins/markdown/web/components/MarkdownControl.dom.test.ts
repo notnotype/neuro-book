@@ -2055,8 +2055,9 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
 
     it("文件在别处删掉或改名：画着的稿从旧稿纸上收掉，不留在那里", async () => {
         const venue = desk(WRITTEN);
-        const {editor, memory} = await lay("甲\n", venue);
-        memory.externalDelete("project://a.md");
+        const {editor, wrapper} = await lay("甲\n", venue);
+        // 文件没了，编辑器组把这一页改成只读，正文还在。
+        await wrapper.setProps({readonly: true});
         await waitUntil("框没了", () => box() === null);
         expect(paper(editor)).toEqual(["甲"]);
     });
