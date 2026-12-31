@@ -567,7 +567,8 @@ const drafting = computed(() => !detached.value && leaf.value === "draft" && pan
 const dock = computed(() => {
     if (!detached.value && splitting.value) return "draft";
     if (reply.value !== null) return drafting.value ? "draft" : `reply:${reply.value.text}`;
-    if (splitDone.value !== null) return `split:${splitDone.value.revision ?? ""}`;
+    // 粗纲单独摆着时由它那边说。
+    if (!detached.value && splitDone.value !== null) return `split:${splitDone.value.revision ?? ""}`;
     return drafting.value || (!detached.value && slot.value?.saving === "failed") ? "draft" : "count";
 });
 /** 回话画在左边。粗纲开着时按钮照旧在：“已撤销”那句会一直留着，不能把“拆出节拍”挡掉。 */
@@ -950,7 +951,7 @@ const headAt = computed(() => {
                         <Transition name="cp-fade">
                             <div :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
                                 <template v-if="reply !== null && replied"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
-                                <ChapterSplitNote v-else-if="splitDone !== null && dock !== 'draft'" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="stepHistory('undo')" />
+                                <ChapterSplitNote v-else-if="splitDone !== null && dock.startsWith('split:')" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="stepHistory('undo')" />
                                 <ChapterDraftDock v-if="dock === 'draft'" :replied="replied" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" outline @outline="showPane('outline')" @models="props.onOpenModels()" />
                                 <span v-else-if="dock === 'count'" class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
                             </div>

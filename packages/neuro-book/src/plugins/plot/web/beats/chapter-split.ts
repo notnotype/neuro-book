@@ -141,6 +141,8 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
     /** 作者去掉的几处：撤回以后重做时照样不写。 */
     const dropped = new Map<string, Set<string>>();
     const writing = new Set<string>();
+    /** 不是自己开拆的，等着看那边写不写的运行；等的时候那边写完了，照样当它结束。 */
+    const yielding = new Set<string>();
     const shown = new Set<Readonly<Ref<string | null>>>();
     const timers = new Set<() => void>();
     const scope = effectScope(true);
@@ -200,13 +202,13 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
     const showing = (chapter: string): boolean => [...shown].some((ref) => ref.value === chapter);
     /** 拆好了，等着写。 */
     async function take(chapter: string, run: string): Promise<void> {
-        if (writing.has(run) || results.has(run)) return;
+        if (writing.has(run) || yielding.has(run) || results.has(run)) return;
         if (!mine.has(run)) {
             if (!showing(chapter)) return;
             // 开拆的那个窗口多半还在，先让它写。
-            writing.add(run);
+            yielding.add(run);
             await new Promise<void>((resolve) => later(TAKE_OVER_MS, resolve));
-            writing.delete(run);
+            yielding.delete(run);
             if (flows.runs.value.find((item) => item.run === run)?.state !== "waiting") return;
         }
         writing.add(run);

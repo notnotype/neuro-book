@@ -194,6 +194,21 @@ describe("拆到一半", () => {
     });
 });
 
+it("另一个窗口也开着这一章：看得到在拆；开拆的那边写完，它跟着收起，不停在“正在拆”，也不写第二份", async () => {
+    const {shown, stand, ids, click, make, clock, world, client} = await open();
+    const second = make(shown.store, {...world.client, split: client.split!});
+    cleanups.push(second.show(shallowRef(CHAPTER)));
+    await click('[data-cheat-split="split"]');
+    await waitUntil("那边也在拆", () => second.state(CHAPTER).kind === "running");
+    stand.ready(pay(ids));
+    await waitUntil("开拆的那边写完、收掉了", () => stand.finished.length === 1, WAIT);
+    await nextTick();
+    expect(second.state(CHAPTER).kind).toBe("idle");
+    clock.advance(TAKE_OVER_MS);
+    await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
+    expect(second.state(CHAPTER).kind).toBe("idle");
+});
+
 describe("没拆成", () => {
     it.each([
         ["model-network", "没连上模型"],
