@@ -274,6 +274,24 @@ test("验收 5：状态栏选回溯线，状态栏写线名，谁知道什么与
     expect(await busy()).toBe(false);
 });
 
+test("场景模式的标题栏平时不写故事线；固定看着别的线时写出线名，点它就回到按章节自动，不弹选择列表", async ({page}) => {
+    await open(page);
+    const mode = (value: "scene" | "ide") => page.locator(`[data-titlebar-mode-switch] [data-value="${value}"]`).click();
+    const pinned = page.locator("[data-titlebar-leading]");
+    await mode("scene");
+    await expect(page.locator("[data-titlebar-scene-switch]")).toBeVisible();
+    await expect(pinned).toHaveCount(0);
+    await mode("ide");
+    await pickLine(page, /重来的那个晚上/u);
+    await mode("scene");
+    await expect(pinned).toHaveText("在看「重来的那个晚上」");
+    await pinned.click();
+    await expect(pinned).toHaveCount(0);
+    await expect(page.locator("[data-workbench-palette]")).toHaveCount(0);
+    await mode("ide");
+    await expect(lineItem(page)).toHaveText("故事线：按章节自动");
+});
+
 test("验收 5 的页头：作品有两条线时，展开时光胶囊选一条线，胶囊写线名，状态栏跟着；选“按章节自动”回来", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑾", ["人物"]);

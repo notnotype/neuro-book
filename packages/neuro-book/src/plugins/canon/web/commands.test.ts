@@ -26,7 +26,7 @@ describe("显示底部视图的命令", () => {
         state.pickFirst.value = false;
         state.selected.value = {group: "hints", key: "x", index: 0};
         const {executed, commands} = recording();
-        const implementations = canonCommands(commands, {newEntry: () => undefined, pendingShown: () => pickFirstPending(state), pickLine: async () => ({ok: true, value: null})});
+        const implementations = canonCommands(commands, {newEntry: () => undefined, pendingShown: () => pickFirstPending(state), pickLine: async () => ({ok: true, value: null}), unpinLine: () => undefined});
         expect(await implementations[SHOW_PENDING_COMMAND]!.run({})).toEqual({ok: true, value: null});
         expect(state.expanded.value).toEqual(["pending", "hints"]);
         expect(state.pickFirst.value).toBe(true);
@@ -35,11 +35,11 @@ describe("显示底部视图的命令", () => {
 
     it("show-revisions 显示改动记录视图；窗口里没有命令服务时两条都得到 unavailable", async () => {
         const {executed, commands} = recording();
-        const implementations = canonCommands(commands, {newEntry: () => undefined, pendingShown: () => undefined, pickLine: async () => ({ok: true, value: null})});
+        const implementations = canonCommands(commands, {newEntry: () => undefined, pendingShown: () => undefined, pickLine: async () => ({ok: true, value: null}), unpinLine: () => undefined});
         await implementations[SHOW_REVISIONS_COMMAND]!.run({});
         expect(executed).toEqual([{id: OPEN_VIEW_COMMAND, args: {viewId: REVISIONS_VIEW}}]);
 
-        const bare = canonCommands(null, {newEntry: () => undefined, pendingShown: () => undefined, pickLine: async () => ({ok: true, value: null})});
+        const bare = canonCommands(null, {newEntry: () => undefined, pendingShown: () => undefined, pickLine: async () => ({ok: true, value: null}), unpinLine: () => undefined});
         expect(await bare[SHOW_PENDING_COMMAND]!.run({})).toMatchObject({ok: false, code: "unavailable"});
         expect(await bare[SHOW_REVISIONS_COMMAND]!.run({})).toMatchObject({ok: false, code: "unavailable"});
     });
@@ -61,7 +61,7 @@ describe("上一章、下一章", () => {
         const opened: string[] = [];
         const {commands} = recording();
         const at = (active: string, found = true) => canonCommands(commands, {
-            newEntry: () => undefined, pendingShown: () => undefined, pickLine: async () => ({ok: true, value: null}),
+            newEntry: () => undefined, pendingShown: () => undefined, pickLine: async () => ({ok: true, value: null}), unpinLine: () => undefined,
             neighbour: (step) => neighbourChapter(book, active, step),
             openChapter: async (chapter) => { opened.push(chapter); return found; },
         });
