@@ -51,6 +51,13 @@ describe("小卡片放哪", () => {
         }
     });
 
+    it("下面隔着正在写的那一行、上面又放不下：越过那一行就停，不再往远处让", () => {
+        // 小字在头一行下面、光标在它下面第二行：上面只剩 67 像素，下面先碰到光标行。
+        const word = {...box(703, 151, 119, 25), bottom: 187};
+        const caret = box(800, 212, 2, 25);
+        expect(placeCard(scene({area: box(280, 84, 1150, 806), first: word, last: word, caret}), {width: 276, height: 82}, "beside")).toEqual({x: 693, y: caret.bottom + 7, side: "below"});
+    });
+
     it("哪里都不行时不出：不挡正在写的那一行，也不出范围", () => {
         const word = box(500, 100, 34, 30);
         expect(placeCard(scene({area: box(0, 0, 1200, 300), first: word, last: word, caret: box(400, 200, 2, 30)}), CARD, "beside")).toBeNull();

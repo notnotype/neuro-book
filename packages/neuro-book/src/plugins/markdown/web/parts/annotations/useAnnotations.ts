@@ -20,6 +20,7 @@ import type {ActiveAnnotation} from "./catalog";
 import {AnnotationSession, INPUT_IDLE_MS} from "./session";
 import type {AnnotationStatus} from "./session";
 import type {CardPlace} from "./card-place";
+import type {LookChange} from "./look-port";
 import {HoverCard} from "./hover-card";
 import type {PaintedNote} from "./paint";
 
@@ -54,8 +55,6 @@ export interface AnnotationControls {
     compositionEnd(): void;
     /** 行下的小字要重摆一次就加一：画着的标记、正文、光标所在的段变了。 */
     readonly noteVersion: Readonly<Ref<number>>;
-    /** 写在控件根上：底色与字色的深浅。 */
-    readonly style: ComputedRef<Record<string, string> | undefined>;
     /** 正文上画不画批注（设置）。 */
     readonly commentsShown: ComputedRef<boolean>;
     /** 编辑组头上的按钮与它的弹层；禅模式的顶条也画它（控件合同的 `titleTool`）。 */
@@ -126,6 +125,9 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
             else if (written === null) options.state.value = {...options.state.value, hidden: new Set([...options.state.value.hidden, kind.id])};
         }
     };
+    const writeLook = async (change: LookChange): Promise<void> => {
+        enableFailed.value = !(await host.look.write(change)).ok;
+    };
     const showComments = async (shown: boolean): Promise<void> => {
         enableFailed.value = !(await host.showComments(shown));
     };
@@ -163,7 +165,6 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
             }, INPUT_IDLE_MS);
         },
         noteVersion,
-        style: computed(() => ({"--nb-mark-wash-level": host.washLevel() === "light" ? "0.72" : "1", "--nb-mark-ink-mix": host.inkLevel() === "light" ? "78%" : "100%"})),
         titleTool: markRaw(defineComponent({
             name: "AnnotationsTitleTool",
             props: {hidden: {type: Boolean, default: undefined}},
@@ -191,7 +192,10 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
                     enableFailed.value = false;
                     options.state.value = next;
                 },
-                onSettings: host.openSettings,
+                look: host.look.current(),
+                onLookPreview: host.look.preview,
+                onLook: (change: LookChange) => void writeLook(change),
+                onSettings: host.openPalette,
                 onExecute: host.execute,
                 chars: options.measure.chars(),
                 fits: options.measure.fits(),

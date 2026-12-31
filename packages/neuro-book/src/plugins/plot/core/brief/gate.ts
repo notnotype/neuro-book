@@ -51,9 +51,11 @@ export interface Gate {
     secretClass(id: string): SecretClass;
     /**
      * 作者写的这段文字里，写到了哪些不能给写手的条目：本名或别名逐字出现就算。换个说法、只写一个字的名字认不出来。
-     * 名字与写手看得到的条目相同的不算（马甲的名字常常也是本体的别名）。
+     * 名字与写手看得到的条目相同的不算（马甲的名字常常也是本体的别名）。已删除的条目也算：简报别处一律不写它的名字。
      */
     withheldIn(text: string): readonly string[];
+    /** 不能让写手知道是谁戴的马甲，不管这一场戴没戴：揭穿它的知识点里有保密以上的，而真相没给。 */
+    readonly hiddenMasks: ReadonlySet<string>;
     /** 目标藏着保密以上的知识点（或已删除、读不到的）时的情况；不藏的为 null。 */
     hiding(goal: string): HidingGoal | null;
     /** 这一场用的马甲（只看参与者的 `as`；身份是不是秘密都算）。 */
@@ -304,18 +306,21 @@ export function makeGate(input: GateInput): Gate {
     const isEntry = (id: string) => stored(id) !== undefined;
     // 拼简报要问几十段文字，条目的名字只收一遍。
     let hiddenNames: readonly (readonly [string, readonly string[]])[] | null = null;
+    // 名字会随剧情改：初值、章首、章末的都算。
+    const namesOf = (id: string): readonly string[] => {
+        const init = (stored(id) as {readonly init?: {readonly name?: string; readonly aliases?: readonly string[]}} | undefined)?.init;
+        return [init, read(id, frame.position), read(id, end)].flatMap((item) => [item?.name ?? "", ...(item?.aliases ?? [])]).map((item) => item.trim()).filter((item) => [...item].length >= 2);
+    };
     const withheldIn = (text: string): readonly string[] => {
         if (hiddenNames === null) {
-            // 名字会随剧情改：初值、章首、章末的都算。
-            const namesOf = (id: string): readonly string[] => {
-                const init = (stored(id) as {readonly init?: {readonly name?: string; readonly aliases?: readonly string[]}} | undefined)?.init;
-                return [init, read(id, frame.position), read(id, end)].flatMap((item) => [item?.name ?? "", ...(item?.aliases ?? [])]).map((item) => item.trim()).filter((item) => [...item].length >= 2);
-            };
             const all = view.entries().map((entry) => entry.id);
-            const open = new Set(all.filter((id) => kind(id) === "plain").map((id) => realName(id)));
+            const plain = all.filter((id) => kind(id) === "plain");
+            const open = new Set(plain.map((id) => realName(id)));
+            // 删掉的条目已经不是秘密，只是没了：活着的条目拿它当别名，写的就是活着的那个。
+            const alive = new Set([...open, ...plain.flatMap((id) => aliases(id))]);
             hiddenNames = all.flatMap((id) => {
-                if (kind(id) === "plain" || secretClass(id) !== "withheld") return [];
-                const names = [...new Set(namesOf(id))].filter((item) => !open.has(item));
+                if (kind(id) === "plain" || (secretClass(id) !== "withheld" && !gone(id))) return [];
+                const names = [...new Set(namesOf(id))].filter((item) => !(gone(id) ? alive : open).has(item));
                 return names.length === 0 ? [] : [[id, names] as const];
             });
         }
@@ -454,5 +459,5 @@ export function makeGate(input: GateInput): Gate {
         return found?.type === ENTRY_TYPES.goal && typeof found.parent === "string" && identityWithheld(found.parent);
     };
 
-    return {frame, shown, points, secrecy, isEntry, kind, name, describable, summary, aliases, identityWithheld, ownedByWithheld, relationVisible, secretClass, withheldIn, hiding, maskOf: (body) => worn.get(body), recognizes, value, blocks, subject, truth, hiddenGoal, narrativeName, rowName};
+    return {frame, shown, points, secrecy, isEntry, kind, name, describable, summary, aliases, identityWithheld, ownedByWithheld, relationVisible, secretClass, withheldIn, hiddenMasks: new Set([...withheldMasks].filter(secretMask)), hiding, maskOf: (body) => worn.get(body), recognizes, value, blocks, subject, truth, hiddenGoal, narrativeName, rowName};
 }

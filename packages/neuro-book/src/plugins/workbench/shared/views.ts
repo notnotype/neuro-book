@@ -81,6 +81,8 @@ export const ViewDeclarationSchema = Type.Object({
      * 给内置视图用，SDK 的 `view()` 不收，第三方插件写了也在编目时去掉（`catalogDeclaration`）。
      */
     defaultPlaced: Type.Optional(Type.Boolean()),
+    /** 只在场景里从主视图分出来摆（场景声明的 `detachableViews`），不进“打开视图”的清单：IDE 布局里没有它的位置。给内置视图用，第三方插件写了在编目时去掉。 */
+    sceneOnly: Type.Optional(Type.Boolean()),
     actions: Type.Optional(Type.Array(ViewActionSchema, {maxItems: VIEW_ACTIONS_MAX})),
     /**
      * 布局里还没有这个视图的分节时，新建的那个收起、按这个权重分高度（docs/specs/ui/workbench-layout.md 输出 1、4）；缺省展开、1。

@@ -8,11 +8,12 @@ import type {Editor} from "@tiptap/core";
 import {Slice} from "@tiptap/pm/model";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {EditorState} from "@tiptap/pm/state";
-import {mount} from "@vue/test-utils";
+import {compileStyle, parse} from "@vue/compiler-sfc";
+import {flushPromises, mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {computed, defineComponent, h, nextTick, ref, shallowRef} from "vue";
 import type {Component, Ref} from "vue";
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from "vitest";
 
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import type {StickerResolver} from "@notnotype/nb-markdown";
@@ -46,6 +47,7 @@ import type {MarkdownMedia} from "../media";
 import {markdownCatalogs} from "../text";
 import MeasureHandles from "./MeasureHandles.vue";
 import MarkdownControl from "./MarkdownControl.vue";
+import markdownControlSource from "./MarkdownControl.vue?raw";
 
 /** nbook.markdown 交组件时给的方言目录（`web/plugin.ts`）：这里没有外来方言。 */
 const catalog = new SyntaxCatalog({get: () => null, list: () => []}, () => undefined);
@@ -295,7 +297,7 @@ describe("纸面排版（workbench.editor 输出 32、52）", () => {
         expect(chars()).toBe("34");
         const handles = wrapper.findComponent(MeasureHandles);
         handles.vm.$emit("start");
-        handles.vm.$emit("preview", 40, () => undefined);
+        handles.vm.$emit("preview", 400, () => undefined);
         await nextTick();
         const sheet = root.querySelector<HTMLElement>(".markdown-control")!;
         expect(sheet.style.maxWidth).not.toBe("");
@@ -310,6 +312,27 @@ describe("纸面排版（workbench.editor 输出 32、52）", () => {
         paper.value = {...paper.value, lineWidth: "full"};
         await nextTick();
         expect(root.getAttribute("data-line-width")).toBe("full");
+    });
+
+    it("上一次还没写完时又拖了一下原样放回，版心停在刚拖出的字数上，不退回旧值（输出 52）", async () => {
+        const finish: (() => void)[] = [];
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: 34, showProperties: true, firstLineIndent: true});
+        const {wrapper} = await opened("甲\n", undefined, undefined, {paper, writeLineChars: (chars) => new Promise<boolean>((resolve) => {
+            finish.push(() => {
+                paper.value = {...paper.value, lineWidth: chars === "default" ? null : chars};
+                resolve(true);
+            });
+        })});
+        const chars = () => (wrapper.element as HTMLElement).style.getPropertyValue("--markdown-line-chars");
+        const handles = wrapper.findComponent(MeasureHandles);
+        handles.vm.$emit("end", 40);
+        handles.vm.$emit("start");
+        handles.vm.$emit("end", null);
+        await nextTick();
+        expect(chars()).toBe("40");
+        finish[0]!();
+        await flushPromises();
+        expect(chars()).toBe("40");
     });
 
     it("段首空两格：正文段落带记号、根上缺省开着；设置关掉立即摘掉根上的开关，打开补回，原文始终不改（输出 32、52）", async () => {
@@ -1877,6 +1900,7 @@ describe("禅模式的稿纸", () => {
         const root = wrapper.element as HTMLElement;
         expect(root.hasAttribute("data-line-width")).toBe(false);
         const handles = wrapper.findComponent(MeasureHandles);
+        expect(handles.props("quiet")).toBe(true);
         handles.vm.$emit("end", 38);
         await vi.waitFor(() => expect(widths).toEqual([{chars: 38}]));
         zen.value = page({paper: "wide", chars: 38, setWidth: (patch) => widths.push(patch)});
@@ -1885,5 +1909,49 @@ describe("禅模式的稿纸", () => {
         handles.vm.$emit("reset");
         expect(widths.at(-1)).toEqual({paper: "standard", chars: null});
         expect(written).toEqual([]);
+    });
+
+    it("禅模式沿用平时的行距、段距与列表条间距，开关段首空两格时两端一致（workbench.editor 输出 32）", async () => {
+        // 测试的 Vite 不处理组件样式，编译并贴入真实样式块，验证禅模式与平时计算出的排版变量一致。
+        const block = parse(markdownControlSource).descriptor.styles[0];
+        if (block === undefined) throw new Error("MarkdownControl.vue 没有样式块");
+        const sheet = document.createElement("style");
+        sheet.textContent = compileStyle({source: block.content, filename: "MarkdownControl.vue", id: "markdown-control", scoped: false}).code
+            .replace(/:deep\(([^)]+)\)/gu, "$1");
+        document.head.append(sheet);
+        onTestFinished(() => sheet.remove());
+
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.8, lineWidth: 34, showProperties: true, firstLineIndent: true});
+        const zen = ref<EditorZen | null>(null);
+        const {wrapper} = await opened("第一段\n\n第二段\n", undefined, undefined, {paper, zen, immersive: ref(true)});
+        const root = wrapper.element as HTMLElement;
+        const prose = root.querySelector<HTMLElement>(".markdown-control__prose")!;
+        const snapshot = () => {
+            const rootStyle = getComputedStyle(root);
+            const proseStyle = getComputedStyle(prose);
+            return {
+                lineHeight: proseStyle.lineHeight,
+                blockGap: rootStyle.getPropertyValue("--markdown-block-gap").trim(),
+                listGap: rootStyle.getPropertyValue("--markdown-list-gap").trim(),
+                indent: root.hasAttribute("data-first-line-indent"),
+            };
+        };
+
+        const normalIndented = snapshot();
+        expect(normalIndented).toEqual({lineHeight: "1.8", blockGap: "0.5em", listGap: "0.25em", indent: true});
+        zen.value = page({paper: "standard", focusParagraph: true, centerLine: true});
+        await nextTick();
+        expect(root.getAttribute("data-zen")).toBe("standard");
+        expect(root.hasAttribute("data-zen-center")).toBe(true);
+        expect(snapshot()).toEqual(normalIndented);
+
+        // 关掉段首空两格：禅模式与平时同样回落到 0.8em 段距，且禅模式设置照常生效。
+        paper.value = {...paper.value, firstLineIndent: false};
+        await nextTick();
+        const zenUnindented = snapshot();
+        expect(zenUnindented).toEqual({lineHeight: "1.8", blockGap: "0.8em", listGap: "0.25em", indent: false});
+        zen.value = null;
+        await nextTick();
+        expect(snapshot()).toEqual(zenUnindented);
     });
 });

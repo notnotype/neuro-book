@@ -1,7 +1,8 @@
 /**
  * 场景右侧视图浮着时停在哪（docs/specs/ui/workbench-shell.md 输出 46 的“右岛与浮窗”“不盖住正文与按钮”）。纯函数：只算呈现，不写摆法。
  *
- * 拖动、缩放过的窗停在记下的地方；没动过的按画布现算，窗口变了跟着变。没动过的窗与没动过、展开着的搭子互不盖住：并排、上下各半或停到左边。
+ * 拖动、缩放过的窗停在记下的地方；没动过的按画布现算，窗口变了跟着变。主视图没动过时与没动过、展开着的搭子互不盖住：并排、上下各半或停到左边，稿纸
+ * 给它让位。从它里面分出来的几面盖在稿纸上，稿纸不让：浮出来时从右侧往左错开，躲开正在写的那一行（`spotForPart`），之后就停在那里。
  */
 
 import type {GridExtent} from "@notnotype/nb-layout";
@@ -17,9 +18,13 @@ const FLOAT_MIN_WIDTH = 300;
 const FLOAT_END = 16;
 const FLOAT_TOP = 56;
 const FLOAT_MAX_HEIGHT = 680;
-/** 分出来的一面内容少，自己一扇时不用那么高，拖到稿纸上也少盖几行。 */
-const PART_MAX_HEIGHT = 420;
-const tallestOf = (from: string | null | undefined): number => (from == null ? FLOAT_MAX_HEIGHT : PART_MAX_HEIGHT);
+/** 分出来的一面没拉过大小时跟着内容长，最高到这里：盖在稿纸上，少盖几行。 */
+export const PART_MAX_HEIGHT = 420;
+const PART_MIN_HEIGHT = 96;
+/** 几面一起浮出来时，后一扇往左、往下错开多少。 */
+const PART_STEP = {x: 28, y: 48};
+/** 窗头这么高：后浮出来的一扇在上面，不能压到前面哪一扇的这一条，不然那扇就拖不动了。 */
+const PART_HEAD = 44;
 /** 和搭子上下分时至少要这么高：放得下头、章名与一两条。 */
 const FLOAT_MIN_HEIGHT = 240;
 const FLOAT_BOTTOM = 16;
@@ -41,7 +46,7 @@ export const isSceneFloatPanel = (panel: string): boolean => panel.startsWith(SC
 /** 场景的浮窗里是哪个视图；不是场景的浮窗时为 null。 */
 export const sceneFloatViewOf = (panel: string): string | null => (isSceneFloatPanel(panel) ? panel.slice(SCENE_FLOAT_PREFIX.length) : null);
 
-type FloatPlacement = Pick<ScenePartPlacement, "position" | "size">;
+type FloatPlacement = Pick<ScenePartPlacement, "position" | "size" | "card">;
 
 export interface SceneFloatRoom {
     /** 画布（布局树的区域），不算右岛占的。 */
@@ -58,8 +63,6 @@ export interface SceneFloatRoom {
 
 export interface SceneFloatInput extends SceneFloatRoom {
     readonly placement: FloatPlacement;
-    /** 从哪个主视图分出来的；主视图自己是 null 或不写。 */
-    readonly from?: string | null;
 }
 
 export interface SceneFloatLayout {
@@ -70,11 +73,11 @@ export interface SceneFloatLayout {
     readonly reserve: number;
 }
 
-export function layoutSceneFloat({area, placement, from, paperStart, corner, companion, zen}: SceneFloatInput): SceneFloatLayout {
-    const tallest = tallestOf(from);
+/** 主视图那一扇。 */
+export function layoutSceneFloat({area, placement, paperStart, corner, companion, zen}: SceneFloatInput): SceneFloatLayout {
     const narrow = area.width < SCENE_NARROW_WIDTH;
     const width = narrow ? Math.max(0, area.width - NARROW_MARGIN * 2) : FLOAT_WIDTH;
-    const height = (bottom: number): number => Math.max(0, Math.min(tallest, area.height - FLOAT_TOP - bottom));
+    const height = (bottom: number): number => Math.max(0, Math.min(FLOAT_MAX_HEIGHT, area.height - FLOAT_TOP - bottom));
     if (placement.position !== null) {
         const size = placement.size ?? {width, height: height(FLOAT_BOTTOM)};
         return {rect: {...placement.position, ...size}, companionSize: null, reserve: 0};
@@ -94,13 +97,99 @@ export function layoutSceneFloat({area, placement, from, paperStart, corner, com
         // 右缘与搭子对齐：上下两扇是一列。
         return {rect: {x: area.width - COMPANION_END - COMPANION_DEFAULT_WIDTH, y: FLOAT_TOP, width: COMPANION_DEFAULT_WIDTH, height: column - below}, companionSize: {width: COMPANION_DEFAULT_WIDTH, height: below}, reserve: companionReserve};
     }
-    return {rect: besideTree({area, paperStart}, tallest), companionSize: null, reserve: companionReserve};
+    return {rect: besideTree({area, paperStart}), companionSize: null, reserve: companionReserve};
 }
 
 /** 停在左边：盖着左岛，收窄到不碰稿纸上的字（稿纸自己有页边）。 */
-function besideTree({area, paperStart}: Pick<SceneFloatRoom, "area" | "paperStart">, tallest: number): LayoutFloatRect {
+function besideTree({area, paperStart}: Pick<SceneFloatRoom, "area" | "paperStart">): LayoutFloatRect {
     const width = Math.max(FLOAT_MIN_WIDTH, Math.min(FLOAT_WIDTH, paperStart - NARROW_MARGIN * 2));
-    return {x: NARROW_MARGIN, y: FLOAT_TOP, width, height: Math.max(0, Math.min(tallest, area.height - FLOAT_TOP - FLOAT_BOTTOM))};
+    return {x: NARROW_MARGIN, y: FLOAT_TOP, width, height: Math.max(0, Math.min(FLOAT_MAX_HEIGHT, area.height - FLOAT_TOP - FLOAT_BOTTOM))};
+}
+
+/** 稿面上要露着的一条（相对画布）：正在写的那一行。 */
+export interface SceneClearBand {
+    readonly top: number;
+    readonly bottom: number;
+}
+
+export interface ScenePartSpotInput {
+    readonly area: GridExtent;
+    /** 内容自己多高（含窗头）；不知道时为 null，按最高的算。 */
+    readonly fit: number | null;
+    /** 已经分出来的几面：和它们错开，露得出头就行。 */
+    readonly taken: ReadonlyArray<LayoutFloatRect>;
+    /** 一点都不压的窗：浮着的主视图、展开的搭子。 */
+    readonly avoid: ReadonlyArray<LayoutFloatRect>;
+    readonly clear: SceneClearBand | null;
+}
+
+/** 没拉过大小的一面多高：跟着内容，不高过上限，也不长到 `room` 外面。`card` 是用手拿出来的那张卡多高，窗照它来。 */
+const partHeight = (fit: number | null, room: number, card?: number): number =>
+    Math.max(Math.min(PART_MIN_HEIGHT, card ?? PART_MIN_HEIGHT, room), Math.min(fit ?? card ?? PART_MAX_HEIGHT, Math.max(PART_MAX_HEIGHT, card ?? 0), room));
+
+/** 拿起来的卡能有多大：窗整扇要放得进画布，上下留一点；放不下才矮一些。 */
+export const heldCardSize = (card: GridExtent, canvas: GridExtent): GridExtent => ({width: Math.min(card.width, canvas.width), height: Math.min(card.height, Math.max(0, canvas.height - NARROW_MARGIN * 2))});
+
+/** 窄窗口里两列摆不开时，新的一扇最多搭住别人的头这么宽一截。 */
+const PART_HEAD_LAP = 0.25;
+
+/** 收矮以后至少还有这么高：放得下窗头与两三行。 */
+const PART_SQUEEZED_HEIGHT = 200;
+
+/**
+ * 分出来的一面不是拖出来的（从菜单里浮出来）时停在哪：贴着画布右缘（右岛开着时就是岛的左边），右边被主视图或搭子占着就到它们左边；
+ * 和别的几面错开，每一扇的头都露着；这一列错开不下了就到左边另起一列。不盖住正在写的那一行。哪里都放不下整扇窗时停到最宽裕的一段、
+ * 收矮，那时 `size` 才有值。
+ */
+export function spotForPart({area, fit, taken, avoid, clear}: ScenePartSpotInput): Pick<ScenePartPlacement, "position" | "size"> {
+    const width = Math.min(FLOAT_WIDTH, Math.max(0, area.width - NARROW_MARGIN * 2));
+    const [top, bottom] = [FLOAT_TOP, area.height - FLOAT_BOTTOM];
+    const height = partHeight(fit, Math.max(0, bottom - top));
+    /** 已经排着的那一摞的左边：另起的一列。 */
+    const beyond = Math.min(...taken.map((rect) => rect.x)) - FLOAT_GAP - width;
+    const columns = [...new Set([area.width - FLOAT_END - width, ...avoid.map((rect) => rect.x - FLOAT_GAP - width), beyond, NARROW_MARGIN])].filter((x) => Number.isFinite(x) && x >= NARROW_MARGIN);
+    const STEPS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    const starts = columns.flatMap((x) => STEPS.map((step) => ({
+        x: Math.max(NARROW_MARGIN, x - step * PART_STEP.x), y: Math.max(0, Math.min(top + step * PART_STEP.y, bottom - height)), width, height,
+    })));
+    /** 停在这里，已经排着的每扇窗的头各被压住多宽（占窗宽的几分之几）。没定下大小的窗跟着内容长，按长到最高算。 */
+    const covered = (a: LayoutFloatRect): ReadonlyArray<number> => {
+        const reach = a.y + (a.height === height ? PART_MAX_HEIGHT : a.height);
+        return taken.filter((b) => a.y < b.y + PART_HEAD && b.y < reach)
+            .map((b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) / b.width);
+    };
+    const total = (at: LayoutFloatRect): number => covered(at).reduce((sum, part) => sum + part, 0);
+    /** 这一列里没被占着的几段。 */
+    const gaps = (x: number): ReadonlyArray<readonly [number, number]> => {
+        const blocked = [
+            ...avoid.filter((rect) => rect.x < x + width + FLOAT_GAP && x < rect.x + rect.width + FLOAT_GAP).map((rect) => [rect.y, rect.y + rect.height] as const),
+            ...(clear === null ? [] : [[clear.top, clear.bottom] as const]),
+        ].sort((a, b) => a[0] - b[0]);
+        let from = top;
+        const free: Array<readonly [number, number]> = [];
+        for (const [start, end] of blocked) {
+            free.push([from, start - FLOAT_GAP]);
+            from = Math.max(from, end + FLOAT_GAP);
+        }
+        return [...free, [from, bottom] as const];
+    };
+    const whole = starts.flatMap((at) => gaps(at.x)
+        .filter(([from, to]) => to - from >= height)
+        .map(([from, to]) => ({...at, y: Math.max(from, Math.min(at.y, to - height))}))
+        .sort((a, b) => Math.abs(a.y - at.y) - Math.abs(b.y - at.y))
+        .slice(0, 1));
+    const squeezed = starts.flatMap((at) => gaps(at.x)
+        .flatMap(([from, to]) => STEPS.map((step) => from + step * PART_STEP.y)
+            .filter((y) => to - y >= Math.min(PART_SQUEEZED_HEIGHT, height))
+            .map((y) => ({...at, y, height: Math.min(height, to - y)}))))
+        .sort((a, b) => b.height - a.height);
+    const roomy = [...whole, ...squeezed];
+    // 先找一个头都不压的；没有就容许搭上边上一小截，头还认得出、拖得动；到处都太窄（窗口很矮）才挑压得最少的。
+    const spot = [...roomy, ...starts].find((at) => total(at) === 0)
+        ?? roomy.find((at) => covered(at).every((part) => part <= PART_HEAD_LAP))
+        ?? roomy.reduce<LayoutFloatRect | undefined>((best, at) => (best === undefined || total(at) < total(best) ? at : best), undefined)
+        ?? starts.at(-1)!;
+    return {position: {x: spot.x, y: spot.y}, ...(spot.height === height ? {} : {size: {width, height: spot.height}})};
 }
 
 export interface SceneFloatLayouts extends Pick<SceneFloatLayout, "companionSize" | "reserve"> {
@@ -108,43 +197,96 @@ export interface SceneFloatLayouts extends Pick<SceneFloatLayout, "companionSize
     readonly rects: Readonly<Record<string, LayoutFloatRect>>;
 }
 
-const overlaps = (a: LayoutFloatRect, b: LayoutFloatRect): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+export interface SceneFloatWindow {
+    readonly viewId: string;
+    /** 从哪个主视图分出来的；主视图自己是 null。 */
+    readonly from: string | null;
+    readonly placement: FloatPlacement;
+    /** 内容自己多高（含窗头）；视图没说时为 null。 */
+    readonly fit?: number | null;
+}
 
 /**
- * 场景的几扇浮窗一起排，主视图在前（至多两扇）。动过的在记下的地方；没动过的第一扇照 `layoutSceneFloat`，第二扇和它在右边排成一列，
- * 右边放不下（列太矮、展开的搭子占着、或会盖住前一扇）时停到左边；前一扇已经在左边时两扇在左边排成一列。
+ * 场景的几扇浮窗一起排。只有主视图让稿纸让位；分出来的几面整扇留在画布里：记下的地方放不下（窗口变小了）时往回挪、收矮，
+ * 记着的不改，窗口变大又回到原处。`canvas` 是整块画布，`room.area` 不算右岛占的：窗可以拖到岛上面。
  */
-export function layoutSceneFloats(windows: ReadonlyArray<{readonly viewId: string; readonly from?: string | null; readonly placement: FloatPlacement}>, room: SceneFloatRoom): SceneFloatLayouts {
+export function layoutSceneFloats(windows: ReadonlyArray<SceneFloatWindow>, room: SceneFloatRoom, canvas: GridExtent = room.area): SceneFloatLayouts {
     const rects: Record<string, LayoutFloatRect> = {};
-    let companionSize: CompanionSize | null = null;
-    let reserve = 0;
-    let first: string | null = null;
-    for (const {viewId, from, placement} of [...windows].sort((left, right) => Number(left.placement.position === null) - Number(right.placement.position === null))) {
-        const alone = layoutSceneFloat({...room, placement, from});
-        if (placement.position !== null) {
-            rects[viewId] = alone.rect;
-            continue;
-        }
-        if (first === null && !Object.values(rects).some((rect) => overlaps(rect, alone.rect))) {
-            first = viewId;
-            rects[viewId] = alone.rect;
-            companionSize = alone.companionSize;
-            reserve = alone.reserve;
-            continue;
-        }
-        // 前一扇停在哪一边，就先看那一边够不够分成上下两半。右边有展开的搭子时它已经占了一半；左边再没有别处可去，矮一些也分。
-        const above = first === null ? undefined : rects[first];
-        const onLeft = above?.x === NARROW_MARGIN;
-        const half = Math.floor((room.area.height - FLOAT_TOP - Math.max(FLOAT_BOTTOM, onLeft ? 0 : room.corner) - FLOAT_GAP) / 2);
-        if (first !== null && above !== undefined && (onLeft || (!room.companion && half >= FLOAT_MIN_HEIGHT))) {
-            const height = Math.min(FLOAT_MAX_HEIGHT, half);
-            rects[first] = {...above, height};
-            rects[viewId] = {...above, y: FLOAT_TOP + height + FLOAT_GAP, height: Math.min(tallestOf(from), height)};
-        } else {
-            rects[viewId] = besideTree(room, tallestOf(from));
-        }
+    let shared: Pick<SceneFloatLayout, "companionSize" | "reserve"> = {companionSize: null, reserve: 0};
+    for (const {viewId, placement} of windows.filter(({from}) => from === null)) {
+        const {rect, ...rest} = layoutSceneFloat({...room, placement});
+        rects[viewId] = rect;
+        shared = rest;
     }
-    return {rects, companionSize, reserve};
+    const avoid = Object.values(rects);
+    const parts = windows.filter(({from}) => from !== null);
+    for (const {viewId, placement, fit = null} of [...parts].sort((left, right) => Number(left.placement.position === null) - Number(right.placement.position === null))) {
+        const {position, size} = placement.position === null ? spotForPart({area: room.area, fit, taken: Object.values(rects), avoid, clear: null}) : placement;
+        const {card} = placement;
+        // 照卡片大小开的窗常常顶到画布底，留一条边。
+        const edge = card !== undefined && size === undefined ? NARROW_MARGIN : 0;
+        const [width, height] = [Math.min(size?.width ?? card?.width ?? FLOAT_WIDTH, canvas.width), size === undefined ? partHeight(fit, heldCardSize({width: 0, height: canvas.height}, canvas).height, card?.height) : Math.min(size.height, canvas.height)];
+        rects[viewId] = {x: Math.max(0, Math.min(position!.x, canvas.width - width)), y: Math.max(0, Math.min(position!.y, canvas.height - height - edge)), width, height};
+    }
+    return {rects, ...shared};
+}
+
+export interface CompanionSpotInput {
+    /** 画布，不算右岛占的。 */
+    readonly area: GridExtent;
+    readonly paperStart: number;
+    /** 作者缩放过的大小；没有时按缺省，放不下就收矮。 */
+    readonly size: CompanionSize | null;
+    /** 已经摆着的浮窗。 */
+    readonly taken: ReadonlyArray<LayoutFloatRect>;
+    readonly clear: SceneClearBand | null;
+}
+
+/** 搭子最高到这里；盖住标签条时离画布顶留的空。 */
+const COMPANION_HEIGHT = 640;
+const COMPANION_TOP = 12;
+/** 稿纸左边的页边：窗伸进来这么多还碰不到字。 */
+const PAPER_MARGIN = 40;
+
+/** 缺省的右下角：稿纸给搭子让位时它停在这里。 */
+export function companionCorner(area: GridExtent, size: CompanionSize | null): LayoutFloatRect {
+    const width = Math.min(size?.width ?? COMPANION_DEFAULT_WIDTH, Math.max(0, area.width - NARROW_MARGIN * 2));
+    const height = Math.min(size?.height ?? COMPANION_HEIGHT, Math.max(0, area.height - COMPANION_BOTTOM - COMPANION_TOP));
+    return {x: area.width - COMPANION_END - width, y: area.height - COMPANION_BOTTOM - height, width, height};
+}
+
+/**
+ * 没拖动过的搭子停在哪：稿纸不给它让位时（开着右岛、或稿面上有分出来的窗）用。先是画布右下角，也就是右岛的左边；不盖住已有的窗与正在写的那一行，
+ * 放不下就收矮、挪到那几扇窗的左边、最后停到左岛上面。作者缩放过的不收矮，哪里都放不下时回到右下角。
+ */
+export function spotForCompanion({area, paperStart, size, taken, clear}: CompanionSpotInput): LayoutFloatRect {
+    const home = companionCorner(area, size);
+    const {x: corner, width, height: wanted} = home;
+    const bottom = area.height - COMPANION_BOTTOM;
+    const least = size === null ? Math.min(COMPANION_MIN_SIZE.height, wanted) : wanted;
+    const beside = Math.min(area.width, ...taken.map((rect) => rect.x)) - FLOAT_GAP - width;
+    const onTree = size === null ? Math.max(COMPANION_MIN_SIZE.width, Math.min(width, paperStart - NARROW_MARGIN * 2)) : width;
+    const fit = (x: number, span: number, avoid: ReadonlyArray<LayoutFloatRect>, top: number = FLOAT_TOP): LayoutFloatRect | null => {
+        const blocked = [
+            ...avoid.filter((rect) => rect.x < x + span + FLOAT_GAP && x < rect.x + rect.width + FLOAT_GAP).map((rect) => [rect.y, rect.y + rect.height] as const),
+            ...(clear === null || x + span <= paperStart + PAPER_MARGIN ? [] : [[clear.top, clear.bottom] as const]),
+        ].sort((a, b) => b[1] - a[1]);
+        // 从下往上找第一段够高的空。
+        let floor = bottom;
+        for (const [from, to] of [...blocked, [-Infinity, top - FLOAT_GAP] as const]) {
+            const room = floor - Math.max(top, to + FLOAT_GAP);
+            if (room >= least) return {x, y: floor - Math.min(wanted, room), width: span, height: Math.min(wanted, room)};
+            floor = Math.min(floor, from - FLOAT_GAP);
+        }
+        return null;
+    };
+    return fit(corner, width, taken)
+        ?? (beside >= paperStart ? fit(beside, width, taken) : null)
+        // 标签条下面放不下时才盖住标签条。
+        ?? fit(corner, width, taken, COMPANION_TOP)
+        ?? (NARROW_MARGIN + onTree <= paperStart + PAPER_MARGIN ? fit(NARROW_MARGIN, onTree, taken, COMPANION_TOP) : null)
+        ?? fit(corner, width, [], COMPANION_TOP)
+        ?? home;
 }
 
 /** 拖浮窗时指针离画布右缘这么近算“停到右侧”（同一条 Spec 的“拖”）。 */

@@ -1,20 +1,24 @@
 <script setup lang="ts">
 /** “本章剧情”的“人物”页（同名 .md）：在场的人之间的关系、谁知道什么、每人此刻的目标与信错的事。时刻是这一章开头。 */
-import {computed, ref, useTemplateRef, watch} from "vue";
+import {computed, inject, ref, useTemplateRef, watch} from "vue";
 
 import {DropdownMenu} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
+import {CARD_FRAME, NO_FRAME} from "../../beats/card-frame";
 import {knowingMatrix, MATRIX_PEOPLE_MAX, personCard, relationsAmong, UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {CardGoalStatus, MatrixDegree, PlotPerson} from "../../beats/chapter-people";
 import type {PeopleReads, ReadPhase} from "../../beats/chapter-plot-reads";
 import {ROW_MOTION, useHeightFollow} from "../../beats/pane-motion";
 import {usePlotText} from "../../text";
+import ChapterCard from "./ChapterCard.vue";
+import ChapterCardAway from "./ChapterCardAway.vue";
 import RelationMap from "./RelationMap.vue";
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterPeoplePane"});
 
+type PeopleCard = "relations" | "knowing" | "present";
 const props = withDefaults(defineProps<{
     data: PeopleReads | null;
     phase: ReadPhase;
@@ -29,10 +33,17 @@ const props = withDefaults(defineProps<{
     secret?: string | null;
     /** 这一章写着他在场的条目有几条。 */
     itemsOf?: (person: string) => number;
-}>(), {secret: null, itemsOf: () => 0});
+    /** 单独摆着的那一扇里只画这一张。 */
+    only?: PeopleCard | null;
+}>(), {secret: null, itemsOf: () => 0, only: null});
 const emit = defineEmits<{"update:actor": [id: string | null]; "update:wholeBook": [on: boolean]; "open-entry": [id: string]; "show-items": [person: string]}>();
 
 const text = usePlotText();
+const {places} = inject(CARD_FRAME, NO_FRAME);
+/** 单独摆着的几张：面板里各留一行。 */
+const away = computed(() => (places === null ? [] : (["relations", "knowing", "present"] as const).filter((card) => places.available && places.floating(card))));
+/** 这张卡画不画：面板里有东西可看、或它在外面时；单独摆着的那一扇总画自己。 */
+const shows = (card: PeopleCard, has: boolean): boolean => (props.only === null ? has || away.value.includes(card) : props.only === card);
 const DEGREE = {knows: "cheat.degree.knows", suspects: "cheat.degree.suspects", unaware: "cheat.degree.unaware", misbelieves: "cheat.degree.misbelieves", forgot: "cheat.degree.forgot"} as const satisfies Readonly<Record<MatrixDegree, string>>;
 const GOAL = {active: "cheat.goalActive", blocked: "cheat.goalBlocked", achieved: "cheat.goalAchieved"} as const satisfies Readonly<Record<CardGoalStatus, string>>;
 const LEGEND = ["knows", "suspects", "unaware", "misbelieves", "forgot"] as const;
@@ -90,6 +101,9 @@ const cards = computed<readonly ReturnType<typeof personCard>[]>((before) => {
     });
 });
 
+/** 单独摆着时没东西可画：还在读、读不出来，或真的没有。 */
+const blank = (none: "cheat.relationsNone" | "cheat.knowingNone" | "cheat.noPresent"): string => text(props.data !== null ? none : props.phase === "failed" ? "cheat.readFailed" : "page.loading");
+
 // ── 换一批人时：图与表各自在原处淡过去，卡的高跟着走 ──
 
 const drawnKey = computed(() => drawn.value.join("\n"));
@@ -109,12 +123,12 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 </script>
 
 <template>
-    <div class="cpp cp-stack cp-scope" data-cheat-people>
-        <p v-if="props.data === null && props.phase === 'failed'" class="cp-none cpp-wait" role="status">{{ text("cheat.readFailed") }}</p>
-        <div v-else-if="props.data === null" class="cp-wait cp-stack" role="status" aria-busy="true"><span class="sr-only">{{ text("page.loading") }}</span><div class="cp-card" aria-hidden="true" /><div class="cp-card" aria-hidden="true" /></div>
+    <div class="cpp cp-stack cp-scope" :data-only="props.only ?? undefined" data-cheat-people>
+        <p v-if="props.only === null && props.data === null && props.phase === 'failed'" class="cp-none cpp-wait" role="status">{{ text("cheat.readFailed") }}</p>
+        <div v-else-if="props.only === null && props.data === null" class="cp-wait cp-stack" role="status" aria-busy="true"><span class="sr-only">{{ text("page.loading") }}</span><div class="cp-card" aria-hidden="true" /><div class="cp-card" aria-hidden="true" /></div>
 
         <!-- 一个在场的都没有：不画图，列全书主要人物；连主要人物都没有时只有一句话 -->
-        <template v-else-if="props.present.length === 0 && props.actor === null">
+        <template v-else-if="props.only === null && props.data !== null && props.present.length === 0 && props.actor === null">
             <section v-if="props.data.main.length === 0" class="cp-card" data-cheat-no-present>
                 <h3 class="cp-head">{{ text("cheat.peopleEmptyTitle") }}</h3>
                 <p class="cp-blank">{{ text("cheat.peopleEmpty") }}</p>
@@ -126,12 +140,14 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
                     <span class="cp-seal cpp-list__seal" :style="hueOf(id)" aria-hidden="true">{{ personOf(id).seal }}</span><span class="cpp-list__name">{{ personOf(id).name }}</span><span class="cpp-list__aim">{{ props.data.aims.get(id) ?? "" }}</span><span class="cpp-list__go">{{ text("cheat.openEntry") }}</span>
                 </button>
             </div>
+            <ChapterCardAway v-for="card in away" :key="card" :card="card" />
         </template>
 
         <template v-else>
-            <section v-if="drawn.length > 1" class="cpp-map cp-card" data-cheat-relations>
-                <h3 class="cp-head"><span>{{ text("cheat.relations") }}</span><span class="cp-head__count">{{ text("cheat.peopleCount", {count: drawn.length}) }}</span><button v-if="props.wholeBook || props.data.main.length > 0" type="button" class="cp-head__act cp-hit nb-ui-focus-ring" data-cheat-whole-book :aria-pressed="props.wholeBook" @click="emit('update:wholeBook', !props.wholeBook)">{{ text(props.wholeBook ? "cheat.onlyChapter" : "cheat.wholeBook") }}</button></h3>
-                <div class="cpp-map__draw"><div ref="mapInner" class="cpp-swap"><Transition name="cp-swap"><div :key="drawnKey" class="cpp-map__sheet"><RelationMap :people="drawn.map(personOf)" :relations="relations" :person="props.actor" :pair="pair" @person="(id) => emit('update:actor', props.actor === id ? null : id)" @pair="togglePair" /></div></Transition></div></div>
+            <ChapterCard v-if="shows('relations', drawn.length > 1)" card="relations" class="cpp-map" data-cheat-relations>
+                <template #head><span>{{ text("cheat.relations") }}</span><span v-if="drawn.length > 1" class="cp-head__count">{{ text("cheat.peopleCount", {count: drawn.length}) }}</span><button v-if="props.data !== null && (props.wholeBook || props.data.main.length > 0)" type="button" class="cp-head__act cp-hit nb-ui-focus-ring" data-cheat-whole-book :aria-pressed="props.wholeBook" @click="emit('update:wholeBook', !props.wholeBook)">{{ text(props.wholeBook ? "cheat.onlyChapter" : "cheat.wholeBook") }}</button></template>
+                <p v-if="drawn.length < 2" class="cp-blank" role="status">{{ blank("cheat.relationsNone") }}</p>
+                <div v-else class="cpp-map__draw"><div ref="mapInner" class="cpp-swap"><Transition name="cp-swap"><div :key="drawnKey" class="cpp-map__sheet"><RelationMap :people="drawn.map(personOf)" :relations="relations" :person="props.actor" :pair="pair" @person="(id) => emit('update:actor', props.actor === id ? null : id)" @pair="togglePair" /></div></Transition></div></div>
                 <Transition name="nb-ui-expand">
                     <div v-if="pair !== null" class="nb-ui-expand"><div>
                         <div class="cpp-pair" data-cheat-pair>
@@ -140,10 +156,12 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
                         </div>
                     </div></div>
                 </Transition>
-            </section>
+            </ChapterCard>
 
-            <section v-if="matrix.rows.length > 0" class="cpp-matrix cp-card">
-                <h3 class="cp-head"><span>{{ text("cheat.whoKnows") }}</span><span class="cp-head__count">{{ matrix.rows.length + matrix.more }}</span><span class="cpp-when" data-cheat-knowing-when>{{ text("cheat.asOfStart") }}</span></h3>
+            <ChapterCard v-if="shows('knowing', matrix.rows.length > 0)" card="knowing" class="cpp-matrix">
+                <template #head><span>{{ text("cheat.whoKnows") }}</span><span v-if="matrix.rows.length > 0" class="cp-head__count">{{ matrix.rows.length + matrix.more }}</span><span class="cpp-when" data-cheat-knowing-when>{{ text("cheat.asOfStart") }}</span></template>
+                <p v-if="matrix.rows.length === 0" class="cp-blank" role="status">{{ blank("cheat.knowingNone") }}</p>
+                <template v-else>
                 <div><div ref="matrixInner" class="cpp-swap">
                     <Transition name="cp-swap"><table :key="columnsKey" :aria-label="text('cheat.whoKnows')" data-cheat-matrix>
                         <thead><tr><th scope="col">{{ text("cheat.secret") }}</th><th scope="col">{{ text("cheat.reader") }}</th><th v-for="id in columns" :key="id" scope="col" class="cpp-matrix__who" :style="hueOf(id)" :title="personOf(id).name" :aria-label="personOf(id).name">{{ personOf(id).seal }}</th></tr></thead>
@@ -164,14 +182,16 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
                 </div></div>
                 <!-- 图例在换的那一格外面：表变高变矮时它跟着卡的底边走，不被裁住。 -->
                 <p class="cpp-legend"><span v-for="degree in LEGEND" :key="degree"><i class="cpp-dot" :data-degree="degree" aria-hidden="true" />{{ text(DEGREE[degree]) }}</span></p>
-            </section>
+                </template>
+            </ChapterCard>
 
-            <section class="cp-card" data-cheat-people-cards>
-                <h3 class="cp-head"><span>{{ text(elsewhere === null ? "cheat.peoplePresent" : "cheat.tabPeople") }}</span><span v-if="elsewhere === null" class="cp-head__count">{{ props.present.length }}</span>
+            <ChapterCard v-if="shows('present', true)" card="present" data-cheat-people-cards>
+                <template #head><span>{{ text(elsewhere === null ? "cheat.peoplePresent" : "cheat.tabPeople") }}</span><span v-if="elsewhere === null && props.present.length > 0" class="cp-head__count">{{ props.present.length }}</span>
                     <DropdownMenu root-class="cpp-pick" :items="actorItems" align="end" @select="pick">
                         <button type="button" class="cp-head__act cp-hit cpp-pick__on nb-ui-focus-ring" :aria-label="text('hub.actor.label')" data-cheat-actor-menu>{{ props.actor === null ? text("cheat.everyoneElse") : personOf(props.actor).name }}<span class="i-lucide-chevron-down" aria-hidden="true" /></button>
                     </DropdownMenu>
-                </h3>
+                </template>
+                <p v-if="cards.length === 0" class="cp-blank" role="status">{{ blank("cheat.noPresent") }}</p>
                 <div class="cpp-cards"><TransitionGroup :css="false" v-bind="ROW_MOTION">
                     <section v-for="card in cards" :key="card.id" class="cpp-card" :data-cheat-person-card="card.id">
                         <h4 class="cpp-card__head"><span class="cp-seal cpp-card__seal" :style="hueOf(card.id)" aria-hidden="true">{{ personOf(card.id).seal }}</span><b>{{ personOf(card.id).name }}</b><button type="button" class="cpp-card__go cp-hit nb-ui-focus-ring" @click="emit('open-entry', card.id)">{{ text("cheat.openEntry") }}</button></h4>
@@ -183,12 +203,16 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
                         <button v-if="props.itemsOf(card.id) > 0" type="button" class="cpp-card__items cp-hit nb-ui-focus-ring" data-cheat-his-items @click="emit('show-items', card.id)">{{ text("cheat.hisItems", {count: props.itemsOf(card.id)}) }}<span class="i-lucide-arrow-right" aria-hidden="true" /></button>
                     </section>
                 </TransitionGroup></div>
-            </section>
+            </ChapterCard>
         </template>
     </div>
 </template>
 
 <style scoped>
+.cpp[data-only] {
+    height: 100%;
+}
+
 .cpp-wait {
     margin: 8px 4px;
 }
@@ -428,7 +452,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     margin-inline: 1.5px;
 }
 
-.cp-head :deep(.cpp-pick) {
+.cpp :deep(.cpp-pick) {
     margin-inline-start: auto;
 }
 

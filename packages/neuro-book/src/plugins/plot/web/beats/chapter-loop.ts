@@ -1,7 +1,7 @@
 /**
- * 一章的写前简报与章节体检（docs/specs/plot/author-ui.md 的“写前简报与章节体检”）：由 `ChapterLoop.vue` 调用，放在“本章剧情”里。
+ * 一章的写前简报与章节体检（docs/specs/plot/author-ui.md 的“写前简报与章节体检”）：由 `ChapterCheatView.vue` 调用；简报画在细纲下面，体检从“更多”里展开。
  *
- * - 简报由程序拼，点了才拼；剧情后来改过、或者细纲与字数又动过，只标出“不是最新的”，不自己重拼，免得作者正在读的东西换掉。
+ * - 简报由程序拼，点开才拼；开着的时候剧情又改过、或者细纲与字数又动过，只标出“不是最新的”，不自己重拼，免得作者正在读的东西换掉。
  * - 体检在项目进程里跑，几分钟，不随窗口走：这里读它的状态与记录。这个窗口开的，等 `run` 返回；别处（写作助手、另一个窗口、刷新之前）
  *   开的，隔一会儿看一次有没有跑完。
  */
@@ -12,8 +12,8 @@ import type {ComputedRef, Ref} from "vue";
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
-import {ADDRESS_FOOTER, NONE, PEOPLE_HEADER, SCENE_MISSING} from "../../core/brief/fixed";
-import type {BriefHint, BriefItem} from "../../core/brief/types";
+import {ADDRESS_FOOTER, NONE, NOTE_PREFIX, PEOPLE_HEADER, SCENE_MISSING} from "../../core/brief/fixed";
+import type {BriefDegree, BriefHint, BriefItem, BriefSection} from "../../core/brief/types";
 import type {CheckFinding, CheckUsage, PlotChecksOutputs} from "../../shared/checks";
 import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "../../shared/declarations";
 import type {BriefOutput, PlotAuthorClient} from "../author";
@@ -27,20 +27,33 @@ const POLL_MS = 2000;
 
 // ── 写前简报 ──
 
-/** 作者写之前要看的几段，按写手拿到的先后。通则、自陈的格式这些是给写手的，全文里有，这里不列。 */
-export const BRIEF_BLOCKS = ["secrets", "people", "scene", "address", "foreshadow", "decisions", "reader"] as const;
+/** 作者写之前要看的几段，最要守住的在前。通则、自陈的格式这些是给写手的，全文里有，这里不列。 */
+export const BRIEF_BLOCKS = ["secrets", "notes", "people", "address", "scene", "foreshadow", "decisions", "reader", "previous"] as const;
 export type BriefBlockKey = (typeof BRIEF_BLOCKS)[number];
+
+/** 一行说一件事；读者、谁知道多少这些由组件写成话。 */
+export type BriefRow =
+    /** `facts` 里 `who` 为 null 的是读者。`lines` 是另外要守的。 */
+    | {readonly kind: "secret"; readonly name: string; readonly facts: ReadonlyArray<{readonly who: string | null; readonly degree: BriefDegree; readonly believes?: string}>; readonly lines: readonly string[]}
+    | {readonly kind: "person"; readonly name: string; readonly lines: readonly string[]}
+    | {readonly kind: "address"; readonly write: string; readonly person: string}
+    | {readonly kind: "foreshadow"; readonly name: string; readonly what: string; readonly detail: string | null}
+    | {readonly kind: "reader"; readonly what: string; readonly degree: "knows" | "suspects"}
+    | {readonly kind: "text"; readonly text: string};
 
 /** 简报里给作者看的一段；`part` 是一章分段讲几条线时的哪一份。 */
 export interface BriefBlock {
     readonly key: BriefBlockKey;
     readonly part: string | null;
-    /** `name` 是这一项说的是谁、哪件事；没有名字的项只有 `text`。 */
-    readonly items: ReadonlyArray<{readonly name: string | null; readonly text: string}>;
+    readonly items: readonly BriefRow[];
 }
 
-/** 没给写手的注释另列（`BriefView.withheld`）：要在那条注释旁边说，不是一句“要留意的”。 */
-type NoteCode = Exclude<BriefHint["code"], "nbook.plot.brief.noteWithheld">;
+const WITHHELD_NOTE = "nbook.plot.brief.noteWithheld";
+const WITHHELD_BEAT = "nbook.plot.brief.beatWithheld";
+/** 场景条件在界面上没有地方写，不提它：提了作者也不知道去哪补。 */
+const NO_SCENE = "nbook.plot.brief.noSceneConditions";
+/** 没给写手的注释与拍另列（`BriefView.withheld`、`withheldBeats`）：要在它们旁边说，不是一句“要留意的”。 */
+type NoteCode = Exclude<BriefHint["code"], typeof WITHHELD_NOTE | typeof WITHHELD_BEAT | typeof NO_SCENE>;
 
 export interface BriefNote {
     readonly code: NoteCode;
@@ -53,29 +66,84 @@ export interface BriefView {
     readonly notes: readonly BriefNote[];
     /** 没写进这份简报的细纲注释（记录 id）；为什么见 `chapterOutline` 的 `withheld`。 */
     readonly withheld: readonly string[];
+    /** 原话没写进这份简报细纲段的拍（变更 id）。 */
+    readonly withheldBeats: readonly string[];
     readonly omitted: readonly string[];
 }
 
-/** 段里写给写手的说明，不是这一章的事；“没写场景条件”已经在要留意的里。 */
+/** 细纲段里只挑作者的注释：节拍的原话就在旁边的细纲上，不再列一遍。 */
+function blockItems(key: BriefBlockKey, section: BriefSection): readonly BriefItem[] {
+    if (key === "notes") return section.key !== "outline" ? [] : section.items.flatMap((item) => (item.text.startsWith(NOTE_PREFIX) ? [{...item, text: item.text.slice(NOTE_PREFIX.length)}] : []));
+    // 写手拿到好几段，作者只要想起停在哪一句。
+    if (key === "previous" && section.key === key) return section.items.map((item) => ({...item, text: item.text.split("\n").findLast((line) => line.trim() !== "") ?? ""}));
+    return section.key === key ? section.items : [];
+}
+
+/** 段里写给写手的说明，不是这一章的事。 */
 const FOR_WRITER: readonly string[] = [PEOPLE_HEADER, ADDRESS_FOOTER, SCENE_MISSING, NONE];
 
-function blockItem(item: BriefItem): BriefBlock["items"][number] {
-    const [first, ...rest] = item.text.split("\n");
-    return first === item.label ? {name: first, text: rest.join("\n")} : {name: null, text: item.text};
+/** 一段写成几行。`reader` 是读者已经知道、在怀疑的秘密：写在那件秘密的一行里，不另说一遍。 */
+function rowsOf(items: readonly BriefItem[], reader: ReadonlyMap<string, "knows" | "suspects">, listed: ReadonlySet<string>): readonly BriefRow[] {
+    /** 只有名字、没有别的可说的人合成一行。 */
+    const plain: string[] = [];
+    const rows = items.flatMap((item): readonly BriefRow[] => {
+        const {told} = item;
+        switch (told?.kind) {
+            case undefined: return FOR_WRITER.includes(item.text) ? [] : [{kind: "text", text: item.text}];
+            case "aside": return [];
+            case "secret": {
+                const known = reader.get(told.point);
+                return [{
+                    kind: "secret", name: told.name,
+                    facts: [...(known === undefined ? [] : [{who: null, degree: known}]), ...told.knowing],
+                    // 名字往往就是真相：一样的不写两遍。
+                    lines: [...(told.truth === told.name ? [] : [told.truth]), ...told.more],
+                }];
+            }
+            case "person":
+                if (told.lines.length > 0) return [{kind: "person", name: told.name, lines: told.lines}];
+                plain.push(told.name);
+                return [];
+            case "address": return told.write === told.person ? [] : [{kind: "address", write: told.write, person: told.person}];
+            case "foreshadow": return told.steps.length === 0 ? [{kind: "text", text: told.name}] : told.steps.map((step) => ({kind: "foreshadow", name: told.name, ...step}));
+            case "reader": return told.point !== null && listed.has(told.point) ? [] : [{kind: "reader", what: told.what, degree: told.degree}];
+        }
+    });
+    return saidOnce(plain.length === 0 ? rows : [...rows, {kind: "text", text: plain.join("、")}]);
+}
+
+/** 几件秘密要守的是同一句时，只在最后说一遍；不是每件都要守，就说清是哪几件。 */
+function saidOnce(rows: readonly BriefRow[]): readonly BriefRow[] {
+    const secrets = rows.filter((row) => row.kind === "secret");
+    const shared = [...new Set(secrets.flatMap((row) => row.lines))].flatMap((line) => {
+        const about = secrets.filter((row) => row.lines.includes(line));
+        return about.length < 2 ? [] : [{line, about}];
+    });
+    return [
+        ...rows.map((row): BriefRow => (row.kind === "secret" ? {...row, lines: row.lines.filter((line) => !shared.some((one) => one.line === line))} : row)),
+        ...shared.map(({line, about}): BriefRow => ({kind: "text", text: about.length === secrets.length ? line : `${about.map((row) => row.name).join("、")}：${line}`})),
+    ];
 }
 
 export function briefView(brief: BriefOutput, nameOf: NameOf): BriefView {
     const parts = [{label: null, sections: brief.common}, ...brief.parts];
-    const blocks = BRIEF_BLOCKS.flatMap((key) => parts.flatMap((part) => part.sections.filter((section) => section.key === key).map((section): BriefBlock => ({
+    const told = (part: (typeof parts)[number]) => part.sections.flatMap((section) => section.items.flatMap((item) => item.told ?? []));
+    const known = new Map(parts.map((part) => [part, {
+        reader: new Map(told(part).flatMap((item) => (item.kind === "reader" && item.point !== null ? [[item.point, item.degree] as const] : []))),
+        listed: new Set(told(part).flatMap((item) => (item.kind === "secret" ? [item.point] : []))),
+    }] as const));
+    const blocks = BRIEF_BLOCKS.flatMap((key) => parts.flatMap((part) => part.sections.map((section): BriefBlock => ({
         key,
         part: part.label,
-        items: section.items.filter((item) => !FOR_WRITER.includes(item.text)).map(blockItem),
+        items: rowsOf(blockItems(key, section), known.get(part)!.reader, known.get(part)!.listed),
     })))).filter((block) => block.items.length > 0);
+    const withheld = (code: BriefHint["code"]): readonly string[] => brief.hints.flatMap((hint) => (hint.code === code ? (hint.objects ?? []).map((ref) => ref.id) : []));
     return {
         text: brief.text,
         blocks,
-        notes: brief.hints.flatMap((hint) => (hint.code === "nbook.plot.brief.noteWithheld" ? [] : [{code: hint.code, names: (hint.objects ?? []).map((ref) => nameOf(ref) ?? ref.id)}])),
-        withheld: brief.hints.flatMap((hint) => (hint.code === "nbook.plot.brief.noteWithheld" ? (hint.objects ?? []).map((ref) => ref.id) : [])),
+        notes: brief.hints.flatMap((hint) => (hint.code === WITHHELD_NOTE || hint.code === WITHHELD_BEAT || hint.code === NO_SCENE ? [] : [{code: hint.code, names: (hint.objects ?? []).map((ref) => nameOf(ref) ?? ref.id)}])),
+        withheld: withheld(WITHHELD_NOTE),
+        withheldBeats: withheld(WITHHELD_BEAT),
         omitted: brief.record.omitted,
     };
 }
@@ -96,7 +164,8 @@ export interface ChapterBriefState {
 }
 
 interface BriefDraft {
-    outline?: string;
+    /** 作者自己改过的细纲；没改过、或改回了原样时没有。 */
+    outline?: string | undefined;
     /** 在简报里单独改过的字数；没改过时跟着这一章定的。 */
     targetWords?: number;
     result?: {readonly view: BriefView; readonly version: number; readonly outline: string | undefined; readonly targetWords: number};
@@ -163,7 +232,8 @@ export function useChapterBrief(options: {
         busy: computed(() => current.value?.busy ?? false),
         failure: computed(() => current.value?.failure ?? null),
         setOutline: (value) => {
-            if (chapterId.value !== null) draftOf(chapterId.value).outline = value;
+            // 改回框里原来那几行就是没改过：否则一直按作者另写的发，注释带不上。
+            if (chapterId.value !== null) draftOf(chapterId.value).outline = value === derivedOutline.value ? undefined : value;
         },
         setTargetWords: (value) => {
             if (chapterId.value !== null) draftOf(chapterId.value).targetWords = value;
@@ -317,13 +387,13 @@ export function useChapterCheck(options: {readonly reads: CanonReads; readonly c
 /** 还没处理的发现：标成按决策处理过的、只是提示的不算。 */
 export const pendingFindings = (report: CheckReport | null): readonly CheckFinding[] => (report?.findings ?? []).filter((item) => item.handledBy === undefined && item.level === "pending");
 
-/** 收在“更多”里的简报与体检有什么要作者看的；`count` 是待处理的发现有几项。 */
-export type LoopNotice = {readonly kind: "briefOutdated" | "briefFailed" | "checkStale" | "checkFailed"} | {readonly kind: "checkPending"; readonly count: number};
+/** 收在“更多”里的体检有什么要作者看的；`count` 是待处理的发现有几项。简报不算：每次点开都是照现在拼的。 */
+export type LoopNotice = {readonly kind: "checkStale" | "checkFailed"} | {readonly kind: "checkPending"; readonly count: number};
 
 export interface ChapterLoopState {
     readonly brief: ChapterBriefState;
     readonly check: ChapterCheckState;
-    /** 没拼过、没体检过不算：那是还没到要做的时候。 */
+    /** 没体检过不算：那是还没到要做的时候。 */
     readonly notices: ComputedRef<readonly LoopNotice[]>;
 }
 
@@ -333,8 +403,6 @@ export function useChapterLoop(options: Parameters<typeof useChapterBrief>[0]): 
     const check = useChapterCheck(options);
     const notices = computed((): readonly LoopNotice[] => {
         const found: LoopNotice[] = [];
-        if (brief.failure.value !== null) found.push({kind: "briefFailed"});
-        else if (brief.outdated.value) found.push({kind: "briefOutdated"});
         const count = pendingFindings(check.report.value).length;
         if (check.phase.value === "stale") found.push({kind: "checkStale"});
         else if (check.phase.value === "valid" && count > 0) found.push({kind: "checkPending", count});

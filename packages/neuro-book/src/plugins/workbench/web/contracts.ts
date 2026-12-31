@@ -105,7 +105,7 @@ export interface WorkbenchOverlayImplementation {
 
 /**
  * 写作搭子的实现（`workbench.companions`，`shared/companions.ts`）：只取得组件定义。组件收 `CompanionHostProps` 的属性
- * （`mode`、`position`、`topInset`、`active`），发 `update:mode`、`update:position`、`update:dockedWidth`，其余数据由贡献方在 `load()` 里绑好。
+ * （`mode`、`position`、`size`、`anchor`、`dockable`、`topInset`、`active`），发 `update:mode`、`update:position`、`update:dockedWidth`，其余数据由贡献方在 `load()` 里绑好。
  * 加载失败或渲染出错只影响搭子自己。
  */
 export interface WorkbenchCompanionImplementation {

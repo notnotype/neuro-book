@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 节拍纸卡里的一条（同名 .md）：圆点、一句话、一行小片，点开是前因后果与能做的事。 */
-import {computed, nextTick, ref, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onMounted, ref, useTemplateRef, watch} from "vue";
 
 import {DropdownMenu} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
@@ -40,7 +40,9 @@ const props = withDefaults(defineProps<{
     /** 从人物卡过来只看他的条目：是他的亮着，不是的变淡。 */
     spot?: "lit" | "dim" | null;
     menu: readonly DropdownMenuItemData[];
-}>(), {quote: null, blocked: null, first: false, last: false, held: false, spot: null});
+    /** 能归进的几场；空的不画那一枚。 */
+    scenes?: readonly DropdownMenuItemData[];
+}>(), {scenes: () => [], quote: null, blocked: null, first: false, last: false, held: false, spot: null});
 
 const emit = defineEmits<{
     toggle: [];
@@ -51,6 +53,8 @@ const emit = defineEmits<{
     "open-person": [person: string];
     "open-mark": [mark: ItemMark];
 }>();
+/** 这一条最下面的一块。 */
+defineSlots<{default?: () => unknown}>();
 
 const text = usePlotText();
 const STATE = {written: "cheat.statusWritten", planned: "cheat.statusPlanned", lost: "cheat.statusLost"} as const;
@@ -146,6 +150,10 @@ function onEditKey(event: KeyboardEvent): void {
     }
 }
 
+/** 画出来以后才读到的小片淡入。跟着条目一起画的不淡：卡从面板里拿起来时整张重画一遍，再淡一次就像闪了一下。 */
+let drawn = false;
+onMounted(() => (drawn = true));
+
 const hueOf = (id: string): Record<string, string> => {
     const person = props.people.get(id);
     return {"--cp-person": person?.hue ?? `var(--cp-tint-${String(person?.tint ?? UNKNOWN_TINT)})`};
@@ -162,6 +170,7 @@ function onRow(event: MouseEvent): void {
 <template>
     <li
         class="cir cp-scope"
+        data-note-home
         :data-cheat-beat="props.item.beatId"
         :data-cheat-status="props.item.state"
         :data-expanded="props.expanded ? '' : undefined"
@@ -199,7 +208,7 @@ function onRow(event: MouseEvent): void {
         <Transition name="nb-ui-expand">
             <div v-if="props.item.cast.length + props.patches.length + props.item.marks.length > 0 || before !== null || after !== null" class="nb-ui-expand"><div><div class="cir-strip" data-cheat-strip>
                 <button v-for="person in props.item.cast" :key="person.id" type="button" class="cir-person cp-hit nb-ui-focus-ring" :style="hueOf(person.id)" :data-cheat-person="person.id" @pointerenter="lit = person.id" @pointerleave="lit = null" @click="emit('open-person', person.id)"><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(person.id)?.seal ?? person.name.slice(-1) }}</i><span>{{ person.name }}</span></button>
-                <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
+                <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-late="drawn ? '' : undefined" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
                     <template v-if="patch.chip !== null">{{ patch.chip }}</template>
                     <template v-else-if="patch.bars !== null">
                         <i class="cir-spark" aria-hidden="true"><b :style="{height: `${patch.bars[0]}px`}" /><b :data-trend="patch.trend" :style="{height: `${patch.bars[1]}px`}" /></i>{{ patch.field }} <span>{{ patch.before }} {{ patch.trend === "down" ? "↘" : "↗" }} {{ patch.after }}</span>
@@ -224,8 +233,12 @@ function onRow(event: MouseEvent): void {
                         </dl>
                         <div class="cir-acts">
                             <button type="button" class="cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="edit" @click="emit('menu', 'edit')"><span class="i-lucide-pencil" aria-hidden="true" />{{ text("cheat.editLineShort") }}</button>
+                            <button type="button" class="cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="note" data-note-open="beat" @click="emit('menu', 'note')"><span class="i-lucide-pen-line" aria-hidden="true" />{{ text("cheat.note.write") }}</button>
+                            <DropdownMenu v-if="props.scenes.length > 0" :items="[...props.scenes]" @select="(id: string) => emit('menu', id)">
+                                <button type="button" class="cir-scene cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? props.item.scene ?? undefined" data-cheat-act="scene"><span class="i-lucide-layers" aria-hidden="true" /><span class="cir-scene__name">{{ props.item.scene === null ? text("cheat.joinScene") : text("cheat.sceneNamed", {title: props.item.scene}) }}</span></button>
+                            </DropdownMenu>
+                            <button type="button" class="cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="key" @click="emit('menu', 'key')"><span :class="props.item.keyed ? 'i-lucide-star-off' : 'i-lucide-star'" aria-hidden="true" />{{ text(props.item.keyed ? "cheat.unsetKey" : "cheat.markKey") }}</button>
                             <button v-if="props.item.state === 'written'" type="button" class="cp-hit nb-ui-focus-ring" data-cheat-act="prose" @click="emit('menu', 'prose')"><span class="i-lucide-arrow-right" aria-hidden="true" />{{ text("cheat.toProse") }}</button>
-                            <button type="button" class="cp-hit nb-ui-focus-ring" data-cheat-act="net" @click="emit('menu', 'net')"><span class="i-lucide-network" aria-hidden="true" />{{ text("cheat.netShort") }}</button>
                             <span class="cir-step">
                                 <button v-for="way in STEPS" :key="way.act" type="button" class="cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null || (way.act === 'up' ? props.first : props.last)" :aria-label="text(way.label)" :title="props.blocked ?? `${text(way.label)}  ${way.keys}`" :data-cheat-act="way.act" @click="emit('menu', way.act)"><span :class="way.icon" aria-hidden="true" /></button>
                             </span>
@@ -234,6 +247,7 @@ function onRow(event: MouseEvent): void {
                 </div>
             </div>
         </Transition>
+        <slot />
     </li>
 </template>
 
@@ -483,9 +497,10 @@ function onRow(event: MouseEvent): void {
     font-variant-numeric: tabular-nums;
     transition: opacity var(--motion-base) var(--ease-layout);
     white-space: nowrap;
+}
 
-    /* 这一枚比条目晚读到时淡入。 */
-    @starting-style {
+@starting-style {
+    .cir-delta[data-late] {
         opacity: 0;
     }
 }
@@ -672,13 +687,23 @@ function onRow(event: MouseEvent): void {
     display: inline-flex;
     height: 24px;
     align-items: center;
-    gap: 4px;
-    padding: 0 8px;
+    gap: 3px;
+    padding: 0 6px;
     border-radius: 6px;
     background: var(--bg-subtle);
     color: var(--text-secondary);
     font-size: 11.5px;
     transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cir-scene {
+    max-width: 150px;
+}
+
+.cir-scene__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .cir-acts button:hover:not(:disabled) {

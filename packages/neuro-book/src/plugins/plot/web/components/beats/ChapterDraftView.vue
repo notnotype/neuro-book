@@ -50,10 +50,11 @@ const props = withDefaults(defineProps<{
 
 const text = usePlotText();
 const port = useText();
-const {loaded, chapterId, titleOf, pinned} = useChapterFocus({client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, follow: null});
+const {loaded, chapterId, titleOf, pinned, beatState} = useChapterFocus({client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, follow: null});
 const {people, names} = usePlotRoster(props.beatsStore);
 const drafts = chapterDraftsOf(props.client);
 const session = cheatSessionOf(props.client);
+const hasBeats = computed(() => beatState.value.tellings.some((telling) => telling.chapterId === chapterId.value));
 const slot = computed(() => (chapterId.value === null ? null : drafts.slot(chapterId.value)));
 const snapshot = computed(() => props.beatsStore.snapshot.value);
 const readonlyReason = computed(() => {
@@ -152,7 +153,7 @@ const headAt = computed(() => {
                 <Transition name="cp-fade">
                     <div :key="splitDone === null ? 'draft' : 'split'" class="cp-dock__line" role="status">
                         <ChapterSplitNote v-if="splitDone !== null" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="props.beatsStore.undo('chapter-cheat')" />
-                        <ChapterDraftDock v-else :key="chapterId" :drafts="drafts" :chapter-id="chapterId" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" />
+                        <ChapterDraftDock v-else :key="chapterId" :drafts="drafts" :chapter-id="chapterId" :has-beats="hasBeats" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" />
                     </div>
                 </Transition>
             </footer>

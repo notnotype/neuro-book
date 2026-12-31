@@ -13,16 +13,16 @@ import MeasureHandles from "./MeasureHandles.vue";
 
 const port = testTextPort("zh-CN", {"nbook.markdown": markdownCatalogs});
 
-/** 中线在 500；字宽 10，34 字的文字列是 330 到 670。编辑区右缘在 `edge`，放得下 `fits` 个字。 */
-function handles(options: {readonly fits?: number | null; readonly width?: number; readonly edge?: number} = {}) {
+/** 中线在 500；字宽 10，34 字的文字列是 330 到 670。编辑区左缘 `leftEdge`（默认 0）、右缘 `edge`（默认 1000），放得下 `fits` 个字。 */
+function handles(options: {readonly fits?: number | null; readonly width?: number; readonly leftEdge?: number; readonly edge?: number; readonly quiet?: boolean} = {}) {
     const width = options.width ?? 340;
     const box = document.createElement("div");
     Object.defineProperties(box, {clientHeight: {value: 600}});
     const rect = (left: number, right: number) => () => ({left, right, width: right - left, top: 0, bottom: 0, height: 0, x: left, y: 0, toJSON: () => ({})});
-    box.getBoundingClientRect = rect(0, options.edge ?? 1000);
+    box.getBoundingClientRect = rect(options.leftEdge ?? 0, options.edge ?? 1000);
     document.body.append(box);
     const wrapper = mount(MeasureHandles, {
-        props: {scroller: box, char: 10, fits: options.fits === undefined ? 70 : options.fits},
+        props: {scroller: box, char: 10, fits: options.fits === undefined ? 70 : options.fits, ...(options.quiet === undefined ? {} : {quiet: options.quiet})},
         attachTo: box,
         global: {provide: provideText(port)},
     });
@@ -51,7 +51,7 @@ describe("正文两边的拖宽把手", () => {
         const {wrapper, pointer, drag, ends} = handles();
         pointer("right", "pointerdown", 682);
         pointer("right", "pointermove", 702);
-        await vi.waitFor(() => expect(wrapper.emitted("preview")?.at(-1)?.[0]).toBe(38));
+        await vi.waitFor(() => expect(wrapper.emitted("preview")?.at(-1)?.[0]).toBe(380));
         expect(wrapper.get("[data-measure-label]").text()).toBe("每行 38 字");
         pointer("right", "pointerup", 702, 0);
         drag("left", 318, 368);
@@ -134,5 +134,35 @@ describe("正文两边的拖宽把手", () => {
         box.dispatchEvent(new KeyboardEvent("keydown", {key: "a", bubbles: true}));
         await wrapper.vm.$nextTick();
         expect(shown()).toBe(false);
+    });
+
+    it("两侧有余地时平时就露静止指示，打字不收起；窄窗口、拖不动或静默纸面（禅模式）里不出现，悬停拖动照旧", async () => {
+        const wide = handles({fits: 60});
+        // 挂载后才替锚点补了模拟矩形：改一次 fits 触发重量，真实浏览器里由 ResizeObserver 触发。
+        await wide.wrapper.setProps({fits: 61});
+        expect(wide.wrapper.findAll("[data-measure-hint]")).toHaveLength(2);
+        expect(wide.wrapper.findAll("[data-measure-handle]").every((node) => node.attributes("aria-hidden") === "true")).toBe(true);
+        // 打字只收起悬停高亮，不碰静止指示。
+        wide.box.dispatchEvent(new KeyboardEvent("keydown", {key: "a", bubbles: true}));
+        await wide.wrapper.vm.$nextTick();
+        expect(wide.wrapper.findAll("[data-measure-hint]")).toHaveLength(2);
+
+        // 贴边窄窗口（两侧仅剩 48px 留白，不足 58px）：不出静止指示。
+        const narrow = handles({fits: 34, leftEdge: 282, edge: 718});
+        await narrow.wrapper.setProps({fits: 33});
+        expect(narrow.wrapper.findAll("[data-measure-hint]")).toHaveLength(0);
+
+        // 最多只放得下 20 字（可拖范围为 0）：不出静止指示。
+        const tight = handles({fits: 20});
+        await tight.wrapper.setProps({char: 11});
+        expect(tight.wrapper.findAll("[data-measure-hint]")).toHaveLength(0);
+
+        // 静默纸面（禅模式）：不出静止指示，但悬停与拖动照旧。
+        const zen = handles({fits: 60, quiet: true});
+        await zen.wrapper.setProps({fits: 61});
+        expect(zen.wrapper.findAll("[data-measure-hint]")).toHaveLength(0);
+        zen.pointer("right", "pointerenter", 682, 0);
+        await zen.wrapper.vm.$nextTick();
+        expect(zen.side("right").hasAttribute("data-shown")).toBe(true);
     });
 });

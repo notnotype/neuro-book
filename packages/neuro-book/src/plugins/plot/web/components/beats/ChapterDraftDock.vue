@@ -19,6 +19,8 @@ defineOptions({name: "ChapterDraftDock"});
 const props = withDefaults(defineProps<{
     drafts: Pick<ChapterDrafts, "slot" | "flush" | "open">;
     chapterId: string;
+    /** 这一章已经有节拍：没写的只是粗纲，不是整章空白。 */
+    hasBeats?: boolean;
     /** 没存上的原因怎么说。 */
     reason: (failure: CanonFailure) => string;
     split: ChapterSplitUi;
@@ -75,7 +77,7 @@ const said = computed<Said>(() => {
     if (now.kind === "failed") return isNoModel(now.code) ? {id: "no-model", text: text("cheat.split.noModelDock"), tone: undefined} : {id: "failed", text: text("cheat.split.failedDock"), tone: "danger"};
     if (now.kind === "stopped") return {id: "stopped", text: text("cheat.split.stopped"), tone: undefined};
     if (busyShown.value) return {id: "saving", text: text("cheat.draftSaving"), tone: "busy"};
-    if (resting.value === "empty" && props.split.plan.value.gone.length === 0) return {id: "empty", text: text("cheat.draftEmpty"), tone: undefined};
+    if (resting.value === "empty" && props.split.plan.value.gone.length === 0) return {id: "empty", text: text(props.hasBeats ? "cheat.roughEmpty" : "cheat.draftEmpty"), tone: undefined};
     const {pending, passed, gone, before, emptied} = props.split.plan.value;
     if (!props.split.available) return {id: "saved", text: text("cheat.draftSaved"), tone: "ok"};
     if (before && props.split.behind.value) return {id: "changed", text: text("cheat.split.changed"), tone: "warn"};

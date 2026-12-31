@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 叠在后面的那张纸（同名 .md）：从前面那张的上边露出一截，写着它是什么、里面有什么，点了换到前面。 */
+/** 叠在后面的那张纸（同名 .md）：从前面那张的上边露出一截，写着它是什么、里面有什么，点了换到前面；能单独摆的，按住这一截就能把它拿出来。 */
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterSheetBack"});
@@ -15,12 +15,14 @@ const props = defineProps<{
     hint: string;
     /** 换字往哪边挪（像素）。 */
     from: number;
+    /** 能单独摆时，它是工作台的哪个视图。 */
+    detach?: string;
 }>();
 const emit = defineEmits<{turn: []}>();
 </script>
 
 <template>
-    <button type="button" class="csb nb-ui-focus-ring" :title="props.hint" @click="emit('turn')" :style="{'--cp-dx': 0, '--cp-dy': props.from, '--cp-scrolled': 0}">
+    <button type="button" class="csb nb-ui-focus-ring" :title="props.hint" :data-scene-detach="props.detach" :data-scene-card="props.detach" :data-scene-card-peek="props.detach === undefined ? undefined : ''" @click="emit('turn')" :style="{'--cp-dx': 0, '--cp-dy': props.from, '--cp-scrolled': 0}">
         <span class="csb-window">
             <Transition name="cp-swap">
                 <span :key="props.face" class="csb-face">
@@ -31,6 +33,7 @@ const emit = defineEmits<{turn: []}>();
             </Transition>
         </span>
         <span class="csb-pull i-lucide-chevrons-up-down" aria-hidden="true" />
+        <span v-if="props.detach !== undefined" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" />
     </button>
 </template>
 
@@ -78,6 +81,13 @@ const emit = defineEmits<{turn: []}>();
 
 .csb:active {
     transform: translateY(-1px);
+}
+
+/* 它自己正拿在手里、停在面板上面：松手就回到这里。 */
+.csb[data-returning] {
+    background: color-mix(in srgb, var(--cp-back) 45%, var(--bg-panel));
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 22%, var(--cp-back));
+    transform: translateY(-3.5px);
 }
 
 /* 换过来的字从下面升上来、换走的往上收：像前面那张退到了后面。只在这一截里看得见。 */

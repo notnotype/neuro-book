@@ -50,7 +50,7 @@ import {
     type BeatWorld,
     type Telling,
 } from "./story-beat-model";
-import {FAILURE_TEXTS} from "../write-failures";
+import {FAILURE_TEXTS, PROBLEM_TEXTS} from "../write-failures";
 import {bt, readableDetail, writeFailureWords} from "./beat-text";
 import type {WriteFailureKey} from "./beat-text";
 
@@ -848,8 +848,10 @@ export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, sn
         default: {
             const known = (FAILURE_TEXTS as Readonly<Record<string, WriteFailureKey | undefined>>)[code];
             if (known !== undefined) return writeFailureWords(known);
-            const {detail, message, problems} = failure as {readonly detail?: unknown; readonly message?: unknown; readonly problems?: readonly {readonly message?: unknown}[]};
-            return readableDetail(detail) ?? readableDetail(message) ?? readableDetail(Array.isArray(problems) ? problems[0]?.message : null) ?? writeFailureWords("writeFailure.other");
+            const {detail, message, problems: given} = failure as {readonly detail?: unknown; readonly message?: unknown; readonly problems?: readonly {readonly code?: unknown; readonly message?: unknown}[]};
+            const problems = Array.isArray(given) ? given : [];
+            const why = problems.map((problem) => (PROBLEM_TEXTS as Readonly<Record<string, WriteFailureKey | undefined>>)[String(problem.code)]).find((key) => key !== undefined);
+            return readableDetail(detail) ?? readableDetail(message) ?? readableDetail(problems[0]?.message) ?? writeFailureWords(why ?? (code === "validation-failed" ? "writeFailure.rejected" : "writeFailure.other"));
         }
     }
 }

@@ -124,6 +124,23 @@ describe("plot.brief 输出 1、6、11、12、15：组成、场景条件、固�
         expect(brief(w, "ch2").record.previousDigest).toBeNull();
     });
 
+    test("上一章末尾截在半句中间时，从下一段起；没有下一段、或那样剩不到一半，就从下一句起；截处正好是段首句首、或没有句末可找，照旧", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const tail = (text: string): string => {
+            w.texts.set("ch1", text);
+            return brief(w, "ch2").common.find((part) => part.key === "previous")!.items[0]!.text;
+        };
+        const long = "长".repeat(400);
+        expect(tail(`${"前".repeat(500)}，今天降温。”\n\n星瑾坐下来。${long}`)).toBe(`星瑾坐下来。${long}`);
+        // 只有最后一小段在换行后面：从句子起，不只剩那一小段。
+        expect(tail(`${"前".repeat(500)}。”${long}。\n她走了。`)).toBe(`${long}。\n她走了。`);
+        expect(tail(`${"前".repeat(500)}\n${"段".repeat(600)}`)).toBe("段".repeat(600));
+        expect(tail(`${"前".repeat(500)}。${"句".repeat(599)}。`)).toBe(`${"句".repeat(599)}。`);
+        expect(tail("字".repeat(900))).toBe("字".repeat(600));
+        // 没截过的不动，哪怕开头是半句。
+        expect(tail("，今天降温。\n她走了。")).toBe("，今天降温。\n她走了。");
+    });
+
     test("计划上的场景条件照抄；写作指示有结尾时加一句；同样的输入再拼一次逐字相同；只改细纲、目标字数或上一章末尾，记录就不同", () => {
         const w = new PlotWorld(CHAPTERS);
         const jin = w.person("星瑾");

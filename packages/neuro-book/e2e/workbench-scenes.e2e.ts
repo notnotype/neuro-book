@@ -142,7 +142,8 @@ test("Agent 景：右栏的几个入口各自切得动，点当前那个不收�
     await selectScene(page, "agent");
     const band = page.locator('[data-rail="auxiliarybar"] [data-tool-band]');
     const entry = (view: string) => band.locator(`[data-tool-view="${view}"]`);
-    const messages = page.locator("[data-messages-page=bot]");
+    // 限定在消息视图的侧栏名单内：会话容器里的 Bot 对话（`[data-bot-sessions]`）也用同一个名单组件。
+    const messages = page.locator("[data-messages-list-panel] [data-messages-page=bot]");
     await expect(messages).toBeVisible();
 
     const groups = page.locator("[data-session-groups]");
@@ -152,6 +153,8 @@ test("Agent 景：右栏的几个入口各自切得动，点当前那个不收�
     // “会话”默认不占席位，经命令落位后才有入口；它里面有两个视图，入口按容器找。
     const sessions = band.locator('[data-tool-entry="nbook.agent.sessions-hub"]');
     await runCommand(page, "搜索会话");
+    await expect(shell(page)).toHaveAttribute("data-workbench-mode", "scene");
+    await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
     await expect(groups).toBeVisible();
     await expect(messages).toBeHidden();
     await expect(sessions).toHaveAttribute("aria-pressed", "true");
@@ -278,22 +281,43 @@ test("写作助手浮窗里焦点在输入框时，按 Escape 也收成胶囊", 
     }
 });
 
-test("右岛与展开的搭子只开一样：展开搭子收起本章剧情，打开本章剧情收起搭子（输出 46）", async ({page}) => {
+test("右岛与展开的搭子一起开：搭子停在右岛左边，稿纸不变窄；右岛收起后回到右下角（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
     const cheat = titlebar(page).locator('[data-titlebar-scene-action="cheat"]');
+    const island = page.locator('[data-leaf][data-leaf]:has([data-plot-chapter-cheat]), [data-content-leaf]:has([data-plot-chapter-cheat])').first();
+    const paper = page.locator("[data-editor-prose]").first();
+    const box = async (target: ReturnType<Page["locator"]>) => (await target.boundingBox())!;
     /** 右缘此刻开着哪几样。 */
     const shown = async (): Promise<string[]> => [
         ...(await cheat.getAttribute("aria-pressed") === "true" ? ["cheat"] : []),
         ...(await companionWindow(page).getAttribute("data-mode") === "collapsed" ? [] : ["companion"]),
     ];
     await expect(titlebar(page).locator("[data-titlebar-scene-action]")).toHaveCount(2);
+    // 量稿纸宽度要先开着一份稿子：新开的写作景停在欢迎页。
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    const row = page.locator('[data-explorer-row="project://notes/a.md"]');
+    if (await row.count() === 0) await page.locator('[data-explorer-row="project://notes"]').click();
+    await row.dblclick();
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+    await editorTab(page, "a").click();
+    await expect(paper).toBeVisible();
     await cheat.click();
     await expect.poll(shown).toEqual(["cheat"]);
+    await expect(island).toBeVisible();
+    const before = (await box(paper)).width;
     await capsule(page).click();
-    await expect.poll(shown).toEqual(["companion"]);
+    await expect.poll(shown).toEqual(["cheat", "companion"]);
+    await expect.poll(async () => {
+        const [companion, right] = [await box(companionWindow(page)), await box(island)];
+        return companion.x + companion.width <= right.x;
+    }).toBe(true);
+    expect((await box(paper)).width).toBe(before);
+    // 这么宽放不下右岛和停靠的搭子：按钮不可用，不是按了没反应。
+    await expect(companionWindow(page).locator("[data-companion-dock]")).toBeDisabled();
     await cheat.click();
-    await expect.poll(shown).toEqual(["cheat"]);
+    await expect.poll(shown).toEqual(["companion"]);
+    await expect.poll(async () => 1440 - (await box(companionWindow(page))).x - (await box(companionWindow(page))).width).toBeLessThan(40);
 });
 
 test("场景里的拖放只动场景：左岛的标题拿不起来；编辑器标签分屏时预览仍是场景的样子，两种模式都是两组（输出 46 的“场景里的拖放”）", async ({page}) => {

@@ -31,6 +31,8 @@ type Props = {
     chapterTitle: (chapter: string) => string;
     /** 读者惦记写到一半的字；没在写时为 null。 */
     typed?: string | null;
+    /** 单独摆着的那一扇里只画这一张；没东西可画时写一句话。 */
+    only?: "wants" | "seeds" | "due" | null;
 };
 type Emits = {"update:typed": [words: string | null]; "open-ledger": []; "open-decisions": []};
 ```

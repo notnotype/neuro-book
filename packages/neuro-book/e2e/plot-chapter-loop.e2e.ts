@@ -1,5 +1,5 @@
 /**
- * 写前简报与章节体检在真实 Chrome 与生产构建上的验收（docs/specs/plot/author-ui.md 输出 25、26）：没有模型时体检写明原因并能去设置；
+ * 发给写手的内容（写前简报）与章节体检在真实 Chrome 与生产构建上的验收（docs/specs/plot/author-ui.md 输出 25、26）：没有模型时体检写明原因并能去设置；
  * 有模型时（本机假端点）从“本章剧情”生成简报、跑体检、看到发现与原句，写作景里是同一份结果，改了正文结果过期。
  */
 
@@ -101,11 +101,14 @@ test.afterEach(() => {
     expect(errors).toEqual([]);
 });
 
-/** 从“更多”展开写前简报与体检；“更多”在面板头那一行，不在视图里面。 */
-async function openLoop(page: Page): Promise<void> {
+/** 从“更多”点一项；“更多”在面板头那一行，不在视图里面。 */
+async function pickMore(page: Page, name: string): Promise<void> {
     await page.locator("[data-cheat-more]:visible").click();
-    await page.getByRole("menuitem", {name: "写前简报与体检"}).click();
+    await page.getByRole("menuitem", {name}).click();
 }
+const openLoop = (page: Page): Promise<void> => pickMore(page, "章节体检");
+/** 翻到细纲页，点开就拼。 */
+const openBrief = (page: Page): Promise<void> => pickMore(page, "看发给写手的内容");
 
 /** IDE 模式里开着第 2 章正文，旁边是它的“本章剧情”。 */
 async function openChapterTwo(page: Page, server: ProductServer) {
@@ -123,15 +126,15 @@ async function openChapterTwo(page: Page, server: ProductServer) {
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
     const cheat = page.locator("[data-plot-chapter-cheat]");
     await expect(cheat).toHaveAttribute("data-cheat-chapter", "2");
-    await openLoop(page);
     return {cheat, brief: cheat.locator("[data-chapter-brief]"), check: cheat.locator("[data-chapter-check]")};
 }
 
 test("没有模型：简报照样能拼，体检写明原因、不报错，“去设置”打开模型设置", async ({page}) => {
     const {brief, check} = await openChapterTwo(page, bare);
-    await brief.locator("[data-brief-generate]").click();
+    await openBrief(page);
     await expect(brief).toHaveAttribute("data-brief-state", "ready");
 
+    await openLoop(page);
     await expect(check).toHaveAttribute("data-check-phase", "none");
     await check.locator("[data-check-run]").click();
     await expect(check).toHaveAttribute("data-check-failure", "plot-check-unavailable");
@@ -144,7 +147,7 @@ test("没有模型：简报照样能拼，体检写明原因、不报错，“�
 test("生成简报、复制全文、跑体检看到发现与原句；写作景里是同一份；改了正文结果过期", async ({page}) => {
     const {brief, check} = await openChapterTwo(page, wired);
 
-    await brief.locator("[data-brief-generate]").click();
+    await openBrief(page);
     await expect(brief.locator("[data-brief-block='secrets']")).toContainText("哥哥就是星瑕");
     // 缺场景条件只在要留意的里说一遍，不另列一段。
     await expect(brief.locator("[data-brief-note='nbook.plot.brief.noSceneConditions']")).toBeVisible();
@@ -152,8 +155,9 @@ test("生成简报、复制全文、跑体检看到发现与原句；写作景�
     await brief.locator("[data-brief-copy]").click();
     await expect(brief.locator("[data-brief-copy]")).toHaveAttribute("data-copied", "copied");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("这一场的秘密");
-    await brief.locator("[data-loop-toggle]").click();
+    await brief.locator("[data-brief-toggle]").click();
     await expect(brief.locator("[data-brief-block]")).toHaveCount(0);
+    await openLoop(page);
 
     const release = Promise.withResolvers<void>();
     gate = release.promise;

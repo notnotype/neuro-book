@@ -16,18 +16,19 @@ import {involvedDecisions} from "../decisions";
 import type {Digest} from "../guards";
 import {appearanceItems} from "./appearance";
 import {DEFAULT_LIMITS, trim} from "./budget";
-import {defaultPovOf, framesOf, participantsOf, planReveals, plansOf, pointsBeforeWriting, type Participant} from "./context";
+import {defaultPovOf, distinctParticipants, framesOf, participantsOf, planReveals, plansOf, pointsBeforeWriting, type Frame} from "./context";
 import * as fixed from "./fixed";
 import {makeGate, participantGoalPoints, type Gate} from "./gate";
-import {placedNotes} from "../outline/notes";
-import {briefOutline} from "./outline";
-import type {WithheldNote} from "./outline";
+import {chapterOutline} from "../outline";
+import {perViewCache} from "../view-cache";
+import {briefOutline, castIn, nothingToWithhold} from "./outline";
+import type {OutlineFrame, WithheldBeat, WithheldNote} from "./outline";
 import {addressItems, allowedItems, decisionItems, foreshadowItems, peopleItems, planItems, readerItems, sceneItems, selfReportItems} from "./parts";
 import {buildSecrets, routeDecisions} from "./secrets";
 import type {BriefHint, BriefItem, BriefSection} from "./types";
 
 export type {BriefHint, BriefItem, BriefSection} from "./types";
-export type {WithheldNote} from "./outline";
+export type {WithheldBeat, WithheldNote} from "./outline";
 
 export interface BriefInput {
     readonly view: CanonReadView;
@@ -88,15 +89,32 @@ export interface PipelineBriefResult extends BriefResult {
     readonly invariants: readonly PipelineInvariant[];
 }
 
+const SENTENCE_END = /[。！？…]+["'”’」』）)]*/u;
 /**
- * 上一章末尾一段（输出 15）：上一章正文去掉首尾空白以后的最后 `limit` 个码点。这是“取一段”不是裁掉，不进“已省略”。第一章、上一章
- * 是空的或取不到正文时为 null，那一段写“无”。
+ * 从一段中间截下来的文字，掐掉开头那半句：从下一段开始；没有下一段，或那样剩不到一半时，从下一句开始。都找不到就照旧。
+ * `before` 是截掉的那一截，它正好在一段、一句的末尾时不用掐。
+ */
+function fromWhole(tail: string, before: string): string {
+    if (before.endsWith("\n") || new RegExp(`${SENTENCE_END.source}$`, "u").test(before)) return tail.trimStart();
+    const line = tail.indexOf("\n");
+    const paragraph = line === -1 ? "" : tail.slice(line).trimStart();
+    if ([...paragraph].length * 2 >= [...tail].length) return paragraph;
+    const end = SENTENCE_END.exec(tail);
+    const sentence = end === null ? "" : tail.slice(end.index + end[0].length).trimStart();
+    return sentence || paragraph || tail;
+}
+
+/**
+ * 上一章末尾一段（输出 15）：上一章正文去掉首尾空白以后的最后 `limit` 个码点以内，从一段或一句的开头起。这是“取一段”不是裁掉，
+ * 不进“已省略”。第一章、上一章是空的或取不到正文时为 null，那一段写“无”。
  */
 export function previousTailOf(view: CanonReadView, chapter: string, limit: number): string | null {
     const index = view.chapters.indexOf(chapter);
     if (index <= 0) return null;
     const text = view.chapterText(view.chapters[index - 1]!)?.trim();
-    return text === undefined || text === "" ? null : [...text].slice(-limit).join("");
+    if (text === undefined || text === "") return null;
+    const points = [...text];
+    return points.length <= limit ? text : fromWhole(points.slice(-limit).join(""), points.slice(0, -limit).join(""));
 }
 
 const lineItems = (text: string): BriefItem[] => text.split("\n").map((line, index) => ({label: `第 ${String(index + 1)} 行`, text: line}));
@@ -137,30 +155,47 @@ function instructionLines(gates: readonly Gate[], instruction: InstructionSnapsh
 }
 
 /** 每一份框架连同它的关卡：共同的段（写作指示、称谓、细纲）要看所有份。 */
-function gatedFrames(view: CanonReadView, chapter: string, instruction: InstructionSnapshot | undefined) {
-    const frames = framesOf(view, chapter, instruction);
-    if (typeof frames === "string") return frames;
+function gatedFrames(frames: readonly Frame[], chapter: string) {
     return frames.map((frame) => {
         const plans = plansOf(frame, chapter);
-        const participants: readonly Participant[] = participantsOf(plans);
+        const written = chapterOutline(frame.view, chapter);
+        // 谁知道多少、谁在场、怎么称呼按整章算：写进正文的拍里的人，接着往下写时还在。计划里的排在前面，戴哪个马甲也先看计划。
+        const participants = distinctParticipants([...participantsOf(plans), ...castIn(written)]);
         const reveals = planReveals(plans);
         const points = [...new Set([...pointsBeforeWriting(frame, chapter, plans, "planned"), ...participantGoalPoints(frame, chapter, participants)])].sort();
         const gate = makeGate({frame, chapter, plans, participants, reveals, points});
-        return {frame, plans, participants, reveals, points, gate};
+        const outline: OutlineFrame = {gate, outline: written, plans: new Set(plans.map((plan) => plan.id)), participants};
+        return {frame, plans, participants, reveals, points, gate, outline};
     });
 }
 
-/** 这一章的注释里，现在拼简报会扣下哪几条、因为什么：界面在那条注释旁边说清。 */
-export function withheldOutlineNotes(view: CanonReadView, chapter: string, instruction: InstructionSnapshot | undefined): readonly WithheldNote[] {
-    if (!placedNotes(view).byChapter.has(chapter)) return [];
-    const framed = gatedFrames(view, chapter, instruction);
-    return typeof framed === "string" ? [] : briefOutline(framed.map((item) => item.gate), chapter).withheld;
+interface WithheldFromOutline {
+    readonly notes: readonly WithheldNote[];
+    readonly beats: readonly WithheldBeat[];
+}
+
+const withheldCache = perViewCache<WithheldFromOutline>();
+/**
+ * 这一章的细纲，现在拼简报会扣下哪几条注释、哪几拍的原话，因为什么：界面在它们旁边说清。
+ */
+export function withheldFromOutline(view: CanonReadView, chapter: string, instruction: InstructionSnapshot | undefined): WithheldFromOutline {
+    const {timeMode} = instruction ?? {};
+    // 写作指示里只有补叙到哪一拍影响读哪个位置。
+    const flashback = typeof timeMode === "object" && "flashback" in timeMode ? timeMode.flashback : "";
+    return withheldCache(view, `${chapter}|${flashback}`, () => {
+        const frames = framesOf(view, chapter, instruction);
+        if (typeof frames === "string" || frames.every((frame) => nothingToWithhold(chapterOutline(frame.view, chapter)))) return {notes: [], beats: []};
+        // 上一章末尾只管衔接那一句，不影响注释与拍。
+        const {withheld, withheldBeats} = briefOutline(gatedFrames(frames, chapter).map((item) => item.outline), null);
+        return {notes: withheld, beats: withheldBeats};
+    });
 }
 
 export function composeBrief(input: BriefInput): BriefResult | "chapter-not-found" | "line-not-found" {
     const {view, chapter, instruction} = input;
-    const framed = gatedFrames(view, chapter, instruction);
-    if (typeof framed === "string") return framed;
+    const frames = framesOf(view, chapter, instruction);
+    if (typeof frames === "string") return frames;
+    const framed = gatedFrames(frames, chapter);
     const limits = {...DEFAULT_LIMITS, ...input.limits};
     const omitted: string[] = [];
     const hints: BriefHint[] = [];
@@ -174,8 +209,10 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
     if (framed.some(({frame}) => frame.flashbackMismatch === true)) {
         hints.push({code: "nbook.plot.instruction.flashbackMismatch", range: {from: chapter, to: chapter}});
     }
-    const computed = input.outline === undefined ? briefOutline(gates, chapter) : null;
+    const previousTail = previousTailOf(view, chapter, limits.previous ?? Infinity);
+    const computed = input.outline === undefined ? briefOutline(framed.map((item) => item.outline), previousTail) : null;
     for (const {note, reason} of computed?.withheld ?? []) hints.push({code: "nbook.plot.brief.noteWithheld", objects: [{kind: "record", id: note}], range: {from: chapter, to: chapter}, reason});
+    for (const {beat} of computed?.withheldBeats ?? []) hints.push({code: "nbook.plot.brief.beatWithheld", objects: [{kind: "change", id: beat}], range: {from: chapter, to: chapter}, reason: "name"});
     const outline = section("outline", fixed.TITLES.outline, computed?.items ?? lineItems(input.outline ?? ""));
     const common: BriefSection[] = [
         section("instruction", fixed.TITLES.instruction, instructionLines(gates, instruction)),
@@ -193,7 +230,7 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
         const frameHints: BriefHint[] = [...secrets.hints];
         const people = peopleItems(gate, chapter, participants, povId);
         // 不给内容的那一项，名字就是真相，不写出来。
-        const secretItems: BriefItem[] = secrets.items.map((item) => ({label: item.hidden ? fixed.HIDDEN_NAME : item.name, text: [...(item.hidden ? [] : [item.name]), ...item.lines, ...(routing.inSecrets.get(item.point) ?? [])].join("\n"), protect: true}));
+        const secretItems: BriefItem[] = secrets.items.map((item) => ({label: item.hidden ? fixed.HIDDEN_NAME : item.name, text: [...(item.hidden ? [] : [item.name]), ...item.lines, ...(routing.inSecrets.get(item.point) ?? [])].join("\n"), protect: true, ...(item.told === null ? {} : {told: {kind: "secret", point: item.point, name: item.name, ...item.told, more: [...item.told.more, ...(routing.inSecrets.get(item.point) ?? [])]}})}));
         const sections: BriefSection[] = [
             section("plan", fixed.TITLES.plan, planItems(gate, plans, chapter)),
             ...(frameIndex === 0 ? [section("rules", fixed.BRIEF_PARTS.rules, fixed.RULES.map((text) => ({label: text.slice(0, 8), text, protect: true})))] : []),
@@ -210,7 +247,6 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
         hints.push(...frameHints);
         return {label: frame.label, sections};
     });
-    const previousTail = previousTailOf(view, chapter, limits.previous ?? Infinity);
     const tail = previousTail === null ? [] : [{label: "上一章末尾", text: previousTail}];
     const closing: BriefSection[] = [{key: "previous", title: fixed.TITLES.previous, items: tail}, {key: "target", title: fixed.TITLES.target, items: [{label: "目标字数", text: String(input.targetWords), protect: true}]}];
     const text = render(common, parts, closing, omitted);

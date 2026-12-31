@@ -53,6 +53,30 @@
         },
         "chapter-draft": {
             "title": "Draft"
+        },
+        "chapter-beats": {
+            "title": "Beats"
+        },
+        "chapter-outline": {
+            "title": "Outline"
+        },
+        "chapter-relations": {
+            "title": "Relationships"
+        },
+        "chapter-knowing": {
+            "title": "Who Knows What"
+        },
+        "chapter-present": {
+            "title": "People Present"
+        },
+        "chapter-wants": {
+            "title": "What Readers Want"
+        },
+        "chapter-seeds": {
+            "title": "Chapter Foreshadowing"
+        },
+        "chapter-due": {
+            "title": "Due and Undecided"
         }
     },
     "titleItems": {
@@ -80,7 +104,6 @@
         "stageReaderKnowsSuspects": "Reader knows · character suspects",
         "stageReaderUnaware": "Character knows · reader unaware",
         "stageRedline": "Secrecy redline",
-        "splitArrange": "Open arrange beside",
         "notChapterFile": "Selected file is not a binder chapter",
         "needOpenChapter": "Open a chapter manuscript first to view its chapter plot",
         "title": "Chapter Plot",
@@ -95,7 +118,7 @@
         "actorEveryone": "Everyone present",
         "offlineReadonly": "World service unavailable; read-only",
         "addBeat": "Add a beat",
-        "addBeatSave": "Add to chapter",
+        "addBeatSave": "Add",
         "addBeatCancel": "Cancel",
         "addBeatDone": "Added at the end of this chapter",
         "tabWrite": "Draft",
@@ -124,7 +147,14 @@
         "placeSplit": "Below the Items",
         "placeIsland": "Docked on the Right",
         "placeFloat": "Floating",
+        "dragOut": "Hold and drag to place it on its own",
         "takeBackDraft": "Take the draft back",
+        "cardsMenu": "Place Separately",
+        "cardsBack": "Put All Back",
+        "takeBackBeats": "Take the beats back",
+        "relationsNone": "Fewer than two people here, so there are no relations to draw.",
+        "knowingNone": "Nothing here depends on who knows it.",
+        "dueNone": "Nothing due or undecided.",
         "addFirst": "Write the first beat of this chapter",
         "dragHint": "Drag to reorder",
         "lineMenu": "Beat actions",
@@ -206,11 +236,10 @@
         "avoidPlaceholder": "Type one, then Enter",
         "avoidRemove": "Remove “{{text}}”",
         "editMeta": "Chapter role and length",
-        "openLoop": "Brief and check",
-        "closeLoop": "Hide brief and check",
+        "openBrief": "See what the writer gets",
+        "openLoop": "Chapter check",
+        "closeLoop": "Hide chapter check",
         "notice": {
-            "briefOutdated": "Brief is out of date",
-            "briefFailed": "Brief failed",
             "checkStale": "Check is out of date",
             "checkPending": "Check findings to handle: {{count}}",
             "checkFailed": "Check didn’t finish"
@@ -316,6 +345,34 @@
         "seedsAndSilent": "This chapter and long unmentioned",
         "wantsEdit": "Edit",
         "lastSeen": "Last mentioned: {{chapter}}",
+        "note": {
+            "title": "Author note",
+            "short": "Note",
+            "write": "Add note",
+            "written": "Note added",
+            "change": "Edit note",
+            "changed": "Note updated",
+            "remove": "Delete note",
+            "removeShort": "Delete",
+            "removed": "Note deleted",
+            "save": "Save",
+            "menu": "Add an author note",
+            "onChapter": "Add an author note",
+            "onScene": "Add a note to this scene",
+            "onGroup": "Add a note to this group",
+            "placeholder": "A reminder about approach, pacing or tone…",
+            "kept": "Not sent to the writer",
+            "names": "Mentions what this chapter can’t tell the writer: {{names}}",
+            "unsettled": "That beat isn’t settled yet",
+            "unplaced": "It has nowhere to attach now",
+            "whole": "Whole chapter",
+            "from": "Was on “{{where}}”",
+            "beatDeleted": "beat deleted",
+            "untold": "no longer told in any chapter",
+            "chapterGone": "chapter deleted",
+            "gone": "This note was just deleted elsewhere. Save again to add it as a new one",
+            "count": "Notes: {{count}}"
+        },
         "outline": {
             "empty": "No beats yet. The outline gathers itself from the beats.",
             "join": "After ch. {{index}}",
@@ -323,7 +380,6 @@
             "scene": "Scene {{index}}",
             "sceneAgain": "Scene {{index}}, continued",
             "scenes": "Scenes: {{scenes}} · beats: {{count}}",
-            "bare": "No people or place yet",
             "flashback": "Flashback",
             "foreshadow": "Flash-forward",
             "openBeat": "Edit this in the beats",
@@ -335,10 +391,8 @@
             "readerKnows": "reader knows",
             "readerSuspects": "reader suspects",
             "readerUnaware": "reader unaware",
-            "told": "revealed here",
-            "hinted": "hinted here",
-            "stance": "{{name}} ({{detail}})",
-            "guarded": "Also keep hidden"
+            "guarded": "Also keep hidden",
+            "guardedMore": "{{count}} more to keep hidden"
         },
         "guide": {
             "label": "First-time guide",
@@ -450,7 +504,18 @@
                 "empty": "Add some detail about what happens and try again.",
                 "other": "The draft is unchanged. Try again any time."
             }
-        }
+        },
+        "elsewhere": "Look Elsewhere",
+        "openArrange": "Arrange Beside",
+        "here": "Current",
+        "joinScene": "Add to a scene",
+        "leaveScene": "Take out of this scene",
+        "joinedScene": "Added to “{{title}}”",
+        "leftScene": "Taken out of “{{title}}”",
+        "sceneNamed": "Scene: {{title}}",
+        "markKey": "Mark as key",
+        "roughEmpty": "No rough draft yet",
+        "addBeatMenu": "Add a Beat"
     },
     "nav": {
         "causal-net": {
@@ -1217,12 +1282,22 @@
     },
     "loop": {
         "brief": {
-            "title": "Pre-draft brief",
-            "none": "Not generated yet",
+            "title": "What the writer gets",
+            "what": "Pre-draft brief",
+            "failed": "Couldn’t prepare it",
             "busy": "Preparing…",
-            "ready": "Ready",
+            "whole": "The full text also has the outline, the chapter plan, entry details and the writing rules",
+            "readerKnows": "reader knows",
+            "readerSuspects": "reader suspects",
+            "readerMisbelieves": "reader has it wrong",
+            "readerUnaware": "reader doesn't know",
+            "whoKnows": "{{who}} knows",
+            "whoSuspects": "{{who}} suspects",
+            "whoMisbelieves": "{{who}} has it wrong",
+            "whoBelieves": "{{who}} wrongly believes “{{what}}”",
+            "whoUnaware": "{{who}} doesn't know",
+            "calls": "The narration calls {{who}} “{{name}}”",
             "outdated": "Plot or outline has changed",
-            "generate": "Generate",
             "regenerate": "Regenerate",
             "copy": "Copy all",
             "copied": "Copied",
@@ -1231,6 +1306,11 @@
             "targetWords": "Target words",
             "adjust": "Adjust outline and length",
             "adjustDone": "Hide adjustments",
+            "hints": "Worth a look",
+            "notes": "Author notes",
+            "previous": "End of the previous chapter",
+            "notesKept": "Author notes held back, marked on the outline: {{count}}",
+            "beatsKept": "Held back because they mention what the writer can’t know: {{beats}}",
             "secrets": "Secrets in play",
             "people": "Present",
             "scene": "Scene conditions",
@@ -1240,7 +1320,6 @@
             "reader": "What the reader knows",
             "omitted": "Left out for length: {{names}}",
             "noPresentation": "“{{names}}” has no public behavior written yet",
-            "noSceneConditions": "No scene conditions written yet",
             "payoffWithheld": "The payoff of “{{names}}” was left out of the brief",
             "flashbackMismatch": "The flashback doesn't match the planned order"
         },
@@ -1297,7 +1376,12 @@
         "offline": "Can’t reach the service right now. Try again later",
         "unknown": "Not sure whether this was saved. Refresh and check before redoing it",
         "invalid": "Did not pass the check: {{reason}}",
-        "other": "This change did not go through"
+        "other": "This change did not go through",
+        "quoteGone": "A number it changes quotes a line that can’t be found anymore. Check what it changes under “Edit more” first",
+        "entryGone": "An item it mentions is no longer here",
+        "fieldGone": "The field it changes has been removed",
+        "outOfRange": "The new value is outside what this field allows",
+        "rejected": "This would clash with the setting or the order elsewhere, so nothing was changed"
     },
     "time": {
         "comma": ", ",

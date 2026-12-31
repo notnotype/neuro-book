@@ -1,4 +1,4 @@
-/** 写前简报与章节体检两行（docs/specs/plot/author-ui.md 输出 25、26）：接在一个能推着走的体检服务上，看作者看得到什么。 */
+/** 发给写手的内容（写前简报）与章节体检（docs/specs/plot/author-ui.md 输出 25、26）：接在一个能推着走的体检服务上，看作者看得到什么。 */
 import {mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
@@ -75,7 +75,7 @@ describe("写前简报", () => {
         };
         const first = show("1");
         expect(first.phase()).toBe("none");
-        await first.wrapper.get("[data-brief-generate]").trigger("click");
+        await first.wrapper.get("[data-brief-toggle]").trigger("click");
         await waitUntil("简报拼好", () => first.phase() === "ready");
         first.wrapper.unmount();
         expect(show("2").phase()).toBe("none");
@@ -150,16 +150,30 @@ describe("章节体检", () => {
 });
 
 describe("写前简报", () => {
-    it("一次点击就生成并展开；改了字数就标成不是最新的；换章收起、换回来还在", async () => {
+    it("点开就照现在的拼好；开着时改了字数只说一声、不换掉，收起再点开才重拼；换章收起，换回来还在", async () => {
         const {wrapper} = open(checkService());
         const state = (): string | undefined => wrapper.get("[data-chapter-brief]").attributes("data-brief-state");
-        await wrapper.get("[data-brief-generate]").trigger("click");
+        await wrapper.get("[data-brief-toggle]").trigger("click");
         await waitUntil("拼好", () => state() === "ready");
-        expect(wrapper.findAll("[data-brief-block]").map((block) => block.attributes("data-brief-block"))).toEqual(["secrets", "people", "scene", "address", "foreshadow", "decisions", "reader"]);
+        expect(wrapper.findAll("[data-brief-block]").map((block) => block.attributes("data-brief-block"))).toEqual(["secrets", "notes", "people", "address", "scene", "foreshadow", "decisions", "reader", "previous"]);
+        expect(wrapper.get("[data-brief-block='notes']").text()).toContain("先写雾里的声音");
+        // 一件秘密一行：读者怎样、谁知道多少接在后面；名字就是真相的不写两遍，没有人知道、也没有别的可说时只写名字。
+        const lines = (block: string): readonly string[] => wrapper.findAll(`[data-brief-block='${block}'] li`).map((line) => line.text().replace(/\s+/gu, ""));
+        expect(lines("secrets")).toEqual(["信是陆停藏的·读者怀疑·陆停知道·沈砚误以为“寄信的人早就不在雾港了”·老周怀疑", "火漆的来历火漆十二年前就该销毁只能写到：暗示"]);
+        // 已经写在秘密那一行里的不在“读者已知”里再说；没有称呼差别的不列；只有名字的人合成一行；上一章只写停在哪一句。
+        expect(lines("reader")).toEqual(["渡轮晚了三个钟头·读者知道"]);
+        expect(lines("address")).toEqual(["叙述里把老周写作“看门人”"]);
+        expect(lines("people").at(-1)).toBe("老周、船上的厨子");
+        expect(lines("previous")).toEqual(["“雾散之前，谁也别下船。”"]);
 
         await wrapper.get("[data-brief-adjust]").trigger("click");
         await wrapper.get("[data-brief-words] input, input[data-brief-words]").setValue("4000");
         expect(state()).toBe("outdated");
+        expect(wrapper.find("[data-brief-block]").exists()).toBe(true);
+        await wrapper.get("[data-brief-toggle]").trigger("click");
+        await wrapper.get("[data-brief-toggle]").trigger("click");
+        await waitUntil("重新拼好", () => state() === "ready");
+        await wrapper.get("[data-brief-words] input, input[data-brief-words]").setValue("5000");
 
         await wrapper.setProps({chapterId: "2"});
         expect(state()).toBe("none");

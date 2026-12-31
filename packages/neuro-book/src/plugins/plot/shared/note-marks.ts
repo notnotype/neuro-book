@@ -11,7 +11,7 @@ export const knowingMarks = defineAnnotationKind({
     channel: "note",
     level: "warning",
     order: 300,
-    sample: {text: plotText("annotations.knowing.sample"), tone: "rust"},
+    sample: {text: plotText("annotations.knowing.sample"), tone: "caution"},
     toggle: {name: "notes.knowing", default: true},
 });
 
@@ -20,7 +20,7 @@ export const foreshadowMarks = defineAnnotationKind({
     name: "foreshadow",
     channel: "note",
     order: 310,
-    sample: {text: plotText("annotations.foreshadow.sample"), tone: "blue"},
+    sample: {text: plotText("annotations.foreshadow.sample"), tone: "quiet"},
     toggle: {name: "notes.foreshadow", default: true},
 });
 

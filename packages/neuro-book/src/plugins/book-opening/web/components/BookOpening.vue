@@ -7,13 +7,13 @@ import type {ChoiceGroupOption, ChoiceGroupValue} from "@notnotype/nb-ui/compone
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import type {OpeningProps} from "nbook/plugins/projects/shared/contracts";
+import {usePageDark} from "nbook/ui/theme/use-page-dark";
 
 import type {CosmosScene, SceneBond} from "../cosmos/scene";
 import {isStarted, MAX_PEOPLE} from "../draft";
 import type {Opening, SkyStar} from "../opening";
 import {genreOf} from "../seeds/genres";
 import {useBookOpeningText} from "../text";
-import {usePageDark} from "../use-page";
 import CastSheet from "./CastSheet.vue";
 import CosmosStage from "./CosmosStage.vue";
 import GeneBar from "./GeneBar.vue";

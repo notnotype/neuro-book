@@ -233,6 +233,9 @@
                 "arrange-scene-view": {
                     "title": "场景右侧视图：选一种摆法"
                 },
+                "stack-scene-views": {
+                    "title": "把浮着的卡都收回"
+                },
                 "toggle-stage-editor": {
                     "title": "展开或收起对照文档"
                 },
@@ -413,7 +416,7 @@
             "float": "改成浮窗",
             "dock": "停到右侧",
             "split": "上下摆开",
-            "stack": "叠回去",
+            "stack": "收回",
             "close": "关闭"
         },
         "drag": {
@@ -556,11 +559,6 @@
     "items": {
         "broken": "这个条目出错了：{{message}}",
         "titled": "{{title}}：{{text}}"
-    },
-    "activityItems": {
-        "profile": {
-            "title": "个人资料尚未开放"
-        }
     },
     "state": {
         "layoutReady": {
@@ -910,6 +908,7 @@
         "noScenes": "没有可用的工作场景",
         "unknownScene": "没有这个工作场景：{{sceneId}}",
         "viewNotOffered": "当前场景里没有这个视图",
+        "nothingFloating": "没有浮着的卡",
         "noCompanion": "没有可用的写作助手"
     }
 }

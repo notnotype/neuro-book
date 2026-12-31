@@ -14,7 +14,7 @@ import {Type} from "typebox";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 
 import type {QuickPick} from "../../shared/contracts";
-import {ARRANGE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, TOGGLE_ZEN_COMMAND, TOGGLE_ZEN_MARKS_COMMAND} from "../../shared/scenes";
+import {ARRANGE_SCENE_VIEW_COMMAND, STACK_SCENE_VIEWS_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, TOGGLE_ZEN_COMMAND, TOGGLE_ZEN_MARKS_COMMAND} from "../../shared/scenes";
 import type {SceneViewForm, WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "../state/layout-doc-store";
@@ -75,6 +75,14 @@ export const SCENE_COMMAND_DECLARATIONS = {
         effect: "write",
         // 要给视图 id，命令面板里选不了：由视图自己的“摆法”菜单带参数执行。
         expose: {agent: "never", human: false},
+        when: {requires: [workbenchState.key("layoutReady")]},
+    },
+    [STACK_SCENE_VIEWS_COMMAND]: {
+        category: workbenchText("categories.view"),
+        description: "In scene mode, stack every part floating on the canvas back into the view it came from.",
+        args: Type.Object({}, {additionalProperties: false}),
+        effect: "write",
+        expose: {agent: "never"},
         when: {requires: [workbenchState.key("layoutReady")]},
     },
     [TOGGLE_ZEN_COMMAND]: {
@@ -217,9 +225,17 @@ export function sceneCommands(
                 const {viewId, form} = raw as {readonly viewId: string; readonly form: SceneViewForm};
                 const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
                 const piece = scene === null ? undefined : scenePieces(scene, scenes.state.ephemeral, layout()!.state.extent?.width ?? 0).find((item) => item.viewId === viewId);
-                if (scene === null || piece === undefined || (piece.from === null && form === "stacked")) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
+                if (scene === null || piece === undefined || (piece.from === null && form === "stacked") || (form === "island" && !piece.dockable)) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
                 if (piece.from === null) scenes.actions.setAuxFloating(scene.id, form === "float");
                 else scenes.actions.arrangePart(scene.id, viewId, form);
+                return DONE;
+            },
+        },
+        [STACK_SCENE_VIEWS_COMMAND]: {
+            run: () => {
+                if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
+                const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
+                if (scene === null || scenes.actions.stackParts(scene.id) === 0) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.nothingFloating")};
                 return DONE;
             },
         },

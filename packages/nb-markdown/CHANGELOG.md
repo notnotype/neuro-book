@@ -12,7 +12,10 @@
 
 ### 改动
 
-- 改稿草稿不再画进正文：新稿与逐字对照改由宿主在自己的浮层里画，草稿开着时正文一行都不挪，只有选中的字亮着、写新稿时光标处有一条竖线。`openInlineDraft` 不再收 `host` 与 `labels`，类型 `InlineDraftLabels` 去掉；`inlineDraft()` 的结果多了 `from`、`to` 、`lines`（一段一项，夹着各处改动换掉、换上的字）与 `prose`（写新稿时收下以后算不算正文，宿主据此缩进）；一处改动的取舍经新的 `decideInlineDraft` 改。收下以后新写进去的字亮一下再淡掉。
+- 改写的草稿画在正文原处：新写的字用 `<ins>`、换掉的用 `<del>`，都带 `data-draft-hunk` 与 `data-accepted`，对照时能用键盘走到；`streamInlineDraft` 每次按已经来的稿对着原文画，没写到的原文留着选中的底色。写新稿的稿也画在正文里，占光标所在的空段，或接在那一段后面。`openInlineDraft` 不再收 `host`，`labels` 改成 `{keepOriginal, takeChange}` 两句提示，另收 `at`（不取选区，开在这里）；结果里多了 `from`、`to`、`length` 与 `plain`；一处改动的取舍经新的 `decideInlineDraft` 改，`plainInlineDraft` 切换只看新稿。新字用改稿的笔色（样式变量 `--nb-inline-draft-pen`，缺省从 `--status-success` 来）垫一块淡底（接着写的稿不垫），删掉的字退淡、用同一支笔划一道，没动的字照旧；收下后新字慢慢干成正文的墨色。
+- 编辑器入口多了 `inlineDraftPlace` 与 `findInlineDraftPlace`：换文档前记下草稿开在哪，回来按原文找到那里再开。`reviewInlineDraft` 收 `cut`：停在半截的稿，没写到的原文照留，停在哪个字上都不重不漏。`openInlineDraft` 另收 `onBlocked`：作者往草稿盖着的原文里打字、没打进去时调用。
+- 可以同时开着几处改稿：`openInlineDraft` 返回这一处的 `id`（开不了为 null），不再换掉别处；`inlineDrafts(state)` 换掉 `inlineDraft(state)`，按在正文里的先后给出每一处；`streamInlineDraft`、`reviewInlineDraft`、`resetInlineDraft`、`decideInlineDraft`、`inlineDraftPlace` 多收一个 `id`，`closeInlineDraft`、`applyInlineDraft` 收几个 `id`，一次收下几处是一步撤销。`inlineDraftSource` 收几个 `id` 与两处之间最多带多少字，返回 `{places, after}`。画在正文里的稿带 `data-draft-place`；新的 `markInlineDrafts` 给几处标号。
+- 改稿里拆段、并段只动那一个分界，没改到的字的注音、批注、加粗与强调都保留；`*…*`、`**…**` 读成强调与加粗，原文里本来就有的星号仍是字。新导出 `draftPlain`，把一份稿读成去掉星号的纯文字。
 
 ### 修复
 

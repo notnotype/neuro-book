@@ -9,6 +9,8 @@
 
 存得快（半秒以内）不写“正在存”，写上以后停下来片刻才换回“已自动保存”：一直写着时不来回换字。没存上、读不出来马上写。
 
+一个字都没写时：这一章也没有节拍写“这一章还是空白”，有节拍（`hasBeats`）写“粗纲还没写”。
+
 粗纲在别处也改过时这里只写“还没存”，选留哪一份在它上面的 [`ChapterDraftClash`](ChapterDraftClash.md)。拆完那一句是 [`ChapterSplitNote`](ChapterSplitNote.md)，由宿主换上。没拆成、没接模型时这里只说一句，出了什么事、怎么办写在纸卡里的 [`ChapterSplitStrip`](ChapterSplitStrip.md)。看着节拍、粗纲又有新内容时宿主也用它画“更新节拍”。
 
 ## 数据
@@ -17,6 +19,7 @@
 type Props = {
     drafts: Pick<ChapterDrafts, "slot" | "flush" | "open">;
     chapterId: string;
+    hasBeats?: boolean; // 这一章已经有节拍：空着时写“粗纲还没写”
     reason: (failure: CanonFailure) => string;
     split: ChapterSplitUi; // useChapterSplit() 的返回值
     blocked?: string | null; // 此刻不能写的原因：不能开拆

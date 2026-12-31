@@ -52,7 +52,7 @@ test("细纲带名字表；没有这一章明说；三十拍、拍拍写满的�
     }
 });
 
-test("没给写手的注释写明是哪条、写到了谁，名字一起给", async () => {
+test("没给写手的注释与拍写明是哪条、写到了谁，名字一起给", async () => {
     const world = await PlotService.open(join(root, "withheld"), ["1"]);
     try {
         const asked: string[] = [];
@@ -67,11 +67,15 @@ test("没给写手的注释写明是哪条、写到了谁，名字一起给", as
         };
         const kept = await add("进门要慢");
         const held = await add("旧宅失火的真凶先别露");
+        world.texts.set("1", "他推开了门。");
+        world.service.textChanged("1");
+        const written = await world.change(chapter("1", 9), {text: "想起旧宅失火的真凶", cast: [present(hero)], told: [{source: "chapter", chapter: "1", quote: "他推开了门。"}]});
         const found = await remote.methods.chapterOutline({chapter: "1"} as never, undefined as never) as Answer;
         if (!found.ok) throw new Error(found.detail.code);
         // 两条作者都看得到，只有写到绝密那条标明没给写手。
-        expect(found.value.groups[0]!.beats[0]!.notes.map((note) => note.id)).toEqual([kept, held]);
+        expect(found.value.groups.flatMap((group) => group.beats).find((item) => item.beat === beat)!.notes.map((note) => note.id)).toEqual([kept, held]);
         expect(found.value.withheld).toEqual([{note: held, reason: "name", entries: [truth]}]);
+        expect(found.value.withheldBeats).toEqual([{beat: written, entries: [truth]}]);
         expect(found.value.names[truth]?.name).toBe("旧宅失火的真凶");
         // 与简报用同一份写作指示判。
         expect(asked).toEqual(["1"]);

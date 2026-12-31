@@ -5,7 +5,7 @@ import {motionMs} from "@notnotype/nb-ui/composables";
 import {nextTick, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 
 import {paragraphRect, textRect} from "../selection-anchor";
-import {cardRoom, cardSide, cardSpan, cardTop, clearOf, EDGE, placeMenu, scrollForCard} from "./place";
+import {cardRoom, cardSide, cardSpan, cardTop, clearOf, dockClear, dockRoom, dockSpan, dockTop, inSight, outOfSight, placeMenu, rowsToShow, scrollForCard, scrollForCaret, scrollToShow, EDGE} from "./place";
 import type {Anchor, Area, Side} from "./place";
 
 const props = defineProps<{
@@ -14,14 +14,22 @@ const props = defineProps<{
     scroller: HTMLElement | null;
     /** 此刻画哪一层；都不画为 null。`menu` 与 `card` 互换时是同一块东西变形。 */
     mode: "menu" | "card" | null;
-    /** 改写框贴着的范围；两者相同是写新稿，贴着光标所在的一段。 */
-    target: {readonly from: number; readonly to: number} | null;
+    /** 改写框说的是哪一处：`id` 是编辑器里的草稿，两头相同是写新稿，按光标所在的一段算。 */
+    target: {readonly id: number; readonly from: number; readonly to: number} | null;
+    /** 改写框停在稿面底部，不贴着那一处；那一处滚出去了也不藏。 */
+    docked: boolean;
+    /** 稿写完了、等着收或退：看不看得见按画出来的改动算，不按那一处的原文算。 */
+    reviewing: boolean;
     /** 改写框换了一张界面、展开了一段：变了就变形过去。逐字长高不算，当即到位。 */
     face: string;
+    /** 改写框开过几次：变了就是换了一处，重新定放哪一边。 */
+    opened: number;
 }>();
 const emit = defineEmits<{
     /** 上下都放不下改写框，把稿面滚开了；`from` 是滚之前停在哪。 */
     (event: "reveal", from: number): void;
+    /** 改写框贴着的那一段滚出了视野（框随之藏起来），或滚回来了。 */
+    (event: "away", away: boolean): void;
 }>();
 defineSlots<{
     menu?: (props: {room: number}) => unknown;
@@ -39,8 +47,14 @@ const side = ref<Side>("above");
 /** 菜单一行最宽能有多宽，放不下的由菜单自己收。 */
 const room = ref(Number.POSITIVE_INFINITY);
 
-/** 上次摆好时的位置，滚动时照它平移：不重新量，也不重新算能有多高。 */
-let placed: {readonly top: number; readonly scrollTop: number} | null = null;
+/** `text` 是字自己占的几行：看不看得见只按它算，光露着行下小字、段尾那半行时字已经没了。 */
+interface Measured extends Anchor {
+    readonly text: Pick<Anchor, "top" | "bottom">;
+}
+/** 上次摆好改写框时量到的：滚动时照它平移那一段的位置，不重新量。 */
+let placed: {readonly anchor: Measured; readonly area: Area; readonly height: number; readonly scrollTop: number} | null = null;
+/** 贴着的那一段滚出了视野。 */
+const away = ref(false);
 /** 变形到什么时候为止。这期间重新定位也走过渡，否则变到一半被打断、直接跳到终点。 */
 let morphingUntil = 0;
 
@@ -54,13 +68,45 @@ function areaOf(scroller: HTMLElement): Area {
 function clearOfNotes(scroller: HTMLElement, rect: DOMRect): {readonly top: number; readonly bottom: number} {
     return clearOf(rect, [...scroller.querySelectorAll("[data-prose-note]")].map((note) => note.getBoundingClientRect()));
 }
-function anchorOf(editor: Editor, scroller: HTMLElement): Anchor {
+/** 画在正文里的新稿不在文档里，量选中的字时量不到末尾新加的几段：连它们一起让开。 */
+function withDraft(editor: Editor, rect: DOMRect): DOMRect {
+    // 光标所在的空段让给新稿以后不占地方，量出来是零：只按新稿算。
+    const hidden = rect.width === 0 && rect.height === 0;
+    let [top, bottom] = hidden ? [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY] : [rect.top, rect.bottom];
+    const id = props.target === null ? "" : String(props.target.id);
+    for (const element of editor.view.dom.querySelectorAll(`[data-draft-place="${id}"]`)) for (const box of element.getClientRects()) {
+        if (box.height === 0) continue;
+        top = Math.min(top, box.top);
+        bottom = Math.max(bottom, box.bottom);
+    }
+    return bottom < top ? rect : new DOMRect(rect.left, top, rect.width, bottom - top);
+}
+/** 画在正文里的改动各自占着哪几行（视口坐标）。不要的几处改动不算；都不要时才看它们。 */
+function changesOf(editor: Editor): DOMRect[] {
+    const id = props.target === null ? "" : String(props.target.id);
+    const elements = [...editor.view.dom.querySelectorAll<HTMLElement>(`[data-draft-place="${id}"]`)];
+    const boxes = (kept: boolean): DOMRect[] => elements.filter((element) => !kept || element.dataset.accepted !== "false").flatMap((element) => [...element.getClientRects()]).filter((box) => box.width > 0 && box.height > 0);
+    const kept = boxes(true);
+    return kept.length > 0 ? kept : boxes(false);
+}
+/** 这一段在选中的字下面只剩一行时（新字常把句尾挤下来），让到段落底下，不把那一行盖住一半；剩得多就不让，免得框离得太远。 */
+function shortTail(editor: Editor, to: number, bottom: number): number {
+    const {node, offset} = editor.view.domAtPos(to);
+    const block = (node instanceof Element && offset < node.childNodes.length ? node : node.parentElement ?? node as Element).closest?.("p, h1, h2, h3, h4, h5, h6, li");
+    if (block == null) return bottom;
+    const end = block.getBoundingClientRect().bottom;
+    const line = Number.parseFloat(getComputedStyle(block).lineHeight);
+    return end - bottom < line * 1.6 ? Math.max(end, bottom) : bottom;
+}
+function anchorOf(editor: Editor, scroller: HTMLElement): Measured {
     const {selection} = editor.state;
     const {from, to} = props.mode === "card" && props.target !== null ? props.target : selection;
-    const rect = from === to ? paragraphRect(editor, from, PARAGRAPH_TAIL) : textRect(editor, from, to);
-    const {top, bottom} = clearOfNotes(scroller, rect);
+    const rect = withDraft(editor, from === to ? paragraphRect(editor, from, PARAGRAPH_TAIL) : textRect(editor, from, to));
+    const notes = clearOfNotes(scroller, rect);
+    const {top} = notes;
+    const bottom = props.mode === "card" ? Math.max(notes.bottom, shortTail(editor, to, rect.bottom)) : notes.bottom;
     const origin = scroller.getBoundingClientRect();
-    return {left: rect.left - origin.left, top: top - origin.top, bottom: bottom - origin.top};
+    return {left: rect.left - origin.left, top: top - origin.top, bottom: bottom - origin.top, text: {top: rect.top - origin.top, bottom: rect.bottom - origin.top}};
 }
 interface Box {
     readonly left: number;
@@ -118,11 +164,27 @@ function place(opened = false): void {
         const spot = placeMenu(anchor, area, size);
         side.value = spot.side;
         placed = null;
+        setAway(false);
         put({...spot, ...size});
         return;
     }
     const layer = cardLayer.value;
     if (layer === null) return;
+    const prose = editor.view.dom.getBoundingClientRect();
+    const column = {left: prose.left - scroller.getBoundingClientRect().left, width: prose.width};
+    if (props.docked) {
+        const span = dockSpan(column, area);
+        layer.style.width = `${String(span.width)}px`;
+        layer.style.maxHeight = `${String(dockRoom(area))}px`;
+        const height = layer.offsetHeight;
+        placed = {anchor, area, height, scrollTop: scroller.scrollTop};
+        setAway(outOfSight(anchor.text, dockClear(area, height)));
+        if (opened) bringIn();
+        // 高度变了时底边不动、往上长。
+        frame.value.toggleAttribute("data-gliding", false);
+        put({...span, top: dockTop(area, height), height});
+        return;
+    }
     if (opened) {
         const by = scrollForCard(anchor, area);
         if (by !== 0) {
@@ -135,49 +197,134 @@ function place(opened = false): void {
         }
         side.value = cardSide(anchor, area);
     }
-    const prose = editor.view.dom.getBoundingClientRect();
-    const span = cardSpan(anchor, {left: prose.left - scroller.getBoundingClientRect().left, width: prose.width}, area);
+    const span = cardSpan(anchor, column, area);
     // 先按最后的宽度量高度：框还在变宽，照它此刻的宽度折行会量错。
     layer.style.width = `${String(span.width)}px`;
     layer.style.maxHeight = `${String(cardRoom(anchor, area, side.value))}px`;
     const height = layer.offsetHeight;
-    const top = cardTop(anchor, area, side.value, height);
-    placed = {top, scrollTop: scroller.scrollTop};
-    put({...span, top, height});
+    placed = {anchor, area, height, scrollTop: scroller.scrollTop};
+    setAway(outOfSight(anchor.text, area));
+    // 稿子多出一行时框跟着往下让，走一小段过渡；滚动时不走（`onScroll` 撤掉）。
+    frame.value.toggleAttribute("data-gliding", !opened);
+    put({...span, top: cardTop(anchor, area, side.value, height), height});
 }
+/** 那一段此刻在哪：上次量到的，加上之后滚过的。 */
+function anchorNow(scroller: HTMLElement, at: NonNullable<typeof placed>): Measured {
+    const by = scroller.scrollTop - at.scrollTop;
+    const {left, top, bottom, text} = at.anchor;
+    return {left, top: top - by, bottom: bottom - by, text: {top: text.top - by, bottom: text.bottom - by}};
+}
+/** 跟着那一段走，露着一点时停在稿面边缘，不跟出去：收下、退回一直够得着。 */
 function onScroll(): void {
     const {scroller} = props;
     if (placed === null || scroller === null || frame.value === null) {
         place();
         return;
     }
-    const top = placed.top - (scroller.scrollTop - placed.scrollTop);
-    placed = {top, scrollTop: scroller.scrollTop};
+    const anchor = anchorNow(scroller, placed);
+    if (props.docked) {
+        setAway(outOfSight(anchor.text, dockClear(placed.area, placed.height)));
+        return;
+    }
+    setAway(outOfSight(anchor.text, placed.area));
+    const top = cardTop(anchor, placed.area, side.value, placed.height);
     if (waiting?.box != null) waiting.box = {...waiting.box, top};
+    frame.value.removeAttribute("data-gliding");
     frame.value.toggleAttribute("data-morphing", performance.now() < morphingUntil);
     frame.value.style.top = `${String(top)}px`;
 }
-/** 作者滚开了稿面又接着在框里打字：滚回来，不让人对着看不见的框打字。 */
-function onInput(): void {
-    const {scroller} = props;
-    if (placed === null || scroller === null || frame.value === null) return;
-    const height = frame.value.offsetHeight;
-    const over = placed.top + height - scroller.clientHeight;
-    if (placed.top < 0) scroller.scrollTop += placed.top - EDGE;
-    else if (over > 0) scroller.scrollTop += Math.min(over + EDGE, placed.top);
+function setAway(now: boolean): void {
+    if (away.value === now) return;
+    away.value = now;
+    emit("away", now);
 }
+function scrollBy(scroller: HTMLElement, by: number): void {
+    const smooth = frame.value !== null && motionMs(frame.value, "--motion-move") > 0;
+    scroller.scrollTo({top: scroller.scrollTop + by, behavior: smooth ? "smooth" : "auto"});
+}
+/**
+ * 那一段看不见时滚回来，返回滚了没有。等着收或退时看的是画出来的改动：续写的稿全滚走了、长长一处里改到的那几行滚走了，光标那一段、没改的几行还露着
+ * 也不算看得见；被改写框盖住的也不算。现量，不用上次摆好时的数：收下、退回之前靠它把关。窗口矮得怎么滚都露不出来时返回 false，不把作者困住。
+ */
+function reveal(): boolean {
+    const {editor, scroller} = props;
+    if (placed === null || editor === null || scroller === null || frame.value === null || scroller.clientHeight === 0) return false;
+    const origin = scroller.getBoundingClientRect().top;
+    const anchor = anchorOf(editor, scroller);
+    const changes = props.reviewing ? changesOf(editor).map((box) => ({top: box.top - origin, bottom: box.bottom - origin})) : [];
+    const clear = props.docked ? dockClear(placed.area, placed.height) : placed.area;
+    const card = frame.value.getBoundingClientRect();
+    const gaps = props.docked || !props.reviewing || away.value ? [{top: 0, bottom: clear.height}] : [{top: 0, bottom: card.top - origin}, {top: card.bottom - origin, bottom: clear.height}];
+    if (inSight(changes.length > 0 ? changes : [anchor.text], gaps)) return false;
+    // 浮在旁边时停在稿面上部三分之一：下面留得出改写框。
+    const third = Math.round(clear.height / 3);
+    const rows = rowsToShow(anchor, changes, props.docked ? clear.height : third);
+    const by = props.docked ? scrollToShow(rows, clear) : Math.round(rows.top - third);
+    const to = Math.max(0, Math.min(scroller.scrollTop + by, scroller.scrollHeight - scroller.clientHeight));
+    if (Math.abs(to - scroller.scrollTop) < 1) return false;
+    if (props.docked) emit("reveal", scroller.scrollTop);
+    scrollBy(scroller, by);
+    return true;
+}
+/** 停在底部时换到另一处：没露全就把它滚到框上面。 */
+function bringIn(): void {
+    const {editor, scroller} = props;
+    if (placed === null || editor === null || scroller === null) return;
+    const origin = scroller.getBoundingClientRect().top;
+    const clear = dockClear(placed.area, placed.height);
+    const changes = props.reviewing ? changesOf(editor).map((box) => ({top: box.top - origin, bottom: box.bottom - origin})) : [];
+    const by = scrollToShow(rowsToShow(anchorNow(scroller, placed), changes, clear.height), clear);
+    if (by === 0) return;
+    emit("reveal", scroller.scrollTop);
+    scrollBy(scroller, by);
+}
+/** 稿子正写到 `bottom`（视口坐标）：这一行被框或底缘挡住时要往下滚多少。 */
+function hiddenBelow(bottom: number): number {
+    const {scroller} = props;
+    if (placed === null || scroller === null || (away.value && !props.docked)) return 0;
+    return scrollForCaret(bottom - scroller.getBoundingClientRect().top, placed.area, props.docked ? "docked" : side.value, placed.height);
+}
+/** 示意多久。 */
+const NUDGE_MS = 420;
+const nudged = ref(false);
+let nudging: ReturnType<typeof setTimeout> | null = null;
+/** 作者往正在改的原文里打字，打不进去：框朝那一段让一下、描边亮一下，说明这里在等着定。滚开了就先滚回来。接着打字时亮着，不一下一下地重来。 */
+function nudge(): void {
+    reveal();
+    nudged.value = true;
+    if (nudging !== null) clearTimeout(nudging);
+    nudging = setTimeout(() => {
+        nudged.value = false;
+    }, NUDGE_MS);
+}
+/** 换到另一处以后调：重新量那一处在哪，再露出来。`settle` 是刚在它末尾写完：比露出来的还高时留在末尾，不跳回开头。 */
+function follow(settle = false): void {
+    place();
+    if (settle && placed !== null && props.scroller !== null) {
+        const {height} = dockClear(placed.area, placed.height);
+        if (placed.anchor.bottom - placed.anchor.top > height - EDGE) {
+            if (placed.anchor.bottom > height) scrollBy(props.scroller, placed.anchor.bottom - height);
+            return;
+        }
+    }
+    bringIn();
+}
+/** 浮层此刻的那一块，没画时为 null；别的浮层据此避开它。 */
+const element = (): HTMLElement | null => frame.value;
+defineExpose({reveal, follow, hiddenBelow, nudge, element});
 
-watch(() => [props.mode, props.face] as const, ([mode], before) => {
+watch(() => [props.mode, `${props.face}:${String(props.docked)}`, props.opened] as const, ([mode, , opened], before) => {
     if (mode === null) {
         cancelMorph();
         placed = null;
+        setAway(false);
         return;
     }
     const was = before?.[0] ?? null;
     // 从没有到有是出现，不从别处滑过来。
     if (was !== null && frame.value !== null) startMorph(frame.value);
     else cancelMorph();
-    place(mode === "card" && was !== "card");
+    place(mode === "card" && (was !== "card" || before?.[2] !== opened));
 }, {immediate: true, flush: "post"});
 
 // 选区变了、正文改了：菜单跟着选中的字走。
@@ -201,6 +348,7 @@ watch([menuLayer, cardLayer, () => props.scroller, () => props.editor], ([menu, 
     for (const element of [menu, card, scroller, editor?.view.dom]) if (element != null) observer?.observe(element);
 }, {flush: "post"});
 onBeforeUnmount(() => {
+    if (nudging !== null) clearTimeout(nudging);
     cancelMorph();
     observer?.disconnect();
 });
@@ -216,7 +364,7 @@ function onMousedown(event: MouseEvent): void {
 <template>
     <div ref="clip" class="markdown-float-clip">
         <Transition name="markdown-float">
-            <div v-if="props.mode !== null" ref="frame" class="markdown-float" :data-mode="props.mode" :data-side="side" data-markdown-float @mousedown="onMousedown" @input="onInput">
+            <div v-if="props.mode !== null" ref="frame" class="markdown-float" :data-mode="props.mode" :data-side="props.docked && props.mode === 'card' ? 'docked' : side" :data-away="props.mode === 'card' && !props.docked && away ? '' : undefined" :data-nudged="nudged ? '' : undefined" data-markdown-float @mousedown="onMousedown" @input="reveal">
                 <Transition name="markdown-float-layer">
                     <div v-if="props.mode === 'menu'" key="menu" ref="menuLayer" class="markdown-float__menu">
                         <slot name="menu" :room="room" />
@@ -259,14 +407,40 @@ function onMousedown(event: MouseEvent): void {
     transform-origin: left top;
 }
 
+.markdown-float[data-side="docked"] {
+    transform-origin: center bottom;
+}
+
 .markdown-float[data-mode="card"] {
     border-radius: var(--radius-panel);
     background-color: color-mix(in srgb, var(--bg-panel) 96%, transparent);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), var(--shadow-float);
 }
 
+/* 那一段滚出去了：框藏着，焦点还留在里面，接着打字就滚回来。 */
+.markdown-float[data-away] {
+    opacity: 0;
+    pointer-events: none;
+}
+
 .markdown-float[data-mode="card"]:has(textarea:focus) {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 46%, var(--border-strong)), var(--shadow-float);
+}
+
+/* 减弱动效时动画时长是零，只剩描边亮着。 */
+.markdown-float[data-mode="card"][data-nudged] {
+    animation: markdown-float-nudge var(--motion-enter) var(--ease-layout);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 62%, transparent), var(--shadow-float);
+}
+
+.markdown-float[data-side="above"] {
+    --markdown-float-nudge: 4px;
+}
+
+@keyframes markdown-float-nudge {
+    40% {
+        transform: translateY(var(--markdown-float-nudge, -4px));
+    }
 }
 
 /* 菜单与改写框互换、换一张界面：同一块东西从此刻的样子变过去，中途再换从半路接着走。 */
@@ -282,7 +456,11 @@ function onMousedown(event: MouseEvent): void {
 }
 
 .markdown-float:not([data-morphing]) {
-    transition: box-shadow var(--motion-fast) var(--ease-layout);
+    transition: box-shadow var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-float[data-gliding]:not([data-morphing]) {
+    transition: box-shadow var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout), top var(--motion-base) var(--ease-layout);
 }
 
 .markdown-float.markdown-float-enter-active {

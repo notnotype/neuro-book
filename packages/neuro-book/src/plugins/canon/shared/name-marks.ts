@@ -15,14 +15,16 @@ import {canonText} from "./text";
 
 const PLUGIN = "nbook.canon";
 
-/** 名字按种类上色；`other` 是内置五种之外的全部（作者自己起的种类、别的插件登记的）。 */
+/** 名字分几类，作者打开“按类分色”时各有各的颜色；`other` 是内置五种之外的全部（作者自己起的种类、别的插件登记的）。 */
 const NameKindSchema = Type.Union([
     Type.Literal("person"), Type.Literal("place"), Type.Literal("organization"), Type.Literal("item"), Type.Literal("species"), Type.Literal("other"),
 ]);
 export type NameKind = Static<typeof NameKindSchema>;
 export const NAME_KINDS: ReadonlyArray<NameKind> = NameKindSchema.anyOf.map((kind) => kind.const);
 
-export const NAME_TONES: Readonly<Record<NameKind, AnnotationTone>> = {person: "rose", place: "green", organization: "indigo", item: "amber", species: "clay", other: "neutral"};
+export const NAME_TONES: Readonly<Record<NameKind, AnnotationTone>> = {person: "person", place: "place", organization: "organization", item: "thing", species: "thing", other: "thing"};
+/** 同名的几个不是一类时用的：不替作者猜是哪一个。 */
+export const MIXED_TONE: AnnotationTone = "name";
 
 /** 条目的种类（存在条目上的那个词）归到哪一类。 */
 export function nameKindOf(kind: string): NameKind {
@@ -32,10 +34,10 @@ export function nameKindOf(kind: string): NameKind {
 export const nameMarks = defineAnnotationKind({
     plugin: PLUGIN,
     name: "names",
-    channel: "wash",
+    channel: "name",
     order: 100,
     described: {title: canonText("annotations.names.switchTitle"), description: canonText("annotations.names.switchHint")},
-    sample: {text: canonText("annotations.names.sample"), tone: "rose"},
+    sample: {text: canonText("annotations.names.sample"), tone: "person"},
     empty: {text: canonText("annotations.names.empty"), action: {title: canonText("annotations.names.create"), command: `${PLUGIN}.new-entry`}},
     toggle: {name: "names.enabled", default: true},
 });

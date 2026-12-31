@@ -45,13 +45,13 @@ export const inlineAiBrowserPlugin: PluginDefinition = {
                 },
                 generate: async (request, {signal, onText}) => {
                     const id = crypto.randomUUID();
-                    let text = "";
+                    const texts = request.places.map(() => "");
                     const effectiveRequest = request.project === undefined && boundProject !== undefined ? {...request, project: boundProject} : request;
                     // 先订上再发：第一截可能紧跟着请求就到。订不上只是看不到边写边出，结果照样由方法交回。
                     const subscribed = await remote.events.delta.subscribe({id}, (delta) => {
-                        if (signal.aborted || delta.at !== text.length) return;
-                        text += delta.text;
-                        onText(text);
+                        if (signal.aborted || delta.at !== texts[delta.place]?.length) return;
+                        texts[delta.place] += delta.text;
+                        onText(delta.place, texts[delta.place]!);
                     });
                     try {
                         if (signal.aborted) return {outcome: "aborted"};
