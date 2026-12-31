@@ -318,6 +318,21 @@ describe("改写", () => {
         expect(float.dataset.mode).toBe("card");
     });
 
+    it.each([["还停在光标处", 1], ["只跟上了一半", 2]])("刚选中就按 Ctrl+J，编辑器自己的选区%s：按浏览器里选中的那几个字改写", async (_, to) => {
+        const {editor} = harness("他掏钱。\n");
+        editor.commands.setTextSelection({from: 1, to});
+        // 机器忙时 `selectionchange` 晚到：拦住它，浏览器已经选中三个字，编辑器还不知道。
+        const late = (event: Event): void => event.stopImmediatePropagation();
+        window.addEventListener("selectionchange", late, true);
+        cleanups.push(() => window.removeEventListener("selectionchange", late, true));
+        const text = editor.view.dom.querySelector("p")!.firstChild!;
+        document.getSelection()!.setBaseAndExtent(text, 0, text, 3);
+        expect(editor.state.selection.to).toBe(to);
+        await pressJ(editor);
+        expect(texts(".nb-markdown-held-selection")).toEqual(["他掏钱"]);
+        expect(document.querySelector("[data-inline-ai-presets]")).not.toBeNull();
+    });
+
     it("开着时再按 Ctrl+J 不丢写了一半的要求，也不让浏览器拿去开下载记录", async () => {
         const {editor} = harness("他掏钱。\n");
         select(editor, "他掏钱。");

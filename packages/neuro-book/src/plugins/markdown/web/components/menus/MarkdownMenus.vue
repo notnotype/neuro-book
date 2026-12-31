@@ -36,6 +36,7 @@ import MarkdownInlineAi from "./inline-ai/MarkdownInlineAi.vue";
 import {useAiSafety} from "./inline-ai/safety";
 import {altOfName, altOfUrl} from "./image-card-text";
 import {linkRequest} from "./link-input";
+import {catchUpSelection} from "./dom-selection";
 import {cautionFor} from "./inline-ai/caution";
 import {useSelectionMenu} from "./selection-menu";
 import {selectionAnchor} from "./selection-anchor";
@@ -231,10 +232,13 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     // 改写与续写（Ctrl+J）：开着时再按是回到输入框（焦点已在改写框里时由它自己接）。开不了（代码块里、已在审阅）时不拦。
     if (aiEntries.value !== null && props.menus.keyMatches(INLINE_AI_KEY, event)) {
+        catchUpSelection(editor);
         if (aiLayer.value?.open({task: editor.state.selection.empty ? "continue" : "rewrite"}) === true) event.preventDefault();
         return;
     }
-    if (!props.menus.matches("link", event) || !props.editing.enabled("link")) return;
+    if (!props.menus.matches("link", event)) return;
+    catchUpSelection(editor);
+    if (!props.editing.enabled("link")) return;
     event.preventDefault();
     openPrompt("link");
 }
