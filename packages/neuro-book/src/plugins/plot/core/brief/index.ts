@@ -89,15 +89,32 @@ export interface PipelineBriefResult extends BriefResult {
     readonly invariants: readonly PipelineInvariant[];
 }
 
+const SENTENCE_END = /[。！？…]+["'”’」』）)]*/u;
 /**
- * 上一章末尾一段（输出 15）：上一章正文去掉首尾空白以后的最后 `limit` 个码点。这是“取一段”不是裁掉，不进“已省略”。第一章、上一章
- * 是空的或取不到正文时为 null，那一段写“无”。
+ * 从一段中间截下来的文字，掐掉开头那半句：从下一段开始；没有下一段，或那样剩不到一半时，从下一句开始。都找不到就照旧。
+ * `before` 是截掉的那一截，它正好在一段、一句的末尾时不用掐。
+ */
+function fromWhole(tail: string, before: string): string {
+    if (before.endsWith("\n") || new RegExp(`${SENTENCE_END.source}$`, "u").test(before)) return tail.trimStart();
+    const line = tail.indexOf("\n");
+    const paragraph = line === -1 ? "" : tail.slice(line).trimStart();
+    if ([...paragraph].length * 2 >= [...tail].length) return paragraph;
+    const end = SENTENCE_END.exec(tail);
+    const sentence = end === null ? "" : tail.slice(end.index + end[0].length).trimStart();
+    return sentence || paragraph || tail;
+}
+
+/**
+ * 上一章末尾一段（输出 15）：上一章正文去掉首尾空白以后的最后 `limit` 个码点以内，从一段或一句的开头起。这是“取一段”不是裁掉，
+ * 不进“已省略”。第一章、上一章是空的或取不到正文时为 null，那一段写“无”。
  */
 export function previousTailOf(view: CanonReadView, chapter: string, limit: number): string | null {
     const index = view.chapters.indexOf(chapter);
     if (index <= 0) return null;
     const text = view.chapterText(view.chapters[index - 1]!)?.trim();
-    return text === undefined || text === "" ? null : [...text].slice(-limit).join("");
+    if (text === undefined || text === "") return null;
+    const points = [...text];
+    return points.length <= limit ? text : fromWhole(points.slice(-limit).join(""), points.slice(0, -limit).join(""));
 }
 
 const lineItems = (text: string): BriefItem[] => text.split("\n").map((line, index) => ({label: `第 ${String(index + 1)} 行`, text: line}));
@@ -222,7 +239,7 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
         const frameHints: BriefHint[] = [...secrets.hints];
         const people = peopleItems(gate, chapter, participants, povId);
         // 不给内容的那一项，名字就是真相，不写出来。
-        const secretItems: BriefItem[] = secrets.items.map((item) => ({label: item.hidden ? fixed.HIDDEN_NAME : item.name, text: [...(item.hidden ? [] : [item.name]), ...item.lines, ...(routing.inSecrets.get(item.point) ?? [])].join("\n"), protect: true}));
+        const secretItems: BriefItem[] = secrets.items.map((item) => ({label: item.hidden ? fixed.HIDDEN_NAME : item.name, text: [...(item.hidden ? [] : [item.name]), ...item.lines, ...(routing.inSecrets.get(item.point) ?? [])].join("\n"), protect: true, ...(item.told === null ? {} : {told: {kind: "secret", point: item.point, name: item.name, ...item.told, more: [...item.told.more, ...(routing.inSecrets.get(item.point) ?? [])]}})}));
         const sections: BriefSection[] = [
             section("plan", fixed.TITLES.plan, planItems(gate, plans, chapter)),
             ...(frameIndex === 0 ? [section("rules", fixed.BRIEF_PARTS.rules, fixed.RULES.map((text) => ({label: text.slice(0, 8), text, protect: true})))] : []),

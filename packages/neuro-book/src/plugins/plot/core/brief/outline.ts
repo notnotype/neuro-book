@@ -62,7 +62,6 @@ interface Exit {
 }
 
 const settled = (beat: Pick<OutlineBeat, "idea" | "held">): boolean => !beat.idea && !beat.held;
-const TIME = {main: "", flashback: "（补叙）", foreshadow: "（预叙）"} as const;
 
 /** 没有注释、也没有写进正文的拍：细纲段不会扣下任何要告诉作者的东西，不用算。 */
 export const nothingToWithhold = (outline: ChapterOutline): boolean =>
@@ -86,11 +85,11 @@ function whereWho(exit: Exit, gate: Gate, head: Head): string[] {
     return [...(places.length === 0 ? [] : [`地点：${places.join("、")}`]), ...(people.length === 0 ? [] : [`在场：${people.join("、")}`])];
 }
 
-/** 一组里只剩定了的拍时的样子：设想、待定的拍不写，只在它们上面的人、地点与补叙也就不带。 */
-function settledHead(view: CanonReadView, group: OutlineGroup, beats: readonly OutlineBeat[]): Head & Pick<OutlineGroup, "time"> {
+/** 一组里只剩定了的拍时的样子：设想、待定的拍不写，只在它们上面的人与地点也就不带。 */
+function settledHead(view: CanonReadView, group: OutlineGroup, beats: readonly OutlineBeat[]): Head {
     if (beats.length === group.beats.length) return group;
     const places = beats.flatMap((beat) => beatPlace(view, view.object({kind: "change", id: beat.beat}) as StoryChange).place ?? []);
-    return {places: [...new Map(places.map((place) => [JSON.stringify(place), place])).values()], present: beats.flatMap((beat) => beat.present), time: (beats.find((beat) => !beat.aside && beat.time !== null) ?? beats.find((beat) => beat.time !== null))?.time ?? null};
+    return {places: [...new Map(places.map((place) => [JSON.stringify(place), place])).values()], present: beats.flatMap((beat) => beat.present)};
 }
 
 /** 两处各有一个出口：这一章自己的内容，与怎么接上一章的那一句。 */
@@ -134,7 +133,7 @@ function writeFrame({chapter: exit, join: joinExit}: Exits, {frame, gate}: Opene
         const where = `第 ${String(count)} 场`;
         const head = settledHead(gate.frame.view, group, beats);
         const title = group.title !== null && exit.blockersOf(gate, {text: group.title}).length === 0 ? `：${group.title}` : "";
-        items.push({label: where, text: `${where}${title}${head.time === null ? "" : TIME[head.time]}`, protect: true});
+        items.push({label: where, text: `${where}${title}`, protect: true});
         const context = whereWho(exit, gate, head);
         if (context.length > 0) items.push({label: `${where}的地点与在场的人`, text: context.join("；")});
         addNotes(group.notes, where);
@@ -144,7 +143,7 @@ function writeFrame({chapter: exit, join: joinExit}: Exits, {frame, gate}: Opene
             const entries = planned ? [] : exit.blockersOf(gate, {text: beat.text});
             if (entries.length > 0) withheldBeats.push({beat: beat.beat, entries});
             const text = planned ? exit.verbatim(beat.text) : entries.length > 0 ? fixed.WITHHELD_BEAT : beat.text;
-            items.push({label: `${where}的一拍`, text: `- ${text}${beat.time === null || beat.time === head.time ? "" : TIME[beat.time]}`, protect: true});
+            items.push({label: `${where}的一拍`, text: `- ${text}`, protect: true});
             addNotes(beat.notes, `${where}的一拍`);
         }
     }
