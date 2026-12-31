@@ -131,7 +131,7 @@ describe("停在底部", () => {
 
     it("换到一处：看得全就不动，差几行就滚到刚好看全，在外面的滚到眼前，太高的从头看起", () => {
         const after = ({top, bottom}: Pick<Anchor, "top" | "bottom">) => {
-            const by = scrollToShow({left: 280, top, bottom}, free);
+            const by = scrollToShow({top, bottom}, free);
             return {top: top - by, bottom: bottom - by};
         };
         expect(after({top: 200, bottom: 260})).toEqual({top: 200, bottom: 260});

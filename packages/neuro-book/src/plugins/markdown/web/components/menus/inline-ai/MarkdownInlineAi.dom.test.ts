@@ -72,7 +72,11 @@ function harness(markdown: string, options: {readonly assist?: AiAssist; readonl
     const {doc, map} = codecFor(editor.schema, language).read(markdown);
     editor.view.updateState(EditorState.create({doc, plugins: editor.state.plugins}));
     /** 此刻存盘会写进文件的全文。 */
-    const file = (): string => codecFor(editor.schema, language).write(editor.state.doc, map).text;
+    const file = (): string => {
+        const result = codecFor(editor.schema, language).write(editor.state.doc, map);
+        if (!result.ok) throw new Error("写不出来");
+        return result.text;
+    };
     const generations: Generation[] = [];
     const executed: Array<{command: string; args: unknown}> = [];
     const service: InlineAiService = {
