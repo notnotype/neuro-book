@@ -464,9 +464,12 @@ test("行下的小字跟着打字走；点它出说明、不动光标", async ({
     const first = editor(page).locator("p").first();
     const plant = notes(page).filter({hasText: "第 3 章回收"}).first();
     await expect(plant).toBeVisible();
+    const before = (await plant.boundingBox())!;
+    // 点中的是段落正中的那一行，按 Home 只到那一行的行首、在小字的下面：要到全文开头，打的字才推得动小字。
     await first.click();
-    await page.keyboard.press("Home");
+    await page.keyboard.press("ControlOrMeta+Home");
     await page.keyboard.type("雨停了，天还没亮，巷子里一个人也没有。她站在门口听了一会儿。");
+    await expect.poll(async () => (await plant.boundingBox())!.y - before.y).toBeGreaterThan(24);
     await expect.poll(() => misplaced(page)).toEqual([]);
     const caret = await page.evaluate(() => getSelection()!.focusOffset);
     await plant.click();
@@ -476,7 +479,9 @@ test("行下的小字跟着打字走；点它出说明、不动光标", async ({
     await expect(card(page)).toContainText("第 3 章，还没写");
     const [note, shown] = [(await plant.boundingBox())!, (await card(page).boundingBox())!];
     expect(Math.abs(shown.x - note.x)).toBeLessThan(24);
-    expect(Math.min(Math.abs(shown.y - note.y - note.height), Math.abs(note.y - shown.y - shown.height))).toBeLessThan(48);
+    // 正在写的那一行在小字上面，下面没有要让开的：卡片紧贴着小字的底，不隔着一行字。
+    expect(shown.y - note.y - note.height).toBeGreaterThanOrEqual(0);
+    expect(shown.y - note.y - note.height).toBeLessThan(16);
     expect(await page.evaluate(() => getSelection()!.focusOffset)).toBe(caret);
     await page.keyboard.press("Escape");
     await expect(card(page)).toHaveCount(0);
