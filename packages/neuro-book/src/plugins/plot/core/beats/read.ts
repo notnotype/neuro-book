@@ -10,7 +10,7 @@ import type {Calendar} from "@notnotype/nb-time";
 
 import {MARK_IDS, PALETTE_COLORS, RECORD_IDS} from "../../shared/declarations";
 import type {PaletteColor} from "../../shared/declarations";
-import {effectiveTellings, isStoryTelling} from "../change-index";
+import {allTellings, isStoryTelling, isWrittenTelling} from "../change-index";
 import {beatSceneIdOf, discardedBeatIds, tellingPerspectiveIdOf} from "./checks";
 import {asPaletteColor} from "./types";
 import type {BeatGap, BeatPlace, BeatSceneData, BeatStatement, LabelData, PerspectiveData} from "./types";
@@ -123,14 +123,10 @@ export function explicitSceneBreakOf(telling: Telling): boolean {
     return (telling.marks ?? []).some((mark) => mark.kind === MARK_IDS.sceneBreak && mark.before === true);
 }
 
-/** 视图里所有生效定位的正文讲述所属的拍 id 集合。 */
+/** 视图里写进了正文的拍。 */
 export function writtenBeatIdSet(view: CanonReadView): Set<string> {
     const written = new Set<string>();
-    for (const item of effectiveTellings(view)) {
-        if (item.owner.kind === "change" && item.telling.source === "chapter" && item.located.kind === "found") {
-            written.add(item.owner.id);
-        }
-    }
+    for (const item of allTellings(view)) if (item.owner.kind === "change" && isWrittenTelling(item)) written.add(item.owner.id);
     return written;
 }
 

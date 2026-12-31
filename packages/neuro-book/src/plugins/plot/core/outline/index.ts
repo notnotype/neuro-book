@@ -16,7 +16,7 @@ import {isSecret, secrecyOf} from "../author/knowing";
 import {beatPlace, liveSceneOf} from "../beats/read";
 import type {BeatPlace} from "../beats/types";
 import {pointsReferencedBy} from "../brief/context";
-import {isPositionFailure, isStoryTelling, positionKeyOf} from "../change-index";
+import {isPositionFailure, isStoryTelling, isWrittenTelling, positionKeyOf} from "../change-index";
 import type {Role} from "../foreshadowing";
 import {bodyOf, knowingChangesOf, knowingIndex, readerKnowing} from "../knowledge";
 import type {KnowingRow} from "../knowledge";
@@ -295,7 +295,7 @@ function knowingOf(view: CanonReadView, chapter: string, group: ItemGroup): read
 function beatOf(view: CanonReadView, aside: boolean, item: OutlineItem, patches: readonly ChapterPatch[], causes: readonly OutlineCause[], notes: readonly OutlineNote[]): OutlineBeat {
     const {change, first, tellings} = item;
     const marks = tellings.flatMap((told) => told.telling.marks ?? []);
-    const written = tellings.some((told) => told.telling.source === "chapter" && told.located.kind === "found");
+    const written = tellings.some((told) => isWrittenTelling(told));
     const place = beatPlace(view, change);
     return {
         beat: change.id,

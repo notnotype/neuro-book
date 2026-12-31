@@ -6,6 +6,7 @@
 import {isLost} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, EventKey, Finding, Mode, Point, PositionFailure, ReadPosition, StoryChange, Telling, TellingItem} from "@notnotype/nb-canon/schema";
 
+import {MARK_IDS} from "../shared/declarations";
 import {perViewCache} from "./view-cache";
 
 export interface ChangeIndex {
@@ -36,6 +37,20 @@ export function isModeMember(change: StoryChange, mode: Mode): boolean {
 /** 正文或细纲讲述（不含读取位置的讲述，canon.model 输出 43）。 */
 export function isStoryTelling(telling: Telling): boolean {
     return telling.edge === undefined && (telling.source === "chapter" || telling.source === "outline");
+}
+
+/** 程序对上正文的讲述（`nbook.plot.matched`）。 */
+export function isMatched(telling: Telling): boolean {
+    return (telling.marks ?? []).some((mark) => mark.kind === MARK_IDS.matched);
+}
+
+/**
+ * 这条讲述算不算写进了正文。程序对上的那些，原句一时找不到也照旧算：作者正改着那句、剪切了还没粘贴；停下来以后由跟随正文的那一步
+ * （`core/record/follow.ts`）换成新的原句或退回细纲，界面不来回闪。别的只看此刻找不找得到。
+ */
+export function isWrittenTelling({telling, located}: Pick<TellingItem, "telling" | "located">): boolean {
+    if (telling.source !== "chapter") return false;
+    return located.kind === "found" || (located.kind === "lost" && located.reason !== "chapter-missing" && isMatched(telling));
 }
 
 /** 诊断发现的位置：有先后键的拍给 `{kind: "placement", placement: at}`，没有先后的不给。 */

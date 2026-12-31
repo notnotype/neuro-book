@@ -9,7 +9,7 @@ import {compareIds, resolveRecord} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, Mark, Mode, PluginRecord, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
 
 import {DEFAULT_SECRECY, ENTRY_TYPES, MARK_IDS, RECORD_IDS, type Secrecy} from "../../shared/declarations";
-import {allTellings, isPositionFailure} from "../change-index";
+import {allTellings, isPositionFailure, isWrittenTelling} from "../change-index";
 import type {InstructionSnapshot} from "../../shared/instructions";
 
 /** 一份简报读的框架。 */
@@ -76,7 +76,7 @@ export function plansOf(frame: Frame, chapter: string): StoryChange[] {
     const picked = new Map<string, {change: StoryChange; order: number}>();
     for (const item of allTellings(view)) {
         if (item.owner.kind !== "change" || item.telling.chapter !== chapter || item.telling.edge !== undefined) continue;
-        const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && item.located.kind === "lost");
+        const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && !isWrittenTelling(item));
         if (!unwritten) continue;
         const change = eligible.get(item.owner.id);
         if (change === undefined) continue;

@@ -27,6 +27,7 @@ import {calendarSummary, type Calendar, type DayOne, type FuzzyTable, type State
 import {calendarAnswerOf} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CanonOutputs, CanonResult, EntriesItem} from "nbook/plugins/canon/shared/contracts";
 
+import {isWrittenTelling} from "../../core/change-index";
 import {beatSceneIdOf, discardedBeatIds, tellingPerspectiveIdOf} from "../../core/beats/checks";
 import {beatLabels, beatPlace, explicitSceneBreakOf, listLabels, listPerspectives} from "../../core/beats/read";
 import type {BeatComposeFailure, BeatSceneData, LabelData, PerspectiveData} from "../../core/beats/types";
@@ -610,7 +611,7 @@ export function projectToBeatState(
             const rawPov = tellingPerspectiveIdOf(t);
             const resolvedPov = rawPov ? resolveRecord(perspectiveMap, rawPov) : null;
             const perspectiveId = resolvedPov && resolvedPov.state !== "deleted" ? resolvedPov.record.id : "";
-            const isEffectiveWritten = t.source === "chapter" && item?.located.kind === "found";
+            const isEffectiveWritten = item !== undefined && isWrittenTelling(item);
             const isLostProse = t.source === "chapter" && !isEffectiveWritten;
             const lostReason = isLostProse
                 ? (item?.located.kind === "elsewhere"
