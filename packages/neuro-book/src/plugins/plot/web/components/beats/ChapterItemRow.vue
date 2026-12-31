@@ -246,6 +246,13 @@ function onRow(event: MouseEvent): void {
     transform: none !important;
 }
 
+/* 暗色里影子几乎看不见，靠底亮一档分出高低，影子用 nb-ui 浮纸在暗色里的那一档。 */
+:root[data-nb-appearance="dark"] .cir[data-held] {
+    --nb-layout-sortable-held-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 16%, transparent), 0 4px 12px color-mix(in srgb, var(--shadow-color) 44%, transparent);
+
+    background: color-mix(in srgb, var(--bg-panel) 94%, var(--text-main));
+}
+
 .cir[data-held]::before,
 .cir[data-held] + .cir::before {
     opacity: 0;
