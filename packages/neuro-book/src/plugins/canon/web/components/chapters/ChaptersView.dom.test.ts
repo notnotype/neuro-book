@@ -541,13 +541,11 @@ describe("拍点", () => {
         expect(row("chapter:2").attributes("data-look")).toBeUndefined();
     });
 
-    it("超过五拍才有“展开全部 N 拍”，点了变成“收成 5 行”；只给了拍数的来源写得出还差几拍、没有可点的清单", async () => {
-        const many = {beats: 7, written: 7, line: "", list: Array.from({length: 7}, (_, at) => ({id: String(at), text: `拍${String(at)}`, written: true}))};
+    it("展开就是全部拍，没有展开全部这类开关；只给了拍数的来源写得出还差几拍、没有可点的清单", async () => {
+        const many = {beats: 13, written: 13, line: "", list: Array.from({length: 13}, (_, at) => ({id: String(at), text: `拍${String(at)}`, written: true}))};
         const {wrapper, row} = view({active: "1", digests: {"1": many}});
-        const all = row("chapter:1").get("[data-chapter-beats-all]");
-        expect(all.text()).toBe("展开全部 7 拍");
-        await all.trigger("click");
-        expect([all.text(), all.attributes("aria-expanded")]).toEqual(["收成 5 行", "true"]);
+        expect(row("chapter:1").findAll("[data-chapter-beat]")).toHaveLength(13);
+        expect(row("chapter:1").findAll("button").map((button) => button.text()).filter((label) => /展开全部|前面|收成/u.test(label))).toEqual([]);
         await wrapper.setProps({digests: {"1": {beats: 3, written: 2, line: "甲；乙"}}});
         expect(row("chapter:1").get("[data-chapter-beats-mark]").text()).toBe("还差 1 拍");
         expect(row("chapter:1").find("[data-chapter-beats-toggle]").exists()).toBe(false);

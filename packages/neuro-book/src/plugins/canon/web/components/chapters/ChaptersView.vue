@@ -153,7 +153,7 @@ const selectedChapters = computed<readonly string[]>(() => {
 const domId = (row: string): string => `${uid}-${encodeURIComponent(row)}`;
 /** 吸顶的卷头占的高：它底下的行算看不见。 */
 const HEAD_HEIGHT = 34;
-/** 把一行滚进视野：已经看得见就不动。用键盘移动、换当前章时直接到位，不带滚动动画。 */
+/** 把一行滚进视野：已经看得见就不动；比视野高的卡（拍很多）只对齐到章名露出来。用键盘移动、换当前章时直接到位，不带滚动动画。 */
 function reveal(row: string): void {
     const box = scroller.value;
     const el = box?.querySelector<HTMLElement>(`[id="${CSS.escape(domId(row))}"]`);
@@ -161,7 +161,7 @@ function reveal(row: string): void {
     const outer = box.getBoundingClientRect();
     const inner = el.getBoundingClientRect();
     if (inner.top < outer.top + HEAD_HEIGHT) box.scrollTop += inner.top - outer.top - HEAD_HEIGHT - 4;
-    else if (inner.bottom > outer.bottom) box.scrollTop += inner.bottom - outer.bottom + 8;
+    else if (inner.bottom > outer.bottom) box.scrollTop += Math.min(inner.bottom - outer.bottom + 8, inner.top - outer.top - HEAD_HEIGHT - 4);
 }
 
 // 当前章换了：焦点跟过去（多选集为空时同步连选锚点），用 Tab 进树时从它开始；它在收起的卷里时焦点不动。
