@@ -22,7 +22,9 @@ const props = withDefaults(defineProps<{
     items: readonly DropdownMenuItemData[];
     /** 这张纸上有多少条、多少字；没有时不写。 */
     count?: string | null;
-}>(), {line: null, count: null});
+    /** 按住能拿出去单独摆：指着时露出提手。 */
+    grip?: boolean;
+}>(), {line: null, count: null, grip: false});
 const emit = defineEmits<{pick: [id: string]}>();
 
 const name = useTemplateRef<HTMLElement>("name");
@@ -39,6 +41,7 @@ useWidthFollow(() => props.chapterId, () => name.value);
             </button>
         </DropdownMenu>
         <span class="csh-count" data-cheat-sheet-count><Transition name="cp-fade"><span v-if="props.count !== null" :key="props.count">{{ props.count }}</span></Transition></span>
+        <span v-if="props.grip" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" />
     </header>
 </template>
 

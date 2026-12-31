@@ -16,6 +16,7 @@ import type CausalHubPage from "../components/beats/CausalHubPage.vue";
 import type CausalNetPage from "../components/beats/CausalNetPage.vue";
 import type ChapterArrangePage from "../components/beats/ChapterArrangePage.vue";
 import type ChapterBrief from "../components/beats/ChapterBrief.vue";
+import type ChapterCardView from "../components/beats/ChapterCardView.vue";
 import type ChapterCheatView from "../components/beats/ChapterCheatView.vue";
 import type ChapterCheck from "../components/beats/ChapterCheck.vue";
 import type ChapterDraftClash from "../components/beats/ChapterDraftClash.vue";
@@ -224,7 +225,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ArrangeIslandFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow" | "draftPlace" | "firstChapter" | "onOpenModels">>({
+    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow" | "draftPlace" | "places" | "firstChapter" | "onOpenModels">>({
         component: "ChapterCheatView",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
@@ -312,6 +313,22 @@ export const beatFixtures: LabFixture[] = [
             {id: "sample-english", label: "英文界面", input: {props: {}, model: {modelValue: "雨夜，星瑾自己上了旧钟楼。"}}},
         ],
         load: async () => chapterPart((await import("../components/beats/ChapterDraftLeaf.vue")).default, (parts) => parts.draft(), ["open-name", "blur"]),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterCardView, "card" | "reads" | "client" | "beatsStore" | "activeDocument" | "places" | "firstChapter">>({
+        component: "ChapterCardView",
+        noInput: "看哪一章与内容来自共享 store 与读取；场景各给一张卡，和面板摆在一起",
+        scenes: [
+            {id: "beats", label: "节拍单独摆着，面板里剩粗纲"},
+            {id: "outline", label: "细纲"},
+            {id: "relations", label: "人物关系"},
+            {id: "knowing", label: "谁知道什么"},
+            {id: "present", label: "在场人物"},
+            {id: "wants", label: "读者惦记"},
+            {id: "seeds", label: "本章伏笔"},
+            {id: "due", label: "到期与待定"},
+            {id: "beats-english", label: "英文界面"},
+        ],
+        load: async () => (await import("./ChapterCardViewFixture.vue")).default,
     }),
     defineLabFixture<BeatPartOf<typeof ChapterDraftView, "reads" | "client" | "beatsStore" | "activeDocument" | "place" | "headSlots">>({
         component: "ChapterDraftView",

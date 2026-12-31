@@ -80,6 +80,13 @@ const emit = defineEmits<{turn: []}>();
     transform: translateY(-1px);
 }
 
+/* 它自己正拿在手里、停在面板上面：松手就回到这里。 */
+.csb[data-returning] {
+    background: color-mix(in srgb, var(--cp-back) 45%, var(--bg-panel));
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 22%, var(--cp-back));
+    transform: translateY(-3.5px);
+}
+
 /* 换过来的字从下面升上来、换走的往上收：像前面那张退到了后面。只在这一截里看得见。 */
 .csb-window {
     position: relative;

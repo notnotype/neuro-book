@@ -14,6 +14,7 @@
 - **粗纲**：两张叠着的纸，粗纲（[`ChapterDraftLeaf`](ChapterDraftLeaf.md)）与节拍（[`ChapterMetaStrip`](ChapterMetaStrip.md)、[`ChapterItemList`](ChapterItemList.md)）。后面那张从上边露出一截（[`ChapterSheetBack`](ChapterSheetBack.md)），点它、或停在这一页时再点一次页签，就换到前面。一条节拍都没有时粗纲后面没有东西。卡头是 [`ChapterSheetHead`](ChapterSheetHead.md)。粗纲能单独摆（`draftPlace`）时，“更多”里有“粗纲的摆法”，卡头能拖出去；拿出去以后（[`ChapterDraftView`](ChapterDraftView.md)）前面只有节拍，点露出来的那一截收回来。下面是写前简报与体检（[`ChapterLoop`](ChapterLoop.md)），从“更多”打开，收起时只藏着。
 - **细纲**（[`ChapterOutlinePane`](ChapterOutlinePane.md)）跟着节拍变：不在这一页时改了节拍，页签上有一个点；改到的几条亮一下就算看过，整章第一次出现不标（`web/beats/use-touched-beats.ts`）。
 - **人物**（[`ChapterPeoplePane`](ChapterPeoplePane.md)）、**伏笔**（[`ChapterSeedsPane`](ChapterSeedsPane.md)）。
+- **单独摆**（`places`，写作景里才有）：节拍、细纲、人物关系、谁知道什么、在场人物、读者惦记、本章伏笔、到期与待定这八张卡（[`ChapterCard`](ChapterCard.md)）按住头能拿出去各自浮着（[`ChapterCardView`](ChapterCardView.md)），也能从“更多”的“单独摆”里勾，最后一项全部收回。原处留一行，点了收回。节拍拿出去以后粗纲在前；粗纲也单独摆着时两行都在。
 - **第一次写一章**时，卡片下面有指引（[`ChapterFirstGuide`](ChapterFirstGuide.md)），四页都有。
 - 从人物卡点“本章有 N 条”回到条目，他的亮着、别的变淡；点亮着的以外任何地方、换页或换章就恢复。
 - **底栏**左边写着手头这一张的状态：节拍写几条、写了几条，刚改过时写做了什么与“撤回”；粗纲写存了没有、没存上的原因（[`ChapterDraftDock`](ChapterDraftDock.md)）。右边是接着做的那一步（“去看细纲”“先手记节拍”），没有接得上的就不画按钮。人物、伏笔与空着的细纲没有底栏。粗纲在别处也改过时，底栏上面列出两边不一样的那一段等作者选（[`ChapterDraftClash`](ChapterDraftClash.md)），哪一页、哪一张都在；粗纲单独摆着时这两样都跟着它走，这里不再写。移出一条要改设定时在卡里列出来等作者确认。
@@ -27,7 +28,7 @@
 时长与缓动都取令牌，减弱动效时只淡不挪、高度直接到位。都能从半路接上，连着点时停在最后点的那一页、那一章。
 
 - **换一份内容**（`chapter-plot.css` 的 `cp-swap`）：旧的淡出、新的晚一点点淡入，按方向挪几像素。几页按页签的左右；换到前面的那张从上面落下来，原来那张往下退；换章按先后（往后翻从下面来）。纸卡的高跟着内容走（`useHeightFollow`）。
-- **要读的先等一下**：点了“细纲”“人物”“伏笔”先把手头这一页留着，读到就换，超过 160 毫秒换成占位的纸卡；指着“人物”页签时就开始读。换章时上一章的细纲、人物、伏笔变淡、不可点，超过 450 毫秒换成占位。读过的章留着八章，回去时马上出来、同时重读。
+- **要读的先等一下**：点了“细纲”“人物”“伏笔”先把手头这一页留着，读到就换，超过 160 毫秒换成占位的纸卡；指着“人物”页签时就开始读。换章时上一章的细纲、人物、伏笔变淡、不可点，超过 610 毫秒换成占位。读过的章留着八章，回去时马上出来、同时重读。
 - 页签的选中块滑过去、悬停块跟着鼠标（nb-ui 的 `useActiveSlide`、`useHoverSlide`）；提醒的点从中心长出、缩回；作用与字数、移出前核对、简报与体检、粗纲冲突、底栏按高度展开（`nb-ui-expand`）；底栏换一件事说时先淡出再淡入，条数变了直接改。
 - 打开关上、停靠与浮窗互换由工作台的壳做。
 
@@ -61,6 +62,8 @@ type Props = {
     follow?: (() => string | null) | null;
     /** 粗纲此刻怎么摆、能换成哪几种；没有别的摆法（IDE 模式、编排景、窄窗口）时为 null，只能叠着。 */
     draftPlace?: DraftPlace | null;
+    /** 别的几张卡能不能单独摆；给了就和 `ChapterCardView` 共用一份，没给时自己一份。 */
+    places?: CardPlaces | null;
     /** 这位作者记过第一章没有；不给时不画指引。 */
     firstChapter?: FirstChapter | null;
 };

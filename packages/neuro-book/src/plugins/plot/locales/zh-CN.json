@@ -53,6 +53,30 @@
         },
         "chapter-draft": {
             "title": "粗纲"
+        },
+        "chapter-beats": {
+            "title": "节拍"
+        },
+        "chapter-outline": {
+            "title": "细纲"
+        },
+        "chapter-relations": {
+            "title": "人物关系"
+        },
+        "chapter-knowing": {
+            "title": "谁知道什么"
+        },
+        "chapter-present": {
+            "title": "在场人物"
+        },
+        "chapter-wants": {
+            "title": "读者惦记"
+        },
+        "chapter-seeds": {
+            "title": "本章伏笔"
+        },
+        "chapter-due": {
+            "title": "到期与待定"
         }
     },
     "titleItems": {
@@ -125,6 +149,12 @@
         "placeIsland": "停在右侧",
         "placeFloat": "浮着",
         "takeBackDraft": "收回粗纲",
+        "cardsMenu": "单独摆",
+        "cardsBack": "全部收回",
+        "takeBackBeats": "收回节拍",
+        "relationsNone": "在场的不到两个人，没有关系可画。",
+        "knowingNone": "没有要分清谁知道的事。",
+        "dueNone": "没有到期与待定的事。",
         "addFirst": "记下这一章的第一条节拍",
         "dragHint": "拖动换次序",
         "lineMenu": "这条节拍的操作",

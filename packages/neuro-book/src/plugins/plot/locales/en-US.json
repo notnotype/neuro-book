@@ -53,6 +53,30 @@
         },
         "chapter-draft": {
             "title": "Draft"
+        },
+        "chapter-beats": {
+            "title": "Beats"
+        },
+        "chapter-outline": {
+            "title": "Outline"
+        },
+        "chapter-relations": {
+            "title": "Relationships"
+        },
+        "chapter-knowing": {
+            "title": "Who Knows What"
+        },
+        "chapter-present": {
+            "title": "People Present"
+        },
+        "chapter-wants": {
+            "title": "What Readers Want"
+        },
+        "chapter-seeds": {
+            "title": "Chapter Foreshadowing"
+        },
+        "chapter-due": {
+            "title": "Due and Undecided"
         }
     },
     "titleItems": {
@@ -125,6 +149,12 @@
         "placeIsland": "Docked on the Right",
         "placeFloat": "Floating",
         "takeBackDraft": "Take the draft back",
+        "cardsMenu": "Place Separately",
+        "cardsBack": "Put All Back",
+        "takeBackBeats": "Take the beats back",
+        "relationsNone": "Fewer than two people here, so there are no relations to draw.",
+        "knowingNone": "Nothing here depends on who knows it.",
+        "dueNone": "Nothing due or undecided.",
         "addFirst": "Write the first beat of this chapter",
         "dragHint": "Drag to reorder",
         "lineMenu": "Beat actions",

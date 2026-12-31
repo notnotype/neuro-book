@@ -23,6 +23,19 @@ export const PLOT_NAV_VIEW = "nbook.plot.nav";
 export const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
 /** 从它的纸卡里拿出来单独摆的草稿。 */
 export const CHAPTER_DRAFT_VIEW = "nbook.plot.chapter-draft";
+/** “本章剧情”里能从面板里拿出来、各自浮一扇的几张卡。写作景的场景声明（`workbench/shared/scenes.ts`）列着同样几个 id。 */
+export const PLOT_CARD_VIEWS = {
+    beats: "nbook.plot.chapter-beats",
+    outline: "nbook.plot.chapter-outline",
+    relations: "nbook.plot.chapter-relations",
+    knowing: "nbook.plot.chapter-knowing",
+    present: "nbook.plot.chapter-present",
+    wants: "nbook.plot.chapter-wants",
+    seeds: "nbook.plot.chapter-seeds",
+    due: "nbook.plot.chapter-due",
+} as const;
+export type PlotCard = keyof typeof PLOT_CARD_VIEWS;
+export const PLOT_CARDS = Object.keys(PLOT_CARD_VIEWS) as readonly PlotCard[];
 export const CHAPTER_CHEAT_PAGE = "nbook.plot.chapter-cheat";
 export const OPEN_DUAL_VIEW_COMMAND = "nbook.plot.open-dual-view";
 /** 开关按钮用：没开着就打开，开着就收起。命令面板里仍是上面的“打开”。 */

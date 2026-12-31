@@ -10,6 +10,8 @@
     /* 叠在后面的那张纸：比前面的暗一档，快被前面盖住的那一截再暗一点。 */
     --cp-back: color-mix(in srgb, var(--bg-panel) 30%, var(--bg-sidebar));
     --cp-back-edge: color-mix(in srgb, var(--cp-back) 95%, var(--shadow-color));
+    /* 指着能拿起来的卡头：整张卡抬起一点，外面一圈浅浅的主色。 */
+    --cp-pickup: 0 0 0 1px color-mix(in srgb, var(--accent-main) 24%, transparent), 0 4px 12px -4px color-mix(in srgb, var(--shadow-color) 16%, transparent), 0 14px 28px -12px color-mix(in srgb, var(--shadow-color) 28%, transparent);
     --cp-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
     /* 没有视角色的人物各取一档（`tintsOf`）；最后一档是中性的，给名册里找不到的人。 */
     --cp-tint-0: #2b5f7e;
@@ -33,6 +35,7 @@
     --cp-tint-7: #a8a094;
     --cp-back: color-mix(in srgb, var(--bg-panel) 42%, var(--bg-sidebar));
     --cp-back-edge: color-mix(in srgb, var(--cp-back) 80%, black);
+    --cp-pickup: 0 0 0 1px color-mix(in srgb, var(--accent-main) 36%, transparent), 0 6px 16px -4px rgb(0 0 0 / 56%), 0 18px 34px -12px rgb(0 0 0 / 84%);
 }
 
 /* 看着小、点着不小：点得到的范围至少 28 像素，手指点的时候 40。画出来的大小不变。 */
@@ -324,7 +327,46 @@
 /* 正在写粗纲的那张纸描一圈。平时就有一圈透明的：翻过去那一下才加的话，会从文字的颜色淡下来，闪出一道黑边。 */
 .cp-card {
     outline: 1.5px solid transparent;
-    transition: outline-color var(--motion-base);
+    transition: outline-color var(--motion-base), box-shadow var(--motion-base), transform var(--motion-base) var(--ease-layout);
+}
+
+/* 能拿出去单独摆的卡：指着头才露出提手、抬起来一点。 */
+[data-scene-detach] {
+    cursor: grab;
+    user-select: none;
+}
+
+.cp-card:has(> [data-scene-detach]:hover) {
+    box-shadow: var(--cp-pickup);
+}
+
+.cp-card:has(> [data-scene-detach]:active) {
+    transform: translateY(-1px);
+}
+
+.cp-grip {
+    width: 13px;
+    height: 20px;
+    flex: none;
+    margin-inline: 2px -2px;
+    color: var(--text-muted);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast), color var(--motion-fast);
+}
+
+.cp-head > .cp-head__count + .cp-grip,
+.cp-head > span:first-child + .cp-grip {
+    margin-inline-start: auto;
+}
+
+[data-scene-detach]:hover > .cp-grip {
+    opacity: 0.68;
+}
+
+[data-scene-detach]:active > .cp-grip {
+    color: var(--accent-text);
+    opacity: 1;
 }
 
 .cp-card:has([data-cheat-draft-text]:focus) {
@@ -394,6 +436,14 @@
     transition: opacity var(--motion-move) var(--ease-layout);
 }
 
+/* 细纲还没读到：几行空的，和真的在同一处起。 */
+.cp-lines {
+    height: 148px;
+    margin: 12px 14px 16px;
+    background: repeating-linear-gradient(to bottom, var(--cp-wash) 0 8px, transparent 8px 28px);
+    border-radius: 4px;
+}
+
 /* 等得久了：几张空的纸卡，和真的在同一处起，静止不闪。 */
 .cp-wait .cp-card {
     height: 116px;
@@ -426,7 +476,8 @@
     .cp-swap-enter-from,
     .cp-swap-leave-to,
     .cp-pop-enter-from,
-    .cp-pop-leave-to {
+    .cp-pop-leave-to,
+    .cp-card:has(> [data-scene-detach]:active) {
         transform: none;
     }
 }
