@@ -1,0 +1,2590 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>本章剧情 · 还原定稿</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --font-ui:-apple-system,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+  --font-serif:"Noto Serif CJK SC","Source Han Serif SC","Noto Serif SC","Songti SC",serif;
+  --font-emphasis:KaiTi,STKaiti,"楷体","Kaiti SC","Noto Serif SC",serif;
+  --bg-main:#edeae2;
+  --bg-sidebar:#f5f2eb;
+  --bg-panel:#fdfbf7;
+  --bg-back:#f7f3eb;
+  --bg-back-edge:#eee8dc;
+  --bg-subtle:#f1ede4;
+  --bg-input:#ffffff;
+  --bg-hover:#e6e1d7;
+  --text-main:#1f1d1a;
+  --text-secondary:#4d4942;
+  --text-muted:#605b52;
+  --text-inverse:#fdfbf7;
+  --border-color:#dcd6ca;
+  --border-strong:#c3bcb0;
+  --accent-main:#2b5f7e;
+  --accent-bg:rgba(43,95,126,.11);
+  --accent-text:#235370;
+  --selection-bg:rgba(43,95,126,.20);
+  --ok:#256d3d;
+  --warn:#a84e10;
+  --danger:#b4372d;
+  --shadow-color:#352f27;
+  --wash:color-mix(in srgb,var(--text-main) 6%,transparent);
+  --wash2:color-mix(in srgb,var(--text-main) 10%,transparent);
+  --hover:color-mix(in srgb,var(--bg-hover) 56%,transparent);
+  --press:color-mix(in srgb,var(--bg-hover) 92%,transparent);
+  --line:color-mix(in srgb,var(--text-main) 6.5%,transparent);
+  --island:0 0 0 1px var(--border-color),0 1px 3px color-mix(in srgb,var(--shadow-color) 11%,transparent);
+  --card:0 0 0 1px color-mix(in srgb,var(--text-main) 7%,transparent),0 1px 2px color-mix(in srgb,var(--shadow-color) 5%,transparent);
+  --lift:0 0 0 1px color-mix(in srgb,var(--text-main) 10%,transparent),0 1px 3px color-mix(in srgb,var(--shadow-color) 13%,transparent);
+  --paper-lift:0 0 0 1px color-mix(in srgb,var(--shadow-color) 7%,transparent),0 1px 2px color-mix(in srgb,var(--shadow-color) 9%,transparent),0 10px 22px -12px color-mix(in srgb,var(--shadow-color) 26%,transparent);
+  --paper-pickup:0 0 0 1px color-mix(in srgb,var(--accent-main) 24%,transparent),0 4px 12px -4px color-mix(in srgb,var(--shadow-color) 16%,transparent),0 14px 28px -12px color-mix(in srgb,var(--shadow-color) 28%,transparent);
+  --back-lift:0 0 0 1px color-mix(in srgb,var(--shadow-color) 9%,transparent),0 2px 5px -2px color-mix(in srgb,var(--shadow-color) 12%,transparent);
+  --pop:0 0 0 1px color-mix(in srgb,var(--text-main) 9%,transparent),0 2px 6px -1px color-mix(in srgb,var(--shadow-color) 8%,transparent),0 14px 30px -8px color-mix(in srgb,var(--shadow-color) 24%,transparent);
+  --focus:0 0 0 2px color-mix(in srgb,var(--accent-main) 75%,transparent);
+  --ease:cubic-bezier(.2,.8,.3,1);
+  --ease-paper:cubic-bezier(.22,1,.36,1);
+  --fast:90ms;--base:140ms;--move:210ms;
+  --p-xia:#2b5f7e;--p-jin:#96496b;--p-hui:#8b6d3c;--p-elf:#7b5e96;--p-other:#6d665c;
+  /* 作者注释暖笺色 */
+  --note-bg:color-mix(in srgb,var(--warn) 5.5%,var(--bg-subtle));
+  --note-line:color-mix(in srgb,var(--warn) 22%,transparent);
+  --note-bg-hover:color-mix(in srgb,var(--warn) 8.5%,var(--bg-subtle));
+  /* 正文标注暖色系（严禁蓝色） */
+  --prose-ent-bg:rgba(130,115,96,.12);
+  --prose-place-bg:rgba(92,118,100,.13);
+  --prose-seed-ink:#4e6b5e;
+  --prose-seed-line:rgba(78,107,94,.52);
+  --prose-sec-ink:#9a5418;
+  --prose-sec-line:rgba(154,84,24,.56);
+  --pw:368px;
+  --side:240px;
+  color-scheme:light;
+}
+:root[data-dark]{
+  --bg-main:#181614;
+  --bg-sidebar:#1f1c19;
+  --bg-panel:#26231f;
+  --bg-back:#221f1b;
+  --bg-back-edge:#1b1815;
+  --bg-subtle:#2b2723;
+  --bg-input:#302c27;
+  --bg-hover:#332f2a;
+  --text-main:#ede7dc;
+  --text-secondary:#c2bab0;
+  --text-muted:#9f978c;
+  --text-inverse:#181614;
+  --border-color:#35302a;
+  --border-strong:#4b453e;
+  --accent-main:#6da4c4;
+  --accent-bg:rgba(109,164,196,.16);
+  --accent-text:#85bad9;
+  --selection-bg:rgba(109,164,196,.28);
+  --ok:#52bd77;
+  --warn:#e3a247;
+  --danger:#ed877c;
+  --shadow-color:#000000;
+  --line:rgba(255,255,255,.065);
+  --paper-lift:0 0 0 1px rgba(255,255,255,.08),0 2px 4px rgba(0,0,0,.45),0 14px 26px -12px rgba(0,0,0,.78);
+  --paper-pickup:0 0 0 1px color-mix(in srgb,var(--accent-main) 36%,transparent),0 6px 16px -4px rgba(0,0,0,.56),0 18px 34px -12px rgba(0,0,0,.84);
+  --back-lift:0 0 0 1px rgba(255,255,255,.06),0 2px 6px -2px rgba(0,0,0,.38);
+  --pop:0 0 0 1px rgba(255,255,255,.12),0 14px 32px -8px rgba(0,0,0,.68);
+  --p-xia:#76b0d1;--p-jin:#d68aa9;--p-hui:#cfa968;--p-elf:#ba9ed6;--p-other:#a8a094;
+  --note-bg:rgba(227,162,71,.075);
+  --note-line:rgba(227,162,71,.24);
+  --note-bg-hover:rgba(227,162,71,.115);
+  --prose-ent-bg:rgba(186,168,144,.14);
+  --prose-place-bg:rgba(126,166,142,.15);
+  --prose-seed-ink:#8eb8a3;
+  --prose-seed-line:rgba(142,184,163,.55);
+  --prose-sec-ink:#e3a247;
+  --prose-sec-line:rgba(227,162,71,.58);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{display:flex;flex-direction:column;background:var(--bg-main);color:var(--text-main);font:14px/1.5 var(--font-ui);-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+h1,h2,h3,h4,p{margin:0}
+i,em{font-style:normal}
+svg.ic{width:1em;height:1em;flex:none;fill:none;display:block}
+:focus{outline:0}
+:is(button,input,textarea,[tabindex]):focus-visible{box-shadow:var(--focus)}
+[hidden]{display:none!important}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* ===== 顶部深色演示条（产品之外） ===== */
+#demo{
+  height:36px;flex:none;background:#23201d;color:#d6d0c6;
+  display:flex;align-items:center;gap:10px;padding:0 12px;
+  font-size:12px;white-space:nowrap;overflow-x:auto;scrollbar-width:none;
+  border-bottom:1px solid rgba(255,255,255,.06);z-index:150;
+}
+#demo .dg{display:flex;align-items:center;gap:3px}
+#demo .dl{color:#91897d;margin-right:3px;font-size:11.5px}
+#demo button{
+  height:24px;padding:0 8px;border-radius:6px;color:#d6d0c6;font-size:12px;
+  display:inline-flex;align-items:center;gap:5px;transition:background-color var(--fast),color var(--fast);
+}
+#demo button:hover{background:#38332e;color:#fff}
+#demo button[aria-pressed=true]{background:#f3efe6;color:#1f1d1a;font-weight:600}
+#demo button.d-act{background:rgba(109,164,196,.2);color:#9fd0ec}
+#demo button.d-act:hover{background:rgba(109,164,196,.32);color:#fff}
+#demo .d-sep{width:1px;height:14px;background:rgba(255,255,255,.12);flex:none}
+#demo .d-end{margin-left:auto}
+
+#app{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;position:relative;background:var(--bg-main)}
+
+/* ===== 应用顶栏（与 a3 一像素不差） ===== */
+#top{
+  height:44px;flex:none;padding:0 10px;
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;
+}
+.tg{display:flex;align-items:center;gap:4px;min-width:0}
+.tg.r{justify-content:flex-end}
+.tb{
+  height:28px;border-radius:8px;padding:0 9px;display:inline-flex;align-items:center;gap:6px;
+  font-size:12.5px;font-weight:500;color:var(--text-secondary);white-space:nowrap;flex:none;
+  transition:background-color var(--fast),color var(--fast),box-shadow var(--fast);
+}
+.tb:hover{background:var(--wash);color:var(--text-main)}
+.tb.ic{width:28px;padding:0;justify-content:center}
+.tb svg.ic{font-size:14px}
+.tb.on{background:var(--accent-bg);color:var(--accent-text)}
+.book-btn{color:var(--text-main);font-weight:600;font-size:13.5px;padding:0 8px 0 6px;gap:7px}
+.book-mini{
+  width:13px;height:18px;border-radius:2px 3px 3px 2px;background:#264b77;position:relative;flex:none;
+  box-shadow:inset 2px 0 0 rgba(0,0,0,.22),0 1px 2px rgba(0,0,0,.22);
+}
+.book-mini:after{content:"";position:absolute;inset:3px 2px 3px 4px;border:1px solid #d9b978;border-radius:1px;opacity:.85}
+.vswitch{display:inline-flex;align-items:center;gap:2px}
+.vswitch .tb{font-size:12.5px;padding:0 9px;gap:5px}
+.vswitch .tb[aria-checked=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:var(--lift);text-shadow:.25px 0 0 currentColor}
+.vswitch .tb[aria-checked=true] svg.ic{color:var(--accent-main)}
+
+/* ===== 三栏工作区（与 a3 一像素不差） ===== */
+#ws{flex:1;min-height:0;padding:0 6px 6px;display:flex;position:relative}
+.isl{background:var(--bg-sidebar);border-radius:12px;box-shadow:var(--island);min-width:0;min-height:0;overflow:hidden;position:relative}
+.sash{width:6px;flex:none;cursor:col-resize;position:relative;z-index:6;touch-action:none}
+.sash:before{content:"";position:absolute;inset:0 -3px}
+.sash:after{content:"";position:absolute;inset:18px 2px;border-radius:2px;background:var(--accent-main);opacity:0;transition:opacity var(--fast)}
+.sash:hover:after,.sash.on:after{opacity:.72}
+body.dragging-sash *{user-select:none!important;transition:none!important}
+
+/* ===== 左侧目录（与 a3 一像素不差） ===== */
+#dir{width:var(--side);flex:none;display:flex;flex-direction:column}
+.dir-h{height:46px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px 0 14px}
+.dir-h b{font:600 15px/1 var(--font-serif);margin-right:4px}
+.dir-h .cnt{font-size:12px;color:var(--text-muted);display:inline-flex;align-items:center;gap:3px;padding:3px 5px;border-radius:6px;margin-right:auto}
+.dir-h .cnt:hover{background:var(--wash)}
+.ib{width:27px;height:27px;border-radius:8px;display:inline-grid;place-items:center;color:var(--text-secondary);font-size:14.5px;flex:none;transition:background-color var(--fast),color var(--fast)}
+.ib:hover,.ib[aria-expanded=true]{background:var(--press);color:var(--text-main)}
+#dir-list{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 14px;scrollbar-width:none}
+.vol-h{display:flex;align-items:center;gap:6px;padding:8px 8px 5px;font-size:12px;color:var(--text-secondary)}
+.vol-h b{font:600 13px/1.3 var(--font-serif);color:var(--text-main)}
+.vol-h span{margin-left:auto;color:var(--text-muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+.ch-card{position:relative;border-radius:10px;padding:7px 10px;margin-bottom:3px;cursor:pointer;transition:background-color var(--fast),box-shadow var(--base)}
+.ch-card:hover{background:var(--hover)}
+.ch-card.cur{background:var(--bg-panel);box-shadow:var(--paper-lift);margin:3px 0 8px;padding:9px 10px 8px}
+.ch-top{display:flex;align-items:center;gap:6px}
+.ch-top .no{width:20px;font:500 12px/1 var(--font-serif);color:var(--text-muted);flex:none;font-variant-numeric:tabular-nums}
+.ch-top .tt{flex:1;font-size:13.5px;font-weight:500;color:var(--text-main)}
+.ch-card.cur .ch-top .tt{font-weight:700}
+.ch-sub{display:flex;align-items:center;gap:8px;padding-left:26px;margin-top:3px;font-size:11.5px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.ch-ring{display:inline-flex;align-items:center;gap:4px}
+.ch-ring svg{width:12px;height:12px;transform:rotate(-90deg)}
+.ch-ring circle.tr{fill:none;stroke:color-mix(in srgb,var(--text-main) 14%,transparent);stroke-width:2.3}
+.ch-ring circle.pr{fill:none;stroke:var(--accent-main);stroke-width:2.3;stroke-linecap:round}
+.ch-ring.done circle.pr{stroke:var(--ok)}
+.ch-beats{margin:7px 0 0;padding:6px 0 0;list-style:none;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.ch-beats li{display:flex;align-items:center;gap:7px;padding:2.5px 4px;border-radius:6px;font-size:11.5px;line-height:1.45;color:var(--text-secondary)}
+.ch-beats li i{width:5.5px;height:5.5px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1.2px var(--text-muted)}
+.ch-beats li.wr i{background:var(--accent-main);box-shadow:none}
+.dir-f{flex:none;padding:8px 12px 9px;display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.dir-f .r{margin-left:auto;display:flex;gap:2px}
+
+/* ===== 中间正文稿纸（与 a3 一像素不差，严禁蓝色） ===== */
+#main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg-panel)}
+.strip{height:42px;flex:none;background:var(--bg-sidebar);display:flex;align-items:flex-end;padding:0 8px 0 10px;gap:3px}
+.doc-tab{height:34px;border-radius:10px 10px 0 0;padding:0 10px 0 12px;display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--text-secondary);max-width:200px;position:relative}
+.doc-tab.on{background:var(--bg-panel);color:var(--text-main);box-shadow:0 0 0 1px color-mix(in srgb,var(--text-main) 5%,transparent)}
+.doc-tab.on:after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:4px;background:var(--bg-panel)}
+.doc-tab .md-ic{font-size:10px;font-weight:700;padding:1px 3px;border-radius:4px;background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok);line-height:1.2}
+.strip-r{margin-left:auto;height:42px;display:flex;align-items:center;gap:2px;color:var(--text-secondary)}
+#paper{flex:1;min-height:0;overflow-y:auto;position:relative;background:var(--bg-panel);scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text-main) 15%,transparent) transparent}
+#prose-wrap{
+  width:min(580px,calc(100% - 76px));margin:0 auto;padding:50px 0 120px;
+  font-family:var(--font-serif);font-size:17px;line-height:1.96;color:var(--text-main);position:relative;
+}
+#prose-wrap p{margin:0 0 .64em;position:relative;overflow-wrap:anywhere}
+.p-ent{background:var(--prose-ent-bg);border-radius:4px;padding:1px 3px;margin:0 -1px}
+.p-place{background:var(--prose-place-bg);border-radius:4px;padding:1px 3px;margin:0 -1px}
+.p-ruby-w{position:relative;display:inline}
+.p-py{position:absolute;left:50%;bottom:calc(100% + 1px);transform:translateX(-50%);font:400 10px/1 var(--font-ui);color:var(--text-muted);letter-spacing:.03em;white-space:nowrap;pointer-events:none}
+.p-seed{position:relative;display:inline;border-bottom:1.5px solid var(--prose-seed-line)}
+.p-seed::after{content:attr(data-note);position:absolute;left:0;top:100%;margin-top:2px;font:500 9.5px/1 var(--font-ui);color:var(--prose-seed-ink);white-space:nowrap;pointer-events:none}
+.p-sec{position:relative;display:inline;border-bottom:1.5px dashed var(--prose-sec-line)}
+.p-sec::after{content:attr(data-note);position:absolute;left:0;top:100%;margin-top:2px;font:500 9.5px/1 var(--font-ui);color:var(--prose-sec-ink);white-space:nowrap;pointer-events:none}
+.p-has-note{margin-bottom:1.05em!important;line-height:2.18!important}
+.prose-editable{outline:0;caret-color:var(--text-main);min-height:220px}
+.prose-editable:empty:before{content:attr(data-ph);color:var(--text-muted);opacity:.68}
+#prose-wrap p.prose-flash{animation:proseLit 1.3s var(--ease)}
+@keyframes proseLit{0%{background:color-mix(in srgb,var(--warn) 16%,transparent);border-radius:5px}100%{background:transparent}}
+
+.helper-orb{
+  position:absolute;right:18px;bottom:16px;width:40px;height:40px;border-radius:50%;
+  background:var(--bg-panel);box-shadow:var(--pop);display:grid;place-items:center;
+  transition:transform var(--fast);z-index:8;
+}
+.helper-orb:hover{transform:translateY(-2px)}
+
+/* ===== 右侧面板：本章剧情（锁住：无横线头 + 12px 暖空 + 单行底栏，去掉收回胶囊/卡槽） ===== */
+#panel{width:var(--pw);flex:none;display:flex;flex-direction:column;background:var(--bg-sidebar);container:pan/inline-size}
+.p-hdr{height:48px;flex:none;padding:0 8px 0 10px;display:flex;align-items:center;gap:2px;border-bottom:0!important}
+.p-tabs{display:inline-flex;align-items:center;gap:2px;min-width:0}
+.p-tab{
+  height:32px;padding:0 10px;border-radius:9px;font-size:13px;line-height:1;color:var(--text-secondary);
+  display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex:none;
+  transition:background-color var(--fast),color var(--fast),box-shadow var(--fast);
+}
+.p-tab:hover{background:var(--hover);color:var(--text-main)}
+.p-tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:var(--lift);text-shadow:.3px 0 0 currentColor}
+.p-tab .tdot{width:5px;height:5px;border-radius:50%;background:var(--warn);flex:none}
+.p-tab .tdot.sync{background:var(--accent-main)}
+.p-hdr-r{margin-left:auto;display:inline-flex;align-items:center;gap:2px;flex:none}
+
+.p-body{
+  flex:1;min-height:0;overflow-y:auto;padding:12px 10px 24px;
+  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text-main) 14%,transparent) transparent;
+}
+.p-pane{animation:paneIn 150ms var(--ease)}
+@keyframes paneIn{from{opacity:.01;transform:translateX(5px)}to{opacity:1;transform:none}}
+
+/* ===== 锁住：顶缘露肩双纸卡 ===== */
+.folio-stack{position:relative;display:flex;flex-direction:column}
+.sheet-back{
+  position:relative;z-index:1;margin:0 8px -11px;padding:7px 11px 17px;border-radius:10px 10px 0 0;
+  background:linear-gradient(to bottom,var(--bg-back) 62%,var(--bg-back-edge));
+  box-shadow:var(--back-lift);display:flex;align-items:center;gap:6px;
+  width:calc(100% - 16px);text-align:left;color:var(--text-secondary);
+  transition:transform 180ms var(--ease-paper),background-color var(--fast),box-shadow var(--base),color var(--fast);
+}
+.sheet-back:hover{transform:translateY(-3.5px);background:linear-gradient(to bottom,color-mix(in srgb,var(--bg-panel) 84%,var(--bg-back)) 68%,var(--bg-back));color:var(--text-main)}
+.sheet-back:active{transform:translateY(-1px)}
+.sheet-back.tuck-in{animation:shoulderTuck 240ms var(--ease-paper)}
+@keyframes shoulderTuck{from{opacity:.35;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+.sb-ic{font-size:12.5px;color:var(--text-muted);flex:none}
+.sheet-back:hover .sb-ic{color:var(--accent-text)}
+.sb-kind{font-size:12px;font-weight:600;color:var(--text-main);flex:none}
+.sb-prev{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.sb-badge{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:11px;font-weight:500;padding:1px 6px;border-radius:99px}
+.sb-badge.dirty{background:color-mix(in srgb,var(--warn) 13%,transparent);color:var(--warn)}
+.sb-badge.dirty i{width:5.5px;height:5.5px;border-radius:50%;background:var(--warn)}
+.sb-badge.busy{background:var(--accent-bg);color:var(--accent-text)}
+.sb-badge.busy i{width:5.5px;height:5.5px;border-radius:50%;background:var(--accent-main);animation:pulseDot 1.1s infinite}
+.sb-pull{font-size:12px;color:var(--text-muted);opacity:.55;flex:none;transition:opacity var(--fast),transform 170ms var(--ease-paper)}
+.sheet-back:hover .sb-pull{opacity:1;transform:translateY(-1px);color:var(--accent-text)}
+@keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.76)}}
+
+/* ===== 锁住：前景白纸卡 + 仅留卡头指到时的拿起样子（复用 IDE 浮窗） ===== */
+.ol-sheet{
+  position:relative;z-index:2;border-radius:12px;background:var(--bg-panel);box-shadow:var(--paper-lift);
+  overflow:visible;transition:box-shadow var(--base),transform var(--base);
+}
+.sheet-back+.ol-sheet{box-shadow:0 -2px 6px -2px color-mix(in srgb,var(--shadow-color) 11%,transparent),var(--paper-lift)}
+:root[data-dark] .sheet-back+.ol-sheet{box-shadow:0 -3px 10px -2px rgba(0,0,0,.46),var(--paper-lift)}
+.ol-sheet.promote{animation:sheetPromote 240ms var(--ease-paper)}
+@keyframes sheetPromote{from{opacity:.55;transform:translateY(-9px) scale(.988)}to{opacity:1;transform:none}}
+.ol-sheet.form-outline{animation:sheetForm 280ms var(--ease-paper)}
+@keyframes sheetForm{from{opacity:.3;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+
+/* 卡头指到时的拿起样子：静默时零侵入，指到露出 6 点提手与轻抬感 */
+.ol-sheet:has(>.ol-sheet-hdr:hover),.sortable-card:has(>.card-box-hd[data-pickup]:hover){
+  box-shadow:var(--paper-pickup);
+}
+.ol-sheet:has(>.ol-sheet-hdr:active),.sortable-card:has(>.card-box-hd[data-pickup]:active){
+  transform:translateY(-1px);
+}
+.pickup-grip{
+  width:14px;height:20px;display:inline-grid;place-items:center;flex:none;
+  color:var(--text-muted);font-size:13px;margin-left:2px;
+  opacity:0;transition:opacity var(--fast),color var(--fast);pointer-events:none;
+}
+.ol-sheet-hdr:hover .pickup-grip,.card-box-hd[data-pickup]:hover .pickup-grip{opacity:.68}
+.ol-sheet-hdr:active .pickup-grip,.card-box-hd[data-pickup]:active .pickup-grip{opacity:1;color:var(--accent-text)}
+
+.ol-sheet-hdr{height:44px;padding:0 12px 0 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;flex-wrap:nowrap;cursor:grab;user-select:none}
+.ol-sheet-hdr:active{cursor:grabbing}
+.ch-pick{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 6px;margin-left:-6px;border-radius:8px;min-width:0;flex:0 1 auto;color:var(--text-main)}
+.ch-pick:hover,.ch-pick[aria-expanded=true]{background:var(--press)}
+.ch-h2{display:inline-flex;align-items:baseline;gap:6px;min-width:0;flex:0 1 auto;font:600 17px/1 var(--font-serif);color:var(--text-main)}
+.ch-no{font:500 13px/1 var(--font-serif);color:var(--text-secondary);font-variant-numeric:tabular-nums;flex:none}
+.ch-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-pick>svg.ic{font-size:12.5px;color:var(--text-muted);flex:none}
+.sheet-tag{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sheet-tag .st-pill{padding:2px 7px;border-radius:6px;background:var(--bg-subtle);color:var(--text-secondary);font-size:11px;font-weight:500}
+
+/* ===== 粗纲书写面（与 a3 一致） ===== */
+.ol-ta-stack{position:relative;display:grid}
+.ol-ta-bg,.ol-ta{grid-area:1/1;width:100%;min-height:190px;padding:13px 14px 12px;font:14px/1.75 var(--font-ui);word-break:break-word;white-space:pre-wrap;overflow-wrap:break-word}
+.ol-ta-bg{color:transparent;pointer-events:none;user-select:none;z-index:1}
+.ol-ta-bg mark.src-hl{background:color-mix(in srgb,var(--warn) 24%,transparent);color:transparent;border-radius:3px;padding:1px 0}
+.ol-ta{position:relative;z-index:2;border:0;background:transparent;resize:none;color:var(--text-main);caret-color:var(--accent-main);display:block;overflow:hidden;box-shadow:none!important}
+.ol-ta::selection{background:var(--selection-bg)}
+.ol-ta::placeholder{color:var(--text-muted);opacity:.78}
+.ol-local-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;padding:8px 14px 10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--text-muted);animation:fadeSlideUp 180ms var(--ease)}
+@keyframes fadeSlideUp{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.loc-chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:99px;background:var(--bg-subtle);color:var(--text-secondary);font-size:11.5px;line-height:1}
+.loc-chip:hover{background:var(--wash2);color:var(--text-main)}
+.loc-chip i{width:6px;height:6px;border-radius:50%;background:var(--pc,var(--accent-main));flex:none}
+.loc-chip.warn{background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warn)}
+
+/* ===== 墨韵渗开 & 异常条 ===== */
+.ai-prep{position:relative;padding:9px 14px 8px;display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.45;color:var(--text-secondary);border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.ai-prep::before{content:"";position:absolute;left:14px;right:14px;top:0;height:1.5px;background:radial-gradient(55% 100% at 50% 50%,color-mix(in srgb,var(--accent-main) 75%,transparent),transparent 100%);animation:inkVeil 2.4s ease-in-out infinite}
+.prep-mark{width:7px;height:7px;border-radius:50%;background:var(--accent-main);flex:none;animation:inkDrop 2s ease-in-out infinite}
+.prep-tx{flex:1;min-width:0}
+.prep-sec{color:var(--text-muted);font-size:11.5px;flex:none}
+@keyframes inkVeil{0%,100%{opacity:.22;transform:scaleX(.62)}50%{opacity:.9;transform:scaleX(1)}}
+@keyframes inkDrop{0%,100%{opacity:.45;box-shadow:0 0 0 0 color-mix(in srgb,var(--accent-main) 38%,transparent)}50%{opacity:1;box-shadow:0 0 0 5px color-mix(in srgb,var(--accent-main) 0%,transparent)}}
+.ink-ghost{padding:10px 14px 12px 32px;display:flex;flex-direction:column;gap:6px;position:relative}
+.ink-ghost i{position:absolute;left:15px;top:14px;width:8px;height:8px;border-radius:50%;background:var(--accent-main);animation:inkDrop 1.8s infinite}
+.ink-bar{height:9px;border-radius:4px;background:color-mix(in srgb,var(--text-main) 8%,transparent);width:84%;animation:ghostBreath 1.6s ease-in-out infinite}
+.ink-bar.s{width:48%;height:7px;background:color-mix(in srgb,var(--text-main) 5%,transparent);animation-delay:160ms}
+@keyframes ghostBreath{0%,100%{opacity:.45}50%{opacity:1}}
+
+.state-strip{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px;font-size:12.5px;line-height:1.5;animation:fadeSlideUp 160ms var(--ease)}
+.state-strip.is-err{background:color-mix(in srgb,var(--danger) 7%,transparent)}
+.state-strip.is-nomodel{background:color-mix(in srgb,var(--bg-subtle) 78%,transparent)}
+.st-top{display:flex;align-items:flex-start;gap:8px}
+.st-top svg.ic{font-size:15px;margin-top:2px;flex:none}
+.state-strip.is-err .st-top svg.ic{color:var(--danger)}
+.state-strip.is-nomodel .st-top svg.ic{color:var(--accent-main)}
+.st-msg{flex:1;min-width:0}
+.st-msg b{display:block;font-weight:600;color:var(--text-main);font-size:12.5px}
+.st-msg span{display:block;color:var(--text-secondary);font-size:12px;margin-top:1px}
+.st-acts{display:flex;align-items:center;gap:6px;padding-left:23px;flex-wrap:wrap}
+.st-btn{height:26px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:500;background:var(--bg-panel);color:var(--text-main);box-shadow:var(--card);display:inline-flex;align-items:center;gap:5px}
+.st-btn:hover{background:var(--wash)}
+.st-btn.pri{background:var(--accent-main);color:var(--text-inverse);box-shadow:none}
+.st-btn.pri:hover{background:color-mix(in srgb,var(--accent-main) 88%,var(--text-main))}
+
+.ol-meta-strip{padding:8px 12px 8px 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg-subtle) 45%,transparent);display:flex;flex-direction:column;gap:5px}
+.ms-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px;min-height:22px}
+.ms-rule{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warn);font-size:11.5px}
+.ms-k{font-size:11px;color:var(--text-muted);flex:none}
+.ms-chip{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;background:var(--accent-bg);color:var(--accent-text);font-size:11px}
+
+/* ===== 改动一：节拍列表去掉左边因果连线，留圆点，收紧左空位并重调对齐 ===== */
+.ol-list{position:relative;padding:4px 0}
+.ol-row{position:relative;padding:7px 10px 7px 14px;transition:background-color var(--fast),opacity var(--base)}
+.ol-row+.ol-row:before{content:"";position:absolute;left:32px;right:12px;top:0;height:1px;background:var(--line)}
+.ol-row:hover{background:color-mix(in srgb,var(--text-main) 3%,transparent)}
+.ol-row.is-exp{background:color-mix(in srgb,var(--accent-main) 4.5%,transparent)}
+.ol-row.dimmed{opacity:.36}
+.ol-row.just-org{animation:beatDrop 260ms var(--ease-paper) both}
+.ol-row.just-revised{animation:rowFlash 1.4s var(--ease)}
+@keyframes beatDrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes rowFlash{0%{background:color-mix(in srgb,var(--accent-main) 18%,transparent)}100%{background:transparent}}
+
+.ol-head{display:flex;align-items:flex-start;gap:8px}
+.ol-rail{width:10px;flex:none;display:flex;align-items:center;justify-content:center;height:21px;margin-top:1px}
+.ol-node{width:7.5px;height:7.5px;border-radius:50%;background:var(--bg-panel);box-shadow:inset 0 0 0 1.7px var(--accent-main)}
+.ol-node.wr{background:var(--ok);box-shadow:none}
+.ol-node.hub{width:8.5px;height:8.5px;background:var(--accent-main);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-main) 16%,transparent)}
+.ol-node.hub.wr{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}
+.ol-node.is-sec{background:var(--bg-panel);box-shadow:inset 0 0 0 1.9px var(--warn),0 0 0 2.5px color-mix(in srgb,var(--warn) 14%,transparent)}
+.ol-txt-wrap{flex:1;min-width:0;padding:0}
+.ol-txt{font-size:13.5px;line-height:1.55;color:var(--text-main);word-break:break-word;cursor:pointer}
+.ol-row.hub-row .ol-txt{font-weight:600}
+.ol-edit{width:100%;display:block;border:0;background:var(--bg-input);color:var(--text-main);font:13.5px/1.6 var(--font-ui);padding:5px 8px;margin:-4px -6px;border-radius:7px;box-shadow:0 0 0 1.5px var(--accent-main);resize:none;overflow:hidden}
+.ent-dot{border-bottom:1.4px dotted color-mix(in srgb,var(--text-main) 34%,transparent);border-radius:2px}
+.ol-act{display:flex;align-items:center;gap:2px;flex:none}
+.ol-act .ib{width:22px;height:22px;border-radius:6px;font-size:13px;color:var(--text-muted)}
+.ol-act .ib:hover{background:var(--wash);color:var(--text-main)}
+.edited-tag{font-size:10px;padding:1px 5px;border-radius:5px;background:var(--bg-subtle);color:var(--text-muted);white-space:nowrap}
+
+.vis-strip{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;padding:4px 2px 1px 18px}
+.av-tok{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px 0 2px;border-radius:99px;background:color-mix(in srgb,var(--pc) 11%,transparent);color:var(--text-main);font-size:11.5px;line-height:1}
+.av-tok:hover{background:color-mix(in srgb,var(--pc) 19%,transparent)}
+.av-tok .av-c{width:16px;height:16px;border-radius:50%;background:var(--pc);color:#fff;font-size:10px;font-weight:600;display:inline-grid;place-items:center;flex:none}
+.delta-tok{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:6px;background:var(--bg-subtle);font-size:11px;color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.delta-tok .spark{display:inline-flex;align-items:flex-end;gap:1.5px;height:9px;width:10px}
+.delta-tok .spark b{display:block;width:3.5px;border-radius:1px;background:var(--border-strong)}
+.delta-tok .spark b.dn{background:var(--warn)}
+.delta-tok.warn{background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warn);font-weight:500}
+.mk-tok{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 6px;border-radius:6px;font-size:11px;line-height:1;white-space:nowrap}
+.mk-tok.seed{background:color-mix(in srgb,var(--accent-main) 10%,transparent);color:var(--accent-text)}
+.mk-tok.seed-done{background:color-mix(in srgb,var(--ok) 11%,transparent);color:var(--ok)}
+.mk-tok.sec{background:color-mix(in srgb,var(--warn) 11%,transparent);color:var(--warn)}
+.mk-tok svg.ic{font-size:11px}
+.xc-tok{display:inline-flex;align-items:center;height:20px;padding:0 5px;border-radius:5px;font-size:10.5px;color:var(--text-muted);background:var(--wash);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.det-wrap{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows 190ms var(--ease),opacity 140ms}
+.ol-row.is-exp .det-wrap{grid-template-rows:1fr;opacity:1}
+.det-wrap>div{overflow:hidden;min-height:0}
+.det-in{margin:7px 2px 2px 18px;padding-top:6px;border-top:1px dashed color-mix(in srgb,var(--text-main) 10%,transparent);display:flex;flex-direction:column;gap:6px}
+.src-quote{display:flex;align-items:flex-start;gap:6px;padding:5px 8px;border-radius:7px;background:color-mix(in srgb,var(--bg-subtle) 80%,transparent);font-size:12px;line-height:1.5;color:var(--text-secondary);text-align:left;width:100%}
+.src-quote:hover{background:var(--accent-bg);color:var(--text-main)}
+.src-quote b{font-weight:500;color:var(--text-muted);flex:none}
+.src-quote .sq-t{flex:1;min-width:0}
+.src-quote .sq-go{color:var(--accent-text);font-size:11px;flex:none;white-space:nowrap}
+.det-acts{display:flex;flex-wrap:wrap;gap:4px}
+.det-acts button{height:24px;padding:0 8px;border-radius:6px;font-size:11.5px;color:var(--text-secondary);background:var(--bg-subtle);display:inline-flex;align-items:center;gap:4px}
+.det-acts button:hover{background:var(--wash2);color:var(--text-main)}
+.det-acts button.dgr:hover{color:var(--danger)}
+
+.add-beat-row{border-top:1px solid var(--line);padding:4px 10px 6px 11px}
+.add-beat-btn{width:100%;height:30px;border-radius:7px;padding:0 3px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-muted)}
+.add-beat-btn:hover{background:var(--wash);color:var(--text-main)}
+.add-beat-form{display:flex;align-items:center;gap:6px;padding:4px 0}
+.add-beat-form input{flex:1;min-width:0;height:28px;border:0;border-radius:7px;padding:0 9px;background:var(--bg-input);box-shadow:0 0 0 1.5px var(--accent-main);font-size:12.5px}
+.add-beat-form button{height:28px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:500;background:var(--accent-main);color:var(--text-inverse);flex:none}
+
+/* ===== 改动二：从节拍实时算出的只读细纲（一场戏分场 + 未归场 + 联动变化高亮） ===== */
+.fg-bridge{padding:8px 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg-subtle) 42%,transparent);display:flex;align-items:baseline;gap:7px;font-size:12px;line-height:1.5}
+.fg-bridge .lb{font-size:11px;color:var(--text-muted);white-space:nowrap;flex:none}
+.fg-bridge .qt{font-family:var(--font-emphasis);color:var(--text-secondary);font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fg-avoid{padding:6px 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--warn) 6%,transparent);display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--warn)}
+.fg-diff-bar{
+  padding:7px 10px 7px 14px;border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--accent-main) 8%,transparent);
+  display:flex;align-items:center;gap:7px;font-size:12px;color:var(--accent-text);
+  animation:fadeSlideUp 180ms var(--ease);
+}
+.fg-diff-bar .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-main);flex:none}
+.fg-diff-bar .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fg-diff-bar .ib{width:22px;height:22px;font-size:12px;color:var(--accent-text)}
+
+.fg-scenes{display:flex;flex-direction:column}
+.fg-scene{position:relative;padding:12px 14px 12px;transition:background-color var(--fast)}
+.fg-scene+.fg-scene::before{content:"";position:absolute;left:14px;right:14px;top:0;height:1px;background:var(--line)}
+.fg-scene.is-ungrouped{background:color-mix(in srgb,var(--bg-subtle) 28%,transparent)}
+.fg-scene.scene-changed{animation:scenePulse 1.5s var(--ease)}
+@keyframes scenePulse{0%{background:color-mix(in srgb,var(--accent-main) 11%,transparent)}100%{background:transparent}}
+
+.fgs-hd{display:flex;align-items:center;gap:7px;margin-bottom:7px;min-height:22px}
+.fgs-num{width:20px;height:20px;border-radius:6px;background:var(--bg-subtle);font:600 12px/1 var(--font-serif);color:var(--text-secondary);display:inline-grid;place-items:center;flex:none}
+.fgs-num.un{background:transparent;box-shadow:inset 0 0 0 1.2px var(--border-strong);color:var(--text-muted);font-family:var(--font-ui);font-size:11px}
+.fgs-title-wrap{display:flex;align-items:center;gap:6px;flex:1;min-width:0;flex-wrap:wrap}
+.fgs-title{font-size:13.5px;font-weight:600;color:var(--text-main);line-height:1.3}
+.fgs-place{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;color:var(--text-secondary);white-space:nowrap}
+.fgs-place svg.ic{font-size:11px;color:var(--text-muted);opacity:.8}
+.fgs-auto-cast{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.fgs-auto-person{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px 0 2px;border-radius:99px;background:color-mix(in srgb,var(--pc) 11%,transparent);font-size:11.5px;color:var(--text-main);line-height:1}
+.fgs-auto-person i{width:15px;height:15px;border-radius:50%;background:var(--pc);color:#fff;font-size:9.5px;font-weight:600;display:inline-grid;place-items:center;flex:none}
+.fgs-kind-pill{display:inline-flex;align-items:center;height:19px;padding:0 6px;border-radius:5px;background:color-mix(in srgb,var(--warn) 11%,transparent);color:var(--warn);font-size:10.5px;font-weight:500}
+.fgs-cnt{font-size:11px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+.fgs-cast{display:inline-flex;align-items:center;gap:3px;flex:none}
+.fgs-seal{width:17px;height:17px;border-radius:50%;background:var(--pc);color:#fff;font-size:10px;font-weight:600;display:inline-grid;place-items:center}
+.fgs-note-btn{
+  height:22px;padding:0 6px;border-radius:6px;font-size:11px;color:var(--text-muted);
+  display:inline-flex;align-items:center;gap:3px;flex:none;
+  opacity:.42;transition:opacity var(--fast),background-color var(--fast),color var(--fast);
+}
+.fg-scene:hover .fgs-note-btn,.fgs-note-btn:focus-visible,.fgs-note-btn.active{opacity:1}
+.fgs-note-btn:hover{background:var(--note-bg);color:var(--warn)}
+
+/* 一场或一组里的节拍提纲流（统一左对齐轴，无场名、一大组、300px 窄栏都清爽好读） */
+.fgs-beats{display:flex;flex-direction:column;gap:6px;padding-left:2px}
+.fgs-beat-wrap{display:flex;flex-direction:column;gap:5px}
+.fgs-beat{
+  position:relative;display:flex;align-items:flex-start;gap:8px;
+  padding:3px 6px;margin:0 -6px;border-radius:7px;cursor:pointer;
+  transition:background-color var(--fast);
+}
+.fgs-beat:hover{background:var(--wash)}
+.fgs-beat.is-changed{background:color-mix(in srgb,var(--accent-main) 10%,transparent)}
+.fgs-b-dot{width:5.5px;height:5.5px;border-radius:50%;flex:none;margin-top:8px;box-shadow:inset 0 0 0 1.4px var(--accent-main);background:var(--bg-panel)}
+.fgs-b-dot.wr{background:var(--ok);box-shadow:none}
+.fgs-b-dot.hub{width:6.5px;height:6.5px;margin-top:7.5px;background:var(--accent-main);box-shadow:none}
+.fgs-b-dot.hub.wr{background:var(--ok)}
+.fgs-b-dot.sec{box-shadow:inset 0 0 0 1.5px var(--warn)}
+.fgs-b-txt{flex:1;min-width:0;font-size:13px;line-height:1.64;color:var(--text-main);word-break:break-word}
+.fgs-beat.is-hub .fgs-b-txt{font-weight:600}
+.fgs-b-loc{display:inline-block;margin-right:5px;padding:0 5px;border-radius:4px;background:var(--bg-subtle);color:var(--text-muted);font-size:11px;font-weight:400;line-height:1.5;vertical-align:1px}
+.fgs-chg-tag{flex:none;margin-top:3px;font-size:10px;font-weight:500;padding:1px 5px;border-radius:4px;background:var(--accent-bg);color:var(--accent-text);white-space:nowrap}
+.fgs-b-note-btn{
+  width:20px;height:20px;border-radius:5px;display:inline-grid;place-items:center;flex:none;margin-top:1px;
+  color:var(--text-muted);font-size:11px;opacity:0;transition:opacity var(--fast),background-color var(--fast),color var(--fast);
+}
+.fgs-beat:hover .fgs-b-note-btn,.fgs-b-note-btn:focus-visible{opacity:.78}
+.fgs-b-note-btn:hover{opacity:1!important;background:var(--note-bg);color:var(--warn)}
+
+/* 一场/一组汇总出的设定变化、伏笔、知情边界（纯从节拍与世界表算出来） */
+.fgs-ledger{
+  margin-top:9px;padding-top:8px;margin-left:2px;border-top:1px dashed var(--line);
+  display:flex;flex-direction:column;gap:4.5px;
+}
+.fgl-row{display:flex;align-items:baseline;gap:7px;font-size:11.5px;line-height:1.5;color:var(--text-secondary)}
+.fgl-k{font-size:10.5px;font-weight:600;color:var(--text-muted);flex:none;width:28px}
+.fgl-v{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.fgl-row.is-sec .fgl-k,.fgl-row.is-sec .fgl-txt{color:var(--warn)}
+.fgl-txt{font-size:11.5px;line-height:1.5;color:var(--text-secondary)}
+.fgl-pill{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:5px;background:var(--bg-subtle);color:var(--text-secondary);font-size:11px;line-height:1.45;font-variant-numeric:tabular-nums}
+.fgl-pill.warn{background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warn)}
+.fgl-pill.seed{background:color-mix(in srgb,var(--accent-main) 9%,transparent);color:var(--accent-text)}
+.fgl-pill.done{background:color-mix(in srgb,var(--ok) 10%,transparent);color:var(--ok)}
+.fgl-pill.xc{background:var(--wash);color:var(--text-muted);font-size:10.5px}
+
+/* ===== 改动三：作者注释暖笺（整章/一组/单拍三级挂载 + 不发给写手标记，无左边框色条、无斜体） ===== */
+.anote-stack{margin-top:9px;padding-left:2px;display:flex;flex-direction:column;gap:6px}
+.anote-stack.is-beat-note{margin-top:0;padding-left:14px}
+.anote-stack.is-foot{margin-top:0;padding:10px 14px;border-top:1px solid var(--line)}
+.anote-slip{
+  border-radius:8px;padding:7px 10px 8px;
+  background:var(--note-bg);box-shadow:inset 0 0 0 1px var(--note-line);
+  display:flex;flex-direction:column;gap:4px;
+  transition:background-color var(--fast);
+}
+.anote-slip:hover{background:var(--note-bg-hover)}
+.anote-hd{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--warn);flex-wrap:wrap}
+.anote-hd svg.ic{font-size:11px;flex:none}
+.anote-hd b{font-weight:600}
+.anote-hd .an-origin{color:var(--text-muted);font-size:10.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.an-nowriter{
+  display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 6px;border-radius:5px;
+  background:color-mix(in srgb,var(--danger) 10%,transparent);color:var(--danger);
+  font-size:10px;font-weight:500;white-space:nowrap;
+}
+.an-nowriter svg.ic{font-size:10px}
+.an-forbid-w{border-bottom:1.4px dotted color-mix(in srgb,var(--danger) 68%,transparent);border-radius:2px}
+.anote-acts{margin-left:auto;display:inline-flex;align-items:center;gap:2px;opacity:0;transition:opacity var(--fast)}
+.anote-slip:hover .anote-acts,.anote-slip:focus-within .anote-acts{opacity:1}
+.anote-acts button{height:20px;padding:0 5px;border-radius:5px;font-size:10.5px;color:var(--text-muted)}
+.anote-acts button:hover{background:var(--bg-panel);color:var(--text-main)}
+.anote-acts button.dgr:hover{color:var(--danger)}
+.anote-body{
+  font-family:var(--font-emphasis);font-size:13.5px;line-height:1.62;color:var(--text-main);
+  white-space:pre-wrap;word-break:break-word;cursor:text;
+}
+.anote-ed{
+  width:100%;border:0;border-radius:6px;padding:6px 8px;
+  background:var(--bg-input);color:var(--text-main);
+  font-family:var(--font-emphasis);font-size:13.5px;line-height:1.6;
+  box-shadow:0 0 0 1.4px var(--warn);resize:none;overflow:hidden;
+}
+.anote-ed-foot{display:flex;align-items:center;justify-content:flex-end;gap:5px;margin-top:3px}
+.anote-ed-foot button{height:24px;padding:0 9px;border-radius:6px;font-size:11.5px;color:var(--text-secondary)}
+.anote-ed-foot button:hover{background:var(--wash)}
+.anote-ed-foot button.save{background:var(--warn);color:var(--text-inverse);font-weight:500}
+.anote-ed-foot button.save:hover{filter:brightness(1.06)}
+
+.add-note-row{border-top:1px solid var(--line);padding:4px 10px 6px 11px}
+.add-note-btn{width:100%;height:30px;border-radius:7px;padding:0 4px;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-muted)}
+.add-note-btn:hover{background:var(--note-bg);color:var(--warn)}
+
+/* 写前简报折叠卡（锁住） */
+.brief-box{margin-top:10px;border-radius:12px;background:var(--bg-panel);box-shadow:var(--card);overflow:hidden}
+.brief-toggle{width:100%;height:38px;padding:0 12px;display:flex;align-items:center;gap:7px;text-align:left;font-size:12px;color:var(--text-secondary)}
+.brief-toggle:hover{background:var(--wash)}
+.brief-toggle b{font-weight:600;color:var(--text-main)}
+.brief-toggle .b-meta{flex:1;min-width:0;color:var(--text-muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brief-toggle .b-chev{font-size:12px;color:var(--text-muted);transition:transform 180ms var(--ease)}
+.brief-box.open .brief-toggle .b-chev{transform:rotate(180deg)}
+.brief-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows 200ms var(--ease)}
+.brief-box.open .brief-body{grid-template-rows:1fr}
+.brief-body>div{overflow:hidden;min-height:0}
+.brief-in{border-top:1px solid var(--line);padding:10px 12px 12px;display:flex;flex-direction:column;gap:9px;font-size:12px}
+.br-bar{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-muted)}
+.br-copy{margin-left:auto;height:24px;padding:0 9px;border-radius:6px;font-size:11.5px;font-weight:500;background:var(--bg-subtle);color:var(--accent-text);display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex:none}
+.br-copy:hover{background:var(--accent-bg)}
+.br-sec{display:flex;flex-direction:column;gap:3px}
+.br-sec h4{font-size:11px;font-weight:600;color:var(--text-muted)}
+.br-sec p{font-size:12px;line-height:1.55;color:var(--text-secondary)}
+.br-sec p.warn{color:var(--warn)}
+
+/* ===== 空章极简卡片内核 + 改动四：卡片下方空白区的首次引导（绝不放进卡片，写过一章即消失） ===== */
+.card-quiet-empty{
+  padding:22px 14px 24px;font-size:12.5px;line-height:1.6;color:var(--text-muted);
+}
+.first-guide{
+  margin-top:24px;padding:0 10px;
+  display:flex;flex-direction:column;gap:10px;
+  animation:fadeSlideUp 200ms var(--ease);
+}
+.fg-flow{
+  display:flex;align-items:center;gap:5px;flex-wrap:wrap;
+  font-size:11.5px;color:var(--text-muted);
+}
+.fg-step{
+  display:inline-flex;align-items:center;gap:4px;
+  padding:2px 0;border-radius:99px;line-height:1.3;
+}
+.fg-step.now{
+  padding:2px 8px;background:var(--accent-bg);color:var(--accent-text);font-weight:600;
+}
+.fg-step.done{color:var(--ok)}
+.fg-step.done i{width:5px;height:5px;border-radius:50%;background:var(--ok)}
+.fg-arr{color:var(--border-strong);font-size:11px;user-select:none}
+.fg-copy{display:flex;flex-direction:column;gap:4px}
+.fg-lead{font-size:13px;font-weight:500;line-height:1.55;color:var(--text-main)}
+.fg-sub{font-size:12px;line-height:1.62;color:var(--text-muted)}
+.fg-go{
+  align-self:flex-start;margin-top:2px;
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:12.5px;font-weight:500;color:var(--accent-text);
+  padding:4px 0;border-radius:6px;
+}
+.fg-go:hover{text-decoration:underline;text-underline-offset:4px}
+.fg-go svg.ic{font-size:12.5px;transition:transform var(--fast)}
+.fg-go:hover svg.ic{transform:translateX(2px)}
+
+/* ===== 锁住：唯一贴底操作栏（单行 46px） ===== */
+.p-dock{flex:none;background:var(--bg-sidebar);border-top:1px solid var(--line);padding:0 12px;height:46px;display:flex;align-items:center;gap:8px;position:relative;z-index:5}
+.dock-left{flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden}
+.dock-st{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);min-width:0;font-variant-numeric:tabular-nums}
+.dock-st i{width:6px;height:6px;border-radius:50%;flex:none;background:var(--border-strong)}
+.dock-st.ok i{background:var(--ok)}
+.dock-st.warn i{background:var(--warn)}.dock-st.warn{color:var(--warn)}
+.dock-st.err i{background:var(--danger)}.dock-st.err{color:var(--danger)}
+.dock-st.busy i{background:var(--accent-main);animation:pulseDot 1s infinite}
+.dock-st span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock-undo{height:24px;padding:0 8px;border-radius:6px;font-size:11.5px;font-weight:500;background:var(--bg-panel);color:var(--text-main);box-shadow:var(--card);flex:none;white-space:nowrap}
+.dock-undo:hover{background:var(--wash)}
+.dock-pri{height:30px;padding:0 12px;border-radius:8px;background:var(--accent-main);color:var(--text-inverse);font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex:none;transition:background-color var(--fast),transform var(--fast)}
+.dock-pri:hover:not(:disabled){background:color-mix(in srgb,var(--accent-main) 88%,var(--text-main))}
+.dock-pri:disabled{background:var(--wash);color:var(--text-muted);cursor:default}
+.dock-pri.sub{background:var(--bg-panel);color:var(--text-main);box-shadow:var(--card)}
+.dock-pri.sub:hover{background:var(--wash)}
+
+/* ===== 人物页 & 伏笔页（与 a3 一像素不差，去掉弹出按钮，留卡头悬停拿起感） ===== */
+.card-stack-list{display:flex;flex-direction:column;gap:10px}
+.sortable-card{position:relative;border-radius:12px;background:var(--bg-panel);box-shadow:var(--paper-lift);overflow:hidden;transition:box-shadow var(--base),transform var(--base)}
+.card-box-hd{display:flex;align-items:center;gap:6px;padding:9px 10px 6px 12px;font-size:12px;user-select:none}
+.card-box-hd[data-pickup]{cursor:grab}
+.card-box-hd[data-pickup]:active{cursor:grabbing}
+.card-box-hd b{font-weight:600;color:var(--text-main)}
+.card-box-hd .cnt{color:var(--text-muted);font-variant-numeric:tabular-nums}
+.card-box-hd .lk{margin-left:auto;color:var(--accent-text);font-size:11.5px;padding:2px 6px;border-radius:6px}
+.card-box-hd .lk:hover{background:var(--accent-bg)}
+.card-box-hd .sub-r{margin-left:auto;color:var(--text-muted);font-size:11.5px}
+.rel-svg{width:100%;height:auto;display:block}
+.smat{width:100%;border-collapse:collapse;font-size:12px}
+.smat th{font-size:11px;font-weight:500;color:var(--text-muted);padding:4px 4px 6px;text-align:center}
+.smat th:first-child,.smat td:first-child{text-align:left;padding-left:12px}
+.smat td{padding:7px 4px;text-align:center;border-top:1px solid var(--line)}
+.smat-leg{display:flex;flex-wrap:wrap;gap:6px 12px;padding:7px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--text-muted)}
+.smat-leg span{display:inline-flex;align-items:center;gap:4px}
+.pcard-inner{padding:2px 12px 10px;display:flex;flex-direction:column;gap:8px}
+.p-one{display:flex;flex-direction:column;gap:6px;padding-top:8px}
+.p-one+.p-one{border-top:1px solid var(--line)}
+.p-one:first-child{padding-top:2px}
+.pcard-h{display:flex;align-items:center;gap:8px}
+.pcard-h .pav{width:22px;height:22px;border-radius:50%;background:var(--pc);color:#fff;font:600 11.5px/1 var(--font-serif);display:grid;place-items:center;flex:none}
+.pcard-h b{font:600 14.5px/1.2 var(--font-serif)}
+.pcard-h .go{margin-left:auto;font-size:11.5px;color:var(--accent-text);padding:2px 6px;border-radius:6px}
+.pcard-h .go:hover{background:var(--accent-bg)}
+.g-pill{display:flex;align-items:center;gap:7px;padding:5px 8px;border-radius:8px;background:var(--bg-subtle);font-size:12px}
+.g-pill.blk{background:color-mix(in srgb,var(--warn) 10%,transparent)}.g-pill.done{opacity:.65}
+.g-pill i{width:6px;height:6px;border-radius:50%;background:var(--accent-main);flex:none}
+.g-pill.blk i{background:var(--warn)}.g-pill.done i{background:var(--ok)}
+.g-pill .gt{margin-left:auto;font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--bg-panel);color:var(--text-muted)}
+.g-pill.blk .gt{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.pcard-foot{font-size:12px;color:var(--accent-text);text-align:left;padding:1px 0;width:max-content}
+.pcard-foot:hover{text-decoration:underline;text-underline-offset:3px}
+
+.f-row{padding:9px 12px;display:flex;flex-direction:column;gap:5px;position:relative}
+.f-row+.f-row:before{content:"";position:absolute;left:12px;right:12px;top:0;height:1px;background:var(--line)}
+.f-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px}
+.f-badge{font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--bg-subtle);color:var(--text-secondary)}
+.f-badge.ok{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+.f-badge.warn{background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn)}
+.f-badge.due{background:var(--accent-bg);color:var(--accent-text)}
+.f-track{display:grid;grid-template-columns:auto 1fr auto 1fr auto;align-items:center;gap:4px;font-size:11px;color:var(--text-muted)}
+.f-step{display:inline-flex;align-items:center;gap:4px}
+.f-step i{width:7px;height:7px;border-radius:50%;box-shadow:inset 0 0 0 1.4px var(--border-strong)}
+.f-step.done i{background:var(--ok);box-shadow:none}
+.f-step.plan{color:var(--accent-text);font-weight:500}.f-step.plan i{background:var(--accent-main);box-shadow:0 0 0 2px var(--accent-bg)}
+.f-line{height:1.5px;background:var(--border-color)}.f-line.done{background:color-mix(in srgb,var(--ok) 55%,transparent)}
+
+/* 浮动菜单 & Toast */
+.menu{position:fixed;z-index:160;min-width:196px;padding:5px;border-radius:11px;background:var(--bg-panel);box-shadow:var(--pop);animation:mnIn 120ms var(--ease)}
+@keyframes mnIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.menu button{width:100%;height:30px;padding:0 10px;border-radius:7px;display:flex;align-items:center;gap:8px;font-size:12.5px;text-align:left;color:var(--text-main)}
+.menu button:hover{background:var(--wash2)}
+.menu button .r{margin-left:auto;font-size:11px;color:var(--text-muted)}
+.menu .m-sep{height:1px;background:var(--line);margin:4px 6px}
+
+#toast{
+  position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);
+  background:var(--text-main);color:var(--text-inverse);
+  font-size:12.5px;padding:8px 15px;border-radius:9px;z-index:220;
+  opacity:0;pointer-events:none;transition:opacity 160ms,transform 160ms;
+}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+@container pan (max-width:330px){
+  .p-tab{padding:0 8px;font-size:12.5px}
+  .ol-row{padding:7px 8px 7px 12px}
+  .ol-head{gap:7px}
+  .ol-row+.ol-row:before{left:29px}
+  .vis-strip{padding-left:17px}
+  .det-in{margin-left:17px}
+  .sheet-back{margin:0 5px -10px;padding:7px 9px 16px;width:calc(100% - 10px)}
+  .first-guide{padding:0 6px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<!-- 纯内联 SVG 图标库（零外链） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-feather" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5zM16 8 2 22M17.5 15H9"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m7 15 5 5 5-5M7 9l5-5 5 5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4" fill="currentColor"/><circle cx="15" cy="6" r="1.4" fill="currentColor"/><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><circle cx="9" cy="18" r="1.4" fill="currentColor"/><circle cx="15" cy="18" r="1.4" fill="currentColor"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z"/><circle cx="12" cy="11" r="2.1" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m12 3 9 4.5-9 4.5-9-4.5Z"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 22V4m0 0h13l-2.5 4.5L17 13H4"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.7 2.7M6.6 6.6C4.4 8 2 12 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3 9.8 9.8 3 12l6.8 2.2L12 21l2.2-6.8L21 12l-6.8-2.2Z"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 8v4.5M12 16.2h.01"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8Z"/></symbol>
+  <symbol id="i-float" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="1.8"/><rect x="11" y="10" width="8" height="6" rx="1.5" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16l-6 7.5V19l-4-2v-4.5Z"/></symbol>
+  <symbol id="i-zen" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+  <symbol id="i-arrow-r" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+</svg>
+
+<!-- 顶部深色演示条（仅用于审稿切换场景、面板宽与明暗） -->
+<div id="demo" role="toolbar" aria-label="还原稿演示条">
+  <div class="dg">
+    <span class="dl">时候</span>
+    <button type="button" data-sc="first-empty" aria-pressed="true">① 首次全空</button>
+    <button type="button" data-sc="veteran-empty">② 熟手开空章</button>
+    <button type="button" data-sc="full-ch2">③ 第2章（计算细纲）</button>
+    <button type="button" data-sc="paste-ch3">④ 带大纲来（第3章）</button>
+  </div>
+  <div class="d-sep"></div>
+  <div class="dg">
+    <span class="dl">异常</span>
+    <button type="button" data-sc="err-state">AI 出错</button>
+    <button type="button" data-sc="no-model">没接模型</button>
+  </div>
+  <div class="d-sep"></div>
+  <div class="dg">
+    <button type="button" id="btn-fill-sample" class="d-act">填入示例粗纲</button>
+    <button type="button" id="btn-reset">重置</button>
+  </div>
+  <div class="dg d-end">
+    <span class="dl">右栏宽</span>
+    <button type="button" data-pw="300">300</button>
+    <button type="button" data-pw="368" aria-pressed="true">368</button>
+    <button type="button" data-pw="420">420</button>
+    <div class="d-sep" style="margin:0 4px"></div>
+    <button type="button" id="btn-theme">暗色</button>
+  </div>
+</div>
+
+<div id="app">
+  <header id="top">
+    <div class="tg">
+      <button type="button" class="tb ic" title="菜单"><svg class="ic"><use href="#i-menu"/></svg></button>
+      <button type="button" class="tb book-btn"><span class="book-mini"></span><span>星瑕</span></button>
+    </div>
+    <div class="vswitch" role="radiogroup" aria-label="场景">
+      <button type="button" class="tb" aria-checked="true"><svg class="ic"><use href="#i-pen"/></svg>写作</button>
+      <button type="button" class="tb" aria-checked="false"><svg class="ic"><use href="#i-book"/></svg>设定</button>
+      <button type="button" class="tb" aria-checked="false"><svg class="ic"><use href="#i-list"/></svg>因果</button>
+      <button type="button" class="tb" aria-checked="false"><svg class="ic"><use href="#i-float"/></svg>编排</button>
+      <button type="button" class="tb" aria-checked="false"><svg class="ic"><use href="#i-spark"/></svg>Agent</button>
+    </div>
+    <div class="tg r">
+      <button type="button" class="tb on" aria-pressed="true"><svg class="ic"><use href="#i-book"/></svg>本章剧情</button>
+      <button type="button" class="tb"><svg class="ic"><use href="#i-zen"/></svg>禅模式</button>
+      <button type="button" class="tb ic" id="top-theme-btn" title="切换明暗"><svg class="ic"><use href="#i-moon"/></svg></button>
+      <button type="button" class="tb ic" title="设置"><svg class="ic"><use href="#i-gear"/></svg></button>
+      <div class="vswitch" style="margin-left:2px">
+        <button type="button" class="tb" aria-checked="true" style="padding:0 8px">场景</button>
+        <button type="button" class="tb" aria-checked="false" style="padding:0 8px">IDE</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="ws">
+    <!-- 左栏：目录 -->
+    <aside id="dir" class="isl" aria-label="章节目录">
+      <div class="dir-h">
+        <b>目录</b>
+        <button type="button" class="cnt" id="dir-count">5 章 <svg class="ic" style="font-size:11px"><use href="#i-chev-d"/></svg></button>
+        <button type="button" class="ib" title="筛选"><svg class="ic"><use href="#i-filter"/></svg></button>
+        <button type="button" class="ib" title="全书查找"><svg class="ic"><use href="#i-search"/></svg></button>
+        <button type="button" class="ib" id="btn-new-ch" title="新建一章"><svg class="ic"><use href="#i-plus"/></svg></button>
+      </div>
+      <div id="dir-list"></div>
+      <div class="dir-f">
+        <span id="dir-stats">全书 840 字  今日 4 字</span>
+        <span class="r"><button type="button" class="ib" style="width:24px;height:24px;font-size:13px" title="备份"><svg class="ic"><use href="#i-book"/></svg></button></span>
+      </div>
+    </aside>
+
+    <div class="sash" id="lsash" title="拖宽目录"></div>
+
+    <!-- 中栏：稿纸正文 -->
+    <main id="main" class="isl">
+      <div class="strip">
+        <div class="doc-tab" style="opacity:.78"><svg class="ic" style="font-size:13px"><use href="#i-book"/></svg><span>欢迎</span></div>
+        <div class="doc-tab on"><span class="md-ic">M↓</span><span id="doc-tab-title" class="ell">用钱说话</span><svg class="ic" style="font-size:12px;color:var(--text-muted);margin-left:2px"><use href="#i-x"/></svg></div>
+        <div class="strip-r">
+          <button type="button" class="ib" title="排版"><span style="font-family:var(--font-serif);font-size:13px">A</span></button>
+          <button type="button" class="ib" title="更多"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+      <div id="paper">
+        <article id="prose-wrap"></article>
+      </div>
+      <button type="button" class="helper-orb" title="写作助手" onclick="toast('写作助手已就绪')">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="11" fill="#e9e1d3"/>
+          <circle cx="12" cy="10" r="4.5" fill="#4f463d"/>
+          <path d="M5.5 20.5c1.3-3.6 3.7-5.2 6.5-5.2s5.2 1.6 6.5 5.2" fill="#96496b" opacity=".82"/>
+          <circle cx="10.5" cy="9.7" r=".7" fill="#fdfbf7"/><circle cx="13.5" cy="9.7" r=".7" fill="#fdfbf7"/>
+        </svg>
+      </button>
+    </main>
+
+    <div class="sash" id="psash" title="拖宽本章剧情面板（300–420px）"></div>
+
+    <!-- 右栏：本章剧情 -->
+    <aside id="panel" class="isl" aria-label="本章剧情">
+      <header class="p-hdr">
+        <div class="p-tabs" role="tablist" aria-label="本章剧情页签">
+          <button type="button" class="p-tab" role="tab" data-pane="rough" aria-selected="true">粗纲</button>
+          <button type="button" class="p-tab" role="tab" data-pane="outline" aria-selected="false">细纲<i class="tdot sync" id="outline-dot" hidden></i></button>
+          <button type="button" class="p-tab" role="tab" data-pane="people" aria-selected="false">人物</button>
+          <button type="button" class="p-tab" role="tab" data-pane="seeds" aria-selected="false">伏笔<i class="tdot" id="seeds-dot" hidden></i></button>
+        </div>
+        <div class="p-hdr-r">
+          <button type="button" class="ib" id="btn-panel-more" title="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+          <button type="button" class="ib" title="关闭面板" onclick="toast('演示页保持面板常开')"><svg class="ic"><use href="#i-x"/></svg></button>
+        </div>
+      </header>
+      <div class="p-body" id="p-body"></div>
+      <footer class="p-dock" id="p-dock"></footer>
+    </aside>
+  </div>
+</div>
+
+<div id="menu-layer"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ===== 真实《星瑕》人物、秘密知情表、书库与正文 ===== */
+  const PEOPLE = {
+    xia: { id:'xia', name:'星瑕', seal:'瑕', colorVar:'--p-xia', goals:[
+      { text:'做个好哥哥', status:'active', tag:'进行中' },
+      { text:'不让星瑾知道那几年的事', status:'conflict', tag:'与星瑾相撞' },
+      { text:'把星瑾接回家', status:'done', tag:'已达成' },
+    ]},
+    jin: { id:'jin', name:'星瑾', seal:'瑾', colorVar:'--p-jin', goals:[
+      { text:'弄清哥哥那几年去了哪', status:'conflict', tag:'受挫' },
+    ]},
+    hui: { id:'hui', name:'彗', seal:'彗', colorVar:'--p-hui', goals:[
+      { text:'替星瑕遮掩当年失踪的痕迹', status:'active', tag:'进行中' },
+    ]},
+  };
+
+  /* 真实知情矩阵（既渲染「谁知道什么」，也供计算细纲按出场人物实时查询） */
+  const SECRETS_TABLE = [
+    { key:'哥哥就是星瑕',     reader:'ok',  xia:'ok', jin:'no',  hui:'ok' },
+    { key:'星瑕做过魔法少女', reader:'ok',  xia:'ok', jin:'no',  hui:'ok' },
+    { key:'那几年哥哥是被软禁', reader:'sus', xia:'ok', jin:'mis', hui:'ok' },
+    { key:'父母没有死',       reader:'no',  xia:'ok', jin:'no',  hui:'ok' },
+  ];
+  const KNOW_TEXT = { ok:'知道', sus:'怀疑', no:'不知', mis:'误信' };
+
+  /* 本章不能让写手知道的名字/保密词（含这些词的作者注释不会发给写手，旁边清晰标出） */
+  function forbiddenNamesForChapter(ch) {
+    if (ch.order <= 2) return ['对策委员会', '委员会', '父母没有死', '魔偶'];
+    if (ch.order === 3) return ['对策委员会', '委员会'];
+    return ['对策委员会'];
+  }
+  function detectForbiddenInNote(ch, text) {
+    const terms = forbiddenNamesForChapter(ch);
+    return terms.filter(w => text.includes(w));
+  }
+  function formatNoteTextWithMarks(text, hits) {
+    let out = esc(text);
+    for (const w of hits) {
+      const ew = esc(w);
+      if (out.includes(ew)) out = out.replaceAll(ew, `<span class="an-forbid-w" title="本章对写手保密的词">${ew}</span>`);
+    }
+    return out;
+  }
+
+  const KNOWN_ENTITIES = [
+    { word:'星瑕', kind:'person', id:'xia' },
+    { word:'星瑾', kind:'person', id:'jin' },
+    { word:'彗', kind:'person', id:'hui' },
+    { word:'那张卡', kind:'seed', label:'伏笔 · 那张卡' },
+    { word:'两万', kind:'seed', label:'设定 · 存款变化' },
+    { word:'魔偶', kind:'seed', label:'伏笔 · 彗做的魔偶' },
+    { word:'淡金色', kind:'seed', label:'伏笔 · 淡金色的头发' },
+    { word:'煎蛋', kind:'seed', label:'伏笔 · 星瑾不吃煎蛋' },
+    { word:'草莓蛋糕', kind:'seed', label:'物件 · 草莓蛋糕' },
+    { word:'父母', kind:'secret', label:'秘密 · 父母的下落' },
+    { word:'软禁', kind:'secret', label:'秘密 · 那几年哥哥是被软禁' },
+    { word:'魔法少女', kind:'secret', label:'秘密 · 星瑕做过魔法少女' },
+    { word:'别让星瑾知道', kind:'avoid', label:'忌讳 · 别让星瑾知道' },
+    { word:'别说破', kind:'avoid', label:'忌讳 · 本章别说破' },
+  ];
+
+  const PROSE_CH1 = [
+    { html:'锅里的蛋煎得有点焦。<span class="p-ent p-ruby-w">星瑕<span class="p-py">xīng xiá</span></span>把边上那圈黑的切掉，装进<span class="p-ent">星瑾</span>的盘子，又倒了一杯热牛奶放在旁边。' },
+    { html:'“吃完再走，今天降温。”' },
+    { html:'<span class="p-ent">星瑾</span>坐下来，看了一眼盘子，没动筷子。“<span class="p-seed" data-note="埋下：星瑾不吃煎蛋">我说过不吃煎蛋。</span>”', hasNote:true },
+    { html:'“上周你还说想吃。”' },
+    { html:'“上周是上周。”她把牛奶喝了一半，拎起书包往门口走，“晚上不用等我。”' },
+    { html:'等楼道里的脚步声走远，<span class="p-ent">星瑕</span>回到自己房间，反锁上门，松开了维持一早上的认知滤镜。银白的长发垂到腰际，魔力又少了一点。' },
+    { html:'手机震了一下，是银行的月度提醒：账户余额 41,800 联邦币。<span class="p-sec" data-note="揭示：星瑕做过魔法少女">做魔法少女那几年赚的钱</span>，大半砸进了研究，剩下这些，过日子够用。', hasNote:true },
+    { html:'她点开和<span class="p-ent">彗</span>的对话框问怎么做一个好姐姐。屏幕上跳出五条建议，她盯着第五条看了很久，把它划掉了。剩下四条，看着都不难。' },
+  ];
+
+  const PROSE_CH2 = [
+    { html:'<span class="p-ent p-ruby-w">星瑕<span class="p-py">xīng xiá</span></span>决定从第二条开始。用钱说话，这条最简单。' },
+    { html:'下午她出了一趟门。先去银行办了一张卡，存进两万联邦币，又绕到街角那家<span class="p-place">蛋糕店</span>。那是<span class="p-ent">星瑾</span>小时候最喜欢的店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，店员问要不要写字，她想了半天，写了“给星瑾”。' },
+    { html:'回家前，她在楼道的镜子里把<span class="p-seed" data-note="埋下：淡金色的头发">淡金色的长发拢进帽子</span>，重新罩上滤镜。哥哥的样子回来了。', hasNote:true },
+    { html:'晚上七点，<span class="p-ent">星瑾</span>进门，看见桌上的蛋糕，和压在蛋糕旁边的<span class="p-seed" data-note="埋下，第 3 章回收">那张卡</span>。', hasNote:true },
+    { html:'“这是什么？”' },
+    { html:'“零花钱。”<span class="p-ent">星瑕</span>说，“以后想买什么就买，不够再跟我说。”' },
+    { html:'<span class="p-seed" data-note="提到，第 3 章回收"><span class="p-ent">星瑾</span>没去碰那张卡</span>。她看着蛋糕上的字，看了很久。', hasNote:true },
+    { html:'“你以为钱能买到什么？”' },
+    { html:'“我不是——”' },
+    { html:'“<span class="p-sec" data-note="星瑾以为哥哥那几年不想回家，也不想管她">你走的那几年，一个电话都没有。</span>”她的声音很平，“现在回来了，给我两万块，就当什么都没发生过？”', hasNote:true },
+    { html:'她回了房间，门又关上了。蛋糕在桌上放到半夜，奶油塌了一角。' },
+    { html:'<span class="p-ent">星瑕</span>坐在餐桌边，手机亮了一下，是消费提醒：余额 19,800。' },
+    { html:'她这才想起来，<span class="p-place">蛋糕店</span>的价目表，她根本没看。' },
+    { html:'<span class="p-seed" data-note="回收第 1 章埋下的五条建议">第二条，好像也不太对。</span>', hasNote:true },
+  ];
+
+  function stripHtml(html) {
+    return String(html || '').replace(/<span class="p-py">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '').trim();
+  }
+
+  function makeRealChapters() {
+    const d1 = '早上星瑕煎了蛋给星瑾，星瑾还在生气说不吃煎蛋，喝了半杯牛奶就出门上学。等她走了，星瑕回房反锁门松开认知滤镜变回银白长发原身，魔力掉了一点。在阳台翻《如何做个好哥哥》，银行提醒余额 41800。找彗问怎么做个好姐姐，彗给了五条建议，星瑕划掉了第五条。';
+    const d2 = '星瑕决定按第二条“用钱说话”试一次。下午出门先去银行办了张卡存两万给星瑾当零花钱，又绕去街角星瑾小时候最喜欢的蛋糕店订草莓蛋糕，写了“给星瑾”。回家前在楼道把淡金色长发拢进帽子、重新罩上滤镜变回哥哥。晚上七点星瑾进门看见蛋糕和那张卡，没碰卡，说“你走的那几年一个电话都没有”，气得回了房间。星瑕半夜看见消费提醒余额 19800，才想起没看蛋糕店价目表，觉得第二条也不对。';
+    return [
+      {
+        id:'1', order:1, volume:'第一卷 · 伪装日常', title:'好哥哥真难当', words:505,
+        prose: PROSE_CH1, draft:d1, lastBeatDraft:d1, avoid:[], roles:['铺垫'], leaf:'beats',
+        /* 真实样例：第 1 章场名和地点都没写；除了一条补叙单独成组，其余是一大组 */
+        beatScenes:[],
+        beats:[
+          { id:'c18', sceneId:null, where:'', text:'早餐，星瑾还在生气，不吃煎蛋，出门上学', written:true, hub:false, cast:['jin','xia'], delta:{ text:'态度 · 生气', warn:true }, marks:[{ kind:'seed', text:'埋·星瑾不吃煎蛋' }], xc:[], quote:'早上星瑕煎了蛋给星瑾，星瑾还在生气说不吃煎蛋，喝了半杯牛奶就出门上学。', causes:[] },
+          { id:'c19', sceneId:null, where:'', text:'回房松开认知滤镜，变回银白长发原身', written:true, hub:true, cast:['xia'], delta:{ text:'魔力 3200 ↘ 3110', dn:true }, marks:[{ kind:'sec', text:'哥哥就是星瑕' }], xc:[], quote:'等她走了，星瑕回房反锁门松开认知滤镜变回银白长发原身，魔力掉了一点。', causes:['c18'] },
+          { id:'c20', sceneId:null, where:'', text:'在阳台读《如何做个好哥哥》，银行提醒余额 41,800', written:true, hub:false, cast:['xia'], marks:[{ kind:'sec', text:'星瑕做过魔法少女' }], xc:[], quote:'在阳台翻《如何做个好哥哥》，银行提醒余额 41800。', causes:['c19'] },
+          { id:'c21', sceneId:null, where:'', text:'问彗怎么做一个好姐姐，得到五条建议，划掉了第五条', written:true, hub:false, cast:['xia','hui'], marks:[{ kind:'seed', text:'埋·彗的五条建议' }], xc:['→ 第2章'], quote:'找彗问怎么做个好姐姐，彗给了五条建议，星瑕划掉了第五条。', causes:['c20'] },
+          { id:'c21b', sceneId:null, where:'', tellingKind:'补叙', text:'补叙：做魔法少女那几年赚的钱大半砸进了研究，剩下这些过日子够用', written:true, hub:false, cast:['xia'], marks:[{ kind:'sec', text:'星瑕做过魔法少女' }], xc:[], quote:'做魔法少女那几年赚的钱，大半砸进了研究，剩下这些，过日子够用。', causes:[] },
+        ],
+        authorNotes:[],
+      },
+      {
+        id:'2', order:2, volume:'第一卷 · 伪装日常', title:'用钱说话', words:335,
+        prose: PROSE_CH2, draft:d2, lastBeatDraft:d2, avoid:[], roles:[], leaf:'beats',
+        /* 仅作者自己合成的一场才有场名（晚上餐桌对峙）；前半没归场的节拍按人临时归成无名一组 */
+        beatScenes:[
+          { id:'sc2_dinner', title:'晚上餐桌对峙', place:'家里餐桌' },
+        ],
+        /* 节拍数据与 a3 完全一致，因果数据照旧存着 */
+        beats:[
+          { id:'c22', sceneId:null, where:'', text:'用钱说话：给星瑾一万零花钱、订她小时候最喜欢的蛋糕；星瑾不领情，把卡推回来', written:false, hub:false, cast:[], delta:{ text:'存款 4.18万 ↘ 3.18万', dn:true }, marks:[], xc:[], quote:'星瑕决定按第二条“用钱说话”试一次。', causes:[] },
+          { id:'c23', sceneId:null, where:'', text:'办了一张卡，存进两万给星瑾当零花钱', written:true, hub:false, cast:['xia'], delta:{ text:'存款 3.18万 ↘ 1.18万', dn:true }, marks:[], xc:['← 第1章'], quote:'下午出门先去银行办了张卡存两万给星瑾当零花钱', causes:['c22'] },
+          { id:'c24', sceneId:null, where:'', text:'订了星瑾小时候最喜欢的那家店的草莓蛋糕，写了“给星瑾”', written:true, hub:false, cast:['xia'], delta:{ text:'存款 1.18万 ↘ 1.15万', dn:true }, marks:[], xc:['← 第1章'], quote:'又绕去街角星瑾小时候最喜欢的蛋糕店订草莓蛋糕，写了“给星瑾”。', causes:['c23'] },
+          { id:'c25', sceneId:null, where:'', text:'回家前变回哥哥的样子', written:true, hub:false, cast:['xia'], delta:{ text:'原身 ▸ 哥哥' }, marks:[], xc:[], quote:'回家前在楼道把淡金色长发拢进帽子、重新罩上滤镜变回哥哥。', causes:['c24'] },
+          { id:'c27', sceneId:'sc2_dinner', where:'家里餐桌', text:'星瑾没碰那张卡，说“你走的那几年，一个电话都没有”，回了房间', written:true, hub:true, cast:['jin','xia'], delta:{ text:'态度变了', warn:true }, marks:[], xc:['← 暗线','→ 第3章'], quote:'晚上七点星瑾进门看见蛋糕和那张卡，没碰卡，说“你走的那几年一个电话都没有”，气得回了房间。', causes:['c23','c24','c25'] },
+          { id:'c35', sceneId:'sc2_dinner', where:'', text:'那张卡与淡金色的头发', written:true, hub:false, cast:[], marks:[{ kind:'seed', text:'埋·那张卡' },{ kind:'seed', text:'埋·淡金色的头发' },{ kind:'seed-done', text:'收·彗的五条建议' }], xc:[], quote:'回家前在楼道把淡金色长发拢进帽子', causes:['c25'] },
+          { id:'c32', sceneId:'sc2_dinner', where:'家里餐桌', text:'星瑾以为哥哥那几年是不想回家', written:true, hub:false, cast:['jin','xia'], delta:{ text:'知情 · 误信', warn:true }, marks:[{ kind:'sec', text:'那几年哥哥是被软禁' }], xc:[], quote:'说“你走的那几年一个电话都没有”，气得回了房间。', causes:['c27'] },
+          { id:'c37', sceneId:'sc2_dinner', where:'家里餐桌', text:'星瑾问不出来，回了房间', written:true, hub:false, cast:['jin'], delta:{ text:'目标 · 受挫', warn:true }, marks:[], xc:[], quote:'星瑕半夜看见消费提醒余额 19800，才想起没看蛋糕店价目表，觉得第二条也不对。', causes:['c27'] },
+        ],
+        /* 独立存储的作者注释：支持整章 / 一组 / 单条节拍三级挂载；含对写手保密词时自动标“不发给写手” */
+        authorNotes:[
+          {
+            id:'an_ch2_c32',
+            scope:'beat',
+            anchorId:'c32',
+            anchorLabel:'星瑾以为哥哥那几年是不想回家',
+            text:'背后对策委员会软禁的事这里绝不点破，星瑾只当哥哥躲清静。',
+          },
+          {
+            id:'an_ch2_dinner',
+            scope:'scene',
+            anchorId:'sc2_dinner',
+            anchorLabel:'晚上餐桌对峙',
+            text:'这段别写吵架，星瑾声音压平才更扎人；收尾带一眼没看蛋糕价目表，用生活感托住沉重。',
+          },
+        ],
+      },
+      {
+        id:'3', order:3, volume:'第一卷 · 伪装日常', title:'第 3 章', words:0,
+        prose: [], draft:'', lastBeatDraft:'', avoid:['父母的事先别让星瑾知道'], roles:['铺垫','推进'], leaf:'beats',
+        /* 真实样例：第 3 章场名和地点都没写，按在场的人自然分成两组（星瑕 / 星瑾） */
+        beatScenes:[],
+        beats:[
+          { id:'c33', sceneId:null, where:'', text:'揭开父母的下落', written:false, hub:false, isSec:true, cast:['xia'], marks:[{ kind:'sec', text:'父母没有死' }], xc:['← 暗线'], quote:'', causes:[] },
+          { id:'c28', sceneId:null, where:'', text:'星瑾把卡推回来', written:false, hub:false, cast:['jin'], marks:[{ kind:'seed-done', text:'收·那张卡' }], xc:['← 第2章','→ 第4章'], quote:'', causes:[] },
+          { id:'c36', sceneId:null, where:'', text:'星瑾在自己房间发现那只魔偶', written:false, hub:true, cast:['jin'], marks:[{ kind:'seed', text:'埋·彗做的魔偶' }], xc:['← 第1章','→ 第5章'], quote:'', causes:['c28'] },
+        ],
+        authorNotes:[],
+      },
+      {
+        id:'4', order:4, volume:'第二卷 · 穹顶之下', title:'家长会与旧账', words:0,
+        prose: [], draft:'', lastBeatDraft:'', avoid:[], roles:[], leaf:'beats',
+        beatScenes:[],
+        beats:[
+          { id:'c40', sceneId:null, where:'学校', text:'学校通知开家长会，星瑾没打算告诉星瑕', written:false, hub:false, cast:['jin','xia'], marks:[], xc:['← 第3章'], quote:'', causes:[] },
+          { id:'c41', sceneId:null, where:'街角', text:'彗在街角拦住星瑕，提醒对策委员会在查魔偶下落', written:false, hub:true, cast:['hui','xia'], marks:[{ kind:'seed', text:'提·彗做的魔偶' }], xc:['→ 第5章'], quote:'', causes:['c40'] },
+        ],
+        authorNotes:[],
+      },
+      {
+        id:'5', order:5, volume:'第二卷 · 穹顶之下', title:'暗流初动', words:0,
+        prose: [], draft:'', lastBeatDraft:'', avoid:[], roles:[], leaf:'beats',
+        beatScenes:[],
+        beats:[
+          { id:'c42', sceneId:null, where:'客厅', text:'星瑾拿着魔偶在客厅等哥哥回来，第一次主动问起那几年', written:false, hub:true, cast:['jin','xia'], marks:[{ kind:'seed-done', text:'收·彗做的魔偶' }], xc:['← 第3章'], quote:'', causes:[] },
+        ],
+        authorNotes:[],
+      },
+    ];
+  }
+
+  const PASTED_CH3 = `第3章大纲（从幕布粘过来）
+1. 早上出门前，星瑾把昨晚压在蛋糕旁边的那张卡推回桌角，一句话没说就拎包走了。
+2. 星瑕收拾屋子时翻出旧合影，想起来父母并没有死，只是当年被委员会转移了——注意：父母的事这里别让星瑾知道，先别说破。
+3. 傍晚星瑾回屋找东西，在衣柜顶上意外翻出彗当年帮星瑕做的那只旧魔偶（埋线，第5章回收），盯着看了很久。`;
+
+  const SAMPLE_DRAFT_CH1 = `早上星瑕给星瑾煎了蛋，星瑾还在生那几年失联的气，说不吃煎蛋、喝了半杯牛奶就背书包出门。屋里静下来后，星瑕反锁房门松开认知滤镜变回银白长发原身，魔力少了一点。她回阳台翻《如何做个好哥哥》，又发消息问彗怎么做个好姐姐，彗给了五条建议，她盯着第五条划掉了。`;
+
+  /* ===== 全局状态 ===== */
+  const S = {
+    scenario: 'first-empty',
+    hasWrittenBefore: false,
+    modelConnected: true,
+    forceError: false,
+    dark: false,
+    pw: 368,
+    pane: 'rough', // 'rough' | 'outline' | 'people' | 'seeds'
+    chapters: [],
+    curId: '1',
+    expandedBeatId: null,
+    editingBeatId: null,
+    addingBeat: false,
+    briefOpen: false,
+    spotlightPerson: null,
+    highlightQuote: null,
+    nomodelOpen: false,
+    readersWant: '星瑾会不会发现哥哥那几年其实是被人软禁了，而不是丢下她不管？',
+    editingWant: false,
+    job: null,
+    errorByCh: {},
+    undoByCh: {},
+    justSwapped: null,
+    menuOpen: null,
+    /* 细纲实时联动高亮：记录刚刚变动过的节拍，切到细纲一眼看得出变了哪里 */
+    beatDiffByCh: {}, // { [chId]: { beatIds: Set<string>, labels: Map<string,string>, summary: string, seen: boolean } }
+    /* 作者注释行内编辑态：{ mode:'new'|'edit', noteId?, scope, anchorId, anchorLabel, draftText } */
+    noteEditor: null,
+  };
+
+  function curCh() { return S.chapters.find(c => c.id === S.curId) || S.chapters[0]; }
+  function isDraftDirty(ch) { return ch.beats.length > 0 && ch.draft.trim() !== '' && ch.draft.trim() !== (ch.lastBeatDraft || '').trim(); }
+  function countWords(t) { return (t || '').replace(/\s+/g, '').length; }
+  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function recordBeatDiff(ch, beatId, tag, summary) {
+    let entry = S.beatDiffByCh[ch.id];
+    if (!entry) entry = S.beatDiffByCh[ch.id] = { beatIds: new Set(), labels: new Map(), summary: '', seen: false };
+    if (beatId) { entry.beatIds.add(beatId); entry.labels.set(beatId, tag); }
+    entry.summary = summary;
+    entry.seen = (S.pane === 'outline');
+  }
+
+  /* ===== 核心计算函数：细纲完全是节拍 + 一场戏 + 世界状态的只读计算视图 =====
+     真实分场规则：
+     1. 只有作者自己合成的一场（nbook.plot.beatScene）才有场名；
+     2. 没归场的节拍按“地点、视角/补叙、时间、在场的人明显换了”临时归成一组：没有名字，只有地点和人，没写地点就只有人；
+     3. 绝不编造节拍里没有的句子；作者注释可挂整章 / 一组 / 单条节拍，原节拍删了仍保留在底部，含对写手保密词时标出“不发给写手”。 */
+  function shouldSplitAutoGroup(prevBeat, nextBeat, groupCastSet) {
+    // 1. 视角或补叙性质明显变化
+    if ((prevBeat.tellingKind || '') !== (nextBeat.tellingKind || '')) return true;
+    // 2. 显式时间段明显变化
+    if (prevBeat.timeSlot && nextBeat.timeSlot && prevBeat.timeSlot !== nextBeat.timeSlot) return true;
+    // 3. 显式地点明显变化
+    if (prevBeat.where && nextBeat.where && prevBeat.where !== nextBeat.where) return true;
+    // 4. 在场的人明显换了（两边都有明确在场人物且完全没有交集）
+    const nextCast = nextBeat.cast || [];
+    if (groupCastSet.size > 0 && nextCast.length > 0 && !nextCast.some(p => groupCastSet.has(p))) return true;
+    return false;
+  }
+
+  function lastSentenceOfHtml(html) {
+    const plain = stripHtml(html);
+    if (!plain) return '';
+    const parts = plain.match(/[^。！？]+[。！？]?/g) || [plain];
+    return parts[parts.length - 1].trim();
+  }
+
+  function computeOutline(ch) {
+    const prevCh = S.chapters.find(c => c.order === ch.order - 1);
+    const prevLast = prevCh?.prose?.length ? lastSentenceOfHtml(prevCh.prose[prevCh.prose.length - 1].html) : '';
+    const prevLastBeat = prevCh?.beats?.length ? prevCh.beats[prevCh.beats.length - 1] : null;
+    const prevCast = (prevLastBeat?.cast || []).map(pid => PEOPLE[pid]?.name).filter(Boolean).join('、');
+    const prevBridge = prevLast ? { order: prevCh.order, text: prevLast, cast: prevCast } : null;
+
+    const sceneById = new Map((ch.beatScenes || []).map(sc => [sc.id, sc]));
+    const sections = [];
+    let sceneCounter = 0;
+    const cnNums = ['一','二','三','四','五','六','七','八','九','十'];
+
+    for (const b of ch.beats) {
+      const sc = b.sceneId ? sceneById.get(b.sceneId) : null;
+      const last = sections[sections.length - 1];
+      if (sc) {
+        if (last && last.kind === 'scene' && last.sceneId === sc.id) {
+          last.beats.push(b);
+        } else {
+          sceneCounter++;
+          sections.push({
+            kind: 'scene',
+            key: sc.id,
+            sceneId: sc.id,
+            num: cnNums[sceneCounter - 1] || String(sceneCounter),
+            title: sc.title,
+            place: sc.place || '',
+            tellingKind: '',
+            beats: [b],
+            castSet: new Set(b.cast || []),
+          });
+        }
+      } else {
+        if (last && last.kind === 'auto' && !shouldSplitAutoGroup(last.beats[last.beats.length - 1], b, last.castSet)) {
+          last.beats.push(b);
+          (b.cast || []).forEach(p => last.castSet.add(p));
+        } else {
+          sections.push({
+            kind: 'auto',
+            key: 'grp_' + b.id,
+            sceneId: null,
+            num: '',
+            title: '', // 临时分组绝不编造场名！
+            place: '',
+            tellingKind: b.tellingKind || '',
+            beats: [b],
+            castSet: new Set(b.cast || []),
+          });
+        }
+      }
+    }
+
+    const usedNoteIds = new Set();
+    const allNotes = (ch.authorNotes || []).map(n => {
+      const forbiddenHits = detectForbiddenInNote(ch, n.text);
+      return { ...n, forbiddenHits, blockedForWriter: forbiddenHits.length > 0 };
+    });
+
+    for (const sec of sections) {
+      // 地点：作者合成场优先取场地点；临时分组只取各拍真实写明的 where（没写就为空）
+      const beatPlaces = [...new Set(sec.beats.map(b => (b.where || '').trim()).filter(Boolean))];
+      if (!sec.place && beatPlaces.length) sec.place = beatPlaces.join(' · ');
+
+      // 在场人物：该组所有拍的 cast 并集
+      sec.cast = [...new Set(sec.beats.flatMap(b => b.cast || []))];
+
+      // 设定变化、伏笔、知情与跨章呼应（100% 纯计算）
+      sec.deltas = sec.beats.filter(b => b.delta).map(b => b.delta);
+      sec.seeds = sec.beats.flatMap(b => (b.marks || []).filter(m => m.kind === 'seed' || m.kind === 'seed-done'));
+
+      const secNames = [...new Set(sec.beats.flatMap(b => (b.marks || []).filter(m => m.kind === 'sec').map(m => m.text)))];
+      sec.secrets = secNames.map(name => {
+        const row = SECRETS_TABLE.find(r => r.key === name);
+        if (!row) return { name, stance: '' };
+        const parts = [];
+        if (row.reader === 'ok') parts.push('读者知道');
+        else if (row.reader === 'sus') parts.push('读者怀疑');
+        const whoList = sec.cast.length ? sec.cast : ['xia', 'jin'];
+        for (const pid of whoList) {
+          const p = PEOPLE[pid];
+          const st = row[pid];
+          if (p && st) parts.push(`${p.seal}${KNOW_TEXT[st]}`);
+        }
+        return { name, stance: parts.join(' · ') };
+      });
+      sec.xc = [...new Set(sec.beats.flatMap(b => b.xc || []))];
+
+      // 挂在此场 / 此组的组级作者注释，以及每条节拍各自挂载的拍级注释
+      const beatIdSet = new Set(sec.beats.map(b => b.id));
+      sec.groupNotes = allNotes.filter(n => {
+        if (sec.kind === 'scene' && n.scope === 'scene' && n.anchorId === sec.sceneId) return true;
+        if (sec.kind === 'auto' && n.scope === 'group' && (n.anchorId === sec.key || (n.anchorBeatIds || []).some(id => beatIdSet.has(id)))) return true;
+        return false;
+      });
+      sec.groupNotes.forEach(n => usedNoteIds.add(n.id));
+
+      sec.beatNotesById = new Map();
+      for (const b of sec.beats) {
+        const list = allNotes.filter(n => n.scope === 'beat' && n.anchorId === b.id);
+        if (list.length) {
+          sec.beatNotesById.set(b.id, list);
+          list.forEach(n => usedNoteIds.add(n.id));
+        }
+      }
+    }
+
+    // 整章注释 + 因挂的节拍/场被删而落空的「保留作者注释」（绝不丢！）
+    const chapterNotes = allNotes.filter(n => n.scope === 'chapter');
+    chapterNotes.forEach(n => usedNoteIds.add(n.id));
+    const preservedNotes = allNotes.filter(n => !usedNoteIds.has(n.id)).map(n => ({ ...n, orphaned: true }));
+
+    const autoGroupCount = sections.filter(s => s.kind === 'auto').length;
+    return {
+      prevBridge,
+      avoid: ch.avoid || [],
+      sections,
+      sceneCount: sceneCounter,
+      autoGroupCount,
+      beatCount: ch.beats.length,
+      chapterNotes,
+      preservedNotes,
+      allNotes,
+    };
+  }
+
+  /* ===== 面板宽度切换 ===== */
+  function applyPanelWidth(w) {
+    S.pw = clamp(Math.round(w), 300, 420);
+    document.documentElement.style.setProperty('--pw', S.pw + 'px');
+    syncDemoBar();
+  }
+
+  /* ===== 场景加载 ===== */
+  function loadScenario(sc) {
+    stopJob(false);
+    closeMenu();
+    S.scenario = sc;
+    S.pane = 'rough';
+    S.expandedBeatId = null; S.editingBeatId = null;
+    S.addingBeat = false; S.briefOpen = false; S.spotlightPerson = null; S.highlightQuote = null;
+    S.nomodelOpen = false; S.errorByCh = {}; S.undoByCh = {}; S.justSwapped = null;
+    S.forceError = false; S.modelConnected = true;
+    S.beatDiffByCh = {}; S.noteEditor = null;
+
+    if (sc === 'first-empty') {
+      S.hasWrittenBefore = false;
+      S.chapters = [{
+        id:'1', order:1, volume:'第一卷 · 伪装日常', title:'第 1 章', words:0,
+        prose:[], draft:'', lastBeatDraft:'', avoid:[], roles:[],
+        leaf:'draft', beatScenes:[], beats:[], authorNotes:[],
+      }];
+      S.curId = '1';
+    } else if (sc === 'veteran-empty') {
+      // 熟手写过几章后再开空白第 6 章：不再出现首次引导
+      S.hasWrittenBefore = true;
+      const real = makeRealChapters();
+      real.push({
+        id:'6', order:6, volume:'第二卷 · 穹顶之下', title:'第 6 章', words:0,
+        prose:[], draft:'', lastBeatDraft:'', avoid:[], roles:[],
+        leaf:'draft', beatScenes:[], beats:[], authorNotes:[],
+      });
+      S.chapters = real; S.curId = '6';
+    } else if (sc === 'paste-ch3') {
+      S.hasWrittenBefore = true;
+      const real = makeRealChapters();
+      real[2].draft = PASTED_CH3; real[2].lastBeatDraft = '';
+      real[2].beats = []; real[2].beatScenes = [];
+      real[2].avoid = []; real[2].roles = []; real[2].leaf = 'draft';
+      S.chapters = real; S.curId = '3';
+    } else if (sc === 'full-ch2') {
+      S.hasWrittenBefore = true;
+      S.chapters = makeRealChapters();
+      S.curId = '2';
+    } else if (sc === 'err-state') {
+      S.hasWrittenBefore = true; S.forceError = true;
+      const real = makeRealChapters();
+      real[2].draft = PASTED_CH3; real[2].lastBeatDraft = '';
+      real[2].beats = []; real[2].beatScenes = []; real[2].leaf = 'beats';
+      S.chapters = real; S.curId = '3';
+      S.errorByCh['3'] = { title:'节拍拆分中断：模型连接超时', detail:'粗纲原文完好无损，稍后可直接重试。' };
+    } else if (sc === 'no-model') {
+      S.hasWrittenBefore = true; S.modelConnected = false;
+      const real = makeRealChapters();
+      real[2].draft = '星瑾早上把两万块的卡推回桌角，一言不发出了门。星瑕收拾房间想起父母其实没死，但现在还不能让星瑾知道。晚上星瑾在衣柜顶上翻出了彗当年做的旧魔偶。';
+      real[2].lastBeatDraft = ''; real[2].beats = []; real[2].beatScenes = []; real[2].leaf = 'draft';
+      S.chapters = real; S.curId = '3'; S.nomodelOpen = true;
+    }
+
+    renderAll();
+  }
+
+  /* ===== 本地认词 & 假 AI 拆节拍（仅粗纲 -> 节拍用 AI；细纲纯计算！） ===== */
+  function detectEntities(text) {
+    if (!text?.trim()) return [];
+    const found = [], seen = new Set();
+    for (const item of KNOWN_ENTITIES) {
+      if (text.includes(item.word)) {
+        const key = item.kind === 'person' ? 'p:' + item.id : item.label;
+        if (!seen.has(key)) { seen.add(key); found.push(item); }
+      }
+    }
+    return found.slice(0, 6);
+  }
+
+  function splitClauses(text) {
+    const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean).filter(l => !/^第\d+章.*大纲/.test(l));
+    const parts = [];
+    for (const line of lines) {
+      const cl = line.replace(/^[\d一二三四五六七八九十]+[.、)\s]+|^[-•·]\s*/, '').trim();
+      const sents = cl.split(/(?<=[。！？；])/).map(s => s.trim()).filter(s => s.length >= 4);
+      if (sents.length) parts.push(...sents);
+      else if (cl.length >= 2) parts.push(cl);
+    }
+    const merged = [];
+    for (const p of parts) {
+      if (merged.length > 0 && p.length < 10) merged[merged.length - 1] += p;
+      else merged.push(p);
+    }
+    return merged.slice(0, 7);
+  }
+
+  function extractAvoid(text, prev) {
+    const out = [...(prev || [])];
+    const m = text.match(/(?:别说破|不能说破|别让[^\s，。；]+知道)[^。！？\n]*/);
+    if (m) {
+      const r = m[0].replace(/^注意[：:]\s*/, '').slice(0, 18);
+      if (!out.includes(r)) out.push(r);
+    }
+    return out;
+  }
+
+  function guessPlace(seg) {
+    if (seg.includes('银行')) return '银行';
+    if (seg.includes('蛋糕店')) return '街角蛋糕店';
+    if (seg.includes('楼道')) return '楼道';
+    if (seg.includes('餐桌') || seg.includes('桌角') || seg.includes('早餐')) return '家里餐桌';
+    if (seg.includes('衣柜') || seg.includes('回屋') || seg.includes('回房')) return '房间';
+    if (seg.includes('阳台')) return '阳台';
+    return '';
+  }
+
+  function buildBeat(seg, causeId, isHub) {
+    const id = 'bt_' + Math.random().toString(36).slice(2, 7);
+    const cast = [];
+    if (seg.includes('星瑕') || seg.includes('哥哥')) cast.push('xia');
+    if (seg.includes('星瑾') || seg.includes('妹妹')) cast.push('jin');
+    if (seg.includes('彗')) cast.push('hui');
+    const marks = [], xc = [];
+    let delta = null, isSec = false;
+    if (seg.includes('两万') || seg.includes('存款')) delta = { text:'存款 3.18万 ↘ 1.18万', dn:true };
+    else if (seg.includes('魔力')) delta = { text:'魔力 3200 ↘ 3110', dn:true };
+    else if (seg.includes('滤镜') || seg.includes('变回')) delta = { text: seg.includes('原身') ? '哥哥 ▸ 原身' : '原身 ▸ 哥哥' };
+    else if (seg.includes('生气') || seg.includes('冷')) delta = { text:'态度变了', warn:true };
+    if (seg.includes('煎蛋')) marks.push({ kind:'seed', text:'埋·星瑾不吃煎蛋' });
+    if (seg.includes('五条建议')) marks.push({ kind:'seed', text:'埋·彗的五条建议' });
+    if (seg.includes('那张卡') || seg.includes('卡推回')) marks.push({ kind: seg.includes('推回') ? 'seed-done' : 'seed', text: seg.includes('推回') ? '收·那张卡' : '埋·那张卡' });
+    if (seg.includes('魔偶')) { marks.push({ kind:'seed', text:'埋·彗做的魔偶' }); xc.push('→ 第5章'); }
+    if (seg.includes('父母') || seg.includes('魔法少女') || seg.includes('软禁')) {
+      isSec = true;
+      marks.push({ kind:'sec', text: seg.includes('父母') ? '父母没有死' : seg.includes('软禁') ? '那几年哥哥是被软禁' : '星瑕做过魔法少女' });
+    }
+    const summary = seg.replace(/（[^）]*）|\([^)]*\)/g, '').replace(/——注意[：:].*$/, '').replace(/[。；]$/, '').trim();
+    return { id, sceneId:null, where:guessPlace(seg), text: summary || seg, written:false, hub:Boolean(isHub), isSec, cast, delta, marks, xc, quote:seg, causes: causeId ? [causeId] : [], editedByUser:false, isNew:true };
+  }
+
+  function parseDraftToBeats(ch, rawText, isUpdate) {
+    const clean = rawText.trim();
+    if (clean.includes('魔偶') && clean.includes('推回') && !isUpdate) {
+      return {
+        avoid: clean.includes('别让星瑾知道') || clean.includes('别说破') ? ['父母的事先别让星瑾知道'] : [],
+        roles: ['铺垫','推进'],
+        beats: [
+          { id:'g_c28', sceneId:null, where:'家里餐桌', text:'早上出门前，星瑾把那张卡推回桌角，一言不发离开', written:false, hub:false, cast:['jin'], marks:[{ kind:'seed-done', text:'收·那张卡' }], xc:['← 第2章'], quote:'早上出门前，星瑾把昨晚压在蛋糕旁边的那张卡推回桌角，一句话没说就拎包走了。', causes:[] },
+          { id:'g_c33', sceneId:null, where:'家里', text:'星瑕翻出旧合影，想起父母并未遇难而是被委员会转移', written:false, hub:false, isSec:true, cast:['xia'], marks:[{ kind:'sec', text:'父母没有死' }], xc:['← 暗线'], quote:'星瑕收拾屋子时翻出旧合影，想起来父母并没有死，只是当年被委员会转移了', causes:['g_c28'] },
+          { id:'g_c36', sceneId:null, where:'星瑾房间', text:'傍晚星瑾在衣柜顶上翻出彗当年做的那只旧魔偶', written:false, hub:true, cast:['jin','hui'], marks:[{ kind:'seed', text:'埋·彗做的魔偶' }], xc:['← 第1章','→ 第5章'], quote:'傍晚星瑾回屋找东西，在衣柜顶上意外翻出彗当年帮星瑕做的那只旧魔偶', causes:['g_c28'] },
+        ],
+      };
+    }
+    const prevDraft = (ch.lastBeatDraft || '').trim();
+    if (isUpdate && ch.beats.length > 0) {
+      const kept = ch.beats.filter(b => b.editedByUser || b.written || (b.quote && clean.includes(b.quote.slice(0, 8)))).map(b => ({ ...b, isNew:false }));
+      const added = splitClauses(clean).filter(seg => {
+        if (prevDraft && prevDraft.includes(seg.slice(0, Math.min(10, seg.length)))) return false;
+        if (kept.some(b => (b.quote && b.quote.includes(seg.slice(0, 8))) || b.text.includes(seg.slice(0, 8)))) return false;
+        return true;
+      }).map((seg, i, arr) => buildBeat(seg, kept[kept.length - 1]?.id || null, i === arr.length - 1));
+      return { avoid: extractAvoid(clean, ch.avoid), roles: ch.roles, beats: [...kept, ...added] };
+    }
+    const out = [];
+    splitClauses(clean).forEach((seg, i, arr) => out.push(buildBeat(seg, i > 0 ? out[i - 1].id : null, i === arr.length - 1 && arr.length >= 2)));
+    if (!out.length) out.push(buildBeat(clean, null, true));
+    return { avoid: extractAvoid(clean, ch.avoid), roles: out.length >= 3 ? ['铺垫','推进'] : ['推进'], beats: out };
+  }
+
+  function startBeatsJob() {
+    const ch = curCh();
+    if (!ch.draft.trim()) return;
+    if (!S.modelConnected) { S.nomodelOpen = true; renderPanel(); return; }
+    stopJob(false); delete S.errorByCh[ch.id]; S.nomodelOpen = false;
+    const isUpdate = ch.beats.length > 0;
+    const prevSnapshot = { beats: JSON.parse(JSON.stringify(ch.beats)), avoid:[...ch.avoid], roles:[...ch.roles], lastBeatDraft:ch.lastBeatDraft, leaf:ch.leaf };
+    const parsed = parseDraftToBeats(ch, ch.draft, isUpdate);
+    const wasDraft = ch.leaf === 'draft';
+    ch.leaf = 'beats'; S.justSwapped = wasDraft ? 'form' : null; S.expandedBeatId = null;
+    const incoming = isUpdate ? parsed.beats.filter(b => b.isNew) : parsed.beats;
+    ch.beats = isUpdate ? parsed.beats.filter(b => !b.isNew) : [];
+
+    const job = { chId:ch.id, isUpdate, prevSnapshot, parsed, incoming, doneCount:0, totalCount:incoming.length, elapsed:0.1,
+      phase: isUpdate ? '正在比对粗纲改动，保留你手改的节拍…' : '正在从粗纲里拆出节拍与人物变化…', timers:[], secTimer:null };
+    S.job = job; renderAll();
+    job.secTimer = setInterval(() => { if (S.job !== job) return; job.elapsed = +(job.elapsed + 0.1).toFixed(1); const el = document.getElementById('ai-sec'); if (el) el.textContent = job.elapsed.toFixed(1) + 's'; }, 100);
+
+    if (S.forceError) {
+      job.timers.push(setTimeout(() => {
+        if (S.job !== job) return;
+        clearInterval(job.secTimer); S.job = null;
+        if (isUpdate) ch.beats = prevSnapshot.beats;
+        S.errorByCh[ch.id] = { title:'节拍拆分中断：模型连接超时', detail:'粗纲原文完好无损，稍后可直接重试。' };
+        renderAll();
+      }, 980));
+      return;
+    }
+    if (!incoming.length) { job.timers.push(setTimeout(() => finishBeatsJob(job), 480)); return; }
+    incoming.forEach((bt, idx) => {
+      job.timers.push(setTimeout(() => {
+        if (S.job !== job) return;
+        ch.beats.push({ ...bt, justOrg:true });
+        job.doneCount = idx + 1;
+        job.phase = isUpdate ? `正在补入新节拍 ${job.doneCount}/${incoming.length}…` : `已拆出 ${job.doneCount}/${incoming.length} 条节拍…`;
+        renderAll();
+      }, 420 + idx * 290));
+    });
+    job.timers.push(setTimeout(() => finishBeatsJob(job), 420 + incoming.length * 290 + 200));
+  }
+
+  function finishBeatsJob(job) {
+    if (S.job !== job) return;
+    clearInterval(job.secTimer);
+    const ch = S.chapters.find(c => c.id === job.chId); S.job = null;
+    if (!ch) return;
+    ch.avoid = job.parsed.avoid; ch.roles = job.parsed.roles; ch.lastBeatDraft = ch.draft;
+    ch.beats.forEach(e => {
+      if (e.isNew) {
+        if (job.isUpdate) e.justRevised = true;
+        recordBeatDiff(ch, e.id, '刚增', `已随粗纲拆出 ${job.incoming.length} 条新节拍`);
+      }
+      e.justOrg = false; e.isNew = false;
+    });
+    S.undoByCh[ch.id] = { label: job.isUpdate ? '节拍已同步新粗纲' : `已拆出 ${ch.beats.length} 条节拍`, snapshot: job.prevSnapshot };
+    renderAll();
+  }
+
+  function stopJob(restore = true) {
+    const job = S.job;
+    if (!job) return;
+    job.timers.forEach(clearTimeout); clearInterval(job.secTimer); S.job = null;
+    const ch = S.chapters.find(c => c.id === job.chId);
+    if (ch && restore && (job.doneCount === 0 || job.isUpdate)) {
+      ch.beats = job.prevSnapshot.beats; ch.leaf = job.prevSnapshot.leaf;
+      toast('已停下，原有内容完好保留');
+    }
+    renderAll();
+  }
+
+  function composeBriefData(ch, out) {
+    const prevTail = out.prevBridge ? `“${out.prevBridge.text}”` : '无（全书第一章）';
+    const allSecrets = [...new Map(out.sections.flatMap(s => s.secrets).map(x => [x.name, x])).values()];
+    const allSeeds = out.sections.flatMap(s => s.seeds).map(m => m.text);
+    const safeNotes = out.allNotes.filter(n => !n.blockedForWriter);
+    const blockedCount = out.allNotes.length - safeNotes.length;
+    const notesText = safeNotes.map(n => `· ${n.anchorLabel ? `【${n.anchorLabel}】` : ''}${n.text}`);
+    const scenesPlain = out.sections.map(sec => {
+      const head = sec.kind === 'scene'
+        ? `${sec.num}、${sec.title}${sec.place ? `（${sec.place}）` : ''}`
+        : `${sec.tellingKind ? `[${sec.tellingKind}] ` : ''}${sec.place || sec.cast.map(id => PEOPLE[id]?.name).filter(Boolean).join('·') || '本组'}`;
+      return `${head}：\n${sec.beats.map(b => '  - ' + b.text).join('\n')}`;
+    }).join('\n');
+    return {
+      hints: [
+        ...(ch.avoid.length ? ch.avoid.map(a => `忌讳：${a}`) : []),
+        ...(allSecrets.length ? allSecrets.map(s => `「${s.name}」：${s.stance}`) : ['按在场人物知情边界写，未揭晓的秘密不进对话']),
+      ],
+      cast: [...new Set(out.sections.flatMap(s => s.cast))].map(pid => PEOPLE[pid]?.name).filter(Boolean).join('、') || '暂无明确在场人物',
+      calls: '哥哥 = 星瑕 · 星瑾 = 星瑾 · 彗 = 彗（叙述一律用左边称呼）',
+      seeds: allSeeds.length ? allSeeds.join(' · ') : '本章暂未登记伏笔节点',
+      notesText,
+      blockedCount,
+      prevTail,
+      plain: `【本章提纲（由节拍汇总）】\n${scenesPlain}${notesText.length ? '\n【作者注释】\n' + notesText.join('\n') : ''}\n【上一章末尾】\n${prevTail}`,
+    };
+  }
+
+  /* ===== 渲染总控 ===== */
+  function renderAll() {
+    if (!S.chapters.length) return;
+    renderSidebar();
+    renderProse();
+    renderPanel();
+    syncDemoBar();
+  }
+
+  function renderSidebar() {
+    const list = document.getElementById('dir-list');
+    document.getElementById('dir-count').innerHTML = `${S.chapters.length} 章 <svg class="ic" style="font-size:11px"><use href="#i-chev-d"/></svg>`;
+    const totalWords = S.chapters.reduce((a, c) => a + c.words, 0);
+    document.getElementById('dir-stats').textContent = `全书 ${totalWords} 字  今日 ${totalWords > 0 ? 4 : 0} 字`;
+    const vols = [];
+    for (const ch of S.chapters) {
+      let v = vols.find(x => x.name === ch.volume);
+      if (!v) { v = { name: ch.volume, items: [] }; vols.push(v); }
+      v.items.push(ch);
+    }
+    let html = '';
+    for (const v of vols) {
+      const vw = v.items.reduce((a, c) => a + c.words, 0);
+      html += `<div class="vol-h"><b>${esc(v.name)}</b><span>${v.items.length} 章 · ${vw} 字</span></div>`;
+      for (const ch of v.items) {
+        const isCur = ch.id === S.curId;
+        const total = ch.beats.length, wr = ch.beats.filter(b => b.written).length, left = Math.max(0, total - wr);
+        const circ = 2 * Math.PI * 4.6, dash = `${(circ * (total ? wr / total : 0)).toFixed(1)} ${circ.toFixed(1)}`;
+        const subLeft = ch.words > 0 ? `${ch.words} 字` : (total > 0 ? '有节拍' : (ch.draft.trim() ? '有粗纲' : '空白'));
+        const ring = total > 0 ? `<span class="ch-ring ${left===0?'done':''}"><svg viewBox="0 0 12 12"><circle class="tr" cx="6" cy="6" r="4.6"/><circle class="pr" cx="6" cy="6" r="4.6" stroke-dasharray="${dash}"/></svg>${left === 0 ? '已完成' : `还差 ${left} 条`}</span>` : '';
+        html += `<div class="ch-card ${isCur ? 'cur' : ''}" data-go-ch="${ch.id}">
+          <div class="ch-top"><span class="no">${String(ch.order).padStart(2,'0')}</span><span class="tt ell">${esc(ch.title)}</span></div>
+          <div class="ch-sub"><span>${subLeft}</span>${ring}</div>
+          ${isCur && total > 0 ? `<ul class="ch-beats">${ch.beats.slice(0, 7).map(b => `<li class="${b.written ? 'wr' : ''}"><i></i><span class="ell">${esc(b.text)}</span></li>`).join('')}</ul>` : ''}
+        </div>`;
+      }
+    }
+    list.innerHTML = html;
+  }
+
+  function renderProse() {
+    const ch = curCh();
+    document.getElementById('doc-tab-title').textContent = ch.title;
+    const wrap = document.getElementById('prose-wrap');
+    if (ch.prose?.length) {
+      wrap.innerHTML = ch.prose.map((p, idx) => `<p class="${p.hasNote ? 'p-has-note' : ''}" data-pidx="${idx}">${p.html}</p>`).join('');
+    } else {
+      const ph = ch.beats.length ? '细纲已汇总，从这里开始写正文' : '从这里开始写正文，或先在右侧记下本章粗纲';
+      wrap.innerHTML = `<div class="prose-editable" contenteditable="true" data-ph="${esc(ph)}"></div>`;
+    }
+  }
+
+  function renderPanel() {
+    const ch = curCh();
+    document.querySelectorAll('.p-tab').forEach(btn => btn.setAttribute('aria-selected', String(btn.dataset.pane === S.pane)));
+
+    // 细纲是只读计算视图，永不“过期”；仅在节拍刚刚变动且尚未切来看过时亮一个柔和同步小蓝点
+    const diff = S.beatDiffByCh[ch.id];
+    const outDot = document.getElementById('outline-dot');
+    outDot.hidden = !(diff && !diff.seen && S.pane !== 'outline' && ch.beats.length > 0);
+    document.getElementById('seeds-dot').hidden = !(S.hasWrittenBefore && S.pane !== 'seeds' && (ch.id === '3' || ch.id === '2'));
+
+    const body = document.getElementById('p-body');
+    const dock = document.getElementById('p-dock');
+
+    if (S.pane === 'rough') {
+      body.innerHTML = renderRoughPane(ch);
+      dock.hidden = false;
+      dock.innerHTML = renderRoughDock(ch);
+    } else if (S.pane === 'outline') {
+      if (diff) diff.seen = true;
+      body.innerHTML = renderOutlinePane(ch);
+      if (ch.beats.length > 0) {
+        dock.hidden = false;
+        dock.innerHTML = renderOutlineDock(ch);
+      } else {
+        dock.hidden = true;
+        dock.innerHTML = '';
+      }
+    } else if (S.pane === 'people') {
+      body.innerHTML = renderPeoplePane(ch);
+      dock.hidden = true;
+    } else {
+      body.innerHTML = renderSeedsPane(ch);
+      dock.hidden = true;
+    }
+
+    S.justSwapped = null;
+    requestAnimationFrame(() => {
+      autoResizeTextarea('#p-body [data-rough-ta]');
+      autoResizeNoteEditor();
+    });
+  }
+
+  /* ===== 改动四：卡片下方空白区的首次引导（仅 !S.hasWrittenBefore && 空章时出现，四页全有） ===== */
+  function renderFirstGuide(pane, ch) {
+    if (S.hasWrittenBefore || ch.beats.length > 0) return '';
+    const hasDraft = ch.draft.trim().length > 0;
+    const stepState = name => {
+      if (pane === 'rough') {
+        if (name === '粗纲') return hasDraft ? 'done' : 'now';
+        if (name === '节拍') return hasDraft ? 'now' : '';
+      } else if (pane === 'outline') {
+        if (name === '细纲') return 'now';
+      } else {
+        if (name === '节拍') return 'now';
+      }
+      return '';
+    };
+    const flowHtml = ['粗纲','节拍','细纲','正文'].map((n, i) => {
+      const st = stepState(n);
+      return `${i > 0 ? '<span class="fg-arr" aria-hidden="true">→</span>' : ''}<span class="fg-step ${st}">${st === 'done' ? '<i></i>' : ''}${n}</span>`;
+    }).join('');
+
+    let lead = '', sub = '', goHtml = '';
+    if (pane === 'rough') {
+      if (!hasDraft) {
+        lead = '先在上面随手写一段，不用分条';
+        sub = '写完点右下角「拆出节拍」，细纲、人物和伏笔会跟着自动整理出来。';
+      } else {
+        lead = '写得差不多了，点右下角「拆出节拍」';
+        sub = '拆出来的节拍可逐条修改，细纲会自动跟着汇总，照着就能写正文。';
+      }
+    } else if (pane === 'outline') {
+      lead = '细纲不用手写，会从节拍自动汇总';
+      sub = '按「一场戏」归拢各拍原话、在场人物、秘密与伏笔，还可以顺手写自己的注释。';
+      goHtml = `<button type="button" class="fg-go" data-act="go-write-rough">去「粗纲」写第一段<svg class="ic"><use href="#i-arrow-r"/></svg></button>`;
+    } else if (pane === 'people') {
+      lead = '出场人物、关系和谁知道什么会归到这里';
+      sub = '从粗纲拆出节拍后自动认出谁在场、彼此态度和保密边界。';
+      goHtml = `<button type="button" class="fg-go" data-act="go-write-rough">去「粗纲」写这一章<svg class="ic"><use href="#i-arrow-r"/></svg></button>`;
+    } else {
+      lead = '埋下的线索与久未提的伏笔会记在这里';
+      sub = '从粗纲拆出节拍后自动归档，写正文前一眼看清这一章该收哪条。';
+      goHtml = `<button type="button" class="fg-go" data-act="go-write-rough">去「粗纲」写这一章<svg class="ic"><use href="#i-arrow-r"/></svg></button>`;
+    }
+
+    return `<div class="first-guide" aria-label="首次使用指引">
+      <div class="fg-flow" aria-label="写作流程：粗纲到节拍到细纲到正文">${flowHtml}</div>
+      <div class="fg-copy"><div class="fg-lead">${lead}</div><div class="fg-sub">${sub}</div></div>
+      ${goHtml}
+    </div>`;
+  }
+
+  /* ===== 页签 1：粗纲（顶缘露肩双纸卡：粗纲 ↔ 节拍） ===== */
+  function renderRoughPane(ch) {
+    const job = S.job && S.job.chId === ch.id ? S.job : null;
+    const err = S.errorByCh[ch.id] || null;
+    const hasBeats = ch.beats.length > 0 || Boolean(job) || (ch.leaf === 'beats' && ch.draft.trim().length > 0);
+    const showLeaf = ch.leaf;
+    const dirty = isDraftDirty(ch);
+
+    let backShoulder = '';
+    if (hasBeats) {
+      const tuckCls = S.justSwapped ? 'tuck-in' : '';
+      if (showLeaf === 'draft') {
+        const wr = ch.beats.filter(b => b.written).length;
+        const summary = job ? `拆分中 ${job.doneCount}/${job.totalCount}…` : (wr > 0 ? `${ch.beats.length} 条 · 正文已有 ${wr}` : `${ch.beats.length} 条`);
+        const badge = job ? `<span class="sb-badge busy"><i></i>拆分中</span>` : (dirty ? `<span class="sb-badge dirty"><i></i>待更新</span>` : '');
+        backShoulder = `<button type="button" class="sheet-back ${tuckCls}" data-act="swap-to-beats" title="点此翻到节拍列表">
+          <svg class="ic sb-ic"><use href="#i-list"/></svg><span class="sb-kind">节拍</span><span class="sb-prev">${esc(summary)}</span>${badge}<svg class="ic sb-pull"><use href="#i-swap"/></svg>
+        </button>`;
+      } else {
+        const rawOneLine = ch.draft.trim().replace(/\s+/g, ' ');
+        const badge = (!job && !err && dirty) ? `<span class="sb-badge dirty"><i></i>有新改动</span>` : '';
+        backShoulder = `<button type="button" class="sheet-back ${tuckCls}" data-act="swap-to-draft" title="点此抽出粗纲修改">
+          <svg class="ic sb-ic"><use href="#i-feather"/></svg><span class="sb-kind">粗纲</span><span class="sb-prev">${esc(rawOneLine || '未写 · 点此补记粗纲')}</span>${badge}<svg class="ic sb-pull"><use href="#i-swap"/></svg>
+        </button>`;
+      }
+    }
+
+    const noStr = String(ch.order).padStart(2,'0');
+    const named = ch.title && ch.title !== `第 ${ch.order} 章`;
+    const anim = S.justSwapped === 'form' ? 'form-outline' : (S.justSwapped === 'promote' ? 'promote' : '');
+    const wc = countWords(ch.draft);
+    const rightCtrl = showLeaf === 'draft'
+      ? (wc > 0 ? `<span class="sheet-tag">${wc} 字</span>` : `<span class="sheet-tag"><span class="st-pill">粗纲</span></span>`)
+      : `<span class="sheet-tag">${ch.beats.length} 条</span>`;
+
+    return `<div class="p-pane">
+      <div class="folio-stack">
+        ${backShoulder}
+        <section class="ol-sheet ${anim}" data-leaf="${showLeaf}">
+          <header class="ol-sheet-hdr" title="按住可拖出成浮窗（复用 IDE 浮窗）">
+            <button type="button" class="ch-pick" id="btn-ch-pick" aria-expanded="false">
+              <h2 class="ch-h2">${named ? `<span class="ch-no">${noStr}</span>` : ''}<span class="ch-name">${esc(ch.title)}</span></h2>
+              <svg class="ic"><use href="#i-chev-d"/></svg>
+            </button>
+            ${rightCtrl}
+            <span class="pickup-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></span>
+          </header>
+          ${showLeaf === 'draft' ? renderRoughCardBody(ch) : renderBeatsCardBody(ch, job, err)}
+        </section>
+      </div>
+      ${renderFirstGuide('rough', ch)}
+    </div>`;
+  }
+
+  function renderRoughCardBody(ch) {
+    let html = '';
+    if (!S.modelConnected && S.nomodelOpen) {
+      html += `<div class="state-strip is-nomodel">
+        <div class="st-top"><svg class="ic"><use href="#i-plug"/></svg>
+          <div class="st-msg"><b>还没接模型</b><span>接上模型就能把粗纲自动拆成节拍；现在照常可写粗纲或手动记节拍，细纲仍会随节拍实时汇总。</span></div>
+        </div>
+        <div class="st-acts">
+          <button type="button" class="st-btn pri" data-act="connect-model">接入示例模型（演示）</button>
+          <button type="button" class="st-btn" data-act="manual-beats">先手动记节拍</button>
+        </div>
+      </div>`;
+    }
+    const ph = '随手写这一章想发生的事……';
+    const detected = detectEntities(ch.draft);
+    const bgHtml = S.highlightQuote && ch.draft.includes(S.highlightQuote)
+      ? esc(ch.draft.slice(0, ch.draft.indexOf(S.highlightQuote))) + `<mark class="src-hl">${esc(S.highlightQuote)}</mark>` + esc(ch.draft.slice(ch.draft.indexOf(S.highlightQuote) + S.highlightQuote.length)) + '\n'
+      : esc(ch.draft) + '\n';
+    html += `<div class="ol-ta-stack">
+      <div class="ol-ta-bg" aria-hidden="true">${bgHtml}</div>
+      <textarea class="ol-ta" data-rough-ta placeholder="${esc(ph)}" aria-label="本章粗纲">${esc(ch.draft)}</textarea>
+    </div>
+    ${detected.length ? `<div class="ol-local-bar"><span>认出</span>${detected.map(e => e.kind === 'person'
+      ? `<button type="button" class="loc-chip" style="--pc:var(${PEOPLE[e.id].colorVar})" data-open-person="${e.id}"><i></i>${esc(PEOPLE[e.id].name)}</button>`
+      : `<span class="loc-chip ${e.kind==='secret'||e.kind==='avoid'?'warn':''}">${esc(e.label)}</span>`).join('')}</div>` : ''}`;
+    return html;
+  }
+
+  function renderBeatsCardBody(ch, job, err) {
+    let html = '';
+    if (job) html += `<div class="ai-prep" role="status"><span class="prep-mark"></span><span class="prep-tx">${esc(job.phase)}</span><span class="prep-sec" id="ai-sec">${job.elapsed.toFixed(1)}s</span></div>`;
+    if (err && !job) {
+      html += `<div class="state-strip is-err" role="alert">
+        <div class="st-top"><svg class="ic"><use href="#i-alert"/></svg><div class="st-msg"><b>${esc(err.title)}</b><span>${esc(err.detail)}</span></div></div>
+        <div class="st-acts"><button type="button" class="st-btn" data-act="swap-to-draft">回到粗纲修改</button></div>
+      </div>`;
+    }
+    if (ch.avoid.length > 0 || ch.roles.length > 0) {
+      html += `<div class="ol-meta-strip"><div class="ms-row">
+        ${ch.avoid.map(r => `<span class="ms-rule"><svg class="ic" style="font-size:11px"><use href="#i-eye-off"/></svg>${esc(r)}</span>`).join('')}
+        ${ch.roles.length ? `<span class="ms-k">作用</span>${ch.roles.map(r => `<span class="ms-chip">${esc(r)}</span>`).join('')}` : ''}
+      </div></div>`;
+    }
+    /* 改动一：彻底去掉 .ol-svg 因果连线，只留干净圆点与对齐的行 */
+    html += `<div class="ol-list" id="ol-list">
+      ${ch.beats.map((b, i) => renderBeatRow(b, i, ch)).join('')}
+      ${job ? `<div class="ink-ghost"><i></i><div class="ink-bar"></div><div class="ink-bar s"></div></div>` : ''}
+    </div>`;
+    if (!job) {
+      html += `<div class="add-beat-row">${
+        S.addingBeat
+          ? `<div class="add-beat-form"><input id="add-beat-in" type="text" placeholder="补记一条节拍，回车确认" /><button type="button" data-act="commit-add-beat">加入</button><button type="button" class="ib" style="width:26px;height:26px" data-act="cancel-add-beat"><svg class="ic"><use href="#i-x"/></svg></button></div>`
+          : `<button type="button" class="add-beat-btn" data-act="open-add-beat"><svg class="ic" style="font-size:13px"><use href="#i-plus"/></svg>记一条</button>`
+      }</div>`;
+    }
+    return html;
+  }
+
+  function renderBeatRow(b, idx, ch) {
+    const isExp = S.expandedBeatId === b.id, isEdit = S.editingBeatId === b.id;
+    const dimmed = S.spotlightPerson && !(b.cast || []).includes(S.spotlightPerson);
+    const nodeCls = ['ol-node', b.written ? 'wr' : '', b.hub ? 'hub' : '', b.isSec ? 'is-sec' : ''].filter(Boolean).join(' ');
+    const rowCls = ['ol-row', b.hub ? 'hub-row' : '', isExp ? 'is-exp' : '', dimmed ? 'dimmed' : '', b.justOrg ? 'just-org' : '', b.justRevised ? 'just-revised' : ''].filter(Boolean).join(' ');
+
+    const tokens = [];
+    (b.cast || []).forEach(pid => { const p = PEOPLE[pid]; if (p) tokens.push(`<button type="button" class="av-tok" style="--pc:var(${p.colorVar})" data-open-person="${p.id}"><span class="av-c">${p.seal}</span>${esc(p.name)}</button>`); });
+    if (b.delta) tokens.push(`<span class="delta-tok ${b.delta.warn ? 'warn' : ''}">${b.delta.dn ? `<span class="spark"><b style="height:8px"></b><b class="dn" style="height:5px"></b></span>` : ''}${esc(b.delta.text)}</span>`);
+    (b.marks || []).forEach(m => tokens.push(`<button type="button" class="mk-tok ${m.kind==='sec'?'sec':(m.kind==='seed-done'?'seed-done':'seed')}" data-open-mark="${m.kind}"><svg class="ic"><use href="${m.kind==='sec'?'#i-eye-off':'#i-flag'}"/></svg>${esc(m.text)}</button>`));
+    (b.xc || []).forEach(x => tokens.push(`<span class="xc-tok">${esc(x)}</span>`));
+
+    const hasQuote = b.quote && ch.draft.includes(b.quote.slice(0, Math.min(8, b.quote.length)));
+    const curScene = (ch.beatScenes || []).find(s => s.id === b.sceneId);
+    const detHtml = `<div class="det-wrap"><div><div class="det-in">
+      ${hasQuote ? `<button type="button" class="src-quote" data-jump-quote="${esc(b.quote)}"><b>原话</b><span class="sq-t ell">${esc(b.quote)}</span><span class="sq-go">回粗纲 →</span></button>` : ''}
+      <div class="det-acts">
+        <button type="button" data-ev-act="edit" data-bid="${b.id}"><svg class="ic" style="font-size:11px"><use href="#i-pen"/></svg>改这句</button>
+        ${(ch.beatScenes || []).length ? `<button type="button" data-ev-act="scene" data-bid="${b.id}"><svg class="ic" style="font-size:11px"><use href="#i-layers"/></svg>${curScene ? `场：${esc(curScene.title)}` : '归入一场'}</button>` : ''}
+        <button type="button" data-ev-act="hub" data-bid="${b.id}"><svg class="ic" style="font-size:11px"><use href="#i-star"/></svg>${b.hub ? '取消重点' : '标重点'}</button>
+        <button type="button" data-ev-act="prose" data-bid="${b.id}"><svg class="ic" style="font-size:11px"><use href="#i-arrow-r"/></svg>${b.written ? '定位正文' : '标为已写'}</button>
+        <button type="button" class="dgr" data-ev-act="del" data-bid="${b.id}"><svg class="ic" style="font-size:11px"><use href="#i-trash"/></svg>收起</button>
+      </div>
+    </div></div></div>`;
+
+    return `<div class="${rowCls}" data-bid="${b.id}" data-idx="${idx}">
+      <div class="ol-head">
+        <div class="ol-rail"><span class="${nodeCls}"></span></div>
+        <div class="ol-txt-wrap">
+          ${isEdit ? `<textarea class="ol-edit" id="ol-ed" rows="2" data-edit-bid="${b.id}">${esc(b.text)}</textarea>` : `<div class="ol-txt" data-toggle-bid="${b.id}">${highlightEntities(b.text)}</div>`}
+        </div>
+        <div class="ol-act">
+          ${b.editedByUser ? `<span class="edited-tag">已改</span>` : ''}
+          <button type="button" class="ib" data-toggle-bid="${b.id}" title="展开详情"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+      ${tokens.length ? `<div class="vis-strip">${tokens.join('')}</div>` : ''}
+      ${detHtml}
+    </div>`;
+  }
+
+  function highlightEntities(text) {
+    let out = esc(text);
+    for (const w of ['星瑕','星瑾','彗','那张卡','草莓蛋糕','魔偶','认知滤镜','淡金色的头发']) {
+      if (out.includes(w)) out = out.replace(w, `<span class="ent-dot">${w}</span>`);
+    }
+    return out;
+  }
+
+  function renderRoughDock(ch) {
+    const job = S.job && S.job.chId === ch.id ? S.job : null;
+    const err = S.errorByCh[ch.id] || null;
+    const undo = S.undoByCh[ch.id] || null;
+    const dirty = isDraftDirty(ch), hasDraft = ch.draft.trim().length > 0, hasBeats = ch.beats.length > 0;
+
+    if (job) return `<div class="dock-left"><span class="dock-st busy"><i></i><span>正在拆出节拍…</span></span></div><button type="button" class="dock-pri sub" data-act="stop-job"><svg class="ic" style="font-size:11px"><use href="#i-stop"/></svg>停下</button>`;
+    if (err) return `<div class="dock-left"><span class="dock-st err"><i></i><span>拆分中断 · 粗纲未丢</span></span></div><button type="button" class="dock-pri" data-act="retry-beats">重试</button>`;
+    if (ch.leaf === 'draft') {
+      if (!S.modelConnected) return `<div class="dock-left"><span class="dock-st ${hasDraft ? 'ok' : ''}"><i></i><span>${hasDraft ? '已自动保存 · 未接模型' : '未接模型'}</span></span></div>${S.nomodelOpen ? `<button type="button" class="dock-undo" data-act="toggle-nomodel">收起提示</button>` : `<button type="button" class="dock-pri" data-act="toggle-nomodel">接模型来拆节拍</button>`}`;
+      if (!hasBeats) return `<div class="dock-left"><span class="dock-st ${hasDraft ? 'ok' : ''}"><i></i><span>${esc(hasDraft ? (S.scenario === 'paste-ch3' ? `已贴入 ${countWords(ch.draft)} 字` : '已自动保存') : `第 ${ch.order} 章 · 空白`)}</span></span></div><button type="button" class="dock-pri" data-act="gen-beats" ${hasDraft ? '' : 'disabled'}>拆出节拍</button>`;
+      if (dirty) return `<div class="dock-left"><span class="dock-st warn"><i></i><span>粗纲有新内容</span></span></div><button type="button" class="dock-pri" data-act="gen-beats">更新节拍</button>`;
+      return `<div class="dock-left"><span class="dock-st ok"><i></i><span>已与节拍同步</span></span></div><button type="button" class="dock-pri sub" data-act="gen-beats">重新拆分</button>`;
+    }
+    if (dirty) return `<div class="dock-left"><span class="dock-st warn"><i></i><span>粗纲有新改动</span></span></div><button type="button" class="dock-pri" data-act="gen-beats">更新节拍</button>`;
+    if (undo) return `<div class="dock-left"><span class="dock-st ok"><i></i><span>${esc(undo.label)}</span></span><button type="button" class="dock-undo" data-act="do-undo">撤回</button></div><button type="button" class="dock-pri sub" data-act="go-outline">去看细纲</button>`;
+    const wr = ch.beats.filter(b => b.written).length;
+    return `<div class="dock-left"><span class="dock-st ok"><i></i><span>${ch.beats.length} 条 · ${wr > 0 ? `正文已有 ${wr} 条` : '细纲已自动汇总'}</span></span></div><button type="button" class="dock-pri sub" data-act="go-outline">去看细纲</button>`;
+  }
+
+  /* ===== 页签 2：细纲（改动二：纯计算只读 + 改动三：作者注释 + 改动四：空章绿框引导） ===== */
+  function renderOutlinePane(ch) {
+    const out = computeOutline(ch);
+    const noStr = String(ch.order).padStart(2,'0');
+    const named = ch.title && ch.title !== `第 ${ch.order} 章`;
+    let tagHtml = '<span class="st-pill">细纲</span>';
+    if (out.beatCount > 0) {
+      if (out.sceneCount > 0 && out.autoGroupCount > 0) tagHtml = `${out.sceneCount} 场 · ${out.autoGroupCount} 组`;
+      else if (out.sceneCount > 0) tagHtml = `${out.sceneCount} 场 · ${out.beatCount} 拍`;
+      else tagHtml = out.autoGroupCount > 1 ? `${out.autoGroupCount} 组 · ${out.beatCount} 拍` : `${out.beatCount} 条节拍`;
+    }
+
+    if (out.beatCount === 0) {
+      return `<div class="p-pane">
+        <section class="ol-sheet">
+          <header class="ol-sheet-hdr" title="按住可拖出成浮窗（复用 IDE 浮窗）">
+            <button type="button" class="ch-pick" id="btn-ch-pick" aria-expanded="false">
+              <h2 class="ch-h2">${named ? `<span class="ch-no">${noStr}</span>` : ''}<span class="ch-name">${esc(ch.title)}</span></h2>
+              <svg class="ic"><use href="#i-chev-d"/></svg>
+            </button>
+            <span class="sheet-tag">${tagHtml}</span>
+            <span class="pickup-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></span>
+          </header>
+          <div class="card-quiet-empty">还没有节拍，细纲会随节拍自动汇总。</div>
+          ${out.chapterNotes.length || out.preservedNotes.length ? renderFootNotes(ch, out) : ''}
+        </section>
+        ${renderFirstGuide('outline', ch)}
+      </div>`;
+    }
+
+    const diff = S.beatDiffByCh[ch.id];
+    const diffHtml = diff?.summary ? `<div class="fg-diff-bar" role="status"><span class="dot"></span><span class="tx">${esc(diff.summary)}</span><button type="button" class="ib" data-act="dismiss-diff" title="收起提示"><svg class="ic"><use href="#i-x"/></svg></button></div>` : '';
+
+    return `<div class="p-pane">
+      <section class="ol-sheet">
+        <header class="ol-sheet-hdr" title="按住可拖出成浮窗（复用 IDE 浮窗）">
+          <button type="button" class="ch-pick" id="btn-ch-pick" aria-expanded="false">
+            <h2 class="ch-h2">${named ? `<span class="ch-no">${noStr}</span>` : ''}<span class="ch-name">${esc(ch.title)}</span></h2>
+            <svg class="ic"><use href="#i-chev-d"/></svg>
+          </button>
+          <span class="sheet-tag">${tagHtml}</span>
+          <span class="pickup-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></span>
+        </header>
+        ${diffHtml}
+        ${out.prevBridge ? `<div class="fg-bridge"><span class="lb">接第 ${out.prevBridge.order} 章末${out.prevBridge.cast ? `（${esc(out.prevBridge.cast)}）` : ''}</span><span class="qt">“${esc(out.prevBridge.text)}”</span></div>` : ''}
+        ${out.avoid.length ? `<div class="fg-avoid"><svg class="ic" style="font-size:12px"><use href="#i-eye-off"/></svg><span>${out.avoid.map(esc).join(' · ')}</span></div>` : ''}
+        <div class="fg-scenes">
+          ${out.sections.map(sec => renderOutlineSection(sec, diff)).join('')}
+        </div>
+        ${renderFootNotes(ch, out)}
+        ${renderAddChapterNoteRow()}
+      </section>
+      ${renderBriefBox(ch, out)}
+    </div>`;
+  }
+
+  function renderOutlineSection(sec, diff) {
+    const isAuto = sec.kind === 'auto';
+    const hasChanged = Boolean(diff && sec.beats.some(b => diff.beatIds.has(b.id)));
+    const noteAnchorScope = isAuto ? 'group' : 'scene';
+    const noteAnchorId = isAuto ? sec.key : sec.sceneId;
+    const noteAnchorLabel = isAuto
+      ? (sec.place || sec.cast.map(id => PEOPLE[id]?.name).filter(Boolean).join('·') || '本组')
+      : sec.title;
+    const anchorBeatIds = sec.beats.map(b => b.id).join(',');
+    const edOpenHere = S.noteEditor && S.noteEditor.mode === 'new' && S.noteEditor.scope === noteAnchorScope && S.noteEditor.anchorId === noteAnchorId;
+
+    const ledgerRows = [];
+    if (sec.deltas.length) {
+      ledgerRows.push(`<div class="fgl-row"><span class="fgl-k">变化</span><span class="fgl-v">${sec.deltas.map(d => `<span class="fgl-pill ${d.warn ? 'warn' : ''}">${esc(d.text)}</span>`).join('')}</span></div>`);
+    }
+    if (sec.seeds.length) {
+      ledgerRows.push(`<div class="fgl-row"><span class="fgl-k">伏笔</span><span class="fgl-v">${sec.seeds.map(m => `<span class="fgl-pill ${m.kind==='seed-done'?'done':'seed'}">${esc(m.text)}</span>`).join('')}</span></div>`);
+    }
+    if (sec.secrets.length) {
+      ledgerRows.push(`<div class="fgl-row is-sec"><span class="fgl-k">秘密</span><span class="fgl-v">${sec.secrets.map(s => `<span class="fgl-txt">${esc(s.name)}${s.stance ? `（${esc(s.stance)}）` : ''}</span>`).join('')}</span></div>`);
+    }
+    if (sec.xc.length) {
+      ledgerRows.push(`<div class="fgl-row"><span class="fgl-k">呼应</span><span class="fgl-v">${sec.xc.map(x => `<span class="fgl-pill xc">${esc(x)}</span>`).join('')}</span></div>`);
+    }
+
+    const groupNotesHtml = (sec.groupNotes.length || edOpenHere) ? `<div class="anote-stack">
+      ${sec.groupNotes.map(n => renderAuthorNoteSlip(n)).join('')}
+      ${edOpenHere ? renderNoteEditorBox(S.noteEditor) : ''}
+    </div>` : '';
+
+    // 头部区分：作者合成的「一场戏」有场号+场名；没归场的临时分组绝不编场名，只显示地点与在场人物（没写地点就只有人）
+    const hdrHtml = isAuto
+      ? `<div class="fgs-hd">
+          <div class="fgs-title-wrap">
+            ${sec.tellingKind ? `<span class="fgs-kind-pill">${esc(sec.tellingKind)}</span>` : ''}
+            ${sec.place ? `<span class="fgs-place"><svg class="ic"><use href="#i-pin"/></svg>${esc(sec.place)}</span>` : ''}
+            ${sec.cast.length ? `<span class="fgs-auto-cast">${sec.cast.map(pid => PEOPLE[pid] ? `<span class="fgs-auto-person" style="--pc:var(${PEOPLE[pid].colorVar})"><i>${PEOPLE[pid].seal}</i>${esc(PEOPLE[pid].name)}</span>` : '').join('')}</span>` : (!sec.place && !sec.tellingKind ? `<span class="fgs-cnt">未指明人物与地点</span>` : '')}
+          </div>
+          <span class="fgs-cnt">${sec.beats.length} 拍</span>
+          <button type="button" class="fgs-note-btn ${edOpenHere ? 'active' : ''}" data-open-note-scope="group" data-open-note-anchor="${esc(noteAnchorId)}" data-open-note-label="${esc(noteAnchorLabel)}" data-open-note-beats="${esc(anchorBeatIds)}" title="给这一组写一句作者注释"><svg class="ic" style="font-size:11px"><use href="#i-pen"/></svg>注</button>
+        </div>`
+      : `<div class="fgs-hd">
+          <span class="fgs-num">${esc(sec.num)}</span>
+          <div class="fgs-title-wrap">
+            <span class="fgs-title">${esc(sec.title)}</span>
+            ${sec.place ? `<span class="fgs-place"><svg class="ic"><use href="#i-pin"/></svg>${esc(sec.place)}</span>` : ''}
+          </div>
+          ${sec.cast.length ? `<span class="fgs-cast">${sec.cast.map(pid => PEOPLE[pid] ? `<span class="fgs-seal" style="--pc:var(${PEOPLE[pid].colorVar})" title="${esc(PEOPLE[pid].name)}">${PEOPLE[pid].seal}</span>` : '').join('')}</span>` : ''}
+          <button type="button" class="fgs-note-btn ${edOpenHere ? 'active' : ''}" data-open-note-scope="scene" data-open-note-anchor="${esc(noteAnchorId)}" data-open-note-label="${esc(noteAnchorLabel)}" title="给这一场写一句作者注释"><svg class="ic" style="font-size:11px"><use href="#i-pen"/></svg>注</button>
+        </div>`;
+
+    return `<div class="fg-scene ${isAuto ? 'is-auto' : ''} ${hasChanged ? 'scene-changed' : ''}">
+      ${hdrHtml}
+      <div class="fgs-beats">
+        ${sec.beats.map(b => {
+          const chgTag = diff?.labels?.get(b.id) || '';
+          const dotCls = ['fgs-b-dot', b.written ? 'wr' : '', b.hub ? 'hub' : '', b.isSec ? 'sec' : ''].filter(Boolean).join(' ');
+          const showLoc = b.where && b.where !== sec.place;
+          const bNotes = sec.beatNotesById.get(b.id) || [];
+          const beatEdOpen = S.noteEditor && S.noteEditor.mode === 'new' && S.noteEditor.scope === 'beat' && S.noteEditor.anchorId === b.id;
+          return `<div class="fgs-beat-wrap">
+            <div class="fgs-beat ${b.hub ? 'is-hub' : ''} ${chgTag ? 'is-changed' : ''}" data-jump-beat="${b.id}" title="点击去节拍修改原句">
+              <i class="${dotCls}"></i>
+              <div class="fgs-b-txt">${showLoc ? `<span class="fgs-b-loc">${esc(b.where)}</span>` : ''}${esc(b.text)}</div>
+              ${chgTag ? `<span class="fgs-chg-tag">${esc(chgTag)}</span>` : ''}
+              <button type="button" class="fgs-b-note-btn" data-open-note-scope="beat" data-open-note-anchor="${esc(b.id)}" data-open-note-label="${esc(b.text.slice(0, 14))}" title="给这条节拍写作者注释"><svg class="ic"><use href="#i-pen"/></svg></button>
+            </div>
+            ${(bNotes.length || beatEdOpen) ? `<div class="anote-stack is-beat-note">${bNotes.map(n => renderAuthorNoteSlip(n)).join('')}${beatEdOpen ? renderNoteEditorBox(S.noteEditor) : ''}</div>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+      ${ledgerRows.length ? `<div class="fgs-ledger">${ledgerRows.join('')}</div>` : ''}
+      ${groupNotesHtml}
+    </div>`;
+  }
+
+  function renderAuthorNoteSlip(note) {
+    if (S.noteEditor && S.noteEditor.mode === 'edit' && S.noteEditor.noteId === note.id) {
+      return renderNoteEditorBox(S.noteEditor);
+    }
+    const originText = note.orphaned
+      ? `原记于「${note.anchorLabel || '已删节拍'}」· 已保留`
+      : (note.scope === 'chapter' ? '整章' : '');
+    const blockedTip = note.blockedForWriter ? `含本章对写手保密的词（${note.forbiddenHits.join('、')}），不会放进发给写手的简报` : '';
+    const bodyHtml = note.blockedForWriter ? formatNoteTextWithMarks(note.text, note.forbiddenHits) : esc(note.text);
+    return `<div class="anote-slip" data-note-id="${note.id}">
+      <div class="anote-hd">
+        <svg class="ic"><use href="#i-pen"/></svg>
+        <b>作者注释</b>
+        ${note.blockedForWriter ? `<span class="an-nowriter" title="${esc(blockedTip)}"><svg class="ic"><use href="#i-eye-off"/></svg>不发给写手</span>` : ''}
+        ${originText ? `<span class="an-origin">${esc(originText)}</span>` : ''}
+        <span class="anote-acts">
+          <button type="button" data-note-edit="${note.id}">改</button>
+          <button type="button" class="dgr" data-note-del="${note.id}">删</button>
+        </span>
+      </div>
+      <div class="anote-body" data-note-edit="${note.id}">${bodyHtml}</div>
+    </div>`;
+  }
+
+  function renderNoteEditorBox(ed) {
+    const liveHits = detectForbiddenInNote(curCh(), ed.draftText || '');
+    return `<div class="anote-slip">
+      <div class="anote-hd">
+        <svg class="ic"><use href="#i-pen"/></svg>
+        <b>作者注释</b>
+        ${liveHits.length ? `<span class="an-nowriter" title="含对写手保密词：${esc(liveHits.join('、'))}"><svg class="ic"><use href="#i-eye-off"/></svg>不发给写手</span>` : ''}
+        ${ed.anchorLabel ? `<span class="an-origin">记在「${esc(ed.anchorLabel)}」</span>` : '<span class="an-origin">整章</span>'}
+      </div>
+      <textarea class="anote-ed" id="anote-ed" rows="2" placeholder="写给自己的写法提醒、节奏或口气……">${esc(ed.draftText || '')}</textarea>
+      <div class="anote-ed-foot">
+        <button type="button" data-act="cancel-note">取消</button>
+        <button type="button" class="save" data-act="save-note">记下</button>
+      </div>
+    </div>`;
+  }
+
+  function renderFootNotes(ch, out) {
+    const items = [...out.chapterNotes, ...out.preservedNotes];
+    const edOpen = S.noteEditor && S.noteEditor.mode === 'new' && S.noteEditor.scope === 'chapter';
+    if (!items.length && !edOpen) return '';
+    return `<div class="anote-stack is-foot">
+      ${items.map(n => renderAuthorNoteSlip(n)).join('')}
+      ${edOpen ? renderNoteEditorBox(S.noteEditor) : ''}
+    </div>`;
+  }
+
+  function renderAddChapterNoteRow() {
+    if (S.noteEditor && S.noteEditor.mode === 'new' && S.noteEditor.scope === 'chapter') return '';
+    return `<div class="add-note-row">
+      <button type="button" class="add-note-btn" data-open-note-scope="chapter" data-open-note-anchor="chapter" data-open-note-label="">
+        <svg class="ic" style="font-size:12px"><use href="#i-pen"/></svg>记一句作者注释
+      </button>
+    </div>`;
+  }
+
+  function renderBriefBox(ch, out) {
+    const b = composeBriefData(ch, out);
+    return `<div class="brief-box ${S.briefOpen ? 'open' : ''}">
+      <button type="button" class="brief-toggle" data-act="toggle-brief" aria-expanded="${S.briefOpen}">
+        <svg class="ic" style="font-size:13px;color:var(--text-muted)"><use href="#i-file"/></svg>
+        <b>发给写手的内容</b><span class="b-meta">程序已拼齐 · 含保密关卡与称谓表</span>
+        <svg class="ic b-chev"><use href="#i-chev-d"/></svg>
+      </button>
+      <div class="brief-body"><div><div class="brief-in">
+        <div class="br-bar"><span>写前简报（随节拍与作者注释实时拼装）</span><button type="button" class="br-copy" data-act="copy-brief"><svg class="ic" style="font-size:11px"><use href="#i-copy"/></svg>复制全文</button></div>
+        <div class="br-sec"><h4>要留意与保密关卡</h4>${b.hints.map(h => `<p class="warn">· ${esc(h)}</p>`).join('')}</div>
+        ${b.notesText.length || b.blockedCount ? `<div class="br-sec"><h4>附带作者注释</h4>${b.notesText.map(t => `<p style="font-family:var(--font-emphasis)">${esc(t)}</p>`).join('')}${b.blockedCount ? `<p class="warn">· 已自动剔除 ${b.blockedCount} 条含保密词的作者注释（仅作者可见）</p>` : ''}</div>` : ''}
+        <div class="br-sec"><h4>在场人物与称谓</h4><p>${esc(b.cast)}</p><p style="color:var(--text-muted)">${esc(b.calls)}</p></div>
+        <div class="br-sec"><h4>伏笔与上一章末尾</h4><p>${esc(b.seeds)}</p><p style="font-family:var(--font-emphasis)">${esc(b.prevTail)}</p></div>
+      </div></div></div>
+    </div>`;
+  }
+
+  function renderOutlineDock(ch) {
+    const out = computeOutline(ch);
+    const noteCnt = (ch.authorNotes || []).length;
+    const base = out.sceneCount > 0 && out.autoGroupCount > 0
+      ? `${out.sceneCount} 场 · ${out.autoGroupCount} 组 · ${out.beatCount} 拍`
+      : (out.sceneCount > 0 ? `${out.sceneCount} 场 · ${out.beatCount} 拍`
+        : (out.autoGroupCount > 1 ? `${out.autoGroupCount} 组 · ${out.beatCount} 拍` : `${out.beatCount} 条节拍已汇总`));
+    const leftText = `${base}${noteCnt ? ` · ${noteCnt} 条注释` : ''}`;
+    return `<div class="dock-left"><span class="dock-st ok"><i></i><span>${esc(leftText)}</span></span></div><button type="button" class="dock-pri" data-act="write-prose">${ch.words > 0 ? '继续写正文' : '写正文'}</button>`;
+  }
+
+  /* ===== 页签 3：人物（与 a3 一致，空章用干净空卡 + 绿框首次引导） ===== */
+  function renderPeoplePane(ch) {
+    if (ch.beats.length === 0) {
+      return `<div class="p-pane">
+        <section class="sortable-card">
+          <div class="card-box-hd" data-pickup title="按住可拖出成浮窗（复用 IDE 浮窗）">
+            <b>人物与知情</b><span class="sub-r"></span>
+            <span class="pickup-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></span>
+          </div>
+          <div class="card-quiet-empty" style="border-top:1px solid var(--line)">本章还没有出场人物记录。</div>
+        </section>
+        ${renderFirstGuide('people', ch)}
+      </div>`;
+    }
+    return `<div class="p-pane"><div class="card-stack-list">
+      <section class="sortable-card">
+        <div class="card-box-hd" data-pickup title="按住可拖出成浮窗（复用 IDE 浮窗）">
+          <b>人物关系</b><span class="cnt">3 人</span>
+          <button type="button" class="lk" onclick="toast('全书人物关系图在设定景中')">看全书</button>
+          <span class="pickup-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></span>
+        </div>
+        ${renderRelationSvg()}
+      </section>
+      <section class="sortable-card">
+        <div class="card-box-hd" data-pickup title="按住可拖出成浮窗（复用 IDE 浮窗）">
+          <b>谁知道什么</b><span class="cnt">4</span>
+          <span class="sub-r">到这一章开头</span>
+          <span class="pickup-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></span>
+        </div>
+        ${renderSecretsTable()}
+      </section>
+      <section class="sortable-card">
+        <div class="card-box-hd" data-pickup title="按住可拖出成浮窗（复用 IDE 浮窗）">
+          <b>在场人物</b><span class="cnt">2</span>
+          <span class="sub-r"></span>
+          <span class="pickup-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></span>
+        </div>
+        <div class="pcard-inner">${renderPeopleInner(ch)}</div>
+      </section>
+    </div></div>`;
+  }
+
+  function renderRelationSvg() {
+    return `<svg class="rel-svg" viewBox="0 0 320 174" aria-label="本章人物关系图">
+      <defs>
+        <marker id="arr-b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1.5 7 4 1 6.5" fill="none" stroke="var(--accent-main)" stroke-width="1.4"/></marker>
+        <marker id="arr-w" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1.5 7 4 1 6.5" fill="none" stroke="var(--warn)" stroke-width="1.4"/></marker>
+      </defs>
+      <path d="M68 122 Q94 74 140 48" fill="none" stroke="var(--accent-main)" stroke-width="1.5" marker-end="url(#arr-b)"/>
+      <g transform="translate(86,84)"><rect x="-46" y="-10" width="92" height="20" rx="6" fill="var(--bg-panel)" stroke="var(--border-color)"/><text text-anchor="middle" y="3.5" font-size="10" fill="var(--text-secondary)">叫「瑕」· 嘴上看热闹</text></g>
+      <path d="M254 120 Q256 64 184 44" fill="none" stroke="var(--warn)" stroke-width="1.5" marker-end="url(#arr-w)"/>
+      <g transform="translate(242,66)"><rect x="-48" y="-10" width="96" height="20" rx="6" fill="var(--bg-panel)" stroke="color-mix(in srgb,var(--warn) 42%,transparent)"/><text text-anchor="middle" y="3.5" font-size="10" fill="var(--warn)">叫「哥哥」· 还在生气</text></g>
+      <path d="M174 58 Q194 106 238 128" fill="none" stroke="var(--accent-main)" stroke-width="1.5" marker-end="url(#arr-b)"/>
+      <g transform="translate(186,110)"><rect x="-48" y="-10" width="96" height="20" rx="6" fill="var(--bg-panel)" stroke="var(--border-color)"/><text text-anchor="middle" y="3.5" font-size="10" fill="var(--text-secondary)">叫「星瑾」· 想补偿她</text></g>
+      <g transform="translate(160,40)"><circle r="20" fill="none" stroke="var(--p-xia)" stroke-width="1.8" opacity=".45"/><circle r="16" fill="var(--p-xia)"/><text text-anchor="middle" y="5" font-size="13" font-weight="600" fill="#fff">瑕</text><text text-anchor="middle" y="-24" font-size="11" fill="var(--text-main)">星瑕</text></g>
+      <g transform="translate(58,140)"><circle r="16" fill="var(--p-hui)"/><text text-anchor="middle" y="5" font-size="13" font-weight="600" fill="#fff">彗</text><text text-anchor="middle" y="28" font-size="11" fill="var(--text-main)">彗</text></g>
+      <g transform="translate(262,140)"><circle r="16" fill="var(--p-jin)"/><text text-anchor="middle" y="5" font-size="13" font-weight="600" fill="#fff">瑾</text><text text-anchor="middle" y="28" font-size="11" fill="var(--text-main)">星瑾</text></g>
+    </svg>`;
+  }
+
+  function renderSecretsTable() {
+    return `<table class="smat">
+      <thead><tr><th>秘密</th><th>读者</th><th>瑕</th><th>瑾</th></tr></thead>
+      <tbody>
+        ${SECRETS_TABLE.map(r => `<tr><td>${esc(r.key)}</td><td>${knowDot(r.reader)}</td><td>${knowDot(r.xia)}</td><td>${knowDot(r.jin)}</td></tr>`).join('')}
+      </tbody>
+    </table>
+    <div class="smat-leg"><span>${knowDot('ok')}知道</span><span>${knowDot('sus')}怀疑</span><span>${knowDot('no')}不知</span><span>${knowDot('mis')}误信</span></div>`;
+  }
+
+  function renderPeopleInner(ch) {
+    const presentIds = [...new Set(ch.beats.flatMap(b => b.cast || []))];
+    const ids = presentIds.length ? presentIds : ['xia','jin'];
+    return ids.map(pid => {
+      const p = PEOPLE[pid]; if (!p) return '';
+      const cnt = ch.beats.filter(b => (b.cast || []).includes(pid)).length;
+      return `<div class="p-one">
+        <div class="pcard-h"><span class="pav" style="--pc:var(${p.colorVar})">${p.seal}</span><b>${esc(p.name)}</b><button type="button" class="go" onclick="toast('打开「${p.name}」设定页')">设定页</button></div>
+        ${p.goals.map(g => `<div class="g-pill ${g.status==='conflict'?'blk':(g.status==='done'?'done':'')}"><i></i><span>${esc(g.text)}</span><span class="gt">${esc(g.tag)}</span></div>`).join('')}
+        ${cnt > 0 ? `<button type="button" class="pcard-foot" data-spot-person="${pid}">本章有 ${cnt} 条 →</button>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  function knowDot(k) {
+    if (k === 'ok') return `<svg width="13" height="13" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="var(--ok)"/></svg>`;
+    if (k === 'sus') return `<svg width="13" height="13" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--accent-main)" stroke-width="1.5"/><path d="M7 2a5 5 0 0 0 0 10Z" fill="var(--accent-main)"/></svg>`;
+    if (k === 'mis') return `<svg width="13" height="13" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--warn)" stroke-width="1.5"/><path d="M4.5 4.5 9.5 9.5M9.5 4.5 4.5 9.5" stroke="var(--warn)" stroke-width="1.4"/></svg>`;
+    return `<svg width="13" height="13" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--border-strong)" stroke-width="1.4"/></svg>`;
+  }
+
+  /* ===== 页签 4：伏笔（与 a3 一致，空章用干净空卡 + 绿框首次引导） ===== */
+  function renderSeedsPane(ch) {
+    if (ch.beats.length === 0) {
+      return `<div class="p-pane">
+        <section class="sortable-card">
+          <div class="card-box-hd" data-pickup title="按住可拖出成浮窗（复用 IDE 浮窗）">
+            <b>伏笔与读者惦记</b><span class="sub-r"></span>
+            <span class="pickup-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></span>
+          </div>
+          <div class="card-quiet-empty" style="border-top:1px solid var(--line)">本章还没有伏笔记录。</div>
+        </section>
+        ${renderFirstGuide('seeds', ch)}
+      </div>`;
+    }
+    return `<div class="p-pane"><div class="card-stack-list">
+      <section class="sortable-card">
+        <div class="card-box-hd"><b>读者惦记</b><button type="button" class="lk" data-act="edit-want">${S.editingWant ? '完成' : '改一句'}</button></div>
+        <div class="f-row">${S.editingWant ? `<textarea id="want-ed" class="ol-edit" rows="2">${esc(S.readersWant)}</textarea>` : `<div style="font-size:13px;line-height:1.55;color:var(--text-main)">${esc(S.readersWant)}</div>`}</div>
+      </section>
+      <section class="sortable-card">
+        <div class="card-box-hd" data-pickup title="按住可拖出成浮窗（复用 IDE 浮窗）">
+          <b>本章伏笔与久未提</b><span class="cnt">4</span><span class="sub-r"></span>
+          <span class="pickup-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></span>
+        </div>
+        ${renderSeedsInner()}
+      </section>
+    </div></div>`;
+  }
+
+  function renderSeedsInner() {
+    return `
+      <div class="f-row"><div class="f-top"><b>那张卡</b><span class="f-badge due">第 3 章回收</span></div><div class="f-track"><span class="f-step done"><i></i>第2章埋</span><span class="f-line done"></span><span class="f-step done"><i></i>第2章提</span><span class="f-line"></span><span class="f-step plan"><i></i>第3章收</span></div></div>
+      <div class="f-row"><div class="f-top"><b>淡金色的头发</b><span class="f-badge">已埋下</span></div><div class="f-track"><span class="f-step done"><i></i>第2章埋</span><span class="f-line"></span><span class="f-step"><i></i>呼应</span><span class="f-line"></span><span class="f-step"><i></i>未定</span></div></div>
+      <div class="f-row"><div class="f-top"><b>彗的五条建议</b><span class="f-badge ok">已回收</span></div><div class="f-track"><span class="f-step done"><i></i>第1章埋</span><span class="f-line done"></span><span class="f-step done"><i></i>第2章用</span><span class="f-line done"></span><span class="f-step done"><i></i>第2章收</span></div></div>
+      <div class="f-row"><div class="f-top"><b>星瑾不吃煎蛋</b><span class="f-badge warn">已隔 2 章</span></div><div style="font-size:11.5px;color:var(--text-muted)">上次提起：第 1 章《好哥哥真难当》</div></div>`;
+  }
+
+  function autoResizeTextarea(sel) {
+    const ta = document.querySelector(sel); if (!ta) return;
+    ta.style.height = 'auto'; ta.style.height = Math.max(190, ta.scrollHeight) + 'px';
+  }
+  function autoResizeNoteEditor() {
+    const ta = document.getElementById('anote-ed'); if (!ta) return;
+    ta.style.height = 'auto'; ta.style.height = Math.max(58, ta.scrollHeight) + 'px';
+  }
+
+  function syncDemoBar() {
+    document.querySelectorAll('#demo [data-sc]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sc === S.scenario)));
+    document.querySelectorAll('#demo [data-pw]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.pw) === S.pw)));
+    const ch = curCh();
+    document.getElementById('btn-fill-sample').hidden = !(S.pane === 'rough' && !ch.draft.trim());
+    document.getElementById('btn-theme').textContent = S.dark ? '亮色' : '暗色';
+    document.getElementById('top-theme-btn').innerHTML = `<svg class="ic"><use href="${S.dark ? '#i-sun' : '#i-moon'}"/></svg>`;
+  }
+
+  /* ===== 菜单与 Toast ===== */
+  function openMenu(anchor, items) {
+    closeMenu();
+    const r = anchor.getBoundingClientRect();
+    const menu = document.createElement('div');
+    menu.className = 'menu';
+    menu.innerHTML = items.map(it => it.sep ? '<div class="m-sep"></div>' : `<button type="button" data-menu-id="${esc(it.id)}"><span>${esc(it.label)}</span>${it.r ? `<span class="r">${esc(it.r)}</span>` : ''}</button>`).join('');
+    document.getElementById('menu-layer').appendChild(menu);
+    menu.style.left = Math.min(window.innerWidth - menu.offsetWidth - 10, Math.max(8, r.right - menu.offsetWidth)) + 'px';
+    menu.style.top = Math.min(window.innerHeight - menu.offsetHeight - 10, r.bottom + 5) + 'px';
+    S.menuOpen = { anchor, onSelect: id => { const f = items.find(x => x.id === id); closeMenu(); f?.run?.(); } };
+    anchor.setAttribute('aria-expanded', 'true');
+  }
+  function closeMenu() {
+    if (!S.menuOpen) return;
+    S.menuOpen.anchor?.setAttribute('aria-expanded', 'false');
+    document.getElementById('menu-layer').innerHTML = '';
+    S.menuOpen = null;
+  }
+  let toastTimer = null;
+  window.toast = function(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('on'), 2200);
+  };
+
+  /* ===== 作者注释保存 / 删除 ===== */
+  function saveNoteEditor() {
+    const ed = S.noteEditor;
+    if (!ed) return;
+    const ta = document.getElementById('anote-ed');
+    const txt = (ta ? ta.value : ed.draftText || '').trim();
+    const ch = curCh();
+    if (!ch.authorNotes) ch.authorNotes = [];
+    if (ed.mode === 'new') {
+      if (txt) {
+        const hits = detectForbiddenInNote(ch, txt);
+        ch.authorNotes.push({
+          id: 'an_' + Date.now().toString(36),
+          scope: ed.scope,
+          anchorId: ed.anchorId,
+          anchorLabel: ed.anchorLabel || '',
+          anchorBeatIds: ed.anchorBeatIds || [],
+          text: txt,
+        });
+        toast(hits.length ? `已记下作者注释（含保密词「${hits[0]}」，不会发给写手）` : '已记下作者注释（节拍改动时不会丢）');
+      }
+    } else {
+      const target = ch.authorNotes.find(n => n.id === ed.noteId);
+      if (target) {
+        if (txt) target.text = txt;
+        else ch.authorNotes = ch.authorNotes.filter(n => n.id !== ed.noteId);
+      }
+    }
+    S.noteEditor = null;
+    renderPanel();
+  }
+
+  /* ===== 点击事件总汇 ===== */
+  document.addEventListener('click', e => {
+    const mBtn = e.target.closest('[data-menu-id]');
+    if (mBtn && S.menuOpen) { S.menuOpen.onSelect(mBtn.dataset.menuId); return; }
+    if (S.menuOpen && !e.target.closest('.menu') && !e.target.closest('#btn-ch-pick') && !e.target.closest('#btn-panel-more') && !e.target.closest('[data-ev-act="scene"]')) closeMenu();
+    if (S.spotlightPerson && !e.target.closest('[data-spot-person]')) { S.spotlightPerson = null; renderPanel(); }
+
+    const scBtn = e.target.closest('#demo [data-sc]');
+    if (scBtn) { loadScenario(scBtn.dataset.sc); return; }
+
+    const pwBtn = e.target.closest('#demo [data-pw]');
+    if (pwBtn) { applyPanelWidth(Number(pwBtn.dataset.pw)); return; }
+
+    if (e.target.closest('#btn-theme') || e.target.closest('#top-theme-btn')) {
+      S.dark = !S.dark; document.documentElement.toggleAttribute('data-dark', S.dark); syncDemoBar(); return;
+    }
+    if (e.target.closest('#btn-fill-sample')) {
+      const ch = curCh(); ch.draft = ch.order === 1 ? SAMPLE_DRAFT_CH1 : PASTED_CH3; renderAll(); toast('已填入示例粗纲，点右下角即可拆出节拍'); return;
+    }
+    if (e.target.closest('#btn-reset')) { loadScenario(S.scenario); return; }
+
+    if (e.target.closest('#btn-new-ch')) {
+      const n = S.chapters.length + 1;
+      S.chapters.push({ id:String(n), order:n, volume:S.chapters[S.chapters.length-1]?.volume||'第一卷 · 伪装日常', title:`第 ${n} 章`, words:0, prose:[], draft:'', lastBeatDraft:'', avoid:[], roles:[], leaf:'draft', beatScenes:[], beats:[], authorNotes:[] });
+      S.curId = String(n); S.pane = 'rough'; S.noteEditor = null; renderAll(); return;
+    }
+    const goCh = e.target.closest('[data-go-ch]');
+    if (goCh) { if (S.curId !== goCh.dataset.goCh) { S.curId = goCh.dataset.goCh; S.expandedBeatId = null; S.editingBeatId = null; S.noteEditor = null; renderAll(); } return; }
+
+    const tab = e.target.closest('.p-tab');
+    if (tab) { S.pane = tab.dataset.pane; S.noteEditor = null; renderPanel(); syncDemoBar(); return; }
+
+    const pickBtn = e.target.closest('#btn-ch-pick');
+    if (pickBtn) {
+      if (S.menuOpen?.anchor === pickBtn) { closeMenu(); return; }
+      openMenu(pickBtn, S.chapters.map(c => ({
+        id:'ch:'+c.id, label:`${String(c.order).padStart(2,'0')} ${c.title}`,
+        r: c.id === S.curId ? '当前' : (c.beats.length ? `${c.beats.length} 条` : '空白'),
+        run: () => { S.curId = c.id; S.expandedBeatId = null; S.noteEditor = null; renderAll(); },
+      })));
+      return;
+    }
+
+    const moreBtn = e.target.closest('#btn-panel-more');
+    if (moreBtn) {
+      if (S.menuOpen?.anchor === moreBtn) { closeMenu(); return; }
+      const ch = curCh();
+      openMenu(moreBtn, [
+        { id:'manual-bt', label:'直接手动记一条节拍', run: () => { S.pane = 'rough'; ch.leaf = 'beats'; S.addingBeat = true; renderPanel(); requestAnimationFrame(() => document.getElementById('add-beat-in')?.focus()); } },
+        { id:'add-note', label:'在细纲上记一句作者注释', run: () => { S.pane = 'outline'; S.noteEditor = { mode:'new', scope:'chapter', anchorId:'chapter', anchorLabel:'', draftText:'' }; renderPanel(); requestAnimationFrame(() => document.getElementById('anote-ed')?.focus()); } },
+        { id:'view-brief', label:'查看发给写手的内容（写前简报）', run: () => { S.pane = 'outline'; S.briefOpen = true; renderPanel(); requestAnimationFrame(() => { const pb = document.getElementById('p-body'); pb.scrollTop = pb.scrollHeight; }); } },
+      ]);
+      return;
+    }
+
+    /* 作者注释触发：新建 / 编辑 / 删除 */
+    const openNoteBtn = e.target.closest('[data-open-note-scope]');
+    if (openNoteBtn) {
+      e.stopPropagation();
+      S.noteEditor = {
+        mode: 'new',
+        scope: openNoteBtn.dataset.openNoteScope,
+        anchorId: openNoteBtn.dataset.openNoteAnchor,
+        anchorLabel: openNoteBtn.dataset.openNoteLabel || '',
+        anchorBeatIds: openNoteBtn.dataset.openNoteBeats ? openNoteBtn.dataset.openNoteBeats.split(',').filter(Boolean) : [],
+        draftText: '',
+      };
+      renderPanel();
+      requestAnimationFrame(() => { const el = document.getElementById('anote-ed'); el?.focus(); el?.scrollIntoView({ block:'nearest' }); });
+      return;
+    }
+    const delNoteBtn = e.target.closest('[data-note-del]');
+    if (delNoteBtn) {
+      const ch = curCh();
+      ch.authorNotes = (ch.authorNotes || []).filter(n => n.id !== delNoteBtn.dataset.noteDel);
+      renderPanel();
+      toast('已删掉这条作者注释');
+      return;
+    }
+    const editNoteEl = e.target.closest('[data-note-edit]');
+    if (editNoteEl && !e.target.closest('[data-note-del]')) {
+      const ch = curCh();
+      const note = (ch.authorNotes || []).find(n => n.id === editNoteEl.dataset.noteEdit);
+      if (note) {
+        S.noteEditor = { mode:'edit', noteId:note.id, scope:note.scope, anchorId:note.anchorId, anchorLabel:note.anchorLabel, draftText:note.text };
+        renderPanel();
+        requestAnimationFrame(() => { const el = document.getElementById('anote-ed'); el?.focus(); el?.setSelectionRange(el.value.length, el.value.length); });
+      }
+      return;
+    }
+
+    /* 点击细纲中的某一条节拍 → 直跳节拍源头展开 */
+    const jumpBeat = e.target.closest('[data-jump-beat]');
+    if (jumpBeat) {
+      const ch = curCh();
+      S.pane = 'rough'; ch.leaf = 'beats'; S.expandedBeatId = jumpBeat.dataset.jumpBeat;
+      renderPanel();
+      return;
+    }
+
+    const actEl = e.target.closest('[data-act]');
+    if (actEl) {
+      const act = actEl.dataset.act, ch = curCh();
+      if (act === 'swap-to-draft') { ch.leaf = 'draft'; S.justSwapped = 'promote'; S.highlightQuote = null; renderPanel(); }
+      else if (act === 'swap-to-beats') { ch.leaf = 'beats'; S.justSwapped = 'promote'; S.highlightQuote = null; renderPanel(); }
+      else if (act === 'gen-beats') startBeatsJob();
+      else if (act === 'retry-beats') { S.forceError = false; startBeatsJob(); }
+      else if (act === 'go-outline') { S.pane = 'outline'; renderPanel(); syncDemoBar(); }
+      else if (act === 'go-write-rough') {
+        S.pane = 'rough'; ch.leaf = 'draft'; renderPanel(); syncDemoBar();
+        requestAnimationFrame(() => document.querySelector('[data-rough-ta]')?.focus());
+      }
+      else if (act === 'stop-job') stopJob(true);
+      else if (act === 'do-undo') {
+        const u = S.undoByCh[ch.id];
+        if (u) {
+          Object.assign(ch, { beats:u.snapshot.beats, avoid:u.snapshot.avoid, roles:u.snapshot.roles, lastBeatDraft:u.snapshot.lastBeatDraft, leaf:u.snapshot.leaf });
+          delete S.undoByCh[ch.id];
+          recordBeatDiff(ch, null, '', '已撤回上一次节拍改动，细纲已同步还原');
+          renderAll(); toast('已撤回到上一步');
+        }
+      }
+      else if (act === 'write-prose') toast('已将计算细纲、作者注释与写前简报交出，准备起草正文');
+      else if (act === 'toggle-brief') { S.briefOpen = !S.briefOpen; renderPanel(); }
+      else if (act === 'copy-brief') { navigator.clipboard?.writeText(composeBriefData(ch, computeOutline(ch)).plain).catch(() => {}); toast('已复制发给写手的完整写前简报'); }
+      else if (act === 'toggle-nomodel') { S.nomodelOpen = !S.nomodelOpen; renderPanel(); }
+      else if (act === 'connect-model') { S.modelConnected = true; S.nomodelOpen = false; renderPanel(); toast('已接入示例模型'); }
+      else if (act === 'manual-beats') { S.nomodelOpen = false; S.pane = 'rough'; ch.leaf = 'beats'; S.addingBeat = true; renderPanel(); requestAnimationFrame(() => document.getElementById('add-beat-in')?.focus()); }
+      else if (act === 'open-add-beat') { S.addingBeat = true; renderPanel(); requestAnimationFrame(() => document.getElementById('add-beat-in')?.focus()); }
+      else if (act === 'cancel-add-beat') { S.addingBeat = false; renderPanel(); }
+      else if (act === 'commit-add-beat') commitAddBeat();
+      else if (act === 'edit-want') { if (S.editingWant) { const ed = document.getElementById('want-ed'); if (ed?.value.trim()) S.readersWant = ed.value.trim(); } S.editingWant = !S.editingWant; renderPanel(); }
+      else if (act === 'dismiss-diff') { delete S.beatDiffByCh[ch.id]; renderPanel(); }
+      else if (act === 'save-note') saveNoteEditor();
+      else if (act === 'cancel-note') { S.noteEditor = null; renderPanel(); }
+      return;
+    }
+
+    const togBeat = e.target.closest('[data-toggle-bid]');
+    if (togBeat) { if (window.getSelection?.().toString().length > 0) return; S.expandedBeatId = S.expandedBeatId === togBeat.dataset.toggleBid ? null : togBeat.dataset.toggleBid; renderPanel(); return; }
+
+    const jq = e.target.closest('[data-jump-quote]');
+    if (jq) { const ch = curCh(); ch.leaf = 'draft'; S.pane = 'rough'; S.justSwapped = 'promote'; S.highlightQuote = jq.dataset.jumpQuote; renderPanel(); return; }
+
+    const eva = e.target.closest('[data-ev-act]');
+    if (eva) {
+      const ch = curCh(), b = ch.beats.find(x => x.id === eva.dataset.bid); if (!b) return;
+      const act = eva.dataset.evAct;
+      if (act === 'edit') { S.editingBeatId = b.id; renderPanel(); requestAnimationFrame(() => document.getElementById('ol-ed')?.focus()); }
+      else if (act === 'scene') {
+        const items = (ch.beatScenes || []).map(sc => ({
+          id: 'sc:' + sc.id,
+          label: sc.title,
+          r: b.sceneId === sc.id ? '当前' : sc.place,
+          run: () => {
+            b.sceneId = sc.id;
+            recordBeatDiff(ch, b.id, '换场', `已将「${b.text.slice(0,12)}」归入「${sc.title}」，细纲已当场重排`);
+            renderAll(); toast(`已归入「${sc.title}」，细纲已实时更新`);
+          },
+        }));
+        items.push({ sep:true }, {
+          id: 'sc:none',
+          label: '移出当前场（设为未归场）',
+          r: !b.sceneId ? '当前' : '',
+          run: () => {
+            b.sceneId = null;
+            recordBeatDiff(ch, b.id, '未归场', `已将「${b.text.slice(0,12)}」移出原场，细纲已同步更新`);
+            renderAll(); toast('已移为未归场，相关作者注释完好保留');
+          },
+        });
+        openMenu(eva, items);
+      }
+      else if (act === 'hub') {
+        b.hub = !b.hub; b.editedByUser = true;
+        recordBeatDiff(ch, b.id, b.hub ? '标重点' : '改重点', `已更新节拍重点，细纲已同步`);
+        renderAll();
+      }
+      else if (act === 'prose') {
+        if (b.written && ch.prose.length) {
+          const p = document.querySelector('#prose-wrap p:nth-child(4)') || document.querySelector('#prose-wrap p');
+          if (p) { p.scrollIntoView({ behavior:'smooth', block:'center' }); p.classList.remove('prose-flash'); void p.offsetWidth; p.classList.add('prose-flash'); }
+        } else { b.written = !b.written; renderAll(); }
+      } else if (act === 'del') {
+        const snap = { beats: JSON.parse(JSON.stringify(ch.beats)), avoid:[...ch.avoid], roles:[...ch.roles], lastBeatDraft:ch.lastBeatDraft, leaf:ch.leaf };
+        const txt = b.text.slice(0, 14);
+        ch.beats = ch.beats.filter(x => x.id !== b.id);
+        S.expandedBeatId = null;
+        S.undoByCh[ch.id] = { label:'已收起 1 条节拍', snapshot:snap };
+        recordBeatDiff(ch, null, '', `已收起「${txt}」，细纲已即时同步，作者注释不受影响`);
+        renderAll();
+      }
+      return;
+    }
+
+    const op = e.target.closest('[data-open-person]'); if (op) { S.pane = 'people'; renderPanel(); return; }
+    const om = e.target.closest('[data-open-mark]'); if (om) { S.pane = om.dataset.openMark === 'sec' ? 'people' : 'seeds'; renderPanel(); return; }
+    const sp = e.target.closest('[data-spot-person]'); if (sp) { const ch = curCh(); S.pane = 'rough'; ch.leaf = 'beats'; S.spotlightPerson = sp.dataset.spotPerson; renderPanel(); return; }
+  });
+
+  /* 输入与键盘 */
+  document.addEventListener('input', e => {
+    if (e.target.matches('[data-rough-ta]')) {
+      const ch = curCh(); ch.draft = e.target.value; S.highlightQuote = null;
+      const bg = e.target.parentElement.querySelector('.ol-ta-bg'); if (bg) bg.innerHTML = esc(ch.draft) + '\n';
+      e.target.style.height = 'auto'; e.target.style.height = Math.max(190, e.target.scrollHeight) + 'px';
+      if (S.pane === 'rough') {
+        document.getElementById('p-dock').innerHTML = renderRoughDock(ch);
+        const guideEl = document.querySelector('.first-guide');
+        if (guideEl) guideEl.outerHTML = renderFirstGuide('rough', ch);
+      }
+      syncDemoBar();
+    } else if (e.target.id === 'anote-ed') {
+      if (S.noteEditor) S.noteEditor.draftText = e.target.value;
+      autoResizeNoteEditor();
+      // 实时检测保密词，输入时即可在标题旁亮出“不发给写手”标记
+      const hd = e.target.closest('.anote-slip')?.querySelector('.anote-hd');
+      if (hd) {
+        const hits = detectForbiddenInNote(curCh(), e.target.value);
+        let badge = hd.querySelector('.an-nowriter');
+        if (hits.length) {
+          if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'an-nowriter';
+            badge.innerHTML = '<svg class="ic"><use href="#i-eye-off"/></svg>不发给写手';
+            hd.querySelector('b')?.insertAdjacentElement('afterend', badge);
+          }
+          badge.title = `含本章对写手保密的词（${hits.join('、')}），不会放进发给写手的简报`;
+        } else {
+          badge?.remove();
+        }
+      }
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('[data-rough-ta]') && (e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (curCh().draft.trim()) startBeatsJob(); return; }
+    if (e.target.id === 'ol-ed') {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitBeatEdit(e.target.dataset.editBid, e.target.value); }
+      else if (e.key === 'Escape') { S.editingBeatId = null; renderPanel(); }
+      return;
+    }
+    if (e.target.id === 'anote-ed') {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNoteEditor(); }
+      else if (e.key === 'Escape') { S.noteEditor = null; renderPanel(); }
+      return;
+    }
+    if (e.target.id === 'add-beat-in') {
+      if (e.key === 'Enter') { e.preventDefault(); commitAddBeat(); }
+      else if (e.key === 'Escape') { S.addingBeat = false; renderPanel(); }
+      return;
+    }
+    if (e.key === 'Escape' && S.menuOpen) closeMenu();
+  });
+
+  document.addEventListener('focusout', e => {
+    if (e.target.id === 'ol-ed') { const bid = e.target.dataset.editBid, val = e.target.value; setTimeout(() => { if (S.editingBeatId === bid) commitBeatEdit(bid, val); }, 0); }
+  });
+
+  function commitBeatEdit(bid, val) {
+    const ch = curCh(), b = ch.beats.find(x => x.id === bid), next = val.trim();
+    if (b && next && next !== b.text) {
+      b.text = next; b.editedByUser = true; b.justRevised = true;
+      recordBeatDiff(ch, b.id, '刚改', `已改「${next.slice(0, 14)}」，细纲已当场同步`);
+      toast('已改好这条节拍，细纲已同步更新');
+    }
+    S.editingBeatId = null; renderAll();
+  }
+  function commitAddBeat() {
+    const val = document.getElementById('add-beat-in')?.value.trim();
+    if (!val) { S.addingBeat = false; renderPanel(); return; }
+    const ch = curCh(), bt = buildBeat(val, ch.beats[ch.beats.length-1]?.id || null, false);
+    bt.editedByUser = true; bt.isNew = false; ch.beats.push(bt);
+    recordBeatDiff(ch, bt.id, '刚增', `已新增「${bt.text.slice(0, 14)}」，细纲已同步`);
+    S.addingBeat = false; renderAll();
+  }
+
+  /* ===== 拖宽右面板（300–420px） ===== */
+  document.getElementById('psash').addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const sash = e.currentTarget; sash.classList.add('on'); document.body.classList.add('dragging-sash');
+    const startX = e.clientX, startW = S.pw;
+    const onMove = ev => { applyPanelWidth(startW - (ev.clientX - startX)); };
+    const onUp = () => { sash.classList.remove('on'); document.body.classList.remove('dragging-sash'); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp);
+  });
+
+  // 初始化：亮色默认，首次全空
+  loadScenario('first-empty');
+  applyPanelWidth(368);
+})();
+</script>
+</body>
+</html>
