@@ -634,6 +634,95 @@
     }
 }
 
+/*
+ * 画在正文原处的 AI 改稿（`editor/inline-draft.ts`）。只有新写的字铺底色，换掉的退成划线的浅字：一行里只有一种颜色抢眼，顺着新字能一路读下去。
+ * 字号、行高都不改，换行以外不挪正文。
+ */
+.nb-markdown .nb-inline-draft-added,
+.nb-markdown .nb-inline-draft-removed {
+    border-radius: var(--radius-inline, 3px);
+    text-decoration: none;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+.nb-markdown .nb-inline-draft-added {
+    outline: none;
+    background: var(--diff-add-bg);
+}
+
+.nb-markdown .nb-inline-draft-removed {
+    color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+    text-decoration: line-through 1px;
+}
+
+/* 这一处不要：旧字照常，新字退成划线的浅字，还能点回来。 */
+.nb-markdown .nb-inline-draft-added[data-accepted="false"] {
+    background: transparent;
+    color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+    text-decoration: line-through 1px;
+}
+
+.nb-markdown .nb-inline-draft-removed[data-accepted="false"] {
+    color: inherit;
+    text-decoration: none;
+}
+
+.nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-removed)[title] {
+    cursor: pointer;
+}
+
+/* 只深一点，不描边：选完字指针多半就停在这句上，描边看着像已经点了它。 */
+.nb-markdown .nb-inline-draft-added[title][data-accepted="true"]:hover {
+    background: color-mix(in srgb, var(--status-success) 12%, var(--diff-add-bg));
+}
+
+.nb-markdown :is(.nb-inline-draft-removed[data-accepted="true"], .nb-inline-draft-added[data-accepted="false"])[title]:hover {
+    color: var(--text-muted);
+}
+
+.nb-markdown .nb-inline-draft-added:not(:empty):focus-visible,
+.nb-markdown .nb-inline-draft-added:empty:focus-visible + .nb-inline-draft-removed {
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 55%, transparent);
+}
+
+/* 只看新稿：划掉的都藏起来，底色也不铺，读着就是收下以后的样子。 */
+.nb-markdown .nb-inline-draft-removed[data-plain][data-accepted="true"],
+.nb-markdown .nb-inline-draft-added[data-plain][data-accepted="false"] {
+    display: none;
+}
+
+.nb-markdown .nb-inline-draft-added[data-plain] {
+    background: transparent;
+}
+
+/* 新加的几段照正文的段落排，外面这层不占盒子。 */
+.nb-markdown .nb-inline-draft-paragraphs {
+    display: contents;
+}
+
+/* 写到哪了：一条不占宽的竖线，跟着最后一个字走。 */
+.nb-markdown .nb-inline-draft-caret {
+    display: inline-block;
+    width: 0;
+    height: 1.1em;
+    box-shadow: 1px 0 0 1px var(--accent-main);
+    vertical-align: -0.18em;
+}
+
+.nb-markdown .nb-inline-draft-fresh[data-age="1"] {
+    opacity: 0.45;
+}
+
+.nb-markdown .nb-inline-draft-fresh[data-age="2"] {
+    opacity: 0.7;
+}
+
+.nb-markdown .nb-inline-draft-fresh[data-age="3"] {
+    opacity: 0.88;
+}
+
 /* 刚收下的 AI 改稿（`editor/inline-draft.ts`）：新写进去的字亮一下再淡掉。减弱动效时时长是零，不亮。 */
 .nb-markdown .nb-inline-draft-accepted {
     border-radius: var(--radius-inline, 3px);

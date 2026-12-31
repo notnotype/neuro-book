@@ -751,6 +751,7 @@
         "lostFormat": "This view has blocks that cannot be written back as Markdown; only their text was kept (the formatting is lost)"
     },
     "menus": {
+        "inlineDraftLost": "This passage changed, so the unfinished rewrite could not be put back",
         "blockType": "Block Type",
         "toolbar": "Formatting",
         "more": "More Actions",

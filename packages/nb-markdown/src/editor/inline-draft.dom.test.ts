@@ -1,11 +1,10 @@
-/** 正文里的 AI 改稿（docs/specs/workbench/inline-ai.md 输出 3 到 9）：真实语言与真实 Tiptap，断言交给宿主画的稿、写进去的文档与撤销。 */
+/** 正文里的 AI 改稿（docs/specs/workbench/inline-ai.md 输出 3 到 9）：真实语言与真实 Tiptap，断言画在正文里的稿、写进去的文档与撤销。 */
 import {Editor} from "@tiptap/core";
 import {TextSelection} from "@tiptap/pm/state";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {codecFor, defaultMarkdownLanguage} from "../language";
-import {applyInlineDraft, closeInlineDraft, decideInlineDraft, inlineDraft, inlineDraftSource, MarkdownInlineDraft, openInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
-import type {InlineDraftPart} from "./inline-draft";
+import {applyInlineDraft, closeInlineDraft, decideInlineDraft, findInlineDraftPlace, inlineDraft, inlineDraftPlace, inlineDraftSource, MarkdownInlineDraft, openInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
 
 const editors: Editor[] = [];
 afterEach(() => {
@@ -23,10 +22,19 @@ function open(markdown: string): Editor {
     editor.view.dispatch(editor.state.tr.replaceWith(0, editor.state.doc.content.size, codecFor(editor.schema, language).read(markdown).doc.content).setMeta("addToHistory", false));
     return editor;
 }
-/** 宿主要画的稿，一段一行：没改的字照写，改动写成 `[换掉的→换上的]`，保留原文的前面加 `!`，心声用 `*` 包着。 */
-const lines = (editor: Editor): string[] => {
-    const say = (parts: readonly InlineDraftPart[]): string => parts.map((part) => (part.emphasis ? `*${part.text}*` : part.text)).join("");
-    return inlineDraft(editor.state)!.lines.map((line) => line.map((run) => (run.hunk === null ? say(run.parts) : `${run.accepted ? "" : "!"}[${say(run.removed)}→${say(run.added)}]`)).join(""));
+/** 交给宿主画的新稿，一段一行，心声用 `*` 包着。 */
+const lines = (editor: Editor): string[] => inlineDraft(editor.state)!.lines.map((line) => line.map((part) => (part.emphasis ? `*${part.text}*` : part.text)).join(""));
+/** 正文里看得见的字，一段一行：换上的字写成 `+字+`，划掉的写成 `-字-`，不收的前面加 `!`；光标处的竖线是 `|`。 */
+const page = (editor: Editor): string[] => {
+    const say = (node: Node): string => {
+        if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+        const element = node as HTMLElement;
+        if (element.classList.contains("nb-inline-draft-caret")) return "|";
+        const inner = [...element.childNodes].map(say).join("");
+        const sign = element.tagName === "INS" ? "+" : element.tagName === "DEL" ? "-" : "";
+        return sign === "" || inner === "" ? inner : `${element.dataset.accepted === "false" ? "!" : ""}${sign}${inner}${sign}`;
+    };
+    return [...editor.view.dom.querySelectorAll("p")].map(say);
 };
 const paragraphs = (editor: Editor): string[] => {
     const out: string[] = [];
@@ -65,32 +73,35 @@ const rewrite = (editor: Editor): void => {
 };
 
 describe("改写选中的一段", () => {
-    it("没收下之前正文一个元素都不多：只有选中的字亮着；稿来的时候逐段给宿主，齐了给出对照", () => {
+    it("稿在原处一个个出字：没变的字不动，后面的原文留着，稿回到原文上才把换掉的划掉；文档一直没变", () => {
         const editor = open(STORY);
         const before = editor.state.doc;
+        const body = editor.view.dom.innerHTML;
         select(editor, "他只停了两秒，便上前。“包起来。”他语气平板。");
-        const text = editor.view.dom.textContent;
-        const untouched = (): void => {
-            expect(drawn(editor, ".nb-markdown-held-selection").join("")).toBe("他只停了两秒，便上前。“包起来。”他语气平板。");
-            expect(editor.view.dom.textContent).toBe(text);
-            expect(editor.view.dom.children).toHaveLength(3);
-        };
         openInlineDraft(editor);
-        untouched();
-        expect(lines(editor)).toEqual([]);
-        streamInlineDraft(editor, "他才停");
-        streamInlineDraft(editor, "他才停了半拍\n\n*别看我");
-        untouched();
-        expect(lines(editor)).toEqual(["他才停了半拍", "*别看我"]);
+        expect(drawn(editor, ".nb-markdown-held-selection").join("")).toBe("他只停了两秒，便上前。“包起来。”他语气平板。");
+        streamInlineDraft(editor, "他才停了半");
+        expect(page(editor)[1]).toBe("他+才停了半|+只停了两秒，便上前。“包起来。”他语气平板。");
+        expect(drawn(editor, ".nb-markdown-held-selection").join("")).toBe("只停了两秒，便上前。“包起来。”他语气平板。");
+        streamInlineDraft(editor, "他才停了半拍，便上前");
+        expect(page(editor)[1]).toBe("他+才停了半拍+-只停了两秒-，便上前|。“包起来。”他语气平板。");
         reviewInlineDraft(editor, DRAFT);
-        untouched();
-        expect(lines(editor)).toEqual(["他[只停了两秒→才停了半拍]，便上前。“包起来。”他[语气平板→垂眼核对钞票]。"]);
-        const {from, to} = inlineDraft(editor.state)!;
-        expect(editor.state.doc.textBetween(from, to)).toBe("他只停了两秒，便上前。“包起来。”他语气平板。");
+        expect(page(editor)).toEqual(["雨停了。", "他+才停了半拍+-只停了两秒-，便上前。“包起来。”他+垂眼核对钞票+-语气平板-。", "门关上了。"]);
+        expect(drawn(editor, ".nb-markdown-held-selection")).toEqual([]);
         expect(editor.state.doc.eq(before)).toBe(true);
         closeInlineDraft(editor);
         expect(inlineDraft(editor.state)).toBeNull();
-        expect(drawn(editor, ".nb-markdown-held-selection")).toEqual([]);
+        expect(editor.view.dom.innerHTML).toBe(body);
+    });
+
+    it("新加的段画成正文里的一段，写着的时候竖线跟在末尾", () => {
+        const editor = open(STORY);
+        select(editor, "门关上了。");
+        openInlineDraft(editor);
+        streamInlineDraft(editor, "门关上了。\n灯灭");
+        expect(page(editor)).toEqual(["雨停了。", "他只停了两秒，便上前。“包起来。”他语气平板。", "门关上了。", "+灯灭|+"]);
+        reviewInlineDraft(editor, "门关上了。\n灯灭了。");
+        expect(page(editor).at(-1)).toBe("+灯灭了。+");
     });
 
     it("收下是撤销里单独的一步：前面打的字、后面打的字都不跟着退", () => {
@@ -113,7 +124,7 @@ describe("改写选中的一段", () => {
         const editor = open(STORY);
         rewrite(editor);
         decideInlineDraft(editor, 0, false);
-        expect(lines(editor)).toEqual(["他![只停了两秒→才停了半拍]，便上前。“包起来。”他[语气平板→垂眼核对钞票]。"]);
+        expect(page(editor)[1]).toBe("他!+才停了半拍+!-只停了两秒-，便上前。“包起来。”他+垂眼核对钞票+-语气平板-。");
         expect(inlineDraft(editor.state)!.hunks).toEqual([{id: 0, accepted: false}, {id: 1, accepted: true}]);
         decideInlineDraft(editor, 1, false);
         const before = editor.state.doc;
@@ -146,16 +157,26 @@ describe("改写选中的一段", () => {
         openInlineDraft(editor);
         expect(inlineDraftSource(editor.state, {before: 100, after: 100})).toEqual({selection: "第一段想着。\n第二段。", before: "雨停了。", after: "门关上了。"});
         reviewInlineDraft(editor, "第一段想着，改了。\n第二段。\n第三段。");
-        expect(lines(editor)).toEqual(["第一段*想着*[→，改了]。", "第二段。", "[→第三段。]"]);
+        expect(page(editor)).toEqual(["雨停了。", "第一段想着+，改了+。", "第二段。", "+第三段。+", "门关上了。"]);
         applyInlineDraft(editor);
         expect(paragraphs(editor)).toEqual(["雨停了。", "第一段想着，改了。", "第二段。", "第三段。", "门关上了。"]);
         expect(drawn(editor, "em")).toEqual(["想着"]);
         select(editor, "第一段", "第三段。");
         openInlineDraft(editor);
         reviewInlineDraft(editor, "第一段想着，改了。");
-        expect(lines(editor)).toEqual(["第一段*想着*，改了。", "[第二段。→]", "[第三段。→]"]);
+        expect(page(editor)).toEqual(["雨停了。", "第一段想着，改了。", "-第二段。-", "-第三段。-", "门关上了。"]);
         applyInlineDraft(editor);
         expect(paragraphs(editor)).toEqual(["雨停了。", "第一段想着，改了。", "门关上了。"]);
+    });
+
+    it("停在半截的稿：没写到的原文照留，收下不会把它删掉", () => {
+        const editor = open(STORY);
+        select(editor, "他只停了两秒，便上前。“包起来。”他语气平板。");
+        openInlineDraft(editor);
+        expect(reviewInlineDraft(editor, "他才停了半拍，便上前", {cut: true})).toBe(true);
+        expect(page(editor)[1]).toBe("他+才停了半拍+-只停了两秒-，便上前。“包起来。”他语气平板。");
+        applyInlineDraft(editor);
+        expect(paragraphs(editor)[1]).toBe("他才停了半拍，便上前。“包起来。”他语气平板。");
     });
 
     it("稿与原文一字不差时没有可收的", () => {
@@ -176,7 +197,7 @@ describe("草稿开着时改正文", () => {
         cursorAfter(editor, "雨停了");
         type(editor, "又下");
         expect(paragraphs(editor)[0]).toBe("雨停了又下。");
-        expect(drawn(editor, ".nb-markdown-held-selection").join("")).toBe("他只停了两秒，便上前。“包起来。”他语气平板。");
+        expect(page(editor)[1]).toContain("+垂眼核对钞票+-语气平板-");
         applyInlineDraft(editor);
         expect(paragraphs(editor)).toEqual(["雨停了又下。", DRAFT, "门关上了。"]);
     });
@@ -189,6 +210,27 @@ describe("草稿开着时改正文", () => {
         expect(paragraphs(editor)[1]).toContain("三秒");
         expect(inlineDraft(editor.state)).toBeNull();
         expect(applyInlineDraft(editor)).toBe(false);
+    });
+});
+
+describe("换走再回来", () => {
+    it("前面多了字，原文只有一处一样时找得到；改过了、有两处一样时找不到", () => {
+        const editor = open(STORY);
+        select(editor, "语气平板");
+        openInlineDraft(editor);
+        const place = inlineDraftPlace(editor.state)!;
+        closeInlineDraft(editor);
+        expect(findInlineDraftPlace(editor.state.doc, place)).toEqual({from: place.from, to: place.to});
+        cursorAfter(editor, "雨停了");
+        type(editor, "又下");
+        const at = findInlineDraftPlace(editor.state.doc, place)!;
+        expect(editor.state.doc.textBetween(at.from, at.to)).toBe("语气平板");
+        expect(openInlineDraft(editor, {at})).toBe(true);
+        closeInlineDraft(editor);
+        cursorAfter(editor, "门关上了");
+        type(editor, "，语气平板");
+        expect(findInlineDraftPlace(editor.state.doc, place)).toBeNull();
+        expect(findInlineDraftPlace(open("雨停了。\n").state.doc, place)).toBeNull();
     });
 });
 

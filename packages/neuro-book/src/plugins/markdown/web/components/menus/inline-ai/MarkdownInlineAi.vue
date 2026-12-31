@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 选区菜单与改写框那一块浮层，连同刚采纳后的撤回条（同名 .md）。 */
+/** 选区菜单与改写框那一块浮层，连同刚收下后的撤回条、滚开后的提醒（同名 .md）。 */
 import type {Editor} from "@tiptap/core";
 import {computed, nextTick, onBeforeUnmount, ref, toRef, useTemplateRef, watch} from "vue";
 
@@ -13,6 +13,8 @@ import type zhCN from "../../../../locales/zh-CN.json";
 import MarkdownFloat from "../float/MarkdownFloat.vue";
 import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./entries";
 import type {InlineAiAction} from "./entries";
+import MarkdownAiAway from "./MarkdownAiAway.vue";
+import MarkdownAiBar from "./MarkdownAiBar.vue";
 import MarkdownAiPrompt from "./MarkdownAiPrompt.vue";
 import MarkdownAiReview from "./MarkdownAiReview.vue";
 import MarkdownAiUndo from "./MarkdownAiUndo.vue";
@@ -49,8 +51,13 @@ defineSlots<{menu?: (props: {room: number}) => unknown}>();
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 
-const session = createInlineAiSession({editor: () => props.editor, service: props.service, chapter: toRef(props, "chapter")});
-const {phase, task, beat, instruction, failure, tooLong, view, applied, current, version, versions} = session;
+const session = createInlineAiSession({
+    editor: () => props.editor,
+    service: props.service,
+    chapter: toRef(props, "chapter"),
+    labels: () => ({keepOriginal: text("ai.hunkReject"), takeChange: text("ai.hunkAccept")}),
+});
+const {phase, task, beat, instruction, refinement, asking, failure, tooLong, view, applied, current, opened, resumed, version, versions} = session;
 /** 改写框里的预设清单开着没有。 */
 const presetsOpen = ref(false);
 
@@ -59,37 +66,53 @@ const presetsOpen = ref(false);
  * 只认这些输入，不比较滚动值：正文变了时浏览器自己也会挪 `scrollTop`。
  */
 let origin: number | null = null;
-/** 正在把稿写进正文：草稿随写入收掉，收尾时靠它分辨是写了还是不要了。 */
-let accepting = false;
+/** 正在把稿写进正文，或把它存起来换到别的文档：草稿随之收掉，收尾时靠它分辨是不是不要了。 */
+let keeping = false;
+/** 贴着的那一段滚出了视野。 */
+const away = ref(false);
 const active = computed(() => phase.value !== "idle");
 watch(active, (now) => {
     presetsOpen.value = false;
     origin = null;
     emit("active", now);
-    if (!now) emit("done", accepting);
+    if (!now) emit("done", keeping);
 }, {flush: "sync"});
 watch(() => applied.value !== null, (now) => emit("undoable", now), {flush: "sync"});
 const PAGING_KEYS = new Set(["PageUp", "PageDown", "Home", "End"]);
 watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanup) => {
     if (scroller === null) return;
-    const keep = (): void => void (origin = null);
+    const keep = (): void => {
+        origin = null;
+        chasing = false;
+    };
     // 点在内容上不算；点在滚动容器自己身上只有滚动条那一条算。
     const onPointerDown = (event: PointerEvent): void => {
         if (event.target === scroller && event.offsetX >= scroller.clientWidth) keep();
     };
     const onKeyDown = (event: KeyboardEvent): void => {
         if (PAGING_KEYS.has(event.key) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) keep();
-        // 焦点被点回正文时 Escape 也先退改写框。
-        else if (event.key === "Escape") onCardKeydown(event);
+        // 焦点被点回正文时，Escape 先回到改写框：这一下多半不是要丢掉稿子。
+        else if (event.key === "Escape" && !event.isComposing) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (phase.value === "streaming") session.stop();
+            else toCard();
+        }
     };
     scroller.addEventListener("wheel", keep, {passive: true});
     scroller.addEventListener("touchmove", keep, {passive: true});
     scroller.addEventListener("pointerdown", onPointerDown);
+    scroller.addEventListener("mousedown", onPaperPress, {capture: true});
+    scroller.addEventListener("click", onPaperClick);
+    scroller.addEventListener("keydown", onHunkKeydown, {capture: true});
     scroller.addEventListener("keydown", onKeyDown);
     onCleanup(() => {
         scroller.removeEventListener("wheel", keep);
         scroller.removeEventListener("touchmove", keep);
         scroller.removeEventListener("pointerdown", onPointerDown);
+        scroller.removeEventListener("mousedown", onPaperPress, {capture: true});
+        scroller.removeEventListener("click", onPaperClick);
+        scroller.removeEventListener("keydown", onHunkKeydown, {capture: true});
         scroller.removeEventListener("keydown", onKeyDown);
     });
 }, {flush: "sync"});
@@ -97,19 +120,93 @@ const kind = computed(() => (task.value === "rewrite" ? "rewrite" as const : "in
 const accepted = computed(() => view.value?.hunks.filter((hunk) => hunk.accepted).length ?? 0);
 const length = computed(() => [...(current.value?.text ?? "").replace(/\s+/gu, "")].length);
 
-// 换文档、变只读、改成纯手搓：这一次作废。控件在存下编辑状态之前已经收掉草稿，这里再收一次不改什么。
-watch(() => [props.binding, props.enabled] as const, () => {
+/** 改稿画在正文里的一处改动；不在对照时没有取舍可改。 */
+const hunkOf = (event: Event): HTMLElement | null => (phase.value === "review" && event.target instanceof Element ? event.target.closest<HTMLElement>("[data-draft-hunk]") : null);
+function toggle(element: HTMLElement): void {
+    session.decide(Number(element.dataset.draftHunk), element.dataset.accepted !== "true");
+}
+/** 按在一处改动上是在改取舍，不挪光标、不夺改写框的焦点。 */
+function onPaperPress(event: MouseEvent): void {
+    if (event.button === 0 && hunkOf(event) !== null) event.preventDefault();
+}
+function onPaperClick(event: MouseEvent): void {
+    // 稿正在打字：点一下就不等了。
+    if (phase.value === "streaming") session.rush();
+    const element = hunkOf(event);
+    if (element !== null) toggle(element);
+}
+function onHunkKeydown(event: KeyboardEvent): void {
+    const element = event.key === "Enter" || event.key === " " ? hunkOf(event) : null;
+    if (element === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    toggle(element);
+    // 改了取舍这一处会重画一遍，焦点还给它。
+    props.editor?.view.dom.querySelector<HTMLElement>(`[role="checkbox"][data-draft-hunk="${element.dataset.draftHunk!}"]`)?.focus({preventScroll: true});
+}
+
+/** 编辑器里此刻这份文档的地址。换文档时几个属性不是同时变的，等都换完了才更新。 */
+let here = props.address;
+watch(() => [props.binding, props.address] as const, () => void (here = props.address), {flush: "post"});
+/** 换到别的文档之前存下没定的一份，回来再接上。要在编辑器还是这份文档时调。 */
+function park(): void {
+    if (here === null) return;
+    keeping = true;
+    session.park(here);
+    keeping = false;
+}
+// 换文档：控件换编辑状态之前已经调过 `park`；只是藏起来时没有，在这里补。变只读、改成纯手搓：这一次作废。
+watch(() => [props.binding, props.enabled] as const, ([binding], [before, enabled]) => {
+    if (binding !== before && enabled) park();
     session.close();
     session.dismissUndo();
 }, {flush: "sync"});
+// 等这一轮的属性都换完再接：编辑器、滚动容器与绑定不是同时到的。
+watch(() => [props.binding, props.address, props.enabled, props.editor, props.scroller] as const, ([binding, address, enabled, editor, scroller]) => {
+    if (binding === null || address === null || !enabled || editor === null || scroller === null) return;
+    if (session.resume(address) === "lost") props.menus.notify("inlineDraftLost");
+}, {flush: "post", immediate: true});
 onBeforeUnmount(() => session.close());
 
+const float = useTemplateRef<InstanceType<typeof MarkdownFloat>>("float");
 const promptCard = useTemplateRef<InstanceType<typeof MarkdownAiPrompt>>("promptCard");
+const bar = useTemplateRef<InstanceType<typeof MarkdownAiBar>>("bar");
+/** 回到改写框：滚开了就滚回来，焦点放进去。 */
+function toCard(): void {
+    float.value?.reveal();
+    (promptCard.value ?? bar.value)?.focus();
+}
+
+/**
+ * 稿子写到框下面、底缘下面去了：稿面跟着往下走，一帧走剩下的一小截，看着是滑过去的。作者自己滚过就不跟（`keep`），这一版写完也不再动。
+ */
+let chasing = true;
+let chase: number | null = null;
+watch(phase, (now) => {
+    if (now === "streaming") chasing = true;
+}, {flush: "sync"});
+watch(() => (phase.value === "streaming" && kind.value === "rewrite" ? view.value : null), (now) => {
+    if (now !== null && now.text !== "" && chasing) chase ??= requestAnimationFrame(follow);
+}, {flush: "post"});
+function follow(): void {
+    chase = null;
+    const {scroller, editor} = props;
+    const caret = editor?.view.dom.querySelector(".nb-inline-draft-caret");
+    if (scroller === null || caret == null || !chasing) return;
+    const rest = float.value?.hiddenBelow(caret.getBoundingClientRect().bottom) ?? 0;
+    if (rest < 1) return;
+    origin ??= scroller.scrollTop;
+    scroller.scrollTop += Math.max(1, rest * 0.18);
+    chase = requestAnimationFrame(follow);
+}
+onBeforeUnmount(() => {
+    if (chase !== null) cancelAnimationFrame(chase);
+});
 
 const mode = computed(() => (active.value ? "card" as const : props.menuOpen ? "menu" as const : null));
 const target = computed(() => (view.value === null ? null : {from: view.value.from, to: view.value.to}));
 /** 改写框此刻是哪一副样子：变了就从现在的大小变形过去。边写边长、打字折行不在里面，当即到位。 */
-const face = computed(() => [phase.value, presetsOpen.value, failure.value, version.value].join());
+const face = computed(() => [phase.value, presetsOpen.value, failure.value, version.value, versions.value].join());
 
 /**
  * 同步聚焦：退回选区菜单的那一刻菜单要认得出焦点已在正文，两块才是同一块在变形。编辑器自带的 `focus` 命令晚一帧，中间会先收起再出现。
@@ -134,9 +231,9 @@ function cancel(): void {
 }
 function accept(): void {
     const inserted = task.value !== "rewrite";
-    accepting = true;
+    keeping = true;
     const wrote = session.accept();
-    accepting = false;
+    keeping = false;
     if (!wrote) return;
     focusBody();
     // 新稿的末尾可能在视野外：露出来，已经看得见时不动。
@@ -162,21 +259,33 @@ function onCardKeydown(event: KeyboardEvent): void {
             promptCard.value?.focus();
         } else if (phase.value === "streaming") session.stop();
         else cancel();
-    } else if (props.menus.keyMatches(INLINE_AI_KEY, event)) promptCard.value?.focus();
+    } else if (props.menus.keyMatches(INLINE_AI_KEY, event)) toCard();
     else return;
     event.preventDefault();
     event.stopPropagation();
 }
 
 defineExpose({
-    /** 开一份草稿；已经开着时把焦点放回输入框，不丢写了一半的要求。开不了返回 false。 */
+    /**
+     * 开一份草稿。已经有一份时不另开，回到它的框里：作者接着打的字不能落进正文。只有还在写要求、又选了别的字时换过去，写了一半的话带着走。
+     * 开不了返回 false。
+     */
     open: (request: OpenInline): boolean => {
         if (!props.enabled) return false;
-        if (phase.value === "prompt" && request.start !== true) {
-            promptCard.value?.focus();
+        if (phase.value === "idle") return session.open(request);
+        const selection = props.editor?.state.selection;
+        const elsewhere = selection !== undefined && !selection.empty && (selection.from !== view.value?.from || selection.to !== view.value?.to);
+        if (phase.value !== "prompt" || request.task !== "rewrite" || !elsewhere) {
+            toCard();
             return true;
         }
-        return phase.value === "idle" && session.open(request);
+        const switched = session.open({...request, instruction: request.instruction ?? instruction.value});
+        if (switched) void nextTick(toCard);
+        return switched;
+    },
+    /** 见 `park`。 */
+    park: () => {
+        if (props.enabled) park();
     },
     /** 选区菜单里点了一项。 */
     act: (action: InlineAiAction): void => {
@@ -189,7 +298,7 @@ defineExpose({
 </script>
 
 <template>
-    <MarkdownFloat :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :face="face" @reveal="onReveal">
+    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :face="face" :opened="opened" @reveal="onReveal" @away="(now) => { away = now; }">
         <template #menu="{room}"><slot name="menu" :room="room" /></template>
         <template #card>
             <div class="markdown-inline-ai__card" @keydown="onCardKeydown">
@@ -202,39 +311,48 @@ defineExpose({
                     :beat="beat?.text ?? null"
                     :failure="failure"
                     :too-long="tooLong"
+                    :quiet="resumed"
                     @submit="session.generate()"
                     @cancel="cancel"
                     @settings="openSettings"
                 />
-                <MarkdownAiReview
-                    v-else
-                    :kind="kind"
-                    :streaming="phase === 'streaming'"
-                    :request="beat?.text ?? instruction"
-                    :lines="view?.lines ?? []"
-                    :prose="view?.prose ?? false"
-                    :version="version"
-                    :versions="versions"
-                    :accepted="accepted"
-                    :total="view?.hunks.length ?? 0"
-                    :length="length"
-                    :cut="current?.cut ?? false"
-                    :failure="failure"
-                    @stop="session.stop()"
-                    @accept="accept"
-                    @reject="cancel"
-                    @again="session.generate()"
-                    @refine="session.generate"
-                    @step="session.step"
-                    @decide="session.decide"
-                    @settings="openSettings"
-                />
+                <template v-else>
+                    <MarkdownAiReview v-if="kind === 'insert'" :streaming="phase === 'streaming'" :lines="view?.lines ?? []" :prose="view?.prose ?? false" :version="version" />
+                    <MarkdownAiBar
+                        ref="bar"
+                        v-model:refinement="refinement"
+                        :kind="kind"
+                        :streaming="phase === 'streaming'"
+                        :request="asking || (beat?.text ?? '')"
+                        :version="version"
+                        :versions="versions"
+                        :accepted="accepted"
+                        :total="view?.hunks.length ?? 0"
+                        :length="length"
+                        :plain="view?.plain ?? false"
+                        :cut="current?.cut ?? false"
+                        :failure="failure"
+                        :quiet="resumed"
+                        @stop="session.stop()"
+                        @rush="session.rush()"
+                        @accept="accept"
+                        @reject="cancel"
+                        @again="session.generate()"
+                        @refine="session.generate(refinement)"
+                        @step="session.step"
+                        @plain="session.setPlain"
+                        @settings="openSettings"
+                    />
+                </template>
             </div>
         </template>
     </MarkdownFloat>
     <Transition name="markdown-inline-ai-float">
         <div v-if="applied !== null" class="markdown-inline-ai__undo">
             <MarkdownAiUndo :kind="applied === 'rewrite' ? 'rewrite' : 'insert'" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @close="session.dismissUndo()" @hold="session.holdUndo" />
+        </div>
+        <div v-else-if="away && phase !== 'idle'" class="markdown-inline-ai__undo">
+            <MarkdownAiAway :phase="phase" @back="toCard" />
         </div>
     </Transition>
 </template>

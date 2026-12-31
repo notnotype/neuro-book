@@ -90,3 +90,12 @@ export function cardTop(anchor: Anchor, area: Area, side: Side, height: number):
     const top = side === "above" ? Math.max(EDGE_BLOCK, anchor.top - CARD_GAP - height) : Math.min(area.height - EDGE_BLOCK - height, anchor.bottom + CARD_GAP);
     return Math.round(top);
 }
+
+/** 那一段一点都看不见了：改写框收起来，换成稿纸底缘的一条提醒。露出不到半行也算看不见。 */
+export const outOfSight = (anchor: Anchor, area: Area): boolean => anchor.bottom < EDGE || anchor.top > area.height - EDGE;
+
+/** 正在写的那一行要露在改写框（放在下面时）与底缘之上：还要往下滚多少，不用滚时为 0。 */
+export function scrollForCaret(bottom: number, area: Area, side: Side, height: number): number {
+    const limit = area.height - EDGE_BLOCK - (side === "below" ? height + CARD_GAP : CARD_GAP);
+    return Math.max(0, bottom - limit);
+}

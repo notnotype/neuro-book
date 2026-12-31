@@ -21,6 +21,8 @@ const props = defineProps<{
     failure: InlineFailure | null;
     /** 选中的文字超过一次能改的字数。 */
     tooLong: boolean;
+    /** 换文档回来时接上的：不抢焦点。 */
+    quiet: boolean;
 }>();
 const emit = defineEmits<{
     (event: "submit"): void;
@@ -54,7 +56,9 @@ function focus(): void {
     input.focus({preventScroll: true});
     input.setSelectionRange(input.value.length, input.value.length);
 }
-onMounted(focus);
+onMounted(() => {
+    if (!props.quiet) focus();
+});
 /**
  * 把一条预设的话写进输入框，不生成。框里空着、或还是某条预设的原话时整框换掉，否则接在作者的字后面另起一行。
  *

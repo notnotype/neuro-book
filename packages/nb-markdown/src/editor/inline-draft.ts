@@ -2,8 +2,9 @@
  * 正文里的 AI 改稿（docs/specs/workbench/inline-ai.md 输出 3 到 9）：从选区或光标处开一份草稿，收下时才一次写进文档。没收下之前文档
  * 一个字都不变，停手的写出、自动保存与撤销历史都看不到它。
  *
- * - **稿不画在正文里**：正文上只有选中的那几个字亮着（写新稿时是光标处一条不占宽的竖线），草稿开着时正文一行都不挪。新稿与对照由宿主
- *   在自己的浮层里画，要画的东西是 `inlineDraft()` 给的 `lines`，几处改动各自的取舍经 `decideInlineDraft` 改。
+ * - **改写的稿以装饰画在正文原处**：新写的字画在被换掉的字前面。稿边来边画时还不知道哪些字会被换掉，新字先插在那里，等稿回到原文上，后面
+ *   的旧字原地划掉，两者都不挪位。每处改动的元素带 `data-draft-hunk`，点了改取舍由宿主经 `decideInlineDraft` 做。
+ * - **写新稿时正文里只有一条竖线**，稿由宿主在自己的浮层里画，要画的是 `inlineDraft()` 给的 `lines`。
  * - **一份草稿的三步**：`prompt`（还没有稿，宿主在写要求）、`streaming`（稿正在来）、`review`（逐字对照，几处改动各自能收能拒）。
  * - **草稿盖着的原文改不了**：用户的输入落在上面时整个事务被拒（`filterTransaction`），否则对照会对不上。程序换的内容（重载、
  *   写回回填，`addToHistory: false`）与撤销不拦：拦了文档就与磁盘、历史脱节；它们动到这段原文时草稿作废，宿主从
@@ -21,10 +22,11 @@ import {Plugin, PluginKey, TextSelection} from "@tiptap/pm/state";
 import type {EditorState, Transaction} from "@tiptap/pm/state";
 import {Decoration, DecorationSet} from "@tiptap/pm/view";
 
+import {followDraft} from "./draft-follow";
 import {draftHunks, draftParagraphs} from "./draft-hunks";
 import type {DraftHunk} from "./draft-hunks";
 import {HELD_SELECTION_CLASS, heldCaret} from "./held-selection";
-import {inProse} from "./prose-indent";
+import {inProse, PROSE_INDENT_CLASS} from "./prose-indent";
 
 /** 行内的原子节点（图片、表情、看不懂的标签）在交给模型的原文里读成这个字符，占一个位置。 */
 export const DRAFT_ATOM = "\uFFFC";
@@ -41,10 +43,11 @@ export interface InlineDraftPart {
     readonly emphasis: boolean;
 }
 
-/** 稿里的一截：没改的字，或第 `hunk` 处改动在这里换掉的字与换上的字（两者都可能为空，但不同时为空）。 */
-export type InlineDraftRun =
-    | {readonly hunk: null; readonly parts: readonly InlineDraftPart[]}
-    | {readonly hunk: number; readonly accepted: boolean; readonly removed: readonly InlineDraftPart[]; readonly added: readonly InlineDraftPart[]};
+/** 一处改动的两种提示：留着时点了会怎样、不留时点了会怎样。画在正文里的稿用它当说明与读屏名称。 */
+export interface InlineDraftLabels {
+    readonly keepOriginal: string;
+    readonly takeChange: string;
+}
 
 export interface InlineDraftView {
     readonly kind: InlineDraftKind;
@@ -55,8 +58,10 @@ export interface InlineDraftView {
     readonly to: number;
     /** 对照里的几处改动；写新稿时没有。 */
     readonly hunks: ReadonlyArray<{readonly id: number; readonly accepted: boolean}>;
-    /** 要画的稿，一段一项：写要求时没有；稿正在来、写新稿时全是没改的字；改写的对照里按先后夹着改动。 */
-    readonly lines: ReadonlyArray<readonly InlineDraftRun[]>;
+    /** 写新稿时要画的稿，一段一项；改写的稿画在正文里，这里为空。 */
+    readonly lines: ReadonlyArray<readonly InlineDraftPart[]>;
+    /** 只看新稿：划掉的字藏着，取舍不变。 */
+    readonly plain: boolean;
     /** 写新稿时，这几段收下以后算不算正文（`prose-indent.ts`）：宿主据此给稿里的段落同样的首行缩进。改写恒为 false，它只是段落里的一截。 */
     readonly prose: boolean;
 }
@@ -87,6 +92,10 @@ interface DraftState {
     readonly text: string;
     readonly hunks: readonly DraftHunk[];
     readonly rejected: ReadonlySet<number>;
+    /** 改写的稿正在来：写到了原文的第几个字；`fresh` 是正在写原文里没有的字，竖线跟在那几个新字后面。 */
+    readonly caret: {readonly at: number; readonly fresh: boolean} | null;
+    readonly plain: boolean;
+    readonly labels: InlineDraftLabels;
 }
 
 interface PluginValue {
@@ -147,68 +156,150 @@ function inlineContent(schema: Schema, text: string): PMNode[] {
     return draftParts(text).map((part) => schema.text(part.text, part.emphasis ? [italic.create()] : []));
 }
 
-/** 原文的一截，照它此刻的样子。 */
-function originalParts(doc: PMNode, from: number, to: number): InlineDraftPart[] {
-    const parts: InlineDraftPart[] = [];
-    if (to > from) {
-        doc.nodesBetween(from, to, (node, pos) => {
-            if (!node.isInline) return true;
-            const text = node.isText ? node.text!.slice(Math.max(from - pos, 0), to - pos) : DRAFT_ATOM;
-            parts.push({text, emphasis: node.marks.some((mark) => mark.type.name === "italic")});
-            return false;
-        });
-    }
-    return parts;
-}
-
-function linesOf(doc: PMNode, draft: DraftState): ReadonlyArray<readonly InlineDraftRun[]> {
-    if (draft.phase === "prompt") return [];
-    if (draft.kind === "insert" || draft.phase === "streaming") return draftParagraphs(draft.text).map((line) => [{hunk: null, parts: draftParts(line)}]);
-    const lines: InlineDraftRun[][] = [];
-    const added = (after: number): void => {
-        for (const hunk of draft.hunks) {
-            if (hunk.added?.after !== after) continue;
-            for (const line of hunk.added.paragraphs) lines.push([{hunk: hunk.id, accepted: !draft.rejected.has(hunk.id), removed: [], added: draftParts(line)}]);
-        }
-    };
-    added(-1);
-    segmentsOf(doc, draft.from, draft.to).forEach((segment, index) => {
-        const gone = draft.hunks.find((hunk) => hunk.removed === index);
-        const runs: InlineDraftRun[] = [];
-        let at = segment.from;
-        const same = (to: number): void => {
-            if (to > at) runs.push({hunk: null, parts: originalParts(doc, at, to)});
-        };
-        if (gone !== undefined) {
-            runs.push({hunk: gone.id, accepted: !draft.rejected.has(gone.id), removed: originalParts(doc, segment.from, segment.to), added: []});
-        } else {
-            for (const hunk of draft.hunks) {
-                for (const edit of hunk.edits) {
-                    if (edit.segment !== index) continue;
-                    same(segment.from + edit.from);
-                    at = segment.from + edit.to;
-                    runs.push({
-                        hunk: hunk.id,
-                        accepted: !draft.rejected.has(hunk.id),
-                        removed: originalParts(doc, segment.from + edit.from, at),
-                        added: edit.insert === "" ? [] : [{text: edit.insert, emphasis: false}],
-                    });
-                }
-            }
-            same(segment.to);
-        }
-        lines.push(runs);
-        added(index);
-    });
-    return lines;
-}
+const linesOf = (draft: DraftState): ReadonlyArray<readonly InlineDraftPart[]> => (draft.kind === "rewrite" || draft.phase === "prompt" ? [] : draftParagraphs(draft.text).map(draftParts));
 
 // ── 装饰 ──
 
-/** 只标出稿改的是哪里，不占位置：正文不因为开着草稿挪动。 */
+const CARET_CLASS = "nb-inline-draft-caret";
+/** 稿的末尾这几个字由淡到实，像墨刚落下。 */
+const FRESH_INK = 3;
+
+function caretElement(): HTMLElement {
+    const element = document.createElement("span");
+    element.className = CARET_CLASS;
+    element.setAttribute("aria-hidden", "true");
+    return element;
+}
+function inkOf(parts: readonly InlineDraftPart[], writing: boolean): Node[] {
+    return parts.flatMap((part, index) => {
+        const nodes: Node[] = [];
+        const fresh = writing && index === parts.length - 1 ? [...part.text].slice(-FRESH_INK) : [];
+        nodes.push(document.createTextNode(part.text.slice(0, part.text.length - fresh.join("").length)));
+        fresh.forEach((char, at) => {
+            const ink = document.createElement("span");
+            ink.className = "nb-inline-draft-fresh";
+            ink.dataset.age = String(fresh.length - at);
+            ink.textContent = char;
+            nodes.push(ink);
+        });
+        if (!part.emphasis) return nodes;
+        const voice = document.createElement("em");
+        voice.append(...nodes);
+        return [voice];
+    });
+}
+interface HunkMark {
+    readonly hunk: number;
+    readonly accepted: boolean;
+    /** 键盘与读屏停在这里：一处改动断成几截时只有头一截。 */
+    readonly head: boolean;
+}
+/** `about`：只删不加的一处没有新字，读屏报删掉的是什么。 */
+function addedElement(mark: HunkMark, parts: readonly InlineDraftPart[], draft: DraftState, writing: boolean, about = ""): HTMLElement {
+    const element = document.createElement("ins");
+    element.className = "nb-inline-draft-added";
+    element.dataset.draftHunk = String(mark.hunk);
+    element.dataset.accepted = String(mark.accepted);
+    if (draft.plain) element.dataset.plain = "";
+    if (draft.phase === "review") {
+        const label = mark.accepted ? draft.labels.keepOriginal : draft.labels.takeChange;
+        element.title = label;
+        if (mark.head) {
+            element.setAttribute("role", "checkbox");
+            element.setAttribute("aria-checked", String(mark.accepted));
+            element.setAttribute("aria-label", `${parts.map((part) => part.text).join("") || about} ${label}`);
+            element.tabIndex = 0;
+        }
+    }
+    element.append(...inkOf(parts, writing), ...(writing ? [caretElement()] : []));
+    return element;
+}
+
+/** 原文第 `offset` 个字（段与段之间算一个换行）在文档里的位置。 */
+function positionAt(segments: readonly Segment[], offset: number): number {
+    let rest = offset;
+    for (const segment of segments) {
+        if (rest <= segment.text.length) return segment.from + rest;
+        rest -= segment.text.length + 1;
+    }
+    return segments.at(-1)!.to;
+}
+
+const heldOver = (segments: readonly Segment[], from: number): Decoration[] =>
+    segments.filter((segment) => segment.to > from).map((segment) => Decoration.inline(Math.max(segment.from, from), segment.to, {class: HELD_SELECTION_CLASS}));
+
+/** 改写的稿在正文里的样子。没走到的原文还亮着，走过去就暗下来：看得出写到哪了。 */
+function rewriteDecorations(doc: PMNode, draft: DraftState, segments: readonly Segment[]): Decoration[] {
+    const out: Decoration[] = [];
+    const caretAt = draft.caret === null ? null : positionAt(segments, draft.caret.at);
+    /** 竖线已经跟在新写的字后面，不用再单独画。 */
+    let trailing = false;
+    const last = draft.caret?.fresh === true ? draft.hunks.at(-1) : undefined;
+    const headed = new Set<number>();
+    const markOf = (hunk: number): HunkMark => {
+        const head = !headed.has(hunk);
+        headed.add(hunk);
+        return {hunk, accepted: !draft.rejected.has(hunk), head};
+    };
+    /** 换掉的字：换上的那一截已经给读屏与键盘用，这里只画。 */
+    const removed = (from: number, to: number, hunk: number): void => {
+        const accepted = !draft.rejected.has(hunk);
+        out.push(Decoration.inline(from, to, {nodeName: "del", class: "nb-inline-draft-removed", "data-draft-hunk": String(hunk), "data-accepted": String(accepted), ...(draft.plain ? {"data-plain": ""} : {}), ...(draft.phase === "review" ? {title: accepted ? draft.labels.keepOriginal : draft.labels.takeChange} : {})}));
+    };
+    const plain = draft.plain ? "plain" : "";
+    for (const hunk of draft.hunks) {
+        for (const edit of hunk.edits) {
+            const from = segments[edit.segment]!.from + edit.from;
+            const to = segments[edit.segment]!.from + edit.to;
+            const mark = markOf(hunk.id);
+            if (edit.insert !== "" || mark.head) {
+                // 前面刚换过的字离得近时并成一处，新字接在那一处里：认它的末尾，不认开头。
+                const live = hunk === last && hunk.added === null && caretAt === to && edit.insert !== "";
+                trailing ||= live;
+                const parts: InlineDraftPart[] = edit.insert === "" ? [] : [{text: edit.insert, emphasis: false}];
+                out.push(Decoration.widget(from, () => addedElement(mark, parts, draft, live, segments[edit.segment]!.text.slice(edit.from, edit.to)), {side: -2, marks: marksFor(doc, from, to), ignoreSelection: true, stopEvent: () => true, key: `add:${String(hunk.id)}:${String(mark.accepted)}:${draft.phase}:${String(live)}:${plain}:${edit.insert}`}));
+            }
+            if (to > from) removed(from, to, hunk.id);
+        }
+        if (hunk.removed !== null) {
+            const segment = segments[hunk.removed]!;
+            const mark = markOf(hunk.id);
+            out.push(Decoration.widget(segment.from, () => addedElement(mark, [], draft, false, segment.text), {side: -2, ignoreSelection: true, stopEvent: () => true, key: `gone:${String(hunk.id)}:${String(mark.accepted)}:${draft.phase}:${plain}`}));
+            removed(segment.from, segment.to, hunk.id);
+        }
+        if (hunk.added !== null) {
+            const after = segments[hunk.added.after];
+            const at = after === undefined ? segments[0]!.block : after.block + doc.nodeAt(after.block)!.nodeSize;
+            const indent = inProse(doc.resolve(at));
+            const {paragraphs} = hunk.added;
+            const mark = markOf(hunk.id);
+            const live = hunk === last;
+            trailing ||= live;
+            out.push(Decoration.widget(at, () => {
+                const block = document.createElement("div");
+                block.className = "nb-inline-draft-paragraphs";
+                paragraphs.forEach((text, index) => {
+                    const writing = live && index === paragraphs.length - 1;
+                    const paragraph = document.createElement("p");
+                    if (indent) paragraph.className = PROSE_INDENT_CLASS;
+                    paragraph.append(addedElement({...mark, head: mark.head && index === 0}, draftParts(text), draft, writing));
+                    block.append(paragraph);
+                });
+                return block;
+            }, {side: after === undefined ? -1 : 1, ignoreSelection: true, stopEvent: () => true, key: `para:${String(hunk.id)}:${String(mark.accepted)}:${draft.phase}:${String(live)}:${plain}:${paragraphs.join("\n")}`}));
+        }
+    }
+    if (caretAt !== null) {
+        if (!trailing) out.push(Decoration.widget(caretAt, caretElement, {side: -1, ignoreSelection: true, key: "draft-caret"}));
+        out.push(...heldOver(segments, caretAt));
+    }
+    return out;
+}
+
 function decorationsOf(doc: PMNode, draft: DraftState): DecorationSet {
     if (draft.kind === "insert") return DecorationSet.create(doc, [heldCaret(draft.from)]);
-    return DecorationSet.create(doc, segmentsOf(doc, draft.from, draft.to).map((segment) => Decoration.inline(segment.from, segment.to, {class: HELD_SELECTION_CLASS})));
+    const segments = segmentsOf(doc, draft.from, draft.to);
+    return DecorationSet.create(doc, draft.phase === "prompt" ? heldOver(segments, 0) : rewriteDecorations(doc, draft, segments));
 }
 
 // ── 状态 ──
@@ -290,6 +381,8 @@ function marksFor(doc: PMNode, from: number, to: number): readonly Mark[] {
     return first === null || last === null ? [] : first.marks.filter((mark) => mark.isInSet(last.marks));
 }
 
+const BLANK = {text: "", hunks: [], rejected: new Set<number>(), caret: null} as const;
+
 const draftOf = (state: EditorState): DraftState | null => inlineDraftKey.getState(state)?.draft ?? null;
 const send = (editor: Editor, meta: Meta): void => editor.view.dispatch(editor.state.tr.setMeta(inlineDraftKey, meta).setMeta("addToHistory", false));
 
@@ -299,17 +392,18 @@ export function inlineDraft(state: EditorState): InlineDraftView | null {
     if (draft === null) return null;
     const {kind, phase, text, from, to} = draft;
     const block = kind === "insert" ? textblockAt(state.doc, to) : null;
-    return {kind, phase, text, from, to, hunks: draft.hunks.map((hunk) => ({id: hunk.id, accepted: !draft.rejected.has(hunk.id)})), lines: linesOf(state.doc, draft), prose: block !== null && inProse(state.doc.resolve(block.end))};
+    return {kind, phase, text, from, to, hunks: draft.hunks.map((hunk) => ({id: hunk.id, accepted: !draft.rejected.has(hunk.id)})), lines: linesOf(draft), plain: draft.plain, prose: block !== null && inProse(state.doc.resolve(block.end))};
 }
 
 /**
  * 从此刻的选区开草稿：选着文字是改写，只有光标（或 `kind` 指定）是写新稿。选区里没有文字、光标不在段落里时不开，返回 false。
  * 已有的草稿被换掉。
  */
-export function openInlineDraft(editor: Editor, options: {readonly kind?: InlineDraftKind} = {}): boolean {
-    const {doc, selection} = editor.state;
+export function openInlineDraft(editor: Editor, options: {readonly kind?: InlineDraftKind; readonly labels?: InlineDraftLabels; /** 不取选区，开在这里。 */ readonly at?: {readonly from: number; readonly to: number}} = {}): boolean {
+    const {doc} = editor.state;
+    const selection = options.at === undefined ? editor.state.selection : TextSelection.create(doc, options.at.from, options.at.to);
     const kind = options.kind ?? (selection.empty ? "insert" : "rewrite");
-    const common = {phase: "prompt", text: "", hunks: [], rejected: new Set<number>()} as const;
+    const common = {...BLANK, phase: "prompt", plain: false, labels: options.labels ?? {keepOriginal: "", takeChange: ""}} as const;
     if (kind === "insert") {
         const block = textblockAt(doc, selection.to);
         if (block === null || block.node.type.spec.code === true) return false;
@@ -340,32 +434,89 @@ export function inlineDraftSource(state: EditorState, limits: {readonly before: 
 
 /** 回到写要求那一步：已有的稿不画了。 */
 export function resetInlineDraft(editor: Editor): void {
-    send(editor, {type: "update", draft: {phase: "prompt", text: "", hunks: [], rejected: new Set()}});
+    send(editor, {type: "update", draft: {...BLANK, phase: "prompt"}});
 }
 
-/** 稿正在来：`text` 是到此刻为止的全文。 */
+/** 稿正在来：`text` 是到此刻为止的全文。改写时画在正文原处，写新稿时由宿主画。 */
 export function streamInlineDraft(editor: Editor, text: string): void {
-    send(editor, {type: "update", draft: {phase: "streaming", text, hunks: [], rejected: new Set()}});
+    const draft = draftOf(editor.state);
+    if (draft === null) return;
+    if (draft.kind === "insert") {
+        send(editor, {type: "update", draft: {...BLANK, phase: "streaming", text}});
+        return;
+    }
+    const segments = segmentsOf(editor.state.doc, draft.from, draft.to);
+    const body = draftParagraphs(text).join("\n");
+    const {at, shown, fresh} = followDraft(draft.original, body);
+    const hunks = hunksOf(editor.state.doc, draft, segments, body.slice(0, shown) + draft.original.slice(at));
+    send(editor, {type: "update", draft: {phase: "streaming", text, hunks, rejected: new Set(), caret: {at, fresh: fresh !== ""}}});
 }
 
-/** 稿齐了，画成对照，每处都先当收下。返回有没有可收的东西：改稿与原文一字不差时为 false。 */
-export function reviewInlineDraft(editor: Editor, text: string): boolean {
+function hunksOf(doc: PMNode, draft: DraftState, segments: readonly Segment[], text: string): readonly DraftHunk[] {
+    const block = textblockAt(doc, draft.to)!;
+    return draftHunks(segments.map((segment) => segment.text), text, draft.to < block.end - 1);
+}
+
+/**
+ * 稿齐了，画成对照，每处都先当收下。返回有没有可收的东西：改稿与原文一字不差时为 false。`cut` 是停在半截的稿：没写到的那些原文照留，不当成
+ * 删掉了。
+ */
+export function reviewInlineDraft(editor: Editor, text: string, options: {readonly cut?: boolean} = {}): boolean {
     const draft = draftOf(editor.state);
     if (draft === null) return false;
     if (draft.kind === "insert") {
-        send(editor, {type: "update", draft: {phase: "review", text}});
+        send(editor, {type: "update", draft: {...BLANK, phase: "review", text}});
         return draftParagraphs(text).length > 0;
     }
-    const segments = segmentsOf(editor.state.doc, draft.from, draft.to);
-    const block = textblockAt(editor.state.doc, draft.to)!;
-    const hunks = draftHunks(segments.map((segment) => segment.text), text, draft.to < block.end - 1);
-    send(editor, {type: "update", draft: {phase: "review", text, hunks, rejected: new Set()}});
+    const body = draftParagraphs(text).join("\n");
+    const whole = options.cut === true ? body + draft.original.slice(followDraft(draft.original, body).at) : text;
+    const hunks = hunksOf(editor.state.doc, draft, segmentsOf(editor.state.doc, draft.from, draft.to), whole);
+    send(editor, {type: "update", draft: {phase: "review", text, hunks, rejected: new Set(), caret: null}});
     return hunks.length > 0;
 }
 
 /** 改一处改动的取舍：`accepted` 为假是这一处保留原文。 */
 export function decideInlineDraft(editor: Editor, hunk: number, accepted: boolean): void {
     if (draftOf(editor.state)?.phase === "review") send(editor, {type: "toggle", hunk, accepted});
+}
+
+/** 只看新稿，或把划掉的字也画出来。 */
+export function plainInlineDraft(editor: Editor, plain: boolean): void {
+    if (draftOf(editor.state) !== null) send(editor, {type: "update", draft: {plain}});
+}
+
+/** 草稿开在哪、盖着的原文是什么。 */
+export interface InlineDraftPlace {
+    readonly kind: InlineDraftKind;
+    readonly from: number;
+    readonly to: number;
+    readonly original: string;
+}
+
+/** 换文档时宿主记下它，换回来经 `findInlineDraftPlace` 找到那里再开。 */
+export function inlineDraftPlace(state: EditorState): InlineDraftPlace | null {
+    const draft = draftOf(state);
+    return draft === null ? null : {kind: draft.kind, from: draft.from, to: draft.to, original: draft.original};
+}
+
+/**
+ * 记下的那段原文此刻在哪：还在原处就是那里；前面多了、少了字时在全文里找，只有一处一样才算。找不到（被改过，或有几处一样）为 null。
+ */
+export function findInlineDraftPlace(doc: PMNode, place: InlineDraftPlace): {readonly from: number; readonly to: number} | null {
+    const {kind, from, to, original} = place;
+    if (to <= doc.content.size) {
+        const there = kind === "insert" ? textblockAt(doc, to)?.node.textContent : textOf(segmentsOf(doc, from, to));
+        if (there === original) return {from, to};
+    }
+    const blocks = segmentsOf(doc, 0, doc.content.size);
+    if (kind === "insert") {
+        const same = blocks.filter((block) => block.text === original);
+        return same.length === 1 ? {from: same[0]!.to, to: same[0]!.to} : null;
+    }
+    const whole = textOf(blocks);
+    const at = whole.indexOf(original);
+    if (at < 0 || whole.includes(original, at + 1)) return null;
+    return {from: positionAt(blocks, at), to: positionAt(blocks, at + original.length)};
 }
 
 /** 收掉草稿，文档不变。 */

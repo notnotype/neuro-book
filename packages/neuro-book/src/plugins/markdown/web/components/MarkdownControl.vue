@@ -602,7 +602,8 @@ const leave = (binding: TextEditorBinding): void => {
         // 控件卸载（拆分、移动标签）时批注层来不及清：编辑器卸载后它已经读不了 `editor.view`，所以在这里一并清。
         releaseSelection(editor);
         markShownComment(editor, null);
-        // 没采纳的 AI 改稿只是画在正文上的，换回来不续：它盖着的原文可能已经被别处改了。
+        // 没定的 AI 改稿只是画在正文上的，不随编辑状态存：菜单层另存一份，换回来按原文找到那里再接上。
+        menuLayer.value?.parkDraft();
         closeInlineDraft(editor);
         findBar.value?.hide(false);
         clearFind(editor);

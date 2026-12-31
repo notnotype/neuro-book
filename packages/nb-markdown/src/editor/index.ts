@@ -18,8 +18,8 @@ export {clearFind, FIND_CLASS, FIND_CURRENT_CLASS, findState, moveFind, placeCar
 export type {FindMatch, FindState} from "./find";
 export {PARAGRAPH_HERE_CLASS, PARAGRAPH_NEAR_CLASS, setParagraphFocus} from "./paragraph-focus";
 export {holdBlock, holdCaret, holdSelection, releaseSelection} from "./held-selection";
-export {applyInlineDraft, closeInlineDraft, decideInlineDraft, DRAFT_ATOM, inlineDraft, inlineDraftSource, openInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
-export type {InlineDraftKind, InlineDraftPart, InlineDraftRun, InlineDraftSource, InlineDraftView} from "./inline-draft";
+export {applyInlineDraft, closeInlineDraft, decideInlineDraft, DRAFT_ATOM, findInlineDraftPlace, inlineDraft, inlineDraftPlace, inlineDraftSource, openInlineDraft, plainInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
+export type {InlineDraftKind, InlineDraftLabels, InlineDraftPart, InlineDraftPlace, InlineDraftSource, InlineDraftView} from "./inline-draft";
 export {selectRubyAt, selectedRubyText} from "./ruby-text";
 export {createMarkdownEditorExtensions} from "./markdown-editor-extensions";
 export type {MarkdownEditorExtensionOptions} from "./markdown-editor-extensions";

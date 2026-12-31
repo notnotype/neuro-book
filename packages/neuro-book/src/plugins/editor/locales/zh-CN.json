@@ -745,6 +745,7 @@
         "lostFormat": "这个视图有写不回 Markdown 的块，那些块只留下了文字（格式丢了）"
     },
     "menus": {
+        "inlineDraftLost": "这一段改过了，上次没定的改稿放不回去",
         "blockType": "块类型",
         "toolbar": "格式",
         "more": "更多操作",

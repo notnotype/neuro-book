@@ -397,6 +397,8 @@ function closeSticker(reason: "escape" | "blur"): void {
 defineExpose({
     /** 工具栏的“⋯”里点了注音、双语、链接或图片。 */
     prompt: openPrompt,
+    /** 控件要换到别的文档了：没定的改稿先存起来。要在收掉编辑状态之前调。 */
+    parkDraft: () => aiLayer.value?.park(),
 });
 </script>
 

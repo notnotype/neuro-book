@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 刚采纳改稿后的撤回条（同名 .md）。 */
+/** 刚收下改稿后的撤回条（同名 .md）。 */
 import {Button, IconButton} from "@notnotype/nb-ui/components";
 
 import {usePluginText} from "nbook/shared/use-plugin-text";
