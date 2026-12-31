@@ -213,7 +213,8 @@ const tones = computed(() => [
                     </button>
                 </template>
             </component>
-            <button v-if="find !== null" type="button" class="zen-bar__button nb-ui-focus-ring" :disabled="find.disabled" :title="find.title" :aria-label="text('shell.zen.find')" data-zen-find @click="emit('find')">
+            <!-- 弹层开着时焦点在弹层里，查找暂时不可用；点下去弹层先关、焦点回正文，这时又能用了，所以不画灰。 -->
+            <button v-if="find !== null" type="button" class="zen-bar__button nb-ui-focus-ring" :disabled="find.disabled && !marksOpen && !layoutOpen" :title="find.title" :aria-label="text('shell.zen.find')" data-zen-find @click="emit('find')">
                 <span class="i-lucide-search zen-bar__icon" aria-hidden="true"></span>
             </button>
             <button v-for="action in actions" :key="action.id" type="button" class="zen-bar__button nb-ui-focus-ring" :aria-pressed="action.pressed ?? undefined" :disabled="action.disabledReason !== null" :title="action.disabledReason ?? action.title" :aria-label="action.title" :data-zen-action="action.id" @click="emit('run-action', action.id)">
