@@ -1834,7 +1834,7 @@ onBeforeUnmount(() => {
     position: absolute;
     top: 0;
     left: 0;
-    content: counter(list-item) ".";
+    content: attr(data-nb-list-number) ".";
     font-variant-numeric: tabular-nums;
     user-select: none;
 }
