@@ -232,6 +232,9 @@ export const PLOT_RECORDS: readonly RecordDeclaration[] = [
     },
 ];
 
+/** 一拍记着的那句粗纲原话至多多少码元。 */
+export const DRAFT_QUOTE_MAX = 2_000;
+
 export const MARK_IDS = {
     reveal: `${PLOT_PLUGIN_ID}.reveal`,
     presentLearns: `${PLOT_PLUGIN_ID}.presentLearns`,
@@ -247,6 +250,7 @@ export const MARK_IDS = {
     tellingPerspective: `${PLOT_PLUGIN_ID}.tellingPerspective`,
     sceneBreak: `${PLOT_PLUGIN_ID}.sceneBreak`,
     key: `${PLOT_PLUGIN_ID}.key`,
+    fromDraft: `${PLOT_PLUGIN_ID}.fromDraft`,
 } as const;
 
 export const PLOT_MARKS: readonly MarkDeclaration[] = [
@@ -370,6 +374,14 @@ export const PLOT_MARKS: readonly MarkDeclaration[] = [
         label: "重点",
         attachTo: ["telling"],
         schema: {type: "object", properties: {}, additionalProperties: false},
+    },
+    {
+        // 这一拍说的是哪一章粗纲里的哪句话（split.md 输出 4）。`wrote` 是拆的时候写成的样子的摘要，对得上就是作者没动过；作者自己记的没有它。
+        id: MARK_IDS.fromDraft,
+        version: 1,
+        label: "来自粗纲",
+        attachTo: ["change"],
+        schema: {type: "object", properties: {chapter: {type: "string", minLength: 1}, quote: {type: "string", minLength: 1, maxLength: DRAFT_QUOTE_MAX}, wrote: {type: "string", minLength: 1}}, required: ["chapter", "quote"], additionalProperties: false},
     },
 ];
 

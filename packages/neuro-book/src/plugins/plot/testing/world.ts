@@ -235,3 +235,5 @@ export const present = (who: string): CastMember => ({who, role: "present"});
 export const learns = (point: string, degree?: "knows" | "suspects"): Mark => ({kind: `${PLOT_PLUGIN_ID}.presentLearns`, version: 1, point, ...(degree === undefined ? {} : {degree})});
 export const addRow = (person: string, point: string, row: Record<string, unknown>): Patch => ({op: "listAdd", at: {entry: person, path: "know.知情"}, value: {id: point, ...row}});
 export const setSub = (person: string, point: string, sub: string, value: unknown): Patch => ({op: "set", at: {entry: person, path: `know.知情[${point}].${sub}`}, value});
+/** 细纲里讲到的一次，写明这一章里的先后。 */
+export const outlineTold = (id: string, order: number): TellingDraft => ({source: "outline", chapter: id, anchor: "细纲", order});
