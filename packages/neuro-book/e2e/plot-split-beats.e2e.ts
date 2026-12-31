@@ -21,7 +21,7 @@ import {enterIdeMode, PACKAGE_ROOT, startDevSession, track} from "./fixtures";
 import type {DevSession, ProcessHandle} from "./fixtures";
 
 // 开发会话第一次打开页面要现转换源码。
-test.describe.configure({mode: "serial", timeout: 150_000});
+test.describe.configure({mode: "serial", timeout: 240_000});
 test.use({viewport: {width: 1440, height: 900}});
 
 const DRAFT = "放学以后星瑕一个人去了车站，最后把三百块钱塞给了星瑾，说是学校退的。星瑾没信，晚上翻了她的书包。";
