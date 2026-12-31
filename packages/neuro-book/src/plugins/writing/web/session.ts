@@ -90,6 +90,8 @@ export interface WritingSessionOptions {
     readonly documents: DocumentCoordinator | null;
     readonly files: Pick<FilesService, "read">;
     readonly newId: () => string;
+    /** 章名，同标签上写的；不认得时为 null。 */
+    readonly nameOf: (address: string) => string | null;
     readonly adopted: (label: string) => void;
     readonly report: (message: string) => void;
     readonly signal: AbortSignal;
@@ -182,10 +184,15 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
     const moved = (run: string, hash: BaselineHash): boolean => hash === "absent" && baselines.get(run) !== "absent";
     const refuse = (reason: Parameters<typeof reasonText>[0]): {readonly ok: false; readonly failure: ChapterDraftFailure} => ({ok: false, failure: {text: reasonText(reason), settings: null}});
 
+    const named = (address: string): {readonly chapterName?: string} => {
+        const name = options.nameOf(address);
+        return name === null ? {} : {chapterName: name};
+    };
+
     const start: WritingSession["start"] = async (target, request) => {
         if (!await settle(target.address)) return refuse("blocked");
         const baseline = await baselineOf(target.address);
-        const started = await remote.start({...request, project, requestId: options.newId(), chapterId: target.chapterId, chapterPath: target.path});
+        const started = await remote.start({...request, project, requestId: options.newId(), chapterId: target.chapterId, chapterPath: target.path, ...named(target.address)});
         if (!started.ok) {
             report(`writing: start failed: ${started.code}`);
             return {ok: false, failure: failureOf(started.code)};
@@ -309,6 +316,7 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
                     snapshotId: snapshot.snapshotId,
                     chapterId: chapter.chapterId,
                     chapterPath: chapter.path,
+                    ...named(chapter.address),
                     ...(input.outline === null ? {} : {outline: input.outline}),
                     ...(input.targetWords === null ? {} : {targetWords: input.targetWords}),
                     maxRounds: 1,

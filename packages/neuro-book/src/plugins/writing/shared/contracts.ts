@@ -393,6 +393,8 @@ export const StartWritingInputSchema = Type.Object({
     revises: Type.Optional(Type.Object({run: Type.String({minLength: 1}), snapshotId: Type.String({minLength: 1})}, {additionalProperties: false})),
     /** 这一章停着没做完的那次运行，作者决定不要了：先放弃它再开始。不给时遇到它就拒绝为 `already-active`。 */
     supersede: Type.Optional(Type.String({minLength: 1})),
+    /** 章名，写在后台任务与工作流列表里；不给时用文件名里的那一段。 */
+    chapterName: Type.Optional(Type.String({maxLength: 200})),
     origin: Type.Optional(Type.String()),
 }, {additionalProperties: false});
 export type StartWritingInput = Static<typeof StartWritingInputSchema>;
@@ -411,6 +413,8 @@ export const RefineFromSnapshotInputSchema = Type.Object({
     contractOverrides: Type.Optional(ContractOverridesSchema),
     explicitReviewerRole: Type.Optional(Type.String({minLength: 1})),
     lockedParagraphTexts: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: 200})),
+    /** 同启动时的一样。 */
+    chapterName: Type.Optional(Type.String({maxLength: 200})),
 }, {additionalProperties: false});
 export type RefineFromSnapshotInput = Static<typeof RefineFromSnapshotInputSchema>;
 

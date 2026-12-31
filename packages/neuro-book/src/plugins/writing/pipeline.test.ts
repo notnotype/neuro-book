@@ -862,6 +862,8 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
         });
         if (!runningJob.ok) throw new Error(runningJob.detail);
         const mf2RunId = runningJob.value.run;
+        // 没给章名时用文件名里的那一段。
+        expect(runningJob.value.note).toBe("ch1");
 
         const runningSummary = await waitUntil("v0 已登记且双尺审稿正在后台运行", async () => {
             const got = await scene.workflow.get(mf2RunId);

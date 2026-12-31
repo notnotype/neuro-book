@@ -612,6 +612,8 @@ export const FlowRunSummarySchema = Type.Object({
     flow: Type.String(),
     /** 流程登记的标题；登记它的插件没装时为 null，界面写流程 id。 */
     title: Nullable(TextSchema),
+    /** 启动时给的一句说明（例如章名）；没给就没有。 */
+    note: Type.Optional(Type.String()),
     version: Type.Integer(),
     project: Type.String(),
     concurrencyKey: Type.String(),
@@ -711,7 +713,11 @@ export interface FlowStart {
     };
     readonly input: JsonValue;
     readonly origin?: string;
+    /** 这一次做的是什么，一句话（例如章名）：接在流程名后面，写在后台任务与工作流列表里。去掉两头空白，至多 120 个字符，长了截断。 */
+    readonly note?: string;
 }
+
+export const FLOW_NOTE_MAX = 120;
 
 export interface FlowSelectInput {
     readonly run: string;

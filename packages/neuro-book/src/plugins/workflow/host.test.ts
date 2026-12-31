@@ -49,6 +49,34 @@ describe("Spec workflow.host 持久受理、去重与并发互斥", () => {
         expect(rows.ok && rows.value.groups).toEqual([]);
     });
 
+    it("输出 12：启动时给的一句说明接在流程名后面，后台任务与运行列表都有，重启后还在；不给就和原来一样", async () => {
+        const {root, world} = await createWorld();
+        const {flows} = await world.owner("writer");
+        const flow: FlowDefinition = {id: "test.writer.noted", version: 1, title: {"zh-CN": "写正文", "en-US": "Write"}, phases: {}, asks: {}, steps: {}, run: async () => null};
+        flows.register(flow);
+        const start = async (requestId: string, note?: string): Promise<void> => {
+            const started = await flows.start({flow: flow.id, project: "book", requestId, concurrencyKey: requestId, input: {}, ...(note === undefined ? {} : {note})});
+            if (!started.ok) throw new Error(started.detail);
+            await flows.settled(started.value.run, new AbortController().signal);
+        };
+        await start("a", "  第十二章\n旧信浮现 ");
+        await start("b");
+        await start("c", "长".repeat(200));
+        const seen = async (win: Awaited<ReturnType<typeof world.window>>) => {
+            const rows = await win.tasks.rows({project: "P", all: true});
+            const listed = await win.runs.list({project: "P"});
+            if (!rows.ok || !listed.ok) throw new Error("没读到");
+            return {titles: rows.value.groups.flatMap((group) => group.rows.map((row) => (row.title as Record<string, string>)["zh-CN"])).sort(), notes: listed.value.map((run) => run.note ?? null).sort()};
+        };
+        const expected = {titles: ["写正文", "写正文 · 第十二章 旧信浮现", `写正文 · ${"长".repeat(120)}`], notes: [null, "第十二章 旧信浮现", "长".repeat(120)].sort()};
+        expect(await seen(await world.window("w1"))).toEqual(expected);
+        await world.close();
+
+        const {world: again} = await createWorld(root);
+        (await again.owner("writer")).flows.register(flow);
+        expect(await seen(await again.window("w1"))).toEqual(expected);
+    });
+
     it("输出 1、13 与场景 2：同 requestId 幂等（含 10 条淘汰后瘦回执存活）、异参 request-conflict、同书异章 concurrencyKey 互不阻塞", async () => {
         const {world} = await createWorld();
         const {flows} = await world.owner("writer");
@@ -2173,7 +2201,7 @@ describe("Spec workflow.host Phase 1.5：活态图谱 IR、flow.map/loop、受�
         expect(streamPreview.length).toBeLessThanOrEqual(2000);
         expect(JSON.stringify(streamPreview)).not.toMatch(/\\ud[89ab][0-9a-f]{2}/iu);
 
-        // 2. SF-06：构造真实 user_version = 1 的旧版 runs.sqlite，验证 RunStore.open 平滑升级至 user_version = 2 且保留既有数据。
+        // 2. SF-06：构造真实 user_version = 1 的旧版 runs.sqlite，验证 RunStore.open 平滑升级到当前版本且保留既有数据。
         const v1Root = await createTestTmpRoot("nbook-workflow", "sf06-v1-upgrade");
         const v1Path = join(v1Root, "runs.sqlite");
         const legacyDb = new Database(v1Path, {create: true});
@@ -2213,8 +2241,17 @@ describe("Spec workflow.host Phase 1.5：活态图谱 IR、flow.map/loop、受�
         expect(upgraded.loadGraph("r-old")?.snapshot.runId).toBe("r-surrogate");
         upgraded.close();
         const checkDb = new Database(v1Path);
-        expect(checkDb.query<{readonly user_version: number}, []>("PRAGMA user_version").get()?.user_version).toBe(2);
+        expect(checkDb.query<{readonly user_version: number}, []>("PRAGMA user_version").get()?.user_version).toBe(3);
         checkDb.close();
+        // 上一版（2）只少“说明”那一列：照样打开，旧的运行没有说明。
+        const v2Db = new Database(v1Path);
+        v2Db.run("ALTER TABLE flow_runs DROP COLUMN note");
+        v2Db.run("INSERT INTO flow_runs (run_id, flow, flow_version, project, project_title, concurrency_key, durability, request_id, input_digest, max_calls, ephemeral_status, created_at, updated_at) VALUES ('r-v2', 'f', 1, 'P', 'B', 'k', 'ephemeral-stream', 'q', 'd', 1, 'paused', 1, 1)");
+        v2Db.run("PRAGMA user_version = 2");
+        v2Db.close();
+        const fromV2 = await RunStore.open(v1Path, {now: () => 2000, schedule: () => () => undefined});
+        expect(fromV2.rows().map((row) => [row.run, row.note])).toEqual([["r-v2", null]]);
+        fromV2.close();
 
         // 3. SF-01 + SF-02：重启收敛残留 running 节点 + 重启后 select() terminal 节点带入边 + flow.loop 感知运行取消信号。
         const root = await createTestTmpRoot("nbook-workflow", "sf01-sf02");

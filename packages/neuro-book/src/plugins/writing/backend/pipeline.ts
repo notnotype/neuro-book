@@ -177,6 +177,12 @@ function sha256Hex(text: string | Uint8Array): string {
  * 规范化章节相对路径并拦截路径穿越或内部状态目录写入：
  * 统一分隔符为 `/`，剥除前导 `/`，拒绝空路径、`.`/`..` 段以及 `.nbook`/`.git` 前缀。
  */
+/** 章节文件名里的章名：`00003-旧信.md` 是“旧信”；没起名的没有。 */
+function chapterNameOf(path: string): string | undefined {
+    const name = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/u, "").replace(/^\d+-?/u, "").trim();
+    return name === "" ? undefined : name;
+}
+
 export function normalizeChapterRelativePath(rawPath: string): string | null {
     const normalized = rawPath.trim().replace(/\\/gu, "/").replace(/^\/+/u, "").replace(/\/+/gu, "/");
     if (normalized === "") return null;
@@ -347,6 +353,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             durability,
             limits: {calls: maxCalls, cost: null},
             origin: input.origin,
+            note: input.chapterName ?? chapterNameOf(normalizedPath),
             input: {
                 chapterId: input.chapterId,
                 chapterPath: normalizedPath,
@@ -406,6 +413,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             concurrencyKey: chapterKey(input.chapterId),
             durability: "durable",
             limits: {calls: maxRounds * 8, cost: null},
+            note: input.chapterName ?? chapterNameOf(normalizedPath),
             input: {
                 chapterId: input.chapterId,
                 chapterPath: normalizedPath,
@@ -1588,7 +1596,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         const fastFlow: FlowDefinition = {
             id: FAST_WRITING_FLOW_ID,
             version: FLOW_VERSION,
-            title: {"zh-CN": "章节极速起草", "en-US": "Fast Chapter Draft"},
+            title: {"zh-CN": "写正文", "en-US": "Write chapter"},
             defaultDurability: "ephemeral-stream",
             defaultMaxCalls: 2,
             capabilities: {subagent: false, tool: false},
@@ -1630,7 +1638,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         const qualityFlow: FlowDefinition = {
             id: QUALITY_WRITING_FLOW_ID,
             version: FLOW_VERSION,
-            title: {"zh-CN": "章节精修起草", "en-US": "Quality Reviewed Chapter Draft"},
+            title: {"zh-CN": "写正文并审修", "en-US": "Write and review chapter"},
             defaultDurability: "durable",
             defaultMaxCalls: 17,
             capabilities: {subagent: false, tool: false},
@@ -1683,7 +1691,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         const refineSnapshotFlow: FlowDefinition = {
             id: REFINE_SNAPSHOT_FLOW_ID,
             version: FLOW_VERSION,
-            title: {"zh-CN": "既有初稿精修", "en-US": "Refine Existing Snapshot"},
+            title: {"zh-CN": "精修正文", "en-US": "Refine chapter"},
             defaultDurability: "durable",
             defaultMaxCalls: 16,
             capabilities: {subagent: false, tool: false},

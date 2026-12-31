@@ -41,6 +41,7 @@ import {Value} from "typebox/value";
 
 import {
     DEFAULT_FLOW_MAX_CALLS,
+    FLOW_NOTE_MAX,
     DEFAULT_SNAPSHOT_SLICE_MAX_BYTES,
     FlowError,
     MAX_SNAPSHOT_SLICE_BYTES,
@@ -297,6 +298,7 @@ export class WorkflowHostCore {
                 requestId: input.requestId,
                 inputDigest,
                 origin: input.origin ?? null,
+                note: noteOf(input.note),
                 limits,
                 ephemeralInputJson: durability === "ephemeral-stream" ? canonicalInput : null,
                 createdAt: now,
@@ -1133,6 +1135,7 @@ export class WorkflowHostCore {
             run: row.run,
             flow: row.flow,
             title: this.#flows.get(row.flow)?.title ?? null,
+            ...(row.note === null ? {} : {note: row.note}),
             version: row.flowVersion,
             project: row.project,
             concurrencyKey: row.concurrencyKey,
@@ -2074,6 +2077,11 @@ function normalizeMapConcurrency(requested: number | undefined, itemCount: numbe
 
 const stepReference = (flow: FlowDefinition, name: string): string => `${flow.id}/${name}@${String(flow.version)}`;
 const stepName = (reference: string): string => reference.slice(reference.indexOf("/") + 1, reference.lastIndexOf("@"));
+
+function noteOf(note: string | undefined): string | null {
+    const line = (note ?? "").replace(/\s+/gu, " ").trim();
+    return line === "" ? null : [...line].slice(0, FLOW_NOTE_MAX).join("");
+}
 
 function textTitleOf(text: FlowDefinition["title"] | string | undefined, fallback: string): string {
     if (text === undefined) return fallback;

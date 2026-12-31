@@ -153,7 +153,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
                 }}},
             } as unknown as WritingSessionOptions["remote"],
             documents: {save: async () => [{ok: options.saveFails !== true}]} as unknown as WritingSessionOptions["documents"],
-            newId: () => "id", adopted: (label) => void log.push(`adopted ${label}`), report: () => undefined, signal: new AbortController().signal,
+            newId: () => "id", nameOf: () => "旧信浮现", adopted: (label) => void log.push(`adopted ${label}`), report: () => undefined, signal: new AbortController().signal,
         });
         const drafts = createChapterDrafts({session, runsUi, files, now: () => clock, report: () => undefined});
         const scope = effectScope();
@@ -184,7 +184,7 @@ describe("从细纲写出正文", () => {
         const w = await writing({body: "他站在门外。\n"});
         expect(w.state()).toBeNull();
         const run = await w.write();
-        expect(w.starts).toEqual([{project: "P", requestId: "id", chapterId: "12", chapterPath: PATH, targetWords: 2994, preset: "fast_single", placement: "append"}]);
+        expect(w.starts).toEqual([{project: "P", requestId: "id", chapterId: "12", chapterPath: PATH, chapterName: "旧信浮现", targetWords: 2994, preset: "fast_single", placement: "append"}]);
         expect(w.state()).toMatchObject({id: run, phase: "writing", text: "", replaces: false});
         w.type(run, "门开了。\n　　里面");
         expect(w.state()).toMatchObject({phase: "writing", text: "门开了。\n\n里面"});

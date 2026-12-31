@@ -33,7 +33,7 @@ const titleOf = (run: FlowRunSummary): string => (run.title === null ? run.flow 
 
 function scopeOf(run: FlowRunSummary): string | null {
     const scope = props.session.describeRun(run)?.scope;
-    return scope == null ? null : port.t(scope);
+    return scope == null ? run.note ?? null : port.t(scope);
 }
 
 function stepTextOf(run: FlowRunSummary): string {

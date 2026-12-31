@@ -20,6 +20,7 @@ import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
 import {workflowRunsUiKey} from "nbook/plugins/workflow/shared/contracts";
 import type {FlowRunSummary, WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
 import {windowProjectKey} from "nbook/shared/projects";
+import {windowTextKey} from "nbook/shared/window-text-key";
 import type {DisplayText} from "nbook/shared/localized-text";
 
 import {descriptor} from "../plugin";
@@ -49,15 +50,15 @@ export const writingBrowserPlugin: PluginDefinition = {
         location: "browser",
         // 启动即激活：恢复的标签一打开，那一章没决定的稿子就要画出来。
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: notificationsKey}, {key: windowProjectKey}, {key: workflowRunsUiKey}, {key: commandServiceKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: inlineAiKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: notificationsKey}, {key: windowProjectKey}, {key: workflowRunsUiKey}, {key: commandServiceKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
             const notifications = context.services.require(notificationsKey);
             const files = context.services.require(filesKey);
             const {project} = context.services.require(windowProjectKey);
             const runsUi = context.services.require(workflowRunsUiKey);
-            const [commands, documents, titles, inlineAi] = await Promise.all([
-                context.services.resolve(commandServiceKey), context.services.resolve(documentCoordinatorKey), context.services.resolve(editorFileTitlesKey), context.services.resolve(inlineAiKey),
+            const [commands, documents, titles, inlineAi, windowText] = await Promise.all([
+                context.services.resolve(commandServiceKey), context.services.resolve(documentCoordinatorKey), context.services.resolve(editorFileTitlesKey), context.services.resolve(inlineAiKey), context.services.resolve(windowTextKey),
             ]);
             if (project === null || context.signal.aborted) return {};
             const report = (message: string): void => void diagnostics.record({level: "warn", event: "writing.window", message, source: {plugin: descriptor.id}});
@@ -69,6 +70,10 @@ export const writingBrowserPlugin: PluginDefinition = {
                 documents: documents.status === "resolved" ? documents.instance : null,
                 files,
                 newId: () => crypto.randomUUID(),
+                nameOf: (address) => {
+                    const title = titles.status === "resolved" ? titles.instance.of(address)?.title : undefined;
+                    return title === undefined || windowText.status !== "resolved" ? null : windowText.instance.port.t(title);
+                },
                 adopted: (label) => notifications.notify({tone: "success", message: writingText("adopt.done", {label})}),
                 report,
                 signal: context.signal,
@@ -92,7 +97,7 @@ export const writingBrowserPlugin: PluginDefinition = {
                     tone: failure === null ? "success" : "warning",
                     title: nameOf(address),
                     message: failure ?? writingText("finished.ready"),
-                    ...(commands.status === "resolved" ? {action: {label: writingText("finished.open"), run: () => void commands.instance.execute(OPEN_COMMAND, {address}, {source: "user"})}} : {}),
+                    ...(commands.status === "resolved" ? {action: {label: writingText("finished.open"), run: () => void commands.instance.execute(OPEN_COMMAND, {address, mode: "permanent"}, {source: "user"})}} : {}),
                 });
             };
             context.onStop(followFinished({runs: runsUi.runs, onPaper: drafts.onPaper, finished: (run, failure) => void finished(run, failure)}));
