@@ -9,6 +9,7 @@ import {findTab, findTreeNode, isFloating, isPanelShown, isSectionCollapsed, reg
 import type {GridExtent, GridSwap, LayoutFloatResize} from "@notnotype/nb-layout";
 import type {LayoutDoc, LayoutFloatRect, PanelName} from "@notnotype/nb-workbench-layout";
 import {FloatWindowHandles, useDropTarget} from "@notnotype/nb-layout/vue";
+import type {LineChars} from "nbook/shared/line-chars";
 import FileIcon from "nbook/ui/file-icons/FileIcon.vue";
 import type {TextParams} from "@notnotype/nb-ui/text";
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch, watchEffect} from "vue";
@@ -137,10 +138,12 @@ const props = defineProps<{
     sceneTransition?: SceneTransitionMode;
     /** 禅模式的纸宽与两个小开关（设置 `nbook.workbench/zenPaper`、`zenFocusParagraph`、`zenCenterLine`）；缺省标准、都关。 */
     zenPaper?: ZenPaper;
+    /** 稿纸上拖出来的字数（`nbook.workbench/zenLineChars`）；`preset` 跟档位。 */
+    zenLineChars?: LineChars | "preset";
     zenFocusParagraph?: boolean;
     zenCenterLine?: boolean;
     /** 顶上那条的“版面”里改了这三项：写进设置。 */
-    setZenPage?: (patch: {readonly paper?: ZenPaper; readonly focusParagraph?: boolean; readonly centerLine?: boolean}) => void;
+    setZenPage?: (patch: {readonly paper?: ZenPaper; readonly chars?: LineChars | null; readonly focusParagraph?: boolean; readonly centerLine?: boolean}) => void;
     /** 拖动时画不画落点分区（设置 `nbook.workbench/dropSectors`）；缺省画。 */
     dropSectors?: boolean;
     /** 拖动的手感（设置 `nbook.workbench/dragFeel`）；缺省实时布局。 */
@@ -498,8 +501,8 @@ const zenSwitching = ref(false);
  * 同步：命令改完状态的那一刻，屏幕上还是旧的样子。先量稿面在哪，再把设定交给稿纸，稿纸跟着量正在看的那一行；之后才轮到各处重画。
  */
 watch(
-    () => [zen.value !== null, zen.value?.marksHidden === true, props.zenPaper ?? "standard", props.zenFocusParagraph === true, props.zenCenterLine === true] as const,
-    ([on, marksHidden, paper, focusParagraph, centerLine], previous) => {
+    () => [zen.value !== null, zen.value?.marksHidden === true, props.zenPaper ?? "standard", props.zenFocusParagraph === true, props.zenCenterLine === true, props.zenLineChars ?? "preset"] as const,
+    ([on, marksHidden, paper, focusParagraph, centerLine, lineChars], previous) => {
         if (on && previous?.[0] !== true) {
             const at = hostEl.value?.querySelector<HTMLElement>(`[data-content-leaf="${CSS.escape(zenEditorPanel(effectiveDoc.value) ?? "")}"] [data-editor-content]`)?.getBoundingClientRect();
             zenLead = at === undefined || at.height === 0 ? ZEN_LEAD : Math.max(0, Math.round(at.top));
@@ -511,7 +514,7 @@ watch(
             requestAnimationFrame(() => requestAnimationFrame(() => (zenSwitching.value = false)));
             void nextTick(keepFocusInManuscript);
         }
-        zenPage.value = on ? {paper, focusParagraph, centerLine, marksHidden, lead: zenLead} : null;
+        zenPage.value = on ? {paper, chars: lineChars === "preset" ? null : lineChars, setWidth: (patch) => props.setZenPage?.(patch), focusParagraph, centerLine, marksHidden, lead: zenLead} : null;
     },
     {flush: "sync"},
 );
@@ -2298,7 +2301,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             :marks-tool="editorArea === null || zenPanel === null ? null : {component: editorArea.titleTool, panelId: zenPanel}"
             :marks-title="withShortcut(message('shell.zen.marksShown'), TOGGLE_ZEN_MARKS_COMMAND)"
             :exit-title="withShortcut(message('shell.zen.exitTitle'), TOGGLE_ZEN_COMMAND)"
-            :paper="zenPaper ?? 'standard'"
+            :paper="(zenLineChars ?? 'preset') === 'preset' ? (zenPaper ?? 'standard') : null"
             :focus-paragraph="zenFocusParagraph === true"
             :center-line="zenCenterLine === true"
             :appearance="appearance ?? 'light'"

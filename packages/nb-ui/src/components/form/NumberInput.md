@@ -58,6 +58,10 @@ type NumberInputProps = {
     size?: NumberInputSize;
     /** 根控制容器的 title；默认 undefined。 */
     title?: string;
+    /** 值到 `max` 时框里显示的字；默认 undefined。 */
+    maxText?: string;
+    /** 值为空时步进从这个数起；默认 undefined（加从 `min`、减从 `max` 起）。 */
+    stepFrom?: string;
 };
 
 type NumberInputEmits = {
@@ -71,6 +75,8 @@ type NumberInputSlots = {
     /** 无插槽。 */
 };
 ```
+
+`maxText` 给定且 `modelValue` 解析到不小于 `max` 时，框里显示这几个字而不是数字（例如“铺满”）；`modelValue` 与步进照旧按数字算。用户在框里编辑时发出的是框里的原文，调用方自己去掉非数字。
 
 `modelValue` 是受控值：输入事件和步进事件只发出新字符串，不在组件内部保存模型副本。组件没有 expose API。根节点是槽。未声明的 `aria-*` 与 `role` 落到中间的原生 input（独立使用时写 `aria-label` 给数字框起名），其余 attrs、`class`、`style` 与监听落到槽上。
 

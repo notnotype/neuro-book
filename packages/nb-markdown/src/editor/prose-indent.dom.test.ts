@@ -8,7 +8,7 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import {codecFor, defaultMarkdownLanguage} from "../language";
 import {inlineDraft, MarkdownInlineDraft, openInlineDraft, streamInlineDraft} from "./inline-draft";
-import {MarkdownProseIndent, PROSE_INDENT_CLASS} from "./prose-indent";
+import {MarkdownProseIndent, PROSE_INDENT_CLASS, PROSE_LIST_CLASS} from "./prose-indent";
 
 const language = defaultMarkdownLanguage();
 const editors: Editor[] = [];
@@ -56,6 +56,66 @@ describe("哪些段落缩进", () => {
     it("空段落缩进（光标停在缩进后的位置）", () => {
         const {editor} = open("");
         expect(indented(editor)).toEqual([""]);
+    });
+});
+
+describe("哪些列表跟着缩进", () => {
+    const marked = (editor: Editor): string[] => [...editor.view.dom.querySelectorAll(`.${PROSE_LIST_CLASS}`)].map((list) => `${list.tagName.toLowerCase()}:${list.querySelector("li p")?.textContent ?? ""}`);
+
+    it("正文里的有序、无序、任务列表挂记号，套在里面的与引用、提示块里的不挂", () => {
+        const source = ["1. 一\n   - 内", "- 圆", "- [ ] 办", "> - 引", "> [!note]\n> - 提", "<align value=\"center\">\n- 中\n</align>", "<comment body=\"看\">\n- 批\n</comment>"].join("\n\n末\n\n") + "\n";
+        const {editor, save} = open(source);
+        expect(marked(editor)).toEqual(["ol:一", "ul:圆", "ul:办", "ul:批"]);
+        expect(save()).toBe(source);
+    });
+
+    it("有序列表带上最大序号的位数（两位数的序号要留得下），套在里面的各算各的", () => {
+        const items = Array.from({length: 3}, (_, index) => `${String(index + 9)}. 项`).join("\n");
+        const {editor} = open(`${items}\n    1. 内\n`);
+        const digits = [...editor.view.dom.querySelectorAll<HTMLElement>("ol")].map((list) => list.style.getPropertyValue("--nb-list-digits"));
+        expect(digits).toEqual(["2", "1"]);
+    });
+});
+
+describe("有序列表的序号", () => {
+    /** 每条有序列表项写着的序号与它自己的字，按文档顺序。 */
+    const numbers = (editor: Editor): string[] => [...editor.view.dom.querySelectorAll<HTMLElement>("ol > li")].map((item) => `${String(item.dataset.nbListNumber)}.${item.querySelector("p")?.textContent ?? ""}`);
+    /** 光标放到写着 `text` 的那一条末尾。 */
+    const caretAfter = (editor: Editor, text: string): void => {
+        editor.state.doc.descendants((node, pos) => {
+            if (node.isText && node.text === text) editor.commands.setTextSelection(pos + text.length);
+        });
+    };
+
+    it("加一条再撤销，后面的仍连着", () => {
+        const {editor} = open("1. 一\n2. 二\n3. 三\n");
+        caretAfter(editor, "一");
+        editor.commands.splitListItem("listItem");
+        expect(numbers(editor)).toEqual(["1.一", "2.", "3.二", "4.三"]);
+        editor.commands.undo();
+        expect(numbers(editor)).toEqual(["1.一", "2.二", "3.三"]);
+    });
+
+    it("删一条再撤销", () => {
+        const {editor} = open("1. 一\n2. 二\n3. 三\n");
+        const list = editor.state.doc.firstChild!;
+        const from = 1 + list.child(0).nodeSize;
+        editor.commands.deleteRange({from, to: from + list.child(1).nodeSize});
+        expect(numbers(editor)).toEqual(["1.一", "2.三"]);
+        editor.commands.undo();
+        expect(numbers(editor)).toEqual(["1.一", "2.二", "3.三"]);
+    });
+
+    it("从别的数起头的接着那个数；套在里面的各数各的，任务与圆点列表不写", () => {
+        const {editor, save} = open("7. 一\n   1. 内一\n   2. 内二\n8. 二\n   - 圆\n");
+        expect(numbers(editor)).toEqual(["7.一", "1.内一", "2.内二", "8.二"]);
+        expect(editor.view.dom.querySelectorAll("ul > li[data-nb-list-number]")).toHaveLength(0);
+        caretAfter(editor, "内一");
+        editor.commands.splitListItem("listItem");
+        expect(numbers(editor)).toEqual(["7.一", "1.内一", "2.", "3.内二", "8.二"]);
+        editor.commands.undo();
+        expect(numbers(editor)).toEqual(["7.一", "1.内一", "2.内二", "8.二"]);
+        expect(save()).toBe("7. 一\n   1. 内一\n   2. 内二\n8. 二\n   - 圆\n");
     });
 });
 

@@ -122,7 +122,7 @@ function onMore(id: string): void {
 }
 
 const aiMenu = computed<DropdownMenuItemData[]>(() => [
-    ...INLINE_PRESETS.map((preset) => ({id: preset.id, label: text(`ai.preset.${preset.id}.name`), iconClass: "i-lucide-sparkles", ...(preset.completes ? {shortcut: text("ai.preset.needsWords")} : {})})),
+    ...INLINE_PRESETS.map((preset) => ({id: preset.id, label: text(`ai.preset.${preset.id}.name`), iconClass: preset.icon})),
     ...(props.ai?.handoff === true ? [{id: "sep", label: "", separator: true}, {id: "handoff", label: text("ai.handoff"), iconClass: "i-lucide-message-circle"}] : []),
 ]);
 

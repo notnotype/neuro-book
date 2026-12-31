@@ -216,7 +216,7 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
     "settings.markdown.fontSize.title": {"zh-CN": "字号", "en-US": "Font Size"},
     "settings.markdown.fontSize.unit": {"zh-CN": "像素", "en-US": "px"},
     "settings.markdown.lineHeight.title": {"zh-CN": "行距", "en-US": "Line Spacing"},
-    "settings.markdown.lineHeight.description": {"zh-CN": "字号的百分比，195 就是 1.95 倍", "en-US": "A percentage of the font size; 195 means 1.95 times"},
+    "settings.markdown.lineHeight.description": {"zh-CN": "字号的百分比，180 就是 1.8 倍", "en-US": "A percentage of the font size; 180 means 1.8 times"},
     "settings.markdown.lineHeight.unit": {"zh-CN": "%", "en-US": "%"},
     "banner.retrySave": {"zh-CN": "重试保存", "en-US": "Retry Save"},
     "menus.find": {"zh-CN": "查找", "en-US": "Find"},

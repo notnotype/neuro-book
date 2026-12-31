@@ -48,8 +48,7 @@
             "tone": {
                 "name": "换语气",
                 "text": "换一种语气："
-            },
-            "needsWords": "补词"
+            }
         },
         "handoff": "转交写作搭子",
         "placeholder": "想怎么改这一段，回车生成",
@@ -126,6 +125,15 @@
         "refineLabel": "继续微调",
         "showPlain": "只看新稿",
         "showChanges": "对照改动"
+    },
+    "measure": {
+        "label": "每行字数",
+        "perLine": "每行 {{count}} 字",
+        "atEnd": "每行 {{count}} 字，到头了",
+        "unit": "字",
+        "end": "到头",
+        "fits": "这里放得下 {{count}} 字",
+        "full": "铺满"
     },
     "annotations": {
         "zen": {

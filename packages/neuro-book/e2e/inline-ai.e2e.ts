@@ -152,6 +152,23 @@ test("Ctrl+K 仍是链接、Ctrl+J 是改稿；改写框浮着不挤正文、不
     await page.keyboard.press("Escape");
     await expect(prompt.locator("[data-inline-ai-preset]")).toHaveCount(0);
     await expect(prompt.getByRole("textbox")).toBeFocused();
+    // 选预设只填字：回车不连带生成，焦点在清单行上按回车也一样；填进去的字 Ctrl+Z 退得回。
+    const box = prompt.getByRole("textbox");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveValue("写得更展开，补上动作、神态与感官，情节不变");
+    await expect(page.locator("[data-inline-ai-review]")).toHaveCount(0);
+    await page.keyboard.press("Control+z");
+    await expect(box).toHaveValue("");
+    await page.keyboard.type("对白别动");
+    await prompt.locator("[data-inline-ai-presets]").click();
+    await prompt.locator("[data-inline-ai-preset='shorter']").press("Enter");
+    await expect(box).toHaveValue("对白别动\n删掉多余修饰与解释，句子收短，节奏更紧");
+    await expect(box).toBeFocused();
+    await page.keyboard.press("Control+z");
+    await expect(box).toHaveValue("对白别动");
+    await expect(page.locator("[data-inline-ai-review]")).toHaveCount(0);
+    await box.fill("");
     await page.keyboard.type("补一个指尖的动作");
 
     await endpointControl(endpoint.control).script({chunks: [REWRITTEN.slice(0, 9), REWRITTEN.slice(9)]});

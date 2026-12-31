@@ -27,6 +27,7 @@ import type {ContributionDescriptor} from "@notnotype/nb-runtime/plugins";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
+import type {LineChars} from "nbook/shared/line-chars";
 import {MENU_BUTTON, MENU_EXTENSIONS, menuItemValidator, menuLocation} from "nbook/plugins/commands/shared/contracts";
 import type {MenuEntry, MenuItemDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {conventionCompleter} from "nbook/shared/convention-keys";
@@ -227,8 +228,12 @@ export const editorImmersiveKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("
  * 不在禅模式里是 null。控件要在它变的那一刻同步量位置，所以一路传的是同一个 ref，不经组件属性。
  */
 export interface EditorZen {
-    /** 纸的宽窄，与平时的“正文行宽”分开记。 */
+    /** 纸的宽窄三档，与平时的“正文行宽”分开记。 */
     readonly paper: "narrow" | "standard" | "wide";
+    /** 在稿纸上拖出来的字数；非 null 时盖过 `paper` 这一档。 */
+    readonly chars: LineChars | null;
+    /** 记下拖出来的字数（`paper` 缺省不变）；`chars` 为 null 回到档位。 */
+    setWidth(patch: {readonly paper?: "narrow" | "standard" | "wide"; readonly chars: LineChars | null}): void;
     readonly focusParagraph: boolean;
     readonly centerLine: boolean;
     /**
@@ -254,8 +259,9 @@ export interface MarkdownEditorOptions {
     readonly fontSize: number;
     /** 字号的倍数（设置里存的是整数百分比）。 */
     readonly lineHeight: number;
-    /** 版心档位；`standard` 是样式里的缺省。 */
-    readonly lineWidth: "compact" | "standard" | "wide" | "full";
+    /** 每行几个字。 */
+    /** null 是没设过。 */
+    readonly lineWidth: LineChars | null;
     /** 画不画 frontmatter 的属性面板。 */
     readonly showProperties: boolean;
     /** 正文段落首行缩进两字（只改显示）。 */
@@ -263,6 +269,9 @@ export interface MarkdownEditorOptions {
 }
 
 export const markdownEditorOptionsKey: InjectionKey<Readonly<Ref<MarkdownEditorOptions>>> = Symbol("nbook.editor/markdown-options");
+
+/** 改“正文行宽”这项设置（项目层写过就写项目层）；交回写成没有。没有注入时（Lab）稿纸只改自己手上的值。 */
+export const markdownLineCharsWriterKey: InjectionKey<(chars: LineChars | "default") => Promise<boolean>> = Symbol("nbook.editor/markdown-line-chars");
 
 /** 键盘事件里键位匹配要读的字段（`KeyboardEvent` 的子集，测试里不用造整个事件）。 */
 export interface KeyEventLike {

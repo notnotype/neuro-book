@@ -103,6 +103,9 @@
                 }
             }
         },
+        "zenLineChars": {
+            "title": "禅模式每行字数"
+        },
         "zenFocusParagraph": {
             "title": "只亮当前段",
             "description": "其余段落轻退，往回翻时整页提亮"

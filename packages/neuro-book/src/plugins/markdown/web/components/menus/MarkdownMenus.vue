@@ -40,7 +40,7 @@ import {cautionFor} from "./inline-ai/caution";
 import {useSelectionMenu} from "./selection-menu";
 import {selectionAnchor} from "./selection-anchor";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     editor: Editor | null;
     scroller: HTMLElement | null;
     editing: EditorEditing;
@@ -49,7 +49,7 @@ const props = defineProps<{
     binding: string | null;
     /** 批注页边此刻画得出来（输出 33）：`MarkdownControl` 按开关与宽度算好。 */
     marginDrawn: boolean;
-    /** 正文上画着批注；收起时悬停、点击都不出卡片。 */
+    /** 正文上画着批注，缺省画；收起时悬停、点击都不出卡片。 */
     commentsShown?: boolean;
     /** 此刻正在编辑的文件的地址：链接与图片写成相对它的地址（输出 57）。按函数取，换文档不重建。 */
     base: () => string | null;
@@ -65,7 +65,7 @@ const props = defineProps<{
     head?: HTMLElement | null;
     /** 插图能力（输出 54、58）：null 是宿主没有提供，插图卡片只能插入网址的图片。 */
     media: MarkdownMedia | null;
-}>();
+}>(), {commentsShown: true});
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 

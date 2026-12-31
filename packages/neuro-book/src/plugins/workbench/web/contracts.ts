@@ -5,6 +5,7 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import type {Text} from "@notnotype/nb-ui/text";
 
+import type {LineChars} from "nbook/shared/line-chars";
 import type {CatppuccinIcon} from "nbook/ui/file-icons/catppuccin";
 
 import type {WorkbenchPageDeclaration, ZenPaper} from "../shared/contracts";
@@ -208,6 +209,8 @@ export interface EditorAreaContext {
 /** 外壳交给稿纸的禅模式设定；与编辑器的 `EditorZen` 同形（编辑器依赖工作台，类型在这里再写一份）。 */
 export interface ZenPageSettings {
     readonly paper: ZenPaper;
+    readonly chars: LineChars | null;
+    setWidth(patch: {readonly paper?: ZenPaper; readonly chars: LineChars | null}): void;
     readonly focusParagraph: boolean;
     readonly centerLine: boolean;
     readonly marksHidden: boolean;

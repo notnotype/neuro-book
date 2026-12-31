@@ -255,6 +255,29 @@ test("写作助手浮窗里按 Escape 收成胶囊", async ({page}) => {
     await expect(companionWindow(page)).toHaveAttribute("data-mode", "collapsed");
 });
 
+test("写作助手浮窗里焦点在输入框时，按 Escape 也收成胶囊", async ({page}) => {
+    const settings = join(tmp, "state", "settings.json");
+    // 配好模型，输入框才不被“接上模型”盖着；这里不发话，端点不用真的在。
+    await writeFile(settings, JSON.stringify(localModelSettings("http://127.0.0.1:1/v1")));
+    try {
+        await page.setViewportSize({width: 1440, height: 900});
+        await open(page);
+        await capsule(page).click();
+        const companion = companionWindow(page);
+        await expect(companion).toHaveAttribute("data-mode", "float");
+        const input = companion.locator("[contenteditable='true'], textarea").first();
+        await expect(async () => {
+            await input.focus();
+            await expect(input).toBeFocused({timeout: 500});
+        }).toPass();
+        await expect(companion.locator("[data-model-door-connect]")).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(companion).toHaveAttribute("data-mode", "collapsed");
+    } finally {
+        await rm(settings, {force: true});
+    }
+});
+
 test("右岛与展开的搭子只开一样：展开搭子收起本章剧情，打开本章剧情收起搭子（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
