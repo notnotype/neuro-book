@@ -472,7 +472,9 @@ export function createInlineAiSession(options: {
                     if (run.shown < latest.length) frame ??= requestAnimationFrame(paint);
                     return;
                 }
-                const draft = result === null ? {text: latest, cut: false} : result.texts[at] ?? null;
+                // 后一处来字了、这一处还空着：模型跳过了它，不是要删掉它。
+                const written = latest.trim() === "" ? null : {text: latest, cut: false};
+                const draft = result === null ? written : result.texts[at] ?? null;
                 if (draft === null) resetInlineDraft(editor, id);
                 else push(editor, id, draft);
             }
@@ -480,13 +482,13 @@ export function createInlineAiSession(options: {
             begin(editor, run);
         }
         release(false);
-        // 边写边来的字可能漏过一截，最后交回来的才是全文。
+        // 边写边来的字可能漏过一截、漏过一处，最后交回来的才是全文。
         result?.texts.forEach((draft, index) => {
             const item = spots.value.find((one) => one.id === run.ids[index]);
             const last = item?.drafts.at(-1);
-            if (item === undefined || last === undefined || draft === null || last.text === draft.text) return;
-            patch(item.id, {drafts: [...item.drafts.slice(0, -1), draft]});
-            show(editor, item.id, item.drafts.length - 1);
+            if (item === undefined || draft === null || last?.text === draft.text) return;
+            patch(item.id, {drafts: item.drafts.slice(0, -1)});
+            push(editor, item.id, draft);
         });
         refinement.value = "";
         toReview(editor, run.ids.length === 1 ? run.ids[0] : undefined);

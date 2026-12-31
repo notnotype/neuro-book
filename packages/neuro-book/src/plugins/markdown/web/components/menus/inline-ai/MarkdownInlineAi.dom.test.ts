@@ -760,6 +760,23 @@ describe("几处一起改", () => {
         expect(file()).toBe(WRITTEN);
     });
 
+    it("边写边看时模型跳过了一处、先写后一处：跳过的不当成删掉，原文一个字不动；最后补来了就用它", async () => {
+        for (const late of [null, DRAFTS[0]]) {
+            const {editor, generations, file} = harness(THREE);
+            await circled(editor, "雨停了，", "他掏钱，");
+            await click("[data-inline-ai-submit]");
+            generations[0]!.text(DRAFTS[1], 1);
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            generations[0]!.finish(all(late, DRAFTS[1]));
+            await flushPromises();
+            expect(editor.view.dom.querySelectorAll("del")).toHaveLength(0);
+            expect(added(editor)).toEqual(late === null ? ["慌忙"] : ["屋檐还在滴水。", "慌忙"]);
+            await click("[data-inline-ai-accept-all]");
+            expect(file()).toBe(`雨停了，${late === null ? "" : "屋檐还在滴水。"}**谁**也没动。\n\n他慌忙掏钱，手在抖。\n\n门关上了，灯灭了。\n`);
+            cleanups.splice(0).reverse().forEach((cleanup) => cleanup());
+        }
+    });
+
     it("写到一半停下：写完的几处留着，没写完的那一处能再写；一处都没写完就回到要求", async () => {
         animated();
         const {editor, generations, file} = harness(THREE);
