@@ -9,7 +9,7 @@ import {chmod, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
 import {join} from "node:path";
 
-import {shallowRef} from "@vue/reactivity";
+import {ref, shallowRef} from "@vue/reactivity";
 import type {ShallowRef} from "@vue/reactivity";
 
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
@@ -122,6 +122,27 @@ describe("Spec workbench.editor 输出 63：离开视图与窗口失焦", () => 
         expect(document.dirty.value).toBe(true);
         at.area.viewLeft(tabId(at));
         await saved(at, "a.md", "A1");
+    });
+
+    it("视图发 leave 时还在组字：不把拼音收进正文，上屏后自己存下；离开页面时不等", async () => {
+        const at = await world("onFocusChange");
+        const document = await open(at, "a.md");
+        const composing = ref(true);
+        let typed = "A zhong";
+        const binding = bindingOf(at);
+        binding.attach(() => void binding.commit(binding.revision.value, typed), () => composing.value, composing);
+        at.area.viewLeft(tabId(at));
+        expect(document.saving.value).toBe(true);
+        expect(document.text.value).toBe("A");
+        typed = "A中";
+        composing.value = false;
+        await saved(at, "a.md", "A中");
+        expect(writes(at)).toBe(1);
+
+        composing.value = true;
+        typed = "A中 wen";
+        at.area.leaving();
+        await saved(at, "a.md", "A中 wen");
     });
 
     it("关闭、停手后、窗口失焦时三种模式下，视图发 leave 不保存", async () => {

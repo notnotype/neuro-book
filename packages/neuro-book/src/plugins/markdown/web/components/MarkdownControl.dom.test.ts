@@ -464,6 +464,54 @@ describe("结算（同一文档的几个控件）", () => {
     });
 });
 
+describe("别处改了正文时护住手里的字（editor 输出 13、15、19）", () => {
+    const compose = (editor: Editor, name: "compositionstart" | "compositionend"): boolean => editor.view.dom.dispatchEvent(new CompositionEvent(name, {bubbles: true}));
+
+    it("还没交出的字、改的不是同一段：别处的修改不盖它，交出时并成一份，两个控件都换成并好的正文；撤销只撤自己的", async () => {
+        const first = await opened("甲\n\n乙\n\n丙\n");
+        expect(first.area.split("right")).toEqual({ok: true});
+        const second = await opened("", {area: first.area, memory: first.memory});
+        first.editor.commands.setTextSelection(endOfBlock(first.editor, 1));
+        type(first.editor, "左");
+        second.editor.commands.insertContentAt(endOfBlock(second.editor, 2), "右");
+        second.editor.commands.insertContentAt(endOfBlock(second.editor, 0), "右");
+        second.handle.flushPendingChange();
+        await nextTick();
+        expect(first.editor.state.doc.textContent).toBe("甲乙左丙");
+        first.handle.flushPendingChange();
+        expect(first.binding.text.value).toBe("甲右\n\n乙左\n\n丙右\n");
+        expect(first.editor.state.doc.textContent).toBe("甲右乙左丙右");
+        await nextTick();
+        expect(second.editor.state.doc.textContent).toBe("甲右乙左丙右");
+        // 光标还跟在刚敲的字后面。
+        type(first.editor, "二");
+        expect(first.editor.state.doc.textContent).toBe("甲右乙左二丙右");
+        first.editor.commands.undo();
+        expect(first.editor.state.doc.textContent).toBe("甲右乙丙右");
+        first.handle.flushPendingChange();
+        expect(first.binding.text.value).toBe("甲右\n\n乙\n\n丙右\n");
+    });
+
+    it("正在组字：别处的修改先压着，组完才换进来；保存等组完", async () => {
+        const {area, editor, binding, groupId, memory} = await opened("甲\n\n乙\n");
+        const document = area.documentOf(groupId)!;
+        compose(editor, "compositionstart");
+        memory.externalWrite("project://a.md", "甲\n\n乙外\n");
+        await waitUntil("文档跟上磁盘", () => binding.text.value === "甲\n\n乙外\n");
+        await nextTick();
+        expect(editor.state.doc.textContent).toBe("甲乙");
+        editor.commands.insertContentAt(endOfBlock(editor, 0), "中");
+        const saving = area.documents.save(document);
+        await nextTick();
+        expect(document.saving.value).toBe(true);
+        expect(binding.text.value).toBe("甲\n\n乙外\n");
+        compose(editor, "compositionend");
+        expect(await saving).toEqual({ok: true});
+        expect(binding.text.value).toBe("甲中\n\n乙外\n");
+        await waitUntil("换进来", () => editor.state.doc.textContent === "甲中乙外");
+    });
+});
+
 describe("换文档（“状态与转换”）", () => {
     it("注音卡片开着时画的选区高亮不随编辑状态存下：换到别的文档再换回来，正文里没有残留（markdown-editing 输出 9）", async () => {
         const memory = createMemoryFiles({project: [["a.md", "甲乙\n"], ["b.md", "丙\n"]], user: []});

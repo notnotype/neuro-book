@@ -3,6 +3,7 @@
 import {Editor} from "@tiptap/core";
 import {EditorState, Selection, TextSelection} from "@tiptap/pm/state";
 import type {Transaction} from "@tiptap/pm/state";
+import type {EditorProps} from "@tiptap/pm/view";
 import {computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
 import type {Ref} from "vue";
 
@@ -98,12 +99,14 @@ const CURSOR_REMEMBER_MS = 1000;
 
 /**
  * 每个标签一份，存在绑定的槽里：编辑状态（含撤销历史与选区）、原文对照（编解码器写回用，随每次被接受的写出累积）、
- * 确认过的修订、`held`（这个视图的输入没有进入正文：未裁决或写不出，别处的修改不重载它）与滚动位置。
+ * 确认过的修订、`source`（上次换入或上次交出被接受的正文，交出时作为合并的起点）、`held`（这个视图的输入没有进入正文：未裁决或
+ * 写不出，别处的修改不重载它）与滚动位置。
  */
 interface MarkdownViewState {
     state: EditorState;
     map: SourceMap;
     confirmed: number;
+    source: string;
     held: boolean;
     scroll: number;
     /** 作者最后真正输入的位置；这个标签里还没打过字时是 null。只在内存里。 */
@@ -224,6 +227,8 @@ let bound: TextEditorBinding | null = null;
 let detach: (() => void) | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let cursorTimer: ReturnType<typeof setTimeout> | null = null;
+/** 别处的修改压着没换进来，到点再看（`follow`）。 */
+let followTimer: ReturnType<typeof setTimeout> | null = null;
 /** 程序换内容时不当成用户输入。 */
 let loading = false;
 const paper = ref<HTMLElement | null>(null);
@@ -278,6 +283,55 @@ interface KeptEditor {
 const attributes = (): Record<string, string> => ({"aria-label": props.label, "class": "markdown-control__prose nb-markdown", "data-editor-prose": ""});
 
 /**
+ * 稿面里（正文与属性面板）输入法正在组字。组字结束的事件之后 ProseMirror 还要约 20 毫秒才把上屏的字读进文档，等它读完才变假：等着上屏的
+ * 保存一见它变假就会结算。
+ */
+const composing = ref(false);
+const COMPOSE_SETTLE_MS = 30;
+let composeTimer: ReturnType<typeof setTimeout> | null = null;
+const endComposing = (after: number | null): void => {
+    if (composeTimer !== null) clearTimeout(composeTimer);
+    composeTimer = null;
+    if (after === null) composing.value = false;
+    else if (composing.value) composeTimer = setTimeout(() => endComposing(null), after);
+};
+const startComposing = (): void => {
+    if (composeTimer !== null) clearTimeout(composeTimer);
+    composeTimer = null;
+    composing.value = true;
+};
+const isComposing = (): boolean => composing.value || editor?.view.composing === true;
+
+/**
+ * 组字时按下别处（这份稿面、另一屏、别的面板），稿面不自己滚：焦点换走时浏览器先结束组字、把写字的那一行滚回视野，ProseMirror 读入上屏的字时
+ * 也会滚，用户正看着的地方就跳走了，按下的那一点还可能换成别的内容。浏览器那次滚动在组字结束的事件之前，按下时的位置记着，事件里放回去；
+ * ProseMirror 的由 `handleScrollToSelection` 拦下。只在组字还没收尾时拦：按下的如果是大纲、查找这类会跳到某处的按钮，它的跳转照常。
+ * 抬起后多等一会儿：ProseMirror 读入上屏的字可能比抬起晚。
+ */
+const POINTER_SETTLE_MS = 60;
+let pressedAt: number | null = null;
+let pressTimer: ReturnType<typeof setTimeout> | null = null;
+const onPress = (): void => {
+    if (!isComposing()) return;
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = null;
+    pressedAt = scroller.value?.scrollTop ?? null;
+};
+const onRelease = (): void => {
+    if (pressedAt === null || pressTimer !== null) return;
+    pressTimer = setTimeout(() => {
+        pressTimer = null;
+        pressedAt = null;
+    }, POINTER_SETTLE_MS);
+};
+const onComposed = (): void => {
+    if (pressedAt !== null && scroller.value !== null) scroller.value.scrollTop = pressedAt;
+    else zenPage.composed();
+    endComposing(COMPOSE_SETTLE_MS);
+};
+const editorProps = (): EditorProps => ({attributes: attributes(), handleScrollToSelection: () => pressedAt !== null && isComposing()});
+
+/**
  * 编辑器里的正文交给文档（docs/specs/workspace/markdown-dialect.md 输出 1–3）：没编辑的块写原文，编辑过的块重新写出并读回校验。
  * 写不出时这次输入不交，文档记下这个视图写不出（editor 输出 61）；被接受时把写出的写法回填进编辑器。
  */
@@ -313,10 +367,16 @@ const commitBody = (): void => {
         return;
     }
     if (written.text === binding.text.value && !view.held) return;
-    const result = binding.commit(view.confirmed, written.text);
-    if (result.status === "accepted") {
-        view.confirmed = result.revision;
+    const result = binding.commit(view.confirmed, written.text, view.source);
+    if (result.status === "accepted" || result.status === "merged") {
+        if (result.status === "accepted") view.confirmed = result.revision;
+        view.source = written.text;
         view.held = false;
+        // 组字途中被要求交出（例如标签要关）：回填与重载都会重画这一块、打断组字，留到上屏之后的下一次交出再做。
+        if (isComposing()) {
+            timer = setTimeout(commitWhenSettled, COMMIT_DELAY_MS);
+            return;
+        }
         // 回填改了文档，ProseMirror 会随之清掉接着打字要用的格式（stored marks）；停手的交出常落在用户刚按下快捷键切换格式、
         // 还没打下一个字的时候，不带过去就丢了这次切换。回填只改属性、不动选区，原样带过去仍对得上光标。带过去的是回填前的
         // mark（还没记下写法），接着打的字是新内容，按缺省写法写出，下一次交出时再回填。
@@ -326,6 +386,8 @@ const commitBody = (): void => {
             if (stored !== null) tr.setStoredMarks(stored);
         });
         view.state = current.state;
+        // 并进来的别处的修改换到编辑器里。先回填再换：编辑过的块与正文一致了，换的时候就不会动到光标所在的块。
+        if (result.status === "merged") reload(binding, view);
     } else if (result.status === "conflict") {
         view.held = true;
     }
@@ -349,7 +411,7 @@ const load = (binding: TextEditorBinding): MarkdownViewState | null => {
             loading = false;
         }
     }
-    const view: MarkdownViewState = {state: editor.state, map: read.map, confirmed: binding.revision.value, held: false, scroll: 0, written: null};
+    const view: MarkdownViewState = {state: editor.state, map: read.map, confirmed: binding.revision.value, source: binding.text.value, held: false, scroll: 0, written: null};
     binding.slot.state = view;
     return view;
 };
@@ -362,15 +424,38 @@ const reload = (binding: TextEditorBinding, view: MarkdownViewState): void => {
     const current = editor;
     if (current === null) return;
     let map = view.map;
+    // 换别的段不该丢掉用户刚切换、还没打字的格式（理由同 `commitBody` 的回填）。
+    const stored = current.state.storedMarks;
     quietly(current, (tr) => {
         map = codec(current).reload(tr, binding.text.value);
+        if (stored !== null) tr.setStoredMarks(stored);
     });
     view.map = map;
     setFrontmatterEol(current, map.eol);
     setFrontmatterHidden(current, !showProperties.value);
     view.state = current.state;
     view.confirmed = binding.revision.value;
+    view.source = binding.text.value;
     view.held = false;
+};
+
+/**
+ * 按文档的正文更新这个视图。手里还有没交出的输入、或正在组字时先压着：现在换会盖掉这些字；它们交出时会与别处的修改合并。未裁决、写不出
+ * 期间不更新（输出 61）。
+ */
+const follow = (): void => {
+    if (followTimer !== null) clearTimeout(followTimer);
+    followTimer = null;
+    const binding = bound;
+    const view = binding === null ? null : stateOf(binding);
+    if (binding === null || view === null) return;
+    if (view.held && (binding.unresolved() || binding.blocked())) return;
+    if (!view.held && view.confirmed === binding.revision.value) return;
+    if (!view.held && (timer !== null || isComposing() || properties.value?.pending === true)) {
+        followTimer = setTimeout(follow, COMMIT_DELAY_MS);
+        return;
+    }
+    reload(binding, view);
 };
 
 /**
@@ -475,7 +560,7 @@ const enter = (binding: TextEditorBinding): void => {
         });
     }
     // 第二个参数：停手的计时还没到，或输入法在组字，或属性面板里有还没写回的输入，手里就有没交出的输入（自动保存的“停手后”据此顺延）。
-    detach = binding.attach(commitNow, () => timer !== null || editor?.view.composing === true || properties.value?.pending === true);
+    detach = binding.attach(commitNow, () => timer !== null || isComposing() || properties.value?.pending === true, composing);
     refreshOutline(true);
     annotations?.attach(editor, binding.token, binding.address.value);
     // 换编辑状态走 `updateState`，不产生事务。
@@ -514,7 +599,15 @@ const leave = (binding: TextEditorBinding): void => {
     }
     detach?.();
     detach = null;
-    if (bound === binding) bound = null;
+    if (bound === binding) {
+        bound = null;
+        // 组字途中的交出会再起停手计时，它是给这份文档的，不能留给下一份。
+        if (timer !== null) clearTimeout(timer);
+        if (followTimer !== null) clearTimeout(followTimer);
+        timer = null;
+        followTimer = null;
+        endComposing(null);
+    }
     refreshOutline(true);
 };
 
@@ -523,15 +616,9 @@ watch(() => props.binding, (next, previous) => {
     if (next !== null) enter(next);
 }, {flush: "sync"});
 
-// 正文被别处改了，或自己的未裁决输入被裁决了、写不出被“采用当前正文”解除了：按文档的正文更新。写不出期间不更新（输出 61）。
+// 正文被别处改了，或自己的未裁决输入被裁决了、写不出被“采用当前正文”解除了：按文档的正文更新。
 watch(() => [props.binding?.revision.value, props.binding?.unresolved(), props.binding?.blocked()] as const, () => {
-    const binding = props.binding;
-    if (binding === null || binding !== bound) return;
-    const view = stateOf(binding);
-    if (view === null) return;
-    if (view.held && (binding.unresolved() || binding.blocked())) return;
-    if (!view.held && view.confirmed === binding.revision.value) return;
-    reload(binding, view);
+    if (props.binding === bound) follow();
 });
 
 // 变成只读（例如文件被外部删除）之前敲下、还在延迟里的输入照常由计时器交出：文档在已删除时仍接受输入回执。
@@ -922,7 +1009,7 @@ const handle: EditorControlHandle = {
  * 与保存之前的结算照常立即进行。
  */
 const commitWhenSettled = (): void => {
-    if (editor?.view.composing === true) {
+    if (isComposing()) {
         timer = setTimeout(commitWhenSettled, COMMIT_DELAY_MS);
         return;
     }
@@ -1006,7 +1093,7 @@ onMounted(() => {
         hostTarget.current = viewHost;
         hostTarget.placeholder = () => effectivePlaceholder.value;
         editor.mount(root.value);
-        editor.setOptions({editorProps: {attributes: attributes()}});
+        editor.setOptions({editorProps: editorProps()});
     } else {
         const current = languageFor(catalog);
         const target: HostTarget = {current: viewHost, placeholder: () => effectivePlaceholder.value};
@@ -1014,7 +1101,7 @@ onMounted(() => {
             element: root.value,
             extensions: [...createMarkdownEditorExtensions({language: current, placeholder: () => target.placeholder(), host: indirectHost(target), commentMarkerLabel: menus === null ? null : menus.label("commentMarker")}), MarkdownAnnotations],
             editable: !props.readonly,
-            editorProps: {attributes: attributes()},
+            editorProps: editorProps(),
         });
         // 标记为原始对象：槽被包进响应式（测试工具把属性深度代理）时，编辑器实例不能被代理，否则它内部的原生对象（MutationObserver）方法调用失败。
         props.host.state = markRaw({editor: created, language: current, target, marks: marksState.value} satisfies KeptEditor);
@@ -1030,6 +1117,9 @@ onMounted(() => {
     editor.on("focus", onFocus);
     editor.on("blur", onBlur);
     currentEditor.value = editor;
+    window.addEventListener("pointerdown", onPress, true);
+    window.addEventListener("pointerup", onRelease, true);
+    window.addEventListener("pointercancel", onRelease, true);
     if (props.binding !== null) enter(props.binding);
     editingVersion.value += 1;
     emit("ready", handle);
@@ -1042,9 +1132,13 @@ watch(() => props.binding?.address.value, (address, previous) => {
     // 改名、移动文件：绑定没换，地址换了，按地址取的词表要重来。
     if (editor !== null && bound !== null && address !== undefined && previous !== undefined && bound === props.binding) annotations?.attach(editor, bound.token, address);
 });
-watch(() => props.label, () => editor?.setOptions({editorProps: {attributes: attributes()}}));
+watch(() => props.label, () => editor?.setOptions({editorProps: editorProps()}));
 
 onBeforeUnmount(() => {
+    window.removeEventListener("pointerdown", onPress, true);
+    window.removeEventListener("pointerup", onRelease, true);
+    window.removeEventListener("pointercancel", onRelease, true);
+    if (pressTimer !== null) clearTimeout(pressTimer);
     if (props.binding !== null) leave(props.binding);
     if (editor !== null) {
         editor.off("update", onUpdate);
@@ -1083,7 +1177,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>
         <div class="markdown-control__margin markdown-control__margin--right" aria-hidden="true" data-markdown-margin="right"></div>
-        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @mousedown="onScrollerMouseDown" @pointerdown="onScrollerPointerDown" @pointermove.passive="annotations?.hover.move($event)" @pointerleave="annotations?.hover.out()" @wheel.passive="zenPage.browse()" @touchmove.passive="zenPage.browse()" @compositionstart="annotations?.hover.mute()" @compositionend="zenPage.composed()" @scroll.passive="onScroll">
+        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @mousedown="onScrollerMouseDown" @pointerdown="onScrollerPointerDown" @pointermove.passive="annotations?.hover.move($event)" @pointerleave="annotations?.hover.out()" @wheel.passive="zenPage.browse()" @touchmove.passive="zenPage.browse()" @compositionstart.capture="startComposing" @compositionstart="annotations?.hover.mute()" @compositionend.capture="onComposed" @focusout="endComposing(COMPOSE_SETTLE_MS)" @scroll.passive="onScroll">
             <div ref="paper" class="markdown-control">
                 <div v-if="zen !== null" class="markdown-control__fade markdown-control__fade--top" aria-hidden="true"></div>
                 <div ref="head" class="markdown-control__anchor"></div>

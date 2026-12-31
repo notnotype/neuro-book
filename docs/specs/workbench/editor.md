@@ -68,9 +68,16 @@ owners:
       readonly address: Readonly<Ref<string>>;
       readonly text: Readonly<Ref<string>>;
       readonly revision: Readonly<Ref<number>>;
-      commit(baseRevision: number, text: string): {status: "accepted" | "conflict"; revision: number} | {status: "stale"};
-      /** `pending`：这个视图手里有还没交给文档的输入，或正在组字（输出 63 的“停手后”据此顺延）。 */
-      attach(flush: () => void, pending?: () => boolean): () => void;
+      /**
+       * `baseText`：这次输入的起点，即控件上次从文档换入、或上次交出并被接受的正文。修订过期时用它合并（输出 13）；`merged` 时控件里的字已在
+       * 正文里，但正文还有控件没有的修改，控件照 `text`、`revision` 更新自己之前继续报旧的 `baseRevision`。不给就没有 `merged`。
+       */
+      commit(baseRevision: number, text: string, baseText?: string): {status: "accepted" | "merged" | "conflict"; revision: number} | {status: "stale"};
+      /**
+       * `pending`：这个视图手里有还没交给文档的输入，或正在组字（输出 63 的“停手后”据此顺延）。`composing`：正在组字，保存等它变假
+       * （输出 14）；上屏的字进了控件之后才能变假。
+       */
+      attach(flush: () => void, pending?: () => boolean, composing?: Readonly<Ref<boolean>>): () => void;
       unresolved(): boolean;
       readonly cursor: {offset: number} | {line: number; column: number} | null;
       remember(cursor: {offset: number} | {line: number; column: number}): void;
@@ -169,17 +176,17 @@ owners:
 **文档与保存**
 
 11. 同一地址并发打开只读一次。读取在该方案的变更订阅就绪之后才发出；读取在途时该文件有变化，结果回来后再读一次。
-12. 同一文档在几个组里的视图共用正文：一个视图的输入被接受后其它视图随之更新，更新不进入它们的撤销历史。
-13. 两个视图基于同一修订输入了不同内容时，后到的成为未裁决输入：所在组底部的状态条给出“采用当前正文”（丢弃这份输入）与“保留本视图的内容”（以最新修订重新提交，再冲突仍保留）。未裁决输入阻止该文档的保存，并计入第 4、21 条的询问。
-14. 保存以开始时的正文与基线为快照，同一文档的保存排队、不并发；成功后基线推进到快照，保存期间的新输入保持 dirty（[files 验收 4](../workspace/files.md#验收与-smoke)）。保存失败保持 dirty 并说明；结果未知时重读磁盘：哈希等于快照即为已保存，否则保持 dirty 并说明。没保存成分三类，说法各不相同：保存之前就拦下的（未裁决输入、写不出、磁盘冲突、订阅已结束、还没读完、原位置已有同名文件）说明要先做什么；确定失败的写原因；结果未知的要用户先核对，不说没保存成。命令结果、状态栏、组底部的状态条与关窗询问用同一份文字，都不出现失败码；码与诊断原文只进通知的“详情”或状态条的“详情”。“全部保存”里有结果未知的文件时，先要求核对，再分别写没有确认的与没有保存的个数，每个文件的地址、码与原文逐行写进详情。
-15. 保存遇磁盘冲突时，组底部的状态条给出“重新载入磁盘版本”（丢弃修改）与“覆盖磁盘版本”（以冲突带回的当前基线写入）；冲突未处理前普通保存不发出写入。状态条停在组的内容下面：它出现与消失只改变内容区的高度，正文不上下移动。
-16. 文件有变化时（含本插件自己的保存产生的事件）读一次核对：读到的内容等于本窗口已提交或正在提交的正文时不更新视图；否则文档不 dirty 就用读到的正文更新视图，dirty 就只标“磁盘已变化”，下一次保存得到磁盘冲突。
+12. 同一文档在几个组里的视图共用正文：一个视图的输入被接受后其它视图随之更新，更新不进入它们的撤销历史。视图正在用输入法组字、或手里有还没交出的输入时先不更新，等它交出再换：没上屏的字、刚敲的字不被别处的正文盖掉。
+13. 两个视图基于同一修订输入了不同内容时，按段合并：以后到的那个视图的起点为准，两边改的不是同一段就都留下，并成一份正文，两个视图都换成它，光标与各自的撤销历史不受影响，撤销只撤自己的（源码编辑器例外：换成并好的正文会清掉它的撤销历史）。一段是空行隔开的一块，不看 Markdown 结构；没动过的地方逐字节不变。同一段都改过、一边删掉另一边改过的段、两边在同一处各插入，或两份相差太多找不到对应时一律不合并，后到的成为未裁决输入：所在组底部的状态条给出“采用当前正文”（丢弃这份输入）与“保留本视图的内容”（以最新修订重新提交，再冲突仍保留）。未裁决输入阻止该文档的保存，并计入第 4、21 条的询问。
+14. 有视图正在组字时，保存等它上屏（或取消、失去焦点）再开始，拼音不写进文件；等待期间显示为正在保存，再按不多存一次，页面要离开时不等。保存以开始时的正文与基线为快照，同一文档的保存排队、不并发；成功后基线推进到快照，保存期间的新输入保持 dirty（[files 验收 4](../workspace/files.md#验收与-smoke)）。保存失败保持 dirty 并说明；结果未知时重读磁盘：哈希等于快照即为已保存，否则保持 dirty 并说明。没保存成分三类，说法各不相同：保存之前就拦下的（未裁决输入、写不出、磁盘冲突、订阅已结束、还没读完、原位置已有同名文件）说明要先做什么；确定失败的写原因；结果未知的要用户先核对，不说没保存成。命令结果、状态栏、组底部的状态条与关窗询问用同一份文字，都不出现失败码；码与诊断原文只进通知的“详情”或状态条的“详情”。“全部保存”里有结果未知的文件时，先要求核对，再分别写没有确认的与没有保存的个数，每个文件的地址、码与原文逐行写进详情。
+15. 保存时发现磁盘已被别处改过，先按第 13 条的规则与磁盘内容合并再写；合并不了才是磁盘冲突，此时组底部的状态条给出“重新载入磁盘版本”（丢弃修改）与“覆盖磁盘版本”（以冲突带回的当前基线写入）；冲突未处理前普通保存不发出写入。状态条停在组的内容下面：它出现与消失只改变内容区的高度，正文不上下移动。
+16. 文件有变化时（含本插件自己的保存产生的事件）读一次核对：读到的内容等于本窗口已提交或正在提交的正文时不更新视图；否则文档不 dirty 就用读到的正文更新视图；dirty 就以上次保存的正文为起点按第 13 条的规则合并，并成时正文含两边的修改、仍 dirty、下一次保存照常写入；合并不了（或文档有未裁决输入）就只标“磁盘已变化”，下一次保存得到磁盘冲突。
 17. 改名或移动（`renamed` 事件，或资源管理器的移动成功）把地址本身及其后代的文档与标签改到新地址，正文、dirty、未裁决输入与视图状态保留，文档身份的 `path` 随之改变。
 18. 被其它来源删除（`deleted` 事件）的文档标“已删除”并只读，正文保留；dirty 的“保存”在原路径排他新建空文件后写入，原路径已被占用时说明冲突并保持 dirty；“关闭”丢弃。`resync` 时对全部打开文档按第 11、16 条核对；订阅 `ended` 时该方案下的文档不可保存，组底部的状态条说明文件服务已停止，结束的原因在“详情”里。正文超过文件服务上限时打开失败并说明 `too-large`。
 
 **编辑器**
 
-19. `.md` 缺省用 Markdown 富文本编辑器（输出 37 的选择顺序里，它是 `.md`、`.markdown` 的默认编辑器）。打开后不编辑，切走、关闭或保存都不改变磁盘字节。读写规则由 [workspace.markdown-dialect](../workspace/markdown-dialect.md) 规定：未编辑的块字节不变（含换行符、列表标记、方言写法），被编辑的块按原写法写出且必须读得回来；写不出读得回来的内容时进入输出 61 的写不出状态。frontmatter 不进入富文本的正文，原样保留，在正文上方的属性面板里编辑（[`workbench.markdown-editing`](markdown-editing.md) 输出 39）；工作区与领域链接按普通链接保留源码。Markdown 控件由 `nbook.markdown` 的服务交出，编辑器区把它当内置编辑器直接持有。生效的方言由 `nbook.markdown` 决定（[workspace.markdown-syntaxes](../workspace/markdown-syntaxes.md)）：一个 Markdown 编辑器实例在建立时取定语言，整个寿命都用这一份；之后建立的实例用当时的语言。作品里的文件链接显示为引用小块、图片按作品里的文件显示（[workspace.markdown-dialect](../workspace/markdown-dialect.md) 输出 18、27），写回的源码不变。
+19. `.md` 缺省用 Markdown 富文本编辑器（输出 37 的选择顺序里，它是 `.md`、`.markdown` 的默认编辑器）。打开后不编辑，切走、关闭或保存都不改变磁盘字节。读写规则由 [workspace.markdown-dialect](../workspace/markdown-dialect.md) 规定：未编辑的块字节不变（含换行符、列表标记、方言写法），被编辑的块按原写法写出且必须读得回来；写不出读得回来的内容时进入输出 61 的写不出状态。frontmatter 不进入富文本的正文，原样保留，在正文上方的属性面板里编辑（[`workbench.markdown-editing`](markdown-editing.md) 输出 39）；工作区与领域链接按普通链接保留源码。Markdown 控件由 `nbook.markdown` 的服务交出，编辑器区把它当内置编辑器直接持有。生效的方言由 `nbook.markdown` 决定（[workspace.markdown-syntaxes](../workspace/markdown-syntaxes.md)）：一个 Markdown 编辑器实例在建立时取定语言，整个寿命都用这一份；之后建立的实例用当时的语言。作品里的文件链接显示为引用小块、图片按作品里的文件显示（[workspace.markdown-dialect](../workspace/markdown-dialect.md) 输出 18、27），写回的源码不变。用输入法组字时写字的那一行已滚出视野、这时点别处（这份稿面、另一屏或别的面板）：稿面不滚回写字的那一行，光标落在点到的字上，没选完的拼音由浏览器落成字、留在原处。
 20. 其余可编辑文本用源码编辑器；Markdown 也可以“用源码编辑器重新打开”，选择记在标签上（经输出 39 的“用其它编辑器重新打开”）。只读文档的视图不接受输入；撤销、重做、跳转到行按命令目录作用于活动视图。
 
 **离开与终态**
@@ -380,8 +387,9 @@ dirty、saving（有在途保存）、unresolved（有未裁决输入）、confl
 
 - 文档在第一个标签打开时建立，最后一个标签关闭时丢弃；需要结算的文档在标签关闭前已结算（第 4 条）。
 - 视图的输入经输入回执交给文档：被接受才算进入正文。切换、保存、关闭、离开与资源管理器的操作之前先同步结算视图输入。
+- 保存等组字结束、也等资源管理器的租约，两样都没有了才结算视图输入并取快照；标签关闭、离开页面这类等不到上屏的场合照样立即结算，组字途中的字按当时的样子交出。
 - 每次视图绑定文档都签发新的绑定标识；换文档、关闭标签、项目换代后，旧绑定的回调不再改变任何文档或视图。
-- 读取结果只在目标仍存活、输入修订未前进、不 dirty、无在途保存与冲突时替换正文；否则只更新“磁盘已变化”的标记。
+- 读取结果只在目标仍存活、输入修订未前进、不 dirty、无在途保存与冲突时替换正文；dirty 时按第 16 条合并，合并不了、有在途保存或冲突时只更新“磁盘已变化”的标记。
 - 项目换代：旧代的文档全部作废，标签按新代重新打开；旧代的读取与保存结果不应用到新代。
 - 视图状态（Monaco 的模型与视图状态、富文本的编辑状态与撤销历史）每“标签 × 编辑器”一份，跟着标签走，保留到标签关闭或换编辑器；控件被回收时不动它。
 - 文件条目在第一个引用（文本或字节）取得时建立，最后一个引用释放时丢弃；有文本引用期间读正文、按第 11、16 条核对，只剩字节引用时停止读取、正文不再保留（需要结算的正文在最后一个文本标签关闭前已按第 4 条结算）。字节引用的 `version` 在第 16 条的每次“文件有变化”时加一。
@@ -421,10 +429,10 @@ dirty、saving（有在途保存）、unresolved（有未裁决输入）、confl
 
 1. Given 资源管理器里两个 Markdown 文件，When 单击 A、单击 B、双击 B，Then 只有一个标签且最后为 permanent；编辑 B 后单击 A，A 以 preview 新开、B 保留。
 2. Given 读取被扣住与手动时钟，When 打开文件，Then 标签当帧切换，799 毫秒时内容区空白、800 毫秒时出现进度条；放行后正文出现、进度条消失；放行前再打开 C，A 的结果迟到也不改变活动标签。
-3. Given 编辑未保存，When 外部改写同一文件，Then 显示“磁盘已变化”，保存得到磁盘冲突；“重新载入”后正文为磁盘内容、不 dirty；另一次“覆盖”后磁盘为编辑内容。
+3. Given 编辑未保存，When 外部改了同一文件的别的段，Then 两边的修改都在正文里、没有“磁盘已变化”，保存后文件里也都在；When 外部改写了同一段，Then 显示“磁盘已变化”，保存得到磁盘冲突；“重新载入”后正文为磁盘内容、不 dirty；另一次“覆盖”后磁盘为编辑内容。
 4. Given 保存被扣住，When 继续输入再放行，Then 磁盘是保存时的正文，文档仍 dirty；同时按两次保存只发出一次写入后再发第二次。
 5. Given 含全部方言、CRLF 换行与 frontmatter 的章节，When 用 Markdown 编辑器打开、不编辑、切走再关闭，Then 磁盘字节不变；编辑一个段落后保存，只有那一块变化（[workspace.markdown-dialect](../workspace/markdown-dialect.md) 输出 2）。
-6. Given 两个组打开同一文档，When 在一组输入，Then 另一组显示同样正文；两组基于同一修订输入不同内容时，后到的一组出现裁决条，裁决前不能保存。
+6. Given 两个组打开同一文档，When 在一组输入，Then 另一组显示同样正文；When 一组正在用输入法组字或刚敲的字还没交出，另一组改了别的段，Then 组字不断、敲的字不丢，两组最后都是含两边修改的正文，按 Ctrl+Z 只撤本组的；两组在同一段输入不同内容时，后到的一组出现裁决条，裁决前不能保存。
 7. Given 编辑未保存，When 在资源管理器剪切、保存、再粘贴到另一目录，Then 移动成功，标签跟到新路径，正文与 dirty 保留；复制时询问三选，删除时确认框列出该文档。
 8. Given 三个标签两个组，When 刷新页面，Then 组与标签按记录恢复，活动标签的正文出现。
 9. Given Monaco 与富文本各打开 A、B，When A 输入、切 B 输入、回 A 撤销与重做，Then 只作用于 A。
@@ -459,7 +467,7 @@ dirty、saving（有在途保存）、unresolved（有未裁决输入）、confl
 
 35. Given 缺省设置下打开的 Markdown 文件，When 输入后点资源管理器，Then 磁盘上是新正文、标签的未保存圆点消失；When 输入后用键盘换到同组另一个标签，Then 换下的文件已保存；When 输入后关闭标签，Then 不询问、磁盘上是新正文。
 36. Given 自动保存设为“关闭”，When 输入后点资源管理器，Then 文档仍未保存；关闭标签时照第 4 条询问。
-37. Given 自动保存设为“停手后”、延迟 500 毫秒，When 输入后不动，Then 到点后磁盘更新；When 用输入法组字、迟迟不上屏，Then 组字期间磁盘不变，上屏并停手后保存。
+37. Given 正在用输入法组字，When 按 Ctrl+S，Then 磁盘不变，上屏后自己存下、文件里没有拼音；Given 组字的那一行已滚出视野，When 点同一份稿面的另一段，Then 光标在点到的那一段；When 点另一屏，Then 光标在另一屏点到的那一段；两种情形原来的稿面都不滚回去。Given 自动保存设为“停手后”、延迟 500 毫秒，When 输入后不动，Then 到点后磁盘更新；When 用输入法组字、迟迟不上屏，Then 组字期间磁盘不变，上屏并停手后保存。
 38. Given 源码编辑器里输入后按 Ctrl+F 进查找框，Then 文档仍未保存；When 再点资源管理器，Then 已保存。Given 自动保存设为“窗口失焦时”，When 输入后点资源管理器，Then 未保存；When 窗口失去焦点，Then 已保存；焦点进入 HTML 预览的内嵌页面时不保存。
 39. Given dirty 的文档在磁盘上被别的程序改了，When 焦点离开，Then 不保存，提示“磁盘已变化”；Given 保存会失败（目录不可写），When 焦点离开，Then 组底部提示保存失败并有“重试保存”，再输入、再离开不重复尝试；恢复可写后点“重试保存”，Then 磁盘更新，之后离开视图又会自动保存。
 40. Given 源码编辑器里打开的 `a.json`，When 右击正文，Then 出现应用的菜单，有剪切、复制、粘贴、全选、查找、替换、更改所有匹配项、格式化文档；When 选中一个词点“剪切”，Then 正文里没有它、剪贴板里是它；When 光标在一行里不选中、点“复制”再到另一行点“粘贴”，Then 多出完整的一行；When 点“格式化文档”，Then 正文被格式化；When 先点别的面板再右击正文选“更改所有匹配项”，Then 同名的词都被选中。
@@ -498,7 +506,8 @@ Smoke：产品页 e2e `e2e/editor-area.e2e.ts`（生产构建、本机 Chrome、
 - owner 与依赖方向：`nbook.editor` 拥有文档、标签的属性、标题动作贡献点与记录（`editor.tabs`、`editor.recent`、`editor.positions`，project/local）；组的结构在工作台的布局文档里；依赖 `nbook.files` 的文件客户端、命令服务、Storage、窗口的项目绑定、配置与宿主时钟/抢救能力（[`runtime.browser-host`](../runtime/browser-host.md)）。资源管理器经 `documentCoordinatorKey` 反向依赖它（可选依赖，[`workbench.files-explorer`](files-explorer.md)），不是本插件的依赖方向。
 - 不变量：
   - 文档在第一个标签打开时建立、最后一个标签关闭前已结算（第 4 条），关闭后丢弃（`documents.test.ts`、`area.test.ts`）；
-  - 读取结果只在目标仍存活、输入修订未前进、不 dirty、无在途保存与冲突时替换正文，否则只标记“磁盘已变化”（`documents.test.ts` 的输出 16）；
+  - 读取结果只在目标仍存活、输入修订未前进、不 dirty、无在途保存与冲突时替换正文；dirty 时按段合并，合并不了才标记“磁盘已变化”（`documents.test.ts` 的输出 16）；
+  - 合并（`documents/merge.ts`）只有“两边都留”与“不并”两种结果，不挑一边丢另一边（`merge.test.ts`）；视图报旧修订时必须带上自己的起点正文，没有起点就按未裁决处理；
   - 绑定、视图状态与控件留下的实例按标签存，换组不动，只在标签关闭、preview 被替换、文档被关闭、换编辑器时释放；留着控件的标签是活动标签加上每种编辑器最近用过的 20 个（`area.test.ts` 的“每个标签一个控件”一组）；
   - 继续写作的定位绑定到打开时记下的标签与组：切换、关闭、焦点离开编辑器区、窗口停止即取消，迟到的就绪不再移动光标与焦点（`continue-writing.test.ts`、`area.test.ts` 的“继续写作”一组）；
   - 项目换代时旧代的文档全部作废，标签按新代重新打开，旧代的读取与保存结果不应用到新代（`area.test.ts`）；
@@ -534,5 +543,5 @@ Smoke：产品页 e2e `e2e/editor-area.e2e.ts`（生产构建、本机 Chrome、
 - 批准依据：输出 30–33 为 [t79 计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t79-workbench-polish/plan.md) 第 4 节，开发者 2026-10-12 确认；[NeuroBook v2：并排重建应用](../../proposals/neuro-book-v2-rebuild.md) 第 5 节（编辑器组件从旧包迁入）与推进顺序第 6 条；[项目文件底座与 Files 竖切](../../proposals/project-file-foundation.md)（沿用第一版切换设计）；本 Spec 的取舍见 [w00017 待确认清单](../../../.agents/works/w00017-application-runtime-architecture/pending-confirmations.md) 2026-10-09 的 t71 条目（按推荐先做，开发者 2026-10-14 整体追认）；输出 32 的空态改为标志与提示，为 t79 计划第二轮第 11 节，开发者 2026-10-12 选第五轮稿 E1。
 - 实现入口：[`editor/plugin.ts`](../../../packages/neuro-book/src/plugins/editor/plugin.ts)、[`editor/web/area.ts`](../../../packages/neuro-book/src/plugins/editor/web/area.ts)、[`groups/groups.ts`](../../../packages/neuro-book/src/plugins/editor/web/groups/groups.ts)、[`editor/web/tab-drag.ts`](../../../packages/neuro-book/src/plugins/editor/web/tab-drag.ts)、[`editor/web/tab-menu.ts`](../../../packages/neuro-book/src/plugins/editor/web/tab-menu.ts)、[`editor/web/tab-hints.ts`](../../../packages/neuro-book/src/plugins/editor/web/tab-hints.ts)、[`EditorTabBar.vue`](../../../packages/neuro-book/src/plugins/editor/web/components/EditorTabBar.vue)、[`EditorBreadcrumbs.vue`](../../../packages/neuro-book/src/plugins/editor/web/components/EditorBreadcrumbs.vue)、[`editor/shared/settings.ts`](../../../packages/neuro-book/src/plugins/editor/shared/settings.ts)、[`documents/store.ts`](../../../packages/neuro-book/src/plugins/editor/web/documents/store.ts)、[`editor/web/editors.ts`](../../../packages/neuro-book/src/plugins/editor/web/editors.ts)、[`editor/web/code/languages.ts`](../../../packages/neuro-book/src/plugins/editor/web/code/languages.ts)
 - 合同测试：标签栏、移动与面包屑（输出 49–60）为 `groups.test.ts` 的输出 49、50 两组（纯模型）、`area.test.ts` 的输出 49–51 一组（真实 Files 场地与请求闸门）、[`editor/tab-menu.test.ts`](../../../packages/neuro-book/src/plugins/editor/tab-menu.test.ts)（真实编辑器区与命令注册表）、[`editor/web/tab-hints.test.ts`](../../../packages/neuro-book/src/plugins/editor/web/tab-hints.test.ts)、组件测试 `EditorTabBar.dom.test.ts` 与 `EditorBreadcrumbs.dom.test.ts`；编辑器与语言（输出 36–45）为 [`editor/editors.test.ts`](../../../packages/neuro-book/src/plugins/editor/editors.test.ts)、[`editor/editor-registry.test.ts`](../../../packages/neuro-book/src/plugins/editor/editor-registry.test.ts)（真实插件宿主）、[`editor/languages.test.ts`](../../../packages/neuro-book/src/plugins/editor/languages.test.ts) 与 `area.test.ts` 的输出 1、4、37–41、45、48 几组；编辑区标题（输出 34）为 [`editor/title-actions.test.ts`](../../../packages/neuro-book/src/plugins/editor/title-actions.test.ts)（真实命令注册表与编辑组布局：自己的与贡献的项、按后缀、resource 参数、按钮上限、菜单身份）；空编辑组的提示（输出 32）为 [`editor/empty-tips.test.ts`](../../../packages/neuro-book/src/plugins/editor/empty-tips.test.ts)（真实命令系统：筛选、按键与位置、语言）；页面标签（输出 33）为 `area.test.ts` 的“页面标签”一例与 `groups.test.ts` 的“页面标签不进快照”一例；上次的光标与最近打开（输出 30、31）为 `area.test.ts` 的“上次的光标与最近打开”一组、`groups.test.ts` 的快照往返、[`editor/recent.test.ts`](../../../packages/neuro-book/src/plugins/editor/recent.test.ts)（真实 Storage 场地）；[`editor/status-items.test.ts`](../../../packages/neuro-book/src/plugins/editor/status-items.test.ts)（状态栏条目，场景 12–14、16）、[`nb-markdown-core/src/word-count.test.ts`](../../../packages/nb-markdown-core/src/word-count.test.ts)、[`editor/documents.test.ts`](../../../packages/neuro-book/src/plugins/editor/documents.test.ts)、[`editor/area.test.ts`](../../../packages/neuro-book/src/plugins/editor/area.test.ts)、[`groups.test.ts`](../../../packages/neuro-book/src/plugins/editor/web/groups/groups.test.ts)、[`source-merge.test.ts`](../../../packages/neuro-book/src/plugins/editor/web/code/source-merge.test.ts)、[`explorer/documents.test.ts`](../../../packages/neuro-book/src/plugins/explorer/documents.test.ts)；在格式的边界打字（输出 62）为 `MarkdownControl.dom.test.ts` 的同名一组；Markdown 编辑器与写不出（输出 19、61）为 [`MarkdownControl.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownControl.dom.test.ts)（真实编辑器、真实编辑器区与文档模型）、`documents.test.ts` 与 `area.test.ts` 的“写不出”两组、[`explorer/documents.test.ts`](../../../packages/neuro-book/src/plugins/explorer/documents.test.ts) 的复制一组；自动保存（输出 4、21、63）为 `editor/auto-save.test.ts`（真实 Files 场地、手动时钟：三种触发、阻碍、失败闸、关闭时不问、租约）、`EditorGroup.dom.test.ts`（控件的 `leave` 到保存）、`MarkdownControl.dom.test.ts`（还有没交出的输入）；关窗结算（输出 66、场景 45、46 的编辑器一侧）为 [`editor/window-close.test.ts`](../../../packages/neuro-book/src/plugins/editor/window-close.test.ts)（真实 Files 场地的编辑器区直接调 `closeWindow`：没有要结算的文档、自动保存关着时询问与取消、不保存、全部保存与保存失败、开着自动保存、列出至多 5 个文件、signal 结束、在途保存、写不出的视图）；挂载方案的文件（输出 70–73）为 `area.test.ts` 里打开挂载方案地址的几例（入口拒绝、方案表没到、目录被整个换掉、全部保存）与 `tab-hints.test.ts` 的“挂载方案的文件”一例。重新打开回到原处（输出 74）为 `area.test.ts` 的输出 74 一组与 [`editor/positions.test.ts`](../../../packages/neuro-book/src/plugins/editor/positions.test.ts)。
-- Smoke：`e2e/editor-autosave.e2e.ts`（场景 35–39）、[`markdown-input.e2e.ts`](../../../packages/neuro-book/e2e/markdown-input.e2e.ts)（场景 34：在格式的边界打字）、[`editor-area.e2e.ts`](../../../packages/neuro-book/e2e/editor-area.e2e.ts)（产品页；验收 21 与编辑区标题在 390px 下的布局为“编辑区标题”一组，测试插件 `test.menus`；场景 17、18 的“重新打开回到上次的光标”一例）、[`bookshelf-stats.e2e.ts`](../../../packages/neuro-book/e2e/bookshelf-stats.e2e.ts)（继续写作之后刷新回到记下的光标）、[`welcome.e2e.ts`](../../../packages/neuro-book/e2e/welcome.e2e.ts)（验收 20：欢迎页自动打开、不恢复、只开一个）、[`lab-editor.e2e.ts`](../../../packages/neuro-book/e2e/lab-editor.e2e.ts)（Lab 集成场景）、[`editor-types.e2e.ts`](../../../packages/neuro-book/e2e/editor-types.e2e.ts)（场景 22–24、26：图片、二进制与非 UTF-8、HTML 预览、语言）、[`desktop-close.e2e.ts`](../../../packages/neuro-book/e2e/desktop-close.e2e.ts)（场景 46：真实浏览器里的关窗询问、盖层与全部保存失败说明；壳用页面里的假发送函数代替）重新打开回到原处（场景 54、55）为 [`editor-positions.e2e.ts`](../../../packages/neuro-book/e2e/editor-positions.e2e.ts)。
+- Smoke：[`editor-typing-guard.e2e.ts`](../../../packages/neuro-book/e2e/editor-typing-guard.e2e.ts)（输出 12–16 的组字、两屏合并、外部修改、组字中保存与点别处；场景 3、6、37 的对应部分）、`e2e/editor-autosave.e2e.ts`（场景 35–39）、[`markdown-input.e2e.ts`](../../../packages/neuro-book/e2e/markdown-input.e2e.ts)（场景 34：在格式的边界打字）、[`editor-area.e2e.ts`](../../../packages/neuro-book/e2e/editor-area.e2e.ts)（产品页；验收 21 与编辑区标题在 390px 下的布局为“编辑区标题”一组，测试插件 `test.menus`；场景 17、18 的“重新打开回到上次的光标”一例）、[`bookshelf-stats.e2e.ts`](../../../packages/neuro-book/e2e/bookshelf-stats.e2e.ts)（继续写作之后刷新回到记下的光标）、[`welcome.e2e.ts`](../../../packages/neuro-book/e2e/welcome.e2e.ts)（验收 20：欢迎页自动打开、不恢复、只开一个）、[`lab-editor.e2e.ts`](../../../packages/neuro-book/e2e/lab-editor.e2e.ts)（Lab 集成场景）、[`editor-types.e2e.ts`](../../../packages/neuro-book/e2e/editor-types.e2e.ts)（场景 22–24、26：图片、二进制与非 UTF-8、HTML 预览、语言）、[`desktop-close.e2e.ts`](../../../packages/neuro-book/e2e/desktop-close.e2e.ts)（场景 46：真实浏览器里的关窗询问、盖层与全部保存失败说明；壳用页面里的假发送函数代替）重新打开回到原处（场景 54、55）为 [`editor-positions.e2e.ts`](../../../packages/neuro-book/e2e/editor-positions.e2e.ts)。
 - 段首空两格（输出 32、52，场景 64）：[w00076](../../../.agents/works/w00076-ui-fidelity-and-ux-overhaul/)。段落判定在 `packages/nb-markdown/src/editor/prose-indent.dom.test.ts`，开关与样张在 `MarkdownControl.dom.test.ts` 与 `settings-pages.dom.test.ts`。

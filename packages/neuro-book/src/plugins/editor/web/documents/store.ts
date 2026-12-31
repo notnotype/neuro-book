@@ -6,12 +6,15 @@
  * - 读取等该方案的订阅 `ready` 之后才发：先读后订阅的间隙里发生的变化不会有事件（审查实测）。
  * - 读取在途时该文件有变化，结果回来后再读一次；接纳读取结果时再核对输入修订没有前进、没有 dirty、没有在途保存。
  * - 变化事件不带基线，来源也分不出是不是本窗口：一律读一次，用读到的哈希与本窗口已提交或正在提交的正文比较。
+ * - 正文与磁盘、或两个视图之间都改过时先按段合并（`merge.ts`），撞在同一段才留给用户裁决。三方的起点各有出处：与磁盘并时是已保存的
+ *   正文，视图的输入并进来时是视图交来的起点。
+ * - 输入法正在组字的视图不结算：半截拼音不该进正文。它挡住的是保存（等它上屏），不挡别处的修改进入文档；那个视图自己压着不跟，交出时合并。
  * - 每份文档的保存排成一列：一次保存开始时固定快照，下一次用它完成后的基线；租约期间新的保存等租约结束。
  * - 条目按地址一份，文本标签与字节标签（图片这类，输出 41）共用它的生命周期：改名、删除、外部变化都只在这里判定。只有
  *   文本引用时才读正文；只剩字节引用时不读，文件有变化就把 `version` 加一，交给按字节显示的控件重新取。
  */
 
-import {computed, ref, shallowRef} from "@vue/reactivity";
+import {computed, ref, shallowRef, watch as watchRef} from "@vue/reactivity";
 import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
 
 import type {Baseline, FilesService, WatchMessage, WatchUnit} from "nbook/plugins/files/shared/contracts";
@@ -20,6 +23,7 @@ import type {DisplayText} from "nbook/shared/localized-text";
 import type {AffectedDocument, DocumentCoordinator, DocumentLease, EditorDocumentSnapshot, LeaseResult, SettleState} from "../../shared/contracts";
 import {editorText} from "../../shared/text";
 import {fileAddressOf, isWithin, rebase, textHash, unitOf} from "./address";
+import {mergeParagraphs} from "./merge";
 import {saveFailureText} from "./save-outcome";
 import type {SaveCode} from "./save-outcome";
 
@@ -87,7 +91,8 @@ export interface BlockedInput {
     readonly fallback: string;
 }
 
-export type CommitResult = {readonly status: "accepted"; readonly revision: number} | {readonly status: "conflict"; readonly revision: number} | {readonly status: "stale"};
+/** `merged`：视图的基线旧了，但改的不是同一段，已与别处的修改并成一份；`revision` 是并好的正文的修订，视图要照它更新自己。 */
+export type CommitResult = {readonly status: "accepted" | "merged"; readonly revision: number} | {readonly status: "conflict"; readonly revision: number} | {readonly status: "stale"};
 
 export type SaveResult = {readonly ok: true} | {readonly ok: false; readonly code: SaveCode; readonly detail?: string};
 
@@ -107,8 +112,11 @@ export interface DocumentStore {
     acquire(address: string, options?: {readonly text?: boolean}): DocumentReference;
     /** 已打开的文档；没有为 null。 */
     get(address: string): TextDocument | null;
-    /** 视图交来输入（输入回执）：`baseRevision` 是视图看到的修订。 */
-    commit(document: TextDocument, token: string, baseRevision: number, text: string): CommitResult;
+    /**
+     * 视图交来输入（输入回执）：`baseRevision` 是视图上次照着更新的修订，`baseText` 是这次输入的起点（控件合同 `commit`）。修订过期时用它
+     * 合并；不给就直接算未裁决。
+     */
+    commit(document: TextDocument, token: string, baseRevision: number, text: string, baseText?: string): CommitResult;
     /** 裁决一份未裁决输入：采用当前正文（丢弃它），或以最新修订重新提交它。 */
     resolve(document: TextDocument, token: string, choice: "adopt-current" | "keep-view"): void;
     /** 丢弃一个视图的未裁决输入与写不出的输入（用户选择不保存、视图关闭）。 */
@@ -119,14 +127,18 @@ export interface DocumentStore {
     unblock(document: TextDocument, token: string): void;
     /**
      * 视图登记自己的结算函数：保存、切换、资源管理器的操作之前同步调用，让视图把还没交出的输入交给文档。`pending`：这个
-     * 视图手里有还没交出的输入或正在组字时为真；不给就是没有缓冲。
+     * 视图手里有还没交出的输入或正在组字时为真；不给就是没有缓冲。`composing`：输入法正在这个视图里组字，保存等它变假
+     * 再开始；不给就是不组字。
      */
-    attachView(document: TextDocument, flush: () => void, pending?: () => boolean): () => void;
+    attachView(document: TextDocument, flush: () => void, pending?: () => boolean, composing?: Readonly<Ref<boolean>>): () => void;
     /** 这份文档有视图手里还有没交出的输入（或正在组字）：此刻结算会把半截输入写进正文。文档已关闭为假。 */
     pending(document: TextDocument): boolean;
-    /** 同步结算这份文档全部视图的输入。 */
+    /** 有视图正在组字：此刻保存要等它上屏。文档已关闭为假。 */
+    composing(document: TextDocument): boolean;
+    /** 同步结算这份文档全部视图的输入，组字途中的也照样交出：调用方马上要放掉视图或离开页面，不交就丢了。 */
     settle(document: TextDocument): void;
-    save(document: TextDocument): Promise<SaveResult>;
+    /** 有视图正在组字时等它上屏再存；`now` 不等（离开页面时）。已经排着的保存不重复排。 */
+    save(document: TextDocument, how?: {readonly now?: boolean}): Promise<SaveResult>;
     /** 丢弃修改，重新读磁盘。 */
     revert(document: TextDocument): Promise<void>;
     /** 磁盘冲突时以冲突带回的当前基线写入。 */
@@ -171,8 +183,12 @@ interface Entry {
     readonly saveProblem: Ref<DocumentProblem | null>;
     readonly candidates: ShallowRef<Map<string, string>>;
     readonly blocked: ShallowRef<Map<string, BlockedInput>>;
-    /** 视图的结算函数，值是它的“还有没交出的输入”查询（没有缓冲的视图不给）。 */
-    readonly flushers: Map<() => void, (() => boolean) | undefined>;
+    /** 视图的结算函数与它的两个查询（没有缓冲、不组字的视图不给）。 */
+    readonly flushers: Map<() => void, {readonly pending: (() => boolean) | undefined; readonly composing: Readonly<Ref<boolean>> | undefined}>;
+    /** 等视图上屏的保存：有视图上屏、摘下，或条目关闭时叫醒，醒来重新看。 */
+    readonly composeWaiters: Array<() => void>;
+    /** 排着的这次保存不再等上屏：页面要离开了。 */
+    hurry: boolean;
     /** 结果未知的那次保存的快照：之后的核对读到它的哈希就算已保存。 */
     uncertain: {readonly text: string; readonly hash: Promise<string>} | null;
     /** 用户选了“覆盖磁盘版本”：下一次保存以这个基线写入（正文与旧的已保存正文相同也写）。 */
@@ -199,6 +215,9 @@ interface Watch {
 
 /** 挂载点订阅的这几种结束可以重订：服务端已摘下旧挂载点（`root-gone`）或监视目录没了又可能再建出来（`watch-gone`）。 */
 const RESUBSCRIBE: ReadonlySet<string> = new Set(["root-gone", "watch-gone"]);
+
+/** 一次保存里遇到磁盘冲突、并好再写的次数上限：磁盘一直在变时交给用户。 */
+const MERGE_ATTEMPTS = 3;
 
 export function createDocumentStore(options: DocumentStoreOptions): DocumentStore {
     const {files} = options;
@@ -414,14 +433,36 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             if (entry.saveProblem.value?.code === "unknown-outcome") entry.saveProblem.value = {code: "not-written", detail: ""};
         }
         if (baseline.hash === entry.baseline?.hash) return;
-        // 视图里可能还有没交出的输入（控件有输入延迟）：先结算，再按 dirty 决定换不换正文。
-        flush(entry);
+        // 视图里可能还有没交出的输入（控件有输入延迟）：先结算，再按 dirty 决定换不换正文。正在组字的那个不动，它交出时自己合并。
+        flush(entry, "settled");
         const inflight = entry.inflight.value;
         if (inflight !== null && baseline.hash === (await inflight.hash)) return;
         if (entry.closed) return;
         const quiet = !isDirty(entry) && entry.inflight.value === null && entry.pending.value === null && entry.candidates.value.size === 0 && entry.conflict.value === null && entry.revision.value === revisionAtStart;
         if (quiet) adopt(entry, text, baseline);
-        else entry.diskChanged.value = true;
+        // 保存在途时不并：它回来会带着冲突，那时按最新的磁盘内容并（`saveNow`）。
+        else if (entry.inflight.value !== null || entry.conflict.value !== null || !absorb(entry, text, baseline)) entry.diskChanged.value = true;
+    };
+
+    /**
+     * 磁盘与正文都改过、改的不是同一段：并成一份，基线与已保存的正文换成磁盘的，正文仍是 dirty 的。并不了、或有未裁决输入（它整份替换
+     * 正文，并进来的修改会被它一起换掉）时什么也不动，返回假。
+     */
+    const absorb = (entry: Entry, disk: string, baseline: Baseline): boolean => {
+        const saved = entry.saved.value;
+        if (saved === null || entry.status.value !== "ready" || entry.candidates.value.size > 0) return false;
+        const merged = mergeParagraphs(saved, entry.text.value, disk);
+        if (merged === null) return false;
+        entry.baseline = baseline;
+        entry.saved.value = disk;
+        entry.diskChanged.value = false;
+        entry.conflict.value = null;
+        entry.saveProblem.value = null;
+        if (merged !== entry.text.value) {
+            entry.text.value = merged;
+            entry.revision.value += 1;
+        }
+        return true;
     };
 
     /**
@@ -493,6 +534,8 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             candidates,
             blocked,
             flushers: new Map(),
+            composeWaiters: [],
+            hurry: false,
             uncertain: null,
             overwrite: null,
             inflight,
@@ -534,6 +577,14 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
         if (entry.status.value !== "deleted") entry.status.value = "ready";
     };
 
+    /** 这个视图的输入已经在正文里了（或被丢弃了）：它之前的未裁决输入不再算数。 */
+    const settleCandidate = (entry: Entry, token: string): void => {
+        if (!entry.candidates.value.has(token)) return;
+        const candidates = new Map(entry.candidates.value);
+        candidates.delete(token);
+        entry.candidates.value = candidates;
+    };
+
     const unblockEntry = (entry: Entry, token: string): void => {
         if (!entry.blocked.value.has(token)) return;
         const blocked = new Map(entry.blocked.value);
@@ -545,6 +596,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
         if (entries.get(entry.address) === entry) entries.delete(entry.address);
         entry.closed = true;
         entry.flushers.clear();
+        wake(entry);
         releaseUnused(entry.address);
     };
 
@@ -596,8 +648,10 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
         if (moved.length > 0) emit({kind: "rebound", from, to, kept: kept.map((entry) => entry.address)});
     };
 
-    const flush = (entry: Entry): void => {
-        for (const settle of [...entry.flushers.keys()]) {
+    /** `settled`：跳过正在组字的视图。 */
+    const flush = (entry: Entry, which: "all" | "settled" = "all"): void => {
+        for (const [settle, {composing}] of [...entry.flushers]) {
+            if (which === "settled" && composing?.value === true) continue;
             try {
                 settle();
             } catch (error) {
@@ -610,10 +664,24 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
         while (entry.leases > 0) await new Promise<void>((resolve) => entry.leaseWaiters.push(resolve));
     };
 
-    const save = (entry: Entry): Promise<SaveResult> => {
+    const isComposing = (entry: Entry): boolean => [...entry.flushers.values()].some(({composing}) => composing?.value === true);
+    const wake = (entry: Entry): void => {
+        for (const resume of entry.composeWaiters.splice(0)) resume();
+    };
+
+    const save = (entry: Entry, now = false): Promise<SaveResult> => {
+        if (now) {
+            entry.hurry = true;
+            wake(entry);
+        }
         if (entry.pending.value !== null) return entry.pending.value;
         const run = entry.queue.then(async (): Promise<SaveResult> => {
-            await waitForLeases(entry);
+            // 等租约时可能又开始组字，等上屏时可能又来了租约：两样都没有了才往下走。
+            while (entry.leases > 0 || (!entry.hurry && !entry.closed && isComposing(entry))) {
+                await waitForLeases(entry);
+                if (!entry.hurry && !entry.closed && isComposing(entry)) await new Promise<void>((resolve) => entry.composeWaiters.push(resolve));
+            }
+            entry.hurry = false;
             entry.pending.value = null;
             return saveNow(entry);
         });
@@ -636,10 +704,9 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
         // 覆盖时正文可能已改回旧的已保存正文（不 dirty），磁盘却是别人的版本：照样写。
         if (status !== "deleted" && !isDirty(entry) && overwrite === null) return {ok: true};
         const address = entry.address;
-        const text = entry.text.value;
-        const hash = textHash(text);
-        entry.inflight.value = {text, hash};
         try {
+            let snapshot = {text: entry.text.value, hash: textHash(entry.text.value)};
+            entry.inflight.value = snapshot;
             let baseline = overwrite ?? entry.baseline;
             if (status === "deleted") {
                 const created = await files.create(address, "file");
@@ -651,10 +718,21 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
                 entry.status.value = "ready";
             }
             if (baseline === null) return {ok: false, code: "not-ready"};
-            const result = await files.write(address, text, baseline);
+            let result = await files.write(address, snapshot.text, baseline);
+            // 磁盘已被别处改过，改的不是同一段就并好再写。用户选了“覆盖磁盘版本”的不并。
+            for (let attempt = 0; attempt < MERGE_ATTEMPTS && overwrite === null && !result.ok && result.code === "conflict"; attempt += 1) {
+                const disk = await files.read(address);
+                if (entry.closed) return {ok: false, code: "closed"};
+                if (!disk.ok || entry.address !== address || !absorb(entry, disk.value.text, disk.value.baseline)) break;
+                // 并完与磁盘相同：没有要写的了。
+                if (!isDirty(entry)) return {ok: true};
+                snapshot = {text: entry.text.value, hash: textHash(entry.text.value)};
+                entry.inflight.value = snapshot;
+                result = await files.write(address, snapshot.text, disk.value.baseline);
+            }
             if (result.ok) {
                 entry.baseline = result.value.baseline;
-                entry.saved.value = text;
+                entry.saved.value = snapshot.text;
                 entry.conflict.value = null;
                 entry.diskChanged.value = false;
                 entry.saveProblem.value = null;
@@ -672,7 +750,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             }
             if (result.code === "unknown-outcome") {
                 // 写可能已经落盘：记下快照，下一次核对（马上读一次，读不到就等重连后的 resync）读到它的哈希即为已保存。
-                entry.uncertain = {text, hash};
+                entry.uncertain = snapshot;
                 recheck(entry);
             }
             return failed(entry, result.code, result.detail);
@@ -836,7 +914,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             };
         },
         get: (address) => entries.get(address)?.document ?? null,
-        commit: (document, token, baseRevision, text) => {
+        commit: (document, token, baseRevision, text, baseText) => {
             const entry = entryOf(document);
             // 订阅结束只挡保存，不挡输入进入正文：结束之前敲下、还没交出的输入要能抢救（输出 22）。
             const status = entry?.status.value;
@@ -844,13 +922,26 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             // 这个视图写得出了、输入交了出来（成为正文或未裁决输入）：不再写不出。
             unblockEntry(entry, token);
             const revision = entry.revision.value;
-            if (text === entry.text.value) return {status: "accepted", revision};
+            if (text === entry.text.value) {
+                settleCandidate(entry, token);
+                return {status: "accepted", revision};
+            }
             if (baseRevision === revision) {
+                settleCandidate(entry, token);
                 entry.text.value = text;
                 entry.revision.value = revision + 1;
                 // 改回了已保存的正文：上次保存的失败不再相关，留着它组顶部还写“保存失败”，“重试保存”也无事可做。
                 if (!isDirty(entry)) entry.saveProblem.value = null;
                 return {status: "accepted", revision: revision + 1};
+            }
+            const merged = baseText === undefined ? null : mergeParagraphs(baseText, text, entry.text.value);
+            if (merged !== null) {
+                settleCandidate(entry, token);
+                if (merged === entry.text.value) return {status: "merged", revision};
+                entry.text.value = merged;
+                entry.revision.value = revision + 1;
+                if (!isDirty(entry)) entry.saveProblem.value = null;
+                return {status: "merged", revision: revision + 1};
             }
             const candidates = new Map(entry.candidates.value);
             candidates.set(token, text);
@@ -861,9 +952,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             const entry = live(document);
             const candidate = entry.candidates.value.get(token);
             if (candidate === undefined) return;
-            const candidates = new Map(entry.candidates.value);
-            candidates.delete(token);
-            entry.candidates.value = candidates;
+            settleCandidate(entry, token);
             if (choice === "keep-view" && candidate !== entry.text.value) {
                 entry.text.value = candidate;
                 entry.revision.value += 1;
@@ -873,47 +962,49 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             const entry = entryOf(document);
             if (entry === null) return;
             unblockEntry(entry, token);
-            if (!entry.candidates.value.has(token)) return;
-            const candidates = new Map(entry.candidates.value);
-            candidates.delete(token);
-            entry.candidates.value = candidates;
+            settleCandidate(entry, token);
         },
         block: (document, token, input) => {
             const entry = entryOf(document);
             if (entry === null || entry.textRefs === 0) return;
             // 这个视图之前的未裁决输入是它更早的内容，屏幕上的已经比它新、又写不出：两份不并存，丢掉旧的，只剩“写不出”
             // （组顶部给写不出的提示，“采用当前正文”一次丢掉这个视图的输入）。
-            if (entry.candidates.value.has(token)) {
-                const candidates = new Map(entry.candidates.value);
-                candidates.delete(token);
-                entry.candidates.value = candidates;
-            }
+            settleCandidate(entry, token);
             entry.blocked.value = new Map(entry.blocked.value).set(token, input);
         },
         unblock: (document, token) => {
             const entry = entryOf(document);
             if (entry !== null) unblockEntry(entry, token);
         },
-        attachView: (document, settle, pending) => {
+        attachView: (document, settle, pending, composing) => {
             const entry = live(document);
-            entry.flushers.set(settle, pending);
+            entry.flushers.set(settle, {pending, composing});
+            const stop = composing === undefined ? null : watchRef(composing, (value) => {
+                if (!value) wake(entry);
+            });
             return () => {
+                stop?.();
                 entry.flushers.delete(settle);
+                wake(entry);
             };
         },
         pending: (document) => {
             const entry = entryOf(document);
             if (entry === null) return false;
-            for (const pending of entry.flushers.values()) {
+            for (const {pending} of entry.flushers.values()) {
                 if (pending?.() === true) return true;
             }
             return false;
+        },
+        composing: (document) => {
+            const entry = entryOf(document);
+            return entry !== null && isComposing(entry);
         },
         settle: (document) => {
             const entry = entryOf(document);
             if (entry !== null) flush(entry);
         },
-        save: (document) => save(live(document)),
+        save: (document, how) => save(live(document), how?.now === true),
         revert: async (document) => {
             const entry = live(document);
             const result = await files.read(entry.address);

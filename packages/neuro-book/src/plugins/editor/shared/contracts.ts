@@ -508,13 +508,18 @@ export interface TextEditorBinding {
     /** 正文修订：每次接受输入或换成磁盘内容加一。 */
     readonly revision: Readonly<Ref<number>>;
     readonly slot: ViewStateSlot;
-    /** 输入回执：`baseRevision` 是视图看到的修订。 */
-    commit(baseRevision: number, text: string): {readonly status: "accepted" | "conflict"; readonly revision: number} | {readonly status: "stale"};
+    /**
+     * 输入回执：`baseRevision` 是控件上次照着更新的修订，`baseText` 是这次输入的起点：控件上次从文档换入、或上次交出并被接受（`accepted`、
+     * `merged`）的正文。修订过期、又给了 `baseText` 时，改的不是同一段就与别处的修改并成一份，结果是 `merged`：控件里的字已经在正文里，但正文
+     * 还有控件没有的修改，控件照 `text`、`revision` 更新自己之前要继续报旧的 `baseRevision`，否则会盖掉它们。不给 `baseText` 就没有 `merged`。
+     */
+    commit(baseRevision: number, text: string, baseText?: string): {readonly status: "accepted" | "merged" | "conflict"; readonly revision: number} | {readonly status: "stale"};
     /**
      * 登记结算函数（交出还没交出的输入）；切换、保存与资源管理器的操作之前同步调用。`pending` 给有缓冲的控件用：手里有
      * 还没交出的输入或正在组字时为真，“停手后”的自动保存据此顺延，不在组字途中结算（docs/specs/workbench/editor.md 输出 63）。
+     * `composing` 给能用输入法的控件用：正在组字时为真，保存等它变假再结算、写盘；上屏的字进了控件之后才能变假。
      */
-    attach(flush: () => void, pending?: () => boolean): () => void;
+    attach(flush: () => void, pending?: () => boolean, composing?: Readonly<Ref<boolean>>): () => void;
     /** 这个绑定有没有未裁决输入。 */
     unresolved(): boolean;
     /**
