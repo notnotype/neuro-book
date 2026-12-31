@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-palette-r4",
+    "answerId": "20261231T084709993Z-8a92a6cf",
+    "artifactVersion": 1,
+    "contentHash": "dd065985463dab081cca5290c01c41e13d9dd560c3c90564ae1c2f22a49b7bfb",
+    "submittedAt": "2026-12-31T08:47:08.220Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t21-palette4-like": [
+            "s03",
+            "s05"
+        ]
+    },
+    "comments": {},
+    "note": null
+}
