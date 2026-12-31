@@ -51,7 +51,7 @@ afterEach(async () => {
 });
 
 const notes = (wrapper: ReturnType<typeof mount>): string[] => wrapper.findAll("[data-plot-nav-note]").map((note) => note.text());
-const IDLE = ["理清各拍的前因后果", "把拍排进各章", "记下尚未拍板的剧情约束", "按历法核对事件先后", "记录埋下与回收的伏笔", "核对角色知情范围与误信", "汇总各人物当前行动目标"];
+const IDLE = ["理清各条节拍的前因后果", "把节拍排进各章", "记下尚未拍板的剧情约束", "按历法核对事件先后", "记录埋下与回收的伏笔", "核对角色知情范围与误信", "汇总各人物当前行动目标"];
 
 describe("接在世界服务上", () => {
     it("新书都写说明句、没有计数；别处写入以后，看得见的分节换成现状，待定进标题的计数", async () => {
@@ -79,8 +79,8 @@ describe("接在世界服务上", () => {
         await publish(other.canon, [{ref: {kind: "change", id: "tmp:c1"}, after: drafts.change("tmp:c1", {kind: "chapter", chapter: "1", key: 1}, {patches: [addRow(ids["tmp:xia"]!, ids["tmp:brother"]!, {程度: "misbelieves", 他以为的: "不是"})]})}]);
         await publish(other.canon, [{ref: {kind: "decision", id: "tmp:d"}, after: {id: "tmp:d", text: "父母什么时候回来", status: "pending", about: [{kind: "entry", id: ids["tmp:brother"]!}], hints: []}}]);
         await waitUntil("五行核查都是现状", () => notes(wrapper).slice(2).every((note) => /\d/u.test(note)), {timeoutMs: 10_000});
-        expect(notes(wrapper)).toEqual(["1 拍的前因后果", "把拍排进各章", "1 条待定", "1 拍待落格", "1 条未回收", "1 个秘密 · 1 处角色误信", "1 项人物阶段目标"]);
-        await waitUntil("章节编排写出真实章数", () => wrapper.findAll("[data-plot-nav-canvas-count]").map((count) => count.text()).join("|") === "1 拍|1 章");
+        expect(notes(wrapper)).toEqual(["1 条节拍的前因后果", "把节拍排进各章", "1 条待定", "1 条节拍待落格", "1 条未回收", "1 个秘密 · 1 处角色误信", "1 项人物阶段目标"]);
+        await waitUntil("章节编排写出真实章数", () => wrapper.findAll("[data-plot-nav-canvas-count]").map((count) => count.text()).join("|") === "1 条节拍|1 章");
         expect(implementation.badge!()).toBe(1);
     });
 });

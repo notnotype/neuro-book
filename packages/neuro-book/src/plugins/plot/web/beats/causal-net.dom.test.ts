@@ -105,7 +105,7 @@ describe("因果网图界面（plot.causal-net）", () => {
         cleanups.push(() => wrapper.unmount());
 
         await waitUntil("空线引导出现", () => wrapper.find("[data-bn-create-first]").exists(), {timeoutMs: 10_000});
-        expect(wrapper.text()).toContain("这条世界线还没有拍");
+        expect(wrapper.text()).toContain("这条世界线还没有节拍");
 
         await wrapper.find("[data-bn-create-first]").trigger("click");
         await waitUntil("行内输入框出现", () => wrapper.find("[data-bn-typing] input, [data-bn-typing] textarea").exists(), {timeoutMs: 8000});

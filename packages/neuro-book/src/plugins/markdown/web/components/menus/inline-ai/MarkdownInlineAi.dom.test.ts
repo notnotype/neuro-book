@@ -587,7 +587,7 @@ describe("写新稿", () => {
     it("行首打“、”：没写的拍排在最前，回车按第一拍起稿；写完是新稿，采纳落进正文，撤回一步退掉", async () => {
         const {editor, generations} = harness("他掏钱。\n");
         await typeSlash(editor, "、");
-        expect(options().slice(0, 3)).toEqual([expect.stringContaining("拍 2 · 雨檐下僵持"), expect.stringContaining("拍 3 · 回家复盘"), expect.stringContaining("续写下一段")]);
+        expect(options().slice(0, 3)).toEqual([expect.stringContaining("节拍 2 · 雨檐下僵持"), expect.stringContaining("节拍 3 · 回家复盘"), expect.stringContaining("续写下一段")]);
         key(editor.view.dom, {key: "Enter"});
         await flushPromises();
         expect(generations.map(({request}) => [request.task, request.beat, request.before])).toEqual([["beat", "雨檐下僵持 · 星瑕、星瑾", "他掏钱。"]]);
@@ -603,7 +603,7 @@ describe("写新稿", () => {
     it("按拍名筛，筛不出拍时只剩对得上的；上下键换一拍", async () => {
         const {editor, generations} = harness("他掏钱。\n");
         await typeSlash(editor, "/回家");
-        expect(options()).toEqual([expect.stringContaining("拍 3 · 回家复盘")]);
+        expect(options()).toEqual([expect.stringContaining("节拍 3 · 回家复盘")]);
         editor.commands.deleteRange({from: editor.state.selection.from - 2, to: editor.state.selection.from});
         await flushPromises();
         // 筛选时选中的那一拍留着，往上是前一拍。
@@ -630,7 +630,7 @@ describe("写新稿", () => {
 
         await click("[data-inline-ai-pick]");
         await flushPromises();
-        expect(options()[0]).toContain("拍 2");
+        expect(options()[0]).toContain("节拍 2");
         expect(document.querySelector("[data-inline-ai-continue]")).toBeNull();
         key(editor.view.dom, {key: "Enter"});
         await flushPromises();
@@ -655,7 +655,7 @@ describe("写新稿", () => {
         editor.commands.focus("end");
         editor.commands.splitBlock();
         await typeSlash(editor, "/");
-        expect(options().slice(0, 3)).toEqual([expect.stringContaining("拍 2"), expect.stringContaining("拍 3"), expect.stringContaining("续写下一段")]);
+        expect(options().slice(0, 3)).toEqual([expect.stringContaining("节拍 2"), expect.stringContaining("节拍 3"), expect.stringContaining("续写下一段")]);
         key(editor.view.dom, {key: "Enter"});
         await flushPromises();
         expect(generations[1]!.request).toMatchObject({task: "beat", beat: "雨檐下僵持 · 星瑕、星瑾"});
@@ -669,7 +669,7 @@ describe("写新稿", () => {
             expect(document.querySelector("[data-inline-ai-continue], [data-inline-ai-beats]")).toBeNull();
             if (off.assist === "manual") {
                 await typeSlash(editor, "/");
-                expect(options().filter((option) => /拍 \d|续写/u.test(option))).toEqual([]);
+                expect(options().filter((option) => /节拍 \d|续写/u.test(option))).toEqual([]);
                 expect(options().length).toBeGreaterThan(0);
             }
         }

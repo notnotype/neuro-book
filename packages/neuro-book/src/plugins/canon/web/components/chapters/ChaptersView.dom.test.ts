@@ -333,10 +333,10 @@ describe("ChaptersView", () => {
     it("底栏的显示方式是三项菜单：缺省只有当前章展开拍点，展开全部摘要时每章带摘要，单行目录只有章名", async () => {
         const {wrapper, row} = view({active: "1", digests: beats});
         const button = wrapper.get("[data-chapters-density]");
-        expect(button.attributes("aria-label")).toBe("显示方式：当前章展拍");
+        expect(button.attributes("aria-label")).toBe("显示方式：当前章展开节拍");
         expect([row("chapter:1"), row("chapter:2")].map((item) => item.find("[data-chapter-beats-list]").exists())).toEqual([true, false]);
         await button.trigger("click");
-        expect([...document.querySelectorAll("[role='menuitemradio']")].map((item) => [item.textContent!.trim(), item.getAttribute("aria-checked")])).toEqual([["当前章展拍", "true"], ["展开全部摘要", "false"], ["单行目录", "false"]]);
+        expect([...document.querySelectorAll("[role='menuitemradio']")].map((item) => [item.textContent!.trim(), item.getAttribute("aria-checked")])).toEqual([["当前章展开节拍", "true"], ["展开全部摘要", "false"], ["单行目录", "false"]]);
         document.querySelectorAll<HTMLElement>("[role='menuitemradio']")[1]!.click();
         await flushPromises();
         expect(wrapper.emitted("update:density")).toEqual([["digests"]]);
@@ -367,7 +367,7 @@ describe("ChaptersView", () => {
         expect(row("chapter:1").get("[data-chapter-beat] mark").text()).toBe("星瑾");
         await row("chapter:1").get("[data-chapter-hits-more]").trigger("click");
         expect(row("chapter:1").findAll("[data-chapter-beat]")).toHaveLength(3);
-        expect(wrapper.get("[data-chapters-found]").text()).toContain("1 章，3 拍");
+        expect(wrapper.get("[data-chapters-found]").text()).toContain("1 章，3 条节拍");
 
         // 回车去第一处命中：命中的是拍就跳到那一拍，命中的是章就打开它。
         await input.trigger("keydown", {key: "Enter"});
@@ -401,7 +401,7 @@ describe("ChaptersView", () => {
         const ran: string[] = [];
         const tools = {find: {shortcut: "Ctrl+Shift+F", run: (query: string) => ran.push(`find:${query}`)}, exportBook: () => void ran.push("export"), panel: {maximized: false, float: () => void ran.push("float"), toggleMaximized: () => void ran.push("max")}};
         const {wrapper} = view({tools, editor: editor().given});
-        expect(headButtons(wrapper.element)).toEqual(["查找章节与拍点", "在全书中查找", "新建", "更多"]);
+        expect(headButtons(wrapper.element)).toEqual(["查找章节与节拍", "在全书中查找", "新建", "更多"]);
         await wrapper.get("[data-chapters-search]").trigger("click");
         await wrapper.get("[data-chapters-find]").trigger("click");
         await wrapper.get("input[data-chapters-find-input]").setValue("煎蛋");
@@ -429,18 +429,18 @@ describe("ChaptersView", () => {
         expect(headButtons(wrapper.element)).toEqual(["更多"]);
         const more = wrapper.get("[data-chapters-more]");
         await more.trigger("click");
-        expect(menuLabels()).toEqual(["查找章节与拍点", "在全书中查找", "新建章", "新建卷", "折叠全部卷"]);
+        expect(menuLabels()).toEqual(["查找章节与节拍", "在全书中查找", "新建章", "新建卷", "折叠全部卷"]);
         await pick("在全书中查找");
         expect(ran).toEqual([""]);
         await more.trigger("click");
-        await pick("查找章节与拍点");
+        await pick("查找章节与节拍");
         const input = wrapper.get("input[data-chapters-find-input]");
         expect(document.activeElement).toBe(input.element);
         await input.trigger("keydown", {key: "Escape"});
         await flushPromises();
         expect(document.activeElement).toBe(more.element);
         await resize(240);
-        expect(headButtons(wrapper.element)).toEqual(["查找章节与拍点", "在全书中查找", "新建", "更多"]);
+        expect(headButtons(wrapper.element)).toEqual(["查找章节与节拍", "在全书中查找", "新建", "更多"]);
     });
 
     it("定位：当前章在收起的卷里时展开那一卷，不动别的卷；没有当前章时不可用", async () => {
@@ -460,7 +460,7 @@ describe("ChaptersView", () => {
         document.body.append(title, afterTitle, end);
         const {wrapper} = view({headSlots: {title, afterTitle, end, handle: title}});
         expect(title.textContent).toBe("目录3 章");
-        expect([...end.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["查找章节与拍点", "更多"]);
+        expect([...end.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["查找章节与节拍", "更多"]);
         expect(wrapper.get("header").text()).toBe("");
         expect(wrapper.get("header").attributes("style")).toContain("display: none");
         end.querySelector<HTMLButtonElement>("[data-chapters-find]")!.click();
@@ -509,8 +509,8 @@ describe("拍点", () => {
         const done = {beats: 2, written: 2, line: "", list: beats["2"].list.map((beat) => ({...beat, written: true}))};
         const {row} = view({active: "1", digests: {"1": beats["1"], "2": {...done, beats: done.list.length, written: done.list.length}}});
         const mark = (id: string) => row(`chapter:${id}`).find("[data-chapter-beats-mark]");
-        expect([mark("1").text(), mark("2").text()]).toEqual(["还差 3 拍", "拍都写了"]);
-        expect(mark("1").attributes("aria-label")).toBe("第1回的拍点，已写 1 拍，共 4 拍");
+        expect([mark("1").text(), mark("2").text()]).toEqual(["还差 3 条", "节拍都写了"]);
+        expect(mark("1").attributes("aria-label")).toBe("第1回的节拍，已写 1 条，共 4 条");
         expect(mark("3").exists()).toBe(false);
         expect(row("chapter:3").findAll("[data-chapter-words]")).toHaveLength(1);
     });
@@ -527,7 +527,7 @@ describe("拍点", () => {
         const toggle = () => row("chapter:2").get("[data-chapter-beats-toggle]");
         await toggle().trigger("click");
         expect([toggle().attributes("aria-expanded"), row("chapter:2").attributes("data-look"), row("chapter:1").attributes("data-look")]).toEqual(["true", "peek", "current"]);
-        expect(row("chapter:2").get("[data-chapter-beat]").attributes("title")).toBe("打开第 2 章并跳到这一拍");
+        expect(row("chapter:2").get("[data-chapter-beat]").attributes("title")).toBe("打开第 2 章并跳到这条节拍");
         await toggle().trigger("click");
         expect(row("chapter:2").attributes("data-look")).toBeUndefined();
         expect(wrapper.emitted("open")).toBeUndefined();
@@ -547,7 +547,7 @@ describe("拍点", () => {
         expect(row("chapter:1").findAll("[data-chapter-beat]")).toHaveLength(13);
         expect(row("chapter:1").findAll("button").map((button) => button.text()).filter((label) => /展开全部|前面|收成/u.test(label))).toEqual([]);
         await wrapper.setProps({digests: {"1": {beats: 3, written: 2, line: "甲；乙"}}});
-        expect(row("chapter:1").get("[data-chapter-beats-mark]").text()).toBe("还差 1 拍");
+        expect(row("chapter:1").get("[data-chapter-beats-mark]").text()).toBe("还差 1 条");
         expect(row("chapter:1").find("[data-chapter-beats-toggle]").exists()).toBe(false);
     });
 
@@ -837,7 +837,7 @@ describe("ChaptersView 的改动", () => {
         await tree.trigger("keydown", {key: "Delete"});
         await flushPromises();
         expect(dialog()!.textContent).toContain("删除“第2回”？");
-        expect(dialog()!.textContent).toContain("这一章安排的 3 拍会回到还没讲的拍里。");
+        expect(dialog()!.textContent).toContain("这一章安排的 3 条节拍会回到还没讲的节拍里。");
         await press("取消");
         expect(calls).toEqual([]);
         await tree.trigger("keydown", {key: "Delete"});

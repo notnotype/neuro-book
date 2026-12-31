@@ -150,7 +150,7 @@ describe("每一行写什么", () => {
 
     it("时间轴：有落了格的报节点，一拍都没落格报待落格，没有拍时写说明；冲突用警告色但数还是普通色", () => {
         expect(line({timeline: {nodes: 36, beats: 39, conflicts: 0}})).toEqual(["36 节点", 36, false, false]);
-        expect(line({timeline: {nodes: 0, beats: 39, conflicts: 0}})).toEqual(["39 拍待落格", 39, false, false]);
+        expect(line({timeline: {nodes: 0, beats: 39, conflicts: 0}})).toEqual(["39 条节拍待落格", 39, false, false]);
         expect(line({timeline: {nodes: 36, beats: 39, conflicts: 2}})).toEqual(["36 节点 · 2 处时间冲突", 36, true, false]);
         expect(line({timeline: {nodes: 0, beats: 0, conflicts: 0}})).toEqual(["按历法核对事件先后", null, false, false]);
     });
