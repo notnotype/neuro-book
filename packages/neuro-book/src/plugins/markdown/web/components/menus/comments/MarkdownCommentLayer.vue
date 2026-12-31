@@ -3,6 +3,7 @@
 import {AnchoredPopover} from "@notnotype/nb-ui/components";
 import {commentsAt, commentsAtPos, commentsEndingAt, gotoComment, holdBlock, holdSelection, listComments, markShownComment, matchComment, nextTerritory, refOf, releaseSelection, territoryAt, territoryOf} from "@notnotype/nb-markdown/editor";
 import type {CommentInfo, CommentRef} from "@notnotype/nb-markdown/editor";
+import {useText} from "@notnotype/nb-ui/text-port";
 import type {Editor} from "@tiptap/core";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
@@ -11,6 +12,7 @@ import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import type {EditorEditing, EditorMarginSheet, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 
 import {blockAnchor, commentLineAnchor, selectionAnchor} from "../selection-anchor";
+import {commentTime} from "./comment-time";
 import MarkdownCommentCard from "./MarkdownCommentCard.vue";
 import type {CommentCardLabels} from "./MarkdownCommentCard.vue";
 import MarkdownCommentMargin from "./MarkdownCommentMargin.vue";
@@ -109,10 +111,33 @@ const labels = computed<CommentCardLabels>(() => ({
     edit: props.menus.label("commentEdit"),
     remove: props.menus.label("commentRemove"),
     ...(props.rewriteLabel === null ? {} : {rewrite: props.rewriteLabel}),
+    title: props.menus.label("commentTitle"),
+    resolve: props.menus.label("commentResolve"),
+    close: props.menus.label("commentClose"),
+    removeShort: props.menus.label("commentRemoveShort"),
+    saveLong: props.menus.label("commentSaveLong"),
+    quote: (text) => props.menus.label("commentQuote", {text}),
+    placeholder: props.menus.label("commentPlaceholder"),
     save: props.menus.label("commentSave"),
     cancel: props.menus.label("commentCancel"),
     body: props.menus.label("commentBody"),
 }));
+
+/** 顶上那一行写不下更多了。 */
+const QUOTE_MAX = 26;
+const locale = useText().locale;
+const timeOf = (info: CommentInfo): string | null => commentTime(info.at, Date.now(), locale.value, (key, params) => props.menus.label(key, params));
+/** 写在“写”卡片顶上的那段字；整块的批注没有。 */
+const quoting = computed<string>(() => {
+    void tick.value;
+    const target = writing.value;
+    const editor = props.editor;
+    if (target === null || editor === null || target.block !== null) return "";
+    if (target.ref !== null) return writingInfo.value?.quote ?? "";
+    const {from, to} = editor.state.selection;
+    const text = editor.state.doc.textBetween(from, to, " ").trim();
+    return text.length > QUOTE_MAX ? `${text.slice(0, QUOTE_MAX)}…` : text;
+});
 
 const viewOpen = computed(() => !props.marginDrawn && viewing.value !== null && viewAt.value.length > 0 && !props.blocked && writing.value === null);
 // 卡片对着的批注没了（撤销、外部重载）：收起，不只是隐藏——批注又回来时（重做）卡片不该没人要求就自己弹出来，指针停在卡片上时被摘掉的卡片也不会补发
@@ -578,7 +603,7 @@ function submit(text: string): void {
     if (target.ref === null) {
         // 经控件句柄同步执行：加不上（选区折了、所在的块不再允许批注、块已经不是打开时那一块）时留在“写”里，字还在，不关成“已保存”（输出 28）。
         const block = target.block;
-        const ok = block === null ? props.editing.run("comment", {text}) : editor.state.doc.nodeAt(block.pos) === block.node && props.editing.run("comment-block", {pos: block.pos, text});
+        const ok = block === null ? props.editing.run("comment", {text, at: new Date().toISOString()}) : editor.state.doc.nodeAt(block.pos) === block.node && props.editing.run("comment-block", {pos: block.pos, text, at: new Date().toISOString()});
         if (ok) {
             endWriting(true);
             emit("added");
@@ -594,12 +619,20 @@ function submit(text: string): void {
     if (ok && back !== null && !props.marginDrawn && infosOf(editor.state.doc, back).length > 0) viewing.value = back;
 }
 
-function remove(info: CommentInfo): void {
+/** 删除与标为已处理：做完焦点回正文、卡片收起。处理过的批注留在文件里，正文里不再画（撤销找得回来）。 */
+function settle(action: "comment-delete" | "comment-resolve", info: CommentInfo): void {
     const editor = props.editor;
     if (editor === null) return;
-    props.editing.run("comment-delete", {...refOf(info)});
+    props.editing.run(action, {...refOf(info)});
     editor.view.focus();
     closeView(false);
+}
+const remove = (info: CommentInfo): void => settle("comment-delete", info);
+const resolve = (info: CommentInfo): void => settle("comment-resolve", info);
+/** 卡片上的“关闭”：指针多半还停在这条批注上，这一次悬停不再弹。 */
+function close(): void {
+    closeView(true);
+    props.editor?.view.focus();
 }
 
 /**
@@ -636,12 +669,13 @@ defineExpose({
 </script>
 
 <template>
-    <AnchoredPopover :open="popoverOpen" :anchor="anchor" side="bottom" align="start">
+    <AnchoredPopover :open="popoverOpen" :anchor="anchor" side="bottom" align="start" :side-offset="10" :align-offset="-14" solid content-class="markdown-comment-popover">
         <div class="markdown-comment-stack" data-markdown-comment-layer @pointerenter="onCardEnter" @pointerleave="onCardLeave">
             <MarkdownCommentCard
                 v-if="writing !== null"
                 mode="write"
                 :body="writingInfo?.body ?? ''"
+                :quote="quoting"
                 :index="writingInfo?.index ?? list.length"
                 :total="writingInfo === null ? list.length + 1 : list.length"
                 :readonly="false"
@@ -659,6 +693,7 @@ defineExpose({
                     :key="info.identity"
                     mode="view"
                     :body="info.body"
+                    :time="timeOf(info)"
                     :index="info.index"
                     :total="list.length"
                     :readonly="props.readonly"
@@ -666,6 +701,8 @@ defineExpose({
                     :session="0"
                     @edit="editFromView(info)"
                     @remove="remove(info)"
+                    @resolve="resolve(info)"
+                    @close="close"
                     @rewrite="rewrite(info)"
                     @previous="step(info, -1)"
                     @next="step(info, 1)"
@@ -691,6 +728,7 @@ defineExpose({
                 @update:draft="(text) => { draftText = text; }"
                 @edit="(info) => beginEdit(info, info.start)"
                 @remove="remove"
+                @resolve="resolve"
                 @rewrite="rewrite"
                 @select="select"
                 @submit="submit"
@@ -705,6 +743,15 @@ defineExpose({
         </Transition>
     </Teleport>
 </template>
+
+<!-- 浮层传送到 `body`，写不进 scoped。 -->
+<style>
+.markdown-comment-popover {
+    --nb-popover-radius: 14px;
+    border: 0;
+    box-shadow: var(--elevation-note, var(--elevation-popover));
+}
+</style>
 
 <style scoped>
 .markdown-comment-stack {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 批注卡片（同名 .md）：浮层与页边共用，只管显示与发事件。 */
-import {IconButton, Textarea} from "@notnotype/nb-ui/components";
+import {Button, IconButton, Textarea} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 
 /** 卡片上的文字：宿主按显示语言取好（`menus.label`），卡片不认识翻译端口。 */
@@ -13,6 +13,16 @@ export interface CommentCardLabels {
     readonly next: string;
     readonly edit: string;
     readonly remove: string;
+    /** 浮层里卡片的标题。 */
+    readonly title: string;
+    readonly resolve: string;
+    readonly close: string;
+    /** 浮层里按钮上的短字；`remove`、`save` 是它们的可访问名称。 */
+    readonly removeShort: string;
+    readonly saveLong: string;
+    /** 写的时候顶上那一行：“批注：“引文””。 */
+    readonly quote: (text: string) => string;
+    readonly placeholder: string;
     /** 把意见当作改稿的要求；没有时不出这颗按钮。 */
     readonly rewrite?: string;
     readonly save: string;
@@ -23,6 +33,10 @@ export interface CommentCardLabels {
 
 const props = defineProps<{
     body: string;
+    /** 批注的那段文字，写的时候写在顶上；没有就不画那一行。 */
+    quote?: string;
+    /** 什么时候写的，宿主按语言写好；旧批注没有记。 */
+    time?: string | null;
     /** 在整份文档里的序号（从 0 起）与总数。 */
     index: number;
     total: number;
@@ -52,6 +66,9 @@ const props = defineProps<{
 const emit = defineEmits<{
     (event: "edit"): void;
     (event: "remove"): void;
+    (event: "resolve"): void;
+    /** 收起浮层里“看”的卡片。 */
+    (event: "close"): void;
     /** 按这条意见改写它批注的文字。 */
     (event: "rewrite"): void;
     (event: "previous"): void;
@@ -162,12 +179,38 @@ function onKeydown(event: KeyboardEvent): void {
         @focusout="onFocusOut"
         @keydown="onKeydown"
     >
-        <template v-if="props.mode === 'view'">
+        <template v-if="!isMargin && props.mode === 'view'">
+            <div class="markdown-comment-card__head">
+                <h4 class="markdown-comment-card__title">{{ props.labels.title }}</h4>
+                <div class="markdown-comment-card__tools" data-markdown-comment-controls>
+                    <template v-if="props.total > 1">
+                        <IconButton size="xs" icon-class="i-lucide-chevron-up" :title="props.labels.previous" :aria-label="props.labels.previous" :disabled="props.index <= 0" @click="emit('previous')" />
+                        <span class="markdown-comment-card__counter" :title="props.labels.counter(props.index + 1, props.total)" :aria-label="props.labels.counter(props.index + 1, props.total)" role="img" data-markdown-comment-counter>{{ props.index + 1 }}/{{ props.total }}</span>
+                        <IconButton size="xs" icon-class="i-lucide-chevron-down" :title="props.labels.next" :aria-label="props.labels.next" :disabled="props.index >= props.total - 1" @click="emit('next')" />
+                    </template>
+                    <template v-if="!props.readonly">
+                        <IconButton v-if="rewritable" size="xs" icon-class="i-lucide-wand-sparkles" :title="props.labels.rewrite" :aria-label="props.labels.rewrite" data-markdown-comment-rewrite @click="emit('rewrite')" />
+                        <IconButton size="xs" icon-class="i-lucide-pencil" :title="props.labels.edit" :aria-label="props.labels.edit" @click="emit('edit')" />
+                    </template>
+                </div>
+                <span v-if="props.time != null" class="markdown-comment-card__time" data-markdown-comment-time>{{ props.time }}</span>
+            </div>
+            <p class="markdown-comment-card__body" :class="{'markdown-comment-card__body--empty': props.body === ''}" data-markdown-comment-body>{{ props.body === "" ? props.labels.empty : props.body }}</p>
+            <div class="markdown-comment-card__foot">
+                <template v-if="!props.readonly">
+                    <button type="button" class="markdown-comment-card__action markdown-comment-card__action--main nb-ui-focus-ring" data-markdown-comment-resolve @click="emit('resolve')">{{ props.labels.resolve }}</button>
+                    <button type="button" class="markdown-comment-card__action nb-ui-focus-ring" :aria-label="props.labels.remove" @click="emit('remove')">{{ props.labels.removeShort }}</button>
+                </template>
+                <button type="button" class="markdown-comment-card__action markdown-comment-card__action--end nb-ui-focus-ring" data-markdown-comment-close @click="emit('close')">{{ props.labels.close }}</button>
+            </div>
+        </template>
+        <template v-else-if="props.mode === 'view'">
             <p class="markdown-comment-card__body" :class="{'markdown-comment-card__body--empty': props.body === '', 'markdown-comment-card__body--clamped': clamped}" data-markdown-comment-body><span v-if="hasActions || hasPager" class="markdown-comment-card__reserve" aria-hidden="true" />{{ props.body === "" ? props.labels.empty : props.body }}</p>
-            <div v-if="isMargin" class="markdown-comment-card__overlay" data-markdown-comment-controls>
+            <div class="markdown-comment-card__overlay" data-markdown-comment-controls>
                 <div v-if="!props.readonly" class="markdown-comment-card__actions">
                     <IconButton v-if="rewritable" size="xs" icon-class="i-lucide-wand-sparkles" :title="props.labels.rewrite" :aria-label="props.labels.rewrite" data-markdown-comment-rewrite @click="emit('rewrite')" />
                     <IconButton size="xs" icon-class="i-lucide-pencil" :title="props.labels.edit" :aria-label="props.labels.edit" @click="emit('edit')" />
+                    <IconButton size="xs" icon-class="i-lucide-check" :title="props.labels.resolve" :aria-label="props.labels.resolve" data-markdown-comment-resolve @click="emit('resolve')" />
                     <IconButton size="xs" icon-class="i-lucide-trash-2" :title="props.labels.remove" :aria-label="props.labels.remove" @click="emit('remove')" />
                 </div>
                 <div v-if="props.pager !== undefined" class="markdown-comment-card__pager" data-markdown-comment-pager>
@@ -176,18 +219,13 @@ function onKeydown(event: KeyboardEvent): void {
                     <IconButton size="xs" icon-class="i-lucide-chevron-right" :title="props.labels.next" :aria-label="props.labels.next" :disabled="props.pager.index >= props.pager.count - 1" @click="emit('next')" />
                 </div>
             </div>
-            <div v-else class="markdown-comment-card__footer">
-                <span class="markdown-comment-card__counter" data-markdown-comment-counter>{{ props.labels.counter(props.index + 1, props.total) }}</span>
-                <div class="markdown-comment-card__controls" data-markdown-comment-controls>
-                    <IconButton size="xs" icon-class="i-lucide-chevron-up" :title="props.labels.previous" :aria-label="props.labels.previous" :disabled="props.index <= 0" @click="emit('previous')" />
-                    <IconButton size="xs" icon-class="i-lucide-chevron-down" :title="props.labels.next" :aria-label="props.labels.next" :disabled="props.index >= props.total - 1" @click="emit('next')" />
-                    <span class="flex-1" />
-                    <template v-if="!props.readonly">
-                        <IconButton v-if="rewritable" size="xs" icon-class="i-lucide-wand-sparkles" :title="props.labels.rewrite" :aria-label="props.labels.rewrite" data-markdown-comment-rewrite @click="emit('rewrite')" />
-                        <IconButton size="xs" icon-class="i-lucide-pencil" :title="props.labels.edit" :aria-label="props.labels.edit" @click="emit('edit')" />
-                        <IconButton size="xs" icon-class="i-lucide-trash-2" :title="props.labels.remove" :aria-label="props.labels.remove" @click="emit('remove')" />
-                    </template>
-                </div>
+        </template>
+        <template v-else-if="!isMargin">
+            <p v-if="(props.quote ?? '') !== ''" class="markdown-comment-card__quote" data-markdown-comment-quote>{{ props.labels.quote(props.quote as string) }}</p>
+            <Textarea v-model="draft" variant="bare" autosize :max-rows="12" :rows="2" class="markdown-comment-card__field" :placeholder="props.labels.placeholder" :aria-label="props.labels.body" />
+            <div class="markdown-comment-card__submit">
+                <Button size="sm" variant="ghost" class="markdown-comment-card__button" @click="emit('cancel')">{{ props.labels.cancel }}</Button>
+                <Button size="sm" variant="primary" class="markdown-comment-card__button" @click="save">{{ props.labels.saveLong }}</Button>
             </div>
         </template>
         <template v-else>
@@ -205,25 +243,145 @@ function onKeydown(event: KeyboardEvent): void {
 
 <style scoped>
 /*
- * 卡片本身的外观是浮层（`AnchoredPopover`）给的；页边里的卡片面由页边画（`MarkdownCommentMargin.vue`：当前的用浮层基座，其余是淡底）。这里只管里面：
- * “看”的文字与“写”的输入字体、字号、行距一样，点“编辑”时文字不重排；意见区最高约 12 行再滚动（输出 29）。
- * 浮层里状态之间外框与版式不变（ui-development-spec 第 3 节第 4 条）：意见区加一个固定高度的底行。页边里没有底行，按钮浮在右上角，只是显隐。
+ * 卡片面（圆角、底、阴影）浮层里由 `.markdown-comment-popover` 给（`MarkdownCommentLayer.vue`），页边里由页边画；这里只管里面。
+ * 浮层里“看”与“写”的字号、留白照禅模式定稿（w00076 t21）：看 312 宽，写 308 宽。意见区最高约 12 行再滚动（输出 29）。
  */
 .markdown-comment-card {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    width: 18rem;
+    box-sizing: border-box;
+    width: 312px;
     max-width: 100%;
-    padding: 8px 8px 4px 12px;
-    font-size: var(--text-sm);
-    line-height: 1.55;
+    padding: 14px 16px 11px;
     color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.markdown-comment-card[data-variant="float"][data-mode="write"] {
+    width: 308px;
+    padding: 12px 14px 10px;
+}
+
+.markdown-comment-card__head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.markdown-comment-card__title {
+    margin: 0;
+    font: 600 16px/1.4 var(--font-prose);
+}
+
+.markdown-comment-card__time {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+}
+
+/* 改意见、按批注改写与上一条、下一条：指针停在卡片上、焦点在里面时才显现。标题行的高度是标题定的，它们不撑高、出现时也不挪动别的字。 */
+.markdown-comment-card__tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    align-self: center;
+    height: 22px;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--motion-fast) var(--ease-layout), visibility 0s linear var(--motion-fast);
+}
+
+.markdown-comment-card:is(:hover, :focus-within) .markdown-comment-card__tools {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+@media (hover: none) {
+    .markdown-comment-card__tools {
+        opacity: 1;
+        visibility: visible;
+    }
+}
+
+.markdown-comment-card[data-variant="float"] .markdown-comment-card__body {
+    margin-top: 5px;
+    max-height: calc(12 * 1.65em);
+    color: var(--text-secondary);
+    line-height: 1.65;
+}
+
+.markdown-comment-card__foot {
+    display: flex;
+    gap: 2px;
+    margin: 10px -8px 0;
+}
+
+.markdown-comment-card__action {
+    height: 28px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12.5px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-comment-card__action:hover {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+
+.markdown-comment-card__action--main {
+    color: var(--accent-text);
+    font-weight: 500;
+}
+
+.markdown-comment-card__action--end {
+    margin-left: auto;
+}
+
+.markdown-comment-card__quote {
+    margin: 0 0 6px;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.markdown-comment-card[data-variant="float"] :deep(.markdown-comment-card__field) {
+    display: block;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--bg-subtle);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.markdown-comment-card__submit {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.markdown-comment-card__submit :deep(.markdown-comment-card__button) {
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
 }
 
 .markdown-comment-card[data-variant="margin"] {
     /*
-     * 右上角控件的宽度：编辑、删除两个按钮（能按批注改写时三个），`‹ 1/3 ›` 是两个按钮夹一个页码。意见第一行按它们的总宽留位置（`__reserve`），所以按钮显现时
+     * 右上角控件的宽度：编辑、标为已处理、删除三个按钮（能按批注改写时四个），`‹ 1/3 ›` 是两个按钮夹一个页码。意见第一行按它们的总宽留位置（`__reserve`），所以按钮显现时
      * 不压到字，也不因为显现而重排（ui-development-spec 第 3 节第 4 条：只在某个状态出现的零件放进预留的位置）。
      * 数字依赖 `IconButton` 的 xs 是 24px、`__overlay` 靠右 4px、卡片右内边距 10px、页码 `__pager-count` 的 28px：改了其中一个要一起改；
      * 下面 `[data-actions]`、`[data-rewrite]`、`[data-pager]` 几条与这条同特异性，靠写在后面覆盖。
@@ -233,16 +391,21 @@ function onKeydown(event: KeyboardEvent): void {
     --markdown-comment-controls-w: calc(var(--markdown-comment-actions-w) + var(--markdown-comment-pager-w));
 
     position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
     width: auto;
     padding: 4px 10px 4px 12px;
+    font-size: var(--text-sm);
+    line-height: 1.55;
 }
 
 .markdown-comment-card[data-actions] {
-    --markdown-comment-actions-w: 48px;
+    --markdown-comment-actions-w: 72px;
 }
 
 .markdown-comment-card[data-rewrite] {
-    --markdown-comment-actions-w: 72px;
+    --markdown-comment-actions-w: 96px;
 }
 
 .markdown-comment-card[data-pager] {
@@ -282,7 +445,7 @@ function onKeydown(event: KeyboardEvent): void {
     max-height: none;
 }
 
-.markdown-comment-card :deep(.markdown-comment-card__field) {
+.markdown-comment-card[data-variant="margin"] :deep(.markdown-comment-card__field) {
     font: inherit;
     line-height: inherit;
 }
@@ -295,7 +458,8 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 .markdown-comment-card__counter {
-    margin-right: 4px;
+    min-width: 28px;
+    text-align: center;
     font-size: var(--text-xs);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;

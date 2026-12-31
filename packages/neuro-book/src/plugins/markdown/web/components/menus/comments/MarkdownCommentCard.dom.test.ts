@@ -6,7 +6,7 @@ import {nextTick} from "vue";
 
 import MarkdownCommentCard from "./MarkdownCommentCard.vue";
 
-const labels = {empty: "没有写意见", counter: (index: number, total: number) => `第 ${index} 条，共 ${total} 条`, previous: "上一条", next: "下一条", edit: "编辑", remove: "删除", save: "保存", cancel: "取消", body: "批注意见"};
+const labels = {empty: "没有写意见", counter: (index: number, total: number) => `第 ${index} 条，共 ${total} 条`, previous: "上一条", next: "下一条", edit: "编辑", remove: "删除批注", save: "保存", cancel: "取消", body: "批注意见", title: "批注", resolve: "标为已处理", close: "关闭", removeShort: "删除", saveLong: "保存批注", quote: (text: string) => `批注：“${text}”`, placeholder: "记下修改想法"};
 
 const wrappers: VueWrapper[] = [];
 afterEach(() => {
@@ -19,15 +19,23 @@ function card(props: Partial<InstanceType<typeof MarkdownCommentCard>["$props"]>
     return wrapper;
 }
 
-const button = (wrapper: VueWrapper, label: string) => wrapper.get(`button[aria-label="${label}"]`);
+/** 按可访问名称找：有 `aria-label` 用它，没有就是按钮上的字。 */
+const button = (wrapper: VueWrapper, label: string) => {
+    const found = wrapper.findAll("button").find((item) => (item.attributes("aria-label") ?? item.text()) === label);
+    if (found === undefined) throw new Error(`没有按钮 ${label}`);
+    return found;
+};
 const field = (wrapper: VueWrapper) => wrapper.get("textarea");
 
 describe("看", () => {
-    it("意见保留换行，“第 i 条，共 n 条”与上一条、下一条、编辑、删除", async () => {
-        const wrapper = card();
+    it("浮层里：标题、时间、意见（保留换行），下面是标为已处理、删除、关闭；第几条与上一条、下一条、编辑", async () => {
+        const wrapper = card({time: "今天 09:40"});
+        expect(wrapper.get("h4").text()).toBe("批注");
+        expect(wrapper.get("[data-markdown-comment-time]").text()).toBe("今天 09:40");
+        expect(wrapper.findAll("button").map((item) => item.text()).filter((text) => text !== "")).toEqual(["标为已处理", "删除", "关闭"]);
         expect(wrapper.get("[data-markdown-comment-body]").text()).toBe("第一行\n第二行");
-        expect(wrapper.get("[data-markdown-comment-counter]").text()).toBe("第 2 条，共 3 条");
-        for (const [name, event] of [["上一条", "previous"], ["下一条", "next"], ["编辑", "edit"], ["删除", "remove"]] as const) {
+        expect([wrapper.get("[data-markdown-comment-counter]").text(), wrapper.get("[data-markdown-comment-counter]").attributes("aria-label")]).toEqual(["2/3", "第 2 条，共 3 条"]);
+        for (const [name, event] of [["上一条", "previous"], ["下一条", "next"], ["编辑", "edit"], ["标为已处理", "resolve"], ["删除批注", "remove"], ["关闭", "close"]] as const) {
             await button(wrapper, name).trigger("click");
             expect(wrapper.emitted(event), name).toHaveLength(1);
         }
@@ -53,10 +61,19 @@ describe("看", () => {
         expect(button(last, "下一条").attributes("disabled")).toBeDefined();
     });
 
-    it("只读时没有编辑与删除，上一条、下一条照常", () => {
+    it("旧批注没有时间就不写；只有一条批注时没有第几条与上一条、下一条", () => {
+        const wrapper = card({index: 0, total: 1});
+        expect(wrapper.find("[data-markdown-comment-time]").exists()).toBe(false);
+        expect(wrapper.find("[data-markdown-comment-counter]").exists()).toBe(false);
+        expect(wrapper.find('button[aria-label="下一条"]').exists()).toBe(false);
+    });
+
+    it("只读时没有编辑、标为已处理与删除，上一条、下一条与关闭照常", () => {
         const wrapper = card({readonly: true});
         expect(wrapper.find('button[aria-label="编辑"]').exists()).toBe(false);
-        expect(wrapper.find('button[aria-label="删除"]').exists()).toBe(false);
+        expect(wrapper.find('button[aria-label="删除批注"]').exists()).toBe(false);
+        expect(wrapper.find("[data-markdown-comment-resolve]").exists()).toBe(false);
+        expect(button(wrapper, "关闭").exists()).toBe(true);
         expect(button(wrapper, "下一条").attributes("disabled")).toBeUndefined();
     });
 
@@ -83,13 +100,13 @@ describe("看", () => {
         expect(float.emitted("select")).toBeUndefined();
     });
 
-    it("浮层里看、写都是意见区加一个底行；页边里看没有底行与计数，编辑、删除浮在右上角（按钮照样在 DOM 里，显隐靠样式）", () => {
-        const shapes = [card(), card({mode: "write", body: "x", session: 1})].map((wrapper) => wrapper.element.children.length + ":" + (wrapper.element.lastElementChild?.className ?? ""));
-        expect(new Set(shapes).size).toBe(1);
+    it("页边里看没有标题、底行与计数，编辑、标为已处理、删除浮在右上角（按钮照样在 DOM 里，显隐靠样式）", async () => {
         const margin = card({variant: "margin"});
         expect(margin.find(".markdown-comment-card__footer").exists()).toBe(false);
         expect(margin.find("[data-markdown-comment-counter]").exists()).toBe(false);
-        expect(margin.get(".markdown-comment-card__overlay").findAll("button").map((item) => item.attributes("aria-label"))).toEqual(["编辑", "删除"]);
+        expect(margin.get(".markdown-comment-card__overlay").findAll("button").map((item) => item.attributes("aria-label"))).toEqual(["编辑", "标为已处理", "删除批注"]);
+        await button(margin, "标为已处理").trigger("click");
+        expect(margin.emitted("resolve")).toHaveLength(1);
         // 页边里写：和浮层里一样，下面一行是取消、保存。
         expect(card({variant: "margin", mode: "write", current: true, expanded: true, body: "x", session: 1}).find(".markdown-comment-card__footer").exists()).toBe(true);
     });
@@ -146,12 +163,12 @@ describe("写", () => {
         expect(wrapper.emitted("submit")?.at(-1)).toEqual(["第一行\n第二行"]);
         await field(wrapper).trigger("keydown", {key: "Enter", metaKey: true});
         expect(wrapper.emitted("submit")).toHaveLength(2);
-        await button(wrapper, "保存").trigger("click");
+        await button(wrapper, "保存批注").trigger("click");
         expect(wrapper.emitted("submit")).toHaveLength(3);
 
         await field(wrapper).setValue(" \n ");
         await field(wrapper).trigger("keydown", {key: "Enter", ctrlKey: true});
-        await button(wrapper, "保存").trigger("click");
+        await button(wrapper, "保存批注").trigger("click");
         expect(wrapper.emitted("cancel")).toHaveLength(2);
         expect(wrapper.emitted("submit")).toHaveLength(3);
 
@@ -168,6 +185,14 @@ describe("写", () => {
         await field(wrapper).trigger("keydown", {key: "Enter", ctrlKey: true, isComposing: true});
         expect(wrapper.emitted("cancel")).toBeUndefined();
         expect(wrapper.emitted("submit")).toBeUndefined();
+    });
+
+    it("浮层里顶上写着批注的那段文字，没有（整块批注）就不画；下面是取消与保存批注", async () => {
+        const wrapper = card({mode: "write", body: "", session: 1, quote: "一张桌子"});
+        await nextTick();
+        expect(wrapper.get("[data-markdown-comment-quote]").text()).toBe("批注：“一张桌子”");
+        expect(wrapper.findAll("button").map((item) => item.text())).toEqual(["取消", "保存批注"]);
+        expect(card({mode: "write", body: "", session: 1}).find("[data-markdown-comment-quote]").exists()).toBe(false);
     });
 
     it("意见区没有输入框的框：字段不带字段外框", async () => {
@@ -200,7 +225,7 @@ describe("焦点", () => {
         const wrapper = card({mode: "write", body: "x", session: 1});
         await nextTick();
         const input = field(wrapper);
-        await input.trigger("focusout", {relatedTarget: button(wrapper, "保存").element});
+        await input.trigger("focusout", {relatedTarget: button(wrapper, "保存批注").element});
         expect(wrapper.emitted("dismiss")).toBeUndefined();
         // 窗口失焦：relatedTarget 为空，文档没有焦点。
         const original = document.hasFocus;

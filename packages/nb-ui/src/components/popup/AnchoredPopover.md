@@ -37,6 +37,10 @@ type AnchoredPopoverProps = {
     collisionBoundary?: Element | readonly Element[] | null;
     /** 不透明的底、不带背景模糊；缺省 false。里面有持续的动画时用，否则每一帧都要重算模糊。 */
     solid?: boolean;
+    /** 沿着对齐方向再挪多少（像素）；缺省 0。 */
+    alignOffset?: number;
+    /** 加在外框上的类名：这一处浮层自己的圆角（`--nb-popover-radius`）、描边与投影。 */
+    contentClass?: string;
 };
 
 type AnchoredPopoverSlots = {

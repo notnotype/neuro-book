@@ -59,6 +59,7 @@ defineSlots<{sheet?: () => unknown}>();
 const emit = defineEmits<{
     (event: "edit", info: CommentInfo): void;
     (event: "remove", info: CommentInfo): void;
+    (event: "resolve", info: CommentInfo): void;
     (event: "rewrite", info: CommentInfo): void;
     /** `expand`：点卡片的空白展开；点同一段里的箭头切换时不展开。 */
     (event: "select", info: CommentInfo, expand: boolean): void;
@@ -334,6 +335,7 @@ defineExpose({
                         :draft="props.draft"
                         @edit="activeInfo(slot) !== null && emit('edit', activeInfo(slot) as CommentInfo)"
                         @remove="activeInfo(slot) !== null && emit('remove', activeInfo(slot) as CommentInfo)"
+                        @resolve="activeInfo(slot) !== null && emit('resolve', activeInfo(slot) as CommentInfo)"
                         @rewrite="activeInfo(slot) !== null && emit('rewrite', activeInfo(slot) as CommentInfo)"
                         @previous="step(slot, -1)"
                         @next="step(slot, 1)"
