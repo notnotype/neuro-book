@@ -507,14 +507,24 @@ test("一句话改几处：框停在底部，各处在正文原处出字；退�
     await expect(first).toHaveAttribute("data-current", "");
     await expectClear(page, added(page).first());
 
-    // 滚走了：回车不收看不见的那一处，只滚回来。
-    await prose(page).hover({position: {x: 80, y: 20}, force: true});
-    await page.mouse.wheel(0, 4000);
-    await expect(added(page).first()).not.toBeInViewport();
-    await box.focus();
-    await page.keyboard.press("Enter");
-    await expect(added(page).first()).toBeInViewport();
-    await expect(places).toHaveCount(4);
+    // 滚走了：回车不收看不见的那一处，只滚回来。远远滚开的，和字刚好滚没、只剩行下小字露着的都一样。第一处只删字，看划掉的那几个。
+    const gone = prose(page).locator("del").first();
+    await expect(gone).toBeInViewport();
+    for (const left of [-60, 0]) {
+        await gone.evaluate((element, bottom) => {
+            let scroller = element.parentElement!;
+            while (!/auto|scroll/u.test(getComputedStyle(scroller).overflowY) || scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement!;
+            scroller.scrollTop += element.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top - bottom;
+        }, left);
+        await expect(gone).not.toBeInViewport();
+        await box.focus();
+        // 刚写完那一下的回车不算，所以按到滚回来为止；万一收下了，处数就少了。
+        await expect(async () => {
+            await page.keyboard.press("Enter");
+            await expect(gone).toBeInViewport({timeout: 300});
+        }).toPass();
+        await expect(places).toHaveCount(4);
+    }
 
     // 退掉第二处，收下第一处。
     await places.nth(1).getByRole("button").click();

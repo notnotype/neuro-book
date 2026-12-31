@@ -92,7 +92,7 @@ export function cardTop(anchor: Anchor, area: Area, side: Side, height: number):
 }
 
 /** 那一段一点都看不见了：改写框收起来，换成稿纸底缘的一条提醒。露出不到半行也算看不见。稿面还没排出高度时说不上。 */
-export const outOfSight = (anchor: Anchor, area: Area): boolean => area.height > 0 && (anchor.bottom < EDGE || anchor.top > area.height - EDGE);
+export const outOfSight = (anchor: Pick<Anchor, "top" | "bottom">, area: Area): boolean => area.height > 0 && (anchor.bottom < EDGE || anchor.top > area.height - EDGE);
 
 /** 正在写的那一行要露在改写框（放在下面、停在底部时）与底缘之上：还要往下滚多少，不用滚时为 0。 */
 export function scrollForCaret(bottom: number, area: Area, side: Side | "docked", height: number): number {

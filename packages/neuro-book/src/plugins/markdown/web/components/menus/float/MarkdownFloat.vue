@@ -45,8 +45,12 @@ const side = ref<Side>("above");
 /** 菜单一行最宽能有多宽，放不下的由菜单自己收。 */
 const room = ref(Number.POSITIVE_INFINITY);
 
+/** `text` 是字自己占的几行：看不看得见只按它算，光露着行下小字、段尾那半行时字已经没了。 */
+interface Measured extends Anchor {
+    readonly text: Pick<Anchor, "top" | "bottom">;
+}
 /** 上次摆好改写框时量到的：滚动时照它平移那一段的位置，不重新量。 */
-let placed: {readonly anchor: Anchor; readonly area: Area; readonly height: number; readonly scrollTop: number} | null = null;
+let placed: {readonly anchor: Measured; readonly area: Area; readonly height: number; readonly scrollTop: number} | null = null;
 /** 贴着的那一段滚出了视野。 */
 const away = ref(false);
 /** 变形到什么时候为止。这期间重新定位也走过渡，否则变到一半被打断、直接跳到终点。 */
@@ -84,7 +88,7 @@ function shortTail(editor: Editor, to: number, bottom: number): number {
     const line = Number.parseFloat(getComputedStyle(block).lineHeight);
     return end - bottom < line * 1.6 ? Math.max(end, bottom) : bottom;
 }
-function anchorOf(editor: Editor, scroller: HTMLElement): Anchor {
+function anchorOf(editor: Editor, scroller: HTMLElement): Measured {
     const {selection} = editor.state;
     const {from, to} = props.mode === "card" && props.target !== null ? props.target : selection;
     const rect = withDraft(editor, from === to ? paragraphRect(editor, from, PARAGRAPH_TAIL) : textRect(editor, from, to));
@@ -92,7 +96,7 @@ function anchorOf(editor: Editor, scroller: HTMLElement): Anchor {
     const {top} = notes;
     const bottom = props.mode === "card" ? Math.max(notes.bottom, shortTail(editor, to, rect.bottom)) : notes.bottom;
     const origin = scroller.getBoundingClientRect();
-    return {left: rect.left - origin.left, top: top - origin.top, bottom: bottom - origin.top};
+    return {left: rect.left - origin.left, top: top - origin.top, bottom: bottom - origin.top, text: {top: rect.top - origin.top, bottom: rect.bottom - origin.top}};
 }
 interface Box {
     readonly left: number;
@@ -164,7 +168,7 @@ function place(opened = false): void {
         layer.style.maxHeight = `${String(dockRoom(area))}px`;
         const height = layer.offsetHeight;
         placed = {anchor, area, height, scrollTop: scroller.scrollTop};
-        setAway(outOfSight(anchor, dockClear(area, height)));
+        setAway(outOfSight(anchor.text, dockClear(area, height)));
         if (opened) bringIn();
         // 高度变了时底边不动、往上长。
         frame.value.toggleAttribute("data-gliding", false);
@@ -189,15 +193,16 @@ function place(opened = false): void {
     layer.style.maxHeight = `${String(cardRoom(anchor, area, side.value))}px`;
     const height = layer.offsetHeight;
     placed = {anchor, area, height, scrollTop: scroller.scrollTop};
-    setAway(outOfSight(anchor, area));
+    setAway(outOfSight(anchor.text, area));
     // 稿子多出一行时框跟着往下让，走一小段过渡；滚动时不走（`onScroll` 撤掉）。
     frame.value.toggleAttribute("data-gliding", !opened);
     put({...span, top: cardTop(anchor, area, side.value, height), height});
 }
 /** 那一段此刻在哪：上次量到的，加上之后滚过的。 */
-function anchorNow(scroller: HTMLElement, at: NonNullable<typeof placed>): Anchor {
+function anchorNow(scroller: HTMLElement, at: NonNullable<typeof placed>): Measured {
     const by = scroller.scrollTop - at.scrollTop;
-    return {left: at.anchor.left, top: at.anchor.top - by, bottom: at.anchor.bottom - by};
+    const {left, top, bottom, text} = at.anchor;
+    return {left, top: top - by, bottom: bottom - by, text: {top: text.top - by, bottom: text.bottom - by}};
 }
 /** 跟着那一段走，露着一点时停在稿面边缘，不跟出去：收下、退回一直够得着。 */
 function onScroll(): void {
@@ -208,10 +213,10 @@ function onScroll(): void {
     }
     const anchor = anchorNow(scroller, placed);
     if (props.docked) {
-        setAway(outOfSight(anchor, dockClear(placed.area, placed.height)));
+        setAway(outOfSight(anchor.text, dockClear(placed.area, placed.height)));
         return;
     }
-    setAway(outOfSight(anchor, placed.area));
+    setAway(outOfSight(anchor.text, placed.area));
     const top = cardTop(anchor, placed.area, side.value, placed.height);
     if (waiting?.box != null) waiting.box = {...waiting.box, top};
     frame.value.removeAttribute("data-gliding");
