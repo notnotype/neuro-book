@@ -243,7 +243,7 @@ describe("整章", () => {
         expect(read(w, "3").join).toEqual({chapter: "2", last: null});
     });
 
-    test("空章没有组", () => expect(read(book())).toEqual({chapter: "1", join: null, groups: []}));
+    test("空章没有组", () => expect(read(book())).toEqual({chapter: "1", join: null, groups: [], notes: [], unplaced: []}));
 
     test("看哪条线算哪条线：子线上的拍只在子线的细纲里", () => {
         const w = book();

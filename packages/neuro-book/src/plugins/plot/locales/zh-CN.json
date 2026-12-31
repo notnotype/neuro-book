@@ -1761,6 +1761,7 @@
         "thatNameIsTaken": "名字已被占用",
         "theTagDoesntExistOrWas": "标签不存在或已删除",
         "undoHappenedFirst": "先撤回“已发生”",
+        "noteChangedElsewhere": "这条注释刚在别处改过",
         "decisionOptionsBecomeSettledWhen": "决策候选节拍的确定度由拍板决定",
         "thisCausalLinkIsntValidLoop": "这条因果连接不合法（成环、重复或目标线够不着）",
         "theCauseComesAfterTheEffect": "前因排在后果之后，需要调整先后",

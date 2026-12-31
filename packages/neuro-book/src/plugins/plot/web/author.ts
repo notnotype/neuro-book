@@ -10,7 +10,7 @@ import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contrac
 import type {CanonInput, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
 
 import type {BeforeWriting} from "../core/before-writing";
-import type {BriefResult} from "../core/brief";
+import type {BriefResult, WithheldNote} from "../core/brief";
 import type {ChapterChange} from "../core/author/chapter-changes";
 import type {ChapterNotes} from "../core/author/chapter-notes";
 import type {AuthorDecisionCounts, AuthorDecisionItem} from "../core/author/decisions";
@@ -66,7 +66,8 @@ export interface AuthorOutputs {
     readonly decisions: AuthorPage<AuthorDecisionItem> & {readonly counts: AuthorDecisionCounts};
     readonly chapterNotes: AuthorStamp & ChapterNotes;
     readonly chapterChanges: AuthorStamp & {readonly items: readonly ChapterChange[]};
-    readonly chapterOutline: AuthorStamp & ChapterOutline;
+    /** `withheld`：这一章的注释里，此刻拼简报会扣下哪几条、因为什么。 */
+    readonly chapterOutline: AuthorStamp & ChapterOutline & {readonly withheld: readonly WithheldNote[]};
     readonly experience: AuthorPage<AuthorExperienceItem> & {readonly uncast: number};
 }
 

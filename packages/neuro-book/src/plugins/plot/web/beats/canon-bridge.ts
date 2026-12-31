@@ -129,6 +129,7 @@ export async function fetchWorldBeatsSnapshot(
             scenesRes,
             perspectivesRes,
             labelsRes,
+            notesRes,
             decisionsRes,
             entriesRes,
             calendarRes,
@@ -142,6 +143,8 @@ export async function fetchWorldBeatsSnapshot(
             fetchAllPages((cursor) => client.canonRead("records", {kind: RECORD_IDS.beatScene, includeDeleted: true, limit: 500, ...(cursor === undefined ? {} : {cursor})})),
             fetchAllPages((cursor) => client.canonRead("records", {kind: RECORD_IDS.perspective, includeDeleted: true, limit: 500, ...(cursor === undefined ? {} : {cursor})})),
             fetchAllPages((cursor) => client.canonRead("records", {kind: RECORD_IDS.label, includeDeleted: true, limit: 500, ...(cursor === undefined ? {} : {cursor})})),
+            // 挪拍、删拍要在同一次写入里带上细纲注释（core/outline/note-writes.ts），组合时得看得到它们。
+            fetchAllPages((cursor) => client.canonRead("records", {kind: RECORD_IDS.outlineNote, limit: 500, ...(cursor === undefined ? {} : {cursor})})),
             fetchAllPages((cursor) => client.canonRead("decisions", {limit: 500, ...(cursor === undefined ? {} : {cursor})})),
             fetchAllPages((cursor) => client.canonRead("entries", {limit: 500, include: {}, ...(cursor === undefined ? {} : {cursor})})),
             client.canonRead("time", {query: {kind: "calendar"}}),
@@ -157,6 +160,7 @@ export async function fetchWorldBeatsSnapshot(
             scenesRes,
             perspectivesRes,
             labelsRes,
+            notesRes,
             decisionsRes,
             entriesRes,
             // 历法读不到就整个不给：拿内置历法顶上，自定义历法的作品会算出错的日子，还像是对的
@@ -168,7 +172,7 @@ export async function fetchWorldBeatsSnapshot(
         }
         if (
             !statusRes.ok || !linesRes.ok || !chaptersRes.ok || !changesRes.ok || !tellingsRes.ok
-            || !scenesRes.ok || !perspectivesRes.ok || !labelsRes.ok || !decisionsRes.ok || !entriesRes.ok || !calendarRes.ok
+            || !scenesRes.ok || !perspectivesRes.ok || !labelsRes.ok || !notesRes.ok || !decisionsRes.ok || !entriesRes.ok || !calendarRes.ok
         ) {
             return {ok: false, failure: {code: "read-failed"}};
         }
@@ -184,6 +188,7 @@ export async function fetchWorldBeatsSnapshot(
             [RECORD_IDS.beatScene]: scenesRes.value.items.map((item) => item.record),
             [RECORD_IDS.perspective]: perspectivesRes.value.items.map((item) => item.record),
             [RECORD_IDS.label]: labelsRes.value.items.map((item) => item.record),
+            [RECORD_IDS.outlineNote]: notesRes.value.items.map((item) => item.record),
         };
 
         const decisions: Decision[] = decisionsRes.value.items.map((item) => item.decision);
@@ -809,6 +814,8 @@ export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, sn
             return typeof params?.name === "string" ? bt("anItemNamedAlreadyExists", {name: params.name}) : bt("thatNameIsTaken");
         case "label-unknown":
             return bt("theTagDoesntExistOrWas");
+        case "note-changed":
+            return bt("noteChangedElsewhere");
         case "invalid-certainty":
             return bt("undoHappenedFirst");
         case "candidate-certainty":

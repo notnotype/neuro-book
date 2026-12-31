@@ -39,8 +39,11 @@ export interface BriefBlock {
     readonly items: ReadonlyArray<{readonly name: string | null; readonly text: string}>;
 }
 
+/** 没给写手的注释另列（`BriefView.withheld`）：要在那条注释旁边说，不是一句“要留意的”。 */
+type NoteCode = Exclude<BriefHint["code"], "nbook.plot.brief.noteWithheld">;
+
 export interface BriefNote {
-    readonly code: BriefHint["code"];
+    readonly code: NoteCode;
     readonly names: readonly string[];
 }
 
@@ -48,6 +51,8 @@ export interface BriefView {
     readonly text: string;
     readonly blocks: readonly BriefBlock[];
     readonly notes: readonly BriefNote[];
+    /** 没写进这份简报的细纲注释（记录 id）；为什么见 `chapterOutline` 的 `withheld`。 */
+    readonly withheld: readonly string[];
     readonly omitted: readonly string[];
 }
 
@@ -69,7 +74,8 @@ export function briefView(brief: BriefOutput, nameOf: NameOf): BriefView {
     return {
         text: brief.text,
         blocks,
-        notes: brief.hints.map((hint) => ({code: hint.code, names: (hint.objects ?? []).map((ref) => nameOf(ref) ?? ref.id)})),
+        notes: brief.hints.flatMap((hint) => (hint.code === "nbook.plot.brief.noteWithheld" ? [] : [{code: hint.code, names: (hint.objects ?? []).map((ref) => nameOf(ref) ?? ref.id)}])),
+        withheld: brief.hints.flatMap((hint) => (hint.code === "nbook.plot.brief.noteWithheld" ? (hint.objects ?? []).map((ref) => ref.id) : [])),
         omitted: brief.record.omitted,
     };
 }
@@ -93,7 +99,7 @@ interface BriefDraft {
     outline?: string;
     /** 在简报里单独改过的字数；没改过时跟着这一章定的。 */
     targetWords?: number;
-    result?: {readonly view: BriefView; readonly version: number; readonly outline: string; readonly targetWords: number};
+    result?: {readonly view: BriefView; readonly version: number; readonly outline: string | undefined; readonly targetWords: number};
     failure: CanonFailure | null;
     busy: boolean;
 }
@@ -108,7 +114,7 @@ export function useChapterBrief(options: {
     readonly reads: CanonReads;
     readonly client: PlotAuthorClient;
     readonly chapterId: Readonly<Ref<string | null>>;
-    /** 从这一章的拍归纳的细纲；作者没动过细纲时用它。 */
+    /** 作者没动过细纲时框里显示的；简报用的是服务端从节拍算出来的那份，带作者的注释。 */
     readonly derivedOutline: Readonly<Ref<string>>;
     readonly nameOf: NameOf;
     /** 作者给这一章定的目标字数；没定时按 {@link DEFAULT_TARGET_WORDS}。 */
@@ -132,9 +138,10 @@ export function useChapterBrief(options: {
         const draft = draftOf(id);
         if (draft.busy) return;
         draft.busy = true;
-        const input = {outline: outline.value, targetWords: targetWords.value};
+        // 作者没改过细纲就不传：由服务端现算，注释也只有那样才给得到写手。
+        const input = {outline: draft.outline, targetWords: targetWords.value};
         try {
-            const read = await client.brief({chapter: id, ...input});
+            const read = await client.brief({chapter: id, targetWords: input.targetWords, ...(input.outline === undefined ? {} : {outline: input.outline})});
             draft.failure = read.ok ? null : read.failure;
             if (read.ok) draft.result = {view: briefView(read.value, nameOf), version: read.value.version, ...input};
         } catch (error) {
@@ -151,7 +158,7 @@ export function useChapterBrief(options: {
         view: computed(() => current.value?.result?.view ?? null),
         outdated: computed(() => {
             const result = current.value?.result;
-            return result !== undefined && ((reads.version.value ?? result.version) > result.version || result.outline !== outline.value || result.targetWords !== targetWords.value);
+            return result !== undefined && ((reads.version.value ?? result.version) > result.version || result.outline !== current.value?.outline || result.targetWords !== targetWords.value);
         }),
         busy: computed(() => current.value?.busy ?? false),
         failure: computed(() => current.value?.failure ?? null),

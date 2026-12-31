@@ -19,18 +19,23 @@ import {DEFAULT_LIMITS, trim} from "./budget";
 import {defaultPovOf, framesOf, participantsOf, planReveals, plansOf, pointsBeforeWriting, type Participant} from "./context";
 import * as fixed from "./fixed";
 import {makeGate, participantGoalPoints, type Gate} from "./gate";
+import {placedNotes} from "../outline/notes";
+import {briefOutline} from "./outline";
+import type {WithheldNote} from "./outline";
 import {addressItems, allowedItems, decisionItems, foreshadowItems, peopleItems, planItems, readerItems, sceneItems, selfReportItems} from "./parts";
 import {buildSecrets, routeDecisions} from "./secrets";
 import type {BriefHint, BriefItem, BriefSection} from "./types";
 
 export type {BriefHint, BriefItem, BriefSection} from "./types";
+export type {WithheldNote} from "./outline";
 
 export interface BriefInput {
     readonly view: CanonReadView;
     readonly chapter: string;
     /** 本章的写作指示快照（项目实例的快照表里取）；没有时“写作指示”段写“无”。 */
     readonly instruction?: InstructionSnapshot;
-    readonly outline: string;
+    /** 调用方自己的细纲，照写（空串也是给了）；不给时用从节拍算出来的，带上作者的注释。 */
+    readonly outline?: string;
     readonly targetWords: number;
     /** 由后端用插件清单的版本注入，不由远程调用方给。 */
     readonly pluginVersion: string;
@@ -131,10 +136,31 @@ function instructionLines(gates: readonly Gate[], instruction: InstructionSnapsh
     return lines.map((line) => ({label: line.slice(0, 8), text: line}));
 }
 
-export function composeBrief(input: BriefInput): BriefResult | "chapter-not-found" | "line-not-found" {
-    const {view, chapter, instruction} = input;
+/** 每一份框架连同它的关卡：共同的段（写作指示、称谓、细纲）要看所有份。 */
+function gatedFrames(view: CanonReadView, chapter: string, instruction: InstructionSnapshot | undefined) {
     const frames = framesOf(view, chapter, instruction);
     if (typeof frames === "string") return frames;
+    return frames.map((frame) => {
+        const plans = plansOf(frame, chapter);
+        const participants: readonly Participant[] = participantsOf(plans);
+        const reveals = planReveals(plans);
+        const points = [...new Set([...pointsBeforeWriting(frame, chapter, plans, "planned"), ...participantGoalPoints(frame, chapter, participants)])].sort();
+        const gate = makeGate({frame, chapter, plans, participants, reveals, points});
+        return {frame, plans, participants, reveals, points, gate};
+    });
+}
+
+/** 这一章的注释里，现在拼简报会扣下哪几条、因为什么：界面在那条注释旁边说清。 */
+export function withheldOutlineNotes(view: CanonReadView, chapter: string, instruction: InstructionSnapshot | undefined): readonly WithheldNote[] {
+    if (!placedNotes(view).byChapter.has(chapter)) return [];
+    const framed = gatedFrames(view, chapter, instruction);
+    return typeof framed === "string" ? [] : briefOutline(framed.map((item) => item.gate), chapter).withheld;
+}
+
+export function composeBrief(input: BriefInput): BriefResult | "chapter-not-found" | "line-not-found" {
+    const {view, chapter, instruction} = input;
+    const framed = gatedFrames(view, chapter, instruction);
+    if (typeof framed === "string") return framed;
     const limits = {...DEFAULT_LIMITS, ...input.limits};
     const omitted: string[] = [];
     const hints: BriefHint[] = [];
@@ -144,22 +170,16 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
         for (const label of dropped) omitted.push(`${title}：${label}`);
         return {key, title, items: [...kept, ...extra]};
     };
-    // 先给每一份框架算出关卡：共同的段（写作指示、称谓）要看所有份。
-    const framed = frames.map((frame) => {
-        const plans = plansOf(frame, chapter);
-        const participants: readonly Participant[] = participantsOf(plans);
-        const reveals = planReveals(plans);
-        const points = [...new Set([...pointsBeforeWriting(frame, chapter, plans, "planned"), ...participantGoalPoints(frame, chapter, participants)])].sort();
-        const gate = makeGate({frame, chapter, plans, participants, reveals, points});
-        return {frame, plans, participants, reveals, points, gate};
-    });
     const gates = framed.map((item) => item.gate);
-    if (frames.some((frame) => frame.flashbackMismatch === true)) {
+    if (framed.some(({frame}) => frame.flashbackMismatch === true)) {
         hints.push({code: "nbook.plot.instruction.flashbackMismatch", range: {from: chapter, to: chapter}});
     }
+    const computed = input.outline === undefined ? briefOutline(gates, chapter) : null;
+    for (const {note, reason} of computed?.withheld ?? []) hints.push({code: "nbook.plot.brief.noteWithheld", objects: [{kind: "record", id: note}], range: {from: chapter, to: chapter}, reason});
+    const outline = section("outline", fixed.TITLES.outline, computed?.items ?? lineItems(input.outline ?? ""));
     const common: BriefSection[] = [
         section("instruction", fixed.TITLES.instruction, instructionLines(gates, instruction)),
-        section("outline", fixed.TITLES.outline, lineItems(input.outline)),
+        outline,
     ];
     const povId = instruction?.pov?.id ?? defaultPovOf(framed[0]!.frame.view, chapter);
     const parts: BriefPart[] = framed.map(({frame, plans, participants, reveals, gate}, frameIndex) => {
@@ -184,7 +204,7 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
             section("foreshadow", fixed.BRIEF_PARTS.foreshadow, foreshadowItems(gate, chapter, plans, frameHints)),
             section("decisions", fixed.BRIEF_PARTS.decisions, decisionItems(gate, routing.inDecisions, pendingDue)),
             section("reader", fixed.BRIEF_PARTS.reader, readerItems(gate, chapter, points, secrets)),
-            ...(frameIndex === frames.length - 1 ? [section("allowed", fixed.BRIEF_PARTS.allowed, allowedItems(instruction)), section("selfReport", fixed.BRIEF_PARTS.selfReport, selfReportItems())] : []),
+            ...(frameIndex === framed.length - 1 ? [section("allowed", fixed.BRIEF_PARTS.allowed, allowedItems(instruction)), section("selfReport", fixed.BRIEF_PARTS.selfReport, selfReportItems())] : []),
             section("appearance", fixed.TITLES.appearance, appearanceItems(gate, chapter)),
         ];
         hints.push(...frameHints);
@@ -197,7 +217,8 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
     const record: BriefRecord = {
         inputDigest: view.stamp.inputDigest,
         instructionVersion: instruction?.version ?? null,
-        outlineDigest: input.digest(input.outline),
+        // 算出来的细纲按写给写手的文字记：节拍、注释改了，或关卡扣下的不同了，都算细纲变了。
+        outlineDigest: input.digest(input.outline ?? outline.items.map((item) => item.text).join("\n")),
         targetWords: input.targetWords,
         previousDigest: previousTail === null ? null : input.digest(previousTail),
         pluginVersion: input.pluginVersion,

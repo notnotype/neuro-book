@@ -1782,6 +1782,7 @@
         "thatNameIsTaken": "That name is taken",
         "theTagDoesntExistOrWas": "The tag doesn't exist or was deleted",
         "undoHappenedFirst": "Undo “happened” first",
+        "noteChangedElsewhere": "This note was just changed elsewhere",
         "decisionOptionsBecomeSettledWhen": "Decision options become settled when the decision is made",
         "thisCausalLinkIsntValidLoop": "This causal link isn't valid (loop, duplicate, or out of reach from that line)",
         "theCauseComesAfterTheEffect": "The cause comes after the effect; their order needs to change",

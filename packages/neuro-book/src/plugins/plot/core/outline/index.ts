@@ -22,9 +22,12 @@ import {bodyOf, knowingChangesOf, knowingIndex, readerKnowing} from "../knowledg
 import type {KnowingRow} from "../knowledge";
 import {perViewCache} from "../view-cache";
 import {outlineGroups} from "./groups";
+import {liveNoteScene, placedNotes, unplacedIn} from "./notes";
+import type {OutlineNote, UnplacedNote} from "./notes";
 import type {ItemGroup, OutlineItem, OutlineTime} from "./groups";
 
 export type {OutlineTime} from "./groups";
+export type {OutlineNote, OutlineNoteOrigin, UnplacedNote} from "./notes";
 
 /** 一个人：`who` 是本体的条目；没建条目的只有 `label`。`as` 是这一场用的马甲。 */
 export interface OutlineMember {
@@ -88,6 +91,8 @@ export interface OutlineBeat {
     readonly patches: readonly ChapterPatch[];
     /** 同一章里的前因看拍的次序就知道，只列这一章之外的。 */
     readonly causes: readonly OutlineCause[];
+    /** 作者写在这一拍上的注释，按写下的先后。 */
+    readonly notes: readonly OutlineNote[];
 }
 
 /** 走进这一组时，在场的人对一件事各知道多少。 */
@@ -119,6 +124,8 @@ export interface OutlineGroup {
     readonly mentioned: readonly OutlineMember[];
     readonly knowing: readonly OutlineKnowing[];
     readonly beats: readonly OutlineBeat[];
+    /** 作者写在这一场、这一组上的注释；写在拍上的在 `beats[].notes`。 */
+    readonly notes: readonly OutlineNote[];
 }
 
 /** 上一章停在哪里。 */
@@ -133,6 +140,10 @@ export interface ChapterOutline {
     /** 同一条线上前一个有这条故事的章；第一章为 null。 */
     readonly join: OutlineJoin | null;
     readonly groups: readonly OutlineGroup[];
+    /** 作者写在整章上的注释。 */
+    readonly notes: readonly OutlineNote[];
+    /** 挂的拍、场或章没了的注释，写明原来挂在哪。 */
+    readonly unplaced: readonly UnplacedNote[];
 }
 
 const cache = perViewCache<ChapterOutline>();
@@ -145,6 +156,7 @@ export function chapterOutline(view: CanonReadView, chapter: string): ChapterOut
         const here = new Set(groups.flatMap((group) => group.items.map((item) => item.change.id)));
         const visible = new Set(view.changes({inView: view.line, discarded: false}).map((change) => change.id));
         const seen = new Set<string>();
+        const notes = notesOn(view, chapter, groups);
         return {
             chapter,
             join: joinOf(view, chapter),
@@ -159,11 +171,36 @@ export function chapterOutline(view: CanonReadView, chapter: string): ChapterOut
                     perspective: perspectiveOf(group),
                     mentioned: membersOf(group.items, "mentioned"),
                     knowing: knowingOf(view, chapter, group),
-                    beats: group.items.map((item) => beatOf(view, group.asides.has(item.change.id), item, patches.get(item.change.id) ?? [], causesOf(view, chapter, item.change, here, visible))),
+                    beats: group.items.map((item) => beatOf(view, group.asides.has(item.change.id), item, patches.get(item.change.id) ?? [], causesOf(view, chapter, item.change, here, visible), notes.beats.get(item.change.id) ?? [])),
+                    notes: notes.groups.get(group) ?? [],
                 };
             }),
+            notes: notes.chapter,
+            unplaced: unplacedIn(view, chapter),
         };
     });
+}
+
+/** 归在这一章的注释各落到哪一处。这条线上没有它挂的那一组时不列：它在这一章的另一条线上看得到。 */
+function notesOn(view: CanonReadView, chapter: string, groups: readonly ItemGroup[]): {readonly chapter: readonly OutlineNote[]; readonly groups: ReadonlyMap<ItemGroup, readonly OutlineNote[]>; readonly beats: ReadonlyMap<string, readonly OutlineNote[]>} {
+    const whole: OutlineNote[] = [];
+    const byGroup = new Map<ItemGroup, OutlineNote[]>();
+    const byBeat = new Map<string, OutlineNote[]>();
+    const add = <K>(map: Map<K, OutlineNote[]>, key: K, note: OutlineNote): void => void map.set(key, [...(map.get(key) ?? []), note]);
+    for (const {note, data, by} of placedNotes(view).byChapter.get(chapter) ?? []) {
+        if (by === "chapter") {
+            whole.push(note);
+        } else if (by === "beat") {
+            add(byBeat, data.beat!, note);
+        } else {
+            const scene = by === "scene" ? liveNoteScene(view, data) : null;
+            const shared = (group: ItemGroup): number => group.items.filter((item) => data.beats?.includes(item.change.id) === true).length;
+            // 一样多时取先讲到的一组。
+            const group = scene !== null ? groups.find((item) => item.scene === scene) : groups.reduce<ItemGroup | undefined>((best, item) => (shared(item) > (best === undefined ? 0 : shared(best)) ? item : best), undefined);
+            if (group !== undefined) add(byGroup, group, note);
+        }
+    }
+    return {chapter: whole, groups: byGroup, beats: byBeat};
 }
 
 /** 同一场在一章里断成几段时，按第几段区分；临时的一组按第一拍认。 */
@@ -255,7 +292,7 @@ function knowingOf(view: CanonReadView, chapter: string, group: ItemGroup): read
 
 // ── 一拍 ──
 
-function beatOf(view: CanonReadView, aside: boolean, item: OutlineItem, patches: readonly ChapterPatch[], causes: readonly OutlineCause[]): OutlineBeat {
+function beatOf(view: CanonReadView, aside: boolean, item: OutlineItem, patches: readonly ChapterPatch[], causes: readonly OutlineCause[], notes: readonly OutlineNote[]): OutlineBeat {
     const {change, first, tellings} = item;
     const marks = tellings.flatMap((told) => told.telling.marks ?? []);
     const written = tellings.some((told) => told.telling.source === "chapter" && told.located.kind === "found");
@@ -280,6 +317,7 @@ function beatOf(view: CanonReadView, aside: boolean, item: OutlineItem, patches:
         seeds: distinct(markOf(marks, MARK_IDS.node).map((mark) => ({foreshadow: String(mark.foreshadow), role: mark.role as Role, note: typeof mark.note === "string" ? mark.note : null}))),
         patches: patches.filter((patch) => patch.namespace !== "know"),
         causes,
+        notes,
     };
 }
 
