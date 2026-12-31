@@ -415,11 +415,9 @@
         "retry": "再试一次",
         "pages": {
             "info": "书籍信息",
-            "pact": "开书契约",
             "files": "作品文件",
             "newBook": "用模板开新书"
         },
-        "pactLater": "在这里查看和修改还没接上。",
         "newBookLater": "在工作台里直接开新书还没有接上，可以先回到书架新建。",
         "guard": {
             "title": "「{{label}}」改了还没保存",
@@ -431,7 +429,7 @@
         "replaceCover": "更换封面",
         "removeCover": "移除",
         "coverHint": "PNG、JPEG 或 WebP，至多 5 MB",
-        "descriptionPlaceholder": "写一两句简介，显示在书架上",
+        "descriptionPlaceholder": "写一两句简介，会显示在书架与导出扉页上",
         "notCounted": "尚未统计",
         "blank": "{{files}}，尚未落笔",
         "settingsAndFiles": "设定与文件",
@@ -446,15 +444,17 @@
             "reveal": "显示位置",
             "revealLater": "在文件管理器里显示作品目录还没有接上。",
             "settings": "本书设置文件",
-            "settingsHint": "只存放这本书另设的内容，与软件设置分开",
+            "settingsHint": "直接编辑这本书的 JSON 配置文件（.nbook/settings.json）",
             "openJson": "打开 JSON",
             "preview": "当前配置预览",
             "previewHint": "默认收起技术文件内容，需要核对覆盖项时可展开查看",
-            "expand": "展开",
+            "expand": "展开只读 JSON",
             "collapse": "收起",
             "none": "这本书还没有另设过内容，设置文件会在第一次另设时建立",
             "unreadable": "没读到这本书的设置文件"
         },
-        "meta_other": "{{files}}，共 {{count, number}} 字"
+        "meta_other": "{{files}}，共 {{count, number}} 字",
+        "chapters_other": "{{count, number}} 章",
+        "volumes_other": "{{count, number}} 卷，{{chapters}}"
     }
 }

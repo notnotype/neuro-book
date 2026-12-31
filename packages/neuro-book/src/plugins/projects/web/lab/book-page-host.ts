@@ -12,13 +12,14 @@ export interface TestBookPageHost extends BookPageHost {
     readonly savedCount: Readonly<Ref<number>>;
 }
 
-export function createTestBookPageHost(options: {readonly title: string; readonly sub?: string | null}): TestBookPageHost {
+export function createTestBookPageHost(options: {readonly title: string; readonly description?: string; readonly sub?: string | null}): TestBookPageHost {
     const sub = ref<string | null>(options.sub ?? null);
     const pending = shallowRef<BookPageDraft | null>(null);
     const savedCount = ref(0);
     return {
         projectId: "book",
         title: ref(options.title),
+        description: ref(options.description ?? ""),
         sub,
         foot: shallowRef(null),
         pending,
@@ -36,5 +37,6 @@ export function createTestBookPageHost(options: {readonly title: string; readonl
             savedCount.value += 1;
         },
         leave: (run) => run(),
+        settle: (run) => run(),
     };
 }

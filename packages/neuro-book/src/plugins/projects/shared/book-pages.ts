@@ -51,12 +51,15 @@ export interface BookPageDraft {
 
 /**
  * 交给分区组件的宿主（唯一的属性 `host`）。组件只在自己那一页开着时挂载。自己滚动的内容用绝对定位铺满正文区，根元素带
- * `data-book-page-fill`：窗口这时不滚动，也不给滚动条留地方。
+ * `data-book-page-fill`：窗口这时不滚动，也不给滚动条留地方。页面里自己的“保存、取消”那一排带 `data-book-page-actions`：窗口在底下问
+ * “要不要保存”时它退到后面、点不动，免得两处保存摆在一起。
  */
 export interface BookPageHost {
     readonly projectId: string;
     /** 书名；改名后跟着变。 */
     readonly title: Readonly<Ref<string>>;
+    /** 简介；没有为空串。 */
+    readonly description: Readonly<Ref<string>>;
     /** 此刻进到的二级页；在这一页的第一级时为 null。 */
     readonly sub: Readonly<Ref<string | null>>;
     /** 进到二级页：窗口把标题换成“‹ 分区 / `title`”，返回由窗口处理；有没保存的改动时先问。 */
@@ -65,12 +68,22 @@ export interface BookPageHost {
     closeSub(): void;
     /** 登记（或用 null 撤销）没保存的改动。 */
     draft(value: BookPageDraft | null): void;
+    /** 留在这一页换到另一处去改：有没保存的改动时先问，再做 `run`。 */
+    settle(run: () => void): void;
     /** 刚存好：标题右边闪一下“已保存”。 */
     saved(): void;
     /** 关掉窗口再做 `run`；有没保存的改动时先问。要打开别的窗口的动作走它，不在这扇窗上再叠一层。 */
     leave(run: () => void): void;
     /** 固定在底部的操作栏：页面用 `<Teleport :to>` 画进去，空着时不显示。窗口还没挂好时为 null。 */
     readonly foot: Readonly<Ref<RendererElement | null>>;
+}
+
+/** 交给 `preview` 组件的宿主（唯一的属性 `host`）。 */
+export interface BookPagePreviewHost {
+    readonly title: Readonly<Ref<string>>;
+    readonly description: Readonly<Ref<string>>;
+    /** 转到这个分区；有没保存的改动时先问。 */
+    open(): void;
 }
 
 export interface BookPageSummary {
@@ -85,6 +98,8 @@ export interface BookPageSummary {
 export interface BookPageImplementation {
     /** 第一次显示这一页时才调用；组件收 `{host: BookPageHost}`。 */
     load(): Promise<Component>;
+    /** 在“书籍信息”页上先给看一眼：排在封面下面、“设定与文件”上面，组件自己画整组（标题连卡片）。没有就不画。 */
+    preview?(): Promise<Component>;
     /** 响应式读取；页面没打开过也要给得出来。没有可说的时返回 null。 */
     summary?(): BookPageSummary | null;
 }

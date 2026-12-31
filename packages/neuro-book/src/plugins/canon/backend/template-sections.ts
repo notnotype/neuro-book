@@ -128,7 +128,7 @@ async function writeSample(context: SectionContext): Promise<void> {
     // 动态导入：示例生成器（`server/dev/xingxia.ts`）连同示例数据只在建示例书时才加载。
     const {writeCanonSample} = await import("../../../server/dev/xingxia");
     context.signal?.throwIfAborted();
-    await writeCanonSample(context.root, {adopt: true});
+    await writeCanonSample(context.root, {adopt: true, book: true});
 }
 
 /** 各段的实现，键是段 id（交给 `contributions` 的实现表）。 */

@@ -1654,6 +1654,7 @@
         "title": "Story Time",
         "calendarGroup": "Calendar and Start Date",
         "calendar": "Calendar",
+        "calendarPage": "Edit Calendar",
         "calendarNote": "The years, months and days used in volumes, chapters and the timeline",
         "dayOne": "Story start date",
         "dayOneHint": "Lets phrases like “day 12” in your text be understood",

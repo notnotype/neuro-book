@@ -17,9 +17,10 @@
 ## 交互
 
 - 点击按原生按钮语义触发；`type` 决定它是普通按钮、提交按钮还是重置按钮。
-- `variant` 只改变材质与语义颜色：`primary` 为主操作，`secondary` 为次操作，`subtle` 为低强调操作，`danger` 为危险操作，`ghost` 为透明背景操作，`accent` 是强调色的文字按钮（透明底、`--accent-text` 的字，悬停铺一层强调色淡底；同 `IconButton` 的 `accent`），给列表末尾“+ 关联未回收伏笔”这类附带操作，`danger-ghost` 是透明底的危险操作（字色取 `--status-danger` 往正文色混 65%，悬停铺 12% 的危险色淡底，按下 20%），给评论治理里的“删除”“下架”这类行内操作；可恢复的操作（隐藏）不用它；实底的 `danger` 留给对话框的确认键与设置页的危险区。缺省是 `secondary`：一块区域（对话框、面板头、工具条、一张卡片）至多一个主按钮，主按钮要写明 `variant="primary"`（[设计语言](../../../docs/design-language.md)“分组与层次”第 3 条）。
+- `variant` 只改变材质与语义颜色：`primary` 为主操作，`secondary` 为次操作，`subtle` 为低强调操作，`danger` 为危险操作，`ghost` 为透明背景操作，`accent` 是强调色的文字按钮（透明底、`--accent-text` 的字，悬停铺一层强调色淡底；同 `IconButton` 的 `accent`），给列表末尾“+ 关联未回收伏笔”这类附带操作，`danger-ghost` 是透明底的危险操作（字色取 `--status-danger` 往正文色混 65%，悬停铺 12% 的危险色淡底，按下 20%），给评论治理里的“删除”“下架”这类行内操作；可恢复的操作（隐藏）不用它；`paper` 是纸面底加细描边的次按钮，给窗口与卡片里和文字并排的次要操作（“上传封面…”“还原”）；实底的 `danger` 留给对话框的确认键与设置页的危险区。缺省是 `secondary`：一块区域（对话框、面板头、工具条、一张卡片）至多一个主按钮，主按钮要写明 `variant="primary"`（[设计语言](../../../docs/design-language.md)“分组与层次”第 3 条）。
   - `primary` 是 `--accent-main` 实底配 `--text-inverse` 文字，悬停加深并带同色柔晕。`danger` 同理，取 `--status-danger`。投影全部取主题令牌：主按钮常态、悬停、按下分别是 `--button-primary-shadow`、`-hover`、`-active`，次按钮与危险按钮悬停时是 `--button-secondary-shadow-hover`、`--button-danger-shadow-hover`；要扁平按钮的主题或下游把它们写成 `none`。
   - `secondary` 常态是 `--text-main` 的淡色半透明底，没有边框；悬停与按下底色依次加深，悬停带柔晕。
+  - `paper` 常态是 `--bg-panel` 底、12% 正文色的细描边与一层很浅的投影，悬停换成 `--bg-hover`。`sm` 的圆角取 `--radius-button-md`，其余尺寸照各自的档。
   - `subtle` 常态是更淡的半透明底，`ghost` 常态透明；两者悬停时淡入底板、文字转 `--text-main`。
 - 按下时整体缩小到 0.975。`disabled` 或 `loading` 时不缩放，也不显示悬停阴影。
 - `loading` 显示旋转加载图标，并把按钮置为原生 disabled；加载时不显示 `iconClass` 图标，也不接受点击。加载图标与 `iconClass` 图标同尺寸，带图标的按钮进入加载时宽度不变；没有图标的按钮多出图标与间距，宽度会变。加载时根节点带 `aria-busy="true"`。
@@ -31,7 +32,7 @@
 ## 数据
 
 ```ts
-export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost" | "accent" | "danger-ghost";
+export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost" | "accent" | "danger-ghost" | "paper";
 export type ButtonSize = "xs" | "sm" | "md" | "lg" | "touch";
 
 type ButtonProps = {
@@ -70,7 +71,7 @@ type ButtonSlots = {
 ## 状态
 
 - 默认：按 `variant`、`size` 渲染，可聚焦和点击。
-- 禁用：`disabled` 为真时原生 disabled（`as` 不是 button 时是 `aria-disabled`，见“交互”），降低透明度，不触发点击；`primary`、`secondary`、`danger`、`danger-ghost`、`accent` 禁用或加载时悬停不变底色。`primary` 与 `danger` 禁用时换成次按钮的禁用样子（8% 正文色底、正文色字，再淡到 40%，没有阴影与悬停变化）：实色淡到 40% 还像能点。链接形态同样。
+- 禁用：`disabled` 为真时原生 disabled（`as` 不是 button 时是 `aria-disabled`，见“交互”），降低透明度，不触发点击；`primary`、`secondary`、`paper`、`danger`、`danger-ghost`、`accent` 禁用或加载时悬停不变底色。`primary` 与 `danger` 禁用时换成次按钮的禁用样子（8% 正文色底、正文色字，再淡到 40%，没有阴影与悬停变化）：实色淡到 40% 还像能点。链接形态同样。
 - `disabled` 表示“前提不满足，现在不能点”。“正在进行”用 `loading`：加载中的主按钮保持淡化的原色（同时写了 `disabled` 也一样），看得出是哪一颗在进行；只写 `disabled` 表达进行中的主按钮会变成灰底。
 - 加载：显示 spinner，`aria-busy` 为 `true`，同时按禁用态处理；默认插槽文字仍保留，因此加载按钮仍有可读名称。
 - 触控档：`touch` 只有高度与字号、圆角随档位，状态与变体的画法不变。

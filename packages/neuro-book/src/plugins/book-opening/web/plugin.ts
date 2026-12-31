@@ -9,10 +9,11 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineComponent, h, onBeforeUnmount, watch} from "vue";
 import type {PropType} from "vue";
 
+import {canonClientKey} from "nbook/plugins/canon/shared/contracts";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
-import {PROJECTS_OPENING_POINT} from "nbook/plugins/projects/shared/contracts";
-import type {OpeningProps} from "nbook/plugins/projects/shared/contracts";
+import {PROJECTS_BOOK_PAGES_POINT, PROJECTS_OPENING_POINT} from "nbook/plugins/projects/shared/contracts";
+import type {BookPageDeclaration, BookPageHost, BookPageImplementation, BookPagePreviewHost, OpeningProps} from "nbook/plugins/projects/shared/contracts";
 import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_WINDOW_OPEN_KEY, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
@@ -24,11 +25,13 @@ import {windowTextKey} from "nbook/shared/window-text-key";
 import {descriptor} from "../plugin";
 import {bookOpeningHandoffKey, bookOpeningRemoteContract} from "../shared/contracts";
 import type {BookOpeningHandoffService} from "../shared/contracts";
+import {bookOpeningText} from "../shared/text";
 import {emptyDraft, isStarted, suggestPact} from "./draft";
 import {openingDraftStore} from "./draft-store";
 import type {OpeningDraftStore} from "./draft-store";
 import {createOpening} from "./opening";
 import type {Opening} from "./opening";
+import {createPactModel} from "./pact";
 import {biomeOf, genreOf} from "./seeds/genres";
 
 const OPENING = "nbook.book-opening.cosmos";
@@ -71,9 +74,67 @@ function resolveStarGenreForHandoff(recommendedGenre: string | null, subGenreCap
     return subGenreCapsules.find((id) => genreOf(id) !== null) ?? null;
 }
 
+export const PACT_BOOK_PAGE = "nbook.book-opening.pact";
+const PACT_DECLARATION: BookPageDeclaration = {title: bookOpeningText("bookPact.title"), icon: "i-lucide-sparkles", group: "book", order: 0};
+
+/** 书籍信息窗口里的“开书契约”。单独一个入口：它要世界，开书界面不要，世界不在时开书照样能用。 */
+const pactEntry = defineEntry({
+    id: "pact",
+    location: "browser",
+    activationEvents: ["onStartup"],
+    dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: canonClientKey, required: false}, {key: windowTextKey, required: false}],
+    contributions: [{capability: PROJECTS_BOOK_PAGES_POINT, id: PACT_BOOK_PAGE, declaration: PACT_DECLARATION}],
+    activate: async (context) => {
+        const diagnostics = context.services.require(diagnosticsKey);
+        const settings = context.services.require(settingsKey);
+        const client = await context.services.resolve(canonClientKey);
+        const text = await windowTextPort(context.services, () => displayLocale(settings));
+        const model = createPactModel({
+            canon: client.status === "resolved" ? client.instance : null,
+            locale: () => text.locale.value,
+            requestId: () => crypto.randomUUID(),
+            title: (action) => text.t(bookOpeningText(`bookPact.revision.${action}`)),
+            report: (event, message) => diagnostics.record({level: "warn", event, message, source: {plugin: descriptor.id}}),
+        });
+        context.signal.addEventListener("abort", () => model.dispose(), {once: true});
+        const page: BookPageImplementation = {
+            load: async () => {
+                const PactPage = (await import("./components/PactPage.vue")).default;
+                return defineComponent({
+                    name: "PactPageHost",
+                    props: {host: {type: Object as PropType<BookPageHost>, required: true}},
+                    setup: (props) => {
+                        model.want();
+                        return () => h(PactPage, {model, host: props.host});
+                    },
+                });
+            },
+            preview: async () => {
+                const PactPreview = (await import("./components/PactPreview.vue")).default;
+                return defineComponent({
+                    name: "PactPreviewHost",
+                    props: {host: {type: Object as PropType<BookPagePreviewHost>, required: true}},
+                    setup: (props) => {
+                        model.want();
+                        return () => h(PactPreview, {model, host: props.host});
+                    },
+                });
+            },
+            // 目录里的“已立”“未立”要知道立没立：窗口画出目录时才开始读世界，平时开着书不多读一次。
+            summary: () => {
+                queueMicrotask(() => model.want());
+                const {kind} = model.state.value;
+                if (kind !== "ready" && kind !== "missing") return null;
+                return {badge: text.t(bookOpeningText(kind === "ready" ? "bookPact.made" : "bookPact.unmade")), line: ""};
+            },
+        };
+        return {contributions: {[PROJECTS_BOOK_PAGES_POINT]: {[PACT_BOOK_PAGE]: page}}};
+    },
+});
+
 export const bookOpeningBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
-    entries: [defineEntry({
+    entries: [pactEntry, defineEntry({
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],

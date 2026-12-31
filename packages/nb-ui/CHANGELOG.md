@@ -11,6 +11,7 @@
 
 ### 新增
 
+- `Button` 加 `paper` 变体：纸面底加细描边的次按钮，给窗口与卡片里和文字并排的次要操作。
 - `useHoverSlide`（`@notnotype/nb-ui/composables`）与样式类 `.nb-ui-hover-slide`：一组导航项里跟着鼠标滑动的悬停底，和 `useActiveSlide` 配着用。
 - `ModalDialog` 加 `originTarget`（选择器）：不管从哪里打开，都从这个元素长出来、关闭时收回它那里；它不在画面上时照旧。
 - `Tabs` 的 `overflow` 加一档 `more`：放不下的标签直接收进末尾的“更多 N”，看得见的都是完整的图标与名字，不截断、不只留图标。
@@ -22,6 +23,7 @@
 
 ### 改动
 
+- `nbook` 主题的 `--font-ui` 把 Microsoft YaHei 排到 Noto Sans CJK SC 前面：装过 Noto 的 Windows 也用雅黑。
 - `nbook` 主题的岛缝 `--shell-gap` 由 8px 收到 5px。其他主题不变。
 - `nbook` 主题收紧圆角：控件 12→7、按钮 10 / 12 / 12→7 / 8 / 10、面板 16→12、菜单 14→10、对话框与窗口 24→14；大控件（`--radius-control-lg`）由胶囊改为 10。其他主题不变。
 - 新增 `--radius-tooltip`（缺省等于 `--radius-control`，`nbook` 为 6），文字提示改取它。

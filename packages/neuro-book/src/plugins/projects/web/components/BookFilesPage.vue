@@ -58,13 +58,13 @@ async function toggle(): Promise<void> {
     <div class="book-files">
         <BookGroup :title="text('bookInfo.files.local')">
             <BookRow :title="text('bookInfo.files.location')" :description="path" data-book-files-location>
-                <Button v-if="path !== ''" size="xs" variant="secondary" data-book-files-copy @click="copyPath"><span role="status">{{ text(`bookInfo.files.copy.${copyState}`) }}</span></Button>
+                <Button v-if="path !== ''" size="sm" variant="paper" data-book-files-copy @click="copyPath"><span role="status">{{ text(`bookInfo.files.copy.${copyState}`) }}</span></Button>
                 <Tooltip :text="text('bookInfo.files.revealLater')">
-                    <span class="book-files__later" tabindex="0" :aria-label="text('bookInfo.files.revealLater')"><Button size="xs" variant="secondary" disabled data-book-files-reveal>{{ text('bookInfo.files.reveal') }}</Button></span>
+                    <span class="book-files__later" tabindex="0" :aria-label="text('bookInfo.files.revealLater')"><Button size="sm" variant="paper" disabled data-book-files-reveal>{{ text('bookInfo.files.reveal') }}</Button></span>
                 </Tooltip>
             </BookRow>
             <BookRow :title="text('bookInfo.files.settings')" :description="text('bookInfo.files.settingsHint')">
-                <Button size="xs" variant="secondary" data-book-files-open-settings @click="emit('open-settings-file')">{{ text('bookInfo.files.openJson') }}</Button>
+                <Button size="sm" variant="paper" data-book-files-open-settings @click="emit('open-settings-file')">{{ text('bookInfo.files.openJson') }}</Button>
             </BookRow>
         </BookGroup>
         <BookGroup :title="text('bookInfo.files.preview')">
@@ -78,7 +78,7 @@ async function toggle(): Promise<void> {
 <style scoped>
 .book-files__later {
     display: inline-flex;
-    border-radius: 7px;
+    border-radius: 8px;
 }
 
 .book-files__code {
