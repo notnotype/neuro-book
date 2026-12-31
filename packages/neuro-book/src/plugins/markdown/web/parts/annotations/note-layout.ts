@@ -15,10 +15,12 @@ const TIGHT_TOP = 10;
 /** 同一段里下面紧跟着一行字时往上贴这么多：小字离自己那一行近、离下一行远，看得出说的是谁。 */
 const LIFT = 1.5;
 const TEXT_SIZE = 11.5;
-/** 比这更小就看不清，只留线。 */
-const MIN_TEXT_SIZE = 9.5;
+/** 比这更小就看不清，只留线。取 9 是为了 14 像素正文在缺省行距下仍写得出。 */
+const MIN_TEXT_SIZE = 9;
 /** 11.5 像素的小字从顶到字脚占多高。 */
 const TEXT_ROOM = 12.4;
+/** 抬到细线下面时字缩一点，和下一行的字顶之间多留这么多；已经最小时不留。 */
+const CLEARANCE = 1;
 /** 小字之间、小字与读音之间横着留多少。 */
 const GAP = 8;
 const READING_GAP = 3;
@@ -83,9 +85,12 @@ export function noteTop({fontSize, lineHeight}: Line): number {
 
 /** 一行里小字能用多高，决定它多大。 */
 export function noteSize({fontSize, lineHeight}: Line): NoteLayout["size"] {
-    const room = lineHeight - fontSize / 2 - noteTop({fontSize, lineHeight});
-    const font = Math.min(TEXT_SIZE, Math.floor((TEXT_SIZE * room * 4) / TEXT_ROOM) / 4);
-    return font < MIN_TEXT_SIZE ? null : {font, line: (15 * font) / TEXT_SIZE};
+    const top = noteTop({fontSize, lineHeight});
+    const room = lineHeight - fontSize / 2 - top;
+    const sized = (height: number): number => Math.min(TEXT_SIZE, Math.floor((TEXT_SIZE * height * 4) / TEXT_ROOM) / 4);
+    if (sized(room) < MIN_TEXT_SIZE) return null;
+    const font = Math.max(MIN_TEXT_SIZE, sized(room - (top < scaled(TOP, fontSize) ? CLEARANCE : 0)));
+    return {font, line: (15 * font) / TEXT_SIZE};
 }
 
 interface Item {
