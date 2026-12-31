@@ -1997,7 +1997,7 @@ const sceneDragRules: SceneDragRules = {
         const {width, height} = piece.from === null
             ? layoutSceneFloat({...room, companion: false, placement: {position: null}}).rect
             : layoutSceneFloats([{viewId: piece.viewId, from: piece.from, placement: {position: null}}], room).rects[piece.viewId]!;
-        return {size: piece.placement.size ?? {width, height}, places: () => scenePlaces(piece), lift: (origin) => (piece.form === "stacked" ? liftPiece(piece, origin, {width, height}) : null), over: (place) => props.scenes?.actions.setLifted({viewId: piece.viewId, rect: props.scenes.state.ephemeral.lifted?.rect ?? null, returning: place?.id === "stack"})};
+        return {size: piece.placement.size ?? {width, height}, places: () => scenePlaces(piece), lift: (origin) => (piece.form === "stacked" ? liftPiece(piece, origin, {width, height}) : null), over: (place) => props.scenes?.actions.setLifted({...(props.scenes.state.ephemeral.lifted ?? {rect: null}), viewId: piece.viewId, returning: place?.id === "stack"})};
     },
     end: () => {
         const {lifted} = props.scenes?.state.ephemeral ?? {lifted: null};
@@ -2007,12 +2007,14 @@ const sceneDragRules: SceneDragRules = {
         if (from !== undefined) void nextTick(() => landCard(lifted.viewId, from));
     },
 };
-/** 拿起叠着的一张卡：它的窗就开在卡此刻的位置上，和卡一样高，左右各宽出一点。 */
+/** 拿起叠着的一张卡：它的窗就开在卡此刻的位置上，和卡一样高，左右各宽出一点。拿的是叠在后面、只露出一截的那张时，按它自己的高打开。 */
 function liftPiece({viewId}: ScenePiece, origin: GridDropPoint, size: GridExtent): {readonly panel: string; readonly rect: LayoutFloatRect} | null {
-    const card = sceneCard(viewId)?.getBoundingClientRect();
-    if (card === undefined) return null;
-    const rect = roundFloatRect({x: card.left - origin.x - (size.width - card.width) / 2, y: card.top - origin.y, width: size.width, height: Math.min(size.height, card.height)});
-    props.scenes?.actions.setLifted({viewId, rect, returning: true});
+    const at = sceneCard(viewId);
+    if (at === null) return null;
+    const card = at.getBoundingClientRect();
+    const peek = at.dataset.sceneCardPeek !== undefined;
+    const rect = roundFloatRect({x: card.left - origin.x - (size.width - card.width) / 2, y: card.top - origin.y, width: size.width, height: peek ? size.height : Math.min(size.height, card.height)});
+    props.scenes?.actions.setLifted({viewId, rect, returning: true, ...(peek ? {peek} : {})});
     return {panel: sceneFloatPanelId(viewId), rect};
 }
 /** 松手放回主视图：卡从手里的位置落到自己的地方。 */
@@ -2021,7 +2023,13 @@ function landCard(viewId: string, from: DOMRect): void {
     const duration = card === null ? 0 : motionMs(card, "--motion-move");
     if (card === null || duration <= 0) return;
     const to = card.getBoundingClientRect();
-    card.animate([{transform: `translate(${String(from.left - to.left)}px, ${String(from.top - to.top)}px)`}, {transform: "none"}], {duration, easing: getComputedStyle(card).getPropertyValue("--ease-layout") || "ease-out"});
+    const lift = getComputedStyle(hostEl.value!.querySelector("[data-workbench-surface]") ?? card);
+    // 手里的比原来大一圈、影子深一层，落下去时一起收回来。按中线对齐：窗比卡宽一点。
+    card.animate([{
+        transform: `translate(${String((from.left + from.right - to.left - to.right) / 2)}px, ${String(from.top - to.top)}px) scale(${lift.getPropertyValue("--part-lift-scale").trim() || "1"})`,
+        transformOrigin: "top center",
+        boxShadow: lift.getPropertyValue("--part-lift-shadow").trim() || "none",
+    }, {transform: "none", transformOrigin: "top center"}], {duration, easing: getComputedStyle(card).getPropertyValue("--ease-layout") || "ease-out"});
 }
 onMounted(() => {
     drag.value = createLayoutDrag({

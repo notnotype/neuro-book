@@ -90,6 +90,8 @@ export interface LiftedPart {
     readonly viewId: string;
     /** 从主视图里拿起来的，窗从哪里起；拖的是已经浮着的窗时为 null。 */
     readonly rect: LayoutFloatRect | null;
+    /** 拿起来的只是它露出来的一截：拿在手里时窗跟着内容长，不照 `rect` 的高。 */
+    readonly peek?: boolean;
     /** 此刻停在主视图上面，松手就叠回去。 */
     readonly returning: boolean;
 }
@@ -198,7 +200,7 @@ export function scenePieces(scene: SceneEntry, ephemeral: SceneEphemeralState, w
     return [
         ...(main === null ? [] : [{viewId: main, from: null, form: sceneAuxFloat(scene, ephemeral, width) === null ? "island" : "float", dockable: true, placement: sceneAuxPlacement(scene, ephemeral)} satisfies ScenePiece]),
         ...(narrow ? [] : (scene.declaration.detachableViews ?? [])).flatMap(({view, from, dockable = true}): ScenePiece[] => {
-            const placement = lifted?.viewId === view && lifted.rect !== null ? {form: "float" as const, ...placementOf(lifted.rect)} : (parts[view] ?? DEFAULT_PART);
+            const placement = lifted?.viewId === view && lifted.rect !== null ? {form: "float" as const, ...placementOf(lifted.rect), ...(lifted.peek === true ? {size: undefined} : {})} : (parts[view] ?? DEFAULT_PART);
             const form = placement.form === "island" && (ephemeral.zen !== null || !dockable) ? "stacked" : placement.form;
             return from === main || (main === null && form === "float") ? [{viewId: view, from, form, dockable, placement}] : [];
         }),

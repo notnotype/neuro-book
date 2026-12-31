@@ -125,6 +125,25 @@ describe("从菜单里浮出来的一面停在哪", () => {
         expect(area.width - boxes[0]!.x - boxes[0]!.width).toBeLessThan(40);
     });
 
+    it("八扇都是最高的、开着右岛：一列错开不下就另起一列，后浮出来的不压住前面哪一扇的头", () => {
+        for (const over of [{area: {width: 1046, height: 856}}, {area: {width: 1046, height: 676}}, {area: {width: 630, height: 724}}]) {
+            const boxes = cascade(8, {fit: null, ...over});
+            for (const [i, a] of boxes.entries()) {
+                expect(a.x + a.width).toBeLessThanOrEqual(over.area.width);
+                expect(a.y + a.height).toBeLessThanOrEqual(over.area.height);
+                for (const b of boxes.slice(i + 1)) expect(overlap(boxOf({...a, height: 44}), boxOf(b)), `${JSON.stringify(over.area)} 第 ${String(i + 1)} 扇`).toBe(false);
+            }
+        }
+    });
+
+    it("画布窄、还要让开正在写的那一行：两列搭着一点边时照样摆开，每扇的头至少露出四分之三", () => {
+        const boxes = cascade(8, {fit: 420, area: {width: 750, height: 676}, clear: {top: 150, bottom: 180}});
+        for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) if (overlap(boxOf({...a, height: 44}), boxOf(b))) {
+            const shared = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+            expect(shared / a.width, `第 ${String(i + 1)} 扇`).toBeLessThanOrEqual(0.25);
+        }
+    });
+
     it("光标在中间、一段放不下几扇错开的时候，也不盖住前一扇的头", () => {
         const boxes = cascade(3, {clear: {top: 150, bottom: 180}});
         for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(44);
