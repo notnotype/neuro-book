@@ -108,6 +108,7 @@ const headAt = computed(() => {
                             @update:model-value="(words) => drafts.edit(id, {text: words})"
                             @leave="(caret) => drafts.keepCaret(id, caret)"
                             @blur="drafts.flush(id)"
+                            @save="drafts.flush(id)"
                             @open-name="openName"
                         /></div></Transition>
                     </section>
@@ -157,12 +158,12 @@ const headAt = computed(() => {
     min-height: 0;
     flex: 1;
     flex-direction: column;
-    padding: 8px 12px 12px;
+    padding: 12px 10px;
     overflow: hidden auto;
     overscroll-behavior: contain;
 }
 
-/* 和“写这章”是同一张纸卡；字少时也铺满，点空白处就能写。 */
+/* 和叠着时是同一张纸卡；字少时也铺满，点空白处就能写。 */
 .cdv-sheet {
     display: flex;
     flex: 1 0 auto;

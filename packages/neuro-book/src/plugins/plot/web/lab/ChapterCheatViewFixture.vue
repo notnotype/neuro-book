@@ -11,6 +11,7 @@ import ChaptersView from "nbook/plugins/canon/web/components/chapters/ChaptersVi
 import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 
 import type {DraftPlace} from "../beats/draft-place";
+import {memoryFirstChapter} from "../beats/first-chapter-record";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
 import ChapterDraftView from "../components/beats/ChapterDraftView.vue";
 import {sampleBeatsStore, sampleClient, sampleReads} from "./beat-sample";
@@ -22,7 +23,7 @@ import {XINGXIA_CHAPTER, xingxiaClient} from "./xingxia-sample";
 const props = defineProps<LabFixtureProps>();
 providePlotText(props.scene);
 const writing = props.scene === "writing";
-const approved = writing || props.scene.startsWith("story");
+const approved = writing || props.scene === "first" || props.scene.startsWith("story");
 const kind: BeatSampleKind = props.scene === "loading" ? "pending" : props.scene === "failed" ? "failed" : "sample";
 const {reads} = sampleReads();
 const client = {...(approved ? xingxiaClient() : sampleClient(kind)), ...sampleLoop(approved ? "none" : "findings")};
@@ -30,23 +31,24 @@ const store = sampleBeatsStore(kind, reads, client);
 
 const addressOf = (id: string): string => `project://manuscripts.binder/${id.padStart(5, "0")}-正文.md`;
 const chapter = shallowRef<string | null>(props.scene === "pick" ? null : "c1");
-const activeDocument = shallowRef(approved ? addressOf(XINGXIA_CHAPTER) : "");
+const activeDocument = shallowRef(approved ? addressOf(props.scene === "first" ? "88" : XINGXIA_CHAPTER) : "");
 /** 组件要的是引用本身；模板会把顶层的引用拆开，包一层再传。 */
 const editing = {document: activeDocument};
 const open = (id: string): void => {
     chapter.value = id;
     if (approved) activeDocument.value = addressOf(id);
 };
-/** 只有这一个场景里草稿能单独摆。 */
+/** 只有这一个场景里粗纲能单独摆。 */
 const place = shallowRef<DraftPlace | null>(props.scene === "story-split" ? {form: "island", mainDocked: true, dockable: true, arrange: (form) => void (place.value = {...place.value!, form})} : null);
 const split = computed(() => place.value !== null && place.value.form !== "stacked");
 const collapsed = shallowRef<readonly string[]>(xingxiaOutline.outline.flatMap((node) => (node.kind === "group" && !node.title.startsWith("第三卷") ? [node.key] : [])));
 const density = shallowRef<"beats" | "digests" | "lines">("beats");
 const nothing = (): void => undefined;
+const firstChapter = memoryFirstChapter(props.scene !== "first");
 
 // 停在哪一页、哪一面是组件自己的状态：这几个场景替人点一下，读完之前还没画出来。
 const root = useTemplateRef<HTMLElement>("root");
-const press = {"story-foreshadow": '[data-tab-value="seeds"]', "story-people": '[data-tab-value="people"]', "story-draft": '[data-cheat-turn="draft"]'}[props.scene];
+const press = {"story-outline": '[data-tab-value="outline"]', "story-foreshadow": '[data-tab-value="seeds"]', "story-people": '[data-tab-value="people"]', "story-draft": '[data-cheat-turn="draft"]'}[props.scene];
 let watcher: MutationObserver | null = null;
 onMounted(() => {
     if (press === undefined || root.value === null) return;
@@ -87,6 +89,7 @@ onUnmounted(() => {
                 :active-document="editing.document"
                 :follow="approved ? null : () => chapter"
                 :draft-place="place"
+                :first-chapter="firstChapter"
                 :on-open-chapter="open"
                 :on-open-causal-net="nothing"
                 :on-open-arrange="nothing"

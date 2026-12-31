@@ -4,7 +4,8 @@ import {computed, nextTick, ref, useTemplateRef} from "vue";
 
 import type {AuthorDecisionItem} from "../../../core/author/decisions";
 import {SEED_STEPS} from "../../beats/chapter-seeds";
-import type {SeedRow, SilentSeed} from "../../beats/chapter-seeds";
+import {isComposing} from "../../beats/composing";
+import type {SeedRow} from "../../beats/chapter-seeds";
 import type {ReadPhase, SeedReads} from "../../beats/chapter-plot-reads";
 import {ROW_MOTION} from "../../beats/pane-motion";
 import {usePlotText} from "../../text";
@@ -24,10 +25,12 @@ const props = withDefaults(defineProps<{
     blocked?: string | null;
     /** 一章是第几章，只要数字。 */
     chapterNo: (chapter: string) => string;
-    /** 当前这一章。 */
-    here: string;
-}>(), {blocked: null});
-const emit = defineEmits<{"open-ledger": []; "open-decisions": []}>();
+    /** 一章整个的叫法，带章名。 */
+    chapterTitle: (chapter: string) => string;
+    /** 读者惦记写到一半的字，由外面按章留着：换页、换章、关面板都还在。没在写时为 null。 */
+    typed?: string | null;
+}>(), {blocked: null, typed: null});
+const emit = defineEmits<{"update:typed": [words: string | null]; "open-ledger": []; "open-decisions": []}>();
 
 const text = usePlotText();
 const DONE = {plant: "cheat.did.plant", echo: "cheat.did.echo", mislead: "cheat.did.mislead", partial: "cheat.did.partial", payoff: "cheat.did.payoff"} as const;
@@ -36,31 +39,35 @@ const STEP = {plant: "cheat.seed.plant", echo: "cheat.seed.echo", payoff: "cheat
 
 // ── 读者惦记 ──
 
-const editing = ref(false);
-const words = ref("");
+const editing = computed(() => props.typed !== null);
 const failure = ref<string | null>(null);
 const saving = ref(false);
+const root = useTemplateRef<HTMLElement>("root");
 const box = useTemplateRef<HTMLTextAreaElement>("box");
 /** 写作指示里这一格的上限（`shared/instructions.ts`）够长；这里只留一两句的地方。 */
 const WANTS_MAX = 500;
 function edit(): void {
-    words.value = props.wants ?? "";
     failure.value = null;
-    editing.value = true;
+    emit("update:typed", props.wants ?? "");
     void nextTick(() => box.value?.focus({preventScroll: true}));
 }
 async function save(): Promise<void> {
-    if (saving.value) return;
+    if (saving.value || props.typed === null) return;
     saving.value = true;
-    failure.value = await props.saveWants(words.value);
+    failure.value = await props.saveWants(props.typed);
     saving.value = false;
-    if (failure.value === null) editing.value = false;
+    if (failure.value === null) close();
+}
+/** 收起这一格，焦点回到打开它的那一枚。 */
+function close(): void {
+    emit("update:typed", null);
+    void nextTick(() => root.value?.querySelector<HTMLElement>("[data-cheat-wants-edit]")?.focus({preventScroll: true}));
 }
 function onKey(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (isComposing(event)) return;
     if (event.key === "Escape") {
         event.stopPropagation();
-        editing.value = false;
+        close();
     } else if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         void save();
@@ -77,18 +84,23 @@ function badge(row: SeedRow): {readonly label: string; readonly tone: "due" | "o
     return row.paidOff ? {label: text("cheat.did.payoff"), tone: "ok"} : {label: text(row.steps.plant?.written === true ? "cheat.did.plant" : "cheat.willDo.plant"), tone: undefined};
 }
 const at = (chapter: string): string => text("cheat.chapterTight", {index: props.chapterNo(chapter)});
-const since = (seed: SilentSeed): string => (seed.since === null ? "" : at(seed.since));
 const waiting = computed(() => props.decisions.length + (props.data?.guards.length ?? 0));
+/** 这一章什么都没有：一张纸、一句话，不摆几张空卡。 */
+const bare = computed(() => props.data !== null && props.data.seeds.here.length + props.data.seeds.silent.length + waiting.value === 0 && !props.wants && !editing.value);
 </script>
 
 <template>
-    <div class="csp cp-stack cp-scope" data-cheat-seeds>
-        <template v-if="props.wants !== null">
+    <div ref="root" class="csp cp-stack cp-scope" data-cheat-seeds>
+        <section v-if="bare" class="cp-card">
+            <h3 class="cp-head"><span>{{ text("cheat.seedsEmptyTitle") }}</span><button v-if="props.wants !== null" type="button" class="cp-head__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? text('cheat.wants')" data-cheat-wants-edit @click="edit">{{ text("cheat.wantsWrite") }}</button></h3>
+            <p class="cp-blank" data-cheat-no-foreshadow>{{ text("cheat.noForeshadow") }}</p>
+        </section>
+        <template v-else-if="props.wants !== null">
             <section class="cp-card">
-                <h3 class="cp-head"><span>{{ text("cheat.wants") }}</span><template v-if="editing"><button type="button" class="cp-head__act nb-ui-focus-ring" data-quiet @click="editing = false">{{ text("cheat.addBeatCancel") }}</button><button type="button" class="cp-head__act nb-ui-focus-ring" :disabled="saving" data-cheat-wants-save @click="save">{{ text("cheat.save") }}</button></template><button v-else type="button" class="cp-head__act nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-wants-edit @click="edit">{{ text(props.wants === "" ? "cheat.wantsWrite" : "cheat.edit") }}</button></h3>
+                <h3 class="cp-head"><span>{{ text("cheat.wants") }}</span><template v-if="editing"><button type="button" class="cp-head__act cp-hit nb-ui-focus-ring" data-quiet @click="close">{{ text("cheat.addBeatCancel") }}</button><button type="button" class="cp-head__act cp-hit nb-ui-focus-ring" :disabled="saving" data-cheat-wants-save @click="save">{{ text("cheat.save") }}</button></template><button v-else type="button" class="cp-head__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-wants-edit @click="edit">{{ text(props.wants === "" ? "cheat.wantsWrite" : "cheat.wantsEdit") }}</button></h3>
                 <div class="cp-row">
                     <template v-if="editing">
-                        <textarea ref="box" v-model="words" class="csp-edit" rows="2" :maxlength="WANTS_MAX" :placeholder="text('cheat.wantsPlaceholder')" :aria-label="text('cheat.wants')" :aria-invalid="failure !== null || undefined" data-cheat-wants-text @keydown="onKey" />
+                        <textarea ref="box" :value="props.typed ?? ''" class="csp-edit" rows="2" :maxlength="WANTS_MAX" :placeholder="text('cheat.wantsPlaceholder')" :aria-label="text('cheat.wants')" :aria-invalid="failure !== null || undefined" data-cheat-wants-text @input="emit('update:typed', ($event.target as HTMLTextAreaElement).value)" @keydown="onKey" />
                         <p v-if="failure !== null" class="csp-failure" role="alert">{{ failure }}</p>
                     </template>
                     <p v-else-if="props.wants !== ''" class="csp-wants" data-cheat-wants>{{ props.wants }}</p>
@@ -99,38 +111,33 @@ const waiting = computed(() => props.decisions.length + (props.data?.guards.leng
 
         <p v-if="props.data === null && props.phase === 'failed'" class="cp-none csp-wait" role="status">{{ text("cheat.readFailed") }}</p>
         <div v-else-if="props.data === null" class="cp-wait cp-stack" role="status" aria-busy="true"><span class="sr-only">{{ text("page.loading") }}</span><div class="cp-card" aria-hidden="true" /><div class="cp-card" aria-hidden="true" /></div>
-        <template v-else>
+        <template v-else-if="!bare">
             <section class="cp-card">
-                <h3 class="cp-head"><span>{{ text("cheat.seedsHere") }}</span><span class="cp-head__count">{{ props.data.seeds.here.length }}</span><button v-if="total > props.data.seeds.here.length" type="button" class="cp-head__act nb-ui-focus-ring" :aria-pressed="all" data-cheat-all-seeds @click="all = !all">{{ all ? text("cheat.onlyChapter") : text("cheat.allSeeds", {count: total}) }}</button></h3>
-                <div v-if="props.data.seeds.here.length === 0" class="cp-row"><p class="cp-none" data-cheat-no-foreshadow>{{ text("cheat.noForeshadow") }}</p></div>
+                <h3 class="cp-head"><span>{{ text(props.data.seeds.silent.length > 0 ? "cheat.seedsAndSilent" : "cheat.seedsHere") }}</span><span class="cp-head__count">{{ props.data.seeds.here.length + props.data.seeds.silent.length }}</span><button v-if="total > props.data.seeds.here.length" type="button" class="cp-head__act cp-hit nb-ui-focus-ring" :aria-pressed="all" data-cheat-all-seeds @click="all = !all">{{ all ? text("cheat.onlyChapter") : text("cheat.allSeeds", {count: total}) }}</button></h3>
+                <div v-if="props.data.seeds.here.length + props.data.seeds.silent.length === 0 && !all" class="cp-row"><p class="cp-none" data-cheat-no-foreshadow>{{ text("cheat.noForeshadow") }}</p></div>
                 <TransitionGroup :css="false" v-bind="ROW_MOTION">
                     <div v-for="row in rows" :key="row.id" class="cp-row" :data-cheat-seed="row.id">
-                        <p class="csp-top"><b>{{ row.name }}</b><span class="csp-badge" :data-tone="badge(row).tone">{{ badge(row).label }}</span><button type="button" class="csp-go nb-ui-focus-ring" @click="emit('open-ledger')">{{ text("cheat.ledgerShort") }}</button></p>
+                        <p class="csp-top"><button type="button" class="csp-name nb-ui-focus-ring" :title="text('cheat.ledgerShort')" @click="emit('open-ledger')">{{ row.name }}</button><span class="csp-badge" :data-tone="badge(row).tone">{{ badge(row).label }}</span></p>
                         <p class="csp-track">
                             <template v-for="(step, nth) in SEED_STEPS" :key="step"><i v-if="nth > 0" class="csp-track__line" :data-done="row.steps[SEED_STEPS[nth - 1]!]?.written ? '' : undefined" aria-hidden="true" /><span class="csp-step" :data-state="row.steps[step] === null ? undefined : row.steps[step]!.written ? 'done' : 'plan'"><i aria-hidden="true" />{{ row.steps[step] === null ? text(STEP[step]) : text("cheat.stepAt", {step: text(STEP[step]), index: props.chapterNo(row.steps[step]!.chapter)}) }}<span v-if="row.steps[step] !== null" class="sr-only">{{ text(row.steps[step]!.written ? "cheat.statusWritten" : "cheat.statusPlanned") }}</span></span></template>
                         </p>
                         <p v-if="row.note !== null" class="csp-note">{{ row.note }}</p>
                     </div>
                 </TransitionGroup>
-            </section>
-
-            <section v-if="props.data.seeds.silent.length > 0" class="cp-card">
-                <h3 class="cp-head"><span>{{ text("cheat.foreshadowSilent") }}</span><span class="cp-head__count">{{ props.data.seeds.silent.length }}</span></h3>
                 <div v-for="seed in props.data.seeds.silent" :key="seed.id" class="cp-row" :data-cheat-silent="seed.id">
-                    <p class="csp-top"><b>{{ seed.name }}</b><span class="csp-badge" data-tone="warn">{{ text("ledger.silent", {count: seed.chapters}) }}</span><button type="button" class="csp-go nb-ui-focus-ring" @click="emit('open-ledger')">{{ text("cheat.ledgerShort") }}</button></p>
-                    <p class="csp-gap" aria-hidden="true"><span>{{ since(seed) }}</span><i /><s /><b /><span>{{ at(props.here) }}</span></p>
+                    <p class="csp-top"><button type="button" class="csp-name nb-ui-focus-ring" :title="text('cheat.ledgerShort')" @click="emit('open-ledger')">{{ seed.name }}</button><span class="csp-badge" data-tone="warn">{{ text("ledger.silent", {count: seed.chapters}) }}</span></p>
+                    <p v-if="seed.since !== null" class="csp-since">{{ text("cheat.lastSeen", {chapter: props.chapterTitle(seed.since)}) }}</p>
                 </div>
             </section>
 
-            <section class="cp-card" data-cheat-reminders>
+            <section v-if="waiting > 0" class="cp-card" data-cheat-reminders>
                 <h3 class="cp-head"><span>{{ text("cheat.dueHeading") }}</span><span class="cp-head__count">{{ waiting }}</span></h3>
-                <div v-if="waiting === 0" class="cp-row"><p class="cp-none">{{ text("cheat.nothingDue") }}</p></div>
                 <div v-for="item in props.decisions" :key="item.id" class="cp-row" :data-cheat-decision="item.id">
-                    <p class="csp-top"><b>{{ item.text }}</b><span class="csp-badge" :data-tone="item.overdue ? 'warn' : undefined">{{ item.due === null ? text("decisions.status.pending") : text("decisions.dueAt", {chapter: at(item.due)}) }}</span><button type="button" class="csp-go nb-ui-focus-ring" @click="emit('open-decisions')">{{ text("cheat.goDecide") }}</button></p>
+                    <p class="csp-top"><b>{{ item.text }}</b><span class="csp-badge" :data-tone="item.overdue ? 'warn' : undefined">{{ item.due === null ? text("decisions.status.pending") : text("decisions.dueAt", {chapter: at(item.due)}) }}</span><button type="button" class="csp-go cp-hit nb-ui-focus-ring" @click="emit('open-decisions')">{{ text("cheat.goDecide") }}</button></p>
                     <p v-if="item.candidates.length + item.groups.length > 0" class="csp-options"><span v-for="option in [...item.candidates, ...item.groups.map((group) => group.label)]" :key="option" class="csp-badge">{{ option }}</span></p>
                 </div>
                 <div v-for="guard in props.data.guards" :key="guard.key" class="cp-row" data-cheat-guard>
-                    <p class="csp-top"><b>{{ guard.title }}</b><span v-if="guard.title !== guard.detail" class="csp-badge" data-tone="warn">{{ guard.detail }}</span><button type="button" class="csp-go nb-ui-focus-ring" @click="emit('open-decisions')">{{ text("cheat.look") }}</button></p>
+                    <p class="csp-top"><b>{{ guard.title }}</b><span v-if="guard.title !== guard.detail" class="csp-badge" data-tone="warn">{{ guard.detail }}</span><button type="button" class="csp-go cp-hit nb-ui-focus-ring" @click="emit('open-decisions')">{{ text("cheat.look") }}</button></p>
                 </div>
             </section>
         </template>
@@ -144,7 +151,6 @@ const waiting = computed(() => props.decisions.length + (props.data?.guards.leng
 
 .csp-wants {
     font-size: 13px;
-    font-weight: 500;
     line-height: 1.55;
     overflow-wrap: anywhere;
 }
@@ -176,9 +182,24 @@ const waiting = computed(() => props.decisions.length + (props.data?.guards.leng
 
 .csp-top b {
     min-width: 0;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     overflow-wrap: anywhere;
+}
+
+.csp-name {
+    min-width: 0;
+    border-radius: 4px;
+    font-size: 12.5px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+
+.csp-name:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 3px;
 }
 
 .csp-badge {
@@ -186,7 +207,7 @@ const waiting = computed(() => props.decisions.length + (props.data?.guards.leng
     border-radius: 5px;
     background: var(--bg-subtle);
     color: var(--text-secondary);
-    font-size: 11px;
+    font-size: 10.5px;
 }
 
 .csp-badge[data-tone="due"] {
@@ -206,9 +227,9 @@ const waiting = computed(() => props.decisions.length + (props.data?.guards.leng
     color: var(--status-success);
 }
 
-/* 字的右缘和卡头那一枚对齐，内边距伸到外面。 */
+/* 字的右缘和卡头那一枚对齐。 */
 .csp-go {
-    margin-inline: auto -5px;
+    margin-inline: auto -1px;
     padding: 1px 5px;
     border-radius: 5px;
     color: var(--accent-text);
@@ -283,30 +304,10 @@ const waiting = computed(() => props.decisions.length + (props.data?.guards.leng
     overflow-wrap: anywhere;
 }
 
-.csp-gap {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+.csp-since {
     color: var(--text-muted);
     font-size: 11.5px;
-    font-variant-numeric: tabular-nums;
-}
-
-.csp-gap :is(i, b) {
-    width: 6px;
-    height: 6px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--status-success);
-}
-
-.csp-gap b {
-    background: var(--status-warning);
-}
-
-.csp-gap s {
-    flex: 1;
-    border-top: 1.5px dashed color-mix(in srgb, var(--status-warning) 55%, transparent);
+    overflow-wrap: anywhere;
 }
 
 .csp-options {

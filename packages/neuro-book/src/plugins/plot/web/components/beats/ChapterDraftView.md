@@ -1,18 +1,18 @@
 ---
 标签: [state:local, state:inject]
-别名: ["单独摆着的草稿", "草稿视图"]
+别名: ["单独摆着的粗纲", "粗纲视图", "草稿视图"]
 ---
 
 # ChapterDraftView
 
-从“本章剧情”的纸卡里拿出来单独摆的草稿，登记成工作台视图 `nbook.plot.chapter-draft`。写作景里它停在右岛的下半或自己浮着，怎么拖、怎么记见 [`ui/workbench-shell`](../../../../../../../../docs/specs/ui/workbench-shell.md) 输出 46；IDE 模式里是一个普通视图。合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 36 的“单独摆”。
+从“本章剧情”的纸卡里拿出来单独摆的粗纲，登记成工作台视图 `nbook.plot.chapter-draft`。写作景里它停在右岛的下半或自己浮着，怎么拖、怎么记见 [`ui/workbench-shell`](../../../../../../../../docs/specs/ui/workbench-shell.md) 输出 46；IDE 模式里是一个普通视图。合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 36 的“单独摆”。
 
 ## 布局与交互
 
-- **头**：标题“草稿”、正在看的那一章，场景里还有“摆法”菜单（`web/beats/draft-place.ts`）。面板头没给位置时不画。
+- **头**：标题“粗纲”、正在看的那一章，场景里还有“摆法”菜单（`web/beats/draft-place.ts`）。面板头没给位置时不画。
 - **正文**是一张铺满的纸卡，里面是 [`ChapterDraftLeaf`](ChapterDraftLeaf.md)；字少时点空白处也能写。底栏是 [`ChapterDraftDock`](ChapterDraftDock.md)，别处也改过时上面是 [`ChapterDraftClash`](ChapterDraftClash.md)。
 - **看哪一章**与“本章剧情”用同一套（`web/beats/use-chapter-focus.ts`），两块不会各看各的。字、存盘状态与选区在 `chapter-draft-store.ts`，换摆法时都不变。
-- 在条目上点“看原话”，这里选中那一句；点草稿下面的名字，“本章剧情”翻到对应的那一页（它没开着时打开条目）。两边经 `web/beats/chapter-cheat-session.ts` 递话。
+- 在节拍上点“看原话”，这里选中那一句；点粗纲下面的名字，“本章剧情”翻到对应的那一页（它没开着时打开设定页）。两边经 `web/beats/chapter-cheat-session.ts` 递话。
 
 ## 数据
 

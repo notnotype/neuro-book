@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 草稿的底栏（同名 .md）：存了没有，没存上、读不出时能做的事。别处改过由 `ChapterDraftClash` 摆在上面选。 */
+/** 粗纲的底栏（同名 .md）：存了没有，没存上、读不出时能做的事。别处改过由 `ChapterDraftClash` 摆在上面选。 */
 import {computed} from "vue";
 
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
@@ -37,6 +37,6 @@ const state = computed<{readonly text: string; readonly tone: "ok" | "warn" | "b
 
 <template>
     <span class="cp-dock__state" :data-tone="state.tone" data-cheat-draft-state><i aria-hidden="true" /><Transition name="cp-fade"><span :key="state.text">{{ state.text }}</span></Transition></span>
-    <button v-if="slot?.saving === 'failed'" type="button" class="cp-dock__act nb-ui-focus-ring" data-cheat-draft-retry @click="props.drafts.flush(props.chapterId)">{{ text("cheat.draftRetry") }}</button>
-    <button v-else-if="slot?.phase === 'unreadable'" type="button" class="cp-dock__act nb-ui-focus-ring" data-cheat-draft-reread @click="props.drafts.open(props.chapterId)">{{ text("page.retry") }}</button>
+    <button v-if="slot?.saving === 'failed'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-retry @click="props.drafts.flush(props.chapterId)">{{ text("cheat.draftRetry") }}</button>
+    <button v-else-if="slot?.phase === 'unreadable'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-reread @click="props.drafts.open(props.chapterId)">{{ text("page.retry") }}</button>
 </template>

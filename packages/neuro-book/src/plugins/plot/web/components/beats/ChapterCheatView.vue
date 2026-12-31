@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或浮窗，IDE 模式里停靠或浮动。跟着正在编辑的章走，三页：写这章
- * （条目与草稿是同一张纸卡的两面）、人物、伏笔。合同见 docs/specs/plot/author-ui.md 输出 33 到 38。
+ * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或浮窗，IDE 模式里停靠或浮动。跟着正在编辑的章走，四页：粗纲
+ * （粗纲与节拍两张纸叠着）、细纲、人物、伏笔。合同见 docs/specs/plot/author-ui.md 输出 33 到 38。
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "vue";
 import type {Ref} from "vue";
@@ -16,10 +16,10 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 
 import {CHAPTER_DRAFT_VIEW} from "../../../shared/sidebar";
-import type {PlotAuthorClient} from "../../author";
+import type {AuthorOutputs, PlotAuthorClient} from "../../author";
 import {useRealBeatEditHost} from "../../beats/beat-edit-host";
 import {chapterPlace} from "../../beats/chapter-cheat";
-import {cheatSessionOf} from "../../beats/chapter-cheat-session";
+import {cheatSessionOf, keepTyping} from "../../beats/chapter-cheat-session";
 import {chapterDraftsOf} from "../../beats/chapter-draft-store";
 import {chapterItems} from "../../beats/chapter-items";
 import type {ItemMark, KnownName, ProseSpot} from "../../beats/chapter-items";
@@ -33,25 +33,32 @@ import {snapshotName} from "../../beats/chapter-reads";
 import {dueDecisions, seedsWaiting} from "../../beats/chapter-seeds";
 import {draftPlaceItems, pickDraftPlace} from "../../beats/draft-place";
 import type {DraftPlace} from "../../beats/draft-place";
+import type {FirstChapter} from "../../beats/first-chapter-record";
 import {patchLook} from "../../beats/item-patch";
 import {formatBeatFailure} from "../../beats/canon-bridge";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {buildBeatIndex, buildWorldView, solveBeatTimes} from "../../beats/story-beat-model";
 import type {BeatState} from "../../beats/story-beat-model";
 import {EMPTY_BEAT_STATE, useChapterFocus, usePlotRoster} from "../../beats/use-chapter-focus";
-import {useHeightFollow, useWidthFollow} from "../../beats/pane-motion";
+import {ROW_MOTION, useHeightFollow} from "../../beats/pane-motion";
 import {useChapterWrites} from "../../beats/use-chapter-writes";
+import {useTouchedBeats} from "../../beats/use-touched-beats";
 import {lineNameOf, listOf} from "../../labels";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
 import ChapterDraftClash from "./ChapterDraftClash.vue";
 import ChapterDraftDock from "./ChapterDraftDock.vue";
 import ChapterDraftLeaf from "./ChapterDraftLeaf.vue";
+import ChapterFirstGuide from "./ChapterFirstGuide.vue";
+import type {GuideAt} from "./ChapterFirstGuide.vue";
 import ChapterItemList from "./ChapterItemList.vue";
 import ChapterLoop from "./ChapterLoop.vue";
 import ChapterMetaStrip from "./ChapterMetaStrip.vue";
+import ChapterOutlinePane from "./ChapterOutlinePane.vue";
 import ChapterPeoplePane from "./ChapterPeoplePane.vue";
 import ChapterSeedsPane from "./ChapterSeedsPane.vue";
+import ChapterSheetBack from "./ChapterSheetBack.vue";
+import ChapterSheetHead from "./ChapterSheetHead.vue";
 import StoryBeatNetEdit from "./StoryBeatNetEdit.vue";
 import "./chapter-plot.css";
 
@@ -85,9 +92,11 @@ const props = withDefaults(defineProps<{
     headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;
     /** 放在编排景的右岛里：跟着编排页当前的章走（不看编辑器）。 */
     follow?: (() => string | null) | null;
-    /** 草稿怎么摆；这里没有别的摆法时为 null，只能翻面。 */
+    /** 粗纲怎么摆；这里没有别的摆法时为 null，只能叠着。 */
     draftPlace?: DraftPlace | null;
-}>(), {onOpenChapter: undefined, onOpenEntry: undefined, onOpenSecrets: undefined, headSlots: null, follow: null, draftPlace: null});
+    /** 这位作者记过第一章没有；没给就不画指引。 */
+    firstChapter?: FirstChapter | null;
+}>(), {onOpenChapter: undefined, onOpenEntry: undefined, onOpenSecrets: undefined, headSlots: null, follow: null, draftPlace: null, firstChapter: null});
 
 const text = usePlotText();
 const port = useText();
@@ -110,6 +119,12 @@ const named = computed(() => chapter.value !== null && chapter.value.title.trim(
 const chapterNo = (id: string): string => String(idx.value.chapterById.get(id)?.order ?? id);
 const chapterTight = (id: string): string => (idx.value.chapterById.has(id) ? text("cheat.chapterTight", {index: chapterNo(id)}) : id);
 
+/** 一句话里写整个的：第 1 章《章名》，没起名的只写第几章。 */
+const chapterFull = (id: string): string => {
+    const title = idx.value.chapterById.get(id)?.title.trim() ?? "";
+    return title === "" || title === idx.value.chapterById.get(id)?.label ? chapterTight(id) : text("cheat.chapterNamed", {index: chapterNo(id), title});
+};
+
 /** 正在编辑正文时换章就是换开着的正文，两边不会各看各的；别的时候只换这里看的章。 */
 function goChapter(id: string | null): void {
     if (id === null) return;
@@ -130,10 +145,10 @@ const snapshot = computed(() => props.beatsStore.snapshot.value);
 const {people, names} = usePlotRoster(props.beatsStore);
 const entryName = (id: string): string | null => snapshot.value?.entryById.get(id)?.name ?? null;
 
-// ── 三页 ──
+// ── 四页 ──
 
-type Pane = "write" | "people" | "seeds";
-const PANES: readonly Pane[] = ["write", "people", "seeds"];
+type Pane = "write" | "outline" | "people" | "seeds";
+const PANES: readonly Pane[] = ["write", "outline", "people", "seeds"];
 const pane = ref<Pane>("write");
 const actor = ref<string | null>(null);
 const wholeBook = ref(false);
@@ -141,14 +156,17 @@ const secret = ref<string | null>(null);
 const present = computed(() => [...new Set(items.value.flatMap((item) => item.cast.map((person) => person.id)))]);
 /** 指着或聚焦“人物”页签时先读：点下去时多半已经读到了。 */
 const eager = ref<string | null>(null);
-const {changes, seeds, people: peopleReads} = useChapterPlotReads({
+const {changes, outline: outlineReads, seeds, people: peopleReads} = useChapterPlotReads({
     reads: props.reads, client: props.client, beatsStore: props.beatsStore, chapterId, line: viewLine, text, actor, wholeBook,
     nameOf: (target) => snapshotName(props.beatsStore, target),
     peopleShown: computed(() => pane.value === "people" || (eager.value !== null && eager.value === chapterId.value)),
     present: computed(() => present.value),
 });
 
-const writes = useChapterWrites({store: props.beatsStore, chapterId, line: viewLine, blocked: readonlyReason, changes: () => changes.fresh(), text});
+const session = cheatSessionOf(props.client);
+const writes = useChapterWrites({store: props.beatsStore, chapterId, line: viewLine, blocked: readonlyReason, changes: () => changes.fresh(), text, session});
+// 关掉面板时正在改的那句照样存。
+onBeforeUnmount(() => writes.leave());
 const {reply, editing, aside, adding, addBusy, addFailure} = writes;
 
 const items = computed(() => {
@@ -168,9 +186,10 @@ const due = computed(() => {
 /** 上一章的伏笔还没换下去时照旧，不先灭一下再亮。 */
 const seedsDot = computed<boolean>((before) => (seeds.held.value ? before ?? false : seeds.value.value !== null && seedsWaiting(seeds.value.value.seeds, due.value)));
 const tabs = computed(() => [
-    {value: "write" as const, label: text("cheat.tabWrite"), dot: false},
-    {value: "people" as const, label: text("cheat.tabPeople"), dot: false},
-    {value: "seeds" as const, label: text("cheat.tabSeeds"), dot: pane.value !== "seeds" && seedsDot.value},
+    {value: "write" as const, label: text("cheat.tabWrite"), dot: null},
+    {value: "outline" as const, label: text("cheat.tabOutline"), dot: outlineChanged.value ? text("cheat.outlineChanged") : null},
+    {value: "people" as const, label: text("cheat.tabPeople"), dot: null},
+    {value: "seeds" as const, label: text("cheat.tabSeeds"), dot: pane.value !== "seeds" && seedsDot.value ? text("cheat.seedsWaiting") : null},
 ]);
 
 const scroller = useTemplateRef<HTMLElement>("scroller");
@@ -184,17 +203,22 @@ const shown = ref<Pane>("write");
 const visited = ref<ReadonlySet<Pane>>(new Set<Pane>(["write"]));
 /** 换过去的时候往哪边挪；旧的滚到哪里（滚动随后归零，旧的那份要在原处淡出）。 */
 const swap = ref({dx: 0, dy: 0, scrolled: 0});
-/** 换页挪的距离与 nb-ui 的“换分区内容”同一个量；翻面是整张纸，多挪一点。 */
+/** 换页挪的距离与 nb-ui 的“换分区内容”同一个量；换到前面来的是整张纸，多挪一点。 */
 const [SHIFT, TURN] = [6, 12];
 const swapStyle = (by: {readonly dx: number; readonly dy: number; readonly scrolled: number}): Record<string, number> => ({"--cp-dx": by.dx, "--cp-dy": by.dy, "--cp-scrolled": by.scrolled});
 const PATIENCE_MS = 160;
 /** 再等这么久还没读到，就不留着上一章的了。 */
 const TOO_LONG_MS = 450;
 function showPane(next: Pane): void {
-    // 正在改的那句留在“写这章”里，换页时框已经失焦存过了。
+    // 正在改的那句留在节拍里，换页时框已经失焦存过了。
     pane.value = next;
 }
-const canShow = computed(() => pane.value === "write" || (pane.value === "people" ? peopleReads.value.value !== null && !peopleReads.held.value : seedsSettled.value));
+/** 点页签。停在这一页时再点“粗纲”，把叠在后面的那张换到前面：看着节拍想回粗纲的人，先点的就是它。 */
+function pickTab(next: Pane): void {
+    if (next !== pane.value) showPane(next);
+    else if (next === "write" && back.value !== null && back.value.turn !== "stack") turn(back.value.turn);
+}
+const canShow = computed(() => pane.value === "write" || (pane.value === "outline" ? outlineReads.value.value !== null && !outlineReads.held.value : pane.value === "people" ? peopleReads.value.value !== null && !peopleReads.held.value : seedsSettled.value));
 let patience: ReturnType<typeof setTimeout> | undefined;
 function reveal(): void {
     clearTimeout(patience);
@@ -274,26 +298,23 @@ watch(people, (all) => {
     if (loaded.value && actor.value !== null && !all.has(actor.value)) actor.value = null;
 });
 
-// ── 草稿：跟着窗口走的一份，换章、换页、关掉面板时把没存的先存掉 ──
+// ── 粗纲：跟着窗口走的一份，换章、换页、关掉面板时把没存的先存掉 ──
 
 const drafts = chapterDraftsOf(props.client);
-const session = cheatSessionOf(props.client);
 session.openName.value = openName;
 onBeforeUnmount(() => {
     if (session.openName.value === openName) session.openName.value = null;
 });
 const slot = computed(() => (chapterId.value === null ? null : drafts.slot(chapterId.value)));
-/** 草稿单独摆着：纸卡只有条目这一面。 */
+/** 粗纲单独摆着：前面只有节拍这一张。 */
 const detached = computed(() => props.draftPlace !== null && props.draftPlace.form !== "stacked");
 const leaf = computed<"items" | "draft">(() => (!drafts.available || detached.value ? "items" : (slot.value?.leaf ?? (items.value.length > 0 ? "items" : "draft"))));
-/** 纸卡里换一份内容（翻面、换章）时往哪边挪。 */
+/** 前面这张换一份内容（换到前面、换章）时往哪边挪。 */
 const sheetSwap = ref({dx: 0, dy: 0, scrolled: 0});
 const leaves = useTemplateRef<HTMLElement>("leaves");
-const pickName = useTemplateRef<HTMLElement>("pickName");
-/** 纸卡上写的是哪一章的哪一面；变了就是换了一份。 */
+/** 前面这张上写的是哪一章的哪一份；变了就是换了一份。 */
 const leafKey = computed(() => `${chapterId.value ?? ""}:${leaf.value}`);
 useHeightFollow(leafKey, () => leaves.value);
-useWidthFollow(() => chapter.value?.id, () => pickName.value);
 const quoted = computed(() => (session.quote.value !== null && session.quote.value.chapter === chapterId.value ? session.quote.value : null));
 const quotes = computed(() => new Map((slot.value?.draft.sources ?? []).map((source) => [source.beat, source.quote])));
 function turn(to: "items" | "draft", quote: string | null = null): void {
@@ -305,13 +326,33 @@ function turn(to: "items" | "draft", quote: string | null = null): void {
     }
     if (leaf.value === "draft") void drafts.flush(id);
     session.quote.value = null;
-    if (leaf.value !== to) sheetSwap.value = {dx: to === "draft" ? TURN : -TURN, dy: 0, scrolled: scroller.value?.scrollTop ?? 0};
+    // 后面那张从上面落到前面来，前面这张往下退。
+    if (leaf.value !== to) sheetSwap.value = {dx: 0, dy: -TURN, scrolled: scroller.value?.scrollTop ?? 0};
     drafts.turn(id, to);
     void nextTick(() => {
         toTop();
         if (quote !== null) session.quote.value = {chapter: id, text: quote};
     });
 }
+const boxOf = (selector: string): HTMLTextAreaElement | null => root.value?.querySelector<HTMLTextAreaElement>(selector) ?? null;
+/** 去写粗纲：换到那张，光标放在字后面。 */
+function writeDraft(): void {
+    showPane("write");
+    turn("draft");
+    void nextTick(() => boxOf("[data-cheat-draft-text]")?.focus({preventScroll: true}));
+}
+/** 去记第一条节拍。 */
+function noteFirst(): void {
+    showPane("write");
+    turn("items");
+    void nextTick(() => boxOf("[data-cheat-add-text]")?.focus({preventScroll: true}));
+}
+// 刚新建的一章打开以后，光标直接进粗纲：新建完接着就写，不用再点一次。
+watch(() => session.fresh.value !== null && session.fresh.value === chapterId.value && leaf.value === "draft" && slot.value?.phase === "ready" && chapter.value !== null, (ready) => {
+    if (!ready) return;
+    session.fresh.value = null;
+    writeDraft();
+}, {flush: "post"});
 async function instruct(patch: {readonly readerChange?: string; readonly avoid?: readonly string[]}): Promise<string | null> {
     const id = chapterId.value;
     if (id === null) return null;
@@ -329,12 +370,39 @@ const loop = useChapterLoop({
 });
 const loopNotice = computed(() => listOf(loop.notices.value.map((notice) => text(LOOP_NOTICE[notice.kind], notice.kind === "checkPending" ? {count: notice.count} : undefined)), text));
 
-// ── 人物与伏笔两页写的是哪一章：这一章的读到以后整份一起换，等的时候照旧 ──
+// ── 细纲、人物与伏笔写的是哪一章：这一章的读到以后整份一起换，等的时候照旧 ──
 
 /** 一页要的全部东西，连同它是哪一章的。等着换的时候别的来源（条目、写作指示）已经是新一章的，不能掺进来。 */
+interface OutlineView {readonly chapter: string; readonly data: AuthorOutputs["chapterOutline"] | null; readonly items: typeof items.value; readonly avoid: readonly string[]}
 interface PeopleView {readonly chapter: string; readonly data: PeopleReads | null; readonly present: readonly string[]; readonly itemsOf: (person: string) => number}
 interface SeedsView {readonly chapter: string; readonly data: SeedReads | null; readonly decisions: typeof due.value; readonly wants: string | null}
 const seedsSettled = computed(() => seeds.value.value !== null && !seeds.held.value && (!drafts.available || slot.value?.phase !== "reading"));
+const outlineView = computed<OutlineView>((before) => {
+    if (before !== undefined && outlineReads.held.value && !tooLong.value) return before;
+    return {chapter: chapterId.value ?? "", data: outlineReads.held.value ? null : outlineReads.value.value, items: items.value, avoid: slot.value?.avoid ?? []};
+});
+const outlineScenes = computed(() => new Set((outlineView.value.data?.groups ?? []).flatMap((group) => (group.scene === null ? [] : [group.scene]))).size);
+const {lit, waiting: outlineChanged} = useTouchedBeats({
+    outline: computed(() => (outlineReads.held.value || outlineReads.value.value?.chapter !== chapterId.value ? null : outlineReads.value.value)),
+    scope: computed(() => `${viewLine.value ?? ""}:${chapterId.value ?? ""}`),
+    shown: computed(() => shown.value === "outline"),
+});
+/** 从占位到读到也是换一份。 */
+const paneKey = (view: {readonly chapter: string; readonly data: unknown}): string => `${view.chapter}:${view.data === null ? "wait" : "ready"}`;
+const outlineLeaves = useTemplateRef<HTMLElement>("outlineLeaves");
+useHeightFollow(() => paneKey(outlineView.value), () => outlineLeaves.value);
+/** 从细纲点一条：回到节拍里展开它，滚到看得见。 */
+function openBeat(beat: string): void {
+    showPane("write");
+    if (leaf.value === "draft") turn("items");
+    expanded.value = beat;
+    select(beat);
+    void nextTick(() => {
+        const row = root.value?.querySelector(`[data-cheat-beat="${CSS.escape(beat)}"]`);
+        row?.scrollIntoView({block: "center"});
+        row?.querySelector<HTMLElement>("[data-cheat-toggle]")?.focus({preventScroll: true});
+    });
+}
 const peopleView = computed<PeopleView>((before) => {
     if (before !== undefined && peopleReads.held.value && !tooLong.value) return before;
     const now = items.value;
@@ -346,17 +414,17 @@ const seedsView = computed<SeedsView>((before) => {
     const settled = seedsSettled.value || seeds.phase.value === "failed";
     return {chapter: chapterId.value ?? "", data: seedsSettled.value ? seeds.value.value : null, decisions: due.value, wants: settled && slot.value?.phase === "ready" ? slot.value.wants : null};
 });
-const stale = computed(() => (shown.value === "people" ? peopleView.value.chapter !== chapterId.value : shown.value === "seeds" && seedsView.value.chapter !== chapterId.value));
-/** 人物、伏笔换成另一章的那一下：方向同纸卡，滚动这时才归零（等的时候画面不动）。 */
+const stale = computed(() => (shown.value === "outline" ? outlineView.value.chapter !== chapterId.value : shown.value === "people" ? peopleView.value.chapter !== chapterId.value : shown.value === "seeds" && seedsView.value.chapter !== chapterId.value));
+/** 细纲、人物、伏笔换成另一章的那一下：方向同纸卡，滚动这时才归零（等的时候画面不动）。 */
 const paneSwap = ref({dx: 0, dy: 0, scrolled: 0});
-watch(() => (shown.value === "people" ? peopleView.value.chapter : shown.value === "seeds" ? seedsView.value.chapter : null), (now, before) => {
+watch(() => (shown.value === "outline" ? outlineView.value.chapter : shown.value === "people" ? peopleView.value.chapter : shown.value === "seeds" ? seedsView.value.chapter : null), (now, before) => {
     if (now === null || before === null) return;
     paneSwap.value = {dx: 0, dy: sheetSwap.value.dy, scrolled: scroller.value?.scrollTop ?? 0};
     void nextTick(toTop);
 });
 const tooLong = ref(false);
 let longer: ReturnType<typeof setTimeout> | undefined;
-watch([() => (shown.value === "people" ? peopleReads.held.value : shown.value === "seeds" && !seedsSettled.value), chapterId], ([waiting]) => {
+watch([() => (shown.value === "outline" ? outlineReads.held.value : shown.value === "people" ? peopleReads.held.value : shown.value === "seeds" && !seedsSettled.value), chapterId], ([waiting]) => {
     clearTimeout(longer);
     tooLong.value = false;
     if (waiting) longer = setTimeout(() => (tooLong.value = true), TOO_LONG_MS);
@@ -451,17 +519,52 @@ function onAction(action: string, beat: string): void {
     } else if (action === "key") void writes.setKey(beat, !item.keyed);
     else if (action === "aside") void writes.setAside(beat);
 }
-/** 纸卡右上角那一枚：翻去草稿、翻回条目，草稿单独摆着时收回来。 */
-const turnTo = computed<"stack" | "draft" | "items">(() => (detached.value ? "stack" : leaf.value === "items" ? "draft" : "items"));
-function onTurn(): void {
-    if (turnTo.value === "stack") props.draftPlace?.arrange("stacked");
-    else turn(turnTo.value);
+/** 叠在后面、从上边露出来的那张；一条节拍都没有时粗纲后面没有东西，不画。 */
+const back = computed((): {readonly turn: "stack" | "draft" | "items"; readonly icon: string; readonly label: string; readonly preview: string; readonly hint: string} | null => {
+    if (!drafts.available) return null;
+    const draft = {icon: "i-lucide-feather", label: text("cheat.draft")};
+    if (detached.value) return {turn: "stack", ...draft, preview: text("cheat.draftAway"), hint: text("cheat.takeBackDraft")};
+    if (leaf.value === "items") return {turn: "draft", ...draft, preview: slot.value?.draft.text.replace(/\s+/gu, " ").trim() || text("cheat.draftNone"), hint: text("cheat.turnToDraft")};
+    const total = items.value.length;
+    return total === 0 ? null : {turn: "items", icon: "i-lucide-list", label: text("cheat.items"), preview: written.value === 0 ? text("cheat.count", {count: total}) : text("cheat.writtenShort", {total, written: written.value}), hint: text("cheat.turnToItems")};
+});
+/** 露出来的那一截换字：换到前面时从下面升上来，换章时跟着纸卡的方向。 */
+const backFrom = computed(() => (sheetSwap.value.dy === -TURN ? TURN : sheetSwap.value.dy));
+function onBack(to: "stack" | "draft" | "items"): void {
+    if (to === "stack") props.draftPlace?.arrange("stacked");
+    else turn(to);
 }
+/** 前面这张上有多少：粗纲写字数，节拍写条数；空的不写。 */
+const sheetCount = computed(() => {
+    if (leaf.value === "items") return items.value.length === 0 ? null : text("cheat.count", {count: items.value.length});
+    const words = [...(slot.value?.draft.text ?? "").replace(/\s+/gu, "")].length;
+    return words === 0 ? null : text("cheat.words", {count: words});
+});
+const outlineCount = computed(() => {
+    const count = (outlineView.value.data?.groups ?? []).reduce((sum, group) => sum + group.beats.length, 0);
+    return count === 0 ? null : outlineScenes.value === 0 ? text("cheat.count", {count}) : text("cheat.outline.scenes", {scenes: outlineScenes.value, count});
+});
 /** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
-const dock = computed(() => (reply.value !== null ? `reply:${reply.value.text}` : !detached.value && (leaf.value === "draft" || slot.value?.saving === "failed") ? "draft" : "count"));
-/** 从占位到读到也是换一份。 */
-const paneKey = (view: {readonly chapter: string; readonly data: unknown}): string => `${view.chapter}:${view.data === null ? "wait" : "ready"}`;
-/** 收起以后变回去的每一处：这一拍改后的值写在前面。 */
+const dock = computed(() => (reply.value !== null ? `reply:${reply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : "count"));
+/** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
+const docked = computed(() => pane.value === "write" || (pane.value === "outline" && items.value.length > 0));
+const next = computed(() => {
+    if (pane.value !== "write") return null;
+    if (leaf.value === "items") return items.value.length === 0 ? null : {id: "outline", label: text("cheat.goOutline"), run: () => showPane("outline")};
+    return items.value.length === 0 ? {id: "note", label: text("cheat.noteFirst"), run: noteFirst} : null;
+});
+
+// ── 第一次写一章时的指引 ──
+
+const guided = computed(() => props.firstChapter?.pending.value === true && loaded.value && items.value.length === 0);
+const guideAt = computed((): GuideAt => {
+    if (shown.value !== "write") return shown.value;
+    return leaf.value === "items" ? "beats" : (slot.value?.draft.text.trim() ?? "") === "" ? "rough" : "drafted";
+});
+async function addNew(): Promise<void> {
+    if (await writes.addNew()) props.firstChapter?.done();
+}
+/** 移出以后变回去的每一处：这一拍改后的值写在前面。 */
 const asideLines = computed(() => (aside.value?.patches ?? []).map((patch) => ({entry: patch.entry, look: patchLook(patch, entryName, text)})));
 
 // ── 菜单 ──
@@ -590,6 +693,16 @@ function onKeydown(event: KeyboardEvent): void {
     void stepHistory(event.shiftKey ? "redo" : "undo");
 }
 
+/** 粗纲、节拍、细纲三张共用的卡头。 */
+const headProps = computed(() => ({
+    chapterId: chapter.value!.id,
+    no: named.value ? String(chapter.value!.order).padStart(2, "0") : null,
+    title: named.value ? chapter.value!.title : chapter.value!.label,
+    fullTitle: titleOf(chapter.value!.id),
+    line: lineChip.value,
+    items: pickerItems.value,
+}));
+
 /** 没有章可看时给几章直接选。 */
 const quickChapters = computed(() => beatState.value.chapters.filter((item) => item.order > 0).slice(0, 8));
 
@@ -607,13 +720,13 @@ const headAt = computed(() => {
             <Teleport v-if="headAt !== null" :to="headAt.title"><span :class="chapter === null ? undefined : 'sr-only'">{{ text("cheat.title") }}</span></Teleport>
             <Teleport :to="headAt?.tabs ?? 'body'" :disabled="headAt === null">
                 <div v-if="chapter !== null" ref="tabStrip" class="ccv-tabs cp-scope" role="tablist" :aria-label="text('cheat.title')" data-cheat-tabs>
-                    <button v-for="tab in tabs" :key="tab.value" type="button" role="tab" class="ccv-tab nb-ui-focus-ring" :aria-selected="pane === tab.value" :tabindex="pane === tab.value ? 0 : -1" :data-tab-value="tab.value" @click="showPane(tab.value)" @pointerenter="warm(tab.value)" @focus="warm(tab.value)" @keydown="onTabKey"><span v-if="pane === tab.value" class="ccv-tab__plate nb-ui-plate" aria-hidden="true" data-cheat-tab-plate /><span class="nb-ui-bold-stable" :data-label="tab.label"><span>{{ tab.label }}</span></span><Transition name="cp-pop"><i v-if="tab.dot" class="ccv-tab__dot" role="img" :aria-label="text('cheat.seedsWaiting')" data-cheat-dot /></Transition></button>
+                    <button v-for="tab in tabs" :key="tab.value" type="button" role="tab" class="ccv-tab nb-ui-focus-ring" :aria-selected="pane === tab.value" :tabindex="pane === tab.value ? 0 : -1" :data-tab-value="tab.value" @click="pickTab(tab.value)" @pointerenter="warm(tab.value)" @focus="warm(tab.value)" @keydown="onTabKey"><span v-if="pane === tab.value" class="ccv-tab__plate nb-ui-plate" aria-hidden="true" data-cheat-tab-plate /><span class="nb-ui-bold-stable" :data-label="tab.label"><span>{{ tab.label }}</span></span><Transition name="cp-pop"><i v-if="tab.dot !== null" class="ccv-tab__dot" :data-kind="tab.value" role="img" :aria-label="tab.dot" :title="tab.dot" data-cheat-dot /></Transition></button>
                     <span ref="tabHover" class="nb-ui-hover-slide" aria-hidden="true" />
                 </div>
             </Teleport>
             <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
                 <DropdownMenu v-if="chapter !== null" root-class="ccv-more" :items="moreItems" align="end" @select="onMore">
-                    <button type="button" class="cp-icon cp-scope nb-ui-focus-ring" :aria-label="moreLabel" :title="moreLabel" data-cheat-more><span class="i-lucide-ellipsis" aria-hidden="true" /><Transition name="cp-pop"><i v-if="loopNotice !== '' && !loopShown" class="cp-icon__dot" aria-hidden="true" data-cheat-more-dot /></Transition></button>
+                    <button type="button" class="cp-icon cp-scope cp-hit nb-ui-focus-ring" :aria-label="moreLabel" :title="moreLabel" data-cheat-more><span class="i-lucide-ellipsis" aria-hidden="true" /><Transition name="cp-pop"><i v-if="loopNotice !== '' && !loopShown" class="cp-icon__dot" aria-hidden="true" data-cheat-more-dot /></Transition></button>
                 </DropdownMenu>
             </Teleport>
         </header>
@@ -645,32 +758,15 @@ const headAt = computed(() => {
             <div ref="main" class="ccv-main">
                 <div ref="scroller" class="ccv-scroll cp-scroll" tabindex="-1" data-cheat-scroll>
                     <div class="ccv-content" role="tabpanel" :aria-label="tabs.find((tab) => tab.value === shown)?.label" :style="swapStyle(swap)" :data-cheat-pane="shown">
-                        <!-- 换页时只藏不拆。三页在同一处起，旧的浮着淡出、新的淡入。 -->
+                        <!-- 换页时只藏不拆。几页在同一处起，旧的浮着淡出、新的淡入。 -->
                         <Transition name="cp-swap">
                             <div v-show="shown === 'write'" class="ccv-pane">
-                                <div class="ccv-spread">
-                                    <button v-if="leaf === 'items' && drafts.available && !detached" type="button" class="ccv-peek ccv-peek--right" tabindex="-1" aria-hidden="true" :title="text('cheat.turnToDraft')" @click="turn('draft')" />
-                                    <button v-if="leaf === 'draft' && items.length > 0" type="button" class="ccv-peek ccv-peek--left" tabindex="-1" aria-hidden="true" :title="text('cheat.turnToItems')" @click="turn('items')" />
-                                    <section class="ccv-sheet cp-card" :style="swapStyle(sheetSwap)" :data-cheat-leaf="leaf">
-                                        <header class="ccv-sheet__head" data-cheat-head :data-scene-detach="leaf === 'draft' && props.draftPlace !== null ? CHAPTER_DRAFT_VIEW : undefined">
-                                            <DropdownMenu :items="pickerItems" root-class="ccv-pick" @select="pickChapter">
-                                                <button type="button" class="ccv-pick__button nb-ui-focus-ring" :title="titleOf(chapter.id)" data-cheat-pick>
-                                                    <h2 ref="pickName" class="ccv-pick__name" data-cheat-label><Transition name="cp-swap"><span :key="chapter.id" class="ccv-pick__words"><span v-if="named" class="ccv-pick__no">{{ String(chapter.order).padStart(2, "0") }}</span><span class="ccv-pick__title">{{ named ? chapter.title : chapter.label }}</span></span></Transition></h2>
-                                                    <span v-if="lineChip !== null" class="ccv-pick__line" data-cheat-line>{{ lineChip }}</span>
-                                                    <span class="i-lucide-chevron-down" aria-hidden="true" />
-                                                </button>
-                                            </DropdownMenu>
-                                            <!-- 翻过去、翻回来、收回是同一枚按钮：换字时焦点不丢，接着按就翻回去。 -->
-                                            <button v-if="drafts.available" type="button" class="ccv-turn nb-ui-focus-ring" :data-cheat-turn="turnTo" @click="onTurn">
-                                                <Transition name="cp-fade">
-                                                    <span :key="turnTo" class="ccv-turn__face">
-                                                        <template v-if="turnTo === 'stack'"><span><span class="ccv-turn__verb">{{ text("cheat.takeBackDraft") }}</span>{{ text("cheat.draft") }}</span><span class="i-lucide-feather" aria-hidden="true" /></template>
-                                                        <template v-else-if="turnTo === 'draft'"><span><span class="ccv-turn__verb">{{ text("cheat.turnTo") }}</span>{{ text("cheat.draft") }}</span><span class="i-lucide-feather" aria-hidden="true" /></template>
-                                                        <template v-else><span class="i-lucide-chevron-left" aria-hidden="true" /><span><span class="ccv-turn__verb">{{ text("cheat.turnBack") }}</span>{{ items.length > 0 ? text("cheat.itemsCount", {count: items.length}) : text("cheat.items") }}</span></template>
-                                                    </span>
-                                                </Transition>
-                                            </button>
-                                        </header>
+                                <div class="ccv-stack">
+                                    <Transition :css="false" v-bind="ROW_MOTION">
+                                        <ChapterSheetBack v-if="back !== null" :icon="back.icon" :label="back.label" :preview="back.preview" :hint="back.hint" :face="`${chapter.id}:${back.turn}`" :from="backFrom" :data-cheat-turn="back.turn" @turn="onBack(back.turn)" />
+                                    </Transition>
+                                    <section class="ccv-sheet cp-card" :data-stacked="back === null ? undefined : ''" :style="swapStyle(sheetSwap)" :data-cheat-leaf="leaf">
+                                        <ChapterSheetHead v-bind="headProps" :count="sheetCount" :data-scene-detach="leaf === 'draft' && props.draftPlace !== null ? CHAPTER_DRAFT_VIEW : undefined" @pick="pickChapter" />
                                         <div ref="leaves" class="ccv-leaves">
                                             <Transition name="cp-swap">
                                                 <div :key="leafKey" class="ccv-leaf">
@@ -684,6 +780,8 @@ const headAt = computed(() => {
                                                             :avoid="slot.avoid"
                                                             :blocked="readonlyReason"
                                                             :save-avoid="(avoid) => instruct({avoid})"
+                                                            :rule="session.typing.value[`avoid:${id}`] ?? ''"
+                                                            @update:rule="(words) => keepTyping(session, `avoid:${id}`, words === '' ? null : words)"
                                                             @update:open="(open) => (metaOpen = open)"
                                                             @update:roles="(roles) => drafts.edit(id, {roles: [...roles]})"
                                                             @update:target="(target) => drafts.edit(id, {target})"
@@ -707,13 +805,14 @@ const headAt = computed(() => {
                                                             :spotlight="spotlight"
                                                             @toggle="toggle"
                                                             @action="onAction"
+                                                            @typing="writes.typeEdit"
                                                             @save="writes.saveText"
                                                             @cancel-edit="writes.stopEdit"
                                                             @reorder="writes.reorder"
                                                             @open-person="openPerson"
                                                             @open-mark="openMark"
                                                             @update:adding="writes.typeNew"
-                                                            @add="writes.addNew"
+                                                            @add="addNew"
                                                         />
                                                         <ChapterDraftLeaf
                                                             v-else
@@ -726,6 +825,7 @@ const headAt = computed(() => {
                                                             @leave="(caret) => drafts.keepCaret(id, caret)"
                                                             @update:model-value="(words) => drafts.edit(id, {text: words})"
                                                             @blur="drafts.flush(id)"
+                                                            @save="drafts.flush(id)"
                                                             @open-name="openName"
                                                         />
                                                     </template>
@@ -751,6 +851,23 @@ const headAt = computed(() => {
                                 </Transition>
                             </div>
                         </Transition>
+                        <Transition name="cp-swap">
+                            <div v-show="shown === 'outline'" class="ccv-pane">
+                                <section v-if="visited.has('outline')" class="ccv-sheet cp-card" data-cheat-outline-sheet>
+                                    <ChapterSheetHead v-bind="headProps" :count="outlineCount" @pick="pickChapter" />
+                                    <div ref="outlineLeaves" class="ccv-leaves" :class="{'cp-held': stale}" :inert="stale" :style="swapStyle(paneSwap)">
+                                        <Transition name="cp-swap">
+                                            <div :key="paneKey(outlineView)" class="ccv-leaf">
+                                                <ChapterOutlinePane v-if="outlineView.data !== null && outlineView.data.groups.length > 0" :outline="outlineView.data" :name-of="(id) => outlineView.data?.names[id]?.name ?? entryName(id)" :people="people" :items="outlineView.items" :avoid="outlineView.avoid" :lit="lit" :chapter-no="chapterNo" :chapter-label="chapterTight" @open-beat="openBeat" />
+                                                <p v-else-if="outlineView.data !== null" class="cp-blank" data-cheat-outline-empty>{{ text("cheat.outline.empty") }}</p>
+                                                <p v-else-if="outlineReads.phase.value === 'failed'" class="cp-blank" role="status">{{ text("cheat.readFailed") }}</p>
+                                                <div v-else class="ccv-lines" role="status" aria-busy="true"><span class="sr-only">{{ text("page.loading") }}</span></div>
+                                            </div>
+                                        </Transition>
+                                    </div>
+                                </section>
+                            </div>
+                        </Transition>
                         <!-- 第一次去才挂上。写在里层：`v-if` 与 `v-show` 同在一个元素上时 Vue 会把进出各放两遍。 -->
                         <Transition name="cp-swap">
                             <div v-show="shown === 'people'" class="ccv-pane" :class="{'cp-held': stale}" :inert="stale" :style="swapStyle(paneSwap)">
@@ -765,11 +882,12 @@ const headAt = computed(() => {
                             <div v-show="shown === 'seeds'" class="ccv-pane" :class="{'cp-held': stale}" :inert="stale" :style="swapStyle(paneSwap)">
                                 <template v-if="visited.has('seeds')">
                                     <Transition name="cp-swap">
-                                        <ChapterSeedsPane :key="paneKey(seedsView)" :data="seedsView.data" :phase="seeds.phase.value" :decisions="seedsView.decisions" :wants="seedsView.wants" :save-wants="(words) => instruct({readerChange: words})" :blocked="readonlyReason" :chapter-no="chapterNo" :here="seedsView.chapter" @open-ledger="props.onOpenLedger()" @open-decisions="props.onOpenDecisions()" />
+                                        <ChapterSeedsPane :key="paneKey(seedsView)" :data="seedsView.data" :phase="seeds.phase.value" :decisions="seedsView.decisions" :wants="seedsView.wants" :save-wants="(words) => instruct({readerChange: words})" :typed="session.typing.value[`wants:${seedsView.chapter}`] ?? null" @update:typed="(words) => keepTyping(session, `wants:${seedsView.chapter}`, words)" :blocked="readonlyReason" :chapter-no="chapterNo" @open-ledger="props.onOpenLedger()" @open-decisions="props.onOpenDecisions()" :chapter-title="chapterFull" />
                                     </Transition>
                                 </template>
                             </div>
                         </Transition>
+                        <Transition :css="false" v-bind="ROW_MOTION"><ChapterFirstGuide v-if="guided" :at="guideAt" @go="(to) => (to === 'draft' ? writeDraft() : noteFirst())" /></Transition>
                     </div>
                 </div>
                 <OverlayScrollbar :target="scroller" />
@@ -779,22 +897,20 @@ const headAt = computed(() => {
                 <div v-if="!detached && slot !== null && slot.theirs !== null" class="ccv-clash nb-ui-expand"><ChapterDraftClash :mine="slot.draft" :theirs="slot.theirs" @keep="(choice) => drafts.resolve(chapter!.id, choice)" /></div>
             </Transition>
 
-            <footer class="cp-dock">
-                <Transition name="cp-fade">
-                    <div v-if="pane === 'write'" :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
-                        <template v-if="reply !== null"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.canUndo" type="button" class="cp-dock__act nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? undefined" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
-                        <ChapterDraftDock v-else-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" />
-                        <span v-else class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
-                    </div>
-                    <div v-else key="links" class="cp-dock__line" data-cheat-footer>
-                        <button v-if="props.follow === null" type="button" class="cp-dock__go nb-ui-focus-ring" data-cheat-split-arrange @click="props.onOpenArrangeSplit(chapterId ?? undefined)"><span class="i-lucide-columns-3" aria-hidden="true" />{{ text("cheat.splitArrange") }}</button>
+            <Transition name="nb-ui-expand">
+                <div v-if="docked" class="ccv-dock nb-ui-expand"><div>
+                    <footer class="cp-dock">
                         <Transition name="cp-fade">
-                            <button v-if="pane === 'people' && props.onOpenSecrets !== undefined" key="secrets" type="button" class="cp-dock__go nb-ui-focus-ring" data-end data-cheat-open-secrets @click="props.onOpenSecrets()"><span class="i-lucide-users" aria-hidden="true" />{{ text("cheat.stageOpenSecrets") }}</button>
-                            <button v-else-if="pane === 'seeds'" key="ledger" type="button" class="cp-dock__go nb-ui-focus-ring" data-end data-cheat-open-ledger @click="props.onOpenLedger()"><span class="i-lucide-flag" aria-hidden="true" />{{ text("cheat.ledger") }}</button>
+                            <div :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
+                                <template v-if="reply !== null"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
+                                <ChapterDraftDock v-else-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" />
+                                <span v-else class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
+                            </div>
                         </Transition>
-                    </div>
-                </Transition>
-            </footer>
+                        <Transition name="cp-fade"><button v-if="next !== null" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :data-cheat-next="next.id" @click="next.run()">{{ next.label }}</button></Transition>
+                    </footer>
+                </div></div>
+            </Transition>
 
             <!-- 编辑更多 -->
             <StoryBeatNetEdit
@@ -865,7 +981,7 @@ const headAt = computed(() => {
     height: 48px;
     flex: none;
     align-items: center;
-    padding: 0 8px 0 12px;
+    padding: 0 8px 0 10px;
 }
 
 .ccv-tabs {
@@ -877,16 +993,16 @@ const headAt = computed(() => {
     isolation: isolate;
 }
 
-/* 选中的浮纸左缘和下面的纸卡对齐，页签的字和卡里的字对齐。 */
+/* 选中的浮纸左缘和下面的纸卡对齐。 */
 .ccv-tab {
     position: relative;
     display: inline-flex;
-    height: 30px;
+    height: 32px;
     flex: none;
     align-items: center;
-    gap: 5px;
-    padding: 0 14px;
-    border-radius: var(--radius-control);
+    gap: 4px;
+    padding: 0 10px;
+    border-radius: 9px;
     color: var(--text-secondary);
     font-size: 13px;
     /* 加粗占位那层会裁掉溢出，行高给够，字的底边才不被削掉。 */
@@ -918,6 +1034,11 @@ const headAt = computed(() => {
     height: 5px;
     border-radius: 50%;
     background: var(--status-warning);
+}
+
+/* 细纲跟着节拍变了，不是要处理的事。 */
+.ccv-tab__dot[data-kind="outline"] {
+    background: var(--accent-main);
 }
 
 .ccv-head > :deep(.ccv-more) {
@@ -981,7 +1102,7 @@ const headAt = computed(() => {
 .ccv-content {
     position: relative;
     min-height: 100%;
-    padding: 8px 12px 18px;
+    padding: 12px 10px 24px;
     /* 旧的那页比新的长：多出来的不撑出滚动条。横向放开，纸边与投影不被切。 */
     overflow-y: clip;
 }
@@ -993,63 +1114,29 @@ const headAt = computed(() => {
 
 .ccv-content > .cp-swap-leave-active {
     position: absolute;
-    top: calc(8px - var(--cp-scrolled, 0) * 1px);
-    right: 12px;
-    left: 12px;
+    top: calc(12px - var(--cp-scrolled, 0) * 1px);
+    right: 10px;
+    left: 10px;
 }
 
 .ccv-first {
     position: relative;
     flex: 1;
-    padding: 8px 12px;
+    padding: 12px 10px;
 }
 
 .ccv-leaves {
     position: relative;
 }
 
-.ccv-clash {
+.ccv-clash,
+.ccv-dock {
     flex: none;
 }
 
-/* ── 纸卡：条目与草稿是它的两面，另一面在边上露出一条纸边 ── */
-.ccv-spread {
+/* ── 两张叠着的纸：后面那张从上边露出一截（`ChapterSheetBack.vue`），前面这张压着它 ── */
+.ccv-stack {
     position: relative;
-}
-
-.ccv-peek {
-    position: absolute;
-    z-index: 1;
-    top: 10px;
-    bottom: 10px;
-    width: 12px;
-    outline: 1px solid transparent;
-    background: var(--bg-panel);
-    box-shadow: var(--elevation-paper);
-    transition: transform var(--motion-move) var(--ease-layout), outline-color var(--motion-base);
-}
-
-.ccv-peek--right {
-    right: -5px;
-    border-radius: 0 10px 10px 0;
-    background: var(--bg-subtle);
-}
-
-.ccv-peek:hover {
-    outline-color: color-mix(in srgb, var(--accent-main) 38%, transparent);
-}
-
-.ccv-peek--right:hover {
-    transform: translateX(2px);
-}
-
-.ccv-peek--left {
-    left: -5px;
-    border-radius: 10px 0 0 10px;
-}
-
-.ccv-peek--left:hover {
-    transform: translateX(-2px);
 }
 
 .ccv-sheet {
@@ -1057,135 +1144,24 @@ const headAt = computed(() => {
     z-index: 2;
 }
 
-.ccv-sheet__head {
-    display: flex;
-    height: 44px;
-    align-items: center;
-    gap: 6px;
-    padding: 0 8px 0 14px;
+/* 压着后面那张时，上边多一道落在它上面的影子。 */
+.ccv-sheet[data-stacked] {
+    box-shadow: 0 -2px 6px -2px color-mix(in srgb, var(--shadow-color) 11%, transparent), var(--elevation-paper);
 }
 
-.ccv-sheet__head > :deep(.ccv-pick) {
-    min-width: 0;
-    flex: 0 1 auto;
+:root[data-nb-appearance="dark"] .ccv-sheet[data-stacked] {
+    box-shadow: 0 -3px 10px -2px color-mix(in srgb, black 46%, transparent), var(--elevation-paper);
 }
 
-.ccv-pick__button {
-    display: inline-flex;
-    max-width: 100%;
-    height: 32px;
-    align-items: center;
-    gap: 5px;
-    margin-inline-start: -6px;
-    padding: 0 5px 0 6px;
-    border-radius: 8px;
-    transition: background-color var(--motion-fast);
+/* 细纲还没读到：几行空的，和真的在同一处起。 */
+.ccv-lines {
+    height: 148px;
+    margin: 12px 14px 16px;
+    background: repeating-linear-gradient(to bottom, var(--cp-wash) 0 8px, transparent 8px 28px);
+    border-radius: 4px;
 }
 
-.ccv-pick__button:hover,
-.ccv-pick__button[data-state="open"] {
-    background: var(--cp-press);
-}
-
-.ccv-pick__name {
-    position: relative;
-    display: inline-flex;
-    min-width: 0;
-    align-items: baseline;
-    margin: 0;
-    font: 600 17px/1 var(--cp-serif);
-}
-
-.ccv-pick__words {
-    display: inline-flex;
-    min-width: 0;
-    align-items: baseline;
-    gap: 6px;
-}
-
-.ccv-pick__words.cp-swap-leave-active {
-    top: auto;
-    right: auto;
-}
-
-.ccv-pick__no {
-    flex: none;
-    color: var(--text-secondary);
-    font: 500 13px/1 var(--cp-serif);
-    font-variant-numeric: tabular-nums;
-}
-
-/* 行高 1 时下伸的笔画会被省略号那层裁掉，上下各让一点。 */
-.ccv-pick__title {
-    min-width: 0;
-    margin-block: -4px;
-    padding-block: 4px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.ccv-pick__line {
-    max-width: 132px;
-    flex: 0 1 auto;
-    padding: 0 6px;
-    border-radius: 6px;
-    background: var(--cp-wash);
-    color: var(--text-secondary);
-    font: 500 13px/20px var(--font-ui);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.ccv-pick__button > .i-lucide-chevron-down {
-    width: 13px;
-    height: 13px;
-    flex: none;
-    margin-inline-start: -1px;
-    color: var(--text-secondary);
-}
-
-.ccv-turn {
-    position: relative;
-    display: inline-flex;
-    height: 26px;
-    flex: none;
-    align-items: center;
-    justify-content: flex-end;
-    margin-inline-start: auto;
-    padding: 0 8px;
-    border-radius: 7px;
-    color: var(--text-secondary);
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-    white-space: nowrap;
-    transition: background-color var(--motion-fast), color var(--motion-fast);
-}
-
-.ccv-turn:hover {
-    background: var(--cp-wash);
-    color: var(--text-main);
-}
-
-.ccv-turn__face {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-}
-
-.ccv-turn__face > [class^="i-"] {
-    width: 12.5px;
-    height: 12.5px;
-    color: var(--text-muted);
-}
-
-.ccv-turn:hover .ccv-turn__face > [class^="i-"] {
-    color: var(--text-main);
-}
-
-/* ── 收起前核对 ── */
+/* ── 移出前核对 ── */
 .ccv-aside {
     display: flex;
     flex-direction: column;
@@ -1255,8 +1231,9 @@ const headAt = computed(() => {
 }
 
 @container chapter-plot (max-width: 336px) {
-    .ccv-turn__verb {
-        display: none;
+    .ccv-tab {
+        padding: 0 8px;
+        font-size: 12.5px;
     }
 }
 </style>

@@ -1,5 +1,5 @@
 /**
- * “本章剧情”三页各零件的运行期属性：条目、名册与读取结果是产品自己的代码从《星瑕》第 87 章的样本算的，带 `Map` 与函数，写不成场景的
+ * “本章剧情”四页各零件的运行期属性：条目、名册与读取结果是产品自己的代码从《星瑕》第 87 章的样本算的，带 `Map` 与函数，写不成场景的
  * JSON 输入。场景只登记能在 Lab 里改的那些。
  */
 import {EMPTY_CHAPTER_DRAFT} from "../../shared/chapter-draft";
@@ -13,7 +13,7 @@ import type {PeopleReads, SeedReads} from "../beats/chapter-plot-reads";
 import {patchLook} from "../beats/item-patch";
 import type {PatchLook} from "../beats/item-patch";
 import type {PlotText} from "../text";
-import {ABOUT, CHANGES, knowingOf, LEDGER, PEOPLE, SECRETS, XINGXIA_CHAPTER} from "./xingxia-sample";
+import {ABOUT, CHANGES, knowingOf, LEDGER, OUTLINE, PEOPLE, SECRETS, XINGXIA_CHAPTER} from "./xingxia-sample";
 
 const names: Readonly<Record<string, string>> = {...PEOPLE, ...Object.fromEntries([...SECRETS, ...LEDGER].map((item) => [item.id, item.name]))};
 const seals = sealsOf(Object.entries(PEOPLE).map(([id, name]) => ({id, name})));
@@ -49,6 +49,11 @@ export const chapterPlotParts = {
     row: (text: PlotText) => ({...base, item: ITEMS[2]!, patches: patches(text).get("x-bottle")!, chapterLabel: (chapter: string) => `第${chapter}章`, menu: [{id: "edit", label: "改这句"}, {id: "next", label: "挪到下一章"}]}),
     list: (text: PlotText) => ({...base, items: ITEMS, patches: patches(text), quotes: new Map([["x-bottle", "小瓶滚下去，露出刻痕"]]), chapterLabel: (chapter: string) => `第${chapter}章`}),
     draft: () => base,
+    outline: (scene: string) => ({
+        people, items: ITEMS, outline: OUTLINE, avoid: ["父母的事先别说破"], lit: new Set(scene === "touched" ? ["x-bottle"] : []),
+        nameOf: (id: string) => names[id] ?? null, chapterNo: (chapter: string) => chapter, chapterLabel: (chapter: string) => `第${chapter}章`,
+    }),
+    head: () => ({chapterId: XINGXIA_CHAPTER, items: [{id: "previous", label: "上一章"}, {id: "next", label: "下一章"}]}),
     clash: () => {
         const mine: ChapterDraft = {...EMPTY_CHAPTER_DRAFT, text: "雨夜，星瑾自己上了旧钟楼，翻出那本旧账本。\n星瑕赶过去拦。"};
         return {mine, theirs: {...mine, text: mine.text.replace("自己上了", "跟着彗上了"), target: 3000}};
@@ -84,7 +89,7 @@ export const chapterPlotParts = {
     },
     seeds: (empty: boolean) => {
         const data: SeedReads = {seeds: empty ? {here: [], others: [], silent: []} : chapterSeeds(XINGXIA_CHAPTER, LEDGER, {}), decisions: [], guards: empty ? [] : [{key: "g", kind: "guard", title: "三年前东区汇款的来路", detail: "第 90 章以前不能说破"}]};
-        return {data, saveWants: () => Promise.resolve(null), chapterNo: (chapter: string) => chapter, here: XINGXIA_CHAPTER};
+        return {data, saveWants: () => Promise.resolve(null), chapterNo: (chapter: string) => chapter, chapterTitle: (chapter: string) => `第 ${chapter} 章`};
     },
 };
 

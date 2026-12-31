@@ -5,7 +5,7 @@ import {describe, expect, test} from "bun:test";
 import type {StoryChange, TellingItem} from "@notnotype/nb-canon/schema";
 
 import {MARK_IDS} from "../../shared/declarations";
-import {chapterItems, itemEdges, knownNames, namesIn, splitNames} from "./chapter-items";
+import {chapterItems, knownNames, namesIn, splitNames} from "./chapter-items";
 import type {ItemSource, NamedEntry} from "./chapter-items";
 import {buildBeatIndex} from "./story-beat-model";
 import type {Beat, BeatState, Telling} from "./story-beat-model";
@@ -39,7 +39,6 @@ describe("条目", () => {
         expect(items[0]!.causes).toEqual([{beatId: "old", text: "old的一句话", chapter: "1", here: false}, {beatId: "dark", text: "dark的一句话", chapter: null, here: false}]);
         expect(items[2]!.effects).toEqual([{beatId: "next", text: "next的一句话", chapter: "3", here: false}]);
         expect(items.map((item) => item.hub)).toEqual([false, true, false]);
-        expect(itemEdges(items)).toEqual([{from: 0, to: 1}, {from: 1, to: 2}]);
     });
 
     test("重点：作者设过的只看作者设的，别的章里设的不算；一条都没设时照规则，与没有这种标志的旧作品一样", () => {

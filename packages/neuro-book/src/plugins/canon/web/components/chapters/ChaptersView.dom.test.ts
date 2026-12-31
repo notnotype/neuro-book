@@ -505,11 +505,11 @@ describe("ChaptersView", () => {
 });
 
 describe("拍点", () => {
-    it("圆环旁写还差几拍，都写完了另有说法，读屏名是写了几拍、共几拍；没有拍的章只有字数", () => {
+    it("圆环旁写几条未写，都写完了另有说法，读屏名是写了几拍、共几拍；没有拍的章只有字数", () => {
         const done = {beats: 2, written: 2, line: "", list: beats["2"].list.map((beat) => ({...beat, written: true}))};
         const {row} = view({active: "1", digests: {"1": beats["1"], "2": {...done, beats: done.list.length, written: done.list.length}}});
         const mark = (id: string) => row(`chapter:${id}`).find("[data-chapter-beats-mark]");
-        expect([mark("1").text(), mark("2").text()]).toEqual(["还差 3 条", "节拍都写了"]);
+        expect([mark("1").text(), mark("2").text()]).toEqual(["3 条未写", "节拍都写了"]);
         expect(mark("1").attributes("aria-label")).toBe("第1回的节拍，已写 1 条，共 4 条");
         expect(mark("3").exists()).toBe(false);
         expect(row("chapter:3").findAll("[data-chapter-words]")).toHaveLength(1);
@@ -541,13 +541,13 @@ describe("拍点", () => {
         expect(row("chapter:2").attributes("data-look")).toBeUndefined();
     });
 
-    it("展开就是全部拍，没有展开全部这类开关；只给了拍数的来源写得出还差几拍、没有可点的清单", async () => {
+    it("展开就是全部拍，没有展开全部这类开关；只给了拍数的来源写得出几条未写、没有可点的清单", async () => {
         const many = {beats: 13, written: 13, line: "", list: Array.from({length: 13}, (_, at) => ({id: String(at), text: `拍${String(at)}`, written: true}))};
         const {wrapper, row} = view({active: "1", digests: {"1": many}});
         expect(row("chapter:1").findAll("[data-chapter-beat]")).toHaveLength(13);
         expect(row("chapter:1").findAll("button").map((button) => button.text()).filter((label) => /展开全部|前面|收成/u.test(label))).toEqual([]);
         await wrapper.setProps({digests: {"1": {beats: 3, written: 2, line: "甲；乙"}}});
-        expect(row("chapter:1").get("[data-chapter-beats-mark]").text()).toBe("还差 1 条");
+        expect(row("chapter:1").get("[data-chapter-beats-mark]").text()).toBe("1 条未写");
         expect(row("chapter:1").find("[data-chapter-beats-toggle]").exists()).toBe(false);
     });
 

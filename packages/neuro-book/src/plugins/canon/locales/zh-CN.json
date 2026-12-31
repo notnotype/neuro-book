@@ -86,7 +86,7 @@
         "volumeStats": "{{chapters}} · {{words}}",
         "shortScale": "10000",
         "wordsShort": "{{value}}万字",
-        "beatsLeft_other": "还差 {{count}} 条",
+        "beatsLeft_other": "{{count}} 条未写",
         "beatsDone": "节拍都写了",
         "outlineOnly": "细纲",
         "blank": "未写",

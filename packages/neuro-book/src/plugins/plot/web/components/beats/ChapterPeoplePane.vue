@@ -4,7 +4,6 @@ import {computed, ref, useTemplateRef, watch} from "vue";
 
 import {DropdownMenu} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
-import {useActiveSlide, useHoverSlide} from "@notnotype/nb-ui/composables";
 
 import {knowingMatrix, MATRIX_PEOPLE_MAX, personCard, relationsAmong, UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {CardGoalStatus, MatrixDegree, PlotPerson} from "../../beats/chapter-people";
@@ -106,10 +105,6 @@ const actorItems = computed<DropdownMenuItemData[]>(() => [
     {id: "sep", label: "", separator: true},
     ...(props.data?.candidates ?? []).map((item): DropdownMenuItemData => ({id: `p:${item.id}`, type: "radio", group: "actor", label: item.name, checked: item.id === props.actor})),
 ]);
-const actors = useTemplateRef<HTMLElement>("actors");
-const actorHover = useTemplateRef<HTMLElement>("actorHover");
-useActiveSlide({active: () => props.actor, marker: () => actors.value?.querySelector<HTMLElement>("[data-cheat-actor-plate]") ?? null, sameRow: true});
-useHoverSlide({group: () => actors.value, block: () => actorHover.value, items: ".cpp-actor"});
 const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null : id.slice(2));
 </script>
 
@@ -118,11 +113,15 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
         <p v-if="props.data === null && props.phase === 'failed'" class="cp-none cpp-wait" role="status">{{ text("cheat.readFailed") }}</p>
         <div v-else-if="props.data === null" class="cp-wait cp-stack" role="status" aria-busy="true"><span class="sr-only">{{ text("page.loading") }}</span><div class="cp-card" aria-hidden="true" /><div class="cp-card" aria-hidden="true" /></div>
 
-        <!-- 一个在场的都没有：不画图，列全书主要人物 -->
+        <!-- 一个在场的都没有：不画图，列全书主要人物；连主要人物都没有时只有一句话 -->
         <template v-else-if="props.present.length === 0 && props.actor === null">
-            <div class="cpp-list cp-card">
-                <h3 class="cp-head"><span>{{ text("cheat.mainPeople") }}</span><span v-if="props.data.main.length > 0" class="cp-head__count">{{ props.data.main.length }}</span></h3>
-                <p class="cpp-list__note" data-cheat-no-present>{{ text(props.data.main.length === 0 ? "cheat.noPeople" : "cheat.noPresent") }}</p>
+            <section v-if="props.data.main.length === 0" class="cp-card" data-cheat-no-present>
+                <h3 class="cp-head">{{ text("cheat.peopleEmptyTitle") }}</h3>
+                <p class="cp-blank">{{ text("cheat.peopleEmpty") }}</p>
+            </section>
+            <div v-else class="cpp-list cp-card">
+                <h3 class="cp-head"><span>{{ text("cheat.mainPeople") }}</span><span class="cp-head__count">{{ props.data.main.length }}</span></h3>
+                <p class="cpp-list__note" data-cheat-no-present>{{ text("cheat.noPresent") }}</p>
                 <button v-for="id in props.data.main" :key="id" type="button" class="cpp-list__row nb-ui-focus-ring-inset" :data-cheat-main-person="id" @click="emit('open-entry', id)">
                     <span class="cp-seal cpp-list__seal" :style="hueOf(id)" aria-hidden="true">{{ personOf(id).seal }}</span><span class="cpp-list__name">{{ personOf(id).name }}</span><span class="cpp-list__aim">{{ props.data.aims.get(id) ?? "" }}</span><span class="cpp-list__go">{{ text("cheat.openEntry") }}</span>
                 </button>
@@ -131,12 +130,12 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 
         <template v-else>
             <section v-if="drawn.length > 1" class="cpp-map cp-card" data-cheat-relations>
-                <h3 class="cp-head"><span>{{ text("cheat.relations") }}</span><span class="cp-head__count">{{ text("cheat.peopleCount", {count: drawn.length}) }}</span><button v-if="props.wholeBook || props.data.main.length > 0" type="button" class="cp-head__act nb-ui-focus-ring" data-cheat-whole-book :aria-pressed="props.wholeBook" @click="emit('update:wholeBook', !props.wholeBook)">{{ text(props.wholeBook ? "cheat.onlyChapter" : "cheat.wholeBook") }}</button></h3>
+                <h3 class="cp-head"><span>{{ text("cheat.relations") }}</span><span class="cp-head__count">{{ text("cheat.peopleCount", {count: drawn.length}) }}</span><button v-if="props.wholeBook || props.data.main.length > 0" type="button" class="cp-head__act cp-hit nb-ui-focus-ring" data-cheat-whole-book :aria-pressed="props.wholeBook" @click="emit('update:wholeBook', !props.wholeBook)">{{ text(props.wholeBook ? "cheat.onlyChapter" : "cheat.wholeBook") }}</button></h3>
                 <div class="cpp-map__draw"><div ref="mapInner" class="cpp-swap"><Transition name="cp-swap"><div :key="drawnKey" class="cpp-map__sheet"><RelationMap :people="drawn.map(personOf)" :relations="relations" :person="props.actor" :pair="pair" @person="(id) => emit('update:actor', props.actor === id ? null : id)" @pair="togglePair" /></div></Transition></div></div>
                 <Transition name="nb-ui-expand">
                     <div v-if="pair !== null" class="nb-ui-expand"><div>
                         <div class="cpp-pair" data-cheat-pair>
-                            <p class="cpp-pair__head"><span>{{ text("cheat.pair", {a: personOf(pair.a).name, b: personOf(pair.b).name}) }}</span><span v-if="pairRelations.some((item) => item.conflict)" class="cpp-clash">{{ text("cheat.clash") }}</span><button type="button" class="nb-ui-focus-ring" :aria-label="text('cheat.close')" :title="text('cheat.close')" @click="pair = null"><span class="i-lucide-x" aria-hidden="true" /></button></p>
+                            <p class="cpp-pair__head"><span>{{ text("cheat.pair", {a: personOf(pair.a).name, b: personOf(pair.b).name}) }}</span><span v-if="pairRelations.some((item) => item.conflict)" class="cpp-clash">{{ text("cheat.clash") }}</span><button type="button" class="cp-hit nb-ui-focus-ring" :aria-label="text('cheat.close')" :title="text('cheat.close')" @click="pair = null"><span class="i-lucide-x" aria-hidden="true" /></button></p>
                             <p v-for="item in pairRelations" :key="`${item.from}>${item.to}`" class="cpp-pair__line"><b>{{ personOf(item.from).name }} → {{ personOf(item.to).name }}</b>{{ [item.address === null ? null : text("cheat.calls", {address: item.address}), item.relation, item.attitude, item.note].filter((part) => part !== null).join(text("fmt.dot")) }}</p>
                         </div>
                     </div></div>
@@ -167,26 +166,24 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
                 <p class="cpp-legend"><span v-for="degree in LEGEND" :key="degree"><i class="cpp-dot" :data-degree="degree" aria-hidden="true" />{{ text(DEGREE[degree]) }}</span></p>
             </section>
 
-            <div ref="actors" class="cpp-actors" role="group" :aria-label="text('hub.actor.label')">
-                <button type="button" class="cpp-actor nb-ui-focus-ring" :aria-pressed="props.actor === null" data-cheat-actor="" @click="emit('update:actor', null)"><span v-if="props.actor === null" class="cpp-actor__plate nb-ui-plate" aria-hidden="true" data-cheat-actor-plate />{{ text("cheat.presentCount", {count: props.present.length}) }}</button>
-                <button v-for="id in props.present" :key="id" type="button" class="cpp-actor nb-ui-focus-ring" :style="hueOf(id)" :aria-pressed="props.actor === id" :data-cheat-actor="id" @click="emit('update:actor', id)"><span v-if="props.actor === id" class="cpp-actor__plate nb-ui-plate" aria-hidden="true" data-cheat-actor-plate /><i aria-hidden="true" />{{ personOf(id).name }}</button>
-                <DropdownMenu root-class="cpp-actors__more" :items="actorItems" align="end" @select="pick">
-                    <button type="button" class="cpp-actor nb-ui-focus-ring" data-cheat-actor-menu><span v-if="elsewhere !== null" class="cpp-actor__plate nb-ui-plate" aria-hidden="true" data-cheat-actor-plate />{{ elsewhere ?? text("cheat.everyoneElse") }}<span class="i-lucide-chevron-down" aria-hidden="true" /></button>
-                </DropdownMenu>
-                <span ref="actorHover" class="nb-ui-hover-slide" aria-hidden="true" />
-            </div>
-
-            <TransitionGroup :css="false" v-bind="ROW_MOTION">
-                <section v-for="card in cards" :key="card.id" class="cpp-card cp-card" :data-cheat-person-card="card.id">
-                    <h4 class="cpp-card__head"><span class="cp-seal cpp-card__seal" :style="hueOf(card.id)" aria-hidden="true">{{ personOf(card.id).seal }}</span><b>{{ personOf(card.id).name }}</b><button type="button" class="cpp-card__go nb-ui-focus-ring" @click="emit('open-entry', card.id)"><span class="i-lucide-external-link" aria-hidden="true" />{{ text("cheat.openEntry") }}</button></h4>
-                    <ul v-if="card.goals.length > 0" class="cpp-goals">
-                        <li v-for="goal in card.goals" :key="goal.id" :data-status="goal.status" data-cheat-goal><i aria-hidden="true" /><span class="cpp-goals__name">{{ goal.name }}</span><span class="cpp-goals__tag" :data-clash="goal.conflictWith === null ? undefined : ''">{{ goal.conflictWith === null ? text(GOAL[goal.status]) : text("cheat.clashWith", {name: goal.conflictWith}) }}</span></li>
-                    </ul>
-                    <p v-else class="cp-none">{{ text("cheat.noGoals") }}</p>
-                    <p v-for="mistake in card.mistakes" :key="mistake.point" class="cpp-belief" data-cheat-misbelief>{{ text("cheat.mistaken", {belief: mistake.belief}) }}</p>
-                    <button v-if="props.itemsOf(card.id) > 0" type="button" class="cpp-card__items nb-ui-focus-ring" data-cheat-his-items @click="emit('show-items', card.id)">{{ text("cheat.hisItems", {count: props.itemsOf(card.id)}) }}<span class="i-lucide-arrow-right" aria-hidden="true" /></button>
-                </section>
-            </TransitionGroup>
+            <section class="cp-card" data-cheat-people-cards>
+                <h3 class="cp-head"><span>{{ text(elsewhere === null ? "cheat.peoplePresent" : "cheat.tabPeople") }}</span><span v-if="elsewhere === null" class="cp-head__count">{{ props.present.length }}</span>
+                    <DropdownMenu root-class="cpp-pick" :items="actorItems" align="end" @select="pick">
+                        <button type="button" class="cp-head__act cp-hit cpp-pick__on nb-ui-focus-ring" :aria-label="text('hub.actor.label')" data-cheat-actor-menu>{{ props.actor === null ? text("cheat.everyoneElse") : personOf(props.actor).name }}<span class="i-lucide-chevron-down" aria-hidden="true" /></button>
+                    </DropdownMenu>
+                </h3>
+                <div class="cpp-cards"><TransitionGroup :css="false" v-bind="ROW_MOTION">
+                    <section v-for="card in cards" :key="card.id" class="cpp-card" :data-cheat-person-card="card.id">
+                        <h4 class="cpp-card__head"><span class="cp-seal cpp-card__seal" :style="hueOf(card.id)" aria-hidden="true">{{ personOf(card.id).seal }}</span><b>{{ personOf(card.id).name }}</b><button type="button" class="cpp-card__go cp-hit nb-ui-focus-ring" @click="emit('open-entry', card.id)">{{ text("cheat.openEntry") }}</button></h4>
+                        <ul v-if="card.goals.length > 0" class="cpp-goals">
+                            <li v-for="goal in card.goals" :key="goal.id" :data-status="goal.conflictWith === null ? goal.status : 'blocked'" data-cheat-goal><i aria-hidden="true" /><span class="cpp-goals__name">{{ goal.name }}</span><span class="cpp-goals__tag" :data-clash="goal.conflictWith === null ? undefined : ''">{{ goal.conflictWith === null ? text(GOAL[goal.status]) : text("cheat.clashWith", {name: goal.conflictWith}) }}</span></li>
+                        </ul>
+                        <p v-else class="cp-none">{{ text("cheat.noGoals") }}</p>
+                        <p v-for="mistake in card.mistakes" :key="mistake.point" class="cpp-belief" data-cheat-misbelief>{{ text("cheat.mistaken", {belief: mistake.belief}) }}</p>
+                        <button v-if="props.itemsOf(card.id) > 0" type="button" class="cpp-card__items cp-hit nb-ui-focus-ring" data-cheat-his-items @click="emit('show-items', card.id)">{{ text("cheat.hisItems", {count: props.itemsOf(card.id)}) }}<span class="i-lucide-arrow-right" aria-hidden="true" /></button>
+                    </section>
+                </TransitionGroup></div>
+            </section>
         </template>
     </div>
 </template>
@@ -296,7 +293,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 }
 
 .cpp-matrix :is(th, td):first-child {
-    padding-inline-start: 14px;
+    padding-inline-start: 12px;
     text-align: start;
 }
 
@@ -336,7 +333,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 }
 
 .cpp-matrix__detail {
-    padding: 0 14px 7px;
+    padding: 0 12px 7px;
 }
 
 .cpp-matrix__open {
@@ -351,19 +348,19 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 }
 
 .cpp-matrix__rest {
-    padding: 5px 14px;
+    padding: 5px 12px;
     border-top: 1px solid var(--cp-line);
     color: var(--text-muted);
     font-size: 11.5px;
 }
 
-/* 程度的记号：满圆知道、半圆怀疑、不等号误信、斜杠忘了、空圆不知道。 */
+/* 程度的记号：满圆知道、半圆怀疑、叉误信、斜杠忘了、空圆不知道。 */
 .cpp-dot {
     position: relative;
     display: inline-block;
     width: 10px;
     height: 10px;
-    border: 1.5px solid var(--status-warning);
+    border: 1.5px solid color-mix(in srgb, var(--text-main) 32%, transparent);
     border-radius: 50%;
     vertical-align: -1px;
 }
@@ -379,18 +376,23 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 }
 
 .cpp-dot[data-degree="misbelieves"] {
-    background: linear-gradient(var(--status-warning), var(--status-warning)) 50% 2px / 5px 1.2px no-repeat, linear-gradient(var(--status-warning), var(--status-warning)) 50% 4.4px / 5px 1.2px no-repeat, color-mix(in srgb, var(--status-warning) 16%, transparent);
+    border-color: var(--status-warning);
 }
 
+.cpp-dot[data-degree="misbelieves"]::before,
 .cpp-dot:is([data-degree="misbelieves"], [data-degree="forgot"])::after {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 1.2px;
-    height: 7px;
+    width: 1.3px;
+    height: 6.5px;
     background: var(--status-warning);
     content: "";
-    transform: translate(-50%, -50%) rotate(25deg);
+    transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.cpp-dot[data-degree="misbelieves"]::before {
+    transform: translate(-50%, -50%) rotate(-45deg);
 }
 
 .cpp-dot[data-degree="forgot"] {
@@ -408,7 +410,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 10px;
-    padding: 7px 14px 8px;
+    padding: 7px 12px 8px;
     border-top: 1px solid var(--cp-line);
     color: var(--text-muted);
     font-size: 11px;
@@ -426,64 +428,38 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     margin-inline: 1.5px;
 }
 
-.cpp-actors {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px;
-    margin-block: 12px 10px;
-    isolation: isolate;
-}
-
-.cpp-actors :deep(.cpp-actors__more) {
+.cp-head :deep(.cpp-pick) {
     margin-inline-start: auto;
 }
 
-.cpp-actor {
-    position: relative;
+.cpp-pick__on {
     display: inline-flex;
-    max-width: 100%;
-    height: 26px;
     align-items: center;
-    gap: 5px;
-    padding: 0 10px;
-    border-radius: var(--radius-control);
-    color: var(--text-secondary);
-    font-size: 12px;
-    white-space: nowrap;
-    transition: color var(--motion-fast);
+    gap: 2px;
 }
 
-.cpp-actor:hover {
-    color: var(--text-main);
+.cpp-pick__on > span {
+    width: 11px;
+    height: 11px;
 }
 
-.cpp-actor[aria-pressed="true"] {
-    color: var(--text-main);
-}
-
-.cpp-actor__plate {
-    position: absolute;
-    z-index: -1;
-    border-width: var(--border-w, 1px);
-    border-style: solid;
-    border-radius: inherit;
-    inset: 0;
-}
-
-.cpp-actor i {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--cp-person);
+.cpp-cards {
+    padding: 0 12px 10px;
 }
 
 .cpp-card {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px 14px 12px;
+    gap: 6px;
+    padding-block: 8px;
+}
+
+.cpp-card:first-child {
+    padding-top: 2px;
+}
+
+.cpp-card + .cpp-card {
+    border-top: 1px solid var(--cp-line);
 }
 
 .cpp-card__head {
@@ -494,37 +470,27 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 }
 
 .cpp-card__seal {
-    width: 24px;
-    height: 24px;
-    font: 600 12px/1 var(--cp-serif);
+    width: 22px;
+    height: 22px;
+    font: 600 11.5px/1 var(--cp-serif);
 }
 
 .cpp-card__head b {
     min-width: 0;
-    font: 600 15px/1.3 var(--cp-serif);
+    font: 600 14.5px/1.2 var(--cp-serif);
 }
 
 .cpp-card__go {
-    display: inline-flex;
-    height: 24px;
     flex: none;
-    align-items: center;
-    gap: 4px;
-    margin-inline: auto -8px;
-    padding: 0 8px;
-    border-radius: 7px;
+    margin-inline-start: auto;
+    padding: 2px 6px;
+    border-radius: 6px;
     color: var(--accent-text);
-    font-size: 12px;
-    font-weight: 400;
+    font-size: 11.5px;
 }
 
 .cpp-card__go:hover {
     background: var(--accent-bg);
-}
-
-.cpp-card__go [class^="i-"] {
-    width: 11.5px;
-    height: 11.5px;
 }
 
 .cpp-goals {
@@ -543,8 +509,8 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     padding: 5px 8px;
     border-radius: 8px;
     background: var(--bg-subtle);
-    font-size: 12.5px;
-    line-height: 1.4;
+    font-size: 12px;
+    line-height: 1.5;
 }
 
 .cpp-goals li[data-status="blocked"] {
@@ -582,7 +548,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     border-radius: 5px;
     background: var(--bg-panel);
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 10.5px;
     white-space: nowrap;
 }
 
@@ -605,18 +571,16 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    margin: 0 0 0 -4px;
-    padding: 2px 4px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
+    width: max-content;
+    padding: 1px 0;
+    border-radius: 4px;
     color: var(--accent-text);
-    font-size: 11.5px;
-    cursor: pointer;
+    font-size: 12px;
 }
 
 .cpp-card__items:hover {
-    background: var(--cp-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .cpp-card__items [class^="i-"] {
@@ -630,7 +594,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 }
 
 .cpp-list__note {
-    padding: 2px 14px 9px;
+    padding: 2px 12px 9px;
     border-bottom: 1px solid var(--cp-line);
     color: var(--text-muted);
     font-size: 12px;
@@ -645,7 +609,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     width: 100%;
     align-items: center;
     gap: 8px;
-    padding: 8px 14px;
+    padding: 8px 12px;
     text-align: start;
     transition: background-color var(--motion-fast);
 }

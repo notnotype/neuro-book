@@ -22,13 +22,17 @@ import type ChapterDraftClash from "../components/beats/ChapterDraftClash.vue";
 import type ChapterDraftDock from "../components/beats/ChapterDraftDock.vue";
 import type ChapterDraftLeaf from "../components/beats/ChapterDraftLeaf.vue";
 import type ChapterDraftView from "../components/beats/ChapterDraftView.vue";
+import type ChapterFirstGuide from "../components/beats/ChapterFirstGuide.vue";
 import type ChapterItemList from "../components/beats/ChapterItemList.vue";
 import type ChapterItemRow from "../components/beats/ChapterItemRow.vue";
 import type ChapterLoop from "../components/beats/ChapterLoop.vue";
 import type ChapterLoopRow from "../components/beats/ChapterLoopRow.vue";
 import type ChapterMetaStrip from "../components/beats/ChapterMetaStrip.vue";
+import type ChapterOutlinePane from "../components/beats/ChapterOutlinePane.vue";
 import type ChapterPeoplePane from "../components/beats/ChapterPeoplePane.vue";
 import type ChapterSeedsPane from "../components/beats/ChapterSeedsPane.vue";
+import type ChapterSheetBack from "../components/beats/ChapterSheetBack.vue";
+import type ChapterSheetHead from "../components/beats/ChapterSheetHead.vue";
 import type RelationMap from "../components/beats/RelationMap.vue";
 import type StoryBeatArrange from "../components/beats/StoryBeatArrange.vue";
 import type StoryBeatArrangeCard from "../components/beats/StoryBeatArrangeCard.vue";
@@ -220,23 +224,62 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ArrangeIslandFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow" | "draftPlace" | "onOpenModels">>({
+    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow" | "draftPlace" | "firstChapter" | "onOpenModels">>({
         component: "ChapterCheatView",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
             {id: "writing", label: "写作景整景：目录、稿纸与本章剧情（《星瑕》第 87 章）"},
-            {id: "story", label: "第 87 章：条目"},
-            {id: "story-draft", label: "第 87 章：草稿"},
-            {id: "story-split", label: "第 87 章：草稿单独摆在下面"},
+            {id: "story", label: "第 87 章：节拍"},
+            {id: "story-draft", label: "第 87 章：粗纲"},
+            {id: "story-outline", label: "第 87 章：细纲"},
+            {id: "story-split", label: "第 87 章：粗纲单独摆在下面"},
             {id: "story-foreshadow", label: "第 87 章：伏笔"},
             {id: "story-people", label: "第 87 章：人物"},
-            {id: "sample", label: "第 1 章的条目，读不到草稿"},
+            {id: "first", label: "第一次写：空章与指引"},
+            {id: "sample", label: "第 1 章的节拍，读不到粗纲"},
             {id: "pick", label: "编辑的不是章：列前几章供选"},
             {id: "loading", label: "读取中"},
             {id: "failed", label: "读不出来，可以重试"},
             {id: "sample-english", label: "英文界面"},
         ],
         load: async () => (await import("./ChapterCheatViewFixture.vue")).default,
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterSheetHead, "chapterId" | "items">>({
+        component: "ChapterSheetHead",
+        scenes: [
+            {id: "titled", label: "有章名", input: {props: {no: "87", title: "雨夜钟楼与旧账本", fullTitle: "87 雨夜钟楼与旧账本", line: null, count: "4 条"}}},
+            {id: "line", label: "看着别的故事线，章名很长", input: {props: {no: "87", title: "雨夜钟楼与旧账本，以及没有署名的那封信", fullTitle: "87 雨夜钟楼与旧账本，以及没有署名的那封信", line: "重来的晚上", count: "4 条"}}},
+            {id: "untitled-english", label: "没起名，英文界面", input: {props: {no: null, title: "Chapter 88", fullTitle: "Chapter 88", line: null, count: null}}},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterSheetHead.vue")).default, (parts) => parts.head(), ["pick"]),
+    }),
+    defineLabFixture<typeof ChapterSheetBack>({
+        component: "ChapterSheetBack",
+        scenes: [
+            {id: "draft", label: "后面是粗纲", input: {props: {icon: "i-lucide-feather", label: "粗纲", preview: "雨夜，星瑾自己上了旧钟楼，翻出那本旧账本。星瑕赶过去拦，滤镜快撑不住了。", face: "draft", hint: "换到粗纲", from: 8}}},
+            {id: "items-english", label: "后面是节拍，英文界面", input: {props: {icon: "i-lucide-list", label: "Beats", preview: "4 beats · 2 written", face: "items", hint: "Bring beats to the front", from: 8}}},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterSheetBack.vue")).default, () => ({}), ["turn"]),
+    }),
+    defineLabFixture<typeof ChapterFirstGuide>({
+        component: "ChapterFirstGuide",
+        scenes: [
+            {id: "rough", label: "粗纲还空着", input: {props: {at: "rough"}}},
+            {id: "drafted", label: "粗纲写了字", input: {props: {at: "drafted"}}},
+            {id: "outline", label: "细纲页", input: {props: {at: "outline"}}},
+            {id: "people-english", label: "人物页，英文界面", input: {props: {at: "people"}}},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterFirstGuide.vue")).default, () => ({}), ["go"]),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterOutlinePane, "outline" | "nameOf" | "people" | "items" | "avoid" | "lit" | "chapterNo" | "chapterLabel">>({
+        component: "ChapterOutlinePane",
+        noInput: "细纲由服务从节拍算，场景用《星瑕》第 87 章的样本",
+        scenes: [
+            {id: "sample", label: "一场戏加没归场的一条"},
+            {id: "touched", label: "刚改过的一条亮着"},
+            {id: "sample-english", label: "英文界面"},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterOutlinePane.vue")).default, (parts, _, scene) => parts.outline(scene), ["open-beat"]),
     }),
     defineLabFixture<BeatPartOf<typeof ChapterItemRow, "item" | "names" | "people" | "patches" | "chapterLabel" | "menu">>({
         component: "ChapterItemRow",
@@ -251,7 +294,7 @@ export const beatFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof ChapterItemList, "items" | "names" | "people" | "patches" | "quotes" | "chapterLabel">>({
         component: "ChapterItemList",
         scenes: [
-            {id: "sample", label: "写了、没写、找不到了；左侧连着因果", input: {props: {expanded: null}, model: {adding: ""}}},
+            {id: "sample", label: "写了、没写、找不到了", input: {props: {expanded: null}, model: {adding: ""}}},
             {id: "expanded", label: "点开第二条", input: {props: {expanded: "x-filter"}, model: {adding: ""}}},
             {id: "spotlight", label: "只亮星瑕在场的几条", input: {props: {expanded: null, spotlight: "xia"}, model: {adding: ""}}},
             {id: "blocked", label: "不能改", input: {props: {expanded: null, blocked: "别的窗口正在改这个世界"}, model: {adding: ""}}},
@@ -331,12 +374,13 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => chapterPart((await import("../components/beats/ChapterPeoplePane.vue")).default, (parts, _, scene) => parts.people(scene === "two" || scene === "none" ? scene : "three"), ["open-entry", "show-items"]),
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterSeedsPane, "data" | "saveWants" | "chapterNo" | "here">>({
+    defineLabFixture<BeatPartOf<typeof ChapterSeedsPane, "data" | "saveWants" | "chapterNo" | "chapterTitle">>({
         component: "ChapterSeedsPane",
         scenes: [
-            {id: "sample", label: "有伏笔、久未提起与保密红线", input: {props: {phase: "ready", decisions: [], wants: "账本缺的那一页写着谁的名字"}}},
-            {id: "empty", label: "都没有", input: {props: {phase: "ready", decisions: [], wants: ""}}},
-            {id: "sample-english", label: "英文界面", input: {props: {phase: "ready", decisions: [], wants: ""}}},
+            {id: "sample", label: "有伏笔、久未提起与保密红线", input: {props: {phase: "ready", decisions: [], wants: "账本缺的那一页写着谁的名字"}, model: {typed: null}}},
+            {id: "empty", label: "都没有", input: {props: {phase: "ready", decisions: [], wants: ""}, model: {typed: null}}},
+            {id: "sample-english", label: "英文界面", input: {props: {phase: "ready", decisions: [], wants: ""}, model: {typed: null}}},
+            {id: "editing", label: "正在改读者惦记", input: {props: {phase: "ready", decisions: [], wants: "账本缺的那一页写着谁的名字"}, model: {typed: "账本缺的那一页"}}},
         ],
         load: async () => chapterPart((await import("../components/beats/ChapterSeedsPane.vue")).default, (parts, _, scene) => parts.seeds(scene === "empty"), ["open-ledger", "open-decisions"]),
     }),

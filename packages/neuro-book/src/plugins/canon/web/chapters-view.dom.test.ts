@@ -261,7 +261,7 @@ describe("章节视图", () => {
         expect(wrapper.find("[data-chapter-digest]").exists()).toBe(false);
         table.value = new Map([["1", {beats: 2, written: 0, line: "领钱"}]]);
         await nextTick();
-        expect(wrapper.get('[data-chapter="1"] [data-chapter-beats]').text()).toContain("还差 2 条");
+        expect(wrapper.get('[data-chapter="1"] [data-chapter-beats]').text()).toContain("2 条未写");
         await wrapper.get("[data-chapters-density]").trigger("click");
         [...document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((item) => item.textContent!.includes("摘要"))!.click();
         await waitUntil("换成展开全部摘要", () => wrapper.find("[data-chapter-digest]").exists());

@@ -81,7 +81,9 @@ import {createArrangeIsland} from "./beats/arrange-island";
 import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-address";
 import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterDraftsOf} from "./beats/chapter-draft-store";
+import {cheatSessionOf} from "./beats/chapter-cheat-session";
 import {chapterEditSource} from "./beats/chapter-edits";
+import {firstChapterOf, firstChapterStore, memoryFirstChapter} from "./beats/first-chapter-record";
 import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
 import {chapterBeatFilter} from "./beats/chapter-line";
 import {inlineChapterSource} from "./beats/inline-chapter";
@@ -415,7 +417,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             }
             const chapterEdits = await context.services.resolve(chapterEditsKey);
             if (chapterEdits.status === "resolved" && !context.signal.aborted) {
-                const release = chapterEdits.instance.register(chapterEditSource(beatsStore));
+                const release = chapterEdits.instance.register(chapterEditSource(beatsStore, (chapter) => (cheatSessionOf(client).fresh.value = chapter)));
                 context.signal.addEventListener("abort", release, {once: true});
             }
             const entryForeshadows = await context.services.resolve(entryForeshadowsKey);
@@ -467,6 +469,9 @@ export const plotBrowserPlugin: PluginDefinition = {
             const arrangeStrands = storage.status === "resolved" && diagnostics.status === "resolved" && boundProject.status === "resolved" && boundProject.instance.project !== null
                 ? arrangeStrandsOf(arrangeStrandsStore.create(context, {storage: storage.instance, diagnostics: diagnostics.instance}))
                 : memoryArrangeStrands();
+            const firstChapter = storage.status === "resolved" && diagnostics.status === "resolved"
+                ? firstChapterOf(firstChapterStore.create(context, {storage: storage.instance, diagnostics: diagnostics.instance}))
+                : memoryFirstChapter();
             const arrangeIsland = createArrangeIsland({
                 hosted: () => stateText(WORKBENCH_MODE_STATE) === "scene" && stateText(WORKBENCH_ACTIVE_SCENE_STATE) === ARRANGE_SCENE_ID,
                 visible: () => stateText(SCENE_AUX_VIEW_STATE) === CHAPTER_CHEAT_VIEW,
@@ -726,11 +731,12 @@ export const plotBrowserPlugin: PluginDefinition = {
                             };
                             return () => {
                                 const headSlots = viewHeadOf(props.context)?.slots.value ?? null;
-                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, draftPlace: draftPlace.value, ...actions});
+                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, draftPlace: draftPlace.value, firstChapter, ...actions});
                                 // 编排景：这个视图的位置是三页签的右岛，“本章剧情”是其中一页，跟着编排页当前的章。
                                 const page = arrangeIsland.page.value;
                                 return h(Island, {island: arrangeIsland, headSlots}, () => h(View, {
                                     ...actions,
+                                    firstChapter,
                                     follow: () => page?.chapter() ?? null,
                                     onOpenChapter: (chapter: string) => page?.goChapter(chapter),
                                     // 编排景里“在编排里看”就是换到那一章。
@@ -837,6 +843,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 client,
                                 beatsStore,
                                 activeDocument: followedChapterDocument,
+                                firstChapter,
                                 onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
                                 onOpenArrange: (chapterId: string) => openArrange(chapterId),
                                 onOpenArrangeSplit: (chapterId?: string) => void openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
