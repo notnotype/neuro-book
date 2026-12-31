@@ -125,14 +125,22 @@ const wires = shallowRef<readonly Wire[]>([]);
 /** 条目多过这么多时，隔着几条的连线只在展开其中一条时画：不然左边是一团。 */
 const LONG_LIST = 10;
 const edges = computed(() => itemEdges(props.items));
+/**
+ * 节点中心在列表里的位置，按排版算（`offset*`），不按画出来的盒子：换次序、换章时行带着位移动画，量画面会把半路上的位置记下来，而动画完了列表的
+ * 高没变，不会再量一次。列表自己是定位元素，往上加到它为止。
+ */
+function centerIn(root: HTMLElement, node: HTMLElement): {readonly x: number; readonly y: number} {
+    let [x, y] = [node.offsetWidth / 2, node.offsetHeight / 2];
+    for (let at: HTMLElement | null = node; at !== null && at !== root; at = (at.offsetParent ?? null) as HTMLElement | null) {
+        x += at.offsetLeft;
+        y += at.offsetTop;
+    }
+    return {x, y};
+}
 function measure(): void {
     const root = list.value;
     if (root === null) return;
-    const outer = root.getBoundingClientRect();
-    const points = [...root.querySelectorAll<HTMLElement>("[data-cheat-node]")].map((node) => {
-        const box = node.getBoundingClientRect();
-        return {x: box.left + box.width / 2 - outer.left, y: box.top + box.height / 2 - outer.top};
-    });
+    const points = [...root.querySelectorAll<HTMLElement>("[data-cheat-node]")].map((node) => centerIn(root, node));
     const open = props.expanded === null ? -1 : order.value.indexOf(props.expanded);
     let lane = 0;
     wires.value = edges.value.flatMap(({from, to}): Wire[] => {
