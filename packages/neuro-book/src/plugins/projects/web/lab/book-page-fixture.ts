@@ -9,7 +9,7 @@ import {createTestBookPageHost} from "./book-page-host";
 import type {TestBookPageHost} from "./book-page-host";
 
 /** 在调用方的 `setup` 里用：交回宿主与画外框的函数。 */
-export function useBookPageFrame(options: {readonly title: string; readonly sub?: string | null}): {readonly host: TestBookPageHost; readonly frame: (page: () => VNode) => VNode} {
+export function useBookPageFrame(options: {readonly title: string; readonly description?: string; readonly sub?: string | null}): {readonly host: TestBookPageHost; readonly frame: (page: () => VNode) => VNode} {
     const host = createTestBookPageHost(options);
     const bar = ref<HTMLElement | null>(null);
     onMounted(() => void nextTick(() => {

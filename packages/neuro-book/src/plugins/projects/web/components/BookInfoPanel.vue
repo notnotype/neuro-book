@@ -13,7 +13,7 @@ import {TITLEBAR_BOOK_SELECTOR} from "nbook/plugins/workbench/shared/contracts";
 
 import type {BookPageHost} from "../../shared/book-pages";
 import {projectCoverUrl} from "../../shared/cover";
-import {FILES_PAGE, INFO_PAGE, NEW_BOOK_PAGE, PACT_PAGE} from "../book-info";
+import {FILES_PAGE, INFO_PAGE, NEW_BOOK_PAGE} from "../book-info";
 import type {BookInfo, BookPageEntry} from "../book-info";
 import {playBookPull} from "../book-pull";
 import {useProjectsText} from "../text";
@@ -49,12 +49,11 @@ const contributed = (entry: BookPageEntry): RailItem => {
     const summary = entry.handle.implementation().summary?.() ?? null;
     return {id: entry.id, title: port.t(entry.declaration.title), icon: entry.declaration.icon, badge: summary?.badge ?? "", accent: summary?.accent === true};
 };
-const own = (id: string, key: "info" | "pact" | "files" | "newBook", icon: string, blocked?: string): RailItem => ({
+const own = (id: string, key: "info" | "files" | "newBook", icon: string, blocked?: string): RailItem => ({
     id, title: text(`bookInfo.pages.${key}`), icon, badge: "", accent: false, ...(blocked === undefined ? {} : {blocked}),
 });
 const bookItems = computed<readonly RailItem[]>(() => [
     own(INFO_PAGE, "info", "i-lucide-book-open"),
-    own(PACT_PAGE, "pact", "i-lucide-scroll-text", text("bookInfo.pactLater")),
     ...model.pages.value.filter((entry) => entry.declaration.group === "book").map(contributed),
     own(FILES_PAGE, "files", "i-lucide-folder"),
 ]);
@@ -102,10 +101,12 @@ const pageComponent = computed(() => (entry.value !== null && loaded.value?.entr
 const host: BookPageHost = {
     projectId: model.projectId,
     title: model.title,
+    description: model.description,
     sub: computed(() => model.sub.value?.id ?? null),
     openSub: (id, title) => model.openSub(id, title),
     closeSub: () => model.closeSub(),
     draft: (value) => model.draft(value),
+    settle: (run) => model.settle(run),
     saved: () => model.flashSaved(),
     leave: (run) => model.leave(run),
     foot,
@@ -567,6 +568,11 @@ onBeforeUnmount(() => {
 
 .book-info[data-guarded] .book-info__foot {
     visibility: hidden;
+}
+
+.book-info[data-guarded] .book-info__page :deep([data-book-page-actions]) {
+    opacity: 0.35;
+    pointer-events: none;
 }
 
 .book-info__guard {

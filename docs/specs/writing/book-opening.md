@@ -16,7 +16,7 @@ owners:
 不承诺：
 
 - 大纲与第一章正文：开书只到世界与人物为止，写章节正文由作者或 [`writing.pipeline`](pipeline.md) 接着做。
-- 给已有的作品补设定。
+- 给已有的作品补地点、人物与关系；开书契约除外（输出 21 起）。
 - 草稿跨客户端同步；与星璃的话进入她的会话或记忆。
 - AI 草稿的文笔。
 
@@ -82,6 +82,13 @@ owners:
 19. 没走到的幕不写进作品；没有名字也没有内容的条目、没写的关系不写。
 20. 成功后草稿清掉，直接打开新作品的写作景。
 
+### 已有作品的契约
+
+21. 开书契约就是输出 18 写进世界的那条底稿与各条规矩，没有另外的存处：在设定里改和在这里改是同一份。底稿是种类为“底稿”的第一条，规矩是种类为“世界规则”的各条；中英两种写法都认，写回时沿用原来的语言。底稿里认不出的行是作者自己加的，不显示也不改动。
+22. 书籍信息窗口（[`workbench.bookshelf`](../workbench/bookshelf.md) 输出 37）的“开书契约”页列出一句话故事、题材与基调、主角与所求、谁在挡路、失败会失去，和各条规矩（名字、内容、代价）。点一行就地改，点保存才写；规矩可以添、可以删。每次保存是一条修订。
+23. 没立过时可以现在就立：建一条底稿，一句话先取作品简介，题材与其它各项空着，直接从一句话写起。别处已经立了就不再建。
+24. 开始改之后别处改过同一项：不覆盖，写明原因，字留着；再点一次保存才以现在的字为准。读不到世界时写明原因，能重试。
+
 ## 状态与转换
 
 | 当前 | 事件 | 结果 |
@@ -122,12 +129,13 @@ owners:
 6. **迟到的回答。** 换幕后前一幕的回答不改草稿。
 7. **画面。** 亮色、暗色与 390px 宽：没有横向滚动，没有控制台报错。
 8. **没去过的星域。** 拖到没去过的地方停下，长出灵感星：有模型时是模型写的，没有模型时是内置的；点它照样进题名，不报错。
+9. **已有作品的契约。** “一起开书”建的书与示例书《星瑕》在书籍信息里读得到契约；没立过的书现在立下、改一句话、添一条规矩，设定里是同样的内容，刷新后仍在；别处先改过同一项时不覆盖。
 
-Smoke：[`book-opening.e2e.ts`](../../../packages/neuro-book/e2e/book-opening.e2e.ts)（生产构建、真实服务端、本机 Chrome、本机假模型端点）；Lab 场景 `BookOpening`、`CosmosStage`、`LyraDesk`、`GenreAtlas`、`GeneBar`、`DraftField`、`PactSheet`、`WorldSheet`、`CastSheet`、`ManualDesk`。
+Smoke：[`book-opening.e2e.ts`](../../../packages/neuro-book/e2e/book-opening.e2e.ts)（生产构建、真实服务端、本机 Chrome、本机假模型端点）；Lab 场景 `BookOpening`、`CosmosStage`、`LyraDesk`、`GenreAtlas`、`GeneBar`、`DraftField`、`PactSheet`、`WorldSheet`、`CastSheet`、`ManualDesk`、`PactPage`、`PactPreview`。验收 9 为 [`pact.dom.test.ts`](../../../packages/neuro-book/src/plugins/book-opening/web/pact.dom.test.ts)（真实世界）与 [`book-info.e2e.ts`](../../../packages/neuro-book/e2e/book-info.e2e.ts)。
 
 ## 实现合同
 
-- **公开入口**：`nbook/plugins/book-opening/shared/contracts`（远程合同 `nbook.book-opening/cocreate` 版本 2）。界面经书架的 `projects.opening` 交出去，没有别的公开入口。
+- **公开入口**：`nbook/plugins/book-opening/shared/contracts`（远程合同 `nbook.book-opening/cocreate` 版本 2）。界面经书架的 `projects.opening` 交出去，没有别的公开入口；已有作品的契约经书架的 `projects.book-pages` 交出去。
 - **owner 与依赖方向**：`nbook.book-opening` 引用书架、模型、设置、存储与世界引擎的共享合同；书架与世界引擎不认识它。建书只走书架给的 `create`。
 - **关键不变量**：
   - 草稿的规则在 `web/draft.ts`，手定不被建议盖掉（验收 2）。
@@ -137,6 +145,6 @@ Smoke：[`book-opening.e2e.ts`](../../../packages/neuro-book/e2e/book-opening.e2
 ## 证据
 
 - 批准依据：开发者选定的终稿（w00070 t07 赛道四，2026-12-23）与同日派发的实施范围。
-- 实现入口：[`opening.ts`](../../../packages/neuro-book/src/plugins/book-opening/web/opening.ts)（草稿、对话与落盘）、[`BookOpening.vue`](../../../packages/neuro-book/src/plugins/book-opening/web/components/BookOpening.vue)、[`cocreate.ts`](../../../packages/neuro-book/src/plugins/book-opening/backend/cocreate.ts)。
+- 实现入口：[`opening.ts`](../../../packages/neuro-book/src/plugins/book-opening/web/opening.ts)（草稿、对话与落盘）、[`pact.ts`](../../../packages/neuro-book/src/plugins/book-opening/web/pact.ts)（已有作品的契约）、[`BookOpening.vue`](../../../packages/neuro-book/src/plugins/book-opening/web/components/BookOpening.vue)、[`cocreate.ts`](../../../packages/neuro-book/src/plugins/book-opening/backend/cocreate.ts)。
 - 合同测试：[`opening.test.ts`](../../../packages/neuro-book/src/plugins/book-opening/opening.test.ts)（输出 6、7、9 到 14、17 到 20，验收 3 到 6）、[`cocreate.test.ts`](../../../packages/neuro-book/src/plugins/book-opening/cocreate.test.ts)（模型回答的收拾与失败归类）、[`locales.test.ts`](../../../packages/neuro-book/src/plugins/book-opening/locales.test.ts)、世界引擎的 [`entries-section.test.ts`](../../../packages/neuro-book/src/plugins/canon/entries-section.test.ts)（输出 18 的条目与关系）。
 - Smoke：[`book-opening.e2e.ts`](../../../packages/neuro-book/e2e/book-opening.e2e.ts)（验收 1 到 4、7、8）。

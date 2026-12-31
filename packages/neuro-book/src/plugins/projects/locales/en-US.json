@@ -419,11 +419,9 @@
         "retry": "Try Again",
         "pages": {
             "info": "Book Info",
-            "pact": "Opening Pact",
             "files": "Files",
             "newBook": "New Book from Template"
         },
-        "pactLater": "Viewing and editing it here is not available yet.",
         "newBookLater": "Starting a new book from the workbench is not available yet. Go back to the bookshelf to create one.",
         "guard": {
             "title": "“{{label}}” has unsaved changes",
@@ -460,6 +458,10 @@
             "unreadable": "Could not read this book’s settings file"
         },
         "meta_one": "{{files}}, {{count, number}} word",
-        "meta_other": "{{files}}, {{count, number}} words"
+        "meta_other": "{{files}}, {{count, number}} words",
+        "chapters_one": "{{count, number}} chapter",
+        "chapters_other": "{{count, number}} chapters",
+        "volumes_one": "{{count, number}} volume, {{chapters}}",
+        "volumes_other": "{{count, number}} volumes, {{chapters}}"
     }
 }
