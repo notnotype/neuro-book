@@ -131,7 +131,7 @@ export interface OutlineGroup {
 /** 上一章停在哪里。 */
 export interface OutlineJoin {
     readonly chapter: string;
-    /** 上一章最后一组；那一章一拍都没讲时为 null。 */
+    /** 上一章最后一条定了的拍，与它那一组里定了的几拍；那一章没有定了的拍时为 null。 */
     readonly last: (Pick<OutlineGroup, "kind" | "title" | "places" | "present"> & {readonly beat: string; readonly text: string}) | null;
 }
 
@@ -369,7 +369,9 @@ function joinOf(view: CanonReadView, chapter: string): OutlineJoin | null {
     const lines = ancestry(view);
     const previous = view.chapters.slice(0, Math.max(0, view.chapters.indexOf(chapter))).findLast((id) => view.chapterLines(id).some((segment) => lines.has(view.readingLine(segment.line))));
     if (previous === undefined) return null;
-    const last = outlineGroups(view, previous).at(-1);
-    const beat = last?.items.at(-1)?.change;
-    return {chapter: previous, last: last === undefined || beat === undefined ? null : {...headOf(view, last), beat: beat.id, text: beat.text}};
+    // 设想、待定的拍未必会写，不能当成上一章停下的地方。
+    const last = outlineGroups(view, previous).map((group) => ({...group, items: group.items.filter(({change}) => change.status === "active" && change.certainty !== "idea")})).findLast((group) => group.items.length > 0);
+    if (last === undefined) return {chapter: previous, last: null};
+    const beat = last.items.at(-1)!.change;
+    return {chapter: previous, last: {...headOf(view, last), beat: beat.id, text: beat.text}};
 }

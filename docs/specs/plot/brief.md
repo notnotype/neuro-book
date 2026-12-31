@@ -33,7 +33,7 @@ owners:
 
 - 世界（某个版本）、本章与它讲的线、章的写作指示快照（[`plot.decisions`](decisions.md) 输入）、细纲的文字（可以不给，输出 1）、目标字数。
 - 插件另登记标注种类 `nbook.plot.scene`（版本 1），挂在剧情变更（计划）上：`{lines: 文字的列表}`，即细纲或计划写的场景条件（时间、光线、谁在哪、先后）。（planned：挂在剧情变更上，不分计划与已写；它是“场景条件”，与一场戏的记录 `nbook.plot.beatScene`、标注 `nbook.plot.inScene`（[`plot.beats`](beats.md)）无关）
-- 本能力给的提示随简报结果的 `hints` 返回，不进待处理与提示列表：`nbook.plot.brief.noPresentation`（没写在人前的表现，带 `objects`：[知识点]）、`nbook.plot.brief.noSceneConditions`（没写场景条件，带 `range`：那一章）、`nbook.plot.brief.payoffWithheld`（回收方式没给写手，带 `objects`：[伏笔]；`range`：那一章；`reason`：`answer` 答案不给内容，`placeholder`、`rename`、`problem` 主文字有一块按输出 16 不给）、`nbook.plot.brief.noteWithheld`（一条细纲注释没给写手，一条注释一个提示，带 `objects`：[注释的记录]；`range`：那一章；`reason`：`name` 写到了不给内容的条目，`unsettled` 挂的拍还是设想或待定，[`plot.outline`](outline.md) 输出 13）。
+- 本能力给的提示随简报结果的 `hints` 返回，不进待处理与提示列表：`nbook.plot.brief.noPresentation`（没写在人前的表现，带 `objects`：[知识点]）、`nbook.plot.brief.noSceneConditions`（没写场景条件，带 `range`：那一章）、`nbook.plot.brief.payoffWithheld`（回收方式没给写手，带 `objects`：[伏笔]；`range`：那一章；`reason`：`answer` 答案不给内容，`placeholder`、`rename`、`problem` 主文字有一块按输出 16 不给）、`nbook.plot.brief.noteWithheld`（一条细纲注释没给写手，一条注释一个提示，带 `objects`：[注释的记录]；`range`：那一章；`reason`：`name` 写到了不给内容的条目，`unsettled` 挂的拍还是设想或待定，[`plot.outline`](outline.md) 输出 13）、`nbook.plot.brief.beatWithheld`（写进正文的一拍，原话没写进细纲段，带 `objects`：[那一拍]；`range`：那一章；`reason`：`name`）。
 - 称谓用到知识点的 `揭穿`（[`plot.knowledge`](knowledge.md) 输入）与关系的 `称呼`（原 `att.态度`，planned：改读 `rel.关系` 的 `称呼` 子字段，[`plot.goals`](goals.md) 输入）。
 
 ## 输出与可观察行为
@@ -70,7 +70,7 @@ owners:
     - **作者文字。** 主文字的一块按 [`canon.rendering`](../canon/rendering.md) 输出 15 读，名字由本条给：写不干净的（`problems`），写到或读到名字写成占位的条目的，读到这一场用马甲的本体或身份不给写手的马甲条目的数据的，这一块不给；只写到用马甲（身份给了写手）的本体的名字的，名字写成马甲，照给。
     - **秘密的种类。** 不涉秘密：照写的、写马甲的、不到保密档的知识点；给了内容：这一场的秘密里给了真相的知识点，藏着的知识点都给了内容的目标；不给内容：其余写成占位的（不给内容的保密以上知识点、不给写手的揭穿、已删除的知识点与目标、之后才出场的），与身份不给写手的人（本人、他的目标、他名下的马甲条目）。决策的去向（输出 4、9）与伏笔的提示（输出 8）按它判。
     - **共同的段。** 一章分段讲两条线时，写作指示的视角人物一行与称谓表（输出 7）：这个人在哪一份里不写本名，就用最早那一份的写法。
-    - **现算的细纲。** 场名、地点、没建条目的人的称呼、上一章最后一拍的原话与作者注释里，逐字出现不给内容的条目的名字或别名时，那一项或那一条整条不写（[`plot.outline`](outline.md) 输出 13）。
+    - **现算的细纲。** 场名、地点、在场的人、本章计划没有列的拍的原话、上一章最后一拍的原话与作者注释里，逐字出现不给内容的或已删除的条目的名字或别名时，那一项或那一条整条不写；身份不给写手的马甲与戴它的人，在这一章自己的内容里只用一边的名字，怎么接上一章的那一句连同上一章末尾只用一边（[`plot.outline`](outline.md) 输出 13）。
     - 别处作者没挂上的原话与字段里的字符串照写：程序只守挂上的东西（输出 9）。
 
 ## 状态与转换
@@ -89,6 +89,7 @@ owners:
 | `nbook.plot.brief.noSceneConditions` | 提示：细纲与计划都没写场景条件（planned：“计划”读作本章计划里的拍） | 主 Agent 审细纲时问作者，或在计划上写“本章不透露” |
 | `nbook.plot.brief.payoffWithheld` | 提示：本章回收的伏笔答案是保密以上而本章没有揭示它，或主文字有一块按输出 16 不给（`reason` 写是哪一种），回收方式没给写手 | 在计划上加揭示（暗示或明说），或改主文字，或接受按细纲写 |
 | `nbook.plot.brief.noteWithheld` | 提示：一条细纲注释没给写手，写到了本章不能给的名字，或挂的拍还没定（`reason`） | 在那条注释旁边说清，请作者换个写法或先把拍定下 |
+| `nbook.plot.brief.beatWithheld` | 提示：写进正文的一拍，原话写到了本章不能给的名字，细纲段里略去了 | 在那一拍旁边说清，请作者改这一拍的话，或接受不给 |
 | 内核的码 | 章、线、位置的失败 | 见 [`canon.project`](../canon/project.md)、[`canon.worldlines`](../canon/worldlines.md) |
 
 ## 边界与兼容
