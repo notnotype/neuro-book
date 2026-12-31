@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情 · 顶头一行</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel-9" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:一：最上面写章名，和左边“目录”同一种头，下面是页签|b:二：页签当头，章名写在纸上，像翻开稿纸看到的章题（推荐）|no:还是不行，附言里写" data-nbdev-recommend="b">
+<h2>顶头只留一行了，用哪种？</h2><p data-nbdev-desc>点深色条里的“顶头一、顶头二”切着看，看三块岛的头是不是在一条线上。再点章名后面的小箭头，换章和故事线都在里面；点“14字长名”看长章名。卷名、字数、未动笔都不写了，左边目录里有。整理进度已按你选的甲定下。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">新稿</button><button type="button" class="tab" role="tab" aria-selected="false">流程图</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="v1/index.html" data-height="900" data-title="新稿"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="flow/index.html" data-height="900" data-title="流程图"></div></div></div></section>
+<details data-nbdev-archive><summary>附：两种的差别</summary><table><tr><td>一</td><td>切到人物、伏笔也看得见是哪一章；但页签和“组件、原话”挤在同一行，一行里有两个浮起来的块。</td></tr><tr><td>二</td><td>页签管整个面板，章名和“组件、原话”管这张纸，各归各；人物、伏笔两页不写章名，长章名会省略。</td></tr><tr><td>细纲往上提了</td><td>第一行细纲比上一版高了 60 像素左右。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
