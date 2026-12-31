@@ -176,6 +176,8 @@ describe("现算的细纲段", () => {
         expect(typeof pipeline === "string" ? pipeline : pipeline.text).not.toContain("星瑕");
         // 作者那边看得到是哪一拍、写到了谁。
         expect(withheldFromOutline(w.view(), "1", undefined).beats).toEqual([{beat: bad, entries: [hero]}]);
+        // 节拍的编号与原话另放一处，只给登记“这一稿写了哪些”用，不进提示词。
+        expect(typeof pipeline === "string" ? [] : pipeline.beats).toContainEqual({id: bad, text: "星瑕在钟楼换上灰袍"});
     });
 
     test("马甲只在写进正文的拍里戴着、计划里没有他：本名照样不给", () => {

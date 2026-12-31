@@ -12,14 +12,16 @@
 
 import {Database} from "bun:sqlite";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
+import {createHash} from "node:crypto";
 import {existsSync} from "node:fs";
 import {mkdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
-import {join} from "node:path";
+import {dirname, join} from "node:path";
 
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
 import {createDiagnosticsPlugin, createDiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {createRemoteNode} from "@notnotype/nb-runtime/remote";
 import {createLinkPair} from "@notnotype/nb-runtime/remote/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -29,6 +31,7 @@ import {createApplication} from "nbook/application";
 import {definitionAt} from "nbook/manifest";
 import {filesBackendPlugin} from "nbook/plugins/files/backend/plugin";
 import {descriptor as filesDescriptor} from "nbook/plugins/files/plugin";
+import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import {historyProjectContract} from "nbook/plugins/history/shared/contracts";
 import {modelsKey} from "nbook/plugins/models/shared/contracts";
 import {composePipelineBrief} from "nbook/plugins/plot/core/brief";
@@ -39,9 +42,9 @@ import {descriptor as tasksDescriptor} from "nbook/plugins/tasks/plugin";
 import {workflowBackendPlugin} from "nbook/plugins/workflow/backend/plugin";
 import {descriptor as workflowDescriptor} from "nbook/plugins/workflow/plugin";
 import {workflowHostKey, WORKFLOW_TOOL_IDS} from "nbook/plugins/workflow/shared/contracts";
-import type {WorkflowHost} from "nbook/plugins/workflow/shared/contracts";
-import {hanging, replied, scriptedModel, streamed, truncated} from "nbook/plugins/workflow/testing/model";
-import type {ScriptedModel} from "nbook/plugins/workflow/testing/model";
+import type {FlowRunSummary, WorkflowHost} from "nbook/plugins/workflow/shared/contracts";
+import {failed, hanging, replied, scriptedModel, streamed, truncated} from "nbook/plugins/workflow/testing/model";
+import type {Reply, ScriptedModel} from "nbook/plugins/workflow/testing/model";
 import {workflowWorld} from "nbook/plugins/workflow/testing/world";
 import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
 import type {ProjectHarness} from "nbook/server/testing/projects";
@@ -53,8 +56,9 @@ import type {PlotPipelineBriefPort} from "./backend/pipeline";
 import {writingBackendPlugin} from "./backend/plugin";
 import {descriptor as writingDescriptor} from "./plugin";
 import {writingPipelineContract, writingPipelineKey} from "./shared/contracts";
-import type {WritingPipelineService} from "./shared/contracts";
+import type {DraftCommittedReceipt, StartWritingInput, WritingPipelineService} from "./shared/contracts";
 import {buildParagraphSpans, evaluateDeterministicHardGate} from "./shared/hard-gate";
+import {draftPresent} from "./shared/landing";
 import {buildAuthoritativeReviewVerdict, clusterTuneWindows} from "./shared/patcher";
 
 let tmpRoot = "";
@@ -87,7 +91,48 @@ interface LightweightScene {
     readonly projects: ProjectsService;
     readonly model: ScriptedModel;
     readonly workflow: WorkflowHost;
-    readonly pipeline: WritingPipelineService;
+    readonly pipeline: WritingPipelineCore;
+    /** 再开一个写作服务，接在同一个状态根与同一批运行上：等于应用重启。 */
+    readonly restart: () => WritingPipelineCore;
+    readonly disk: BookDisk;
+    readonly clock: ManualClock;
+}
+
+/** 作品目录里的文件：真实磁盘上按哈希写。真的文件服务在“定稿”那条场景里跑，这里只要读与分组写。 */
+interface BookDisk {
+    readonly files: WorkspaceFiles;
+    writes: number;
+    /** 字节已经落盘、调用方还没收到结果时抛错：正好断电。 */
+    dieAfterWrite: boolean;
+}
+
+function bookDisk(bookDir: string): BookDisk {
+    const pathOf = (address: string): string => join(bookDir, address.replace("projects://P/", ""));
+    const read = async (address: string) => {
+        const bytes = await readFile(pathOf(address)).catch(() => null);
+        return bytes === null
+            ? {ok: false as const, code: "not-found" as const, detail: address}
+            : {ok: true as const, value: {bytes: new Uint8Array(bytes), baseline: {hash: createHash("sha256").update(bytes).digest("hex")}}};
+    };
+    const disk: BookDisk = {
+        writes: 0,
+        dieAfterWrite: false,
+        files: {
+            read,
+            group: async (_options: unknown, use: (scoped: unknown, group: {readonly id: string}) => Promise<unknown>) => await use({
+                write: async (address: string, text: string, {expect: wanted}: {readonly expect: "absent" | {readonly hash: string}}) => {
+                    const now = await read(address);
+                    if ((now.ok ? now.value.baseline.hash : "absent") !== (wanted === "absent" ? "absent" : wanted.hash)) return {ok: false, code: "conflict", detail: address};
+                    await mkdir(dirname(pathOf(address)), {recursive: true});
+                    await writeFile(pathOf(address), text);
+                    disk.writes += 1;
+                    if (disk.dieAfterWrite) throw new Error("the process is gone");
+                    return await read(address);
+                },
+            }, {id: `group-${String(disk.writes)}`}),
+        } as unknown as WorkspaceFiles,
+    };
+    return disk;
 }
 
 async function createLightweightScene(options: {
@@ -171,18 +216,24 @@ async function createLightweightScene(options: {
     expect((await settings.hub.plugins.activate({plugin: "nbook.writing", entry: "server"})).status).toBe("activated");
 
     const stateRoot = join(caseRoot, "world", "state");
-    const core = new WritingPipelineCore({
-        workflow: workflowHost!,
-        projects,
-        models: model.service.port(),
-        files: null,
-        plotBrief: options.plotBrief ?? null,
-        stateRoot,
-        now: () => settings.clock.now(),
-    });
-    cleanups.push(async () => core.dispose());
+    const disk = bookDisk(bookDir);
+    let core: WritingPipelineCore | null = null;
+    const restart = (): WritingPipelineCore => {
+        core?.dispose();
+        core = new WritingPipelineCore({
+            workflow: workflowHost!,
+            projects,
+            models: model.service.port(),
+            files: disk.files,
+            plotBrief: options.plotBrief ?? null,
+            stateRoot,
+            now: () => settings.clock.now(),
+        });
+        return core;
+    };
+    cleanups.push(async () => core?.dispose());
 
-    return {bookDir, stateRoot, projects, model, workflow: workflowHost!, pipeline: core};
+    return {bookDir, stateRoot, projects, model, workflow: workflowHost!, pipeline: restart(), restart, disk, clock: settings.clock};
 }
 
 describe("Spec writing.pipeline 验收场景 1：私密备忘零出站、去自陈污染、遮挡承重墙与四区编译", () => {
@@ -398,7 +449,7 @@ describe("Spec writing.pipeline 验收场景 1：私密备忘零出站、去自�
 });
 
 describe("Spec writing.pipeline 验收场景 2：共同确定性硬门与自适应推理预算", () => {
-    it("截断半截稿、55 轮周期死循环稿、rep12 >= 0.10 复读稿与未闭合 <think> 泄漏稿全部被 hard-gate-failed 拦截，不调后续审稿模型", async () => {
+    it("55 轮周期死循环稿、rep12 >= 0.10 复读稿与未闭合 <think> 泄漏稿全部被 hard-gate-failed 拦截，写到长度上限的停在半截、留着可收；都不调后续审稿模型", async () => {
         // 合法含 Markdown 表格与代码块的草稿豁免边框重复，硬门通过。
         const tableDraft = [
             "夜雨敲打着客栈窗棂，掌柜拨了拨算盘，把账册推过桌面。",
@@ -417,10 +468,12 @@ describe("Spec writing.pipeline 验收场景 2：共同确定性硬门与自适�
         const unclosedThinkDraft = "<think>我还没想完怎么写这段打斗所以思考标签没有闭合……";
 
         const cases = [
-            {id: "trunc", reply: truncated},
-            {id: "loop55", reply: streamed([loop55Draft])},
-            {id: "rep12", reply: streamed([rep12Draft])},
-            {id: "thinkleak", reply: streamed([unclosedThinkDraft])},
+            {id: "trunc", reply: truncated, error: "model-length", kept: true},
+            {id: "loop55", reply: streamed([loop55Draft]), error: "hard-gate-failed", kept: false},
+            {id: "rep12", reply: streamed([rep12Draft]), error: "hard-gate-failed", kept: false},
+            {id: "thinkleak", reply: streamed([unclosedThinkDraft]), error: "hard-gate-failed", kept: false},
+            // 停在半截的稿也过同样几条：一直在复读的不留给作者收。
+            {id: "loop-cut", reply: streamed([loop55Draft], {stopReason: "length"}), error: "hard-gate-failed", kept: false},
         ] as const;
 
         for (const item of cases) {
@@ -439,7 +492,8 @@ describe("Spec writing.pipeline 验收场景 2：共同确定性硬门与自适�
             const done = await scene.workflow.settled(started.value.run, new AbortController().signal);
             expect(done.ok && done.value).toMatchObject({
                 state: "failed",
-                error: "hard-gate-failed",
+                error: item.error,
+                snapshots: [{gatePassed: item.kept}],
             });
             // 只发出了初稿 1 次请求，硬门拦截后双尺审稿请求数为 0！
             expect(scene.model.requests.length - beforeCalls).toBe(1);
@@ -718,13 +772,12 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
 
         expect(
             await scene.pipeline.commitDraft({
-                mode: "record_editor_save",
                 project: "book",
                 runId: started.value.run,
                 chapterId: "ch5",
                 chapterPath: "ch5.md",
                 snapshotId: `${started.value.run}:v1`,
-                savedBytesHash: v1Loaded.value.snapshot.contentHash,
+                expectedBaselineHash: "absent",
             }),
         ).toMatchObject({ok: false, code: "hard-gate-failed"});
 
@@ -746,13 +799,12 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
         if (!v0Loaded.ok) throw new Error(v0Loaded.detail);
         expect(
             await scene.pipeline.commitDraft({
-                mode: "record_editor_save",
                 project: "book",
                 runId: started.value.run,
                 chapterId: "ch5",
                 chapterPath: "ch5.md",
                 snapshotId: `${started.value.run}:v0`,
-                savedBytesHash: v0Loaded.value.snapshot.contentHash,
+                expectedBaselineHash: "absent",
             }),
         ).toMatchObject({ok: true});
     });
@@ -824,86 +876,62 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
         expect(writerSerialized).toContain("[STYLE:COLD_HARD]");
 
         const v0Hash = runningSummary.snapshots[0]!.contentHash;
-        // 运行尚在 running 时直接 commitDraft 必以 write-failed 阻断：
+        // 跨章 chapterId、跨路径 chapterPath、路径穿越 ../ 或不存在的稿全部拒绝，磁盘上什么都没有：
         expect(
             await scene.pipeline.commitDraft({
-                mode: "record_editor_save",
-                project: "book",
-                runId: mf2RunId,
-                chapterId: "ch-mf2",
-                chapterPath: "manuscripts/ch1.md",
-                snapshotId: `${mf2RunId}:v0`,
-                savedBytesHash: v0Hash,
-            }),
-        ).toMatchObject({ok: false, code: "write-failed"});
-
-        // 先通过 workflow.select 原子锁死 v0 并中止后台审修：
-        const selectedV0 = await scene.workflow.select({
-            run: mf2RunId,
-            expectedRevision: runningSummary.revision,
-            snapshotId: `${mf2RunId}:v0`,
-            contentHash: v0Hash,
-            commandId: "cmd-lock-v0-before-commit",
-        });
-        expect(selectedV0.ok).toBe(true);
-
-        // 跨章 chapterId、跨路径 chapterPath、路径穿越 ../ 或与 selectedSnapshotId 不一致的 snapshotId 全部被 write-failed 拒绝：
-        expect(
-            await scene.pipeline.commitDraft({
-                mode: "record_editor_save",
                 project: "book",
                 runId: mf2RunId,
                 chapterId: "ch-wrong",
                 chapterPath: "manuscripts/ch1.md",
                 snapshotId: `${mf2RunId}:v0`,
-                savedBytesHash: v0Hash,
+                expectedBaselineHash: "absent",
             }),
-        ).toMatchObject({ok: false, code: "write-failed"});
+        ).toMatchObject({ok: false, code: "unknown-run"});
         expect(
             await scene.pipeline.commitDraft({
-                mode: "record_editor_save",
                 project: "book",
                 runId: mf2RunId,
                 chapterId: "ch-mf2",
                 chapterPath: "manuscripts/ch2.md",
                 snapshotId: `${mf2RunId}:v0`,
-                savedBytesHash: v0Hash,
+                expectedBaselineHash: "absent",
             }),
-        ).toMatchObject({ok: false, code: "write-failed"});
+        ).toMatchObject({ok: false, code: "unknown-run"});
         expect(
             await scene.pipeline.commitDraft({
-                mode: "record_editor_save",
                 project: "book",
                 runId: mf2RunId,
                 chapterId: "ch-mf2",
                 chapterPath: "../ch1.md",
                 snapshotId: `${mf2RunId}:v0`,
-                savedBytesHash: v0Hash,
+                expectedBaselineHash: "absent",
             }),
-        ).toMatchObject({ok: false, code: "write-failed"});
+        ).toMatchObject({ok: false, code: "unknown-run"});
         expect(
             await scene.pipeline.commitDraft({
-                mode: "record_editor_save",
                 project: "book",
                 runId: mf2RunId,
                 chapterId: "ch-mf2",
                 chapterPath: "manuscripts/ch1.md",
                 snapshotId: `${mf2RunId}:v1`,
-                savedBytesHash: v0Hash,
+                expectedBaselineHash: "absent",
             }),
-        ).toMatchObject({ok: false, code: "write-failed"});
+        ).toMatchObject({ok: false, code: "unknown-snapshot"});
 
-        // 匹配原绑定章节与已选快照时 commitDraft 成功：
+        expect(existsSync(join(scene.bookDir, "manuscripts"))).toBe(false);
+
+        // 还在审修时收下 v0：后台到此停下，稿子写进正文，都在这一次里。
         const validCommit = await scene.pipeline.commitDraft({
-            mode: "record_editor_save",
             project: "book",
             runId: mf2RunId,
             chapterId: "ch-mf2",
             chapterPath: "manuscripts/ch1.md",
             snapshotId: `${mf2RunId}:v0`,
-            savedBytesHash: v0Hash,
+            expectedBaselineHash: "absent",
         });
         expect(validCommit.ok).toBe(true);
+        expect(await readFile(join(scene.bookDir, "manuscripts", "ch1.md"), "utf8")).toBe("第一段：悬疑夜航初稿落笔，雾灯在江心亮起。\n");
+        expect(await scene.workflow.get(mf2RunId)).toMatchObject({value: {summary: {state: "completed", selectedSnapshotId: `${mf2RunId}:v0`}}});
         if (!validCommit.ok) throw new Error(validCommit.detail);
 
         // 3. SF-01 与 SF-03：3500+ 字不重复长章走完整 Level 1 精修，验证段首两格全角缩进（\u3000\u3000）完整保留，且 workflow_runs.journal_json < 16 KiB！
@@ -1028,21 +1056,12 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
         }
 
         // 4. SF-04 重启恢复：卸载当前 WritingPipelineCore 实例后以同一 stateRoot 重建新实例，先前签发的定稿凭据从 commits.sqlite 完整恢复！
-        (scene.pipeline as WritingPipelineCore).dispose();
-        const reloadedCore = new WritingPipelineCore({
-            workflow: scene.workflow,
-            projects: scene.projects,
-            models: scene.model.service.port(),
-            files: null,
-            plotBrief: null,
-            stateRoot: scene.stateRoot,
-            now: () => Date.now(),
-        });
+        const reloadedCore = scene.restart();
         try {
             const survived = await reloadedCore.verifyCommitStatus("book", validCommit.value.commitId);
             // 重启后窗口照样问得到这次运行写进正文的是哪一稿；别的作品看不到。
-            expect(reloadedCore.committedDrafts("P")).toContainEqual({run: validCommit.value.runId, snapshotId: validCommit.value.snapshotId});
-            expect(reloadedCore.committedDrafts("other")).toEqual([]);
+            expect(reloadedCore.settledDrafts("P")).toMatchObject([{run: validCommit.value.runId, chapterId: "ch-mf2", snapshotId: validCommit.value.snapshotId, cut: false}]);
+            expect(reloadedCore.settledDrafts("other")).toEqual([]);
             expect(survived).toMatchObject({
                 ok: true,
                 value: {
@@ -1096,7 +1115,7 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
             ok: false,
             code: "unknown-commit",
         });
-        expect((scene.pipeline as WritingPipelineCore).committedDrafts("P")).toEqual([]);
+        expect(scene.pipeline.settledDrafts("P")).toEqual([]);
         expect(existsSync(join(scene.stateRoot, "writing", "commits.sqlite"))).toBe(false);
 
         // 初稿故意直呼禁词“勇者”，且双尺模型本身返回空列表，完全仰仗宿主锁存的 invariants 确定性抓出马甲泄底：
@@ -1132,7 +1151,7 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
             join(scene.bookDir, ".nbook", "writing", "style-snapshot.md"),
             "文风标签: MINIMALIST, ORNATE\n",
         );
-        (scene.pipeline as WritingPipelineCore).dispose();
+        scene.pipeline.dispose();
         const restartedCore = new WritingPipelineCore({
             workflow: scene.workflow,
             projects: scene.projects,
@@ -1335,7 +1354,6 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
 
         // 2. 若传入过期的 expectedBaselineHash，commitDraft 以 baseline-changed 拒绝，磁盘一字不改！
         const staleBaselineAttempt = await writingRemote.commitDraft({
-            mode: "server_file_commit",
             project: h.project.id,
             runId: toolStart.value.runId,
             chapterId: "ch1",
@@ -1348,17 +1366,15 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
 
         // 没写进去的运行不在提交记录里：窗口据此留着“采用”。
         const pushes: unknown[] = [];
-        const watching = await writingRemote.events.committed.subscribe({project: h.project.id}, (drafts) => void pushes.push(drafts));
+        const watching = await writingRemote.events.settled.subscribe({project: h.project.id}, (drafts) => void pushes.push(drafts));
         expect(watching.ok).toBe(true);
-        expect(await writingRemote.listCommitted({project: h.project.id})).toEqual({ok: true, value: []});
+        expect(await writingRemote.listSettled({project: h.project.id})).toEqual({ok: true, value: []});
 
         // 3. 传入真实基线哈希执行单一写者受控提交：恰好写入 1 次，且定稿后后台发出 0 次自动模型体检请求！
-        const {createHash} = await import("node:crypto");
         const realBaselineHash = createHash("sha256").update("旧稿第一句。\n", "utf8").digest("hex");
         const callsBeforeCommit = model.requests.length;
 
         const committed = await writingRemote.commitDraft({
-            mode: "server_file_commit",
             project: h.project.id,
             runId: toolStart.value.runId,
             chapterId: "ch1",
@@ -1370,9 +1386,9 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
         expect(committed.ok).toBe(true);
         if (!committed.ok) throw new Error(JSON.stringify(committed));
         expect(await readFile(bookPath, "utf8")).toBe(newDraftText);
-        const recorded = [{run: toolStart.value.runId, snapshotId}];
-        expect(await writingRemote.listCommitted({project: h.project.id})).toEqual({ok: true, value: recorded});
-        await waitUntil("提交推送到窗口", () => Bun.deepEquals(pushes.at(-1), recorded));
+        const recorded = await writingRemote.listSettled({project: h.project.id});
+        expect(recorded).toMatchObject({ok: true, value: [{run: toolStart.value.runId, snapshotId, chapterId: "ch1", cut: false}]});
+        await waitUntil("提交推送到窗口", () => recorded.ok && Bun.deepEquals(pushes.at(-1), recorded.value));
         // 定稿后 0 次静默后台体检请求！
         expect(model.requests.length).toBe(callsBeforeCommit);
 
@@ -1417,7 +1433,6 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
         const hashOf = (value: string): string => createHash("sha256").update(value, "utf8").digest("hex");
         await writeFile(bookPath, `${head}旧稿第一句。\n`);
         const withHead = await writingRemote.commitDraft({
-            mode: "server_file_commit",
             project: h.project.id,
             runId: toolStart.value.runId,
             chapterId: "ch1",
@@ -1733,5 +1748,182 @@ describe("Spec writing.pipeline Phase 1.5：活态拓扑图（L0/L1 双尺并行
         expect((statusRes.details as {snapshots: Array<{label: string; artifactKind?: string}>}).snapshots).toMatchObject([
             {label: "v0", artifactKind: "chapter_draft"},
         ]);
+    });
+});
+
+describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文写", () => {
+    const PATH = "manuscripts.binder/1-雪夜.md";
+    const FILE = {chapterId: "1", chapterPath: PATH};
+    const RAW_BEAT = "旅人其实是勇者，他在门洞里认出了卫兵";
+    /** 简报给写手的是过了保密的细纲，另带没过保密的节拍原话。 */
+    const plotBrief: PlotPipelineBriefPort = {
+        fetchPipelineBrief: async ({outline}) => ({text: `## 细纲\n${outline ?? "旅人在门洞里认出了卫兵（注释：别写穿身份）"}`, invariants: [], beats: [{id: "beat-1", text: RAW_BEAT}]}),
+    };
+
+    /** 写出这些字以后一直等到被停下。 */
+    const typing = (text: string): Reply => (request, signal, onDelta, meta) => {
+        onDelta({part: "text", text});
+        return hanging(request, signal, () => undefined, meta);
+    };
+
+    async function scene(body: string) {
+        const made = await createLightweightScene({
+            plotBrief,
+            prepareBook: async (bookDir) => {
+                await mkdir(join(bookDir, "manuscripts.binder"), {recursive: true});
+                await writeFile(join(bookDir, PATH), body);
+            },
+        });
+        const file = join(made.bookDir, PATH);
+        let requests = 0;
+        return {
+            ...made,
+            text: () => readFile(file, "utf8"),
+            edit: (next: string) => writeFile(file, next),
+            /** 开始写并等它停下来；`until` 不给时等到做完。 */
+            write: async (input: Partial<StartWritingInput> = {}, stop = false): Promise<FlowRunSummary> => {
+                requests += 1;
+                made.clock.advance(1000);
+                const started = await made.pipeline.start({project: "book", requestId: `write-${String(requests)}`, ...FILE, placement: "append", ...input});
+                if (!started.ok) throw new Error(`${started.code}: ${started.detail}`);
+                if (stop) {
+                    const calls = made.model.requests.length;
+                    await waitUntil("写手开始出字", async () => (await made.workflow.graph(started.value.run)).ok && made.model.requests.length >= calls && made.model.requests.length === requests);
+                    await made.workflow.stop(started.value.run);
+                }
+                const done = await made.workflow.settled(started.value.run, new AbortController().signal);
+                if (!done.ok) throw new Error(done.detail);
+                return done.value;
+            },
+            prompt: () => made.model.requests.at(-1)!.messages.map((message) => message.content.map((part) => (part.kind === "text" ? part.text : "")).join("")).join("\n"),
+            accept: (run: FlowRunSummary, pipeline = made.pipeline) => pipeline.commitDraft({project: "book", runId: run.run, ...FILE, snapshotId: run.snapshots.at(-1)!.snapshotId, contentHash: run.snapshots.at(-1)!.contentHash}),
+        };
+    }
+
+    it("停在半截的稿收得下、记成半截；接着写从断的那一句接，落在同一段里；节拍原话只在记录与信号里，不进提示词", async () => {
+        const w = await scene("---\ntitle: 雪夜\n---\n\n");
+        const accepted: DraftCommittedReceipt[] = [];
+        w.pipeline.onAccepted((receipt) => void accepted.push(receipt));
+
+        w.model.queue(typing("雪落了一夜。\n旅人停在门洞里，抬头看见"));
+        const first = await w.write({}, true);
+        expect(first).toMatchObject({state: "paused", snapshots: [{gatePassed: true, status: "needs_review"}]});
+        expect(await w.text()).toBe("---\ntitle: 雪夜\n---\n\n");
+        // 现算的细纲带着注释给写手；没有大纲可传，也不带节拍作用。
+        expect(w.prompt()).toContain("别写穿身份");
+        expect(w.prompt()).not.toContain("BEAT_ROLE");
+        expect(await w.accept(first)).toMatchObject({ok: true, value: {cut: true, placement: "append"}});
+        expect(await w.text()).toBe("---\ntitle: 雪夜\n---\n\n雪落了一夜。\n\n旅人停在门洞里，抬头看见\n");
+
+        w.model.queue(streamed(["垛口上那盏灯。\n卫兵按住了刀。"]));
+        const second = await w.write();
+        expect(w.prompt()).toContain("旅人停在门洞里，抬头看见");
+        expect(w.prompt()).toContain("已有正文停在半句上");
+        expect(await w.accept(second)).toMatchObject({ok: true, value: {cut: false}});
+        expect(await w.text()).toBe("---\ntitle: 雪夜\n---\n\n雪落了一夜。\n\n旅人停在门洞里，抬头看见垛口上那盏灯。\n\n卫兵按住了刀。\n");
+
+        expect(accepted.map(({runId, chapterId, cut, beats}) => ({runId, chapterId, cut, beats}))).toEqual([
+            {runId: first.run, chapterId: "1", cut: true, beats: [{id: "beat-1", text: RAW_BEAT}]},
+            {runId: second.run, chapterId: "1", cut: false, beats: [{id: "beat-1", text: RAW_BEAT}]},
+        ]);
+        expect(await w.restart().acceptedDrafts("book")).toEqual({ok: true, value: accepted});
+        expect(JSON.stringify(w.model.requests)).not.toContain(RAW_BEAT);
+    });
+
+    it("作者手写了一部分、没有收下记录：已有正文与整份细纲一起给写手，收下时接在后面，前面一个字不动；写稿期间补的字也留着", async () => {
+        const hand = "\ufeff门外的雪很厚。\r\n\r\n他站了很久，才敲门。\r\n";
+        const w = await scene(hand);
+        w.model.queue(streamed(["门开了一条缝。\n\n“谁？”"]));
+        const run = await w.write();
+        expect(w.prompt()).toContain("门外的雪很厚。");
+        expect(w.prompt()).toContain("旅人在门洞里认出了卫兵");
+        expect(w.prompt()).toContain("从它停下的地方往后写");
+        expect(w.prompt()).not.toContain("已有正文停在半句上");
+
+        await w.edit(`${hand}\r\n第二下敲得更重。\r\n`);
+        expect((await w.accept(run)).ok).toBe(true);
+        expect(await w.text()).toBe(`${hand}\r\n第二下敲得更重。\r\n\r\n门开了一条缝。\r\n\r\n“谁？”\r\n`);
+    });
+
+    it("同一稿点几次、同时点，只写一次、只发一次信号；撤回以后还能再收下", async () => {
+        const w = await scene("");
+        let signals = 0;
+        w.pipeline.onAccepted(() => void (signals += 1));
+        w.model.queue(streamed(["雪停了，城门还没开。"]));
+        const run = await w.write();
+        const receipts = await Promise.all([w.accept(run), w.accept(run), w.accept(run)]);
+        const [first] = receipts;
+        expect(first).toMatchObject({ok: true});
+        expect(receipts).toEqual([first!, first!, first!]);
+        expect({writes: w.disk.writes, signals, text: await w.text()}).toEqual({writes: 1, signals: 1, text: "雪停了，城门还没开。\n"});
+
+        const [settled] = w.pipeline.settledDrafts("P");
+        expect(draftPresent(settled!.probes, await w.text())).toBe(true);
+        await w.edit("");
+        expect(draftPresent(settled!.probes, await w.text())).toBe(false);
+        expect(await w.accept(run)).toMatchObject({ok: true});
+        expect({writes: w.disk.writes, text: await w.text()}).toEqual({writes: 2, text: "雪停了，城门还没开。\n"});
+    });
+
+    it("写进去了却没来得及记（正好断电）：重启后再收下只补记录，正文里还是一份", async () => {
+        const w = await scene("旧的一段。\n");
+        w.model.queue(streamed(["新的一段，写得长一些。"]));
+        const run = await w.write();
+        w.disk.dieAfterWrite = true;
+        await expect(w.accept(run)).rejects.toThrow("the process is gone");
+        w.disk.dieAfterWrite = false;
+        const restarted = w.restart();
+        expect(restarted.settledDrafts("P")).toEqual([]);
+        expect(await w.accept(run, restarted)).toMatchObject({ok: true, value: {snapshotId: `${run.run}:v0`}});
+        expect(await w.text()).toBe("旧的一段。\n\n新的一段，写得长一些。\n");
+        expect({writes: w.disk.writes, settled: restarted.settledDrafts("P").length}).toEqual({writes: 1, settled: 1});
+    });
+
+    it("章节改了名或删了：不在旧路径上凭空建一份；换掉整章的稿不说清看过哪份正文就不写", async () => {
+        const w = await scene("旧的一段。\n");
+        w.model.queue(streamed(["新的一段。"]), streamed(["整章重写。"]));
+        const run = await w.write();
+        await rm(join(w.bookDir, PATH));
+        expect(await w.accept(run)).toMatchObject({ok: false, code: "chapter-missing"});
+        expect(existsSync(join(w.bookDir, PATH))).toBe(false);
+
+        // 没说放哪、又已经有正文的（对话里的助手起的）：按换掉整章。
+        await w.edit("旧的一段。\n");
+        const whole = await w.write({placement: undefined});
+        expect(await w.accept(whole)).toMatchObject({ok: false, code: "write-failed"});
+        expect({writes: w.disk.writes, text: await w.text()}).toEqual({writes: 0, text: "旧的一段。\n"});
+    });
+
+    it("写到一半断网的稿留着；这一章停着没定的运行，作者没说不要就不让开新的，说了或退回了就能开", async () => {
+        const w = await scene("");
+        w.model.queue((request, signal, onDelta, meta) => {
+            onDelta({part: "text", text: "雪落了一夜"});
+            return failed("network", {retryable: true})(request, signal, () => undefined, meta);
+        });
+        const cut = await w.write();
+        expect(cut).toMatchObject({state: "failed", error: "model-network", spend: {calls: 1}, snapshots: [{gatePassed: true, status: "needs_review"}]});
+        expect(await w.pipeline.start({project: "book", requestId: "blocked", ...FILE})).toMatchObject({ok: false, code: "already-active", run: cut.run});
+
+        w.model.queue(typing("另一版"), streamed(["第三版写完了。"]));
+        const second = await w.write({supersede: cut.run, instruction: "慢一点", revises: {run: cut.run, snapshotId: cut.snapshots[0]!.snapshotId}}, true);
+        expect(await w.workflow.get(cut.run)).toMatchObject({value: {summary: {state: "abandoned"}}});
+        expect(w.prompt()).toContain("雪落了一夜");
+        expect(w.prompt()).toContain("慢一点");
+
+        w.clock.advance(1000);
+        expect(await w.pipeline.dismissDraft({project: "book", runId: second.run, chapterId: "1"})).toMatchObject({ok: true, value: {snapshotId: null}});
+        // 退回只是不要了：运行还在，没有新的之前仍然能从运行图里收下。
+        expect(await w.workflow.get(second.run)).toMatchObject({value: {summary: {state: "paused"}}});
+        expect(await w.write()).toMatchObject({state: "completed"});
+        expect(await w.text()).toBe("");
+    });
+
+    it("拼不出简报、又没给细纲：不开写，不花钱", async () => {
+        const w = await createLightweightScene({plotBrief: {fetchPipelineBrief: async () => null}});
+        const started = await w.pipeline.start({project: "book", requestId: "no-brief", ...FILE});
+        if (!started.ok) throw new Error(started.detail);
+        expect(await w.workflow.settled(started.value.run, new AbortController().signal)).toMatchObject({value: {state: "failed", error: "outline-missing"}});
+        expect(w.model.requests).toEqual([]);
+        expect(await (await createLightweightScene()).pipeline.start({project: "book", requestId: "no-plot", ...FILE})).toMatchObject({ok: false, code: "outline-missing"});
     });
 });

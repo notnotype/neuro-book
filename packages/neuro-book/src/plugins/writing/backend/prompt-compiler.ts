@@ -18,6 +18,7 @@ import {WRITING_MIN_OUTPUT_TOKENS} from "../shared/contracts";
 import type {
     ChapterContract,
     ChapterSlots,
+    DraftJoin,
     ParagraphSpan,
     PipelineInvariant,
     StyleSpec,
@@ -59,8 +60,8 @@ export function normalizeAndValidateStyleSlots(rawTags: readonly string[]): stri
     return deduped;
 }
 
-export function formatControlHeader(slots: ChapterSlots, beatRole?: string): string {
-    const parts = [
+export function formatControlHeader(slots: ChapterSlots): string {
+    return [
         `[MODE:${slots.mode}]`,
         `[GENRE:${slots.genre}]`,
         `[STYLE:${slots.style.join("+")}]`,
@@ -68,11 +69,7 @@ export function formatControlHeader(slots: ChapterSlots, beatRole?: string): str
         `[DIALOGUE:${slots.dialogue}]`,
         `[HUMOR:${String(slots.humor)}]`,
         `[ADHERENCE:${slots.adherence}]`,
-    ];
-    if (beatRole !== undefined) {
-        parts.push(`[BEAT_ROLE:${beatRole.toUpperCase()}]`);
-    }
-    return parts.join(" ");
+    ].join(" ");
 }
 
 export function shouldInjectHumorClause(slots: ChapterSlots): boolean {
@@ -91,6 +88,7 @@ export interface AdaptiveModelBudget {
 export function computeWriterModelBudget(
     info: ModelInfo,
     estimatedPromptChars: number,
+    targetWords: number,
 ): AdaptiveModelBudget {
     const maxOutput = info.maxOutput ?? 16_384;
     if (maxOutput < WRITING_MIN_OUTPUT_TOKENS) {
@@ -111,15 +109,17 @@ export function computeWriterModelBudget(
     let disableReasoning: boolean | undefined;
     let effort: string | undefined;
 
+    // 一个汉字最多约两个 token；写长章时预算跟着字数走，不让正文写到一半被截断。
+    const prose = targetWords * 2;
     if (offMode === "disable") {
         disableReasoning = true;
-        targetMaxTokens = Math.min(6144, maxOutput);
+        targetMaxTokens = Math.min(Math.max(6144, prose), maxOutput);
     } else if (offMode === "lowest") {
         effort = reasoning?.kind === "levels" ? reasoning.levels[0] : info.efforts[0];
-        targetMaxTokens = Math.min(12_288, maxOutput);
+        targetMaxTokens = Math.min(Math.max(12_288, prose + 4096), maxOutput);
     } else {
         // off === "none" 或 reasoning.kind === "fixed"：强制思考模型不传 disableReasoning，抬升总预算以防思考吃光正文。
-        targetMaxTokens = Math.min(16_384, maxOutput);
+        targetMaxTokens = Math.min(Math.max(16_384, prose + 8192), maxOutput);
     }
 
     // 粗略按 1 中文字符 ≈ 1 token 估算输入占用，确保上下文窗口留足 >= 4096 正文生成空间。
@@ -151,13 +151,19 @@ export function compileWriterPrompt(input: {
     readonly charterSummary: string;
     readonly pipelineBriefText: string;
     readonly outline: string;
+    /** 这一章已经写好的正文；稿子接在它后面。 */
+    readonly written?: string;
+    readonly join?: DraftJoin;
+    /** 再写一版：作者的要求与他看过的那一稿。 */
+    readonly instruction?: string;
+    readonly previousDraft?: string;
     readonly aiNotes: readonly AiWritingNote[];
     readonly targetWords: number;
     readonly endingAnchor?: string;
     readonly maxContextWindow?: number;
 }): CompiledPrompt {
     const {contract, styleSpec} = input;
-    const controlHeader = formatControlHeader(contract.slots, contract.beatRole);
+    const controlHeader = formatControlHeader(contract.slots);
 
     if (styleSpec.renderTarget === "cadenza_lora") {
         // Cadenza / LoRA 专精分布：~120 tok 极简系统词 + 7 槽位连续控制头 + <= 3 句微锚句（零长范文）。
@@ -172,7 +178,8 @@ export function compileWriterPrompt(input: {
             renderInvariantsSection(contract.invariants),
             input.pipelineBriefText || `## 细纲\n${input.outline}`,
             renderVolatileTail(contract.slots, styleSpec, input.aiNotes),
-            renderZone3Command(input.targetWords, input.endingAnchor),
+            renderWritten(input),
+            renderZone3Command(input),
         ].filter(Boolean).join("\n\n");
 
         return {system, user};
@@ -200,8 +207,8 @@ export function compileWriterPrompt(input: {
         renderInvariantsSection(contract.invariants),
     ].filter(Boolean).join("\n\n");
 
-    const zone2 = renderVolatileTail(contract.slots, styleSpec, input.aiNotes);
-    const zone3 = renderZone3Command(input.targetWords, input.endingAnchor);
+    const zone2 = [renderVolatileTail(contract.slots, styleSpec, input.aiNotes), renderWritten(input)].filter(Boolean).join("\n\n");
+    const zone3 = renderZone3Command(input);
     const user = [zone1, zone2, zone3].filter(Boolean).join("\n\n");
 
     if (
@@ -244,8 +251,34 @@ function renderVolatileTail(
     return parts.join("\n\n");
 }
 
-function renderZone3Command(targetWords: number, endingAnchor?: string): string {
-    const lines = [`## 本轮起稿指令\n目标字数约 ${String(targetWords)} 字。保持场景连贯、段落有呼吸感，直接从正文第一句开始写。`];
+interface WrittenSoFar {
+    readonly written?: string;
+    readonly join?: DraftJoin;
+    readonly instruction?: string;
+    readonly previousDraft?: string;
+}
+
+/** 已有正文与上一稿各最多给这么多字；太长时留末尾，接着写最要紧的是停在哪。 */
+const WRITTEN_MAX_CHARS = 16_000;
+
+const tailOf = (text: string): string => (text.length > WRITTEN_MAX_CHARS ? `（前面的略）\n${text.slice(-WRITTEN_MAX_CHARS)}` : text);
+
+function renderWritten({written, instruction, previousDraft}: WrittenSoFar): string {
+    const parts: string[] = [];
+    if (written !== undefined && written.trim() !== "") parts.push(`## 这一章已经写好的正文\n${tailOf(written.trim())}`);
+    if (previousDraft !== undefined) parts.push(`## 上一稿（作者看过，没有收下）\n${tailOf(previousDraft.trim())}`);
+    if (instruction !== undefined) parts.push(`## 作者对这一稿的要求\n${instruction}`);
+    return parts.join("\n\n");
+}
+
+function renderZone3Command(input: WrittenSoFar & {readonly targetWords: number; readonly endingAnchor?: string}): string {
+    const {written, join, endingAnchor} = input;
+    const lines = [`## 本轮起稿指令\n目标字数约 ${String(input.targetWords)} 字。保持场景连贯、段落有呼吸感，直接从正文第一句开始写。`];
+    if (written !== undefined && written.trim() !== "") {
+        lines.push("这一章已经写了一部分，见“这一章已经写好的正文”。从它停下的地方往后写：先对照细纲看写到了哪一拍，写过的情节、对话和描写不要再写一遍，也不要概括前文，只写还没写到的。");
+        if (join === "sentence") lines.push("已有正文停在半句上。第一个字就接在它最后一个字后面，先把这一句写完，再往下写；不要重复那半句，不要另起一段重讲。");
+    }
+    if (input.previousDraft !== undefined) lines.push("上一稿作者没有收下。按作者的要求重新写一稿完整的，不要只交回改动的地方，也不要解释改了什么。");
     if (endingAnchor !== undefined && endingAnchor.trim() !== "") {
         lines.push(`章末停顿落点要求：${endingAnchor.trim()}（写到此处即收束留白，之后不再续写）。`);
     }
@@ -312,6 +345,8 @@ export function compilePlotRulerPrompt(input: {
     readonly invariants: readonly PipelineInvariant[];
     readonly pipelineBriefText: string;
     readonly outline: string;
+    /** 草稿接在它后面；不在待审之列。 */
+    readonly written: string;
     readonly text: string;
     readonly paragraphs: readonly ParagraphSpan[];
 }): CompiledPrompt {
@@ -322,6 +357,7 @@ export function compilePlotRulerPrompt(input: {
     const user = [
         renderInvariantsSection(input.invariants) || "## 本章不可违背承重墙\n无额外特殊禁令",
         input.pipelineBriefText || `## 细纲\n${input.outline}`,
+        ...(input.written.trim() === "" ? [] : [`## 这一章已经写好的正文（草稿接在它后面；只用来看前情，写过的内容不算草稿漏写）\n${tailOf(input.written.trim())}`]),
         `## 待审草稿段落\n${renderNumberedParagraphs(input.text, input.paragraphs)}`,
     ].join("\n\n");
 

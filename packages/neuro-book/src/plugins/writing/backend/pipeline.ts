@@ -7,7 +7,7 @@
  *   纯代码逐字核验 `keepSpans` 存活（丢失至多重试 1 次，仍丢则保留原段）并倒序无损拼回（保留段首全角缩进），
  *   最后执行修补后硬门 + 同尺增量复核（硬门失败、出现新 blocker 或未严格减少则标为 `rolled_back` 并自动回退上一合规快照）；
  * - 账本瘦身：各 `durable` 步骤入参仅传递轻量 `{snapshotId, round, phase}` 引用，大文本全部存放在内容寻址快照表与外置大值仓；
- * - 单一写者落稿（严格核对运行绑定章节、运行完成终态、`selectedSnapshotId` 一致性及 `rolled_back` 禁写，支持 `history.latest` 整组撤回）与显式触发 `Write-After-Verify`。
+ * - 收下一稿是一件事：选定、写进正文、记下来都在 `commitDraft` 里，同一章排队做，只有这里写文件；停下或断掉的半截稿也能收。
  */
 
 import {createHash, randomUUID} from "node:crypto";
@@ -20,6 +20,7 @@ import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {PipelineInvariant} from "nbook/plugins/plot/shared/contracts";
 import {FlowError} from "nbook/plugins/workflow/shared/contracts";
 import type {
+    CandidateSnapshotInput,
     FlowCatalogMetadata,
     FlowDefinition,
     FlowOutcome,
@@ -32,8 +33,6 @@ import type {
     WorkflowStageUnit,
 } from "nbook/plugins/workflow/shared/contracts";
 import type {ProjectsService} from "nbook/shared/projects";
-import {markdownBodyOffset} from "nbook/shared/prose-spans";
-
 import {
     ContractOverridesSchema,
     WRITING_REVIEW_DEFAULT_ROUNDS,
@@ -45,16 +44,20 @@ import type {
     ChapterSlots,
     CommitDraftInput,
     ContractOverrides,
-    CommittedDraft,
+    DismissDraftInput,
     DraftCommittedReceipt,
+    DraftJoin,
+    DraftPlacement,
     DraftSnapshot,
     PostVerifyInput,
     RefineFromSnapshotInput,
     ReviewVerdict,
     RulerStatus,
+    SettledDraft,
     StartWritingInput,
     StyleSpec,
     WriteAfterVerify,
+    WrittenBeat,
     WritingFailureCode,
     WritingOutcome,
     WritingPipelineService,
@@ -62,6 +65,7 @@ import type {
     WritingToolReceipt,
 } from "../shared/contracts";
 import {buildParagraphSpans, evaluateDeterministicHardGate} from "../shared/hard-gate";
+import {draftMarkdown, draftPresent, draftProbes, draftTail, landDraft, splitChapter, stopsAt} from "../shared/landing";
 import {
     applyWindowPatchesReverse,
     buildAuthoritativeReviewVerdict,
@@ -99,16 +103,27 @@ export interface PlotPipelineBriefPort {
     fetchPipelineBrief(input: {
         readonly project: string;
         readonly chapter: string;
-        readonly outline: string;
+        /** 不给时从节拍现算，带作者的注释。 */
+        readonly outline?: string;
         readonly targetWords: number;
-    }): Promise<{readonly text: string; readonly invariants: readonly PipelineInvariant[]} | null>;
+    }): Promise<{
+        readonly text: string;
+        readonly invariants: readonly PipelineInvariant[];
+        /** 这一章的节拍与原话，没过保密：只记在稿子与收下的记录里，不进提示词。 */
+        readonly beats?: readonly WrittenBeat[];
+    } | null>;
 }
 
 interface FlowStartPayload {
     readonly chapterId: string;
     readonly chapterPath: string;
-    readonly outline: string;
+    readonly outline?: string;
     readonly targetWords: number;
+    /** 早先的运行没有这两项：按换掉整章。 */
+    readonly placement?: DraftPlacement;
+    readonly join?: DraftJoin;
+    readonly instruction?: string;
+    readonly revises?: {readonly run: string; readonly snapshotId: string};
     readonly maxRounds?: number;
     readonly sourceRunId?: string;
     readonly sourceSnapshotId?: string;
@@ -123,6 +138,12 @@ interface PreparedContextPayload {
     readonly chapterPath: string;
     readonly outline: string;
     readonly targetWords: number;
+    /** 稿子接在它后面的那段正文；换掉整章的为空串。 */
+    readonly written?: string;
+    readonly join?: DraftJoin;
+    readonly instruction?: string;
+    readonly previousDraft?: string;
+    readonly beats?: readonly WrittenBeat[];
     readonly endingAnchor?: string;
     readonly contract: ChapterContract;
     readonly styleSpec: StyleSpec;
@@ -173,6 +194,15 @@ function okWriting<T>(value: T): WritingOutcome<T> {
     return {ok: true, value};
 }
 
+/** 能收下的稿：过了硬门、没被回退，或停在半截但写出来的部分没有毛病。 */
+const acceptable = (ref: WorkflowCandidateSnapshotRef, snapshot: DraftSnapshot): boolean =>
+    ref.gatePassed && ref.status !== "rolled_back" && (snapshot.gate.hardPassed || snapshot.cut === true);
+
+const chapterKey = (chapterId: string): string => `writing:chapter:${chapterId}`;
+
+/** 停着、只能接着做或放弃的运行。 */
+const STUCK: ReadonlySet<FlowRunSummary["state"]> = new Set(["paused", "failed", "interrupted", "incompatible"]);
+
 function setBoundedMap<K, V>(map: Map<K, V>, key: K, value: V, maxEntries: number): void {
     if (map.has(key)) map.delete(key);
     map.set(key, value);
@@ -201,7 +231,10 @@ export class WritingPipelineCore implements WritingPipelineService {
     readonly #stagedRoundVerdicts = new Map<string, ReviewVerdict>();
     readonly #stagedCommitVerdicts = new Map<string, ReviewVerdict | null>();
     readonly #disposers: Array<() => void> = [];
-    readonly #commitListeners = new Set<(project: string) => void>();
+    readonly #settledListeners = new Set<(project: string) => void>();
+    readonly #acceptedListeners = new Set<(receipt: DraftCommittedReceipt) => void>();
+    /** 一章同时只收一稿：后来的等前一个写完、记完，再看还要不要写。 */
+    readonly #committing = new Map<string, Promise<unknown>>();
 
     constructor(private readonly options: WritingPipelineCoreOptions) {
         const dbPath = options.stateRoot === undefined ? null : join(options.stateRoot, "writing", "commits.sqlite");
@@ -215,28 +248,64 @@ export class WritingPipelineCore implements WritingPipelineService {
         this.#pendingSnapshots.clear();
         this.#stagedRoundVerdicts.clear();
         this.#stagedCommitVerdicts.clear();
-        this.#commitListeners.clear();
+        this.#settledListeners.clear();
+        this.#acceptedListeners.clear();
         this.#commitStore.close();
     }
 
-    /** 这部作品里已经写进正文的运行，各取最近一次提交。 */
-    committedDrafts(projectId: string): readonly CommittedDraft[] {
-        return this.#commitStore.latestByRun(projectId);
+    /** 作者对这部作品里每次运行最近的决定；给的是作品 id。 */
+    settledDrafts(projectId: string): readonly SettledDraft[] {
+        return this.#commitStore.settled(projectId);
     }
 
     projectIdOf(reference: string): Promise<WritingOutcome<string>> {
         return this.#resolveProjectId(reference);
     }
 
-    /** 有一稿写进了正文；给的是作品 id。 */
-    onCommitted(listener: (project: string) => void): () => void {
-        this.#commitListeners.add(listener);
-        return () => this.#commitListeners.delete(listener);
+    /** 有一稿收下或退回了；给的是作品 id。 */
+    onSettled(listener: (project: string) => void): () => void {
+        this.#settledListeners.add(listener);
+        return () => this.#settledListeners.delete(listener);
     }
 
-    #recordCommit(receipt: DraftCommittedReceipt, nowMs: number): void {
-        this.#commitStore.save(receipt, nowMs);
-        for (const listener of this.#commitListeners) listener(receipt.project);
+    onAccepted(listener: (receipt: DraftCommittedReceipt) => void): () => void {
+        this.#acceptedListeners.add(listener);
+        return () => this.#acceptedListeners.delete(listener);
+    }
+
+    async acceptedDrafts(project: string, options: {readonly since?: number} = {}): Promise<WritingOutcome<readonly DraftCommittedReceipt[]>> {
+        const resolved = await this.#resolveProjectId(project);
+        if (!resolved.ok) return resolved;
+        return okWriting(this.#commitStore.commits(resolved.value).filter((item) => item.at > (options.since ?? -Infinity)).map((item) => item.receipt));
+    }
+
+    /** 这一章此刻的正文；没有文件服务或没有这个文件时为空串。 */
+    async #bodyOf(projectId: string, path: string): Promise<string> {
+        const found = await this.options.files?.read(`projects://${projectId}/${path}`);
+        return found?.ok === true ? splitChapter(decode(found.value.bytes)).body : "";
+    }
+
+    /**
+     * 稿子放在哪。接在后面时，正文还停在上一稿断掉的那一句，就接在同一段里，从断的地方往下写。
+     */
+    async #landingFor(projectId: string, chapterId: string, path: string, wanted: DraftPlacement | undefined): Promise<{readonly placement: DraftPlacement; readonly join: DraftJoin}> {
+        const body = await this.#bodyOf(projectId, path);
+        const placement = wanted ?? (body.trim() === "" ? "append" : "replace");
+        return {placement, join: placement === "append" ? this.#joinAt(projectId, chapterId, body) : "paragraph"};
+    }
+
+    #joinAt(projectId: string, chapterId: string, body: string): DraftJoin {
+        const last = this.#commitStore.commits(projectId).findLast((item) => item.receipt.chapterId === chapterId);
+        return last !== undefined && last.receipt.cut && stopsAt(body, last.tail) ? "sentence" : "paragraph";
+    }
+
+    /** 开始之前腾出这一章：停着的运行，作者说不要了或已经退回的，放弃掉。别的留给 `already-active`。 */
+    async #clearStuck(projectId: string, chapterId: string, supersede: string | undefined): Promise<void> {
+        const listed = await this.options.workflow.list(projectId);
+        const stuck = listed.ok ? listed.value.find((run) => run.concurrencyKey === chapterKey(chapterId) && STUCK.has(run.state)) : undefined;
+        if (stuck === undefined) return;
+        const dismissed = this.#commitStore.settled(projectId).some((item) => item.run === stuck.run && item.snapshotId === null);
+        if (stuck.run === supersede || dismissed) await this.options.workflow.abandon(stuck.run);
     }
 
     async start(input: StartWritingInput): Promise<WritingOutcome<FlowRunSummary>> {
@@ -255,9 +324,16 @@ export class WritingPipelineCore implements WritingPipelineService {
             preset,
             maxRounds,
             input.explicitReviewerRole,
-            input.outline.length,
+            input.outline?.length ?? 0,
+            input.targetWords,
         );
         if (!precheck.ok) return precheck;
+        if (input.outline === undefined && this.options.plotBrief === null) return failWriting("outline-missing", "no outline was given and the plot plugin is not available");
+
+        const resolvedProject = await this.#resolveProjectId(input.project);
+        if (!resolvedProject.ok) return resolvedProject;
+        const landing = await this.#landingFor(resolvedProject.value, input.chapterId, normalizedPath, input.placement);
+        await this.#clearStuck(resolvedProject.value, input.chapterId, input.supersede);
 
         const flowId = preset === "fast_single" || maxRounds === 0 ? FAST_WRITING_FLOW_ID : QUALITY_WRITING_FLOW_ID;
         const durability = flowId === FAST_WRITING_FLOW_ID ? "ephemeral-stream" : "durable";
@@ -267,15 +343,18 @@ export class WritingPipelineCore implements WritingPipelineService {
             flow: flowId,
             project: input.project,
             requestId: input.requestId,
-            concurrencyKey: `writing:chapter:${input.chapterId}`,
+            concurrencyKey: chapterKey(input.chapterId),
             durability,
             limits: {calls: maxCalls, cost: null},
             origin: input.origin,
             input: {
                 chapterId: input.chapterId,
                 chapterPath: normalizedPath,
-                outline: input.outline,
+                ...(input.outline === undefined ? {} : {outline: input.outline}),
                 targetWords: input.targetWords ?? 3000,
+                ...landing,
+                ...(input.instruction === undefined ? {} : {instruction: input.instruction}),
+                ...(input.revises === undefined ? {} : {revises: {...input.revises}}),
                 maxRounds,
                 contractOverrides: (input.contractOverrides ?? {}) as unknown as JsonValue,
                 explicitReviewerRole: input.explicitReviewerRole ?? null,
@@ -301,7 +380,8 @@ export class WritingPipelineCore implements WritingPipelineService {
             "quality_review",
             maxRounds,
             input.explicitReviewerRole,
-            input.outline.length,
+            input.outline?.length ?? 0,
+            input.targetWords,
         );
         if (!precheck.ok) return precheck;
 
@@ -314,19 +394,24 @@ export class WritingPipelineCore implements WritingPipelineService {
             );
         }
 
+        // 精修的是同一稿，放的地方跟着它。
+        const source = await this.options.workflow.get(input.sourceRunId);
+        const landing = source.ok ? boundLanding(source.value.input) : boundLanding(null);
+
         // 仅写入轻量来源快照引用，不在运行入参或步骤入参中内联拷贝整章正文。
         const started = await this.options.workflow.start({
             flow: REFINE_SNAPSHOT_FLOW_ID,
             project: input.project,
             requestId: input.requestId,
-            concurrencyKey: `writing:chapter:${input.chapterId}`,
+            concurrencyKey: chapterKey(input.chapterId),
             durability: "durable",
             limits: {calls: maxRounds * 8, cost: null},
             input: {
                 chapterId: input.chapterId,
                 chapterPath: normalizedPath,
-                outline: input.outline,
+                ...(input.outline === undefined ? {} : {outline: input.outline}),
                 targetWords: input.targetWords ?? 3000,
+                ...landing,
                 maxRounds,
                 sourceRunId: input.sourceRunId,
                 sourceSnapshotId: loaded.value.snapshot.snapshotId,
@@ -340,137 +425,134 @@ export class WritingPipelineCore implements WritingPipelineService {
         return okWriting(started.value);
     }
 
-    async commitDraft(input: CommitDraftInput): Promise<WritingOutcome<DraftCommittedReceipt>> {
-        const resolvedProject = await this.#resolveProjectId(input.project);
-        if (!resolvedProject.ok) return resolvedProject;
-        const projectId = resolvedProject.value;
+    commitDraft(input: CommitDraftInput): Promise<WritingOutcome<DraftCommittedReceipt>> {
+        const key = normalizeChapterRelativePath(input.chapterPath) ?? input.chapterPath;
+        const before = this.#committing.get(key) ?? Promise.resolve();
+        const mine = before.then(() => this.#commit(input));
+        const settled = mine.catch(() => undefined).then(() => {
+            if (this.#committing.get(key) === settled) this.#committing.delete(key);
+        });
+        this.#committing.set(key, settled);
+        return mine;
+    }
 
-        const requestedPath = normalizeChapterRelativePath(input.chapterPath);
-        if (requestedPath === null) {
-            return failWriting("write-failed", `invalid chapterPath: ${input.chapterPath}`);
-        }
-
-        // 1. 读取持久运行记录，强制校验运行归属作品、绑定目标章节路径、运行完成终态与已选快照一致性。
-        const foundRun = await this.options.workflow.get(input.runId);
-        if (!foundRun.ok || foundRun.value.summary.project !== projectId) {
-            return failWriting("unknown-run", `no run ${input.runId} in project`);
-        }
-        const {summary, input: persistedInput} = foundRun.value;
-        const bound = extractBoundChapter(persistedInput);
-        if (
-            bound === null
-            || bound.chapterId !== input.chapterId
-            || bound.chapterPath !== requestedPath
-        ) {
-            return failWriting(
-                "write-failed",
-                `commitDraft target (${input.chapterId} / ${requestedPath}) does not match run-bound chapter (${String(bound?.chapterId)} / ${String(bound?.chapterPath)})`,
-            );
-        }
-        if (summary.state !== "completed") {
-            return failWriting(
-                "write-failed",
-                `run "${input.runId}" is still "${summary.state}"; call workflow select to lock a snapshot and stop background execution before committing`,
-            );
-        }
+    async #commit(input: CommitDraftInput): Promise<WritingOutcome<DraftCommittedReceipt>> {
+        const found = await this.#boundRun(input);
+        if (!found.ok) return found;
+        const {projectId, path, summary, landing} = found.value;
+        const files = this.options.files;
+        if (files === null) return failWriting("write-failed", "workspaceFiles service is not available");
         if (summary.selectedSnapshotId !== null && summary.selectedSnapshotId !== input.snapshotId) {
-            return failWriting(
-                "write-failed",
-                `run "${input.runId}" already locked selectedSnapshotId "${summary.selectedSnapshotId}", cannot commit "${input.snapshotId}"`,
-            );
+            return failWriting("write-failed", `run "${input.runId}" already locked "${summary.selectedSnapshotId}", cannot commit "${input.snapshotId}"`);
         }
-
-        // 2. 强制核对宿主快照引用层与快照硬门层均通过且未被复核退化回滚（阻断 rolled_back 废稿绕过落盘）。
         const loaded = await this.inspectSnapshot(projectId, input.runId, input.snapshotId);
         if (!loaded.ok) return loaded;
         const {ref, snapshot} = loaded.value;
-        if (!ref.gatePassed || ref.status === "rolled_back" || !snapshot.gate.hardPassed) {
-            return failWriting(
-                "hard-gate-failed",
-                `snapshot "${input.snapshotId}" failed hard gate or was rolled back (${ref.status}) and cannot be committed`,
-            );
-        }
+        if (!acceptable(ref, snapshot)) return failWriting("hard-gate-failed", `snapshot "${input.snapshotId}" failed the hard gate or was rolled back (${ref.status})`);
+        if (input.contentHash !== undefined && input.contentHash !== ref.contentHash) return failWriting("baseline-changed", "the snapshot is not the one the author was looking at");
 
-        const nowMs = this.options.now();
-        if (input.mode === "record_editor_save") {
-            // 路径一（绑定编辑器单次 closeHistory 事务写入后登记回执）：不重复写文件，仅核对落盘哈希一致后签发持久凭据。
-            if (input.savedBytesHash === undefined || input.savedBytesHash !== snapshot.contentHash) {
-                return failWriting("baseline-changed", "savedBytesHash does not match the selected candidate snapshot contentHash");
-            }
-            const receipt: DraftCommittedReceipt = {
-                commitId: `commit_${randomUUID()}`,
-                project: projectId,
-                runId: input.runId,
-                chapterId: input.chapterId,
-                chapterPath: requestedPath,
-                snapshotId: snapshot.snapshotId,
-                savedBytesHash: input.savedBytesHash,
-                writerMode: "editor_transaction",
-                historyGroupId: null,
-                committedAt: new Date(nowMs).toISOString(),
-            };
-            this.#recordCommit(receipt, nowMs);
-            return okWriting(receipt);
-        }
-
-        // 路径二（跨页/后台受控文件提交）：核对磁盘基线哈希（偏离则报 baseline-changed 绝不盲写），带操作分组单点写入并由 history.latest 认领。
-        const expectedBaselineHash = input.expectedBaselineHash;
-        if (expectedBaselineHash === undefined) {
-            return failWriting("write-failed", "expectedBaselineHash is required for server_file_commit");
-        }
-        const files = this.options.files;
-        if (files === null) {
-            return failWriting("write-failed", "workspaceFiles service is not available");
-        }
-        const address = `projects://${projectId}/${requestedPath}`;
+        const address = `projects://${projectId}/${path}`;
         const current = await files.read(address);
-        if (!current.ok && current.code !== "not-found") {
-            return failWriting("write-failed", `${current.code}: ${current.detail}`);
-        }
-        if (expectedBaselineHash === "absent") {
-            if (current.ok) {
-                return failWriting("baseline-changed", "expected absent chapter file, but file already exists on disk");
-            }
-        } else {
-            if (!current.ok || current.value.baseline.hash !== expectedBaselineHash) {
-                return failWriting("baseline-changed", "chapter baseline hash on disk has diverged from drafting baseline");
-            }
-        }
+        if (!current.ok && current.code !== "not-found") return failWriting("write-failed", `${current.code}: ${current.detail}`);
+        if (!current.ok && input.expectedBaselineHash !== "absent") return failWriting("chapter-missing", `${path} is not there any more`);
+        const {head, body} = splitChapter(current.ok ? decode(current.value.bytes) : "");
 
-        // 候选只有正文：章节开头的属性（标题、状态、标签）不归模型写，原样留下；候选自己带了一份就按候选的。
-        const before = current.ok ? new TextDecoder("utf-8", {ignoreBOM: true}).decode(current.value.bytes) : "";
-        const head = before.slice(0, markdownBodyOffset(before));
-        const text = head !== "" && markdownBodyOffset(snapshot.text) === 0 ? head + snapshot.text : snapshot.text;
-        const title = input.groupTitle ?? `写作管线定稿（${snapshot.label}）`;
-        const written = await files.group({title}, async (scoped, group) => {
-            const res = await scoped.write(address, text, {
-                expect: expectedBaselineHash === "absent" ? "absent" : {hash: expectedBaselineHash},
-                createParents: true,
-            });
-            return {res, groupId: group.id};
-        });
+        // 收下过、还在正文里：重复点、丢了回执重发，都交回原来那条。撤回或删掉以后再收下，照常再写一次。
+        const earlier = this.#commitStore.commits(projectId).findLast((item) => item.receipt.runId === input.runId && item.receipt.snapshotId === input.snapshotId);
+        if (earlier !== undefined && draftPresent(earlier.probes, body)) return okWriting(earlier.receipt);
 
-        if (!written.res.ok) {
-            if (written.res.code === "conflict") {
-                return failWriting("baseline-changed", written.res.detail);
-            }
-            return failWriting("write-failed", `${written.res.code}: ${written.res.detail}`);
+        const {placement} = landing;
+        if (input.expectedBaselineHash === undefined) {
+            if (placement === "replace") return failWriting("write-failed", "expectedBaselineHash is required when the draft replaces the whole chapter");
+        } else if ((current.ok ? current.value.baseline.hash : "absent") !== input.expectedBaselineHash) {
+            return failWriting("baseline-changed", "the chapter on disk is not the one the author confirmed");
         }
 
+        const selected = await this.#lockSelection(summary, ref);
+        if (!selected.ok) return selected;
+
+        // 章节开头的属性（标题、状态、标签）不归模型写，原样留下；换掉整章的稿自己带了一份就按它的。
+        const join = landing.join === "sentence" ? this.#joinAt(projectId, input.chapterId, body) : "paragraph";
+        const text = placement === "replace" && splitChapter(snapshot.text).head !== "" ? snapshot.text : head + landDraft(body, snapshot.text, {placement, join});
+        // 早就选定了这一稿、正文里也已经有它，只是没有记录：上次写成以后断了电，补上记录，不写第二遍。
+        const landed = current.ok && summary.selectedSnapshotId !== null && earlier === undefined && body.replace(/\r\n?/gu, "\n").trimEnd().endsWith(draftMarkdown(snapshot.text));
+        let savedBytesHash = current.ok ? current.value.baseline.hash : "";
+        let historyGroupId: string | null = null;
+        if (!landed) {
+            const title = input.groupTitle ?? `写作管线定稿（${snapshot.label}）`;
+            const written = await files.group({title}, async (scoped, group) => ({
+                result: await scoped.write(address, text, {expect: current.ok ? {hash: current.value.baseline.hash} : "absent", createParents: true}),
+                group: group.id,
+            }));
+            if (!written.result.ok) {
+                const {code, detail} = written.result;
+                return failWriting(code === "conflict" ? "baseline-changed" : "write-failed", `${code}: ${detail}`);
+            }
+            savedBytesHash = written.result.value.baseline.hash;
+            historyGroupId = written.group;
+        }
+
+        const at = this.options.now();
         const receipt: DraftCommittedReceipt = {
             commitId: `commit_${randomUUID()}`,
             project: projectId,
             runId: input.runId,
             chapterId: input.chapterId,
-            chapterPath: requestedPath,
+            chapterPath: path,
             snapshotId: snapshot.snapshotId,
-            savedBytesHash: written.res.value.baseline.hash,
-            writerMode: "server_grouped_file",
-            historyGroupId: written.groupId,
-            committedAt: new Date(nowMs).toISOString(),
+            savedBytesHash,
+            historyGroupId,
+            committedAt: new Date(at).toISOString(),
+            placement,
+            cut: snapshot.cut === true,
+            beats: [...snapshot.beats ?? []],
         };
-        this.#recordCommit(receipt, nowMs);
+        this.#commitStore.save({receipt, at, probes: draftProbes(snapshot.text), tail: receipt.cut && !/\n\s*$/u.test(snapshot.text) ? draftTail(snapshot.text) : ""});
+        for (const listener of this.#settledListeners) listener(projectId);
+        for (const listener of this.#acceptedListeners) listener(receipt);
         return okWriting(receipt);
+    }
+
+    /** 运行、它绑定的章与请求里说的是同一处。 */
+    async #boundRun(input: {readonly project: string; readonly runId: string; readonly chapterId: string; readonly chapterPath?: string}): Promise<WritingOutcome<{
+        readonly projectId: string;
+        readonly path: string;
+        readonly summary: FlowRunSummary;
+        readonly landing: {readonly placement: DraftPlacement; readonly join: DraftJoin};
+    }>> {
+        const project = await this.#resolveProjectId(input.project);
+        if (!project.ok) return project;
+        const found = await this.options.workflow.get(input.runId);
+        if (!found.ok || found.value.summary.project !== project.value) return failWriting("unknown-run", `no run ${input.runId} in project`);
+        const bound = extractBoundChapter(found.value.input);
+        if (bound === null || bound.chapterId !== input.chapterId || (input.chapterPath !== undefined && bound.chapterPath !== normalizeChapterRelativePath(input.chapterPath))) {
+            return failWriting("unknown-run", `run ${input.runId} writes ${String(bound?.chapterId)} / ${String(bound?.chapterPath)}, not ${input.chapterId} / ${String(input.chapterPath)}`);
+        }
+        return okWriting({projectId: project.value, path: bound.chapterPath, summary: found.value.summary, landing: boundLanding(found.value.input)});
+    }
+
+    /** 锁定作者要收的那一稿；还在写的运行到此停下。已经锁定过它的不用再锁。 */
+    async #lockSelection(summary: FlowRunSummary, ref: WorkflowCandidateSnapshotRef): Promise<WritingOutcome<null>> {
+        if (summary.selectedSnapshotId === ref.snapshotId) return okWriting(null);
+        let revision = summary.revision;
+        for (let attempt = 0; ; attempt += 1) {
+            const selected = await this.options.workflow.select({run: summary.run, snapshotId: ref.snapshotId, contentHash: ref.contentHash, expectedRevision: revision, commandId: `writing:commit:${ref.snapshotId}`});
+            if (selected.ok) return okWriting(null);
+            // 还在写的运行修订号一直在涨；稿子的哈希对得上，就是作者看着的那一稿。
+            if (selected.code !== "stale-revision" || attempt >= 3) return failWriting("write-failed", `${selected.code}: ${selected.detail}`);
+            const again = await this.options.workflow.get(summary.run);
+            if (!again.ok) return this.#mapFlowFailure(again);
+            revision = again.value.summary.revision;
+        }
+    }
+
+    async dismissDraft(input: DismissDraftInput): Promise<WritingOutcome<SettledDraft>> {
+        const found = await this.#boundRun(input);
+        if (!found.ok) return found;
+        const settled: SettledDraft = {run: input.runId, chapterId: input.chapterId, snapshotId: null, at: this.options.now(), cut: false, beats: [], probes: []};
+        this.#commitStore.dismiss(found.value.projectId, settled);
+        for (const listener of this.#settledListeners) listener(found.value.projectId);
+        return okWriting(settled);
     }
 
     async verifyCommitStatus(
@@ -479,7 +561,7 @@ export class WritingPipelineCore implements WritingPipelineService {
     ): Promise<WritingOutcome<{readonly commit: DraftCommittedReceipt; readonly stale: boolean}>> {
         const resolvedProject = await this.#resolveProjectId(project);
         if (!resolvedProject.ok) return resolvedProject;
-        const commit = this.#commitStore.get(commitId);
+        const commit = this.#commitStore.get(commitId)?.receipt ?? null;
         if (commit === null || commit.project !== resolvedProject.value) {
             return failWriting("unknown-commit", `no commit "${commitId}" in this project`);
         }
@@ -648,9 +730,14 @@ export class WritingPipelineCore implements WritingPipelineService {
                 : await this.options.plotBrief.fetchPipelineBrief({
                     project: projectId,
                     chapter: input.chapterId,
-                    outline: input.outline,
+                    ...(input.outline === undefined ? {} : {outline: input.outline}),
                     targetWords: input.targetWords,
                 });
+
+        // 没给细纲又拼不出来时不开写：空手写出来的稿与这一章无关。
+        if (plotBrief === null && input.outline === undefined) throw new FlowError("outline-missing", `no brief for chapter ${input.chapterId}`);
+        const written = input.placement === "append" ? await this.#bodyOf(projectId, input.chapterPath) : "";
+        const previous = input.revises === undefined ? null : await this.inspectSnapshot(projectId, input.revises.run, input.revises.snapshotId);
 
         const styleTags = normalizeAndValidateStyleSlots(
             input.contractOverrides?.style ?? assets.defaultStyles,
@@ -666,7 +753,6 @@ export class WritingPipelineCore implements WritingPipelineService {
         };
         const contract: ChapterContract = {
             slots,
-            ...(input.contractOverrides?.beatRole === undefined ? {} : {beatRole: input.contractOverrides.beatRole}),
             invariants: (plotBrief?.invariants ?? []).map((inv) => ({
                 id: inv.id,
                 kind: inv.kind,
@@ -683,8 +769,13 @@ export class WritingPipelineCore implements WritingPipelineService {
             runId,
             chapterId: input.chapterId,
             chapterPath: input.chapterPath,
-            outline: input.outline,
+            outline: input.outline ?? "",
             targetWords: input.targetWords,
+            written,
+            join: input.join ?? "paragraph",
+            ...(input.instruction === undefined ? {} : {instruction: input.instruction}),
+            ...(previous?.ok === true ? {previousDraft: previous.value.snapshot.text} : {}),
+            beats: [...plotBrief?.beats ?? []],
             ...(input.contractOverrides?.endingAnchor === undefined
                 ? {}
                 : {endingAnchor: input.contractOverrides.endingAnchor}),
@@ -753,6 +844,10 @@ export class WritingPipelineCore implements WritingPipelineService {
                     charterSummary: prepared.charterSummary,
                     pipelineBriefText: prepared.pipelineBriefText,
                     outline: prepared.outline,
+                    written: prepared.written ?? "",
+                    join: prepared.join ?? "paragraph",
+                    instruction: prepared.instruction,
+                    previousDraft: prepared.previousDraft,
                     aiNotes: prepared.aiNotes,
                     targetWords: prepared.targetWords,
                     endingAnchor: prepared.endingAnchor,
@@ -761,7 +856,51 @@ export class WritingPipelineCore implements WritingPipelineService {
                 const budget = computeWriterModelBudget(
                     writerRole.info,
                     compiled.system.length + compiled.user.length,
+                    prepared.targetWords,
                 );
+
+                const lockedSet = new Set(prepared.lockedParagraphTexts);
+                /** 停在半截的稿：写出来的部分没有复读、没漏思考，就留给作者决定；有毛病的不留。 */
+                const draftOf = (text: string, stopReason: DraftSnapshot["gate"]["stopReason"], thinkLeak: boolean): {readonly snapshot: DraftSnapshot; readonly input: CandidateSnapshotInput} => {
+                    const gate = evaluateDeterministicHardGate({
+                        text,
+                        stopReason,
+                        thinkLeakFromStream: thinkLeak,
+                        endingAnchor: prepared.endingAnchor,
+                        targetWords: prepared.targetWords,
+                    });
+                    const cut = stopReason !== "stop" && text.trim() !== "" && !gate.thinkLeak && gate.rep12Ok && !gate.periodicLoop;
+                    const contentHash = sha256Hex(text);
+                    const snapshot: DraftSnapshot = {
+                        // 半截稿另用一个 id：接着做会从头再写一份 v0，不能把作者看着的这份换掉。
+                        snapshotId: stopReason === "stop" ? `${ctx.run}:v0` : `${ctx.run}:cut:${ctx.execution}`,
+                        parentSnapshotId: null,
+                        round: 0,
+                        label: "v0",
+                        contentHash,
+                        text,
+                        paragraphs: buildParagraphSpans(text, lockedSet),
+                        gate,
+                        ...(cut ? {cut: true} : {}),
+                        beats: [...prepared.beats ?? []],
+                        createdAt: new Date(this.options.now()).toISOString(),
+                    };
+                    return {
+                        snapshot,
+                        input: {
+                            snapshotId: snapshot.snapshotId,
+                            parentSnapshotId: null,
+                            round: 0,
+                            label: "v0",
+                            content: text,
+                            contentHash,
+                            gatePassed: gate.hardPassed || cut,
+                            status: gate.hardPassed ? "ready" : cut ? "needs_review" : "rolled_back",
+                            artifactKind: "chapter_draft",
+                            metadata: {snapshot: {...snapshot, text: ""}, verdict: null} as unknown as JsonValue,
+                        },
+                    };
+                };
 
                 const reply = await ctx.generate({
                     role: "main",
@@ -773,43 +912,17 @@ export class WritingPipelineCore implements WritingPipelineService {
                     effort: budget.effort,
                     returnOnLength: true,
                     stream: {channel: "prose", round: 0, stripThinkTags: true},
+                    salvage: ({text, thinkLeak, reason}) => {
+                        const {snapshot, input} = draftOf(text, reason === "stopped" ? "aborted" : "error", thinkLeak);
+                        return snapshot.cut === true ? input : null;
+                    },
                 });
 
-                const lockedSet = new Set(prepared.lockedParagraphTexts);
-                const paragraphs = buildParagraphSpans(reply.text, lockedSet);
-                const gate = evaluateDeterministicHardGate({
-                    text: reply.text,
-                    stopReason: reply.stopReason,
-                    thinkLeakFromStream: reply.thinkLeak,
-                    endingAnchor: prepared.endingAnchor,
-                    targetWords: prepared.targetWords,
-                });
-                const contentHash = sha256Hex(reply.text);
-                const snapshotId = `${ctx.run}:v0`;
-                const snapshot: DraftSnapshot = {
-                    snapshotId,
-                    parentSnapshotId: null,
-                    round: 0,
-                    label: "v0",
-                    contentHash,
-                    text: reply.text,
-                    paragraphs,
-                    gate,
-                    createdAt: new Date(this.options.now()).toISOString(),
-                };
-
-                await ctx.putSnapshot({
-                    snapshotId,
-                    parentSnapshotId: null,
-                    round: 0,
-                    label: "v0",
-                    content: reply.text,
-                    contentHash,
-                    gatePassed: gate.hardPassed,
-                    status: gate.hardPassed ? "ready" : "rolled_back",
-                    artifactKind: "chapter_draft",
-                    metadata: {snapshot: {...snapshot, text: ""}, verdict: null} as unknown as JsonValue,
-                });
+                const {snapshot, input} = draftOf(reply.text, reply.stopReason, reply.thinkLeak);
+                const {snapshotId, contentHash, gate} = snapshot;
+                await ctx.putSnapshot(input);
+                // 写到长度上限的稿留着给作者决定，不接着送审。
+                if (snapshot.cut === true) throw new FlowError("model-length", "the draft hit the output limit");
 
                 if (!gate.hardPassed) {
                     const reasons: string[] = [];
@@ -847,6 +960,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                     invariants: prepared.contract.invariants,
                     pipelineBriefText: prepared.pipelineBriefText,
                     outline: prepared.outline,
+                    written: prepared.written ?? "",
                     text: snapshot.text,
                     paragraphs: snapshot.paragraphs,
                 });
@@ -1014,6 +1128,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                     text: patchedText,
                     paragraphs: nextParagraphs,
                     gate: nextGate,
+                    ...(baseSnapshot.beats === undefined ? {} : {beats: baseSnapshot.beats}),
                     createdAt: new Date(this.options.now()).toISOString(),
                 };
                 setBoundedMap(this.#pendingSnapshots, nextSnapshot.snapshotId, nextSnapshot, MAX_ACTIVE_PREPARED_CACHE * 2);
@@ -1330,24 +1445,24 @@ export class WritingPipelineCore implements WritingPipelineService {
             properties: {
                 chapterId: {type: "string", minLength: 1, description: "目标章节稳定 ID"},
                 chapterPath: {type: "string", minLength: 1, description: "章节相对路径（如 chapters/ch01.md）"},
-                outline: {type: "string", description: "本章细纲与节拍要点"},
+                outline: {type: "string", description: "只在作者另外给了细纲时传；不传时用这一章节拍现算的细纲，带作者的注释"},
                 targetWords: {type: "integer", minimum: 100, maximum: 50_000, description: "目标字数（默认 3000）"},
                 maxRounds: {type: "integer", minimum: 1, maximum: WRITING_REVIEW_HARD_CAP, description: "精修循环最大轮数（1..2）"},
             },
-            required: ["chapterId", "chapterPath", "outline"],
+            required: ["chapterId", "chapterPath"],
             additionalProperties: true,
         };
 
         const prepareCatalogWritingStart = (
             preset: WritingPresetId,
-        ): NonNullable<FlowCatalogMetadata["prepareStart"]> => async ({input}) => {
+        ): NonNullable<FlowCatalogMetadata["prepareStart"]> => async ({project, input}) => {
             if (input === null || typeof input !== "object" || Array.isArray(input)) {
                 return {ok: false, code: "invalid-input", detail: "writing workflow input must be a JSON object"};
             }
             const raw = input as Record<string, unknown>;
             const chapterId = typeof raw.chapterId === "string" ? raw.chapterId.trim() : "";
             const chapterPathRaw = typeof raw.chapterPath === "string" ? raw.chapterPath : "";
-            const outline = typeof raw.outline === "string" ? raw.outline : "";
+            const outline = typeof raw.outline === "string" && raw.outline.trim() !== "" ? raw.outline : undefined;
             if (chapterId === "" || chapterPathRaw.trim() === "") {
                 return {ok: false, code: "invalid-input", detail: "chapterId and chapterPath are required"};
             }
@@ -1411,25 +1526,33 @@ export class WritingPipelineCore implements WritingPipelineService {
                 preset,
                 maxRounds,
                 explicitReviewerRole,
-                outline.length,
+                outline?.length ?? 0,
+                targetWords,
             );
             if (!precheck.ok) {
                 return {ok: false, code: "invalid-input", detail: `${precheck.code}: ${precheck.detail}`};
             }
+            if (outline === undefined && this.options.plotBrief === null) {
+                return {ok: false, code: "invalid-input", detail: "outline-missing: the plot plugin is not available, pass an outline"};
+            }
+            const resolvedProject = await this.#resolveProjectId(project);
+            if (!resolvedProject.ok) return {ok: false, code: "invalid-input", detail: resolvedProject.detail};
+            const landing = await this.#landingFor(resolvedProject.value, chapterId, normalizedPath, undefined);
 
             const durability = preset === "fast_single" ? "ephemeral-stream" : "durable";
             const maxCalls = preset === "fast_single" ? 2 : 1 + maxRounds * 8;
             return {
                 ok: true,
                 value: {
-                    concurrencyKey: `writing:chapter:${chapterId}`,
+                    concurrencyKey: chapterKey(chapterId),
                     durability,
                     limits: {calls: maxCalls, cost: null},
                     input: {
                         chapterId,
                         chapterPath: normalizedPath,
-                        outline,
+                        ...(outline === undefined ? {} : {outline}),
                         targetWords,
+                        ...landing,
                         maxRounds,
                         contractOverrides: (contractOverrides ?? {}) as unknown as JsonValue,
                         explicitReviewerRole: explicitReviewerRole ?? null,
@@ -1556,7 +1679,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                         targetWords: {type: "integer", minimum: 100, maximum: 50_000},
                         maxRounds: {type: "integer", minimum: 1, maximum: WRITING_REVIEW_HARD_CAP},
                     },
-                    required: ["sourceRunId", "sourceSnapshotId", "chapterId", "chapterPath", "outline"],
+                    required: ["sourceRunId", "sourceSnapshotId", "chapterId", "chapterPath"],
                     additionalProperties: true,
                 },
                 agentAccess: "approval",
@@ -1584,6 +1707,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                         return {ok: false, code: "invalid-input", detail: `source snapshot "${sourceSnapshotId}" did not pass hard gate`};
                     }
                     const baseObj = base.value.input as Record<string, JsonValue>;
+                    const source = await this.options.workflow.get(sourceRunId);
                     const maxRounds = Number(baseObj.maxRounds ?? WRITING_REVIEW_DEFAULT_ROUNDS);
                     return {
                         ok: true,
@@ -1593,6 +1717,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                             limits: {calls: maxRounds * 8, cost: null},
                             input: {
                                 ...baseObj,
+                                ...boundLanding(source.ok ? source.value.input : null),
                                 sourceRunId,
                                 sourceSnapshotId: loaded.value.snapshot.snapshotId,
                             },
@@ -1653,6 +1778,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                             text: initialText,
                             paragraphs,
                             gate,
+                            beats: [...prepared.beats ?? []],
                             createdAt: new Date(this.options.now()).toISOString(),
                         };
                         await ctx.putSnapshot({
@@ -1767,6 +1893,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         maxRounds: number,
         explicitReviewerRole: string | undefined,
         outlineLength: number,
+        targetWords: number | undefined,
     ): WritingOutcome<null> {
         try {
             if (overrides?.style !== undefined) {
@@ -1788,7 +1915,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             return failWriting(writerRes.code as WritingFailureCode, `writer role "main" unavailable: ${writerRes.code}`);
         }
         try {
-            computeWriterModelBudget(writerRes.info, 4000 + outlineLength);
+            computeWriterModelBudget(writerRes.info, 4000 + outlineLength, targetWords ?? 3000);
         } catch (error) {
             if (error instanceof FlowError) {
                 return failWriting(error.code as WritingFailureCode, error.detail);
@@ -1865,6 +1992,16 @@ export class WritingPipelineCore implements WritingPipelineService {
             summaryText,
         };
     }
+}
+
+function decode(bytes: Uint8Array): string {
+    return new TextDecoder("utf-8", {ignoreBOM: true}).decode(bytes);
+}
+
+/** 启动时定下的放法；早先的运行没有记，按换掉整章。 */
+function boundLanding(input: JsonValue): {readonly placement: DraftPlacement; readonly join: DraftJoin} {
+    const bound = input !== null && typeof input === "object" && !Array.isArray(input) ? input as {readonly [key: string]: JsonValue} : {};
+    return {placement: bound["placement"] === "append" ? "append" : "replace", join: bound["join"] === "sentence" ? "sentence" : "paragraph"};
 }
 
 function extractBoundChapter(persistedInput: JsonValue): {

@@ -87,6 +87,8 @@ export interface PipelineInvariant {
 
 export interface PipelineBriefResult extends BriefResult {
     readonly invariants: readonly PipelineInvariant[];
+    /** 这一章此刻的节拍与作者的原话，按细纲的次序。没过关卡：只给调用方在本机记下“写的是哪几拍”，不放进提示词。 */
+    readonly beats: readonly {readonly id: string; readonly text: string}[];
 }
 
 /**
@@ -367,7 +369,21 @@ export function composePipelineBrief(input: BriefInput): PipelineBriefResult | "
         hints: full.hints,
         record: {...full.record, omitted: strippedOmitted},
         invariants,
+        beats: plannedBeats(input),
     };
+}
+
+/** 设想的、待定的不算数，不列。同一拍在回溯前后都讲到时只列一次。 */
+function plannedBeats({view, chapter, instruction}: BriefInput): PipelineBriefResult["beats"] {
+    const frames = framesOf(view, chapter, instruction);
+    if (typeof frames === "string") return [];
+    const beats = new Map<string, string>();
+    for (const frame of frames) {
+        for (const group of chapterOutline(frame.view, chapter).groups) {
+            for (const beat of group.beats) if (!beat.idea && !beat.held && !beats.has(beat.beat)) beats.set(beat.beat, beat.text);
+        }
+    }
+    return [...beats].map(([id, text]) => ({id, text}));
 }
 
 const BRIEF_KEYS = new Set(["rules", "secrets", "people", "scene", "address", "foreshadow", "decisions", "reader", "allowed", "selfReport"]);
