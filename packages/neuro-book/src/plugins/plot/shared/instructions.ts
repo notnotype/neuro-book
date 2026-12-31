@@ -39,6 +39,8 @@ const errors = {plot: Type.Object({code: Type.String()})};
 const methods = {
     /** 按章替换一份快照（`snapshot` 为 null 是删除）；带 `base`（当前表的数据版本）时对不上回 `instructions-conflict`。 */
     put: {input: Type.Object({chapter: Type.String(), snapshot: Type.Union([InstructionSnapshotSchema, Type.Null()]), base: Type.Optional(Type.String())}), output: Type.Object({dataVersion: Type.String()}), effect: "write", errors},
+    /** 一章的快照（没有为 null）与当前表的数据版本：只改其中几项的先读它，改了再带着这个版本 `put`。 */
+    get: {input: Type.Object({chapter: Type.String()}), output: Type.Object({snapshot: Type.Union([InstructionSnapshotSchema, Type.Null()]), dataVersion: Type.String()}), effect: "read", errors},
     /** 当前表的数据版本，作 `put` 的 `base`。 */
     current: {input: Type.Object({}), output: Type.Object({dataVersion: Type.String()}), effect: "read", errors},
 } as const;

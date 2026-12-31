@@ -35,6 +35,9 @@ export interface AuthorAttitude {
     readonly notReduced: boolean;
     readonly 起因: string | null;
     readonly 称呼: string | null;
+    /** 作者写的关系（“兄妹”）与备注。 */
+    readonly 关系: string | null;
+    readonly 备注: string | null;
 }
 
 export interface AuthorHolder {
@@ -75,7 +78,7 @@ export function attitudesOf(view: CanonReadView, person: string, position: ReadP
     const rows = Array.isArray(field?.value) ? (field.value as Array<Record<string, unknown>>) : [];
     // 没归纳的只是内核列出的那几行（components.md 输出 20），不是整张表。
     const unreduced = new Set(field?.notReducedElements ?? []);
-    return rows.map((row) => ({object: String(row.id), 态度: text(row.态度), notReduced: unreduced.has(String(row.id)), 起因: ref(row.起因), 称呼: text(row.称呼)}));
+    return rows.map((row) => ({object: String(row.id), 态度: text(row.态度), notReduced: unreduced.has(String(row.id)), 起因: ref(row.起因), 称呼: text(row.称呼), 关系: text(row.关系), 备注: text(row.备注)}));
 }
 
 /** 人物页“目标与态度”：他的目标（各状态）与态度。 */

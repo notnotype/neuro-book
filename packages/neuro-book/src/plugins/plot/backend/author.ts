@@ -10,6 +10,7 @@ import type {CanonReadView, Mode, ReadPosition} from "@notnotype/nb-canon/schema
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
 
 import {isPositionFailure} from "../core/change-index";
+import {chapterChanges} from "../core/author/chapter-changes";
 import {chapterNotes} from "../core/author/chapter-notes";
 import {authorDecisions} from "../core/author/decisions";
 import type {AuthorDecisionItem} from "../core/author/decisions";
@@ -227,6 +228,17 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
                 for (const note of notes.knowing) for (const id of [note.point, ...note.people]) names.add(id);
                 for (const note of notes.foreshadows) names.add(note.foreshadow);
                 return {...notes};
+            }),
+            chapterChanges: ({chapter}) => read({position: {kind: "chapter", chapter, edge: "end"}, mode: "planned"}, ({view}, names) => {
+                const items = chapterChanges(view, chapter);
+                for (const {patches} of items) {
+                    for (const patch of patches) {
+                        names.add(patch.entry);
+                        // 列表的行与引用的值多半是条目的 id；不是条目的，名字表里自然没有。
+                        for (const value of [patch.element, patch.before, patch.after]) if (typeof value === "string") names.add(value);
+                    }
+                }
+                return {items};
             }),
             experience: (input) => paged(input, {method: "author.experience", person: input.person}, ({view, position, mode}) => {
                 if (!isEntry(view, input.person, PEOPLE)) return fail("not-found");
