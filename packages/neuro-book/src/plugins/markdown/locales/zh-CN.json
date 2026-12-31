@@ -127,6 +127,11 @@
         "showPlain": "只看新稿",
         "showChanges": "对照改动"
     },
+    "measure": {
+        "label": "每行字数",
+        "perLine": "每行 {{count}} 字",
+        "full": "铺满"
+    },
     "annotations": {
         "zen": {
             "label": "标记",

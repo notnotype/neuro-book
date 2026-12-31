@@ -209,6 +209,16 @@ describe("phase 2 form control contracts", () => {
         expect(wrapper.emitted("submit")).toHaveLength(1);
     });
 
+    it("NumberInput 的 maxText：值到 max 时框里显示这几个字，从它减一步回到上一个数", async () => {
+        const wrapper = mount(NumberInput, {props: {modelValue: "61", min: "20", max: "61", maxText: "铺满"}});
+        const input = wrapper.get("input").element as HTMLInputElement;
+        expect(input.value).toBe("铺满");
+        await wrapper.findAll("button")[0]!.trigger("click");
+        expect(wrapper.emitted("update:modelValue")).toEqual([["60"]]);
+        await wrapper.setProps({modelValue: "34"});
+        expect(input.value).toBe("34");
+    });
+
     it("renders Select placeholder, rich options and compact direction contract", async () => {
         const wrapper = mount(Select, {
             props: {

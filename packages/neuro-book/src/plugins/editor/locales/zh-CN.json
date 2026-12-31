@@ -99,6 +99,7 @@
             "editor": {
                 "title": "编辑器",
                 "description": "标签与工具栏、自动保存、代码编辑器与插图",
+                "lineCharsFull": "铺满",
                 "groups": {
                     "tabs": "标签与工具栏",
                     "code": "代码编辑器",
@@ -303,21 +304,7 @@
                 "title": "段首空两格"
             },
             "lineWidth": {
-                "title": "正文行宽",
-                "choices": {
-                    "compact": {
-                        "title": "紧凑"
-                    },
-                    "standard": {
-                        "title": "标准"
-                    },
-                    "wide": {
-                        "title": "宽"
-                    },
-                    "full": {
-                        "title": "满宽"
-                    }
-                }
+                "title": "正文行宽（每行字数）"
             },
             "showProperties": {
                 "title": "显示文档属性"

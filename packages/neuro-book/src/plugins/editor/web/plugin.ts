@@ -11,6 +11,8 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
+import {lineCharsOf} from "nbook/shared/line-chars";
+import type {LineChars} from "nbook/shared/line-chars";
 import {COMMANDS_POINT, commandServiceKey, completeMenuItemDeclaration, currentKeyPlatform, menuImplementations, MenuItemRegistry} from "nbook/plugins/commands/shared/contracts";
 import type {MenuItemDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {filesKey} from "nbook/plugins/files/shared/contracts";
@@ -32,7 +34,7 @@ import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
-import {CODE_EDITOR, completeEditorDeclaration, completeEditorPageDeclaration, documentCoordinatorKey, editorComponentsKey, editorFileTitlesKey, editorMenusKey, editorZenKey, editorTypingKey, markdownEditorOptionsKey, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_TOOLBAR_POINT, validateEditorBlockItem, validateEditorBodyContextItem, validateEditorCodeContextItem, validateEditorSelectionItem, validateEditorSlashItem, validateEditorToolbarItem, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TITLE_POINT, MARKDOWN_EDITOR, validateEditorContribution, validateEditorPageContribution, validateEditorTabContextItem, validateEditorTitleItem, validateLanguageContribution} from "../shared/contracts";
+import {CODE_EDITOR, completeEditorDeclaration, completeEditorPageDeclaration, documentCoordinatorKey, editorComponentsKey, editorFileTitlesKey, editorMenusKey, editorZenKey, editorTypingKey, markdownEditorOptionsKey, markdownLineCharsWriterKey, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_TOOLBAR_POINT, validateEditorBlockItem, validateEditorBodyContextItem, validateEditorCodeContextItem, validateEditorSelectionItem, validateEditorSlashItem, validateEditorToolbarItem, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TITLE_POINT, MARKDOWN_EDITOR, validateEditorContribution, validateEditorPageContribution, validateEditorTabContextItem, validateEditorTitleItem, validateLanguageContribution} from "../shared/contracts";
 import type {EditorImplementation, MarkdownEditorOptions, EditorTabContextItemDeclaration, EditorTitleItemDeclaration} from "../shared/contracts";
 import {editorText} from "../shared/text";
 import {editorLanguagesKey, LanguageRegistry, monacoLanguageImplementation} from "./code/languages";
@@ -167,10 +169,15 @@ export const editorBrowserPlugin: PluginDefinition = {
                 fontFamily: settings.get(markdownSettings["markdown.fontFamily"]),
                 fontSize: markdownFontSize.current(),
                 lineHeight: settings.get(markdownSettings["markdown.lineHeight"]) / 100,
-                lineWidth: settings.get(markdownLineWidthSetting),
+                lineWidth: lineCharsOf(settings.get(markdownLineWidthSetting)),
                 showProperties: settings.get(showPropertiesSetting),
                 firstLineIndent: settings.get(markdownSettings["markdown.firstLineIndent"]),
             }));
+            const writeLineChars = async (chars: LineChars): Promise<boolean> => {
+                const written = await settings.update(markdownLineWidthSetting, chars);
+                if (!written.ok) diagnostics.record({level: "warn", event: "editor.line-width.write-failed", message: "Writing the line width failed; it is back to the previous value", data: {detail: written.detail}, source: {plugin: descriptor.id}});
+                return written.ok;
+            };
             const report = (error: unknown): void => {
                 diagnostics.record({level: "error", event: "editor.error", message: error instanceof Error ? error.message : String(error), error, source: {plugin: descriptor.id}});
             };
@@ -449,6 +456,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 provideToChildren(editorLanguagesKey, languages);
                                 provideToChildren(codeEditorOptionsKey, codeOptions);
                                 provideToChildren(markdownEditorOptionsKey, markdownOptions);
+                                provideToChildren(markdownLineCharsWriterKey, writeLineChars);
                                 provideToChildren(editorWheelZoomKey, wheelZoom);
                                 provideToChildren(editorMenusKey, menus);
                                 // 原样交下去：控件要在它变的那一刻同步量位置。

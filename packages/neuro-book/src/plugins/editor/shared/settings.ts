@@ -6,6 +6,7 @@
 import {Type} from "typebox";
 
 import type {WrittenSettingsPageDeclaration, WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
+import {LINE_CHARS_STANDARD, LineCharsSettingSchema} from "nbook/shared/line-chars";
 import {defineSetting, defineSettings} from "nbook/shared/settings";
 
 import {IMAGE_FOLDER_DEFAULT} from "./image-location";
@@ -102,20 +103,14 @@ export const markdownToolbarPlacementSetting = defineSetting({
     ],
 });
 
-/** Markdown 正文行宽的档位（docs/specs/workbench/editor.md 输出 52）。`standard` 是主题与写作景原来的版心，`full` 铺满编辑区。 */
+/** Markdown 正文每行几个字（docs/specs/workbench/editor.md 输出 52）：20 到 60 或 `full`；旧版的档名照旧读得到（`lineCharsOf`）。 */
 export const markdownLineWidthSetting = defineSetting({
     plugin: "nbook.editor",
     name: "markdown.lineWidth",
-    schema: Type.Union([Type.Literal("compact"), Type.Literal("standard"), Type.Literal("wide"), Type.Literal("full")]),
-    default: "standard",
+    schema: LineCharsSettingSchema,
+    default: LINE_CHARS_STANDARD,
     section: EDITOR_SECTION,
     order: 50,
-    choices: [
-        {value: "compact"},
-        {value: "standard"},
-        {value: "wide"},
-        {value: "full"},
-    ],
 });
 
 /** 正文上方的 frontmatter 属性面板画不画。关掉只是不画，文件里的 frontmatter 原样保存。 */

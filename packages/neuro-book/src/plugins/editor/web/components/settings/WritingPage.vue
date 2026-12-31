@@ -7,6 +7,8 @@ import {computed, ref} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
+import {lineCharsOf} from "nbook/shared/line-chars";
+import LineCharsInput from "nbook/ui/LineCharsInput.vue";
 import {settingsRowState, shownIn} from "nbook/ui/settings/row-state";
 import {settingWriter} from "nbook/ui/settings/setting-write";
 import SettingsFieldRow from "nbook/ui/settings/SettingsFieldRow.vue";
@@ -100,7 +102,9 @@ const imagePath = computed(() => {
             <SettingsFieldRow :context="context" :settings="settings" :setting="breadcrumbsSetting" v-bind="pointing('crumbs')" />
             <SettingsFieldRow :context="context" :settings="settings" :setting="markdownToolbarSetting" v-bind="pointing('toolbar')" />
             <SettingsFieldRow :context="context" :settings="settings" :setting="markdownToolbarPlacementSetting" v-bind="pointing('toolbar')" />
-            <SettingsFieldRow :context="context" :settings="settings" :setting="markdownLineWidthSetting" />
+            <SettingsFieldRow v-slot="row" :context="context" :settings="settings" :setting="markdownLineWidthSetting" data-line-chars-row>
+                <LineCharsInput :id="row.id" :value="lineCharsOf(row.value)" :full-text="text('settingsPages.nbook.editor.lineCharsFull')" :disabled="row.disabled" :labelledby="row.labelId" :describedby="row.describedby" @update="row.write" />
+            </SettingsFieldRow>
             <SettingsFieldRow :context="context" :settings="settings" :setting="showPropertiesSetting" />
         </SettingsGroup>
 

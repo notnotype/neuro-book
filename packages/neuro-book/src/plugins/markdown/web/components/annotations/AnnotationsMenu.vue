@@ -5,6 +5,8 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref, watch} from "vue";
 
 import {usePluginText} from "nbook/shared/use-plugin-text";
+import type {LineChars} from "nbook/shared/line-chars";
+import LineCharsInput from "nbook/ui/LineCharsInput.vue";
 
 import type zhCN from "../../../locales/zh-CN.json";
 import type {AnnotationRow, AnnotationTabState} from "../../parts/annotations/useAnnotations";
@@ -18,8 +20,10 @@ const props = defineProps<{
     enabled: boolean;
     /** 上一次打开没写进设置。 */
     enableFailed: boolean;
+    /** 正文每行几个字（设置“正文行宽”）。 */
+    chars: LineChars;
 }>();
-const emit = defineEmits<{update: [next: AnnotationTabState]; enable: [id: string | null]; settings: []; execute: [command: string]; open: [open: boolean]}>();
+const emit = defineEmits<{update: [next: AnnotationTabState]; enable: [id: string | null]; settings: []; execute: [command: string]; open: [open: boolean]; chars: [value: LineChars]}>();
 
 const port = useText();
 const t = usePluginText<typeof zhCN>("nbook.markdown");
@@ -108,6 +112,11 @@ function leave(action: () => void): void {
                     <button v-if="empty.action !== undefined" type="button" class="annotations-menu__link nb-ui-focus-ring-inset" data-annotations-empty-action @click="leave(() => emit('execute', empty!.action!.command))">{{ port.t(empty.action.title) }}</button>
                 </template>
                 <span v-else>{{ t("annotations.menu.hint") }}</span>
+            </div>
+            <div class="annotations-menu__measure" data-annotations-line-chars>
+                <span class="i-lucide-ruler h-[15px] w-[15px] text-[var(--text-secondary)]" aria-hidden="true"></span>
+                <span class="annotations-menu__name">{{ t("measure.label") }}</span>
+                <LineCharsInput :value="chars" :full-text="t('measure.full')" :label="t('measure.label')" @update="(value) => emit('chars', value)" />
             </div>
             <button type="button" class="annotations-menu__settings nb-ui-focus-ring-inset" data-annotations-settings @click="leave(() => emit('settings'))">
                 <span class="i-lucide-settings-2 h-[15px] w-[15px] text-[var(--text-secondary)]" aria-hidden="true"></span>
@@ -209,6 +218,16 @@ function leave(action: () => void): void {
     cursor: pointer;
 }
 .annotations-menu__link:hover { text-decoration: underline; }
+
+.annotations-menu__measure {
+    display: grid;
+    grid-template-columns: 15px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding-inline: 11px;
+    font-size: 13px;
+}
 
 .annotations-menu__settings {
     display: flex;

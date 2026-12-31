@@ -127,6 +127,11 @@
         "showPlain": "Clean",
         "showChanges": "Changes"
     },
+    "measure": {
+        "label": "Characters per line",
+        "perLine": "{{count}} per line",
+        "full": "Full"
+    },
     "annotations": {
         "zen": {
             "label": "Marks",
