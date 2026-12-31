@@ -4,6 +4,7 @@ import {computed} from "vue";
 
 import {mapLayout, MAP_WIDTH, shortAttitude} from "../../beats/chapter-people";
 import type {MapSpot, PlotPerson, Relation} from "../../beats/chapter-people";
+import {curveOf, nameOffset, placeLabels} from "../../beats/relation-labels";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
 
@@ -24,56 +25,47 @@ const layout = computed(() => mapLayout(props.people.map((item) => item.id), pro
 /** 四个人以上时线上的字只在选中、相撞时写：全写出来就叠在一起。 */
 const few = computed(() => props.people.length <= 3);
 
-/** 字的宽度估出来就够用：标签底框比字宽一点，不用等画好再量。 */
-function pillWidth(label: string): number {
-    const size = 10.2;
-    let width = 0;
-    for (const char of label) width += size * (/[·\s]/u.test(char) ? 0.48 : /[「」“”]/u.test(char) ? 0.68 : /[\u0020-\u007e]/u.test(char) ? 0.58 : 1.02);
-    return Math.max(40, Math.ceil(width + 13));
-}
-function labelOf(relation: Relation): string {
+/** 线上想写的字，从全到简：放不下全的就写简的（`placeLabels`）。 */
+function wordsOf(relation: Relation): readonly string[] {
     const address = relation.address === null ? null : text("cheat.calls", {address: relation.address});
     const attitude = shortAttitude(relation.attitude);
-    if (few.value) return [address, attitude].filter((part) => part !== null).join(text("fmt.dot")) || (relation.relation ?? "") || (relation.conflict ? text("cheat.clash") : "");
-    return address ?? shortAttitude(relation.relation) ?? (relation.conflict ? text("cheat.clash") : "");
+    const clash = relation.conflict ? text("cheat.clash") : "";
+    if (!few.value) return [address ?? shortAttitude(relation.relation) ?? clash];
+    const full = [address, attitude].filter((part) => part !== null).join(text("fmt.dot"));
+    return full === "" ? [relation.relation ?? clash] : [full, address ?? full];
 }
 
-const edges = computed(() => {
+const drawn = computed(() => {
     const {spots, radius} = layout.value;
     const count = props.people.length;
     return props.relations.flatMap((relation) => {
         const [from, to] = [spots.get(relation.from), spots.get(relation.to)];
         if (from === undefined || to === undefined) return [];
         const both = props.relations.some((other) => other.from === relation.to && other.to === relation.from);
-        const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-        const [ux, uy] = [(to.x - from.x) / length, (to.y - from.y) / length];
-        const [nx, ny] = [-uy, ux];
-        // 两个方向都有时往两侧弯开，一个方向时略弯，看得出是一条有向的线。
-        const curve = both ? (count === 2 ? 64 : count === 3 ? 48 : 34) : count === 3 ? 30 : 12;
-        const start = {x: from.x + ux * (radius + 3), y: from.y + uy * (radius + 3)};
-        const end = {x: to.x - ux * (radius + 6), y: to.y - uy * (radius + 6)};
-        const bend = {x: (start.x + end.x) / 2 + nx * curve, y: (start.y + end.y) / 2 + ny * curve};
-        const tip = Math.hypot(end.x - bend.x, end.y - bend.y) || 1;
-        const [tx, ty] = [(end.x - bend.x) / tip, (end.y - bend.y) / tip];
-        const label = labelOf(relation);
-        const width = pillWidth(label);
-        const off = count === 3 ? {x: both ? 11 : 12, y: both ? 8 : 2} : count > 3 && both ? {x: 3, y: 3} : {x: 0, y: 0};
-        const n = (value: number): string => value.toFixed(1);
         const lit = props.pair !== null ? samePair(relation, props.pair.a, props.pair.b) : props.person !== null && (relation.from === props.person || relation.to === props.person);
         return [{
             key: `${relation.from}>${relation.to}`,
-            relation, label, width, lit,
+            relation, lit,
             dim: (props.pair !== null || props.person !== null) && !lit,
-            path: `M ${n(start.x)} ${n(start.y)} Q ${n(bend.x)} ${n(bend.y)} ${n(end.x)} ${n(end.y)}`,
-            arrow: `${n(end.x)},${n(end.y)} ${n(end.x - tx * 6 + ty * 3)},${n(end.y - ty * 6 - tx * 3)} ${n(end.x - tx * 6 - ty * 3)},${n(end.y - ty * 6 + tx * 3)}`,
-            at: {
-                x: Math.max(width / 2 + 4, Math.min(MAP_WIDTH - width / 2 - 4, start.x * 0.25 + bend.x * 0.5 + end.x * 0.25 + nx * off.x)),
-                y: start.y * 0.25 + bend.y * 0.5 + end.y * 0.25 + ny * off.y,
-            },
-            shown: label !== "" && (few.value || lit || relation.conflict),
+            // 两个方向都有时往两侧弯开，一个方向时略弯，看得出是一条有向的线。
+            curve: curveOf(from, to, radius, both ? (count === 2 ? 64 : count === 3 ? 48 : 34) : count === 3 ? 30 : 12),
+            words: few.value || lit || relation.conflict ? wordsOf(relation) : [],
         }];
     });
 });
+const labels = computed(() => placeLabels(drawn.value, props.people.map((person) => ({name: person.name, spot: layout.value.spots.get(person.id)!})), layout.value.radius, layout.value.height));
+const edges = computed(() => drawn.value.map((edge) => {
+    const {start, bend, end} = edge.curve;
+    const tip = Math.hypot(end.x - bend.x, end.y - bend.y) || 1;
+    const [tx, ty] = [(end.x - bend.x) / tip, (end.y - bend.y) / tip];
+    const n = (value: number): string => value.toFixed(1);
+    return {
+        ...edge,
+        path: `M ${n(start.x)} ${n(start.y)} Q ${n(bend.x)} ${n(bend.y)} ${n(end.x)} ${n(end.y)}`,
+        arrow: `${n(end.x)},${n(end.y)} ${n(end.x - tx * 6 + ty * 3)},${n(end.y - ty * 6 - tx * 3)} ${n(end.x - tx * 6 - ty * 3)},${n(end.y - ty * 6 + tx * 3)}`,
+        label: labels.value.get(edge.key) ?? null,
+    };
+}));
 const samePair = (relation: Relation, a: string, b: string): boolean => (relation.from === a && relation.to === b) || (relation.from === b && relation.to === a);
 const nameOf = (id: string): string => props.people.find((item) => item.id === id)?.name ?? id;
 
@@ -81,7 +73,7 @@ const nodes = computed(() => props.people.map((item) => {
     const spot: MapSpot = layout.value.spots.get(item.id)!;
     const linked = props.person !== null && props.relations.some((relation) => samePair(relation, props.person!, item.id));
     const chosen = props.pair !== null ? item.id === props.pair.a || item.id === props.pair.b : props.person === item.id;
-    return {...item, spot, chosen, dim: (props.pair !== null || props.person !== null) && !chosen && !linked, nameY: spot.above ? -(layout.value.radius + 6) : layout.value.radius + 13};
+    return {...item, spot, chosen, dim: (props.pair !== null || props.person !== null) && !chosen && !linked, nameY: nameOffset(spot, layout.value.radius)};
 }));
 </script>
 
@@ -92,8 +84,11 @@ const nodes = computed(() => props.people.map((item) => {
             <path class="rmap-hit" :d="edge.path" />
             <path class="rmap-line" :d="edge.path" />
             <polygon :points="edge.arrow" />
-            <g v-if="edge.shown" class="rmap-label" :transform="`translate(${edge.at.x.toFixed(1)},${edge.at.y.toFixed(1)})`"><rect :x="-edge.width / 2" y="-9.5" :width="edge.width" height="19" rx="6" /><text text-anchor="middle" dy="3.5">{{ edge.label }}</text></g>
         </g>
+        <!-- 字画在全部的线上面，别的线不从字上划过去；点字和点线一样。 -->
+        <template v-for="edge in edges" :key="edge.key">
+            <g v-if="edge.label !== null" class="rmap-label" :transform="`translate(${edge.label.x.toFixed(1)},${edge.label.y.toFixed(1)})`" :data-clash="edge.relation.conflict ? '' : undefined" :data-lit="edge.lit ? '' : undefined" :data-dim="edge.dim ? '' : undefined" :data-relation-label="edge.key" aria-hidden="true" @click="emit('pair', edge.relation.from, edge.relation.to)"><rect :x="-edge.label.width / 2" y="-9.5" :width="edge.label.width" height="19" rx="6" /><text text-anchor="middle" dy="3.5">{{ edge.label.text }}</text></g>
+        </template>
         <g v-for="node in nodes" :key="node.id" class="rmap-node" role="button" tabindex="0" :aria-label="node.name" :aria-pressed="props.person === node.id" :data-chosen="node.chosen ? '' : undefined" :data-dim="node.dim ? '' : undefined" :data-relation-person="node.id" :style="{'--cp-person': node.hue ?? `var(--cp-tint-${node.tint})`}" :transform="`translate(${node.spot.x},${node.spot.y})`" @click="emit('person', node.id)" @keydown.enter.space.prevent="emit('person', node.id)">
             <circle class="rmap-ring" :r="layout.radius + 3.5" />
             <circle class="rmap-disc" :r="layout.radius" />
@@ -112,13 +107,15 @@ const nodes = computed(() => props.people.map((item) => {
 }
 
 .rmap-edge,
+.rmap-label,
 .rmap-node {
     cursor: pointer;
     outline: 0;
     transition: opacity var(--motion-fast);
 }
 
-.rmap-edge[data-dim] {
+.rmap-edge[data-dim],
+.rmap-label[data-dim] {
     opacity: 0.2;
 }
 
@@ -167,6 +164,7 @@ const nodes = computed(() => props.people.map((item) => {
     fill: var(--bg-panel);
     stroke: color-mix(in srgb, var(--text-main) 10%, transparent);
     stroke-width: 0.8;
+    transition: stroke var(--motion-fast), stroke-width var(--motion-fast);
 }
 
 .rmap-label text {
@@ -174,16 +172,16 @@ const nodes = computed(() => props.people.map((item) => {
     font: 500 10.2px var(--font-ui);
 }
 
-.rmap-edge[data-clash] .rmap-label rect {
+.rmap-label[data-clash] rect {
     fill: color-mix(in srgb, var(--status-warning) 10%, var(--bg-panel));
     stroke: color-mix(in srgb, var(--status-warning) 32%, transparent);
 }
 
-.rmap-edge[data-clash] .rmap-label text {
+.rmap-label[data-clash] text {
     fill: var(--status-warning);
 }
 
-.rmap-edge[data-lit] .rmap-label rect {
+.rmap-label[data-lit] rect {
     stroke: var(--accent-main);
     stroke-width: 1.2;
 }

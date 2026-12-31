@@ -4,13 +4,15 @@
  *
  * `story*` 与 `writing` 用《星瑕》第 87 章的样本，各画成右岛与写作景整景，和设计稿一比一对照；其余场景是《雾港》，看读取与空态。
  */
-import {onMounted, onUnmounted, shallowRef, useTemplateRef} from "vue";
+import {computed, onMounted, onUnmounted, shallowRef, useTemplateRef} from "vue";
 
 import {acceptingEditor, xingxiaOutline} from "nbook/plugins/canon/web/lab/xingxia-outline";
 import ChaptersView from "nbook/plugins/canon/web/components/chapters/ChaptersView.vue";
 import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 
+import type {DraftPlace} from "../beats/draft-place";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
+import ChapterDraftView from "../components/beats/ChapterDraftView.vue";
 import {sampleBeatsStore, sampleClient, sampleReads} from "./beat-sample";
 import type {BeatSampleKind} from "./beat-sample";
 import {sampleLoop} from "./loop-sample";
@@ -35,6 +37,9 @@ const open = (id: string): void => {
     chapter.value = id;
     if (approved) activeDocument.value = addressOf(id);
 };
+/** 只有这一个场景里草稿能单独摆。 */
+const place = shallowRef<DraftPlace | null>(props.scene === "story-split" ? {form: "island", mainDocked: true, dockable: true, arrange: (form) => void (place.value = {...place.value!, form})} : null);
+const split = computed(() => place.value !== null && place.value.form !== "stacked");
 const collapsed = shallowRef<readonly string[]>(xingxiaOutline.outline.flatMap((node) => (node.kind === "group" && !node.title.startsWith("第三卷") ? [node.key] : [])));
 const density = shallowRef<"beats" | "digests" | "lines">("beats");
 const nothing = (): void => undefined;
@@ -81,6 +86,7 @@ onUnmounted(() => {
                 :beats-store="store"
                 :active-document="editing.document"
                 :follow="approved ? null : () => chapter"
+                :draft-place="place"
                 :on-open-chapter="open"
                 :on-open-causal-net="nothing"
                 :on-open-arrange="nothing"
@@ -90,6 +96,7 @@ onUnmounted(() => {
                 :on-open-secrets="nothing"
                 :on-open-models="nothing"
             />
+            <ChapterDraftView v-if="split" class="cheat-lab__draft" :reads="reads" :client="client" :beats-store="store" :active-document="editing.document" :place="place" />
         </div>
     </div>
 </template>
@@ -124,7 +131,19 @@ onUnmounted(() => {
 }
 
 .cheat-lab__story {
+    display: flex;
     width: min(344px, 100%);
+    flex-direction: column;
+}
+
+.cheat-lab__story > * {
+    min-height: 0;
+    flex: 58 1 0;
+}
+
+.cheat-lab__story > .cheat-lab__draft {
+    flex-grow: 42;
+    border-top: var(--border-w) solid var(--divider);
 }
 
 .cheat-lab__paper {

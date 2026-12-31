@@ -8,9 +8,6 @@
     --cp-line: color-mix(in srgb, var(--text-main) 6%, transparent);
     --cp-hover: color-mix(in srgb, var(--bg-hover) 56%, transparent);
     --cp-press: color-mix(in srgb, var(--bg-hover) 92%, transparent);
-    --cp-card: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
-    --cp-lift: 0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 14%, transparent);
-    --cp-paper: 0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 10px 20px -12px color-mix(in srgb, var(--shadow-color) 26%, transparent);
     --cp-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
     /* 没有视角色的人物各取一档（`tintsOf`）；最后一档是中性的，给名册里找不到的人。 */
     --cp-tint-0: #2b5f7e;
@@ -24,7 +21,6 @@
 }
 
 :root[data-nb-appearance="dark"] .cp-scope {
-    --cp-paper: 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 22px -12px rgb(0 0 0 / 0.75);
     --cp-tint-0: #76b0d1;
     --cp-tint-1: #df9b8d;
     --cp-tint-2: #7ec2b4;
@@ -35,23 +31,22 @@
     --cp-tint-7: #a8a094;
 }
 
-/* 组标题 */
+/* 纸卡顶上的标题：写在卡里，三页都是一摞纸卡、没有散在外面的字。 */
 .cp-head {
     display: flex;
+    min-height: 38px;
     align-items: center;
     gap: 7px;
-    margin: 14px 4px 6px;
-    color: var(--text-muted);
-    font-size: 12px;
+    margin: 0;
+    padding: 4px 8px 0 14px;
+    font-size: 13px;
     font-weight: 600;
     line-height: 18px;
 }
 
-.cp-head:first-child {
-    margin-top: 2px;
-}
-
 .cp-head__count {
+    color: var(--text-muted);
+    font-size: 12px;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
 }
@@ -69,6 +64,10 @@
     background: var(--accent-bg);
 }
 
+.cp-head__act:disabled {
+    opacity: 0.5;
+}
+
 .cp-head__act[data-quiet] {
     color: var(--text-muted);
 }
@@ -77,12 +76,16 @@
     margin-inline-start: auto;
 }
 
+/* 三页的纸卡只有这一种边和投影，都在 nb-ui 的纸卡档里；同一层的卡不分轻重，谁更要紧由先后和里面的字说。 */
 .cp-card {
-    margin-bottom: 8px;
-    padding: 4px 0;
     border-radius: 12px;
     background: var(--bg-panel);
-    box-shadow: var(--cp-card);
+    box-shadow: var(--elevation-paper);
+}
+
+/* 间隔跟着每一张自己：一张收走时它的间隔一起收，不等元素拿掉才跳一下。 */
+.cp-stack > .cp-card {
+    margin-bottom: 12px;
 }
 
 .cp-row {
@@ -90,14 +93,14 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
-    padding: 8px 12px;
+    padding: 8px 14px 9px;
 }
 
 .cp-row + .cp-row::before {
     position: absolute;
     top: 0;
-    right: 12px;
-    left: 12px;
+    right: 14px;
+    left: 14px;
     height: 1px;
     background: var(--cp-line);
     content: "";
@@ -119,4 +122,278 @@
     color: oklch(from var(--cp-person) clamp(0.18, (0.7 - l) * 1000, 1) 0 0);
     font-weight: 600;
     line-height: 1;
+}
+
+.cp-icon {
+    position: relative;
+    display: grid;
+    width: 27px;
+    height: 27px;
+    flex: none;
+    place-items: center;
+    border-radius: 8px;
+    color: var(--text-secondary);
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cp-icon__dot {
+    position: absolute;
+    top: 4px;
+    inset-inline-end: 4px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--status-warning);
+}
+
+.cp-icon:hover,
+.cp-icon[data-state="open"] {
+    background: var(--cp-press);
+    color: var(--text-main);
+}
+
+/* 滚动区的上下两头淡出，不在头和底栏边上另画线。上下留的空要不小于淡出的这一截，停在头上时第一张卡是整的。 */
+.cp-scroll {
+    mask-image: linear-gradient(to bottom, transparent, black 7px, black calc(100% - 10px), transparent);
+}
+
+/* 底栏：三页同一行高。条目的计数与回话，草稿的存储状态，两页的去处。 */
+.cp-dock {
+    position: relative;
+    display: flex;
+    min-height: 42px;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 0 18px 4px;
+    font-size: 12px;
+}
+
+.cp-dock__line {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+}
+
+.cp-dock > .cp-fade-leave-active {
+    right: 18px;
+    left: 18px;
+}
+
+.cp-dock__go.cp-fade-leave-active {
+    right: 18px;
+}
+
+.cp-dock__state {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.cp-dock__state i {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--border-strong);
+    transition: background-color var(--motion-base);
+}
+
+/* 点后面那一格里换字，旧的从点右边原处淡出。 */
+.cp-dock__state > .cp-fade-leave-active {
+    left: 20px;
+    white-space: nowrap;
+}
+
+.cp-dock__state[data-tone="ok"] i {
+    background: var(--status-success);
+}
+
+.cp-dock__state[data-tone="busy"] i {
+    background: var(--accent-main);
+}
+
+.cp-dock__state[data-tone="warn"] {
+    color: var(--status-warning);
+}
+
+.cp-dock__state[data-tone="warn"] i {
+    background: var(--status-warning);
+}
+
+.cp-dock__go {
+    display: inline-flex;
+    height: 26px;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    padding: 0 8px;
+    border-radius: 7px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cp-dock__go:hover {
+    background: var(--cp-hover);
+    color: var(--text-main);
+}
+
+.cp-dock__go[data-end] {
+    margin-inline-start: auto;
+    color: var(--accent-text);
+}
+
+.cp-dock__go[data-end]:hover {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+
+.cp-dock__reply {
+    min-width: 0;
+    padding: 4px 8px;
+    color: var(--accent-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 没写成的原因要读得全。 */
+.cp-dock__reply[data-tone="warn"] {
+    color: var(--status-warning);
+    overflow: visible;
+    white-space: normal;
+}
+
+.cp-dock__act {
+    height: 22px;
+    flex: none;
+    padding: 0 7px;
+    border-radius: 5px;
+    background: var(--bg-subtle);
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color var(--motion-fast);
+}
+
+.cp-dock__act:hover:not(:disabled) {
+    background: var(--cp-wash-2);
+}
+
+/* 正在写草稿的那张纸描一圈。平时就有一圈透明的：翻过去那一下才加的话，会从文字的颜色淡下来，闪出一道黑边。 */
+.cp-card {
+    outline: 1.5px solid transparent;
+    transition: outline-color var(--motion-base);
+}
+
+.cp-card:has([data-cheat-draft-text]:focus) {
+    outline-color: color-mix(in srgb, var(--accent-main) 34%, transparent);
+}
+
+/*
+ * 同一块地方换一份内容：旧的淡出、新的淡入，同时进行，中间没有空着的一下。外层自己定位、只放这一份内容，往哪边挪写在外层上：
+ * `--cp-dx`、`--cp-dy` 是新的从哪边来（像素，不写是只淡）。旧的浮起来不占位置；它原来滚到的地方由 `--cp-scrolled` 补回来，滚动归零时它不跳。
+ */
+.cp-swap-enter-active {
+    /* 晚一点点进来：主曲线前四分之一就淡掉大半，等它过去，两份字不叠成一团，也没有空着的一下。 */
+    transition: opacity var(--motion-base) var(--ease-layout) calc(var(--motion-fast) / 4), transform var(--motion-move) var(--ease-layout);
+}
+
+.cp-swap-leave-active {
+    position: absolute;
+    z-index: 0;
+    top: calc(var(--cp-scrolled, 0) * -1px);
+    right: 0;
+    left: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+
+.cp-swap-enter-from {
+    opacity: 0;
+    transform: translate(calc(var(--cp-dx, 0) * 1px), calc(var(--cp-dy, 0) * 1px));
+}
+
+.cp-swap-leave-to {
+    opacity: 0;
+    transform: translate(calc(var(--cp-dx, 0) * -1px), calc(var(--cp-dy, 0) * -1px));
+}
+
+/* 一格里换字、换按钮：旧的淡完新的才来，两行字不叠在一起。 */
+.cp-fade-enter-active {
+    transition: opacity var(--motion-fast) var(--ease-layout) var(--motion-fast);
+}
+
+.cp-fade-leave-active {
+    position: absolute;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.cp-fade-enter-from,
+.cp-fade-leave-to {
+    opacity: 0;
+}
+
+/* 提醒用的点：从中心长出、缩回，不占位置的变化。 */
+.cp-pop-enter-active,
+.cp-pop-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-move) var(--ease-layout);
+}
+
+.cp-pop-enter-from,
+.cp-pop-leave-to {
+    opacity: 0;
+    transform: scale(0);
+}
+
+/* 手头还是上一章的：变淡，这一章的读到再换。快的读取不到这一步。 */
+.cp-held {
+    opacity: 0.45;
+    transition: opacity var(--motion-move) var(--ease-layout);
+}
+
+/* 等得久了：几张空的纸卡，和真的在同一处起，静止不闪。 */
+.cp-wait .cp-card {
+    height: 116px;
+    padding: 14px;
+}
+
+.cp-wait .cp-card:first-child {
+    height: 212px;
+}
+
+.cp-wait .cp-card::before {
+    display: block;
+    width: 34%;
+    height: 10px;
+    border-radius: 5px;
+    background: var(--cp-wash-2);
+    content: "";
+}
+
+.cp-wait .cp-card::after {
+    display: block;
+    height: calc(100% - 26px);
+    margin-top: 16px;
+    background: repeating-linear-gradient(to bottom, var(--cp-wash) 0 8px, transparent 8px 26px);
+    border-radius: 4px;
+    content: "";
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cp-swap-enter-from,
+    .cp-swap-leave-to,
+    .cp-pop-enter-from,
+    .cp-pop-leave-to {
+        transform: none;
+    }
 }

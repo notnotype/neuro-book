@@ -33,11 +33,12 @@ const props = withDefaults(defineProps<{
     blocked?: string | null;
     /** 本章最后一章没有“下一章”。 */
     hasNext?: boolean;
-    dragging?: boolean;
+    /** 正被拿着拖（含放下后落回去的那一下）。 */
+    held?: boolean;
     /** 从人物卡过来只看他的条目：是他的亮着，不是的变淡。 */
     spot?: "lit" | "dim" | null;
     menu: readonly DropdownMenuItemData[];
-}>(), {quote: null, blocked: null, hasNext: true, dragging: false, spot: null});
+}>(), {quote: null, blocked: null, hasNext: true, held: false, spot: null});
 
 const emit = defineEmits<{
     toggle: [];
@@ -127,11 +128,11 @@ function onRow(event: MouseEvent): void {
         :data-cheat-status="props.item.state"
         :data-expanded="props.expanded ? '' : undefined"
         :data-hub="props.item.hub ? '' : undefined"
-        :data-dragging="props.dragging ? '' : undefined"
+        :data-held="props.held ? '' : undefined"
         :data-cheat-spot="props.spot ?? undefined"
     >
         <div class="cir-head" @click="onRow">
-            <span class="cir-rail" :title="props.blocked ?? text('cheat.dragHint')" data-cheat-grip>
+            <span class="cir-rail" :title="props.blocked ?? text('cheat.dragHint')" data-cheat-grip data-sortable-grab>
                 <span class="cir-node" role="img" :data-written="props.item.state === 'written' ? '' : undefined" :data-lost="props.item.state === 'lost' ? '' : undefined" :data-secret="secret ? '' : undefined" :aria-label="text(STATE[props.item.state])" :title="text(STATE[props.item.state])" data-cheat-node />
             </span>
             <div class="cir-body">
@@ -148,33 +149,36 @@ function onRow(event: MouseEvent): void {
                     @blur="save"
                 />
                 <!-- 整行都能点开；这枚按钮给键盘与读屏用，名字就是这一句。 -->
-                <button v-else type="button" class="cir-text nb-ui-focus-ring" :aria-expanded="props.expanded" data-cheat-toggle @click="emit('toggle')"><template v-for="(piece, at) in pieces" :key="at"><span v-if="piece.name !== null" class="cir-name" :data-kind="piece.name.kind" :data-lit="lit === piece.name.entry ? '' : undefined">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></button>
+                <button v-else type="button" class="cir-text nb-ui-focus-ring" :aria-expanded="props.expanded" data-cheat-toggle data-sortable-grab @click="emit('toggle')"><template v-for="(piece, at) in pieces" :key="at"><span v-if="piece.name !== null" class="cir-name" :data-kind="piece.name.kind" :data-lit="lit === piece.name.entry ? '' : undefined">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></button>
             </div>
             <DropdownMenu :items="[...props.menu]" align="end" @select="(id: string) => emit('menu', id)">
                 <button type="button" class="cir-more nb-ui-focus-ring" :aria-label="text('cheat.lineMenu')" :title="text('cheat.lineMenu')" data-cheat-line-menu><span class="i-lucide-ellipsis" aria-hidden="true" /></button>
             </DropdownMenu>
         </div>
 
-        <div v-if="props.item.cast.length + props.patches.length + props.item.marks.length > 0 || before !== null || after !== null" class="cir-strip" data-cheat-strip>
-            <button v-for="person in props.item.cast" :key="person.id" type="button" class="cir-person nb-ui-focus-ring" :style="hueOf(person.id)" :data-cheat-person="person.id" @pointerenter="lit = person.id" @pointerleave="lit = null" @click="emit('open-person', person.id)"><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(person.id)?.seal ?? person.name.slice(-1) }}</i><span>{{ person.name }}</span></button>
-            <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
-                <template v-if="patch.chip !== null">{{ patch.chip }}</template>
-                <template v-else-if="patch.bars !== null">
-                    <i class="cir-spark" aria-hidden="true"><b :style="{height: `${patch.bars[0]}px`}" /><b :data-trend="patch.trend" :style="{height: `${patch.bars[1]}px`}" /></i>{{ patch.field }} <span class="cir-to" :data-trend="patch.trend">{{ patch.before }}{{ patch.trend === "down" ? "↘" : "↗" }}{{ patch.after }}</span>
-                </template>
-                <template v-else>{{ chipValue(patch.before) }} ▸ <span class="cir-to">{{ chipValue(patch.after) }}</span></template>
-            </span>
-            <button v-for="mark in props.item.marks" :key="`${mark.kind}:${mark.id}`" type="button" class="cir-mark nb-ui-focus-ring" :data-kind="mark.kind" :data-done="mark.kind === 'seed' && mark.role === 'payoff' && props.item.state === 'written' ? '' : undefined" :title="mark.name" :data-cheat-mark="mark.id" @pointerenter="lit = mark.id" @pointerleave="lit = null" @click="emit('open-mark', mark)">
-                <span :class="mark.kind === 'seed' ? 'i-lucide-flag' : 'i-lucide-eye-off'" aria-hidden="true" /><span class="cir-mark__name">{{ mark.kind === "seed" ? text("cheat.seedChip", {role: text(SEED[mark.role]), name: mark.name}) : mark.name }}</span>
-            </button>
-            <span v-if="before !== null" class="cir-away" :title="before.title" data-cheat-cause>← {{ before.label }}</span>
-            <span v-if="after !== null" class="cir-away" :title="after.title" data-cheat-effect>→ {{ after.label }}</span>
-        </div>
+        <!-- 改了设定的什么比条目晚一点读到：原来没有小片的那一条，这一行是展开出来的。 -->
+        <Transition name="nb-ui-expand">
+            <div v-if="props.item.cast.length + props.patches.length + props.item.marks.length > 0 || before !== null || after !== null" class="nb-ui-expand"><div><div class="cir-strip" data-cheat-strip>
+                <button v-for="person in props.item.cast" :key="person.id" type="button" class="cir-person nb-ui-focus-ring" :style="hueOf(person.id)" :data-cheat-person="person.id" @pointerenter="lit = person.id" @pointerleave="lit = null" @click="emit('open-person', person.id)"><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(person.id)?.seal ?? person.name.slice(-1) }}</i><span>{{ person.name }}</span></button>
+                <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
+                    <template v-if="patch.chip !== null">{{ patch.chip }}</template>
+                    <template v-else-if="patch.bars !== null">
+                        <i class="cir-spark" aria-hidden="true"><b :style="{height: `${patch.bars[0]}px`}" /><b :data-trend="patch.trend" :style="{height: `${patch.bars[1]}px`}" /></i>{{ patch.field }} <span class="cir-to" :data-trend="patch.trend">{{ patch.before }}{{ patch.trend === "down" ? "↘" : "↗" }}{{ patch.after }}</span>
+                    </template>
+                    <template v-else>{{ chipValue(patch.before) }} ▸ <span class="cir-to">{{ chipValue(patch.after) }}</span></template>
+                </span>
+                <button v-for="mark in props.item.marks" :key="`${mark.kind}:${mark.id}`" type="button" class="cir-mark nb-ui-focus-ring" :data-kind="mark.kind" :data-done="mark.kind === 'seed' && mark.role === 'payoff' && props.item.state === 'written' ? '' : undefined" :title="mark.name" :data-cheat-mark="mark.id" @pointerenter="lit = mark.id" @pointerleave="lit = null" @click="emit('open-mark', mark)">
+                    <span :class="mark.kind === 'seed' ? 'i-lucide-flag' : 'i-lucide-eye-off'" aria-hidden="true" /><span class="cir-mark__name">{{ mark.kind === "seed" ? text("cheat.seedChip", {role: text(SEED[mark.role]), name: mark.name}) : mark.name }}</span>
+                </button>
+                <span v-if="before !== null" class="cir-away" :title="before.title" data-cheat-cause>← {{ before.label }}</span>
+                <span v-if="after !== null" class="cir-away" :title="after.title" data-cheat-effect>→ {{ after.label }}</span>
+            </div></div></div>
+        </Transition>
 
         <Transition name="nb-ui-expand">
             <div v-if="props.expanded && props.editing === null" class="nb-ui-expand">
                 <div>
-                    <div class="cir-detail" data-cheat-detail>
+                    <div class="cir-detail" data-cheat-detail data-sortable-ignore>
                         <button v-if="props.quote !== null" type="button" class="cir-quote nb-ui-focus-ring" data-cheat-quote @click="emit('menu', 'quote')"><b>{{ text("cheat.quote") }}</b><span class="cir-quote__text">“{{ props.quote }}”</span><span class="cir-quote__go">{{ text("cheat.toDraft") }}</span></button>
                         <dl v-if="facts.length > 0" class="cir-facts">
                             <template v-for="fact in facts" :key="fact.key"><dt>{{ fact.label }}</dt><dd><span v-if="fact.at !== null" class="cir-facts__at">{{ fact.at }}</span>{{ fact.text }}</dd></template>
@@ -196,7 +200,7 @@ function onRow(event: MouseEvent): void {
 .cir {
     position: relative;
     padding: 7px 9px 7px 6px;
-    transition: background-color var(--motion-fast);
+    transition: background-color var(--motion-fast), box-shadow var(--motion-base) var(--ease-layout);
 }
 
 .cir + .cir::before {
@@ -221,16 +225,37 @@ function onRow(event: MouseEvent): void {
     background: color-mix(in srgb, var(--accent-main) 8%, transparent);
 }
 
-.cir[data-cheat-spot="dim"] > * {
+.cir[data-cheat-spot="dim"] > :not(.nb-ui-expand),
+.cir[data-cheat-spot="dim"] > .nb-ui-expand > * {
     opacity: 0.38;
 }
 
-.cir > * {
+/* 展开的那两块自己有过渡，这里不能盖掉它。 */
+.cir > :not(.nb-ui-expand),
+.cir > .nb-ui-expand > * {
     transition: opacity var(--motion-base);
 }
 
-.cir[data-dragging] {
-    opacity: 0.42;
+/* 拿在手里的就是这一条：底不透，抬起一层影子，盖在让位的几条和左侧连线上。位置由 `useSortable` 写 `translate`，换位的 `transform` 不许动它。 */
+.cir[data-held] {
+    z-index: 4;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    /* 和 nb-layout 的 SortableList 拿起的一行同一层影子。 */
+    box-shadow: var(--nb-layout-sortable-held-shadow, 0 0 0 1px var(--divider), 0 4px 12px color-mix(in srgb, var(--shadow-color) 14%, transparent));
+    transform: none !important;
+}
+
+/* 暗色里影子几乎看不见，靠底亮一档分出高低，影子用 nb-ui 浮纸在暗色里的那一档。 */
+:root[data-nb-appearance="dark"] .cir[data-held] {
+    --nb-layout-sortable-held-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 16%, transparent), 0 4px 12px color-mix(in srgb, var(--shadow-color) 44%, transparent);
+
+    background: color-mix(in srgb, var(--bg-panel) 94%, var(--text-main));
+}
+
+.cir[data-held]::before,
+.cir[data-held] + .cir::before {
+    opacity: 0;
 }
 
 .cir-head {
@@ -260,34 +285,36 @@ function onRow(event: MouseEvent): void {
     height: 8px;
     border-radius: 50%;
     background: var(--bg-panel);
-    box-shadow: inset 0 0 0 1.8px var(--accent-main);
-    transition: background-color var(--motion-fast), box-shadow var(--motion-fast);
+    border: 2px solid var(--accent-main);
+    outline: 3px solid transparent;
+    transition: width var(--motion-move) var(--ease-layout), height var(--motion-move) var(--ease-layout), background-color var(--motion-fast), border-color var(--motion-fast), outline-color var(--motion-fast);
 }
 
 .cir-node[data-lost] {
-    box-shadow: inset 0 0 0 1.8px var(--status-danger);
+    border-color: var(--status-danger);
 }
 
 .cir[data-hub] .cir-node {
     width: 10px;
     height: 10px;
     background: var(--accent-main);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-main) 16%, transparent);
+    outline-color: color-mix(in srgb, var(--accent-main) 16%, transparent);
 }
 
 .cir-node[data-written] {
+    border-color: var(--status-success);
     background: var(--status-success);
-    box-shadow: none;
 }
 
 .cir[data-hub] .cir-node[data-written] {
     background: var(--status-success);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-success) 18%, transparent);
+    outline-color: color-mix(in srgb, var(--status-success) 18%, transparent);
 }
 
 .cir .cir-node[data-secret] {
     background: var(--bg-panel);
-    box-shadow: inset 0 0 0 2px var(--status-warning), 0 0 0 3px color-mix(in srgb, var(--status-warning) 14%, transparent);
+    border-color: var(--status-warning);
+    outline-color: color-mix(in srgb, var(--status-warning) 14%, transparent);
 }
 
 .cir-body {
@@ -329,12 +356,12 @@ function onRow(event: MouseEvent): void {
 
 .cir-name[data-lit] {
     background: color-mix(in srgb, var(--accent-main) 22%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 14%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent-main) 14%, transparent);
 }
 
 .cir-name[data-lit][data-kind="secret"] {
     background: color-mix(in srgb, var(--status-warning) 22%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-warning) 14%, transparent);
+    outline-color: color-mix(in srgb, var(--status-warning) 14%, transparent);
 }
 
 .cir-edit {
@@ -344,9 +371,8 @@ function onRow(event: MouseEvent): void {
     padding: 3px 6px;
     border: 0;
     border-radius: 7px;
-    outline: 0;
     background: var(--bg-input);
-    box-shadow: 0 0 0 1.5px var(--accent-main);
+    outline: 1.5px solid var(--accent-main);
     color: var(--text-main);
     field-sizing: content;
     font: 14px/1.6 var(--font-ui);
@@ -416,7 +442,13 @@ function onRow(event: MouseEvent): void {
     color: var(--text-secondary);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
+    transition: opacity var(--motion-base) var(--ease-layout);
     white-space: nowrap;
+
+    /* 这一枚比条目晚读到时淡入。 */
+    @starting-style {
+        opacity: 0;
+    }
 }
 
 .cir-delta[data-warn] {

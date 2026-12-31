@@ -10,6 +10,7 @@
 import {findTab, layoutDropKey, moveTabToEdge, railLeafId, regionOfRailLeaf, regionOfStripLeaf, regionStripLeafId, sameLayoutShape, setActiveContainer, setContainerEntries, setPanelHidden} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutDropAction, LayoutPolicy, LayoutResult, LayoutSource, PanelName} from "@notnotype/nb-workbench-layout";
 
+import type {WorkbenchTextKey} from "../shared/text";
 import {VIEW_LOCATIONS} from "../shared/views";
 import {containerRegion, moveContainerTo, regionAnchor, regionContainers, regionSections, sectionLanding} from "./state/containers";
 
@@ -57,14 +58,20 @@ export type EntryDropAction =
     /** 整个容器从别的区域搬过来，入口排在这里（输出 44 的“移到”、输出 46）：分节的先后、大小、收成标题行都带着，放下时目标区域切到它。 */
     | {readonly kind: "move-container"; readonly region: PanelName; readonly container: string; readonly before: string | null};
 
-/** 场景的右侧视图停到右岛（docs/specs/ui/workbench-shell.md 输出 46 的“右岛与浮窗”）：改的是场景自己的摆法，不是布局文档。 */
+/** 场景右侧的一块停到场景给的一处（docs/specs/ui/workbench-shell.md 输出 46 的“右岛与浮窗”“从右侧视图里分出来的一面”）：改的是场景自己的摆法，不是布局文档。 */
 export interface SceneDockAction {
     readonly kind: "scene-dock";
+    /** 是哪一处；同一场拖动里不重。 */
+    readonly id: string;
+    /** 落点的文字。 */
+    readonly label: WorkbenchTextKey;
+    /** 放在这里。 */
+    place(): void;
 }
 
 /** 能提交给布局的落点。 */
 export type WorkbenchDropAction = LayoutDropAction | EntryDropAction;
-/** 拖动中判出来的落点：多一种只归场景的停到右侧，放下时由场景自己收（`SceneDragRules` 的 `dock`），不经 `commit`。 */
+/** 拖动中判出来的落点：多一种只归场景的停到右侧，放下时由场景自己收（`place`），不经 `commit`。 */
 export type WorkbenchJudgedAction = WorkbenchDropAction | SceneDockAction;
 
 export const isEntryAction = (action: WorkbenchJudgedAction): action is EntryDropAction => action.kind === "new-container" || action.kind === "join-container" || action.kind === "move-entry" || action.kind === "move-container";

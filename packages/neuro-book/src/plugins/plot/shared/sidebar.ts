@@ -21,6 +21,8 @@ export const OPEN_GOALS_COMMAND = "nbook.plot.open-goals";
 export const PLOT_NAV_VIEW = "nbook.plot.nav";
 /** 场景模式的“本章剧情”按需右岛/浮窗视图，以及 IDE 模式向右分屏的“本章剧情”编辑区页面。 */
 export const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
+/** 从它的纸卡里拿出来单独摆的草稿。 */
+export const CHAPTER_DRAFT_VIEW = "nbook.plot.chapter-draft";
 export const CHAPTER_CHEAT_PAGE = "nbook.plot.chapter-cheat";
 export const OPEN_DUAL_VIEW_COMMAND = "nbook.plot.open-dual-view";
 /** 开关按钮用：没开着就打开，开着就收起。命令面板里仍是上面的“打开”。 */

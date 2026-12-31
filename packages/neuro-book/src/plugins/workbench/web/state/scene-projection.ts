@@ -4,14 +4,14 @@
  * 绝不改写底层布局记录，也绝不销毁/重建树上已有面板与编辑器标签。
  */
 
-import {findTab, isFloating, openFloatPanel, raiseFloat, regionNodeOf, regionOf, removeTab, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
+import {findTab, isFloating, openFloatPanel, raiseFloat, regionNodeOf, regionOf, removeTab, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, setSiblingShares, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutFloatRect, PanelName} from "@notnotype/nb-workbench-layout";
 
 import {implicitContainerOf, regionAnchor, regionSections} from "./containers";
 import {openNewViewSection} from "./default-tree";
 import {viewKey} from "./layout-present";
 import {sceneFloatPanelId} from "./scene-floats";
-import {sceneAuxFloat, sceneAuxView, sceneSidebarView} from "./scene-store";
+import {scenePieces, sceneSidebarView} from "./scene-store";
 import type {SceneEntry, SceneEphemeralState} from "./scene-store";
 import {CUSTOM_CONTAINER_PREFIX} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
@@ -19,14 +19,20 @@ import type {ViewCatalog} from "../views/registry";
 export const AGENT_CONVERSATION_CONTAINER = "view:nbook.agent.conversation";
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
-/** 那扇窗停在哪（外壳按 `scene-floats.ts` 算），以及是不是压在 IDE 里浮出来的窗上面。 */
-export interface SceneFloatWindow {
-    readonly rect: LayoutFloatRect;
+/** 场景的浮窗停在哪（外壳按 `scene-floats.ts` 算）与先后。 */
+export interface SceneFloatWindows {
+    /** 键是视图 id。 */
+    readonly rects: Readonly<Record<string, LayoutFloatRect>>;
+    /** 点过、拖过的视图 id，最后一个在最上面；不在里面的在它们下面，主视图在分出来的几面下面。 */
+    readonly raised: ReadonlyArray<string>;
+    /** 它们整个压在 IDE 里浮出来的窗上面。 */
     readonly front: boolean;
 }
-
+export const INITIAL_SCENE_FLOATS: SceneFloatWindows = {rects: {}, raised: [], front: true};
 /** 外壳还没量到画布时先用的矩形：量到之后马上换掉，看不到它。 */
-export const INITIAL_SCENE_FLOAT: SceneFloatWindow = {rect: {x: 0, y: 0, width: 368, height: 480}, front: true};
+const UNMEASURED_FLOAT: LayoutFloatRect = {x: 0, y: 0, width: 368, height: 480};
+/** 上下摆、没拖过分隔线时分出来的一面占多高。 */
+const DEFAULT_PART_RATIO = 0.42;
 
 export interface SceneProjectionSpec {
     readonly scene: SceneEntry;
@@ -55,7 +61,7 @@ export interface ProjectedScene {
 }
 
 /** 根据场景声明与临时覆写，把底层 `LayoutDoc` 投影为当前场景的呈现视图。纯函数，不修改原文档。 */
-export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, viewportWidth: number, catalog?: ViewCatalog, float: SceneFloatWindow = INITIAL_SCENE_FLOAT): ProjectedScene {
+export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, viewportWidth: number, catalog?: ViewCatalog, floats: SceneFloatWindows = INITIAL_SCENE_FLOATS): ProjectedScene {
     const {scene, ephemeral} = spec;
     const decl = scene.declaration;
     let next = doc;
@@ -126,16 +132,22 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
 
     // 4. 右栏（Agent 呈现：floating / stage / docked）。floating 只把消息视图拿出右栏，右栏本身留给按需打开的视图：没有打开时整个收着。
     const agentMode = decl.agentMode ?? "floating";
-    const requestedAuxView = sceneAuxView(scene, ephemeral);
-    const auxFloat = sceneAuxFloat(scene, ephemeral, viewportWidth);
-    if (requestedAuxView !== null) {
-        const at = findTab(next, viewKey(requestedAuxView));
-        if (auxFloat === null) borrow(requestedAuxView, "auxiliarybar");
-        // 要浮着、而它在 IDE 里本来就浮着：用原来那扇窗。
-        else if ((at === null || !isFloating(next, at.panel)) && (catalog === undefined || catalog.has(auxFloat))) next = floatView(next, auxFloat, float);
+    const pieces = scenePieces(scene, ephemeral, viewportWidth).filter(({viewId, form}) => form !== "stacked" && (catalog === undefined || catalog.has(viewId)));
+    for (const {viewId, from, form, placement} of pieces) {
+        if (form !== "island") continue;
+        if (from === null) borrow(viewId, "auxiliarybar");
+        else next = islandPart(next, viewId, from, placement.ratio ?? DEFAULT_PART_RATIO, catalog);
     }
+    const floating = pieces.filter(({viewId, from, form}) => {
+        if (form !== "float") return false;
+        // 主视图在 IDE 里本来就浮着：用原来那扇窗。
+        const at = from === null ? findTab(next, viewKey(viewId)) : null;
+        return at === null || !isFloating(next, at.panel);
+    }).map((piece) => piece.viewId);
+    next = floatViews(next, floating, floats);
     // 浮着时右栏照收着的画。
-    const auxView = auxFloat === null ? requestedAuxView : null;
+    const islandViews = pieces.filter(({form}) => form === "island").map((piece) => piece.viewId);
+    const auxView = islandViews[0] ?? null;
     const auxSection = auxView === null ? undefined : regionSections(next, "auxiliarybar").find((section) => section.viewId === auxView);
     const auxAnchor = regionAnchor(next, "auxiliarybar");
     if (auxAnchor !== null) {
@@ -184,10 +196,10 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         }
     }
 
-    // 5b. 右栏按需打开时只留打开的那个视图：用户把它和消息视图放在同一个容器里也一样
+    // 5b. 右栏按需打开时只留打开的那几个视图：用户把它和消息视图放在同一个容器里也一样
     if (agentMode === "floating" && auxSection !== undefined) {
         for (const section of regionSections(next, "auxiliarybar")) {
-            if (section.container === auxSection.container && section.viewId !== auxView) removed.add(section.panel);
+            if (section.container === auxSection.container && (section.viewId === null || !islandViews.includes(section.viewId))) removed.add(section.panel);
         }
     }
 
@@ -281,14 +293,36 @@ function borrowView(doc: LayoutDoc, viewId: string, region: PanelName, catalog: 
     return placed.ok ? placed.doc : doc;
 }
 
-/** 把视图从它在 IDE 布局里的位置（没放过就没有）拿出来，单独开一扇窗。只改投影副本。 */
-function floatView(doc: LayoutDoc, viewId: string, {rect, front}: SceneFloatWindow): LayoutDoc {
-    const key = viewKey(viewId);
-    const without = findTab(doc, key) === null ? doc : applyResult(doc, removeTab(doc, key));
-    const below = without.floats.at(-1)?.panel;
-    const opened = openFloatPanel(without, {id: sceneFloatPanelId(viewId), panel: {role: "tool", tabs: [{kind: "view", viewId}], active: key}, rect});
-    if (!opened.ok) return doc;
-    return front || below === undefined ? opened.doc : applyResult(opened.doc, raiseFloat(opened.doc, below));
+/** 把视图从它在 IDE 布局里的位置（没放过就没有）拿出来；只改投影副本。 */
+function takenOut(doc: LayoutDoc, viewId: string): LayoutDoc {
+    return findTab(doc, viewKey(viewId)) === null ? doc : applyResult(doc, removeTab(doc, viewKey(viewId)));
+}
+
+/** 每个视图单独开一扇窗，按先后叠。 */
+function floatViews(doc: LayoutDoc, viewIds: ReadonlyArray<string>, {rects, raised, front}: SceneFloatWindows): LayoutDoc {
+    const below = doc.floats.map((float) => float.panel);
+    let next = doc;
+    for (const viewId of [...viewIds].sort((left, right) => raised.indexOf(left) - raised.indexOf(right))) {
+        const without = takenOut(next, viewId);
+        const opened = openFloatPanel(without, {id: sceneFloatPanelId(viewId), panel: {role: "tool", tabs: [{kind: "view", viewId}], active: viewKey(viewId)}, rect: rects[viewId] ?? UNMEASURED_FLOAT});
+        if (opened.ok) next = opened.doc;
+    }
+    return front || next === doc ? next : below.reduce((current, panel) => applyResult(current, raiseFloat(current, panel)), next);
+}
+
+/**
+ * 从 `from` 里分出来的一面停进右岛：`from` 也停着时接在它下面、同一个容器里分高（`ratio` 是它占的），否则右岛只有它。
+ * 分节的面板 id 另起，同 `borrowView`：拖分隔线的高度由外壳记到摆法里，不按 id 写回布局文档。
+ */
+function islandPart(doc: LayoutDoc, viewId: string, from: string, ratio: number, catalog: ViewCatalog | undefined): LayoutDoc {
+    const without = takenOut(doc, viewId);
+    const main = regionSections(without, "auxiliarybar").find((section) => section.viewId === from);
+    const placed = openNewViewSection(without, viewId, "auxiliarybar", main?.container ?? `${CUSTOM_CONTAINER_PREFIX}scene-${viewId}`, catalog, undefined, `scene:${viewId}`);
+    if (!placed.ok) return doc;
+    if (main === undefined) return placed.doc;
+    // 在 IDE 里收成标题行的，这里要展开才分得了高。
+    const open = applyResult(placed.doc, setPanelCollapsed(placed.doc, main.panel, false));
+    return applyResult(open, setSiblingShares(open, [{node: main.panel, share: 1 - ratio}, {node: placed.panel, share: ratio}]));
 }
 
 function addRegionPanels(doc: LayoutDoc, region: PanelName, target: Set<string>): void {

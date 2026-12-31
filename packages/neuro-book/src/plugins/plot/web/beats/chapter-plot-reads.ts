@@ -1,6 +1,9 @@
 /**
  * “本章剧情”三页按章从剧情服务读的东西（docs/specs/plot/author-ui.md 输出 34、37、38）。换章、换线、数据变了、重新连上时重读；晚到的旧结果
- * 丢弃。断开时留着读到过的；换了章还没读到时是空的，不拿上一章的当这一章的。
+ * 丢弃。断开时留着读到过的。
+ *
+ * 换了章还没读到时：这个窗口里读过这一章的先给读过的那份，同时重读；没读过的标成 `held`，`value` 仍是上一章的，只能用来把画面留着，
+ * 不能当这一章的用。条目的变化（`changes`）要并进这一章的条目里，不留，直接是空的。
  */
 
 import {shallowRef, watch} from "vue";
@@ -26,6 +29,8 @@ export type ReadPhase = "reading" | "ready" | "failed";
 export interface Reading<T> {
     readonly value: Readonly<ShallowRef<T | null>>;
     readonly phase: Readonly<Ref<ReadPhase>>;
+    /** `value` 是上一章的，这一章的还没读到。 */
+    readonly held: Readonly<Ref<boolean>>;
     /** 现在的：手上的就是最新的直接给，不是（还在读、读失败了、刚换了线）就再读一次；读不出来为 null。 */
     fresh(): Promise<T | null>;
 }
@@ -48,7 +53,12 @@ export interface PeopleReads {
     readonly candidates: readonly {readonly id: string; readonly name: string}[];
     /** 图上与卡上要用的每一个人，按要的先后。 */
     readonly reads: readonly PersonRead[];
+    /** `secrets` 里读了哪几个人的知情；没读的人不在里面，不等于不知道。 */
+    readonly columns: readonly string[];
 }
+
+/** 一样东西留着几章的：来回翻的多半是前后几章。 */
+const KEPT_CHAPTERS = 8;
 
 /** 在组件的 `setup` 里调用：监听跟着组件一起停。 */
 export function useChapterPlotReads(options: {
@@ -60,7 +70,7 @@ export function useChapterPlotReads(options: {
     readonly text: PlotText;
     /** 这一章按哪条线算；拍还没读到时为 null，等它定了再读。 */
     readonly line: Readonly<Ref<string | null>>;
-    /** 停在“人物”页时才读人物：一个人一次读取，别的两页用不着。 */
+    /** 停在“人物”页、或正要过去时才读人物：一个人一次读取，别的两页用不着。 */
     readonly peopleShown: Readonly<Ref<boolean>>;
     /** 这一章在场的人，按出现先后。 */
     readonly present: Readonly<Ref<readonly string[]>>;
@@ -72,18 +82,30 @@ export function useChapterPlotReads(options: {
     const {reads, client, beatsStore, chapterId, nameOf, text} = options;
 
     /** 读不出来时抛失败；`again` 变了就重读，返回 null 时不读、留着读到过的。 */
-    function reading<T>(load: (chapter: string, line: string) => Promise<T>, again: () => string | null): Reading<T> {
+    function reading<T>(load: (chapter: string, line: string) => Promise<T>, again: () => string | null, hold: boolean): Reading<T> {
         const value = shallowRef<T | null>(null);
         const phase = shallowRef<ReadPhase>("reading");
+        const held = shallowRef(false);
+        /** 读过的几章，按最近用过的排在后面。键带着线：同一章在两条线上不一样。 */
+        const kept = new Map<string, T>();
+        const keep = (key: string, result: T): void => {
+            kept.delete(key);
+            kept.set(key, result);
+            if (kept.size > KEPT_CHAPTERS) kept.delete(kept.keys().next().value!);
+        };
         let readFor: string | null = null;
         let sequence = 0;
         let settled = false;
         watch(() => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value, again(), options.line.value] as const, async ([chapter, , connection, wanted, line]) => {
             const current = ++sequence;
             settled = false;
+            if (connection === "no-project") kept.clear();
             if (chapter !== readFor || connection === "no-project") {
-                value.value = null;
-                phase.value = "reading";
+                const known = chapter === null || line === null ? undefined : kept.get(`${chapter}\n${line}`);
+                const stay = known === undefined && hold && chapter !== null && connection !== "no-project" && value.value !== null;
+                if (!stay) value.value = known ?? null;
+                held.value = stay;
+                phase.value = known === undefined ? "reading" : "ready";
                 readFor = chapter;
             }
             if (chapter === null || line === null || wanted === null || connection !== "online") return;
@@ -91,13 +113,18 @@ export function useChapterPlotReads(options: {
                 const result = await load(chapter, line);
                 if (current !== sequence) return;
                 value.value = result;
+                held.value = false;
                 phase.value = "ready";
                 settled = true;
+                keep(`${chapter}\n${line}`, result);
             } catch {
-                if (current === sequence && value.value === null) phase.value = "failed";
+                if (current !== sequence || (value.value !== null && !held.value)) return;
+                value.value = null;
+                held.value = false;
+                phase.value = "failed";
             }
         }, {immediate: true});
-        return {value, phase, fresh: async () => {
+        return {value, phase, held, fresh: async () => {
             if (settled) return value.value;
             const [chapter, line] = [chapterId.value, options.line.value];
             if (chapter === null || line === null) return null;
@@ -121,7 +148,7 @@ export function useChapterPlotReads(options: {
         return {...first, items};
     }
 
-    const changes = reading(async (chapter, line) => taken(await client.call("chapterChanges", {chapter, line})).items, () => "");
+    const changes = reading(async (chapter, line) => taken(await client.call("chapterChanges", {chapter, line})).items, () => "", false);
 
     const seeds = reading(async (chapter, line): Promise<SeedReads> => {
         const position = {kind: "chapter", chapter, edge: "end", line} as const;
@@ -135,7 +162,7 @@ export function useChapterPlotReads(options: {
             decisions: decisions.items,
             guards: before?.ok === true ? chapterGuards({...before.value, lines: before.value.lines.filter((item) => item.line === line)}, nameOf, text).filter((guard) => guard.kind !== "overdue-decision") : [],
         };
-    }, () => "");
+    }, () => "", true);
 
     const people = reading(async (chapter, line): Promise<PeopleReads> => {
         const at = {position: {kind: "chapter", chapter, edge: "start", line}, mode: "planned"} as const;
@@ -153,8 +180,8 @@ export function useChapterPlotReads(options: {
         }));
         const holders = wanted.length > 0 ? [] : (await every((cursor) => client.call("goals", {...at, limit: 200, ...cursor}))).items;
         const aims = new Map(holders.flatMap((holder) => (holder.goals[0] === undefined ? [] : [[holder.holder, holder.goals[0].name] as const])));
-        return {secrets, main, aims, candidates, reads: answers};
-    }, () => (options.peopleShown.value ? JSON.stringify([options.present.value, options.actor.value, options.wholeBook.value]) : null));
+        return {secrets, main, aims, candidates, reads: answers, columns};
+    }, () => (options.peopleShown.value ? JSON.stringify([options.present.value, options.actor.value, options.wholeBook.value]) : null), true);
 
     return {changes, seeds, people};
 }

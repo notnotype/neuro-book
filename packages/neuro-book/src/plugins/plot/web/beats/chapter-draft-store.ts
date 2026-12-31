@@ -48,6 +48,13 @@ export interface DraftSlot {
     avoid: readonly string[];
     /** 纸卡停在哪一面；没翻过为 null，由这一章有没有条目定。 */
     leaf: "items" | "draft" | null;
+    /** 草稿离开一处换到另一处画时的选区，接着用；从没画过为 null。 */
+    caret: DraftCaret | null;
+}
+
+export interface DraftCaret {
+    readonly start: number;
+    readonly end: number;
 }
 
 /** 不给界面看的那一半。 */
@@ -72,6 +79,7 @@ export interface ChapterDrafts {
     slot(chapter: string): DraftSlot | null;
     /** 把纸卡翻到这一面；只在这个窗口里记着。 */
     turn(chapter: string, leaf: "items" | "draft"): void;
+    keepCaret(chapter: string, caret: DraftCaret): void;
     /** 读这一章；读过的再读一次看别处改没改，有没存的改动时不换。 */
     open(chapter: string): Promise<void>;
     edit(chapter: string, patch: ChapterDraftPatch): void;
@@ -111,7 +119,7 @@ export function createChapterDrafts(client: PlotAuthorClient, keep: DraftKeep | 
     let backings = new Map<string, Backing>();
 
     function ensure(chapter: string): {readonly slot: DraftSlot; readonly back: Backing} {
-        if (!slots.has(chapter)) slots.set(chapter, {phase: "reading", draft: EMPTY_CHAPTER_DRAFT, saving: "idle", failure: null, saved: false, theirs: null, wants: "", avoid: [], leaf: null});
+        if (!slots.has(chapter)) slots.set(chapter, {phase: "reading", draft: EMPTY_CHAPTER_DRAFT, saving: "idle", failure: null, saved: false, theirs: null, wants: "", avoid: [], leaf: null, caret: null});
         let back = backings.get(chapter);
         if (back === undefined) backings.set(chapter, back = {version: null, stored: EMPTY_CHAPTER_DRAFT, pending: {}, theirs: null, timer: null, latest: null, kept: false, writing: null, reading: 0});
         return {slot: slots.get(chapter)!, back};
@@ -311,6 +319,11 @@ export function createChapterDrafts(client: PlotAuthorClient, keep: DraftKeep | 
         available: client.draft !== undefined,
         slot: (chapter) => slots.get(chapter) ?? null,
         turn: (chapter, leaf) => void (ensure(chapter).slot.leaf = leaf),
+        // 组件拆掉时才来：作品换了、这一章已经不在时不再建一份。
+        keepCaret: (chapter, caret) => {
+            const slot = slots.get(chapter);
+            if (slot !== undefined) slot.caret = caret;
+        },
         open,
         edit,
         flush,

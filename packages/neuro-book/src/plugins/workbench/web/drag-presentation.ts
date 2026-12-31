@@ -66,7 +66,7 @@ export function dropLabelOf({inPlace, action}: Pick<LayoutDragDrop, "inPlace" | 
     if (action.kind === "join-container") return message("shell.drop.joinContainer", {part: entryLabel(action.container) ?? action.container});
     if (action.kind === "center") return message("shell.drop.addTab");
     if (action.kind === "float") return message("shell.drop.float");
-    if (action.kind === "scene-dock") return message("shell.sceneFloat.dock");
+    if (action.kind === "scene-dock") return message(action.label);
     // 带容器的外缘落点只有放进空区域这一种（ADR 0050）：整块一个落点，不说拆到哪一边。
     if (action.container !== undefined) return message("shell.drop.insert");
     return message(action.target.kind === "between" ? "shell.drop.between" : "shell.drop.split");
@@ -79,6 +79,8 @@ function feedbackOf({live, source, drop, rejected}: DragPresentationInput): Drag
     // 整窗在移动：窗本身就是反馈。
     if (source?.kind === "panel" && drop.action.kind === "float") return {...NO_FEEDBACK, kind: "float"};
     const kind = drop.inPlace ? "noop" : drop.action.kind;
+    // 停到场景的一处不预演布局：画出占的地方，拿着卡片时也画。
+    if (drop.action.kind === "scene-dock" && !drop.inPlace) return {preview: drop.preview, label: drop, announce: drop, kind};
     return live ? {...NO_FEEDBACK, announce: drop, kind} : {preview: drop.preview, label: drop, announce: null, kind};
 }
 

@@ -612,7 +612,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     bottom: 0;
     left: 12px;
     height: var(--border-w, 1px);
-    background: var(--workbench-head-divider, var(--divider));
+    background: var(--workbench-head-divider, transparent);
     content: "";
     pointer-events: none;
 }

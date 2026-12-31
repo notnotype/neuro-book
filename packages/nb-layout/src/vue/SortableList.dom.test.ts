@@ -18,6 +18,8 @@ const SECTIONS = [{id: "v1", title: "第一卷", keys: ["c1", "c2"]}, {id: "v2",
 beforeEach(() => {
     // happy-dom 没有 elementsFromPoint：会话判定时要找指针处最上层的元素，键盘一场里用不到它的结果。
     Object.assign(document, {elementsFromPoint: () => []});
+    // 也没有 offsetParent（读到 undefined）：指针拿起时要量布局，这里的尺寸都是 0，只看拿没拿起。
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {configurable: true, get: () => null});
 });
 afterEach(() => {
     document.body.innerHTML = "";
@@ -153,6 +155,31 @@ describe("SortableList", () => {
         settle();
         await flushPromises();
         expect(order(wrapper)).toEqual(["v1:c1", "v1:c2"]);
+    });
+
+    it("行里的按钮（输出 1）：标了 data-sortable-grab 的能抓着拖，空格仍归按钮；没标的不起拖", async () => {
+        const wrapper = mount(SortableList, {
+            props: {sections: SECTIONS, label: (key: string) => TITLES[key] ?? key},
+            slots: {item: ({itemKey}: {itemKey: string}) => [h("button", {"data-sortable-grab": "", "data-line": itemKey}, TITLES[itemKey]), h("button", {"data-more": itemKey}, "更多")]},
+            attachTo: document.body,
+        });
+        await flushPromises();
+        const heldKeys = () => wrapper.findAll(".is-held").map((row) => row.attributes("data-sortable-key"));
+        const drag = async (selector: string): Promise<void> => {
+            const target = wrapper.get(selector).element;
+            const at = (type: string, clientY: number) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1, clientX: 0, clientY}));
+            at("pointerdown", 0);
+            at("pointermove", 12);
+            await flushPromises();
+        };
+        await drag('[data-more="c1"]');
+        expect(heldKeys()).toEqual([]);
+        press(wrapper.get('[data-line="c1"]').element, " ");
+        await flushPromises();
+        expect(heldKeys()).toEqual([]);
+        await drag('[data-line="c1"]');
+        expect(heldKeys()).toEqual(["c1"]);
+        wrapper.unmount();
     });
 
     it("停用时把手停用，空格不拿起", async () => {

@@ -13,7 +13,9 @@ owners:
 
 给界面一份“几组竖排的项，拖动或用键盘排序、可以跨组”的共用做法：拖动是实时布局，被拖的那一行跟手，邻居让开，预览就是放下后的样子，不画落点线；手势沿用布局拖动的会话（[ui.layout-drag](layout-drag.md)），起拖门槛、取消与键盘和工作台一致。nb-layout 的 Vue 层提供 composable `useSortable`（手势、判定、预览、播报）与薄组件 `SortableList`（分组的竖排列表，每行由宿主用插槽画）。第一个使用方是状态栏设置页（[agent.conversation](../agent/conversation.md) 输出 46）。
 
-不承诺：网格形状；横排只按轴对称实现，没有使用方验证；自动滚动（列表长到要滚时的边缘滚动）；触摸拖动没有在真机上验证。
+`useSortable` 另有使用方自己画行：本章剧情的条目（[plot.author-ui](../plot/author-ui.md) 输出 35）。
+
+不承诺：网格形状；横排只按轴对称实现，没有使用方验证；`SortableList` 的边缘滚动（`useSortable` 有，输出 10）；触摸拖动没有在真机上验证。
 
 ## 术语与参与者
 
@@ -29,12 +31,13 @@ interface SortableSection { readonly id: string; readonly keys: readonly string[
 interface SortableSlot { readonly section: string; readonly index: number }
 interface SortableMove { readonly key: string; readonly from: SortableSlot; readonly to: SortableSlot }
 
-// composable：调用方自己画行，按约定写 data-sortable-key、data-sortable-handle、data-sortable-head、data-sortable-placeholder。
+// composable：调用方自己画行，按约定写 data-sortable-key、data-sortable-handle、data-sortable-grab、data-sortable-head、data-sortable-placeholder。
 function useSortable(options: {
     root: Readonly<Ref<HTMLElement | null>>;
     sections: () => readonly SortableSection[];
     axis?: "vertical" | "horizontal";
     disabled?: () => boolean;
+    autoScroll?: (root: HTMLElement) => ReadonlyArray<HTMLElement>;
     label: (key: string) => string;
     sectionLabel: (section: string) => string;
     onMove: (move: SortableMove) => void | PromiseLike<unknown>;
@@ -52,7 +55,7 @@ type SortableListProps = {
 
 ## 输出与可观察行为
 
-1. 指针在一行上按下并移过起拖门槛就拿起，抓住的那一点一直在指针下；按在行里的按钮、输入框、链接上不起拖，那些控件照常工作。触摸只从把手起拖（按住），行的别处留给页面滚动。
+1. 指针在一行上按下并移过起拖门槛就拿起，抓住的那一点一直在指针下；按在行里的按钮、输入框、链接上不起拖，那些控件照常工作。触摸只从把手起拖（按住），行的别处留给页面滚动。行里标了 `data-sortable-grab` 的控件例外：指针与触摸从它上面都能起拖，没过门槛的按下仍是它自己的点击，键盘不从它拿起。
 2. 拿起后被拖的那一行沿列表的轴跟手，夹在第一个分区头到最后一个元素（含空分区的占位）之间；它的底不透明，盖在邻居上，有一层抬起的投影；行的悬停底色在拖动中不出现。
 3. 判定同标签条（[ui.workbench-layout](workbench-layout.md) 输出 38“标签条上”）：往后拖时，被拖行的后沿过了下一个邻居的中线，那个邻居就让到它前面；往前拖时前沿过了上一个邻居的中线，同理。分区头也算一个邻居，过了它就进了那一区的开头；空分区显示一行“拖到这里”，拖进去就是那一区的第 0 位。邻居按 `--motion-move` 滑开，预览就是放下后的样子；不画落点线。 刚换过去时，从换位的地方往回挪不到 12px 不换回来（往前接着拖不算）：来源是一区唯一的一项、拖进或拖出空分区时，邻居让出的长度比被拖的行短，没有这一条会在分区头附近逐帧来回换。
 4. 拖动中不调 `onMove`。松手时按指针下的位置提交，回到原位置不提交；一场至多提交一次。放下后被拖的那一行从跟手的位置滑到它的位置。
@@ -61,6 +64,7 @@ type SortableListProps = {
 7. 键盘：把手是可聚焦的按钮，可访问名是“移动 某项”，描述指向所在分区的标题。在把手上按空格拿起；上下键（横排是左右键）一步一位，跨分区，空分区的第 0 位也停；回车放下，Esc 取消，之后焦点回到这一项的把手。拖动中按 Tab 回到第一个位置（只有一个区域时会话的规则）。键盘一场不跟手，被拖的那一行就在它当前的位置上，样子同拿起。
 8. 读屏：分区头仍是标题；拿起、换到某区第几位、放下、放回原位、取消各播报一句（常驻的 `role="status"`，只在语义变化时更新），位置写区内的第几位。
 9. 系统减少动效时，让位与回位直接到位（时长令牌为 0）。
+10. 给了 `autoScroll` 时，拖到它交回的容器的边上容器跟着滚（规则同 [ui.layout-drag](layout-drag.md) 输出 14），被拖的那一行仍在指针下，邻居照常让位；不给时不滚。
 
 ## 状态与转换
 

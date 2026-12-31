@@ -230,6 +230,9 @@
                 "toggle-scene-view-float": {
                     "title": "Scene Side View: Dock or Float"
                 },
+                "arrange-scene-view": {
+                    "title": "Scene Side View: Arrange"
+                },
                 "toggle-stage-editor": {
                     "title": "Toggle Documents Beside Conversation"
                 },
@@ -409,6 +412,8 @@
         "sceneFloat": {
             "float": "Float",
             "dock": "Dock to the Right",
+            "split": "Place Below",
+            "stack": "Stack Back",
             "close": "Close"
         },
         "drag": {

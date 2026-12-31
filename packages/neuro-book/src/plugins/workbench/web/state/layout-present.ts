@@ -23,15 +23,17 @@ const NO_PANELS: ReadonlySet<string> = new Set();
  * 头都在外框里，内容从头下面开始。工具面板的头是固定高度（`panelHeadHeights`）；编辑组的头是标签栏加可能有的提示条，是实测的，没有头时是 0。
  * `headless` 是此刻叶里不画头的工具面板，内容从叶的上边开始：画成并成一行的分节（头在区域的入口条里，输出 47），以及视图自绘头的浮动窗
  * （docs/specs/workbench/views.md 输出 19 的“自绘头”，头是视图画在内容顶上的）。由表面给，它决定离开、最大化过渡里画成什么。
+ * 右栏的视图关掉时留到收起的过渡走完（`leave`，docs/specs/ui/nested-grid.md 输出 155）：不留的话内容先没了，剩一块空地慢慢合上。
  */
 export function layoutContents(doc: LayoutDoc, editorHeadHeight: (panel: string) => number = () => 0, headless: ReadonlySet<string> = NO_PANELS, options?: {readonly auxiliaryStrip?: boolean; readonly hidden?: ReadonlySet<string>}): GridContentInput[] {
     const headHeight = panelHeadHeights(doc, options);
     return Object.entries(doc.panels).flatMap(([id, panel]): GridContentInput[] => {
+        const leave = panel.role === "tool" && regionOf(doc, id) === "auxiliarybar" ? {leave: "retain" as const} : {};
         const insetTop = panel.role === "editor" ? editorHeadHeight(id) : headless.has(id) ? 0 : headHeight(id);
         // 空的编辑组也要一块内容：空态的提示在里面。
         const empty: GridContentInput[] = panel.role === "editor" && (panel.tabs.length === 0 || panel.active === null) ? [{key: `editor:${id}`, leaf: id, insetTop, active: true}] : [];
         // 场景里没有属于它的标签时（`scene-projection.ts`）标签都在、没有一个活动：画空态，标签的内容照样停放着。
-        return [...empty, ...panel.tabs.map((tab) => ({key: tabKey(tab), leaf: id, insetTop, active: panel.active === tabKey(tab)}))];
+        return [...empty, ...panel.tabs.map((tab) => ({key: tabKey(tab), leaf: id, insetTop, active: panel.active === tabKey(tab), ...leave}))];
     });
 }
 

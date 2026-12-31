@@ -11,7 +11,7 @@ import type {PublicBindings} from "nbook/shared/store/public";
 
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "./layout-doc-store";
-import {sceneAuxView, sceneSidebarView} from "./scene-store";
+import {sceneAuxView, scenePieces, sceneSidebarView} from "./scene-store";
 import type {SceneStore} from "./scene-store";
 
 export const workbenchState = definePublicState("nbook.workbench", {
@@ -32,6 +32,8 @@ export const workbenchState = definePublicState("nbook.workbench", {
     /** 场景模式里左岛此刻看的视图（场景声明了 `sidebarTabs` 时）与右栏按需打开着的视图；没有或在 IDE 模式里是空串。 */
     sceneSidebarView: {type: "string", unready: ""},
     sceneAuxView: {type: "string", unready: ""},
+    /** 右侧每一块此刻怎么摆，格式见 `sceneFormOf`。 */
+    sceneForms: {type: "string", unready: ""},
     /** 当前场景能进禅模式；正在禅模式里；禅模式里正文的标记收着。 */
     zenOffered: {type: "boolean", unready: false, reason: workbenchText("state.zenOffered.reason")},
     zen: {type: "boolean", unready: false, reason: workbenchText("state.zen.reason")},
@@ -79,6 +81,7 @@ export function workbenchStateBindings(
         activeScene: computed(() => scenes?.state.activeSceneId ?? ""),
         sceneSidebarView: computed(() => (scene.value === null ? "" : (sceneSidebarView(scene.value, scenes!.state.ephemeral) ?? ""))),
         sceneAuxView: computed(() => (scene.value === null ? "" : (sceneAuxView(scene.value, scenes!.state.ephemeral) ?? ""))),
+        sceneForms: computed(() => (scene.value === null ? [] : scenePieces(scene.value, scenes!.state.ephemeral, layout.value?.state.extent?.width ?? 0)).map(({viewId, form}) => `${viewId}=${form}`).join(" ")),
         zenOffered: computed(() => scene.value?.declaration.zen !== undefined),
         zen: computed(() => scenes?.state.zen != null),
         zenMarksHidden: computed(() => scenes?.state.zen?.marksHidden === true),

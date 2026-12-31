@@ -161,6 +161,9 @@ export function useViewInstances(options: {
         for (const id of [...instances.keys()]) {
             if (ids.has(id)) continue;
             instances.delete(id);
+            // 标题区的位置不收回：右栏的视图关掉后还留着画到收起的过渡走完（nested-grid 输出 155、156），头也还在；这时收回，视图会把头改画到自己里面，
+            // 页签往下掉一截。头和视图最后在同一次渲染里拆掉，手里的旧引用没有机会再用。
+            heads.delete(id);
             dropContext(id);
         }
     });

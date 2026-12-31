@@ -60,6 +60,7 @@ export const nbRadiusTokens = [
 /** `--elevation-menu` 是菜单与下拉的投影，缺省等于 `--elevation-popover`，主题可以单独收小；`--shadow-float*` 是轻浮窗与拖拽抬升的三层立体投影。 */
 export const nbElevationTokens = [
     "--elevation-flat",
+    "--elevation-paper",
     "--elevation-popover",
     "--elevation-menu",
     "--elevation-dialog",
