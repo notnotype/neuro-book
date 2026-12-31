@@ -29,7 +29,7 @@ import type {DraftBeat, DraftMark} from "./align";
 import {coverage, likeness, plainText, readDraft} from "./clauses";
 import type {DraftText} from "./clauses";
 import {matchBeats} from "./match";
-import {advance, fitPatches, isBroken, plainPatches, rowsBefore, settingKey} from "./settings";
+import {advance, barePatch, fitPatches, isBroken, plainPatches, rowsBefore, settingKey} from "./settings";
 
 /** 旧节拍说的事，粗纲改过的那句还说着这么多就算还在（与旧原话说的比）。 */
 const STILL_SAID = 0.6;
@@ -54,6 +54,8 @@ export interface SplitReport {
     readonly changed: readonly {readonly id: string; readonly nth: number}[];
     /** 粗纲那句改了，作者自己动过或已写进正文，所以节拍没改。 */
     readonly untouched: readonly string[];
+    /** 粗纲那句改了，它的节拍已经挪到别的章：没改，这一章也不另建。 */
+    readonly elsewhere: readonly string[];
     /** 拆的时候这几句又改了，没写进去。 */
     readonly stale: number;
     /** 看过了、没有节拍的几段，只留字的写法：下次不用再拆。 */
@@ -79,16 +81,15 @@ interface Incoming {
     readonly at: number;
 }
 
-/** 还没有节拍的几句，按粗纲里的先后；同一句话写了几遍时，认没有节拍的那一处。 */
+/** 还没有节拍的几句，按粗纲里的先后；同一句话写了几遍时，认拆的是哪一遍。 */
 function incomingOf(draft: DraftText, beats: readonly SplitBeat[], covered: ReadonlySet<number>): {readonly incoming: readonly Incoming[]; readonly stale: number} {
     const incoming: Omit<Incoming, "at">[] = [];
     let stale = 0;
     for (const [nth, beat] of beats.entries()) {
-        const places = draft.find(beat.quote);
-        if (places.length === 0) stale += 1;
+        const place = draft.find(beat.quote)[beat.copy ?? 0];
+        if (place === undefined) stale += 1;
         // 别的窗口已经写过、或作者停下后又拆过一遍的，不写第二次。
-        const place = places.find((item) => stepsOf(item).some((index) => !covered.has(index)));
-        if (place !== undefined) incoming.push({beat, nth, ...place});
+        else if (stepsOf(place).some((index) => !covered.has(index))) incoming.push({beat, nth, ...place});
     }
     const sorted = incoming.sort((a, b) => a.from - b.from || a.nth - b.nth);
     return {incoming: sorted.map((item, index) => ({...item, at: item.from + (index + 1) / (sorted.length + 1)})), stale};
@@ -108,15 +109,29 @@ export function composeSplit(ctx: BeatWriteContext, cmd: SplitWrite): SplitCompo
     const stage = new WriteStage(view);
     const changed: SplitReport["changed"][number][] = [];
     const untouched: string[] = [];
+    const elsewhere: string[] = [];
     /** 第几条拆出来的节拍最后是世界里的哪一条。 */
     const landed = new Map<number, string>();
     /** 每条节拍在粗纲里从第几段起，新的一条据此找前一条。 */
     const startOf = new Map([...aligned.found].map(([id, place]) => [id, place.from] as const));
-    const quoteOf = (item: Incoming): string => truncateUtf16(item.beat.quote, DRAFT_QUOTE_MAX);
+    const counted = cmd.again && known.every((beat) => beat.state === "dropped") ? [] : known;
+    /** 每句话各遍的号码与它在第几段；找不到了的那一遍也占着号。 */
+    const copies = new Map<string, {readonly from: number | null; readonly copy: number}[]>();
+    const copiesOf = (quote: string) => copies.get(plainText(quote)) ?? copies.set(plainText(quote), []).get(plainText(quote))!;
+    for (const {change, mark} of counted) copiesOf(mark.quote).push({from: aligned.found.get(change.id)?.from ?? null, copy: mark.copy ?? 0});
+    /** 这一条说的是哪句话的哪一遍。 */
+    const sourceOf = (item: Incoming): Pick<DraftMark, "quote" | "copy"> => {
+        const quote = truncateUtf16(item.beat.quote, DRAFT_QUOTE_MAX);
+        const all = copiesOf(quote);
+        const known = all.find(({from}) => from === item.from)?.copy;
+        const copy = known ?? Math.max(-1, ...all.map((one) => one.copy)) + 1;
+        if (known === undefined) all.push({from: item.from, copy});
+        return {quote, copy};
+    };
     /** 改这条节拍的来处；没说到的几项照旧。 */
-    const quotes = new Map<string, string>();
+    const sources = new Map<string, Pick<DraftMark, "quote" | "copy">>();
     const bind = (id: string, mark: Partial<DraftMark>): void => {
-        if (mark.quote !== undefined) quotes.set(id, mark.quote);
+        if (mark.quote !== undefined) sources.set(id, {quote: mark.quote, copy: mark.copy ?? 0});
         const target = stage.change(id)!;
         const now = draftMarkOf(target);
         setDraftMarks(target, replaceMark(target.marks, MARK_IDS.fromDraft, draftMark({...now, chapter: cmd.chapter, quote: now?.quote ?? "", ...mark})));
@@ -133,18 +148,17 @@ export function composeSplit(ctx: BeatWriteContext, cmd: SplitWrite): SplitCompo
         landed.set(item.nth, same.id);
         // 作者自己记的一条，粗纲里也说了：认下原话。来处已经有了的（这一章别的句子、别的章）只是又说了一遍，来处不动。
         if (draftMarkOf(same) === null && list.some((told) => told.changeId === same.id)) {
-            bind(same.id, {chapter: cmd.chapter, quote: quoteOf(item)});
+            bind(same.id, {chapter: cmd.chapter, ...sourceOf(item)});
             startOf.set(same.id, item.at);
         }
         return true;
     };
     const rest = incoming.filter((item) => !settled(item));
-    const placeOf = new Map(list.map((told, index) => [told.changeId, index] as const).reverse());
     const claimed = new Set(landed.values());
     // 拆的途中才删掉的，删的是旧的那句，不是不要新的这句。
     const olds = aligned.lost.filter((old) => !claimed.has(old.change.id) && !(old.state === "dropped" && cmd.seen.includes(old.change.id)));
     const matched = new Map([...matchBeats(
-        olds.map(({change, mark, state}) => ({id: change.id, quote: mark.quote, text: change.text, place: state === "dropped" ? null : placeOf.get(change.id) ?? null, dropped: state === "dropped"})),
+        olds.map(({change, mark, state, place}) => ({id: change.id, quote: mark.quote, text: change.text, place: state === "dropped" ? null : place, dropped: state === "dropped"})),
         rest.map(({beat}) => beat),
     )].map(([at, id]) => [rest[at]!.nth, byId.get(id)!] as const));
     for (const {nth, at} of rest) {
@@ -170,22 +184,33 @@ export function composeSplit(ctx: BeatWriteContext, cmd: SplitWrite): SplitCompo
     const castOf = (beat: SplitBeat): NonNullable<StoryChangeDraft["cast"]> => beat.cast.filter((person) => person.who === undefined || isLiveEntry(view, person.who)).map((person) => ({...person}));
     const seedsOf = (beat: SplitBeat) => beat.seeds.filter((seed) => isLiveEntry(view, seed.foreshadow)).map((seed) => ({kind: MARK_IDS.node, version: 1, foreshadow: seed.foreshadow, role: seed.role}));
 
-    const leftovers = settleLeftovers(ctx, stage, {olds: olds.filter((old) => old.state !== "dropped" && old.state !== "away" && !landedOn(landed, old)), items: rest, matched});
+    const leftovers = settleLeftovers(ctx, stage, {olds: olds.filter((old) => old.state !== "dropped" && !landedOn(landed, old)), items: rest, matched});
     for (const {old, item} of leftovers.kept) {
-        bind(old.change.id, {quote: quoteOf(item)});
+        if (old.state === "away") {
+            elsewhere.push(old.change.id);
+            continue;
+        }
+        bind(old.change.id, sourceOf(item));
         startOf.set(old.change.id, item.at);
         if (old.state === "own") untouched.push(old.change.id);
     }
     /** 这一条不写哪几处设定：作者去掉过的，与同一句话里留着的旧条已经写着的。 */
-    const refusedOf = (item: Incoming): {readonly without: readonly string[]; readonly taken: ReadonlySet<string>} => {
+    const refusedOf = (item: Incoming): {readonly without: readonly string[]; readonly taken: (patch: Patch) => boolean} => {
         const old = matched.get(item.nth);
-        const near = <T extends {readonly item: Incoming}>(all: readonly T[]): T[] => all.filter((left) => left.item.beat.quote === item.beat.quote);
+        const near = <T extends {readonly item: Incoming}>(all: readonly T[]): T[] => all.filter((left) => left.item.from === item.from);
         const before = [...(old?.mark.without ?? []), ...near(leftovers.merged).flatMap((left) => left.old.mark.without ?? [])];
         const said = item.beat.patches.map(settingKey).filter((key) => cmd.without.has(withoutKey(item.nth, key)));
-        return {without: [...new Set([...before, ...said])], taken: new Set(near(leftovers.kept).flatMap((left) => plainPatches(left.old.change.patches as readonly Patch[]).map((patch) => canonicalJson(patch))))};
+        const written = (all: readonly DraftBeat[]): Patch[] => plainPatches(all.flatMap((beat) => beat.change.patches as readonly Patch[]));
+        const kept = written(near(leftovers.kept).map((left) => left.old));
+        const [same, theirs, own] = [new Set(kept.map((patch) => canonicalJson(barePatch(patch)))), new Set(kept.map(settingKey)), new Set(written(old === undefined ? [] : [old]).map(settingKey))];
+        return {
+            without: [...new Set([...before, ...said])],
+            // 粗纲把数改了时两边写的不一样，说的还是同一笔：以前只有留着的那条写这一处的，这里不再写一遍。
+            taken: (patch) => same.has(canonicalJson(barePatch(patch))) || (theirs.has(settingKey(patch)) && !own.has(settingKey(patch))),
+        };
     };
     const patchesOf = (item: Incoming, {without, taken}: ReturnType<typeof refusedOf>): Patch[] => item.beat.patches
-        .filter((patch) => !without.includes(settingKey(patch)) && !taken.has(canonicalJson(patch)) && isLiveEntry(view, patch.at.entry))
+        .filter((patch) => !without.includes(settingKey(patch)) && !taken(patch) && isLiveEntry(view, patch.at.entry))
         .map((patch) => structuredClone(patch));
 
     for (const item of rest) {
@@ -193,8 +218,12 @@ export function composeSplit(ctx: BeatWriteContext, cmd: SplitWrite): SplitCompo
         const old = matched.get(nth);
         if (old === undefined || old.state === "dropped") continue;
         const {id} = old.change;
+        if (old.state === "away") {
+            elsewhere.push(id);
+            continue;
+        }
         if (old.state !== "fresh") {
-            bind(id, {quote: quoteOf(item)});
+            bind(id, sourceOf(item));
             if (old.state === "own") untouched.push(id);
             continue;
         }
@@ -210,7 +239,7 @@ export function composeSplit(ctx: BeatWriteContext, cmd: SplitWrite): SplitCompo
         const had = new Set((target.causedBy ?? []).map((cause) => cause.change));
         const more = causesOf(beat, id).filter((cause) => !had.has(cause) && earlier(view, cause, old.change));
         if (more.length > 0) target.causedBy = [...(target.causedBy ?? []), ...more.map((change) => ({change}))];
-        bind(id, {quote: quoteOf(item), without: refused.without, seeds: reseed(target, cmd.chapter, old.mark.seeds ?? [], seedsOf(beat))});
+        bind(id, {...sourceOf(item), without: refused.without, seeds: reseed(target, cmd.chapter, old.mark.seeds ?? [], seedsOf(beat))});
         changed.push({id, nth});
     }
 
@@ -249,14 +278,15 @@ export function composeSplit(ctx: BeatWriteContext, cmd: SplitWrite): SplitCompo
         if (put.cast?.length === 0) delete put.cast;
         put.patches = patchesOf(items.get(item.id)!, refused);
         const seeds = seedsOf(beat);
+        const source = sourceOf(items.get(item.id)!);
         const marks = [...(perspective === null ? [] : [{kind: MARK_IDS.tellingPerspective, version: 1, perspective}]), ...seeds];
         put.told = [{source: "outline", chapter: cmd.chapter, order: orders.get(item.id)!, anchor: truncateUtf16(beat.text, 80), ...(marks.length === 0 ? {} : {marks})} satisfies TellingDraft];
         // 前后两条在同一场戏里：中间这一条也在那一场里。
         const scene = sceneBetween(view, sequence, index);
         setDraftMarks(put, [...(put.marks ?? []), ...(scene === null ? [] : [{kind: MARK_IDS.inScene, version: 1, scene}])]);
-        setDraftMarks(put, [...(put.marks ?? []), draftMark({chapter: cmd.chapter, quote: truncateUtf16(beat.quote, DRAFT_QUOTE_MAX), without: refused.without, seeds: seeds.map((seed) => seed.foreshadow)})]);
+        setDraftMarks(put, [...(put.marks ?? []), draftMark({chapter: cmd.chapter, ...source, without: refused.without, seeds: seeds.map((seed) => seed.foreshadow)})]);
         stage.putChange(item.id, put);
-        quotes.set(item.id, truncateUtf16(beat.quote, DRAFT_QUOTE_MAX));
+        sources.set(item.id, source);
         added.push({id: item.id, nth});
     }
 
@@ -276,13 +306,14 @@ export function composeSplit(ctx: BeatWriteContext, cmd: SplitWrite): SplitCompo
 
     // ── 记住看过的：交去拆、写完仍没有节拍的几段 ──
 
-    const now = [...(cmd.again && known.every((beat) => beat.state === "dropped") ? [] : known), ...[...quotes.keys()].filter((id) => !byId.has(id)).map((id) => ({change: {id} as StoryChange, mark: {chapter: cmd.chapter, quote: ""}, state: "own" as const, written: false}))]
-        .map((beat) => ({...beat, mark: {...beat.mark, quote: quotes.get(beat.change.id) ?? beat.mark.quote}}));
+    const placed = new Map(sequence.map(({id}, index) => [id, index] as const).reverse());
+    const now = [...counted, ...[...sources.keys()].filter((id) => !byId.has(id)).map((id) => ({change: {id} as StoryChange, mark: {chapter: cmd.chapter, quote: ""}, state: "own" as const, written: false}))]
+        .map((beat) => ({...beat, mark: {...beat.mark, ...sources.get(beat.change.id)}, place: placed.get(beat.change.id) ?? null}));
     const open = new Set(alignDraft(draft, now, []).pending);
     const passed = [...new Set(incoming.flatMap(stepsOf).filter((index) => open.has(index)).map((index) => draft.plain(index)))];
 
     const puts = stage.puts();
-    return {ok: true, puts, receipt: puts.length === 0 ? {noop: true} : {}, report: {added, changed, untouched, stale, passed}};
+    return {ok: true, puts, receipt: puts.length === 0 ? {noop: true} : {}, report: {added, changed, untouched, elsewhere, stale, passed}};
 }
 
 const landedOn = (landed: ReadonlyMap<number, string>, old: DraftBeat): boolean => [...landed.values()].includes(old.change.id);
@@ -296,7 +327,7 @@ interface Leftover {
  * 没配上的旧节拍里，那句话其实还在、只是改了说法的：
  *
  * - 新的几条已经说到它了：没动过的收掉，不然同一件事记两遍、设定算两次；
- * - 没说到（模型漏了，或作者改过这一条）：留着，认下新的原话。
+ * - 没说到（模型漏了，或作者改过、挪到别的章了）：留着，由调用方认下新的原话。
  *
  * 粗纲真的不再提的不在里面，留给拆完那一问。
  */
@@ -311,7 +342,7 @@ function settleLeftovers(ctx: BeatWriteContext, stage: WriteStage, {olds, items,
             // 与配上的那条出自同一句；或者两句并成了一句，去掉那条说的，剩下的正是它说的。
             return plainText(other).includes(plainText(quote)) || plainText(quote).includes(plainText(other)) || coverage(quote, item.beat.quote, other) >= STILL_SAID;
         });
-        const said = items.filter((item) => same.some((other) => other.beat.quote === item.beat.quote));
+        const said = items.filter((item) => same.some((other) => other.from === item.from));
         if (said.length === 0) continue;
         const before = coverage(old.change.text, quote);
         const now = coverage(old.change.text, said.map((item) => item.beat.quote).join("\n"));

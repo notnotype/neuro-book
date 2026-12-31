@@ -30,6 +30,8 @@ const Name = Type.String({minLength: 1, maxLength: 200});
 /** 一条拆出来的节拍：条目与节拍的号都核对过，对不上的只剩文字。 */
 export const SplitBeatSchema = Type.Object({
     quote: Type.String({minLength: 1, maxLength: DRAFT_QUOTE_MAX}),
+    /** 这句话在粗纲里写了几遍时，拆的是第几遍（从 0 起）；没有就是第一遍。 */
+    copy: Type.Optional(Type.Integer({minimum: 1})),
     text: Type.String({minLength: 1, maxLength: 200}),
     cast: Type.Array(Type.Object({who: Type.Optional(Id), label: Type.Optional(Name), role: Type.Union([Type.Literal("present"), Type.Literal("mentioned")])})),
     place: Type.Union([Type.Object({entry: Id}), Type.Object({label: Name}), Type.Null()]),

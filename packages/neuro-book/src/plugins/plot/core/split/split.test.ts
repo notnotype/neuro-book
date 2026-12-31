@@ -3,7 +3,7 @@
 import {describe, expect, test} from "bun:test";
 
 import {MARK_IDS} from "../../shared/declarations";
-import {splitWorld as world} from "../../testing/split-world";
+import {pay, splitWorld as world} from "../../testing/split-world";
 import {chapter, outlineTold} from "../../testing/world";
 import {composeSetBeatText} from "../beats/beats";
 import {composeSetAsideItem} from "../beats/chapter-items";
@@ -16,7 +16,7 @@ import {readNumber, statedNumbers} from "./numbers";
 const TEXT = "星瑕在天台堵住陈屿，问他三年前的事。陈屿不肯说，只塞给她两万块钱让她别查了。她没要，回家路上越想越不对";
 const LINES = [
     {from: [1, 2], text: "星瑕在天台堵住陈屿，追问三年前的事", people: ["$林星瑕", "$陈屿"], place: "$天台"},
-    {from: [3, 4], text: "陈屿不肯说，塞给星瑕两万块让她别查", people: ["$林星瑕", "$陈屿"], place: "$天台", because: ["#1"], change: [{who: "$陈屿", field: "panel.存款", add: -20_000}]},
+    {from: [3, 4], text: "陈屿不肯说，塞给星瑕两万块让她别查", people: ["$林星瑕", "$陈屿"], place: "$天台", because: ["#1"], change: pay("$陈屿", "$林星瑕", 20_000)},
     {from: [5, 6], text: "星瑕没收钱，回家路上越想越不对", people: ["$林星瑕"], because: ["#2"]},
 ];
 
@@ -50,13 +50,14 @@ describe("核对", () => {
         const {ask, xia, chen, roof, secret, seed} = world();
         const [first, second] = ask("星瑕和老周在天台见面，陈屿塞给她两万块。她对陈屿起了戒心，怀疑是他举报的，手里还攥着那把旧钥匙", [
             {from: [1, 1], text: "星瑕和老周在天台见面", people: ["$林星瑕", "老周"], place: "$天台"},
-            {from: [2, 5], text: "陈屿给了星瑕两万，她疑心他是举报人", people: ["星瑕", "陈屿"], because: ["#1"], change: [{who: "$陈屿", field: "panel.存款", add: -20_000}, {who: "$林星瑕", with: "$陈屿", attitude: "起了戒心"}], learn: [{who: "$林星瑕", what: "$陈屿就是当年的举报人", degree: "suspects"}], seed: [{id: "$那把旧钥匙", do: "echo"}]},
+            {from: [2, 5], text: "陈屿给了星瑕两万，她疑心他是举报人", people: ["星瑕", "陈屿"], because: ["#1"], change: [...pay("$陈屿", "$林星瑕", 20_000), {who: "$林星瑕", with: "$陈屿", attitude: "起了戒心"}], learn: [{who: "$林星瑕", what: "$陈屿就是当年的举报人", degree: "suspects"}], seed: [{id: "$那把旧钥匙", do: "echo"}]},
         ]).beats;
         expect(first).toMatchObject({cast: [{who: xia, role: "present"}, {label: "老周", role: "present"}], place: {entry: roof}, causes: [], patches: []});
         expect(second).toMatchObject({
             cast: [{who: xia}, {who: chen}], place: null, causes: [{nth: 0}], seeds: [{foreshadow: seed, role: "echo"}],
             patches: [
                 {op: "add", at: {entry: chen, path: "panel.存款"}, value: -20_000},
+                {op: "add", at: {entry: xia, path: "panel.存款"}, value: 20_000},
                 {op: "note", at: {entry: xia, path: `rel.关系[${chen}].态度`}, value: "起了戒心"},
                 {op: "set", at: {entry: xia, path: `know.知情[${secret}].程度`}, value: "suspects"},
             ],

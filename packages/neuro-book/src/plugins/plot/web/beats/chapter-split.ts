@@ -49,6 +49,8 @@ export interface SplitDone {
     readonly changed: readonly string[];
     /** 作者自己动过、没跟着改的有几条。 */
     readonly untouched: number;
+    /** 粗纲那句改了、节拍已经挪到别的章，没跟着改的有几条。 */
+    readonly elsewhere: number;
     /** 拆的时候作者又改了、所以没写的有几条。 */
     readonly stale: number;
     /** 有几条会改设定；`settings` 读到以前先按写进去的数。 */
@@ -329,7 +331,7 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
             const real = (id: string): string => ids[id] ?? id;
             // 说会改设定时照写进去的数：两条都改同一个人的钱，也是两条。
             const touching = [...written.added, ...written.changed].filter(({nth}) => result.beats[nth]!.patches.length > 0);
-            const done: SplitDone = {revision, line: result.line, added: written.added.map(({id}) => real(id)), changed: written.changed.map(({id}) => real(id)), untouched: written.untouched.length, stale: written.stale, touching: touching.length, settings: null};
+            const done: SplitDone = {revision, line: result.line, added: written.added.map(({id}) => real(id)), changed: written.changed.map(({id}) => real(id)), untouched: written.untouched.length, elsewhere: written.elsewhere.length, stale: written.stale, touching: touching.length, settings: null};
             if (revision !== null) {
                 dropped.set(revision, without);
                 nths.set(revision, new Map([...written.added, ...written.changed].map(({id, nth}) => [real(id), nth])));

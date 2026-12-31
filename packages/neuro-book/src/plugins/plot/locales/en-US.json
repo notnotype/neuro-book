@@ -389,6 +389,7 @@
             "edited": "{{count}} updated",
             "touching": "{{count}} change the world",
             "untouched": "{{count}} you edited were left alone",
+            "elsewhere": "{{count}} in another chapter were not updated",
             "nothing": "Nothing to change",
             "listLabel": "From this split",
             "listAdded": "Added",

@@ -45,7 +45,7 @@ interface Said {
     /** 换一件事才淡一下；同一件事里数字变了直接改。 */
     readonly id: string;
     readonly text: string;
-    readonly tone: "ok" | "warn" | "busy" | undefined;
+    readonly tone: "ok" | "warn" | "danger" | "busy" | undefined;
 }
 interface Step {
     readonly id: string;
@@ -72,7 +72,7 @@ const said = computed<Said>(() => {
     if (now.kind === "half") return {id: "half", text: text("cheat.split.half", {count: now.count}), tone: "warn"};
     if (now.kind === "unwritten") return {id: "unwritten", text: text("cheat.split.unwritten", {reason: now.reason}), tone: "warn"};
     // 出了什么事、怎么办写在纸卡里那块说明上（`ChapterSplitStrip`）。
-    if (now.kind === "failed") return isNoModel(now.code) ? {id: "no-model", text: text("cheat.split.noModelDock"), tone: undefined} : {id: "failed", text: text("cheat.split.failedDock"), tone: "warn"};
+    if (now.kind === "failed") return isNoModel(now.code) ? {id: "no-model", text: text("cheat.split.noModelDock"), tone: undefined} : {id: "failed", text: text("cheat.split.failedDock"), tone: "danger"};
     if (now.kind === "stopped") return {id: "stopped", text: text("cheat.split.stopped"), tone: undefined};
     if (busyShown.value) return {id: "saving", text: text("cheat.draftSaving"), tone: "busy"};
     if (resting.value === "empty" && props.split.plan.value.gone.length === 0) return {id: "empty", text: text("cheat.draftEmpty"), tone: undefined};
@@ -133,7 +133,16 @@ const inert = computed(() => props.blocked !== null && next.value !== null && ["
     white-space: nowrap;
 }
 
-/* 没拆成的原因要读得全。 */
+/* 和卡片里那块说明（`ChapterSplitStrip`）同一种红。 */
+.cp-dock__state[data-tone="danger"] {
+    color: var(--status-danger);
+}
+
+.cp-dock__state[data-tone="danger"] i {
+    background: var(--status-danger);
+}
+
+/* 没写进去的原因要读得全。 */
 .cp-dock__state[data-tone="warn"] .cdd-said {
     white-space: normal;
 }

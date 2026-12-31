@@ -1298,6 +1298,10 @@ describe("Spec workflow.host Phase 1.5：活态图谱 IR、flow.map/loop、受�
         if (!overBudget.ok) throw new Error(overBudget.detail);
         const overSettled = await flows.settled(overBudget.value.run, new AbortController().signal);
         expect(overSettled.ok && overSettled.value).toMatchObject({state: "failed", error: "limit-reached"});
+        // 后台任务那一行写出失败与原因，不只有标记。
+        const rows = await win.tasks.rows({project: "P", all: true});
+        if (!rows.ok) throw new Error(JSON.stringify(rows));
+        expect(rows.value.groups.flatMap((group) => group.rows).filter((row) => row.state === "failed").map((row) => (row.message as Record<string, string> | null)?.["zh-CN"])).toContain("失败：用完了这次运行的上限");
         expect(world.subagents!.calls).toHaveLength(1);
 
         const subGraph = await win.runs.graph({project: "book", run: overBudget.value.run});

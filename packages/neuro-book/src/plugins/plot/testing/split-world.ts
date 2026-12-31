@@ -29,6 +29,9 @@ const REL = "nbook.canon.rel";
 const CHAPTERS = ["ch1", "ch2", "ch3"];
 export const SAVINGS = 41_800;
 
+/** 模型写的一笔转账：两头都写。 */
+export const pay = (from: string, to: string, sum: number): readonly object[] => [{who: from, field: "panel.存款", add: -sum}, {who: to, field: "panel.存款", add: sum}];
+
 export interface SplitOptions {
     readonly chapter?: string;
     readonly without?: ReadonlySet<string>;

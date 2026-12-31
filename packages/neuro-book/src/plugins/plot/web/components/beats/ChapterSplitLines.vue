@@ -29,6 +29,11 @@ const text = usePlotText();
     list-style: none;
 }
 
+/* 跟着滚时不贴着卡片底边，那里是淡出的。 */
+.csl > li {
+    scroll-margin-block-end: 20px;
+}
+
 /* 和节拍的一行（`ChapterItemRow`）同一处起、同一档字，写进去换成真的时不跳。字淡一档：还没算数。 */
 .csl-line {
     position: relative;

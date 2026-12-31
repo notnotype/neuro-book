@@ -6,9 +6,9 @@
 import {describe, expect, test} from "bun:test";
 
 import {MARK_IDS} from "../../shared/declarations";
-import {SAVINGS, splitWorld} from "../../testing/split-world";
+import {pay, SAVINGS, splitWorld} from "../../testing/split-world";
 import {composeDeleteBeat, composeSetBeatText} from "../beats/beats";
-import {composeSetAsideItem} from "../beats/chapter-items";
+import {composeMoveItemToChapter, composeSetAsideItem} from "../beats/chapter-items";
 import {composeDropPatch, composeRemoveBeats, goneBeats} from "./compose";
 
 describe("设定变化跟着新的说法走", () => {
@@ -46,7 +46,7 @@ describe("设定变化跟着新的说法走", () => {
 
     test("去掉过的一处，改一句再拆也不写回来；别的照新的说法", () => {
         const {split, read, chen, xia, write, ctx, beats, texts} = splitWorld();
-        const line = (words: string, sum: number) => ({from: [1, 1], text: `星瑕给陈屿${words}`, change: [{who: "$林星瑕", field: "panel.存款", add: -sum}, {who: "$陈屿", field: "panel.存款", add: sum}]});
+        const line = (words: string, sum: number) => ({from: [1, 1], text: `星瑕给陈屿${words}`, change: pay("$林星瑕", "$陈屿", sum)});
         split("星瑕把三百块给了陈屿", [line("三百块", 300)]);
         const [beat] = beats();
         write(composeDropPatch(ctx(), {chapter: "ch1", beat: beat!.id, patch: beat!.patches[0]!}));
@@ -56,7 +56,7 @@ describe("设定变化跟着新的说法走", () => {
 });
 
 describe("认身份", () => {
-    const give = (words: string, sum: number, more: object = {}) => ({from: [1, 1], text: `星瑕给陈屿${words}`, change: [{who: "$陈屿", field: "panel.存款", add: sum}], ...more});
+    const give = (words: string, sum: number, more: object = {}) => ({from: [1, 1], text: `星瑕给陈屿${words}`, change: pay("$林星瑕", "$陈屿", sum), ...more});
 
     test("模型说还是那一条：没动过的照样换成新的说法，以后也还跟着改", () => {
         const {split, texts, read, chen, beats} = splitWorld();
@@ -81,8 +81,17 @@ describe("认身份", () => {
     test("一句话的几条并成一条：不留下说着同一件事的旧条，设定只算一次", () => {
         const {split, texts, read, chen} = splitWorld();
         split("星瑕把三百块给了陈屿然后摔门走了", [give("三百块", 300), {from: [1, 1], text: "星瑕摔门走了"}]);
-        split("星瑕把三百块给了陈屿接着摔门走了", [{from: [1, 1], text: "星瑕给陈屿三百块，摔门走了", change: [{who: "$陈屿", field: "panel.存款", add: 300}]}]);
+        split("星瑕把三百块给了陈屿接着摔门走了", [{from: [1, 1], text: "星瑕给陈屿三百块，摔门走了", change: pay("$林星瑕", "$陈屿", 300)}]);
         expect([texts(), read(chen, "panel", "存款")]).toEqual([["星瑕给陈屿三百块，摔门走了"], SAVINGS + 300]);
+    });
+
+    test.each([["三百", 300], ["五百", 500]] as const)("两条里作者改过一条，两条又并成一条：改过的留着，那笔钱不算两遍（粗纲写着%s）", (words, sum) => {
+        const {split, texts, read, chen, xia, write, ctx, beats} = splitWorld();
+        split("星瑕把三百块给了陈屿然后摔门走了", [give("三百块", 300), {from: [1, 1], text: "星瑕摔门走了"}]);
+        write(composeSetBeatText(ctx(), beats()[0]!.id, "星瑕狠狠把钱甩给陈屿"));
+        split(`星瑕把${words}块给了陈屿接着摔门走了`, [give(`${words}块，摔门走了`, sum)]);
+        expect(texts()).toContain("星瑕狠狠把钱甩给陈屿");
+        expect([read(chen, "panel", "存款"), read(xia, "panel", "存款")]).toEqual([SAVINGS + 300, SAVINGS - 300]);
     });
 
     test("说的是上一章的事：不另建，上一章那条的来处不动", () => {
@@ -132,6 +141,63 @@ describe("不会停在“更新节拍”", () => {
         const now = "她笑了。她走了。她笑了";
         split(now, [{from: [3, 3], text: "星瑕又笑了"}]);
         expect([texts(), pending(now)]).toEqual([["星瑕笑了", "星瑕走了", "星瑕又笑了"], []]);
+    });
+
+    describe("同一句话写了两遍，各拆成一条", () => {
+        const [text, lines] = ["她笑了。她走了。她笑了", [{from: [1, 1], text: "星瑕笑了"}, {from: [2, 2], text: "星瑕走了"}, {from: [3, 3], text: "星瑕又苦笑"}]] as const;
+
+        test("第一次拆就照粗纲的先后；再写一次什么都不加", () => {
+            const {split, texts, pending} = splitWorld();
+            split(text, lines);
+            expect([texts(), pending(text)]).toEqual([["星瑕笑了", "星瑕走了", "星瑕又苦笑"], []]);
+        });
+
+        test.each([
+            ["改了第一遍", "她忽然笑了。她走了。她笑了", [0], [{from: [1, 1], text: "星瑕忽然笑了"}], ["星瑕忽然笑了", "星瑕走了", "星瑕又苦笑"], []],
+            ["改了第二遍", "她笑了。她走了。她忽然笑了", [2], [{from: [3, 3], text: "星瑕又忽然苦笑"}], ["星瑕笑了", "星瑕走了", "星瑕又忽然苦笑"], []],
+            ["第一遍改成了别的事", "雨停了。她走了。她笑了", [0], [{from: [1, 1], text: "雨停了"}], ["星瑕笑了", "雨停了", "星瑕走了", "星瑕又苦笑"], ["星瑕笑了"]],
+            ["删了第一遍", "她走了。她笑了", [], [], ["星瑕笑了", "星瑕走了", "星瑕又苦笑"], ["星瑕笑了"]],
+            ["删了第二遍", "她笑了。她走了", [], [], ["星瑕笑了", "星瑕走了", "星瑕又苦笑"], ["星瑕又苦笑"]],
+            ["又写了一遍", "她笑了。她走了。她笑了。雨停了。她笑了", [3, 4], [{from: [4, 4], text: "雨停了"}, {from: [5, 5], text: "星瑕第三次笑"}], ["星瑕笑了", "星瑕走了", "星瑕又苦笑", "雨停了", "星瑕第三次笑"], []],
+        ] as const)("%s：只动那一遍的，别的照旧，去掉的那条问留不留", (_how, now, sent, again, want, asked) => {
+            const {split, texts, beats, pending, w} = splitWorld();
+            split(text, lines);
+            const before = new Map(beats().map((beat) => [beat.text, beat.id]));
+            expect(pending(now)).toEqual(sent);
+            if (again.length > 0) split(now, again);
+            expect([texts(), pending(now), goneBeats(w.view(), "ch1", now).map(({change}) => change.text)]).toEqual([[...want], [], [...asked]]);
+            for (const beat of beats()) if (before.has(beat.text)) expect(beat.id).toBe(before.get(beat.text)!);
+            expect(beats().filter((beat) => [...before.values()].includes(beat.id))).toHaveLength(3);
+        });
+    });
+
+    describe("挪到别的章的节拍，原章那句改了", () => {
+        const setup = () => {
+            const world = splitWorld();
+            world.split("星瑕把三百块给了陈屿。她走了", [{from: [1, 1], text: "星瑕给陈屿三百块", change: pay("$林星瑕", "$陈屿", 300)}, {from: [2, 2], text: "星瑕走了"}]);
+            const [moved] = world.beats();
+            world.write(composeMoveItemToChapter(world.ctx(), {chapter: "ch1", beatId: moved!.id, to: "ch2", at: "end"}));
+            return {...world, moved: world.beats("ch2")[0]!};
+        };
+
+        test("那条的来处与内容都不动，这一章不另建，告诉作者；不会一直要更新，再改还是这样", () => {
+            const {split, texts, beats, pending, moved, read, chen} = setup();
+            for (const [words, sum] of [["五百", 500], ["八百", 800]] as const) {
+                const now = `星瑕把${words}块给了陈屿。她走了`;
+                const {report} = split(now, [{from: [1, 1], text: `星瑕给陈屿${words}块`, change: pay("$林星瑕", "$陈屿", sum)}]);
+                expect(report).toMatchObject({added: [], changed: [], untouched: [], elsewhere: [moved.id]});
+                expect([texts(), beats("ch2"), pending(now), read(chen, "panel", "存款", "ch2")]).toEqual([["星瑕走了"], [moved], [], SAVINGS + 300]);
+            }
+        });
+
+        test("那句话还说了别的事：新的一条照建，挪走的那笔钱不再写一遍", () => {
+            const {split, texts, read, chen, write, ctx, beats} = splitWorld();
+            split("星瑕把三百块给了陈屿然后摔门走了", [{from: [1, 1], text: "星瑕给陈屿三百块", change: pay("$林星瑕", "$陈屿", 300)}, {from: [1, 1], text: "星瑕摔门走了"}]);
+            write(composeMoveItemToChapter(ctx(), {chapter: "ch1", beatId: beats()[0]!.id, to: "ch2", at: "end"}));
+            const {report} = split("星瑕把三百块给了陈屿接着摔门走了", [{from: [1, 1], text: "星瑕给陈屿三百块，摔门走了", change: pay("$林星瑕", "$陈屿", 300)}]);
+            expect(report.elsewhere).toHaveLength(1);
+            expect([texts(), texts("ch2"), read(chen, "panel", "存款", "ch2")]).toEqual([["星瑕给陈屿三百块，摔门走了"], ["星瑕给陈屿三百块"], SAVINGS + 300]);
+        });
     });
 
     test("一章的节拍全移出了：平时不再拆，点“再拆一遍”才拆", () => {

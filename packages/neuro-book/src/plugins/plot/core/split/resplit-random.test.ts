@@ -94,6 +94,8 @@ interface Line {
     readonly fact: Fact;
     wording: number;
     slips: Slip[];
+    /** 作者改过一条以后并成了一条：旁边还留着作者那条，以后不再换说法。 */
+    merged: boolean;
 }
 
 function random(seed: number) {
@@ -110,7 +112,7 @@ function random(seed: number) {
 
 const START: Readonly<Record<Slot, number | string | null>> = {陈屿存款: SAVINGS, 星瑕存款: SAVINGS, 陈屿样子: "兔子", 星瑕样子: "兔子", 星瑕对陈屿: "同事", 陈屿对星瑕: null, 星瑕知情: null, 陈屿生死: "活着"};
 
-function run(seed: number): void {
+function run(seed: number, merging = false): void {
     const {pick, chance, below, shuffled} = random(seed);
     const swaps = seed % 3 === 0;
     const world = splitWorld();
@@ -127,8 +129,9 @@ function run(seed: number): void {
     const text = (): string => lines.map((line) => `${line.fact[line.wording]!.sentence}。`).join("");
     const take = (): Line | null => {
         const fact = unused.pop();
-        return fact === undefined ? null : {fact, wording: below(fact.length), slips: []};
+        return fact === undefined ? null : {fact, wording: below(fact.length), slips: [], merged: false};
     };
+    const mergeable = ({slips}: Line): boolean => slips.length === 2 && slips.filter((slip) => slip.frozen).length === 1 && slips.every((slip) => !slip.removed && slip.without.size === 0);
 
     function editDraft(): void {
         const at = below(lines.length);
@@ -136,9 +139,10 @@ function run(seed: number): void {
         const kind = lines.length < 3 ? "add" : pick(["edit", "edit", "edit", "add", "delete", "replace", "swap"] as const);
         const drop = (): void => void loose.push(...lines.splice(at, 1)[0]!.slips.filter((slip) => !slip.removed));
         if (kind === "edit" && line !== undefined) {
-            // 并成一条、又拆成几条时认哪一条不在这里核对（`resplit.test.ts` 有）；作者动过的那几条算不清该归谁：只在没人动过时换成那种说法。
+            // 作者改过两条里的一条、两条又并成一条时由 `merge` 记账；别的动法（移出、去掉过设定、都改过）算不清该归谁，条数不变才换说法。
             const touched = line.slips.some((slip) => slip.frozen || slip.removed || slip.without.size > 0);
-            const options = line.fact.map((_wording, index) => index).filter((index) => index !== line.wording && (!touched || line.fact[index]!.beats.length === line.slips.length));
+            const options = line.fact.map((_wording, index) => index).filter((index) => index !== line.wording && (!touched || line.fact[index]!.beats.length === line.slips.length || (line.fact[index]!.beats.length === 1 && mergeable(line))));
+            if (line.merged) options.length = 0;
             if (options.length === 0) return;
             line.wording = pick(options);
         } else if (kind === "add") {
@@ -157,6 +161,8 @@ function run(seed: number): void {
     function account(): void {
         for (const line of lines) {
             const told = line.fact[line.wording]!.beats;
+            if (!line.merged && told.length === 1 && mergeable(line)) merge(line, told[0]!);
+            if (line.merged) continue;
             if (line.slips.length !== told.length) line.slips = told.map(() => ({id: null, text: "", effects: [], frozen: false, without: new Set<Slot>(), removed: false}));
             for (const [at, slip] of line.slips.entries()) {
                 if (slip.frozen || slip.removed) continue;
@@ -164,6 +170,21 @@ function run(seed: number): void {
                 slip.effects = told[at]!.effects.filter((effect) => !slip.without.has(effect.slot));
             }
         }
+    }
+
+    /**
+     * 作者改过的那条照旧；另一条换成并好的说法，粗纲写着的数里去掉作者那条已经记着的一处，同一笔钱只算一次。认成作者那条说的也行，那时
+     * 另一条照旧，但它身上不能有数：粗纲现在的数没有人记。
+     */
+    function merge(line: Line, told: Told): void {
+        const [mine, other] = [line.slips.find((slip) => slip.frozen)!, line.slips.find((slip) => !slip.frozen)!];
+        line.merged = true;
+        log.push(`并成一条，作者改过的是 ${mine.text}`);
+        if (beats().some((beat) => beat.text === told.text)) {
+            other.text = told.text;
+            other.effects = told.effects.filter((effect) => !mine.effects.some(({slot}) => slot === effect.slot));
+        } else expect(other.effects, log.join("\n")).toEqual([]);
+        other.frozen = true;
     }
 
     function update(): void {
@@ -237,12 +258,11 @@ function run(seed: number): void {
         return (patch.at.path.startsWith("know") ? "星瑕知情" : patch.at.path.startsWith("rel") ? (who === "陈屿" ? "陈屿对星瑕" : "星瑕对陈屿") : `${who}${patch.at.path.slice("panel.".length)}`) as Slot;
     };
 
-    function author(): void {
-        const slip = pick(slipsNow());
+    function author(slip = pick(slipsNow()), kinds: readonly ("words" | "drop" | "aside" | "sum" | "own")[] = ["words", "drop", "drop", "aside", "sum", "own"]): void {
         const beat = slip === undefined ? undefined : beats().find((item) => item.id === slip.id);
         if (slip === undefined || beat === undefined) return;
         const patches = beat.patches as readonly Patch[];
-        const kind = pick(["words", "drop", "drop", "aside", "sum", "own"] as const);
+        const kind = pick(kinds);
         if (kind === "words") {
             slip.text = `作者改过的第${String(++authored)}条`;
             slip.frozen = true;
@@ -272,6 +292,20 @@ function run(seed: number): void {
         check("作者动过以后", loose);
     }
 
+    if (merging) {
+        // 一句拆成两条、作者改过其中一条、那句话又改得只剩一条，中间别的句子照样随便改。
+        const line: Line = {fact: pick(TWO), wording: below(2), slips: [], merged: false};
+        unused.splice(unused.indexOf(line.fact), 1);
+        for (let step = 0; step < 3; step += 1) editDraft();
+        lines.splice(below(lines.length + 1), 0, line);
+        update();
+        const slip = pick(line.slips);
+        author(slip, slip.effects.length > 0 ? ["words", "sum"] : ["words"]);
+        line.wording = 2;
+        log.push(`并 -> ${text()}`);
+        update();
+        expect(line.merged).toBe(true);
+    }
     for (let round = 0; round < ROUNDS; round += 1) {
         for (let step = 0; step <= below(3); step += 1) editDraft();
         if (lines.length === 0) continue;
@@ -281,3 +315,5 @@ function run(seed: number): void {
 }
 
 test.each([...Array.from({length: SEEDS}, (_none, index) => index + 1), ...CAUGHT])("种子 %i：作者改过的不变，没动过的照新的说法，设定和直接拆新粗纲一样，不重复，也不会一直要更新", (seed) => run(seed), 60_000);
+
+test.each(Array.from({length: SEEDS}, (_none, index) => index + 1))("种子 %i：作者改过两条里的一条、两条又并成一条，那笔钱只算一次", (seed) => run(seed, true), 60_000);

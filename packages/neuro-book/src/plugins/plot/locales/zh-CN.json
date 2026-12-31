@@ -389,6 +389,7 @@
             "edited": "改了 {{count}} 条",
             "touching": "{{count}} 条改设定",
             "untouched": "{{count}} 条你改过，没动",
+            "elsewhere": "{{count}} 条在别的章，没跟着改",
             "nothing": "没有要改的节拍",
             "listLabel": "这次拆出来的",
             "listAdded": "新加的",

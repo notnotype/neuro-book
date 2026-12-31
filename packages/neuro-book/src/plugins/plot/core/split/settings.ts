@@ -41,6 +41,9 @@ export function settingKey(patch: Pick<Patch, "op" | "at" | "value">): string {
     return row === null ? `${patch.at.entry}|${patch.at.path}` : row.list === "know.知情" || row.sub === null ? row.row : `${row.row}.${row.sub}`;
 }
 
+/** 一处补丁里由拆分写的三项；`basis`、`version` 这些是内核存进去时补的。新旧补丁要比较，两边都先过这里。 */
+export const barePatch = ({op, at, value}: Pick<Patch, "op" | "at" | "value">): {readonly op: Patch["op"]; readonly at: Patch["at"]; readonly value: Patch["value"] | null} => ({op, at, value: value ?? null});
+
 /** 一律写成“改那一行”。 */
 export function plainPatches(patches: readonly Patch[]): Patch[] {
     return patches.flatMap((patch): Patch[] => {

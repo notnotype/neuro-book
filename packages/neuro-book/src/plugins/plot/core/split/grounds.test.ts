@@ -15,50 +15,76 @@ const learn = (who: string, degree: string): Change => ({learn: [{who, what: "$�
 const seed = (role: string): Change => ({seed: [{id: "$那把旧钥匙", do: role}]});
 const [CHEN, XIA] = ["$陈屿", "$林星瑕"];
 
-function kept(text: string, change: Change): boolean {
+/** 收下了几处。 */
+function kept(text: string, change: Change): number {
     const {ask} = splitWorld();
     // 两个人的名字在前一句里写到过：后面只写“他”“她”时，认的是模型说的那个人。
     const [beat] = ask(`星瑕去找陈屿。${text}`, [{from: [2, 9], text: "一条节拍", ...change}]).beats;
-    return beat!.patches.length + beat!.seeds.length > 0;
+    return beat!.patches.length + beat!.seeds.length;
 }
 const check = (name: string, cases: readonly (readonly [string, Change, boolean])[]): void => {
-    test.each(cases)(`${name}：“%s” %j → %p`, (text, change, want) => expect(kept(text, change)).toBe(want));
+    test.each(cases)(`${name}：“%s” %j → %p`, (text, change, want) => expect(kept(text, change) > 0).toBe(want));
 };
 
 describe("钱", () => {
-    check("写明了数、给了谁", [
-        ["星瑕把三百块给了陈屿", money(CHEN, 300), true],
-        ["星瑕把三百块给了陈屿", money(XIA, -300), true],
-        ["陈屿不肯说，只塞给她两万块钱让她别查了", money(CHEN, -20_000), true],
-        ["陈屿不肯说，只塞给她两万块钱让她别查了", money(XIA, 20_000), true],
-        ["陈屿给星瑕三百让她走", money(XIA, 300), true],
-        ["星瑕花了五百买票", money(XIA, -500), false],
+    check("没有另一头的一笔：写明了数，也写到了人", [
+        ["星瑕花了五百买票", money(XIA, -500), true],
         ["星瑕买票花了五百", money(XIA, -500), true],
-        ["星瑕收下了陈屿给的三百块", money(XIA, 300), true],
-        ["星瑕收下了陈屿给的三百块", money(CHEN, -300), true],
         ["陈屿赚了三千块", money(CHEN, 3_000), true],
+        ["陈屿给了掌柜三百块", money(CHEN, -300), true],
         ["陈屿死的时候存款只剩100", left(CHEN, 100), true],
         ["陈屿的存款从四万变成三万", money(CHEN, -10_000), true],
         ["陈屿的存款从四万变成三万", left(CHEN, 30_000), true],
     ]);
-    check("正负号反了", [
-        ["星瑕把三百块给了陈屿", money(CHEN, -300), false],
-        ["星瑕把三百块给了陈屿", money(XIA, 300), false],
-        ["陈屿不肯说，只塞给她两万块钱让她别查了", money(CHEN, 20_000), false],
-        ["陈屿赚了三千块", money(CHEN, -3_000), false],
-    ]);
-    check("说的不是钱、不是准数、没发生", [
+    const transfer = (...sums: readonly (readonly [string, number])[]): Change => ({change: sums.map(([who, add]) => ({who, field: "panel.存款", add}))});
+    test.each([
+        "星瑕把三百块给了陈屿", "星瑕给陈屿三百让他走", "陈屿收下了星瑕给的三百块", "星瑕转了陈屿三百块", "星瑕去车站时陈屿收了她三百块", "陈屿不肯说，星瑕只塞给他三百块钱让他别查了", "陈屿骗走星瑕三百块",
+    ])("一笔转账，不管话怎么说：“%s”两头都写，只写一头时两头都不写", (text) => {
+        expect(kept(text, transfer([XIA, -300], [CHEN, 300]))).toBe(2);
+        for (const half of [transfer([XIA, -300]), transfer([CHEN, 300]), transfer([XIA, 300], [CHEN, 300]), transfer([XIA, -300], [CHEN, 500])]) expect([half, kept(text, half)]).toEqual([half, 0]);
+    });
+    test("这条的原话从半句起，省掉的主语在同一句的前面：照样认得出是谁", () => {
+        const {ask} = splitWorld();
+        const [beat] = ask("放学以后星瑕一个人去了车站，最后把三百块钱塞给了陈屿", [{from: [2, 2], text: "塞钱", ...transfer([XIA, -300], [CHEN, 300])}]).beats;
+        expect(beat!.patches).toHaveLength(2);
+    });
+    test("掏出来与递过去写在两个小句里、拆成了两条：每条只有一头，都不写", () => {
+        const {ask} = splitWorld();
+        const beats = ask("星瑕掏出三百块，塞给陈屿", [{from: [1, 1], text: "掏钱", ...money(XIA, -300)}, {from: [2, 2], text: "塞钱", ...money(CHEN, 300)}]).beats;
+        expect(beats.map((beat) => beat.patches)).toEqual([[], []]);
+    });
+    const both = transfer([CHEN, -300], [XIA, 300]);
+    check("说的不是钱、不是准数、钱没有动、没发生", [
         ["星瑕和陈屿一个人看了三年的雨", money(CHEN, -1), false],
         ["星瑕和陈屿一个人看了三年的雨", money(XIA, 3), false],
-        ["陈屿给星瑕发了三百条消息", money(XIA, 300), false],
-        ["陈屿给了星瑕大概三百块", money(XIA, 300), false],
-        ["陈屿估计给了星瑕五百块", money(XIA, 500), false],
-        ["陈屿塞给星瑕三万块左右", money(XIA, 30_000), false],
+        ["星瑕花了三百天才找到他", money(XIA, -300), false],
+        ["陈屿给星瑕发了三百条消息", both, false],
+        ["陈屿给了星瑕大概三百块", both, false],
+        ["陈屿估计给了星瑕三百块", both, false],
+        ["陈屿塞给星瑕三百块左右", both, false],
         ["陈屿让星瑕千万别去", money(CHEN, -10_000_000), false],
-        ["陈屿打算给星瑕三百块", money(XIA, 300), false],
-        ["星瑕没收陈屿的三百块", money(XIA, 300), false],
+        ["陈屿欠星瑕三百块", both, false],
+        ["陈屿打算给星瑕三百块", both, false],
+        ["陈屿塞给星瑕三百块，星瑕没收", both, false],
+        ["陈屿给的三百块星瑕没收", both, false],
         ["陈屿塞给星瑕三百块", left(XIA, 300), false],
     ]);
+});
+
+describe("没发生的一律拦下，不分是哪种变化", () => {
+    const claims = [["受了重伤", note(CHEN, "受了重伤")], ["死了", option(CHEN, "生死", "已故")], ["和星瑕成了恋人", relation("恋人")], ["认出了星瑕是举报人", learn(CHEN, "knows")], ["怀疑星瑕是举报人", learn(CHEN, "suspects")], ["花了三百块", money(CHEN, -300)]] as const;
+    test.each(claims)("“陈屿%s”照收；听说、假设、梦见、假装、打算、差点、没有、反问的都不收", (words, change) => {
+        expect(kept(`陈屿${words}`, change)).toBe(1);
+        const unreal = [`听说陈屿${words}`, `星瑕听说，陈屿${words}`, `如果陈屿${words}，星瑕就走`, `星瑕梦见陈屿${words}`, `陈屿假装${words}`, `陈屿打算${words}`, `陈屿差点${words}`, `陈屿没有${words}`, `难道陈屿${words}？`, `陈屿${words}吗？`];
+        expect(unreal.filter((text) => kept(text, change) > 0)).toEqual([]);
+    });
+    test("换了一个人、写出了结果以后，前面的打算管不到后面", () => {
+        for (const text of ["星瑕想走，陈屿受了重伤", "陈屿想躲开，最后受了重伤", "陈屿不小心受了重伤"]) expect([text, kept(text, note(CHEN, "受了重伤"))]).toEqual([text, 1]);
+        for (const text of ["陈屿想躲开，受了重伤", "星瑕以为他出了事，陈屿受了重伤"]) expect([text, kept(text, note(CHEN, "受了重伤"))]).toEqual([text, 0]);
+    });
+    test("“以为”只有误信自己用得上", () => {
+        expect([kept("星瑕以为陈屿是举报人", learn(XIA, "misbelieves")), kept("听说星瑕以为陈屿是举报人", learn(XIA, "misbelieves")), kept("星瑕以为陈屿受了重伤", note(CHEN, "受了重伤"))]).toEqual([1, 0, 0]);
+    });
 });
 
 describe("别的设定", () => {
@@ -85,6 +111,8 @@ describe("别的设定", () => {
         ["星瑕怀孕了", note(XIA, "怀孕了"), true],
         ["星瑕没有怀孕", note(XIA, "怀孕了"), false],
         ["星瑕和陈屿一个人看了三年的雨", note(XIA, "怀孕了"), false],
+        ["星瑕在巷子里被人打伤了左臂", note(XIA, "左臂受伤"), true],
+        ["星瑕的女儿生病了", note(XIA, "生了女儿"), false],
         ["星瑕对陈屿起了戒心", attitude("起了戒心"), true],
         ["星瑕和陈屿吃了顿饭", attitude("起了戒心"), false],
     ]);

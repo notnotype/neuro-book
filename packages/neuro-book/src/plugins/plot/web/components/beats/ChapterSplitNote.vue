@@ -13,12 +13,13 @@ const emit = defineEmits<{"update:open": [open: boolean]; undo: []; hold: [on: b
 
 const text = usePlotText();
 const said = computed(() => {
-    const {added, changed, untouched, touching, stale} = props.done;
+    const {added, changed, untouched, elsewhere, touching, stale} = props.done;
     const parts = [
         ...(added.length === 0 ? [] : [text("cheat.split.added", {count: added.length})]),
         ...(changed.length === 0 ? [] : [text("cheat.split.edited", {count: changed.length})]),
         ...(touching === 0 ? [] : [text("cheat.split.touching", {count: touching})]),
         ...(untouched === 0 ? [] : [text("cheat.split.untouched", {count: untouched})]),
+        ...(elsewhere === 0 ? [] : [text("cheat.split.elsewhere", {count: elsewhere})]),
         ...(stale === 0 ? [] : [text("cheat.split.stale", {count: stale})]),
     ];
     return parts.length === 0 ? [text("cheat.split.nothing")] : parts;

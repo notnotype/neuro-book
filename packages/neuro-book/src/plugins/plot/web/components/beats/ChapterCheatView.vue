@@ -615,10 +615,12 @@ const replied = computed(() => reply.value !== null && !(dock.value === "draft" 
 // 新节拍按原话插在中间或末尾，多半不在眼前：拆完滚到第一条。翻面时卡的高度还在长（`useHeightFollow`），
 // 先滚会被截在旧的高度上，所以等它走完。
 let seeking: ReturnType<typeof setTimeout> | undefined;
+/** 这次拆分里还跟着新的几条滚：作者自己往上滚过就不抢。 */
+let following = true;
 watch(() => splitDone.value?.revision ?? null, (revision) => {
     clearTimeout(seeking);
     const first = splitDone.value?.added[0];
-    if (revision === null || first === undefined || root.value === null) return;
+    if (revision === null || first === undefined || root.value === null || !following) return;
     const wait = motionMs(root.value, "--motion-move");
     seeking = setTimeout(() => {
         if (shown.value === "write") root.value?.querySelector(`[data-cheat-beat="${CSS.escape(first)}"]`)?.scrollIntoView({block: "center", behavior: wait > 0 ? "smooth" : "auto"});
@@ -627,20 +629,33 @@ watch(() => splitDone.value?.revision ?? null, (revision) => {
 onBeforeUnmount(() => clearTimeout(seeking));
 watch(dock, () => keepFocus(dockLine.value));
 const dockLine = useTemplateRef<HTMLElement>("dockLine");
-// 冒出来的几条接在末尾：本来就看着末尾、或刚开拆时跟着往下滚；作者滚到别处看的不动他。
-const tail = (): HTMLElement | null => root.value?.querySelector<HTMLElement>(".ccv-leaf:not(.cp-swap-leave-active) [data-cheat-split-tail]") ?? null;
-watch([() => incoming.value.length, () => working.value && leaf.value === "items"], ([, on], [, was]) => {
-    if (!on || scroller.value === null) return;
-    const bottom = scroller.value.getBoundingClientRect().bottom;
-    const near = !was || ((tail()?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY) <= bottom + NEAR);
-    if (!near) return;
+// 冒出来的几条接在末尾，跟着往下滚。滚的途中又来一条时位置还没到底，所以记着“跟着”，不按此刻看不看得到末尾算。
+const newest = (): Element | null => root.value?.querySelector(".ccv-leaf:not(.cp-swap-leave-active) [data-cheat-split-lines]")?.lastElementChild ?? null;
+watch([() => incoming.value.length, () => working.value && leaf.value === "items"], ([, on]) => {
+    if (!on || !following || scroller.value === null) return;
     const wait = motionMs(scroller.value, "--motion-move");
     clearTimeout(seeking);
     // 新的一条从零高长出来：等它长完再滚，先滚会差一截。
-    seeking = setTimeout(() => tail()?.scrollIntoView({block: "nearest", behavior: wait > 0 ? "smooth" : "auto"}), wait);
+    seeking = setTimeout(() => following && newest()?.scrollIntoView({block: "nearest", behavior: wait > 0 ? "smooth" : "auto"}), wait);
 });
+let scrolledTo = 0;
+/** 跟着滚只会往下，往上的就是作者自己滚的：不再跟；他又滚回末尾才接着跟。内容变短被夹住的不算。 */
+function onScroll(): void {
+    const box = scroller.value;
+    if (box === null) return;
+    const left = box.scrollHeight - box.clientHeight - box.scrollTop;
+    if (working.value && leaf.value === "items") {
+        if (left <= NEAR) following = true;
+        else if (box.scrollTop < scrolledTo) following = false;
+    }
+    scrolledTo = box.scrollTop;
+}
 // 又开拆了：上一句回话说的已经是更早的事。
-watch(() => splitState.value.kind === "running", (running) => running && writes.hush());
+watch(() => splitState.value.kind === "running", (running) => {
+    if (!running) return;
+    writes.hush();
+    following = true;
+}, {flush: "sync"});
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && items.value.length > 0));
 const next = computed(() => {
@@ -855,7 +870,7 @@ const headAt = computed(() => {
 
         <template v-else>
             <div ref="main" class="ccv-main">
-                <div ref="scroller" class="ccv-scroll cp-scroll" tabindex="-1" data-cheat-scroll>
+                <div ref="scroller" class="ccv-scroll cp-scroll" tabindex="-1" data-cheat-scroll @scroll.passive="onScroll">
                     <div class="ccv-content" role="tabpanel" :aria-label="tabs.find((tab) => tab.value === shown)?.label" :style="swapStyle(swap)" :data-cheat-pane="shown">
                         <!-- 换页时只藏不拆。几页在同一处起，旧的浮着淡出、新的淡入。 -->
                         <Transition name="cp-swap">

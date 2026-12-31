@@ -14,6 +14,7 @@ import {beat, splitStandIn} from "../testing/split-flows";
 import type {SplitStandIn} from "../testing/split-flows";
 import {chapterFile, chapterPlotVenue, cleanups, itemsAre, seed, setupWorld, show, WAIT} from "../testing/chapter-plot";
 import type {Shown} from "../testing/chapter-plot";
+import {composeMoveItemToChapter} from "../../core/beats/chapter-items";
 import type {PlotAuthorClient} from "../author";
 import {chapterDraftsOf} from "./chapter-draft-store";
 import {createChapterSplits, provideChapterSplits, STOP_GUARD_MS, TAKE_OVER_MS} from "./chapter-split";
@@ -255,6 +256,23 @@ it("另一个窗口也开着这一章：看得到在拆；开拆的那边写完�
     expect(second.state(CHAPTER).kind).toBe("idle");
 });
 
+it("那条节拍挪到了别的章：这一章不另建，拆完那句说有一条在别的章没跟着改，也不再给“更新节拍”", async () => {
+    const {shown, stand, ids, click, drafts, step} = await open();
+    await click('[data-cheat-split="split"]');
+    await waitUntil("开始了", () => stand.started.length === 1);
+    stand.ready(pay(ids));
+    await waitUntil("拆完了", () => shown.wrapper.find("[data-cheat-split-done]").exists(), WAIT);
+    const moved = shown.store.beatState()!.beats.find((item) => item.text === "星瑕把钱都给了星瑾")!.id;
+    await shown.store.runWorldWrite({label: "挪", origin: "chapter-cheat", line: "main", compose: (ctx) => composeMoveItemToChapter(ctx, {chapter: CHAPTER, beatId: moved, to: "2", at: "end"})});
+    drafts.edit(CHAPTER, {text: DRAFT.replace("都给了", "全都给了")});
+    await click('[data-cheat-split="split"]');
+    await waitUntil("又开始了", () => stand.started.length === 2);
+    stand.ready([{...pay(ids)[0]!, quote: "星瑕把钱全都给了星瑾。"}]);
+    await waitUntil("说了一声", () => shown.wrapper.find("[data-cheat-split-done]").exists() && said(shown).includes("1 条在别的章，没跟着改"), WAIT);
+    expect([said(shown), told(shown).filter((text) => text.includes("钱")), told(shown, "2").at(-1)]).toEqual(["1 条在别的章，没跟着改", [], "星瑕把钱都给了星瑾"]);
+    expect(step("split").exists()).toBe(false);
+});
+
 const strip = (shown: Shown) => shown.wrapper.find("[data-cheat-split-strip]");
 describe("没拆成", () => {
     it.each([
@@ -275,6 +293,7 @@ describe("没拆成", () => {
         expect(strip(shown).text()).toContain(detail);
         expect(strip(shown).find("[data-cheat-split-models]").exists()).toBe(settings);
         await dockSays("没拆成，粗纲没有动");
+        expect(shown.wrapper.get("[data-cheat-draft-state]").attributes("data-tone")).toBe("danger");
         await click('[data-cheat-split="split"]');
         await waitUntil("又开始了", () => stand.started.length === 2);
         await waitUntil("说明收起", () => !strip(shown).exists());

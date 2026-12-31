@@ -15,10 +15,10 @@ import {BEAT_TEXT_MAX} from "../beats/beats";
 import {truncateUtf16} from "../beats/helpers";
 import {draftBeats} from "./align";
 import {plainText, readDraft} from "./clauses";
-import {isNamed, learnSaid, noteSaid, numberSaid, optionSaid, relationSaid, seedSaid} from "./grounds";
+import {isMoney, isNamed, learnSaid, noteSaid, numberSaid, optionSaid, relationSaid, seedSaid, wholeSums} from "./grounds";
 import type {Named, Saying} from "./grounds";
 import {chapterStart, entryNow, groundedEntries, nameList, openFields, rowOf} from "./material";
-import {rowAddress, rowsIn} from "./settings";
+import {rowAddress, rowsIn, settingKey} from "./settings";
 
 type Line = Readonly<Record<string, unknown>>;
 export interface AnswerLines {
@@ -110,6 +110,8 @@ export function checkAnswer(view: CanonReadView, input: SplitInput & {readonly r
         const read = entry.type === ENTRY_TYPES.person ? now(entry.id) : null;
         return read === null ? [] : [{id: entry.id, names: nameList(read)}];
     });
+    /** 书里记着钱的人：一笔转账另一头记不记得上，看他在不在里面。 */
+    const holders = people.filter(({id}) => openFields(view, now(id)!).some(({how, field}) => how === "number" && isMoney(field)));
     const sent = new Set(refs.sent);
     // 段号从 1 起；出现了 0 就是整份从 0 数的。
     const base = answer.beats.some((line) => list(line.from).some((value) => Number(value) === 0 && value !== "" && value !== null)) ? 0 : 1;
@@ -155,9 +157,11 @@ export function checkAnswer(view: CanonReadView, input: SplitInput & {readonly r
             return nth === undefined ? [] : [{nth}];
         });
         const same = /^b(\d+)$/u.exec(words(line.same));
+        const copy = draft.find(quote).findIndex((place) => place.from === from);
         nthOf.set(row, beats.length);
         beats.push({
             quote,
+            ...(copy > 0 ? {copy} : {}),
             text: truncateUtf16(words(line.text), BEAT_TEXT_MAX),
             cast,
             place: placeEntry !== null ? {entry: placeEntry} : placeLabel !== null ? {label: placeLabel} : null,
@@ -176,6 +180,7 @@ export function checkAnswer(view: CanonReadView, input: SplitInput & {readonly r
     /** 这一行写的设定变化。读不出现值、选项不在里面、原话没直接说的都不收；同一处写了两遍的认第一遍。 */
     function patchesOf(line: Line, saying: Saying): Patch[] {
         const patches: Patch[] = [];
+        const sums = new Set<string>();
         const push = (patch: Patch): void => {
             if (!patches.some((other) => other.at.entry === patch.at.entry && other.at.path === patch.at.path)) patches.push(patch);
         };
@@ -191,6 +196,7 @@ export function checkAnswer(view: CanonReadView, input: SplitInput & {readonly r
             const field = openFields(view, entry).find((one) => one.path === words(change.field));
             if (field === undefined) continue;
             const at = {entry: who, path: field.path};
+            if (field.how === "number" && isMoney(field.field)) sums.add(settingKey({op: "add", at, value: null}));
             if (field.how === "note") {
                 const note = words(change.note ?? change.to);
                 if (note.length <= NOTE_MAX && noteSaid(saying, note, who, people)) push({op: "note", at, value: note});
@@ -213,7 +219,7 @@ export function checkAnswer(view: CanonReadView, input: SplitInput & {readonly r
             const belief = degree === "misbelieves" ? words(learn.belief).slice(0, NOTE_MAX) : "";
             if (belief !== "") push({op: "set", at: {entry: who, path: `know.知情[${point}].他以为的`}, value: belief});
         }
-        return patches;
+        return wholeSums(saying, patches, (patch) => sums.has(settingKey(patch)), holders);
     }
 
     function relation(change: Line, who: string, entry: EntryView, saying: Saying, push: (patch: Patch) => void): void {

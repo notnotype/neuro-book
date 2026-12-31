@@ -10,13 +10,16 @@ import type {CanonReadView, Mark, StoryChange, StoryChangeDraft} from "@notnotyp
 
 import {MARK_IDS} from "../../shared/declarations";
 import {discardedBeatIds} from "../beats/checks";
-import {explicitBeatPlaceOf, writtenBeatIdSet} from "../beats/read";
-import {likeness} from "./clauses";
+import {chapterTellingsView, explicitBeatPlaceOf, writtenBeatIdSet} from "../beats/read";
+import {likeness, plainText} from "./clauses";
 import type {DraftText} from "./clauses";
+import {barePatch} from "./settings";
 
 export interface DraftMark {
     readonly chapter: string;
     readonly quote: string;
+    /** 同一句话写了几遍时，各遍拆出来的号码不同；只用来分开，不表示先后。没有就是 0。 */
+    readonly copy?: number;
     readonly wrote?: string;
     /** 作者从这一拍里去掉过的设定（`settingKey`）：再拆也不写回来。 */
     readonly without?: readonly string[];
@@ -29,24 +32,25 @@ export function draftMarkOf(change: Pick<StoryChange, "marks">): DraftMark | nul
     if (mark === undefined || typeof mark.chapter !== "string" || typeof mark.quote !== "string") return null;
     const words = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
     const [without, seeds] = [words(mark.without), words(mark.seeds)];
-    return {chapter: mark.chapter, quote: mark.quote, ...(typeof mark.wrote === "string" ? {wrote: mark.wrote} : {}), ...(without.length === 0 ? {} : {without}), ...(seeds.length === 0 ? {} : {seeds})};
+    return {chapter: mark.chapter, quote: mark.quote, ...(typeof mark.copy === "number" && mark.copy > 0 ? {copy: mark.copy} : {}), ...(typeof mark.wrote === "string" ? {wrote: mark.wrote} : {}), ...(without.length === 0 ? {} : {without}), ...(seeds.length === 0 ? {} : {seeds})};
 }
-export const draftMark = ({chapter, quote, wrote, without = [], seeds = []}: DraftMark): Mark => ({
+export const draftMark = ({chapter, quote, copy = 0, wrote, without = [], seeds = []}: DraftMark): Mark => ({
     kind: MARK_IDS.fromDraft, version: 1, chapter, quote,
+    ...(copy === 0 ? {} : {copy}),
     ...(wrote === undefined ? {} : {wrote}),
     ...(without.length === 0 ? {} : {without: [...without]}),
     ...(seeds.length === 0 ? {} : {seeds: [...seeds]}),
 });
 
 /**
- * 拆的时候会写的几项的摘要。前因与伏笔节点不算：再拆只往里加、从不去掉，作者改没改过都不会丢。补丁只取写入时给的三项，别的由内核补。
+ * 拆的时候会写的几项的摘要。前因与伏笔节点不算：再拆只往里加、从不去掉，作者改没改过都不会丢。补丁只取 `barePatch` 的三项。
  */
 export function wroteDigest(change: Pick<StoryChangeDraft, "text" | "cast" | "patches" | "marks">): string {
     const source = canonicalJson({
         text: change.text,
         cast: (change.cast ?? []).map(({who, label, role}) => ({who: who ?? null, label: label ?? null, role})),
         place: explicitBeatPlaceOf(change as StoryChange),
-        patches: change.patches.map(({op, at, value}) => ({op, at, value: value ?? null})),
+        patches: change.patches.map(barePatch),
     });
     // 只用来认“还是不是那时的样子”，不防伪造；浏览器里要同步算，所以不用 SHA。
     let [high, low] = [0xdeadbeef, 0x41c6ce57];
@@ -70,6 +74,8 @@ export interface DraftBeat {
      */
     readonly state: "fresh" | "own" | "away" | "dropped";
     readonly written: boolean;
+    /** 在这一章里排第几；不在这一章时为 null。 */
+    readonly place: number | null;
 }
 
 /** 这一章的粗纲拆出过的、认过的节拍，含删掉的。 */
@@ -77,6 +83,7 @@ export function draftBeats(view: CanonReadView, chapter: string): DraftBeat[] {
     const written = writtenBeatIdSet(view);
     const discarded = discardedBeatIds(view);
     const seen = new Set(view.changes({inView: view.line}).map((change) => change.id));
+    const placeOf = new Map(chapterTellingsView(view, chapter).map((told, index) => [told.changeId, index] as const).reverse());
     return view.allChanges().flatMap((change) => {
         const mark = draftMarkOf(change);
         if (mark === null || mark.chapter !== chapter) return [];
@@ -86,8 +93,59 @@ export function draftBeats(view: CanonReadView, chapter: string): DraftBeat[] {
         const state = undone || chapters.size === 0 || discarded.has(change.id) ? "dropped"
             : !chapters.has(chapter) ? "away"
             : written.has(change.id) || change.certainty === "idea" || mark.wrote !== wroteDigest(change as StoryChangeDraft) ? "own" : "fresh";
-        return [{change, mark, state, written: written.has(change.id)}];
+        return [{change, mark, state, written: written.has(change.id), place: placeOf.get(change.id) ?? null}];
     });
+}
+
+interface Place {
+    readonly from: number;
+    readonly to: number;
+}
+
+/**
+ * 每条节拍的原话此刻在粗纲的哪一处；找不到的不在里面。一句话拆成的几条在同一处。
+ *
+ * 同一句话写了几遍时各遍占一处，按节拍在章里的先后认：排在“她走了”后面的那条，认“她走了”后面那一遍。删掉了一遍，多出来的那条就是
+ * 找不到了，不能两条都算在剩下的那一遍上，不然它既不更新也没人问留不留。
+ */
+function locate(draft: DraftText, beats: readonly DraftBeat[]): Map<string, Place> {
+    const found = new Map<string, Place>();
+    const sentences = new Map<string, Map<number, DraftBeat[]>>();
+    for (const beat of beats) {
+        const copies = sentences.get(plainText(beat.mark.quote)) ?? new Map<number, DraftBeat[]>();
+        sentences.set(plainText(beat.mark.quote), copies);
+        copies.set(beat.mark.copy ?? 0, [...(copies.get(beat.mark.copy ?? 0) ?? []), beat]);
+    }
+    const several: {readonly copies: readonly (readonly DraftBeat[])[]; readonly places: readonly Place[]}[] = [];
+    /** 只写了一遍的句子不会认错，拿来定别的先后。 */
+    const sure: {readonly order: number; readonly from: number}[] = [];
+    for (const [quote, copies] of sentences) {
+        const places = draft.find(quote);
+        if (copies.size > 1 || places.length !== 1) {
+            several.push({copies: [...copies.values()], places});
+            continue;
+        }
+        for (const beat of [...copies.values()].flat()) {
+            found.set(beat.change.id, places[0]!);
+            if (beat.place !== null) sure.push({order: beat.place, from: places[0]!.from});
+        }
+    }
+    for (const {copies, places} of several) {
+        const pairs = copies.flatMap((copy) => {
+            const orders = copy.flatMap((beat) => (beat.place === null ? [] : [beat.place]));
+            const order = orders.length === 0 ? null : Math.min(...orders);
+            return places.map((place) => ({copy, place, order: order ?? Number.POSITIVE_INFINITY, fit: order === null ? 0 : sure.filter((known) => known.order < order === known.from < place.from).length}));
+        }).sort((a, b) => b.fit - a.fit || (a.order === b.order ? 0 : a.order - b.order) || a.place.from - b.place.from);
+        const used = new Set<Place>();
+        const settled = new Set<readonly DraftBeat[]>();
+        for (const {copy, place} of pairs) {
+            if (used.has(place) || settled.has(copy)) continue;
+            used.add(place);
+            settled.add(copy);
+            for (const beat of copy) found.set(beat.change.id, place);
+        }
+    }
+    return found;
 }
 
 /** 两句原话像到这个程度，是同一句改过的。 */
@@ -95,7 +153,7 @@ const SAME_SENTENCE = 0.8;
 
 export interface Alignment {
     /** 原话还在的：在第几段到第几段。 */
-    readonly found: ReadonlyMap<string, {readonly from: number; readonly to: number}>;
+    readonly found: ReadonlyMap<string, Place>;
     /** 原话找不到了的。 */
     readonly lost: readonly DraftBeat[];
     /** 还没拆的几段。 */
@@ -110,21 +168,9 @@ export interface Alignment {
  */
 export function alignDraft(draft: DraftText, all: readonly DraftBeat[], passed: readonly string[], again = false): Alignment {
     const beats = again && all.every((beat) => beat.state === "dropped") ? [] : all;
-    const found = new Map<string, {readonly from: number; readonly to: number}>();
-    const taken = new Set<string>();
-    const lost: DraftBeat[] = [];
+    const found = locate(draft, beats);
+    const lost = beats.filter((beat) => !found.has(beat.change.id));
     const byId = new Map(beats.map((beat) => [beat.change.id, beat] as const));
-    // 同一句话写了两遍、拆成两条时各认各的；一句话拆成几条的认同一处。
-    for (const beat of beats) {
-        const places = draft.find(beat.mark.quote);
-        const place = places.find((item) => !taken.has(`${String(item.from)}:${String(item.to)}`)) ?? places[0];
-        if (place === undefined) {
-            lost.push(beat);
-            continue;
-        }
-        taken.add(`${String(place.from)}:${String(place.to)}`);
-        found.set(beat.change.id, place);
-    }
     // 作者删掉了一句话的几条里的一条，那句话改过又改回原样：删掉的那条原话对上了，还在的几条却停在改过的说法上。这句要重新拆，
     // 删掉的那条照旧不回来（配对时认得出它）。
     for (const beat of beats) {
