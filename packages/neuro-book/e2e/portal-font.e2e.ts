@@ -61,8 +61,6 @@ test("书籍信息、设置窗口、菜单、右键菜单、提示与命令面�
     await page.keyboard.press("Escape");
     await expect(page.locator("[data-book-info]")).toHaveCount(0);
 
-    await page.locator("button[data-titlebar-menu-entry]").hover();
-    expect(await outerFont(page, ".nb-ui-tooltip-surface")).toBe(theme);
     await page.locator("button[data-titlebar-menu-entry]").click();
     expect(await outerFont(page, '[role="menu"][data-state="open"]')).toBe(theme);
     await page.getByRole("menuitem", {name: "软件设置"}).click();
@@ -75,6 +73,10 @@ test("书籍信息、设置窗口、菜单、右键菜单、提示与命令面�
     await page.keyboard.press("Escape");
 
     await enterIdeMode(page);
-    await page.locator('[data-panel-tab="view:nbook.explorer"]').click({button: "right"});
-    expect(await outerFont(page, '[role="menu"][data-state="open"]')).toBe(theme);
+    const entry = page.locator("[data-tool-entry]").first();
+    await entry.hover();
+    expect(await outerFont(page, ".nb-ui-tooltip-surface")).toBe(theme);
+    // 右键菜单与下拉菜单是两个组件，根上没有 `data-state`。
+    await entry.click({button: "right"});
+    expect(await outerFont(page, '[role="menu"]')).toBe(theme);
 });
