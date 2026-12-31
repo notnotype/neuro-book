@@ -33,7 +33,7 @@ afterEach(() => {
 async function open(values: Record<string, unknown> = {}) {
     const lab = createSettingsHost({
         settings: Object.values(defined).map((definition) => ({plugin: "acme.look", definition: definition as unknown as SettingDefinition<unknown>})),
-        sections: [{id: "acme.look.section", plugin: "acme.look", kind: "list", declaration: {title: words("外观"), icon: "i-lucide-type", category: "app", order: 1}}],
+        sections: [{id: "acme.look.section", plugin: "acme.look", kind: "list", declaration: {title: words("外观"), description: words("字号与折行方式"), icon: "i-lucide-type", category: "app", order: 1}}],
         user: {values: {[defined.size.key]: 20}}, project: {values}, projectTitle: "雾港", strict: true,
         notify: () => undefined, report: () => undefined,
     });
@@ -54,9 +54,8 @@ describe("BookSettingsPage", () => {
         const page = await open();
         expect(page.wrapper.find("[data-book-settings-own]").exists()).toBe(false);
         const category = page.wrapper.get('[data-book-settings-category="acme.look.section"]');
-        expect(category.text()).toContain("字号");
-        expect(category.text()).toContain("折行");
-        expect(category.text()).not.toContain("只给");
+        // 说明是这个分区自己的一句，不拿设置项的名字拼。
+        expect(category.get(".book-row__description").text()).toBe("字号与折行方式");
         await category.trigger("click");
         expect(page.host.sub.value).toBe("acme.look.section");
         await flushPromises();

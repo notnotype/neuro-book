@@ -113,7 +113,7 @@ export const PENDING_COUNT_ITEM = "nbook.canon.pending-count";
 export const LINE_ITEM = "nbook.canon.line";
 /** 标题栏的“在看「线名」”：点了做的事与状态栏那一条不同，id 不能相同（外壳按 id 找条目的命令）。 */
 export const PINNED_LINE_ITEM = "nbook.canon.pinned-line";
-/** 选线时“按章节自动”那一项的 id；线的项是 `line:<线 id>`，不会与它撞。 */
+/** 选线时“跟着当前章”那一项的 id；线的项是 `line:<线 id>`，不会与它撞。 */
 const FOLLOW_ITEM = "follow";
 /** 挂还原对话框的页面浮层。 */
 const REVERT_OVERLAY = "nbook.canon.revert";
@@ -139,7 +139,7 @@ const REVISIONS_VIEW_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-hist
 /** 公开状态 `nbook.canon/hasPending`：状态栏条目的 `when`（输出 25）。 */
 export const canonState = definePublicState("nbook.canon", {
     hasPending: {type: "boolean", unready: false, reason: canonText("state.hasPending.reason")},
-    /** 窗口在看的线（输出 34）：空串是按章节自动。 */
+    /** 窗口在看的线（输出 34）：空串是跟着当前章。 */
     line: {type: "string", unready: ""},
     lineReady: {type: "boolean", unready: false, reason: canonText("state.lineReady.reason")},
     /** 开着的这一章在目录里前后还有没有章：上一章、下一章的 `when`。 */
@@ -158,7 +158,7 @@ const LINE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "right",
 /** 场景顶栏书名右边的条目：平时不占位，固定看着主线以外的一条线时才写出线名，点它就不再固定；标题由约定键补（`titlebarItems.pinned-line.title`）。 */
 const LINE_CAPSULE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "left", order: 10, priority: 50, command: {id: UNPIN_LINE_COMMAND}, when: {requires: [canonState.key("linePinned")]}, dismisses: true};
 
-/** 状态栏上的“故事线：……”（输出 34）：只有主线时说主线；有几条线时按章节自动就说按章节自动，选了线说线名。 */
+/** 状态栏上的“故事线：……”（输出 34）：只有主线时说主线；有几条线时跟着当前章就说跟着当前章，选了线说线名。 */
 function lineItemText(line: WindowLine) {
     const options = line.options.value;
     const chosen = options.find((option) => option.id === line.line.value);

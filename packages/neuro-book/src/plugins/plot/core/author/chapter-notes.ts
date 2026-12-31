@@ -39,6 +39,12 @@ export interface ForeshadowNote {
     readonly next: {readonly role: Role; readonly chapter: number; readonly written: boolean} | null;
     /** 第一次埋下在第几章；就在这一章时为 null。 */
     readonly planted: number | null;
+    /** 最早埋下的那一处：第几章、写成什么句子（看得见的字）；还没有埋下时为 null。 */
+    readonly origin: {readonly chapter: number; readonly quote: string | null} | null;
+    /** 打算或已经在哪一章回收；没安排时为 null。 */
+    readonly payoff: {readonly chapter: number; readonly written: boolean} | null;
+    /** 条目自己的一句简介。 */
+    readonly summary: string | null;
     /** 写给写手的指示。 */
     readonly note: string | null;
 }
@@ -151,7 +157,8 @@ function foreshadowNotes(view: CanonReadView, chapter: string, told: readonly Te
         const planted = index.nodes.find((other) => other.foreshadow === node.foreshadow && other.role === "plant");
         const first = planted === undefined ? here : (order.get(planted.occurrence.chapter) ?? here);
         const dropped = foreshadow.intent === "dropped";
-        return [{anchor, foreshadow: node.foreshadow, role: node.role, dropped, next: dropped ? null : nextOf(index, node.foreshadow, order, here), planted: first < here ? first : null, note: node.note ?? null}];
+        const origin = planted === undefined ? null : {chapter: first, quote: planted.occurrence.chapter === chapter && planted.telling === node.telling ? anchor.quote : quoteOf(view, planted.telling)};
+        return [{anchor, foreshadow: node.foreshadow, role: node.role, dropped, next: dropped ? null : nextOf(index, node.foreshadow, order, here), planted: first < here ? first : null, origin, payoff: dropped ? null : payoffOf(index, node.foreshadow, order), summary: summaryOf(view, node.foreshadow, foreshadow.name), note: node.note ?? null}];
     });
 }
 
@@ -163,6 +170,28 @@ function nextOf(index: ForeshadowIndex, foreshadow: string, order: ReadonlyMap<s
     ].filter((node) => node.foreshadow === foreshadow && node.chapter > here).sort((a, b) => a.chapter - b.chapter);
     const found = later.find((node) => node.role === "payoff") ?? later[0];
     return found === undefined ? null : {role: found.role, chapter: found.chapter, written: found.written};
+}
+
+/** 最早的一处回收，写了的与打算写的一起看。 */
+function payoffOf(index: ForeshadowIndex, foreshadow: string, order: ReadonlyMap<string, number>): ForeshadowNote["payoff"] {
+    const found = [
+        ...index.nodes.map((node) => ({foreshadow: node.foreshadow, role: node.role, chapter: order.get(node.occurrence.chapter) ?? 0, written: true})),
+        ...index.planned.map((node) => ({foreshadow: node.foreshadow, role: node.role, chapter: order.get(node.chapter) ?? 0, written: false})),
+    ].filter((node) => node.foreshadow === foreshadow && node.role === "payoff" && node.chapter > 0).sort((a, b) => a.chapter - b.chapter)[0];
+    return found === undefined ? null : {chapter: found.chapter, written: found.written};
+}
+
+/** 讲述的原句，去掉源文里的标签与强调记号。 */
+function quoteOf(view: CanonReadView, telling: string): string | null {
+    const quote = readerTellings(view).find((item) => item.telling.id === telling)?.telling.quote;
+    return quote?.replace(/<[^>]*>|\*+|~~/gu, "").replace(/\s+/gu, " ").trim() || null;
+}
+
+/** 简介只是把名字再写一遍的不算。 */
+function summaryOf(view: CanonReadView, id: string, name: string): string | null {
+    const stored = view.object({kind: "entry", id}) as {readonly init?: {readonly summary?: string}} | undefined;
+    const summary = stored?.init?.summary?.trim() ?? "";
+    return summary === "" || summary === name ? null : summary;
 }
 
 // ── 原句换成看得见的字 ──

@@ -69,11 +69,11 @@ describe("ViewPointPicker", () => {
         expect(wrapper.find("[data-view-point-prev]").exists()).toBe(false);
     });
 
-    it("菜单：故事线一段写按章节自动与当前读的线，选一条发 update:line 并关上；剧情进度是最初与每章的开头、末尾，选一个发 update:position；选了以后焦点回到按钮", async () => {
+    it("菜单：故事线一段写跟着当前章与当前读的线，选一条发 update:line 并关上；剧情进度是最初与每章的开头、末尾，选一个发 update:position；选了以后焦点回到按钮", async () => {
         const wrapper = picker({lineOptions: LINES, resolvedLine: "main"});
         let menu = await openMenu(wrapper);
         expect(menu.textContent).toContain("故事线");
-        expect(menu.querySelector("[data-line-option='']")?.textContent).toContain("按章节自动");
+        expect(menu.querySelector("[data-line-option='']")?.textContent).toContain("跟着当前章");
         expect(menu.querySelector("[data-line-option='']")?.textContent).toContain("当前：主线");
         expect(menu.querySelector("[data-line-option='']")?.getAttribute("aria-checked")).toBe("true");
         expect(radios(menu).map((radio) => radio.getAttribute("data-position-value"))).toEqual(["initial", "c1:start", "c1:end", "c2:start", "c2:end", "c3:start", "c3:end"]);

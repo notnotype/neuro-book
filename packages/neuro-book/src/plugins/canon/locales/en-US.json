@@ -942,7 +942,7 @@
         "pickTitle": "Which story line to read",
         "lostTitle": "The line you were viewing no longer exists",
         "placeholder": "Pick a line",
-        "follow": "By chapter",
+        "follow": "Follow the chapter",
         "main": "Main line"
     },
     "viewPoint": {
@@ -950,10 +950,10 @@
         "aria": "Viewing: {{summary}}",
         "withPlans": "incl. not yet happened",
         "lines": "Story lines",
-        "linesTip": "Parallel threads of the story: the main line, and other developments that branch off it at some point. A character can differ between lines. \"By chapter\" reads whichever line each chapter tells.",
+        "linesTip": "Parallel threads of the story: the main line, and other developments that branch off it at some point. A character can differ between lines. \"Follow the chapter\" reads whichever line each chapter tells.",
         "progress": "Story progress",
         "progressTip": "Settings change as the story goes on. Pick which moment to look at: \"Initial state\" is the setting before anything happens, or the start or end of a chapter.",
-        "follow": "By chapter",
+        "follow": "Follow the chapter",
         "followNow": "Now: {{line}}",
         "initialHint": "Starting setting",
         "start": "Start",

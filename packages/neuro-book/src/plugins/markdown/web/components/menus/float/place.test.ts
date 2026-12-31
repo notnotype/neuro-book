@@ -1,7 +1,7 @@
 /** 选区菜单与改写框摆在哪（docs/specs/workbench/markdown-editing.md 输出 7、docs/specs/workbench/inline-ai.md 输出 3）。 */
 import {describe, expect, it} from "bun:test";
 
-import {cardRoom, cardSide, cardSpan, cardTop, EDGE, placeMenu, scrollForCard} from "./place";
+import {cardRoom, cardSide, cardSpan, cardTop, clearOf, EDGE, placeMenu, scrollForCard} from "./place";
 import type {Anchor, Area} from "./place";
 
 const area: Area = {width: 1100, height: 780};
@@ -24,6 +24,15 @@ describe("选区菜单", () => {
         const {top} = placeMenu({left: 280, top: -2000, bottom: 5000}, area, menu);
         expect(top).toBeGreaterThanOrEqual(0);
         expect(top + menu.height).toBeLessThan(area.height);
+    });
+});
+
+describe("行下的小字", () => {
+    it("自己那一行下面的、上一行下面的都让开；隔着一行的、没画出来的不算", () => {
+        const rows = {top: 300, bottom: 325};
+        expect(clearOf(rows, [{top: 323, bottom: 338}])).toEqual({top: 300, bottom: 338});
+        expect(clearOf(rows, [{top: 289, bottom: 304}])).toEqual({top: 289, bottom: 325});
+        expect(clearOf(rows, [{top: 357, bottom: 372}, {top: 255, bottom: 270}, {top: 320, bottom: 320}])).toEqual(rows);
     });
 });
 

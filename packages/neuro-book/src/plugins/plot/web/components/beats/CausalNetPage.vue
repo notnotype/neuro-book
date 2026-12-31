@@ -56,7 +56,7 @@ watch(
 
 /**
  * 世界线与窗口（顶栏的胶囊）是同一条：胶囊换了，图跟着换（`line`）；图上自己换了（回溯节点、跨世界线的引用），写回窗口。
- * 窗口“按章节自动”时图看主线。初次打开以窗口的线为准，窗口没选线时才用这个标签上次停的那条。
+ * 窗口“跟着当前章”时图看主线。初次打开以窗口的线为准，窗口没选线时才用这个标签上次停的那条。
  */
 const windowLine = computed(() => props.reads.line.value || MAIN_LINE);
 const initialWorld = computed(() => props.reads.line.value || props.state.worldId || MAIN_LINE);

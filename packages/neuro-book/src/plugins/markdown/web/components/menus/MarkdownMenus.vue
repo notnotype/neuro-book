@@ -59,6 +59,8 @@ const props = defineProps<{
     address: string | null;
     /** 写作景的稿纸：只有它有文末的续写入口与左边的拍标，别处的 Markdown 不是在写正文。 */
     immersive?: boolean;
+    /** 在禅模式里：纸面上平时不出块按钮。 */
+    zen?: boolean;
     /** 正文最后一段下面、与文字同宽、不占高度的元素：续写入口与拍标画进这里，跟着正文滚。 */
     foot?: HTMLElement | null;
     /** 正文之前、与文字同宽、不占高度的元素：撤回标记画在它上面的留白里。 */
@@ -427,6 +429,7 @@ defineExpose({
         :menus="props.menus"
         :readonly="props.readonly"
         :binding="props.binding"
+        :quiet="props.zen === true"
         @inserted="onInserted"
         @comment="(block) => (block === null ? commentLayer?.beginAdd() : commentLayer?.beginAddBlock(block))"
     />

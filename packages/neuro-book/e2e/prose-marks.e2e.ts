@@ -305,6 +305,11 @@ test("行下的小字跟着打字走；点它出说明、不动光标", async ({
     await plant.click();
     await expect(card(page)).toHaveAttribute("data-state", "ready");
     await expect(card(page)).toContainText("那张卡");
+    // 写清哪章埋、哪章收，挨着小字出。
+    await expect(card(page)).toContainText("第 3 章，还没写");
+    const [note, shown] = [(await plant.boundingBox())!, (await card(page).boundingBox())!];
+    expect(Math.abs(shown.x - note.x)).toBeLessThan(24);
+    expect(Math.min(Math.abs(shown.y - note.y - note.height), Math.abs(note.y - shown.y - shown.height))).toBeLessThan(48);
     expect(await page.evaluate(() => getSelection()!.focusOffset)).toBe(caret);
     await page.keyboard.press("Escape");
     await expect(card(page)).toHaveCount(0);

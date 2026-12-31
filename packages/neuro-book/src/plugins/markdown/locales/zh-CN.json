@@ -177,6 +177,7 @@
     "settingsSections": {
         "marks": {
             "title": "正文标记",
+            "description": "设定名词的底色、对话的颜色与行下的小字",
             "keywords": "高亮、着色、人名、对话颜色"
         }
     },

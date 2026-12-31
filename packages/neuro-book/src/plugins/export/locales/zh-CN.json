@@ -91,6 +91,8 @@
         "exportFailed": "导出没有完成：{{reason}}"
     },
     "bookPage": {
+        "layoutOf": "{{name}}版式",
+        "optionsOf": "{{name}}选项",
         "title": "导出作品",
         "scopeAndAuthor": "导出范围与署名",
         "fileStat": "{{fileName}}，{{chapters}}，共 {{words}}",

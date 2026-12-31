@@ -337,6 +337,12 @@ describe("选区菜单的一行（输出 6）", () => {
     it("Alt+F10 走进菜单，左右键与 End 在里面走、菜单留着；Esc 回正文，菜单还在；焦点去了别处就收起", async () => {
         const {editor} = await open();
         const bar = () => document.querySelector<HTMLElement>("[data-markdown-selection-menu]");
+        // 真实键盘先来一个单独的 Alt。
+        for (const key of ["Shift", "Control", "Meta", "Alt"]) {
+            keyDown(editor.view.dom, {key, altKey: key === "Alt", ctrlKey: key === "Control", metaKey: key === "Meta", shiftKey: key === "Shift"});
+            await flushPromises();
+            expect(bar(), `单独按下 ${key}`).not.toBeNull();
+        }
         expect(keyDown(editor.view.dom, {key: "F10", altKey: true}).defaultPrevented).toBe(true);
         await flushPromises();
         const buttons = [...bar()!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];

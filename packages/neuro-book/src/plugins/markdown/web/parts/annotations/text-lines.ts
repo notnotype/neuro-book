@@ -29,7 +29,8 @@ export function linesOf(editor: Editor, from: number, to: number): Box[] {
         if (node === end.node) range.setEnd(node, end.offset);
         for (const rect of [...range.getClientRects()].filter(({width, height}) => width > 0 && height > 0)) {
             const near = lines.findIndex((line) => rect.top < line.bottom && rect.bottom > line.top);
-            if (near === -1) lines.push(rect);
+            // 交出普通对象：`DOMRect` 的坐标不是自有属性，用的人 `{...line}` 复制会全丢。
+            if (near === -1) lines.push(union([rect]));
             else lines[near] = union([lines[near]!, rect]);
         }
     }

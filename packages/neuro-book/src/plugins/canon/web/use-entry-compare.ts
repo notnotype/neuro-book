@@ -27,7 +27,7 @@ export interface EntryCompareOptions {
     readonly position: () => ReadPosition;
     readonly mode: () => "actual" | "planned";
     readonly entry: () => CanonOutputs["entry"] | undefined;
-    /** 窗口选着的线；空串是按章节自动。 */
+    /** 窗口选着的线；空串是跟着当前章。 */
     readonly line: () => string;
     readonly chapters: () => readonly ChapterRef[];
     /** 时光带上的节点：缺省的基准从里面取。 */

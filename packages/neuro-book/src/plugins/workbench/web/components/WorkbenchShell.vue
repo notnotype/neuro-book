@@ -555,10 +555,10 @@ function onZenKeyCapture(event: KeyboardEvent): void {
     if (event.key === "Escape") layerAtEscape = document.querySelector("[data-dismissable-layer], [data-anchored-popover], [role='menu'], [role='dialog'][aria-modal='true']") !== null;
 }
 /**
- * 别处处理过这次 Escape。正文里的不看 `defaultPrevented`：ProseMirror 对每个 Escape 都 `preventDefault`，有没有人处理都一样；
- * 正文里真正处理它的（查找条、斜杠菜单）会停住冒泡，到不了这里。
+ * 别处处理过这次 Escape。正文与对话输入框里的不看 `defaultPrevented`：ProseMirror 对每个 Escape 都 `preventDefault`，有没有人处理都一样；
+ * 里面真正处理它的（查找条、斜杠菜单）会停住冒泡，或者正开着浮层。
  */
-const escapeTaken = (event: KeyboardEvent): boolean => layerAtEscape || (event.defaultPrevented && !(event.target instanceof Element && event.target.closest("[data-editor-prose]") !== null));
+const escapeTaken = (event: KeyboardEvent): boolean => layerAtEscape || (event.defaultPrevented && !(event.target instanceof Element && event.target.closest(".ProseMirror, [data-editor-prose]") !== null));
 /** Escape 一次收一层：先是更里层的东西（查找条、弹层、选中菜单自己处理），再目录、剧情、写作助手，最后才退出。 */
 function onZenKeyDown(event: KeyboardEvent): void {
     const now = zen.value;
@@ -572,6 +572,13 @@ function onZenKeyDown(event: KeyboardEvent): void {
         props.scenes?.actions.setCompanionMode("collapsed");
         focusManuscript();
     } else run(TOGGLE_ZEN_COMMAND);
+}
+/** 平时在写作助手浮窗里按 Escape 收成胶囊，焦点回稿面；禅模式里由上面那一个按层收。输入框自己用掉的（收候选、停下回复）停住冒泡或 `preventDefault`。 */
+function onCompanionEscape(event: KeyboardEvent): void {
+    if (zen.value !== null || companionMode.value !== "float" || event.isComposing || event.keyCode === 229 || event.repeat || escapeTaken(event)) return;
+    event.preventDefault();
+    props.scenes?.actions.setCompanionMode("collapsed");
+    focusManuscript();
 }
 watch(() => zen.value !== null, (on) => {
     const toggle = on ? "addEventListener" : "removeEventListener";
@@ -2219,6 +2226,8 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             :inert="!companionShown"
             :aria-hidden="!companionShown ? 'true' : undefined"
             :style="{'--workbench-companion-shift': `${companionShift}px`}"
+            @keydown.esc.capture="onZenKeyCapture"
+            @keydown.esc="onCompanionEscape"
         >
             <component
                 :is="companionHost"

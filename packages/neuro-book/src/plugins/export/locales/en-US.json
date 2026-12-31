@@ -93,6 +93,8 @@
         "exportFailed": "Export did not complete: {{reason}}"
     },
     "bookPage": {
+        "layoutOf": "{{name}} Layout",
+        "optionsOf": "{{name}} Options",
         "title": "Export Book",
         "scopeAndAuthor": "Range and Author",
         "fileStat": "{{fileName}}, {{chapters}}, {{words}}",

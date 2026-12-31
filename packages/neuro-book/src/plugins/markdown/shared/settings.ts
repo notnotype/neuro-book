@@ -13,6 +13,7 @@ import {ANNOTATIONS_SECTION, defineAnnotationKind} from "./annotations";
 import {markdownRef} from "./text";
 
 export const ANNOTATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    description: markdownRef("settingsSections.marks.description"),
     icon: "i-lucide-highlighter",
     category: "app",
     place: "writing",

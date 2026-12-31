@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 书籍信息窗口的“作品文件”（同名 .md）：作品放在哪、设置文件怎么打开，与设置文件的只读全文。 */
 import {Button, Tooltip} from "@notnotype/nb-ui/components";
-import {onBeforeUnmount, ref} from "vue";
+import {computed, onBeforeUnmount, ref} from "vue";
 
 import BookGroup from "nbook/ui/book-dialog/BookGroup.vue";
 import BookRow from "nbook/ui/book-dialog/BookRow.vue";
@@ -42,6 +42,9 @@ async function copyPath(): Promise<void> {
 }
 onBeforeUnmount(() => clearTimeout(copyTimer));
 
+/** 家目录写成 `~`，一行放得下。页面不知道家目录在哪，按各系统的写法认；复制的仍是完整路径。 */
+const shownPath = computed(() => props.path.replace(/^(?:\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[\\/]|$)/u, "~"));
+
 async function toggle(): Promise<void> {
     if (shown.value) {
         shown.value = false;
@@ -57,7 +60,7 @@ async function toggle(): Promise<void> {
 <template>
     <div class="book-files">
         <BookGroup :title="text('bookInfo.files.local')">
-            <BookRow :title="text('bookInfo.files.location')" :description="path" data-book-files-location>
+            <BookRow :title="text('bookInfo.files.location')" :description="shownPath" data-book-files-location>
                 <Button v-if="path !== ''" size="sm" variant="paper" data-book-files-copy @click="copyPath"><span role="status">{{ text(`bookInfo.files.copy.${copyState}`) }}</span></Button>
                 <Tooltip :text="text('bookInfo.files.revealLater')">
                     <span class="book-files__later" tabindex="0" :aria-label="text('bookInfo.files.revealLater')"><Button size="sm" variant="paper" disabled data-book-files-reveal>{{ text('bookInfo.files.reveal') }}</Button></span>

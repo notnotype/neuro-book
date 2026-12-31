@@ -27,7 +27,7 @@ const text = boundText<typeof zhCN>({t: (ref) => {
 
 const anchor = (quote: string) => ({quote, context: null});
 const knowing = (over: Partial<KnowingNote> = {}): KnowingNote => ({anchor: anchor("散开了"), point: "brother", degree: "unaware", people: ["jin"], belief: null, ...over});
-const foreshadow = (over: Partial<ForeshadowNote> = {}): ForeshadowNote => ({anchor: anchor("压在蛋糕旁边的那张卡"), foreshadow: "card", role: "plant", dropped: false, next: null, planted: null, note: null, ...over});
+const foreshadow = (over: Partial<ForeshadowNote> = {}): ForeshadowNote => ({anchor: anchor("压在蛋糕旁边的那张卡"), foreshadow: "card", role: "plant", dropped: false, next: null, planted: null, origin: {chapter: 2, quote: "压在蛋糕旁边的那张卡"}, payoff: null, summary: null, note: null, ...over});
 
 describe("小字怎么写", () => {
     test("知情：一人、两人写全，再多写前两个加人数；信错了的写他以为的，去掉句末的句号", () => {
@@ -41,9 +41,10 @@ describe("小字怎么写", () => {
     test("伏笔：回收在哪一章、哪一章埋的、放弃了的；原句看不出是哪条时才写名字", () => {
         const say = (over: Partial<ForeshadowNote>): string => foreshadowLine(foreshadow(over), 0, nameOf, text).text;
         expect(say({next: {role: "payoff", chapter: 3, written: false}})).toBe("埋下，第 3 章回收");
-        expect(say({role: "payoff", planted: 1, foreshadow: "tips", anchor: anchor("第二条，好像也不太对")})).toBe("彗的五条建议，回收，第 1 章埋下");
+        expect(say({role: "payoff", planted: 1, foreshadow: "tips", anchor: anchor("第二条，好像也不太对")})).toBe("回收第 1 章埋下的五条建议");
         expect(say({dropped: true})).toBe("埋下，不打算回收");
-        expect(say({})).toBe("埋下");
+        expect(say({})).toBe("埋下：那张卡");
+        expect(say({role: "echo", planted: 1})).toBe("提到第 1 章埋下的那张卡");
     });
 });
 
@@ -79,7 +80,7 @@ describe("在正文里找原句", () => {
         const blocks = [{key: "0", text: "镜子晃了晃，散开了。"}, {key: "1", text: "她看着压在蛋糕旁边的那张卡。"}];
         const hits = await providers.knowing.scan({binding: "a", address: ADDRESS, blocks}, signal);
         expect(hits).toMatchObject({ok: true, value: [{block: "0", from: 6, to: 9, tone: "rust", note: {text: "星瑾还不知道哥哥就是星瑕"}, topics: ["nbook.plot/knowing:jin:brother"]}]});
-        expect(await providers.foreshadow.scan({binding: "a", address: ADDRESS, blocks}, signal)).toMatchObject({ok: true, value: [{block: "1", from: 3, to: 13, tone: "blue", note: {text: "埋下", short: "埋下"}}]});
+        expect(await providers.foreshadow.scan({binding: "a", address: ADDRESS, blocks}, signal)).toMatchObject({ok: true, value: [{block: "1", from: 3, to: 13, tone: "blue", note: {text: "埋下：那张卡", short: "埋下"}}]});
     });
 
     test("同样的话有几处时，只标前后的字对得上的那一处", async () => {

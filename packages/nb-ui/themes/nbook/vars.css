@@ -502,8 +502,8 @@
         0 1px 3px color-mix(in srgb, var(--shadow-color) 40%, transparent);
     --shell-chrome-text: var(--text-muted);
     --shell-chrome-text-muted: color-mix(in srgb, var(--text-muted) 84%, var(--bg-main));
-    /* 开关与滑块的钮：暗色里面板色陷进槽里，钮取接近正文色的暖纸色，两态都读得出是一张纸。 */
-    --control-knob: color-mix(in srgb, var(--text-main) 86%, var(--bg-panel));
+    /* 开关与滑块的钮：暗色里面板色陷进槽里，比正文色再暗一档又像停用的，所以取比正文色更亮的近白。 */
+    --control-knob: color-mix(in srgb, white 92%, var(--text-main));
     --editor-tab-sheet-hover: color-mix(in srgb, var(--editor-tab-sheet) 45%, var(--panel-surface));
     --editor-tab-sheet-press: color-mix(in srgb, var(--editor-tab-sheet) 92%, var(--text-main));
     /* 浮层现在消费单独的 8px 纯 blur；完整的 14px 折射强档及其纯 blur fallback 只给大容器。

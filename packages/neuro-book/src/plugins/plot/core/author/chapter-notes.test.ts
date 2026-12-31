@@ -95,12 +95,13 @@ describe("伏笔的节点", () => {
         w.change(chapter("ch1"), {told: [quoted("ch1", "早餐桌上", node(card, "plant")), quoted("ch1", "散开了", node(egg, "plant", "别点破"))]});
         w.change(chapter("ch2"), {told: [quoted("ch2", "她把卡推了回来", node(card, "payoff"))]});
         w.change(chapter("ch3"), {kind: "plan", told: [outlined("ch3", node(egg, "payoff"))]});
-        const base = {dropped: false, note: null};
+        const base = {dropped: false, note: null, summary: null};
+        const [paid, planned] = [{chapter: 2, written: true}, {chapter: 3, written: false}];
         expect(chapterNotes(w.view(), "ch1").foreshadows).toEqual([
-            {...base, anchor: {quote: "早餐桌上", context: null}, foreshadow: card, role: "plant", next: {role: "payoff", chapter: 2, written: true}, planted: null},
-            {...base, anchor: {quote: "散开了", context: null}, foreshadow: egg, role: "plant", next: {role: "payoff", chapter: 3, written: false}, planted: null, note: "别点破"},
+            {...base, anchor: {quote: "早餐桌上", context: null}, foreshadow: card, role: "plant", next: {role: "payoff", ...paid}, planted: null, origin: {chapter: 1, quote: "早餐桌上"}, payoff: paid},
+            {...base, anchor: {quote: "散开了", context: null}, foreshadow: egg, role: "plant", next: {role: "payoff", ...planned}, planted: null, origin: {chapter: 1, quote: "散开了"}, payoff: planned, note: "别点破"},
         ]);
-        expect(chapterNotes(w.view(), "ch2").foreshadows).toEqual([{...base, anchor: {quote: "她把卡推了回来", context: null}, foreshadow: card, role: "payoff", next: null, planted: 1}]);
+        expect(chapterNotes(w.view(), "ch2").foreshadows).toEqual([{...base, anchor: {quote: "她把卡推了回来", context: null}, foreshadow: card, role: "payoff", next: null, planted: 1, origin: {chapter: 1, quote: "早餐桌上"}, payoff: paid}]);
     });
 
     test("放弃了的写明，不再说后面", () => {

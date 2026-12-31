@@ -182,16 +182,21 @@ function saysName(quote: string, name: string): boolean {
     return chars.some((char, at) => at > 0 && /\p{L}/u.test(chars[at - 1]!) && /\p{L}/u.test(char) && quote.includes(chars[at - 1]! + char));
 }
 
+/** “第 1 章埋下的彗的五条建议”读着绕：开头一两个字的“谁的”去掉，全名在卡片里。 */
+const shortName = (name: string): string => name.replace(/^[^的]{1,2}的(?=.{2})/u, "");
+
 export function foreshadowLine(note: ForeshadowNote, index: number, nameOf: (id: string) => string, text: Text): Line {
     const role = text(`notes.role.${note.role}`);
     const line = note.dropped ? text("notes.dropped", {role})
         : note.next !== null ? text("notes.next", {role, index: note.next.chapter, next: text(`notes.role.${note.next.role}`)})
-            : note.planted !== null ? text("notes.planted", {role, index: note.planted}) : role;
+            : note.planted !== null ? text("notes.planted", {role, index: note.planted, name: shortName(nameOf(note.foreshadow))}) : text("notes.alone", {role, name: nameOf(note.foreshadow)});
     const name = nameOf(note.foreshadow);
-    return {anchor: note.anchor, detail: String(index), topics: [], short: role, text: saysName(note.anchor.quote, name) ? line : text("notes.named", {name, line})};
+    // 这两种写法里已经有名字。
+    const named = !note.dropped && note.next === null;
+    return {anchor: note.anchor, detail: String(index), topics: [], short: role, text: named || saysName(note.anchor.quote, name) ? line : text("notes.named", {name, line})};
 }
 
-/** 停在知情小字上的卡片：这件事有谁知道、读者知道了没有；小字写不全的名单与他以为的话写全。 */
+/** 停在知情小字上的卡片：先写清谁以为什么（或谁还不知道），再写有谁知道、读者知道了没有；小字写不全的名单写全。 */
 function knowingCard(note: KnowingNote, notes: Notes, point: AuthorOutputs["point"], text: Text): AnnotationCardItem {
     const nameOf = nameIn(notes);
     const nameHere = (id: string): string => point.names[id]?.name ?? nameOf(id);
@@ -201,16 +206,21 @@ function knowingCard(note: KnowingNote, notes: Notes, point: AuthorOutputs["poin
         ...(knows.length === 0 ? [] : [{label: text("notes.card.knows"), text: knows.join("、")}]),
         {label: text("notes.card.reader"), text: text(`notes.card.readerDegree.${point.reader.degree}`)},
     ];
-    return {title: nameOf(note.point), tone: "rust", kind: text("notes.card.point"), rows, open: {title: text("notes.card.open"), command: OPEN_ENTRY_COMMAND, args: {id: note.point}}};
+    return {title: nameOf(note.point), tone: "rust", kind: text("notes.card.point"), lead: knowingLine(note, 0, nameOf, text).text, rows, open: {title: text("notes.card.open"), command: OPEN_ENTRY_COMMAND, args: {id: note.point}}};
 }
 
+/** 停在伏笔小字上的卡片：一句话（写给写手的话，没有就是条目的简介）、哪章埋的什么、哪章收。 */
 function foreshadowCard(note: ForeshadowNote, nameOf: (id: string) => string, text: Text): AnnotationCardItem {
+    const lead = note.note?.trim() || note.summary || "";
     return {
         title: nameOf(note.foreshadow),
         tone: "blue",
         kind: text("notes.card.foreshadow"),
-        ...(note.note === null || note.note.trim() === "" ? {} : {lead: note.note.trim()}),
-        rows: [],
+        ...(lead === "" ? {} : {lead}),
+        rows: [
+            ...(note.origin === null ? [] : [{label: text("notes.role.plant"), text: note.origin.quote === null ? text("notes.card.chapter", {index: note.origin.chapter}) : text("notes.card.chapterQuote", {index: note.origin.chapter, quote: note.origin.quote})}]),
+            {label: text("notes.role.payoff"), text: note.dropped ? text("notes.card.dropped") : note.payoff === null ? text("notes.card.unplanned") : text(note.payoff.written ? "notes.card.chapter" : "notes.card.chapterPlanned", {index: note.payoff.chapter})},
+        ],
         open: {title: text("notes.card.open"), command: OPEN_ENTRY_COMMAND, args: {id: note.foreshadow}},
     };
 }

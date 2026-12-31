@@ -40,11 +40,14 @@ const emit = defineEmits<{
 const text = useExportText();
 const {
     uid, disabledReasonId, currentUnavailableId, formatTrayRef, scope, author, selectedChapterIds, localized, allChapters, currentChapter,
-    hasNamedVolumes, hasCover, activeFormat, activeFormatDisplay, formatTiles, optionsSectionTitle, activeOptionValues, visibleOptions,
+    hasNamedVolumes, hasCover, activeFormat, activeFormatDisplay, formatTiles, activeOptionValues, visibleOptions,
     effectiveChapters, selectedPickerStatText, specimen, scopeOptions, disabledReason, canExport, footerStatus, choiceSegmentsOf, chooseFormat,
     onFormatTrayKeydown, onScopeChange, onAuthorUpdate, onAuthorBlur, setOption, selectAllChapters, invertChapterSelection, toggleChapter,
     isVolumeAllSelected, isVolumeIndeterminate, toggleVolume, volumeWords, volumeHeading, onSubmit,
 } = useExportForm(props, emit);
+
+/** 小节名用格式的全名：“EPUB 电子书版式”。 */
+const optionsTitle = computed(() => (activeFormat.value === null ? "" : text(activeFormat.value.extension === "epub" ? "bookPage.layoutOf" : "bookPage.optionsOf", {name: localized(activeFormat.value.title)})));
 
 const foot = computed(() => props.host.foot.value);
 const status = computed(() => {
@@ -80,7 +83,7 @@ const status = computed(() => {
                         :data-export-format="tile.format.id"
                         @click="chooseFormat(tile.format.id)"
                     >
-                        <span class="export-page__format-top"><b>{{ tile.display.name }}</b><code>.{{ tile.format.extension }}</code></span>
+                        <span class="export-page__format-top"><b>{{ tile.title }}</b><code>.{{ tile.format.extension }}</code></span>
                         <span class="export-page__format-summary">{{ tile.summary }}</span>
                     </button>
                 </div>
@@ -113,7 +116,7 @@ const status = computed(() => {
                 </BookRow>
             </BookGroup>
 
-            <BookGroup v-if="activeFormat !== null && visibleOptions.length > 0" :title="optionsSectionTitle" data-export-options>
+            <BookGroup v-if="activeFormat !== null && visibleOptions.length > 0" :title="optionsTitle" data-export-options>
                 <template v-for="option in visibleOptions" :key="`${activeFormat.id}:${option.key}`">
                     <BookRow v-if="option.kind === 'boolean'" :title="localized(option.title)" :description="option.requires === 'cover' && !hasCover ? text('dialog.optionRequiresCover') : ''" :data-export-option="option.key">
                         <Switch size="sm" :aria-label="localized(option.title)" :model-value="Boolean(activeOptionValues[option.key])" :disabled="busy || (option.requires === 'cover' && !hasCover)" @update:model-value="(value: boolean) => setOption(option.key, value)" />

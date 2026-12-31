@@ -14,7 +14,7 @@ import {settingsRowState} from "nbook/ui/settings/row-state";
 import {settingValueText} from "nbook/ui/settings/setting-text";
 import type {SettingOptionLabel} from "nbook/ui/settings/setting-text";
 
-import type {BookSettings, BookSettingsCategory} from "../book-settings";
+import type {BookSettings} from "../book-settings";
 import type {SettingsListView} from "../settings-window";
 import {useSettingsText} from "../text";
 import type {WindowSetting} from "../window-source";
@@ -35,8 +35,6 @@ const {host, model} = props;
 const text = useSettingsText();
 const port = useText();
 
-/** 一类里先举几项的名字当说明。 */
-const LISTED_TITLES = 5;
 /** 各类图标的颜色，按先后取：只帮着扫读，不表示什么。亮暗两色下都够清楚，不跟主题的强调色走。 */
 const CATEGORY_COLORS = ["#3b6ea5", "#6c5f53", "#2f7a5b", "#9b6432", "#5a6d85", "#6b5b95"] as const;
 
@@ -48,7 +46,6 @@ const optionLabel: SettingOptionLabel = (provider, value) => {
 provide(SETTINGS_PAGE_CHROME, createPageChrome(model.window.writable, null, optionLabel));
 
 const titleOf = (setting: WindowSetting): string => port.t(setting.definition.declaration.title);
-const describe = (category: BookSettingsCategory): string => category.settings.slice(0, LISTED_TITLES).map(titleOf).join(text("window.listSeparator"));
 
 const own = computed(() => model.categories.value.flatMap((category) => category.own.map((setting) => {
     const {declaration} = setting.definition;
@@ -101,7 +98,7 @@ watch(() => JSON.stringify(own.value.map(({setting}) => [setting.definition.key,
                 </BookRow>
             </BookGroup>
             <BookGroup :title="text('book.byCategory')" :note="own.length === 0 ? text('book.same') : text('book.countNote', {count: own.length})">
-                <BookRow v-for="(entry, index) in model.categories.value" :key="entry.id" link :icon="entry.icon" :icon-color="CATEGORY_COLORS[index % CATEGORY_COLORS.length]" :title="entry.title" :description="describe(entry)" :value="entry.own.length === 0 ? text('book.follow') : text('book.categoryOwn', {count: entry.own.length})" :accent="entry.own.length > 0" :data-book-settings-category="entry.id" @open="host.openSub(entry.id, entry.title)" />
+                <BookRow v-for="(entry, index) in model.categories.value" :key="entry.id" link :icon="entry.icon" :icon-color="CATEGORY_COLORS[index % CATEGORY_COLORS.length]" :title="entry.title" :description="entry.description" :value="entry.own.length === 0 ? text('book.follow') : text('book.categoryOwn', {count: entry.own.length})" :accent="entry.own.length > 0" :data-book-settings-category="entry.id" @open="host.openSub(entry.id, entry.title)" />
             </BookGroup>
         </template>
         <template v-else>

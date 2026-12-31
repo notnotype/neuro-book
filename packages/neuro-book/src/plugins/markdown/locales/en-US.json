@@ -177,6 +177,7 @@
     "settingsSections": {
         "marks": {
             "title": "Text marks",
+            "description": "Name tints, dialogue colour and notes under the line",
             "keywords": "highlight, colour, names, dialogue colour"
         }
     },
