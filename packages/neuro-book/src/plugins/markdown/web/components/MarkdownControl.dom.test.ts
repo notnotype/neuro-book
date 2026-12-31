@@ -2123,13 +2123,12 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
     it("稿放不进正文时给一个复制它的按钮；没写出字时输入框不说“接着改”", async () => {
         const venue = desk(WRITTEN);
         await lay("甲\n", venue);
-        const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
         const failure = {text: {kind: "text", ns: "nbook.markdown", key: "ai.chapter.goTo"}, settings: null, copy: true} as const;
         venue.state.value = {...WRITTEN, failure};
         await waitUntil("复制", () => box()?.querySelector("[data-inline-ai-failure-copy]") != null);
         await press("[data-inline-ai-failure-copy]");
-        expect(write).toHaveBeenCalledWith(DRAFT);
         await waitUntil("已复制", () => box()?.querySelector("[data-inline-ai-failure-copy]")?.textContent?.includes("已复制") === true);
+        expect(await navigator.clipboard.readText()).toBe(DRAFT);
         const placeholder = (): string | null | undefined => box()?.querySelector("textarea")?.getAttribute("placeholder");
         expect(placeholder()).toBe("再说一句，接着改");
         venue.state.value = {...WRITTEN, text: "", failure: {...failure, copy: false}};

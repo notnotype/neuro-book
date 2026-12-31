@@ -275,7 +275,7 @@ const guardedSecrets = (section: BriefSection): BriefSection => (section.key !==
     ...section,
     items: [{label: "说明", text: fixed.SECRETS_HEADER, protect: true}, ...section.items.map((item) => {
         const [name, ...lines] = item.text.split("\n");
-        return {...item, text: [name, ...lines.filter((line) => line !== `真相：${name!}`)].join("\n")};
+        return {...item, text: [name, ...lines.filter((line) => line !== `真相：${name!}` && line !== `真相：${name!}（${name!}）`)].join("\n")};
     })],
 });
 

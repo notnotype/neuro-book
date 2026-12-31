@@ -25,7 +25,7 @@ import {containerHomeRegion, containerRegion, implicitContainerOf, moveContainer
 import type {ContainerCatalog} from "./containers";
 import {defaultLayoutDoc, fitsSkeleton, openNewViewSection, placeContainerMates, predatesContainers, reconcileViews, moveLegacyAuxiliaryViews} from "./default-tree";
 import {guardPlacement} from "./placement";
-import {collapseOrder, createLayoutPolicy, defaultFloatRect, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree, yieldedAuxiliaryWidth} from "./layout-constraints";
+import {collapseOrder, createLayoutPolicy, defaultFloatRect, ISLAND_COLLAPSE_REGIONS, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree, yieldedAuxiliaryWidth} from "./layout-constraints";
 import {FLAT_CARDS} from "../shell/adjacency";
 import type {CardSpacing} from "../shell/adjacency";
 import {SHELL_RAIL_WIDTH} from "../shell/sizes";
@@ -256,7 +256,10 @@ function defineLayoutDocStore(bound: boolean) {
                 return {removed: EMPTY_PANEL_SET, squeezed: current.width < 240};
             }
             const source = effectiveDoc.value;
-            return presentationCollapse(source, current, {
+            const islands = scene?.islandPanels ?? [];
+            // 临时展示期间不按焦点让位：不然在中等宽度下点一下临时面板，预算就改收别的面板，它从整窗突然缩成一栏。
+            const focused = overlayPanel.value === null ? currentPanel.value : null;
+            const result = presentationCollapse(source, current, {
                 ...layoutProjectionOptions({
                     doc: source,
                     catalog: catalog.value,
@@ -271,10 +274,13 @@ function defineLayoutDocStore(bound: boolean) {
                     auxiliaryLeading: scene?.auxiliaryLeading === true,
                     ...(scene?.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: scene.collapsedRailWidth}),
                 }),
-                order: collapseOrder(source),
-                // 临时展示期间不按焦点让位：不然在中等宽度下点一下临时面板，预算就改收别的面板，它从整窗突然缩成一栏。
-                focused: overlayPanel.value === null ? currentPanel.value : null,
+                order: islands.length > 0 ? collapseOrder(source, ISLAND_COLLAPSE_REGIONS) : collapseOrder(source),
+                // 作者多半是从左岛点过去打开右岛的，那时焦点还在左岛：不因此反过来收右岛。
+                focused: islands.length > 0 && focused !== null && regionOf(source, focused) === "sidebar" ? null : focused,
             });
+            if (!islands.some((id) => result.removed.has(id))) return result;
+            // 左岛让完还放不下：右岛照样开着，改为压窄编辑区。
+            return {removed: new Set([...result.removed].filter((id) => !islands.includes(id))), squeezed: true};
         });
         /** 此刻真在临时展示的分节。`removed` 里只有显示着的树内分节，所以隐藏、浮动、切走容器之后自然不算。 */
         const activeOverlay = computed(() => {

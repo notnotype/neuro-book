@@ -786,6 +786,32 @@ describe("呈现事实", () => {
         expect(store.state.maximized).toBeNull();
     });
 
+    it("场景里点开右岛：窗口窄了先让出左岛，再压窄编辑区，右岛一直开着；关掉右岛左岛回来", async () => {
+        const {store} = await open();
+        const before = store.actions.document();
+        const scene = buildSceneCatalog([{
+            capability: BUILTIN_SCENE_CONTRIBUTIONS[0]!.capability, id: "test.scene.island", plugin: "test", entry: null, location: "browser",
+            declaration: {...BUILTIN_SCENE_CONTRIBUTIONS[0]!.declaration, primaryRegion: "editor", agentMode: "floating", sidebarContainer: "view:test.side", visibleViews: ["test.side"], sidebarTabs: ["test.side"], onDemandAuxViews: ["test.aux"]},
+        }])[0]!;
+        const opened: SceneEphemeralState = {...NO_EPHEMERAL, auxView: {[scene.id]: "test.aux"}};
+        const shown = () => [store.actions.partVisible("sidebar"), store.actions.partVisible("auxiliarybar")];
+        store.actions.acceptExtent({width: 1440, height: 800});
+        store.actions.acceptSceneProjection({scene, ephemeral: NO_EPHEMERAL});
+        expect(shown()).toEqual([true, false]);
+        // 焦点留在左岛：作者从那里点过去的。
+        store.actions.focusPanel(sectionOf(store, "test.side"));
+        store.actions.acceptSceneProjection({scene, ephemeral: opened});
+        expect(shown()).toEqual([true, true]);
+        for (const width of [840, 640]) {
+            store.actions.acceptExtent({width, height: 800});
+            expect(shown()).toEqual([false, true]);
+        }
+        store.actions.acceptExtent({width: 840, height: 800});
+        store.actions.acceptSceneProjection({scene, ephemeral: NO_EPHEMERAL});
+        expect(shown()).toEqual([true, false]);
+        expect(store.actions.document()).toBe(before);
+    });
+
     it("结构操作之前把呈现尺寸写回意图；手势落账立刻存，区域拖到零记在锚上", async () => {
         const {store, storage} = await open();
         const [side, aux] = [sectionOf(store, "test.side"), sectionOf(store, "test.aux")];
