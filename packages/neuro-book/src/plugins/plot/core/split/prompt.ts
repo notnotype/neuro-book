@@ -28,7 +28,7 @@ export const SPLIT_SYSTEM = `你帮一位长篇小说作者整理一章的粗纲
 - place：在哪，写法同上。
 - because：直接起因，已有节拍写代号，这次写的第几行写 "#行号"。只写粗纲说得出因果的。
 - change：设定变化的数组，写法见下。
-- learn：谁知道了哪个秘密，[{"who":"代号","what":"秘密的代号","degree":"knows|suspects|misbelieves","belief":"误会成什么，只有 misbelieves 写"}]。
+- learn：谁知道了哪个秘密，[{"who":"代号","what":"秘密的代号","degree":"knows|suspects|misbelieves","belief":"误会成什么，只有 misbelieves 写","state":"见下"}]。
 - seed：动了哪个伏笔，[{"id":"伏笔的代号","do":"plant|echo|mislead|partial|payoff"}]，依次是埋下、提一下、误导、揭一部分、收回。
 - same：就是哪条已有的节拍，写代号。
 change 里的一项：
@@ -36,6 +36,13 @@ change 里的一项：
 - 几选一：{"who","field","to":"选项"}。
 - 记一笔：{"who","field","note":"一句短话"}，用粗纲里的词。
 - 对某人的关系：{"who","with":"代号","relation":"变成什么关系"}；态度：{"who","with":"代号","attitude":"一句短话"}，都用粗纲里的词。
-change、learn、seed 只记粗纲直接说了的。生死、关系、谁知道了什么、伏笔收回，要有明说的字眼才写；数要写明，约数、打算、没发生的都不算；写的是现在的样子、不是这里发生的变化，也不写。推得出来但没写的，不写。
+change 和 learn 的每一项都写 state，说这处变化在粗纲里发生了没有，没写 state 的不收：
+- done：粗纲把它当作已经发生的事来写。
+- planned：打算、答应、想要、叫别人去做，还没做。
+- heard：听来的、传言、某个人嘴里说的，粗纲没有写它真的发生。
+- supposed：如果、梦见、假装、以为、差一点、反问。
+- other：不属于上面几种，或拿不准。
+判断的是这处变化本身，不是整句话。“陈屿给了星瑕两千块”两项都是 done，“陈屿许诺发了工资给星瑕两千块”两项都是 planned。“陈屿被人砍伤了胳膊”是 done，“街坊都在传陈屿被人砍伤了胳膊”是 heard。“星瑕以为陈屿是举报人”，误会这件事是 done，degree 写 misbelieves。
+change、learn、seed 只记粗纲直接说了的。生死、关系、谁知道了什么、伏笔收回，要有明说的字眼才写；数要写明，约数不算；写的是现在的样子、不是这里发生的变化，也不写。推得出来但没写的，不写。
 没有的键不写。全部写完以后另起一行写 {"done":true}。
 </reply>`;

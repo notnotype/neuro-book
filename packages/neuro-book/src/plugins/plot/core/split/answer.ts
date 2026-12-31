@@ -1,6 +1,6 @@
 /**
  * 读模型回的话，照世界与粗纲核对（docs/specs/plot/split.md 输出 6）。核对不过的只丢那一项，不丢整条节拍：那句话还在节拍的文字里。
- * 设定变化要原话直接说了才收（`grounds.ts`）。
+ * 设定变化要模型标明已经发生（`isDone`），原话也直接说了（`grounds.ts`）才收：读得懂意思的是模型，字眼核对只作兜底。
  *
  * 这里不管“和现在一样所以不用改”：现在的样子里可能就有这条节拍上次写的那几处。那几行此刻在不在也只如实带上（`rows`），由写入时定写法。
  *
@@ -188,7 +188,7 @@ export function checkAnswer(view: CanonReadView, input: SplitInput & {readonly r
             const change = record(item);
             const who = mentioned(change?.who);
             const entry = who === null ? null : now(who);
-            if (change === null || who === null || entry === null) continue;
+            if (change === null || !isDone(change) || who === null || entry === null) continue;
             if (change.with !== undefined) {
                 relation(change, who, entry, saying, push);
                 continue;
@@ -213,7 +213,7 @@ export function checkAnswer(view: CanonReadView, input: SplitInput & {readonly r
             const point = entryOf(learn?.what);
             const degree = LEARNED.find((known) => known === learn?.degree);
             const entry = who === null ? null : now(who);
-            if (learn === null || who === null || entry === null || point === null || degree === undefined || typeOf.get(point) !== ENTRY_TYPES.point || entry.namespaces["know"] === undefined) continue;
+            if (learn === null || !isDone(learn) || who === null || entry === null || point === null || degree === undefined || typeOf.get(point) !== ENTRY_TYPES.point || entry.namespaces["know"] === undefined) continue;
             if (!nameList(now(point)!).some((name) => learnSaid(saying, degree, name, who, people))) continue;
             push({op: "set", at: {entry: who, path: `know.知情[${point}].程度`}, value: degree});
             const belief = degree === "misbelieves" ? words(learn.belief).slice(0, NOTE_MAX) : "";
@@ -246,6 +246,8 @@ export function checkAnswer(view: CanonReadView, input: SplitInput & {readonly r
 
 const SEED_ROLES = ["plant", "echo", "mislead", "partial", "payoff"] as const;
 const LEARNED = ["knows", "suspects", "misbelieves"] as const;
+/** 模型标明这处变化在粗纲里已经发生了。打算、听说、假设、别的，和没标的都不收；标了的还要过 `grounds.ts` 的字眼核对。 */
+const isDone = (item: Line): boolean => item.state === "done";
 
 /** 模型写的段号（从 `base` 起）换成交去拆的那几段里挨着的一截；一段都不在里面时为 null。 */
 function spanOf(value: unknown, base: number, sent: ReadonlySet<number>): {readonly from: number; readonly to: number} | null {

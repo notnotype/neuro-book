@@ -87,6 +87,26 @@ describe("没发生的一律拦下，不分是哪种变化", () => {
     });
 });
 
+describe("模型标明发生了没有", () => {
+    const [promise, rumor] = ["陈屿许诺等发了工资就给星瑕两千块", "街坊都在传，陈屿被人砍伤了胳膊"];
+    /** 字眼核对拦不住的两句，与原话说得明明白白的一句：每一种变化都看标注。 */
+    const claims = (state: string | null): readonly (readonly [string, Change])[] => [
+        [promise, {change: [{who: CHEN, field: "panel.存款", add: -2_000, state}, {who: XIA, field: "panel.存款", add: 2_000, state}]}],
+        [rumor, {change: [{who: CHEN, field: "panel.近况", note: "砍伤了胳膊", state}]}],
+        ["陈屿死了", {change: [{who: CHEN, field: "panel.生死", to: "已故", state}]}],
+        ["星瑕和陈屿成了恋人", {change: [{who: XIA, with: CHEN, relation: "恋人", state}]}],
+        ["星瑕发现陈屿就是举报人", {learn: [{who: XIA, what: "$陈屿就是当年的举报人", degree: "knows", state}]}],
+    ];
+    test.each(["planned", "heard", "supposed", "other", "发生了", null])("标成 %p：一处都不收", (state) => {
+        expect(claims(state).filter(([text, change]) => kept(text, change) > 0)).toEqual([]);
+    });
+    test("标了发生了、原话也说了才收；转账只有一头标了发生了，两头都不收", () => {
+        expect(claims("done").slice(2).map(([text, change]) => kept(text, change))).toEqual([1, 1, 1]);
+        expect(kept("陈屿给了星瑕两千块", {change: [{who: CHEN, field: "panel.存款", add: -2_000}, {who: XIA, field: "panel.存款", add: 2_000, state: "planned"}]})).toBe(0);
+        expect(kept("星瑕听说陈屿死了", option(CHEN, "生死", "已故"))).toBe(0);
+    });
+});
+
 describe("别的设定", () => {
     check("生死要明说，还要说的是他", [
         ["陈屿死的那天下着雨", option(CHEN, "生死", "已故"), true],

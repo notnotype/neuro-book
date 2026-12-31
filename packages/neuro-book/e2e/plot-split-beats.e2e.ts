@@ -99,7 +99,7 @@ async function answerWith(rows: (code: (name: string) => string) => readonly Row
 }
 const answerFor = (): Promise<string[]> => answerWith((code) => [
     {from: [1, 1], text: GONE, people: [code("星瑕")], place: "车站"},
-    {from: [2, 3], text: PAID, people: [code("星瑕"), code("星瑾")], because: ["#1"], change: [{who: code("星瑕"), field: "panel.存款", add: -300}, {who: code("星瑾"), field: "panel.存款", add: 300}]},
+    {from: [2, 3], text: PAID, people: [code("星瑕"), code("星瑾")], because: ["#1"], change: [{who: code("星瑕"), field: "panel.存款", add: -300, state: "done"}, {who: code("星瑾"), field: "panel.存款", add: 300, state: "done"}]},
     {from: [4, 5], text: DOUBT, people: [code("星瑾")], because: ["#2"]},
 ]);
 /** 把粗纲写成 `draft`，点右下角那一枚，等模型回完、写进去。 */
@@ -188,7 +188,7 @@ test("两个窗口开着同一章：都看得到在拆，只写一份；再加�
 test("改几个字、加一句、删一句再拆：没动过的跟着新的说法，作者改过的一字不变，存款只算最后一遍；磁盘上没有重复的，也不停在“更新节拍”", async ({page}) => {
     const cheat = await openDraft(page, {id: "3", name: "第 3 章"});
     const before = await onDisk("3");
-    const pay = (words: string, amount: number) => (code: (name: string) => string): Row => ({from: [2, 2], text: `星瑕把${words}块钱塞给星瑾`, people: [code("星瑕"), code("星瑾")], change: [{who: code("星瑕"), field: "panel.存款", add: -amount}, {who: code("星瑾"), field: "panel.存款", add: amount}]});
+    const pay = (words: string, amount: number) => (code: (name: string) => string): Row => ({from: [2, 2], text: `星瑕把${words}块钱塞给星瑾`, people: [code("星瑕"), code("星瑾")], change: [{who: code("星瑕"), field: "panel.存款", add: -amount, state: "done"}, {who: code("星瑾"), field: "panel.存款", add: amount, state: "done"}]});
     await splitDraft(cheat, "星瑕去了车站。星瑕把三百块钱塞给星瑾。星瑾转身就走了。", (code) => [{from: [1, 1], text: "星瑕去了车站"}, pay("三百", 300)(code), {from: [3, 3], text: "星瑾转身就走了"}]);
     const first = await onDisk("3");
     const mine = first.beats.slice(before.beats.length);

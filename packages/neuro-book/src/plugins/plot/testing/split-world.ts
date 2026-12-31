@@ -83,6 +83,8 @@ export function splitWorld() {
     /** 此刻点“更新节拍”会送去拆的几段；没有要拆的为空。 */
     const pending = (text: string, options: {readonly chapter?: string; readonly again?: boolean} = {}): readonly number[] => splitPrompt(w.view(), inputOf(options.chapter ?? "ch1", text, options.again))?.refs.sent ?? [];
 
+    /** 模型给每处变化标明发生了没有：没写 `state` 的补成发生了；要看没标的，写 `state: null`。 */
+    const marked = (line: object): object => Object.fromEntries(Object.entries(line).map(([key, value]) => [key, (key === "change" || key === "learn") && Array.isArray(value) ? value.map((item: object) => ({state: "done", ...item})) : value]));
     /** 模型回一遍：`lines` 里的 `$名字` 换成提示词里那个条目的代号，`@节拍文字@` 换成那条节拍的代号。 */
     const ask = (text: string, lines: readonly object[], options: {readonly chapter?: string; readonly again?: boolean; readonly passed?: string[]; readonly done?: boolean; readonly cut?: boolean} = {}): SplitResult & {readonly refs: SplitRefs; readonly readable: boolean} => {
         const input: SplitInput = {...inputOf(options.chapter ?? "ch1", text, options.again), ...(options.passed === undefined ? {} : {passed: options.passed})};
@@ -98,7 +100,7 @@ export function splitWorld() {
             return `b${String(at + 1)}`;
         };
         const reply = [
-            ...lines.map((line) => JSON.stringify(line).replace(/\$([\p{L}]+)/gu, (_all, name: string) => code(name)).replace(/@([^@"]+)@/gu, (_all, words: string) => beatCode(words))),
+            ...lines.map((line) => JSON.stringify(marked(line)).replace(/\$([\p{L}]+)/gu, (_all, name: string) => code(name)).replace(/@([^@"]+)@/gu, (_all, words: string) => beatCode(words))),
             ...(options.done === false ? [] : ['{"done":true}']),
         ].join("\n");
         return {chapter: input.chapter, line: "main", again: input.again, refs: prompt.refs, ...checkAnswer(w.view(), {...input, refs: prompt.refs, reply, cut: options.cut ?? false})};
