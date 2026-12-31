@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>改写框的预设</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-presets-1" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：平时只有一枚“预设”，点开是清单|b:乙：还没打字时，常用的几条直接露在输入框下面|mix:乙露一行，点“全部”时用甲那张一行一条的清单（推荐）|no:都不对，附言里写" data-nbdev-recommend="mix">
+<h2>改写框的“预设”，用哪种？</h2><p data-nbdev-desc>“参考”已经整个去掉，剧情内容永远全带。先看打开时的样子，点一条预设看它改成什么样（点“短一点”真的会变短），再自己打一句要求生成，看结果下面的“存为预设”。选中菜单“改写”旁边的小箭头用的是同一份预设。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲 收着的一枚</button><button type="button" class="tab" role="tab" aria-selected="false">乙 就在手边</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 收着的一枚"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 就在手边"></div></div></div></section>
+<details data-nbdev-archive><summary>附：两份一样的地方</summary><table><tr><td>点一下</td><td>直接生成；像“换语气：”这种要补几个字的，先填进输入框，光标停在要补的地方。</td></tr><tr><td>存</td><td>自己打的要求生成后觉得好用，点“存为预设”，起个短名就行。</td></tr><tr><td>给谁用</td><td>所有书，或者只给这本书。</td></tr><tr><td>内置五条</td><td>扩写、短一点、冷一点、去 AI 味、换语气。自己的排在前面。</td></tr><tr><td>要新加</td><td>预设的保存（跟着软件或跟着这本书）。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
