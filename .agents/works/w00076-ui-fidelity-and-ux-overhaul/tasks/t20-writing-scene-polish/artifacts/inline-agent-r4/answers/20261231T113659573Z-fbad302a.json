@@ -1,0 +1,36 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r4",
+    "answerId": "20261231T113659573Z-fbad302a",
+    "artifactVersion": 1,
+    "contentHash": "fa1c3ba3463bacdaed663c9d63a74558b0939401ccd2c8b402d18b159f6b4327",
+    "submittedAt": "2026-12-31T11:36:54.569Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-ia4-bar": "no",
+        "t20-ia4-queue": "__other__",
+        "t20-ia4-note": "__other__"
+    },
+    "comments": {
+        "t20-ia4-bar": "[图 1]你三个问题都是这一个不好看，而且这个饼特别不显眼。你要从人机交互的角度去看一下。还有，你这3个方案是不是提前设计好，再用 neon 去实现的？你不要给定方案。\n",
+        "t20-ia4-queue": "拉远看，先把所有信息收集好，收集完信息之后再看。这个排队很明显是一个steer。这个排队要不要啊？你要考虑能否实现呀。",
+        "t20-ia4-note": "批注也是一样，你都没有调研现有的批注功能是怎样的，就直接加了。\n---\n算了，我觉得接下来直接实装后再调整吧"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261231T113659573Z-fbad302a/1.png",
+            "questionId": "t20-ia4-bar",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 1518,
+            "width": 128,
+            "height": 67
+        }
+    ]
+}
