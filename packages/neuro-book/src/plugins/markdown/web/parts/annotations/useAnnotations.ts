@@ -4,7 +4,7 @@
  */
 
 import {computed, defineComponent, h, inject, markRaw, onBeforeUnmount, ref, watch} from "vue";
-import type {Component, ComputedRef, ShallowRef} from "vue";
+import type {Component, ComputedRef, Ref, ShallowRef} from "vue";
 
 import type {Editor} from "@tiptap/core";
 import type {Transaction} from "@tiptap/pm/state";
@@ -15,10 +15,11 @@ import AnnotationsMenu from "../../components/annotations/AnnotationsMenu.vue";
 import ZenMarksMenu from "../../components/annotations/ZenMarksMenu.vue";
 import {annotationHostKey} from "./catalog";
 import type {ActiveAnnotation} from "./catalog";
-import {AnnotationSession} from "./session";
+import {AnnotationSession, INPUT_IDLE_MS} from "./session";
 import type {AnnotationStatus} from "./session";
 import type {CardPlace} from "./card-place";
 import {HoverCard} from "./hover-card";
+import type {PaintedNote} from "./paint";
 
 /** 随手开关：只管这个标签页，关掉标签就没了。和编辑器实例放在一起，拆分、移动标签时跟着走。 */
 export interface AnnotationTabState {
@@ -48,6 +49,9 @@ export interface AnnotationControls {
     attach(editor: Editor, binding: string, address: string): void;
     detach(): void;
     transaction(transaction: Transaction): void;
+    compositionEnd(): void;
+    /** 行下的小字要重摆一次就加一：画着的标记、正文、光标所在的段变了。 */
+    readonly noteVersion: Readonly<Ref<number>>;
     /** 写在控件根上：底色与字色的深浅。 */
     readonly style: ComputedRef<Record<string, string> | undefined>;
     /** 正文上画不画批注（设置）。 */
@@ -56,26 +60,38 @@ export interface AnnotationControls {
     readonly titleTool: Component;
 }
 
-export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTabState>; readonly readonly: () => boolean; readonly visible: () => boolean; /** 宿主把全部标记暂时收着（禅模式）。 */ readonly suspended: () => boolean; /** 这一章有几条批注。 */ readonly comments: () => number; readonly viewport: () => number | null; readonly onTheWay: (point: {readonly x: number; readonly y: number}) => boolean}): AnnotationControls | null {
+/** 行下那一层交出来的；还没挂上时为 null。 */
+export interface NoteLayerHandle {
+    noteAt(node: Element): PaintedNote | null;
+    topics(): ReadonlySet<string>;
+}
+
+export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTabState>; readonly readonly: () => boolean; readonly visible: () => boolean; /** 宿主把全部标记暂时收着（禅模式）。 */ readonly suspended: () => boolean; /** 这一章有几条批注。 */ readonly comments: () => number; readonly viewport: () => number | null; readonly onTheWay: (point: {readonly x: number; readonly y: number}) => boolean; readonly notes: () => NoteLayerHandle | null}): AnnotationControls | null {
     const host = inject(annotationHostKey, null);
     if (host === null) return null;
     const version = ref(0);
+    const noteVersion = ref(0);
     const attached = ref(false);
     const session = new AnnotationSession({clock: systemClock, report: host.report, viewport: options.viewport, changed: () => {
         version.value += 1;
+        noteVersion.value += 1;
     }});
     /** 只读的正文不标：只读多半是给别人看的样子，也免得把正文交给没必要看它的插件。 */
     const wanted = computed(() => (host.enabled() && options.state.value.shown && !options.readonly() && options.visible() && !options.suspended()
         ? host.kinds.value.filter((kind) => host.kindEnabled(kind) && !options.state.value.hidden.has(kind.id))
         : []));
-    const hover = new HoverCard({clock: systemClock, report: host.report, kinds: () => wanted.value, onTheWay: options.onTheWay});
+    const hover = new HoverCard({clock: systemClock, report: host.report, kinds: () => wanted.value, onTheWay: options.onTheWay, noteAt: (node) => options.notes()?.noteAt(node) ?? null, noted: () => options.notes()?.topics() ?? new Set()});
     // `sync`：插件停用的那一刻就撤掉，不等下一轮。
     watch(wanted, (kinds) => {
         session.use(kinds);
         const shown = hover.shown.value;
         if (shown !== null && !kinds.includes(shown.target.kind)) hover.close();
     }, {flush: "sync"});
+    /** 光标所在的段从哪里起。 */
+    let paragraph = -1;
+    let cancelNotes: (() => void) | null = null;
     onBeforeUnmount(() => {
+        cancelNotes?.();
         hover.detach();
         session.detach();
     });
@@ -129,9 +145,22 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
         },
         transaction: (transaction) => {
             session.transaction(transaction);
+            const {$head} = transaction.selection;
+            const at = $head.depth === 0 ? $head.pos : $head.start();
+            if (transaction.docChanged || at !== paragraph) noteVersion.value += 1;
+            paragraph = at;
             // 作者一写就收；别处改了这份正文，卡片挨着的字也挪了位。
             hover.changed(transaction.docChanged);
         },
+        compositionEnd: () => {
+            session.compositionEnd();
+            // 这一拍编辑器还当自己在选字，过一会儿再摆。
+            cancelNotes?.();
+            cancelNotes = systemClock.schedule(() => {
+                noteVersion.value += 1;
+            }, INPUT_IDLE_MS);
+        },
+        noteVersion,
         style: computed(() => ({"--nb-mark-wash-level": host.washLevel() === "light" ? "0.72" : "1", "--nb-mark-ink-mix": host.inkLevel() === "light" ? "78%" : "100%"})),
         titleTool: markRaw(defineComponent({
             name: "AnnotationsTitleTool",

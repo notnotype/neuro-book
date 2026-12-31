@@ -19,7 +19,7 @@ import {blockText, proseBlocks} from "./blocks";
 import type {ProseBlock} from "./blocks";
 import type {ActiveAnnotation, AnnotationReport} from "./catalog";
 import {clearAnnotations, paintAnnotations, settleAnnotations} from "./paint";
-import type {PaintedHit} from "./paint";
+import type {PaintedHit, PaintStyle} from "./paint";
 
 /** 停手这么久就重算；一直在打字时最多隔 `INPUT_MAX_MS` 也算一次。 */
 export const INPUT_IDLE_MS = 60;
@@ -46,6 +46,8 @@ export interface AnnotationSessionOptions {
 
 /** `waiting`：还没有第一批结果；`empty`：贡献方说没有可标的；`failed`：连着失败，停下了。 */
 export type AnnotationStatus = "waiting" | "ready" | "empty" | "failed";
+
+const styleOf = ({declaration}: ActiveAnnotation): PaintStyle => ({channel: declaration.channel, warning: declaration.level === "warning"});
 
 interface Run {
     readonly kind: ActiveAnnotation;
@@ -217,7 +219,7 @@ export class AnnotationSession {
                 return hits === undefined || run.painted.get(node) === hits ? [] : [{node, pos, hits}];
             });
             if (due.length > 0) {
-                paintAnnotations(editor, run.kind.id, run.kind.declaration.channel, due);
+                paintAnnotations(editor, run.kind.id, styleOf(run.kind), due);
                 for (const {node, hits} of due) run.painted.set(node, hits);
                 painted = true;
             }
@@ -323,7 +325,7 @@ export class AnnotationSession {
         const target = this.#target;
         if (target !== null && !target.editor.view.composing && nodes.length > 0) {
             const stale = new Set(nodes);
-            paintAnnotations(target.editor, run.kind.id, run.kind.declaration.channel, proseBlocks(target.editor.state.doc).filter(({node}) => stale.has(node)).map(({pos}) => ({pos, hits: []})));
+            paintAnnotations(target.editor, run.kind.id, styleOf(run.kind), proseBlocks(target.editor.state.doc).filter(({node}) => stale.has(node)).map(({pos}) => ({pos, hits: []})));
         }
         run.cancelRetry = this.#options.clock.schedule(() => {
             run.cancelRetry = null;
@@ -331,23 +333,29 @@ export class AnnotationSession {
         }, RETRY_MS * run.failures);
     }
 
-    /** 逐条核对交来的命中：越界、空的、切开一个字的都丢掉，不让一个写错的插件把画面弄坏。同一段里重叠的留先开始、再留长的。 */
+    /**
+     * 逐条核对交来的命中：越界、空的、切开一个字的都丢掉，不让一个写错的插件把画面弄坏。同一段里重叠的留先开始、再留长的；
+     * 行下的小字可以重叠（一句话碰到两件事），只去掉说得一样的。
+     */
     #accept(run: Run, blocks: ReadonlyArray<{readonly key: string; readonly text: string}>, hits: ReadonlyArray<AnnotationHit>): ReadonlyArray<ReadonlyArray<PaintedHit>> {
         const byKey = new Map(blocks.map(({key}, index) => [key, index]));
         const accepted: PaintedHit[][] = blocks.map(() => []);
+        const noted = run.kind.declaration.channel === "note";
         let dropped = 0;
         for (const hit of hits) {
             const index = byKey.get(hit.block);
             const text = index === undefined ? "" : blocks[index]!.text;
             const list = index === undefined ? undefined : accepted[index];
-            const sound = Number.isInteger(hit.from) && Number.isInteger(hit.to) && hit.from >= 0 && hit.from < hit.to && hit.to <= text.length && !splitsPair(text, hit.from) && !splitsPair(text, hit.to) && ANNOTATION_TONES.includes(hit.tone);
+            const sound = Number.isInteger(hit.from) && Number.isInteger(hit.to) && hit.from >= 0 && hit.from < hit.to && hit.to <= text.length && !splitsPair(text, hit.from) && !splitsPair(text, hit.to) && ANNOTATION_TONES.includes(hit.tone) && (!noted || (typeof hit.note?.text === "string" && hit.note.text.trim() !== ""));
             if (list === undefined || !sound || list.length >= MAX_HITS_PER_BLOCK) dropped += 1;
-            else list.push({from: hit.from, to: hit.to, tone: hit.tone, ...(typeof hit.detail === "string" ? {detail: hit.detail} : {})});
+            else list.push({from: hit.from, to: hit.to, tone: hit.tone, ...(typeof hit.detail === "string" ? {detail: hit.detail} : {}), ...(noted ? {note: {text: hit.note!.text.trim(), ...(typeof hit.note!.short === "string" && hit.note!.short.trim() !== "" ? {short: hit.note!.short.trim()} : {}), topics: hit.topics ?? []}} : {})});
         }
         if (dropped > 0) this.#options.report(run.kind.id, "invalid-hit", `正文标记 ${run.kind.id} 交来的命中有 ${String(dropped)} 处不合格，没有画`);
         return accepted.map((list) => {
             let end = 0;
+            const said = new Set<string>();
             return list.sort((a, b) => a.from - b.from || b.to - a.to).filter((hit) => {
+                if (noted) return !said.has(`${String(hit.from)}\n${hit.note!.text}`) && said.add(`${String(hit.from)}\n${hit.note!.text}`) !== undefined;
                 if (hit.from < end) return false;
                 end = hit.to;
                 return true;

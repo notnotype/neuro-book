@@ -49,6 +49,10 @@ const annotation = (id: string, title: string, declaration: Partial<AnnotationRo
 const NAMES = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("names", "设定名词", {empty: {text: "这本书建了条目，名字才会标出来", action: {title: "去建条目", command: "new-entry"}}}, {count: 24, ...row});
 const DIALOGUE = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("dialogue", "对话", {channel: "ink", sample: {before: "“", text: "你好", after: "”", tone: "pine"}}, {count: 12, ...row});
 const TIME = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("time", "时间词", {sample: {text: "三更", tone: "teal"}}, {count: 3, ...row});
+const NOTES = [
+    annotation("knowing", "谁还不知道", {channel: "note", level: "warning", sample: {text: "哥哥", tone: "rust"}}, {count: 2}),
+    annotation("foreshadow", "伏笔", {channel: "note", sample: {text: "那张卡", tone: "blue"}}, {count: 4}),
+];
 const ANNOTATIONS = {shown: true, enabled: true, enableFailed: false} as const;
 
 const openEntry = {title: "打开条目", command: "open-entry"} as const;
@@ -76,6 +80,7 @@ export const fixtures: LabFixture[] = [
         component: "AnnotationsMenu",
         scenes: [
             {id: "default", label: "两类都开着，点按钮打开弹层", input: {props: {...ANNOTATIONS, rows: [NAMES(), DIALOGUE()]}}},
+            {id: "notes", label: "四类：行下的两类画线", input: {props: {...ANNOTATIONS, rows: [NAMES(), DIALOGUE(), ...NOTES]}}},
             {id: "mixed", label: "第三方多一行；藏起一类、一类没打开", input: {props: {...ANNOTATIONS, rows: [NAMES({hidden: true}), DIALOGUE(), TIME({enabled: false})]}}},
             {id: "empty", label: "这本书还没有条目，另一类标不出来", input: {props: {...ANNOTATIONS, rows: [NAMES({status: "empty", count: 0}), DIALOGUE({status: "failed", count: 0})]}}},
             {id: "enable-failed", label: "打开时写不进设置", input: {props: {...ANNOTATIONS, enableFailed: true, rows: [NAMES({enabled: false}), DIALOGUE()]}}},

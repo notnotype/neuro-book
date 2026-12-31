@@ -17,7 +17,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import type {AnnotationHit, AnnotationProvider, AnnotationRequest} from "../../contracts";
 import type {ActiveAnnotation} from "./catalog";
 import {createDialogueProvider} from "./dialogue";
-import {MarkdownAnnotations} from "./paint";
+import {MarkdownAnnotations, paintedNotes} from "./paint";
 import {AnnotationSession, INPUT_IDLE_MS, INPUT_MAX_MS, SCAN_TIMEOUT_MS} from "./session";
 
 const language = defaultMarkdownLanguage();
@@ -26,7 +26,7 @@ afterEach(() => {
     for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-function kindOf(id: string, channel: "wash" | "ink", provider: AnnotationProvider): ActiveAnnotation {
+function kindOf(id: string, channel: "wash" | "ink" | "note", provider: AnnotationProvider): ActiveAnnotation {
     return {id, declaration: {title: id, channel, setting: "test/on", order: 1, sample: {text: "样", tone: "rose"}}, setting: {} as ActiveAnnotation["setting"], provider: () => provider};
 }
 
@@ -274,5 +274,34 @@ describe("调度", () => {
         expect(new Set(words.requests.map(({binding}) => binding))).toEqual(new Set(["左", "右"]));
         left.session.detach();
         expect({left: left.marked(), right: right.marked()}).toEqual({left: [], right: ["星瑕"]});
+    });
+});
+
+describe("行下的小字", () => {
+    const noteKind = (hits: (text: string) => ReadonlyArray<Omit<AnnotationHit, "block" | "tone">>): ActiveAnnotation => kindOf("test.note", "note", {scan: async ({blocks}) => ({ok: true, value: blocks.flatMap(({key, text}) => hits(text).map((hit) => ({block: key, tone: "rust" as const, ...hit})))})});
+    const notesOf = (editor: Editor) => paintedNotes(editor).map(({from, to, note}) => [editor.state.doc.textBetween(from, to), note.text]);
+
+    it("一处跨过粗体只算一句；一句话上重叠的几句都留着，说得一样的只留一句", async () => {
+        const {editor, host} = open("他把那张**卡**推了回来\n", [noteKind((text) => {
+            const at = text.indexOf("那张卡");
+            return [{from: at, to: at + 3, note: {text: "埋下"}}, {from: at, to: at + 5, note: {text: "星瑾还不知道"}}, {from: at, to: at + 3, note: {text: " 埋下 "}}];
+        })]);
+        await waitUntil("画出两句", () => (paintedNotes(editor).length === 2 ? true : null));
+        expect(notesOf(editor)).toEqual(expect.arrayContaining([["那张卡", "埋下"], ["那张卡推了", "星瑾还不知道"]]));
+        expect(host.querySelector("strong .nb-mark-note, .nb-mark-note strong, .nb-mark-note")).not.toBeNull();
+    });
+
+    it("没带小字的命中丢掉并记诊断；小字不写进文档", async () => {
+        const {editor, problems} = open("那张卡\n", [noteKind(() => [{from: 0, to: 2}, {from: 0, to: 3, note: {text: "埋下"}}])]);
+        await waitUntil("画出一句", () => (paintedNotes(editor).length === 1 ? true : null));
+        expect(problems).toEqual(["invalid-hit"]);
+        expect(editor.state.doc.textContent).toBe("那张卡");
+    });
+
+    it("在前面打字，小字跟着它那句话走；手写了底色与字色的字照样画线", async () => {
+        const {editor, type} = open("看着==那张卡==\n", [noteKind((text) => [{from: text.indexOf("那张卡"), to: text.indexOf("那张卡") + 3, note: {text: "埋下"}}])]);
+        await waitUntil("画出一句", () => (paintedNotes(editor).length === 1 ? true : null));
+        type("看", "了又看");
+        expect(notesOf(editor)).toEqual([["那张卡", "埋下"]]);
     });
 });

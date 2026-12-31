@@ -34,6 +34,13 @@ describe("小卡片放哪", () => {
         for (const side of ["left", "right"] as const) expect(placeCard(scene(narrow), CARD, side)?.side).toBe("below");
     });
 
+    it("稿纸一侧的空白刚够时收小留白，不去盖正文；再少一点才回到词旁边", () => {
+        const at = (free: number) => placeCard(scene({area: box(0, 0, 900 + free, 800)}), CARD, "right");
+        expect(at(288)).toEqual({x: 908, y: 290, side: "right"});
+        expect(at(287)?.side).toBe("right");
+        expect(at(286)?.side).toBe("below");
+    });
+
     it("正在写的那一行无论在词的上面、下面还是同一行，都不被盖住", () => {
         for (const top of [150, 233, 267, 300, 333, 366, 400, 470]) {
             const caret = box(400, top, 2, 30);

@@ -18,6 +18,8 @@ type Row = AnnotationCardItem["rows"][number];
 
 /** 一章里最多写两个人的称呼，再多一行放不下。 */
 const MAX_CALLS = 2;
+/** 卡片画得下几行；提醒那一行可能因为行下已经写了而去掉，这时多给一行补上。 */
+const MAX_ROWS = 3;
 
 function fieldOf(read: Read, namespace: string, field: string): unknown {
     return read.view.namespaces[namespace]?.fields[field]?.value;
@@ -56,6 +58,9 @@ function callsOf(read: Read, entry: NamedEntry, all: ReadonlyMap<string, NamedEn
     return [{label: canonText("annotations.names.card.callsLabel"), text}];
 }
 
+/** 简介常以身份开头（“星瑕的妹妹，只认识“哥哥””）：第一个逗号前够短就当身份，剩下的才是最醒目的那一句，两处不重复。 */
+const BRIEF = /^([^，,；;。]{2,12})[，,；;](.+)$/u;
+
 /** 作者起的种类就是条目上的那个词，原样写。没有种类的不写。 */
 const kindText = (entry: NamedEntry): string | undefined => (entry.kind.trim() === "" ? undefined : entry.kind.trim());
 
@@ -69,7 +74,7 @@ export function nameCard(read: Read, entry: NamedEntry, all: ReadonlyMap<string,
     const aliases = masked ? [] : read.view.aliases.map((alias) => alias.trim()).filter((alias) => alias !== "" && alias !== read.view.name.trim() && !masks.has(alias));
     const rows: Row[] = [
         ...callsOf(read, entry, all),
-        ...(caution === null || masked ? [] : [{label: caution.label, text: caution.text, warn: true}]),
+        ...(caution === null || masked ? [] : [{label: caution.label, text: caution.text, warn: true, ...(caution.topic === undefined ? {} : {topic: caution.topic})}]),
         ...(kind === "person" ? firstRow(
             [canonText("annotations.names.card.state"), wordsOf(read, "character", "现在的状态")],
             [canonText("annotations.names.card.wearing"), wordsOf(read, "look", "现在穿的")],
@@ -80,9 +85,12 @@ export function nameCard(read: Read, entry: NamedEntry, all: ReadonlyMap<string,
         ...(kind === "item" ? [...firstRow([canonText("annotations.names.card.holder"), nameOf(read, "item", "持有者")], [canonText("annotations.names.card.keptAt"), nameOf(read, "item", "存放地")]), ...firstRow([canonText("annotations.names.card.now"), wordsOf(read, "item", "状态")])] : []),
         ...firstRow([canonText("annotations.names.card.aliases"), aliases.length === 0 ? null : aliases.join(" · ")]),
     ];
-    // 人物写身份比写“人物”两个字有用；别的写种类。
-    const what = (kind === "person" ? wordsOf(read, "character", "身份") : null) ?? kindText(entry);
-    return {title: read.view.name, tone: NAME_TONES[kind], ...(what === undefined || what === summary ? {} : {kind: what}), ...(summary === "" ? {} : {lead: summary}), rows: rows.slice(0, 3), open: openEntry(entry.id)};
+    // 名字的颜色已经说了是人物，所以人物只写身份，没有就不写；别的写种类。
+    const identity = kind === "person" ? wordsOf(read, "character", "身份") : null;
+    const brief = kind === "person" && identity === null ? BRIEF.exec(summary) : null;
+    const what = kind === "person" ? identity ?? brief?.[1] : kindText(entry);
+    const lead = brief === null ? summary : brief[2]!.trim();
+    return {title: read.view.name, tone: NAME_TONES[kind], ...(what === undefined || what === lead ? {} : {kind: what}), ...(lead === "" ? {} : {lead}), rows: rows.slice(0, caution?.topic === undefined ? MAX_ROWS : MAX_ROWS + 1), open: openEntry(entry.id)};
 }
 
 /** 同名的几个里的一个：一行只写种类与简介。 */

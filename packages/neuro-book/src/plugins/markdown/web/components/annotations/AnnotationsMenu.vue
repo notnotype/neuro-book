@@ -69,8 +69,8 @@ function stateOf(row: AnnotationRow): string {
 }
 
 const sampleClass = (row: AnnotationRow): string => {
-    const {channel, sample} = row.declaration;
-    return `nb-mark-${channel} nb-mark-${sample.tone}-${channel}${channel === "wash" ? " nb-mark-start nb-mark-end" : ""}`;
+    const {channel, sample, level} = row.declaration;
+    return `nb-mark-${channel} nb-mark-${sample.tone}-${channel}${channel === "wash" ? " nb-mark-start nb-mark-end" : ""}${channel === "note" && level === "warning" ? " nb-mark-note-warning" : ""}`;
 };
 
 function leave(action: () => void): void {
@@ -80,7 +80,7 @@ function leave(action: () => void): void {
 </script>
 
 <template>
-    <Popover v-model:open="open" align="end" :label="t('annotations.menu.title')" content-class="max-h-[min(560px,80vh)] w-[308px] overflow-y-auto rounded-[13px] p-1.5">
+    <Popover v-model:open="open" align="end" :label="t('annotations.menu.title')" content-class="nb-ui-popover-surface--solid max-h-[min(560px,80vh)] w-[308px] overflow-y-auto rounded-[13px] p-1.5">
         <template #trigger>
             <IconButton size="sm" icon-class="i-lucide-baseline" class="annotations-menu__button" :class="{'annotations-menu__button--off': !on, 'annotations-menu__button--open': open}" :aria-label="t('annotations.menu.title')" :title="t('annotations.menu.title')" data-annotations-button :data-annotations-on="on ? '' : undefined" />
         </template>
@@ -127,7 +127,7 @@ function leave(action: () => void): void {
 .annotations-menu__button--open { background: var(--bg-hover); color: var(--text-main); }
 
 .annotations-menu__title {
-    font-family: var(--font-display);
+    font-family: var(--font-prose);
     font-size: 15px;
     font-weight: var(--weight-strong);
 }
@@ -155,8 +155,10 @@ function leave(action: () => void): void {
     --nb-mark-wash-level: 1;
     --nb-mark-wash-focus: 1;
     overflow: hidden;
-    font-family: var(--font-display);
+    font-family: var(--font-prose);
     font-size: 14px;
+    /* 引号按半个字宽画：整字宽的引号会把样字顶到名称上。 */
+    font-feature-settings: "halt";
     font-weight: 500;
     white-space: nowrap;
 }

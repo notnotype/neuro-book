@@ -27,6 +27,7 @@ export const ANNOTATIONS_SECTION = "nbook.markdown.marks";
 const AnnotationToneSchema = Type.Union([
     Type.Literal("rose"), Type.Literal("green"), Type.Literal("indigo"), Type.Literal("amber"),
     Type.Literal("clay"), Type.Literal("neutral"), Type.Literal("teal"), Type.Literal("pine"),
+    Type.Literal("rust"), Type.Literal("blue"),
 ]);
 export type AnnotationTone = Static<typeof AnnotationToneSchema>;
 export const ANNOTATION_TONES: ReadonlyArray<AnnotationTone> = AnnotationToneSchema.anyOf.map((tone) => tone.const);
@@ -34,9 +35,10 @@ export const ANNOTATION_TONES: ReadonlyArray<AnnotationTone> = AnnotationToneSch
 /**
  * 占哪一种画法：`wash` 是字下面的淡底，`ink` 只换字色。两种可以叠在同一截字上；两类标记用同一种画法又落在同一截字上时，只看得见其中
  * 一个颜色，是哪一个不保证。
- * 行下的线与小字（提醒类）以后在这里加，不改已有的两种。
+ * `note` 是字下面一条细线、行下面一句小字：字的颜色与底不动，和前两种互不相干。每一处要交小字（`AnnotationHit.note`）；几处可以重叠，
+ * 线只画最要紧的一条，小字各写各的。
  */
-const AnnotationChannelSchema = Type.Union([Type.Literal("wash"), Type.Literal("ink")]);
+const AnnotationChannelSchema = Type.Union([Type.Literal("wash"), Type.Literal("ink"), Type.Literal("note")]);
 export type AnnotationChannel = Static<typeof AnnotationChannelSchema>;
 
 export const AnnotationDeclarationSchema = Type.Object({
@@ -45,6 +47,8 @@ export const AnnotationDeclarationSchema = Type.Object({
     channel: AnnotationChannelSchema,
     /** 带说明的开关里怎么写（禅模式的“标记”弹层）：名字与一句“标在哪、有什么用”。省略时只写 `title`。 */
     described: Type.Optional(Type.Object({title: TextSchema, description: TextSchema}, {additionalProperties: false})),
+    /** 只对 `note` 有用：`warning` 是写错了会出岔子的，画虚线、和别的线叠在一起时画它；省略是 `notice`，画实线。 */
+    level: Type.Optional(Type.Union([Type.Literal("warning"), Type.Literal("notice")])),
     /** 控制它开不开的设置项的键：同一个插件声明的布尔项。 */
     setting: Type.String({minLength: 1}),
     /** 随手开关与设置里的先后，小的在前。 */
@@ -77,8 +81,11 @@ export const AnnotationCardSchema = Type.Object({
         kind: Type.Optional(TextSchema),
         /** 一句话说清它；至多显示两行。没有就不写，卡片直接从下面几行开始。 */
         lead: Type.Optional(TextSchema),
-        /** 每行一条，写不下的截断；只画前三行。`warn` 是容易写错的那种，标题用提醒的颜色。 */
-        rows: Type.Array(Type.Object({label: TextSchema, text: TextSchema, warn: Type.Optional(Type.Boolean())}, {additionalProperties: false})),
+        /**
+         * 每行一条，写不下的截断；只画前三行。`warn` 是容易写错的那种，标题用提醒的颜色。`topic` 是这一行说的哪件事：行下的小字（`AnnotationHit.topics`）
+         * 正写着同一件事时，这一行不画。
+         */
+        rows: Type.Array(Type.Object({label: TextSchema, text: TextSchema, warn: Type.Optional(Type.Boolean()), topic: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false})),
         /** 看全部的去处。 */
         open: Type.Optional(Type.Object({title: TextSchema, command: Type.String({minLength: 1}), args: Type.Optional(Type.Record(Type.String(), Type.Unknown()))}, {additionalProperties: false})),
     }, {additionalProperties: false}), {minItems: 1, maxItems: 20}),

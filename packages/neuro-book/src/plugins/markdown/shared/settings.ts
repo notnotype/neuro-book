@@ -6,7 +6,9 @@
 import {Type} from "typebox";
 
 import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
+import type {SettingsService} from "nbook/plugins/settings/shared/contracts";
 import {defineSettings} from "nbook/shared/settings";
+import type {SettingDefinition} from "nbook/shared/settings";
 
 import {ANNOTATIONS_SECTION, defineAnnotationKind} from "./annotations";
 import {markdownRef} from "./text";
@@ -30,7 +32,7 @@ const PLUGIN = "nbook.markdown";
 export const annotationSettings = defineSettings(PLUGIN, {
     "marks.enabled": {schema: Type.Boolean(), default: true, layers: ["user"], section: ANNOTATIONS_SECTION, order: 10},
     "marks.wash": {schema: Level, default: "light", layers: ["user"], section: ANNOTATIONS_SECTION, order: 20, choices: LEVELS},
-    "marks.cardPlace": {schema: CardPlaceSchema, default: "beside", layers: ["user"], section: ANNOTATIONS_SECTION, order: 30, choices: [{value: "beside"}, {value: "right"}, {value: "left"}]},
+    "marks.cardPlace": {schema: CardPlaceSchema, default: "right", layers: ["user"], section: ANNOTATIONS_SECTION, order: 30, choices: [{value: "right"}, {value: "beside"}, {value: "left"}]},
     "marks.comments": {schema: Type.Boolean(), default: true, layers: ["user"], section: ANNOTATIONS_SECTION, order: 400},
     "marks.ink": {schema: Level, default: "light", layers: ["user"], section: ANNOTATIONS_SECTION, order: 210, choices: LEVELS},
     "marks.straightQuotes": {schema: Type.Boolean(), default: true, section: ANNOTATIONS_SECTION, order: 220},
@@ -46,3 +48,8 @@ export const dialogueKind = defineAnnotationKind({
     sample: {before: "“", text: markdownRef("annotations.dialogue.sample"), after: "”", tone: "pine"},
     toggle: {name: "marks.dialogue", default: true},
 });
+
+/** 这一类标记此刻会不会画在正文里：总开关与它自己的都开着。只看设置，标签页里临时藏起来的不算。 */
+export function annotationShown(settings: Pick<SettingsService, "get">, setting: SettingDefinition<boolean>): boolean {
+    return settings.get(annotationSettings.settings["marks.enabled"]) && settings.get(setting);
+}

@@ -100,6 +100,11 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
     ]);
     const [k1, k2, k3, k4, k5] = ["tmp:k1", "tmp:k2", "tmp:k3", "tmp:k4", "tmp:k5"].map((id) => points[id]!) as [string, string, string, string, string];
 
+    // 第 2 章里去的那家店：正文里写到的地点，设定样本里没有。
+    await publish(service, "地点", [
+        {ref: {kind: "entry", id: "tmp:shop"}, after: {id: "tmp:shop", type: "地点", parent: null, folder: "地点", order: 0, init: {name: "蛋糕店", aliases: [], summary: "街角那家，星瑾小时候最喜欢", text: [], data: {}}}},
+    ]);
+
     // 人物启用知情与合并后的关系（含态度/起因/称呼）：初值里谁知道什么、对谁什么关系与态度。
     type StoredEntry = {init: {data: Record<string, unknown>}} & Record<string, unknown>;
     const withPlot = (id: string, known: readonly Record<string, unknown>[], relations: readonly Record<string, unknown>[]): Puts[number] => {

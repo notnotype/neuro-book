@@ -36,6 +36,7 @@ import MarkdownFindBar from "./find/MarkdownFindBar.vue";
 import MarkdownMenus from "./menus/MarkdownMenus.vue";
 import MarkdownToolbar from "./menus/MarkdownToolbar.vue";
 import AnnotationCardLayer from "./annotations/AnnotationCardLayer.vue";
+import AnnotationNoteLayer from "./annotations/AnnotationNoteLayer.vue";
 import {MarkdownAnnotations} from "../parts/annotations/paint";
 import {freshTabState, useAnnotations} from "../parts/annotations/useAnnotations";
 import type {AnnotationTabState} from "../parts/annotations/useAnnotations";
@@ -522,11 +523,12 @@ const onScroll = (): void => {
 /** 正文标记（docs/specs/workbench/prose-marks.md）：随手开关的状态随标签的实例槽保留，挂上时取回。 */
 const marksState = shallowRef<AnnotationTabState>(freshTabState());
 const cardLayer = ref<InstanceType<typeof AnnotationCardLayer> | null>(null);
+const noteLayer = ref<InstanceType<typeof AnnotationNoteLayer> | null>(null);
 const commentCount = computed(() => {
     void editingVersion.value;
     return editor === null ? 0 : listComments(editor.state.doc).length;
 });
-const annotations = useAnnotations({state: marksState, readonly: () => props.readonly, visible: () => props.visible, suspended: () => zen.value?.marksHidden === true, comments: () => commentCount.value, viewport: () => {
+const annotations = useAnnotations({notes: () => noteLayer.value, state: marksState, readonly: () => props.readonly, visible: () => props.visible, suspended: () => zen.value?.marksHidden === true, comments: () => commentCount.value, viewport: () => {
     const box = scroller.value;
     if (editor === null || box === null || box.clientHeight === 0) return null;
     const top = topBlock(editor, box);
@@ -1059,7 +1061,7 @@ const onTransaction = ({transaction}: {transaction: Transaction}): void => {
     annotations?.transaction(transaction);
     if (transaction.getMeta(FRONTMATTER_REQUEST) === true) requestNewProperty();
 };
-const onCompositionEnd = (): void => annotations?.session.compositionEnd();
+const onCompositionEnd = (): void => annotations?.compositionEnd();
 const onFocus = (): void => emit("focus", true);
 /** 焦点从查找框去了别处：替换过的字照正文失焦那样交出并算离开；回到正文的不算。 */
 const onFindLeave = (to: Element | null): void => {
@@ -1203,6 +1205,7 @@ onBeforeUnmount(() => {
                 <div v-if="zen !== null" ref="lampBox" class="markdown-control__lamp" :data-on="lit ? '' : undefined" aria-hidden="true"><span :style="{transform: `translateY(${lamp.top}px)`, height: `${lamp.height}px`}"></span></div>
                 <div ref="head" class="markdown-control__anchor"></div>
                 <MarkdownProperties v-if="showProperties && frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
+                <AnnotationNoteLayer v-if="annotations !== null" ref="noteLayer" :editor="currentEditor" :scroller="scroller" :version="annotations.noteVersion.value" @pick="annotations.hover.pick($event)" />
                 <div v-if="glow !== null" :key="glow.id" class="markdown-control__glow" aria-hidden="true" data-reveal-glow @animationend="glow = null">
                     <span v-for="(box, index) in glow.boxes" :key="index" :style="{top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px`}"></span>
                 </div>

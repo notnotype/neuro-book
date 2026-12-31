@@ -34,6 +34,9 @@ export interface PlacedCard {
 const EDGE = 8;
 const GAP = 7;
 const SIDE_GAP = 14;
+/** 稿纸一侧的空白刚够时，离稿纸与离边缘可以收到这么小：不盖正文比留白整齐要紧。 */
+const TIGHT_GAP = 7;
+const TIGHT_EDGE = 4;
 
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(value, high));
 
@@ -45,8 +48,10 @@ export function placeCard(scene: CardScene, card: {readonly width: number; reado
     const {area, column, first, last, caret} = scene;
     if (card.height + EDGE * 2 > area.bottom - area.top || card.width + EDGE * 2 > area.right - area.left) return null;
     if (place !== "beside") {
-        const x = place === "right" ? column.right + SIDE_GAP : column.left - SIDE_GAP - card.width;
-        if (x >= area.left + EDGE && x + card.width <= area.right - EDGE) return {x: Math.round(x), y: Math.round(clamp(first.top - 10, area.top + EDGE, area.bottom - card.height - EDGE)), side: place};
+        const room = (place === "right" ? area.right - column.right : column.left - area.left) - card.width - TIGHT_EDGE;
+        const gap = Math.min(SIDE_GAP, room);
+        const x = place === "right" ? column.right + gap : column.left - gap - card.width;
+        if (gap >= TIGHT_GAP) return {x: Math.floor(x), y: Math.round(clamp(first.top - 10, area.top + EDGE, area.bottom - card.height - EDGE)), side: place};
     }
     const clear = (y: number): boolean => y >= area.top + EDGE && y + card.height <= area.bottom - EDGE && (caret === null || y >= caret.bottom || y + card.height <= caret.top);
     const tries = [

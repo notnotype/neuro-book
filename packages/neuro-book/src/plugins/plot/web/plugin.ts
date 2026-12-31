@@ -27,8 +27,9 @@ import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/ed
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
+import {MARKDOWN_ANNOTATIONS_POINT, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
 import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
-import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
+import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
@@ -43,6 +44,7 @@ import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 
 import {descriptor} from "../plugin";
 import {MARK_IDS, VIEW_TAG_IDS} from "../shared/declarations";
+import {foreshadowMarks, knowingMarks} from "../shared/note-marks";
 import {
     CAUSAL_NET_PAGE,
     CHAPTER_ARRANGE_PAGE,
@@ -80,6 +82,7 @@ import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-addres
 import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {inlineChapterSource} from "./beats/inline-chapter";
+import {createChapterNoteProviders} from "./chapter-notes";
 import {entryCautionSource} from "./entry-caution";
 import {entryForeshadowSource} from "./entry-foreshadows";
 import {provideBeatText} from "./beats/beat-text";
@@ -344,8 +347,10 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: entryCautionsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: entryCautionsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}, {key: settingsKey, required: false}],
         contributions: [
+            knowingMarks.contribution,
+            foreshadowMarks.contribution,
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: TIMELINE_PAGE, declaration: TIMELINE_PAGE_DECLARATION},
@@ -412,6 +417,10 @@ export const plotBrowserPlugin: PluginDefinition = {
             if (entryCautions.status === "resolved" && !context.signal.aborted) context.signal.addEventListener("abort", entryCautions.instance.register(entryCautionSource(client)), {once: true});
             const inlineAi = await context.services.resolve(inlineAiKey);
             const text = boundText<typeof zhCN>(await windowTextPort(context.services, () => "zh-CN"), PLOT_TEXT_NAMESPACE);
+            const settings = await context.services.resolve(settingsKey);
+            const enable = (setting: typeof knowingMarks.setting) => async (): Promise<boolean> => settings.status === "resolved" && turnOnAnnotation(settings.instance, setting);
+            const chapterNotes = createChapterNoteProviders({reads, client, text, enableKnowing: enable(knowingMarks.setting), enableForeshadow: enable(foreshadowMarks.setting)});
+            context.signal.addEventListener("abort", () => chapterNotes.dispose(), {once: true});
             if (inlineAi.status === "resolved" && !context.signal.aborted) {
                 const release = inlineAi.instance.registerChapterSource(inlineChapterSource({reads, client, beatsStore, text}));
                 context.signal.addEventListener("abort", release, {once: true});
@@ -820,6 +829,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         [DECISIONS_PAGE]: tablePage<DecisionsPageState>("decisions", () => import("./components/DecisionsPage.vue"), () => ({position: "", planned: false, segment: "pending", query: ""}), {reads, client, open}),
                         [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), newGoalsState, {reads, client, open}),
                     },
+                    [MARKDOWN_ANNOTATIONS_POINT]: {[knowingMarks.id]: chapterNotes.knowing, [foreshadowMarks.id]: chapterNotes.foreshadow},
                     [WORKBENCH_VIEWS_POINT]: {[PLOT_NAV_VIEW]: plotNavView, [CHAPTER_CHEAT_VIEW]: chapterCheatView},
                     [WORKBENCH_MARGIN_SHEETS_POINT]: {[CHAPTER_VELLUM_SHEET]: chapterVellum},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publishedState.bindings),

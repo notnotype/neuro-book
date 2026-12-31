@@ -18,8 +18,11 @@ import {AnnotationCardSchema} from "../../../shared/annotations";
 import type {AnnotationCard, AnnotationTone} from "../../../shared/annotations";
 import type {ActiveAnnotation, AnnotationReport} from "./catalog";
 import {annotationsAt} from "./paint";
+import type {PaintedNote} from "./paint";
 
 export const CARD_DELAY_MS = 500;
+/** 小字本来就是给人点的，停得短一些就出。 */
+export const NOTE_CARD_DELAY_MS = 320;
 /** 读得快就直接出内容；超过这么久先出骨架。 */
 export const CARD_GRACE_MS = 120;
 export const CARD_TIMEOUT_MS = 5000;
@@ -37,6 +40,8 @@ export interface CardTarget {
     readonly tone: AnnotationTone;
     /** 正文里写的那几个字。 */
     readonly text: string;
+    /** 是从行下的小字上来的，不是正文里的字。 */
+    readonly note: boolean;
 }
 
 export interface ShownCard {
@@ -52,9 +57,13 @@ export interface HoverCardOptions {
     readonly kinds: () => ReadonlyArray<ActiveAnnotation>;
     /** 指针在去卡片的路上；没有摆出来时为假。 */
     readonly onTheWay: (point: {readonly x: number; readonly y: number}) => boolean;
+    /** 这个元素是不是行下的一条小字。 */
+    readonly noteAt: (node: Element) => PaintedNote | null;
+    /** 行下的小字正写着哪几件事：正文字上的卡片不重复它们。 */
+    readonly noted: () => ReadonlySet<string>;
 }
 
-const sameTarget = (a: CardTarget | null, b: CardTarget | null): boolean => a !== null && b !== null && a.kind === b.kind && a.from === b.from && a.to === b.to && a.detail === b.detail;
+const sameTarget = (a: CardTarget | null, b: CardTarget | null): boolean => a !== null && b !== null && a.kind === b.kind && a.note === b.note && a.from === b.from && a.to === b.to && a.detail === b.detail;
 
 /** 选着字、开着改写框时不出：那里浮着选中菜单或改写框，两块会叠在一起。 */
 const occupied = (editor: Editor): boolean => !editor.state.selection.empty || inlineDraft(editor.state) !== null;
@@ -103,7 +112,17 @@ export class HoverCard {
         this.#cancelOpen = over === null || sameTarget(over, this.shown.value?.target ?? null) ? null : this.#options.clock.schedule(() => {
             this.#cancelOpen = null;
             this.#open(over);
-        }, CARD_DELAY_MS);
+        }, over.note ? NOTE_CARD_DELAY_MS : CARD_DELAY_MS);
+    }
+
+    /** 点了行下的一条小字：当场出。 */
+    pick(note: PaintedNote): void {
+        const target = this.#noteTarget(note);
+        if (target === null) return;
+        this.#cancelOpen?.();
+        this.#cancelOpen = null;
+        this.#over = target;
+        this.#open(target);
     }
 
     /** 指针离开了正文或卡片。 */
@@ -155,15 +174,31 @@ export class HoverCard {
     #targetAt(node: EventTarget | null): CardTarget | null {
         const editor = this.#doc?.editor;
         if (editor === undefined || !(node instanceof Element)) return null;
+        const note = this.#options.noteAt(node);
+        if (note !== null) return this.#noteTarget(note);
         // 停在注音的小字上时，标记在它旁边的正文字上。
         const mark = node.closest(".nb-mark-wash, .nb-mark-ink") ?? node.closest(".nb-ruby")?.querySelector(".nb-mark-wash, .nb-mark-ink") ?? null;
         if (mark === null || !editor.view.dom.contains(mark) || occupied(editor)) return null;
         const kinds = this.#options.kinds();
         for (const hit of annotationsAt(editor, editor.view.posAtDOM(mark, 0))) {
             const kind = kinds.find((item) => item.id === hit.kind);
-            if (kind !== undefined && hit.detail !== undefined && this.#describer(kind) !== null) return {kind, from: hit.from, to: hit.to, tone: hit.tone, detail: hit.detail, text: editor.state.doc.textBetween(hit.from, hit.to)};
+            if (kind !== undefined && kind.declaration.channel !== "note" && hit.detail !== undefined && this.#describer(kind) !== null) return {kind, from: hit.from, to: hit.to, tone: hit.tone, detail: hit.detail, text: editor.state.doc.textBetween(hit.from, hit.to), note: false};
         }
         return null;
+    }
+
+    #noteTarget(note: PaintedNote): CardTarget | null {
+        const editor = this.#doc?.editor;
+        const kind = this.#options.kinds().find((item) => item.id === note.kind);
+        if (editor === undefined || kind === undefined || note.detail === undefined || occupied(editor) || this.#describer(kind) === null) return null;
+        return {kind, from: note.from, to: note.to, tone: note.tone, detail: note.detail, text: editor.state.doc.textBetween(note.from, note.to), note: true};
+    }
+
+    /** 小字上已经写着的不在卡片里再写一遍；从那条小字打开的卡片本来就是说它的，照写。 */
+    #without(card: AnnotationCard, target: CardTarget): AnnotationCard {
+        if (target.note) return card;
+        const noted = this.#options.noted();
+        return {items: card.items.map((item) => ({...item, rows: item.rows.filter((row) => row.topic === undefined || !noted.has(row.topic))}))};
     }
 
     #describer(kind: ActiveAnnotation) {
@@ -213,7 +248,7 @@ export class HoverCard {
         void (async () => describe({binding: doc.binding, address: doc.address, text: target.text, detail: target.detail}, request.signal))().then((result) => {
             if (!result.ok) fail(result.code, `正文标记 ${target.kind.id} 的小卡片没有读到`);
             else if (!Value.Check(AnnotationCardSchema, result.value)) fail("bad-card", `正文标记 ${target.kind.id} 的小卡片不合格`);
-            else finish("ready", result.value);
+            else finish("ready", this.#without(result.value, target));
         }, (error: unknown) => fail("threw", `正文标记 ${target.kind.id} 的小卡片读取时抛错`, error));
     }
 }

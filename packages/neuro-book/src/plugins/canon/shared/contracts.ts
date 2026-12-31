@@ -753,6 +753,8 @@ export const entryForeshadowsKey: ServiceKey<EntryForeshadows> = defineServiceKe
 export interface EntryCaution {
     readonly label: Text;
     readonly text: string;
+    /** 说的是哪件事，由来源起名：行下的小字（`markdown.annotations` 的 `note`）正写着同名的一件时，小卡片不再写。 */
+    readonly topic?: string;
 }
 
 /** 提醒的来源（剧情插件）：按读取位置给一条，没有为 null。 */

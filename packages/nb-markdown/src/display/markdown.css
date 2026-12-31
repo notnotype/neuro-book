@@ -310,8 +310,9 @@
  * 行尾，Home、End 与 Shift 加它们的选区在含注音的行里到不了真正的行首行尾（在没有 ProseMirror 的普通 contenteditable 里
  * 同样复现，见 docs/specs/workbench/markdown-editing.md 输出 27）。行内块是原子的行内盒，没有这个问题，折行段落里行尾的
  * 光标也仍画在这一行的末尾。只读显示不用改：那里没有光标。
- * 挨着的两个字各自注音、读音又比字宽时，两段读音会叠在一起：`::before` 是一份看不见、不占高的读音，把块撑到读音那么宽，两边再
- * 各留一点。不改成格子：字成了块级，跨过注音选字时文字里会多出换行。
+ * 读音比字宽时：`::before` 是一份看不见、不占高的读音，负的外边距让它每边少算 0.64em（正文的 0.45em），所以读音探出不到半个字时
+ * 块和字一样宽，两边的字不被推开；再宽才撑。挨着的两段读音会碰到时（`.nb-ruby-close`，`language/syntax/ruby/ruby-spacing.ts` 打的
+ * 记号）撑到读音那么宽，两边再各留一点。不改成格子：字成了块级，跨过注音选字时文字里会多出换行。
  * 排版与原生相近：读音不撑高行，基底顶上留 3px 让读音与上一行隔开（原生每个注音行高约多 6px）。代价是很长的基底（整句）
  * 不再跟着折行，整个注音块掉到下一行；注音通常只给词，不处理。
  */
@@ -329,14 +330,20 @@
     height: 0;
     overflow: hidden;
     visibility: hidden;
-    padding-inline: 0.2em;
+    margin-inline: -0.64em;
     font-size: 0.7em;
     white-space: nowrap;
 }
 
+.nb-markdown.ProseMirror ruby:has(.nb-ruby-close)::before {
+    margin-inline: 0;
+    padding-inline: 0.12em;
+}
+
 .nb-markdown.ProseMirror ruby > .nb-ruby-text {
     position: absolute;
-    top: 0;
+    /* 往上让一点，读音里向下伸的笔画（g、y）不碰到字，也不碰到名字的底色。 */
+    top: -2px;
     left: 50%;
     display: block;
     transform: translateX(-50%);

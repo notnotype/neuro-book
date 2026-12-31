@@ -166,7 +166,8 @@
             "failed": "没读到",
             "retry": "重试",
             "same": "{{count}} 个同名条目"
-        }
+        },
+        "notes": "行下的提醒"
     },
     "settingsSections": {
         "marks": {
