@@ -150,6 +150,8 @@ const OVERLAY_DECLARATION: OverlayDeclaration = {};
 
 /** 书籍信息窗口里的“单独设置”（settings-window.md 的“单独设置页”）。 */
 export const BOOK_SETTINGS_PAGE = "nbook.settings.book";
+/** 书籍信息里那一行写出几项的名字；再多写“等”。 */
+const BOOK_LINE_TITLES = 2;
 const BOOK_SETTINGS_DECLARATION: BookPageDeclaration = {title: settingsText("book.title"), icon: "i-lucide-sliders-horizontal", group: "book", order: 20, listed: true};
 
 /**
@@ -216,8 +218,10 @@ export const settingsWindowEntry = defineEntry({
                 });
             },
             summary: () => {
-                const count = bookSettings.own.value.length;
-                return {badge: count === 0 ? "" : windowOptions.text.t(settingsText("book.badge", {count})), line: windowOptions.text.t(count === 0 ? settingsText("book.follow") : settingsText("book.line", {count})), accent: count > 0};
+                const own = bookSettings.own.value;
+                const count = own.length;
+                const names = own.slice(0, BOOK_LINE_TITLES).map((setting) => windowOptions.text.t(setting.definition.declaration.title)).join(windowOptions.text.t(settingsText("window.listSeparator")));
+                return {badge: count === 0 ? "" : windowOptions.text.t(settingsText("book.badge", {count})), line: windowOptions.text.t(count === 0 ? settingsText("book.follow") : settingsText(count > BOOK_LINE_TITLES ? "book.lineMore" : "book.line", {count, names})), accent: count > 0};
             },
         };
         const published = bindingsOf(settingsWindowState, {windowOpen: settingsWindow.open});
