@@ -46,6 +46,7 @@ Markdown 控件的菜单层（[`workbench/markdown-editing.md`](../../../../../.
 - 从文末的带子或块按钮的 `+` 起稿时，替作者空出来的那一段在稿子没写进正文时收掉，不进撤销历史。
 - 批注卡片的“按批注改写”选中那条批注的字、把意见填进要求（`rewriteFromComment`），不发送；不能用 AI 改稿时不给卡片这个按钮的文字。
 - 纸顶的撤回标记（`MarkdownAiSafety`）传送进控件给的 `head`：写作景、可写、历史插件登记过撤回时才读，不看协助程度。
+- 按选区决定做什么的快捷键（`Ctrl+J`、`Ctrl+K`）先调 `catchUpSelection`（`dom-selection.ts`）再读选区：机器忙时编辑器的选区会比浏览器的晚一步。
 - 选区菜单与改写框是同一块浮层：什么时候在由 `selection-menu.ts` 判断，菜单放进 `inline-ai/MarkdownInlineAi` 的 `menu` 插槽。改写框开着时选区菜单不显示，批注浮层不弹。
 - 文末带子上的“留意”与改写框同一条判据（`inline-ai/caution.ts`），看的是带子上的那一拍。
 
