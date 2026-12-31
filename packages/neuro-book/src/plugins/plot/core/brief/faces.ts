@@ -91,15 +91,15 @@ function namedIn(person: Person, text: string): readonly string[] {
 const entriesOf = (person: Person, {text, who}: Words): readonly string[] => [...new Set([...namedIn(person, text), ...(who?.body === person.body ? [who.entry] : [])])];
 
 /**
- * `hidden` 是不能说的马甲；`elsewhere` 是简报别的段写他用的哪个条目的名字（本体 → 条目），这一章跟他无关时没有；`fixed` 是原样给
- * 写手的文字；`asked` 是别的、要来问的全部文字。
+ * `hidden` 是不能说的马甲；`elsewhere` 是简报别的段写他用的哪个条目的名字（本体 → 条目），这一章跟他无关时没有；`fixed` 是写手看得
+ * 到、不归这次定的文字；`asked` 是要来问的全部文字。
  */
-export function settleFaces(view: CanonReadView, input: {readonly hidden: ReadonlySet<string>; readonly elsewhere: ReadonlyMap<string, string>; readonly fixed: readonly string[]; readonly asked: readonly Words[]}): Faces {
+export function settleFaces(view: CanonReadView, input: {readonly hidden: ReadonlySet<string>; readonly elsewhere: ReadonlyMap<string, string>; readonly fixed: readonly Words[]; readonly asked: readonly Words[]}): Faces {
     const people = [...new Set([...input.hidden].map((mask) => bodyOf(view, mask)))].map((body) => {
         const person = personOf(view, body, input.hidden);
         const facesIn = (all: readonly Words[]): readonly Face[] => [...new Set(all.flatMap((words) => entriesOf(person, words)).map(person.faceOf))];
         const elsewhere = input.elsewhere.get(body);
-        const taken = new Set([...facesIn(input.fixed.map((text) => ({text}))), ...(elsewhere === undefined ? [] : [person.faceOf(elsewhere)])]);
+        const taken = new Set([...facesIn(input.fixed), ...(elsewhere === undefined ? [] : [person.faceOf(elsewhere)])]);
         const asked = facesIn(input.asked);
         // 没有谁先占时，作者写了哪一边就用哪一边；两边都写了用本名。
         const allowed = taken.size > 1 ? null : ([...taken][0] ?? (asked.length === 1 ? asked[0]! : body));

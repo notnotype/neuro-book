@@ -2,8 +2,11 @@
  * 简报的细纲段（docs/specs/plot/brief.md 输出 1、12、16，plot/outline.md 输出 12、13）：调用方没给细纲时，把算出来的细纲写给写手，
  * 作者的注释跟着写。
  *
- * 作者与程序的每一个字都经 `Exit` 出去，`write` 里不另外判断能不能写。守的是整段：先用一个只记不拦的出口把 `write` 走一遍，知道会写到
- * 什么，据此给每个人定下只准用哪一边的名字（`faces.ts`），再用真的出口写一遍。往细纲段加一种文字时，经出口就守得住。
+ * 作者与程序的每一个字都经 `Exit` 出去，`write` 里不另外判断能不能写。先用只记不拦的出口把 `write` 走一遍，知道会写到什么，据此给
+ * 每个人定下只准用哪一边的名字（`faces.ts`），再用真的出口写一遍。往细纲段加一种文字时，经出口就守得住。
+ *
+ * 名字分两处定。这一章自己的内容只看这一章：上一章末尾用了另一个名字，两个名字各在各的章里，推不出是同一个人。怎么接上一章的那一句
+ * 不同，它和上一章末尾说的是同一件事，又紧挨着这一章，所以连同两边一起守。
  */
 
 import type {CanonReadView, StoryChange} from "@notnotype/nb-canon/schema";
@@ -50,7 +53,7 @@ export interface OutlineFrame {
     widen(more: readonly Participant[]): Gate;
 }
 
-/** 细纲段的唯一出口。 */
+/** 细纲段的出口。 */
 interface Exit {
     /** 原样给写手的文字：不拦，但它写了谁的哪个名字，别的文字要让着它。 */
     verbatim(text: string): string;
@@ -90,13 +93,19 @@ function settledHead(view: CanonReadView, group: OutlineGroup, beats: readonly O
     return {places: [...new Map(places.map((place) => [JSON.stringify(place), place])).values()], present: beats.flatMap((beat) => beat.present), time: (beats.find((beat) => !beat.aside && beat.time !== null) ?? beats.find((beat) => beat.time !== null))?.time ?? null};
 }
 
+/** 两处各有一个出口：这一章自己的内容，与怎么接上一章的那一句。 */
+interface Exits {
+    readonly chapter: Exit;
+    readonly join: Exit;
+}
+
 interface Opened {
     readonly frame: OutlineFrame;
     readonly gate: Gate;
 }
 
 /** 一份框架的细纲。 */
-function writeFrame(exit: Exit, {frame, gate}: Opened, all: readonly Opened[], index: number): BriefOutline {
+function writeFrame({chapter: exit, join: joinExit}: Exits, {frame, gate}: Opened, all: readonly Opened[], index: number): BriefOutline {
     const {outline} = frame;
     const items: BriefItem[] = [];
     const withheld: WithheldNote[] = [];
@@ -111,7 +120,7 @@ function writeFrame(exit: Exit, {frame, gate}: Opened, all: readonly Opened[], i
     // 整章的注释只写一次，哪一份都要能给。
     if (index === 0) addNotes(outline.notes, "整章", all.map((item) => item.gate));
     if (all.length > 1 && gate.frame.label !== null) items.push({label: gate.frame.label, text: `〔${gate.frame.label}〕`, protect: true});
-    const join = outline.join === null ? null : joinText(exit, gate, outline.join);
+    const join = outline.join === null ? null : joinText(joinExit, gate, outline.join);
     if (join !== null) items.push({label: "怎么接上一章", text: join});
     let count = 0;
     for (const group of outline.groups) {
@@ -148,11 +157,7 @@ function joinText(exit: Exit, gate: Gate, {last}: OutlineJoin): string | null {
     return [`接上一章：停在“${last.text}”`, ...whereWho(exit, gate, last)].join("；");
 }
 
-function write(exit: Exit, opened: readonly Opened[], previousTail: string | null): readonly BriefOutline[] {
-    // 上一章末尾不在细纲段里，但写手在同一份简报里看得到它。
-    if (previousTail !== null) exit.verbatim(previousTail);
-    return opened.map((item, index) => writeFrame(exit, item, opened, index));
-}
+const write = (exits: Exits, opened: readonly Opened[]): readonly BriefOutline[] => opened.map((item, index) => writeFrame(exits, item, opened, index));
 
 const castIn = (outline: ChapterOutline): Participant[] => outline.groups.flatMap((group) => group.beats.filter(settled).flatMap((beat) => (["present", "mentioned"] as const).flatMap((role) =>
     beat[role].map(({who, label, as}) => ({role, ...(who === null ? {} : {who}), ...(label === null ? {} : {label}), ...(as === null ? {} : {as})})))));
@@ -176,31 +181,41 @@ function elsewhereOf(opened: readonly Opened[], hidden: ReadonlySet<string>): Re
     return found;
 }
 
-/** 每个人只准用哪一边的名字：整份简报的几段一起定，写手是一起读的。 */
-function facesFor(opened: readonly Opened[], previousTail: string | null): Faces {
+const NO_FACES: Faces = {blockersOf: () => []};
+
+/** 每个人只准用哪一边的名字：分段讲几条线时一起定，写手是一起读的。 */
+function facesFor(opened: readonly Opened[], previousTail: string | null): {readonly chapter: Faces; readonly join: Faces} {
     // 哪些马甲不能说看简报那道关：只有它写出来的真相才算给了写手。
     const hidden = new Set(opened.flatMap(({frame}) => [...frame.gate.hiddenMasks]));
-    if (hidden.size === 0) return {blockersOf: () => []};
+    if (hidden.size === 0) return {chapter: NO_FACES, join: NO_FACES};
     const {view} = opened[0]!.gate.frame;
     const elsewhere = elsewhereOf(opened, hidden);
-    const verbatim: string[] = [];
-    const asked: Words[] = [];
-    write({
-        verbatim: (text) => (verbatim.push(text), text),
-        blockersOf: (gate, words) => {
-            const entries = gate.withheldIn(words.text);
-            if (entries.length === 0) asked.push(words);
-            return entries;
-        },
-    }, opened, previousTail);
-    return settleFaces(view, {hidden, elsewhere, fixed: verbatim, asked});
+    const recorder = () => {
+        const [fixed, asked]: [Words[], Words[]] = [[], []];
+        const exit: Exit = {
+            verbatim: (text) => (fixed.push({text}), text),
+            blockersOf: (gate, words) => {
+                const entries = gate.withheldIn(words.text);
+                if (entries.length === 0) asked.push(words);
+                return entries;
+            },
+        };
+        return {fixed, asked, exit};
+    };
+    const [own, joining] = [recorder(), recorder()];
+    write({chapter: own.exit, join: joining.exit}, opened);
+    const chapter = settleFaces(view, {hidden, elsewhere, fixed: own.fixed, asked: own.asked});
+    // 对衔接来说，上一章末尾与这一章写出去的都已经定了。
+    const settledWords = [...(previousTail === null ? [] : [{text: previousTail}]), ...own.fixed, ...own.asked.filter((words) => chapter.blockersOf(words).length === 0)];
+    return {chapter, join: settleFaces(view, {hidden, elsewhere, fixed: settledWords, asked: joining.asked})};
 }
 
-/** 一章分段讲几条线时，每条线各写自己的细纲，标明是哪一段。`previousTail` 是简报里原样给的上一章末尾。 */
+/** 一章分段讲几条线时，每条线各写自己的细纲，标明是哪一段。`previousTail` 是简报里原样给的上一章末尾，只管衔接那一句。 */
 export function briefOutline(frames: readonly OutlineFrame[], previousTail: string | null): BriefOutline {
     const opened = frames.map((frame): Opened => ({frame, gate: frame.widen(castIn(frame.outline))}));
     const faces = facesFor(opened, previousTail);
-    const all = write({verbatim: (text) => text, blockersOf: (gate, words) => [...new Set([...gate.withheldIn(words.text), ...faces.blockersOf(words)])]}, opened, previousTail);
+    const exitOf = ({blockersOf}: Faces): Exit => ({verbatim: (text) => text, blockersOf: (gate, words) => [...new Set([...gate.withheldIn(words.text), ...blockersOf(words)])]});
+    const all = write({chapter: exitOf(faces.chapter), join: exitOf(faces.join)}, opened);
     // 一拍都没有时只剩段名，不算有细纲。
     const any = all.some((item, index) => item.items.some((entry) => entry.label !== opened[index]!.gate.frame.label));
     return {

@@ -231,13 +231,17 @@ describe("现算的细纲段", () => {
     });
 
     describe("怎么接上一章", () => {
-        test("上一章末尾写着本名、这一章他戴马甲：衔接不列他，这一章也不写马甲名", () => {
+        test("上一章末尾写着本名、这一章他戴马甲：衔接不列他；这一章自己的照写，两个名字各在各的章里，推不出是同一个人", () => {
             const w = new Book(["1", "2"]);
             const {hero, as} = w.masked();
             w.texts.set("1", "星瑕独自坐在花园里。\n");
             w.tell("1", "在花园独坐", {cast: [...cast(hero), present(w.person("园丁"))]});
             w.tell("2", "登台", {cast: as});
-            expect(outlineOf(w.brief("2"))).toBe("接上一章：停在“在花园独坐”；在场：园丁\n第 1 场\n- 登台");
+            const {groups} = chapterOutline(w.view(), "2");
+            w.note("2", {kind: "beat", beat: groups[0]!.beats[0]!.beat}, "灰袍客进场时保持沉默");
+            const result = w.brief("2");
+            expect(outlineOf(result)).toBe("接上一章：停在“在花园独坐”；在场：园丁\n第 1 场\n在场：灰袍客\n- 登台\n作者注释：灰袍客进场时保持沉默");
+            expect(result.hints.filter((hint) => hint.code === "nbook.plot.brief.noteWithheld")).toEqual([]);
         });
 
         test("上一章他戴着马甲、这一章不戴：衔接里只留本名一边", () => {
@@ -261,7 +265,7 @@ describe("现算的细纲段", () => {
             named.texts.set("1", "星瑕走进广场。\n");
             named.tell("1", "灰袍客走进广场", {cast: other.as});
             named.tell("2", "登台", {cast: other.as});
-            expect(outlineOf(named.brief("2"))).toBe("第 1 场\n- 登台");
+            expect(outlineOf(named.brief("2"))).toBe("第 1 场\n在场：灰袍客\n- 登台");
         });
 
         test("上一章最后是设想或待定的拍：接在最后一条定了的拍上，那几拍的人与地点不带", () => {
@@ -325,7 +329,7 @@ describe("现算的细纲段", () => {
             expect(kept).not.toBe("");
         });
 
-        test("这一章他没戴那个马甲：简报别处写他的本名，细纲段就不写马甲名；上一章末尾又写了马甲名时，两边都不写", () => {
+        test("这一章他没戴那个马甲：简报别处写他的本名，细纲段就不写马甲名；上一章末尾写了马甲名也不影响这一章用本名", () => {
             const w = new Book(["1", "2"]);
             const {hero, as} = w.masked();
             w.texts.set("1", "灰袍客转身离开广场。\n");
@@ -333,11 +337,12 @@ describe("现算的细纲段", () => {
             const off = w.written("2", "星瑕脱下灰袍客的兜帽", {cast: cast(hero)});
             const back = w.tell("2", "回到书房坐下", {cast: cast(hero)});
             w.note("2", {kind: "beat", beat: back}, "刚扮完灰袍客回来");
-            expect(outlineOf(w.brief("2"))).toBe(["接上一章：停在“离开广场”", "第 1 场", WITHHELD, "- 回到书房坐下"].join("\n"));
+            const expected = ["接上一章：停在“离开广场”", "第 1 场", "在场：星瑕", WITHHELD, "- 回到书房坐下"].join("\n");
+            expect(outlineOf(w.brief("2"))).toBe(expected);
             expect(w.brief("2").hints).toContainEqual(beatHint("2", off) as never);
-            // 上一章末尾没写名字时用本名：衔接里不写马甲。
+            // 上一章末尾没写名字：衔接仍不写马甲，紧接着的这一章用的是本名。
             w.texts.set("1", "他转身离开广场。\n");
-            expect(outlineOf(w.brief("2"))).toBe(["接上一章：停在“离开广场”", "第 1 场", "在场：星瑕", WITHHELD, "- 回到书房坐下"].join("\n"));
+            expect(outlineOf(w.brief("2"))).toBe(expected);
         });
 
         test("这一章跟他无关：按作者写的那一边来，照给", () => {

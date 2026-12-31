@@ -1,6 +1,6 @@
 /**
- * 细纲段的整体保证（docs/specs/plot/outline.md 输出 13）：对每一个身份不给写手的人，整段细纲连同上一章末尾里，除了原样给的文字，
- * 不会让写手把他的本名（含别名、公开马甲）和不能说的马甲对上。
+ * 细纲段的整体保证（docs/specs/plot/outline.md 输出 13）：对每一个身份不给写手的人，本名（含别名、公开马甲）是一边，不能说的马甲是另
+ * 一边。这一章自己的内容只出现一边；怎么接上一章的那一句，连同上一章末尾与这一章，也只出现一边。原样给的文字不拦，但别的要让着它。
  *
  * 判断在这里独立写：名单是造书时自己定的，只看拼出来的文字，不调关卡，也不调实现里认名字的函数，否则两边会一起错。
  */
@@ -76,7 +76,7 @@ function make(seed: number): Made {
         for (let index = 0; index < count; index += 1) {
             order += 1;
             const kind = pick(["written", "written", "plan", "plan", "idea"] as const);
-            const text = say("走过", kind === "plan" ? 25 : 45);
+            const text = say("走过", kind !== "plan" ? 45 : lean.length > 4 ? 70 : 30);
             const marks: Mark[] = [...(chance(50) ? [{kind: MARK_IDS.inScene, version: 1, scene: pick(scenes)}] : []), ...(chance(25) ? [{kind: MARK_IDS.where, version: 1, ...(chance(50) ? {entry: place()} : {label: say("渡口", 40)})}] : [])];
             const members = cast();
             const quote = `原句${String(order)}。`;
@@ -89,8 +89,8 @@ function make(seed: number): Made {
             if (at === TARGET && kind !== "idea" && members.some((member) => member.as === mask)) worn = true;
             if (at === TARGET && kind !== "idea" && members.some((member) => member.who === hero && member.as !== mask)) bare = true;
         }
-        // 上一章末尾：有一半写着名字，另一半没有。
-        w.texts.set(at, `${quotes.join("\n")}\n${at === "1" ? say("离开了", 45) : ""}`);
+        // 上一章末尾用哪一边与这一章无关，也可以没写名字。
+        w.texts.set(at, `${quotes.join("\n")}\n${at === "1" ? `${chance(60) ? pick([...OWN, ...MASK]) : ""}离开了` : ""}`);
     }
     if (chance(20)) w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([[TARGET, [{line: "main", from: 1}, {line: "main", from: 30}]]])});
 
@@ -112,9 +112,9 @@ function make(seed: number): Made {
 
 const names = (text: string, side: readonly string[]): boolean => side.some((name) => text.includes(name));
 
-test("随机的书：整段细纲连同上一章末尾，本名与不能说的马甲对不上；用不着让的一个字不少", () => {
+test("随机的书：这一章自己的只出现一边，衔接那句连同上一章末尾只出现一边；用不着让的一个字不少", () => {
     const problems: string[] = [];
-    const seen = {maskNoteGiven: 0, ownNoteGiven: 0, noteHeld: 0, writtenWithName: 0, beatHeld: 0, maskPresent: 0, ownPresent: 0, title: 0, place: 0, join: 0, joinDropped: 0, bothVerbatim: 0, planNamesOwn: 0, planNamesMask: 0, tailNames: 0, calm: 0, twoParts: 0};
+    const seen = {maskNoteGiven: 0, ownNoteGiven: 0, noteHeld: 0, writtenWithName: 0, beatHeld: 0, maskPresent: 0, ownPresent: 0, title: 0, place: 0, join: 0, joinDropped: 0, bothVerbatim: 0, tailOther: 0, joinNames: 0, planNamesOwn: 0, planNamesMask: 0, tailNames: 0, calm: 0, twoParts: 0};
     for (let seed = 1; seed <= 80; seed += 1) {
         const book = make(seed);
         const result = composeBrief({view: book.w.view(), chapter: TARGET, targetWords: 2000, pluginVersion: "test", digest: (text) => text});
@@ -122,14 +122,18 @@ test("随机的书：整段细纲连同上一章末尾，本名与不能说的�
         const lines = result.common.find((section) => section.key === "outline")!.items.map((item) => item.text);
         const plans = [...book.beats.values()].filter((beat) => beat.chapter === TARGET && beat.kind === "plan").map((beat) => beat.text);
         const isPlan = (line: string): boolean => plans.some((text) => line.startsWith(`- ${text}`));
-        // 原样给的：计划里的拍的原话、上一章末尾。其余的字都是细纲段自己写出去的。
-        const verbatim = [book.tail, ...plans].join("\n");
-        const own = lines.filter((line) => !isPlan(line)).join("\n");
+        const join = lines.find((line) => line.startsWith("接上一章")) ?? "";
+        // 原样给的是计划里的拍的原话；其余的字都是细纲段自己写出去的。
+        const verbatim = plans.join("\n");
+        const own = lines.filter((line) => !isPlan(line) && line !== join).join("\n");
         const [fixedOwn, fixedMask] = [names(verbatim, OWN), names(verbatim, MASK)];
         const [ownSide, maskSide] = [names(own, OWN), names(own, MASK)];
         const report = (what: string): void => void problems.push(`种子 ${String(seed)}：${what}\n${lines.join("\n")}\n〔上一章末尾〕${book.tail}`);
         if (ownSide && (maskSide || fixedMask)) report("细纲段写了本名一边，另一处有马甲名");
         if (maskSide && fixedOwn) report("细纲段写了马甲名，原样给的文字里有本名一边");
+        const beside = [book.tail, own, verbatim].join("\n");
+        if (names(join, OWN) && (names(join, MASK) || names(beside, MASK))) report("衔接写了本名一边，它自己、上一章末尾或这一章里有马甲名");
+        if (names(join, MASK) && names(beside, OWN)) report("衔接写了马甲名，上一章末尾或这一章里有本名一边");
         if (book.worn && ownSide) report("这一章他戴着马甲，细纲段写了本名一边");
         if (book.bare && maskSide) report("这一章他以本人出场，细纲段写了马甲名");
         for (const plan of plans) if (!lines.some((line) => line.startsWith(`- ${plan}`))) report(`计划的原话没给：${plan}`);
@@ -145,9 +149,10 @@ test("随机的书：整段细纲连同上一章末尾，本名与不能说的�
         expect(new Set(read.notes.map((item) => item.note))).toEqual(new Set(heldNotes.keys()));
         expect(new Set(read.beats.map((item) => item.beat))).toEqual(heldBeats);
 
-        // 作者写的字从头到尾只有一边、又合这一章的装扮时，不该扣任何东西。
-        const written = [verbatim, ...book.notes.values(), ...[...book.beats.values()].map((beat) => beat.text), ...[...book.w.world.data.entries.values()].filter((entry) => entry.type === "地点").map((entry) => entry.init.name), JSON.stringify([...book.w.world.data.records.values()].map((record) => record.data)), JSON.stringify([...book.w.world.data.changes.values()].map((change) => [change.marks, (change.cast ?? []).map((member) => member.label)]))].join("\n");
-        if (book.worn ? !names(written, OWN) : !names(written, MASK) && ![...book.w.world.data.changes.values()].some((change) => change.cast?.some((member) => member.as !== undefined && book.w.world.data.entries.get(member.as)!.init.name === "灰袍客"))) {
+        // 作者写的字从头到尾只有一边、又合这一章的装扮时，不该扣任何东西；上一章写了什么不算。
+        const here = [...book.beats].flatMap(([id, beat]) => (beat.chapter === TARGET ? [book.w.world.data.changes.get(id)!] : []));
+        const written = [verbatim, ...book.notes.values(), ...here.map((change) => change.text), ...[...book.w.world.data.entries.values()].filter((entry) => entry.type === "地点").map((entry) => entry.init.name), JSON.stringify([...book.w.world.data.records.values()].map((record) => record.data)), JSON.stringify(here.map((change) => [change.marks, (change.cast ?? []).map((member) => member.label)]))].join("\n");
+        if (book.worn ? !names(written, OWN) : !names(written, MASK) && !here.some((change) => change.cast?.some((member) => member.as !== undefined && book.w.world.data.entries.get(member.as)!.init.name === "灰袍客"))) {
             seen.calm += 1;
             if (heldBeats.size > 0 || [...heldNotes.values()].includes("name")) report("没有要让的，却扣了东西");
         }
@@ -163,6 +168,9 @@ test("随机的书：整段细纲连同上一章末尾，本名与不能说的�
         if (lines.some((line) => /地点：[^；]*(?:星瑕|小瑕|白衣客|素衫人|灰袍客|灰衣人)/u.test(line))) seen.place += 1;
         if (lines.some((line) => line.startsWith("接上一章"))) seen.join += 1; else seen.joinDropped += 1;
         if (fixedOwn && fixedMask) seen.bothVerbatim += 1;
+        // 上一章末尾用的是另一边，这一章照写自己的。
+        if ((names(book.tail, OWN) && maskSide) || (names(book.tail, MASK) && ownSide)) seen.tailOther += 1;
+        if (names(join, [...OWN, ...MASK])) seen.joinNames += 1;
         if (names(plans.join("\n"), OWN)) seen.planNamesOwn += 1;
         if (names(plans.join("\n"), MASK)) seen.planNamesMask += 1;
         if (names(book.tail, [...OWN, ...MASK])) seen.tailNames += 1;

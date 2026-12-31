@@ -168,8 +168,7 @@ interface WithheldFromOutline {
 
 const withheldCache = perViewCache<WithheldFromOutline>();
 /**
- * 这一章的细纲，现在拼简报会扣下哪几条注释、哪几拍的原话，因为什么：界面在它们旁边说清。上一章末尾按缺省的字数取，调用方另给了上限的
- * 简报可能多扣或少扣。
+ * 这一章的细纲，现在拼简报会扣下哪几条注释、哪几拍的原话，因为什么：界面在它们旁边说清。
  */
 export function withheldFromOutline(view: CanonReadView, chapter: string, instruction: InstructionSnapshot | undefined): WithheldFromOutline {
     const {timeMode} = instruction ?? {};
@@ -178,7 +177,8 @@ export function withheldFromOutline(view: CanonReadView, chapter: string, instru
     return withheldCache(view, `${chapter}|${flashback}`, () => {
         const frames = framesOf(view, chapter, instruction);
         if (typeof frames === "string" || frames.every((frame) => nothingToWithhold(chapterOutline(frame.view, chapter)))) return {notes: [], beats: []};
-        const {withheld, withheldBeats} = briefOutline(gatedFrames(frames, chapter).map((item) => item.outline), previousTailOf(view, chapter, DEFAULT_LIMITS.previous!));
+        // 上一章末尾只管衔接那一句，不影响注释与拍。
+        const {withheld, withheldBeats} = briefOutline(gatedFrames(frames, chapter).map((item) => item.outline), null);
         return {notes: withheld, beats: withheldBeats};
     });
 }
