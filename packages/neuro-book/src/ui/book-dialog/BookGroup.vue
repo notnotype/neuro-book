@@ -47,7 +47,7 @@ defineSlots<{
     color: var(--text-secondary);
     font-size: 12.5px;
     font-weight: var(--weight-strong);
-    line-height: 19px;
+    line-height: 1.5;
     user-select: none;
 }
 

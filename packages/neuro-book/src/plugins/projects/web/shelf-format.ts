@@ -14,11 +14,17 @@ import {projectsText} from "../shared/text";
 export type ShelfSort = "recent" | "title" | "words";
 
 /**
- * 作品色板（布面：群青、松绿、朱红、橘、紫、青、芥黄、石墨）。新建对话框的色板就是这八色，作者没指定颜色时也按 id 从
- * 这八色里取一色，所以“自动”与色板是同一套颜色。八色与封面上的浅色字的对比度都不低于 3:1（封面书名是大字），所以封面
+ * 作品色板（布面：群青、黛青、紫、橘、玫红、芥黄、石墨、松绿）。新建对话框的色板就是这八色，作者没指定颜色时也按 id 从
+ * 这八色里取一色，所以“自动”与色板是同一套颜色。颜色取得比布面饱和：封面会把它和深蓝对半混，本来就灰的颜色混完只剩灰。八色与封面上的浅色字的对比度都不低于 3:1（封面书名是大字），所以封面
  * 上的字总用浅色；不随主题变化，像真书的封面。
  */
-export const BOOK_PALETTE: readonly string[] = ["#2f63a8", "#2e7d55", "#b8423a", "#c8692a", "#7351a8", "#1d8a8c", "#b08328", "#4a4f57"];
+export const BOOK_PALETTE: readonly string[] = ["#1d4ed8", "#2f6f6a", "#7c3aed", "#c2410c", "#b4376c", "#8a6a1f", "#6b7280", "#15803d"];
+
+/**
+ * 自动色的取色次序，值是 `BOOK_PALETTE` 里的位置。与色板的排列分开：没指定颜色的书按这个次序认色，改色板的排列时这里跟着对应，
+ * 书架上的书才不会整批换色相。
+ */
+const AUTO_COLOR_ORDER: readonly number[] = [0, 7, 4, 3, 2, 1, 5, 6];
 
 /**
  * 显示规则要的翻译端口：文字经 `t`，千分位与日期格式用 `locale`。是端口的子集，纯函数不依赖窗口，测试直接给
@@ -91,7 +97,7 @@ export function formatWhen(at: string, now: string, port: ShelfFormatPort): stri
 export function bookPaletteIndex(id: string): number {
     let hash = 0;
     for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-    return hash % BOOK_PALETTE.length;
+    return AUTO_COLOR_ORDER[hash % AUTO_COLOR_ORDER.length] as number;
 }
 
 /** 作者没指定颜色时这部作品用的颜色（色板里的一色），给封面、色板的“自动”与目录选择器的作品色块用。 */

@@ -41,10 +41,10 @@ describe("模板建书台的分类", () => {
 
 describe("模板建书台的封面色板", () => {
     it("六档，第一档是模板的预设色，后面按作品色板补足并跳过与预设色相同的", () => {
-        const swatches = studioSwatches("#2F63A8");
+        const swatches = studioSwatches("#1D4ED8");
         expect(swatches).toHaveLength(6);
-        expect(swatches[0]).toBe("#2F63A8");
-        expect(swatches.slice(1)).toEqual(BOOK_PALETTE.filter((color) => color !== "#2f63a8").slice(0, 5));
+        expect(swatches[0]).toBe("#1D4ED8");
+        expect(swatches.slice(1)).toEqual(BOOK_PALETTE.filter((color) => color !== "#1d4ed8").slice(0, 5));
         expect(studioSwatches("#123456").slice(1)).toEqual(BOOK_PALETTE.slice(0, 5));
     });
 });

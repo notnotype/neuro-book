@@ -45,6 +45,12 @@ const meta = computed(() => {
     return stats.words === 0 ? text("bookInfo.blank", {files}) : text("bookInfo.meta", {files, count: stats.words});
 });
 
+/** 模板的预设色或改过的旧色板给的颜色不在八色里：补在末尾，选中圈才有地方落。 */
+const swatches = computed(() => {
+    const color = model.color.value;
+    return BOOK_PALETTE.some((swatch) => swatch === color.toLowerCase()) ? BOOK_PALETTE : [...BOOK_PALETTE, color];
+});
+
 const listed = computed(() => model.pages.value.filter((entry) => entry.declaration.listed === true).map((entry) => {
     const summary = entry.handle.implementation().summary?.() ?? null;
     return {id: entry.id, title: port.t(entry.declaration.title), line: summary?.line ?? "", accent: summary?.accent === true};
@@ -89,10 +95,10 @@ function writeTitle(value: string): void {
                 </div>
                 <div class="book-info-page__bar">
                     <span class="book-info-page__label">{{ text('projectInfo.color') }}</span>
-                    <ColorSwatches :model-value="model.color.value" :colors="BOOK_PALETTE" size="sm" :label="text('projectInfo.color')" class="book-info-page__swatches" data-book-info-color @update:model-value="(value: string | null) => model.setColor(value)" />
+                    <ColorSwatches :model-value="model.color.value" :colors="swatches" size="sm" ring="own" :label="text('projectInfo.color')" class="book-info-page__swatches" data-book-info-color @update:model-value="(value: string | null) => model.setColor(value)" />
                     <span class="book-info-page__cover-actions">
-                        <Button size="xs" variant="secondary" :disabled="model.busy.value" :title="text('bookInfo.coverHint')" data-book-info-cover-pick @click="chooseCover">{{ text(cover === null ? 'projectInfo.uploadCover' : 'projectInfo.replaceCover') }}</Button>
-                        <Button v-if="cover !== null" size="xs" variant="ghost" :disabled="model.busy.value" data-book-info-cover-remove @click="model.removeCover()">{{ text('bookInfo.removeCover') }}</Button>
+                        <Button size="sm" variant="paper" :disabled="model.busy.value" :title="text('bookInfo.coverHint')" data-book-info-cover-pick @click="chooseCover">{{ text(cover === null ? 'projectInfo.uploadCover' : 'projectInfo.replaceCover') }}</Button>
+                        <Button v-if="cover !== null" size="sm" variant="ghost" :disabled="model.busy.value" data-book-info-cover-remove @click="model.removeCover()">{{ text('bookInfo.removeCover') }}</Button>
                     </span>
                 </div>
             </div>
@@ -197,6 +203,7 @@ function writeTitle(value: string): void {
 }
 
 .book-info-page__swatches {
+    --nb-swatch-gap-color: var(--bg-sidebar);
     flex: none;
 }
 

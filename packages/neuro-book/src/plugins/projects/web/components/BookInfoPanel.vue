@@ -240,7 +240,7 @@ onBeforeUnmount(() => {
                         <component :is="pageComponent" v-else-if="pageComponent !== null" :key="current.id" :host="host" />
                         <p v-else-if="loadProblem !== ''" class="book-info__problem" role="alert">
                             {{ text('bookInfo.pageFailed') }}
-                            <Button size="xs" variant="secondary" @click="attempt += 1">{{ text('bookInfo.retry') }}</Button>
+                            <Button size="sm" variant="paper" @click="attempt += 1">{{ text('bookInfo.retry') }}</Button>
                         </p>
                     </div>
                 </div>
@@ -248,7 +248,7 @@ onBeforeUnmount(() => {
                 <div ref="guardBar" class="book-info__guard" :data-on="model.guard.value !== null ? '' : undefined" :inert="model.guard.value === null || undefined" role="alertdialog" :aria-label="text('bookInfo.guard.title', {label: guardLabel})" data-book-info-guard>
                     <span class="book-info__guard-text">{{ text('bookInfo.guard.title', {label: guardLabel}) }}</span>
                     <Button size="sm" variant="ghost" data-book-info-guard-discard @click="model.guardDiscard()">{{ text('bookInfo.guard.discard') }}</Button>
-                    <Button size="sm" :variant="model.guard.value?.canSave === false ? 'primary' : 'secondary'" :data-book-info-guard-primary="model.guard.value?.canSave === false ? '' : undefined" data-book-info-guard-stay @click="model.guardStay()">{{ text('bookInfo.guard.stay') }}</Button>
+                    <Button size="sm" :variant="model.guard.value?.canSave === false ? 'primary' : 'paper'" :data-book-info-guard-primary="model.guard.value?.canSave === false ? '' : undefined" data-book-info-guard-stay @click="model.guardStay()">{{ text('bookInfo.guard.stay') }}</Button>
                     <Button v-if="model.guard.value?.canSave !== false" size="sm" variant="primary" :loading="model.guard.value?.busy === true" data-book-info-guard-primary data-book-info-guard-save @click="model.guardSave()">{{ text('bookInfo.guard.save') }}</Button>
                 </div>
             </div>
@@ -282,7 +282,7 @@ onBeforeUnmount(() => {
     padding: 14px 10px 12px;
     overflow: hidden auto;
     border-inline-end: 1px solid color-mix(in srgb, var(--text-main) 7%, transparent);
-    background: var(--bg-main);
+    background: var(--book-info-rail);
     isolation: isolate;
     scrollbar-width: none;
 }
@@ -541,6 +541,14 @@ onBeforeUnmount(() => {
     margin: 0;
     color: var(--text-secondary);
     font-size: 13px;
+}
+
+/* 这两条里的按钮比页面里的大一圈。 */
+.book-info__foot,
+.book-info__guard {
+    --control-h-sm: 30px;
+    --text-xs: 12.5px;
+    --radius-button-sm: 8px;
 }
 
 .book-info__foot {
