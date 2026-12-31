@@ -12,7 +12,7 @@ import type {ComputedRef, Ref} from "vue";
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
-import {ADDRESS_FOOTER, NONE, NOTE_PREFIX, PEOPLE_HEADER, SCENE_MISSING} from "../../core/brief/fixed";
+import {ADDRESS_FOOTER, NONE, NOTE_PREFIX, PEOPLE_HEADER, PEOPLE_HEADER_NO_POV, SCENE_MISSING} from "../../core/brief/fixed";
 import type {BriefHint, BriefItem, BriefSection} from "../../core/brief/types";
 import type {CheckFinding, CheckUsage, PlotChecksOutputs} from "../../shared/checks";
 import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "../../shared/declarations";
@@ -69,7 +69,7 @@ function blockItems(key: BriefBlockKey, section: BriefSection): readonly BriefIt
 }
 
 /** 段里写给写手的说明，不是这一章的事；“没写场景条件”已经在要留意的里。 */
-const FOR_WRITER: readonly string[] = [PEOPLE_HEADER, ADDRESS_FOOTER, SCENE_MISSING, NONE];
+const FOR_WRITER: readonly string[] = [PEOPLE_HEADER, PEOPLE_HEADER_NO_POV, ADDRESS_FOOTER, SCENE_MISSING, NONE];
 
 function blockItem(item: BriefItem): BriefBlock["items"][number] {
     const [first, ...rest] = item.text.split("\n");

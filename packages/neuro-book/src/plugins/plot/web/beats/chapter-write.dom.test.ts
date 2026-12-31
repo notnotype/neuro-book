@@ -123,7 +123,7 @@ describe("细纲页写正文", () => {
 
         venue.matching.value = {phase: "running", failure: null};
         await waitUntil("正在对", () => line() === "matching" && !main().exists() && !button().exists());
-        venue.matching.value = {phase: "needed", failure: {text: {kind: "text", ns: "nbook.plot", key: "cheat.write.failed"}, settings: null}};
+        venue.matching.value = {phase: "needed", failure: {text: {kind: "text", ns: "nbook.plot", key: "cheat.write.failed"}, settings: null, copy: false}};
         await waitUntil("没对成", () => line() === "match-failed" && main().exists());
         expect(wrapper.get("[data-cheat-write]").text()).toBe("上次没对成：这次没写成，原因在稿纸底部");
         await pickMenu(wrapper.get("[data-cheat-write-ways]").element, "继续写正文");
