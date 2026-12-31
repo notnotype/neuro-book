@@ -1804,6 +1804,17 @@ onBeforeUnmount(() => {
     text-indent: 0;
 }
 
+/* 改稿里从中间拆出来的一段，段首一样空两格；只看新稿时接排的几段没有自己的行，第一段的空格补在前面。 */
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(p.nb-prose-indent .nb-inline-draft-indent) {
+    width: 2em;
+}
+
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(p.nb-prose-indent.nb-inline-draft-joined:not(.nb-inline-draft-joined + .nb-inline-draft-joined)::before) {
+    display: inline-block;
+    width: 2em;
+    content: "";
+}
+
 /*
  * 正文列表跟着缩进：序号与圆点的左边对齐段首两字处，这一条的文字（含折行、套在里面的列表）从同一列起。浏览器自带的记号右边对齐文字、
  * 左边随宽窄走，钉不住，所以关掉自己画。列宽至少 1.5em（套一层进一格），两位数起按位数放宽。内边距加在列表上，列表盒子仍贴版心，

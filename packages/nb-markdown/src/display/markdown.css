@@ -703,6 +703,42 @@
     -webkit-text-stroke-width: 0;
 }
 
+/*
+ * 一段从中间拆开：末尾一个折行的小记号（不然看不出这里改了，也没有地方可点），后面的字另起一行，隔开段与段的距离。段首空几格由宿主按它的开关给
+ * （`.nb-inline-draft-indent`）。只看新稿、不要这一处时没有记号；不要时也不断开。
+ */
+.nb-markdown .nb-inline-draft-return {
+    display: inline-block;
+    width: 0.8em;
+    height: 0.8em;
+    margin-inline: 0.2em;
+    opacity: 0.62;
+    vertical-align: -0.08em;
+    background: currentcolor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 4v7a4 4 0 0 1-4 4H4'/%3E%3Cpath d='m9 10-5 5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 4v7a4 4 0 0 1-4 4H4'/%3E%3Cpath d='m9 10-5 5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.nb-markdown .nb-inline-draft-break {
+    display: block;
+    height: var(--markdown-block-gap, 0.75em);
+}
+
+.nb-markdown .nb-inline-draft-indent {
+    display: inline-block;
+}
+
+.nb-markdown .nb-inline-draft-added[data-accepted="false"] .nb-inline-draft-break,
+.nb-markdown .nb-inline-draft-added[data-accepted="false"] .nb-inline-draft-indent,
+.nb-markdown [data-plain] .nb-inline-draft-return {
+    display: none;
+}
+
+/* 只看新稿时，并成一段的几段接着排。 */
+.nb-markdown > .nb-inline-draft-joined {
+    display: inline;
+}
+
 /* 新加的几段照正文的段落排，外面这层不占盒子。 */
 .nb-markdown .nb-inline-draft-paragraphs {
     display: contents;

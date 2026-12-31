@@ -4,7 +4,7 @@ import {DRAFT_ATOM} from "@notnotype/nb-markdown/editor";
 import type {InlineDraftPart} from "@notnotype/nb-markdown/editor";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 import {h, nextTick, useTemplateRef, watch} from "vue";
-import type {FunctionalComponent} from "vue";
+import type {FunctionalComponent, VNode} from "vue";
 
 const props = defineProps<{
     streaming: boolean;
@@ -16,10 +16,14 @@ const props = defineProps<{
     version: number;
 }>();
 
+const ink = (part: InlineDraftPart, piece: string): VNode | string => {
+    const body = part.strong ? h("strong", piece) : piece;
+    return part.emphasis ? h("em", [body]) : body;
+};
 /** 一截字：心声用楷体；图片、表情这类放不进来的画一个小图标占位。 */
 const Pieces: FunctionalComponent<{parts: readonly InlineDraftPart[]}> = ({parts}) => parts.flatMap((part) => part.text.split(DRAFT_ATOM).flatMap((piece, index) => [
     ...(index === 0 ? [] : [h("span", {class: "markdown-ai-review__atom i-lucide-image", "aria-hidden": "true"})]),
-    ...(piece === "" ? [] : [part.emphasis ? h("em", piece) : piece]),
+    ...(piece === "" ? [] : [ink(part, piece)]),
 ]));
 Pieces.props = ["parts"];
 

@@ -6,7 +6,7 @@
  * 编辑器里的草稿会从外面没掉（撤销或磁盘重载动到了盖着的原文），所以这里不自己认为草稿还在：每次事务后看一眼，没了就停下生成、回到 `idle`。
  */
 
-import {applyInlineDraft, closeInlineDraft, decideInlineDraft, findInlineDraftPlace, inlineDraft, inlineDraftPlace, inlineDraftSource, openInlineDraft, plainInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
+import {applyInlineDraft, closeInlineDraft, decideInlineDraft, draftPlain, findInlineDraftPlace, inlineDraft, inlineDraftPlace, inlineDraftSource, openInlineDraft, plainInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
 import type {InlineDraftLabels, InlineDraftPlace, InlineDraftView} from "@notnotype/nb-markdown/editor";
 import {motionMs} from "@notnotype/nb-ui/composables";
 import type {Editor} from "@tiptap/core";
@@ -76,6 +76,13 @@ interface Parked {
  */
 const parked = new Map<string, Parked>();
 
+/** 放不回正文里的一份改稿：原文在别处改过了。 */
+export interface LostDraft {
+    /** 作者看到的那一版的全文；一个字都还没写出来时是写好的要求。 */
+    readonly text: string;
+    readonly kind: "draft" | "request";
+}
+
 export interface OpenInline {
     readonly task: InlineTask;
     readonly instruction?: string;
@@ -90,6 +97,8 @@ export function createInlineAiSession(options: {
     readonly service: InlineAiService | null;
     readonly chapter: Readonly<Ref<InlineChapter | null>>;
     readonly labels: () => InlineDraftLabels;
+    /** 作者往正在改的原文里打字、被拦下了。 */
+    readonly onBlocked: () => void;
 }) {
     const {service, chapter} = options;
     const phase = ref<"idle" | InlineDraftView["phase"]>("idle");
@@ -108,6 +117,8 @@ export function createInlineAiSession(options: {
     const view = shallowRef<InlineDraftView | null>(null);
     /** 刚写进文档的一次：撤回条据此出现；此后作者再改一个字（或撤回了）就没了，那时撤销退回的已经不是这一次。 */
     const applied = ref<InlineTask | null>(null);
+    /** 刚作废的一份，作者拿走文字或关掉之前一直在。 */
+    const lost = shallowRef<LostDraft | null>(null);
     /** 开过、接回过几次：换了一处时浮层据此重新定放哪一边。 */
     const opened = ref(0);
     /** 这一份是换文档回来时接上的，不是作者刚打开的：不抢焦点。 */
@@ -154,8 +165,19 @@ export function createInlineAiSession(options: {
         if (applied.value !== null && transaction.docChanged && transaction.getMeta("addToHistory") !== false) forgetApplied();
         if (phase.value === "idle") return;
         view.value = inlineDraft(editor.state);
-        if (view.value === null) clear(true);
+        if (view.value !== null) return;
+        // 收下、不要了、存起来都先离开这一步再收草稿：还在这里的只有原文被别处改掉这一种。
+        if (!applying) lose({instruction: instruction.value, refinement: refinement.value, drafts: drafts.value, at: at.value, run: running});
+        clear(true);
     };
+    /** 正在把稿写进正文：草稿随之收掉，不是作废。 */
+    let applying = false;
+    /** 记下作废的一份里能拿走的字：正在写的先给已经来了的，再给看着的那一版，最后给写了一半的要求。 */
+    function lose({instruction: asked, refinement: asking, drafts: made, at: index, run}: Pick<Parked, "instruction" | "refinement" | "drafts" | "at" | "run">): void {
+        const draft = draftPlain(run?.latest ?? "") || draftPlain(made[index]?.text ?? "");
+        const request = [asking, run?.refine ?? "", asked].find((item) => item.trim() !== "") ?? "";
+        lost.value = draft !== "" ? {text: draft, kind: "draft"} : request !== "" ? {text: request, kind: "request"} : null;
+    }
     const follow = (editor: Editor | null): void => {
         if (editor === watched) return;
         watched?.off("transaction", onTransaction);
@@ -172,8 +194,9 @@ export function createInlineAiSession(options: {
         const editor = options.editor();
         if (service === null || editor === null || !editor.isEditable) return false;
         clear(true);
-        if (!openInlineDraft(editor, {kind: request.task === "rewrite" ? "rewrite" : "insert", labels: options.labels()})) return false;
+        if (!openInlineDraft(editor, {kind: request.task === "rewrite" ? "rewrite" : "insert", labels: options.labels(), onBlocked: options.onBlocked})) return false;
         forgetApplied();
+        lost.value = null;
         phase.value = "prompt";
         task.value = request.task;
         beat.value = request.beat ?? null;
@@ -372,9 +395,13 @@ export function createInlineAiSession(options: {
         const item = parked.get(key);
         if (item === undefined || editor === null || phase.value !== "idle") return "none";
         const found = findInlineDraftPlace(editor.state.doc, item.place);
-        if (found === null || !openInlineDraft(editor, {kind: item.place.kind, at: found, labels: options.labels()})) return "lost";
+        if (found === null || !openInlineDraft(editor, {kind: item.place.kind, at: found, labels: options.labels(), onBlocked: options.onBlocked})) {
+            lose(item);
+            return "lost";
+        }
         parked.delete(key);
         forgetApplied();
+        lost.value = null;
         task.value = item.task;
         beat.value = item.beat;
         instruction.value = item.instruction;
@@ -407,7 +434,9 @@ export function createInlineAiSession(options: {
         const editor = options.editor();
         if (editor === null || phase.value !== "review") return false;
         const done = task.value;
+        applying = true;
         const wrote = applyInlineDraft(editor);
+        applying = false;
         if (!wrote) return false;
         // 草稿随写入收掉，事务监听已经回到 `idle`。
         applied.value = done;
@@ -451,6 +480,10 @@ export function createInlineAiSession(options: {
         accept,
         undo,
         dismissUndo: forgetApplied,
+        lost,
+        dismissLost: (): void => {
+            lost.value = null;
+        },
         /** 指针停在撤回条上时不收，移开后重新计时。 */
         holdUndo: (hold: boolean): void => {
             if (applied.value === null) return;

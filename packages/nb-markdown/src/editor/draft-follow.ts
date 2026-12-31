@@ -45,3 +45,56 @@ export function followDraft(original: string, draft: string): DraftFollow {
         return {at, shown: draft.length - held, fresh: draft.slice(read, draft.length - held)};
     }
 }
+
+/** 跳过一截原文以后连着这么多个字相同，就算跳得远也不是巧合。 */
+const SURE = 8;
+
+/** 与 `text` 从头起一样的有几个字。 */
+function sameRun(text: string, other: string): number {
+    let length = 0;
+    while (length < text.length && length < other.length && text[length] === other[length]) length += 1;
+    return length;
+}
+
+export interface DraftCut {
+    /** 稿里留下前多少个字。 */
+    readonly read: number;
+    /** 后面接上原文从第几个字起的部分。 */
+    readonly at: number;
+}
+
+/**
+ * 停在半截的稿接回原文：`draft.slice(0, read) + original.slice(at)`，不把几个字写两遍，也不丢没写到的原文。
+ *
+ * 稿的末尾几个字可能已经走回原文上，只是没写够、还认不准。离得近（跳过的原文不比新写的长）就从那里接；离得远时去掉稿里这几个字，原文里
+ * 本来就有它们，跳过去反而丢掉中间一大截。
+ */
+export function cutDraft(original: string, draft: string): DraftCut {
+    let at = 0;
+    let read = 0;
+    for (;;) {
+        const same = sameRun(draft.slice(read), original.slice(at));
+        read += same;
+        at += same;
+        if (read === draft.length) return {read, at};
+        const ahead = original.slice(at, at + WINDOW);
+        const near = (found: number, start: number, run: number): boolean => run >= SURE || found <= start - read + run;
+        let next: DraftCut | null = null;
+        for (let start = read; next === null && start + REJOIN <= draft.length; start += 1) {
+            const found = ahead.indexOf(draft.slice(start, start + REJOIN));
+            if (found >= 0 && near(found, start, sameRun(draft.slice(start), ahead.slice(found)))) next = {read: start, at: at + found};
+        }
+        if (next !== null) {
+            ({read, at} = next);
+            continue;
+        }
+        for (let start = read; start < draft.length; start += 1) {
+            const size = draft.length - start;
+            const found = ahead.indexOf(draft.slice(start));
+            if (found < 0 || /[\uDC00-\uDFFF]/u.test(draft[start]!)) continue;
+            // 只有一两个字相同时多半是巧合，紧挨着才算。
+            return (size < REJOIN - 1 ? found <= size : near(found, start, size)) ? {read: draft.length, at: at + found + size} : {read: start, at};
+        }
+        return {read: draft.length, at};
+    }
+}

@@ -87,6 +87,14 @@
             "review": "A rewrite is waiting for you",
             "back": "Go back"
         },
+        "lost": {
+            "draft": "This passage changed elsewhere, so the rewrite no longer fits",
+            "request": "This passage changed elsewhere, so your request was closed",
+            "copyDraft": "Copy rewrite",
+            "copyRequest": "Copy request",
+            "copied": "Copied",
+            "failed": "Could not copy, try again"
+        },
         "settings": "Open settings",
         "continueRegion": "Continue writing",
         "continueNext": "Write the next passage",

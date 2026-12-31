@@ -215,7 +215,20 @@ function hiddenBelow(bottom: number): number {
     if (placed === null || scroller === null || away.value) return 0;
     return scrollForCaret(bottom - scroller.getBoundingClientRect().top, placed.area, side.value, placed.height);
 }
-defineExpose({reveal, hiddenBelow});
+/** 示意多久。 */
+const NUDGE_MS = 420;
+const nudged = ref(false);
+let nudging: ReturnType<typeof setTimeout> | null = null;
+/** 作者往正在改的原文里打字，打不进去：框朝那一段让一下、描边亮一下，说明这里在等着定。滚开了就先滚回来。接着打字时亮着，不一下一下地重来。 */
+function nudge(): void {
+    reveal();
+    nudged.value = true;
+    if (nudging !== null) clearTimeout(nudging);
+    nudging = setTimeout(() => {
+        nudged.value = false;
+    }, NUDGE_MS);
+}
+defineExpose({reveal, hiddenBelow, nudge});
 
 watch(() => [props.mode, props.face, props.opened] as const, ([mode, , opened], before) => {
     if (mode === null) {
@@ -252,6 +265,7 @@ watch([menuLayer, cardLayer, () => props.scroller, () => props.editor], ([menu, 
     for (const element of [menu, card, scroller, editor?.view.dom]) if (element != null) observer?.observe(element);
 }, {flush: "post"});
 onBeforeUnmount(() => {
+    if (nudging !== null) clearTimeout(nudging);
     cancelMorph();
     observer?.disconnect();
 });
@@ -267,7 +281,7 @@ function onMousedown(event: MouseEvent): void {
 <template>
     <div ref="clip" class="markdown-float-clip">
         <Transition name="markdown-float">
-            <div v-if="props.mode !== null" ref="frame" class="markdown-float" :data-mode="props.mode" :data-side="side" :data-away="props.mode === 'card' && away ? '' : undefined" data-markdown-float @mousedown="onMousedown" @input="reveal">
+            <div v-if="props.mode !== null" ref="frame" class="markdown-float" :data-mode="props.mode" :data-side="side" :data-away="props.mode === 'card' && away ? '' : undefined" :data-nudged="nudged ? '' : undefined" data-markdown-float @mousedown="onMousedown" @input="reveal">
                 <Transition name="markdown-float-layer">
                     <div v-if="props.mode === 'menu'" key="menu" ref="menuLayer" class="markdown-float__menu">
                         <slot name="menu" :room="room" />
@@ -324,6 +338,22 @@ function onMousedown(event: MouseEvent): void {
 
 .markdown-float[data-mode="card"]:has(textarea:focus) {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 46%, var(--border-strong)), var(--shadow-float);
+}
+
+/* 减弱动效时动画时长是零，只剩描边亮着。 */
+.markdown-float[data-mode="card"][data-nudged] {
+    animation: markdown-float-nudge var(--motion-enter) var(--ease-layout);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 62%, transparent), var(--shadow-float);
+}
+
+.markdown-float[data-side="above"] {
+    --markdown-float-nudge: 4px;
+}
+
+@keyframes markdown-float-nudge {
+    40% {
+        transform: translateY(var(--markdown-float-nudge, -4px));
+    }
 }
 
 /* 菜单与改写框互换、换一张界面：同一块东西从此刻的样子变过去，中途再换从半路接着走。 */

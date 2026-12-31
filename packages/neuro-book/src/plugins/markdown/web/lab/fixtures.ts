@@ -10,6 +10,7 @@ import type MarkdownAiAway from "nbook/plugins/markdown/web/components/menus/inl
 import type MarkdownAiBar from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBar.vue";
 import type MarkdownAiContinue from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue";
 import type MarkdownAiFailure from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiFailure.vue";
+import type MarkdownAiLost from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiLost.vue";
 import type MarkdownAiPrompt from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue";
 import type MarkdownAiReview from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue";
 import type MarkdownAiSafety from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiSafety.vue";
@@ -141,6 +142,15 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面", input: {props: {phase: "prompt"}}},
         ],
         load: async () => withText(createSubjectFixture<typeof MarkdownAiAway>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiAway.vue")).default, {events: ["back"]})),
+    }),
+    defineLabFixture<typeof MarkdownAiLost>({
+        component: "MarkdownAiLost",
+        scenes: [
+            {id: "draft", label: "改稿放不回去", input: {props: {lost: {text: "他慌忙掏出一叠钱。", kind: "draft"}}}},
+            {id: "request", label: "只有要求", input: {props: {lost: {text: "更笨拙一点", kind: "request"}}}},
+            {id: "english", label: "英文界面", input: {props: {lost: {text: "He fumbled for the cash.", kind: "draft"}}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiLost>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiLost.vue")).default, {events: ["close"]})),
     }),
     defineLabFixture<typeof MarkdownAiContinue>({
         component: "MarkdownAiContinue",

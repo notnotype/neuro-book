@@ -15,6 +15,7 @@ import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./entries";
 import type {InlineAiAction} from "./entries";
 import MarkdownAiAway from "./MarkdownAiAway.vue";
 import MarkdownAiBar from "./MarkdownAiBar.vue";
+import MarkdownAiLost from "./MarkdownAiLost.vue";
 import MarkdownAiPrompt from "./MarkdownAiPrompt.vue";
 import MarkdownAiReview from "./MarkdownAiReview.vue";
 import MarkdownAiUndo from "./MarkdownAiUndo.vue";
@@ -56,8 +57,9 @@ const session = createInlineAiSession({
     service: props.service,
     chapter: toRef(props, "chapter"),
     labels: () => ({keepOriginal: text("ai.hunkReject"), takeChange: text("ai.hunkAccept")}),
+    onBlocked: () => float.value?.nudge(),
 });
-const {phase, task, beat, instruction, refinement, asking, failure, tooLong, view, applied, current, opened, resumed, version, versions} = session;
+const {phase, task, beat, instruction, refinement, asking, failure, tooLong, view, applied, lost, current, opened, resumed, version, versions} = session;
 /** 改写框里的预设清单开着没有。 */
 const presetsOpen = ref(false);
 
@@ -95,7 +97,7 @@ watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanu
         else if (event.key === "Escape" && !event.isComposing) {
             event.preventDefault();
             event.stopPropagation();
-            if (phase.value === "streaming") session.stop();
+            if (phase.value === "streaming" && !away.value) session.stop();
             else toCard();
         }
     };
@@ -156,15 +158,20 @@ function park(): void {
     keeping = false;
 }
 // 换文档：控件换编辑状态之前已经调过 `park`；只是藏起来时没有，在这里补。变只读、改成纯手搓：这一次作废。
+// 切去别的视图时控件藏起来，绑定与“能不能用”在同一轮更新里先后没了：等属性都换完再看（`pre`），按离开之前能不能用来定存不存。
 watch(() => [props.binding, props.enabled] as const, ([binding], [before, enabled]) => {
     if (binding !== before && enabled) park();
     session.close();
     session.dismissUndo();
-}, {flush: "sync"});
+}, {flush: "pre"});
+/** 作废的那一份是哪份文档的：换到别的文档就收掉那一条，切去别的视图再回来还在。 */
+let lostAt = props.address;
 // 等这一轮的属性都换完再接：编辑器、滚动容器与绑定不是同时到的。
 watch(() => [props.binding, props.address, props.enabled, props.editor, props.scroller] as const, ([binding, address, enabled, editor, scroller]) => {
     if (binding === null || address === null || !enabled || editor === null || scroller === null) return;
-    if (session.resume(address) === "lost") props.menus.notify("inlineDraftLost");
+    if (address !== lostAt) session.dismissLost();
+    lostAt = address;
+    session.resume(address);
 }, {flush: "post", immediate: true});
 onBeforeUnmount(() => session.close());
 
@@ -250,6 +257,13 @@ function toCompanion(): void {
 function openSettings(reason: InlineFailure): void {
     props.menus.execute(OPEN_SETTINGS_COMMAND, {section: reason === "unconfigured" ? ROLES_SECTION : PROVIDERS_SECTION});
 }
+/** 框随那一段滚出视野、藏着时，焦点还在里面：看不见的时候不收下、不丢掉，这一下只滚回去。 */
+function onHiddenKeydown(event: KeyboardEvent): void {
+    if (!away.value || event.isComposing || !(event.key === "Enter" || event.key === "Escape" || (event.key === " " && event.target instanceof HTMLButtonElement))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    toCard();
+}
 /** 改写框里的按键：Esc 退一步（正在写时停下，否则不要了），再按一次 Ctrl+J 回到输入框，不让浏览器拿它去开下载记录。 */
 function onCardKeydown(event: KeyboardEvent): void {
     if (event.isComposing) return;
@@ -301,7 +315,7 @@ defineExpose({
     <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :face="face" :opened="opened" @reveal="onReveal" @away="(now) => { away = now; }">
         <template #menu="{room}"><slot name="menu" :room="room" /></template>
         <template #card>
-            <div class="markdown-inline-ai__card" @keydown="onCardKeydown">
+            <div class="markdown-inline-ai__card" @keydown.capture="onHiddenKeydown" @keydown="onCardKeydown">
                 <MarkdownAiPrompt
                     v-if="phase === 'prompt'"
                     ref="promptCard"
@@ -350,6 +364,9 @@ defineExpose({
     <Transition name="markdown-inline-ai-float">
         <div v-if="applied !== null" class="markdown-inline-ai__undo">
             <MarkdownAiUndo :kind="applied === 'rewrite' ? 'rewrite' : 'insert'" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @close="session.dismissUndo()" @hold="session.holdUndo" />
+        </div>
+        <div v-else-if="lost !== null" class="markdown-inline-ai__undo">
+            <MarkdownAiLost :lost="lost" @close="session.dismissLost()" />
         </div>
         <div v-else-if="away && phase !== 'idle'" class="markdown-inline-ai__undo">
             <MarkdownAiAway :phase="phase" @back="toCard" />

@@ -4,6 +4,7 @@ import {TextSelection} from "@tiptap/pm/state";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {codecFor, defaultMarkdownLanguage} from "../language";
+import type {SourceMap} from "../language";
 import {applyInlineDraft, closeInlineDraft, decideInlineDraft, findInlineDraftPlace, inlineDraft, inlineDraftPlace, inlineDraftSource, MarkdownInlineDraft, openInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
 
 const editors: Editor[] = [];
@@ -12,6 +13,8 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 const language = defaultMarkdownLanguage();
+/** 读进来时每一块原来的写法：存盘时没动过的块照抄。 */
+const maps = new WeakMap<Editor, SourceMap>();
 
 function open(markdown: string): Editor {
     const element = document.createElement("div");
@@ -19,7 +22,9 @@ function open(markdown: string): Editor {
     const editor = new Editor({element, extensions: [...language.extensions, MarkdownInlineDraft]});
     editors.push(editor);
     // 建好时的内容不进历史：撤销到底就是这份原文。
-    editor.view.dispatch(editor.state.tr.replaceWith(0, editor.state.doc.content.size, codecFor(editor.schema, language).read(markdown).doc.content).setMeta("addToHistory", false));
+    const {doc, map} = codecFor(editor.schema, language).read(markdown);
+    maps.set(editor, map);
+    editor.view.dispatch(editor.state.tr.replaceWith(0, editor.state.doc.content.size, doc.content).setMeta("addToHistory", false));
     return editor;
 }
 /** 交给宿主画的新稿，一段一行，心声用 `*` 包着。 */
@@ -44,6 +49,8 @@ const paragraphs = (editor: Editor): string[] => {
     });
     return out;
 };
+/** 存盘时写进文件的全文。 */
+const file = (editor: Editor): string => codecFor(editor.schema, language).write(editor.state.doc, maps.get(editor)!).text;
 const select = (editor: Editor, text: string, end = text): void => {
     let from = -1;
     let to = -1;
@@ -193,7 +200,23 @@ describe("改写选中的一段", () => {
         select(editor, "他才停了半拍，便上前。“包起来。”他语气平板。");
         openInlineDraft(editor);
         reviewInlineDraft(editor, "他才停了半拍，便上前。“包起来。”他低头看语气", {cut: true});
-        expect(page(editor)[1]).toBe("他才停了半拍，便上前。“包起来。”他+低头看语气+语气平板。");
+        expect(page(editor)[1]).toBe("他才停了半拍，便上前。“包起来。”他+低头看+语气平板。");
+        applyInlineDraft(editor);
+        expect(paragraphs(editor)[1]).toBe("他才停了半拍，便上前。“包起来。”他低头看语气平板。");
+    });
+
+    it("拆段就在原处断开、并段在前一段末尾有一处记号；不要的改动保留原文", () => {
+        const editor = open("雨檐很窄，谁也没动。\n\n门关上了。\n\n灯灭了。\n");
+        editor.commands.selectAll();
+        openInlineDraft(editor, {kind: "rewrite"});
+        reviewInlineDraft(editor, "雨檐很窄，\n谁也没动。\n门关上了。灯灭了。");
+        const [first] = editor.view.dom.querySelectorAll("p");
+        expect(first!.querySelectorAll("ins .nb-inline-draft-break")).toHaveLength(1);
+        expect(editor.view.dom.querySelectorAll("del .nb-inline-draft-return")).toHaveLength(1);
+        expect(inlineDraft(editor.state)!.hunks).toHaveLength(2);
+        decideInlineDraft(editor, 0, false);
+        applyInlineDraft(editor);
+        expect(paragraphs(editor)).toEqual(["雨檐很窄，谁也没动。", "门关上了。灯灭了。"]);
     });
 
     it("稿与原文一字不差时没有可收的", () => {
@@ -201,6 +224,107 @@ describe("改写选中的一段", () => {
         select(editor, "他走过去。");
         openInlineDraft(editor);
         expect(reviewInlineDraft(editor, "他走过去。")).toBe(false);
+    });
+});
+
+/** 选中 `from` 到 `to`（不给就是整篇），按 `draft` 改完全部收下，返回写进文件的样子；顺便核对撤销一步退回原样。 */
+function rewritten(markdown: string, draft: string, options: {readonly from?: string; readonly to?: string; readonly cut?: boolean} = {}): string {
+    const editor = open(markdown);
+    if (options.from === undefined) editor.commands.selectAll();
+    else select(editor, options.from, options.to);
+    expect(openInlineDraft(editor, {kind: "rewrite"})).toBe(true);
+    reviewInlineDraft(editor, draft, {cut: options.cut === true});
+    expect(applyInlineDraft(editor)).toBe(true);
+    const out = file(editor);
+    editor.commands.undo();
+    expect(file(editor)).toBe(file(open(markdown)));
+    return out;
+}
+
+describe("写进文件的全文", () => {
+    it("一段拆成两段、三段：没改到的注音、批注、加粗、心声一个不少", () => {
+        const marked = `雨檐很窄，<ruby text="shuí">谁</ruby>也没动。<comment body="慢一点">半天没动</comment>的人，**夏天**，*别看我*。\n`;
+        expect(rewritten(marked, "雨檐很窄，谁也没动。\n半天没动的人，夏天，别看我。")).toBe(`雨檐很窄，<ruby text="shuí">谁</ruby>也没动。\n\n<comment body="慢一点">半天没动</comment>的人，**夏天**，*别看我*。\n`);
+        expect(rewritten(marked, "雨檐很窄，\n谁也没动。半天没动的人，\n夏天，别看我。")).toBe(`雨檐很窄，\n\n<ruby text="shuí">谁</ruby>也没动。<comment body="慢一点">半天没动</comment>的人，\n\n**夏天**，*别看我*。\n`);
+    });
+
+    it("拆在每一个字后面、再从那里并回来：每个字的格式都不变", () => {
+        const marked = `雨檐很窄，<ruby text="shuí">谁</ruby>也没动。<comment body="慢一点">半天**没动**</comment>的人，**夏天**，*别看我*。\n`;
+        /** 每个字与它身上的标记，不分段。 */
+        const chars = (editor: Editor): string[] => {
+            const out: string[] = [];
+            editor.state.doc.descendants((node) => {
+                if (node.isText) for (const char of node.text!) out.push([char, ...node.marks.map((mark) => mark.type.name).sort()].join(" "));
+            });
+            return out;
+        };
+        const whole = chars(open(marked));
+        const text = paragraphs(open(marked))[0]!;
+        for (let at = 1; at < text.length; at += 1) {
+            const editor = open(marked);
+            for (const draft of [`${text.slice(0, at)}\n${text.slice(at)}`, text]) {
+                editor.commands.selectAll();
+                openInlineDraft(editor, {kind: "rewrite"});
+                reviewInlineDraft(editor, draft);
+                applyInlineDraft(editor);
+                expect(paragraphs(editor)).toEqual(draft.split("\n"));
+                expect(chars(editor)).toEqual(whole);
+            }
+        }
+    });
+
+    it("拆在注音、批注、加粗的正中间：两边都还带着，读音各拿各的", () => {
+        expect(rewritten(`看，<ruby text="xīng xiá">星瑕</ruby>来了。\n`, "看，星\n瑕来了。")).toBe(`看，<ruby text="xīng">星</ruby>\n\n<ruby text="xiá">瑕</ruby>来了。\n`);
+        // 读音数不出哪个字是哪个：两边都留着整段，由作者改。
+        expect(rewritten(`看，<ruby text="xīngxiá">星瑕</ruby>来了。\n`, "看，星\n瑕来了。")).toBe(`看，<ruby text="xīngxiá">星</ruby>\n\n<ruby text="xīngxiá">瑕</ruby>来了。\n`);
+        expect(rewritten("他说**夏天来了**。\n", "他说夏天\n来了。")).toBe("他说**夏天**\n\n**来了**。\n");
+        const split = open(`他<comment body="慢一点">半天没动</comment>。\n`);
+        split.commands.setTextSelection(1 + "他半天".length);
+        split.commands.splitBlock();
+        // 与作者自己在那里按回车写出来的一样。
+        expect(rewritten(`他<comment body="慢一点">半天没动</comment>。\n`, "他半天\n没动。")).toBe(file(split));
+        expect(file(split).match(/慢一点/gu)?.length).toBeGreaterThan(0);
+    });
+
+    it("几段并成一段：两边的格式都在，段落只少一个分界", () => {
+        expect(rewritten(`雨檐很窄，**谁**也没动。\n\n<ruby text="xīng xiá">星瑕</ruby>先开口。\n\n门关上了。\n`, "雨檐很窄，谁也没动。星瑕先开口。\n门关上了。")).toBe(`雨檐很窄，**谁**也没动。<ruby text="xīng xiá">星瑕</ruby>先开口。\n\n门关上了。\n`);
+        expect(rewritten("一*甲*。\n\n二**乙**。\n\n三丙。\n", "一甲。二乙。三丙。")).toBe("一*甲*。二**乙**。三丙。\n");
+    });
+
+    it("拆段的同时改了旁边的字：画成划掉又重写的那一两个字，格式也还在", () => {
+        expect(rewritten(`两个人**站着**，<ruby text="shuí">谁</ruby>也没动。\n`, "两个人并肩站着。\n谁也没动。")).toBe(`两个人并肩**站着**。\n\n<ruby text="shuí">谁</ruby>也没动。\n`);
+        // 注音的字整个换掉了：原来的读音不留给新字。
+        expect(rewritten(`看，<ruby text="shuí">谁</ruby>来了。\n`, "看，她来了。")).toBe("看，她来了。\n");
+    });
+
+    it("只选一段的中间也能拆，没选中的字跟在后面；标题、引用、列表里拆出来的还在原来的容器里", () => {
+        expect(rewritten("雨停了。他推开门，外面还黑着。\n", "他推开门。\n没有人，", {from: "他推开门，"})).toBe("雨停了。他推开门。\n\n没有人，外面还黑着。\n");
+        expect(rewritten("> 雨停了，门开着。\n", "雨停了，\n门开着。")).toBe("> 雨停了，\n>\n> 门开着。\n");
+        expect(rewritten("## 雨停了，门开着\n", "雨停了，\n门开着")).toBe("## 雨停了，\n\n门开着\n");
+    });
+
+    it("星号读成强调和加粗，不留在字里；原来就是心声的不再套一层；作者自己的星号照样在", () => {
+        expect(rewritten("他想，*她在等我先开口。*\n", "他想，*她在等我开口。*")).toBe("他想，*她在等我开口。*\n");
+        expect(rewritten("他想，她在等。门开了。\n", "他想，*她在等我。***门**开了。")).toBe("他想，*她在等我。***门**开了。\n");
+        expect(rewritten("别看我。他想。\n", "*别看我。*他想。")).toBe("*别看我。*他想。\n");
+        const literal = "纸上写着\\*保密\\*两个字，他没动。\n";
+        expect(rewritten(literal, "纸上写着*保密*两个字，他没有动。")).toBe("纸上写着\\*保密*两个字，他没有动。\n");
+        expect(rewritten(literal, "纸上写着*保密*两个字，*他没有动。*")).toBe("纸上写着\\*保密\\*两个字，*他没有动。*\n");
+    });
+
+    it("稿停在原文的任意一个字上：收下以后这个字后面接着原文，不重也不漏", () => {
+        const original = "星瑾没去碰那张卡。她看着蛋糕上的字，看了很久。";
+        const draft = "星瑾没去碰那张卡，指尖在桌沿上停了一下。她看着蛋糕上的字，看了很久。";
+        const fresh = "，指尖在桌沿上停了一下";
+        for (let length = 9 + fresh.length; length < draft.length; length += 1) {
+            expect(rewritten(`雨停了。\n\n${original}\n`, draft.slice(0, length), {from: original, cut: true})).toBe(`雨停了。\n\n${draft}\n`);
+        }
+        // 报告里的那一处：停在“。她”。
+        expect(rewritten(`${original}\n`, "星瑾没去碰那张卡，指尖在桌沿上停了一下。她", {cut: true})).toBe(`${draft}\n`);
+    });
+
+    it("图片夹在改动里：没被改掉的图还在", () => {
+        expect(rewritten("他看![图](a.png)了。\n", `她看了看${"\uFFFC"}了一眼。`)).toContain("![图](a.png)");
     });
 });
 
@@ -217,6 +341,18 @@ describe("草稿开着时改正文", () => {
         expect(page(editor)[1]).toContain("+垂眼核对钞票+-语气平板-");
         applyInlineDraft(editor);
         expect(paragraphs(editor)).toEqual(["雨停了又下。", DRAFT, "门关上了。"]);
+    });
+
+    it("打不进去的时候说一声；别处打字、程序重载不说", () => {
+        const editor = open(STORY);
+        let blocked = 0;
+        select(editor, "语气平板");
+        openInlineDraft(editor, {onBlocked: () => void (blocked += 1)});
+        type(editor, "坏");
+        expect(blocked).toBe(1);
+        cursorAfter(editor, "雨停了");
+        type(editor, "又下");
+        expect(blocked).toBe(1);
     });
 
     it("程序换掉了那段原文（外部修改重载）：草稿作废，换的内容留下", () => {

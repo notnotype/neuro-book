@@ -87,6 +87,14 @@
             "review": "有一处改稿还没定",
             "back": "回去看"
         },
+        "lost": {
+            "draft": "这一段在别处改过，改稿放不回去了",
+            "request": "这一段在别处改过，没写完的要求收起来了",
+            "copyDraft": "复制改稿",
+            "copyRequest": "复制要求",
+            "copied": "已复制",
+            "failed": "没能复制，再试一次"
+        },
         "settings": "去设置",
         "continueRegion": "继续写",
         "continueNext": "续写下一段",
