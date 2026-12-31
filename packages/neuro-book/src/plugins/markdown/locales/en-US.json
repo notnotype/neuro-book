@@ -51,7 +51,7 @@
             }
         },
         "handoff": "Hand to companion",
-        "placeholder": "How should this change? Enter to write",
+        "placeholder": "What should change? Enter to write; select more to add it",
         "placeholderInsert": "What happens next? Enter to write",
         "placeholderBeat": "Anything to add for this beat? Enter to write",
         "generate": "Write",
@@ -93,7 +93,9 @@
             "copyDraft": "Copy rewrite",
             "copyRequest": "Copy request",
             "copied": "Copied",
-            "failed": "Could not copy, try again"
+            "failed": "Could not copy, try again",
+            "draftAt": "Place {{numbers}} changed elsewhere, so its rewrite no longer fits",
+            "placeAt": "Place {{numbers}} changed elsewhere, so it was dropped"
         },
         "settings": "Open settings",
         "continueRegion": "Continue writing",
@@ -135,7 +137,25 @@
         "byPlan": "Following the chapter plan",
         "byPlanInsert": "Continuing the text",
         "refineLabel": "Further changes",
-        "showPlain": "Clean"
+        "showPlain": "Clean",
+        "placeholderMany": "How should these change? Enter to write",
+        "missing": "This place was not written",
+        "writeMissing": "Write it",
+        "appliedMany": "{{count}} places accepted",
+        "appliedSome": "{{count}} accepted, {{dropped}} discarded",
+        "dropped": "All changes discarded",
+        "restore": "Bring back",
+        "places": {
+            "label": "Circled places",
+            "add": "Change together",
+            "go": "Place {{number}}: {{quote}}",
+            "drop": "Remove this place",
+            "left": "{{count}} left",
+            "next": "Next place",
+            "acceptAll": "Accept all",
+            "rejectAll": "Revert all",
+            "full": "Circle at most {{count}} places at a time"
+        }
     },
     "measure": {
         "label": "Characters per line",

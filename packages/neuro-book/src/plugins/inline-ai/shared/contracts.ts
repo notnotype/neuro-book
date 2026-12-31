@@ -19,28 +19,38 @@ export type {AiAssist};
 
 export const INLINE_AI_PLUGIN = "nbook.inline-ai";
 
-/** 一次最多改这么多字：再长就该交给写作助手，逐字对照也看不过来。 */
+/** 一次最多改这么多字，几处一起改时合起来算：再长就该交给写作助手，逐字对照也看不过来。 */
 export const INLINE_SELECTION_MAX = 4000;
 /** 带给模型的前文与后文各多少字。 */
 export const INLINE_BEFORE_CHARS = 3000;
 export const INLINE_AFTER_CHARS = 800;
+/** 一次最多圈这么多处；两处之间最多带多少字，再长去掉中间。 */
+export const INLINE_PLACES_MAX = 10;
+export const INLINE_BETWEEN_CHARS = 600;
 export const INLINE_INSTRUCTION_MAX = 1000;
 
 const NOTES = {maxItems: 40};
+const PlaceSchema = Type.Object({
+    /** 要改的原文；写新稿时为空。 */
+    selection: Type.String({maxLength: INLINE_SELECTION_MAX}),
+    /** 第一处是它前面的正文；后面的各处是与上一处之间的正文。 */
+    before: Type.String({maxLength: INLINE_BEFORE_CHARS}),
+}, {additionalProperties: false});
 const InlineRequestSchema = Type.Object({
-    /** `rewrite` 改写 `selection`；`continue` 接在 `before` 后面写一段；`beat` 按 `beat` 这一拍写。 */
+    /** `rewrite` 改写各处的 `selection`；`continue` 接在 `before` 后面写一段；`beat` 按 `beat` 这一拍写。 */
     task: Type.Union([Type.Literal("rewrite"), Type.Literal("continue"), Type.Literal("beat")]),
     /** 作者写的要求；可以为空。 */
     instruction: Type.String({maxLength: INLINE_INSTRUCTION_MAX}),
-    selection: Type.String({maxLength: INLINE_SELECTION_MAX}),
-    before: Type.String({maxLength: INLINE_BEFORE_CHARS}),
+    /** 一句要求管的几处，按正文里的先后。写新稿、换一版与接着改时只有一处。 */
+    places: Type.Array(PlaceSchema, {minItems: 1, maxItems: INLINE_PLACES_MAX}),
+    /** 最后一处后面的正文。 */
     after: Type.String({maxLength: INLINE_AFTER_CHARS}),
     beat: Type.String({maxLength: 1000}),
     /** 本章参考：这一章的拍、在场人物各知道什么、伏笔。没有的是空数组。 */
     beats: Type.Array(Type.String({maxLength: 400}), NOTES),
     knowing: Type.Array(Type.String({maxLength: 400}), NOTES),
     foreshadows: Type.Array(Type.String({maxLength: 400}), NOTES),
-    /** 上一版；第一次写时为空。 */
+    /** 这一处的上一版；第一次写、几处一起写时为空。 */
     previous: Type.String({maxLength: INLINE_SELECTION_MAX * 3}),
     /** 为真是在上一版上按 `instruction` 接着改（“继续微调”），为假是照原来的要求另写一版。 */
     refine: Type.Boolean(),
@@ -57,8 +67,8 @@ const FailureSchema = Type.Union([Type.Literal("unconfigured"), Type.Literal("au
 export type InlineFailure = Static<typeof FailureSchema>;
 
 const InlineResultSchema = Type.Union([
-    /** `cut`：撞上输出上限，文字停在半截。 */
-    Type.Object({outcome: Type.Literal("text"), text: Type.String(), cut: Type.Boolean()}, {additionalProperties: false}),
+    /** 与请求里的几处一一对应；模型漏掉的那一处为 null。`cut`：撞上输出上限，这一处的文字停在半截。 */
+    Type.Object({outcome: Type.Literal("text"), texts: Type.Array(Type.Union([Type.Object({text: Type.String(), cut: Type.Boolean()}, {additionalProperties: false}), Type.Null()]))}, {additionalProperties: false}),
     Type.Object({outcome: Type.Literal("failed"), reason: FailureSchema}, {additionalProperties: false}),
     Type.Object({outcome: Type.Literal("aborted")}, {additionalProperties: false}),
 ]);
@@ -69,16 +79,16 @@ const GenerationId = Type.String({pattern: "^[A-Za-z0-9-]{8,64}$"});
 
 export const inlineAiContract = defineRemoteService({
     id: "nbook.inline-ai/writer",
-    version: 1,
+    version: 2,
     provider: "server",
     callers: ["browser"],
     methods: {
-        /** 写一次。返回的 `text` 是完整的稿，事件只是边写边看；断线重连后事件可能缺一截，以返回的为准。取消经调用的 `signal`。 */
+        /** 写一次，几处合成一次请求。返回的是完整的稿，事件只是边写边看；断线重连后事件可能缺一截，以返回的为准。取消经调用的 `signal`。 */
         generate: {input: Type.Object({id: GenerationId, request: InlineRequestSchema}, {additionalProperties: false}), output: InlineResultSchema, effect: "write"},
     },
     events: {
-        /** 新来的一截；`at` 是它在全文里从第几个字符开始，对不上的（漏过一截）丢掉。 */
-        delta: {filter: Type.Object({id: GenerationId}, {additionalProperties: false}), payload: Type.Object({id: GenerationId, at: Type.Integer({minimum: 0}), text: Type.String()}, {additionalProperties: false})},
+        /** 新来的一截；`place` 是第几处（从 0 起），`at` 是它在那一处的稿里从第几个字符开始，对不上的（漏过一截）丢掉。 */
+        delta: {filter: Type.Object({id: GenerationId}, {additionalProperties: false}), payload: Type.Object({id: GenerationId, place: Type.Integer({minimum: 0, maximum: INLINE_PLACES_MAX - 1}), at: Type.Integer({minimum: 0}), text: Type.String()}, {additionalProperties: false})},
     },
 });
 
@@ -131,8 +141,8 @@ export interface InlineAiService {
     readonly history: Readonly<Ref<HistoryRevert | null>>;
     /** 历史插件把撤回登记进来，返回撤下它的函数。 */
     registerHistory(history: HistoryRevert): () => void;
-    /** 写一次；`onText` 收到此刻为止的全文。连不上服务端时算 `network`。 */
-    generate(request: InlineRequest, options: {readonly signal: AbortSignal; readonly onText: (text: string) => void}): Promise<InlineResult>;
+    /** 写一次；`onText` 收到第几处（从 0 起）与它此刻为止的全文。连不上服务端时算 `network`。 */
+    generate(request: InlineRequest, options: {readonly signal: AbortSignal; readonly onText: (place: number, text: string) => void}): Promise<InlineResult>;
 }
 
 export const inlineAiKey: ServiceKey<InlineAiService> = defineServiceKey<InlineAiService>("nbook.inline-ai/inline-ai");

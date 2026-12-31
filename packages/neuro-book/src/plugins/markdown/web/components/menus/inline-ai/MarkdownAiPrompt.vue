@@ -4,7 +4,7 @@ import {Button, IconButton, Textarea} from "@notnotype/nb-ui/components";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 import {computed, nextTick, onMounted, ref, useTemplateRef, watch} from "vue";
 
-import {INLINE_INSTRUCTION_MAX, INLINE_SELECTION_MAX} from "nbook/plugins/inline-ai/shared/contracts";
+import {INLINE_INSTRUCTION_MAX, INLINE_PLACES_MAX, INLINE_SELECTION_MAX} from "nbook/plugins/inline-ai/shared/contracts";
 import type {InlineFailure} from "nbook/plugins/inline-ai/shared/contracts";
 import {usePluginText} from "nbook/shared/use-plugin-text";
 
@@ -19,6 +19,10 @@ const props = defineProps<{
     /** 按拍写时那一拍的说法，画在输入框上面一行。 */
     beat: string | null;
     failure: InlineFailure | null;
+    /** 圈了几处；一句话管它们全部。 */
+    places: number;
+    /** 又想圈一处，但已经圈满了。 */
+    full: boolean;
     /** 选中的文字超过一次能改的字数。 */
     tooLong: boolean;
     /** 换文档回来时接上的：不抢焦点。 */
@@ -35,7 +39,7 @@ const presetsOpen = defineModel<boolean>("presetsOpen", {default: false});
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 const rewriting = computed(() => props.task === "rewrite");
-const placeholder = computed(() => text(rewriting.value ? "ai.placeholder" : props.task === "beat" ? "ai.placeholderBeat" : "ai.placeholderInsert"));
+const placeholder = computed(() => text(rewriting.value ? (props.places > 1 ? "ai.placeholderMany" : "ai.placeholder") : props.task === "beat" ? "ai.placeholderBeat" : "ai.placeholderInsert"));
 /** 清单里此刻指着的一条：键盘上下换、回车用。 */
 const active = ref(0);
 
@@ -148,6 +152,7 @@ function move(by: number): void {
             </button>
         </div>
         <MarkdownAiFailure v-if="props.failure !== null" :failure="props.failure" @settings="emit('settings', props.failure)" />
+        <p v-else-if="props.full" class="markdown-ai-prompt__note" role="alert"><span class="i-lucide-circle-alert" aria-hidden="true" /><span>{{ text("ai.places.full", {count: INLINE_PLACES_MAX}) }}</span></p>
         <p v-else-if="props.tooLong" class="markdown-ai-prompt__note" role="alert"><span class="i-lucide-circle-alert" aria-hidden="true" /><span>{{ text("ai.tooLong", {count: INLINE_SELECTION_MAX}) }}</span></p>
     </div>
 </template>

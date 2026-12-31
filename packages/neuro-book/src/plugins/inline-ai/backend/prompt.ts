@@ -15,20 +15,63 @@ const TASKS: Readonly<Record<InlineRequest["task"], string>> = {
     beat: "接着【前文】写出【这一拍】，约 200 到 400 字，只写这一拍里发生的事，不提前写后面的拍。人物没说出口的念头用一对星号括起来，例如 *别看我。*",
 };
 
+/** 几处一起改时换掉 `rewrite` 那一句。 */
+const REWRITE_MANY = "【正文】里用 <edit id=\"1\">…</edit> 这样的标签圈出了几处，按要求改写这几处，改完要彼此接得上。没有要求改的句子逐字保留，段落数尽量不变。按先后逐处交回，每一处写成 <edit id=\"原来的编号\">改好的这一处</edit>，一处不漏；标签外面一个字都不写，也不要重复圈外的正文。文中的 \uFFFC 代表一张图或一个符号，原样留在原处。";
+
 const section = (title: string, body: string): string => (body.trim() === "" ? "" : `【${title}】\n${body}`);
 const list = (items: readonly string[]): string => items.map((item) => `- ${item}`).join("\n");
 
+/** 圈了几处的正文：标签放在原处，模型看得到每一处的前后。 */
+const marked = ({places, after}: InlineRequest): string => `${places.map(({before, selection}, at) => `${before}<edit id="${String(at + 1)}">${selection}</edit>`).join("")}${after}`;
+
 export function inlinePrompt(request: InlineRequest): {readonly system: string; readonly user: string} {
+    const [place] = request.places;
+    const many = request.places.length > 1;
     const user = [
         section("本章的拍", list(request.beats)),
         section("人物此刻知道什么（写的时候不能违反，也不要在正文里点破）", list(request.knowing)),
         section("伏笔（可以轻轻带到，不要揭开）", list(request.foreshadows)),
-        section("前文", request.before),
-        request.task === "rewrite" ? section("原文", request.selection) : "",
-        section("后文", request.after),
+        ...(many ? [section("正文", marked(request))] : [
+            section("前文", place!.before),
+            request.task === "rewrite" ? section("原文", place!.selection) : "",
+            section("后文", request.after),
+        ]),
         request.task === "beat" ? section("这一拍", request.beat) : "",
         section(request.refine ? "上一版（在它的基础上改）" : "上一版（换一种写法，不要与它雷同）", request.previous),
         section("要求", request.instruction),
     ].filter((part) => part !== "").join("\n\n");
-    return {system: `${COMMON}\n${TASKS[request.task]}`, user};
+    return {system: `${COMMON}\n${many ? REWRITE_MANY : TASKS[request.task]}`, user};
+}
+
+export interface PlaceText {
+    readonly text: string;
+    /** 收尾的标签到了。 */
+    readonly closed: boolean;
+}
+
+/** 编号要双引号；模型写成单引号、不写引号也认。 */
+const OPEN = /<edit id=["']?(\d+)["']?>/gu;
+const CLOSE = "</edit>";
+/** 末尾可能是标签的一半：等看得出来再给。 */
+const HALF_TAG = /<(?:\/?e?d?i?t?|edit [^<>]*)$/u;
+
+/**
+ * 把几处一起交回来的稿按标签分开，返回每一处此刻为止的稿，还没写到、漏掉的为 null。末尾的空白与半个标签先不给，
+ * 所以边来边读时同一处的稿只往后长，不会缩回去。编号重复时认头一次。
+ */
+export function readPlaces(raw: string, count: number): ReadonlyArray<PlaceText | null> {
+    const out = Array.from({length: count}, () => null as PlaceText | null);
+    const heads = [...raw.matchAll(OPEN)];
+    heads.forEach((head, index) => {
+        const at = Number(head[1]) - 1;
+        if (at < 0 || at >= count || out[at] !== null) return;
+        const from = head.index + head[0].length;
+        const next = heads[index + 1]?.index ?? raw.length;
+        const end = raw.indexOf(CLOSE, from);
+        const closed = end >= 0 && end <= next;
+        const body = raw.slice(from, closed ? end : next);
+        const settled = closed || next < raw.length;
+        out[at] = {text: (settled ? body : body.replace(HALF_TAG, "")).trimEnd().replace(/^\s*\n/u, ""), closed: settled};
+    });
+    return out;
 }

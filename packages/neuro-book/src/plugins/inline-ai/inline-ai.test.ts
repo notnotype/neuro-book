@@ -28,7 +28,7 @@ afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-const REQUEST: InlineRequest = {task: "rewrite", instruction: "更克制", selection: "他只停了两秒。", before: "雨停了。", after: "门关上了。", beat: "", beats: ["掏钱买单"], knowing: ["林汐还不知道灯塔是谁点的"], foreshadows: [], previous: "", refine: false};
+const REQUEST: InlineRequest = {task: "rewrite", instruction: "更克制", places: [{selection: "他只停了两秒。", before: "雨停了。"}], after: "门关上了。", beat: "", beats: ["掏钱买单"], knowing: ["林汐还不知道灯塔是谁点的"], foreshadows: [], previous: "", refine: false};
 const USAGE = {input: 1, output: 2, cacheRead: 0, cacheWrite: 0, cost: null, complete: true};
 
 type Script = (request: ModelRequest, signal: AbortSignal, onDelta: (delta: ModelDelta) => void) => Promise<Partial<ModelResponse>>;
@@ -73,10 +73,10 @@ describe("写一次", () => {
             return text("他才停了半拍。");
         });
         const seen: string[] = [];
-        expect(await service.generate(REQUEST, {signal: never(), onText: (value) => seen.push(value)})).toEqual({outcome: "text", text: "他才停了半拍。", cut: false});
-        expect(seen).toEqual(["他才停了", "他才停了半拍。"]);
+        expect(await service.generate(REQUEST, {signal: never(), onText: (place, value) => seen.push(`${String(place)}:${value}`)})).toEqual({outcome: "text", texts: [{text: "他才停了半拍。", cut: false}]});
+        expect(seen).toEqual(["0:他才停了", "0:他才停了半拍。"]);
         const sent = JSON.stringify(requests[0]!.messages);
-        for (const part of [REQUEST.instruction, REQUEST.selection, REQUEST.before, REQUEST.after, ...REQUEST.beats, ...REQUEST.knowing]) expect(sent).toContain(part);
+        for (const part of [REQUEST.instruction, REQUEST.places[0]!.selection, REQUEST.places[0]!.before, REQUEST.after, ...REQUEST.beats, ...REQUEST.knowing]) expect(sent).toContain(part);
         expect(requests[0]!.params.maxTokens).toBe(500);
         expect(requests[0]!.params.cacheRetention).toBe("short");
     });
@@ -93,6 +93,42 @@ describe("写一次", () => {
             {session: "nb:inline:book-alpha:main"},
             {session: "nb:inline:book-beta:fast"},
         ]);
+    });
+
+    test("一句话改几处：合成一次请求，每一处看得到前后；稿按先后一处一处流回来，标签不混进字里，哪怕它被切成几截", async () => {
+        const places = [{before: "雨停了。", selection: "他只停了两秒。"}, {before: "没人说话。", selection: "门开了。"}, {before: "灯还亮着。", selection: "她走了。"}];
+        const reply = "<edit id=\"1\">\n他停了\n半拍。\n</edit>\n\n<edit id=\"2\">门 < 开了一条缝。</edit>\n<edit id=\"3\">她没有走。</edit>";
+        for (const size of [1, 3, 200]) {
+            const {service, requests} = await world(async (_request, _signal, onDelta) => {
+                for (let at = 0; at < reply.length; at += size) onDelta({part: "text", text: reply.slice(at, at + size)});
+                return text(reply);
+            });
+            const seen: string[][] = [[], [], []];
+            const order: number[] = [];
+            const result = await service.generate({...REQUEST, places}, {signal: never(), onText: (place, value) => {
+                // 每一处只往后长：正文里画出来的字不会收回去。
+                expect(value.startsWith(seen[place]!.at(-1) ?? "")).toBe(true);
+                seen[place]!.push(value);
+                if (order.at(-1) !== place) order.push(place);
+            }});
+            expect(result).toEqual({outcome: "text", texts: [{text: "他停了\n半拍。", cut: false}, {text: "门 < 开了一条缝。", cut: false}, {text: "她没有走。", cut: false}]});
+            expect(seen.map((list) => list.at(-1))).toEqual(["他停了\n半拍。", "门 < 开了一条缝。", "她没有走。"]);
+            expect(order).toEqual([0, 1, 2]);
+            expect(requests).toHaveLength(1);
+            expect(JSON.stringify(requests[0]!.messages)).toContain(JSON.stringify("雨停了。<edit id=\"1\">他只停了两秒。</edit>没人说话。<edit id=\"2\">门开了。</edit>灯还亮着。<edit id=\"3\">她走了。</edit>门关上了。").slice(1, -1));
+        }
+    });
+
+    test("几处里漏了一处、停在半截：写成的照样交回来，漏的是空；一处都认不出来算失败", async () => {
+        const places = [{before: "", selection: "甲。"}, {before: "", selection: "乙。"}, {before: "", selection: "丙。"}];
+        const run = async (reply: string, stopReason: "stop" | "length") => {
+            const {service} = await world(() => Promise.resolve({...text(reply), stopReason}));
+            return service.generate({...REQUEST, places}, {signal: never(), onText: () => undefined});
+        };
+        expect(await run("<edit id=\"1\">甲甲。</edit><edit id=\"3\">丙", "length")).toEqual({outcome: "text", texts: [{text: "甲甲。", cut: false}, null, {text: "丙", cut: true}]});
+        expect(await run("<edit id=\"2\"></edit><edit id=\"1\">甲甲。</edit><edit id=\"9\">别处</edit>", "stop")).toEqual({outcome: "text", texts: [{text: "甲甲。", cut: false}, null, null]});
+        expect(await run("<edit id='1'>甲甲。</edit><edit id=2>乙乙。</edit>", "stop")).toEqual({outcome: "text", texts: [{text: "甲甲。", cut: false}, {text: "乙乙。", cut: false}, null]});
+        expect(await run("我改好了：甲甲。", "stop")).toEqual({outcome: "failed", reason: "provider"});
     });
 
     test("取消：模型那边的请求跟着停，交回 aborted", async () => {
@@ -130,7 +166,7 @@ describe("写一次", () => {
         expect(await failing("quota")).toEqual({outcome: "failed", reason: "quota"});
         expect(await failing("context_overflow")).toEqual({outcome: "failed", reason: "provider"});
         const cut = await world(() => Promise.resolve({...text("他才"), stopReason: "length"}));
-        expect(await cut.service.generate(REQUEST, {signal: never(), onText: () => undefined})).toEqual({outcome: "text", text: "他才", cut: true});
+        expect(await cut.service.generate(REQUEST, {signal: never(), onText: () => undefined})).toEqual({outcome: "text", texts: [{text: "他才", cut: true}]});
         const empty = await world(() => Promise.resolve(text("  \n")));
         expect(await empty.service.generate(REQUEST, {signal: never(), onText: () => undefined})).toEqual({outcome: "failed", reason: "provider"});
     });
