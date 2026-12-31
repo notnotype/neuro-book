@@ -484,14 +484,14 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             text: document.text,
             revision: document.revision,
             slot,
-            commit: (baseRevision, text) => {
+            commit: (baseRevision, text, baseText) => {
                 if (!current()) return {status: "stale"};
-                const result = documents.commit(document, token, baseRevision, text);
+                const result = documents.commit(document, token, baseRevision, text, baseText);
                 // 在 preview 标签里编辑即转正（输出 1）：只看真正改了正文的输入。
-                if (result.status === "accepted" && result.revision > baseRevision && groups.find(tabId)?.tab.preview === true) groups.keep(tabId);
+                if ((result.status === "accepted" || result.status === "merged") && result.revision > baseRevision && groups.find(tabId)?.tab.preview === true) groups.keep(tabId);
                 return result;
             },
-            attach: (flush, pending) => (current() ? documents.attachView(document, flush, pending) : () => undefined),
+            attach: (flush, pending, composing) => (current() ? documents.attachView(document, flush, pending, composing) : () => undefined),
             unresolved: () => document.unresolved.value.includes(token),
             block: (input) => {
                 if (current()) documents.block(document, token, input);

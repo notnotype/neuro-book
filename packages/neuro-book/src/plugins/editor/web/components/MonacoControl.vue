@@ -25,7 +25,7 @@ const emit = defineEmits<EditorControlEmits>();
 
 /**
  * 每“文档 × 组”一份，存在绑定的槽里：模型（含撤销栈）、视图状态、确认过的修订与“有未裁决输入”标记，以及换入模型时的
- * 原文与模型给出的文本。Monaco 的模型把换行统一成一种、把 BOM 单独存放：交给文档的正文按行三方合并回原文
+ * 原文与模型给出的文本；`sent` 是上次换入或上次交出被接受的正文，交出时作为合并的起点。Monaco 的模型把换行统一成一种、把 BOM 单独存放：交给文档的正文按行三方合并回原文
  * （`source-merge.ts`），没改的行连同自己的换行符原样保留，BOM 也不丢（workspace/files.md 的字节往返）。
  */
 interface CodeViewState {
@@ -37,6 +37,7 @@ interface CodeViewState {
     held: boolean;
     source: string;
     base: string;
+    sent: string;
 }
 
 /** 贡献点登记的语言（编辑器区提供）；Lab 这类没有提供的场合只有 Monaco 自带的纯文本与 JSON。 */
@@ -83,7 +84,7 @@ let unmounted = false;
 let unfollowTheme: (() => void) | null = null;
 let cursorTimer: ReturnType<typeof setTimeout> | null = null;
 /** 输入法正在组字：Monaco 把候选前的拼音直接写进模型并交出，“停手后”的自动保存据此顺延（输出 63）。 */
-let composing = false;
+const composing = ref(false);
 
 /** 光标停下这么久才记到标签上（随会话记录保存，输出 30）；换文档与失焦时立即记。 */
 const CURSOR_REMEMBER_MS = 1000;
@@ -104,29 +105,49 @@ const textOf = (state: CodeViewState): string => mergeSource(state.source, state
 
 const commit = (binding: TextEditorBinding, state: CodeViewState): void => {
     if (props.readonly) return;
-    const result = binding.commit(state.confirmed, textOf(state));
+    const text = textOf(state);
+    const result = binding.commit(state.confirmed, text, state.sent);
     if (result.status === "accepted") {
         state.confirmed = result.revision;
+        state.sent = text;
         state.held = false;
+    } else if (result.status === "merged") {
+        state.sent = text;
+        state.held = false;
+        // 并进来的别处的修改在下一轮换入（`follow`）：这里可能正在 Monaco 的内容变化回调里，不能当场改模型。
+        void Promise.resolve().then(follow);
     } else if (result.status === "conflict") {
         state.held = true;
     }
 };
 
-/** 换成文档的正文：`setValue` 清掉这个模型的撤销栈，外部内容不进用户的撤销历史（输出 12）。 */
+/** 换成文档的正文：`setValue` 清掉这个模型的撤销栈，外部内容不进用户的撤销历史（输出 12）；光标与滚动位置它也会清，换完放回去。 */
 const adopt = (binding: TextEditorBinding, state: CodeViewState): void => {
     if (textOf(state) !== binding.text.value) {
+        const view = editor !== null && editor.getModel() === state.model ? editor.saveViewState() : null;
         applying = true;
         try {
             state.model.setValue(binding.text.value);
+            if (view !== null) editor?.restoreViewState(view);
         } finally {
             applying = false;
         }
     }
     state.source = binding.text.value;
     state.base = valueOf(state.model);
+    state.sent = binding.text.value;
     state.confirmed = binding.revision.value;
     state.held = false;
+};
+
+/** 按文档的正文更新当前视图；正在组字时先压着，换模型会打断组字、丢掉还没上屏的字，组字结束时再来。 */
+const follow = (): void => {
+    const binding = bound;
+    const state = binding === null ? null : stateOf(binding);
+    if (binding === null || state === null || composing.value) return;
+    if (state.held && binding.unresolved()) return;
+    if (!state.held && state.confirmed === binding.revision.value) return;
+    adopt(binding, state);
 };
 
 const enter = (binding: TextEditorBinding): void => {
@@ -141,7 +162,7 @@ const enter = (binding: TextEditorBinding): void => {
         // 括号按分隔符着色（输出 65）。按嵌套层数分色用的是 Monaco 的三个固定主题色，不随产品主题变；独立版里这是模型的
         // 选项，编辑器选项 `bracketPairColorization` 管不到。
         model.updateOptions({bracketColorizationOptions: {enabled: false, independentColorPoolPerBracketType: false}});
-        state = {model, indentation: null, view: null, confirmed: binding.revision.value, held: false, source: binding.text.value, base: valueOf(model)};
+        state = {model, indentation: null, view: null, confirmed: binding.revision.value, held: false, source: binding.text.value, base: valueOf(model), sent: binding.text.value};
         binding.slot.state = state;
         binding.slot.dispose = () => model.dispose();
     } else {
@@ -169,7 +190,7 @@ const enter = (binding: TextEditorBinding): void => {
     detach = binding.attach(() => {
         const current = stateOf(binding);
         if (current !== null && !current.held && current.confirmed === binding.revision.value && textOf(current) !== binding.text.value) commit(binding, current);
-    }, () => composing);
+    }, () => composing.value, composing);
 };
 
 /** 把光标记到当前绑定的标签上。 */
@@ -188,6 +209,7 @@ const leave = (binding: TextEditorBinding): void => {
     if (state !== null && editor !== null && editor.getModel() === state.model) state.view = editor.saveViewState();
     detach?.();
     detach = null;
+    composing.value = false;
     if (bound === binding) bound = null;
     editor?.setModel(null);
     position.value = null;
@@ -201,13 +223,7 @@ watch(() => props.binding, (next, previous) => {
 
 // 正文被别处改了，或自己的未裁决输入被裁决了：按文档的正文重设。
 watch(() => [props.binding?.revision.value, props.binding?.unresolved()] as const, () => {
-    const binding = props.binding;
-    if (binding === null || binding !== bound) return;
-    const state = stateOf(binding);
-    if (state === null) return;
-    if (state.held && binding.unresolved()) return;
-    if (!state.held && state.confirmed === binding.revision.value) return;
-    adopt(binding, state);
+    if (props.binding === bound) follow();
 });
 
 // 换语言（输出 45）：标签记下的语言变了，换这个模型的语言；绑定不变。
@@ -358,10 +374,11 @@ onMounted(async () => {
         emit("focus", false);
     });
     editor.onDidCompositionStart(() => {
-        composing = true;
+        composing.value = true;
     });
     editor.onDidCompositionEnd(() => {
-        composing = false;
+        composing.value = false;
+        follow();
     });
     // 部件一级的失焦：焦点进查找框时文字区失焦、部件没有，不算离开视图。
     editor.onDidBlurEditorWidget(() => emit("leave"));

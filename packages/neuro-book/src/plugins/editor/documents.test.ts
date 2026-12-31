@@ -8,6 +8,8 @@ import {watch} from "node:fs";
 import {chmod, mkdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {ref} from "@vue/reactivity";
+
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -290,6 +292,27 @@ describe("Spec workbench.editor 输出 12–13：输入回执与未裁决输入"
         expect(await disk(at, "a.md")).toBe("A2");
     });
 
+    it("基于旧修订、改的不是同一段：与别处的修改并成一份；视图还没更新时接着交，仍按它自己的起点并；撞在同一段才未裁决，改回来就解除", async () => {
+        const at = await world({"a.md": "甲\n\n乙\n"});
+        const document = await opened(at, "project://a.md");
+        const base = document.revision.value;
+        at.store.commit(document, "right", base, "甲\n\n乙右\n", "甲\n\n乙\n");
+        expect(at.store.commit(document, "left", base, "甲左\n\n乙\n", "甲\n\n乙\n")).toEqual({status: "merged", revision: base + 2});
+        expect(document.text.value).toBe("甲左\n\n乙右\n");
+        expect(at.store.commit(document, "left", base, "甲左左\n\n乙\n", "甲左\n\n乙\n")).toMatchObject({status: "merged"});
+        expect(document.text.value).toBe("甲左左\n\n乙右\n");
+        expect(document.unresolved.value).toEqual([]);
+
+        expect(at.store.commit(document, "left", base, "甲左左\n\n乙左\n", "甲左左\n\n乙\n")).toMatchObject({status: "conflict"});
+        expect(document.unresolved.value).toEqual(["left"]);
+        expect(document.text.value).toBe("甲左左\n\n乙右\n");
+        expect(at.store.commit(document, "left", base, "甲三\n\n乙\n", "甲左左\n\n乙\n")).toMatchObject({status: "merged"});
+        expect(document.unresolved.value).toEqual([]);
+        expect(document.text.value).toBe("甲三\n\n乙右\n");
+        expect(await at.store.save(document)).toEqual({ok: true});
+        expect(await disk(at, "a.md")).toBe("甲三\n\n乙右\n");
+    });
+
     it("保存与资源管理器的租约之前先结算视图里还没交出的输入", async () => {
         const at = await world();
         const document = await opened(at, "project://a.md");
@@ -339,6 +362,55 @@ describe("Spec workbench.editor 输出 14–15：保存", () => {
         await saving;
         expect(await disk(at, "a.md")).toBe("A3");
         expect(document.dirty.value).toBe(true);
+    });
+
+    it("有视图正在组字：保存等它上屏，存下的是上屏的字；等着时再按不多存一次；页面要离开时不等", async () => {
+        const at = await world();
+        const document = await opened(at, "project://a.md");
+        const composing = ref(true);
+        let typed = "A zhong";
+        const detach = at.store.attachView(document, () => void at.store.commit(document, "v", document.revision.value, typed), () => true, composing);
+        const saving = at.store.save(document);
+        expect(at.store.save(document)).toBe(saving);
+        // 没有组字时，同一段时间里这次写入早就发出去了：另一份文档的保存整个走完。
+        const other = await opened(at, "project://b.md");
+        at.store.commit(other, "o", other.revision.value, "B1");
+        expect(await at.store.save(other)).toEqual({ok: true});
+        expect(document.saving.value).toBe(true);
+        expect(await disk(at, "a.md")).toBe("A");
+
+        typed = "A中";
+        composing.value = false;
+        expect(await saving).toEqual({ok: true});
+        expect(await disk(at, "a.md")).toBe("A中");
+        expect(count(at, "write")).toBe(2);
+
+        composing.value = true;
+        typed = "A中 wen";
+        const waiting = at.store.save(document);
+        expect(at.store.save(document, {now: true})).toBe(waiting);
+        expect(await waiting).toEqual({ok: true});
+        expect(await disk(at, "a.md")).toBe("A中 wen");
+
+        // 组字的视图被摘下（标签关了）：等着的保存不会一直等下去。
+        at.store.commit(document, "v", document.revision.value, "A 末");
+        const last = at.store.save(document);
+        detach();
+        expect(await last).toEqual({ok: true});
+        expect(await disk(at, "a.md")).toBe("A 末");
+    });
+
+    it("保存时才发现磁盘被改过、改的不是同一段：并好再写，不成冲突", async () => {
+        const at = await world({"a.md": "甲\n\n乙\n"});
+        const document = await opened(at, "project://a.md");
+        at.store.commit(document, "v", document.revision.value, "甲我\n\n乙\n");
+        // 变化事件按批延迟交付：这里不推进时钟，保存先碰上磁盘的新内容。
+        await writeFile(join(at.scene.project, "a.md"), "甲\n\n乙外\n");
+        expect(await at.store.save(document)).toEqual({ok: true});
+        expect(await disk(at, "a.md")).toBe("甲我\n\n乙外\n");
+        expect(document.text.value).toBe("甲我\n\n乙外\n");
+        expect(document.dirty.value).toBe(false);
+        expect(document.conflict.value).toBeNull();
     });
 
     it("dirty 时外部改写：标“磁盘已变化”，保存得到冲突且不写；重新载入后为磁盘内容；另一次覆盖后磁盘为编辑内容", async () => {
@@ -443,6 +515,39 @@ describe("Spec workbench.editor 输出 16：变化事件的核对", () => {
         expect(await saving).toEqual({ok: true});
         expect(document.diskChanged.value).toBe(false);
         expect(document.dirty.value).toBe(false);
+    });
+
+    it("dirty 时外部改了别的段：并进正文、仍 dirty、不标“磁盘已变化”，保存后两边都在；外部改的是同一段才标", async () => {
+        const at = await world({"a.md": "甲\n\n乙\n\n丙\n"});
+        const document = await opened(at, "project://a.md");
+        at.store.commit(document, "v", document.revision.value, "甲我\n\n乙\n\n丙\n");
+        await writeFile(join(at.scene.project, "a.md"), "甲\n\n乙\n\n丙外\n");
+        await until(at, "并进正文", () => document.text.value === "甲我\n\n乙\n\n丙外\n");
+        expect(document.diskChanged.value).toBe(false);
+        expect(document.dirty.value).toBe(true);
+        expect(await at.store.save(document)).toEqual({ok: true});
+        expect(await disk(at, "a.md")).toBe("甲我\n\n乙\n\n丙外\n");
+
+        at.store.commit(document, "v", document.revision.value, "甲我我\n\n乙\n\n丙外\n");
+        await writeFile(join(at.scene.project, "a.md"), "甲外\n\n乙\n\n丙外\n");
+        await until(at, "磁盘已变化", () => document.diskChanged.value);
+        expect(document.text.value).toBe("甲我我\n\n乙\n\n丙外\n");
+    });
+
+    it("外部修改到达时有视图正在组字：正文照样跟上，不把半截拼音收进来；上屏后交出时并好", async () => {
+        const at = await world({"a.md": "甲\n\n乙\n"});
+        const document = await opened(at, "project://a.md");
+        const base = document.revision.value;
+        const composing = ref(true);
+        let typed = "甲 zhong\n\n乙\n";
+        at.store.attachView(document, () => void at.store.commit(document, "v", base, typed, "甲\n\n乙\n"), () => true, composing);
+        await writeFile(join(at.scene.project, "a.md"), "甲\n\n乙外\n");
+        await until(at, "跟上磁盘", () => document.text.value === "甲\n\n乙外\n");
+        typed = "甲中\n\n乙\n";
+        composing.value = false;
+        at.store.settle(document);
+        expect(document.text.value).toBe("甲中\n\n乙外\n");
+        expect(document.unresolved.value).toEqual([]);
     });
 
     it("断线期间的外部修改：重连后 resync 核对，不 dirty 的文档换成磁盘内容", async () => {

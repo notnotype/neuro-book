@@ -51,6 +51,7 @@
         "@tiptap/pm": "3.27.3",
         "@tiptap/starter-kit": "3.27.3",
         "@tiptap/vue-3": "3.27.3",
+        "diff": "^9.0.0",
         "entities": "8.0.0",
         "marked": "17.0.6",
         "yaml": "^2.8.2"
