@@ -11,7 +11,7 @@ import type {ChapterDraft} from "nbook/plugins/inline-ai/shared/contracts";
 import type {FlowRunSummary, WorkflowLiveText, WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
 
 import type {SettledDraft, StartWritingInput} from "../shared/contracts";
-import {appendedDraft, landDraft} from "../shared/landing";
+import {appendedDraft, draftTail, landDraft} from "../shared/landing";
 import {writingText} from "../shared/text";
 import {createChapterDrafts, followFinished} from "./chapter-drafts";
 import {chapterTarget, DRAFT_WAIT_MS, WRITING_FLOWS} from "./chapters";
@@ -136,7 +136,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
                     const draft = run.texts.get(input.snapshotId)!;
                     edit(landDraft((disk.text ?? HEAD).slice(HEAD.length), draft.text, {placement: run.input["placement"] as "append", join: run.input["join"] as "paragraph"}));
                     const at = tick();
-                    decide({run: input.runId, chapterId: "12", snapshotId: input.snapshotId, at, cut: draft.cut});
+                    decide({run: input.runId, chapterId: "12", snapshotId: input.snapshotId, at, cut: draft.cut, ...(draft.cut ? {tail: draftTail(draft.text)} : {})});
                     return {ok: true, value: {committedAt: new Date(at).toISOString(), cut: draft.cut, savedBytesHash: `disk-${String(disk.version)}`}};
                 },
                 dismissDraft: async (input: {readonly runId: string}) => {
@@ -251,13 +251,17 @@ describe("从细纲写出正文", () => {
     });
 
     it("上一稿断在半句：这一稿头一行接在那一段里；稿子自己先空了行就另起一段", async () => {
-        const w = await writing({body: "他伸手去\n"});
+        const w = await writing();
+        w.type(await w.write(), "门开了。他伸手去");
+        await w.draft.stop();
+        await flush();
+        await w.draft.accept();
         const run = w.addRun({join: "sentence"});
         w.type(run, "拿那盏灯。");
         await flush();
-        expect(w.state()).toMatchObject({joined: true, text: "拿那盏灯。"});
+        expect(w.state()).toMatchObject({joinsAfter: "门开了。他伸手去", text: "拿那盏灯。"});
         w.type(run, "\n\n拿那盏灯。");
-        expect(w.state()).toMatchObject({joined: false});
+        expect(w.state()).toMatchObject({joinsAfter: null});
     });
 
     it("换一版：旧的一版留着能翻回去，收下的是看着的那一版；带一句要求就在这一版上改；退回是都不要了", async () => {
@@ -503,6 +507,8 @@ describe("运行图里的候选稿", () => {
         await flush();
         w.remove();
         const card = w.view.session.draft(w.view.handleOf(run));
+        // 写完的通知照它定：没有地方可去，就不给“去看”。
+        expect(await w.view.session.whereIs(run, {address: ADDRESS, chapterId: "12", path: PATH})).toBeNull();
         await card.adopt();
         expect(card.failure.value).toEqual(writingText("errors.moved"));
         await card.refine();

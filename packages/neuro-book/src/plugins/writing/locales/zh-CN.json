@@ -58,7 +58,9 @@
     },
     "finished": {
         "ready": "正文写好了，等你收下",
-        "open": "去看"
+        "open": "去看",
+        "gone": "这一章已经删了，写好的稿还能复制出来",
+        "read": "看稿"
     },
     "match": {
         "done_other": "对上 {{count}} 条节拍",

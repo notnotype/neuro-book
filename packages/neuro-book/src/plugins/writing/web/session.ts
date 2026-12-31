@@ -23,7 +23,7 @@ import type {ChapterDraftFailure} from "nbook/plugins/inline-ai/shared/contracts
 import type {FlowRunSummary, JsonValue, WorkflowRunHandle, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 
 import type {ContractOverrides, DraftPlacement, KeepSpan, ReviewVerdict, SettledDraft, StartWritingInput, writingPipelineContract} from "../shared/contracts";
-import {appendedDraft, splitChapter} from "../shared/landing";
+import {appendedDraft, draftTail, splitChapter} from "../shared/landing";
 import {chapterTarget, usable} from "./chapters";
 import type {ChapterTarget} from "./chapters";
 import {failureOf, reasonText, say} from "./failures";
@@ -83,8 +83,8 @@ export interface WritingSession {
     start(target: ChapterTarget, request: StartRequest): Promise<Started>;
     /** 收下一稿：先存好作者没保存的字，再请服务端写进正文。换掉整章又没确认过时交回 `confirm`，什么也没写。 */
     accept(input: {readonly run: string; readonly snapshotId: string; readonly text: string; readonly chapter: ChapterTarget; readonly placement: DraftPlacement; readonly joined: boolean; readonly replace: boolean}): Promise<Accepted>;
-    /** 这一章此刻的文件：改过名、挪过卷的按章号找；找不到的照旧交回。 */
-    whereIs(chapter: ChapterTarget): Promise<ChapterTarget>;
+    /** 这一章此刻的文件：改过名、挪过卷的按章号找；写的时候有、现在哪里都没有了（删了）为 null。 */
+    whereIs(run: string, chapter: ChapterTarget): Promise<ChapterTarget | null>;
     /** 这一章等着决定的稿都不要了。 */
     reject(run: string, chapterId: string): Promise<ChapterDraftFailure | null>;
     draft(handle: WorkflowRunHandle): DraftSession;
@@ -198,13 +198,19 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
         return name === null ? {} : {chapterName: name};
     };
 
-    const whereIs: WritingSession["whereIs"] = async (chapter) => {
+    const placeOf = async (chapter: ChapterTarget): Promise<ChapterTarget> => {
         // 活页夹以外的章按路径认，挪走了就是另一份。
         if (chapter.chapterId === chapter.path) return chapter;
         const found = await options.files.read(chapter.address);
         if (found.ok || found.code !== "not-found") return chapter;
         const here = chapterTarget(await options.locate(chapter.chapterId));
         return here?.chapterId === chapter.chapterId ? here : chapter;
+    };
+
+    const whereIs: WritingSession["whereIs"] = async (run, chapter) => {
+        const here = await placeOf(chapter);
+        const baseline = await baselineOf(here.address);
+        return baseline !== null && moved(run, baseline.hash) ? null : here;
     };
 
     const start: WritingSession["start"] = async (target, request) => {
@@ -220,7 +226,7 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
     };
 
     const accept: WritingSession["accept"] = async ({run, snapshotId, text, chapter: written, placement, joined, replace}) => {
-        const chapter = await whereIs(written);
+        const chapter = await placeOf(written);
         if (!await settle(chapter.address)) return refuse("blocked");
         const baseline = await baselineOf(chapter.address);
         if (baseline === null) return refuse("other");
@@ -240,7 +246,7 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
         if (landed !== undefined) setTimeout(landed, REREAD_MS);
         const {cut, savedBytesHash} = committed.value;
         baselines.set(run, savedBytesHash);
-        if (settled.value?.some((item) => item.run === run && item.snapshotId === snapshotId) !== true) decided({run, chapterId: chapter.chapterId, snapshotId, at: Date.parse(committed.value.committedAt), cut});
+        if (settled.value?.some((item) => item.run === run && item.snapshotId === snapshotId) !== true) decided({run, chapterId: chapter.chapterId, snapshotId, at: Date.parse(committed.value.committedAt), cut, ...(cut ? {tail: draftTail(text)} : {})});
         return {ok: true};
     };
 
@@ -329,7 +335,7 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
                 const input = await readRunInput(handle);
                 if (snapshot === null || input === null) return reasonText("other");
                 const {raw} = input;
-                const chapter = await whereIs(input.chapter);
+                const chapter = await placeOf(input.chapter);
                 // 这一章已经没有文件了，就别再花一次钱。
                 const current = await baselineOf(chapter.address);
                 if (current !== null && moved(handle.run, current.hash)) return reasonText("moved");

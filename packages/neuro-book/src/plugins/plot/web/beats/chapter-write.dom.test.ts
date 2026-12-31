@@ -19,7 +19,7 @@ import type {ChapterWriting} from "./chapter-write";
 
 chapterPlotVenue();
 
-const STATE: ChapterDraftState = {id: "run-1", phase: "writing", text: "", cut: false, unchecked: false, replaces: false, joined: false, request: "", version: 1, versions: 1, busy: false, confirming: false, failure: null};
+const STATE: ChapterDraftState = {id: "run-1", phase: "writing", text: "", cut: false, unchecked: false, replaces: false, joinsAfter: null, request: "", version: 1, versions: 1, busy: false, confirming: false, failure: null};
 
 function desk() {
     const state = shallowRef<ChapterDraftState | null>(null);

@@ -1938,7 +1938,7 @@ describe("禅模式的稿纸", () => {
 
 describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () => {
     const DRAFT = "雨停了。\n\n她把卡推回去。";
-    const WRITTEN: ChapterDraftState = {id: "run-1", phase: "ready", text: DRAFT, cut: false, unchecked: false, replaces: false, joined: false, request: "", version: 1, versions: 1, busy: false, confirming: false, failure: null};
+    const WRITTEN: ChapterDraftState = {id: "run-1", phase: "ready", text: DRAFT, cut: false, unchecked: false, replaces: false, joinsAfter: null, request: "", version: 1, versions: 1, busy: false, confirming: false, failure: null};
 
     /** 写作插件那一侧：状态由用例拨，点了什么记下来；收下时由用例像服务端那样写文件。 */
     function desk(initial: ChapterDraftState | null) {

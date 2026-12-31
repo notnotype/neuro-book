@@ -326,6 +326,8 @@ export const SettledDraftSchema = Type.Object({
     /** 毫秒。比它早结束的运行都不再等作者决定。 */
     at: Type.Number(),
     cut: Type.Boolean(),
+    /** 停在半截的稿末尾的几个字：正文还停在这里，下一稿就接在同一句里。 */
+    tail: Type.Optional(Type.String()),
 }, {additionalProperties: false});
 export type SettledDraft = Static<typeof SettledDraftSchema>;
 

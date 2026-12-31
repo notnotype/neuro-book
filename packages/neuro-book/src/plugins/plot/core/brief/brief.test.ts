@@ -409,6 +409,7 @@ describe("plot.brief I5 审查之后：绝密不泄、知情变化、渲染同�
         const hidden = w.point("星瑾想查哥哥", jin, {保密: "secret"});
         w.change(chapter("ch2"), {patches: [addRow(jin, pointA, {程度: "knows"}), addRow(brother, pointA, {程度: "knows"}), addRow(sage, pointA, {程度: "suspects"})]});
         w.goal("别让人知道她在查", jin, {隐秘: {ref: hidden}});
+        w.goal("先翻哥哥的抽屉", jin, {隐秘: {ref: hidden}});
         const fs = w.foreshadow("信里的话");
         w.decision("两个秘密的决定", {about: [{kind: "entry", id: pointA}, {kind: "entry", id: pointB}], conclusion: "只暗示"});
         w.change(chapter("ch5"), {kind: "plan", text: "三人说话", cast: [{who: jin, role: "present"}, {who: brother, role: "present"}, {who: sage, role: "present"}], told: [
@@ -418,6 +419,8 @@ describe("plot.brief I5 审查之后：绝密不泄、知情变化、渲染同�
         const result = brief(w, "ch5", {instruction: instruction("ch5", {pov: {kind: "entry", id: jin}, povMode: "limited"})});
         const text = result.text;
         for (const line of [fixed.OTHERS_NO_ATTITUDE, fixed.POV_OWN_SECRET, fixed.DONT_BREAK, fixed.hiddenGoalSeeSecrets, fixed.otherDecisionSee("哥哥能回溯"), "只是怀疑"]) expect(text).toContain(line);
+        // 两个目标都藏着：说一遍就够。
+        expect(section(result, "people").split(fixed.hiddenGoalSeeSecrets)).toHaveLength(2);
         expect(fixed.onlyWriteTo("explicit")).toBe("只能写到：明说");
     });
 

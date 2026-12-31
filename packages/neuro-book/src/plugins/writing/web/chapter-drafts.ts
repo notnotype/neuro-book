@@ -15,6 +15,7 @@ import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import type {ChapterDraft, ChapterDraftFailure, ChapterDraftOptions, ChapterDraftSource, ChapterDraftState, ChapterProse} from "nbook/plugins/inline-ai/shared/contracts";
 import type {FlowRunSummary, WorkflowRunHandle, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 
+import type {SettledDraft} from "../shared/contracts";
 import {draftMarkdown, splitChapter} from "../shared/landing";
 import {bestOf, chapterOfRun, chapterTarget, isStuck, isWriting, tierOf, waitingRuns} from "./chapters";
 import type {ChapterTarget} from "./chapters";
@@ -187,8 +188,11 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
             onScopeDispose(() => void docks.delete(dock));
         }
 
+        /** 这一章上一次收下的稿停在哪几个字上；不是半截的为 null。 */
+        const tail = computed(() => (session.decisions.value ?? []).filter((item) => item.chapterId === chapterId.value && item.snapshotId !== null).reduce<SettledDraft | null>((last, item) => (last === null || item.at >= last.at ? item : last), null)?.tail ?? null);
+
         interface Shown {readonly chapter: string | null; readonly state: ChapterDraftState | null}
-        const blank = {phase: "writing", text: "", cut: false, unchecked: false, replaces: false, joined: false, version: 1, versions: 1, busy: false, confirming: false, failure: null} as const;
+        const blank = {phase: "writing", text: "", cut: false, unchecked: false, replaces: false, joinsAfter: null, version: 1, versions: 1, busy: false, confirming: false, failure: null} as const;
         /** 要读的还没读到时照旧，不先收掉再出现；换了章不算。 */
         const shown = computed<Shown>((before) => {
             const chapter = chapterId.value;
@@ -220,7 +224,8 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
                 // 审修中途停下、断开的也没审完；直写的本来就不审。
                 unchecked: !live && best !== null && draft?.cut !== true && (best.status === "needs_review" || (tierOf(run.flow) !== "fast" && run.state !== "completed")),
                 replaces,
-                joined: !replaces && input.joined && !/^\s*\n/u.test(raw),
+                // 同服务端收下时一样认：上一次收下的停在半截，正文还停在它末尾那几个字上。
+                joinsAfter: !replaces && input.joined && !/^\s*\n/u.test(raw) ? tail.value : null,
                 request: input.instruction,
                 version: at + 1,
                 versions: versions.value.length,

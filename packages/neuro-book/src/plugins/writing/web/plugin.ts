@@ -31,7 +31,8 @@ import {writingPipelineContract} from "../shared/contracts";
 import {writingText} from "../shared/text";
 import {chapterMatchContract} from "../shared/match";
 import {createChapterDrafts, followFinished} from "./chapter-drafts";
-import {chapterTarget, matchedChapterOf, WRITING_FLOWS} from "./chapters";
+import {bestOf, chapterTarget, matchedChapterOf, WRITING_FLOWS} from "./chapters";
+import type {ChapterTarget} from "./chapters";
 import {createChapterMatches, followMatches, matchedText, worthSaying} from "./matches";
 import {createWritingSession, readRunInput} from "./session";
 import type {WritingSession} from "./session";
@@ -113,19 +114,36 @@ export const writingBrowserPlugin: PluginDefinition = {
             const nameOf = (address: string): DisplayText => (titles.status === "resolved" ? titles.instance.of(address)?.title : undefined) ?? address.slice(address.lastIndexOf("/") + 1).replace(/\.md$/u, "");
             /** 弹着的几条，按运行；还在读是哪一章时为 null。 */
             const notices = new Map<string, NotificationHandle | null>();
+            /** 这一章写的时候删掉了：稿纸打不开，稿还在运行图里，能看、能复制。一个字没留下的不说。 */
+            const tellGone = (run: FlowRunSummary, chapter: ChapterTarget): void => {
+                notices.delete(run.run);
+                if (bestOf(run) === null) return;
+                notices.set(run.run, notifications.notify({
+                    tone: "warning", title: run.note ?? nameOf(chapter.address), message: writingText("finished.gone"),
+                    action: {label: writingText("finished.read"), run: () => void runsUi.open(run.run)},
+                }));
+            };
+            /** 弹出来以后才删的也认：点的时候再找一遍。 */
+            const look = async (run: FlowRunSummary, chapter: ChapterTarget): Promise<void> => {
+                const here = await session.whereIs(run.run, chapter);
+                if (here === null) tellGone(run, chapter);
+                else if (commands.status === "resolved") await commands.instance.execute(OPEN_COMMAND, {address: here.address, mode: "permanent"}, {source: "user"});
+            };
             const finished = async (run: FlowRunSummary, failure: Parameters<Parameters<typeof followFinished>[0]["finished"]>[1]): Promise<void> => {
                 notices.set(run.run, null);
                 const handle = runsUi.track(run.run);
                 const input = await readRunInput(handle);
                 handle.release();
                 if (input === null || context.signal.aborted || !notices.has(run.run)) return;
-                const {address} = await session.whereIs(input.chapter);
+                const here = await session.whereIs(run.run, input.chapter);
                 if (context.signal.aborted || !notices.has(run.run)) return;
+                if (here === null) return tellGone(run, input.chapter);
+                const {address} = here;
                 notices.set(run.run, notifications.notify({
                     tone: failure === null ? "success" : "warning",
                     title: nameOf(address),
                     message: failure ?? writingText("finished.ready"),
-                    ...(commands.status === "resolved" ? {action: {label: writingText("finished.open"), run: () => void commands.instance.execute(OPEN_COMMAND, {address, mode: "permanent"}, {source: "user"})}} : {}),
+                    ...(commands.status === "resolved" ? {action: {label: writingText("finished.open"), run: () => void look(run, input.chapter)}} : {}),
                 }));
             };
             const moot = (run: string): void => {

@@ -61,7 +61,9 @@
     },
     "finished": {
         "ready": "The chapter is written and waiting for you",
-        "open": "Take a look"
+        "open": "Take a look",
+        "gone": "This chapter was deleted. You can still copy the draft",
+        "read": "Read the draft"
     },
     "match": {
         "done_one": "Matched {{count}} beat",

@@ -160,8 +160,8 @@ export interface ChapterDraftState {
     readonly unchecked: boolean;
     /** 收下时换掉这一章现在的正文；为假时接在正文后面。 */
     readonly replaces: boolean;
-    /** 接在后面时，头一行接在正文最后一段里：上一稿断在那一句。 */
-    readonly joined: boolean;
+    /** 上一稿断在这几个字上（Markdown）：正文还停在这里时，头一行接在同一段里。另起一段的为 null。 */
+    readonly joinsAfter: string | null;
     /** 作者这次说的要求；照细纲写时为空。 */
     readonly request: string;
     /** 第几版，从 1 起；一共几版。 */

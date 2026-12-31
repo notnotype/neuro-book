@@ -33,7 +33,7 @@ const paragraphs = (editor: Editor): string[] => {
     editor.state.doc.forEach((node) => void out.push(node.textContent));
     return out;
 };
-const paint = (editor: Editor, text: string, given: {readonly writing?: boolean; readonly joined?: boolean} = {}): void => paintChapterDraft(editor, {text, writing: given.writing ?? false, joined: given.joined ?? false, plain: false});
+const paint = (editor: Editor, text: string, given: {readonly writing?: boolean; readonly joinsAfter?: string} = {}): void => paintChapterDraft(editor, {text, writing: given.writing ?? false, joinsAfter: given.joinsAfter ?? null, plain: false});
 /** 宿主重新读入正文：同一个事务里换内容、收掉画着的稿，自成撤销历史里的一步。 */
 function land(editor: Editor, markdown: string): void {
     const before = editor.state.doc;
@@ -61,7 +61,13 @@ describe("画在稿纸上", () => {
 
     it("上一稿断在半句：头一行接在那一段里", () => {
         const editor = open("雨停了。\n\n她伸手去");
-        paint(editor, "拿那张卡。\n\n门响了。", {joined: true});
+        paint(editor, "拿那张卡。\n\n门响了。", {joinsAfter: "她伸手去"});
+        expect(page(editor)).toEqual(["雨停了。", "她伸手去+拿那张卡。+", "+门响了。+"]);
+        // 作者在断的地方接着打了字：收下时另起一段，画的也跟着另起；删掉又接回去。
+        const end = editor.state.doc.content.size - 1;
+        editor.commands.insertContentAt(end, "关灯。");
+        expect(page(editor)).toEqual(["雨停了。", "她伸手去关灯。", "+拿那张卡。+", "+门响了。+"]);
+        editor.commands.deleteRange({from: end, to: end + 3});
         expect(page(editor)).toEqual(["雨停了。", "她伸手去+拿那张卡。+", "+门响了。+"]);
     });
 

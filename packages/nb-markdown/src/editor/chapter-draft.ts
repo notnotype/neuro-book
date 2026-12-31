@@ -23,8 +23,10 @@ export interface ChapterDraftPaint {
     readonly text: string;
     /** 稿正在来：末尾有竖线，最后几个字由淡到实。 */
     readonly writing: boolean;
-    /** 头一行接在正文最后一段里，不另起一段。 */
-    readonly joined: boolean;
+    /**
+     * 上一稿断在这几个字上（Markdown）：正文还停在这里时头一行接在同一段里，作者在后面接着写了、改过了就另起一段。一律另起一段为 null。
+     */
+    readonly joinsAfter: string | null;
     /** 不画笔的颜色，读着就是收下以后的样子。 */
     readonly plain: boolean;
 }
@@ -40,8 +42,18 @@ interface PluginValue {
 const chapterDraftKey = new PluginKey<PluginValue>("markdownChapterDraft");
 const NOTHING: PluginValue = {paint: null, decorations: DecorationSet.empty};
 
+const squeeze = (text: string): string => text.replace(/[\s\u3000]+/gu, "");
+/** 正文最后写着字的那一段末尾；它不停在 `tail` 上时为 null。后面空着的几段不算。 */
+function stoppedAt(doc: PMNode, tail: string): number | null {
+    let [at, index] = [doc.content.size, doc.childCount - 1];
+    while (index > 0 && doc.child(index).isTextblock && doc.child(index).content.size === 0) at -= doc.child(index--).nodeSize;
+    const block = index < 0 ? null : doc.child(index);
+    const words = squeeze(draftLines(readDraft(tail)).at(-1)?.text ?? "");
+    return block?.isTextblock === true && words !== "" && squeeze(block.textContent).endsWith(words) ? at - 1 : null;
+}
+
 function decorationsOf(doc: PMNode, paint: Painted): DecorationSet {
-    const {text, writing, joined, plain} = paint;
+    const {text, writing, joinsAfter, plain} = paint;
     const draft: InkDraft = {id: paint.id, phase: writing ? "streaming" : "review", plain, labels: {keepOriginal: "", takeChange: ""}};
     const written = draftLines(readDraft(text, {writing}));
     const lines = written.length === 0 && writing ? [plainText("")] : written;
@@ -51,13 +63,13 @@ function decorationsOf(doc: PMNode, paint: Painted): DecorationSet {
     const out: Decoration[] = [];
     // 空章、末尾空着的一段让给新稿，收下以后就是这样。
     if (last !== null && last.type.name === "paragraph" && last.content.size === 0) out.push(Decoration.node(end - last.nodeSize, end, {class: "nb-inline-draft-blank"}));
-    const inline = joined && last?.isTextblock === true && last.content.size > 0;
+    const inline = joinsAfter === null ? null : stoppedAt(doc, joinsAfter);
     const keyOf = (line: DraftText, index: number, live: boolean): string => `chapter:${String(paint.id)}:${String(index)}:${String(live)}:${String(plain)}:${line.styles.some((style) => style !== 0) ? line.styles.join("") : ""}:${line.text}`;
     lines.forEach((line, index) => {
         const live = writing && index === lines.length - 1;
         const element = (): HTMLElement => addedElement(null, partsOf(line), draft, live);
         const spec = {ignoreSelection: true, stopEvent: () => true, key: keyOf(line, index, live)};
-        if (index === 0 && inline) out.push(Decoration.widget(end - 1, element, {...spec, side: 1}));
+        if (index === 0 && inline !== null) out.push(Decoration.widget(inline, element, {...spec, side: 1}));
         else out.push(Decoration.widget(end, () => paragraphsElement([line], indent, element), {...spec, side: 1}));
     });
     return DecorationSet.create(doc, out);
@@ -87,8 +99,8 @@ export const MarkdownChapterDraft = Extension.create({
 export function paintChapterDraft(editor: Editor, next: ChapterDraftPaint | null): void {
     const {state} = editor;
     const now = paintOf(state);
-    if (next === null ? now === null : now !== null && now.text === next.text && now.writing === next.writing && now.joined === next.joined && now.plain === next.plain) return;
-    const paint = next === null ? null : {text: next.text, writing: next.writing, joined: next.joined, plain: next.plain, id: now?.id ?? issue()};
+    if (next === null ? now === null : now !== null && now.text === next.text && now.writing === next.writing && now.joinsAfter === next.joinsAfter && now.plain === next.plain) return;
+    const paint = next === null ? null : {text: next.text, writing: next.writing, joinsAfter: next.joinsAfter, plain: next.plain, id: now?.id ?? issue()};
     editor.view.dispatch(state.tr.setMeta(chapterDraftKey, {paint}).setMeta("addToHistory", false));
 }
 
@@ -100,7 +112,6 @@ export function chapterDraftAt(state: EditorState): {readonly id: number; readon
     return {id: paint.id, from: at, to: at};
 }
 
-const squeeze = (text: string): string => text.replace(/[\s\u3000]+/gu, "");
 /** `source`（正文的新原文）是不是把画着的这一稿写进去了：`whole` 是这一稿的全文，画出来的可能还没放完。没画着稿时都不是。 */
 export function chapterDraftLands(state: EditorState, source: string, whole: string): boolean {
     const text = squeeze(whole);

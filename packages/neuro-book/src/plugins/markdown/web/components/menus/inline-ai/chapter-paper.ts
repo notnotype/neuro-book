@@ -42,7 +42,7 @@ export function createChapterPaper(options: ChapterPaperOptions) {
     let frame: number | null = null;
     let painted = 0;
     /** 这一稿的全文与画法：稿先没了、正文还没到时照着它画、照着它认。 */
-    let last: {readonly text: string; readonly joined: boolean} | null = null;
+    let last: {readonly text: string} | null = null;
     /** 已经变成正文的那一次：它的状态可能比正文晚一步收掉，不能再画一遍。 */
     let landedId: string | null = null;
     let mine = false;
@@ -78,7 +78,7 @@ export function createChapterPaper(options: ChapterPaperOptions) {
     function draw(editor: Editor, state: ChapterDraftState): void {
         const upTo = Math.floor(shown);
         typing.value = state.text.length > upTo;
-        paintChapterDraft(editor, {text: state.text.slice(0, upTo), writing: state.phase === "writing" || typing.value, joined: state.joined, plain: options.plain.value});
+        paintChapterDraft(editor, {text: state.text.slice(0, upTo), writing: state.phase === "writing" || typing.value, joinsAfter: state.joinsAfter, plain: options.plain.value});
         target.value = chapterDraftAt(editor.state);
         if (typing.value) frame ??= requestAnimationFrame(tick);
     }
@@ -127,7 +127,7 @@ export function createChapterPaper(options: ChapterPaperOptions) {
         }
         // 减弱动效时不一个个打，来多少画多少：一章要写一两分钟，不能一直空着。
         if (rushed || still(editor) || state.text.length < shown) shown = state.text.length;
-        last = {text: state.text, joined: state.joined};
+        last = {text: state.text};
         if (frame === null) painted = performance.now();
         draw(editor, state);
     }

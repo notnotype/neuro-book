@@ -75,12 +75,13 @@ function parse({receipt_json, committed_at_ms}: CommitRow): StoredCommit[] {
     }];
 }
 
-const settledOf = ({receipt, at}: StoredCommit): SettledDraft => ({
+const settledOf = ({receipt, at, tail}: StoredCommit): SettledDraft => ({
     run: receipt.runId,
     chapterId: receipt.chapterId,
     snapshotId: receipt.snapshotId,
     at,
     cut: receipt.cut,
+    ...(receipt.cut ? {tail} : {}),
 });
 
 export class WritingCommitStore {
