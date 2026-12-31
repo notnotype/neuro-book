@@ -1367,7 +1367,7 @@ onBeforeUnmount(() => {
             <div ref="paper" class="markdown-control">
                 <div v-if="zen !== null" class="markdown-control__fade markdown-control__fade--top" aria-hidden="true"><span class="markdown-control__sight"></span></div>
                 <div v-if="zen !== null" ref="lampBox" class="markdown-control__lamp" :data-on="lit ? '' : undefined" aria-hidden="true"><span :style="{transform: `translateY(${lamp.top}px)`, height: `${lamp.height}px`}"></span></div>
-                <MeasureHandles v-if="props.visible" :scroller="scroller" :char="measureUnit.char" :fits="measureUnit.fits" @start="onMeasureStart" @preview="onMeasurePreview" @end="onMeasureEnd" @reset="onMeasureReset" @tap="onMeasureTap" />
+                <MeasureHandles v-if="props.visible" :scroller="scroller" :char="measureUnit.char" :fits="measureUnit.fits" :quiet="zen !== null" @start="onMeasureStart" @preview="onMeasurePreview" @end="onMeasureEnd" @reset="onMeasureReset" @tap="onMeasureTap" />
                 <div ref="head" class="markdown-control__anchor"></div>
                 <MarkdownProperties v-if="showProperties && frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
                 <AnnotationNoteLayer v-if="annotations !== null" ref="noteLayer" :editor="currentEditor" :scroller="scroller" :version="annotations.noteVersion.value" @pick="annotations.hover.pick($event)" />

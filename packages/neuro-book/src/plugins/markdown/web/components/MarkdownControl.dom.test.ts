@@ -1898,6 +1898,7 @@ describe("禅模式的稿纸", () => {
         const root = wrapper.element as HTMLElement;
         expect(root.hasAttribute("data-line-width")).toBe(false);
         const handles = wrapper.findComponent(MeasureHandles);
+        expect(handles.props("quiet")).toBe(true);
         handles.vm.$emit("end", 38);
         await vi.waitFor(() => expect(widths).toEqual([{chars: 38}]));
         zen.value = page({paper: "wide", chars: 38, setWidth: (patch) => widths.push(patch)});
