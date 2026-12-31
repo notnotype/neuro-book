@@ -10,6 +10,7 @@ import type {CanonReadView, Mode, ReadPosition} from "@notnotype/nb-canon/schema
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
 
 import {isPositionFailure} from "../core/change-index";
+import {chapterNotes} from "../core/author/chapter-notes";
 import {authorDecisions} from "../core/author/decisions";
 import type {AuthorDecisionItem} from "../core/author/decisions";
 import {NameTable, personKnowing, pointKnowing} from "../core/author/knowing";
@@ -220,6 +221,12 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
                         }
                     },
                 };
+            }),
+            chapterNotes: ({chapter}) => read({position: {kind: "chapter", chapter, edge: "end"}}, ({view}, names) => {
+                const notes = chapterNotes(view, chapter);
+                for (const note of notes.knowing) for (const id of [note.point, ...note.people]) names.add(id);
+                for (const note of notes.foreshadows) names.add(note.foreshadow);
+                return {...notes};
             }),
             experience: (input) => paged(input, {method: "author.experience", person: input.person}, ({view, position, mode}) => {
                 if (!isEntry(view, input.person, PEOPLE)) return fail("not-found");

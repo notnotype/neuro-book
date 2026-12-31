@@ -11,6 +11,7 @@ import type {CanonInput, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugi
 
 import type {BeforeWriting} from "../core/before-writing";
 import type {BriefResult} from "../core/brief";
+import type {ChapterNotes} from "../core/author/chapter-notes";
 import type {AuthorDecisionCounts, AuthorDecisionItem} from "../core/author/decisions";
 import type {AuthorExperienceItem} from "../core/author/experience";
 import type {AuthorAttitude, AuthorGoal, AuthorHolder} from "../core/author/goals";
@@ -57,6 +58,7 @@ export interface AuthorOutputs {
     readonly goals: AuthorPage<AuthorHolder>;
     readonly ledger: AuthorPage<AuthorLedgerRow> & {readonly counts: Readonly<Record<LedgerSegment, number>>};
     readonly decisions: AuthorPage<AuthorDecisionItem> & {readonly counts: AuthorDecisionCounts};
+    readonly chapterNotes: AuthorStamp & ChapterNotes;
     readonly experience: AuthorPage<AuthorExperienceItem> & {readonly uncast: number};
 }
 

@@ -62,6 +62,8 @@ const methods = {
         effect: "read",
         errors,
     },
+    /** 一章正文里的行下提醒（plot/author-ui.md 的“正文里的提醒”）：哪一句碰到在场的人不知道的事、哪一句是伏笔。按实际读。 */
+    chapterNotes: {input: Type.Object({chapter: Type.String()}), output: Out, effect: "read", errors},
     /** 作者用的经历（plot/knowledge.md 输出 17）：从晚到早分页。 */
     experience: {input: Type.Object({person: Type.String(), ...At, ...Page}), output: Out, effect: "read", errors},
 } as const;
